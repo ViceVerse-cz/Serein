@@ -377,6 +377,7 @@ pub struct MessagingUi {
 	preload: preload::Preload,
 	pub image_share_requested: Option<(u64, Id, Vec<model::ImageShare>, String)>,
 	pub interaction_file_request: Option<String>,
+	pub slash_file_request: Option<String>,
 	interaction_components: components::Components,
 	pub verification: VerificationUi,
 	onboarding: onboarding::OnboardingUi,
@@ -924,6 +925,9 @@ const OFFLINE_BADGE_ROOM: f32 = 120.0;
 impl MessagingUi {
 	pub fn interaction_modal_id(&self) -> Option<Id> {
 		self.interaction_components.modal_id()
+	}
+	pub fn set_slash_files(&mut self, custom_id: &str, files: Vec<(usize, String)>) {
+		self.slash_commands.set_files(custom_id, files);
 	}
 	pub fn set_interaction_files(&mut self, custom_id: &str, files: Vec<(usize, String)>) {
 		self.interaction_components.set_files(custom_id, files);
@@ -4743,6 +4747,9 @@ impl MessagingUi {
 		} else {
 			None
 		};
+		self.slash_commands.autocomplete_open = state.interactions.autocomplete.open
+			&& !state.interactions.autocomplete.choices.is_empty()
+			&& state.interactions.autocomplete.pending.is_none();
 		let mention_users = if mention_enabled || composer_content.contains("<@") {
 			mentions::known_users(state, channel)
 		} else {
@@ -6192,6 +6199,21 @@ impl MessagingUi {
 		self.timeline.video.position_shown = false;
 		let side = self.drain_side_press();
 		let mut commands = Vec::new();
+		if let Some(command) = self.slash_commands.autocomplete_command(state) {
+			commands.push(command);
+		}
+		if let Some((command_id, target_id)) = self.slash_commands.context_request.take() {
+			match state.prepare_context_command(command_id, target_id) {
+				Ok(command) => commands.push(command),
+				Err(error) => {
+					state.interactions.error = Some(error);
+					state.status = error;
+				}
+			}
+		}
+		if let Some(name) = self.slash_commands.file_request.take() {
+			self.slash_file_request = Some(name);
+		}
 		commands.extend(cosmetics_refresh);
 		// A server joined from an invite opens as soon as the Gateway delivers it.
 		commands.extend(state.navigate_after_join());
@@ -7617,6 +7639,18 @@ impl MessagingUi {
 			self.menu_group_removal = None;
 			if !success && let Some(status) = state.group_action_status(channel) {
 				self.toasts.push(design::Level::Error, status);
+			}
+		}
+		if let Some(request) = self.timeline.context_request.take() {
+			self.slash_commands.context_request = Some(request);
+			if let Some((command_id, target_id)) = self.slash_commands.context_request.take() {
+				match state.prepare_context_command(command_id, target_id) {
+					Ok(command) => commands.push(command),
+					Err(error) => {
+						state.interactions.error = Some(error);
+						state.status = error;
+					}
+				}
 			}
 		}
 		if let Some(action) = self.user_action.take().or(self.timeline.user_action.take()) {

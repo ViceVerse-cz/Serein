@@ -35,6 +35,26 @@ impl Request {
 							.is_none_or(|guild| Some(guild) == self.guild_id)
 						&& invocation.valid()
 				}
+				Data::ContextCommand { command, target_id } => {
+					self.message_id.is_none()
+						&& self.message_flags == 0
+						&& self.application_id == command.application_id
+						&& command
+							.guild_id
+							.is_none_or(|guild| Some(guild) == self.guild_id)
+						&& matches!(command.kind, 2 | 3)
+						&& command.valid()
+						&& target_id.0 != 0
+				}
+				Data::Autocomplete { command, options } => {
+					self.message_id.is_none()
+						&& self.message_flags == 0
+						&& self.application_id == command.application_id
+						&& command
+							.guild_id
+							.is_none_or(|guild| Some(guild) == self.guild_id)
+						&& model::application_commands::valid_autocomplete(command, options)
+				}
 				Data::Component {
 					custom_id,
 					component_type,
@@ -66,6 +86,14 @@ pub enum Data {
 	ApplicationCommand {
 		invocation: Box<model::application_commands::Invocation>,
 	},
+	ContextCommand {
+		command: Box<model::application_commands::Command>,
+		target_id: Id,
+	},
+	Autocomplete {
+		command: Box<model::application_commands::Command>,
+		options: Vec<model::application_commands::Argument>,
+	},
 	Component {
 		custom_id: String,
 		component_type: u8,
@@ -91,15 +119,28 @@ pub enum Event {
 		nonce: String,
 		result: Result<(), Failure>,
 	},
+	Created {
+		nonce: Option<String>,
+		id: Id,
+	},
 	Success {
-		nonce: String,
+		nonce: Option<String>,
+		id: Option<Id>,
 	},
 	Failed {
-		nonce: String,
+		nonce: Option<String>,
+		id: Option<Id>,
+		reason: Option<u8>,
 	},
 	Modal {
-		nonce: String,
+		nonce: Option<String>,
+		id: Option<Id>,
 		modal: Box<Modal>,
+	},
+	Autocomplete {
+		nonce: Option<String>,
+		id: Option<Id>,
+		choices: Vec<model::application_commands::Choice>,
 	},
 	Ephemeral(Box<Message>),
 }
@@ -107,14 +148,22 @@ impl Event {
 	pub fn bytes(&self) -> usize {
 		match self {
 			Self::Session(s) => s.capacity(),
-			Self::Submitted { nonce, .. } | Self::Success { nonce } | Self::Failed { nonce } => {
-				nonce.capacity()
-			}
-			Self::Modal { nonce, modal } => {
-				nonce.capacity()
+			Self::Submitted { nonce, .. } => nonce.capacity(),
+			Self::Created { nonce, .. }
+			| Self::Success { nonce, .. }
+			| Self::Failed { nonce, .. } => nonce.as_ref().map_or(0, String::capacity),
+			Self::Modal { nonce, modal, .. } => {
+				nonce.as_ref().map_or(0, String::capacity)
 					+ modal.title.capacity()
 					+ modal.custom_id.capacity()
 					+ model::component_bytes(&modal.components)
+			}
+			Self::Autocomplete { nonce, choices, .. } => {
+				nonce.as_ref().map_or(0, String::capacity)
+					+ choices
+						.iter()
+						.map(|c| c.name.capacity() + 64)
+						.sum::<usize>()
 			}
 			Self::Ephemeral(m) => m.bytes(),
 		}
@@ -125,8 +174,28 @@ pub struct Pending {
 	pub channel: Id,
 	pub application: Id,
 	pub message: Option<Id>,
+	pub interaction: Option<Id>,
 	pub deadline: Instant,
 	modal: bool,
+}
+/// One typed autocomplete query, independent of the explicit submission slot.
+#[derive(Clone)]
+pub struct AutocompletePending {
+	pub nonce: String,
+	pub channel: Id,
+	pub application: Id,
+	pub interaction: Option<Id>,
+	pub deadline: Instant,
+}
+#[derive(Default)]
+pub struct AutocompleteState {
+	pub pending: Option<AutocompletePending>,
+	/// The path and option name the current query/choices belong to.
+	pub query: Option<(Vec<String>, String)>,
+	pub choices: Vec<model::application_commands::Choice>,
+	pub open: bool,
+	pub selected: usize,
+	pub error: Option<&'static str>,
 }
 #[derive(Default)]
 pub struct Interactions {
@@ -134,6 +203,7 @@ pub struct Interactions {
 	pub modal: Option<Modal>,
 	pub error: Option<&'static str>,
 	pub ephemeral: Vec<Message>,
+	pub autocomplete: AutocompleteState,
 	sequence: u64,
 	modal_channel: Option<Id>,
 	// A success acknowledgement can precede the modal dispatch.
@@ -150,6 +220,10 @@ impl Interactions {
 		self.modal_channel = None;
 		self.ephemeral.clear();
 		self.error = None;
+		self.autocomplete = AutocompleteState::default();
+	}
+	pub fn clear_autocomplete(&mut self) {
+		self.autocomplete = AutocompleteState::default();
 	}
 
 	/// Retains both service replies and local previews within the shared private-row budget.
@@ -319,11 +393,13 @@ impl State {
 			channel: channel_id,
 			application: application_id,
 			message: message_id,
+			interaction: None,
 			deadline: Instant::now() + Duration::from_secs(30),
 			modal: matches!(data, Data::Modal { .. }),
 		});
 		self.interactions.completed = None;
 		self.interactions.error = None;
+		self.interactions.clear_autocomplete();
 		Some(Command::Interaction(Request {
 			request,
 			nonce,
@@ -332,6 +408,50 @@ impl State {
 			guild_id,
 			message_id,
 			message_flags,
+			data,
+		}))
+	}
+	/// Queue a type 4 autocomplete query and remember it until its nonce responds.
+	pub(crate) fn begin_autocomplete(
+		&mut self,
+		application_id: Id,
+		path: Vec<String>,
+		option: String,
+		data: Data,
+	) -> Option<Command> {
+		let channel_id = self.selected?;
+		let guild_id = self.channel(channel_id)?.guild;
+		self.interactions.sequence = self.interactions.sequence.wrapping_add(1);
+		let request = self.interactions.sequence;
+		let nonce = crate::fingerprint::nonce(
+			SystemTime::now()
+				.duration_since(UNIX_EPOCH)
+				.unwrap_or_default()
+				.as_millis(),
+			request,
+		);
+		self.interactions.autocomplete = AutocompleteState {
+			pending: Some(AutocompletePending {
+				nonce: nonce.clone(),
+				channel: channel_id,
+				application: application_id,
+				interaction: None,
+				deadline: Instant::now() + Duration::from_secs(15),
+			}),
+			query: Some((path, option)),
+			choices: Vec::new(),
+			open: false,
+			selected: 0,
+			error: None,
+		};
+		Some(Command::Interaction(Request {
+			request,
+			nonce,
+			application_id,
+			channel_id,
+			guild_id,
+			message_id: None,
+			message_flags: 0,
 			data,
 		}))
 	}
@@ -471,6 +591,16 @@ impl State {
 		{
 			self.interactions.completed = None;
 		}
+		if self
+			.interactions
+			.autocomplete
+			.pending
+			.as_ref()
+			.is_some_and(|p| now >= p.deadline)
+		{
+			self.interactions.autocomplete.pending = None;
+			self.interactions.autocomplete.open = false;
+		}
 	}
 	pub fn apply_interaction(&mut self, event: Event) -> Result<(), &'static str> {
 		if !self.interactions_allowed() {
@@ -488,14 +618,26 @@ impl State {
 				}
 				self.interactions.push_ephemeral(*message);
 			}
-			Event::Modal { nonce, modal } => {
+			Event::Created { nonce, id } => {
+				if let Some(pending) = &mut self.interactions.pending
+					&& pending_matches(pending, nonce.as_deref(), Some(id))
+				{
+					pending.interaction = Some(id);
+				}
+				if let Some(pending) = &mut self.interactions.autocomplete.pending
+					&& autocomplete_matches(pending, nonce.as_deref(), Some(id))
+				{
+					pending.interaction = Some(id);
+				}
+			}
+			Event::Modal { nonce, id, modal } => {
 				let pending = self
 					.interactions
 					.pending
 					.as_ref()
 					.or(self.interactions.completed.as_ref());
 				if !pending.is_some_and(|p| {
-					p.nonce == nonce
+					pending_matches(p, nonce.as_deref(), id)
 						&& p.application == modal.application_id
 						&& Some(p.channel) == self.selected
 						&& Instant::now() < p.deadline
@@ -513,12 +655,12 @@ impl State {
 				self.interactions.modal = Some(*modal);
 				self.interactions.error = None;
 			}
-			Event::Success { nonce } => {
+			Event::Success { nonce, id } => {
 				if self
 					.interactions
 					.pending
 					.as_ref()
-					.is_some_and(|p| p.nonce == nonce)
+					.is_some_and(|p| pending_matches(p, nonce.as_deref(), id))
 				{
 					let p = self.interactions.pending.take().unwrap();
 					if p.modal {
@@ -528,16 +670,57 @@ impl State {
 					self.interactions.completed = Some(p);
 					self.interactions.error = None;
 				}
+				if self
+					.interactions
+					.autocomplete
+					.pending
+					.as_ref()
+					.is_some_and(|p| autocomplete_matches(p, nonce.as_deref(), id))
+				{
+					self.interactions.autocomplete.pending = None;
+				}
 			}
-			Event::Failed { nonce } => self.interaction_failed(
-				&nonce,
+			Event::Failed { nonce, id, .. } => self.interaction_failed_by(
+				nonce.as_deref(),
+				id,
 				"The application could not complete this interaction",
 			),
+			Event::Autocomplete { nonce, id, choices } => {
+				let Some(pending) = self.interactions.autocomplete.pending.as_ref() else {
+					return Ok(());
+				};
+				if !autocomplete_matches(pending, nonce.as_deref(), id)
+					|| pending.channel != self.selected.unwrap_or(Id(0))
+					|| Instant::now() >= pending.deadline
+					|| choices.len() > 25
+					|| choices.iter().any(|c| {
+						c.name.is_empty()
+							|| c.name.chars().count() > 100
+							|| matches!(&c.value, model::application_commands::Value::String(s) if s.chars().count() > 100)
+					})
+				{
+					return Ok(());
+				}
+				self.interactions.autocomplete.pending = None;
+				self.interactions.autocomplete.choices = choices;
+				self.interactions.autocomplete.open =
+					!self.interactions.autocomplete.choices.is_empty();
+				self.interactions.autocomplete.selected = 0;
+				self.interactions.autocomplete.error = None;
+			}
 			Event::Submitted {
 				nonce,
 				result: Err(failure),
 			} => {
-				self.interaction_failed(&nonce, failure.label());
+				if let Some(pending) = &self.interactions.autocomplete.pending
+					&& pending.nonce == nonce
+				{
+					self.interactions.autocomplete.pending = None;
+					self.interactions.autocomplete.open = false;
+					self.interactions.autocomplete.error = Some(failure.label());
+				} else {
+					self.interaction_failed(&nonce, failure.label());
+				}
 				if failure.ends_session() {
 					self.fail(failure);
 				}
@@ -551,22 +734,54 @@ impl State {
 				{
 					pending.deadline = Instant::now() + Duration::from_secs(30);
 				}
+				if let Some(pending) = &mut self.interactions.autocomplete.pending
+					&& pending.nonce == nonce
+				{
+					pending.deadline = Instant::now() + Duration::from_secs(15);
+				}
 			}
 		}
 		self.revision = self.revision.wrapping_add(1);
 		Ok(())
 	}
 	fn interaction_failed(&mut self, nonce: &str, error: &'static str) {
-		if self
+		self.interaction_failed_by(Some(nonce), None, error);
+	}
+	fn interaction_failed_by(&mut self, nonce: Option<&str>, id: Option<Id>, error: &'static str) {
+		let main = self
 			.interactions
 			.pending
 			.as_ref()
-			.is_some_and(|p| p.nonce == nonce)
-		{
+			.is_some_and(|p| pending_matches(p, nonce, id));
+		if main {
 			self.interactions.pending = None;
 			self.interactions.error = Some(error);
 		}
+		let auto = self
+			.interactions
+			.autocomplete
+			.pending
+			.as_ref()
+			.is_some_and(|p| autocomplete_matches(p, nonce, id));
+		if auto {
+			self.interactions.autocomplete.pending = None;
+			self.interactions.autocomplete.open = false;
+			self.interactions.autocomplete.error = Some(error);
+		}
 	}
+}
+
+fn pending_matches(pending: &Pending, nonce: Option<&str>, id: Option<Id>) -> bool {
+	nonce.is_some_and(|nonce| pending.nonce == nonce)
+		|| id.is_some_and(|id| pending.interaction == Some(id))
+}
+fn autocomplete_matches(
+	pending: &AutocompletePending,
+	nonce: Option<&str>,
+	id: Option<Id>,
+) -> bool {
+	nonce.is_some_and(|nonce| pending.nonce == nonce)
+		|| id.is_some_and(|id| pending.interaction == Some(id))
 }
 
 impl State {

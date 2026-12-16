@@ -3793,6 +3793,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Аргументы вложения пока не поддерживаются.
+slash-commands-argument-choose-files = Выбрать файлы
+slash-commands-argument-file-optional = Необязательно
+slash-commands-argument-remove-file = Удалить файл
+timeline-message-actions-apps = Приложения
+user-menu-contents-apps = Приложения
+slash-commands-argument-choose-file = Выберите файл для вложения.
 # Context: argument
 slash-commands-argument-choose = Выбрать…
 # Context: argument

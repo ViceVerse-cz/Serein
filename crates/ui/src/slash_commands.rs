@@ -40,6 +40,9 @@ pub(super) struct Active {
 	pub id: Id,
 	pub path: Vec<String>,
 	pub values: Vec<(String, String)>,
+	/// Staged attachment option indices in `values`; actual sources live in the desktop shell,
+	/// keyed by this request nonce in `key`.
+	pub key: u64,
 	name: String,
 }
 
@@ -65,6 +68,13 @@ pub(super) struct Menu {
 	pub error: Option<&'static str>,
 	pub run: bool,
 	pub retry: bool,
+	pub context_request: Option<(Id, Id)>,
+	pub autocomplete_open: bool,
+	autocomplete_value: String,
+	autocomplete_due: Option<std::time::Instant>,
+	pub file_request: Option<String>,
+	pub files: Vec<(String, Vec<(usize, String)>)>,
+	sequence: u64,
 }
 
 /// Relevance tier of a command for a lowercase query, lower is better: 0 exact name, 1 name
@@ -142,6 +152,64 @@ impl Top {
 }
 
 impl Menu {
+	fn next_key(&mut self) -> u64 {
+		self.sequence = self.sequence.wrapping_add(1);
+		self.sequence
+	}
+	pub fn set_files(&mut self, custom_id: &str, files: Vec<(usize, String)>) {
+		if custom_id.chars().count() > 100 || custom_id.len() > 400 || files.len() > 10 {
+			return;
+		}
+		self.files.retain(|(key, _)| key != custom_id);
+		if self.files.len() < 5 {
+			self.files.push((custom_id.to_owned(), files));
+		}
+	}
+	/// If the focused autocomplete option is due, build its interaction command.
+	pub fn autocomplete_command(&mut self, state: &mut State) -> Option<Command> {
+		let due = self
+			.autocomplete_due
+			.is_some_and(|due| std::time::Instant::now() >= due);
+		if !due {
+			return None;
+		}
+		let (id, path, values) = {
+			let active = self.active.as_ref()?;
+			(active.id, active.path.clone(), active.values.clone())
+		};
+		let options = state
+			.application_commands
+			.commands
+			.iter()
+			.find(|command| command.id == id)
+			.and_then(|command| command.options_at(&path).ok())
+			.map(<[_]>::to_vec)?;
+		let option = options.get(self.focused_option)?.clone();
+		if !option.autocomplete || !option.choices.is_empty() {
+			self.autocomplete_due = None;
+			return None;
+		}
+		self.autocomplete_due = None;
+		self.autocomplete_open = false;
+		let focused_value = values
+			.iter()
+			.find(|(name, _)| name == &option.name)
+			.map_or("", |(_, value)| value.as_str())
+			.to_owned();
+		match state.prepare_application_command_autocomplete(
+			id,
+			&path,
+			&values,
+			&option.name,
+			&focused_value,
+		) {
+			Ok(command) => Some(command),
+			Err(error) => {
+				state.interactions.autocomplete.error = Some(error);
+				None
+			}
+		}
+	}
 	pub fn suspend(&mut self, state: &State, channel: Id) {
 		if self.channel != Some(channel) || self.generation != state.generation {
 			*self = Self::default();
@@ -152,6 +220,10 @@ impl Menu {
 		self.user_picker = UserPicker::default();
 		self.run = false;
 		self.retry = false;
+		self.context_request = None;
+		self.files.clear();
+		self.autocomplete_due = None;
+		self.autocomplete_open = false;
 	}
 	pub fn pointer_interacting(&self, ctx: &egui::Context, channel: Id) -> bool {
 		self.channel == Some(channel)
@@ -192,6 +264,9 @@ impl Menu {
 		{
 			self.active = None;
 			self.error = None;
+			self.files.clear();
+			self.autocomplete_due = None;
+			self.autocomplete_open = false;
 		}
 		let query = draft
 			.strip_prefix('/')
@@ -260,7 +335,7 @@ impl Menu {
 			}
 		}
 		for command in &state.application_commands.commands {
-			if !state.can_use_application_command(channel, command) {
+			if command.kind != 1 || !state.can_use_application_command(channel, command) {
 				continue;
 			}
 			self.applications.insert(command.application_id);
@@ -356,6 +431,10 @@ impl Menu {
 				return None;
 			}
 			if self.active.is_some() {
+				if self.autocomplete_open {
+					let _ = input.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
+					let _ = input.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+				}
 				// Inline fields own Enter; choice controls must open their dropdown first.
 				return None;
 			}
@@ -385,10 +464,12 @@ impl Menu {
 			return None;
 		}
 		*draft = completion;
+		let key = self.next_key();
 		self.active = pick.id.map(|id| Active {
 			id,
 			path: pick.path,
 			values: Vec::new(),
+			key,
 			name: pick.name,
 		});
 		self.error = None;
@@ -396,6 +477,9 @@ impl Menu {
 		self.focus_argument = self.active.is_some();
 		self.focused_option = 0;
 		self.user_picker = UserPicker::default();
+		self.files.clear();
+		self.autocomplete_due = None;
+		self.autocomplete_open = false;
 		Some(draft.chars().count())
 	}
 	pub fn show(
@@ -430,7 +514,12 @@ impl Menu {
 			+ usize::from(pending);
 		let rows = self.items.len() + placeholders;
 		let height = if self.active.is_some() {
-			HELP
+			if self.autocomplete_open {
+				(HELP + (state.interactions.autocomplete.choices.len().min(6) as f32) * 28.0 + 8.0)
+					.clamp(HELP, 260.0)
+			} else {
+				HELP
+			}
 		} else if flat {
 			(HEADING + (rows.clamp(1, 6) as f32) * ROW + 10.0 + footer_height).min(420.0)
 		} else {
@@ -471,6 +560,11 @@ impl Menu {
 					egui::StrokeKind::Inside,
 				);
 				if self.active.is_some() {
+					let help_rect = egui::Rect::from_min_max(
+						rect.min,
+						egui::pos2(rect.right(), rect.top() + HELP),
+					);
+					let _ = help_rect;
 					let mut body = ui.new_child(
 						egui::UiBuilder::new()
 							.max_rect(rect.shrink2(egui::vec2(14.0, 0.0)))
@@ -479,6 +573,67 @@ impl Menu {
 					body.set_clip_rect(rect.shrink(1.0));
 					body.spacing_mut().item_spacing.x = 8.0;
 					self.help(&mut body, state, channel);
+					if self.autocomplete_open {
+						let list_rect = egui::Rect::from_min_max(
+							egui::pos2(rect.left() + 8.0, rect.top() + HELP),
+							rect.max - egui::vec2(8.0, 8.0),
+						);
+						let mut list = ui.new_child(egui::UiBuilder::new().max_rect(list_rect));
+						list.set_clip_rect(list_rect);
+						let mut choice_index: Option<usize> = None;
+						for (choice_i, choice) in state
+							.interactions
+							.autocomplete
+							.choices
+							.iter()
+							.take(6)
+							.enumerate()
+						{
+							let selected_row = choice_i == state.interactions.autocomplete.selected;
+							let response = list.add(egui::Button::new(
+								egui::RichText::new(&choice.name).size(14.0),
+							));
+							if selected_row {
+								ui.painter().rect_stroke(
+									response.rect,
+									6,
+									egui::Stroke::new(1.0, colors.border),
+									egui::StrokeKind::Inside,
+								);
+							}
+							if response.clicked() {
+								choice_index = Some(choice_i);
+							}
+						}
+						if let Some(choice_i) = choice_index
+							&& let Some(active) = self.active.as_mut()
+							&& let Some(choice) =
+								state.interactions.autocomplete.choices.get(choice_i)
+						{
+							let value = match &choice.value {
+								model::application_commands::Value::String(v) => v.clone(),
+								model::application_commands::Value::Integer(v) => v.to_string(),
+								model::application_commands::Value::Number(v) => v.to_string(),
+								model::application_commands::Value::Boolean(v) => v.to_string(),
+							};
+							let name = if let Some((_, option)) =
+								state.interactions.autocomplete.query.as_ref()
+							{
+								option.clone()
+							} else {
+								String::new()
+							};
+							if !name.is_empty() {
+								if let Some((_, slot)) =
+									active.values.iter_mut().find(|(n, _)| n == &name)
+								{
+									*slot = value;
+								} else {
+									active.values.push((name, value));
+								}
+							}
+						}
+					}
 					return;
 				}
 				if flat {
@@ -964,6 +1119,17 @@ impl Menu {
 						// or a required value still missing after a submission attempt.
 						let user_argument = option.kind == 6 && option.choices.is_empty();
 						// Free text offers member mentions after `@`, like Discord's string fields.
+						if option.kind == 11 {
+							let key = format!("{}:{}", active.key, option.name);
+							if let Some((_, selected)) = self.files.iter().find(|(k, _)| k == &key)
+							{
+								if selected.is_empty() {
+									value.clear();
+								} else {
+									*value = selected[0].0.to_string();
+								}
+							}
+						}
 						let picker = if user_argument {
 							Some(PickerTarget::Id)
 						} else if option.kind == 3 && option.choices.is_empty() {
@@ -1068,6 +1234,24 @@ impl Menu {
 								}
 								if response.has_focus() || response.hovered() {
 									self.focused_option = index;
+									if option.autocomplete
+										&& option.choices.is_empty()
+										&& self.autocomplete_value != *value
+									{
+										self.autocomplete_value.clone_from(value);
+										self.autocomplete_due = Some(
+											std::time::Instant::now()
+												+ std::time::Duration::from_millis(300),
+										);
+									}
+									if let Some(name) = ui.data(|data| {
+										data.get_temp::<String>(
+											id.with(("slash-attachment", option.name.clone())),
+										)
+									}) {
+										self.file_request =
+											Some(format!("{}:{}", active.key, name));
+									}
 								}
 							},
 						);
@@ -1081,6 +1265,9 @@ impl Menu {
 			self.dismissed = false;
 			self.focus_argument = false;
 			self.user_picker = UserPicker::default();
+			self.files.clear();
+			self.autocomplete_due = None;
+			self.autocomplete_open = false;
 			member_query.clear();
 		}
 		member_query
@@ -1913,15 +2100,36 @@ fn argument(
 		})
 		.inner
 	} else if option.kind == 11 {
-		ui.add(
-			egui::Label::new(crate::i18n::translate(
-				"slash-commands-argument-unavailable",
-			))
-			.truncate(),
-		)
-		.on_hover_text(crate::i18n::translate(
-			"slash-commands-argument-attachment-arguments-are-not-supported-yet",
-		))
+		ui.horizontal(|ui| {
+			let response = ui.button(crate::i18n::translate(
+				"slash-commands-argument-choose-files",
+			));
+			if response.clicked() {
+				ui.ctx().data_mut(|data| {
+					data.insert_temp(
+						id.with(("slash-attachment", option.name.clone())),
+						option.name.clone(),
+					);
+				});
+			}
+			if value.parse::<usize>().is_ok() {
+				ui.label(value.as_str());
+			} else if !option.required {
+				ui.small(crate::i18n::translate(
+					"slash-commands-argument-file-optional",
+				));
+			}
+			if ui
+				.button("×")
+				.on_hover_text(crate::i18n::translate(
+					"slash-commands-argument-remove-file",
+				))
+				.clicked()
+			{
+				value.clear();
+			}
+		})
+		.response
 	} else {
 		ui.add(
 			egui::TextEdit::singleline(value)
@@ -2327,6 +2535,7 @@ mod tests {
 			panic!("load the synthetic catalog");
 		};
 		let app = model::application_commands::Command {
+			raw: String::new(),
 			id: Id(987),
 			version: Id(1),
 			application_id: Id(986),
@@ -2359,6 +2568,7 @@ mod tests {
 			name: "user-info".into(),
 			path: vec![],
 			values: vec![],
+			key: 1,
 		});
 		let editor = egui::Id::unique(("slash-argument", channel, Id(987), "user"));
 		ctx.memory_mut(|memory| memory.request_focus(editor));
@@ -2475,6 +2685,7 @@ mod tests {
 		use model::application_commands::Command as Synthetic;
 		let command =
 			|id: u64, application: u64, app: &str, name: &str, description: &str| Synthetic {
+				raw: String::new(),
 				id: Id(id),
 				version: Id(1),
 				application_id: Id(application),
@@ -2680,6 +2891,7 @@ mod tests {
 			state.permissions.replace(permissions).unwrap();
 			assert!(state.can_request_application_commands(channel));
 			let app = model::application_commands::Command {
+				raw: String::new(),
 				id: Id(987),
 				version: Id(1),
 				application_id: Id(986),
@@ -2836,6 +3048,7 @@ mod tests {
 				path: Vec::new(),
 				values: vec![("text".into(), "keep me".into())],
 				name: "missing".into(),
+				key: 1,
 			});
 			assert!(view.send_application_command(&mut state, channel, &mut commands));
 			assert_eq!(
@@ -2858,6 +3071,7 @@ mod tests {
 				name: "ask".into(),
 				path: vec![],
 				values: vec![],
+				key: 1,
 			});
 			for _ in 0..3 {
 				frame(&mut view, &mut state, None);

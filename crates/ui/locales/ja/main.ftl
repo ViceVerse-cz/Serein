@@ -3653,6 +3653,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 添付ファイルの引数はまだサポートされていません。
+slash-commands-argument-choose-files = ファイルを選択
+slash-commands-argument-file-optional = 任意
+slash-commands-argument-remove-file = ファイルを削除
+timeline-message-actions-apps = アプリ
+user-menu-contents-apps = アプリ
+slash-commands-argument-choose-file = 添付するファイルを選択してください。
 # Context: argument
 slash-commands-argument-choose = 選ぶ…
 # Context: argument

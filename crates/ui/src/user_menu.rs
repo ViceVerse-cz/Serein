@@ -66,6 +66,10 @@ pub enum Action {
 		channel: model::Id,
 		user: model::Id,
 	},
+	ContextCommand {
+		command: model::Id,
+		target: model::Id,
+	},
 	/// Opens the timeout, kick or ban confirmation for a server member.
 	Moderate {
 		guild: model::Id,
@@ -89,6 +93,9 @@ pub(super) fn prepare(action: Action, state: &mut State) -> Option<Command> {
 		| Action::StartCall(_)
 		| Action::RemoveFriend(_)
 		| Action::Moderate { .. } => None,
+		Action::ContextCommand { command, target } => {
+			state.prepare_context_command(command, target).ok()
+		}
 		Action::AddFriend(user) => state.add_profile_friend(user.id),
 		Action::AcceptFriend(user) => state.resolve_friend_request(user, true),
 		Action::CloseDm(channel) => state.close_dm(channel),
@@ -247,6 +254,34 @@ pub(super) fn contents(
 	{
 		*action = Some(Action::Mention(user.clone()));
 		ui.close();
+	}
+	if !user.webhook
+		&& let Some(channel) = state.selected
+	{
+		let apps: Vec<_> = state
+			.application_commands
+			.commands
+			.iter()
+			.filter(|command| {
+				command.kind == 2 && state.can_use_application_command(channel, command)
+			})
+			.collect();
+		if !apps.is_empty() {
+			ui.separator();
+			ui.label(crate::i18n::translate("user-menu-contents-apps"));
+			for command in apps {
+				if ui
+					.button(format!("{} · {}", command.application_name, command.name))
+					.clicked()
+				{
+					*action = Some(Action::ContextCommand {
+						command: command.id,
+						target: user.id,
+					});
+					ui.close();
+				}
+			}
+		}
 	}
 	if !user.webhook {
 		crate::profiles::copy_username_button(ui, state, user);

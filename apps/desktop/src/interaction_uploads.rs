@@ -6,8 +6,124 @@ use model::Id;
 pub(crate) struct Files {
 	scope: Option<(u64, Id, Id)>,
 	fields: Vec<(String, Uploads)>,
+	slash_fields: Vec<(String, Uploads)>,
 }
 impl Desktop {
+	pub(crate) fn poll_slash_files(&mut self, ctx: &eframe::egui::Context) {
+		let allowed = self.state.auth == client_core::auth::AuthState::Authenticated
+			&& self.state.gateway_connected;
+		for (custom_id, uploads) in &mut self.interaction_files.slash_fields {
+			uploads.poll(self.state.generation, self.state.selected, allowed, ctx);
+			let files = uploads.files();
+			self.messaging.set_slash_files(
+				custom_id,
+				files
+					.into_iter()
+					.enumerate()
+					.map(|(i, (name, _))| (i, name))
+					.collect(),
+			);
+			if let Some(error) = uploads.take_notice() {
+				self.state.interactions.error = Some(error);
+			}
+		}
+	}
+	pub(crate) fn choose_slash_files(&mut self, ctx: &eframe::egui::Context) {
+		let Some(custom_id) = self.messaging.slash_file_request.take() else {
+			return;
+		};
+		if self.state.demo || self.fixture_only {
+			return;
+		}
+		let Some(channel) = self.state.selected else {
+			return;
+		};
+		if !self.state.can_view(channel) {
+			return;
+		}
+		let index = if let Some(index) = self
+			.interaction_files
+			.slash_fields
+			.iter()
+			.position(|(id, _)| *id == custom_id)
+		{
+			index
+		} else {
+			if self.interaction_files.slash_fields.len() >= 5 {
+				return;
+			}
+			self.interaction_files
+				.slash_fields
+				.push((custom_id.clone(), Uploads::default()));
+			self.interaction_files.slash_fields.len() - 1
+		};
+		let uploads = &mut self.interaction_files.slash_fields[index].1;
+		if uploads.busy() {
+			return;
+		}
+		uploads.remove();
+		self.messaging.set_slash_files(&custom_id, vec![]);
+		if let Err(error) = uploads.start_choose(
+			self.state.generation,
+			channel,
+			self.runtime.handle(),
+			ctx,
+			self.window.clone(),
+		) {
+			self.state.interactions.error = Some(error);
+		}
+	}
+	pub(crate) fn slash_upload(&mut self, command: Command) {
+		let channel = self.state.selected;
+		let mut sources = vec![];
+		if let Some(channel) = channel {
+			for (_, uploads) in &mut self.interaction_files.slash_fields {
+				if let Some(mut selected) = uploads.take_source(self.state.generation, channel) {
+					sources.append(&mut selected);
+				}
+			}
+		}
+		let allowed = !self.fixture_only
+			&& !self.state.demo
+			&& self.state.gateway_connected
+			&& self.state.auth == client_core::auth::AuthState::Authenticated;
+		if !allowed
+			|| sources.is_empty()
+			|| sources.len() > 10
+			|| sources
+				.iter()
+				.map(discord_api::upload::Source::size)
+				.sum::<u64>()
+				> discord_api::upload::MAX_TOTAL_BYTES
+			|| self.connection.is_none()
+		{
+			self.state.command_rejected(command);
+			self.state.interactions.error =
+				Some("Files were not sent; select up to 10 files totaling at most 1 GB");
+			return;
+		}
+		let (progress, receive) =
+			tokio::sync::watch::channel(discord_api::upload::Status::Preparing);
+		let (cancel, _) = tokio::sync::watch::channel(false);
+		if self
+			.interaction_files
+			.slash_fields
+			.first_mut()
+			.is_none_or(|(_, uploads)| uploads.begin_upload(receive, cancel.clone()).is_err())
+		{
+			self.state.command_rejected(command);
+			return;
+		}
+		let request = crate::uploads::UploadRequest {
+			command,
+			source: sources,
+			progress,
+			cancel,
+		};
+		if let Err(error) = self.connection.as_ref().unwrap().uploads.try_send(request) {
+			self.state.command_rejected(error.into_inner().command);
+		}
+	}
 	pub(crate) fn poll_interaction_files(&mut self, ctx: &eframe::egui::Context) {
 		let scope = self.state.interactions.modal.as_ref().and_then(|modal| {
 			self.state

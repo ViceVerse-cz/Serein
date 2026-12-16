@@ -540,6 +540,10 @@ pub enum Event {
 		request: u64,
 		result: Result<Vec<model::application_commands::Command>, auth::Failure>,
 	},
+	ApplicationCommandsChanged {
+		guild: Option<Id>,
+		application: Option<Id>,
+	},
 	MemberSearch {
 		request: member_search::Request,
 		result: Result<Vec<Member>, auth::Failure>,
@@ -3418,6 +3422,10 @@ impl State {
 				result,
 			} => {
 				self.apply_application_commands(channel, request, result);
+				Ok(())
+			}
+			Event::ApplicationCommandsChanged { guild, application } => {
+				self.invalidate_application_commands(guild, application);
 				Ok(())
 			}
 			Event::Polls(event) => self.apply_poll(event),

@@ -3763,6 +3763,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Les arguments de pièce jointe ne sont pas encore pris en charge.
+slash-commands-argument-choose-files = Choisir des fichiers
+slash-commands-argument-file-optional = Facultatif
+slash-commands-argument-remove-file = Supprimer le fichier
+timeline-message-actions-apps = Applications
+user-menu-contents-apps = Applications
+slash-commands-argument-choose-file = Choisissez un fichier à joindre.
 # Context: argument
 slash-commands-argument-choose = Choisir…
 # Context: argument

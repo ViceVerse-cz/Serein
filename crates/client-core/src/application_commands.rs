@@ -43,6 +43,7 @@ pub struct Catalog {
 	pub scope: Option<Id>,
 	pub request: u64,
 	pub loading: bool,
+	pub stale: bool,
 	pub commands: Vec<schema::Command>,
 	pub error: Option<&'static str>,
 }
@@ -60,12 +61,22 @@ impl Catalog {
 			self.clear();
 		}
 	}
+	/// Drop an in-flight or loaded catalog after a gateway index update.
+	pub(crate) fn invalidate(&mut self) {
+		if self.scope.is_none() {
+			return;
+		}
+		self.request = self.request.wrapping_add(1);
+		self.loading = false;
+		self.stale = true;
+		self.error = None;
+	}
 }
 
 impl State {
 	/// Shared by command discovery and submission; Discord remains authoritative.
 	pub fn can_use_application_command(&self, channel: Id, command: &schema::Command) -> bool {
-		if command.kind != 1 || !self.can_request_application_commands(channel) {
+		if !matches!(command.kind, 1..=3) || !self.can_request_application_commands(channel) {
 			return false;
 		}
 		let Some(channel) = self.channel(channel) else {
@@ -153,7 +164,9 @@ impl State {
 			return None;
 		}
 		let catalog = &self.application_commands;
-		if self.application_commands_cover(channel) && (catalog.loading || !refresh) {
+		if self.application_commands_cover(channel)
+			&& (catalog.loading || (!refresh && !catalog.stale))
+		{
 			return None;
 		}
 		let guild = self.channel(channel)?.guild;
@@ -162,6 +175,7 @@ impl State {
 		catalog.clear();
 		catalog.scope = scope;
 		catalog.loading = true;
+		catalog.stale = false;
 		Some(Command::ApplicationCommands {
 			channel,
 			guild,
@@ -183,6 +197,7 @@ impl State {
 			return;
 		}
 		self.application_commands.loading = false;
+		self.application_commands.stale = false;
 		match result {
 			Ok(commands) => {
 				let guild = self.channel(channel).and_then(|c| c.guild);
@@ -270,6 +285,113 @@ impl State {
 		)
 		.ok_or("Application interaction could not be started")
 	}
+	/// Prepare a type 4 autocomplete interaction for one focused option.
+	pub fn prepare_application_command_autocomplete(
+		&mut self,
+		command_id: Id,
+		path: &[String],
+		values: &[(String, String)],
+		focused: &str,
+		focused_value: &str,
+	) -> Result<Command, &'static str> {
+		let channel = self.selected.ok_or("Choose a conversation first")?;
+		if !self.can_request_application_commands(channel) || !self.interactions_allowed() {
+			return Err("Application commands are unavailable in this conversation");
+		}
+		if self.interactions.busy() || self.interactions.modal.is_some() {
+			return Err("Finish the current application interaction first");
+		}
+		let catalog = &self.application_commands;
+		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
+			return Err("Refresh the application command list first");
+		}
+		let command = catalog
+			.commands
+			.iter()
+			.find(|c| c.id == command_id && c.kind == 1)
+			.ok_or("This command is no longer available")?;
+		if !self.can_use_application_command(channel, command) {
+			return Err("You don't have permission to use this command here");
+		}
+		let mut input: Vec<(String, String)> = values
+			.iter()
+			.filter(|(name, _)| name != focused)
+			.cloned()
+			.collect();
+		input.push((focused.to_owned(), focused_value.to_owned()));
+		let options = command.autocomplete_options(path, &input, focused)?;
+		let data = interactions::Data::Autocomplete {
+			command: Box::new(command.clone()),
+			options,
+		};
+		self.begin_autocomplete(
+			command.application_id,
+			path.to_vec(),
+			focused.to_owned(),
+			data,
+		)
+		.ok_or("Autocomplete could not be started")
+	}
+	/// Prepare a user or message context-menu command interaction.
+	pub fn prepare_context_command(
+		&mut self,
+		command_id: Id,
+		target_id: Id,
+	) -> Result<Command, &'static str> {
+		let channel = self.selected.ok_or("Choose a conversation first")?;
+		if !self.can_request_application_commands(channel) || !self.interactions_allowed() {
+			return Err("Application commands are unavailable in this conversation");
+		}
+		if self.interactions.busy() || self.interactions.modal.is_some() {
+			return Err("Finish the current application interaction first");
+		}
+		let catalog = &self.application_commands;
+		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
+			return Err("Refresh the application command list first");
+		}
+		let command = catalog
+			.commands
+			.iter()
+			.find(|c| c.id == command_id && matches!(c.kind, 2 | 3))
+			.ok_or("This command is no longer available")?;
+		if !self.can_use_application_command(channel, command) {
+			return Err("You don't have permission to use this command here");
+		}
+		if target_id.0 == 0 {
+			return Err("Choose a target first");
+		}
+		if command.kind == 3
+			&& !self
+				.timeline
+				.get(target_id)
+				.is_some_and(|message| message.channel == channel)
+		{
+			return Err("That message is no longer available");
+		}
+		let application = command.application_id;
+		self.begin_interaction(
+			application,
+			None,
+			0,
+			interactions::Data::ContextCommand {
+				command: Box::new(command.clone()),
+				target_id,
+			},
+		)
+		.ok_or("Application interaction could not be started")
+	}
+	/// Drop the current catalog when a guild or user application index changes.
+	pub fn invalidate_application_commands(&mut self, guild: Option<Id>, application: Option<Id>) {
+		if let Some(guild) = guild {
+			if self.application_commands.scope == Some(guild) {
+				self.application_commands.invalidate();
+				self.revision = self.revision.wrapping_add(1);
+			}
+		} else if application.is_some() && self.application_commands.scope.is_some() {
+			self.application_commands.invalidate();
+			self.revision = self.revision.wrapping_add(1);
+		}
+	}
 }
 
 #[cfg(test)]
@@ -323,6 +445,7 @@ mod tests {
 			kind: 1,
 			name: "sample".into(),
 			description: "Synthetic command".into(),
+			raw: String::new(),
 			application_name: "Synthetic app".into(),
 			application_icon: None,
 			default_member_permissions: None,
@@ -600,6 +723,7 @@ mod tests {
 						name: "text".into(),
 						value: Some(schema::Value::String(String::new())),
 						options: Vec::new(),
+						focused: false,
 					}],
 				}
 				.valid()

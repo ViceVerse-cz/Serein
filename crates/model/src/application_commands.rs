@@ -28,6 +28,7 @@ pub struct Command {
 	#[serde(rename = "type", default = "chat_input")]
 	pub kind: u8,
 	pub name: String,
+	#[serde(default)]
 	pub description: String,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub options: Vec<CommandOption>,
@@ -35,6 +36,9 @@ pub struct Command {
 	pub contexts: Option<Vec<u8>>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub integration_types: Option<Vec<u8>>,
+	/// Exact bounded index JSON echoed back in `data.application_command`.
+	#[serde(skip)]
+	pub raw: String,
 	#[serde(skip)]
 	pub application_name: String,
 	#[serde(skip)]
@@ -145,6 +149,8 @@ pub struct Argument {
 	pub value: Option<Value>,
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub options: Vec<Argument>,
+	#[serde(default, skip_serializing_if = "is_false")]
+	pub focused: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -158,6 +164,16 @@ fn name(value: &str) -> bool {
 		&& value.len() <= 128
 		&& value.chars().count() <= 32
 		&& value.chars().all(|c| !c.is_control() && !c.is_whitespace())
+}
+fn context_name(value: &str) -> bool {
+	!value.is_empty()
+		&& value.len() <= 128
+		&& value.chars().count() <= 32
+		&& value.trim() == value
+		&& !value.chars().any(char::is_control)
+}
+fn description_or_empty(value: &str) -> bool {
+	value.is_empty() || description(value)
 }
 fn description(value: &str) -> bool {
 	!value.is_empty()
@@ -220,6 +236,7 @@ impl CommandOption {
 			(4, Value::Integer(n)) => (-SAFE_INTEGER..=SAFE_INTEGER).contains(n),
 			(5, Value::Boolean(_)) => true,
 			(6..=9, Value::String(s)) => s.parse::<Id>().is_ok(),
+			(11, Value::Integer(n)) => (0..=9).contains(n),
 			(10, Value::Integer(_) | Value::Number(_)) => value
 				.number()
 				.is_some_and(|n| n.is_finite() && n.abs() <= SAFE_INTEGER as f64),
@@ -267,7 +284,10 @@ impl CommandOption {
 				Ok(n) if n.is_finite() => Value::Number(n),
 				_ => return Some("Enter a number".into()),
 			},
-			11 => return Some("Attachment options are not supported yet".into()),
+			11 => match text.parse::<u32>() {
+				Ok(n) if n <= 9 => Value::Integer(i64::from(n)),
+				_ => return Some("Choose a file for this option".into()),
+			},
 			_ => return Some("This option is unsupported".into()),
 		};
 		if matches!(self.kind, 6..=9) && text.parse::<Id>().is_err() {
@@ -316,7 +336,12 @@ impl CommandOption {
 			4 => Value::Integer(text.parse().map_err(|_| "Enter a whole number")?),
 			5 => Value::Boolean(text.parse().map_err(|_| "Choose true or false")?),
 			10 => Value::Number(text.parse().map_err(|_| "Enter a finite number")?),
-			11 => return Err("Attachment command options are not supported yet"),
+			11 => Value::Integer(
+				text.parse::<i64>()
+					.ok()
+					.filter(|n| (0..=9).contains(n))
+					.ok_or("Choose a file for this option")?,
+			),
 			_ => return Err("This command option is unsupported"),
 		};
 		if !self.value_valid(&value) {
@@ -402,6 +427,7 @@ impl Command {
 		size_of::<Self>()
 			+ self.name.capacity()
 			+ self.description.capacity()
+			+ self.raw.capacity()
 			+ self.application_name.capacity()
 			+ self.application_icon.as_ref().map_or(0, String::capacity)
 			+ self.permissions.bytes()
@@ -431,9 +457,20 @@ impl Command {
 			&& self.version.0 != 0
 			&& self.application_id.0 != 0
 			&& self.guild_id.is_none_or(|id| id.0 != 0)
-			&& self.kind == 1
-			&& name(&self.name)
-			&& description(&self.description)
+			&& match self.kind {
+				1 => {
+					name(&self.name)
+						&& description(&self.description)
+						&& valid_options(&self.options, 0, &mut 0)
+				}
+				2 | 3 => {
+					context_name(&self.name)
+						&& description_or_empty(&self.description)
+						&& self.options.is_empty()
+				}
+				_ => false,
+			}
+			&& self.raw.len() <= MAX_COMMAND_BYTES
 			&& self.application_name.len() <= 400
 			&& !self.application_name.chars().any(char::is_control)
 			&& self
@@ -444,7 +481,6 @@ impl Command {
 			&& metadata(&self.integration_types, 1)
 			&& self.permissions.valid()
 			&& self.application_permissions.valid()
-			&& valid_options(&self.options, 0, &mut 0)
 			&& self.bytes() <= MAX_COMMAND_BYTES
 			&& self.wire_bytes() <= MAX_COMMAND_BYTES
 	}
@@ -465,12 +501,76 @@ impl Command {
 		}
 		Ok(options)
 	}
+	/// Build the partial option tree for an autocomplete interaction. The focused option is
+	/// always sent as a string, even for integer/number options.
+	pub fn autocomplete_options(
+		&self,
+		path: &[String],
+		values: &[(String, String)],
+		focused: &str,
+	) -> Result<Vec<Argument>, &'static str> {
+		if !self.valid() || self.kind != 1 || values.len() > 25 {
+			return Err("Invalid command schema or too many values");
+		}
+		let schema = self.options_at(path)?;
+		let target = schema
+			.iter()
+			.find(|o| o.name == focused && o.autocomplete && matches!(o.kind, 3 | 4 | 10))
+			.ok_or("This option does not accept autocomplete")?;
+		let mut seen = BTreeSet::new();
+		for (name, _) in values {
+			if !seen.insert(name) || !schema.iter().any(|o| o.name == *name) {
+				return Err("Unknown or repeated command option");
+			}
+		}
+		let mut options = Vec::new();
+		for option in schema {
+			let value = values
+				.iter()
+				.find(|(name, _)| *name == option.name)
+				.map(|(_, value)| value.as_str());
+			if option.name == target.name {
+				options.push(Argument {
+					kind: option.kind,
+					name: option.name.clone(),
+					value: Some(Value::String(value.unwrap_or_default().to_owned())),
+					options: Vec::new(),
+					focused: true,
+				});
+			} else if let Some(value) = value.filter(|value| !value.is_empty())
+				&& let Ok(value) = option.parse(value)
+			{
+				options.push(Argument {
+					kind: option.kind,
+					name: option.name.clone(),
+					value: Some(value),
+					options: Vec::new(),
+					focused: false,
+				});
+			}
+		}
+		for depth in (0..path.len()).rev() {
+			let mut branch = &self.options;
+			for part in &path[..depth] {
+				branch = &branch.iter().find(|o| o.name == *part).unwrap().options;
+			}
+			let selected = branch.iter().find(|o| o.name == path[depth]).unwrap();
+			options = vec![Argument {
+				kind: selected.kind,
+				name: selected.name.clone(),
+				value: None,
+				options,
+				focused: false,
+			}];
+		}
+		Ok(options)
+	}
 	pub fn invocation(
 		&self,
 		path: &[String],
 		values: &[(String, String)],
 	) -> Result<Invocation, &'static str> {
-		if !self.valid() || values.len() > 25 {
+		if !self.valid() || self.kind != 1 || values.len() > 25 {
 			return Err("Invalid command schema or too many values");
 		}
 		let schema = self.options_at(path)?;
@@ -485,9 +585,6 @@ impl Command {
 			let value = values
 				.iter()
 				.find(|(name, value)| *name == option.name && !value.is_empty());
-			if option.kind == 11 && (option.required || value.is_some()) {
-				return Err("Attachment command options are not supported yet");
-			}
 			let Some((_, value)) = value else {
 				if option.required {
 					return Err("Complete every required command option");
@@ -499,6 +596,7 @@ impl Command {
 				name: option.name.clone(),
 				value: Some(option.parse(value)?),
 				options: Vec::new(),
+				focused: false,
 			});
 		}
 		for depth in (0..path.len()).rev() {
@@ -512,6 +610,7 @@ impl Command {
 				name: selected.name.clone(),
 				value: None,
 				options,
+				focused: false,
 			}];
 		}
 		let invocation = Invocation {
@@ -525,11 +624,17 @@ impl Command {
 	}
 }
 
-fn arguments_valid(schema: &[CommandOption], values: &[Argument]) -> bool {
+fn arguments_valid(
+	schema: &[CommandOption],
+	values: &[Argument],
+	autocomplete: bool,
+	top: bool,
+) -> bool {
 	if values.len() > 25 || schema.iter().any(|o| o.kind <= 2) && values.len() != 1 {
 		return false;
 	}
 	let mut names = BTreeSet::new();
+	let mut focused = 0;
 	for value in values {
 		let Some(option) = schema
 			.iter()
@@ -541,18 +646,46 @@ fn arguments_valid(schema: &[CommandOption], values: &[Argument]) -> bool {
 			return false;
 		}
 		if option.kind <= 2 {
-			if value.value.is_some() || !arguments_valid(&option.options, &value.options) {
+			if value.focused
+				|| value.value.is_some()
+				|| !arguments_valid(&option.options, &value.options, autocomplete, false)
+			{
 				return false;
 			}
-		} else if !value.options.is_empty()
-			|| !value.value.as_ref().is_some_and(|v| option.value_valid(v))
-		{
+		} else if !value.options.is_empty() {
+			return false;
+		} else if value.focused {
+			focused += 1;
+			if !autocomplete
+				|| !option.autocomplete
+				|| !matches!(value.value, Some(Value::String(_)))
+			{
+				return false;
+			}
+		} else if !value.value.as_ref().is_some_and(|v| option.value_valid(v)) {
 			return false;
 		}
 	}
-	schema
-		.iter()
-		.all(|o| !o.required || values.iter().any(|v| v.name == o.name))
+	if autocomplete {
+		!top || focused == 1
+	} else {
+		focused == 0
+			&& schema
+				.iter()
+				.all(|o| !o.required || values.iter().any(|v| v.name == o.name))
+	}
+}
+impl Argument {
+	pub fn valid_autocomplete(&self) -> bool {
+		if self.kind <= 2 {
+			!self.focused
+				&& self.value.is_none()
+				&& self.options.len() == 1
+				&& self.options.iter().all(Self::valid_autocomplete)
+		} else {
+			!self.focused || self.options.is_empty() && matches!(self.value, Some(Value::String(_)))
+		}
+	}
 }
 impl Argument {
 	fn wire_bytes(&self) -> usize {
@@ -562,14 +695,47 @@ impl Argument {
 	}
 }
 impl Invocation {
+	/// Number of staged attachments referenced by valid contiguous attachment option indices.
+	pub fn attachment_count(&self) -> Option<usize> {
+		fn walk(options: &[Argument], indices: &mut BTreeSet<usize>) -> bool {
+			options.iter().all(|option| {
+				if option.kind == 11 {
+					match &option.value {
+						Some(Value::Integer(index)) if *index >= 0 => {
+							indices.insert(*index as usize)
+						}
+						_ => false,
+					}
+				} else {
+					walk(&option.options, indices)
+				}
+			})
+		}
+		let mut indices = BTreeSet::new();
+		if !walk(&self.options, &mut indices) {
+			return None;
+		}
+		let count = indices.last().map_or(0, |last| last + 1);
+		(indices.len() == count && (0..count).all(|index| indices.contains(&index)))
+			.then_some(count)
+	}
 	pub fn valid(&self) -> bool {
 		self.command.valid()
-			&& arguments_valid(&self.command.options, &self.options)
+			&& self.command.kind == 1
+			&& self.attachment_count().is_some()
+			&& arguments_valid(&self.command.options, &self.options, false, true)
 			&& self.command.wire_bytes()
 				+ self.options.iter().map(Argument::wire_bytes).sum::<usize>()
 				+ 1024
 				<= MAX_SUBMISSION_BYTES
 	}
+}
+/// Validate a partial autocomplete option tree against its command schema.
+pub fn valid_autocomplete(command: &Command, options: &[Argument]) -> bool {
+	command.valid()
+		&& command.kind == 1
+		&& arguments_valid(&command.options, options, true, true)
+		&& options.iter().all(Argument::valid_autocomplete)
 }
 
 pub fn catalog_bytes(commands: &[Command]) -> usize {

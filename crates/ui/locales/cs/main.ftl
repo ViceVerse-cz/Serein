@@ -3776,6 +3776,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Argumenty příloh zatím nejsou podporovány.
+slash-commands-argument-choose-files = Vybrat soubory
+slash-commands-argument-file-optional = Nepovinné
+slash-commands-argument-remove-file = Odebrat soubor
+timeline-message-actions-apps = Aplikace
+user-menu-contents-apps = Aplikace
+slash-commands-argument-choose-file = Vyber soubor k připojení.
 # Context: argument
 slash-commands-argument-choose = Vybrat…
 # Context: argument

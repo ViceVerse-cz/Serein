@@ -40,7 +40,7 @@ fn component(c: &model::Component, depth: usize) -> Result<Value, Failure> {
 }
 
 pub(crate) fn valid_uploads(request: &Request, count: usize) -> bool {
-	fn walk(
+	fn walk_files(
 		c: &model::Component,
 		count: usize,
 		seen: &mut std::collections::BTreeSet<usize>,
@@ -56,18 +56,59 @@ pub(crate) fn valid_uploads(request: &Request, count: usize) -> bool {
 		c.components
 			.iter()
 			.chain(c.component.as_deref())
-			.all(|c| walk(c, count, seen))
+			.all(|c| walk_files(c, count, seen))
 	}
-	let mut seen = std::collections::BTreeSet::new();
 	match &request.data {
 		Data::Modal { components, .. } => {
-			components.iter().all(|c| walk(c, count, &mut seen)) && seen.len() == count
+			let mut seen = std::collections::BTreeSet::new();
+			components.iter().all(|c| walk_files(c, count, &mut seen)) && seen.len() == count
 		}
+		Data::ApplicationCommand { invocation } => invocation.attachment_count() == Some(count),
 		_ => count == 0,
 	}
 }
 
+fn command_json(command: &model::application_commands::Command) -> Value {
+	if !command.raw.is_empty()
+		&& let Ok(raw) = serde_json::from_str(&command.raw)
+	{
+		return raw;
+	}
+	json!(command)
+}
+
 impl DiscordApi {
+	async fn command_index(
+		&self,
+		path: &str,
+		guild: Option<model::Id>,
+	) -> Result<Vec<model::application_commands::Command>, Failure> {
+		let mut retried = 0u8;
+		let bytes = loop {
+			let (status, bytes) = self
+				.request_limited_status(wreq::Method::GET, path, None, discord_protocol::MAX_WIRE)
+				.await
+				.map_err(|failure| match failure {
+					Failure::Capacity => {
+						Failure::ProtocolAt("Application commands exceed the catalog limit")
+					}
+					failure => failure,
+				})?;
+			if status != wreq::StatusCode::ACCEPTED {
+				break bytes;
+			}
+			if retried == 3 {
+				return Err(Failure::ProtocolAt(
+					"Discord is still building the application command list; try again",
+				));
+			}
+			retried += 1;
+			tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+		};
+		discord_protocol::application_commands::decode(&bytes, guild).map_err(|_| {
+			Failure::ProtocolAt("Application commands are unsupported or exceed the catalog limit")
+		})
+	}
 	pub(crate) async fn application_commands(
 		&self,
 		channel: model::Id,
@@ -80,18 +121,31 @@ impl DiscordApi {
 			|| format!("/channels/{channel}/application-command-index"),
 			|guild| format!("/guilds/{guild}/application-command-index"),
 		);
-		let bytes = self
-			.request_limited(wreq::Method::GET, &path, None, discord_protocol::MAX_WIRE)
+		let mut commands = self.command_index(&path, guild).await?;
+		let user = match self
+			.command_index("/users/@me/application-command-index", guild)
 			.await
-			.map_err(|failure| match failure {
-				Failure::Capacity => {
-					Failure::ProtocolAt("Application commands exceed the catalog limit")
-				}
-				failure => failure,
-			})?;
-		discord_protocol::application_commands::decode(&bytes, guild).map_err(|_| {
-			Failure::ProtocolAt("Application commands are unsupported or exceed the catalog limit")
-		})
+		{
+			Ok(commands) => commands,
+			Err(failure) if failure.ends_session() => return Err(failure),
+			Err(_) => Vec::new(),
+		};
+		let mut ids: std::collections::BTreeSet<model::Id> =
+			commands.iter().map(|command| command.id).collect();
+		for command in user {
+			if ids.insert(command.id) {
+				commands.push(command);
+			}
+		}
+		if !model::application_commands::valid_catalog(&commands)
+			|| model::application_commands::catalog_bytes(&commands)
+				> model::application_commands::MAX_CATALOG_BYTES
+		{
+			return Err(Failure::ProtocolAt(
+				"Application commands exceed the catalog limit",
+			));
+		}
+		Ok(commands)
 	}
 	pub fn interaction_session(
 		&self,
@@ -119,16 +173,34 @@ impl DiscordApi {
 			.ok_or(Failure::ProtocolAt(
 				"Interaction unavailable while reconnecting",
 			))?;
-		let (kind, mut data) = match &request.data {
+		let (kind, mut data, analytics) = match &request.data {
 			Data::ApplicationCommand { invocation } => {
 				let command = &invocation.command;
-				let mut data = json!({"type":1,"id":command.id,"version":command.version,
-					"name":command.name,"application_command":command,"options":invocation.options,
-					"attachments":[]});
+				let mut data = json!({"type":command.kind,"id":command.id,"version":command.version,
+					"name":command.name,"application_command":command_json(command),
+					"options":invocation.options,"attachments":[]});
 				if let Some(guild) = command.guild_id {
 					data["guild_id"] = json!(guild);
 				}
-				(2, data)
+				(2, data, true)
+			}
+			Data::ContextCommand { command, target_id } => {
+				let mut data = json!({"type":command.kind,"id":command.id,"version":command.version,
+					"name":command.name,"application_command":command_json(command),
+					"options":[],"target_id":target_id,"attachments":[]});
+				if let Some(guild) = command.guild_id {
+					data["guild_id"] = json!(guild);
+				}
+				(2, data, true)
+			}
+			Data::Autocomplete { command, options } => {
+				let mut data = json!({"type":command.kind,"id":command.id,"version":command.version,
+					"name":command.name,"application_command":command_json(command),
+					"options":options,"attachments":[]});
+				if let Some(guild) = command.guild_id {
+					data["guild_id"] = json!(guild);
+				}
+				(4, data, true)
 			}
 			Data::Component {
 				custom_id,
@@ -139,7 +211,7 @@ impl DiscordApi {
 				if *component_type != 2 {
 					data["values"] = json!(values);
 				}
-				(3, data)
+				(3, data, false)
 			}
 			Data::Modal {
 				id,
@@ -154,16 +226,27 @@ impl DiscordApi {
 				(
 					5,
 					json!({"id":id,"custom_id":custom_id,"components":components}),
+					false,
 				)
 			}
 		};
 		if let Some(attachments) = attachments {
-			if kind != 5 {
-				return Err(Failure::Protocol);
+			match &request.data {
+				Data::Modal { .. } if kind == 5 => {
+					data["attachments"] = attachments.into();
+				}
+				Data::ApplicationCommand { invocation }
+					if kind == 2 && invocation.attachment_count() == Some(attachments.len()) =>
+				{
+					data["attachments"] = attachments.into();
+				}
+				_ => return Err(Failure::Protocol),
 			}
-			data["attachments"] = attachments.into();
 		}
 		let mut body = json!({"type":kind,"application_id":request.application_id,"channel_id":request.channel_id,"session_id":session.as_str(),"nonce":request.nonce,"data":data});
+		if analytics {
+			body["analytics_location"] = json!("slash_ui");
+		}
 		if let Some(guild) = request.guild_id {
 			body["guild_id"] = json!(guild);
 		}
@@ -204,6 +287,9 @@ pub(crate) fn valid_file_types(request: &Request, sources: &[crate::upload::Sour
 	}
 	match &request.data {
 		Data::Modal { components, .. } => components.iter().all(|c| valid(c, sources)),
+		Data::ApplicationCommand { invocation } => {
+			invocation.attachment_count() == Some(sources.len())
+		}
 		_ => sources.is_empty(),
 	}
 }
@@ -234,7 +320,7 @@ mod tests {
 						{"type":5,"name":"private","description":"Private"},
 						{"type":6,"name":"user","description":"User"}]}]}]});
 			let index =
-				json!({"application_commands":[definition,{"type":2},{"type":1,"nsfw":true},
+				json!({"application_commands":[definition,{"type":2,"id":"50","version":"1","application_id":"12","name":"Ctx","description":""}, {"type":1,"nsfw":true},
 				{"type":1,"contexts":[1]}, {"type":1,"guild_id":"99"}],
 				"applications":[{"id":"12","name":"Synthetic App","icon":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 					"permissions":{"user":false,"roles":{"20":true},"channels":{"19":true}}}]})
@@ -249,7 +335,7 @@ mod tests {
 				.unwrap();
 			let server =
 				tokio::spawn(async move {
-					for step in 0..3 {
+					for step in 0..4 {
 						let (mut socket, _) = listener.accept().await.unwrap();
 						let mut bytes = Vec::new();
 						let (header_end, length) = loop {
@@ -275,7 +361,7 @@ mod tests {
 						};
 						let headers = std::str::from_utf8(&bytes[..header_end]).unwrap();
 						assert!(headers.contains("SYNTHETIC_SLASH_TOKEN"));
-						if step == 2 {
+						if step == 3 {
 							assert!(headers.starts_with(
 								"GET /guilds/20/application-command-index HTTP/1.1\r\n"
 							));
@@ -296,6 +382,11 @@ mod tests {
 								"GET /guilds/20/application-command-index HTTP/1.1\r\n"
 							));
 							("200 OK", index.as_str())
+						} else if step == 1 {
+							assert!(headers.starts_with(
+								"GET /users/@me/application-command-index HTTP/1.1\r\n"
+							));
+							("200 OK", "{\"application_commands\":[{\"type\":1,\"id\":\"99\",\"version\":\"1\",\"application_id\":\"12\",\"name\":\"usercmd\",\"description\":\"User cmd\",\"contexts\":[0]}],\"applications\":[{\"id\":\"12\",\"name\":\"Synthetic App\"}]}")
 						} else {
 							assert!(headers.starts_with("POST /interactions HTTP/1.1\r\n"));
 							let body: Value =
@@ -323,15 +414,8 @@ mod tests {
 									.get("application_icon")
 									.is_none()
 							);
-							for metadata in [
-								"default_member_permissions",
-								"permissions",
-								"application_permissions",
-							] {
-								assert!(
-									body["data"]["application_command"].get(metadata).is_none()
-								);
-							}
+							assert_eq!(body["data"]["application_command"]["name"], "inspect");
+							assert_eq!(body["analytics_location"], "slash_ui");
 							assert_eq!(body["data"]["attachments"], json!([]));
 							assert_eq!(
 								body["data"]["options"],
@@ -353,21 +437,22 @@ mod tests {
 							.unwrap();
 					}
 				});
-			let Event::ApplicationCommands {
-				channel: Id(21),
-				request: 7,
-				result: Ok(mut commands),
-			} = api
+			let catalog_event = api
 				.execute(Command::ApplicationCommands {
 					channel: Id(21),
 					guild: Some(Id(20)),
 					request: 7,
 				})
-				.await
+				.await;
+			let Event::ApplicationCommands {
+				channel: Id(21),
+				request: 7,
+				result: Ok(mut commands),
+			} = catalog_event
 			else {
 				panic!("catalog failed")
 			};
-			assert_eq!(commands.len(), 1);
+			assert_eq!(commands.len(), 3);
 			let command = commands.remove(0);
 			assert_eq!(command.application_name, "Synthetic App");
 			assert_eq!(
@@ -398,6 +483,7 @@ mod tests {
 				name: name.into(),
 				value: Some(value),
 				options: vec![],
+				focused: false,
 			};
 			let invocation = Invocation {
 				command,
@@ -405,10 +491,12 @@ mod tests {
 					kind: 2,
 					name: "utility".into(),
 					value: None,
+					focused: false,
 					options: vec![Argument {
 						kind: 1,
 						name: "member".into(),
 						value: None,
+						focused: false,
 						options: vec![
 							value(3, "label", ArgumentValue::String("Hello".into())),
 							value(5, "private", ArgumentValue::Boolean(false)),

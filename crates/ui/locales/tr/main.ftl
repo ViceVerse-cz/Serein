@@ -3761,6 +3761,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Ek bağımsız değişkenleri henüz desteklenmiyor.
+slash-commands-argument-choose-files = Dosyaları seç
+slash-commands-argument-file-optional = İsteğe bağlı
+slash-commands-argument-remove-file = Dosyayı kaldır
+timeline-message-actions-apps = Uygulamalar
+user-menu-contents-apps = Uygulamalar
+slash-commands-argument-choose-file = Eklemek için bir dosya seç.
 # Context: argument
 slash-commands-argument-choose = Seçmek…
 # Context: argument
