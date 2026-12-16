@@ -229,6 +229,8 @@ struct Live {
 	user: Id,
 	peer: Option<Id>,
 	stage: bool,
+	/// New outgoing private call: suppress only its local join cue, not remote membership cues.
+	new_private_call: bool,
 	ring_pending: bool,
 	cues: CallCues,
 	session: Zeroizing<String>,
@@ -280,7 +282,7 @@ impl CallCues {
 		owner: Id,
 		participants: &[voice::Participant],
 	) -> Option<Sound> {
-		self.poll_with_policy(ready, gateway_connected, owner, participants, false)
+		self.poll_with_policy(ready, gateway_connected, owner, participants, false, false)
 	}
 	fn poll_with_policy(
 		&mut self,
@@ -288,6 +290,7 @@ impl CallCues {
 		gateway_connected: bool,
 		owner: Id,
 		participants: &[voice::Participant],
+		suppress_local_join: bool,
 		suppress_membership: bool,
 	) -> Option<Sound> {
 		let joined = !self.joined && ready;
@@ -295,7 +298,7 @@ impl CallCues {
 		if !self.joined {
 			return None;
 		}
-		let cue = (!suppress_membership && joined).then_some(Sound::UserJoin);
+		let cue = (joined && !suppress_local_join).then_some(Sound::UserJoin);
 		if !gateway_connected {
 			self.peers = None;
 			return cue;
@@ -1621,12 +1624,14 @@ impl Voice {
 				// Waiting alone still joins voice, but its audio devices may not be open yet.
 				let ready =
 					devices_ready && matches!(call.phase, Phase::Connected | Phase::Waiting);
+				let stage = state.is_stage_channel(call.channel);
 				if let Some(cue) = live.cues.poll_with_policy(
 					ready,
 					state.gateway_connected,
 					live.user,
 					&call.participants,
-					state.is_stage_channel(call.channel),
+					live.new_private_call || stage,
+					stage,
 				) && ui.notification_options.allows(cue)
 				{
 					ui.notification_preview = Some(cue);
@@ -2401,6 +2406,7 @@ impl Voice {
 			user: pending.user,
 			peer: pending.peer,
 			stage,
+			new_private_call: pending.ring,
 			session: session_copy,
 			negotiation_revision,
 			media_ready: false,
@@ -2628,13 +2634,39 @@ pub fn debug_call_cues_check() {
 		CallCues::default().poll(true, true, owner.user, &[owner, streaming_peer]),
 		Some(Sound::UserJoin)
 	);
+	// Joining an existing call, answering, joining either guild channel kind or rejoining all
+	// play the local join cue.
 	assert_eq!(
 		CallCues::default().poll(true, true, owner.user, &[owner]),
-		Some(Sound::UserJoin),
-		"a new explicitly started call has its own join cue"
+		Some(Sound::UserJoin)
+	);
+	// A new outgoing private call suppresses only its local join cue; remote membership stays
+	// audible.
+	let mut outgoing = CallCues::default();
+	assert_eq!(
+		outgoing.poll_with_policy(true, true, owner.user, &[owner], true, false),
+		None
+	);
+	assert_eq!(
+		outgoing.poll_with_policy(true, true, owner.user, &[owner, peer], true, false),
+		Some(Sound::UserJoin)
+	);
+	assert_eq!(
+		outgoing.poll_with_policy(true, true, owner.user, &[owner], true, false),
+		Some(Sound::UserLeave)
+	);
+	// Stage suppresses local and membership cues.
+	let mut stage = CallCues::default();
+	assert_eq!(
+		stage.poll_with_policy(true, true, owner.user, &[owner], true, true),
+		None
+	);
+	assert_eq!(
+		stage.poll_with_policy(true, true, owner.user, &[owner, peer], true, true),
+		None
 	);
 	println!(
-		"Call cue debug check passed: local/remote joins, departures, remote streams, rekeying and reconnect suppression. No audio devices opened."
+		"Call cue debug check passed: local/remote joins, departures, remote streams, rekeying, reconnect and call-state suppression. No audio devices opened."
 	);
 }
 
@@ -3040,6 +3072,7 @@ mod tests {
 			user: own,
 			peer: None,
 			stage: false,
+			new_private_call: false,
 			ring_pending: false,
 			cues: CallCues::default(),
 			session: Zeroizing::new("synthetic-session".into()),
@@ -3660,6 +3693,7 @@ mod tests {
 			user: pending.user,
 			peer: pending.peer,
 			stage: false,
+			new_private_call: false,
 			ring_pending: false,
 			cues: CallCues::default(),
 			session: Zeroizing::new("synthetic-session".into()),
@@ -3742,6 +3776,7 @@ mod tests {
 			user: pending.user,
 			peer: pending.peer,
 			stage: false,
+			new_private_call: false,
 			ring_pending: false,
 			cues: CallCues::default(),
 			session: Zeroizing::new("synthetic-session".into()),
@@ -4220,20 +4255,20 @@ mod tests {
 			..owner
 		};
 		assert_eq!(
-			cues.poll_with_policy(true, true, Id(1), &[owner], true),
+			cues.poll_with_policy(true, true, Id(1), &[owner], true, true),
 			None
 		);
 		assert_eq!(
-			cues.poll_with_policy(true, true, Id(1), &[owner, peer], true),
+			cues.poll_with_policy(true, true, Id(1), &[owner, peer], true, true),
 			None
 		);
 		peer.streaming = true;
 		assert_eq!(
-			cues.poll_with_policy(true, true, Id(1), &[owner, peer], true),
+			cues.poll_with_policy(true, true, Id(1), &[owner, peer], true, true),
 			Some(Sound::ScreenShareOn)
 		);
 		assert_eq!(
-			cues.poll_with_policy(true, true, Id(1), &[owner], true),
+			cues.poll_with_policy(true, true, Id(1), &[owner], true, true),
 			None
 		);
 	}
