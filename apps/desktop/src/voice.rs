@@ -336,19 +336,28 @@ impl CallCues {
 		let membership_cue = if suppress_membership {
 			None
 		} else {
-			previous_peers.and_then(|previous| {
-				if previous
-					.iter()
-					.any(|user| *user != 0 && !peers.contains(user))
-				{
-					Some(Sound::UserLeave)
-				} else {
-					peers
+			match previous_peers {
+				Some(previous) => {
+					if previous
 						.iter()
-						.any(|user| *user != 0 && !previous.contains(user))
-						.then_some(Sound::UserJoin)
+						.any(|user| *user != 0 && !peers.contains(user))
+					{
+						Some(Sound::UserLeave)
+					} else {
+						peers
+							.iter()
+							.any(|user| *user != 0 && !previous.contains(user))
+							.then_some(Sound::UserJoin)
+					}
 				}
-			})
+				// A peer can answer while devices are still opening; the first ready snapshot
+				// is then the first membership baseline. New outgoing calls suppress only the
+				// local cue.
+				None if joined && suppress_local_join && peers.iter().any(|user| *user != 0) => {
+					Some(Sound::UserJoin)
+				}
+				None => None,
+			}
 		};
 		cue.or(stream_cue).or(membership_cue)
 	}
@@ -2644,6 +2653,10 @@ pub fn debug_call_cues_check() {
 	// audible.
 	let mut outgoing = CallCues::default();
 	assert_eq!(
+		outgoing.poll_with_policy(false, true, owner.user, &[owner], true, false),
+		None
+	);
+	assert_eq!(
 		outgoing.poll_with_policy(true, true, owner.user, &[owner], true, false),
 		None
 	);
@@ -2655,7 +2668,21 @@ pub fn debug_call_cues_check() {
 		outgoing.poll_with_policy(true, true, owner.user, &[owner], true, false),
 		Some(Sound::UserLeave)
 	);
-	// Stage suppresses local and membership cues.
+	// A peer that answers while devices are still opening is announced once the call is ready.
+	let mut early_answer = CallCues::default();
+	assert_eq!(
+		early_answer.poll_with_policy(false, true, owner.user, &[owner, peer], true, false),
+		None
+	);
+	assert_eq!(
+		early_answer.poll_with_policy(true, true, owner.user, &[owner, peer], true, false),
+		Some(Sound::UserJoin)
+	);
+	assert_eq!(
+		early_answer.poll_with_policy(true, true, owner.user, &[owner, peer], true, false),
+		None
+	);
+	// Stage suppresses local and membership cues, including an early answer.
 	let mut stage = CallCues::default();
 	assert_eq!(
 		stage.poll_with_policy(true, true, owner.user, &[owner], true, true),
@@ -2663,6 +2690,15 @@ pub fn debug_call_cues_check() {
 	);
 	assert_eq!(
 		stage.poll_with_policy(true, true, owner.user, &[owner, peer], true, true),
+		None
+	);
+	let mut stage_early = CallCues::default();
+	assert_eq!(
+		stage_early.poll_with_policy(false, true, owner.user, &[owner, peer], true, true),
+		None
+	);
+	assert_eq!(
+		stage_early.poll_with_policy(true, true, owner.user, &[owner, peer], true, true),
 		None
 	);
 	println!(
