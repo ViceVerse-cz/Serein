@@ -12,8 +12,6 @@ use std::{
 enum TargetReveal {
 	StayIfVisible,
 	Center,
-	/// The top of the conversation, above any thread starter or introduction.
-	Top,
 }
 
 const REVEAL_SCROLL_SECS: f32 = 0.3;
@@ -2948,7 +2946,6 @@ impl TimelineView {
 	/// cue: a thread's starter and the introduction sit above it.
 	pub(super) fn jump_to_start(&mut self, state: &mut State) -> Option<client_core::Command> {
 		self.browse_away();
-		self.pending_reveal = Some(TargetReveal::Top);
 		state.open_start()
 	}
 	/// Queues an acknowledgement of the selected channel up to its latest message now. A repeat
@@ -3310,6 +3307,10 @@ impl TimelineView {
 			|| self.older_row != older_row
 			|| intro_height_key
 				.is_some_and(|key| self.heights.get(&INTRO).is_some_and(|(old, _)| *old != key));
+		// A starter joining the rows while the view rests on the top is the conversation's
+		// beginning: keep the top in view instead of the reply anchor below it.
+		let starter_at_top =
+			starter_id.is_some() && self.starter_row != starter_id && self.scroll_offset < 1.0;
 		self.starter_row = starter_id;
 		self.intro_row = intro.is_some();
 		self.older_row = older_row;
@@ -3449,7 +3450,11 @@ impl TimelineView {
 			if !self.following
 				&& let Some((id, inset)) = self.anchor
 			{
-				offset = Some(anchor_offset(&self.rows, id, inset));
+				offset = Some(if starter_at_top {
+					0.0
+				} else {
+					anchor_offset(&self.rows, id, inset)
+				});
 			}
 		}
 		self.revision = state.revision;
@@ -3606,9 +3611,7 @@ impl TimelineView {
 					.flatten();
 				state.restore_scroll = false;
 				let reveal = self.pending_reveal.take().unwrap_or(TargetReveal::Center);
-				// A stale request for the top must not move a later jump to another message.
-				let top = matches!(reveal, TargetReveal::Top)
-					&& state.timeline.iter().next().map(|m| m.id) == Some(target);
+				let top = state.start_target.take() == Some(target);
 				if state.timeline.get(target).is_some() {
 					if saved.is_none() && !top {
 						self.highlighted = Some((target, ui.input(|input| input.time) + 2.0));
@@ -3623,7 +3626,7 @@ impl TimelineView {
 					let stay = saved.is_none()
 						&& match reveal {
 							TargetReveal::StayIfVisible => visible,
-							TargetReveal::Center | TargetReveal::Top => false,
+							TargetReveal::Center => false,
 						};
 					if !stay {
 						self.target_browsing = true;
@@ -8918,7 +8921,8 @@ mod tests {
 		assert_eq!(view.row_keys[&reply], key);
 	}
 	/// Jumping to the start of a thread shows its starter from the top, even when the starter is
-	/// taller than half the viewport and centering the first reply would scroll past it.
+	/// taller than half the viewport and centering the first reply would scroll past it, and
+	/// when the starter only arrives after the jump has landed.
 	#[test]
 	fn jump_to_start_shows_the_top_of_a_tall_thread_starter() {
 		let ctx = egui::Context::default();
@@ -8959,6 +8963,27 @@ mod tests {
 		else {
 			panic!("thread requests its starter");
 		};
+		state.revision += 1;
+		let mut view = TimelineView::default();
+		let settle = |view: &mut TimelineView, state: &mut State| {
+			for _ in 0..80 {
+				banner_frame(&ctx, view, state, vec![], false);
+				if state.search_target.is_none() && view.reveal_scroll.is_none() && !view.jump {
+					break;
+				}
+			}
+			banner_frame(&ctx, view, state, vec![], false);
+		};
+		settle(&mut view, &mut state);
+		assert!(view.scroll_offset > 600.0, "opens at the newest replies");
+		assert!(state.can_jump_start());
+		// The starter is still on its way when the reader jumps.
+		assert!(
+			view.jump_to_start(&mut state).is_none(),
+			"the start is already loaded"
+		);
+		settle(&mut view, &mut state);
+		assert!(view.scroll_offset < 1.0, "the jump lands on the top");
 		let mut starter = test_support::message(thread.0, parent);
 		starter.content = (1..=30)
 			.map(|line| format!("Starter line {line}"))
@@ -8972,23 +8997,7 @@ mod tests {
 				result: Ok(starter),
 			},
 		});
-		state.revision += 1;
-		let mut view = TimelineView::default();
-		for _ in 0..6 {
-			banner_frame(&ctx, &mut view, &mut state, vec![], false);
-		}
-		assert!(view.scroll_offset > 600.0, "opens at the newest replies");
-		assert!(state.can_jump_start());
-		assert!(
-			view.jump_to_start(&mut state).is_none(),
-			"the start is already loaded"
-		);
-		for _ in 0..80 {
-			banner_frame(&ctx, &mut view, &mut state, vec![], false);
-			if state.search_target.is_none() && view.reveal_scroll.is_none() {
-				break;
-			}
-		}
+		settle(&mut view, &mut state);
 		let starter_height = view.rows.iter().find(|(id, _)| *id == thread).unwrap().1;
 		assert!(
 			starter_height > 300.0,
@@ -8996,8 +9005,75 @@ mod tests {
 		);
 		assert!(
 			view.scroll_offset < 1.0,
+			"a starter arriving at the top shows from its top, not at {}",
+			view.scroll_offset
+		);
+		// Back at the newest replies, a jump with the starter loaded lands above it too.
+		view.follow_latest(&state);
+		settle(&mut view, &mut state);
+		assert!(view.scroll_offset > 600.0, "back at the newest replies");
+		assert!(view.jump_to_start(&mut state).is_none());
+		settle(&mut view, &mut state);
+		assert!(
+			view.scroll_offset < 1.0,
 			"the jump lands on the top, not at {}",
 			view.scroll_offset
+		);
+	}
+
+	/// A jump to the start whose page request fails leaves no trace: a later jump that lands on
+	/// the first loaded message still centers and highlights it.
+	#[test]
+	fn a_failed_jump_to_start_does_not_steer_a_later_jump() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		state.timeline.clear();
+		state.selected = Some(Id(20));
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		state.older_exhausted = false;
+		state.gateway_connected = true;
+		for id in 51..=100 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		state.revision += 1;
+		let mut view = TimelineView::default();
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		let Some(client_core::Command::History { request, .. }) = view.jump_to_start(&mut state)
+		else {
+			panic!("the start is not loaded, so the oldest page is requested");
+		};
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::HistoryFailed {
+				channel: Id(20),
+				request,
+				failure: client_core::auth::Failure::Network,
+			},
+		});
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		// Another jump lands on what is now the first loaded message.
+		state.timeline.clear();
+		for id in 1..=50 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		state.history_targeted = true;
+		state.search_target = Some(Id(1));
+		state.revision += 1;
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		assert_eq!(
+			view.highlighted.map(|(id, _)| id),
+			Some(Id(1)),
+			"the later jump is revealed as itself"
 		);
 	}
 	/// Checks that the hidden-blocked-messages tweak leaves a blocked author's thread starter out

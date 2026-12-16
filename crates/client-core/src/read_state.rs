@@ -313,6 +313,7 @@ impl State {
 			&& let Some(first) = self.timeline.iter().next().map(|message| message.id)
 		{
 			self.search_target = Some(first);
+			self.start_target = Some(first);
 			self.revision += 1;
 			return None;
 		}

@@ -889,6 +889,10 @@ pub struct State {
 	pub search_target: Option<Id>,
 	/// The next consumed `search_target` restores a saved inset instead of centering.
 	pub restore_scroll: bool,
+	/// The `search_target` a jump to the start set, once it has landed: the view opens at the
+	/// conversation's top instead of centering it. Only a landed jump sets it, so a failed or
+	/// replaced request leaves nothing behind.
+	pub start_target: Option<Id>,
 	/// The active range was fetched around a target, independently of its consumed scroll cue.
 	pub history_targeted: bool,
 	/// One exact target awaiting its history page; never a metadata cache.
@@ -1154,6 +1158,7 @@ impl Default for State {
 			polls: Default::default(),
 			search_target: None,
 			restore_scroll: false,
+			start_target: None,
 			history_targeted: false,
 			history_navigation: HistoryNavigation::default(),
 			link_resolution: LinkResolution::default(),
@@ -1528,6 +1533,7 @@ impl State {
 		self.reset_thread_starter();
 		self.search_target = None;
 		self.restore_scroll = false;
+		self.start_target = None;
 		self.reactions.reset();
 		self.polls.reset();
 		self.interactions.reset();
@@ -4065,6 +4071,10 @@ impl State {
 				let r = self.timeline.finish_page(messages, older);
 				if r.is_ok() && jump {
 					self.search_target = self.timeline.iter().next().map(|m| m.id);
+					// Zero is the start jump's cursor; no other window opens after it.
+					if self.history_after == Some(Id(0)) {
+						self.start_target = self.search_target;
+					}
 					if self.search_target.is_none() {
 						self.status = "No messages returned after this boundary; use Jump to present to reload";
 					}
@@ -4720,6 +4730,7 @@ impl State {
 		self.interactions.reset();
 		self.search_target = None;
 		self.restore_scroll = false;
+		self.start_target = None;
 		self.request += 1;
 		self.history_pending = false;
 		self.history_after = None;
