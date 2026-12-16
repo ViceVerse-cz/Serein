@@ -490,6 +490,21 @@ pub(crate) fn compact_author_width(available: f32) -> f32 {
 	(available * 0.35).clamp(72.0, 150.0)
 }
 
+/// Width of the compact time column: the widest clock in the active format, rounded up so
+/// authors and media line up across every minute and 12/24-hour style.
+pub(crate) fn compact_time_column(ui: &egui::Ui, color: egui::Color32) -> f32 {
+	crate::local_time::widest_clocks()
+		.into_iter()
+		.map(|clock| {
+			ui.painter()
+				.layout_no_wrap(clock.to_owned(), egui::FontId::proportional(12.0), color)
+				.size()
+				.x
+		})
+		.fold(0.0, f32::max)
+		.ceil()
+}
+
 /// Match the first body-text baseline, including custom fonts and reading text sizes.
 pub(crate) fn compact_header(
 	ui: &mut egui::Ui,
@@ -525,6 +540,26 @@ pub(crate) fn compact_header(
 			body.size().y.max(used.height()).max(used.bottom() - at.y),
 		),
 	));
+}
+/// A column for what sits below a compact row's text. It starts at `origin`, the time column's
+/// edge below the header line, instead of after the author, so embeds and uploads do not
+/// wander with the name's width.
+pub(crate) fn compact_media(ui: &mut egui::Ui, origin: Option<egui::Pos2>) -> Option<egui::Ui> {
+	let origin = origin?;
+	let top = ui.cursor().top().max(origin.y);
+	let max_rect =
+		egui::Rect::from_min_max(egui::pos2(origin.x, top), ui.max_rect().right_bottom());
+	let layout = *ui.layout();
+	Some(ui.new_child(egui::UiBuilder::new().max_rect(max_rect).layout(layout)))
+}
+
+/// Reserve what [`compact_media`] used, as `Ui::scope` would.
+pub(crate) fn finish_compact_media(ui: &mut egui::Ui, media: Option<egui::Ui>) {
+	if let Some(media) = media
+		&& media.min_rect().height() > 0.0
+	{
+		ui.advance_cursor_after_rect(media.min_rect());
+	}
 }
 const GROUPED_ROW_SAVINGS: f32 = 52.0;
 
@@ -3369,7 +3404,8 @@ impl TimelineView {
 							+ crate::invites::estimated_height(m)
 					}) + crate::attachments::estimated_height(
 						&m.attachments,
-						(width - 88.0).max(1.0),
+						// Compact media starts under the time column, not an avatar gutter.
+						(width - if self.compact_messages { 76.0 } else { 88.0 }).max(1.0),
 					) + base
 						+ 18.0 * lines.min(128.0);
 					if !compact_notice && (self.compact_messages || row.grouped) {
@@ -4371,6 +4407,8 @@ impl TimelineView {
 							// The starter's avatar and its thread card, joined by a gutter rule.
 							let mut thread_gutter = None;
 							let mut thread_card_rect = None;
+							// Compact rows put media under the text, from the time column's edge.
+							let mut media_origin = None;
 							ui.horizontal_top(|ui| {
 								if system.is_some() {
 									let (gutter, _) = ui.allocate_exact_size(
@@ -4394,20 +4432,7 @@ impl TimelineView {
 									ui.spacing_mut().item_spacing.x = 8.0;
 									// The time column is as wide as the widest clock, so authors
 									// line up whatever the minutes are.
-									let column = crate::local_time::widest_clocks()
-										.into_iter()
-										.map(|clock| {
-											ui.painter()
-												.layout_no_wrap(
-													clock.to_owned(),
-													egui::FontId::proportional(12.0),
-													colors.muted,
-												)
-												.size()
-												.x
-										})
-										.fold(0.0, f32::max)
-										.ceil();
+									let column = compact_time_column(ui, colors.muted);
 									compact_header(
 										ui,
 										ui.available_width(),
@@ -4426,6 +4451,7 @@ impl TimelineView {
 											surface.exclude(time.rect);
 										},
 									);
+									let media_left = ui.next_widget_position().x;
 									let width = compact_author_width(ui.available_width());
 									compact_header(
 										ui,
@@ -4513,6 +4539,13 @@ impl TimelineView {
 											}
 										},
 									);
+									// A forwarded body keeps its indent and rail.
+									media_origin = (!message.forwarded).then(|| {
+										egui::pos2(
+											media_left,
+											ui.min_rect().bottom() + ui.spacing().item_spacing.y,
+										)
+									});
 									ui.spacing_mut().item_spacing.x = body_spacing;
 								} else if compact {
 									time_rect = Some(
@@ -4898,6 +4931,14 @@ impl TimelineView {
 													.color(colors.muted),
 												);
 											}
+											// Everything from here down is media; in a compact row it
+											// starts under the time column, not after the author.
+											let parent = ui;
+											let mut below = compact_media(parent, media_origin);
+											let ui = match below.as_mut() {
+												Some(column) => column,
+												None => &mut *parent,
+											};
 											let blur_spoilers = self.spoiler_media_style
 												== model::SpoilerMediaStyle::Blur;
 											let is_blur_media = |a: &model::Attachment| {
@@ -5316,6 +5357,7 @@ impl TimelineView {
 													self.opening = Some(link);
 												}
 											}
+											finish_compact_media(parent, below);
 										});
 									body_bottom = body.response.rect.bottom();
 									if message.forwarded {
@@ -5328,6 +5370,13 @@ impl TimelineView {
 										);
 										ui.painter().rect_filled(rail, 2.0, colors.selected);
 									}
+									// The thread card and reactions share the media column.
+									let parent = ui;
+									let mut below = compact_media(parent, media_origin);
+									let ui = match below.as_mut() {
+										Some(column) => column,
+										None => &mut *parent,
+									};
 									// A "started a thread" row already links the thread inline.
 									if system.is_none()
 										&& let Some(thread) = state
@@ -5453,6 +5502,7 @@ impl TimelineView {
 										egui::pos2(ui.max_rect().right(), ui.min_rect().bottom()),
 									));
 									fill_header_line(ui, compact, text_line);
+									finish_compact_media(parent, below);
 								});
 							});
 							// Discord ties the starter's avatar to the thread card under it.
@@ -7507,6 +7557,242 @@ mod tests {
 			"attachment (bottom: {}) must render above embed card (top: {})",
 			attachment_rect.max.y,
 			embed_rect.min.y
+		);
+	}
+
+	/// A compact row's embeds and uploads start under the time column, so a long author name
+	/// does not push them right of a short one's.
+	#[test]
+	fn compact_media_starts_at_the_same_x_whatever_the_author_name() {
+		let mut state = loading_unread_channel(false);
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		for (index, name) in ["Al", "Marguerite"].into_iter().enumerate() {
+			// Minutes apart, so no two rows share a day divider or a clock.
+			let at = 1_788_998_580_000u64 + index as u64 * 180_000;
+			let id = ((at - 1_420_070_400_000) << 22) | 1;
+			let mut message = text_message(id);
+			message.author.id = Id(2 + index as u64);
+			message.author.name = name.into();
+			message.content = format!("Body {index}");
+			message.attachments.push(model::Attachment {
+				id: Id(10 + index as u64),
+				filename: format!("upload-{index}.txt"),
+				description: None,
+				content_type: Some("text/plain".into()),
+				size: 128,
+				media: model::EmbedMedia::default(),
+				spoiler: false,
+				duration_ms: None,
+				waveform: vec![],
+			});
+			message.embeds.push(model::Embed {
+				kind: "rich".into(),
+				title: Some(format!("Embed title {index}")),
+				description: Some("Card description text".into()),
+				..Default::default()
+			});
+			state.channels[0].last_message = Some(Id(id));
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		let ctx = egui::Context::default();
+		let mut view = TimelineView {
+			compact_messages: true,
+			..Default::default()
+		};
+		// The first frame applies the compact layout.
+		banner_frame_bounds(&ctx, &mut view, &mut state, vec![], false, true);
+		let labels = banner_frame_bounds(&ctx, &mut view, &mut state, vec![], false, true);
+		let left = |text: &str| {
+			labels
+				.iter()
+				.find(|(label, _)| label.contains(text))
+				.unwrap_or_else(|| panic!("{text:?} rendered"))
+				.1
+				.left()
+		};
+		for (short, long) in [
+			("Embed title 0", "Embed title 1"),
+			("upload-0.txt", "upload-1.txt"),
+		] {
+			assert!(
+				(left(short) - left(long)).abs() < 0.5,
+				"{short:?} at {} and {long:?} at {} must share a left edge",
+				left(short),
+				left(long)
+			);
+		}
+		assert!(
+			left("Embed title 1") < left("Body 1"),
+			"media must start before the body text that follows the long name"
+		);
+	}
+
+	/// Compact media sits below the header and wrapped text. Wrapped text keeps its own
+	/// column for the second line, and a text-only row does not reserve an empty media line.
+	#[test]
+	fn compact_media_sits_below_header_and_wrapped_text() {
+		let mut state = loading_unread_channel(false);
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		let wrapped = "This synthetic compact message body is long enough to wrap onto a second line so the second line can be checked below the username and above media.";
+		let single = "Plain compact line";
+		let two_lines = "Another synthetic compact body long enough to wrap onto a second line without media so its height reflects only wrapped text.";
+		for (index, content) in [wrapped, single, two_lines].into_iter().enumerate() {
+			let at = 1_788_998_580_000u64 + index as u64 * 180_000;
+			let id = ((at - 1_420_070_400_000) << 22) | 1;
+			let mut message = text_message(id);
+			message.author.id = Id(2 + index as u64);
+			message.author.name = if index == 0 { "Sam" } else { "Alex" }.into();
+			message.content = content.into();
+			if index == 0 {
+				message.attachments.push(model::Attachment {
+					id: Id(10),
+					filename: "compact-upload.txt".into(),
+					description: None,
+					content_type: Some("text/plain".into()),
+					size: 128,
+					media: model::EmbedMedia::default(),
+					spoiler: false,
+					duration_ms: None,
+					waveform: vec![],
+				});
+				message.embeds.push(model::Embed {
+					kind: "rich".into(),
+					title: Some("Compact embed title".into()),
+					description: Some("Card description text".into()),
+					..Default::default()
+				});
+			}
+			state.channels[0].last_message = Some(Id(id));
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		let ids: Vec<Id> = state.timeline.iter().map(|message| message.id).collect();
+		let ctx = egui::Context::default();
+		let mut view = TimelineView {
+			compact_messages: true,
+			..Default::default()
+		};
+		let mut render = || {
+			let mut shapes = vec![];
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(600.0, 600.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut crate::avatars::Avatars::default(),
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					);
+				},
+			);
+			fn collect(
+				shape: &egui::Shape,
+				shapes: &mut Vec<(String, egui::Rect, Vec<egui::Rect>)>,
+			) {
+				match shape {
+					egui::Shape::Text(text) => {
+						let rect = text.galley.rect.translate(text.pos.to_vec2());
+						let rows = text
+							.galley
+							.rows
+							.iter()
+							.map(|row| {
+								let left = text.pos.x
+									+ row.pos.x
+									+ row.glyphs.first().map_or(0.0, |glyph| glyph.pos.x);
+								let top = text.pos.y + row.pos.y;
+								egui::Rect::from_min_max(
+									egui::pos2(left, top),
+									egui::pos2(left + row.size.x, top + row.size.y),
+								)
+							})
+							.collect();
+						shapes.push((text.galley.job.text.clone(), rect, rows));
+					}
+					egui::Shape::Vec(inner) => {
+						for shape in inner {
+							collect(shape, shapes);
+						}
+					}
+					_ => {}
+				}
+			}
+			for shape in &output.shapes {
+				collect(&shape.shape, &mut shapes);
+			}
+			output.drop_without_applying_deltas();
+			shapes
+		};
+		// The first frame applies the compact layout; the next settles measured row heights.
+		render();
+		let shapes = render();
+		let find = |needle: &str| {
+			shapes
+				.iter()
+				.find(|(text, ..)| text.contains(needle))
+				.unwrap_or_else(|| panic!("{needle:?} rendered"))
+		};
+		let author = find("Sam");
+		let body = find(wrapped);
+		let attachment = find("compact-upload.txt");
+		let embed = find("Compact embed title");
+		assert!(
+			body.2.len() >= 2,
+			"body must wrap to at least two lines: {:?}",
+			body.1
+		);
+		let (first, second) = (&body.2[0], &body.2[1]);
+		assert!(
+			(second.left() - first.left()).abs() < 0.5,
+			"second line of text must keep the body column: {first:?} vs {second:?}"
+		);
+		assert!(
+			second.left() > author.1.right(),
+			"second line of text must stay right of the author column: {second:?} vs {:?}",
+			author.1
+		);
+		assert!(
+			second.top() >= author.1.bottom() - 1.0,
+			"second line of text must sit below the author line: {second:?} vs {:?}",
+			author.1
+		);
+		for (name, rect) in [("attachment", attachment.1), ("embed", embed.1)] {
+			assert!(
+				rect.top() > author.1.bottom(),
+				"{name} must start below the author line: {rect:?} vs {:?}",
+				author.1
+			);
+			assert!(
+				rect.top() > body.1.bottom(),
+				"{name} must start after wrapped text: {rect:?} vs {:?}",
+				body.1
+			);
+		}
+		let height = |index: usize| {
+			view.rows
+				.iter()
+				.find(|(id, _)| *id == ids[index])
+				.unwrap_or_else(|| panic!("row {index} measured"))
+				.1
+		};
+		let line_height = second.bottom() - first.bottom();
+		let (single_height, two_line_height) = (height(1), height(2));
+		assert!(
+			two_line_height - single_height > line_height * 0.5,
+			"a text-only row must keep one-line height: single {single_height}, two lines {two_line_height}, line {line_height}"
 		);
 	}
 

@@ -92,18 +92,17 @@ pub fn show(
 		})
 		.show(ui, |ui| {
 			ui.spacing_mut().item_spacing = egui::vec2(16.0, 4.0);
+			// Like a confirmed compact row, uploads start under the time column.
+			let mut media_origin = None;
 			ui.horizontal_top(|ui| {
 				if irc {
 					// Match a compact timeline row: a time-wide slot, the author, then the body.
 					let body_spacing = ui.spacing().item_spacing.x;
 					let line = ui.text_style_height(&egui::TextStyle::Body);
 					ui.spacing_mut().item_spacing.x = 8.0;
-					let time = ui.painter().layout_no_wrap(
-						"00:00".into(),
-						egui::FontId::proportional(12.0),
-						colors.muted,
-					);
-					ui.allocate_exact_size(egui::vec2(time.size().x, line), egui::Sense::hover());
+					let column = crate::timeline::compact_time_column(ui, colors.muted);
+					ui.allocate_exact_size(egui::vec2(column, line), egui::Sense::hover());
+					let media_left = ui.next_widget_position().x;
 					let width = crate::timeline::compact_author_width(ui.available_width());
 					crate::timeline::compact_header(
 						ui,
@@ -128,6 +127,10 @@ pub fn show(
 							);
 						},
 					);
+					media_origin = Some(egui::pos2(
+						media_left,
+						ui.min_rect().bottom() + ui.spacing().item_spacing.y,
+					));
 					ui.spacing_mut().item_spacing.x = body_spacing;
 				} else if compact {
 					ui.allocate_exact_size(
@@ -236,6 +239,12 @@ pub fn show(
 						.response
 						.on_hover_text(status);
 					}
+					let parent = ui;
+					let mut below = crate::timeline::compact_media(parent, media_origin);
+					let ui = match below.as_mut() {
+						Some(column) => column,
+						None => &mut *parent,
+					};
 					if let Some(sticker) = &pending.sticker {
 						ui.scope(|ui| {
 							ui.set_opacity(if sending { 0.55 } else { 1.0 });
@@ -295,6 +304,7 @@ pub fn show(
 						});
 					}
 					crate::timeline::fill_header_line(ui, compact, text_line);
+					crate::timeline::finish_compact_media(parent, below);
 				});
 			});
 		});
