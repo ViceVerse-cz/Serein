@@ -198,6 +198,8 @@ account-badge-verified-bot-description = Tài khoản bot đã được xác min
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = tác giả webhook
+owner-badge-server = Chủ sở hữu máy chủ
+owner-badge-group-dm = Chủ sở hữu nhóm DM
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card

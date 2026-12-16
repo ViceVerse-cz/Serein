@@ -2899,6 +2899,7 @@ mod tests {
 				tags: None,
 				message_count: None,
 				last_message: None,
+				owner: None,
 			}),
 		}
 	}
@@ -3210,6 +3211,7 @@ mod tests {
 					tags: None,
 					message_count: None,
 					last_message: None,
+					owner: None,
 				})
 				.collect(),
 			..State::default()

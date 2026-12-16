@@ -198,6 +198,8 @@ account-badge-verified-bot-description = 已認證的機器人帳號
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Webhook 作者
+owner-badge-server = 伺服器擁有者
+owner-badge-group-dm = 群組私訊擁有者
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card

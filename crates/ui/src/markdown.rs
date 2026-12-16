@@ -4600,6 +4600,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: None,
+				owner: None,
 			};
 			assert_eq!(
 				discord_url(&channel, None).as_deref(),
@@ -5602,6 +5603,7 @@ mod tests {
 			tags: None,
 			message_count: None,
 			icon: None,
+			owner: None,
 		})
 		.collect();
 		for id in [1, 2, 3, 4, 5] {
@@ -7102,6 +7104,7 @@ mod tests {
 					tags: None,
 					message_count: None,
 					icon: None,
+					owner: None,
 				}];
 				let parsed = Formatted::parse(&format!("مرحبا <#{id}> نهاية"));
 				let channel = std::cell::RefCell::new(None);
@@ -7500,6 +7503,7 @@ mod tests {
 			tags: None,
 			message_count: None,
 			icon: None,
+			owner: None,
 		}];
 		let users = [model::User {
 			id: Id(42),

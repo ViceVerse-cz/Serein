@@ -1083,6 +1083,7 @@ mod tests {
 			icon: None,
 			member_list_id: None,
 			message_count: None,
+			owner: None,
 		};
 		assert_eq!(
 			toggled_tags(&post(&[1, 2, 9]), &forum, Id(3), true).unwrap(),

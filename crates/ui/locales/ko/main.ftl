@@ -198,6 +198,8 @@ account-badge-verified-bot-description = 인증된 봇 계정
 account-badge-webhook = 웹후크
 # Context: name
 account-badge-webhook-description = 웹후크 작성자
+owner-badge-server = 서버 소유자
+owner-badge-group-dm = 그룹 DM 소유자
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card

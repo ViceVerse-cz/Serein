@@ -3740,6 +3740,11 @@ impl State {
 						Patch::Null => channel.tags = None,
 						Patch::Absent => {}
 					}
+					match patch.owner {
+						Patch::Value(owner) => channel.owner = Some(owner),
+						Patch::Null => channel.owner = None,
+						Patch::Absent => {}
+					}
 					if self.navigation_bytes() + self.permissions.bytes()
 						> model::account::MAX_BYTES
 					{
@@ -5202,6 +5207,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(Id(1)),
 			auth: auth::AuthState::Authenticated,
@@ -5288,6 +5294,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(Id(1)),
 			auth: auth::AuthState::Authenticated,
@@ -5357,6 +5364,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(Id(1)),
 			auth: auth::AuthState::Authenticated,
@@ -5507,6 +5515,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(Id(1)),
 			auth: auth::AuthState::Authenticated,
@@ -5646,6 +5655,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					})
 					.collect(),
 				..State::default()
@@ -5864,6 +5874,7 @@ mod tests {
 				member_list_id: Some("known-list".into()),
 				tags: None,
 				message_count: None,
+				owner: None,
 			};
 			let mut state = State {
 				user: Some(message(1).author),
@@ -5914,14 +5925,35 @@ mod tests {
 					kind: Patch::Absent,
 					message_count: Patch::Absent,
 					tags: Patch::Absent,
+					owner: Patch::Value(Id(4)),
 				}),
 			);
 			assert_eq!(state.channels[0].name, "Renamed");
+			assert_eq!(state.channels[0].owner, Some(Id(4)));
 			assert_eq!(state.channels[0].last_message, Some(Id(80)));
 			assert_eq!(
 				state.channels[0].member_list_id.as_deref(),
 				Some("known-list")
 			);
+			apply(
+				&mut state,
+				Event::ChannelChanged(ChannelPatch {
+					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
+					slowmode: Patch::Absent,
+					icon: model::Patch::Absent,
+					id: Id(1),
+					name: Patch::Absent,
+					last_message: Patch::Absent,
+					parent_id: Patch::Absent,
+					position: Patch::Absent,
+					kind: Patch::Absent,
+					message_count: Patch::Absent,
+					tags: Patch::Absent,
+					owner: Patch::Null,
+				}),
+			);
+			assert_eq!(state.channels[0].owner, None);
 			state.drafts.insert(Id(1), "Preserved draft".into());
 			state.history(None);
 			let old_request = state.request;
@@ -6031,6 +6063,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			gateway_connected: true,
 			auth: auth::AuthState::Authenticated,
@@ -6482,6 +6515,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			};
 			apply(&mut state, Event::ChannelCreated(channel.clone()));
 			apply(&mut state, Event::ChannelCreated(channel));
@@ -6501,6 +6535,7 @@ mod tests {
 					kind: Patch::Absent,
 					message_count: Patch::Absent,
 					tags: Patch::Absent,
+					owner: Patch::Absent,
 				}),
 			);
 			assert_eq!(state.channels[0].parent_id, None);
@@ -6524,6 +6559,7 @@ mod tests {
 					kind: Patch::Value(4),
 					message_count: Patch::Absent,
 					tags: Patch::Absent,
+					owner: Patch::Absent,
 				}),
 			);
 			assert!(state.selected.is_none());
@@ -6550,6 +6586,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					}),
 				);
 			}
@@ -6578,6 +6615,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}],
 				..State::default()
 			};
@@ -6774,6 +6812,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..State::default()
 		};
@@ -6918,6 +6957,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		};
 		let guild = Guild {
 			banner: None,
@@ -7017,6 +7057,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			};
 			let user = || User {
 				username: None,
@@ -7178,6 +7219,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					}],
 				},
 			);

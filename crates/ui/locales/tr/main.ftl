@@ -197,6 +197,8 @@ account-badge-bot-description = Bot hesabı
 account-badge-webhook = web kancası
 # Context: name
 account-badge-webhook-description = Web kancası yazarı
+owner-badge-server = Sunucu Sahibi
+owner-badge-group-dm = Grup DM Sahibi
 
 account-badge-verified-bot-description = Doğrulanmış bot hesabı
 

@@ -854,6 +854,7 @@ mod tests {
 			bitrate: None,
 			slowmode: 0,
 			tags: None,
+			owner: None,
 		}
 	}
 

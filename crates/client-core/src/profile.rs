@@ -1853,6 +1853,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		};
 		state.channels = vec![ch(100), ch(101)];
 		let msg = |channel, id, nick: Option<&str>| model::Message {
@@ -2290,6 +2291,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			};
 			let mut state = State {
 				auth: AuthState::Authenticated,
