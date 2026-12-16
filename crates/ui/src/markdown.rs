@@ -905,6 +905,78 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 	}
 }
 
+/// Discord needs content after a bullet marker to read a list item; CommonMark also turns a
+/// lone `-`, `+` or `*` line into an empty item and paints only its bullet. Escape such markers
+/// outside code so the character the author sent stays literal.
+fn escape_bare_list_markers(input: &str) -> std::borrow::Cow<'_, str> {
+	if !input.contains(['-', '+', '*']) {
+		return std::borrow::Cow::Borrowed(input);
+	}
+	let mut out: Option<String> = None;
+	let mut copied = 0;
+	let mut code = Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
+		.into_offset_iter()
+		.filter_map(|(event, range)| {
+			matches!(
+				event,
+				Event::Start(Tag::CodeBlock(_))
+					| Event::Code(_)
+					| Event::Html(_)
+					| Event::InlineHtml(_)
+			)
+			.then_some(range)
+		})
+		.peekable();
+	let mut start = 0;
+	while start < input.len() {
+		let end = input[start..].find('\n').map_or(input.len(), |n| start + n);
+		let line = &input[start..end];
+		let indent = line.len() - line.trim_start_matches(' ').len();
+		let body = line[indent..].trim_end_matches([' ', '\t', '\r']);
+		if indent <= 3 && matches!(body, "-" | "+" | "*") {
+			let at = start + indent;
+			while code.peek().is_some_and(|range| range.end <= at) {
+				code.next();
+			}
+			// If deeper-indented content follows, the marker is a list container for that
+			// content. Keep it so the nested block keeps its indentation and list context.
+			let mut continues = false;
+			let mut next = end + 1;
+			while next < input.len() {
+				let next_end = input[next..].find('\n').map_or(input.len(), |n| next + n);
+				let next_line = &input[next..next_end];
+				if !next_line.trim().is_empty() {
+					let mut columns = 0;
+					for byte in next_line.bytes() {
+						match byte {
+							b' ' => columns += 1,
+							b'\t' => columns += 4 - columns % 4,
+							_ => break,
+						}
+					}
+					continues = columns >= indent + 2;
+					break;
+				}
+				next = next_end + 1;
+			}
+			if !continues && !code.peek().is_some_and(|range| range.contains(&at)) {
+				let out = out.get_or_insert_with(|| String::with_capacity(input.len() + 8));
+				out.push_str(&input[copied..at]);
+				out.push('\\');
+				copied = at;
+			}
+		}
+		start = end + 1;
+	}
+	match out {
+		Some(mut out) => {
+			out.push_str(&input[copied..]);
+			std::borrow::Cow::Owned(out)
+		}
+		None => std::borrow::Cow::Borrowed(input),
+	}
+}
+
 /// Everything one message body needs while its spans are laid out, so a quote can lay out its
 /// own nested run without repeating the argument list.
 #[derive(Clone, Copy)]
@@ -1074,6 +1146,7 @@ impl Formatted {
 		// the closing fence on its own line. Only inserted newlines differ from the source.
 		let normalized = normalize_fences(&source[..end]);
 		let normalized = escape_bare_quotes(&normalized);
+		let normalized = escape_bare_list_markers(&normalized);
 		let input: &str = &normalized;
 		let mut output = Self {
 			spans: Vec::new(),
@@ -3960,6 +4033,25 @@ mod tests {
 		};
 		assert_eq!(compact_gaps("## Summary\n\n- First item"), 1);
 		assert_eq!(compact_gaps("**Bold intro**\n\n- First item"), 0);
+	}
+
+	#[test]
+	fn bare_bullet_markers_stay_literal() {
+		let render = |source| {
+			super::Formatted::parse(source)
+				.spans
+				.into_iter()
+				.map(|(text, _)| text)
+				.collect::<String>()
+		};
+		assert_eq!(render("+"), "+");
+		assert_eq!(render("-\n*"), "-\n*");
+		assert_eq!(render("  +"), "+");
+		assert_eq!(render("+\n- item"), "+\n• item");
+		assert_eq!(render("<div>\n+\n</div>"), "<div>\n+\n</div>");
+		let nested = super::Formatted::parse("-\n    ```\n    +\n    ```");
+		assert_eq!(nested.blocks.len(), 1);
+		assert_eq!(nested.blocks[0].code, "+");
 	}
 
 	#[test]
