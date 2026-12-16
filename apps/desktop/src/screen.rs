@@ -333,6 +333,7 @@ impl Screen {
 			ui.screen.refresh_requested = false;
 			ui.screen.request = None;
 			ui.screen.busy = false;
+			ui.screen.restarting = false;
 			ui.screen.sharing = false;
 			ui.screen.supported = false;
 			ui.screen.preview = None;
@@ -702,9 +703,10 @@ impl Screen {
 		if self.retiring_report.is_some() {
 			ctx.request_repaint_after(Duration::from_millis(50));
 		}
-		// Retiring only blocks new shares in the Start request below; after Discord
-		// confirms deletion the old share must no longer present as active.
+		// Retiring only blocks new shares; after Discord confirms deletion the old
+		// share must no longer present as active.
 		ui.screen.busy = self.pending.is_some() || self.live.is_some() || self.closing.is_some();
+		ui.screen.restarting = self.retiring.is_some();
 		if let Some((level, message)) = self.toast.take() {
 			ui.toasts.push(level, message);
 		}
@@ -1239,6 +1241,7 @@ mod tests {
 		);
 		assert_eq!(desktop.status, "Screen sharing stopped");
 		assert!(!ui.screen.busy && !ui.screen.sharing);
+		assert!(ui.screen.restarting);
 		assert!(ui.screen.preview.is_none());
 
 		// A new share stays blocked until the retiring worker finishes.
@@ -1267,6 +1270,7 @@ mod tests {
 		);
 		assert!(desktop.retiring.is_none());
 		assert!(desktop.retiring_report.is_none());
+		assert!(!ui.screen.restarting);
 		assert_eq!(desktop.status, "Synthetic capture failure");
 	}
 
