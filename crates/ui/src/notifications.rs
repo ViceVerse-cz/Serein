@@ -374,7 +374,13 @@ impl MessagingUi {
 					.inner_margin(egui::Margin {
 						left: RAIL_MARGIN,
 						right: RAIL_MARGIN,
-						top: 4,
+						// Under the title bar a small gap is enough; at the window's top edge the
+						// first tile keeps the same inset as the sides.
+						top: if self.shows_title_bar() {
+							4
+						} else {
+							RAIL_MARGIN
+						},
 						bottom: 8,
 					}),
 			)
