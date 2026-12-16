@@ -335,7 +335,7 @@ impl Menu {
 		}
 		// Leave this frame to the text menu when its opener is pressed: Escape stays
 		// unconsumed for it and the selection keys below must not select a command.
-		let menu_key = ctx.input(crate::text_menu::menu_key_pressed);
+		let menu_key = crate::text_menu::menu_opening(ctx);
 		ctx.input_mut(|input| {
 			input.events.retain(|event| {
 				!matches!(

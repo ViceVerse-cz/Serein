@@ -37,6 +37,91 @@ fn refocus_id(id: egui::Id) -> egui::Id {
 	id.with("text-menu-refocus")
 }
 
+fn menu_fields_curr_id() -> egui::Id {
+	egui::Id::new("text-menu-fields-curr")
+}
+
+fn held_opener_id() -> egui::Id {
+	egui::Id::new("text-menu-held-opener")
+}
+
+/// Marks `id` as a field whose text menu is shown this frame, so a later frame's opener for it
+/// can be kept away from unrelated shortcuts before the field renders.
+pub(crate) fn mark_field(ctx: &egui::Context, id: egui::Id) {
+	ctx.data_mut(|data| {
+		let mut fields = data
+			.get_temp::<Vec<egui::Id>>(menu_fields_curr_id())
+			.unwrap_or_default();
+		if !fields.contains(&id) && fields.len() < 32 {
+			fields.push(id);
+			data.insert_temp(menu_fields_curr_id(), fields);
+		}
+	});
+}
+
+/// Starts a frame: when one of the fields with a text menu holds focus, holds this frame's
+/// opener out of input while shortcut handlers run. A shortcut bound to the opener must not
+/// consume it before the focused field's text menu runs.
+pub(crate) fn begin_frame(ctx: &egui::Context, focused: Option<egui::Id>) {
+	let fields = ctx.data(|data| {
+		data.get_temp::<Vec<egui::Id>>(menu_fields_curr_id())
+			.unwrap_or_default()
+	});
+	if focused.is_some_and(|id| fields.contains(&id)) {
+		hold_opener(ctx);
+	}
+}
+
+fn hold_opener(ctx: &egui::Context) {
+	if !ctx.input(menu_key_pressed) {
+		return;
+	}
+	let mut held = Vec::new();
+	ctx.input_mut(|input| {
+		input.events.retain(|event| {
+			if menu_key_event(event) {
+				held.push(event.clone());
+				false
+			} else {
+				true
+			}
+		});
+	});
+	if !held.is_empty() {
+		ctx.data_mut(|data| {
+			data.insert_temp(opener_held_id(), true);
+			data.insert_temp(held_opener_id(), held);
+		});
+	}
+}
+
+fn opener_held_id() -> egui::Id {
+	egui::Id::new("text-menu-opener-held")
+}
+
+/// Whether this frame's menu opener is being held for a focused text field.
+pub(crate) fn opener_held(ctx: &egui::Context) -> bool {
+	ctx.data(|data| data.get_temp::<bool>(opener_held_id()).unwrap_or(false))
+}
+
+/// Whether the focused text field's menu owns this frame's keys.
+pub(crate) fn menu_opening(ctx: &egui::Context) -> bool {
+	opener_held(ctx) || ctx.input(menu_key_pressed)
+}
+
+/// Puts a held opener back into input before the focused field renders its text menu.
+pub(crate) fn restore_opener(ctx: &egui::Context) {
+	if !opener_held(ctx) {
+		return;
+	}
+	ctx.data_mut(|data| data.remove_temp::<bool>(opener_held_id()));
+	let Some(events) = ctx.data_mut(|data| data.remove_temp::<Vec<egui::Event>>(held_opener_id()))
+	else {
+		return;
+	};
+	ctx.input_mut(|input| input.events.extend(events));
+}
+
 /// The Menu key, or Shift+F10 where there is none, opens the focused field's menu at the caret.
 /// Repeat presses from a held key do not count, so holding the key cannot reopen the menu
 /// or steal focus back to its first row.
@@ -113,6 +198,7 @@ pub(crate) fn show(
 	let mut paste = false;
 	let mut changed = false;
 	let ctx = response.ctx.clone();
+	mark_field(&ctx, id);
 	let popup = egui::Popup::default_response_id(response);
 	let caret = popup.with("caret");
 	let mut keyboard = opens_from_keyboard(response);

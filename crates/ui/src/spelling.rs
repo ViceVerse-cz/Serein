@@ -448,11 +448,12 @@ impl Spelling {
 		id: egui::Id,
 		output: &egui::text_edit::TextEditOutput,
 		text: &str,
+		allow_pointer: bool,
 	) {
 		let keyboard = crate::text_menu::opens_from_keyboard(&output.response);
-		if !keyboard
-			&& !ctx.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary))
-		{
+		let secondary =
+			ctx.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary));
+		if !keyboard && !secondary {
 			return;
 		}
 		self.target = None;
@@ -464,7 +465,7 @@ impl Spelling {
 				return;
 			};
 			range.primary
-		} else {
+		} else if allow_pointer {
 			let Some(pointer) = ctx
 				.input(|input| input.pointer.interact_pos())
 				.filter(|_| output.response.hovered())
@@ -472,6 +473,8 @@ impl Spelling {
 				return;
 			};
 			output.galley.cursor_from_pos(pointer - output.galley_pos)
+		} else {
+			return;
 		};
 		let index = byte(text, cursor.index.0);
 		let Some(range) = self

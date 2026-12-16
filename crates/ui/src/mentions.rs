@@ -872,13 +872,13 @@ impl Menu {
 		})
 	}
 	pub fn keys(&mut self, ctx: &egui::Context) -> Option<Pick> {
-		if self.dismissed {
+		if self.dismissed || egui::Popup::is_any_open(ctx) {
 			return None;
 		}
 		// The text menu owns this frame when its opener is pressed. Leaving Escape for it
 		// also means ignoring the remaining selection keys below, so a batched Enter cannot
 		// accept a mention (or retry the game search) out from under the menu.
-		let menu_key = ctx.input(crate::text_menu::menu_key_pressed);
+		let menu_key = crate::text_menu::menu_opening(ctx);
 		if self.candidates.is_empty() {
 			if self.kind == Some(Kind::Game) {
 				ctx.input_mut(|i| {

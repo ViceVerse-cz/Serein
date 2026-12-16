@@ -700,6 +700,16 @@ impl ForumUi {
 		let Some(draft) = self.draft.as_mut() else {
 			return;
 		};
+		let ctx = ui.ctx().clone();
+		if crate::text_menu::menu_opening(&ctx)
+			&& ctx.memory(|m| m.has_focus(title_id()) || m.has_focus(body_id()))
+		{
+			// The text menu owns the opener frame; keep Enter from surrendering the title's
+			// focus or inserting a newline in the body before the menu opens.
+			ctx.input_mut(|i| {
+				i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+			});
+		}
 		let mut submit = false;
 		let mut cancel = false;
 		egui::Frame::new()

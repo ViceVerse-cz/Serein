@@ -3929,6 +3929,7 @@ impl MessagingUi {
 		ctx: &egui::Context,
 		commands: &mut Vec<Command>,
 	) {
+		crate::text_menu::restore_opener(ctx);
 		self.clear_inactive_composer_undo(ctx, state.generation, Some(channel));
 		let had_edit = self.editing.is_some();
 		self.reconcile_edit(state);
@@ -3951,6 +3952,7 @@ impl MessagingUi {
 		if keyboard_enabled
 			&& self.editing.is_none()
 			&& !self.ime_active
+			&& !ctx.input(crate::text_menu::menu_key_pressed)
 			&& !egui::Popup::is_any_open(ctx)
 			&& ctx.memory(|memory| memory.has_focus(ui.make_persistent_id("message-input")))
 			&& state.drafts.get(&channel).is_none_or(String::is_empty)
@@ -4496,36 +4498,38 @@ impl MessagingUi {
 		let demo = state.demo;
 		// Read the opener before anything below can consume it: a SendMessage chord
 		// bound to Menu or Shift+F10 must not eat the event the menu still needs.
-		let menu_opening = ctx.input(crate::text_menu::menu_key_pressed);
+		let menu_opening =
+			crate::text_menu::menu_opening(ctx) && ctx.memory(|m| m.has_focus(composer_id));
+		let mut opener_events = Vec::new();
+		if menu_opening && keyboard_enabled {
+			// Hold the opener events back from shortcut checks and take plain Enter out
+			// of this frame even during IME composition, so the editor below cannot turn
+			// it into a newline and a deferred IME Enter cannot activate a menu row.
+			ctx.input_mut(|i| {
+				i.events.retain(|event| {
+					if crate::text_menu::menu_key_event(event) {
+						opener_events.push(event.clone());
+						false
+					} else {
+						true
+					}
+				});
+				i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+			});
+			self.ime_enter = None;
+		}
 		let send_pressed = keyboard_enabled
 			&& !self.ime_active
 			&& !ime_this_frame
 			&& ctx.memory(|m| m.has_focus(composer_id))
 			&& ctx.input_mut(|i| {
-				let mut opener_events = Vec::new();
-				if menu_opening {
-					// Hold the opener events back from the chord check and take plain
-					// Enter out of this frame either way, so the editor below cannot
-					// turn it into a newline when SendMessage is bound elsewhere.
-					i.events.retain(|event| {
-						if crate::text_menu::menu_key_event(event) {
-							opener_events.push(event.clone());
-							false
-						} else {
-							true
-						}
-					});
-					i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
-				}
-				let pressed = self
-					.keybinds
+				self.keybinds
 					.chords(model::KeybindAction::SendMessage)
-					.any(|chord| crate::keybinds::pressed_exact(i, chord));
-				if menu_opening {
-					i.events.extend(opener_events);
-				}
-				pressed
+					.any(|chord| crate::keybinds::pressed_exact(i, chord))
 			});
+		if menu_opening && keyboard_enabled {
+			ctx.input_mut(|i| i.events.extend(opener_events));
+		}
 		// The text menu owns the frame its opener is pressed in; Enter there opens
 		// the menu instead of sending, even when no suggestion consumed it.
 		let enter = send_pressed && !menu_opening;
@@ -4863,6 +4867,7 @@ impl MessagingUi {
                         if keyboard_enabled
                             && !self.ime_active
                             && !ime_this_frame
+                            && !menu_opening
                             && ctx.memory(|m| m.has_focus(composer_id))
 							&& let Some(style) = formatting::Style::consume(ctx, &self.keybinds)
                         {
@@ -4990,8 +4995,14 @@ impl MessagingUi {
                                 } else {
                                     // Visual-order drafts move glyphs away from their chars.
                                     self.spelling.paint(ui, &output, draft);
-                                    self.spelling.track_menu_target(ctx, composer_id, &output, draft);
                                 }
+                                self.spelling.track_menu_target(
+                                    ctx,
+                                    composer_id,
+                                    &output,
+                                    draft,
+                                    !bidi_draft,
+                                );
                                 output
                             }).inner;
                         if !self.ime_active && !ime_this_frame {
@@ -5699,6 +5710,7 @@ impl MessagingUi {
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		self.avatars.sync_pass(ui.ctx().cumulative_pass_nr());
 		let commands = self.show_frame(ui, state);
+		crate::text_menu::restore_opener(ui.ctx());
 		self.end_frame_snapshot(ui.ctx());
 		commands
 	}
@@ -5719,6 +5731,8 @@ impl MessagingUi {
 		self.conversation_shown = None;
 	}
 	fn show_frame(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
+		let focused = ui.ctx().memory(|m| m.focused()).or(self.focus_prev_frame);
+		crate::text_menu::begin_frame(ui.ctx(), focused);
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		rtl::scope(
@@ -6540,6 +6554,7 @@ impl MessagingUi {
 						clear: &mut self.remove_attachment_requested,
 						busy: self.upload_busy,
 					};
+					crate::text_menu::restore_opener(ui.ctx());
 					self.forum.show(
 						ui,
 						state,
