@@ -35,6 +35,8 @@ pub enum Action {
 	StartCall(User),
 	AddFriend(User),
 	AcceptFriend(model::Id),
+	/// Removing the friend is confirmed with the profile menu's dialog, not sent directly.
+	RemoveFriend(User),
 	CloseDm(model::Id),
 	Block {
 		user: model::Id,
@@ -59,6 +61,11 @@ pub enum Action {
 		assigned: bool,
 	},
 	Shortcut(Intent),
+	/// Removes another member from the open group DM.
+	RemoveFromGroup {
+		channel: model::Id,
+		user: model::Id,
+	},
 	/// Opens the timeout, kick or ban confirmation for a server member.
 	Moderate {
 		guild: model::Id,
@@ -80,10 +87,12 @@ pub(super) fn prepare(action: Action, state: &mut State) -> Option<Command> {
 		| Action::Mention(_)
 		| Action::Message(_)
 		| Action::StartCall(_)
+		| Action::RemoveFriend(_)
 		| Action::Moderate { .. } => None,
 		Action::AddFriend(user) => state.add_profile_friend(user.id),
 		Action::AcceptFriend(user) => state.resolve_friend_request(user, true),
 		Action::CloseDm(channel) => state.close_dm(channel),
+		Action::RemoveFromGroup { channel, user } => state.remove_group_recipient(channel, user),
 		Action::Block { user, blocked } => state.set_user_blocked(user, blocked),
 		Action::Ignore { user, ignored } => state.set_user_ignored(user, ignored),
 		Action::Mute { channel, muted } => state.set_dm_muted(channel, muted),
@@ -430,6 +439,17 @@ pub(super) fn contents(
 			"user-menu-contents-no-open-direct-message-with-this-user",
 		));
 	}
+	if state.friend(user.id).is_some()
+		&& ui
+			.add_enabled(
+				enabled,
+				egui::Button::new(crate::i18n::translate("profiles-more-menu-remove-friend")),
+			)
+			.clicked()
+	{
+		*action = Some(Action::RemoveFriend(user.clone()));
+		ui.close();
+	}
 	crate::extensions_ui::context_menu_bottom(ui, &targets);
 	ui.separator();
 	if let Some(ignore) = crate::profiles::ignore_button(ui, state, user, enabled) {
@@ -457,6 +477,34 @@ pub(super) fn contents(
 		ui.close();
 	}
 	crate::profiles::report_button(ui, user);
+	// A member of the open group; Discord decides whether this account may remove them.
+	if let Some(group) = place
+		.channel(state)
+		.filter(|id| state.selected == Some(*id))
+		.and_then(|id| state.channel(id))
+		.filter(|group| {
+			group.guild.is_none()
+				&& group.kind == 3
+				&& group.recipients.iter().any(|member| member.id == user.id)
+		})
+		&& ui
+			.add_enabled(
+				enabled && !state.group_action_pending(),
+				egui::Button::new(
+					egui::RichText::new(crate::i18n::translate(
+						"user-menu-contents-remove-from-group",
+					))
+					.color(colors.danger),
+				),
+			)
+			.clicked()
+	{
+		*action = Some(Action::RemoveFromGroup {
+			channel: group.id,
+			user: user.id,
+		});
+		ui.close();
+	}
 	// The row's own server: a DM or friends row never moderates in the selected server.
 	if let Some(guild) = place
 		.channel(state)
@@ -833,6 +881,53 @@ mod tests {
 						None
 					);
 				}
+			}
+		}
+	}
+
+	#[test]
+	fn friend_remove_action_only_for_friends_and_needs_confirmation() {
+		for light in [false, true] {
+			for keyboard in [false, true] {
+				let mut state = test_support::friends_demo_state();
+				let friend = state.friends().next().unwrap().clone();
+				let labels = menu_labels(&state, &friend);
+				let remove = labels
+					.iter()
+					.position(|label| label == "Remove Friend")
+					.expect("friend menu offers removal");
+				let ignore = labels
+					.iter()
+					.position(|label| label == "Ignore")
+					.expect("friend menu offers ignore");
+				assert!(
+					remove < ignore,
+					"removal sits with mute, before the ignore/block group"
+				);
+				assert_eq!(
+					click_menu_action(&state, &friend, "Remove Friend", light, keyboard, true),
+					Some(Action::RemoveFriend(friend.clone()))
+				);
+				// The library confirms first; the menu action alone sends nothing.
+				assert!(prepare(Action::RemoveFriend(friend.clone()), &mut state).is_none());
+				let mut stranger = friend.clone();
+				stranger.id = model::Id(99002);
+				assert!(
+					!menu_labels(&state, &stranger)
+						.iter()
+						.any(|label| label == "Remove Friend")
+				);
+				assert_eq!(
+					click_menu_action(&state, &stranger, "Remove Friend", light, keyboard, true),
+					None
+				);
+				state.demo = false;
+				state.gateway_connected = false;
+				assert_eq!(
+					click_menu_action(&state, &friend, "Remove Friend", light, keyboard, true),
+					None,
+					"offline removal stays disabled"
+				);
 			}
 		}
 	}

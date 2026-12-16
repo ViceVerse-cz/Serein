@@ -1093,6 +1093,9 @@ impl MessagingUi {
 								.is_some_and(|user| user.id == entry.participant.user);
 							let can_watch = !watching
 								&& self.can_watch(state, entry.channel, entry.participant.user);
+							// Already watching: a click focuses the stream instead of starting it.
+							let focusable = watching && !is_own;
+							let watch_actionable = can_watch || focusable;
 							let url = state
 								.voice
 								.preview
@@ -1157,7 +1160,7 @@ impl MessagingUi {
 							let preview_response = ui.interact(
 								image_rect,
 								ui.scope_id().with("stream-preview-click"),
-								if can_watch {
+								if watch_actionable {
 									egui::Sense::click()
 								} else {
 									egui::Sense::hover()
@@ -1187,11 +1190,11 @@ impl MessagingUi {
 									egui::FontId::new(16.0, design::medium_family(ui.ctx())),
 									egui::Color32::WHITE,
 								);
-								if can_watch {
+								if watch_actionable {
 									ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
 								}
 							}
-							if can_watch && preview_response.clicked() {
+							if watch_actionable && preview_response.clicked() {
 								self.stream_preview_watch =
 									Some((entry.channel, entry.participant.user));
 								watch_clicked = true;
@@ -1204,7 +1207,7 @@ impl MessagingUi {
 								"Watch Stream"
 							};
 							let button = ui
-								.add_enabled_ui(can_watch, |ui| {
+								.add_enabled_ui(watch_actionable, |ui| {
 									design::positive_icon_button(
 										ui,
 										crate::icons::Icon::ScreenShare,
@@ -1214,8 +1217,6 @@ impl MessagingUi {
 								.inner
 								.on_disabled_hover_text(if is_own {
 									"You are already streaming in this channel"
-								} else if watching {
-									"Already watching this stream"
 								} else if Self::watch_limit_reached(state, entry.channel) {
 									"Stop watching a stream before opening another"
 								} else {
@@ -1304,7 +1305,8 @@ impl MessagingUi {
 			Some((_, Phase::Connected | Phase::Waiting)) => {
 				self.stream_preview_watch = None;
 				if self.watching(state, channel, user) {
-					self.focus_watched_stream(state, user);
+					// Already watched: focusing needs no free watch slot, even when both are occupied.
+					self.voice_focus = Some(StageFocus::Stream(user));
 					open_stage = true;
 				} else if self.start_watching(state, user) {
 					open_stage = true;
@@ -5357,6 +5359,7 @@ impl MessagingUi {
 		let enabled = self.screen.busy
 			|| (state.demo && !suppressed)
 			|| (self.screen.supported
+				&& !self.screen.restarting
 				&& state.voice.active.as_ref().is_some_and(|call| {
 					matches!(call.phase, Phase::Connected | Phase::Waiting)
 						&& state.can_stream(call.channel)
@@ -5392,6 +5395,8 @@ impl MessagingUi {
 					} else {
 						&*self.screen.status
 					})
+			} else if self.screen.restarting {
+				"Previous screen share is still closing."
 			} else {
 				"Screen sharing requires a connected call and video permission on a supported desktop."
 			},
@@ -5949,6 +5954,7 @@ impl MessagingUi {
 				let can_share = self.screen.busy
 					|| (state.demo && !suppressed)
 					|| (self.screen.supported
+						&& !self.screen.restarting
 						&& matches!(phase, Phase::Connected | Phase::Waiting)
 						&& state.can_stream(channel_id));
 				let processing = !state.demo && self.voice_available;
@@ -6015,6 +6021,8 @@ impl MessagingUi {
 							} else {
 								"Share a screen or window"
 							}
+						} else if self.screen.restarting {
+							"Previous screen share is still closing."
 						} else {
 							"Screen sharing requires a connected call and video permission on a supported desktop."
 						},
@@ -8622,6 +8630,131 @@ mod tests {
 		assert!(!drawn(&mut messaging));
 	}
 
+	/// Clicks the given streamer's preview image (`click_button` false) or its
+	/// watch button (true) and returns the recorded watch intent.
+	fn watched_preview_click_intent(watched: Id, click_button: bool) -> Option<(Id, Id)> {
+		let participant = |user| RosterEntry {
+			guild: Id(10),
+			channel: Id(25),
+			participant: client_core::voice::Participant {
+				user,
+				muted: false,
+				deafened: false,
+				server_muted: false,
+				server_deafened: false,
+				video: false,
+				streaming: true,
+				suppressed: false,
+				request_to_speak: false,
+			},
+			member: None,
+		};
+		let mut state = test_support::voice_demo_state();
+		state.voice.roster = vec![participant(Id(2)), participant(watched)];
+		state.voice.active.as_mut().unwrap().watching[0] = Some(watched);
+		let mut messaging = MessagingUi::default();
+		assert!(
+			messaging.watching(&state, Id(25), watched),
+			"the demo call watches the given streamer"
+		);
+		let ctx = egui::Context::default();
+		fn render(
+			ctx: &egui::Context,
+			messaging: &mut MessagingUi,
+			state: &State,
+			events: Vec<egui::Event>,
+			time: f64,
+		) {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(640.0, 800.0),
+					)),
+					events,
+					time: Some(time),
+					..Default::default()
+				},
+				|ui| {
+					ui.set_width(190.0);
+					ui.add_space(300.0);
+					for entry in &state.voice.roster {
+						messaging.voice_participant(ui, state, entry);
+					}
+				},
+			)
+			.drop_without_applying_deltas();
+		}
+		let hover = |pos: egui::Pos2| vec![egui::Event::PointerMoved(pos)];
+		// Hover the watched streamer's row (below the 300pt spacer, near y=351)
+		// until its preview card is shown.
+		render(
+			&ctx,
+			&mut messaging,
+			&state,
+			hover(egui::pos2(20.0, 351.0)),
+			0.0,
+		);
+		render(
+			&ctx,
+			&mut messaging,
+			&state,
+			hover(egui::pos2(20.0, 351.0)),
+			0.01,
+		);
+		let card = messaging
+			.stream_preview_hover
+			.map(|(_, rect)| rect)
+			.expect("the watched streamer's preview is open");
+		let click = |pos: egui::Pos2, pressed: bool| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]
+		};
+		// Hover the card first, like a real pointer arriving from the row.
+		let click_pos = if click_button {
+			// Button: centred horizontally, and centred in the 44pt-tall button
+			// above the frame's 12pt bottom margin.
+			egui::pos2(card.center().x, card.bottom() - 34.0)
+		} else {
+			card.center()
+		};
+		render(&ctx, &mut messaging, &state, hover(click_pos), 0.015);
+		render(&ctx, &mut messaging, &state, click(click_pos, true), 0.02);
+		render(&ctx, &mut messaging, &state, click(click_pos, false), 0.03);
+		messaging.stream_preview_watch
+	}
+
+	#[test]
+	fn clicking_the_preview_of_a_watched_stream_requests_it() {
+		assert_eq!(
+			watched_preview_click_intent(Id(3), false),
+			Some((Id(25), Id(3))),
+			"clicking the preview of an already-watched stream requests it again so it can be focused"
+		);
+		assert_eq!(
+			watched_preview_click_intent(Id(3), true),
+			Some((Id(25), Id(3))),
+			"clicking the Watching button of an already-watched stream requests it again"
+		);
+		assert_eq!(
+			watched_preview_click_intent(Id(1), false),
+			None,
+			"clicking the preview of your own watched stream does nothing"
+		);
+		assert_eq!(
+			watched_preview_click_intent(Id(1), true),
+			None,
+			"clicking the button of your own watched stream does nothing"
+		);
+	}
+
 	#[test]
 	fn stream_preview_watch_clears_rejected_and_completed_intents() {
 		for phase in [Phase::Connected, Phase::Waiting] {
@@ -8674,6 +8807,16 @@ mod tests {
 					messaging.apply_stream_preview_watch(&mut state, &mut commands);
 					assert!(messaging.stream_preview_watch.is_none());
 					assert!(state.status.is_empty());
+					assert_eq!(state.selected, Some(Id(25)));
+					assert_eq!(messaging.voice_focus, Some(StageFocus::Stream(Id(3))));
+					// Both watch slots occupied: focusing the already-watched stream
+					// must not depend on a free slot.
+					state.voice.active.as_mut().unwrap().watching[1] = Some(Id(2));
+					state.selected = Some(Id(20));
+					messaging.voice_focus = None;
+					messaging.stream_preview_watch = Some((Id(25), Id(3)));
+					messaging.apply_stream_preview_watch(&mut state, &mut commands);
+					assert!(messaging.stream_preview_watch.is_none());
 					assert_eq!(state.selected, Some(Id(25)));
 					assert_eq!(messaging.voice_focus, Some(StageFocus::Stream(Id(3))));
 				}

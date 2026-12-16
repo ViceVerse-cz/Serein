@@ -111,13 +111,11 @@ fn open_output(
 	let device = host
 		.default_output_device()
 		.ok_or("No audio output device")?;
-	let supported = device
-		.default_output_config()
-		.map_err(|_| "Audio output unavailable")?;
+	let supported = platform::audio::output_config(
+		&device,
+		platform::audio::OutputConfigPreference::Notification,
+	)?;
 	let config = playback_config(host.id(), supported.config());
-	if !(1..=8).contains(&config.channels) || !(8000..=192000).contains(&config.sample_rate) {
-		return Err("Unsupported audio output format");
-	}
 	let stream = match supported.sample_format() {
 		cpal::SampleFormat::F32 => output::<f32>(&device, &config, playback, gate, generation),
 		cpal::SampleFormat::I16 => output::<i16>(&device, &config, playback, gate, generation),

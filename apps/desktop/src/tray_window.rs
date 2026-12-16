@@ -26,6 +26,11 @@ pub struct State {
 	minimize_ignored: bool,
 	/// Logout notice: a close while the session ends must exit, never hide to the tray.
 	session: Option<platform::session::Monitor>,
+	/// A parked window stays on a workspace the user can switch to (niri), so regaining
+	/// focus there means it is on screen again.
+	parks_in_reach: bool,
+	/// Window focus in the previous pass, to notice it coming back.
+	focused: bool,
 }
 
 /// Frames a winit hide gets to take effect before it counts as failed.
@@ -58,14 +63,24 @@ impl Default for State {
 			system_close: false,
 			hide_pending: false,
 			hide_wait: 0,
-			compositor: platform::compositor::Hider::detect(),
+			compositor: None,
 			minimize_ignored: platform::compositor::ignores_minimize(),
 			session: None,
+			parks_in_reach: false,
+			focused: true,
 		}
+		.with_compositor(platform::compositor::Hider::detect())
 	}
 }
 
 impl State {
+	fn with_compositor(mut self, compositor: Option<platform::compositor::Hider>) -> Self {
+		self.parks_in_reach = compositor
+			.as_ref()
+			.is_some_and(platform::compositor::Hider::parks_in_reach);
+		self.compositor = compositor;
+		self
+	}
 	/// Follows the desktop session so logout can exit a window hidden to the tray. Needs a Tokio
 	/// runtime context.
 	#[allow(dead_code)]
@@ -143,6 +158,15 @@ impl State {
 		can_hide: bool,
 		native_visible: Option<bool>,
 	) {
+		// Raw focus: a hidden window runs logic passes only, which leave the ui input as it was.
+		let focused = ctx.input(|input| input.raw.focused);
+		let regained = focused && !std::mem::replace(&mut self.focused, focused);
+		if regained && self.hidden && self.parks_in_reach {
+			// The user switched to the workspace the window was parked on: it is on screen,
+			// so its close is the user's again and hides it rather than counting as logout.
+			self.hidden = false;
+			self.tray_minimized = false;
+		}
 		let was_hidden = self.hidden;
 		if self.hidden && !tray_available {
 			self.show(ctx);
@@ -312,6 +336,37 @@ mod tests {
 
 	/// niri and Sway drop Wayland minimize requests: hiding to the tray there left the close
 	/// cancelled and the window on screen, so nothing could close it.
+	#[test]
+	fn a_parked_window_reached_again_closes_like_a_visible_one() {
+		use super::{State, egui};
+		// niri: the parked window sits on a workspace the user can scroll to. Its close only
+		// counts as logout while it is out of sight; once it has focus again it is the user's.
+		for regained in [false, true] {
+			let ctx = egui::Context::default();
+			let mut state = State {
+				compositor: None,
+				minimize_ignored: false,
+				hidden: true,
+				parks_in_reach: true,
+				focused: false,
+				..State::default()
+			};
+			let mut input = egui::RawInput {
+				focused: regained,
+				..Default::default()
+			};
+			input
+				.viewports
+				.get_mut(&egui::ViewportId::ROOT)
+				.unwrap()
+				.events
+				.push(egui::ViewportEvent::Close);
+			let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, None));
+			assert_eq!(state.system_close(), !regained);
+			assert_eq!(state.hidden, !regained);
+		}
+	}
+
 	#[test]
 	fn close_exits_where_wayland_minimize_is_ignored() {
 		use super::{State, egui};

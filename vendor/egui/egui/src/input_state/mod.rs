@@ -2,7 +2,7 @@ mod touch_state;
 mod wheel_state;
 
 use crate::{
-    MouseWheelSource, SafeAreaInsets,
+    Id, MouseWheelSource, SafeAreaInsets,
     emath::{NumExt as _, Pos2, Rect, Vec2, vec2},
     util::History,
 };
@@ -241,6 +241,11 @@ pub struct InputState {
     /// at the end of the frame this will be zero if a scroll-area consumed the delta.
     pub smooth_scroll_delta: Vec2,
 
+    /// A scroll for the [`crate::ScrollArea`] under a fixed point rather than under the pointer,
+    /// such as middle-click autoscroll. Starts each pass empty; set it before the areas run.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub scroll_anchor: Option<ScrollAnchor>,
+
     /// Zoom scale factor this frame (e.g. from ctrl-scroll or pinch gesture).
     ///
     /// * `zoom = 1`: no change.
@@ -341,6 +346,7 @@ impl Default for InputState {
 
             wheel: Default::default(),
             smooth_scroll_delta: Vec2::ZERO,
+            scroll_anchor: None,
             zoom_factor_delta: 1.0,
             rotation_radians: 0.0,
 
@@ -476,6 +482,7 @@ impl InputState {
 
             wheel: self.wheel,
             smooth_scroll_delta,
+            scroll_anchor: None,
             zoom_factor_delta,
             rotation_radians,
 
@@ -1666,6 +1673,36 @@ impl PointerState {
     }
 }
 
+/// See [`InputState::scroll_anchor`].
+///
+/// With no `target`, the innermost enabled [`crate::ScrollArea`] that can scroll vertically and
+/// shows `pos` takes the anchor: it sets `claimed` and `target` to its id and moves its content
+/// by `delta`, so enclosing areas and areas under the pointer do not. Otherwise the closest such
+/// area on the same layer within [`ScrollAnchor::NEAREST`] points is reported in `nearest`, for
+/// a press in a margin beside a list. With a `target`, only that area takes it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScrollAnchor {
+    /// Where the scroll applies, in points.
+    pub pos: Pos2,
+
+    /// How far to move the content, with the sign of [`InputState::smooth_scroll_delta`].
+    pub delta: Vec2,
+
+    /// The scroll area to move, by id. Set by the area that claims the anchor.
+    pub target: Option<Id>,
+
+    /// A scroll area took this anchor.
+    pub claimed: bool,
+
+    /// The closest scroll area near `pos` when none shows it, and its distance.
+    pub nearest: Option<(Id, f32)>,
+}
+
+impl ScrollAnchor {
+    /// How far from `pos` a scroll area may be to be reported in `nearest`.
+    pub const NEAREST: f32 = 64.0;
+}
+
 impl InputState {
     pub fn ui(&self, ui: &mut crate::Ui) {
         let Self {
@@ -1674,6 +1711,7 @@ impl InputState {
             touch_states,
             wheel,
             smooth_scroll_delta,
+            scroll_anchor: _,
             rotation_radians,
             zoom_factor_delta,
             viewport_rect,

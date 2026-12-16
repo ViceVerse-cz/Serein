@@ -435,7 +435,7 @@ impl VideoUi {
 					&& !self.spoiler_blur_failed.contains(&attachment.id);
 				if (!self.poster_seen.contains(&attachment.id) || needs_blur_upgrade)
 					&& attachment.size > 0
-					&& attachment.size <= 100 * 1024 * 1024
+					&& attachment.size <= 1024 * 1024 * 1024
 					&& !self
 						.poster_queue
 						.iter()
@@ -539,7 +539,7 @@ impl VideoUi {
 				&& !self.poster_seen.contains(&attachment.id)
 				// Embed videos learn their size from the first range response.
 				&& (origin == VideoOrigin::Embed
-					|| (attachment.size > 0 && attachment.size <= 100 * 1024 * 1024))
+					|| (attachment.size > 0 && attachment.size <= 1024 * 1024 * 1024))
 				&& ui.is_rect_visible(stage)
 				&& !self
 					.poster_queue

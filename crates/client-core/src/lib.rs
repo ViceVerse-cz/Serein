@@ -276,6 +276,11 @@ pub enum Command {
 		cosmetics: model::CosmeticPreferences,
 	},
 	CancelProfile,
+	/// Public server tag profile shown when clicking a user's guild tag.
+	GuildTagProfile {
+		guild: Id,
+		request: u64,
+	},
 	/// The account's own badge order and hidden set; one explicit write.
 	BadgeSettings {
 		request: u64,
@@ -354,6 +359,16 @@ pub enum Command {
 		channel: Id,
 		message: Id,
 		content: String,
+		/// Empty content clears the caption of a message whose attachments remain.
+		allow_empty: bool,
+	},
+	/// Remove all embeds from the signed-in user's own message: the existing flags
+	/// OR SUPPRESS_EMBEDS (Edit Message requires echoing every previously set bit).
+	ClearEmbeds {
+		request: u64,
+		channel: Id,
+		message: Id,
+		flags: u64,
 	},
 	Delete {
 		channel: Id,
@@ -632,6 +647,11 @@ pub enum Event {
 		request: u64,
 		result: Result<Box<UserProfile>, auth::Failure>,
 	},
+	GuildTagProfile {
+		guild: Id,
+		request: u64,
+		result: Result<Box<model::GuildTagProfile>, auth::Failure>,
+	},
 	StreamPreview {
 		guild: Id,
 		channel: Id,
@@ -778,6 +798,10 @@ pub struct Pending {
 	pub sticker: Option<Sticker>,
 	pub channel: Id,
 	pub content: String,
+	/// The composer's raw text before send-time rewrites, when it differs
+	/// from `content`, so restoring this row hands back the user's own text
+	/// and the rewrites apply exactly once on the next send.
+	pub draft_content: Option<String>,
 	/// Filenames of the files uploaded with this message, in send order.
 	pub attachments: Vec<String>,
 	pub nonce: String,
@@ -883,6 +907,9 @@ pub struct State {
 	pub profile: Option<profile::ProfileView>,
 	pub profile_request: u64,
 	pub profile_cache: profile::ProfileCache,
+	pub guild_tag: Option<profile::GuildTagView>,
+	pub guild_tag_request: u64,
+	pub guild_tag_cache: profile::GuildTagCache,
 	/// Device preference for which profile cosmetics are shown and loaded.
 	pub profile_cosmetics: model::CosmeticPreferences,
 	pub own_profile: profile::OwnProfile,
@@ -1139,6 +1166,9 @@ impl Default for State {
 			profile: None,
 			profile_request: 0,
 			profile_cache: Default::default(),
+			guild_tag: None,
+			guild_tag_request: 0,
+			guild_tag_cache: Default::default(),
 			profile_cosmetics: Default::default(),
 			own_profile: Default::default(),
 			own_server_profile: Default::default(),
@@ -1332,7 +1362,7 @@ impl State {
 	pub fn upload_limit(&self) -> u64 {
 		const MIB: u64 = 1024 * 1024;
 		match self.premium_type {
-			2 => 500 * MIB,
+			2 => 1024 * MIB,
 			1 | 3 => 50 * MIB,
 			_ => 20 * MIB,
 		}
@@ -1344,6 +1374,7 @@ impl State {
 				.iter()
 				.map(|p| {
 					p.content.capacity()
+						+ p.draft_content.as_ref().map_or(0, String::capacity)
 						+ p.nonce.capacity()
 						+ p.sticker.as_ref().map_or(0, Sticker::heap_bytes)
 						+ p.attachments.iter().map(String::capacity).sum::<usize>()
@@ -1702,6 +1733,36 @@ impl State {
 			.filter(|current| current == &next_id)
 	}
 
+	/// Drops another member from a DM group with their call, ringing and member-list rows,
+	/// as the gateway's removal does. A confirmed removal applies the same.
+	pub(crate) fn remove_dm_recipient(&mut self, channel: Id, user: Id) {
+		let Some(index) = self
+			.channel_index(channel)
+			.filter(|&index| self.channels[index].guild.is_none())
+		else {
+			return;
+		};
+		self.channels[index].recipients.retain(|u| u.id != user);
+		for (id, participants) in &mut self.voice.dm_participants {
+			if *id == channel {
+				participants.retain(|p| p.user != user);
+			}
+		}
+		for (id, ringing) in &mut self.voice.dm_ringing {
+			if *id == channel {
+				ringing.retain(|id| *id != user);
+			}
+		}
+		if let Some(call) = &mut self.voice.active
+			&& call.channel == channel
+		{
+			call.participants.retain(|p| p.user != user);
+			call.unwatch(user);
+		}
+		if self.selected == Some(channel) && self.members.is_some() {
+			let _ = self.request_members();
+		}
+	}
 	pub(crate) fn apply_dm_recipient_added(&mut self, channel: Id, user: User) -> bool {
 		let Some(index) = self
 			.channel_index(channel)
@@ -2159,6 +2220,7 @@ impl State {
 			sticker: sticker.cloned(),
 			channel,
 			content: content.clone(),
+			draft_content: None,
 			attachments: filenames.iter().map(|name| (*name).to_owned()).collect(),
 			nonce: nonce.clone(),
 			delivery: Delivery::Sending,
@@ -2177,6 +2239,24 @@ impl State {
 			nonce,
 			reply,
 		})
+	}
+	/// Remembers the composer's raw text for a queued send whose payload
+	/// was rewritten at send time, keyed by the send's nonce.
+	pub fn remember_pending_draft(&mut self, nonce: &str, draft: String) {
+		// Admission counted only the payload; retaining the raw draft must
+		// not push retained state past the draft cap. When it would, the row
+		// keeps payload-only restore (the pre-retention behavior) this once.
+		if self.draft_bytes() + draft.capacity() > MAX_DRAFT_BYTES {
+			return;
+		}
+		if let Some(pending) = self
+			.pending
+			.iter_mut()
+			.find(|pending| pending.nonce == nonce && pending.draft_content.is_none())
+			&& draft != pending.content
+		{
+			pending.draft_content = Some(draft);
+		}
 	}
 	/// Hands a send the desktop stopped before any transport back to the composer: the
 	/// caption returns to an empty draft and the reply to an idle reply bar, so a retry
@@ -2217,8 +2297,11 @@ impl State {
 		};
 		// Moving the caption from the row to the draft never grows the draft budget.
 		let pending = self.pending.remove(index);
-		if !pending.content.is_empty() {
-			self.drafts.insert(channel, pending.content);
+		// Return the raw composer text when the payload was rewritten, so a
+		// retry applies the rewrites once, not twice.
+		let restored = pending.draft_content.unwrap_or(pending.content);
+		if !restored.is_empty() {
+			self.drafts.insert(channel, restored);
 		}
 		if self.reply.is_none() {
 			self.reply = pending
@@ -2533,6 +2616,16 @@ impl State {
 			self.apply_edit_result(channel, message, request, Err(WRITE_QUEUE_FULL));
 			return;
 		}
+		if let Command::ClearEmbeds {
+			channel,
+			message,
+			request,
+			..
+		} = command
+		{
+			self.apply_edit_result(channel, message, request, Err(WRITE_QUEUE_FULL));
+			return;
+		}
 		if let Command::Pin {
 			request,
 			channel,
@@ -2658,6 +2751,10 @@ impl State {
 			return;
 		}
 		if matches!(command, Command::CancelProfile) {
+			return;
+		}
+		if let Command::GuildTagProfile { guild, request } = command {
+			self.apply_guild_tag(guild, request, Err(auth::Failure::Capacity));
 			return;
 		}
 		if let Command::StreamPreview {
@@ -3384,6 +3481,14 @@ impl State {
 				self.apply_profile(user, guild, request, result);
 				Ok(())
 			}
+			Event::GuildTagProfile {
+				guild,
+				request,
+				result,
+			} => {
+				self.apply_guild_tag(guild, request, result);
+				Ok(())
+			}
 			Event::StreamPreview {
 				guild,
 				channel,
@@ -3651,14 +3756,14 @@ impl State {
 				Ok(())
 			}
 			Event::RecipientAdded { channel, user } => {
-				self.observe_group_recipient(channel, user.id);
+				self.observe_group_recipient(channel, user.id, true);
 				if !self.apply_dm_recipient_added(channel, user) {
 					return;
 				}
 				Ok(())
 			}
 			Event::RecipientRemoved { channel, user } => {
-				self.observe_group_recipient(channel, user);
+				self.observe_group_recipient(channel, user, false);
 				if self.user.as_ref().is_some_and(|u| u.id == user) {
 					self.end_voice_channel(channel);
 					self.read_state.forget(channel);
@@ -3674,32 +3779,7 @@ impl State {
 					}
 					return;
 				}
-				if let Some(index) = self
-					.channel_index(channel)
-					.filter(|&index| self.channels[index].guild.is_none())
-				{
-					let c = &mut self.channels[index];
-					c.recipients.retain(|u| u.id != user);
-					for (id, participants) in &mut self.voice.dm_participants {
-						if *id == channel {
-							participants.retain(|p| p.user != user);
-						}
-					}
-					for (id, ringing) in &mut self.voice.dm_ringing {
-						if *id == channel {
-							ringing.retain(|id| *id != user);
-						}
-					}
-					if let Some(call) = &mut self.voice.active
-						&& call.channel == channel
-					{
-						call.participants.retain(|p| p.user != user);
-						call.unwatch(user);
-					}
-					if self.selected == Some(channel) && self.members.is_some() {
-						let _ = self.request_members();
-					}
-				}
+				self.remove_dm_recipient(channel, user);
 				Ok(())
 			}
 			Event::MemberPresence { .. }
@@ -3860,6 +3940,8 @@ impl State {
 				self.member_search = Default::default();
 				self.clear_profile();
 				self.profile_cache.clear();
+				self.clear_guild_tag();
+				self.guild_tag_cache.clear();
 				self.read_state.reset();
 				self.notification_preferences = notifications::Preferences::default();
 				self.cancel_user_action();
@@ -4054,6 +4136,9 @@ impl State {
 						.is_none_or(|at| m.edited_at.is_some_and(|new| new >= at))
 				}) {
 					self.message_actions.observe_content(m.channel, m.id);
+					if m.embeds.is_empty() && m.embeds_suppressed {
+						self.message_actions.observe_embeds(m.channel, m.id);
+					}
 				}
 				self.typing_message(&m);
 				if let Some(post) = self
@@ -4107,11 +4192,17 @@ impl State {
 				result
 			}
 			Event::Patch(mut p) => {
-				if !matches!(p.content, Patch::Absent)
-					&& self.timeline.get(p.id).is_some_and(
-						|old| !matches!(p.edited, Patch::Value(at) if old.edited_at.is_some_and(|old| at < old)),
-					) {
-					self.message_actions.observe_content(p.channel, p.id);
+				if self.timeline.get(p.id).is_some_and(
+					|old| !matches!(p.edited, Patch::Value(at) if old.edited_at.is_some_and(|old| at < old)),
+				) {
+					if !matches!(p.content, Patch::Absent) {
+						self.message_actions.observe_content(p.channel, p.id);
+					}
+					if matches!(&p.embeds, Patch::Value(embeds) if embeds.is_empty())
+						|| matches!(p.embeds_suppressed, Patch::Value(true))
+					{
+						self.message_actions.observe_embeds(p.channel, p.id);
+					}
 				}
 				// A card's cache holds a copy, so an edit must make it read the reply again.
 				if !matches!(p.content, Patch::Absent) || !matches!(p.edited, Patch::Absent) {
@@ -4380,6 +4471,8 @@ impl State {
 				self.read_state.cancel();
 				self.clear_profile();
 				self.profile_cache.clear();
+				self.clear_guild_tag();
+				self.guild_tag_cache.clear();
 				self.disconnect_voice(
 					"Discord session or permissions changed; rejoin after refreshing",
 				);
@@ -4610,6 +4703,8 @@ impl State {
 			self.read_state.cancel();
 			self.clear_profile();
 			self.profile_cache.clear();
+			self.clear_guild_tag();
+			self.guild_tag_cache.clear();
 			self.disconnect_voice(failure.label());
 			self.gateway_connected = false;
 			self.invalidate_members();
@@ -4892,6 +4987,7 @@ impl Event {
 				Self::Profile { result, .. }
 				| Self::ProfileEdited { result, .. }
 				| Self::ServerProfileEdited { result, .. } => result.as_ref().map_or(0, |p| p.bytes()),
+				Self::GuildTagProfile { result, .. } => result.as_ref().map_or(0, |p| p.bytes()),
 				Self::StreamPreview { result, .. } => result.as_ref().map_or(0, String::capacity),
 				Self::BadgeSettings { result, .. } => result
 					.as_ref()
@@ -5026,6 +5122,7 @@ impl Event {
 				// walking every command shape. Sends are reported by nonce instead.
 				Self::Rejected(command) => match **command {
 					Command::Edit { .. }
+					| Command::ClearEmbeds { .. }
 					| Command::Delete { .. }
 					| Command::Pin { .. }
 					| Command::MarkRead { .. }
@@ -5301,6 +5398,25 @@ mod tests {
 		assert_eq!(state.drafts[&Id(1)], "Caption");
 		assert_eq!(state.reply, Some(Reply::to(Id(10))));
 		assert_eq!(state.status, "File not sent");
+		// A rewritten payload returns the raw draft, so a retry rewrites once.
+		state.drafts.insert(Id(1), "Caption!".into());
+		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
+		let Command::Send { nonce, .. } = &command else {
+			panic!()
+		};
+		state.remember_pending_draft(nonce, "Caption".into());
+		assert!(state.return_unsent(command, "File not sent"));
+		assert!(state.pending.is_empty());
+		assert_eq!(state.drafts[&Id(1)], "Caption");
+		// A raw draft that would pass the retained cap is not kept.
+		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
+		let Command::Send { nonce, .. } = &command else {
+			panic!()
+		};
+		state.remember_pending_draft(nonce, "x".repeat(MAX_DRAFT_BYTES));
+		assert!(state.pending[0].draft_content.is_none());
+		assert!(state.return_unsent(command, "File not sent"));
+		assert_eq!(state.drafts[&Id(1)], "Caption");
 		// A composer that moved on keeps its newer draft; the row fails and keeps the reply.
 		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
 		state.drafts.insert(Id(1), "Newer".into());

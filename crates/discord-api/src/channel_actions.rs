@@ -92,6 +92,48 @@ fn created_thread_result(bytes: &[u8], guild: Id, parent: Id) -> Result<Outcome,
 	})
 }
 // GET channel includes the current user's member object for joined threads.
+/// The post's current tags with one added or removed, keeping only tags its forum still offers,
+/// so a toggle never reverts a change made since the menu last loaded.
+fn toggled_tags(
+	post: &model::Channel,
+	forum: &Value,
+	tag: Id,
+	on: bool,
+) -> Result<Vec<Id>, Failure> {
+	let offered: Vec<Id> = forum["available_tags"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.filter_map(|tag| tag["id"].as_str()?.parse().ok().map(Id))
+		.collect();
+	if !offered.contains(&tag) {
+		return Err(Failure::ProtocolAt("This tag is no longer offered"));
+	}
+	let mut tags: Vec<Id> = post
+		.tags
+		.as_deref()
+		.map_or(&[][..], |tags| tags.applied.as_slice())
+		.iter()
+		.copied()
+		.filter(|id| offered.contains(id) && *id != tag)
+		.collect();
+	if on {
+		tags.push(tag);
+	}
+	if tags.len() > model::forum::MAX_APPLIED_TAGS {
+		return Err(Failure::ProtocolAt("A post can have at most 5 tags"));
+	}
+	// REQUIRE_TAG, read fresh: another editor may have removed the other tags meanwhile.
+	if tags.is_empty()
+		&& forum["flags"]
+			.as_u64()
+			.is_some_and(|flags| flags & 1 << 4 != 0)
+	{
+		return Err(Failure::ProtocolAt("This forum requires a tag"));
+	}
+	Ok(tags)
+}
+
 fn post_result(bytes: &[u8], guild: Id, channel: Id) -> Result<Outcome, Failure> {
 	let Outcome::Channel {
 		channel: target, ..
@@ -490,6 +532,7 @@ impl DiscordApi {
 				| Action::PostArchive(_)
 				| Action::PostLock(_)
 				| Action::PostRename(_)
+				| Action::PostTag(..)
 				| Action::PostPin(_)
 				| Action::PostMute(_)
 				| Action::PostNotifications(_)
@@ -775,6 +818,11 @@ impl DiscordApi {
 				(Method::PATCH, path.clone(), Some(json!({"locked":locked})))
 			}
 			Action::PostRename(name) => (Method::PATCH, path.clone(), Some(json!({"name":name}))),
+			Action::PostTag(tag, on) => (
+				Method::PATCH,
+				path.clone(),
+				Some(json!({"applied_tags": toggled_tags(target, &parent_value, *tag, *on)?})),
+			),
 			Action::PostPin(pinned) => {
 				let flags = source
 					.get("flags")
@@ -1011,6 +1059,50 @@ mod tests {
 			.unwrap();
 		payload
 	}
+	/// A toggle applies to the post's current tags, so a tag added elsewhere since the menu
+	/// loaded survives, tags the forum retired are dropped, and a required tag is never removed last.
+	#[test]
+	fn a_tag_toggle_keeps_newer_tags_and_drops_retired_ones() {
+		let forum = json!({"available_tags": [{"id": "1"}, {"id": "2"}, {"id": "3"}, {"id": "x"}]});
+		let post = |applied: &[u64]| model::Channel {
+			tags: Some(Box::new(model::forum::Tags {
+				applied: applied.iter().copied().map(Id).collect(),
+				..Default::default()
+			})),
+			user_limit: None,
+			bitrate: None,
+			slowmode: 0,
+			id: Id(4),
+			guild: Some(Id(2)),
+			parent_id: Some(Id(3)),
+			kind: 11,
+			name: String::new(),
+			position: 0,
+			recipients: vec![],
+			last_message: None,
+			icon: None,
+			member_list_id: None,
+			message_count: None,
+		};
+		assert_eq!(
+			toggled_tags(&post(&[1, 2, 9]), &forum, Id(3), true).unwrap(),
+			vec![Id(1), Id(2), Id(3)]
+		);
+		assert_eq!(
+			toggled_tags(&post(&[1, 2]), &forum, Id(1), false).unwrap(),
+			vec![Id(2)]
+		);
+		assert!(toggled_tags(&post(&[1]), &forum, Id(9), true).is_err());
+		let required = json!({"flags": 16, "available_tags": [{"id": "1"}, {"id": "2"}]});
+		assert_eq!(
+			toggled_tags(&post(&[1, 2]), &required, Id(1), false).unwrap(),
+			vec![Id(2)]
+		);
+		assert!(toggled_tags(&post(&[1]), &required, Id(1), false).is_err());
+		let many = json!({"available_tags": (1..=6).map(|id| json!({"id": id.to_string()})).collect::<Vec<_>>()});
+		assert!(toggled_tags(&post(&[1, 2, 3, 4, 5]), &many, Id(6), true).is_err());
+	}
+
 	#[test]
 	fn post_details_validate_thread_scope_and_member_flags() {
 		let mut value = json!({"id":"4","guild_id":"2","parent_id":"3","type":11,"name":"Post","owner_id":"7","flags":2,"thread_metadata":{"archived":false,"locked":true},"member":{"id":"4","flags":5,"muted":true}});

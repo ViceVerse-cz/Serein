@@ -82,6 +82,42 @@ pub(super) fn paste_link_on_selection(
 	}
 }
 
+/// Takes a middle-click paste that the composer owns and `TextEdit` would cut at `char_limit`,
+/// so the caller can handle it like Ctrl+V. Text that fits stays for the edit to insert where
+/// the click landed; CRLF is normalized to LF either way, so CRs do not eat the limit.
+pub(super) fn take_oversized_middle_paste(
+	ctx: &egui::Context,
+	id: egui::Id,
+	draft: &str,
+	char_limit: usize,
+	attach_oversized: bool,
+) -> Option<String> {
+	// The edit takes the paste only when it is the enabled widget under the pointer, so a
+	// popup over the composer keeps it.
+	let response = ctx.read_response(id)?;
+	if !(response.enabled() && response.contains_pointer()) {
+		return None;
+	}
+	let room = char_limit.saturating_sub(draft.chars().count());
+	ctx.input_mut(|input| {
+		let (index, text) = input
+			.events
+			.iter_mut()
+			.enumerate()
+			.find_map(|(index, event)| match event {
+				egui::Event::MiddleClickPaste { text, .. } => Some((index, text)),
+				_ => None,
+			})?;
+		*text = text.replace("\r\n", "\n");
+		if text.chars().count() <= room || !attach_oversized {
+			return None;
+		}
+		let text = std::mem::take(text);
+		input.events.remove(index);
+		Some(text)
+	})
+}
+
 struct Inline {
 	source: Range<usize>,
 	projected: usize,

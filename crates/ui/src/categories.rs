@@ -1423,6 +1423,7 @@ impl MessagingUi {
 								.flatten();
 							let in_voice =
 								direct_user.is_some_and(|user| voice_users.contains(&user.id));
+							let mut tag_clicked = false;
 							let mut show_name = |ui: &mut egui::Ui| {
 								ui.allocate_ui_with_layout(
 									egui::vec2(ui.available_width(), 18.0_f32.max(name_size + 2.0)),
@@ -1434,9 +1435,19 @@ impl MessagingUi {
 												.primary_guild
 												.as_deref()
 												.filter(|_| !self.avatars.cosmetics.hide_clan_tags);
+											let (status, clients) = if self.show_device_indicator {
+												let (status, _, _, clients) =
+													crate::profiles::presence(state, user.id, None);
+												(status, clients)
+											} else {
+												(None, model::ClientPlatforms::default())
+											};
 											let trailing =
 												crate::profiles::server_tag_width(ui, server_tag)
-													+ if server_tag.is_some() { 5.0 } else { 0.0 };
+													+ if server_tag.is_some() { 5.0 } else { 0.0 }
+													+ crate::profiles::platform_badges_width(
+														status, clients, 5.0,
+													);
 											crate::name_styles::in_row(hovered, || {
 												crate::account_badge::name(
 													ui,
@@ -1449,11 +1460,19 @@ impl MessagingUi {
 												)
 											});
 											if let Some(tag) = server_tag {
-												crate::profiles::server_tag(
+												let tag_resp = crate::profiles::server_tag(
 													ui,
 													tag,
 													&mut self.avatars,
 													state.demo,
+												);
+												if self.profile.guild_tag_click(&tag_resp, tag) {
+													tag_clicked = true;
+												}
+											}
+											if self.show_device_indicator {
+												crate::profiles::platform_badges(
+													ui, status, clients,
 												);
 											}
 										} else {
@@ -1648,7 +1667,7 @@ impl MessagingUi {
 							if enabled {
 								self.preload.conversation(&response, || Some(channel.id));
 							}
-							if enabled && response.clicked() {
+							if enabled && response.clicked() && !tag_clicked {
 								selected = Some(channel.id);
 							}
 							if !enabled
