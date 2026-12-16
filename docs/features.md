@@ -5,7 +5,7 @@ Capability status for the native client. Protocol-level classification and evide
 | Capability | Status | Notes |
 |---|---|---|
 | **Navigation & Guilds** | Implemented | Collapsible categories, cached icons, guild channels, forum channels, active threads, DM lists, People pane, and server channel context menus |
-| **Message Timeline** | Implemented | Virtualized variable-height rows, inline link confirmations, spoiler text/media reveal, unread message banners, deleted message protector, and local timezone timestamps |
+| **Message Timeline** | Implemented | Virtualized variable-height rows, inline link confirmations, spoiler text/media reveal, unread message banners, deleted message protector, opt-in session edit history for messages edited while running, and local timezone timestamps |
 | **Markdown & System Messages** | Implemented | Bold, italics, code blocks, blockquotes, clickable links, and styled system events with tinted Phosphor icons and clickable member names |
 | **Composer & Display Tweaks** | Implemented | Opt-in (Settings > Chat): bare clock times sent as Discord timestamps for the next occurrence, literal find/replace rules for outgoing text, common-indent removal in fenced code blocks, username beside or instead of the display name, and desktop/mobile/web/VR device icons. Server member and online counts appear in the member list and server tooltip whenever the loaded member list carries them |
 | **Reactions & Emojis** | Implemented | Twemoji rendering, native reaction counts, eight-emoji quick picker, full emoji picker integration, custom guild emojis, and add/remove reaction controls |

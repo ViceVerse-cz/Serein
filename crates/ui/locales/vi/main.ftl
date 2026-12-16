@@ -2410,6 +2410,12 @@ reading-chat-reading-settings-hide-ignored-messages = Đồng thời ẩn tin nh
 # Context: chat_reading_settings
 reading-chat-reading-settings-hide-ignored-messages-description = Xóa hẳn cả tin nhắn của người dùng bị bỏ qua thay vì thu gọn thành hàng "Tin nhắn bị bỏ qua". Trạng thái mối quan hệ không xác định không bao giờ ẩn hoặc thu gọn tin nhắn.
 # Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history = Giữ lịch sử chỉnh sửa
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history-description = Nhớ các phiên bản trước của tin nhắn được chỉnh sửa trong khi Serein đang chạy. Chỉ trong phiên này; không lưu gì xuống đĩa.
+# Context: chat_reading_settings
+reading-chat-reading-settings-clear-edit-history = Xóa lịch sử chỉnh sửa
+# Context: chat_reading_settings
 reading-chat-reading-settings-links = Liên kết
 # Context: chat_reading_settings
 reading-chat-reading-settings-messages-and-media = Tin nhắn và phương tiện truyền thông
@@ -4167,6 +4173,8 @@ timeline-show-with-scroll-dismiss-message = Loại bỏ tin nhắn
 timeline-show-with-scroll-display-limited-copy-message-for-the-full-text = Hiển thị hạn chế · Sao chép tin nhắn cho toàn văn
 # Context: show_with_scroll
 timeline-show-with-scroll-edited = (đã chỉnh sửa)
+# Context: show_with_scroll
+timeline-edit-history-view = Xem lịch sử chỉnh sửa
 # Context: show_with_scroll
 timeline-show-with-scroll-forwarded = ↪ Đã chuyển tiếp
 # Context: show_with_scroll

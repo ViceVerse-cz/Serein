@@ -2347,6 +2347,12 @@ reading-chat-reading-settings-hide-blocked-messages-description = Engellenen kul
 reading-chat-reading-settings-hide-ignored-messages = Yok sayılan kullanıcıların mesajlarını da gizle
 reading-chat-reading-settings-hide-ignored-messages-description = Yok sayılan kullanıcıların mesajlarını "Yok sayılan mesajlar" satırında katlamak yerine onları da tamamen kaldırın. İlişki durumu bilinmiyorsa mesaj hiçbir zaman gizlenmez veya katlanmaz.
 # Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history = Düzenleme geçmişini tut
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history-description = Serein çalışırken düzenlenen mesajların önceki sürümlerini hatırla. Yalnızca bu oturum; diske hiçbir şey kaydedilmez.
+# Context: chat_reading_settings
+reading-chat-reading-settings-clear-edit-history = Düzenleme geçmişini temizle
+# Context: chat_reading_settings
 reading-chat-reading-settings-links = Bağlantılar
 # Context: chat_reading_settings
 reading-chat-reading-settings-messages-and-media = Mesajlar ve medya
@@ -4102,6 +4108,8 @@ timeline-show-with-scroll-dismiss-message = Mesajı kapat
 timeline-show-with-scroll-display-limited-copy-message-for-the-full-text = Sınırlı görüntüleme · Tam metin için mesajı kopyala
 # Context: show_with_scroll
 timeline-show-with-scroll-edited = (düzenlendi)
+# Context: show_with_scroll
+timeline-edit-history-view = Düzenleme geçmişini görüntüle
 # Context: show_with_scroll
 timeline-show-with-scroll-forwarded = ↪ İletildi
 # Context: show_with_scroll

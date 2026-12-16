@@ -4002,6 +4002,8 @@ timeline-show-with-scroll-display-limited-copy-message-for-the-full-text = Wyśw
 # Context: show_with_scroll
 timeline-show-with-scroll-edited = (edytowano)
 # Context: show_with_scroll
+timeline-edit-history-view = Wyświetl historię edycji
+# Context: show_with_scroll
 timeline-show-with-scroll-forwarded = ↪ Przekazano
 # Context: show_with_scroll
 # Context: show_with_scroll
@@ -5187,6 +5189,12 @@ reading-chat-reading-settings-hide-blocked-messages = Ukrywaj wiadomości zablok
 reading-chat-reading-settings-hide-blocked-messages-description = Domyślnie wiadomości zablokowanych osób są zwinięte w wiersz „Zablokowane wiadomości”. Włącz, aby całkowicie usunąć te wiersze na tym urządzeniu. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
 reading-chat-reading-settings-hide-ignored-messages = Ukrywaj również wiadomości ignorowanych użytkowników
 reading-chat-reading-settings-hide-ignored-messages-description = Całkowicie usuwaj także wiadomości ignorowanych osób zamiast zwijać je w wiersz „Zignorowane wiadomości”. Nie ukrywaj ani nie zwijaj wiadomości, jeśli stan relacji z autorem jest nieznany.
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history = Zachowaj historię edycji
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history-description = Pamiętaj wcześniejsze wersje wiadomości edytowanych podczas działania Serein. Tylko w tej sesji; nic nie jest zapisywane na dysku.
+# Context: chat_reading_settings
+reading-chat-reading-settings-clear-edit-history = Wyczyść historię edycji
 reading-chat-reading-settings-show-server-tags = Wyświetlaj tagi serwerów na czacie
 reading-chat-reading-settings-show-server-tags-description = Pokazuj obok nazwy autora tag serwera wybrany w jego profilu.
 

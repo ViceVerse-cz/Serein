@@ -2346,6 +2346,12 @@ reading-chat-reading-settings-hide-blocked-messages-description = Por padrão, m
 reading-chat-reading-settings-hide-ignored-messages = Ocultar também mensagens de usuários ignorados
 reading-chat-reading-settings-hide-ignored-messages-description = Remove por completo também as mensagens de usuários ignorados, em vez de recolhê-las em uma linha "Mensagens ignoradas". Um relacionamento de estado desconhecido nunca oculta nem recolhe uma mensagem.
 # Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history = Manter histórico de edições
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history-description = Lembrar versões anteriores de mensagens editadas enquanto o Serein está em execução. Apenas nesta sessão; nada é salvo em disco.
+# Context: chat_reading_settings
+reading-chat-reading-settings-clear-edit-history = Limpar histórico de edições
+# Context: chat_reading_settings
 reading-chat-reading-settings-links = Ligações
 # Context: chat_reading_settings
 reading-chat-reading-settings-messages-and-media = Mensagens e mídia
@@ -4108,6 +4114,8 @@ timeline-show-with-scroll-dismiss-message = Dispensar mensagem
 timeline-show-with-scroll-display-limited-copy-message-for-the-full-text = Exibição limitada · Copiar mensagem para o texto completo
 # Context: show_with_scroll
 timeline-show-with-scroll-edited = (editado)
+# Context: show_with_scroll
+timeline-edit-history-view = Ver histórico de edições
 # Context: show_with_scroll
 timeline-show-with-scroll-forwarded = ↪ Encaminhado
 # Context: show_with_scroll

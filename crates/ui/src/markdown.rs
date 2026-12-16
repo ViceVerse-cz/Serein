@@ -908,10 +908,55 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 /// Everything one message body needs while its spans are laid out, so a quote can lay out its
 /// own nested run without repeating the argument list.
 #[derive(Clone, Copy)]
-pub(crate) struct EditMarker(pub Option<i128>);
+pub(crate) struct EditMarker {
+	pub edited_at: Option<i128>,
+	pub message: Option<Id>,
+	pub has_history: bool,
+}
+
+fn show_edit_versions_heading(ui: &mut egui::Ui) {
+	let colors = crate::design::palette(ui);
+	ui.label(
+		egui::RichText::new(crate::i18n::translate("timeline-edit-history-view"))
+			.strong()
+			.color(colors.text),
+	);
+}
+
+/// The retained prior texts themselves, oldest first, as plain text under each edit time.
+pub(crate) fn show_edit_version_list(ui: &mut egui::Ui, versions: &[client_core::EditVersion]) {
+	let colors = crate::design::palette(ui);
+	for version in versions {
+		ui.add_space(6.0);
+		if let Some(edited) = version
+			.edited_at
+			.and_then(|nanos| time::OffsetDateTime::from_unix_timestamp_nanos(nanos).ok())
+		{
+			ui.label(
+				egui::RichText::new(crate::local_time::full(edited))
+					.small()
+					.color(colors.muted),
+			);
+		}
+		ui.label(egui::RichText::new(&version.content).color(colors.text));
+	}
+}
+
+/// Prior versions of one message for the history window. The texts are
+/// session-retained snapshots, never fetched or persisted.
+pub(crate) fn show_edit_versions(ui: &mut egui::Ui, versions: &[client_core::EditVersion]) {
+	ui.set_min_width(220.0);
+	ui.set_max_width(420.0);
+	show_edit_versions_heading(ui);
+	show_edit_version_list(ui, versions);
+}
 
 impl EditMarker {
-	pub(crate) fn show(self, ui: &mut egui::Ui) -> egui::Response {
+	pub(crate) fn show(
+		self,
+		ui: &mut egui::Ui,
+		state: Option<&client_core::State>,
+	) -> egui::Response {
 		let colors = crate::design::palette(ui);
 		let label = crate::i18n::translate("timeline-show-with-scroll-edited");
 		let font = egui::TextStyle::Small.resolve(ui.style());
@@ -924,15 +969,57 @@ impl EditMarker {
 		} else {
 			galley.size().y
 		};
-		let (rect, response) =
-			ui.allocate_exact_size(egui::vec2(galley.size().x, height), egui::Sense::hover());
+		let clickable = self.has_history && self.message.is_some() && state.is_some();
+		let sense = if clickable {
+			egui::Sense::click_and_drag()
+		} else {
+			egui::Sense::hover()
+		};
+		let (rect, response) = ui.allocate_exact_size(egui::vec2(galley.size().x, height), sense);
 		let pos = egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
 		ui.painter().galley(pos, galley, colors.muted);
-		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
-		// The message row can own the pointer for selection or its hover toolbar.
-		if ui.rect_contains_pointer(rect)
+		response.widget_info(|| {
+			if clickable {
+				egui::WidgetInfo::labeled(
+					egui::Role::Button,
+					true,
+					crate::i18n::translate("timeline-edit-history-view"),
+				)
+			} else {
+				egui::WidgetInfo::labeled(egui::Role::Label, true, &label)
+			}
+		});
+		if clickable {
+			response
+				.clone()
+				.on_hover_cursor(egui::CursorIcon::PointingHand);
+			let message = self.message;
+			egui::Popup::menu(&response)
+				.id(egui::Id::unique((
+					"edit-history-marker",
+					message.map_or(0, |id| id.0),
+				)))
+				.show(|ui| {
+					ui.set_min_width(220.0);
+					ui.set_max_width(420.0);
+					show_edit_versions_heading(ui);
+					if let (Some(id), Some(state)) = (message, state) {
+						// Long versions must stay reachable: the list scrolls inside a
+						// viewport-bounded area under the fixed heading.
+						let max_height = (ui.ctx().viewport_rect().height() - 120.0).max(160.0);
+						egui::ScrollArea::vertical()
+							.max_height(max_height)
+							.auto_shrink([false, true])
+							.show(ui, |ui| {
+								show_edit_version_list(ui, state.edit_version_slice(id));
+							});
+					}
+				});
+		}
+		if !egui::Popup::is_any_open(ui.ctx())
+			&& ui.rect_contains_pointer(rect)
 			&& let Some(edited) = self
-				.0
+				.edited_at
 				.and_then(|nanos| time::OffsetDateTime::from_unix_timestamp_nanos(nanos).ok())
 		{
 			response.show_tooltip_text(crate::local_time::full(edited));
@@ -2363,7 +2450,10 @@ impl Formatted {
 					if !spans.is_empty() && ui.available_size_before_wrap().x >= 4.0 {
 						ui.add_space(4.0);
 					}
-					marker.show(ui);
+					let response = marker.show(ui, render.source.map(|source| source.state));
+					// The marker can sit on the last text line, inside the selection
+					// band: keep its rect clickable instead of selecting text there.
+					render.surface.keep(&response);
 				}
 			},
 		);
@@ -3873,7 +3963,11 @@ mod tests {
 							&mut surface,
 							"",
 							crate::design::MessageCardSurface::Conversation,
-							Some(super::EditMarker(Some(0))),
+							Some(super::EditMarker {
+								edited_at: Some(0),
+								message: None,
+								has_history: false,
+							}),
 						);
 						surface.finish(ui);
 					},
@@ -3907,6 +4001,165 @@ mod tests {
 	}
 
 	#[test]
+	fn edited_marker_with_history_opens_versions_on_click() {
+		fn has_text(shapes: &[egui::epaint::ClippedShape], label: &str) -> bool {
+			fn shape_has(shape: &egui::Shape, label: &str) -> bool {
+				match shape {
+					egui::Shape::Text(text) => text.galley.job.text == label,
+					egui::Shape::Vec(inner) => inner.iter().any(|shape| shape_has(shape, label)),
+					_ => false,
+				}
+			}
+			shapes.iter().any(|shape| shape_has(&shape.shape, label))
+		}
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		state.set_keep_edit_history(true);
+		let mut message = test_support::message(9100, Id(20));
+		message.content = "prior synthetic text".into();
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		state.timeline.record_edit_prior(message.id, Some(0));
+		let marker = super::EditMarker {
+			edited_at: Some(0),
+			message: Some(message.id),
+			has_history: true,
+		};
+		let marker_rect = std::cell::Cell::new(None::<egui::Rect>);
+		let draw = |time, events| {
+			ctx.run_ui(
+				egui::RawInput {
+					time: Some(time),
+					events,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(540.0, 260.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					marker_rect.set(Some(marker.show(ui, Some(&state)).rect));
+				},
+			)
+		};
+		draw(0.0, vec![]).drop_without_applying_deltas();
+		let center = marker_rect.get().expect("marker laid out").center();
+		let press = |pressed: bool| {
+			vec![egui::Event::PointerButton {
+				pos: center,
+				button: egui::PointerButton::Primary,
+				pressed,
+				modifiers: egui::Modifiers::default(),
+			}]
+		};
+		draw(0.05, vec![egui::Event::PointerMoved(center)]).drop_without_applying_deltas();
+		draw(0.10, press(true)).drop_without_applying_deltas();
+		draw(0.15, press(false)).drop_without_applying_deltas();
+		let opened = draw(0.20, vec![]);
+		assert!(
+			has_text(&opened.shapes, "prior synthetic text"),
+			"clicking the marker must list the retained prior text"
+		);
+		opened.drop_without_applying_deltas();
+	}
+
+	#[test]
+	fn edited_marker_on_last_text_line_opens_versions_on_click() {
+		fn bounds(shape: &egui::Shape, label: &str) -> Option<egui::Rect> {
+			match shape {
+				egui::Shape::Text(text) if text.galley.job.text == label => {
+					Some(text.galley.rect.translate(text.pos.to_vec2()))
+				}
+				egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| bounds(shape, label)),
+				_ => None,
+			}
+		}
+		fn has_text(shapes: &[egui::epaint::ClippedShape], label: &str) -> bool {
+			shapes
+				.iter()
+				.any(|shape| bounds(&shape.shape, label).is_some())
+		}
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		state.set_keep_edit_history(true);
+		let mut message = test_support::message(9100, Id(20));
+		message.content = "prior synthetic text".into();
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		state.timeline.record_edit_prior(message.id, Some(0));
+		let parsed = super::Formatted::parse("A short edited message.");
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut draw = |time, events| {
+			ctx.run_ui(
+				egui::RawInput {
+					time: Some(time),
+					events,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(540.0, 260.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					let mut surface = crate::select::Surface::new(ui, "body");
+					let source = crate::mentions::MentionSource {
+						state: &state,
+						channel: message.channel,
+					};
+					parsed.show_body(
+						ui,
+						&mut None,
+						&[],
+						Some(&source),
+						&mut crate::profiles::ProfileSession::default(),
+						(&[], &mut None, &[], &[]),
+						(&mut avatars, true, &mut 0),
+						&mut surface,
+						"",
+						crate::design::MessageCardSurface::Conversation,
+						Some(super::EditMarker {
+							edited_at: Some(0),
+							message: Some(message.id),
+							has_history: true,
+						}),
+					);
+					surface.finish(ui);
+				},
+			)
+		};
+		let initial = draw(0.0, vec![]);
+		let label = crate::i18n::translate("timeline-show-with-scroll-edited");
+		let marker = initial
+			.shapes
+			.iter()
+			.find_map(|shape| bounds(&shape.shape, &label))
+			.expect("edited marker on the text line");
+		let center = marker.center();
+		initial.drop_without_applying_deltas();
+		let press = |pressed: bool| {
+			vec![egui::Event::PointerButton {
+				pos: center,
+				button: egui::PointerButton::Primary,
+				pressed,
+				modifiers: egui::Modifiers::default(),
+			}]
+		};
+		draw(0.05, vec![egui::Event::PointerMoved(center)]).drop_without_applying_deltas();
+		draw(0.10, press(true)).drop_without_applying_deltas();
+		draw(0.15, press(false)).drop_without_applying_deltas();
+		let opened = draw(0.20, vec![]);
+		assert!(
+			has_text(&opened.shapes, "prior synthetic text"),
+			"clicking the last-line marker must open its versions instead of selecting text"
+		);
+		opened.drop_without_applying_deltas();
+	}
+
+	#[test]
 	fn edited_marker_wraps_without_inheriting_the_previous_rows_height() {
 		let ctx = egui::Context::default();
 		let output = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -3919,7 +4172,12 @@ mod tests {
 						egui::vec2(ui.available_width(), 80.0),
 						egui::Sense::hover(),
 					);
-					let wrapped = super::EditMarker(None).show(ui);
+					let wrapped = super::EditMarker {
+						edited_at: None,
+						message: None,
+						has_history: false,
+					}
+					.show(ui, None);
 					assert!(wrapped.rect.top() >= previous.rect.bottom());
 					let font = egui::TextStyle::Small.resolve(ui.style());
 					let line_height = ui.fonts_mut(|fonts| fonts.row_height(&font));

@@ -1984,6 +1984,20 @@ MANAGE_MESSAGES even when their supplied author matches the user. This is dated 
 not proof of normal-user service acceptance. Offline permission/menu/local HTTP tests are synthetic;
 no message was deleted on Discord, and native confirmation/screen-reader evidence remains unverified.
 
+### Edit history (December 14, 2026)
+
+The Gateway `MESSAGE_UPDATE` event is [documented](https://docs.discord.com/developers/events/gateway-events#message-update),
+and the Message object's `edited_timestamp` field is [documented](https://docs.discord.com/developers/resources/message#message-object).
+When that event (or a full message update carrying a newer `edited_timestamp`) changes the
+content of a message already loaded in the window, Serein can retain the superseded text with
+the edit time locally and show it behind the "(edited)" marker. This is a local display
+retention only: no request is made, nothing is persisted, and the service remains authoritative
+for the current text. A history page whose text already carries an edit time does not invent
+earlier versions; only edits observed while the message is loaded are retained. Forwarded
+snapshot bodies never record. Evidence is synthetic reducer/UI tests; no live account edit was
+observed for this feature, so delivery of every `MESSAGE_UPDATE` shape to a normal-user session
+remains unverified.
+
 
 ## Received rich presence (September 10, 2026)
 

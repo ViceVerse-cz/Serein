@@ -2356,6 +2356,12 @@ reading-chat-reading-settings-hide-blocked-messages-description = Zprávy blokov
 reading-chat-reading-settings-hide-ignored-messages = Skrýt také zprávy ignorovaných uživatelů
 reading-chat-reading-settings-hide-ignored-messages-description = Úplně odstraní i zprávy ignorovaných uživatelů, místo aby se sbalily do řádku „Ignorované zprávy“. Při neznámém stavu vztahu se zpráva nikdy neskryje ani nesbalí.
 # Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history = Uložit historii úprav
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history-description = Pamatovat si dřívější verze zpráv upravených během běhu Sereinu. Pouze v této relaci; nic se neukládá na disk.
+# Context: chat_reading_settings
+reading-chat-reading-settings-clear-edit-history = Vymazat historii úprav
+# Context: chat_reading_settings
 reading-chat-reading-settings-links = Odkazy
 # Context: chat_reading_settings
 reading-chat-reading-settings-messages-and-media = Zprávy a média
@@ -4122,6 +4128,8 @@ timeline-show-with-scroll-dismiss-message = Zavřít zprávu
 timeline-show-with-scroll-display-limited-copy-message-for-the-full-text = Omezené zobrazení · Zkopírujte zprávu pro celý text
 # Context: show_with_scroll
 timeline-show-with-scroll-edited = (upraveno)
+# Context: show_with_scroll
+timeline-edit-history-view = Zobrazit historii úprav
 # Context: show_with_scroll
 timeline-show-with-scroll-forwarded = ↪ Přeposláno
 # Context: show_with_scroll

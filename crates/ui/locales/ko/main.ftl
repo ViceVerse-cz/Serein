@@ -4057,6 +4057,8 @@ timeline-show-with-scroll-display-limited-copy-message-for-the-full-text = 표�
 # Context: show_with_scroll
 timeline-show-with-scroll-edited = (수정됨)
 # Context: show_with_scroll
+timeline-edit-history-view = 수정 기록 보기
+# Context: show_with_scroll
 timeline-show-with-scroll-forwarded = ↪ 전달됨
 # Context: show_with_scroll
 # Context: show_with_scroll
@@ -5358,6 +5360,12 @@ reading-chat-reading-settings-hide-blocked-messages-description = 차단한 사�
 reading-chat-reading-settings-hide-ignored-messages = 무시한 사용자의 메시지도 숨기기
 # Context: reading_chat
 reading-chat-reading-settings-hide-ignored-messages-description = 무시한 사용자의 메시지도 "무시한 메시지" 행으로 접지 않고 완전히 없앱니다. 관계 상태를 알 수 없으면 메시지를 숨기거나 접지 않습니다.
+# Context: reading_chat
+reading-chat-reading-settings-keep-edit-history = 수정 기록 유지
+# Context: reading_chat
+reading-chat-reading-settings-keep-edit-history-description = Serein 실행 중 수정된 메시지의 이전 버전을 기억합니다. 이 세션만 유지되며 디스크에 저장되지 않습니다.
+# Context: reading_chat
+reading-chat-reading-settings-clear-edit-history = 수정 기록 지우기
 
 
 # Native sign-in form (email, password, MFA and QR code).

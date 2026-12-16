@@ -32,6 +32,7 @@ pub struct TimelineView {
 	polls: crate::polls::Cards,
 	pub(super) poll_action: Option<(Id, client_core::polls::Action)>,
 	pub(super) forward_request: Option<Id>,
+	pub(super) view_edit_history: Option<Id>,
 	pub(super) sticker_request: Option<Id>,
 	pub(super) browse_sticker: Option<model::Sticker>,
 	pub(super) component_viewing: Option<(Id, u64)>,
@@ -2209,6 +2210,7 @@ fn message_actions(
 	pin: (bool, bool, &mut Option<(Id, Id, bool)>),
 	thread: (bool, &mut Option<(Id, Id)>),
 	forward: (bool, &mut Option<Id>),
+	edit_history: (bool, &mut Option<Id>),
 	view_reactions: Option<(
 		model::ReactionEmoji,
 		&mut Option<(Id, model::ReactionEmoji, bool)>,
@@ -2317,6 +2319,14 @@ fn message_actions(
 				.clicked()
 		{
 			*view = Some((message.id, emoji, true));
+			ui.close();
+		}
+		if edit_history.0
+			&& ui
+				.button(crate::i18n::translate("timeline-edit-history-view"))
+				.clicked()
+		{
+			*edit_history.1 = Some(message.id);
 			ui.close();
 		}
 		if ui
@@ -3052,6 +3062,29 @@ impl TimelineView {
 		session: &mut crate::scroll::Session,
 	) {
 		let width = ui.available_width();
+		if let Some(id) = self.view_edit_history {
+			if state.timeline.has_edit_history(id) {
+				let mut open = true;
+				egui::Window::new(crate::i18n::translate("timeline-edit-history-view"))
+					.open(&mut open)
+					.max_width(440.0)
+					.show(ui.ctx(), |ui| {
+						egui::ScrollArea::vertical()
+							.max_height(320.0)
+							.show(ui, |ui| {
+								crate::markdown::show_edit_versions(
+									ui,
+									state.edit_version_slice(id),
+								);
+							});
+					});
+				if !open {
+					self.view_edit_history = None;
+				}
+			} else {
+				self.view_edit_history = None;
+			}
+		}
 		// Escape's request is for this paint only; a loading or hidden view drops it.
 		let escaped = self
 			.present_requested
@@ -4813,7 +4846,13 @@ impl TimelineView {
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
 											let mut edit_marker = message.edited.then_some(
-												crate::markdown::EditMarker(message.edited_at),
+												crate::markdown::EditMarker {
+													edited_at: message.edited_at,
+													message: Some(message.id),
+													has_history: state
+														.timeline
+														.has_edit_history(message.id),
+												},
 											);
 											if let Some(view) =
 												alternative.as_ref().filter(|view| view.show)
@@ -4883,7 +4922,8 @@ impl TimelineView {
 													.rect;
 											}
 											if let Some(marker) = edit_marker {
-												marker.show(ui);
+												let response = marker.show(ui, Some(state));
+												surface.keep(&response);
 											}
 											if formatted.limited
 												&& !alternative
@@ -6061,6 +6101,10 @@ impl TimelineView {
 									&mut self.thread_request,
 								),
 								(state.can_forward(id), &mut self.forward_request),
+								(
+									state.timeline.has_edit_history(id),
+									&mut self.view_edit_history,
+								),
 								message
 									.reactions
 									.as_ref()
@@ -8023,6 +8067,7 @@ mod tests {
 						(false, false, &mut None),
 						(false, &mut None),
 						(false, &mut None),
+						(false, &mut None),
 						None,
 					)
 				},
@@ -8155,6 +8200,7 @@ mod tests {
 							(&mut clear_embeds, &mut clear_embeds_direct),
 							(false, false, &mut None),
 							(own, &mut thread_request),
+							(false, &mut None),
 							(false, &mut None),
 							None,
 						)

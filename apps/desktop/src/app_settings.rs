@@ -82,6 +82,7 @@ impl Settings {
 			show_device_indicator: ui.show_device_indicator,
 			hide_blocked_messages: ui.hide_blocked_messages,
 			hide_ignored_messages: ui.hide_ignored_messages,
+			keep_edit_history: ui.keep_edit_history,
 			hide_chat_server_tags: ui.hide_chat_server_tags,
 			spoiler_media_style: ui.spoiler_media_style,
 			preload_on_hover: ui.preload_on_hover,
@@ -154,6 +155,7 @@ impl Settings {
 		ui.show_device_indicator = value.show_device_indicator;
 		ui.hide_blocked_messages = value.hide_blocked_messages;
 		ui.hide_ignored_messages = value.hide_ignored_messages;
+		ui.keep_edit_history = value.keep_edit_history;
 		ui.hide_chat_server_tags = value.hide_chat_server_tags;
 		ui.spoiler_media_style = value.spoiler_media_style;
 		ui.preload_on_hover = value.preload_on_hover;

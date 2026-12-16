@@ -1328,11 +1328,33 @@ pub fn edited_messages_demo_state() -> State {
 	let mut state = demo_state();
 	state.timeline.clear();
 	state.older_exhausted = true;
+	// One retained prior version behind the marker, recorded through the same
+	// patch path a live edit takes, so screenshots show the real retention.
+	state.set_keep_edit_history(true);
 	let mut post = message(605, Id(20));
-	post.content = "I updated the **offline preview**.".into();
-	post.edited = true;
-	post.edited_at = Some(1_796_134_800_000_000_000);
+	post.content = "An earlier synthetic draft.".into();
+	let post_id = post.id;
 	state.timeline.insert(post, false, false).unwrap();
+	state
+		.timeline
+		.patch(model::MessagePatch {
+			poll: model::Patch::Absent,
+			sticker_items: model::Patch::Absent,
+			flags: model::Patch::Absent,
+			components: model::Patch::Absent,
+			application_id: model::Patch::Absent,
+			extra_content: Default::default(),
+			reactions: model::Patch::Absent,
+			id: post_id,
+			channel: Id(20),
+			content: model::Patch::Value("I updated the **offline preview**.".into()),
+			mentions: model::Patch::Absent,
+			edited: model::Patch::Value(1_796_134_800_000_000_000),
+			embeds: model::Patch::Absent,
+			embeds_suppressed: model::Patch::Absent,
+			attachments: model::Patch::Absent,
+		})
+		.unwrap();
 	state
 }
 

@@ -142,11 +142,13 @@ impl State {
 			return None;
 		}
 		let before = current.content.clone();
+		self.timeline.record_edit_prior(message, None);
 		if self
 			.timeline
 			.patch(content_patch(channel, message, content.to_owned()))
 			.is_err()
 		{
+			self.timeline.drop_edit_version_if_current(message, &before);
 			self.status = "Edit could not be applied; reload this conversation";
 			return None;
 		}

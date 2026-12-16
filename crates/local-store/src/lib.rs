@@ -109,6 +109,9 @@ pub struct AppPreferences {
 	pub hide_blocked_messages: bool,
 	/// When the blocked-message filter is on, also hide rows authored by ignored users.
 	pub hide_ignored_messages: bool,
+	/// Keep prior versions of edited messages in session RAM only; older
+	/// preferences deserialize with the history off.
+	pub keep_edit_history: bool,
 	/// Leave server tags out of message headers; older preferences keep them shown.
 	pub hide_chat_server_tags: bool,
 	/// How concealed spoiler images and videos appear in chat; older preferences use blurred previews.
@@ -224,6 +227,7 @@ impl Default for AppPreferences {
 			hide_chat_server_tags: false,
 			spoiler_media_style: model::SpoilerMediaStyle::default(),
 			preload_on_hover: false,
+			keep_edit_history: false,
 			auto_idle: true,
 			hide_title_bar: false,
 			message_requests_collapsed: false,

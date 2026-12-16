@@ -18,6 +18,8 @@ mod credentials;
 #[cfg(feature = "demo")]
 mod dm_demo;
 mod downloads;
+#[cfg(all(debug_assertions, feature = "demo"))]
+mod edit_history_demo;
 mod emoji_upload;
 mod extension_app;
 mod extension_bridge;
@@ -118,6 +120,37 @@ fn main() -> eframe::Result {
 		#[cfg(not(all(debug_assertions, feature = "demo")))]
 		{
 			eprintln!("Camera Gateway evidence requires a debug build with --features demo.");
+			std::process::exit(2);
+		}
+	}
+	let edit_history_capture = std::env::args().find_map(|arg| {
+		arg.strip_prefix("--demo-edit-history-evidence-before=")
+			.map(|path| (path.to_string(), false))
+			.or_else(|| {
+				arg.strip_prefix("--demo-edit-history-evidence=")
+					.map(|path| (path.to_string(), true))
+			})
+	});
+	if edit_history_capture.is_some() {
+		if !std::env::args().any(|arg| arg == "--demo") {
+			eprintln!(
+				"Edit history evidence requires --demo; no application startup was attempted."
+			);
+			std::process::exit(2);
+		}
+		#[cfg(all(debug_assertions, feature = "demo"))]
+		{
+			if let Some((output, enabled)) = edit_history_capture {
+				if output.is_empty() {
+					eprintln!("Evidence output path must not be empty.");
+					std::process::exit(2);
+				}
+				return edit_history_demo::capture(std::path::PathBuf::from(output), enabled);
+			}
+		}
+		#[cfg(not(all(debug_assertions, feature = "demo")))]
+		{
+			eprintln!("Edit history evidence requires a debug build with --features demo.");
 			std::process::exit(2);
 		}
 	}
@@ -8145,6 +8178,7 @@ impl eframe::App for Desktop {
 			if self.messaging.clear_cache_requested {
 				self.messaging.clear_cache_requested = false;
 				self.state.clear_cached_history();
+				self.state.clear_edit_history();
 				self.clear_avatars(&ctx);
 				self.queue_cache(cache::Operation::ClearHistory);
 			}

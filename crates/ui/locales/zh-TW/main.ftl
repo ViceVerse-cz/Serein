@@ -2368,6 +2368,12 @@ reading-chat-reading-settings-hide-blocked-messages-description = 已封鎖使�
 reading-chat-reading-settings-hide-ignored-messages = 也隱藏已忽略使用者的訊息
 reading-chat-reading-settings-hide-ignored-messages-description = 已忽略使用者的訊息也會完全移除，而不是收合成一列「已忽略的訊息」。關係狀態不明時，一律不會隱藏或收合訊息。
 # Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history = 保留編輯歷史
+# Context: chat_reading_settings
+reading-chat-reading-settings-keep-edit-history-description = 記住 Serein 執行期間被編輯訊息的早期版本。僅限本次工作階段；不會儲存到磁碟。
+# Context: chat_reading_settings
+reading-chat-reading-settings-clear-edit-history = 清除編輯歷史
+# Context: chat_reading_settings
 reading-chat-reading-settings-links = 連結
 # Context: chat_reading_settings
 reading-chat-reading-settings-messages-and-media = 訊息與媒體
@@ -4131,6 +4137,8 @@ timeline-show-with-scroll-dismiss-message = 關閉訊息
 timeline-show-with-scroll-display-limited-copy-message-for-the-full-text = 顯示受限 · 複製訊息可見全文
 # Context: show_with_scroll
 timeline-show-with-scroll-edited = （已編輯）
+# Context: show_with_scroll
+timeline-edit-history-view = 查看編輯歷史
 # Context: show_with_scroll
 timeline-show-with-scroll-forwarded = ↪ 已轉發
 # Context: show_with_scroll
