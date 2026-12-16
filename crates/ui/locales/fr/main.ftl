@@ -2440,6 +2440,8 @@ screen-live-stream-settings = Paramètres du stream
 screen-live-apply = Appliquer
 # Context: show
 screen-show-share-your-screen = Partagez votre écran
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Le partage d’écran précédent est encore en cours de fermeture.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Aucun écran ni fenêtre n'est encore disponible.
 

@@ -2368,6 +2368,8 @@ screen-live-stream-settings = 配信設定
 screen-live-apply = 適用
 # Context: show
 screen-show-share-your-screen = 画面を共有する
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 前の画面共有はまだ終了処理中です。
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = まだ利用できるスクリーンやウィンドウはありません。
 

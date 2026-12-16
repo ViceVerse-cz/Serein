@@ -2462,6 +2462,8 @@ screen-live-stream-settings = 直播設定
 screen-live-apply = 套用
 # Context: show
 screen-show-share-your-screen = 分享你的畫面
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 上一個畫面分享仍在關閉中。
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = 還沒有可用的螢幕或視窗。
 

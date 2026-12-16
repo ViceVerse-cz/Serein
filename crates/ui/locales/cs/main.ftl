@@ -2450,6 +2450,8 @@ screen-live-stream-settings = Nastavení streamu
 screen-live-apply = Použít
 # Context: show
 screen-show-share-your-screen = Sdílejte svou obrazovku
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Předchozí sdílení obrazovky se stále ukončuje.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Zatím nejsou k dispozici žádné obrazovky ani okna.
 

@@ -2468,6 +2468,8 @@ screen-live-stream-settings = Настройки трансляции
 screen-live-apply = Применить
 # Context: show
 screen-show-share-your-screen = Показать свой экран
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Предыдущая демонстрация экрана всё ещё завершается.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Экранов и окон пока нет.
 

@@ -2440,6 +2440,8 @@ screen-live-stream-settings = Ajustes de la transmisión
 screen-live-apply = Aplicar
 # Context: show
 screen-show-share-your-screen = Comparte tu pantalla
+# Context: show
+screen-show-previous-screen-share-is-still-closing = La compartición de pantalla anterior todavía se está cerrando.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Aún no hay pantallas ni ventanas disponibles.
 
