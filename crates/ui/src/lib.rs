@@ -3744,11 +3744,10 @@ impl MessagingUi {
 								)
 							})
 							.inner;
-						if jump.clicked() {
-							self.timeline.browse_away();
-							if let Some(command) = state.open_start() {
-								commands.push(command);
-							}
+						if jump.clicked()
+							&& let Some(command) = self.timeline.jump_to_start(state)
+						{
+							commands.push(command);
 						}
 					}
 					let can_reload = state.selected.is_some_and(|id| {
