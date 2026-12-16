@@ -12,7 +12,7 @@ pub enum AudioState {
 	Failed(&'static str),
 }
 pub enum AudioCommand {
-	Play(Attachment),
+	Play(Box<Attachment>),
 	Pause(bool),
 	Seek(f64),
 	Volume(f32),
@@ -80,7 +80,7 @@ impl AudioUi {
 				self.state = AudioState::Loading;
 				self.position = 0.0;
 				self.duration = 0.0;
-				AudioCommand::Play(attachment.clone())
+				AudioCommand::Play(Box::new(attachment.clone()))
 			}
 		});
 	}
@@ -519,7 +519,7 @@ mod tests {
 			for key in [egui::Key::Tab, egui::Key::Enter] {
 				frame(&mut audio, Some(key));
 			}
-			assert!(matches!(audio.command.take(), Some(AudioCommand::Play(a)) if a == *file));
+			assert!(matches!(audio.command.take(), Some(AudioCommand::Play(a)) if *a == *file));
 			assert!(audio.seen);
 			audio.state = AudioState::Playing;
 			audio.duration = 12.0;

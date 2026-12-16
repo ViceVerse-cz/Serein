@@ -7695,7 +7695,7 @@ impl eframe::App for Desktop {
 					ui::AudioCommand::Play(attachment) => {
 						self.audio.volume(player.volume);
 						if let Err(error) = self.audio.start(
-							attachment,
+							*attachment,
 							player.origin,
 							self.runtime.handle(),
 							&ctx,
@@ -7738,7 +7738,7 @@ impl eframe::App for Desktop {
 					player.origin = ui::VideoOrigin::Attachment;
 					player.state = ui::VideoState::Loading;
 					player.seen = true;
-					player.command = Some(ui::VideoCommand::Play(attachment));
+					player.command = Some(ui::VideoCommand::Play(Box::new(attachment)));
 				} else if player.state == ui::VideoState::Playing && player.position > 1.0 {
 					if pause {
 						player.command = Some(ui::VideoCommand::Pause(true));

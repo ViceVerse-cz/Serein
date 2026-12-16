@@ -907,9 +907,12 @@ fn media_urls(rendition: &Rendition) -> Option<MediaUrls> {
 			fallback: None,
 		});
 	}
-	let webp = path
-		.rsplit_once('.')
-		.is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("webp"));
+	let has_extension = |name: &str| {
+		path.rsplit_once('.')
+			.is_some_and(|(_, extension)| extension.eq_ignore_ascii_case(name))
+	};
+	let webp = has_extension("webp");
+	let avif = has_extension("avif");
 	let provider = (model::valid_gif_url(source) && path.ends_with(".gif"))
 		|| (model::valid_gif_preview(source)
 			&& (path.ends_with(".gif") || path.ends_with(".webp")));
@@ -946,6 +949,8 @@ fn media_urls(rendition: &Rendition) -> Option<MediaUrls> {
 			proxy_url(source, size, ProxyFormat::AnimatedWebp),
 			proxy_url(source, size, ProxyFormat::Gif),
 		),
+		// The decoder reads no AVIF, so neither a GIF rendition nor the original is a fallback.
+		Motion::Animated if avif => (proxy_url(source, size, ProxyFormat::AnimatedWebp), None),
 		Motion::Animated => {
 			let proxy = proxy_url(source, size, ProxyFormat::Gif);
 			let original = direct_gif(source, size);
@@ -4196,6 +4201,24 @@ fn provider_clip_stills_fetch_the_clip_and_unknown_hosts_stay_unfetched() {
 	assert_eq!(still(proxied), Some((proxied.to_owned(), None)));
 	assert!(is_isobmff(b"\0\0\0\x18ftypmp42"));
 	assert!(decode(b"\0\0\0\x18ftypmp42 not a clip", &budget("gif:x")).is_none());
+}
+
+#[test]
+fn an_animated_avif_goes_through_the_proxy_as_animated_webp_without_a_gif_fallback() {
+	let source = "https://cdn.discordapp.com/attachments/1/2/synthetic.avif?ex=abc&is=def&hm=ghi";
+	let animated =
+		media_urls(&Rendition::parse(&format!("media:ia:320x240:{source}")).unwrap()).unwrap();
+	assert!(
+		animated
+			.primary
+			.starts_with("https://media.discordapp.net/attachments/1/2/synthetic.avif?")
+	);
+	assert!(
+		animated
+			.primary
+			.ends_with("format=webp&animated=true&width=320&height=240")
+	);
+	assert!(animated.fallback.is_none());
 }
 
 #[test]
