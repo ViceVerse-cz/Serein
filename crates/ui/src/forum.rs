@@ -769,6 +769,7 @@ impl ForumUi {
 									true,
 									title_selection,
 									None,
+									None,
 								) {
 									*paste = Some(title_id());
 								}
@@ -810,6 +811,7 @@ impl ForumUi {
 									&mut draft.body,
 									true,
 									body_selection,
+									None,
 									None,
 								) {
 									*paste = Some(body_id());

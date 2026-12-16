@@ -4778,8 +4778,8 @@ impl MessagingUi {
 		let demo = state.demo;
 		// Read the opener before anything below can consume it: a SendMessage chord
 		// bound to Menu or Shift+F10 must not eat the event the menu still needs.
-		let menu_opening =
-			crate::text_menu::menu_opening(ctx) && ctx.memory(|m| m.has_focus(composer_id));
+		let menu_opening = crate::text_menu::menu_opening(ctx)
+			&& ctx.memory(|m| m.has_focus(composer_id) || m.had_focus_last_frame(composer_id));
 		let mut opener_events = Vec::new();
 		if menu_opening && keyboard_enabled {
 			// Hold the opener events back from shortcut checks and take plain Enter out
@@ -5352,8 +5352,14 @@ impl MessagingUi {
                                 tab: true, horizontal_arrows: true, vertical_arrows: true, escape: editing_here,
                             }));
                         }
+                        let menu_caret = self.composer_layout.bidi_caret_anchor(&output);
                         if text_menu::show(
-                            &mut output.response, composer_id, draft, paste_allowed, selection,
+                            &mut output.response,
+                            composer_id,
+                            draft,
+                            paste_allowed,
+                            selection,
+                            menu_caret,
                             Some(text_menu::ComposerSpelling {
                                 spelling: &mut self.spelling,
                                 content_limit: max_content,

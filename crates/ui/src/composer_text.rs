@@ -961,6 +961,25 @@ impl Layout {
 				.is_some_and(|(_, galley)| galley.job.text == text)
 	}
 
+	/// The bottom-left screen point of the displayed visual-order caret, for anchoring a
+	/// keyboard-opened menu. `None` unless a visual-order draft currently owns the layout.
+	pub fn bidi_caret_anchor(
+		&self,
+		output: &egui::text_edit::TextEditOutput,
+	) -> Option<egui::Pos2> {
+		let bidi = self.bidi.as_ref()?;
+		if self
+			.cache
+			.as_ref()
+			.is_none_or(|(_, galley)| galley.job.text != output.galley.job.text)
+		{
+			return None;
+		}
+		let range = output.cursor_range?;
+		let (row, x) = bidi.caret(range.primary.index.0)?;
+		Some(egui::pos2(x, row.bottom()) + output.galley_pos.to_vec2())
+	}
+
 	/// Map the pointer to logical characters for a right-to-left draft. egui hit-tests its
 	/// galley assuming glyphs grow left to right, which picks the wrong char once rows reorder.
 	pub fn bidi_pointer(

@@ -185,6 +185,7 @@ pub(crate) fn show(
 	text: &mut String,
 	paste_enabled: bool,
 	selection: Option<CCursorRange>,
+	caret_anchor: Option<egui::Pos2>,
 	mut spelling: Option<ComposerSpelling<'_>>,
 ) -> bool {
 	// TextEdit clears selections on secondary presses and when focus moves to the menu.
@@ -207,8 +208,8 @@ pub(crate) fn show(
 			input.consume_key(egui::Modifiers::NONE, egui::Key::Menu);
 			input.consume_key(egui::Modifiers::SHIFT, egui::Key::F10);
 		});
-		let at = ctx
-			.output(|output| output.ime.map(|ime| ime.cursor_rect.left_bottom()))
+		let at = caret_anchor
+			.or_else(|| ctx.output(|output| output.ime.map(|ime| ime.cursor_rect.left_bottom())))
 			.unwrap_or(response.rect.left_bottom());
 		ctx.data_mut(|data| data.insert_temp(caret, at));
 		egui::Popup::open_id(&ctx, popup);
