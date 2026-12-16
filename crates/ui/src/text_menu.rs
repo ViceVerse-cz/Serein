@@ -157,16 +157,22 @@ pub(crate) fn focus_first(row: &egui::Response, enabled: bool, pending: &mut boo
 	}
 }
 
-/// Call before showing the text edit `id`. Returns the selection a menu opening this frame keeps.
-pub(crate) fn selection_for_menu(ctx: &egui::Context, id: egui::Id) -> Option<CCursorRange> {
-	// The click on a menu item lands outside the field, which surrenders its focus that frame,
-	// so the field takes focus back here, before it is shown again.
+/// Gives `id` focus back if closing its text menu asked for that. Call before any check that
+/// depends on the field owning focus, and before showing the field again.
+pub(crate) fn apply_refocus(ctx: &egui::Context, id: egui::Id) {
 	if ctx
 		.data_mut(|data| data.remove_temp::<bool>(refocus_id(id)))
 		.is_some()
 	{
 		ctx.memory_mut(|memory| memory.request_focus(id));
 	}
+}
+
+/// Call before showing the text edit `id`. Returns the selection a menu opening this frame keeps.
+pub(crate) fn selection_for_menu(ctx: &egui::Context, id: egui::Id) -> Option<CCursorRange> {
+	// The click on a menu item lands outside the field, which surrenders its focus that frame,
+	// so the field takes focus back here, before it is shown again.
+	apply_refocus(ctx, id);
 	(ctx.input(|input| input.pointer.button_pressed(egui::PointerButton::Secondary))
 		|| ctx
 			.read_response(id)

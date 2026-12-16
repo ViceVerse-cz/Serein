@@ -701,6 +701,8 @@ impl ForumUi {
 			return;
 		};
 		let ctx = ui.ctx().clone();
+		crate::text_menu::apply_refocus(&ctx, title_id());
+		crate::text_menu::apply_refocus(&ctx, body_id());
 		if crate::text_menu::menu_opening(&ctx)
 			&& ctx.memory(|m| m.has_focus(title_id()) || m.has_focus(body_id()))
 		{

@@ -4776,6 +4776,9 @@ impl MessagingUi {
 			None
 		};
 		let demo = state.demo;
+		// A menu that just closed on Escape asked for focus back; apply it before the
+		// opener ownership check so the next frame still belongs to the field.
+		text_menu::apply_refocus(ctx, composer_id);
 		// Read the opener before anything below can consume it: a SendMessage chord
 		// bound to Menu or Shift+F10 must not eat the event the menu still needs.
 		let menu_opening = crate::text_menu::menu_opening(ctx)
