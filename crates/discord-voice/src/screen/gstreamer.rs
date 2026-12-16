@@ -247,7 +247,7 @@ impl Capture {
 		let description = format!(
 			"capsfilter caps=\"video/x-raw(ANY),width=[1,7680],height=[1,4320],pixel-aspect-ratio={{1/1,[1/2147483647,2147483647/1]}}\" ! \
 			queue max-size-buffers=1 max-size-bytes={MAX_SOURCE_BYTES} max-size-time=0 leaky=downstream ! \
-			videorate drop-only=true max-rate={} ! {scale} ! tee name=split \
+			videorate name=source-rate drop-only=true max-rate={} ! {scale} ! tee name=split \
 			split. ! queue max-size-buffers=1 max-size-bytes={MAX_RAW_BYTES} max-size-time=0 leaky=downstream ! \
 			identity name=gate ! {encode} appsink name=frames sync=false async=false max-buffers=1 enable-last-sample=false wait-on-eos=false \
 			split. ! queue max-size-buffers=1 max-size-bytes={MAX_RAW_BYTES} max-size-time=0 leaky=downstream ! \
@@ -769,9 +769,10 @@ mod tests {
 	/// Variable-rate (0/1) input at 60 pictures per presentation second and a
 	/// 15fps selection: videorate max-rate alone cannot enforce the limit
 	/// when negotiated output stays variable, so the presentation-time
-	/// probes must bound accepted pictures. Assert accepted PTS spacing on
-	/// both sinks (not wall-clock counts), draining while feeding so queue
-	/// drops cannot invalidate the check.
+	/// probes must bound accepted pictures. Feed one picture at a time and
+	/// wait for the source rate filter to take it, so the single-picture
+	/// leaky queues cannot drop inputs before the probes under test. Assert
+	/// accepted PTS spacing on both sinks.
 	#[test]
 	fn accepted_pictures_are_bounded_by_the_selected_rate() {
 		gst::init().unwrap();
@@ -790,56 +791,74 @@ mod tests {
 		// which videorate rejects and forwards nothing of this test's input.
 		appsrc.set_format(gst::Format::Time);
 		let capture = capture_with(appsrc.clone().upcast(), true, Mode::Software, 15).unwrap();
-		// Push from a second thread while this one drains: the frames sink holds
-		// one picture and blocks upstream when full, so pushing everything
-		// before pulling would discard most pictures at the leaky queue before
-		// they ever reach the gate under test (and can stall appsrc itself).
-		let pushed = Arc::new(AtomicBool::new(false));
-		let pusher = {
-			let appsrc = appsrc.clone();
-			let pushed = pushed.clone();
-			let step = gst::ClockTime::from_nseconds(1_000_000_000 / 60);
-			std::thread::spawn(move || {
-				for index in 0..60u64 {
-					let mut buffer = gst::Buffer::from_slice(vec![0u8; 1280 * 720 * 4]);
-					buffer
-						.make_mut()
-						.set_pts(gst::ClockTime::from_nseconds(index * 1_000_000_000 / 60));
-					buffer.make_mut().set_duration(step);
-					appsrc.push_buffer(buffer).unwrap();
+		let arrived = Arc::new(AtomicU64::new(0));
+		let wake = Arc::new((Mutex::new(()), std::sync::Condvar::new()));
+		let source_rate = capture.pipeline.by_name("source-rate").unwrap();
+		source_rate
+			.static_pad("sink")
+			.unwrap()
+			.add_probe(gst::PadProbeType::BUFFER, {
+				let arrived = arrived.clone();
+				let wake = wake.clone();
+				move |_, _| {
+					arrived.fetch_add(1, Ordering::Release);
+					wake.1.notify_all();
+					gst::PadProbeReturn::Ok
 				}
-				pushed.store(true, Ordering::Release);
-			})
-		};
-		let deadline = Instant::now() + Duration::from_secs(10);
-		let mut quiet_since = Instant::now();
-		let mut frames: Vec<gst::ClockTime> = Vec::new();
-		let mut previews: Vec<gst::ClockTime> = Vec::new();
-		while Instant::now() < deadline {
-			let wait = gst::ClockTime::from_mseconds(50);
+			});
+		let drain = |frames: &mut Vec<gst::ClockTime>,
+		             previews: &mut Vec<gst::ClockTime>,
+		             wait: gst::ClockTime| {
 			let frame = capture.frames.try_pull_sample(wait);
-			let preview = capture.preview.try_pull_sample(wait);
+			let preview = capture.preview.try_pull_sample(gst::ClockTime::ZERO);
+			let before = frames.len() + previews.len();
 			if let Some(pts) = frame.and_then(|sample| sample.buffer().and_then(|b| b.pts())) {
 				frames.push(pts);
 			}
 			if let Some(pts) = preview.and_then(|sample| sample.buffer().and_then(|b| b.pts())) {
 				previews.push(pts);
 			}
-			if !frames.is_empty() || !previews.is_empty() {
+			frames.len() + previews.len() > before
+		};
+		let deadline = Instant::now() + Duration::from_secs(10);
+		let mut frames: Vec<gst::ClockTime> = Vec::new();
+		let mut previews: Vec<gst::ClockTime> = Vec::new();
+		let step = gst::ClockTime::from_nseconds(1_000_000_000 / 60);
+		for index in 0..60u64 {
+			let mut buffer = gst::Buffer::from_slice(vec![0u8; 1280 * 720 * 4]);
+			buffer
+				.make_mut()
+				.set_pts(gst::ClockTime::from_nseconds(index * 1_000_000_000 / 60));
+			buffer.make_mut().set_duration(step);
+			appsrc.push_buffer(buffer).unwrap();
+			let target = index + 1;
+			let mut delivered = false;
+			while Instant::now() < deadline {
+				drain(&mut frames, &mut previews, gst::ClockTime::ZERO);
+				assert!(!capture.failed(), "rate-bound pipeline failed");
+				if arrived.load(Ordering::Acquire) >= target {
+					delivered = true;
+					break;
+				}
+				let guard = wake.0.lock().unwrap();
+				let _ = wake
+					.1
+					.wait_timeout(guard, Duration::from_millis(5))
+					.unwrap();
+			}
+			assert!(
+				delivered,
+				"input picture {index} did not reach the source rate filter"
+			);
+		}
+		let mut quiet_since = Instant::now();
+		while Instant::now() < deadline && !capture.failed() {
+			if drain(&mut frames, &mut previews, gst::ClockTime::from_mseconds(5)) {
 				quiet_since = Instant::now();
-			} else if (pushed.load(Ordering::Acquire) || pusher.is_finished())
-				&& quiet_since.elapsed() > Duration::from_secs(1)
-			{
+			} else if quiet_since.elapsed() > Duration::from_secs(1) {
 				break;
 			}
 		}
-		// A pusher panic leaves pushed false forever; is_finished() lets this
-		// loop exit so join() below surfaces the panic instead of hanging here.
-		while !pushed.load(Ordering::Acquire) && !pusher.is_finished() {
-			let _ = capture.frames.try_pull_sample(gst::ClockTime::ZERO);
-			let _ = capture.preview.try_pull_sample(gst::ClockTime::ZERO);
-		}
-		pusher.join().unwrap();
 		assert!(!capture.failed(), "rate-bound pipeline failed");
 		let interval = 1_000_000_000 / 15; // selected 15fps, in nanoseconds
 		for (accepted, label) in [(&frames, "frames"), (&previews, "previews")] {
