@@ -1839,7 +1839,7 @@ mod tests {
 		insert(&mut draft, menu.pick(0).unwrap(), true, 4096).unwrap();
 		assert_eq!(
 			draft,
-			r"[same\_wave](https://cdn.discordapp.com/emojis/10001.gif?size=64) "
+			r"[same\_wave](https://cdn.discordapp.com/emojis/10001.webp?size=48&animated=true&name=same_wave) "
 		);
 		menu.refresh(&state, Id(2), ":source20", Some(9), &[]);
 		assert_eq!(menu.candidates[0].id(), Id(20001));
@@ -2318,8 +2318,7 @@ mod tests {
 				.any(|c| matches!(c, Candidate::Unicode { code, .. } if *code == ":heart:"))
 		);
 		let mut draft = "hi :he".to_owned();
-		let expected =
-			r"hi [heart\_hands\_custom](https://cdn.discordapp.com/emojis/9001.gif?size=64) ";
+		let expected = r"hi [heart\_hands\_custom](https://cdn.discordapp.com/emojis/9001.webp?size=48&animated=true&name=heart_hands_custom) ";
 		assert_eq!(
 			insert(&mut draft, menu.pick(0).unwrap(), true, 4096),
 			Some(expected.chars().count())

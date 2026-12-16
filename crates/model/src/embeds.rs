@@ -69,6 +69,20 @@ impl EmbedMedia {
 			.all(|s| s.as_ref().is_none_or(|s| s.len() <= 2048))
 			&& self.placeholder.len() <= MAX_PLACEHOLDER_BYTES
 	}
+	/// Lowercased file extension of the source URL, limited to supported image formats.
+	pub fn extension(&self) -> Option<&'static str> {
+		let url = self.url.as_deref().or(self.proxy_url.as_deref())?;
+		let path = url.split(['?', '#']).next()?;
+		match path.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+			"gif" => Some("gif"),
+			"webp" => Some("webp"),
+			"avif" => Some("avif"),
+			"png" => Some("png"),
+			"jpg" | "jpeg" => Some("jpg"),
+			"json" => Some("json"),
+			_ => None,
+		}
+	}
 }
 impl EmbedAuthor {
 	fn bytes(&self) -> usize {

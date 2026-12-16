@@ -2286,9 +2286,7 @@ impl Formatted {
 								render.source,
 							)
 						});
-						let response = if let Some(asset) =
-							model::ImageShare::from_url(url).filter(|_| label != *url)
-						{
+						let response = if let Some(asset) = model::ImageShare::from_url(url) {
 							Self::show_emoji(
 								&[(label.clone(), Style::default())],
 								ui,

@@ -896,6 +896,14 @@ pub fn show(
 		channel: message.channel,
 	};
 	let demo = state.demo;
+	// Artwork already renders inline; suppress the duplicate unfurled embed.
+	let artwork_urls: Vec<String> = cache
+		.get(message.id, &message.content)
+		.links
+		.iter()
+		.filter(|url| model::ImageShare::from_url(url).is_some())
+		.cloned()
+		.collect();
 	let mut favorite_action = None;
 	let mut first_card_rect: Option<egui::Rect> = None;
 	let mut index = 0;
@@ -907,12 +915,33 @@ pub fn show(
 			index += count;
 			continue;
 		}
-		let source_url = source_fallback(
-			message,
-			embed,
-			cache,
-			!hide_media_links || !standalone_media_links(message),
-		);
+		let artwork_embed = |candidate: &Embed| {
+			inline_image(candidate).is_some()
+				&& [
+					candidate.url.as_deref(),
+					inline_image(candidate).and_then(|media| media.url.as_deref()),
+				]
+				.into_iter()
+				.flatten()
+				.any(|url| artwork_urls.iter().any(|artwork| artwork == url))
+		};
+		// Hidden content leaves the embed as the visible representation.
+		let content_shown = !hide_media_links || !standalone_media_links(message);
+		if content_shown && group.iter().all(artwork_embed) {
+			index += count;
+			continue;
+		}
+		// No source link line under artwork; the image itself opens.
+		let source_url = if artwork_embed(embed) {
+			None
+		} else {
+			source_fallback(
+				message,
+				embed,
+				cache,
+				!hide_media_links || !standalone_media_links(message),
+			)
+		};
 		ui.push_id(("embed", index), |ui| {
 			if count > 1 && inline_image(embed).is_some() {
 				gallery(ui, group, images, message.id, download, demo);
@@ -2331,6 +2360,76 @@ mod tests {
 		message.content = message.embeds[0].url.clone().unwrap();
 		message.embeds[0].kind = "rich".into();
 		assert!(!standalone_media_links(&message));
+	}
+
+	#[test]
+	fn artwork_embeds_yield_to_hidden_media_links_content() {
+		// Shown content suppresses artwork embeds; hidden content keeps them visible.
+		for hide_media_links in [false, true] {
+			let url =
+				"https://media.discordapp.net/stickers/7.webp?size=160&animated=true&name=wave";
+			let mut message = test_support::message(1, model::Id(2));
+			message.content = url.into();
+			message.embeds = vec![Embed {
+				kind: "image".into(),
+				url: Some(url.into()),
+				image: Some(model::EmbedMedia {
+					url: Some(url.into()),
+					width: 160,
+					height: 160,
+					..Default::default()
+				}),
+				..Default::default()
+			}];
+			let ctx = egui::Context::default();
+			let mut images = Avatars::default();
+			let mut cache = FormatCache::default();
+			let mut opening = None;
+			let mut download = DownloadUi::default();
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(640.0, 700.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					let mut profile = crate::profiles::ProfileSession::default();
+					show(
+						ui,
+						&message,
+						&mut cache,
+						&mut images,
+						&mut opening,
+						&mut None,
+						&mut download,
+						&mut crate::audio::AudioUi::default(),
+						None,
+						&mut profile,
+						&client_core::State::default(),
+						crate::design::MessageCardSurface::Conversation,
+						hide_media_links,
+					);
+				},
+			);
+			let rendered = output.shapes.iter().any(|shape| {
+				matches!(&shape.shape, egui::Shape::Rect(shape)
+					if shape.corner_radius == egui::CornerRadius::same(5)
+						&& shape.rect.width() > 40.0
+						&& shape.rect.height() > 30.0)
+			});
+			assert_eq!(
+				rendered, hide_media_links,
+				"artwork embed visible only when its link content is hidden"
+			);
+			assert!(
+				!output.shapes.iter().any(|shape| matches!(&shape.shape,
+					egui::Shape::Text(text) if text.galley.job.text == crate::i18n::translate("embeds-link-open-link"))),
+				"artwork embeds carry no source link line"
+			);
+			output.drop_without_applying_deltas();
+		}
 	}
 
 	#[test]

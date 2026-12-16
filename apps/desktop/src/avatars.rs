@@ -281,18 +281,27 @@ fn budget(key: &str) -> Budget {
 			alloc: 128 * 1024 * 1024,
 			frames: None,
 		},
-		Motion::Animated => Budget {
-			fit: longest,
-			encoded: MAX_ANIMATED_ENCODED,
-			canvas: ANIMATION_CANVAS,
-			alloc: ANIMATION_ALLOC,
-			frames: Some(FrameBudget {
-				fit: longest,
-				bytes: rendition.lane.frame_bytes(),
-				count: ui::MAX_FRAMES,
-				shrinks: 2,
-			}),
-		},
+		Motion::Animated => {
+			// Inline slots paint well below the slot max; area-average downscaling here
+			// keeps thin features that single-mip GPU minification drops.
+			let fit = if rendition.lane == Lane::Inline {
+				longest.min(256)
+			} else {
+				longest
+			};
+			Budget {
+				fit,
+				encoded: MAX_ANIMATED_ENCODED,
+				canvas: ANIMATION_CANVAS,
+				alloc: ANIMATION_ALLOC,
+				frames: Some(FrameBudget {
+					fit,
+					bytes: rendition.lane.frame_bytes(),
+					count: ui::MAX_FRAMES,
+					shrinks: 2,
+				}),
+			}
+		}
 	}
 }
 const MAX_AVATAR_ENCODED: usize = 512 * 1024;
@@ -983,9 +992,20 @@ fn direct_gif(source: &str, size: Size) -> Option<String> {
 
 fn proxy_url(source: &str, size: Size, format: ProxyFormat) -> Option<String> {
 	let url = proxy_base(source)?;
-	Some(match size {
+	// Artwork paths ignore width/height and fall back to 128px; `size` is honoured there.
+	let artwork = url.path().starts_with("/stickers/") || url.path().starts_with("/emojis/");
+	let longest = size.longest();
+	let built = match size {
 		Size::Exact { width, height } => proxy_query(url, format.query(), width, Some(height)),
 		Size::Longest(edge) => proxy_query(url, format.query(), edge.get(), None),
+	};
+	Some(if artwork {
+		format!(
+			"{built}&size={}",
+			longest.next_power_of_two().clamp(16, 4096)
+		)
+	} else {
+		built
 	})
 }
 
@@ -1115,6 +1135,15 @@ fn proxy_base(source: &str) -> Option<url::Url> {
 					&& hash.strip_suffix(".png").unwrap_or(hash).len() >= 16
 					&& hash.strip_suffix(".png").unwrap_or(hash).len() <= 128
 					&& hash.strip_suffix(".png").unwrap_or(hash).bytes().all(|byte| byte.is_ascii_hexdigit()))
+			// Unfurled artwork links carry these CDN paths as embed images.
+			|| matches!(parts.as_slice(), ["emojis", file]
+                if file.rsplit_once('.').is_some_and(|(id, ext)|
+                    id.parse::<Id>().is_ok_and(|id| id.0 != 0)
+                        && matches!(ext, "png" | "gif" | "webp" | "avif" | "jpg" | "jpeg")))
+			|| matches!(parts.as_slice(), ["stickers", file]
+                if file.rsplit_once('.').is_some_and(|(id, ext)|
+                    id.parse::<Id>().is_ok_and(|id| id.0 != 0)
+                        && matches!(ext, "png" | "gif" | "webp" | "json")))
 	};
 	if !valid_path
 		|| !matches!(
@@ -2476,6 +2505,8 @@ fn animation_frames(bytes: &[u8]) -> Option<image::Frames<'_>> {
 		image::ImageFormat::WebP => {
 			let mut decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).ok()?;
 			decoder.set_limits(limits).ok()?;
+			// image-webp only clears disposed frames when a clear color is set.
+			let _ = decoder.set_background_color(image::Rgba([0; 4]));
 			decoder.into_frames()
 		}
 		image::ImageFormat::Png => {
@@ -3151,6 +3182,34 @@ mod tests {
 	}
 
 	#[test]
+	fn emoji_and_sticker_cdn_embeds_resolve_to_proxy_urls() {
+		// Emoji/sticker CDN embeds must resolve through the proxy, not render blank.
+		for key in [
+			"media:is:e512:https://cdn.discordapp.com/emojis/999.webp?size=48",
+			"media:ia:e512:https://cdn.discordapp.com/emojis/999.webp?size=48&animated=true",
+			"media:ia:e512:https://media.discordapp.net/stickers/7.webp?size=160&animated=true",
+			"media:is:e512:https://cdn.discordapp.com/stickers/7.json",
+		] {
+			let rendition = Rendition::parse(key).unwrap();
+			let urls = media_urls(&rendition).unwrap_or_else(|| panic!("{key}"));
+			assert!(
+				urls.primary.contains("media.discordapp.net") && urls.primary.contains("size=512"),
+				"{key} -> {}",
+				urls.primary
+			);
+		}
+		for key in [
+			"media:is:e512:https://cdn.discordapp.com/emojis/999.exe?size=48",
+			"media:is:e512:https://cdn.discordapp.com/emojis/abc.webp?size=48",
+			"media:is:e512:https://cdn.discordapp.com/emojis/999.webp/extra?size=48",
+			"media:is:e512:https://example.com/emojis/999.webp?size=48",
+		] {
+			let rendition = Rendition::parse(key).unwrap();
+			assert!(media_urls(&rendition).is_none(), "{key}");
+		}
+	}
+
+	#[test]
 	fn lottie_sticker_renders_to_a_bounded_cached_png() {
 		let source = br#"{"v":"5.7.6","fr":30,"ip":0,"op":30,"w":320,"h":320,"layers":[{"ty":4,"ip":0,"op":30,"st":0,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[160,160]},"a":{"a":0,"k":[0,0]},"s":{"a":0,"k":[100,100]}},"shapes":[{"ty":"el","p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[200,200]}},{"ty":"fl","c":{"a":0,"k":[0.2,0.6,1,1]},"o":{"a":0,"k":100},"r":1}]}]}"#;
 		let png = super::render_lottie(source).expect("supported Lottie preview");
@@ -3333,6 +3392,51 @@ mod tests {
 			*delay == Duration::from_millis(100) && image.resolution() == [128, 128]
 		}));
 		assert_ne!(frames[0].1.pixels()[0], frames[1].1.pixels()[0]);
+	}
+
+	#[test]
+	fn animated_webp_disposal_clears_the_previous_frame() {
+		use image::{ExtendedColorType, codecs::webp::WebPEncoder};
+		let chunk = |id: &[u8; 4], data: &[u8]| {
+			let mut out = id.to_vec();
+			out.extend((data.len() as u32).to_le_bytes());
+			out.extend(data);
+			out.resize(out.len() + data.len() % 2, 0);
+			out
+		};
+		let u24 = |v: u32| [v as u8, (v >> 8) as u8, (v >> 16) as u8];
+		let frame = |width: u32, color: [u8; 4], flags: u8| {
+			let mut lossless = Vec::new();
+			WebPEncoder::new_lossless(&mut lossless)
+				.encode(
+					&color.repeat(width as usize * 2),
+					width,
+					2,
+					ExtendedColorType::Rgba8,
+				)
+				.unwrap();
+			let mut data = [u24(0), u24(0), u24(width - 1), u24(1), u24(20)].concat();
+			data.push(flags);
+			data.extend(&lossless[12..]);
+			chunk(b"ANMF", &data)
+		};
+		// A full red frame disposed to background, then a blue frame on the left half.
+		let mut body = b"WEBP".to_vec();
+		body.extend(chunk(
+			b"VP8X",
+			&[&[0x12, 0, 0, 0][..], &u24(3), &u24(1)].concat(),
+		));
+		body.extend(chunk(b"ANIM", &[255, 255, 255, 255, 0, 0]));
+		body.extend(frame(4, [255, 0, 0, 255], 1));
+		body.extend(frame(2, [0, 0, 255, 255], 0));
+		let bytes = chunk(b"RIFF", &body);
+		let second = super::animation_frames(&bytes)
+			.unwrap()
+			.nth(1)
+			.unwrap()
+			.unwrap();
+		assert_eq!(second.buffer().get_pixel(2, 0).0, [0; 4]);
+		assert_eq!(second.buffer().get_pixel(0, 0).0[3], 255);
 	}
 
 	#[test]
