@@ -1954,7 +1954,10 @@ only exact public Discord emoji/sticker routes are recognized as inline artwork.
 Explicit Send with additional text uses those links as ordinary message content.
 When embeds are allowed, a single emoji or PNG/GIF sticker also sends as a named
 link with the artwork name and requested size in its query. This skips upload
-preparation. The timeline derives sticker and emoji IDs from bounded standalone links
+preparation. The pending row keeps the original artwork draft within the shared
+draft byte budget for restoration and recovery. Unmarked legacy PNG drafts still
+go through upload inspection because they may contain animation.
+The timeline derives sticker and emoji IDs from bounded standalone links
 without persisting synthetic sticker records or fetching user-supplied URLs.
 Shared emoji use a separate CDN request up to 256px for high-density displays.
 Fallback uploads preserve up to 128px for emoji and 320px for stickers. APNG to

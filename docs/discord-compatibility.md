@@ -459,10 +459,11 @@ share this gate; Discord remains authoritative. There is no purchase flow. See
 
 Sticker image fallback is built into the client. Stickers that pass this native
 gate still send as stickers. Unavailable native selections enter the composer as named
-artwork links. Explicit Send keeps Markdown links alongside text. A single PNG or
+artwork links. Explicit Send keeps Markdown links alongside text. A single explicitly static PNG or
 GIF sticker uses a named link requesting a lossless 160px preview when embeds
 are allowed. Other artwork-only drafts use attachments with the usual permission
-checks. Animated APNG attachments are transcoded to GIF to retain animation.
+checks. Older drafts used the same bare PNG route for static and animated stickers.
+The upload worker inspects these bytes and transcodes APNG to GIF to retain animation.
 
 Standalone public Discord PNG and GIF sticker links (bare or named) use the
 native sticker renderer in the timeline, even before a preview arrives. The

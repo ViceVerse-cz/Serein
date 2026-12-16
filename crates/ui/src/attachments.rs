@@ -733,10 +733,16 @@ pub(crate) fn compact_artwork_link(draft: &str) -> Option<String> {
 			let ext = if animated { "gif" } else { "png" };
 			(format!("cdn.discordapp.com/emojis/{id}.{ext}"), 128.0)
 		}
-		model::ImageShare::Sticker { id, format_type: 1 } => (
-			format!("media.discordapp.net/stickers/{id}.png"),
-			STICKER_DISPLAY_EDGE,
-		),
+		// Only new drafts identify static PNGs. The upload worker inspects
+		// unmarked PNGs for animation before deciding whether to convert to GIF.
+		model::ImageShare::Sticker { id, format_type: 1 }
+			if draft.ends_with("?animated=false)") =>
+		{
+			(
+				format!("media.discordapp.net/stickers/{id}.png"),
+				STICKER_DISPLAY_EDGE,
+			)
+		}
 		model::ImageShare::Sticker { id, format_type: 4 } => (
 			format!("media.discordapp.net/stickers/{id}.gif"),
 			STICKER_DISPLAY_EDGE,

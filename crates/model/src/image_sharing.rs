@@ -41,8 +41,10 @@ impl ImageShare {
 	// Send can tell which stickers need conversion to an animated GIF.
 	fn draft_url(self) -> Option<String> {
 		let mut url = self.url()?;
-		if matches!(self, Self::Sticker { format_type: 2, .. }) {
-			url.push_str("?animated=true");
+		match self {
+			Self::Sticker { format_type: 1, .. } => url.push_str("?animated=false"),
+			Self::Sticker { format_type: 2, .. } => url.push_str("?animated=true"),
+			_ => {}
 		}
 		Some(url)
 	}
@@ -75,7 +77,7 @@ impl ImageShare {
 			Self::Sticker {
 				id: Id(id.parse().ok()?),
 				format_type: match extension {
-					"png" => 1,
+					"png" | "png?animated=false" => 1,
 					"png?animated=true" => 2,
 					_ => return None,
 				},
@@ -92,7 +94,14 @@ impl ImageShare {
 				},
 			}
 		};
-		(asset.draft_url().as_deref() == Some(url)).then_some(asset)
+		// Legacy sticker drafts used the bare download URL for both PNG and APNG.
+		let canonical =
+			if matches!(asset, Self::Sticker { format_type: 1, .. }) && url.ends_with(".png") {
+				asset.url()
+			} else {
+				asset.draft_url()
+			};
+		(canonical.as_deref() == Some(url)).then_some(asset)
 	}
 
 	pub fn markdown(self, name: &str) -> Option<String> {

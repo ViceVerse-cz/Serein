@@ -3991,25 +3991,28 @@ impl MessagingUi {
 			return;
 		}
 		let draft = state.drafts.get(&channel).map_or("", String::as_str);
-		let mut artwork_link = None;
 		if self.selected_files().is_empty()
 			&& let Some(assets) = model::ImageShare::markdown_only(draft)
 		{
 			if assets.len() == 1
 				&& state.permission(channel, model::permissions::EMBED_LINKS) == Some(true)
+				&& let Some(link) = attachments::compact_artwork_link(draft)
 			{
-				artwork_link = attachments::compact_artwork_link(draft);
-			}
-			if artwork_link.is_none() {
-				if !state.can_attach(channel) {
-					state.status =
-						"Attaching images is unavailable here; add text to send a named link.";
-					return;
+				if let Some(command) = state.prepare_artwork_link(&link) {
+					self.checkpoint_sent_draft(ctx, state.generation, channel);
+					self.timeline.follow_latest(state);
+					commands.push(command);
 				}
-				self.image_share_requested =
-					Some((state.generation, channel, assets, draft.to_owned()));
 				return;
 			}
+			if !state.can_attach(channel) {
+				state.status =
+					"Attaching images is unavailable here; add text to send a named link.";
+				return;
+			}
+			self.image_share_requested =
+				Some((state.generation, channel, assets, draft.to_owned()));
+			return;
 		}
 		let clean_links = self.interface_tweak_on(extensions::InterfaceTweak::CleanOutgoingLinks);
 		let transformed = self.convert_emoticons
@@ -4018,9 +4021,7 @@ impl MessagingUi {
 			|| !self.text_replace_rules.is_empty();
 		let mut replacements_skipped = false;
 		let mut replacements_emptied = false;
-		let original_draft = if let Some(link) = artwork_link {
-			state.drafts.insert(channel, link)
-		} else if transformed || clean_links {
+		let original_draft = if transformed || clean_links {
 			state.drafts.get_mut(&channel).map(|draft| {
 				let (mut converted, skipped, emptied) = self.outgoing_transform(draft, false);
 				replacements_skipped = skipped;
@@ -4079,21 +4080,7 @@ impl MessagingUi {
 				.map(|(name, _)| name.as_str())
 				.collect::<Vec<_>>(),
 		) {
-			// Start the next draft at an empty checkpoint. Undo can recall the
-			// submitted text locally without changing delivery or attachments.
-			if let Some((generation, target, editor)) = self.composer_undo
-				&& generation == state.generation
-				&& target == channel
-				&& let Some(mut editor_state) = egui::TextEdit::load_state(ctx, editor)
-			{
-				editor_state
-					.cursor
-					.set_char_range(Some(egui::text::CCursorRange::one(
-						egui::text::CCursor::new(0),
-					)));
-				editor_state.checkpoint_undo("");
-				editor_state.store(ctx, editor);
-			}
+			self.checkpoint_sent_draft(ctx, state.generation, channel);
 			// Consume this selection once, before desktop dispatch.
 			self.stage_pending_upload(ctx, &command);
 			// Keep the raw draft with the row: restoring it must not run the
@@ -4114,6 +4101,23 @@ impl MessagingUi {
 			commands.push(command);
 		} else if let Some(original) = original_draft {
 			state.drafts.insert(channel, original);
+		}
+	}
+	fn checkpoint_sent_draft(&self, ctx: &egui::Context, session: u64, channel: Id) {
+		// Start the next draft at an empty checkpoint. Undo can recall the
+		// submitted text locally without changing delivery or attachments.
+		if let Some((generation, target, editor)) = self.composer_undo
+			&& generation == session
+			&& target == channel
+			&& let Some(mut editor_state) = egui::TextEdit::load_state(ctx, editor)
+		{
+			editor_state
+				.cursor
+				.set_char_range(Some(egui::text::CCursorRange::one(
+					egui::text::CCursor::new(0),
+				)));
+			editor_state.checkpoint_undo("");
+			editor_state.store(ctx, editor);
 		}
 	}
 	/// Submits message drafts or edits after applying the device conversion preference.

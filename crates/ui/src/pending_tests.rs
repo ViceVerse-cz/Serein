@@ -212,6 +212,53 @@ fn many_pending_rows_follow_the_last_row_and_prune_on_channel_switch() {
 }
 
 #[test]
+fn artwork_restores_the_original_draft_and_legacy_pngs_still_get_inspected() {
+	let mut state = test_support::demo_state();
+	let mut view = crate::MessagingUi::default();
+	let ctx = egui::Context::default();
+	let mut commands = Vec::new();
+	let channel = Id(22);
+	state.selected = Some(channel);
+	let legacy = "[Dance](https://cdn.discordapp.com/stickers/9202.png)";
+	state.drafts.insert(channel, legacy.into());
+	view.submit_composer(&mut state, &ctx, &mut commands);
+	assert!(commands.is_empty());
+	let (_, _, assets, draft) = view.image_share_requested.take().unwrap();
+	assert_eq!(draft, legacy);
+	assert_eq!(
+		assets[0].url().as_deref(),
+		Some("https://cdn.discordapp.com/stickers/9202.png")
+	);
+
+	let sticker = model::ImageShare::Sticker {
+		id: Id(9201),
+		format_type: 1,
+	};
+	let original = format!("{} ", sticker.markdown("Wave [hello]").unwrap());
+	state.drafts.insert(channel, original.clone());
+	for rejected in [true, false] {
+		view.submit_composer(&mut state, &ctx, &mut commands);
+		let command = commands.pop().unwrap();
+		let Command::Send { content, nonce, .. } = &command else {
+			panic!("expected compact link")
+		};
+		assert!(model::ImageShare::markdown_only(content).is_none());
+		assert!(!state.drafts.contains_key(&channel));
+		if rejected {
+			state.pending[0].delivery = Delivery::Rejected;
+			view.restore_pending(&mut state, channel, nonce);
+		} else {
+			assert!(state.return_unsent(command, "offline"));
+		}
+		assert_eq!(state.drafts[&channel], original);
+		assert_eq!(
+			model::ImageShare::markdown_only(&state.drafts[&channel]).unwrap(),
+			[sticker]
+		);
+	}
+}
+
+#[test]
 fn restore_processing_preserves_existing_drafts_and_ignores_late_confirmations() {
 	for scenario in 0..4 {
 		let ctx = egui::Context::default();

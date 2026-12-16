@@ -2131,6 +2131,10 @@ impl State {
 	pub fn prepare_send_with_attachments(&mut self, filenames: &[&str]) -> Option<Command> {
 		self.prepare_message(filenames, None, false)
 	}
+	/// Send a compact link while retaining the original artwork for recovery.
+	pub fn prepare_artwork_link(&mut self, link: &str) -> Option<Command> {
+		self.prepare_message_content(&[], None, false, Some(link), None)
+	}
 	/// Send explicitly submitted artwork without consuming a newer text draft.
 	pub fn prepare_image_send(&mut self, filenames: &[&str]) -> Option<Command> {
 		self.prepare_message(filenames, None, true)
@@ -2211,10 +2215,10 @@ impl State {
 			.unwrap_or_default()
 			.as_millis();
 		let nonce = fingerprint::nonce(epoch, self.send_sequence);
-		let reply = match (explicit_reply, explicit_content) {
-			(Some(reply), _) => Some(reply),
-			(None, None) => self.reply.take(),
-			(None, Some(_)) => None,
+		let reply = if explicit_content.is_some() && preserve_draft {
+			explicit_reply
+		} else {
+			self.reply.take()
 		};
 		self.pending.push(Pending {
 			sticker: sticker.cloned(),
@@ -2228,8 +2232,13 @@ impl State {
 			reply,
 			reason: None,
 		});
-		if sticker.is_none() && !preserve_draft {
-			self.drafts.remove(&channel);
+		if sticker.is_none()
+			&& !preserve_draft
+			&& let Some(draft) = self.drafts.remove(&channel)
+			&& explicit_content.is_some()
+		{
+			// Admission counted the original draft and the link together.
+			self.remember_pending_draft(&nonce, draft);
 		}
 		self.search_target = None;
 		Some(Command::Send {
