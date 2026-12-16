@@ -10,10 +10,16 @@ Synthetic captures only; no account, network or live Discord session was used.
   the `serein` desktop binary, so the standalone harness avoids `platform` and desktop window
   chrome. The UI crate and synthetic fixtures are the same as the app; native desktop integration
   is absent from these captures.
-- The server scenario sets synthetic guild 10's owner to Robin (`Id(2)`) in the after build; the
-  baseline has no channel/guild-owner field. The group DM scenario sets synthetic group DM 29's
-  owner to Robin (`Id(2)`) in the after build. Messages, members, viewport, theme and display scale
-  are otherwise identical between the baseline and after captures.
+- The server scenario sets synthetic guild 10's owner to Robin (`Id(2)`) in the after build. The
+  baseline permission model already has `permissions::Guild.owner` and applies owner updates in
+  `client_core::permissions::Event::Owner`, but the baseline synthetic
+  `test_support::permission_snapshot` initializes that field to `Id(u64::MAX)` (no visible
+  member), so no crown appears in the baseline capture. The after override exercises that existing
+  guild-owner path.
+- The group DM scenario sets synthetic group DM 29's new channel `owner` field to Robin (`Id(2)`)
+  in the after build; the baseline `model::Channel` has no channel-owner field, so group DM
+  ownership could not be represented before this change. Messages, members, viewport, theme and
+  display scale are otherwise identical between the baseline and after captures.
 
 `before.png` / `after.png`: guild member list; the crown is absent before and sits immediately
 right of `Robin (synthetic)` after, while message authors remain unchanged.
