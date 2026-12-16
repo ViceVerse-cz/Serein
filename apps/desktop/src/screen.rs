@@ -702,10 +702,9 @@ impl Screen {
 		if self.retiring_report.is_some() {
 			ctx.request_repaint_after(Duration::from_millis(50));
 		}
-		ui.screen.busy = self.pending.is_some()
-			|| self.live.is_some()
-			|| self.closing.is_some()
-			|| self.retiring.is_some();
+		// Retiring only blocks new shares in the Start request below; after Discord
+		// confirms deletion the old share must no longer present as active.
+		ui.screen.busy = self.pending.is_some() || self.live.is_some() || self.closing.is_some();
 		if let Some((level, message)) = self.toast.take() {
 			ui.toasts.push(level, message);
 		}
@@ -1239,6 +1238,25 @@ mod tests {
 				.is_none()
 		);
 		assert_eq!(desktop.status, "Screen sharing stopped");
+		assert!(!ui.screen.busy && !ui.screen.sharing);
+		assert!(ui.screen.preview.is_none());
+
+		// A new share stays blocked until the retiring worker finishes.
+		ui.screen.request = Some(ui::screen::Request::Start(Settings {
+			source: screen::SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+		}));
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()))
+				.is_none()
+		);
+		assert!(desktop.pending.is_none() && desktop.retiring.is_some());
+		assert!(desktop.status.contains("still closing"));
 
 		done.send(Err(Cow::Borrowed("Synthetic capture failure")))
 			.unwrap();
