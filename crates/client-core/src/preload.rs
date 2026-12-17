@@ -121,6 +121,15 @@ impl<K: Copy + PartialEq> Intent<K> {
 			})
 			.min()
 	}
+	/// Time until the oldest sent request leaves the rolling minute cap, when full.
+	fn cap_remaining(&self, now: Instant) -> Option<Duration> {
+		if self.sent.len() < PER_MINUTE {
+			return None;
+		}
+		let oldest = *self.sent.front()?;
+		let expires = oldest + Duration::from_secs(60);
+		(expires > now).then(|| expires - now)
+	}
 	/// One request id for `target` at `version`, unless one is in flight, the per-minute cap is
 	/// reached, or this exact version was already requested.
 	fn admit(&mut self, target: K, version: Option<Id>, now: Instant) -> Option<u64> {
@@ -365,14 +374,19 @@ impl State {
 			.remaining(PROFILE_DWELL, now)
 			.into_iter()
 			.chain(self.preload.profiles.failed_remaining(now))
+			.chain(self.preload.profiles.cap_remaining(now))
 			.min();
 		conversation.into_iter().chain(profile).min()
 	}
-	/// Time until a cooled-down docked profile may be retried automatically.
+	/// Time until an automatic docked/tile profile preload may retry, including a
+	/// cooled-down target or a full minute cap.
 	pub fn docked_profile_wake(&self, user: Id, now: Instant) -> Option<Duration> {
 		self.preload
 			.profiles
 			.failed_remaining_for((user, None), now)
+			.into_iter()
+			.chain(self.preload.profiles.cap_remaining(now))
+			.min()
 	}
 	fn can_preload(&self) -> bool {
 		!self.demo && self.auth == AuthState::Authenticated && self.gateway_connected
@@ -728,6 +742,38 @@ mod tests {
 			state.preload_docked_profile(Id(3), now).is_some(),
 			"next participant still loads"
 		);
+	}
+
+	/// A full minute cap schedules a wake for the next admission, even with no
+	/// failure or pointer dwell.
+	#[test]
+	fn profile_minute_cap_schedules_a_wake() {
+		let now = Instant::now();
+		let mut state = state();
+		state.demo = false;
+		state.auth = crate::auth::AuthState::Authenticated;
+		state.gateway_connected = true;
+		for user in 2..=13 {
+			let Some(crate::Command::Prefetch(inner)) = state.preload_docked_profile(Id(user), now)
+			else {
+				panic!("profile request for {user}");
+			};
+			let crate::Command::Profile { request, .. } = inner.as_ref() else {
+				panic!("profile");
+			};
+			apply(
+				&mut state,
+				crate::Event::Profile {
+					user: Id(user),
+					guild: None,
+					request: *request,
+					result: Err(crate::auth::Failure::Forbidden),
+				},
+			);
+		}
+		assert!(state.preload_docked_profile(Id(14), now).is_none());
+		assert!(state.docked_profile_wake(Id(14), now).is_some());
+		assert!(state.preload_wake(now).is_some());
 	}
 
 	#[test]

@@ -1420,7 +1420,7 @@ impl MessagingUi {
 		}
 
 		self.apply_watch_request(state);
-		self.apply_tile_profile_request(state, commands);
+		self.apply_tile_profile_request(ui.ctx(), state, commands);
 		let bar = egui::Rect::from_min_max(
 			egui::pos2(rect.left(), rect.bottom() - bottom),
 			rect.right_bottom(),
@@ -2108,7 +2108,7 @@ impl MessagingUi {
 		}
 
 		self.apply_watch_request(state);
-		self.apply_tile_profile_request(state, commands);
+		self.apply_tile_profile_request(ui.ctx(), state, commands);
 		let bar = egui::Rect::from_min_max(
 			egui::pos2(rect.left(), rect.bottom() - bottom),
 			rect.right_bottom(),
@@ -3321,17 +3321,28 @@ impl MessagingUi {
 	}
 	/// Sends one profile preload for the visible boxed tiles noted this frame,
 	/// skipping cached targets, failures cooling down, or an in-flight request.
+	/// Schedules a repaint for a cap/cooldown wait independently of hover preloading.
 	pub(super) fn apply_tile_profile_request(
 		&mut self,
+		ctx: &egui::Context,
 		state: &mut State,
 		commands: &mut Vec<Command>,
 	) {
 		let now = std::time::Instant::now();
+		let mut wake = None;
+		let mut sent = false;
 		for user in std::mem::take(&mut self.tile_profile_requests) {
 			if let Some(command) = state.preload_docked_profile(user, now) {
 				commands.push(command);
+				sent = true;
 				break;
 			}
+			if let Some(wait) = state.docked_profile_wake(user, now) {
+				wake = Some(wake.map_or(wait, |current: std::time::Duration| current.min(wait)));
+			}
+		}
+		if !sent && let Some(wait) = wake {
+			ctx.request_repaint_after(wait);
 		}
 	}
 
@@ -5632,7 +5643,7 @@ impl MessagingUi {
 					self.call_controls(&mut bar_ui, state, channel, commands);
 				});
 			self.apply_watch_request(state);
-			self.apply_tile_profile_request(state, commands);
+			self.apply_tile_profile_request(ui.ctx(), state, commands);
 		}
 		let existing = selected.filter(|channel| {
 			state.voice.has_dm_call(*channel)

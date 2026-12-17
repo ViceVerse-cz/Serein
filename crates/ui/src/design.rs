@@ -1000,9 +1000,14 @@ fn stage_backdrop(ui: &egui::Ui, pal: &Palette) -> Color32 {
 }
 fn has_background_image(dark: bool) -> bool {
 	BACKGROUND_IMAGE.with(|image| image.borrow().is_some())
-		&& EXTENSION_THEME
-			.get()
-			.is_some_and(|palettes| palettes[usize::from(dark)].background.is_some())
+		&& EXTENSION_THEME.get().is_some_and(|palettes| {
+			palettes[usize::from(dark)]
+				.background
+				.is_some_and(|background| {
+					background.opacity > 0
+						&& background.target == extensions::BackgroundTarget::Window
+				})
+		})
 }
 fn stage_backdrop_palette(pal: &Palette, may_show_through: bool) -> Color32 {
 	if may_show_through {
