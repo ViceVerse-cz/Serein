@@ -693,6 +693,7 @@ mod tests {
 					state,
 					Id(10),
 					"A long synthetic server name for the narrow sidebar",
+					15.0,
 					false,
 				));
 				menu.show(

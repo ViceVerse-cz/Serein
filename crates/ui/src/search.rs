@@ -55,6 +55,39 @@ pub struct SearchUi {
 	)>,
 }
 
+fn scope_name(state: &State) -> Option<String> {
+	let channel = state.selected.and_then(|id| state.channel(id))?;
+	if let Some(guild) = channel.guild {
+		return state
+			.guild(guild)
+			.map(|entry| entry.name.clone())
+			.or_else(|| Some(state.conversation_name(channel).to_owned()));
+	}
+	// DMs keep the other person's name; a named group keeps its own, an unnamed one
+	// shows its first member plus how many more there are.
+	match channel.kind {
+		3 if channel.name.trim().is_empty() => {
+			let first = channel.recipients.first()?;
+			let name = state.user_display_name(first).to_owned();
+			let rest = channel.recipients.len().saturating_sub(1);
+			Some(if rest > 0 {
+				format!("{name} +{rest}")
+			} else {
+				name
+			})
+		}
+		_ => Some(state.conversation_name(channel).to_owned()),
+	}
+}
+
+pub(crate) fn scope_hint(state: &State) -> String {
+	// Servers are searched as a whole, like Discord; `in:` narrows to channels.
+	scope_name(state).map_or_else(
+		|| crate::i18n::translate("search-header-input-search"),
+		|name| crate::i18n::translate_args("search-header-input-search-in", &[("name", &name)]),
+	)
+}
+
 impl SearchUi {
 	/// Refocus the current query without dropping its page or scroll position.
 	pub fn focus_conversation(&mut self, channel: Id, state: &State) {
@@ -217,23 +250,7 @@ impl SearchUi {
 		let colors = design::palette(ui);
 		let allowed = state.can_search();
 		let mut submit = false;
-		// Servers are searched as a whole, like Discord; `in:` narrows to channels.
-		let scope = state
-			.selected
-			.and_then(|id| state.channel(id))
-			.map(|channel| {
-				channel
-					.guild
-					.and_then(|guild| state.guilds.iter().find(|entry| entry.id == guild))
-					.map_or_else(
-						|| state.conversation_name(channel).to_owned(),
-						|guild| guild.name.clone(),
-					)
-			});
-		let hint = scope.map_or_else(
-			|| crate::i18n::translate("search-header-input-search"),
-			|name| crate::i18n::translate_args("search-header-input-search-in", &[("name", &name)]),
-		);
+		let hint = scope_hint(state);
 		let frame = egui::Frame::new()
 			.fill(colors.base)
 			.corner_radius(6)
@@ -3133,5 +3150,54 @@ mod tests {
 			"a changed search excerpt without the source must restore its action: {text}"
 		);
 		assert_eq!(view.channel_reference_load, Some(Id(99)));
+	}
+
+	#[test]
+	fn scope_hint_names_server_dm_and_group() {
+		let mut state = test_support::demo_state();
+		// Guild channel -> "Search <server>".
+		state.selected = state
+			.channels
+			.iter()
+			.find(|entry| entry.guild.is_some() && entry.supports_text())
+			.map(|entry| entry.id);
+		assert_eq!(scope_hint(&state), "Search Synthetic workspace");
+		// 1:1 DM -> the other person's display name (recipient snapshot as stored).
+		let dm = state
+			.channels
+			.iter()
+			.find(|entry| entry.guild.is_none() && entry.kind == 1 && entry.recipients.len() == 1)
+			.unwrap()
+			.clone();
+		state.selected = Some(dm.id);
+		assert_eq!(
+			scope_hint(&state),
+			format!("Search {}", state.user_display_name(&dm.recipients[0]))
+		);
+		// Named group DM -> its own name.
+		let group = state
+			.channels
+			.iter()
+			.find(|entry| entry.kind == 3)
+			.unwrap()
+			.clone();
+		state.selected = Some(group.id);
+		assert_eq!(scope_hint(&state), format!("Search {}", group.name));
+		// Unnamed group DM -> first member + remaining count.
+		let mut unnamed = group.clone();
+		unnamed.name.clear();
+		state
+			.channels
+			.iter_mut()
+			.find(|entry| entry.id == unnamed.id)
+			.map(|entry| *entry = unnamed.clone());
+		assert_eq!(
+			scope_hint(&state),
+			format!(
+				"Search {} +{}",
+				state.user_display_name(&unnamed.recipients[0]),
+				unnamed.recipients.len() - 1
+			)
+		);
 	}
 }

@@ -3677,7 +3677,7 @@ impl MessagingUi {
 							egui::WidgetInfo::labeled(
 								egui::Role::Button,
 								enabled,
-								language.text("search"),
+								search::scope_hint(state),
 							)
 						});
 						ui.painter().rect_filled(pill, 6, colors.raised);
@@ -3686,13 +3686,25 @@ impl MessagingUi {
 						} else {
 							colors.muted.gamma_multiply(0.5)
 						};
-						ui.painter().text(
-							pill.left_center() + egui::vec2(10.0, 0.0),
-							egui::Align2::LEFT_CENTER,
-							language.text("search"),
-							egui::FontId::proportional(13.0),
-							pill_text,
-						);
+						{
+							let label = search::scope_hint(state);
+							let max_width = (pill.width() - 44.0).max(1.0);
+							let origin = pill.left_center() + egui::vec2(10.0, 0.0);
+							let galley = ui.painter().layout_no_wrap(
+								label,
+								egui::FontId::proportional(13.0),
+								pill_text,
+							);
+							let clip = egui::Rect::from_min_size(
+								origin + egui::vec2(0.0, -20.0),
+								egui::vec2(max_width, 40.0),
+							);
+							ui.painter().with_clip_rect(clip).galley(
+								origin - egui::vec2(0.0, galley.size().y / 2.0),
+								galley,
+								pill_text,
+							);
+						}
 						icons::paint(
 							ui.painter(),
 							icons::Icon::Search,
