@@ -3186,11 +3186,13 @@ mod tests {
 		// Unnamed group DM -> first member + remaining count.
 		let mut unnamed = group.clone();
 		unnamed.name.clear();
-		state
+		if let Some(entry) = state
 			.channels
 			.iter_mut()
 			.find(|entry| entry.id == unnamed.id)
-			.map(|entry| *entry = unnamed.clone());
+		{
+			*entry = unnamed.clone();
+		}
 		assert_eq!(
 			scope_hint(&state),
 			format!(
