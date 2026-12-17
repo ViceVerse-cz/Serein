@@ -265,12 +265,23 @@ impl SearchUi {
 						}
 						ui.fonts_mut(|fonts| fonts.layout_job(job))
 					};
+					// Elide the hint against this frame's actual field width, so a
+					// long scope name shrinks to fit a clamped bar and uses a wide
+					// one in full, with no fixed character cap.
+					let hint_max_width = (ui.available_width() - 28.0).max(1.0);
+					let mut hint_job = egui::text::LayoutJob::simple_singleline(
+						hint,
+						egui::FontId::proportional(13.0),
+						colors.muted,
+					);
+					hint_job.wrap = egui::text::TextWrapping::truncate_at_width(hint_max_width);
+					let hint = egui::WidgetText::from(ui.painter().layout_job(hint_job));
 					let output = egui::TextEdit::singleline(&mut self.query)
 						.align(egui::Align2::LEFT_CENTER)
 						.id_salt("conversation-search-query")
 						.char_limit(256)
 						.frame(egui::Frame::NONE)
-						.hint_text(RichText::new(hint).size(13.0).color(colors.muted))
+						.hint_text(hint)
 						.layouter(&mut layouter)
 						.desired_width((ui.available_width() - 28.0).max(30.0))
 						.show(ui);

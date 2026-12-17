@@ -3690,16 +3690,16 @@ impl MessagingUi {
 							let label = search::scope_hint(state);
 							let max_width = (pill.width() - 44.0).max(1.0);
 							let origin = pill.left_center() + egui::vec2(10.0, 0.0);
-							let galley = ui.painter().layout_no_wrap(
+							// Measure against the pill's actual width so the hint elides
+							// with an ellipsis instead of being cut by a clip or a cap.
+							let mut job = egui::text::LayoutJob::simple_singleline(
 								label,
 								egui::FontId::proportional(13.0),
 								pill_text,
 							);
-							let clip = egui::Rect::from_min_size(
-								origin + egui::vec2(0.0, -20.0),
-								egui::vec2(max_width, 40.0),
-							);
-							ui.painter().with_clip_rect(clip).galley(
+							job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
+							let galley = ui.painter().layout_job(job);
+							ui.painter().galley(
 								origin - egui::vec2(0.0, galley.size().y / 2.0),
 								galley,
 								pill_text,
