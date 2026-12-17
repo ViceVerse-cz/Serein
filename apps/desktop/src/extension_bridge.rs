@@ -1907,7 +1907,14 @@ impl Bridge {
 	fn source_for(&self, id: &str, sha256: &str, reviewed: bool) -> Option<InstallSource> {
 		self.starters
 			.get(id)
-			.filter(|entry| reviewed && source_hash(&entry.source) == sha256)
+			.filter(|entry| {
+				source_hash(&entry.source) == sha256
+					&& match &entry.source {
+						InstallSource::Bundled { .. } => reviewed,
+						InstallSource::Local { .. } => !reviewed,
+						InstallSource::Catalog(_) => false,
+					}
+			})
 			.map(|entry| entry.source.clone())
 			.or_else(|| {
 				self.catalog
@@ -1957,26 +1964,29 @@ impl Bridge {
 			})
 			.collect();
 		for (id, starter) in &self.starters {
-			if entries.contains_key(id) {
+			let (manifest, sha256, reviewed, theme_preview) = match &starter.source {
+				InstallSource::Bundled {
+					manifest, sha256, ..
+				} => (manifest, sha256, true, starter.theme.clone()),
+				InstallSource::Local {
+					manifest, sha256, ..
+				} => (manifest, sha256, false, None),
+				InstallSource::Catalog(_) => continue,
+			};
+			if reviewed && entries.contains_key(id) {
 				continue;
 			}
-			let InstallSource::Bundled {
-				manifest, sha256, ..
-			} = &starter.source
-			else {
-				continue;
-			};
 			entries.insert(
 				id.clone(),
 				ExtensionEntry {
 					manifest: manifest.clone(),
-					description: starter.description.into(),
+					description: starter.description.clone(),
 					preview: None,
-					theme_preview: starter.theme.clone(),
+					theme_preview,
 					cover_image: None,
 					local_theme: false,
 					sha256: sha256.clone(),
-					reviewed: true,
+					reviewed,
 					download_bytes: starter.download_bytes,
 					enabled: false,
 					update_available: false,
@@ -3378,7 +3388,7 @@ mod tests {
 				manifest: catalog.manifest.clone(),
 			},
 			theme: None,
-			description: "Synthetic fixture",
+			description: "Synthetic fixture".into(),
 			download_bytes: 100,
 		};
 		let mut bridge = Bridge {
@@ -3403,5 +3413,37 @@ mod tests {
 		assert!(bridge.source_for(&id, &"a".repeat(64), true).is_none());
 		assert!(bridge.source_for(&id, &"b".repeat(64), false).is_none());
 		assert!(bridge.source_for(&id, &"d".repeat(64), true).is_none());
+	}
+
+	#[test]
+	fn setup_plugin_starters_are_available_only_for_unreviewed_consent() {
+		let package = extensions::parse_package(include_bytes!(
+			"../../../extensions/plugins/packages/activity-rotator.serein-extension"
+		))
+		.unwrap();
+		let id = package.manifest.id.clone();
+		let bytes = include_bytes!(
+			"../../../extensions/plugins/packages/activity-rotator.serein-extension"
+		);
+		let starter = Starter {
+			source: InstallSource::Local {
+				path: PathBuf::from("optional-extensions/activity-rotator.serein-extension"),
+				sha256: "a".repeat(64),
+				manifest: package.manifest,
+			},
+			theme: None,
+			description: String::new(),
+			download_bytes: bytes.len() as u64,
+		};
+		let bridge = Bridge {
+			starters: BTreeMap::from([(id.clone(), starter)]),
+			..Default::default()
+		};
+
+		assert!(matches!(
+			bridge.source_for(&id, &"a".repeat(64), false),
+			Some(InstallSource::Local { .. })
+		));
+		assert!(bridge.source_for(&id, &"a".repeat(64), true).is_none());
 	}
 }

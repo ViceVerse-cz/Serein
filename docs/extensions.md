@@ -25,6 +25,13 @@ cancels a pending catalog/thumbnail request.
 Updating an inactive theme preserves the current selection. Locally created or
 imported packages are never replaced by catalog updates.
 
+The Windows NSIS setup includes an optional component for each packaged plugin;
+all are unchecked by default. Selected packages are staged beside the app and
+shown in Serein as unreviewed local plugins. Setup selection never enables a
+plugin or grants capabilities: the user must review and enable it in Serein.
+Rerunning setup removes previously staged setup-managed packages before applying
+the new selections. The portable archive and PowerShell setup are unchanged.
+
 Enable downloads the selected, hash-pinned package after its capabilities have
 been accepted. Updates are manual and require renewed capability consent.
 Import selects a local `.serein-extension` JSON package. An import is unreviewed;

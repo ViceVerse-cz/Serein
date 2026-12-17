@@ -3,8 +3,10 @@ import ctypes
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -70,10 +72,56 @@ def wait_for(predicate):
     raise AssertionError("Timed out waiting for fixture/cleanup")
 
 
+def optional_plugins(repository):
+    source = (
+        (repository / "packaging" / "windows" / "optional-plugins.nsh")
+        .read_text(encoding="utf-8")
+    )
+    installer = (
+        (repository / "packaging" / "windows" / "installer.nsi")
+        .read_text(encoding="utf-8")
+    )
+    assert 'Section /o "${LABEL}" SEC_PLUGIN_${INDEX}' in installer, (
+        "Plugin components must be optional"
+    )
+    assert "!insertmacro MUI_PAGE_COMPONENTS" in installer, "Setup must show component selection"
+    records = re.findall(
+        r'^!insertmacro OptionalPlugin (\d+) "([^"]+)" "([^"]+)"$',
+        source,
+        re.MULTILINE,
+    )
+    assert records, "No optional plugin components are defined"
+    assert [int(index) for index, _, _ in records] == list(range(len(records))), (
+        "Optional plugin component indexes must be unique and sequential"
+    )
+    plugins = [(plugin_id, label) for _, plugin_id, label in records]
+    ids = [plugin_id for plugin_id, _ in plugins]
+    labels = [label for _, label in plugins]
+    assert len(ids) == len(set(ids)), "Duplicate optional plugin component"
+    assert len(labels) == len(set(labels)), "Duplicate optional plugin label"
+    packages = {
+        path.name[: -len(".serein-extension")]
+        for path in (repository / "extensions" / "plugins" / "packages").glob("*.serein-extension")
+    }
+    assert set(ids) == packages, {
+        "missing setup components": sorted(packages - set(ids)),
+        "unknown setup components": sorted(set(ids) - packages),
+    }
+    return plugins
+
+
+def validate_components(plugins):
+    print(json.dumps({"optional_plugins": len(plugins), "package_list_complete": True}))
+
+
 def main():
+    repository = Path(__file__).resolve().parents[2]
+    plugins = optional_plugins(repository)
+    if sys.argv[1:] == ["--validate-components"]:
+        validate_components(plugins)
+        return
     if os.name != "nt":
         raise SystemExit("This behavioral check requires Windows; it never runs the real app.")
-    repository = Path(__file__).resolve().parents[2]
     compiler = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
     programs = ctypes.create_unicode_buffer(1024)
     ctypes.OleDLL("shell32").SHGetFolderPathW(None, 2, None, 0, programs)
@@ -87,8 +135,9 @@ def main():
         pass
     with tempfile.TemporaryDirectory(prefix="serein-installer-offline-") as temporary:
         root = Path(temporary)
-        payload, output = root / "payload", root / "output"
+        payload, plugin_payload, output = root / "payload", root / "plugin-payload", root / "output"
         payload.mkdir()
+        plugin_payload.mkdir()
         output.mkdir()
         fixture = root / "fixture.rs"
         fixture.write_text('fn main() { if let Some(p) = std::env::args().nth(1) { std::fs::write(p, b"ready").unwrap(); std::thread::sleep(std::time::Duration::from_secs(120)); } }')
@@ -96,8 +145,13 @@ def main():
         (payload / "LICENSE-MIT").write_text("Synthetic installer fixture")
         for name in ("install-notifications.ps1", "setup.ps1"):
             (payload / name).write_text("throw 'Installer must not run or install this optional script'")
+        for plugin_id, _ in plugins:
+            (plugin_payload / f"{plugin_id}.serein-extension").write_bytes(
+                f"synthetic package {plugin_id}".encode()
+            )
         subprocess.run([compiler, "-V2", "-NOCD", "-DVERSION=0.0.0-offline", f"-DDIST_DIR={payload}",
-                        f"-DOUTPUT_DIR={output}", str(repository / "packaging/windows/installer.nsi")],
+                        f"-DOUTPUT_DIR={output}", f"-DOPTIONAL_PLUGIN_DIR={plugin_payload}",
+                        str(repository / "packaging" / "windows" / "installer.nsi")],
                        cwd=repository, check=True, timeout=120)
         setup = output / "serein-0.0.0-offline-setup.exe"
         installed = root / "Installed Serein žluťoučký"
@@ -141,6 +195,7 @@ def main():
                 timings.append(round((time.perf_counter() - start) * 1000, 3))
                 assert (installed / "serein.exe").read_bytes() == (payload / "serein.exe").read_bytes()
                 assert uninstaller.is_file()
+                assert not (installed / "optional-extensions").exists()
                 assert not (installed / "install-notifications.ps1").exists()
                 assert not (installed / "setup.ps1").exists()
                 check_shortcut(shortcut, installed / "serein.exe")
@@ -151,6 +206,21 @@ def main():
                 # Exercise removal of files left by an older script-based installer.
                 for name in ("install-notifications.ps1", "setup.ps1"):
                     (installed / name).write_text("legacy fixture")
+            plugin_id, label = plugins[0]
+            subprocess.run(
+                f'"{setup}" /S /COMPONENTS="Serein,{label}" /D={installed}',
+                check=True,
+                timeout=30,
+            )
+            selected = installed / "optional-extensions" / f"{plugin_id}.serein-extension"
+            assert selected.read_bytes() == (plugin_payload / selected.name).read_bytes()
+            assert len(list((installed / "optional-extensions").glob("*.serein-extension"))) == 1
+            subprocess.run(
+                f'"{setup}" /S /COMPONENTS=Serein /D={installed}',
+                check=True,
+                timeout=30,
+            )
+            assert not (installed / "optional-extensions").exists()
             ready.unlink()
             running = subprocess.Popen([str(installed / "serein.exe"), str(ready)])
             wait_for(ready.exists)
@@ -171,7 +241,7 @@ def main():
                 pass
             print(json.dumps({"fixture": "synthetic/offline", "architecture": os.environ.get("PROCESSOR_ARCHITECTURE"),
                               "installer_bytes": setup.stat().st_size, "install_ms": timings,
-                              "checks": "running guard, Unicode paths, payload, shortcut target/working directory/AUMID, upgrade, uninstall"}))
+                              "checks": "running guard, Unicode paths, default-unchecked plugins, selected plugin staging, deselection cleanup, shortcut target/working directory/AUMID, upgrade, uninstall"}))
         finally:
             if running is not None:
                 running.terminate()

@@ -120,7 +120,7 @@ pub enum Job {
 pub struct Starter {
 	pub source: InstallSource,
 	pub theme: Option<Theme>,
-	pub description: &'static str,
+	pub description: String,
 	pub download_bytes: u64,
 }
 
@@ -205,7 +205,7 @@ pub(crate) fn starters() -> Result<Vec<Starter>, String> {
 			"Cool blue-green surfaces with fresh teal accents.",
 		),
 	];
-	packages
+	let starters = packages
 		.iter()
 		.copied()
 		.map(|(bytes, description)| {
@@ -217,11 +217,98 @@ pub(crate) fn starters() -> Result<Vec<Starter>, String> {
 					manifest: package.manifest,
 				},
 				theme: package.theme,
-				description,
+				description: description.into(),
 				download_bytes: bytes.len() as u64,
 			})
 		})
-		.collect()
+		.collect::<Result<Vec<_>, String>>()?;
+	#[cfg(target_os = "windows")]
+	let starters = {
+		let executable = std::env::current_exe()
+			.map_err(|error| format!("Cannot locate Serein executable: {error}"))?;
+		let directory = executable
+			.parent()
+			.ok_or("Cannot locate Serein installation directory")?
+			.join("optional-extensions");
+		let mut starters = starters;
+		starters.extend(local_plugin_starters(&directory)?);
+		starters
+	};
+	Ok(starters)
+}
+
+#[cfg(any(target_os = "windows", test))]
+const MAX_OPTIONAL_PLUGIN_COUNT: usize = 64;
+#[cfg(any(target_os = "windows", test))]
+const MAX_OPTIONAL_PLUGIN_BYTES: usize = MAX_SCOPE_BYTES as usize;
+
+#[cfg(any(target_os = "windows", test))]
+fn local_plugin_starters(directory: &Path) -> Result<Vec<Starter>, String> {
+	let entries = match fs::read_dir(directory) {
+		Ok(entries) => entries,
+		Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+		Err(error) => return Err(format!("Cannot list optional plugins: {error}")),
+	};
+	let mut paths = Vec::new();
+	let mut count = 0;
+	for entry in entries {
+		count += 1;
+		if count > MAX_SCOPE_ENTRIES {
+			return Err("Too many files in the optional plugins directory".into());
+		}
+		let entry = entry.map_err(|error| format!("Cannot list optional plugins: {error}"))?;
+		if entry
+			.file_type()
+			.map_err(|error| format!("Cannot inspect optional plugin: {error}"))?
+			.is_file()
+			&& entry
+				.file_name()
+				.to_str()
+				.is_some_and(|name| name.ends_with(".serein-extension"))
+		{
+			paths.push(entry.path());
+			if paths.len() > MAX_OPTIONAL_PLUGIN_COUNT {
+				return Err("Too many optional plugins".into());
+			}
+		}
+	}
+	paths.sort();
+
+	let mut total_bytes = 0usize;
+	let mut ids = std::collections::BTreeSet::new();
+	let mut starters = Vec::with_capacity(paths.len());
+	for path in paths {
+		let filename = path
+			.file_name()
+			.and_then(|name| name.to_str())
+			.unwrap_or("package");
+		let bytes = read_bounded(&path, MAX_PACKAGE)
+			.map_err(|error| format!("Cannot read optional plugin {filename}: {error}"))?;
+		total_bytes = total_bytes.saturating_add(bytes.len());
+		if total_bytes > MAX_OPTIONAL_PLUGIN_BYTES {
+			return Err("Optional plugin packages exceed the size limit".into());
+		}
+		let package = extensions::parse_package(&bytes)
+			.map_err(|error| format!("Cannot validate optional plugin {filename}: {error}"))?;
+		let id = &package.manifest.id;
+		if package.manifest.kind != ExtensionKind::Plugin
+			|| filename != format!("{id}.serein-extension")
+			|| !ids.insert(id.clone())
+		{
+			return Err(format!("Invalid or duplicate optional plugin {filename}"));
+		}
+		starters.push(Starter {
+			source: InstallSource::Local {
+				path,
+				sha256: digest(&bytes),
+				manifest: package.manifest,
+			},
+			theme: None,
+			description: String::new(),
+			download_bytes: bytes.len() as u64,
+		});
+	}
+	Ok(starters)
 }
 
 /// Offline debug smoke check of the exact starter packages embedded in the app.
@@ -2057,6 +2144,32 @@ mod tests {
 	}
 	fn gate() -> Gate {
 		Gate::detached()
+	}
+
+	#[test]
+	fn setup_plugin_packages_are_unreviewed_and_must_match_their_filename() {
+		let profile = Profile::new();
+		let directory = profile.0.join("optional-extensions");
+		fs::create_dir(&directory).unwrap();
+		let bytes = include_bytes!(
+			"../../../extensions/plugins/packages/activity-rotator.serein-extension"
+		);
+		let path = directory.join("activity-rotator.serein-extension");
+		fs::write(&path, bytes).unwrap();
+
+		let starters = local_plugin_starters(&directory).unwrap();
+		assert_eq!(starters.len(), 1);
+		assert!(matches!(
+			&starters[0].source,
+			InstallSource::Local { path: source, sha256, manifest }
+				if source == &path
+					&& sha256 == &digest(bytes)
+					&& manifest.id == "activity-rotator"
+					&& manifest.kind == ExtensionKind::Plugin
+		));
+
+		fs::rename(&path, directory.join("other.serein-extension")).unwrap();
+		assert!(local_plugin_starters(&directory).is_err());
 	}
 
 	fn theme(id: &str) -> Package {
