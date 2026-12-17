@@ -83,6 +83,13 @@ impl ProfileCache {
 			.find(|entry| entry.user == user && entry.guild.is_none() && entry.fresh(now))
 			.map(|entry| &entry.data)
 	}
+	/// A cached, unexpired profile for `(user, guild)`, without refreshing or evicting.
+	fn peek_guild(&self, user: Id, guild: Option<Id>, now: Instant) -> Option<&UserProfile> {
+		self.entries
+			.iter()
+			.find(|entry| entry.user == user && entry.guild == guild && entry.fresh(now))
+			.map(|entry| &entry.data)
+	}
 	/// Updates every cached view of `user` in place.
 	pub(crate) fn update(&mut self, user: Id, change: impl Fn(&mut UserProfile)) {
 		for entry in self.entries.iter_mut().filter(|entry| entry.user == user) {
@@ -257,6 +264,42 @@ impl State {
 			.filter(|view| view.user == user && view.guild.is_none())
 			.and_then(|view| view.data.as_ref())
 			.or_else(|| self.profile_cache.peek(user, Instant::now()))
+	}
+	/// The best already loaded profile for a voice tile: the per-server view when the
+	/// tile is in that server, else the own profiles, else the global cache. Never
+	/// fetches; a tile without one keeps its plain fill.
+	pub fn tile_profile(&self, user: Id, guild: Option<Id>) -> Option<&UserProfile> {
+		let now = Instant::now();
+		let own = guild.is_some_and(|id| {
+			self.own_server_profile.data.as_ref().is_some_and(|data| {
+				data.user.id == user && self.own_server_profile.guild == Some(id)
+			})
+		});
+		if own {
+			return self.own_server_profile.data.as_ref();
+		}
+		if guild.is_some() {
+			if let Some(data) = self.profile_cache.peek_guild(user, guild, now) {
+				return Some(data);
+			}
+			if let Some(view) = self
+				.profile
+				.as_ref()
+				.filter(|view| view.user == user && view.guild == guild)
+				&& let Some(data) = view.data.as_ref()
+			{
+				return Some(data);
+			}
+		}
+		if self
+			.own_profile
+			.data
+			.as_ref()
+			.is_some_and(|data| data.user.id == user)
+		{
+			return self.own_profile.data.as_ref();
+		}
+		self.known_profile(user)
 	}
 	/// Saves the account's badge order and hidden set. Demo sessions confirm locally.
 	pub fn save_badge_settings(
@@ -1166,6 +1209,69 @@ mod tests {
 			private: false,
 			limited: false,
 		})
+	}
+
+	/// A voice tile prefers the per-server view, then the own profiles, then the
+	/// global cache, and never another guild's cached view.
+	#[test]
+	fn tile_profile_prefers_guild_then_own_then_global() {
+		let now = Instant::now();
+		let mut state = own_state();
+		let guild = Id(10);
+		let server = |name: &str, accent: u32| {
+			let mut data = own_data(name);
+			data.user.id = Id(2);
+			data.accent_color = Some(accent);
+			data.guild = Some(model::GuildProfile {
+				guild,
+				roles: vec![],
+				nick: None,
+				avatar: None,
+				banner: None,
+				bio: String::new(),
+				pronouns: String::new(),
+				joined_at: None,
+			});
+			data
+		};
+		let mut global = own_data("global");
+		global.user.id = Id(2);
+		global.accent_color = Some(0x111111);
+		state
+			.profile_cache
+			.insert(Id(2), Some(guild), *server("server", 0x222222), now);
+		state
+			.profile_cache
+			.insert(Id(2), None, *global.clone(), now);
+		assert_eq!(
+			state
+				.tile_profile(Id(2), Some(guild))
+				.and_then(|d| d.accent_color),
+			Some(0x222222)
+		);
+		assert_eq!(
+			state.tile_profile(Id(2), None).and_then(|d| d.accent_color),
+			Some(0x111111),
+			"a DM tile never takes another guild's view"
+		);
+		state.own_profile.data = Some(*global);
+		assert_eq!(
+			state
+				.tile_profile(Id(2), Some(guild))
+				.and_then(|d| d.accent_color),
+			Some(0x222222),
+			"guild view still beats the own profile"
+		);
+		state.own_server_profile.data = Some(*server("own-server", 0x333333));
+		state.own_server_profile.guild = Some(guild);
+		assert_eq!(
+			state
+				.tile_profile(Id(2), Some(guild))
+				.and_then(|d| d.accent_color),
+			Some(0x333333),
+			"own server profile wins in its guild"
+		);
+		assert!(state.tile_profile(Id(9), Some(guild)).is_none());
 	}
 
 	#[test]

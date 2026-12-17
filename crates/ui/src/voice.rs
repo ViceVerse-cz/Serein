@@ -131,7 +131,8 @@ impl MessagingUi {
 			.show(ctx, |ui| {
 				ui.set_min_size(screen.size());
 				let rect = egui::Rect::from_min_size(screen.min, screen.size());
-				ui.painter().rect_filled(rect, 0, STAGE_FILL);
+				ui.painter()
+					.rect_filled(rect, 0, design::stage_fill_color(ui));
 				match focus {
 					StageFocus::LocalScreen => self.screen_tile(ui, rect, false),
 					StageFocus::Stream(user) => {
@@ -1347,7 +1348,8 @@ impl MessagingUi {
 			.as_ref()
 			.is_some_and(|call| call.channel == channel);
 		let stage = ui.available_rect_before_wrap();
-		ui.painter().rect_filled(stage, 0, STAGE_FILL);
+		ui.painter()
+			.rect_filled(stage, 0, design::stage_fill_color(ui));
 		let (rect, _) = ui.allocate_exact_size(stage.size(), egui::Sense::hover());
 		let notices = self.stage_notices(state, channel, connected);
 		let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
@@ -1412,6 +1414,12 @@ impl MessagingUi {
 					.color(STAGE_MUTED),
 				);
 			}
+			let now = std::time::Instant::now();
+			for entry in &entries {
+				if let Some(command) = state.preload_docked_profile(entry.participant.user, now) {
+					commands.push(command);
+				}
+			}
 			self.voice_chrome_hidden = 1.0 - reveal;
 			self.participant_tiles(&mut body_ui, state, channel, &entries, false);
 			self.voice_chrome_hidden = 0.0;
@@ -1468,7 +1476,8 @@ impl MessagingUi {
 			self.stage_ui.confirm_end = None;
 			self.stage_ui.editing_topic = None;
 			let stage = ui.available_rect_before_wrap();
-			ui.painter().rect_filled(stage, 0, STAGE_FILL);
+			ui.painter()
+				.rect_filled(stage, 0, design::stage_fill_color(ui));
 			let (rect, _) = ui.allocate_exact_size(stage.size(), egui::Sense::hover());
 			let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
 			let body = egui::Rect::from_min_max(
@@ -1528,7 +1537,8 @@ impl MessagingUi {
 			&& (state.demo || (state.gateway_connected && state.auth == AuthState::Authenticated));
 
 		let stage = ui.available_rect_before_wrap();
-		ui.painter().rect_filled(stage, 0, STAGE_FILL);
+		ui.painter()
+			.rect_filled(stage, 0, design::stage_fill_color(ui));
 		let (rect, _) = ui.allocate_exact_size(stage.size(), egui::Sense::hover());
 		let notices = self.stage_notices(state, channel, has_call);
 		let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
@@ -1881,6 +1891,14 @@ impl MessagingUi {
 								.max_rect(grid_rect)
 								.layout(egui::Layout::top_down(egui::Align::Min)),
 						);
+						let now = std::time::Instant::now();
+						for entry in &speakers {
+							if let Some(command) =
+								state.preload_docked_profile(entry.participant.user, now)
+							{
+								commands.push(command);
+							}
+						}
 						self.participant_tiles(&mut speaker_ui, state, channel, &speakers, false);
 						if compact_tiles {
 							ui.add_space(8.0);
@@ -3345,8 +3363,27 @@ impl MessagingUi {
 		} else {
 			None
 		};
-		if !frameless {
-			ui.painter().rect_filled(rect, 8, TILE_FILL);
+		if !frameless && video.is_none() {
+			// A boxed tile wears the participant's banner or accent when their profile
+			// is already loaded, under a dark overlay that keeps the avatar readable;
+			// without one the tile keeps its plain fill.
+			let guild = (entry.guild.0 != 0).then_some(entry.guild);
+			match state.tile_profile(entry.participant.user, guild) {
+				Some(profile) => {
+					self.avatars.paint_banner(
+						ui,
+						profile,
+						rect,
+						egui::CornerRadius::same(8),
+						state.demo,
+					);
+					ui.painter()
+						.rect_filled(rect, 8, egui::Color32::from_black_alpha(96));
+				}
+				None => {
+					ui.painter().rect_filled(rect, 8, TILE_FILL);
+				}
+			}
 		}
 		if let Some((id, image, mirror)) = video {
 			cover_image(ui, rect, id, image, mirror);
@@ -3410,7 +3447,8 @@ impl MessagingUi {
 			// The badge scales down with small avatars so it never hides the face.
 			let radius = (avatar_size * 0.2).clamp(7.0, 12.0);
 			let badge = avatar.rect.right_bottom() - egui::Vec2::splat(avatar_size * 0.14);
-			ui.painter().circle_filled(badge, radius, STAGE_FILL);
+			ui.painter()
+				.circle_filled(badge, radius, design::stage_fill_color(ui));
 			ui.painter()
 				.circle_filled(badge, radius - 2.0, colors.badge_fill());
 			crate::icons::paint(
@@ -5471,7 +5509,7 @@ impl MessagingUi {
 				.default_size(height)
 				.size_range(180.0..=maximum)
 				.show_separator_line(false)
-				.frame(egui::Frame::new().fill(STAGE_FILL))
+				.frame(egui::Frame::new().fill(design::stage_fill_color(ui)))
 				.show(ui, |ui| {
 					let rect = ui.max_rect();
 					// The children below do not grow this Ui; claim the whole panel so its
@@ -5527,13 +5565,16 @@ impl MessagingUi {
 					);
 					body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
 					self.voice_chrome_hidden = 1.0 - reveal;
-					self.participant_tiles(
-						&mut body_ui,
-						state,
-						channel,
-						&stage_participants(state, channel),
-						true,
-					);
+					let dm_entries = stage_participants(state, channel);
+					let now = std::time::Instant::now();
+					for entry in &dm_entries {
+						if let Some(command) =
+							state.preload_docked_profile(entry.participant.user, now)
+						{
+							commands.push(command);
+						}
+					}
+					self.participant_tiles(&mut body_ui, state, channel, &dm_entries, true);
 					self.voice_chrome_hidden = 0.0;
 					if self.voice_focus.is_some() {
 						chrome_shade(ui, rect, 72.0, true, reveal);
@@ -5548,7 +5589,7 @@ impl MessagingUi {
 								))
 								.layout(egui::Layout::left_to_right(egui::Align::Center)),
 						);
-						// The stage stays black in every theme, so its header reads as dark.
+						// The stage is dark in every theme, so its header reads as dark.
 						header_ui.visuals_mut().dark_mode = true;
 						header_ui.set_opacity(reveal);
 						self.channel_header_row(
@@ -6138,8 +6179,9 @@ fn card_action(
 	response.on_hover_text(hint)
 }
 
-/// Discord's call stage is black in every appearance; pills and tiles sit on it in fixed greys.
-const STAGE_FILL: egui::Color32 = egui::Color32::BLACK;
+/// Discord's call stage is theme-tinted and translucent; pills and tiles sit on it in fixed greys.
+/// Stage fill comes from [`design::stage_fill_color`]: the applied theme's chat
+/// colour darkened to stay dark, at 75% opacity, so the backdrop shows through.
 const TILE_FILL: egui::Color32 = egui::Color32::from_rgb(0x2b, 0x2d, 0x31);
 const PILL_FILL: egui::Color32 = egui::Color32::from_rgb(0x1e, 0x1f, 0x22);
 const STAGE_TEXT: egui::Color32 = egui::Color32::from_rgb(0xdb, 0xde, 0xe1);
