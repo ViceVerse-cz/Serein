@@ -1260,6 +1260,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				})
 				.collect(),
 			..State::default()

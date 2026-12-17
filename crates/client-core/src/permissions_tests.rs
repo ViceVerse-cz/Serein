@@ -571,6 +571,7 @@ fn channel(id: u64, kind: u8, parent: Option<Id>) -> Channel {
 		member_list_id: None,
 		tags: None,
 		message_count: None,
+		owner: None,
 	}
 }
 fn message(id: u64, channel: Id) -> Message {
@@ -1509,6 +1510,7 @@ fn deleting_an_unassigned_role_prunes_its_overwrites_and_invalidates_cached_deci
 							name: Patch::Absent,
 							position: Patch::Absent,
 							last_message: Patch::Absent,
+							owner: model::Patch::Absent,
 						},
 					},
 					1 => Event::ChannelCreated(replacement),

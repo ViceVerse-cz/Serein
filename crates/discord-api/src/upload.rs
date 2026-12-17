@@ -1211,6 +1211,7 @@ mod tests {
 						user_limit: None,
 						bitrate: None,
 						slowmode: 0,
+						owner: None,
 					}],
 					selected: Some(model::Id(1)),
 					auth: client_core::auth::AuthState::Authenticated,

@@ -199,6 +199,8 @@ account-badge-verified-bot-description = Ověřený bot účet
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Autor webhooku
+owner-badge-server = Vlastník serveru
+owner-badge-group-dm = Vlastník skupinového chatu
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card

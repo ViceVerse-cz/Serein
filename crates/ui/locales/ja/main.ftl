@@ -194,6 +194,8 @@ account-badge-bot-description = ボットアカウント
 account-badge-webhook = ウェブフック
 # Context: name
 account-badge-webhook-description = Webhook 作成者
+owner-badge-server = サーバー所有者
+owner-badge-group-dm = グループDMの所有者
 
 account-badge-verified-bot-description = 認証済みボットアカウント
 

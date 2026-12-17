@@ -2575,6 +2575,8 @@ impl MessagingUi {
 							let voice_label = in_voice.then(|| language.text("member-in-voice"));
 							let online =
 								status.is_some_and(|s| matches!(s, "online" | "idle" | "dnd"));
+							let owner = account_badge::owner_badge(state, channel, member.user.id);
+							let owner_label = owner.map(account_badge::OwnerBadge::label);
 							let (rect, response) = ui.allocate_exact_size(
 								egui::vec2(ui.available_width(), MEMBER_ROW),
 								egui::Sense::click(),
@@ -2584,7 +2586,7 @@ impl MessagingUi {
 									egui::Role::Button,
 									true,
 									format!(
-										"{name}, {}{}{}",
+										"{name}, {}{}{}{}",
 										status.map_or_else(
 											|| crate::i18n::translate(
 												"friends-presence-unavailable"
@@ -2595,6 +2597,9 @@ impl MessagingUi {
 											.as_ref()
 											.map_or_else(String::new, |text| format!(", {text}")),
 										voice_label
+											.as_ref()
+											.map_or_else(String::new, |text| format!(", {text}")),
+										owner_label
 											.as_ref()
 											.map_or_else(String::new, |text| format!(", {text}"))
 									),
@@ -2695,7 +2700,7 @@ impl MessagingUi {
 											crate::name_styles::in_row(
 												response.contains_pointer() || response.has_focus(),
 												|| {
-													account_badge::name(
+													account_badge::name_with_owner(
 														ui,
 														&member.user,
 														name,
@@ -2713,6 +2718,7 @@ impl MessagingUi {
 														),
 														egui::Sense::hover(),
 														trailing,
+														owner,
 													)
 												},
 											);
@@ -9436,6 +9442,7 @@ mod composer_tests {
 				tags: None,
 				message_count: None,
 				icon: None,
+				owner: None,
 			}],
 			user: Some(user.clone()),
 			demo: true,
@@ -11900,6 +11907,7 @@ mod composer_tests {
 				tags: None,
 				message_count: None,
 				icon: None,
+				owner: None,
 			});
 			edit_frame(&ctx, &mut view, &mut state, vec![]);
 			view.deleting = Some((Id(10), Id(20)));
@@ -11976,6 +11984,7 @@ mod composer_tests {
 				tags: None,
 				message_count: None,
 				icon: None,
+				owner: None,
 			}],
 			members: Some(model::MemberList {
 				channel: Id(1),
@@ -12174,6 +12183,7 @@ mod composer_tests {
 				tags: None,
 				message_count: None,
 				icon: None,
+				owner: None,
 			}],
 			members: Some(model::MemberList {
 				channel: Id(1),
@@ -12342,6 +12352,174 @@ mod composer_tests {
 				.iter()
 				.any(|label| label.starts_with("Members —"))
 		);
+	}
+
+	#[test]
+	fn owner_crowns_mark_guild_and_group_dm_owners_in_member_lists_only() {
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let labels = |output: &egui::FullOutput| -> Vec<String> {
+			output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.into_iter()
+				.flat_map(|update| update.nodes.iter())
+				.filter_map(|(_, node)| node.label().map(str::to_owned))
+				.collect()
+		};
+		fn crown_parts(shape: &egui::Shape, color: egui::Color32) -> usize {
+			match shape {
+				egui::Shape::Path(path) if path.fill == color && path.points.len() >= 3 => 1,
+				egui::Shape::Rect(rect) if rect.fill == color => 1,
+				egui::Shape::Circle(circle) if circle.fill == color => 1,
+				egui::Shape::Vec(shapes) => {
+					shapes.iter().map(|shape| crown_parts(shape, color)).sum()
+				}
+				_ => 0,
+			}
+		}
+		let render =
+			|view: &mut MessagingUi, state: &mut State, members: bool| -> (Vec<String>, usize) {
+				let mut found = Vec::new();
+				let mut crowns = 0;
+				for frame in 0..3 {
+					let output = ctx.run_ui(
+						egui::RawInput {
+							screen_rect: Some(egui::Rect::from_min_size(
+								egui::Pos2::ZERO,
+								egui::vec2(420.0, 700.0),
+							)),
+							..Default::default()
+						},
+						|ui| {
+							if members {
+								view.member_rows(ui, state, &mut vec![]);
+							} else {
+								let _ = view.show(ui, state);
+							}
+						},
+					);
+					found.extend(labels(&output));
+					if frame == 2 {
+						crowns = output
+							.shapes
+							.iter()
+							.map(|shape| {
+								crown_parts(&shape.shape, crate::account_badge::OWNER_CROWN_COLOR)
+							})
+							.sum();
+					}
+					output.drop_without_applying_deltas();
+				}
+				(found, crowns)
+			};
+		let member = |id: u64, name: &str| {
+			Some(model::MemberSlot::Person(model::Member {
+				user: model::User {
+					id: Id(id),
+					name: name.into(),
+					avatar: None,
+					webhook: false,
+					kind: Default::default(),
+					discriminator: 0,
+					username: None,
+					primary_guild: None,
+					cosmetics: None,
+				},
+				nick: None,
+				roles: vec![],
+				status: Some("online".into()),
+				custom_status: None,
+				activities: vec![],
+				clients: model::ClientPlatforms::default(),
+			}))
+		};
+		let mut view = MessagingUi {
+			language: i18n::Language::English,
+			reading_preferences: model::ReadingPreferences {
+				show_members: false,
+				show_members_dms: false,
+				..Default::default()
+			},
+			..Default::default()
+		};
+
+		let mut state = test_support::demo_state();
+		state.permissions.guilds.get_mut(&Id(10)).unwrap().owner = Some(Id(2));
+		state.members = Some(model::MemberList {
+			channel: Id(20),
+			guild: Some(Id(10)),
+			request: 1,
+			total: 2,
+			start: 0,
+			lazy: false,
+			groups: vec![],
+			ranges: vec![],
+			freshness: Freshness::Fresh,
+			slots: vec![
+				member(2, "Alpha (synthetic)"),
+				member(3, "Beta (synthetic)"),
+			],
+		});
+		let (found, crowns) = render(&mut view, &mut state, true);
+		assert!(crowns > 0, "server owner row paints the crown");
+		assert!(
+			found
+				.iter()
+				.any(|label| label.contains("Alpha (synthetic)") && label.contains("Server Owner"))
+		);
+		assert!(
+			!found
+				.iter()
+				.any(|label| label.contains("Beta (synthetic)") && label.contains("Server Owner"))
+		);
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::Message(test_support::message(999, Id(20))),
+		});
+		let (_, crowns) = render(&mut view, &mut state, false);
+		assert_eq!(
+			crowns, 0,
+			"message authors do not carry the server owner crown"
+		);
+
+		let mut state = test_support::demo_state();
+		if let Some(client_core::Command::History { before, after, .. }) = state.select(Id(29)) {
+			test_support::load_page_with_cursors(&mut state, before, after);
+		}
+		let _ = state.request_members();
+		let (found, crowns) = render(&mut view, &mut state, true);
+		assert!(crowns > 0, "group DM owner row paints the crown");
+		assert!(
+			found.iter().any(
+				|label| label.contains("Robin (synthetic)") && label.contains("Group DM Owner")
+			)
+		);
+		assert!(!found.iter().any(|label| {
+			label.contains("Casey (synthetic)") && label.contains("Group DM Owner")
+		}));
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::Message(test_support::message(999, Id(29))),
+		});
+		let (_, crowns) = render(&mut view, &mut state, false);
+		assert_eq!(
+			crowns, 0,
+			"message authors do not carry the group DM owner crown"
+		);
+		state
+			.channels
+			.iter_mut()
+			.find(|c| c.id == Id(29))
+			.unwrap()
+			.owner = Some(Id(1));
+		let _ = state.request_members();
+		let (found, crowns) = render(&mut view, &mut state, true);
+		assert!(crowns > 0);
+		assert!(!found.iter().any(|label| {
+			label.contains("Robin (synthetic)") && label.contains("Group DM Owner")
+		}));
 	}
 
 	#[test]
@@ -12580,6 +12758,7 @@ mod composer_tests {
 					tags: None,
 					message_count: None,
 					icon: None,
+					owner: None,
 				}],
 				..Default::default()
 			};
@@ -13210,6 +13389,7 @@ mod composer_tests {
 				tags: None,
 				message_count: None,
 				icon: None,
+				owner: None,
 			}],
 			..Default::default()
 		};

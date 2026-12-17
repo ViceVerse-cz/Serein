@@ -1459,6 +1459,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					tags: None,
 					message_count: None,
 					last_message: None,
+					owner: None,
 				});
 				state.invalidate_navigation();
 				let mut snapshot = test_support::permission_snapshot(&state);

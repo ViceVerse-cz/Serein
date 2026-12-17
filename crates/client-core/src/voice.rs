@@ -2220,6 +2220,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			voice: State {
 				roster: vec![RosterEntry {
@@ -2439,6 +2440,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..ClientState::default()
 		};
@@ -2456,6 +2458,7 @@ mod tests {
 				kind: model::Patch::Absent,
 				message_count: model::Patch::Absent,
 				tags: model::Patch::Absent,
+				owner: model::Patch::Absent,
 			})
 		};
 		for (update, expected) in [
@@ -2515,6 +2518,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					})
 					.collect(),
 				..ClientState::default()
@@ -2806,6 +2810,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					})
 					.collect(),
 				..ClientState::default()
@@ -2992,6 +2997,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..ClientState::default()
 		}
@@ -3290,6 +3296,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}],
 				..ClientState::default()
 			};
@@ -3746,6 +3753,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		});
 		state
 			.permissions
@@ -4027,6 +4035,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}),
 		});
 		assert!(state.voice.active.as_ref().unwrap().suppressed);

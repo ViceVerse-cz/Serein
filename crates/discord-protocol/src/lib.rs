@@ -224,6 +224,9 @@ pub struct ChannelDto {
 	/// An unreadable recipient is dropped without losing the conversation.
 	#[serde(default, deserialize_with = "lossy::recipients")]
 	pub recipients: Vec<UserDto>,
+	/// Group DM owner or thread creator; absent for other channel kinds.
+	#[serde(default)]
+	pub owner_id: Option<Id>,
 	/// READY's deduplicated form of `recipients`: IDs into its top-level `users`.
 	#[serde(default, deserialize_with = "lossy::recipient_ids")]
 	pub recipient_ids: Vec<Id>,
@@ -332,6 +335,7 @@ impl ChannelDto {
 			),
 			kind: self.kind,
 			recipients,
+			owner: self.owner_id,
 			member_list_id: None,
 			message_count: self.message_count,
 			user_limit: user_limit(self.user_limit),
@@ -370,6 +374,8 @@ pub struct ChannelPatchDto {
 	pub position: Patch<i32>,
 	#[serde(rename = "type", default)]
 	pub kind: Patch<u8>,
+	#[serde(default)]
+	pub owner_id: Patch<Id>,
 	#[serde(default)]
 	pub permission_overwrites: Patch<Vec<Overwrite>>,
 	#[serde(default)]
@@ -470,6 +476,7 @@ impl ChannelPatchDto {
 			name: self.name,
 			parent_id: self.parent_id,
 			position: self.position,
+			owner: self.owner_id,
 			tags: forum::patched_tags(
 				self.kind.clone(),
 				self.available_tags,
@@ -2368,6 +2375,22 @@ mod member_tests {
 			channel.recipients[0].avatar_key(),
 			"2-a_0123456789abcdef0123456789abcdef"
 		);
+		assert_eq!(channel.owner, None);
+		let owned: ChannelDto = decode(br#"{"id":"2","type":3,"owner_id":"7"}"#).unwrap();
+		assert_eq!(owned.into_model().owner, Some(Id(7)));
+		let patch = decode::<ChannelPatchDto>(br#"{"id":"2","owner_id":"7"}"#)
+			.unwrap()
+			.into_model();
+		assert_eq!(patch.owner, Patch::Value(Id(7)));
+		let patch = decode::<ChannelPatchDto>(br#"{"id":"2","owner_id":null}"#)
+			.unwrap()
+			.into_model();
+		assert_eq!(patch.owner, Patch::Null);
+		let patch = decode::<ChannelPatchDto>(br#"{"id":"2"}"#)
+			.unwrap()
+			.into_model();
+		assert_eq!(patch.owner, Patch::Absent);
+		assert!(decode::<ChannelPatchDto>(br#"{"id":"2","owner_id":"invalid"}"#).is_err());
 	}
 }
 

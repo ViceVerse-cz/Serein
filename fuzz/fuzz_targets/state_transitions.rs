@@ -48,6 +48,7 @@ fn ready() -> Event {
 				bitrate: None,
 				slowmode: 0,
 				tags: None,
+				owner: None,
 			})
 			.collect(),
 		permissions: p::Snapshot {

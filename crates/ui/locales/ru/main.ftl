@@ -198,6 +198,8 @@ account-badge-bot-description = Бот-аккаунт
 account-badge-webhook = ВЕБХУК
 # Context: name
 account-badge-webhook-description = Автор вебхука
+owner-badge-server = Владелец сервера
+owner-badge-group-dm = Владелец группового чата
 
 account-badge-verified-bot-description = Проверенный бот-аккаунт
 

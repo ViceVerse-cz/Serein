@@ -140,6 +140,7 @@ impl DiscordApi {
 			kind: Patch::Absent,
 			message_count: Patch::Absent,
 			tags: Patch::Absent,
+			owner: Patch::Absent,
 		}))
 	}
 }

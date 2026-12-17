@@ -195,6 +195,8 @@ account-badge-verified-bot-description = Zweryfikowane konto bota
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Autor webhooka
+owner-badge-server = Właściciel serwera
+owner-badge-group-dm = Właściciel czatu grupowego
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card

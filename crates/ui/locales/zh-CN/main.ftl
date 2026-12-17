@@ -199,6 +199,8 @@ account-badge-verified-bot-description = 已认证的机器人账号
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Webhook 作者
+owner-badge-server = 服务器所有者
+owner-badge-group-dm = 群组私信所有者
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card

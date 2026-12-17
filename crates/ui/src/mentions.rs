@@ -1895,6 +1895,7 @@ mod tests {
 				tags: None,
 				message_count: None,
 				icon: None,
+				owner: None,
 			});
 			if let Some(guild) = guild {
 				use model::permissions as p;
@@ -2196,6 +2197,7 @@ mod tests {
 			tags: None,
 			message_count: None,
 			icon: None,
+			owner: None,
 		}
 	}
 	#[test]

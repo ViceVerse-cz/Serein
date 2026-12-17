@@ -394,6 +394,9 @@ pub struct Channel {
 	pub name: String,
 	pub kind: u8,
 	pub recipients: Vec<User>,
+	/// Group DM owner or thread creator; absent when the service omitted it.
+	#[serde(default)]
+	pub owner: Option<Id>,
 	/// Unofficial service member-list identity; absent when permission metadata is missing.
 	pub member_list_id: Option<String>,
 	/// Thread reply count reported by the service; None for non-threads or unknown.
@@ -479,6 +482,8 @@ pub struct ChannelPatch {
 	pub slowmode: Patch<u16>,
 	/// Channel updates carry whole objects, so present tags replace the known ones.
 	pub tags: Patch<Box<forum::Tags>>,
+	/// Group DM ownership changes; absent when the service omitted it.
+	pub owner: Patch<Id>,
 }
 /// The command invocation that produced an application response message.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
