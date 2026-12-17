@@ -114,6 +114,7 @@ channel-pill-forum = 论坛
 channel-pill-post = 贴文
 channel-pill-message = 消息
 reload-history = 重新加载记录
+jump-to-first-message = 跳转到第一条消息
 in-a-call = 通话中
 members-description = 所有能进入这个对话的人。
 choose-conversation-people = 选择一个对话以查看其中成员。

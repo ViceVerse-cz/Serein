@@ -114,6 +114,7 @@ channel-pill-forum = Foro
 channel-pill-post = Publicación
 channel-pill-message = mensaje
 reload-history = Recargar historial
+jump-to-first-message = Ir al primer mensaje
 in-a-call = en una llamada
 members-description = Todos los que tengan acceso a esta conversación.
 choose-conversation-people = Elija una conversación para ver a su gente.

@@ -110,6 +110,7 @@ channel-pill-forum = フォーラム
 channel-pill-post = 投稿
 channel-pill-message = メッセージ
 reload-history = 履歴のリロード
+jump-to-first-message = 最初のメッセージへ移動
 in-a-call = 通話中
 members-description = この会話にアクセスできる全員。
 choose-conversation-people = 会話を選択すると、その会話に参加している人が表示されます。

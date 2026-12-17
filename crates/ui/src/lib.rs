@@ -3745,6 +3745,26 @@ impl MessagingUi {
 							self.archive_parent = Some(c.id);
 						}
 					}
+					if channel
+						.as_ref()
+						.is_some_and(|c| state.is_thread_channel(c.id))
+					{
+						let jump = ui
+							.add_enabled_ui(state.can_jump_start(), |ui| {
+								icons::button(
+									ui,
+									icons::Icon::ArrowUp,
+									32.0,
+									&language.text("jump-to-first-message"),
+								)
+							})
+							.inner;
+						if jump.clicked()
+							&& let Some(command) = self.timeline.jump_to_start(state)
+						{
+							commands.push(command);
+						}
+					}
 					let can_reload = state.selected.is_some_and(|id| {
 						if state.is_forum(id) {
 							state.can_load_posts(id) && !state.posts.loading

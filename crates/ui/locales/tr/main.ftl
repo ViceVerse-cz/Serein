@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Gönderi
 channel-pill-message = mesaj
 reload-history = Geçmişi yeniden yükle
+jump-to-first-message = İlk mesaja git
 in-a-call = Bir çağrıda
 members-description = Bu görüşmeye erişimi olan herkes.
 choose-conversation-people = Kişilerini görmek için bir sohbet seçin.

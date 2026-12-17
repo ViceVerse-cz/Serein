@@ -114,6 +114,7 @@ channel-pill-forum = Fórum
 channel-pill-post = Příspěvek
 channel-pill-message = zpráva
 reload-history = Načíst historii znovu
+jump-to-first-message = Přejít na první zprávu
 in-a-call = V hovoru
 members-description = Všichni s přístupem k této konverzaci.
 choose-conversation-people = Vyberte konverzaci, chcete-li zobrazit její členy.

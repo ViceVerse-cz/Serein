@@ -114,6 +114,7 @@ channel-pill-forum = Форум
 channel-pill-post = Публикация
 channel-pill-message = сообщение
 reload-history = Обновить историю
+jump-to-first-message = Перейти к первому сообщению
 in-a-call = В звонке
 members-description = Все, у кого есть доступ к этому разговору.
 choose-conversation-people = Выберите разговор, чтобы увидеть его участников.
