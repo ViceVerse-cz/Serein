@@ -912,69 +912,34 @@ fn escape_bare_list_markers(input: &str) -> std::borrow::Cow<'_, str> {
 	if !input.contains(['-', '+', '*']) {
 		return std::borrow::Cow::Borrowed(input);
 	}
-	let mut out: Option<String> = None;
-	let mut copied = 0;
-	let mut code = Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
+	let mut markers = Vec::new();
+	let mut events = Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
 		.into_offset_iter()
-		.filter_map(|(event, range)| {
-			matches!(
-				event,
-				Event::Start(Tag::CodeBlock(_))
-					| Event::Code(_)
-					| Event::Html(_)
-					| Event::InlineHtml(_)
-			)
-			.then_some(range)
-		})
 		.peekable();
-	let mut start = 0;
-	while start < input.len() {
-		let end = input[start..].find('\n').map_or(input.len(), |n| start + n);
-		let line = &input[start..end];
-		let indent = line.len() - line.trim_start_matches(' ').len();
-		let body = line[indent..].trim_end_matches([' ', '\t', '\r']);
-		if indent <= 3 && matches!(body, "-" | "+" | "*") {
-			let at = start + indent;
-			while code.peek().is_some_and(|range| range.end <= at) {
-				code.next();
-			}
-			// If deeper-indented content follows, the marker is a list container for that
-			// content. Keep it so the nested block keeps its indentation and list context.
-			let mut continues = false;
-			let mut next = end + 1;
-			while next < input.len() {
-				let next_end = input[next..].find('\n').map_or(input.len(), |n| next + n);
-				let next_line = &input[next..next_end];
-				if !next_line.trim().is_empty() {
-					let mut columns = 0;
-					for byte in next_line.bytes() {
-						match byte {
-							b' ' => columns += 1,
-							b'\t' => columns += 4 - columns % 4,
-							_ => break,
-						}
-					}
-					continues = columns >= indent + 2;
-					break;
-				}
-				next = next_end + 1;
-			}
-			if !continues && !code.peek().is_some_and(|range| range.contains(&at)) {
-				let out = out.get_or_insert_with(|| String::with_capacity(input.len() + 8));
-				out.push_str(&input[copied..at]);
-				out.push('\\');
-				copied = at;
+	while let Some((event, range)) = events.next() {
+		if matches!(event, Event::Start(Tag::Item))
+			&& events.peek().is_some_and(|(next, next_range)| {
+				matches!(next, Event::End(TagEnd::Item)) && *next_range == range
+			}) {
+			// An empty item's range covers its marker line; the marker itself follows any
+			// leading indentation.
+			if let Some(offset) = input[range.clone()].find(['-', '+', '*']) {
+				markers.push(range.start + offset);
 			}
 		}
-		start = end + 1;
 	}
-	match out {
-		Some(mut out) => {
-			out.push_str(&input[copied..]);
-			std::borrow::Cow::Owned(out)
-		}
-		None => std::borrow::Cow::Borrowed(input),
+	if markers.is_empty() {
+		return std::borrow::Cow::Borrowed(input);
 	}
+	let mut out = String::with_capacity(input.len() + markers.len());
+	let mut copied = 0;
+	for at in markers {
+		out.push_str(&input[copied..at]);
+		out.push('\\');
+		copied = at;
+	}
+	out.push_str(&input[copied..]);
+	std::borrow::Cow::Owned(out)
 }
 
 /// Everything one message body needs while its spans are laid out, so a quote can lay out its
@@ -4049,6 +4014,12 @@ mod tests {
 		assert_eq!(render("  +"), "+");
 		assert_eq!(render("+\n- item"), "+\n• item");
 		assert_eq!(render("<div>\n+\n</div>"), "<div>\n+\n</div>");
+		assert_eq!(render("+\n\n  text"), "+\n\ntext");
+		assert_eq!(render("+\n  text"), "• text");
+		// A bare `-` after a paragraph is a setext underline, not an empty item; escaping
+		// it would turn the following lines into a code span with a visible backslash.
+		let setext = render("`a\n-\nb`");
+		assert!(!setext.contains('\\'), "{setext:?}");
 		let nested = super::Formatted::parse("-\n    ```\n    +\n    ```");
 		assert_eq!(nested.blocks.len(), 1);
 		assert_eq!(nested.blocks[0].code, "+");
