@@ -5848,10 +5848,13 @@ impl MessagingUi {
 		// After the card's action, so a popout it opened keeps the single profile slot.
 		if self.profile.open_user().is_none() {
 			self.sync_profile(state, commands, recipient, None);
-		} else if let Some(command) =
-			state.preload_docked_profile(recipient.id, std::time::Instant::now())
-		{
-			commands.push(command);
+		} else {
+			let now = std::time::Instant::now();
+			if let Some(command) = state.preload_docked_profile(recipient.id, now) {
+				commands.push(command);
+			} else if let Some(wait) = state.docked_profile_wake(recipient.id, now) {
+				ctx.request_repaint_after(wait);
+			}
 		}
 		if let Some(command) = profile_note(state, &mut self.dm_profile, recipient) {
 			commands.push(command);
@@ -6293,8 +6296,6 @@ impl MessagingUi {
 		self.apply_background_effects(ui.ctx(), state, &mut commands);
 		// Fullscreen media owns the whole client surface, including during native resizing.
 		if self.show_fullscreen_voice(ui.ctx(), state) {
-			// Repaint so resizing never reveals stale pixels.
-			design::paint_backdrop(ui.ctx());
 			return commands;
 		}
 		if self.timeline.show_fullscreen_video(ui.ctx(), state) {

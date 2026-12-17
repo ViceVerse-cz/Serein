@@ -3377,6 +3377,7 @@ impl MessagingUi {
 		} else {
 			None
 		};
+		let mut profile_art = false;
 		if !frameless && video.is_none() {
 			// A boxed tile wears the participant's banner or accent when their profile
 			// is already loaded, under a dark overlay that keeps the avatar readable;
@@ -3384,6 +3385,7 @@ impl MessagingUi {
 			let guild = (entry.guild.0 != 0).then_some(entry.guild);
 			match state.tile_profile(entry.participant.user, guild) {
 				Some(profile) => {
+					profile_art = true;
 					self.avatars.paint_banner(
 						ui,
 						profile,
@@ -3497,11 +3499,16 @@ impl MessagingUi {
 			avatar.clone().on_hover_text(status);
 			// Plates keep a small corner status; the frameless DM stage relies on the ring.
 			if !frameless && !compact {
+				let label_rect = egui::Rect::from_min_size(
+					rect.left_top() + egui::vec2(8.0, 6.0),
+					egui::vec2((size.x - 16.0).max(16.0), 18.0),
+				);
+				if profile_art {
+					ui.painter()
+						.rect_filled(label_rect, 4, egui::Color32::from_black_alpha(160));
+				}
 				ui.put(
-					egui::Rect::from_min_size(
-						rect.left_top() + egui::vec2(8.0, 6.0),
-						egui::vec2((size.x - 16.0).max(16.0), 18.0),
-					),
+					label_rect,
 					egui::Label::new(RichText::new(label).size(11.0).color(STAGE_MUTED)).truncate(),
 				);
 			}

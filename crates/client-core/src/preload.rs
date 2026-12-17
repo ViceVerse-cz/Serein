@@ -99,6 +99,28 @@ impl<K: Copy + PartialEq> Intent<K> {
 			.checked_sub(now.saturating_duration_since(since))
 			.filter(|left| !left.is_zero())
 	}
+	/// Time until the earliest failed target's cooldown expires, so the UI can wake
+	/// and let the deferred automatic retry run without input.
+	fn failed_remaining(&self, now: Instant) -> Option<Duration> {
+		self.failed
+			.iter()
+			.filter_map(|(_, at)| {
+				let elapsed = now.saturating_duration_since(*at);
+				(elapsed < FAILED_COOLDOWN).then(|| FAILED_COOLDOWN - elapsed)
+			})
+			.min()
+	}
+	fn failed_remaining_for(&self, target: K, now: Instant) -> Option<Duration> {
+		self.failed
+			.iter()
+			.filter_map(|(known, at)| {
+				(*known == target).then(|| {
+					let elapsed = now.saturating_duration_since(*at);
+					(elapsed < FAILED_COOLDOWN).then(|| FAILED_COOLDOWN - elapsed)
+				})?
+			})
+			.min()
+	}
 	/// One request id for `target` at `version`, unless one is in flight, the per-minute cap is
 	/// reached, or this exact version was already requested.
 	fn admit(&mut self, target: K, version: Option<Id>, now: Instant) -> Option<u64> {
@@ -193,7 +215,7 @@ impl<K: Copy + PartialEq> Intent<K> {
 		}
 	}
 	/// Routes a preload's result. A failed target is forgotten so a later rest may try again.
-	pub(crate) fn arrived(&mut self, request: u64, ok: bool) -> Arrival {
+	pub(crate) fn arrived(&mut self, request: u64, ok: bool, now: Instant) -> Arrival {
 		let flight = self.in_flight.take_if(|flight| flight.request == request);
 		if let Some(flight) = &flight
 			&& !ok
@@ -205,7 +227,7 @@ impl<K: Copy + PartialEq> Intent<K> {
 			if self.failed.len() == ATTEMPTS {
 				self.failed.pop_front();
 			}
-			self.failed.push_back((flight.target, flight.since));
+			self.failed.push_back((flight.target, now));
 		}
 		match self.adopted {
 			Some((preload, own)) if preload == request => {
@@ -330,14 +352,27 @@ impl State {
 			self.profile_command(user, guild, request),
 		)))
 	}
-	/// How long until a resting pointer becomes intent, so the UI can wake without input.
+	/// How long until a resting pointer becomes intent or a failed profile cools down,
+	/// so the UI can wake without input.
 	pub fn preload_wake(&self, now: Instant) -> Option<Duration> {
 		let conversation = self
 			.preload
 			.conversations
 			.remaining(CONVERSATION_DWELL, now);
-		let profile = self.preload.profiles.remaining(PROFILE_DWELL, now);
+		let profile = self
+			.preload
+			.profiles
+			.remaining(PROFILE_DWELL, now)
+			.into_iter()
+			.chain(self.preload.profiles.failed_remaining(now))
+			.min();
 		conversation.into_iter().chain(profile).min()
+	}
+	/// Time until a cooled-down docked profile may be retried automatically.
+	pub fn docked_profile_wake(&self, user: Id, now: Instant) -> Option<Duration> {
+		self.preload
+			.profiles
+			.failed_remaining_for((user, None), now)
 	}
 	fn can_preload(&self) -> bool {
 		!self.demo && self.auth == AuthState::Authenticated && self.gateway_connected
@@ -680,6 +715,14 @@ mod tests {
 		assert!(
 			state.preload_docked_profile(Id(2), now).is_none(),
 			"failed target cools down"
+		);
+		assert!(
+			state.docked_profile_wake(Id(2), now).is_some(),
+			"cooldown schedules a wake"
+		);
+		assert!(
+			state.preload_wake(now).is_some(),
+			"preload wake includes cooldown expiry"
 		);
 		assert!(
 			state.preload_docked_profile(Id(3), now).is_some(),

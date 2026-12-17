@@ -1009,15 +1009,17 @@ fn stage_backdrop_palette(pal: &Palette, may_show_through: bool) -> Color32 {
 		// An image or the desktop can be brighter than any theme token.
 		return Color32::WHITE;
 	}
+	// The stage sits on the painted chat surface, which may be brighter than the
+	// gradient stops behind that surface.
+	let mut brightest = pal.chat.to_opaque();
 	if let Some([top, bottom]) = pal.backdrop {
-		let [top, bottom] = [top.to_opaque(), bottom.to_opaque()];
-		return if luminance(top) >= luminance(bottom) {
-			top
-		} else {
-			bottom
-		};
+		for candidate in [top.to_opaque(), bottom.to_opaque()] {
+			if luminance(candidate) > luminance(brightest) {
+				brightest = candidate;
+			}
+		}
 	}
-	pal.chat.to_opaque()
+	brightest
 }
 /// Darken `chat` until the composite over `backdrop` reads with stage text,
 /// stopping early so dark themes keep their hue, then take 75% opacity.
@@ -2289,6 +2291,14 @@ mod tests {
 			}
 		}
 		assert!(checked_light && checked_dark, "both modes covered");
+		// A light chat over black gradient stops still judges the painted chat surface.
+		let mut mixed = opaque_surfaces(builtin_colors(false, Variant::Standard));
+		mixed.backdrop = Some([Color32::BLACK, Color32::BLACK]);
+		let backdrop = stage_backdrop_palette(&mixed, false);
+		let fill = stage_fill_for(mixed.chat.to_opaque(), backdrop);
+		let composite = backdrop.blend(fill);
+		assert!(contrast(STAGE_TEXT, composite) >= 4.5);
+		assert!(contrast(STAGE_MUTED, composite) >= 4.5);
 		// A dark chat that already passes keeps its hue untouched.
 		let dark = rgb(0x18181b);
 		assert_eq!(stage_fill_for(dark, dark).to_opaque(), dark);

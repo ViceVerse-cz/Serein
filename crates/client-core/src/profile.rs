@@ -1015,7 +1015,11 @@ impl State {
 			return;
 		}
 		if preload::is_preload(request) {
-			match self.preload.profiles.arrived(request, result.is_ok()) {
+			match self
+				.preload
+				.profiles
+				.arrived(request, result.is_ok(), Instant::now())
+			{
 				preload::Arrival::Adopted(own, fresh)
 					if self
 						.profile

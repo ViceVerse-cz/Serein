@@ -2847,9 +2847,11 @@ impl State {
 				Command::History {
 					channel, request, ..
 				} => {
-					if let preload::Arrival::Adopted(own, _) =
-						self.preload.conversations.arrived(request, false)
-					{
+					if let preload::Arrival::Adopted(own, _) = self.preload.conversations.arrived(
+						request,
+						false,
+						std::time::Instant::now(),
+					) {
 						self.command_rejected(Command::History {
 							channel,
 							before: None,
@@ -4018,7 +4020,11 @@ impl State {
 				mut messages,
 			} => {
 				if preload::is_preload(request) {
-					match self.preload.conversations.arrived(request, true) {
+					match self.preload.conversations.arrived(
+						request,
+						true,
+						std::time::Instant::now(),
+					) {
 						preload::Arrival::Adopted(own, _) => request = own,
 						preload::Arrival::Keep => return self.park_preloaded(channel, messages),
 						preload::Arrival::Drop => return,
@@ -4121,9 +4127,11 @@ impl State {
 			} => {
 				let mut adopted = false;
 				if preload::is_preload(request) {
-					let preload::Arrival::Adopted(own, _) =
-						self.preload.conversations.arrived(request, false)
-					else {
+					let preload::Arrival::Adopted(own, _) = self.preload.conversations.arrived(
+						request,
+						false,
+						std::time::Instant::now(),
+					) else {
 						return;
 					};
 					request = own;
