@@ -2939,12 +2939,24 @@ impl MessagingUi {
 						if self.server_list_hidden() {
 							self.home_button(ui, state, commands, on_banner);
 						}
-						self.server_menu.header(ui, state, guild, title, on_banner);
+						self.server_menu.header(
+							ui,
+							state,
+							guild,
+							title,
+							15.0 * f32::from(self.text_sizes.channels) / 100.0,
+							on_banner,
+						);
 						return;
 					}
 					ui.add(
 						egui::Label::new(
-							design::semibold(ui, title, 15.0).color(colors.text_strong),
+							design::semibold(
+								ui,
+								title,
+								15.0 * f32::from(self.text_sizes.channels) / 100.0,
+							)
+							.color(colors.text_strong),
 						)
 						.truncate()
 						.selectable(false),
@@ -3645,14 +3657,21 @@ impl MessagingUi {
 				if state.selected.is_some() && !selected_voice {
 					if self.search.open && !self.search.pins() {
 						ui.allocate_ui_with_layout(
-							egui::vec2(240.0_f32.min(ui.available_width() * 0.5).max(120.0), 28.0),
+							egui::vec2(
+								search::SEARCH_WIDTH
+									.min(ui.available_width() * 0.5)
+									.max(120.0),
+								28.0,
+							),
 							egui::Layout::left_to_right(egui::Align::Center),
 							|ui| self.search.header_input(ui, state, commands),
 						);
 					} else {
 						// Search pill.
-						let (pill, response) =
-							ui.allocate_exact_size(egui::vec2(144.0, 28.0), egui::Sense::click());
+						let (pill, response) = ui.allocate_exact_size(
+							egui::vec2(search::SEARCH_WIDTH, 28.0),
+							egui::Sense::click(),
+						);
 						let enabled = state.can_search();
 						response.widget_info(|| {
 							egui::WidgetInfo::labeled(
@@ -3843,11 +3862,12 @@ impl MessagingUi {
 							.filter(|_| dm)
 							.and_then(|channel| channel.recipients.first())
 							.is_some_and(|user| profiles::user_in_voice(state, user.id));
+					let name_size = 15.0 * f32::from(self.text_sizes.channels) / 100.0;
 					let name_height = ui
 						.painter()
 						.layout_no_wrap(
 							name.to_owned(),
-							egui::FontId::new(16.0, design::semibold_family(ui.ctx())),
+							egui::FontId::new(name_size, design::semibold_family(ui.ctx())),
 							colors.text_strong,
 						)
 						.size()
@@ -3878,7 +3898,7 @@ impl MessagingUi {
 						ui.spacing_mut().interact_size.y = 0.0;
 						ui.add(
 							egui::Label::new(
-								design::semibold(ui, name, 16.0).color(colors.text_strong),
+								design::semibold(ui, name, name_size).color(colors.text_strong),
 							)
 							.truncate(),
 						);

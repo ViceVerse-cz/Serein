@@ -5,7 +5,9 @@ use model::Id;
 
 /// Width of the results pane when the window is wide enough to keep the timeline readable.
 pub const PANE_WIDTH: f32 = 420.0;
-const FILTER_WIDTH: f32 = 444.0;
+/// Header search width in both its pill and active states.
+pub const SEARCH_WIDTH: f32 = 180.0;
+const FILTER_WIDTH: f32 = 444.0 * 0.9;
 #[path = "search_date_picker.rs"]
 mod date_picker;
 #[path = "search_filters.rs"]
@@ -242,7 +244,10 @@ impl SearchUi {
 				ui.horizontal_centered(|ui| {
 					ui.spacing_mut().item_spacing.x = 6.0;
 					let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, width: f32| {
-						let job = filters::highlight(ui, text.as_str(), width);
+						let mut job = filters::highlight(ui, text.as_str(), width);
+						for section in &mut job.sections {
+							section.format.font_id = egui::FontId::proportional(13.0);
+						}
 						ui.fonts_mut(|fonts| fonts.layout_job(job))
 					};
 					let output = egui::TextEdit::singleline(&mut self.query)
@@ -250,7 +255,7 @@ impl SearchUi {
 						.id_salt("conversation-search-query")
 						.char_limit(256)
 						.frame(egui::Frame::NONE)
-						.hint_text(RichText::new(hint).color(colors.muted))
+						.hint_text(RichText::new(hint).size(13.0).color(colors.muted))
 						.layouter(&mut layouter)
 						.desired_width((ui.available_width() - 28.0).max(30.0))
 						.show(ui);
