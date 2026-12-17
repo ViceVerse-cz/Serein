@@ -31,6 +31,7 @@ members = [
 	"plugins/reply-ping-rules",
 	"plugins/copy-user-profile-url",
 	"plugins/loaded-pronouns",
+	"plugins/show-roles-in-chat",
 ]
 resolver = "3"
 
