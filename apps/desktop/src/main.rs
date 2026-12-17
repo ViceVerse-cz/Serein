@@ -3482,7 +3482,9 @@ impl Desktop {
 			self.tray_setting.failed = !accepted && !self.fixture_only && !self.state.demo;
 			self.cache_pending += usize::from(accepted);
 		}
-		if self.tray_error.is_some() {
+		// The Dock can reopen a closed window even without a menu bar item.
+		let hide_menu_bar_item = cfg!(target_os = "macos") && !self.tray_setting.enabled;
+		if hide_menu_bar_item || self.tray_error.is_some() {
 			self.tray = None;
 		} else if self.tray.is_none() {
 			let wake = ctx.clone();
@@ -3556,7 +3558,6 @@ impl Desktop {
 		if self.tray_window.hidden && !self.background_available() {
 			self.tray_window.show(ctx);
 		}
-		// The icon remains registered independently of minimize-on-close.
 		self.messaging.tray_status = self
 			.tray_error
 			.unwrap_or_else(|| self.tray_setting.status());
