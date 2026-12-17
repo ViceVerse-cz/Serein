@@ -28,6 +28,7 @@ members = [
 	"plugins/repo-cards",
 	"plugins/activity-rotator",
 	"plugins/manual-message-splitter",
+	"plugins/reply-ping-rules",
 ]
 resolver = "3"
 

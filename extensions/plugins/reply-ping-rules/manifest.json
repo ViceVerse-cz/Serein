@@ -1,0 +1,47 @@
+{
+  "api_version": 1,
+  "id": "reply-ping-rules",
+  "name": "Reply Ping Rules",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors; Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/feat/backend-expansion/extensions/plugins/reply-ping-rules",
+  "kind": "plugin",
+  "capabilities": [
+    "selected_message",
+    "message_send",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "prepare",
+      "label": "Reply using ping rules",
+      "surface": "message"
+    },
+    {
+      "id": "open",
+      "label": "Open reply ping rules",
+      "surface": "panel"
+    },
+    {
+      "id": "save",
+      "label": "Save ping rules",
+      "surface": "panel"
+    },
+    {
+      "id": "propose",
+      "label": "Propose rule-based reply",
+      "surface": "panel"
+    },
+    {
+      "id": "cancel",
+      "label": "Cancel prepared reply",
+      "surface": "panel"
+    },
+    {
+      "id": "clear",
+      "label": "Clear rules and reply",
+      "surface": "panel"
+    }
+  ]
+}

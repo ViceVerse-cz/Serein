@@ -313,6 +313,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "reply-ping-rules"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "serein-extension-sdk",
+]
+
+[[package]]
 name = "repo-cards"
 version = "1.0.0"
 dependencies = [
