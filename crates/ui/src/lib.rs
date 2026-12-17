@@ -2939,12 +2939,24 @@ impl MessagingUi {
 						if self.server_list_hidden() {
 							self.home_button(ui, state, commands, on_banner);
 						}
-						self.server_menu.header(ui, state, guild, title, on_banner);
+						self.server_menu.header(
+							ui,
+							state,
+							guild,
+							title,
+							15.0 * f32::from(self.text_sizes.channels) / 100.0,
+							on_banner,
+						);
 						return;
 					}
 					ui.add(
 						egui::Label::new(
-							design::semibold(ui, title, 15.0).color(colors.text_strong),
+							design::semibold(
+								ui,
+								title,
+								15.0 * f32::from(self.text_sizes.channels) / 100.0,
+							)
+							.color(colors.text_strong),
 						)
 						.truncate()
 						.selectable(false),
@@ -3645,20 +3657,27 @@ impl MessagingUi {
 				if state.selected.is_some() && !selected_voice {
 					if self.search.open && !self.search.pins() {
 						ui.allocate_ui_with_layout(
-							egui::vec2(240.0_f32.min(ui.available_width() * 0.5).max(120.0), 28.0),
+							egui::vec2(
+								search::SEARCH_WIDTH
+									.min(ui.available_width() * 0.5)
+									.max(120.0),
+								28.0,
+							),
 							egui::Layout::left_to_right(egui::Align::Center),
 							|ui| self.search.header_input(ui, state, commands),
 						);
 					} else {
 						// Search pill.
-						let (pill, response) =
-							ui.allocate_exact_size(egui::vec2(144.0, 28.0), egui::Sense::click());
+						let (pill, response) = ui.allocate_exact_size(
+							egui::vec2(search::SEARCH_WIDTH, 28.0),
+							egui::Sense::click(),
+						);
 						let enabled = state.can_search();
 						response.widget_info(|| {
 							egui::WidgetInfo::labeled(
 								egui::Role::Button,
 								enabled,
-								language.text("search"),
+								search::scope_hint(state),
 							)
 						});
 						ui.painter().rect_filled(pill, 6, colors.raised);
@@ -3667,13 +3686,25 @@ impl MessagingUi {
 						} else {
 							colors.muted.gamma_multiply(0.5)
 						};
-						ui.painter().text(
-							pill.left_center() + egui::vec2(10.0, 0.0),
-							egui::Align2::LEFT_CENTER,
-							language.text("search"),
-							egui::FontId::proportional(13.0),
-							pill_text,
-						);
+						{
+							let label = search::scope_hint(state);
+							let max_width = (pill.width() - 44.0).max(1.0);
+							let origin = pill.left_center() + egui::vec2(10.0, 0.0);
+							// Measure against the pill's actual width so the hint elides
+							// with an ellipsis instead of being cut by a clip or a cap.
+							let mut job = egui::text::LayoutJob::simple_singleline(
+								label,
+								egui::FontId::proportional(13.0),
+								pill_text,
+							);
+							job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
+							let galley = ui.painter().layout_job(job);
+							ui.painter().galley(
+								origin - egui::vec2(0.0, galley.size().y / 2.0),
+								galley,
+								pill_text,
+							);
+						}
 						icons::paint(
 							ui.painter(),
 							icons::Icon::Search,
@@ -3843,11 +3874,12 @@ impl MessagingUi {
 							.filter(|_| dm)
 							.and_then(|channel| channel.recipients.first())
 							.is_some_and(|user| profiles::user_in_voice(state, user.id));
+					let name_size = 15.0 * f32::from(self.text_sizes.channels) / 100.0;
 					let name_height = ui
 						.painter()
 						.layout_no_wrap(
 							name.to_owned(),
-							egui::FontId::new(16.0, design::semibold_family(ui.ctx())),
+							egui::FontId::new(name_size, design::semibold_family(ui.ctx())),
 							colors.text_strong,
 						)
 						.size()
@@ -3878,7 +3910,7 @@ impl MessagingUi {
 						ui.spacing_mut().interact_size.y = 0.0;
 						ui.add(
 							egui::Label::new(
-								design::semibold(ui, name, 16.0).color(colors.text_strong),
+								design::semibold(ui, name, name_size).color(colors.text_strong),
 							)
 							.truncate(),
 						);
