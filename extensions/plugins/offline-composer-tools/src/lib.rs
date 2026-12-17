@@ -12,6 +12,8 @@ use url::Url;
 const TRACKING_KEYS: &[&str] = &[
 	"fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "ref_src", "spm", "scm",
 ];
+const MAX_REPEAT_BYTES: usize = serein_extension_sdk::MAX_IO_BYTES / 8;
+const MAX_REPEAT_COUNT: usize = 4096;
 
 fn handle(input: Invocation) -> Output {
 	if input.action == "character-count" {
@@ -472,7 +474,16 @@ fn format_number(value: f64) -> Option<String> {
 }
 
 fn transform_text(draft: &str) -> String {
-	for command in ["/mock", "/reverse", "/morse", "/wordcount", "/sentences"] {
+	for command in [
+		"/mock",
+		"/reverse",
+		"/morse",
+		"/wordcount",
+		"/sentences",
+		"/upper",
+		"/lower",
+		"/repeat",
+	] {
 		let Some(body) = command_body(draft, command) else {
 			continue;
 		};
@@ -482,6 +493,9 @@ fn transform_text(draft: &str) -> String {
 			"/morse" => morse(body),
 			"/wordcount" => word_count(body).to_string(),
 			"/sentences" => sentence_case(body),
+			"/upper" => body.to_uppercase(),
+			"/lower" => body.to_lowercase(),
+			"/repeat" => repeat_text(body).unwrap_or_else(|| draft.to_owned()),
 			_ => unreachable!(),
 		};
 	}
@@ -539,6 +553,23 @@ fn sentence_case(text: &str) -> String {
 		}
 	}
 	output
+}
+
+fn repeat_text(input: &str) -> Option<String> {
+	let split = input
+		.char_indices()
+		.find(|(_, character)| character.is_whitespace())
+		.map(|(index, _)| index)?;
+	let count = input[..split].parse::<usize>().ok()?;
+	let text = input[split..].trim_start_matches(char::is_whitespace);
+	if count > MAX_REPEAT_COUNT {
+		return None;
+	}
+	let output_len = text.len().checked_mul(count)?;
+	if text.is_empty() || output_len > MAX_REPEAT_BYTES {
+		return None;
+	}
+	Some(text.repeat(count))
 }
 
 fn mock(text: &str) -> String {
@@ -803,5 +834,15 @@ mod tests {
 			output.panel.as_slice(),
 			[Element::Heading { .. }, Element::Text { .. }]
 		));
+	}
+
+	#[test]
+	fn repeat_command_bounds_count_and_output_bytes() {
+		assert_eq!(transform_text("/repeat 3 ha"), "hahaha");
+		assert_eq!(transform_text("/repeat 3"), "/repeat 3");
+		let over_count = format!("/repeat {} x", MAX_REPEAT_COUNT + 1);
+		assert_eq!(transform_text(&over_count), over_count);
+		let oversized = format!("2 {}", "x".repeat(MAX_REPEAT_BYTES / 2 + 1));
+		assert!(repeat_text(&oversized).is_none());
 	}
 }

@@ -64,6 +64,7 @@ scheduled-tick support; older hosts reject the capabilities.
 | --- | --- | --- |
 | Composer `@time` suggestions | **BetterTimeMention** (`equicordplugins/betterTimeMention`) | The native timestamp dialog remains available. Signed duration expressions (seconds through weeks, capped at ten years) produce relative timestamps; UTC/GMT fixed-offset wall times produce the next occurrence. The shortcut is replaced only in the unchanged draft. IANA zones and daylight-saving transitions are not inferred. |
 | `/sentences` in Offline Composer Tools | **WriteUpperCase** (`equicordplugins/writeUpperCase`) | A user-invoked composer transform capitalizes sentence starts while preserving whitespace and the upstream `http`, `https` and `ok` exclusions. The upstream automatic pre-send hook is intentionally not reproduced. |
+| Offline Composer Tools text transforms | **MoreCommands** (`equicordplugins/moreCommands`) | User-invoked `/upper`, `/lower` and `/repeat <count> <text>` adapt the offline text transformations; `/reverse` is also covered. Repetition is capped at 4096 copies and one eighth of the SDK I/O byte limit. |
 
 ## Not ported, and why
 
