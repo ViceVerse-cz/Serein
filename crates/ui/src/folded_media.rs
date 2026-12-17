@@ -21,6 +21,8 @@ pub(crate) enum Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Item {
 	Embed(u64),
+	/// Media a component links to, by its address.
+	Component(u64),
 	Attachment(Id),
 }
 
@@ -30,6 +32,9 @@ impl Item {
 		let mut hasher = std::collections::hash_map::DefaultHasher::new();
 		(position, group).hash(&mut hasher);
 		Self::Embed(hasher.finish())
+	}
+	pub(crate) fn component(url: &str) -> Self {
+		Self::Component(egui::Id::unique(url).value())
 	}
 }
 
