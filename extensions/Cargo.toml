@@ -30,6 +30,7 @@ members = [
 	"plugins/manual-message-splitter",
 	"plugins/reply-ping-rules",
 	"plugins/copy-user-profile-url",
+	"plugins/loaded-pronouns",
 ]
 resolver = "3"
 

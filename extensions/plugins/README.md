@@ -117,6 +117,7 @@ Small, explicitly invoked adaptations from the `equicordplugins` tree:
 | --- | --- | --- |
 | **Copy User Mention** — CopyUserMention | `context_menus`, `clipboard_write` | Adds a user context-menu action to propose copying `<@user_id>`; host Apply is required and clipboard contents remain unreadable. |
 | **Copy User Profile URL** — CopyUserURLs | `context_menus`, `clipboard_write` | Adds a user context-menu action to propose copying a fixed Discord profile URL; host Apply is required, with no profile fetch or clipboard read. |
+| **Loaded Pronouns** — UserMessagesPronouns | `selected_message`, `member_details` | Displays the selected author's pronouns from an already-loaded guild member profile when the channel and guild match. It does not decorate messages, request profiles or use a third-party service. |
 | **Manual Message Splitter** — SplitLargeMessages | `composer`, `clipboard_write` | Divides an explicitly selected draft into at most 15 parts (each at most 2,000 UTF-16 code units and 4,096 UTF-8 bytes) and proposes copying one part at a time. The user pastes and sends each part manually; no message is sent or draft text persisted. |
 | **Reply Ping Rules** — NoReplyMention | `selected_message`, `message_send`, `storage` | Requires the Preview `SendReply` action. Saves up to 64 exact user IDs and proposes a single reply with the matching author-mention setting. The host requires Apply; rules do not intercept ordinary replies and cannot match roles. |
 
@@ -125,6 +126,7 @@ Build and package from `extensions/`:
 ```sh
 python pack.py plugins/copy-user-mention/manifest.json target/wasm32-unknown-unknown/release/copy_user_mention.wasm plugins/packages/copy-user-mention.serein-extension --license licenses/Equicord-GPL-3.0.txt
 python pack.py plugins/copy-user-profile-url/manifest.json target/wasm32-unknown-unknown/release/copy_user_profile_url.wasm plugins/packages/copy-user-profile-url.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/loaded-pronouns/manifest.json target/wasm32-unknown-unknown/release/loaded_pronouns.wasm plugins/packages/loaded-pronouns.serein-extension --license licenses/Equicord-GPL-3.0.txt
 python pack.py plugins/manual-message-splitter/manifest.json target/wasm32-unknown-unknown/release/manual_message_splitter.wasm plugins/packages/manual-message-splitter.serein-extension --license licenses/Equicord-GPL-3.0.txt
 python pack.py plugins/reply-ping-rules/manifest.json target/wasm32-unknown-unknown/release/reply_ping_rules.wasm plugins/packages/reply-ping-rules.serein-extension --license licenses/Equicord-GPL-3.0.txt
 ```

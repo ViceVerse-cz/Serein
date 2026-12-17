@@ -226,6 +226,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
+name = "loaded-pronouns"
+version = "1.0.0"
+dependencies = [
+ "serde_json",
+ "serein-extension-sdk",
+]
+
+[[package]]
 name = "local-system-messages"
 version = "1.0.0"
 dependencies = [
