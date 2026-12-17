@@ -14357,22 +14357,22 @@ mod tests {
 			"the identical item stays folded: {labels:?}"
 		);
 		// A linked emoji's artwork waits for its row too, then draws as the emoji.
-		let link = "https://cdn.discordapp.com/emojis/456.png";
+		let link = "https://cdn.discordapp.com/emojis/456.png?size=128";
 		message.components.clear();
-		message.content = link.into();
+		message.content = format!("[wave]({link})");
 		message.embeds = vec![model::Embed {
 			kind: "image".into(),
 			url: Some(link.into()),
 			thumbnail: Some(external("emoji.png")),
 			..Default::default()
 		}];
-		state.timeline.insert(message, true, false).unwrap();
+		state.timeline.insert(message.clone(), true, false).unwrap();
 		state.revision += 1;
 		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
 		let (labels, last) = render(&mut view, &mut state, Vec::new());
 		requests.extend(last);
 		assert!(
-			requests.iter().all(|key| !key.starts_with("media:")),
+			requests.iter().all(|key| !key.contains("456")),
 			"a folded emoji link must not load: {requests:?}"
 		);
 		let open = labels
@@ -14389,6 +14389,9 @@ mod tests {
 			requests.iter().any(|key| key.contains("/emojis/456")),
 			"{requests:?}"
 		);
+		// That opening is the emoji's own: a sticker link beside the same embed stays folded.
+		message.content = "https://cdn.discordapp.com/stickers/789.png".into();
+		assert!(crate::embeds::message_sticker(&ctx, &message).is_none());
 	}
 }
 
