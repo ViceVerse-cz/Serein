@@ -626,6 +626,9 @@ impl Menu {
 								.unwrap_or(state.interactions.autocomplete.selected)
 								.min(count - 1);
 							let delta = std::mem::replace(&mut self.autocomplete_move, 0);
+							if delta != 0 {
+								self.follow = true;
+							}
 							self.autocomplete_selected =
 								Some((current as i32 + delta).clamp(0, count as i32 - 1) as usize);
 						}
@@ -653,7 +656,7 @@ impl Menu {
 											egui::Stroke::new(1.0, colors.border),
 											egui::StrokeKind::Inside,
 										);
-										if self.follow {
+										if std::mem::take(&mut self.follow) {
 											response.scroll_to_me(None);
 										}
 									}
