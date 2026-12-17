@@ -1045,6 +1045,23 @@ impl Bridge {
 							self.apply_theme(ctx);
 						}
 					}
+					// A scheduled tick may rotate its contributed activity; the
+					// activity-sharing preference still gates publication.
+					if !self.disabled.contains(&id)
+						&& let Some(update) = &output.rich_presence
+						&& let Some(installed) = self
+							.installed
+							.iter_mut()
+							.find(|entry| entry.manifest.id == id)
+					{
+						self.rich_presence_changed = true;
+						installed.rich_presence = match update {
+							extensions::RichPresenceUpdate::Set { presence } => {
+								Some(presence.clone())
+							}
+							extensions::RichPresenceUpdate::Clear => None,
+						};
+					}
 				}
 				Ok(Event::Invoked { id, mut output }) => {
 					if let Some((requested, invocation, context)) =
@@ -2807,6 +2824,7 @@ mod tests {
 				Capability::ChannelDirectory,
 				Capability::MessageSend,
 			],
+			origins: Vec::new(),
 			actions: vec![
 				extensions::Action {
 					id: "activate".into(),
@@ -2931,6 +2949,7 @@ mod tests {
 			source: "https://example.org/source".into(),
 			kind: extensions::ExtensionKind::Plugin,
 			capabilities: vec![Capability::InterfaceUi, Capability::StartScreen],
+			origins: Vec::new(),
 			actions: vec![
 				extensions::Action {
 					id: "activate".into(),

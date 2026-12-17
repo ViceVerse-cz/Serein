@@ -99,11 +99,18 @@ common optional fields above may instead be serialized as `null`.
 | `menu_target` | `Option<MenuTarget>` / object tagged by `kind` or absent | For `user`, `channel`, `server` and `role` actions only, and always present for them: `{"kind":"user","user_id","guild_id"?,"channel_id"?}`, `{"kind":"channel","channel_id","guild_id"?}`, `{"kind":"server","guild_id"}` or `{"kind":"role","guild_id","role_id","user_id"?,"name","color"}`. Role actions appear when a role in a member's profile is right-clicked; `user_id` is that member, and `name` and `color` (`0xRRGGBB`, `0` for none) are what its chip shows. Requires `context_menus`. Other targets carry IDs only; read details through your other grants. Available through `MenuInvocation`. | `match &input.menu_target { Some(MenuTarget::User { user_id, .. }) => …, _ => … }` |
 | `hook` | `Option<Hook>` / string or absent | Preview. `"draft"` on calls to the `draft` action after the draft pauses, together with the current `composer` text; absent on ordinary actions. Requires `composer` and `composer_status`. Available through `HookInvocation`. | `input.hook == Some(Hook::Draft)` |
 | `tick_ms` | `Option<u64>` / integer or absent | Elapsed milliseconds since this plugin was enabled for the session. Present only on preview `tick` calls through `TickInvocation`. | `input.tick_ms` |
+| `fetches` | `Option<Vec<FetchResult>>` / array or absent | Preview. Bounded results of the fetch requests this action already made, in order: `url`, `status` (0 means the request failed; read `error`), `content_type`, `body` (48 KiB text-like cap, `truncated` set when cut), `error`. Requires `network`; delivered only to user-invoked `message`, `composer`, `panel` and context-menu actions. Available through `FetchInvocation`. | `input.fetches.as_deref().and_then(\|results\| results.first())` |
 
 A tick is completion-paced with a 250 ms minimum delay and runs only when the shared
 extension worker is idle. It receives the flattened base invocation plus `tick_ms`;
 granted storage may be read, but values, message/composer context and app snapshots are
 absent. Scheduling pauses after an invocation error until disable/re-enable.
+
+Two capabilities can declare a tick action. With `appearance` the tick may
+return only an `appearance` overlay. With `scheduled` (Preview) it may instead
+return `storage`, `rich_presence` or both — rotating a contributed activity,
+for example — while panels, proposals and fetches stay reserved for
+user-invoked actions. A plugin may declare both capabilities.
 
 ### HostInfo: discover supported names
 

@@ -1435,6 +1435,7 @@ mod tests {
 			source: "https://example.org/source".into(),
 			kind: ExtensionKind::Plugin,
 			capabilities,
+			origins: Vec::new(),
 			actions: vec![Action {
 				id: "show".into(),
 				label: "Show".into(),

@@ -38,6 +38,8 @@ mod message_action;
 pub use message_action::*;
 mod interface_tweaks;
 pub use interface_tweaks::*;
+mod network;
+pub use network::*;
 mod interface_ui;
 pub use interface_ui::*;
 mod start_screen;

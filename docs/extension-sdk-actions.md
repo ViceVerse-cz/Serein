@@ -81,6 +81,7 @@ The Rust paths below are relative to `AppOutput`. When using the original
 | `image_sharing` / `output.image_sharing` | Boolean, default `false`; `image_sharing` is required for `true`. | Legacy compatibility field, validated only for an `activation` action with the grant. It no longer changes host behavior: emoji/sticker image fallback is built in. |
 | `effects` / `effects` | Array containing at most one `HostEffect`; its capability is checked separately. | The native result describes the action. It runs only after its **Apply** button is clicked and current access is rechecked. |
 | `background_effects` / `BackgroundEffectsOutput.background_effects` | Array containing at most one `HostEffect::AppAction`; `background_effects` grant plus the action's own capability. | Only `message_event` and `app_event` results. The action must be `set_server_notifications`, `set_channel_mute`, `set_channel_notifications`, `set_guild_hide_muted` or `set_conversation_muted`; the host applies it on the next frame without an Apply button, rechecks the grant and current access, and drops it if the account or conversation changed. A change that leaves the known setting as it is (including muting an already muted channel or conversation) is skipped, so restating a setting on every event sends no request. At most 16 changes wait at once; more are dropped. A rejected or dropped change is reported in the extension status line. |
+| `fetch` / `FetchOutput.fetch` | Optional `FetchRequest` `{"url": String}`; `network` grant and a URL on an origin the manifest's `origins` list declared. | Preview. Only a user-invoked `message`, `composer`, `panel` or context-menu result may carry it, and the round carrying it may carry nothing else. The host performs one hardened HTTPS GET (15-second timeout, 48 KiB text-like body cap, no redirects, no credentials, DNS-pinned public hosts) and re-invokes the same action with the bounded result appended to `fetches`; at most two fetches chain per action. See [Fetch from a declared origin (Preview)](#fetch-from-a-declared-origin-preview). |
 
 `single_open_folder` (Preview) closes the other expanded server folders when toggling
 a folder leaves several open. It does not change how folders are displayed or open
@@ -690,6 +691,44 @@ rejected. Use a foreground `message`, `composer` or `panel` action; read grants
 such as `selected_message` remain separate. A result may contain only this one
 proposal and cannot also replace the draft. **Preview SDK — PR #937, not yet
 released; older hosts reject the capability and nested action.**
+
+### Fetch from a declared origin (Preview)
+
+A plugin with the separate `network` grant can read from the web through the
+host, never through its own connection. The manifest declares up to eight
+`https://host` origins; the user grants the capability with that exact list
+shown, and every fetch URL must be on one of those origins.
+
+A user-invoked action asks for one read by returning only a fetch request:
+
+```json
+{"fetch":{"url":"https://api.github.com/repos/ViceVerse-cz/Serein"}}
+```
+
+The host validates the URL (absolute HTTPS, host, no credentials, no
+non-default port, at most 2,048 UTF-8 bytes, origin in the manifest list),
+performs one hardened GET — 15-second timeout, DNS-pinned public hosts, no
+proxy, no redirects, no cookies or Discord credentials, `identity` encoding,
+`User-Agent: Serein-Extension/<plugin id>` — and re-invokes the same action
+with the bounded result appended to its input:
+
+```json
+{"action":"show","fetches":[{"url":"https://api.github.com/repos/ViceVerse-cz/Serein","status":200,"content_type":"application/json","body":"{\"full_name\":\"ViceVerse-cz/Serein\",...}","truncated":false}]}
+```
+
+The final round, without `fetch`, renders normally (a panel, a draft
+replacement or one proposal). At most two fetches chain per action; the round
+that asks for a fetch cannot also change anything. Bodies are delivered only
+for text-like content (`text/*`, `application/json`, `application/xml`,
+`+json`, `+xml`) and are cut at 48 KiB with `truncated` set. A transport
+failure is a result with `status: 0` and an `error` string, not a failed
+invocation, so the plugin can show what went wrong.
+
+Activation, message-event, app-event, draft-hook and tick handlers never
+fetch: they run without a click. Reading the selected message or composer
+text remains a separate grant. Sensitive text included in a URL is shared
+with that site once the plugin is enabled with this grant. **Preview SDK —
+not yet released; older hosts reject the capability.**
 
 ### All 18 AppView values
 

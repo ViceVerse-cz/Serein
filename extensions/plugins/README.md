@@ -56,6 +56,56 @@ python pack.py plugins/view-raw-message/manifest.json target/wasm32-unknown-unkn
 python pack.py plugins/external-search-tools/manifest.json target/wasm32-unknown-unknown/release/external_search_tools.wasm plugins/packages/external-search-tools.serein-extension --license licenses/Equicord-GPL-3.0.txt
 ```
 
+## EquicordPlus-derived ports
+
+Independent Rust adaptations of the user plugins from
+[Chaython/EquicordPlus](https://github.com/Chaython/EquicordPlus) at commit
+`81419e965380b30c5345c79097a1d9d7d2cbdad5`, following the same least-privilege,
+Apply-reviewed rules as the ports above. Upstream Vencord/EquicordPlus GPL notices are
+retained in each source. See each plugin README for exact behavior, limits and the
+upstream file it ports.
+
+| Package / upstream plugin | Grants | Behavior |
+| --- | --- | --- |
+| **Raw Mic** — BetterMic | `audio_settings`, `storage` | Proposes disabling echo cancellation, noise suppression and automatic gain for microphone capture; one reviewed audio settings proposal per click. |
+| **Hardened Messages** — HardenedDiscord | `composer`, `selected_message`, `message_manage`, `interface_tweaks`, `storage`, `app_context` | Strips invisible zero-width tracking characters from drafts and your own messages; toggles the `silent_typing` host tweak. |
+| **DM Retention** — AutoDeleteDMs | `message_events`, `message_manage`, `app_context`, `timeline`, `storage` | Tracks messages you send in the open conversation and proposes deleting them one reviewed deletion at a time once past the retention age. |
+| **Message Cleaner** — MessageCleaner | `timeline`, `message_manage`, `app_context`, `storage` | Lists loaded messages of the selected conversation with own/age/skip filters and proposes deleting the oldest match. |
+| **Voice Follow** — FollowUser (vc-followUser) | `context_menus`, `voice_state`, `voice_connect`, `app_events`, `app_context`, `storage` | Follows a member from their user context menu, shows their current voice channel and proposes joining it. |
+| **User Watchlist** — NotifyUserChanges (vc-notifyUserChanges) | `context_menus`, `app_events`, `data_events`, `voice_state`, `presence`, `storage` | Watches members from their user context menu and records their voice-channel and status changes into a bounded local log. |
+| **System Message Previews** — SpoofSystemV2 | `local_messages`, `storage` | Composes system-style wording (boost, Clyde, join, pin, call, system, purchase, AutoMod) and adds it as a dismissible local-only preview. |
+| **Call Diagnostics** — BetterScreenshare | `voice_state`, `camera_control`, `media_control`, `audio_settings` | Shows the call phase, your camera/share state and the participant roster, and proposes camera, screen-share and device-refresh operations. |
+| **Server Mute Watch** — AutoUnmute | `app_events`, `voice_state`, `app_context`, `storage` | Watches your own server mute/deafen flags from the voice roster and records changes; removal stays with the server's own controls. |
+| **Stream Preview Plus** — WebcamZoom | `interface_tweaks`, `storage` | Switches the host's doubled stream-preview size on or off while enabled. |
+| **Repo Cards** — GitHubRepos | `selected_message`, `network` | Preview `network` capability: fetches a public repository card for a github.com link in the selected message, and lists a username's newest repositories, through host-mediated GETs on the declared `https://api.github.com` origin. |
+| **Activity Rotator** — status-rotation family | `scheduled`, `storage`, `rich_presence` | Preview `scheduled` capability: a self-throttling tick rotates the plugin's contributed custom activity through a saved list while enabled. |
+
+Eight further EquicordPlus user plugins (FakeMuteDeafenCamera, TokenLoginManager,
+PasswordManager, BigFileUpload, SendToAllDMs, AllConnectionsEnabled, IgnoreTerms and
+ServerMutualFriends) have no SDK equivalent: they need client-side voice-state spoofing,
+credential storage, third-party uploads, mass DMing, modal patching or mutual-friend
+counts that the Serein consent model deliberately withholds — the preview `network`
+capability is GET reads on user-declared origins only, so uploads and bulk
+credential-protected REST stay out. The complete analysis is in
+`equicordplus-ports.md`.
+
+Packaging is the same as above, with the GPL text embedded:
+
+```sh
+python pack.py plugins/raw-mic/manifest.json target/wasm32-unknown-unknown/release/raw_mic.wasm plugins/packages/raw-mic.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/hardened-messages/manifest.json target/wasm32-unknown-unknown/release/hardened_messages.wasm plugins/packages/hardened-messages.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/dm-retention/manifest.json target/wasm32-unknown-unknown/release/dm_retention.wasm plugins/packages/dm-retention.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/message-cleaner/manifest.json target/wasm32-unknown-unknown/release/message_cleaner.wasm plugins/packages/message-cleaner.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/voice-follow/manifest.json target/wasm32-unknown-unknown/release/voice_follow.wasm plugins/packages/voice-follow.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/user-watchlist/manifest.json target/wasm32-unknown-unknown/release/user_watchlist.wasm plugins/packages/user-watchlist.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/local-system-messages/manifest.json target/wasm32-unknown-unknown/release/local_system_messages.wasm plugins/packages/local-system-messages.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/call-diagnostics/manifest.json target/wasm32-unknown-unknown/release/call_diagnostics.wasm plugins/packages/call-diagnostics.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/server-mute-watch/manifest.json target/wasm32-unknown-unknown/release/server_mute_watch.wasm plugins/packages/server-mute-watch.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/stream-preview-plus/manifest.json target/wasm32-unknown-unknown/release/stream_preview_plus.wasm plugins/packages/stream-preview-plus.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/repo-cards/manifest.json target/wasm32-unknown-unknown/release/repo_cards.wasm plugins/packages/repo-cards.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/activity-rotator/manifest.json target/wasm32-unknown-unknown/release/activity_rotator.wasm plugins/packages/activity-rotator.serein-extension --license licenses/Equicord-GPL-3.0.txt
+```
+
 ## Interface tweak plugins
 
 Each of these switches on one host-implemented `interface_tweaks` behavior while enabled

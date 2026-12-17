@@ -21,6 +21,9 @@ pub struct ManifestWithActions<A> {
 	pub kind: ExtensionKind,
 	#[serde(default)]
 	pub capabilities: Vec<Capability>,
+	/// `https://host` origins the `network` capability may read from.
+	#[serde(default)]
+	pub origins: Vec<String>,
 	#[serde(default)]
 	pub actions: Vec<A>,
 }
@@ -104,6 +107,12 @@ pub enum Capability {
 	MessageAlternatives,
 	/// Show short status text beside the composer in response to draft changes.
 	ComposerStatus,
+	/// Read from the websites the manifest declares, through host-mediated
+	/// HTTPS fetches the user granted. GET reads only; no credentials.
+	Network,
+	/// Run a periodic tick that may rotate appearance, saved data and a
+	/// contributed custom activity while the plugin stays enabled.
+	Scheduled,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

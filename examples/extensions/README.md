@@ -142,7 +142,7 @@ as `con` and `nul` are reserved. Themes declare no actions or capabilities.
 | `activation` | Enable or account load | Each returned feature needs its own grant; used to restore appearance or enable activation features. |
 | `message_event` | Accepted live message change | `message_events`; receives one typed event. |
 | `app_event` | Supported app change | `app_events`; receives the reason and separately granted snapshots. |
-| `tick` | Host schedule while enabled and signed in | `appearance`; receives `tick_ms` through `TickInvocation`. |
+| `tick` | Host schedule while enabled and signed in | `appearance` or `scheduled`; receives `tick_ms` through `TickInvocation`. |
 
 At most one action of **each** automatic surface is allowed: `activation`,
 `message_event`, `app_event` and `tick`. A capability alone does not register a handler;
@@ -159,6 +159,12 @@ The host accepts only `appearance` output, eases colors between accepted results
 and pauses the schedule after an error until the plugin is disabled and re-enabled.
 There is no render callback, persistent Wasm instance, message/composer context, or
 guaranteed timer precision. See [RGB Cycle](rgb-cycle/src/lib.rs) for a complete handler.
+
+With the separate preview `scheduled` capability instead of `appearance`, a tick may
+return `storage`, `rich_presence` or both — rotating a contributed activity, for
+example — while appearance animation stays off. Panels, proposals and fetches stay
+reserved for user-invoked actions; self-throttle using `tick_ms` so an idle
+rotation does not spin every 250 ms.
 
 ### Generate and check a typed manifest
 
@@ -182,6 +188,7 @@ fn main() -> Result<(), serde_json::Error> {
         source: "https://example.org/hello-context".into(),
         kind: ExtensionKind::Plugin,
         capabilities: vec![Capability::AppContext],
+        origins: Vec::new(),
         actions: vec![Action {
             id: "show".into(),
             label: "Show current channel".into(),

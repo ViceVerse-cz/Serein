@@ -13,6 +13,18 @@ members = [
 	"plugins/copy-emoji-markdown",
 	"plugins/anonymise-file-names",
 	"plugins/reverse-image-search",
+	"plugins/raw-mic",
+	"plugins/hardened-messages",
+	"plugins/dm-retention",
+	"plugins/message-cleaner",
+	"plugins/voice-follow",
+	"plugins/user-watchlist",
+	"plugins/local-system-messages",
+	"plugins/call-diagnostics",
+	"plugins/server-mute-watch",
+	"plugins/stream-preview-plus",
+	"plugins/repo-cards",
+	"plugins/activity-rotator",
 ]
 resolver = "3"
 

@@ -66,6 +66,10 @@ pub enum InstallSource {
 	},
 }
 
+// One queued job carries a whole invocation, including its bounded fetch
+// results; the job is a single-copy queue message, so the size difference
+// between its variants does not matter here.
+#[allow(clippy::large_enum_variant)]
 pub enum Job {
 	EditTheme {
 		id: String,
@@ -947,7 +951,7 @@ fn run(root: &Path, job: Job, gate: &Gate) -> Result<Event, String> {
 			}
 			gate.check()?;
 			let mut output =
-				extensions::invoke(&stored.package, &invocation).map_err(|e| e.to_string())?;
+				invoke_with_fetches(&stored.package, &stored.grants, &mut invocation, &id, gate)?;
 			gate.check()?;
 			if output.rich_presence.is_some() && !stored.grants.contains(&Capability::RichPresence)
 			{
@@ -1294,6 +1298,7 @@ fn load(
 							source: "https://github.com/ViceVerse-cz/rustcord".into(),
 							kind,
 							capabilities: Vec::new(),
+							origins: Vec::new(),
 							actions: Vec::new(),
 						},
 						theme: None,
@@ -1733,6 +1738,168 @@ fn digest(bytes: &[u8]) -> String {
 	format!("{:x}", Sha256::digest(bytes))
 }
 
+/// Runs one plugin action, performing up to [`extensions::MAX_FETCH_ROUNDS`]
+/// host-mediated fetch rounds it requests. Each round GETs one URL on an
+/// origin the manifest declared and the user granted, then re-invokes the
+/// action with the bounded result appended to its input. Fetches happen only
+/// here on the worker: Wasm never opens a connection, and requests carry no
+/// Discord credentials, cookies or tokens.
+fn invoke_with_fetches(
+	package: &Package,
+	grants: &[Capability],
+	invocation: &mut Invocation,
+	id: &str,
+	gate: &Gate,
+) -> Result<Output, String> {
+	for round in 0..=extensions::MAX_FETCH_ROUNDS {
+		gate.check()?;
+		let output = extensions::invoke(package, invocation).map_err(|e| e.to_string())?;
+		let Some(request) = output.fetch else {
+			return Ok(output);
+		};
+		// The contract already requires the URL's origin in the manifest; the
+		// recheck keeps a declared but ungranted capability off the network.
+		if !grants.contains(&Capability::Network) {
+			return Err("Network reads were not granted".into());
+		}
+		if round == extensions::MAX_FETCH_ROUNDS {
+			return Err("Plugin exceeded its fetch round budget".into());
+		}
+		let result = plugin_fetch(&request.url, id, gate)?;
+		invocation.fetches.get_or_insert_with(Vec::new).push(result);
+	}
+	unreachable!("a fetch request on the final round is rejected before it runs")
+}
+
+/// Performs one hardened HTTPS GET for a plugin: public host, pinned DNS,
+/// no proxy, no redirects, no credentials, identity encoding, a short timeout
+/// and a bounded text body. Transport failures become `status: 0` results the
+/// plugin can show, not failed invocations.
+fn plugin_fetch(url: &str, id: &str, gate: &Gate) -> Result<extensions::FetchResult, String> {
+	tokio::runtime::Builder::new_current_thread()
+		.enable_all()
+		.build()
+		.map_err(|_| "Extension network runtime unavailable")?
+		.block_on(async {
+			tokio::select! {
+				biased;
+				_ = gate.wake_cancel.notified() => Err("Extension operation cancelled".into()),
+				result = tokio::time::timeout(
+					Duration::from_secs(15),
+					fetch_https(url, id, gate),
+				) => match result {
+					Ok(inner) => inner,
+					Err(_) => Ok(extensions::FetchResult {
+						url: url.to_owned(),
+						status: 0,
+						content_type: String::new(),
+						body: String::new(),
+						truncated: false,
+						error: Some("Fetch timed out".into()),
+					}),
+				},
+			}
+		})
+}
+
+async fn fetch_https(url: &str, id: &str, gate: &Gate) -> Result<extensions::FetchResult, String> {
+	let url = url::Url::parse(url).map_err(|_| "Invalid fetch URL")?;
+	let host = url.host_str().ok_or("Invalid fetch host")?;
+	if url.scheme() != "https"
+		|| !url.username().is_empty()
+		|| url.password().is_some()
+		|| url.port_or_known_default() != Some(443)
+		|| !host.contains('.')
+	{
+		return Err("Plugin fetches require credential-free public HTTPS URLs".into());
+	}
+	let addresses: Vec<_> = tokio::net::lookup_host((host, 443))
+		.await
+		.map_err(|_| "Fetch DNS failed")?
+		.take(16)
+		.collect();
+	if addresses.is_empty() || addresses.iter().any(|address| !public_ip(address.ip())) {
+		return Err("Plugin fetches cannot access private networks".into());
+	}
+	// Pin the validated DNS result; no redirects are followed, so the client
+	// serves exactly this host. No cookie store: Discord credentials never ride
+	// along, and the plugin's identity is the only extra header.
+	let client = wreq::Client::builder()
+		.no_proxy()
+		.no_gzip()
+		.redirect(wreq::redirect::Policy::none())
+		.resolve_to_addrs(host.to_owned(), addresses.iter().copied())
+		.timeout(Duration::from_secs(15))
+		.build()
+		.map_err(|_| "Extension network runtime unavailable")?;
+	let response = client
+		.get(url.as_str())
+		.header(wreq::header::ACCEPT_ENCODING, "identity")
+		.header(wreq::header::USER_AGENT, format!("Serein-Extension/{id}"))
+		.send()
+		.await
+		.map_err(|_| "Plugin fetch failed")?;
+	let status = response.status().as_u16();
+	let content_type = response
+		.headers()
+		.get(wreq::header::CONTENT_TYPE)
+		.and_then(|value| value.to_str().ok())
+		.unwrap_or_default()
+		.split(';')
+		.next()
+		.unwrap_or_default()
+		.trim()
+		.chars()
+		.take(64)
+		.collect::<String>();
+	// Only text-like bodies cross into Wasm; anything else is binary noise.
+	let textual = content_type.starts_with("text/")
+		|| content_type == "application/json"
+		|| content_type == "application/xml"
+		|| content_type.ends_with("+json")
+		|| content_type.ends_with("+xml");
+	if response
+		.headers()
+		.get(wreq::header::CONTENT_ENCODING)
+		.is_some_and(|encoding| encoding != "identity")
+	{
+		return Ok(extensions::FetchResult {
+			url: url.to_string(),
+			status,
+			content_type,
+			body: String::new(),
+			truncated: false,
+			error: None,
+		});
+	}
+	let mut bytes = Vec::new();
+	if textual {
+		let mut body = std::pin::pin!(response.bytes_stream());
+		let cap = extensions::MAX_FETCH_BYTES;
+		while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+			.await
+			.transpose()
+			.map_err(|_| "Plugin fetch interrupted")?
+		{
+			gate.check()?;
+			if bytes.len() >= cap {
+				break;
+			}
+			let room = cap - bytes.len();
+			bytes.extend_from_slice(&chunk[..chunk.len().min(room)]);
+		}
+	}
+	let truncated = textual && bytes.len() == extensions::MAX_FETCH_BYTES;
+	Ok(extensions::FetchResult {
+		url: url.to_string(),
+		status,
+		content_type,
+		body: String::from_utf8_lossy(&bytes).into_owned(),
+		truncated,
+		error: None,
+	})
+}
+
 fn download(raw: &str, limit: usize, gate: &Gate, timeout: Duration) -> Result<Vec<u8>, String> {
 	tokio::runtime::Builder::new_current_thread()
 		.enable_all()
@@ -1904,6 +2071,7 @@ mod tests {
 				source: "https://github.com/ViceVerse-cz/rustcord".into(),
 				kind: ExtensionKind::Theme,
 				capabilities: Vec::new(),
+				origins: Vec::new(),
 				actions: Vec::new(),
 			},
 			theme: Some(Theme::default()),

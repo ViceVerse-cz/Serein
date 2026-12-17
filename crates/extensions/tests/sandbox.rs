@@ -12,6 +12,7 @@ fn plugin(wasm: &str) -> Package {
 			source: "https://github.com/example/plugin".into(),
 			kind: ExtensionKind::Plugin,
 			capabilities: vec![Capability::Composer],
+			origins: Vec::new(),
 			actions: vec![Action {
 				id: "run".into(),
 				label: "Run".into(),

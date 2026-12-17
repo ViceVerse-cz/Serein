@@ -126,13 +126,17 @@ Unknown API versions and invalid packages are rejected before installation.
 
 Each capability is independent and requires user consent. An update requests
 renewed consent; adding a read grant does not grant commands. The SDK currently
-supports 61 capabilities, with at most 64 distinct declarations per manifest.
+supports 63 capabilities, with at most 64 distinct declarations per manifest.
 `external_navigation` and `style.icon_size` are Preview APIs from PR #937, not yet released.
 
 > **Preview SDK — PR #411, not yet released.** `channel_control`,
 > `server_control`, `role_control`, `moderation_control` and `media_control`, plus
 > the reply, sticker and forward operations under `message_send`, require a host
 > built from this branch.
+
+> **Preview SDK — backend expansion, not yet released.** `network` and
+> `scheduled` require a host built with the fetch continuation and scheduled-tick
+> support.
 
 | Capability | Granted behavior | Scope / confirmation |
 | --- | --- | --- |
@@ -191,6 +195,8 @@ supports 61 capabilities, with at most 64 distinct declarations per manifest.
 | `role_control` | Propose creating, editing, moving or deleting roles | Apply; native role hierarchy and permission checks |
 | `moderation_control` | Propose role assignment, nicknames, kicks, prune preview/execution and member-list visibility | Apply; native hierarchy/permission checks; destructive actions are identified |
 | `media_control` | Propose opening the native screen-share picker or stopping screen share | Apply; current-call checks; no source list or captured media reaches Wasm |
+| `network` | Preview: read from the websites the manifest declares, through host-mediated fetches | Up to eight `https://host` origins shown at grant time; user-invoked `message`/`composer`/`panel`/menu actions only; GET reads of at most two chained 48-KiB text-like bodies per action; 15-second timeout; no credentials, cookies, redirects or private networks; the plugin never opens a connection |
+| `scheduled` | Preview: run a periodic tick that rotates its own appearance overlay, saved storage and its contributed custom activity | Completion-paced 250 ms minimum like `appearance` ticks; storage still needs `storage`, activity still needs `rich_presence` and the activity-sharing preference; no panels, proposals or fetches from ticks |
 
 ### Custom Rich Presence
 
