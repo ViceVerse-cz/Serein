@@ -717,7 +717,7 @@ pub(crate) fn show_subset(
 	}
 }
 
-pub(crate) const EMOJI_DISPLAY_EDGE: f32 = 96.0;
+pub(crate) const EMOJI_DISPLAY_EDGE: f32 = 48.0;
 pub(crate) const STICKER_DISPLAY_EDGE: f32 = 160.0;
 
 /// A single embeddable share can use Discord's media proxy directly. Keep

@@ -420,7 +420,7 @@ Multiple items, APNG or Lottie stickers, and artwork in channels without embeds
 use ordinary image attachments, up to ten per batch and 8 MiB after preparation.
 Animated APNG stickers become GIF attachments. A newer text draft typed during
 preparation is preserved. Existing file selections use the normal message path.
-Shared emoji display at up to 96 points and stickers at up to 160 points. Sending rows
+Shared emoji display at up to 48 points and stickers at up to 160 points. Sending rows
 have no Restore to composer action; failed/unknown sends keep their existing controls.
 Normal attachment permissions and account upload limits still apply. Logout,
 account changes and channel navigation cancel pending image preparation.
