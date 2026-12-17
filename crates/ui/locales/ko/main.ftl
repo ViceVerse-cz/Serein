@@ -3715,6 +3715,12 @@ settings-image-cache-days = { $count }일
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 첨부 파일 인수는 아직 지원하지 않습니다.
+slash-commands-argument-choose-files = 파일 선택
+slash-commands-argument-file-optional = 선택 사항
+slash-commands-argument-remove-file = 파일 제거
+timeline-message-actions-apps = 앱
+user-menu-contents-apps = 앱
+slash-commands-argument-choose-file = 첨부할 파일을 선택하세요.
 # Context: argument
 slash-commands-argument-choose = 선택…
 # Context: argument

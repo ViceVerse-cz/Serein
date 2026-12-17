@@ -4067,6 +4067,11 @@ impl Desktop {
 			self.interaction_upload(command);
 			return;
 		}
+		if matches!(&command, Command::Interaction(client_core::interactions::Request {data:client_core::interactions::Data::ApplicationCommand{invocation},..}) if invocation.attachment_count().is_some_and(|count| count > 0))
+		{
+			self.slash_upload(command);
+			return;
+		}
 		if let Command::ServerAdmin {
 			guild,
 			request,
@@ -6939,6 +6944,7 @@ impl eframe::App for Desktop {
 			ctx.request_repaint_after(Duration::from_millis(250));
 		}
 		self.poll_interaction_files(ctx);
+		self.poll_slash_files(ctx);
 		self.state.expire_verification();
 		if self.state.verification().is_some() {
 			ctx.request_repaint_after(Duration::from_secs(1));
@@ -7673,6 +7679,7 @@ impl eframe::App for Desktop {
 			interface_size = self.messaging.plugin_interface_size();
 			self.extensions.cancel_stale_message_events(&self.state);
 			self.choose_interaction_files(&ctx);
+			self.choose_slash_files(&ctx);
 			if let Some(command) = self.captcha.sync(
 				&mut self.state,
 				&mut self.messaging,

@@ -3655,6 +3655,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Załączniki w parametrach komend nie są jeszcze obsługiwane.
+slash-commands-argument-choose-files = Wybierz pliki
+slash-commands-argument-file-optional = Opcjonalne
+slash-commands-argument-remove-file = Usuń plik
+timeline-message-actions-apps = Aplikacje
+user-menu-contents-apps = Aplikacje
+slash-commands-argument-choose-file = Wybierz plik do załączenia.
 # Context: argument
 slash-commands-argument-choose = Wybierz…
 # Context: argument

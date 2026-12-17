@@ -3822,6 +3822,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Đối số đính kèm chưa được hỗ trợ.
+slash-commands-argument-choose-files = Chọn tệp
+slash-commands-argument-file-optional = Tùy chọn
+slash-commands-argument-remove-file = Xóa tệp
+timeline-message-actions-apps = Ứng dụng
+user-menu-contents-apps = Ứng dụng
+slash-commands-argument-choose-file = Chọn tệp để đính kèm.
 # Context: argument
 slash-commands-argument-choose = Chọn…
 # Context: argument

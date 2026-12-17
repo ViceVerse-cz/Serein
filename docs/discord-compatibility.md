@@ -410,8 +410,12 @@ Application discovery uses the unofficial normal-account
 The [maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
 establishes these routes and their rate-limit sensitivity. The active conversation's
 catalog loads on demand and is reused until navigation, invalidation or explicit refresh;
-typing filters locally. Account-installed commands from `/users/@me/application-command-index`,
-ordinary/group-DM app discovery, user/message context commands and Activities are excluded.
+typing filters locally. Account-installed commands from `/users/@me/application-command-index` are merged into
+the conversation catalog (deduplicated by command ID, filtered by context), and
+`GUILD_APPLICATION_COMMAND_INDEX_UPDATE` / `USER_APPLICATION_UPDATE` /
+`USER_APPLICATION_REMOVE` gateway events invalidate it. A `202` response means Discord
+is still building the index and is retried up to three times at five-second intervals.
+Ordinary/group-DM app discovery and Activities remain excluded.
 
 Slash submissions use type `2` on the existing unofficial `POST /interactions` route,
 including the active Gateway session, nonce, received command ID/version and validated
@@ -438,9 +442,17 @@ included only for guild-scoped definitions, independently of the invocation chan
 See the [official command schema](https://docs.discord.com/developers/interactions/application-commands)
 and [maintained submission implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/commands.py#L931-L973).
 
-Autocomplete requests and attachment arguments are not implemented. An autocomplete-enabled
-scalar accepts a manually entered value; required attachment arguments block submission with
-an explicit explanation, while optional attachments can remain omitted. Commands run only
+Autocomplete-enabled scalars send type `4` interactions with `focused: true` on the
+focused option (patched inside the chosen subcommand/group), debounced with stale
+responses dropped by nonce; replies arrive on `APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE`
+and are bounded to 25 choices. Attachment arguments upload first, then submit with
+`data.attachments` and the option value as the attachment index; uploads are never
+auto-retried after an ambiguous failure. User and message context commands (types `2`/`3`)
+appear in the user and message menus and submit with `target_id` and empty options.
+Submissions echo the raw index command in `data.application_command`, include
+`attachments: []`, and send `analytics_location: "slash_ui"`. Gateway
+`INTERACTION_CREATE` / `INTERACTION_SUCCESS` / `INTERACTION_FAILURE` /
+`INTERACTION_MODAL_CREATE` are correlated by nonce, falling back to the interaction ID. Commands run only
 after an explicit submit and are never automatically replayed. Existing Gateway success,
 failure, modal and private-reply handling is reused; HTTP acceptance is not application
 completion. Offline fixtures and loopback HTTP checks cover the local contract; live

@@ -3785,6 +3785,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 还不支持附件参数。
+slash-commands-argument-choose-files = 选择文件
+slash-commands-argument-file-optional = 可选
+slash-commands-argument-remove-file = 移除文件
+timeline-message-actions-apps = 应用
+user-menu-contents-apps = 应用
+slash-commands-argument-choose-file = 请选择要附加的文件。
 # Context: argument
 slash-commands-argument-choose = 选择…
 # Context: argument

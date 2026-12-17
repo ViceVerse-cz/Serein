@@ -32,6 +32,8 @@ pub struct TimelineView {
 	polls: crate::polls::Cards,
 	pub(super) poll_action: Option<(Id, client_core::polls::Action)>,
 	pub(super) forward_request: Option<Id>,
+	pub(super) context_request: Option<(Id, Id, Id)>,
+	pub(super) context_catalog_request: Option<Id>,
 	pub(super) sticker_request: Option<Id>,
 	pub(super) browse_sticker: Option<model::Sticker>,
 	pub(super) component_viewing: Option<(Id, u64)>,
@@ -2245,6 +2247,9 @@ fn message_actions(
 	pin: (bool, bool, &mut Option<(Id, Id, bool)>),
 	thread: (bool, &mut Option<(Id, Id)>),
 	forward: (bool, &mut Option<Id>),
+	context_commands: Vec<model::application_commands::Command>,
+	context_request: &mut Option<(Id, Id, Id)>,
+	catalog_state: (bool, Option<&'static str>, bool),
 	view_reactions: Option<(
 		model::ReactionEmoji,
 		&mut Option<(Id, model::ReactionEmoji, bool)>,
@@ -2443,6 +2448,46 @@ fn message_actions(
 		{
 			*deleting = Some((message.channel, message.id));
 			ui.close();
+		}
+		if context_commands.is_empty() && (catalog_state.0 || catalog_state.2) {
+			ui.separator();
+			if catalog_state.0 {
+				ui.small(crate::i18n::translate(
+					"slash-commands-list-loading-application-commands",
+				));
+			} else if ui
+				.button(crate::i18n::translate(
+					"slash-commands-footer-refresh-application-commands",
+				))
+				.clicked()
+			{
+				ui.ctx().data_mut(|data| {
+					data.insert_temp(
+						egui::Id::unique("context-catalog-request"),
+						Some(message.channel),
+					);
+				});
+				ui.close();
+			}
+		}
+		if !context_commands.is_empty() {
+			ui.separator();
+			ui.label(crate::i18n::translate("timeline-message-actions-apps"));
+			for command in &context_commands {
+				if ui
+					.add_enabled(
+						true,
+						egui::Button::new(format!(
+							"{} · {}",
+							command.application_name, command.name
+						)),
+					)
+					.clicked()
+				{
+					*context_request = Some((message.channel, command.id, message.id));
+					ui.close();
+				}
+			}
 		}
 		if extension_actions
 			.iter()
@@ -6110,6 +6155,13 @@ impl TimelineView {
 							}
 							let can_clear_embeds =
 								!message.unsupported && state.can_clear_embeds(message.channel, id);
+							if state.selected == Some(message.channel)
+								&& (!state.application_commands_cover(message.channel)
+									|| state.application_commands.stale)
+								&& !state.application_commands.loading
+							{
+								self.context_catalog_request = Some(message.channel);
+							}
 							message_actions(
 								popup,
 								(
@@ -6138,6 +6190,26 @@ impl TimelineView {
 									&mut self.thread_request,
 								),
 								(state.can_forward(id), &mut self.forward_request),
+								state
+									.application_commands
+									.commands
+									.iter()
+									.filter(|command| {
+										command.kind == 3
+											&& state.can_use_application_command(
+												message.channel,
+												command,
+											)
+									})
+									.cloned()
+									.collect(),
+								&mut self.context_request,
+								(
+									state.application_commands.loading,
+									state.application_commands.error,
+									state.application_commands.stale
+										|| state.application_commands.error.is_some(),
+								),
 								message
 									.reactions
 									.as_ref()
@@ -8399,6 +8471,9 @@ mod tests {
 						(false, false, &mut None),
 						(false, &mut None),
 						(false, &mut None),
+						Vec::new(),
+						&mut None,
+						(false, None, false),
 						None,
 					)
 				},
@@ -8532,6 +8607,9 @@ mod tests {
 							(false, false, &mut None),
 							(own, &mut thread_request),
 							(false, &mut None),
+							Vec::new(),
+							&mut None,
+							(false, None, false),
 							None,
 						)
 					},

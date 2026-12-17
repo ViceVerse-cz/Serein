@@ -870,6 +870,26 @@ impl Uploads {
 		self.start_selection(generation, channel, runtime, context, 0, dialog);
 		Ok(())
 	}
+	pub fn start_choose_single(
+		&mut self,
+		generation: u64,
+		channel: Id,
+		runtime: &tokio::runtime::Handle,
+		context: &egui::Context,
+		parent: Arc<winit::window::Window>,
+	) -> Result<(), &'static str> {
+		if !self.accepting()
+			|| self
+				.choosing
+				.iter()
+				.any(|choosing| choosing.files.load(Ordering::Acquire) == 0)
+		{
+			return Err("Wait for the current attachment operation to finish");
+		}
+		let dialog = platform::save::attachment_source_single(parent);
+		self.start_selection(generation, channel, runtime, context, 0, dialog);
+		Ok(())
+	}
 	pub fn start_drop(
 		&mut self,
 		generation: u64,
@@ -1291,6 +1311,16 @@ impl Uploads {
 		Ok(())
 	}
 	/// Names the pending message the upload just begun will send.
+	/// Whether an upload (not picker/preview work) is currently running.
+	pub fn uploading_now(&self) -> bool {
+		self.uploading.is_some()
+	}
+	/// The interaction nonce this upload belongs to, when known.
+	pub fn upload_nonce(&self) -> Option<&str> {
+		self.uploading
+			.as_ref()
+			.and_then(|uploading| uploading.nonce.as_deref())
+	}
 	pub fn sends(&mut self, nonce: &str) {
 		if let Some(uploading) = &mut self.uploading {
 			uploading.nonce = Some(nonce.to_owned());

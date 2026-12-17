@@ -377,6 +377,9 @@ pub struct MessagingUi {
 	preload: preload::Preload,
 	pub image_share_requested: Option<(u64, Id, Vec<model::ImageShare>, String)>,
 	pub interaction_file_request: Option<String>,
+	pub slash_file_request: Option<String>,
+	pub slash_file_removal: Option<String>,
+	pub slash_submitted_key: Option<u64>,
 	interaction_components: components::Components,
 	pub verification: VerificationUi,
 	onboarding: onboarding::OnboardingUi,
@@ -924,6 +927,18 @@ const OFFLINE_BADGE_ROOM: f32 = 120.0;
 impl MessagingUi {
 	pub fn interaction_modal_id(&self) -> Option<Id> {
 		self.interaction_components.modal_id()
+	}
+	pub fn set_slash_files(&mut self, custom_id: &str, files: Vec<(usize, String)>) {
+		self.slash_commands.set_files(custom_id, files);
+	}
+	pub fn slash_active_key(&self) -> Option<u64> {
+		self.slash_commands.active_key()
+	}
+	pub fn take_slash_submitted_key(&mut self) -> Option<u64> {
+		self.slash_submitted_key.take()
+	}
+	pub fn slash_file_removal(&mut self) -> Option<String> {
+		self.slash_commands.file_removal.take()
 	}
 	pub fn set_interaction_files(&mut self, custom_id: &str, files: Vec<(usize, String)>) {
 		self.interaction_components.set_files(custom_id, files);
@@ -4743,6 +4758,10 @@ impl MessagingUi {
 		} else {
 			None
 		};
+		self.slash_commands.autocomplete_open = state.interactions.autocomplete.open
+			&& !state.interactions.autocomplete.choices.is_empty()
+			&& state.interactions.autocomplete.pending.is_none()
+			&& self.slash_commands.autocomplete_matches(state);
 		let mention_users = if mention_enabled || composer_content.contains("<@") {
 			mentions::known_users(state, channel)
 		} else {
@@ -6192,6 +6211,38 @@ impl MessagingUi {
 		self.timeline.video.position_shown = false;
 		let side = self.drain_side_press();
 		let mut commands = Vec::new();
+		if let Some(command) = self.slash_commands.autocomplete_command(state) {
+			commands.push(command);
+		}
+		if let Some((channel, command_id, target_id)) = self.slash_commands.context_request.take() {
+			match state.prepare_context_command_in(channel, command_id, target_id) {
+				Ok(command) => commands.push(command),
+				Err(error) => {
+					state.interactions.error = Some(error);
+					state.status = error;
+				}
+			}
+		}
+		if let Some(name) = self.slash_commands.file_request.take() {
+			self.slash_file_request = Some(name);
+		}
+		if let Some(channel) = crate::user_menu::take_context_catalog_request(ui)
+			&& let Some(command) = state.request_application_commands(channel, true)
+		{
+			commands.push(command);
+		}
+		if let Some(custom_id) = self.slash_commands.file_removal.take() {
+			self.slash_file_removal = Some(custom_id);
+		}
+		if self.slash_commands.autocomplete_clear {
+			self.slash_commands.autocomplete_clear = false;
+			state.clear_autocomplete();
+		}
+		if let Some(selected) = self.slash_commands.autocomplete_selected.take()
+			&& state.interactions.autocomplete.query.is_some()
+		{
+			state.interactions.autocomplete.selected = selected;
+		}
 		commands.extend(cosmetics_refresh);
 		// A server joined from an invite opens as soon as the Gateway delivers it.
 		commands.extend(state.navigate_after_join());
@@ -7617,6 +7668,25 @@ impl MessagingUi {
 			self.menu_group_removal = None;
 			if !success && let Some(status) = state.group_action_status(channel) {
 				self.toasts.push(design::Level::Error, status);
+			}
+		}
+		if let Some(channel) = self.timeline.context_catalog_request.take()
+			&& let Some(command) = state.request_application_commands(channel, true)
+		{
+			commands.push(command);
+		}
+		if let Some(request) = self.timeline.context_request.take() {
+			self.slash_commands.context_request = Some(request);
+			if let Some((channel, command_id, target_id)) =
+				self.slash_commands.context_request.take()
+			{
+				match state.prepare_context_command_in(channel, command_id, target_id) {
+					Ok(command) => commands.push(command),
+					Err(error) => {
+						state.interactions.error = Some(error);
+						state.status = error;
+					}
+				}
 			}
 		}
 		if let Some(action) = self.user_action.take().or(self.timeline.user_action.take()) {
