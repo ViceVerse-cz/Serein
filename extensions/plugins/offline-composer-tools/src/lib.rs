@@ -476,6 +476,7 @@ fn format_number(value: f64) -> Option<String> {
 fn transform_text(draft: &str) -> String {
 	for command in [
 		"/mock",
+		"/uwuify",
 		"/reverse",
 		"/morse",
 		"/wordcount",
@@ -489,6 +490,7 @@ fn transform_text(draft: &str) -> String {
 		};
 		return match command {
 			"/mock" => mock(body),
+			"/uwuify" => uwuify(body),
 			"/reverse" => body.chars().rev().collect(),
 			"/morse" => morse(body),
 			"/wordcount" => word_count(body).to_string(),
@@ -500,6 +502,100 @@ fn transform_text(draft: &str) -> String {
 		};
 	}
 	draft.to_owned()
+}
+
+fn uwuify(text: &str) -> String {
+	let mut output = String::with_capacity(text.len());
+	let mut start = 0;
+	let mut whitespace = None;
+	for (index, character) in text.char_indices() {
+		let next_whitespace = character.is_whitespace();
+		if whitespace.is_some_and(|current| current != next_whitespace) {
+			output.push_str(&uwuify_token(&text[start..index], whitespace.unwrap()));
+			start = index;
+		}
+		whitespace = Some(next_whitespace);
+	}
+	if let Some(whitespace) = whitespace {
+		output.push_str(&uwuify_token(&text[start..], whitespace));
+	}
+	output
+}
+
+fn uwuify_token(token: &str, whitespace: bool) -> String {
+	let Some(first) = token.chars().next() else {
+		return String::new();
+	};
+	if whitespace
+		|| token.chars().all(|character| character == first)
+		|| token.starts_with("https://")
+	{
+		return token.to_owned();
+	}
+	if let Some(replaced) = replace_uwu_words(token) {
+		return replaced;
+	}
+	let mut output = String::with_capacity(token.len());
+	let mut characters = token.chars().peekable();
+	while let Some(character) = characters.next() {
+		match character {
+			'n' if characters
+				.peek()
+				.is_some_and(|next| matches!(*next, 'a' | 'e' | 'o')) =>
+			{
+				output.push_str("ny")
+			}
+			'l' | 'r' => output.push('w'),
+			_ => output.push(character),
+		}
+	}
+	output
+}
+
+fn replace_uwu_words(token: &str) -> Option<String> {
+	const REPLACEMENTS: [(&str, &str); 8] = [
+		("small", "smol"),
+		("cute", "kawaii"),
+		("fluff", "floof"),
+		("love", "luv"),
+		("stupid", "baka"),
+		("what", "nani"),
+		("meow", "nya"),
+		("hello", "hewwo"),
+	];
+	let mut output = String::with_capacity(token.len());
+	let mut cursor = 0;
+	let mut replaced = false;
+	for (start, _) in token.char_indices() {
+		if start < cursor {
+			continue;
+		}
+		for (word, replacement) in REPLACEMENTS {
+			let end = start + word.len();
+			if token
+				.get(start..end)
+				.is_some_and(|part| part.eq_ignore_ascii_case(word))
+				&& token[..start]
+					.chars()
+					.next_back()
+					.is_none_or(|character| !character.is_ascii_alphanumeric() && character != '_')
+				&& token[end..]
+					.chars()
+					.next()
+					.is_none_or(|character| !character.is_ascii_alphanumeric() && character != '_')
+			{
+				output.push_str(&token[cursor..start]);
+				output.push_str(replacement);
+				cursor = end;
+				replaced = true;
+				break;
+			}
+		}
+	}
+	replaced.then(|| {
+		output.push_str(&token[cursor..]);
+		output
+	})
 }
 
 fn command_body<'a>(draft: &'a str, command: &str) -> Option<&'a str> {
@@ -815,6 +911,16 @@ mod tests {
 		);
 		assert_eq!(transform_text("/mockery abc"), "/mockery abc");
 		assert_eq!(transform_text("prefix /mock abc"), "prefix /mock abc");
+		assert_eq!(
+			transform_text("/uwuify Hello, small friend!"),
+			"hewwo, smol fwiend!"
+		);
+		assert_eq!(
+			transform_text("/uwuify What is cute?  https://example.com/letter"),
+			"nani is kawaii?  https://example.com/letter"
+		);
+		assert_eq!(transform_text("/uwuify smallish"), "smawwish");
+		assert_eq!(transform_text("/uwuify rrr  "), "rrr  ");
 
 		let counts = Counts::new("A🦀e\u{301}\tβ γ");
 		assert_eq!(

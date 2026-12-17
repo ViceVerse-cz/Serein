@@ -46,6 +46,11 @@ account, or message capabilities.
   - `/mock` applies deterministic lowercase/uppercase alternation to cased
     Unicode scalars, starting with lowercase. Uncased characters do not advance
     the alternation. Unicode case expansions are retained.
+  - `/uwuify` applies the upstream case-insensitive whole-word substitutions
+    (`small` → `smol`, `cute` → `kawaii`, and related rules), or lowercase
+    `n`/`l`/`r` replacements when no word rule matches.
+    Whitespace, repeated-character tokens and lowercase `https://` URLs are
+    preserved. The random ending, automatic send hook and display hooks are omitted.
   - `/reverse` reverses Unicode scalar values, not grapheme clusters.
   - `/morse` maps ASCII letters, digits, and standard punctuation to Morse. It
     inserts one space between symbols and ` / ` between Unicode-whitespace-
