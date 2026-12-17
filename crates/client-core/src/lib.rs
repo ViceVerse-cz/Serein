@@ -940,6 +940,7 @@ pub struct State {
 	pub shared_presence_users: BTreeSet<Id>,
 	pub member_request: u64,
 	pub guilds: Vec<Guild>,
+	pub applications: std::collections::BTreeMap<Id, u8>,
 	pub channels: Vec<Channel>,
 	#[doc(hidden)]
 	pub navigation_index: NavigationIndex,
@@ -1229,6 +1230,7 @@ impl Default for State {
 			revision: 0,
 			demo: false,
 			trail: Trail::default(),
+			applications: BTreeMap::new(),
 		}
 	}
 }

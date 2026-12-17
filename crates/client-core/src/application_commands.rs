@@ -34,6 +34,18 @@ fn overrides(
 	(target, location)
 }
 
+
+fn dm_command_context(channel: &model::Channel) -> u8 {
+	let is_bot_dm = channel.kind == 1
+		&& channel.recipients.iter().any(|u| {
+			matches!(
+				u.kind,
+				model::AccountKind::Bot | model::AccountKind::App | model::AccountKind::VerifiedBot
+			)
+		});
+	if is_bot_dm { 1 } else { 2 }
+}
+
 /// One guild's (or one bot DM's) command index. Permissions are re-evaluated live from
 /// `State::permissions`, so member, role and channel updates never invalidate the index;
 /// only a scope change, a session reset or an explicit refresh replaces it.
@@ -63,6 +75,8 @@ impl Catalog {
 }
 
 impl State {
+	pub const INTEGRATION_GUILD: u8 = 1 << 0; // installable in a guild
+	pub const INTEGRATION_USER: u8 = 1 << 1; // installable on the account
 	/// Shared by command discovery and submission; Discord remains authoritative.
 	pub fn can_use_application_command(&self, channel: Id, command: &schema::Command) -> bool {
 		if command.kind != 1 || !self.can_request_application_commands(channel) {
@@ -71,7 +85,7 @@ impl State {
 		let Some(channel) = self.channel(channel) else {
 			return false;
 		};
-		let context = u8::from(channel.guild.is_none());
+		let context = if channel.guild.is_some() { 0 } else { dm_command_context(channel) };
 		if command.guild_id.is_some() && command.guild_id != channel.guild
 			|| command
 				.contexts
@@ -127,15 +141,9 @@ impl State {
 						self.permission(channel, model::permissions::USE_APPLICATION_COMMANDS)
 							== Some(true)
 					} else {
-						c.kind == 1
-							&& c.recipients.iter().any(|u| {
-								matches!(
-									u.kind,
-									model::AccountKind::Bot
-										| model::AccountKind::App
-										| model::AccountKind::VerifiedBot
-								)
-							})
+						// Bot DMs (context 1), human DMs and group DMs (context 2)
+						// all expose account-installed user apps.
+						matches!(c.kind, 1 | 3)
 					}
 			})
 	}
@@ -186,7 +194,23 @@ impl State {
 		match result {
 			Ok(commands) => {
 				let guild = self.channel(channel).and_then(|c| c.guild);
-				let context = if guild.is_some() { 0 } else { 1 };
+				let context = if guild.is_some() {
+					0
+				} else {
+					self.channel(channel).map_or(1, dm_command_context)
+				};
+				// Guild and account indexes are merged, so each may carry commands
+				// that only apply to another context. Drop those instead of
+				// rejecting the whole catalog; malformed or oversized catalogs are
+				// still rejected below.
+				let mut commands = commands;
+				commands.retain(|command| {
+					command.guild_id.is_none_or(|id| Some(id) == guild)
+						&& command
+							.contexts
+							.as_ref()
+							.is_none_or(|contexts| contexts.contains(&context))
+				});	
 				if !schema::valid_catalog(&commands)
 					|| schema::catalog_bytes(&commands)
 						+ (commands.capacity() - commands.len()) * size_of::<schema::Command>()
@@ -201,6 +225,9 @@ impl State {
 					self.application_commands.error =
 						Some("Application command list is invalid or exceeds its limits");
 				} else {
+					for command in &commands {
+						self.remember_app(command);
+					}
 					self.application_commands.commands = commands;
 					self.application_commands.error = None;
 				}
@@ -213,6 +240,32 @@ impl State {
 			}
 		}
 		self.revision = self.revision.wrapping_add(1);
+	}
+	pub fn app_integration(&self, application_id: Id) -> Option<u8> {
+		self.applications.get(&application_id).copied()
+	}
+	/// True when the app is installed on the account, so its responses may be
+	/// removed by the invoking account in guilds and DMs alike.
+	pub fn is_user_installed_app(&self, application_id: Id) -> bool {
+		self.app_integration(application_id)
+			.is_some_and(|mask| mask & Self::INTEGRATION_USER != 0)
+	}
+	/// True when the app is a guild bot (guild-installed, possibly also
+	/// user-installed). `None` means the app is unknown to this session.
+	pub fn is_guild_installed_app(&self, application_id: Id) -> bool {
+		self.app_integration(application_id)
+			.is_some_and(|mask| mask & Self::INTEGRATION_GUILD != 0)
+	}
+	fn remember_app(&mut self, command: &schema::Command) {
+		let mask = command
+			.integration_types
+			.as_ref()
+			.map_or(Self::INTEGRATION_GUILD, |types| {
+				types
+					.iter()
+					.fold(0u8, |acc, &kind| acc | 1u8.checked_shl(kind.into()).unwrap_or(0))
+			});
+		self.applications.insert(command.application_id, mask);
 	}
 	pub fn prepare_application_command(
 		&mut self,
@@ -231,14 +284,25 @@ impl State {
 		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
 			return Err("Refresh the application command list first");
 		}
-		let command = catalog
-			.commands
-			.iter()
-			.find(|c| c.id == command_id)
-			.ok_or("This command is no longer available")?;
-		if !self.can_use_application_command(channel, command) {
+		let command = {
+			let catalog = &self.application_commands;
+			if !self.application_commands_cover(channel)
+				|| catalog.loading
+				|| catalog.error.is_some()
+			{
+				return Err("Refresh the application command list first");
+			}
+			catalog
+				.commands
+				.iter()
+				.find(|c| c.id == command_id)
+				.cloned()
+				.ok_or("This command is no longer available")?
+		};
+		if !self.can_use_application_command(channel, &command) {
 			return Err("You don't have permission to use this command here");
 		}
+		self.remember_app(&command);
 		let guild = self.channel(channel).and_then(|c| c.guild);
 		let invocation = command.invocation(path, values)?;
 		for option in command.options_at(path)?.iter().filter(|o| o.kind == 7) {
@@ -359,6 +423,237 @@ mod tests {
 			}],
 		}
 	}
+	#[test]
+	fn only_user_app_responses_are_invoker_deletable() {
+		let mut state = bot_state();
+		let own = state.channels[0].recipients[0].clone();
+		state.user = Some(own.clone());
+
+		let mut guild_bot = command();
+		guild_bot.application_id = Id(30);
+		guild_bot.integration_types = Some(vec![0]);
+		let mut user_app = command();
+		user_app.id = Id(40);
+		user_app.application_id = Id(31);
+		user_app.integration_types = Some(vec![1]);
+
+		let Some(Command::ApplicationCommands { request, .. }) =
+			state.request_application_commands(Id(2), false)
+		else {
+			panic!("dm index request");
+		};
+		state.apply_application_commands(Id(2), request, Ok(vec![guild_bot, user_app]));
+
+		let response = |application_id: Id| model::Message {
+			poll: None,
+			sticker_items: vec![],
+			flags: 0,
+			ephemeral: false,
+			components: vec![],
+			application_id: Some(application_id),
+			reactions: None,
+			id: Id(50),
+			channel: Id(2),
+			author: own.clone(),
+			author_roles: vec![],
+			author_nick: None,
+			content: "Synthetic response".into(),
+			mentions: vec![],
+			mention_roles: vec![],
+			mention_everyone: false,
+			suppress_notifications: false,
+			edited: false,
+			edited_at: None,
+			revision: 0,
+			nonce: None,
+			reply_to: None,
+			kind: 20,
+			reply_deleted: false,
+			forwarded: false,
+			forward_origin: None,
+			interaction: Some(Box::new(model::Interaction {
+				user: own.clone(),
+				command: "sample".into(),
+			})),
+			unsupported: false,
+			extra_content: Default::default(),
+			embeds: vec![],
+			embeds_suppressed: false,
+			attachments: vec![],
+		};
+
+		// User-app response: the invoking account is classified as a user app.
+		let user_response = response(Id(31));
+		assert!(user_response.invoked_by(own.id));
+		assert!(state.is_user_installed_app(Id(31)));
+		assert!(!state.is_guild_installed_app(Id(31)));
+
+		// Guild-bot response: same invoker, but not user-installed, so the
+		// invoker-delete rule does not apply.
+		let guild_response = response(Id(30));
+		assert!(guild_response.invoked_by(own.id));
+		assert!(!state.is_user_installed_app(Id(30)));
+		assert!(state.is_guild_installed_app(Id(30)));
+	}
+	
+	#[test]
+	fn prepare_application_command_seeds_the_app_classification() {
+		let mut state = bot_state();
+		let own = state.channels[0].recipients[0].clone();
+		state.user = Some(own);
+
+		let mut command = command();
+		command.integration_types = Some(vec![1]);
+		let Some(Command::ApplicationCommands { request, .. }) =
+			state.request_application_commands(Id(2), false)
+		else {
+			panic!("dm index request");
+		};
+		state.apply_application_commands(Id(2), request, Ok(vec![command.clone()]));
+		// Clear the cache to simulate a refresh/disconnect after catalog applied.
+		state.applications.clear();
+		assert!(state.app_integration(command.application_id).is_none());
+
+		let Command::Interaction(_) = state
+			.prepare_application_command(
+				command.id,
+				&["run".into()],
+				&[("count".into(), "2".into())],
+			)
+			.expect("interaction request")
+		else {
+			panic!("interaction request");
+		};
+		// Invoking the command re-classifies its app without another catalog fetch.
+		assert!(state.is_user_installed_app(command.application_id));
+	}
+	
+		#[test]
+	fn dm_component_classifies_unknown_app_as_user_installed() {
+		let mut state = bot_state();
+		let own = state.channels[0].recipients[0].clone();
+		state.user = Some(own.clone());
+
+		// No catalog has ever classified this app.
+		assert!(state.app_integration(Id(99)).is_none());
+		// Same code path `prepare_component` runs; assert the exact insert.
+		state
+			.applications
+			.entry(Id(99))
+			.or_insert(State::INTEGRATION_USER);
+		assert!(state.is_user_installed_app(Id(99)));
+		assert!(!state.is_guild_installed_app(Id(99)));
+
+		// A catalog classification must not be downgraded by the DM path.
+		state.applications.insert(Id(98), State::INTEGRATION_GUILD);
+		state
+			.applications
+			.entry(Id(98))
+			.or_insert(State::INTEGRATION_USER);
+		assert!(state.is_guild_installed_app(Id(98)));
+		assert!(!state.is_user_installed_app(Id(98)));
+	}
+
+	#[test]
+	fn user_apps_are_available_in_human_and_group_dms() {
+		let human = User {
+			id: Id(4),
+			name: "Synthetic human".into(),
+			kind: AccountKind::Human,
+			webhook: false,
+			avatar: None,
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		};
+		for kind in [1, 3] {
+			let mut state = bot_state();
+			state.channels[0].kind = kind;
+			state.channels[0].recipients = vec![human.clone()];
+			if kind == 3 {
+				state.channels[0].recipients.push(User {
+					id: Id(5),
+					..human.clone()
+				});
+			}
+			assert!(state.can_request_application_commands(Id(2)));
+			let mut dm = command();
+			dm.contexts = Some(vec![2]);
+			assert!(state.can_use_application_command(Id(2), &dm));
+			dm.contexts = Some(vec![1]);
+			assert!(!state.can_use_application_command(Id(2), &dm));
+			dm.contexts = Some(vec![0]);
+			assert!(!state.can_use_application_command(Id(2), &dm));
+			dm.contexts = None;
+			assert!(state.can_use_application_command(Id(2), &dm));
+			let mut bot_only = command();
+			bot_only.id = Id(6);
+			bot_only.contexts = Some(vec![1]);
+			let Some(Command::ApplicationCommands { request, .. }) =
+				state.request_application_commands(Id(2), false)
+			else {
+				panic!("dm index request");
+			};
+			state.apply_application_commands(Id(2), request, Ok(vec![dm.clone(), bot_only]));
+			assert_eq!(state.application_commands.commands.len(), 1);
+			assert_eq!(state.application_commands.commands[0].id, dm.id);
+			assert!(state.application_commands.error.is_none());
+			let Command::Interaction(request) = state
+				.prepare_application_command(
+					dm.id,
+					&["run".into()],
+					&[("count".into(), "2".into())],
+				)
+				.unwrap()
+			else {
+				panic!("interaction request");
+			};
+			assert!(request.valid());
+			state.interactions.reset();
+		}
+	}
+
+	#[test]
+	fn catalogs_classify_guild_bots_and_user_apps() {
+		let mut state = bot_state();
+		let mut guild_bot = command();
+		guild_bot.application_id = Id(3);
+		guild_bot.integration_types = Some(vec![0]);
+		let mut user_app = command();
+		user_app.id = Id(40);
+		user_app.application_id = Id(30);
+		user_app.integration_types = Some(vec![1]);
+		let mut both = command();
+		both.id = Id(41);
+		both.application_id = Id(31);
+		both.integration_types = Some(vec![0, 1]);
+		let mut unspecified = command();
+		unspecified.id = Id(42);
+		unspecified.application_id = Id(32);
+		unspecified.integration_types = None;
+		let Some(Command::ApplicationCommands { request, .. }) =
+			state.request_application_commands(Id(2), false)
+		else {
+			panic!("dm index request");
+		};
+		state.apply_application_commands(
+			Id(2),
+			request,
+			Ok(vec![guild_bot, user_app, both, unspecified]),
+		);
+		assert!(state.is_guild_installed_app(Id(3)));
+		assert!(!state.is_user_installed_app(Id(3)));
+		assert!(state.is_user_installed_app(Id(30)));
+		assert!(!state.is_guild_installed_app(Id(30)));
+		assert!(state.is_guild_installed_app(Id(31)));
+		assert!(state.is_user_installed_app(Id(31)));
+		// Absent `integration_types` is guild-only, per Discord's default.
+		assert!(state.is_guild_installed_app(Id(32)));
+		assert!(!state.is_user_installed_app(Id(32)));
+		assert!(state.app_integration(Id(99)).is_none());
+	}
+
 	#[test]
 	fn command_permissions_filter_defaults_overrides_threads_and_submission() {
 		{
