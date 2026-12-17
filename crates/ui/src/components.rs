@@ -442,6 +442,7 @@ impl Components {
 						let thumbnail = self.accessory;
 						show_media(
 							ui,
+							id,
 							media,
 							c.description.as_deref().filter(|_| !thumbnail),
 							avatars,
@@ -474,6 +475,7 @@ impl Components {
 						} else {
 							show_media(
 								ui,
+								key,
 								&item.media,
 								item.description.as_deref(),
 								avatars,
@@ -492,6 +494,7 @@ impl Components {
 					if let Some(file) = &c.file {
 						show_media(
 							ui,
+							id,
 							file,
 							c.description.as_deref(),
 							avatars,
@@ -1120,6 +1123,7 @@ const COMPONENTS_MAX_WIDTH: f32 = 520.0;
 #[allow(clippy::too_many_arguments)]
 fn show_media(
 	ui: &mut egui::Ui,
+	place: egui::Id,
 	media: &model::ComponentMedia,
 	description: Option<&str>,
 	avatars: &mut Avatars,
@@ -1223,7 +1227,7 @@ fn show_media(
 		}
 		return;
 	}
-	let item = crate::folded_media::Item::component(&media.url);
+	let item = crate::folded_media::Item::component(place, &media.url);
 	if crate::folded_media::folded(
 		ui.ctx(),
 		crate::folded_media::Kind::LinkedMedia,

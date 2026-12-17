@@ -3454,8 +3454,8 @@ impl TimelineView {
 					let m = row.message;
 					let key = row.key ^ u64::from(row.deleted);
 					row_keys.insert(m.id, key);
-					let sticker = crate::embeds::message_sticker(m);
-					let emoji = crate::embeds::message_emoji(m).is_some();
+					let sticker = crate::embeds::message_sticker(ui.ctx(), m);
+					let emoji = crate::embeds::message_emoji(ui.ctx(), m).is_some();
 					let text = if emoji || sticker.is_some() {
 						""
 					} else {
@@ -4958,7 +4958,7 @@ impl TimelineView {
 											let mut media = before.1;
 											let mut revealed_attachments = before.2.clone();
 											let linked_sticker =
-												crate::embeds::message_sticker(message);
+												crate::embeds::message_sticker(ui.ctx(), message);
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
 											let mut edit_marker = message.edited.then_some(
@@ -4970,7 +4970,8 @@ impl TimelineView {
 												text_line = view.paint(ui, &mut surface);
 											} else if !content_shown
 												&& linked_sticker.is_none()
-												&& crate::embeds::message_emoji(message).is_none()
+												&& crate::embeds::message_emoji(ui.ctx(), message)
+													.is_none()
 												&& (!compact_notice
 													|| deleted
 													|| !message.content.is_empty())
@@ -14237,24 +14238,25 @@ mod tests {
 				.all(|key| !key.contains("/attachments/2/8/")),
 			"the viewer must not load a folded upload: {requests:?}"
 		);
-		// Media a bot's components link to folds like any other linked media.
+		// Media a bot's components link to folds like any other, and repeats open apart.
 		view.viewing = None;
 		message.embeds.clear();
 		message.attachments.clear();
+		let item = model::ComponentMediaItem {
+			media: model::ComponentMedia {
+				url: "https://example.org/component.png".into(),
+				proxy_url: external("component.png").proxy_url,
+				width: Some(320),
+				height: Some(120),
+			},
+			..Default::default()
+		};
 		message.components = vec![model::Component {
 			kind: 12,
-			items: vec![model::ComponentMediaItem {
-				media: model::ComponentMedia {
-					url: "https://example.org/component.png".into(),
-					proxy_url: external("component.png").proxy_url,
-					width: Some(320),
-					height: Some(120),
-				},
-				..Default::default()
-			}],
+			items: vec![item.clone(), item],
 			..Default::default()
 		}];
-		state.timeline.insert(message, true, false).unwrap();
+		state.timeline.insert(message.clone(), true, false).unwrap();
 		state.revision += 1;
 		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
 		let (labels, last) = render(&mut view, &mut state, Vec::new());
@@ -14270,11 +14272,52 @@ mod tests {
 			.1
 			.center();
 		let (_, mut requests) = render(&mut view, &mut state, click(open));
+		requests.extend(render(&mut view, &mut state, Vec::new()).1);
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
+		requests.extend(last);
+		assert!(
+			requests.iter().any(|key| key.contains("component.png")),
+			"{requests:?}"
+		);
+		assert_eq!(
+			labels
+				.iter()
+				.filter(|(text, _)| text == "Show preview")
+				.count(),
+			1,
+			"the identical item stays folded: {labels:?}"
+		);
+		// A linked emoji's artwork waits for its row too, then draws as the emoji.
+		let link = "https://cdn.discordapp.com/emojis/456.png";
+		message.components.clear();
+		message.content = link.into();
+		message.embeds = vec![model::Embed {
+			kind: "image".into(),
+			url: Some(link.into()),
+			thumbnail: Some(external("emoji.png")),
+			..Default::default()
+		}];
+		state.timeline.insert(message, true, false).unwrap();
+		state.revision += 1;
+		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
+		requests.extend(last);
+		assert!(
+			requests.iter().all(|key| !key.starts_with("media:")),
+			"a folded emoji link must not load: {requests:?}"
+		);
+		let open = labels
+			.iter()
+			.find(|(text, _)| text == "Show preview")
+			.expect("folded emoji row")
+			.1
+			.center();
+		let (_, mut requests) = render(&mut view, &mut state, click(open));
 		for _ in 0..2 {
 			requests.extend(render(&mut view, &mut state, Vec::new()).1);
 		}
 		assert!(
-			requests.iter().any(|key| key.contains("component.png")),
+			requests.iter().any(|key| key.contains("/emojis/456")),
 			"{requests:?}"
 		);
 	}

@@ -246,11 +246,25 @@ pub(crate) fn linked_sticker(content: &str) -> Option<model::Sticker> {
 	})
 }
 
-pub(crate) fn message_sticker(message: &Message) -> Option<model::Sticker> {
+/// Whether the reader hides linked media and has not opened the artwork `message` links to.
+/// Without an embed there is no row to open, so its link stays in the text.
+fn artwork_folded(ctx: &egui::Context, message: &Message) -> bool {
+	linked_media_folded(ctx, message)
+		|| message.embeds.is_empty()
+			&& crate::folded_media::folded(
+				ctx,
+				crate::folded_media::Kind::LinkedMedia,
+				message.id,
+				|| crate::folded_media::Item::embeds(0, &[]),
+			)
+}
+
+pub(crate) fn message_sticker(ctx: &egui::Context, message: &Message) -> Option<model::Sticker> {
 	if message.embeds_suppressed {
 		return None;
 	}
-	linked_sticker(&message.content).filter(|_| !has_media_spoilers(message))
+	linked_sticker(&message.content)
+		.filter(|_| !has_media_spoilers(message) && !artwork_folded(ctx, message))
 }
 
 fn sticker_preview(embed: &Embed, sticker: Option<model::Id>) -> bool {
@@ -283,12 +297,12 @@ pub(crate) fn linked_emoji(content: &str) -> Option<model::EmbedMedia> {
 	})
 }
 
-pub(crate) fn message_emoji(message: &Message) -> Option<model::EmbedMedia> {
+pub(crate) fn message_emoji(ctx: &egui::Context, message: &Message) -> Option<model::EmbedMedia> {
 	if message.embeds_suppressed {
 		return None;
 	}
 	let emoji = linked_emoji(&message.content)?;
-	if has_media_spoilers(message) {
+	if has_media_spoilers(message) || artwork_folded(ctx, message) {
 		return None;
 	}
 	match message.embeds.as_slice() {
@@ -1148,7 +1162,7 @@ pub fn show(
 	if matches!(
 		card_surface,
 		crate::design::MessageCardSurface::Conversation
-	) && let Some(emoji) = message_emoji(message)
+	) && let Some(emoji) = message_emoji(ui.ctx(), message)
 	{
 		let response = ui
 			.scope(|ui| {
@@ -2636,18 +2650,22 @@ mod tests {
 
 	#[test]
 	fn sticker_identity_survives_missing_and_rewritten_previews_without_hiding_other_content() {
+		let ctx = egui::Context::default();
 		let mut message = test_support::message(1, model::Id(1));
 		let url =
 			"https://media.discordapp.net/stickers/123.png?size=160&name=Hi+there&lossless=true";
 		message.content = url.into();
 		message.embeds.clear();
-		let sticker = message_sticker(&message).unwrap();
+		let sticker = message_sticker(&ctx, &message).unwrap();
 		assert_eq!(sticker.name, "Hi there");
 		assert_eq!(sticker.id, model::Id(123));
 		assert_eq!(sticker.format_type, 1);
 		assert!(model::ImageShare::from_url(url).is_none());
 		message.content = format!(r"[Wave \[hello\]]({url})");
-		assert_eq!(message_sticker(&message).unwrap().name, "Wave [hello]");
+		assert_eq!(
+			message_sticker(&ctx, &message).unwrap().name,
+			"Wave [hello]"
+		);
 		let mut embed = Embed {
 			kind: "image".into(),
 			url: Some("https://cdn.discordapp.com/stickers/123.png".into()),
@@ -2657,7 +2675,7 @@ mod tests {
 		embed.url = Some(url.replace("123.png", "456.png"));
 		assert!(!sticker_preview(&embed, Some(sticker.id)));
 		message.embeds_suppressed = true;
-		assert!(message_sticker(&message).is_none());
+		assert!(message_sticker(&ctx, &message).is_none());
 		message.embeds_suppressed = false;
 		for content in [
 			format!("Hello [Hi there]({url})"),
@@ -2668,17 +2686,29 @@ mod tests {
 			format!("{url}&redirect=elsewhere"),
 		] {
 			message.content = content;
-			assert!(message_sticker(&message).is_none());
+			assert!(message_sticker(&ctx, &message).is_none());
 		}
+		message.content = url.into();
+		assert!(message_sticker(&ctx, &message).is_some());
+		let hidden = model::LinkMediaPreferences {
+			linked_media: false,
+			..Default::default()
+		};
+		crate::folded_media::publish(&ctx, hidden);
+		assert!(
+			message_sticker(&ctx, &message).is_none(),
+			"a hidden sticker link stays text"
+		);
 	}
 
 	#[test]
 	fn shared_emoji_uses_the_original_even_when_a_small_preview_arrives() {
+		let ctx = egui::Context::default();
 		let mut message = test_support::message(1, model::Id(1));
 		let url = "https://cdn.discordapp.com/emojis/456.gif?size=48&name=wave&lossless=true";
 		message.content = format!("[wave]({url})");
 		message.embeds.clear();
-		let original = message_emoji(&message).unwrap();
+		let original = message_emoji(&ctx, &message).unwrap();
 		assert_eq!(
 			original.url.as_deref(),
 			Some("https://cdn.discordapp.com/emojis/456.gif")
@@ -2693,9 +2723,9 @@ mod tests {
 			}),
 			..Default::default()
 		});
-		assert_eq!(message_emoji(&message).unwrap(), original);
+		assert_eq!(message_emoji(&ctx, &message).unwrap(), original);
 		message.embeds[0].url = Some(url.replace("456.gif", "900.gif"));
-		assert!(message_emoji(&message).is_none());
+		assert!(message_emoji(&ctx, &message).is_none());
 		assert!(linked_emoji(&format!("caption {url}")).is_none());
 		assert!(linked_emoji(&url.replace("cdn.discordapp.com", "example.org")).is_none());
 	}
