@@ -67,6 +67,7 @@ pub enum Action {
 		user: model::Id,
 	},
 	ContextCommand {
+		channel: model::Id,
 		command: model::Id,
 		target: model::Id,
 	},
@@ -93,9 +94,18 @@ pub(super) fn prepare(action: Action, state: &mut State) -> Option<Command> {
 		| Action::StartCall(_)
 		| Action::RemoveFriend(_)
 		| Action::Moderate { .. } => None,
-		Action::ContextCommand { command, target } => {
-			state.prepare_context_command(command, target).ok()
-		}
+		Action::ContextCommand {
+			channel,
+			command,
+			target,
+		} => match state.prepare_context_command_in(channel, command, target) {
+			Ok(command) => Some(command),
+			Err(error) => {
+				state.interactions.error = Some(error);
+				state.status = error;
+				None
+			}
+		},
 		Action::AddFriend(user) => state.add_profile_friend(user.id),
 		Action::AcceptFriend(user) => state.resolve_friend_request(user, true),
 		Action::CloseDm(channel) => state.close_dm(channel),
@@ -191,6 +201,13 @@ pub(super) fn set_voice_available(ctx: &egui::Context, available: bool) {
 	ctx.data_mut(|data| data.insert_temp(egui::Id::unique(VOICE_AVAILABLE), available));
 }
 
+pub(super) fn take_context_catalog_request(ui: &egui::Ui) -> Option<model::Id> {
+	ui.data_mut(|data| {
+		data.remove_temp::<Option<model::Id>>(egui::Id::unique("context-catalog-request"))
+			.flatten()
+	})
+}
+
 fn voice_available(ui: &egui::Ui) -> bool {
 	ui.data(|data| data.get_temp::<bool>(egui::Id::unique(VOICE_AVAILABLE))) == Some(true)
 }
@@ -256,25 +273,56 @@ pub(super) fn contents(
 		ui.close();
 	}
 	if !user.webhook
-		&& let Some(channel) = state.selected
+		&& let Some(channel) = place.channel(state)
+		&& channel == state.selected.unwrap_or(model::Id(0))
 	{
-		let apps: Vec<_> = state
-			.application_commands
+		let catalog = &state.application_commands;
+		let apps: Vec<_> = catalog
 			.commands
 			.iter()
 			.filter(|command| {
 				command.kind == 2 && state.can_use_application_command(channel, command)
 			})
 			.collect();
-		if !apps.is_empty() {
+		if apps.is_empty() {
+			if catalog.loading {
+				ui.separator();
+				ui.small(crate::i18n::translate(
+					"slash-commands-list-loading-application-commands",
+				));
+			} else if catalog.error.is_some() || catalog.stale {
+				ui.separator();
+				if ui
+					.button(crate::i18n::translate(
+						"slash-commands-footer-refresh-application-commands",
+					))
+					.clicked()
+				{
+					ui.ctx().data_mut(|data| {
+						data.insert_temp(
+							egui::Id::unique("context-catalog-request"),
+							Some(channel),
+						);
+					});
+					ui.close();
+				}
+			}
+		} else {
 			ui.separator();
 			ui.label(crate::i18n::translate("user-menu-contents-apps"));
 			for command in apps {
 				if ui
-					.button(format!("{} · {}", command.application_name, command.name))
+					.add_enabled(
+						!state.interactions.busy() && state.interactions.modal.is_none(),
+						egui::Button::new(format!(
+							"{} · {}",
+							command.application_name, command.name
+						)),
+					)
 					.clicked()
 				{
 					*action = Some(Action::ContextCommand {
+						channel,
 						command: command.id,
 						target: user.id,
 					});

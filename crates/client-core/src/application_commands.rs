@@ -73,6 +73,29 @@ impl Catalog {
 	}
 }
 
+fn context_allowed(contexts: &Option<Vec<u8>>, channel: &model::Channel) -> bool {
+	fn is_bot_dm(channel: &model::Channel) -> bool {
+		channel.guild.is_none()
+			&& channel.kind == 1
+			&& channel.recipients.iter().any(|recipient| {
+				matches!(
+					recipient.kind,
+					model::AccountKind::Bot
+						| model::AccountKind::App
+						| model::AccountKind::VerifiedBot
+				)
+			})
+	}
+	contexts.as_ref().is_none_or(|contexts| {
+		contexts.iter().any(|context| match context {
+			0 => channel.guild.is_some(),
+			1 => is_bot_dm(channel),
+			2 => channel.guild.is_none() && !is_bot_dm(channel),
+			_ => false,
+		})
+	})
+}
+
 impl State {
 	/// Shared by command discovery and submission; Discord remains authoritative.
 	pub fn can_use_application_command(&self, channel: Id, command: &schema::Command) -> bool {
@@ -82,12 +105,8 @@ impl State {
 		let Some(channel) = self.channel(channel) else {
 			return false;
 		};
-		let context = u8::from(channel.guild.is_none());
 		if command.guild_id.is_some() && command.guild_id != channel.guild
-			|| command
-				.contexts
-				.as_ref()
-				.is_some_and(|contexts| !contexts.contains(&context))
+			|| !context_allowed(&command.contexts, channel)
 		{
 			return false;
 		}
@@ -199,20 +218,22 @@ impl State {
 		self.application_commands.loading = false;
 		self.application_commands.stale = false;
 		match result {
-			Ok(commands) => {
+			Ok(mut commands) => {
 				let guild = self.channel(channel).and_then(|c| c.guild);
-				let context = if guild.is_some() { 0 } else { 1 };
+				// Keep only commands usable in this conversation; a command scoped to another
+				// context (e.g. a user-installed PRIVATE_CHANNEL command in a bot DM) must not
+				// reject the whole merged catalog.
+				if let Some(info) = self.channel(channel) {
+					commands.retain(|command| {
+						command.guild_id.is_none_or(|id| Some(id) == guild)
+							&& context_allowed(&command.contexts, info)
+					});
+				}
 				if !schema::valid_catalog(&commands)
 					|| schema::catalog_bytes(&commands)
 						+ (commands.capacity() - commands.len()) * size_of::<schema::Command>()
 						> schema::MAX_CATALOG_BYTES
-					|| commands.iter().any(|command| {
-						command.guild_id.is_some() && command.guild_id != guild
-							|| command
-								.contexts
-								.as_ref()
-								.is_some_and(|contexts| !contexts.contains(&context))
-					}) {
+				{
 					self.application_commands.error =
 						Some("Application command list is invalid or exceeds its limits");
 				} else {
@@ -229,6 +250,13 @@ impl State {
 		}
 		self.revision = self.revision.wrapping_add(1);
 	}
+	fn catalog_unusable(&self, channel: Id) -> bool {
+		let catalog = &self.application_commands;
+		!self.application_commands_cover(channel)
+			|| catalog.loading
+			|| catalog.stale
+			|| catalog.error.is_some()
+	}
 	pub fn prepare_application_command(
 		&mut self,
 		command_id: Id,
@@ -243,7 +271,7 @@ impl State {
 			return Err("Finish the current application interaction first");
 		}
 		let catalog = &self.application_commands;
-		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
+		if self.catalog_unusable(channel) {
 			return Err("Refresh the application command list first");
 		}
 		let command = catalog
@@ -302,7 +330,7 @@ impl State {
 			return Err("Finish the current application interaction first");
 		}
 		let catalog = &self.application_commands;
-		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
+		if self.catalog_unusable(channel) {
 			return Err("Refresh the application command list first");
 		}
 		let command = catalog
@@ -326,27 +354,25 @@ impl State {
 		};
 		self.begin_autocomplete(
 			command.application_id,
+			command.id,
 			path.to_vec(),
 			focused.to_owned(),
 			data,
 		)
 		.ok_or("Autocomplete could not be started")
 	}
-	/// Prepare a user or message context-menu command interaction.
-	pub fn prepare_context_command(
+	/// Prepare a user or message context-menu command interaction in `channel`.
+	pub fn prepare_context_command_in(
 		&mut self,
+		channel: Id,
 		command_id: Id,
 		target_id: Id,
 	) -> Result<Command, &'static str> {
-		let channel = self.selected.ok_or("Choose a conversation first")?;
 		if !self.can_request_application_commands(channel) || !self.interactions_allowed() {
 			return Err("Application commands are unavailable in this conversation");
 		}
-		if self.interactions.busy() || self.interactions.modal.is_some() {
-			return Err("Finish the current application interaction first");
-		}
 		let catalog = &self.application_commands;
-		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
+		if self.catalog_unusable(channel) {
 			return Err("Refresh the application command list first");
 		}
 		let command = catalog
@@ -369,7 +395,8 @@ impl State {
 			return Err("That message is no longer available");
 		}
 		let application = command.application_id;
-		self.begin_interaction(
+		self.begin_interaction_in(
+			channel,
 			application,
 			None,
 			0,
@@ -379,6 +406,17 @@ impl State {
 			},
 		)
 		.ok_or("Application interaction could not be started")
+	}
+	pub fn prepare_context_command(
+		&mut self,
+		command_id: Id,
+		target_id: Id,
+	) -> Result<Command, &'static str> {
+		let channel = self.selected.ok_or("Choose a conversation first")?;
+		if self.interactions.busy() || self.interactions.modal.is_some() {
+			return Err("Finish the current application interaction first");
+		}
+		self.prepare_context_command_in(channel, command_id, target_id)
 	}
 	/// Drop the current catalog when a guild or user application index changes.
 	pub fn invalidate_application_commands(&mut self, guild: Option<Id>, application: Option<Id>) {

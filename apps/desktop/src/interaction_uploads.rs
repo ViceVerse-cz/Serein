@@ -10,19 +10,39 @@ pub(crate) struct Files {
 }
 impl Desktop {
 	pub(crate) fn poll_slash_files(&mut self, ctx: &eframe::egui::Context) {
+		if let Some(custom_id) = self.messaging.slash_file_removal.take() {
+			self.remove_slash_file(&custom_id);
+		}
 		let allowed = self.state.auth == client_core::auth::AuthState::Authenticated
 			&& self.state.gateway_connected;
+		// Keep the pending interaction alive while its upload is running, like modal uploads.
+		if self
+			.interaction_files
+			.slash_fields
+			.iter()
+			.any(|(_, files)| files.busy())
+			&& let Some(pending) = &mut self.state.interactions.pending
+		{
+			pending.deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+		}
+		let mut offset = 0;
 		for (custom_id, uploads) in &mut self.interaction_files.slash_fields {
 			uploads.poll(self.state.generation, self.state.selected, allowed, ctx);
+			// Each slash attachment option holds at most one file.
+			while uploads.files().len() > 1 {
+				uploads.remove_at(1);
+			}
 			let files = uploads.files();
+			let count = files.len();
 			self.messaging.set_slash_files(
 				custom_id,
 				files
 					.into_iter()
 					.enumerate()
-					.map(|(i, (name, _))| (i, name))
+					.map(|(i, (name, _))| (offset + i, name))
 					.collect(),
 			);
+			offset += count;
 			if let Some(error) = uploads.take_notice() {
 				self.state.interactions.error = Some(error);
 			}
@@ -41,6 +61,12 @@ impl Desktop {
 		if !self.state.can_view(channel) {
 			return;
 		}
+		// Drop selections belonging to earlier command forms; only the active
+		// form's key is still relevant (busy uploads keep their fields).
+		let active_prefix = custom_id.split(':').next().unwrap_or_default();
+		self.interaction_files
+			.slash_fields
+			.retain(|(id, uploads)| id.split(':').next() == Some(active_prefix) || uploads.busy());
 		let index = if let Some(index) = self
 			.interaction_files
 			.slash_fields
@@ -63,7 +89,7 @@ impl Desktop {
 		}
 		uploads.remove();
 		self.messaging.set_slash_files(&custom_id, vec![]);
-		if let Err(error) = uploads.start_choose(
+		if let Err(error) = uploads.start_choose_single(
 			self.state.generation,
 			channel,
 			self.runtime.handle(),
@@ -73,14 +99,54 @@ impl Desktop {
 			self.state.interactions.error = Some(error);
 		}
 	}
+	pub(crate) fn remove_slash_file(&mut self, custom_id: &str) {
+		if let Some((_, uploads)) = self
+			.interaction_files
+			.slash_fields
+			.iter_mut()
+			.find(|(id, _)| id == custom_id)
+		{
+			uploads.remove();
+		}
+		self.messaging.set_slash_files(custom_id, vec![]);
+	}
 	pub(crate) fn slash_upload(&mut self, command: Command) {
 		let channel = self.state.selected;
+		let command_key = match &command {
+			Command::Interaction(request) => match &request.data {
+				client_core::interactions::Data::ApplicationCommand { .. } => {
+					self.messaging.slash_active_key()
+				}
+				_ => None,
+			},
+			_ => None,
+		};
 		let mut sources = vec![];
 		if let Some(channel) = channel {
-			for (_, uploads) in &mut self.interaction_files.slash_fields {
+			for (custom_id, uploads) in &mut self.interaction_files.slash_fields {
+				// Only fields staged for the submitting form contribute sources.
+				if let Some(key) = command_key
+					&& custom_id
+						.split(':')
+						.next()
+						.and_then(|p| p.parse::<u64>().ok())
+						!= Some(key)
+				{
+					continue;
+				}
+				while uploads.files().len() > 1 {
+					uploads.remove_at(1);
+				}
 				if let Some(mut selected) = uploads.take_source(self.state.generation, channel) {
 					sources.append(&mut selected);
 				}
+			}
+			// Release staged fields for submitted forms; busy uploads keep theirs.
+			if let Some(key) = command_key {
+				self.interaction_files.slash_fields.retain(|(id, uploads)| {
+					id.split(':').next().and_then(|p| p.parse::<u64>().ok()) != Some(key)
+						|| uploads.busy()
+				});
 			}
 		}
 		let allowed = !self.fixture_only

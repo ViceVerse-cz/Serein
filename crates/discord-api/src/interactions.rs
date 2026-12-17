@@ -122,14 +122,9 @@ impl DiscordApi {
 			|guild| format!("/guilds/{guild}/application-command-index"),
 		);
 		let mut commands = self.command_index(&path, guild).await?;
-		let user = match self
+		let user = self
 			.command_index("/users/@me/application-command-index", guild)
-			.await
-		{
-			Ok(commands) => commands,
-			Err(failure) if failure.ends_session() => return Err(failure),
-			Err(_) => Vec::new(),
-		};
+			.await?;
 		let mut ids: std::collections::BTreeSet<model::Id> =
 			commands.iter().map(|command| command.id).collect();
 		for command in user {

@@ -624,12 +624,7 @@ impl Command {
 	}
 }
 
-fn arguments_valid(
-	schema: &[CommandOption],
-	values: &[Argument],
-	autocomplete: bool,
-	top: bool,
-) -> bool {
+fn arguments_valid(schema: &[CommandOption], values: &[Argument], autocomplete: bool) -> bool {
 	if values.len() > 25 || schema.iter().any(|o| o.kind <= 2) && values.len() != 1 {
 		return false;
 	}
@@ -648,10 +643,11 @@ fn arguments_valid(
 		if option.kind <= 2 {
 			if value.focused
 				|| value.value.is_some()
-				|| !arguments_valid(&option.options, &value.options, autocomplete, false)
+				|| !arguments_valid(&option.options, &value.options, autocomplete)
 			{
 				return false;
 			}
+			focused += value.options.iter().map(focused_count).sum::<usize>();
 		} else if !value.options.is_empty() {
 			return false;
 		} else if value.focused {
@@ -667,7 +663,7 @@ fn arguments_valid(
 		}
 	}
 	if autocomplete {
-		!top || focused == 1
+		focused == 1
 	} else {
 		focused == 0
 			&& schema
@@ -675,12 +671,15 @@ fn arguments_valid(
 				.all(|o| !o.required || values.iter().any(|v| v.name == o.name))
 	}
 }
+fn focused_count(value: &Argument) -> usize {
+	usize::from(value.focused) + value.options.iter().map(focused_count).sum::<usize>()
+}
 impl Argument {
 	pub fn valid_autocomplete(&self) -> bool {
 		if self.kind <= 2 {
 			!self.focused
 				&& self.value.is_none()
-				&& self.options.len() == 1
+				&& (self.kind == 1 || self.options.len() == 1)
 				&& self.options.iter().all(Self::valid_autocomplete)
 		} else {
 			!self.focused || self.options.is_empty() && matches!(self.value, Some(Value::String(_)))
@@ -723,7 +722,7 @@ impl Invocation {
 		self.command.valid()
 			&& self.command.kind == 1
 			&& self.attachment_count().is_some()
-			&& arguments_valid(&self.command.options, &self.options, false, true)
+			&& arguments_valid(&self.command.options, &self.options, false)
 			&& self.command.wire_bytes()
 				+ self.options.iter().map(Argument::wire_bytes).sum::<usize>()
 				+ 1024
@@ -734,7 +733,7 @@ impl Invocation {
 pub fn valid_autocomplete(command: &Command, options: &[Argument]) -> bool {
 	command.valid()
 		&& command.kind == 1
-		&& arguments_valid(&command.options, options, true, true)
+		&& arguments_valid(&command.options, options, true)
 		&& options.iter().all(Argument::valid_autocomplete)
 }
 

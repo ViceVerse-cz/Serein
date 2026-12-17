@@ -184,14 +184,15 @@ pub struct AutocompletePending {
 	pub nonce: String,
 	pub channel: Id,
 	pub application: Id,
+	pub command: Id,
 	pub interaction: Option<Id>,
 	pub deadline: Instant,
 }
 #[derive(Default)]
 pub struct AutocompleteState {
 	pub pending: Option<AutocompletePending>,
-	/// The path and option name the current query/choices belong to.
-	pub query: Option<(Vec<String>, String)>,
+	/// Command, path and option the current query/choices belong to.
+	pub query: Option<(Id, Vec<String>, String)>,
 	pub choices: Vec<model::application_commands::Choice>,
 	pub open: bool,
 	pub selected: usize,
@@ -378,6 +379,16 @@ impl State {
 		data: Data,
 	) -> Option<Command> {
 		let channel_id = self.selected?;
+		self.begin_interaction_in(channel_id, application_id, message_id, message_flags, data)
+	}
+	pub(crate) fn begin_interaction_in(
+		&mut self,
+		channel_id: Id,
+		application_id: Id,
+		message_id: Option<Id>,
+		message_flags: u64,
+		data: Data,
+	) -> Option<Command> {
 		let guild_id = self.channel(channel_id)?.guild;
 		self.interactions.sequence = self.interactions.sequence.wrapping_add(1);
 		let request = self.interactions.sequence;
@@ -415,6 +426,7 @@ impl State {
 	pub(crate) fn begin_autocomplete(
 		&mut self,
 		application_id: Id,
+		command_id: Id,
 		path: Vec<String>,
 		option: String,
 		data: Data,
@@ -435,10 +447,11 @@ impl State {
 				nonce: nonce.clone(),
 				channel: channel_id,
 				application: application_id,
+				command: command_id,
 				interaction: None,
 				deadline: Instant::now() + Duration::from_secs(15),
 			}),
-			query: Some((path, option)),
+			query: Some((command_id, path, option)),
 			choices: Vec::new(),
 			open: false,
 			selected: 0,
@@ -454,6 +467,11 @@ impl State {
 			message_flags: 0,
 			data,
 		}))
+	}
+	/// Drop pending and completed autocomplete state (command switch, dismissal, ...).
+	pub fn clear_autocomplete(&mut self) {
+		self.interactions.clear_autocomplete();
+		self.revision = self.revision.wrapping_add(1);
 	}
 	pub fn submit_interaction_modal(&mut self, components: Vec<Component>) -> Option<Command> {
 		if !self.interactions_allowed()
