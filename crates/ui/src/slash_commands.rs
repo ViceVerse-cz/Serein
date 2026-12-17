@@ -698,13 +698,21 @@ impl Menu {
 								String::new()
 							};
 							if !name.is_empty() {
+								let accepted = value.clone();
 								if let Some((_, slot)) =
 									active.values.iter_mut().find(|(n, _)| n == &name)
 								{
 									*slot = value;
 								} else {
-									active.values.push((name, value));
+									active.values.push((name.clone(), value));
 								}
+								// Close the list even when the value is unchanged, and
+								// sync the scheduling key so no immediate re-query reopens it.
+								self.autocomplete_clear = true;
+								self.autocomplete_open = false;
+								self.autocomplete_selected = None;
+								self.autocomplete_key =
+									Some((active.id, active.path.clone(), name, accepted));
 							}
 						}
 					}
@@ -1013,9 +1021,13 @@ impl Menu {
 					command.id == active.id
 						&& state.can_use_application_command(channel, command)
 						&& command.options_at(&active.path).is_ok_and(|options| {
-							!options
-								.iter()
-								.any(|option| option.kind == 11 && option.required)
+							!options.iter().any(|option| {
+								option.kind == 11
+									&& option.required
+									&& !active.values.iter().any(|(name, value)| {
+										name == &option.name && value.parse::<usize>().is_ok()
+									})
+							})
 						})
 				})
 		})
@@ -2322,6 +2334,9 @@ impl crate::MessagingUi {
 		};
 		match state.prepare_application_command(active.id, &active.path, &active.values) {
 			Ok(command) => {
+				// Preserve the submitting form's identity for the desktop uploader;
+				// the Menu reset below would otherwise lose it before dispatch.
+				self.slash_submitted_key = self.slash_commands.active_key();
 				commands.push(command);
 				self.clear_draft(state, channel);
 				self.slash_commands = Menu {

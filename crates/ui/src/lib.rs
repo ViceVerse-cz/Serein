@@ -379,6 +379,7 @@ pub struct MessagingUi {
 	pub interaction_file_request: Option<String>,
 	pub slash_file_request: Option<String>,
 	pub slash_file_removal: Option<String>,
+	pub slash_submitted_key: Option<u64>,
 	interaction_components: components::Components,
 	pub verification: VerificationUi,
 	onboarding: onboarding::OnboardingUi,
@@ -932,6 +933,9 @@ impl MessagingUi {
 	}
 	pub fn slash_active_key(&self) -> Option<u64> {
 		self.slash_commands.active_key()
+	}
+	pub fn take_slash_submitted_key(&mut self) -> Option<u64> {
+		self.slash_submitted_key.take()
 	}
 	pub fn slash_file_removal(&mut self) -> Option<String> {
 		self.slash_commands.file_removal.take()

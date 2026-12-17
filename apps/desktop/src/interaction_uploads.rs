@@ -116,15 +116,27 @@ impl Desktop {
 	}
 	pub(crate) fn slash_upload(&mut self, command: Command) {
 		let channel = self.state.selected;
-		let command_key = match &command {
-			Command::Interaction(request) => match &request.data {
-				client_core::interactions::Data::ApplicationCommand { .. } => {
-					self.messaging.slash_active_key()
-				}
-				_ => None,
-			},
-			_ => None,
+		// The submitted form's key never reaches the wire request and the composer
+		// resets before dispatch, so resolve ownership from the staged fields
+		// themselves: fields stamped for this nonce (see `sends` below) or, before
+		// stamping, the single form whose fields hold the referenced sources.
+		// Refuse to guess across forms: without a live key we match only fields
+		// that still belong to an upload already stamped with this nonce.
+		let nonce = match &command {
+			Command::Interaction(request) => request.nonce.clone(),
+			_ => String::new(),
 		};
+		let command_key = self
+			.messaging
+			.take_slash_submitted_key()
+			.or_else(|| self.messaging.slash_active_key())
+			.or_else(|| {
+				self.interaction_files
+					.slash_fields
+					.iter()
+					.find(|(_, uploads)| uploads.upload_nonce() == Some(nonce.as_str()))
+					.and_then(|(id, _)| id.split(':').next().and_then(|p| p.parse::<u64>().ok()))
+			});
 		let mut sources = vec![];
 		if let Some(channel) = channel {
 			for (custom_id, uploads) in &mut self.interaction_files.slash_fields {
@@ -175,20 +187,26 @@ impl Desktop {
 		let (progress, receive) =
 			tokio::sync::watch::channel(discord_api::upload::Status::Preparing);
 		let (cancel, _) = tokio::sync::watch::channel(false);
-		let nonce = match &command {
-			Command::Interaction(request) => request.nonce.clone(),
-			_ => String::new(),
-		};
-		if self
+		let tracker = self
 			.interaction_files
 			.slash_fields
-			.first_mut()
-			.is_none_or(|(_, uploads)| uploads.begin_upload(receive, cancel.clone()).is_err())
+			.iter_mut()
+			.find(|(id, uploads)| {
+				command_key.is_none_or(|key| {
+					id.split(':').next().and_then(|p| p.parse::<u64>().ok()) == Some(key)
+				}) && !uploads.busy()
+			});
+		if tracker.is_none_or(|(_, uploads)| uploads.begin_upload(receive, cancel.clone()).is_err())
 		{
 			self.state.command_rejected(command);
 			return;
 		}
-		if let Some((_, uploads)) = self.interaction_files.slash_fields.first_mut() {
+		if let Some((_, uploads)) = self
+			.interaction_files
+			.slash_fields
+			.iter_mut()
+			.find(|(_, uploads)| uploads.uploading_now())
+		{
 			uploads.sends(&nonce);
 		}
 		let request = crate::uploads::UploadRequest {

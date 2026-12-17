@@ -122,9 +122,17 @@ impl DiscordApi {
 			|guild| format!("/guilds/{guild}/application-command-index"),
 		);
 		let mut commands = self.command_index(&path, guild).await?;
-		let user = self
+		// User-installed discovery is best-effort: its failure (including 202
+		// exhaustion) must not discard an otherwise valid conversation catalog.
+		// Only session-ending failures propagate.
+		let user = match self
 			.command_index("/users/@me/application-command-index", guild)
-			.await?;
+			.await
+		{
+			Ok(commands) => commands,
+			Err(failure) if failure.ends_session() => return Err(failure),
+			Err(_) => Vec::new(),
+		};
 		let mut ids: std::collections::BTreeSet<model::Id> =
 			commands.iter().map(|command| command.id).collect();
 		for command in user {
@@ -132,10 +140,14 @@ impl DiscordApi {
 				commands.push(command);
 			}
 		}
-		if !model::application_commands::valid_catalog(&commands)
-			|| model::application_commands::catalog_bytes(&commands)
-				> model::application_commands::MAX_CATALOG_BYTES
-		{
+		// Drop inapplicable/overflowing merged entries instead of rejecting the
+		// conversation catalog core already validated.
+		commands.retain(|command| command.valid());
+		while model::application_commands::catalog_bytes(&commands)
+			> model::application_commands::MAX_CATALOG_BYTES
+			&& commands.pop().is_some()
+		{}
+		if !model::application_commands::valid_catalog(&commands) {
 			return Err(Failure::ProtocolAt(
 				"Application commands exceed the catalog limit",
 			));
