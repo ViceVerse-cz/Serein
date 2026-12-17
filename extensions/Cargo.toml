@@ -32,6 +32,7 @@ members = [
 	"plugins/copy-user-profile-url",
 	"plugins/loaded-pronouns",
 	"plugins/show-roles-in-chat",
+	"plugins/friend-tags",
 ]
 resolver = "3"
 

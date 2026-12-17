@@ -102,6 +102,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "friend-tags"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "serein-extension-sdk",
+]
+
+[[package]]
 name = "hardened-messages"
 version = "1.0.0"
 dependencies = [
