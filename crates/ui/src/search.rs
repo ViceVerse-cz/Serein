@@ -63,21 +63,19 @@ fn scope_name(state: &State) -> Option<String> {
 			.map(|entry| entry.name.clone())
 			.or_else(|| Some(state.conversation_name(channel).to_owned()));
 	}
-	// DMs keep the other person's name; a named group keeps its own, an unnamed one
-	// shows its first member plus how many more there are.
-	match channel.kind {
-		3 if channel.name.trim().is_empty() => {
-			let first = channel.recipients.first()?;
-			let name = state.user_display_name(first).to_owned();
-			let rest = channel.recipients.len().saturating_sub(1);
-			Some(if rest > 0 {
-				format!("{name} +{rest}")
-			} else {
-				name
-			})
-		}
-		_ => Some(state.conversation_name(channel).to_owned()),
-	}
+	// DMs keep the other person's name. Groups keep their name as stored: an
+	// explicit name, or the generated joined recipient names for an unnamed group
+	// (`ChannelDto::into_model`). The search fields truncate long names to fit.
+	Some(match channel.kind {
+		// A cleared rename leaves an empty name; fall back to the joined recipients.
+		3 if channel.name.trim().is_empty() && !channel.recipients.is_empty() => channel
+			.recipients
+			.iter()
+			.map(|user| state.user_display_name(user))
+			.collect::<Vec<_>>()
+			.join(", "),
+		_ => state.conversation_name(channel).to_owned(),
+	})
 }
 
 pub(crate) fn scope_hint(state: &State) -> String {
@@ -3183,9 +3181,14 @@ mod tests {
 			.clone();
 		state.selected = Some(group.id);
 		assert_eq!(scope_hint(&state), format!("Search {}", group.name));
-		// Unnamed group DM -> first member + remaining count.
+		// Unnamed group DM -> the generated joined recipient names.
 		let mut unnamed = group.clone();
-		unnamed.name.clear();
+		unnamed.name = unnamed
+			.recipients
+			.iter()
+			.map(|user| user.name.clone())
+			.collect::<Vec<_>>()
+			.join(", ");
 		if let Some(entry) = state
 			.channels
 			.iter_mut()
@@ -3193,12 +3196,25 @@ mod tests {
 		{
 			*entry = unnamed.clone();
 		}
+		assert_eq!(scope_hint(&state), format!("Search {}", unnamed.name));
+		// A cleared rename leaves an empty name; fall back to the joined recipients.
+		if let Some(entry) = state
+			.channels
+			.iter_mut()
+			.find(|entry| entry.id == unnamed.id)
+		{
+			entry.name.clear();
+		}
 		assert_eq!(
 			scope_hint(&state),
 			format!(
-				"Search {} +{}",
-				state.user_display_name(&unnamed.recipients[0]),
-				unnamed.recipients.len() - 1
+				"Search {}",
+				unnamed
+					.recipients
+					.iter()
+					.map(|user| state.user_display_name(user))
+					.collect::<Vec<_>>()
+					.join(", ")
 			)
 		);
 	}
