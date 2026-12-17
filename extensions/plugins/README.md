@@ -79,15 +79,17 @@ upstream file it ports.
 | **Stream Preview Plus** — WebcamZoom | `interface_tweaks`, `storage` | Switches the host's doubled stream-preview size on or off while enabled. |
 | **Repo Cards** — GitHubRepos | `selected_message`, `network` | Preview `network` capability: fetches a public repository card for a github.com link in the selected message, and lists a username's newest repositories, through host-mediated GETs on the declared `https://api.github.com` origin. |
 | **Activity Rotator** — status-rotation family | `scheduled`, `storage`, `rich_presence` | Preview `scheduled` capability: a self-throttling tick rotates the plugin's contributed custom activity through a saved list while enabled. |
+| **Manual Message Forwarder** — SendToAllDMs | `selected_message`, `message_send`, `storage`, `channel_directory` | Preview `ForwardMessage` action: saves up to five explicitly selected visible one-to-one DMs and proposes forwarding one loaded message. The host requires Apply; it does not enumerate friends or broadcast. |
 
-Eight further EquicordPlus user plugins (FakeMuteDeafenCamera, TokenLoginManager,
-PasswordManager, BigFileUpload, SendToAllDMs, AllConnectionsEnabled, IgnoreTerms and
-ServerMutualFriends) have no SDK equivalent: they need client-side voice-state spoofing,
+Seven further EquicordPlus user plugins (FakeMuteDeafenCamera, TokenLoginManager,
+PasswordManager, BigFileUpload, AllConnectionsEnabled, IgnoreTerms and ServerMutualFriends)
+remain without direct extension ports: they need client-side voice-state spoofing,
 credential storage, third-party uploads, mass DMing, modal patching or mutual-friend
 counts that the Serein consent model deliberately withholds — the preview `network`
 capability is GET reads on user-declared origins only, so uploads and bulk
 credential-protected REST stay out. The complete analysis is in
-`equicordplus-ports.md`.
+`equicordplus-ports.md`. The SendToAllDMs adaptation above is source-only until its Wasm
+module is built and packaged; it is not currently available from the catalog.
 
 Packaging is the same as above, with the GPL text embedded:
 
@@ -104,6 +106,7 @@ python pack.py plugins/server-mute-watch/manifest.json target/wasm32-unknown-unk
 python pack.py plugins/stream-preview-plus/manifest.json target/wasm32-unknown-unknown/release/stream_preview_plus.wasm plugins/packages/stream-preview-plus.serein-extension --license licenses/Equicord-GPL-3.0.txt
 python pack.py plugins/repo-cards/manifest.json target/wasm32-unknown-unknown/release/repo_cards.wasm plugins/packages/repo-cards.serein-extension --license licenses/Equicord-GPL-3.0.txt
 python pack.py plugins/activity-rotator/manifest.json target/wasm32-unknown-unknown/release/activity_rotator.wasm plugins/packages/activity-rotator.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/manual-message-forwarder/manifest.json target/wasm32-unknown-unknown/release/manual_message_forwarder.wasm plugins/packages/manual-message-forwarder.serein-extension --license licenses/Equicord-GPL-3.0.txt
 ```
 
 ## Interface tweak plugins

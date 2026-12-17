@@ -5,6 +5,7 @@ members = [
 	"sdk",
 	"plugins/message-delete-protector",
 	"plugins/custom-rpc",
+	"plugins/manual-message-forwarder",
 	"plugins/offline-composer-tools",
 	"plugins/text-commands",
 	"plugins/view-raw-message",
