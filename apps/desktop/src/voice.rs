@@ -157,6 +157,9 @@ struct Pending {
 	/// Created by following a channel move: no replacement server may ever be named
 	/// for the destination, and its channel kind may arrive after the move.
 	followed_move: bool,
+	/// For a followed move, whether the abandoned call's local join cue played; it
+	/// decides the matching leave cue if replacement credentials never arrive.
+	local_join_cued: bool,
 }
 impl Pending {
 	fn confirm_transport(&self, revision: u64) -> Option<Command> {
@@ -654,6 +657,7 @@ impl Voice {
 			started: Instant::now(),
 			failed_candidate: false,
 			followed_move: false,
+			local_join_cued: false,
 		});
 		note(
 			Level::Info,
@@ -976,6 +980,7 @@ impl Voice {
 		let Ok(session) = Secret::new(live.session.to_string()) else {
 			return false;
 		};
+		let local_join_cued = live.cues.joined && live.cues.local_join_cued;
 		let pending = Pending {
 			generation: live.generation,
 			channel: live.channel,
@@ -990,6 +995,7 @@ impl Voice {
 			started: Instant::now(),
 			failed_candidate: false,
 			followed_move: true,
+			local_join_cued,
 		};
 		note(Level::Info, "following channel move", &[]);
 		self.stop();
@@ -1036,13 +1042,15 @@ impl Voice {
 				.live
 				.as_ref()
 				.is_some_and(|live| live.cues.local_join_cued);
-		let followed = self.pending.as_ref().is_some_and(|pending| {
+		let followed_pending = self.pending.as_ref().filter(|pending| {
 			pending.followed_move
 				&& pending.channel == channel
 				&& independently_joinable(state, channel)
 		});
+		let followed = followed_pending.is_some();
+		let followed_cued = followed_pending.is_some_and(|pending| pending.local_join_cued);
 		let joined = live_joined || followed;
-		let leave_cue = live_leave_cue || followed;
+		let leave_cue = live_leave_cue || followed_cued;
 		note(
 			Level::Warn,
 			"media failure",
@@ -1070,7 +1078,7 @@ impl Voice {
 			previous
 				.as_ref()
 				.is_some_and(|rejoin| rejoin.local_join_cued)
-				|| followed
+				|| followed_cued
 		};
 		self.leave_cue |= leave_cue;
 		self.stop();
@@ -3288,6 +3296,24 @@ mod tests {
 		let _ = rejoin.fail_or_rejoin(&mut state, discord_voice::DISCONNECTED_BY_DISCORD);
 		assert!(rejoin.rejoin.is_none());
 		assert!(!rejoin.leave_cue);
+		// A Stage call's suppressed join must survive a followed move: the move still
+		// retries, but the timeout does not invent a matching leave cue.
+		let mut moved = Voice::default();
+		attach(&mut moved);
+		moved.live.as_mut().unwrap().stage = true;
+		moved.live.as_mut().unwrap().moved = Some(Instant::now());
+		assert!(moved.follow_move(&state));
+		assert!(moved.pending.is_some());
+		assert!(
+			moved
+				.fail_or_rejoin(&mut state, "Synthetic media failure")
+				.is_none()
+		);
+		assert!(!moved.leave_cue);
+		assert!(!moved.rejoin.as_ref().unwrap().local_join_cued);
+		let _ = moved.fail_or_rejoin(&mut state, discord_voice::DISCONNECTED_BY_DISCORD);
+		assert!(moved.rejoin.is_none());
+		assert!(!moved.leave_cue);
 	}
 	#[test]
 	fn a_departure_that_arrives_during_backoff_still_confirms_the_rejoin() {
@@ -4024,6 +4050,7 @@ mod tests {
 			started: Instant::now(),
 			failed_candidate: false,
 			followed_move: false,
+			local_join_cued: false,
 		};
 		manager.live = Some(established_live(&runtime, pending, request));
 		assert!(
@@ -4598,6 +4625,7 @@ mod tests {
 			started: Instant::now(),
 			failed_candidate: false,
 			followed_move: true,
+			local_join_cued: true,
 		});
 		let _ = manager.poll(&runtime, &mut state, &mut ui, &ctx);
 		assert!(manager.pending.is_some() && manager.live.is_none());
