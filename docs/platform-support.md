@@ -314,7 +314,7 @@ loading and synthetic checks do not establish live Discord challenge acceptance.
 
 ## Persistent tray icon and close behavior (October 2, 2026)
 
-Serein keeps its native tray/menu-bar icon while running, independently of the
+On Windows and Linux, Serein keeps its tray icon while running, independently of the
 on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
@@ -355,7 +355,16 @@ logic, with a 50 ms repaint request while a call is active. No audio device open
 merely to update the icon. Windows shell behavior remains unverified in this macOS
 repair session; synthetic update-state tests do not prove native shell behavior.
 
-macOS retains its 18-point template Serein menu-bar mark and Show/Quit actions.
+On macOS, turning off “Keep Serein in the menu bar” removes the status item
+immediately, including during calls. Turning it back on restores the icon and
+its menu. Closing the window keeps Serein running in either case. Click its
+Dock icon to reopen the window or use Command-Q to quit.
+
+To check on macOS, run `cargo run --locked --features demo -- --demo --demo-settings=general`.
+Turn the switch off, close the window, and reopen it from the Dock. Verify the
+icon stays absent throughout, then turn the switch on and check that exactly
+one icon appears.
+
 Linux uses ksni StatusNotifierItem with Show, Minimize and Quit. A StatusNotifier
 host is required. Packaged runs advertise a symbolic icon that GNOME and Plasma
 recolor for the panel; unpackaged or pixmap-only trays tint the fallback pixmap
