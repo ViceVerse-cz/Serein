@@ -664,6 +664,8 @@ pub struct MessagingUi {
 	pub voice_chat_open: bool,
 	pub(crate) stage_ui: voice::StageUiState,
 	watch_request: Option<voice::WatchRequest>,
+	/// Profiles visible boxed tiles asked to preload this frame.
+	tile_profile_requests: Vec<Id>,
 	ring_request: Option<(Id, u64, Id, bool)>,
 	voice_moderation: Option<(Id, Id, Id, model::server_admin::VoiceChange)>,
 	stream_preview_open: Option<((Id, Id, Id), u64)>,
@@ -6291,8 +6293,8 @@ impl MessagingUi {
 		self.apply_background_effects(ui.ctx(), state, &mut commands);
 		// Fullscreen media owns the whole client surface, including during native resizing.
 		if self.show_fullscreen_voice(ui.ctx(), state) {
-			ui.painter()
-				.rect_filled(ui.max_rect(), 0, egui::Color32::BLACK);
+			// Repaint so resizing never reveals stale pixels.
+			design::paint_backdrop(ui.ctx());
 			return commands;
 		}
 		if self.timeline.show_fullscreen_video(ui.ctx(), state) {

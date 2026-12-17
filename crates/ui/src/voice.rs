@@ -126,7 +126,7 @@ impl MessagingUi {
 					.anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO)
 					.fade_in(false),
 			)
-			.backdrop_color(egui::Color32::BLACK)
+			.backdrop_color(egui::Color32::TRANSPARENT)
 			.frame(egui::Frame::NONE)
 			.show(ctx, |ui| {
 				ui.set_min_size(screen.size());
@@ -1414,18 +1414,13 @@ impl MessagingUi {
 					.color(STAGE_MUTED),
 				);
 			}
-			let now = std::time::Instant::now();
-			for entry in &entries {
-				if let Some(command) = state.preload_docked_profile(entry.participant.user, now) {
-					commands.push(command);
-				}
-			}
 			self.voice_chrome_hidden = 1.0 - reveal;
 			self.participant_tiles(&mut body_ui, state, channel, &entries, false);
 			self.voice_chrome_hidden = 0.0;
 		}
 
 		self.apply_watch_request(state);
+		self.apply_tile_profile_request(state, commands);
 		let bar = egui::Rect::from_min_max(
 			egui::pos2(rect.left(), rect.bottom() - bottom),
 			rect.right_bottom(),
@@ -1891,14 +1886,6 @@ impl MessagingUi {
 								.max_rect(grid_rect)
 								.layout(egui::Layout::top_down(egui::Align::Min)),
 						);
-						let now = std::time::Instant::now();
-						for entry in &speakers {
-							if let Some(command) =
-								state.preload_docked_profile(entry.participant.user, now)
-							{
-								commands.push(command);
-							}
-						}
 						self.participant_tiles(&mut speaker_ui, state, channel, &speakers, false);
 						if compact_tiles {
 							ui.add_space(8.0);
@@ -2121,6 +2108,7 @@ impl MessagingUi {
 		}
 
 		self.apply_watch_request(state);
+		self.apply_tile_profile_request(state, commands);
 		let bar = egui::Rect::from_min_max(
 			egui::pos2(rect.left(), rect.bottom() - bottom),
 			rect.right_bottom(),
@@ -2877,6 +2865,16 @@ impl MessagingUi {
 		if !ui.is_rect_visible(rect) {
 			return None;
 		}
+		// Only boxed, video-less participant tiles show (and preload) banner art.
+		if !frameless
+			&& !has_video
+			&& let Tile::Participant(entry) = tile
+		{
+			let user = entry.participant.user;
+			if !self.tile_profile_requests.contains(&user) {
+				self.tile_profile_requests.push(user);
+			}
+		}
 		let compact = rect.height() < 132.0;
 		let hint = match tile {
 			Tile::LocalScreen => {
@@ -3321,6 +3319,22 @@ impl MessagingUi {
 			.is_some_and(|call| call.has_watch_slot());
 		self.voice_focus = has_room.then_some(StageFocus::Stream(user));
 	}
+	/// Sends one profile preload for the visible boxed tiles noted this frame,
+	/// skipping cached targets, failures cooling down, or an in-flight request.
+	pub(super) fn apply_tile_profile_request(
+		&mut self,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+	) {
+		let now = std::time::Instant::now();
+		for user in std::mem::take(&mut self.tile_profile_requests) {
+			if let Some(command) = state.preload_docked_profile(user, now) {
+				commands.push(command);
+				break;
+			}
+		}
+	}
+
 	pub(super) fn apply_ring_request(&mut self, state: &mut State, commands: &mut Vec<Command>) {
 		if let Some((channel, request, recipient, stop)) = self.ring_request.take()
 			&& let Some(command) = state.ring_recipient(channel, request, recipient, stop)
@@ -5565,16 +5579,13 @@ impl MessagingUi {
 					);
 					body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
 					self.voice_chrome_hidden = 1.0 - reveal;
-					let dm_entries = stage_participants(state, channel);
-					let now = std::time::Instant::now();
-					for entry in &dm_entries {
-						if let Some(command) =
-							state.preload_docked_profile(entry.participant.user, now)
-						{
-							commands.push(command);
-						}
-					}
-					self.participant_tiles(&mut body_ui, state, channel, &dm_entries, true);
+					self.participant_tiles(
+						&mut body_ui,
+						state,
+						channel,
+						&stage_participants(state, channel),
+						true,
+					);
 					self.voice_chrome_hidden = 0.0;
 					if self.voice_focus.is_some() {
 						chrome_shade(ui, rect, 72.0, true, reveal);
@@ -5614,6 +5625,7 @@ impl MessagingUi {
 					self.call_controls(&mut bar_ui, state, channel, commands);
 				});
 			self.apply_watch_request(state);
+			self.apply_tile_profile_request(state, commands);
 		}
 		let existing = selected.filter(|channel| {
 			state.voice.has_dm_call(*channel)
@@ -6184,8 +6196,8 @@ fn card_action(
 /// colour darkened to stay dark, at 75% opacity, so the backdrop shows through.
 const TILE_FILL: egui::Color32 = egui::Color32::from_rgb(0x2b, 0x2d, 0x31);
 const PILL_FILL: egui::Color32 = egui::Color32::from_rgb(0x1e, 0x1f, 0x22);
-const STAGE_TEXT: egui::Color32 = egui::Color32::from_rgb(0xdb, 0xde, 0xe1);
-const STAGE_MUTED: egui::Color32 = egui::Color32::from_rgb(0x9a, 0x9b, 0xa1);
+const STAGE_TEXT: egui::Color32 = design::STAGE_TEXT;
+const STAGE_MUTED: egui::Color32 = design::STAGE_MUTED;
 const STAGE_MARGIN: f32 = 16.0;
 const TILE_GAP: f32 = 8.0;
 /// Frameless DM tile height and the horizontal room beside each avatar for its name.
@@ -8553,6 +8565,56 @@ mod tests {
 		messaging.apply_watch_request(&mut state);
 		assert!(messaging.watching(&state, channel, Id(3)));
 		assert!(!messaging.watching(&state, channel, Id(2)));
+	}
+
+	/// Only visible, boxed participant tiles note profile preloads: frameless DM
+	/// avatars and hidden participant strips stay out of the shared profile budget.
+	#[test]
+	fn only_visible_boxed_tiles_note_profile_preloads() {
+		let ctx = egui::Context::default();
+		let render = |messaging: &mut MessagingUi, state: &State, channel: Id, dm: bool| {
+			let entries = stage_participants(state, channel);
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 480.0),
+					)),
+					..Default::default()
+				},
+				|ui| messaging.participant_tiles(ui, state, channel, &entries, dm),
+			)
+			.drop_without_applying_deltas();
+		};
+		// Voice-only one-to-one DM: frameless avatars never paint banners.
+		let dm_state = test_support::call_demo_state();
+		let channel = dm_state.voice.active.as_ref().unwrap().channel;
+		let mut messaging = MessagingUi::default();
+		render(&mut messaging, &dm_state, channel, true);
+		assert!(
+			messaging.tile_profile_requests.is_empty(),
+			"frameless DM tiles never request profiles"
+		);
+		// Guild call: boxed participant tiles do request, but an enlarged stream's
+		// hidden participant strip does not.
+		let mut state = test_support::voice_demo_state();
+		let channel = state.voice.active.as_ref().unwrap().channel;
+		let mut messaging = MessagingUi::default();
+		render(&mut messaging, &state, channel, false);
+		assert!(
+			!messaging.tile_profile_requests.is_empty(),
+			"boxed tiles request profiles"
+		);
+		messaging.tile_profile_requests.clear();
+		let call = state.voice.active.as_mut().unwrap();
+		call.watching[0] = Some(Id(3));
+		messaging.voice_focus = Some(StageFocus::Stream(Id(3)));
+		messaging.voice_focus_participants = false;
+		render(&mut messaging, &state, channel, false);
+		assert!(
+			messaging.tile_profile_requests.is_empty(),
+			"hidden participant strip requests nothing"
+		);
 	}
 
 	#[test]
