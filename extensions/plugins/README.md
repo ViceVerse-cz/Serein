@@ -109,6 +109,23 @@ python pack.py plugins/activity-rotator/manifest.json target/wasm32-unknown-unkn
 python pack.py plugins/manual-message-forwarder/manifest.json target/wasm32-unknown-unknown/release/manual_message_forwarder.wasm plugins/packages/manual-message-forwarder.serein-extension --license licenses/Equicord-GPL-3.0.txt
 ```
 
+## EquicordPlus core-plugin adaptations
+
+Small, explicitly invoked adaptations from the `equicordplugins` tree:
+
+| Package / upstream plugin | Grants | Behavior |
+| --- | --- | --- |
+| **Copy User Mention** — CopyUserMention | `context_menus`, `clipboard_write` | Adds a user context-menu action to propose copying `<@user_id>`; host Apply is required and clipboard contents remain unreadable. |
+
+Build and package from `extensions/`:
+
+```sh
+python pack.py plugins/copy-user-mention/manifest.json target/wasm32-unknown-unknown/release/copy_user_mention.wasm plugins/packages/copy-user-mention.serein-extension --license licenses/Equicord-GPL-3.0.txt
+```
+
+The source is present but no installable catalog package is available until the Wasm
+module is built and packaged.
+
 ## Interface tweak plugins
 
 Each of these switches on one host-implemented `interface_tweaks` behavior while enabled
