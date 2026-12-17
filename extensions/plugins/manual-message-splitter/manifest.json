@@ -1,0 +1,96 @@
+{
+  "api_version": 1,
+  "id": "manual-message-splitter",
+  "name": "Manual Message Splitter",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors; Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/feat/backend-expansion/extensions/plugins/manual-message-splitter",
+  "kind": "plugin",
+  "capabilities": [
+    "composer",
+    "clipboard_write"
+  ],
+  "actions": [
+    {
+      "id": "split",
+      "label": "Split draft into parts",
+      "surface": "composer"
+    },
+    {
+      "id": "copy-part-1",
+      "label": "Copy part 1",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-2",
+      "label": "Copy part 2",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-3",
+      "label": "Copy part 3",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-4",
+      "label": "Copy part 4",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-5",
+      "label": "Copy part 5",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-6",
+      "label": "Copy part 6",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-7",
+      "label": "Copy part 7",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-8",
+      "label": "Copy part 8",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-9",
+      "label": "Copy part 9",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-10",
+      "label": "Copy part 10",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-11",
+      "label": "Copy part 11",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-12",
+      "label": "Copy part 12",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-13",
+      "label": "Copy part 13",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-14",
+      "label": "Copy part 14",
+      "surface": "panel"
+    },
+    {
+      "id": "copy-part-15",
+      "label": "Copy part 15",
+      "surface": "panel"
+    }
+  ]
+}

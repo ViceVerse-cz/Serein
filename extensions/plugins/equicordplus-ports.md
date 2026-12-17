@@ -70,6 +70,7 @@ scheduled-tick support; older hosts reject the capabilities.
 | `/sentences` in Offline Composer Tools | **WriteUpperCase** (`equicordplugins/writeUpperCase`) | A user-invoked composer transform capitalizes sentence starts while preserving whitespace and the upstream `http`, `https` and `ok` exclusions. The upstream automatic pre-send hook is intentionally not reproduced. |
 | Offline Composer Tools text transforms | **MoreCommands** (`equicordplugins/moreCommands`) | User-invoked `/upper`, `/lower`, `/repeat <count> <text>` and `/uwuify` adapt the offline text transformations; `/reverse`, `/morse` and `/wordcount` are also covered. Repetition is capped at 4096 copies and one eighth of the SDK I/O byte limit. |
 | [copy-user-mention](copy-user-mention) | **CopyUserMention** (`equicordplugins/copyUserMention`) | Adds a user context-menu action that proposes copying `<@user_id>` through `clipboard_write`; clipboard reads and message sends are not available. |
+| [manual-message-splitter](manual-message-splitter) | **SplitLargeMessages** (`equicordplugins/splitLargeMessages`) | Splits an explicitly selected draft at useful newline/space boundaries into at most 15 parts; each part stays within 2,000 UTF-16 code units and 4,096 UTF-8 bytes. Each clipboard change is a separate Apply-reviewed proposal, and the user pastes and sends parts manually. The draft is not stored, sent automatically, or allowed to bypass native message limits. |
 
 ## Not ported as plugins: safe alternatives and limits
 

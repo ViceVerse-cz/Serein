@@ -27,6 +27,7 @@ members = [
 	"plugins/stream-preview-plus",
 	"plugins/repo-cards",
 	"plugins/activity-rotator",
+	"plugins/manual-message-splitter",
 ]
 resolver = "3"
 

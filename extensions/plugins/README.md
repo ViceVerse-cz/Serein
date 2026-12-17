@@ -116,15 +116,17 @@ Small, explicitly invoked adaptations from the `equicordplugins` tree:
 | Package / upstream plugin | Grants | Behavior |
 | --- | --- | --- |
 | **Copy User Mention** — CopyUserMention | `context_menus`, `clipboard_write` | Adds a user context-menu action to propose copying `<@user_id>`; host Apply is required and clipboard contents remain unreadable. |
+| **Manual Message Splitter** — SplitLargeMessages | `composer`, `clipboard_write` | Divides an explicitly selected draft into at most 15 parts (each at most 2,000 UTF-16 code units and 4,096 UTF-8 bytes) and proposes copying one part at a time. The user pastes and sends each part manually; no message is sent or draft text persisted. |
 
 Build and package from `extensions/`:
 
 ```sh
 python pack.py plugins/copy-user-mention/manifest.json target/wasm32-unknown-unknown/release/copy_user_mention.wasm plugins/packages/copy-user-mention.serein-extension --license licenses/Equicord-GPL-3.0.txt
+python pack.py plugins/manual-message-splitter/manifest.json target/wasm32-unknown-unknown/release/manual_message_splitter.wasm plugins/packages/manual-message-splitter.serein-extension --license licenses/Equicord-GPL-3.0.txt
 ```
 
-The source is present but no installable catalog package is available until the Wasm
-module is built and packaged.
+The sources are present but no installable catalog packages are available until their
+Wasm modules are built and packaged.
 
 ## Interface tweak plugins
 

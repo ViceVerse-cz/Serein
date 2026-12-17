@@ -1,0 +1,1 @@
+Split an oversized draft into bounded parts and copy them individually. Paste and send each part yourself; nothing sends automatically.
