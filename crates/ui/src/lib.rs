@@ -666,6 +666,9 @@ pub struct MessagingUi {
 	watch_request: Option<voice::WatchRequest>,
 	/// Profiles visible boxed tiles asked to preload this frame.
 	tile_profile_requests: Vec<Id>,
+	/// Last participant the tile preload sweep attempted, so the next wait expires
+	/// into the next participant rather than restarting at the first.
+	tile_profile_last: Option<Id>,
 	ring_request: Option<(Id, u64, Id, bool)>,
 	voice_moderation: Option<(Id, Id, Id, model::server_admin::VoiceChange)>,
 	stream_preview_open: Option<((Id, Id, Id), u64)>,

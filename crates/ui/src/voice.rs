@@ -3331,9 +3331,19 @@ impl MessagingUi {
 		let now = std::time::Instant::now();
 		let mut wake = None;
 		let mut sent = false;
-		for user in std::mem::take(&mut self.tile_profile_requests) {
+		let mut requests = std::mem::take(&mut self.tile_profile_requests);
+		if let Some(last) = self.tile_profile_last
+			&& let Some(index) = requests.iter().position(|user| *user == last)
+		{
+			let len = requests.len();
+			if len > 1 {
+				requests.rotate_left((index + 1) % len);
+			}
+		}
+		for user in requests {
 			if let Some(command) = state.preload_docked_profile(user, now) {
 				commands.push(command);
+				self.tile_profile_last = Some(user);
 				sent = true;
 				break;
 			}
@@ -8633,6 +8643,32 @@ mod tests {
 			messaging.tile_profile_requests.is_empty(),
 			"hidden participant strip requests nothing"
 		);
+	}
+
+	/// The tile preload sweep rotates past the last attempted participant, so a
+	/// renewed minute cap does not keep retrying earlier failures before later tiles.
+	#[test]
+	fn tile_preload_sweep_rotates_past_previous_participant() {
+		let mut state = test_support::voice_demo_state();
+		state.demo = false;
+		state.auth = AuthState::Authenticated;
+		state.gateway_connected = true;
+		let ctx = egui::Context::default();
+		let mut view = MessagingUi {
+			tile_profile_last: Some(Id(1)),
+			tile_profile_requests: vec![Id(1), Id(2), Id(3)],
+			..Default::default()
+		};
+		let mut commands = Vec::new();
+		view.apply_tile_profile_request(&ctx, &mut state, &mut commands);
+		assert_eq!(view.tile_profile_last, Some(Id(2)));
+		let Some(Command::Prefetch(inner)) = commands.first() else {
+			panic!("profile preload expected");
+		};
+		let Command::Profile { user, .. } = inner.as_ref() else {
+			panic!("profile command expected");
+		};
+		assert_eq!(*user, Id(2));
 	}
 
 	#[test]
