@@ -7,6 +7,8 @@ Serein's sandboxed Rust extension API.
 
 The upstream reference is exactly
 [`Equicord/Equicord@200dba124066146a8f043fde7fc8b05e3dc5e68e`](https://github.com/Equicord/Equicord/tree/200dba124066146a8f043fde7fc8b05e3dc5e68e).
+The `/sentences` adaptation also covers EquicordPlus
+[`WriteUpperCase`](https://github.com/Chaython/EquicordPlus/blob/81419e965380b30c5345c79097a1d9d7d2cbdad5/src/equicordplugins/writeUpperCase/index.ts).
 
 This port deliberately provides **one plugin package with five composer actions**.
 It has no automatic send interception, no message sending, no network access, and
@@ -48,6 +50,11 @@ account, or message capabilities.
     trailing, and repeated word-separating whitespace is normalized.
   - `/wordcount` replaces the draft with the body's Unicode-whitespace-delimited
     word count as a decimal number.
+  - `/sentences` uppercases the first Unicode scalar at the start of the draft and
+    after `.`, `!` or `?` followed by optional closing punctuation and whitespace.
+    It preserves whitespace and skips sentence starts beginning with `http`, `https`
+    or `ok`, case-insensitively. Unlike upstream's automatic pre-send hook, this
+    transformation runs only when explicitly invoked; the exclusion list is fixed.
 
   `/mock hello` therefore produces `hElLo`. `/mocking hello`, `/Mock hello`, and
   drafts without one of these exact prefixes are returned completely unchanged.

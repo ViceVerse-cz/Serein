@@ -472,7 +472,7 @@ fn format_number(value: f64) -> Option<String> {
 }
 
 fn transform_text(draft: &str) -> String {
-	for command in ["/mock", "/reverse", "/morse", "/wordcount"] {
+	for command in ["/mock", "/reverse", "/morse", "/wordcount", "/sentences"] {
 		let Some(body) = command_body(draft, command) else {
 			continue;
 		};
@@ -481,6 +481,7 @@ fn transform_text(draft: &str) -> String {
 			"/reverse" => body.chars().rev().collect(),
 			"/morse" => morse(body),
 			"/wordcount" => word_count(body).to_string(),
+			"/sentences" => sentence_case(body),
 			_ => unreachable!(),
 		};
 	}
@@ -496,6 +497,48 @@ fn command_body<'a>(draft: &'a str, command: &str) -> Option<&'a str> {
 		.next()
 		.is_some_and(char::is_whitespace)
 		.then(|| rest.trim_start_matches(char::is_whitespace))
+}
+
+fn sentence_case(text: &str) -> String {
+	let mut output = String::with_capacity(text.len());
+	let mut at_sentence_start = true;
+	let mut sentence_end_pending = false;
+	let mut may_close_sentence = false;
+	for (index, character) in text.char_indices() {
+		if at_sentence_start && !character.is_whitespace() {
+			let remaining = &text[index..];
+			let blocked = ["http", "https", "ok"].iter().any(|word| {
+				remaining
+					.get(..word.len())
+					.is_some_and(|prefix| prefix.eq_ignore_ascii_case(word))
+			});
+			if blocked {
+				output.push(character);
+			} else {
+				output.extend(character.to_uppercase());
+			}
+			at_sentence_start = false;
+		} else {
+			output.push(character);
+		}
+
+		if matches!(character, '.' | '!' | '?') {
+			sentence_end_pending = true;
+			may_close_sentence = true;
+		} else if sentence_end_pending
+			&& may_close_sentence
+			&& matches!(character, '\'' | '"' | ')' | ']')
+		{
+			continue;
+		} else if sentence_end_pending && character.is_whitespace() {
+			at_sentence_start = true;
+			may_close_sentence = false;
+		} else if sentence_end_pending {
+			sentence_end_pending = false;
+			may_close_sentence = false;
+		}
+	}
+	output
 }
 
 fn mock(text: &str) -> String {
@@ -725,6 +768,18 @@ mod tests {
 		assert_eq!(transform_text("/morse SOS 🦀"), "... --- ... / 🦀");
 		assert_eq!(transform_text("/morse a# b"), ".- # / -...");
 		assert_eq!(transform_text("/wordcount one\u{2003}two\nthree"), "3");
+		assert_eq!(
+			transform_text("/sentences hello.  world! next?\") done"),
+			"Hello.  World! Next?\") Done"
+		);
+		assert_eq!(
+			transform_text("/sentences http://example.com. ok then. ßeta"),
+			"http://example.com. ok then. SSeta"
+		);
+		assert_eq!(
+			transform_text("/sentencesX hello. prefix /sentences there."),
+			"/sentencesX hello. prefix /sentences there."
+		);
 		assert_eq!(transform_text("/mockery abc"), "/mockery abc");
 		assert_eq!(transform_text("prefix /mock abc"), "prefix /mock abc");
 

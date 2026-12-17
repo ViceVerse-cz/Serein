@@ -28,10 +28,9 @@ unchanged, because the expansion deliberately grants reads, not uploads,
 credentials or bulk Discord REST.
 
 The separate `equicordplugins` and `plugins` trees are tracked by behavior rather than
-one-package-per-plugin. Native Serein behavior counts as coverage; the table below records
-the compatible `BetterTimeMention` behavior implemented from EquicordPlus commit
-`81419e965380b30c5345c79097a1d9d7d2cbdad5`. IANA time-zone conversion is intentionally
-not included because Serein has no bundled time-zone database.
+one-package-per-plugin. Existing native behavior and consent-preserving extension adaptations
+count as coverage. The core-tree examples below use EquicordPlus commit
+`81419e965380b30c5345c79097a1d9d7d2cbdad5`.
 
 ## Ported packages
 
@@ -59,11 +58,12 @@ scheduled-tick support; older hosts reject the capabilities.
 | [repo-cards](repo-cards) | **GitHubRepos** (githubRepos) | Upstream patches the profile modal to add a GitHub tab. The port keeps the observable core — a user's public repositories with stars, language and description from `api.github.com` — through the `network` capability: a repo card for a github.com link in the selected message (one fetch) and a username lookup panel (user info, then newest repositories; two chained fetches). Every fetch is a host-mediated GET on the declared `https://api.github.com` origin: no credentials, no redirects, 15-second timeout, 48 KiB text-like body cap; rate limits are reported, not retried. |
 | [activity-rotator](activity-rotator) | status-rotation family (statusPresets and friends) | A native demonstration of the `scheduled` capability rather than a port of one plugin: the panel saves an application ID, up to eight activity texts and a 1-1440 minute interval; a completion-paced tick self-throttles through `tick_ms` and rotates the plugin's contributed `rich_presence` entry, persisting the position in `storage`. Publication still follows the account's activity-sharing preference. |
 
-## Native equivalents from core plugin trees
+## Native equivalents and extension adaptations from core plugin trees
 
-| Native behavior | Upstream plugin | Coverage and limits |
+| Serein behavior | Upstream plugin | Coverage and limits |
 | --- | --- | --- |
 | Composer `@time` suggestions | **BetterTimeMention** (`equicordplugins/betterTimeMention`) | The native timestamp dialog remains available. Signed duration expressions (seconds through weeks, capped at ten years) produce relative timestamps; UTC/GMT fixed-offset wall times produce the next occurrence. The shortcut is replaced only in the unchanged draft. IANA zones and daylight-saving transitions are not inferred. |
+| `/sentences` in Offline Composer Tools | **WriteUpperCase** (`equicordplugins/writeUpperCase`) | A user-invoked composer transform capitalizes sentence starts while preserving whitespace and the upstream `http`, `https` and `ok` exclusions. The upstream automatic pre-send hook is intentionally not reproduced. |
 
 ## Not ported, and why
 
