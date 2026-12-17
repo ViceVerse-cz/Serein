@@ -1225,6 +1225,24 @@ fn show_media(
 		}
 		return;
 	}
+	let item = crate::folded_media::Item::component(&media.url);
+	if crate::folded_media::folded(
+		ui.ctx(),
+		crate::folded_media::Kind::LinkedMedia,
+		message.id,
+		|| item,
+	) {
+		ui.vertical(|ui| {
+			if let Some(host) = url.and_then(crate::folded_media::host) {
+				crate::embeds::link(ui, &host, url, opening, false);
+			}
+			if let Some(description) = description {
+				ui.small(description);
+			}
+			crate::folded_media::open_button(ui, message.id, item);
+		});
+		return;
+	}
 	let image = model::EmbedMedia {
 		url: resolve_media(&media.url, message).map(str::to_owned),
 		proxy_url: media.proxy_url.clone(),

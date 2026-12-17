@@ -38,7 +38,7 @@ pub fn attachment_spoiler(a: &model::Attachment) -> bool {
 		|| a.filename.starts_with("SPOILER_")
 		|| a.description.as_deref().is_some_and(|s| s.contains("||"))
 }
-fn link(
+pub(crate) fn link(
 	ui: &mut egui::Ui,
 	label: &str,
 	url: Option<&str>,

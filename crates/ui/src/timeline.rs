@@ -14292,7 +14292,7 @@ mod tests {
 		neighbour.id = Id(8);
 		neighbour.media.url = Some("https://cdn.discordapp.com/attachments/2/8/upload.png".into());
 		message.attachments.push(neighbour);
-		state.timeline.insert(message, true, false).unwrap();
+		state.timeline.insert(message.clone(), true, false).unwrap();
 		state.revision += 1;
 		view.viewing = Some((Id(30), Id(7)));
 		let mut requests = Vec::new();
@@ -14305,6 +14305,46 @@ mod tests {
 				.iter()
 				.all(|key| !key.contains("/attachments/2/8/")),
 			"the viewer must not load a folded upload: {requests:?}"
+		);
+		// Media a bot's components link to folds like any other linked media.
+		view.viewing = None;
+		message.embeds.clear();
+		message.attachments.clear();
+		message.components = vec![model::Component {
+			kind: 12,
+			items: vec![model::ComponentMediaItem {
+				media: model::ComponentMedia {
+					url: "https://example.org/component.png".into(),
+					proxy_url: external("component.png").proxy_url,
+					width: Some(320),
+					height: Some(120),
+				},
+				..Default::default()
+			}],
+			..Default::default()
+		}];
+		state.timeline.insert(message, true, false).unwrap();
+		state.revision += 1;
+		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
+		requests.extend(last);
+		assert!(
+			requests.iter().all(|key| !key.contains("component.png")),
+			"folded component media must not load: {requests:?}"
+		);
+		let open = labels
+			.iter()
+			.find(|(text, _)| text == "Show preview")
+			.expect("folded component row")
+			.1
+			.center();
+		let (_, mut requests) = render(&mut view, &mut state, click(open));
+		for _ in 0..2 {
+			requests.extend(render(&mut view, &mut state, Vec::new()).1);
+		}
+		assert!(
+			requests.iter().any(|key| key.contains("component.png")),
+			"{requests:?}"
 		);
 	}
 }
