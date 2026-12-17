@@ -799,6 +799,8 @@ mod tests {
 		assert_eq!(transform_text("/morse SOS 🦀"), "... --- ... / 🦀");
 		assert_eq!(transform_text("/morse a# b"), ".- # / -...");
 		assert_eq!(transform_text("/wordcount one\u{2003}two\nthree"), "3");
+		assert_eq!(transform_text("/upper straße"), "STRASSE");
+		assert_eq!(transform_text("/lower STRASSE"), "strasse");
 		assert_eq!(
 			transform_text("/sentences hello.  world! next?\") done"),
 			"Hello.  World! Next?\") Done"
@@ -839,6 +841,7 @@ mod tests {
 	#[test]
 	fn repeat_command_bounds_count_and_output_bytes() {
 		assert_eq!(transform_text("/repeat 3 ha"), "hahaha");
+		assert_eq!(transform_text("/repeat 0 ha"), "");
 		assert_eq!(transform_text("/repeat 3"), "/repeat 3");
 		let over_count = format!("/repeat {} x", MAX_REPEAT_COUNT + 1);
 		assert_eq!(transform_text(&over_count), over_count);
