@@ -269,6 +269,10 @@ struct Live {
 #[derive(Default)]
 struct CallCues {
 	joined: bool,
+	/// Whether the local join cue was permitted when this call became ready.
+	local_join_cued: bool,
+	/// A new outgoing private call has not yet processed its first usable membership snapshot.
+	pending_initial_remote: bool,
 	peers: Option<[u64; voice::MAX_PARTICIPANTS]>,
 	/// Peers announcing Go Live in the last snapshot; the local share cues itself.
 	streamers: Option<[u64; voice::MAX_PARTICIPANTS]>,
@@ -298,11 +302,17 @@ impl CallCues {
 		if !self.joined {
 			return None;
 		}
-		let cue = (joined && !suppress_local_join).then_some(Sound::UserJoin);
+		let local_join = joined && !suppress_local_join;
+		if joined {
+			self.local_join_cued = local_join;
+			self.pending_initial_remote = suppress_local_join && !suppress_membership;
+		}
+		let cue = local_join.then_some(Sound::UserJoin);
 		if !gateway_connected {
 			self.peers = None;
 			return cue;
 		}
+		let pending_initial_remote = std::mem::take(&mut self.pending_initial_remote);
 		let mut peers = [0; voice::MAX_PARTICIPANTS];
 		let mut streamers = [0; voice::MAX_PARTICIPANTS];
 		let mut streaming = streamers.iter_mut();
@@ -350,10 +360,10 @@ impl CallCues {
 							.then_some(Sound::UserJoin)
 					}
 				}
-				// A peer can answer while devices are still opening; the first ready snapshot
-				// is then the first membership baseline. New outgoing calls suppress only the
-				// local cue.
-				None if joined && suppress_local_join && peers.iter().any(|user| *user != 0) => {
+				// A peer can answer while devices are still opening; the first usable membership
+				// snapshot is then the first baseline. New outgoing calls suppress only the local
+				// cue, and the pending announcement survives a gateway outage before that snapshot.
+				None if pending_initial_remote && peers.iter().any(|user| *user != 0) => {
 					Some(Sound::UserJoin)
 				}
 				None => None,
@@ -469,6 +479,8 @@ struct Rejoin {
 	departed: bool,
 	/// Whether Discord confirmed that departure.
 	departure_confirmed: bool,
+	/// Whether the call's local join cue played, so a failed rejoin mirrors it.
+	local_join_cued: bool,
 }
 
 #[derive(Default)]
@@ -568,10 +580,9 @@ impl Voice {
 	/// Hang up this device's call. A call it had joined plays the leave cue on the next poll,
 	/// mirroring its local join cue; a call still connecting ends silently.
 	pub fn hang_up(&mut self, state: &State) {
-		self.leave_cue |= self
-			.live
-			.as_ref()
-			.is_some_and(|live| live.cues.joined && live.generation == state.generation);
+		self.leave_cue |= self.live.as_ref().is_some_and(|live| {
+			live.cues.joined && live.cues.local_join_cued && live.generation == state.generation
+		});
 		self.stop();
 	}
 	pub fn stop_camera(&mut self) {
@@ -996,10 +1007,9 @@ impl Voice {
 		let (channel, request) = (call.channel, call.request);
 		note(Level::Error, "call failed", &[("reason", message.into())]);
 		let command = self.end_control(channel, request);
-		self.leave_cue |= self
-			.live
-			.as_ref()
-			.is_some_and(|live| live.cues.joined && live.generation == state.generation);
+		self.leave_cue |= self.live.as_ref().is_some_and(|live| {
+			live.cues.joined && live.cues.local_join_cued && live.generation == state.generation
+		});
 		self.stop();
 		state.apply_voice(voice::Event::Failed {
 			channel,
@@ -1018,13 +1028,21 @@ impl Voice {
 		}
 		let call = state.voice.active.as_ref()?;
 		let (channel, request, camera) = (call.channel, call.request, call.camera);
-		let joined = self.live.as_ref().is_some_and(|live| {
+		let live_joined = self.live.as_ref().is_some_and(|live| {
 			live.cues.joined && live.generation == state.generation && live.channel == channel
-		}) || self.pending.as_ref().is_some_and(|pending| {
+		});
+		let live_leave_cue = live_joined
+			&& self
+				.live
+				.as_ref()
+				.is_some_and(|live| live.cues.local_join_cued);
+		let followed = self.pending.as_ref().is_some_and(|pending| {
 			pending.followed_move
 				&& pending.channel == channel
 				&& independently_joinable(state, channel)
 		});
+		let joined = live_joined || followed;
+		let leave_cue = live_leave_cue || followed;
 		note(
 			Level::Warn,
 			"media failure",
@@ -1042,9 +1060,19 @@ impl Voice {
 		if message == discord_voice::DISCONNECTED_BY_DISCORD
 			|| usize::from(attempt) > REJOIN_DELAYS.len()
 		{
+			self.rejoin = previous;
+			self.leave_cue |= leave_cue;
 			return self.give_up_rejoin(state, message, true);
 		}
-		self.leave_cue |= joined;
+		let rejoin_local_join_cued = if live_joined {
+			live_leave_cue
+		} else {
+			previous
+				.as_ref()
+				.is_some_and(|rejoin| rejoin.local_join_cued)
+				|| followed
+		};
+		self.leave_cue |= leave_cue;
 		self.stop();
 		self.gateway_check = true;
 		note(
@@ -1067,6 +1095,7 @@ impl Voice {
 			camera: camera || previous.is_some_and(|rejoin| rejoin.camera),
 			departed: false,
 			departure_confirmed: false,
+			local_join_cued: rejoin_local_join_cued,
 		});
 		// Discord keeps this account in the channel meanwhile; the next attempt leaves it first.
 		state.reconnect_call(request, attempt, message);
@@ -1080,6 +1109,10 @@ impl Voice {
 		message: &'static str,
 		rejoining: bool,
 	) -> Option<Command> {
+		let rejoin_local_join_cued = self
+			.rejoin
+			.as_ref()
+			.is_some_and(|rejoin| rejoin.local_join_cued);
 		self.rejoin = None;
 		note(
 			Level::Error,
@@ -1094,7 +1127,7 @@ impl Voice {
 		let command = self.fail(state, message);
 		if rejoining {
 			// The drop already played its cue; the failed rejoin ends the call audibly too.
-			self.leave_cue = true;
+			self.leave_cue |= rejoin_local_join_cued;
 			Some(Command::Voice(voice::Command::Leave { channel, request }))
 		} else {
 			command
@@ -1313,11 +1346,9 @@ impl Voice {
 			});
 		if current.is_some() && current != expected {
 			// Leaving a call this account had joined mirrors its local join cue.
-			if self
-				.live
-				.as_ref()
-				.is_some_and(|live| live.cues.joined && live.generation == state.generation)
-				&& ui.notification_options.allows(Sound::UserLeave)
+			if self.live.as_ref().is_some_and(|live| {
+				live.cues.joined && live.cues.local_join_cued && live.generation == state.generation
+			}) && ui.notification_options.allows(Sound::UserLeave)
 			{
 				ui.notification_preview = Some(Sound::UserLeave);
 				ctx.request_repaint();
@@ -2643,7 +2674,7 @@ pub fn debug_call_cues_check() {
 		CallCues::default().poll(true, true, owner.user, &[owner, streaming_peer]),
 		Some(Sound::UserJoin)
 	);
-	// Joining an existing call, answering, joining either guild channel kind or rejoining all
+	// Joining an existing call, answering, joining a non-Stage guild channel or rejoining all
 	// play the local join cue.
 	assert_eq!(
 		CallCues::default().poll(true, true, owner.user, &[owner]),
@@ -2680,6 +2711,20 @@ pub fn debug_call_cues_check() {
 	);
 	assert_eq!(
 		early_answer.poll_with_policy(true, true, owner.user, &[owner, peer], true, false),
+		None
+	);
+	// A gateway outage before the first ready poll keeps that early answer pending.
+	let mut offline_answer = CallCues::default();
+	assert_eq!(
+		offline_answer.poll_with_policy(true, false, owner.user, &[owner, peer], true, false),
+		None
+	);
+	assert_eq!(
+		offline_answer.poll_with_policy(true, true, owner.user, &[owner, peer], true, false),
+		Some(Sound::UserJoin)
+	);
+	assert_eq!(
+		offline_answer.poll_with_policy(true, true, owner.user, &[owner, peer], true, false),
 		None
 	);
 	// Stage suppresses local and membership cues, including an early answer.
@@ -3212,6 +3257,39 @@ mod tests {
 		);
 	}
 	#[test]
+	fn suppressed_local_join_does_not_mirror_the_leave_cue() {
+		let runtime = Runtime::new().unwrap();
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		state.gateway_connected = true;
+		state.start_call(Id(25), false).unwrap();
+		let request = state.voice.active.as_ref().unwrap().request;
+		let attach = |manager: &mut Voice| {
+			manager.begin(&state, false).unwrap();
+			let pending = manager.pending.take().unwrap();
+			let mut live = established_live(&runtime, pending, request);
+			live.cues.joined = true;
+			live.cues.local_join_cued = false;
+			manager.live = Some(live);
+		};
+		let mut hangup = Voice::default();
+		attach(&mut hangup);
+		hangup.hang_up(&state);
+		assert!(!hangup.leave_cue);
+		let mut rejoin = Voice::default();
+		attach(&mut rejoin);
+		assert!(
+			rejoin
+				.fail_or_rejoin(&mut state, "Synthetic media failure")
+				.is_none()
+		);
+		assert!(!rejoin.leave_cue);
+		assert!(!rejoin.rejoin.as_ref().unwrap().local_join_cued);
+		let _ = rejoin.fail_or_rejoin(&mut state, discord_voice::DISCONNECTED_BY_DISCORD);
+		assert!(rejoin.rejoin.is_none());
+		assert!(!rejoin.leave_cue);
+	}
+	#[test]
 	fn a_departure_that_arrives_during_backoff_still_confirms_the_rejoin() {
 		let mut state = test_support::demo_state();
 		state.demo = false;
@@ -3230,6 +3308,7 @@ mod tests {
 			camera: false,
 			departed: false,
 			departure_confirmed: false,
+			local_join_cued: true,
 		});
 		let mut stale = Event::Voice(voice::Event::Departed {
 			channel: Id(25),
@@ -3271,6 +3350,7 @@ mod tests {
 			camera: false,
 			departed: false,
 			departure_confirmed: false,
+			local_join_cued: true,
 		});
 		let command = manager.poll_rejoin(
 			&mut state,
@@ -3300,6 +3380,7 @@ mod tests {
 			camera: false,
 			departed: true,
 			departure_confirmed: true,
+			local_join_cued: true,
 		});
 		assert!(!manager.leave_cue);
 		let command = manager.fail_or_rejoin(&mut state, "Rejoin failed");
@@ -3335,6 +3416,7 @@ mod tests {
 			camera: false,
 			departed: true,
 			departure_confirmed: true,
+			local_join_cued: true,
 		});
 		assert!(matches!(
 			manager.fail_or_rejoin(&mut state, "Audio devices stopped"),
@@ -3365,6 +3447,7 @@ mod tests {
 			camera: false,
 			departed: true,
 			departure_confirmed: true,
+			local_join_cued: true,
 		});
 		let mut ui = ui::MessagingUi::default();
 		let context = egui::Context::default();
@@ -3438,6 +3521,7 @@ mod tests {
 			camera: false,
 			departed: true,
 			departure_confirmed: true,
+			local_join_cued: true,
 		});
 		let ui = ui::MessagingUi::default();
 		let context = egui::Context::default();
@@ -3913,6 +3997,7 @@ mod tests {
 			camera: false,
 			departed: false,
 			departure_confirmed: false,
+			local_join_cued: true,
 		});
 		let live = manager.live.as_ref().unwrap();
 		live.failure
