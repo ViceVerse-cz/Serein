@@ -368,6 +368,9 @@ impl State {
 		command_id: Id,
 		target_id: Id,
 	) -> Result<Command, &'static str> {
+		if self.interactions.busy() || self.interactions.modal.is_some() {
+			return Err("Finish the current application interaction first");
+		}
 		if !self.can_request_application_commands(channel) || !self.interactions_allowed() {
 			return Err("Application commands are unavailable in this conversation");
 		}

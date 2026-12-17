@@ -15,15 +15,19 @@ impl Desktop {
 		}
 		let allowed = self.state.auth == client_core::auth::AuthState::Authenticated
 			&& self.state.gateway_connected;
-		// Keep the pending interaction alive while its upload is running, like modal uploads.
-		if self
-			.interaction_files
-			.slash_fields
-			.iter()
-			.any(|(_, files)| files.busy())
-			&& let Some(pending) = &mut self.state.interactions.pending
-		{
-			pending.deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+		// Keep only the owning interaction alive while its upload runs; picker
+		// and preview work must not extend unrelated pending interactions.
+		if let Some(pending) = &mut self.state.interactions.pending {
+			let owns = self
+				.interaction_files
+				.slash_fields
+				.iter()
+				.any(|(_, files)| {
+					files.uploading_now() && files.upload_nonce() == Some(pending.nonce.as_str())
+				});
+			if owns {
+				pending.deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+			}
 		}
 		let mut offset = 0;
 		for (custom_id, uploads) in &mut self.interaction_files.slash_fields {
@@ -75,7 +79,7 @@ impl Desktop {
 		{
 			index
 		} else {
-			if self.interaction_files.slash_fields.len() >= 5 {
+			if self.interaction_files.slash_fields.len() >= 10 {
 				return;
 			}
 			self.interaction_files
@@ -171,6 +175,10 @@ impl Desktop {
 		let (progress, receive) =
 			tokio::sync::watch::channel(discord_api::upload::Status::Preparing);
 		let (cancel, _) = tokio::sync::watch::channel(false);
+		let nonce = match &command {
+			Command::Interaction(request) => request.nonce.clone(),
+			_ => String::new(),
+		};
 		if self
 			.interaction_files
 			.slash_fields
@@ -179,6 +187,9 @@ impl Desktop {
 		{
 			self.state.command_rejected(command);
 			return;
+		}
+		if let Some((_, uploads)) = self.interaction_files.slash_fields.first_mut() {
+			uploads.sends(&nonce);
 		}
 		let request = crate::uploads::UploadRequest {
 			command,

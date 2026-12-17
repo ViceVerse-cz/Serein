@@ -1311,6 +1311,16 @@ impl Uploads {
 		Ok(())
 	}
 	/// Names the pending message the upload just begun will send.
+	/// Whether an upload (not picker/preview work) is currently running.
+	pub fn uploading_now(&self) -> bool {
+		self.uploading.is_some()
+	}
+	/// The interaction nonce this upload belongs to, when known.
+	pub fn upload_nonce(&self) -> Option<&str> {
+		self.uploading
+			.as_ref()
+			.and_then(|uploading| uploading.nonce.as_deref())
+	}
 	pub fn sends(&mut self, nonce: &str) {
 		if let Some(uploading) = &mut self.uploading {
 			uploading.nonce = Some(nonce.to_owned());

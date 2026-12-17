@@ -189,7 +189,7 @@ impl Menu {
 			return;
 		}
 		self.files.retain(|(key, _)| key != custom_id);
-		if self.files.len() < 5 {
+		if self.files.len() < 10 {
 			self.files.push((custom_id.to_owned(), files));
 		}
 	}
