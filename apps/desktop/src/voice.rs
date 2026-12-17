@@ -3272,8 +3272,8 @@ mod tests {
 		state.gateway_connected = true;
 		state.start_call(Id(25), false).unwrap();
 		let request = state.voice.active.as_ref().unwrap().request;
-		let attach = |manager: &mut Voice| {
-			manager.begin(&state, false).unwrap();
+		let attach = |manager: &mut Voice, state: &State| {
+			manager.begin(state, false).unwrap();
 			let pending = manager.pending.take().unwrap();
 			let mut live = established_live(&runtime, pending, request);
 			live.cues.joined = true;
@@ -3281,11 +3281,11 @@ mod tests {
 			manager.live = Some(live);
 		};
 		let mut hangup = Voice::default();
-		attach(&mut hangup);
+		attach(&mut hangup, &state);
 		hangup.hang_up(&state);
 		assert!(!hangup.leave_cue);
 		let mut rejoin = Voice::default();
-		attach(&mut rejoin);
+		attach(&mut rejoin, &state);
 		assert!(
 			rejoin
 				.fail_or_rejoin(&mut state, "Synthetic media failure")
@@ -3299,7 +3299,7 @@ mod tests {
 		// A Stage call's suppressed join must survive a followed move: the move still
 		// retries, but the timeout does not invent a matching leave cue.
 		let mut moved = Voice::default();
-		attach(&mut moved);
+		attach(&mut moved, &state);
 		moved.live.as_mut().unwrap().stage = true;
 		moved.live.as_mut().unwrap().moved = Some(Instant::now());
 		assert!(moved.follow_move(&state));
