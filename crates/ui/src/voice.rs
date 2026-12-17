@@ -126,12 +126,13 @@ impl MessagingUi {
 					.anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO)
 					.fade_in(false),
 			)
-			.backdrop_color(egui::Color32::BLACK)
+			.backdrop_color(egui::Color32::TRANSPARENT)
 			.frame(egui::Frame::NONE)
 			.show(ctx, |ui| {
 				ui.set_min_size(screen.size());
 				let rect = egui::Rect::from_min_size(screen.min, screen.size());
-				ui.painter().rect_filled(rect, 0, STAGE_FILL);
+				ui.painter()
+					.rect_filled(rect, 0, design::stage_fill_color(ui));
 				match focus {
 					StageFocus::LocalScreen => self.screen_tile(ui, rect, false),
 					StageFocus::Stream(user) => {
@@ -1347,7 +1348,8 @@ impl MessagingUi {
 			.as_ref()
 			.is_some_and(|call| call.channel == channel);
 		let stage = ui.available_rect_before_wrap();
-		ui.painter().rect_filled(stage, 0, STAGE_FILL);
+		ui.painter()
+			.rect_filled(stage, 0, design::stage_fill_color(ui));
 		let (rect, _) = ui.allocate_exact_size(stage.size(), egui::Sense::hover());
 		let notices = self.stage_notices(state, channel, connected);
 		let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
@@ -1418,6 +1420,7 @@ impl MessagingUi {
 		}
 
 		self.apply_watch_request(state);
+		self.apply_tile_profile_request(ui.ctx(), state, commands);
 		let bar = egui::Rect::from_min_max(
 			egui::pos2(rect.left(), rect.bottom() - bottom),
 			rect.right_bottom(),
@@ -1468,7 +1471,8 @@ impl MessagingUi {
 			self.stage_ui.confirm_end = None;
 			self.stage_ui.editing_topic = None;
 			let stage = ui.available_rect_before_wrap();
-			ui.painter().rect_filled(stage, 0, STAGE_FILL);
+			ui.painter()
+				.rect_filled(stage, 0, design::stage_fill_color(ui));
 			let (rect, _) = ui.allocate_exact_size(stage.size(), egui::Sense::hover());
 			let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
 			let body = egui::Rect::from_min_max(
@@ -1528,7 +1532,8 @@ impl MessagingUi {
 			&& (state.demo || (state.gateway_connected && state.auth == AuthState::Authenticated));
 
 		let stage = ui.available_rect_before_wrap();
-		ui.painter().rect_filled(stage, 0, STAGE_FILL);
+		ui.painter()
+			.rect_filled(stage, 0, design::stage_fill_color(ui));
 		let (rect, _) = ui.allocate_exact_size(stage.size(), egui::Sense::hover());
 		let notices = self.stage_notices(state, channel, has_call);
 		let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
@@ -2103,6 +2108,7 @@ impl MessagingUi {
 		}
 
 		self.apply_watch_request(state);
+		self.apply_tile_profile_request(ui.ctx(), state, commands);
 		let bar = egui::Rect::from_min_max(
 			egui::pos2(rect.left(), rect.bottom() - bottom),
 			rect.right_bottom(),
@@ -2859,6 +2865,16 @@ impl MessagingUi {
 		if !ui.is_rect_visible(rect) {
 			return None;
 		}
+		// Only boxed, video-less participant tiles show (and preload) banner art.
+		if !frameless
+			&& !has_video
+			&& let Tile::Participant(entry) = tile
+		{
+			let user = entry.participant.user;
+			if !self.tile_profile_requests.contains(&user) {
+				self.tile_profile_requests.push(user);
+			}
+		}
 		let compact = rect.height() < 132.0;
 		let hint = match tile {
 			Tile::LocalScreen => {
@@ -3303,6 +3319,43 @@ impl MessagingUi {
 			.is_some_and(|call| call.has_watch_slot());
 		self.voice_focus = has_room.then_some(StageFocus::Stream(user));
 	}
+	/// Sends one profile preload for the visible boxed tiles noted this frame,
+	/// skipping cached targets, failures cooling down, or an in-flight request.
+	/// Schedules a repaint for a cap/cooldown wait independently of hover preloading.
+	pub(super) fn apply_tile_profile_request(
+		&mut self,
+		ctx: &egui::Context,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+	) {
+		let now = std::time::Instant::now();
+		let mut wake = None;
+		let mut sent = false;
+		let mut requests = std::mem::take(&mut self.tile_profile_requests);
+		if let Some(last) = self.tile_profile_last
+			&& let Some(index) = requests.iter().position(|user| *user == last)
+		{
+			let len = requests.len();
+			if len > 1 {
+				requests.rotate_left((index + 1) % len);
+			}
+		}
+		for user in requests {
+			if let Some(command) = state.preload_docked_profile(user, now) {
+				commands.push(command);
+				self.tile_profile_last = Some(user);
+				sent = true;
+				break;
+			}
+			if let Some(wait) = state.docked_profile_wake(user, now) {
+				wake = Some(wake.map_or(wait, |current: std::time::Duration| current.min(wait)));
+			}
+		}
+		if !sent && let Some(wait) = wake {
+			ctx.request_repaint_after(wait);
+		}
+	}
+
 	pub(super) fn apply_ring_request(&mut self, state: &mut State, commands: &mut Vec<Command>) {
 		if let Some((channel, request, recipient, stop)) = self.ring_request.take()
 			&& let Some(command) = state.ring_recipient(channel, request, recipient, stop)
@@ -3345,8 +3398,29 @@ impl MessagingUi {
 		} else {
 			None
 		};
-		if !frameless {
-			ui.painter().rect_filled(rect, 8, TILE_FILL);
+		let mut profile_art = false;
+		if !frameless && video.is_none() {
+			// A boxed tile wears the participant's banner or accent when their profile
+			// is already loaded, under a dark overlay that keeps the avatar readable;
+			// without one the tile keeps its plain fill.
+			let guild = (entry.guild.0 != 0).then_some(entry.guild);
+			match state.tile_profile(entry.participant.user, guild) {
+				Some(profile) => {
+					profile_art = true;
+					self.avatars.paint_banner(
+						ui,
+						profile,
+						rect,
+						egui::CornerRadius::same(8),
+						state.demo,
+					);
+					ui.painter()
+						.rect_filled(rect, 8, egui::Color32::from_black_alpha(96));
+				}
+				None => {
+					ui.painter().rect_filled(rect, 8, TILE_FILL);
+				}
+			}
 		}
 		if let Some((id, image, mirror)) = video {
 			cover_image(ui, rect, id, image, mirror);
@@ -3410,7 +3484,8 @@ impl MessagingUi {
 			// The badge scales down with small avatars so it never hides the face.
 			let radius = (avatar_size * 0.2).clamp(7.0, 12.0);
 			let badge = avatar.rect.right_bottom() - egui::Vec2::splat(avatar_size * 0.14);
-			ui.painter().circle_filled(badge, radius, STAGE_FILL);
+			ui.painter()
+				.circle_filled(badge, radius, design::stage_fill_color(ui));
 			ui.painter()
 				.circle_filled(badge, radius - 2.0, colors.badge_fill());
 			crate::icons::paint(
@@ -3445,11 +3520,16 @@ impl MessagingUi {
 			avatar.clone().on_hover_text(status);
 			// Plates keep a small corner status; the frameless DM stage relies on the ring.
 			if !frameless && !compact {
+				let label_rect = egui::Rect::from_min_size(
+					rect.left_top() + egui::vec2(8.0, 6.0),
+					egui::vec2((size.x - 16.0).max(16.0), 18.0),
+				);
+				if profile_art {
+					ui.painter()
+						.rect_filled(label_rect, 4, egui::Color32::from_black_alpha(160));
+				}
 				ui.put(
-					egui::Rect::from_min_size(
-						rect.left_top() + egui::vec2(8.0, 6.0),
-						egui::vec2((size.x - 16.0).max(16.0), 18.0),
-					),
+					label_rect,
 					egui::Label::new(RichText::new(label).size(11.0).color(STAGE_MUTED)).truncate(),
 				);
 			}
@@ -5471,7 +5551,7 @@ impl MessagingUi {
 				.default_size(height)
 				.size_range(180.0..=maximum)
 				.show_separator_line(false)
-				.frame(egui::Frame::new().fill(STAGE_FILL))
+				.frame(egui::Frame::new().fill(design::stage_fill_color(ui)))
 				.show(ui, |ui| {
 					let rect = ui.max_rect();
 					// The children below do not grow this Ui; claim the whole panel so its
@@ -5548,7 +5628,7 @@ impl MessagingUi {
 								))
 								.layout(egui::Layout::left_to_right(egui::Align::Center)),
 						);
-						// The stage stays black in every theme, so its header reads as dark.
+						// The stage is dark in every theme, so its header reads as dark.
 						header_ui.visuals_mut().dark_mode = true;
 						header_ui.set_opacity(reveal);
 						self.channel_header_row(
@@ -5573,6 +5653,7 @@ impl MessagingUi {
 					self.call_controls(&mut bar_ui, state, channel, commands);
 				});
 			self.apply_watch_request(state);
+			self.apply_tile_profile_request(ui.ctx(), state, commands);
 		}
 		let existing = selected.filter(|channel| {
 			state.voice.has_dm_call(*channel)
@@ -6138,12 +6219,13 @@ fn card_action(
 	response.on_hover_text(hint)
 }
 
-/// Discord's call stage is black in every appearance; pills and tiles sit on it in fixed greys.
-const STAGE_FILL: egui::Color32 = egui::Color32::BLACK;
+/// Discord's call stage is theme-tinted and translucent; pills and tiles sit on it in fixed greys.
+/// Stage fill comes from [`design::stage_fill_color`]: the applied theme's chat
+/// colour darkened to stay dark, at 75% opacity, so the backdrop shows through.
 const TILE_FILL: egui::Color32 = egui::Color32::from_rgb(0x2b, 0x2d, 0x31);
 const PILL_FILL: egui::Color32 = egui::Color32::from_rgb(0x1e, 0x1f, 0x22);
-const STAGE_TEXT: egui::Color32 = egui::Color32::from_rgb(0xdb, 0xde, 0xe1);
-const STAGE_MUTED: egui::Color32 = egui::Color32::from_rgb(0x9a, 0x9b, 0xa1);
+const STAGE_TEXT: egui::Color32 = design::STAGE_TEXT;
+const STAGE_MUTED: egui::Color32 = design::STAGE_MUTED;
 const STAGE_MARGIN: f32 = 16.0;
 const TILE_GAP: f32 = 8.0;
 /// Frameless DM tile height and the horizontal room beside each avatar for its name.
@@ -8511,6 +8593,82 @@ mod tests {
 		messaging.apply_watch_request(&mut state);
 		assert!(messaging.watching(&state, channel, Id(3)));
 		assert!(!messaging.watching(&state, channel, Id(2)));
+	}
+
+	/// Only visible, boxed participant tiles note profile preloads: frameless DM
+	/// avatars and hidden participant strips stay out of the shared profile budget.
+	#[test]
+	fn only_visible_boxed_tiles_note_profile_preloads() {
+		let ctx = egui::Context::default();
+		let render = |messaging: &mut MessagingUi, state: &State, channel: Id, dm: bool| {
+			let entries = stage_participants(state, channel);
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 480.0),
+					)),
+					..Default::default()
+				},
+				|ui| messaging.participant_tiles(ui, state, channel, &entries, dm),
+			)
+			.drop_without_applying_deltas();
+		};
+		// Voice-only one-to-one DM: frameless avatars never paint banners.
+		let dm_state = test_support::call_demo_state();
+		let channel = dm_state.voice.active.as_ref().unwrap().channel;
+		let mut messaging = MessagingUi::default();
+		render(&mut messaging, &dm_state, channel, true);
+		assert!(
+			messaging.tile_profile_requests.is_empty(),
+			"frameless DM tiles never request profiles"
+		);
+		// Guild call: boxed participant tiles do request, but an enlarged stream's
+		// hidden participant strip does not.
+		let mut state = test_support::voice_demo_state();
+		let channel = state.voice.active.as_ref().unwrap().channel;
+		let mut messaging = MessagingUi::default();
+		render(&mut messaging, &state, channel, false);
+		assert!(
+			!messaging.tile_profile_requests.is_empty(),
+			"boxed tiles request profiles"
+		);
+		messaging.tile_profile_requests.clear();
+		let call = state.voice.active.as_mut().unwrap();
+		call.watching[0] = Some(Id(3));
+		messaging.voice_focus = Some(StageFocus::Stream(Id(3)));
+		messaging.voice_focus_participants = false;
+		render(&mut messaging, &state, channel, false);
+		assert!(
+			messaging.tile_profile_requests.is_empty(),
+			"hidden participant strip requests nothing"
+		);
+	}
+
+	/// The tile preload sweep rotates past the last attempted participant, so a
+	/// renewed minute cap does not keep retrying earlier failures before later tiles.
+	#[test]
+	fn tile_preload_sweep_rotates_past_previous_participant() {
+		let mut state = test_support::voice_demo_state();
+		state.demo = false;
+		state.auth = AuthState::Authenticated;
+		state.gateway_connected = true;
+		let ctx = egui::Context::default();
+		let mut view = MessagingUi {
+			tile_profile_last: Some(Id(1)),
+			tile_profile_requests: vec![Id(1), Id(2), Id(3)],
+			..Default::default()
+		};
+		let mut commands = Vec::new();
+		view.apply_tile_profile_request(&ctx, &mut state, &mut commands);
+		assert_eq!(view.tile_profile_last, Some(Id(2)));
+		let Some(Command::Prefetch(inner)) = commands.first() else {
+			panic!("profile preload expected");
+		};
+		let Command::Profile { user, .. } = inner.as_ref() else {
+			panic!("profile command expected");
+		};
+		assert_eq!(*user, Id(2));
 	}
 
 	#[test]
