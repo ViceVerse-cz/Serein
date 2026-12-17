@@ -3163,6 +3163,10 @@ mod tests {
 
 	#[test]
 	fn scope_hint_names_server_dm_and_group() {
+		// Drops Fluent's bidi isolation marks around the inserted scope name.
+		fn plain(text: String) -> String {
+			text.replace(['\u{2068}', '\u{2069}'], "")
+		}
 		let mut state = test_support::demo_state();
 		// Guild channel -> "Search <server>".
 		state.selected = state
@@ -3170,7 +3174,7 @@ mod tests {
 			.iter()
 			.find(|entry| entry.guild.is_some() && entry.supports_text())
 			.map(|entry| entry.id);
-		assert_eq!(scope_hint(&state), "Search Synthetic workspace");
+		assert_eq!(plain(scope_hint(&state)), "Search Synthetic workspace");
 		// 1:1 DM -> the other person's display name (recipient snapshot as stored).
 		let dm = state
 			.channels
@@ -3180,7 +3184,7 @@ mod tests {
 			.clone();
 		state.selected = Some(dm.id);
 		assert_eq!(
-			scope_hint(&state),
+			plain(scope_hint(&state)),
 			format!("Search {}", state.user_display_name(&dm.recipients[0]))
 		);
 		// Named group DM -> its own name.
@@ -3191,7 +3195,7 @@ mod tests {
 			.unwrap()
 			.clone();
 		state.selected = Some(group.id);
-		assert_eq!(scope_hint(&state), format!("Search {}", group.name));
+		assert_eq!(plain(scope_hint(&state)), format!("Search {}", group.name));
 		// Unnamed group DM -> the generated joined recipient names.
 		let mut unnamed = group.clone();
 		unnamed.name = unnamed
@@ -3207,7 +3211,10 @@ mod tests {
 		{
 			*entry = unnamed.clone();
 		}
-		assert_eq!(scope_hint(&state), format!("Search {}", unnamed.name));
+		assert_eq!(
+			plain(scope_hint(&state)),
+			format!("Search {}", unnamed.name)
+		);
 		// A cleared rename leaves an empty name; fall back to the joined recipients.
 		if let Some(entry) = state
 			.channels
@@ -3217,7 +3224,7 @@ mod tests {
 			entry.name.clear();
 		}
 		assert_eq!(
-			scope_hint(&state),
+			plain(scope_hint(&state)),
 			format!(
 				"Search {}",
 				unnamed
