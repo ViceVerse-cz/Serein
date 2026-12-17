@@ -246,25 +246,33 @@ pub(crate) fn linked_sticker(content: &str) -> Option<model::Sticker> {
 	})
 }
 
-/// Whether the reader hides linked media and has not opened the artwork `message` links to.
-/// Without an embed there is no row to open, so its link stays in the text.
-fn artwork_folded(ctx: &egui::Context, message: &Message) -> bool {
-	linked_media_folded(ctx, message)
-		|| message.embeds.is_empty()
-			&& crate::folded_media::folded(
-				ctx,
-				crate::folded_media::Kind::LinkedMedia,
-				message.id,
-				|| crate::folded_media::Item::embeds(0, &[]),
-			)
+/// Whether the reader hides linked media and has not opened the preview of the artwork
+/// `message` links to. Without such a preview there is no row to open, so the link stays text.
+fn artwork_folded(
+	ctx: &egui::Context,
+	message: &Message,
+	preview: impl Fn(&Embed) -> bool,
+) -> bool {
+	let kind = crate::folded_media::Kind::LinkedMedia;
+	crate::folded_media::hidden(ctx, kind)
+		&& !groups(&message.embeds).any(|(index, group)| {
+			group.iter().any(&preview)
+				&& !crate::folded_media::folded(ctx, kind, message.id, || {
+					crate::folded_media::Item::embeds(index, group)
+				})
+		})
 }
 
 pub(crate) fn message_sticker(ctx: &egui::Context, message: &Message) -> Option<model::Sticker> {
 	if message.embeds_suppressed {
 		return None;
 	}
-	linked_sticker(&message.content)
-		.filter(|_| !has_media_spoilers(message) && !artwork_folded(ctx, message))
+	linked_sticker(&message.content).filter(|sticker| {
+		!has_media_spoilers(message)
+			&& !artwork_folded(ctx, message, |embed| {
+				sticker_preview(embed, Some(sticker.id))
+			})
+	})
 }
 
 fn sticker_preview(embed: &Embed, sticker: Option<model::Id>) -> bool {
@@ -302,7 +310,8 @@ pub(crate) fn message_emoji(ctx: &egui::Context, message: &Message) -> Option<mo
 		return None;
 	}
 	let emoji = linked_emoji(&message.content)?;
-	if has_media_spoilers(message) || artwork_folded(ctx, message) {
+	// Only a lone embed of this same emoji is accepted below, so any preview is its own.
+	if has_media_spoilers(message) || artwork_folded(ctx, message, |_| true) {
 		return None;
 	}
 	match message.embeds.as_slice() {

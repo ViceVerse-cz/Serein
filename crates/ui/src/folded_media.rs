@@ -46,6 +46,18 @@ pub(crate) fn publish(ctx: &egui::Context, preferences: LinkMediaPreferences) {
 	ctx.data_mut(|data| data.insert_temp(egui::Id::unique(PREFERENCES), preferences));
 }
 
+/// Whether the reader's preferences hide media of this `kind` until opened.
+pub(crate) fn hidden(ctx: &egui::Context, kind: Kind) -> bool {
+	let preferences = ctx
+		.data(|data| data.get_temp::<LinkMediaPreferences>(egui::Id::unique(PREFERENCES)))
+		.unwrap_or_default();
+	!match kind {
+		Kind::LinkPreview => preferences.link_previews,
+		Kind::LinkedMedia => preferences.linked_media,
+		Kind::Attachment => preferences.attachment_media,
+	}
+}
+
 /// Whether `item` of `message` draws as a folded row instead of its media or card.
 /// `item` is only built when `kind` is hidden.
 pub(crate) fn folded(
@@ -54,15 +66,7 @@ pub(crate) fn folded(
 	message: Id,
 	item: impl FnOnce() -> Item,
 ) -> bool {
-	let preferences = ctx
-		.data(|data| data.get_temp::<LinkMediaPreferences>(egui::Id::unique(PREFERENCES)))
-		.unwrap_or_default();
-	let shown = match kind {
-		Kind::LinkPreview => preferences.link_previews,
-		Kind::LinkedMedia => preferences.linked_media,
-		Kind::Attachment => preferences.attachment_media,
-	};
-	!shown
+	hidden(ctx, kind)
 		&& !ctx.data_mut(|data| {
 			data.get_temp_mut_or_default::<Opened>(egui::Id::unique(OPENED))
 				.0
