@@ -1,0 +1,21 @@
+{
+  "api_version": 1,
+  "id": "copy-user-profile-url",
+  "name": "Copy User Profile URL",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors; Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/feat/backend-expansion/extensions/plugins/copy-user-profile-url",
+  "kind": "plugin",
+  "capabilities": [
+    "context_menus",
+    "clipboard_write"
+  ],
+  "actions": [
+    {
+      "id": "copy-profile-url",
+      "label": "Copy User Profile URL",
+      "surface": "user"
+    }
+  ]
+}

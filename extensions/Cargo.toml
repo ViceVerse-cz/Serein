@@ -29,6 +29,7 @@ members = [
 	"plugins/activity-rotator",
 	"plugins/manual-message-splitter",
 	"plugins/reply-ping-rules",
+	"plugins/copy-user-profile-url",
 ]
 resolver = "3"
 

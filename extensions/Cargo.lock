@@ -48,6 +48,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "copy-user-profile-url"
+version = "1.0.0"
+dependencies = [
+ "serein-extension-sdk",
+]
+
+[[package]]
 name = "custom-rpc"
 version = "1.0.0"
 dependencies = [
