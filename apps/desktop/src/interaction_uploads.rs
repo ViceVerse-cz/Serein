@@ -157,13 +157,8 @@ impl Desktop {
 					sources.append(&mut selected);
 				}
 			}
-			// Release staged fields for submitted forms; busy uploads keep theirs.
-			if let Some(key) = command_key {
-				self.interaction_files.slash_fields.retain(|(id, uploads)| {
-					id.split(':').next().and_then(|p| p.parse::<u64>().ok()) != Some(key)
-						|| uploads.busy()
-				});
-			}
+			// Staged fields are released only after tracking starts (below);
+			// releasing them here would orphan the upload tracker.
 		}
 		let allowed = !self.fixture_only
 			&& !self.state.demo
@@ -208,6 +203,13 @@ impl Desktop {
 			.find(|(_, uploads)| uploads.uploading_now())
 		{
 			uploads.sends(&nonce);
+		}
+		// Tracking owns the submitted form now; release its remaining staged fields.
+		if let Some(key) = command_key {
+			self.interaction_files.slash_fields.retain(|(id, uploads)| {
+				!(id.split(':').next().and_then(|p| p.parse::<u64>().ok()) == Some(key)
+					&& !uploads.uploading_now())
+			});
 		}
 		let request = crate::uploads::UploadRequest {
 			command,

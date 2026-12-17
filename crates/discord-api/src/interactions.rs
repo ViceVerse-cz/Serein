@@ -143,10 +143,12 @@ impl DiscordApi {
 		// Drop inapplicable/overflowing merged entries instead of rejecting the
 		// conversation catalog core already validated.
 		commands.retain(|command| command.valid());
-		while model::application_commands::catalog_bytes(&commands)
-			> model::application_commands::MAX_CATALOG_BYTES
+		while (commands.len() > model::application_commands::MAX_COMMANDS
+			|| model::application_commands::catalog_bytes(&commands)
+				> model::application_commands::MAX_CATALOG_BYTES)
 			&& commands.pop().is_some()
 		{}
+		commands.shrink_to_fit();
 		if !model::application_commands::valid_catalog(&commands) {
 			return Err(Failure::ProtocolAt(
 				"Application commands exceed the catalog limit",

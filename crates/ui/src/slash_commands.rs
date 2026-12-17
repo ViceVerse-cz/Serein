@@ -709,6 +709,7 @@ impl Menu {
 								// Close the list even when the value is unchanged, and
 								// sync the scheduling key so no immediate re-query reopens it.
 								self.autocomplete_clear = true;
+								self.autocomplete_due = None;
 								self.autocomplete_open = false;
 								self.autocomplete_selected = None;
 								self.autocomplete_key =
