@@ -13,9 +13,12 @@ capabilities, bounded snapshots, and **Apply-reviewed proposals** for every app 
 A port therefore re-expresses each plugin's *behavior* through the extension SDK; where
 the SDK withholds a capability, the port either adapts the workflow or is skipped.
 
-Ten of the eighteen plugins are ported; eight are deliberately not, with the exact SDK
-rule that blocks them. All ports keep upstream's GPL-3.0-or-later terms, pin the source
-commit in their READMEs, and request only the capabilities they use.
+Ten of the eighteen user plugins have dedicated extension ports. The other eight do not
+have direct plugin ports; several already have safe native alternatives or constrained
+host actions, while others are excluded for privacy, consent, spam or platform-integrity
+reasons. The table below records both the alternatives and the remaining limits. All
+ports keep upstream's GPL-3.0-or-later terms, pin the source commit in their READMEs,
+and request only the capabilities they use.
 
 A follow-up backend expansion adds two preview capabilities — `network`
 (host-mediated, origin-scoped, GET-only fetches) and `scheduled`
@@ -58,7 +61,7 @@ scheduled-tick support; older hosts reject the capabilities.
 | [repo-cards](repo-cards) | **GitHubRepos** (githubRepos) | Upstream patches the profile modal to add a GitHub tab. The port keeps the observable core — a user's public repositories with stars, language and description from `api.github.com` — through the `network` capability: a repo card for a github.com link in the selected message (one fetch) and a username lookup panel (user info, then newest repositories; two chained fetches). Every fetch is a host-mediated GET on the declared `https://api.github.com` origin: no credentials, no redirects, 15-second timeout, 48 KiB text-like body cap; rate limits are reported, not retried. |
 | [activity-rotator](activity-rotator) | status-rotation family (statusPresets and friends) | A native demonstration of the `scheduled` capability rather than a port of one plugin: the panel saves an application ID, up to eight activity texts and a 1-1440 minute interval; a completion-paced tick self-throttles through `tick_ms` and rotates the plugin's contributed `rich_presence` entry, persisting the position in `storage`. Publication still follows the account's activity-sharing preference. |
 
-## Native equivalents and extension adaptations from core plugin trees
+## Native equivalents and extension adaptations
 
 | Serein behavior | Upstream plugin | Coverage and limits |
 | --- | --- | --- |
@@ -66,18 +69,18 @@ scheduled-tick support; older hosts reject the capabilities.
 | `/sentences` in Offline Composer Tools | **WriteUpperCase** (`equicordplugins/writeUpperCase`) | A user-invoked composer transform capitalizes sentence starts while preserving whitespace and the upstream `http`, `https` and `ok` exclusions. The upstream automatic pre-send hook is intentionally not reproduced. |
 | Offline Composer Tools text transforms | **MoreCommands** (`equicordplugins/moreCommands`) | User-invoked `/upper`, `/lower` and `/repeat <count> <text>` adapt the offline text transformations; `/reverse` is also covered. Repetition is capped at 4096 copies and one eighth of the SDK I/O byte limit. |
 
-## Not ported, and why
+## Not ported as plugins: safe alternatives and limits
 
-| Upstream plugin | Blocking SDK rule |
+| Upstream plugin | Safe alternative and remaining limit |
 | --- | --- |
-| **FakeMuteDeafenCamera** | Sends spoofed `self_mute`/`self_deaf`/`self_video` voice states to the server while locally unmuted. The SDK's `set_voice`, `set_camera` and `join_voice` only control the real local state; there is no way to forge the outgoing voice state. |
-| **TokenLoginManager** (tokenLogin) | Imports, validates, copies and exports Discord account tokens. "No SDK capability gives a plugin credentials"; plugin storage "is ordinary local data, not encrypted secret storage". Serein has its own native multi-account authentication. |
-| **PasswordManager** (passwordManager) | An encrypted password vault with TOTP codes. Storage must never hold credentials, and plugins cannot run persistent encryption keys. Use a real password manager. |
-| **BigFileUpload** (bigFileUpload) | Uploads files beyond Discord's limit to third-party hosts (Catbox, custom endpoints) through a native Node module. Plugins have no file-path or byte access, and the `network` capability is GET reads on user-declared origins only — there is no upload method, and the attachment picker stays host-mediated. |
-| **SendToAllDMs** (sendtoalldms) | Mass-DMs every friend. `message_send` targets only the selected accessible conversation, one reviewed proposal at a time — mass DMing is structurally impossible (and its spam risk is why). |
-| **AllConnectionsEnabled** (allConnectionsEnabled) | Flips the `enabled` flag on Discord profile connections in the settings UI. Serein does not render Discord profile connections and exposes no connection data or settings surface. |
-| **IgnoreTerms** (vc-ignoreTerms) | Auto-closes Discord's new-ToS modal by patching its component. There is no modal patching; Serein handles its own terms flow natively. |
-| **ServerMutualFriends** (serverMutualFriends) | Scans cached members and reads per-user mutual-friend counts over REST. The SDK's `request_profile` returns a bounded profile with no mutual-friend counts, and bulk scanning has no equivalent. |
+| **FakeMuteDeafenCamera** | Serein's native voice controls can mute, deafen and turn the camera off for real. The plugin's false server-facing state is not reproduced; an offline demo could show simulated state only if clearly labeled as simulation. |
+| **TokenLoginManager** (tokenLogin) | Native sign-in already accepts a token the owner provides and supports remembered-account switching through the OS credential store. Extensions never receive credentials, so token importing from other apps, copying and exporting are not plugin features. |
+| **PasswordManager** (passwordManager) | Serein's OS credential-store integration is only for Serein's own login. A general password/TOTP vault is not exposed to extensions; use a dedicated password manager rather than adding a second secret store to the chat client. |
+| **BigFileUpload** (bigFileUpload) | Use Serein's host-mediated attachment picker for files the current account and destination can upload. Extensions receive no file paths or bytes. Third-party uploads and bypassing Discord's file limits are not supported. |
+| **SendToAllDMs** (sendtoalldms) | Bulk messaging every friend remains excluded. The Preview `forward_message` action can forward one loaded message to 1–5 explicitly chosen accessible destinations after Apply; it is not an all-friends broadcast or a way to send arbitrary text in bulk. |
+| **AllConnectionsEnabled** (allConnectionsEnabled) | Serein's native profile already displays service-returned connections and validates their public links. The upstream plugin only flips a client-side `enabled` flag and labels those entries “Disabled”; it neither changes Discord settings nor makes the integrations work, so hidden/disabled connections are not forced into the UI. |
+| **IgnoreTerms** (vc-ignoreTerms) | Serein keeps terms review in its native flow, where the user must decide. Automatically closing or accepting terms would bypass that consent; a reminder or direct link could help without replacing the user's decision. |
+| **ServerMutualFriends** (serverMutualFriends) | Serein's native profile shows the bounded mutual-friend list for one profile. The extension profile contract does not expose that relationship data, and the plugin's bulk scan/export across cached server members is not reproduced. A future aggregate would need a separate native, explicit, bounded and cancellable design—not an extension loop. |
 
 ## Verification
 
