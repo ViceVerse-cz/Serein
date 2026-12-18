@@ -52,16 +52,15 @@ impl Hider {
 	pub fn available(&self) -> bool {
 		false
 	}
-	pub fn hide(&self) {}
+	pub fn hide(&self) -> u64 {
+		0
+	}
 	pub fn show(&self) {}
 	pub fn minimize(&self) -> bool {
 		false
 	}
 	pub fn parks_in_reach(&self) -> bool {
 		false
-	}
-	pub fn hide(&self) -> u64 {
-		0
 	}
 	pub fn take_hide_result(&self, _sequence: u64) -> Option<HideResult> {
 		None
