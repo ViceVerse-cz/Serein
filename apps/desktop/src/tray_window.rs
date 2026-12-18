@@ -26,8 +26,8 @@ pub struct State {
 	minimize_ignored: bool,
 	/// Logout notice: a close while the session ends must exit, never hide to the tray.
 	session: Option<platform::session::Monitor>,
-	/// A parked window stays on a workspace the user can switch to (niri), so regaining
-	/// focus there means it is on screen again.
+	/// A parked window stays on a workspace the user can switch to (niri), or in a scratchpad
+	/// the user can summon (Umbriel), so regaining focus there means it is on screen again.
 	parks_in_reach: bool,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
@@ -162,8 +162,20 @@ impl State {
 		let focused = ctx.input(|input| input.raw.focused);
 		let regained = focused && !std::mem::replace(&mut self.focused, focused);
 		if regained && self.hidden && self.parks_in_reach {
-			// The user switched to the workspace the window was parked on: it is on screen,
-			// so its close is the user's again and hides it rather than counting as logout.
+			// The user switched to the workspace the window was parked on, or summoned its
+			// scratchpad: it is on screen, so its close is the user's again and hides it rather
+			// than counting as logout.
+			self.hidden = false;
+			self.tray_minimized = false;
+		}
+		// A compositor park that failed leaves the window visible; without this the tray state
+		// would keep calling it hidden and turn the next Close into a system close.
+		if self.hidden
+			&& self
+				.compositor
+				.as_ref()
+				.is_some_and(|compositor| compositor.take_hide_failed())
+		{
 			self.hidden = false;
 			self.tray_minimized = false;
 		}

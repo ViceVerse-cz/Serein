@@ -1,12 +1,17 @@
-//! Umbriel hiding through its IPC socket. Umbriel only minimizes floating windows that are not
-//! pinned or in a scratchpad, so a tiled Serein window cannot leave the screen that way. Its
-//! scratchpad admits tiled windows however, and hiding the pad leaves them out of sight.
-//! `window-focus` summons a parked window again, and restoring it returns it to its workspace.
+//! Umbriel hiding through its IPC socket. Umbriel minimizes only floating windows that are not
+//! pinned or in a scratchpad, so a tiled Serein window cannot leave the screen that way.
+//! `window-toggle-floating` accepts a window id, so a tiled window is floated by id and then
+//! minimized by id; showing it focuses it (which unminimizes) and tiles it again. A Serein window
+//! already visible in a scratchpad is hidden with that pad, provided no other application's
+//! window is showing there.
 
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -15,13 +20,20 @@ const TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
 const REPLY_LIMIT: u64 = 4 * 1024 * 1024;
 const LISTING_LIMIT: usize = 256;
 const OWN_LIMIT: usize = 16;
-/// The scratchpad Umbriel provides when the user defines no named ones.
-const IMPLICIT_SCRATCHPAD: &str = "default";
 
-/// Hide and show requests go to one worker in order, so a Show can never be overtaken by an
-/// earlier Hide. Clones share the worker.
+/// Hide and show requests collapse into one pending slot, so at most the newest request is
+/// ever retained and queueing from the render thread never blocks. Clones share the slot.
 #[derive(Clone, Debug)]
-pub struct Umbriel(std::sync::mpsc::Sender<Request>);
+pub struct Umbriel {
+	pending: Arc<Pending>,
+	hide_failed: Arc<AtomicBool>,
+}
+
+#[derive(Debug, Default)]
+struct Pending {
+	request: Mutex<Option<Request>>,
+	ready: Condvar,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Request {
@@ -48,42 +60,73 @@ impl Umbriel {
 		if socket.as_os_str().len() > 100 || !socket.exists() {
 			return None;
 		}
-		let (send, receive) = std::sync::mpsc::channel();
+		let pending = Arc::new(Pending::default());
+		let hide_failed = Arc::new(AtomicBool::new(false));
+		let worker_pending = Arc::clone(&pending);
+		let worker_failed = Arc::clone(&hide_failed);
 		// Local socket traffic stays off the render thread; a stalled compositor must not stall the UI.
 		let spawned = std::thread::Builder::new()
 			.name("umbriel-hider".into())
 			.spawn(move || {
-				while let Ok(first) = receive.recv() {
-					let result = match latest(first, &receive) {
-						Request::Hide => park(&socket, std::process::id()),
-						Request::Show => restore(&socket, std::process::id()),
-					};
-					if let Err(error) = result {
-						eprintln!("umbriel window hiding failed: {error}");
+				let mut floated: HashSet<String> = HashSet::new();
+				while let Some(request) = worker_pending.take() {
+					match request {
+						Request::Hide => match park(&socket, std::process::id(), &mut floated) {
+							Ok(()) => worker_failed.store(false, Ordering::Relaxed),
+							Err(error) => {
+								eprintln!("umbriel window hiding failed: {error}");
+								worker_failed.store(true, Ordering::Relaxed);
+							}
+						},
+						Request::Show => {
+							if let Err(error) = restore(&socket, std::process::id(), &mut floated) {
+								eprintln!("umbriel window showing failed: {error}");
+							}
+						}
 					}
 				}
 			})
 			.is_ok();
-		if spawned { Some(Self(send)) } else { None }
+		if spawned {
+			Some(Self {
+				pending,
+				hide_failed,
+			})
+		} else {
+			None
+		}
 	}
 
-	/// Parks this process's windows: floats minimize natively, everything else moves into a
-	/// scratchpad that is then hidden.
+	/// Parks this process's windows: floats minimize natively, tiled windows are floated first.
 	pub fn hide(&self) {
-		let _ = self.0.send(Request::Hide);
+		self.pending.set(Request::Hide);
 	}
 
-	/// Brings this process's windows back: focusing unminimizes and reveals a hidden pad, and a
-	/// parked window is then restored to the workspace it was parked from.
+	/// Brings this process's windows back, tiling again any window floated only to park it.
 	pub fn show(&self) {
-		let _ = self.0.send(Request::Show);
+		self.pending.set(Request::Show);
+	}
+
+	/// Whether the latest park failed, so the tray state can stop calling the window hidden.
+	pub fn take_hide_failed(&self) -> bool {
+		self.hide_failed.swap(false, Ordering::Relaxed)
 	}
 }
 
-/// Requests that queued up while the worker was busy collapse to the newest one: only the
-/// final hidden or shown state matters.
-fn latest(first: Request, queue: &std::sync::mpsc::Receiver<Request>) -> Request {
-	queue.try_iter().last().unwrap_or(first)
+impl Pending {
+	fn set(&self, request: Request) {
+		*self.request.lock().unwrap() = Some(request);
+		self.ready.notify_one();
+	}
+
+	/// Blocks until a request is queued, then takes the newest one queued so far.
+	fn take(&self) -> Option<Request> {
+		let mut request = self.request.lock().unwrap();
+		while request.is_none() {
+			request = self.ready.wait(request).unwrap();
+		}
+		request.take()
+	}
 }
 
 #[derive(Clone, Debug)]
@@ -94,69 +137,94 @@ struct OwnWindow {
 	minimized: bool,
 	scratchpad: String,
 	visible: bool,
-	active: bool,
 }
 
-fn park(socket: &Path, pid: u32) -> Result<()> {
+fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 	let listed = windows(socket)?;
 	let own = own_windows(&listed, pid);
 	if own.is_empty() {
 		return Err("umbriel reported no window for this process".into());
 	}
-	let pad = scratchpad_name(socket, &listed)?;
-	let mut leaving = Vec::new();
+	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
+	floated.retain(|id| own_ids.contains(id.as_str()));
+	let mut just_floated: Vec<String> = Vec::new();
 	for window in &own {
-		if !window.scratchpad.is_empty() || window.minimized {
+		if window.minimized || !window.scratchpad.is_empty() {
 			continue;
 		}
 		if window.floating && window.minimizable {
-			let minimized = act(
+			let _ = act(
 				socket,
 				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
+			);
+			continue;
+		}
+		if window.floating {
+			let _ = act(
+				socket,
+				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
+			);
+			continue;
+		}
+		// Tiled: float by id so it can minimize. On a stacking workspace this is rejected, but
+		// those windows already float and took the branches above.
+		if act(
+			socket,
+			json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+		)
+		.is_ok()
+		{
+			floated.insert(window.id.clone());
+			just_floated.push(window.id.clone());
+			let _ = act(
+				socket,
+				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
+			);
+		}
+	}
+	// A window floated above that did not minimize (pinned, fullscreen, moving) goes back to
+	// tiling rather than staying a visible float the user never asked for.
+	let listed = windows(socket)?;
+	for id in &just_floated {
+		let minimized = listed.iter().any(|entry| {
+			entry["id"].as_str() == Some(id.as_str()) && entry["minimized"].as_bool() == Some(true)
+		});
+		if !minimized
+			&& act(
+				socket,
+				json!({ "cmd": "action", "action": "window-toggle-floating", "window": id }),
 			)
 			.is_ok()
-				&& windows(socket)?.iter().any(|entry| {
-					entry["id"].as_str() == Some(window.id.as_str())
-						&& entry["minimized"].as_bool() == Some(true)
-				});
-			if minimized {
-				continue;
-			}
+		{
+			floated.remove(id);
 		}
-		leaving.push(window.clone());
 	}
-	for window in &leaving {
-		if !window.active {
-			act(
+	// A Serein window already showing in a scratchpad cannot minimize there. Hiding the pad
+	// hides it too, but only when no other application's window is showing in that pad.
+	let mut pads: Vec<String> = Vec::new();
+	for entry in &listed {
+		if entry["pid"].as_i64() == Some(i64::from(pid))
+			&& entry["visible"].as_bool() == Some(true)
+			&& let Some(pad) = entry["scratchpad"].as_str().filter(|pad| valid_pad(pad))
+			&& !pads.iter().any(|known| known == pad)
+		{
+			pads.push(pad.to_owned());
+		}
+	}
+	for pad in &pads {
+		let foreign_visible = listed.iter().any(|entry| {
+			entry["pid"].as_i64() != Some(i64::from(pid))
+				&& entry["scratchpad"].as_str() == Some(pad.as_str())
+				&& entry["visible"].as_bool() == Some(true)
+		});
+		if !foreign_visible {
+			let _ = act(
 				socket,
-				json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
-			)?;
+				json!({ "cmd": "action", "action": "scratchpad-toggle", "scratchpad": pad }),
+			);
 		}
-		// Moving to a scratchpad acts on the workspace's focused window, which that focus set.
-		act(
-			socket,
-			json!({ "cmd": "action", "action": "window-move-to-scratchpad", "scratchpad": pad }),
-		)?;
-	}
-	// A pad shows a window admitted while it was visible; hide it so nothing stays on screen.
-	// A pad holding the user's own windows is left alone.
-	let listed = windows(socket)?;
-	if listed
-		.iter()
-		.any(|entry| entry_visible_serein(entry, pid, &pad))
-	{
-		act(
-			socket,
-			json!({ "cmd": "action", "action": "scratchpad-toggle", "scratchpad": pad }),
-		)?;
 	}
 	verify_hidden(socket, pid)
-}
-
-fn entry_visible_serein(entry: &Value, pid: u32, pad: &str) -> bool {
-	entry["pid"].as_i64() == Some(i64::from(pid))
-		&& entry["scratchpad"].as_str() == Some(pad)
-		&& entry["visible"].as_bool() == Some(true)
 }
 
 fn verify_hidden(socket: &Path, pid: u32) -> Result<()> {
@@ -168,32 +236,58 @@ fn verify_hidden(socket: &Path, pid: u32) -> Result<()> {
 	Ok(())
 }
 
-fn restore(socket: &Path, pid: u32) -> Result<()> {
+fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 	let own = own_windows(&windows(socket)?, pid);
 	if own.is_empty() {
 		return Err("umbriel reported no window for this process".into());
 	}
+	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
+	floated.retain(|id| own_ids.contains(id.as_str()));
+	// One window failing must not strand the others: record the first failure and keep going.
+	let mut failure: Option<String> = None;
 	for window in &own {
-		act(
+		if let Err(error) = act(
 			socket,
 			json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
-		)?;
-	}
-	// Focusing a parked window reveals its pad but leaves it there; hand it back to its workspace.
-	let own = own_windows(&windows(socket)?, pid);
-	let mut pads: Vec<String> = Vec::new();
-	for window in &own {
-		if !window.scratchpad.is_empty() && !pads.iter().any(|pad| pad == &window.scratchpad) {
-			pads.push(window.scratchpad.clone());
+		) {
+			failure.get_or_insert_with(|| error.to_string());
+			continue;
+		}
+		// Focusing unminimizes and summons a pad; a window floated only to park tiles again,
+		// unless the user tiled or untiled it meanwhile.
+		if floated.contains(&window.id) {
+			match windows(socket) {
+				Ok(listed) => {
+					let still_floating = listed.iter().any(|entry| {
+						entry["id"].as_str() == Some(window.id.as_str())
+							&& entry["floating"].as_bool() == Some(true)
+					});
+					if still_floating {
+						match act(
+							socket,
+							json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+						) {
+							Ok(()) => {
+								floated.remove(&window.id);
+							}
+							Err(error) => {
+								failure.get_or_insert_with(|| error.to_string());
+							}
+						}
+					} else {
+						floated.remove(&window.id);
+					}
+				}
+				Err(error) => {
+					failure.get_or_insert_with(|| error.to_string());
+				}
+			}
 		}
 	}
-	for pad in &pads {
-		act(
-			socket,
-			json!({ "cmd": "action", "action": "window-restore-from-scratchpad", "scratchpad": pad }),
-		)?;
+	match failure {
+		Some(error) => Err(error.into()),
+		None => Ok(()),
 	}
-	Ok(())
 }
 
 /// This process's placement roots: dialogs ride with their parent, so moving the root moves them.
@@ -208,7 +302,6 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 			minimized: flag("minimized"),
 			scratchpad: text("scratchpad"),
 			visible: flag("visible"),
-			active: flag("active"),
 		}
 	};
 	let parsed: Vec<(String, OwnWindow)> = listed
@@ -236,46 +329,6 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 		.map(|(_, window)| window)
 		.take(OWN_LIMIT)
 		.collect()
-}
-
-/// A scratchpad Serein may park in: any one already holding Serein where the pad as a whole is
-/// hidden, else a configured one, else the implicit pad Umbriel guarantees only while the user
-/// defines none.
-fn scratchpad_name(socket: &Path, listed: &[Value]) -> Result<String> {
-	let mut pads: Vec<String> = Vec::new();
-	for entry in listed.iter().take(LISTING_LIMIT) {
-		if let Some(name) = entry["scratchpad"].as_str().filter(|name| valid_pad(name))
-			&& !pads.iter().any(|pad| pad == name)
-		{
-			pads.push(name.to_owned());
-		}
-	}
-	for pad in &pads {
-		let members: Vec<&Value> = listed
-			.iter()
-			.take(LISTING_LIMIT)
-			.filter(|entry| entry["scratchpad"].as_str() == Some(pad.as_str()))
-			.collect();
-		if !members.is_empty()
-			&& members
-				.iter()
-				.all(|entry| entry["visible"].as_bool() != Some(true))
-		{
-			return Ok(pad.clone());
-		}
-	}
-	if let Ok(dump) = request(socket, &json!({ "cmd": "config-dump" })) {
-		for layer in ["effective", "base"] {
-			if let Some(names) = dump[layer]["scratchpad"].as_array() {
-				for entry in names.iter().take(LISTING_LIMIT) {
-					if let Some(name) = entry["name"].as_str().filter(|name| valid_pad(name)) {
-						return Ok(name.to_owned());
-					}
-				}
-			}
-		}
-	}
-	Ok(IMPLICIT_SCRATCHPAD.to_owned())
 }
 
 fn valid_pad(name: &str) -> bool {
@@ -340,6 +393,7 @@ mod tests {
 
 	fn window(
 		id: &str,
+		pid: i64,
 		floating: bool,
 		minimizable: bool,
 		minimized: bool,
@@ -347,77 +401,166 @@ mod tests {
 		visible: bool,
 	) -> Value {
 		json!({
-			"id": id, "pid": 42, "parent": "", "floating": floating, "output": "DP-1",
+			"id": id, "pid": pid, "parent": "", "floating": floating,
 			"minimizable": minimizable, "minimized": minimized,
-			"scratchpad": pad, "visible": visible, "active": false,
+			"scratchpad": pad, "visible": visible,
 		})
 	}
 
-	#[test]
-	fn tiled_park_focuses_then_moves_to_the_implicit_scratchpad() {
-		let ok = json!({ "ok": null });
-		let parked = window("w1", false, false, false, "default", false);
-		let (path, server) = serve(
-			"park-tiled",
-			vec![
-				json!({ "ok": [window("w1", false, false, false, "", true)] }),
-				json!({ "ok": { "effective": {} } }),
-				ok.clone(),
-				ok.clone(),
-				json!({ "ok": [parked.clone()] }),
-				json!({ "ok": [parked] }),
-			],
-		);
-		park(&path, 42).unwrap();
-		let received = server.join().unwrap();
-		std::fs::remove_file(path).unwrap();
-		assert_eq!(
-			received[2],
-			json!({ "cmd": "action", "action": "window-focus", "window": "w1" })
-		);
-		assert_eq!(
-			received[3],
-			json!({ "cmd": "action", "action": "window-move-to-scratchpad", "scratchpad": "default" })
-		);
+	fn own(
+		id: &str,
+		floating: bool,
+		minimizable: bool,
+		minimized: bool,
+		pad: &str,
+		visible: bool,
+	) -> Value {
+		window(id, 42, floating, minimizable, minimized, pad, visible)
 	}
 
 	#[test]
-	fn floating_minimizable_window_minimizes_instead_of_the_scratchpad() {
+	fn tiled_park_floats_then_minimizes_by_id() {
 		let ok = json!({ "ok": null });
-		let minimized = window("w1", true, true, true, "", false);
+		let minimized = own("w1", true, true, true, "", false);
 		let (path, server) = serve(
-			"park-floating",
+			"park-tiled",
 			vec![
-				json!({ "ok": [window("w1", true, true, false, "", true)] }),
-				json!({ "ok": { "effective": {} } }),
+				json!({ "ok": [own("w1", false, false, false, "", true)] }),
+				ok.clone(),
 				ok,
-				json!({ "ok": [minimized.clone()] }),
 				json!({ "ok": [minimized.clone()] }),
 				json!({ "ok": [minimized] }),
 			],
 		);
-		park(&path, 42).unwrap();
+		let mut floated = HashSet::new();
+		park(&path, 42, &mut floated).unwrap();
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
+		assert_eq!(
+			received[1],
+			json!({ "cmd": "action", "action": "window-toggle-floating", "window": "w1" })
+		);
 		assert_eq!(
 			received[2],
 			json!({ "cmd": "action", "action": "window-minimize", "window": "w1" })
 		);
+		assert!(
+			floated.contains("w1"),
+			"restore must tile this window again"
+		);
 	}
 
 	#[test]
-	fn restore_focuses_then_returns_the_window_to_its_workspace() {
+	fn floating_minimizable_window_minimizes_without_floating() {
 		let ok = json!({ "ok": null });
+		let minimized = own("w1", true, true, true, "", false);
+		let (path, server) = serve(
+			"park-floating",
+			vec![
+				json!({ "ok": [own("w1", true, true, false, "", true)] }),
+				ok,
+				json!({ "ok": [minimized.clone()] }),
+				json!({ "ok": [minimized] }),
+			],
+		);
+		let mut floated = HashSet::new();
+		park(&path, 42, &mut floated).unwrap();
+		let received = server.join().unwrap();
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(
+			received[1],
+			json!({ "cmd": "action", "action": "window-minimize", "window": "w1" })
+		);
+		assert!(floated.is_empty());
+	}
+
+	#[test]
+	fn refused_float_is_an_error_and_minimize_is_not_tried() {
+		let visible = own("w1", false, false, false, "", true);
+		let (path, server) = serve(
+			"park-refused-float",
+			vec![
+				json!({ "ok": [visible.clone()] }),
+				json!({ "err": "window-toggle-floating needs a tiling layout" }),
+				json!({ "ok": [visible.clone()] }),
+				json!({ "ok": [visible] }),
+			],
+		);
+		let mut floated = HashSet::new();
+		assert!(park(&path, 42, &mut floated).is_err());
+		let received = server.join().unwrap();
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(
+			received.len(),
+			4,
+			"no minimize may follow the refused float: {received:?}"
+		);
+		assert!(floated.is_empty());
+	}
+
+	#[test]
+	fn visible_scratchpad_window_hides_its_pad_when_no_foreign_window_shows() {
+		let ok = json!({ "ok": null });
+		let shown = own("w1", false, false, false, "chat", true);
+		let hidden = own("w1", false, false, false, "chat", false);
+		let (path, server) = serve(
+			"park-visible-pad",
+			vec![
+				json!({ "ok": [shown.clone()] }),
+				json!({ "ok": [shown] }),
+				ok,
+				json!({ "ok": [hidden] }),
+			],
+		);
+		let mut floated = HashSet::new();
+		park(&path, 42, &mut floated).unwrap();
+		let received = server.join().unwrap();
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(
+			received[2],
+			json!({ "cmd": "action", "action": "scratchpad-toggle", "scratchpad": "chat" })
+		);
+	}
+
+	#[test]
+	fn visible_scratchpad_window_with_a_foreign_showing_window_is_not_toggled() {
+		let foreign = window("other", 99, true, true, false, "chat", true);
+		let shown = own("w1", false, false, false, "chat", true);
+		let (path, server) = serve(
+			"park-foreign-pad",
+			vec![
+				json!({ "ok": [shown.clone(), foreign.clone()] }),
+				json!({ "ok": [shown.clone(), foreign.clone()] }),
+				json!({ "ok": [shown, foreign] }),
+			],
+		);
+		let mut floated = HashSet::new();
+		assert!(park(&path, 42, &mut floated).is_err());
+		let received = server.join().unwrap();
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(
+			received.len(),
+			3,
+			"the shared pad must not be toggled: {received:?}"
+		);
+	}
+
+	#[test]
+	fn restore_focuses_then_tiles_a_window_floated_for_parking() {
+		let ok = json!({ "ok": null });
+		let parked = own("w1", true, true, true, "", false);
+		let focused = own("w1", true, true, false, "", true);
 		let (path, server) = serve(
 			"restore",
 			vec![
-				json!({ "ok": [window("w1", false, false, false, "default", false)] }),
+				json!({ "ok": [parked] }),
 				ok.clone(),
-				json!({ "ok": [window("w1", false, false, false, "default", true)] }),
+				json!({ "ok": [focused] }),
 				ok,
 			],
 		);
-		restore(&path, 42).unwrap();
+		let mut floated = HashSet::from(["w1".to_owned()]);
+		restore(&path, 42, &mut floated).unwrap();
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
@@ -426,77 +569,37 @@ mod tests {
 		);
 		assert_eq!(
 			received[3],
-			json!({ "cmd": "action", "action": "window-restore-from-scratchpad", "scratchpad": "default" })
+			json!({ "cmd": "action", "action": "window-toggle-floating", "window": "w1" })
+		);
+		assert!(
+			floated.is_empty(),
+			"a retiled window leaves the floated set"
 		);
 	}
 
 	#[test]
-	fn park_uses_the_configured_named_scratchpad() {
+	fn restore_continues_past_one_failed_focus() {
 		let ok = json!({ "ok": null });
-		let parked = window("w1", false, false, false, "terminals", false);
+		let parked = vec![
+			own("w1", true, true, true, "", false),
+			own("w2", true, true, true, "", false),
+		];
 		let (path, server) = serve(
-			"park-named",
+			"restore-partial",
 			vec![
-				json!({ "ok": [window("w1", false, false, false, "", true)] }),
-				json!({ "ok": { "effective": { "scratchpad": [{ "name": "terminals" }] } } }),
-				ok.clone(),
-				ok.clone(),
-				json!({ "ok": [parked.clone()] }),
-				json!({ "ok": [parked] }),
-			],
-		);
-		park(&path, 42).unwrap();
-		let received = server.join().unwrap();
-		std::fs::remove_file(path).unwrap();
-		assert_eq!(
-			received[3],
-			json!({ "cmd": "action", "action": "window-move-to-scratchpad", "scratchpad": "terminals" })
-		);
-	}
-
-	#[test]
-	fn park_hides_a_scratchpad_left_visible_by_admission() {
-		let ok = json!({ "ok": null });
-		let shown = window("w1", false, false, false, "default", true);
-		let hidden = window("w1", false, false, false, "default", false);
-		let (path, server) = serve(
-			"park-visible-pad",
-			vec![
-				json!({ "ok": [window("w1", false, false, false, "", true)] }),
-				json!({ "ok": { "effective": {} } }),
-				ok.clone(),
-				ok.clone(),
-				json!({ "ok": [shown] }),
+				json!({ "ok": parked }),
+				json!({ "err": "unknown window: w1" }),
 				ok,
-				json!({ "ok": [hidden] }),
 			],
 		);
-		park(&path, 42).unwrap();
+		let mut floated = HashSet::new();
+		assert!(restore(&path, 42, &mut floated).is_err());
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
-			received[5],
-			json!({ "cmd": "action", "action": "scratchpad-toggle", "scratchpad": "default" })
+			received[2],
+			json!({ "cmd": "action", "action": "window-focus", "window": "w2" }),
+			"the second window must still be focused after the first focus failed"
 		);
-	}
-
-	#[test]
-	fn refused_scratchpad_move_is_an_error() {
-		let (path, server) = serve(
-			"refused",
-			vec![
-				json!({ "ok": [window("w1", false, false, false, "", true)] }),
-				json!({ "ok": { "effective": {} } }),
-				ok_focus(),
-				json!({ "err": "unknown scratchpad: default" }),
-			],
-		);
-		assert!(park(&path, 42).is_err());
-		server.join().unwrap();
-		std::fs::remove_file(path).unwrap();
-	}
-
-	fn ok_focus() -> Value {
-		json!({ "ok": null })
 	}
 }

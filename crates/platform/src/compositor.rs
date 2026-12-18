@@ -5,7 +5,7 @@
 //! named special workspace, which is the established Hyprland way to hide a window to the tray.
 //! KWin minimizes, but keeps the taskbar entry; its scripting interface can skip the taskbar.
 //! niri has neither minimize nor hidden workspaces; its IPC parks windows on the bottom workspace.
-//! Umbriel minimizes only floating windows; its IPC moves other windows into a scratchpad.
+//! Umbriel minimizes only floating windows; its IPC floats a tiled window by id, then minimizes it.
 
 #[cfg(target_os = "linux")]
 #[path = "compositor/kwin.rs"]
@@ -50,6 +50,9 @@ impl Hider {
 	pub fn parks_in_reach(&self) -> bool {
 		false
 	}
+	pub fn take_hide_failed(&self) -> bool {
+		false
+	}
 }
 
 #[cfg(target_os = "linux")]
@@ -71,10 +74,19 @@ impl Hider {
 		Some(Self { backend })
 	}
 
-	/// A parked window stays on an ordinary workspace the user can switch to (niri), so it
-	/// may be on screen again without [`Hider::show`].
+	/// A parked window stays on an ordinary workspace the user can switch to (niri), or in a
+	/// scratchpad the user can summon (Umbriel), so it may be on screen again without
+	/// [`Hider::show`].
 	pub fn parks_in_reach(&self) -> bool {
-		matches!(self.backend, Backend::Niri(_))
+		matches!(self.backend, Backend::Niri(_) | Backend::Umbriel(_))
+	}
+
+	/// Whether the latest Umbriel park failed, so the caller can stop calling the window hidden.
+	pub fn take_hide_failed(&self) -> bool {
+		match &self.backend {
+			Backend::Umbriel(umbriel) => umbriel.take_hide_failed(),
+			_ => false,
+		}
 	}
 
 	/// KWin's scripting interface is probed in the background and may be denied (Flatpak).
@@ -139,7 +151,8 @@ impl Hider {
 
 /// The running Wayland compositor has no minimized state and ignores `xdg_toplevel.set_minimized`:
 /// niri and Sway. Hyprland also lacks minimize. [`Hider`] parks windows on Hyprland, niri and
-/// Umbriel instead (Umbriel minimizes only floating windows); Sway offers no IPC hide that it uses.
+/// Umbriel instead (Umbriel minimizes only floating windows, so its backend floats tiled
+/// windows first); Sway offers no IPC hide that it uses.
 #[cfg(target_os = "linux")]
 pub fn ignores_minimize() -> bool {
 	static IGNORES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

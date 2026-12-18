@@ -327,11 +327,9 @@ the focused workspace. That workspace is an ordinary one: the window shows in wo
 indicators and can be reached by switching to it, after which it counts as visible again
 and Close parks it once more (single-output niri 26.04 checked by the contributor; multiple
 outputs and a full tray round trip in a release build are unverified). On Umbriel, which
-minimizes only floating windows, Close hides a floating window that way and parks a tiled
-window in a scratchpad through its IPC socket instead; Show focuses it back and restores it
-to its workspace. The scratchpad is one already holding a hidden Serein window, else the
-first configured `[[scratchpad]]`, else Umbriel's implicit `default` pad. Live Umbriel
-behavior is unverified.
+minimizes only floating windows, Close floats a tiled window through its IPC socket and then
+minimizes it (floating windows minimize directly); Show focuses it back and tiles it again.
+Live Umbriel behavior is unverified.
 Show restores the window, and Quit follows the existing unsaved-work and download
 checks.
 
@@ -386,11 +384,10 @@ for restoration or the named special workspace for hiding. A compositor rejectio
 falls back to `hl.dsp.window.move` with `follow = false`, preserving the workspace
 `address` when supplied, otherwise its numeric `id`. Transport failures are not
 retried. Workspace names are bounded and escaped before Lua dispatch.
-On Umbriel, a floating window minimizes natively and a tiled one is parked in a
-scratchpad through `$UMBRIEL_SOCKET` and hidden; Show focuses it back and restores
-it to its workspace. The scratchpad is one already holding a hidden Serein window,
-else the first configured `[[scratchpad]]`, else Umbriel's implicit `default` pad.
-Live Umbriel behavior is unverified.
+On Umbriel, a floating window minimizes natively and a tiled one is floated through
+`$UMBRIEL_SOCKET` and then minimized; Show focuses it back and tiles it again. A Serein
+window already visible in a scratchpad is hidden with that pad, unless another application's
+window is showing there. Live Umbriel behavior is unverified.
 On KDE Plasma (`XDG_CURRENT_DESKTOP` contains `KDE`), Close loads a small KWin script
 over D-Bus (`org.kde.KWin` `/Scripting`) that minimizes Serein and skips the taskbar,
 pager and task switcher; Show and Quit unminimize and activate it first, so Quit no
