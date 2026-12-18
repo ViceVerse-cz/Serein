@@ -16,8 +16,17 @@ mod niri;
 #[cfg(target_os = "linux")]
 #[path = "compositor/umbriel.rs"]
 mod umbriel;
-#[cfg(target_os = "linux")]
-pub use umbriel::HideResult;
+
+/// The outcome of one compositor park, tagged with its request sequence so a stale
+/// completion can never be consumed against a newer hide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HideResult {
+	Hidden,
+	/// The window was confirmed still on screen after the park.
+	StillVisible,
+	/// The park could not be verified; the window may already be hidden.
+	Unknown,
+}
 
 /// Commands the running compositor to hide or restore this process's windows.
 #[derive(Clone, Debug)]
@@ -33,14 +42,6 @@ enum Backend {
 	KWin(kwin::KWin),
 	Niri(niri::Niri),
 	Umbriel(umbriel::Umbriel),
-}
-
-#[cfg(not(target_os = "linux"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HideResult {
-	Hidden,
-	StillVisible,
-	Unknown,
 }
 
 #[cfg(not(target_os = "linux"))]

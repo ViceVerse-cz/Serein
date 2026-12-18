@@ -1,9 +1,7 @@
 //! Umbriel hiding through its IPC socket. Umbriel minimizes only floating windows that are not
 //! pinned or in a scratchpad, so a tiled Serein window cannot leave the screen that way.
 //! `window-toggle-floating` accepts a window id, so a tiled window is floated by id and then
-//! minimized by id; showing it focuses it (which unminimizes) and tiles it again. A Serein window
-//! already visible in a scratchpad is hidden with that pad, provided no other application's
-//! window is showing there.
+//! minimized by id; showing it focuses it (which unminimizes) and tiles it again.
 
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -20,16 +18,7 @@ const REPLY_LIMIT: u64 = 4 * 1024 * 1024;
 const LISTING_LIMIT: usize = 256;
 const OWN_LIMIT: usize = 16;
 
-/// The outcome of one park, published with its request sequence so a stale completion can
-/// never be consumed against a newer hide.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HideResult {
-	Hidden,
-	/// The window was confirmed still on screen after the park.
-	StillVisible,
-	/// The park could not be verified; the window may already be hidden.
-	Unknown,
-}
+use super::HideResult;
 
 /// Hide, show and retile requests collapse into one pending slot, so at most the newest
 /// request is ever retained and queueing from the render thread never blocks. Clones share
@@ -37,15 +26,21 @@ pub enum HideResult {
 #[derive(Clone, Debug)]
 pub struct Umbriel {
 	pending: Arc<Pending>,
-	outcome: Arc<Mutex<Option<(u64, HideResult)>>>,
 }
 
 #[derive(Debug, Default)]
 struct Pending {
-	/// Newest request and its sequence, moved together so callers can never interleave
-	/// an older sequence into the slot after a newer one.
-	request: Mutex<(u64, Option<Request>)>,
+	/// Newest request, its sequence and the published park outcome, under one lock so a
+	/// sequence can never be interleaved, superseded and published out of order.
+	state: Mutex<State>,
 	ready: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct State {
+	next: u64,
+	request: Option<Request>,
+	outcome: Option<(u64, HideResult)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,9 +70,7 @@ impl Umbriel {
 			return None;
 		}
 		let pending = Arc::new(Pending::default());
-		let outcome = Arc::new(Mutex::new(None));
 		let worker_pending = Arc::clone(&pending);
-		let worker_outcome = Arc::clone(&outcome);
 		// Local socket traffic stays off the render thread; a stalled compositor must not stall the UI.
 		let spawned = std::thread::Builder::new()
 			.name("umbriel-hider".into())
@@ -99,10 +92,9 @@ impl Umbriel {
 									}
 								}
 							};
-							// Publish only while still newest, atomically with respect to
-							// queuing: a newer request first means this outcome belongs to a
-							// window state that no longer exists.
-							worker_pending.publish_if_current(sequence, &worker_outcome, result);
+							// Publish only while still newest: a newer request first means
+							// this outcome belongs to a window state that no longer exists.
+							worker_pending.publish_if_current(sequence, result);
 						}
 						Request::Show => {
 							if let Err(error) = restore(&socket, std::process::id(), &mut floated) {
@@ -121,7 +113,7 @@ impl Umbriel {
 			})
 			.is_ok();
 		if spawned {
-			Some(Self { pending, outcome })
+			Some(Self { pending })
 		} else {
 			None
 		}
@@ -147,69 +139,61 @@ impl Umbriel {
 	/// Whether a newer request superseded the park with this sequence before its outcome
 	/// was published, so the outcome will never arrive.
 	pub fn park_superseded(&self, sequence: u64) -> bool {
-		sequence != 0
-			&& self.pending.current() > sequence
-			&& self
-				.outcome
-				.lock()
-				.unwrap()
-				.is_none_or(|(published, _)| published != sequence)
+		sequence != 0 && self.pending.is_superseded(sequence)
 	}
 
 	/// The outcome of the park with this sequence, once published. A result left over from a
 	/// superseded request is discarded rather than consumed.
 	pub fn take_hide_result(&self, sequence: u64) -> Option<HideResult> {
-		let mut outcome = self.outcome.lock().unwrap();
-		match *outcome {
-			Some((published, result)) if published == sequence => {
-				*outcome = None;
-				Some(result)
-			}
-			Some((published, _)) if published < sequence => None,
-			_ => None,
-		}
+		self.pending.take_outcome(sequence)
 	}
 }
 
 impl Pending {
 	fn set(&self, request: Request) -> u64 {
-		let mut slot = self.request.lock().unwrap();
-		slot.0 += 1;
-		slot.1 = Some(request);
-		let sequence = slot.0;
-		drop(slot);
+		let mut state = self.state.lock().unwrap();
+		state.next += 1;
+		state.request = Some(request);
+		let sequence = state.next;
+		drop(state);
 		self.ready.notify_one();
 		sequence
 	}
 
-	/// The newest sequence queued so far; a running request publishes its outcome only while
-	/// it is still the newest.
-	fn current(&self) -> u64 {
-		self.request.lock().unwrap().0
+	/// Publishes `result` for `sequence` iff it is still the newest queued sequence.
+	fn publish_if_current(&self, sequence: u64, result: HideResult) {
+		let mut state = self.state.lock().unwrap();
+		if state.next == sequence {
+			state.outcome = Some((sequence, result));
+		}
 	}
 
-	/// Publishes `result` for `sequence` iff it is still the newest queued sequence. The
-	/// check and the write happen under the slot lock, so a concurrent `set` cannot slip
-	/// between them and make `park_superseded` disagree with the published outcome.
-	fn publish_if_current(
-		&self,
-		sequence: u64,
-		outcome: &Mutex<Option<(u64, HideResult)>>,
-		result: HideResult,
-	) {
-		let slot = self.request.lock().unwrap();
-		if slot.0 == sequence {
-			*outcome.lock().unwrap() = Some((sequence, result));
+	fn is_superseded(&self, sequence: u64) -> bool {
+		let state = self.state.lock().unwrap();
+		state.next > sequence
+			&& state
+				.outcome
+				.is_none_or(|(published, _)| published != sequence)
+	}
+
+	fn take_outcome(&self, sequence: u64) -> Option<HideResult> {
+		let mut state = self.state.lock().unwrap();
+		match state.outcome {
+			Some((published, result)) if published == sequence => {
+				state.outcome = None;
+				Some(result)
+			}
+			_ => None,
 		}
 	}
 
 	/// Blocks until a request is queued, then takes the newest one queued so far.
 	fn take(&self) -> Option<(u64, Request)> {
-		let mut slot = self.request.lock().unwrap();
-		while slot.1.is_none() {
-			slot = self.ready.wait(slot).unwrap();
+		let mut state = self.state.lock().unwrap();
+		while state.request.is_none() {
+			state = self.ready.wait(state).unwrap();
 		}
-		Some((slot.0, slot.1.take().unwrap()))
+		Some((state.next, state.request.take().unwrap()))
 	}
 }
 
@@ -217,7 +201,6 @@ impl Pending {
 struct OwnWindow {
 	id: String,
 	floating: bool,
-	minimizable: bool,
 	minimized: bool,
 	scratchpad: String,
 	visible: bool,
@@ -234,33 +217,12 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 	}
 	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
 	floated.retain(|id, _| own_ids.contains(id.as_str()));
-	// Repair a float stranded by an earlier park whose rollback listing failed: a later
-	// Close must not leave it floating just because minimized-then-visible changed shape.
-	// Only unminimized, still-our floats are retiled here; minimized ones keep ownership
-	// for restore, exactly as before.
-	let mut repaired = false;
-	for id in floated.keys().cloned().collect::<Vec<_>>() {
-		let Some(current) = own.iter().find(|window| window.id == id) else {
-			floated.remove(&id);
-			continue;
-		};
-		if current.floating
-			&& !current.minimized
-			&& current.scratchpad.is_empty()
-			&& owns_float(current, &floated)
-			&& act(
-				socket,
-				json!({ "cmd": "action", "action": "window-toggle-floating", "window": id }),
-			)
-			.is_ok()
-		{
-			floated.remove(&id);
-			repaired = true;
-		}
-	}
-	// A successful repair tiles the window, so the minimize loop below must not act on the
-	// pre-repair listing (it would send only window-minimize at a now-tiled window).
-	let own = if repaired {
+	// Repair a float stranded by an earlier park whose rollback listing failed; minimized
+	// leftovers keep ownership for restore. A successful repair tiles the window, so the
+	// minimize loop below must not act on the pre-repair listing.
+	let before = floated.len();
+	let _ = retile_floated(socket, pid, floated);
+	let own = if floated.len() != before {
 		own_windows(&windows(socket)?, pid)
 	} else {
 		own
@@ -297,56 +259,6 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 			floated.remove(id);
 		}
 	}
-	// A Serein window already showing in a scratchpad cannot minimize there. Hiding the pad
-	// hides it too, but only when no other application's window is showing in that pad, the
-	// listing is known complete, and the pad is showing on the output the toggle acts on
-	// (the pointer output; `outputs` reports it as the focused one). On another output the
-	// toggle would summon the pad there instead of hiding it.
-	let complete = listed.len() < LISTING_LIMIT;
-	let mut pads: Vec<String> = Vec::new();
-	for entry in &listed {
-		if entry["pid"].as_i64() == Some(i64::from(pid))
-			&& entry["visible"].as_bool() == Some(true)
-			&& let Some(pad) = entry["scratchpad"].as_str().filter(|pad| valid_pad(pad))
-			&& !pads.iter().any(|known| known == pad)
-		{
-			pads.push(pad.to_owned());
-		}
-	}
-	// Only ask which output the toggle would act on when a pad actually needs checking.
-	let pad_output: Option<String> = if pads.is_empty() {
-		None
-	} else {
-		listed
-			.iter()
-			.find(|entry| {
-				entry["pid"].as_i64() == Some(i64::from(pid))
-					&& entry["visible"].as_bool() == Some(true)
-			})
-			.and_then(|entry| entry["output"].as_str().map(str::to_owned))
-	};
-	let focused_output = if pads.is_empty() {
-		None
-	} else {
-		focused_output(socket).ok().flatten()
-	};
-	for pad in &pads {
-		let foreign_visible = listed.iter().any(|entry| {
-			entry["pid"].as_i64() != Some(i64::from(pid))
-				&& entry["scratchpad"].as_str() == Some(pad.as_str())
-				&& entry["visible"].as_bool() == Some(true)
-		});
-		let on_focused_output = match (&pad_output, &focused_output) {
-			(Some(pad_out), Some(focused)) => pad_out == focused,
-			_ => false,
-		};
-		if !foreign_visible && complete && on_focused_output {
-			let _ = act(
-				socket,
-				json!({ "cmd": "action", "action": "scratchpad-toggle", "scratchpad": pad }),
-			);
-		}
-	}
 	match any_visible(socket, pid)? {
 		true => Ok(HideResult::StillVisible),
 		false => Ok(HideResult::Hidden),
@@ -361,21 +273,6 @@ fn owns_float(window: &OwnWindow, floated: &HashMap<String, [i64; 4]>) -> bool {
 	floated
 		.get(&window.id)
 		.is_some_and(|recorded| *recorded == window.geom)
-}
-
-/// The output `scratchpad-toggle` would act on: Umbriel's preferred output, reported as
-/// the focused output in its `outputs` listing.
-fn focused_output(socket: &Path) -> Result<Option<String>> {
-	let outputs = request(socket, &json!({ "cmd": "outputs" }))?;
-	let items = outputs
-		.as_array()
-		.ok_or("malformed umbriel outputs reply")?;
-	for entry in items {
-		if entry["focused"].as_bool() == Some(true) {
-			return Ok(entry["name"].as_str().map(str::to_owned));
-		}
-	}
-	Ok(None)
 }
 
 /// Whether any of this process's windows is on screen in a fresh listing. Scans the full
@@ -468,7 +365,7 @@ fn restore(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> 
 						.into_iter()
 						.find(|candidate| candidate.id == window.id);
 					let still_ours = current.as_ref().is_some_and(|candidate| {
-						candidate.floating && owns_float(candidate, &floated)
+						candidate.floating && owns_float(candidate, floated)
 					});
 					if still_ours {
 						match act(
@@ -506,7 +403,6 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 		OwnWindow {
 			id: text("id"),
 			floating: flag("floating"),
-			minimizable: flag("minimizable"),
 			minimized: flag("minimized"),
 			scratchpad: text("scratchpad"),
 			visible: flag("visible"),
@@ -543,10 +439,6 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 		.map(|(_, window)| window)
 		.take(OWN_LIMIT)
 		.collect()
-}
-
-fn valid_pad(name: &str) -> bool {
-	!name.is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
 }
 
 fn windows(socket: &Path) -> Result<Vec<Value>> {
@@ -865,58 +757,6 @@ mod tests {
 			"no minimize may follow the refused float: {received:?}"
 		);
 		assert!(floated.is_empty());
-	}
-
-	#[test]
-	fn visible_scratchpad_window_hides_its_pad_when_no_foreign_window_shows() {
-		let ok = json!({ "ok": null });
-		let shown = own("w1", false, false, false, "chat", true);
-		let hidden = own("w1", false, false, false, "chat", false);
-		let (path, server) = serve(
-			"park-visible-pad",
-			vec![
-				json!({ "ok": [shown.clone()] }),
-				json!({ "ok": [shown] }),
-				json!({ "ok": [{ "name": "DP-1", "focused": true }] }),
-				ok,
-				json!({ "ok": [hidden] }),
-			],
-		);
-		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
-		assert_eq!(park(&path, 42, &mut floated).unwrap(), HideResult::Hidden);
-		let received = server.join().unwrap();
-		std::fs::remove_file(path).unwrap();
-		assert_eq!(
-			received[3],
-			json!({ "cmd": "action", "action": "scratchpad-toggle", "scratchpad": "chat" })
-		);
-	}
-
-	#[test]
-	fn visible_scratchpad_window_with_a_foreign_showing_window_is_not_toggled() {
-		let foreign = window("other", 99, true, true, false, "chat", true);
-		let shown = own("w1", false, false, false, "chat", true);
-		let (path, server) = serve(
-			"park-foreign-pad",
-			vec![
-				json!({ "ok": [shown.clone(), foreign.clone()] }),
-				json!({ "ok": [shown.clone(), foreign.clone()] }),
-				json!({ "ok": [{ "name": "DP-1", "focused": true }] }),
-				json!({ "ok": [shown, foreign] }),
-			],
-		);
-		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
-		assert_eq!(
-			park(&path, 42, &mut floated).unwrap(),
-			HideResult::StillVisible
-		);
-		let received = server.join().unwrap();
-		std::fs::remove_file(path).unwrap();
-		assert_eq!(
-			received.len(),
-			4,
-			"the shared pad must not be toggled: {received:?}"
-		);
 	}
 
 	#[test]
