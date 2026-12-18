@@ -1,4 +1,4 @@
-use super::{Event, MenuState, Row};
+use super::{Event, Menu, MenuState, Row, Text};
 use ksni::{
 	TrayMethods,
 	menu::{CheckmarkItem, StandardItem},
@@ -46,6 +46,8 @@ impl Tray {
 	pub fn new(
 		wake: impl Fn() + Send + Sync + 'static,
 		restore: impl Fn() + Send + Sync + 'static,
+		initial_menu: &Menu<'_>,
+		translate: impl Fn(Text<'_>) -> String,
 	) -> Result<Self, &'static str> {
 		let runtime = tokio::runtime::Handle::try_current()
 			.map_err(|_| "The tray requires the application runtime.")?;
@@ -56,7 +58,7 @@ impl Tray {
 			restore: Box::new(restore),
 		});
 		let (stop, mut stopped) = oneshot::channel();
-		let (menu, mut menus) = watch::channel(MenuState::default());
+		let (menu, mut menus) = watch::channel(MenuState::new(initial_menu, translate));
 		let (light_background, mut light_backgrounds) = watch::channel(false);
 		let worker_events = events.clone();
 		runtime.spawn(async move {
@@ -173,11 +175,11 @@ impl Tray {
 		});
 	}
 
-	pub fn set_menu(&self, menu: &super::Menu<'_>) {
+	pub fn set_menu(&self, menu: &Menu<'_>, translate: impl Fn(Text<'_>) -> String) {
 		self.menu.send_if_modified(|shown| {
 			let changed = !shown.matches(menu);
 			if changed {
-				*shown = MenuState::new(menu);
+				*shown = MenuState::new(menu, translate);
 			}
 			changed
 		});
@@ -363,7 +365,7 @@ impl ksni::Tray for Item {
 					checked: Some(checked),
 					enabled,
 				} => CheckmarkItem {
-					label: label.into(),
+					label: label.replace('_', "__"),
 					enabled,
 					checked,
 					activate: Box::new(move |item: &mut Self| item.events.push(event)),
@@ -376,7 +378,7 @@ impl ksni::Tray for Item {
 					checked: None,
 					enabled,
 				} => StandardItem {
-					label: label.into(),
+					label: label.replace('_', "__"),
 					enabled,
 					activate: Box::new(move |item: &mut Self| item.events.push(event)),
 					..Default::default()

@@ -67,6 +67,34 @@ pub struct ExtensionEntry {
 	pub update_manifest: Option<Manifest>,
 }
 
+/// Translate only the known, exact catalog descriptions. Never replace arbitrary package text.
+fn localized_description(entry: &ExtensionEntry) -> String {
+	let key = match (entry.manifest.id.as_str(), entry.description.as_str()) {
+		(
+			"anonymise-file-names",
+			"Gives files you attach a random name so the original file name is never sent. Available on all platforms.",
+		) => "extensions-ui-description-anonymise-file-names",
+		(
+			"clear-urls",
+			"Automatically removes tracking elements from URLs you send. Available on all platforms.",
+		) => "extensions-ui-description-clear-urls",
+		(
+			"copy-emoji-markdown",
+			"Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.",
+		) => "extensions-ui-description-copy-emoji-markdown",
+		(
+			"reverse-image-search",
+			"Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.",
+		) => "extensions-ui-description-reverse-image-search",
+		(
+			"message-delete-protector",
+			"Keep messages already seen in this session visible in red after deletion. Cleared when disabled or signed out.",
+		) => "extensions-ui-description-message-delete-protector",
+		_ => return entry.description.clone(),
+	};
+	crate::i18n::translate(key)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtensionContext {
 	pub app_wide: bool,
@@ -2138,7 +2166,7 @@ impl ExtensionUi {
 			if self.themes {
 				if toolbar_button(
 					ui,
-					"Create theme",
+					"extensions-ui-create-theme",
 					true,
 					!self.busy,
 					egui::vec2(132.0, height),
@@ -2148,8 +2176,14 @@ impl ExtensionUi {
 				{
 					self.theme_editor = Some(crate::theme_editor::ThemeEditor::new());
 				}
-				let more =
-					toolbar_button(ui, "More", false, true, egui::vec2(84.0, height), colors);
+				let more = toolbar_button(
+					ui,
+					"friends-more",
+					false,
+					true,
+					egui::vec2(84.0, height),
+					colors,
+				);
 				egui::Popup::menu(&more).show(|ui| {
 					ui.set_min_width(176.0);
 					if ui
@@ -2182,7 +2216,7 @@ impl ExtensionUi {
 			}
 			if toolbar_button(
 				ui,
-				"Refresh",
+				"screen-body-refresh",
 				false,
 				!self.busy,
 				egui::vec2(92.0, height),
@@ -2198,7 +2232,7 @@ impl ExtensionUi {
 			}
 			if toolbar_button(
 				ui,
-				"Import package…",
+				"extensions-ui-import-package",
 				true,
 				!self.busy,
 				egui::vec2(150.0, height),
@@ -2692,7 +2726,7 @@ impl ExtensionUi {
 		let description = if entry.description.is_empty() {
 			crate::i18n::translate("extensions-ui-details-modal-no-description")
 		} else {
-			entry.description.clone()
+			localized_description(entry)
 		};
 		let mut job = egui::text::LayoutJob::simple(
 			description,
@@ -2844,7 +2878,7 @@ impl ExtensionUi {
 												"extensions-ui-details-modal-no-description",
 											)
 										} else {
-											entry.description.clone()
+											localized_description(&entry)
 										})
 										.size(13.5)
 										.color(
@@ -3316,13 +3350,13 @@ impl ExtensionUi {
 			.on_hover_text(&entry.manifest.author);
 			ui.spacing_mut().item_spacing.y = 8.0;
 			let description = if entry.description.is_empty() {
-				"Add a new tool to your conversations."
+				crate::i18n::translate("extensions-ui-add-tool")
 			} else {
-				&entry.description
+				localized_description(entry)
 			};
 			ui.allocate_ui(egui::vec2(ui.available_width(), 36.0), |ui| {
 				let mut text = egui::text::LayoutJob::simple(
-					description.into(),
+					description,
 					egui::FontId::proportional(13.0),
 					colors.text,
 					ui.available_width(),
@@ -3348,7 +3382,7 @@ impl ExtensionUi {
 			if entry.cleanup_pending {
 				if card_button(
 					ui,
-					"Retry cleanup",
+					"extensions-ui-details-modal-retry-cleanup",
 					egui::vec2(ui.available_width(), FOOTER_HEIGHT),
 					neutral,
 					outline,
@@ -3377,9 +3411,9 @@ impl ExtensionUi {
 						card_button(
 							ui,
 							if self.themes {
-								"Install theme"
+								"extensions-ui-install-theme"
 							} else {
-								"Review & enable"
+								"extensions-ui-details-modal-review-enable"
 							},
 							egui::vec2(width, FOOTER_HEIGHT),
 							if self.themes { neutral } else { colors.accent },
@@ -3451,7 +3485,7 @@ impl ExtensionUi {
 						.add_enabled_ui(!self.busy, |ui| {
 							card_button(
 								ui,
-								"Use theme",
+								"extensions-ui-use-theme",
 								egui::vec2(width, FOOTER_HEIGHT),
 								colors.accent,
 								egui::Stroke::NONE,
@@ -3478,7 +3512,7 @@ impl ExtensionUi {
 							card_button(
 								ui,
 								if entry.local_theme {
-									"Edit theme"
+									"extensions-ui-edit-theme"
 								} else {
 									"extensions-ui-theme-preview-bar-customize"
 								},
@@ -3550,7 +3584,7 @@ impl ExtensionUi {
 			}
 			if card_button(
 				ui,
-				"Disable",
+				"extensions-ui-disable",
 				egui::vec2(ui.available_width().max(1.0), FOOTER_HEIGHT),
 				neutral,
 				outline,
@@ -4600,19 +4634,26 @@ fn paint_button(
 	};
 	let painter = ui.painter();
 	painter.rect(rect, 8, fill, stroke, egui::StrokeKind::Inside);
-	let galley = painter.layout_no_wrap(
-		label,
+	let galley = one_line(
+		ui,
+		&label,
 		egui::FontId::new(
 			13.5,
 			design::ink_family(ui, design::Weight::Medium, text, fill),
 		),
 		text,
+		(rect.width() - 12.0).max(1.0),
 	);
+	let elided = galley.elided;
 	painter.galley(rect.center() - galley.size() / 2.0, galley, text);
 	if enabled && response.hovered() {
 		ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
 	}
-	response
+	if elided {
+		response.on_hover_text(label)
+	} else {
+		response
+	}
 }
 
 /// Toolbar action: accent-filled for the page's main verb, bordered for the rest.
@@ -5721,6 +5762,25 @@ mod tests {
 		);
 		assert_eq!(followup.values.get("size").map(String::as_str), Some("18"));
 		assert!(followup.storage.is_none());
+	}
+
+	#[test]
+	fn localized_catalog_description_preserves_unknown_and_changed_metadata() {
+		let mut plugin = entry();
+		plugin.manifest.id = "clear-urls".into();
+		plugin.description =
+			"Automatically removes tracking elements from URLs you send. Available on all platforms."
+				.into();
+		let previous = crate::i18n::current();
+		crate::i18n::set_current(crate::i18n::Language::Polish);
+		let translated = localized_description(&plugin);
+		assert_ne!(translated, plugin.description);
+		plugin.manifest.id = "synthetic.words".into();
+		assert_eq!(localized_description(&plugin), plugin.description);
+		plugin.manifest.id = "clear-urls".into();
+		plugin.description = "Updated description from the package author".into();
+		assert_eq!(localized_description(&plugin), plugin.description);
+		crate::i18n::set_current(previous);
 	}
 
 	#[test]

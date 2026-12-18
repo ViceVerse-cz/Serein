@@ -27,9 +27,26 @@ impl Event {
 	}
 }
 
+/// Localizable menu text, resolved on the application thread before native publication.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Text<'a> {
+	Show,
+	#[cfg(target_os = "linux")]
+	Minimize,
+	Mute,
+	Deafen,
+	Disconnect,
+	Restart,
+	Quit,
+	Unread(u32),
+	InVoice(&'a str),
+}
+
 /// What the tray menu shows beyond its fixed actions. A tray redraws only when this changes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Menu<'a> {
+	/// Application language preference; changing it invalidates the native menu.
+	pub language: Option<&'static str>,
 	/// Signed-in account name.
 	pub account: Option<&'a str>,
 	/// Voice channel or call this device is in.
@@ -42,22 +59,25 @@ pub struct Menu<'a> {
 
 /// The last [`Menu`] a tray was given, owned, so an unchanged frame costs one comparison.
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux", test))]
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct MenuState {
+	language: Option<&'static str>,
 	account: Option<String>,
 	call: Option<String>,
 	pings: u32,
 	muted: bool,
 	deafened: bool,
+	rows: Vec<Row>,
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux", test))]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
 	/// A line of text that cannot be chosen.
 	Info(String),
 	Separator,
 	Action {
-		label: &'static str,
+		label: String,
 		event: Event,
 		/// `Some` draws a check mark slot.
 		checked: Option<bool>,
@@ -78,24 +98,34 @@ impl MenuState {
 			(None, None) => true,
 			_ => false,
 		};
-		same(&self.account, menu.account)
+		self.language == menu.language
+			&& same(&self.account, menu.account)
 			&& same(&self.call, menu.call)
 			&& (self.pings, self.muted, self.deafened) == (menu.pings, menu.muted, menu.deafened)
 	}
-	fn new(menu: &Menu<'_>) -> Self {
+	fn new(menu: &Menu<'_>, translate: impl Fn(Text<'_>) -> String) -> Self {
 		let line = |text: &str| -> String { Self::line(text).collect() };
-		Self {
+		let mut state = Self {
+			language: menu.language,
 			account: menu.account.map(line),
 			call: menu.call.map(line),
 			pings: menu.pings,
 			muted: menu.muted,
 			deafened: menu.deafened,
-		}
+			rows: Vec::new(),
+		};
+		state.rows = state.build_rows(translate);
+		state
 	}
-	/// The menu top to bottom, the same on every platform.
+
 	fn rows(&self) -> Vec<Row> {
-		let action = |label, event| Row::Action {
-			label,
+		self.rows.clone()
+	}
+
+	/// The menu top to bottom, the same on every platform.
+	fn build_rows(&self, translate: impl Fn(Text<'_>) -> String) -> Vec<Row> {
+		let action = |text, event| Row::Action {
+			label: translate(text),
 			event,
 			checked: None,
 			enabled: true,
@@ -103,43 +133,40 @@ impl MenuState {
 		let mut rows = Vec::with_capacity(12);
 		rows.extend(self.account.clone().map(Row::Info));
 		if self.pings > 0 {
-			rows.push(Row::Info(format!(
-				"Unread mentions and DMs: {}",
-				self.pings
-			)));
+			rows.push(Row::Info(translate(Text::Unread(self.pings))));
 		}
 		if let Some(call) = &self.call {
-			rows.push(Row::Info(format!("In voice: {call}")));
+			rows.push(Row::Info(translate(Text::InVoice(call))));
 		}
 		if !rows.is_empty() {
 			rows.push(Row::Separator);
 		}
-		rows.push(action("Show Serein", Event::Show));
+		rows.push(action(Text::Show, Event::Show));
 		#[cfg(target_os = "linux")]
-		rows.push(action("Minimize Serein", Event::Minimize));
+		rows.push(action(Text::Minimize, Event::Minimize));
 		rows.push(Row::Separator);
 		rows.push(Row::Action {
-			label: "Mute",
+			label: translate(Text::Mute),
 			event: Event::ToggleMute,
 			// Deafening mutes too, as in the app.
 			checked: Some(self.muted || self.deafened),
 			enabled: true,
 		});
 		rows.push(Row::Action {
-			label: "Deafen",
+			label: translate(Text::Deafen),
 			event: Event::ToggleDeafen,
 			checked: Some(self.deafened),
 			enabled: true,
 		});
 		rows.push(Row::Action {
-			label: "Disconnect",
+			label: translate(Text::Disconnect),
 			event: Event::Disconnect,
 			checked: None,
 			enabled: self.call.is_some(),
 		});
 		rows.push(Row::Separator);
-		rows.push(action("Restart Serein", Event::Restart));
-		rows.push(action("Quit Serein", Event::Quit));
+		rows.push(action(Text::Restart, Event::Restart));
+		rows.push(action(Text::Quit, Event::Quit));
 		rows
 	}
 }
@@ -281,6 +308,8 @@ impl Tray {
 	pub fn new(
 		_window: std::sync::Arc<winit::window::Window>,
 		_wake: impl Fn() + 'static,
+		_menu: &Menu<'_>,
+		_translate: impl Fn(Text<'_>) -> String,
 	) -> Result<Self, &'static str> {
 		Err("The tray icon is unavailable on this platform.")
 	}
@@ -289,13 +318,13 @@ impl Tray {
 	}
 	pub fn set_voice_state(&self, _state: VoiceState) {}
 	pub fn set_light_background(&self, _light: bool) {}
-	pub fn set_menu(&self, _menu: &Menu<'_>) {}
+	pub fn set_menu(&self, _menu: &Menu<'_>, _translate: impl Fn(Text<'_>) -> String) {}
 }
 
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 mod native {
-	use super::{DARK_MARK_RGB, Event, Events, MenuState, Presentation, Row};
+	use super::{DARK_MARK_RGB, Event, Events, Menu, MenuState, Presentation, Row, Text};
 	use std::{
 		cell::{Cell, RefCell},
 		rc::Rc,
@@ -394,6 +423,8 @@ mod native {
 		pub fn new(
 			window: Arc<winit::window::Window>,
 			wake: impl Fn() + 'static,
+			initial_menu: &Menu<'_>,
+			translate: impl Fn(Text<'_>) -> String,
 		) -> Result<Self, &'static str> {
 			let RawWindowHandle::Win32(handle) =
 				window.window_handle().map_err(|_| UNAVAILABLE)?.as_raw()
@@ -473,7 +504,7 @@ mod native {
 					light_taskbar: Cell::new(light_taskbar),
 					current_voice_state: Cell::new(super::VoiceState::Unmuted),
 					applied_presentation: Cell::new(None),
-					menu_state: RefCell::default(),
+					menu_state: RefCell::new(MenuState::new(initial_menu, translate)),
 					menu_stale: Cell::new(true),
 				}),
 				_window: window,
@@ -524,9 +555,9 @@ mod native {
 		/// Windows reads `SystemUsesLightTheme` directly and updates on `WM_SETTINGCHANGE`.
 		pub fn set_light_background(&self, _light: bool) {}
 
-		pub fn set_menu(&self, menu: &super::Menu<'_>) {
+		pub fn set_menu(&self, menu: &Menu<'_>, translate: impl Fn(Text<'_>) -> String) {
 			if !self.state.menu_state.borrow().matches(menu) {
-				*self.state.menu_state.borrow_mut() = MenuState::new(menu);
+				*self.state.menu_state.borrow_mut() = MenuState::new(menu, translate);
 				self.state.menu_stale.set(true);
 			}
 		}
@@ -675,7 +706,7 @@ mod native {
 								Event::Disconnect => DISCONNECT,
 								Event::Unavailable => continue,
 							};
-							(flags, id, label.to_owned())
+							(flags, id, label)
 						}
 					};
 					// An ampersand would otherwise mark a mnemonic. The menu copies the text.
@@ -1058,10 +1089,18 @@ mod native {
 			);
 			let wakes = Rc::new(Cell::new(0));
 			let wake = wakes.clone();
-			let tray = Tray::new(window.clone(), move || wake.set(wake.get() + 1)).unwrap();
+			let menu = Menu::default();
+			let translate = |text: Text<'_>| format!("{text:?}");
+			let tray = Tray::new(
+				window.clone(),
+				move || wake.set(wake.get() + 1),
+				&menu,
+				translate,
+			)
+			.unwrap();
 			let hwnd = tray.state.icon.hWnd;
 			let icon = tray.state.icon;
-			assert!(Tray::new(window.clone(), || {}).is_err());
+			assert!(Tray::new(window.clone(), || {}, &menu, translate).is_err());
 			assert!(tray.state.icons.unmuted_dark_taskbar.is_some());
 			assert!(tray.state.icons.unmuted_light_taskbar.is_some());
 			assert_ne!(
@@ -1185,7 +1224,7 @@ mod native {
 				assert!(!Shell_NotifyIconW(NIM_MODIFY, &icon).as_bool());
 				// Startup can minimize before the asynchronous preference enables the tray.
 				let _ = ShowWindow(hwnd, SW_MINIMIZE);
-				let late_tray = Tray::new(window.clone(), || {}).unwrap();
+				let late_tray = Tray::new(window.clone(), || {}, &menu, translate).unwrap();
 				assert!(IsIconic(hwnd).as_bool());
 				assert!(IsWindowVisible(hwnd).as_bool());
 				drop(late_tray);
@@ -1236,6 +1275,80 @@ mod tests {
 	}
 
 	use super::*;
+
+	#[test]
+	fn localized_tray_menu_preserves_events_and_state() {
+		let menu = Menu {
+			language: Some("pl"),
+			account: Some("User\nName"),
+			call: Some("Channel\tName"),
+			pings: 22,
+			muted: false,
+			deafened: true,
+		};
+		let state = MenuState::new(&menu, |text| match text {
+			Text::Show => "Pokaż Serein".into(),
+			Text::Unread(count) => format!("Pings: {count}"),
+			Text::InVoice(channel) => format!("Voice: {channel}"),
+			other => format!("{other:?}"),
+		});
+		assert_eq!(state.rows[0], Row::Info("UserName".into()));
+		assert_eq!(state.rows[1], Row::Info("Pings: 22".into()));
+		assert_eq!(state.rows[2], Row::Info("Voice: ChannelName".into()));
+		let action = |event| {
+			state.rows.iter().find_map(|row| match row {
+				Row::Action {
+					label,
+					event: actual,
+					checked,
+					enabled,
+				} if *actual == event => Some((label.as_str(), *checked, *enabled)),
+				_ => None,
+			})
+		};
+		assert_eq!(action(Event::Show), Some(("Pokaż Serein", None, true)));
+		assert_eq!(action(Event::ToggleMute), Some(("Mute", Some(true), true)));
+		assert_eq!(
+			action(Event::ToggleDeafen),
+			Some(("Deafen", Some(true), true)),
+		);
+		assert_eq!(action(Event::Disconnect), Some(("Disconnect", None, true)));
+		assert_eq!(action(Event::Restart), Some(("Restart", None, true)));
+		assert_eq!(action(Event::Quit), Some(("Quit", None, true)));
+		#[cfg(target_os = "linux")]
+		assert_eq!(action(Event::Minimize), Some(("Minimize", None, true)));
+	}
+
+	#[test]
+	fn localized_tray_menu_cache_tracks_language_and_bounded_names() {
+		let long = "ą".repeat(80);
+		let menu = Menu {
+			language: Some("pl"),
+			account: Some(&long),
+			..Default::default()
+		};
+		let state = MenuState::new(&menu, |text| format!("{text:?}"));
+		assert_eq!(state.account.as_deref(), Some("ą".repeat(64).as_str()));
+		assert!(state.matches(&menu));
+		assert!(!state.matches(&Menu {
+			language: Some("en-US"),
+			..menu
+		}));
+		assert!(!state.matches(&Menu { pings: 1, ..menu }));
+		assert!(state.rows.iter().any(|row| matches!(
+			row,
+			Row::Action {
+				event: Event::Disconnect,
+				enabled: false,
+				..
+			}
+		)));
+		assert!(!state.rows.iter().any(|row| matches!(
+			row,
+			Row::Info(text) if text == "Unread(0)"
+		)));
+	}
+
 	#[test]
 	fn clicks_coalesce_without_losing_quit_or_failure() {
 		let events = Events::default();

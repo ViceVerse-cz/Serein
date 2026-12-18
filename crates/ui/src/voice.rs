@@ -4451,7 +4451,7 @@ impl MessagingUi {
 			&& self.voice_camera_device_status.is_empty()
 			&& !self.voice_camera_devices_loading
 		{
-			self.voice_camera_device_status = "Looking for cameras...";
+			self.voice_camera_device_status = "voice-camera-looking";
 			self.voice_refresh_cameras = true;
 			ui.ctx().request_repaint();
 		}
@@ -4550,13 +4550,18 @@ impl MessagingUi {
 				ui.scope_builder(egui::UiBuilder::new().max_rect(button_rect), |ui| {
 					ui.add_enabled_ui(!demo && self.camera_test_available, |ui| {
 						let (icon, label) = if self.camera_test_requested {
-							(crate::icons::Icon::VideoSlash, "Stop preview")
+							(
+								crate::icons::Icon::VideoSlash,
+								"voice-settings-stop-preview",
+							)
 						} else {
-							(crate::icons::Icon::Video, "Preview camera")
+							(crate::icons::Icon::Video, "voice-settings-preview-camera")
 						};
 						let mut response = design::primary_icon_button(ui, icon, label);
 						if !self.camera_test_blocked.is_empty() {
-							response = response.on_disabled_hover_text(self.camera_test_blocked);
+							response = response.on_disabled_hover_text(
+								crate::i18n::translate_if_key(self.camera_test_blocked),
+							);
 						}
 						if response.clicked() {
 							self.camera_test_requested = !self.camera_test_requested;
@@ -4691,18 +4696,18 @@ impl MessagingUi {
 		for (profile, label, detail) in [
 			(
 				InputProfile::VoiceIsolation,
-				"Voice Isolation",
-				"Automatic noise suppression, echo cancellation and automatic gain for speech.",
+				"voice-settings-profile-isolation",
+				"voice-settings-profile-isolation-description",
 			),
 			(
 				InputProfile::Studio,
-				"Studio",
-				"Open microphone without suppression, echo cancellation or automatic gain.",
+				"voice-settings-profile-studio",
+				"voice-settings-profile-studio-description",
 			),
 			(
 				InputProfile::Custom,
-				"Custom",
-				"Choose your noise suppression, sensitivity and processing.",
+				"voice-settings-profile-custom",
+				"voice-settings-profile-custom-description",
 			),
 		] {
 			if design::radio_row(
@@ -4716,7 +4721,7 @@ impl MessagingUi {
 				self.voice_processing.profile = profile;
 			}
 		}
-		let fell_back = "RNNoise is active: this device is too busy for DeepFilterNet.";
+		let fell_back = "voice-settings-suppression-fallback";
 		if self.voice_processing.profile == InputProfile::VoiceIsolation
 			&& self.voice_suppression_fell_back
 		{
@@ -4747,7 +4752,10 @@ impl MessagingUi {
 			if let Some(level) = self.voice_preview_level {
 				ui.add(
 					egui::ProgressBar::new(((level + 80.0) / 80.0).clamp(0.0, 1.0))
-						.text(format!("Input level: {level:.0} dBFS"))
+						.text(crate::i18n::translate_args(
+							"voice-settings-input-level",
+							&[("level", &format!("{level:.0}"))],
+						))
 						.fill(
 							if processing
 								.sensitivity_db
@@ -4769,8 +4777,8 @@ impl MessagingUi {
 			}
 			design::card_divider(ui);
 			let choices = [
-				(NoiseSuppression::Auto, "Automatic"),
-				(NoiseSuppression::Off, "Off"),
+				(NoiseSuppression::Auto, "network-mode-auto"),
+				(NoiseSuppression::Off, "voice-voice-processing-controls-off"),
 				(NoiseSuppression::RnNoise, "RNNoise"),
 				(NoiseSuppression::WebRtc, "WebRTC"),
 				(NoiseSuppression::DeepFilterNet, "DeepFilterNet"),
@@ -4807,7 +4815,7 @@ impl MessagingUi {
 					if self.voice_suppression_fell_back {
 						fell_back
 					} else {
-						"Uses DeepFilterNet, and RNNoise when this device is too busy for it."
+						"voice-settings-suppression-auto-description"
 					},
 				);
 			}
@@ -4818,7 +4826,12 @@ impl MessagingUi {
 				NoiseSuppression::Off | NoiseSuppression::RnNoise => false,
 			} {
 				ui.add_space(6.0);
-				let strength = ["Low", "Moderate", "High", "Very high"];
+				let strength = [
+					"voice-settings-suppression-low",
+					"voice-settings-suppression-moderate",
+					"voice-settings-suppression-high",
+					"voice-settings-suppression-very-high",
+				];
 				design::row(
 					ui,
 					"voice-voice-processing-controls-suppression-strength",
@@ -4887,21 +4900,19 @@ impl MessagingUi {
 		design::card_divider(ui);
 		design::section(
 			ui,
-			"Microphone quality",
-			Some("What others receive from your microphone in calls. Applies at once."),
+			"voice-settings-microphone-quality",
+			Some("voice-settings-microphone-quality-description"),
 		);
 		for (quality, label, detail) in [
 			(
 				MicrophoneQuality::Channel,
-				"Discord standard",
-				"The channel's bitrate (64 kb/s unless the server raised it), with recovery from \
-				 lost packets. Like the Discord app; best on Wi-Fi or mobile connections.",
+				"voice-settings-quality-channel",
+				"voice-settings-quality-channel-description",
 			),
 			(
 				MicrophoneQuality::Maximum,
-				"Maximum",
-				"Stereo at 510 kb/s, about 0.5 Mb/s upload while you talk, without loss \
-				 recovery. For music or instruments on a stable wired connection.",
+				"voice-settings-quality-maximum",
+				"voice-settings-quality-maximum-description",
 			),
 		] {
 			if design::radio_row(
@@ -6952,14 +6963,30 @@ fn gain_controls(ui: &mut egui::Ui, gain: &mut crate::VoiceGain) -> [egui::Respo
 	if ui.available_width() >= 480.0 {
 		ui.columns(2, |columns| {
 			[
-				slider(&mut columns[0], &mut gain.input_percent, "Microphone gain"),
-				slider(&mut columns[1], &mut gain.output_percent, "Speaker volume"),
+				slider(
+					&mut columns[0],
+					&mut gain.input_percent,
+					"voice-voice-popup-content-microphone-gain",
+				),
+				slider(
+					&mut columns[1],
+					&mut gain.output_percent,
+					"voice-voice-popup-content-speaker-volume",
+				),
 			]
 		})
 	} else {
 		[
-			slider(ui, &mut gain.input_percent, "Microphone gain"),
-			slider(ui, &mut gain.output_percent, "Speaker volume"),
+			slider(
+				ui,
+				&mut gain.input_percent,
+				"voice-voice-popup-content-microphone-gain",
+			),
+			slider(
+				ui,
+				&mut gain.output_percent,
+				"voice-voice-popup-content-speaker-volume",
+			),
 		]
 	}
 }
