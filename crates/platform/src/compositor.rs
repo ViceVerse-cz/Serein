@@ -50,6 +50,7 @@ impl Hider {
 	pub fn detect() -> Option<Self> {
 		None
 	}
+	pub fn set_on_publish(&self, _wake: std::sync::Arc<dyn Fn() + Send + Sync>) {}
 	pub fn available(&self) -> bool {
 		false
 	}
@@ -80,14 +81,16 @@ const TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
 #[cfg(target_os = "linux")]
 impl Hider {
 	/// Detects a compositor that needs and supports IPC hiding. `None` means winit's own
-	/// visibility or minimize commands are the only option. KWin needs a Tokio runtime context.
+	/// visibility or minimize commands are the only option. KWin needs a Tokio runtime
+	/// context and is probed before Umbriel: a stale Umbriel-named path in a KDE session
+	/// must not shadow a working KWin backend.
 	pub fn detect() -> Option<Self> {
 		std::env::var_os("WAYLAND_DISPLAY")?;
 		let backend = hyprland_socket()
 			.map(Backend::Hyprland)
 			.or_else(|| niri::Niri::detect().map(Backend::Niri))
-			.or_else(|| umbriel::Umbriel::detect().map(Backend::Umbriel))
-			.or_else(|| kwin::KWin::detect().map(Backend::KWin))?;
+			.or_else(|| kwin::KWin::detect().map(Backend::KWin))
+			.or_else(|| umbriel::Umbriel::detect().map(Backend::Umbriel))?;
 		Some(Self { backend })
 	}
 
@@ -113,6 +116,14 @@ impl Hider {
 		match &self.backend {
 			Backend::Umbriel(umbriel) => umbriel.park_superseded(sequence),
 			_ => false,
+		}
+	}
+
+	/// Umbriel only: wakes the UI whenever a park outcome is published, so tray logic
+	/// runs even if the refused park produced no window event.
+	pub fn set_on_publish(&self, wake: std::sync::Arc<dyn Fn() + Send + Sync>) {
+		if let Backend::Umbriel(umbriel) = &self.backend {
+			umbriel.set_on_publish(wake);
 		}
 	}
 

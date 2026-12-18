@@ -99,6 +99,10 @@ impl State {
 	#[allow(dead_code)]
 	pub fn watch_session(&mut self, ctx: &egui::Context) {
 		let wake = ctx.clone();
+		if let Some(compositor) = &self.compositor {
+			let repaint = wake.clone();
+			compositor.set_on_publish(std::sync::Arc::new(move || repaint.request_repaint()));
+		}
 		self.session = platform::session::Monitor::start(move || wake.request_repaint());
 	}
 	/// Restores the window from any thread. Hyprland sends no frames to a parked window, so

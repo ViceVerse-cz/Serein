@@ -328,7 +328,8 @@ indicators and can be reached by switching to it, after which it counts as visib
 and Close parks it once more (single-output niri 26.04 checked by the contributor; multiple
 outputs and a full tray round trip in a release build are unverified). On Umbriel, which
 minimizes only floating windows, Close floats a tiled window through its IPC socket and then
-minimizes it (floating windows minimize directly); Show focuses it back and tiles it again.
+minimizes it (floating windows minimize directly); Show focuses it back and retiles it
+only if Serein floated it for parking and still owns that float.
 Live Umbriel behavior is unverified.
 Show restores the window, and Quit follows the existing unsaved-work and download
 checks.
@@ -385,9 +386,11 @@ falls back to `hl.dsp.window.move` with `follow = false`, preserving the workspa
 `address` when supplied, otherwise its numeric `id`. Transport failures are not
 retried. Workspace names are bounded and escaped before Lua dispatch.
 On Umbriel, a floating window minimizes natively and a tiled one is floated through
-`$UMBRIEL_SOCKET` and then minimized; Show focuses it back and tiles it again. A Serein
-window already visible in a scratchpad is hidden with that pad, unless another application's
-window is showing there. Live Umbriel behavior is unverified.
+`$UMBRIEL_SOCKET` and then minimized; Show focuses it back and retiles it only if Serein
+floated it for parking and still owns that float. A Serein window already visible in a
+scratchpad is not hidden by Close (Umbriel owns pad visibility and Serein does not toggle
+the whole pad); if it remains visible, the next Close follows ordinary exit checks.
+Live Umbriel behavior is unverified.
 On KDE Plasma (`XDG_CURRENT_DESKTOP` contains `KDE`), Close loads a small KWin script
 over D-Bus (`org.kde.KWin` `/Scripting`) that minimizes Serein and skips the taskbar,
 pager and task switcher; Show and Quit unminimize and activate it first, so Quit no

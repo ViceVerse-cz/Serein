@@ -27,12 +27,42 @@ pub struct Umbriel {
 	pending: Arc<Pending>,
 }
 
-#[derive(Debug, Default)]
+impl Drop for Umbriel {
+	fn drop(&mut self) {
+		// Last public handle gone (strong count falls to the worker's clone): wake it to exit.
+		if Arc::strong_count(&self.pending) == 2 {
+			self.pending.disconnect();
+		}
+	}
+}
+
 struct Pending {
+	on_publish: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+	senders: Mutex<usize>,
 	/// Newest request, its sequence and the published park outcome, under one lock so a
 	/// sequence can never be interleaved, superseded and published out of order.
 	state: Mutex<State>,
 	ready: Condvar,
+}
+
+impl std::fmt::Debug for Pending {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.debug_struct("Pending")
+			.field("state", &self.state.lock().unwrap())
+			.field("senders", &self.senders)
+			.finish_non_exhaustive()
+	}
+}
+
+impl Default for Pending {
+	fn default() -> Self {
+		Self {
+			state: Mutex::new(State::default()),
+			ready: Condvar::new(),
+			on_publish: Mutex::new(None),
+			senders: Mutex::new(1),
+		}
+	}
 }
 
 #[derive(Debug, Default)]
@@ -40,6 +70,7 @@ struct State {
 	next: u64,
 	request: Option<Request>,
 	outcome: Option<(u64, HideResult)>,
+	disconnected: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,9 +91,9 @@ impl Umbriel {
 				if runtime.is_empty() || display.is_empty() {
 					return None;
 				}
+				let name = Path::new(&display).file_name()?;
 				Some(
-					PathBuf::from(runtime)
-						.join(format!("umbriel-{}.sock", display.to_string_lossy())),
+					PathBuf::from(runtime).join(format!("umbriel-{}.sock", name.to_string_lossy())),
 				)
 			})?;
 		if socket.as_os_str().len() >= 108 || !socket.exists() {
@@ -74,7 +105,7 @@ impl Umbriel {
 		let spawned = std::thread::Builder::new()
 			.name("umbriel-hider".into())
 			.spawn(move || {
-				let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
+				let mut floated: HashMap<String, Option<[i64; 4]>> = HashMap::new();
 				while let Some((sequence, request)) = worker_pending.take() {
 					match request {
 						Request::Hide => {
@@ -129,6 +160,11 @@ impl Umbriel {
 		self.pending.set(Request::Show);
 	}
 
+	/// Wakes the UI whenever a park outcome is published.
+	pub fn set_on_publish(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+		self.pending.set_on_publish(wake);
+	}
+
 	/// Tiles again windows floated only to park them, for a window the user brought back
 	/// without tray Show. Windows still out of sight keep their floated record.
 	pub fn restore_tiling(&self) {
@@ -163,11 +199,30 @@ impl Pending {
 		sequence
 	}
 
-	/// Publishes `result` for `sequence` iff it is still the newest queued sequence.
+	fn set_on_publish(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+		*self.on_publish.lock().unwrap() = Some(wake);
+	}
+
+	fn disconnect(&self) {
+		self.state.lock().unwrap().disconnected = true;
+		self.ready.notify_one();
+	}
+
+	/// Publishes `result` for `sequence` iff it is still the newest queued sequence, then
+	/// wakes the UI (after releasing the lock) so tray logic runs even when the park left
+	/// the window unchanged and produced no window event.
 	fn publish_if_current(&self, sequence: u64, result: HideResult) {
-		let mut state = self.state.lock().unwrap();
-		if state.next == sequence {
-			state.outcome = Some((sequence, result));
+		let published = {
+			let mut state = self.state.lock().unwrap();
+			if state.next == sequence {
+				state.outcome = Some((sequence, result));
+				true
+			} else {
+				false
+			}
+		};
+		if published && let Some(wake) = self.on_publish.lock().unwrap().as_ref() {
+			wake();
 		}
 	}
 
@@ -190,13 +245,14 @@ impl Pending {
 		}
 	}
 
-	/// Blocks until a request is queued, then takes the newest one queued so far.
+	/// Blocks until a request is queued (then takes the newest), or all public handles
+	/// are dropped (`None`), so the worker thread can exit.
 	fn take(&self) -> Option<(u64, Request)> {
 		let mut state = self.state.lock().unwrap();
-		while state.request.is_none() {
+		while state.request.is_none() && !state.disconnected {
 			state = self.ready.wait(state).unwrap();
 		}
-		Some((state.next, state.request.take().unwrap()))
+		state.request.take().map(|request| (state.next, request))
 	}
 }
 
@@ -206,13 +262,18 @@ struct OwnWindow {
 	floating: bool,
 	minimized: bool,
 	scratchpad: String,
+	pinned: bool,
 	visible: bool,
 	/// Layout-target box (x, y, w, h) from the listing, used to tell our parking float
 	/// from a float the user took over later.
 	geom: [i64; 4],
 }
 
-fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Result<HideResult> {
+fn park(
+	socket: &Path,
+	pid: u32,
+	floated: &mut HashMap<String, Option<[i64; 4]>>,
+) -> Result<HideResult> {
 	let listed = windows(socket)?;
 	let own = own_windows(&listed, pid);
 	if own.is_empty() {
@@ -256,10 +317,14 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 		let Some(current) = rollback_own.iter().find(|window| &window.id == id) else {
 			continue;
 		};
+		// Resolve an unresolved fingerprint from this listing before any toggle decision.
+		if floated.get(id).is_some_and(|recorded| recorded.is_none()) && current.floating {
+			floated.insert(id.clone(), Some(current.geom));
+		}
 		if current.minimized {
 			continue;
 		}
-		if !current.floating || !owns_float(current, floated) {
+		if current.pinned || !current.floating || !owns_float(current, floated) {
 			floated.remove(id);
 			continue;
 		}
@@ -282,10 +347,10 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 /// and a geometry fingerprint matching the one recorded at float time. A window the user
 /// tiled and re-floated by hand has a different box and is no longer ours to retile; its
 /// record is stale and dropped by the caller.
-fn owns_float(window: &OwnWindow, floated: &HashMap<String, [i64; 4]>) -> bool {
+fn owns_float(window: &OwnWindow, floated: &HashMap<String, Option<[i64; 4]>>) -> bool {
 	floated
 		.get(&window.id)
-		.is_some_and(|recorded| *recorded == window.geom)
+		.is_some_and(|recorded| recorded.is_none_or(|geom| geom == window.geom))
 }
 
 /// Whether any of this process's windows is on screen in a fresh listing. Scans the full
@@ -305,7 +370,11 @@ fn any_visible(socket: &Path, pid: u32) -> Result<bool> {
 
 /// Tiles again windows floated only to park them. A window still out of sight keeps its
 /// floated record for the next restore; a window the user tiled meanwhile is left alone.
-fn retile_floated(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Result<()> {
+fn retile_floated(
+	socket: &Path,
+	pid: u32,
+	floated: &mut HashMap<String, Option<[i64; 4]>>,
+) -> Result<()> {
 	if floated.is_empty() {
 		return Ok(());
 	}
@@ -316,12 +385,20 @@ fn retile_floated(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4
 	let candidates: Vec<String> = floated.keys().cloned().collect();
 	let mut failure: Option<String> = None;
 	for id in &candidates {
-		let own = own_windows(&windows(socket)?, pid);
+		let own = match windows(socket) {
+			Ok(listed) => own_windows(&listed, pid),
+			Err(error) => {
+				failure.get_or_insert_with(|| error.to_string());
+				continue;
+			}
+		};
 		let Some(window) = own.iter().find(|window| &window.id == id) else {
 			floated.remove(id);
 			continue;
 		};
-		if !owns_float(window, floated) {
+		// Toggling a pinned float would tile it and clear the user's pin; pinned windows
+		// are never parking floats we may retile.
+		if window.pinned || !owns_float(window, floated) {
 			floated.remove(id);
 			continue;
 		}
@@ -346,7 +423,7 @@ fn retile_floated(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4
 	}
 }
 
-fn restore(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Result<()> {
+fn restore(socket: &Path, pid: u32, floated: &mut HashMap<String, Option<[i64; 4]>>) -> Result<()> {
 	let own = own_windows(&windows(socket)?, pid);
 	if own.is_empty() {
 		return Err("umbriel reported no window for this process".into());
@@ -374,7 +451,7 @@ fn restore(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> 
 						.into_iter()
 						.find(|candidate| candidate.id == window.id);
 					let still_ours = current.as_ref().is_some_and(|candidate| {
-						candidate.floating && owns_float(candidate, floated)
+						candidate.floating && !candidate.pinned && owns_float(candidate, floated)
 					});
 					if still_ours {
 						match act(
@@ -414,6 +491,7 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 			floating: flag("floating"),
 			minimized: flag("minimized"),
 			scratchpad: text("scratchpad"),
+			pinned: flag("pinned"),
 			visible: flag("visible"),
 			geom: [
 				entry["x"].as_i64().unwrap_or(0),
@@ -488,7 +566,7 @@ fn float_then_minimize(
 	socket: &Path,
 	pid: u32,
 	window: &OwnWindow,
-	floated: &mut HashMap<String, [i64; 4]>,
+	floated: &mut HashMap<String, Option<[i64; 4]>>,
 ) -> Step {
 	if window.floating {
 		match act(
@@ -512,20 +590,28 @@ fn float_then_minimize(
 			// Lost reply: the float may have taken effect. Recheck before recording or toggling.
 			match find_own(socket, pid, &window.id) {
 				Ok(Some(current)) if current.floating => {
-					floated.insert(window.id.clone(), current.geom);
+					floated.insert(window.id.clone(), Some(current.geom));
 					return float_then_minimize_minimize_only(socket, pid, &current, floated);
 				}
 				Ok(_) => return Step::Tiled,
-				Err(_) => return Step::FloatedUnminimized,
+				Err(_) => {
+					// Unresolved toggle: keep a record so the next listing settle (rollback
+					// pass or restore) can confirm or clear it instead of losing the float.
+					floated.entry(window.id.clone()).or_insert(None);
+					return Step::FloatedUnminimized;
+				}
 			}
 		}
 	}
-	// Float confirmed by reply; record the fingerprint from a fresh listing if possible.
+	// Float confirmed by reply; record its fingerprint from a fresh listing. If that
+	// listing fails the fingerprint stays unresolved (None): ownership is confirmed by
+	// the reply, geometry is filled in by the rollback listing below, never guessed
+	// from the tile box.
 	let fingerprint = find_own(socket, pid, &window.id)
 		.ok()
 		.flatten()
-		.map(|current| current.geom)
-		.unwrap_or(window.geom);
+		.filter(|current| current.floating)
+		.map(|current| current.geom);
 	floated.insert(window.id.clone(), fingerprint);
 	float_then_minimize_minimize_only(socket, pid, window, floated)
 }
@@ -534,7 +620,7 @@ fn float_then_minimize_minimize_only(
 	socket: &Path,
 	pid: u32,
 	window: &OwnWindow,
-	floated: &mut HashMap<String, [i64; 4]>,
+	floated: &mut HashMap<String, Option<[i64; 4]>>,
 ) -> Step {
 	match act(
 		socket,
@@ -568,19 +654,26 @@ fn reconcile_minimize(
 	socket: &Path,
 	pid: u32,
 	window: &OwnWindow,
-	floated: &mut HashMap<String, [i64; 4]>,
+	floated: &mut HashMap<String, Option<[i64; 4]>>,
 	attempted_float: bool,
 ) -> Step {
 	match find_own(socket, pid, &window.id) {
 		Ok(Some(current)) if current.minimized => Step::Minimized,
 		Ok(Some(current)) if current.floating => {
 			if attempted_float {
-				floated.entry(window.id.clone()).or_insert(current.geom);
+				floated
+					.entry(window.id.clone())
+					.or_insert(Some(current.geom));
 			}
 			Step::FloatedUnminimized
 		}
 		Ok(_) => Step::Tiled,
-		Err(_) => Step::FloatedUnminimized,
+		Err(_) => {
+			if attempted_float {
+				floated.entry(window.id.clone()).or_insert(None);
+			}
+			Step::FloatedUnminimized
+		}
 	}
 }
 
@@ -634,25 +727,56 @@ mod tests {
 	use std::os::unix::net::UnixListener;
 
 	/// Serves one reply per connection and returns the requests umbriel would have received.
-	fn serve(name: &str, replies: Vec<Value>) -> (PathBuf, std::thread::JoinHandle<Vec<Value>>) {
+	fn serve(
+		name: &str,
+		replies: Vec<Value>,
+	) -> (
+		PathBuf,
+		Arc<std::sync::atomic::AtomicBool>,
+		std::thread::JoinHandle<Vec<Value>>,
+	) {
 		let path =
 			std::env::temp_dir().join(format!("serein-umbriel-{}-{name}.sock", std::process::id()));
 		let _ = std::fs::remove_file(&path);
 		let listener = UnixListener::bind(&path).unwrap();
+		listener.set_nonblocking(true).unwrap();
+		let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+		let server_done = Arc::clone(&done);
 		let server = std::thread::spawn(move || {
 			let mut received = Vec::new();
 			for reply in replies {
-				let (stream, _) = listener.accept().unwrap();
-				let mut line = String::new();
-				BufReader::new(&stream).read_line(&mut line).unwrap();
-				received.push(serde_json::from_str(&line).unwrap());
-				(&stream)
-					.write_all(format!("{reply}\n").as_bytes())
-					.unwrap();
+				loop {
+					match listener.accept() {
+						Ok((stream, _)) => {
+							let mut line = String::new();
+							BufReader::new(&stream).read_line(&mut line).unwrap();
+							received.push(serde_json::from_str(&line).unwrap());
+							(&stream)
+								.write_all(format!("{reply}\n").as_bytes())
+								.unwrap();
+							break;
+						}
+						Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+							if server_done.load(std::sync::atomic::Ordering::Relaxed) {
+								return received;
+							}
+							std::thread::sleep(std::time::Duration::from_millis(2));
+						}
+						Err(error) => panic!("fixture accept failed: {error}"),
+					}
+				}
 			}
 			received
 		});
-		(path, server)
+		(path, done, server)
+	}
+
+	fn finish(
+		done: &Arc<std::sync::atomic::AtomicBool>,
+		server: std::thread::JoinHandle<Vec<Value>>,
+	) -> Vec<Value> {
+		done.store(true, std::sync::atomic::Ordering::Relaxed);
+		server.join().unwrap()
 	}
 
 	fn window(
@@ -688,7 +812,7 @@ mod tests {
 		let ok = json!({ "ok": null });
 		let floated_win = own("w1", true, true, false, "", true);
 		let minimized = own("w1", true, true, true, "", false);
-		let (path, server) = serve(
+		let (path, done, server) = serve(
 			"park-tiled",
 			vec![
 				json!({ "ok": [own("w1", false, false, false, "", true)] }),
@@ -699,9 +823,9 @@ mod tests {
 				json!({ "ok": [minimized] }),
 			],
 		);
-		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
+		let mut floated: HashMap<String, Option<[i64; 4]>> = HashMap::new();
 		assert_eq!(park(&path, 42, &mut floated).unwrap(), HideResult::Hidden);
-		let received = server.join().unwrap();
+		let received = finish(&done, server);
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
 			received[1],
@@ -721,7 +845,7 @@ mod tests {
 	fn floating_minimizable_window_minimizes_without_floating() {
 		let ok = json!({ "ok": null });
 		let minimized = own("w1", true, true, true, "", false);
-		let (path, server) = serve(
+		let (path, done, server) = serve(
 			"park-floating",
 			vec![
 				json!({ "ok": [own("w1", true, true, false, "", true)] }),
@@ -730,9 +854,9 @@ mod tests {
 				json!({ "ok": [minimized] }),
 			],
 		);
-		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
+		let mut floated: HashMap<String, Option<[i64; 4]>> = HashMap::new();
 		assert_eq!(park(&path, 42, &mut floated).unwrap(), HideResult::Hidden);
-		let received = server.join().unwrap();
+		let received = finish(&done, server);
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
 			received[1],
@@ -744,7 +868,7 @@ mod tests {
 	#[test]
 	fn refused_float_reports_still_visible_and_skips_minimize() {
 		let visible = own("w1", false, false, false, "", true);
-		let (path, server) = serve(
+		let (path, done, server) = serve(
 			"park-refused-float",
 			vec![
 				json!({ "ok": [visible.clone()] }),
@@ -753,12 +877,12 @@ mod tests {
 				json!({ "ok": [visible] }),
 			],
 		);
-		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
+		let mut floated: HashMap<String, Option<[i64; 4]>> = HashMap::new();
 		assert_eq!(
 			park(&path, 42, &mut floated).unwrap(),
 			HideResult::StillVisible
 		);
-		let received = server.join().unwrap();
+		let received = finish(&done, server);
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
 			received.len(),
@@ -773,7 +897,7 @@ mod tests {
 		let ok = json!({ "ok": null });
 		let parked = own("w1", true, true, true, "", false);
 		let focused = own("w1", true, true, false, "", true);
-		let (path, server) = serve(
+		let (path, done, server) = serve(
 			"restore",
 			vec![
 				json!({ "ok": [parked] }),
@@ -782,10 +906,10 @@ mod tests {
 				ok,
 			],
 		);
-		let mut floated: HashMap<String, [i64; 4]> =
-			HashMap::from([("w1".to_owned(), [10, 20, 800, 600])]);
+		let mut floated: HashMap<String, Option<[i64; 4]>> =
+			HashMap::from([("w1".to_owned(), Some([10, 20, 800, 600]))]);
 		restore(&path, 42, &mut floated).unwrap();
-		let received = server.join().unwrap();
+		let received = finish(&done, server);
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
 			received[1],
@@ -808,7 +932,7 @@ mod tests {
 			own("w1", true, true, true, "", false),
 			own("w2", true, true, true, "", false),
 		];
-		let (path, server) = serve(
+		let (path, done, server) = serve(
 			"restore-partial",
 			vec![
 				json!({ "ok": parked }),
@@ -816,9 +940,9 @@ mod tests {
 				ok,
 			],
 		);
-		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
+		let mut floated: HashMap<String, Option<[i64; 4]>> = HashMap::new();
 		assert!(restore(&path, 42, &mut floated).is_err());
-		let received = server.join().unwrap();
+		let received = finish(&done, server);
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
 			received[2],
