@@ -16,6 +16,8 @@ mod niri;
 #[cfg(target_os = "linux")]
 #[path = "compositor/umbriel.rs"]
 mod umbriel;
+#[cfg(target_os = "linux")]
+pub use umbriel::HideResult;
 
 /// Commands the running compositor to hide or restore this process's windows.
 #[derive(Clone, Debug)]
@@ -31,6 +33,14 @@ enum Backend {
 	KWin(kwin::KWin),
 	Niri(niri::Niri),
 	Umbriel(umbriel::Umbriel),
+}
+
+#[cfg(not(target_os = "linux"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HideResult {
+	Hidden,
+	StillVisible,
+	Unknown,
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -50,9 +60,13 @@ impl Hider {
 	pub fn parks_in_reach(&self) -> bool {
 		false
 	}
-	pub fn take_hide_failed(&self) -> bool {
-		false
+	pub fn hide(&self) -> u64 {
+		0
 	}
+	pub fn take_hide_result(&self, _sequence: u64) -> Option<HideResult> {
+		None
+	}
+	pub fn restore_tiling(&self) {}
 }
 
 #[cfg(target_os = "linux")]
@@ -81,11 +95,20 @@ impl Hider {
 		matches!(self.backend, Backend::Niri(_) | Backend::Umbriel(_))
 	}
 
-	/// Whether the latest Umbriel park failed, so the caller can stop calling the window hidden.
-	pub fn take_hide_failed(&self) -> bool {
+	/// The outcome of the Umbriel park with this sequence, once published. Other backends do
+	/// not report park outcomes.
+	pub fn take_hide_result(&self, sequence: u64) -> Option<HideResult> {
 		match &self.backend {
-			Backend::Umbriel(umbriel) => umbriel.take_hide_failed(),
-			_ => false,
+			Backend::Umbriel(umbriel) => umbriel.take_hide_result(sequence),
+			_ => None,
+		}
+	}
+
+	/// Umbriel only: tiles again windows floated only to park them, for a window the user
+	/// brought back without tray Show.
+	pub fn restore_tiling(&self) {
+		if let Backend::Umbriel(umbriel) = &self.backend {
+			umbriel.restore_tiling();
 		}
 	}
 
@@ -98,13 +121,23 @@ impl Hider {
 	}
 
 	/// Moves this process's windows out of sight without focusing the hidden workspace.
-	pub fn hide(&self) {
+	/// Returns the park sequence where the backend publishes outcomes, else 0.
+	pub fn hide(&self) -> u64 {
 		match &self.backend {
-			Backend::Hyprland(socket) => run(socket, move |socket| {
-				move_window(socket, WORKSPACE, Some(WORKSPACE))
-			}),
-			Backend::KWin(kwin) => kwin.set(kwin::State::Hidden),
-			Backend::Niri(niri) => niri.hide(),
+			Backend::Hyprland(socket) => {
+				run(socket, move |socket| {
+					move_window(socket, WORKSPACE, Some(WORKSPACE))
+				});
+				0
+			}
+			Backend::KWin(kwin) => {
+				kwin.set(kwin::State::Hidden);
+				0
+			}
+			Backend::Niri(niri) => {
+				niri.hide();
+				0
+			}
 			Backend::Umbriel(umbriel) => umbriel.hide(),
 		}
 	}
@@ -114,7 +147,7 @@ impl Hider {
 	pub fn minimize(&self) -> bool {
 		match &self.backend {
 			Backend::Hyprland(_) | Backend::Niri(_) | Backend::Umbriel(_) => {
-				self.hide();
+				let _ = self.hide();
 				true
 			}
 			Backend::KWin(kwin) => {

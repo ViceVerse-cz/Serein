@@ -29,6 +29,11 @@ pub struct State {
 	/// A parked window stays on a workspace the user can switch to (niri), or in a scratchpad
 	/// the user can summon (Umbriel), so regaining focus there means it is on screen again.
 	parks_in_reach: bool,
+	/// Sequence of the park this state is waiting on, and whether that park was confirmed
+	/// still-visible. A confirmed-visible park exits on the next Close instead of retrying
+	/// a hide the compositor refused; an unverified one keeps the window counted hidden.
+	park_sequence: u64,
+	park_failed: bool,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
 }
@@ -67,6 +72,8 @@ impl Default for State {
 			minimize_ignored: platform::compositor::ignores_minimize(),
 			session: None,
 			parks_in_reach: false,
+			park_sequence: 0,
+			park_failed: false,
 			focused: true,
 		}
 		.with_compositor(platform::compositor::Hider::detect())
@@ -101,6 +108,7 @@ impl State {
 	pub fn show(&mut self, ctx: &egui::Context) {
 		self.hidden = false;
 		self.tray_minimized = false;
+		self.park_failed = false;
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
 			compositor.show();
@@ -164,20 +172,27 @@ impl State {
 		if regained && self.hidden && self.parks_in_reach {
 			// The user switched to the workspace the window was parked on, or summoned its
 			// scratchpad: it is on screen, so its close is the user's again and hides it rather
-			// than counting as logout.
+			// than counting as logout. A window floated only to park tiles again here too, since
+			// tray Show never ran.
 			self.hidden = false;
 			self.tray_minimized = false;
+			self.park_failed = false;
+			if let Some(compositor) = &self.compositor {
+				compositor.restore_tiling();
+			}
 		}
-		// A compositor park that failed leaves the window visible; without this the tray state
-		// would keep calling it hidden and turn the next Close into a system close.
+		// A park confirmed still-visible leaves the window on screen: count it visible again
+		// and let the next Close exit instead of retrying a refused hide. An unverified park
+		// may already be hidden, so it keeps the hidden classification.
 		if self.hidden
-			&& self
+			&& let Some(platform::compositor::HideResult::StillVisible) = self
 				.compositor
 				.as_ref()
-				.is_some_and(|compositor| compositor.take_hide_failed())
+				.and_then(|compositor| compositor.take_hide_result(self.park_sequence))
 		{
 			self.hidden = false;
 			self.tray_minimized = false;
+			self.park_failed = true;
 		}
 		let was_hidden = self.hidden;
 		if self.hidden && !tray_available {
@@ -239,14 +254,14 @@ impl State {
 		// Wayland cannot confirm a minimize, so a compositor known to drop it would keep the
 		// close cancelled forever with the window still on screen.
 		let can_park = can_hide || usable(&self.compositor).is_some() || !self.minimize_ignored;
-		if tray_available && can_park && !self.exiting && !unseen && !ending {
+		if tray_available && can_park && !self.park_failed && !self.exiting && !unseen && !ending {
 			// Native Wayland cannot hide surfaces through winit, Hyprland ignores minimization
 			// and KWin keeps minimized windows in the taskbar, so their IPC hides the window
 			// instead. Elsewhere never label a possibly visible window hidden; the compositor
 			// may ignore minimization.
 			if let Some(compositor) = usable(&self.compositor) {
 				self.hidden = true;
-				compositor.hide();
+				self.park_sequence = compositor.hide();
 			} else {
 				self.hide_pending = true;
 				self.hide_wait = 0;

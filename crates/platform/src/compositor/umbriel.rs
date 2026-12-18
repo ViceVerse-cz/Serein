@@ -10,7 +10,6 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -21,24 +20,38 @@ const REPLY_LIMIT: u64 = 4 * 1024 * 1024;
 const LISTING_LIMIT: usize = 256;
 const OWN_LIMIT: usize = 16;
 
-/// Hide and show requests collapse into one pending slot, so at most the newest request is
-/// ever retained and queueing from the render thread never blocks. Clones share the slot.
+/// The outcome of one park, published with its request sequence so a stale completion can
+/// never be consumed against a newer hide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HideResult {
+	Hidden,
+	/// The window was confirmed still on screen after the park.
+	StillVisible,
+	/// The park could not be verified; the window may already be hidden.
+	Unknown,
+}
+
+/// Hide, show and retile requests collapse into one pending slot, so at most the newest
+/// request is ever retained and queueing from the render thread never blocks. Clones share
+/// the slot. Each request carries a sequence; queueing a newer one supersedes older ones.
 #[derive(Clone, Debug)]
 pub struct Umbriel {
 	pending: Arc<Pending>,
-	hide_failed: Arc<AtomicBool>,
+	outcome: Arc<Mutex<Option<(u64, HideResult)>>>,
 }
 
 #[derive(Debug, Default)]
 struct Pending {
-	request: Mutex<Option<Request>>,
+	request: Mutex<Option<(u64, Request)>>,
 	ready: Condvar,
+	next: Mutex<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Request {
 	Hide,
 	Show,
+	RestoreTiling,
 }
 
 impl Umbriel {
@@ -61,26 +74,46 @@ impl Umbriel {
 			return None;
 		}
 		let pending = Arc::new(Pending::default());
-		let hide_failed = Arc::new(AtomicBool::new(false));
+		let outcome = Arc::new(Mutex::new(None));
 		let worker_pending = Arc::clone(&pending);
-		let worker_failed = Arc::clone(&hide_failed);
+		let worker_outcome = Arc::clone(&outcome);
 		// Local socket traffic stays off the render thread; a stalled compositor must not stall the UI.
 		let spawned = std::thread::Builder::new()
 			.name("umbriel-hider".into())
 			.spawn(move || {
 				let mut floated: HashSet<String> = HashSet::new();
-				while let Some(request) = worker_pending.take() {
+				while let Some((sequence, request)) = worker_pending.take() {
 					match request {
-						Request::Hide => match park(&socket, std::process::id(), &mut floated) {
-							Ok(()) => worker_failed.store(false, Ordering::Relaxed),
-							Err(error) => {
-								eprintln!("umbriel window hiding failed: {error}");
-								worker_failed.store(true, Ordering::Relaxed);
+						Request::Hide => {
+							let result = match park(&socket, std::process::id(), &mut floated) {
+								Ok(result) => result,
+								Err(error) => {
+									eprintln!("umbriel window hiding failed: {error}");
+									// A park that failed partway may already have minimized the
+									// window; only a recheck can call it confirmed-visible.
+									match any_visible(&socket, std::process::id()) {
+										Ok(false) => HideResult::Hidden,
+										Ok(true) => HideResult::StillVisible,
+										Err(_) => HideResult::Unknown,
+									}
+								}
+							};
+							// A newer request superseded this hide while it ran; its outcome
+							// belongs to a window state that no longer exists.
+							if worker_pending.current() == sequence {
+								*worker_outcome.lock().unwrap() = Some((sequence, result));
 							}
-						},
+						}
 						Request::Show => {
 							if let Err(error) = restore(&socket, std::process::id(), &mut floated) {
 								eprintln!("umbriel window showing failed: {error}");
+							}
+						}
+						Request::RestoreTiling => {
+							if let Err(error) =
+								retile_floated(&socket, std::process::id(), &mut floated)
+							{
+								eprintln!("umbriel window retiling failed: {error}");
 							}
 						}
 					}
@@ -88,18 +121,16 @@ impl Umbriel {
 			})
 			.is_ok();
 		if spawned {
-			Some(Self {
-				pending,
-				hide_failed,
-			})
+			Some(Self { pending, outcome })
 		} else {
 			None
 		}
 	}
 
 	/// Parks this process's windows: floats minimize natively, tiled windows are floated first.
-	pub fn hide(&self) {
-		self.pending.set(Request::Hide);
+	/// Returns the sequence identifying this park's outcome.
+	pub fn hide(&self) -> u64 {
+		self.pending.set(Request::Hide)
 	}
 
 	/// Brings this process's windows back, tiling again any window floated only to park it.
@@ -107,20 +138,47 @@ impl Umbriel {
 		self.pending.set(Request::Show);
 	}
 
-	/// Whether the latest park failed, so the tray state can stop calling the window hidden.
-	pub fn take_hide_failed(&self) -> bool {
-		self.hide_failed.swap(false, Ordering::Relaxed)
+	/// Tiles again windows floated only to park them, for a window the user brought back
+	/// without tray Show. Windows still out of sight keep their floated record.
+	pub fn restore_tiling(&self) {
+		self.pending.set(Request::RestoreTiling);
+	}
+
+	/// The outcome of the park with this sequence, once published. A result left over from a
+	/// superseded request is discarded rather than consumed.
+	pub fn take_hide_result(&self, sequence: u64) -> Option<HideResult> {
+		let mut outcome = self.outcome.lock().unwrap();
+		match *outcome {
+			Some((published, result)) if published == sequence => {
+				*outcome = None;
+				Some(result)
+			}
+			Some((published, _)) if published < sequence => None,
+			_ => None,
+		}
 	}
 }
 
 impl Pending {
-	fn set(&self, request: Request) {
-		*self.request.lock().unwrap() = Some(request);
+	fn set(&self, request: Request) -> u64 {
+		let sequence = {
+			let mut next = self.next.lock().unwrap();
+			*next += 1;
+			*next
+		};
+		*self.request.lock().unwrap() = Some((sequence, request));
 		self.ready.notify_one();
+		sequence
+	}
+
+	/// The newest sequence queued so far; a running request publishes its outcome only while
+	/// it is still the newest.
+	fn current(&self) -> u64 {
+		*self.next.lock().unwrap()
 	}
 
 	/// Blocks until a request is queued, then takes the newest one queued so far.
-	fn take(&self) -> Option<Request> {
+	fn take(&self) -> Option<(u64, Request)> {
 		let mut request = self.request.lock().unwrap();
 		while request.is_none() {
 			request = self.ready.wait(request).unwrap();
@@ -139,7 +197,7 @@ struct OwnWindow {
 	visible: bool,
 }
 
-fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
+fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<HideResult> {
 	let listed = windows(socket)?;
 	let own = own_windows(&listed, pid);
 	if own.is_empty() {
@@ -176,10 +234,24 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 		{
 			floated.insert(window.id.clone());
 			just_floated.push(window.id.clone());
-			let _ = act(
+			if let Err(error) = act(
 				socket,
 				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
-			);
+			) {
+				// Minimizing is known to have failed: tile again now, before any further
+				// fallible listing can strand the window as a float. If tiling back fails
+				// too, the floated record below keeps ownership for the rollback pass.
+				eprintln!("umbriel minimize after float failed: {error}");
+				if act(
+					socket,
+					json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+				)
+				.is_ok()
+				{
+					floated.remove(&window.id);
+					just_floated.retain(|id| id != &window.id);
+				}
+			}
 		}
 	}
 	// A window floated above that did not minimize (pinned, fullscreen, moving) goes back to
@@ -217,21 +289,44 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 				&& entry["scratchpad"].as_str() == Some(pad.as_str())
 				&& entry["visible"].as_bool() == Some(true)
 		});
-		if !foreign_visible {
+		// A listing cut at the limit may hide a foreign member past the cut; toggling
+		// would hide it too, so only toggle a listing known to be complete.
+		if !foreign_visible && listed.len() < LISTING_LIMIT {
 			let _ = act(
 				socket,
 				json!({ "cmd": "action", "action": "scratchpad-toggle", "scratchpad": pad }),
 			);
 		}
 	}
-	verify_hidden(socket, pid)
+	match any_visible(socket, pid)? {
+		true => Ok(HideResult::StillVisible),
+		false => Ok(HideResult::Hidden),
+	}
 }
 
-fn verify_hidden(socket: &Path, pid: u32) -> Result<()> {
+/// Whether any of this process's windows is on screen in a fresh listing.
+fn any_visible(socket: &Path, pid: u32) -> Result<bool> {
 	let own = own_windows(&windows(socket)?, pid);
-	let still = own.iter().filter(|window| window.visible).count();
-	if still > 0 {
-		return Err(format!("umbriel left {still} Serein window(s) on screen").into());
+	Ok(own.iter().any(|window| window.visible))
+}
+
+/// Tiles again windows floated only to park them. A window still out of sight keeps its
+/// floated record for the next restore; a window the user tiled meanwhile is left alone.
+fn retile_floated(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
+	if floated.is_empty() {
+		return Ok(());
+	}
+	let listed = windows(socket)?;
+	let own = own_windows(&listed, pid);
+	for window in &own {
+		if !floated.contains(&window.id) || !window.floating || !window.visible {
+			continue;
+		}
+		act(
+			socket,
+			json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+		)?;
+		floated.remove(&window.id);
 	}
 	Ok(())
 }
@@ -433,7 +528,7 @@ mod tests {
 			],
 		);
 		let mut floated = HashSet::new();
-		park(&path, 42, &mut floated).unwrap();
+		assert_eq!(park(&path, 42, &mut floated).unwrap(), HideResult::Hidden);
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
@@ -464,7 +559,7 @@ mod tests {
 			],
 		);
 		let mut floated = HashSet::new();
-		park(&path, 42, &mut floated).unwrap();
+		assert_eq!(park(&path, 42, &mut floated).unwrap(), HideResult::Hidden);
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
@@ -475,7 +570,7 @@ mod tests {
 	}
 
 	#[test]
-	fn refused_float_is_an_error_and_minimize_is_not_tried() {
+	fn refused_float_reports_still_visible_and_skips_minimize() {
 		let visible = own("w1", false, false, false, "", true);
 		let (path, server) = serve(
 			"park-refused-float",
@@ -487,7 +582,10 @@ mod tests {
 			],
 		);
 		let mut floated = HashSet::new();
-		assert!(park(&path, 42, &mut floated).is_err());
+		assert_eq!(
+			park(&path, 42, &mut floated).unwrap(),
+			HideResult::StillVisible
+		);
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
@@ -513,7 +611,7 @@ mod tests {
 			],
 		);
 		let mut floated = HashSet::new();
-		park(&path, 42, &mut floated).unwrap();
+		assert_eq!(park(&path, 42, &mut floated).unwrap(), HideResult::Hidden);
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
@@ -535,7 +633,10 @@ mod tests {
 			],
 		);
 		let mut floated = HashSet::new();
-		assert!(park(&path, 42, &mut floated).is_err());
+		assert_eq!(
+			park(&path, 42, &mut floated).unwrap(),
+			HideResult::StillVisible
+		);
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
