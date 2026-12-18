@@ -270,7 +270,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 		if window.minimized || !window.scratchpad.is_empty() {
 			continue;
 		}
-		match float_then_minimize(socket, window, floated) {
+		match float_then_minimize(socket, pid, window, floated) {
 			Step::Minimized => {}
 			Step::Tiled => {}
 			Step::FloatedUnminimized => {
@@ -585,6 +585,7 @@ enum Step {
 /// for the floating branches too.
 fn float_then_minimize(
 	socket: &Path,
+	pid: u32,
 	window: &OwnWindow,
 	floated: &mut HashMap<String, [i64; 4]>,
 ) -> Step {
@@ -598,7 +599,7 @@ fn float_then_minimize(
 			Err(_) => {}
 		}
 		// Lost reply: reconcile before deciding.
-		return reconcile_minimize(socket, window, floated, false);
+		return reconcile_minimize(socket, pid, window, floated, false);
 	}
 	match act(
 		socket,
@@ -608,10 +609,10 @@ fn float_then_minimize(
 		Err(error) if is_refusal(&*error) => return Step::Tiled,
 		Err(_) => {
 			// Lost reply: the float may have taken effect. Recheck before recording or toggling.
-			match find_own(socket, &window.id) {
+			match find_own(socket, pid, &window.id) {
 				Ok(Some(current)) if current.floating => {
 					floated.insert(window.id.clone(), current.geom);
-					return float_then_minimize_minimize_only(socket, &current, floated);
+					return float_then_minimize_minimize_only(socket, pid, &current, floated);
 				}
 				Ok(_) => return Step::Tiled,
 				Err(_) => return Step::FloatedUnminimized,
@@ -619,17 +620,18 @@ fn float_then_minimize(
 		}
 	}
 	// Float confirmed by reply; record the fingerprint from a fresh listing if possible.
-	let fingerprint = find_own(socket, &window.id)
+	let fingerprint = find_own(socket, pid, &window.id)
 		.ok()
 		.flatten()
 		.map(|current| current.geom)
 		.unwrap_or(window.geom);
 	floated.insert(window.id.clone(), fingerprint);
-	float_then_minimize_minimize_only(socket, window, floated)
+	float_then_minimize_minimize_only(socket, pid, window, floated)
 }
 
 fn float_then_minimize_minimize_only(
 	socket: &Path,
+	pid: u32,
 	window: &OwnWindow,
 	floated: &mut HashMap<String, [i64; 4]>,
 ) -> Step {
@@ -653,7 +655,7 @@ fn float_then_minimize_minimize_only(
 				Step::FloatedUnminimized
 			}
 		}
-		Err(_) => reconcile_minimize(socket, window, floated, true),
+		Err(_) => reconcile_minimize(socket, pid, window, floated, true),
 	}
 }
 
@@ -663,11 +665,12 @@ fn float_then_minimize_minimize_only(
 /// (user-created) float whose minimize reply was lost stays the user's float.
 fn reconcile_minimize(
 	socket: &Path,
+	pid: u32,
 	window: &OwnWindow,
 	floated: &mut HashMap<String, [i64; 4]>,
 	attempted_float: bool,
 ) -> Step {
-	match find_own(socket, &window.id) {
+	match find_own(socket, pid, &window.id) {
 		Ok(Some(current)) if current.minimized => Step::Minimized,
 		Ok(Some(current)) if current.floating => {
 			if attempted_float {
@@ -680,66 +683,29 @@ fn reconcile_minimize(
 	}
 }
 
-fn find_own(socket: &Path, id: &str) -> Result<Option<OwnWindow>> {
-	let listed = windows(socket)?;
-	let Some(entry) = listed.iter().find(|entry| entry["id"].as_str() == Some(id)) else {
-		return Ok(None);
-	};
-	let pid = entry["pid"].as_i64().unwrap_or(0);
-	Ok(own_windows(std::slice::from_ref(entry), pid as u32)
+fn find_own(socket: &Path, pid: u32, id: &str) -> Result<Option<OwnWindow>> {
+	Ok(own_windows(&windows(socket)?, pid)
 		.into_iter()
-		.next()
-		.or_else(|| {
-			// Dialog roots are filtered by parent in own_windows; fall back to parsing the
-			// entry directly so a lost-reply reconcile still sees the window.
-			let text = |key: &str| entry[key].as_str().unwrap_or_default().to_owned();
-			let flag = |key: &str| entry[key].as_bool() == Some(true);
-			Some(OwnWindow {
-				id: text("id"),
-				floating: flag("floating"),
-				minimizable: flag("minimizable"),
-				minimized: flag("minimized"),
-				scratchpad: text("scratchpad"),
-				visible: flag("visible"),
-				geom: [
-					entry["x"].as_i64().unwrap_or(0),
-					entry["y"].as_i64().unwrap_or(0),
-					entry["w"].as_i64().unwrap_or(0),
-					entry["h"].as_i64().unwrap_or(0),
-				],
-			})
-		}))
+		.find(|window| window.id == id))
 }
 
 fn connect(socket: &Path) -> Result<UnixStream> {
 	use std::io::ErrorKind;
 	use std::time::{Duration, Instant};
 	// A blocking connect can wait indefinitely on a full listen queue before any timeout is
-	// armed. Connect nonblocking with a deadline, retrying while the queue is full.
-	let stream = UnixStream::connect(socket);
-	match stream {
-		Ok(stream) => Ok(stream),
-		Err(error)
-			if error.kind() == ErrorKind::WouldBlock || error.kind() == ErrorKind::Interrupted =>
-		{
-			let deadline = Instant::now() + TIMEOUT;
-			let mut last = error;
-			while Instant::now() < deadline {
+	// armed. Retry with a deadline while the queue is full; every other outcome is final.
+	let deadline = Instant::now() + TIMEOUT;
+	loop {
+		match UnixStream::connect(socket) {
+			Ok(stream) => return Ok(stream),
+			Err(error)
+				if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted)
+					&& Instant::now() < deadline =>
+			{
 				std::thread::sleep(Duration::from_millis(10));
-				match UnixStream::connect(socket) {
-					Ok(stream) => return Ok(stream),
-					Err(error)
-						if error.kind() == ErrorKind::WouldBlock
-							|| error.kind() == ErrorKind::Interrupted =>
-					{
-						last = error;
-					}
-					Err(error) => return Err(error.into()),
-				}
 			}
-			Err(Box::new(last))
+			Err(error) => return Err(error.into()),
 		}
-		Err(error) => Err(error.into()),
 	}
 }
 

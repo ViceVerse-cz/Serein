@@ -34,9 +34,9 @@ pub struct State {
 	/// a hide the compositor refused; an unverified one keeps the window counted hidden.
 	park_sequence: u64,
 	park_failed: bool,
-	/// A park issued by Close whose outcome has not been consumed yet. While it is
-	/// unresolved the window may still be on screen, so a repeat Close is cancelled
-	/// and deferred rather than inferred as a logout.
+	/// A park whose outcome has not been consumed yet. While it is unresolved the
+	/// window is still counted visible, so a repeat Close re-issues the park instead
+	/// of being inferred as a logout.
 	park_pending: bool,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
@@ -138,7 +138,9 @@ impl State {
 			self.park_failed = false;
 			self.park_pending = sequence != 0;
 			self.tray_minimized = left_taskbar;
-			self.hidden = left_taskbar;
+			// Backends without outcomes hide immediately; Umbriel counts hidden only
+			// once its outcome is consumed below.
+			self.hidden = left_taskbar && sequence == 0;
 			ctx.request_repaint();
 			return;
 		}
@@ -183,7 +185,7 @@ impl State {
 		// A Show requested outside tray state (single-instance activation, a notification)
 		// supersedes a park still in flight: the window is coming back, and its discarded
 		// outcome must not leave the tray calling it hidden.
-		if self.hidden
+		if self.park_pending
 			&& self
 				.compositor
 				.as_ref()
@@ -211,7 +213,7 @@ impl State {
 		// A park confirmed still-visible leaves the window on screen: count it visible again
 		// and let the next Close exit instead of retrying a refused hide. An unverified park
 		// may already be hidden, so it keeps the hidden classification.
-		if self.hidden && self.park_pending {
+		if self.park_pending {
 			match self
 				.compositor
 				.as_ref()
@@ -223,7 +225,9 @@ impl State {
 					self.park_failed = true;
 					self.park_pending = false;
 				}
+				// Hidden or unverified: the window is counted hidden from here on.
 				Some(_) => {
+					self.hidden = true;
 					self.park_pending = false;
 				}
 				None => {}
@@ -285,20 +289,6 @@ impl State {
 		if !close {
 			return;
 		}
-		// A Close while its park is still unresolved comes from the still-visible window,
-		// not from a logout: cancel and defer it until the park settles. The session-ending
-		// path above already handled a real logout.
-		if close && self.park_pending && !ending {
-			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-			ctx.input_mut(|input| {
-				let viewport = input.raw.viewport_id;
-				if let Some(info) = input.raw.viewports.get_mut(&viewport) {
-					info.events
-						.retain(|event| *event != egui::ViewportEvent::Close);
-				}
-			});
-			return;
-		}
 		let unseen = was_hidden || native_visible == Some(false);
 		// Wayland cannot confirm a minimize, so a compositor known to drop it would keep the
 		// close cancelled forever with the window still on screen.
@@ -309,9 +299,9 @@ impl State {
 			// instead. Elsewhere never label a possibly visible window hidden; the compositor
 			// may ignore minimization.
 			if let Some(compositor) = usable(&self.compositor) {
-				self.hidden = true;
 				self.park_sequence = compositor.hide();
 				self.park_pending = self.park_sequence != 0;
+				self.hidden = self.park_sequence == 0;
 			} else {
 				self.hide_pending = true;
 				self.hide_wait = 0;
