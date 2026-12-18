@@ -17,17 +17,6 @@ mod niri;
 #[path = "compositor/umbriel.rs"]
 mod umbriel;
 
-/// The outcome of one compositor park, tagged with its request sequence so a stale
-/// completion can never be consumed against a newer hide.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HideResult {
-	Hidden,
-	/// The window was confirmed still on screen after the park.
-	StillVisible,
-	/// The park could not be verified; the window may already be hidden.
-	Unknown,
-}
-
 /// Commands the running compositor to hide or restore this process's windows.
 #[derive(Clone, Debug)]
 pub struct Hider {
@@ -50,25 +39,15 @@ impl Hider {
 	pub fn detect() -> Option<Self> {
 		None
 	}
-	pub fn set_on_publish(&self, _wake: std::sync::Arc<dyn Fn() + Send + Sync>) {}
 	pub fn available(&self) -> bool {
 		false
 	}
-	pub fn hide(&self) -> u64 {
-		0
-	}
+	pub fn hide(&self) {}
 	pub fn show(&self) {}
-	pub fn minimize(&self) -> (bool, u64) {
-		(false, 0)
-	}
-	pub fn parks_in_reach(&self) -> bool {
+	pub fn minimize(&self) -> bool {
 		false
 	}
-	pub fn take_hide_result(&self, _sequence: u64) -> Option<HideResult> {
-		None
-	}
-	pub fn restore_tiling(&self) {}
-	pub fn park_superseded(&self, _sequence: u64) -> bool {
+	pub fn parks_in_reach(&self) -> bool {
 		false
 	}
 }
@@ -81,9 +60,7 @@ const TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
 #[cfg(target_os = "linux")]
 impl Hider {
 	/// Detects a compositor that needs and supports IPC hiding. `None` means winit's own
-	/// visibility or minimize commands are the only option. KWin needs a Tokio runtime
-	/// context and is probed before Umbriel: a stale Umbriel-named path in a KDE session
-	/// must not shadow a working KWin backend.
+	/// visibility or minimize commands are the only option. KWin needs a Tokio runtime context.
 	pub fn detect() -> Option<Self> {
 		std::env::var_os("WAYLAND_DISPLAY")?;
 		let backend = hyprland_socket()
@@ -94,45 +71,10 @@ impl Hider {
 		Some(Self { backend })
 	}
 
-	/// A parked window stays on an ordinary workspace the user can switch to (niri), or in a
-	/// scratchpad the user can summon (Umbriel), so it may be on screen again without
-	/// [`Hider::show`].
+	/// A parked window stays on an ordinary workspace the user can switch to (niri), or
+	/// minimized by Umbriel, so it may be on screen again without [`Hider::show`].
 	pub fn parks_in_reach(&self) -> bool {
 		matches!(self.backend, Backend::Niri(_) | Backend::Umbriel(_))
-	}
-
-	/// The outcome of the Umbriel park with this sequence, once published. Other backends do
-	/// not report park outcomes.
-	pub fn take_hide_result(&self, sequence: u64) -> Option<HideResult> {
-		match &self.backend {
-			Backend::Umbriel(umbriel) => umbriel.take_hide_result(sequence),
-			_ => None,
-		}
-	}
-
-	/// Whether a newer Umbriel request superseded the park with this sequence, so its
-	/// outcome will never be published. Other backends publish no outcomes.
-	pub fn park_superseded(&self, sequence: u64) -> bool {
-		match &self.backend {
-			Backend::Umbriel(umbriel) => umbriel.park_superseded(sequence),
-			_ => false,
-		}
-	}
-
-	/// Umbriel only: wakes the UI whenever a park outcome is published, so tray logic
-	/// runs even if the refused park produced no window event.
-	pub fn set_on_publish(&self, wake: std::sync::Arc<dyn Fn() + Send + Sync>) {
-		if let Backend::Umbriel(umbriel) = &self.backend {
-			umbriel.set_on_publish(wake);
-		}
-	}
-
-	/// Umbriel only: tiles again windows floated only to park them, for a window the user
-	/// brought back without tray Show.
-	pub fn restore_tiling(&self) {
-		if let Backend::Umbriel(umbriel) = &self.backend {
-			umbriel.restore_tiling();
-		}
 	}
 
 	/// KWin's scripting interface is probed in the background and may be denied (Flatpak).
@@ -144,35 +86,28 @@ impl Hider {
 	}
 
 	/// Moves this process's windows out of sight without focusing the hidden workspace.
-	/// Returns the park sequence where the backend publishes outcomes, else 0.
-	pub fn hide(&self) -> u64 {
+	pub fn hide(&self) {
 		match &self.backend {
-			Backend::Hyprland(socket) => {
-				run(socket, move |socket| {
-					move_window(socket, WORKSPACE, Some(WORKSPACE))
-				});
-				0
-			}
-			Backend::KWin(kwin) => {
-				kwin.set(kwin::State::Hidden);
-				0
-			}
-			Backend::Niri(niri) => {
-				niri.hide();
-				0
-			}
+			Backend::Hyprland(socket) => run(socket, move |socket| {
+				move_window(socket, WORKSPACE, Some(WORKSPACE))
+			}),
+			Backend::KWin(kwin) => kwin.set(kwin::State::Hidden),
+			Backend::Niri(niri) => niri.hide(),
 			Backend::Umbriel(umbriel) => umbriel.hide(),
 		}
 	}
 
-	/// Tray Minimize; returns whether the window also left the taskbar, and the park sequence
-	/// where the backend publishes one. Hyprland has no minimize, so it parks the window instead.
-	pub fn minimize(&self) -> (bool, u64) {
+	/// Tray Minimize; returns whether the window also left the taskbar. Hyprland has no
+	/// minimize, so it parks the window instead.
+	pub fn minimize(&self) -> bool {
 		match &self.backend {
-			Backend::Hyprland(_) | Backend::Niri(_) | Backend::Umbriel(_) => (true, self.hide()),
+			Backend::Hyprland(_) | Backend::Niri(_) | Backend::Umbriel(_) => {
+				self.hide();
+				true
+			}
 			Backend::KWin(kwin) => {
 				kwin.set(kwin::State::Minimized);
-				(false, 0)
+				false
 			}
 		}
 	}
