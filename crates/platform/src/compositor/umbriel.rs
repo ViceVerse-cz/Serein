@@ -233,7 +233,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 		return Err("umbriel reported no window for this process".into());
 	}
 	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
-	floated.retain(|id| own_ids.contains(id.as_str()));
+	floated.retain(|id, _| own_ids.contains(id.as_str()));
 	// Repair a float stranded by an earlier park whose rollback listing failed: a later
 	// Close must not leave it floating just because minimized-then-visible changed shape.
 	// Only unminimized, still-our floats are retiled here; minimized ones keep ownership
@@ -427,7 +427,7 @@ fn restore(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> 
 		return Err("umbriel reported no window for this process".into());
 	}
 	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
-	floated.retain(|id| own_ids.contains(id.as_str()));
+	floated.retain(|id, _| own_ids.contains(id.as_str()));
 	// One window failing must not strand the others: record the first failure and keep going.
 	let mut failure: Option<String> = None;
 	for window in &own {

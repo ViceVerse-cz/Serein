@@ -463,7 +463,7 @@ mod tests {
 				..State::default()
 			};
 			assert!(state.focused, "default starts focused");
-			let pass = |focused: bool| {
+			let mut pass = |focused: bool| {
 				let mut input = egui::RawInput {
 					focused,
 					..Default::default()
