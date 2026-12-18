@@ -15,7 +15,6 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
 /// Umbriel replies with one JSON line; window listings stay far below this.
 const REPLY_LIMIT: u64 = 4 * 1024 * 1024;
-const LISTING_LIMIT: usize = 256;
 const OWN_LIMIT: usize = 16;
 
 use super::HideResult;
@@ -153,7 +152,11 @@ impl Pending {
 	fn set(&self, request: Request) -> u64 {
 		let mut state = self.state.lock().unwrap();
 		state.next += 1;
-		state.request = Some(request);
+		// A pending Show already restores and retiles every parked root; a later
+		// RestoreTiling must not replace (and drop) it.
+		if !(request == Request::RestoreTiling && state.request == Some(Request::Show)) {
+			state.request = Some(request);
+		}
 		let sequence = state.next;
 		drop(state);
 		self.ready.notify_one();
@@ -243,18 +246,28 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 		}
 	}
 	// A window floated above that did not minimize (pinned, fullscreen, moving) goes back to
-	// tiling rather than staying a visible float the user never asked for.
+	// tiling rather than staying a visible float the user never asked for. The toggle is
+	// not idempotent, so only send it while a fresh listing still shows our float; an
+	// already-tiled window (e.g. immediate rollback applied but its reply was lost) just
+	// clears its record.
 	let listed = windows(socket)?;
+	let rollback_own = own_windows(&listed, pid);
 	for id in &just_floated {
-		let minimized = listed.iter().any(|entry| {
-			entry["id"].as_str() == Some(id.as_str()) && entry["minimized"].as_bool() == Some(true)
-		});
-		if !minimized
-			&& act(
-				socket,
-				json!({ "cmd": "action", "action": "window-toggle-floating", "window": id }),
-			)
-			.is_ok()
+		let Some(current) = rollback_own.iter().find(|window| &window.id == id) else {
+			continue;
+		};
+		if current.minimized {
+			continue;
+		}
+		if !current.floating || !owns_float(current, floated) {
+			floated.remove(id);
+			continue;
+		}
+		if act(
+			socket,
+			json!({ "cmd": "action", "action": "window-toggle-floating", "window": id }),
+		)
+		.is_ok()
 		{
 			floated.remove(id);
 		}
@@ -276,20 +289,16 @@ fn owns_float(window: &OwnWindow, floated: &HashMap<String, [i64; 4]>) -> bool {
 }
 
 /// Whether any of this process's windows is on screen in a fresh listing. Scans the full
-/// byte-bounded reply (not the action-limited subset): a listing cut at the byte cap
-/// cannot confirm hidden, so it reports `Unknown` instead of a false `Hidden`.
+/// byte-bounded reply: `request` already bounds reply bytes, and a hit past any action
+/// limit still counts; a short read is an error, never a false confirm.
 fn any_visible(socket: &Path, pid: u32) -> Result<bool> {
 	let reply = request(socket, &json!({ "cmd": "windows" }))?;
 	let items = reply.as_array().ok_or("malformed umbriel windows reply")?;
-	let truncated = items.len() >= LISTING_LIMIT;
 	for entry in items {
 		if entry["pid"].as_i64() == Some(i64::from(pid)) && entry["visible"].as_bool() == Some(true)
 		{
 			return Ok(true);
 		}
-	}
-	if truncated {
-		return Err("umbriel windows reply truncated; visibility unconfirmed".into());
 	}
 	Ok(false)
 }
@@ -443,7 +452,7 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 
 fn windows(socket: &Path) -> Result<Vec<Value>> {
 	match request(socket, &json!({ "cmd": "windows" }))? {
-		Value::Array(items) => Ok(items.into_iter().take(LISTING_LIMIT).collect()),
+		Value::Array(items) => Ok(items),
 		_ => Err("malformed umbriel windows reply".into()),
 	}
 }

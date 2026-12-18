@@ -34,10 +34,11 @@ pub struct State {
 	/// a hide the compositor refused; an unverified one keeps the window counted hidden.
 	park_sequence: u64,
 	park_failed: bool,
-	/// A park whose outcome has not been consumed yet. While it is unresolved the
-	/// window is still counted visible, so a repeat Close re-issues the park instead
-	/// of being inferred as a logout.
-	park_pending: bool,
+	/// A park whose outcome has not been consumed yet, and how many Close passes it
+	/// has survived. While unresolved the window is still counted visible, so a
+	/// repeat Close re-issues the park instead of being inferred as a logout; after
+	/// the budget a repeat Close abandons the park and exits normally.
+	park_pending: u8,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
 }
@@ -78,7 +79,7 @@ impl Default for State {
 			parks_in_reach: false,
 			park_sequence: 0,
 			park_failed: false,
-			park_pending: false,
+			park_pending: 0,
 			focused: true,
 		}
 		.with_compositor(platform::compositor::Hider::detect())
@@ -115,7 +116,7 @@ impl State {
 		self.tray_minimized = false;
 		self.park_failed = false;
 		self.park_sequence = 0;
-		self.park_pending = false;
+		self.park_pending = 0;
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
 			compositor.show();
@@ -136,7 +137,7 @@ impl State {
 			let (left_taskbar, sequence) = compositor.minimize();
 			self.park_sequence = sequence;
 			self.park_failed = false;
-			self.park_pending = sequence != 0;
+			self.park_pending = u8::from(sequence != 0);
 			self.tray_minimized = left_taskbar;
 			// Backends without outcomes hide immediately; Umbriel counts hidden only
 			// once its outcome is consumed below.
@@ -185,7 +186,7 @@ impl State {
 		// A Show requested outside tray state (single-instance activation, a notification)
 		// supersedes a park still in flight: the window is coming back, and its discarded
 		// outcome must not leave the tray calling it hidden.
-		if self.park_pending
+		if self.park_pending != 0
 			&& self
 				.compositor
 				.as_ref()
@@ -195,25 +196,11 @@ impl State {
 			self.tray_minimized = false;
 			self.park_failed = false;
 			self.park_sequence = 0;
-			self.park_pending = false;
+			self.park_pending = 0;
 		}
-		if regained && self.hidden && self.parks_in_reach {
-			// The user switched to the workspace the window was parked on, or summoned its
-			// scratchpad: it is on screen, so its close is the user's again and hides it rather
-			// than counting as logout. A window floated only to park tiles again here too, since
-			// tray Show never ran.
-			self.hidden = false;
-			self.tray_minimized = false;
-			self.park_failed = false;
-			self.park_pending = false;
-			if let Some(compositor) = &self.compositor {
-				compositor.restore_tiling();
-			}
-		}
-		// A park confirmed still-visible leaves the window on screen: count it visible again
-		// and let the next Close exit instead of retrying a refused hide. An unverified park
-		// may already be hidden, so it keeps the hidden classification.
-		if self.park_pending {
+		// Consume a settled park before focus regain: a regain that lands in the same pass
+		// as a Hidden outcome must not let that outcome re-hide the restored window.
+		if self.park_pending != 0 {
 			match self
 				.compositor
 				.as_ref()
@@ -223,14 +210,37 @@ impl State {
 					self.hidden = false;
 					self.tray_minimized = false;
 					self.park_failed = true;
-					self.park_pending = false;
+					self.park_pending = 0;
 				}
-				// Hidden or unverified: the window is counted hidden from here on.
-				Some(_) => {
+				Some(platform::compositor::HideResult::Hidden) => {
 					self.hidden = true;
-					self.park_pending = false;
+					self.park_pending = 0;
 				}
-				None => {}
+				// An unverified park proves nothing about visibility: keep counting the
+				// window visible so its next Close runs ordinary exit checks. Tray Show
+				// still recovers it if it did minimize.
+				Some(platform::compositor::HideResult::Unknown) => {
+					self.hidden = false;
+					self.tray_minimized = false;
+					self.park_failed = true;
+					self.park_pending = 0;
+				}
+				None => {
+					self.park_pending = self.park_pending.saturating_add(1);
+				}
+			}
+		}
+		if regained && (self.hidden || self.park_pending != 0) && self.parks_in_reach {
+			// The user switched to the workspace the window was parked on, or summoned its
+			// scratchpad: it is on screen, so its close is the user's again and hides it rather
+			// than counting as logout. A window floated only to park tiles again here too, since
+			// tray Show never ran.
+			self.hidden = false;
+			self.tray_minimized = false;
+			self.park_failed = false;
+			self.park_pending = 0;
+			if let Some(compositor) = &self.compositor {
+				compositor.restore_tiling();
 			}
 		}
 		let was_hidden = self.hidden;
@@ -293,6 +303,15 @@ impl State {
 		// Wayland cannot confirm a minimize, so a compositor known to drop it would keep the
 		// close cancelled forever with the window still on screen.
 		let can_park = can_hide || usable(&self.compositor).is_some() || !self.minimize_ignored;
+		// A park that never settled within a few passes is abandoned: this Close exits
+		// normally instead of cancelling forever. Zeroing the sequence makes any late
+		// outcome unconsumable.
+		let park_abandoned = self.park_pending >= 3;
+		if park_abandoned {
+			self.park_pending = 0;
+			self.park_sequence = 0;
+			self.park_failed = true;
+		}
 		if tray_available && can_park && !self.park_failed && !self.exiting && !unseen && !ending {
 			// Native Wayland cannot hide surfaces through winit, Hyprland ignores minimization
 			// and KWin keeps minimized windows in the taskbar, so their IPC hides the window
@@ -300,7 +319,7 @@ impl State {
 			// may ignore minimization.
 			if let Some(compositor) = usable(&self.compositor) {
 				self.park_sequence = compositor.hide();
-				self.park_pending = self.park_sequence != 0;
+				self.park_pending = u8::from(self.park_sequence != 0);
 				self.hidden = self.park_sequence == 0;
 			} else {
 				self.hide_pending = true;
