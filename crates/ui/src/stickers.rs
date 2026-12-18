@@ -373,7 +373,9 @@ pub(crate) fn message(
 	request: &mut Option<Id>,
 	browse: &mut Option<Sticker>,
 ) -> egui::Response {
-	let edge = ui.available_width().min(160.0);
+	let edge = ui
+		.available_width()
+		.min(crate::attachments::STICKER_DISPLAY_EDGE);
 	let mut response = avatars
 		.sticker_image(ui, sticker, egui::Vec2::splat(edge), state.demo)
 		.on_hover_cursor(egui::CursorIcon::PointingHand);

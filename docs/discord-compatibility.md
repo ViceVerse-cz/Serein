@@ -370,6 +370,10 @@ Scroll zoom enlarges it. A larger file fits the window first.
 A still message picture requests an unofficial media-proxy WebP with `quality=lossless`, sized to the texture.
 An animated GIF or WebP requests a sized proxy GIF first.
 `quality=lossless` and `animated=true` are unofficial.
+An AVIF attachment that Discord flags `IS_ANIMATED` requests animated WebP through the same unofficial proxy
+path. It has no GIF fallback, because this client has no AVIF decoder. An unflagged AVIF stays a still.
+On 2026-12-16 one live animated AVIF attachment (an AVIF image sequence) was checked: with `animated=true`
+the proxy returned an animated WebP with all 20 frames, and without it a still WebP. Other AVIF files are untested.
 A rejected request stays a placeholder.
 Tenor and Klipy previews stay on their original URL.
 
@@ -406,8 +410,12 @@ Application discovery uses the unofficial normal-account
 The [maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
 establishes these routes and their rate-limit sensitivity. The active conversation's
 catalog loads on demand and is reused until navigation, invalidation or explicit refresh;
-typing filters locally. Account-installed commands from `/users/@me/application-command-index`,
-ordinary/group-DM app discovery, user/message context commands and Activities are excluded.
+typing filters locally. Account-installed commands from `/users/@me/application-command-index` are merged into
+the conversation catalog (deduplicated by command ID, filtered by context), and
+`GUILD_APPLICATION_COMMAND_INDEX_UPDATE` / `USER_APPLICATION_UPDATE` /
+`USER_APPLICATION_REMOVE` gateway events invalidate it. A `202` response means Discord
+is still building the index and is retried up to three times at five-second intervals.
+Ordinary/group-DM app discovery and Activities remain excluded.
 
 Slash submissions use type `2` on the existing unofficial `POST /interactions` route,
 including the active Gateway session, nonce, received command ID/version and validated
@@ -434,9 +442,17 @@ included only for guild-scoped definitions, independently of the invocation chan
 See the [official command schema](https://docs.discord.com/developers/interactions/application-commands)
 and [maintained submission implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/commands.py#L931-L973).
 
-Autocomplete requests and attachment arguments are not implemented. An autocomplete-enabled
-scalar accepts a manually entered value; required attachment arguments block submission with
-an explicit explanation, while optional attachments can remain omitted. Commands run only
+Autocomplete-enabled scalars send type `4` interactions with `focused: true` on the
+focused option (patched inside the chosen subcommand/group), debounced with stale
+responses dropped by nonce; replies arrive on `APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE`
+and are bounded to 25 choices. Attachment arguments upload first, then submit with
+`data.attachments` and the option value as the attachment index; uploads are never
+auto-retried after an ambiguous failure. User and message context commands (types `2`/`3`)
+appear in the user and message menus and submit with `target_id` and empty options.
+Submissions echo the raw index command in `data.application_command`, include
+`attachments: []`, and send `analytics_location: "slash_ui"`. Gateway
+`INTERACTION_CREATE` / `INTERACTION_SUCCESS` / `INTERACTION_FAILURE` /
+`INTERACTION_MODAL_CREATE` are correlated by nonce, falling back to the interaction ID. Commands run only
 after an explicit submit and are never automatically replayed. Existing Gateway success,
 failure, modal and private-reply handling is reused; HTTP acceptance is not application
 completion. Offline fixtures and loopback HTTP checks cover the local contract; live
@@ -459,9 +475,18 @@ share this gate; Discord remains authoritative. There is no purchase flow. See
 
 Sticker image fallback is built into the client. Stickers that pass this native
 gate still send as stickers. Unavailable native selections enter the composer as named
-artwork links. Explicit Send keeps Markdown links alongside text, or uses attachments
-for artwork-only drafts when send/attachment permissions allow it. Animated APNG
-attachments are transcoded to GIF to retain animation.
+artwork links. Explicit Send keeps Markdown links alongside text. A single explicitly static PNG or
+GIF sticker uses a named link requesting a lossless 160px preview when embeds
+are allowed. Other artwork-only drafts use attachments with the usual permission
+checks. Older drafts used the same bare PNG route for static and animated stickers.
+The upload worker inspects these bytes and transcodes APNG to GIF to retain animation.
+
+Standalone public Discord PNG and GIF sticker links (bare or named) use the
+native sticker renderer in the timeline, even before a preview arrives. The
+renderer requests the original artwork by ID and hides only the matching
+image or GIF preview. Captions, spoilers and suppressed previews keep their
+ordinary handling. This link convention is unofficial. Preview generation
+and rendering by other clients are unverified.
 
 Received `sticker_items` and legacy `stickers` render transparent artwork in chat.
 Clicking opens details (artwork, name, source) and related previews; View More Stickers
@@ -478,7 +503,7 @@ PNG, APNG and GIF use the existing bounded image worker and animation preference
 GIF uses the media host specified by Discord's
 [CDN reference](https://github.com/discord/discord-api-docs/blob/main/developers/reference.mdx).
 Lottie JSON is fetched from Discord's documented CDN endpoint, capped at 512 KiB,
-and rasterized off the UI thread to one 160px static PNG preview. The rendered PNG
+and rasterized off the UI thread to one 320px static PNG preview. The rendered PNG
 shares the account-isolated image disk cache, so reopening a received sticker or
 picker entry does not parse or render it again. Unsupported Lottie features retain
 the sticker name and an unavailable placeholder. Long APNG/GIF animations share the
@@ -1685,8 +1710,10 @@ Unknown native eligibility remains disabled. The built-in picker and autocomplet
 session's confirmed Nitro entitlement for animated or external custom emoji, choosing
 the native path when available and the image fallback otherwise. Static custom emoji
 in their own server keep the native path without Nitro. Fallback selection requires
-send permission and does not change reaction eligibility; artwork-only sends also
-require attachment permission. Picking never sends fallback artwork immediately.
+send permission and does not change reaction eligibility. A single fallback emoji
+uses a named link requesting a lossless 128px preview when embeds are allowed.
+Multiple items and fallback uploads require attachment permission. Picking
+never sends fallback artwork immediately.
 Discord remains authoritative for actual sends and reactions, including entitlement rejection.
 Natively eligible animated emoji are inserted with their original animated markup
 and shown as still previews.

@@ -40,6 +40,9 @@ pub(super) struct Active {
 	pub id: Id,
 	pub path: Vec<String>,
 	pub values: Vec<(String, String)>,
+	/// Staged attachment option indices in `values`; actual sources live in the desktop shell,
+	/// keyed by this request nonce in `key`.
+	pub key: u64,
 	name: String,
 }
 
@@ -65,6 +68,18 @@ pub(super) struct Menu {
 	pub error: Option<&'static str>,
 	pub run: bool,
 	pub retry: bool,
+	pub context_request: Option<(Id, Id, Id)>,
+	pub autocomplete_open: bool,
+	autocomplete_key: Option<(Id, Vec<String>, String, String)>,
+	pub autocomplete_accept: bool,
+	pub autocomplete_move: i32,
+	pub autocomplete_selected: Option<usize>,
+	pub autocomplete_clear: bool,
+	pub file_removal: Option<String>,
+	autocomplete_due: Option<std::time::Instant>,
+	pub file_request: Option<String>,
+	pub files: Vec<(String, Vec<(usize, String)>)>,
+	sequence: u64,
 }
 
 /// Relevance tier of a command for a lowercase query, lower is better: 0 exact name, 1 name
@@ -142,6 +157,87 @@ impl Top {
 }
 
 impl Menu {
+	fn next_key(&mut self) -> u64 {
+		self.sequence = self.sequence.wrapping_add(1);
+		self.sequence
+	}
+	pub fn active_key(&self) -> Option<u64> {
+		self.active.as_ref().map(|active| active.key)
+	}
+	/// Whether the shared autocomplete choices belong to the active command/path/option.
+	pub fn autocomplete_matches(&self, state: &State) -> bool {
+		let Some(active) = self.active.as_ref() else {
+			return false;
+		};
+		let Some((command, path, option)) = state.interactions.autocomplete.query.as_ref() else {
+			return false;
+		};
+		if *command != active.id || *path != active.path {
+			return false;
+		}
+		state
+			.application_commands
+			.commands
+			.iter()
+			.find(|command| command.id == active.id)
+			.and_then(|command| command.options_at(&active.path).ok())
+			.and_then(|options| options.get(self.focused_option))
+			.is_some_and(|focused| &focused.name == option)
+	}
+	pub fn set_files(&mut self, custom_id: &str, files: Vec<(usize, String)>) {
+		if custom_id.chars().count() > 100 || custom_id.len() > 400 || files.len() > 10 {
+			return;
+		}
+		self.files.retain(|(key, _)| key != custom_id);
+		if self.files.len() < 10 {
+			self.files.push((custom_id.to_owned(), files));
+		}
+	}
+	/// If the focused autocomplete option is due, build its interaction command.
+	pub fn autocomplete_command(&mut self, state: &mut State) -> Option<Command> {
+		let due = self
+			.autocomplete_due
+			.is_some_and(|due| std::time::Instant::now() >= due);
+		if !due {
+			return None;
+		}
+		let (id, path, values) = {
+			let active = self.active.as_ref()?;
+			(active.id, active.path.clone(), active.values.clone())
+		};
+		let options = state
+			.application_commands
+			.commands
+			.iter()
+			.find(|command| command.id == id)
+			.and_then(|command| command.options_at(&path).ok())
+			.map(<[_]>::to_vec)?;
+		let option = options.get(self.focused_option)?.clone();
+		if !option.autocomplete || !option.choices.is_empty() {
+			self.autocomplete_due = None;
+			return None;
+		}
+		self.autocomplete_due = None;
+		self.autocomplete_open = false;
+		let focused_value = values
+			.iter()
+			.find(|(name, _)| name == &option.name)
+			.map_or("", |(_, value)| value.as_str())
+			.to_owned();
+		match state.prepare_application_command_autocomplete(
+			id,
+			&path,
+			&values,
+			&option.name,
+			&focused_value,
+		) {
+			Ok(command) => Some(command),
+			Err(error) => {
+				state.interactions.autocomplete.error = Some(error);
+				None
+			}
+		}
+	}
 	pub fn suspend(&mut self, state: &State, channel: Id) {
 		if self.channel != Some(channel) || self.generation != state.generation {
 			*self = Self::default();
@@ -152,6 +248,11 @@ impl Menu {
 		self.user_picker = UserPicker::default();
 		self.run = false;
 		self.retry = false;
+		self.context_request = None;
+		self.files.clear();
+		self.autocomplete_due = None;
+		self.autocomplete_open = false;
+		self.autocomplete_key = None;
 	}
 	pub fn pointer_interacting(&self, ctx: &egui::Context, channel: Id) -> bool {
 		self.channel == Some(channel)
@@ -192,6 +293,10 @@ impl Menu {
 		{
 			self.active = None;
 			self.error = None;
+			self.files.clear();
+			self.autocomplete_due = None;
+			self.autocomplete_open = false;
+			self.autocomplete_key = None;
 		}
 		let query = draft
 			.strip_prefix('/')
@@ -260,7 +365,7 @@ impl Menu {
 			}
 		}
 		for command in &state.application_commands.commands {
-			if !state.can_use_application_command(channel, command) {
+			if command.kind != 1 || !state.can_use_application_command(channel, command) {
 				continue;
 			}
 			self.applications.insert(command.application_id);
@@ -325,14 +430,16 @@ impl Menu {
 	/// Whether [`Self::keys`] accepts Tab, so the composer must keep it from focus navigation.
 	pub fn claims_tab(&self, ctx: &egui::Context) -> bool {
 		self.visible()
-			&& self.active.is_none()
-			&& !self.items.is_empty()
-			&& !egui::Popup::is_any_open(ctx)
+			&& ((self.active.is_none() && !self.items.is_empty() && !egui::Popup::is_any_open(ctx))
+				|| (self.active.is_some() && self.autocomplete_open))
 	}
 	pub fn keys(&mut self, ctx: &egui::Context) -> Option<Pick> {
 		if !self.visible() || egui::Popup::is_any_open(ctx) {
 			return None;
 		}
+		// Leave this frame to the text menu when its opener is pressed: Escape stays
+		// unconsumed for it and the selection keys below must not select a command.
+		let menu_key = crate::text_menu::menu_opening(ctx);
 		ctx.input_mut(|input| {
 			input.events.retain(|event| {
 				!matches!(
@@ -344,12 +451,28 @@ impl Menu {
 					}
 				)
 			});
+			if menu_key {
+				return None;
+			}
 			if !self.user_picker.open && input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
 			{
 				self.dismissed = true;
 				return None;
 			}
 			if self.active.is_some() {
+				if self.autocomplete_open {
+					if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
+						self.autocomplete_move = 1;
+					}
+					if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) {
+						self.autocomplete_move = -1;
+					}
+					if input.consume_key(egui::Modifiers::NONE, egui::Key::Tab)
+						|| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+					{
+						self.autocomplete_accept = true;
+					}
+				}
 				// Inline fields own Enter; choice controls must open their dropdown first.
 				return None;
 			}
@@ -379,10 +502,12 @@ impl Menu {
 			return None;
 		}
 		*draft = completion;
+		let key = self.next_key();
 		self.active = pick.id.map(|id| Active {
 			id,
 			path: pick.path,
 			values: Vec::new(),
+			key,
 			name: pick.name,
 		});
 		self.error = None;
@@ -390,6 +515,10 @@ impl Menu {
 		self.focus_argument = self.active.is_some();
 		self.focused_option = 0;
 		self.user_picker = UserPicker::default();
+		self.files.clear();
+		self.autocomplete_due = None;
+		self.autocomplete_open = false;
+		self.autocomplete_key = None;
 		Some(draft.chars().count())
 	}
 	pub fn show(
@@ -424,7 +553,12 @@ impl Menu {
 			+ usize::from(pending);
 		let rows = self.items.len() + placeholders;
 		let height = if self.active.is_some() {
-			HELP
+			if self.autocomplete_open {
+				(HELP + (state.interactions.autocomplete.choices.len().min(6) as f32) * 28.0 + 8.0)
+					.clamp(HELP, 260.0)
+			} else {
+				HELP
+			}
 		} else if flat {
 			(HEADING + (rows.clamp(1, 6) as f32) * ROW + 10.0 + footer_height).min(420.0)
 		} else {
@@ -465,6 +599,11 @@ impl Menu {
 					egui::StrokeKind::Inside,
 				);
 				if self.active.is_some() {
+					let help_rect = egui::Rect::from_min_max(
+						rect.min,
+						egui::pos2(rect.right(), rect.top() + HELP),
+					);
+					let _ = help_rect;
 					let mut body = ui.new_child(
 						egui::UiBuilder::new()
 							.max_rect(rect.shrink2(egui::vec2(14.0, 0.0)))
@@ -473,6 +612,111 @@ impl Menu {
 					body.set_clip_rect(rect.shrink(1.0));
 					body.spacing_mut().item_spacing.x = 8.0;
 					self.help(&mut body, state, channel);
+					if self.autocomplete_open {
+						let list_rect = egui::Rect::from_min_max(
+							egui::pos2(rect.left() + 8.0, rect.top() + HELP),
+							rect.max - egui::vec2(8.0, 8.0),
+						);
+						let mut list = ui.new_child(egui::UiBuilder::new().max_rect(list_rect));
+						list.set_clip_rect(list_rect);
+						let count = state.interactions.autocomplete.choices.len();
+						if count > 0 {
+							let current = self
+								.autocomplete_selected
+								.unwrap_or(state.interactions.autocomplete.selected)
+								.min(count - 1);
+							let delta = std::mem::replace(&mut self.autocomplete_move, 0);
+							if delta != 0 {
+								self.follow = true;
+							}
+							self.autocomplete_selected =
+								Some((current as i32 + delta).clamp(0, count as i32 - 1) as usize);
+						}
+						let mut choice_index: Option<usize> = None;
+						let mut hover_index: Option<usize> = None;
+						egui::ScrollArea::vertical()
+							.id_salt("slash-autocomplete-choices")
+							.max_height(list_rect.height())
+							.auto_shrink([false, false])
+							.show(&mut list, |ui| {
+								for (choice_i, choice) in
+									state.interactions.autocomplete.choices.iter().enumerate()
+								{
+									let selected_row = choice_i
+										== self
+											.autocomplete_selected
+											.unwrap_or(state.interactions.autocomplete.selected);
+									let response = ui.add(egui::Button::new(
+										egui::RichText::new(&choice.name).size(14.0),
+									));
+									if selected_row {
+										ui.painter().rect_stroke(
+											response.rect,
+											6,
+											egui::Stroke::new(1.0, colors.border),
+											egui::StrokeKind::Inside,
+										);
+										if std::mem::take(&mut self.follow) {
+											response.scroll_to_me(None);
+										}
+									}
+									if response.hovered() {
+										hover_index = Some(choice_i);
+									}
+									if response.clicked() {
+										choice_index = Some(choice_i);
+									}
+								}
+							});
+						if let Some(hover) = hover_index {
+							self.autocomplete_selected = Some(hover);
+						}
+						if self.autocomplete_accept {
+							self.autocomplete_accept = false;
+							choice_index = Some(
+								self.autocomplete_selected
+									.unwrap_or(state.interactions.autocomplete.selected),
+							);
+						}
+						if let Some(choice_i) = choice_index
+							&& self.autocomplete_matches(state)
+							&& let Some(active) = self.active.as_mut()
+							&& let Some(choice) =
+								state.interactions.autocomplete.choices.get(choice_i)
+						{
+							let value = match &choice.value {
+								model::application_commands::Value::String(v) => v.clone(),
+								model::application_commands::Value::Integer(v) => v.to_string(),
+								model::application_commands::Value::Number(v) => v.to_string(),
+								model::application_commands::Value::Boolean(v) => v.to_string(),
+							};
+							let name = if let Some((_, _, option)) =
+								state.interactions.autocomplete.query.as_ref()
+							{
+								option.clone()
+							} else {
+								String::new()
+							};
+							if !name.is_empty() {
+								let accepted = value.clone();
+								if let Some((_, slot)) =
+									active.values.iter_mut().find(|(n, _)| n == &name)
+								{
+									*slot = value;
+								} else {
+									active.values.push((name.clone(), value));
+								}
+								// Close the list even when the value is unchanged, and
+								// sync the scheduling key so no immediate re-query reopens it.
+								self.autocomplete_clear = true;
+								self.autocomplete_due = None;
+								self.autocomplete_open = false;
+								self.autocomplete_selected = None;
+								self.autocomplete_key =
+									Some((active.id, active.path.clone(), name, accepted));
+							}
+						}
+					}
 					return;
 				}
 				if flat {
@@ -778,9 +1022,13 @@ impl Menu {
 					command.id == active.id
 						&& state.can_use_application_command(channel, command)
 						&& command.options_at(&active.path).is_ok_and(|options| {
-							!options
-								.iter()
-								.any(|option| option.kind == 11 && option.required)
+							!options.iter().any(|option| {
+								option.kind == 11
+									&& option.required
+									&& !active.values.iter().any(|(name, value)| {
+										name == &option.name && value.parse::<usize>().is_ok()
+									})
+							})
 						})
 				})
 		})
@@ -958,6 +1206,17 @@ impl Menu {
 						// or a required value still missing after a submission attempt.
 						let user_argument = option.kind == 6 && option.choices.is_empty();
 						// Free text offers member mentions after `@`, like Discord's string fields.
+						if option.kind == 11 {
+							let key = format!("{}:{}", active.key, option.name);
+							if let Some((_, selected)) = self.files.iter().find(|(k, _)| k == &key)
+							{
+								if selected.is_empty() {
+									value.clear();
+								} else {
+									*value = selected[0].0.to_string();
+								}
+							}
+						}
 						let picker = if user_argument {
 							Some(PickerTarget::Id)
 						} else if option.kind == 3 && option.choices.is_empty() {
@@ -1062,6 +1321,40 @@ impl Menu {
 								}
 								if response.has_focus() || response.hovered() {
 									self.focused_option = index;
+									if option.autocomplete && option.choices.is_empty() {
+										let key = (
+											active.id,
+											active.path.clone(),
+											option.name.clone(),
+											value.clone(),
+										);
+										if self.autocomplete_key.as_ref() != Some(&key) {
+											self.autocomplete_key = Some(key);
+											self.autocomplete_due = Some(
+												std::time::Instant::now()
+													+ std::time::Duration::from_millis(300),
+											);
+										}
+									}
+									if let Some(name) = ui.data_mut(|data| {
+										data.remove_temp::<String>(
+											id.with(("slash-attachment", option.name.clone())),
+										)
+									}) {
+										self.file_request =
+											Some(format!("{}:{}", active.key, name));
+									}
+									if let Some(name) =
+										ui.data_mut(|data| {
+											data.remove_temp::<String>(id.with((
+												"slash-attachment-remove",
+												option.name.clone(),
+											)))
+										}) {
+										let custom_id = format!("{}:{}", active.key, name);
+										self.files.retain(|(k, _)| k != &custom_id);
+										self.file_removal = Some(custom_id);
+									}
 								}
 							},
 						);
@@ -1075,6 +1368,14 @@ impl Menu {
 			self.dismissed = false;
 			self.focus_argument = false;
 			self.user_picker = UserPicker::default();
+			self.files.clear();
+			self.autocomplete_due = None;
+			self.autocomplete_open = false;
+			self.autocomplete_key = None;
+			self.autocomplete_clear = true;
+			self.autocomplete_accept = false;
+			self.autocomplete_move = 0;
+			self.autocomplete_selected = None;
 			member_query.clear();
 		}
 		member_query
@@ -1907,15 +2208,42 @@ fn argument(
 		})
 		.inner
 	} else if option.kind == 11 {
-		ui.add(
-			egui::Label::new(crate::i18n::translate(
-				"slash-commands-argument-unavailable",
-			))
-			.truncate(),
-		)
-		.on_hover_text(crate::i18n::translate(
-			"slash-commands-argument-attachment-arguments-are-not-supported-yet",
-		))
+		ui.horizontal(|ui| {
+			let response = ui.button(crate::i18n::translate(
+				"slash-commands-argument-choose-files",
+			));
+			if response.clicked() {
+				ui.ctx().data_mut(|data| {
+					data.insert_temp(
+						id.with(("slash-attachment", option.name.clone())),
+						option.name.clone(),
+					);
+				});
+			}
+			if value.parse::<usize>().is_ok() {
+				ui.label(value.as_str());
+			} else if !option.required {
+				ui.small(crate::i18n::translate(
+					"slash-commands-argument-file-optional",
+				));
+			}
+			if ui
+				.button("×")
+				.on_hover_text(crate::i18n::translate(
+					"slash-commands-argument-remove-file",
+				))
+				.clicked()
+			{
+				value.clear();
+				ui.ctx().data_mut(|data| {
+					data.insert_temp(
+						id.with(("slash-attachment-remove", option.name.clone())),
+						option.name.clone(),
+					);
+				});
+			}
+		})
+		.response
 	} else {
 		ui.add(
 			egui::TextEdit::singleline(value)
@@ -2007,6 +2335,9 @@ impl crate::MessagingUi {
 		};
 		match state.prepare_application_command(active.id, &active.path, &active.values) {
 			Ok(command) => {
+				// Preserve the submitting form's identity for the desktop uploader;
+				// the Menu reset below would otherwise lose it before dispatch.
+				self.slash_submitted_key = self.slash_commands.active_key();
 				commands.push(command);
 				self.clear_draft(state, channel);
 				self.slash_commands = Menu {
@@ -2027,6 +2358,54 @@ impl crate::MessagingUi {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn menu_key_frame_keeps_selection_keys_out_of_slash_commands() {
+		let pick = |name: &str| Pick {
+			id: None,
+			path: Vec::new(),
+			name: name.into(),
+			description: String::new(),
+			application: String::new(),
+			application_id: None,
+			icon: None,
+		};
+		let mut menu = Menu {
+			enabled: true,
+			query: Some(String::new()),
+			items: vec![pick("ask"), pick("help")],
+			..Default::default()
+		};
+		let key = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::NONE,
+		};
+		// Menu, Escape, ArrowDown, and Enter in one frame: the text menu owns the
+		// frame, so no command is selected and Escape is left for the menu.
+		let ctx = egui::Context::default();
+		let mut output = ctx.run_ui(
+			egui::RawInput {
+				events: vec![
+					key(egui::Key::Menu),
+					key(egui::Key::Escape),
+					key(egui::Key::ArrowDown),
+					key(egui::Key::Enter),
+				],
+				..Default::default()
+			},
+			|_| {
+				assert!(menu.keys(&ctx).is_none());
+				assert!(!menu.dismissed);
+				assert_eq!(menu.selected, 0);
+				assert!(ctx.input(|i| i.key_pressed(egui::Key::Escape)));
+				assert!(ctx.input(|i| i.key_pressed(egui::Key::Enter)));
+			},
+		);
+		output.textures_delta.clear();
+	}
 
 	#[test]
 	fn slash_user_search_picks_a_user_on_pointer_release() {
@@ -2273,6 +2652,7 @@ mod tests {
 			panic!("load the synthetic catalog");
 		};
 		let app = model::application_commands::Command {
+			raw: String::new(),
 			id: Id(987),
 			version: Id(1),
 			application_id: Id(986),
@@ -2305,6 +2685,7 @@ mod tests {
 			name: "user-info".into(),
 			path: vec![],
 			values: vec![],
+			key: 1,
 		});
 		let editor = egui::Id::unique(("slash-argument", channel, Id(987), "user"));
 		ctx.memory_mut(|memory| memory.request_focus(editor));
@@ -2421,6 +2802,7 @@ mod tests {
 		use model::application_commands::Command as Synthetic;
 		let command =
 			|id: u64, application: u64, app: &str, name: &str, description: &str| Synthetic {
+				raw: String::new(),
 				id: Id(id),
 				version: Id(1),
 				application_id: Id(application),
@@ -2626,6 +3008,7 @@ mod tests {
 			state.permissions.replace(permissions).unwrap();
 			assert!(state.can_request_application_commands(channel));
 			let app = model::application_commands::Command {
+				raw: String::new(),
 				id: Id(987),
 				version: Id(1),
 				application_id: Id(986),
@@ -2782,6 +3165,7 @@ mod tests {
 				path: Vec::new(),
 				values: vec![("text".into(), "keep me".into())],
 				name: "missing".into(),
+				key: 1,
 			});
 			assert!(view.send_application_command(&mut state, channel, &mut commands));
 			assert_eq!(
@@ -2804,6 +3188,7 @@ mod tests {
 				name: "ask".into(),
 				path: vec![],
 				values: vec![],
+				key: 1,
 			});
 			for _ in 0..3 {
 				frame(&mut view, &mut state, None);

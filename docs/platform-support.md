@@ -314,7 +314,7 @@ loading and synthetic checks do not establish live Discord challenge acceptance.
 
 ## Persistent tray icon and close behavior (October 2, 2026)
 
-Serein keeps its native tray/menu-bar icon while running, independently of the
+On Windows and Linux, Serein keeps its tray icon while running, independently of the
 on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
@@ -355,7 +355,16 @@ logic, with a 50 ms repaint request while a call is active. No audio device open
 merely to update the icon. Windows shell behavior remains unverified in this macOS
 repair session; synthetic update-state tests do not prove native shell behavior.
 
-macOS retains its 18-point template Serein menu-bar mark and Show/Quit actions.
+On macOS, turning off “Keep Serein in the menu bar” removes the status item
+immediately, including during calls. Turning it back on restores the icon and
+its menu. Closing the window keeps Serein running in either case. Click its
+Dock icon to reopen the window or use Command-Q to quit.
+
+To check on macOS, run `cargo run --locked --features demo -- --demo --demo-settings=general`.
+Turn the switch off, close the window, and reopen it from the Dock. Verify the
+icon stays absent throughout, then turn the switch on and check that exactly
+one icon appears.
+
 Linux uses ksni StatusNotifierItem with Show, Minimize and Quit. A StatusNotifier
 host is required. Packaged runs advertise a symbolic icon that GNOME and Plasma
 recolor for the panel; unpackaged or pixmap-only trays tint the fallback pixmap
@@ -475,7 +484,12 @@ OpenH264. Flatpak needs compatible plugins/GPU access inside its runtime; no ext
 permission or host socket access is added. Native Linux validation remains pending.
 
 Niri portal capture normalizes frame timestamps at arrival before frame-rate filtering,
-including on Niri 26.04 where presentation timestamps remain constant. This preserves
+including on Niri 26.04 where presentation timestamps remain constant. Niri 26.04's
+portal-gnome screencast also offers only DMA-BUF (BGRA or BGRx) with a mandatory modifier
+and a variable framerate, so the capture pipeline offers no fixed framerate upstream,
+tries the detected GPU's importer first, and falls back to an OpenGL-import software mode
+for DMA-BUF-only streams; using `xdg-desktop-portal-wlr` as the backend is the known
+workaround until native capture against that producer is verified. This preserves
 the existing VA-API/NVENC/OpenH264 selection and bounded buffers. Other desktops and
 native X11 retain their existing timestamp handling. The offline `linux_screen --niri-timestamps` regression is synthetic; native capture and Discord delivery remain
 unverified. See [the screen-sharing checks](voice.md) for build/run commands.

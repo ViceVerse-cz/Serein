@@ -322,6 +322,7 @@ impl ServerMenu {
 		state: &mut State,
 		guild: Id,
 		title: &str,
+		title_size: f32,
 		on_banner: bool,
 	) -> egui::Response {
 		ui.push_id(("server-menu", guild), |ui| {
@@ -352,7 +353,7 @@ impl ServerMenu {
 				egui::Button::new(()).frame(false),
 			);
 			egui::ContainerAtom::new((
-				design::semibold(ui, title, 15.0).color(name_color),
+				design::semibold(ui, title, title_size).color(name_color),
 				egui::Atom::paint(egui::Vec2::splat(14.0), |ui, args| {
 					icons::paint(ui.painter(), icons::Icon::ChevronDown, args.rect, muted);
 				}),
@@ -692,6 +693,7 @@ mod tests {
 					state,
 					Id(10),
 					"A long synthetic server name for the narrow sidebar",
+					15.0,
 					false,
 				));
 				menu.show(

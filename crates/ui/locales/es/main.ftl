@@ -114,6 +114,7 @@ channel-pill-forum = Foro
 channel-pill-post = Publicación
 channel-pill-message = mensaje
 reload-history = Recargar historial
+jump-to-first-message = Ir al primer mensaje
 in-a-call = en una llamada
 members-description = Todos los que tengan acceso a esta conversación.
 choose-conversation-people = Elija una conversación para ver a su gente.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Cuenta de bot verificada
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Autor del webhook
+owner-badge-server = Propietario del servidor
+owner-badge-group-dm = Propietario del grupo
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -2440,6 +2443,8 @@ screen-live-stream-settings = Ajustes de la transmisión
 screen-live-apply = Aplicar
 # Context: show
 screen-show-share-your-screen = Comparte tu pantalla
+# Context: show
+screen-show-previous-screen-share-is-still-closing = La compartición de pantalla anterior todavía se está cerrando.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Aún no hay pantallas ni ventanas disponibles.
 
@@ -3761,6 +3766,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Los argumentos adjuntos aún no son compatibles.
+slash-commands-argument-choose-files = Elegir archivos
+slash-commands-argument-file-optional = Opcional
+slash-commands-argument-remove-file = Quitar archivo
+timeline-message-actions-apps = Aplicaciones
+user-menu-contents-apps = Aplicaciones
+slash-commands-argument-choose-file = Elige un archivo para adjuntar.
 # Context: argument
 slash-commands-argument-choose = Elegir…
 # Context: argument

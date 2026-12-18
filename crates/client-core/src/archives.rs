@@ -296,6 +296,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		}
 	}
 	fn message(id: u64, channel: Id) -> model::Message {
@@ -587,6 +588,7 @@ mod tests {
 								kind: model::Patch::Absent,
 								message_count: model::Patch::Absent,
 								tags: model::Patch::Absent,
+								owner: model::Patch::Absent,
 							},
 						}
 					} else {

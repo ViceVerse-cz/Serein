@@ -92,18 +92,17 @@ pub fn show(
 		})
 		.show(ui, |ui| {
 			ui.spacing_mut().item_spacing = egui::vec2(16.0, 4.0);
+			// Like a confirmed compact row, uploads start under the time column.
+			let mut media_origin = None;
 			ui.horizontal_top(|ui| {
 				if irc {
 					// Match a compact timeline row: a time-wide slot, the author, then the body.
 					let body_spacing = ui.spacing().item_spacing.x;
 					let line = ui.text_style_height(&egui::TextStyle::Body);
 					ui.spacing_mut().item_spacing.x = 8.0;
-					let time = ui.painter().layout_no_wrap(
-						"00:00".into(),
-						egui::FontId::proportional(12.0),
-						colors.muted,
-					);
-					ui.allocate_exact_size(egui::vec2(time.size().x, line), egui::Sense::hover());
+					let column = crate::timeline::compact_time_column(ui, colors.muted);
+					ui.allocate_exact_size(egui::vec2(column, line), egui::Sense::hover());
+					let media_left = ui.next_widget_position().x;
 					let width = crate::timeline::compact_author_width(ui.available_width());
 					crate::timeline::compact_header(
 						ui,
@@ -128,6 +127,10 @@ pub fn show(
 							);
 						},
 					);
+					media_origin = Some(egui::pos2(
+						media_left,
+						ui.min_rect().bottom() + ui.spacing().item_spacing.y,
+					));
 					ui.spacing_mut().item_spacing.x = body_spacing;
 				} else if compact {
 					ui.allocate_exact_size(
@@ -180,7 +183,19 @@ pub fn show(
 					} else if pending.delivery == Delivery::Ambiguous {
 						ui.horizontal_wrapped(header);
 					}
-					if !pending.content.is_empty() {
+					let linked = crate::embeds::linked_sticker(&pending.content);
+					if let Some(emoji) = crate::embeds::linked_emoji(&pending.content) {
+						ui.scope(|ui| {
+							ui.set_opacity(if sending { 0.55 } else { 1.0 });
+							avatars.show_media(
+								ui,
+								&emoji,
+								egui::Vec2::splat(attachments::EMOJI_DISPLAY_EDGE),
+								state.demo,
+								crate::avatars::Surface::Inline,
+							);
+						});
+					} else if !pending.content.is_empty() && linked.is_none() {
 						ui.scope(|ui| {
 							ui.set_opacity(if rejected { 1.0 } else { 0.55 });
 							// Pending gray (or failure red) so confirmation visibly replaces the row.
@@ -236,10 +251,18 @@ pub fn show(
 						.response
 						.on_hover_text(status);
 					}
-					if let Some(sticker) = &pending.sticker {
+					let parent = ui;
+					let mut below = crate::timeline::compact_media(parent, media_origin);
+					let ui = match below.as_mut() {
+						Some(column) => column,
+						None => &mut *parent,
+					};
+					if let Some(sticker) = pending.sticker.as_ref().or(linked.as_ref()) {
 						ui.scope(|ui| {
 							ui.set_opacity(if sending { 0.55 } else { 1.0 });
-							let edge = ui.available_width().min(160.0);
+							let edge = ui
+								.available_width()
+								.min(crate::attachments::STICKER_DISPLAY_EDGE);
 							avatars.sticker_image(ui, sticker, egui::Vec2::splat(edge), state.demo);
 						});
 					}
@@ -295,6 +318,7 @@ pub fn show(
 						});
 					}
 					crate::timeline::fill_header_line(ui, compact, text_line);
+					crate::timeline::finish_compact_media(parent, below);
 				});
 			});
 		});

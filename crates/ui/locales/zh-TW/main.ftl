@@ -114,6 +114,7 @@ channel-pill-forum = 論壇
 channel-pill-post = 貼文
 channel-pill-message = 訊息
 reload-history = 重新載入紀錄
+jump-to-first-message = 跳到第一則訊息
 in-a-call = 通話中
 members-description = 所有能進入這個對話的人。
 choose-conversation-people = 選擇一個對話以檢視其中成員。
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = 已認證的機器人帳號
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Webhook 作者
+owner-badge-server = 伺服器擁有者
+owner-badge-group-dm = 群組私訊擁有者
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -2462,6 +2465,8 @@ screen-live-stream-settings = 直播設定
 screen-live-apply = 套用
 # Context: show
 screen-show-share-your-screen = 分享你的畫面
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 上一個畫面分享仍在關閉中。
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = 還沒有可用的螢幕或視窗。
 
@@ -3783,6 +3788,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 還不支援附件參數。
+slash-commands-argument-choose-files = 選擇檔案
+slash-commands-argument-file-optional = 可選
+slash-commands-argument-remove-file = 移除檔案
+timeline-message-actions-apps = 應用程式
+user-menu-contents-apps = 應用程式
+slash-commands-argument-choose-file = 請選擇要附加的檔案。
 # Context: argument
 slash-commands-argument-choose = 選擇…
 # Context: argument

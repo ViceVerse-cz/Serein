@@ -635,6 +635,7 @@ mod tests {
 						position: 0,
 						recipients: Vec::new(),
 						recipient_ids: Vec::new(),
+						owner_id: None,
 						permission_overwrites: None,
 						message_count: None,
 						is_message_request: false,

@@ -1036,6 +1036,7 @@ impl State {
 									Some(tags) => Patch::Value(tags.clone()),
 									None => Patch::Null,
 								},
+								owner: Patch::Absent,
 							}),
 						});
 					}
@@ -1217,6 +1218,7 @@ impl State {
 							kind: Patch::Absent,
 							message_count: Patch::Absent,
 							tags: Patch::Absent,
+							owner: Patch::Absent,
 						}),
 					});
 					for (shift_id, shift_pos) in shifts {
@@ -1235,6 +1237,7 @@ impl State {
 								kind: Patch::Absent,
 								message_count: Patch::Absent,
 								tags: Patch::Absent,
+								owner: Patch::Absent,
 							}),
 						});
 					}
@@ -1326,6 +1329,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..State::default()
 		};
@@ -1552,6 +1556,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		};
 		state.channels.push(thread.clone());
 		let details = PostDetails {
@@ -1703,6 +1708,7 @@ mod tests {
 					kind: Patch::Value(11),
 					message_count: Patch::Absent,
 					tags: Patch::Value(applied(&[11, 12]).unwrap()),
+					owner: Patch::Absent,
 				},
 			},
 		});
@@ -1801,6 +1807,7 @@ mod tests {
 					kind: Patch::Value(11),
 					message_count: Patch::Absent,
 					tags: Patch::Absent,
+					owner: Patch::Absent,
 				},
 			},
 		});
@@ -1864,6 +1871,7 @@ mod tests {
 				kind: Patch::Absent,
 				message_count: Patch::Absent,
 				tags: Patch::Absent,
+				owner: Patch::Absent,
 			}),
 		});
 		thread.name = "Requested".into();
@@ -1913,6 +1921,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}),
 				permissions: None,
 			}),
@@ -1953,6 +1962,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}),
 				permissions: None,
 			}),
@@ -2083,6 +2093,7 @@ mod tests {
 				kind: Patch::Absent,
 				message_count: Patch::Absent,
 				tags: Patch::Absent,
+				owner: Patch::Absent,
 			}));
 			finish(&mut state, pending, Ok(Outcome::Deleted));
 			assert!(state.channel(Id(3)).is_none());

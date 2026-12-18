@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Gönderi
 channel-pill-message = mesaj
 reload-history = Geçmişi yeniden yükle
+jump-to-first-message = İlk mesaja git
 in-a-call = Bir çağrıda
 members-description = Bu görüşmeye erişimi olan herkes.
 choose-conversation-people = Kişilerini görmek için bir sohbet seçin.
@@ -197,6 +198,8 @@ account-badge-bot-description = Bot hesabı
 account-badge-webhook = web kancası
 # Context: name
 account-badge-webhook-description = Web kancası yazarı
+owner-badge-server = Sunucu Sahibi
+owner-badge-group-dm = Grup DM Sahibi
 
 account-badge-verified-bot-description = Doğrulanmış bot hesabı
 
@@ -2441,6 +2444,8 @@ screen-live-stream-settings = Yayın Ayarları
 screen-live-apply = Uygula
 # Context: show
 screen-show-share-your-screen = Ekranınızı paylaşın
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Önceki ekran paylaşımı hâlâ kapatılıyor.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Henüz herhangi bir ekran veya pencere mevcut değil.
 
@@ -3759,6 +3764,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Ek bağımsız değişkenleri henüz desteklenmiyor.
+slash-commands-argument-choose-files = Dosyaları seç
+slash-commands-argument-file-optional = İsteğe bağlı
+slash-commands-argument-remove-file = Dosyayı kaldır
+timeline-message-actions-apps = Uygulamalar
+user-menu-contents-apps = Uygulamalar
+slash-commands-argument-choose-file = Eklemek için bir dosya seç.
 # Context: argument
 slash-commands-argument-choose = Seçmek…
 # Context: argument

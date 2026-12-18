@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Beitrag
 channel-pill-message = Nachricht
 reload-history = Verlauf neu laden
+jump-to-first-message = Zur ersten Nachricht springen
 in-a-call = In einem Anruf
 members-description = Alle, die auf diesen Chat zugreifen können.
 choose-conversation-people = Wähle einen Chat, um die Teilnehmerliste zu sehen.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Verifiziertes Bot-Konto
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Webhook-Autor
+owner-badge-server = Serverinhaber
+owner-badge-group-dm = Inhaber des Gruppenchats
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -2440,6 +2443,8 @@ screen-live-stream-settings = Stream-Einstellungen
 screen-live-apply = Anwenden
 # Context: show
 screen-show-share-your-screen = Bildschirm übertragen
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Die vorherige Bildschirmfreigabe wird noch beendet.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Es sind noch keine Bildschirme oder Fenster verfügbar.
 
@@ -3759,6 +3764,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Anhangsargumente werden noch nicht unterstützt.
+slash-commands-argument-choose-files = Dateien auswählen
+slash-commands-argument-file-optional = Optional
+slash-commands-argument-remove-file = Datei entfernen
+timeline-message-actions-apps = Apps
+user-menu-contents-apps = Apps
+slash-commands-argument-choose-file = Wähle eine Datei zum Anhängen.
 # Context: argument
 slash-commands-argument-choose = Wählen…
 # Context: argument

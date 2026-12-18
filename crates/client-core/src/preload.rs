@@ -22,6 +22,9 @@ const ATTEMPTS: usize = 64;
 const ATTEMPT_AGE: Duration = Duration::from_secs(5 * 60);
 /// Longer than the REST timeout: an in-flight marker this old lost its result to a session change.
 const LOST: Duration = Duration::from_secs(30);
+/// Failed profile preloads cool down (profiles Intent only),
+/// so one failing participant cannot starve later tile artwork.
+const FAILED_COOLDOWN: Duration = Duration::from_secs(60);
 /// Preload request ids carry this bit, so they never equal a click's own request id.
 const REQUEST_BIT: u64 = 1 << 63;
 
@@ -33,6 +36,8 @@ pub(crate) fn is_preload(request: u64) -> bool {
 pub struct Intent<K> {
 	hovered: Option<(K, Instant)>,
 	in_flight: Option<InFlight<K>>,
+	/// Last failure per target; gates re-admission while cooling down.
+	failed: VecDeque<(K, Instant)>,
 	/// A click took over this preload: `(preload request, the click's own request)`.
 	adopted: Option<(u64, u64)>,
 	sent: VecDeque<Instant>,
@@ -53,6 +58,7 @@ impl<K> Default for Intent<K> {
 			hovered: None,
 			in_flight: None,
 			adopted: None,
+			failed: VecDeque::new(),
 			sent: VecDeque::new(),
 			attempts: VecDeque::new(),
 			next: 0,
@@ -93,9 +99,49 @@ impl<K: Copy + PartialEq> Intent<K> {
 			.checked_sub(now.saturating_duration_since(since))
 			.filter(|left| !left.is_zero())
 	}
+	/// Time until the earliest failed target's cooldown expires, so the UI can wake
+	/// and let the deferred automatic retry run without input.
+	fn failed_remaining(&self, now: Instant) -> Option<Duration> {
+		self.failed
+			.iter()
+			.filter_map(|(_, at)| {
+				let elapsed = now.saturating_duration_since(*at);
+				(elapsed < FAILED_COOLDOWN).then(|| FAILED_COOLDOWN - elapsed)
+			})
+			.min()
+	}
+	fn failed_remaining_for(&self, target: K, now: Instant) -> Option<Duration> {
+		self.failed
+			.iter()
+			.filter_map(|(known, at)| {
+				(*known == target).then(|| {
+					let elapsed = now.saturating_duration_since(*at);
+					(elapsed < FAILED_COOLDOWN).then(|| FAILED_COOLDOWN - elapsed)
+				})?
+			})
+			.min()
+	}
+	/// Time until the oldest sent request leaves the rolling minute cap, when full.
+	fn cap_remaining(&self, now: Instant) -> Option<Duration> {
+		if self.sent.len() < PER_MINUTE {
+			return None;
+		}
+		let oldest = *self.sent.front()?;
+		let expires = oldest + Duration::from_secs(60);
+		(expires > now).then(|| expires - now)
+	}
 	/// One request id for `target` at `version`, unless one is in flight, the per-minute cap is
 	/// reached, or this exact version was already requested.
 	fn admit(&mut self, target: K, version: Option<Id>, now: Instant) -> Option<u64> {
+		self.admit_inner(target, version, now, false)
+	}
+	fn admit_inner(
+		&mut self,
+		target: K,
+		version: Option<Id>,
+		now: Instant,
+		cooldown: bool,
+	) -> Option<u64> {
 		if self
 			.in_flight
 			.as_ref()
@@ -110,11 +156,17 @@ impl<K: Copy + PartialEq> Intent<K> {
 		{
 			self.sent.pop_front();
 		}
+		self.failed
+			.retain(|(_, at)| now.saturating_duration_since(*at) < FAILED_COOLDOWN);
 		if self.sent.len() >= PER_MINUTE
 			|| self.attempts.iter().any(|(known, known_version, at)| {
 				(*known, *known_version) == (target, version)
 					&& now.saturating_duration_since(*at) < ATTEMPT_AGE
-			}) {
+			})
+			|| (cooldown
+				&& self.failed.iter().any(|(known, at)| {
+					*known == target && now.saturating_duration_since(*at) < FAILED_COOLDOWN
+				})) {
 			return None;
 		}
 		self.attempts.retain(|(known, ..)| *known != target);
@@ -154,12 +206,14 @@ impl<K: Copy + PartialEq> Intent<K> {
 	/// Forgets that `target` was requested, so a later rest may load it again.
 	pub(crate) fn forget(&mut self, target: K) {
 		self.attempts.retain(|(known, ..)| *known != target);
+		self.failed.retain(|(known, _)| *known != target);
 	}
 	fn interrupt(&mut self) {
 		self.hovered = None;
 		self.in_flight = None;
 		self.adopted = None;
 		self.attempts.clear();
+		self.failed.clear();
 	}
 	/// Marks an in-flight result outdated when its target changes, or any result for `None`.
 	pub(crate) fn touch(&mut self, target: Option<K>) {
@@ -170,12 +224,19 @@ impl<K: Copy + PartialEq> Intent<K> {
 		}
 	}
 	/// Routes a preload's result. A failed target is forgotten so a later rest may try again.
-	pub(crate) fn arrived(&mut self, request: u64, ok: bool) -> Arrival {
+	pub(crate) fn arrived(&mut self, request: u64, ok: bool, now: Instant) -> Arrival {
 		let flight = self.in_flight.take_if(|flight| flight.request == request);
 		if let Some(flight) = &flight
 			&& !ok
 		{
+			// Cool down: one in-flight slot serves every participant, so an instant
+			// retry here would starve the rest of the sweep.
 			self.attempts.retain(|(known, ..)| *known != flight.target);
+			self.failed.retain(|(known, _)| *known != flight.target);
+			if self.failed.len() == ATTEMPTS {
+				self.failed.pop_front();
+			}
+			self.failed.push_back((flight.target, now));
 		}
 		match self.adopted {
 			Some((preload, own)) if preload == request => {
@@ -265,14 +326,20 @@ impl State {
 			.preload
 			.profiles
 			.intent(hovered, pressed, PROFILE_DWELL, now)?;
-		self.prefetch_profile(target, now)
+		self.prefetch_profile(target, now, false)
 	}
 	/// Fetches `user`'s global profile into the recent cache, without dwell or the open slot,
-	/// for a card that shows them while another profile is open.
+	/// for a card that shows them while another profile is open. Automatic callers wait out
+	/// a failed target's cooldown so one failing participant cannot starve the rest.
 	pub fn preload_docked_profile(&mut self, user: Id, now: Instant) -> Option<Command> {
-		self.prefetch_profile((user, None), now)
+		self.prefetch_profile((user, None), now, true)
 	}
-	fn prefetch_profile(&mut self, target: (Id, Option<Id>), now: Instant) -> Option<Command> {
+	fn prefetch_profile(
+		&mut self,
+		target: (Id, Option<Id>),
+		now: Instant,
+		cooldown: bool,
+	) -> Option<Command> {
 		let (user, guild) = target;
 		if !self.can_preload()
 			|| user.0 == 0
@@ -286,19 +353,40 @@ impl State {
 			return None;
 		}
 		// Profiles carry no version: a person is preloaded again only once their attempt expires.
-		let request = self.preload.profiles.admit(target, None, now)?;
+		let request = self
+			.preload
+			.profiles
+			.admit_inner(target, None, now, cooldown)?;
 		Some(Command::Prefetch(Box::new(
 			self.profile_command(user, guild, request),
 		)))
 	}
-	/// How long until a resting pointer becomes intent, so the UI can wake without input.
+	/// How long until a resting pointer becomes intent or a failed profile cools down,
+	/// so the UI can wake without input.
 	pub fn preload_wake(&self, now: Instant) -> Option<Duration> {
 		let conversation = self
 			.preload
 			.conversations
 			.remaining(CONVERSATION_DWELL, now);
-		let profile = self.preload.profiles.remaining(PROFILE_DWELL, now);
+		let profile = self
+			.preload
+			.profiles
+			.remaining(PROFILE_DWELL, now)
+			.into_iter()
+			.chain(self.preload.profiles.failed_remaining(now))
+			.chain(self.preload.profiles.cap_remaining(now))
+			.min();
 		conversation.into_iter().chain(profile).min()
+	}
+	/// Time until an automatic docked/tile profile preload may retry, including a
+	/// cooled-down target or a full minute cap.
+	pub fn docked_profile_wake(&self, user: Id, now: Instant) -> Option<Duration> {
+		self.preload
+			.profiles
+			.failed_remaining_for((user, None), now)
+			.into_iter()
+			.chain(self.preload.profiles.cap_remaining(now))
+			.min()
 	}
 	fn can_preload(&self) -> bool {
 		!self.demo && self.auth == AuthState::Authenticated && self.gateway_connected
@@ -398,6 +486,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				})
 				.collect(),
 			..State::default()
@@ -608,6 +697,83 @@ mod tests {
 		}
 		apply(&mut state, fresh);
 		assert!(state.timeline.get(Id(9051)).is_some());
+	}
+
+	/// Failed profile preload cools down; the next participant still loads.
+	#[test]
+	fn failed_profile_preload_cools_down_without_blocking_others() {
+		let now = Instant::now();
+		let mut state = state();
+		state.demo = false;
+		state.auth = crate::auth::AuthState::Authenticated;
+		state.gateway_connected = true;
+		let first = state
+			.preload_docked_profile(Id(2), now)
+			.expect("first preload");
+		let crate::Command::Prefetch(inner) = &first else {
+			panic!("prefetch")
+		};
+		let crate::Command::Profile { request, .. } = inner.as_ref() else {
+			panic!("profile")
+		};
+		let request = *request;
+		apply(
+			&mut state,
+			crate::Event::Profile {
+				user: Id(2),
+				guild: None,
+				request,
+				result: Err(crate::auth::Failure::Forbidden),
+			},
+		);
+		assert!(
+			state.preload_docked_profile(Id(2), now).is_none(),
+			"failed target cools down"
+		);
+		assert!(
+			state.docked_profile_wake(Id(2), now).is_some(),
+			"cooldown schedules a wake"
+		);
+		assert!(
+			state.preload_wake(now).is_some(),
+			"preload wake includes cooldown expiry"
+		);
+		assert!(
+			state.preload_docked_profile(Id(3), now).is_some(),
+			"next participant still loads"
+		);
+	}
+
+	/// A full minute cap schedules a wake for the next admission, even with no
+	/// failure or pointer dwell.
+	#[test]
+	fn profile_minute_cap_schedules_a_wake() {
+		let now = Instant::now();
+		let mut state = state();
+		state.demo = false;
+		state.auth = crate::auth::AuthState::Authenticated;
+		state.gateway_connected = true;
+		for user in 2..=13 {
+			let Some(crate::Command::Prefetch(inner)) = state.preload_docked_profile(Id(user), now)
+			else {
+				panic!("profile request for {user}");
+			};
+			let crate::Command::Profile { request, .. } = inner.as_ref() else {
+				panic!("profile");
+			};
+			apply(
+				&mut state,
+				crate::Event::Profile {
+					user: Id(user),
+					guild: None,
+					request: *request,
+					result: Err(crate::auth::Failure::Forbidden),
+				},
+			);
+		}
+		assert!(state.preload_docked_profile(Id(14), now).is_none());
+		assert!(state.docked_profile_wake(Id(14), now).is_some());
+		assert!(state.preload_wake(now).is_some());
 	}
 
 	#[test]

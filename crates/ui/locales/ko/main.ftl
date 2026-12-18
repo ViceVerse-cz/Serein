@@ -114,6 +114,7 @@ channel-pill-forum = 포럼
 channel-pill-post = 게시물
 channel-pill-message = 메시지
 reload-history = 기록 새로고침
+jump-to-first-message = 첫 메시지로 이동
 in-a-call = 통화 중
 members-description = 이 대화에 접근할 수 있는 모든 사람입니다.
 choose-conversation-people = 참여자를 보려면 대화를 선택하세요.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = 인증된 봇 계정
 account-badge-webhook = 웹후크
 # Context: name
 account-badge-webhook-description = 웹후크 작성자
+owner-badge-server = 서버 소유자
+owner-badge-group-dm = 그룹 DM 소유자
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -2413,6 +2416,8 @@ screen-live-stream-settings = 스트림 설정
 screen-live-apply = 적용
 # Context: show
 screen-show-share-your-screen = 화면 공유하기
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 이전 화면 공유가 아직 종료되는 중입니다.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = 아직 사용 가능한 화면이나 창이 없습니다.
 
@@ -3713,6 +3718,12 @@ settings-image-cache-days = { $count }일
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 첨부 파일 인수는 아직 지원하지 않습니다.
+slash-commands-argument-choose-files = 파일 선택
+slash-commands-argument-file-optional = 선택 사항
+slash-commands-argument-remove-file = 파일 제거
+timeline-message-actions-apps = 앱
+user-menu-contents-apps = 앱
+slash-commands-argument-choose-file = 첨부할 파일을 선택하세요.
 # Context: argument
 slash-commands-argument-choose = 선택…
 # Context: argument

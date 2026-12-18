@@ -412,6 +412,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..State::default()
 		}
@@ -430,6 +431,7 @@ mod tests {
 			kind: Patch::Absent,
 			message_count: Patch::Absent,
 			tags: Patch::Absent,
+			owner: Patch::Absent,
 		}
 	}
 	fn finish(state: &mut State, command: Command, result: Result<Option<ChannelPatch>, Failure>) {

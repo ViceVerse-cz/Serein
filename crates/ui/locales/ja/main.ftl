@@ -110,6 +110,7 @@ channel-pill-forum = フォーラム
 channel-pill-post = 投稿
 channel-pill-message = メッセージ
 reload-history = 履歴のリロード
+jump-to-first-message = 最初のメッセージへ移動
 in-a-call = 通話中
 members-description = この会話にアクセスできる全員。
 choose-conversation-people = 会話を選択すると、その会話に参加している人が表示されます。
@@ -193,6 +194,8 @@ account-badge-bot-description = ボットアカウント
 account-badge-webhook = ウェブフック
 # Context: name
 account-badge-webhook-description = Webhook 作成者
+owner-badge-server = サーバー所有者
+owner-badge-group-dm = グループDMの所有者
 
 account-badge-verified-bot-description = 認証済みボットアカウント
 
@@ -2368,6 +2371,8 @@ screen-live-stream-settings = 配信設定
 screen-live-apply = 適用
 # Context: show
 screen-show-share-your-screen = 画面を共有する
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 前の画面共有はまだ終了処理中です。
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = まだ利用できるスクリーンやウィンドウはありません。
 
@@ -3651,6 +3656,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 添付ファイルの引数はまだサポートされていません。
+slash-commands-argument-choose-files = ファイルを選択
+slash-commands-argument-file-optional = 任意
+slash-commands-argument-remove-file = ファイルを削除
+timeline-message-actions-apps = アプリ
+user-menu-contents-apps = アプリ
+slash-commands-argument-choose-file = 添付するファイルを選択してください。
 # Context: argument
 slash-commands-argument-choose = 選ぶ…
 # Context: argument

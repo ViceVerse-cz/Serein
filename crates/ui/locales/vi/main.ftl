@@ -114,6 +114,7 @@ channel-pill-forum = diễn đàn
 channel-pill-post = bài đăng
 channel-pill-message = tin nhắn
 reload-history = Tải lại lịch sử
+jump-to-first-message = Chuyển đến tin nhắn đầu tiên
 in-a-call = Trong một cuộc gọi
 members-description = Mọi người có quyền truy cập vào cuộc trò chuyện này.
 choose-conversation-people = Chọn một cuộc trò chuyện để xem mọi người.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Tài khoản bot đã được xác min
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = tác giả webhook
+owner-badge-server = Chủ sở hữu máy chủ
+owner-badge-group-dm = Chủ sở hữu nhóm DM
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -2507,6 +2510,8 @@ screen-live-stream-settings = Cài đặt buổi phát
 screen-live-apply = Áp dụng
 # Context: show
 screen-show-share-your-screen = Chia sẻ màn hình của bạn
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Chia sẻ màn hình trước đó vẫn đang đóng.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Chưa có màn hình hoặc cửa sổ nào.
 
@@ -3820,6 +3825,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Đối số đính kèm chưa được hỗ trợ.
+slash-commands-argument-choose-files = Chọn tệp
+slash-commands-argument-file-optional = Tùy chọn
+slash-commands-argument-remove-file = Xóa tệp
+timeline-message-actions-apps = Ứng dụng
+user-menu-contents-apps = Ứng dụng
+slash-commands-argument-choose-file = Chọn tệp để đính kèm.
 # Context: argument
 slash-commands-argument-choose = Chọn…
 # Context: argument

@@ -207,9 +207,14 @@ impl Video {
 			VideoCommand::Stop => self.stop(),
 			VideoCommand::Play(attachment) => {
 				self.stop();
-				if let Err(error) =
-					self.start(attachment, player.origin, player.volume, runtime, ctx, demo)
-				{
+				if let Err(error) = self.start(
+					*attachment,
+					player.origin,
+					player.volume,
+					runtime,
+					ctx,
+					demo,
+				) {
 					player.state = VideoState::Failed(error);
 				}
 			}
