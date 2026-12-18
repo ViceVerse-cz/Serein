@@ -34,6 +34,10 @@ pub struct State {
 	/// a hide the compositor refused; an unverified one keeps the window counted hidden.
 	park_sequence: u64,
 	park_failed: bool,
+	/// A park issued by Close whose outcome has not been consumed yet. While it is
+	/// unresolved the window may still be on screen, so a repeat Close is cancelled
+	/// and deferred rather than inferred as a logout.
+	park_pending: bool,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
 }
@@ -74,6 +78,7 @@ impl Default for State {
 			parks_in_reach: false,
 			park_sequence: 0,
 			park_failed: false,
+			park_pending: false,
 			focused: true,
 		}
 		.with_compositor(platform::compositor::Hider::detect())
@@ -110,6 +115,7 @@ impl State {
 		self.tray_minimized = false;
 		self.park_failed = false;
 		self.park_sequence = 0;
+		self.park_pending = false;
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
 			compositor.show();
@@ -130,6 +136,7 @@ impl State {
 			let (left_taskbar, sequence) = compositor.minimize();
 			self.park_sequence = sequence;
 			self.park_failed = false;
+			self.park_pending = sequence != 0;
 			self.tray_minimized = left_taskbar;
 			self.hidden = left_taskbar;
 			ctx.request_repaint();
@@ -171,7 +178,8 @@ impl State {
 	) {
 		// Raw focus: a hidden window runs logic passes only, which leave the ui input as it was.
 		let focused = ctx.input(|input| input.raw.focused);
-		let regained = focused && !std::mem::replace(&mut self.focused, focused);
+		let was_focused = std::mem::replace(&mut self.focused, focused);
+		let regained = focused && !was_focused;
 		// A Show requested outside tray state (single-instance activation, a notification)
 		// supersedes a park still in flight: the window is coming back, and its discarded
 		// outcome must not leave the tray calling it hidden.
@@ -185,6 +193,7 @@ impl State {
 			self.tray_minimized = false;
 			self.park_failed = false;
 			self.park_sequence = 0;
+			self.park_pending = false;
 		}
 		if regained && self.hidden && self.parks_in_reach {
 			// The user switched to the workspace the window was parked on, or summoned its
@@ -194,6 +203,7 @@ impl State {
 			self.hidden = false;
 			self.tray_minimized = false;
 			self.park_failed = false;
+			self.park_pending = false;
 			if let Some(compositor) = &self.compositor {
 				compositor.restore_tiling();
 			}
@@ -201,15 +211,23 @@ impl State {
 		// A park confirmed still-visible leaves the window on screen: count it visible again
 		// and let the next Close exit instead of retrying a refused hide. An unverified park
 		// may already be hidden, so it keeps the hidden classification.
-		if self.hidden
-			&& let Some(platform::compositor::HideResult::StillVisible) = self
+		if self.hidden && self.park_pending {
+			match self
 				.compositor
 				.as_ref()
 				.and_then(|compositor| compositor.take_hide_result(self.park_sequence))
-		{
-			self.hidden = false;
-			self.tray_minimized = false;
-			self.park_failed = true;
+			{
+				Some(platform::compositor::HideResult::StillVisible) => {
+					self.hidden = false;
+					self.tray_minimized = false;
+					self.park_failed = true;
+					self.park_pending = false;
+				}
+				Some(_) => {
+					self.park_pending = false;
+				}
+				None => {}
+			}
 		}
 		let was_hidden = self.hidden;
 		if self.hidden && !tray_available {
@@ -267,6 +285,20 @@ impl State {
 		if !close {
 			return;
 		}
+		// A Close while its park is still unresolved comes from the still-visible window,
+		// not from a logout: cancel and defer it until the park settles. The session-ending
+		// path above already handled a real logout.
+		if close && self.park_pending && !ending {
+			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+			ctx.input_mut(|input| {
+				let viewport = input.raw.viewport_id;
+				if let Some(info) = input.raw.viewports.get_mut(&viewport) {
+					info.events
+						.retain(|event| *event != egui::ViewportEvent::Close);
+				}
+			});
+			return;
+		}
 		let unseen = was_hidden || native_visible == Some(false);
 		// Wayland cannot confirm a minimize, so a compositor known to drop it would keep the
 		// close cancelled forever with the window still on screen.
@@ -279,6 +311,7 @@ impl State {
 			if let Some(compositor) = usable(&self.compositor) {
 				self.hidden = true;
 				self.park_sequence = compositor.hide();
+				self.park_pending = self.park_sequence != 0;
 			} else {
 				self.hide_pending = true;
 				self.hide_wait = 0;
@@ -408,6 +441,49 @@ mod tests {
 			let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, None));
 			assert_eq!(state.system_close(), !regained);
 			assert_eq!(state.hidden, !regained);
+		}
+	}
+
+	/// Regression: State::default starts focused=true; a focus-loss pass must still store
+	/// false so the next focus-gain pass counts as regained (the parked-window restore
+	/// branch depends on the transition).
+	#[test]
+	fn focus_regain_after_default_state_clears_hidden() {
+		use super::{State, egui};
+		for (first, second, regained) in [
+			(false, true, true),
+			(true, true, false),
+			(false, false, false),
+		] {
+			let ctx = egui::Context::default();
+			let mut state = State {
+				compositor: None,
+				hidden: true,
+				parks_in_reach: true,
+				..State::default()
+			};
+			assert!(state.focused, "default starts focused");
+			let pass = |focused: bool| {
+				let mut input = egui::RawInput {
+					focused,
+					..Default::default()
+				};
+				input
+					.viewports
+					.get_mut(&egui::ViewportId::ROOT)
+					.unwrap()
+					.events
+					.push(egui::ViewportEvent::Close);
+				let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, None));
+			};
+			pass(first);
+			pass(second);
+			assert_eq!(state.hidden, !regained, "first={first} second={second}");
+			assert_eq!(
+				state.system_close(),
+				!regained,
+				"first={first} second={second}"
+			);
 		}
 	}
 

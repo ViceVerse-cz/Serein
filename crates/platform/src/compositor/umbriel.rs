@@ -6,7 +6,7 @@
 //! window is showing there.
 
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -71,7 +71,7 @@ impl Umbriel {
 						.join(format!("umbriel-{}.sock", display.to_string_lossy())),
 				)
 			})?;
-		if socket.as_os_str().len() > 100 || !socket.exists() {
+		if socket.as_os_str().len() >= 108 || !socket.exists() {
 			return None;
 		}
 		let pending = Arc::new(Pending::default());
@@ -82,7 +82,7 @@ impl Umbriel {
 		let spawned = std::thread::Builder::new()
 			.name("umbriel-hider".into())
 			.spawn(move || {
-				let mut floated: HashSet<String> = HashSet::new();
+				let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
 				while let Some((sequence, request)) = worker_pending.take() {
 					match request {
 						Request::Hide => {
@@ -99,11 +99,10 @@ impl Umbriel {
 									}
 								}
 							};
-							// A newer request superseded this hide while it ran; its outcome
-							// belongs to a window state that no longer exists.
-							if worker_pending.current() == sequence {
-								*worker_outcome.lock().unwrap() = Some((sequence, result));
-							}
+							// Publish only while still newest, atomically with respect to
+							// queuing: a newer request first means this outcome belongs to a
+							// window state that no longer exists.
+							worker_pending.publish_if_current(sequence, &worker_outcome, result);
 						}
 						Request::Show => {
 							if let Err(error) = restore(&socket, std::process::id(), &mut floated) {
@@ -189,6 +188,21 @@ impl Pending {
 		self.request.lock().unwrap().0
 	}
 
+	/// Publishes `result` for `sequence` iff it is still the newest queued sequence. The
+	/// check and the write happen under the slot lock, so a concurrent `set` cannot slip
+	/// between them and make `park_superseded` disagree with the published outcome.
+	fn publish_if_current(
+		&self,
+		sequence: u64,
+		outcome: &Mutex<Option<(u64, HideResult)>>,
+		result: HideResult,
+	) {
+		let slot = self.request.lock().unwrap();
+		if slot.0 == sequence {
+			*outcome.lock().unwrap() = Some((sequence, result));
+		}
+	}
+
 	/// Blocks until a request is queued, then takes the newest one queued so far.
 	fn take(&self) -> Option<(u64, Request)> {
 		let mut slot = self.request.lock().unwrap();
@@ -207,9 +221,12 @@ struct OwnWindow {
 	minimized: bool,
 	scratchpad: String,
 	visible: bool,
+	/// Layout-target box (x, y, w, h) from the listing, used to tell our parking float
+	/// from a float the user took over later.
+	geom: [i64; 4],
 }
 
-fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<HideResult> {
+fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Result<HideResult> {
 	let listed = windows(socket)?;
 	let own = own_windows(&listed, pid);
 	if own.is_empty() {
@@ -217,51 +234,38 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<HideRe
 	}
 	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
 	floated.retain(|id| own_ids.contains(id.as_str()));
+	// Repair a float stranded by an earlier park whose rollback listing failed: a later
+	// Close must not leave it floating just because minimized-then-visible changed shape.
+	// Only unminimized, still-our floats are retiled here; minimized ones keep ownership
+	// for restore, exactly as before.
+	for id in floated.keys().cloned().collect::<Vec<_>>() {
+		let Some(current) = own.iter().find(|window| window.id == id) else {
+			floated.remove(&id);
+			continue;
+		};
+		if current.floating
+			&& !current.minimized
+			&& current.scratchpad.is_empty()
+			&& owns_float(current, &floated)
+		{
+			let _ = act(
+				socket,
+				json!({ "cmd": "action", "action": "window-toggle-floating", "window": id }),
+			);
+			floated.remove(&id);
+		}
+	}
 	let mut just_floated: Vec<String> = Vec::new();
 	for window in &own {
 		if window.minimized || !window.scratchpad.is_empty() {
 			continue;
 		}
-		if window.floating && window.minimizable {
-			let _ = act(
-				socket,
-				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
-			);
-			continue;
-		}
-		if window.floating {
-			let _ = act(
-				socket,
-				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
-			);
-			continue;
-		}
-		// Tiled: float by id so it can minimize. On a stacking workspace this is rejected, but
-		// those windows already float and took the branches above.
-		if act(
-			socket,
-			json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
-		)
-		.is_ok()
-		{
-			floated.insert(window.id.clone());
-			just_floated.push(window.id.clone());
-			if let Err(error) = act(
-				socket,
-				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
-			) {
-				// Minimizing is known to have failed: tile again now, before any further
-				// fallible listing can strand the window as a float. If tiling back fails
-				// too, the floated record below keeps ownership for the rollback pass.
-				eprintln!("umbriel minimize after float failed: {error}");
-				if act(
-					socket,
-					json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
-				)
-				.is_ok()
-				{
-					floated.remove(&window.id);
-					just_floated.retain(|id| id != &window.id);
+		match float_then_minimize(socket, window, floated) {
+			Step::Minimized => {}
+			Step::Tiled => {}
+			Step::FloatedUnminimized => {
+				if floated.contains_key(&window.id) {
+					just_floated.push(window.id.clone());
 				}
 			}
 		}
@@ -284,7 +288,19 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<HideRe
 		}
 	}
 	// A Serein window already showing in a scratchpad cannot minimize there. Hiding the pad
-	// hides it too, but only when no other application's window is showing in that pad.
+	// hides it too, but only when no other application's window is showing in that pad, the
+	// listing is known complete, and the pad is showing on the output the toggle acts on
+	// (the pointer output; `outputs` reports it as the focused one). On another output the
+	// toggle would summon the pad there instead of hiding it.
+	let pad_output: Option<String> = listed
+		.iter()
+		.find(|entry| {
+			entry["pid"].as_i64() == Some(i64::from(pid))
+				&& entry["visible"].as_bool() == Some(true)
+		})
+		.and_then(|entry| entry["output"].as_str().map(str::to_owned));
+	let complete = listed.len() < LISTING_LIMIT;
+	let focused_output = focused_output(socket).ok().flatten();
 	let mut pads: Vec<String> = Vec::new();
 	for entry in &listed {
 		if entry["pid"].as_i64() == Some(i64::from(pid))
@@ -301,9 +317,11 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<HideRe
 				&& entry["scratchpad"].as_str() == Some(pad.as_str())
 				&& entry["visible"].as_bool() == Some(true)
 		});
-		// A listing cut at the limit may hide a foreign member past the cut; toggling
-		// would hide it too, so only toggle a listing known to be complete.
-		if !foreign_visible && listed.len() < LISTING_LIMIT {
+		let on_focused_output = match (&pad_output, &focused_output) {
+			(Some(pad_out), Some(focused)) => pad_out == focused,
+			_ => false,
+		};
+		if !foreign_visible && complete && on_focused_output {
 			let _ = act(
 				socket,
 				json!({ "cmd": "action", "action": "scratchpad-toggle", "scratchpad": pad }),
@@ -316,41 +334,94 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<HideRe
 	}
 }
 
-/// Whether any of this process's windows is on screen in a fresh listing.
+/// Whether `window` is still the float we created to park it: same id in the floated map
+/// and a geometry fingerprint matching the one recorded at float time. A window the user
+/// tiled and re-floated by hand has a different box and is no longer ours to retile; its
+/// record is stale and dropped by the caller.
+fn owns_float(window: &OwnWindow, floated: &HashMap<String, [i64; 4]>) -> bool {
+	floated
+		.get(&window.id)
+		.is_some_and(|recorded| *recorded == window.geom)
+}
+
+/// The output `scratchpad-toggle` would act on: Umbriel's preferred output, reported as
+/// the focused output in its `outputs` listing.
+fn focused_output(socket: &Path) -> Result<Option<String>> {
+	let outputs = request(socket, &json!({ "cmd": "outputs" }))?;
+	let items = outputs
+		.as_array()
+		.ok_or("malformed umbriel outputs reply")?;
+	for entry in items {
+		if entry["focused"].as_bool() == Some(true) {
+			return Ok(entry["name"].as_str().map(str::to_owned));
+		}
+	}
+	Ok(None)
+}
+
+/// Whether any of this process's windows is on screen in a fresh listing. Scans the full
+/// byte-bounded reply (not the action-limited subset): a listing cut at the byte cap
+/// cannot confirm hidden, so it reports `Unknown` instead of a false `Hidden`.
 fn any_visible(socket: &Path, pid: u32) -> Result<bool> {
-	let own = own_windows(&windows(socket)?, pid);
-	Ok(own.iter().any(|window| window.visible))
+	let reply = request(socket, &json!({ "cmd": "windows" }))?;
+	let items = reply.as_array().ok_or("malformed umbriel windows reply")?;
+	let truncated = items.len() >= LISTING_LIMIT;
+	for entry in items {
+		if entry["pid"].as_i64() == Some(i64::from(pid)) && entry["visible"].as_bool() == Some(true)
+		{
+			return Ok(true);
+		}
+	}
+	if truncated {
+		return Err("umbriel windows reply truncated; visibility unconfirmed".into());
+	}
+	Ok(false)
 }
 
 /// Tiles again windows floated only to park them. A window still out of sight keeps its
 /// floated record for the next restore; a window the user tiled meanwhile is left alone.
-fn retile_floated(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
+fn retile_floated(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Result<()> {
 	if floated.is_empty() {
 		return Ok(());
 	}
-	// Recheck each window immediately before toggling: the floated set proves *we* floated
-	// it to park, but only a fresh listing proves it is still that float, still visible,
-	// and not one the user re-floated or retiled by hand in the meantime.
-	let candidates: Vec<String> = floated.iter().cloned().collect();
+	// Recheck each window immediately before toggling: the record proves *we* floated it to
+	// park, and the fresh listing plus matching fingerprint proves it is still that float,
+	// still visible, and not one the user took over by hand in the meantime. One refusal
+	// (e.g. a stacking workspace) keeps its record and must not skip the other candidates.
+	let candidates: Vec<String> = floated.keys().cloned().collect();
+	let mut failure: Option<String> = None;
 	for id in &candidates {
 		let own = own_windows(&windows(socket)?, pid);
 		let Some(window) = own.iter().find(|window| &window.id == id) else {
 			floated.remove(id);
 			continue;
 		};
+		if !owns_float(window, floated) {
+			floated.remove(id);
+			continue;
+		}
 		if !window.floating || !window.visible {
 			continue;
 		}
-		act(
+		match act(
 			socket,
 			json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
-		)?;
-		floated.remove(id);
+		) {
+			Ok(()) => {
+				floated.remove(id);
+			}
+			Err(error) => {
+				failure.get_or_insert_with(|| error.to_string());
+			}
+		}
 	}
-	Ok(())
+	match failure {
+		Some(error) => Err(error.into()),
+		None => Ok(()),
+	}
 }
 
-fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
+fn restore(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Result<()> {
 	let own = own_windows(&windows(socket)?, pid);
 	if own.is_empty() {
 		return Err("umbriel reported no window for this process".into());
@@ -368,15 +439,19 @@ fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()>
 			continue;
 		}
 		// Focusing unminimizes and summons a pad; a window floated only to park tiles again,
-		// unless the user tiled or untiled it meanwhile.
-		if floated.contains(&window.id) {
+		// unless the user tiled or untiled it meanwhile. Ownership requires the same
+		// fingerprint as retile_floated: a float the user took over by hand is left alone,
+		// and a record for an already-tiled window is stale and dropped.
+		if floated.contains_key(&window.id) {
 			match windows(socket) {
 				Ok(listed) => {
-					let still_floating = listed.iter().any(|entry| {
-						entry["id"].as_str() == Some(window.id.as_str())
-							&& entry["floating"].as_bool() == Some(true)
+					let current = own_windows(&listed, pid)
+						.into_iter()
+						.find(|candidate| candidate.id == window.id);
+					let still_ours = current.as_ref().is_some_and(|candidate| {
+						candidate.floating && owns_float(candidate, &floated)
 					});
-					if still_floating {
+					if still_ours {
 						match act(
 							socket,
 							json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
@@ -416,6 +491,12 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 			minimized: flag("minimized"),
 			scratchpad: text("scratchpad"),
 			visible: flag("visible"),
+			geom: [
+				entry["x"].as_i64().unwrap_or(0),
+				entry["y"].as_i64().unwrap_or(0),
+				entry["w"].as_i64().unwrap_or(0),
+				entry["h"].as_i64().unwrap_or(0),
+			],
 		}
 	};
 	let parsed: Vec<(String, OwnWindow)> = listed
@@ -460,8 +541,190 @@ fn act(socket: &Path, action: Value) -> Result<()> {
 	request(socket, &action).map(drop)
 }
 
+/// Whether an action error is Umbriel's explicit refusal (`{"err": ...}`) rather than a
+/// transport or reply failure. Only a refusal proves the action did not happen.
+fn is_refusal(error: &dyn std::error::Error) -> bool {
+	error
+		.to_string()
+		.starts_with("umbriel refused the request:")
+}
+
+/// Outcome of a float-then-minimize step pair for one window.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+	/// Minimized.
+	Minimized,
+	/// Still tiled: the float was refused, or its reply was lost and a recheck confirms
+	/// the window never floated.
+	Tiled,
+	/// Floating but not minimized; ownership is kept for rollback / later restore.
+	FloatedUnminimized,
+}
+
+/// Floats (if needed) then minimizes one window by id, reconciling lost replies against a
+/// fresh listing instead of toggling blindly. `window` is the tiled listing entry, used
+/// for the floating branches too.
+fn float_then_minimize(
+	socket: &Path,
+	window: &OwnWindow,
+	floated: &mut HashMap<String, [i64; 4]>,
+) -> Step {
+	if window.floating {
+		match act(
+			socket,
+			json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
+		) {
+			Ok(()) => return Step::Minimized,
+			Err(error) if is_refusal(&*error) => return Step::FloatedUnminimized,
+			Err(_) => {}
+		}
+		// Lost reply: reconcile before deciding.
+		return reconcile_minimize(socket, window, floated);
+	}
+	match act(
+		socket,
+		json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+	) {
+		Ok(()) => {}
+		Err(error) if is_refusal(&*error) => return Step::Tiled,
+		Err(_) => {
+			// Lost reply: the float may have taken effect. Recheck before recording or toggling.
+			match find_own(socket, &window.id) {
+				Ok(Some(current)) if current.floating => {
+					floated.insert(window.id.clone(), current.geom);
+					return float_then_minimize_minimize_only(socket, &current, floated);
+				}
+				Ok(_) => return Step::Tiled,
+				Err(_) => return Step::FloatedUnminimized,
+			}
+		}
+	}
+	// Float confirmed by reply; record the fingerprint from a fresh listing if possible.
+	let fingerprint = find_own(socket, &window.id)
+		.ok()
+		.flatten()
+		.map(|current| current.geom)
+		.unwrap_or(window.geom);
+	floated.insert(window.id.clone(), fingerprint);
+	float_then_minimize_minimize_only(socket, window, floated)
+}
+
+fn float_then_minimize_minimize_only(
+	socket: &Path,
+	window: &OwnWindow,
+	floated: &mut HashMap<String, [i64; 4]>,
+) -> Step {
+	match act(
+		socket,
+		json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
+	) {
+		Ok(()) => Step::Minimized,
+		Err(error) if is_refusal(&*error) => {
+			// Known refusal: tile back now, before any further fallible step.
+			eprintln!("umbriel minimize after float refused: {error}");
+			if act(
+				socket,
+				json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+			)
+			.is_ok()
+			{
+				floated.remove(&window.id);
+				Step::Tiled
+			} else {
+				Step::FloatedUnminimized
+			}
+		}
+		Err(_) => reconcile_minimize(socket, window, floated),
+	}
+}
+
+/// After a lost minimize reply, ask the compositor what actually happened.
+fn reconcile_minimize(
+	socket: &Path,
+	window: &OwnWindow,
+	floated: &mut HashMap<String, [i64; 4]>,
+) -> Step {
+	match find_own(socket, &window.id) {
+		Ok(Some(current)) if current.minimized => {
+			if floated.contains_key(&window.id) {
+				// Keep ownership: restore must tile it again.
+			}
+			Step::Minimized
+		}
+		Ok(Some(current)) if current.floating => {
+			floated.entry(window.id.clone()).or_insert(current.geom);
+			Step::FloatedUnminimized
+		}
+		Ok(_) => Step::Tiled,
+		Err(_) => Step::FloatedUnminimized,
+	}
+}
+
+fn find_own(socket: &Path, id: &str) -> Result<Option<OwnWindow>> {
+	let listed = windows(socket)?;
+	let Some(entry) = listed.iter().find(|entry| entry["id"].as_str() == Some(id)) else {
+		return Ok(None);
+	};
+	let pid = entry["pid"].as_i64().unwrap_or(0);
+	Ok(own_windows(std::slice::from_ref(entry), pid as u32)
+		.into_iter()
+		.next()
+		.or_else(|| {
+			// Dialog roots are filtered by parent in own_windows; fall back to parsing the
+			// entry directly so a lost-reply reconcile still sees the window.
+			let text = |key: &str| entry[key].as_str().unwrap_or_default().to_owned();
+			let flag = |key: &str| entry[key].as_bool() == Some(true);
+			Some(OwnWindow {
+				id: text("id"),
+				floating: flag("floating"),
+				minimizable: flag("minimizable"),
+				minimized: flag("minimized"),
+				scratchpad: text("scratchpad"),
+				visible: flag("visible"),
+				geom: [
+					entry["x"].as_i64().unwrap_or(0),
+					entry["y"].as_i64().unwrap_or(0),
+					entry["w"].as_i64().unwrap_or(0),
+					entry["h"].as_i64().unwrap_or(0),
+				],
+			})
+		}))
+}
+
+fn connect(socket: &Path) -> Result<UnixStream> {
+	use std::io::ErrorKind;
+	use std::time::{Duration, Instant};
+	// A blocking connect can wait indefinitely on a full listen queue before any timeout is
+	// armed. Connect nonblocking with a deadline, retrying while the queue is full.
+	let stream = UnixStream::connect(socket);
+	match stream {
+		Ok(stream) => Ok(stream),
+		Err(error)
+			if error.kind() == ErrorKind::WouldBlock || error.kind() == ErrorKind::Interrupted =>
+		{
+			let deadline = Instant::now() + TIMEOUT;
+			let mut last = error;
+			while Instant::now() < deadline {
+				std::thread::sleep(Duration::from_millis(10));
+				match UnixStream::connect(socket) {
+					Ok(stream) => return Ok(stream),
+					Err(error)
+						if error.kind() == ErrorKind::WouldBlock
+							|| error.kind() == ErrorKind::Interrupted =>
+					{
+						last = error;
+					}
+					Err(error) => return Err(error.into()),
+				}
+			}
+			Err(Box::new(last))
+		}
+		Err(error) => Err(error.into()),
+	}
+}
+
 fn request(socket: &Path, request: &Value) -> Result<Value> {
-	let mut stream = UnixStream::connect(socket)?;
+	let mut stream = connect(socket)?;
 	stream.set_read_timeout(Some(TIMEOUT))?;
 	stream.set_write_timeout(Some(TIMEOUT))?;
 	stream.write_all(format!("{request}\n").as_bytes())?;
@@ -515,9 +778,10 @@ mod tests {
 		visible: bool,
 	) -> Value {
 		json!({
-			"id": id, "pid": pid, "parent": "", "floating": floating,
+			"id": id, "pid": pid, "parent": "", "floating": floating, "output": "DP-1",
 			"minimizable": minimizable, "minimized": minimized,
 			"scratchpad": pad, "visible": visible,
+			"x": 10, "y": 20, "w": 800, "h": 600,
 		})
 	}
 
@@ -535,18 +799,20 @@ mod tests {
 	#[test]
 	fn tiled_park_floats_then_minimizes_by_id() {
 		let ok = json!({ "ok": null });
+		let floated_win = own("w1", true, true, false, "", true);
 		let minimized = own("w1", true, true, true, "", false);
 		let (path, server) = serve(
 			"park-tiled",
 			vec![
 				json!({ "ok": [own("w1", false, false, false, "", true)] }),
 				ok.clone(),
+				json!({ "ok": [floated_win] }),
 				ok,
 				json!({ "ok": [minimized.clone()] }),
 				json!({ "ok": [minimized] }),
 			],
 		);
-		let mut floated = HashSet::new();
+		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
 		assert_eq!(park(&path, 42, &mut floated).unwrap(), HideResult::Hidden);
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
@@ -555,11 +821,11 @@ mod tests {
 			json!({ "cmd": "action", "action": "window-toggle-floating", "window": "w1" })
 		);
 		assert_eq!(
-			received[2],
+			received[3],
 			json!({ "cmd": "action", "action": "window-minimize", "window": "w1" })
 		);
 		assert!(
-			floated.contains("w1"),
+			floated.contains_key("w1"),
 			"restore must tile this window again"
 		);
 	}
@@ -577,7 +843,7 @@ mod tests {
 				json!({ "ok": [minimized] }),
 			],
 		);
-		let mut floated = HashSet::new();
+		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
 		assert_eq!(park(&path, 42, &mut floated).unwrap(), HideResult::Hidden);
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
@@ -600,7 +866,7 @@ mod tests {
 				json!({ "ok": [visible] }),
 			],
 		);
-		let mut floated = HashSet::new();
+		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
 		assert_eq!(
 			park(&path, 42, &mut floated).unwrap(),
 			HideResult::StillVisible
@@ -625,16 +891,17 @@ mod tests {
 			vec![
 				json!({ "ok": [shown.clone()] }),
 				json!({ "ok": [shown] }),
+				json!({ "ok": [{ "name": "DP-1", "focused": true }] }),
 				ok,
 				json!({ "ok": [hidden] }),
 			],
 		);
-		let mut floated = HashSet::new();
+		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
 		assert_eq!(park(&path, 42, &mut floated).unwrap(), HideResult::Hidden);
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
-			received[2],
+			received[3],
 			json!({ "cmd": "action", "action": "scratchpad-toggle", "scratchpad": "chat" })
 		);
 	}
@@ -648,10 +915,11 @@ mod tests {
 			vec![
 				json!({ "ok": [shown.clone(), foreign.clone()] }),
 				json!({ "ok": [shown.clone(), foreign.clone()] }),
+				json!({ "ok": [{ "name": "DP-1", "focused": true }] }),
 				json!({ "ok": [shown, foreign] }),
 			],
 		);
-		let mut floated = HashSet::new();
+		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
 		assert_eq!(
 			park(&path, 42, &mut floated).unwrap(),
 			HideResult::StillVisible
@@ -660,7 +928,7 @@ mod tests {
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
 			received.len(),
-			3,
+			4,
 			"the shared pad must not be toggled: {received:?}"
 		);
 	}
@@ -679,7 +947,8 @@ mod tests {
 				ok,
 			],
 		);
-		let mut floated = HashSet::from(["w1".to_owned()]);
+		let mut floated: HashMap<String, [i64; 4]> =
+			HashMap::from([("w1".to_owned(), [10, 20, 800, 600])]);
 		restore(&path, 42, &mut floated).unwrap();
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
@@ -712,7 +981,7 @@ mod tests {
 				ok,
 			],
 		);
-		let mut floated = HashSet::new();
+		let mut floated: HashMap<String, [i64; 4]> = HashMap::new();
 		assert!(restore(&path, 42, &mut floated).is_err());
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
