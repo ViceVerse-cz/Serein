@@ -155,6 +155,14 @@ Message delivery still depends on Serein's notification preferences, Discord
 status and channel settings. A local test notification accepted by Plasma does
 not verify delivery of incoming Discord messages.
 
+On Wayland, GNOME sends an `ActivationToken` signal with a notification click,
+directed to the connection that created the alert. Serein applies that token
+through `xdg-activation-v1` before waking the UI; this is the supported way to
+unminimize, raise and focus the existing window. X11 and other desktops use
+winit's normal window restore, with the compositor hides used for Hyprland,
+KWin, niri and Umbriel. The notification body and its “Open channel” button are
+the same `default` action, so both open the source conversation.
+
 ## Linux system appearance
 
 Appearance set to System reads the freedesktop Settings portal's color-scheme on

@@ -2835,6 +2835,7 @@ impl Desktop {
 			.winit_window()
 			.ok_or("Native window unavailable")?
 			.clone();
+		let window_activation = platform::activation::Activation::detect(&window);
 		// The window starts undecorated for either "hide decorations" or the custom title bar;
 		// the saved preferences, not the live window, say which of the two it was.
 		// The custom bar wins if a hand-edited file enables both.
@@ -2913,7 +2914,7 @@ impl Desktop {
 				let wake = cc.egui_ctx.clone();
 				platform::notifications::Notifications::new(
 					move || wake.request_repaint(),
-					tray_window.restorer(),
+					tray_window.notification_restorer(window.clone(), window_activation.clone()),
 				)
 			},
 			uploads: uploads::Uploads::default(),
@@ -7149,11 +7150,13 @@ impl eframe::App for Desktop {
 		if self.state.auth != AuthState::Authenticated && !self.state.demo {
 			self.notifications.clear();
 		}
-		if let Some(channel) = self.notifications.take_activation()
-			&& self.state.auth == AuthState::Authenticated
+		if self.state.auth == AuthState::Authenticated
+			&& let Some(channel) = self.notifications.take_activation()
 		{
 			self.tray_window.show(ctx);
-			if let Some(command) = self.state.select(channel) {
+			if let Some(channel) = channel
+				&& let Some(command) = self.state.select(channel)
+			{
 				self.command(command);
 			}
 		}

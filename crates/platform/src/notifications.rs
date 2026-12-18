@@ -14,20 +14,24 @@ struct NotificationHandle {
 	close: Box<dyn FnOnce()>,
 }
 
+/// Restores the window from the notification thread, applying the desktop's activation
+/// token when one was delivered with the click.
+type Restore = Arc<dyn Fn(Option<&str>) + Send + Sync>;
+
 #[derive(Clone)]
 struct Activation {
-	send: SyncSender<(u64, model::Id)>,
+	send: SyncSender<(u64, Option<model::Id>)>,
 	generation: u64,
 	channel: Option<model::Id>,
 	wake: Arc<dyn Fn() + Send + Sync>,
-	restore: Arc<dyn Fn() + Send + Sync>,
+	restore: Restore,
 }
 impl Activation {
-	fn clicked(&self) {
-		if let Some(channel) = self.channel
-			&& self.send.try_send((self.generation, channel)).is_ok()
-		{
-			(self.restore)();
+	/// `token` is the compositor activation token attached to the click, when the desktop
+	/// provides one. Generic alerts have no channel but still restore the window.
+	fn clicked(&self, token: Option<&str>) {
+		if self.send.try_send((self.generation, self.channel)).is_ok() {
+			(self.restore)(token);
 			(self.wake)();
 		}
 	}
@@ -93,21 +97,22 @@ struct Command {
 
 /// Created without OS calls or a thread. The worker starts only when the device setting is enabled.
 pub struct Notifications {
-	activated: Receiver<(u64, model::Id)>,
-	activation_send: SyncSender<(u64, model::Id)>,
+	activated: Receiver<(u64, Option<model::Id>)>,
+	activation_send: SyncSender<(u64, Option<model::Id>)>,
 	send: Option<SyncSender<Command>>,
 	generation: Arc<AtomicU64>,
 	status: Arc<AtomicU64>,
 	wake: Arc<dyn Fn() + Send + Sync>,
-	restore: Arc<dyn Fn() + Send + Sync>,
+	restore: Restore,
 }
 
 impl Notifications {
 	/// `restore` runs on the notification thread when a click needs the window shown; a hidden
-	/// window may receive no frames until then.
+	/// window may receive no frames until then. Its argument is the desktop's activation token,
+	/// which is what lets GNOME unminimize and focus the window on Wayland.
 	pub fn new(
 		wake: impl Fn() + Send + Sync + 'static,
-		restore: impl Fn() + Send + Sync + 'static,
+		restore: impl Fn(Option<&str>) + Send + Sync + 'static,
 	) -> Self {
 		let (activation_send, activated) = mpsc::sync_channel(QUEUE_ITEMS);
 		Self {
@@ -210,7 +215,9 @@ impl Notifications {
 	) -> bool {
 		self.message(Some(channel), title, body, image_path)
 	}
-	pub fn take_activation(&self) -> Option<model::Id> {
+	/// The channel of a click (if the alert had one) or `Some(None)` for a generic alert
+	/// that still asked to restore the window. `None` means no current click.
+	pub fn take_activation(&self) -> Option<Option<model::Id>> {
 		let current = self.generation.load(Ordering::Acquire);
 		self.activated.try_iter().find_map(|(generation, channel)| {
 			(current & 1 != 0 && current == generation).then_some(channel)
@@ -304,8 +311,8 @@ fn worker(
 	current: Arc<AtomicU64>,
 	status: Arc<AtomicU64>,
 	wake: Arc<dyn Fn() + Send + Sync>,
-	restore: Arc<dyn Fn() + Send + Sync>,
-	activated: SyncSender<(u64, model::Id)>,
+	restore: Restore,
+	activated: SyncSender<(u64, Option<model::Id>)>,
 ) {
 	let mut generation = 0;
 	let mut outcome = Status::Disabled;
@@ -486,7 +493,7 @@ fn show(alert: &Alert, activation: Activation) -> Result<NotificationHandle, ()>
 					.await
 					.is_ok_and(|response| response.is_default_action())
 				{
-					activation.clicked();
+					activation.clicked(None);
 				}
 			})),
 			close: Box::new(move || {
@@ -494,7 +501,21 @@ fn show(alert: &Alert, activation: Activation) -> Result<NotificationHandle, ()>
 			}),
 		})
 	}
-	#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+	#[cfg(target_os = "linux")]
+	{
+		let shown = zbus::block_on(linux::show(alert)).map_err(|_| ())?;
+		let close_connection = shown.connection.clone();
+		let id = shown.id;
+		Ok(NotificationHandle {
+			response: Some(Box::pin(async move {
+				if let Some(token) = linux::wait(shown).await {
+					activation.clicked(token.as_deref());
+				}
+			})),
+			close: Box::new(move || linux::close(&close_connection, id)),
+		})
+	}
+	#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
 	{
 		let handle = Arc::new(notification(alert).show().map_err(|_| ())?);
 		let response_handle = Arc::clone(&handle);
@@ -503,7 +524,7 @@ fn show(alert: &Alert, activation: Activation) -> Result<NotificationHandle, ()>
 				response_handle
 					.wait_for_action_async(|response| {
 						if response.is_default_action() {
-							activation.clicked();
+							activation.clicked(None);
 						}
 					})
 					.await;
@@ -522,7 +543,7 @@ fn show(alert: &Alert, activation: Activation) -> Result<NotificationHandle, ()>
 			.title(&alert.title)
 			.text1(&alert.body)
 			.on_activated(move |_| {
-				activation.clicked();
+				activation.clicked(None);
 				Ok(())
 			})
 			.sound(None);
@@ -539,7 +560,11 @@ fn show(alert: &Alert, activation: Activation) -> Result<NotificationHandle, ()>
 	}
 }
 
-#[cfg(any(not(target_os = "windows"), test))]
+#[cfg(any(
+	test,
+	target_os = "macos",
+	all(unix, not(any(target_os = "linux", target_os = "macos")))
+))]
 fn notification(alert: &Alert) -> notify_rust::Notification {
 	let mut notification = notify_rust::Notification::new();
 	notification
@@ -564,6 +589,136 @@ fn notification(alert: &Alert) -> notify_rust::Notification {
 	notification
 }
 
+/// Linux sends and listens on one connection. GNOME directs `ActivationToken`,
+/// `ActionInvoked` and `NotificationClosed` to the connection that called `Notify`, so a
+/// separate listener connection would never receive the token or the click.
+#[cfg(target_os = "linux")]
+mod linux {
+	use futures_util::TryStreamExt as _;
+	use std::{collections::HashMap, path::Path};
+	use zbus::{MatchRule, message::Type, zvariant::Value};
+
+	pub(super) const DESKTOP_ENTRY: &str = "cz.viceverse.serein";
+	const INTERFACE: &str = "org.freedesktop.Notifications";
+	const PATH: &str = "/org/freedesktop/Notifications";
+	const TIMEOUT: i32 = 5_000;
+
+	pub(super) struct Shown {
+		pub(super) connection: zbus::Connection,
+		pub(super) stream: zbus::MessageStream,
+		pub(super) id: u32,
+	}
+
+	pub(super) fn hints(alert: &super::Alert) -> HashMap<&'static str, Value<'_>> {
+		let mut hints = HashMap::new();
+		hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
+		hints.insert("suppress-sound", Value::from(true));
+		if let Some(path) = &alert.image_path
+			&& Path::new(path.as_ref()).is_file()
+		{
+			hints.insert("image-path", Value::from(path.as_ref()));
+		}
+		hints
+	}
+
+	pub(super) async fn show(alert: &super::Alert) -> zbus::Result<Shown> {
+		let connection = zbus::Connection::session().await?;
+		let dbus = zbus::fdo::DBusProxy::new(&connection).await?;
+		for member in ["ActionInvoked", "ActivationToken", "NotificationClosed"] {
+			let rule = MatchRule::builder()
+				.msg_type(Type::Signal)
+				.interface(INTERFACE)?
+				.member(member)?
+				.build();
+			dbus.add_match_rule(rule).await?;
+		}
+		// Activate the receiver before Notify so a broadcast server's signal cannot arrive
+		// before the stream exists. GNOME's directed signals do not need a match rule.
+		let stream = zbus::MessageStream::from(&connection);
+		let id: u32 = connection
+			.call_method(
+				Some(INTERFACE),
+				PATH,
+				Some(INTERFACE),
+				"Notify",
+				&(
+					"Serein",
+					0u32,
+					"",
+					alert.title.as_ref(),
+					alert.body.as_ref(),
+					vec!["default".to_owned(), "Open channel".to_owned()],
+					hints(alert),
+					TIMEOUT,
+				),
+			)
+			.await?
+			.body()
+			.deserialize()?;
+		Ok(Shown {
+			connection,
+			stream,
+			id,
+		})
+	}
+
+	pub(super) fn close(connection: &zbus::Connection, id: u32) {
+		let _ = zbus::block_on(async {
+			connection
+				.call_method(
+					Some(INTERFACE),
+					PATH,
+					Some(INTERFACE),
+					"CloseNotification",
+					&(id,),
+				)
+				.await
+		});
+	}
+
+	/// `Some(token)` when the default action was invoked; `None` when the alert closed or
+	/// another action fired. GNOME sends `ActivationToken` immediately before the action on
+	/// this same connection, so the token is available when the click is handled.
+	pub(super) async fn wait(shown: Shown) -> Option<Option<String>> {
+		let Shown {
+			connection: _connection,
+			mut stream,
+			id,
+		} = shown;
+		let mut token = None;
+		while let Ok(Some(message)) = stream.try_next().await {
+			let header = message.header();
+			let member = header.member().map(|member| member.as_str());
+			match member {
+				Some("ActivationToken") => {
+					if let Ok((nid, value)) = message.body().deserialize::<(u32, String)>()
+						&& nid == id
+					{
+						token = Some(value);
+					}
+				}
+				Some("ActionInvoked") => {
+					if let Ok((nid, action)) = message.body().deserialize::<(u32, String)>()
+						&& nid == id
+						&& action == "default"
+					{
+						return Some(token);
+					}
+				}
+				Some("NotificationClosed") => {
+					if let Ok((nid, _)) = message.body().deserialize::<(u32, u32)>()
+						&& nid == id
+					{
+						return None;
+					}
+				}
+				_ => {}
+			}
+		}
+		None
+	}
+}
+
 fn close(outstanding: &mut Option<NotificationHandle>) {
 	#[cfg(not(target_os = "windows"))]
 	if let Some(handle) = outstanding.take() {
@@ -581,7 +736,14 @@ fn close(outstanding: &mut Option<NotificationHandle>) {
 /// Synthetic handoff check: never sends an OS notification or starts a worker.
 #[cfg(debug_assertions)]
 pub fn debug_activation_check(channel: model::Id) -> model::Id {
-	let mut notifications = Notifications::new(|| {}, || {});
+	let restored = Arc::new(std::sync::Mutex::new(Vec::new()));
+	let recorded = Arc::clone(&restored);
+	let mut notifications = Notifications::new(
+		|| {},
+		move |token: Option<&str>| {
+			recorded.lock().unwrap().push(token.map(str::to_owned));
+		},
+	);
 	notifications.generation.store(1, Ordering::Release);
 	let click = Activation {
 		send: notifications.activation_send.clone(),
@@ -590,15 +752,27 @@ pub fn debug_activation_check(channel: model::Id) -> model::Id {
 		wake: Arc::clone(&notifications.wake),
 		restore: Arc::clone(&notifications.restore),
 	};
-	click.clicked();
+	click.clicked(Some("debug-token"));
 	let selected = notifications
 		.take_activation()
+		.flatten()
 		.expect("click retains its channel");
 	assert_eq!(selected, channel);
-	click.clicked();
+	assert_eq!(
+		restored.lock().unwrap().as_slice(),
+		&[Some("debug-token".to_owned())]
+	);
+	// A generic alert has no channel but must still restore the window.
+	let anonymous = Activation {
+		channel: None,
+		..click.clone()
+	};
+	anonymous.clicked(None);
+	assert_eq!(notifications.take_activation(), Some(None));
+	click.clicked(None);
 	notifications.dismiss();
 	assert_eq!(notifications.take_activation(), None);
-	click.clicked();
+	click.clicked(None);
 	notifications.clear();
 	assert_eq!(notifications.take_activation(), None);
 	selected
@@ -607,6 +781,119 @@ pub fn debug_activation_check(channel: model::Id) -> model::Id {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[cfg(debug_assertions)]
+	#[test]
+	fn activation_click_restores_generic_alerts_and_keeps_the_token() {
+		assert_eq!(debug_activation_check(model::Id(22)), model::Id(22));
+	}
+
+	/// GNOME directs the token and action to the Notify sender. This keeps the listener on
+	/// that one connection and verifies the token reaches the click before the action.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn linux_listener_reads_directed_token_before_the_default_action() {
+		use std::{
+			io::{BufRead, BufReader},
+			process::{Command, Stdio},
+		};
+
+		struct Bus(std::process::Child);
+		impl Drop for Bus {
+			fn drop(&mut self) {
+				let _ = self.0.kill();
+				let _ = self.0.wait();
+			}
+		}
+
+		let Ok(mut child) = Command::new("dbus-daemon")
+			.args(["--session", "--nofork", "--print-address=1"])
+			.stdout(Stdio::piped())
+			.stderr(Stdio::null())
+			.spawn()
+		else {
+			eprintln!("skipping: dbus-daemon is unavailable");
+			return;
+		};
+		let mut address = String::new();
+		if BufReader::new(child.stdout.take().expect("piped stdout"))
+			.read_line(&mut address)
+			.is_err()
+		{
+			let _ = child.kill();
+			let _ = child.wait();
+			eprintln!("skipping: dbus-daemon did not print an address");
+			return;
+		}
+		let _bus = Bus(child);
+		let address = address.trim();
+
+		zbus::block_on(async {
+			let emitter = zbus::connection::Builder::address(address)
+				.unwrap()
+				.build()
+				.await
+				.unwrap();
+			let sender = zbus::connection::Builder::address(address)
+				.unwrap()
+				.build()
+				.await
+				.unwrap();
+			let name = sender.unique_name().unwrap().to_string();
+			let stream = zbus::MessageStream::from(&sender);
+			emitter
+				.emit_signal(
+					Some(name.as_str()),
+					"/org/freedesktop/Notifications",
+					"org.freedesktop.Notifications",
+					"ActivationToken",
+					&(7u32, "tok"),
+				)
+				.await
+				.unwrap();
+			emitter
+				.emit_signal(
+					Some(name.as_str()),
+					"/org/freedesktop/Notifications",
+					"org.freedesktop.Notifications",
+					"ActionInvoked",
+					&(7u32, "default"),
+				)
+				.await
+				.unwrap();
+			let shown = linux::Shown {
+				connection: sender,
+				stream,
+				id: 7,
+			};
+			assert_eq!(linux::wait(shown).await, Some(Some("tok".to_owned())));
+
+			let sender = zbus::connection::Builder::address(address)
+				.unwrap()
+				.build()
+				.await
+				.unwrap();
+			let name = sender.unique_name().unwrap().to_string();
+			let stream = zbus::MessageStream::from(&sender);
+			emitter
+				.emit_signal(
+					Some(name.as_str()),
+					"/org/freedesktop/Notifications",
+					"org.freedesktop.Notifications",
+					"NotificationClosed",
+					&(8u32, 2u32),
+				)
+				.await
+				.unwrap();
+			let shown = linux::Shown {
+				connection: sender,
+				stream,
+				id: 8,
+			};
+			assert_eq!(linux::wait(shown).await, None);
+		});
+	}
+
 	#[cfg(target_os = "linux")]
 	#[test]
 	fn linux_alert_identity_matches_packaged_launcher() {
@@ -615,21 +902,20 @@ mod tests {
 			.lines()
 			.find_map(|line| line.strip_prefix("StartupWMClass="))
 			.expect("packaged launcher has an application ID");
-		let alert = notification(&Alert {
-			title: "Notification test".into(),
-			body: GENERIC_BODY.into(),
-			image_path: None,
-		});
-		assert!(
-			alert
-				.hints
-				.contains(&notify_rust::Hint::DesktopEntry(app_id.into()))
-		);
+		assert_eq!(app_id, linux::DESKTOP_ENTRY);
 		assert!(
 			desktop
 				.lines()
 				.any(|line| line == "X-GNOME-UsesNotifications=true")
 		);
+		let alert = Alert {
+			title: "Notification test".into(),
+			body: GENERIC_BODY.into(),
+			image_path: None,
+		};
+		let hints = linux::hints(&alert);
+		assert!(hints.contains_key("desktop-entry"));
+		assert!(hints.contains_key("suppress-sound"));
 	}
 	#[cfg(target_os = "windows")]
 	#[test]
@@ -674,7 +960,7 @@ mod tests {
 		});
 		assert_eq!(alert.summary, "Serein");
 		assert_eq!(alert.body, "You have a new message.");
-		let mut notifications = Notifications::new(|| {}, || {});
+		let mut notifications = Notifications::new(|| {}, |_| {});
 		assert_eq!(notifications.status(), Status::Disabled);
 		assert!(notifications.send.is_none());
 		assert!(!notifications.notify());
@@ -719,7 +1005,7 @@ mod tests {
 		assert_eq!(notifications.status(), Status::Disabled);
 
 		{
-			let mut notifications = Notifications::new(|| {}, || {});
+			let mut notifications = Notifications::new(|| {}, |_| {});
 			let (send, receive) = mpsc::sync_channel(QUEUE_ITEMS);
 			notifications.send = Some(send);
 			notifications.generation.store(1, Ordering::Release);

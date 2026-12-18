@@ -98,6 +98,30 @@ impl State {
 			}
 		}
 	}
+	/// Restores the window for a notification click. `token` is the desktop's activation
+	/// token; GNOME's Wayland compositor needs it to unminimize and focus the surface,
+	/// where winit's own visibility, minimize and focus calls are no-ops.
+	pub fn notification_restorer(
+		&self,
+		window: std::sync::Arc<winit::window::Window>,
+		activation: Option<platform::activation::Activation>,
+	) -> impl Fn(Option<&str>) + Send + Sync + 'static {
+		let compositor = self.compositor.clone();
+		move |token| {
+			if let Some(compositor) = &compositor {
+				compositor.show();
+			}
+			// X11, macOS and Windows use winit directly; Wayland ignores these calls.
+			if activation.is_none() {
+				window.set_visible(true);
+				window.set_minimized(false);
+				window.focus_window();
+			}
+			if let (Some(activation), Some(token)) = (&activation, token) {
+				activation.activate(token);
+			}
+		}
+	}
 	pub fn show(&mut self, ctx: &egui::Context) {
 		self.hidden = false;
 		self.tray_minimized = false;
