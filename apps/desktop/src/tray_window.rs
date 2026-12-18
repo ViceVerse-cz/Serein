@@ -463,21 +463,25 @@ mod tests {
 				..State::default()
 			};
 			assert!(state.focused, "default starts focused");
-			let mut pass = |focused: bool| {
+			let mut pass = |focused: bool, close: bool| {
 				let mut input = egui::RawInput {
 					focused,
 					..Default::default()
 				};
-				input
-					.viewports
-					.get_mut(&egui::ViewportId::ROOT)
-					.unwrap()
-					.events
-					.push(egui::ViewportEvent::Close);
+				if close {
+					input
+						.viewports
+						.get_mut(&egui::ViewportId::ROOT)
+						.unwrap()
+						.events
+						.push(egui::ViewportEvent::Close);
+				}
 				let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, None));
 			};
-			pass(first);
-			pass(second);
+			// No Close on the focus-loss pass: a Close there would itself be a system
+			// close and latch system_close before regain can clear hidden.
+			pass(first, false);
+			pass(second, true);
 			assert_eq!(state.hidden, !regained, "first={first} second={second}");
 			assert_eq!(
 				state.system_close(),

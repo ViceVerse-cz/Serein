@@ -238,6 +238,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 	// Close must not leave it floating just because minimized-then-visible changed shape.
 	// Only unminimized, still-our floats are retiled here; minimized ones keep ownership
 	// for restore, exactly as before.
+	let mut repaired = false;
 	for id in floated.keys().cloned().collect::<Vec<_>>() {
 		let Some(current) = own.iter().find(|window| window.id == id) else {
 			floated.remove(&id);
@@ -247,14 +248,23 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 			&& !current.minimized
 			&& current.scratchpad.is_empty()
 			&& owns_float(current, &floated)
-		{
-			let _ = act(
+			&& act(
 				socket,
 				json!({ "cmd": "action", "action": "window-toggle-floating", "window": id }),
-			);
+			)
+			.is_ok()
+		{
 			floated.remove(&id);
+			repaired = true;
 		}
 	}
+	// A successful repair tiles the window, so the minimize loop below must not act on the
+	// pre-repair listing (it would send only window-minimize at a now-tiled window).
+	let own = if repaired {
+		own_windows(&windows(socket)?, pid)
+	} else {
+		own
+	};
 	let mut just_floated: Vec<String> = Vec::new();
 	for window in &own {
 		if window.minimized || !window.scratchpad.is_empty() {
@@ -292,15 +302,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 	// listing is known complete, and the pad is showing on the output the toggle acts on
 	// (the pointer output; `outputs` reports it as the focused one). On another output the
 	// toggle would summon the pad there instead of hiding it.
-	let pad_output: Option<String> = listed
-		.iter()
-		.find(|entry| {
-			entry["pid"].as_i64() == Some(i64::from(pid))
-				&& entry["visible"].as_bool() == Some(true)
-		})
-		.and_then(|entry| entry["output"].as_str().map(str::to_owned));
 	let complete = listed.len() < LISTING_LIMIT;
-	let focused_output = focused_output(socket).ok().flatten();
 	let mut pads: Vec<String> = Vec::new();
 	for entry in &listed {
 		if entry["pid"].as_i64() == Some(i64::from(pid))
@@ -311,6 +313,23 @@ fn park(socket: &Path, pid: u32, floated: &mut HashMap<String, [i64; 4]>) -> Res
 			pads.push(pad.to_owned());
 		}
 	}
+	// Only ask which output the toggle would act on when a pad actually needs checking.
+	let pad_output: Option<String> = if pads.is_empty() {
+		None
+	} else {
+		listed
+			.iter()
+			.find(|entry| {
+				entry["pid"].as_i64() == Some(i64::from(pid))
+					&& entry["visible"].as_bool() == Some(true)
+			})
+			.and_then(|entry| entry["output"].as_str().map(str::to_owned))
+	};
+	let focused_output = if pads.is_empty() {
+		None
+	} else {
+		focused_output(socket).ok().flatten()
+	};
 	for pad in &pads {
 		let foreign_visible = listed.iter().any(|entry| {
 			entry["pid"].as_i64() != Some(i64::from(pid))
@@ -579,7 +598,7 @@ fn float_then_minimize(
 			Err(_) => {}
 		}
 		// Lost reply: reconcile before deciding.
-		return reconcile_minimize(socket, window, floated);
+		return reconcile_minimize(socket, window, floated, false);
 	}
 	match act(
 		socket,
@@ -634,25 +653,26 @@ fn float_then_minimize_minimize_only(
 				Step::FloatedUnminimized
 			}
 		}
-		Err(_) => reconcile_minimize(socket, window, floated),
+		Err(_) => reconcile_minimize(socket, window, floated, true),
 	}
 }
 
 /// After a lost minimize reply, ask the compositor what actually happened.
+/// `attempted_float` is true only when Serein itself issued the float toggle for this
+/// window; only then may a still-floating result become a parking record. A native
+/// (user-created) float whose minimize reply was lost stays the user's float.
 fn reconcile_minimize(
 	socket: &Path,
 	window: &OwnWindow,
 	floated: &mut HashMap<String, [i64; 4]>,
+	attempted_float: bool,
 ) -> Step {
 	match find_own(socket, &window.id) {
-		Ok(Some(current)) if current.minimized => {
-			if floated.contains_key(&window.id) {
-				// Keep ownership: restore must tile it again.
-			}
-			Step::Minimized
-		}
+		Ok(Some(current)) if current.minimized => Step::Minimized,
 		Ok(Some(current)) if current.floating => {
-			floated.entry(window.id.clone()).or_insert(current.geom);
+			if attempted_float {
+				floated.entry(window.id.clone()).or_insert(current.geom);
+			}
 			Step::FloatedUnminimized
 		}
 		Ok(_) => Step::Tiled,
