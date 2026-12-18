@@ -185,6 +185,7 @@ mod thumbhash;
 #[cfg(feature = "demo")]
 pub use polls::debug_poll_check;
 mod clean_links;
+mod member_nickname;
 mod moderation;
 mod outgoing;
 mod timeline;
@@ -453,6 +454,7 @@ pub struct MessagingUi {
 	pending_mention: Option<Id>,
 	contact_editor: contact_editor::ContactEditor,
 	moderation: moderation::Moderation,
+	member_nickname: member_nickname::MemberNickname,
 	profile_link: Option<String>,
 	/// The docked DM card's link awaiting confirmation, apart from the popout's.
 	dm_profile_link: Option<String>,
@@ -7776,6 +7778,11 @@ impl MessagingUi {
 					self.friend_removal = Some((state.generation, user));
 					None
 				}
+				user_menu::Action::ChangeNickname { guild, user } => {
+					self.profile.hide();
+					self.member_nickname.open(guild, user, state);
+					None
+				}
 				user_menu::Action::Moderate { guild, user, kind } => {
 					self.profile.hide();
 					self.moderation.open(guild, user, kind, state);
@@ -7808,6 +7815,8 @@ impl MessagingUi {
 		}
 		self.contact_editor.show(&ctx, state, &mut commands);
 		self.moderation
+			.show(&ctx, state, &mut commands, self.server_settings.is_open());
+		self.member_nickname
 			.show(&ctx, state, &mut commands, self.server_settings.is_open());
 		self.drain_profile(state, &mut commands);
 		// While the card's DM waits on a captcha, step aside for the dialog but keep its draft.

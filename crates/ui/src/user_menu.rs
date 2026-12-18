@@ -71,6 +71,11 @@ pub enum Action {
 		command: model::Id,
 		target: model::Id,
 	},
+	/// Opens the server nickname editor for another member of `guild`.
+	ChangeNickname {
+		guild: model::Id,
+		user: User,
+	},
 	/// Opens the timeout, kick or ban confirmation for a server member.
 	Moderate {
 		guild: model::Id,
@@ -93,6 +98,7 @@ pub(super) fn prepare(action: Action, state: &mut State) -> Option<Command> {
 		| Action::Message(_)
 		| Action::StartCall(_)
 		| Action::RemoveFriend(_)
+		| Action::ChangeNickname { .. }
 		| Action::Moderate { .. } => None,
 		Action::ContextCommand {
 			channel,
@@ -190,8 +196,24 @@ pub(super) fn show_with_pin(
 	action: &mut Option<Action>,
 	view: Option<ShortcutView<'_>>,
 ) {
-	popup(response, egui::Popup::default_response_id(response))
-		.show(|ui| contents(ui, state, user, place, profile, action, view));
+	popup(response, egui::Popup::default_response_id(response)).show(|ui| {
+		scroll(ui, |ui| {
+			contents(ui, state, user, place, profile, action, view)
+		})
+	});
+}
+
+/// Keeps a tall menu inside the window: bots can add many Apps rows, and the lower rows
+/// (moderation, copy ID) would otherwise fall off screen with no way to reach them.
+pub(super) fn scroll<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
+	let max_height = (ui.ctx().content_rect().height() - 32.0).max(180.0);
+	// Like the account menu: without a minimum, the area only gets the room left below the
+	// pointer and cuts the menu off instead of letting the popup move up to fit.
+	egui::ScrollArea::vertical()
+		.min_scrolled_height(max_height)
+		.max_height(max_height)
+		.show(ui, add_contents)
+		.inner
 }
 
 const VOICE_AVAILABLE: &str = "user-menu-voice-available";
@@ -271,6 +293,14 @@ pub(super) fn contents(
 	{
 		*action = Some(Action::Mention(user.clone()));
 		ui.close();
+	}
+	// Kept above the Apps list, which can grow tall and push lower rows off screen.
+	if !user.webhook
+		&& let Some(guild) = place
+			.channel(state)
+			.and_then(|id| state.channel(id).and_then(|channel| channel.guild))
+	{
+		nickname_menu(ui, state, guild, user, action);
 	}
 	if !user.webhook
 		&& let Some(channel) = place.channel(state)
@@ -621,6 +651,39 @@ fn copy_ids(ui: &mut egui::Ui, state: &State, user: &User, place: Place) {
 			.clicked()
 	{
 		ui.ctx().copy_text(id.to_string());
+		ui.close();
+	}
+}
+
+/// Change another member's server nickname; needs Manage Nicknames and a member you outrank.
+/// Your own nickname stays in the profile editor.
+fn nickname_menu(
+	ui: &mut egui::Ui,
+	state: &State,
+	guild: model::Id,
+	user: &User,
+	action: &mut Option<Action>,
+) {
+	if state.user.as_ref().is_none_or(|own| own.id == user.id) {
+		return;
+	}
+	let request = model::server_admin::Action::SetNickname {
+		user: user.id,
+		nick: String::new(),
+	};
+	if !state.server_admin_action_allowed(guild, &request) {
+		return;
+	}
+	if ui
+		.button(crate::i18n::translate(
+			"server-admin-member-menu-change-nickname",
+		))
+		.clicked()
+	{
+		*action = Some(Action::ChangeNickname {
+			guild,
+			user: user.clone(),
+		});
 		ui.close();
 	}
 }

@@ -369,12 +369,17 @@ impl State {
 	pub fn can_kick_guild_member(&self, guild: Id, user: Id) -> bool {
 		self.can_moderate_member(guild, user, p::KICK_MEMBERS)
 	}
-	/// Holds Kick, Ban or Moderate Members. Context-menu moderation uses the administration
-	/// state with these alone, so access cleanup must not treat it as settings-only.
+	/// Holds Kick, Ban, Moderate Members or Manage Nicknames. Context-menu moderation uses the
+	/// administration state with these alone, so access cleanup must not treat it as settings-only.
 	pub(crate) fn can_moderate_guild(&self, guild: Id) -> bool {
-		[p::KICK_MEMBERS, p::BAN_MEMBERS, p::MODERATE_MEMBERS]
-			.into_iter()
-			.any(|permission| self.guild_permission(guild, permission))
+		[
+			p::KICK_MEMBERS,
+			p::BAN_MEMBERS,
+			p::MODERATE_MEMBERS,
+			p::MANAGE_NICKNAMES,
+		]
+		.into_iter()
+		.any(|permission| self.guild_permission(guild, permission))
 	}
 	/// Discord does not time out administrators, whatever their rank.
 	fn can_timeout_guild_member(&self, guild: Id, user: Id) -> bool {
@@ -393,8 +398,11 @@ impl State {
 		if self.user.as_ref().is_some_and(|own| own.id == user) {
 			self.guild_permission(guild, p::CHANGE_NICKNAME)
 		} else {
+			// Roster members count too, so the member context menu works without Server Settings.
 			self.guild_permission(guild, p::MANAGE_NICKNAMES)
-				&& self.above_admin_member(guild, user)
+				&& self
+					.loaded_member_roles(guild, user)
+					.is_some_and(|roles| self.outranks_member(guild, user, roles))
 		}
 	}
 	pub fn can_edit_member_role(&self, guild: Id, user: Id, role: Id) -> bool {
@@ -678,6 +686,8 @@ impl State {
 					}
 					_ => false,
 				}
+			} else if let Action::SetNickname { user, .. } = action {
+				!self.can_edit_guild_nickname(event.guild, *user)
 			} else if let Some(permission) = moderation_permission(action) {
 				!self.guild_permission(event.guild, permission)
 			} else {
