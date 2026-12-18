@@ -42,9 +42,10 @@ pub struct Umbriel {
 
 #[derive(Debug, Default)]
 struct Pending {
-	request: Mutex<Option<(u64, Request)>>,
+	/// Newest request and its sequence, moved together so callers can never interleave
+	/// an older sequence into the slot after a newer one.
+	request: Mutex<(u64, Option<Request>)>,
 	ready: Condvar,
-	next: Mutex<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,6 +145,18 @@ impl Umbriel {
 		self.pending.set(Request::RestoreTiling);
 	}
 
+	/// Whether a newer request superseded the park with this sequence before its outcome
+	/// was published, so the outcome will never arrive.
+	pub fn park_superseded(&self, sequence: u64) -> bool {
+		sequence != 0
+			&& self.pending.current() > sequence
+			&& self
+				.outcome
+				.lock()
+				.unwrap()
+				.is_none_or(|(published, _)| published != sequence)
+	}
+
 	/// The outcome of the park with this sequence, once published. A result left over from a
 	/// superseded request is discarded rather than consumed.
 	pub fn take_hide_result(&self, sequence: u64) -> Option<HideResult> {
@@ -161,12 +174,11 @@ impl Umbriel {
 
 impl Pending {
 	fn set(&self, request: Request) -> u64 {
-		let sequence = {
-			let mut next = self.next.lock().unwrap();
-			*next += 1;
-			*next
-		};
-		*self.request.lock().unwrap() = Some((sequence, request));
+		let mut slot = self.request.lock().unwrap();
+		slot.0 += 1;
+		slot.1 = Some(request);
+		let sequence = slot.0;
+		drop(slot);
 		self.ready.notify_one();
 		sequence
 	}
@@ -174,16 +186,16 @@ impl Pending {
 	/// The newest sequence queued so far; a running request publishes its outcome only while
 	/// it is still the newest.
 	fn current(&self) -> u64 {
-		*self.next.lock().unwrap()
+		self.request.lock().unwrap().0
 	}
 
 	/// Blocks until a request is queued, then takes the newest one queued so far.
 	fn take(&self) -> Option<(u64, Request)> {
-		let mut request = self.request.lock().unwrap();
-		while request.is_none() {
-			request = self.ready.wait(request).unwrap();
+		let mut slot = self.request.lock().unwrap();
+		while slot.1.is_none() {
+			slot = self.ready.wait(slot).unwrap();
 		}
-		request.take()
+		Some((slot.0, slot.1.take().unwrap()))
 	}
 }
 
@@ -316,17 +328,24 @@ fn retile_floated(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Res
 	if floated.is_empty() {
 		return Ok(());
 	}
-	let listed = windows(socket)?;
-	let own = own_windows(&listed, pid);
-	for window in &own {
-		if !floated.contains(&window.id) || !window.floating || !window.visible {
+	// Recheck each window immediately before toggling: the floated set proves *we* floated
+	// it to park, but only a fresh listing proves it is still that float, still visible,
+	// and not one the user re-floated or retiled by hand in the meantime.
+	let candidates: Vec<String> = floated.iter().cloned().collect();
+	for id in &candidates {
+		let own = own_windows(&windows(socket)?, pid);
+		let Some(window) = own.iter().find(|window| &window.id == id) else {
+			floated.remove(id);
+			continue;
+		};
+		if !window.floating || !window.visible {
 			continue;
 		}
 		act(
 			socket,
 			json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
 		)?;
-		floated.remove(&window.id);
+		floated.remove(id);
 	}
 	Ok(())
 }

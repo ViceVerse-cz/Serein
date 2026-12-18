@@ -109,6 +109,7 @@ impl State {
 		self.hidden = false;
 		self.tray_minimized = false;
 		self.park_failed = false;
+		self.park_sequence = 0;
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
 			compositor.show();
@@ -126,7 +127,9 @@ impl State {
 			// The user asked to minimize, not to hide in the tray: media treats the
 			// parked window like a taskbar minimize. KWin minimizes through the
 			// window itself, which the viewport already reports.
-			let left_taskbar = compositor.minimize();
+			let (left_taskbar, sequence) = compositor.minimize();
+			self.park_sequence = sequence;
+			self.park_failed = false;
 			self.tray_minimized = left_taskbar;
 			self.hidden = left_taskbar;
 			ctx.request_repaint();
@@ -169,6 +172,20 @@ impl State {
 		// Raw focus: a hidden window runs logic passes only, which leave the ui input as it was.
 		let focused = ctx.input(|input| input.raw.focused);
 		let regained = focused && !std::mem::replace(&mut self.focused, focused);
+		// A Show requested outside tray state (single-instance activation, a notification)
+		// supersedes a park still in flight: the window is coming back, and its discarded
+		// outcome must not leave the tray calling it hidden.
+		if self.hidden
+			&& self
+				.compositor
+				.as_ref()
+				.is_some_and(|compositor| compositor.park_superseded(self.park_sequence))
+		{
+			self.hidden = false;
+			self.tray_minimized = false;
+			self.park_failed = false;
+			self.park_sequence = 0;
+		}
 		if regained && self.hidden && self.parks_in_reach {
 			// The user switched to the workspace the window was parked on, or summoned its
 			// scratchpad: it is on screen, so its close is the user's again and hides it rather

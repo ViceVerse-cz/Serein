@@ -56,8 +56,8 @@ impl Hider {
 		0
 	}
 	pub fn show(&self) {}
-	pub fn minimize(&self) -> bool {
-		false
+	pub fn minimize(&self) -> (bool, u64) {
+		(false, 0)
 	}
 	pub fn parks_in_reach(&self) -> bool {
 		false
@@ -66,6 +66,9 @@ impl Hider {
 		None
 	}
 	pub fn restore_tiling(&self) {}
+	pub fn park_superseded(&self, _sequence: u64) -> bool {
+		false
+	}
 }
 
 #[cfg(target_os = "linux")]
@@ -100,6 +103,15 @@ impl Hider {
 		match &self.backend {
 			Backend::Umbriel(umbriel) => umbriel.take_hide_result(sequence),
 			_ => None,
+		}
+	}
+
+	/// Whether a newer Umbriel request superseded the park with this sequence, so its
+	/// outcome will never be published. Other backends publish no outcomes.
+	pub fn park_superseded(&self, sequence: u64) -> bool {
+		match &self.backend {
+			Backend::Umbriel(umbriel) => umbriel.park_superseded(sequence),
+			_ => false,
 		}
 	}
 
@@ -141,17 +153,14 @@ impl Hider {
 		}
 	}
 
-	/// Tray Minimize; returns whether the window also left the taskbar. Hyprland has no
-	/// minimize, so it parks the window instead.
-	pub fn minimize(&self) -> bool {
+	/// Tray Minimize; returns whether the window also left the taskbar, and the park sequence
+	/// where the backend publishes one. Hyprland has no minimize, so it parks the window instead.
+	pub fn minimize(&self) -> (bool, u64) {
 		match &self.backend {
-			Backend::Hyprland(_) | Backend::Niri(_) | Backend::Umbriel(_) => {
-				let _ = self.hide();
-				true
-			}
+			Backend::Hyprland(_) | Backend::Niri(_) | Backend::Umbriel(_) => (true, self.hide()),
 			Backend::KWin(kwin) => {
 				kwin.set(kwin::State::Minimized);
-				false
+				(false, 0)
 			}
 		}
 	}
