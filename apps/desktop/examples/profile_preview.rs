@@ -116,6 +116,16 @@ impl eframe::App for Preview {
 						result: Ok(settings),
 					}
 				}
+				client_core::Command::GuildTagProfile { guild, request } => {
+					client_core::Event::GuildTagProfile {
+						guild,
+						request,
+						result: Ok(Box::new(test_support::guild_tag_profile(
+							guild,
+							self.state.guild(guild),
+						))),
+					}
+				}
 				client_core::Command::ServerAdmin {
 					guild,
 					request,
@@ -514,6 +524,63 @@ fn prime_name_colors(state: &mut client_core::State) {
 	state
 		.timeline
 		.apply_author_membership(model::Id(2), &[pink], None);
+}
+
+/// Seeds a distinct synthetic banner/accent profile per voice participant, so tiles
+/// show the banner and accent fallbacks offline. Robin's rides the profile
+/// view slot; the others ride the own-profile slots the tile lookup also checks.
+fn prime_voice_tile_profiles(state: &mut client_core::State) {
+	for entry in state.voice.roster.clone() {
+		let user = entry.member.as_ref().map(|member| member.user.clone());
+		let Some(user) = user else { continue };
+		let mut profile = ui::synthetic_own_profile(&user);
+		// Robin: banner image. Fern: accent only. You: accent only (own slot below).
+		match user.id.0 {
+			2 => {
+				profile.accent_color = Some(0x7a3b2e);
+			}
+			3 => {
+				profile.banner = None;
+				profile.accent_color = Some(0x2e5e4e);
+				profile.theme_colors = None;
+			}
+			_ => {
+				profile.banner = None;
+				profile.accent_color = Some(0x315c68);
+				profile.theme_colors = None;
+			}
+		}
+		profile.board = None;
+		profile.badges.clear();
+		profile.connections.clear();
+		profile.mutual_guilds.clear();
+		profile.mutual_friends.clear();
+		profile.guild = None;
+		profile.effect = None;
+		profile.frame = None;
+		profile.badge_catalog = None;
+		profile.clan = None;
+		match user.id.0 {
+			1 => {
+				state.own_profile.data = Some(profile);
+			}
+			2 => {
+				state.profile = Some(client_core::profile::ProfileView {
+					user: user.id,
+					guild: Some(model::Id(10)),
+					request: 0,
+					loading: false,
+					error: None,
+					data: Some(profile),
+				});
+			}
+			3 => {
+				state.own_server_profile.data = Some(profile);
+				state.own_server_profile.guild = Some(model::Id(10));
+			}
+			_ => {}
+		}
+	}
 }
 
 /// Gives the voice fixture's participants the synthetic name-color roles; Fern keeps none.
@@ -1089,6 +1156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			| "slash-command-search"
 			| "slash-command-options"
 			| "profile-card"
+			| "guild-tag"
 			| "stage-channel"
 			| "collectibles"
 			| "member-tags"
@@ -1250,6 +1318,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 			if voice_roles || voice_ptt {
 				state = test_support::voice_demo_state();
 				prime_voice_roles(&mut state);
+				prime_voice_tile_profiles(&mut state);
 			}
 			if name_colors {
 				prime_name_colors(&mut state);
@@ -1448,6 +1517,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					tags: None,
 					message_count: None,
 					last_message: None,
+					owner: None,
 				});
 				state.invalidate_navigation();
 				let mut snapshot = test_support::permission_snapshot(&state);
@@ -1680,7 +1750,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				} else {
 					messaging.preview_profile_popout(user);
 				}
-			} else if page == "profile-card" {
+			} else if page == "profile-card" || page == "guild-tag" {
 				state.demo = false;
 				state.gateway_connected = true;
 				state.selected = Some(model::Id(20));
@@ -1762,7 +1832,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					});
 					state.clear_profile();
 				}
-				messaging.preview_profile(user);
+				if page == "guild-tag" {
+					let tag = model::ClanTag {
+						guild: model::Id(10),
+						tag: "SRN".into(),
+						badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+					};
+					state.auth = client_core::auth::AuthState::Authenticated;
+					messaging.preview_guild_tag(
+						user,
+						tag,
+						egui::Rect::from_min_size(egui::pos2(770.0, 315.0), egui::vec2(52.0, 22.0)),
+					);
+				} else {
+					messaging.preview_profile(user);
+				}
 			} else if let Some((package, invocation, result)) = fixture {
 				prime_extension_chat(&mut state);
 				if let Some(theme) = package.theme.as_ref() {
@@ -1927,7 +2011,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 					(ui::design::Level::Success, "Note saved"),
 					(
 						ui::design::Level::Warning,
-						"Attachments must total at most 500 MB; account limits may be lower",
+						"Attachments must total at most 1 GB; account limits may be lower",
 					),
 					(
 						ui::design::Level::Error,

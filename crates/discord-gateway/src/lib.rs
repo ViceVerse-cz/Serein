@@ -168,7 +168,12 @@ fn dispatch_label(name: &str) -> &'static str {
 		"USER_SETTINGS_PROTO_UPDATE",
 		"INTERACTION_SUCCESS",
 		"INTERACTION_FAILURE",
+		"INTERACTION_CREATE",
 		"INTERACTION_MODAL_CREATE",
+		"APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE",
+		"GUILD_APPLICATION_COMMAND_INDEX_UPDATE",
+		"USER_APPLICATION_UPDATE",
+		"USER_APPLICATION_REMOVE",
 		"MESSAGE_CREATE",
 		"MESSAGE_ACK",
 		"PASSIVE_UPDATE_V2",
@@ -2078,7 +2083,13 @@ async fn run_session(
 						if matches!(command,client_core::voice::Command::SetMute{..}|client_core::voice::Command::SetCamera{..}) {
 							calls.state_send_failed();
 						}
+						if matches!(command,client_core::voice::Command::StopWatching{..}) {
+							calls.watch_stop_send_failed();
+						}
 						break;
+					}
+					if matches!(command,client_core::voice::Command::StopWatching{..}) {
+						calls.watch_stop_sent();
 					}
 					if let Some(channel)=connect && let Some(packet)=calls.channel_info_packet(channel)
 						&& !matches!(timeout(Duration::from_secs(5),socket.send(packet)).await,Ok(Ok(()))) {break;}
@@ -2512,7 +2523,19 @@ async fn run_session(
 											emit(Event::AccountSettings { status: touched.status, folders: touched.folders })?;
 										}
 									}
-									"INTERACTION_SUCCESS" | "INTERACTION_FAILURE" | "INTERACTION_MODAL_CREATE" => { if let Some(event) = interactions::event(packet.t.as_deref().unwrap_or_default(),packet.d.get().as_bytes())? { emit(event)?; } },
+									"INTERACTION_SUCCESS" | "INTERACTION_FAILURE" | "INTERACTION_CREATE" | "INTERACTION_MODAL_CREATE" | "APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE" => { if let Some(event) = interactions::event(packet.t.as_deref().unwrap_or_default(),packet.d.get().as_bytes())? { emit(event)?; } },
+									"GUILD_APPLICATION_COMMAND_INDEX_UPDATE" => {
+										#[derive(serde::Deserialize)]
+										struct Update { guild_id: model::Id }
+										let update: Update = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?;
+										emit(Event::ApplicationCommandsChanged { guild: Some(update.guild_id), application: None })?;
+									}
+									"USER_APPLICATION_UPDATE" | "USER_APPLICATION_REMOVE" => {
+										#[derive(serde::Deserialize)]
+										struct Update { application_id: model::Id }
+										let update: Update = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?;
+										emit(Event::ApplicationCommandsChanged { guild: None, application: Some(update.application_id) })?;
+									}
 									"MESSAGE_CREATE" => {
 										let message = decode::<MessageDto>(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?.into_model();
 										if message.ephemeral { emit(Event::Interaction(client_core::interactions::Event::Ephemeral(Box::new(message))))?; }
@@ -3120,7 +3143,7 @@ mod tests {
 	            let game = |name: &str| discord_protocol::rpc::ActivityFields::default().into_activity(Id(42), name.into()).unwrap();
 	            let (activity, receiver) = watch::channel(Some(game("osu!")));
 				let (own_presence, presence_receiver) = watch::channel(model::OwnPresence {
-					status: model::PresenceStatus::DoNotDisturb, custom_status: "Synthetic focus".into(), expires_at_ms: None,
+					status: model::PresenceStatus::DoNotDisturb, custom_status: "Synthetic focus".into(), expires_at_ms: None, status_expires_at_ms: None,
 				});
 	            let (observations, mut observed) = watch::channel(ActivityObservation::Unconfirmed);
 	            let (finished, done) = tokio::sync::oneshot::channel();
@@ -3182,7 +3205,7 @@ mod tests {
 	                                    observed.wait_for(|value| *value == expected).await.unwrap();
 	                                }
 	                                activity.send(Some(game("Skipped intermediate"))).unwrap();
-									own_presence.send_replace(model::OwnPresence {status:model::PresenceStatus::DoNotDisturb,custom_status:"On a break".into(),expires_at_ms:None});
+									own_presence.send_replace(model::OwnPresence {status:model::PresenceStatus::DoNotDisturb,custom_status:"On a break".into(),expires_at_ms:None,status_expires_at_ms:None});
 	                                activity.send(Some(game("Minecraft"))).unwrap();
 	                                observed.wait_for(|value| *value == ActivityObservation::Unconfirmed).await.unwrap();
 	                            }

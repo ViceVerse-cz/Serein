@@ -1049,17 +1049,28 @@ fn open_input_stream(
 		.map_err(|_| "Could not start microphone; check system microphone permission")?;
 	Ok((stream, input_read, input_id))
 }
+/// True when a serialized `host:device` selection belongs to the current host.
+/// Device IDs store the host lowercase; `HostId::name()` keeps display case.
+fn selection_for_host(host: cpal::HostId, selection: &str) -> bool {
+	selection
+		.split_once(':')
+		.is_none_or(|(saved, _)| saved.eq_ignore_ascii_case(host.name()))
+}
+
 fn choose(host: &cpal::Host, id: Option<&str>, input: bool) -> Result<cpal::Device, &'static str> {
 	if let Some(id) = id {
-		let id = id.parse().map_err(|_| "Invalid audio device selection")?;
-		if let Some(device) = host.device_by_id(&id) {
-			return Ok(device);
+		if selection_for_host(host.id(), id) {
+			let id = id.parse().map_err(|_| "Invalid audio device selection")?;
+			if let Some(device) = host.device_by_id(&id) {
+				return Ok(device);
+			}
 		}
+		// A saved preference never silently picks a different microphone.
 		if input {
 			return Err("Selected microphone is unavailable");
 		}
 	}
-	// Keep the preference, but use the default while the selected device is absent.
+	// Output keeps playing on the default while the selected device is absent.
 	if input {
 		host.default_input_device()
 	} else {
@@ -1075,7 +1086,7 @@ fn input_config(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, &'
 		.collect();
 	if let Some(config) = supported
 		.into_iter()
-		.filter(|c| c.channels() > 0 && c.channels() <= 8)
+		.filter(|c| c.channels() > 0)
 		.filter(|c| supported_format(c.sample_format()))
 		.filter_map(|c| c.try_with_sample_rate(48_000))
 		.min_by_key(|c| c.channels())
@@ -1086,7 +1097,6 @@ fn input_config(device: &cpal::Device) -> Result<cpal::SupportedStreamConfig, &'
 		.default_input_config()
 		.map_err(|_| "Default audio format is unavailable")?;
 	if config.channels() == 0
-		|| config.channels() > 8
 		|| !(8_000..=192_000).contains(&config.sample_rate())
 		|| !supported_format(config.sample_format())
 	{
@@ -1227,7 +1237,11 @@ impl Capture {
 			return;
 		}
 		for frame in data.chunks_exact(channels) {
-			let sample = frame.iter().map(|v| v.to_sample::<f32>()).sum::<f32>() / channels as f32;
+			// Multichannel virtual devices (e.g. BlackHole 16ch) carry the source on
+			// the first pair; averaging every channel would dilute it with silence.
+			let frame = if channels > 8 { &frame[..2] } else { frame };
+			let sample =
+				frame.iter().map(|v| v.to_sample::<f32>()).sum::<f32>() / frame.len() as f32;
 			// Keep microphone gain after AEC to avoid clipping the echo before cancellation.
 			self.sample(amplify(sample, 1.0));
 		}
@@ -1511,6 +1525,18 @@ pub fn debug_processing_check() {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn a_saved_selection_matches_only_its_own_host() {
+		use cpal::HostId;
+		assert!(selection_for_host(HostId::Alsa, "alsa:hw:0,0"));
+		assert!(selection_for_host(
+			HostId::PulseAudio,
+			"pulseaudio:alsa_output.pci"
+		));
+		assert!(!selection_for_host(HostId::PulseAudio, "alsa:hw:0,0"));
+		assert!(!selection_for_host(HostId::Alsa, "pulseaudio:bluez_input"));
+	}
 	#[test]
 	fn deepfilternet_caps_strength_and_resets_history() {
 		let mut dsp = echo::Echo::new();
@@ -1792,6 +1818,28 @@ mod tests {
 		assert!(!audio.is_ready() && !audio.gate.capture());
 		assert!(audio.gate.acknowledge(next));
 		assert!(audio.gate.capture() && audio.gate.playback());
+	}
+
+	#[test]
+	fn multichannel_input_downmixes_only_the_first_pair() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		assert!(
+			audio
+				.gate
+				.acknowledge(audio.gate.revision.load(Ordering::Acquire))
+		);
+		let (send, mut received) = rtrb::RingBuffer::new(8);
+		let mut capture = Capture::new(48_000, send);
+		// 16-channel frames with the signal on the first pair only.
+		let mut data = vec![0.0f32; 961 * 16];
+		for frame in data.as_chunks_mut::<16>().0 {
+			frame[0] = 0.5;
+			frame[1] = 0.5;
+		}
+		capture.process(&data, 16, &audio.gate);
+		let frame = received.pop().unwrap();
+		assert!(frame.iter().all(|s| (s - 0.5).abs() < 0.01), "{frame:?}");
 	}
 
 	#[test]

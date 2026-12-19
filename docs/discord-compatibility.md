@@ -1,5 +1,20 @@
 # Discord compatibility — checked 2026-09-10
 
+## Removing embeds from own messages (December 10, 2026)
+
+Documented: the message flag `SUPPRESS_EMBEDS` (`1 << 2`) means "do not include any embeds
+when serializing this message" ([message flags](https://docs.discord.com/developers/resources/message#message-object-message-flags)),
+and Edit Message is a `PATCH` on that flag set; docs.discord.food's Edit Message entry
+requires including all previously set flag bits when specifying flags. Normal-user delivery remains unofficial and
+live-unverified; no account was used for this change.
+
+Serein offers **Remove All Embeds** in the message menu for the signed-in user's own,
+unsuppressed, embed-bearing messages (excluding Components V2, whose flag cannot be removed).
+Plain activation opens a confirmation naming the for-everyone effect; holding Shift skips it,
+matching the official client. The write is a single `PATCH` with the existing flags OR `SUPPRESS_EMBEDS` — no content,
+no retry — and the row hides its embeds optimistically, restoring them on failure. The server
+response and Gateway update remain authoritative.
+
 ## Stage channels (December 5, 2026)
 
 **Documented Discord APIs only; live Discord Stage sessions remain unverified (verified with offline synthetic fixtures, bounded protocol/core tests, and mock HTTP/Gateway servers only).**
@@ -11,6 +26,7 @@
   - `PATCH /guilds/{guild}/voice-states/{user}`: lets users with `MUTE_MEMBERS` invite listeners to speak (`suppress: false`), move speakers to Audience (`suppress: true`), or dismiss hand-raises / invitations.
   - `POST /stage-instances`, `PATCH /stage-instances/{channel}`, and `DELETE /stage-instances/{channel}`: Stage Moderator (`VIEW_CHANNEL`, `MANAGE_CHANNELS`, `MUTE_MEMBERS`, `MOVE_MEMBERS`) controls to start (`privacy_level: 2`), update topic, and end live Stages.
 - **Audio/video enforcement.** Joining a Stage starts suppressed in the audience while keeping the user's mute preference separate from suppression. While listen-only (`suppressed == true` or a pending invitation `suppressed == false && request_to_speak == true`), `can_speak`, `can_camera`, `has_stream_access`, and desktop `microphone_muted` strictly block microphone transmission, camera activation, and screen sharing; returning to Audience immediately turns local camera off.
+- **Transport-only encryption fallback.** When Discord negotiates `dave_protocol_version: 0` on an eligible guild Stage session (unverified across live Stage deployments; established only by synthetic fixtures), media runs over mandatory `aead_xchacha20_poly1305_rtpsize` transport encryption without DAVE end-to-end encryption. For Stage voice/camera and Stage Go Live streams, Serein still advertises `max_dave_protocol_version: 1` and uses DAVE v1 automatically if Discord enables it, while accepting `dave_protocol_version: 0` on Stage channels only (skipping MLS key packages and DAVE waiting, hiding the E2EE privacy code, and preserving bounded speaker/video caps). Non-Stage calls and streams remain fail-closed on DAVE v1.
 
 ## Saved startup copy (December 4, 2026)
 
@@ -354,6 +370,10 @@ Scroll zoom enlarges it. A larger file fits the window first.
 A still message picture requests an unofficial media-proxy WebP with `quality=lossless`, sized to the texture.
 An animated GIF or WebP requests a sized proxy GIF first.
 `quality=lossless` and `animated=true` are unofficial.
+An AVIF attachment that Discord flags `IS_ANIMATED` requests animated WebP through the same unofficial proxy
+path. It has no GIF fallback, because this client has no AVIF decoder. An unflagged AVIF stays a still.
+On 2026-12-16 one live animated AVIF attachment (an AVIF image sequence) was checked: with `animated=true`
+the proxy returned an animated WebP with all 20 frames, and without it a still WebP. Other AVIF files are untested.
 A rejected request stays a placeholder.
 Tenor and Klipy previews stay on their original URL.
 
@@ -390,8 +410,12 @@ Application discovery uses the unofficial normal-account
 The [maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
 establishes these routes and their rate-limit sensitivity. The active conversation's
 catalog loads on demand and is reused until navigation, invalidation or explicit refresh;
-typing filters locally. Account-installed commands from `/users/@me/application-command-index`,
-ordinary/group-DM app discovery, user/message context commands and Activities are excluded.
+typing filters locally. Account-installed commands from `/users/@me/application-command-index` are merged into
+the conversation catalog (deduplicated by command ID, filtered by context), and
+`GUILD_APPLICATION_COMMAND_INDEX_UPDATE` / `USER_APPLICATION_UPDATE` /
+`USER_APPLICATION_REMOVE` gateway events invalidate it. A `202` response means Discord
+is still building the index and is retried up to three times at five-second intervals.
+Ordinary/group-DM app discovery and Activities remain excluded.
 
 Slash submissions use type `2` on the existing unofficial `POST /interactions` route,
 including the active Gateway session, nonce, received command ID/version and validated
@@ -418,9 +442,17 @@ included only for guild-scoped definitions, independently of the invocation chan
 See the [official command schema](https://docs.discord.com/developers/interactions/application-commands)
 and [maintained submission implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/commands.py#L931-L973).
 
-Autocomplete requests and attachment arguments are not implemented. An autocomplete-enabled
-scalar accepts a manually entered value; required attachment arguments block submission with
-an explicit explanation, while optional attachments can remain omitted. Commands run only
+Autocomplete-enabled scalars send type `4` interactions with `focused: true` on the
+focused option (patched inside the chosen subcommand/group), debounced with stale
+responses dropped by nonce; replies arrive on `APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE`
+and are bounded to 25 choices. Attachment arguments upload first, then submit with
+`data.attachments` and the option value as the attachment index; uploads are never
+auto-retried after an ambiguous failure. User and message context commands (types `2`/`3`)
+appear in the user and message menus and submit with `target_id` and empty options.
+Submissions echo the raw index command in `data.application_command`, include
+`attachments: []`, and send `analytics_location: "slash_ui"`. Gateway
+`INTERACTION_CREATE` / `INTERACTION_SUCCESS` / `INTERACTION_FAILURE` /
+`INTERACTION_MODAL_CREATE` are correlated by nonce, falling back to the interaction ID. Commands run only
 after an explicit submit and are never automatically replayed. Existing Gateway success,
 failure, modal and private-reply handling is reused; HTTP acceptance is not application
 completion. Offline fixtures and loopback HTTP checks cover the local contract; live
@@ -443,9 +475,18 @@ share this gate; Discord remains authoritative. There is no purchase flow. See
 
 Sticker image fallback is built into the client. Stickers that pass this native
 gate still send as stickers. Unavailable native selections enter the composer as named
-artwork links. Explicit Send keeps Markdown links alongside text, or uses attachments
-for artwork-only drafts when send/attachment permissions allow it. Animated APNG
-attachments are transcoded to GIF to retain animation.
+artwork links. Explicit Send keeps Markdown links alongside text. A single explicitly static PNG or
+GIF sticker uses a named link requesting a lossless 160px preview when embeds
+are allowed. Other artwork-only drafts use attachments with the usual permission
+checks. Older drafts used the same bare PNG route for static and animated stickers.
+The upload worker inspects these bytes and transcodes APNG to GIF to retain animation.
+
+Standalone public Discord PNG and GIF sticker links (bare or named) use the
+native sticker renderer in the timeline, even before a preview arrives. The
+renderer requests the original artwork by ID and hides only the matching
+image or GIF preview. Captions, spoilers and suppressed previews keep their
+ordinary handling. This link convention is unofficial. Preview generation
+and rendering by other clients are unverified.
 
 Received `sticker_items` and legacy `stickers` render transparent artwork in chat.
 Clicking opens details (artwork, name, source) and related previews; View More Stickers
@@ -462,7 +503,7 @@ PNG, APNG and GIF use the existing bounded image worker and animation preference
 GIF uses the media host specified by Discord's
 [CDN reference](https://github.com/discord/discord-api-docs/blob/main/developers/reference.mdx).
 Lottie JSON is fetched from Discord's documented CDN endpoint, capped at 512 KiB,
-and rasterized off the UI thread to one 160px static PNG preview. The rendered PNG
+and rasterized off the UI thread to one 320px static PNG preview. The rendered PNG
 shares the account-isolated image disk cache, so reopening a received sticker or
 picker entry does not parse or render it again. Unsupported Lottie features retain
 the sticker name and an unavailable placeholder. Long APNG/GIF animations share the
@@ -596,6 +637,17 @@ thread details from the REST response. A concurrent update may also change lock/
 state, so the next menu opening reloads those details. The single retained owner ID still
 requires current View Channel access before enabling edits. Synthetic regressions cover
 rename echoes, a later conflicting name and revoked access; live behavior remains unverified.
+
+The **Edit Tags** submenu toggles one tag at a time. The client reads the post and its forum,
+applies the toggle to the post's current `applied_tags` and sends the result with
+`PATCH /channels/{id}` (documented, at most 5), so a tag added elsewhere since the menu loaded
+is kept and tags the forum no longer offers are dropped. The Forum Tag Object documents that a
+moderated tag is added or removed only with Manage Threads. Which users may change
+`applied_tags` at all is undocumented; the menu offers it to the post owner and Manage Threads,
+like title editing (unverified). REQUIRE_TAG is documented for creation only; the menu and the
+write, which reads the forum's flags fresh, still keep the last tag in such a forum. Completion requires the refreshed post to reflect the
+toggle. A read between the GET and the PATCH can still race another editor. Live behavior
+remains unverified.
 
 ## Group DM calling — September 15, 2026
 
@@ -875,6 +927,17 @@ route, followed by readback verification on `GET /users/{user}/profile?...&guild
 Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
 reducer/UI tests pass, while live Discord server-profile writes remain unverified.
 
+## Guild tag info popout — December 4, 2026
+
+Clicking a user's guild/server tag (`primary_guild`) in their profile card (compact
+popout, full modal, or docked DM panel), chat timeline, member list, or DM list opens
+an anchored server info popout. Server details (name, icon hash, brand color,
+description, tag/badge, online and member counts, and up to 5 traits) are read on demand
+via the unofficial normal-session `GET /guilds/{guild}/profile` route (bounded by
+`MAX_PROFILE_WIRE` and cached in RAM up to 16 entries / 64 KiB / 5 min TTL, cleared on
+session reset). Protocol, reducer, and synthetic demo checks pass; live Discord reads
+remain unverified.
+
 ## Outgoing camera capture — September 12, 2026
 
 The existing camera sender now accepts native capture on Windows (Media Foundation and DirectShow)
@@ -895,6 +958,56 @@ Native limits, platform requirements and the owner-operated validation gate are 
 [Camera in calls](voice.md#camera-in-calls-macos-windows-and-linux). Receiving video
 and recording remain unsupported. This section supersedes older camera-exclusion
 statements in the historical voice/screen-sharing notes below.
+
+## Remote video orientation — December 7–9, 2026
+
+Received camera and stream video previously ignored the sender's orientation, so phone video
+arrived sideways or upside down. The receiver now reads an RFC 8285 one-byte element as
+`urn:3gpp:video-orientation` (CVO) and turns each decoded picture clockwise by its R1R0
+quarter turns. The camera (C) and flip (F) bits are ignored, as in libwebrtc, which
+never emits F. Ignoring it therefore only matters if a Discord sender sets it, in which
+case front-camera video renders mirrored instead of flipped. Element
+ID 4 is a community-documented native mapping and still unofficial. The
+[community native extension table](https://docs.discord.food/topics/voice-connections)
+lists 4 as CVO beside ID 5 (transport-wide sequence) and ID 9 (speaking), which Serein
+already relies on. The Yapfast and discord-native-voice clients reportedly use the same ID.
+An owner-run call showed one phone sender's video upright, but Serein has no packet
+capture of it. WebRTC sessions number extensions from their SDP
+instead: that table's example maps CVO to 13. This native ID does not apply there.
+
+Only authenticated extension bytes are read. Zero bytes are padding. Following RFC 8285,
+ID 0 with a non-zero length, or ID 15, ends parsing, and earlier elements still count. An
+element that overruns the block discards every element: the RFC does not cover overruns,
+and the existing transport-feedback rule already rejects truncated blocks. A repeated ID
+discards every occurrence of that ID, the first included. A wrongly sized element discards
+only itself. Other IDs stay usable in both cases.
+
+libwebrtc senders tag keyframes, orientation changes and every frame with a non-zero turn.
+A libwebrtc receiver treats an untagged frame as upright. Serein instead keeps the source's
+last turn, so a sender that tags only keyframes and changes still displays correctly. The
+cost is that, if a tag is lost, the old turn lasts until the next tagged picture. Tags apply
+only as the reorder window releases packets in sequence order. Late, duplicate or resent
+packets cannot restore an older turn. A window reset drops queued pictures but keeps
+each turn change they carried, at most the newest eight, by sequence. Each applies once
+output reaches its sequence: an older packet the reset releases keeps the turn before it,
+and a resent packet past an expired hole takes the newest change at or before it. Equal
+tags merge only when no packet between them is missing, no turn kept from an earlier reset
+lies between them, and no untagged frame end lies between them, since each can still
+change the turn: a resent frame end may omit CVO that its original carries. libwebrtc
+([`rtp_sender_video.cc`](https://webrtc.googlesource.com/src/+/refs/heads/main/modules/rtp_rtcp/source/rtp_sender_video.cc))
+tags only a frame's last packet, so untagged mid-frame packets do not split a run; that
+keeps a rotated sender's run of equal tags within the eight-entry bound. Discord's own
+senders' tag placement is unverified. A codec switch
+applies the newest queued or kept turn at once (a queued packet's own tag beats a kept turn at the same
+sequence), since the switching packet follows them
+all. Hardware decoders match each picture's
+turn by input tag; the software decoder uses its picture FIFO. Synthetic wire, reassembly
+and software-decoder tests cover this. The asynchronous hardware path has no test with a
+non-zero turn.
+
+December 9, 2026: in an owner-run Windows call, a phone participant's camera video
+displayed upright in portrait and landscape, including after the phone turned. Other
+platforms, senders and Go Live streams, including phone screen share, remain live-unverified.
 
 ## Incoming stream quality and recovery — October 22, 2026
 
@@ -1383,7 +1496,7 @@ Server identity tags (September 19): Discord's documented [User object](https://
 | Channels / existing DMs | Normal session; READY navigation and guild channel resource; Abaddon | Unofficial session snapshot | Fail visibly on oversized/incompatible metadata; no member scraping |
 | Server categories | [Channel resource](https://docs.discord.com/developers/resources/channel), existing session snapshot and channel events | Documented metadata; normal-user delivery unofficial | Ordered collapsible headings, orphan fallback, partial create/update/delete; offline and keyboard tests; details |
 | Server icons | [Image reference](https://docs.discord.com/developers/reference#image-formatting), guild metadata and GUILD_UPDATE | Documented CDN path; nested READY properties unofficial | Cached static icons and hash updates, initials fallback, offline tests; details |
-| Message embeds | [Message resource](https://docs.discord.com/developers/resources/message#embed-object) | Documented attributes; normal-user delivery/proxy conversion unverified | Native cards, partial embed-only updates, suppression/spoilers, cached static service-proxy previews; video opens externally, limits |
+| Message embeds | [Message resource](https://docs.discord.com/developers/resources/message#embed-object) | Documented attributes; normal-user delivery/proxy conversion unverified | Native cards, partial embed-only updates, suppression/spoilers, cached static service-proxy previews; own-message embed removal via SUPPRESS_EMBEDS; video opens externally, limits |
 | People / member pane | Normal session; [discord.py-self Gateway](https://github.com/dolfies/discord.py-self/blob/master/discord/gateway.py), [member-list identity](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py), [wire types](https://github.com/dolfies/discord.py-self/blob/master/discord/types/gateway.py) | Unofficial and unstable | On-demand opcode 37 with the required guild typing subscription, first 100 list positions, typed incremental operations, identity/request filtering and 15-second timeout; list identity resolves from current bounded permission metadata rather than the initial channel snapshot; DM recipients from READY. Missing metadata or unsupported replies show unavailable; live-unverified |
 | Profile pictures | [Discord image formatting](https://docs.discord.com/developers/reference#image-formatting), [User resource](https://docs.discord.com/developers/resources/user#user-object) | Documented CDN paths and user metadata; normal-session acquisition unofficial | Static PNGs, credential-free requests, account-isolated disk cache, bounded decode/textures, fallback initials; offline transport/cache tests only |
 | User mentions | [Message formatting](https://docs.discord.com/developers/reference#message-formatting) | Documented syntax; normal-user notification behavior unverified | Local @ autocomplete, clickable names/profile cards, exact user allowlists, bounded SQLite metadata; tests and limits |
@@ -1396,7 +1509,7 @@ Server identity tags (September 19): Discord's documented [User object](https://
 | Read markers | Normal session; [discord.py-self HTTP](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py) and [dispatch implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/state.py) | Unofficial and unstable | Explicit per-message acknowledgement, optional manual mark-unread (`ack_message(manual=True)` plus the previous snowflake), guild `POST /guilds/{id}/ack`, bounded READY read state, MESSAGE_ACK and PASSIVE_UPDATE_V2; synthetic checks only, actual cross-device behavior unverified |
 | Relationships | Normal session or restricted Social SDK scopes; OAuth scope table and Abaddon | Unofficial / restricted | Unsupported |
 | Reactions | Normal session; [message reaction resource](https://docs.discord.com/developers/resources/message#reaction-object) and [Gateway reaction events](https://docs.discord.com/developers/events/gateway-events#message-reaction-add), rechecked September 10 | Documented routes/shapes; normal-user acceptance live-unverified | Native counts, eight-emoji picker, existing Unicode/custom emoji toggles, normal own-reaction PUT/DELETE and bounded message readback. Synthetic HTTP/Gateway/keyboard tests pass; no live validation |
-| Upload / preview / save | Normal session + separate credential-free media transfer; [attachment reference](https://docs.discord.com/developers/resources/message#attachment-object) and [normal-user staged upload](https://github.com/dolfies/discord.py-self/blob/2ba64a9a997e151a9c259984e0a179b1fdf4aff4/discord/abc.py#L1551) | Documented attachment metadata; staged upload unofficial; service delivery/conversion live-unverified | Up to ten explicitly selected files totaling 500,000,000 bytes, streamed upload/cancel and message confirmation; Discord enforces the account's lower entitlement limit. Static previews, native viewer, image/video attachment context menus with native clipboard copy, and explicit image/file Save As (1 byte through 100 MiB). Upload limits below; preview/save limits |
+| Upload / preview / save | Normal session + separate credential-free media transfer; [attachment reference](https://docs.discord.com/developers/resources/message#attachment-object) and [normal-user staged upload](https://github.com/dolfies/discord.py-self/blob/2ba64a9a997e151a9c259984e0a179b1fdf4aff4/discord/abc.py#L1551) | Documented attachment metadata; staged upload unofficial; service delivery/conversion live-unverified | Up to ten explicitly selected files totaling 1,073,741,824 bytes, streamed upload/cancel and message confirmation; Discord enforces the account's lower entitlement limit. Static previews, native viewer, image/video attachment context menus with native clipboard copy, and explicit image/file Save As (1 byte through 1 GiB). Upload limits below; preview/save limits |
 | Conversation search | Normal session; [discord.py-self search flow](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py), [HTTP routes](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py), [response types](https://github.com/dolfies/discord.py-self/blob/master/discord/types/message.py) checked September 10 | Unofficial and unstable | Search current conversation, numbered result pages, snapshot snippets, history revalidation on Open message; indexing/permission failures are visible. Live-unverified |
 | Pinned messages | Normal session; [Get Channel Pins](https://docs.discord.com/developers/resources/message#get-channel-pins) and [normal-user implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py) | Documented route; normal-user acceptance live-unverified | Manual 25-pin pages, Older/Retry, Reload newest and history-validated Open message; pin/unpin mutations unsupported |
 | Threads / forums | Normal session; navigation and archive scope, archive sources below | Wire evidence checked September 10; normal-user behavior live-unverified | READY/thread-event reconciliation, parent/post hierarchy and manual public/private/joined-private archive pages implemented; a chat link or a flagged starter admits one unloaded thread per bounded read; complete active directory and create/join controls remain incomplete |
@@ -1427,7 +1540,7 @@ September 10 People/avatar continuation: the member subscription uses the opcode
 
 Normal-user DM entry uses guild_id:null with main Gateway opcodes 13/4, based on the original [discord.py-self Gateway implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/gateway.py). CALL_CREATE/UPDATE/DELETE and voice state/server shapes follow its [dispatch source](https://github.com/dolfies/discord.py-self/blob/master/discord/state.py) and [voice types](https://github.com/dolfies/discord.py-self/blob/master/discord/types/voice.py). Ring/stop-ringing use the [HTTP implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py); its [DM connect flow](https://github.com/dolfies/discord.py-self/blob/master/discord/channel.py) establishes voice before ringing. These are unofficial interoperability evidence, not approved normal-account APIs or a bot-token workaround. No source-code blocks were copied.
 
-Discord's documented voice transport and [DAVE protocol](https://daveprotocol.com/) supply encryption/protocol requirements. Serein uses Davey 0.1.4/OpenMLS, an unofficial implementation, rather than claiming to ship Discord's libdave or an independently audited engine. Real MLS, DAVE, RTP, Opus and loopback WebSocket/UDP tests exercise the adapter with synthetic participants. They do not verify current Discord acceptance, microphone permission, device quality or a remote official client. Existing group DMs, Stage channels and camera video remain unsupported; outgoing screen sharing is covered by the September 11 addendum. Guild voice is implemented separately below, with its live gate still unverified. See [voice scope and owner-operated gate](voice.md) and [adapter details](../crates/discord-voice/README.md).
+Discord's documented voice transport and [DAVE protocol](https://daveprotocol.com/) supply encryption/protocol requirements. Serein uses vendored Davey (0.2.1 line, upstream HEAD)/OpenMLS, an unofficial implementation, rather than claiming to ship Discord's libdave or an independently audited engine. Real MLS, DAVE, RTP, Opus and loopback WebSocket/UDP tests exercise the adapter with synthetic participants. They do not verify current Discord acceptance, microphone permission, device quality or a remote official client. Existing group DMs, Stage channels and camera video remain unsupported; outgoing screen sharing is covered by the September 11 addendum. Guild voice is implemented separately below, with its live gate still unverified. See [voice scope and owner-operated gate](voice.md) and [adapter details](../crates/discord-voice/README.md).
 
 Image attachments: documented wire metadata and spoiler bit 3 are implemented; additional sensitive flags and proxy PNG conversion rely on unofficial implementation evidence. Native viewing and bounded cache/patch behavior have offline coverage; actual account image delivery remains unverified. Scope and sources.
 
@@ -1473,7 +1586,7 @@ The selected file is uploaded only after Send. Serein requests a staging target 
 
 Only `https://discord-attachments-uploads-prd.storage.googleapis.com` on effective port 443 is accepted. This exact origin was independently observed in the public `Content-Security-Policy` returned by unauthenticated `curl.exe --silent --head https://discord.com/app` on September 10. Userinfo, fragments and redirects are rejected; signed path/query values remain opaque, bounded and unlogged. A separate HTTP client sends neither Discord authorization nor cookies to storage. Test-only loopback origins are absent from shipped builds.
 
-The local limit is **up to ten nonempty regular files totaling at most 500,000,000 bytes**, Discord's published Nitro maximum. Discord's [File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), updated August 13, 2026, states a 20 MB free limit, 50 MB Nitro Basic limit and 500 MB Nitro limit; server permissions, experiments and rejections remain authoritative. Serein does not infer the account tier or compress/rewrite files, so Discord may reject a selection below the local ceiling.
+The local ceiling is **up to ten nonempty regular files totaling at most 1,073,741,824 bytes (1 GiB)**, Discord's published Nitro maximum. Discord's [File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), updated September 30, 2026, states a 20 MB free limit, 50 MB Nitro Basic limit and 1 GB Nitro limit; server permissions, experiments and rejections remain authoritative. Composer guidance follows the account's `premium_type` from READY (20 MiB free, 50 MiB Classic/Basic, 1 GiB Nitro, without server boosts, which Serein does not infer), and Serein does not compress/rewrite files, so Discord may reject a selection below the local ceiling.
 
 Application chunks are at most 64 KiB; negotiation and storage responses at most 64 KiB, signed URLs 4096 bytes, server upload names 1024 bytes, local paths 4096 encoded bytes and filenames 256 UTF-8 bytes. One upload job uses latest-value progress, not an expanding event queue. The PUT has a 300-second overall deadline, 10-second connection timeout and 30-second read timeout. Filesystem work stays outside rendering.
 
@@ -1597,8 +1710,10 @@ Unknown native eligibility remains disabled. The built-in picker and autocomplet
 session's confirmed Nitro entitlement for animated or external custom emoji, choosing
 the native path when available and the image fallback otherwise. Static custom emoji
 in their own server keep the native path without Nitro. Fallback selection requires
-send permission and does not change reaction eligibility; artwork-only sends also
-require attachment permission. Picking never sends fallback artwork immediately.
+send permission and does not change reaction eligibility. A single fallback emoji
+uses a named link requesting a lossless 128px preview when embeds are allowed.
+Multiple items and fallback uploads require attachment permission. Picking
+never sends fallback artwork immediately.
 Discord remains authoritative for actual sends and reactions, including entitlement rejection.
 Natively eligible animated emoji are inserted with their original animated markup
 and shown as still previews.
@@ -1991,7 +2106,7 @@ underrun it resumes only once a fifth of a second is queued again. A synthetic l
 range server decodes a 4 MiB WAV in at most 24 requests, where 16 KiB reads needed 256.
 Seeking still replays decoding from the start, but each clip keeps up to 16 MiB of its
 downloaded ranges (from the start of the file) until it stops or another clip starts, so
-replaying a cached clip makes no further requests. The shared original-attachment validator still admits at most 100 MiB.
+replaying a cached clip makes no further requests. The shared original-attachment validator still admits at most 1 GiB.
 The separate 64 MiB cumulative decoded-audio and ten-minute limits remain;
 servers without range support require external playback. The offline
 `--demo --demo-check-audio` debug command checks public admission and decodes an entire
@@ -2200,8 +2315,9 @@ normal-user creation/leaving, service challenges and restricted guilds remain un
 
 The account card now opens a compact status submenu with Online, Idle, Do Not Disturb
 and Invisible, including the latter two explanations. Custom text opens its own bounded
-editor with Apply/Clear. This reuses session presence publication; no automatic expiry,
-emoji picker, account switching or public-profile editing is claimed.
+editor with Apply/Clear. This reuses session presence publication; no emoji picker,
+account switching or public-profile editing is claimed. Timed Do Not Disturb is
+described under Session presence publication.
 
 The popout itself was restyled to match Discord's account panel: a 64-point banner with
 a ring-punched 72-point avatar, a sunken card holding display name, handle, pronouns and
@@ -2286,6 +2402,19 @@ cross-client interactions and public visibility remain unverified. The menu says
 public visibility is unconfirmed; an outbound socket write is not confirmation.
 Synthetic tests exercise UI actions, bounds, coalescing, clearing and reconnect.
 
+Timed Do Not Disturb: hovering Do Not Disturb offers 15 minutes, 1 hour, 8 hours,
+24 hours, 3 days or Forever. Serein writes and reads the deadline as
+`status_expires_at_ms` (field 4, fixed64) of the same unofficial `settings-proto/1`
+status settings (schema: discord-userdoccers/discord-protos). Label: unofficial,
+live-unverified. The settings store only the deadline, not a previous status, so when
+the time is up Serein sets the status back to Online itself, but only while it is
+running; if it is closed, the deadline stays in the settings and the status is
+reverted the next time Serein runs. Choosing any other status clears the deadline. Another
+device that changes the status is adopted through the same settings read. Whether
+Discord enforces or rewrites the deadline on its side has not been checked against a
+live account. Synthetic tests cover the wire field (write, replace, drop, duplicate and
+zero), the menu choice and the expiry.
+
 ### Inline attachment video (September 12, 2026)
 
 macOS retries native format/decode failures once through the optional installed FFmpeg
@@ -2327,7 +2456,7 @@ matrix and range (BT.2020 gets its matrix only, no HDR tone mapping)
 Windows attachments still use the RGB32 reader; Windows live pictures stay NV12.
 
 Unsupported containers/codecs show an error inside the player with the existing
-download/open actions in the context menu. Limits are 100 MiB encoded, two hours, 1920 pixels per side and
+download/open actions in the context menu. Limits are 1 GiB encoded, two hours, 1920 pixels per side and
 1920x1080 total pixels, and mono/stereo audio up to 96 kHz. Rotated portrait video uses
 the same pixel budget.
 Only an explicit attachment Play starts decoding; leaving its visible message (unless
@@ -2649,9 +2778,11 @@ applications resolves to none. Discord itself detects some of these games by unk
 (unverified); Serein still cannot detect them from a process alone. Matching compares path suffixes longest-first, plus `.app` bundle
 components for macOS entries; an executable-name index keeps a full sweep at roughly 6 ms for
 900 processes instead of ~920 ms for a linear scan. Processes are enumerated read-only through
-`/proc` on Linux, `ps` on macOS and `tasklist` plus a limited-query image-path read on Windows
-(a bare image name such as `gh.exe` otherwise matches an unrelated game): executable paths only, never
-arguments, environment, memory or another user's processes. Detection is polled every ten
+`/proc` on Linux, `ps` on macOS and native WTS enumeration plus a limited-query
+`QueryFullProcessImageNameW` image-path read on Windows, excluding the services session
+(session 0) (a bare image name such as `gh.exe` otherwise matches an unrelated game): image names
+and, where this user may query them, full paths; never arguments, environment, memory or open
+files. Detection is polled every ten
 seconds while sharing is on, keeps a running match stable rather than flapping between two
 matches, and always loses to a connected client, which knows more than a process name.
 
@@ -3185,7 +3316,7 @@ carries a `proxy_url` naming an MP4, MOV, M4V, WebM or MKV file (for example a R
 The player requests only that Discord media-proxy URL (`images-ext-*.discordapp.net/external/…`, or
 `media.discordapp.net/attachments/…`), never the third-party origin, with the same credential-free,
 redirect-free range reader as attachments. Embeds carry no byte size, so the first range response's
-`Content-Range` total supplies it, bounded by the existing 100 MiB preview limit; later ranges must
+`Content-Range` total supplies it, bounded by the existing 1 GiB preview limit; later ranges must
 report the same total. A server that ignores ranges plays only a file within one 256 KiB chunk.
 GIF videos (`gifv`) keep their looping preview, and hosted players (YouTube and similar) or proxied
 paths without a video extension keep the browser link. Idle stages decode a first-frame poster as
@@ -3670,3 +3801,29 @@ Speculative reads do not wait for occupied admission. Cancellation releases a
 reservation, and security stops wake admission/cooldown waiters before dispatch.
 A solved verification is rechecked for expiry after both waits, before submission.
 There are no new writes, retries, persistence, telemetry or proxy-routing changes.
+
+## Composer/display tweaks — December 14, 2026
+
+Native, off-by-default device settings (Settings > Chat), not extension tweaks; no new
+requests are made. Sending a bare local time such as `14:30` or `2:30pm` can rewrite it
+to Discord's documented `<t:unix:t>` timestamp reference for the next occurrence in the
+sender's local zone (today, or tomorrow once passed; at most 16 per message), resolving
+the UTC offset at the candidate instant so daylight-saving boundaries keep the typed
+wall time. Send-time rewrites run in this order: emoticon conversion, literal
+find/replace rules (at most 32, bounded lengths, optional whole-word, never patterns),
+bare-time conversion, fenced-block unindent (the indent common to all non-empty lines),
+then link cleaning when that tweak is on. Replacements skip only code spans/blocks, so a
+rule can match inside a link or mention's text; they run on edits only when opted in.
+Time conversion additionally skips links, mentions and existing `<t:…>` references.
+Author rows can show the account username (`User.username`, session-only) beside or
+instead of the display name, and device icons (desktop/mobile/web/VR) beside names in
+member lists, the DM list and message headers (normal and thread-starter rows; the
+compact layout keeps replacement naming but has no room for beside labels or icons).
+Device kinds reuse the already-decoded presence `client_status` platforms; the model has
+no console flag, so a VR session is shown instead. Server member/online counts in the
+member-list header and server-rail tooltip sum the loaded member list's group counts
+(the list's own total counts group-header rows and is not used, and no separate
+online count is decoded); they are omitted while no group counts are known.
+Live-account acceptance of the rewritten timestamps and the
+`client_status` group counts remains unverified; covered by offline synthetic
+transform/derivation tests and the native `--demo` fixture only.

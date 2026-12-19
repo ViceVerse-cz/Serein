@@ -39,6 +39,7 @@ fn ready(state: &mut State) {
 					tags: None,
 					message_count: None,
 					icon: None,
+					owner: None,
 				})
 				.collect(),
 		},

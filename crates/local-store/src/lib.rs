@@ -83,6 +83,10 @@ fn parse_author_roles(raw: &str) -> std::result::Result<Vec<Id>, StoreError> {
 	Ok(roles)
 }
 pub struct LocalStore(Connection);
+/// Largest serialized preferences row the store persists; the
+/// app_preferences table check mirrors this bound.
+pub const MAX_APP_PREFERENCES_BYTES: usize = 16384;
+
 /// Device-local controls, bounded independently of account caches.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -97,6 +101,7 @@ pub struct AppPreferences {
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
 	/// Keep custom emoji that need Nitro out of suggestions and lock them in the picker.
+	/// On by default for new or unset preferences; an explicitly saved value is kept.
 	pub hide_nitro_emojis: bool,
 	/// Device-local opt-in; older saved preferences deserialize with conversion off.
 	pub convert_emoticons: bool,
@@ -183,6 +188,23 @@ pub struct AppPreferences {
 	pub grouped_plugins: Vec<String>,
 	/// Plugin composer bar buttons sit next to the attach button instead of GIF and emoji.
 	pub plugin_bar_left: bool,
+	/// Turn bare clock times (such as `14:30` or `2:30pm`) in outgoing messages into
+	/// Discord timestamp references for the next occurrence. Off unless opted in;
+	/// older saved preferences deserialize with it off.
+	pub send_time_timestamps: bool,
+	/// Literal find/replace rules applied to outgoing messages outside code, in order.
+	/// At most [`model::MAX_TEXT_REPLACE_RULES`], each bounded; empty by default.
+	pub text_replace_rules: Vec<model::TextReplaceRule>,
+	/// Also apply the text replacement rules when editing a message. Off by default.
+	pub text_replace_on_edits: bool,
+	/// Strip the indentation common to every non-empty line from fenced code blocks
+	/// in outgoing messages. Off unless opted in.
+	pub unindent_code_blocks: bool,
+	/// Show account usernames beside (or instead of) display names in author rows.
+	pub username_display: model::UsernameDisplay,
+	/// Show desktop/mobile/web/VR device icons beside names in member lists, the DM
+	/// list and message authors. Off unless opted in.
+	pub show_device_indicator: bool,
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -195,7 +217,7 @@ impl Default for AppPreferences {
 			notification_options: Default::default(),
 			show_hidden_channels: false,
 			text_sizes: model::TextSizes::default(),
-			hide_nitro_emojis: false,
+			hide_nitro_emojis: true,
 			convert_emoticons: false,
 			hide_blocked_messages: false,
 			hide_ignored_messages: false,
@@ -239,11 +261,19 @@ impl Default for AppPreferences {
 			network_bypass: Default::default(),
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
+			send_time_timestamps: false,
+			text_replace_rules: Vec::new(),
+			text_replace_on_edits: false,
+			unindent_code_blocks: false,
+			username_display: model::UsernameDisplay::Off,
+			show_device_indicator: false,
 		}
 	}
 }
 impl AppPreferences {
-	pub fn is_valid(&self) -> bool {
+	/// Field validity only; stored rows must load even if they now
+	/// re-serialize past the cap (see `app_preferences`).
+	fn fields_valid(&self) -> bool {
 		self.window_geometry.is_none_or(WindowGeometry::is_valid)
 			&& self.language.as_ref().is_none_or(|language| {
 				!language.is_empty()
@@ -268,6 +298,17 @@ impl AppPreferences {
 				.grouped_plugins
 				.iter()
 				.all(|id| !id.is_empty() && id.len() <= 128)
+			&& self.text_replace_rules.len() <= model::MAX_TEXT_REPLACE_RULES
+			&& self
+				.text_replace_rules
+				.iter()
+				.all(model::TextReplaceRule::valid)
+			&& self
+				.text_replace_rules
+				.iter()
+				.map(model::TextReplaceRule::bytes)
+				.sum::<usize>()
+				<= model::MAX_TEXT_REPLACE_TOTAL_BYTES
 			&& self.keybinds.is_valid()
 			&& self.image_cache.is_valid()
 			&& self.text_sizes.is_valid()
@@ -278,6 +319,14 @@ impl AppPreferences {
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
+	}
+	/// Saveable validity: every field valid and the serialized row within
+	/// the persisted cap. A combination valid field by field can still
+	/// serialize past the cap, and such a row never saves.
+	pub fn is_valid(&self) -> bool {
+		self.fields_valid()
+			&& serde_json::to_string(self)
+				.is_ok_and(|value| value.len() <= MAX_APP_PREFERENCES_BYTES)
 	}
 }
 
@@ -750,6 +799,13 @@ impl LocalStore {
 		if !has_double_click_enabled {
 			transaction.execute_batch("ALTER TABLE reading_preferences ADD COLUMN double_click_reaction_enabled INTEGER NOT NULL DEFAULT 0 CHECK(typeof(double_click_reaction_enabled)='integer' AND double_click_reaction_enabled IN (0,1));")?;
 		}
+		let has_middle_click_autoscroll: bool = transaction.query_row(
+			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('reading_preferences') WHERE name='middle_click_autoscroll')", [], |row| row.get(0),
+		)?;
+		if !has_middle_click_autoscroll {
+			// Saved settings predate the choice and keep this platform's default.
+			transaction.execute_batch(&format!("ALTER TABLE reading_preferences ADD COLUMN middle_click_autoscroll INTEGER NOT NULL DEFAULT {} CHECK(typeof(middle_click_autoscroll)='integer' AND middle_click_autoscroll IN (0,1));", u8::from(ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT)))?;
+		}
 		let has_author_roles: bool = transaction.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name='author_roles')",
 			[],
@@ -782,7 +838,9 @@ impl LocalStore {
 		// A key this build cannot use (a legacy Tab newline) is unassigned on its own; the
 		// rest of the saved preferences still loads.
 		value.keybinds = value.keybinds.repaired();
-		if !value.is_valid() {
+		// Stored rows skip the serialized cap: earlier rows can re-serialize
+		// past it once new fields default in. The cap applies to new writes.
+		if !value.fields_valid() {
 			return Err(StoreError::Incompatible);
 		}
 		Ok(value)
@@ -821,6 +879,11 @@ impl LocalStore {
 			return Err(StoreError::Incompatible);
 		}
 		let value = serde_json::to_string(value).map_err(|_| StoreError::Incompatible)?;
+		// The stored blob is capped at 16 KiB (larger rows read back as defaults),
+		// so refuse to write one that would silently reset every preference.
+		if value.len() > MAX_APP_PREFERENCES_BYTES {
+			return Err(StoreError::Capacity);
+		}
 		self.0.execute(
 			"INSERT INTO app_preferences VALUES(1,?1)
             ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
@@ -902,7 +965,7 @@ impl LocalStore {
 		let stored = self
 			.0
 			.query_row(
-				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled FROM reading_preferences WHERE singleton=1",
+				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll FROM reading_preferences WHERE singleton=1",
 				[],
 				|row| {
 					Ok(match (
@@ -918,6 +981,7 @@ impl LocalStore {
 						row.get_ref(9)?,
 						row.get_ref(10)?,
 						row.get_ref(11)?,
+						row.get_ref(12)?,
 					) {
 						(
 							ValueRef::Integer(zoom @ 50..=150),
@@ -932,6 +996,7 @@ impl LocalStore {
 							ValueRef::Integer(compact_messages @ 0..=1),
 							ValueRef::Integer(double_click_reaction @ 0..=5),
 							ValueRef::Integer(double_click_enabled @ 0..=1),
+							ValueRef::Integer(middle_click_autoscroll @ 0..=1),
 						) => Some(ReadingPreferences {
 							zoom_percent: zoom as u16,
 							sidebar_width: width as u16,
@@ -945,6 +1010,7 @@ impl LocalStore {
 							confirm_external_links: confirm_external_links == 1,
 							smooth_scrolling: smooth_scrolling == 1,
 							scroll_speed_percent: scroll_speed_percent as u16,
+							middle_click_autoscroll: middle_click_autoscroll == 1,
 						}),
 						_ => None,
 					})
@@ -966,10 +1032,10 @@ impl LocalStore {
 			self.0
 				.execute("DELETE FROM reading_preferences WHERE singleton=1", [])?;
 		} else {
-			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled)
-				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) ON CONFLICT(singleton) DO UPDATE SET
-				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled",
-				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled])?;
+			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll)
+				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(singleton) DO UPDATE SET
+				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled,middle_click_autoscroll=excluded.middle_click_autoscroll",
+				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled, preferences.middle_click_autoscroll])?;
 		}
 		Ok(())
 	}
@@ -2726,6 +2792,16 @@ mod tests {
 			legacy.confirm_call_switch,
 			"older preferences keep confirming call switches"
 		);
+		assert!(
+			legacy.hide_nitro_emojis,
+			"unset preferences keep Nitro-only emoji suggestions off by default"
+		);
+		let explicit_suggest: AppPreferences =
+			serde_json::from_str(r#"{"hide_nitro_emojis":false}"#).unwrap();
+		assert!(
+			!explicit_suggest.hide_nitro_emojis,
+			"an explicitly saved preference keeps Nitro-only emoji suggestions enabled"
+		);
 		for (key, format) in [
 			("12-hour", model::TimeFormat::TwelveHour),
 			("24-hour", model::TimeFormat::TwentyFourHour),
@@ -2774,6 +2850,77 @@ mod tests {
 			assert_eq!(saved.graphics_api, model::GraphicsApi::Automatic);
 			assert!(saved.steady_refresh_rate);
 		}
+	}
+	#[test]
+	fn preferences_validity_matches_the_serialized_row_cap() {
+		// Every capped list at its maximum, plus rules at the editor's
+		// budget: valid field by field, but the row serializes past the
+		// persisted cap, so this state must not pass as saveable.
+		let crowded = AppPreferences {
+			grouped_plugins: (0..64).map(|_| "p".repeat(128)).collect(),
+			user_volumes: (0..64).map(|_| (u64::MAX, 200)).collect(),
+			muted_users: (0..64).map(|_| u64::MAX).collect(),
+			text_replace_rules: (0..32)
+				.map(|_| model::TextReplaceRule::new("a".repeat(64), String::new()))
+				.collect(),
+			..AppPreferences::default()
+		};
+		assert!(serde_json::to_string(&crowded).unwrap().len() > MAX_APP_PREFERENCES_BYTES);
+		assert!(!crowded.is_valid());
+		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		assert!(store.save_app_preferences(&crowded).is_err());
+		assert!(crowded.fields_valid());
+		// A stored row near the cap still loads after newer fields default in
+		// and push its re-serialized form past the cap; only writes are capped.
+		let mut scenario = None;
+		for folders in 0..=256u64 {
+			let prefs = AppPreferences {
+				expanded_folders: vec![u64::MAX; folders as usize],
+				grouped_plugins: (0..64).map(|_| "p".repeat(128)).collect(),
+				user_volumes: (0..64).map(|_| (u64::MAX, 200)).collect(),
+				muted_users: (0..64).map(|_| u64::MAX).collect(),
+				text_replace_rules: vec![model::TextReplaceRule::new("a".into(), String::new())],
+				..AppPreferences::default()
+			};
+			let mut value = serde_json::to_value(&prefs).unwrap();
+			for field in [
+				"send_time_timestamps",
+				"text_replace_rules",
+				"text_replace_on_edits",
+				"unindent_code_blocks",
+				"username_display",
+				"show_device_indicator",
+			] {
+				value.as_object_mut().unwrap().remove(field);
+			}
+			let stored = serde_json::to_string(&value).unwrap();
+			let loaded: AppPreferences = serde_json::from_str(&stored).unwrap();
+			if stored.len() <= MAX_APP_PREFERENCES_BYTES
+				&& serde_json::to_string(&loaded).unwrap().len() > MAX_APP_PREFERENCES_BYTES
+			{
+				scenario = Some((stored, loaded));
+				break;
+			}
+		}
+		let (stored, loaded) = scenario.expect("a near-cap stored row");
+		assert!(loaded.fields_valid() && !loaded.is_valid());
+		store
+			.0
+			.execute(
+				"INSERT INTO app_preferences VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
+				[stored],
+			)
+			.unwrap();
+		assert_eq!(store.app_preferences().unwrap(), loaded);
+		// The default row and a maximal-rules row on their own still save.
+		assert!(AppPreferences::default().is_valid());
+		let with_rules = AppPreferences {
+			text_replace_rules: crowded.text_replace_rules.clone(),
+			..AppPreferences::default()
+		};
+		assert!(with_rules.is_valid());
+		store.save_app_preferences(&with_rules).unwrap();
+		assert_eq!(store.app_preferences().unwrap(), with_rules);
 	}
 	use super::*;
 	#[test]
@@ -2873,6 +3020,7 @@ mod tests {
 			animate_gifs: false,
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
+			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3231,6 +3379,7 @@ mod tests {
 			animate_gifs: false,
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
+			middle_click_autoscroll: !ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3239,6 +3388,21 @@ mod tests {
 
 		let store = LocalStore::open(&path).unwrap();
 		assert_eq!(store.reading_preferences().unwrap(), preferences);
+		// A store saved before the switch existed keeps the rest and takes this platform's default.
+		store
+			.0
+			.execute_batch("ALTER TABLE reading_preferences DROP COLUMN middle_click_autoscroll;")
+			.unwrap();
+		drop(store);
+		let store = LocalStore::open(&path).unwrap();
+		assert_eq!(
+			store.reading_preferences().unwrap(),
+			ReadingPreferences {
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+				..preferences
+			}
+		);
+		store.save_reading_preferences(preferences).unwrap();
 		store.0.execute_batch("PRAGMA query_only=ON;").unwrap();
 		for replacement in [
 			ReadingPreferences::default(),
@@ -3253,6 +3417,7 @@ mod tests {
 				animate_gifs: false,
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 				hide_media_links: true,
 				confirm_external_links: true,
 			},
@@ -3331,6 +3496,7 @@ mod tests {
 				.save_reading_preferences(ReadingPreferences {
 					smooth_scrolling: false,
 					scroll_speed_percent: 100,
+					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 					..Default::default()
 				})
 				.unwrap();
@@ -3453,6 +3619,7 @@ mod tests {
 			double_click_reaction_enabled: false,
 			double_click_reaction: 0,
 			scroll_speed_percent: 140,
+			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 		};
 		store.save_reading_preferences(preferences).unwrap();
 		let sql: String = store
@@ -3525,6 +3692,7 @@ mod tests {
 					animate_gifs: false,
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
+					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 					hide_media_links: true,
 					confirm_external_links: true,
 				};
@@ -3554,6 +3722,7 @@ mod tests {
 					animate_gifs: false,
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
+					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 					hide_media_links: true,
 					confirm_external_links: true,
 				}),
@@ -3574,6 +3743,7 @@ mod tests {
 				animate_gifs: false,
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
+				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
 				hide_media_links: true,
 				confirm_external_links: true,
 			}),
