@@ -223,13 +223,18 @@ fn restore(
 				if !valid() {
 					return Ok(Restored::Done);
 				}
-				let _ = act(
+				// Keep the window marked floating unless the retile request actually went out,
+				// so a later restore can try again instead of leaving it floating for good.
+				if act(
 					socket,
 					json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
 					&mut changed,
 					Some(valid),
-				);
-				floated.remove(&window.id);
+				)
+				.is_ok()
+				{
+					floated.remove(&window.id);
+				}
 			}
 		}
 		Ok(Restored::Done)
@@ -536,6 +541,29 @@ mod tests {
 		assert!(!sent, "the invalidated action was not written");
 		drop(listener);
 		std::fs::remove_file(path).unwrap();
+	}
+
+	/// A retile that did not go out must leave the window marked floating for a later restore.
+	#[test]
+	fn a_failed_retile_keeps_the_window_marked_floating() {
+		let (path, done, server) = serve(
+			"failed-retile",
+			vec![
+				json!({ "ok": [own("w1", true, true, "", false)] }),
+				json!({ "ok": null }),
+				json!({ "ok": [own("w1", true, false, "", true)] }),
+				json!({ "err": "boom" }),
+			],
+		);
+		let mut floated = HashSet::from(["w1".to_owned()]);
+		restore(&path, 42, &mut floated, &always()).unwrap();
+		let received = finish(&done, server);
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(received.len(), 4);
+		assert!(
+			floated.contains("w1"),
+			"a retile that did not apply stays queued"
+		);
 	}
 
 	/// A focus that may already have applied must stop the batch, not fall back to an older Hide.
