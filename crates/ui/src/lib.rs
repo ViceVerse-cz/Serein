@@ -467,6 +467,8 @@ pub struct MessagingUi {
 	pub spoiler_media_style: model::SpoilerMediaStyle,
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
+	/// Thinner light-on-dark text; see [`design::set_thin_dark_text`].
+	pub thin_dark_text: bool,
 	/// Folds the home list's message requests away; the device preference restores it.
 	pub message_requests_collapsed: bool,
 	/// Custom emoji that need Nitro stay out of `:` suggestions and are locked in pickers.
@@ -1800,6 +1802,7 @@ impl MessagingUi {
 			hide_ignored_messages: self.hide_ignored_messages,
 			hide_chat_server_tags: self.hide_chat_server_tags,
 			spoiler_media_style: self.spoiler_media_style,
+			thin_dark_text: self.thin_dark_text,
 			startup_enabled: self.startup_enabled,
 			startup_minimized: self.startup_minimized,
 			startup_available: self.startup_available,
@@ -6182,11 +6185,19 @@ impl MessagingUi {
 		}
 		self.conversation_shown = None;
 	}
+	/// Gives the saved thin-text choice to the dark style; runs on the sign-in screen too.
+	fn sync_thin_dark_text(&self, ctx: &egui::Context) {
+		if design::set_thin_dark_text(self.thin_dark_text) {
+			design::apply(ctx);
+		}
+	}
+
 	fn show_frame(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		let focused = ui.ctx().memory(|m| m.focused()).or(self.focus_prev_frame);
 		crate::text_menu::begin_frame(ui.ctx(), focused);
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
+		self.sync_thin_dark_text(ui.ctx());
 		rtl::scope(
 			ui.ctx(),
 			state.generation,
@@ -8130,9 +8141,11 @@ mod composer_tests {
 			diagnostics_log_path: Some("local-log".into()),
 			hide_blocked_messages: true,
 			hide_ignored_messages: true,
+			thin_dark_text: true,
 			..Default::default()
 		};
 		ui.clear();
+		assert!(ui.thin_dark_text);
 		assert_eq!(ui.diagnostics_log, diagnostics::Level::Info);
 		assert_eq!(ui.diagnostics_log_path.as_deref(), Some("local-log"));
 		// Account filters are device preferences; clearing one account must not turn them off.

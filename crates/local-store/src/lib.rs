@@ -100,6 +100,8 @@ pub struct AppPreferences {
 	pub notification_options: model::notification_preferences::Device,
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
+	/// Draw light-on-dark text from raw glyph coverage, thinner than the default ramp.
+	pub thin_dark_text: bool,
 	/// Keep custom emoji that need Nitro out of suggestions and lock them in the picker.
 	/// On by default for new or unset preferences; an explicitly saved value is kept.
 	pub hide_nitro_emojis: bool,
@@ -217,6 +219,7 @@ impl Default for AppPreferences {
 			notification_options: Default::default(),
 			show_hidden_channels: false,
 			text_sizes: model::TextSizes::default(),
+			thin_dark_text: false,
 			hide_nitro_emojis: true,
 			convert_emoticons: false,
 			hide_blocked_messages: false,
@@ -2555,6 +2558,7 @@ mod tests {
 		assert!(taken.toggle_server_list.key.is_empty() && taken.toggle_server_list.modifiers == 0);
 		assert!(taken.is_valid());
 		assert_eq!(legacy.text_sizes, model::TextSizes::default());
+		assert!(!legacy.thin_dark_text);
 		assert!(!legacy.hide_blocked_messages && !legacy.hide_ignored_messages);
 		// Preferences saved before the chat switch existed keep server tags in messages.
 		assert!(!legacy.hide_chat_server_tags);
@@ -2646,6 +2650,7 @@ mod tests {
 				channels: 90,
 				members: 110,
 			},
+			thin_dark_text: true,
 			steady_refresh_rate: true,
 			steady_refresh_prompted: true,
 			grouped_plugins: vec!["synthetic-words".into()],
