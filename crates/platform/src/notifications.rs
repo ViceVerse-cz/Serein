@@ -65,6 +65,8 @@ pub enum Status {
 	Denied,
 	Unavailable,
 	QueueFull,
+	/// A delivery attempt failed after the platform preflight succeeded; the next alert retries.
+	Failed,
 }
 
 impl Status {
@@ -77,7 +79,7 @@ impl Status {
 			Self::QueueFull => {
 				"Notification queue full; an alert was skipped. Unread indicators are retained."
 			}
-			Self::Unavailable => {
+			Self::Unavailable | Self::Failed => {
 				#[cfg(target_os = "macos")]
 				{
 					"System notifications unavailable. Run the packaged Serein.app and check System Settings > Notifications."
@@ -284,7 +286,12 @@ impl Notifications {
 		self.enqueue_channel(alert, None)
 	}
 	fn enqueue_channel(&self, alert: Alert, channel: Option<model::Id>) -> bool {
-		if !matches!(self.status(), Status::Ready | Status::QueueFull) {
+		// `Failed` is a post-preflight delivery failure: the next alert must reach the worker
+		// so it can retry. `Unavailable` means preflight could not establish readiness.
+		if !matches!(
+			self.status(),
+			Status::Ready | Status::QueueFull | Status::Failed
+		) {
 			return false;
 		}
 		let generation = self.generation.load(Ordering::Acquire);
@@ -323,6 +330,7 @@ impl Notifications {
 			2 => Status::Ready,
 			3 => Status::Denied,
 			5 => Status::QueueFull,
+			6 => Status::Failed,
 			_ => Status::Unavailable,
 		}
 	}
@@ -395,7 +403,7 @@ fn worker(
 			publish(&status, generation, outcome);
 			wake();
 		}
-		if outcome != Status::Ready
+		if outcome == Status::Disabled
 			|| command.alert.is_none()
 			|| command.generation != generation
 			|| current.load(Ordering::Acquire) != generation
@@ -418,7 +426,7 @@ fn worker(
 				outstanding = Some(handle);
 				Status::Ready
 			}
-			Err(()) => Status::Unavailable,
+			Err(()) => Status::Failed,
 		};
 		if current.load(Ordering::Acquire) != generation {
 			close(&mut outstanding);
@@ -1781,5 +1789,29 @@ mod tests {
 			assert!(linux::accept(retained, 7, Some(":1.999")).is_none());
 			assert!(linux::accept(retained, 8, Some(&server_name)).is_none());
 		});
+	}
+
+	/// A delivery failure must not stop the producer, but a failed platform preflight must.
+	#[test]
+	fn delivery_failure_retries_while_preflight_failure_blocks() {
+		let mut notifications = Notifications::new(|| {}, |_| {});
+		let (send, receive) = mpsc::sync_channel(QUEUE_ITEMS);
+		notifications.send = Some(send);
+		notifications.generation.store(1, Ordering::Release);
+		notifications
+			.status
+			.store(encoded(1, Status::Unavailable), Ordering::Release);
+		assert_eq!(notifications.status(), Status::Unavailable);
+		assert!(!notifications.notify());
+		notifications
+			.status
+			.store(encoded(1, Status::Failed), Ordering::Release);
+		assert_eq!(notifications.status(), Status::Failed);
+		assert!(notifications.notify());
+		assert!(
+			receive
+				.try_recv()
+				.is_ok_and(|command| command.alert.is_some())
+		);
 	}
 }
