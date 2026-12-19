@@ -7,20 +7,18 @@ use model::{KeyChord, KeybindAction, Keybinds, keybinds::is_mouse_button};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
-const READY: &str = "Global voice keybinds are enabled.";
-const DISABLED: &str = "Global keybinds are off. Shortcuts work while Serein is focused.";
-const NO_GLOBAL: &str =
-	"No voice keybinds are set to work globally. They work while Serein is focused.";
+const READY: &str = "keybinds-status-ready";
+const DISABLED: &str = "keybinds-status-disabled";
+const NO_GLOBAL: &str = "keybinds-status-no-global-voice";
 #[cfg(target_os = "linux")]
-const WAYLAND_PENDING: &str = "Approve the global voice keybinds in your desktop's dialog.";
+const WAYLAND_PENDING: &str = "keybinds-status-wayland-pending";
 #[cfg(target_os = "linux")]
-const WAYLAND_UNAVAILABLE: &str = "Global voice keybinds were denied or the desktop GlobalShortcuts portal is unavailable; they still work while Serein is focused.";
-const UNAVAILABLE: &str =
-	"Global voice keybinds are unavailable on this system; they work while Serein is focused.";
-const INVALID: &str = "One or more voice bindings cannot be registered globally; they still work while Serein is focused.";
-const MODIFIER_REQUIRED: &str = "Add Ctrl, Alt, Shift, or Command to use a voice binding globally; it still works while Serein is focused.";
+const WAYLAND_UNAVAILABLE: &str = "keybinds-status-wayland-unavailable";
+const UNAVAILABLE: &str = "keybinds-status-unavailable";
+const INVALID: &str = "keybinds-status-invalid";
+const MODIFIER_REQUIRED: &str = "keybinds-status-modifier-required";
 #[cfg(target_os = "macos")]
-const INPUT_MONITORING: &str = "Allow Serein in System Settings > Privacy & Security > Input Monitoring to use single-key voice bindings in other apps.";
+const INPUT_MONITORING: &str = "keybinds-status-input-monitoring";
 
 static NATIVE_INPUTS: Mutex<Vec<Weak<NativeInput>>> = Mutex::new(Vec::new());
 
@@ -498,6 +496,7 @@ impl Hotkeys {
 		native
 	}
 
+	/// Fluent key for the current global shortcut status, resolved by the UI.
 	pub fn status(&self) -> &'static str {
 		if let Some(status) = configured_status(self.bindings.as_deref()) {
 			return status;

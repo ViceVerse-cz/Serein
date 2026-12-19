@@ -1087,7 +1087,7 @@ fonts-show-interface-font = Czcionka interfejsu
 # Context: show
 fonts-show-reset = Przywróć domyślne
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = The quick brown fox jumps over the lazy dog. 0123456789
+fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Pchnąć w tę łódź jeża lub ośm skrzyń fig. 0123456789
 # Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Czcionki zainstalowane na tym urządzeniu, do 32 MiB. Serein zapisuje ich kopię. Kod nadal używa czcionki o stałej szerokości znaków.
 # Context: show
@@ -3450,6 +3450,8 @@ settings-account-page-edit-profile = Edytuj profil
 # Context: account_page
 settings-account-page-email-password-and-security = E-mail, hasło i bezpieczeństwo
 # Context: account_page
+settings-account-page-managed-in-discord = Zarządzane w Discordzie
+# Context: account_page
 settings-account-page-offline-preview-synthetic-account = Podgląd offline · konto demonstracyjne
 # Context: account_page
 settings-account-page-removes-the-saved-login-and-clears-this-account-s-local = Usuwa zapisane dane logowania oraz czyści lokalną pamięć podręczną i szkice tego konta.
@@ -3590,7 +3592,7 @@ settings-chat-settings-suggest-nitro-emojis-description = Bez Nitro pokazuj anim
 # Context: close_control
 settings-close-control-close-settings-esc = Zamknij ustawienia (Esc)
 # Context: colour_preset_settings
-settings-colour-preset-settings-colour-preset = Gotowy kolor
+settings-colour-preset-settings-colour-preset = Gotowe kolory
 # Context: colour_preset_settings
 # Context: storage_page
 settings-storage-page-clear-cache = Wyczyść pamięć podręczną
@@ -4451,7 +4453,7 @@ switcher-kind-server = Serwer
 switcher-kind-group-direct-message = Grupowa rozmowa prywatna
 switcher-footer-choose = Wybierz
 switcher-footer-open = Otwórz
-settings-appearance-sync-with-system = Synchronizuj z systemem
+settings-appearance-sync-with-system = Zgodnie z systemem
 timeline-channel-welcome-title = Witaj w kanale #{ $channel }
 timeline-thread-activity-no-replies = Brak odpowiedzi
 timeline-thread-activity-one-message = 1 wiadomość
@@ -5371,7 +5373,7 @@ settings-cosmetics-clan-tags = Tagi serwerów
 settings-cosmetics-clan-tags-description = Tagi serwerów wyświetlane obok nazw użytkowników w profilach, na listach członków i w wiadomościach.
 typing-badge-typing = Pisze…
 setup-appearance-title = Dostosuj wygląd
-setup-appearance-body = Wybrany tryb i kolory są stosowane natychmiast
+setup-appearance-body = Zmiany trybu i kolorów są stosowane natychmiast
 setup-window-title = Przezroczystość okna
 setup-window-body = Pokaż pulpit przez panele Serein
 setup-window-transparency-description = Gdy efekt jest włączony, motywy mogą dostosowywać jego wygląd.
@@ -5596,3 +5598,221 @@ guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze pr
 guild-tag-error-forbidden = Brak uprawnień.
 guild-tag-error-rate-limited = Przekroczono limit żądań. Poczekaj chwilę i spróbuj ponownie.
 guild-tag-error-network = Połączenie nie powiodło się.
+
+# Native system tray menu
+tray-show = Pokaż Serein
+tray-minimize = Zminimalizuj Serein
+tray-mute = Wycisz mikrofon
+tray-deafen = Wycisz dźwięk
+tray-restart = Uruchom ponownie Serein
+tray-unread = Nieprzeczytane wzmianki i wiadomości prywatne: { $count }
+tray-in-voice = Kanał głosowy: { $channel }
+
+notification-settings-sound-new-message = Nowa wiadomość
+notification-settings-sound-current-channel = Nowa wiadomość na aktualnie czytanym kanale
+notification-settings-sound-incoming-ring = Połączenie przychodzące
+notification-settings-sound-outgoing-ring = Połączenie wychodzące
+notification-settings-sound-microphone-muted = Wyciszenie mikrofonu
+notification-settings-sound-microphone-unmuted = Wyłączenie wyciszenia mikrofonu
+notification-settings-sound-deafen = Wyciszenie dźwięku i mikrofonu
+notification-settings-sound-undeafen = Przywrócenie dźwięku i mikrofonu
+notification-settings-sound-camera-on = Włączenie kamery
+notification-settings-sound-screen-share-started = Rozpoczęcie udostępniania ekranu
+notification-settings-sound-call-joined = Dołączenie do rozmowy
+notification-settings-sound-user-left-call = Użytkownik opuścił rozmowę
+notification-settings-sound-viewer-joined-stream = Widz dołączył do transmisji
+
+# Keyboard shortcut action labels and help
+keybinds-action-show-shortcuts = Pokaż listę skrótów klawiszowych
+keybinds-action-switch-conversation = Przełącz rozmowę
+keybinds-action-search-conversation = Przeszukaj bieżącą rozmowę
+keybinds-action-close-overlay = Zamknij ustawienia lub okno dialogowe
+keybinds-action-navigate-back = Wstecz
+keybinds-action-navigate-forward = Dalej
+keybinds-action-previous-channel = Poprzedni kanał
+keybinds-action-next-channel = Następny kanał
+keybinds-action-previous-unread-channel = Poprzedni nieprzeczytany kanał
+keybinds-action-next-unread-channel = Następny nieprzeczytany kanał
+keybinds-action-previous-server = Poprzedni serwer
+keybinds-action-next-server = Następny serwer
+keybinds-action-toggle-server-list = Pokaż lub ukryj listę serwerów
+keybinds-action-mark-channel-read = Oznacz kanał jako przeczytany
+keybinds-action-open-emoji-picker = Otwórz wybór emoji
+keybinds-action-open-gif-picker = Otwórz wybór GIF-ów
+keybinds-action-open-sticker-picker = Otwórz wybór naklejek
+keybinds-action-insert-new-line = Wstaw nowy wiersz
+keybinds-action-edit-last-message = Edytuj ostatnią możliwą do edycji wiadomość
+keybinds-action-bold = Pogrubienie
+keybinds-action-italic = Kursywa
+keybinds-action-underline = Podkreślenie
+keybinds-action-strikethrough = Przekreślenie
+keybinds-action-inline-code = Kod w tekście
+keybinds-action-code-block = Blok kodu
+keybinds-action-push-to-mute = Naciśnij, aby wyciszyć
+keybinds-action-toggle-mute = Włącz lub wyłącz wyciszenie mikrofonu
+keybinds-action-toggle-deafen = Włącz lub wyłącz wyciszenie dźwięku i mikrofonu
+keybinds-action-copy-issue-diagnostics = Kopiuj dane diagnostyczne
+keybinds-section-navigation = Nawigacja
+keybinds-section-navigation-description = Poruszaj się po Serein bez używania myszy.
+keybinds-section-chat = Czat
+keybinds-section-chat-description = Wykonuj czynności w otwartej rozmowie.
+keybinds-section-messages = Wiadomości
+keybinds-section-messages-description = Skróty pola wiadomości działają tylko podczas pisania.
+keybinds-section-formatting = Formatowanie tekstu
+keybinds-section-formatting-description = Stosuj lub usuwaj formatowanie w polu wiadomości.
+keybinds-section-development = Dla deweloperów
+keybinds-section-development-description = Skopiuj informacje o kompilacji i środowisku na potrzeby zgłoszenia błędu.
+keybinds-section-voice = Głos
+keybinds-section-voice-description = Steruj mikrofonem i dźwiękiem przychodzącym podczas rozmowy.
+keybinds-release-delay = Opóźnienie zakończenia nadawania
+keybinds-release-delay-description = Kontynuuj nadawanie przez chwilę po zwolnieniu klawisza, aby nie ucinać końcówek słów.
+keybinds-unassigned = Nieprzypisany
+keybinds-conflict = Skrót jest już przypisany do czynności: { $name }.
+keybinds-status-no-global-voice = Żaden skrót głosowy nie działa globalnie. Skróty działają, gdy okno Serein jest aktywne.
+
+# Runtime settings localization
+messaging-permissions-spam-all = Filtruj cały spam
+messaging-permissions-spam-non-friends = Filtruj wiadomości od osób spoza znajomych
+messaging-permissions-spam-recommended = Zalecane
+messaging-permissions-spam-off = Nie filtruj spamu
+messaging-permissions-allow-other-member-dms = Zezwalaj na wiadomości prywatne od innych członków serwera
+messaging-permissions-filter-unknown-members = Filtruj wiadomości od nieznanych członków serwera
+messaging-permissions-filter-unknown-members-description = Przenoś wiadomości od osób, których możesz nie znać, do próśb o wiadomość.
+messaging-permissions-friend-everyone = Wszyscy
+messaging-permissions-friend-friends-of-friends = Znajomi znajomych
+messaging-permissions-friend-server-members-description = Tylko z serwerów, na których zezwalasz także na wiadomości prywatne.
+messaging-permissions-personalized-messages = Pokazuj spersonalizowane wiadomości
+messaging-permissions-personalized-messages-description = Pokazuj spersonalizowane wiadomości w zaproszeniach do znajomych. Po zaakceptowaniu zaproszenia wiadomość pozostanie w wiadomościach prywatnych.
+messaging-permissions-game-friend-dms = Zezwalaj znajomym z gier na wysyłanie wiadomości prywatnych i zaproszeń
+messaging-permissions-game-friend-dms-description = Pozwól znajomym z połączonych gier wysyłać wiadomości prywatne i zapraszać Cię do gry, nawet gdy gra nie jest uruchomiona.
+messaging-permissions-game-dms-all = Pokazuj wszystkie wiadomości prywatne
+messaging-permissions-game-dms-same-game = Pokazuj tylko wiadomości od osób, które również grają w tę grę
+messaging-permissions-game-dms-off = Nie pokazuj wiadomości prywatnych
+voice-settings-stop-preview = Zatrzymaj podgląd
+voice-settings-preview-camera = Podgląd kamery
+voice-settings-profile-isolation = Izolacja głosu
+voice-settings-profile-isolation-description = Automatyczna redukcja szumów, eliminacja echa i automatyczna regulacja wzmocnienia mowy.
+voice-settings-profile-studio = Studio
+voice-settings-profile-studio-description = Otwarty mikrofon bez redukcji szumów, eliminacji echa i automatycznej regulacji wzmocnienia.
+voice-settings-profile-custom = Niestandardowy
+voice-settings-profile-custom-description = Wybierz redukcję szumów, czułość i przetwarzanie dźwięku.
+voice-settings-suppression-fallback = RNNoise jest aktywny: urządzenie jest zbyt obciążone, aby używać DeepFilterNet.
+voice-settings-input-level = Poziom wejściowy: { $level } dBFS
+voice-settings-suppression-auto-description = Używa DeepFilterNet, a przy zbyt dużym obciążeniu urządzenia — RNNoise.
+voice-settings-suppression-moderate = Umiarkowana
+voice-settings-suppression-very-high = Bardzo wysoka
+voice-settings-microphone-quality = Jakość mikrofonu
+voice-settings-microphone-quality-description = Dźwięk z mikrofonu odbierany przez innych podczas rozmów. Zmiany obowiązują natychmiast.
+voice-settings-quality-channel = Standard Discorda
+voice-settings-quality-channel-description = Przepływność kanału (64 kb/s, chyba że podniesiono ją na serwerze), z odzyskiwaniem utraconych pakietów. Jak w aplikacji Discord; najlepsza dla Wi-Fi i sieci komórkowych.
+voice-settings-quality-maximum = Maksymalna
+voice-settings-quality-maximum-description = Stereo 510 kb/s, około 0,5 Mb/s wysyłania podczas mówienia, bez odzyskiwania utraconych pakietów. Do muzyki i instrumentów przy stabilnym połączeniu przewodowym.
+voice-camera-preview-blocked = Podgląd jest wyłączony podczas rozmowy. Włącz kamerę w rozmowie, aby zobaczyć ją tutaj.
+voice-camera-settings-changed = Zmieniono ustawienia kamery. Kliknij „Podgląd kamery”, aby ich użyć.
+voice-camera-opening = Otwieranie kamery…
+voice-camera-local-preview = Lokalny podgląd kamery · nieudostępniany
+voice-camera-looking = Wyszukiwanie kamer…
+voice-camera-discovery-start-failed = Nie udało się rozpocząć wyszukiwania kamer
+voice-camera-not-found = Nie znaleziono kamer. Sprawdź połączenie kamery lub instalację kamery wirtualnej, a następnie odśwież.
+voice-camera-loaded = Wczytano listę kamer
+voice-camera-discovery-stopped = Wyszukiwanie kamer zostało przerwane
+voice-camera-discovery-failed = Wyszukiwanie kamer nie powiodło się
+keybinds-status-ready = Globalne skróty głosowe są włączone.
+keybinds-status-disabled = Globalne skróty są wyłączone. Skróty działają, gdy okno Serein jest aktywne.
+keybinds-status-wayland-pending = Zatwierdź globalne skróty głosowe w oknie dialogowym środowiska graficznego.
+keybinds-status-wayland-unavailable = Odmówiono dostępu do globalnych skrótów głosowych lub portal GlobalShortcuts jest niedostępny; skróty nadal działają w aktywnym oknie Serein.
+keybinds-status-unavailable = Globalne skróty głosowe są niedostępne w tym systemie; działają w aktywnym oknie Serein.
+keybinds-status-invalid = Nie można zarejestrować globalnie co najmniej jednego skrótu głosowego; nadal działa on w aktywnym oknie Serein.
+keybinds-status-modifier-required = Dodaj Ctrl, Alt, Shift lub Command, aby używać skrótu globalnie. Nadal działa on w aktywnym oknie Serein.
+keybinds-status-input-monitoring = Zezwól Serein na monitorowanie wprowadzania danych w Ustawieniach systemowych > Prywatność i ochrona > Monitorowanie wprowadzania, aby używać pojedynczych klawiszy w innych aplikacjach.
+keybinds-press-keys = Naciśnij klawisze…
+extensions-ui-create-theme = Utwórz motyw
+extensions-ui-import-package = Importuj pakiet…
+extensions-ui-install-theme = Zainstaluj motyw
+extensions-ui-use-theme = Użyj motywu
+extensions-ui-edit-theme = Edytuj motyw
+extensions-ui-disable = Wyłącz
+extensions-ui-add-tool = Dodaj nowe narzędzie do swoich rozmów.
+extensions-ui-description-anonymise-file-names = Nadaje załączanym plikom losowe nazwy, aby nie wysyłać oryginalnych nazw. Dostępne na wszystkich platformach.
+extensions-ui-description-clear-urls = Automatycznie usuwa elementy śledzące z wysyłanych adresów URL. Dostępne na wszystkich platformach.
+extensions-ui-description-copy-emoji-markdown = Kopiuj emoji z panelu wyboru i reakcji jako sformatowany tekst, np. <:blobcatcozy:1026533070955872337>.
+extensions-ui-description-reverse-image-search = Wyszukuj obrazy w Google Lens, Bing, Yandex, TinEye lub SauceNAO z menu kontekstowego.
+extensions-ui-description-message-delete-protector = Wyświetla na czerwono usunięte wiadomości widziane w bieżącej sesji. Czyści je po wyłączeniu lub wylogowaniu.
+voice-settings-suppression-low = Niska
+voice-settings-suppression-high = Wysoka
+
+## Theme editor runtime labels
+
+theme-editor-runtime-save-name = Przed zapisaniem podaj nazwę motywu i autora.
+theme-editor-runtime-save-license = Przed zapisaniem podaj licencję i wersję.
+theme-editor-runtime-save-manifest = Sprawdź licencję, wersję i opcjonalny adres źródłowy.
+theme-editor-runtime-save-color = Popraw wyróżnioną wartość koloru.
+theme-editor-runtime-save-opacity = Ustaw krycie obrazu i sekcji w zakresie od 0% do 100%.
+theme-editor-runtime-save-gradient = Popraw wyróżnioną wartość gradientu.
+theme-editor-runtime-save-settings = Przed zapisaniem sprawdź pozostałe ustawienia motywu.
+theme-editor-runtime-placeholder-name = Mój motyw
+theme-editor-runtime-placeholder-author = Twoje imię lub pseudonim
+theme-editor-runtime-image-fit = Dopasowanie obrazu
+theme-editor-runtime-start-color = Kolor początkowy
+theme-editor-runtime-end-color = Kolor końcowy
+theme-editor-runtime-body-text = Tekst główny
+theme-editor-runtime-headings = Nagłówki
+theme-editor-runtime-buttons = Przyciski
+theme-editor-runtime-icons = Ikony
+theme-editor-runtime-small-text = Mały tekst
+theme-editor-runtime-code = Kod
+theme-editor-runtime-control-height = Wysokość elementów sterujących
+theme-editor-runtime-item-spacing = Odstępy między elementami
+theme-editor-runtime-button-padding = Wewnętrzne odstępy przycisków
+theme-editor-runtime-control-corners = Narożniki elementów sterujących
+theme-editor-runtime-window-corners = Narożniki okna
+theme-editor-runtime-menu-corners = Narożniki menu
+theme-editor-runtime-discard-title = Odrzucić niezapisany motyw?
+theme-editor-runtime-discard-description = Zmiany nie zostały zapisane.
+theme-editor-runtime-top = Góra
+theme-editor-runtime-header = Nagłówek
+theme-editor-runtime-window-background = Tło okna
+theme-editor-runtime-sidebar = Panel boczny
+theme-editor-runtime-message-area = Obszar wiadomości
+theme-editor-runtime-cards = Karty i pole wiadomości
+theme-editor-runtime-hover = Najechanie kursorem
+theme-editor-runtime-selection = Zaznaczenie
+theme-editor-runtime-borders = Obramowania
+theme-editor-runtime-secondary-text = Tekst pomocniczy
+theme-editor-runtime-accent-text = Tekst na kolorze akcentu
+theme-editor-runtime-success = Powodzenie
+theme-editor-runtime-warning = Ostrzeżenie
+theme-editor-runtime-danger = Błąd i zagrożenie
+theme-editor-runtime-mention-background = Tło wzmianki
+theme-editor-runtime-mention-text = Tekst wzmianki
+theme-editor-runtime-accent-description = Przyciski, zaznaczenia i wyróżnienia
+theme-editor-runtime-text-description = Wiadomości i zwykłe etykiety
+theme-editor-runtime-muted-description = Znaczniki czasu i tekst pomocniczy
+theme-editor-runtime-sidebar-description = Listy kanałów, rozmów i członków
+theme-editor-runtime-message-description = Tło za Twoimi wiadomościami
+theme-editor-runtime-horizontal = Poziomo
+theme-editor-runtime-vertical = Pionowo
+
+## Rich presence runtime labels
+
+rich-presence-runtime-profile-preview = PODGLĄD PROFILU
+rich-presence-runtime-artwork-placeholder = Grafika zostanie wczytana po zastosowaniu zmian. Podgląd szkicu używa obrazów zastępczych.
+rich-presence-runtime-empty-title = Tutaj pojawi się Twoja aktywność
+rich-presence-runtime-empty-description = Wpisz identyfikator aplikacji i nazwę aktywności, a następnie wybierz Podgląd.
+rich-presence-runtime-sharing-off = Udostępnianie aktywności jest wyłączone. Włącz je w Ustawienia > Zarejestrowane gry, aby publikować aktywność.
+rich-presence-runtime-demo = Tryb demonstracyjny offline. Nic nie jest publikowane.
+rich-presence-runtime-offline = Tryb offline. Zapisana aktywność oczekuje na połączenie.
+rich-presence-runtime-sharing-hint = Włącz udostępnianie aktywności w Ustawienia > Zarejestrowane gry. Status niewidoczny ukrywa aktywność.
+rich-presence-runtime-party = Grupa: { $current } / { $max }
+rich-presence-runtime-timer-elapsed = Czas od rozpoczęcia. Zastosowanie zmian nie resetuje licznika.
+rich-presence-runtime-timer-local-day = Licznik zaczyna od lokalnej północy.
+
+## Local storage progress
+
+settings-storage-status-loading-appearance = Wczytywanie lokalnych ustawień wyglądu…
+settings-storage-status-saving = Zapisywanie zmian lokalnych…
+settings-storage-status-saved = Zapisano zmiany lokalne
+settings-storage-status-waiting-clear = Oczekiwanie na wyczyszczenie historii w pamięci podręcznej; pamięć historii jest tymczasowo wyłączona
+settings-storage-status-cleared = Wyczyszczono historię w pamięci podręcznej. Zachowano zapisane szkice.
+settings-storage-status-cleared-disabled = Zakończono żądane czyszczenie historii. Z powodu błędu zapisu pamięć podręczna historii pozostanie wyłączona do ponownego uruchomienia.
+settings-storage-status-drafts-restored = Przywrócono zapisane szkice. Sprawdź rozmowę przed ponownym wysłaniem odzyskanego tekstu.

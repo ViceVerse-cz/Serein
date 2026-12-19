@@ -1004,9 +1004,11 @@ impl Desktop {
 						{
 							ui.add(
 								egui::Label::new(
-									egui::RichText::new(self.cache_status)
-										.size(12.0)
-										.color(p.muted),
+									egui::RichText::new(ui::i18n::translate_if_key(
+										self.cache_status,
+									))
+									.size(12.0)
+									.color(p.muted),
 								)
 								.wrap(),
 							);

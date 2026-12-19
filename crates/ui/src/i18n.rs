@@ -137,12 +137,12 @@ impl Language {
 		self.lookup(key, None)
 	}
 
-	fn text_with_args(self, key: &str, values: &[(&'static str, &str)]) -> String {
+	pub fn text_with_args(self, key: &str, values: &[(&'static str, &str)]) -> String {
 		self.text_with_count(key, None, values)
 	}
 
 	/// `$count` is passed as a number, so catalogs can select their plural forms on it.
-	fn text_with_count(
+	pub fn text_with_count(
 		self,
 		key: &str,
 		count: Option<usize>,
@@ -530,6 +530,20 @@ mod tests {
 			),
 			"Delete \u{2068}General\u{2069}? Its channels will remain in the server. This cannot be undone."
 		);
+	}
+
+	#[test]
+	fn localized_tray_menu_formats_polish_dynamic_labels() {
+		let language = Language::Polish;
+		assert_eq!(language.text("tray-show"), "Pokaż Serein");
+		for count in [1, 2, 5, 22] {
+			let text = language.text_with_count("tray-unread", Some(count), &[]);
+			assert!(text.starts_with("Nieprzeczytane wzmianki i wiadomości prywatne:"));
+			assert!(text.contains(&count.to_string()));
+		}
+		let text = language.text_with_args("tray-in-voice", &[("channel", "Kanał_ą&")]);
+		assert!(text.starts_with("Kanał głosowy:"));
+		assert!(text.contains("Kanał_ą&"));
 	}
 
 	#[test]

@@ -10,6 +10,61 @@ pub(crate) enum CaptureTarget {
 	Custom(usize),
 }
 
+fn localized_action(action: KeybindAction) -> String {
+	crate::i18n::translate(match action {
+		KeybindAction::ShowShortcuts => "keybinds-action-show-shortcuts",
+		KeybindAction::SwitchConversation => "keybinds-action-switch-conversation",
+		KeybindAction::SearchConversation => "keybinds-action-search-conversation",
+		KeybindAction::CloseOverlay => "keybinds-action-close-overlay",
+		KeybindAction::NavigateBack => "keybinds-action-navigate-back",
+		KeybindAction::NavigateForward => "keybinds-action-navigate-forward",
+		KeybindAction::PreviousChannel => "keybinds-action-previous-channel",
+		KeybindAction::NextChannel => "keybinds-action-next-channel",
+		KeybindAction::PreviousUnreadChannel => "keybinds-action-previous-unread-channel",
+		KeybindAction::NextUnreadChannel => "keybinds-action-next-unread-channel",
+		KeybindAction::PreviousServer => "keybinds-action-previous-server",
+		KeybindAction::NextServer => "keybinds-action-next-server",
+		KeybindAction::ToggleServerList => "keybinds-action-toggle-server-list",
+		KeybindAction::MarkChannelRead => "keybinds-action-mark-channel-read",
+		KeybindAction::OpenEmojiPicker => "keybinds-action-open-emoji-picker",
+		KeybindAction::OpenGifPicker => "keybinds-action-open-gif-picker",
+		KeybindAction::OpenStickerPicker => "keybinds-action-open-sticker-picker",
+		KeybindAction::SendMessage => "lib-ime-updates-text-send-message",
+		KeybindAction::InsertNewLine => "keybinds-action-insert-new-line",
+		KeybindAction::EditLastMessage => "keybinds-action-edit-last-message",
+		KeybindAction::Bold => "keybinds-action-bold",
+		KeybindAction::Italic => "keybinds-action-italic",
+		KeybindAction::Underline => "keybinds-action-underline",
+		KeybindAction::Strikethrough => "keybinds-action-strikethrough",
+		KeybindAction::InlineCode => "keybinds-action-inline-code",
+		KeybindAction::CodeBlock => "keybinds-action-code-block",
+		KeybindAction::Spoiler => "attachments-spoiler-label",
+		KeybindAction::PushToTalk => "voice-voice-popup-content-push-to-talk",
+		KeybindAction::PushToMute => "keybinds-action-push-to-mute",
+		KeybindAction::ToggleMute => "keybinds-action-toggle-mute",
+		KeybindAction::ToggleDeafen => "keybinds-action-toggle-deafen",
+		KeybindAction::CopyIssueDiagnostics => "keybinds-action-copy-issue-diagnostics",
+	})
+}
+
+#[cfg(test)]
+#[test]
+fn action_labels_follow_locale_and_conflicts_use_the_same_label() {
+	use crate::i18n::{self, Language};
+
+	let previous = i18n::current();
+	i18n::set_current(Language::English);
+	let english = localized_action(KeybindAction::ShowShortcuts);
+	i18n::set_current(Language::Polish);
+	let polish = localized_action(KeybindAction::ShowShortcuts);
+	let conflict = i18n::translate_args("keybinds-conflict", &[("name", &polish)]);
+	i18n::set_current(previous);
+
+	assert_ne!(english, polish);
+	assert!(conflict.contains(polish.as_str()));
+	assert!(!conflict.contains(english.as_str()));
+}
+
 const NAVIGATION: &[KeybindAction] = &[
 	KeybindAction::ShowShortcuts,
 	KeybindAction::SwitchConversation,
@@ -60,40 +115,40 @@ pub(super) fn show(
 ) {
 	section(
 		ui,
-		"Navigation",
-		"Move around Serein without reaching for the mouse.",
+		"keybinds-section-navigation",
+		"keybinds-section-navigation-description",
 		NAVIGATION,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Chat",
-		"Act on the open conversation.",
+		"keybinds-section-chat",
+		"keybinds-section-chat-description",
 		CHAT,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Messages",
-		"Composer shortcuts are only active while you are writing.",
+		"keybinds-section-messages",
+		"keybinds-section-messages-description",
 		MESSAGES,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Text Formatting",
-		"Apply or remove formatting in the composer.",
+		"keybinds-section-formatting",
+		"keybinds-section-formatting-description",
 		FORMATTING,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		"Development",
-		"Copy build and environment information for an issue report.",
+		"keybinds-section-development",
+		"keybinds-section-development-description",
 		&[KeybindAction::CopyIssueDiagnostics],
 		bindings,
 		capturing,
@@ -117,8 +172,8 @@ pub(super) fn show_voice(
 		.min(model::keybinds::MAX_PUSH_TO_TALK_RELEASE_MS);
 	design::slider_row(
 		ui,
-		"Push to Talk Release Delay",
-		Some("Keep transmitting briefly after you let go, so the end of a word is not cut off."),
+		"keybinds-release-delay",
+		Some("keybinds-release-delay-description"),
 		&mut release,
 		0..=model::keybinds::MAX_PUSH_TO_TALK_RELEASE_MS,
 		" ms",
@@ -149,8 +204,8 @@ fn voice_section(
 ) {
 	section(
 		ui,
-		"Voice",
-		"Control your microphone and incoming audio during a connected call.",
+		"keybinds-section-voice",
+		"keybinds-section-voice-description",
 		VOICE,
 		bindings,
 		capturing,
@@ -436,7 +491,7 @@ fn row(
 			egui::vec2((ui.available_width() - 210.0).max(0.0), 46.0),
 			egui::Layout::left_to_right(egui::Align::Center),
 			|ui| {
-				ui.label(action.label());
+				ui.label(localized_action(action));
 				if bindings.builtin_is_global(action) && bindings.global_enabled {
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
@@ -576,13 +631,13 @@ fn custom_row(
 			|ui| {
 				crate::design::Select::from_id_salt(("keybind-custom-action", index))
 					.width((ui.available_width() - 12.0).clamp(80.0, 210.0))
-					.selected_text(action.label())
+					.selected_text(localized_action(action))
 					.show_ui(ui, |ui| {
 						for candidate in KeybindAction::ALL {
 							ui.selectable_value(
 								&mut bindings.custom[index].action,
 								candidate,
-								candidate.label(),
+								localized_action(candidate),
 							);
 						}
 					});
@@ -670,9 +725,9 @@ fn conflict_visual(ui: &egui::Ui, target: CaptureTarget) -> (f32, f32, Option<St
 	(
 		blink_factor,
 		fade_alpha,
-		Some(format!(
-			"Already bound to {}.",
-			notice.conflicting_action.label()
+		Some(crate::i18n::translate_args(
+			"keybinds-conflict",
+			&[("name", &localized_action(notice.conflicting_action))],
 		)),
 	)
 }
@@ -899,7 +954,7 @@ fn shortcut_button(
 		ui.painter().text(
 			rect.center(),
 			egui::Align2::CENTER_CENTER,
-			"Press keys…",
+			crate::i18n::translate("keybinds-press-keys"),
 			egui::FontId::new(12.0, design::medium_family(ui.ctx())),
 			colors.text_strong,
 		);
@@ -956,7 +1011,7 @@ fn shortcut_button(
 
 fn display_key(name: &str) -> String {
 	match name {
-		"" => "Unassigned".into(),
+		"" => crate::i18n::translate("keybinds-unassigned"),
 		"ArrowUp" => "↑".into(),
 		"ArrowDown" => "↓".into(),
 		"ArrowLeft" => "←".into(),
