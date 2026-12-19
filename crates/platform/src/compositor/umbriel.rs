@@ -149,6 +149,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 	}
 	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
 	floated.retain(|id| own_ids.contains(id.as_str()));
+	let mut sent = false;
 	for window in &own {
 		if !window.scratchpad.is_empty() || window.minimized {
 			continue;
@@ -157,6 +158,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 			let _ = act(
 				socket,
 				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
+				&mut sent,
 			);
 			continue;
 		}
@@ -165,6 +167,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 		if act(
 			socket,
 			json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+			&mut sent,
 		)
 		.is_ok()
 		{
@@ -172,6 +175,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 			let _ = act(
 				socket,
 				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
+				&mut sent,
 			);
 		}
 	}
@@ -201,11 +205,10 @@ fn restore(
 					Restored::Cancelled
 				});
 			}
-			// An error after the send may still have focused the window, so stop the batch.
-			changed = true;
 			act(
 				socket,
 				json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
+				&mut changed,
 			)?;
 			// Focusing unminimizes; a window floated only to park tiles again if still floating.
 			if floated.contains(&window.id)
@@ -219,6 +222,7 @@ fn restore(
 				let _ = act(
 					socket,
 					json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+					&mut changed,
 				);
 				floated.remove(&window.id);
 			}
@@ -281,18 +285,21 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 }
 
 fn windows(socket: &Path) -> Result<Vec<Value>> {
-	match request(socket, &json!({ "cmd": "windows" }))? {
+	let mut sent = false;
+	match request(socket, &json!({ "cmd": "windows" }), &mut sent)? {
 		Value::Array(items) => Ok(items),
 		_ => Err("malformed umbriel windows reply".into()),
 	}
 }
 
-fn act(socket: &Path, action: Value) -> Result<()> {
-	request(socket, &action).map(drop)
+fn act(socket: &Path, action: Value, sent: &mut bool) -> Result<()> {
+	request(socket, &action, sent).map(drop)
 }
 
-fn request(socket: &Path, request: &Value) -> Result<Value> {
+fn request(socket: &Path, request: &Value, sent: &mut bool) -> Result<Value> {
 	let mut stream = UnixStream::connect(socket)?;
+	// From here the request may reach the compositor, so an error is no longer known-unsent.
+	*sent = true;
 	stream.set_read_timeout(Some(TIMEOUT))?;
 	stream.set_write_timeout(Some(TIMEOUT))?;
 	stream.write_all(format!("{request}\n").as_bytes())?;
@@ -477,6 +484,19 @@ mod tests {
 			1,
 			"only the window list is read: {received:?}"
 		);
+	}
+
+	/// A socket that cannot be reached proves no request was sent, so a tray Hide may still run.
+	#[test]
+	fn a_connect_failure_is_known_unsent() {
+		let path = std::env::temp_dir().join(format!(
+			"serein-umbriel-missing-{}.sock",
+			std::process::id()
+		));
+		let _ = std::fs::remove_file(&path);
+		let mut sent = false;
+		assert!(request(&path, &json!({ "cmd": "windows" }), &mut sent).is_err());
+		assert!(!sent, "connect failed before any write");
 	}
 
 	/// A focus that may already have applied must stop the batch, not fall back to an older Hide.

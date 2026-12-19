@@ -125,6 +125,7 @@ impl Request {
 }
 
 fn park(socket: &Path, pid: u32) -> Result<()> {
+	let mut sent = false;
 	for (window, workspace) in windows_of(socket, pid)? {
 		let workspaces = list(socket, "Workspaces")?;
 		let Some(output) = workspaces
@@ -145,7 +146,7 @@ fn park(socket: &Path, pid: u32) -> Result<()> {
 		if let Some(bottom) = bottom
 			&& bottom != workspace
 		{
-			move_window(socket, window, bottom, false)?;
+			move_window(socket, window, bottom, false, &mut sent)?;
 		}
 	}
 	Ok(())
@@ -169,9 +170,7 @@ fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<Restored> {
 				});
 			}
 			if workspace != focused {
-				// An error after the send may still have moved the window, so stop the batch.
-				changed = true;
-				move_window(socket, window, focused, true)?;
+				move_window(socket, window, focused, true, &mut changed)?;
 			}
 			if !valid() {
 				return Ok(if changed {
@@ -180,8 +179,11 @@ fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<Restored> {
 					Restored::Cancelled
 				});
 			}
-			changed = true;
-			action(socket, json!({ "FocusWindow": { "id": window } }))?;
+			action(
+				socket,
+				json!({ "FocusWindow": { "id": window } }),
+				&mut changed,
+			)?;
 		}
 		Ok(Restored::Done)
 	})();
@@ -201,7 +203,13 @@ fn windows_of(socket: &Path, pid: u32) -> Result<Vec<(u64, u64)>> {
 		.collect())
 }
 
-fn move_window(socket: &Path, window: u64, workspace: u64, focus: bool) -> Result<()> {
+fn move_window(
+	socket: &Path,
+	window: u64,
+	workspace: u64,
+	focus: bool,
+	sent: &mut bool,
+) -> Result<()> {
 	action(
 		socket,
 		json!({ "MoveWindowToWorkspace": {
@@ -209,15 +217,17 @@ fn move_window(socket: &Path, window: u64, workspace: u64, focus: bool) -> Resul
 			"reference": { "Id": workspace },
 			"focus": focus,
 		} }),
+		sent,
 	)
 }
 
-fn action(socket: &Path, action: Value) -> Result<()> {
-	request(socket, &json!({ "Action": action })).map(drop)
+fn action(socket: &Path, action: Value, sent: &mut bool) -> Result<()> {
+	request(socket, &json!({ "Action": action }), sent).map(drop)
 }
 
 fn list(socket: &Path, kind: &str) -> Result<Vec<Value>> {
-	match request(socket, &json!(kind))?
+	let mut sent = false;
+	match request(socket, &json!(kind), &mut sent)?
 		.get_mut(kind)
 		.map(Value::take)
 	{
@@ -226,8 +236,10 @@ fn list(socket: &Path, kind: &str) -> Result<Vec<Value>> {
 	}
 }
 
-fn request(socket: &Path, request: &Value) -> Result<Value> {
+fn request(socket: &Path, request: &Value, sent: &mut bool) -> Result<Value> {
 	let mut stream = UnixStream::connect(socket)?;
+	// From here the request may reach the compositor, so an error is no longer known-unsent.
+	*sent = true;
 	stream.set_read_timeout(Some(TIMEOUT))?;
 	stream.set_write_timeout(Some(TIMEOUT))?;
 	stream.write_all(format!("{request}\n").as_bytes())?;
@@ -366,6 +378,17 @@ mod tests {
 		));
 		server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
+	}
+
+	/// A socket that cannot be reached proves no request was sent, so a tray Hide may still run.
+	#[test]
+	fn a_connect_failure_is_known_unsent() {
+		let path =
+			std::env::temp_dir().join(format!("serein-niri-missing-{}.sock", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let mut sent = false;
+		assert!(request(&path, &json!("Windows"), &mut sent).is_err());
+		assert!(!sent, "connect failed before any write");
 	}
 
 	/// A move that may already have applied must stop the batch, not fall back to an older Hide.
