@@ -541,6 +541,7 @@ fn show(alert: &Alert, activation: Activation) -> Result<NotificationHandle, ()>
 	{
 		let shown = zbus::block_on(linux::show(alert)).map_err(|_| ())?;
 		let close_connection = shown.connection.clone();
+		let close_server = shown.server.clone();
 		let id = shown.id;
 		Ok(NotificationHandle {
 			response: Some(Box::pin(async move {
@@ -548,7 +549,9 @@ fn show(alert: &Alert, activation: Activation) -> Result<NotificationHandle, ()>
 					activation.clicked(token.as_deref());
 				}
 			})),
-			close: Box::new(move || linux::close(&close_connection, id)),
+			close: Box::new(move || {
+				linux::close(&close_connection, close_server.as_deref(), id);
+			}),
 		})
 	}
 	#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
@@ -630,19 +633,41 @@ fn notification(alert: &Alert) -> notify_rust::Notification {
 /// separate listener connection would never receive the token or the click.
 #[cfg(target_os = "linux")]
 mod linux {
-	use futures_util::TryStreamExt as _;
-	use std::{collections::HashMap, path::Path};
+	use futures_util::{
+		StreamExt as _,
+		future::{Either, select},
+		pin_mut,
+	};
+	use std::{collections::HashMap, collections::VecDeque, path::Path, time::Duration};
 	use zbus::{MatchRule, message::Type, zvariant::Value};
 
 	pub(super) const DESKTOP_ENTRY: &str = "cz.viceverse.serein";
 	const INTERFACE: &str = "org.freedesktop.Notifications";
 	const PATH: &str = "/org/freedesktop/Notifications";
 	const TIMEOUT: i32 = 5_000;
+	/// Bounds each whole call, including the socket write; the connection also applies it to
+	/// reply waits.
+	const METHOD_TIMEOUT: Duration = Duration::from_secs(2);
+	const EARLY_EVENTS: usize = 8;
+	const EARLY_TOKENS: usize = 4;
+	const EARLY_BODY: usize = 4 * 1024;
 
 	pub(super) struct Shown {
 		pub(super) connection: zbus::Connection,
 		pub(super) stream: zbus::MessageStream,
 		pub(super) id: u32,
+		/// Unique name of the connection that answered `Notify`; only it may report this alert.
+		pub(super) server: Option<String>,
+		/// Tokens seen before the reply, kept apart from other events and validated after the
+		/// reply. A flood of forged tokens can still evict a genuine one; the queue is bounded.
+		pub(super) early_tokens: VecDeque<zbus::Message>,
+		pub(super) early: VecDeque<zbus::Message>,
+	}
+
+	pub(super) enum Event {
+		Token(String),
+		Action,
+		Closed,
 	}
 
 	pub(super) fn hints(alert: &super::Alert) -> HashMap<&'static str, Value<'_>> {
@@ -658,97 +683,212 @@ mod linux {
 	}
 
 	pub(super) async fn show(alert: &super::Alert) -> zbus::Result<Shown> {
-		let connection = zbus::Connection::session().await?;
-		let dbus = zbus::fdo::DBusProxy::new(&connection).await?;
+		// `method_timeout` starts after the connection exists, so bound setup separately.
+		let connection = tokio::time::timeout(
+			METHOD_TIMEOUT,
+			zbus::connection::Builder::session()?
+				.method_timeout(METHOD_TIMEOUT)
+				.build(),
+		)
+		.await
+		.map_err(|_| zbus::Error::Failure("notification connection timed out".into()))??;
+		show_on(&connection, alert).await
+	}
+
+	/// Subscribes, sends `Notify`, and keeps draining incoming traffic until the reply
+	/// arrives. zbus stops reading the socket while a full queue is not drained, so waiting
+	/// on the reply alone can stall the reader that dispatches that reply.
+	pub(super) async fn show_on(
+		connection: &zbus::Connection,
+		alert: &super::Alert,
+	) -> zbus::Result<Shown> {
+		let dbus = zbus::fdo::DBusProxy::new(connection).await?;
 		for member in ["ActionInvoked", "ActivationToken", "NotificationClosed"] {
 			let rule = MatchRule::builder()
 				.msg_type(Type::Signal)
 				.interface(INTERFACE)?
 				.member(member)?
 				.build();
-			dbus.add_match_rule(rule).await?;
+			tokio::time::timeout(METHOD_TIMEOUT, dbus.add_match_rule(rule))
+				.await
+				.map_err(|_| zbus::Error::Failure("notification setup timed out".into()))??;
 		}
 		// Activate the receiver before Notify so a broadcast server's signal cannot arrive
 		// before the stream exists. GNOME's directed signals do not need a match rule.
-		let stream = zbus::MessageStream::from(&connection);
-		let id: u32 = connection
-			.call_method(
-				Some(INTERFACE),
-				PATH,
-				Some(INTERFACE),
-				"Notify",
-				&(
-					"Serein",
-					0u32,
-					"",
-					alert.title.as_ref(),
-					alert.body.as_ref(),
-					vec!["default".to_owned(), "Open channel".to_owned()],
-					hints(alert),
-					TIMEOUT,
-				),
-			)
-			.await?
-			.body()
-			.deserialize()?;
-		Ok(Shown {
-			connection,
-			stream,
-			id,
-		})
+		let mut stream = zbus::MessageStream::from(connection);
+		let args = (
+			"Serein",
+			0u32,
+			"",
+			alert.title.as_ref(),
+			alert.body.as_ref(),
+			vec!["default".to_owned(), "Open channel".to_owned()],
+			hints(alert),
+			TIMEOUT,
+		);
+		let notify = tokio::time::timeout(
+			METHOD_TIMEOUT,
+			connection.call_method(Some(INTERFACE), PATH, Some(INTERFACE), "Notify", &args),
+		);
+		pin_mut!(notify);
+		let mut early = VecDeque::new();
+		let mut early_tokens = VecDeque::new();
+		loop {
+			let next = stream.next();
+			pin_mut!(next);
+			match select(notify.as_mut(), next).await {
+				Either::Left((reply, _)) => {
+					let reply = reply.map_err(|_| {
+						zbus::Error::Failure("notification call timed out".into())
+					})??;
+					let header = reply.header();
+					let server = header.sender().map(|name| name.as_str().to_owned());
+					let id = reply.body().deserialize::<u32>()?;
+					return Ok(Shown {
+						connection: connection.clone(),
+						stream,
+						id,
+						server,
+						early_tokens,
+						early,
+					});
+				}
+				Either::Right((Some(Ok(message)), _)) => {
+					retain_early(&mut early, &mut early_tokens, message);
+				}
+				Either::Right((Some(Err(error)), _)) => return Err(error),
+				Either::Right((None, _)) => {
+					return Err(zbus::Error::Failure("notification stream closed".into()));
+				}
+			}
+		}
 	}
 
-	pub(super) fn close(connection: &zbus::Connection, id: u32) {
+	/// Keeps shape-valid signals until the reply identifies the server and alert id. A
+	/// forged message cannot be told apart before the reply, so it is validated again when
+	/// the queue is consumed. The queue and each body are bounded.
+	pub(super) fn retain_early(
+		early: &mut VecDeque<zbus::Message>,
+		tokens: &mut VecDeque<zbus::Message>,
+		message: zbus::Message,
+	) {
+		let member = {
+			let header = message.header();
+			if header.message_type() != Type::Signal
+				|| header.path().is_none_or(|path| path.as_str() != PATH)
+				|| header
+					.interface()
+					.is_none_or(|interface| interface.as_str() != INTERFACE)
+			{
+				return;
+			}
+			header.member().map(|member| member.as_str().to_owned())
+		};
+		match member.as_deref() {
+			Some("ActivationToken") => {
+				if message.body().len() <= EARLY_BODY
+					&& let Ok((_, value)) = message.body().deserialize::<(u32, String)>()
+					&& value.len() <= EARLY_BODY
+				{
+					if tokens.len() == EARLY_TOKENS {
+						tokens.pop_front();
+					}
+					tokens.push_back(message);
+				}
+			}
+			Some("ActionInvoked" | "NotificationClosed") if message.body().len() <= EARLY_BODY => {
+				if early.len() == EARLY_EVENTS {
+					early.pop_front();
+				}
+				early.push_back(message);
+			}
+			_ => {}
+		}
+	}
+
+	/// Accepts only a signal from this alert's server with the expected shape and id.
+	pub(super) fn accept(message: &zbus::Message, id: u32, server: Option<&str>) -> Option<Event> {
+		let header = message.header();
+		if header.message_type() != Type::Signal
+			|| header.path().is_none_or(|path| path.as_str() != PATH)
+			|| header
+				.interface()
+				.is_none_or(|interface| interface.as_str() != INTERFACE)
+			|| !header
+				.sender()
+				.is_some_and(|sender| server.is_some_and(|server| sender.as_str() == server))
+		{
+			return None;
+		}
+		match header.member().map(|member| member.as_str()) {
+			Some("ActivationToken") => {
+				let (nid, value) = message.body().deserialize::<(u32, String)>().ok()?;
+				(nid == id).then_some(Event::Token(value))
+			}
+			Some("ActionInvoked") => {
+				let (nid, action) = message.body().deserialize::<(u32, String)>().ok()?;
+				(nid == id && action == "default").then_some(Event::Action)
+			}
+			Some("NotificationClosed") => {
+				let (nid, _) = message.body().deserialize::<(u32, u32)>().ok()?;
+				(nid == id).then_some(Event::Closed)
+			}
+			_ => None,
+		}
+	}
+
+	pub(super) fn close(connection: &zbus::Connection, server: Option<&str>, id: u32) {
+		// Address the service that returned this id; a replacement instance may have reused it.
+		let Some(server) = server else { return };
 		let _ = zbus::block_on(async {
-			connection
-				.call_method(
-					Some(INTERFACE),
+			tokio::time::timeout(
+				METHOD_TIMEOUT,
+				connection.call_method(
+					Some(server),
 					PATH,
 					Some(INTERFACE),
 					"CloseNotification",
 					&(id,),
-				)
-				.await
+				),
+			)
+			.await
 		});
 	}
 
 	/// `Some(token)` when the default action was invoked; `None` when the alert closed or
 	/// another action fired. GNOME sends `ActivationToken` immediately before the action on
-	/// this same connection, so the token is available when the click is handled.
+	/// this same connection, so the token is available when the click is handled. Every
+	/// message is checked against the server that answered `Notify`.
 	pub(super) async fn wait(shown: Shown) -> Option<Option<String>> {
 		let Shown {
 			connection: _connection,
 			mut stream,
 			id,
+			server,
+			early_tokens,
+			early,
 		} = shown;
+		let server = server.as_deref();
 		let mut token = None;
-		while let Ok(Some(message)) = stream.try_next().await {
-			let header = message.header();
-			let member = header.member().map(|member| member.as_str());
-			match member {
-				Some("ActivationToken") => {
-					if let Ok((nid, value)) = message.body().deserialize::<(u32, String)>()
-						&& nid == id
-					{
-						token = Some(value);
-					}
-				}
-				Some("ActionInvoked") => {
-					if let Ok((nid, action)) = message.body().deserialize::<(u32, String)>()
-						&& nid == id
-						&& action == "default"
-					{
-						return Some(token);
-					}
-				}
-				Some("NotificationClosed") => {
-					if let Ok((nid, _)) = message.body().deserialize::<(u32, u32)>()
-						&& nid == id
-					{
-						return None;
-					}
-				}
-				_ => {}
+		for message in early_tokens {
+			if let Some(Event::Token(value)) = accept(&message, id, server) {
+				token = Some(value);
+			}
+		}
+		for message in early {
+			match accept(&message, id, server) {
+				Some(Event::Token(value)) => token = Some(value),
+				Some(Event::Action) => return Some(token),
+				Some(Event::Closed) => return None,
+				None => {}
+			}
+		}
+		while let Some(Ok(message)) = stream.next().await {
+			match accept(&message, id, server) {
+				Some(Event::Token(value)) => token = Some(value),
+				Some(Event::Action) => return Some(token),
+				Some(Event::Closed) => return None,
+				None => {}
 			}
 		}
 		None
@@ -819,6 +959,14 @@ pub fn debug_activation_check(channel: model::Id) -> model::Id {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// Bounds stream reads so a rejected response fails the test instead of hanging it.
+	#[cfg(target_os = "linux")]
+	async fn wait_within(shown: linux::Shown) -> Option<Option<String>> {
+		tokio::time::timeout(std::time::Duration::from_secs(5), linux::wait(shown))
+			.await
+			.expect("a notification response arrives")
+	}
 
 	#[cfg(debug_assertions)]
 	#[test]
@@ -903,6 +1051,9 @@ mod tests {
 				connection: sender,
 				stream,
 				id: 7,
+				server: emitter.unique_name().map(|name| name.to_string()),
+				early_tokens: std::collections::VecDeque::new(),
+				early: std::collections::VecDeque::new(),
 			};
 			assert_eq!(linux::wait(shown).await, Some(Some("tok".to_owned())));
 
@@ -927,6 +1078,9 @@ mod tests {
 				connection: sender,
 				stream,
 				id: 8,
+				server: emitter.unique_name().map(|name| name.to_string()),
+				early_tokens: std::collections::VecDeque::new(),
+				early: std::collections::VecDeque::new(),
 			};
 			assert_eq!(linux::wait(shown).await, None);
 		});
@@ -1157,5 +1311,475 @@ mod tests {
 		click.join().expect("click thread");
 		assert_eq!(restored.load(Ordering::Acquire), 1);
 		assert_eq!(receive.try_recv(), Ok((1, Some(model::Id(3)))));
+	}
+	/// Private bus and a controllable notification service for the Linux listener tests.
+	#[cfg(target_os = "linux")]
+	mod bus {
+		use std::{
+			collections::HashMap,
+			io::{BufRead, BufReader},
+			process::{Child, Command, Stdio},
+			sync::{
+				Arc,
+				atomic::{AtomicBool, Ordering},
+			},
+			time::Duration,
+		};
+		use zbus::{message::Header, zvariant::Value};
+
+		const PATH: &str = "/org/freedesktop/Notifications";
+		const INTERFACE: &str = "org.freedesktop.Notifications";
+
+		pub(super) struct Bus(Child);
+		impl Bus {
+			pub(super) fn start() -> Option<(Self, String)> {
+				let mut child = Command::new("dbus-daemon")
+					.args(["--session", "--nofork", "--print-address=1"])
+					.stdout(Stdio::piped())
+					.stderr(Stdio::null())
+					.spawn()
+					.ok()?;
+				let mut address = String::new();
+				let started =
+					child.stdout.take().is_some_and(|stdout| {
+						BufReader::new(stdout).read_line(&mut address).is_ok()
+					}) && !address.trim().is_empty();
+				if !started {
+					let _ = child.kill();
+					let _ = child.wait();
+					return None;
+				}
+				Some((Self(child), address.trim().to_owned()))
+			}
+		}
+		impl Drop for Bus {
+			fn drop(&mut self) {
+				let _ = self.0.kill();
+				let _ = self.0.wait();
+			}
+		}
+
+		/// Answers `Notify` with a fixed id. When `flood` is set, it emits that many
+		/// unrelated signals before the reply so an undrained client queue fills.
+		pub(super) struct Server {
+			pub(super) id: u32,
+			pub(super) flood: usize,
+			pub(super) reply: Arc<AtomicBool>,
+			/// Emits the real `ActivationToken` just before replying.
+			pub(super) token: bool,
+			/// Emits a forged early token before the reply.
+			pub(super) forger: Option<zbus::Connection>,
+		}
+		#[zbus::interface(name = "org.freedesktop.Notifications")]
+		impl Server {
+			#[allow(clippy::too_many_arguments)]
+			async fn notify(
+				&self,
+				#[zbus(header)] header: Header<'_>,
+				#[zbus(connection)] connection: &zbus::Connection,
+				_app_name: &str,
+				_replaces_id: u32,
+				_app_icon: &str,
+				_summary: &str,
+				_body: &str,
+				_actions: Vec<String>,
+				_hints: HashMap<String, Value<'_>>,
+				_expire_timeout: i32,
+			) -> u32 {
+				let Some(destination) = header.sender().map(|name| name.to_string()) else {
+					return 0;
+				};
+				for _ in 0..self.flood {
+					let _ = connection
+						.emit_signal(
+							Some(destination.as_str()),
+							PATH,
+							INTERFACE,
+							"ActionInvoked",
+							&(999u32, "other"),
+						)
+						.await;
+				}
+				if !self.reply.load(Ordering::Acquire) {
+					return std::future::pending().await;
+				}
+				if let Some(forger) = &self.forger {
+					let _ = forger
+						.emit_signal(
+							Some(destination.as_str()),
+							PATH,
+							INTERFACE,
+							"ActivationToken",
+							&(self.id, "forged-early"),
+						)
+						.await;
+				}
+				if self.token {
+					let _ = connection
+						.emit_signal(
+							Some(destination.as_str()),
+							PATH,
+							INTERFACE,
+							"ActivationToken",
+							&(self.id, "early-token"),
+						)
+						.await;
+				}
+				self.id
+			}
+
+			async fn close_notification(&self, _id: u32) {}
+
+			async fn get_capabilities(&self) -> Vec<String> {
+				Vec::new()
+			}
+		}
+
+		pub(super) async fn start_server(address: &str, server: Server) -> zbus::Connection {
+			let connection = zbus::connection::Builder::address(address)
+				.expect("bus address")
+				.build()
+				.await
+				.expect("server connection");
+			connection
+				.object_server()
+				.at(PATH, server)
+				.await
+				.expect("export notification service");
+			connection
+				.request_name(INTERFACE)
+				.await
+				.expect("own notification name");
+			connection
+		}
+
+		pub(super) async fn client(address: &str, timeout: Duration) -> zbus::Connection {
+			zbus::connection::Builder::address(address)
+				.expect("bus address")
+				.method_timeout(timeout)
+				.build()
+				.await
+				.expect("client connection")
+		}
+
+		pub(super) fn alert() -> super::Alert {
+			super::Alert {
+				title: "Serein".into(),
+				body: super::GENERIC_BODY.into(),
+				image_path: None,
+			}
+		}
+
+		pub(super) async fn emit_text(
+			connection: &zbus::Connection,
+			destination: &str,
+			path: &str,
+			member: &str,
+			body: &(u32, &str),
+		) {
+			connection
+				.emit_signal(Some(destination), path, INTERFACE, member, body)
+				.await
+				.expect("emit signal");
+		}
+
+		pub(super) async fn emit_close(
+			connection: &zbus::Connection,
+			destination: &str,
+			path: &str,
+			body: &(u32, u32),
+		) {
+			connection
+				.emit_signal(
+					Some(destination),
+					path,
+					INTERFACE,
+					"NotificationClosed",
+					body,
+				)
+				.await
+				.expect("emit signal");
+		}
+	}
+
+	/// Only the connection that answered `Notify` may report this alert, and only with the
+	/// expected path, interface, member and id.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn linux_accepts_only_the_notification_server() {
+		use std::time::Duration;
+
+		let Some((_bus, address)) = bus::Bus::start() else {
+			eprintln!("skipping: dbus-daemon is unavailable");
+			return;
+		};
+		zbus::block_on(async {
+			let server = bus::start_server(
+				&address,
+				bus::Server {
+					id: 5,
+					flood: 0,
+					reply: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+					token: true,
+					forger: None,
+				},
+			)
+			.await;
+			let client = bus::client(&address, Duration::from_secs(2)).await;
+			let shown = linux::show_on(&client, &bus::alert())
+				.await
+				.expect("notification shown");
+			assert_eq!(shown.id, 5);
+			let destination = client.unique_name().expect("unique name").to_string();
+			let attacker = bus::client(&address, Duration::from_secs(2)).await;
+
+			// A second connection knows the id and the action name but is not the server.
+			bus::emit_text(
+				&attacker,
+				&destination,
+				"/org/freedesktop/Notifications",
+				"ActivationToken",
+				&(5u32, "forged"),
+			)
+			.await;
+			bus::emit_text(
+				&attacker,
+				&destination,
+				"/org/freedesktop/Notifications",
+				"ActionInvoked",
+				&(5u32, "default"),
+			)
+			.await;
+			bus::emit_close(
+				&attacker,
+				&destination,
+				"/org/freedesktop/Notifications",
+				&(5u32, 2u32),
+			)
+			.await;
+			// The real server, but the wrong shape or id.
+			bus::emit_close(&server, &destination, "/elsewhere", &(5u32, 2u32)).await;
+			bus::emit_close(
+				&server,
+				&destination,
+				"/org/freedesktop/Notifications",
+				&(6u32, 2u32),
+			)
+			.await;
+			bus::emit_text(
+				&server,
+				&destination,
+				"/org/freedesktop/Notifications",
+				"ActivationToken",
+				&(5u32, "real"),
+			)
+			.await;
+			bus::emit_text(
+				&server,
+				&destination,
+				"/org/freedesktop/Notifications",
+				"ActionInvoked",
+				&(5u32, "default"),
+			)
+			.await;
+			assert_eq!(wait_within(shown).await, Some(Some("real".to_owned())));
+		});
+	}
+
+	/// zbus stops reading the socket while an undrained queue is full, so a delayed reply
+	/// must not be starved by incoming traffic.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn linux_drains_a_flooded_stream_before_the_reply() {
+		use std::time::Duration;
+
+		let Some((_bus, address)) = bus::Bus::start() else {
+			eprintln!("skipping: dbus-daemon is unavailable");
+			return;
+		};
+		zbus::block_on(async {
+			let server = bus::start_server(
+				&address,
+				bus::Server {
+					id: 9,
+					flood: 100,
+					reply: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+					token: true,
+					forger: None,
+				},
+			)
+			.await;
+			let client = bus::client(&address, Duration::from_secs(5)).await;
+			let shown = linux::show_on(&client, &bus::alert())
+				.await
+				.expect("reply is read while the stream keeps draining");
+			assert_eq!(shown.id, 9);
+			let destination = client.unique_name().expect("unique name").to_string();
+			bus::emit_text(
+				&server,
+				&destination,
+				"/org/freedesktop/Notifications",
+				"ActionInvoked",
+				&(9u32, "default"),
+			)
+			.await;
+			assert_eq!(
+				wait_within(shown).await,
+				Some(Some("early-token".to_owned()))
+			);
+		});
+	}
+
+	/// A timed-out `Notify` must not stop later alerts from being delivered.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn linux_timeout_does_not_disable_the_next_alert() {
+		use std::{
+			sync::{
+				Arc,
+				atomic::{AtomicBool, Ordering},
+			},
+			time::Duration,
+		};
+
+		let Some((_bus, address)) = bus::Bus::start() else {
+			eprintln!("skipping: dbus-daemon is unavailable");
+			return;
+		};
+		zbus::block_on(async {
+			let reply = Arc::new(AtomicBool::new(false));
+			let _server = bus::start_server(
+				&address,
+				bus::Server {
+					id: 3,
+					flood: 0,
+					reply: Arc::clone(&reply),
+					token: true,
+					forger: None,
+				},
+			)
+			.await;
+			let first = bus::client(&address, Duration::from_millis(200)).await;
+			assert!(
+				linux::show_on(&first, &bus::alert()).await.is_err(),
+				"an unanswered Notify times out"
+			);
+			reply.store(true, Ordering::Release);
+			let second = bus::client(&address, Duration::from_millis(500)).await;
+			let shown = linux::show_on(&second, &bus::alert())
+				.await
+				.expect("the next alert is delivered");
+			assert_eq!(shown.id, 3);
+		});
+	}
+
+	/// A token retained before the reply is still checked against the server that answered.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn linux_early_token_requires_the_server() {
+		use std::time::Duration;
+
+		let Some((_bus, address)) = bus::Bus::start() else {
+			eprintln!("skipping: dbus-daemon is unavailable");
+			return;
+		};
+		zbus::block_on(async {
+			let forger = bus::client(&address, Duration::from_secs(2)).await;
+			let server = bus::start_server(
+				&address,
+				bus::Server {
+					id: 11,
+					flood: 0,
+					reply: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+					token: false,
+					forger: Some(forger),
+				},
+			)
+			.await;
+			let client = bus::client(&address, Duration::from_secs(2)).await;
+			let shown = linux::show_on(&client, &bus::alert())
+				.await
+				.expect("notification shown");
+			assert_eq!(shown.id, 11);
+			let destination = client.unique_name().expect("unique name").to_string();
+			bus::emit_text(
+				&server,
+				&destination,
+				"/org/freedesktop/Notifications",
+				"ActionInvoked",
+				&(11u32, "default"),
+			)
+			.await;
+			assert_eq!(
+				wait_within(shown).await,
+				Some(None),
+				"a forged early token is not used by a real click"
+			);
+		});
+	}
+	/// The pre-reply token slot keeps the newest token and still rejects it when the reply
+	/// names a different server or another alert id.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn linux_early_slot_keeps_the_newest_token_for_the_right_server() {
+		use std::{collections::VecDeque, time::Duration};
+
+		use futures_util::TryStreamExt as _;
+
+		let Some((_bus, address)) = bus::Bus::start() else {
+			eprintln!("skipping: dbus-daemon is unavailable");
+			return;
+		};
+		zbus::block_on(async {
+			let server = bus::client(&address, Duration::from_secs(2)).await;
+			let client = bus::client(&address, Duration::from_secs(2)).await;
+			let server_name = server.unique_name().expect("server name").to_string();
+			let destination = client.unique_name().expect("client name").to_string();
+			let mut stream = zbus::MessageStream::from(&client);
+			bus::emit_text(
+				&server,
+				&destination,
+				"/org/freedesktop/Notifications",
+				"ActivationToken",
+				&(7u32, "first"),
+			)
+			.await;
+			bus::emit_text(
+				&server,
+				&destination,
+				"/org/freedesktop/Notifications",
+				"ActivationToken",
+				&(7u32, "newest"),
+			)
+			.await;
+			let mut early = VecDeque::new();
+			let mut retained = VecDeque::new();
+			// The bus also delivers bootstrap traffic such as NameAcquired; only the two
+			// tokens under test matter here.
+			tokio::time::timeout(Duration::from_secs(5), async {
+				let mut tokens = 0;
+				while tokens < 2 {
+					let message = stream.try_next().await.expect("stream").expect("message");
+					if message
+						.header()
+						.member()
+						.is_some_and(|member| member.as_str() == "ActivationToken")
+					{
+						tokens += 1;
+					}
+					linux::retain_early(&mut early, &mut retained, message);
+				}
+			})
+			.await
+			.expect("both tokens arrive");
+			assert_eq!(retained.len(), 2);
+			let retained = retained.back().expect("tokens retained");
+			assert!(matches!(
+				linux::accept(retained, 7, Some(&server_name)),
+				Some(linux::Event::Token(ref value)) if value == "newest"
+			));
+			assert!(linux::accept(retained, 7, Some(":1.999")).is_none());
+			assert!(linux::accept(retained, 8, Some(&server_name)).is_none());
+		});
 	}
 }
