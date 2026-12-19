@@ -178,11 +178,14 @@ impl QueuedEvent {
 	}
 }
 type PickedBackground = (Vec<u8>, Arc<egui::ColorImage>);
+/// CSS text, its file-name hint, and the HTTPS source it was fetched from, if any.
+type PickedCss = (String, Option<String>, Option<String>);
 
 enum ThemePickerResult {
 	Image(Result<Option<PickedBackground>, String>),
 	Cover(Result<Option<PickedBackground>, String>),
 	Export(Option<PathBuf>, Box<extensions::Package>),
+	Css(Result<Option<PickedCss>, String>),
 }
 #[derive(Default)]
 pub struct Bridge {
@@ -1142,6 +1145,12 @@ impl Bridge {
 						ThemePickerResult::Cover(Err(error)) => {
 							messaging.extensions.report_error(error)
 						}
+						ThemePickerResult::Css(Ok(Some((text, hint, source)))) => {
+							messaging.extensions.receive_css_text(text, hint, source)
+						}
+						ThemePickerResult::Css(Err(error)) => {
+							messaging.extensions.receive_css_error(error)
+						}
 						ThemePickerResult::Export(Some(path), package) => self.submit(
 							Job::ExportTheme { path, package },
 							None,
@@ -1235,8 +1244,68 @@ impl Bridge {
 					});
 					self.theme_picker = Some(receive);
 				}
+				ExtensionRequest::PickCssTheme if self.theme_picker.is_none() => {
+					let (send, receive) = mpsc::sync_channel(1);
+					let future = platform::save::theme_css_source(window.clone());
+					let ctx = ctx.clone();
+					runtime.spawn(async move {
+						let result = if let Some(path) = future.await {
+							let hint = path
+								.file_stem()
+								.map(|stem| stem.to_string_lossy().into_owned());
+							tokio::task::spawn_blocking(move || {
+								crate::extensions::read_bounded(&path, extensions::MAX_CSS_BYTES)
+									.map_err(|_| ui::i18n::translate("css-import-error-file"))
+									.and_then(|bytes| {
+										String::from_utf8(bytes).map_err(|_| {
+											ui::i18n::translate("css-import-error-file")
+										})
+									})
+									.map(|text| Some((text, hint, None)))
+							})
+							.await
+							.unwrap_or_else(|_| Err(ui::i18n::translate("css-import-error-file")))
+						} else {
+							Ok(None)
+						};
+						let _ = send.send(ThemePickerResult::Css(result));
+						ctx.request_repaint();
+					});
+					self.theme_picker = Some(receive);
+				}
+				ExtensionRequest::FetchCssTheme { url } if self.theme_picker.is_none() => {
+					let (send, receive) = mpsc::sync_channel(1);
+					let ctx = ctx.clone();
+					runtime.spawn(async move {
+						let result = tokio::task::spawn_blocking(move || {
+							if !extensions::valid_https_url(&url) {
+								return Err(ui::i18n::translate("css-import-error-invalid-url"));
+							}
+							let gate = crate::extensions::Gate::detached();
+							crate::extensions::download(
+								&url,
+								extensions::MAX_CSS_BYTES,
+								&gate,
+								Duration::from_secs(15),
+							)
+							.map_err(|_| ui::i18n::translate("css-import-error-download"))
+							.and_then(|bytes| {
+								String::from_utf8(bytes)
+									.map_err(|_| ui::i18n::translate("css-import-error-file"))
+							})
+							.map(|text| Some((text, None, Some(url))))
+						})
+						.await
+						.unwrap_or_else(|_| Err(ui::i18n::translate("css-import-error-download")));
+						let _ = send.send(ThemePickerResult::Css(result));
+						ctx.request_repaint();
+					});
+					self.theme_picker = Some(receive);
+				}
 				ExtensionRequest::PickThemeImage
 				| ExtensionRequest::PickThemeCover
+				| ExtensionRequest::PickCssTheme
+				| ExtensionRequest::FetchCssTheme { .. }
 				| ExtensionRequest::ExportTheme { .. } => {}
 				ExtensionRequest::SelectTheme { id } => {
 					self.submit(

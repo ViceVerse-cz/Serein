@@ -5622,3 +5622,71 @@ guild-tag-error-capacity = Yêu cầu hoặc phản hồi thông tin máy chủ 
 guild-tag-error-forbidden = Không có quyền truy cập.
 guild-tag-error-rate-limited = Đã vượt quá giới hạn tốc độ. Vui lòng đợi một lát rồi thử lại.
 guild-tag-error-network = Kết nối thất bại.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = Nhập chủ đề CSS
+# Context: subtitle
+css-import-subtitle = Chuyển các biến màu từ chủ đề CSS cộng đồng thành chủ đề Serein. Quy tắc bố cục, hình nền và phông chữ không được áp dụng.
+# Context: menu
+css-import-menu = Nhập chủ đề CSS…
+# Context: choose file
+css-import-choose-file = Chọn tệp .css…
+# Context: paste label
+css-import-paste-label = Dán văn bản CSS
+# Context: paste hint
+css-import-paste-hint = Dán CSS vào đây
+# Context: preview
+css-import-preview = Xem trước
+# Context: url label
+css-import-url-label = Hoặc lấy từ URL HTTPS
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = Lấy
+# Context: how it works
+css-import-how-it-works = Chỉ các biến màu trong :root, .theme-dark và .theme-light mới được chuyển đổi. Không có gì trong tệp được chạy và không có gì được lấy ngoại trừ URL bạn nhập.
+# Context: applied dark
+css-import-applied-dark = Màu tối đã áp dụng: { $names }
+# Context: applied light
+css-import-applied-light = Màu sáng đã áp dụng: { $names }
+# Context: ignored count
+css-import-ignored-count = Khai báo bị bỏ qua: { $count }
+# Context: ignored names
+css-import-ignored-names = Đã bỏ qua: { $names }
+# Context: ignored rules
+css-import-ignored-rules = Quy tắc bị bỏ qua: { $count }
+# Context: imports dropped
+css-import-imports-dropped = Lệnh @import đã bị loại bỏ: { $count } (không có gì được lấy)
+# Context: urls dropped
+css-import-urls-dropped = Tham chiếu url() đã bị loại bỏ: { $count } (không có gì được lấy)
+# Context: fonts not applied
+css-import-fonts-not-applied = Chủ đề không áp dụng phông chữ: { $names }
+# Context: license label
+css-import-license-label = Giấy phép
+# Context: version label
+css-import-version-label = Phiên bản
+# Context: missing details
+css-import-missing-details = Thêm tên chủ đề, người tạo, giấy phép và phiên bản để nhập chủ đề này.
+# Context: import action
+css-import-import-action = Nhập chủ đề
+# Context: success
+css-import-success = Đã nhập chủ đề CSS.
+# Context: error too large
+css-import-error-too-large = CSS này lớn hơn 256 KiB hoặc có quá nhiều khai báo.
+# Context: error malformed
+css-import-error-malformed = Không thể đọc CSS này. Có thể có chú thích, chuỗi hoặc khối chưa đóng.
+# Context: error no colors
+css-import-error-no-colors = Không tìm thấy màu được hỗ trợ nào. Serein đọc các biến màu như --background-primary từ :root.
+# Context: error invalid url
+css-import-error-invalid-url = Nhập URL HTTPS không có thông tin đăng nhập và không có cổng tùy chỉnh.
+# Context: error empty
+css-import-error-empty = Trước tiên hãy chọn tệp, dán CSS hoặc nhập URL.
+# Context: error invalid package
+css-import-error-invalid-package = Không thể lưu chủ đề này. Kiểm tra tên, người tạo, giấy phép và phiên bản.
+# Context: left at default
+css-import-left-default = Giữ nguyên mặc định: { $names }
+# Context: error file
+css-import-error-file = Không thể đọc tệp CSS này. Chọn tệp .css UTF-8 tối đa 256 KiB.
+# Context: error download
+css-import-error-download = Không thể tải xuống chủ đề CSS này. Kiểm tra URL và thử lại.

@@ -5547,3 +5547,71 @@ guild-tag-error-capacity = Sunucu bilgisi isteği veya yanıtı güvenli kapasit
 guild-tag-error-forbidden = İzin reddedildi.
 guild-tag-error-rate-limited = Hız sınırına ulaşıldı. Biraz bekleyip yeniden deneyin.
 guild-tag-error-network = Bağlantı başarısız oldu.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = CSS temasını içe aktar
+# Context: subtitle
+css-import-subtitle = Topluluk CSS temasındaki renk değişkenlerini Serein temasına dönüştürür. Düzen kuralları, arka plan görüntüleri ve yazı tipleri uygulanmaz.
+# Context: menu
+css-import-menu = CSS temasını içe aktar…
+# Context: choose file
+css-import-choose-file = .css dosyası seç…
+# Context: paste label
+css-import-paste-label = CSS metni yapıştır
+# Context: paste hint
+css-import-paste-hint = CSS'i buraya yapıştır
+# Context: preview
+css-import-preview = Önizleme
+# Context: url label
+css-import-url-label = Veya bir HTTPS URL'sinden getir
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = Getir
+# Context: how it works
+css-import-how-it-works = Yalnızca :root, .theme-dark ve .theme-light içindeki renk değişkenleri dönüştürülür. Dosyadaki hiçbir şey çalıştırılmaz ve girdiğiniz URL dışında hiçbir şey getirilmez.
+# Context: applied dark
+css-import-applied-dark = Uygulanan koyu renkler: { $names }
+# Context: applied light
+css-import-applied-light = Uygulanan açık renkler: { $names }
+# Context: ignored count
+css-import-ignored-count = Yok sayılan bildirimler: { $count }
+# Context: ignored names
+css-import-ignored-names = Yok sayıldı: { $names }
+# Context: ignored rules
+css-import-ignored-rules = Yok sayılan kurallar: { $count }
+# Context: imports dropped
+css-import-imports-dropped = @import deyimleri atıldı: { $count } (hiçbir şey getirilmedi)
+# Context: urls dropped
+css-import-urls-dropped = url() başvuruları atıldı: { $count } (hiçbir şey getirilmedi)
+# Context: fonts not applied
+css-import-fonts-not-applied = Temalar yazı tiplerini uygulamaz: { $names }
+# Context: license label
+css-import-license-label = Lisans
+# Context: version label
+css-import-version-label = Sürüm
+# Context: missing details
+css-import-missing-details = Bu temayı içe aktarmak için tema adı, oluşturan, lisans ve sürüm ekleyin.
+# Context: import action
+css-import-import-action = Temayı içe aktar
+# Context: success
+css-import-success = CSS teması içe aktarıldı.
+# Context: error too large
+css-import-error-too-large = Bu CSS 256 KiB'den büyük veya çok fazla bildirimi var.
+# Context: error malformed
+css-import-error-malformed = Bu CSS okunamadı. Kapatılmamış bir yorum, dize veya blok olabilir.
+# Context: error no colors
+css-import-error-no-colors = Desteklenen renk bulunamadı. Serein, --background-primary gibi renk değişkenlerini :root içinden okur.
+# Context: error invalid url
+css-import-error-invalid-url = Kimlik bilgisi ve özel bağlantı noktası olmayan bir HTTPS URL'si girin.
+# Context: error empty
+css-import-error-empty = Önce bir dosya seçin, CSS yapıştırın veya bir URL girin.
+# Context: error invalid package
+css-import-error-invalid-package = Bu tema kaydedilemedi. Adı, oluşturanı, lisansı ve sürümü kontrol edin.
+# Context: left at default
+css-import-left-default = Varsayılan bırakıldı: { $names }
+# Context: error file
+css-import-error-file = Bu CSS dosyası okunamadı. 256 KiB'ye kadar bir UTF-8 .css dosyası seçin.
+# Context: error download
+css-import-error-download = Bu CSS teması indirilemedi. URL'yi kontrol edip tekrar deneyin.

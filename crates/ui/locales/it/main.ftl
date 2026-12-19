@@ -5573,3 +5573,71 @@ guild-tag-error-capacity = La richiesta o la risposta delle informazioni del ser
 guild-tag-error-forbidden = Permesso negato.
 guild-tag-error-rate-limited = Limite di richieste raggiunto. Attendi un momento e riprova.
 guild-tag-error-network = Connessione non riuscita.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = Importa tema CSS
+# Context: subtitle
+css-import-subtitle = Converte le variabili colore di un tema CSS della community in un tema Serein. Regole di layout, immagini di sfondo e caratteri non vengono applicati.
+# Context: menu
+css-import-menu = Importa tema CSS…
+# Context: choose file
+css-import-choose-file = Scegli file .css…
+# Context: paste label
+css-import-paste-label = Incolla testo CSS
+# Context: paste hint
+css-import-paste-hint = Incolla qui il CSS
+# Context: preview
+css-import-preview = Anteprima
+# Context: url label
+css-import-url-label = Oppure scarica da un URL HTTPS
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = Scarica
+# Context: how it works
+css-import-how-it-works = Vengono convertite solo le variabili colore di :root, .theme-dark e .theme-light. Nulla nel file viene eseguito e non viene scaricato nulla tranne l’URL che inserisci.
+# Context: applied dark
+css-import-applied-dark = Colori scuri applicati: { $names }
+# Context: applied light
+css-import-applied-light = Colori chiari applicati: { $names }
+# Context: ignored count
+css-import-ignored-count = Dichiarazioni ignorate: { $count }
+# Context: ignored names
+css-import-ignored-names = Ignorato: { $names }
+# Context: ignored rules
+css-import-ignored-rules = Regole ignorate: { $count }
+# Context: imports dropped
+css-import-imports-dropped = Istruzioni @import eliminate: { $count } (non è stato scaricato nulla)
+# Context: urls dropped
+css-import-urls-dropped = Riferimenti url() eliminati: { $count } (non è stato scaricato nulla)
+# Context: fonts not applied
+css-import-fonts-not-applied = I temi non applicano i caratteri: { $names }
+# Context: license label
+css-import-license-label = Licenza
+# Context: version label
+css-import-version-label = Versione
+# Context: missing details
+css-import-missing-details = Aggiungi nome del tema, creatore, licenza e versione per importare questo tema.
+# Context: import action
+css-import-import-action = Importa tema
+# Context: success
+css-import-success = Tema CSS importato.
+# Context: error too large
+css-import-error-too-large = Questo CSS supera i 256 KiB o contiene troppe dichiarazioni.
+# Context: error malformed
+css-import-error-malformed = Impossibile leggere questo CSS. Potrebbe esserci un commento, una stringa o un blocco non chiuso.
+# Context: error no colors
+css-import-error-no-colors = Nessun colore supportato è stato trovato. Serein legge variabili colore come --background-primary da :root.
+# Context: error invalid url
+css-import-error-invalid-url = Inserisci un URL HTTPS senza credenziali e senza porta personalizzata.
+# Context: error empty
+css-import-error-empty = Prima scegli un file, incolla il CSS o inserisci un URL.
+# Context: error invalid package
+css-import-error-invalid-package = Impossibile salvare questo tema. Controlla nome, creatore, licenza e versione.
+# Context: left at default
+css-import-left-default = Lasciati predefiniti: { $names }
+# Context: error file
+css-import-error-file = Impossibile leggere questo file CSS. Scegli un file .css UTF-8 fino a 256 KiB.
+# Context: error download
+css-import-error-download = Impossibile scaricare questo tema CSS. Controlla l’URL e riprova.

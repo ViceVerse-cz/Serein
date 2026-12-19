@@ -5548,3 +5548,71 @@ guild-tag-error-capacity = サーバー情報のリクエストまたは応答�
 guild-tag-error-forbidden = 権限がありません。
 guild-tag-error-rate-limited = レート制限中です。しばらく待ってから再試行してください。
 guild-tag-error-network = 接続に失敗しました。
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = CSSテーマをインポート
+# Context: subtitle
+css-import-subtitle = コミュニティのCSSテーマの色変数をSereinテーマに変換します。レイアウト規則、背景画像、フォントは適用されません。
+# Context: menu
+css-import-menu = CSSテーマをインポート…
+# Context: choose file
+css-import-choose-file = .cssファイルを選択…
+# Context: paste label
+css-import-paste-label = CSSテキストを貼り付け
+# Context: paste hint
+css-import-paste-hint = ここにCSSを貼り付け
+# Context: preview
+css-import-preview = プレビュー
+# Context: url label
+css-import-url-label = またはHTTPS URLから取得
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = 取得
+# Context: how it works
+css-import-how-it-works = 変換されるのは:root、.theme-dark、.theme-lightの色変数のみです。ファイル内のものが実行されることはなく、入力したURL以外は何も取得されません。
+# Context: applied dark
+css-import-applied-dark = 適用されたダーク色: { $names }
+# Context: applied light
+css-import-applied-light = 適用されたライト色: { $names }
+# Context: ignored count
+css-import-ignored-count = 無視された宣言: { $count }
+# Context: ignored names
+css-import-ignored-names = 無視されました: { $names }
+# Context: ignored rules
+css-import-ignored-rules = 無視された規則: { $count }
+# Context: imports dropped
+css-import-imports-dropped = 破棄された@import文: { $count }（何も取得されていません）
+# Context: urls dropped
+css-import-urls-dropped = 破棄されたurl()参照: { $count }（何も取得されていません）
+# Context: fonts not applied
+css-import-fonts-not-applied = テーマはフォントを適用しません: { $names }
+# Context: license label
+css-import-license-label = ライセンス
+# Context: version label
+css-import-version-label = バージョン
+# Context: missing details
+css-import-missing-details = このテーマをインポートするには、テーマ名、作成者、ライセンス、バージョンを追加してください。
+# Context: import action
+css-import-import-action = テーマをインポート
+# Context: success
+css-import-success = CSSテーマをインポートしました。
+# Context: error too large
+css-import-error-too-large = このCSSは256 KiBを超えているか、宣言が多すぎます。
+# Context: error malformed
+css-import-error-malformed = このCSSを読み取れませんでした。コメント、文字列、またはブロックが閉じられていない可能性があります。
+# Context: error no colors
+css-import-error-no-colors = 対応する色が見つかりませんでした。Sereinは:rootから--background-primaryなどの色変数を読み取ります。
+# Context: error invalid url
+css-import-error-invalid-url = 資格情報がなく、カスタムポートのないHTTPS URLを入力してください。
+# Context: error empty
+css-import-error-empty = まずファイルを選択するか、CSSを貼り付けるか、URLを入力してください。
+# Context: error invalid package
+css-import-error-invalid-package = このテーマを保存できませんでした。名前、作成者、ライセンス、バージョンを確認してください。
+# Context: left at default
+css-import-left-default = デフォルトのまま: { $names }
+# Context: error file
+css-import-error-file = このCSSファイルを読み取れませんでした。256 KiBまでのUTF-8 .cssファイルを選択してください。
+# Context: error download
+css-import-error-download = このCSSテーマをダウンロードできませんでした。URLを確認してもう一度お試しください。

@@ -526,6 +526,10 @@ marker so a save can replace an editor-created theme without overwriting an impo
 or reviewed package. The eight-installed-theme and 16 MiB package limits remain.
 Each theme embeds at most one 2 MiB background PNG/JPEG and one separate 2 MiB
 card cover PNG/JPEG; no source image path is persisted.
+Community CSS theme imports convert to the same local-theme record in memory and
+save with the same marker; the CSS text itself is not stored. Only a fetched
+theme's entered HTTPS URL is kept, as the package `source` field. Import sources
+are bounded to 256 KiB of UTF-8 text before parsing.
 Removing a theme deletes only Serein's copy, preserving originals and exports.
 Exports use a unique temporary sibling and replace the selected destination only
 after a complete write. Failed saves/exports leave the editor draft available.

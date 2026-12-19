@@ -5617,3 +5617,71 @@ guild-tag-error-capacity = Запрос или ответ с информаци�
 guild-tag-error-forbidden = Доступ запрещён.
 guild-tag-error-rate-limited = Превышен лимит запросов. Подождите немного и повторите попытку.
 guild-tag-error-network = Ошибка подключения.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = Импорт темы CSS
+# Context: subtitle
+css-import-subtitle = Преобразует цветовые переменные темы CSS сообщества в тему Serein. Правила макета, фоновые изображения и шрифты не применяются.
+# Context: menu
+css-import-menu = Импортировать тему CSS…
+# Context: choose file
+css-import-choose-file = Выбрать файл .css…
+# Context: paste label
+css-import-paste-label = Вставить текст CSS
+# Context: paste hint
+css-import-paste-hint = Вставьте CSS здесь
+# Context: preview
+css-import-preview = Предпросмотр
+# Context: url label
+css-import-url-label = Или загрузить по HTTPS URL
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = Загрузить
+# Context: how it works
+css-import-how-it-works = Преобразуются только цветовые переменные из :root, .theme-dark и .theme-light. Содержимое файла не выполняется, а загружается только указанный вами URL.
+# Context: applied dark
+css-import-applied-dark = Применены тёмные цвета: { $names }
+# Context: applied light
+css-import-applied-light = Применены светлые цвета: { $names }
+# Context: ignored count
+css-import-ignored-count = Пропущено объявлений: { $count }
+# Context: ignored names
+css-import-ignored-names = Пропущено: { $names }
+# Context: ignored rules
+css-import-ignored-rules = Пропущено правил: { $count }
+# Context: imports dropped
+css-import-imports-dropped = Отброшено директив @import: { $count } (ничего не загружалось)
+# Context: urls dropped
+css-import-urls-dropped = Отброшено ссылок url(): { $count } (ничего не загружалось)
+# Context: fonts not applied
+css-import-fonts-not-applied = Темы не применяют шрифты: { $names }
+# Context: license label
+css-import-license-label = Лицензия
+# Context: version label
+css-import-version-label = Версия
+# Context: missing details
+css-import-missing-details = Укажите название темы, автора, лицензию и версию, чтобы импортировать тему.
+# Context: import action
+css-import-import-action = Импортировать тему
+# Context: success
+css-import-success = Тема CSS импортирована.
+# Context: error too large
+css-import-error-too-large = Этот CSS превышает 256 КиБ или содержит слишком много объявлений.
+# Context: error malformed
+css-import-error-malformed = Не удалось прочитать этот CSS. Возможно, незакрытый комментарий, строка или блок.
+# Context: error no colors
+css-import-error-no-colors = Поддерживаемые цвета не найдены. Serein читает цветовые переменные, например --background-primary, из :root.
+# Context: error invalid url
+css-import-error-invalid-url = Введите HTTPS URL без учётных данных и без нестандартного порта.
+# Context: error empty
+css-import-error-empty = Сначала выберите файл, вставьте CSS или введите URL.
+# Context: error invalid package
+css-import-error-invalid-package = Не удалось сохранить тему. Проверьте название, автора, лицензию и версию.
+# Context: left at default
+css-import-left-default = Оставлены по умолчанию: { $names }
+# Context: error file
+css-import-error-file = Не удалось прочитать этот файл CSS. Выберите файл .css в UTF-8 до 256 КиБ.
+# Context: error download
+css-import-error-download = Не удалось скачать эту тему CSS. Проверьте URL и попробуйте снова.

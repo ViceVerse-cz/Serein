@@ -5646,3 +5646,71 @@ guild-tag-error-capacity = Server info request or response exceeded safe capacit
 guild-tag-error-forbidden = Permission denied.
 guild-tag-error-rate-limited = Rate limited. Wait a moment and try again.
 guild-tag-error-network = Connection failed.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = Import CSS theme
+# Context: subtitle
+css-import-subtitle = Convert colour variables from a community CSS theme into a Serein theme. Layout rules, background images and fonts are not applied.
+# Context: menu
+css-import-menu = Import CSS theme…
+# Context: choose file
+css-import-choose-file = Choose .css file…
+# Context: paste label
+css-import-paste-label = Paste CSS text
+# Context: paste hint
+css-import-paste-hint = Paste CSS here
+# Context: preview
+css-import-preview = Preview
+# Context: url label
+css-import-url-label = Or fetch from an HTTPS URL
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = Fetch
+# Context: how it works
+css-import-how-it-works = Only colour variables from :root, .theme-dark and .theme-light are converted. Nothing in the file is run, and nothing is fetched except the URL you enter.
+# Context: applied dark
+css-import-applied-dark = Dark colours applied: { $names }
+# Context: applied light
+css-import-applied-light = Light colours applied: { $names }
+# Context: ignored count
+css-import-ignored-count = Ignored declarations: { $count }
+# Context: ignored names
+css-import-ignored-names = Ignored: { $names }
+# Context: ignored rules
+css-import-ignored-rules = Ignored rules: { $count }
+# Context: imports dropped
+css-import-imports-dropped = Dropped @import statements: { $count } (nothing was fetched)
+# Context: urls dropped
+css-import-urls-dropped = Dropped url() references: { $count } (nothing was fetched)
+# Context: fonts not applied
+css-import-fonts-not-applied = Fonts are not applied by themes: { $names }
+# Context: license label
+css-import-license-label = License
+# Context: version label
+css-import-version-label = Version
+# Context: missing details
+css-import-missing-details = Add a theme name, creator, license and version to import this theme.
+# Context: import action
+css-import-import-action = Import theme
+# Context: success
+css-import-success = CSS theme imported.
+# Context: error too large
+css-import-error-too-large = This CSS is larger than 256 KiB, or has too many declarations.
+# Context: error malformed
+css-import-error-malformed = This CSS could not be read. It may have an unterminated comment, string or block.
+# Context: error no colors
+css-import-error-no-colors = No supported colours were found. Serein reads colour variables such as --background-primary from :root.
+# Context: error invalid url
+css-import-error-invalid-url = Enter a credential-free HTTPS URL without a custom port.
+# Context: error empty
+css-import-error-empty = Choose a file, paste CSS, or enter a URL first.
+# Context: error invalid package
+css-import-error-invalid-package = This theme could not be saved. Check the name, creator, license and version.
+# Context: left at default
+css-import-left-default = Left at default: { $names }
+# Context: error file
+css-import-error-file = Could not read this CSS file. Choose a UTF-8 .css file up to 256 KiB.
+# Context: error download
+css-import-error-download = This CSS theme could not be downloaded. Check the URL and try again.

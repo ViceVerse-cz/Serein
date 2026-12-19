@@ -381,6 +381,12 @@ impl MessagingUi {
 		self.preview_settings("themes");
 		self.extensions.preview_theme_maker(tab);
 	}
+	/// Fixture-only entry point: opens the CSS theme import dialog on synthetic CSS.
+	#[cfg(feature = "demo")]
+	pub fn preview_css_import(&mut self) {
+		self.preview_settings("themes");
+		self.extensions.preview_css_import();
+	}
 	/// Opens user settings directly on the Profile page, either global or for `guild`.
 	pub fn open_profile_settings(&mut self, guild: Option<model::Id>) {
 		self.settings.open = true;

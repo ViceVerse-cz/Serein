@@ -5596,3 +5596,71 @@ guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze pr
 guild-tag-error-forbidden = Brak uprawnień.
 guild-tag-error-rate-limited = Przekroczono limit żądań. Poczekaj chwilę i spróbuj ponownie.
 guild-tag-error-network = Połączenie nie powiodło się.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = Importuj motyw CSS
+# Context: subtitle
+css-import-subtitle = Konwertuje zmienne kolorów motywu CSS społeczności na motyw Serein. Reguły układu, obrazy tła i czcionki nie są stosowane.
+# Context: menu
+css-import-menu = Importuj motyw CSS…
+# Context: choose file
+css-import-choose-file = Wybierz plik .css…
+# Context: paste label
+css-import-paste-label = Wklej tekst CSS
+# Context: paste hint
+css-import-paste-hint = Wklej tutaj CSS
+# Context: preview
+css-import-preview = Podgląd
+# Context: url label
+css-import-url-label = Lub pobierz z adresu URL HTTPS
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = Pobierz
+# Context: how it works
+css-import-how-it-works = Konwertowane są tylko zmienne kolorów z :root, .theme-dark i .theme-light. Nic w pliku nie jest uruchamiane, a pobierany jest tylko adres URL, który wpiszesz.
+# Context: applied dark
+css-import-applied-dark = Zastosowane ciemne kolory: { $names }
+# Context: applied light
+css-import-applied-light = Zastosowane jasne kolory: { $names }
+# Context: ignored count
+css-import-ignored-count = Zignorowane deklaracje: { $count }
+# Context: ignored names
+css-import-ignored-names = Zignorowano: { $names }
+# Context: ignored rules
+css-import-ignored-rules = Zignorowane reguły: { $count }
+# Context: imports dropped
+css-import-imports-dropped = Odrzucone instrukcje @import: { $count } (nic nie pobrano)
+# Context: urls dropped
+css-import-urls-dropped = Odrzucone odwołania url(): { $count } (nic nie pobrano)
+# Context: fonts not applied
+css-import-fonts-not-applied = Motywy nie stosują czcionek: { $names }
+# Context: license label
+css-import-license-label = Licencja
+# Context: version label
+css-import-version-label = Wersja
+# Context: missing details
+css-import-missing-details = Dodaj nazwę motywu, twórcę, licencję i wersję, aby zaimportować ten motyw.
+# Context: import action
+css-import-import-action = Importuj motyw
+# Context: success
+css-import-success = Zaimportowano motyw CSS.
+# Context: error too large
+css-import-error-too-large = Ten CSS przekracza 256 KiB lub ma zbyt wiele deklaracji.
+# Context: error malformed
+css-import-error-malformed = Nie można odczytać tego CSS. Komentarz, ciąg znaków lub blok może być niedomknięty.
+# Context: error no colors
+css-import-error-no-colors = Nie znaleziono obsługiwanych kolorów. Serein odczytuje zmienne kolorów, takie jak --background-primary, z :root.
+# Context: error invalid url
+css-import-error-invalid-url = Wpisz adres URL HTTPS bez danych logowania i bez niestandardowego portu.
+# Context: error empty
+css-import-error-empty = Najpierw wybierz plik, wklej CSS lub wpisz adres URL.
+# Context: error invalid package
+css-import-error-invalid-package = Nie można zapisać tego motywu. Sprawdź nazwę, twórcę, licencję i wersję.
+# Context: left at default
+css-import-left-default = Pozostawiono domyślne: { $names }
+# Context: error file
+css-import-error-file = Nie można odczytać tego pliku CSS. Wybierz plik .css w UTF-8 o rozmiarze do 256 KiB.
+# Context: error download
+css-import-error-download = Nie można pobrać tego motywu CSS. Sprawdź adres URL i spróbuj ponownie.
