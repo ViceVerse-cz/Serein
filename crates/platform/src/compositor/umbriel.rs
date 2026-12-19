@@ -215,11 +215,16 @@ fn restore(
 				Some(valid),
 			)?;
 			// Focusing unminimizes; a window floated only to park tiles again if still floating.
-			if floated.contains(&window.id)
-				&& windows(socket)?.iter().any(|entry| {
+			if floated.contains(&window.id) {
+				let floating = windows(socket)?.iter().any(|entry| {
 					entry["id"].as_str() == Some(window.id.as_str())
 						&& entry["floating"].as_bool() == Some(true)
-				}) {
+				});
+				if !floating {
+					// An earlier retile took effect; the marker has done its job.
+					floated.remove(&window.id);
+					continue;
+				}
 				if !valid() {
 					return Ok(Restored::Done);
 				}
@@ -564,6 +569,26 @@ mod tests {
 			floated.contains("w1"),
 			"a retile that did not apply stays queued"
 		);
+	}
+
+	/// A marker left by a lost reply clears once the window is observed tiled.
+	#[test]
+	fn an_already_tiled_window_clears_the_floating_mark() {
+		let ok = json!({ "ok": null });
+		let (path, done, server) = serve(
+			"tiled-marker",
+			vec![
+				json!({ "ok": [own("w1", false, false, "", true)] }),
+				ok,
+				json!({ "ok": [own("w1", false, false, "", true)] }),
+			],
+		);
+		let mut floated = HashSet::from(["w1".to_owned()]);
+		restore(&path, 42, &mut floated, &always()).unwrap();
+		let received = finish(&done, server);
+		std::fs::remove_file(path).unwrap();
+		assert!(floated.is_empty(), "an already-tiled window is released");
+		assert_eq!(received.len(), 3);
 	}
 
 	/// A focus that may already have applied must stop the batch, not fall back to an older Hide.
