@@ -166,37 +166,26 @@ impl Hider {
 		}
 	}
 
-	/// Brings this process's windows back to the workspace the user is looking at.
+	/// Brings this process's windows back to the workspace the user is looking at. This is a
+	/// direct tray or UI action, so a queued batch must not evict it for a conditional restore.
 	pub fn show(&self) {
-		self.show_when(Arc::new(|| true));
+		match &self.backend {
+			Backend::Hyprland(socket) => show_hyprland(socket, Arc::new(|| true)),
+			Backend::KWin(kwin) => kwin.set(kwin::State::Shown),
+			Backend::Niri(niri) => niri.show(),
+			Backend::Umbriel(umbriel) => umbriel.show(),
+		}
 	}
 
 	/// Like [`Self::show`], but drops the request when `valid` no longer holds. Notification
 	/// restore uses this so a dismissed click cannot raise the window later.
 	pub fn show_when(&self, valid: Valid) {
-		let socket = match &self.backend {
-			Backend::Hyprland(socket) => socket,
-			Backend::KWin(kwin) => return kwin.set_when(kwin::State::Shown, valid),
-			Backend::Niri(niri) => return niri.show_when(valid),
-			Backend::Umbriel(umbriel) => return umbriel.show_when(valid),
-		};
-		run(socket, valid, move |socket, valid| {
-			let active = request(socket, "j/activeworkspace")?;
-			let active: serde_json::Value = serde_json::from_slice(&active)?;
-			let id = active
-				.get("id")
-				.and_then(|value| value.as_i64())
-				.map(|id| id.to_string());
-			let workspace = active
-				.get("address")
-				.and_then(|value| value.as_str())
-				.or(id.as_deref())
-				.ok_or("active workspace has no address or id")?;
-			if !valid() {
-				return Ok(());
-			}
-			move_window(socket, workspace, id.as_deref(), valid)
-		});
+		match &self.backend {
+			Backend::Hyprland(socket) => show_hyprland(socket, valid),
+			Backend::KWin(kwin) => kwin.set_when(kwin::State::Shown, valid),
+			Backend::Niri(niri) => niri.show_when(valid),
+			Backend::Umbriel(umbriel) => umbriel.show_when(valid),
+		}
 	}
 }
 
@@ -232,6 +221,27 @@ fn hyprland_socket() -> Option<std::path::PathBuf> {
 		.chain(std::iter::once(std::path::PathBuf::from("/tmp/hypr")))
 		.map(|dir| dir.join(&signature).join(".socket.sock"))
 		.find(|path| path.exists())
+}
+
+#[cfg(target_os = "linux")]
+fn show_hyprland(socket: &std::path::Path, valid: Valid) {
+	run(socket, valid, move |socket, valid| {
+		let active = request(socket, "j/activeworkspace")?;
+		let active: serde_json::Value = serde_json::from_slice(&active)?;
+		let id = active
+			.get("id")
+			.and_then(|value| value.as_i64())
+			.map(|id| id.to_string());
+		let workspace = active
+			.get("address")
+			.and_then(|value| value.as_str())
+			.or(id.as_deref())
+			.ok_or("active workspace has no address or id")?;
+		if !valid() {
+			return Ok(());
+		}
+		move_window(socket, workspace, id.as_deref(), valid)
+	});
 }
 
 #[cfg(target_os = "linux")]

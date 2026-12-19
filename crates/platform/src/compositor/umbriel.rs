@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use super::{Restored, Valid};
@@ -25,7 +26,7 @@ pub struct Umbriel(Sender<Request>);
 
 enum Request {
 	Hide,
-	Show(Valid),
+	Show { valid: Valid, unconditional: bool },
 }
 
 impl Umbriel {
@@ -68,7 +69,7 @@ impl Umbriel {
 								}
 								break;
 							}
-							Request::Show(valid) => {
+							Request::Show { valid, .. } => {
 								match restore(&socket, std::process::id(), &mut floated, &valid) {
 									Ok(Restored::Done) => break,
 									Ok(Restored::Cancelled) => continue,
@@ -95,10 +96,21 @@ impl Umbriel {
 		let _ = self.0.send(Request::Hide);
 	}
 
-	/// Brings this process's windows back, tiling again any window floated only to park it,
-	/// dropping the request when `valid` no longer holds at execution time.
+	/// Brings this process's windows back, tiling again any window floated only to park it.
+	/// A direct tray action stays queued even when a batch is full.
+	pub fn show(&self) {
+		let _ = self.0.send(Request::Show {
+			valid: Arc::new(|| true),
+			unconditional: true,
+		});
+	}
+
+	/// Like [`Self::show`], dropping the request when `valid` no longer holds at execution time.
 	pub fn show_when(&self, valid: Valid) {
-		let _ = self.0.send(Request::Show(valid));
+		let _ = self.0.send(Request::Show {
+			valid,
+			unconditional: false,
+		});
 	}
 }
 
@@ -109,13 +121,20 @@ impl Request {
 	fn valid(&self) -> bool {
 		match self {
 			Self::Hide => true,
-			Self::Show(valid) => valid(),
+			Self::Show { valid, .. } => valid(),
 		}
 	}
 
-	/// Hide is a direct tray action; a Show is conditional on its alert generation.
+	/// Hide and a direct tray Show are unconditional; a notification restore is conditional.
 	fn unconditional(&self) -> bool {
-		matches!(self, Self::Hide)
+		matches!(
+			self,
+			Self::Hide
+				| Self::Show {
+					unconditional: true,
+					..
+				}
+		)
 	}
 }
 
@@ -178,11 +197,12 @@ fn restore(
 					Restored::Cancelled
 				});
 			}
+			// An error after the send may still have focused the window, so stop the batch.
+			changed = true;
 			act(
 				socket,
 				json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
 			)?;
-			changed = true;
 			// Focusing unminimizes; a window floated only to park tiles again if still floating.
 			if floated.contains(&window.id)
 				&& windows(socket)?.iter().any(|entry| {
@@ -453,5 +473,22 @@ mod tests {
 			1,
 			"only the window list is read: {received:?}"
 		);
+	}
+
+	/// A focus that may already have applied must stop the batch, not fall back to an older Hide.
+	#[test]
+	fn a_focus_error_after_sending_is_not_treated_as_no_change() {
+		let (path, done, server) = serve(
+			"ambiguous-focus",
+			vec![
+				json!({ "ok": [own("w1", true, true, "", false)] }),
+				json!({ "err": "boom" }),
+			],
+		);
+		let mut floated = HashSet::new();
+		assert!(restore(&path, 42, &mut floated, &always()).is_err());
+		let received = finish(&done, server);
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(received.len(), 2);
 	}
 }

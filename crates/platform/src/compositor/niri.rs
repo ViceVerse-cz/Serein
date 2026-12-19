@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use super::{Restored, Valid};
@@ -22,7 +23,7 @@ pub struct Niri(Sender<Request>);
 
 enum Request {
 	Hide,
-	Show(Valid),
+	Show { valid: Valid, unconditional: bool },
 }
 
 impl Niri {
@@ -50,7 +51,7 @@ impl Niri {
 								}
 								break;
 							}
-							Request::Show(valid) => {
+							Request::Show { valid, .. } => {
 								match restore(&socket, std::process::id(), &valid) {
 									Ok(Restored::Done) => break,
 									Ok(Restored::Cancelled) => continue,
@@ -77,10 +78,21 @@ impl Niri {
 		let _ = self.0.send(Request::Hide);
 	}
 
-	/// Brings this process's windows to the focused workspace and focuses them, dropping the
-	/// request when `valid` no longer holds at execution time.
+	/// Brings this process's windows to the focused workspace and focuses them. A direct tray
+	/// action stays queued even when a batch is full.
+	pub fn show(&self) {
+		let _ = self.0.send(Request::Show {
+			valid: Arc::new(|| true),
+			unconditional: true,
+		});
+	}
+
+	/// Like [`Self::show`], dropping the request when `valid` no longer holds at execution time.
 	pub fn show_when(&self, valid: Valid) {
-		let _ = self.0.send(Request::Show(valid));
+		let _ = self.0.send(Request::Show {
+			valid,
+			unconditional: false,
+		});
 	}
 }
 
@@ -91,13 +103,20 @@ impl Request {
 	fn valid(&self) -> bool {
 		match self {
 			Self::Hide => true,
-			Self::Show(valid) => valid(),
+			Self::Show { valid, .. } => valid(),
 		}
 	}
 
-	/// Hide is a direct tray action; a Show is conditional on its alert generation.
+	/// Hide and a direct tray Show are unconditional; a notification restore is conditional.
 	fn unconditional(&self) -> bool {
-		matches!(self, Self::Hide)
+		matches!(
+			self,
+			Self::Hide
+				| Self::Show {
+					unconditional: true,
+					..
+				}
+		)
 	}
 }
 
@@ -146,8 +165,9 @@ fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<Restored> {
 				});
 			}
 			if workspace != focused {
-				move_window(socket, window, focused, true)?;
+				// An error after the send may still have moved the window, so stop the batch.
 				changed = true;
+				move_window(socket, window, focused, true)?;
 			}
 			if !valid() {
 				return Ok(if changed {
@@ -156,8 +176,8 @@ fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<Restored> {
 					Restored::Cancelled
 				});
 			}
-			action(socket, json!({ "FocusWindow": { "id": window } }))?;
 			changed = true;
+			action(socket, json!({ "FocusWindow": { "id": window } }))?;
 		}
 		Ok(Restored::Done)
 	})();
@@ -340,6 +360,18 @@ mod tests {
 			restore(&path, 42, &always()),
 			Ok(Restored::Failed(_))
 		));
+		server.join().unwrap();
+		std::fs::remove_file(path).unwrap();
+	}
+
+	/// A move that may already have applied must stop the batch, not fall back to an older Hide.
+	#[test]
+	fn a_move_error_after_sending_is_not_treated_as_no_change() {
+		let (path, server) = serve(
+			"ambiguous-move",
+			vec![workspaces(), windows(2), json!({ "Err": "no such window" })],
+		);
+		assert!(restore(&path, 42, &always()).is_err());
 		server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 	}

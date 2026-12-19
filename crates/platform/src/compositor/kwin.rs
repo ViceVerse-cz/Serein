@@ -184,14 +184,18 @@ async fn worker(
 			match tokio::time::timeout(TIMEOUT, run(&bus, &scripting, &name, path, &queued.valid))
 				.await
 			{
-				Ok(Restored::Done) => break,
-				Ok(Restored::Cancelled) => continue,
-				Ok(Restored::Failed(error)) => {
+				Ok(Ok(Restored::Done)) => break,
+				Ok(Ok(Restored::Cancelled)) => continue,
+				Ok(Ok(Restored::Failed(error))) => {
 					eprintln!("KWin window hiding failed: {error}");
 					if queued.unconditional {
 						break;
 					}
 					continue;
+				}
+				Ok(Err(error)) => {
+					eprintln!("KWin window hiding failed: {error}");
+					break;
 				}
 				Err(_) => {
 					eprintln!("KWin window hiding failed: timed out");
@@ -216,47 +220,47 @@ async fn run(
 	name: &str,
 	path: &Path,
 	valid: &Valid,
-) -> Restored {
+) -> Result<Restored, Error> {
 	// KWin reads a script asynchronously after `run`, so the previous one is unloaded only now.
 	if let Err(error) = scripting.call::<_, _, bool>("unloadScript", &(name,)).await {
-		return failed(valid, error);
+		return Ok(failed(valid, error));
 	}
 	let Some(path) = path.to_str() else {
-		return failed(valid, "script path is not UTF-8");
+		return Ok(failed(valid, "script path is not UTF-8"));
 	};
 	let id = match scripting
 		.call::<_, _, i32>("loadScript", &(path, name))
 		.await
 	{
 		Ok(id) => id,
-		Err(error) => return failed(valid, error),
+		Err(error) => return Ok(failed(valid, error)),
 	};
 	if id < 0 {
-		return failed(valid, "KWin rejected the script");
+		return Ok(failed(valid, "KWin rejected the script"));
 	}
 	// KWin 6 exports loaded scripts below /Scripting, KWin 5 at the root.
 	let mut last = None;
 	for object in [format!("/Scripting/Script{id}"), format!("/{id}")] {
 		// `run` is the IPC that hides, restores or focuses the window; skip it after a dismissal.
 		if !valid() {
-			return Restored::Cancelled;
+			return Ok(Restored::Cancelled);
 		}
 		let script =
 			match zbus::Proxy::new(bus, "org.kde.KWin", object.as_str(), "org.kde.kwin.Script")
 				.await
 			{
 				Ok(script) => script,
-				Err(error) => return failed(valid, error),
+				Err(error) => return Ok(failed(valid, error)),
 			};
 		match script.call::<_, _, ()>("run", &()).await {
-			Ok(()) => return Restored::Done,
+			Ok(()) => return Ok(Restored::Done),
+			// The script may have run before the reply failed, so the result is unknown.
 			Err(error) => last = Some(error),
 		}
 	}
-	failed(
-		valid,
-		last.map_or_else(|| "script not found".into(), |error| error.to_string()),
-	)
+	Err(last
+		.map_or_else(|| "script not found".into(), |error| error.to_string())
+		.into())
 }
 
 /// A setup failure changed no window. It is cancellable when the click was already dismissed
