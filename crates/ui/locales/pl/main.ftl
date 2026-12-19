@@ -1087,7 +1087,7 @@ fonts-show-interface-font = Czcionka interfejsu
 # Context: show
 fonts-show-reset = Przywróć domyślne
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = The quick brown fox jumps over the lazy dog. 0123456789
+fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Pchnąć w tę łódź jeża lub ośm skrzyń fig. 0123456789
 # Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Czcionki zainstalowane na tym urządzeniu, do 32 MiB. Serein zapisuje ich kopię. Kod nadal używa czcionki o stałej szerokości znaków.
 # Context: show

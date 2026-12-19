@@ -1777,7 +1777,15 @@ fn gtk_window_controls(ui: &mut egui::Ui) {
 /// Full-width accent call to action with centred text and an optional leading icon.
 pub fn primary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 	let p = palette(ui);
-	wide_button(ui, label, None, p.accent, Stroke::NONE, p.accent_text)
+	wide_button(
+		ui,
+		label,
+		None,
+		p.accent,
+		Stroke::NONE,
+		p.accent_text,
+		false,
+	)
 }
 pub fn primary_icon_button(
 	ui: &mut egui::Ui,
@@ -1785,7 +1793,33 @@ pub fn primary_icon_button(
 	label: &str,
 ) -> egui::Response {
 	let p = palette(ui);
-	wide_button(ui, label, Some(icon), p.accent, Stroke::NONE, p.accent_text)
+	wide_button(
+		ui,
+		label,
+		Some(icon),
+		p.accent,
+		Stroke::NONE,
+		p.accent_text,
+		false,
+	)
+}
+
+/// Accent button that takes only the space needed by its icon and label, up to the available width.
+pub(crate) fn fitting_primary_icon_button(
+	ui: &mut egui::Ui,
+	icon: crate::icons::Icon,
+	label: &str,
+) -> egui::Response {
+	let p = palette(ui);
+	wide_button(
+		ui,
+		label,
+		Some(icon),
+		p.accent,
+		Stroke::NONE,
+		p.accent_text,
+		true,
+	)
 }
 pub fn positive_icon_button(
 	ui: &mut egui::Ui,
@@ -1800,6 +1834,7 @@ pub fn positive_icon_button(
 		p.positive,
 		Stroke::NONE,
 		Color32::WHITE,
+		false,
 	)
 }
 /// Full-width neutral companion to [`primary_button`].
@@ -1817,6 +1852,7 @@ pub fn secondary_icon_button(
 		Color32::TRANSPARENT,
 		Stroke::new(1.0, p.border),
 		p.text_strong,
+		false,
 	)
 }
 pub fn secondary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
@@ -1828,6 +1864,7 @@ pub fn secondary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 		p.raised,
 		Stroke::new(1.0, p.border),
 		p.text_strong,
+		false,
 	)
 }
 /// Width a [`secondary_button`] needs to keep its label inside the border, so a fixed
@@ -1856,13 +1893,30 @@ fn wide_button(
 	fill: Color32,
 	stroke: Stroke,
 	text: Color32,
+	fit_content: bool,
 ) -> egui::Response {
 	let label = crate::i18n::translate_if_key(label);
 	let p = palette(ui);
-	let (rect, response) =
-		ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::click());
-	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 	let enabled = ui.is_enabled();
+	let icon_size: f32 = if icon.is_some() { 20.0 } else { 0.0 };
+	let gap = if icon.is_some() { 10.0 } else { 0.0 };
+	let available = ui.available_width();
+	let chrome = icon_size + gap + 24.0;
+	let max_label_width = (available - chrome).max(0.0);
+	let fitted = fit_content.then(|| {
+		let mut job = egui::text::LayoutJob::simple_singleline(
+			label.clone(),
+			FontId::new(15.0, ink_family(ui, Weight::Medium, text, fill)),
+			Color32::PLACEHOLDER,
+		);
+		job.wrap = egui::text::TextWrapping::truncate_at_width(max_label_width);
+		ui.fonts_mut(|fonts| fonts.layout_job(job))
+	});
+	let width = fitted.as_ref().map_or(available, |galley| {
+		(galley.size().x + chrome).min(available)
+	});
+	let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 44.0), egui::Sense::click());
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
 	let fill = if !enabled {
 		fill.gamma_multiply(0.5)
 	} else if response.is_pointer_button_down_on() {
@@ -1887,15 +1941,34 @@ fn wide_button(
 			egui::StrokeKind::Outside,
 		);
 	}
-	let galley = painter.layout_no_wrap(
-		label.to_owned(),
-		FontId::new(15.0, ink_family(ui, Weight::Medium, text, fill)),
-		text,
-	);
-	let icon_size = if icon.is_some() { 20.0 } else { 0.0 };
-	let gap = if icon.is_some() { 10.0 } else { 0.0 };
-	let total = icon_size + gap + galley.size().x;
+	let galley = fitted.unwrap_or_else(|| {
+		painter.layout_no_wrap(
+			label.clone(),
+			FontId::new(15.0, ink_family(ui, Weight::Medium, text, fill)),
+			text,
+		)
+	});
+	let show_label = !fit_content || (max_label_width > 0.0 && galley.size().x <= max_label_width);
+	let label_needs_tooltip = fit_content && (!show_label || galley.elided);
+	let icon_size = if fit_content {
+		icon_size.min(rect.width())
+	} else {
+		icon_size
+	};
+	let total = icon_size
+		+ if show_label {
+			gap + galley.size().x
+		} else {
+			0.0
+		};
 	let mut x = rect.center().x - total * 0.5;
+	let clipped;
+	let painter = if fit_content {
+		clipped = painter.with_clip_rect(rect);
+		&clipped
+	} else {
+		painter
+	};
 	if let Some(icon) = icon {
 		let icon_rect = egui::Rect::from_center_size(
 			egui::pos2(x + icon_size * 0.5, rect.center().y),
@@ -1904,15 +1977,21 @@ fn wide_button(
 		crate::icons::paint(painter, icon, icon_rect, text);
 		x += icon_size + gap;
 	}
-	painter.galley(
-		egui::pos2(x, rect.center().y - galley.size().y * 0.5),
-		galley,
-		text,
-	);
+	if show_label {
+		painter.galley(
+			egui::pos2(x, rect.center().y - galley.size().y * 0.5),
+			galley,
+			text,
+		);
+	}
 	if enabled && response.hovered() {
 		ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
 	}
-	response
+	if enabled && label_needs_tooltip {
+		response.on_hover_text(label)
+	} else {
+		response
+	}
 }
 /// Deterministic fallback avatar colours drawn from the Serein palette, keyed by the display name.
 fn fallback_avatar_color(name: &str) -> Color32 {

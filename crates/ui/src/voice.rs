@@ -4545,9 +4545,11 @@ impl MessagingUi {
 				} else {
 					rect.center()
 				};
-				let button_rect =
-					egui::Rect::from_center_size(center, egui::vec2(184.0_f32.min(width), 44.0));
-				ui.scope_builder(egui::UiBuilder::new().max_rect(button_rect), |ui| {
+				let button_area = egui::Rect::from_center_size(center, egui::vec2(width, 44.0));
+				let overlay = egui::UiBuilder::new()
+					.max_rect(button_area)
+					.layout(egui::Layout::top_down(egui::Align::Center));
+				ui.scope_builder(overlay, |ui| {
 					ui.add_enabled_ui(!demo && self.camera_test_available, |ui| {
 						let (icon, label) = if self.camera_test_requested {
 							(
@@ -4557,7 +4559,7 @@ impl MessagingUi {
 						} else {
 							(crate::icons::Icon::Video, "voice-settings-preview-camera")
 						};
-						let mut response = design::primary_icon_button(ui, icon, label);
+						let mut response = design::fitting_primary_icon_button(ui, icon, label);
 						if !self.camera_test_blocked.is_empty() {
 							response = response.on_disabled_hover_text(
 								crate::i18n::translate_if_key(self.camera_test_blocked),
@@ -7922,6 +7924,95 @@ mod tests {
 				}
 			}
 		}
+	}
+
+	#[test]
+	#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+	fn russian_camera_preview_actions_fit_and_remain_clickable() {
+		use crate::i18n::{self, Language};
+
+		let previous = i18n::current();
+		i18n::set_current(Language::Russian);
+		for (width, elided) in [(360.0, false), (168.0, true)] {
+			let ctx = egui::Context::default();
+			crate::fonts::install(&ctx);
+			design::apply(&ctx);
+			let frame = |view: &mut MessagingUi, events| {
+				ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(width, 600.0),
+						)),
+						events,
+						..Default::default()
+					},
+					|ui| view.camera_settings_content(ui, false),
+				)
+			};
+			let mut view = MessagingUi {
+				camera_test_available: true,
+				..Default::default()
+			};
+			view.open_voice_settings();
+			for key in [
+				"voice-settings-preview-camera",
+				"voice-settings-stop-preview",
+			] {
+				let label = i18n::translate(key);
+				let mut output = frame(&mut view, vec![egui::Event::PointerGone]);
+				output.textures_delta.clear();
+				let (label_index, text) = output
+					.shapes
+					.iter()
+					.enumerate()
+					.find_map(|(index, shape)| match &shape.shape {
+						egui::Shape::Text(text) if text.galley.job.text == label => {
+							Some((index, text))
+						}
+						_ => None,
+					})
+					.expect("camera action label");
+				let mut backgrounds =
+					output.shapes[..label_index]
+						.iter()
+						.rev()
+						.filter_map(|shape| match &shape.shape {
+							egui::Shape::Rect(shape)
+								if shape.fill != egui::Color32::TRANSPARENT =>
+							{
+								Some(shape.rect)
+							}
+							_ => None,
+						});
+				let button = backgrounds.next().expect("camera action background");
+				let preview = backgrounds.next().expect("camera preview background");
+				assert!(preview.contains_rect(button));
+				assert!(button.contains_rect(text.visual_bounding_rect()));
+				assert_eq!(text.galley.elided, elided, "{key} at {width} points");
+				output.drop_without_applying_deltas();
+
+				let pos = button.center();
+				let was_requested = view.camera_test_requested;
+				for pressed in [true, false] {
+					frame(
+						&mut view,
+						vec![
+							egui::Event::PointerMoved(pos),
+							egui::Event::PointerButton {
+								pos,
+								button: egui::PointerButton::Primary,
+								pressed,
+								modifiers: egui::Modifiers::NONE,
+							},
+						],
+					)
+					.drop_without_applying_deltas();
+				}
+				assert_ne!(view.camera_test_requested, was_requested);
+			}
+		}
+		i18n::set_current(previous);
 	}
 
 	#[test]

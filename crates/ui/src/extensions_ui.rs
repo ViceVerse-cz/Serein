@@ -2281,7 +2281,8 @@ impl ExtensionUi {
 							&entry.description,
 						]
 						.into_iter()
-						.any(|text| text.to_lowercase().contains(&query)))
+						.any(|text| text.to_lowercase().contains(&query))
+						|| localized_description(entry).to_lowercase().contains(&query))
 			})
 			.map(|(index, _)| index)
 			.collect();
@@ -5764,13 +5765,20 @@ mod tests {
 		assert!(followup.storage.is_none());
 	}
 
-	#[test]
-	fn localized_catalog_description_preserves_unknown_and_changed_metadata() {
+	fn clear_urls_entry() -> ExtensionEntry {
 		let mut plugin = entry();
 		plugin.manifest.id = "clear-urls".into();
+		plugin.manifest.name = "ClearURLs".into();
+		plugin.manifest.author = "Synthetic ClearURLs author".into();
 		plugin.description =
 			"Automatically removes tracking elements from URLs you send. Available on all platforms."
 				.into();
+		plugin
+	}
+
+	#[test]
+	fn localized_catalog_description_preserves_unknown_and_changed_metadata() {
+		let mut plugin = clear_urls_entry();
 		let previous = crate::i18n::current();
 		crate::i18n::set_current(crate::i18n::Language::Polish);
 		let translated = localized_description(&plugin);
@@ -5780,6 +5788,33 @@ mod tests {
 		plugin.manifest.id = "clear-urls".into();
 		plugin.description = "Updated description from the package author".into();
 		assert_eq!(localized_description(&plugin), plugin.description);
+		crate::i18n::set_current(previous);
+	}
+
+	#[test]
+	fn catalog_search_matches_polish_clear_urls_description_and_original_metadata() {
+		let previous = crate::i18n::current();
+		crate::i18n::set_current(crate::i18n::Language::Polish);
+		let ctx = egui::Context::default();
+		let mut shop = ExtensionUi::default();
+		let clear_urls = clear_urls_entry();
+		let mut unrelated = entry();
+		unrelated.description = "Edits synthetic messages.".into();
+		shop.set_entries(vec![clear_urls.clone(), unrelated.clone()]);
+
+		for (query, expected) in [
+			("  AUTOMATYCZNIE  ", [true, false]),
+			("tracking elements", [true, false]),
+			("clearurls", [true, false]),
+			("clearurls author", [true, false]),
+			("edits synthetic messages", [false, true]),
+		] {
+			shop.query = query.into();
+			let labels = frame(&ctx, &mut shop, 720.0, vec![]);
+			let visible = [&clear_urls.manifest.name, &unrelated.manifest.name]
+				.map(|name| labels.iter().any(|(label, _)| label == name));
+			assert_eq!(visible, expected, "catalog results for {query:?}");
+		}
 		crate::i18n::set_current(previous);
 	}
 
