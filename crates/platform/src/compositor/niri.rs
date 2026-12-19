@@ -146,7 +146,7 @@ fn park(socket: &Path, pid: u32) -> Result<()> {
 		if let Some(bottom) = bottom
 			&& bottom != workspace
 		{
-			move_window(socket, window, bottom, false, &mut sent)?;
+			move_window(socket, window, bottom, false, &mut sent, None)?;
 		}
 	}
 	Ok(())
@@ -170,7 +170,7 @@ fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<Restored> {
 				});
 			}
 			if workspace != focused {
-				move_window(socket, window, focused, true, &mut changed)?;
+				move_window(socket, window, focused, true, &mut changed, Some(valid))?;
 			}
 			if !valid() {
 				return Ok(if changed {
@@ -183,6 +183,7 @@ fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<Restored> {
 				socket,
 				json!({ "FocusWindow": { "id": window } }),
 				&mut changed,
+				Some(valid),
 			)?;
 		}
 		Ok(Restored::Done)
@@ -209,6 +210,7 @@ fn move_window(
 	workspace: u64,
 	focus: bool,
 	sent: &mut bool,
+	valid: Option<&Valid>,
 ) -> Result<()> {
 	action(
 		socket,
@@ -218,16 +220,17 @@ fn move_window(
 			"focus": focus,
 		} }),
 		sent,
+		valid,
 	)
 }
 
-fn action(socket: &Path, action: Value, sent: &mut bool) -> Result<()> {
-	request(socket, &json!({ "Action": action }), sent).map(drop)
+fn action(socket: &Path, action: Value, sent: &mut bool, valid: Option<&Valid>) -> Result<()> {
+	request(socket, &json!({ "Action": action }), sent, valid).map(drop)
 }
 
 fn list(socket: &Path, kind: &str) -> Result<Vec<Value>> {
 	let mut sent = false;
-	match request(socket, &json!(kind), &mut sent)?
+	match request(socket, &json!(kind), &mut sent, None)?
 		.get_mut(kind)
 		.map(Value::take)
 	{
@@ -236,12 +239,21 @@ fn list(socket: &Path, kind: &str) -> Result<Vec<Value>> {
 	}
 }
 
-fn request(socket: &Path, request: &Value, sent: &mut bool) -> Result<Value> {
+fn request(
+	socket: &Path,
+	request: &Value,
+	sent: &mut bool,
+	valid: Option<&Valid>,
+) -> Result<Value> {
 	let mut stream = UnixStream::connect(socket)?;
-	// From here the request may reach the compositor, so an error is no longer known-unsent.
-	*sent = true;
 	stream.set_read_timeout(Some(TIMEOUT))?;
 	stream.set_write_timeout(Some(TIMEOUT))?;
+	// Last locally cancellable point: a dismissal during socket setup must not write.
+	if valid.is_some_and(|valid| !valid()) {
+		return Err("restore invalidated before sending".into());
+	}
+	// From here the request may reach the compositor, so an error is no longer known-unsent.
+	*sent = true;
 	stream.write_all(format!("{request}\n").as_bytes())?;
 	stream.flush()?;
 	let mut line = String::new();
@@ -387,8 +399,23 @@ mod tests {
 			std::env::temp_dir().join(format!("serein-niri-missing-{}.sock", std::process::id()));
 		let _ = std::fs::remove_file(&path);
 		let mut sent = false;
-		assert!(request(&path, &json!("Windows"), &mut sent).is_err());
+		assert!(request(&path, &json!("Windows"), &mut sent, None).is_err());
 		assert!(!sent, "connect failed before any write");
+	}
+
+	/// A dismissal during socket setup must not write the stale action.
+	#[test]
+	fn an_invalidated_request_is_not_written_after_connecting() {
+		let path =
+			std::env::temp_dir().join(format!("serein-niri-connected-{}.sock", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let listener = UnixListener::bind(&path).unwrap();
+		let invalid: Valid = std::sync::Arc::new(|| false);
+		let mut sent = false;
+		assert!(request(&path, &json!("Action"), &mut sent, Some(&invalid)).is_err());
+		assert!(!sent, "the invalidated action was not written");
+		drop(listener);
+		std::fs::remove_file(path).unwrap();
 	}
 
 	/// A move that may already have applied must stop the batch, not fall back to an older Hide.

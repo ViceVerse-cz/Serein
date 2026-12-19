@@ -159,6 +159,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 				socket,
 				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
 				&mut sent,
+				None,
 			);
 			continue;
 		}
@@ -168,6 +169,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 			socket,
 			json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
 			&mut sent,
+			None,
 		)
 		.is_ok()
 		{
@@ -176,6 +178,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 				socket,
 				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
 				&mut sent,
+				None,
 			);
 		}
 	}
@@ -209,6 +212,7 @@ fn restore(
 				socket,
 				json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
 				&mut changed,
+				Some(valid),
 			)?;
 			// Focusing unminimizes; a window floated only to park tiles again if still floating.
 			if floated.contains(&window.id)
@@ -223,6 +227,7 @@ fn restore(
 					socket,
 					json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
 					&mut changed,
+					Some(valid),
 				);
 				floated.remove(&window.id);
 			}
@@ -286,22 +291,31 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 
 fn windows(socket: &Path) -> Result<Vec<Value>> {
 	let mut sent = false;
-	match request(socket, &json!({ "cmd": "windows" }), &mut sent)? {
+	match request(socket, &json!({ "cmd": "windows" }), &mut sent, None)? {
 		Value::Array(items) => Ok(items),
 		_ => Err("malformed umbriel windows reply".into()),
 	}
 }
 
-fn act(socket: &Path, action: Value, sent: &mut bool) -> Result<()> {
-	request(socket, &action, sent).map(drop)
+fn act(socket: &Path, action: Value, sent: &mut bool, valid: Option<&Valid>) -> Result<()> {
+	request(socket, &action, sent, valid).map(drop)
 }
 
-fn request(socket: &Path, request: &Value, sent: &mut bool) -> Result<Value> {
+fn request(
+	socket: &Path,
+	request: &Value,
+	sent: &mut bool,
+	valid: Option<&Valid>,
+) -> Result<Value> {
 	let mut stream = UnixStream::connect(socket)?;
-	// From here the request may reach the compositor, so an error is no longer known-unsent.
-	*sent = true;
 	stream.set_read_timeout(Some(TIMEOUT))?;
 	stream.set_write_timeout(Some(TIMEOUT))?;
+	// Last locally cancellable point: a dismissal during socket setup must not write.
+	if valid.is_some_and(|valid| !valid()) {
+		return Err("restore invalidated before sending".into());
+	}
+	// From here the request may reach the compositor, so an error is no longer known-unsent.
+	*sent = true;
 	stream.write_all(format!("{request}\n").as_bytes())?;
 	stream.flush()?;
 	let mut line = String::new();
@@ -495,8 +509,33 @@ mod tests {
 		));
 		let _ = std::fs::remove_file(&path);
 		let mut sent = false;
-		assert!(request(&path, &json!({ "cmd": "windows" }), &mut sent).is_err());
+		assert!(request(&path, &json!({ "cmd": "windows" }), &mut sent, None).is_err());
 		assert!(!sent, "connect failed before any write");
+	}
+
+	/// A dismissal during socket setup must not write the stale action.
+	#[test]
+	fn an_invalidated_request_is_not_written_after_connecting() {
+		let path = std::env::temp_dir().join(format!(
+			"serein-umbriel-connected-{}.sock",
+			std::process::id()
+		));
+		let _ = std::fs::remove_file(&path);
+		let listener = UnixListener::bind(&path).unwrap();
+		let invalid: Valid = std::sync::Arc::new(|| false);
+		let mut sent = false;
+		assert!(
+			request(
+				&path,
+				&json!({ "cmd": "action" }),
+				&mut sent,
+				Some(&invalid)
+			)
+			.is_err()
+		);
+		assert!(!sent, "the invalidated action was not written");
+		drop(listener);
+		std::fs::remove_file(path).unwrap();
 	}
 
 	/// A focus that may already have applied must stop the batch, not fall back to an older Hide.
