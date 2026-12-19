@@ -18,6 +18,7 @@ pub mod plaintext_login;
 pub mod pointer;
 pub mod processes;
 pub mod proxy_credentials;
+pub mod resource_stats;
 pub mod save;
 pub mod session;
 pub mod single_instance;

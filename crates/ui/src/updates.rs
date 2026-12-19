@@ -324,7 +324,12 @@ impl MessagingUi {
 
 	/// Version, update controls and support tools: the Updates settings page, also offered on the
 	/// sign-in screen.
-	pub(super) fn update_settings(&mut self, ui: &mut egui::Ui, demo: bool) {
+	pub(super) fn update_settings(
+		&mut self,
+		ui: &mut egui::Ui,
+		demo: bool,
+		state: &client_core::State,
+	) {
 		let colors = design::palette(ui);
 		design::card(ui, |ui| {
 			ui.horizontal(|ui| {
@@ -678,6 +683,7 @@ impl MessagingUi {
 				);
 			},
 		);
+		self.resource_section(ui, state);
 	}
 }
 

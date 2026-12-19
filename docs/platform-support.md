@@ -144,6 +144,26 @@ Windows/Linux local staging artifacts remain unsigned. These are not certified i
 
 The webview lives only during login: WKWebView on macOS, WebView2 on Windows, GTK/WebKitGTK on Linux. Linux uses a separate GTK authentication window and pumps it only while login is active. Voice is built in. Audio devices open only for explicit playback, device testing, or a call reaching required encrypted readiness. Popup-dependent authentication and third-party embedded challenges may not work; do not claim all Discord login methods without live tests.
 
+## Resource-use readings by platform
+
+The Settings → Updates resource section collects resources only for this process and
+its own descendants. Discovery is separate from collection: Windows walks one
+process snapshot for parent links, and Linux reads `/proc/<pid>/stat` for numeric
+PIDs to find descendants — reading those discovery rows is not collecting another
+process's resources, and only descendants go on to the measured reads below.
+Windows uses the process memory counters, process times and thread/process snapshots;
+Linux reads `/proc` (`stat`, `statm`, `smaps_rollup`, `status`, plus `/proc/uptime` for
+uptime; when `/proc/uptime` cannot be read, uptime reports as unknown rather than
+zero). Both are bounded (at most 32 helpers per sample) and read-only: no other
+process's memory, arguments or files are touched, and helper rows carry executable
+file names only (on Linux, the kernel's truncated process name from `/proc/stat`). On
+macOS and any other platform the process readings report **unavailable on this
+platform** instead of guessing; the in-app counters (resident timeline, image working
+sets, textures, disk caches) are platform-independent and still show. A refused or
+failed OS read degrades the same way — the section never panics and never shows a
+fabricated zero for a metric the OS did not return. Sampling happens only while the
+section is visible (see [performance findings](performance.md)).
+
 ## Linux notifications
 
 Linux alerts send `desktop-entry=cz.viceverse.serein` to the notification service.
