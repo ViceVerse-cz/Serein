@@ -333,7 +333,7 @@ fn allowed(valid: Option<&Valid>) -> bool {
 #[cfg(target_os = "linux")]
 fn park(socket: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
 	let mut sent = false;
-	move_window(socket, WORKSPACE, Some(WORKSPACE), &mut sent, None)?;
+	move_window(socket, WORKSPACE, Some(WORKSPACE), false, &mut sent, None)?;
 	Ok(())
 }
 
@@ -356,7 +356,14 @@ fn show(socket: &std::path::Path, valid: &Valid) -> Result<Restored, Box<dyn std
 		if !valid() {
 			return Ok(Restored::Cancelled);
 		}
-		move_window(socket, workspace, id.as_deref(), &mut sent, Some(valid))
+		move_window(
+			socket,
+			workspace,
+			id.as_deref(),
+			true,
+			&mut sent,
+			Some(valid),
+		)
 	})();
 	match result {
 		Ok(restored) => Ok(restored),
@@ -371,6 +378,7 @@ fn move_window(
 	socket: &std::path::Path,
 	workspace: &str,
 	legacy_workspace: Option<&str>,
+	follow: bool,
 	sent: &mut bool,
 	valid: Option<&Valid>,
 ) -> Result<Restored, Box<dyn std::error::Error>> {
@@ -383,9 +391,15 @@ fn move_window(
 	if !allowed(valid) {
 		return Ok(Restored::Cancelled);
 	}
+	// A direct show follows the window so it gains focus and the UI can reconcile tray state.
+	let dispatch = if follow {
+		"movetoworkspace"
+	} else {
+		"movetoworkspacesilent"
+	};
 	let reply = request(
 		socket,
-		&format!("dispatch movetoworkspacesilent {native_workspace},pid:{pid}"),
+		&format!("dispatch {dispatch} {native_workspace},pid:{pid}"),
 		valid,
 		sent,
 	)?;
@@ -397,7 +411,7 @@ fn move_window(
 	}
 	let quoted = workspace.replace('\\', "\\\\").replace('"', "\\\"");
 	let command = format!(
-		"dispatch hl.dsp.window.move({{ window = \"pid:{pid}\", workspace = \"{quoted}\", follow = false }})"
+		"dispatch hl.dsp.window.move({{ window = \"pid:{pid}\", workspace = \"{quoted}\", follow = {follow} }})"
 	);
 	let reply = request(socket, &command, valid, sent)?;
 	if reply.trim_ascii() == b"ok" {
@@ -445,11 +459,12 @@ mod tests {
 
 	#[test]
 	fn native_move_uses_id_and_lua_fallback_keeps_address() {
-		for (index, (workspace, legacy, reject)) in [
-			(WORKSPACE, Some(WORKSPACE), false),
-			("0xabc", Some("3"), false),
-			("0xabc", Some("3"), true),
-			("3", None, false),
+		for (index, (workspace, legacy, reject, follow)) in [
+			(WORKSPACE, Some(WORKSPACE), false, false),
+			("0xabc", Some("3"), false, false),
+			("0xabc", Some("3"), true, false),
+			("3", None, false, false),
+			("0xabc", Some("3"), false, true),
 		]
 		.into_iter()
 		.enumerate()
@@ -458,13 +473,18 @@ mod tests {
 			let path = std::env::temp_dir().join(format!("serein-move-{pid}-{index}.sock"));
 			let listener = UnixListener::bind(&path).unwrap();
 			let server = std::thread::spawn(move || {
+				let dispatch = if follow {
+					"movetoworkspace"
+				} else {
+					"movetoworkspacesilent"
+				};
 				let mut commands = vec![format!(
-					"dispatch movetoworkspacesilent {},pid:{pid}",
+					"dispatch {dispatch} {},pid:{pid}",
 					legacy.unwrap_or(workspace)
 				)];
 				if reject {
 					commands.push(format!(
-						"dispatch hl.dsp.window.move({{ window = \"pid:{pid}\", workspace = \"{workspace}\", follow = false }})"
+						"dispatch hl.dsp.window.move({{ window = \"pid:{pid}\", workspace = \"{workspace}\", follow = {follow} }})"
 					));
 				}
 				for (i, command) in commands.iter().enumerate() {
@@ -483,7 +503,7 @@ mod tests {
 				}
 			});
 			let mut sent = false;
-			let result = move_window(&path, workspace, legacy, &mut sent, Some(&always()));
+			let result = move_window(&path, workspace, legacy, follow, &mut sent, Some(&always()));
 			server.join().unwrap();
 			std::fs::remove_file(path).unwrap();
 			result.unwrap();
@@ -499,7 +519,15 @@ mod tests {
 		listener.set_nonblocking(true).unwrap();
 		let invalid: Valid = Arc::new(|| false);
 		let mut sent = false;
-		move_window(&path, WORKSPACE, Some(WORKSPACE), &mut sent, Some(&invalid)).unwrap();
+		move_window(
+			&path,
+			WORKSPACE,
+			Some(WORKSPACE),
+			false,
+			&mut sent,
+			Some(&invalid),
+		)
+		.unwrap();
 		assert!(matches!(
 			listener.accept(),
 			Err(error) if error.kind() == ErrorKind::WouldBlock

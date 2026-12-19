@@ -214,9 +214,10 @@ impl State {
 		if native_visible == Some(false) {
 			self.hide_requested = false;
 		}
-		// A queued local hide can still sample as visible this pass; it is not a restore.
+		// A queued local hide can still sample as visible or focused this pass; it is not a
+		// restore, so do not release tray ownership until the hide settles.
 		let local_hide = self.hide_pending || self.hide_requested;
-		if self.hidden && (regained || (native_visible == Some(true) && !local_hide)) {
+		if self.hidden && !local_hide && (regained || native_visible == Some(true)) {
 			// The window is on screen again: the user switched to the workspace it was parked
 			// on, or the compositor restored it after a click. Its close is the user's again.
 			self.hidden = false;
@@ -487,6 +488,20 @@ mod tests {
 		assert!(!state.hide_requested);
 		let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, Some(true)));
 		assert!(!state.hidden, "a later visible sample restores the window");
+
+		// A focus gain in the same pass as the queued hide is not a restore either.
+		let mut state = State {
+			hidden: true,
+			hide_requested: true,
+			focused: false,
+			..State::default()
+		};
+		let focused = egui::RawInput {
+			focused: true,
+			..Default::default()
+		};
+		let _ = ctx.run_logic(&focused, |ctx| state.logic(ctx, true, false, Some(true)));
+		assert!(state.hidden);
 	}
 
 	/// A window reported visible again releases tray ownership even without focus regain.
