@@ -4624,7 +4624,15 @@ impl State {
 				&& !self.can_open_audit_log_settings(guild)
 				&& !self.can_moderate_guild(guild)
 			{
+				let unconfirmed = self.server_admin.nickname_in_flight();
 				self.server_admin.reset();
+				if unconfirmed {
+					// The settings data stays cleared and access stays revoked, but the request
+					// was sent and may apply: leave a failed, unconfirmed result for the editor.
+					self.server_admin.error =
+						Some("Could not confirm the nickname change; reload and check");
+					self.server_admin.needs_refresh = true;
+				}
 			} else {
 				if !self.can_open_emoji_settings(guild) {
 					self.server_admin.emojis = None;
