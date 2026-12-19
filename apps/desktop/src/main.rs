@@ -2835,7 +2835,19 @@ impl Desktop {
 			.winit_window()
 			.ok_or("Native window unavailable")?
 			.clone();
-		let window_activation = platform::activation::Activation::detect(&window);
+		// Discovery binds xdg-activation through a registry round trip. Run it off the startup
+		// path: a compositor that stalls the exchange must not delay the window, and clicks
+		// before it finishes simply fall back to the compositor paths.
+		let window_activation = std::sync::Arc::new(std::sync::OnceLock::new());
+		{
+			let window = window.clone();
+			let slot = std::sync::Arc::clone(&window_activation);
+			let _ = std::thread::Builder::new()
+				.name("serein-activation".into())
+				.spawn(move || {
+					let _ = slot.set(platform::activation::Activation::detect(&window));
+				});
+		}
 		// The window starts undecorated for either "hide decorations" or the custom title bar;
 		// the saved preferences, not the live window, say which of the two it was.
 		// The custom bar wins if a hand-edited file enables both.
@@ -2914,7 +2926,10 @@ impl Desktop {
 				let wake = cc.egui_ctx.clone();
 				platform::notifications::Notifications::new(
 					move || wake.request_repaint(),
-					tray_window.notification_restorer(window.clone(), window_activation.clone()),
+					tray_window.notification_restorer(
+						window.clone(),
+						std::sync::Arc::clone(&window_activation),
+					),
 				)
 			},
 			uploads: uploads::Uploads::default(),

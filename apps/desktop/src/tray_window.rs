@@ -102,25 +102,28 @@ impl State {
 	/// token; GNOME's Wayland compositor needs it to unminimize and focus the surface,
 	/// where winit's own visibility, minimize and focus calls are no-ops. `valid` is
 	/// rechecked here and by every compositor backend before the final IPC, so a dismissed
-	/// or cleared click cannot raise the window later.
+	/// or cleared click cannot raise the window later. Discovery runs off the startup path,
+	/// so a click before it lands falls back to the compositor and native restore paths.
 	pub fn notification_restorer(
 		&self,
 		window: std::sync::Arc<winit::window::Window>,
-		activation: Option<platform::activation::Activation>,
+		activation: std::sync::Arc<std::sync::OnceLock<Option<platform::activation::Activation>>>,
 	) -> impl Fn(Option<&str>, platform::compositor::Valid) + Send + Sync + 'static {
 		let compositor = self.compositor.clone();
 		move |token, valid| {
 			if let Some(compositor) = &compositor {
 				compositor.show_when(std::sync::Arc::clone(&valid));
 			}
-			// X11, macOS and Windows use winit directly; Wayland ignores these calls.
+			let activation = activation.get().and_then(Option::as_ref);
+			// X11, macOS and Windows use winit directly; Wayland ignores these calls. A
+			// still-pending discovery also takes this path.
 			if activation.is_none() && valid() {
 				window.set_visible(true);
 				window.set_minimized(false);
 				window.focus_window();
 			}
 			if valid()
-				&& let (Some(activation), Some(token)) = (&activation, token)
+				&& let (Some(activation), Some(token)) = (activation, token)
 			{
 				activation.activate(token);
 			}
