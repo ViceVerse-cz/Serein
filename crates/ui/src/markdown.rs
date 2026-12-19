@@ -905,6 +905,43 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 	}
 }
 
+/// Discord needs content after a bullet marker to read a list item; CommonMark also turns a
+/// lone `-`, `+` or `*` line into an empty item and paints only its bullet. Escape such markers
+/// outside code so the character the author sent stays literal.
+fn escape_bare_list_markers(input: &str) -> std::borrow::Cow<'_, str> {
+	if !input.contains(['-', '+', '*']) {
+		return std::borrow::Cow::Borrowed(input);
+	}
+	let mut markers = Vec::new();
+	let mut events = Parser::new_ext(input, Options::ENABLE_STRIKETHROUGH)
+		.into_offset_iter()
+		.peekable();
+	while let Some((event, range)) = events.next() {
+		if matches!(event, Event::Start(Tag::Item))
+			&& events.peek().is_some_and(|(next, next_range)| {
+				matches!(next, Event::End(TagEnd::Item)) && *next_range == range
+			}) {
+			// An empty item's range covers its marker line; the marker itself follows any
+			// leading indentation.
+			if let Some(offset) = input[range.clone()].find(['-', '+', '*']) {
+				markers.push(range.start + offset);
+			}
+		}
+	}
+	if markers.is_empty() {
+		return std::borrow::Cow::Borrowed(input);
+	}
+	let mut out = String::with_capacity(input.len() + markers.len());
+	let mut copied = 0;
+	for at in markers {
+		out.push_str(&input[copied..at]);
+		out.push('\\');
+		copied = at;
+	}
+	out.push_str(&input[copied..]);
+	std::borrow::Cow::Owned(out)
+}
+
 /// Everything one message body needs while its spans are laid out, so a quote can lay out its
 /// own nested run without repeating the argument list.
 #[derive(Clone, Copy)]
@@ -1074,6 +1111,7 @@ impl Formatted {
 		// the closing fence on its own line. Only inserted newlines differ from the source.
 		let normalized = normalize_fences(&source[..end]);
 		let normalized = escape_bare_quotes(&normalized);
+		let normalized = escape_bare_list_markers(&normalized);
 		let input: &str = &normalized;
 		let mut output = Self {
 			spans: Vec::new(),
@@ -3960,6 +3998,31 @@ mod tests {
 		};
 		assert_eq!(compact_gaps("## Summary\n\n- First item"), 1);
 		assert_eq!(compact_gaps("**Bold intro**\n\n- First item"), 0);
+	}
+
+	#[test]
+	fn bare_bullet_markers_stay_literal() {
+		let render = |source| {
+			super::Formatted::parse(source)
+				.spans
+				.into_iter()
+				.map(|(text, _)| text)
+				.collect::<String>()
+		};
+		assert_eq!(render("+"), "+");
+		assert_eq!(render("-\n*"), "-\n*");
+		assert_eq!(render("  +"), "+");
+		assert_eq!(render("+\n- item"), "+\n• item");
+		assert_eq!(render("<div>\n+\n</div>"), "<div>\n+\n</div>");
+		assert_eq!(render("+\n\n  text"), "+\n\ntext");
+		assert_eq!(render("+\n  text"), "• text");
+		// A bare `-` after a paragraph is a setext underline, not an empty item; escaping
+		// it would turn the following lines into a code span with a visible backslash.
+		let setext = render("`a\n-\nb`");
+		assert!(!setext.contains('\\'), "{setext:?}");
+		let nested = super::Formatted::parse("-\n    ```\n    +\n    ```");
+		assert_eq!(nested.blocks.len(), 1);
+		assert_eq!(nested.blocks[0].code, "+");
 	}
 
 	#[test]
