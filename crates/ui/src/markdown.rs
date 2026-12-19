@@ -159,6 +159,451 @@ fn escaped(source: &str, at: usize) -> bool {
 		== 1
 }
 
+/// Discord pairs emphasis across spaces just inside the closing run (`**100% **` bolds the
+/// number); CommonMark's flanking rules reject a closer preceded by whitespace. Move runs of
+/// spaces/tabs sitting before a would-be closer to after it when an opener of the same run
+/// length is unmatched — a same-length swap, so source offsets stay valid. The opener stack
+/// mirrors pulldown's pairing for runs left alone, code spans and backslash escapes neither
+/// open nor close, and `~~` is the only tilde run considered. Fenced code and bare URLs are
+/// literal text, so their contents stay byte-for-byte unchanged, and openers never pair
+/// across a block boundary.
+fn normalize_emphasis_spaces(input: &str) -> String {
+	let bytes = input.as_bytes();
+	let mut out = bytes.to_vec();
+	// (delimiter, remaining length, intact eligible run). Only an intact run of an
+	// eligible original length (`*`, `**`, `~~`) may take part in the space shift;
+	// a remainder left by ordinary partial pairing never does.
+	let mut openers: Vec<(u8, usize, bool)> = Vec::new();
+	let url_ranges = bare_url_ranges(input);
+	let mut url_index = 0;
+	let mut i = 0;
+	while i < bytes.len() {
+		if matches!(bytes[i], b'`' | b'~')
+			&& let Some(skip) = fenced_range_end(input, i)
+		{
+			openers.clear();
+			i = skip;
+			continue;
+		}
+		match bytes[i] {
+			b'\\' => i += 2,
+			b'\n' => {
+				if block_start_clears_openers(input, i + 1) {
+					openers.clear();
+				}
+				i += 1;
+			}
+			b'`' => {
+				let run = bytes[i..].iter().take_while(|b| **b == b'`').count();
+				let mut j = i + run;
+				let mut end = i + run;
+				while j < bytes.len() {
+					// A code span cannot cross a block boundary; a run found only in
+					// a later block leaves this backtick literal instead of pairing.
+					if bytes[j] == b'\n' && block_start_clears_openers(input, j + 1) {
+						break;
+					} else if bytes[j] == b'`' {
+						let close = bytes[j..].iter().take_while(|b| **b == b'`').count();
+						if close == run {
+							end = j + close;
+							break;
+						}
+						j += close;
+					} else {
+						j += 1;
+					}
+				}
+				i = end;
+			}
+			b'*' | b'~' => {
+				let delimiter = bytes[i];
+				let mut end = i;
+				while end < bytes.len() && bytes[end] == delimiter {
+					end += 1;
+				}
+				let len = end - i;
+				if delimiter == b'~' && len != 2 {
+					i = end;
+					continue;
+				}
+				while url_index < url_ranges.len() && url_ranges[url_index].1 <= i {
+					url_index += 1;
+				}
+				if url_ranges
+					.get(url_index)
+					.is_some_and(|(start, stop)| *start <= i && i < *stop)
+				{
+					i = end;
+					continue;
+				}
+				let prev = (i > 0).then(|| bytes[i - 1]);
+				let prev_char = input[..i].chars().next_back();
+				let next_char = input[end..].chars().next();
+				let mut remaining = len;
+				// Shift only when this run cannot instead open the following word:
+				// a run directly before word text (`*a *b*`) opens emphasis that
+				// already parses, and must not be turned into a closer.
+				let shiftable_next =
+					next_char.is_none_or(|n| n.is_whitespace() || markdown_punctuation(n));
+				if matches!(prev, Some(b' ' | b'\t'))
+					&& shiftable_next
+					&& let Some(pos) = openers
+						.iter()
+						.rposition(|(c, l, intact)| *c == delimiter && *l == len && *intact)
+				{
+					let mut ws = i;
+					while ws > 0 && matches!(bytes[ws - 1], b' ' | b'\t') {
+						ws -= 1;
+					}
+					out[ws..end].rotate_left(i - ws);
+					openers.remove(pos);
+					remaining = 0;
+				} else if right_flanking(prev_char, next_char) {
+					// Keep the stack in sync with pulldown's own pairing.
+					while remaining > 0
+						&& let Some(pos) = openers.iter().rposition(|(c, _, _)| *c == delimiter)
+					{
+						let take = remaining.min(openers[pos].1);
+						openers[pos].1 -= take;
+						remaining -= take;
+						if openers[pos].1 == 0 {
+							openers.remove(pos);
+						} else {
+							// A partly consumed run is a remainder, not an intact opener.
+							openers[pos].2 = false;
+						}
+					}
+				}
+				if remaining > 0 && left_flanking(prev_char, next_char) {
+					let intact = if delimiter == b'~' {
+						remaining == 2
+					} else {
+						remaining <= 2
+					};
+					openers.push((delimiter, remaining, intact));
+				}
+				i = end;
+			}
+			_ => i += 1,
+		}
+	}
+	String::from_utf8(out).expect("ASCII swaps preserve UTF-8")
+}
+
+/// CommonMark punctuation as pulldown-cmark classifies it: ASCII punctuation, Unicode
+/// punctuation categories, and symbol categories (`Sc`, `Sk`, `Sm`, `So` — e.g. `®`).
+fn markdown_punctuation(c: char) -> bool {
+	c.is_ascii_punctuation()
+		|| matches!(
+			unicode_general_category::get_general_category(c),
+			unicode_general_category::GeneralCategory::ConnectorPunctuation
+				| unicode_general_category::GeneralCategory::DashPunctuation
+				| unicode_general_category::GeneralCategory::OpenPunctuation
+				| unicode_general_category::GeneralCategory::ClosePunctuation
+				| unicode_general_category::GeneralCategory::InitialPunctuation
+				| unicode_general_category::GeneralCategory::FinalPunctuation
+				| unicode_general_category::GeneralCategory::OtherPunctuation
+				| unicode_general_category::GeneralCategory::CurrencySymbol
+				| unicode_general_category::GeneralCategory::ModifierSymbol
+				| unicode_general_category::GeneralCategory::MathSymbol
+				| unicode_general_category::GeneralCategory::OtherSymbol
+		)
+}
+
+/// CommonMark left-flanking: not followed by Unicode whitespace, and either not followed by
+/// punctuation or preceded by Unicode whitespace/punctuation (the input start counts as
+/// whitespace).
+fn left_flanking(prev: Option<char>, next: Option<char>) -> bool {
+	next.is_some_and(|n| !n.is_whitespace())
+		&& (next.is_some_and(|n| !markdown_punctuation(n))
+			|| prev.is_none_or(|p| p.is_whitespace() || markdown_punctuation(p)))
+}
+
+/// CommonMark right-flanking: not preceded by Unicode whitespace, and either not preceded by
+/// punctuation or followed by Unicode whitespace/punctuation (the input end counts).
+fn right_flanking(prev: Option<char>, next: Option<char>) -> bool {
+	prev.is_some_and(|p| !p.is_whitespace())
+		&& (prev.is_some_and(|p| !markdown_punctuation(p))
+			|| next.is_none_or(|n| n.is_whitespace() || markdown_punctuation(n)))
+}
+
+/// Byte ranges whose delimiters stay literal: bare URLs (mirroring that function's word
+/// handling and trailing-closer rule), masked link destinations, and angle autolinks.
+/// Code ranges never reach the delimiter pairing, so a word that only looks like a URL
+/// inside code needs no preliminary-parse eligibility check here.
+fn bare_url_ranges(input: &str) -> Vec<(usize, usize)> {
+	let bytes = input.as_bytes();
+	let mut ranges = Vec::new();
+	let mut scanned = 0;
+	for word in input.split_whitespace() {
+		let Some(rel) = input[scanned..].find(word) else {
+			break;
+		};
+		let start = scanned + rel;
+		scanned = start + word.len();
+		if !word.contains(URL_MARKUP) {
+			continue;
+		}
+		let candidate = word.trim_start_matches(['(', '[', '{', '*', '_', '~', '|']);
+		let prefix = &word[..word.len() - candidate.len()];
+		let closing: String = prefix
+			.trim_start_matches(['(', '[', '{'])
+			.chars()
+			.rev()
+			.collect();
+		let candidate = candidate.strip_suffix(&closing).unwrap_or(candidate);
+		if candidate.contains('\\') {
+			continue;
+		}
+		if let Some(target) = bare_url(candidate) {
+			let start = start + prefix.len();
+			let url = &input[start..start + target.len()];
+			// A trailing delimiter run may close formatting begun before the URL
+			// (`**a https://x/b**`); only the URL proper stays literal.
+			let unpunctuated = url
+				.trim_end_matches(|c: char| c.is_ascii_punctuation() && !URL_MARKUP.contains(&c));
+			let protected = unpunctuated.trim_end_matches(URL_CLOSERS).len();
+			if protected > 0 {
+				ranges.push((start, start + protected));
+			}
+		}
+	}
+	// Link destinations are literal too, angle-bracketed (`](<…>)`) or bare with
+	// balanced parentheses; the label before `](` is prose and still normalizes.
+	let mut at = 0;
+	while let Some(rel) = input[at..].find("](") {
+		let dest = at + rel + 2;
+		let mut start = dest;
+		while start < bytes.len() && matches!(bytes[start], b' ' | b'\t') {
+			start += 1;
+		}
+		if bytes.get(start) == Some(&b'<') {
+			match input[start + 1..].find('>') {
+				Some(close) => {
+					let span = &input[start + 1..start + 1 + close];
+					// The parser rejects newlines inside an angle destination, so
+					// a span containing one is ordinary text, not a destination.
+					if span.contains('\n') {
+						at = start + 1;
+						continue;
+					}
+					ranges.push((start + 1, start + 1 + close));
+					at = start + 1 + close + 1;
+					continue;
+				}
+				None => break,
+			}
+		}
+		let mut depth = 0usize;
+		let mut stop = start;
+		while stop < bytes.len() {
+			match bytes[stop] {
+				// Skip the escaped byte only when one exists: a terminal backslash
+				// must not advance past the input end.
+				b'\\' => {
+					if stop + 1 < bytes.len() {
+						stop += 1;
+					}
+				}
+				b'(' => depth += 1,
+				b')' => {
+					if depth == 0 {
+						break;
+					}
+					depth -= 1;
+				}
+				b' ' | b'\t' | b'\n' | b'\r' => break,
+				_ => {}
+			}
+			stop += 1;
+		}
+		let stop = stop.min(bytes.len());
+		if stop > start {
+			ranges.push((start, stop));
+		}
+		at = stop.max(dest);
+	}
+	// Angle autolinks (`<https://…>`) are literal as a whole.
+	let mut at = 0;
+	while let Some(rel) = input[at..].find('<') {
+		let start = at + rel;
+		let Some(close) = input[start + 1..].find('>') else {
+			break;
+		};
+		let span = &input[start + 1..start + 1 + close];
+		if span.contains("://") && !span.chars().any(|c| c.is_whitespace()) {
+			ranges.push((start + 1, start + 1 + close));
+		}
+		at = start + 1 + close + 1;
+	}
+	ranges.sort_unstable();
+	let mut merged: Vec<(usize, usize)> = Vec::new();
+	for range in ranges {
+		if let Some(last) = merged.last_mut()
+			&& range.0 < last.1
+		{
+			last.1 = last.1.max(range.1);
+		} else {
+			merged.push(range);
+		}
+	}
+	merged
+}
+
+/// Display width of leading indentation: a space is one column, a tab advances to the
+/// next multiple of four, as the parser counts fence indentation.
+fn indent_columns(indent: &str) -> usize {
+	let mut columns = 0;
+	for byte in indent.bytes() {
+		if byte == b'\t' {
+			columns += 4 - (columns % 4);
+		} else {
+			columns += 1;
+		}
+	}
+	columns
+}
+
+/// If a fenced code block opens at `at`, the byte just past its closing fence line (or the
+/// input end for an unclosed fence). A fence pair on one line stays with the code-span path.
+fn fenced_range_end(input: &str, at: usize) -> Option<usize> {
+	let bytes = input.as_bytes();
+	let line_start = bytes[..at]
+		.iter()
+		.rposition(|b| *b == b'\n')
+		.map_or(0, |p| p + 1);
+	let indent = &input[line_start..at];
+	if !indent.bytes().all(|b| matches!(b, b' ' | b'\t')) || indent_columns(indent) > 3 {
+		return None;
+	}
+	let marker = bytes[at];
+	let run = bytes[at..].iter().take_while(|b| **b == marker).count();
+	if run < 3 {
+		return None;
+	}
+	let info_end = input[at + run..]
+		.find('\n')
+		.map_or(input.len(), |n| at + run + n);
+	// Only backtick fence info strings may not repeat the marker; tilde info may.
+	if marker == b'`' && input[at + run..info_end].contains('`') {
+		return None;
+	}
+	let mut pos = if info_end < input.len() {
+		info_end + 1
+	} else {
+		return Some(input.len());
+	};
+	while pos < input.len() {
+		let line_end = input[pos..].find('\n').map_or(input.len(), |n| pos + n);
+		let line = &input[pos..line_end];
+		// A CRLF line ending leaves its `\r` on the line; it is not fence content.
+		let line = line.strip_suffix('\r').unwrap_or(line);
+		let ws = line
+			.bytes()
+			.take_while(|b| matches!(b, b' ' | b'\t'))
+			.count();
+		let rest = &line[ws..];
+		let close_run = rest.bytes().take_while(|b| *b == marker).count();
+		// Only spaces/tabs may follow the closing run; other Unicode whitespace
+		// (a nonbreaking space, say) does not close the fence in pulldown either.
+		if indent_columns(&line[..ws]) <= 3
+			&& close_run >= run
+			&& rest[close_run..].bytes().all(|b| matches!(b, b' ' | b'\t'))
+		{
+			return Some(line_end);
+		}
+		pos = line_end + 1;
+	}
+	Some(input.len())
+}
+
+/// Whether this (quote-stripped) line body starts a heading, list item, subtext line or
+/// fence. An ordered item only interrupts a paragraph when it is a nonempty item
+/// numbered 1; other numbers continue the paragraph (`**a\n2. b **`).
+fn line_starts_block(body: &str) -> bool {
+	let hashes = body.bytes().take_while(|b| *b == b'#').count();
+	if (1..=6).contains(&hashes)
+		&& body[hashes..]
+			.chars()
+			.next()
+			.is_none_or(|c| c == ' ' || c == '\t')
+	{
+		return true;
+	}
+	if body.starts_with("-#")
+		&& body[2..]
+			.chars()
+			.next()
+			.is_none_or(|c| c == ' ' || c == '\t')
+	{
+		return true;
+	}
+	if body.starts_with("```") || body.starts_with("~~~") {
+		return true;
+	}
+	if matches!(body.as_bytes().first(), Some(b'-' | b'+' | b'*'))
+		&& body[1..]
+			.chars()
+			.next()
+			.is_none_or(|c| c == ' ' || c == '\t')
+	{
+		return true;
+	}
+	let digits = body.bytes().take_while(|b| b.is_ascii_digit()).count();
+	digits > 0
+		&& digits <= 9
+		&& matches!(body[digits..].chars().next(), Some('.' | ')'))
+		&& body[digits + 1..]
+			.chars()
+			.next()
+			.is_none_or(|c| c == ' ' || c == '\t')
+		&& body[..digits].parse::<u32>().ok() == Some(1)
+		&& body[digits + 1..].chars().any(|c| !c.is_whitespace())
+}
+
+/// Whether the line starting at `line_start` begins a new block (blank, heading, list item,
+/// block quote or fence), so no opener from the previous block may pair inside it. Soft line
+/// breaks within one paragraph — including quote lines continuing a quoted paragraph —
+/// return false.
+fn block_start_clears_openers(input: &str, line_start: usize) -> bool {
+	if line_start >= input.len() {
+		return false;
+	}
+	let line_end = input[line_start..]
+		.find('\n')
+		.map_or(input.len(), |n| line_start + n);
+	let line = &input[line_start..line_end];
+	if line.trim().is_empty() {
+		return true;
+	}
+	let indent = line.len() - line.trim_start_matches(' ').len();
+	if indent > 3 {
+		// Indented code cannot interrupt a paragraph: this line continues the
+		// current block (a blank line before it already cleared the openers).
+		return false;
+	}
+	let body = &line[indent..];
+	if body.starts_with('>') {
+		// A quote line continuing the previous quote line's paragraph keeps its
+		// openers (`>>> **first\n> second **`), unless it starts a block of its own
+		// inside the quote or is a blank quote line.
+		if line_start > 0 {
+			let before = &input[..line_start - 1];
+			let prev = before.rsplit('\n').next().unwrap_or(before);
+			let prev_indent = prev.len() - prev.trim_start_matches(' ').len();
+			let prev_body = &prev[prev_indent..];
+			if prev_indent <= 3 && prev_body.starts_with('>') {
+				let inner = body.trim_start_matches(['>', ' ', '\t']);
+				if !inner.is_empty() && !line_starts_block(inner) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+	line_starts_block(body)
+}
+
 /// Inline markdown delimiters that are legal URL characters. A bare URL is literal text, so
 /// these must not open emphasis, underline, strikethrough or entities inside it. Backticks are
 /// not legal URL characters (RFC 3986 requires `%60`); URLs overlapping code stay unprotected.
@@ -1074,6 +1519,7 @@ impl Formatted {
 		// the closing fence on its own line. Only inserted newlines differ from the source.
 		let normalized = normalize_fences(&source[..end]);
 		let normalized = escape_bare_quotes(&normalized);
+		let normalized = normalize_emphasis_spaces(&normalized);
 		let input: &str = &normalized;
 		let mut output = Self {
 			spans: Vec::new(),
@@ -3960,6 +4406,136 @@ mod tests {
 		};
 		assert_eq!(compact_gaps("## Summary\n\n- First item"), 1);
 		assert_eq!(compact_gaps("**Bold intro**\n\n- First item"), 0);
+	}
+
+	#[test]
+	fn spaces_before_a_closing_emphasis_delimiter_still_format() {
+		let styled = |source: &str, needle: &str, pick: fn(&super::Style) -> bool| {
+			super::Formatted::parse(source)
+				.spans
+				.iter()
+				.any(|(text, style)| text == needle && pick(style))
+		};
+		assert!(styled("**100% **", "100%", |style| style.strong));
+		assert!(styled("*100% *", "100%", |style| style.italic));
+		assert!(styled("~~100% ~~", "100%", |style| style.strike));
+		let text = |source: &str| {
+			super::Formatted::parse(source)
+				.spans
+				.iter()
+				.map(|(text, _)| text.as_str())
+				.collect::<String>()
+		};
+		// No opener to pair with: the spaces and delimiters stay literal.
+		assert_eq!(text("**a** b **"), "a b **");
+		assert_eq!(text("a ** b"), "a ** b");
+		// Delimiters inside a code span are not emphasis.
+		assert_eq!(text("`**x **`"), "**x **");
+		// An unmatched backtick is literal; later emphasis still formats.
+		assert!(styled("` **100% **", "100%", |style| style.strong));
+		// Fenced code stays byte-for-byte unchanged, and prose after it still formats.
+		let fenced = super::Formatted::parse("~~~\n**x **\n~~~");
+		assert_eq!(fenced.blocks.len(), 1);
+		assert_eq!(fenced.blocks[0].code, "**x **");
+		let fenced = super::Formatted::parse("```\n**x **\n```");
+		assert_eq!(fenced.blocks[0].code, "**x **");
+		assert!(styled("~~~\n**x **\n~~~\n**100% **", "100%", |style| style.strong));
+		// An opener cannot pair across a blank line or a block start.
+		assert!(styled("*a\n\nb *c*", "c", |style| style.italic));
+		assert!(!styled("**a\n\nb **", "a", |style| style.strong));
+		assert_eq!(text("**a\n\nb **"), "**a\n\nb **");
+		assert!(styled("*a\n# heading *c*", "c", |style| style.italic));
+		// Runs pulldown rejects as openers stay literal, including before Unicode space.
+		assert_eq!(text("a**!b **"), "a**!b **");
+		assert_eq!(text("**\u{a0}x **"), "**\u{a0}x **");
+		// Delimiters inside a bare URL never pair with a later closer.
+		assert_eq!(
+			text("https://example.com/**a b **"),
+			"https://example.com/**a b **"
+		);
+		assert_eq!(
+			text("https://example.com/**x **tail"),
+			"https://example.com/**x **tail"
+		);
+		// A trailing URL run closes emphasis begun before the URL, so a later
+		// closer stays literal instead of stealing the space shift.
+		assert_eq!(
+			super::normalize_emphasis_spaces("**before https://example.com/a** after **tail"),
+			"**before https://example.com/a** after **tail"
+		);
+		assert!(styled(
+			"**before https://example.com/a** after",
+			"before ",
+			|style| style.strong
+		));
+		// Link destinations stay literal; link labels still normalize.
+		assert_eq!(
+			super::normalize_emphasis_spaces("[x](<https://example.com/**a ** b>)"),
+			"[x](<https://example.com/**a ** b>)"
+		);
+		assert_eq!(text("[x](<https://example.com/**a ** b>)"), "x");
+		assert!(styled(
+			"[**100% **](https://example.com)",
+			"100%",
+			|style| style.strong
+		));
+		// A run that opens the following word is not turned into a closer, and
+		// ineligible original lengths (`***`) are never shifted, remainders neither.
+		assert_eq!(super::normalize_emphasis_spaces("*a *b*"), "*a *b*");
+		assert!(styled("*a *b*", "b", |style| style.italic));
+		assert_eq!(super::normalize_emphasis_spaces("***a ***"), "***a ***");
+		assert_eq!(super::normalize_emphasis_spaces("***a** b *"), "***a** b *");
+		// Symbols count as punctuation for the parser (`®`): no opener is recorded.
+		assert_eq!(text("a**\u{ae}b **"), "a**\u{ae}b **");
+		// A code span does not pair across a blank line.
+		assert!(styled("`code\n\n**100% ** `", "100%", |style| style.strong));
+		// Quote continuations and non-interrupting list lines keep their openers.
+		let spans = |source: &str| super::Formatted::parse(source).spans;
+		assert!(
+			spans(">>> **first\n> second **")
+				.iter()
+				.any(|(t, s)| s.strong && t.contains("second"))
+		);
+		assert!(
+			spans("**a\n2. b **")
+				.iter()
+				.any(|(t, s)| s.strong && t.contains('b'))
+		);
+		// Fence indentation counts columns: a leading tab is not a fence opener.
+		assert!(styled("\t~~~\n\n**100% **", "100%", |style| style.strong));
+		// Tilde fence info strings may contain tildes.
+		let fenced = super::Formatted::parse("~~~lang~name\n**x **\n~~~");
+		assert_eq!(fenced.blocks.len(), 1);
+		assert_eq!(fenced.blocks[0].code, "**x **");
+		// A nonbreaking space after the closing run does not close the fence.
+		assert_eq!(
+			super::normalize_emphasis_spaces("~~~\n**x **\n~~~\u{a0}\n**100% **"),
+			"~~~\n**x **\n~~~\u{a0}\n**100% **"
+		);
+		// An unfinished link destination ending in a backslash must not panic.
+		assert_eq!(super::normalize_emphasis_spaces("[x](abc\\"), "[x](abc\\");
+		let _ = super::Formatted::parse("[x](abc\\");
+		// An indented continuation line stays inside the paragraph (and its code
+		// span), so the code text is unchanged.
+		assert_eq!(
+			super::normalize_emphasis_spaces("`first\n    **x **`"),
+			"`first\n    **x **`"
+		);
+		assert!(text("`first\n    **x **`").contains("**x **"));
+		// CRLF line endings still close fences, and prose after them formats.
+		let fenced = super::Formatted::parse("~~~\r\n**x **\r\n~~~\r\n**100% **");
+		assert_eq!(fenced.blocks.len(), 1);
+		assert_eq!(fenced.blocks[0].code, "**x **");
+		assert!(styled("~~~\r\ncode\r\n~~~\r\n**100% **", "100%", |style| {
+			style.strong
+		}));
+		// Newlines inside an angle destination reject it as a destination, so the
+		// would-be destination text normalizes as prose.
+		assert!(styled(
+			"not a link ](<\n\n**100% **\nend>)",
+			"100%",
+			|style| style.strong
+		));
 	}
 
 	#[test]
