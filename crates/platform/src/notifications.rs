@@ -261,12 +261,19 @@ impl Notifications {
 	) -> bool {
 		self.message(Some(channel), title, body, image_path)
 	}
-	/// The channel of a click (if the alert had one) or `Some(None)` for a generic alert
-	/// that still asked to restore the window. `None` means no current click.
-	pub fn take_activation(&self) -> Option<Option<model::Id>> {
+	/// The channel of a click (if the alert had one) and the predicate that keeps its restore
+	/// valid. `None` means no current click. A generic alert still restores the window, so it
+	/// is returned with a `None` channel.
+	pub fn take_activation(&self) -> Option<(Option<model::Id>, Valid)> {
 		let current = self.generation.load(Ordering::Acquire);
 		self.activated.try_iter().find_map(|(generation, channel)| {
-			(current & 1 != 0 && current == generation).then_some(channel)
+			(current & 1 != 0 && current == generation).then(|| {
+				let shared = Arc::clone(&self.generation);
+				let valid: Valid = Arc::new(move || {
+					shared.load(Ordering::Acquire) == generation && generation & 1 == 1
+				});
+				(channel, valid)
+			})
 		})
 	}
 	fn message(
@@ -950,10 +957,10 @@ pub fn debug_activation_check(channel: model::Id) -> model::Id {
 		lifecycle: Arc::clone(&notifications.lifecycle),
 	};
 	click.clicked(Some("debug-token"));
-	let selected = notifications
+	let (selected, _) = notifications
 		.take_activation()
-		.flatten()
 		.expect("click retains its channel");
+	let selected = selected.expect("the debug click has a channel");
 	assert_eq!(selected, channel);
 	assert_eq!(
 		restored.lock().unwrap().as_slice(),
@@ -965,13 +972,16 @@ pub fn debug_activation_check(channel: model::Id) -> model::Id {
 		..click.clone()
 	};
 	anonymous.clicked(None);
-	assert_eq!(notifications.take_activation(), Some(None));
+	assert!(matches!(
+		notifications.take_activation(),
+		Some((None, valid)) if valid()
+	));
 	click.clicked(None);
 	notifications.dismiss();
-	assert_eq!(notifications.take_activation(), None);
+	assert!(notifications.take_activation().is_none());
 	click.clicked(None);
 	notifications.clear();
-	assert_eq!(notifications.take_activation(), None);
+	assert!(notifications.take_activation().is_none());
 	selected
 }
 
@@ -1264,7 +1274,7 @@ mod tests {
 		notifications.dismiss();
 		click.clicked(Some("token"));
 		assert_eq!(restored.load(Ordering::Acquire), 0);
-		assert_eq!(notifications.take_activation(), None);
+		assert!(notifications.take_activation().is_none());
 
 		// A click for the new generation is valid until clear() disables notifications.
 		let next = Activation {
@@ -1273,7 +1283,10 @@ mod tests {
 		};
 		next.clicked(None);
 		assert_eq!(restored.load(Ordering::Acquire), 1);
-		assert_eq!(notifications.take_activation(), Some(Some(model::Id(3))));
+		let (channel, _) = notifications
+			.take_activation()
+			.expect("the current click is retained");
+		assert_eq!(channel, Some(model::Id(3)));
 		notifications.clear();
 		next.clicked(None);
 		assert_eq!(restored.load(Ordering::Acquire), 1);

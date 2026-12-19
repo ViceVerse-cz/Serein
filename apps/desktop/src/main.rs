@@ -7163,9 +7163,11 @@ impl eframe::App for Desktop {
 			self.notifications.clear();
 		}
 		if self.state.auth == AuthState::Authenticated
-			&& let Some(channel) = self.notifications.take_activation()
+			&& let Some((channel, valid)) = self.notifications.take_activation()
 		{
-			self.tray_window.show(ctx);
+			// Native restore runs here; the compositor request keeps the click predicate so a
+			// dismissal before its worker runs still wins.
+			self.tray_window.show_notification(ctx, valid);
 			if let Some(channel) = channel
 				&& let Some(command) = self.state.select(channel)
 			{
