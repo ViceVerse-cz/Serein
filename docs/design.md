@@ -131,10 +131,12 @@ only while such a palette is active.
   same indicator. `@time` opens a native timestamp dialog without sending or changing the
   draft. Date, time and an explicit UTC offset start from the current local clock. The
   dialog offers the default timestamp format and all nine documented Discord styles, with a local
-  preview and raw syntax. Insert replaces only the original shortcut in the unchanged
-  draft; Cancel/Escape preserves it. Conversation, account or edit-target changes close
-  the dialog. The shortcut also works while editing a message; `@silent` remains literal
-  in edits and is not suggested there.
+  preview and raw syntax. `@time 1h 30m` accepts signed durations up to ten years (seconds
+  through weeks), while `@time UTC 02:45` and `@time 0300 GMT+2` accept fixed UTC/GMT offsets and
+  select the next matching wall-clock time. IANA zones and daylight-saving transitions are not
+  inferred. Insert replaces only the original shortcut in the unchanged draft; Cancel/Escape
+  preserves it. Conversation, account or edit-target changes close the dialog. The shortcut also
+  works while editing a message; `@silent` remains literal in edits and is not suggested there.
   Escape that nothing else claims (no overlay, popup, picker, edit, reply or other focused
   field) marks the open channel read, clears the New Messages bar and returns to the present.
 - Member list (240px): ONLINE/OFFLINE eyebrows with counts; group DMs show a localized

@@ -1,0 +1,1 @@
+Copy a selected user's mention token to the clipboard after Apply.

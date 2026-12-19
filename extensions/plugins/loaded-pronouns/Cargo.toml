@@ -1,0 +1,13 @@
+[package]
+name = "loaded-pronouns"
+version = "1.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serein-extension-sdk.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

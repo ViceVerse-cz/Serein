@@ -26,6 +26,7 @@ fn manifest(capabilities: Vec<Capability>, actions: Vec<Action>) -> Manifest {
 		source: "https://example.org/source".into(),
 		kind: ExtensionKind::Plugin,
 		capabilities,
+		origins: Vec::new(),
 		actions,
 	}
 }
@@ -95,6 +96,7 @@ fn placed_sdk_actions_keep_existing_manifest_literals_compatible() {
 		source: "https://example.org/source".into(),
 		kind: sdk::ExtensionKind::Plugin,
 		capabilities: vec![sdk::Capability::SelectedMessage],
+		origins: Vec::new(),
 		actions: vec![sdk::PlacedAction {
 			id: old.id,
 			label: old.label,

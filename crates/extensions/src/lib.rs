@@ -21,6 +21,8 @@ mod member_details;
 pub use member_details::*;
 mod app;
 pub use app::*;
+mod network;
+pub use network::*;
 mod extended;
 pub use extended::*;
 mod start_screen;
@@ -165,6 +167,12 @@ pub enum Capability {
 	MessageAlternatives,
 	/// Show short status text beside the composer in response to draft changes.
 	ComposerStatus,
+	/// Read from the websites the manifest declares, through host-mediated
+	/// HTTPS fetches the user granted. GET reads only; no credentials.
+	Network,
+	/// Run a periodic tick that may rotate appearance, saved data and a
+	/// contributed custom activity while the plugin stays enabled.
+	Scheduled,
 }
 
 /// Host-defined interface behavior that a plugin may switch on for the whole client from
@@ -374,6 +382,10 @@ pub struct Manifest {
 	pub kind: ExtensionKind,
 	#[serde(default)]
 	pub capabilities: Vec<Capability>,
+	/// `https://host` origins the `network` capability may read from. The user
+	/// reviews this list when granting the capability.
+	#[serde(default)]
+	pub origins: Vec<String>,
 	#[serde(default)]
 	pub actions: Vec<Action>,
 }
@@ -593,6 +605,9 @@ pub struct Invocation {
 	pub messaging_settings: Option<Box<MessagingSettingsSnapshot>>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub guild_folders: Option<Box<GuildFoldersSnapshot>>,
+	/// Bounded results of the fetch requests this action already made.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub fetches: Option<Vec<FetchResult>>,
 	/// Milliseconds elapsed since this plugin was enabled for the current session.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub tick_ms: Option<u64>,
@@ -860,6 +875,10 @@ pub struct Output {
 	/// Preview status text beside the composer; empty clears it.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub composer_status: Option<String>,
+	/// Ask the host to GET one URL on a declared origin and re-invoke this
+	/// action with the result. The request's round carries no other output.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub fetch: Option<FetchRequest>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1014,6 +1033,7 @@ impl Manifest {
 		{
 			return Err(Error::Capability);
 		}
+		network::validate_origins(self)?;
 		for surface in [
 			Surface::Activation,
 			Surface::MessageEvent,
@@ -1071,10 +1091,17 @@ impl Manifest {
 				Surface::Activation => None,
 				Surface::MessageEvent => Some(Capability::MessageEvents),
 				Surface::AppEvent => Some(Capability::AppEvents),
-				Surface::Tick => Some(Capability::Appearance),
+				// An appearance animator or a scheduled tick; checked below.
+				Surface::Tick => None,
 				Surface::Draft => Some(Capability::Composer),
 			};
 			if required.is_some_and(|c| !capabilities.contains(&c)) {
+				return Err(Error::Capability);
+			}
+			if action.surface == Surface::Tick
+				&& !capabilities.contains(&Capability::Appearance)
+				&& !capabilities.contains(&Capability::Scheduled)
+			{
 				return Err(Error::Capability);
 			}
 			if action.surface == Surface::Draft
@@ -1396,6 +1423,9 @@ impl Invocation {
 			}
 			folders.validate()?;
 		}
+		if let Some(fetches) = &self.fetches {
+			network::validate_fetches(fetches, manifest, action.surface)?;
+		}
 		if action.surface == Surface::MessageEvent {
 			if !manifest.capabilities.contains(&Capability::MessageEvents)
 				|| self.selected_message.is_some()
@@ -1464,7 +1494,8 @@ impl Invocation {
 				|| self.action_result.is_some()
 				|| self.queries.is_some()
 				|| self.messaging_settings.is_some()
-				|| self.guild_folders.is_some())
+				|| self.guild_folders.is_some()
+				|| self.fetches.is_some())
 		{
 			return Err(Error::Capability);
 		}
@@ -1490,6 +1521,34 @@ impl Output {
 			.find(|action| action.id == input.action)
 			.ok_or(Error::Invalid)?
 			.surface;
+		if let Some(fetch) = &self.fetch {
+			if !manifest.capabilities.contains(&Capability::Network)
+				|| !network::surface_may_fetch(surface)
+			{
+				return Err(Error::Capability);
+			}
+			fetch.validate(manifest)?;
+			// A fetch round asks the host to continue; it cannot also change
+			// anything. The final round, without `fetch`, does.
+			if self.rich_presence.is_some()
+				|| self.image_sharing
+				|| self.preserve_deleted_messages
+				|| self.appearance.is_some()
+				|| self.replacement.is_some()
+				|| !self.panel.is_empty()
+				|| self.storage.is_some()
+				|| !self.effects.is_empty()
+				|| self.interface_tweaks.is_some()
+				|| self.interface_ui.is_some()
+				|| self.start_screen.is_some()
+				|| self.local_message.is_some()
+				|| !self.background_effects.is_empty()
+				|| !self.alternatives.is_empty()
+				|| self.composer_status.is_some()
+			{
+				return Err(Error::Invalid);
+			}
+		}
 		if let Some(local) = &self.local_message {
 			if !manifest.capabilities.contains(&Capability::LocalMessages)
 				|| !matches!(
@@ -1609,20 +1668,26 @@ impl Output {
 				screen.validate().map_err(|_| Error::Invalid)?;
 			}
 		}
-		if surface == Surface::Tick
-			&& (self.rich_presence.is_some()
-				|| self.image_sharing
+		if surface == Surface::Tick {
+			// A scheduled tick may rotate its contribution; nothing else may
+			// come out of an unattended round.
+			let scheduled = manifest.capabilities.contains(&Capability::Scheduled);
+			if self.image_sharing
 				|| self.preserve_deleted_messages
 				|| self.replacement.is_some()
 				|| !self.panel.is_empty()
-				|| self.storage.is_some()
-				|| !self.effects.is_empty())
-		{
-			return Err(Error::Capability);
+				|| !self.effects.is_empty()
+				|| self.rich_presence.is_some() && !scheduled
+				|| self.storage.is_some() && !scheduled
+			{
+				return Err(Error::Capability);
+			}
 		}
 		if let Some(update) = &self.rich_presence {
+			let scheduled_tick =
+				surface == Surface::Tick && manifest.capabilities.contains(&Capability::Scheduled);
 			if !manifest.capabilities.contains(&Capability::RichPresence)
-				|| !matches!(surface, Surface::Activation | Surface::Panel)
+				|| (!matches!(surface, Surface::Activation | Surface::Panel) && !scheduled_tick)
 			{
 				return Err(Error::Capability);
 			}

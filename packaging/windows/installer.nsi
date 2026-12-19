@@ -39,6 +39,10 @@ SetCompressor /SOLID lzma
   !endif
 !endif
 
+!ifndef OPTIONAL_PLUGIN_DIR
+  !define OPTIONAL_PLUGIN_DIR "${__FILEDIR__}\..\..\extensions\plugins\packages"
+!endif
+
 Name "${PRODUCT_NAME} ${VERSION}"
 OutFile "${OUTPUT_DIR}\serein-${VERSION}-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Serein"
@@ -59,10 +63,12 @@ InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRO
 !endif
 
 !define MUI_ABORTWARNING
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Choose which plugin packages to include. None are selected by default. Serein still asks you to review each plugin and its requested capabilities before enabling it."
 
 ; UI Pages
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "${DIST_DIR}\LICENSE-MIT"
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 
@@ -181,7 +187,17 @@ Function .onInit
   ${Loop}
 FunctionEnd
 
-Section "MainSection" SEC01
+Function .onInstSuccess
+  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
+  IntFmt $0 "0x%08X" $0
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" "EstimatedSize" "$0"
+FunctionEnd
+
+Section "Serein" SEC01
+  ; Setup owns this directory; remove only staged extension packages when upgrading.
+  Delete "$INSTDIR\optional-extensions\*.serein-extension"
+  RMDir "$INSTDIR\optional-extensions"
+
   SetOutPath "$INSTDIR"
   SetOverwrite on
 
@@ -206,10 +222,6 @@ Section "MainSection" SEC01
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" "NoRepair" 1
 
-  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
-  IntFmt $0 "0x%08X" $0
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}" "EstimatedSize" "$0"
-
   ; Keep uninstall registration available even if shortcut creation fails.
   ClearErrors
   CreateDirectory "$SMPROGRAMS"
@@ -225,6 +237,17 @@ Section "MainSection" SEC01
     Abort
   ${EndIf}
 SectionEnd
+
+!macro OptionalPlugin INDEX ID LABEL
+Section /o "${LABEL}" SEC_PLUGIN_${INDEX}
+  SetOutPath "$INSTDIR\optional-extensions"
+  File /oname=${ID}.serein-extension "${OPTIONAL_PLUGIN_DIR}\${ID}.serein-extension"
+SectionEnd
+!macroend
+
+SectionGroup /e "Optional plugins"
+!include "${__FILEDIR__}\optional-plugins.nsh"
+SectionGroupEnd
 
 Function un.onInit
   SetShellVarContext current

@@ -1,0 +1,31 @@
+{
+  "api_version": 1,
+  "id": "raw-mic",
+  "name": "Raw Mic",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (BetterMic by Chaython); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/raw-mic",
+  "kind": "plugin",
+  "capabilities": [
+    "audio_settings",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open raw microphone settings",
+      "surface": "panel"
+    },
+    {
+      "id": "apply-raw",
+      "label": "Propose raw microphone settings",
+      "surface": "panel"
+    },
+    {
+      "id": "apply-processing",
+      "label": "Propose default audio processing",
+      "surface": "panel"
+    }
+  ]
+}

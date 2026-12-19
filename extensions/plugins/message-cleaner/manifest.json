@@ -1,0 +1,43 @@
+{
+  "api_version": 1,
+  "id": "message-cleaner",
+  "name": "Message Cleaner",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (MessageCleaner by Bash); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/message-cleaner",
+  "kind": "plugin",
+  "capabilities": [
+    "timeline",
+    "message_manage",
+    "app_context",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open message cleaner for this conversation",
+      "surface": "panel"
+    },
+    {
+      "id": "reload",
+      "label": "Refresh with these filters",
+      "surface": "panel"
+    },
+    {
+      "id": "delete-next",
+      "label": "Propose deleting the next message",
+      "surface": "panel"
+    },
+    {
+      "id": "skip-next",
+      "label": "Skip the next message",
+      "surface": "panel"
+    },
+    {
+      "id": "clear-skips",
+      "label": "Clear skipped messages",
+      "surface": "panel"
+    }
+  ]
+}

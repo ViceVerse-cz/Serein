@@ -1,0 +1,38 @@
+{
+  "api_version": 1,
+  "id": "manual-message-forwarder",
+  "name": "Manual Message Forwarder",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors; Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/feat/backend-expansion/extensions/plugins/manual-message-forwarder",
+  "kind": "plugin",
+  "capabilities": [
+    "selected_message",
+    "message_send",
+    "storage",
+    "channel_directory"
+  ],
+  "actions": [
+    {
+      "id": "forward",
+      "label": "Forward to saved DMs",
+      "surface": "message"
+    },
+    {
+      "id": "open",
+      "label": "Choose forwarding destinations",
+      "surface": "panel"
+    },
+    {
+      "id": "save",
+      "label": "Save forwarding destinations",
+      "surface": "panel"
+    },
+    {
+      "id": "clear",
+      "label": "Clear forwarding destinations",
+      "surface": "panel"
+    }
+  ]
+}

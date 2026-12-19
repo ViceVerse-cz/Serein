@@ -44,6 +44,7 @@ enum Kind {
 	Game,
 	Channel,
 	Emoji,
+	Time,
 }
 #[derive(Clone, PartialEq, Eq)]
 enum Candidate {
@@ -509,6 +510,13 @@ fn query(draft: &str, cursor: usize) -> Option<(Range<usize>, &str, Kind)> {
 		kind = Kind::Game;
 		query = game;
 	}
+	if kind == Kind::User
+		&& let Some((shortcut, input)) = query.split_once(' ')
+		&& shortcut.eq_ignore_ascii_case("time")
+	{
+		kind = Kind::Time;
+		query = input.trim_start();
+	}
 	if query.chars().count() > 64 {
 		return None;
 	}
@@ -532,9 +540,235 @@ fn query(draft: &str, cursor: usize) -> Option<(Range<usize>, &str, Kind)> {
 				return None;
 			}
 		}
+		Kind::Time => {}
 	}
 	Some((start..end, query, kind))
 }
+
+const MAX_DURATION_SECONDS: u64 = 10 * 366 * 24 * 60 * 60;
+
+fn parse_duration(input: &str) -> Option<(i64, bool)> {
+	let input = input.trim();
+	if input.is_empty() || input.len() > 64 || !input.is_ascii() {
+		return None;
+	}
+	let (negative, input) = match input.as_bytes().first() {
+		Some(b'-') => (true, &input[1..]),
+		Some(b'+') => (false, &input[1..]),
+		_ => (false, input),
+	};
+	let bytes = input.as_bytes();
+	let mut position = 0;
+	let mut total = 0u64;
+	let mut has_seconds = false;
+	let mut found = false;
+	while position < bytes.len() {
+		while bytes.get(position).is_some_and(u8::is_ascii_whitespace) {
+			position += 1;
+		}
+		if position == bytes.len() {
+			break;
+		}
+		let number_start = position;
+		while bytes.get(position).is_some_and(u8::is_ascii_digit) {
+			position += 1;
+		}
+		if bytes.get(position) == Some(&b'.') {
+			position += 1;
+			let fraction_start = position;
+			while bytes.get(position).is_some_and(u8::is_ascii_digit) {
+				position += 1;
+			}
+			if fraction_start == position {
+				return None;
+			}
+		}
+		if number_start == position {
+			return None;
+		}
+		let number = &input[number_start..position];
+		while bytes.get(position).is_some_and(u8::is_ascii_whitespace) {
+			position += 1;
+		}
+		let unit_start = position;
+		while bytes.get(position).is_some_and(u8::is_ascii_alphabetic) {
+			position += 1;
+		}
+		if unit_start == position {
+			return None;
+		}
+		let unit = input[unit_start..position].to_ascii_lowercase();
+		let multiplier = match unit.as_str() {
+			"s" | "sec" | "secs" | "second" | "seconds" => 1,
+			"m" | "min" | "mins" | "minute" | "minutes" => 60,
+			"h" | "hr" | "hrs" | "hour" | "hours" => 3_600,
+			"d" | "day" | "days" => 86_400,
+			"w" | "wk" | "wks" | "week" | "weeks" => 604_800,
+			_ => return None,
+		};
+		let (whole, fraction, denominator) = if let Some((whole, fraction)) = number.split_once('.')
+		{
+			let denominator = 10u64.checked_pow(u32::try_from(fraction.len()).ok()?)?;
+			(whole, fraction.parse::<u64>().ok()?, denominator)
+		} else {
+			(number, 0, 1)
+		};
+		if whole.is_empty() {
+			return None;
+		}
+		let numerator = whole
+			.parse::<u64>()
+			.ok()?
+			.checked_mul(denominator)?
+			.checked_add(fraction)?;
+		let scaled = numerator.checked_mul(multiplier)?;
+		let seconds = scaled.checked_add(denominator / 2)? / denominator;
+		total = total.checked_add(seconds)?;
+		if total > MAX_DURATION_SECONDS {
+			return None;
+		}
+		has_seconds |= multiplier == 1;
+		found = true;
+	}
+	if !found {
+		return None;
+	}
+	let seconds = i64::try_from(total).ok()?;
+	Some((if negative { -seconds } else { seconds }, has_seconds))
+}
+
+fn parse_utc_offset(zone: &str) -> Option<time::UtcOffset> {
+	let zone = zone.to_ascii_lowercase();
+	let remainder = zone
+		.strip_prefix("utc")
+		.or_else(|| zone.strip_prefix("gmt"))?;
+	if remainder.is_empty() {
+		return Some(time::UtcOffset::UTC);
+	}
+	let (sign, digits) = match remainder.as_bytes().first() {
+		Some(b'+') => (1i8, &remainder[1..]),
+		Some(b'-') => (-1i8, &remainder[1..]),
+		_ => return None,
+	};
+	let (hours, minutes) = if let Some((hours, minutes)) = digits.split_once(':') {
+		if minutes.len() != 2 {
+			return None;
+		}
+		(hours, minutes)
+	} else if digits.len() > 2 {
+		let split = digits.len().checked_sub(2)?;
+		(&digits[..split], &digits[split..])
+	} else {
+		(digits, "00")
+	};
+	if hours.is_empty()
+		|| hours.len() > 2
+		|| !hours.bytes().all(|byte| byte.is_ascii_digit())
+		|| !minutes.bytes().all(|byte| byte.is_ascii_digit())
+	{
+		return None;
+	}
+	let hours = hours.parse::<i8>().ok()?;
+	let minutes = minutes.parse::<i8>().ok()?;
+	if hours > 14 || minutes > 59 || (hours == 14 && minutes != 0) {
+		return None;
+	}
+	time::UtcOffset::from_hms(sign * hours, sign * minutes, 0).ok()
+}
+
+fn parse_clock(input: &str) -> Option<time::Time> {
+	let input = input.trim().to_ascii_lowercase();
+	let (input, meridiem) = if let Some(clock) = input.strip_suffix("am") {
+		(clock.trim(), Some(false))
+	} else if let Some(clock) = input.strip_suffix("pm") {
+		(clock.trim(), Some(true))
+	} else {
+		(input.as_str(), None)
+	};
+	let (hours, minutes) = if let Some((hours, minutes)) = input.split_once(':') {
+		if minutes.len() != 2 || minutes.contains(':') {
+			return None;
+		}
+		(hours, minutes)
+	} else if input.len() > 2 {
+		let split = input.len().checked_sub(2)?;
+		(&input[..split], &input[split..])
+	} else {
+		(input, "00")
+	};
+	if hours.is_empty()
+		|| hours.len() > 2
+		|| !hours.bytes().all(|byte| byte.is_ascii_digit())
+		|| minutes.len() != 2
+		|| !minutes.bytes().all(|byte| byte.is_ascii_digit())
+	{
+		return None;
+	}
+	let mut hours = hours.parse::<u8>().ok()?;
+	let minutes = minutes.parse::<u8>().ok()?;
+	if minutes > 59 {
+		return None;
+	}
+	if let Some(pm) = meridiem {
+		if !(1..=12).contains(&hours) {
+			return None;
+		}
+		hours = hours % 12 + if pm { 12 } else { 0 };
+	} else if hours > 23 {
+		return None;
+	}
+	time::Time::from_hms(hours, minutes, 0).ok()
+}
+
+fn parse_fixed_zoned_time(input: &str, now: time::OffsetDateTime) -> Option<i64> {
+	if !input.is_ascii() {
+		return None;
+	}
+	let parts = input.split_whitespace().collect::<Vec<_>>();
+	let (clock, offset) = match parts.as_slice() {
+		[first, second] => {
+			if let Some(offset) = parse_utc_offset(first) {
+				((*second).to_owned(), offset)
+			} else {
+				((*first).to_owned(), parse_utc_offset(second)?)
+			}
+		}
+		[first, second, third] => {
+			if let Some(offset) = parse_utc_offset(first) {
+				(format!("{second} {third}"), offset)
+			} else {
+				(format!("{first} {second}"), parse_utc_offset(third)?)
+			}
+		}
+		_ => return None,
+	};
+	let clock = parse_clock(&clock)?;
+	let local_date = now.to_offset(offset).date();
+	let today = local_date.with_time(clock).assume_offset(offset);
+	if today.unix_timestamp() >= now.unix_timestamp() {
+		Some(today.unix_timestamp())
+	} else {
+		Some(
+			local_date
+				.next_day()?
+				.with_time(clock)
+				.assume_offset(offset)
+				.unix_timestamp(),
+		)
+	}
+}
+
+fn time_suggestion_token(input: &str, now: time::OffsetDateTime) -> Option<String> {
+	if let Some((duration, has_seconds)) = parse_duration(input) {
+		let timestamp = now.unix_timestamp().checked_add(duration)?;
+		return Some(format!(
+			"<t:{timestamp}:{}>",
+			if has_seconds { 'S' } else { 's' }
+		));
+	}
+	parse_fixed_zoned_time(input, now).map(|timestamp| format!("<t:{timestamp}:t>"))
+}
+
 pub fn insert(draft: &mut String, pick: Pick, editing: bool, remaining: usize) -> Option<usize> {
 	let replaced = draft.get(pick.range.clone())?;
 	if matches!(&pick.candidate, Candidate::Timestamp { expected, fingerprint, .. } if replaced != expected || crate::timestamp_picker::fingerprint(draft) != *fingerprint)
@@ -701,6 +935,23 @@ impl Menu {
 					}
 				}
 				out
+			}
+			Kind::Time => {
+				let now = time::OffsetDateTime::now_utc();
+				if let Some(token) = time_suggestion_token(&query, now)
+					&& let Some(expected) = draft.get(self.range.clone())
+				{
+					vec![(
+						(0, 0, 0),
+						Candidate::Timestamp {
+							token,
+							expected: expected.to_owned(),
+							fingerprint: crate::timestamp_picker::fingerprint(draft),
+						},
+					)]
+				} else {
+					Vec::new()
+				}
 			}
 			Kind::User => {
 				let recency = recent_user_ranks(state, channel, users);
@@ -1250,6 +1501,105 @@ fn row(
 mod tests {
 	use super::*;
 	use model::Channel;
+
+	fn fixed_now() -> time::OffsetDateTime {
+		time::Date::from_calendar_date(2026, time::Month::March, 8)
+			.unwrap()
+			.with_time(time::Time::from_hms(5, 30, 0).unwrap())
+			.assume_utc()
+	}
+
+	#[test]
+	fn duration_time_queries_parse_units_and_reject_invalid_or_unbounded_values() {
+		for (input, expected, has_seconds) in [
+			("24m", 1_440, false),
+			("1h 30m", 5_400, false),
+			("1.5 hours", 5_400, false),
+			("2 weeks", 1_209_600, false),
+			("-30s", -30, true),
+		] {
+			assert_eq!(
+				parse_duration(input),
+				Some((expected, has_seconds)),
+				"{input}"
+			);
+		}
+		let too_long = "1".repeat(65);
+		for input in [
+			"",
+			"1m trailing",
+			"1.",
+			".5h",
+			"1fortnight",
+			"999999d",
+			too_long.as_str(),
+		] {
+			assert_eq!(parse_duration(input), None, "{input}");
+		}
+	}
+
+	#[test]
+	fn fixed_utc_times_resolve_to_the_next_occurrence() {
+		let now = fixed_now();
+		let utc = time::UtcOffset::UTC;
+		let plus_two = time::UtcOffset::from_hms(2, 0, 0).unwrap();
+		let march_eighth = time::Date::from_calendar_date(2026, time::Month::March, 8).unwrap();
+		let march_ninth = march_eighth.next_day().unwrap();
+		let expected =
+			|date, clock, offset| date.with_time(clock).assume_offset(offset).unix_timestamp();
+		assert_eq!(
+			parse_fixed_zoned_time("UTC 02:45", now),
+			Some(expected(
+				march_ninth,
+				time::Time::from_hms(2, 45, 0).unwrap(),
+				utc
+			))
+		);
+		assert_eq!(
+			parse_fixed_zoned_time("0300 GMT+2", now),
+			Some(expected(
+				march_ninth,
+				time::Time::from_hms(3, 0, 0).unwrap(),
+				plus_two
+			))
+		);
+		assert_eq!(
+			parse_fixed_zoned_time("GMT+2 3:00 PM", now),
+			Some(expected(
+				march_eighth,
+				time::Time::from_hms(15, 0, 0).unwrap(),
+				plus_two
+			))
+		);
+		assert!(parse_fixed_zoned_time("UTC+14:30 02:45", now).is_none());
+		assert!(parse_fixed_zoned_time("Europe/Berlin 15:00", now).is_none());
+	}
+
+	#[test]
+	fn time_autocomplete_preserves_exact_range_and_rejects_stale_drafts() {
+		let state = test_support::demo_state();
+		let channel = state.selected.unwrap();
+		let draft = "hello @time 24m!";
+		assert_eq!(
+			query(draft, draft.chars().count() - 1),
+			Some((6..15, "24m", Kind::Time))
+		);
+		assert_eq!(query("@time", 5), Some((0..5, "time", Kind::User)));
+		let mut menu = Menu::default();
+		menu.refresh(&state, channel, draft, Some(draft.chars().count() - 1), &[]);
+		let index = menu
+			.candidates
+			.iter()
+			.position(|candidate| matches!(candidate, Candidate::Timestamp { .. }))
+			.unwrap();
+		let pick = menu.pick(index).unwrap();
+		let mut unchanged = draft.to_owned();
+		assert!(insert(&mut unchanged, pick.clone(), false, 4096).is_some());
+		assert!(unchanged.starts_with("hello <t:"));
+		assert!(unchanged.ends_with(":s> !"));
+		let mut changed_elsewhere = "world @time 24m!".to_owned();
+		assert_eq!(insert(&mut changed_elsewhere, pick, false, 4096), None);
+	}
 
 	#[test]
 	fn composer_shortcuts_respect_position_edits_and_conversation_identity() {

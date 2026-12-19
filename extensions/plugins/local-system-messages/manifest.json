@@ -1,0 +1,26 @@
+{
+  "api_version": 1,
+  "id": "local-system-messages",
+  "name": "System Message Previews",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (SpoofSystemV2 by x2b); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/local-system-messages",
+  "kind": "plugin",
+  "capabilities": [
+    "local_messages",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "open",
+      "label": "Compose a local system-style message",
+      "surface": "panel"
+    },
+    {
+      "id": "add",
+      "label": "Add the preview to this conversation",
+      "surface": "panel"
+    }
+  ]
+}

@@ -12,6 +12,8 @@ use url::Url;
 const TRACKING_KEYS: &[&str] = &[
 	"fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "ref_src", "spm", "scm",
 ];
+const MAX_REPEAT_BYTES: usize = serein_extension_sdk::MAX_IO_BYTES / 8;
+const MAX_REPEAT_COUNT: usize = 4096;
 
 fn handle(input: Invocation) -> Output {
 	if input.action == "character-count" {
@@ -472,19 +474,128 @@ fn format_number(value: f64) -> Option<String> {
 }
 
 fn transform_text(draft: &str) -> String {
-	for command in ["/mock", "/reverse", "/morse", "/wordcount"] {
+	for command in [
+		"/mock",
+		"/uwuify",
+		"/reverse",
+		"/morse",
+		"/wordcount",
+		"/sentences",
+		"/upper",
+		"/lower",
+		"/repeat",
+	] {
 		let Some(body) = command_body(draft, command) else {
 			continue;
 		};
 		return match command {
 			"/mock" => mock(body),
+			"/uwuify" => uwuify(body),
 			"/reverse" => body.chars().rev().collect(),
 			"/morse" => morse(body),
 			"/wordcount" => word_count(body).to_string(),
+			"/sentences" => sentence_case(body),
+			"/upper" => body.to_uppercase(),
+			"/lower" => body.to_lowercase(),
+			"/repeat" => repeat_text(body).unwrap_or_else(|| draft.to_owned()),
 			_ => unreachable!(),
 		};
 	}
 	draft.to_owned()
+}
+
+fn uwuify(text: &str) -> String {
+	let mut output = String::with_capacity(text.len());
+	let mut start = 0;
+	let mut whitespace = None;
+	for (index, character) in text.char_indices() {
+		let next_whitespace = character.is_whitespace();
+		if whitespace.is_some_and(|current| current != next_whitespace) {
+			output.push_str(&uwuify_token(&text[start..index], whitespace.unwrap()));
+			start = index;
+		}
+		whitespace = Some(next_whitespace);
+	}
+	if let Some(whitespace) = whitespace {
+		output.push_str(&uwuify_token(&text[start..], whitespace));
+	}
+	output
+}
+
+fn uwuify_token(token: &str, whitespace: bool) -> String {
+	let Some(first) = token.chars().next() else {
+		return String::new();
+	};
+	if whitespace
+		|| token.chars().all(|character| character == first)
+		|| token.starts_with("https://")
+	{
+		return token.to_owned();
+	}
+	if let Some(replaced) = replace_uwu_words(token) {
+		return replaced;
+	}
+	let mut output = String::with_capacity(token.len());
+	let mut characters = token.chars().peekable();
+	while let Some(character) = characters.next() {
+		match character {
+			'n' if characters
+				.peek()
+				.is_some_and(|next| matches!(*next, 'a' | 'e' | 'o')) =>
+			{
+				output.push_str("ny")
+			}
+			'l' | 'r' => output.push('w'),
+			_ => output.push(character),
+		}
+	}
+	output
+}
+
+fn replace_uwu_words(token: &str) -> Option<String> {
+	const REPLACEMENTS: [(&str, &str); 8] = [
+		("small", "smol"),
+		("cute", "kawaii"),
+		("fluff", "floof"),
+		("love", "luv"),
+		("stupid", "baka"),
+		("what", "nani"),
+		("meow", "nya"),
+		("hello", "hewwo"),
+	];
+	let mut output = String::with_capacity(token.len());
+	let mut cursor = 0;
+	let mut replaced = false;
+	for (start, _) in token.char_indices() {
+		if start < cursor {
+			continue;
+		}
+		for (word, replacement) in REPLACEMENTS {
+			let end = start + word.len();
+			if token
+				.get(start..end)
+				.is_some_and(|part| part.eq_ignore_ascii_case(word))
+				&& token[..start]
+					.chars()
+					.next_back()
+					.is_none_or(|character| !character.is_ascii_alphanumeric() && character != '_')
+				&& token[end..]
+					.chars()
+					.next()
+					.is_none_or(|character| !character.is_ascii_alphanumeric() && character != '_')
+			{
+				output.push_str(&token[cursor..start]);
+				output.push_str(replacement);
+				cursor = end;
+				replaced = true;
+				break;
+			}
+		}
+	}
+	replaced.then(|| {
+		output.push_str(&token[cursor..]);
+		output
+	})
 }
 
 fn command_body<'a>(draft: &'a str, command: &str) -> Option<&'a str> {
@@ -496,6 +607,65 @@ fn command_body<'a>(draft: &'a str, command: &str) -> Option<&'a str> {
 		.next()
 		.is_some_and(char::is_whitespace)
 		.then(|| rest.trim_start_matches(char::is_whitespace))
+}
+
+fn sentence_case(text: &str) -> String {
+	let mut output = String::with_capacity(text.len());
+	let mut at_sentence_start = true;
+	let mut sentence_end_pending = false;
+	let mut may_close_sentence = false;
+	for (index, character) in text.char_indices() {
+		if at_sentence_start && !character.is_whitespace() {
+			let remaining = &text[index..];
+			let blocked = ["http", "https", "ok"].iter().any(|word| {
+				remaining
+					.get(..word.len())
+					.is_some_and(|prefix| prefix.eq_ignore_ascii_case(word))
+			});
+			if blocked {
+				output.push(character);
+			} else {
+				output.extend(character.to_uppercase());
+			}
+			at_sentence_start = false;
+		} else {
+			output.push(character);
+		}
+
+		if matches!(character, '.' | '!' | '?') {
+			sentence_end_pending = true;
+			may_close_sentence = true;
+		} else if sentence_end_pending
+			&& may_close_sentence
+			&& matches!(character, '\'' | '"' | ')' | ']')
+		{
+			continue;
+		} else if sentence_end_pending && character.is_whitespace() {
+			at_sentence_start = true;
+			may_close_sentence = false;
+		} else if sentence_end_pending {
+			sentence_end_pending = false;
+			may_close_sentence = false;
+		}
+	}
+	output
+}
+
+fn repeat_text(input: &str) -> Option<String> {
+	let split = input
+		.char_indices()
+		.find(|(_, character)| character.is_whitespace())
+		.map(|(index, _)| index)?;
+	let count = input[..split].parse::<usize>().ok()?;
+	let text = input[split..].trim_start_matches(char::is_whitespace);
+	if count > MAX_REPEAT_COUNT {
+		return None;
+	}
+	let output_len = text.len().checked_mul(count)?;
+	if text.is_empty() || output_len > MAX_REPEAT_BYTES {
+		return None;
+	}
+	Some(text.repeat(count))
 }
 
 fn mock(text: &str) -> String {
@@ -725,8 +895,32 @@ mod tests {
 		assert_eq!(transform_text("/morse SOS 🦀"), "... --- ... / 🦀");
 		assert_eq!(transform_text("/morse a# b"), ".- # / -...");
 		assert_eq!(transform_text("/wordcount one\u{2003}two\nthree"), "3");
+		assert_eq!(transform_text("/upper straße"), "STRASSE");
+		assert_eq!(transform_text("/lower STRASSE"), "strasse");
+		assert_eq!(
+			transform_text("/sentences hello.  world! next?\") done"),
+			"Hello.  World! Next?\") Done"
+		);
+		assert_eq!(
+			transform_text("/sentences http://example.com. ok then. ßeta"),
+			"http://example.com. ok then. SSeta"
+		);
+		assert_eq!(
+			transform_text("/sentencesX hello. prefix /sentences there."),
+			"/sentencesX hello. prefix /sentences there."
+		);
 		assert_eq!(transform_text("/mockery abc"), "/mockery abc");
 		assert_eq!(transform_text("prefix /mock abc"), "prefix /mock abc");
+		assert_eq!(
+			transform_text("/uwuify Hello, small friend!"),
+			"hewwo, smol fwiend!"
+		);
+		assert_eq!(
+			transform_text("/uwuify What is cute?  https://example.com/letter"),
+			"nani is kawaii?  https://example.com/letter"
+		);
+		assert_eq!(transform_text("/uwuify smallish"), "smawwish");
+		assert_eq!(transform_text("/uwuify rrr  "), "rrr  ");
 
 		let counts = Counts::new("A🦀e\u{301}\tβ γ");
 		assert_eq!(
@@ -748,5 +942,16 @@ mod tests {
 			output.panel.as_slice(),
 			[Element::Heading { .. }, Element::Text { .. }]
 		));
+	}
+
+	#[test]
+	fn repeat_command_bounds_count_and_output_bytes() {
+		assert_eq!(transform_text("/repeat 3 ha"), "hahaha");
+		assert_eq!(transform_text("/repeat 0 ha"), "");
+		assert_eq!(transform_text("/repeat 3"), "/repeat 3");
+		let over_count = format!("/repeat {} x", MAX_REPEAT_COUNT + 1);
+		assert_eq!(transform_text(&over_count), over_count);
+		let oversized = format!("2 {}", "x".repeat(MAX_REPEAT_BYTES / 2 + 1));
+		assert!(repeat_text(&oversized).is_none());
 	}
 }

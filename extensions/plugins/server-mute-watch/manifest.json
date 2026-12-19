@@ -1,0 +1,33 @@
+{
+  "api_version": 1,
+  "id": "server-mute-watch",
+  "name": "Server Mute Watch",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (AutoUnmute by Bash); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/server-mute-watch",
+  "kind": "plugin",
+  "capabilities": [
+    "app_events",
+    "voice_state",
+    "app_context",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "observe",
+      "label": "Observe own server mute state",
+      "surface": "app_event"
+    },
+    {
+      "id": "open",
+      "label": "Open server mute status",
+      "surface": "panel"
+    },
+    {
+      "id": "clear-log",
+      "label": "Clear the mute log",
+      "surface": "panel"
+    }
+  ]
+}
