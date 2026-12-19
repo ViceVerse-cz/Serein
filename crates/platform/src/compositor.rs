@@ -23,23 +23,43 @@ mod umbriel;
 /// IPC request that would restore, move or focus the window.
 pub type Valid = Arc<dyn Fn() -> bool + Send + Sync>;
 
-/// Picks the newest queued request whose intent is still valid, so a cancelled notification
-/// restore cannot erase an earlier tray action. The batch is bounded; oldest drop first.
+/// Collects a bounded batch of queued intents, oldest first. Obsolete entries are evicted
+/// before a still-valid tray action, so a cancelled restore cannot erase an earlier Hide.
 #[cfg(target_os = "linux")]
-pub(super) fn newest_valid<T>(
+pub(super) fn request_batch<T>(
 	requests: impl Iterator<Item = T>,
 	valid: impl Fn(&T) -> bool,
-) -> Option<T> {
+) -> std::collections::VecDeque<T> {
 	let mut kept = std::collections::VecDeque::new();
 	for request in requests {
 		if kept.len() == 8 {
-			// Evict an obsolete request before a still-valid tray action.
 			let index = kept.iter().position(|queued| !valid(queued)).unwrap_or(0);
 			kept.remove(index);
 		}
 		kept.push_back(request);
 	}
-	kept.into_iter().rev().find(|request| valid(request))
+	kept
+}
+
+/// Removes and returns the newest request whose intent is still valid. The rest of the batch
+/// stays queued, so a restore cancelled before it changes anything can fall back to the next
+/// intent, such as an earlier tray Hide.
+#[cfg(target_os = "linux")]
+pub(super) fn take_newest_valid<T>(
+	batch: &mut std::collections::VecDeque<T>,
+	valid: impl Fn(&T) -> bool,
+) -> Option<T> {
+	let index = batch.iter().rposition(valid)?;
+	batch.remove(index)
+}
+
+/// Whether a backend restore changed the window. A cancelled restore ran no IPC to show,
+/// move or focus it, so the worker may still apply the next queued intent.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Restored {
+	Done,
+	Cancelled,
 }
 
 /// Commands the running compositor to hide or restore this process's windows.
@@ -348,12 +368,18 @@ mod tests {
 		std::fs::remove_file(path).unwrap();
 	}
 
-	/// An invalidated restore must not displace a queued tray hide.
+	/// A restore that is cancelled before it changes anything must not have displaced the
+	/// earlier tray hide.
 	#[test]
-	fn newest_valid_keeps_a_tray_hide_behind_an_invalidated_restore() {
-		let hide: (&str, Valid) = ("hide", Arc::new(|| true));
-		let stale: (&str, Valid) = ("stale", Arc::new(|| false));
-		let selected = newest_valid(vec![hide, stale].into_iter(), |(_, valid)| valid());
-		assert_eq!(selected.map(|(name, _)| name), Some("hide"));
+	fn a_cancelled_restore_leaves_the_earlier_hide_queued() {
+		let mut batch = request_batch(
+			vec![("hide", true), ("show", true)].into_iter(),
+			|(_, valid)| *valid,
+		);
+		let selected = take_newest_valid(&mut batch, |(_, valid)| *valid);
+		assert_eq!(selected.map(|(name, _)| name), Some("show"));
+		// The show was cancelled before touching the window, so the hide is still available.
+		let fallback = take_newest_valid(&mut batch, |(_, valid)| *valid);
+		assert_eq!(fallback.map(|(name, _)| name), Some("hide"));
 	}
 }

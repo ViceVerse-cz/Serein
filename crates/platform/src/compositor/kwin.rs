@@ -9,7 +9,7 @@ use std::sync::{
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-use super::Valid;
+use super::{Restored, Valid};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -158,17 +158,25 @@ async fn worker(
 	};
 	available.store(true, Ordering::Release);
 	while let Some(first) = changes.recv().await {
-		let Some((state, valid)) = super::newest_valid(
+		let mut batch = super::request_batch(
 			std::iter::once(first).chain(std::iter::from_fn(|| changes.try_recv().ok())),
 			|(_, valid)| valid(),
-		) else {
-			continue;
-		};
-		let path = &paths[state as usize];
-		match tokio::time::timeout(TIMEOUT, run(&bus, &scripting, &name, path, &valid)).await {
-			Ok(Ok(())) => {}
-			Ok(Err(error)) => eprintln!("KWin window hiding failed: {error}"),
-			Err(_) => eprintln!("KWin window hiding failed: timed out"),
+		);
+		while let Some((state, valid)) = super::take_newest_valid(&mut batch, |(_, valid)| valid())
+		{
+			let path = &paths[state as usize];
+			match tokio::time::timeout(TIMEOUT, run(&bus, &scripting, &name, path, &valid)).await {
+				Ok(Ok(Restored::Done)) => break,
+				Ok(Ok(Restored::Cancelled)) => continue,
+				Ok(Err(error)) => {
+					eprintln!("KWin window hiding failed: {error}");
+					break;
+				}
+				Err(_) => {
+					eprintln!("KWin window hiding failed: timed out");
+					break;
+				}
+			}
 		}
 	}
 	let _ = tokio::time::timeout(
@@ -187,7 +195,7 @@ async fn run(
 	name: &str,
 	path: &Path,
 	valid: &Valid,
-) -> Result<(), Error> {
+) -> Result<Restored, Error> {
 	// KWin reads a script asynchronously after `run`, so the previous one is unloaded only now.
 	let _: bool = scripting.call("unloadScript", &(name,)).await?;
 	let path = path.to_str().ok_or("script path is not UTF-8")?;
@@ -200,12 +208,12 @@ async fn run(
 	for object in [format!("/Scripting/Script{id}"), format!("/{id}")] {
 		// `run` is the IPC that hides, restores or focuses the window; skip it after a dismissal.
 		if !valid() {
-			return Ok(());
+			return Ok(Restored::Cancelled);
 		}
 		let script =
 			zbus::Proxy::new(bus, "org.kde.KWin", object.as_str(), "org.kde.kwin.Script").await?;
 		match script.call::<_, _, ()>("run", &()).await {
-			Ok(()) => return Ok(()),
+			Ok(()) => return Ok(Restored::Done),
 			Err(error) => last = Some(error),
 		}
 	}

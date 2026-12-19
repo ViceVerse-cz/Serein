@@ -7,7 +7,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
-use super::Valid;
+use super::{Restored, Valid};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -37,18 +37,29 @@ impl Niri {
 			.name("niri-hider".into())
 			.spawn(move || {
 				while let Ok(first) = receive.recv() {
-					let Some(request) = super::newest_valid(
+					let mut batch = super::request_batch(
 						std::iter::once(first).chain(receive.try_iter()),
 						Request::valid,
-					) else {
-						continue;
-					};
-					let result = match request {
-						Request::Hide => park(&socket, std::process::id()),
-						Request::Show(valid) => restore(&socket, std::process::id(), &valid),
-					};
-					if let Err(error) = result {
-						eprintln!("niri window hiding failed: {error}");
+					);
+					while let Some(request) = super::take_newest_valid(&mut batch, Request::valid) {
+						match request {
+							Request::Hide => {
+								if let Err(error) = park(&socket, std::process::id()) {
+									eprintln!("niri window hiding failed: {error}");
+								}
+								break;
+							}
+							Request::Show(valid) => {
+								match restore(&socket, std::process::id(), &valid) {
+									Ok(Restored::Done) => break,
+									Ok(Restored::Cancelled) => continue,
+									Err(error) => {
+										eprintln!("niri window hiding failed: {error}");
+										break;
+									}
+								}
+							}
+						}
 					}
 				}
 			})
@@ -107,26 +118,37 @@ fn park(socket: &Path, pid: u32) -> Result<()> {
 	Ok(())
 }
 
-fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<()> {
+fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<Restored> {
 	let focused = list(socket, "Workspaces")?
 		.iter()
 		.find(|ws| ws["is_focused"].as_bool() == Some(true))
 		.and_then(|ws| ws["id"].as_u64())
 		.ok_or("niri reported no focused workspace")?;
+	let mut changed = false;
 	for (window, workspace) in windows_of(socket, pid)? {
 		// A dismissal can land during the queries above; recheck before every window change.
 		if !valid() {
-			return Ok(());
+			return Ok(if changed {
+				Restored::Done
+			} else {
+				Restored::Cancelled
+			});
 		}
 		if workspace != focused {
 			move_window(socket, window, focused, true)?;
+			changed = true;
 		}
 		if !valid() {
-			return Ok(());
+			return Ok(if changed {
+				Restored::Done
+			} else {
+				Restored::Cancelled
+			});
 		}
 		action(socket, json!({ "FocusWindow": { "id": window } }))?;
+		changed = true;
 	}
-	Ok(())
+	Ok(Restored::Done)
 }
 
 fn windows_of(socket: &Path, pid: u32) -> Result<Vec<(u64, u64)>> {
@@ -283,7 +305,11 @@ mod tests {
 	fn restore_sends_no_window_change_when_invalidated() {
 		let (path, server) = serve("invalid-restore", vec![workspaces(), windows(2)]);
 		let invalid: Valid = std::sync::Arc::new(|| false);
-		restore(&path, 42, &invalid).unwrap();
+		assert_eq!(
+			restore(&path, 42, &invalid).unwrap(),
+			Restored::Cancelled,
+			"nothing changed, so an earlier Hide may still run"
+		);
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(received, vec![json!("Workspaces"), json!("Windows")]);

@@ -10,7 +10,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
-use super::Valid;
+use super::{Restored, Valid};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -54,20 +54,30 @@ impl Umbriel {
 			.spawn(move || {
 				let mut floated: HashSet<String> = HashSet::new();
 				while let Ok(first) = receive.recv() {
-					let Some(request) = super::newest_valid(
+					let mut batch = super::request_batch(
 						std::iter::once(first).chain(receive.try_iter()),
 						Request::valid,
-					) else {
-						continue;
-					};
-					let result = match request {
-						Request::Hide => park(&socket, std::process::id(), &mut floated),
-						Request::Show(valid) => {
-							restore(&socket, std::process::id(), &mut floated, &valid)
+					);
+					while let Some(request) = super::take_newest_valid(&mut batch, Request::valid) {
+						match request {
+							Request::Hide => {
+								if let Err(error) = park(&socket, std::process::id(), &mut floated)
+								{
+									eprintln!("umbriel window hiding failed: {error}");
+								}
+								break;
+							}
+							Request::Show(valid) => {
+								match restore(&socket, std::process::id(), &mut floated, &valid) {
+									Ok(Restored::Done) => break,
+									Ok(Restored::Cancelled) => continue,
+									Err(error) => {
+										eprintln!("umbriel window hiding failed: {error}");
+										break;
+									}
+								}
+							}
 						}
-					};
-					if let Err(error) = result {
-						eprintln!("umbriel window hiding failed: {error}");
 					}
 				}
 			})
@@ -135,22 +145,33 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 	Ok(())
 }
 
-fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>, valid: &Valid) -> Result<()> {
+fn restore(
+	socket: &Path,
+	pid: u32,
+	floated: &mut HashSet<String>,
+	valid: &Valid,
+) -> Result<Restored> {
 	let own = own_windows(&windows(socket)?, pid);
 	if own.is_empty() {
 		return Err("umbriel reported no window for this process".into());
 	}
 	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
 	floated.retain(|id| own_ids.contains(id.as_str()));
+	let mut changed = false;
 	for window in &own {
 		// A dismissal can land during the queries above; recheck before every window change.
 		if !valid() {
-			return Ok(());
+			return Ok(if changed {
+				Restored::Done
+			} else {
+				Restored::Cancelled
+			});
 		}
 		act(
 			socket,
 			json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
 		)?;
+		changed = true;
 		// Focusing unminimizes; a window floated only to park tiles again if still floating.
 		if floated.contains(&window.id)
 			&& windows(socket)?.iter().any(|entry| {
@@ -158,7 +179,7 @@ fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>, valid: &Valid
 					&& entry["floating"].as_bool() == Some(true)
 			}) {
 			if !valid() {
-				return Ok(());
+				return Ok(Restored::Done);
 			}
 			let _ = act(
 				socket,
@@ -167,7 +188,7 @@ fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>, valid: &Valid
 			floated.remove(&window.id);
 		}
 	}
-	Ok(())
+	Ok(Restored::Done)
 }
 
 #[derive(Clone, Debug)]
@@ -402,7 +423,11 @@ mod tests {
 		);
 		let mut floated = HashSet::from(["w1".to_owned()]);
 		let invalid: Valid = std::sync::Arc::new(|| false);
-		restore(&path, 42, &mut floated, &invalid).unwrap();
+		assert_eq!(
+			restore(&path, 42, &mut floated, &invalid).unwrap(),
+			Restored::Cancelled,
+			"nothing changed, so an earlier Hide may still run"
+		);
 		let received = finish(&done, server);
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
