@@ -206,7 +206,9 @@ pub(super) fn show_with_pin(
 /// Keeps a tall menu inside the window: bots can add many Apps rows, and the lower rows
 /// (moderation, copy ID) would otherwise fall off screen with no way to reach them.
 pub(super) fn scroll<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
-	let max_height = (ui.ctx().content_rect().height() - 32.0).max(180.0);
+	// Rows already drawn above (the voice menu's controls) count against the window too.
+	let used = ui.min_rect().height();
+	let max_height = (ui.ctx().content_rect().height() - 32.0 - used).max(180.0);
 	// Like the account menu: without a minimum, the area only gets the room left below the
 	// pointer and cuts the menu off instead of letting the popup move up to fit.
 	egui::ScrollArea::vertical()

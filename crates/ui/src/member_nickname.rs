@@ -128,10 +128,7 @@ impl MemberNickname {
 					// Undo returns to the nickname the editor opened with; the other button
 					// empties the field, which makes Discord show the member's username.
 					let undo = egui::Button::new(crate::i18n::translate("profile-edit-form-undo"));
-					if ui
-						.add_enabled(!original.is_empty() && *name != *original, undo.small())
-						.clicked()
-					{
+					if ui.add_enabled(*name != *original, undo.small()).clicked() {
 						name.clone_from(original);
 					}
 					let username = egui::Button::new(crate::i18n::translate(

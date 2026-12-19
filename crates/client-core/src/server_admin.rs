@@ -686,8 +686,9 @@ impl State {
 					}
 					_ => false,
 				}
-			} else if let Action::SetNickname { user, .. } = action {
-				!self.can_edit_guild_nickname(event.guild, *user)
+			} else if matches!(action, Action::SetNickname { .. }) {
+				// Checked below: resetting here would show the editor a result with no error.
+				self.guild(event.guild).is_none()
 			} else if let Some(permission) = moderation_permission(action) {
 				!self.guild_permission(event.guild, permission)
 			} else {
@@ -695,6 +696,16 @@ impl State {
 			}
 		}) {
 			self.server_admin.reset();
+			return Ok(());
+		}
+		if let Some(Action::SetNickname { user, .. }) = &action
+			&& !self.can_edit_guild_nickname(event.guild, *user)
+		{
+			// The request was sent and may have applied, so never report it as done: the member
+			// may have left the list, or the permissions or roles may have changed meanwhile.
+			self.server_admin.error =
+				Some("Could not confirm the nickname change; reload and check");
+			self.server_admin.needs_refresh = true;
 			return Ok(());
 		}
 		let result = match event.result {
