@@ -38,7 +38,7 @@ pub fn attachment_spoiler(a: &model::Attachment) -> bool {
 		|| a.filename.starts_with("SPOILER_")
 		|| a.description.as_deref().is_some_and(|s| s.contains("||"))
 }
-fn link(
+pub(crate) fn link(
 	ui: &mut egui::Ui,
 	label: &str,
 	url: Option<&str>,
@@ -246,11 +246,33 @@ pub(crate) fn linked_sticker(content: &str) -> Option<model::Sticker> {
 	})
 }
 
-pub(crate) fn message_sticker(message: &Message) -> Option<model::Sticker> {
+/// Whether the reader hides linked media and has not opened the preview of the artwork
+/// `message` links to. Without such a preview there is no row to open, so the link stays text.
+fn artwork_folded(
+	ctx: &egui::Context,
+	message: &Message,
+	preview: impl Fn(&Embed) -> bool,
+) -> bool {
+	let kind = crate::folded_media::Kind::LinkedMedia;
+	crate::folded_media::hidden(ctx, kind)
+		&& !groups(&message.embeds).any(|(index, group)| {
+			group.iter().any(&preview)
+				&& !crate::folded_media::folded(ctx, kind, message.id, || {
+					crate::folded_media::Item::embeds(index, group)
+				})
+		})
+}
+
+pub(crate) fn message_sticker(ctx: &egui::Context, message: &Message) -> Option<model::Sticker> {
 	if message.embeds_suppressed {
 		return None;
 	}
-	linked_sticker(&message.content).filter(|_| !has_media_spoilers(message))
+	linked_sticker(&message.content).filter(|sticker| {
+		!has_media_spoilers(message)
+			&& !artwork_folded(ctx, message, |embed| {
+				sticker_preview(embed, Some(sticker.id))
+			})
+	})
 }
 
 fn sticker_preview(embed: &Embed, sticker: Option<model::Id>) -> bool {
@@ -283,12 +305,13 @@ pub(crate) fn linked_emoji(content: &str) -> Option<model::EmbedMedia> {
 	})
 }
 
-pub(crate) fn message_emoji(message: &Message) -> Option<model::EmbedMedia> {
+pub(crate) fn message_emoji(ctx: &egui::Context, message: &Message) -> Option<model::EmbedMedia> {
 	if message.embeds_suppressed {
 		return None;
 	}
 	let emoji = linked_emoji(&message.content)?;
-	if has_media_spoilers(message) {
+	// Only a lone embed of this same emoji is accepted below, so any preview is its own.
+	if has_media_spoilers(message) || artwork_folded(ctx, message, |_| true) {
 		return None;
 	}
 	match message.embeds.as_slice() {
@@ -511,6 +534,109 @@ fn gallery_len(embeds: &[Embed]) -> usize {
 				&& (e.fields.is_empty() || e.fields == first.fields)
 		})
 		.count()
+}
+
+/// Each drawn embed group, with its position: one card or one gallery.
+fn groups(embeds: &[Embed]) -> impl Iterator<Item = (usize, &[Embed])> + '_ {
+	let mut index = 0;
+	std::iter::from_fn(move || {
+		(index < embeds.len()).then(|| {
+			let start = index;
+			index += gallery_len(&embeds[start..]);
+			(start, &embeds[start..index])
+		})
+	})
+}
+
+/// Media posted as a link: the image, GIF, video or audio the card draws is the content itself,
+/// including a SoundCloud track Serein streams. Other embeds, including hosted players such as
+/// YouTube that draw a thumbnail, preview a linked page.
+fn linked_media(embed: &Embed) -> bool {
+	inline_image(embed).is_some()
+		|| audio_link(embed).is_some()
+		|| soundcloud_track(embed).is_some()
+		|| (embed.kind == "video"
+			&& (video_attachment(embed).is_some() || clip_media(embed).is_some()))
+}
+
+fn fold_kind(embed: &Embed) -> crate::folded_media::Kind {
+	if linked_media(embed) {
+		crate::folded_media::Kind::LinkedMedia
+	} else {
+		crate::folded_media::Kind::LinkPreview
+	}
+}
+
+/// Whether linked media of `message` is folded, so the links naming it stay in its text.
+pub(crate) fn linked_media_folded(ctx: &egui::Context, message: &Message) -> bool {
+	!message.embeds_suppressed
+		&& groups(&message.embeds).any(|(index, group)| {
+			linked_media(&group[0])
+				&& crate::folded_media::folded(
+					ctx,
+					crate::folded_media::Kind::LinkedMedia,
+					message.id,
+					|| crate::folded_media::Item::embeds(index, group),
+				)
+		})
+}
+
+/// A folded embed: what it names and where it leads, with the button that draws it. The link
+/// opens through the same confirmation as any other; nothing of the embed is downloaded.
+fn folded_row(
+	ui: &mut egui::Ui,
+	message: &Message,
+	(index, group): (usize, &[Embed]),
+	opening: &mut Option<String>,
+) {
+	let embed = &group[0];
+	let target = embed
+		.url
+		.as_deref()
+		.or_else(|| inline_image(embed).and_then(|media| media.url.as_deref()));
+	let host = target.and_then(crate::folded_media::host);
+	let host = host.as_deref();
+	let named = |name: &str| !name.trim().is_empty();
+	// The last path segment, never part of the host: `https://example.org` names no file.
+	let file = target
+		.and_then(|url| url.split_once("://"))
+		.and_then(|(_, rest)| rest.split(['?', '#']).next())
+		.and_then(|rest| rest.split_once('/'))
+		.and_then(|(_, path)| path.rsplit('/').next())
+		.filter(|name| named(name));
+	let label = embed
+		.title
+		.as_deref()
+		.filter(|title| named(title))
+		.or_else(|| {
+			[&embed.provider, &embed.author]
+				.into_iter()
+				.flatten()
+				.map(|author| author.name.as_str())
+				.find(|name| named(name))
+		})
+		.or(file.filter(|_| linked_media(embed)))
+		.or(host)
+		.map_or_else(
+			|| crate::i18n::translate("folded-media-link-preview"),
+			|label| label.chars().take(256).collect(),
+		);
+	ui.horizontal_wrapped(|ui| {
+		link(ui, &label, target, opening, false);
+		if let Some(host) = host.filter(|host| *host != label) {
+			ui.label(
+				RichText::new(host)
+					.small()
+					.color(crate::design::palette(ui).muted),
+			);
+		}
+		crate::folded_media::open_button(
+			ui,
+			message.id,
+			crate::folded_media::Item::embeds(index, group),
+		);
+	});
+	ui.add_space(6.0);
 }
 
 fn gallery_rect(count: usize, index: usize, width: f32) -> egui::Rect {
@@ -1045,7 +1171,7 @@ pub fn show(
 	if matches!(
 		card_surface,
 		crate::design::MessageCardSurface::Conversation
-	) && let Some(emoji) = message_emoji(message)
+	) && let Some(emoji) = message_emoji(ui.ctx(), message)
 	{
 		let response = ui
 			.scope(|ui| {
@@ -1075,6 +1201,15 @@ pub fn show(
 		let group = &message.embeds[index..index + count];
 		let embed = &group[0];
 		if is_poll_result(embed) || sticker_preview(embed, linked_sticker) {
+			index += count;
+			continue;
+		}
+		if crate::folded_media::folded(ui.ctx(), fold_kind(embed), message.id, || {
+			crate::folded_media::Item::embeds(index, group)
+		}) {
+			ui.push_id(("embed", index), |ui| {
+				folded_row(ui, message, (index, group), opening);
+			});
 			index += count;
 			continue;
 		}
@@ -2016,6 +2151,37 @@ mod tests {
 		assert!(edges[0] >= 300, "{}", edges[0]);
 	}
 
+	/// Everything Serein plays or draws from the linked file itself follows the linked-media
+	/// switch; a hosted player that draws a page thumbnail stays a link preview.
+	#[test]
+	fn linked_media_covers_every_played_or_drawn_file() {
+		let media = |url: &str| {
+			Some(model::EmbedMedia {
+				url: Some(url.into()),
+				..Default::default()
+			})
+		};
+		let soundcloud = model::Embed {
+			kind: "rich".into(),
+			video: media(
+				"https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F1",
+			),
+			..Default::default()
+		};
+		let bare_video = model::Embed {
+			kind: "video".into(),
+			video: media("https://example.org/clip.mp4"),
+			..Default::default()
+		};
+		let hosted_player = model::Embed {
+			kind: "video".into(),
+			thumbnail: media("https://example.org/thumbnail.jpg"),
+			..bare_video.clone()
+		};
+		assert!(linked_media(&soundcloud) && linked_media(&bare_video));
+		assert!(!linked_media(&hosted_player));
+	}
+
 	#[test]
 	fn a_soundcloud_card_streams_only_the_hosted_players_own_track() {
 		let card = |video: String| {
@@ -2493,18 +2659,22 @@ mod tests {
 
 	#[test]
 	fn sticker_identity_survives_missing_and_rewritten_previews_without_hiding_other_content() {
+		let ctx = egui::Context::default();
 		let mut message = test_support::message(1, model::Id(1));
 		let url =
 			"https://media.discordapp.net/stickers/123.png?size=160&name=Hi+there&lossless=true";
 		message.content = url.into();
 		message.embeds.clear();
-		let sticker = message_sticker(&message).unwrap();
+		let sticker = message_sticker(&ctx, &message).unwrap();
 		assert_eq!(sticker.name, "Hi there");
 		assert_eq!(sticker.id, model::Id(123));
 		assert_eq!(sticker.format_type, 1);
 		assert!(model::ImageShare::from_url(url).is_none());
 		message.content = format!(r"[Wave \[hello\]]({url})");
-		assert_eq!(message_sticker(&message).unwrap().name, "Wave [hello]");
+		assert_eq!(
+			message_sticker(&ctx, &message).unwrap().name,
+			"Wave [hello]"
+		);
 		let mut embed = Embed {
 			kind: "image".into(),
 			url: Some("https://cdn.discordapp.com/stickers/123.png".into()),
@@ -2514,7 +2684,7 @@ mod tests {
 		embed.url = Some(url.replace("123.png", "456.png"));
 		assert!(!sticker_preview(&embed, Some(sticker.id)));
 		message.embeds_suppressed = true;
-		assert!(message_sticker(&message).is_none());
+		assert!(message_sticker(&ctx, &message).is_none());
 		message.embeds_suppressed = false;
 		for content in [
 			format!("Hello [Hi there]({url})"),
@@ -2525,17 +2695,29 @@ mod tests {
 			format!("{url}&redirect=elsewhere"),
 		] {
 			message.content = content;
-			assert!(message_sticker(&message).is_none());
+			assert!(message_sticker(&ctx, &message).is_none());
 		}
+		message.content = url.into();
+		assert!(message_sticker(&ctx, &message).is_some());
+		let hidden = model::LinkMediaPreferences {
+			linked_media: false,
+			..Default::default()
+		};
+		crate::folded_media::publish(&ctx, hidden);
+		assert!(
+			message_sticker(&ctx, &message).is_none(),
+			"a hidden sticker link stays text"
+		);
 	}
 
 	#[test]
 	fn shared_emoji_uses_the_original_even_when_a_small_preview_arrives() {
+		let ctx = egui::Context::default();
 		let mut message = test_support::message(1, model::Id(1));
 		let url = "https://cdn.discordapp.com/emojis/456.gif?size=48&name=wave&lossless=true";
 		message.content = format!("[wave]({url})");
 		message.embeds.clear();
-		let original = message_emoji(&message).unwrap();
+		let original = message_emoji(&ctx, &message).unwrap();
 		assert_eq!(
 			original.url.as_deref(),
 			Some("https://cdn.discordapp.com/emojis/456.gif")
@@ -2550,9 +2732,9 @@ mod tests {
 			}),
 			..Default::default()
 		});
-		assert_eq!(message_emoji(&message).unwrap(), original);
+		assert_eq!(message_emoji(&ctx, &message).unwrap(), original);
 		message.embeds[0].url = Some(url.replace("456.gif", "900.gif"));
-		assert!(message_emoji(&message).is_none());
+		assert!(message_emoji(&ctx, &message).is_none());
 		assert!(linked_emoji(&format!("caption {url}")).is_none());
 		assert!(linked_emoji(&url.replace("cdn.discordapp.com", "example.org")).is_none());
 	}

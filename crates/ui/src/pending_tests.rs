@@ -520,3 +520,39 @@ fn staged_viewer_closes_before_decoding_a_shifted_file_or_another_conversation()
 	ui.validate_attachment_view(&state);
 	assert!(ui.attachment_view_open.is_none());
 }
+
+#[test]
+fn pending_artwork_links_stay_text_while_linked_media_is_hidden() {
+	for link in [
+		"https://cdn.discordapp.com/emojis/456.png",
+		"https://cdn.discordapp.com/stickers/789.png",
+	] {
+		for linked_media in [true, false] {
+			let ctx = egui::Context::default();
+			crate::design::apply(&ctx);
+			crate::folded_media::publish(
+				&ctx,
+				model::LinkMediaPreferences {
+					linked_media,
+					..Default::default()
+				},
+			);
+			let mut state = test_support::demo_state();
+			state.timeline.clear();
+			state.read_state.reset();
+			send(&mut state, link);
+			let painted = render(
+				&ctx,
+				&mut TimelineView::default(),
+				&mut state,
+				900.0,
+				vec![],
+			);
+			assert_eq!(
+				painted.iter().any(|(text, _, _)| text == link),
+				!linked_media,
+				"{link}: {painted:?}"
+			);
+		}
+	}
+}

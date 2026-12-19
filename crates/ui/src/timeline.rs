@@ -83,6 +83,8 @@ pub struct TimelineView {
 	applied_show_device_indicator: bool,
 	pub(super) spoiler_media_style: model::SpoilerMediaStyle,
 	applied_spoiler_media_style: model::SpoilerMediaStyle,
+	pub(super) link_media: model::LinkMediaPreferences,
+	applied_link_media: model::LinkMediaPreferences,
 	pub(super) gif_favorite: Option<model::Gif>,
 	pub(super) invite_requests: Vec<String>,
 	pub(super) invite_action: Option<crate::invites::Action>,
@@ -3193,6 +3195,8 @@ impl TimelineView {
 				hide_server_tags: self.hide_server_tags,
 				spoiler_media_style: self.spoiler_media_style,
 				applied_spoiler_media_style: self.spoiler_media_style,
+				link_media: self.link_media,
+				applied_link_media: self.link_media,
 				instant_scrolling: self.instant_scrolling,
 				suppressed_deleted_highlight: std::mem::take(
 					&mut self.suppressed_deleted_highlight,
@@ -3307,7 +3311,8 @@ impl TimelineView {
 			|| self.hide_server_tags != self.applied_hide_server_tags
 			|| self.username_display != self.applied_username_display
 			|| self.show_device_indicator != self.applied_show_device_indicator
-			|| self.spoiler_media_style != self.applied_spoiler_media_style;
+			|| self.spoiler_media_style != self.applied_spoiler_media_style
+			|| self.link_media != self.applied_link_media;
 		let dimensions_changed = width_changed || content_dimensions_changed;
 		self.applied_hide_media_links = self.hide_media_links;
 		self.applied_hide_blocked_messages = self.hide_blocked_messages;
@@ -3317,6 +3322,7 @@ impl TimelineView {
 		self.applied_spoiler_media_style = self.spoiler_media_style;
 		self.applied_username_display = self.username_display;
 		self.applied_show_device_indicator = self.show_device_indicator;
+		self.applied_link_media = self.link_media;
 		// The extension tweak and the device preference are alternatives for the same filter; a
 		// plugin can only turn blocked rows off, and only the preference widens it to ignored
 		// authors.
@@ -3448,8 +3454,8 @@ impl TimelineView {
 					let m = row.message;
 					let key = row.key ^ u64::from(row.deleted);
 					row_keys.insert(m.id, key);
-					let sticker = crate::embeds::message_sticker(m);
-					let emoji = crate::embeds::message_emoji(m).is_some();
+					let sticker = crate::embeds::message_sticker(ui.ctx(), m);
+					let emoji = crate::embeds::message_emoji(ui.ctx(), m).is_some();
 					let text = if emoji || sticker.is_some() {
 						""
 					} else {
@@ -4952,7 +4958,7 @@ impl TimelineView {
 											let mut media = before.1;
 											let mut revealed_attachments = before.2.clone();
 											let linked_sticker =
-												crate::embeds::message_sticker(message);
+												crate::embeds::message_sticker(ui.ctx(), message);
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
 											let mut edit_marker = message.edited.then_some(
@@ -4964,12 +4970,17 @@ impl TimelineView {
 												text_line = view.paint(ui, &mut surface);
 											} else if !content_shown
 												&& linked_sticker.is_none()
-												&& crate::embeds::message_emoji(message).is_none()
+												&& crate::embeds::message_emoji(ui.ctx(), message)
+													.is_none()
 												&& (!compact_notice
 													|| deleted
 													|| !message.content.is_empty())
 												&& !(self.hide_media_links
 													&& crate::embeds::standalone_media_links(
+														message,
+													)
+													&& !crate::embeds::linked_media_folded(
+														ui.ctx(),
 														message,
 													)) {
 												let jumbo = formatted.jumbo();
@@ -6831,12 +6842,13 @@ impl TimelineView {
 					}
 				});
 			self.viewing = message.and_then(|m| {
-				// Paging an unrevealed message never steps onto a spoilered attachment.
+				// Paging never steps onto, or loads, an unrevealed spoiler or a folded upload.
 				let gallery: Vec<model::Attachment> = m
 					.attachments
 					.iter()
 					.filter(|a| {
-						!crate::embeds::attachment_spoiler(a) || attachment_revealed(m, a.id)
+						(!crate::embeds::attachment_spoiler(a) || attachment_revealed(m, a.id))
+							&& !crate::attachments::folded(ui.ctx(), m.id, a)
 					})
 					.cloned()
 					.collect();
@@ -13417,6 +13429,28 @@ mod tests {
 				.all(|key| !key.starts_with("media:")),
 			"Hidden attachments must not request media in button mode; the visible author avatar is independent"
 		);
+		// Folded uploads still keep an unrevealed spoiler's name and download hidden, also in
+		// blur mode, where each spoiler is concealed on its own.
+		view.spoiler_media_style = model::SpoilerMediaStyle::Blur;
+		crate::folded_media::publish(
+			&ctx,
+			model::LinkMediaPreferences {
+				attachment_media: false,
+				..Default::default()
+			},
+		);
+		render(&mut view, &mut state, &mut images);
+		let folded = render(&mut view, &mut state, &mut images);
+		assert!(!folded.contains("SPOILER_hidden.png") && !folded.contains("Download"));
+		assert!(folded.contains("Show preview"), "{folded}");
+		assert!(
+			images
+				.take_requests()
+				.iter()
+				.all(|key| !key.starts_with("media:"))
+		);
+		crate::folded_media::publish(&ctx, model::LinkMediaPreferences::default());
+		view.spoiler_media_style = model::SpoilerMediaStyle::Button;
 		// Switching channels in Button mode must keep Button mode on the very first frame.
 		let previous_channel = state.selected;
 		state.selected = Some(Id(999));
@@ -13981,6 +14015,314 @@ mod tests {
 				"opening onto loaded history walked the tail {arrived:?}, settled at {settled}"
 			);
 		}
+	}
+
+	/// Hidden previews fold into rows that request nothing, keep the link text readable, and
+	/// open one at a time.
+	#[test]
+	fn folded_media_requests_nothing_until_its_own_row_opens() {
+		let channel = Id(2);
+		let mut message = test_support::message(30, channel);
+		message.content = "https://example.org/cat.png https://example.org/article".into();
+		let external = |name: &str| model::EmbedMedia {
+			url: Some(format!("https://example.org/{name}")),
+			proxy_url: Some(format!(
+				"https://media.discordapp.net/external/0123456789abcdef0123/https/example.org/{name}"
+			)),
+			width: 320,
+			height: 120,
+			..Default::default()
+		};
+		message.embeds = vec![
+			model::Embed {
+				kind: "image".into(),
+				url: Some("https://example.org/cat.png".into()),
+				thumbnail: Some(external("cat.png")),
+				..Default::default()
+			},
+			model::Embed {
+				kind: "article".into(),
+				title: Some("Synthetic article".into()),
+				description: Some("Article description".into()),
+				url: Some("https://example.org/article".into()),
+				thumbnail: Some(external("article.png")),
+				..Default::default()
+			},
+		];
+		message.attachments = vec![model::Attachment {
+			duration_ms: None,
+			waveform: Vec::new(),
+			id: Id(7),
+			filename: "upload.png".into(),
+			description: None,
+			content_type: Some("image/png".into()),
+			size: 100,
+			spoiler: false,
+			media: model::EmbedMedia {
+				url: Some("https://cdn.discordapp.com/attachments/2/7/upload.png".into()),
+				width: 320,
+				height: 120,
+				..Default::default()
+			},
+		}];
+		// Only collects image request keys; there is no network worker in this test.
+		let mut state = State {
+			selected: Some(channel),
+			..Default::default()
+		};
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		let mut view = TimelineView {
+			channel: state.selected,
+			hide_media_links: true,
+			..Default::default()
+		};
+		let mut images = crate::avatars::Avatars::default();
+		let ctx = egui::Context::default();
+		let hidden = model::LinkMediaPreferences {
+			link_previews: false,
+			linked_media: false,
+			attachment_media: false,
+		};
+		let mut render = |view: &mut TimelineView, state: &mut State, events: Vec<egui::Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 900.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					crate::folded_media::publish(ui.ctx(), hidden);
+					view.show(
+						ui,
+						state,
+						&mut None,
+						&mut None,
+						(&mut images, &mut crate::profiles::ProfileSession::default()),
+						None,
+					)
+				},
+			);
+			fn walk(shape: &egui::Shape, labels: &mut Vec<(String, egui::Rect)>) {
+				match shape {
+					egui::Shape::Text(text) => labels.push((
+						text.galley.job.text.clone(),
+						text.galley.rect.translate(text.pos.to_vec2()),
+					)),
+					egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, labels)),
+					_ => {}
+				}
+			}
+			let mut labels = Vec::new();
+			output
+				.shapes
+				.iter()
+				.for_each(|shape| walk(&shape.shape, &mut labels));
+			output.drop_without_applying_deltas();
+			(labels, images.take_requests())
+		};
+		let click = |pos: egui::Pos2| {
+			vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: Default::default(),
+				},
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed: false,
+					modifiers: Default::default(),
+				},
+			]
+		};
+		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
+		let (labels, second) = render(&mut view, &mut state, Vec::new());
+		requests.extend(second);
+		let text = |labels: &[(String, egui::Rect)], wanted: &str| {
+			labels.iter().any(|(text, _)| text.contains(wanted))
+		};
+		let buttons: Vec<egui::Rect> = labels
+			.iter()
+			.filter(|(text, _)| text == "Show preview")
+			.map(|(_, rect)| *rect)
+			.collect();
+		assert_eq!(buttons.len(), 3, "{labels:?}");
+		assert!(text(&labels, "Synthetic article") && text(&labels, "upload.png"));
+		assert!(!text(&labels, "Article description"));
+		// A folded image link keeps its address readable even where media links are hidden.
+		assert!(text(&labels, "https://example.org/cat.png"), "{labels:?}");
+		assert!(
+			requests.iter().all(|key| !key.starts_with("media:")),
+			"folded items must not request media: {requests:?}"
+		);
+		// Attachments draw before embeds, so the first row is the upload.
+		let open = buttons[0].center();
+		let (_, mut requests) = render(&mut view, &mut state, click(open));
+		let (_, next) = render(&mut view, &mut state, Vec::new());
+		requests.extend(next);
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
+		requests.extend(last);
+		assert_eq!(
+			labels
+				.iter()
+				.filter(|(text, _)| text == "Show preview")
+				.count(),
+			2
+		);
+		let media: Vec<_> = requests
+			.iter()
+			.filter(|key| key.starts_with("media:"))
+			.collect();
+		assert!(
+			!media.is_empty() && media.iter().all(|key| key.contains("/attachments/2/7/")),
+			"only the opened upload loads: {requests:?}"
+		);
+		// An opening belongs to the embed the reader saw: a replaced link folds again.
+		let buttons: Vec<egui::Rect> = labels
+			.iter()
+			.filter(|(text, _)| text == "Show preview")
+			.map(|(_, rect)| *rect)
+			.collect();
+		render(&mut view, &mut state, click(buttons[0].center()));
+		let (labels, _) = render(&mut view, &mut state, Vec::new());
+		assert_eq!(
+			labels
+				.iter()
+				.filter(|(text, _)| text == "Show preview")
+				.count(),
+			1
+		);
+		message.embeds[0].url = Some("https://example.org/dog.png".into());
+		message.embeds[0].thumbnail = Some(external("dog.png"));
+		state.timeline.insert(message.clone(), true, false).unwrap();
+		state.revision += 1;
+		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
+		requests.extend(last);
+		assert_eq!(
+			labels
+				.iter()
+				.filter(|(text, _)| text == "Show preview")
+				.count(),
+			2,
+			"{labels:?}"
+		);
+		assert!(
+			requests.iter().all(|key| !key.contains("dog.png")),
+			"a replaced embed must not inherit the opening: {requests:?}"
+		);
+		// Enlarging the opened upload must not load its still-folded neighbour as a thumbnail.
+		let mut neighbour = message.attachments[0].clone();
+		neighbour.id = Id(8);
+		neighbour.media.url = Some("https://cdn.discordapp.com/attachments/2/8/upload.png".into());
+		message.attachments.push(neighbour);
+		state.timeline.insert(message.clone(), true, false).unwrap();
+		state.revision += 1;
+		view.viewing = Some((Id(30), Id(7)));
+		let mut requests = Vec::new();
+		for _ in 0..3 {
+			requests.extend(render(&mut view, &mut state, Vec::new()).1);
+		}
+		assert_eq!(view.viewing, Some((Id(30), Id(7))));
+		assert!(
+			requests
+				.iter()
+				.all(|key| !key.contains("/attachments/2/8/")),
+			"the viewer must not load a folded upload: {requests:?}"
+		);
+		// Media a bot's components link to folds like any other, and repeats open apart.
+		view.viewing = None;
+		message.embeds.clear();
+		message.attachments.clear();
+		let item = model::ComponentMediaItem {
+			media: model::ComponentMedia {
+				url: "https://example.org/component.png".into(),
+				proxy_url: external("component.png").proxy_url,
+				width: Some(320),
+				height: Some(120),
+			},
+			..Default::default()
+		};
+		message.components = vec![model::Component {
+			kind: 12,
+			items: vec![item.clone(), item],
+			..Default::default()
+		}];
+		state.timeline.insert(message.clone(), true, false).unwrap();
+		state.revision += 1;
+		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
+		requests.extend(last);
+		assert!(
+			requests.iter().all(|key| !key.contains("component.png")),
+			"folded component media must not load: {requests:?}"
+		);
+		let open = labels
+			.iter()
+			.find(|(text, _)| text == "Show preview")
+			.expect("folded component row")
+			.1
+			.center();
+		let (_, mut requests) = render(&mut view, &mut state, click(open));
+		requests.extend(render(&mut view, &mut state, Vec::new()).1);
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
+		requests.extend(last);
+		assert!(
+			requests.iter().any(|key| key.contains("component.png")),
+			"{requests:?}"
+		);
+		assert_eq!(
+			labels
+				.iter()
+				.filter(|(text, _)| text == "Show preview")
+				.count(),
+			1,
+			"the identical item stays folded: {labels:?}"
+		);
+		// A linked emoji's artwork waits for its row too, then draws as the emoji.
+		let link = "https://cdn.discordapp.com/emojis/456.png?size=128";
+		message.components.clear();
+		message.content = format!("[wave]({link})");
+		message.embeds = vec![model::Embed {
+			kind: "image".into(),
+			url: Some(link.into()),
+			thumbnail: Some(external("emoji.png")),
+			..Default::default()
+		}];
+		state.timeline.insert(message.clone(), true, false).unwrap();
+		state.revision += 1;
+		let (_, mut requests) = render(&mut view, &mut state, Vec::new());
+		let (labels, last) = render(&mut view, &mut state, Vec::new());
+		requests.extend(last);
+		assert!(
+			requests.iter().all(|key| !key.contains("456")),
+			"a folded emoji link must not load: {requests:?}"
+		);
+		let open = labels
+			.iter()
+			.find(|(text, _)| text == "Show preview")
+			.expect("folded emoji row")
+			.1
+			.center();
+		let (_, mut requests) = render(&mut view, &mut state, click(open));
+		for _ in 0..2 {
+			requests.extend(render(&mut view, &mut state, Vec::new()).1);
+		}
+		assert!(
+			requests.iter().any(|key| key.contains("/emojis/456")),
+			"{requests:?}"
+		);
+		// That opening is the emoji's own: a sticker link beside the same embed stays folded.
+		message.content = "https://cdn.discordapp.com/stickers/789.png".into();
+		assert!(crate::embeds::message_sticker(&ctx, &message).is_none());
 	}
 }
 
