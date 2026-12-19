@@ -113,20 +113,24 @@ pub struct Draft {
 	error: Option<&'static str>,
 }
 
+/// Candidate authors for the `from:`/`mentions:` filters: yourself and the current
+/// conversation's recipients first, then the loaded server members, then timeline
+/// authors. The distinct cap stays a bound for huge servers; suggestion lists filter
+/// this pool by the typed text before truncating what they render.
 pub fn users(state: &State) -> Vec<&User> {
 	let mut users = std::collections::BTreeMap::<Id, &User>::new();
 	for (user, loaded_member) in state
 		.user
 		.iter()
+		.map(|user| (user, false))
 		.chain(
 			state
 				.channels
 				.iter()
 				.filter(|c| Some(c.id) == state.selected)
-				.flat_map(|c| &c.recipients),
+				.flat_map(|c| &c.recipients)
+				.map(|user| (user, false)),
 		)
-		.chain(state.timeline.iter().map(|m| &m.author))
-		.map(|user| (user, false))
 		.chain(state.members.iter().flat_map(|list| {
 			list.slots
 				.iter()
@@ -137,13 +141,14 @@ pub fn users(state: &State) -> Vec<&User> {
 				})
 				.map(|member| (&member.user, true))
 		}))
+		.chain(state.timeline.iter().map(|m| (&m.author, false)))
 		.take(1500)
 	{
 		if let Some(entry) = users.get_mut(&user.id) {
 			if user.username.is_some() && (loaded_member || entry.username.is_none()) {
 				*entry = user;
 			}
-		} else if users.len() < 100 {
+		} else if users.len() < 1000 {
 			users.insert(user.id, user);
 		}
 	}
@@ -712,7 +717,7 @@ fn user_picker(
 			);
 			let typed = needle.to_lowercase();
 			let matching = matching_users(users, &typed);
-			for user in &matching {
+			for user in matching.iter().take(100) {
 				let id = user.id.to_string();
 				if user_row(ui, user, avatars, demo, selected(query, key, &id)).clicked() {
 					replace(query, key, &id, true);
@@ -1016,7 +1021,7 @@ impl Draft {
 #[cfg(test)]
 mod tests {
 	#[test]
-	fn retained_authors_get_usernames_even_after_the_candidate_limit() {
+	fn server_members_beyond_the_first_authors_are_searchable() {
 		let mut state = super::State::default();
 		for id in 1..=100 {
 			let mut message = test_support::message(1000 + id, model::Id(20));
@@ -1055,9 +1060,18 @@ mod tests {
 			ranges: vec![],
 		});
 		let users = super::users(&state);
-		assert_eq!(users.len(), 100);
+		assert_eq!(
+			users.len(),
+			101,
+			"every timeline author plus the extra member"
+		);
 		assert_eq!(super::matching_users(&users, "@robin")[0].id, model::Id(2));
 		assert_eq!(super::matching_users(&users, "@quiet")[0].id, model::Id(3));
+		assert_eq!(
+			super::matching_users(&users, "@excluded")[0].id,
+			model::Id(101),
+			"a member who never authored in this conversation is still searchable"
+		);
 		assert!(super::matching_users(&users, "@old_handle").is_empty());
 	}
 

@@ -3,11 +3,7 @@ use chacha20poly1305::{
 	aead::{Aead, Payload},
 };
 use davey::{DaveSession, ProposalsOperationType, SigningKeyPair};
-use openmls::prelude::{
-	ContentType, MlsMessageBodyIn, MlsMessageIn, Proposal, ProposalOrRefType, Sender,
-	SenderExtensionIndex,
-	tls_codec::{DeserializeBytes, VLBytes},
-};
+use openmls::prelude::{Proposal, ProposalOrRefType, Sender, SenderExtensionIndex};
 use std::{num::NonZeroU16, sync::Arc};
 use zeroize::Zeroize;
 
@@ -15,6 +11,9 @@ pub(crate) const MODE: &str = "aead_xchacha20_poly1305_rtpsize";
 pub(crate) const MAX_PACKET: usize = 4096;
 pub(crate) const MAX_SIGNAL: usize = 64 * 1024;
 pub(crate) use client_core::voice::MAX_PARTICIPANTS;
+
+/// The voice server ended this device's session on purpose; rejoining automatically is wrong.
+pub const DISCONNECTED_BY_DISCORD: &str = "Discord disconnected this device from the call";
 
 /// Ephemeral DAVE identity shared by the call and its Go Live streams.
 ///
@@ -46,7 +45,16 @@ pub struct Rtp {
 	pub payload_type: u8,
 	/// Discord's unofficial extension 5, only after transport authentication.
 	pub transport_sequence: Option<u16>,
+	/// Clockwise turn from Discord's unofficial, community-documented native extension 4
+	/// (CVO), only after transport authentication.
+	pub rotation: Option<u16>,
 	pub payload: Vec<u8>,
+}
+/// Authenticated RFC 8285 one-byte elements this receiver understands.
+#[derive(Default)]
+struct Extensions {
+	transport_sequence: Option<u16>,
+	rotation: Option<u16>,
 }
 /// Feedback for our video SSRC, returned only after the whole compound packet validates.
 #[derive(Default)]
@@ -289,7 +297,7 @@ impl Encryption {
 				},
 			)
 			.ok()?;
-		let mut transport_sequence = None;
+		let mut extensions = Extensions::default();
 		if extended {
 			let extension_len = usize::from(u16::from_be_bytes(
 				packet[csrc_end + 2..csrc_end + 4].try_into().ok()?,
@@ -298,7 +306,7 @@ impl Encryption {
 				return None;
 			}
 			if packet[csrc_end..csrc_end + 2] == [0xbe, 0xde] {
-				transport_sequence = Self::transport_sequence(&frame[..extension_len]);
+				extensions = Self::extensions(&frame[..extension_len]);
 			}
 			frame.drain(..extension_len);
 		}
@@ -315,32 +323,52 @@ impl Encryption {
 			timestamp: u32::from_be_bytes(packet[4..8].try_into().ok()?),
 			marker: packet[1] & 0x80 != 0,
 			payload_type: packet[1] & 0x7f,
-			transport_sequence,
+			transport_sequence: extensions.transport_sequence,
+			rotation: extensions.rotation,
 			payload: frame,
 		})
 	}
-	fn transport_sequence(mut extensions: &[u8]) -> Option<u16> {
-		let mut sequence = None;
-		while let Some((&header, rest)) = extensions.split_first() {
-			extensions = rest;
+	/// An overrunning element discards every value; ID 0 with a length or ID 15 stops
+	/// parsing; a repeated ID discards all its occurrences and a wrongly sized element
+	/// only itself, leaving other IDs usable. ID 5 is Discord's unofficial transport-wide
+	/// sequence. ID 4 is the community-documented native `urn:3gpp:video-orientation` ID,
+	/// also unofficial.
+	fn extensions(mut bytes: &[u8]) -> Extensions {
+		let (mut sequence, mut orientation) = (None, None);
+		while let Some((&header, rest)) = bytes.split_first() {
+			bytes = rest;
 			let id = header >> 4;
-			if id == 0 {
+			// RFC 8285: a zero byte is padding; ID 0 with a length, or ID 15, ends parsing
+			// and only earlier elements count.
+			if header == 0 {
 				continue;
 			}
-			if id == 15 {
+			if id == 0 || id == 15 {
 				break;
 			}
 			let length = usize::from(header & 15) + 1;
-			let value = extensions.get(..length)?;
-			extensions = &extensions[length..];
-			if id == 5 {
-				if length != 2 || sequence.is_some() {
-					return None;
-				}
-				sequence = Some(u16::from_be_bytes(value.try_into().ok()?));
-			}
+			// The RFC is silent on overruns; a truncated block drives no feedback or turn.
+			let Some((value, rest)) = bytes.split_at_checked(length) else {
+				return Extensions::default();
+			};
+			bytes = rest;
+			let slot = match id {
+				4 => &mut orientation,
+				5 => &mut sequence,
+				_ => continue,
+			};
+			// An empty value poisons a repeated element.
+			*slot = Some(if slot.is_none() { value } else { &[] });
 		}
-		sequence
+		Extensions {
+			transport_sequence: sequence
+				.and_then(|value| Some(u16::from_be_bytes(value.try_into().ok()?))),
+			// 3GPP TS 26.114 CVO: R1R0 are quarter turns; camera and flip bits are ignored.
+			rotation: orientation.and_then(|value| match value {
+				[byte] => Some(u16::from(byte & 3) * 90),
+				_ => None,
+			}),
+		}
 	}
 }
 
@@ -359,7 +387,6 @@ pub(crate) struct Dave {
 	pub resets: u8,
 	epochs: u16,
 	identity: Arc<Identity>,
-	pending_commit: Option<Vec<u8>>,
 }
 impl Dave {
 	#[cfg(test)]
@@ -387,7 +414,6 @@ impl Dave {
 			resets: 0,
 			epochs: 0,
 			identity,
-			pending_commit: None,
 		})
 	}
 	pub fn contains(&self, user: u64) -> bool {
@@ -426,7 +452,7 @@ impl Dave {
 		for user in users {
 			if !next.contains(user) {
 				if next.len() == MAX_PARTICIPANTS {
-					return Err("Voice channel exceeds the 64 participant limit");
+					return Err(client_core::voice::CALL_FULL);
 				}
 				next.push(*user);
 			}
@@ -449,7 +475,7 @@ impl Dave {
 	/// A departing member, including a DM peer: the call continues and waits for them to rejoin.
 	pub fn disconnect(&mut self, user: u64) -> Result<bool, &'static str> {
 		if user == self.own {
-			return Err("Discord removed this device from the call");
+			return Err(DISCONNECTED_BY_DISCORD);
 		}
 		let before = self.participants.len() + self.announced.len();
 		// The MLS group keeps them until Discord's removal commit; pruned afterwards.
@@ -502,7 +528,6 @@ impl Dave {
 		self.waiting = false;
 		self.pending = None;
 		self.pending_protocol = None;
-		self.pending_commit = None;
 		self.session
 			.reinit(
 				NonZeroU16::new(1).unwrap(),
@@ -540,29 +565,6 @@ impl Dave {
 			1 => ProposalsOperationType::REVOKE,
 			_ => return Err("Unsupported DAVE proposal operation"),
 		};
-		if operation == ProposalsOperationType::APPEND {
-			let wire: VLBytes = VLBytes::tls_deserialize_exact_bytes(data)
-				.map_err(|_| "Invalid DAVE proposal vector")?;
-			let mut remaining = wire.as_slice();
-			let mut count = 0;
-			while !remaining.is_empty() {
-				count += 1;
-				if count > MAX_PARTICIPANTS * 2 {
-					return Err("Too many DAVE proposals");
-				}
-				let (message, rest) = MlsMessageIn::tls_deserialize_bytes(remaining)
-					.map_err(|_| "Invalid MLS proposal message")?;
-				remaining = rest;
-				let MlsMessageBodyIn::PublicMessage(public) = message.extract() else {
-					return Err("DAVE requires external public proposals");
-				};
-				if *public.sender() != Sender::External(SenderExtensionIndex::new(0))
-					|| public.content_type() != ContentType::Proposal
-				{
-					return Err("DAVE proposal was not sent by the external sender");
-				}
-			}
-		}
 		let result = self
 			.session
 			.process_proposals(operation, data, Some(&self.participants))
@@ -578,7 +580,6 @@ impl Dave {
 		}
 		match result {
 			Some(result) => {
-				self.pending_commit = Some(result.commit.clone());
 				let mut frame = vec![28];
 				frame.extend(result.commit);
 				if let Some(welcome) = result.welcome {
@@ -589,50 +590,57 @@ impl Dave {
 				}
 				Ok(Some(frame))
 			}
-			None => {
-				self.pending_commit = None;
-				Ok(None)
-			}
+			None => Ok(None),
 		}
 	}
-	pub fn group_changed(&mut self, opcode: u8, payload: &[u8]) -> Result<u16, &'static str> {
+	pub fn group_changed(
+		&mut self,
+		opcode: u8,
+		payload: &[u8],
+	) -> Result<Option<u16>, &'static str> {
 		if payload.len() < 3 || payload.len() > MAX_SIGNAL {
 			return Err("Truncated DAVE group transition");
 		}
 		// Davey keeps the previous epoch's decryption keys for ten seconds, so an
 		// established call keeps its media flowing through a member change.
 		let was_ready = self.ready;
+		let was_waiting = self.waiting;
 		self.ready = false;
 		self.waiting = false;
-		self.transition_budget()?;
 		let transition = u16::from_be_bytes([payload[0], payload[1]]);
 		if opcode == 29 {
-			if self
-				.session
-				.epoch()
-				.is_some_and(|epoch| epoch.as_u64() == 0)
-				&& self.pending_commit.as_deref() != Some(&payload[2..])
-			{
-				return Err("Initial DAVE commit differs from the locally proposed commit");
+			match self.session.process_commit(&payload[2..]) {
+				Ok(true) => {}
+				// No group or no queued proposals: the commit is ignored, so there is
+				// no transition to prepare or announce (and no op31 recovery).
+				Ok(false) => {
+					self.ready = was_ready;
+					self.waiting = was_waiting;
+					return Ok(None);
+				}
+				Err(_) => return Err("DAVE commit validation failed"),
 			}
-			self.session
-				.process_commit(&payload[2..])
-				.map_err(|_| "DAVE commit validation failed")?;
 		} else {
 			self.session
-				.process_welcome(&payload[2..])
+				.process_welcome(&payload[2..], Some(&self.participants))
 				.map_err(|_| "DAVE welcome validation failed")?;
 		}
+		// Only state-changing transitions consume budget; an ignored commit
+		// (Ok(false) above) must not exhaust it or block later recovery.
+		self.transition_budget()?;
 		self.validate_group()?;
-		self.pending_commit = None;
 		self.prune();
+		// Stage the new epoch's decryptors now; the encryptor switches at execute.
+		self.session
+			.prepare_mls_transition(transition, self.session.protocol_version().get())
+			.map_err(|_| "DAVE transition prepare failed")?;
 		self.pending = Some(transition);
 		if transition == 0 {
 			self.execute(transition)?;
 		} else {
 			self.ready = was_ready;
 		}
-		Ok(transition)
+		Ok(Some(transition))
 	}
 	/// Departed members stay authenticated only while the MLS group still contains them.
 	fn prune(&mut self) {
@@ -677,9 +685,15 @@ impl Dave {
 		self.pending.is_some() || self.pending_protocol.is_some()
 	}
 	/// Unverified: Discord can prepare protocol version 1 before the MLS group exists.
-	/// Only version 1 is accepted, so a protocol transition never changes the media keys.
-	pub fn prepare_protocol(&mut self, id: u16) {
+	/// Preparing stages decryptors for the current group (if any) without switching
+	/// the encryptor. Only version 1 is accepted (the op21 handlers reject others),
+	/// so the v0 policy stays isolated there and this never downgrades media keys.
+	pub fn prepare_protocol(&mut self, id: u16) -> Result<(), &'static str> {
+		self.session
+			.prepare_protocol_transition(id, 1)
+			.map_err(|_| "DAVE transition prepare failed")?;
 		self.pending_protocol = Some(id);
+		Ok(())
 	}
 	pub fn execute(&mut self, id: u16) -> Result<(), &'static str> {
 		let is_protocol = self.pending_protocol == Some(id);
@@ -689,6 +703,14 @@ impl Dave {
 		}
 		if is_protocol {
 			self.pending_protocol = None;
+		}
+		if id != 0 && is_mls {
+			// The staged model switches the encryptor at execute, not at prepare;
+			// transition 0 was already applied by prepare. A protocol-only
+			// execute must not install a pending MLS sending key.
+			self.session
+				.execute_transition(id)
+				.map_err(|_| "DAVE transition execute failed")?;
 		}
 		if !self.session.is_ready() {
 			return if is_protocol {
@@ -716,7 +738,7 @@ impl Drop for Dave {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use openmls::prelude::{OpenMlsProvider, ProtocolVersion};
+	use openmls::prelude::{DeserializeBytes as _, OpenMlsProvider, ProtocolVersion};
 	#[test]
 	fn authenticated_padding_only_video_does_not_break_the_following_picture() {
 		let mut cipher = Encryption::new(&[7; 32]);
@@ -753,16 +775,17 @@ mod tests {
 		let early = server.add_proposal(&bob, &alice.key_package().unwrap());
 		assert!(alice.session.group().is_none());
 		assert!(alice.proposals(&early).unwrap().is_none());
-		assert!(alice.pending_commit.is_none());
 		assert!(!alice.ready);
 		assert!(alice.proposals(&vec![0; MAX_SIGNAL + 1]).is_err());
 		alice.session.set_external_sender(&server.external).unwrap();
 		assert!(alice.proposals(&[2]).is_err()); // Established context still validates the operation.
 		let (commit, welcome) = server.add(&mut bob, &alice.key_package().unwrap());
 		bob.group_changed(29, &[&[0, 0], commit.as_slice()].concat())
+			.unwrap()
 			.unwrap();
 		alice
 			.group_changed(30, &[&[0, 0], welcome.as_slice()].concat())
+			.unwrap()
 			.unwrap();
 		assert!(alice.ready);
 		assert_eq!(
@@ -996,7 +1019,22 @@ mod tests {
 			.unwrap();
 		let opened = crypto.open(&probe).unwrap();
 		assert_eq!(opened.transport_sequence, Some(65534));
+		assert_eq!(opened.rotation, None);
 		assert!(opened.payload.is_empty());
+		// A phone camera's orientation arrives in the same authenticated extension block.
+		let mut turned = probe_header.clone();
+		turned[0] = 0x90;
+		turned[1] = 101;
+		turned[15] = 2;
+		let turned = crypto
+			.seal_packet(&turned, &[0x51, 0, 9, 0x40, 0x0b, 0, 0, 0, 0x41])
+			.unwrap();
+		let opened = crypto.open(&turned).unwrap();
+		assert_eq!(
+			(opened.transport_sequence, opened.rotation),
+			(Some(9), Some(270))
+		);
+		assert_eq!(opened.payload, [0x41]);
 		for i in 0..probe.len() {
 			let mut changed = probe.clone();
 			changed[i] ^= 1;
@@ -1008,12 +1046,28 @@ mod tests {
 			&[0x51, 0, 1, 0x51, 0, 2],
 			&[0x51, 0, 1, 0x2f],
 		] {
-			assert_eq!(Encryption::transport_sequence(extension), None);
+			assert_eq!(Encryption::extensions(extension).transport_sequence, None);
 		}
 		assert_eq!(
-			Encryption::transport_sequence(&[0, 0x51, 0, 7, 0xf0]),
+			Encryption::extensions(&[0, 0x51, 0, 7, 0xf0]).transport_sequence,
 			Some(7)
 		);
+		// CVO keeps only R1R0. A bad element discards only itself; bad framing discards all.
+		for (extension, sequence, rotation) in [
+			(&[0x51, 0, 7, 0x40, 0x0e][..], Some(7), Some(180)),
+			(&[0x40, 1], None, Some(90)),
+			(&[0x51, 0, 7, 0x51, 0, 9, 0x40, 2], None, Some(180)),
+			(&[0x51, 0, 7, 0x01, 0x40, 1], Some(7), None),
+			(&[0x51, 0, 7, 0x41, 0, 1], Some(7), None),
+			(&[0x40, 1, 0x40, 1], None, None),
+			(&[0x51, 0, 7, 0x40, 1, 0x2f], None, None),
+		] {
+			let parsed = Encryption::extensions(extension);
+			assert_eq!(
+				(parsed.transport_sequence, parsed.rotation),
+				(sequence, rotation)
+			);
+		}
 		crypto.counter = u32::MAX;
 		assert!(crypto.seal(&header, b"x").is_err());
 		let mut dave = Dave::new(1, Some(2), 3).unwrap();
@@ -1029,6 +1083,10 @@ mod tests {
 			.unwrap();
 		assert!(dave.group_changed(30, &[0, 0, 0]).is_err());
 		assert!(!dave.ready);
+		// Ignored commits (no group yet) must not consume transition budget.
+		let epochs_before = dave.epochs;
+		assert_eq!(dave.group_changed(29, &[0, 0, 0]).unwrap(), None);
+		assert_eq!(dave.epochs, epochs_before);
 	}
 	#[test]
 	fn sole_member_departure_waiting_and_group_membership() {
@@ -1044,8 +1102,10 @@ mod tests {
 		let (commit, welcome) = server.add(&mut alice, &bob.key_package().unwrap());
 		alice
 			.group_changed(29, &[&[0, 0], commit.as_slice()].concat())
+			.unwrap()
 			.unwrap();
 		bob.group_changed(30, &[&[0, 0], welcome.as_slice()].concat())
+			.unwrap()
 			.unwrap();
 		assert!(alice.ready && bob.ready);
 		assert!(alice.is_group_member(2));

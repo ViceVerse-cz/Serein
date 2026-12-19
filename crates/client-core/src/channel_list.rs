@@ -457,6 +457,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		}
 	}
 	fn state(flags: u32, channel_flags: Vec<(Id, u32)>) -> State {

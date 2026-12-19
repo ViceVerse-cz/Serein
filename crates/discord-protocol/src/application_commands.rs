@@ -131,18 +131,23 @@ pub fn decode(bytes: &[u8], guild: Option<Id>) -> Result<Vec<Command>, DecodeErr
 	for raw in index.application_commands.0 {
 		let header: Header = serde_json::from_str(raw.get()).map_err(|_| DecodeError)?;
 		// Account/channel age eligibility is not represented by this client yet.
-		if header.kind != 1
+		let context_allowed = header.contexts.as_ref().is_none_or(|contexts| {
+			if guild.is_some() {
+				contexts.0.contains(&0)
+			} else {
+				contexts.0.contains(&1) || contexts.0.contains(&2)
+			}
+		});
+		if !matches!(header.kind, 1..=3)
 			|| header.nsfw
 			|| header.guild_id.is_some_and(|id| Some(id) != guild)
-			|| header
-				.contexts
-				.as_ref()
-				.is_some_and(|contexts| !contexts.0.contains(&u8::from(guild.is_none())))
+			|| !context_allowed
 			|| (guild.is_none() && header.dm_permission == Some(false))
 		{
 			continue;
 		}
 		let mut command: Command = serde_json::from_str(raw.get()).map_err(|_| DecodeError)?;
+		command.raw = raw.get().to_owned();
 		command.default_member_permissions = header.default_member_permissions.map(|bits| bits.0);
 		command.permissions = header.permissions.unwrap_or_default().checked()?;
 		if let Some((name, icon, permissions)) = applications.get(&command.application_id) {

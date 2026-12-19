@@ -20,8 +20,10 @@ pub struct Pointer {
 
 impl Pointer {
 	/// Remove middle / Extra1 / Extra2 from `events` and return what scroll and side-nav need.
-	/// With `keep_buttons` their presses also stay in `events`, for bindings that use them.
-	/// Releases always stay, so egui cannot hold a button whose keep flag changed mid-press.
+	/// Presses of a button `keep` names also stay in `events`, for bindings that use it, so a
+	/// bound side button does not hide an unbound middle press from autoscroll. Releases always
+	/// stay, so egui cannot hold a button whose keep answer changed mid-press.
+	/// Middle-click paste stays only when `paste`; otherwise middle-click is autoscroll.
 	/// When `track`, append the OS cursor as a `PointerMoved` so a cursor that has left the
 	/// window keeps reporting its distance from the drive origin.
 	pub fn intercept(
@@ -30,13 +32,14 @@ impl Pointer {
 		window: &Window,
 		pixels_per_point: f32,
 		track: bool,
-		keep_buttons: bool,
+		keep: impl Fn(PointerButton) -> bool,
+		paste: bool,
 	) -> Intercepted {
 		let mut middle = Middle::default();
 		let mut side = SidePress::default();
 		raw.events.retain(|event| match event {
-			// Serein uses middle-click for autoscroll, including over text edits.
-			Event::MiddleClickPaste { .. } => false,
+			// Autoscroll owns middle-click, including over text edits, unless paste is chosen.
+			Event::MiddleClickPaste { .. } => paste,
 			Event::PointerButton {
 				pos,
 				button: PointerButton::Middle,
@@ -47,7 +50,7 @@ impl Pointer {
 					middle.pressed.get_or_insert(*pos);
 				}
 				self.down = *pressed;
-				keep_buttons || !pressed
+				!pressed || keep(PointerButton::Middle)
 			}
 			Event::PointerButton {
 				button: PointerButton::Extra1,
@@ -57,7 +60,7 @@ impl Pointer {
 				if *pressed {
 					side.back = true;
 				}
-				keep_buttons || !pressed
+				!pressed || keep(PointerButton::Extra1)
 			}
 			Event::PointerButton {
 				button: PointerButton::Extra2,
@@ -67,7 +70,7 @@ impl Pointer {
 				if *pressed {
 					side.forward = true;
 				}
-				keep_buttons || !pressed
+				!pressed || keep(PointerButton::Extra2)
 			}
 			Event::PointerMoved(pos) => {
 				self.last = Some(*pos);

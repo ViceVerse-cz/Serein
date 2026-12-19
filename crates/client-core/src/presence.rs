@@ -567,6 +567,7 @@ mod tests {
 				tags: None,
 				message_count: None,
 				last_message: None,
+				owner: None,
 			}],
 			members: Some(MemberList {
 				guild: Some(Id(10)),

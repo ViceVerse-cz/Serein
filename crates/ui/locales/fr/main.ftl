@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Message
 channel-pill-message = message
 reload-history = Recharger l'historique
+jump-to-first-message = Aller au premier message
 in-a-call = Dans un appel
 members-description = Toutes les personnes ayant accès à cette conversation.
 choose-conversation-people = Choisissez une conversation pour voir ses membres.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Compte de bot vérifié
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Auteur du webhook
+owner-badge-server = Propriétaire du serveur
+owner-badge-group-dm = Propriétaire du groupe
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -252,10 +255,30 @@ account-menu-label-4-hours = 4 heures
 account-menu-label-don-t-clear = Ne pas effacer
 # Context: label
 account-menu-label-today = Aujourd'hui
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Ne pas déranger est terminé
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Pendant 1 heure
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Pendant 15 minutes
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Pendant 24 heures
+# Context: presence_menu
+account-menu-presence-duration-3-days = Pendant 3 jours
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Pendant 8 heures
+# Context: presence_menu
+account-menu-presence-duration-forever = Pour toujours
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Vous apparaîtrez hors ligne
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Vous ne recevrez pas de notifications sur le bureau
+# Context: presence_menu
+account-menu-presence-until = Jusqu'à { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Jusqu'à demain à { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Jusqu'au { $date } à { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisible
 
@@ -300,7 +323,7 @@ archives-thread-card-started-by = Commencé par
 # Context: download_button
 attachments-download-button-a-download-is-already-active = Un téléchargement est déjà actif
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = Choisissez où enregistrer ce fichier · jusqu'à 100 Mo
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = Choisissez où enregistrer ce fichier · jusqu'à 1 Go
 # Context: download_button
 attachments-download-button-download = Télécharger
 # Context: download_button
@@ -940,6 +963,8 @@ emoji-picker-show-insert-an-emoji = Insérer un emoji
 emoji-picker-show-reaction-add-reaction = Ajouter une réaction
 # Context: show
 emoji-picker-show-send-a-gif = Envoyer un GIF
+# Context: show
+emoji-picker-show-send-a-sticker = Envoyer un sticker
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = Choisissez des emoji
 # Context: unicode_button_with
@@ -1140,7 +1165,7 @@ forum-archive-footer-older-archived-posts = Articles archivés plus anciens
 # Context: archive_footer
 forum-archive-footer-retry = Réessayer
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Ajoutez des images ou des fichiers. Jusqu'à 10 fichiers et 500 Mo au total ; les limites de compte peuvent être inférieures.
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Ajoutez des images ou des fichiers. Jusqu'à 10 fichiers et 1 Go au total ; les limites de compte peuvent être inférieures.
 # Context: composer
 forum-composer-add-images-to-this-post = Ajouter des images à cet article
 # Context: composer
@@ -1670,7 +1695,7 @@ lib-ime-updates-text-cancel-edit = Annuler la modification
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = Annuler la réponse
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Choisissez, déposez ou collez des fichiers (Ctrl/Cmd/Option+V). Jusqu'à 10 fichiers et 500 Mo au total ; les limites de compte peuvent être inférieures. Envoyer démarre le téléchargement.
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = Choisissez, déposez ou collez des fichiers (Ctrl/Cmd/Option+V). Jusqu'à 10 fichiers et 1 Go au total ; les limites de compte peuvent être inférieures. Envoyer démarre le téléchargement.
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = Effacer ce brouillon
 # Context: ime_updates_text
@@ -1704,7 +1729,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = Le message d'origine a été supprimé
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = Jusqu'à 10 fichiers · 500 Mo maximum · Une limite de compte s'applique
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = Jusqu'à 10 fichiers · 1 Go maximum · Une limite de compte s'applique
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = Voir l'original
 # Context: ime_updates_text
@@ -2013,6 +2038,8 @@ post-menu-context-delete-post = Supprimer le message
 post-menu-context-delete-thread = Supprimer le fil de discussion
 # Context: context
 post-menu-context-edit-post = Modifier le message
+# Context: context
+post-menu-context-edit-tags = Modifier les balises
 # Context: context
 post-menu-context-edit-thread = Modifier le fil de discussion
 # Context: context
@@ -2339,6 +2366,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = Désactivé, 
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = Défilement fluide
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = Défilement au clic milieu
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = Appuyez sur la molette puis déplacez le pointeur pour faire défiler. Désactivé, le clic milieu colle le texte sélectionné sous Linux, sauf si un raccourci utilise le bouton du milieu.
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Espacement compact des messages
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Des écarts réduits entre les groupes de messages affichent plus de messages à l'écran.
@@ -2412,6 +2443,8 @@ screen-live-stream-settings = Paramètres du stream
 screen-live-apply = Appliquer
 # Context: show
 screen-show-share-your-screen = Partagez votre écran
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Le partage d’écran précédent est encore en cours de fermeture.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Aucun écran ni fenêtre n'est encore disponible.
 
@@ -3733,6 +3766,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Les arguments de pièce jointe ne sont pas encore pris en charge.
+slash-commands-argument-choose-files = Choisir des fichiers
+slash-commands-argument-file-optional = Facultatif
+slash-commands-argument-remove-file = Supprimer le fichier
+timeline-message-actions-apps = Applications
+user-menu-contents-apps = Applications
+slash-commands-argument-choose-file = Choisissez un fichier à joindre.
 # Context: argument
 slash-commands-argument-choose = Choisir…
 # Context: argument
@@ -4022,6 +4061,16 @@ timeline-message-actions-create-thread = Créer un fil de discussion…
 # Context: message_actions
 timeline-message-actions-delete-message = Supprimer le message…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Retirer toutes les intégrations
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Êtes-vous sûr ?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Cela supprimera toutes les intégrations de ce message pour tout le monde.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Maintenez la touche Maj enfoncée lors du retrait des intégrations pour ignorer cette confirmation.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Le retrait des intégrations n’est pas disponible.
+# Context: message_actions
 timeline-message-actions-edit-message = Modifier le message
 # Context: message_actions
 timeline-message-actions-extensions = Rallonges
@@ -4190,7 +4239,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Impossible d’éc
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Durées, étapes et échecs dans un seul fichier journal local. Les données de compte, de salon, de message et les identifiants ne sont jamais écrits, et rien n’est envoyé.
 # Context: update_log
-updates-update-log = Journal des mises à jour
+updates-update-log-in-this-update = Dans cette mise à jour
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Les vérifications de mise à jour sont désactivées dans les versions de débogage.
 
@@ -4864,6 +4913,39 @@ member-in-voice = En vocal
 settings-chat-box = Zone de saisie
 settings-convert-emoticons = Convertir automatiquement les émoticônes de vos messages en emoji
 settings-convert-emoticons-description = Convertit les émoticônes isolées comme :) en 🙂 lors de l'envoi ou de la modification des messages. Le code et les liens restent inchangés.
+settings-send-timestamps = Convertir les heures en horodatages à l'envoi
+settings-send-timestamps-description = Une heure seule, comme 14:30 ou 2:30pm, devient un horodatage Discord pour sa prochaine occurrence dans votre heure locale. Les heures dans le code, les liens et les horodatages existants restent inchangées.
+composer-replacements-too-large = Les remplacements rendraient ce message trop volumineux et n'ont pas été appliqués.
+composer-rewrite-too-long = Le texte réécrit dépasse la limite de { $limit } caractères, le texte d'origine est donc resté inchangé.
+composer-replacements-removed-all-text = Vos remplacements ont supprimé tout le texte du message, le texte d'origine est donc resté inchangé.
+settings-text-replace-budget = Les remplacements sont limités à 2048 octets au total ; la dernière modification n'a pas été conservée.
+settings-text-replace-control-chars = Les règles ne peuvent pas contenir de caractères de contrôle tels que des tabulations ; la dernière modification n'a pas été conservée.
+settings-unindent-code-blocks = Retirer l'indentation commune des blocs de code à l'envoi
+settings-unindent-code-blocks-description = Les blocs de code délimités perdent l'indentation partagée par toutes les lignes non vides, pour que le code collé commence au bord gauche. L'indentation relative à l'intérieur est conservée.
+settings-text-replace = Remplacements de texte
+settings-text-replace-description = Les règles s'exécutent dans l'ordre sur les messages sortants, hors code. La correspondance est un texte littéral, jamais un motif. Au maximum 32 règles.
+settings-text-replace-on-edits = Appliquer les remplacements lors de la modification
+settings-text-replace-on-edits-description = Exécuter aussi ces règles sur les messages modifiés, pas seulement les nouveaux.
+settings-text-replace-empty = Aucun remplacement pour le moment. Ajoutez-en un pour réécrire le texte à l'envoi.
+settings-text-replace-find = Rechercher
+settings-text-replace-with = Remplacer
+settings-text-replace-whole-word = Mot entier
+settings-text-replace-move-up = Monter la règle
+settings-text-replace-move-down = Descendre la règle
+settings-text-replace-delete = Supprimer la règle
+settings-text-replace-add = Ajouter un remplacement
+settings-message-authors = Auteurs des messages
+settings-username-display = Nom d'utilisateur dans les en-têtes
+settings-username-display-description = Afficher le nom d'utilisateur du compte à côté du nom affiché, ou à sa place, dans les en-têtes de messages.
+settings-username-off = Désactivé
+settings-username-beside = À côté du nom
+settings-username-replace = À la place du nom
+settings-show-device-indicator = Afficher les icônes d'appareil
+settings-show-device-indicator-description = Afficher les icônes bureau, mobile, web ou VR à côté des noms dans les listes de membres, les messages directs et les en-têtes, à partir de la présence déjà reçue.
+platform-desktop = Bureau
+platform-mobile = Mobile
+platform-web = Web
+platform-vr = Casque VR
 settings-preload-on-hover = Précharger au survol
 settings-preload-on-hover-description = Charge une conversation, un profil ou le sélecteur de GIF lorsque le pointeur reste dessus, pour qu'il s'ouvre instantanément. Utilise les mêmes requêtes qu'à l'ouverture, au plus 12 par minute pour chaque type.
 settings-auto-idle = Passer inactif en cas d'absence
@@ -5471,3 +5553,23 @@ stage-accept-invite = Accepter et parler
 stage-decline-invite = Refuser
 # Context: stage
 stage-audience-more = +{ $count } autres
+
+guild-tag-loading = Chargement des informations du serveur…
+guild-tag-open-server = Ouvrir le serveur
+guild-tag-retry = Réessayer
+guild-tag-online = { $count } en ligne
+member-total-count =
+    { $count ->
+        [one] { $count } membre
+       *[other] { $count } membres
+    }
+guild-tag-members = Membres : { $count }
+guild-tag-close = Fermer les informations du serveur
+guild-tag-click-hint = Cliquez pour afficher les informations du serveur
+guild-tag-error-unavailable = Les informations du serveur ne sont pas disponibles pour cette étiquette.
+guild-tag-error-disconnected = Les informations du serveur ne sont pas disponibles hors ligne.
+guild-tag-error-invalid = La réponse d'informations du serveur est invalide ou trop volumineuse.
+guild-tag-error-capacity = La requête ou la réponse d'informations du serveur a dépassé la capacité sûre.
+guild-tag-error-forbidden = Autorisation refusée.
+guild-tag-error-rate-limited = Limite de requêtes atteinte. Patientez un instant puis réessayez.
+guild-tag-error-network = Échec de la connexion.

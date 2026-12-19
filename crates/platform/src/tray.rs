@@ -154,19 +154,73 @@ pub enum VoiceState {
 	Deafened = 3,
 }
 
+#[cfg(any(target_os = "windows", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Presentation {
+	voice: VoiceState,
+	light_taskbar: bool,
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl Presentation {
+	fn effective(voice: VoiceState, light_taskbar: bool) -> Self {
+		Self {
+			voice,
+			// Only the unmuted mark flips between dark and light taskbars.
+			light_taskbar: voice == VoiceState::Unmuted && light_taskbar,
+		}
+	}
+}
+
 // Keep the desired state for Explorer recovery, and only remember a successful
 // presentation. A rejected native update is retried on the next background tick.
 #[cfg(any(target_os = "windows", test))]
-fn update_voice_state(
+fn update_presentation(
 	desired: &std::cell::Cell<VoiceState>,
-	applied: &std::cell::Cell<Option<VoiceState>>,
+	applied: &std::cell::Cell<Option<Presentation>>,
 	state: VoiceState,
-	apply: impl FnOnce(VoiceState) -> bool,
+	light_taskbar: bool,
+	apply: impl FnOnce(Presentation) -> bool,
 ) {
 	desired.set(state);
-	if applied.get() != Some(state) && apply(state) {
-		applied.set(Some(state));
+	let target = Presentation::effective(state, light_taskbar);
+	if applied.get() != Some(target) && apply(target) {
+		applied.set(Some(target));
 	}
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn light_taskbar_from_registry_value(value: Option<u32>) -> bool {
+	value.is_some_and(|dword| dword != 0)
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn matches_immersive_color_set(units: &[u16]) -> bool {
+	const TARGET: &[u8] = b"ImmersiveColorSet";
+	units.len() == TARGET.len()
+		&& units.iter().zip(TARGET).all(|(&unit, &expected)| {
+			u8::try_from(unit).is_ok_and(|byte| byte.eq_ignore_ascii_case(&expected))
+		})
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+const DARK_MARK_RGB: [u8; 3] = [32, 34, 37];
+
+/// Builds a StatusNotifier ARGB pixmap from per-pixel alpha, tinting the monochrome mark
+/// dark on light panels and white on dark or unknown panels.
+#[cfg(any(target_os = "linux", test))]
+fn tint_argb_pixmap(alpha: &[u8], light_background: bool) -> Vec<u8> {
+	let [r, g, b] = if light_background {
+		DARK_MARK_RGB
+	} else {
+		[255, 255, 255]
+	};
+	let mut pixels = Vec::with_capacity(alpha.len() * 4);
+	for &a in alpha {
+		// StatusNotifier pixmaps use ARGB, not RGBA.
+		pixels.extend_from_slice(&[a, r, g, b]);
+	}
+	pixels
 }
 
 pub const fn supported() -> bool {
@@ -234,13 +288,14 @@ impl Tray {
 		None
 	}
 	pub fn set_voice_state(&self, _state: VoiceState) {}
+	pub fn set_light_background(&self, _light: bool) {}
 	pub fn set_menu(&self, _menu: &Menu<'_>) {}
 }
 
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 mod native {
-	use super::{Event, Events, MenuState, Row};
+	use super::{DARK_MARK_RGB, Event, Events, MenuState, Presentation, Row};
 	use std::{
 		cell::{Cell, RefCell},
 		rc::Rc,
@@ -248,11 +303,14 @@ mod native {
 	};
 	use windows::{
 		Win32::{
-			Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM},
-			System::Threading::GetCurrentThreadId,
+			Foundation::{ERROR_SUCCESS, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM},
+			System::{
+				Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
+				Threading::GetCurrentThreadId,
+			},
 			UI::{Shell::*, WindowsAndMessaging::*},
 		},
-		core::w,
+		core::{PCWSTR, w},
 	};
 	use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -267,6 +325,43 @@ mod native {
 	const UNAVAILABLE: &str = "The Windows tray is unavailable. The window will remain accessible.";
 	const ATLAS: &[u8] = include_bytes!("../../../assets/icons/atlas.png");
 	const ICON_SIZE: usize = 32;
+	const PERSONALIZE: PCWSTR =
+		w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+	const SYSTEM_USES_LIGHT_THEME: PCWSTR = w!("SystemUsesLightTheme");
+	const UNMUTED_DARK_TASKBAR: [u8; 3] = [215, 218, 224];
+
+	struct Icons {
+		unmuted_dark_taskbar: Option<HICON>,
+		unmuted_light_taskbar: Option<HICON>,
+		speaking: Option<HICON>,
+		muted: Option<HICON>,
+		deafened: Option<HICON>,
+	}
+
+	impl Icons {
+		fn get(&self, presentation: Presentation) -> Option<HICON> {
+			match presentation.voice {
+				super::VoiceState::Unmuted if presentation.light_taskbar => {
+					self.unmuted_light_taskbar
+				}
+				super::VoiceState::Unmuted => self.unmuted_dark_taskbar,
+				super::VoiceState::Speaking => self.speaking,
+				super::VoiceState::Muted => self.muted,
+				super::VoiceState::Deafened => self.deafened,
+			}
+		}
+		fn iter(&self) -> impl Iterator<Item = HICON> {
+			[
+				self.unmuted_dark_taskbar,
+				self.unmuted_light_taskbar,
+				self.speaking,
+				self.muted,
+				self.deafened,
+			]
+			.into_iter()
+			.flatten()
+		}
+	}
 
 	/// UI-thread-owned registration: no worker, timer or allocating event queue.
 	/// The retained window and Rc prevent cross-thread drop or a dangling subclass callback.
@@ -285,9 +380,10 @@ mod native {
 		present: Cell<bool>,
 		events: Events,
 		wake: Box<dyn Fn()>,
-		voice_icons: [Option<HICON>; 4],
+		icons: Icons,
+		light_taskbar: Cell<bool>,
 		current_voice_state: Cell<super::VoiceState>,
-		applied_voice_state: Cell<Option<super::VoiceState>>,
+		applied_presentation: Cell<Option<Presentation>>,
 		menu_state: RefCell<MenuState>,
 		/// The native menu no longer matches `menu_state`; it is rebuilt before it next opens,
 		/// never while it is showing.
@@ -343,8 +439,10 @@ mod native {
 			// SAFETY: creates a menu owned by State, released on every success/error path.
 			let menu = unsafe { CreatePopupMenu() }.map_err(|_| UNAVAILABLE)?;
 			// Create owned icons only after fallible borrowed-icon/menu initialization.
-			let voice_icons = create_voice_icons();
-			let icon = voice_icons[super::VoiceState::Unmuted as usize].unwrap_or(fallback_icon);
+			let light_taskbar = system_uses_light_theme();
+			let icons = create_voice_icons();
+			let initial = Presentation::effective(super::VoiceState::Unmuted, light_taskbar);
+			let icon = icons.get(initial).unwrap_or(fallback_icon);
 			let mut data = NOTIFYICONDATAW {
 				cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
 				hWnd: hwnd,
@@ -371,9 +469,10 @@ mod native {
 					present: Cell::new(false),
 					events: Events::default(),
 					wake: Box::new(wake),
-					voice_icons,
+					icons,
+					light_taskbar: Cell::new(light_taskbar),
 					current_voice_state: Cell::new(super::VoiceState::Unmuted),
-					applied_voice_state: Cell::new(None),
+					applied_presentation: Cell::new(None),
 					menu_state: RefCell::default(),
 					menu_stale: Cell::new(true),
 				}),
@@ -413,33 +512,17 @@ mod native {
 		}
 
 		pub fn set_voice_state(&self, state: super::VoiceState) {
-			super::update_voice_state(
+			super::update_presentation(
 				&self.state.current_voice_state,
-				&self.state.applied_voice_state,
+				&self.state.applied_presentation,
 				state,
-				|state| {
-					let hicon =
-						self.state.voice_icons[state as usize].unwrap_or(self.state.icon.hIcon);
-					let mut data = NOTIFYICONDATAW {
-						cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
-						hWnd: self.state.icon.hWnd,
-						uID: self.state.icon.uID,
-						uFlags: NIF_ICON | NIF_TIP | NIF_SHOWTIP,
-						hIcon: hicon,
-						Anonymous: NOTIFYICONDATAW_0 {
-							uVersion: NOTIFYICON_VERSION_4,
-						},
-						..Default::default()
-					};
-					let tip = voice_state_tip(state);
-					for (slot, unit) in data.szTip.iter_mut().zip(tip.encode_utf16()) {
-						*slot = unit;
-					}
-					// SAFETY: the descriptor uses retained UI-thread handles and fixed tooltip text.
-					unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() }
-				},
+				self.state.light_taskbar.get(),
+				|presentation| self.state.apply_presentation(presentation),
 			);
 		}
+
+		/// Windows reads `SystemUsesLightTheme` directly and updates on `WM_SETTINGCHANGE`.
+		pub fn set_light_background(&self, _light: bool) {}
 
 		pub fn set_menu(&self, menu: &super::Menu<'_>) {
 			if !self.state.menu_state.borrow().matches(menu) {
@@ -459,10 +542,53 @@ mod native {
 	}
 
 	impl State {
+		fn apply_presentation(&self, presentation: Presentation) -> bool {
+			let hicon = self.icons.get(presentation).unwrap_or(self.icon.hIcon);
+			let mut data = NOTIFYICONDATAW {
+				cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+				hWnd: self.icon.hWnd,
+				uID: self.icon.uID,
+				uFlags: NIF_ICON | NIF_TIP | NIF_SHOWTIP,
+				hIcon: hicon,
+				Anonymous: NOTIFYICONDATAW_0 {
+					uVersion: NOTIFYICON_VERSION_4,
+				},
+				..Default::default()
+			};
+			let tip = voice_state_tip(presentation.voice);
+			for (slot, unit) in data.szTip.iter_mut().zip(tip.encode_utf16()) {
+				*slot = unit;
+			}
+			// SAFETY: the descriptor uses retained UI-thread handles and fixed tooltip text.
+			unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() }
+		}
+		fn refresh_taskbar_theme(&self) {
+			let light_taskbar = system_uses_light_theme();
+			self.light_taskbar.set(light_taskbar);
+			if !self.present.get() {
+				return;
+			}
+			let state = self.current_voice_state.get();
+			super::update_presentation(
+				&self.current_voice_state,
+				&self.applied_presentation,
+				state,
+				light_taskbar,
+				|presentation| self.apply_presentation(presentation),
+			);
+			if self.applied_presentation.get()
+				!= Some(Presentation::effective(state, light_taskbar))
+			{
+				(self.wake)();
+			}
+		}
 		fn add_icon(&self) -> bool {
 			let mut icon_data = self.icon;
 			let state = self.current_voice_state.get();
-			if let Some(hicon) = self.voice_icons[state as usize] {
+			let light_taskbar = system_uses_light_theme();
+			self.light_taskbar.set(light_taskbar);
+			let presentation = Presentation::effective(state, light_taskbar);
+			if let Some(hicon) = self.icons.get(presentation) {
 				icon_data.hIcon = hicon;
 			}
 			icon_data.szTip = [0; 128];
@@ -484,11 +610,11 @@ mod native {
 				}
 			}
 			self.present.set(true);
-			self.applied_voice_state.set(Some(state));
+			self.applied_presentation.set(Some(presentation));
 			true
 		}
 		fn remove_icon(&self) {
-			self.applied_voice_state.set(None);
+			self.applied_presentation.set(None);
 			if self.present.replace(false) {
 				// SAFETY: hwnd/uID identify only this application's owned notification icon.
 				let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &self.icon) };
@@ -644,16 +770,64 @@ mod native {
 		fn drop(&mut self) {
 			// SAFETY: this state owns the menu; callback Rc copies keep it alive during nested menus.
 			let _ = unsafe { DestroyMenu(self.menu) };
-			for hicon in self.voice_icons.into_iter().flatten() {
+			for hicon in self.icons.iter() {
 				let _ = unsafe { DestroyIcon(hicon) };
 			}
 		}
 	}
 
-	fn create_voice_icons() -> [Option<HICON>; 4] {
+	fn system_uses_light_theme() -> bool {
+		let mut value: u32 = 0;
+		let mut bytes = std::mem::size_of::<u32>() as u32;
+		// SAFETY: static NUL-terminated wide key/value names and a 4-byte stack buffer matching `bytes`.
+		let status = unsafe {
+			RegGetValueW(
+				HKEY_CURRENT_USER,
+				PERSONALIZE,
+				SYSTEM_USES_LIGHT_THEME,
+				RRF_RT_REG_DWORD,
+				None,
+				Some((&mut value as *mut u32).cast()),
+				Some(&mut bytes),
+			)
+		};
+		let dword = (status == ERROR_SUCCESS && bytes == std::mem::size_of::<u32>() as u32)
+			.then_some(value);
+		super::light_taskbar_from_registry_value(dword)
+	}
+
+	/// Inspects `WM_SETTINGCHANGE`'s `lparam` up to the length of `"ImmersiveColorSet"` + 1
+	/// without reading past a NUL terminator or allocating.
+	unsafe fn is_immersive_color_change(lparam: LPARAM) -> bool {
+		if lparam.0 == 0 {
+			return false;
+		}
+		let ptr = lparam.0 as *const u16;
+		let mut units = [0u16; 18];
+		let mut len = 0;
+		while len < units.len() {
+			// SAFETY: `WM_SETTINGCHANGE` delivers a NUL-terminated UTF-16 string in `lparam`;
+			// reading stops at the first NUL or after 18 units (longer than the target).
+			let unit = unsafe { ptr.add(len).read_unaligned() };
+			if unit == 0 {
+				break;
+			}
+			units[len] = unit;
+			len += 1;
+		}
+		super::matches_immersive_color_set(&units[..len])
+	}
+
+	fn create_voice_icons() -> Icons {
 		let Ok(atlas_image) = image::load_from_memory_with_format(ATLAS, image::ImageFormat::Png)
 		else {
-			return [None, None, None, None];
+			return Icons {
+				unmuted_dark_taskbar: None,
+				unmuted_light_taskbar: None,
+				speaking: None,
+				muted: None,
+				deafened: None,
+			};
 		};
 		let atlas = atlas_image.into_rgba8();
 
@@ -724,12 +898,13 @@ mod native {
 				unsafe { create_hicon_from_bgra(ICON_SIZE as u32, ICON_SIZE as u32, &bgra) }
 			};
 
-		[
-			extract(58, [215, 218, 224]),
-			extract_gradient(58, [100, 165, 255], [120, 50, 230]),
-			extract(4, [242, 63, 67]),
-			extract(6, [242, 63, 67]),
-		]
+		Icons {
+			unmuted_dark_taskbar: extract(58, UNMUTED_DARK_TASKBAR),
+			unmuted_light_taskbar: extract(58, DARK_MARK_RGB),
+			speaking: extract_gradient(58, [100, 165, 255], [120, 50, 230]),
+			muted: extract(4, [242, 63, 67]),
+			deafened: extract(6, [242, 63, 67]),
+		}
 	}
 
 	unsafe fn create_hicon_from_bgra(width: u32, height: u32, bgra: &[u8]) -> Option<HICON> {
@@ -836,6 +1011,13 @@ mod native {
 				state.emit(Event::Unavailable);
 			}
 		}
+		if state.enabled.get()
+			&& (message == WM_THEMECHANGED
+				// SAFETY: `WM_SETTINGCHANGE` delivers either null or a NUL-terminated UTF-16 string.
+				|| (message == WM_SETTINGCHANGE && unsafe { is_immersive_color_change(lparam) }))
+		{
+			state.refresh_taskbar_theme();
+		}
 		if message == WM_NCDESTROY {
 			let hooked = state.hooked.replace(false);
 			state.remove_icon();
@@ -880,8 +1062,47 @@ mod native {
 			let hwnd = tray.state.icon.hWnd;
 			let icon = tray.state.icon;
 			assert!(Tray::new(window.clone(), || {}).is_err());
+			assert!(tray.state.icons.unmuted_dark_taskbar.is_some());
+			assert!(tray.state.icons.unmuted_light_taskbar.is_some());
+			assert_ne!(
+				tray.state.icons.unmuted_dark_taskbar,
+				tray.state.icons.unmuted_light_taskbar
+			);
 			// SAFETY: every API here targets only this test-owned synthetic window/menu/icon.
 			unsafe {
+				let actual_light = system_uses_light_theme();
+				let stale =
+					Presentation::effective(super::super::VoiceState::Unmuted, !actual_light);
+				let env: Vec<u16> = "Environment\0".encode_utf16().collect();
+				let color_set: Vec<u16> = "ImmersiveColorSet\0".encode_utf16().collect();
+				assert!(!is_immersive_color_change(LPARAM(0)));
+				assert!(!is_immersive_color_change(LPARAM(env.as_ptr() as isize)));
+				assert!(is_immersive_color_change(LPARAM(
+					color_set.as_ptr() as isize
+				)));
+				tray.state.applied_presentation.set(Some(stale));
+				let _ = SendMessageW(
+					hwnd,
+					WM_SETTINGCHANGE,
+					None,
+					Some(LPARAM(color_set.as_ptr() as isize)),
+				);
+				assert_eq!(
+					tray.state.applied_presentation.get(),
+					Some(Presentation::effective(
+						super::super::VoiceState::Unmuted,
+						actual_light,
+					))
+				);
+				tray.state.applied_presentation.set(Some(stale));
+				let _ = SendMessageW(hwnd, WM_THEMECHANGED, None, None);
+				assert_eq!(
+					tray.state.applied_presentation.get(),
+					Some(Presentation::effective(
+						super::super::VoiceState::Unmuted,
+						actual_light,
+					))
+				);
 				let _ = ShowWindow(hwnd, SW_MINIMIZE);
 				assert!(IsWindowVisible(hwnd).as_bool());
 				assert!(IsIconic(hwnd).as_bool());
@@ -981,30 +1202,36 @@ mod native {
 mod tests {
 	#[test]
 	fn failed_voice_icon_updates_retry_without_losing_the_desired_state() {
-		use super::{VoiceState, update_voice_state};
+		use super::{Presentation, VoiceState, update_presentation};
 		use std::cell::Cell;
 		let desired = Cell::new(VoiceState::Unmuted);
-		let applied = Cell::new(Some(VoiceState::Unmuted));
+		let applied = Cell::new(Some(Presentation::effective(VoiceState::Unmuted, false)));
 		let attempts = Cell::new(0);
 		let update = |success| {
-			update_voice_state(&desired, &applied, VoiceState::Muted, |_| {
+			update_presentation(&desired, &applied, VoiceState::Muted, false, |_| {
 				attempts.set(attempts.get() + 1);
 				success
 			});
 		};
 		update(false);
 		assert_eq!(desired.get(), VoiceState::Muted);
-		assert_eq!(applied.get(), Some(VoiceState::Unmuted));
+		assert_eq!(
+			applied.get(),
+			Some(Presentation::effective(VoiceState::Unmuted, false))
+		);
 		update(true);
 		update(true);
 		assert_eq!(attempts.get(), 2);
-		assert_eq!(applied.get(), Some(VoiceState::Muted));
+		assert_eq!(
+			applied.get(),
+			Some(Presentation::effective(VoiceState::Muted, false))
+		);
 		applied.set(None); // Explorer lost the registration.
 		update(true);
 		assert_eq!(attempts.get(), 3);
 		for state in [VoiceState::Speaking, VoiceState::Deafened] {
-			update_voice_state(&desired, &applied, state, |_| true);
-			assert_eq!(applied.get(), Some(state));
+			update_presentation(&desired, &applied, state, false, |_| true);
+			assert_eq!(applied.get(), Some(Presentation::effective(state, false)));
 		}
 	}
 
@@ -1021,5 +1248,99 @@ mod tests {
 		assert_eq!(events.take(), Some(Event::Unavailable));
 		assert_eq!(events.take(), Some(Event::Show));
 		assert_eq!(events.take(), None);
+	}
+
+	#[test]
+	fn taskbar_theme_change_updates_only_unmuted_and_retries_on_failure() {
+		use std::cell::Cell;
+		let desired = Cell::new(VoiceState::Unmuted);
+		let applied = Cell::new(Some(Presentation::effective(VoiceState::Unmuted, false)));
+		let attempts = Cell::new(0);
+		let last = Cell::new(None);
+		let apply = |state, light_taskbar, success| {
+			update_presentation(&desired, &applied, state, light_taskbar, |target| {
+				attempts.set(attempts.get() + 1);
+				last.set(Some(target));
+				success
+			});
+		};
+
+		// Rejected update on light taskbar must retry on the next tick.
+		apply(VoiceState::Unmuted, true, false);
+		assert_eq!(attempts.get(), 1);
+		assert_eq!(
+			applied.get(),
+			Some(Presentation {
+				voice: VoiceState::Unmuted,
+				light_taskbar: false,
+			})
+		);
+		apply(VoiceState::Unmuted, true, true);
+		apply(VoiceState::Unmuted, true, true);
+		assert_eq!(attempts.get(), 2);
+		let unmuted_light = Presentation {
+			voice: VoiceState::Unmuted,
+			light_taskbar: true,
+		};
+		assert_eq!(last.get(), Some(unmuted_light));
+		assert_eq!(applied.get(), Some(unmuted_light));
+
+		// Colored voice-state icons stay identical across taskbar theme flips.
+		for state in [
+			VoiceState::Speaking,
+			VoiceState::Muted,
+			VoiceState::Deafened,
+		] {
+			apply(state, false, true);
+			let before = attempts.get();
+			apply(state, true, true);
+			assert_eq!(
+				attempts.get(),
+				before,
+				"{state:?} must not redraw on taskbar flip"
+			);
+		}
+
+		// Leaving a voice override while on a light taskbar selects the dark mark.
+		apply(VoiceState::Unmuted, true, true);
+		assert_eq!(last.get(), Some(unmuted_light));
+		assert_eq!(applied.get(), Some(unmuted_light));
+	}
+
+	#[test]
+	fn windows_registry_dword_maps_to_light_taskbar() {
+		assert!(light_taskbar_from_registry_value(Some(1)));
+		assert!(light_taskbar_from_registry_value(Some(2)));
+		assert!(!light_taskbar_from_registry_value(Some(0)));
+		assert!(!light_taskbar_from_registry_value(None));
+	}
+
+	#[test]
+	fn immersive_color_set_matches_case_insensitively_only_exact_name() {
+		let utf16 = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
+		assert!(matches_immersive_color_set(&utf16("ImmersiveColorSet")));
+		assert!(matches_immersive_color_set(&utf16("immersivecolorset")));
+		assert!(!matches_immersive_color_set(&[]));
+		assert!(!matches_immersive_color_set(&utf16("Environment")));
+		assert!(!matches_immersive_color_set(&utf16(
+			"ImmersiveColorSetExtra"
+		)));
+		assert!(!matches_immersive_color_set(&utf16(
+			"ImmersiveColorSe\u{0174}"
+		)));
+	}
+
+	#[test]
+	fn linux_pixmap_switches_between_white_and_dark_preserving_alpha() {
+		let alpha = [0, 128, 255];
+		assert_eq!(
+			tint_argb_pixmap(&alpha, false),
+			[0, 255, 255, 255, 128, 255, 255, 255, 255, 255, 255, 255]
+		);
+		let [r, g, b] = DARK_MARK_RGB;
+		assert_eq!(
+			tint_argb_pixmap(&alpha, true),
+			[0, r, g, b, 128, r, g, b, 255, r, g, b]
+		);
 	}
 }

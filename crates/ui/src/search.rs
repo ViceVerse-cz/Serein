@@ -5,7 +5,9 @@ use model::Id;
 
 /// Width of the results pane when the window is wide enough to keep the timeline readable.
 pub const PANE_WIDTH: f32 = 420.0;
-const FILTER_WIDTH: f32 = 444.0;
+/// Header search width in both its pill and active states.
+pub const SEARCH_WIDTH: f32 = 180.0;
+const FILTER_WIDTH: f32 = 444.0 * 0.9;
 #[path = "search_date_picker.rs"]
 mod date_picker;
 #[path = "search_filters.rs"]
@@ -51,6 +53,37 @@ pub struct SearchUi {
 		String,
 		crate::extensions_ui::MessageTarget,
 	)>,
+}
+
+fn scope_name(state: &State) -> Option<String> {
+	let channel = state.selected.and_then(|id| state.channel(id))?;
+	if let Some(guild) = channel.guild {
+		return state
+			.guild(guild)
+			.map(|entry| entry.name.clone())
+			.or_else(|| Some(state.conversation_name(channel).to_owned()));
+	}
+	// DMs keep the other person's name. Groups keep their name as stored: an
+	// explicit name, or the generated joined recipient names for an unnamed group
+	// (`ChannelDto::into_model`). The search fields truncate long names to fit.
+	Some(match channel.kind {
+		// A cleared rename leaves an empty name; fall back to the joined recipients.
+		3 if channel.name.trim().is_empty() && !channel.recipients.is_empty() => channel
+			.recipients
+			.iter()
+			.map(|user| state.user_display_name(user))
+			.collect::<Vec<_>>()
+			.join(", "),
+		_ => state.conversation_name(channel).to_owned(),
+	})
+}
+
+pub(crate) fn scope_hint(state: &State) -> String {
+	// Servers are searched as a whole, like Discord; `in:` narrows to channels.
+	scope_name(state).map_or_else(
+		|| crate::i18n::translate("search-header-input-search"),
+		|name| crate::i18n::translate_args("search-header-input-search-in", &[("name", &name)]),
+	)
 }
 
 impl SearchUi {
@@ -215,23 +248,7 @@ impl SearchUi {
 		let colors = design::palette(ui);
 		let allowed = state.can_search();
 		let mut submit = false;
-		// Servers are searched as a whole, like Discord; `in:` narrows to channels.
-		let scope = state
-			.selected
-			.and_then(|id| state.channel(id))
-			.map(|channel| {
-				channel
-					.guild
-					.and_then(|guild| state.guilds.iter().find(|entry| entry.id == guild))
-					.map_or_else(
-						|| state.conversation_name(channel).to_owned(),
-						|guild| guild.name.clone(),
-					)
-			});
-		let hint = scope.map_or_else(
-			|| crate::i18n::translate("search-header-input-search"),
-			|name| crate::i18n::translate_args("search-header-input-search-in", &[("name", &name)]),
-		);
+		let hint = scope_hint(state);
 		let frame = egui::Frame::new()
 			.fill(colors.base)
 			.corner_radius(6)
@@ -242,15 +259,29 @@ impl SearchUi {
 				ui.horizontal_centered(|ui| {
 					ui.spacing_mut().item_spacing.x = 6.0;
 					let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, width: f32| {
-						let job = filters::highlight(ui, text.as_str(), width);
+						let mut job = filters::highlight(ui, text.as_str(), width);
+						for section in &mut job.sections {
+							section.format.font_id = egui::FontId::proportional(13.0);
+						}
 						ui.fonts_mut(|fonts| fonts.layout_job(job))
 					};
+					// Elide the hint against this frame's actual field width, so a
+					// long scope name shrinks to fit a clamped bar and uses a wide
+					// one in full, with no fixed character cap.
+					let hint_max_width = (ui.available_width() - 28.0).max(1.0);
+					let mut hint_job = egui::text::LayoutJob::simple_singleline(
+						hint,
+						egui::FontId::proportional(13.0),
+						colors.muted,
+					);
+					hint_job.wrap = egui::text::TextWrapping::truncate_at_width(hint_max_width);
+					let hint = egui::WidgetText::from(ui.painter().layout_job(hint_job));
 					let output = egui::TextEdit::singleline(&mut self.query)
 						.align(egui::Align2::LEFT_CENTER)
 						.id_salt("conversation-search-query")
 						.char_limit(256)
 						.frame(egui::Frame::NONE)
-						.hint_text(RichText::new(hint).color(colors.muted))
+						.hint_text(hint)
 						.layouter(&mut layouter)
 						.desired_width((ui.available_width() - 28.0).max(30.0))
 						.show(ui);
@@ -486,6 +517,7 @@ impl SearchUi {
 								} else {
 									filters::matching_users(&users, &typed)
 										.into_iter()
+										.take(100)
 										.map(|user| (filters::user_label(user), user.id))
 										.collect()
 								};
@@ -1688,6 +1720,12 @@ impl SearchUi {
 			|message| crate::i18n::message_text(message).into_owned(),
 		);
 		let readable = text != model::PREVIEW_LIMIT_NOTICE;
+		// The selection Copy is offered only for a selection made in this result's text.
+		let copy_selection = crate::select::menu_copy(
+			&response.ctx,
+			popup.get_id(),
+			readable && crate::select::has_selection_in(&response.ctx, response.rect),
+		);
 		popup.show(|ui| {
 			ui.set_min_width(160.0);
 			let actions = if readable {
@@ -1701,9 +1739,7 @@ impl SearchUi {
 				&actions,
 				extensions::Placement::Top,
 			));
-			// The selection Copy is offered only for a selection made in this result's text.
-			if readable
-				&& crate::select::has_selection_in(ui.ctx(), response.rect)
+			if copy_selection
 				&& ui
 					.button(crate::i18n::translate("timeline-message-actions-copy"))
 					.clicked()
@@ -2000,7 +2036,10 @@ impl SearchUi {
 												state,
 												crate::design::MessageCardSurface::Opaque,
 												false,
-											) {
+												None,
+											)
+											.0
+										{
 											media.download.gif_favorite_request = Some(gif);
 										}
 									}
@@ -2604,6 +2643,7 @@ mod tests {
 					message_count: None,
 					icon: None,
 					last_message: None,
+					owner: None,
 				}],
 				..State::default()
 			};
@@ -2956,6 +2996,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: None,
+				owner: None,
 			});
 			let ctx = egui::Context::default();
 			let mut view = SearchUi {
@@ -3035,6 +3076,7 @@ mod tests {
 			message_count: None,
 			icon: None,
 			last_message: None,
+			owner: None,
 		};
 		let user = model::User {
 			kind: model::AccountKind::Human,
@@ -3117,5 +3159,81 @@ mod tests {
 			"a changed search excerpt without the source must restore its action: {text}"
 		);
 		assert_eq!(view.channel_reference_load, Some(Id(99)));
+	}
+
+	#[test]
+	fn scope_hint_names_server_dm_and_group() {
+		// Drops Fluent's bidi isolation marks around the inserted scope name.
+		fn plain(text: String) -> String {
+			text.replace(['\u{2068}', '\u{2069}'], "")
+		}
+		let mut state = test_support::demo_state();
+		// Guild channel -> "Search <server>".
+		state.selected = state
+			.channels
+			.iter()
+			.find(|entry| entry.guild.is_some() && entry.supports_text())
+			.map(|entry| entry.id);
+		assert_eq!(plain(scope_hint(&state)), "Search Synthetic workspace");
+		// 1:1 DM -> the other person's display name (recipient snapshot as stored).
+		let dm = state
+			.channels
+			.iter()
+			.find(|entry| entry.guild.is_none() && entry.kind == 1 && entry.recipients.len() == 1)
+			.unwrap()
+			.clone();
+		state.selected = Some(dm.id);
+		assert_eq!(
+			plain(scope_hint(&state)),
+			format!("Search {}", state.user_display_name(&dm.recipients[0]))
+		);
+		// Named group DM -> its own name.
+		let group = state
+			.channels
+			.iter()
+			.find(|entry| entry.kind == 3)
+			.unwrap()
+			.clone();
+		state.selected = Some(group.id);
+		assert_eq!(plain(scope_hint(&state)), format!("Search {}", group.name));
+		// Unnamed group DM -> the generated joined recipient names.
+		let mut unnamed = group.clone();
+		unnamed.name = unnamed
+			.recipients
+			.iter()
+			.map(|user| user.name.clone())
+			.collect::<Vec<_>>()
+			.join(", ");
+		if let Some(entry) = state
+			.channels
+			.iter_mut()
+			.find(|entry| entry.id == unnamed.id)
+		{
+			*entry = unnamed.clone();
+		}
+		assert_eq!(
+			plain(scope_hint(&state)),
+			format!("Search {}", unnamed.name)
+		);
+		// A cleared rename leaves an empty name; fall back to the joined recipients.
+		if let Some(entry) = state
+			.channels
+			.iter_mut()
+			.find(|entry| entry.id == unnamed.id)
+		{
+			entry.name.clear();
+		}
+		assert_eq!(
+			plain(scope_hint(&state)),
+			format!(
+				"Search {}",
+				unnamed
+					.recipients
+					.iter()
+					.map(|user| state.user_display_name(user))
+					.collect::<Vec<_>>()
+					.join(", ")
+			)
+		);
 	}
 }
