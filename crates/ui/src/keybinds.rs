@@ -413,6 +413,14 @@ fn section(
 	});
 }
 
+/// The user-facing name of an action, translated where the catalog has an entry.
+fn action_label(action: KeybindAction) -> String {
+	match action {
+		KeybindAction::LeaveVoice => crate::i18n::translate("keybinds-action-leave-voice"),
+		_ => action.label().to_owned(),
+	}
+}
+
 fn row(
 	ui: &mut egui::Ui,
 	action: KeybindAction,
@@ -430,7 +438,7 @@ fn row(
 			egui::vec2((ui.available_width() - 210.0).max(0.0), 46.0),
 			egui::Layout::left_to_right(egui::Align::Center),
 			|ui| {
-				ui.label(action.label());
+				ui.label(action_label(action));
 				if action.is_global() && bindings.global_enabled {
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
@@ -573,13 +581,13 @@ fn custom_row(
 			|ui| {
 				crate::design::Select::from_id_salt(("keybind-custom-action", index))
 					.width((ui.available_width() - 12.0).clamp(80.0, 210.0))
-					.selected_text(action.label())
+					.selected_text(action_label(action))
 					.show_ui(ui, |ui| {
 						for candidate in KeybindAction::ALL {
 							ui.selectable_value(
 								&mut bindings.custom[index].action,
 								candidate,
-								candidate.label(),
+								action_label(candidate),
 							);
 						}
 					});

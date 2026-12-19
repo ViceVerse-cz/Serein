@@ -1645,6 +1645,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = 自訂綁定
 # Context: row
 keybinds-row-global = 全域
+keybinds-action-leave-voice = 離開語音頻道
 keybinds-side-modifier-needs-global = 請開啟「啟用全域快捷鍵」才能使用這個按鍵。
 # Context: row
 keybinds-row-reset = 重設

@@ -1573,6 +1573,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = カスタムショートカット
 # Context: row
 keybinds-row-global = グローバル
+keybinds-action-leave-voice = ボイスチャンネルを退出
 # Context: row
 keybinds-row-reset = リセット
 # Context: show_voice

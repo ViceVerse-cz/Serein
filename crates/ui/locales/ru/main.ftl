@@ -1663,6 +1663,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Свои сочетания
 # Context: row
 keybinds-row-global = ГЛОБАЛЬНОЕ
+keybinds-action-leave-voice = Покинуть голосовой канал
 keybinds-side-modifier-needs-global = Чтобы использовать эту клавишу, включите «Включить глобальные сочетания клавиш».
 # Context: row
 keybinds-row-reset = Сбросить

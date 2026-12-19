@@ -1638,6 +1638,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Eigene Tastenkürzel
 # Context: row
 keybinds-row-global = GLOBAL
+keybinds-action-leave-voice = Sprachkanal verlassen
 keybinds-side-modifier-needs-global = Aktivieren Sie „Globale Tastenkombinationen aktivieren“, um diese Taste zu verwenden.
 # Context: row
 keybinds-row-reset = Zurücksetzen

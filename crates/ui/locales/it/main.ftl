@@ -1638,6 +1638,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Scorciatoie personalizzate
 # Context: row
 keybinds-row-global = GLOBALE
+keybinds-action-leave-voice = Esci dal canale vocale
 keybinds-side-modifier-needs-global = Attiva Abilita le combinazioni di tasti globali per usare questo tasto.
 # Context: row
 keybinds-row-reset = Reset
