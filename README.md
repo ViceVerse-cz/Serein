@@ -61,6 +61,7 @@ Homebrew:
 
 ```sh
 brew tap ViceVerse-cz/serein
+brew trust viceverse-cz/serein   # required on Homebrew 7.0+
 brew install --cask serein
 ```
 
