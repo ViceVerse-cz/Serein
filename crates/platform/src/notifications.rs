@@ -1,6 +1,6 @@
 //! Device-preference-controlled OS alerts. Message previews are bounded before reaching this worker.
 use std::sync::{
-	Arc,
+	Arc, Mutex,
 	atomic::{AtomicU64, Ordering},
 	mpsc::{self, Receiver, SyncSender},
 };
@@ -25,11 +25,23 @@ struct Activation {
 	channel: Option<model::Id>,
 	wake: Arc<dyn Fn() + Send + Sync>,
 	restore: Restore,
+	/// Shared with `Notifications`; the lifecycle lock keeps the generation check and the
+	/// restore in one step so a dismissal cannot land between them.
+	current: Arc<AtomicU64>,
+	lifecycle: Arc<Mutex<()>>,
 }
 impl Activation {
 	/// `token` is the compositor activation token attached to the click, when the desktop
 	/// provides one. Generic alerts have no channel but still restore the window.
 	fn clicked(&self, token: Option<&str>) {
+		let _lifecycle = self
+			.lifecycle
+			.lock()
+			.unwrap_or_else(|error| error.into_inner());
+		let current = self.current.load(Ordering::Acquire);
+		if current != self.generation || current & 1 == 0 {
+			return;
+		}
 		if self.send.try_send((self.generation, self.channel)).is_ok() {
 			(self.restore)(token);
 			(self.wake)();
@@ -102,6 +114,7 @@ pub struct Notifications {
 	send: Option<SyncSender<Command>>,
 	generation: Arc<AtomicU64>,
 	status: Arc<AtomicU64>,
+	lifecycle: Arc<Mutex<()>>,
 	wake: Arc<dyn Fn() + Send + Sync>,
 	restore: Restore,
 }
@@ -121,6 +134,7 @@ impl Notifications {
 			send: None,
 			generation: Arc::new(AtomicU64::new(0)),
 			status: Arc::new(AtomicU64::new(0)),
+			lifecycle: Arc::new(Mutex::new(())),
 			wake: Arc::new(wake),
 			restore: Arc::new(restore),
 		}
@@ -131,28 +145,40 @@ impl Notifications {
 		if (self.generation.load(Ordering::Acquire) & 1 != 0) == enabled {
 			return;
 		}
-		let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
-		self.status.store(
-			encoded(
-				generation,
-				if enabled {
-					Status::Enabling
-				} else {
-					Status::Disabled
-				},
-			),
-			Ordering::Release,
-		);
+		let generation = {
+			let _lifecycle = self
+				.lifecycle
+				.lock()
+				.unwrap_or_else(|error| error.into_inner());
+			let generation = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
+			self.status.store(
+				encoded(
+					generation,
+					if enabled {
+						Status::Enabling
+					} else {
+						Status::Disabled
+					},
+				),
+				Ordering::Release,
+			);
+			generation
+		};
 		if enabled && self.send.is_none() {
 			let (send, receive) = mpsc::sync_channel(QUEUE_ITEMS);
 			let current = Arc::clone(&self.generation);
 			let status = Arc::clone(&self.status);
+			let lifecycle = Arc::clone(&self.lifecycle);
 			let wake = Arc::clone(&self.wake);
 			let restore = Arc::clone(&self.restore);
 			let activated = self.activation_send.clone();
 			if std::thread::Builder::new()
 				.name("serein-notifications".into())
-				.spawn(move || worker(receive, current, status, wake, restore, activated))
+				.spawn(move || {
+					worker(
+						receive, current, status, wake, restore, activated, lifecycle,
+					)
+				})
 				.is_err()
 			{
 				self.status
@@ -179,13 +205,20 @@ impl Notifications {
 	/// Invalidate pending/outstanding alerts after read, mute, DND or connection changes.
 	/// Retains the session opt-in and does not request OS authorization again.
 	pub fn dismiss(&mut self) {
-		let result = match self.status() {
-			Status::QueueFull => Status::Ready,
-			result => result,
+		let generation = {
+			let _lifecycle = self
+				.lifecycle
+				.lock()
+				.unwrap_or_else(|error| error.into_inner());
+			let result = match self.status() {
+				Status::QueueFull => Status::Ready,
+				result => result,
+			};
+			let generation = self.generation.fetch_add(2, Ordering::AcqRel) + 2;
+			self.status
+				.store(encoded(generation, result), Ordering::Release);
+			generation
 		};
-		let generation = self.generation.fetch_add(2, Ordering::AcqRel) + 2;
-		self.status
-			.store(encoded(generation, result), Ordering::Release);
 		if let Some(send) = &self.send {
 			let _ = send.try_send(Command {
 				generation,
@@ -313,6 +346,7 @@ fn worker(
 	wake: Arc<dyn Fn() + Send + Sync>,
 	restore: Restore,
 	activated: SyncSender<(u64, Option<model::Id>)>,
+	lifecycle: Arc<Mutex<()>>,
 ) {
 	let mut generation = 0;
 	let mut outcome = Status::Disabled;
@@ -376,6 +410,8 @@ fn worker(
 			channel: command.channel,
 			wake: Arc::clone(&wake),
 			restore: Arc::clone(&restore),
+			current: Arc::clone(&current),
+			lifecycle: Arc::clone(&lifecycle),
 		};
 		outcome = match show(command.alert.as_ref().expect("checked above"), activation) {
 			Ok(handle) => {
@@ -751,6 +787,8 @@ pub fn debug_activation_check(channel: model::Id) -> model::Id {
 		channel: Some(channel),
 		wake: Arc::clone(&notifications.wake),
 		restore: Arc::clone(&notifications.restore),
+		current: Arc::clone(&notifications.generation),
+		lifecycle: Arc::clone(&notifications.lifecycle),
 	};
 	click.clicked(Some("debug-token"));
 	let selected = notifications
@@ -1022,5 +1060,102 @@ mod tests {
 			));
 			assert!(receive.try_recv().is_err());
 		}
+	}
+
+	/// A dismissed or cleared generation must not enqueue a restore, even for a click that
+	/// was already delivered to the app.
+	#[test]
+	fn dismissed_or_cleared_click_does_not_restore() {
+		use std::sync::atomic::AtomicUsize;
+
+		let restored = Arc::new(AtomicUsize::new(0));
+		let recorded = Arc::clone(&restored);
+		let mut notifications = Notifications::new(
+			|| {},
+			move |_| {
+				recorded.fetch_add(1, Ordering::AcqRel);
+			},
+		);
+		notifications.generation.store(1, Ordering::Release);
+		let click = Activation {
+			send: notifications.activation_send.clone(),
+			generation: 1,
+			channel: Some(model::Id(3)),
+			wake: Arc::clone(&notifications.wake),
+			restore: Arc::clone(&notifications.restore),
+			current: Arc::clone(&notifications.generation),
+			lifecycle: Arc::clone(&notifications.lifecycle),
+		};
+
+		// dismiss() adds two, keeping the enabled parity but invalidating the click.
+		notifications.dismiss();
+		click.clicked(Some("token"));
+		assert_eq!(restored.load(Ordering::Acquire), 0);
+		assert_eq!(notifications.take_activation(), None);
+
+		// A click for the new generation is valid until clear() disables notifications.
+		let next = Activation {
+			generation: 3,
+			..click.clone()
+		};
+		next.clicked(None);
+		assert_eq!(restored.load(Ordering::Acquire), 1);
+		assert_eq!(notifications.take_activation(), Some(Some(model::Id(3))));
+		notifications.clear();
+		next.clicked(None);
+		assert_eq!(restored.load(Ordering::Acquire), 1);
+
+		// A disabled generation is invalid even when the click matches it exactly.
+		Activation {
+			generation: 4,
+			..click
+		}
+		.clicked(None);
+		assert_eq!(restored.load(Ordering::Acquire), 1);
+	}
+
+	/// Dismissal must not slip between the generation check and the restore.
+	#[test]
+	fn click_holds_the_lifecycle_lock_across_restore() {
+		use std::{sync::atomic::AtomicUsize, time::Duration};
+
+		let current = Arc::new(AtomicU64::new(1));
+		let lifecycle = Arc::new(Mutex::new(()));
+		let (send, receive) = mpsc::sync_channel(QUEUE_ITEMS);
+		let restored = Arc::new(AtomicUsize::new(0));
+		let (entered, entered_receive) = mpsc::channel();
+		let release = Arc::new(std::sync::Barrier::new(2));
+		let activation = Activation {
+			send,
+			generation: 1,
+			channel: Some(model::Id(3)),
+			wake: Arc::new(|| {}),
+			restore: {
+				let restored = Arc::clone(&restored);
+				let release = Arc::clone(&release);
+				Arc::new(move |_| {
+					restored.fetch_add(1, Ordering::AcqRel);
+					let _ = entered.send(());
+					release.wait();
+				})
+			},
+			current: Arc::clone(&current),
+			lifecycle: Arc::clone(&lifecycle),
+		};
+		let click = std::thread::spawn({
+			let activation = activation.clone();
+			move || activation.clicked(Some("token"))
+		});
+		entered_receive
+			.recv_timeout(Duration::from_secs(2))
+			.expect("restore started");
+		assert!(
+			lifecycle.try_lock().is_err(),
+			"dismissal must wait for an in-flight restore"
+		);
+		release.wait();
+		click.join().expect("click thread");
+		assert_eq!(restored.load(Ordering::Acquire), 1);
+		assert_eq!(receive.try_recv(), Ok((1, Some(model::Id(3)))));
 	}
 }
