@@ -123,20 +123,23 @@ impl State {
 		}
 	}
 	pub fn show(&mut self, ctx: &egui::Context) {
-		self.show_with(ctx, std::sync::Arc::new(|| true));
+		self.show_with(ctx, None);
 	}
 	/// Restores for a notification click. Native commands run on the UI thread; the
 	/// compositor request keeps the click's validity so a dismissal before its worker runs
-	/// still wins.
+	/// still wins. Direct tray and UI restores use [`Self::show`] and stay unconditional.
 	pub fn show_notification(&mut self, ctx: &egui::Context, valid: platform::compositor::Valid) {
-		self.show_with(ctx, valid);
+		self.show_with(ctx, Some(valid));
 	}
-	fn show_with(&mut self, ctx: &egui::Context, valid: platform::compositor::Valid) {
+	fn show_with(&mut self, ctx: &egui::Context, valid: Option<platform::compositor::Valid>) {
 		self.hidden = false;
 		self.tray_minimized = false;
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
-			compositor.show_when(valid);
+			match valid {
+				Some(valid) => compositor.show_when(valid),
+				None => compositor.show(),
+			}
 		}
 		ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
 		ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
