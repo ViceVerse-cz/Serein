@@ -1575,4 +1575,14 @@ mod tests {
 			);
 		}
 	}
+
+	#[test]
+	fn leave_voice_label_follows_the_selected_language() {
+		crate::i18n::set_current(crate::i18n::Language::German);
+		assert_eq!(
+			crate::i18n::translate("keybinds-action-leave-voice"),
+			"Sprachkanal verlassen"
+		);
+		crate::i18n::set_current(crate::i18n::Language::English);
+	}
 }

@@ -47,6 +47,8 @@ pub(super) struct Flags {
 	pub in_call: Arc<AtomicBool>,
 	/// Low bit is capturing; each capture transition increments the generation.
 	pub capture_state: Arc<AtomicU64>,
+	/// Set while a keybind is recorded, so global press edges are discarded at their source.
+	pub capturing: Arc<AtomicBool>,
 }
 
 /// One chord's physical keys, grouped with every other chord of the same action and key so

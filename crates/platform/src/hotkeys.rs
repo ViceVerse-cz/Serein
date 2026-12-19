@@ -8,7 +8,10 @@ use model::{
 };
 #[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{
+	Arc, Mutex, Weak,
+	atomic::{AtomicBool, Ordering},
+};
 
 const READY: &str = "Global voice keybinds are enabled.";
 const DISABLED: &str = "Global keybinds are off. Shortcuts work while Serein is focused.";
@@ -37,6 +40,9 @@ struct NativeState {
 }
 
 struct NativeInput {
+	/// Set while a keybind is being recorded: press edges arriving now are discarded so they
+	/// cannot execute after capture ends, while held keys are still tracked for release.
+	capturing: Arc<AtomicBool>,
 	state: Mutex<NativeState>,
 	wake: Arc<dyn Fn() + Send + Sync>,
 }
@@ -58,6 +64,10 @@ impl NativeInput {
 
 	/// Folds one press or release of key `id` and wakes the host.
 	fn apply(&self, id: u32, action: KeybindAction, pressed: bool) {
+		// A press that arrives while a chord is being recorded belongs to the recorder. The
+		// key is still tracked as held so its release later cannot replay it, but it never
+		// reaches the pending mask where a closed settings page could still execute it.
+		let suppressed = pressed && self.capturing.load(Ordering::Acquire);
 		let mut state = self.state.lock().expect("native hotkey state poisoned");
 		let handled = match (action, pressed) {
 			(KeybindAction::PushToTalk | KeybindAction::PushToMute, _) => {
@@ -67,11 +77,11 @@ impl NativeInput {
 				}
 				true
 			}
-			(KeybindAction::ToggleMute, true) => {
+			(KeybindAction::ToggleMute, true) if !suppressed => {
 				state.pending_actions ^= 1;
 				true
 			}
-			(KeybindAction::ToggleDeafen, true) => {
+			(KeybindAction::ToggleDeafen, true) if !suppressed => {
 				state.pending_actions ^= 2;
 				true
 			}
@@ -82,7 +92,9 @@ impl NativeInput {
 						false
 					} else {
 						state.held.push((id, action));
-						state.pending_actions |= LEAVE_VOICE_BIT;
+						if !suppressed {
+							state.pending_actions |= LEAVE_VOICE_BIT;
+						}
 						true
 					}
 				} else {
@@ -188,7 +200,9 @@ pub struct Hotkeys {
 impl Hotkeys {
 	pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
 		let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
+		let poll_flags = poll::Flags::default();
 		let native = Arc::new(NativeInput {
+			capturing: poll_flags.capturing.clone(),
 			state: Mutex::new(NativeState::default()),
 			wake: wake.clone(),
 		});
@@ -215,7 +229,7 @@ impl Hotkeys {
 			native,
 			status,
 			poller: None,
-			poll_flags: poll::Flags::default(),
+			poll_flags,
 			#[cfg(target_os = "macos")]
 			listen_access: None,
 			#[cfg(target_os = "linux")]
@@ -244,6 +258,9 @@ impl Hotkeys {
 			.focused
 			.store(focused, std::sync::atomic::Ordering::Relaxed);
 		let next_capturing = focused && capturing;
+		self.poll_flags
+			.capturing
+			.store(next_capturing, std::sync::atomic::Ordering::Release);
 		let capture_state = self
 			.poll_flags
 			.capture_state
@@ -318,6 +335,7 @@ impl Hotkeys {
 			let ptt_held = self.portal_ptt_held.clone();
 			let ptm_held = self.portal_ptm_held.clone();
 			let status = self.portal_status.clone();
+			let capturing = self.poll_flags.capturing.clone();
 			let wake = self.wake.clone();
 			self.portal = Some(_runtime.spawn(async move {
 				let no_shortcuts = matches!(
@@ -328,6 +346,7 @@ impl Hotkeys {
 						chords.clone(),
 						(ptt_held.clone(), ptm_held.clone()),
 						status.clone(),
+						capturing,
 						wake.clone(),
 					)
 					.await,
@@ -553,6 +572,7 @@ async fn portal(
 		Arc<std::sync::atomic::AtomicU64>,
 		Arc<std::sync::atomic::AtomicU64>,
 	),
+	capturing: Arc<AtomicBool>,
 	status: Arc<AtomicU8>,
 	wake: Arc<dyn Fn() + Send + Sync>,
 ) -> Result<bool, ashpd::Error> {
@@ -689,6 +709,9 @@ async fn portal(
 				else {
 					continue;
 				};
+				// A press while a chord is recorded belongs to the recorder, but held state is
+				// still tracked so its release cannot replay it after recording ends.
+				let suppressed = capturing.load(Ordering::Acquire);
 				match action {
 					KeybindAction::PushToTalk => {
 						ptt_held.fetch_or(1u64 << *bit, Ordering::Relaxed);
@@ -696,13 +719,13 @@ async fn portal(
 					KeybindAction::PushToMute => {
 						ptm_held.fetch_or(1u64 << *bit, Ordering::Relaxed);
 					}
-					KeybindAction::ToggleMute => {
+					KeybindAction::ToggleMute if !suppressed => {
 						pending.fetch_xor(1, Ordering::Relaxed);
 					}
-					KeybindAction::ToggleDeafen => {
+					KeybindAction::ToggleDeafen if !suppressed => {
 						pending.fetch_xor(2, Ordering::Relaxed);
 					}
-					KeybindAction::LeaveVoice => {
+					KeybindAction::LeaveVoice if !suppressed => {
 						pending.fetch_or(LEAVE_VOICE_BIT, Ordering::Relaxed);
 					}
 					_ => continue,
@@ -1073,6 +1096,7 @@ mod tests {
 	#[test]
 	fn push_to_mute_follows_press_and_release() {
 		let input = NativeInput {
+			capturing: Arc::new(AtomicBool::new(false)),
 			state: Mutex::new(NativeState::default()),
 			wake: Arc::new(|| {}),
 		};
@@ -1094,6 +1118,7 @@ mod tests {
 	#[test]
 	fn each_push_key_releases_without_clearing_the_other() {
 		let input = NativeInput {
+			capturing: Arc::new(AtomicBool::new(false)),
 			state: Mutex::new(NativeState::default()),
 			wake: Arc::new(|| {}),
 		};
@@ -1123,6 +1148,7 @@ mod tests {
 		let woke = Arc::new(AtomicBool::new(false));
 		let wake_flag = woke.clone();
 		let input = NativeInput {
+			capturing: Arc::new(AtomicBool::new(false)),
 			state: Mutex::new(NativeState::default()),
 			wake: Arc::new(move || {
 				wake_flag.store(true, Ordering::Relaxed);
@@ -1140,6 +1166,7 @@ mod tests {
 	#[test]
 	fn leave_voice_repeats_coalesce_and_rearm_on_release() {
 		let input = NativeInput {
+			capturing: Arc::new(AtomicBool::new(false)),
 			state: Mutex::new(NativeState::default()),
 			wake: Arc::new(|| {}),
 		};
@@ -1159,10 +1186,12 @@ mod tests {
 	#[test]
 	fn native_events_reach_each_live_matching_input() {
 		let first = Arc::new(NativeInput {
+			capturing: Arc::new(AtomicBool::new(false)),
 			state: Mutex::new(NativeState::default()),
 			wake: Arc::new(|| {}),
 		});
 		let second = Arc::new(NativeInput {
+			capturing: Arc::new(AtomicBool::new(false)),
 			state: Mutex::new(NativeState::default()),
 			wake: Arc::new(|| {}),
 		});
@@ -1191,5 +1220,38 @@ mod tests {
 			.lock()
 			.expect("native hotkey targets poisoned")
 			.clear();
+	}
+
+	#[test]
+	fn presses_during_capture_are_discarded_but_holds_still_release() {
+		let capturing = Arc::new(AtomicBool::new(false));
+		let input = NativeInput {
+			capturing: capturing.clone(),
+			state: Mutex::new(NativeState::default()),
+			wake: Arc::new(|| {}),
+		};
+		input.register(2, KeybindAction::LeaveVoice);
+		input.register(3, KeybindAction::ToggleMute);
+		capturing.store(true, Ordering::Release);
+		input.handle(GlobalHotKeyEvent {
+			id: 2,
+			state: HotKeyState::Pressed,
+		});
+		input.handle(GlobalHotKeyEvent {
+			id: 3,
+			state: HotKeyState::Pressed,
+		});
+		// Recording ends before the keys are released: nothing captured may fire now.
+		capturing.store(false, Ordering::Release);
+		assert_eq!(input.take_pending(), 0);
+		input.handle(GlobalHotKeyEvent {
+			id: 2,
+			state: HotKeyState::Released,
+		});
+		input.handle(GlobalHotKeyEvent {
+			id: 2,
+			state: HotKeyState::Pressed,
+		});
+		assert_eq!(input.take_pending(), LEAVE_VOICE_BIT);
 	}
 }
