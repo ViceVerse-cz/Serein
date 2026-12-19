@@ -110,6 +110,7 @@ channel-pill-forum = フォーラム
 channel-pill-post = 投稿
 channel-pill-message = メッセージ
 reload-history = 履歴のリロード
+jump-to-first-message = 最初のメッセージへ移動
 in-a-call = 通話中
 members-description = この会話にアクセスできる全員。
 choose-conversation-people = 会話を選択すると、その会話に参加している人が表示されます。
@@ -193,6 +194,8 @@ account-badge-bot-description = ボットアカウント
 account-badge-webhook = ウェブフック
 # Context: name
 account-badge-webhook-description = Webhook 作成者
+owner-badge-server = サーバー所有者
+owner-badge-group-dm = グループDMの所有者
 
 account-badge-verified-bot-description = 認証済みボットアカウント
 
@@ -249,10 +252,30 @@ account-menu-label-4-hours = 4時間
 account-menu-label-don-t-clear = クリアしないでください
 # Context: label
 account-menu-label-today = 今日
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 取り込み中が終了しました
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1時間
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15分間
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24時間
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3日間
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8時間
+# Context: presence_menu
+account-menu-presence-duration-forever = 無期限
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = オフラインで表示されます
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = デスクトップ通知は受信されません
+# Context: presence_menu
+account-menu-presence-until = { $time } まで
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 明日 { $time } まで
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time } まで
 # Context: account_status_row
 account-menu-status-invisible = オンライン状態を隠す
 
@@ -296,7 +319,7 @@ archives-thread-card-started-by = によって開始されました
 # Context: download_button
 attachments-download-button-a-download-is-already-active = ダウンロードはすでにアクティブです
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = このファイルを保存する場所を選択してください · 最大 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = このファイルを保存する場所を選択してください · 最大 1 GiB
 # Context: download_button
 attachments-download-button-download = ダウンロード
 # Context: download_button
@@ -923,6 +946,8 @@ emoji-picker-show-insert-an-emoji = 絵文字を挿入する
 emoji-picker-show-reaction-add-reaction = リアクションを追加
 # Context: show
 emoji-picker-show-send-a-gif = GIFを送信する
+# Context: show
+emoji-picker-show-send-a-sticker = ステッカーを送信する
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 絵文字を選択してください
 # Context: unicode_button_with
@@ -1080,7 +1105,7 @@ forum-archive-footer-older-archived-posts = 古いアーカイブされた投稿
 # Context: archive_footer
 forum-archive-footer-retry = リトライ
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = Add images or files.最大 10 ファイル、合計 500 MB。アカウントの制限が低くなる可能性があります。
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = Add images or files.最大 10 ファイル、合計 1 GB。アカウントの制限が低くなる可能性があります。
 # Context: composer
 forum-composer-add-images-to-this-post = この投稿に画像を追加する
 # Context: composer
@@ -1604,7 +1629,7 @@ lib-ime-updates-text-cancel-edit = 編集をキャンセルする
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 返信をキャンセル
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = ファイルを選択、ドロップ、または貼り付けます (Ctrl/Cmd/Option+V)。最大 10 ファイル、合計 500 MB。アカウントの制限が低くなる可能性があります。送信するとアップロードが開始されます。
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = ファイルを選択、ドロップ、または貼り付けます (Ctrl/Cmd/Option+V)。最大 10 ファイル、合計 1 GB。アカウントの制限が低くなる可能性があります。送信するとアップロードが開始されます。
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 下書きを消去
 # Context: ime_updates_text
@@ -1638,7 +1663,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 元のメッセージは削除されました
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 最大 10 ファイル · 最大 500 MB · アカウント制限が適用されます
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 最大 10 ファイル · 最大 1 GB · アカウント制限が適用されます
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 原文を見る
 # Context: ime_updates_text
@@ -1947,6 +1972,8 @@ post-menu-context-delete-post = 投稿の削除
 post-menu-context-delete-thread = スレッドの削除
 # Context: context
 post-menu-context-edit-post = 投稿の編集
+# Context: context
+post-menu-context-edit-tags = タグの編集
 # Context: context
 post-menu-context-edit-thread = スレッドの編集
 # Context: context
@@ -2267,6 +2294,10 @@ reading-chat-reading-settings-scrolling-speed = スクロール速度
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = スムーズなスクロール
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中クリックでスクロール
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = マウスホイールを押してポインターを動かすとスクロールします。オフにすると、Linux では中クリックで選択中のテキストを貼り付けます。中ボタンにショートカットを割り当てている場合は除きます。
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = メッセージの間隔を詰める
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = メッセージグループ間の間隔を狭めて、より多くのメッセージを表示します。
@@ -2340,6 +2371,8 @@ screen-live-stream-settings = 配信設定
 screen-live-apply = 適用
 # Context: show
 screen-show-share-your-screen = 画面を共有する
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 前の画面共有はまだ終了処理中です。
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = まだ利用できるスクリーンやウィンドウはありません。
 
@@ -3623,6 +3656,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 添付ファイルの引数はまだサポートされていません。
+slash-commands-argument-choose-files = ファイルを選択
+slash-commands-argument-file-optional = 任意
+slash-commands-argument-remove-file = ファイルを削除
+timeline-message-actions-apps = アプリ
+user-menu-contents-apps = アプリ
+slash-commands-argument-choose-file = 添付するファイルを選択してください。
 # Context: argument
 slash-commands-argument-choose = 選ぶ…
 # Context: argument
@@ -3912,6 +3951,16 @@ timeline-message-actions-create-thread = スレッドを作成…
 # Context: message_actions
 timeline-message-actions-delete-message = メッセージを削除…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = すべての埋め込みを削除
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = よろしいですか？
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = これにより、このメッセージのすべての埋め込みが全員から削除されます。
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 埋め込みを削除するときに Shift キーを押したままにすると、この確認をスキップできます。
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 埋め込みの削除は利用できません。
+# Context: message_actions
 timeline-message-actions-edit-message = メッセージを編集する
 # Context: message_actions
 timeline-message-actions-extensions = 拡張機能
@@ -4075,7 +4124,7 @@ updates-update-settings-the-log-folder-could-not-be-written = ログフォルダ
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = タイミング、段階、失敗を 1 つのローカルログファイルに記録します。アカウント、チャンネル、メッセージ、認証情報は書き込まれず、どこにも送信されません。
 # Context: update_log
-updates-update-log = 更新履歴
+updates-update-log-in-this-update = このアップデート
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッグ ビルドでは更新チェックが無効になります。
 
@@ -5274,6 +5323,39 @@ gif-favorites-sync-unconfirmed = お気に入りの変更を確認できませ�
 settings-chat-box = チャット入力欄
 settings-convert-emoticons = メッセージ内の顔文字を自動的に絵文字に変換する
 settings-convert-emoticons-description = メッセージの送信・編集時に、単独の顔文字（例：:)）を🙂のような絵文字に変換します。コードやリンクは変更しません。
+settings-send-timestamps = 送信時に時刻をタイムスタンプに変換する
+settings-send-timestamps-description = 14:30 や 2:30pm のような単独の時刻は、あなたのローカル時間での次の発生を示す Discord タイムスタンプになります。コード、リンク、既存のタイムスタンプ内の時刻は変更されません。
+composer-replacements-too-large = 置換を適用するとこのメッセージが大きくなりすぎるため、適用されませんでした。
+composer-rewrite-too-long = 書き換え後のテキストが { $limit } 文字の制限を超えているため、元のテキストは変更されませんでした。
+composer-replacements-removed-all-text = 置換によりメッセージのテキストがすべて削除されたため、元のテキストは変更されませんでした。
+settings-text-replace-budget = 置換は合計2048バイトに制限されます。最後の変更は保持されませんでした。
+settings-text-replace-control-chars = ルールにタブなどの制御文字を含めることはできません。最後の変更は保持されませんでした。
+settings-unindent-code-blocks = 送信時にコードブロックの共通インデントを取り除く
+settings-unindent-code-blocks-description = 囲まれたコードブロックは、空でないすべての行が共有するインデントを失うため、貼り付けたコードが左端から始まります。ブロック内の相対インデントは保持されます。
+settings-text-replace = テキスト置換
+settings-text-replace-description = ルールはコード外の送信メッセージに対して順番に実行されます。一致はリテラルテキストであり、パターンではありません。ルールは最大 32 件です。
+settings-text-replace-on-edits = 編集時にも置換を適用する
+settings-text-replace-on-edits-description = 新しいメッセージだけでなく、編集するメッセージにもこれらのルールを実行します。
+settings-text-replace-empty = 置換はまだありません。送信時に送信テキストを書き換えるには 1 件追加してください。
+settings-text-replace-find = 検索
+settings-text-replace-with = 置換
+settings-text-replace-whole-word = 単語全体
+settings-text-replace-move-up = ルールを上げる
+settings-text-replace-move-down = ルールを下げる
+settings-text-replace-delete = ルールを削除
+settings-text-replace-add = 置換を追加
+settings-message-authors = メッセージの作成者
+settings-username-display = 作成者行にユーザー名を表示
+settings-username-display-description = メッセージのヘッダーで、アカウントのユーザー名を表示名の横、またはその代わりに表示します。
+settings-username-off = オフ
+settings-username-beside = 名前の横
+settings-username-replace = 名前の代わり
+settings-show-device-indicator = デバイスアイコンを表示
+settings-show-device-indicator-description = すでに受信したプレゼンスから、メンバー一覧、DM、メッセージのヘッダーで名前の横にデスクトップ、モバイル、Web、VR のアイコンを表示します。
+platform-desktop = デスクトップ
+platform-mobile = モバイル
+platform-web = Web
+platform-vr = VR ヘッドセット
 settings-preload-on-hover = ホバー時に先読みする
 settings-preload-on-hover-description = 会話、プロフィール、GIFピッカーにポインターを合わせている間に内容を先読みし、すばやく開けるようにします。通常どおり開く場合と同じリクエストを使用し、種類ごとに1分あたり最大12回に制限します。
 settings-auto-idle = 操作していないときに退席中にする
@@ -5450,3 +5532,19 @@ stage-accept-invite = 承認して発言
 stage-decline-invite = 辞退
 # Context: stage
 stage-audience-more = 他 { $count } 人
+
+guild-tag-loading = サーバー情報を読み込み中…
+guild-tag-open-server = サーバーを開く
+guild-tag-retry = 再試行
+guild-tag-online = { $count } 人オンライン
+member-total-count = メンバー { $count } 人
+guild-tag-members = メンバー: { $count }
+guild-tag-close = サーバー情報を閉じる
+guild-tag-click-hint = クリックしてサーバー情報を表示
+guild-tag-error-unavailable = このタグのサーバー情報は利用できません。
+guild-tag-error-disconnected = 切断中はサーバー情報を表示できません。
+guild-tag-error-invalid = サーバー情報の応答が無効か大きすぎます。
+guild-tag-error-capacity = サーバー情報のリクエストまたは応答が安全な上限を超えました。
+guild-tag-error-forbidden = 権限がありません。
+guild-tag-error-rate-limited = レート制限中です。しばらく待ってから再試行してください。
+guild-tag-error-network = 接続に失敗しました。

@@ -29,6 +29,8 @@ pub(super) struct PostMenu {
 	editor: Option<Editor>,
 	feedback: Option<Id>,
 	failure: Option<Id>,
+	/// A post whose tag change is in flight; its details reload if the change cleared them.
+	retagged: Option<Id>,
 	generation: u64,
 }
 
@@ -192,6 +194,9 @@ impl PostMenu {
 				{
 					intent = Some(Intent::Edit);
 				}
+				if let Some((tag, on)) = tags_menu(ui, state, post.id, available) {
+					intent = Some(Intent::Write(Action::PostTag(tag, on)));
+				}
 				if row(ui, "post-menu-context-copy-link", true, false).clicked() {
 					if let Some(guild) = post.guild {
 						ui.ctx()
@@ -339,8 +344,11 @@ impl PostMenu {
 					}
 				}
 				if let Some(intent) = intent {
+					// Tags change one at a time, so the menu stays open for the next toggle.
+					if !matches!(intent, Intent::Write(Action::PostTag(..))) {
+						ui.close();
+					}
 					self.requested = Some((post.id, intent));
-					ui.close();
 				}
 			});
 		if shown.is_none() && self.opened == Some(id) {
@@ -361,6 +369,14 @@ impl PostMenu {
 				..Self::default()
 			};
 			return;
+		}
+		if let Some(id) = self.retagged
+			&& !state.channel_action_pending()
+		{
+			self.retagged = None;
+			if state.post_details(id).is_none() && state.channel_action_succeeded(id) {
+				self.load = Some(id);
+			}
 		}
 		if let Some(id) = self.load
 			&& !state.channel_action_pending()
@@ -385,10 +401,16 @@ impl PostMenu {
 					}
 				}
 				Intent::Write(action) => {
-					let on_fail =
-						matches!(action, Action::PostMute(_) | Action::PostNotifications(_));
+					let on_fail = matches!(
+						action,
+						Action::PostMute(_) | Action::PostNotifications(_) | Action::PostTag(..)
+					);
+					let retag = matches!(action, Action::PostTag(..));
 					if let Some(command) = state.request_channel_action(id, action) {
 						commands.push(command);
+						if retag {
+							self.retagged = Some(id);
+						}
 						if on_fail {
 							self.failure = Some(id);
 						} else {
@@ -589,6 +611,56 @@ impl PostMenu {
 			self.editor = None;
 		}
 	}
+}
+
+/// Toggles the tags a forum offers on one of its posts; returns the tag toggled this frame.
+fn tags_menu(ui: &mut egui::Ui, state: &State, post: Id, available: bool) -> Option<(Id, bool)> {
+	// Archived cards hand over a page copy; the live channel has the latest tags.
+	let channel = state.channel(post)?;
+	let forum = channel.parent_id?;
+	let offered = state.forum_tags(forum);
+	if offered.is_empty() || !state.is_forum_post(post) || !state.can_edit_post(post) {
+		return None;
+	}
+	let applied: &[Id] = channel.tags.as_deref().map_or(&[], |tags| &tags.applied);
+	let mut picked = None;
+	// Stays open while tags are toggled, like the member roles menu.
+	egui::containers::menu::SubMenuButton::new(crate::i18n::translate(
+		"post-menu-context-edit-tags",
+	))
+	.config(
+		egui::containers::menu::MenuConfig::find(ui)
+			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+	)
+	.ui(ui, |ui| {
+		ui.set_min_width(180.0);
+		egui::ScrollArea::vertical()
+			.max_height(320.0)
+			.show(ui, |ui| {
+				for tag in offered {
+					let on = applied.contains(&tag.id);
+					let allowed = available && state.can_toggle_post_tag(post, tag.id, !on);
+					let label = match (&tag.emoji_id, &tag.emoji_name) {
+						(None, Some(emoji)) => format!("{emoji} {}", tag.name),
+						_ => tag.name.clone(),
+					};
+					let mut checked = on;
+					let response =
+						ui.add_enabled(allowed, egui::Checkbox::new(&mut checked, label));
+					let response = if tag.moderated && !state.can_apply_tag(forum, tag) {
+						response.on_disabled_hover_text(crate::i18n::translate(
+							"forum-post-tags-only-moderators-can-apply-this-tag",
+						))
+					} else {
+						response
+					};
+					if response.clicked() {
+						picked = Some((tag.id, !on));
+					}
+				}
+			});
+	});
+	picked
 }
 
 /// "Post" inside a forum, "Thread" anywhere else; both use the same bounded channel actions.

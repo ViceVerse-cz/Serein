@@ -1,5 +1,15 @@
 # Local storage policy and audit
 
+## Update check cache (December 13, 2026)
+
+`update-cache.json` in the application data directory replays the last successful update check across restarts: the successful check time, the last attempt time, the producing build version, the channel it was fetched for, the offered package (if any), and the at most three release-log entries shown in Settings. It is device state, not a credential, and survives logout like the device file.
+
+- Bounds: at most 256 KiB, at most three log entries, written through a unique per-write `update-cache.json.partial-*` file, synced and renamed, mode 0600 on Unix. Larger, malformed or failed-validation files are ignored; a cached package must pass the same asset name, download URL and size checks as a fresh response before it is replayed.
+- Writes: off the UI thread inside the check job — at each attempt start (recording the attempt time while carrying the previous successful package and log over unchanged) and again after a successful GitHub release fetch with the new package, log and check time. A failed check therefore leaves the successful payload untouched but still records the attempt. Restores likewise run in a blocking worker job, never in the frame callback.
+- Cadence: automatic checks honor the stored check time for one hour across restarts instead of fetching on every launch; a manual check bypasses the hour but keeps the one-minute gap, likewise across restarts. A cache from the other channel is ignored.
+- Cost: measured on the development host (Intel i7-7Y75, debug profile), a representative 3,479-byte cache averaged ~1.48 ms to write over 200 runs (including fsync) and ~0.30 ms to load over 1,000 runs. Both run in blocking worker jobs off the UI thread; before this cache, the merge base fetched roughly 1.0 MiB of release metadata on every launch within that hour.
+- Removal: deleting the file (or the data directory) makes the next launch check immediately and rebuild it. No account data is stored in it.
+
 ## Startup snapshot (December 4, 2026)
 
 A saved login now opens the account's last known state while the Gateway connects, instead
@@ -635,7 +645,7 @@ Join/leave feedback retains at most 64 remote user IDs (512 bytes plus fixed fla
 for the one live call, with no allocation or persisted membership history.
 
 Explicit media clipboard copies (September 13) reuse the bounded attachment
-download worker. One original video, at most 100 MiB, remains in a randomized
+download worker. One original video, at most 1 GiB, remains in a randomized
 `serein-clipboard-*` OS temporary directory while its file clipboard entry is
 usable. The next media copy, logout, or normal exit releases it; pasting requires
 the app to remain open. Image staging files are removed after decoding. All file
@@ -931,8 +941,8 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | Messages | 500 per window, at most 20 stored channel windows globally, 48 MiB estimated text/metadata; SQLite main database capped at 64 MiB. A window that reaches its channel's first message also stores that message ID, so the channel introduction can show with the cached window | Oldest touched channel evicted transactionally, with its first-message ID |
 | Avatar, server-icon, profile-banner and message-preview PNGs | Account subdirectory beneath the selected application-data root's `avatars`; media defaults to 1 GiB / 4096 files per account (owner presets 256 MiB–4 GiB), shared artwork (emoji, badges, server tags and icons, role icons, decorations, nameplates) to 128 MiB / 4096 files in `artwork/` (presets 64–512 MiB), 90 days since last use by default (presets 7–365), at most 2 MiB per preview (512 KiB for icons/avatars) | Clear cache, per-partition clear in Settings › Storage, or account logout; versioned avatar/icon/banner keys and hashed media-source keys separate changed images |
 | Selected profile metadata | One session-memory record, at most 64 KiB; profile response body at most 256 KiB | Closing/changing the profile, session reset or logout; no SQLite profile table |
-| Explicit attachment downloads | User-selected destination, 1 byte through 100 MiB per original file; one active dialog/transfer; randomized sibling partial while writing | Cancel/error removes the partial when possible; completed downloads remain user-owned outside cache cleanup |
-| Selected upload source | Up to ten session-only paths (4096 encoded bytes each), filenames (256 UTF-8 bytes each) and size/modified metadata; 500,000,000 bytes total, read in 64 KiB chunks | Removal, send completion/failure, cancellation or session teardown; sources are never copied to recovery/cache files or deleted |
+| Explicit attachment downloads | User-selected destination, 1 byte through 1 GiB per original file; one active dialog/transfer; randomized sibling partial while writing, resumed by range after an interruption within the same job | Cancel/error removes the partial when possible; completed downloads remain user-owned outside cache cleanup |
+| Selected upload source | Up to ten session-only paths (4096 encoded bytes each), filenames (256 UTF-8 bytes each) and size/modified metadata; 1,073,741,824 bytes total, read in 64 KiB chunks | Removal, send completion/failure, cancellation or session teardown; sources are never copied to recovery/cache files or deleted |
 | Drafts | 64 globally, at most 2 MiB content; each draft at most 8192 UTF-8 bytes | Clear draft, confirmed send, or account logout |
 | Appearance | One application-wide SQLite row: Light or Dark; absent means System | Select System to remove the override; retained across account logout |
 | Reading/layout | One application-wide SQLite row with bounded scalar fields, including the double-click reaction opt-in and Unicode preset | Reset reading and layout removes only this override; retained across account logout |
@@ -943,6 +953,8 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | Audio devices, input profile/custom processing, push-to-talk and gain | Device-wide `app_preferences` SQLite singleton, bounded to 16 KiB; device names ≤1,024 bytes each | Retained across restart/logout; demo changes remain in memory |
 | Confirm before switching calls | Boolean `confirm_call_switch` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off joins another call without the "Switch calls?" prompt; demo changes remain in memory |
 | Automatic emoticon conversion | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; converts standalone emoticons on message send/edit; demo changes remain in memory |
+| Composer send-time timestamps, code-block unindent and text replacements | Booleans plus at most 32 literal rules (search ≤256 characters, replacement ≤1024 characters, ≤2048 bytes across all rules, no control characters; invalid or empty rules are not persisted) in the existing device-wide `app_preferences` singleton (whole blob capped at 16 KiB on save); all default off/empty, including older saved preferences | Retained across restart/logout; run in order on sends — emoticons, then replacements (outside code only; also on edits only when opted in), then timestamps (also skipping links and markup tokens, at most 16 per message) and unindent, then link cleaning when on; demo preset changes remain in memory |
+| Username display mode and device icons | Enum/boolean in the existing device-wide `app_preferences` singleton; defaults off | Retained across restart/logout; device kinds are derived only from presence `client_status` data already received, with nothing extra requested or stored |
 | Preload on hover | Boolean in the existing device-wide `app_preferences` singleton; defaults off (the official client sends no such requests); a value already saved is kept, and preferences saved before the setting existed read as off | Retained across restart/logout; off stops conversation, profile and GIF picker preloads; demo never preloads conversations or profiles |
 | Collapsed message requests | Boolean in the existing device-wide `app_preferences` singleton; defaults open, including older saved preferences | Retained across restart/logout; only the home list section folds, pending requests remain accessible from its header |
 | Show server list | Boolean `show_server_list` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off hides the server icon column, and Toggle Server List or Reset layout shows it again; the column keeps its width and the saved sidebar width is not changed; demo changes remain in memory |
@@ -1447,7 +1459,7 @@ retains bounded validated attachment URL metadata; no account credential is sent
 The credential-free reader refuses redirects and content encoding and validates
 each response against the declared attachment length. The player has no separate
 20 MiB encoded-file ceiling; the shared original-attachment URL validator still
-requires at most 100 MiB, and nonzero lengths must fit the platform's address space. Reads
+requires at most 1 GiB, and nonzero lengths must fit the platform's address space. Reads
 use one 16 KiB HTTP range cache with a 15-second request timeout. The server must
 support ranges for files larger than that cache. Audio stays in RAM: one second
 of stereo f32 PCM (at most 768,000 bytes), bounded decoder/transport buffers,
@@ -1596,7 +1608,7 @@ There is no status history. Demo changes never publish, persist, or call Discord
 Native video decoding is memory-only. One lazy worker handles the latest requested attachment,
 with a replaceable pending request and cancellation fencing. The network source retains
 up to eight 256 KiB ranges (2 MiB, including an in-flight range); responses are checked for exact range/total/body lengths and reject
-redirects and content encoding. Encoded attachment size is capped at 100 MiB.
+redirects and content encoding. Encoded attachment size is capped at 1 GiB.
 Source resolution is negotiated separately from the playback surface: larger sources are scaled
 by the native backend before entering application queues. This does not increase the decoded
 frame budgets. macOS reuses one additional bounded NV12 destination for native scaling;
@@ -1819,9 +1831,9 @@ Channel/session changes fence late results; session reset releases the snapshot.
 No author lookup results are persisted and no complete guild directory is fetched.
 
 On macOS, formats rejected by the native decoder can use an installed FFmpeg helper.
-This explicit-playback fallback stages one input (100 MiB maximum) and converted MP4
-in a randomized mode-0700 temporary directory. Conversion has a two-minute deadline,
-a 100 MiB output acceptance limit and an OS-enforced 128 MiB per-file ceiling.
+This explicit-playback fallback stages one input (1 GiB maximum) and converted MP4
+in a randomized mode-0700 temporary directory. Conversion has a deadline of two minutes per started 100 MiB of staged input (capped at thirty minutes),
+a 1 GiB output acceptance limit and an OS-enforced 1 GiB per-file ceiling.
 Cancellation kills/reaps the helper; normal cleanup unlinks both files before playback,
 while the native decoder retains an open descriptor. Forced termination or filesystem
 errors may leave temporary files. No URLs, credentials or media diagnostics reach the
@@ -1845,9 +1857,9 @@ IDs and file selections are never persisted. Private/ephemeral responses are a
 session-only list of at most 16 messages / 512 KiB, each at most 256 KiB, released
 on navigation, disconnect or session change. They bypass the channel timeline,
 notifications and disk writes; the disk adapter rejects ephemeral records.
-Native modal attachments reuse the bounded upload worker (10 files / 500 MB total),
+Native modal attachments reuse the bounded upload worker (10 files / 1 GB total),
 with explicit selection and no automatic write retry. Each of at most five form
-file fields stages at most 10 files / 500 MB before the combined submission bound
+file fields stages at most 10 files / 1 GB before the combined submission bound
 is enforced; paths and contents never enter diagnostics or model/UI form data.
 
 ### Slash command catalogs and inputs
@@ -1916,9 +1928,10 @@ UTF-8 bytes respectively. Recents are updated only by confirmed sends, released
 on logout, and are not persisted or synchronized.
 
 Images reuse the account-isolated credential-free cache, fixed Discord CDN hosts,
-existing download/decoder queues, four-animation / 16 MiB UI budget and the
-80-frame / 8 MiB / 160px animation decoder limit. Lottie input is capped at
-512 KiB and a 1024px source canvas; one 160px static PNG is rendered off-thread
+existing download/decoder queues and shared animation cache. PNG and GIF
+sticker requests use the original CDN route with a 512px decode ceiling,
+at most 80 frames and a 12 MiB decoded animation budget per request. Lottie input is capped at
+512 KiB and a 1024px source canvas; one 320px static PNG is rendered off-thread
 and cached instead of the JSON. No external image origin, log or background
 catalog polling is introduced.
 
@@ -1939,7 +1952,17 @@ The built-in fallback inserts bounded named Markdown links into the ordinary dra
 without sending. Composer/message previews reuse the existing bounded media worker;
 only exact public Discord emoji/sticker routes are recognized as inline artwork.
 Explicit Send with additional text uses those links as ordinary message content.
-Artwork-only Send prepares one batch of up to ten images and retains the submitted
+When embeds are allowed, a single emoji or PNG/GIF sticker also sends as a named
+link with the artwork name and requested size in its query. This skips upload
+preparation. The pending row keeps the original artwork draft within the shared
+draft byte budget for restoration and recovery. Unmarked legacy PNG drafts still
+go through upload inspection because they may contain animation.
+The timeline derives sticker and emoji IDs from bounded standalone links
+without persisting synthetic sticker records or fetching user-supplied URLs.
+Shared emoji use a separate CDN request up to 256px for high-density displays.
+Fallback uploads preserve up to 128px for emoji and 320px for stickers. APNG to
+GIF conversion retains at most 240 frames and 64 MiB of decoded pixels.
+Other artwork-only sends prepare up to ten images and retain the submitted
 draft until preparation succeeds. The preparation snapshot is capped at 8,192 bytes
 and matched to the originating generation/channel; newer drafts are preserved.
 One host preparation job downloads generated HTTPS CDN URLs without credentials or
@@ -2164,6 +2187,10 @@ the native projection retains its existing URL and allocated-byte limits.
 Schema 28 adds the device-wide double-click reaction preset to the reading settings singleton. The bounded index selects one of six Unicode emoji, defaults to ❤️, and persists independently of session emoji recommendations.
 
 Schema 29 adds a bounded boolean opt-in for double-click reactions, disabled for new and migrated settings. The selected Unicode preset is retained while disabled; Reset chat restores the disabled default.
+
+Middle-click autoscroll (schema 29, no version change) is one checked boolean in the same singleton. A missing row and a database from an older build both take this platform's default: off on Linux, where a middle click pastes the primary selection, and on elsewhere. Reset chat restores that default. Older binaries select their own columns and ignore it.
+
+`hide_nitro_emojis` in the device-wide `app_preferences` JSON singleton (no schema change) defaults to `true` for new installations and rows where the field is absent, keeping Nitro-only emoji out of `:` suggestions and locked in pickers until opted in; any previously saved `false` or `true` value is preserved on load.
 
 ## REST admission (November 12, 2026)
 

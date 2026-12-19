@@ -810,12 +810,12 @@ index 2934b1599..131324c02 100644
                      })
                  };
                  self.granular_drag = Some(GranularDrag {
-@@ -713,6 +1235,18 @@ impl ViewportLabelSelectionState {
-         if let Some(mut cursor_range) = cursor_state.range(galley) {
-             let galley_rect = global_from_galley * Rect::from_min_size(Pos2::ZERO, galley.size());
-             self.selection_bbox_this_frame |= galley_rect;
+@@ -721,6 +1243,18 @@ impl ViewportLabelSelectionState {
+                 // The keyboard changed the selection, so forget any double- or triple-clicked word/line:
+                 self.granular_drag = None;
+             }
 +            if !cursor_range.is_empty() {
-+                // The selected text: its own width on one row, the rows it spans otherwise.
++                // Read after the keys above, so a Ctrl+A selection counts in this pass.
 +                let [min, max] = cursor_range.sorted_cursors();
 +                let (start, end) = (galley.pos_from_cursor(min), galley.pos_from_cursor(max));
 +                let x = if start.top() == end.top() {
@@ -826,9 +826,9 @@ index 2934b1599..131324c02 100644
 +                let rows = Rect::from_x_y_ranges(x, start.top()..=end.bottom());
 +                self.shown_rect |= (global_from_galley * rows).intersect(ui.clip_rect());
 +            }
- 
-             if let Some(selection) = &self.selection
-                 && selection.primary.widget_id == response.id
+
+             if got_copy_event(ui.ctx()) || self.report_selection {
+                 self.copy_text(galley_rect, galley, &cursor_range);
 @@ -745,8 +1279,13 @@ impl ViewportLabelSelectionState {
                  selection.layer_id = response.layer_id;
  

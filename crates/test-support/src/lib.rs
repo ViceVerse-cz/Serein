@@ -3,6 +3,48 @@ use client_core::{Envelope, Event, State};
 use model::*;
 mod message_links;
 pub use message_links::{load_message_link_page, message_links_demo_state};
+/// Synthetic server tag summary for `--demo` and offline UI previews.
+pub fn guild_tag_profile(guild: Id, known: Option<&Guild>) -> GuildTagProfile {
+	let (name, tag, description, traits) = if let Some(known) = known {
+		(
+			known.name.clone(),
+			Some("SRN".into()),
+			"Native Rust desktop client community with synthetic demo data.".into(),
+			vec![
+				server_settings::Trait {
+					label: "Rust".into(),
+					emoji: Some("🦀".into()),
+				},
+				server_settings::Trait {
+					label: "Design".into(),
+					emoji: Some("🎨".into()),
+				},
+			],
+		)
+	} else {
+		(
+			format!("Synthetic Tag Server {guild}"),
+			Some("SPDY".into()),
+			"Public server tag fixture shown when clicking a guild tag.".into(),
+			vec![server_settings::Trait {
+				label: "Community".into(),
+				emoji: Some("✨".into()),
+			}],
+		)
+	};
+	GuildTagProfile {
+		guild,
+		name,
+		icon: known.and_then(|g| g.icon.clone()),
+		brand_color: Some(0x5865F2),
+		description,
+		tag,
+		badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+		member_count: Some(1_240),
+		online_count: Some(318),
+		traits,
+	}
+}
 /// Synthetic Tenor-shaped results. Previews under `/synthetic/` are painted locally; no request.
 pub fn gif_page(query: Option<&str>) -> model::GifPage {
 	const TITLES: [&str; 12] = [
@@ -379,6 +421,7 @@ pub fn demo_state() -> State {
 					member_list_id: Some("everyone".into()),
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -396,6 +439,7 @@ pub fn demo_state() -> State {
 					member_list_id: Some("everyone".into()),
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -413,6 +457,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -430,6 +475,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -457,6 +503,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -484,6 +531,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -514,6 +562,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: Some(Id(2)),
 				},
 				Channel {
 					user_limit: None,
@@ -531,6 +580,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -548,6 +598,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -565,6 +616,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: Some(Box::new(forum_tags())),
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -585,6 +637,7 @@ pub fn demo_state() -> State {
 						..Default::default()
 					})),
 					message_count: Some(10),
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -605,6 +658,7 @@ pub fn demo_state() -> State {
 						..Default::default()
 					})),
 					message_count: Some(0),
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -625,6 +679,7 @@ pub fn demo_state() -> State {
 						..Default::default()
 					})),
 					message_count: Some(6),
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
@@ -642,6 +697,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: Some(4),
+					owner: None,
 				},
 			],
 		},
@@ -836,6 +892,7 @@ pub fn voice_demo_state() -> State {
 		tags: None,
 		message_count: None,
 		last_message: None,
+		owner: None,
 	});
 	// The new room carries the server's synthetic permissions like the fixture's other rooms.
 	state
@@ -1077,6 +1134,7 @@ pub fn seed_access_marks(state: &mut State) {
 		member_list_id: None,
 		tags: None,
 		message_count: None,
+		owner: None,
 	};
 	state.channels.extend([
 		channel(60, 4, None, 2, "ACCESS"),
@@ -1824,7 +1882,7 @@ pub fn friends_demo_state() -> State {
 	state
 }
 
-/// Original offline sticker catalog and one received message, used only by the sticker preview.
+/// Original offline sticker catalog with native and link-only messages for the sticker preview.
 pub fn seed_stickers(state: &mut State) {
 	let sticker = |id, name: &str, guild_id, pack_id| model::Sticker {
 		id: Id(id),
@@ -1866,6 +1924,14 @@ pub fn seed_stickers(state: &mut State) {
 		state.apply(Envelope {
 			generation: state.generation,
 			event: Event::Message(message),
+		});
+		let mut linked = self::message(502, channel);
+		linked.content = "[Hello](https://media.discordapp.net/stickers/9202.png?size=160&lossless=true&name=Hello)".into();
+		linked.embeds.clear();
+		linked.attachments.clear();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::Message(linked),
 		});
 	}
 }

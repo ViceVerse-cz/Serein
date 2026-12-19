@@ -662,8 +662,8 @@ mod tests {
 		committed.extend(commit);
 		let mut welcomed = vec![0, 5];
 		welcomed.extend(welcome);
-		assert_eq!(alice.group_changed(29, &committed).unwrap(), 5);
-		assert_eq!(bob.group_changed(30, &welcomed).unwrap(), 5);
+		assert_eq!(alice.group_changed(29, &committed).unwrap(), Some(5));
+		assert_eq!(bob.group_changed(30, &welcomed).unwrap(), Some(5));
 		alice.execute(5).unwrap();
 		bob.execute(5).unwrap();
 
@@ -735,8 +735,8 @@ mod tests {
 		committed.extend(commit);
 		let mut welcomed = vec![0, 5];
 		welcomed.extend(welcome);
-		assert_eq!(alice.group_changed(29, &committed).unwrap(), 5);
-		assert_eq!(bob.group_changed(30, &welcomed).unwrap(), 5);
+		assert_eq!(alice.group_changed(29, &committed).unwrap(), Some(5));
+		assert_eq!(bob.group_changed(30, &welcomed).unwrap(), Some(5));
 		alice.execute(5).unwrap();
 		bob.execute(5).unwrap();
 
@@ -794,8 +794,8 @@ mod tests {
 		committed.extend(commit);
 		let mut welcomed = vec![0, 5];
 		welcomed.extend(welcome);
-		assert_eq!(alice.group_changed(29, &committed).unwrap(), 5);
-		assert_eq!(bob.group_changed(30, &welcomed).unwrap(), 5);
+		assert_eq!(alice.group_changed(29, &committed).unwrap(), Some(5));
+		assert_eq!(bob.group_changed(30, &welcomed).unwrap(), Some(5));
 		alice.execute(5).unwrap();
 		bob.execute(5).unwrap();
 

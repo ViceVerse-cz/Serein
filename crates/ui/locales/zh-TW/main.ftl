@@ -114,6 +114,7 @@ channel-pill-forum = 論壇
 channel-pill-post = 貼文
 channel-pill-message = 訊息
 reload-history = 重新載入紀錄
+jump-to-first-message = 跳到第一則訊息
 in-a-call = 通話中
 members-description = 所有能進入這個對話的人。
 choose-conversation-people = 選擇一個對話以檢視其中成員。
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = 已認證的機器人帳號
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Webhook 作者
+owner-badge-server = 伺服器擁有者
+owner-badge-group-dm = 群組私訊擁有者
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -252,10 +255,30 @@ account-menu-label-4-hours = 4 小時
 account-menu-label-don-t-clear = 不要清除
 # Context: label
 account-menu-label-today = 今天
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 請勿打擾已結束
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1 小時
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15 分鐘
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24 小時
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3 天
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8 小時
+# Context: presence_menu
+account-menu-presence-duration-forever = 永久
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = 你將顯示為離線
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 你不會收到桌面通知
+# Context: presence_menu
+account-menu-presence-until = 直到 { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 直到明天 { $time }
+# Context: presence_menu
+account-menu-presence-until-date = 直到 { $date } { $time }
 # Context: account_status_row
 account-menu-status-invisible = 隱身
 
@@ -300,7 +323,7 @@ archives-thread-card-started-by = 發起人
 # Context: download_button
 attachments-download-button-a-download-is-already-active = 已有下載進行中
 # Context: download_button
-attachments-download-button-choose-where-to-save-this-file-up-to-100-mib = 選擇這個檔案的儲存位置 · 上限 100 MiB
+attachments-download-button-choose-where-to-save-this-file-up-to-1-gib = 選擇這個檔案的儲存位置 · 上限 1 GiB
 # Context: download_button
 attachments-download-button-download = 下載
 # Context: download_button
@@ -948,6 +971,8 @@ emoji-picker-show-insert-an-emoji = 插入表情符號
 emoji-picker-show-reaction-add-reaction = 加入反應
 # Context: show
 emoji-picker-show-send-a-gif = 傳送 GIF
+# Context: show
+emoji-picker-show-send-a-sticker = 傳送貼紙
 # Context: unicode_button_with
 emoji-picker-unicode-button-with-choose-emoji = 選擇表情符號
 # Context: unicode_button_with
@@ -1147,7 +1172,7 @@ forum-archive-footer-older-archived-posts = 更早的封存文章
 # Context: archive_footer
 forum-archive-footer-retry = 重試
 # Context: composer
-forum-composer-add-images-or-files-up-to-10-files-and-500 = 加入圖片或檔案。最多 10 個、共 500 MB；帳號上限可能更低。
+forum-composer-add-images-or-files-up-to-10-files-and-1-gb = 加入圖片或檔案。最多 10 個、共 1 GB；帳號上限可能更低。
 # Context: composer
 forum-composer-add-images-to-this-post = 為這篇文章加入圖片
 # Context: composer
@@ -1677,7 +1702,7 @@ lib-ime-updates-text-cancel-edit = 取消編輯
 # Context: ime_updates_text
 lib-ime-updates-text-cancel-reply = 取消回覆
 # Context: ime_updates_text
-lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 選擇、拖曳或貼上檔案（Ctrl/Cmd/Option+V）。最多 10 個檔案、共 500 MB；帳戶限制可能更低。按傳送即開始上傳。
+lib-ime-updates-text-choose-drop-or-paste-files-ctrl-cmd-option-v-up = 選擇、拖曳或貼上檔案（Ctrl/Cmd/Option+V）。最多 10 個檔案、共 1 GB；帳戶限制可能更低。按傳送即開始上傳。
 # Context: ime_updates_text
 lib-ime-updates-text-clear-this-draft = 清除這份草稿
 # Context: ime_updates_text
@@ -1711,7 +1736,7 @@ lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-d
 # Context: ime_updates_text
 lib-ime-updates-text-the-original-message-was-deleted = 原始訊息已刪除
 # Context: ime_updates_text
-lib-ime-updates-text-up-to-10-files-500-mb-max-account-limit-applies = 最多 10 個檔案 · 上限 500 MB · 依帳戶限制
+lib-ime-updates-text-up-to-10-files-1-gb-max-account-limit-applies = 最多 10 個檔案 · 上限 1 GB · 依帳戶限制
 # Context: ime_updates_text
 lib-ime-updates-text-view-original = 檢視原始訊息
 # Context: ime_updates_text
@@ -2020,6 +2045,8 @@ post-menu-context-delete-post = 刪除貼文
 post-menu-context-delete-thread = 刪除討論串
 # Context: context
 post-menu-context-edit-post = 編輯貼文
+# Context: context
+post-menu-context-edit-tags = 編輯標籤
 # Context: context
 post-menu-context-edit-thread = 編輯討論串
 # Context: context
@@ -2361,6 +2388,10 @@ reading-chat-reading-settings-show-server-tags-hidden-everywhere = 已關閉，�
 # Context: chat_reading_settings
 reading-chat-reading-settings-smooth-scrolling = 平順捲動
 # Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling = 中鍵捲動
+# Context: chat_reading_settings
+reading-chat-reading-settings-middle-click-scrolling-description = 按下滑鼠滾輪並移動指標即可捲動。關閉時，在 Linux 上中鍵會貼上選取的文字，除非中鍵已設定為快捷鍵。
+# Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 緊湊訊息
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = 名稱顯示在訊息旁且不用頭像，訊息與分隔線間距更緊。
@@ -2434,6 +2465,8 @@ screen-live-stream-settings = 直播設定
 screen-live-apply = 套用
 # Context: show
 screen-show-share-your-screen = 分享你的畫面
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 上一個畫面分享仍在關閉中。
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = 還沒有可用的螢幕或視窗。
 
@@ -3755,6 +3788,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 還不支援附件參數。
+slash-commands-argument-choose-files = 選擇檔案
+slash-commands-argument-file-optional = 可選
+slash-commands-argument-remove-file = 移除檔案
+timeline-message-actions-apps = 應用程式
+user-menu-contents-apps = 應用程式
+slash-commands-argument-choose-file = 請選擇要附加的檔案。
 # Context: argument
 slash-commands-argument-choose = 選擇…
 # Context: argument
@@ -4046,6 +4085,16 @@ timeline-message-actions-create-thread = 建立討論串…
 # Context: message_actions
 timeline-message-actions-delete-message = 刪除訊息…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = 移除所有嵌入內容
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = 您確定嗎？
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = 這將為所有人移除此訊息中的所有嵌入內容。
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 在清除嵌入內容時按住 Shift 可跳過此確認。
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 移除嵌入內容不可用。
+# Context: message_actions
 timeline-message-actions-edit-message = 編輯訊息
 # Context: message_actions
 timeline-message-actions-extensions = 擴充功能
@@ -4213,7 +4262,7 @@ updates-update-settings-the-log-folder-could-not-be-written = 無法寫入記錄
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = 將耗時、階段與失敗記錄在單一本機記錄檔中。絕不寫入帳號、頻道、訊息與憑證資料，也不會上傳任何內容。
 # Context: update_log
-updates-update-log = 更新日誌
+updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 除錯版已停用更新檢查。
 
@@ -4880,6 +4929,39 @@ settings-chat-box = 聊天框
 settings-convert-emoticons = 自動把訊息中的顏文字轉成表情符號
 
 settings-convert-emoticons-description = 傳送或編輯訊息時，把 :) 這類獨立顏文字轉成 🙂。程式碼與連結不變。
+settings-send-timestamps = 傳送時把時間轉為時間戳
+settings-send-timestamps-description = 14:30 或 2:30pm 這類單獨的時間會轉為 Discord 時間戳，表示它在你本機時間的下一次出現。程式碼、連結和既有時間戳中的時間維持不變。
+composer-replacements-too-large = 取代會使這則訊息過長，因此未套用。
+composer-rewrite-too-long = 改寫後的文字超過 { $limit } 字元的限制，因此原文保持不變。
+composer-replacements-removed-all-text = 您的取代移除了全部訊息文字，因此原文保持不變。
+settings-text-replace-budget = 取代總量限制為 2048 位元組；最後一次變更未保留。
+settings-text-replace-control-chars = 規則不能包含定位字元等控制字元；最後一次變更未保留。
+settings-unindent-code-blocks = 傳送時移除程式碼區塊的共同縮排
+settings-unindent-code-blocks-description = 被包圍的程式碼區塊會移除所有非空行共有的縮排，讓貼上的程式碼從左側邊緣開始。區塊內的相對縮排會保留。
+settings-text-replace = 文字取代
+settings-text-replace-description = 規則會依序套用於程式碼以外的傳出訊息。比對是字面文字，絕非模式。最多 32 條規則。
+settings-text-replace-on-edits = 編輯時套用取代
+settings-text-replace-on-edits-description = 對編輯的訊息也執行這些規則，不只是新訊息。
+settings-text-replace-empty = 還沒有取代。新增一條規則，在傳送時改寫傳出的文字。
+settings-text-replace-find = 查找
+settings-text-replace-with = 取代
+settings-text-replace-whole-word = 全詞
+settings-text-replace-move-up = 上移規則
+settings-text-replace-move-down = 下移規則
+settings-text-replace-delete = 刪除規則
+settings-text-replace-add = 新增取代
+settings-message-authors = 訊息作者
+settings-username-display = 作者列中的使用者名稱
+settings-username-display-description = 在訊息標頭中，在顯示名稱旁邊或取代顯示名稱顯示帳戶使用者名稱。
+settings-username-off = 關閉
+settings-username-beside = 名稱旁邊
+settings-username-replace = 取代名稱
+settings-show-device-indicator = 顯示裝置圖示
+settings-show-device-indicator-description = 根據用戶端已收到的在線狀態，在成員清單、私訊和訊息標頭的名稱旁顯示桌面、行動裝置、網頁或 VR 圖示。
+platform-desktop = 桌面
+platform-mobile = 行動裝置
+platform-web = 網頁
+platform-vr = VR 頭顯
 settings-preload-on-hover = 懸停時預先載入
 settings-preload-on-hover-description = 指標停留在對話、個人資料或 GIF 選擇器上時預先載入，開啟時即刻顯示。使用與開啟相同的請求，每類每分鐘最多 12 次。
 settings-auto-idle = 離開時顯示為閒置
@@ -5480,3 +5562,19 @@ stage-accept-invite = 接受並發言
 stage-decline-invite = 拒絕
 # Context: stage
 stage-audience-more = 還有 { $count } 人
+
+guild-tag-loading = 正在載入伺服器資訊…
+guild-tag-open-server = 開啟伺服器
+guild-tag-retry = 重試
+guild-tag-online = { $count } 人在線
+member-total-count = { $count } 名成員
+guild-tag-members = 成員：{ $count }
+guild-tag-close = 關閉伺服器資訊
+guild-tag-click-hint = 點擊查看伺服器資訊
+guild-tag-error-unavailable = 無法取得此標籤的伺服器資訊。
+guild-tag-error-disconnected = 斷線時無法取得伺服器資訊。
+guild-tag-error-invalid = 伺服器資訊回應無效或過大。
+guild-tag-error-capacity = 伺服器資訊請求或回應超出安全容量上限。
+guild-tag-error-forbidden = 權限不足。
+guild-tag-error-rate-limited = 請求過於頻繁，請稍後再試。
+guild-tag-error-network = 連線失敗。

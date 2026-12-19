@@ -8,7 +8,8 @@ use epaint::{Color32, Direction, Margin, Shape};
 use crate::{
     AsIdSalt, Context, CursorIcon, FadeOut, HighlightState, Id, IdSalt, MouseWheelSource,
     NumExt as _, Pos2, Rangef, Rect, Response, Role, Sense, Ui, UiBuilder, UiKind, UiStackInfo,
-    Vec2, Vec2b, WidgetInfo, lerp, pass_state, pos2, remap, remap_clamp, style::KineticScrollStyle,
+    ScrollAnchor, Vec2, Vec2b, WidgetInfo, lerp, pass_state, pos2, remap, remap_clamp,
+    style::KineticScrollStyle,
 };
 
 use super::scroll_physics::{AxisPhysics, WheelScroll, scroll_bounds};
@@ -1331,6 +1332,53 @@ impl Prepared {
         let is_hovering_outer_rect = ui.rect_contains_pointer(outer_rect)
             && ui.ctx().dragged_id().is_none()
             || is_dragging_background;
+
+        // A scroll anchor (middle-click autoscroll) moves the innermost area under its point,
+        // or its target, wherever the pointer is.
+        let anchor = ui
+            .input(|input| input.scroll_anchor)
+            .filter(|_| scroll_source.mouse_wheel && ui.is_enabled() && content_is_too_large[1]);
+        let mut anchored = false;
+        if let Some(anchor) = anchor {
+            let shown = outer_rect.intersect(ui.clip_rect());
+            let same_layer = || ui.ctx().layer_id_at(anchor.pos) == Some(ui.layer_id());
+            match anchor.target {
+                Some(target) => anchored = target == id,
+                None if anchor.claimed => {}
+                None if shown.contains(anchor.pos) => anchored = same_layer(),
+                None => {
+                    let distance = shown.distance_to_pos(anchor.pos);
+                    if distance <= ScrollAnchor::NEAREST
+                        && anchor.nearest.is_none_or(|(_, best)| distance < best)
+                        && same_layer()
+                    {
+                        ui.input_mut(|input| {
+                            if let Some(anchor) = &mut input.scroll_anchor {
+                                anchor.nearest = Some((id, distance));
+                            }
+                        });
+                    }
+                }
+            }
+        }
+        if anchored {
+            let delta = ui.input_mut(|input| {
+                input.scroll_anchor.as_mut().map_or(Vec2::ZERO, |anchor| {
+                    anchor.claimed = true;
+                    anchor.target = Some(id);
+                    core::mem::take(&mut anchor.delta)
+                })
+            });
+            for d in 0..2 {
+                if content_is_too_large[d] && delta[d] != 0.0 {
+                    state.offset[d] =
+                        (state.offset[d] - delta[d]).clamp(0.0, max_offset[d].max(0.0));
+                    state.vel[d] = 0.0;
+                    state.offset_target[d] = None;
+                    state.scroll_stuck_to_end[d] = false;
+                }
+            }
+        }
 
         let mut is_wheel_scrolling = false;
         if scroll_source.mouse_wheel

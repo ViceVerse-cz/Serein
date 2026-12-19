@@ -38,6 +38,7 @@ impl LocalStore {
 				status,
 				custom_status,
 				expires_at_ms,
+				status_expires_at_ms: None,
 			};
 			if !presence.custom_status.is_empty() && !presence.valid() {
 				continue;
