@@ -26,9 +26,6 @@ pub struct State {
 	minimize_ignored: bool,
 	/// Logout notice: a close while the session ends must exit, never hide to the tray.
 	session: Option<platform::session::Monitor>,
-	/// A parked window stays on a workspace the user can switch to (niri), or minimized
-	/// by Umbriel, so regaining focus there means it is on screen again.
-	parks_in_reach: bool,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
 }
@@ -66,7 +63,6 @@ impl Default for State {
 			compositor: None,
 			minimize_ignored: platform::compositor::ignores_minimize(),
 			session: None,
-			parks_in_reach: false,
 			focused: true,
 		}
 		.with_compositor(platform::compositor::Hider::detect())
@@ -75,9 +71,6 @@ impl Default for State {
 
 impl State {
 	fn with_compositor(mut self, compositor: Option<platform::compositor::Hider>) -> Self {
-		self.parks_in_reach = compositor
-			.as_ref()
-			.is_some_and(platform::compositor::Hider::parks_in_reach);
 		self.compositor = compositor;
 		self
 	}
@@ -123,17 +116,19 @@ impl State {
 		}
 	}
 	pub fn show(&mut self, ctx: &egui::Context) {
+		self.hidden = false;
+		self.tray_minimized = false;
 		self.show_with(ctx, None);
 	}
 	/// Restores for a notification click. Native commands run on the UI thread; the
 	/// compositor request keeps the click's validity so a dismissal before its worker runs
 	/// still wins. Direct tray and UI restores use [`Self::show`] and stay unconditional.
+	/// Tray ownership stays until focus confirms the window is back, so a cancelled restore
+	/// cannot leave the window parked while the app believes it is visible.
 	pub fn show_notification(&mut self, ctx: &egui::Context, valid: platform::compositor::Valid) {
 		self.show_with(ctx, Some(valid));
 	}
 	fn show_with(&mut self, ctx: &egui::Context, valid: Option<platform::compositor::Valid>) {
-		self.hidden = false;
-		self.tray_minimized = false;
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
 			match valid {
@@ -198,9 +193,9 @@ impl State {
 		let focused = ctx.input(|input| input.raw.focused);
 		let was_focused = std::mem::replace(&mut self.focused, focused);
 		let regained = focused && !was_focused;
-		if regained && self.hidden && self.parks_in_reach {
-			// The user switched to the workspace the window was parked on: it is on screen,
-			// so its close is the user's again and hides it rather than counting as logout.
+		if self.hidden && (regained || native_visible == Some(true)) {
+			// The window is on screen again: the user switched to the workspace it was parked
+			// on, or the compositor restored it after a click. Its close is the user's again.
 			self.hidden = false;
 			self.tray_minimized = false;
 		}
@@ -384,7 +379,6 @@ mod tests {
 				compositor: None,
 				minimize_ignored: false,
 				hidden: true,
-				parks_in_reach: true,
 				focused: false,
 				..State::default()
 			};
@@ -418,7 +412,6 @@ mod tests {
 			let mut state = State {
 				compositor: None,
 				hidden: true,
-				parks_in_reach: true,
 				..State::default()
 			};
 			assert!(state.focused, "default starts focused");
@@ -446,6 +439,26 @@ mod tests {
 				"first={first} second={second}"
 			);
 		}
+	}
+
+	/// A window reported visible again releases tray ownership even without focus regain.
+	#[test]
+	fn a_visible_window_clears_tray_ownership() {
+		use super::{State, egui};
+		let ctx = egui::Context::default();
+		let mut state = State {
+			hidden: true,
+			tray_minimized: true,
+			focused: false,
+			..State::default()
+		};
+		let input = egui::RawInput {
+			focused: false,
+			..Default::default()
+		};
+		let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, Some(true)));
+		assert!(!state.hidden);
+		assert!(!state.tray_minimized);
 	}
 
 	#[test]
