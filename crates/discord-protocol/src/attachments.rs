@@ -113,6 +113,8 @@ impl AttachmentDto {
 				width: self.width.unwrap_or_default(),
 				height: self.height.unwrap_or_default(),
 				placeholder: placeholder(self.placeholder, self.placeholder_version),
+				// Documented IS_ANIMATED. The flag is the only signal for AVIF, which has no decoder here.
+				animated: self.flags & (1 << 5) != 0,
 			},
 			spoiler,
 		};
@@ -284,12 +286,14 @@ mod tests {
 				)
 				.unwrap();
 				assert!(list.0[0].spoiler);
+				assert!(!list.0[0].media.animated, "flag {flag} is not IS_ANIMATED");
 			}
 			let animated = crate::decode::<AttachmentList>(
 				br#"[{"id":"4","filename":"image.gif","flags":32}]"#,
 			)
 			.unwrap();
 			assert!(!animated.0[0].spoiler);
+			assert!(animated.0[0].media.animated);
 			assert!(animated.0[0].is_image());
 			let kinds = crate::decode::<AttachmentList>(br#"[{"id":"4","filename":"photo.PNG"},{"id":"5","filename":"plain.png","content_type":"text/plain"},{"id":"6","filename":"unknown.bin"},{"id":"7","filename":"unknown.bin","content_type":"image/jpeg"}]"#).unwrap();
 			assert!(kinds.0[0].is_image());

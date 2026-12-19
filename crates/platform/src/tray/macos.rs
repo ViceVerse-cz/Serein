@@ -201,6 +201,9 @@ impl Tray {
 	}
 
 	pub fn set_voice_state(&self, _state: super::VoiceState) {}
+
+	/// AppKit already tints template menu bar images for light and dark menu bars.
+	pub fn set_light_background(&self, _light: bool) {}
 }
 
 impl Drop for Tray {

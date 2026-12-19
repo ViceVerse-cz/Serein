@@ -145,8 +145,13 @@ impl MessagingUi {
 			AppAction::SetOwnPresence { presence } => {
 				let mut value = self.own_presence.clone();
 				if let Some(status) = presence.status {
-					value.status =
+					let status =
 						model::PresenceStatus::parse(&status).ok_or("Invalid presence status")?;
+					// A timed Do Not Disturb belongs to the owner's choice, not to the new status.
+					if status != value.status {
+						value.status_expires_at_ms = None;
+					}
+					value.status = status;
 				}
 				if let Some(text) = presence.custom_status {
 					value.custom_status = text;
@@ -326,7 +331,7 @@ impl MessagingUi {
 				self.voice_camera_device = device_id;
 			}
 			AppAction::OpenScreenSharePicker => {
-				if state.voice.active.is_none() || self.screen.busy {
+				if state.voice.active.is_none() || self.screen.busy || self.screen.restarting {
 					return Err("Screen sharing is unavailable in the current call".into());
 				}
 				self.screen.launch(state);

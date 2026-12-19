@@ -49,6 +49,8 @@ pub(super) struct Flags {
 	pub capture_state: Arc<AtomicU64>,
 	/// Set while a keybind is recorded, so global press edges are discarded at their source.
 	pub capturing: Arc<AtomicBool>,
+	/// Serein is focused on a text field, so a held keyboard key is typing, not a voice hold.
+	pub typing: Arc<AtomicBool>,
 }
 
 /// One chord's physical keys, grouped with every other chord of the same action and key so
@@ -62,6 +64,9 @@ struct Watch<C> {
 	/// modifiers.
 	side: bool,
 	leave_voice: bool,
+	/// Push to Talk or Push to Mute. Only a hold can take a held key over: a toggle fires on
+	/// its own press, which a key already down never gives.
+	hold: bool,
 }
 
 pub(super) struct Poller {
@@ -72,8 +77,13 @@ pub(super) struct Poller {
 }
 
 impl Poller {
+	/// `shadows` are natively registered chords that share a key with a polled chord of
+	/// another action. The OS reports them only on their own press, so a modifier added over a
+	/// held key never starts them; the poller only lets them end that hold, as a polled chord
+	/// with more modifiers would.
 	pub(super) fn start(
 		bindings: Vec<(KeybindAction, KeyChord)>,
+		shadows: Vec<(KeybindAction, KeyChord)>,
 		native: Arc<NativeInput>,
 		flags: Flags,
 	) -> Option<Self> {
@@ -91,6 +101,17 @@ impl Poller {
 			}
 			chords.push((*action, chord.clone()));
 		}
+		let group = move |groups: &[(KeybindAction, String)], action, key: &str| {
+			groups
+				.iter()
+				.position(|(group, group_key)| *group == action && group_key == key)
+		};
+		let hold = |action| {
+			matches!(
+				action,
+				KeybindAction::PushToTalk | KeybindAction::PushToMute
+			)
+		};
 		let stop = Arc::new(AtomicBool::new(false));
 		let stopped = stop.clone();
 		let target = native.clone();
@@ -106,15 +127,14 @@ impl Poller {
 					.filter_map(|(action, chord)| {
 						let codes = keys.codes(&chord.key);
 						(!codes.is_empty()).then(|| Watch {
-							group: groups
-								.iter()
-								.position(|(group, key)| group == action && *key == chord.key)
+							group: group(&groups, *action, &chord.key)
 								.expect("every chord has a group"),
 							codes,
 							modifiers: chord.modifiers,
 							mouse: is_mouse_button(&chord.key),
 							side: is_side_modifier(&chord.key),
 							leave_voice: *action == KeybindAction::LeaveVoice,
+							hold: hold(*action),
 						})
 					})
 					.collect();
@@ -126,8 +146,27 @@ impl Poller {
 							| KeybindAction::LeaveVoice
 					)
 				};
-				let mut tracker =
-					Tracker::new(groups.iter().map(|(action, _)| edge(*action)).collect());
+				let mut tracker = Tracker::new(
+					groups.iter().map(|(action, _)| edge(*action)).collect(),
+					watched.len(),
+				);
+				// Natively registered chords that share a key with a polled one, so the more
+				// specific chord can take a held key over.
+				let shadows: Vec<_> = shadows
+					.iter()
+					.filter_map(|(action, chord)| {
+						let codes = keys.codes(&chord.key);
+						(!codes.is_empty()).then(|| Watch {
+							group: group(&groups, *action, &chord.key).unwrap_or(usize::MAX),
+							codes,
+							modifiers: chord.modifiers,
+							mouse: is_mouse_button(&chord.key),
+							side: is_side_modifier(&chord.key),
+							leave_voice: *action == KeybindAction::LeaveVoice,
+							hold: hold(*action),
+						})
+					})
+					.collect();
 				let mut first = true;
 				let mut capture_state = flags.capture_state.load(Ordering::Acquire);
 				while !stopped.load(Ordering::Relaxed) {
@@ -138,16 +177,18 @@ impl Poller {
 					let suppress_leave_voice =
 						current_capture_state & 1 != 0 || current_capture_state != capture_state;
 					capture_state = current_capture_state;
-					let inputs = step(
+					let typing = focused && flags.typing.load(Ordering::Relaxed);
+					let (inputs, chords) = step(
 						&watched,
+						&shadows,
 						groups.len(),
-						focused,
+						(focused, typing),
 						|code| keys.down(code),
 						modifiers,
 						suppress_leave_voice,
 					);
-					// A key already down when polling starts (a resync mid-press) keeps a hold
-					// going, but must not replay a one-shot action.
+					// A chord already held exactly when polling starts (a resync mid-press) keeps
+					// its hold going, but a key already down must not replay a toggle.
 					let seeded: Vec<_> = inputs
 						.iter()
 						.enumerate()
@@ -157,7 +198,7 @@ impl Poller {
 						})
 						.collect();
 					first = false;
-					for (group, now) in tracker.advance(&seeded) {
+					for (group, now) in tracker.advance(&seeded, &chords) {
 						target.apply(ID + group as u32, groups[group].0, now);
 					}
 					std::thread::sleep(if flags.in_call.load(Ordering::Relaxed) {
@@ -231,75 +272,152 @@ struct Input {
 	eligible: bool,
 }
 
-/// Physical state per group. The most specific chord wins when several match one key, so
-/// Shift+button and plain button can be different actions.
+/// One watched chord's physical state this poll, which push-to-talk and push-to-mute hold on.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+struct Chord {
+	group: usize,
+	/// The chord matches the held modifiers and wins its key, so a hold may start.
+	matching: bool,
+	/// Its key and its own modifiers are down, whatever else is held. A started hold continues
+	/// while this stays true, so Alt+Tab over push-to-talk keeps it open.
+	sustained: bool,
+	/// A keyboard key held while Serein is focused on a text field: it is typed, never held.
+	typing: bool,
+	/// Its key is down, whatever the modifiers.
+	down: bool,
+}
+
+/// Physical state per group and per chord. The most specific chord wins when several match
+/// one key, so Shift+button and plain button can be different actions.
 fn step<C: Copy + PartialEq>(
 	watched: &[Watch<C>],
+	shadows: &[Watch<C>],
 	groups: usize,
-	focused: bool,
+	(focused, typing): (bool, bool),
 	down: impl Fn(C) -> bool,
 	modifiers: Modifiers,
 	suppress_leave_voice: bool,
-) -> Vec<Input> {
+) -> (Vec<Input>, Vec<Chord>) {
 	let mut result = vec![Input::default(); groups];
+	let mut chords: Vec<Chord> = watched
+		.iter()
+		.map(|watch| Chord {
+			group: watch.group,
+			typing: typing && !watch.mouse && !watch.side,
+			..Chord::default()
+		})
+		.collect();
 	let held: Vec<bool> = watched
 		.iter()
 		.map(|watch| watch.codes.iter().any(|code| down(*code)))
 		.collect();
+	for (chord, held) in chords.iter_mut().zip(&held) {
+		chord.down = *held;
+	}
 	for (watch, held) in watched.iter().zip(&held) {
 		let input = &mut result[watch.group];
 		input.down |= held;
 		input.eligible |=
 			(watch.mouse || watch.side || !focused) && !(suppress_leave_voice && watch.leave_voice);
 	}
-	let matching: Vec<&Watch<C>> = watched
-		.iter()
-		.zip(&held)
-		.filter(|(watch, held)| {
-			**held && (watch.side || modifiers_match(watch.modifiers, modifiers))
+	let matching: Vec<usize> = (0..watched.len())
+		.filter(|&index| {
+			let watch = &watched[index];
+			held[index] && (watch.side || modifiers_match(watch.modifiers, modifiers))
 		})
-		.map(|(watch, _)| watch)
 		.collect();
-	for watch in &matching {
-		let shadowed = matching.iter().any(|other| {
-			other.modifiers.count_ones() > watch.modifiers.count_ones()
-				&& other.codes.iter().any(|code| watch.codes.contains(code))
-		});
-		if !shadowed {
-			result[watch.group].matching = true;
+	// Natively registered chords of other actions that match now.
+	let shadowing: Vec<&Watch<C>> = shadows
+		.iter()
+		.filter(|shadow| {
+			shadow.codes.iter().any(|code| down(*code))
+				&& (shadow.side || modifiers_match(shadow.modifiers, modifiers))
+		})
+		.collect();
+	// Whether a matching chord with more modifiers shares a key with `watch`: any chord for a
+	// fresh match, only a hold of another group to take a held key over.
+	let outranked = |watch: &Watch<C>, any_group: bool| {
+		matching
+			.iter()
+			.map(|&other| &watched[other])
+			.chain(shadowing.iter().copied())
+			.filter(|other| any_group || (other.group != watch.group && other.hold))
+			.any(|other| {
+				other.modifiers.count_ones() > watch.modifiers.count_ones()
+					&& other.codes.iter().any(|code| watch.codes.contains(code))
+			})
+	};
+	for &index in &matching {
+		if !outranked(&watched[index], true) {
+			result[watched[index].group].matching = true;
+			chords[index].matching = true;
 		}
 	}
-	result
+	// A more specific chord of another group on the same key takes over, so Shift+button
+	// still switches from plain button's action to its own.
+	for (index, watch) in watched.iter().enumerate() {
+		chords[index].sustained = held[index]
+			&& !outranked(watch, false)
+			&& (watch.side || modifiers_held(watch.modifiers, modifiers));
+	}
+	(result, chords)
 }
 
-/// Turns physical state into press and release edges. Holds follow their keys, while one-shot
-/// actions start only on a physical edge the poller may own; changing focus or modifiers under a
-/// held key never replays them.
+/// Turns physical state into press and release edges.
+///
+/// A hold belongs to one chord. It arms when that chord matches exactly, including while
+/// Serein is focused, and stays armed while the chord's key and own modifiers are down,
+/// whatever else is pressed. The poller drives it only where it may start a press, then keeps
+/// driving it until it disarms, so Alt+Tab either way keeps transmitting. A key held while a
+/// Serein text field has focus is typing: it does not arm there, and it disarms a running hold.
+/// It stays typing until its key is released, so leaving the field (a click into another app,
+/// or Alt released after Alt+Tab) never turns it into a hold without a new press.
+///
+/// A toggle starts only on a physical edge the poller may own, so handing a held key between
+/// Serein and another app, or changing modifiers under it, never replays it.
 struct Tracker {
-	edge: Vec<bool>,
+	toggle: Vec<bool>,
 	previous: Vec<bool>,
 	active: Vec<bool>,
+	/// Per watched chord: its hold has started and is sustained.
+	armed: Vec<bool>,
+	/// Per watched chord: this poller drives its hold.
+	driving: Vec<bool>,
+	/// Per watched chord: its key has been down since it was typed.
+	typed: Vec<bool>,
 }
 
 impl Tracker {
-	fn new(edge: Vec<bool>) -> Self {
-		let groups = edge.len();
+	fn new(toggle: Vec<bool>, chords: usize) -> Self {
+		let groups = toggle.len();
 		Self {
-			edge,
+			toggle,
 			previous: vec![false; groups],
 			active: vec![false; groups],
+			armed: vec![false; chords],
+			driving: vec![false; chords],
+			typed: vec![false; chords],
 		}
 	}
 
 	/// Groups whose pressed state changed, with the new state.
-	fn advance(&mut self, inputs: &[Input]) -> Vec<(usize, bool)> {
+	fn advance(&mut self, inputs: &[Input], chords: &[Chord]) -> Vec<(usize, bool)> {
+		let mut held = vec![false; inputs.len()];
+		for (index, chord) in chords.iter().enumerate() {
+			self.typed[index] = chord.down && (self.typed[index] || chord.typing);
+			self.armed[index] =
+				chord.sustained && !self.typed[index] && (self.armed[index] || chord.matching);
+			self.driving[index] =
+				self.armed[index] && (self.driving[index] || inputs[chord.group].eligible);
+			held[chord.group] |= self.driving[index];
+		}
 		let mut changed = Vec::new();
 		for (group, input) in inputs.iter().enumerate() {
-			let allowed = input.down && input.matching && input.eligible;
-			let next = if self.edge[group] {
+			let next = if self.toggle[group] {
+				let allowed = input.down && input.matching && input.eligible;
 				allowed && (self.active[group] || !self.previous[group])
 			} else {
-				allowed
+				held[group]
 			};
 			self.previous[group] = input.down;
 			if next != self.active[group] {
@@ -322,6 +440,17 @@ fn modifiers_match(bits: u8, held: Modifiers) -> bool {
 	};
 	// Extra Alt never matches, like focused input: Windows reports AltGr as Ctrl+Alt.
 	command_matches && (bits & SHIFT == 0 || held.shift) && held.alt == (bits & ALT != 0)
+}
+
+/// Whether every modifier the chord names is held, ignoring extra ones. Ctrl and Command
+/// fold together as in [`modifiers_match`].
+fn modifiers_held(bits: u8, held: Modifiers) -> bool {
+	let command = if cfg!(target_os = "macos") {
+		(bits & PRIMARY == 0 || held.meta) && (bits & CTRL == 0 || held.ctrl)
+	} else {
+		bits & (PRIMARY | CTRL) == 0 || held.ctrl
+	};
+	command && (bits & SHIFT == 0 || held.shift) && (bits & ALT == 0 || held.alt)
 }
 
 /// Windows reports AltGr as Right Alt plus a synthetic Left Ctrl. Left Ctrl counts only when
@@ -851,7 +980,62 @@ mod tests {
 			mouse,
 			side: false,
 			leave_voice: false,
+			hold: true,
 		}
+	}
+
+	/// Group state alone, with Serein not on a text field.
+	fn inputs(
+		watched: &[Watch<u8>],
+		groups: usize,
+		focused: bool,
+		down: impl Fn(u8) -> bool,
+		modifiers: Modifiers,
+	) -> Vec<Input> {
+		step(
+			watched,
+			&[],
+			groups,
+			(focused, false),
+			down,
+			modifiers,
+			false,
+		)
+		.0
+	}
+
+	/// Group state with explicit leave-voice capture suppression.
+	fn inputs_with(
+		watched: &[Watch<u8>],
+		focused: bool,
+		down: impl Fn(u8) -> bool,
+		modifiers: Modifiers,
+		suppress_leave_voice: bool,
+	) -> Vec<Input> {
+		step(
+			watched,
+			&[],
+			watched.len(),
+			(focused, false),
+			down,
+			modifiers,
+			suppress_leave_voice,
+		)
+		.0
+	}
+
+	/// One chord per group that matches exactly whenever the group does.
+	fn advance(tracker: &mut Tracker, inputs: &[Input]) -> Vec<(usize, bool)> {
+		let chords: Vec<_> = (0..inputs.len())
+			.map(|group| Chord {
+				group,
+				matching: inputs[group].down && inputs[group].matching,
+				sustained: inputs[group].down && inputs[group].matching,
+				typing: false,
+				down: inputs[group].down,
+			})
+			.collect();
+		tracker.advance(inputs, &chords)
 	}
 
 	fn input(down: bool, matching: bool, eligible: bool) -> Input {
@@ -869,12 +1053,12 @@ mod tests {
 		let none = Modifiers::default();
 		// Another app is focused: the plain key and the mouse button both count.
 		assert_eq!(
-			step(&watched, 2, false, down, none, false),
+			inputs(&watched, 2, false, down, none),
 			vec![input(true, true, true), input(true, true, true)]
 		);
 		// Serein is focused: focused input owns the keyboard key, the button keeps working.
 		assert_eq!(
-			step(&watched, 2, true, down, none, false),
+			inputs(&watched, 2, true, down, none),
 			vec![input(true, true, false), input(true, true, true)]
 		);
 		// Running with Shift keeps push-to-talk; Ctrl+key or AltGr+key is a different shortcut.
@@ -882,13 +1066,13 @@ mod tests {
 			shift: true,
 			..none
 		};
-		assert!(step(&watched, 2, false, down, shift, false)[0].matching);
+		assert!(inputs(&watched, 2, false, down, shift)[0].matching);
 		for other in [
 			Modifiers { ctrl: true, ..none },
 			Modifiers { alt: true, ..none },
 		] {
 			assert!(
-				step(&watched, 2, false, down, other, false)
+				inputs(&watched, 2, false, down, other)
 					.iter()
 					.all(|input| !input.matching)
 			);
@@ -904,7 +1088,7 @@ mod tests {
 		};
 		let plain_and_shift = [watch(0, 1, 0, true), watch(1, 1, SHIFT, true)];
 		assert_eq!(
-			step(&plain_and_shift, 2, false, down, shift, false),
+			inputs(&plain_and_shift, 2, false, down, shift),
 			vec![input(true, false, true), input(true, true, true)]
 		);
 		let variants = [watch(0, 1, 0, false), watch(0, 1, ALT, false)];
@@ -913,41 +1097,184 @@ mod tests {
 			..Modifiers::default()
 		};
 		assert_eq!(
-			step(&variants, 1, false, down, alt, false),
+			inputs(&variants, 1, false, down, alt),
 			vec![input(true, true, true)]
 		);
 	}
 
 	#[test]
 	fn toggles_start_on_owned_edges_and_holds_follow_the_key() {
-		let mut tracker = Tracker::new(vec![true, false]);
+		let mut tracker = Tracker::new(vec![true, false], 2);
 		let focused = [input(true, true, false), input(true, true, false)];
 		let away = [input(true, true, true), input(true, true, true)];
 		// Pressed while Serein is focused: focused input handled both.
-		assert!(tracker.advance(&focused).is_empty());
+		assert!(advance(&mut tracker, &focused).is_empty());
 		// Focus moves away with the keys still down: the hold continues, the toggle is not replayed.
-		assert_eq!(tracker.advance(&away), vec![(1, true)]);
+		assert_eq!(advance(&mut tracker, &away), vec![(1, true)]);
 		assert_eq!(
-			tracker.advance(&[Input::default(), Input::default()]),
+			advance(&mut tracker, &[Input::default(), Input::default()]),
 			vec![(1, false)]
 		);
 		// A fresh press elsewhere starts the toggle once, and releasing a modifier under the held
 		// key does not start it again.
-		assert_eq!(tracker.advance(&away), vec![(0, true), (1, true)]);
+		assert_eq!(advance(&mut tracker, &away), vec![(0, true), (1, true)]);
 		assert_eq!(
-			tracker.advance(&[input(true, false, true), input(true, true, true)]),
+			advance(
+				&mut tracker,
+				&[input(true, false, true), input(true, true, true)]
+			),
 			vec![(0, false)]
 		);
 		assert!(
-			tracker
-				.advance(&[input(true, true, true), input(true, true, true)])
-				.is_empty()
+			advance(
+				&mut tracker,
+				&[input(true, true, true), input(true, true, true)]
+			)
+			.is_empty()
 		);
-		// Serein takes focus: the hold ends.
+		// Serein takes focus while the key stays down: the hold stays with the poller until the
+		// key is released.
+		assert!(
+			advance(
+				&mut tracker,
+				&[input(true, true, false), input(true, true, false)]
+			)
+			.is_empty()
+		);
 		assert_eq!(
-			tracker.advance(&[input(true, true, false), input(true, true, false)]),
+			advance(&mut tracker, &[Input::default(), Input::default()]),
 			vec![(1, false)]
 		);
+	}
+
+	#[test]
+	fn a_hold_belongs_to_its_chord_and_follows_focus_but_not_typing() {
+		// V and B hold push-to-talk; Ctrl+button and Shift+button are variants of one group.
+		let watched = [
+			watch(0, 1, 0, false),
+			watch(1, 2, 0, false),
+			watch(2, 3, CTRL, true),
+			watch(2, 3, SHIFT, true),
+		];
+		// Natively registered: Ctrl+V of another hold action, Alt+V of the held V's own action,
+		// and Shift+V of a toggle.
+		let shadows = [
+			watch(usize::MAX, 1, CTRL, false),
+			watch(0, 1, ALT, false),
+			Watch {
+				hold: false,
+				..watch(usize::MAX, 1, SHIFT, false)
+			},
+		];
+		let mut tracker = Tracker::new(vec![false; 3], watched.len());
+		let mut poll = |focused, typing, keys: &[u8], modifiers| {
+			let (inputs, chords) = step(
+				&watched,
+				&shadows,
+				3,
+				(focused, typing),
+				|code| keys.contains(&code),
+				modifiers,
+				false,
+			);
+			tracker.advance(&inputs, &chords)
+		};
+		let none = Modifiers::default();
+		let alt = Modifiers { alt: true, ..none };
+		let ctrl = Modifiers { ctrl: true, ..none };
+		let shift_alt = Modifiers { shift: true, ..alt };
+		let all = Modifiers {
+			ctrl: true,
+			..shift_alt
+		};
+
+		// V pressed in Serein, then Alt+Tab: the poller takes the hold over with Alt down, and
+		// keeps it when focus comes back.
+		assert!(poll(true, false, &[1], none).is_empty());
+		assert!(poll(true, false, &[1], alt).is_empty());
+		assert_eq!(poll(false, false, &[1], alt), [(0, true)]);
+		assert!(poll(true, false, &[1], alt).is_empty());
+		// Focus lands in a text field: the held key is now typing, so the hold ends.
+		assert_eq!(poll(true, true, &[1], alt), [(0, false)]);
+		assert!(poll(false, false, &[], none).is_empty());
+		// V typed into the composer, then Alt+Tab: nothing to hand over. A fresh Alt+V starts
+		// nothing either.
+		assert!(poll(true, true, &[1], none).is_empty());
+		assert!(poll(true, true, &[1], alt).is_empty());
+		assert!(poll(false, false, &[1], alt).is_empty());
+		assert!(poll(false, false, &[], none).is_empty());
+		// B pressed under Alt never matched, so it does not outlive V.
+		assert_eq!(poll(false, false, &[1], none), [(0, true)]);
+		assert!(poll(false, false, &[1, 2], alt).is_empty());
+		assert_eq!(poll(false, false, &[2], alt), [(0, false)]);
+		assert!(poll(false, false, &[], none).is_empty());
+		// Ctrl+button survives Alt and Shift, but Shift+button never matched, so releasing Ctrl
+		// ends the hold.
+		assert_eq!(poll(false, false, &[3], ctrl), [(2, true)]);
+		assert!(poll(false, false, &[3], all).is_empty());
+		assert_eq!(poll(false, false, &[3], shift_alt), [(2, false)]);
+		assert!(poll(false, false, &[], none).is_empty());
+		// Ctrl over a held V ends it for the other hold action's Ctrl+V, which the OS starts only
+		// on a fresh V press. Its own Alt+V and the toggle's Shift+V leave it held.
+		assert_eq!(poll(false, false, &[1], none), [(0, true)]);
+		assert!(poll(false, false, &[1], alt).is_empty());
+		assert!(
+			poll(
+				false,
+				false,
+				&[1],
+				Modifiers {
+					shift: true,
+					..none
+				}
+			)
+			.is_empty()
+		);
+		assert_eq!(poll(false, false, &[1], ctrl), [(0, false)]);
+	}
+
+	#[test]
+	fn a_typed_key_needs_a_new_press_to_hold() {
+		// V holds push-to-talk; a mouse button holds push-to-mute.
+		let watched = [watch(0, 1, 0, false), watch(1, 2, 0, true)];
+		let mut tracker = Tracker::new(vec![false; 2], watched.len());
+		let mut poll = |focused, typing, keys: &[u8], modifiers| {
+			let (inputs, chords) = step(
+				&watched,
+				&[],
+				2,
+				(focused, typing),
+				|code| keys.contains(&code),
+				modifiers,
+				false,
+			);
+			tracker.advance(&inputs, &chords)
+		};
+		let none = Modifiers::default();
+		let alt = Modifiers { alt: true, ..none };
+
+		// V held in a text field, then a click into another app: it is still typing.
+		assert!(poll(true, true, &[1], none).is_empty());
+		assert!(poll(false, false, &[1], none).is_empty());
+		// Released and pressed again there, it holds.
+		assert!(poll(false, false, &[], none).is_empty());
+		assert_eq!(poll(false, false, &[1], none), [(0, true)]);
+		assert_eq!(poll(false, false, &[], none), [(0, false)]);
+		// V held in a text field, Alt+Tab, then Alt released with V still down.
+		assert!(poll(true, true, &[1], none).is_empty());
+		assert!(poll(true, true, &[1], alt).is_empty());
+		assert!(poll(false, false, &[1], alt).is_empty());
+		assert!(poll(false, false, &[1], none).is_empty());
+		// Focus back on Serein outside a text field changes nothing either.
+		assert!(poll(true, false, &[1], none).is_empty());
+		assert!(poll(false, false, &[1], none).is_empty());
+		assert!(poll(false, false, &[], none).is_empty());
+		assert_eq!(poll(false, false, &[1], none), [(0, true)]);
+		assert_eq!(poll(false, false, &[], none), [(0, false)]);
+		// A mouse button is never typed, so it holds from a text field and keeps holding.
+		assert_eq!(poll(true, true, &[2], none), [(1, true)]);
+		assert!(poll(false, false, &[2], none).is_empty());
+		assert_eq!(poll(false, false, &[], none), [(1, false)]);
 	}
 
 	#[test]
@@ -973,7 +1300,7 @@ mod tests {
 		] {
 			// Focused input never matches a lone modifier, so the poller owns it while focused.
 			assert_eq!(
-				step(&watched, 2, true, down, held, false)[0],
+				inputs(&watched, 2, true, down, held)[0],
 				input(true, true, true)
 			);
 		}
@@ -985,20 +1312,23 @@ mod tests {
 		voice.leave_voice = true;
 		let watched = [voice];
 		let down = |code| code == 1;
-		let mut tracker = Tracker::new(vec![true]);
+		let mut tracker = Tracker::new(vec![true], 1);
 		let none = Modifiers::default();
 
-		let captured = step(&watched, 1, true, down, none, true);
+		let captured = inputs_with(&watched, true, down, none, true);
 		assert_eq!(captured, vec![input(true, true, false)]);
-		assert!(tracker.advance(&captured).is_empty());
+		assert!(advance(&mut tracker, &captured).is_empty());
 
 		// Capture ended while the physical key was still held; that old edge stays suppressed.
-		let after_capture = step(&watched, 1, true, down, none, false);
+		let after_capture = inputs_with(&watched, true, down, none, false);
 		assert_eq!(after_capture, vec![input(true, true, true)]);
-		assert!(tracker.advance(&after_capture).is_empty());
-		assert!(tracker.advance(&[Input::default()]).is_empty());
+		assert!(advance(&mut tracker, &after_capture).is_empty());
+		assert!(advance(&mut tracker, &[Input::default()]).is_empty());
 		assert_eq!(
-			tracker.advance(&step(&watched, 1, true, down, none, false)),
+			advance(
+				&mut tracker,
+				&inputs_with(&watched, true, down, none, false)
+			),
 			vec![(0, true)]
 		);
 	}

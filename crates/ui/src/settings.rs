@@ -159,7 +159,7 @@ impl Page {
 				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset"
 			}
 			Self::Chat => {
-				"chat messages media reading animate animated gifs autoplay hide image links spoiler spoilers blur blurred reveal confirm confirmation external browser smooth scrolling scroll speed motion trackpad wheel hidden channels channel list reset emoji emojis nitro fake suggestions autocomplete locked emoticons chat box automatically convert"
+				"chat messages media reading animate animated gifs autoplay hide image links spoiler spoilers blur blurred reveal confirm confirmation external browser smooth scrolling scroll speed motion trackpad wheel hidden channels channel list reset emoji emojis nitro fake suggestions autocomplete locked emoticons chat box automatically convert timestamps clock times replace find unindent code blocks usernames device indicator authors"
 			}
 			Self::MessagingPermissions => {
 				"messaging permissions spam filters direct messages dm friend requests personalized connected games"
@@ -307,6 +307,15 @@ impl MessagingUi {
 		}
 		self.settings.query.clear();
 	}
+	/// Ends a shortcut recording whose recorder is no longer on screen, after a navigation click
+	/// or any way of closing Settings. Only the Keybinds and Voice pages draw one, and a recording
+	/// left behind would keep blocking the shortcuts that stand aside for it.
+	pub(super) fn end_unseen_keybind_capture(&mut self) {
+		if !(self.settings.open && matches!(self.settings.page, Page::Keybinds | Page::Voice)) {
+			self.keybind_capture = None;
+		}
+	}
+
 	pub fn close_settings(&mut self) {
 		self.settings.open = false;
 		self.keybind_capture = None;
@@ -1463,6 +1472,20 @@ impl MessagingUi {
 				Some("settings-convert-emoticons-description"),
 				&mut self.convert_emoticons,
 			);
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"settings-send-timestamps",
+				Some("settings-send-timestamps-description"),
+				&mut self.send_time_timestamps,
+			);
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"settings-unindent-code-blocks",
+				Some("settings-unindent-code-blocks-description"),
+				&mut self.unindent_code_blocks,
+			);
 		});
 		design::group(
 			ui,
@@ -1496,6 +1519,166 @@ impl MessagingUi {
 				self.hide_nitro_emojis = !suggest;
 			},
 		);
+		self.text_replace_settings(ui);
+	}
+
+	/// Literal find/replace rules for outgoing text, applied outside code in list order,
+	/// plus how message author rows show account usernames and devices.
+	fn text_replace_settings(&mut self, ui: &mut egui::Ui) {
+		design::group(ui, "settings-text-replace", |ui| {
+			design::switch(
+				ui,
+				"settings-text-replace-on-edits",
+				Some("settings-text-replace-on-edits-description"),
+				&mut self.text_replace_on_edits,
+			);
+			design::card_divider(ui);
+			if self.text_replace_rules.is_empty() {
+				ui.label(
+					RichText::new(crate::i18n::translate("settings-text-replace-empty"))
+						.size(13.0)
+						.color(design::palette(ui).muted),
+				);
+			}
+			// One reorder/delete per frame, applied after the rows are drawn: removing
+			// a rule mid-loop would shrink the indices the loop already fixed.
+			let mut pending: Option<(usize, usize)> = None;
+			let before = self.text_replace_rules.clone();
+			let rules = &mut self.text_replace_rules;
+			for index in 0..rules.len() {
+				let mut action: Option<usize> = None;
+				ui.horizontal_wrapped(|ui| {
+					ui.add(
+						egui::TextEdit::singleline(&mut rules[index].find)
+							.desired_width(110.0)
+							.char_limit(model::MAX_TEXT_REPLACE_FIND_CHARS)
+							.hint_text(crate::i18n::translate("settings-text-replace-find")),
+					);
+					ui.label("→");
+					ui.add(
+						egui::TextEdit::singleline(&mut rules[index].replace)
+							.desired_width(110.0)
+							.char_limit(model::MAX_TEXT_REPLACE_REPLACEMENT_CHARS)
+							.hint_text(crate::i18n::translate("settings-text-replace-with")),
+					);
+					ui.checkbox(
+						&mut rules[index].whole_word,
+						crate::i18n::translate("settings-text-replace-whole-word"),
+					);
+					ui.add_enabled_ui(index > 0, |ui| {
+						if icons::button(
+							ui,
+							icons::Icon::ArrowUp,
+							24.0,
+							&crate::i18n::translate("settings-text-replace-move-up"),
+						)
+						.clicked()
+						{
+							action = Some(index - 1);
+						}
+					});
+					ui.add_enabled_ui(index + 1 < rules.len(), |ui| {
+						if icons::button(
+							ui,
+							icons::Icon::ArrowDown,
+							24.0,
+							&crate::i18n::translate("settings-text-replace-move-down"),
+						)
+						.clicked()
+						{
+							action = Some(index + 1);
+						}
+					});
+					if icons::button(
+						ui,
+						icons::Icon::Trash,
+						24.0,
+						&crate::i18n::translate("settings-text-replace-delete"),
+					)
+					.clicked()
+					{
+						action = Some(usize::MAX);
+					}
+				});
+				if let Some(op) = action {
+					pending = Some((index, op));
+					break;
+				}
+			}
+			if let Some((index, op)) = pending {
+				if op == usize::MAX {
+					rules.remove(index);
+				} else {
+					rules.swap(index, op);
+				}
+			}
+			// Refused edits revert with a reason kept until an edit is accepted.
+			let control_characters = rules.iter().any(|rule| {
+				rule.find.chars().any(char::is_control)
+					|| rule.replace.chars().any(char::is_control)
+			});
+			if control_characters {
+				*rules = before.clone();
+				self.text_replace_rejection = Some("settings-text-replace-control-chars");
+			} else if rules.len() > model::MAX_TEXT_REPLACE_RULES
+				|| rules.iter().map(|rule| rule.bytes()).sum::<usize>()
+					> model::MAX_TEXT_REPLACE_TOTAL_BYTES
+			{
+				*rules = before.clone();
+				self.text_replace_rejection = Some("settings-text-replace-budget");
+			} else if *rules != before {
+				self.text_replace_rejection = None;
+			}
+			if let Some(key) = self.text_replace_rejection {
+				ui.label(
+					RichText::new(crate::i18n::translate(key))
+						.size(13.0)
+						.color(design::palette(ui).danger),
+				);
+			}
+			ui.add_space(8.0);
+			let mut added = false;
+			ui.add_enabled_ui(rules.len() < model::MAX_TEXT_REPLACE_RULES, |ui| {
+				if design::button(ui, "settings-text-replace-add", design::ButtonKind::Neutral)
+					.clicked()
+				{
+					rules.push(model::TextReplaceRule::default());
+					added = true;
+				}
+			});
+			if added {
+				self.text_replace_rejection = None;
+			}
+			design::hint(ui, "settings-text-replace-description");
+		});
+		design::group(ui, "settings-message-authors", |ui| {
+			design::row(
+				ui,
+				"settings-username-display",
+				Some("settings-username-display-description"),
+				|ui| {
+					if let Some(selected) = design::segmented(
+						ui,
+						&[
+							"settings-username-off",
+							"settings-username-beside",
+							"settings-username-replace",
+						],
+						self.username_display.index(),
+					) && let Some(mode) = model::UsernameDisplay::from_index(selected)
+					{
+						self.username_display = mode;
+					}
+				},
+			);
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"settings-show-device-indicator",
+				Some("settings-show-device-indicator-description"),
+				&mut self.show_device_indicator,
+			);
+		});
 	}
 
 	/// Built-in presets plus enabled community themes, one swatch each.
@@ -2247,6 +2430,34 @@ mod keybind_tests {
 				assert!(view.settings.page == Page::Keybinds);
 				assert!(view.settings.query.is_empty());
 			}
+		}
+	}
+
+	/// Recording only lasts while a recorder is on screen. One left behind by closing Settings,
+	/// or by leaving the page, kept blocking the in-app mute and deafen shortcuts.
+	#[test]
+	fn a_recording_ends_once_no_page_shows_its_recorder() {
+		let ctx = egui::Context::default();
+		let mut view = MessagingUi::default();
+		let mut state = State::default();
+		let target = crate::keybinds::CaptureTarget::Custom(0);
+		for (case, (open, page, kept)) in [
+			(true, Page::Keybinds, true),
+			(true, Page::Voice, true),
+			(true, Page::General, false),
+			(false, Page::Keybinds, false),
+		]
+		.into_iter()
+		.enumerate()
+		{
+			view.settings.open = open;
+			view.settings.page = page;
+			view.keybind_capture = Some(target);
+			let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+				view.show(ui, &mut state);
+			});
+			output.textures_delta.clear();
+			assert_eq!(view.keybind_capture.is_some(), kept, "case {case}");
 		}
 	}
 }

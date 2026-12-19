@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 client-core.workspace = true
 model.workspace = true
@@ -17,7 +20,7 @@ zeroize.workspace = true
 url.workspace = true
 getrandom.workspace = true
 tracing = { version = "0.1", default-features = false, features = ["max_level_off", "release_max_level_off"] }
-davey = { version = "=0.1.4", default-features = false }
+davey = { version = "=0.2.1", default-features = false }
 openmls = { version = "=0.8.1", default-features = false }
 chacha20poly1305 = { version = "=0.10.1", default-features = false, features = ["alloc"] }
 opus2 = { version = "=0.4.0", default-features = false, features = ["backend-libopus", "static", "bundled"] }
@@ -50,10 +53,13 @@ dispatch2 = "=0.3.1"
 # Native permission and capture boundaries permit documented OS calls locally.
 [lints.rust]
 unsafe_code = "deny"
+# See workspace lints: openh264-sys2's prebuilt Windows library emits benign LNK4255 duplicate-object linker warnings.
+linker_messages = "allow"
 
 [target.'cfg(target_os = "windows")'.dependencies]
+rayon = "=1.12.0"
 windows-capture = "=2.0.1"
-windows = { version = "=0.61.3", features = ["Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_Media_DirectShow", "Win32_System_Com_StructuredStorage", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Variant", "Win32_Graphics_Gdi", "Win32_System_Ole", "Win32_Media_Audio", "Win32_System_Threading", "Win32_Security", "Foundation", "Graphics_Capture", "Security_Authorization_AppCapabilityAccess", "Win32_System_WinRT"] }
+windows = { version = "=0.61.3", features = ["Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_Media_DirectShow", "Win32_System_Com_StructuredStorage", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Variant", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_System_Ole", "Win32_Media_Audio", "Win32_System_Threading", "Win32_Security", "Win32_UI_HiDpi", "Foundation", "Graphics_Capture", "Security_Authorization_AppCapabilityAccess", "Win32_System_WinRT"] }
 windows-core = "=0.61.2"
 windows-future = "=0.2.1"
 

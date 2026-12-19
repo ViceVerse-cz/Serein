@@ -345,6 +345,7 @@ mod tests {
 			status: PresenceStatus::Idle,
 			custom_status: "Taking a break".into(),
 			expires_at_ms: None,
+			status_expires_at_ms: None,
 		};
 		pending.update_presence(&own).unwrap();
 		pending.update(&Some(game("osu!"))).unwrap();

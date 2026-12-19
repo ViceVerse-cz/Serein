@@ -707,7 +707,9 @@ fn cdn_url(key: &str) -> Option<String> {
 		}
 		return match format {
 			"1" | "2" => Some(format!("https://cdn.discordapp.com/stickers/{id}.png")),
-			"4" => Some(format!("https://media.discordapp.net/stickers/{id}.gif")),
+			"4" => Some(format!(
+				"https://media.discordapp.net/stickers/{id}.gif?lossless=true"
+			)),
 			"3" if key.starts_with("embed:") => {
 				Some(format!("https://cdn.discordapp.com/stickers/{id}.json"))
 			}
@@ -881,9 +883,36 @@ fn media_urls(rendition: &Rendition) -> Option<MediaUrls> {
 	let source = rendition.source.as_str();
 	let size = rendition.size;
 	let path = source.split(['?', '#']).next().unwrap_or(source);
-	let webp = path
-		.rsplit_once('.')
-		.is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("webp"));
+	// Reconstruct a bounded CDN request, dropping any caller-provided query.
+	// A preview's size must not cap the texture used on high-density displays.
+	if let Some(file) = path.strip_prefix("https://cdn.discordapp.com/emojis/") {
+		let (id, extension) = file.split_once('.')?;
+		if id.starts_with('0') || !id.bytes().all(|b| b.is_ascii_digit()) {
+			return None;
+		}
+		let id: Id = id.parse().ok()?;
+		if !matches!(extension, "png" | "gif" | "webp") {
+			return None;
+		}
+		let side = size.longest().next_power_of_two().clamp(128, 256);
+		let animated = if extension == "webp" && rendition.motion == Motion::Animated {
+			"&animated=true"
+		} else {
+			""
+		};
+		return Some(MediaUrls {
+			primary: format!(
+				"https://cdn.discordapp.com/emojis/{id}.{extension}?size={side}&lossless=true{animated}"
+			),
+			fallback: None,
+		});
+	}
+	let has_extension = |name: &str| {
+		path.rsplit_once('.')
+			.is_some_and(|(_, extension)| extension.eq_ignore_ascii_case(name))
+	};
+	let webp = has_extension("webp");
+	let avif = has_extension("avif");
 	let provider = (model::valid_gif_url(source) && path.ends_with(".gif"))
 		|| (model::valid_gif_preview(source)
 			&& (path.ends_with(".gif") || path.ends_with(".webp")));
@@ -920,10 +949,33 @@ fn media_urls(rendition: &Rendition) -> Option<MediaUrls> {
 			proxy_url(source, size, ProxyFormat::AnimatedWebp),
 			proxy_url(source, size, ProxyFormat::Gif),
 		),
-		Motion::Animated => (
-			proxy_url(source, size, ProxyFormat::Gif),
-			direct_gif(source, size),
-		),
+		// The decoder reads no AVIF, so neither a GIF rendition nor the original is a fallback.
+		Motion::Animated if avif => (proxy_url(source, size, ProxyFormat::AnimatedWebp), None),
+		Motion::Animated => {
+			let proxy = proxy_url(source, size, ProxyFormat::Gif);
+			let original = direct_gif(source, size);
+			// Avoid a second palette conversion on GIFs uploaded as artwork.
+			if rendition.lane == Lane::Inline
+				&& path.contains("/attachments/")
+				&& path
+					.rsplit('/')
+					.next()
+					.and_then(|file| file.strip_suffix(".gif"))
+					.and_then(|stem| {
+						stem.strip_prefix("sticker-")
+							.or_else(|| stem.strip_prefix("emoji-"))
+					})
+					.is_some_and(|id| {
+						id.bytes().all(|b| b.is_ascii_digit())
+							&& id.parse::<u64>().is_ok_and(|n| n != 0)
+					})
+				&& original.is_some()
+			{
+				(original, proxy)
+			} else {
+				(proxy, original)
+			}
+		}
 	};
 	#[cfg(target_os = "windows")]
 	if rendition.lane == Lane::Viewer
@@ -1169,6 +1221,12 @@ fn disk_key(key: &str) -> Option<String> {
 		return None;
 	}
 	let url = cdn_url(key)?;
+	if lottie_key(key) {
+		return Some(format!(
+			"embed-{:x}",
+			Sha256::digest(format!("{url}#raster320"))
+		));
+	}
 	if key.starts_with("anim:")
 		|| key.starts_with("embed:")
 		|| key.starts_with("media:")
@@ -1984,7 +2042,7 @@ fn render_lottie(bytes: &[u8]) -> Option<Vec<u8>> {
 	{
 		return None;
 	}
-	let scale = 160.0 / animation.width.max(animation.height) as f32;
+	let scale = 320.0 / animation.width.max(animation.height) as f32;
 	let frame = Renderer::default()
 		.render_frame(
 			&animation,
@@ -3113,11 +3171,23 @@ mod tests {
 
 	#[test]
 	fn sticker_urls_and_decode_budgets_are_scoped() {
+		let old = "media:ia:256x256:https://cdn.discordapp.com/emojis/123.gif?size=48&name=wave";
+		assert_eq!(
+			super::cdn_url(old).as_deref(),
+			Some("https://cdn.discordapp.com/emojis/123.gif?size=256&lossless=true")
+		);
+		assert!(super::cdn_url(&old.replace("123.gif", "123/4.gif")).is_none());
+		assert!(super::cdn_url(&old.replace("123.gif", "123.svg")).is_none());
+		let gif = "media:ia:256x256:https://media.discordapp.net/attachments/12/34/sticker-56.gif?ex=123&width=80";
+		assert_eq!(
+			super::cdn_url(gif).as_deref(),
+			Some("https://cdn.discordapp.com/attachments/12/34/sticker-56.gif?ex=123")
+		);
 		for prefix in ["embed", "anim"] {
 			for format in [1, 2, 4] {
 				let key = format!("{prefix}:sticker-7-{format}");
 				let expected = if format == 4 {
-					"https://media.discordapp.net/stickers/7.gif"
+					"https://media.discordapp.net/stickers/7.gif?lossless=true"
 				} else {
 					"https://cdn.discordapp.com/stickers/7.png"
 				};
@@ -3159,7 +3229,7 @@ mod tests {
 			super::decode(&png, &Budget::legacy(ui::EMBED_EDGE))
 				.unwrap()
 				.resolution(),
-			[160, 160]
+			[320, 320]
 		);
 		assert!(super::render_lottie(&vec![b' '; super::MAX_LOTTIE_ENCODED + 1]).is_none());
 	}
@@ -4131,6 +4201,24 @@ fn provider_clip_stills_fetch_the_clip_and_unknown_hosts_stay_unfetched() {
 	assert_eq!(still(proxied), Some((proxied.to_owned(), None)));
 	assert!(is_isobmff(b"\0\0\0\x18ftypmp42"));
 	assert!(decode(b"\0\0\0\x18ftypmp42 not a clip", &budget("gif:x")).is_none());
+}
+
+#[test]
+fn an_animated_avif_goes_through_the_proxy_as_animated_webp_without_a_gif_fallback() {
+	let source = "https://cdn.discordapp.com/attachments/1/2/synthetic.avif?ex=abc&is=def&hm=ghi";
+	let animated =
+		media_urls(&Rendition::parse(&format!("media:ia:320x240:{source}")).unwrap()).unwrap();
+	assert!(
+		animated
+			.primary
+			.starts_with("https://media.discordapp.net/attachments/1/2/synthetic.avif?")
+	);
+	assert!(
+		animated
+			.primary
+			.ends_with("format=webp&animated=true&width=320&height=240")
+	);
+	assert!(animated.fallback.is_none());
 }
 
 #[test]
