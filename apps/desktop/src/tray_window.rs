@@ -19,6 +19,9 @@ pub struct State {
 	/// minimized/occluded alone, so it never reports an unmapped window.
 	hide_pending: bool,
 	hide_wait: u8,
+	/// A platform hide (macOS Cmd+W) queued `Visible(false)`. The next logic pass can still
+	/// sample the old visible state, which must not be treated as a restore.
+	hide_requested: bool,
 	/// Compositor IPC for Wayland sessions where winit cannot hide (Hyprland, KWin).
 	compositor: Option<platform::compositor::Hider>,
 	/// The compositor drops minimize requests (niri, Sway), so a Wayland window cannot leave
@@ -26,6 +29,9 @@ pub struct State {
 	minimize_ignored: bool,
 	/// Logout notice: a close while the session ends must exit, never hide to the tray.
 	session: Option<platform::session::Monitor>,
+	/// Fixture launches bypass single-instance forwarding, so their notification click must
+	/// not use the app-wide KWin target and reveal a real instance's window.
+	fixture_only: bool,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
 }
@@ -60,9 +66,11 @@ impl Default for State {
 			system_close: false,
 			hide_pending: false,
 			hide_wait: 0,
+			hide_requested: false,
 			compositor: None,
 			minimize_ignored: platform::compositor::ignores_minimize(),
 			session: None,
+			fixture_only: false,
 			focused: true,
 		}
 		.with_compositor(platform::compositor::Hider::detect())
@@ -73,6 +81,11 @@ impl State {
 	fn with_compositor(mut self, compositor: Option<platform::compositor::Hider>) -> Self {
 		self.compositor = compositor;
 		self
+	}
+	/// Fixture launches bypass single-instance forwarding; their notification clicks must not
+	/// use the app-wide KWin target.
+	pub fn set_fixture_only(&mut self, fixture: bool) {
+		self.fixture_only = fixture;
 	}
 	/// Follows the desktop session so logout can exit a window hidden to the tray. Needs a Tokio
 	/// runtime context.
@@ -103,8 +116,9 @@ impl State {
 		activation: std::sync::Arc<std::sync::OnceLock<Option<platform::activation::Activation>>>,
 	) -> impl Fn(Option<&str>, platform::compositor::Valid) + Send + Sync + 'static {
 		let compositor = self.compositor.clone();
+		let fixture = self.fixture_only;
 		move |token, valid| {
-			if let Some(compositor) = &compositor {
+			if !fixture && let Some(compositor) = &compositor {
 				compositor.show_when(std::sync::Arc::clone(&valid));
 			}
 			if valid()
@@ -130,7 +144,10 @@ impl State {
 	}
 	fn show_with(&mut self, ctx: &egui::Context, valid: Option<platform::compositor::Valid>) {
 		self.hide_pending = false;
-		if let Some(compositor) = &self.compositor {
+		self.hide_requested = false;
+		if let Some(compositor) = &self.compositor
+			&& !(self.fixture_only && valid.is_some())
+		{
 			match valid {
 				Some(valid) => compositor.show_when(valid),
 				None => compositor.show(),
@@ -163,6 +180,7 @@ impl State {
 	#[allow(dead_code)]
 	pub fn hide(&mut self, ctx: &egui::Context) {
 		self.hidden = true;
+		self.hide_requested = true;
 		ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
 	}
 	pub fn quit(&mut self, ctx: &egui::Context) {
@@ -193,11 +211,17 @@ impl State {
 		let focused = ctx.input(|input| input.raw.focused);
 		let was_focused = std::mem::replace(&mut self.focused, focused);
 		let regained = focused && !was_focused;
-		if self.hidden && (regained || native_visible == Some(true)) {
+		if native_visible == Some(false) {
+			self.hide_requested = false;
+		}
+		// A queued local hide can still sample as visible this pass; it is not a restore.
+		let local_hide = self.hide_pending || self.hide_requested;
+		if self.hidden && (regained || (native_visible == Some(true) && !local_hide)) {
 			// The window is on screen again: the user switched to the workspace it was parked
 			// on, or the compositor restored it after a click. Its close is the user's again.
 			self.hidden = false;
 			self.tray_minimized = false;
+			self.hide_requested = false;
 		}
 		let was_hidden = self.hidden;
 		if self.hidden && !tray_available {
@@ -439,6 +463,30 @@ mod tests {
 				"first={first} second={second}"
 			);
 		}
+	}
+
+	/// A queued local hide can still sample visible; it must not count as a restore.
+	#[test]
+	fn a_queued_hide_is_not_treated_as_a_restore() {
+		use super::{State, egui};
+		let ctx = egui::Context::default();
+		let mut state = State {
+			hidden: true,
+			hide_requested: true,
+			focused: false,
+			..State::default()
+		};
+		let input = egui::RawInput {
+			focused: false,
+			..Default::default()
+		};
+		let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, Some(true)));
+		assert!(state.hidden, "the pre-hide sample is not a restore");
+		let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, Some(false)));
+		assert!(state.hidden);
+		assert!(!state.hide_requested);
+		let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, Some(true)));
+		assert!(!state.hidden, "a later visible sample restores the window");
 	}
 
 	/// A window reported visible again releases tray ownership even without focus regain.

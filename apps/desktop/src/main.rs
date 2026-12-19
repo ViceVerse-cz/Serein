@@ -2881,6 +2881,7 @@ impl Desktop {
 			let _runtime = runtime.enter();
 			let mut tray_window = tray_window::State::default();
 			tray_window.watch_session(&cc.egui_ctx);
+			tray_window.set_fixture_only(demo);
 			tray_window
 		};
 		#[cfg(target_os = "macos")]
