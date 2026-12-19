@@ -391,9 +391,15 @@ pub(super) fn run(
 			if stop.load(Ordering::Acquire) || send.is_closed() {
 				return Ok(());
 			}
+			// A portal-confirmed monitor needs no niri window lookup, and keeps its audio
+			// on niri versions too old for cast queries. Windows and unreported types
+			// stay scoped by that lookup, failing closed until it answers.
+			let node = portal
+				.as_ref()
+				.and_then(|portal| (portal.source_type != Some(1)).then_some(portal.node_id));
 			audio = audio_send
 				.map(|send| {
-					audio_linux::Worker::start(send, stop.clone(), ready.clone(), audio_epoch)
+					audio_linux::Worker::start(send, stop.clone(), ready.clone(), audio_epoch, node)
 				})
 				.transpose()?;
 			let gpu = gpu();
@@ -642,13 +648,13 @@ pub(super) fn run(
 					// Let startup/recovery reach its existing deadline: changing targets must
 					// not repeatedly restart a failing encoder before fallback can run.
 					if target != active_bitrate && !waiting_keyframe {
-						if mode != Mode::Software && pipeline.set_bitrate(target) {
+						if !mode.software_encoder() && pipeline.set_bitrate(target) {
 							active_bitrate = target;
 						} else if crate::screen::software_rate_change(active_bitrate, target) {
 							// Restarts cost an IDR, so only large moves apply. Older plugins
 							// cannot change rate while playing: reopen the same mode with a
 							// fresh PipeWire remote, keeping the approved portal.
-							if mode != Mode::Software {
+							if !mode.software_encoder() {
 								mode_index -= 1;
 								break;
 							}
@@ -730,7 +736,7 @@ pub(super) fn run(
 							}
 							let pull = metrics.start();
 							metrics.finish(crate::diagnostics::Stage::Receive, pull);
-							let (data, is_keyframe) = if mode == Mode::Software {
+							let (data, is_keyframe) = if mode.software_encoder() {
 								let raw = capture::raw(&sample)?;
 								if raw.width != settings.width || raw.height != settings.height {
 									return Err("Screen frame dimensions changed unexpectedly");
@@ -883,7 +889,7 @@ pub(super) fn run(
 							encoder_diagnostics.get_or_insert_with(|| {
 								crate::diagnostics::EncoderRegistration::new(
 									true,
-									mode != Mode::Software,
+									!mode.software_encoder(),
 								)
 							});
 							if !data.is_empty() && (!waiting_keyframe || is_keyframe) {
@@ -972,6 +978,9 @@ pub(super) fn run(
 		.await;
 		ready.store(false, Ordering::Release);
 		stop.store(true, Ordering::Release);
+		// Close the frame channel first so a healthy transport can retire this share
+		// even if native audio cleanup below stalls. The desktop waits briefly for the
+		// worker's own outcome before falling back to the generic end-of-share message.
 		drop(send);
 		if let Some(portal) = portal {
 			portal.close().await;

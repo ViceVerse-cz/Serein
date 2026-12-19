@@ -253,13 +253,14 @@ verification on the affected system.
 
 `cargo xtask package` stages the standard release including voice under `dist` (`dist/Serein.app` on macOS). The macOS bundle includes its microphone-use description; actual microphone permission, capture/playback, device switching and sleep/resume have not been exercised. Windows x64 voice release packaging and synthetic protocol/audio tests pass; physical audio and live calls remain unverified on Windows. Linux x64 text/voice release builds and Debian package smoke passed on Ubuntu 26.04 under WSL2; native Linux desktop/audio runtime remains unverified. CMake is a source-build dependency, not a runtime voice service.
 
-Device choices, voice keybinds and the owner's mute/deafen intent are device-local. Mute and deafen can be changed while idle, survive restart and apply to the first voice-state packet when the next call is joined. Voice bindings with a modifier use native global registration on supported Windows/macOS/Linux X11 setups and the desktop GlobalShortcuts portal on Wayland. Like Discord, single keys (V by default for Push to Talk), numpad keys and mouse buttons are not registered: on Windows, macOS and X11 a background thread reads the physical key state every 10 ms during a call (30 ms otherwise), so the key still reaches the focused app. It runs only while such a binding exists, watches keyboard keys only while another app is focused, and watches Push to Talk only in push-to-talk mode. Voice actions can also use a lone Left or Right Ctrl, Shift or Alt (Option on macOS); the same thread watches it even while Serein is focused, because focused shortcuts never match a modifier on its own, so it needs global keybinds enabled and is unavailable on Wayland (unverified on X11 hardware). On Windows the Left Ctrl that AltGr reports is ignored. macOS reports a right-side modifier under its left key code, so sides come from the device modifier flags instead; Right Shift and Right Option fire on a built-in MacBook keyboard, which has no Right Control. macOS asks for Input Monitoring when a push-to-talk call starts, as Discord does (unverified on hardware). On Wayland, single keys stay focused-only. Known limits: on macOS a watched letter is the key at its US position, so it differs from what a non-US layout types there; a modified keypad digit registers as the top-row digit; Windows reading keys while an elevated app is focused is unverified. Missing/denied portal access and unavailable/conflicting registrations fall back to focused input. Use headphones because there is no acoustic echo cancellation. No signing, desktop integration, physical audio or live-compatibility claim follows from compilation alone.
+Device choices, voice keybinds and the owner's mute/deafen intent are device-local. Mute and deafen can be changed while idle, survive restart and apply to the first voice-state packet when the next call is joined. Voice bindings with a modifier use native global registration on supported Windows/macOS/Linux X11 setups and the desktop GlobalShortcuts portal on Wayland. The default Toggle Mute and Toggle Deafen chords are the exception: as in Discord they work only while Serein is focused, until the user rebinds them or adds a custom binding for the action. Like Discord, single keys (V by default for Push to Talk), numpad keys and mouse buttons are not registered: on Windows, macOS and X11 a background thread reads the physical key state every 10 ms during a call (30 ms otherwise), so the key still reaches the focused app. It runs only while such a binding exists. It starts keyboard holds only while another app is focused, but a hold keeps transmitting across Alt+Tab in either direction until its key or one of its own modifiers is released. Extra modifiers pressed over a hold do not end it, unless they complete a more specific chord of the other hold action on the same key. A polled chord then takes the hold over at once while another app is focused. A natively registered one only ends the polled hold; on Windows its own action starts only on a new press of the key (unverified on X11 and macOS, where key repeat may start it sooner). Toggles and other chords of the same action never end a hold. A keyboard key held while a Serein text field has focus is typing, not a hold, until it is released: leaving the field with it still down, by a click or by Alt+Tab, needs a new press to hold. Mouse buttons and lone side modifiers keep holding there. It watches Push to Talk only in push-to-talk mode. Voice actions can also use a lone Left or Right Ctrl, Shift or Alt (Option on macOS); the same thread watches it even while Serein is focused, because focused shortcuts never match a modifier on its own, so it needs global keybinds enabled and is unavailable on Wayland (unverified on X11 hardware). On Windows the Left Ctrl that AltGr reports is ignored. macOS reports a right-side modifier under its left key code, so sides come from the device modifier flags instead; Right Shift and Right Option fire on a built-in MacBook keyboard, which has no Right Control. macOS asks for Input Monitoring when a push-to-talk call starts, as Discord does (unverified on hardware). On Wayland, single keys stay focused-only. Known limits: on macOS a watched letter is the key at its US position, so it differs from what a non-US layout types there; a modified keypad digit registers as the top-row digit; Windows reading keys while an elevated app is focused is unverified. Missing/denied portal access and unavailable/conflicting registrations fall back to focused input. Use headphones because there is no acoustic echo cancellation. No signing, desktop integration, physical audio or live-compatibility claim follows from compilation alone.
 
 Wayland shortcut requests use the [XDG shortcut specification](https://specifications.freedesktop.org/shortcuts/latest/)
 and XKB keysyms (for example `CTRL+SHIFT+m`, `CTRL+1`, and `CTRL+Down`),
 rather than physical key-code names such as `KeyM` or `Digit1`. To check a portal
-registration without joining voice, enable global keybinds, approve the desktop
-dialog, move focus to another application and use Toggle Mute/Toggle Deafen.
+registration without joining voice, enable global keybinds, add a custom Toggle
+Mute or Toggle Deafen binding (the default ones are focused-only), approve the
+desktop dialog, move focus to another application and use that binding.
 The mute/deafen intent should change when returning to Serein. Flatpak needs a host
 portal backend implementing GlobalShortcuts; the encoding regression test does not
 verify compositor approval or delivery on a particular desktop. Outside Flatpak, Serein
@@ -313,7 +314,7 @@ loading and synthetic checks do not establish live Discord challenge acceptance.
 
 ## Persistent tray icon and close behavior (October 2, 2026)
 
-Serein keeps its native tray/menu-bar icon while running, independently of the
+On Windows and Linux, Serein keeps its tray icon while running, independently of the
 on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
@@ -325,7 +326,10 @@ empty bottom workspace of its output through niri's IPC socket and Show moves it
 the focused workspace. That workspace is an ordinary one: the window shows in workspace
 indicators and can be reached by switching to it, after which it counts as visible again
 and Close parks it once more (single-output niri 26.04 checked by the contributor; multiple
-outputs and a full tray round trip in a release build are unverified).
+outputs and a full tray round trip in a release build are unverified). On Umbriel, which
+minimizes only floating windows, Close floats a tiled window through its IPC socket and then
+minimizes it (floating windows minimize directly); Show focuses it back and tiles a window
+Serein floated for parking again. Live Umbriel behavior is unverified.
 Show restores the window, and Quit follows the existing unsaved-work and download
 checks.
 
@@ -344,17 +348,32 @@ The user-run Windows x64 synthetic regression reproduced the maximization failur
 before this fix and passed after it. Full-application visual validation remains pending.
 
 Windows voice state changes the icon and tooltip for speaking, muted and deafened
-states. Fixed-size icons are created once and destroyed with the registration;
+states. The idle (unmuted) tray mark follows Windows' taskbar mode (`SystemUsesLightTheme`)
+independently of Serein's UI theme, updating live on `WM_SETTINGCHANGE` (`ImmersiveColorSet`)
+and `WM_THEMECHANGED`; dark/missing values keep the light mark and light taskbars switch to a
+dark mark. Fixed-size icons are created once and destroyed with the registration;
 failed updates are retried on the next logic tick. Explorer recovery restores the
 current icon and tooltip. Voice and tray updates run once in background-capable
 logic, with a 50 ms repaint request while a call is active. No audio device opens
 merely to update the icon. Windows shell behavior remains unverified in this macOS
 repair session; synthetic update-state tests do not prove native shell behavior.
 
-macOS retains its 18-point template Serein menu-bar mark and Show/Quit actions.
+On macOS, turning off “Keep Serein in the menu bar” removes the status item
+immediately, including during calls. Turning it back on restores the icon and
+its menu. Closing the window keeps Serein running in either case. Click its
+Dock icon to reopen the window or use Command-Q to quit.
+
+To check on macOS, run `cargo run --locked --features demo -- --demo --demo-settings=general`.
+Turn the switch off, close the window, and reopen it from the Dock. Verify the
+icon stays absent throughout, then turn the switch on and check that exactly
+one icon appears.
+
 Linux uses ksni StatusNotifierItem with Show, Minimize and Quit. A StatusNotifier
-host is required. Registration failures remain visible independently of the Close
-preference; toggling that preference retries registration while healthy icons stay
+host is required. Packaged runs advertise a symbolic icon that GNOME and Plasma
+recolor for the panel; unpackaged or pixmap-only trays tint the fallback pixmap
+from the desktop color-scheme preference (`SystemTheme`). Registration failures
+remain visible independently of the Close preference; toggling that preference
+retries registration while healthy icons stay
 registered. Demo setting changes are session-only.
 
 **Hyprland / native Wayland:** winit cannot hide, unhide, focus or unminimize a native
@@ -365,6 +384,13 @@ for restoration or the named special workspace for hiding. A compositor rejectio
 falls back to `hl.dsp.window.move` with `follow = false`, preserving the workspace
 `address` when supplied, otherwise its numeric `id`. Transport failures are not
 retried. Workspace names are bounded and escaped before Lua dispatch.
+On Umbriel, a floating window minimizes natively and a tiled one is floated through its IPC
+socket (`$UMBRIEL_SOCKET`, else `umbriel-<display>.sock` in `XDG_RUNTIME_DIR`) and then
+minimized; Show focuses it back and tiles a window Serein floated for parking again.
+Pinned windows cannot minimize and stay visible. A Serein window already visible in a
+scratchpad is not hidden by Close (Umbriel owns pad visibility and Serein does not toggle
+the whole pad); if it remains visible, the next Close follows ordinary exit checks.
+Live Umbriel behavior is unverified.
 On KDE Plasma (`XDG_CURRENT_DESKTOP` contains `KDE`), Close loads a small KWin script
 over D-Bus (`org.kde.KWin` `/Scripting`) that minimizes Serein and skips the taskbar,
 pager and task switcher; Show and Quit unminimize and activate it first, so Quit no
@@ -476,7 +502,12 @@ The AV1 wire format is still being verified against other clients; real AMD VA-A
 encoding and official Discord viewer playback remain unverified.
 
 Niri portal capture normalizes frame timestamps at arrival before frame-rate filtering,
-including on Niri 26.04 where presentation timestamps remain constant. This preserves
+including on Niri 26.04 where presentation timestamps remain constant. Niri 26.04's
+portal-gnome screencast also offers only DMA-BUF (BGRA or BGRx) with a mandatory modifier
+and a variable framerate, so the capture pipeline offers no fixed framerate upstream,
+tries the detected GPU's importer first, and falls back to an OpenGL-import software mode
+for DMA-BUF-only streams; using `xdg-desktop-portal-wlr` as the backend is the known
+workaround until native capture against that producer is verified. This preserves
 the existing VA-API/NVENC/OpenH264 selection and bounded buffers. Other desktops and
 native X11 retain their existing timestamp handling. The offline `linux_screen --niri-timestamps` regression is synthetic; native capture and Discord delivery remain
 unverified. See [the screen-sharing checks](voice.md) for build/run commands.
@@ -527,7 +558,7 @@ last ui pass's shapes without running the ui again (wgpu renderer; unverified on
 until input, a state change or a visible seek bar asks for a pass. Stream and camera pictures
 are still copied on every platform.
 
-Codec profiles, hardware capabilities, the 100 MiB encoded attachment limit and the two-hour
+Codec profiles, hardware capabilities, the 1 GiB encoded attachment limit and the two-hour
 duration limit still apply. Supporting a source does not promise native-resolution rendering
 or a particular frame rate. Live screen sharing has its separate existing limits.
 
@@ -536,8 +567,8 @@ or a particular frame rate. Live screen sharing has its separate existing limits
 WebM, MOV and MP4 codecs unavailable in the native inline decoder can use an installed
 FFmpeg from `/opt/homebrew/bin`, `/usr/local/bin`, or `/usr/bin`. Nothing is installed
 automatically. The helper must include H.264 (`libx264`) and AAC encoding; converted
-video plays through the existing native controls. Conversion may take up to two
-minutes before playback and is limited to 100 MiB input/output, the same bounded playback surface and two hours.
+video plays through the existing native controls. Conversion may take up to thirty minutes before playback (two minutes per
+started 100 MiB of staged input) and is limited to 1 GiB input/output, the same bounded playback surface and two hours.
 Native format failures during opening or playback retry conversion once, resuming at
 the last displayed position. A decoder that cannot produce a bounded native picture can also use this
 downscaling path. AAC track timestamps need not use the audio sample rate

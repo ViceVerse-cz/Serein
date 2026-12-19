@@ -6,6 +6,105 @@ No encode performance measurement was possible on this Apple-silicon development
 which has no VA-API or AMD GPU. Synthetic tests exercise packetization and negotiation
 only; they do not measure encode speed. A same-machine `vah264enc` versus `vaav1enc`
 comparison on AMD hardware is required before making any performance claim.
+## Headline comparison: Serein vs official Discord
+
+Scenario: browsing channels while joined in a voice channel and streaming screen at 60 FPS on macOS.
+
+| Metric | Official Discord client (Electron) | Serein (native Rust + egui/wgpu) | Advantage |
+|---|:---:|:---:|:---:|
+| **Memory (RAM)** | **1,178.4 MB** *(across 7 helper processes)* | **129.7 MB** *(single unified process)* | **~9× less memory (-89%)** |
+| **CPU usage** | **22.8%** *(renderer + helper processes)* | **8.1%** | **~2.8× lower CPU (-64%)** |
+
+| Official Discord (Electron) | Serein (Native Rust) |
+| :---: | :---: |
+| **RAM: ~1,178.4 MB across 7 processes** | **RAM: 129.7 MB single process** |
+| <img src="screenshots/perf-discord-ram.png" alt="Discord RAM Usage" width="450" /> | <img src="screenshots/perf-serein-ram.png" alt="Serein RAM Usage" width="450" /> |
+| **CPU: 22.8% total** | **CPU: 8.1% total** |
+| <img src="screenshots/perf-discord-cpu.png" alt="Discord CPU Usage" width="450" /> | <img src="screenshots/perf-serein-cpu.png" alt="Serein CPU Usage" width="450" /> |
+
+## Reused Windows screen color-conversion workers — December 2, 2026
+
+At Source quality and 120 fps, each picture has an 8.33 ms frame interval. The screen
+encoder previously started and joined scoped OS threads for the BGRA conversion of each
+picture. The Windows path now keeps up to three workers per active screen encoder and
+converts the last band on the encoder thread.
+
+A local release-mode probe drove `ScreenEncoder::encode` at 120 fps with synthetic
+2560×1440 BGRA pictures and the NVIDIA H.264 Media Foundation transform. The input was
+a fixed RGB gradient with a moving stripe, the encoder used Serein's regular bitrate
+target, and the media timer guard was held for the run. Each variant ran three times
+in alternating order, with 24 warm-up and 240 measured pictures per run. Timings cover
+BGRA-to-NV12 conversion and hardware encode. The machine was a Windows 11 x64 build
+26300 system with a Ryzen 7 9800X3D, 32 GiB RAM and an RTX 5080. Both variants used Rust
+1.100.1, the pinned lockfile, and the same release profile overrides (ThinLTO, 16
+codegen units). The comparison started from `59925a0f` with the same local stream
+recovery changes in both variants.
+
+To reproduce the workload, initialize the BGRA lanes at `(x, y)` with `x / 8`, `y / 5`,
+`(x / 8) ^ (y / 5)` (truncated to bytes), and `255`. Before encoding frame `i`, fill the
+72-pixel strip starting at `(13 * i + y) % (width - 72)` in each row `40..760` with the
+byte `i`. Submit frames on an absolute `i / 120` second schedule, force the first IDR,
+and record wall-clock time immediately around `ScreenEncoder::encode`.
+
+| Metric | Baseline | Reused workers | Delta |
+| --- | ---: | ---: | ---: |
+| Median run p50, conversion and encode | 6.438 ms | 6.128 ms | −0.310 ms |
+| Median run p95, conversion and encode | 7.555 ms | 7.190 ms | −0.365 ms |
+| Median run p99, conversion and encode | 7.698 ms | 7.594 ms | −0.104 ms |
+| Windows executable | 122,648,064 B | 122,668,544 B | +20,480 B |
+| Portable payload (regular files) | 127,748,033 B | 127,768,513 B | +20,480 B |
+| Portable ZIP (.NET optimal compression) | 70,395,444 B | 70,411,218 B | +15,774 B |
+
+All three paired runs stayed within the frame interval on both variants. An earlier baseline
+run had 15 of 240 pictures over the interval. These measurements cover the encoding worker.
+Capture, network delivery, receiver presentation, CPU use and RSS were unmeasured. The
+reporter confirmed that the local build removed the visible stutter in their live stream.
+
+## Shared emoji and sticker artwork — December 16, 2026
+
+Compared the PR parent `563203da` with the artwork and draft recovery changes on
+macOS 15.8.1, Apple M1, 8 GiB RAM, Rust 1.100.1 and the locked dependencies.
+Both native builds used the same local `apple-metal` compatibility override for
+the older SDK. No live account, network artwork or voice session was used.
+
+| Metric | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Emoji PNG resize, µs | 91.72 | 134.54 | +42.82 (+46.7%) |
+| Two-frame APNG to GIF, µs | 658.38 | 1,334.54 | +676.16 (+102.7%) |
+| Lottie first frame to PNG, µs | 110.36 | 314.32 | +203.96 (+184.8%) |
+| Two frames of retained RGBA pixels, bytes | 102,400 | 409,600 | +307,200 (+300%) |
+| Synthetic reducer, 100,000 events, ms | 91.50 | 91.05 | −0.45 (−0.5%) |
+| Voice-enabled release executable, bytes | 102,285,704 | 102,306,008 | +20,304 (+0.02%) |
+
+For the worker timings a temporary Rust harness compiled both revisions of
+`compact_artwork` and `render_lottie` together with their constants and helpers
+(`rustc -O -Clto=fat -Ccodegen-units=1` and the release dependencies).
+Use the 320×160 red PNG and green/blue APNG from
+`artwork_uploads_are_resized_without_dropping_animation` and the 320×320 ellipse
+from `lottie_sticker_renders_to_a_bounded_cached_png`. Prepare inputs once, time
+50 calls per batch with `Instant`, pass each output through `black_box`, and
+check dimensions outside the timer. Alternate the order of the two revisions
+per pair. Discard one warmup pair and take the median of five batch means.
+Observed ranges in µs were 91.6–92.3 vs 134.4–135.1 for PNG, 635–659 vs
+1,320–1,345 for GIF and 110–111 vs 313–315 for Lottie.
+
+The larger outputs cost more worker time. PNG grew from 48×24 to 128×64,
+GIF from 160×80 to 320×160 and Lottie from 160² to 320². The RGBA row is
+width × height × four bytes × two GIF frames before encoding. The 64 MiB
+frame budget can reject longer animations sooner at higher resolution.
+These fixtures exclude downloading, cache hits and UI rendering. A single
+eligible compact link skips upload conversion.
+
+Built with `cargo replay` on each revision, then ran each binary once to warm up
+and five times to measure. Both retained 500 records and an estimated
+431,992–432,477 timeline bytes. Timing ranges overlap (90.70–92.46 vs
+90.62–93.83 ms), so the difference is inconclusive.
+
+`cargo xtask package` built both release executables with voice and no default
+features. Both warned that `rust-objcopy` could not load `libLLVM.dylib` during
+stripping. Sizes are the local binaries before signing. Neither installed nor
+compressed package size was available because the Command Line Tools lacked
+Xcode's `actool` for icon compilation.
 
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
@@ -1659,7 +1758,7 @@ The same change set also avoids work that was not benchmarked, so no speedup is 
 permission decisions are no longer discarded when an event leaves the guild and channel records
 equal or when an unrelated channel is removed, notification/read-state lookups use the indexed
 channel map instead of a linear scan, and the composer thumbnail reads at most 64 MiB (the decode
-allocation limit) instead of up to the 500 MB upload limit plus a second copy.
+allocation limit) instead of up to the 1 GB upload limit plus a second copy.
 
 Standard no-default-features macOS packages built from both revisions: executable 68,509,584 B in
 both, installed app 74,547,919 B in both, `ditto` ZIP 48,179,547 vs 48,179,867 B (+320 B).

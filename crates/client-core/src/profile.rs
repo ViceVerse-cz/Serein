@@ -83,6 +83,13 @@ impl ProfileCache {
 			.find(|entry| entry.user == user && entry.guild.is_none() && entry.fresh(now))
 			.map(|entry| &entry.data)
 	}
+	/// A cached, unexpired profile for `(user, guild)`, without refreshing or evicting.
+	fn peek_guild(&self, user: Id, guild: Option<Id>, now: Instant) -> Option<&UserProfile> {
+		self.entries
+			.iter()
+			.find(|entry| entry.user == user && entry.guild == guild && entry.fresh(now))
+			.map(|entry| &entry.data)
+	}
 	/// Updates every cached view of `user` in place.
 	pub(crate) fn update(&mut self, user: Id, change: impl Fn(&mut UserProfile)) {
 		for entry in self.entries.iter_mut().filter(|entry| entry.user == user) {
@@ -123,6 +130,77 @@ pub struct ProfileView {
 	pub loading: bool,
 	pub error: Option<&'static str>,
 	pub data: Option<UserProfile>,
+}
+
+/// Recently viewed server tag profiles stay in RAM so reopening a tag does not repeat the request.
+pub const GUILD_TAG_CACHE_ENTRIES: usize = 16;
+pub const GUILD_TAG_CACHE_BYTES: usize = 64 * 1024;
+pub const GUILD_TAG_CACHE_TTL: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Default)]
+pub struct GuildTagCache {
+	entries: VecDeque<CachedGuildTag>,
+}
+struct CachedGuildTag {
+	/// Full clan tag this entry serves; distinct tags in the same guild are distinct entries.
+	tag: model::ClanTag,
+	fetched: Instant,
+	data: model::GuildTagProfile,
+}
+impl CachedGuildTag {
+	fn fresh(&self, now: Instant) -> bool {
+		now.saturating_duration_since(self.fetched) < GUILD_TAG_CACHE_TTL
+	}
+}
+impl GuildTagCache {
+	fn get(&mut self, tag: &model::ClanTag, now: Instant) -> Option<&model::GuildTagProfile> {
+		self.entries.retain(|entry| entry.fresh(now));
+		self.entries
+			.iter()
+			.find(|entry| entry.tag == *tag)
+			.map(|entry| &entry.data)
+	}
+	fn insert(&mut self, tag: &model::ClanTag, data: model::GuildTagProfile, now: Instant) {
+		self.entries.retain(|entry| entry.tag != *tag);
+		self.entries.push_back(CachedGuildTag {
+			tag: tag.clone(),
+			fetched: now,
+			data,
+		});
+		while self.entries.len() > GUILD_TAG_CACHE_ENTRIES || self.bytes() > GUILD_TAG_CACHE_BYTES {
+			self.entries.pop_front();
+		}
+	}
+	pub fn bytes(&self) -> usize {
+		self.entries
+			.iter()
+			.map(|entry| size_of::<CachedGuildTag>() + entry.data.bytes())
+			.sum()
+	}
+	pub fn clear(&mut self) {
+		self.entries.clear();
+		self.entries.shrink_to_fit();
+	}
+}
+
+/// Typed failure reason for the server tag info popout; localized by the UI.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuildTagError {
+	Unavailable,
+	Disconnected,
+	InvalidResponse,
+	Capacity,
+	Forbidden,
+	RateLimited,
+	Network,
+}
+
+pub struct GuildTagView {
+	pub tag: model::ClanTag,
+	pub request: u64,
+	pub loading: bool,
+	pub error: Option<GuildTagError>,
+	pub data: Option<model::GuildTagProfile>,
 }
 
 /// One bounded account profile. The UI owns unsaved text independently of these snapshots.
@@ -186,6 +264,42 @@ impl State {
 			.filter(|view| view.user == user && view.guild.is_none())
 			.and_then(|view| view.data.as_ref())
 			.or_else(|| self.profile_cache.peek(user, Instant::now()))
+	}
+	/// The best already loaded profile for a voice tile: the per-server view when the
+	/// tile is in that server, else the own profiles, else the global cache. Never
+	/// fetches; a tile without one keeps its plain fill.
+	pub fn tile_profile(&self, user: Id, guild: Option<Id>) -> Option<&UserProfile> {
+		let now = Instant::now();
+		let own = guild.is_some_and(|id| {
+			self.own_server_profile.data.as_ref().is_some_and(|data| {
+				data.user.id == user && self.own_server_profile.guild == Some(id)
+			})
+		});
+		if own {
+			return self.own_server_profile.data.as_ref();
+		}
+		if guild.is_some() {
+			if let Some(data) = self.profile_cache.peek_guild(user, guild, now) {
+				return Some(data);
+			}
+			if let Some(view) = self
+				.profile
+				.as_ref()
+				.filter(|view| view.user == user && view.guild == guild)
+				&& let Some(data) = view.data.as_ref()
+			{
+				return Some(data);
+			}
+		}
+		if self
+			.own_profile
+			.data
+			.as_ref()
+			.is_some_and(|data| data.user.id == user)
+		{
+			return self.own_profile.data.as_ref();
+		}
+		self.known_profile(user)
 	}
 	/// Saves the account's badge order and hidden set. Demo sessions confirm locally.
 	pub fn save_badge_settings(
@@ -901,7 +1015,11 @@ impl State {
 			return;
 		}
 		if preload::is_preload(request) {
-			match self.preload.profiles.arrived(request, result.is_ok()) {
+			match self
+				.preload
+				.profiles
+				.arrived(request, result.is_ok(), Instant::now())
+			{
 				preload::Arrival::Adopted(own, fresh)
 					if self
 						.profile
@@ -963,6 +1081,98 @@ impl State {
 			}
 		}
 	}
+	/// Opens the bounded server tag info view for `tag`, reusing a fresh cache entry when present.
+	pub fn request_guild_tag(&mut self, tag: model::ClanTag) -> Option<Command> {
+		self.request_guild_tag_at(tag, Instant::now())
+	}
+	pub fn request_guild_tag_at(&mut self, tag: model::ClanTag, now: Instant) -> Option<Command> {
+		self.guild_tag_request = self.guild_tag_request.wrapping_add(1);
+		if tag.guild.0 == 0 {
+			self.guild_tag = Some(GuildTagView {
+				tag,
+				request: self.guild_tag_request,
+				loading: false,
+				error: Some(GuildTagError::Unavailable),
+				data: None,
+			});
+			return None;
+		}
+		if let Some(data) = self.guild_tag_cache.get(&tag, now) {
+			self.guild_tag = Some(GuildTagView {
+				tag,
+				request: self.guild_tag_request,
+				loading: false,
+				error: None,
+				data: Some(data.clone()),
+			});
+			return None;
+		}
+		let allowed =
+			self.demo || (self.auth == AuthState::Authenticated && self.gateway_connected);
+		let guild = tag.guild;
+		self.guild_tag = Some(GuildTagView {
+			tag,
+			request: self.guild_tag_request,
+			loading: allowed,
+			error: (!allowed).then_some(GuildTagError::Disconnected),
+			data: None,
+		});
+		allowed.then_some(Command::GuildTagProfile {
+			guild,
+			request: self.guild_tag_request,
+		})
+	}
+	pub fn clear_guild_tag(&mut self) {
+		self.guild_tag_request = self.guild_tag_request.wrapping_add(1);
+		self.guild_tag = None;
+	}
+	pub(crate) fn apply_guild_tag(
+		&mut self,
+		guild: Id,
+		request: u64,
+		result: Result<Box<model::GuildTagProfile>, Failure>,
+	) {
+		if let Err(failure) = &result
+			&& failure.ends_session()
+			&& *failure != Failure::Capacity
+		{
+			self.fail(*failure);
+			return;
+		}
+		let Some(view) = self
+			.guild_tag
+			.as_mut()
+			.filter(|v| v.tag.guild == guild)
+			.filter(|v| v.request == request)
+		else {
+			return;
+		};
+		view.loading = false;
+		match result {
+			Ok(data) if data.guild == guild && data.valid() => {
+				view.error = None;
+				view.data = Some(*data);
+				let data = view.data.clone().expect("stored guild tag profile");
+				let tag = view.tag.clone();
+				self.guild_tag_cache.insert(&tag, data, Instant::now());
+			}
+			Ok(_) => {
+				view.error = Some(GuildTagError::InvalidResponse);
+				view.data = None;
+			}
+			Err(failure) => {
+				view.error = Some(match failure {
+					Failure::Capacity | Failure::CapacityAt(_) => GuildTagError::Capacity,
+					Failure::Forbidden => GuildTagError::Forbidden,
+					Failure::RateLimited => GuildTagError::RateLimited,
+					Failure::Network | Failure::Ambiguous => GuildTagError::Network,
+					Failure::Protocol | Failure::ProtocolAt(_) => GuildTagError::InvalidResponse,
+					_ => GuildTagError::Unavailable,
+				});
+				view.data = None;
+			}
+		}
+	}
 }
 #[cfg(test)]
 mod tests {
@@ -1003,6 +1213,69 @@ mod tests {
 			private: false,
 			limited: false,
 		})
+	}
+
+	/// A voice tile prefers the per-server view, then the own profiles, then the
+	/// global cache, and never another guild's cached view.
+	#[test]
+	fn tile_profile_prefers_guild_then_own_then_global() {
+		let now = Instant::now();
+		let mut state = own_state();
+		let guild = Id(10);
+		let server = |name: &str, accent: u32| {
+			let mut data = own_data(name);
+			data.user.id = Id(2);
+			data.accent_color = Some(accent);
+			data.guild = Some(model::GuildProfile {
+				guild,
+				roles: vec![],
+				nick: None,
+				avatar: None,
+				banner: None,
+				bio: String::new(),
+				pronouns: String::new(),
+				joined_at: None,
+			});
+			data
+		};
+		let mut global = own_data("global");
+		global.user.id = Id(2);
+		global.accent_color = Some(0x111111);
+		state
+			.profile_cache
+			.insert(Id(2), Some(guild), *server("server", 0x222222), now);
+		state
+			.profile_cache
+			.insert(Id(2), None, *global.clone(), now);
+		assert_eq!(
+			state
+				.tile_profile(Id(2), Some(guild))
+				.and_then(|d| d.accent_color),
+			Some(0x222222)
+		);
+		assert_eq!(
+			state.tile_profile(Id(2), None).and_then(|d| d.accent_color),
+			Some(0x111111),
+			"a DM tile never takes another guild's view"
+		);
+		state.own_profile.data = Some(*global);
+		assert_eq!(
+			state
+				.tile_profile(Id(2), Some(guild))
+				.and_then(|d| d.accent_color),
+			Some(0x222222),
+			"guild view still beats the own profile"
+		);
+		state.own_server_profile.data = Some(*server("own-server", 0x333333));
+		state.own_server_profile.guild = Some(guild);
+		assert_eq!(
+			state
+				.tile_profile(Id(2), Some(guild))
+				.and_then(|d| d.accent_color),
+			Some(0x333333),
+			"own server profile wins in its guild"
+		);
+		assert!(state.tile_profile(Id(9), Some(guild)).is_none());
 	}
 
 	#[test]
@@ -1690,6 +1963,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		};
 		state.channels = vec![ch(100), ch(101)];
 		let msg = |channel, id, nick: Option<&str>| model::Message {
@@ -2127,6 +2401,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			};
 			let mut state = State {
 				auth: AuthState::Authenticated,
@@ -2221,5 +2496,143 @@ mod tests {
 			assert_eq!(state.profile_cache.len(), 1);
 			assert!(state.channels.iter().all(|channel| channel.id != Id(3)));
 		}
+	}
+
+	#[test]
+	fn guild_tag_requests_dedup_cache_and_reject_stale_responses() {
+		let mut state = State {
+			auth: AuthState::Authenticated,
+			gateway_connected: true,
+			..Default::default()
+		};
+		let tag = model::ClanTag {
+			guild: Id(42),
+			tag: "SRN".into(),
+			badge: Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()),
+		};
+		let first = state.request_guild_tag(tag.clone());
+		let req1 = match first {
+			Some(Command::GuildTagProfile { guild, request }) => {
+				assert_eq!(guild, Id(42));
+				request
+			}
+			_ => panic!("expected GuildTagProfile command"),
+		};
+		// Re-requesting advances the request id; the stale response must be ignored.
+		let second = state.request_guild_tag(tag.clone());
+		let req2 = match second {
+			Some(Command::GuildTagProfile { guild, request }) => {
+				assert_eq!(guild, Id(42));
+				request
+			}
+			_ => panic!("expected second GuildTagProfile command"),
+		};
+		let data = |name: &str| {
+			Box::new(model::GuildTagProfile {
+				guild: Id(42),
+				name: name.into(),
+				icon: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+				brand_color: Some(0x5865F2),
+				description: "Native client community".into(),
+				tag: Some("SRN".into()),
+				badge: Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()),
+				member_count: Some(120),
+				online_count: Some(15),
+				traits: vec![],
+			})
+		};
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::GuildTagProfile {
+				guild: Id(42),
+				request: req1,
+				result: Ok(data("Stale")),
+			},
+		});
+		assert!(state.guild_tag.as_ref().unwrap().loading);
+		assert!(state.guild_tag.as_ref().unwrap().data.is_none());
+
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::GuildTagProfile {
+				guild: Id(42),
+				request: req2,
+				result: Ok(data("Serein Guild")),
+			},
+		});
+		let view = state.guild_tag.as_ref().unwrap();
+		assert!(!view.loading);
+		assert_eq!(view.data.as_ref().unwrap().name, "Serein Guild");
+		assert_eq!(state.guild_tag_cache.entries.len(), 1);
+
+		// Subsequent click serves from cache without sending a new command.
+		assert!(state.request_guild_tag(tag.clone()).is_none());
+		assert_eq!(
+			state
+				.guild_tag
+				.as_ref()
+				.unwrap()
+				.data
+				.as_ref()
+				.unwrap()
+				.name,
+			"Serein Guild"
+		);
+
+		// Invalid tag, disconnected session, invalid payload, and transport failures map to typed errors.
+		assert!(
+			state
+				.request_guild_tag(model::ClanTag {
+					guild: Id(0),
+					tag: "ZERO".into(),
+					badge: None,
+				})
+				.is_none()
+		);
+		assert_eq!(
+			state.guild_tag.as_ref().unwrap().error,
+			Some(GuildTagError::Unavailable)
+		);
+
+		state.guild_tag_cache.clear();
+		state.gateway_connected = false;
+		assert!(state.request_guild_tag(tag.clone()).is_none());
+		assert_eq!(
+			state.guild_tag.as_ref().unwrap().error,
+			Some(GuildTagError::Disconnected)
+		);
+
+		state.gateway_connected = true;
+		for (result, expected) in [
+			(
+				Ok(Box::new(model::GuildTagProfile {
+					guild: Id(99),
+					..*data("Wrong Guild")
+				})),
+				GuildTagError::InvalidResponse,
+			),
+			(Err(Failure::Capacity), GuildTagError::Capacity),
+			(Err(Failure::Forbidden), GuildTagError::Forbidden),
+			(Err(Failure::RateLimited), GuildTagError::RateLimited),
+			(Err(Failure::Network), GuildTagError::Network),
+		] {
+			let Some(Command::GuildTagProfile { request, .. }) =
+				state.request_guild_tag(tag.clone())
+			else {
+				panic!("expected GuildTagProfile command");
+			};
+			state.apply(Envelope {
+				generation: state.generation,
+				event: Event::GuildTagProfile {
+					guild: Id(42),
+					request,
+					result,
+				},
+			});
+			assert_eq!(state.guild_tag.as_ref().unwrap().error, Some(expected));
+		}
+
+		state.clear_guild_tag();
+		assert!(state.guild_tag.is_none());
 	}
 }

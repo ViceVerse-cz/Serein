@@ -1,6 +1,6 @@
 //! Isolated application playback through PulseAudio (including PipeWire-Pulse).
 //! The ScreenCast portal remote grants video only; this uses the existing Pulse socket.
-#![allow(unsafe_code)] // Narrow, worker-owned PulseAudio C boundary; no callbacks outlive their owners.
+#![allow(unsafe_code)] // Narrow, worker-owned PulseAudio C boundary and bounded niri socket connect.
 use super::{AudioChunk, MAX_AUDIO_SAMPLES};
 use libpulse_sys as pulse;
 use std::{
@@ -43,6 +43,7 @@ impl Worker {
 		stop: Arc<AtomicBool>,
 		ready: Arc<AtomicBool>,
 		epoch: Arc<AtomicU64>,
+		node: Option<u32>,
 	) -> Result<Self, &'static str> {
 		let worker_stop = stop.clone();
 		let thread = std::thread::Builder::new()
@@ -52,7 +53,8 @@ impl Worker {
 				if worker_stop.load(Ordering::Acquire) || send.is_closed() {
 					return Ok(());
 				}
-				run(send, &worker_stop, &ready, &epoch)
+				let scope = Scope::new(node)?;
+				run(send, &worker_stop, &ready, &epoch, scope)
 			})
 			.map_err(|_| UNAVAILABLE)?;
 		Ok(Self {
@@ -137,14 +139,14 @@ struct Input {
 	monitor: Option<CString>,
 }
 
-fn property<'a>(info: &'a pulse::pa_sink_input_info, key: &CStr) -> Option<&'a str> {
+fn property(proplist: *const pulse::pa_proplist, key: &CStr) -> Option<String> {
 	let mut data = null();
 	let mut size = 0;
 	// SAFETY: callback-owned info/proplist stays alive until this function returns; Pulse
 	// supplies data and its length, checked before constructing a borrowed byte slice.
 	unsafe {
-		if info.proplist.is_null()
-			|| pulse::pa_proplist_get(info.proplist, key.as_ptr(), &mut data, &mut size) < 0
+		if proplist.is_null()
+			|| pulse::pa_proplist_get(proplist, key.as_ptr(), &mut data, &mut size) < 0
 			|| data.is_null()
 			|| size == 0
 			|| size > 257
@@ -153,131 +155,254 @@ fn property<'a>(info: &'a pulse::pa_sink_input_info, key: &CStr) -> Option<&'a s
 		}
 		std::str::from_utf8(std::slice::from_raw_parts(data.cast::<u8>(), size).strip_suffix(&[0])?)
 			.ok()
+			.map(str::to_owned)
 	}
 }
 
-fn input(info: &pulse::pa_sink_input_info, own: &OwnApplication) -> Option<Input> {
-	let pid = property(info, c"application.process.id");
-	let binary = property(info, c"application.process.binary");
-	if info.index == pulse::PA_INVALID_INDEX
-		|| info.sink == pulse::PA_INVALID_INDEX
-		|| info.client == pulse::PA_INVALID_INDEX
+/// Identity properties copied out of one Pulse proplist. Native PipeWire applications
+/// (Spotify, many games) name their process on the client only, never on the stream, so
+/// a stream's missing fields are completed from its client before it is judged.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Identity {
+	pid: Option<String>,
+	binary: Option<String>,
+	name: Option<String>,
+	app_id: Option<String>,
+	flatpak: Option<String>,
+	/// Loopback, filter-chain and combine streams carry other applications' mixed audio,
+	/// which includes this call once it reaches the same sink.
+	linked: bool,
+}
+impl Identity {
+	fn read(proplist: *const pulse::pa_proplist) -> Self {
+		Self {
+			pid: property(proplist, c"application.process.id"),
+			binary: property(proplist, c"application.process.binary"),
+			name: property(proplist, c"application.name"),
+			app_id: property(proplist, c"application.id"),
+			flatpak: property(proplist, c"flatpak.app-id"),
+			linked: property(proplist, c"node.link-group").is_some(),
+		}
+	}
+	fn or(self, client: Option<&Self>) -> Self {
+		let Some(client) = client else { return self };
+		Self {
+			pid: self.pid.or_else(|| client.pid.clone()),
+			binary: self.binary.or_else(|| client.binary.clone()),
+			name: self.name.or_else(|| client.name.clone()),
+			app_id: self.app_id.or_else(|| client.app_id.clone()),
+			flatpak: self.flatpak.or_else(|| client.flatpak.clone()),
+			linked: self.linked || client.linked,
+		}
+	}
+}
+
+/// Audio routers and effect processors replay every application, including this call.
+const MIXERS: [&str; 7] = [
+	"pipewire",
+	"pipewire-pulse",
+	"wireplumber",
+	"pw-loopback",
+	"easyeffects",
+	"pulseeffects",
+	"pulseaudio",
+];
+
+/// A listed stream before its client is known.
+#[derive(Clone, Debug)]
+struct Listed {
+	index: u32,
+	client: u32,
+	sink: u32,
+	serial: Option<u64>,
+	identity: Identity,
+}
+
+/// Whether a client name carries a CPAL process ID, as in
+/// cpal-pulseaudio-21701. The Pulse server keeps that name while reporting
+/// itself as the stream's process, for our own clients and everyone else's.
+fn proxied_cpal_pid(name: Option<&str>) -> Option<u32> {
+	name.and_then(|name| name.strip_prefix("cpal-pulseaudio-"))
+		.and_then(|rest| {
+			rest.split(|c: char| !c.is_ascii_digit())
+				.next()
+				.and_then(|digits| digits.parse().ok())
+		})
+}
+
+fn proxied_cpal(name: Option<&str>) -> bool {
+	proxied_cpal_pid(name).is_some()
+}
+
+fn input(listed: Listed, client: Option<&Identity>, own: &OwnApplication) -> Option<Input> {
+	let identity = listed.identity.or(client);
+	if listed.index == pulse::PA_INVALID_INDEX
+		|| listed.sink == pulse::PA_INVALID_INDEX
+		|| listed.client == pulse::PA_INVALID_INDEX
+		|| identity.linked
 		|| !own.allows(
-			pid,
-			binary,
-			property(info, c"application.name"),
-			property(info, c"application.id"),
+			identity.pid.as_deref(),
+			identity.binary.as_deref(),
+			identity.name.as_deref(),
+			identity.app_id.as_deref(),
 		)
-		|| property(info, c"flatpak.app-id")
+		|| identity
+			.flatpak
+			.as_deref()
 			.is_some_and(|v| v.eq_ignore_ascii_case("cz.viceverse.serein"))
 	{
 		return None;
 	}
+	let binary = identity.binary?;
+	// PipeWire's Pulse server reports its own binary for a proxied CPAL client, so the
+	// mixer names cannot judge those streams: our own CPAL client is already excluded
+	// by OwnApplication::allows, and another application's stays shareable.
+	if !proxied_cpal(identity.name.as_deref())
+		&& MIXERS
+			.iter()
+			.any(|mixer| binary.eq_ignore_ascii_case(mixer))
+	{
+		return None;
+	}
+	// A proxied CPAL stream carries the Pulse server's process, not the client's:
+	// window matching must use the PID in its client name. Our own CPAL client was
+	// already excluded by OwnApplication::allows above.
+	let pid = proxied_cpal_pid(identity.name.as_deref())
+		.or_else(|| identity.pid.as_deref().and_then(|pid| pid.parse().ok()))?;
 	Some(Input {
-		index: info.index,
-		client: info.client,
-		sink: info.sink,
-		pid: pid?.parse().ok()?,
-		binary: binary?.to_owned(),
-		serial: property(info, c"object.serial").and_then(|v| v.parse().ok()),
+		index: listed.index,
+		client: listed.client,
+		sink: listed.sink,
+		pid,
+		binary,
+		serial: listed.serial,
 		monitor: None,
 	})
 }
 
 struct Listing {
 	own: OwnApplication,
-	inputs: Vec<Input>,
+	listed: Vec<Listed>,
+	clients: Vec<(u32, Identity)>,
 	monitors: Vec<(u32, CString)>,
 	seen_inputs: usize,
 	seen_sinks: usize,
+	seen_clients: usize,
 	inputs_done: bool,
 	sinks_done: bool,
+	clients_done: bool,
 	failed: bool,
+	/// Client metadata is only a fallback for stream identity. Its failure must not
+	/// discard streams that already named their application.
+	clients_failed: bool,
+}
+impl Listing {
+	fn new(own: OwnApplication) -> Self {
+		Self {
+			own,
+			listed: Vec::with_capacity(MAX_INPUTS),
+			clients: Vec::with_capacity(MAX_INPUTS),
+			monitors: Vec::with_capacity(MAX_INPUTS),
+			seen_inputs: 0,
+			seen_sinks: 0,
+			seen_clients: 0,
+			inputs_done: false,
+			sinks_done: false,
+			clients_done: false,
+			failed: false,
+			clients_failed: false,
+		}
+	}
+	/// Admissible applications with their sink's monitor, at most `MAX_LISTED`. A stream
+	/// whose sink appeared after the sink listing is skipped until the next listing rather
+	/// than failing the whole worker.
+	fn inputs(&mut self) -> Vec<Input> {
+		let mut inputs = Vec::with_capacity(self.listed.len());
+		for listed in std::mem::take(&mut self.listed) {
+			let client = self
+				.clients
+				.iter()
+				.find_map(|(index, identity)| (*index == listed.client).then_some(identity));
+			let Some(mut input) = input(listed, client, &self.own) else {
+				continue;
+			};
+			input.monitor = self
+				.monitors
+				.iter()
+				.find_map(|(sink, monitor)| (*sink == input.sink).then(|| monitor.clone()));
+			if input.monitor.is_some() {
+				inputs.push(input);
+			}
+		}
+		inputs.sort_by_key(|v: &Input| v.index);
+		inputs
+	}
 }
 struct Enumeration {
-	inputs: *mut pulse::pa_operation,
-	sinks: *mut pulse::pa_operation,
+	operations: [*mut pulse::pa_operation; 3],
 	listing: Box<Listing>,
 	started: Instant,
 }
 
-fn resolve_monitors(inputs: &mut [Input], monitors: &[(u32, CString)]) -> Result<(), &'static str> {
-	for input in inputs {
-		input.monitor = monitors
-			.iter()
-			.find_map(|(sink, monitor)| (*sink == input.sink).then(|| monitor.clone()));
-		if input.monitor.is_none() {
-			return Err(UNAVAILABLE);
-		}
-	}
-	Ok(())
-}
-
 impl Enumeration {
 	fn start(native: &Native, own: &OwnApplication) -> Result<Self, &'static str> {
-		let mut listing = Box::new(Listing {
-			own: own.clone(),
-			inputs: Vec::with_capacity(MAX_INPUTS),
-			monitors: Vec::with_capacity(MAX_INPUTS),
-			seen_inputs: 0,
-			seen_sinks: 0,
-			inputs_done: false,
-			sinks_done: false,
-			failed: false,
-		});
-		// SAFETY: this stable Box lives until Drop cancels/unrefs both operations; callbacks
+		let mut listing = Box::new(Listing::new(own.clone()));
+		let data = (&mut *listing as *mut Listing).cast();
+		// SAFETY: this stable Box lives until Drop cancels/unrefs every operation; callbacks
 		// run only during this worker's mainloop dispatch, never concurrently with Rust reads.
-		let inputs = unsafe {
-			pulse::pa_context_get_sink_input_info_list(
-				native.context,
-				Some(listed_input),
-				(&mut *listing as *mut Listing).cast(),
-			)
+		let operations = unsafe {
+			[
+				pulse::pa_context_get_sink_input_info_list(
+					native.context,
+					Some(listed_input),
+					data,
+				),
+				pulse::pa_context_get_sink_info_list(native.context, Some(listed_sink), data),
+				pulse::pa_context_get_client_info_list(native.context, Some(listed_client), data),
+			]
 		};
-		if inputs.is_null() {
-			return Err(UNAVAILABLE);
-		}
-		let sinks = unsafe {
-			pulse::pa_context_get_sink_info_list(
-				native.context,
-				Some(listed_sink),
-				(&mut *listing as *mut Listing).cast(),
-			)
-		};
-		if sinks.is_null() {
-			unsafe {
-				pulse::pa_operation_cancel(inputs);
-				pulse::pa_operation_unref(inputs);
-			}
-			return Err(UNAVAILABLE);
-		}
-		Ok(Self {
-			inputs,
-			sinks,
+		// Drop releases whichever operations did start.
+		let enumeration = Self {
+			operations,
 			listing,
 			started: Instant::now(),
-		})
+		};
+		if enumeration.operations.iter().any(|op| op.is_null()) {
+			return Err(UNAVAILABLE);
+		}
+		Ok(enumeration)
 	}
 	fn take(&mut self) -> Result<Option<Vec<Input>>, &'static str> {
 		let listing = &mut self.listing;
-		if listing.failed || self.started.elapsed() > TIMEOUT {
+		if listing.failed {
 			return Err(UNAVAILABLE);
 		}
 		if !listing.inputs_done || !listing.sinks_done {
+			return if self.started.elapsed() > TIMEOUT {
+				Err(UNAVAILABLE)
+			} else {
+				Ok(None)
+			};
+		}
+		// Clients only complete missing stream identity, and the next listing retries
+		// them. A failed or timed-out client list therefore cannot discard streams
+		// that already named their application and monitor.
+		if !listing.clients_done && self.started.elapsed() <= TIMEOUT {
 			return Ok(None);
 		}
-		resolve_monitors(&mut listing.inputs, &listing.monitors)?;
-		Ok(Some(std::mem::take(&mut listing.inputs)))
+		Ok(Some(listing.inputs()))
 	}
 }
 impl Drop for Enumeration {
 	fn drop(&mut self) {
-		// SAFETY: cancelling both operations prevents callbacks before userdata is freed.
+		// SAFETY: cancelling every operation prevents callbacks before userdata is freed.
 		unsafe {
-			pulse::pa_operation_cancel(self.inputs);
-			pulse::pa_operation_unref(self.inputs);
-			pulse::pa_operation_cancel(self.sinks);
-			pulse::pa_operation_unref(self.sinks);
+			for operation in self.operations {
+				if !operation.is_null() {
+					pulse::pa_operation_cancel(operation);
+					pulse::pa_operation_unref(operation);
+				}
+			}
 		}
 	}
 }
@@ -292,7 +417,6 @@ extern "C" fn listed_input(
 	let result = unsafe { &mut *data.cast::<Listing>() };
 	if eol != 0 {
 		result.failed |= eol < 0;
-		result.inputs.sort_by_key(|v| v.index);
 		result.inputs_done = true;
 		return;
 	}
@@ -301,13 +425,42 @@ extern "C" fn listed_input(
 		result.failed = true;
 		return;
 	}
+	// SAFETY: Pulse guarantees info is valid for the duration of this callback; every
+	// property is copied before it returns.
+	let info = unsafe { &*info };
+	result.listed.push(Listed {
+		index: info.index,
+		client: info.client,
+		sink: info.sink,
+		serial: property(info.proplist, c"object.serial").and_then(|v| v.parse().ok()),
+		identity: Identity::read(info.proplist),
+	});
+}
+
+extern "C" fn listed_client(
+	_: *mut pulse::pa_context,
+	info: *const pulse::pa_client_info,
+	eol: i32,
+	data: *mut c_void,
+) {
+	// SAFETY: registered with Enumeration's stable Box and cancelled before freeing it.
+	let result = unsafe { &mut *data.cast::<Listing>() };
+	if eol != 0 {
+		result.clients_failed |= eol < 0;
+		result.clients_done = true;
+		return;
+	}
+	result.seen_clients = result.seen_clients.saturating_add(1);
+	if result.seen_clients > MAX_LISTED || info.is_null() {
+		result.clients_failed = true;
+		return;
+	}
 	// SAFETY: Pulse guarantees info is valid for the duration of this callback.
-	if let Some(input) = input(unsafe { &*info }, &result.own) {
-		if result.inputs.len() == MAX_INPUTS {
-			result.failed = true;
-		} else {
-			result.inputs.push(input);
-		}
+	let info = unsafe { &*info };
+	if info.index != pulse::PA_INVALID_INDEX {
+		result
+			.clients
+			.push((info.index, Identity::read(info.proplist)));
 	}
 }
 
@@ -632,11 +785,415 @@ impl Pending {
 	}
 }
 
+/// How long one whole compositor reply may take.
+const WINDOW_QUERY: Duration = Duration::from_millis(100);
+/// Niri casts can be retargeted while sharing, so the shared window is looked up again.
+const WINDOW_REFRESH: Duration = Duration::from_secs(1);
+/// A retarget cannot be seen while niri does not answer, so an old answer expires.
+const WINDOW_STALE: Duration = Duration::from_secs(5);
+const WINDOW_REPLY_BYTES: usize = 512 * 1024;
+const MAX_ANCESTORS: usize = 64;
+
+/// No usable niri answer for a niri-backed share: nothing is admitted.
+const UNRESOLVED: u64 = u64::MAX;
+/// The cast shows an output: every admissible application is included.
+const WHOLE_SCREEN: u64 = 0;
+
+/// Which applications a share includes. A shared window includes only the process that
+/// owns it and that process's descendants (browser and Electron audio run in a child).
+/// Niri names the window behind each screencast node; other portals do not say which
+/// window was picked, so those shares keep every admissible application. Niri is asked on
+/// its own thread so a slow compositor never stalls the audio mixer.
+struct Scope {
+	/// `UNRESOLVED`, `WHOLE_SCREEN`, or the shared window's owning process ID.
+	answer: Arc<AtomicU64>,
+	/// Millis since `started` at the last successful niri answer; `u64::MAX` before the
+	/// first. Only the lookup thread writes it, so the mixer can expire an answer whose
+	/// lookup thread is stalled mid-query instead of trusting its age.
+	answered: Arc<AtomicU64>,
+	/// Set when niri answers its version but predates cast queries. Admitting nothing
+	/// would silently lose the share's audio, so the worker reports it unavailable.
+	unsupported: Arc<AtomicBool>,
+	lookup: Option<Arc<AtomicBool>>,
+	started: Arc<Instant>,
+}
+impl Scope {
+	fn new(node: Option<u32>) -> Result<Self, &'static str> {
+		let niri = std::env::var_os("NIRI_SOCKET").is_some_and(|v| !v.is_empty());
+		let Some(node) = node.filter(|_| niri) else {
+			return Ok(Self::fixed(WHOLE_SCREEN));
+		};
+		let answer = Arc::new(AtomicU64::new(UNRESOLVED));
+		let answered = Arc::new(AtomicU64::new(u64::MAX));
+		let unsupported = Arc::new(AtomicBool::new(false));
+		let stop = Arc::new(AtomicBool::new(false));
+		let started = Arc::new(Instant::now());
+		let (thread_answer, thread_answered, thread_unsupported, thread_stop, thread_started) = (
+			answer.clone(),
+			answered.clone(),
+			unsupported.clone(),
+			stop.clone(),
+			started.clone(),
+		);
+		std::thread::Builder::new()
+			.name("screen-audio-window".into())
+			.spawn(move || {
+				let mut known = None;
+				let mut last = Instant::now();
+				let mut supported = false;
+				while !thread_stop.load(Ordering::Acquire) {
+					if !supported {
+						match niri_request("\"Version\"")
+							.and_then(|version| version.as_str().and_then(niri_casts_supported))
+						{
+							Some(true) => supported = true,
+							Some(false) => {
+								thread_unsupported.store(true, Ordering::Release);
+								return;
+							}
+							None => {}
+						}
+					}
+					// A failed query keeps the last answer only briefly, and until the first
+					// answer nothing is admitted, so a busy compositor never widens a share.
+					match niri_request("\"Casts\"").and_then(|casts| cast_target(&casts, node)) {
+						Some(target) => {
+							let windows = || niri_request("\"Windows\"");
+							let value = scope_answer(target, &mut known, windows);
+							// Timestamp first: a reader that sees the new answer also sees when
+							// it was answered, and can expire it without this thread.
+							thread_answered.store(
+								u64::try_from(thread_started.elapsed().as_millis())
+									.unwrap_or(u64::MAX),
+								Ordering::Release,
+							);
+							thread_answer.store(value, Ordering::Release);
+							last = Instant::now();
+						}
+						None if last.elapsed() > WINDOW_STALE => {
+							thread_answer.store(UNRESOLVED, Ordering::Release);
+						}
+						None => {}
+					}
+					let next = Instant::now() + WINDOW_REFRESH;
+					while !thread_stop.load(Ordering::Acquire) && Instant::now() < next {
+						std::thread::sleep(Duration::from_millis(50));
+					}
+				}
+			})
+			.map_err(|_| UNAVAILABLE)?;
+		Ok(Self {
+			answer,
+			answered,
+			unsupported,
+			lookup: Some(stop),
+			started,
+		})
+	}
+	fn fixed(answer: u64) -> Self {
+		Self {
+			answer: Arc::new(AtomicU64::new(answer)),
+			answered: Arc::new(AtomicU64::new(u64::MAX)),
+			unsupported: Arc::new(AtomicBool::new(false)),
+			lookup: None,
+			started: Arc::new(Instant::now()),
+		}
+	}
+	/// The answer to judge a whole roster by, loaded once. A niri-backed answer whose
+	/// last success is older than the lookup thread's own expiry is unresolved here
+	/// too, even when that thread is stalled and cannot expire it itself.
+	fn snapshot(&self) -> u64 {
+		self.snapshot_at(self.started.elapsed().as_millis())
+	}
+	fn snapshot_at(&self, elapsed_millis: u128) -> u64 {
+		let answer = self.answer.load(Ordering::Acquire);
+		if self.lookup.is_none() {
+			return answer;
+		}
+		let answered_at = self.answered.load(Ordering::Acquire);
+		let stale = answered_at != u64::MAX
+			&& elapsed_millis
+				.checked_sub(u128::from(answered_at))
+				.is_some_and(|age| age > WINDOW_STALE.as_millis());
+		if answered_at == u64::MAX || stale {
+			UNRESOLVED
+		} else {
+			answer
+		}
+	}
+	fn is_unsupported(&self) -> bool {
+		self.unsupported.load(Ordering::Acquire)
+	}
+	fn includes(answer: u64, pid: u32) -> bool {
+		match answer {
+			UNRESOLVED => false,
+			WHOLE_SCREEN => true,
+			window => u32::try_from(window).is_ok_and(|window| descends(pid, window, parent)),
+		}
+	}
+}
+impl Drop for Scope {
+	fn drop(&mut self) {
+		// Not joined: a compositor that stops answering, even mid-connect, must not hold up
+		// ending the share. The thread owns only its Arcs and exits after its current query.
+		if let Some(stop) = self.lookup.take() {
+			stop.store(true, Ordering::Release);
+		}
+	}
+}
+
+/// Excluded and out-of-scope applications are removed before the bound, so unrelated
+/// streams can never crowd the shared window out of the `MAX_INPUTS` attachments.
+fn admit(inputs: Vec<Input>, excluded: &[Input], scope: &Scope) -> Vec<Input> {
+	// One snapshot for the whole roster: the lookup thread may publish a new window
+	// mid-roster, and streams from two windows must never be admitted together.
+	let answer = scope.snapshot();
+	inputs
+		.into_iter()
+		.filter(|input| !excluded.contains(input) && Scope::includes(answer, input.pid))
+		.take(MAX_INPUTS)
+		.collect()
+}
+
+/// Whether a niri version string includes cast queries. Casts with pw_node_id
+/// landed in niri 26.04; older compositors answer Version but know no Casts.
+/// None when the string carries no version to judge.
+fn niri_casts_supported(version: &str) -> Option<bool> {
+	let start = version.find(|c: char| c.is_ascii_digit())?;
+	let leading = |part: &str| -> Option<u32> {
+		let end = part
+			.find(|c: char| !c.is_ascii_digit())
+			.unwrap_or(part.len());
+		part[..end].parse().ok()
+	};
+	let mut parts = version[start..].split(".");
+	let major = leading(parts.next()?)?;
+	let minor = leading(parts.next()?)?;
+	Some(major > 26 || (major == 26 && minor >= 4))
+}
+
+/// Connects to the niri socket within the query deadline. A blocking AF_UNIX
+/// connect can wait on the compositor listener queue with no timeout, which
+/// would strand the lookup thread past the answer expiry; the mixer enforces
+/// expiry regardless, and this bound lets the thread recover and retry.
+fn connect_bounded(
+	path: &std::ffi::OsStr,
+	deadline: Instant,
+) -> Option<std::os::unix::net::UnixStream> {
+	use std::os::unix::ffi::OsStrExt;
+	use std::os::unix::io::FromRawFd;
+	// SAFETY: the fd is this function alone from socket() until from_raw_fd takes
+	// ownership on success or close() on failure. The address buffer is zeroed
+	// first and holds a NUL-terminated pathname within its capacity.
+	unsafe {
+		let mut address: libc::sockaddr_un = std::mem::zeroed();
+		let bytes = path.as_bytes();
+		if bytes.is_empty() || bytes.len() >= address.sun_path.len() {
+			return None;
+		}
+		address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+		for (slot, byte) in address.sun_path.iter_mut().zip(bytes.iter()) {
+			*slot = *byte as libc::c_char;
+		}
+		let fd = libc::socket(
+			libc::AF_UNIX,
+			libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC,
+			0,
+		);
+		if fd < 0 {
+			return None;
+		}
+		let length = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
+		let result = libc::connect(
+			fd,
+			std::ptr::addr_of!(address).cast::<libc::sockaddr>(),
+			length,
+		);
+		let connected = if result == 0 {
+			true
+		} else if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINPROGRESS) {
+			let mut poller = libc::pollfd {
+				fd,
+				events: libc::POLLOUT,
+				revents: 0,
+			};
+			loop {
+				let Some(left) = deadline
+					.checked_duration_since(Instant::now())
+					.filter(|left| !left.is_zero())
+				else {
+					break false;
+				};
+				let waited = libc::poll(
+					std::ptr::addr_of_mut!(poller),
+					1,
+					left.as_millis().min(1_000) as libc::c_int,
+				);
+				if waited > 0 {
+					let mut error: libc::c_int = 0;
+					let mut error_len = std::mem::size_of_val(&error) as libc::socklen_t;
+					break libc::getsockopt(
+						fd,
+						libc::SOL_SOCKET,
+						libc::SO_ERROR,
+						std::ptr::addr_of_mut!(error).cast(),
+						&mut error_len,
+					) == 0
+						&& error == 0;
+				} else if waited == 0 {
+					continue;
+				} else if std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR) {
+					break false;
+				}
+			}
+		} else {
+			false
+		};
+		if !connected {
+			libc::close(fd);
+			return None;
+		}
+		let stream = std::os::unix::net::UnixStream::from_raw_fd(fd);
+		// The bounded reads below set their own timeouts and expect a blocking socket.
+		stream.set_nonblocking(false).ok()?;
+		Some(stream)
+	}
+}
+
+fn niri_request(request: &str) -> Option<serde_json::Value> {
+	use std::io::{Read, Write};
+	let path = std::env::var_os("NIRI_SOCKET")?;
+	let deadline = Instant::now() + WINDOW_QUERY;
+	let mut socket = connect_bounded(&path, deadline)?;
+	let left = deadline
+		.checked_duration_since(Instant::now())
+		.filter(|left| !left.is_zero())?;
+	socket.set_write_timeout(Some(left)).ok()?;
+	socket.write_all(request.as_bytes()).ok()?;
+	socket.write_all(b"\n").ok()?;
+	socket.shutdown(std::net::Shutdown::Write).ok()?;
+	// The deadline covers the whole reply, so a trickling answer cannot extend it read by read.
+	let mut reply = Vec::new();
+	let mut chunk = [0; 8192];
+	loop {
+		let left = deadline
+			.checked_duration_since(Instant::now())
+			.filter(|left| !left.is_zero())?;
+		socket.set_read_timeout(Some(left)).ok()?;
+		let read = socket.read(&mut chunk).ok()?;
+		reply.extend_from_slice(&chunk[..read]);
+		if reply.len() > WINDOW_REPLY_BYTES {
+			return None;
+		}
+		if read == 0 || chunk[..read].contains(&b'\n') {
+			break;
+		}
+	}
+	let line = reply.split(|byte| *byte == b'\n').next()?;
+	let mut reply: serde_json::Value = serde_json::from_slice(line).ok()?;
+	Some(
+		reply
+			.get_mut("Ok")?
+			.get_mut(request.trim_matches('"'))?
+			.take(),
+	)
+}
+
+/// What one niri cast shows.
+#[derive(Debug, PartialEq)]
+enum Target {
+	/// Not yet set, or cleared.
+	Nothing,
+	Output,
+	Window(u64),
+}
+
+/// `None` when niri does not list the cast.
+fn cast_target(casts: &serde_json::Value, node: u32) -> Option<Target> {
+	let cast = casts
+		.as_array()?
+		.iter()
+		.find(|cast| cast.get("pw_node_id").and_then(|v| v.as_u64()) == Some(node.into()))?;
+	let target = cast.get("target")?;
+	if let Some(window) = target.get("Window") {
+		return Some(
+			window
+				.get("id")
+				.unwrap_or(window)
+				.as_u64()
+				.map_or(Target::Nothing, Target::Window),
+		);
+	}
+	// Only an explicit output shares every application; `Nothing` and unknown targets share none.
+	Some(if target.get("Output").is_some() {
+		Target::Output
+	} else {
+		Target::Nothing
+	})
+}
+
+/// The `Scope` answer for a cast. `known` remembers the last window's owning process, which
+/// cannot change while niri keeps that window ID. A window whose process cannot be found is
+/// unresolved, so retargeting never keeps the previous output's or application's audio.
+fn scope_answer(
+	target: Target,
+	known: &mut Option<(u64, u32)>,
+	windows: impl FnOnce() -> Option<serde_json::Value>,
+) -> u64 {
+	match target {
+		Target::Nothing => UNRESOLVED,
+		Target::Output => WHOLE_SCREEN,
+		Target::Window(id) => {
+			if known.is_none_or(|(window, _)| window != id) {
+				*known = windows()
+					.and_then(|windows| window_pid(&windows, id))
+					.map(|pid| (id, pid));
+			}
+			known.map_or(UNRESOLVED, |(_, pid)| u64::from(pid))
+		}
+	}
+}
+
+fn window_pid(windows: &serde_json::Value, id: u64) -> Option<u32> {
+	windows
+		.as_array()?
+		.iter()
+		.find(|window| window.get("id").and_then(|v| v.as_u64()) == Some(id))?
+		.get("pid")?
+		.as_u64()
+		.and_then(|pid| u32::try_from(pid).ok())
+		.filter(|pid| *pid > 1)
+}
+
+fn parent(pid: u32) -> Option<u32> {
+	let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+	// The command name may contain spaces and parentheses; fields resume after the last ')'.
+	stat.get(stat.rfind(')')? + 1..)?
+		.split_whitespace()
+		.nth(1)?
+		.parse()
+		.ok()
+}
+
+fn descends(mut pid: u32, ancestor: u32, parent: impl Fn(u32) -> Option<u32>) -> bool {
+	for _ in 0..MAX_ANCESTORS {
+		if pid == ancestor {
+			return true;
+		}
+		match parent(pid) {
+			Some(next) if next > 1 && next != pid => pid = next,
+			_ => return false,
+		}
+	}
+	false
+}
+
 fn run(
 	send: tokio::sync::mpsc::Sender<AudioChunk>,
 	stop: &AtomicBool,
 	ready: &AtomicBool,
 	epoch: &AtomicU64,
+	scope: Scope,
 ) -> Result<(), &'static str> {
 	let own = OwnApplication::current()?;
 	let mut metrics = crate::diagnostics::Metrics::new(crate::diagnostics::Scope::ScreenAudio);
@@ -646,6 +1203,7 @@ fn run(
 	// Applications whose monitor was refused. Their audio is dropped, not the share.
 	let mut excluded: Vec<Input> = Vec::new();
 	let mut active_epoch = epoch.load(Ordering::Acquire);
+	let mut active_scope = scope.snapshot();
 	let mut active_revision = native.events.revision.get();
 	let started = Instant::now();
 	let mut next_listing = started;
@@ -685,6 +1243,21 @@ fn run(
 			active_epoch = current_epoch;
 			next_listing = Instant::now();
 		}
+		if scope.is_unsupported() {
+			return Err(UNAVAILABLE);
+		}
+		// A narrower cast scope applies before the next chunk is mixed, not only once a
+		// listing completes: retire every capture (and its pending samples) so only
+		// streams admitted under the new answer can be sent from here on.
+		let current_scope = scope.snapshot();
+		if current_scope != active_scope {
+			if !captures.is_empty() {
+				metrics.poll(true, 0, false, 0);
+			}
+			captures.clear();
+			active_scope = current_scope;
+			next_listing = Instant::now();
+		}
 		// A reported roster change only brings the next listing forward. It never tears down
 		// a running attachment, because these reports arrive continuously on some servers and
 		// rebuilding for each one would never finish confirming anything.
@@ -699,10 +1272,7 @@ fn run(
 		{
 			listing = None;
 			if ready.load(Ordering::Acquire) {
-				let inputs: Vec<Input> = inputs
-					.into_iter()
-					.filter(|input| !excluded.contains(input))
-					.collect();
+				let inputs = admit(inputs, &excluded, &scope);
 				metrics.add(crate::diagnostics::Stage::CaptureRestart, Duration::ZERO);
 				metrics.capture(crate::diagnostics::Capture::Inputs, inputs.len() as u64);
 				// Applications that stopped, and indices that now belong to someone else.
@@ -848,96 +1418,288 @@ pub(super) fn check_isolation() {
 	assert!(!own.allows(Some("123"), None, None, None));
 	assert!(own.allows(Some("123"), Some("game"), None, None));
 	// Synthetic Pulse metadata only: allocating a proplist never opens a server/device.
-	// SAFETY: pa_sink_input_info consists of C integers/enums/pointers for which zero is
-	// valid; its proplist is owned here and freed after all borrowed callback accesses.
+	// SAFETY: pa_sink_input_info/pa_client_info consist of C integers/enums/pointers for
+	// which zero is valid; proplists are owned here and freed after all borrowed accesses.
 	unsafe {
+		let set = |props: *mut pulse::pa_proplist, key: &CStr, value: &CStr| {
+			assert_eq!(
+				pulse::pa_proplist_sets(props, key.as_ptr(), value.as_ptr()),
+				0
+			);
+		};
 		let props = pulse::pa_proplist_new();
 		assert!(!props.is_null());
-		assert_eq!(
-			pulse::pa_proplist_sets(props, c"application.process.id".as_ptr(), c"123".as_ptr()),
-			0
-		);
-		assert_eq!(
-			pulse::pa_proplist_sets(
-				props,
-				c"application.process.binary".as_ptr(),
-				c"game".as_ptr()
-			),
-			0
-		);
+		set(props, c"application.process.id", c"123");
+		set(props, c"application.process.binary", c"game");
 		let mut info: pulse::pa_sink_input_info = std::mem::zeroed();
 		info.index = 7;
 		info.client = 4;
 		info.sink = 2;
 		info.proplist = props;
-		let mut list = Listing {
-			own: own.clone(),
-			inputs: Vec::new(),
-			monitors: Vec::new(),
-			seen_inputs: 0,
-			seen_sinks: 0,
-			inputs_done: false,
-			sinks_done: false,
-			failed: false,
-		};
-		listed_input(null_mut(), &info, 0, (&mut list as *mut Listing).cast());
-		assert_eq!(list.inputs.len(), 1);
+		let mut list = Listing::new(own.clone());
+		let data = (&mut list as *mut Listing).cast();
+		listed_input(null_mut(), &info, 0, data);
 		let mut sink: pulse::pa_sink_info = std::mem::zeroed();
 		sink.index = 2;
 		sink.monitor_source_name = c"game-output.monitor".as_ptr();
-		listed_sink(null_mut(), &sink, 0, (&mut list as *mut Listing).cast());
-		resolve_monitors(&mut list.inputs, &list.monitors).unwrap();
-		assert_eq!(
-			list.inputs[0].monitor.as_deref(),
-			Some(c"game-output.monitor")
-		);
-		let selected = list.inputs[0].clone();
+		listed_sink(null_mut(), &sink, 0, data);
+		let inputs = list.inputs();
+		assert_eq!(inputs.len(), 1);
+		assert_eq!(inputs[0].monitor.as_deref(), Some(c"game-output.monitor"));
+		let selected = inputs[0].clone();
 		// A new Serein playback stream reusing a former game index is never admitted.
-		list.inputs.clear();
-		pulse::pa_proplist_sets(
-			props,
-			c"application.process.binary".as_ptr(),
-			c"serein".as_ptr(),
-		);
-		listed_input(null_mut(), &info, 0, (&mut list as *mut Listing).cast());
-		assert!(list.inputs.is_empty());
-		pulse::pa_proplist_sets(
-			props,
-			c"application.process.binary".as_ptr(),
-			c"game".as_ptr(),
-		);
+		set(props, c"application.process.binary", c"serein");
+		listed_input(null_mut(), &info, 0, data);
+		assert!(list.inputs().is_empty());
+		set(props, c"application.process.binary", c"game");
 		info.client = 5;
-		listed_input(null_mut(), &info, 0, (&mut list as *mut Listing).cast());
+		listed_input(null_mut(), &info, 0, data);
 		assert_ne!(
-			list.inputs[0], selected,
+			list.inputs()[0],
+			selected,
 			"post-attachment identity must detect index reuse"
 		);
-		info.index = pulse::PA_INVALID_INDEX;
+		// Effect processors and loopbacks replay the whole mix, including this call.
+		set(props, c"application.process.binary", c"easyeffects");
+		listed_input(null_mut(), &info, 0, data);
+		assert!(list.inputs().is_empty());
+		set(props, c"application.process.binary", c"game");
+		set(props, c"node.link-group", c"loopback-1");
+		listed_input(null_mut(), &info, 0, data);
+		assert!(list.inputs().is_empty());
+		pulse::pa_proplist_unset(props, c"node.link-group".as_ptr());
+		// PipeWire-Pulse reports its own binary for proxied CPAL clients. Another
+		// application's stream is shareable; our own and the server's own are not.
+		assert!(proxied_cpal(Some("cpal-pulseaudio-999")));
+		assert!(!proxied_cpal(Some("cpal-pulseaudio-")));
+		assert!(!proxied_cpal(Some("PipeWire")));
+		assert!(!proxied_cpal(None));
+		set(props, c"application.process.binary", c"pipewire");
+		set(props, c"application.name", c"cpal-pulseaudio-999");
+		listed_input(null_mut(), &info, 0, data);
+		let proxied = list.inputs();
+		assert_eq!(
+			proxied.len(),
+			1,
+			"another application's CPAL stream is not a mixer"
+		);
+		assert_eq!(
+			proxied[0].pid, 999,
+			"window matching uses the CPAL client's own pid, not the Pulse server's"
+		);
+		assert_eq!(
+			admit(proxied.clone(), &[], &Scope::fixed(999)).len(),
+			1,
+			"the shared window's CPAL stream is admitted"
+		);
 		assert!(
-			input(&info, &own).is_none(),
+			admit(proxied, &[], &Scope::fixed(999_999)).is_empty(),
+			"another window's CPAL stream is not"
+		);
+		set(props, c"application.name", c"cpal-pulseaudio-42");
+		listed_input(null_mut(), &info, 0, data);
+		assert!(
+			list.inputs().is_empty(),
+			"our own CPAL stream stays excluded"
+		);
+		set(props, c"application.name", c"PipeWire");
+		listed_input(null_mut(), &info, 0, data);
+		assert!(
+			list.inputs().is_empty(),
+			"the Pulse server's own stream is a mixer"
+		);
+		pulse::pa_proplist_unset(props, c"application.name".as_ptr());
+		set(props, c"application.process.binary", c"game");
+		// A stream on a sink missing from this listing waits for the next one.
+		info.sink = 99;
+		listed_input(null_mut(), &info, 0, data);
+		assert!(list.inputs().is_empty());
+		info.sink = 2;
+		info.index = pulse::PA_INVALID_INDEX;
+		listed_input(null_mut(), &info, 0, data);
+		assert!(
+			list.inputs().is_empty(),
 			"invalid monitor index would reset isolation"
 		);
 		info.index = 7;
 		info.sink = pulse::PA_INVALID_INDEX;
-		assert!(input(&info, &own).is_none());
+		listed_input(null_mut(), &info, 0, data);
+		assert!(list.inputs().is_empty());
 		info.sink = 2;
-		for _ in 0..MAX_INPUTS {
-			listed_input(null_mut(), &info, 0, (&mut list as *mut Listing).cast());
+		for _ in 0..MAX_INPUTS + 4 {
+			listed_input(null_mut(), &info, 0, data);
 		}
-		assert!(list.failed);
-		assert_eq!(list.inputs.len(), MAX_INPUTS);
-		let mut missing = vec![Input {
-			index: 9,
-			client: 1,
-			sink: 99,
-			pid: 123,
-			binary: "game".into(),
-			serial: None,
-			monitor: None,
-		}];
-		assert!(resolve_monitors(&mut missing, &list.monitors).is_err());
+		let roster = list.inputs();
+		assert_eq!(roster.len(), MAX_INPUTS + 4);
+		assert!(!list.failed);
+		let whole = Scope::fixed(WHOLE_SCREEN);
+		assert_eq!(
+			admit(roster.clone(), &[], &whole).len(),
+			MAX_INPUTS,
+			"excess applications are bounded"
+		);
+		// The shared window's stream is admitted even behind a full roster of others.
+		let mut crowded = roster;
+		crowded.push(Input {
+			pid: std::process::id(),
+			..crowded[0].clone()
+		});
+		let window = Scope::fixed(u64::from(std::process::id()));
+		let admitted = admit(crowded.clone(), &[], &window);
+		assert_eq!(admitted.len(), 1);
+		assert_eq!(admitted[0].pid, std::process::id());
+		assert!(
+			admit(crowded, &[], &Scope::fixed(UNRESOLVED)).is_empty(),
+			"nothing is shared before niri names the window"
+		);
+		// Native PipeWire applications name their process only on the client.
+		let bare = pulse::pa_proplist_new();
+		set(bare, c"application.name", c"Spotify");
+		info.proplist = bare;
+		info.client = 592;
+		listed_input(null_mut(), &info, 0, data);
+		assert!(list.inputs().is_empty(), "no identity, no capture");
+		let client_props = pulse::pa_proplist_new();
+		set(client_props, c"application.process.id", c"21701");
+		set(client_props, c"application.process.binary", c"spotify");
+		let mut client: pulse::pa_client_info = std::mem::zeroed();
+		client.index = 592;
+		client.proplist = client_props;
+		listed_client(null_mut(), &client, 0, data);
+		listed_input(null_mut(), &info, 0, data);
+		let inputs = list.inputs();
+		assert_eq!(
+			(inputs[0].pid, inputs[0].binary.as_str()),
+			(21701, "spotify")
+		);
+		set(client_props, c"application.process.binary", c"serein");
+		list.clients.clear();
+		listed_client(null_mut(), &client, 0, data);
+		listed_input(null_mut(), &info, 0, data);
+		assert!(list.inputs().is_empty(), "client identity is still checked");
+		// Client metadata is only a fallback: a failed, overflowing client list
+		// cannot discard a stream that already named its application and monitor.
+		set(props, c"application.process.binary", c"game");
+		info.proplist = props;
+		info.client = 4;
+		let mut bounded = Listing::new(own.clone());
+		let bounded_data = (&mut bounded as *mut Listing).cast();
+		listed_input(null_mut(), &info, 0, bounded_data);
+		listed_sink(null_mut(), &sink, 0, bounded_data);
+		listed_input(null_mut(), &info, 1, bounded_data);
+		listed_sink(null_mut(), &sink, 1, bounded_data);
+		let mut extra: pulse::pa_client_info = std::mem::zeroed();
+		extra.index = 999;
+		for _ in 0..=MAX_LISTED {
+			listed_client(null_mut(), &extra, 0, bounded_data);
+		}
+		listed_client(null_mut(), &extra, -1, bounded_data);
+		assert!(bounded.clients_failed && !bounded.failed);
+		let mut enumeration = Enumeration {
+			operations: [null_mut(); 3],
+			listing: Box::new(bounded),
+			started: Instant::now(),
+		};
+		let inputs = enumeration.take().unwrap().unwrap();
+		assert_eq!(inputs.len(), 1);
+		assert_eq!(inputs[0].binary, "game");
+		pulse::pa_proplist_free(client_props);
+		pulse::pa_proplist_free(bare);
 		pulse::pa_proplist_free(props);
 	}
+	// Window shares follow the owning process tree only.
+	let casts = serde_json::json!([
+		{"pw_node_id": 180, "target": {"Output": {"name": "DP-2"}}},
+		{"pw_node_id": 255, "target": {"Window": {"id": 19}}},
+		{"pw_node_id": 300, "target": {"Nothing": {}}},
+	]);
+	assert_eq!(cast_target(&casts, 180), Some(Target::Output));
+	assert_eq!(cast_target(&casts, 255), Some(Target::Window(19)));
+	assert_eq!(cast_target(&casts, 300), Some(Target::Nothing));
+	assert_eq!(cast_target(&casts, 1), None);
+	assert_eq!(niri_casts_supported("26.04.0"), Some(true));
+	assert_eq!(niri_casts_supported("niri-ipc-26.4.0"), Some(true));
+	assert_eq!(niri_casts_supported("25.11.0"), Some(false));
+	assert_eq!(niri_casts_supported("26.03.9"), Some(false));
+	assert_eq!(niri_casts_supported("27.0"), Some(true));
+	assert_eq!(niri_casts_supported("niri"), None);
+	assert_eq!(niri_casts_supported("26"), None);
+	let windows = serde_json::json!([{"id": 4, "pid": 1685}, {"id": 19, "pid": 21701}]);
+	assert_eq!(window_pid(&windows, 19), Some(21701));
+	assert_eq!(window_pid(&windows, 5), None);
+	let mut known = None;
+	let listed = || Some(windows.clone());
+	assert_eq!(
+		scope_answer(Target::Nothing, &mut known, listed),
+		UNRESOLVED,
+		"a cleared cast shares no application"
+	);
+	assert_eq!(
+		scope_answer(Target::Output, &mut known, listed),
+		WHOLE_SCREEN
+	);
+	assert_eq!(
+		scope_answer(Target::Window(19), &mut known, || None),
+		UNRESOLVED,
+		"retargeting to an unresolved window drops the output's audio"
+	);
+	assert_eq!(scope_answer(Target::Window(19), &mut known, listed), 21701);
+	assert_eq!(
+		scope_answer(Target::Window(19), &mut known, || None),
+		21701,
+		"the same window keeps its owner without asking again"
+	);
+	assert_eq!(
+		scope_answer(Target::Window(4), &mut known, || None),
+		UNRESOLVED,
+		"retargeting to another window drops the previous application"
+	);
+	let tree = |pid| match pid {
+		1804 => Some(1685),
+		1685 => Some(900),
+		900 => Some(1),
+		_ => None,
+	};
+	assert!(descends(1685, 1685, tree));
+	assert!(
+		descends(1804, 1685, tree),
+		"browser audio runs in a child process"
+	);
+	assert!(
+		!descends(900, 1685, tree),
+		"a launcher is not part of its game"
+	);
+	assert!(!descends(21701, 1685, tree));
+	let unrestricted = Scope::new(None).unwrap();
+	assert_eq!(unrestricted.snapshot(), WHOLE_SCREEN);
+	assert!(Scope::includes(unrestricted.snapshot(), 21701));
+	assert!(!unrestricted.is_unsupported());
+	assert!(Scope::includes(
+		Scope::fixed(WHOLE_SCREEN).snapshot(),
+		21701
+	));
+	assert!(!Scope::includes(Scope::fixed(UNRESOLVED).snapshot(), 21701));
+	// A lookup thread stalled mid-query cannot keep an old answer admissible past
+	// its expiry: the mixer judges the answer age from the last success itself.
+	let expiring = Scope {
+		answer: Arc::new(AtomicU64::new(WHOLE_SCREEN)),
+		answered: Arc::new(AtomicU64::new(1_000)),
+		unsupported: Arc::new(AtomicBool::new(false)),
+		lookup: Some(Arc::new(AtomicBool::new(false))),
+		started: Arc::new(Instant::now()),
+	};
+	assert_eq!(expiring.snapshot_at(1_000), WHOLE_SCREEN);
+	assert_eq!(
+		expiring.snapshot_at(1_000 + WINDOW_STALE.as_millis() + 1),
+		UNRESOLVED,
+		"an answer older than the stale bound is never admitted"
+	);
+	expiring.answered.store(u64::MAX, Ordering::Release);
+	assert_eq!(
+		expiring.snapshot_at(1_000),
+		UNRESOLVED,
+		"no answer yet admits nothing"
+	);
 	let mut first = Pending::new(0);
 	let mut second = Pending::new(0);
 	let bytes = [0.25f32.to_le_bytes(), 0.5f32.to_le_bytes()]

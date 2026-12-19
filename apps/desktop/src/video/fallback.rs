@@ -9,7 +9,7 @@ use std::{
 	time::{Duration, Instant},
 };
 
-const LIMIT: u64 = 100 * 1024 * 1024;
+const LIMIT: u64 = 1024 * 1024 * 1024;
 const FAILED: &str = "This video could not be converted for playback";
 // Match the native playback surface: never upscale, retain aspect ratio, and use even
 // dimensions for H.264 while bounding both the longest edge and total pixel count.
@@ -90,18 +90,18 @@ fn convert(
 		}
 		total += count as u64;
 		if total > LIMIT {
-			return Err("Video preview limit: 100 MiB");
+			return Err("Video preview limit: 1 GiB");
 		}
 		file.write_all(&buffer[..count]).map_err(|_| FAILED)?;
 	}
 	drop(file);
 	drop(source);
-	// The fixed shell applies a hard 128 MiB file ceiling before replacing itself.
+	// The fixed shell applies a hard 1 GiB file ceiling before replacing itself.
 	// FFmpeg's smaller soft ceiling leaves room for the final MP4 sample tables.
 	let mut child = Command::new("/bin/sh")
 		.args([
 			"-c",
-			"ulimit -f 131072 || exit 1; exec \"$@\"",
+			"ulimit -f 1048576 || exit 1; exec \"$@\"",
 			"serein-video",
 			executable,
 		])
@@ -151,7 +151,7 @@ fn convert(
 			"-ar",
 			"48000",
 			"-fs",
-			"104857600",
+			"1073741824",
 			"-movflags",
 			"+faststart",
 			"-n",
@@ -163,12 +163,16 @@ fn convert(
 		.env_clear()
 		.spawn()
 		.map_err(|_| FAILED)?;
-	let deadline = Instant::now() + Duration::from_secs(120);
+	// Two minutes per started 100 MiB of staged input, capped at thirty minutes:
+	// a 1 GiB re-encode cannot finish in the short-clip budget, and the user can
+	// still cancel or download the original instead.
+	let deadline =
+		Instant::now() + Duration::from_secs(120 * total.div_ceil(100 * 1024 * 1024).clamp(1, 15));
 	let status = loop {
 		if cancelled.load(Ordering::Acquire) || Instant::now() >= deadline {
 			let _ = child.kill();
 			let _ = child.wait();
-			return Err("Video conversion cancelled or exceeded two minutes");
+			return Err("Video conversion cancelled or exceeded its time limit");
 		}
 		match child.try_wait() {
 			Ok(Some(status)) => break status,
@@ -186,7 +190,7 @@ fn convert(
 	let file = File::open(&output).map_err(|_| FAILED)?;
 	// Reaching the output ceiling can produce a valid but truncated movie: reject it.
 	if file.metadata().map_err(|_| FAILED)?.len() >= LIMIT {
-		return Err("Converted video exceeds the 100 MiB preview limit");
+		return Err("Converted video exceeds the 1 GiB preview limit");
 	}
 	// macOS keeps the open descriptor valid after unlink; no playback file is retained.
 	platform::video::Decoder::open(Box::new(file))

@@ -35,6 +35,8 @@ pub enum Action {
 	StartCall(User),
 	AddFriend(User),
 	AcceptFriend(model::Id),
+	/// Removing the friend is confirmed with the profile menu's dialog, not sent directly.
+	RemoveFriend(User),
 	CloseDm(model::Id),
 	Block {
 		user: model::Id,
@@ -64,6 +66,11 @@ pub enum Action {
 		channel: model::Id,
 		user: model::Id,
 	},
+	ContextCommand {
+		channel: model::Id,
+		command: model::Id,
+		target: model::Id,
+	},
 	/// Opens the timeout, kick or ban confirmation for a server member.
 	Moderate {
 		guild: model::Id,
@@ -85,7 +92,20 @@ pub(super) fn prepare(action: Action, state: &mut State) -> Option<Command> {
 		| Action::Mention(_)
 		| Action::Message(_)
 		| Action::StartCall(_)
+		| Action::RemoveFriend(_)
 		| Action::Moderate { .. } => None,
+		Action::ContextCommand {
+			channel,
+			command,
+			target,
+		} => match state.prepare_context_command_in(channel, command, target) {
+			Ok(command) => Some(command),
+			Err(error) => {
+				state.interactions.error = Some(error);
+				state.status = error;
+				None
+			}
+		},
 		Action::AddFriend(user) => state.add_profile_friend(user.id),
 		Action::AcceptFriend(user) => state.resolve_friend_request(user, true),
 		Action::CloseDm(channel) => state.close_dm(channel),
@@ -181,6 +201,13 @@ pub(super) fn set_voice_available(ctx: &egui::Context, available: bool) {
 	ctx.data_mut(|data| data.insert_temp(egui::Id::unique(VOICE_AVAILABLE), available));
 }
 
+pub(super) fn take_context_catalog_request(ui: &egui::Ui) -> Option<model::Id> {
+	ui.data_mut(|data| {
+		data.remove_temp::<Option<model::Id>>(egui::Id::unique("context-catalog-request"))
+			.flatten()
+	})
+}
+
 fn voice_available(ui: &egui::Ui) -> bool {
 	ui.data(|data| data.get_temp::<bool>(egui::Id::unique(VOICE_AVAILABLE))) == Some(true)
 }
@@ -244,6 +271,65 @@ pub(super) fn contents(
 	{
 		*action = Some(Action::Mention(user.clone()));
 		ui.close();
+	}
+	if !user.webhook
+		&& let Some(channel) = place.channel(state)
+		&& channel == state.selected.unwrap_or(model::Id(0))
+	{
+		let catalog = &state.application_commands;
+		let apps: Vec<_> = catalog
+			.commands
+			.iter()
+			.filter(|command| {
+				command.kind == 2 && state.can_use_application_command(channel, command)
+			})
+			.collect();
+		if apps.is_empty() {
+			if catalog.loading {
+				ui.separator();
+				ui.small(crate::i18n::translate(
+					"slash-commands-list-loading-application-commands",
+				));
+			} else if catalog.error.is_some() || catalog.stale {
+				ui.separator();
+				if ui
+					.button(crate::i18n::translate(
+						"slash-commands-footer-refresh-application-commands",
+					))
+					.clicked()
+				{
+					ui.ctx().data_mut(|data| {
+						data.insert_temp(
+							egui::Id::unique("context-catalog-request"),
+							Some(channel),
+						);
+					});
+					ui.close();
+				}
+			}
+		} else {
+			ui.separator();
+			ui.label(crate::i18n::translate("user-menu-contents-apps"));
+			for command in apps {
+				if ui
+					.add_enabled(
+						!state.interactions.busy() && state.interactions.modal.is_none(),
+						egui::Button::new(format!(
+							"{} · {}",
+							command.application_name, command.name
+						)),
+					)
+					.clicked()
+				{
+					*action = Some(Action::ContextCommand {
+						channel,
+						command: command.id,
+						target: user.id,
+					});
+					ui.close();
+				}
+			}
+		}
 	}
 	if !user.webhook {
 		crate::profiles::copy_username_button(ui, state, user);
@@ -435,6 +521,17 @@ pub(super) fn contents(
 		.on_disabled_hover_text(crate::i18n::translate(
 			"user-menu-contents-no-open-direct-message-with-this-user",
 		));
+	}
+	if state.friend(user.id).is_some()
+		&& ui
+			.add_enabled(
+				enabled,
+				egui::Button::new(crate::i18n::translate("profiles-more-menu-remove-friend")),
+			)
+			.clicked()
+	{
+		*action = Some(Action::RemoveFriend(user.clone()));
+		ui.close();
 	}
 	crate::extensions_ui::context_menu_bottom(ui, &targets);
 	ui.separator();
@@ -867,6 +964,53 @@ mod tests {
 						None
 					);
 				}
+			}
+		}
+	}
+
+	#[test]
+	fn friend_remove_action_only_for_friends_and_needs_confirmation() {
+		for light in [false, true] {
+			for keyboard in [false, true] {
+				let mut state = test_support::friends_demo_state();
+				let friend = state.friends().next().unwrap().clone();
+				let labels = menu_labels(&state, &friend);
+				let remove = labels
+					.iter()
+					.position(|label| label == "Remove Friend")
+					.expect("friend menu offers removal");
+				let ignore = labels
+					.iter()
+					.position(|label| label == "Ignore")
+					.expect("friend menu offers ignore");
+				assert!(
+					remove < ignore,
+					"removal sits with mute, before the ignore/block group"
+				);
+				assert_eq!(
+					click_menu_action(&state, &friend, "Remove Friend", light, keyboard, true),
+					Some(Action::RemoveFriend(friend.clone()))
+				);
+				// The library confirms first; the menu action alone sends nothing.
+				assert!(prepare(Action::RemoveFriend(friend.clone()), &mut state).is_none());
+				let mut stranger = friend.clone();
+				stranger.id = model::Id(99002);
+				assert!(
+					!menu_labels(&state, &stranger)
+						.iter()
+						.any(|label| label == "Remove Friend")
+				);
+				assert_eq!(
+					click_menu_action(&state, &stranger, "Remove Friend", light, keyboard, true),
+					None
+				);
+				state.demo = false;
+				state.gateway_connected = false;
+				assert_eq!(
+					click_menu_action(&state, &friend, "Remove Friend", light, keyboard, true),
+					None,
+					"offline removal stays disabled"
+				);
 			}
 		}
 	}

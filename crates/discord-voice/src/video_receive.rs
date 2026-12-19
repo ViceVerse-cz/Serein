@@ -20,6 +20,8 @@ pub(crate) type Lost = Arc<Mutex<Vec<u64>>>;
 pub const MAX_FRAME_BYTES: usize = 2 * 1024 * 1024 + 64 * 1024;
 /// Remote video senders tracked per transport; Discord forwards at most a few at once.
 pub const MAX_SOURCES: usize = 16;
+pub(crate) const VIDEO_SOURCE_BUDGET_EXCEEDED: &str =
+	"Voice channel announces more video sources than supported";
 /// Decoders kept alive at once; each holds reference pictures for one remote user.
 const MAX_DECODERS: usize = 8;
 const QUEUE_BYTES: usize = 16 * 1024 * 1024;
@@ -88,6 +90,8 @@ pub(crate) struct Encoded {
 	pub user: u64,
 	pub data: Vec<u8>,
 	pub keyframe: bool,
+	/// The source's CVO turn after this picture's own packets, in sequence order.
+	pub rotation: u16,
 }
 
 enum Decode {
@@ -335,6 +339,9 @@ struct Source {
 	/// Forward original-sequence progress; duplicates/old RTX must not steal recovery.
 	activity: Option<(u16, Instant)>,
 	last_pli: Option<Instant>,
+	/// The last CVO turn released in sequence order. libwebrtc senders tag only keyframes,
+	/// changes and non-zero turns (unverified for Discord), so untagged pictures keep it.
+	rotation: u16,
 }
 
 #[derive(Default)]
@@ -365,6 +372,7 @@ pub(crate) struct Received {
 	pub user: u64,
 	pub source: u32,
 	pub timestamp: u32,
+	pub rotation: u16,
 	pub data: Vec<u8>,
 }
 impl Receivers {
@@ -397,8 +405,12 @@ impl Receivers {
 			return Err(());
 		}
 		let user = *user;
+		// The sender's camera turn, including one still queued, survives its codec; only
+		// retiring the source clears it.
 		*source = Source {
 			codec: Some(codec),
+			// The switching packet follows every queued or dropped turn, so the newest applies now.
+			rotation: source.window.latest_rotation().unwrap_or(source.rotation),
 			..Source::default()
 		};
 		self.require_keyframe(user);
@@ -419,7 +431,7 @@ impl Receivers {
 			return Ok(());
 		}
 		if self.sources.len() >= MAX_SOURCES {
-			return Err("Voice channel announces more video sources than supported");
+			return Err(VIDEO_SOURCE_BUDGET_EXCEEDED);
 		}
 		self.sources.push((ssrc, user, Source::default()));
 		self.require_keyframe(user);
@@ -527,6 +539,14 @@ impl Receivers {
 	pub fn has_source(&self, ssrc: u32) -> bool {
 		self.sources.iter().any(|(known, _, _)| *known == ssrc)
 	}
+	pub fn has_source_for(&self, ssrc: u32, user: u64) -> bool {
+		self.sources
+			.iter()
+			.any(|(known, owner, _)| *known == ssrc && *owner == user)
+	}
+	pub fn has_user(&self, user: u64) -> bool {
+		self.sources.iter().any(|(_, owner, _)| *owner == user)
+	}
 	pub fn owner(&self, ssrc: u32) -> Option<u64> {
 		self.sources
 			.iter()
@@ -553,8 +573,7 @@ impl Receivers {
 		}
 		!self.awaiting_keyframe.contains(&user)
 	}
-	/// Queue RTP and return the first ready access unit. Call `pop` afterwards: filling
-	/// one hole can release several pictures, including later RTP timestamps.
+	#[allow(dead_code)] // Untimed wrapper for unit tests and the standalone examples.
 	pub fn push(
 		&mut self,
 		ssrc: u32,
@@ -563,15 +582,18 @@ impl Receivers {
 		marker: bool,
 		payload: &[u8],
 	) -> Option<(u64, Vec<u8>)> {
-		self.push_timed(ssrc, sequence, timestamp, marker, payload)
+		self.push_timed(ssrc, sequence, timestamp, marker, None, payload)
 			.map(|frame| (frame.user, frame.data))
 	}
+	/// Queue RTP and return the first ready access unit. Call `pop_timed` afterwards:
+	/// filling one hole can release several pictures, including later RTP timestamps.
 	pub fn push_timed(
 		&mut self,
 		ssrc: u32,
 		sequence: u16,
 		timestamp: u32,
 		marker: bool,
+		rotation: Option<u16>,
 		payload: &[u8],
 	) -> Option<Received> {
 		let Some((_, _, source)) = self.sources.iter_mut().find(|(s, _, _)| *s == ssrc) else {
@@ -599,9 +621,11 @@ impl Receivers {
 				source.activity = Some((sequence, now));
 			}
 		}
+		// A reset drops queued packets; the window keeps their turn changes until output
+		// reaches each one's position.
 		if source
 			.window
-			.push(sequence, timestamp, marker, payload, now)
+			.push_rotated(sequence, timestamp, marker, rotation, payload, now)
 		{
 			source.assembler = Assembler {
 				lost: true,
@@ -610,13 +634,15 @@ impl Receivers {
 		}
 		self.pop_timed_at(now)
 	}
-	/// Also called on transport ticks so a missing packet cannot hold video forever.
+	#[cfg(test)]
 	pub fn pop(&mut self) -> Option<(u64, Vec<u8>)> {
 		self.pop_at(Instant::now())
 	}
+	#[cfg(test)]
 	fn pop_at(&mut self, now: Instant) -> Option<(u64, Vec<u8>)> {
 		self.pop_timed_at(now).map(|frame| (frame.user, frame.data))
 	}
+	/// Also called on transport ticks so a missing packet cannot hold video forever.
 	pub fn pop_timed(&mut self) -> Option<Received> {
 		self.pop_timed_at(Instant::now())
 	}
@@ -637,6 +663,10 @@ impl Receivers {
 				let Some(packet) = packet else {
 					break;
 				};
+				// In sequence order, so a late or resent packet cannot restore an old turn.
+				if let Some(rotation) = packet.rotation {
+					source.rotation = rotation;
+				}
 				source.assembler.codec = source.codec.unwrap_or_default();
 				frame = source.assembler.push(
 					packet.sequence,
@@ -651,6 +681,7 @@ impl Receivers {
 			let lost = std::mem::take(&mut source.assembler.lost);
 			let timestamp = source.assembler.timestamp;
 			let codec = source.codec.unwrap_or_default();
+			let rotation = source.rotation;
 			self.stats.repaired += std::mem::take(&mut source.window.repaired);
 			self.stats.repair_expired += std::mem::take(&mut source.window.expired_packets);
 			self.stats.repair_late += std::mem::take(&mut source.window.late_packets);
@@ -671,6 +702,7 @@ impl Receivers {
 					user,
 					source: ssrc,
 					timestamp,
+					rotation,
 					data: frame,
 				});
 			}
@@ -890,10 +922,14 @@ fn record_decode_time(counters: &DecoderCounters, elapsed: std::time::Duration) 
 #[derive(Default)]
 struct Timings {
 	active: bool,
-	pending: std::collections::VecDeque<(u64, Instant, Option<crate::Presentation>)>,
+	/// Tag, submission time, presentation and the input's CVO turn.
+	pending: std::collections::VecDeque<(u64, Instant, Option<crate::Presentation>, u16)>,
+	/// The latest submitted turn: the one fallback for a picture without its own entry.
+	latest: u16,
 }
+type Timed = (Option<crate::Presentation>, std::time::Duration, u16);
 impl Timings {
-	fn insert(&mut self, tag: u64, presentation: Option<crate::Presentation>) {
+	fn insert(&mut self, tag: u64, presentation: Option<crate::Presentation>, rotation: u16) {
 		let now = Instant::now();
 		self.active = true;
 		// Native decoders may hold a picture until the next input, even on a sparse
@@ -901,15 +937,26 @@ impl Timings {
 		if self.pending.len() == 16 {
 			self.pending.pop_front();
 		}
-		self.pending.push_back((tag, now, presentation));
+		self.pending.push_back((tag, now, presentation, rotation));
+		self.latest = rotation;
 	}
-	fn take(&mut self, tag: u64) -> Option<(Option<crate::Presentation>, std::time::Duration)> {
+	/// A decoder may release a picture after later inputs; it keeps its own input's turn.
+	fn take(&mut self, tag: u64) -> Option<Timed> {
 		if !self.active {
-			return Some((None, std::time::Duration::ZERO));
+			return Some(self.untimed());
 		}
-		let index = self.pending.iter().position(|(id, _, _)| *id == tag)?;
-		let (_, at, stamp) = self.pending.remove(index)?;
-		Some((stamp, at.elapsed()))
+		let index = self.pending.iter().position(|(id, ..)| *id == tag)?;
+		let (_, at, stamp, rotation) = self.pending.remove(index)?;
+		Some((stamp, at.elapsed(), rotation))
+	}
+	/// The software decoder's pictures leave in submission order: take the oldest entry.
+	fn take_next(&mut self) -> Timed {
+		let next = self.pending.front().map(|(tag, ..)| *tag);
+		next.and_then(|tag| self.take(tag))
+			.unwrap_or_else(|| self.untimed())
+	}
+	fn untimed(&self) -> Timed {
+		(None, std::time::Duration::ZERO, self.latest)
 	}
 }
 enum Backend {
@@ -949,7 +996,7 @@ impl Backend {
 			let counters = counters.clone();
 			let lifetime = lifetime.clone();
 			let deliver: platform::video::TimedLiveSink = Box::new(move |frame, tag| {
-				let Some((presentation, elapsed)) = timings
+				let Some((presentation, elapsed, rotation)) = timings
 					.lock()
 					.ok()
 					.and_then(|mut timings| timings.take(tag))
@@ -966,7 +1013,9 @@ impl Backend {
 					sink(RemoteFrame {
 						presentation,
 						user,
-						picture: frame,
+						// The sender's CVO turn is authoritative, as in libwebrtc. Live decoders
+						// report coded orientation, never a display turn, so it replaces theirs.
+						picture: platform::video::Picture { rotation, ..frame },
 					});
 				}
 			});
@@ -1268,7 +1317,7 @@ impl Worker {
 			&& decoder
 				.timing
 				.lock()
-				.map(|mut timing| timing.insert(serial, presentation))
+				.map(|mut timing| timing.insert(serial, presentation, frame.rotation))
 				.is_err()
 		{
 			participant.mark_broken(user, lost);
@@ -1287,6 +1336,10 @@ impl Worker {
 			Ok(Some(picture)) => picture,
 			Ok(None) => return,
 			Err(DecodeError::Busy) => {
+				if !hardware && let Ok(mut timing) = decoder.timing.lock() {
+					// Software never accepted this input, so no picture will consume its entry.
+					let _ = timing.take(serial);
+				}
 				// The retry budget expired: keep the decoder and its hardware path,
 				// and skip predictions until the requested keyframe arrives.
 				counters.stale.fetch_add(1, Ordering::Relaxed);
@@ -1310,15 +1363,13 @@ impl Worker {
 		}
 		counters.sizes.record(width, height);
 		counters.pictures.fetch_add(1, Ordering::Relaxed);
-		let (presentation, elapsed) = decoder
+		let (presentation, elapsed, rotation) = decoder
 			.timing
 			.lock()
 			.ok()
-			.and_then(|mut timing| {
-				let tag = timing.pending.front()?.0;
-				timing.take(tag)
-			})
-			.unwrap_or((None, std::time::Duration::ZERO));
+			.map(|mut timing| timing.take_next())
+			// Unreachable: a poisoned lock stops the input before decoding.
+			.unwrap_or((None, std::time::Duration::ZERO, frame.rotation));
 		record_decode_time(counters, elapsed);
 		(self.sink)(RemoteFrame {
 			presentation,
@@ -1328,7 +1379,7 @@ impl Worker {
 				height,
 				layout: platform::video::Layout::I420,
 				color: platform::video::Color::WEBRTC,
-				rotation: 0,
+				rotation,
 				data: scratch,
 			},
 		});
@@ -1353,28 +1404,40 @@ mod tests {
 		let mut timings = Timings::default();
 		let now = Instant::now();
 		let stamp = crate::Presentation::new(now);
-		timings.insert(1, Some(stamp));
+		timings.insert(1, Some(stamp), 90);
 		// Simulate a decoder holding a picture until the next sparse input, without
 		// sleeping or treating the test runner's speed as a performance assertion.
 		timings.pending.front_mut().unwrap().1 = now - Duration::from_secs(1);
 		timings.insert(
 			2,
 			Some(crate::Presentation::new(now + Duration::from_secs(1))),
+			0,
 		);
-		assert_eq!(timings.take(1).unwrap().0.unwrap().at, now);
-		for tag in 3..=18 {
-			timings.insert(tag, None);
+		// Out of submission order, each output still finds its own entry by tag.
+		assert_eq!(timings.take(2).unwrap().2, 0);
+		let late = timings.take(1).unwrap();
+		assert_eq!((late.0.unwrap().at, late.2), (now, 90));
+		for tag in 3..=19 {
+			timings.insert(tag, None, 0);
 		}
 		assert_eq!(timings.pending.len(), 16);
 		assert!(
-			timings.take(2).is_none(),
+			timings.take(3).is_none(),
 			"evicted outputs must not become untimed pictures"
 		);
-		assert!(timings.take(18).is_some());
+		assert!(timings.take(19).is_some());
 		assert!(
-			timings.take(18).is_none(),
+			timings.take(19).is_none(),
 			"duplicate output must not be delivered"
 		);
+		// Both untimed fallbacks use the latest submitted turn, never another default.
+		let mut timings = Timings::default();
+		assert_eq!(timings.take(5).unwrap().2, 0);
+		timings.insert(1, None, 90);
+		timings.insert(2, None, 180);
+		assert_eq!(timings.take_next().2, 90);
+		assert_eq!(timings.take_next().2, 180);
+		assert_eq!(timings.take_next().2, 180);
 	}
 
 	#[test]
@@ -1407,7 +1470,12 @@ mod tests {
 		let worker = std::thread::spawn(move || {
 			decode_loop(
 				receive,
-				Arc::new(move |frame| output.lock().unwrap().push(frame.presentation.unwrap().at)),
+				Arc::new(move |frame| {
+					output
+						.lock()
+						.unwrap()
+						.push((frame.presentation.unwrap().at, frame.picture.rotation))
+				}),
 				Arc::default(),
 				counters,
 				false,
@@ -1422,7 +1490,8 @@ mod tests {
 						codec: Codec::H264,
 						user: 7,
 						keyframe: index == 0,
-						data
+						data,
+						rotation: index as u16 * 90,
 					},
 					Some(crate::Presentation::new(
 						now + Duration::from_millis(index as u64 * 20)
@@ -1434,10 +1503,11 @@ mod tests {
 		}
 		assert_eq!(
 			*seen.lock().unwrap(),
+			// The parameter-only input's turn (90) must not shift later pictures either.
 			[
-				now,
-				now + Duration::from_millis(40),
-				now + Duration::from_millis(60)
+				(now, 0),
+				(now + Duration::from_millis(40), 180),
+				(now + Duration::from_millis(60), 270)
 			]
 		);
 		assert_eq!(queue.counters.errors.load(Ordering::Relaxed), 0);
@@ -1559,7 +1629,8 @@ mod tests {
 						codec: crate::video_codec::Codec::H264,
 						user,
 						data: data.to_vec(),
-						keyframe: true
+						keyframe: true,
+						rotation: 0,
 					}
 				)
 				.unwrap()
@@ -1585,7 +1656,8 @@ mod tests {
 							codec: crate::video_codec::Codec::H264,
 							user: 7,
 							data: data.clone(),
-							keyframe: true
+							keyframe: true,
+							rotation: 0,
 						}
 					)
 					.unwrap()
@@ -1600,7 +1672,8 @@ mod tests {
 							codec: crate::video_codec::Codec::H264,
 							user: 7,
 							data: data.clone(),
-							keyframe: true
+							keyframe: true,
+							rotation: 0,
 						}
 					)
 					.unwrap()
@@ -1658,7 +1731,8 @@ mod tests {
 					codec: crate::video_codec::Codec::H264,
 					user: 1,
 					data: data.clone(),
-					keyframe: true
+					keyframe: true,
+					rotation: 0,
 				}
 			)
 			.unwrap()
@@ -1673,7 +1747,8 @@ mod tests {
 						codec: crate::video_codec::Codec::H264,
 						user: 7,
 						data: data.clone(),
-						keyframe: true
+						keyframe: true,
+						rotation: 0,
 					}
 				)
 				.unwrap()
@@ -1688,7 +1763,8 @@ mod tests {
 					codec: crate::video_codec::Codec::H264,
 					user: 7,
 					data: data.clone(),
-					keyframe: true
+					keyframe: true,
+					rotation: 0,
 				}
 			)
 			.unwrap()
@@ -1702,6 +1778,7 @@ mod tests {
 				user: 7,
 				data: data.clone(),
 				keyframe: true,
+				rotation: 0,
 			},
 		)
 		.unwrap()
@@ -1729,7 +1806,8 @@ mod tests {
 					codec: crate::video_codec::Codec::H264,
 					user: 7,
 					data: vec![0],
-					keyframe: true
+					keyframe: true,
+					rotation: 0,
 				}
 			)
 			.unwrap()
@@ -1762,7 +1840,8 @@ mod tests {
 					codec: crate::video_codec::Codec::H264,
 					user: 8,
 					data: vec![0],
-					keyframe: true
+					keyframe: true,
+					rotation: 0,
 				}
 			)
 			.unwrap()
@@ -1794,6 +1873,7 @@ mod tests {
 			crate::transport::announce_video(
 				&mut receivers,
 				&queue,
+				false,
 				user,
 				&serde_json::json!({"video_ssrc": user}),
 			)
@@ -1807,6 +1887,7 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
+			false,
 			1,
 			&serde_json::json!({"video_ssrc": 0, "streams": [{"type": "video", "ssrc": 1}]}),
 		)
@@ -1819,6 +1900,7 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
+			false,
 			1,
 			&serde_json::json!({"video_ssrc": 0, "streams": []}),
 		)
@@ -1831,6 +1913,7 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
+			false,
 			9,
 			&serde_json::json!({"video_ssrc": 9}),
 		)
@@ -1846,6 +1929,7 @@ mod tests {
 			crate::transport::announce_video(
 				&mut receivers,
 				&queue,
+				false,
 				user,
 				&serde_json::json!({"video_ssrc": 0, "streams": []}),
 			)
@@ -2050,25 +2134,153 @@ mod tests {
 		);
 	}
 	#[test]
-	fn completed_pictures_retain_their_source_timestamp_after_cross_picture_repair() {
+	fn completed_pictures_retain_their_source_timing_and_orientation_after_repair() {
 		let mut receivers = Receivers::default();
 		receivers.announce(7, 700).unwrap();
 		assert!(
 			receivers
-				.push_timed(700, 1, u32::MAX - 2999, false, &[0x7c, 0x85, 1])
+				.push_timed(700, 1, u32::MAX - 2999, false, None, &[0x7c, 0x85, 1])
 				.is_none()
 		);
-		assert!(receivers.push_timed(700, 3, 0, true, &[0x41, 3]).is_none());
+		// The next picture turns upright before the earlier picture's resent tail, still
+		// tagged with the old turn, arrives. Each picture keeps its own turn.
+		assert!(
+			receivers
+				.push_timed(700, 3, 0, true, Some(0), &[0x41, 3])
+				.is_none()
+		);
 		let repaired = receivers
-			.push_timed(700, 2, u32::MAX - 2999, true, &[0x7c, 0x45, 2])
+			.push_timed(700, 2, u32::MAX - 2999, true, Some(90), &[0x7c, 0x45, 2])
 			.unwrap();
 		assert_eq!(
-			(repaired.user, repaired.source, repaired.timestamp),
-			(7, 700, u32::MAX - 2999)
+			(
+				repaired.user,
+				repaired.source,
+				repaired.timestamp,
+				repaired.rotation
+			),
+			(7, 700, u32::MAX - 2999, 90)
 		);
 		assert_eq!(repaired.data, [0, 0, 0, 1, 0x65, 1, 2]);
 		let next = receivers.pop_timed().unwrap();
-		assert_eq!((next.user, next.source, next.timestamp), (7, 700, 0));
+		assert_eq!(
+			(next.user, next.source, next.timestamp, next.rotation),
+			(7, 700, 0, 0)
+		);
+		// A duplicate resend cannot restore the old turn for untagged later pictures.
+		assert!(
+			receivers
+				.push_timed(700, 2, u32::MAX - 2999, true, Some(90), &[0x7c, 0x45, 2])
+				.is_none()
+		);
+		let later = receivers
+			.push_timed(700, 4, 3000, true, None, &[0x41, 4])
+			.unwrap();
+		assert_eq!(later.rotation, 0);
+		// A window reset drops a queued turn's picture but not the turn itself.
+		assert!(
+			receivers
+				.push_timed(700, 6, 6000, true, Some(270), &[0x41, 6])
+				.is_none()
+		);
+		let recovered = receivers
+			.push_timed(700, 700, 9000, true, None, &[0x65, 7])
+			.unwrap();
+		assert_eq!(recovered.rotation, 270);
+		// A byte-limit reset releases the withheld older packet: each dropped turn change
+		// waits until output reaches its own sequence.
+		let turned = receivers
+			.push_timed(700, 701, 12000, true, Some(90), &[0x41, 8])
+			.unwrap();
+		assert_eq!(turned.rotation, 90);
+		let fill = [0x41; 1166];
+		// 706 never arrives, so equal turns at 705 and 707 are separate changes.
+		for sequence in (703..=1152).filter(|sequence| *sequence != 706) {
+			let rotation = match sequence {
+				703 => Some(180),
+				705 | 707 => Some(270),
+				1100 => Some(90),
+				1151 => Some(0),
+				_ => None,
+			};
+			assert!(
+				receivers
+					.push_timed(700, sequence, 15000, false, rotation, &fill)
+					.is_none()
+			);
+		}
+		let mut keyframe = [0; 1166];
+		keyframe[0] = 0x65;
+		let withheld = receivers
+			.push_timed(700, 702, 12000, true, None, &keyframe)
+			.unwrap();
+		assert_eq!(withheld.rotation, 90);
+		// A resent keyframe past the expired hole takes the intermediate dropped turn.
+		assert!(
+			receivers
+				.push_timed(700, 704, 15000, true, None, &keyframe)
+				.is_none()
+		);
+		let resent = receivers
+			.pop_timed_at(Instant::now() + Duration::from_secs(1))
+			.unwrap();
+		assert_eq!(resent.rotation, 180);
+		// The never-seen 706 turns back to 90; the equal change at 707 still applies after it.
+		assert!(
+			receivers
+				.push_timed(700, 706, 16000, true, Some(90), &keyframe)
+				.is_none()
+		);
+		let gap = receivers
+			.pop_timed_at(Instant::now() + Duration::from_secs(1))
+			.unwrap();
+		assert_eq!(gap.rotation, 90);
+		assert!(
+			receivers
+				.push_timed(700, 708, 17000, true, None, &keyframe)
+				.is_none()
+		);
+		let after = receivers
+			.pop_timed_at(Instant::now() + Duration::from_secs(1))
+			.unwrap();
+		assert_eq!(after.rotation, 270);
+		// A forward reset passing several kept changes applies the newest.
+		let reached = receivers
+			.push_timed(700, 1700, 18000, true, None, &[0x65, 9])
+			.unwrap();
+		assert_eq!(reached.rotation, 0);
+	}
+	#[test]
+	fn expired_hole_releases_its_turn_and_a_late_tag_cannot_restore_the_old_one() {
+		let mut receivers = Receivers::default();
+		receivers.announce(7, 700).unwrap();
+		let first = receivers
+			.push_timed(700, 1, 1000, true, Some(90), &[0x41, 1])
+			.unwrap();
+		assert_eq!(first.rotation, 90);
+		// Sequence 3 turns back to upright but waits behind missing sequence 2.
+		assert!(
+			receivers
+				.push_timed(700, 3, 2000, true, Some(0), &[0x41, 3])
+				.is_none()
+		);
+		// Expiring the hole releases sequence 3 and its turn. The picture is still
+		// returned (flagged lost for keyframe recovery), carrying the new turn.
+		let released = receivers
+			.pop_timed_at(Instant::now() + Duration::from_secs(1))
+			.unwrap();
+		assert_eq!(released.rotation, 0);
+		assert_eq!(receivers.stats.repair_expired, 1);
+		// The late original cannot restore the pre-expiry turn.
+		assert!(
+			receivers
+				.push_timed(700, 2, 1000, true, Some(90), &[0x41, 2])
+				.is_none()
+		);
+		let recovered = receivers
+			.push_timed(700, 4, 3000, true, None, &[0x65, 4])
+			.unwrap();
+		assert_eq!(recovered.rotation, 0);
 	}
 	#[test]
 	fn empty_keepalives_between_fragments_preserve_the_picture_and_reference_chain() {
@@ -2203,12 +2415,16 @@ mod tests {
 		let mut receivers = Receivers::default();
 		receivers.announce(5, 100).unwrap();
 		receivers.announce(5, 101).unwrap();
+		assert!(receivers.has_source_for(100, 5));
+		assert!(!receivers.has_source_for(100, 6));
+		assert!(!receivers.has_source_for(999, 5));
 		assert_eq!(
 			receivers.push(100, 1, 1, true, &[0x41, 1]).unwrap(),
 			(5, vec![0, 0, 0, 1, 0x41, 1])
 		);
 		assert!(receivers.push(999, 1, 1, true, &[0x41, 1]).is_none());
 		receivers.announce(5, 0).unwrap();
+		assert!(!receivers.has_source_for(100, 5));
 		assert!(receivers.push(100, 2, 2, true, &[0x41, 1]).is_none());
 		for ssrc in 1..=MAX_SOURCES as u32 {
 			receivers.announce(u64::from(ssrc), ssrc).unwrap();
@@ -2463,6 +2679,7 @@ mod tests {
 					user: 1,
 					data: vec![0, 0, 0, 1, 0x65, 1, 2, 3],
 					keyframe: true,
+					rotation: 0,
 				},
 			)
 			.unwrap()
