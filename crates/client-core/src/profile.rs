@@ -862,7 +862,7 @@ impl State {
 			}
 		}
 	}
-	fn refresh_own_server_member(&mut self, user: Id, guild: Id, nick: Option<&str>) {
+	pub(crate) fn refresh_own_server_member(&mut self, user: Id, guild: Id, nick: Option<&str>) {
 		if let Some(list) = &mut self.members
 			&& list.guild == Some(guild)
 		{
@@ -890,6 +890,17 @@ impl State {
 		{
 			if let Some(member) = entry.member.as_mut() {
 				member.nick = nick.map(str::to_owned);
+			}
+		}
+		for view in &mut self.member_search {
+			if view
+				.request
+				.as_ref()
+				.is_some_and(|request| request.guild == guild)
+			{
+				for member in view.rows.iter_mut().filter(|member| member.user.id == user) {
+					member.nick = nick.map(str::to_owned);
+				}
 			}
 		}
 		self.refresh_resident_author_nick(guild, user, nick);

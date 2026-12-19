@@ -89,6 +89,10 @@ impl View {
 			..Self::default()
 		};
 	}
+	/// A nickname change was sent and has not been answered yet.
+	pub(crate) fn nickname_in_flight(&self) -> bool {
+		self.pending && matches!(self.action, Some(Action::SetNickname { .. }))
+	}
 }
 impl State {
 	pub fn can_moderate_voice(
@@ -688,7 +692,7 @@ impl State {
 				}
 			} else if matches!(action, Action::SetNickname { .. }) {
 				// Checked below: resetting here would show the editor a result with no error.
-				self.guild(event.guild).is_none()
+				false
 			} else if let Some(permission) = moderation_permission(action) {
 				!self.guild_permission(event.guild, permission)
 			} else {
@@ -929,6 +933,14 @@ impl State {
 				self.server_admin.members = Some(page);
 			}
 			Outcome::Member(mut member) => {
+				if let Some(Action::SetNickname { user, .. }) = &action
+					&& member.user.id == *user
+				{
+					// Show the confirmed nickname wherever the member is already on screen, even
+					// when Server Settings' member page is not loaded.
+					let nick = member.nick.clone();
+					self.refresh_own_server_member(*user, event.guild, nick.as_deref());
+				}
 				if matches!(action, Some(Action::SetRole { .. }))
 					&& self
 						.user

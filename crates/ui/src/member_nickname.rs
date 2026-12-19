@@ -25,9 +25,10 @@ pub(super) struct MemberNickname {
 	uncertain: bool,
 }
 
-/// The member's nickname in the live list, or empty when it is unknown or unset.
+/// The member's nickname in the live list or in member search results, or empty when it is
+/// unknown or unset.
 fn current_nick(state: &State, guild: Id, user: Id) -> String {
-	state
+	let listed = state
 		.members
 		.as_ref()
 		.filter(|list| list.guild == Some(guild))
@@ -36,6 +37,20 @@ fn current_nick(state: &State, guild: Id, user: Id) -> String {
 				model::MemberSlot::Person(member) if member.user.id == user => member.nick.clone(),
 				_ => None,
 			})
+		});
+	listed
+		.or_else(|| {
+			state
+				.member_search
+				.iter()
+				.filter(|view| {
+					view.request
+						.as_ref()
+						.is_some_and(|request| request.guild == guild)
+				})
+				.flat_map(|view| &view.rows)
+				.find(|member| member.user.id == user)
+				.and_then(|member| member.nick.clone())
 		})
 		.unwrap_or_default()
 }
@@ -90,7 +105,9 @@ impl MemberNickname {
 			user: target.user.id,
 			nick: target.name.trim().to_owned(),
 		};
-		let ready = !self.submitted
+		let changed = target.name.trim() != target.original;
+		let ready = changed
+			&& !self.submitted
 			&& !self.uncertain
 			&& !state.server_admin.pending
 			&& !state.server_admin.needs_refresh
