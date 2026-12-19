@@ -931,7 +931,9 @@ struct ScreenEncoder {
 	settings: Settings,
 	bitrate: u32,
 	/// Built for a live change, not yet installed: it must not withdraw the running share's
-	/// AV1 before it replaces the encoder. Only Windows has a live codec withdrawal.
+	/// AV1 before it replaces the encoder, and it keeps a deferred AV1 failure private so a
+	/// rejected replacement never withdraws the running share's AV1. Only Windows has a live
+	/// codec withdrawal.
 	#[cfg(target_os = "windows")]
 	provisional: bool,
 }
@@ -960,6 +962,12 @@ impl ScreenEncoder {
 	/// the transport must withdraw AV1. A provisional encoder reports nothing until then.
 	#[cfg(target_os = "windows")]
 	fn installed(mut self) -> Self {
+		if self.provisional
+			&& self.negotiated_codec == crate::StreamCodec::Av1
+			&& self.output_codec != crate::StreamCodec::Av1
+		{
+			self.codec_state.av1_failed.store(true, Ordering::Release);
+		}
 		self.provisional = false;
 		self
 	}
