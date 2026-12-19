@@ -75,6 +75,9 @@ pub(super) enum Restored {
 pub struct Hider {
 	#[cfg(target_os = "linux")]
 	backend: Backend,
+	/// Orders independent Hyprland workers so a newer tray action supersedes an older restore.
+	#[cfg(target_os = "linux")]
+	sequence: Arc<std::sync::atomic::AtomicU64>,
 }
 
 #[cfg(target_os = "linux")]
@@ -122,7 +125,21 @@ impl Hider {
 			.or_else(|| niri::Niri::detect().map(Backend::Niri))
 			.or_else(|| kwin::KWin::detect().map(Backend::KWin))
 			.or_else(|| umbriel::Umbriel::detect().map(Backend::Umbriel))?;
-		Some(Self { backend })
+		Some(Self {
+			backend,
+			sequence: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+		})
+	}
+
+	/// A Hyprland action runs on its own thread. Tag it with a new sequence unless it is the
+	/// newest action, so an older restore cannot move the window after a newer hide.
+	fn guard(&self, valid: Valid) -> Valid {
+		let sequence = self
+			.sequence
+			.fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+			+ 1;
+		let shared = Arc::clone(&self.sequence);
+		Arc::new(move || shared.load(std::sync::atomic::Ordering::Acquire) == sequence && valid())
 	}
 
 	/// A parked window stays on an ordinary workspace the user can switch to (niri), or
@@ -142,9 +159,11 @@ impl Hider {
 	/// Moves this process's windows out of sight without focusing the hidden workspace.
 	pub fn hide(&self) {
 		match &self.backend {
-			Backend::Hyprland(socket) => run(socket, Arc::new(|| true), move |socket, valid| {
-				move_window(socket, WORKSPACE, Some(WORKSPACE), valid)
-			}),
+			Backend::Hyprland(socket) => run(
+				socket,
+				self.guard(Arc::new(|| true)),
+				move |socket, valid| move_window(socket, WORKSPACE, Some(WORKSPACE), valid),
+			),
 			Backend::KWin(kwin) => kwin.set(kwin::State::Hidden),
 			Backend::Niri(niri) => niri.hide(),
 			Backend::Umbriel(umbriel) => umbriel.hide(),
@@ -170,7 +189,7 @@ impl Hider {
 	/// direct tray or UI action, so a queued batch must not evict it for a conditional restore.
 	pub fn show(&self) {
 		match &self.backend {
-			Backend::Hyprland(socket) => show_hyprland(socket, Arc::new(|| true)),
+			Backend::Hyprland(socket) => show_hyprland(socket, self.guard(Arc::new(|| true))),
 			Backend::KWin(kwin) => kwin.set(kwin::State::Shown),
 			Backend::Niri(niri) => niri.show(),
 			Backend::Umbriel(umbriel) => umbriel.show(),
@@ -181,7 +200,7 @@ impl Hider {
 	/// restore uses this so a dismissed click cannot raise the window later.
 	pub fn show_when(&self, valid: Valid) {
 		match &self.backend {
-			Backend::Hyprland(socket) => show_hyprland(socket, valid),
+			Backend::Hyprland(socket) => show_hyprland(socket, self.guard(valid)),
 			Backend::KWin(kwin) => kwin.set_when(kwin::State::Shown, valid),
 			Backend::Niri(niri) => niri.show_when(valid),
 			Backend::Umbriel(umbriel) => umbriel.show_when(valid),
@@ -226,7 +245,7 @@ fn hyprland_socket() -> Option<std::path::PathBuf> {
 #[cfg(target_os = "linux")]
 fn show_hyprland(socket: &std::path::Path, valid: Valid) {
 	run(socket, valid, move |socket, valid| {
-		let active = request(socket, "j/activeworkspace")?;
+		let active = request(socket, "j/activeworkspace", None)?;
 		let active: serde_json::Value = serde_json::from_slice(&active)?;
 		let id = active
 			.get("id")
@@ -283,6 +302,7 @@ fn move_window(
 	let reply = request(
 		socket,
 		&format!("dispatch movetoworkspacesilent {native_workspace},pid:{pid}"),
+		Some(valid),
 	)?;
 	if reply.trim_ascii() == b"ok" {
 		return Ok(());
@@ -294,19 +314,27 @@ fn move_window(
 	let command = format!(
 		"dispatch hl.dsp.window.move({{ window = \"pid:{pid}\", workspace = \"{quoted}\", follow = false }})"
 	);
-	let reply = request(socket, &command)?;
-	if reply.trim_ascii() == b"ok" {
+	let reply = request(socket, &command, Some(valid))?;
+	if reply.trim_ascii() == b"ok" || !valid() {
 		return Ok(());
 	}
 	Err("Hyprland rejected window move".into())
 }
 
 #[cfg(target_os = "linux")]
-fn request(socket: &std::path::Path, command: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+fn request(
+	socket: &std::path::Path,
+	command: &str,
+	valid: Option<&Valid>,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 	use std::io::{Read, Write};
 	let mut stream = std::os::unix::net::UnixStream::connect(socket)?;
 	stream.set_read_timeout(Some(TIMEOUT))?;
 	stream.set_write_timeout(Some(TIMEOUT))?;
+	// Last locally cancellable point: a dismissal during socket setup must not dispatch.
+	if valid.is_some_and(|valid| !valid()) {
+		return Ok(Vec::new());
+	}
 	stream.write_all(command.as_bytes())?;
 	stream.flush()?;
 	let mut reply = Vec::with_capacity(256);
@@ -383,6 +411,39 @@ mod tests {
 			listener.accept(),
 			Err(error) if error.kind() == ErrorKind::WouldBlock
 		));
+		std::fs::remove_file(path).unwrap();
+	}
+
+	/// A newer tray action must invalidate an older Hyprland restore, which runs on its own thread.
+	#[test]
+	fn a_newer_action_supersedes_an_older_hyprland_restore() {
+		let hider = Hider {
+			backend: Backend::Hyprland(std::path::PathBuf::from("/nonexistent")),
+			sequence: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+		};
+		let older = hider.guard(Arc::new(|| true));
+		assert!(older());
+		let newer = hider.guard(Arc::new(|| true));
+		assert!(!older(), "the newer action supersedes the older restore");
+		assert!(newer());
+	}
+
+	/// A dismissal during socket setup must not write the stale Hyprland dispatch.
+	#[test]
+	fn an_invalidated_dispatch_is_not_written_after_connecting() {
+		let path =
+			std::env::temp_dir().join(format!("serein-hyprland-{}.sock", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let listener = UnixListener::bind(&path).unwrap();
+		let invalid: Valid = Arc::new(|| false);
+		let reply = request(
+			&path,
+			"dispatch movetoworkspacesilent 1,pid:1",
+			Some(&invalid),
+		)
+		.unwrap();
+		assert!(reply.is_empty(), "the invalidated dispatch was not written");
+		drop(listener);
 		std::fs::remove_file(path).unwrap();
 	}
 
