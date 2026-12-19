@@ -23,6 +23,7 @@ fn plugin(wasm: &str) -> Package {
 				icon_on: None,
 				needs_draft: false,
 			}],
+			network_hosts: Vec::new(),
 		},
 		theme: None,
 		background_image: Vec::new(),
