@@ -940,6 +940,7 @@ impl State {
 					// when Server Settings' member page is not loaded.
 					let nick = member.nick.clone();
 					self.refresh_own_server_member(*user, event.guild, nick.as_deref());
+					self.invalidate_server_profile(*user, event.guild);
 				}
 				if matches!(action, Some(Action::SetRole { .. }))
 					&& self

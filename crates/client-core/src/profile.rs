@@ -827,17 +827,7 @@ impl State {
 			{
 				let nick = data.guild.as_ref().and_then(|server| server.nick.clone());
 				self.refresh_own_server_member(user, guild, nick.as_deref());
-				self.profile_cache
-					.entries
-					.retain(|entry| !(entry.user == user && entry.guild == Some(guild)));
-				self.preload.profiles.touch(None);
-				if self
-					.profile
-					.as_ref()
-					.is_some_and(|view| view.user == user && view.guild == Some(guild))
-				{
-					self.clear_profile();
-				}
+				self.invalidate_server_profile(user, guild);
 				self.own_server_profile.error = data
 					.limited
 					.then_some("Full server profile unavailable; editing is disabled");
@@ -1003,6 +993,21 @@ impl State {
 		};
 		if let Some(command) = self.request_profile(user, guild) {
 			self.preload.profile_retry = Some(command);
+		}
+	}
+	/// Drops a member's cached server profile, and closes it if shown, so it reloads with the
+	/// nickname that was just confirmed.
+	pub(crate) fn invalidate_server_profile(&mut self, user: Id, guild: Id) {
+		self.profile_cache
+			.entries
+			.retain(|entry| !(entry.user == user && entry.guild == Some(guild)));
+		self.preload.profiles.touch(None);
+		if self
+			.profile
+			.as_ref()
+			.is_some_and(|view| view.user == user && view.guild == Some(guild))
+		{
+			self.clear_profile();
 		}
 	}
 	pub fn clear_profile(&mut self) -> Command {
