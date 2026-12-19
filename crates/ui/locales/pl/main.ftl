@@ -4808,7 +4808,7 @@ system-message-added = { $actor } dodał(a) { $target } do rozmowy.
 # Context: system_message
 system-message-left = { $actor } opuścił(a) rozmowę.
 # Context: system_message
-system-message-removed = Osoba { $actor } usunęła użytkownika { $target } z rozmowy.
+system-message-removed = Osoba { $actor } usunęła { $target } z rozmowy.
 # Context: system_message
 system-message-call = Rozmowę rozpoczęła osoba { $actor }.
 # Context: system_message
@@ -4880,7 +4880,7 @@ system-message-stream-hd = Jakość transmisji na HD zmieniła osoba { $actor }.
 # Context: system_message
 system-message-report-deleted = Osoba { $actor } usunęła zgłoszoną wiadomość.
 # Context: system_message
-system-message-timed-out = Osoba { $actor } wysłała użytkownika { $target } na przerwę.
+system-message-timed-out = Osoba { $actor } nałożyła przerwę na { $target }.
 # Context: system_message
 system-message-kicked = { $actor } wyrzucił(a) { $target }.
 # Context: system_message
