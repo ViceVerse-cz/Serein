@@ -51,20 +51,24 @@ impl Niri {
 								}
 								break;
 							}
-							Request::Show { valid, .. } => {
-								match restore(&socket, std::process::id(), &valid) {
-									Ok(Restored::Done) => break,
-									Ok(Restored::Cancelled) => continue,
-									Ok(Restored::Failed(error)) => {
-										eprintln!("niri window hiding failed: {error}");
-										continue;
-									}
-									Err(error) => {
-										eprintln!("niri window hiding failed: {error}");
+							Request::Show {
+								valid,
+								unconditional,
+							} => match restore(&socket, std::process::id(), &valid) {
+								Ok(Restored::Done) => break,
+								Ok(Restored::Cancelled) => continue,
+								Ok(Restored::Failed(error)) => {
+									eprintln!("niri window hiding failed: {error}");
+									if unconditional {
 										break;
 									}
+									continue;
 								}
-							}
+								Err(error) => {
+									eprintln!("niri window hiding failed: {error}");
+									break;
+								}
+							},
 						}
 					}
 				}

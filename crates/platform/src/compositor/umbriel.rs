@@ -69,20 +69,24 @@ impl Umbriel {
 								}
 								break;
 							}
-							Request::Show { valid, .. } => {
-								match restore(&socket, std::process::id(), &mut floated, &valid) {
-									Ok(Restored::Done) => break,
-									Ok(Restored::Cancelled) => continue,
-									Ok(Restored::Failed(error)) => {
-										eprintln!("umbriel window hiding failed: {error}");
-										continue;
-									}
-									Err(error) => {
-										eprintln!("umbriel window hiding failed: {error}");
+							Request::Show {
+								valid,
+								unconditional,
+							} => match restore(&socket, std::process::id(), &mut floated, &valid) {
+								Ok(Restored::Done) => break,
+								Ok(Restored::Cancelled) => continue,
+								Ok(Restored::Failed(error)) => {
+									eprintln!("umbriel window hiding failed: {error}");
+									if unconditional {
 										break;
 									}
+									continue;
 								}
-							}
+								Err(error) => {
+									eprintln!("umbriel window hiding failed: {error}");
+									break;
+								}
+							},
 						}
 					}
 				}

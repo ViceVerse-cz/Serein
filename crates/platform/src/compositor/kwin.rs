@@ -240,22 +240,32 @@ async fn run(
 	}
 	// KWin 6 exports loaded scripts below /Scripting, KWin 5 at the root.
 	let mut last = None;
+	let mut dispatched = false;
 	for object in [format!("/Scripting/Script{id}"), format!("/{id}")] {
 		// `run` is the IPC that hides, restores or focuses the window; skip it after a dismissal.
 		if !valid() {
-			return Ok(Restored::Cancelled);
+			return if dispatched {
+				Err("KWin run outcome unknown after an earlier attempt".into())
+			} else {
+				Ok(Restored::Cancelled)
+			};
 		}
 		let script =
 			match zbus::Proxy::new(bus, "org.kde.KWin", object.as_str(), "org.kde.kwin.Script")
 				.await
 			{
 				Ok(script) => script,
+				// A proxy failure after an earlier `run` cannot prove the window was untouched.
+				Err(error) if dispatched => return Err(error.into()),
 				Err(error) => return Ok(failed(valid, error)),
 			};
 		match script.call::<_, _, ()>("run", &()).await {
 			Ok(()) => return Ok(Restored::Done),
 			// The script may have run before the reply failed, so the result is unknown.
-			Err(error) => last = Some(error),
+			Err(error) => {
+				dispatched = true;
+				last = Some(error);
+			}
 		}
 	}
 	Err(last
