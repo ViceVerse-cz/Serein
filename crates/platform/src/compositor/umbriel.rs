@@ -8,7 +8,9 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Sender;
+
+use super::Valid;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -21,10 +23,9 @@ const REPLY_LIMIT: u64 = 4 * 1024 * 1024;
 #[derive(Clone, Debug)]
 pub struct Umbriel(Sender<Request>);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Request {
 	Hide,
-	Show,
+	Show(Valid),
 }
 
 impl Umbriel {
@@ -53,9 +54,17 @@ impl Umbriel {
 			.spawn(move || {
 				let mut floated: HashSet<String> = HashSet::new();
 				while let Ok(first) = receive.recv() {
-					let result = match latest(first, &receive) {
+					let Some(request) = super::newest_valid(
+						std::iter::once(first).chain(receive.try_iter()),
+						Request::valid,
+					) else {
+						continue;
+					};
+					let result = match request {
 						Request::Hide => park(&socket, std::process::id(), &mut floated),
-						Request::Show => restore(&socket, std::process::id(), &mut floated),
+						Request::Show(valid) => {
+							restore(&socket, std::process::id(), &mut floated, &valid)
+						}
 					};
 					if let Err(error) = result {
 						eprintln!("umbriel window hiding failed: {error}");
@@ -71,16 +80,23 @@ impl Umbriel {
 		let _ = self.0.send(Request::Hide);
 	}
 
-	/// Brings this process's windows back, tiling again any window floated only to park it.
-	pub fn show(&self) {
-		let _ = self.0.send(Request::Show);
+	/// Brings this process's windows back, tiling again any window floated only to park it,
+	/// dropping the request when `valid` no longer holds at execution time.
+	pub fn show_when(&self, valid: Valid) {
+		let _ = self.0.send(Request::Show(valid));
 	}
 }
 
 /// Requests that queued up while the worker was busy collapse to the newest one: only the
 /// final hidden or shown state matters.
-fn latest(first: Request, queue: &Receiver<Request>) -> Request {
-	queue.try_iter().last().unwrap_or(first)
+impl Request {
+	/// Hide is unconditional; a show is only wanted while its generation check holds.
+	fn valid(&self) -> bool {
+		match self {
+			Self::Hide => true,
+			Self::Show(valid) => valid(),
+		}
+	}
 }
 
 fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
@@ -119,7 +135,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 	Ok(())
 }
 
-fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
+fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>, valid: &Valid) -> Result<()> {
 	let own = own_windows(&windows(socket)?, pid);
 	if own.is_empty() {
 		return Err("umbriel reported no window for this process".into());
@@ -127,6 +143,10 @@ fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()>
 	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
 	floated.retain(|id| own_ids.contains(id.as_str()));
 	for window in &own {
+		// A dismissal can land during the queries above; recheck before every window change.
+		if !valid() {
+			return Ok(());
+		}
 		act(
 			socket,
 			json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
@@ -137,6 +157,9 @@ fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()>
 				entry["id"].as_str() == Some(window.id.as_str())
 					&& entry["floating"].as_bool() == Some(true)
 			}) {
+			if !valid() {
+				return Ok(());
+			}
 			let _ = act(
 				socket,
 				json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
@@ -282,6 +305,10 @@ mod tests {
 		server.join().unwrap()
 	}
 
+	fn always() -> Valid {
+		std::sync::Arc::new(|| true)
+	}
+
 	fn own(id: &str, floating: bool, minimized: bool, pad: &str, visible: bool) -> Value {
 		json!({
 			"id": id, "pid": 42, "parent": "", "floating": floating,
@@ -349,7 +376,7 @@ mod tests {
 			],
 		);
 		let mut floated = HashSet::from(["w1".to_owned()]);
-		restore(&path, 42, &mut floated).unwrap();
+		restore(&path, 42, &mut floated, &always()).unwrap();
 		let received = finish(&done, server);
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
@@ -363,6 +390,25 @@ mod tests {
 		assert!(
 			floated.is_empty(),
 			"a retiled window leaves the floated set"
+		);
+	}
+
+	/// A dismissal during the window query must stop the restore before it focuses anything.
+	#[test]
+	fn restore_sends_no_action_when_invalidated() {
+		let (path, done, server) = serve(
+			"invalid-restore",
+			vec![json!({ "ok": [own("w1", true, true, "", false)] })],
+		);
+		let mut floated = HashSet::from(["w1".to_owned()]);
+		let invalid: Valid = std::sync::Arc::new(|| false);
+		restore(&path, 42, &mut floated, &invalid).unwrap();
+		let received = finish(&done, server);
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(
+			received.len(),
+			1,
+			"only the window list is read: {received:?}"
 		);
 	}
 }

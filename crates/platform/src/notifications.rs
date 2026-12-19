@@ -5,6 +5,8 @@ use std::sync::{
 	mpsc::{self, Receiver, SyncSender},
 };
 
+use crate::compositor::Valid;
+
 // Windows delivers activation through its callback; other platforms retain one cancellable future.
 #[cfg(target_os = "windows")]
 type NotificationHandle = ();
@@ -15,8 +17,9 @@ struct NotificationHandle {
 }
 
 /// Restores the window from the notification thread, applying the desktop's activation
-/// token when one was delivered with the click.
-type Restore = Arc<dyn Fn(Option<&str>) + Send + Sync>;
+/// token when one was delivered with the click. The second argument rechecks that the alert
+/// generation is still current, so a deferred compositor restore can discard a dismissed click.
+type Restore = Arc<dyn Fn(Option<&str>, Valid) + Send + Sync>;
 
 #[derive(Clone)]
 struct Activation {
@@ -43,7 +46,14 @@ impl Activation {
 			return;
 		}
 		if self.send.try_send((self.generation, self.channel)).is_ok() {
-			(self.restore)(token);
+			// The compositor restores on another thread or through a queued backend. It rechecks
+			// this predicate immediately before the IPC, so a later dismissal still wins.
+			let shared = Arc::clone(&self.current);
+			let generation = self.generation;
+			let valid: Valid = Arc::new(move || {
+				shared.load(Ordering::Acquire) == generation && generation & 1 == 1
+			});
+			(self.restore)(token, valid);
 			(self.wake)();
 		}
 	}
@@ -123,11 +133,12 @@ pub struct Notifications {
 
 impl Notifications {
 	/// `restore` runs on the notification thread when a click needs the window shown; a hidden
-	/// window may receive no frames until then. Its argument is the desktop's activation token,
-	/// which is what lets GNOME unminimize and focus the window on Wayland.
+	/// window may receive no frames until then. Its first argument is the desktop's activation
+	/// token, which is what lets GNOME unminimize and focus the window on Wayland; the second
+	/// rechecks that the alert generation is still current.
 	pub fn new(
 		wake: impl Fn() + Send + Sync + 'static,
-		restore: impl Fn(Option<&str>) + Send + Sync + 'static,
+		restore: impl Fn(Option<&str>, Valid) + Send + Sync + 'static,
 	) -> Self {
 		let (activation_send, activated) = mpsc::sync_channel(QUEUE_ITEMS);
 		Self {
@@ -924,7 +935,7 @@ pub fn debug_activation_check(channel: model::Id) -> model::Id {
 	let recorded = Arc::clone(&restored);
 	let mut notifications = Notifications::new(
 		|| {},
-		move |token: Option<&str>| {
+		move |token: Option<&str>, _: Valid| {
 			recorded.lock().unwrap().push(token.map(str::to_owned));
 		},
 	);
@@ -1160,7 +1171,7 @@ mod tests {
 		});
 		assert_eq!(alert.summary, "Serein");
 		assert_eq!(alert.body, "You have a new message.");
-		let mut notifications = Notifications::new(|| {}, |_| {});
+		let mut notifications = Notifications::new(|| {}, |_, _| {});
 		assert_eq!(notifications.status(), Status::Disabled);
 		assert!(notifications.send.is_none());
 		assert!(!notifications.notify());
@@ -1205,7 +1216,7 @@ mod tests {
 		assert_eq!(notifications.status(), Status::Disabled);
 
 		{
-			let mut notifications = Notifications::new(|| {}, |_| {});
+			let mut notifications = Notifications::new(|| {}, |_, _| {});
 			let (send, receive) = mpsc::sync_channel(QUEUE_ITEMS);
 			notifications.send = Some(send);
 			notifications.generation.store(1, Ordering::Release);
@@ -1234,7 +1245,7 @@ mod tests {
 		let recorded = Arc::clone(&restored);
 		let mut notifications = Notifications::new(
 			|| {},
-			move |_| {
+			move |_, _| {
 				recorded.fetch_add(1, Ordering::AcqRel);
 			},
 		);
@@ -1295,7 +1306,7 @@ mod tests {
 			restore: {
 				let restored = Arc::clone(&restored);
 				let release = Arc::clone(&release);
-				Arc::new(move |_| {
+				Arc::new(move |_, _| {
 					restored.fetch_add(1, Ordering::AcqRel);
 					let _ = entered.send(());
 					release.wait();
@@ -1319,6 +1330,49 @@ mod tests {
 		click.join().expect("click thread");
 		assert_eq!(restored.load(Ordering::Acquire), 1);
 		assert_eq!(receive.try_recv(), Ok((1, Some(model::Id(3)))));
+	}
+
+	/// The deferred compositor restore gets a predicate that dismissal and clear revoke after
+	/// `clicked` returns, so queued backend work can discard the restore.
+	#[test]
+	fn deferred_restore_predicate_follows_dismissal_and_clear() {
+		use std::sync::Mutex;
+
+		let captured: Arc<Mutex<Option<Valid>>> = Arc::new(Mutex::new(None));
+		let slot = Arc::clone(&captured);
+		let mut notifications = Notifications::new(
+			|| {},
+			move |_, valid| {
+				*slot.lock().unwrap() = Some(valid);
+			},
+		);
+		notifications.generation.store(1, Ordering::Release);
+		let click = Activation {
+			send: notifications.activation_send.clone(),
+			generation: 1,
+			channel: Some(model::Id(3)),
+			wake: Arc::clone(&notifications.wake),
+			restore: Arc::clone(&notifications.restore),
+			current: Arc::clone(&notifications.generation),
+			lifecycle: Arc::clone(&notifications.lifecycle),
+		};
+
+		click.clicked(Some("token"));
+		let valid = captured.lock().unwrap().clone().expect("restore ran");
+		assert!(valid(), "the clicked generation is current");
+		notifications.dismiss();
+		assert!(!valid(), "a later dismissal revokes the queued restore");
+
+		// The next generation is valid until clear() disables notifications.
+		let next = Activation {
+			generation: 3,
+			..click.clone()
+		};
+		next.clicked(None);
+		let valid = captured.lock().unwrap().clone().expect("restore ran");
+		assert!(valid());
+		notifications.clear();
+		assert!(!valid(), "clear disables the queued restore");
 	}
 	/// Private bus and a controllable notification service for the Linux listener tests.
 	#[cfg(target_os = "linux")]
@@ -1794,7 +1848,7 @@ mod tests {
 	/// A delivery failure must not stop the producer, but a failed platform preflight must.
 	#[test]
 	fn delivery_failure_retries_while_preflight_failure_blocks() {
-		let mut notifications = Notifications::new(|| {}, |_| {});
+		let mut notifications = Notifications::new(|| {}, |_, _| {});
 		let (send, receive) = mpsc::sync_channel(QUEUE_ITEMS);
 		notifications.send = Some(send);
 		notifications.generation.store(1, Ordering::Release);

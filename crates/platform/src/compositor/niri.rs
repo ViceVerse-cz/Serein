@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Sender;
+
+use super::Valid;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -18,10 +20,9 @@ const REPLY_LIMIT: u64 = 4 * 1024 * 1024;
 #[derive(Clone, Debug)]
 pub struct Niri(Sender<Request>);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Request {
 	Hide,
-	Show,
+	Show(Valid),
 }
 
 impl Niri {
@@ -36,9 +37,15 @@ impl Niri {
 			.name("niri-hider".into())
 			.spawn(move || {
 				while let Ok(first) = receive.recv() {
-					let result = match latest(first, &receive) {
+					let Some(request) = super::newest_valid(
+						std::iter::once(first).chain(receive.try_iter()),
+						Request::valid,
+					) else {
+						continue;
+					};
+					let result = match request {
 						Request::Hide => park(&socket, std::process::id()),
-						Request::Show => restore(&socket, std::process::id()),
+						Request::Show(valid) => restore(&socket, std::process::id(), &valid),
 					};
 					if let Err(error) = result {
 						eprintln!("niri window hiding failed: {error}");
@@ -54,16 +61,23 @@ impl Niri {
 		let _ = self.0.send(Request::Hide);
 	}
 
-	/// Brings this process's windows to the focused workspace and focuses them.
-	pub fn show(&self) {
-		let _ = self.0.send(Request::Show);
+	/// Brings this process's windows to the focused workspace and focuses them, dropping the
+	/// request when `valid` no longer holds at execution time.
+	pub fn show_when(&self, valid: Valid) {
+		let _ = self.0.send(Request::Show(valid));
 	}
 }
 
 /// Requests that queued up while the worker was busy collapse to the newest one: only the
 /// final hidden or shown state matters.
-fn latest(first: Request, queue: &Receiver<Request>) -> Request {
-	queue.try_iter().last().unwrap_or(first)
+impl Request {
+	/// Hide is unconditional; a show is only wanted while its generation check holds.
+	fn valid(&self) -> bool {
+		match self {
+			Self::Hide => true,
+			Self::Show(valid) => valid(),
+		}
+	}
 }
 
 fn park(socket: &Path, pid: u32) -> Result<()> {
@@ -93,15 +107,22 @@ fn park(socket: &Path, pid: u32) -> Result<()> {
 	Ok(())
 }
 
-fn restore(socket: &Path, pid: u32) -> Result<()> {
+fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<()> {
 	let focused = list(socket, "Workspaces")?
 		.iter()
 		.find(|ws| ws["is_focused"].as_bool() == Some(true))
 		.and_then(|ws| ws["id"].as_u64())
 		.ok_or("niri reported no focused workspace")?;
 	for (window, workspace) in windows_of(socket, pid)? {
+		// A dismissal can land during the queries above; recheck before every window change.
+		if !valid() {
+			return Ok(());
+		}
 		if workspace != focused {
 			move_window(socket, window, focused, true)?;
+		}
+		if !valid() {
+			return Ok(());
 		}
 		action(socket, json!({ "FocusWindow": { "id": window } }))?;
 	}
@@ -163,6 +184,10 @@ fn request(socket: &Path, request: &Value) -> Result<Value> {
 mod tests {
 	use super::*;
 	use std::os::unix::net::UnixListener;
+
+	fn always() -> Valid {
+		std::sync::Arc::new(|| true)
+	}
 
 	/// Serves one reply per connection and returns the requests niri would have received.
 	fn serve(name: &str, replies: Vec<Value>) -> (PathBuf, std::thread::JoinHandle<Vec<Value>>) {
@@ -238,7 +263,7 @@ mod tests {
 			"restore",
 			vec![workspaces(), windows(2), handled.clone(), handled],
 		);
-		restore(&path, 42).unwrap();
+		restore(&path, 42, &always()).unwrap();
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
@@ -253,10 +278,21 @@ mod tests {
 		);
 	}
 
+	/// A dismissal during the window queries must stop the restore before any move or focus.
+	#[test]
+	fn restore_sends_no_window_change_when_invalidated() {
+		let (path, server) = serve("invalid-restore", vec![workspaces(), windows(2)]);
+		let invalid: Valid = std::sync::Arc::new(|| false);
+		restore(&path, 42, &invalid).unwrap();
+		let received = server.join().unwrap();
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(received, vec![json!("Workspaces"), json!("Windows")]);
+	}
+
 	#[test]
 	fn refused_request_is_an_error() {
 		let (path, server) = serve("refused", vec![json!({ "Err": "no such window" })]);
-		assert!(restore(&path, 42).is_err());
+		assert!(restore(&path, 42, &always()).is_err());
 		server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 	}

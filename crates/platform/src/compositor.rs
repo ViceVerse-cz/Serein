@@ -7,6 +7,8 @@
 //! niri has neither minimize nor hidden workspaces; its IPC parks windows on the bottom workspace.
 //! Umbriel minimizes only floating windows; its IPC floats a tiled window by id, then minimizes it.
 
+use std::sync::Arc;
+
 #[cfg(target_os = "linux")]
 #[path = "compositor/kwin.rs"]
 mod kwin;
@@ -16,6 +18,29 @@ mod niri;
 #[cfg(target_os = "linux")]
 #[path = "compositor/umbriel.rs"]
 mod umbriel;
+
+/// Rechecks whether a deferred show is still wanted. Callers re-evaluate it just before the
+/// IPC request that would restore, move or focus the window.
+pub type Valid = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// Picks the newest queued request whose intent is still valid, so a cancelled notification
+/// restore cannot erase an earlier tray action. The batch is bounded; oldest drop first.
+#[cfg(target_os = "linux")]
+pub(super) fn newest_valid<T>(
+	requests: impl Iterator<Item = T>,
+	valid: impl Fn(&T) -> bool,
+) -> Option<T> {
+	let mut kept = std::collections::VecDeque::new();
+	for request in requests {
+		if kept.len() == 8 {
+			// Evict an obsolete request before a still-valid tray action.
+			let index = kept.iter().position(|queued| !valid(queued)).unwrap_or(0);
+			kept.remove(index);
+		}
+		kept.push_back(request);
+	}
+	kept.into_iter().rev().find(|request| valid(request))
+}
 
 /// Commands the running compositor to hide or restore this process's windows.
 #[derive(Clone, Debug)]
@@ -44,6 +69,7 @@ impl Hider {
 	}
 	pub fn hide(&self) {}
 	pub fn show(&self) {}
+	pub fn show_when(&self, _: Valid) {}
 	pub fn minimize(&self) -> bool {
 		false
 	}
@@ -88,8 +114,8 @@ impl Hider {
 	/// Moves this process's windows out of sight without focusing the hidden workspace.
 	pub fn hide(&self) {
 		match &self.backend {
-			Backend::Hyprland(socket) => run(socket, move |socket| {
-				move_window(socket, WORKSPACE, Some(WORKSPACE))
+			Backend::Hyprland(socket) => run(socket, Arc::new(|| true), move |socket, valid| {
+				move_window(socket, WORKSPACE, Some(WORKSPACE), valid)
 			}),
 			Backend::KWin(kwin) => kwin.set(kwin::State::Hidden),
 			Backend::Niri(niri) => niri.hide(),
@@ -114,13 +140,19 @@ impl Hider {
 
 	/// Brings this process's windows back to the workspace the user is looking at.
 	pub fn show(&self) {
+		self.show_when(Arc::new(|| true));
+	}
+
+	/// Like [`Self::show`], but drops the request when `valid` no longer holds. Notification
+	/// restore uses this so a dismissed click cannot raise the window later.
+	pub fn show_when(&self, valid: Valid) {
 		let socket = match &self.backend {
 			Backend::Hyprland(socket) => socket,
-			Backend::KWin(kwin) => return kwin.set(kwin::State::Shown),
-			Backend::Niri(niri) => return niri.show(),
-			Backend::Umbriel(umbriel) => return umbriel.show(),
+			Backend::KWin(kwin) => return kwin.set_when(kwin::State::Shown, valid),
+			Backend::Niri(niri) => return niri.show_when(valid),
+			Backend::Umbriel(umbriel) => return umbriel.show_when(valid),
 		};
-		run(socket, move |socket| {
+		run(socket, valid, move |socket, valid| {
 			let active = request(socket, "j/activeworkspace")?;
 			let active: serde_json::Value = serde_json::from_slice(&active)?;
 			let id = active
@@ -132,7 +164,10 @@ impl Hider {
 				.and_then(|value| value.as_str())
 				.or(id.as_deref())
 				.ok_or("active workspace has no address or id")?;
-			move_window(socket, workspace, id.as_deref())
+			if !valid() {
+				return Ok(());
+			}
+			move_window(socket, workspace, id.as_deref(), valid)
 		});
 	}
 }
@@ -174,12 +209,18 @@ fn hyprland_socket() -> Option<std::path::PathBuf> {
 #[cfg(target_os = "linux")]
 fn run(
 	socket: &std::path::Path,
-	command: impl FnOnce(&std::path::Path) -> Result<(), Box<dyn std::error::Error>> + Send + 'static,
+	valid: Valid,
+	command: impl FnOnce(&std::path::Path, &Valid) -> Result<(), Box<dyn std::error::Error>>
+	+ Send
+	+ 'static,
 ) {
 	let socket = socket.to_owned();
 	// Local socket traffic stays off the render thread; a stalled compositor must not stall the UI.
 	std::thread::spawn(move || {
-		if let Err(error) = command(&socket) {
+		if !valid() {
+			return;
+		}
+		if let Err(error) = command(&socket, &valid) {
 			eprintln!("Hyprland window hiding failed: {error}");
 		}
 	});
@@ -190,6 +231,7 @@ fn move_window(
 	socket: &std::path::Path,
 	workspace: &str,
 	legacy_workspace: Option<&str>,
+	valid: &Valid,
 ) -> Result<(), Box<dyn std::error::Error>> {
 	if workspace.is_empty() || workspace.len() > 1024 || workspace.chars().any(char::is_control) {
 		return Err("invalid workspace address".into());
@@ -197,11 +239,17 @@ fn move_window(
 	// Workspace names are data, never Lua source. Control characters are rejected above.
 	let pid = std::process::id();
 	let native_workspace = legacy_workspace.unwrap_or(workspace);
+	if !valid() {
+		return Ok(());
+	}
 	let reply = request(
 		socket,
 		&format!("dispatch movetoworkspacesilent {native_workspace},pid:{pid}"),
 	)?;
 	if reply.trim_ascii() == b"ok" {
+		return Ok(());
+	}
+	if !valid() {
 		return Ok(());
 	}
 	let quoted = workspace.replace('\\', "\\\\").replace('"', "\\\"");
@@ -231,8 +279,12 @@ fn request(socket: &std::path::Path, command: &str) -> Result<Vec<u8>, Box<dyn s
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
 	use super::*;
-	use std::io::{Read, Write};
+	use std::io::{ErrorKind, Read, Write};
 	use std::os::unix::net::UnixListener;
+
+	fn always() -> Valid {
+		Arc::new(|| true)
+	}
 
 	#[test]
 	fn native_move_uses_id_and_lua_fallback_keeps_address() {
@@ -273,10 +325,35 @@ mod tests {
 						.unwrap();
 				}
 			});
-			let result = move_window(&path, workspace, legacy);
+			let result = move_window(&path, workspace, legacy, &always());
 			server.join().unwrap();
 			std::fs::remove_file(path).unwrap();
 			result.unwrap();
 		}
+	}
+
+	/// A dismissal before the move must not connect, let alone dispatch a window move.
+	#[test]
+	fn invalid_restore_sends_no_dispatch() {
+		let path = std::env::temp_dir().join(format!("serein-invalid-{}.sock", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let listener = UnixListener::bind(&path).unwrap();
+		listener.set_nonblocking(true).unwrap();
+		let invalid: Valid = Arc::new(|| false);
+		move_window(&path, WORKSPACE, Some(WORKSPACE), &invalid).unwrap();
+		assert!(matches!(
+			listener.accept(),
+			Err(error) if error.kind() == ErrorKind::WouldBlock
+		));
+		std::fs::remove_file(path).unwrap();
+	}
+
+	/// An invalidated restore must not displace a queued tray hide.
+	#[test]
+	fn newest_valid_keeps_a_tray_hide_behind_an_invalidated_restore() {
+		let hide: (&str, Valid) = ("hide", Arc::new(|| true));
+		let stale: (&str, Valid) = ("stale", Arc::new(|| false));
+		let selected = newest_valid(vec![hide, stale].into_iter(), |(_, valid)| valid());
+		assert_eq!(selected.map(|(name, _)| name), Some("hide"));
 	}
 }

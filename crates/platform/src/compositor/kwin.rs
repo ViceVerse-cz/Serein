@@ -7,7 +7,9 @@ use std::sync::{
 	atomic::{AtomicBool, Ordering},
 };
 use std::time::Duration;
-use tokio::sync::watch;
+use tokio::sync::mpsc;
+
+use super::Valid;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -20,10 +22,10 @@ pub enum State {
 	Minimized = 2,
 }
 
-/// Commands one background worker; the latest requested state wins.
+/// Commands one background worker; the newest still-wanted state wins.
 #[derive(Clone, Debug)]
 pub struct KWin {
-	desired: watch::Sender<State>,
+	desired: mpsc::UnboundedSender<(State, Valid)>,
 	available: Arc<AtomicBool>,
 }
 
@@ -48,7 +50,7 @@ impl KWin {
 			}
 			_ => Target::Pid(std::process::id()),
 		};
-		let (desired, changes) = watch::channel(State::Shown);
+		let (desired, changes) = mpsc::unbounded_channel();
 		let available = Arc::new(AtomicBool::new(false));
 		runtime.spawn(worker(changes, available.clone(), dir, target));
 		Some(Self { desired, available })
@@ -60,7 +62,12 @@ impl KWin {
 	}
 
 	pub fn set(&self, state: State) {
-		self.desired.send_replace(state);
+		self.set_when(state, Arc::new(|| true));
+	}
+
+	/// Queues a state change that is dropped when `valid` no longer holds at execution time.
+	pub fn set_when(&self, state: State, valid: Valid) {
+		let _ = self.desired.send((state, valid));
 	}
 }
 
@@ -116,7 +123,7 @@ for (const w of kwin6 ? workspace.windowList() : workspace.clientList()) {{
 }
 
 async fn worker(
-	mut changes: watch::Receiver<State>,
+	mut changes: mpsc::UnboundedReceiver<(State, Valid)>,
 	available: Arc<AtomicBool>,
 	dir: PathBuf,
 	target: Target,
@@ -150,10 +157,15 @@ async fn worker(
 		}
 	};
 	available.store(true, Ordering::Release);
-	while changes.changed().await.is_ok() {
-		let state = *changes.borrow_and_update();
+	while let Some(first) = changes.recv().await {
+		let Some((state, valid)) = super::newest_valid(
+			std::iter::once(first).chain(std::iter::from_fn(|| changes.try_recv().ok())),
+			|(_, valid)| valid(),
+		) else {
+			continue;
+		};
 		let path = &paths[state as usize];
-		match tokio::time::timeout(TIMEOUT, run(&bus, &scripting, &name, path)).await {
+		match tokio::time::timeout(TIMEOUT, run(&bus, &scripting, &name, path, &valid)).await {
 			Ok(Ok(())) => {}
 			Ok(Err(error)) => eprintln!("KWin window hiding failed: {error}"),
 			Err(_) => eprintln!("KWin window hiding failed: timed out"),
@@ -174,6 +186,7 @@ async fn run(
 	scripting: &zbus::Proxy<'_>,
 	name: &str,
 	path: &Path,
+	valid: &Valid,
 ) -> Result<(), Error> {
 	// KWin reads a script asynchronously after `run`, so the previous one is unloaded only now.
 	let _: bool = scripting.call("unloadScript", &(name,)).await?;
@@ -185,6 +198,10 @@ async fn run(
 	// KWin 6 exports loaded scripts below /Scripting, KWin 5 at the root.
 	let mut last = None;
 	for object in [format!("/Scripting/Script{id}"), format!("/{id}")] {
+		// `run` is the IPC that hides, restores or focuses the window; skip it after a dismissal.
+		if !valid() {
+			return Ok(());
+		}
 		let script =
 			zbus::Proxy::new(bus, "org.kde.KWin", object.as_str(), "org.kde.kwin.Script").await?;
 		match script.call::<_, _, ()>("run", &()).await {
