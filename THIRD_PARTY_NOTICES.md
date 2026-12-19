@@ -113,6 +113,12 @@ fixes, Wayland image paste, an opt-in epaint direction/cluster-map and layout-ge
 for logical RTL message layout, and the packaged manifests differ from upstream; see
 `vendor/egui/SEREIN-PATCH.md` for provenance.
 
+**winit 0.30.13 and dpi 0.1.1** (Apache-2.0) are pinned to git commit
+`16ea3ccf7e33c5daadb6d290585c83d41518e32a`
+(<https://github.com/papertradooor/winit/commit/16ea3ccf7e33c5daadb6d290585c83d41518e32a>):
+the winit 0.30.13 release plus a backport of the merged upstream macOS Character Viewer fix,
+rust-windowing/winit#4639.
+
 The locally patched **smithay-clipboard 0.7.3** (MIT, crates.io release) retains its license
 under `vendor/smithay-clipboard`. It adds a bounded raw-MIME clipboard read for Wayland image
 paste; see `vendor/smithay-clipboard/SEREIN-PATCH.md` for provenance.
