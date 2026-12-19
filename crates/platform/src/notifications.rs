@@ -728,19 +728,25 @@ mod linux {
 		connection: &zbus::Connection,
 		alert: &super::Alert,
 	) -> zbus::Result<Shown> {
-		let dbus = zbus::fdo::DBusProxy::new(connection).await?;
-		for member in ["ActionInvoked", "ActivationToken", "NotificationClosed"] {
-			let rule = MatchRule::builder()
-				.msg_type(Type::Signal)
-				.interface(INTERFACE)?
-				.member(member)?
-				.build();
-			tokio::time::timeout(METHOD_TIMEOUT, dbus.add_match_rule(rule))
-				.await
-				.map_err(|_| zbus::Error::Failure("notification setup timed out".into()))??;
+		// Click matching is best-effort: GNOME directs its signals to this connection and they
+		// arrive without a rule, and an alert must still be displayed when a match cannot be
+		// registered. Sender and alert-id verification still gate every accepted signal.
+		if let Ok(Ok(dbus)) =
+			tokio::time::timeout(METHOD_TIMEOUT, zbus::fdo::DBusProxy::new(connection)).await
+		{
+			for member in ["ActionInvoked", "ActivationToken", "NotificationClosed"] {
+				if let Ok(rule) = MatchRule::builder()
+					.msg_type(Type::Signal)
+					.interface(INTERFACE)
+					.and_then(|builder| builder.member(member))
+					.map(|builder| builder.build())
+				{
+					let _ = tokio::time::timeout(METHOD_TIMEOUT, dbus.add_match_rule(rule)).await;
+				}
+			}
 		}
 		// Activate the receiver before Notify so a broadcast server's signal cannot arrive
-		// before the stream exists. GNOME's directed signals do not need a match rule.
+		// before the stream exists.
 		let mut stream = zbus::MessageStream::from(connection);
 		let args = (
 			"Serein",
