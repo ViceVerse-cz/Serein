@@ -33,6 +33,10 @@ fn main() {
 		ack_reconciliation();
 		return;
 	}
+	if std::env::args().nth(1).as_deref() == Some("--startup-snapshot") {
+		startup_snapshot();
+		return;
+	}
 	let start = Instant::now();
 	let mut state = test_support::demo_state();
 	let mut samples = Vec::new();
@@ -88,6 +92,76 @@ fn wide_channels() {
 	assert_eq!(state.timeline.len(), 500);
 	state.logout();
 	assert_eq!(state.timeline.bytes(), 0);
+}
+
+/// Time the startup snapshot load path: decode the encoded copy, validate and
+/// prepare it, and apply it to an empty Authenticating state. This is not a
+/// first-paint measurement (no window, disk read or Gateway timing is involved).
+/// One warmup round, then 20 measured rounds; the median is printed. Excludes
+/// disk reads, Gateway connection time and UI frame rendering.
+fn startup_snapshot() {
+	use client_core::{State, startup_cache::StartupCache};
+	let mut live = test_support::demo_state();
+	live.demo = false;
+	live.auth = client_core::auth::AuthState::Authenticated;
+	live.gateway_connected = true;
+	let guild_template = live.guilds.first().expect("demo guild").clone();
+	live.guilds = (0..200_u64)
+		.map(|index| {
+			let mut guild = guild_template.clone();
+			guild.id = Id(10_000 + index);
+			guild
+		})
+		.collect();
+	let channel_template = live
+		.channels
+		.iter()
+		.find(|channel| channel.guild.is_some())
+		.unwrap_or(&live.channels[0])
+		.clone();
+	live.channels = (0..20_000_u64)
+		.map(|index| {
+			let mut channel = channel_template.clone();
+			channel.id = Id(100_000 + index);
+			channel.guild = Some(Id(10_000 + index % 200));
+			channel
+		})
+		.collect();
+	live.invalidate_navigation();
+	let account = live.user.as_ref().expect("demo user").id;
+	let cache = live.startup_cache().expect("synthetic account snapshot");
+	let estimated = cache.bytes();
+	let encoded = serde_json::to_vec(&cache).expect("encode synthetic snapshot");
+	drop(cache);
+	drop(live);
+	let mut samples = Vec::new();
+	for round in 0..=20_u32 {
+		let start = Instant::now();
+		let decoded: StartupCache =
+			serde_json::from_slice(&encoded).expect("decode synthetic snapshot");
+		let prepared = decoded
+			.prepare(account)
+			.expect("synthetic snapshot is for its own account");
+		let mut fresh = State {
+			auth: client_core::auth::AuthState::Authenticating,
+			..State::default()
+		};
+		fresh.apply_cached_startup(prepared);
+		if round > 0 {
+			samples.push(start.elapsed());
+		}
+		assert!(fresh.cached_startup && !fresh.gateway_connected);
+		assert_eq!((fresh.guilds.len(), fresh.channels.len()), (200, 20_000));
+		assert_eq!(fresh.user.as_ref().map(|user| user.id), Some(account));
+	}
+	samples.sort_unstable();
+	println!(
+		"Synthetic startup snapshot: 200 guilds / 20000 channels, encoded {} bytes, estimated decoded {} bytes, decode+prepare+apply median {:?} over {} rounds. Excludes disk reading, Gateway connection and UI frame time; this is not a whole-process startup measurement.",
+		encoded.len(),
+		estimated,
+		samples[samples.len() / 2],
+		samples.len()
+	);
 }
 
 fn navigation(conversations: u64, padding: u64) {

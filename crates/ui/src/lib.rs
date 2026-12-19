@@ -5616,6 +5616,8 @@ impl MessagingUi {
                 }
                 if let Some((edit_channel, message)) = editing_key {
                     if state.freshness != Freshness::Fresh || !state.can_edit(edit_channel, message) { ui.weak(crate::i18n::translate("lib-ime-updates-text-editing-this-message-is-unavailable-your-text-is-kept-until")); }
+                } else if state.cached_startup && !application_command {
+                    ui.weak(crate::i18n::translate("startup-snapshot-sending-paused"));
                 } else if !state.can_send(channel) && !application_command {
                     ui.weak(crate::i18n::translate("lib-ime-updates-text-sending-messages-is-unavailable-in-this-conversation-your-draft-is"));
                 } else if self.attachment.is_some() && !state.can_attach(channel) {

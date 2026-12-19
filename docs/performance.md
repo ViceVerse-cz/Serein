@@ -100,6 +100,44 @@ stripping. Sizes are the local binaries before signing. Neither installed nor
 compressed package size was available because the Command Line Tools lacked
 Xcode's `actool` for icon compilation.
 
+## Startup snapshot load (decode+prepare+apply) — December 14, 2026
+
+The startup snapshot already shipped on the merge base; this change adds its measurement
+and refuses writes while it is shown. The workload is `cargo replay --startup-snapshot`
+(`tools/replay-bench`): a synthetic account with 200 guilds and 20,000 channels is encoded
+once with the production `StartupCache` JSON format, then each round decodes it, validates
+and prepares it on the storage path (`prepare`), and applies it to an empty
+Authenticating state (`apply_cached_startup`). Each bench invocation runs one warmup
+round and 20 measured rounds and prints its own median; the figures below are the median
+of five measured invocations per revision (a sixth warmup invocation was discarded).
+Release bench binary run directly. Host: Windows 11 x64 (build 26200), AMD64 Family 25
+Model 97 Stepping 2, Rust 1.100.1, locked dependencies. This measures
+decode+prepare+apply only. Time-to-first-account-paint is **unmeasured**: it needs a
+saved-login launch with the real UI, which this change does not drive, so no startup
+latency claim is made. Disk reading, Gateway connection time, READY processing and UI
+frame rendering are likewise excluded. The baseline is the merge-base production code
+with only the bench scenario added; the changed code paths (`can_send`, desktop write
+refusal) are not exercised by this workload, so its before/after figures also bound the
+cost of the snapshot path itself. Two further limits: the decoded-size figure is the
+pre-encode heap estimate (`StartupCache::bytes`) of the source cache, not a re-measured
+post-decode allocation; and the permission sets come from the synthetic demo snapshot,
+so `prepare` here is cheaper than for a live account with full role/overwrite lists.
+
+| Metric | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Encoded snapshot size | 5,114,717 B | 5,114,717 B | 0 B |
+| Estimated decoded size (pre-encode estimate) | 4,371,897 B | 4,371,897 B | 0 B |
+| Decode+prepare+apply, median of 5 invocations | 15.5 ms (range 15.0–18.1) | 16.1 ms (range 15.2–16.5) | +0.6 ms, within noise |
+
+The ranges overlap and a first after batch under heavier machine contention read a
+20.8 ms median before settling to the figures above; no performance change is claimed
+for the gating edits, which this workload does not exercise. The identical sizes confirm
+the measured path is byte-for-byte the merge-base one.
+
+Before this measurement the alternative on a saved-login launch was the loading screen
+until READY completed; no synthetic figure for that wait exists here because Gateway and
+network time are outside the bench.
+
 ## Message text selection exposed to macOS accessibility — November 30, 2026
 
 Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,

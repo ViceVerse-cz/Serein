@@ -1200,6 +1200,9 @@ struct Desktop {
 	cache_pending: usize,
 	/// Next save of the startup snapshot, set by READY and repeated while connected.
 	startup_save_due: Option<std::time::Instant>,
+	/// Set by a history clear: the snapshot it deleted is not recreated until the
+	/// next live READY confirms the session again.
+	startup_save_suppressed: bool,
 	cache_clears: cache::HistoryClears,
 	cache_error: bool,
 	cache_status: &'static str,
@@ -2954,6 +2957,7 @@ impl Desktop {
 			cache_pending,
 			cache_clears: Default::default(),
 			startup_save_due: None,
+			startup_save_suppressed: false,
 			cache_error: false,
 			cache_status: "Loading local appearance…",
 			appearance: egui::ThemePreference::System,
@@ -3983,6 +3987,10 @@ impl Desktop {
 		let Some(cache) = &self.cache else {
 			return;
 		};
+		// The clear deletes the startup copy with the history; do not recreate it
+		// from this session until a live READY confirms the account again.
+		self.startup_save_suppressed = true;
+		self.startup_save_due = None;
 		cache.history.invalidate();
 		cache.history.block();
 		if !self.cache_clears.request(account) {
@@ -4056,6 +4064,12 @@ impl Desktop {
 	fn command(&mut self, command: Command) {
 		// The offline preview has no one to tell.
 		if matches!(command, Command::Typing { .. }) && (self.state.demo || self.fixture_only) {
+			return;
+		}
+		// The startup copy predates this session's READY: reads may still paint from
+		// it, but no write goes to Discord until READY confirms the account.
+		if self.state.cached_startup && command.sends_write() {
+			self.state.command_rejected(command);
 			return;
 		}
 		if !self.state.gateway_connected
@@ -6199,6 +6213,7 @@ impl Desktop {
 			}
 			if ready && self.state.auth == AuthState::Authenticated {
 				// Saved once navigation settles after READY, then periodically while connected.
+				self.startup_save_suppressed = false;
 				self.startup_save_due =
 					Some(std::time::Instant::now() + std::time::Duration::from_secs(15));
 				// The worker survives logout; each accepted account READY restores its own drafts.
@@ -6771,6 +6786,7 @@ impl eframe::App for Desktop {
 		);
 		// The storage worker is not joined at exit, so the last navigation is written here.
 		if !self.fixture_only
+			&& !self.startup_save_suppressed
 			&& self
 				.cache
 				.as_ref()

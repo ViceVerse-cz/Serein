@@ -1797,6 +1797,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = Synthetic data · no 
 main-restoring-checking-your-saved-login = Checking your saved login
 # Context: restoring
 main-restoring-connecting-to-discord = Connecting to Discord
+# Context: startup_snapshot
+startup-snapshot-saved-view = Showing your last saved view
+startup-snapshot-sending-paused = Sending is paused until Discord connects; your draft is kept
 # Context: restoring_screen
 main-restoring-screen-serein = Serein
 # Context: restoring_screen

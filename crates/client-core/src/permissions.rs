@@ -756,10 +756,13 @@ impl State {
 	pub fn can_read_history(&self, channel: Id) -> bool {
 		self.permission(channel, p::VIEW_CHANNEL | p::READ_MESSAGE_HISTORY) == Some(true)
 	}
-	/// An explicit REST send can proceed during a transient Gateway outage. Discord
-	/// remains authoritative over the last known channel permissions.
+	/// An explicit REST send can proceed during a transient Gateway outage once a live
+	/// READY has confirmed this session. The startup copy is shown before that
+	/// confirmation, so it never sends: Discord remains authoritative over the last
+	/// known channel permissions.
 	pub fn can_send(&self, channel: Id) -> bool {
 		self.auth == AuthState::Authenticated
+			&& !self.cached_startup
 			&& self.selected == Some(channel)
 			&& self.freshness != Freshness::Unavailable
 			&& self.can_compose(channel)

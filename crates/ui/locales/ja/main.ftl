@@ -1682,6 +1682,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = 合成データ · �
 main-restoring-checking-your-saved-login = 保存されたログイン情報を確認する
 # Context: restoring
 main-restoring-connecting-to-discord = Discordに接続中…
+# Context: startup_snapshot
+startup-snapshot-saved-view = 前回保存した画面を表示しています
+startup-snapshot-sending-paused = Discordに接続するまで送信は一時停止され、下書きは保持されます
 # Context: restoring_screen
 main-restoring-screen-serein = Serein
 # Context: restoring_screen

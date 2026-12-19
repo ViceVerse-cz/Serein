@@ -381,6 +381,85 @@ pub enum Command {
 		pinned: bool,
 	},
 }
+impl Command {
+	/// Whether dispatching this command would write to Discord or the account, as
+	/// opposed to reading or cancelling a read. Load-or-write commands count as
+	/// writes only in their saving form. The desktop host refuses writes while the
+	/// startup copy is shown, before READY has confirmed the session.
+	pub fn sends_write(&self) -> bool {
+		match self {
+			Command::Polls(request) => !matches!(request.action, polls::Action::Read),
+			Command::StickerPacks
+			| Command::Sticker(_)
+			| Command::ApplicationCommands { .. }
+			| Command::MemberSearch(_)
+			| Command::ForumSummaries { .. }
+			| Command::ForumPosts { .. }
+			| Command::Archives { .. }
+			| Command::Pins { .. }
+			| Command::Search { .. }
+			| Command::CancelSearch
+			| Command::ThreadStarter { .. }
+			| Command::ThreadPreview { .. }
+			| Command::Gifs { .. }
+			| Command::CancelGifs
+			| Command::Profile { .. }
+			| Command::CancelProfile
+			| Command::GuildTagProfile { .. }
+			| Command::StreamPreview { .. }
+			| Command::Members { .. }
+			| Command::History { .. }
+			| Command::Invite { .. } => false,
+			Command::MessagingPermissions { change, .. } => change.is_some(),
+			Command::GuildFolders(save) => save.is_some(),
+			Command::GifFavorites { change, .. } => change.is_some(),
+			Command::EditProfile { changes, .. } => changes.is_some(),
+			Command::EditServerProfile { changes, .. } => changes.is_some(),
+			Command::Reactions(command) => {
+				matches!(command, reactions::Command::Set { .. })
+			}
+			Command::Prefetch(inner) => inner.sends_write(),
+			Command::ServerSettings { edit, .. } => edit.is_some(),
+			Command::Onboarding { action, .. } => {
+				!matches!(action, onboarding::Action::Load { .. })
+			}
+			Command::UserAction { action, .. } => {
+				!matches!(action, user_actions::Action::LoadNote(_))
+			}
+			Command::ChannelAction { action, .. } => !matches!(
+				action,
+				channel_actions::Action::Reference
+					| channel_actions::Action::Load
+					| channel_actions::Action::PostLoad
+			),
+			Command::ServerAdmin { action, .. } => action.write(),
+			Command::Interaction(_)
+			| Command::SendServerInvite { .. }
+			| Command::GroupAction { .. }
+			| Command::ServerAction { .. }
+			| Command::ChannelList { .. }
+			| Command::JoinInvite { .. }
+			| Command::CreateGuild { .. }
+			| Command::CreatePost { .. }
+			| Command::EmojiFrecency { .. }
+			| Command::MarkRead { .. }
+			| Command::MarkGuildRead { .. }
+			| Command::Typing { .. }
+			| Command::MarkAllRead { .. }
+			| Command::BadgeSettings { .. }
+			| Command::Voice(_)
+			| Command::Stage(_)
+			| Command::Forward { .. }
+			| Command::Send { .. }
+			| Command::VerifiedSend { .. }
+			| Command::VerifiedUpload { .. }
+			| Command::Edit { .. }
+			| Command::ClearEmbeds { .. }
+			| Command::Delete { .. }
+			| Command::Pin { .. } => true,
+		}
+	}
+}
 pub struct Startup {
 	/// Discord's `premium_type`: 0 none, 1 Nitro Classic, 2 Nitro, 3 Nitro Basic.
 	pub premium_type: u8,

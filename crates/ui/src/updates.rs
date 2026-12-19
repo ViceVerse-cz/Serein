@@ -177,7 +177,7 @@ impl MessagingUi {
 			colors.warning
 		};
 		let (rect, response) = ui.allocate_exact_size(
-			egui::vec2(ui.available_width(), 32.0),
+			egui::vec2(ui.available_width(), if connecting { 46.0 } else { 32.0 }),
 			if connecting {
 				egui::Sense::hover()
 			} else {
@@ -205,11 +205,33 @@ impl MessagingUi {
 		ui.spacing_mut().item_spacing.x = 8.0;
 		let (mark, _) = ui.allocate_exact_size(egui::vec2(15.0, 15.0), egui::Sense::hover());
 		icons::paint(ui.painter(), icons::Icon::Reload, mark, tint);
-		ui.add(
-			egui::Label::new(design::medium(ui, &label, 12.0).color(tint))
-				.truncate()
-				.selectable(false),
-		);
+		if connecting {
+			ui.vertical(|ui| {
+				ui.add(
+					egui::Label::new(design::medium(ui, &label, 12.0).color(tint))
+						.truncate()
+						.selectable(false),
+				);
+				ui.add(
+					egui::Label::new(
+						design::medium(
+							ui,
+							crate::i18n::translate("startup-snapshot-saved-view"),
+							11.0,
+						)
+						.color(colors.muted),
+					)
+					.truncate()
+					.selectable(false),
+				);
+			});
+		} else {
+			ui.add(
+				egui::Label::new(design::medium(ui, &label, 12.0).color(tint))
+					.truncate()
+					.selectable(false),
+			);
+		}
 		if connecting {
 			response.widget_info(|| {
 				egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), &label)
