@@ -5,7 +5,10 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::Arc;
+use std::sync::mpsc::Sender;
+
+use super::{Restored, Valid};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -18,10 +21,9 @@ const REPLY_LIMIT: u64 = 4 * 1024 * 1024;
 #[derive(Clone, Debug)]
 pub struct Niri(Sender<Request>);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Request {
 	Hide,
-	Show,
+	Show { valid: Valid, unconditional: bool },
 }
 
 impl Niri {
@@ -36,12 +38,38 @@ impl Niri {
 			.name("niri-hider".into())
 			.spawn(move || {
 				while let Ok(first) = receive.recv() {
-					let result = match latest(first, &receive) {
-						Request::Hide => park(&socket, std::process::id()),
-						Request::Show => restore(&socket, std::process::id()),
-					};
-					if let Err(error) = result {
-						eprintln!("niri window hiding failed: {error}");
+					let mut batch = super::request_batch(
+						std::iter::once(first).chain(receive.try_iter()),
+						Request::valid,
+						Request::unconditional,
+					);
+					while let Some(request) = super::take_newest_valid(&mut batch, Request::valid) {
+						match request {
+							Request::Hide => {
+								if let Err(error) = park(&socket, std::process::id()) {
+									eprintln!("niri window hiding failed: {error}");
+								}
+								break;
+							}
+							Request::Show {
+								valid,
+								unconditional,
+							} => match restore(&socket, std::process::id(), &valid) {
+								Ok(Restored::Done) => break,
+								Ok(Restored::Cancelled) => continue,
+								Ok(Restored::Failed(error)) => {
+									eprintln!("niri window hiding failed: {error}");
+									if unconditional {
+										break;
+									}
+									continue;
+								}
+								Err(error) => {
+									eprintln!("niri window hiding failed: {error}");
+									break;
+								}
+							},
+						}
 					}
 				}
 			})
@@ -54,19 +82,50 @@ impl Niri {
 		let _ = self.0.send(Request::Hide);
 	}
 
-	/// Brings this process's windows to the focused workspace and focuses them.
+	/// Brings this process's windows to the focused workspace and focuses them. A direct tray
+	/// action stays queued even when a batch is full.
 	pub fn show(&self) {
-		let _ = self.0.send(Request::Show);
+		let _ = self.0.send(Request::Show {
+			valid: Arc::new(|| true),
+			unconditional: true,
+		});
+	}
+
+	/// Like [`Self::show`], dropping the request when `valid` no longer holds at execution time.
+	pub fn show_when(&self, valid: Valid) {
+		let _ = self.0.send(Request::Show {
+			valid,
+			unconditional: false,
+		});
 	}
 }
 
 /// Requests that queued up while the worker was busy collapse to the newest one: only the
 /// final hidden or shown state matters.
-fn latest(first: Request, queue: &Receiver<Request>) -> Request {
-	queue.try_iter().last().unwrap_or(first)
+impl Request {
+	/// Hide is unconditional; a show is only wanted while its generation check holds.
+	fn valid(&self) -> bool {
+		match self {
+			Self::Hide => true,
+			Self::Show { valid, .. } => valid(),
+		}
+	}
+
+	/// Hide and a direct tray Show are unconditional; a notification restore is conditional.
+	fn unconditional(&self) -> bool {
+		matches!(
+			self,
+			Self::Hide
+				| Self::Show {
+					unconditional: true,
+					..
+				}
+		)
+	}
 }
 
 fn park(socket: &Path, pid: u32) -> Result<()> {
+	let mut sent = false;
 	for (window, workspace) in windows_of(socket, pid)? {
 		let workspaces = list(socket, "Workspaces")?;
 		let Some(output) = workspaces
@@ -87,25 +146,54 @@ fn park(socket: &Path, pid: u32) -> Result<()> {
 		if let Some(bottom) = bottom
 			&& bottom != workspace
 		{
-			move_window(socket, window, bottom, false)?;
+			move_window(socket, window, bottom, false, &mut sent, None)?;
 		}
 	}
 	Ok(())
 }
 
-fn restore(socket: &Path, pid: u32) -> Result<()> {
-	let focused = list(socket, "Workspaces")?
-		.iter()
-		.find(|ws| ws["is_focused"].as_bool() == Some(true))
-		.and_then(|ws| ws["id"].as_u64())
-		.ok_or("niri reported no focused workspace")?;
-	for (window, workspace) in windows_of(socket, pid)? {
-		if workspace != focused {
-			move_window(socket, window, focused, true)?;
+fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<Restored> {
+	let mut changed = false;
+	let result = (|| -> Result<Restored> {
+		let focused = list(socket, "Workspaces")?
+			.iter()
+			.find(|ws| ws["is_focused"].as_bool() == Some(true))
+			.and_then(|ws| ws["id"].as_u64())
+			.ok_or("niri reported no focused workspace")?;
+		for (window, workspace) in windows_of(socket, pid)? {
+			// A dismissal can land during the queries above; recheck before every window change.
+			if !valid() {
+				return Ok(if changed {
+					Restored::Done
+				} else {
+					Restored::Cancelled
+				});
+			}
+			if workspace != focused {
+				move_window(socket, window, focused, true, &mut changed, Some(valid))?;
+			}
+			if !valid() {
+				return Ok(if changed {
+					Restored::Done
+				} else {
+					Restored::Cancelled
+				});
+			}
+			action(
+				socket,
+				json!({ "FocusWindow": { "id": window } }),
+				&mut changed,
+				Some(valid),
+			)?;
 		}
-		action(socket, json!({ "FocusWindow": { "id": window } }))?;
+		Ok(Restored::Done)
+	})();
+	match result {
+		Ok(restored) => Ok(restored),
+		Err(error) if changed => Err(error),
+		Err(_) if !valid() => Ok(Restored::Cancelled),
+		Err(error) => Ok(Restored::Failed(error.to_string())),
 	}
-	Ok(())
 }
 
 fn windows_of(socket: &Path, pid: u32) -> Result<Vec<(u64, u64)>> {
@@ -116,7 +204,14 @@ fn windows_of(socket: &Path, pid: u32) -> Result<Vec<(u64, u64)>> {
 		.collect())
 }
 
-fn move_window(socket: &Path, window: u64, workspace: u64, focus: bool) -> Result<()> {
+fn move_window(
+	socket: &Path,
+	window: u64,
+	workspace: u64,
+	focus: bool,
+	sent: &mut bool,
+	valid: Option<&Valid>,
+) -> Result<()> {
 	action(
 		socket,
 		json!({ "MoveWindowToWorkspace": {
@@ -124,15 +219,18 @@ fn move_window(socket: &Path, window: u64, workspace: u64, focus: bool) -> Resul
 			"reference": { "Id": workspace },
 			"focus": focus,
 		} }),
+		sent,
+		valid,
 	)
 }
 
-fn action(socket: &Path, action: Value) -> Result<()> {
-	request(socket, &json!({ "Action": action })).map(drop)
+fn action(socket: &Path, action: Value, sent: &mut bool, valid: Option<&Valid>) -> Result<()> {
+	request(socket, &json!({ "Action": action }), sent, valid).map(drop)
 }
 
 fn list(socket: &Path, kind: &str) -> Result<Vec<Value>> {
-	match request(socket, &json!(kind))?
+	let mut sent = false;
+	match request(socket, &json!(kind), &mut sent, None)?
 		.get_mut(kind)
 		.map(Value::take)
 	{
@@ -141,10 +239,21 @@ fn list(socket: &Path, kind: &str) -> Result<Vec<Value>> {
 	}
 }
 
-fn request(socket: &Path, request: &Value) -> Result<Value> {
+fn request(
+	socket: &Path,
+	request: &Value,
+	sent: &mut bool,
+	valid: Option<&Valid>,
+) -> Result<Value> {
 	let mut stream = UnixStream::connect(socket)?;
 	stream.set_read_timeout(Some(TIMEOUT))?;
 	stream.set_write_timeout(Some(TIMEOUT))?;
+	// Last locally cancellable point: a dismissal during socket setup must not write.
+	if valid.is_some_and(|valid| !valid()) {
+		return Err("restore invalidated before sending".into());
+	}
+	// From here the request may reach the compositor, so an error is no longer known-unsent.
+	*sent = true;
 	stream.write_all(format!("{request}\n").as_bytes())?;
 	stream.flush()?;
 	let mut line = String::new();
@@ -163,6 +272,10 @@ fn request(socket: &Path, request: &Value) -> Result<Value> {
 mod tests {
 	use super::*;
 	use std::os::unix::net::UnixListener;
+
+	fn always() -> Valid {
+		std::sync::Arc::new(|| true)
+	}
 
 	/// Serves one reply per connection and returns the requests niri would have received.
 	fn serve(name: &str, replies: Vec<Value>) -> (PathBuf, std::thread::JoinHandle<Vec<Value>>) {
@@ -238,7 +351,7 @@ mod tests {
 			"restore",
 			vec![workspaces(), windows(2), handled.clone(), handled],
 		);
-		restore(&path, 42).unwrap();
+		restore(&path, 42, &always()).unwrap();
 		let received = server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
@@ -253,10 +366,66 @@ mod tests {
 		);
 	}
 
+	/// A dismissal during the window queries must stop the restore before any move or focus.
 	#[test]
-	fn refused_request_is_an_error() {
+	fn restore_sends_no_window_change_when_invalidated() {
+		let (path, server) = serve("invalid-restore", vec![workspaces(), windows(2)]);
+		let invalid: Valid = std::sync::Arc::new(|| false);
+		assert_eq!(
+			restore(&path, 42, &invalid).unwrap(),
+			Restored::Cancelled,
+			"nothing changed, so an earlier Hide may still run"
+		);
+		let received = server.join().unwrap();
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(received, vec![json!("Workspaces"), json!("Windows")]);
+	}
+
+	#[test]
+	fn refused_request_fails_before_changing_the_window() {
 		let (path, server) = serve("refused", vec![json!({ "Err": "no such window" })]);
-		assert!(restore(&path, 42).is_err());
+		assert!(matches!(
+			restore(&path, 42, &always()),
+			Ok(Restored::Failed(_))
+		));
+		server.join().unwrap();
+		std::fs::remove_file(path).unwrap();
+	}
+
+	/// A socket that cannot be reached proves no request was sent, so a tray Hide may still run.
+	#[test]
+	fn a_connect_failure_is_known_unsent() {
+		let path =
+			std::env::temp_dir().join(format!("serein-niri-missing-{}.sock", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let mut sent = false;
+		assert!(request(&path, &json!("Windows"), &mut sent, None).is_err());
+		assert!(!sent, "connect failed before any write");
+	}
+
+	/// A dismissal during socket setup must not write the stale action.
+	#[test]
+	fn an_invalidated_request_is_not_written_after_connecting() {
+		let path =
+			std::env::temp_dir().join(format!("serein-niri-connected-{}.sock", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let listener = UnixListener::bind(&path).unwrap();
+		let invalid: Valid = std::sync::Arc::new(|| false);
+		let mut sent = false;
+		assert!(request(&path, &json!("Action"), &mut sent, Some(&invalid)).is_err());
+		assert!(!sent, "the invalidated action was not written");
+		drop(listener);
+		std::fs::remove_file(path).unwrap();
+	}
+
+	/// A move that may already have applied must stop the batch, not fall back to an older Hide.
+	#[test]
+	fn a_move_error_after_sending_is_not_treated_as_no_change() {
+		let (path, server) = serve(
+			"ambiguous-move",
+			vec![workspaces(), windows(2), json!({ "Err": "no such window" })],
+		);
+		assert!(restore(&path, 42, &always()).is_err());
 		server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 	}

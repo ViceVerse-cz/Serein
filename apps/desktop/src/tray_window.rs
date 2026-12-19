@@ -98,12 +98,48 @@ impl State {
 			}
 		}
 	}
+	/// Restores the window for a notification click. `token` is the desktop's activation
+	/// token; GNOME's Wayland compositor needs it to unminimize and focus the surface,
+	/// where winit's own visibility, minimize and focus calls are no-ops. `valid` is
+	/// rechecked here and by every compositor backend before the final IPC, so a dismissed
+	/// or cleared click cannot raise the window later. Native restoration runs on the UI
+	/// thread in `show`, so no display call here can block the lifecycle lock. Discovery
+	/// runs off the startup path, so a click before it lands falls back to the compositor.
+	pub fn notification_restorer(
+		&self,
+		activation: std::sync::Arc<std::sync::OnceLock<Option<platform::activation::Activation>>>,
+	) -> impl Fn(Option<&str>, platform::compositor::Valid) + Send + Sync + 'static {
+		let compositor = self.compositor.clone();
+		move |token, valid| {
+			if let Some(compositor) = &compositor {
+				compositor.show_when(std::sync::Arc::clone(&valid));
+			}
+			if valid()
+				&& let (Some(activation), Some(token)) =
+					(activation.get().and_then(Option::as_ref), token)
+			{
+				activation.activate(token);
+			}
+		}
+	}
 	pub fn show(&mut self, ctx: &egui::Context) {
+		self.show_with(ctx, None);
+	}
+	/// Restores for a notification click. Native commands run on the UI thread; the
+	/// compositor request keeps the click's validity so a dismissal before its worker runs
+	/// still wins. Direct tray and UI restores use [`Self::show`] and stay unconditional.
+	pub fn show_notification(&mut self, ctx: &egui::Context, valid: platform::compositor::Valid) {
+		self.show_with(ctx, Some(valid));
+	}
+	fn show_with(&mut self, ctx: &egui::Context, valid: Option<platform::compositor::Valid>) {
 		self.hidden = false;
 		self.tray_minimized = false;
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
-			compositor.show();
+			match valid {
+				Some(valid) => compositor.show_when(valid),
+				None => compositor.show(),
+			}
 		}
 		ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
 		ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));

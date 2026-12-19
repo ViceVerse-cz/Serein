@@ -1,4 +1,5 @@
 //! Credential persistence and temporary owner-operated login/verification surfaces.
+pub mod activation;
 #[cfg(target_os = "macos")]
 pub mod app_menu;
 pub mod audio;

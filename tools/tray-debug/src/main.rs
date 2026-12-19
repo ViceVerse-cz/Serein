@@ -11,6 +11,7 @@ pub use egui;
 // tool depends on the real crate; it's already built for other workspace members.
 use platform as _;
 #[path = "../../../apps/desktop/src/tray_window.rs"]
+#[allow(dead_code)]
 mod tray_window;
 
 #[cfg(not(target_os = "linux"))]
