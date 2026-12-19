@@ -40,6 +40,7 @@ impl Niri {
 					let mut batch = super::request_batch(
 						std::iter::once(first).chain(receive.try_iter()),
 						Request::valid,
+						Request::unconditional,
 					);
 					while let Some(request) = super::take_newest_valid(&mut batch, Request::valid) {
 						match request {
@@ -53,6 +54,10 @@ impl Niri {
 								match restore(&socket, std::process::id(), &valid) {
 									Ok(Restored::Done) => break,
 									Ok(Restored::Cancelled) => continue,
+									Ok(Restored::Failed(error)) => {
+										eprintln!("niri window hiding failed: {error}");
+										continue;
+									}
 									Err(error) => {
 										eprintln!("niri window hiding failed: {error}");
 										break;
@@ -89,6 +94,11 @@ impl Request {
 			Self::Show(valid) => valid(),
 		}
 	}
+
+	/// Hide is a direct tray action; a Show is conditional on its alert generation.
+	fn unconditional(&self) -> bool {
+		matches!(self, Self::Hide)
+	}
 }
 
 fn park(socket: &Path, pid: u32) -> Result<()> {
@@ -119,36 +129,44 @@ fn park(socket: &Path, pid: u32) -> Result<()> {
 }
 
 fn restore(socket: &Path, pid: u32, valid: &Valid) -> Result<Restored> {
-	let focused = list(socket, "Workspaces")?
-		.iter()
-		.find(|ws| ws["is_focused"].as_bool() == Some(true))
-		.and_then(|ws| ws["id"].as_u64())
-		.ok_or("niri reported no focused workspace")?;
 	let mut changed = false;
-	for (window, workspace) in windows_of(socket, pid)? {
-		// A dismissal can land during the queries above; recheck before every window change.
-		if !valid() {
-			return Ok(if changed {
-				Restored::Done
-			} else {
-				Restored::Cancelled
-			});
-		}
-		if workspace != focused {
-			move_window(socket, window, focused, true)?;
+	let result = (|| -> Result<Restored> {
+		let focused = list(socket, "Workspaces")?
+			.iter()
+			.find(|ws| ws["is_focused"].as_bool() == Some(true))
+			.and_then(|ws| ws["id"].as_u64())
+			.ok_or("niri reported no focused workspace")?;
+		for (window, workspace) in windows_of(socket, pid)? {
+			// A dismissal can land during the queries above; recheck before every window change.
+			if !valid() {
+				return Ok(if changed {
+					Restored::Done
+				} else {
+					Restored::Cancelled
+				});
+			}
+			if workspace != focused {
+				move_window(socket, window, focused, true)?;
+				changed = true;
+			}
+			if !valid() {
+				return Ok(if changed {
+					Restored::Done
+				} else {
+					Restored::Cancelled
+				});
+			}
+			action(socket, json!({ "FocusWindow": { "id": window } }))?;
 			changed = true;
 		}
-		if !valid() {
-			return Ok(if changed {
-				Restored::Done
-			} else {
-				Restored::Cancelled
-			});
-		}
-		action(socket, json!({ "FocusWindow": { "id": window } }))?;
-		changed = true;
+		Ok(Restored::Done)
+	})();
+	match result {
+		Ok(restored) => Ok(restored),
+		Err(error) if changed => Err(error),
+		Err(_) if !valid() => Ok(Restored::Cancelled),
+		Err(error) => Ok(Restored::Failed(error.to_string())),
 	}
-	Ok(Restored::Done)
 }
 
 fn windows_of(socket: &Path, pid: u32) -> Result<Vec<(u64, u64)>> {
@@ -316,9 +334,12 @@ mod tests {
 	}
 
 	#[test]
-	fn refused_request_is_an_error() {
+	fn refused_request_fails_before_changing_the_window() {
 		let (path, server) = serve("refused", vec![json!({ "Err": "no such window" })]);
-		assert!(restore(&path, 42, &always()).is_err());
+		assert!(matches!(
+			restore(&path, 42, &always()),
+			Ok(Restored::Failed(_))
+		));
 		server.join().unwrap();
 		std::fs::remove_file(path).unwrap();
 	}

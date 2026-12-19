@@ -22,10 +22,18 @@ pub enum State {
 	Minimized = 2,
 }
 
+/// One queued state change. `unconditional` marks direct tray actions, which a full batch
+/// must not evict in favour of a conditionally-valid notification restore.
+struct Queued {
+	state: State,
+	valid: Valid,
+	unconditional: bool,
+}
+
 /// Commands one background worker; the newest still-wanted state wins.
 #[derive(Clone, Debug)]
 pub struct KWin {
-	desired: mpsc::UnboundedSender<(State, Valid)>,
+	desired: mpsc::UnboundedSender<Queued>,
 	available: Arc<AtomicBool>,
 }
 
@@ -62,12 +70,20 @@ impl KWin {
 	}
 
 	pub fn set(&self, state: State) {
-		self.set_when(state, Arc::new(|| true));
+		self.queue(state, Arc::new(|| true), true);
 	}
 
 	/// Queues a state change that is dropped when `valid` no longer holds at execution time.
 	pub fn set_when(&self, state: State, valid: Valid) {
-		let _ = self.desired.send((state, valid));
+		self.queue(state, valid, false);
+	}
+
+	fn queue(&self, state: State, valid: Valid, unconditional: bool) {
+		let _ = self.desired.send(Queued {
+			state,
+			valid,
+			unconditional,
+		});
 	}
 }
 
@@ -123,7 +139,7 @@ for (const w of kwin6 ? workspace.windowList() : workspace.clientList()) {{
 }
 
 async fn worker(
-	mut changes: mpsc::UnboundedReceiver<(State, Valid)>,
+	mut changes: mpsc::UnboundedReceiver<Queued>,
 	available: Arc<AtomicBool>,
 	dir: PathBuf,
 	target: Target,
@@ -160,17 +176,22 @@ async fn worker(
 	while let Some(first) = changes.recv().await {
 		let mut batch = super::request_batch(
 			std::iter::once(first).chain(std::iter::from_fn(|| changes.try_recv().ok())),
-			|(_, valid)| valid(),
+			|queued| (queued.valid)(),
+			|queued| queued.unconditional,
 		);
-		while let Some((state, valid)) = super::take_newest_valid(&mut batch, |(_, valid)| valid())
-		{
-			let path = &paths[state as usize];
-			match tokio::time::timeout(TIMEOUT, run(&bus, &scripting, &name, path, &valid)).await {
-				Ok(Ok(Restored::Done)) => break,
-				Ok(Ok(Restored::Cancelled)) => continue,
-				Ok(Err(error)) => {
+		while let Some(queued) = super::take_newest_valid(&mut batch, |queued| (queued.valid)()) {
+			let path = &paths[queued.state as usize];
+			match tokio::time::timeout(TIMEOUT, run(&bus, &scripting, &name, path, &queued.valid))
+				.await
+			{
+				Ok(Restored::Done) => break,
+				Ok(Restored::Cancelled) => continue,
+				Ok(Restored::Failed(error)) => {
 					eprintln!("KWin window hiding failed: {error}");
-					break;
+					if queued.unconditional {
+						break;
+					}
+					continue;
 				}
 				Err(_) => {
 					eprintln!("KWin window hiding failed: timed out");
@@ -195,29 +216,57 @@ async fn run(
 	name: &str,
 	path: &Path,
 	valid: &Valid,
-) -> Result<Restored, Error> {
+) -> Restored {
 	// KWin reads a script asynchronously after `run`, so the previous one is unloaded only now.
-	let _: bool = scripting.call("unloadScript", &(name,)).await?;
-	let path = path.to_str().ok_or("script path is not UTF-8")?;
-	let id: i32 = scripting.call("loadScript", &(path, name)).await?;
+	if let Err(error) = scripting.call::<_, _, bool>("unloadScript", &(name,)).await {
+		return failed(valid, error);
+	}
+	let Some(path) = path.to_str() else {
+		return failed(valid, "script path is not UTF-8");
+	};
+	let id = match scripting
+		.call::<_, _, i32>("loadScript", &(path, name))
+		.await
+	{
+		Ok(id) => id,
+		Err(error) => return failed(valid, error),
+	};
 	if id < 0 {
-		return Err("KWin rejected the script".into());
+		return failed(valid, "KWin rejected the script");
 	}
 	// KWin 6 exports loaded scripts below /Scripting, KWin 5 at the root.
 	let mut last = None;
 	for object in [format!("/Scripting/Script{id}"), format!("/{id}")] {
 		// `run` is the IPC that hides, restores or focuses the window; skip it after a dismissal.
 		if !valid() {
-			return Ok(Restored::Cancelled);
+			return Restored::Cancelled;
 		}
 		let script =
-			zbus::Proxy::new(bus, "org.kde.KWin", object.as_str(), "org.kde.kwin.Script").await?;
+			match zbus::Proxy::new(bus, "org.kde.KWin", object.as_str(), "org.kde.kwin.Script")
+				.await
+			{
+				Ok(script) => script,
+				Err(error) => return failed(valid, error),
+			};
 		match script.call::<_, _, ()>("run", &()).await {
-			Ok(()) => return Ok(Restored::Done),
+			Ok(()) => return Restored::Done,
 			Err(error) => last = Some(error),
 		}
 	}
-	Err(last.map_or_else(|| "script not found".into(), Into::into))
+	failed(
+		valid,
+		last.map_or_else(|| "script not found".into(), |error| error.to_string()),
+	)
+}
+
+/// A setup failure changed no window. It is cancellable when the click was already dismissed
+/// and otherwise still lets an earlier tray action run.
+fn failed(valid: &Valid, error: impl std::fmt::Display) -> Restored {
+	if valid() {
+		Restored::Failed(error.to_string())
+	} else {
+		Restored::Cancelled
+	}
 }
 
 #[cfg(test)]

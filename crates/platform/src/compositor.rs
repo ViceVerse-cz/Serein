@@ -23,17 +23,23 @@ mod umbriel;
 /// IPC request that would restore, move or focus the window.
 pub type Valid = Arc<dyn Fn() -> bool + Send + Sync>;
 
-/// Collects a bounded batch of queued intents, oldest first. Obsolete entries are evicted
-/// before a still-valid tray action, so a cancelled restore cannot erase an earlier Hide.
+/// Collects a bounded batch of queued intents, oldest first. An obsolete conditional entry is
+/// evicted before a still-valid tray action, and a conditional entry is evicted before an
+/// unconditional one, so a cancelled restore cannot erase an earlier Hide.
 #[cfg(target_os = "linux")]
 pub(super) fn request_batch<T>(
 	requests: impl Iterator<Item = T>,
 	valid: impl Fn(&T) -> bool,
+	unconditional: impl Fn(&T) -> bool,
 ) -> std::collections::VecDeque<T> {
 	let mut kept = std::collections::VecDeque::new();
 	for request in requests {
 		if kept.len() == 8 {
-			let index = kept.iter().position(|queued| !valid(queued)).unwrap_or(0);
+			let index = kept
+				.iter()
+				.position(|queued| !valid(queued))
+				.or_else(|| kept.iter().position(|queued| !unconditional(queued)))
+				.unwrap_or(0);
 			kept.remove(index);
 		}
 		kept.push_back(request);
@@ -53,13 +59,15 @@ pub(super) fn take_newest_valid<T>(
 	batch.remove(index)
 }
 
-/// Whether a backend restore changed the window. A cancelled restore ran no IPC to show,
-/// move or focus it, so the worker may still apply the next queued intent.
+/// Whether a backend restore changed the window. A cancelled or failed restore ran no IPC to
+/// show, move or focus it, so the worker may still apply the next queued intent.
 #[cfg(target_os = "linux")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Restored {
 	Done,
 	Cancelled,
+	/// The restore failed before changing the window; a later tray action may still apply.
+	Failed(String),
 }
 
 /// Commands the running compositor to hide or restore this process's windows.
@@ -375,11 +383,27 @@ mod tests {
 		let mut batch = request_batch(
 			vec![("hide", true), ("show", true)].into_iter(),
 			|(_, valid)| *valid,
+			|(name, _)| *name == "hide",
 		);
 		let selected = take_newest_valid(&mut batch, |(_, valid)| *valid);
 		assert_eq!(selected.map(|(name, _)| name), Some("show"));
 		// The show was cancelled before touching the window, so the hide is still available.
 		let fallback = take_newest_valid(&mut batch, |(_, valid)| *valid);
 		assert_eq!(fallback.map(|(name, _)| name), Some("hide"));
+	}
+
+	/// A full batch must evict a conditional restore, not the unconditional tray Hide.
+	#[test]
+	fn a_full_batch_evicts_a_restore_before_the_tray_hide() {
+		let batch = request_batch(
+			std::iter::once(("hide", true)).chain((0..8).map(|_| ("restore", true))),
+			|(_, valid)| *valid,
+			|(name, _)| *name == "hide",
+		);
+		assert_eq!(batch.len(), 8);
+		assert!(
+			batch.iter().any(|(name, _)| *name == "hide"),
+			"the unconditional hide stays queued: {batch:?}"
+		);
 	}
 }

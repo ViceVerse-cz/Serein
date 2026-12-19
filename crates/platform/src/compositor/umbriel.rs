@@ -57,6 +57,7 @@ impl Umbriel {
 					let mut batch = super::request_batch(
 						std::iter::once(first).chain(receive.try_iter()),
 						Request::valid,
+						Request::unconditional,
 					);
 					while let Some(request) = super::take_newest_valid(&mut batch, Request::valid) {
 						match request {
@@ -71,6 +72,10 @@ impl Umbriel {
 								match restore(&socket, std::process::id(), &mut floated, &valid) {
 									Ok(Restored::Done) => break,
 									Ok(Restored::Cancelled) => continue,
+									Ok(Restored::Failed(error)) => {
+										eprintln!("umbriel window hiding failed: {error}");
+										continue;
+									}
 									Err(error) => {
 										eprintln!("umbriel window hiding failed: {error}");
 										break;
@@ -106,6 +111,11 @@ impl Request {
 			Self::Hide => true,
 			Self::Show(valid) => valid(),
 		}
+	}
+
+	/// Hide is a direct tray action; a Show is conditional on its alert generation.
+	fn unconditional(&self) -> bool {
+		matches!(self, Self::Hide)
 	}
 }
 
@@ -151,44 +161,52 @@ fn restore(
 	floated: &mut HashSet<String>,
 	valid: &Valid,
 ) -> Result<Restored> {
-	let own = own_windows(&windows(socket)?, pid);
-	if own.is_empty() {
-		return Err("umbriel reported no window for this process".into());
-	}
-	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
-	floated.retain(|id| own_ids.contains(id.as_str()));
 	let mut changed = false;
-	for window in &own {
-		// A dismissal can land during the queries above; recheck before every window change.
-		if !valid() {
-			return Ok(if changed {
-				Restored::Done
-			} else {
-				Restored::Cancelled
-			});
+	let result = (|| -> Result<Restored> {
+		let own = own_windows(&windows(socket)?, pid);
+		if own.is_empty() {
+			return Err("umbriel reported no window for this process".into());
 		}
-		act(
-			socket,
-			json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
-		)?;
-		changed = true;
-		// Focusing unminimizes; a window floated only to park tiles again if still floating.
-		if floated.contains(&window.id)
-			&& windows(socket)?.iter().any(|entry| {
-				entry["id"].as_str() == Some(window.id.as_str())
-					&& entry["floating"].as_bool() == Some(true)
-			}) {
+		let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
+		floated.retain(|id| own_ids.contains(id.as_str()));
+		for window in &own {
+			// A dismissal can land during the queries above; recheck before every window change.
 			if !valid() {
-				return Ok(Restored::Done);
+				return Ok(if changed {
+					Restored::Done
+				} else {
+					Restored::Cancelled
+				});
 			}
-			let _ = act(
+			act(
 				socket,
-				json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
-			);
-			floated.remove(&window.id);
+				json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
+			)?;
+			changed = true;
+			// Focusing unminimizes; a window floated only to park tiles again if still floating.
+			if floated.contains(&window.id)
+				&& windows(socket)?.iter().any(|entry| {
+					entry["id"].as_str() == Some(window.id.as_str())
+						&& entry["floating"].as_bool() == Some(true)
+				}) {
+				if !valid() {
+					return Ok(Restored::Done);
+				}
+				let _ = act(
+					socket,
+					json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+				);
+				floated.remove(&window.id);
+			}
 		}
+		Ok(Restored::Done)
+	})();
+	match result {
+		Ok(restored) => Ok(restored),
+		Err(error) if changed => Err(error),
+		Err(_) if !valid() => Ok(Restored::Cancelled),
+		Err(error) => Ok(Restored::Failed(error.to_string())),
 	}
-	Ok(Restored::Done)
 }
 
 #[derive(Clone, Debug)]
