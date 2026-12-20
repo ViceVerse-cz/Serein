@@ -1,4 +1,8 @@
 //! Explicit, scoped emoji and member administration. One request is retained at a time.
+use std::collections::BTreeSet;
+
+/// Most members with an unconfirmed nickname write retained at once.
+pub const MAX_NICKNAME_UNCERTAIN: usize = 32;
 use crate::{
 	Command, State,
 	auth::{AuthState, Failure},
@@ -33,9 +37,9 @@ pub struct View {
 	pub pending: bool,
 	pub saving: bool,
 	pub error: Option<&'static str>,
-	/// A nickname write whose outcome is unknown, until that member is reconciled. Survives
-	/// resets so reopening the editor cannot silently repeat the write blind.
-	pub nickname_uncertain: Option<(Id, Id)>,
+	/// Members whose nickname write outcome is unknown, until a fresh member read reconciles
+	/// it. Survives resets so reopening the editor cannot silently repeat the write blind.
+	pub nickname_uncertain: BTreeSet<(Id, Id)>,
 	pub revision: u64,
 	pub pruned: Option<u64>,
 	pub needs_refresh: bool,
@@ -47,6 +51,8 @@ pub struct View {
 	/// A nickname write was cancelled after dispatch; its outcome may already have applied,
 	/// so the uncertainty must survive resets that clear the settings data.
 	cancelled_nickname: bool,
+	/// A nickname result was reported unconfirmed and not yet consumed by the editor.
+	unconfirmed_nickname: bool,
 }
 impl View {
 	pub(crate) fn revoke_audit_access(&mut self) {
@@ -90,11 +96,13 @@ impl View {
 	}
 	pub(crate) fn reset(&mut self) {
 		let cancelled_nickname = self.cancelled_nickname;
-		let nickname_uncertain = self.nickname_uncertain;
+		let unconfirmed_nickname = self.unconfirmed_nickname;
+		let nickname_uncertain = self.nickname_uncertain.clone();
 		*self = Self {
 			sequence: self.sequence.wrapping_add(1),
 			revision: self.revision.wrapping_add(1),
 			cancelled_nickname,
+			unconfirmed_nickname,
 			nickname_uncertain,
 			..Self::default()
 		};
@@ -105,9 +113,30 @@ impl View {
 		self.cancelled_nickname
 			|| self.pending && matches!(self.action, Some(Action::SetNickname { .. }))
 	}
+	/// Record an unconfirmed nickname write. Returns false when the bounded set is full and
+	/// the member is not already tracked; callers must then refuse further writes.
+	pub(crate) fn mark_nickname_uncertain(&mut self, guild: Id, user: Id) -> bool {
+		if self.nickname_uncertain.contains(&(guild, user)) {
+			return true;
+		}
+		if self.nickname_uncertain.len() >= MAX_NICKNAME_UNCERTAIN {
+			return false;
+		}
+		self.nickname_uncertain.insert((guild, user));
+		true
+	}
+	/// Whether a fresh write to this member must wait for reconciliation.
+	pub fn nickname_write_blocked(&self, guild: Id, user: Id) -> bool {
+		self.nickname_uncertain.contains(&(guild, user))
+			|| self.nickname_uncertain.len() >= MAX_NICKNAME_UNCERTAIN
+	}
+	/// Clear one member after a fresh read reconciled their nickname.
+	pub(crate) fn reconcile_nickname(&mut self, guild: Id, user: Id) {
+		self.nickname_uncertain.remove(&(guild, user));
+	}
 	/// Leave a failed, unconfirmed nickname result behind after the settings data is cleared.
 	pub(crate) fn preserve_cancelled_nickname(&mut self) {
-		if self.cancelled_nickname {
+		if self.cancelled_nickname || self.unconfirmed_nickname {
 			self.error = Some("Could not confirm the nickname change; reload and check");
 			self.needs_refresh = true;
 		}
@@ -521,9 +550,10 @@ impl State {
 			Action::SetRole { user, role, .. } => self.can_edit_member_role(guild, *user, *role),
 			Action::SetNickname { user, .. } => {
 				// An earlier unconfirmed write to this member blocks a blind repeat until a
-				// fresh member load reconciles it (handled in `apply_server_admin`).
+				// fresh member read reconciles it (handled in `apply_server_admin` and
+				// `searched_members`).
 				self.can_edit_guild_nickname(guild, *user)
-					&& self.server_admin.nickname_uncertain != Some((guild, *user))
+					&& !self.server_admin.nickname_write_blocked(guild, *user)
 			}
 			Action::Kick { user } => self.can_kick_guild_member(guild, *user),
 			Action::Ban { user, .. } => self.can_moderate_member(guild, *user, p::BAN_MEMBERS),
@@ -591,6 +621,7 @@ impl State {
 		}
 		// A new request supersedes any earlier cancellation: its own result will be reported.
 		self.server_admin.cancelled_nickname = false;
+		self.server_admin.unconfirmed_nickname = false;
 		if let Action::AuditLog(query) = &action {
 			if query.before.is_none() {
 				self.server_admin.audit_log = None;
@@ -691,7 +722,7 @@ impl State {
 				if let (Some(guild), Some(Action::SetNickname { user, .. })) =
 					(self.server_admin.guild, &self.server_admin.action)
 				{
-					self.server_admin.nickname_uncertain = Some((guild, *user));
+					self.server_admin.mark_nickname_uncertain(guild, *user);
 				}
 			}
 			self.server_admin.pending = false;
@@ -750,16 +781,21 @@ impl State {
 		}
 		// A session-ending failure takes precedence over the nickname revalidation below,
 		// which would otherwise mask an expired or restricted session as a routine failure.
-		let can_confirm_nickname = matches!(&action, Some(Action::SetNickname { user, .. }))
-			&& self.can_edit_guild_nickname(event.guild, *user);
-		let nickname_unconfirmed = matches!(action, Some(Action::SetNickname { .. }))
+		let nickname_target = match &action {
+			Some(Action::SetNickname { user, .. }) => Some(*user),
+			_ => None,
+		};
+		let can_confirm_nickname = nickname_target
+			.is_some_and(|user| self.can_edit_guild_nickname(event.guild, user));
+		let nickname_unconfirmed = nickname_target.is_some()
 			&& !can_confirm_nickname
 			&& !matches!(event.result, Err(failure) if failure.ends_session());
 		if nickname_unconfirmed {
 			// The request was sent and may have applied, so never report it as done: the member
 			// may have left the list, or the permissions or roles may have changed meanwhile.
-			if let Some(Action::SetNickname { user, .. }) = &action {
-				self.server_admin.nickname_uncertain = Some((event.guild, *user));
+			if let Some(user) = nickname_target {
+				self.server_admin.mark_nickname_uncertain(event.guild, user);
+				self.server_admin.unconfirmed_nickname = true;
 			}
 			self.server_admin.error =
 				Some("Could not confirm the nickname change; reload and check");
@@ -975,14 +1011,10 @@ impl State {
 				self.server_admin.stickers = Some(page);
 			}
 			Outcome::Members(page) => {
-				// A freshly loaded page containing the uncertain member reconciles that write.
-				if self
-					.server_admin
-					.nickname_uncertain
-					.is_some_and(|(guild, user)| {
-						guild == event.guild && page.items.iter().any(|row| row.user.id == user)
-					}) {
-					self.server_admin.nickname_uncertain = None;
+				// A freshly loaded page containing an uncertain member reconciles that write.
+				for row in &page.items {
+					self.server_admin
+						.reconcile_nickname(event.guild, row.user.id);
 				}
 				if let Some(enabled) = page.show_in_channel_list {
 					if self.server_members_shortcuts.len() < 4000
@@ -996,9 +1028,8 @@ impl State {
 				self.server_admin.members = Some(page);
 			}
 			Outcome::Member(mut member) => {
-				if self.server_admin.nickname_uncertain == Some((event.guild, member.user.id)) {
-					self.server_admin.nickname_uncertain = None;
-				}
+				self.server_admin
+					.reconcile_nickname(event.guild, member.user.id);
 				if let Some(Action::SetNickname { user, .. }) = &action
 					&& member.user.id == *user
 				{

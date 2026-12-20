@@ -55,6 +55,16 @@ fn current_nick(state: &State, guild: Id, user: Id) -> String {
 				.find(|member| member.user.id == user)
 				.map(|member| member.nick.clone())
 		})
+		.or_else(|| {
+			// A voice-only member can be authorized from the roster without either list.
+			state
+				.voice
+				.roster
+				.iter()
+				.find(|entry| entry.guild == guild && entry.participant.user == user)
+				.and_then(|entry| entry.member.as_ref())
+				.map(|member| member.nick.clone())
+		})
 		.flatten()
 		.unwrap_or_default()
 }
@@ -180,7 +190,22 @@ impl MemberNickname {
 				.clicked();
 			});
 		});
-		if confirmed && let Some(command) = state.request_server_admin(guild, action) {
+		// Rebuild from the field after this frame's edits: a same-frame edit + Save must send
+		// the displayed value, not the pre-edit one captured above.
+		let action = Action::SetNickname {
+			user: target.user.id,
+			nick: target.name.trim().to_owned(),
+		};
+		let submitted_ok = confirmed
+			&& target.name.chars().count() <= MAX_CHARS
+			&& target.name.trim() != target.original
+			&& !self.submitted
+			&& !self.uncertain
+			&& !state.server_admin.pending
+			&& !state.server_admin.needs_refresh
+			&& !state.server_settings.saving
+			&& state.server_admin_action_allowed(guild, &action);
+		if submitted_ok && let Some(command) = state.request_server_admin(guild, action) {
 			commands.push(command);
 			self.submitted = true;
 			self.error = None;

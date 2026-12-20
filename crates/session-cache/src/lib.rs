@@ -36,6 +36,8 @@ pub struct Timeline {
 	preserve_deleted_messages: bool,
 	/// Nicknames set while a page was loading, applied to that page's rows per user.
 	pending_nick: BTreeMap<Id, Option<String>>,
+	/// A correction overflowed the bounded map; the in-flight page must be rejected.
+	pending_nick_overflow: bool,
 }
 impl Timeline {
 	pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Message> {
@@ -81,8 +83,10 @@ impl Timeline {
 			if !self.pending_nick.contains_key(&user)
 				&& self.pending_nick.len() >= MAX_PENDING_NICKS
 			{
-				// Bounded: keep the corrections already recorded rather than growing without limit.
-			} else {
+				// Bounded: remember the overflow so finish_page rejects this page for reload
+				// instead of silently accepting a stale nickname for this author.
+				self.pending_nick_overflow = true;
+			} else if !self.pending_nick_overflow {
 				self.pending_nick.insert(user, next_nick.clone());
 			}
 		}
@@ -234,6 +238,7 @@ impl Timeline {
 		self.patches.clear();
 		self.patch_bytes = 0;
 		self.pending_nick.clear();
+		self.pending_nick_overflow = false;
 	}
 	pub fn begin_append(&mut self) {
 		self.retain_older = false;
@@ -243,6 +248,7 @@ impl Timeline {
 		self.patches.clear();
 		self.patch_bytes = 0;
 		self.pending_nick.clear();
+		self.pending_nick_overflow = false;
 	}
 	pub fn cancel_page(&mut self) {
 		// Failure stops reconciliation, but preserves the window the user is reading.
@@ -252,6 +258,7 @@ impl Timeline {
 		self.patches.clear();
 		self.patch_bytes = 0;
 		self.pending_nick.clear();
+		self.pending_nick_overflow = false;
 	}
 	fn remember(&mut self, id: Id) -> Result<(), &'static str> {
 		if self.loading {
@@ -400,6 +407,17 @@ impl Timeline {
 		older: bool,
 	) -> Result<(), &'static str> {
 		self.retain_older = older;
+		if self.pending_nick_overflow {
+			// A correction could not be retained; accepting this page would show a stale
+			// nickname. Reject it so the caller reloads.
+			self.pending_nick.clear();
+			self.pending_nick_overflow = false;
+			self.loading = false;
+			self.changed.clear();
+			self.patches.clear();
+			self.patch_bytes = 0;
+			return Err("Nickname corrections exceeded bounds; reload required");
+		}
 		for (user, nick) in std::mem::take(&mut self.pending_nick) {
 			for item in items
 				.iter_mut()
