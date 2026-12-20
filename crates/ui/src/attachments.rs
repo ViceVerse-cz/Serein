@@ -728,34 +728,26 @@ pub(crate) fn compact_artwork_link(draft: &str) -> Option<String> {
 	if bytes != draft.len() {
 		return None;
 	}
-	let (path, edge) = match asset {
-		model::ImageShare::Emoji { id, animated } => {
-			let ext = if animated { "gif" } else { "png" };
-			(format!("cdn.discordapp.com/emojis/{id}.{ext}"), 128.0)
-		}
+	let url = match asset {
+		model::ImageShare::Emoji { .. } => asset.url()?,
 		// Only new drafts identify static PNGs. The upload worker inspects
 		// unmarked PNGs for animation before deciding whether to convert to GIF.
 		model::ImageShare::Sticker { id, format_type: 1 }
 			if draft.ends_with("?animated=false)") =>
 		{
-			(
-				format!("media.discordapp.net/stickers/{id}.png"),
-				STICKER_DISPLAY_EDGE,
-			)
+			format!("https://media.discordapp.net/stickers/{id}.png?size={STICKER_DISPLAY_EDGE}")
 		}
-		model::ImageShare::Sticker { id, format_type: 4 } => (
-			format!("media.discordapp.net/stickers/{id}.gif"),
-			STICKER_DISPLAY_EDGE,
-		),
+		model::ImageShare::Sticker { id, format_type: 4 } => {
+			format!("https://media.discordapp.net/stickers/{id}.gif?size={STICKER_DISPLAY_EDGE}")
+		}
 		_ => return None,
 	};
 	let query = url::form_urlencoded::Serializer::new(String::new())
-		.append_pair("size", &edge.to_string())
 		.append_pair("lossless", "true")
 		.append_pair("name", &name)
 		.finish();
 	let (label, _) = draft.rsplit_once("](")?;
-	Some(format!("{label}](https://{path}?{query})"))
+	Some(format!("{label}]({url}&{query})"))
 }
 
 // Shared with height estimation so compact artwork does not leave a gallery-sized gap.
