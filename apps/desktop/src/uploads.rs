@@ -67,7 +67,7 @@ const SHARE_BYTES: usize = 8 * 1024 * 1024;
 const PARKED_CONVERSATIONS: usize = 8;
 /// In-memory bytes (pasted data and thumbnails) all parked selections may keep together.
 const PARKED_BYTES: u64 = 64 * 1024 * 1024;
-const EMOJI_EDGE: u32 = 128;
+const EMOJI_EDGE: u32 = model::ImageShare::EMOJI_EDGE;
 const STICKER_EDGE: u32 = 320;
 const ARTWORK_FRAMES: usize = 240;
 
@@ -1620,7 +1620,7 @@ mod tests {
 			})
 			.unwrap()
 			.0,
-			"https://cdn.discordapp.com/emojis/7.gif?size=128"
+			"https://cdn.discordapp.com/emojis/7.gif?size=48"
 		);
 		for invalid in [
 			model::ImageShare::Emoji {
@@ -1929,7 +1929,7 @@ mod tests {
 				.unwrap()
 				.into_rgba8()
 				.dimensions(),
-			(128, 64)
+			(EMOJI_EDGE, EMOJI_EDGE / 2)
 		);
 
 		let mut animated_png = Vec::new();
@@ -1977,20 +1977,28 @@ mod tests {
 					.unwrap();
 			}
 		}
-		let prepared_gif = compact_artwork(
-			&animated_gif,
-			image::ImageFormat::Gif,
-			image::ImageFormat::Gif,
-			STICKER_EDGE,
-			&cancelled,
-		)
-		.unwrap();
-		assert_eq!(prepared_gif, animated_gif);
-		let decoder =
-			image::codecs::gif::GifDecoder::new(std::io::Cursor::new(prepared_gif)).unwrap();
-		let frames = decoder.into_frames().collect_frames().unwrap();
-		assert_eq!(frames.len(), 2);
-		assert_eq!(frames[0].buffer().dimensions(), (320, 160));
+		for edge in [STICKER_EDGE, EMOJI_EDGE] {
+			let prepared_gif = compact_artwork(
+				&animated_gif,
+				image::ImageFormat::Gif,
+				image::ImageFormat::Gif,
+				edge,
+				&cancelled,
+			)
+			.unwrap();
+			if edge == STICKER_EDGE {
+				assert_eq!(prepared_gif, animated_gif);
+			}
+			let decoder =
+				image::codecs::gif::GifDecoder::new(std::io::Cursor::new(prepared_gif)).unwrap();
+			let frames = decoder.into_frames().collect_frames().unwrap();
+			assert_eq!(frames.len(), 2);
+			assert!(
+				frames
+					.iter()
+					.all(|frame| frame.buffer().dimensions() == (edge, edge / 2))
+			);
+		}
 	}
 
 	#[tokio::test]

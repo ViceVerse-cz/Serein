@@ -1958,7 +1958,7 @@ go through upload inspection because they may contain animation.
 The timeline derives sticker and emoji IDs from bounded standalone links
 without persisting synthetic sticker records or fetching user-supplied URLs.
 Shared emoji use a separate CDN request up to 256px for high-density displays.
-Fallback uploads preserve up to 128px for emoji and 320px for stickers. APNG to
+Fallback uploads preserve up to 48px for emoji and 320px for stickers. APNG to
 GIF conversion retains at most 240 frames and 64 MiB of decoded pixels.
 Other artwork-only sends prepare up to ten images and retain the submitted
 draft until preparation succeeds. The preparation snapshot is capped at 8,192 bytes

@@ -1711,7 +1711,10 @@ session's confirmed Nitro entitlement for animated or external custom emoji, cho
 the native path when available and the image fallback otherwise. Static custom emoji
 in their own server keep the native path without Nitro. Fallback selection requires
 send permission and does not change reaction eligibility. A single fallback emoji
-uses a named link requesting a lossless 128px preview when embeds are allowed.
+uses a named link requesting a lossless 48px preview when embeds are allowed.
+New emoji links alongside text also request 48px. This size is unofficial and
+the receiving client controls the final layout. Emoji uploads are resized to
+fit within 48px on each axis.
 Multiple items and fallback uploads require attachment permission. Picking
 never sends fallback artwork immediately.
 Discord remains authoritative for actual sends and reactions, including entitlement rejection.

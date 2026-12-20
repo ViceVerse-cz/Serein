@@ -14114,7 +14114,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 		),
 		(
 			format!("{picked} "),
-			r"[serein\_party](https://cdn.discordapp.com/emojis/9002.gif?size=128&lossless=true&name=serein_party)",
+			r"[serein\_party](https://cdn.discordapp.com/emojis/9002.gif?size=48&lossless=true&name=serein_party)",
 		),
 	] {
 		state.drafts.insert(dm, draft);

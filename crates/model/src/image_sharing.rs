@@ -8,33 +8,32 @@ pub enum ImageShare {
 }
 
 impl ImageShare {
+	/// Pixel limit for outgoing emoji links and files. Local previews fetch artwork separately.
+	pub const EMOJI_EDGE: u32 = 48;
+
 	/// Only public Discord artwork URLs; no user-supplied host or path.
 	pub fn url(self) -> Option<String> {
-		let (id, host, kind, extension, query) = match self {
-			Self::Emoji { id, animated } => (
-				id,
-				"cdn.discordapp.com",
-				"emojis",
-				if animated { "gif" } else { "png" },
-				"?size=128",
-			),
+		let (id, host, extension, query) = match self {
+			Self::Emoji { id, animated } => {
+				let extension = if animated { "gif" } else { "png" };
+				return (id.0 != 0).then(|| {
+					format!(
+						"https://cdn.discordapp.com/emojis/{id}.{extension}?size={}",
+						Self::EMOJI_EDGE
+					)
+				});
+			}
 			Self::Sticker {
 				id,
 				format_type: 1 | 2,
-			} => (id, "cdn.discordapp.com", "stickers", "png", ""),
-			Self::Sticker { id, format_type: 3 } => (
-				id,
-				"media.discordapp.net",
-				"stickers",
-				"png",
-				"?passthrough=false",
-			),
-			Self::Sticker { id, format_type: 4 } => {
-				(id, "media.discordapp.net", "stickers", "gif", "")
+			} => (id, "cdn.discordapp.com", "png", ""),
+			Self::Sticker { id, format_type: 3 } => {
+				(id, "media.discordapp.net", "png", "?passthrough=false")
 			}
+			Self::Sticker { id, format_type: 4 } => (id, "media.discordapp.net", "gif", ""),
 			_ => return None,
 		};
-		(id.0 != 0).then(|| format!("https://{host}/{kind}/{id}.{extension}{query}"))
+		(id.0 != 0).then(|| format!("https://{host}/stickers/{id}.{extension}{query}"))
 	}
 
 	// PNG and APNG share a download route. Keep the format in the draft so
@@ -54,25 +53,26 @@ impl ImageShare {
 		if url.len() > 160 {
 			return None;
 		}
-		// Older drafts used the smaller emoji CDN variant.
-		let canonical;
-		let url = if let Some(prefix) = url.strip_suffix("?size=64") {
-			canonical = format!("{prefix}?size=128");
-			canonical.as_str()
-		} else {
-			url
-		};
-		let asset = if let Some(path) = url.strip_prefix("https://cdn.discordapp.com/emojis/") {
-			let (id, extension) = path.split_once('.')?;
-			Self::Emoji {
+		if let Some(path) = url.strip_prefix("https://cdn.discordapp.com/emojis/") {
+			let (file, size) = path.split_once("?size=")?;
+			// Accept previous draft sizes but always regenerate the current URL on Send.
+			if !matches!(size, "64" | "128") && size != Self::EMOJI_EDGE.to_string() {
+				return None;
+			}
+			let (id, extension) = file.split_once('.')?;
+			if id.starts_with('0') || !id.bytes().all(|b| b.is_ascii_digit()) {
+				return None;
+			}
+			return Some(Self::Emoji {
 				id: Id(id.parse().ok()?),
 				animated: match extension {
-					"png?size=128" => false,
-					"gif?size=128" => true,
+					"png" => false,
+					"gif" => true,
 					_ => return None,
 				},
-			}
-		} else if let Some(path) = url.strip_prefix("https://cdn.discordapp.com/stickers/") {
+			});
+		}
+		let asset = if let Some(path) = url.strip_prefix("https://cdn.discordapp.com/stickers/") {
 			let (id, extension) = path.split_once('.')?;
 			Self::Sticker {
 				id: Id(id.parse().ok()?),
