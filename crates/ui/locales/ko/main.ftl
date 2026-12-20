@@ -1767,6 +1767,39 @@ main-ui-loading-discord-com = discord.com 불러오는 중…
 # Context: ui
 main-ui-sign-in-to-discord = Discord에 로그인
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] 일요일
+        [1] 월요일
+        [2] 화요일
+        [3] 수요일
+        [4] 목요일
+        [5] 금요일
+       *[6] 토요일
+    }
+date-month-long =
+    { $count ->
+        [1] 1월
+        [2] 2월
+        [3] 3월
+        [4] 4월
+        [5] 5월
+        [6] 6월
+        [7] 7월
+        [8] 8월
+        [9] 9월
+        [10] 10월
+        [11] 11월
+       *[12] 12월
+    }
+date-full-month-first = { $year }년 { $month } { $day }일 { $weekday } { $time }
+date-full-day-first = { $year }년 { $month } { $day }일 { $weekday } { $time }
+date-full-year-first = { $year }년 { $month } { $day }일 { $weekday } { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = 취소

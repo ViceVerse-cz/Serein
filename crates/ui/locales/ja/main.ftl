@@ -1730,6 +1730,39 @@ main-ui-loading-discord-com = discord.comを読み込んでいます…
 # Context: ui
 main-ui-sign-in-to-discord = Discordにサインインする
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] 日曜日
+        [1] 月曜日
+        [2] 火曜日
+        [3] 水曜日
+        [4] 木曜日
+        [5] 金曜日
+       *[6] 土曜日
+    }
+date-month-long =
+    { $count ->
+        [1] 1月
+        [2] 2月
+        [3] 3月
+        [4] 4月
+        [5] 5月
+        [6] 6月
+        [7] 7月
+        [8] 8月
+        [9] 9月
+        [10] 10月
+        [11] 11月
+       *[12] 12月
+    }
+date-full-month-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
+date-full-day-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
+date-full-year-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = キャンセル

@@ -350,6 +350,10 @@ pub(crate) struct Receivers {
 	rtx: Vec<(u32, u32)>,
 	/// Users whose decoder lost a reference picture; only a keyframe restarts their video.
 	awaiting_keyframe: Vec<u64>,
+	/// Users asked for a keyframe only because their video stalled. Nothing was lost, so
+	/// their predictions keep decoding: gating them would discard every picture after the
+	/// keyframe that should end the stall, and keep the stall alive.
+	refresh: Vec<u64>,
 	/// Depacketizer outcomes since the last `take_stats`, for diagnostics.
 	stats: ReceiveStats,
 }
@@ -448,6 +452,7 @@ impl Receivers {
 			.retain(|(_, media)| self.sources.iter().any(|(ssrc, _, _)| ssrc == media));
 		if !self.sources.iter().any(|(_, owner, _)| *owner == user) {
 			self.awaiting_keyframe.retain(|u| *u != user);
+			self.refresh.retain(|u| *u != user);
 		}
 	}
 	pub fn announce_rtx(&mut self, media: u32, rtx: u32) -> Result<(), &'static str> {
@@ -498,13 +503,22 @@ impl Receivers {
 	/// Recover the source actually receiving media, falling back to announcement order
 	/// before the first packet. Announced but idle simulcast layers need no refresh.
 	pub fn keyframe_requests(&self) -> impl Iterator<Item = u32> + '_ {
-		self.awaiting_keyframe.iter().filter_map(|user| {
-			self.sources
-				.iter()
-				.filter(|(_, u, _)| u == user)
-				.min_by_key(|(_, _, source)| std::cmp::Reverse(source.activity.map(|(_, at)| at)))
-				.map(|(ssrc, _, _)| *ssrc)
-		})
+		let refresh = self
+			.refresh
+			.iter()
+			.filter(|user| !self.awaiting_keyframe.contains(user));
+		self.awaiting_keyframe
+			.iter()
+			.chain(refresh)
+			.filter_map(|user| {
+				self.sources
+					.iter()
+					.filter(|(_, u, _)| u == user)
+					.min_by_key(|(_, _, source)| {
+						std::cmp::Reverse(source.activity.map(|(_, at)| at))
+					})
+					.map(|(ssrc, _, _)| *ssrc)
+			})
 	}
 	/// Cooldowns start only when a request is issued, independently per source. Idle
 	/// ticks cannot postpone a fresh loss; retries remain capped at two per second.
@@ -560,6 +574,16 @@ impl Receivers {
 			self.require_keyframe(self.sources[index].1);
 		}
 	}
+	/// Ask every announced sender for a keyframe without gating predictions. For a stall
+	/// that no loss explains: the reference chain is intact, so pictures may resume either
+	/// way, and a slow keyframe answer must not discard the predictions that follow it.
+	pub fn request_all_keyframes(&mut self) {
+		for (_, user, _) in &self.sources {
+			if !self.refresh.contains(user) {
+				self.refresh.push(*user);
+			}
+		}
+	}
 	/// Drains the depacketizer counters.
 	pub fn take_stats(&mut self) -> ReceiveStats {
 		std::mem::take(&mut self.stats)
@@ -569,6 +593,7 @@ impl Receivers {
 	pub fn accept(&mut self, user: u64, keyframe: bool) -> bool {
 		if keyframe {
 			self.awaiting_keyframe.retain(|u| *u != user);
+			self.refresh.retain(|u| *u != user);
 			return true;
 		}
 		!self.awaiting_keyframe.contains(&user)

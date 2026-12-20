@@ -1797,6 +1797,39 @@ main-ui-loading-discord-com = discord.com yükleniyor…
 # Context: ui
 main-ui-sign-in-to-discord = Discord'da oturum aç
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Pazar
+        [1] Pazartesi
+        [2] Salı
+        [3] Çarşamba
+        [4] Perşembe
+        [5] Cuma
+       *[6] Cumartesi
+    }
+date-month-long =
+    { $count ->
+        [1] Ocak
+        [2] Şubat
+        [3] Mart
+        [4] Nisan
+        [5] Mayıs
+        [6] Haziran
+        [7] Temmuz
+        [8] Ağustos
+        [9] Eylül
+        [10] Ekim
+        [11] Kasım
+       *[12] Aralık
+    }
+date-full-month-first = { $day } { $month } { $year } { $weekday } { $time }
+date-full-day-first = { $day } { $month } { $year } { $weekday } { $time }
+date-full-year-first = { $day } { $month } { $year } { $weekday } { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = İptal etmek

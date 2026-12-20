@@ -1845,6 +1845,39 @@ main-ui-loading-discord-com = Loading discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Sign in to Discord
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Sunday
+        [1] Monday
+        [2] Tuesday
+        [3] Wednesday
+        [4] Thursday
+        [5] Friday
+       *[6] Saturday
+    }
+date-month-long =
+    { $count ->
+        [1] January
+        [2] February
+        [3] March
+        [4] April
+        [5] May
+        [6] June
+        [7] July
+        [8] August
+        [9] September
+        [10] October
+        [11] November
+       *[12] December
+    }
+date-full-month-first = { $weekday }, { $month } { $day }, { $year } at { $time }
+date-full-day-first = { $weekday }, { $day } { $month } { $year } at { $time }
+date-full-year-first = { $weekday }, { $year } { $month } { $day } at { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Cancel

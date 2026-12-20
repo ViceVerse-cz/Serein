@@ -835,7 +835,7 @@ fn activity_row(
 		text.add(egui::Label::new(RichText::new(verb).size(12.0).color(muted)).selectable(false));
 	}
 	text.add(
-		egui::Label::new(design::semibold(ui, &activity.name, 13.0))
+		egui::Label::new(design::semibold(ui, activity_title(activity), 13.0))
 			.truncate()
 			.selectable(false),
 	);
@@ -1436,9 +1436,9 @@ fn presence_badge_metrics(rect: Rect) -> (f32, f32, egui::Pos2) {
 	};
 	(radius, ring, rect.right_bottom() - Vec2::splat(inset))
 }
-/// Like Discord, the phone shows only for someone online from a phone.
+/// A simultaneous desktop session keeps the regular status dot.
 fn shows_phone(status: &str, clients: model::ClientPlatforms) -> bool {
-	clients.mobile && status == "online"
+	clients.mobile && !clients.desktop && status == "online"
 }
 /// The phone stands taller than the status disc, centred a little above it.
 fn phone_body(center: egui::Pos2, radius: f32) -> Rect {
@@ -1810,10 +1810,9 @@ fn with_local_activity<'a>(
 	&'a [model::RichActivity],
 	model::ClientPlatforms,
 ) {
-	if state.user.as_ref().is_some_and(|own| own.id == user)
-		&& let Some(activity) = state.local_game_activity()
+	if state.user.as_ref().is_some_and(|own| own.id == user) && !state.local_activities().is_empty()
 	{
-		(remote.0, remote.1, std::slice::from_ref(activity), remote.3)
+		(remote.0, remote.1, state.local_activities(), remote.3)
 	} else {
 		remote
 	}
@@ -1838,20 +1837,48 @@ fn activity_summary(activity: &model::RichActivity) -> String {
 	format!("{} {}", activity_verb(activity), activity.name)
 }
 
+fn activity_title(activity: &model::RichActivity) -> &str {
+	if activity.kind == 2
+		&& let Some(title) = activity
+			.details
+			.as_deref()
+			.map(str::trim)
+			.filter(|s| !s.is_empty())
+	{
+		return title;
+	}
+	&activity.name
+}
+
 pub(crate) fn subtitle(custom: Option<&str>, activities: &[model::RichActivity]) -> Option<String> {
-	activities
-		.first()
-		.map(|activity| {
-			if is_spotify(activity) {
-				activity
-					.state
-					.clone()
-					.unwrap_or_else(|| activity_summary(activity))
-			} else {
-				activity_summary(activity)
-			}
-		})
-		.or_else(|| custom.map(str::to_owned))
+	let Some(first) = activities.first() else {
+		return custom.map(str::to_owned);
+	};
+	let song = activities.iter().find(|row| row.kind == 2);
+	if let Some(song) = song {
+		if let Some(game) = activities.iter().find(|row| row.kind == 0) {
+			return Some(format!("{} · ♪ {}", game.name, activity_title(song)));
+		}
+		if first.kind == 2 && activity_title(song) != song.name {
+			return Some(activity_title(song).to_owned());
+		}
+	}
+	Some(activity_summary(first))
+}
+
+pub(crate) fn account_activities(state: &State) -> &[model::RichActivity] {
+	let Some(user) = &state.user else { return &[] };
+	if !state.local_activities().is_empty() {
+		return state.local_activities();
+	}
+	if !state.gateway_connected && !state.demo {
+		return &[];
+	}
+	let guild = state
+		.selected
+		.and_then(|id| state.channel(id))
+		.and_then(|c| c.guild);
+	presence(state, user.id, guild).2
 }
 
 fn rgb(value: u32) -> Color32 {
@@ -6096,6 +6123,14 @@ mod tests {
 		);
 		assert_eq!(platforms(Some("offline"), all), [None; 4]);
 		assert_eq!(platforms(None, all), [None; 4]);
+		assert!(!super::shows_phone("online", all));
+		assert!(super::shows_phone(
+			"online",
+			model::ClientPlatforms {
+				mobile: true,
+				..Default::default()
+			}
+		));
 
 		// The gateway's list total is Σ(count + 1) — positions including group
 		// headers — so the member total must come from the group counts alone.
@@ -6866,6 +6901,69 @@ mod tests {
 			assert!(avatars.take_requests().is_empty());
 		}
 	}
+	#[test]
+	fn account_uses_received_title_until_local_game_and_music_take_over() {
+		let mut state = test_support::demo_state();
+		state.selected = Some(Id(20));
+		let song = model::RichActivity {
+			kind: 2,
+			name: "YouTube Music".into(),
+			details: Some("Night Drive".into()),
+			state: Some("Artist".into()),
+			large_text: None,
+			image: None,
+			small_image: None,
+			started_at: None,
+			ends_at: None,
+		};
+		let user = state.user.clone().unwrap();
+		state.members = Some(model::MemberList {
+			guild: Some(Id(10)),
+			channel: Id(20),
+			request: 1,
+			total: 1,
+			lazy: false,
+			groups: vec![],
+			ranges: vec![],
+			freshness: model::Freshness::Fresh,
+			start: 0,
+			slots: vec![Some(model::MemberSlot::Person(model::Member {
+				roles: vec![],
+				user: user.clone(),
+				nick: None,
+				status: Some("online".into()),
+				custom_status: None,
+				activities: vec![song.clone()],
+				clients: Default::default(),
+			}))],
+		});
+		let label =
+			|state: &client_core::State| super::subtitle(None, super::account_activities(state));
+		assert_eq!(label(&state), song.details);
+		let game = model::RichActivity {
+			kind: 0,
+			name: "Game".into(),
+			details: None,
+			..song.clone()
+		};
+		let next = model::RichActivity {
+			details: Some("Next song".into()),
+			..song.clone()
+		};
+		assert!(state.set_local_activities(vec![game.clone(), next.clone()]));
+		assert_eq!(
+			super::account_activities(&state),
+			presence(&state, user.id, Some(Id(10))).2
+		);
+		let both = label(&state).unwrap();
+		assert!(both.starts_with(&game.name) && both.ends_with(next.details.as_deref().unwrap()));
+		assert!(!state.set_local_activities(vec![next, game]));
+		assert!(state.set_local_activities(vec![]));
+		assert_eq!(label(&state), song.details);
+		state.members.as_mut().unwrap().freshness = model::Freshness::Unavailable;
+		assert!(label(&state).is_none());
+	}
+
 	#[test]
 	fn dm_presence_does_not_use_a_visible_guild_snapshot() {
 		let mut state = test_support::demo_state();

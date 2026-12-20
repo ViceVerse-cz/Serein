@@ -1590,6 +1590,8 @@ Wire types follow the official [Gateway reaction events](https://docs.discord.co
 
 Reaction readback now uses a history request with limit=1 and around=the exact message ID, matching the current normal-user [discord.py-self get_message implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py). The prior single-message GET can reject normal-user sessions; its Forbidden result caused the existing channel-invalidation policy to clear the conversation. Exactly one matching channel/message record is accepted. Missing targets, neighboring messages and malformed/oversized-count replies leave reaction state unavailable without substituting content. Genuine Forbidden history responses still revoke the channel and its cached history. No write is automatically retried.
 
+The thread starter read uses the same history request, `GET /channels/{parent}/messages?limit=1&around={thread}`, instead of the single-message GET, which is the documented bot route; normal-account behavior follows the same unofficial [discord.py-self get_message implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py). Only the record with the thread's own ID in the parent channel is accepted; a neighbor, an empty reply or a deleted starter leaves the starter row out and the "Thread started from an earlier message" system row stays. A failed starter read does not invalidate the channel. This is not validated against a live account.
+
 Pinned-message browsing uses GET /channels/{channel}/messages/pins?limit=25, following [Discord's Get Channel Pins reference](https://docs.discord.com/developers/resources/message#get-channel-pins) and the primary normal-user implementation's [pins_from request](https://github.com/dolfies/discord.py-self/blob/master/discord/http.py) and [pin iterator](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py), rechecked September 10. Older pages send the last pin's timestamp as the ISO8601 before cursor, independently of message IDs. Nanosecond precision is retained; each page must advance in pin order. Pages replace the previous 25-item snapshot, with explicit Older pins, Retry older pins after failure, and Reload to newest. Returned has_more controls continuation; no complete/stable listing is promised while remote pins change. Summaries remain text-only with concealed spoilers. No pin/unpin mutation, background polling or automatic acknowledgement is implemented. Open message revalidates normal history. Search, pins and archives share one cancellable task/result slot; none of these snapshots is persisted. No owner-controlled live service test has validated these changes.
 
 ## Single-file uploads - September 10
@@ -1723,7 +1725,10 @@ session's confirmed Nitro entitlement for animated or external custom emoji, cho
 the native path when available and the image fallback otherwise. Static custom emoji
 in their own server keep the native path without Nitro. Fallback selection requires
 send permission and does not change reaction eligibility. A single fallback emoji
-uses a named link requesting a lossless 128px preview when embeds are allowed.
+uses a named link requesting a lossless 48px preview when embeds are allowed.
+New emoji links alongside text also request 48px. This size is unofficial and
+the receiving client controls the final layout. Emoji uploads are resized to
+fit within 48px on each axis.
 Multiple items and fallback uploads require attachment permission. Picking
 never sends fallback artwork immediately.
 Discord remains authoritative for actual sends and reactions, including entitlement rejection.
@@ -2161,7 +2166,14 @@ Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, d
 name/application ID, activity type, status display type (which of name/state/details the member
 list shows; values other than 0-2 are dropped), details/state, timestamps and registered
 large/small artwork.
-The newest active game's update wins, with fallback to another connected game when it clears.
+The newest non-listening RPC activity takes priority over process detection. The newest
+listening RPC activity (type 2) follows it, or appears alone when there is no game. Clearing
+either source leaves the other active. Local listening takes precedence over linked Spotify.
+Custom Rich Presence still replaces detection. Settings and session confirmation track the
+first row. The account panel falls back to received activity in the selected guild. Compact
+rows use listening details as the track title when available, and show the game first when
+both are present. Desktop takes precedence over mobile for the online avatar badge. Secondary listening is omitted if the update exceeds 4 KiB. Simultaneous public
+display on Discord remains unverified.
 Other RPC commands return correlated errors without disconnecting games that subscribe to join
 events. Join/spectate actions, secrets, buttons, party actions and game-provided URLs are omitted.
 Legacy omitted clears and callback subscriptions are verified against Discord's original
@@ -2796,7 +2808,7 @@ components for macOS entries; an executable-name index keeps a full sweep at rou
 and, where this user may query them, full paths; never arguments, environment, memory or open
 files. Detection is polled every ten
 seconds while sharing is on, keeps a running match stable rather than flapping between two
-matches, and always loses to a connected client, which knows more than a process name.
+matches, and yields to a connected non-listening RPC client.
 
 **Invites.** `INVITE_BROWSER` prefills the existing Join a Server dialog and is acknowledged.
 It never joins: the user still confirms the lookup and the join. `GUILD_TEMPLATE_BROWSER`,

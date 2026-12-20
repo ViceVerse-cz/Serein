@@ -1851,6 +1851,39 @@ main-ui-loading-discord-com = Đang tải discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Đăng nhập vào Discord
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Chủ Nhật
+        [1] Thứ Hai
+        [2] Thứ Ba
+        [3] Thứ Tư
+        [4] Thứ Năm
+        [5] Thứ Sáu
+       *[6] Thứ Bảy
+    }
+date-month-long =
+    { $count ->
+        [1] tháng 1
+        [2] tháng 2
+        [3] tháng 3
+        [4] tháng 4
+        [5] tháng 5
+        [6] tháng 6
+        [7] tháng 7
+        [8] tháng 8
+        [9] tháng 9
+        [10] tháng 10
+        [11] tháng 11
+       *[12] tháng 12
+    }
+date-full-month-first = { $weekday }, { $day } { $month }, { $year } lúc { $time }
+date-full-day-first = { $weekday }, { $day } { $month }, { $year } lúc { $time }
+date-full-year-first = { $weekday }, { $day } { $month }, { $year } lúc { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Hủy bỏ

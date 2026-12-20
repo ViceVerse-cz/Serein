@@ -185,6 +185,7 @@ mod thumbhash;
 #[cfg(feature = "demo")]
 pub use polls::debug_poll_check;
 mod clean_links;
+mod member_nickname;
 mod moderation;
 mod outgoing;
 mod timeline;
@@ -453,6 +454,7 @@ pub struct MessagingUi {
 	pending_mention: Option<Id>,
 	contact_editor: contact_editor::ContactEditor,
 	moderation: moderation::Moderation,
+	member_nickname: member_nickname::MemberNickname,
 	profile_link: Option<String>,
 	/// The docked DM card's link awaiting confirmation, apart from the popout's.
 	dm_profile_link: Option<String>,
@@ -3309,6 +3311,25 @@ impl MessagingUi {
 										egui::Layout::left_to_right(egui::Align::Center),
 										|ui| {
 											let identity_right = ui.max_rect().right();
+											let account_text =
+												if !self.own_presence.custom_status.is_empty() {
+													self.own_presence.custom_status.clone()
+												} else if let Some(text) = profiles::subtitle(
+													None,
+													profiles::account_activities(state),
+												) {
+													text
+												} else if state.demo {
+													language.text("offline-preview")
+												} else if state.gateway_connected {
+													language.text(
+														account_menu::presence_status_key(
+															self.shown_presence_status(),
+														),
+													)
+												} else {
+													language.text("reconnecting")
+												};
 											let identity = ui
 												.vertical(|ui| {
 													ui.spacing_mut().item_spacing.y = 0.0;
@@ -3336,32 +3357,9 @@ impl MessagingUi {
 													);
 													ui.add(
 														egui::Label::new(
-															RichText::new(
-																if !self
-																	.own_presence
-																	.custom_status
-																	.is_empty()
-																{
-																	self.own_presence
-																		.custom_status
-																		.clone()
-																} else if let Some(game) = self
-																	.own_game
-																	.as_deref()
-																	.filter(|_| {
-																		self.share_game_activity
-																	}) {
-																	game.to_owned()
-																} else if state.demo {
-																	language.text("offline-preview")
-																} else if state.gateway_connected {
-																	language.text(account_menu::presence_status_key(self.shown_presence_status()))
-																} else {
-																	language.text("reconnecting")
-																},
-															)
-															.size(12.0)
-															.color(colors.muted),
+															RichText::new(&account_text)
+																.size(12.0)
+																.color(colors.muted),
 														)
 														.truncate()
 														.selectable(false),
@@ -3374,7 +3372,11 @@ impl MessagingUi {
 													ui.scope_id().with("account-identity"),
 													egui::Sense::click(),
 												)
-												.on_hover_text(language.text("profile-and-status"));
+												.on_hover_text(format!(
+													"{}\n{}",
+													language.text("profile-and-status"),
+													account_text
+												));
 											identity.widget_info(|| {
 												egui::WidgetInfo::labeled(
 													egui::Role::Button,
@@ -7776,6 +7778,11 @@ impl MessagingUi {
 					self.friend_removal = Some((state.generation, user));
 					None
 				}
+				user_menu::Action::ChangeNickname { guild, user } => {
+					self.profile.hide();
+					self.member_nickname.open(guild, user, state);
+					None
+				}
 				user_menu::Action::Moderate { guild, user, kind } => {
 					self.profile.hide();
 					self.moderation.open(guild, user, kind, state);
@@ -7808,6 +7815,8 @@ impl MessagingUi {
 		}
 		self.contact_editor.show(&ctx, state, &mut commands);
 		self.moderation
+			.show(&ctx, state, &mut commands, self.server_settings.is_open());
+		self.member_nickname
 			.show(&ctx, state, &mut commands, self.server_settings.is_open());
 		self.drain_profile(state, &mut commands);
 		// While the card's DM waits on a captcha, step aside for the dialog but keep its draft.
@@ -14114,7 +14123,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 		),
 		(
 			format!("{picked} "),
-			r"[serein\_party](https://cdn.discordapp.com/emojis/9002.gif?size=128&lossless=true&name=serein_party)",
+			r"[serein\_party](https://cdn.discordapp.com/emojis/9002.gif?size=48&lossless=true&name=serein_party)",
 		),
 	] {
 		state.drafts.insert(dm, draft);

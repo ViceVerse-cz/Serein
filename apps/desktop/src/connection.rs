@@ -276,7 +276,7 @@ impl Connection {
 		let (account_presence_send, account_presence) = watch::channel(None);
 		let (presence_error_send, presence_error) = watch::channel(None);
 		let presence_send = own_presence.clone();
-		let (game_report, game_activity) = watch::channel(Ok(None));
+		let (game_report, game_activity) = watch::channel(Ok(Vec::new()));
 		let (registered_games, registered_receive) = watch::channel(Vec::new());
 		let (running_send, running_game) = watch::channel(None);
 		let (spotify_send, spotify_activity) = watch::channel(None);
@@ -387,7 +387,7 @@ impl Connection {
                 let emit=Arc::new(emit);
                 let (member_send,member_receive)=watch::channel(None);
                 let (voice_send,voice_receive)=mpsc::channel(8);
-				let (activity_send,activity_receive)=watch::channel(None);
+				let (activity_send,activity_receive)=watch::channel(Vec::new());
 				let (member_query_send, member_query_receive) = watch::channel(client_core::member_search::Queries::default());
 				let (sharing_api, sharing_identity, sharing_enabled, sharing_finished, sharing_wake) = (api.clone(), identity.clone(), share_receive.clone(), finished.clone(), wake.clone());
                 let _sharing_task=AbortTask(tokio::spawn(async move {
