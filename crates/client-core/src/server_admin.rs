@@ -785,8 +785,8 @@ impl State {
 			Some(Action::SetNickname { user, .. }) => Some(*user),
 			_ => None,
 		};
-		let can_confirm_nickname = nickname_target
-			.is_some_and(|user| self.can_edit_guild_nickname(event.guild, user));
+		let can_confirm_nickname =
+			nickname_target.is_some_and(|user| self.can_edit_guild_nickname(event.guild, user));
 		let nickname_unconfirmed = nickname_target.is_some()
 			&& !can_confirm_nickname
 			&& !matches!(event.result, Err(failure) if failure.ends_session());
