@@ -271,9 +271,10 @@ fn format_until(
 	})
 }
 
-/// The full date shown when hovering a message time: "Monday, April 14, 2025 at 11:22 AM",
-/// "Monday, 14 April 2025 at 11:22" where the locale writes the day first, or
-/// "Monday, 2025 April 14 at 11:22" where it writes the year first.
+/// The full date shown when hovering a message time, in the interface language: "Monday, April
+/// 14, 2025 at 11:22 AM" in English, with the month first, the day first
+/// ("Monday, 14 April 2025 at 11:22") or the year first ("Monday, 2025 April 14 at 11:22")
+/// as the locale writes dates. Each catalog owns the names and the word order.
 pub fn full(utc: time::OffsetDateTime) -> String {
 	format_full(
 		local(utc),
@@ -284,30 +285,28 @@ pub fn full(utc: time::OffsetDateTime) -> String {
 
 fn format_full(at: time::OffsetDateTime, twelve: bool, order: DateOrder) -> String {
 	let date = at.date();
-	let clock = format_clock(at, false, twelve);
-	match order {
-		DateOrder::MonthDayYear => format!(
-			"{}, {} {}, {} at {clock}",
-			date.weekday(),
-			date.month(),
-			date.day(),
-			date.year()
-		),
-		DateOrder::YearMonthDay | DateOrder::YearMonthDayDashes => format!(
-			"{}, {} {} {} at {clock}",
-			date.weekday(),
-			date.year(),
-			date.month(),
-			date.day()
-		),
-		DateOrder::DayMonthYear | DateOrder::DayMonthYearDots => format!(
-			"{}, {} {} {} at {clock}",
-			date.weekday(),
-			date.day(),
-			date.month(),
-			date.year()
-		),
-	}
+	let weekday = usize::from(date.weekday().number_days_from_sunday());
+	let weekday = crate::i18n::translate_count("date-weekday-long", weekday, &[]);
+	let month =
+		crate::i18n::translate_count("date-month-long", usize::from(u8::from(date.month())), &[]);
+	let key = match order {
+		DateOrder::MonthDayYear => "date-full-month-first",
+		DateOrder::YearMonthDay | DateOrder::YearMonthDayDashes => "date-full-year-first",
+		DateOrder::DayMonthYear | DateOrder::DayMonthYearDots => "date-full-day-first",
+	};
+	let text = crate::i18n::translate_args(
+		key,
+		&[
+			("weekday", &weekday),
+			("month", &month),
+			("day", &date.day().to_string()),
+			("year", &date.year().to_string()),
+			("time", &format_clock(at, false, twelve)),
+		],
+	);
+	// Every argument is a number or a name from our own catalog, so the bidi isolation marks
+	// Fluent puts around them only clutter a tooltip.
+	text.replace(['\u{2068}', '\u{2069}'], "")
 }
 
 /// Compact date without converting a search boundary to a different day.
