@@ -29,6 +29,23 @@ impl Desktop {
 				pending.deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
 			}
 		}
+		// Selecting a channel resets the interaction, so an upload whose interaction is gone
+		// would finish and send a command nobody tracks: cancel it, as leaving the channel did.
+		let tracked = self
+			.state
+			.interactions
+			.pending
+			.as_ref()
+			.map(|pending| pending.nonce.as_str());
+		for (_, uploads) in &mut self.interaction_files.slash_fields {
+			if uploads.uploading_now()
+				&& uploads
+					.upload_nonce()
+					.is_some_and(|nonce| tracked != Some(nonce))
+			{
+				uploads.cancel_transfer();
+			}
+		}
 		let mut offset = 0;
 		for (custom_id, uploads) in &mut self.interaction_files.slash_fields {
 			uploads.poll(self.state.generation, self.state.selected, allowed, ctx);

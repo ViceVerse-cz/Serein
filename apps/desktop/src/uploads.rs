@@ -1046,6 +1046,11 @@ impl Uploads {
 		self.parked.clear();
 	}
 	pub fn revalidate_scope(&mut self, generation: u64, channel: Option<Id>, allowed: bool) {
+		// A message upload outlives its scope after navigation, so a lost session or gateway
+		// cancels it even when nothing is staged.
+		if !allowed {
+			self.cancel_transfer();
+		}
 		let Some(scope) = self.scope else {
 			return;
 		};
@@ -1228,6 +1233,10 @@ impl Uploads {
 	}
 	pub fn busy(&self) -> bool {
 		!self.choosing.is_empty() || self.uploading.is_some() || self.external.is_some()
+	}
+	/// `busy` without the message upload, for a channel other than the one it was sent from.
+	pub fn busy_apart_from_transfer(&self) -> bool {
+		!self.choosing.is_empty() || self.external.is_some()
 	}
 	/// Whether another file selection may start. Loading selections and the previous
 	/// message's upload do not block it; sending waits for both through `busy`.
@@ -1835,6 +1844,16 @@ mod tests {
 		let mut uploads = Uploads::default();
 		let (_progress, cancelled) = start_upload(&mut uploads, a);
 		uploads.follow_conversation(1, Some(a), false, |_| true);
+		assert!(*cancelled.borrow());
+
+		// The session is lost after the user has already moved to another channel.
+		let mut uploads = Uploads::default();
+		let (_progress, cancelled) = start_upload(&mut uploads, a);
+		uploads.follow_conversation(1, Some(b), true, |_| true);
+		uploads.poll(1, Some(b), true, &context);
+		assert!(!*cancelled.borrow());
+		uploads.follow_conversation(1, Some(b), false, |_| true);
+		uploads.poll(1, Some(b), false, &context);
 		assert!(*cancelled.borrow());
 	}
 
