@@ -1,6 +1,10 @@
-//! Bounded, session-only composer and visible-author member lookups.
+//! Bounded, session-only composer, visible-author and channel editor member lookups.
 use crate::{Command, State, auth::Failure};
 use model::{Id, Member};
+
+const CHANNEL_EDITOR: usize = 2;
+pub const SLOTS: usize = 3;
+pub type Queries = [Option<Request>; SLOTS];
 
 pub const LIMIT: usize = 100;
 pub const MAX_BYTES: usize = 128 * 1024;
@@ -18,14 +22,13 @@ impl Request {
 		self.guild.0 != 0
 			&& self.channel.0 != 0
 			&& match self.slot {
-				0 => {
-					self.users.is_empty()
-						&& !self.query.is_empty()
+				0 | CHANNEL_EDITOR if self.users.is_empty() => {
+					!self.query.is_empty()
 						&& self.query.len() <= 256
 						&& self.query.chars().count() <= 64
 						&& !self.query.chars().any(char::is_control)
 				}
-				1 => {
+				1 | CHANNEL_EDITOR => {
 					self.query.is_empty()
 						&& !self.users.is_empty()
 						&& self.users.len() <= LIMIT
@@ -44,6 +47,21 @@ pub struct View {
 	pub error: Option<&'static str>,
 }
 impl State {
+	/// Include retained pages from the current subscription when the pane has scrolled.
+	pub fn loaded_guild_members(&self, guild: Id) -> impl Iterator<Item = &Member> {
+		let list = self.members.as_ref().filter(|l| l.guild == Some(guild));
+		let pages = list.filter(|l| l.lazy && l.request == self.member_chunks.request);
+		pages
+			.into_iter()
+			.flat_map(|_| self.member_chunks.chunks.values().flatten())
+			.chain(list.into_iter().flat_map(|l| &l.slots))
+			.flatten()
+			.filter_map(|slot| match slot {
+				model::MemberSlot::Person(m) => Some(m),
+				_ => None,
+			})
+	}
+
 	pub fn search_members(&mut self, channel: Id, query: &str, slot: usize) -> Option<Command> {
 		let guild = self.channel(channel)?.guild?;
 		if slot != 0
@@ -119,25 +137,78 @@ impl State {
 		};
 		Some(Command::MemberSearch(request))
 	}
+	/// Use the existing throttled guild lookup without replacing composer or author results.
+	pub fn lookup_channel_members(
+		&mut self,
+		channel: Id,
+		query: &str,
+		mut users: Vec<Id>,
+	) -> Option<Command> {
+		let guild = self.channel(channel)?.guild?;
+		if !self.gateway_connected
+			|| self.auth != crate::auth::AuthState::Authenticated
+			|| self.demo
+			|| self.channel_details(channel).is_none()
+			|| !self.can_manage_channel_permissions(channel)
+			|| query.len() > 256
+			|| users.len() > LIMIT
+		{
+			return None;
+		}
+		users.sort_unstable();
+		users.dedup();
+		self.member_search_nonce = self.member_search_nonce.wrapping_add(1);
+		let request = Request {
+			guild,
+			channel,
+			query: query.to_owned(),
+			users,
+			nonce: self.member_search_nonce,
+			slot: CHANNEL_EDITOR,
+		};
+		if !request.valid() {
+			return None;
+		}
+		self.channel_actions.member_lookup = View {
+			request: Some(request.clone()),
+			..Default::default()
+		};
+		Some(Command::MemberSearch(request))
+	}
+
 	pub(crate) fn searched_members(
 		&mut self,
 		request: Request,
 		result: Result<Vec<Member>, Failure>,
 	) {
 		if !request.valid()
-			|| self.selected != Some(request.channel)
+			|| (request.slot != CHANNEL_EDITOR && self.selected != Some(request.channel))
 			|| !self.gateway_connected
 			|| !self.can_view(request.channel)
 			|| self.channel(request.channel).and_then(|c| c.guild) != Some(request.guild)
-			|| self.member_search[request.slot].request.as_ref() != Some(&request)
 		{
 			return;
 		}
-		self.member_search[request.slot].finished = true;
+		let view = if request.slot == CHANNEL_EDITOR {
+			if self.channel_details(request.channel).is_none()
+				|| !self.can_manage_channel_permissions(request.channel)
+			{
+				return;
+			}
+			&mut self.channel_actions.member_lookup
+		} else {
+			&mut self.member_search[request.slot]
+		};
+		if view.request.as_ref() != Some(&request) || view.finished {
+			return;
+		}
+		view.finished = true;
 		match result {
 			Ok(rows)
 				if rows.len() <= LIMIT
-					&& rows.iter().all(Member::valid)
+					&& rows.iter().all(|m| {
+						m.valid() && m.roles.len() <= model::permissions::MAX_MEMBER_ROLES
+					})
 					&& (request.users.is_empty()
 						|| rows
 							.iter()
@@ -153,13 +224,12 @@ impl State {
 						);
 					}
 				}
-				self.member_search[request.slot].rows = rows;
+				view.rows = rows;
 			}
 			Ok(_) => {
-				self.member_search[request.slot].error =
-					Some("Member search exceeded its safety limit");
+				view.error = Some("Member search exceeded its safety limit");
 			}
-			Err(error) => self.member_search[request.slot].error = Some(error.label()),
+			Err(error) => view.error = Some(error.label()),
 		}
 	}
 }

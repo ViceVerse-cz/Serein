@@ -2,7 +2,7 @@
 use client_core::{
 	Event,
 	auth::Failure,
-	member_search::{LIMIT, MAX_BYTES, Request},
+	member_search::{LIMIT, MAX_BYTES, Queries, Request, SLOTS},
 };
 use discord_protocol::{MemberDto, MemberItem};
 use model::Id;
@@ -19,23 +19,23 @@ struct Chunk {
 	members: Vec<MemberDto>,
 }
 pub(super) struct Search {
-	pub queued: [Option<Request>; 2],
-	active: [Option<(Request, Instant)>; 2],
+	pub queued: Queries,
+	active: [Option<(Request, Instant)>; SLOTS],
 	next_send: Instant,
-	seen: [Option<u64>; 2],
+	seen: [Option<u64>; SLOTS],
 }
 impl Default for Search {
 	fn default() -> Self {
 		Self {
 			queued: Default::default(),
 			active: Default::default(),
-			seen: [None; 2],
+			seen: [None; SLOTS],
 			next_send: Instant::now(),
 		}
 	}
 }
 impl Search {
-	pub fn update(&mut self, requests: &[Option<Request>; 2]) {
+	pub fn update(&mut self, requests: &Queries) {
 		for (slot, request) in requests.iter().enumerate() {
 			if let Some(request) = request
 				&& self.seen[slot] != Some(request.nonce)

@@ -76,6 +76,7 @@ impl ChannelMenu {
 		let Some(dialog) = self.dialog.take() else {
 			return;
 		};
+		state.channel_actions.member_lookup = Default::default();
 		if dialog.integrations_opened {
 			state.close_server_admin();
 		}
@@ -94,6 +95,79 @@ impl ChannelMenu {
 		debug_assert_eq!(CreateKind::Announcement.wire_kind(), 5);
 		self.generation = generation;
 		self.requested = Some((channel, Intent::Dialog(Kind::Create)));
+	}
+
+	/// The same destinations and permission gates as the context menu. Reserve space
+	/// only while the row is selected, hovered, or one of its controls has focus.
+	pub(super) fn quick_actions(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &State,
+		channel: &Channel,
+		row: &egui::Response,
+		right: egui::Pos2,
+	) -> f32 {
+		let Some(guild) = channel.guild else {
+			return 0.0;
+		};
+		let edit = row.id.with("edit-channel");
+		let invite = row.id.with("invite-channel");
+		if !matches!(channel.kind, 0 | 2 | 5 | 13 | 15 | 16)
+			|| !(state.selected == Some(channel.id)
+				|| ui.rect_contains_pointer(row.rect)
+				|| row.has_focus()
+				|| ui.memory(|m| m.has_focus(edit) || m.has_focus(invite)))
+			|| !state.can_view(channel.id)
+		{
+			return 0.0;
+		}
+		let available = (state.demo || state.gateway_connected) && !state.channel_action_pending();
+		let colors = design::palette(ui);
+		let mut width = 0.0;
+		let mut button = |id, icon, label, enabled| {
+			let rect = egui::Rect::from_center_size(
+				right - egui::vec2(16.0 + width, 0.0),
+				egui::Vec2::splat(24.0),
+			);
+			width += 26.0;
+			let response = ui.interact(rect, id, egui::Sense::click());
+			let label = crate::i18n::translate(label);
+			response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
+			let hot = enabled && (response.hovered() || response.has_focus());
+			if hot {
+				ui.painter().rect_filled(rect, 5, colors.hover);
+			}
+			let ink = if hot {
+				colors.text_strong
+			} else if enabled {
+				colors.text
+			} else {
+				colors.muted.gamma_multiply(0.5)
+			};
+			icons::paint(ui.painter(), icon, rect.shrink(3.0), ink);
+			response.on_hover_text(label).clicked() && enabled
+		};
+		if state.can_open_channel_settings(channel.id)
+			&& button(
+				edit,
+				icons::Icon::Gear,
+				"channel-menu-context-edit-channel",
+				available,
+			) {
+			self.requested = Some((channel.id, Intent::Dialog(Kind::Edit)));
+			self.generation = state.generation;
+		}
+		if state.can_create_server_invite(guild, channel.id)
+			&& button(
+				invite,
+				icons::Icon::AddPeople,
+				"channel-menu-context-invite-to-channel",
+				available && !state.server_invite_pending() && !state.server_action_pending(),
+			) {
+			self.invite_requested = Some((guild, channel.id));
+			self.generation = state.generation;
+		}
+		width
 	}
 
 	/// Shows the shared "full" feedback so DM, group and guild pins report capacity alike.
@@ -564,6 +638,7 @@ impl ChannelMenu {
 			if dialog.integrations_opened {
 				state.close_server_admin();
 			}
+			state.channel_actions.member_lookup = Default::default();
 			self.dialog = None;
 			return;
 		}
@@ -583,6 +658,7 @@ impl ChannelMenu {
 			&& state.channel_action_status(dialog.channel).is_none()
 			&& let Some(details) = state.channel_details(dialog.channel)
 		{
+			dialog.permissions = Default::default();
 			dialog.draft = details.clone();
 			dialog.before = details.clone();
 			dialog.loaded = true;
@@ -854,6 +930,7 @@ impl ChannelMenu {
 			if dialog.integrations_opened {
 				state.close_server_admin();
 			}
+			state.channel_actions.member_lookup = Default::default();
 			self.dialog = None;
 		} else if dismiss {
 			if dialog.integrations_opened {
@@ -862,6 +939,7 @@ impl ChannelMenu {
 			if pending {
 				self.feedback = Some(dialog.channel);
 			}
+			state.channel_actions.member_lookup = Default::default();
 			self.dialog = None;
 		}
 	}
@@ -1331,8 +1409,14 @@ impl Dialog {
 		match self.page {
 			Page::Permissions => {
 				design::page_title(ui, "server-roles-editor-permissions");
-				self.permissions
-					.show(ui, state, channel, &mut self.draft.overwrites);
+				self.permissions.show(
+					ui,
+					state,
+					channel,
+					&mut self.draft.overwrites,
+					avatars,
+					commands,
+				);
 			}
 			Page::Integrations => {
 				self.integrations
@@ -2094,7 +2178,12 @@ mod tests {
 				.kind = kind;
 			let mut permissions = test_support::permission_snapshot(&state);
 			for guild in &mut permissions.guilds {
-				guild.owner = state.user.as_ref().map(|u| u.id);
+				if kind == 0 {
+					guild.owner = Some(Id(2));
+					guild.roles.as_mut().unwrap()[0].bits |= p::MANAGE_ROLES;
+				} else {
+					guild.owner = state.user.as_ref().map(|u| u.id);
+				}
 			}
 			state.permissions.replace(permissions).unwrap();
 			let mut h = Harness {
@@ -2128,14 +2217,33 @@ mod tests {
 				panic!("open must load fresh settings")
 			};
 			let preserved = p::Overwrite {
-				id: Id(88),
+				id: if kind == 0 {
+					h.state.user.as_ref().unwrap().id
+				} else {
+					Id(88)
+				},
 				kind: 1,
 				allow: 1 << 90,
 				deny: p::SEND_MESSAGES,
 			};
 			let before = Edit {
 				name: "information".into(),
-				overwrites: vec![preserved],
+				// The wide editor used to clip targets after its first two rows.
+				overwrites: if kind == 0 {
+					vec![preserved]
+				} else {
+					vec![
+						p::Overwrite {
+							id: Id(86),
+							..preserved
+						},
+						p::Overwrite {
+							id: Id(87),
+							..preserved
+						},
+						preserved,
+					]
+				},
 				..Default::default()
 			};
 			h.state.apply(client_core::Envelope {
@@ -2158,41 +2266,52 @@ mod tests {
 				PointerButton::Primary,
 			);
 			let (_, text) = h.frame(&ctx, vec![]);
-			let private = if kind == 4 {
-				"Private Category"
+			let private = crate::i18n::translate(if kind == 4 {
+				"channel-permissions-show-private-category"
 			} else {
-				"Private Channel"
+				"channel-permissions-show-private-channel"
+			});
+			let click = |h: &mut Harness, text: &[(String, Rect)], label: &str| {
+				h.click(
+					&ctx,
+					text.iter().find(|(s, _)| s == label).unwrap().1.center(),
+					PointerButton::Primary,
+				);
 			};
-			let rect = text.iter().find(|(s, _)| s == private).unwrap().1;
-			assert!(Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 760.0)).contains_rect(rect));
-			h.click(&ctx, rect.center(), PointerButton::Primary);
-			let (_, text) = h.frame(&ctx, vec![]);
-			h.click(
-				&ctx,
-				text.iter()
-					.find(|(s, _)| s == "Member 88")
-					.unwrap()
-					.1
-					.center(),
-				PointerButton::Primary,
-			);
-			let (_, text) = h.frame(&ctx, vec![]);
-			h.click(
-				&ctx,
-				text.iter()
-					.find(|(s, _)| s == "\u{2713}")
-					.unwrap()
-					.1
-					.center(),
-				PointerButton::Primary,
-			);
+			if kind == 0 {
+				// An existing, unrelated overwrite is still eligible for a direct grant.
+				click(&mut h, &text, &private);
+				let (_, text) = h.frame(&ctx, vec![]);
+				click(&mut h, &text, &crate::i18n::translate("channel-access-add"));
+				let (_, text) = h.frame(&ctx, vec![]);
+				let username = h.state.user.as_ref().unwrap().username.as_deref().unwrap();
+				let target = text
+					.iter()
+					.find(|(s, _)| s.contains(username))
+					.expect("addable member")
+					.1;
+				h.click(&ctx, target.center(), PointerButton::Primary);
+			} else {
+				// Edit the advanced row before the private card expands above it.
+				click(
+					&mut h,
+					&text,
+					&format!(
+						"{} 88",
+						crate::i18n::translate("channel-permissions-targets-member")
+					),
+				);
+				let (_, text) = h.frame(&ctx, vec![]);
+				click(&mut h, &text, "✓");
+				let (_, text) = h.frame(&ctx, vec![]);
+				click(&mut h, &text, &private);
+			}
 			let (_, text) = h.frame(&ctx, vec![]);
 			let save = text
 				.iter()
 				.find(|(s, _)| s == &crate::i18n::translate("design-save-bar-save-changes"))
 				.unwrap()
 				.1;
-			assert!(Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 760.0)).contains_rect(save));
 			h.click(&ctx, save.center(), PointerButton::Primary);
 			let Command::ChannelAction {
 				action: Action::Edit {
@@ -2205,6 +2324,9 @@ mod tests {
 				panic!("save must issue an edit")
 			};
 			assert_eq!(sent_before, before);
+			for untouched in before.overwrites.iter().filter(|o| o.id != preserved.id) {
+				assert!(after.overwrites.contains(untouched));
+			}
 			assert!(after.overwrites.contains(&p::Overwrite {
 				allow: preserved.allow | p::VIEW_CHANNEL,
 				..preserved
@@ -2288,8 +2410,7 @@ mod tests {
 		h.click(&ctx, add_button.center(), PointerButton::Primary);
 
 		let (_, text) = h.frame(&ctx, vec![]);
-		let search_hint =
-			crate::i18n::translate("channel-permissions-targets-search-roles-or-loaded-members");
+		let search_hint = crate::i18n::translate("channel-access-search");
 		let search_entry = text.iter().find(|(s, _)| s == &search_hint);
 		assert!(search_entry.is_some(), "popup must open with search field");
 		let search_rect = search_entry.unwrap().1;

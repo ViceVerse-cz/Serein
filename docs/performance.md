@@ -16,6 +16,30 @@ Scenario: browsing channels while joined in a voice channel and streaming screen
 | **CPU: 22.8% total** | **CPU: 8.1% total** |
 | <img src="screenshots/perf-discord-cpu.png" alt="Discord CPU Usage" width="450" /> | <img src="screenshots/perf-serein-cpu.png" alt="Serein CPU Usage" width="450" /> |
 
+## Private channel access and sidebar actions — December 21, 2026
+
+Compared `2d0fbfc0` and the private channel editor on an Apple M1 with 8 GiB,
+macOS 15.8.1, Rust 1.100.1 and the local Sequoia apple-metal compatibility path.
+Built the locked replay workload with `cargo replay` in each checkout. After one
+warmup per binary, ran five alternating pairs of 100,000 synthetic events.
+
+| Metric | Baseline | Changed | Delta |
+| --- | ---: | ---: | ---: |
+| Median reducer time | 133.97 ms | 134.28 ms | +0.31 ms |
+| Estimated timeline bytes, 500 records | 431,992–432,477 | 431,992–432,477 | 0 |
+| Idle CPU, mean | 0.0% | 0.0% | 0 pp |
+| Sampled peak RSS | 47,680 KiB | 47,952 KiB | +272 KiB |
+| Final RSS sample | 40,992 KiB | 35,040 KiB | −5,952 KiB |
+
+For the native samples, run the debug build with `--features demo -- --demo` on
+Metal at 1120 × 760 and 2× scale. Open Synthetic workspace, then right-click
+staff-notes and select Edit Channel → Permissions. Leave Advanced permissions
+at its default. After three seconds, record `ps -o %cpu=,rss=` for the app once
+per second for ten samples. No child helpers appeared. These UI samples preceded
+the final advanced-list height and demo roster corrections. Concurrent compilation
+and memory pressure affected the samples. The timing difference falls within
+run-to-run variation. Frame time and startup latency were unmeasured.
+
 ## Reused Windows screen color-conversion workers — December 2, 2026
 
 At Source quality and 120 fps, each picture has an 8.33 ms frame interval. The screen

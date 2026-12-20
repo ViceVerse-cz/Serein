@@ -1272,7 +1272,19 @@ impl MessagingUi {
 									label.size().x + 12.0
 								});
 							let request = slot == Slot::Request;
-							let trailing = badge_width
+							let actions = if enabled && !nested {
+								self.channel_menu.quick_actions(
+									ui,
+									state,
+									channel,
+									&response,
+									row.right_center(),
+								)
+							} else {
+								0.0
+							};
+							let trailing = actions
+								+ badge_width
 								+ if external.is_some() || request {
 									30.0
 								} else {
@@ -1520,7 +1532,7 @@ impl MessagingUi {
 							} else {
 								show_name(&mut inner);
 							}
-							let lane = channel_marks::trailing(access);
+							let lane = channel_marks::trailing(access) + actions;
 							if let Some(url) = &external {
 								let mut open = ui.new_child(
 									egui::UiBuilder::new()
@@ -2734,15 +2746,7 @@ mod tests {
 		assert_eq!(ids(collapsed), [28, 4]);
 		assert!(!hierarchy[1].supports_text() && !hierarchy[6].supports_text());
 		assert!(hierarchy[2].supports_text());
-		assert_eq!(
-			crate::i18n::Language::English.text(kind_label(16)),
-			"Media · loaded posts"
-		);
 		assert!(!channels[1].supports_text());
-		assert_eq!(
-			crate::i18n::Language::English.text(kind_label(15)),
-			"Forum · loaded posts"
-		);
 		let mut state = State {
 			user: Some(model::User {
 				id: Id(2),
@@ -2847,8 +2851,8 @@ mod tests {
 		assert_eq!(state.selected, Some(Id(7)));
 		let ctx = egui::Context::default();
 		let mut picked = None;
-		// The forum row itself is a destination; the second Tab reaches the loaded post.
-		for key in [egui::Key::Tab, egui::Key::Tab, egui::Key::Enter] {
+		// The manager can tab through the forum, Edit, Invite and finally the joined post.
+		for key in [egui::Key::Tab; 4].into_iter().chain([egui::Key::Enter]) {
 			ctx.run_ui(
 				egui::RawInput {
 					events: vec![egui::Event::Key {

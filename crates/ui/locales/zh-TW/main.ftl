@@ -739,7 +739,13 @@ channel-permissions-targets-role = 身分組
 # Context: targets
 channel-permissions-targets-roles-members = 身分組 / 成員
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = 搜尋身分組或已載入的成員
+channel-access-title = 誰可以存取此頻道？
+channel-access-category = 誰可以存取此類別？
+channel-access-add = 新增成員或身分組
+channel-access-remove = 移除直接存取權限
+channel-access-inherited = 身分組權限適用於所有符合資格的成員。此處僅顯示已載入的身分組成員。
+channel-access-unavailable = 無法查詢成員。你仍可輸入成員 ID。
+channel-access-search = 搜尋身分組或成員
 
 ## crates/ui/src/components.rs
 # Context: dialogs

@@ -1773,6 +1773,7 @@ fn demo_members(
 			let mut member = members[0].clone();
 			member.user.id = model::Id(id);
 			member.user.name = name.into();
+			member.user.username = Some(format!("demo_{id}").into());
 			member.user.kind = if id == 9003 {
 				model::AccountKind::VerifiedBot
 			} else {
@@ -1781,6 +1782,35 @@ fn demo_members(
 			member.roles.clear();
 			member.status = Some(status.into());
 			members.push(member);
+		}
+		// Mirror the channel-specific lists returned by the Gateway in the access fixture.
+		if let Some(mut metadata) = guild
+			.and_then(|id| state.permissions.guilds.get(&id))
+			.cloned()
+			&& let Some(overwrites) = state
+				.permissions
+				.channels
+				.get(&channel)
+				.filter(|c| c.guild == metadata.id)
+				.and_then(|c| c.overwrites.as_deref())
+			&& overwrites
+				.iter()
+				.any(|o| o.deny & model::permissions::VIEW_CHANNEL != 0)
+		{
+			use model::permissions as p;
+			let actor = metadata.member.take();
+			members.retain(|m| {
+				metadata.member = if state.user.as_ref().is_some_and(|u| u.id == m.user.id) {
+					actor.clone()
+				} else {
+					Some(p::Member {
+						roles: m.roles.clone(),
+						timeout_until: None,
+					})
+				};
+				p::effective(&metadata, m.user.id, Some(overwrites), 0)
+					.is_some_and(|bits| bits & p::VIEW_CHANNEL != 0)
+			});
 		}
 	}
 	model::MemberList {
@@ -1934,6 +1964,25 @@ impl Desktop {
 					let mut state = test_support::demo_state();
 					test_support::seed_demo_folder_mosaic(&mut state);
 					test_support::seed_access_marks(&mut state);
+					if std::env::args().any(|arg| arg == "--demo-access-editor") {
+						// Same staff-notes fixture, with a manager and a direct member grant.
+						use model::permissions as p;
+						let guild = state.permissions.guilds.get_mut(&model::Id(10)).unwrap();
+						let roles = guild.roles.as_mut().unwrap();
+						roles
+							.iter_mut()
+							.find(|r| r.id == model::Id(11))
+							.unwrap()
+							.bits |= p::MANAGE_ROLES;
+						let channel = state.permissions.channels.get_mut(&model::Id(61)).unwrap();
+						channel.overwrites.as_mut().unwrap().push(p::Overwrite {
+							id: model::Id(9003),
+							kind: 1,
+							allow: p::VIEW_CHANNEL,
+							deny: 0,
+						});
+						state.permissions.clear_cache();
+					}
 					state
 				}
 			};
@@ -8492,6 +8541,41 @@ fn plaintext_login_dir() -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[cfg(feature = "demo")]
+	#[test]
+	fn demo_private_roster_keeps_owner_role_and_direct_access_only() {
+		use model::{Id, permissions as p};
+		let mut state = test_support::demo_state();
+		test_support::seed_access_marks(&mut state);
+		state.permissions.guilds.get_mut(&Id(10)).unwrap().owner = Some(Id(2));
+		state
+			.permissions
+			.channels
+			.get_mut(&Id(61))
+			.unwrap()
+			.overwrites
+			.as_mut()
+			.unwrap()
+			.push(p::Overwrite {
+				id: Id(9003),
+				kind: 1,
+				allow: p::VIEW_CHANNEL,
+				deny: 0,
+			});
+		let list = demo_members(&state, Some(Id(10)), Id(61), 1);
+		let ids: Vec<_> = list
+			.slots
+			.iter()
+			.flatten()
+			.filter_map(|s| match s {
+				model::MemberSlot::Person(m) => Some(m.user.id),
+				_ => None,
+			})
+			.collect();
+		assert_eq!(ids, [Id(1), Id(2), Id(9003)]);
+	}
+
 	#[test]
 	fn gateway_resync_keeps_cached_history_while_revoked_access_still_clears_it() {
 		let mut state = test_support::demo_state();

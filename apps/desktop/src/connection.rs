@@ -388,7 +388,7 @@ impl Connection {
                 let (member_send,member_receive)=watch::channel(None);
                 let (voice_send,voice_receive)=mpsc::channel(8);
 				let (activity_send,activity_receive)=watch::channel(None);
-				let (member_query_send, member_query_receive) = watch::channel([None, None]);
+				let (member_query_send, member_query_receive) = watch::channel(client_core::member_search::Queries::default());
 				let (sharing_api, sharing_identity, sharing_enabled, sharing_finished, sharing_wake) = (api.clone(), identity.clone(), share_receive.clone(), finished.clone(), wake.clone());
                 let _sharing_task=AbortTask(tokio::spawn(async move {
                     if identified(sharing_identity).await.is_none() { return; }

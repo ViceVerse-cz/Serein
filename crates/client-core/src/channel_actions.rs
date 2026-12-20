@@ -282,6 +282,8 @@ pub struct Actions {
 	sequence: u64,
 	pending: Option<(Id, Id, u64, Action, bool)>,
 	details: Option<(Id, Edit)>,
+	/// Settings can be open for a channel other than the active conversation.
+	pub member_lookup: crate::member_search::View,
 	post: Option<(Id, PostDetails)>,
 	/// The loaded post's owner. A thread's owner never changes, so this survives the live
 	/// updates that invalidate the rest of the details, including the echo of a rename.
@@ -695,6 +697,7 @@ impl State {
 		}
 		if matches!(action, Action::Load) && !self.demo {
 			self.channel_actions.details = None;
+			self.channel_actions.member_lookup = Default::default();
 		}
 		if let Action::HideMuted(hide) = &action
 			&& let Err(status) = self.confirm_guild_hides_muted(guild, *hide)
@@ -800,6 +803,7 @@ impl State {
 			));
 		}
 		self.channel_actions.details = None;
+		self.channel_actions.member_lookup = Default::default();
 		self.channel_actions.post = None;
 	}
 	pub(crate) fn observe_channel_action(&mut self, event: &crate::Event) {
@@ -831,6 +835,7 @@ impl State {
 			};
 			if invalid {
 				self.channel_actions.details = None;
+				self.channel_actions.member_lookup = Default::default();
 			}
 		}
 		if let Some((guild, channel, _, action, changed)) = &mut self.channel_actions.pending {
@@ -1371,6 +1376,51 @@ mod tests {
 			}),
 		});
 	}
+	#[test]
+	fn channel_member_lookup_requires_current_settings_and_rejects_late_searches() {
+		let mut state = state();
+		state.demo = false;
+		state.auth = AuthState::Authenticated;
+		let channel = Id(3);
+		state.selected = None;
+		assert!(
+			state
+				.lookup_channel_members(channel, "ana", vec![])
+				.is_none()
+		);
+		let load = state.request_channel_action(channel, Action::Load).unwrap();
+		finish(
+			&mut state,
+			load,
+			Ok(Outcome::Details(Edit {
+				name: "general".into(),
+				..Edit::default()
+			})),
+		);
+		let Some(Command::MemberSearch(old)) = state.lookup_channel_members(channel, "ana", vec![])
+		else {
+			panic!()
+		};
+		let Some(Command::MemberSearch(current)) =
+			state.lookup_channel_members(channel, "", vec![Id(7), Id(6), Id(7)])
+		else {
+			panic!()
+		};
+		assert_eq!(current.users, [Id(6), Id(7)]);
+		state.searched_members(old, Ok(vec![]));
+		assert!(!state.channel_actions.member_lookup.finished);
+		state.searched_members(current, Ok(vec![]));
+		assert!(state.channel_actions.member_lookup.finished);
+		let Some(Command::MemberSearch(stale)) =
+			state.lookup_channel_members(channel, "new", vec![])
+		else {
+			panic!()
+		};
+		state.cancel_channel_action();
+		state.searched_members(stale, Ok(vec![]));
+		assert!(state.channel_actions.member_lookup.request.is_none());
+	}
+
 	#[test]
 	fn creation_checks_kind_name_and_permissions() {
 		{

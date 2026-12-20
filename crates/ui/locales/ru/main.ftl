@@ -739,7 +739,13 @@ channel-permissions-targets-role = Роль
 # Context: targets
 channel-permissions-targets-roles-members = РОЛИ/УЧАСТНИКИ
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Поиск ролей или загруженных участников
+channel-access-title = Кто имеет доступ к этому каналу?
+channel-access-category = Кто имеет доступ к этой категории?
+channel-access-add = Добавить участников или роли
+channel-access-remove = Убрать прямой доступ
+channel-access-inherited = Доступ по роли действует для всех участников с соответствующими правами. Показаны только загруженные участники с этой ролью.
+channel-access-unavailable = Не удалось найти участников. Можно указать ID участника.
+channel-access-search = Поиск ролей или участников
 
 ## crates/ui/src/components.rs
 # Context: dialogs

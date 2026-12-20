@@ -1830,6 +1830,13 @@ mention transport's 512-KiB payload cap, rate limit and bounded event queue.
 Channel/session changes fence late results; session reset releases the snapshot.
 No author lookup results are persisted and no complete guild directory is fetched.
 
+Channel settings use a third replaceable member query on the same transport.
+It accepts one name (64 characters / 256 bytes) or up to 100 IDs per request
+and retains at most 100 results / 128 KiB. Only the current owner and member
+overwrites can be retained between queries in the editor (up to 1,001 IDs and
+256 KiB of member data, plus a bounded set of attempted IDs). Closing the editor
+drops these results. No channel member directory or search text is persisted.
+
 On macOS, formats rejected by the native decoder can use an installed FFmpeg helper.
 This explicit-playback fallback stages one input (1 GiB maximum) and converted MP4
 in a randomized mode-0700 temporary directory. Conversion has a deadline of two minutes per started 100 MiB of staged input (capped at thirty minutes),

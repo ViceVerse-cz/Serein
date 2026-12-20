@@ -1,13 +1,15 @@
 //! Channel and category overwrites share one bounded, unsaved settings draft.
+mod access;
 use crate::{design, dialog};
 use client_core::State;
-use model::{Channel, Id, User, permissions as p};
+use model::{Channel, Id, permissions as p};
 
 #[derive(Default)]
 pub(super) struct PermissionsUi {
 	selected: Option<(u8, Id)>,
 	search: String,
 	member_id: String,
+	lookup: access::Lookup,
 }
 
 impl PermissionsUi {
@@ -15,26 +17,47 @@ impl PermissionsUi {
 	pub fn show(
 		&mut self,
 		ui: &mut egui::Ui,
-		state: &State,
+		state: &mut State,
 		channel: &Channel,
 		rows: &mut Vec<p::Overwrite>,
+		avatars: &mut crate::avatars::Avatars,
+		commands: &mut Vec<client_core::Command>,
 	) {
 		let Some(guild) = channel.guild else { return };
 		let category = channel.kind == 4;
-		let colors = design::palette(ui);
-		let mut private = rows
+		let editable = state.can_edit_channel_permission(channel.id, p::VIEW_CHANNEL);
+		let everyone = state
+			.guild_roles(guild)
+			.unwrap_or_default()
 			.iter()
-			.any(|o| o.kind == 0 && o.id == guild && o.deny & p::VIEW_CHANNEL != 0);
-		egui::Frame::new().fill(colors.raised).stroke(egui::Stroke::new(1.0, colors.border)).corner_radius(12).inner_margin(16).show(ui, |ui| {
-			ui.add_enabled_ui(state.can_edit_channel_permission(channel.id, p::VIEW_CHANNEL) && (rows.len() < p::MAX_OVERWRITES || rows.iter().any(|o| o.kind == 0 && o.id == guild)), |ui| {
-				if design::switch(ui, if category { "channel-permissions-show-private-category" } else { "channel-permissions-show-private-channel" }, Some(if category {
-					"channel-permissions-show-only-selected-members-and-roles-can-view-this-category-synced"
+			.find(|r| r.id == guild);
+		let mut private = everyone
+			.and_then(|r| p::everyone_can_view(r.bits, guild, rows))
+			.map_or_else(
+				|| {
+					rows.iter()
+						.any(|o| o.kind == 0 && o.id == guild && o.deny & p::VIEW_CHANNEL != 0)
+				},
+				|visible| !visible,
+			);
+		let can_toggle = editable
+			&& everyone.is_none_or(|r| r.bits & p::ADMINISTRATOR == 0)
+			&& (rows.len() < p::MAX_OVERWRITES
+				|| rows.iter().any(|o| o.kind == 0 && o.id == guild));
+		design::card(ui, |ui| {
+			ui.add_enabled_ui(can_toggle, |ui| {
+				let (label, detail) = if category {
+					("channel-permissions-show-private-category", "channel-permissions-show-only-selected-members-and-roles-can-view-this-category-synced")
 				} else {
-					"channel-permissions-show-only-selected-members-and-roles-can-view-this-channel-administrators"
-				}), &mut private).changed() {
+					("channel-permissions-show-private-channel", "channel-permissions-show-only-selected-members-and-roles-can-view-this-channel-administrators")
+				};
+				if design::switch(ui, label, Some(detail), &mut private).changed() {
 					set_permission(rows, (0, guild), p::VIEW_CHANNEL, if private { -1 } else { 1 });
 				}
 			});
+			if private {
+				self.access(ui, state, channel, rows, avatars, editable);
+			}
 		});
 		if !state.can_manage_channel_permissions(channel.id) {
 			dialog::hint(
@@ -48,7 +71,8 @@ impl PermissionsUi {
 			crate::i18n::translate("channel-permissions-show-advanced-permissions"),
 			18.0,
 		))
-		.default_open(true)
+		.id_salt(("advanced-permissions", channel.id))
+		.default_open(!private)
 		.show(ui, |ui| {
 			let selected = self.selected.get_or_insert((0, guild));
 			if *selected != (0, guild) && !rows.iter().any(|o| (o.kind, o.id) == *selected) {
@@ -75,6 +99,7 @@ impl PermissionsUi {
 				self.permissions(ui, state, channel, rows);
 			}
 		});
+		self.sync_lookup(ui, state, channel, rows, commands);
 	}
 
 	/// Render the role and member target list with add-target popup menu.
@@ -93,124 +118,14 @@ impl PermissionsUi {
 				let button = ui.button(crate::i18n::translate(
 					"channel-permissions-targets-add-role-or-member",
 				));
-				egui::Popup::menu(&button)
-					.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-					.show(|ui| {
-						ui.set_width(240.0);
-						ui.add(
-							egui::TextEdit::singleline(&mut self.search)
-								.align(egui::Align2::LEFT_CENTER)
-								.hint_text(crate::i18n::translate(
-									"channel-permissions-targets-search-roles-or-loaded-members",
-								))
-								.char_limit(64)
-								.desired_width(f32::INFINITY),
-						);
-						let query = self.search.to_lowercase();
-						let roles = state
-							.permissions
-							.guilds
-							.get(&guild)
-							.and_then(|g| g.roles.as_deref())
-							.unwrap_or_default();
-						egui::ScrollArea::vertical()
-							.max_height(210.0)
-							.show(ui, |ui| {
-								for role in roles
-									.iter()
-									.filter(|r| r.name.to_lowercase().contains(&query))
-								{
-									if ui
-										.selectable_label(
-											false,
-											crate::role_names::galley(
-												ui,
-												&format!(
-													"{}: {}",
-													crate::i18n::translate(
-														"channel-permissions-targets-role"
-													),
-													role.name
-												),
-												egui::FontId::proportional(14.0),
-												Some(role.colors()),
-												ui.visuals().extreme_bg_color,
-												design::palette(ui).text,
-												ui.available_width(),
-											),
-										)
-										.clicked()
-									{
-										self.add(rows, (0, role.id));
-										ui.close();
-									}
-								}
-								// ponytail: suggestions use the loaded member window; add service search when broader discovery is needed.
-								for user in state
-									.members
-									.iter()
-									.filter(|m| m.guild == Some(guild))
-									.flat_map(|m| {
-										m.slots.iter().flatten().filter_map(|slot| match slot {
-											model::MemberSlot::Person(m) => Some(m),
-											_ => None,
-										})
-									})
-									.map(|m| &m.user)
-									.chain(state.user.iter())
-								{
-									if user.name.to_lowercase().contains(&query)
-										&& ui
-											.selectable_label(
-												false,
-												format!(
-													"{}: {}",
-													crate::i18n::translate(
-														"channel-permissions-targets-member"
-													),
-													user.name
-												),
-											)
-											.clicked()
-									{
-										self.add(rows, (1, user.id));
-										ui.close();
-									}
-								}
-							});
-						ui.separator();
-						let label = dialog::label(ui, "channel-permissions-targets-member-id");
-						ui.add(
-							egui::TextEdit::singleline(&mut self.member_id)
-								.align(egui::Align2::LEFT_CENTER)
-								.char_limit(20)
-								.desired_width(f32::INFINITY),
-						)
-						.labelled_by(label.id);
-						let id = self.member_id.parse::<u64>().ok().filter(|id| {
-							*id != 0
-								&& Id(*id) != guild
-								&& !roles.iter().any(|r| r.id == Id(*id))
-								&& !rows.iter().any(|o| o.id == Id(*id) && o.kind != 1)
-						});
-						if ui
-							.add_enabled(
-								id.is_some(),
-								egui::Button::new(crate::i18n::translate(
-									"channel-permissions-targets-add-member",
-								)),
-							)
-							.clicked()
-						{
-							self.add(rows, (1, Id(id.unwrap())));
-							self.member_id.clear();
-							ui.close();
-						}
-					});
+				self.advanced_picker(&button, state, channel, rows);
 			},
 		);
 		egui::ScrollArea::vertical()
 			.id_salt("overwrite-targets")
+			// The side column starts at zero height. Let short lists fit their
+			// contents instead of clipping all but the first two targets.
+			.min_scrolled_height(260.0)
 			.max_height(260.0)
 			.show(ui, |ui| {
 				for key in std::iter::once((0, guild)).chain(
@@ -218,7 +133,7 @@ impl PermissionsUi {
 						.map(|o| (o.kind, o.id))
 						.filter(|key| *key != (0, guild)),
 				) {
-					let label = target_name(state, guild, key);
+					let label = self.target_name(state, guild, key);
 					let role_colors = if key.0 == 0 {
 						state
 							.permissions
@@ -620,35 +535,6 @@ fn tri_state(ui: &mut egui::Ui, value: &mut i8, label: &str) {
 			*value = choice;
 		}
 	}
-}
-
-fn target_name(state: &State, guild: Id, key: (u8, Id)) -> String {
-	if key == (0, guild) {
-		return "@everyone".into();
-	}
-	if key.0 == 0 {
-		return state
-			.permissions
-			.guilds
-			.get(&guild)
-			.and_then(|g| g.roles.as_ref())
-			.and_then(|roles| roles.iter().find(|r| r.id == key.1))
-			.map_or_else(|| format!("Role {}", key.1), |r| r.name.clone());
-	}
-	let user: Option<&User> = state
-		.members
-		.iter()
-		.filter(|m| m.guild == Some(guild))
-		.flat_map(|m| {
-			m.slots.iter().flatten().filter_map(|slot| match slot {
-				model::MemberSlot::Person(m) => Some(m),
-				_ => None,
-			})
-		})
-		.map(|m| &m.user)
-		.chain(state.user.iter())
-		.find(|u| u.id == key.1);
-	user.map_or_else(|| format!("Member {}", key.1), |u| u.name.clone())
 }
 
 fn set_permission(rows: &mut Vec<p::Overwrite>, key: (u8, Id), bit: u128, value: i8) {
