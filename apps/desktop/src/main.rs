@@ -7492,6 +7492,9 @@ impl eframe::App for Desktop {
 			self.downloads.cancel();
 		}
 
+		if let Some(folder) = self.downloads.take_saved_folder() {
+			self.app_settings.remember_save_folder(folder);
+		}
 		let download_status = match self.downloads.poll() {
 			downloads::Status::Idle | downloads::Status::Choosing => String::new(),
 			downloads::Status::Downloading { total: 0, .. } => "Loading image…".into(),
@@ -7944,6 +7947,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
+					self.app_settings.current.save_folder.as_deref(),
 				) {
 				self.state.status = error;
 			}
@@ -7964,6 +7968,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
+					self.app_settings.current.save_folder.as_deref(),
 				) {
 				self.state.status = error;
 			}

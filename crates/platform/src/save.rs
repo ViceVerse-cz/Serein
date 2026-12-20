@@ -137,11 +137,16 @@ pub fn attachment_source_single(
 pub fn attachment_destination(
 	parent: Arc<winit::window::Window>,
 	filename: &str,
+	folder: Option<&str>,
 ) -> impl std::future::Future<Output = Option<PathBuf>> + Send + 'static {
 	let filename = safe_filename(filename);
 	let dialog = rfd::AsyncFileDialog::new()
 		.set_parent(parent.as_ref())
 		.set_title("Save attachment");
+	let dialog = match folder {
+		Some(folder) => dialog.set_directory(folder),
+		None => dialog,
+	};
 	// Windows hides known extensions in the name box and only restores them from a
 	// default extension, which rfd derives from the first filter.
 	#[cfg(target_os = "windows")]

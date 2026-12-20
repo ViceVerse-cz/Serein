@@ -92,6 +92,9 @@ pub const MAX_APP_PREFERENCES_BYTES: usize = 16384;
 #[serde(default)]
 pub struct AppPreferences {
 	pub window_geometry: Option<WindowGeometry>,
+	/// Folder of the last saved attachment, where the next save dialog opens. Linux only:
+	/// desktop portals start in the home folder unless the application names one.
+	pub save_folder: Option<String>,
 	/// `None` follows the operating-system locale; otherwise this is a bounded BCP 47 tag.
 	pub language: Option<String>,
 	pub notifications_enabled: bool,
@@ -210,6 +213,7 @@ impl Default for AppPreferences {
 	fn default() -> Self {
 		Self {
 			window_geometry: None,
+			save_folder: None,
 			language: None,
 			notifications_enabled: true,
 			auto_update: false,
@@ -316,7 +320,7 @@ impl AppPreferences {
 			// pauses Discord requests, without discarding every other preference.
 			&& self.network_bypass.proxy_url.len() <= model::network_bypass::MAX_URL_LEN
 			&& self.network_bypass.doh_url.len() <= model::network_bypass::MAX_URL_LEN
-			&& [&self.voice_input, &self.voice_output]
+			&& [&self.save_folder, &self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
 	}

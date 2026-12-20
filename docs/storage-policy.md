@@ -1,5 +1,13 @@
 # Local storage policy and audit
 
+## Last save folder (December 20, 2026)
+
+On Linux the device preferences keep the folder of the last completed attachment save, so the
+next save dialog opens there instead of in the home folder. It is one path of at most 1,024
+bytes in the existing preferences row: no file name, no history and no new file. Longer or
+non-UTF-8 paths are not remembered, and cancelled or failed saves do not change it. Inside a
+sandbox it is the path the desktop portal returned. Other platforms do not record it.
+
 ## Update check cache (December 13, 2026)
 
 `update-cache.json` in the application data directory replays the last successful update check across restarts: the successful check time, the last attempt time, the producing build version, the channel it was fetched for, the offered package (if any), and the at most three release-log entries shown in Settings. It is device state, not a credential, and survives logout like the device file.

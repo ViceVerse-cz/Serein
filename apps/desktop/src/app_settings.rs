@@ -61,10 +61,24 @@ impl Settings {
 		self.state.failed = !accepted;
 		accepted
 	}
+	/// Keeps the folder of the last saved attachment, unless the preferences could not be
+	/// stored with it.
+	pub fn remember_save_folder(&mut self, folder: String) {
+		if self.current.save_folder.as_ref() == Some(&folder) {
+			return;
+		}
+		let previous = self.current.save_folder.replace(folder);
+		if self.current.is_valid() {
+			self.state.dirty = true;
+		} else {
+			self.current.save_folder = previous;
+		}
+	}
 	/// Marks changed, valid device preferences for asynchronous persistence.
 	pub fn observe(&mut self, ui: &ui::MessagingUi) {
 		let value = AppPreferences {
 			window_geometry: self.current.window_geometry,
+			save_folder: self.current.save_folder.clone(),
 			language: ui.language.preference().map(str::to_owned),
 			notifications_enabled: ui.notifications_enabled,
 			auto_update: ui.updates.auto_update,
@@ -797,6 +811,26 @@ mod tests {
 		settings.observe(&ui);
 		assert_eq!(settings.current.graphics_api, model::GraphicsApi::Vulkan);
 		assert!(settings.state.dirty);
+	}
+
+	#[test]
+	fn save_folder_survives_ui_changes_and_never_blocks_other_preferences() {
+		let mut settings = Settings {
+			loaded: true,
+			..Default::default()
+		};
+		settings.remember_save_folder("/mnt/pictures".into());
+		assert!(settings.state.dirty);
+		let mut ui = ui::MessagingUi::default();
+		settings.apply(&mut ui);
+		ui.notifications_enabled = !ui.notifications_enabled;
+		settings.observe(&ui);
+		let saved = Some("/mnt/pictures");
+		assert_eq!(settings.current.save_folder.as_deref(), saved);
+
+		settings.remember_save_folder("x".repeat(1025));
+		assert_eq!(settings.current.save_folder.as_deref(), saved);
+		assert!(settings.current.is_valid());
 	}
 
 	#[test]
