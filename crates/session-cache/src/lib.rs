@@ -6,7 +6,7 @@ pub const MAX_MESSAGES: usize = 500;
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_MUTATIONS: usize = 1024;
 /// Most per-user nickname corrections retained for one in-flight page.
-pub const MAX_PENDING_NICKS: usize = 16;
+pub const MAX_PENDING_NICKS: usize = 64;
 
 fn keep_author_membership(message: &mut Message, roles: &[Id], nick: Option<&str>) {
 	if message.author_roles.is_empty() && !roles.is_empty() {
@@ -36,8 +36,6 @@ pub struct Timeline {
 	preserve_deleted_messages: bool,
 	/// Nicknames set while a page was loading, applied to that page's rows per user.
 	pending_nick: BTreeMap<Id, Option<String>>,
-	/// A correction overflowed the bounded map; the in-flight page must be rejected.
-	pending_nick_overflow: bool,
 }
 impl Timeline {
 	pub fn iter(&self) -> impl DoubleEndedIterator<Item = &Message> {
@@ -79,16 +77,18 @@ impl Timeline {
 			.filter(|n| !n.is_empty())
 			.map(|n| n.chars().take(128).collect::<String>());
 		if self.loading {
-			// The in-flight page may still carry the old nickname.
-			if !self.pending_nick.contains_key(&user)
-				&& self.pending_nick.len() >= MAX_PENDING_NICKS
-			{
-				// Bounded: remember the overflow so finish_page rejects this page for reload
-				// instead of silently accepting a stale nickname for this author.
-				self.pending_nick_overflow = true;
-			} else if !self.pending_nick_overflow {
-				self.pending_nick.insert(user, next_nick.clone());
+			// The in-flight page may still carry the old nickname. Bounded per page: when
+			// full, evict the oldest correction rather than rejecting the page (a rejection
+			// cascades into clearing every conversation window). The evicted author's
+			// loaded rows were already corrected above; only unseen page rows may be stale
+			// until the next refresh.
+			if !self.pending_nick.contains_key(&user) {
+				while self.pending_nick.len() >= MAX_PENDING_NICKS && !self.pending_nick.is_empty()
+				{
+					self.pending_nick.pop_first();
+				}
 			}
+			self.pending_nick.insert(user, next_nick.clone());
 		}
 		let mut any = false;
 		for message in self.messages.values_mut().flatten() {
@@ -238,7 +238,6 @@ impl Timeline {
 		self.patches.clear();
 		self.patch_bytes = 0;
 		self.pending_nick.clear();
-		self.pending_nick_overflow = false;
 	}
 	pub fn begin_append(&mut self) {
 		self.retain_older = false;
@@ -248,7 +247,6 @@ impl Timeline {
 		self.patches.clear();
 		self.patch_bytes = 0;
 		self.pending_nick.clear();
-		self.pending_nick_overflow = false;
 	}
 	pub fn cancel_page(&mut self) {
 		// Failure stops reconciliation, but preserves the window the user is reading.
@@ -258,7 +256,6 @@ impl Timeline {
 		self.patches.clear();
 		self.patch_bytes = 0;
 		self.pending_nick.clear();
-		self.pending_nick_overflow = false;
 	}
 	fn remember(&mut self, id: Id) -> Result<(), &'static str> {
 		if self.loading {
@@ -407,17 +404,6 @@ impl Timeline {
 		older: bool,
 	) -> Result<(), &'static str> {
 		self.retain_older = older;
-		if self.pending_nick_overflow {
-			// A correction could not be retained; accepting this page would show a stale
-			// nickname. Reject it so the caller reloads.
-			self.pending_nick.clear();
-			self.pending_nick_overflow = false;
-			self.loading = false;
-			self.changed.clear();
-			self.patches.clear();
-			self.patch_bytes = 0;
-			return Err("Nickname corrections exceeded bounds; reload required");
-		}
 		for (user, nick) in std::mem::take(&mut self.pending_nick) {
 			for item in items
 				.iter_mut()

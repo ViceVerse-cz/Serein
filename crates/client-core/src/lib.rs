@@ -936,6 +936,9 @@ pub struct State {
 	pub member_chunks: MemberChunks,
 	pub member_search: [member_search::View; 2],
 	pub member_search_nonce: u64,
+	/// Lowest member-search nonce that may reconcile a nickname block: lookups issued
+	/// before an unconfirmed write cannot clear it.
+	pub nickname_reconcile_after: u64,
 	pub direct_presences: Vec<MemberPresence>,
 	pub local_game_activity: Option<model::RichActivity>,
 	#[doc(hidden)]
@@ -1196,6 +1199,7 @@ impl Default for State {
 			member_chunks: MemberChunks::default(),
 			member_search: Default::default(),
 			member_search_nonce: 0,
+			nickname_reconcile_after: 0,
 			game_mentions: Default::default(),
 			direct_presences: vec![],
 			local_game_activity: Default::default(),
@@ -4626,6 +4630,17 @@ impl State {
 				&& !self.can_moderate_guild(guild)
 			{
 				let unconfirmed = self.server_admin.nickname_in_flight();
+				// Record a still-pending target before the sequence bump drops its response.
+				// (Cancelled writes are already recorded by `cancel_server_admin`.)
+				if self.server_admin.pending
+					&& let (
+						Some(pending_guild),
+						Some(model::server_admin::Action::SetNickname { user, .. }),
+					) = (self.server_admin.guild, &self.server_admin.action)
+				{
+					self.server_admin
+						.mark_nickname_uncertain(pending_guild, *user);
+				}
 				self.server_admin.reset();
 				if unconfirmed {
 					// The settings data stays cleared and access stays revoked, but the request

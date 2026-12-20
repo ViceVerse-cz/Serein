@@ -99,6 +99,7 @@ impl MemberNickname {
 			self.error = state.server_admin.error;
 			self.uncertain = state.server_admin.needs_refresh;
 			// The failure and its retry block are kept here, so release the shared state.
+			state.server_admin.consume_unconfirmed_nickname();
 			if !settings_open {
 				state.close_server_admin();
 			}

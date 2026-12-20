@@ -853,6 +853,8 @@ impl State {
 		}
 	}
 	pub(crate) fn refresh_own_server_member(&mut self, user: Id, guild: Id, nick: Option<&str>) {
+		// A fresh member observation reconciles any unconfirmed write for this member.
+		self.server_admin.reconcile_nickname(guild, user);
 		if let Some(list) = &mut self.members
 			&& list.guild == Some(guild)
 		{

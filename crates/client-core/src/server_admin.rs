@@ -107,15 +107,30 @@ impl View {
 			..Self::default()
 		};
 	}
-	/// A nickname change was sent and has not been answered yet, or was submitted and then
-	/// cancelled: in both cases the editor must see an unconfirmed result, not a success.
+	/// A nickname change was sent and has not been answered yet, was submitted and then
+	/// cancelled, or was reported unconfirmed and not yet consumed: in all cases the editor
+	/// must see an unconfirmed result, not a success.
 	pub(crate) fn nickname_in_flight(&self) -> bool {
 		self.cancelled_nickname
+			|| self.unconfirmed_nickname
 			|| self.pending && matches!(self.action, Some(Action::SetNickname { .. }))
 	}
 	/// Record an unconfirmed nickname write. Returns false when the bounded set is full and
 	/// the member is not already tracked; callers must then refuse further writes.
 	pub(crate) fn mark_nickname_uncertain(&mut self, guild: Id, user: Id) -> bool {
+		// Only lookups issued from now on may reconcile this write (see `searched_members`).
+		self.nickname_reconcile_after = self.member_search_nonce;
+		// Retire any author lookup issued before this write: its result may predate the
+		// save and must not reconcile the block. The next visibility pass reissues it.
+		for view in &mut self.member_search {
+			if view
+				.request
+				.as_ref()
+				.is_some_and(|request| request.guild == guild && !view.finished)
+			{
+				view.request = None;
+			}
+		}
 		if self.nickname_uncertain.contains(&(guild, user)) {
 			return true;
 		}
@@ -133,6 +148,13 @@ impl View {
 	/// Clear one member after a fresh read reconciled their nickname.
 	pub(crate) fn reconcile_nickname(&mut self, guild: Id, user: Id) {
 		self.nickname_uncertain.remove(&(guild, user));
+	}
+	/// Mark the editor-consumed unconfirmed result as handled, so later resets do not
+	/// resurrect its error. The per-member block in `nickname_uncertain` is separate and
+	/// stays until a fresh read for that member.
+	pub(crate) fn consume_unconfirmed_nickname(&mut self) {
+		self.unconfirmed_nickname = false;
+		self.cancelled_nickname = false;
 	}
 	/// Leave a failed, unconfirmed nickname result behind after the settings data is cleared.
 	pub(crate) fn preserve_cancelled_nickname(&mut self) {
