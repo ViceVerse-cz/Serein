@@ -20,7 +20,9 @@ a supporting host; older hosts reject an unsupported manifest even when its
 Use `Output` for panels, draft proposals, storage and appearance. Use `AppOutput`
 when returning a `HostEffect`. Its `output` field contains the original `Output`,
 and its `effects` field contains the app proposal. For an `AppInvocation`, panel
-values and saved storage are under `input.invocation`.
+values and saved storage are under `input.invocation`. To start
+[web requests](#web-requests-preview), wrap any of these in `NetworkOutput<O>`,
+whose `output` field holds the wrapped result and `fetches` the requests.
 
 This complete handler proposes opening General settings. Declare a `panel`
 action named `open-settings` and the `navigation` capability in its manifest.
@@ -80,6 +82,7 @@ The Rust paths below are relative to `AppOutput`. When using the original
 | `preserve_deleted_messages` / `output.preserve_deleted_messages` | Boolean, default `false`; `deleted_messages` is required for `true`. | Only an `activation` action may enable host retention of already-loaded deleted messages. |
 | `image_sharing` / `output.image_sharing` | Boolean, default `false`; `image_sharing` is required for `true`. | Legacy compatibility field, validated only for an `activation` action with the grant. It no longer changes host behavior: emoji/sticker image fallback is built in. |
 | `effects` / `effects` | Array containing at most one `HostEffect`; its capability is checked separately. | The native result describes the action. It runs only after its **Apply** button is clicked and current access is rechecked. |
+| `fetches` / `NetworkOutput.fetches` | Array of at most 4 `FetchRequest` values with unique `request_id`s; `network` grant and a URL whose host is in `network_hosts`. | Preview. Only `panel`, `composer` and `message` results, and not a result that is itself delivering a response. The requests start at once; each response re-runs the action. The rest of the same result displays as usual, unless the input and the storage this result saves would leave no room for an error answer: then the whole result is discarded, nothing is saved or started, and the plugin stays enabled. See [Web requests](#web-requests-preview). |
 | `background_effects` / `BackgroundEffectsOutput.background_effects` | Array containing at most one `HostEffect::AppAction`; `background_effects` grant plus the action's own capability. | Only `message_event` and `app_event` results. The action must be `set_server_notifications`, `set_channel_mute`, `set_channel_notifications`, `set_guild_hide_muted` or `set_conversation_muted`; the host applies it on the next frame without an Apply button, rechecks the grant and current access, and drops it if the account or conversation changed. A change that leaves the known setting as it is (including muting an already muted channel or conversation) is skipped, so restating a setting on every event sends no request. At most 16 changes wait at once; more are dropped. A rejected or dropped change is reported in the extension status line. |
 
 `single_open_folder` (Preview) closes the other expanded server folders when toggling
@@ -140,6 +143,7 @@ own button runs another handler; it is different from the host's Apply button.
 | `appearance` | Leave this plugin's current overlay unchanged. | `{}` removes this plugin's overrides, exposing the underlying theme and other overlays. |
 | `panel` | Omitted means `[]`; `null` is invalid. | `[]` supplies no panel elements; it is not a command to close a foreground result. |
 | `effects` | Omitted means `[]`; `null` is invalid. | `[]` makes no app proposal. |
+| `fetches` | Omitted means `[]`; `null` is invalid. | `[]` starts no web request. |
 | Activation booleans | Omitted means `false`; `null` is invalid. | `false` does not enable the feature in an activation result. These are not runtime toggle commands for other surfaces. |
 | `start_screen` | Omitted leaves this plugin's start screen unchanged; `null` clears it. | `{}` sets a screen without images or text: only the progress bar and **Use a different account** remain. |
 
@@ -1157,6 +1161,152 @@ text to that action as `HookInvocation` with `hook: "draft"`. Return
 Empty text clears the status. The hook cannot modify the draft, open a result
 dialog or trigger other host actions. Results for an old draft, channel or
 account are discarded.
+
+### Web requests (Preview)
+
+**Preview SDK — PR #1440, not yet released; older hosts reject the capability and
+`network_hosts`.**
+
+Grant `network` and list every host the plugin may reach in the manifest's
+`network_hosts`: exact lowercase DNS names such as `"api.example.com"`, at most
+8, no addresses, ports, wildcards or Discord domains (`discord.com`,
+`discordapp.com`, `discordapp.net`, `discord.gg`, `discord.media`, `discord.co`,
+`discord.dev`, `discord.gift`, `discord.new`, `discordcdn.com`, `discordsays.com`,
+`discordstatus.com`, `discord-activities.com`, `dis.gd` and their subdomains).
+The consent and details dialogs show the list. A manifest with `network` and no
+hosts, hosts without `network`, or `network` without a `panel`, `composer` or
+`message` action is invalid. In Rust authoring tools, `NetworkManifest` wraps `Manifest` with this
+field, so existing `Manifest` literals stay unchanged.
+
+```json
+{
+  "api_version": 1,
+  "id": "translate-draft",
+  "name": "Translate draft",
+  "version": "1.0.0",
+  "author": "Example",
+  "license": "MIT",
+  "source": "https://example.org/translate-draft",
+  "kind": "plugin",
+  "capabilities": ["composer", "network"],
+  "actions": [{ "id": "translate", "label": "Translate", "surface": "composer" }],
+  "network_hosts": ["api.example.com"]
+}
+```
+
+A `panel`, `composer` or `message` action returns `NetworkOutput` with up to 4
+`fetches`. Each `FetchRequest` has a `request_id` (1-64 bytes, unique in the
+result, not blank), `method` (`GET` or `POST`), an `https://` `url` of at most
+4,096 bytes on the default port without a user part or fragment, optional
+`headers` (at most 16; names of letters, digits, `-` and `_` up to 64 bytes,
+unique regardless of case; printable ASCII values up to 4 KiB without leading or
+trailing spaces) and an optional `body` (`POST` only, up to 64 KiB).
+`FetchRequest::get`, `FetchRequest::post_json` and `FetchRequest::header` build
+requests; `header` replaces a header of the same name. `Host`, `Cookie`, `Origin`, `Referer`,
+`Accept-Encoding`, framing, `Sec-*` and `Proxy-*` headers are refused. Events,
+ticks, hooks and context-menu actions cannot make requests.
+
+```json
+{
+  "fetches": [
+    {
+      "request_id": "translate",
+      "method": "POST",
+      "url": "https://api.example.com/v1/translate",
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"text\":\"color\",\"to\":\"en-GB\"}"
+    }
+  ]
+}
+```
+
+A result that only starts requests opens no result window; add a panel, such
+as "Translating…", if the user should see one. The host resolves the name,
+refuses private or local addresses, sends the request without cookies, proxy,
+compression or Discord credentials and follows at most 4 redirects (`301`,
+`302`, `303`, `307`, `308`), each checked against `network_hosts` again; other
+`3xx` responses, such as `304`, arrive as ordinary responses. The
+plugin's own headers go only to the host the request named and never return
+after a redirect leaves it; a request body never follows a redirect to another
+host.
+
+Within about 20 seconds the host runs the **same action again** with the
+original input plus `fetch_result`. Only `storage` is read again, so it holds
+the latest saved value: with several requests, an earlier response's run may
+already have changed it, so tell responses apart by `request_id`. App data stays
+as the first run received it: `messaging_settings`, `guild_folders` or `queries`
+left out of the first run to make room for storage stay out, and the second run
+may leave out more of them for the same reason.
+That run returns the final result, for
+example a `replacement` that still waits for **Apply to Draft**; it cannot start
+more requests. `fetch_result` carries either `status` (100-599), `body` (UTF-8
+text, at most 192 KiB, omitted when empty) and `content_type` (omitted when
+absent, longer than 256 bytes or containing control characters), or an `error`:
+
+| `error` | Meaning |
+| --- | --- |
+| `unavailable` | The name lookup failed (as it does for a name that does not exist), the connection or exchange failed, or the status was outside 100-599. Always the result in the offline `--demo` app, which makes no requests. |
+| `timed_out` | No complete response within 20 seconds. |
+| `too_large` | The response exceeded 192 KiB, or did not fit the 256 KiB invocation beside the original input and freshly loaded storage. If the input and storage alone no longer fit, for example because the run delivering an earlier response saved more before this one arrived, the action does not run again at all. |
+| `not_text` | The response was compressed or not UTF-8. |
+| `blocked` | An undeclared or non-public destination, a lookup that succeeded but returned no addresses or more than 16, an invalid redirect, a `307`/`308` `POST` redirect to another host, or more than 4 redirects. |
+| `cancelled` | 8 requests, or 4 of this plugin's, were already running or waiting. When 16 such answers already wait for delivery, further requests get no result. |
+
+```json
+{ "request_id": "translate", "status": 200, "content_type": "application/json", "body": "{\"text\":\"colour\"}" }
+```
+
+```json
+{ "request_id": "translate", "error": "timed_out" }
+```
+
+Every request gets exactly one result unless, before it is delivered, the plugin
+is disabled, replaced or removed, the account or the user's access changes, the
+conversation or draft the action ran on changes, the chosen message is deleted (in
+any channel; an edit does not count), the
+user leaves the settings page that asked, or 16 immediate `cancelled` answers are
+already waiting. Then the result is discarded and the action does not run; a result
+window or settings page that was waiting says so. The second run also needs the
+original input plus freshly loaded storage to fit in 256 KiB beside the result.
+When the first run's input and saved storage would leave no room for even an error
+answer, its whole result is discarded: nothing is shown or saved and no request
+starts. The plugin stays enabled.
+
+```rust
+use serein_extension_sdk::{FetchRequest, NetworkInvocation, NetworkOutput, Output, serde_json};
+
+fn handle(input: NetworkInvocation) -> NetworkOutput {
+    let draft = input.invocation.composer.clone().unwrap_or_default();
+    match &input.fetch_result {
+        // First run: ask the service and keep the draft unchanged for now.
+        None => NetworkOutput {
+            fetches: vec![FetchRequest::post_json(
+                "translate",
+                "https://api.example.com/v1/translate",
+                serde_json::json!({ "text": draft, "to": "en-GB" }).to_string(),
+            )],
+            ..Default::default()
+        },
+        // Second run: propose the answer, or leave the draft alone on failure.
+        Some(result) => NetworkOutput {
+            output: Output {
+                replacement: result
+                    .json::<serde_json::Value>()
+                    .and_then(|answer| answer["text"].as_str().map(str::to_owned)),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    }
+}
+
+serein_extension_sdk::export!(handle);
+```
+
+Only the plugin decides what it sends: a draft or message it was granted can
+leave the device in a request, which is why `network` is a separate consent.
+An API key the plugin needs can be added with `FetchRequest::header`; if it is
+kept in `storage`, it is unencrypted local data.
 
 ## Panels and storage
 
