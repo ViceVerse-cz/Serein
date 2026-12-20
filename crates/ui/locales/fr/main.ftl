@@ -1819,9 +1819,21 @@ date-month-long =
         [11] novembre
        *[12] décembre
     }
-date-full-month-first = { $weekday } { $day } { $month } { $year } à { $time }
-date-full-day-first = { $weekday } { $day } { $month } { $year } à { $time }
-date-full-year-first = { $weekday } { $day } { $month } { $year } à { $time }
+date-full-month-first =
+    { $weekday } { $count ->
+        [1] 1er
+       *[other] { $day }
+    } { $month } { $year } à { $time }
+date-full-day-first =
+    { $weekday } { $count ->
+        [1] 1er
+       *[other] { $day }
+    } { $month } { $year } à { $time }
+date-full-year-first =
+    { $weekday } { $count ->
+        [1] 1er
+       *[other] { $day }
+    } { $month } { $year } à { $time }
 
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link

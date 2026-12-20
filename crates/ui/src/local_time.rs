@@ -294,8 +294,10 @@ fn format_full(at: time::OffsetDateTime, twelve: bool, order: DateOrder) -> Stri
 		DateOrder::YearMonthDay | DateOrder::YearMonthDayDashes => "date-full-year-first",
 		DateOrder::DayMonthYear | DateOrder::DayMonthYearDots => "date-full-day-first",
 	};
-	let text = crate::i18n::translate_args(
+	// `$count` is the day, so a catalog can choose an ordinal such as the French "1er".
+	let text = crate::i18n::translate_count(
 		key,
+		usize::from(date.day()),
 		&[
 			("weekday", &weekday),
 			("month", &month),
