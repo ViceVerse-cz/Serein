@@ -308,6 +308,43 @@ pub fn is_hover_animated_key(key: &str) -> bool {
 	false
 }
 
+/// Whether `key` names a user or server avatar picture that does not move.
+fn is_still_avatar_key(key: &str) -> bool {
+	let avatar = key.starts_with("member-avatar-")
+		|| key
+			.split_once('-')
+			.is_some_and(|(id, _)| id.parse::<model::Id>().is_ok());
+	avatar
+		&& key
+			.rsplit_once('-')
+			.is_some_and(|(_, hash)| !hash.starts_with("a_"))
+}
+
+/// Edge of the sharper avatar picture worth loading for `physical` drawn pixels, in the power of
+/// two sizes Discord serves. `None` while the usual 128 px picture already covers them.
+fn sharp_edge(physical: f32) -> Option<u32> {
+	let edge = (physical.ceil() as u32)
+		.min(EMBED_EDGE)
+		.next_power_of_two()
+		.clamp(16, EMBED_EDGE);
+	(edge as usize > SOURCE_EDGE).then_some(edge)
+}
+
+fn sharp_key(key: &str, edge: u32) -> String {
+	format!("sharp-avatar-{edge}-{key}")
+}
+
+/// The edge and plain avatar key inside the key of a sharper avatar picture.
+pub fn sharp_avatar_parts(key: &str) -> Option<(u32, &str)> {
+	let (edge, avatar) = key.strip_prefix("sharp-avatar-")?.split_once('-')?;
+	let size: u32 = edge.parse().ok()?;
+	(size.to_string() == edge
+		&& size.is_power_of_two()
+		&& (16..=EMBED_EDGE).contains(&size)
+		&& is_still_avatar_key(avatar))
+	.then_some((size, avatar))
+}
+
 impl Avatars {
 	/// Expand playback to a hovered row or an open profile, still gated by settings and focus.
 	pub fn with_avatar_animation<R>(
@@ -808,7 +845,11 @@ impl Avatars {
 	}
 	fn remember_source(&mut self, key: &str, image: &ColorImage) {
 		let edge = image.resolution()[0].max(image.resolution()[1]);
-		if key.starts_with("emoji-") || edge == 0 || edge > SOURCE_EDGE {
+		// A sharper avatar keeps its source too, so `coverage` can still shrink it for small views.
+		if key.starts_with("emoji-")
+			|| edge == 0
+			|| (edge > SOURCE_EDGE && sharp_avatar_parts(key).is_none())
+		{
 			return;
 		}
 		let bytes = image.pixels().len() * 4;
@@ -982,6 +1023,8 @@ impl Avatars {
 			EMBED_EDGE as usize
 		} else if key.starts_with("emoji-unicode-") {
 			256
+		} else if let Some((edge, _)) = sharp_avatar_parts(&key) {
+			edge as usize
 		} else {
 			128
 		};
@@ -1702,7 +1745,7 @@ impl Avatars {
 			let rect = ui
 				.layout()
 				.align_size_within_rect(egui::Vec2::splat(size), response.rect);
-			if !self.paint(ui, &key, rect, (size * 0.5) as u8) {
+			if !self.paint_avatar(ui, &key, rect, (size * 0.5) as u8, demo) {
 				if !self.paint_loading(ui, &key, demo, rect, size * 0.5) {
 					crate::design::paint_avatar(ui, &profile.user.name, size, response.rect);
 				}
@@ -1756,6 +1799,30 @@ impl Avatars {
 	}
 	fn paint(&mut self, ui: &mut egui::Ui, key: &str, rect: egui::Rect, radius: u8) -> bool {
 		self.paint_fitted(ui, key, rect, radius, false)
+	}
+	/// Paints an avatar. One drawn larger than its 128 px picture, such as on a profile card,
+	/// asks for a sharper one, and the usual picture stays up until that arrives. Animated
+	/// avatars keep the usual picture so their frames stay within the frame budget.
+	fn paint_avatar(
+		&mut self,
+		ui: &mut egui::Ui,
+		key: &str,
+		rect: egui::Rect,
+		radius: u8,
+		demo: bool,
+	) -> bool {
+		if !demo
+			&& is_still_avatar_key(key)
+			&& let Some(edge) =
+				sharp_edge(rect.width().max(rect.height()) * ui.ctx().pixels_per_point())
+		{
+			let sharp = sharp_key(key, edge);
+			if self.paint(ui, &sharp, rect, radius) {
+				return true;
+			}
+			self.request_viewport(sharp);
+		}
+		self.paint(ui, key, rect, radius)
 	}
 	/// Paints a decoded ThumbHash placeholder into `rect`; decoding happens once per hash.
 	fn paint_placeholder(
@@ -2268,7 +2335,7 @@ impl Avatars {
 				self.accept(ui.ctx(), key.to_string(), Some(image));
 			}
 			self.touch_viewport_pending(&key);
-			if !self.paint(ui, &key, rect, (size * 0.5) as u8) {
+			if !self.paint_avatar(ui, &key, rect, (size * 0.5) as u8, demo) {
 				// Initials stand in only once the picture (custom or default) failed or stalled.
 				if !self.paint_loading(ui, &key, demo, rect, size * 0.5) {
 					crate::design::paint_avatar(ui, &user.name, size, rect);
@@ -3047,6 +3114,48 @@ mod tests {
 			requested(&user("a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), 80.0, 2.0),
 			None
 		);
+	}
+
+	#[test]
+	fn sharp_avatar_loads_within_its_edge_and_is_requested_once() {
+		let ctx = egui::Context::default();
+		ctx.set_pixels_per_point(2.0);
+		let mut images = Avatars::default();
+		let user = User {
+			id: model::Id(1),
+			name: "Synthetic Person".into(),
+			avatar: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+			webhook: false,
+			kind: Default::default(),
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		};
+		let key = user.avatar_key();
+		let sharp = sharp_key(&key, 256);
+		let draw = |images: &mut Avatars| {
+			ctx.run_ui(Default::default(), |ui| {
+				images.show(ui, &user, 80.0, false);
+			})
+			.drop_without_applying_deltas();
+			images.take_requests()
+		};
+		// Neither picture has loaded yet: both are requested, and only once.
+		let mut first = draw(&mut images);
+		first.sort();
+		assert_eq!(first, [key.clone(), sharp.clone()]);
+		assert!(draw(&mut images).is_empty());
+		let image = |edge| Some(ColorImage::filled([edge, edge], egui::Color32::WHITE));
+		images.accept(&ctx, key, image(128));
+		// An answer larger than the edge asked for is refused.
+		images.accept(&ctx, sharp.clone(), image(257));
+		assert!(!images.textures.contains_key(&sharp));
+		images.accept(&ctx, sharp.clone(), image(256));
+		assert!(images.textures.contains_key(&sharp));
+		// Its source is kept, so small views can still shrink it from the sharper picture.
+		assert!(images.sources.contains_key(&sharp));
+		assert!(draw(&mut images).is_empty());
 	}
 
 	#[test]
