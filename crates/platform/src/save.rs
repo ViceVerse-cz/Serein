@@ -143,7 +143,8 @@ pub fn attachment_destination(
 	let dialog = rfd::AsyncFileDialog::new()
 		.set_parent(parent.as_ref())
 		.set_title("Save attachment");
-	let dialog = match folder {
+	// Windows and macOS reopen the last used folder themselves.
+	let dialog = match folder.filter(|_| cfg!(target_os = "linux")) {
 		Some(folder) => dialog.set_directory(folder),
 		None => dialog,
 	};

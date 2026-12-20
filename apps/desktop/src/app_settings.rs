@@ -48,6 +48,10 @@ impl Settings {
 		if !self.state.dirty || self.state.saving {
 			return false;
 		}
+		if !self.current.is_valid() {
+			// Window geometry changes without `observe`; the remembered folder gives way to it too.
+			self.current.save_folder = None;
+		}
 		let accepted = cache.is_some_and(|cache| {
 			cache.queue(
 				generation,
@@ -850,6 +854,12 @@ mod tests {
 		assert_eq!(settings.current.grouped_plugins, crowded.grouped_plugins);
 		assert!(settings.current.save_folder.is_none());
 		assert!(!settings.state.failed);
+
+		// Window geometry can fill the row without passing `observe`.
+		settings.current = crowded;
+		settings.save(None, 0);
+		assert!(settings.current.save_folder.is_none());
+		assert!(settings.current.is_valid());
 	}
 
 	#[test]
