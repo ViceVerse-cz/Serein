@@ -3841,7 +3841,7 @@ impl Desktop {
 		self.messaging.discord_activity_sharing_busy = false;
 		self.messaging.discord_activity_sharing_retry = false;
 		let sharing_request = self.messaging.discord_activity_sharing_request.take();
-		let mut own_activity = None;
+		let mut own_activities = Vec::new();
 		self.messaging.game_activity_status = self.game_activity.status();
 		if let Some(connection) = &self.connection {
 			let custom_changed = self.extensions.take_rich_presence_change();
@@ -3882,9 +3882,9 @@ impl Desktop {
 			if self.game_activity.enabled && self.state.gateway_connected {
 				match &*connection.game_activity.borrow() {
 					Ok(game) => {
-						self.messaging.own_game = game.as_ref().map(model::RichActivity::summary);
-						own_activity = game.clone();
-						if game.is_some() && !self.game_activity.needs_attention() {
+						self.messaging.own_game = game.first().map(model::RichActivity::summary);
+						own_activities.clone_from(game);
+						if !game.is_empty() && !self.game_activity.needs_attention() {
 							use discord_gateway::ActivityObservation as Observation;
 							self.messaging.game_activity_status = match *connection
 								.activity_observation
@@ -3950,17 +3950,15 @@ impl Desktop {
 			.as_millis()
 			.min(u128::from(u64::MAX)) as u64;
 		self.registered_games.record(&mut self.messaging, now_ms);
-		// Keep the existing game preview; Spotify fills the activity card while no game is active.
-		if own_activity.is_none() && self.state.gateway_connected {
-			own_activity = self.connection.as_ref().and_then(|connection| {
-				connection
-					.spotify_activity
-					.borrow()
-					.as_ref()
-					.map(|activity| activity.display())
-			});
+		// Match the gateway: a local listening source takes priority over linked playback.
+		if self.state.gateway_connected
+			&& !own_activities.iter().any(|row| row.kind == 2)
+			&& let Some(connection) = &self.connection
+			&& let Some(track) = connection.spotify_activity.borrow().as_ref()
+		{
+			own_activities.push(track.display());
 		}
-		let changed = self.state.set_local_game_activity(own_activity);
+		let changed = self.state.set_local_activities(own_activities);
 		if changed
 			|| previous_sharing
 				!= (
