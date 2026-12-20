@@ -848,6 +848,21 @@ impl Ready {
 						Patch::Null => g.banner = None,
 						Patch::Absent => {}
 					}
+					match properties.premium_tier {
+						Patch::Value(tier) => g.premium_tier = Some(tier),
+						Patch::Null => g.premium_tier = None,
+						Patch::Absent => {}
+					}
+					match properties.premium_subscription_count {
+						Patch::Value(count) => g.premium_subscription_count = Some(count),
+						Patch::Null => g.premium_subscription_count = None,
+						Patch::Absent => {}
+					}
+					match properties.premium_progress_bar_enabled {
+						Patch::Value(enabled) => g.premium_progress_bar_enabled = Some(enabled),
+						Patch::Null => g.premium_progress_bar_enabled = None,
+						Patch::Absent => {}
+					}
 				}
 				let everyone = g
 					.roles
@@ -2292,10 +2307,13 @@ mod member_tests {
 
 	#[test]
 	fn avatars_recipients_and_permission_scoped_list_ids() {
-		let mut nested: Ready = decode(br#"{"user":{"id":"1","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg","guilds":[{"id":"2","properties":{"name":"Nested","icon":"0123456789abcdef0123456789abcdef"}},{"id":"3","name":"Flat fallback","icon":"0123456789abcdef0123456789abcdef","properties":{"icon":null}}]}"#).unwrap();
+		let mut nested: Ready = decode(br#"{"user":{"id":"1","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg","guilds":[{"id":"2","properties":{"name":"Nested","icon":"0123456789abcdef0123456789abcdef","premium_tier":3,"premium_subscription_count":18,"premium_progress_bar_enabled":true}},{"id":"3","name":"Flat fallback","icon":"0123456789abcdef0123456789abcdef","properties":{"icon":null}}]}"#).unwrap();
 		let (nested_guilds, _) = nested.navigation().unwrap();
 		assert_eq!(nested_guilds[0].name, "Nested");
 		assert!(nested_guilds[0].icon_key().is_some());
+		assert_eq!(nested_guilds[0].premium_tier, Some(3));
+		assert_eq!(nested_guilds[0].premium_subscription_count, Some(18));
+		assert_eq!(nested_guilds[0].premium_progress_bar_enabled, Some(true));
 		assert_eq!(nested_guilds[1].name, "Flat fallback");
 		assert!(nested_guilds[1].icon.is_none());
 		let patch = decode::<GuildPatchDto>(br#"{"id":"2","icon":null}"#)

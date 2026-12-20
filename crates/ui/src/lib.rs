@@ -3067,9 +3067,11 @@ impl MessagingUi {
 						"boost-goal-count",
 						&[("boosts", &boosts.to_string()), ("goal", &goal.to_string())],
 					);
+					// Display only until the Server Boosts screen lands (#1556):
+					// Sense::hover so it never promises navigation it cannot do.
 					let (rect, response) = ui.allocate_exact_size(
 						egui::vec2(ui.available_width(), 26.0),
-						egui::Sense::click(),
+						egui::Sense::hover(),
 					);
 					let painter = ui.painter();
 					let radius = 13.0;
@@ -3090,26 +3092,50 @@ impl MessagingUi {
 						painter.rect_filled(fill, radius - 2.0, pink.gamma_multiply(0.35));
 					}
 					let label = if done {
-						format!(
-							"{} {}",
-							crate::i18n::translate("boost-goal-complete"),
-							"\u{1f389}"
-						)
+						crate::i18n::translate("boost-goal-complete")
 					} else {
 						crate::i18n::translate("boost-goal")
 					};
-					painter.text(
-						egui::pos2(rect.left() + 8.0, rect.center().y),
-						egui::Align2::LEFT_CENTER,
-						&label,
-						egui::FontId::proportional(12.0),
+					let font = egui::FontId::proportional(12.0);
+					let count_galley =
+						painter.layout_no_wrap(count.clone(), font.clone(), colors.text);
+					let chevron_w = 18.0;
+					let count_left = rect.right() - chevron_w - count_galley.size().x - 4.0;
+					let label_max = (count_left - rect.left() - 16.0).max(0.0);
+					let label_galley =
+						painter.layout_no_wrap(label.clone(), font.clone(), colors.text);
+					let shown_label = if label_galley.size().x > label_max {
+						// Reserve/measure: clip the label to the space left beside the
+						// count instead of painting over it at narrow widths.
+						let mut shown = String::new();
+						for ch in label.chars() {
+							let candidate = format!("{shown}{ch}");
+							let w = painter
+								.layout_no_wrap(candidate.clone(), font.clone(), colors.text)
+								.size()
+								.x;
+							if w > label_max {
+								break;
+							}
+							shown = candidate;
+						}
+						format!("{shown}…")
+					} else {
+						label.clone()
+					};
+					let label_galley =
+						painter.layout_no_wrap(shown_label, font.clone(), colors.text);
+					painter.galley(
+						egui::pos2(
+							rect.left() + 8.0,
+							rect.center().y - label_galley.size().y / 2.0,
+						),
+						label_galley,
 						colors.text,
 					);
-					painter.text(
-						egui::pos2(rect.right() - 22.0, rect.center().y),
-						egui::Align2::RIGHT_CENTER,
-						&count,
-						egui::FontId::proportional(12.0),
+					painter.galley(
+						egui::pos2(count_left, rect.center().y - count_galley.size().y / 2.0),
+						count_galley,
 						colors.text,
 					);
 					icons::paint(
@@ -3121,16 +3147,14 @@ impl MessagingUi {
 						),
 						colors.text,
 					);
+					let accessible = format!("{label}, {count}");
 					response.widget_info(|| {
 						egui::WidgetInfo::labeled(
-							egui::Role::Button,
+							egui::Role::Label,
 							ui.is_enabled(),
-							crate::i18n::translate("boost-goal"),
+							accessible.clone(),
 						)
 					});
-					response.on_hover_cursor(egui::CursorIcon::PointingHand);
-					// Clicking opens Discord's own Server Boosts screen: Serein has no
-					// boost-allocation writes (umbrella issue #1556, display screen later).
 					ui.add_space(8.0);
 				}
 				if let Some(guild) = self.guild

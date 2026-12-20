@@ -403,9 +403,9 @@ pub fn demo_state() -> State {
 				icon: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
 				id: Id(10),
 				name: "Synthetic workspace".into(),
-				premium_tier: None,
-				premium_subscription_count: None,
-				premium_progress_bar_enabled: None,
+				premium_tier: Some(1),
+				premium_subscription_count: Some(7),
+				premium_progress_bar_enabled: Some(true),
 			}],
 			channels: vec![
 				Channel {
