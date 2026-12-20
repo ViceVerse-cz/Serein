@@ -4869,6 +4869,48 @@ mod tests {
 				assert_eq!(result.err(), Some(Failure::Protocol));
 			}
 		}
+		// A normal-user session reads the starter through history, never the single-message
+		// route, and a neighboring message must not stand in for a missing starter.
+		for (message_id, accepted) in [("70", true), ("71", false)] {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_THREAD_STARTER_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let body = format!(
+				r#"[{{"id":"{message_id}","channel_id":"20","author":{{"id":"9","username":"Synthetic"}},"content":"Starter text"}}]"#
+			);
+			let server = tokio::spawn(async move {
+				serve(&listener, "/channels/20/messages?limit=1&around=70", &body).await;
+			});
+			let event = tokio::time::timeout(
+				Duration::from_secs(10),
+				api.execute(Command::ThreadStarter {
+					thread: Id(70),
+					parent: Id(20),
+					request: 7,
+				}),
+			)
+			.await
+			.unwrap();
+			server.await.unwrap();
+			let Event::ThreadStarter {
+				thread,
+				request,
+				result,
+			} = event
+			else {
+				panic!("ThreadStarter")
+			};
+			assert_eq!((thread, request), (Id(70), 7));
+			if accepted {
+				let starter = result.expect("the exact starter answers");
+				assert_eq!((starter.id, starter.channel), (Id(70), Id(20)));
+			} else {
+				assert_eq!(result.err(), Some(Failure::Protocol));
+			}
+		}
 	}
 }
 
