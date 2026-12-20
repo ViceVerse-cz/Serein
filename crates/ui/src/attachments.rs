@@ -716,6 +716,40 @@ pub(crate) fn show_subset(
 		}
 	}
 }
+
+pub(crate) const EMOJI_DISPLAY_EDGE: f32 = 48.0;
+pub(crate) const STICKER_DISPLAY_EDGE: f32 = 160.0;
+
+/// A single embeddable share can use Discord's media proxy directly. Keep
+/// APNG conversion, Lottie previews and multi-image galleries on the upload path.
+pub(crate) fn compact_artwork_link(draft: &str) -> Option<String> {
+	let draft = draft.trim();
+	let (asset, name, bytes) = model::ImageShare::markdown_prefix(draft)?;
+	if bytes != draft.len() {
+		return None;
+	}
+	let url = match asset {
+		model::ImageShare::Emoji { .. } => asset.url()?,
+		// Only new drafts identify static PNGs. The upload worker inspects
+		// unmarked PNGs for animation before deciding whether to convert to GIF.
+		model::ImageShare::Sticker { id, format_type: 1 }
+			if draft.ends_with("?animated=false)") =>
+		{
+			format!("https://media.discordapp.net/stickers/{id}.png?size={STICKER_DISPLAY_EDGE}")
+		}
+		model::ImageShare::Sticker { id, format_type: 4 } => {
+			format!("https://media.discordapp.net/stickers/{id}.gif?size={STICKER_DISPLAY_EDGE}")
+		}
+		_ => return None,
+	};
+	let query = url::form_urlencoded::Serializer::new(String::new())
+		.append_pair("lossless", "true")
+		.append_pair("name", &name)
+		.finish();
+	let (label, _) = draft.rsplit_once("](")?;
+	Some(format!("{label}]({url}&{query})"))
+}
+
 // Shared with height estimation so compact artwork does not leave a gallery-sized gap.
 pub(crate) fn artwork_edge(filename: &str) -> Option<f32> {
 	let (stem, extension) = filename.rsplit_once('.')?;
@@ -723,9 +757,9 @@ pub(crate) fn artwork_edge(filename: &str) -> Option<f32> {
 		return None;
 	}
 	let (id, edge) = if let Some(id) = stem.strip_prefix("emoji-") {
-		(id, 48.0_f32)
+		(id, EMOJI_DISPLAY_EDGE)
 	} else {
-		(stem.strip_prefix("sticker-")?, 160.0_f32)
+		(stem.strip_prefix("sticker-")?, STICKER_DISPLAY_EDGE)
 	};
 	(!id.is_empty()
 		&& id.bytes().all(|b| b.is_ascii_digit())
@@ -842,12 +876,17 @@ fn media_menu(
 	demo: bool,
 ) -> Option<bool> {
 	if !video && response.has_focus() {
-		response.ctx.layer_painter(response.layer_id).rect_stroke(
-			response.rect,
-			5,
-			Stroke::new(2.0, design::palette_for(&response.ctx).accent),
-			StrokeKind::Inside,
-		);
+		// A layer painter clips to the whole window, so keep the ring to the visible part.
+		response
+			.ctx
+			.layer_painter(response.layer_id)
+			.with_clip_rect(response.interact_rect)
+			.rect_stroke(
+				response.rect,
+				5,
+				Stroke::new(2.0, design::palette_for(&response.ctx).accent),
+				StrokeKind::Inside,
+			);
 	}
 	let mut popup = crate::user_menu::popup(response, response.id.with("media-menu"));
 	// Drag-only video sliders do not set secondary_clicked, but still belong to the media.

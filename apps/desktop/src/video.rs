@@ -207,9 +207,14 @@ impl Video {
 			VideoCommand::Stop => self.stop(),
 			VideoCommand::Play(attachment) => {
 				self.stop();
-				if let Err(error) =
-					self.start(attachment, player.origin, player.volume, runtime, ctx, demo)
-				{
+				if let Err(error) = self.start(
+					*attachment,
+					player.origin,
+					player.volume,
+					runtime,
+					ctx,
+					demo,
+				) {
 					player.state = VideoState::Failed(error);
 				}
 			}
@@ -594,11 +599,27 @@ fn steer(wall: f64, device: f64, elapsed: f64, hold: bool) -> f64 {
 	}
 }
 
+fn tick(wall: f64, elapsed: f64, hold: bool) -> f64 {
+	if hold { wall } else { wall + elapsed }
+}
+
 fn play_decoded(
-	mut decoder: platform::video::Decoder,
+	decoder: platform::video::Decoder,
 	session: &Session,
 	wake: &Wake,
 ) -> Result<(), &'static str> {
+	play_decoded_with_audio(decoder, session, wake, output::open)
+}
+
+fn play_decoded_with_audio<F>(
+	mut decoder: platform::video::Decoder,
+	session: &Session,
+	wake: &Wake,
+	mut open_audio: F,
+) -> Result<(), &'static str>
+where
+	F: FnMut(u32, output::Controls) -> Result<output::Output, &'static str>,
+{
 	use crate::gpu_video::Frame;
 	use platform::video::Sample;
 	use std::{
@@ -626,7 +647,7 @@ fn play_decoded(
 		let eof = Arc::new(AtomicBool::new(false));
 		let failed = Arc::new(AtomicBool::new(false));
 		let mut output = if info.sample_rate > 0 {
-			Some(output::open(
+			open_audio(
 				info.sample_rate,
 				output::Controls {
 					cancelled: session.cancelled.clone(),
@@ -637,18 +658,27 @@ fn play_decoded(
 					eof: eof.clone(),
 					failed: failed.clone(),
 				},
-			)?)
+			)
+			.ok()
 		} else {
 			None
 		};
+		#[cfg(target_os = "windows")]
+		if decoder.set_audio_enabled(output.is_some())? && output.is_some() && seeking {
+			// Audio was re-enabled after a seek ran with it deselected; re-seek so
+			// Media Foundation starts both tracks at `target`.
+			decoder.seek(target)?;
+		}
 		let mut frames = VecDeque::new();
 		let mut seek_preview = None;
 		let mut pending_audio: Option<(Vec<[f32; 2]>, usize)> = None;
 		let mut queued_audio = 0u64;
 		let mut video_ended = false;
-		let mut audio_ended = output.is_none();
+		let mut audio_ended = info.sample_rate == 0;
 		let mut preview_needed = true;
 		let mut wall = target;
+		// Silent clock frozen while buffering with an empty picture queue.
+		let mut buffering = false;
 		let mut last_tick = Instant::now();
 		let mut last_progress = Instant::now();
 		let mut previous_position = target;
@@ -670,22 +700,27 @@ fn play_decoded(
 				wake.ui();
 				continue 'seek;
 			}
-			if failed.load(Ordering::Acquire) {
-				return Err("Video audio output stopped");
+			if output.is_some() && failed.load(Ordering::Acquire) {
+				// Audio device disconnected mid-playback; keep video running on the wall clock.
+				output = None;
+				pending_audio = None;
+				#[cfg(target_os = "windows")]
+				decoder.set_audio_enabled(false)?;
+				last_tick = Instant::now();
+				last_progress = last_tick;
 			}
 			let now = Instant::now();
 			let elapsed = now.duration_since(last_tick).as_secs_f64();
 			last_tick = now;
 			let paused = session.paused.load(Ordering::Acquire);
-			if !paused && !preview_needed {
-				wall += elapsed;
-			}
+			wall = tick(wall, elapsed, paused || preview_needed || buffering);
 			let audio_position = target
 				+ position.load(Ordering::Acquire) as f64 / f64::from(info.sample_rate.max(1));
-			let audio_drained = audio_ended
-				&& pending_audio.is_none()
-				&& position.load(Ordering::Acquire) >= queued_audio;
-			let current = if output.is_some() && !audio_drained {
+			let audio_drained = output.is_none()
+				|| (audio_ended
+					&& pending_audio.is_none()
+					&& position.load(Ordering::Acquire) >= queued_audio);
+			let current = if output.is_some() && !audio_drained && !buffering {
 				// The device reports its position a buffer at a time, in steps of about
 				// 10 ms. Showing pictures by those steps puts 60 fps frames a refresh early
 				// or late, so the wall clock runs between the steps and is pulled toward the
@@ -774,7 +809,7 @@ fn play_decoded(
 			}
 			let mut decoded = false;
 			// Request each track independently so short/missing audio cannot hold video EOF hostage.
-			if !audio_ended && !paused && pending_audio.is_none() {
+			if output.is_some() && !audio_ended && !paused && pending_audio.is_none() {
 				let sample = decoder.poll_audio()?;
 				decoded |= sample.is_ready();
 				match sample {
@@ -824,23 +859,40 @@ fn play_decoded(
 					Ready(Some((pts, picture))) => {
 						if pts >= target - 0.01 {
 							seek_preview = None;
+							buffering = false;
 							frames.push_back((pts, picture));
 						} else {
 							seek_preview = Some((target, picture));
 						}
 					}
 					Ready(None) => {
+						buffering = false;
 						video_ended = true;
 						if preview_needed && let Some(frame) = seek_preview.take() {
 							frames.push_back(frame);
 						}
 					}
-					Pending => {}
+					Pending => {
+						buffering = audio_drained && frames.is_empty();
+						// Unsynchronised GStreamer sinks do not drop: drain discarded audio
+						// so a full audio branch cannot stall silent video playback.
+						#[cfg(target_os = "linux")]
+						if output.is_none() && !audio_ended {
+							for _ in 0..64 {
+								match decoder.poll_audio()? {
+									Ready(Some(_)) => {}
+									Ready(None) => {
+										audio_ended = true;
+										break;
+									}
+									Pending => break,
+								}
+							}
+						}
+					}
 				}
 				// Freeze the silent/finished-audio clock across a blocking buffer refill.
-				if (output.is_none() || audio_drained)
-					&& read_started.elapsed() > Duration::from_millis(100)
-				{
+				if audio_drained && read_started.elapsed() > Duration::from_millis(100) {
 					last_tick = Instant::now();
 				}
 			}
@@ -848,8 +900,8 @@ fn play_decoded(
 				// With both queues full the next thing to do is hand over the next picture,
 				// so sleep until it is due (commands unpark the worker). A decoder that has
 				// nothing ready yet is asked again shortly.
-				let queued =
-					(video_ended || frames.len() >= 2) && (audio_ended || pending_audio.is_some());
+				let queued = (video_ended || frames.len() >= 2)
+					&& (output.is_none() || audio_ended || pending_audio.is_some());
 				let wait = if queued {
 					frames
 						.front()
@@ -867,6 +919,12 @@ fn play_decoded(
 #[cfg(test)]
 mod clock_tests {
 	use super::*;
+	#[test]
+	fn tick_freezes_while_buffering() {
+		assert_eq!(tick(1.5, 0.25, true), 1.5);
+		assert_eq!(tick(1.5, 0.25, false), 1.75);
+	}
+
 	/// The audio device reports its position in buffer-sized steps and runs slightly off
 	/// the wall clock. The playback clock must advance evenly between those steps (60 fps
 	/// pictures are scheduled by it), stay with the device over time, and jump only when
@@ -915,5 +973,152 @@ mod poster_tests {
 		let (width, height, small) = downscale_poster(720, 1280, tall);
 		assert_eq!((width, height), (180, 320));
 		assert_eq!(small.len(), 180 * 320 * 4);
+	}
+}
+
+#[cfg(test)]
+mod playback_tests {
+	use super::*;
+
+	fn open_fixture() -> platform::video::Decoder {
+		let bytes = include_bytes!("../tests/fixtures/video.mov");
+		let decoder =
+			platform::video::Decoder::open(Box::new(std::io::Cursor::new(bytes.as_slice())))
+				.unwrap();
+		assert!(decoder.info().sample_rate > 0);
+		decoder
+	}
+
+	#[test]
+	fn plays_silently_to_end_when_no_audio_output_device_exists() {
+		let decoder = open_fixture();
+		let session = Session::new(1.0);
+		let ctx = eframe::egui::Context::default();
+		let wake = Wake::new(&ctx, None);
+		let mut opens = 0;
+		let result = play_decoded_with_audio(decoder, &session, &wake, |_, _| {
+			opens += 1;
+			Err("No audio output device")
+		});
+		assert_eq!(result, Ok(()));
+		assert_eq!(opens, 1);
+		let update = session.update.lock().unwrap();
+		assert_eq!(update.state, VideoState::Ended);
+		assert!(update.frame.is_some());
+		assert!(update.duration >= 2.9, "duration was {}", update.duration);
+		// GStreamer trims trailing edit-list B-frames (66..=72 frames at 24 fps).
+		assert!(update.position >= 2.6, "position was {}", update.position);
+	}
+
+	#[test]
+	fn mid_playback_audio_failure_continues_silently_to_end() {
+		let decoder = open_fixture();
+		let session = Session::new(1.0);
+		let ctx = eframe::egui::Context::default();
+		let wake = Wake::new(&ctx, None);
+		let triggered = Arc::new(AtomicBool::new(false));
+		let mut fault = None;
+		let result = play_decoded_with_audio(decoder, &session, &wake, |_, controls| {
+			// Small ring leaves pending_audio and queued_audio populated when audio drops.
+			let (output, consumer) = output::Output::stub(512);
+			let triggered = triggered.clone();
+			fault = Some(std::thread::spawn(move || {
+				let started = std::time::Instant::now();
+				while consumer.slots() == 0
+					&& !consumer.is_abandoned()
+					&& started.elapsed() < std::time::Duration::from_secs(10)
+				{
+					std::thread::sleep(std::time::Duration::from_millis(2));
+				}
+				if consumer.slots() > 0 {
+					controls.failed.store(true, Ordering::Release);
+					triggered.store(true, Ordering::Release);
+				}
+			}));
+			Ok(output)
+		});
+		if let Some(handle) = fault {
+			handle.join().unwrap();
+		}
+		assert_eq!(result, Ok(()));
+		assert!(triggered.load(Ordering::Acquire));
+		let update = session.update.lock().unwrap();
+		assert_eq!(update.state, VideoState::Ended);
+		assert!(update.frame.is_some());
+		assert!(update.duration >= 2.9, "duration was {}", update.duration);
+		assert!(update.position >= 2.6, "position was {}", update.position);
+	}
+
+	#[test]
+	fn seek_retries_audio_output_and_keeps_playing_when_unavailable() {
+		let decoder = open_fixture();
+		let session = Session::new(1.0);
+		session.seek.store(2_500, Ordering::Release);
+		let ctx = eframe::egui::Context::default();
+		let wake = Wake::new(&ctx, None);
+		let mut opens = 0;
+		let result = play_decoded_with_audio(decoder, &session, &wake, |_, _| {
+			opens += 1;
+			if opens == 1 {
+				Err("No audio output device")
+			} else {
+				Err("Audio output unavailable")
+			}
+		});
+		assert_eq!(result, Ok(()));
+		assert_eq!(opens, 2);
+		let update = session.update.lock().unwrap();
+		assert_eq!(update.state, VideoState::Ended);
+		assert!(update.frame.is_some());
+		assert!(update.position >= 2.6, "position was {}", update.position);
+	}
+
+	#[test]
+	fn seek_recovers_audio_when_output_becomes_available() {
+		let decoder = open_fixture();
+		let session = Session::new(1.0);
+		session.seek.store(2_500, Ordering::Release);
+		let ctx = eframe::egui::Context::default();
+		let wake = Wake::new(&ctx, None);
+		let mut opens = 0;
+		let consumed = Arc::new(AtomicU64::new(0));
+		let mut drain = None;
+		let result = play_decoded_with_audio(decoder, &session, &wake, |_, controls| {
+			opens += 1;
+			if opens == 1 {
+				Err("No audio output device")
+			} else {
+				let (output, mut consumer) = output::Output::stub(48_000);
+				let consumed = consumed.clone();
+				drain = Some(std::thread::spawn(move || {
+					let started = std::time::Instant::now();
+					while started.elapsed() < std::time::Duration::from_secs(10) {
+						let mut popped = 0_u64;
+						while consumer.pop().is_ok() {
+							popped += 1;
+						}
+						if popped > 0 {
+							controls.position.fetch_add(popped, Ordering::Release);
+							consumed.fetch_add(popped, Ordering::Release);
+						} else if consumer.is_abandoned() {
+							break;
+						} else {
+							std::thread::sleep(std::time::Duration::from_millis(2));
+						}
+					}
+				}));
+				Ok(output)
+			}
+		});
+		if let Some(handle) = drain {
+			handle.join().unwrap();
+		}
+		assert_eq!(result, Ok(()));
+		assert_eq!(opens, 2);
+		assert!(consumed.load(Ordering::Acquire) > 0);
+		let update = session.update.lock().unwrap();
+		assert_eq!(update.state, VideoState::Ended);
+		assert!(update.frame.is_some());
+		assert!(update.position >= 2.6, "position was {}", update.position);
 	}
 }

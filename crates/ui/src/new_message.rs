@@ -360,6 +360,7 @@ mod tests {
 			user_limit: None,
 			bitrate: None,
 			slowmode: 0,
+			owner: None,
 		});
 		state.invalidate_navigation();
 		state.selected = Some(Id(50));
@@ -424,6 +425,7 @@ mod tests {
 			tags: None,
 			message_count: None,
 			icon: None,
+			owner: None,
 		});
 		state.invalidate_navigation();
 		state.selected = Some(Id(50));

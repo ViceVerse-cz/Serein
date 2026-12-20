@@ -114,6 +114,7 @@ channel-pill-forum = 포럼
 channel-pill-post = 게시물
 channel-pill-message = 메시지
 reload-history = 기록 새로고침
+jump-to-first-message = 첫 메시지로 이동
 in-a-call = 통화 중
 members-description = 이 대화에 접근할 수 있는 모든 사람입니다.
 choose-conversation-people = 참여자를 보려면 대화를 선택하세요.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = 인증된 봇 계정
 account-badge-webhook = 웹후크
 # Context: name
 account-badge-webhook-description = 웹후크 작성자
+owner-badge-server = 서버 소유자
+owner-badge-group-dm = 그룹 DM 소유자
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -252,10 +255,30 @@ account-menu-label-4-hours = 4시간
 account-menu-label-don-t-clear = 지우지 않음
 # Context: label
 account-menu-label-today = 오늘
+# Context: expire_own_status
+account-menu-presence-dnd-ended = 다른 용무 중이 종료되었습니다
+# Context: presence_menu
+account-menu-presence-duration-1-hour = 1시간 동안
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = 15분 동안
+# Context: presence_menu
+account-menu-presence-duration-24-hours = 24시간 동안
+# Context: presence_menu
+account-menu-presence-duration-3-days = 3일 동안
+# Context: presence_menu
+account-menu-presence-duration-8-hours = 8시간 동안
+# Context: presence_menu
+account-menu-presence-duration-forever = 무기한
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = 오프라인으로 표시됩니다
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = 데스크톱 알림을 받지 않습니다
+# Context: presence_menu
+account-menu-presence-until = { $time }까지
+# Context: presence_menu
+account-menu-presence-until-tomorrow = 내일 { $time }까지
+# Context: presence_menu
+account-menu-presence-until-date = { $date } { $time }까지
 # Context: account_status_row
 account-menu-status-invisible = 오프라인으로 표시
 
@@ -1738,6 +1761,39 @@ main-ui-loading-discord-com = discord.com 불러오는 중…
 # Context: ui
 main-ui-sign-in-to-discord = Discord에 로그인
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] 일요일
+        [1] 월요일
+        [2] 화요일
+        [3] 수요일
+        [4] 목요일
+        [5] 금요일
+       *[6] 토요일
+    }
+date-month-long =
+    { $count ->
+        [1] 1월
+        [2] 2월
+        [3] 3월
+        [4] 4월
+        [5] 5월
+        [6] 6월
+        [7] 7월
+        [8] 8월
+        [9] 9월
+        [10] 10월
+        [11] 11월
+       *[12] 12월
+    }
+date-full-month-first = { $year }년 { $month } { $day }일 { $weekday } { $time }
+date-full-day-first = { $year }년 { $month } { $day }일 { $weekday } { $time }
+date-full-year-first = { $year }년 { $month } { $day }일 { $weekday } { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = 취소
@@ -1988,6 +2044,8 @@ post-menu-context-delete-post = 게시물 삭제
 post-menu-context-delete-thread = 스레드 삭제
 # Context: context
 post-menu-context-edit-post = 게시물 편집
+# Context: context
+post-menu-context-edit-tags = 태그 편집
 # Context: context
 post-menu-context-edit-thread = 스레드 편집
 # Context: context
@@ -2391,6 +2449,8 @@ screen-live-stream-settings = 스트림 설정
 screen-live-apply = 적용
 # Context: show
 screen-show-share-your-screen = 화면 공유하기
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 이전 화면 공유가 아직 종료되는 중입니다.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = 아직 사용 가능한 화면이나 창이 없습니다.
 
@@ -3691,6 +3751,12 @@ settings-image-cache-days = { $count }일
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 첨부 파일 인수는 아직 지원하지 않습니다.
+slash-commands-argument-choose-files = 파일 선택
+slash-commands-argument-file-optional = 선택 사항
+slash-commands-argument-remove-file = 파일 제거
+timeline-message-actions-apps = 앱
+user-menu-contents-apps = 앱
+slash-commands-argument-choose-file = 첨부할 파일을 선택하세요.
 # Context: argument
 slash-commands-argument-choose = 선택…
 # Context: argument
@@ -3980,6 +4046,16 @@ timeline-message-actions-create-thread = 스레드 만들기…
 # Context: message_actions
 timeline-message-actions-delete-message = 메시지 삭제…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = 모든 임베드 제거
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = 확실합니까?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = 이 작업은 이 메시지의 모든 임베드를 모든 사람에게서 제거합니다.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = 임베드를 제거할 때 Shift 키를 길게 누르면 이 확인을 건너뜁니다.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = 임베드 제거를 사용할 수 없습니다.
+# Context: message_actions
 timeline-message-actions-edit-message = 메시지 편집
 # Context: message_actions
 timeline-message-actions-extensions = 확장 기능
@@ -4144,7 +4220,7 @@ updates-update-settings-the-log-folder-could-not-be-written = 로그 폴더에 �
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = 소요 시간, 단계, 실패 정보를 하나의 로컬 로그 파일에 기록합니다. 계정, 채널, 메시지, 자격 증명 데이터는 기록하지 않으며 업로드하지 않습니다.
 # Context: update_log
-updates-update-log = 업데이트 로그
+updates-update-log-in-this-update = 이 업데이트
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 디버그 빌드에서는 업데이트 확인이 비활성화됩니다.
 
@@ -4804,6 +4880,39 @@ member-in-voice = 음성 채널 참여 중
 settings-chat-box = 채팅 입력창
 settings-convert-emoticons = 메시지의 이모티콘을 이모지로 자동 변환
 settings-convert-emoticons-description = 메시지를 보내거나 편집할 때 :) 같은 단독 이모티콘을 🙂로 변환합니다. 코드와 링크는 변경하지 않습니다.
+settings-send-timestamps = 보낼 때 시간을 타임스탬프로 변환
+settings-send-timestamps-description = 14:30이나 2:30pm 같은 단독 시간은 내 로컬 시간 기준 다음 발생 시점을 나타내는 Discord 타임스탬프가 됩니다. 코드, 링크, 기존 타임스탬프 안의 시간은 그대로 둡니다.
+composer-replacements-too-large = 바꾸기를 적용하면 메시지가 너무 커져 적용되지 않았습니다.
+composer-rewrite-too-long = 다시 쓴 텍스트가 { $limit }자 제한을 초과하여 원래 텍스트가 변경되지 않았습니다.
+composer-replacements-removed-all-text = 바꾸기 규칙이 메시지 텍스트를 모두 제거하여 원래 텍스트가 변경되지 않았습니다.
+settings-text-replace-budget = 바꾸기는 총 2048바이트로 제한됩니다. 마지막 변경 사항은 유지되지 않았습니다.
+settings-text-replace-control-chars = 규칙에는 탭과 같은 제어 문자를 포함할 수 없습니다. 마지막 변경 사항은 유지되지 않았습니다.
+settings-unindent-code-blocks = 보낼 때 코드 블록의 공통 들여쓰기 제거
+settings-unindent-code-blocks-description = 둘러싼 코드 블록은 빈 줄이 아닌 모든 줄이 공유하는 들여쓰기를 잃어 붙여넣은 코드가 왼쪽에 딱 맞게 시작합니다. 블록 안의 상대 들여쓰기는 유지됩니다.
+settings-text-replace = 텍스트 바꾸기
+settings-text-replace-description = 규칙은 코드 밖의 보내는 메시지에서 순서대로 실행됩니다. 일치는 패턴이 아닌 리터럴 텍스트입니다. 최대 32개 규칙.
+settings-text-replace-on-edits = 편집할 때도 바꾸기 적용
+settings-text-replace-on-edits-description = 새 메시지만 아니라 편집하는 메시지에도 이 규칙을 실행합니다.
+settings-text-replace-empty = 아직 바꾸기가 없습니다. 보낼 때 나가는 텍스트를 다시 쓰려면 하나 추가하세요.
+settings-text-replace-find = 찾기
+settings-text-replace-with = 바꾸기
+settings-text-replace-whole-word = 단어 전체
+settings-text-replace-move-up = 규칙 위로 이동
+settings-text-replace-move-down = 규칙 아래로 이동
+settings-text-replace-delete = 규칙 삭제
+settings-text-replace-add = 바꾸기 추가
+settings-message-authors = 메시지 작성자
+settings-username-display = 작성자 행에 사용자 이름 표시
+settings-username-display-description = 메시지 헤더에서 표시 이름 옆이나 그 대신 계정 사용자 이름을 표시합니다.
+settings-username-off = 끔
+settings-username-beside = 이름 옆
+settings-username-replace = 이름 대신
+settings-show-device-indicator = 기기 아이콘 표시
+settings-show-device-indicator-description = 받은 presence를 바탕으로 멤버 목록, DM, 메시지 헤더에서 이름 옆에 데스크톱, 모바일, 웹 또는 VR 아이콘을 표시합니다.
+platform-desktop = 데스크톱
+platform-mobile = 모바일
+platform-web = 웹
+platform-vr = VR 헤드셋
 settings-preload-on-hover = 마우스를 올리면 미리 불러오기
 settings-preload-on-hover-description = 포인터가 머물면 대화, 프로필, GIF 선택기를 미리 불러와 즉시 열 수 있도록 합니다. 실제로 열 때와 같은 요청을 사용하며 종류별로 분당 최대 12회입니다.
 settings-auto-idle = 자리를 비우면 자리 비움으로 표시
@@ -5499,6 +5608,7 @@ guild-tag-loading = 서버 정보 불러오는 중…
 guild-tag-open-server = 서버 열기
 guild-tag-retry = 다시 시도
 guild-tag-online = { $count }명 온라인
+member-total-count = 멤버 { $count }명
 guild-tag-members = 멤버: { $count }
 guild-tag-close = 서버 정보 닫기
 guild-tag-click-hint = 클릭하여 서버 정보 보기

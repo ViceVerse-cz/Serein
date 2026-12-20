@@ -110,6 +110,7 @@ channel-pill-forum = Forum
 channel-pill-post = Post
 channel-pill-message = wiadomość
 reload-history = Załaduj ponownie historię
+jump-to-first-message = Przejdź do pierwszej wiadomości
 in-a-call = W rozmowie
 members-description = Wszyscy, którzy mają dostęp do tej rozmowy.
 choose-conversation-people = Wybierz rozmowę, aby zobaczyć jej uczestników.
@@ -194,6 +195,8 @@ account-badge-verified-bot-description = Zweryfikowane konto bota
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Autor webhooka
+owner-badge-server = Właściciel serwera
+owner-badge-group-dm = Właściciel czatu grupowego
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -248,10 +251,30 @@ account-menu-label-4-hours = 4 godziny
 account-menu-label-don-t-clear = Nie czyść
 # Context: label
 account-menu-label-today = Dzisiaj
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Tryb Nie przeszkadzać zakończony
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Na 1 godzinę
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Na 15 minut
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Na 24 godziny
+# Context: presence_menu
+account-menu-presence-duration-3-days = Na 3 dni
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Na 8 godzin
+# Context: presence_menu
+account-menu-presence-duration-forever = Na zawsze
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Inni zobaczą Twój status jako „Offline”.
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Nie będziesz otrzymywać powiadomień na pulpicie
+# Context: presence_menu
+account-menu-presence-until = Do { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Do jutra o { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Do { $date } o { $time }
 # Context: account_status_row
 account-menu-status-invisible = Niewidzialny
 
@@ -1703,6 +1726,39 @@ main-ui-loading-discord-com = Ładowanie discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Zaloguj się do Discorda
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Niedziela
+        [1] Poniedziałek
+        [2] Wtorek
+        [3] Środa
+        [4] Czwartek
+        [5] Piątek
+       *[6] Sobota
+    }
+date-month-long =
+    { $count ->
+        [1] stycznia
+        [2] lutego
+        [3] marca
+        [4] kwietnia
+        [5] maja
+        [6] czerwca
+        [7] lipca
+        [8] sierpnia
+        [9] września
+        [10] października
+        [11] listopada
+       *[12] grudnia
+    }
+date-full-month-first = { $weekday }, { $day } { $month } { $year } o { $time }
+date-full-day-first = { $weekday }, { $day } { $month } { $year } o { $time }
+date-full-year-first = { $weekday }, { $day } { $month } { $year } o { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Anuluj
@@ -1951,6 +2007,8 @@ post-menu-context-delete-post = Usuń post
 post-menu-context-delete-thread = Usuń wątek
 # Context: context
 post-menu-context-edit-post = Edytuj post
+# Context: context
+post-menu-context-edit-tags = Edytuj tagi
 # Context: context
 post-menu-context-edit-thread = Edytuj wątek
 # Context: context
@@ -2345,6 +2403,8 @@ screen-live-stream-settings = Ustawienia transmisji
 screen-live-apply = Zastosuj
 # Context: show
 screen-show-share-your-screen = Udostępnij swój ekran
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Poprzednie udostępnianie ekranu wciąż się zamyka.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Nie ma jeszcze dostępnych ekranów ani okien.
 
@@ -3631,6 +3691,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Załączniki w parametrach komend nie są jeszcze obsługiwane.
+slash-commands-argument-choose-files = Wybierz pliki
+slash-commands-argument-file-optional = Opcjonalne
+slash-commands-argument-remove-file = Usuń plik
+timeline-message-actions-apps = Aplikacje
+user-menu-contents-apps = Aplikacje
+slash-commands-argument-choose-file = Wybierz plik do załączenia.
 # Context: argument
 slash-commands-argument-choose = Wybierz…
 # Context: argument
@@ -3920,6 +3986,16 @@ timeline-message-actions-create-thread = Utwórz wątek…
 # Context: message_actions
 timeline-message-actions-delete-message = Usuń wiadomość…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Usuń wszystkie osadzone treści
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Czy na pewno?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Spowoduje to usunięcie wszystkich osadzonych treści tej wiadomości dla wszystkich.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Przytrzymaj Shift podczas usuwania osadzonych treści, aby pominąć to potwierdzenie.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Usuwanie osadzonych treści jest niedostępne.
+# Context: message_actions
 timeline-message-actions-edit-message = Edytuj wiadomość
 # Context: message_actions
 timeline-message-actions-extensions = Rozszerzenia
@@ -4089,7 +4165,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Nie można zapisa�
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Czasy operacji, etapy i błędy trafiają do jednego lokalnego pliku dziennika. Dziennik nie zawiera danych konta, kanałów, wiadomości ani poświadczeń. Dane dziennika pozostają na urządzeniu.
 # Context: update_log
-updates-update-log = Dziennik aktualizacji
+updates-update-log-in-this-update = W tej aktualizacji
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Sprawdzanie aktualizacji jest wyłączone w kompilacjach diagnostycznych.
 
@@ -5270,6 +5346,39 @@ gif-favorites-sync-unconfirmed = Nie potwierdzono zmiany ulubionych. Odśwież j
 settings-chat-box = Pole wiadomości
 settings-convert-emoticons = Automatycznie zamieniaj emotikony w wiadomościach na emoji
 settings-convert-emoticons-description = Zamieniaj samodzielne emotikony, np. :) na 🙂, podczas wysyłania lub edytowania wiadomości. Kod i linki pozostają bez zmian.
+settings-send-timestamps = Zamieniaj godziny na znaczniki czasu przy wysyłaniu
+settings-send-timestamps-description = Sama godzina, np. 14:30 lub 2:30pm, zamienia się w znacznik czasu Discorda dla jej następnego wystąpienia w twojej strefie czasowej. Godziny w kodzie, linkach i istniejących znacznikach pozostają bez zmian.
+composer-replacements-too-large = Zamiany sprawiłyby, że wiadomość byłaby za duża, więc ich nie zastosowano.
+composer-rewrite-too-long = Przepisany tekst przekracza limit { $limit } znaków, więc oryginalny tekst pozostał bez zmian.
+composer-replacements-removed-all-text = Zamiany usunęły cały tekst wiadomości, więc oryginalny tekst pozostał bez zmian.
+settings-text-replace-budget = Zamiany są ograniczone do 2048 bajtów łącznie; ostatnia zmiana nie została zachowana.
+settings-text-replace-control-chars = Reguły nie mogą zawierać znaków kontrolnych, takich jak tabulator; ostatnia zmiana nie została zachowana.
+settings-unindent-code-blocks = Usuwaj wspólne wcięcie z bloków kodu przy wysyłaniu
+settings-unindent-code-blocks-description = Bloki kodu ograniczone znakami tracą wcięcie wspólne dla wszystkich niepustych wierszy, dzięki czemu wklejony kod zaczyna się przy lewej krawędzi. Względne wcięcie wewnątrz bloku zostaje zachowane.
+settings-text-replace = Zamiany tekstu
+settings-text-replace-description = Reguły działają po kolei na wychodzących wiadomościach, poza kodem. Dopasowanie jest dosłownym tekstem, nigdy wzorcem. Maksymalnie 32 reguły.
+settings-text-replace-on-edits = Stosuj zamiany podczas edycji
+settings-text-replace-on-edits-description = Uruchamiaj także te reguły na edytowanych wiadomościach, nie tylko nowych.
+settings-text-replace-empty = Nie dodano jeszcze zamian. Dodaj jedną, aby przepisywać wysyłany tekst.
+settings-text-replace-find = Znajdź
+settings-text-replace-with = Zamień
+settings-text-replace-whole-word = Całe słowo
+settings-text-replace-move-up = Przenieś regułę w górę
+settings-text-replace-move-down = Przenieś regułę w dół
+settings-text-replace-delete = Usuń regułę
+settings-text-replace-add = Dodaj zamianę
+settings-message-authors = Autorzy wiadomości
+settings-username-display = Nazwa użytkownika w nagłówkach
+settings-username-display-description = Pokazuj nazwę użytkownika konta obok nazwy wyświetlanej lub zamiast niej w nagłówkach wiadomości.
+settings-username-off = Wyłączone
+settings-username-beside = Obok nazwy
+settings-username-replace = Zamiast nazwy
+settings-show-device-indicator = Pokaż ikony urządzeń
+settings-show-device-indicator-description = Pokazuj ikony pulpitu, telefonu, sieci lub VR obok nazw na listach członków, w wiadomościach bezpośrednich i nagłówkach, na podstawie już odebranej obecności.
+platform-desktop = Komputer
+platform-mobile = Telefon
+platform-web = Sieć
+platform-vr = Gogle VR
 settings-preload-on-hover = Wczytuj po najechaniu
 settings-preload-on-hover-description = Wczytuj rozmowę, profil lub panel GIF-ów po najechaniu kursorem, aby otworzyć je bez czekania. Wstępne wczytywanie korzysta z tych samych żądań co otwieranie, najwyżej 12 na minutę dla każdego typu.
 settings-auto-idle = Automatyczne „Zaraz wracam”
@@ -5503,6 +5612,13 @@ guild-tag-loading = Wczytywanie informacji o serwerze…
 guild-tag-open-server = Otwórz serwer
 guild-tag-retry = Ponów
 guild-tag-online = { $count } online
+member-total-count =
+    { $count ->
+        [one] { $count } członek
+        [few] { $count } członkowie
+        [many] { $count } członków
+       *[other] { $count } członków
+    }
 guild-tag-members = Członkowie: { $count }
 guild-tag-close = Zamknij informacje o serwerze
 guild-tag-click-hint = Kliknij, aby zobaczyć informacje o serwerze

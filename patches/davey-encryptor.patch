@@ -1,0 +1,40 @@
+--- a/vendor/davey/src/cryptor/encryptor.rs
++++ b/vendor/davey/src/cryptor/encryptor.rs
+@@ -264,7 +264,7 @@
+     encrypted_frame: &mut Vec<u8>,
+   ) -> Result<(), EncryptorEncryptError> {
+     encrypted_frame.resize(
+-      Self::get_max_ciphertext_byte_size(*media_type, frame.len()),
++      Self::get_max_ciphertext_byte_size(*media_type, codec, frame),
+       0,
+     );
+ 
+@@ -273,8 +273,26 @@
+     result.map(|_| ())
+   }
+ 
+-  pub fn get_max_ciphertext_byte_size(_media_type: MediaType, frame_size: usize) -> usize {
+-    frame_size + SUPPLEMENTAL_BYTES + TRANSFORM_PADDING_BYTES
++  pub fn get_max_ciphertext_byte_size(
++    _media_type: MediaType,
++    codec: Codec,
++    frame: &[u8],
++  ) -> usize {
++    // The supplemental section must fit the tag, the largest leb128 nonce,
++    // the serialized unencrypted ranges for this codec/frame, the size byte,
++    // and the marker; a fixed padding rejects valid multi-range H264 frames.
++    let mut frame_processor = OutboundFrameProcessor::new();
++    frame_processor.process_frame(frame, codec);
++    let frame_size =
++      frame_processor.encrypted_bytes.len() + frame_processor.unencrypted_bytes.len();
++    let ranges_size = unencrypted_ranges_size(&frame_processor.unencrypted_ranges);
++    frame_size
++      + AES_GCM_127_TRUNCATED_TAG_BYTES
++      + leb128_size(u32::MAX as u64)
++      + ranges_size
++      + 1
++      + MARKER_BYTES.len()
++      + TRANSFORM_PADDING_BYTES
+   }
+ 
+   fn get_next_cryptor_and_nonce(&mut self) -> (Option<&AeadCipher>, u32) {

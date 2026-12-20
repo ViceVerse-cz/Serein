@@ -1,3 +1,19 @@
+# Windows
+
+## Downloads
+
+Download the `Windows-X64-Setup.exe` or `Windows-ARM64-Setup.exe` asset for your system from [Releases](https://github.com/ViceVerse-cz/Serein/releases) and run it: the per-user NSIS installer (recommended) installs to `%LOCALAPPDATA%\Programs\Serein` without administrator/UAC elevation, registers Start Menu shortcuts and Windows Settings entries with full uninstall support, and configures AppUserModelID (`cz.viceverse.serein`) for native toast notifications. Both installers stay compatible with in-app self-updates, which synchronize the registered version. Details are under [Windows Installer & Setup](#windows-installer--setup) below.
+
+Alternatively extract `Windows-X64.zip` or `Windows-ARM64.zip` anywhere and launch `serein.exe` (portable archive), or run the standalone PowerShell setup from the extracted folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+# To uninstall later:
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Uninstall
+```
+
+For native desktop notifications from a portable archive, run `powershell -File .\install-notifications.ps1` beside `serein.exe` (see below); installed builds do not need this script.
+
 Build `cargo xtask package` using Rust 1.100.1 MSVC and Visual Studio C++ build tools. The executable is `dist/serein.exe`; distribute it with the adjacent docs and licenses. The login flow requires WebView2. Source builds require CMake for the built-in voice engine.
 
 Run `dist/serein.exe --demo` for an offline synthetic preview with no saved-login lookup or account storage. Run without `--demo` only when the owner is ready to operate their account. See [platform support](../../docs/platform-support.md) for the live-test boundary and limitations.

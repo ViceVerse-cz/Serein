@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Post
 channel-pill-message = message
 reload-history = Reload history
+jump-to-first-message = Jump to first message
 in-a-call = In a call
 members-description = Everyone with access to this conversation.
 choose-conversation-people = Choose a conversation to see its people.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Verified bot account
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Webhook author
+owner-badge-server = Server Owner
+owner-badge-group-dm = Group DM Owner
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -252,10 +255,30 @@ account-menu-label-4-hours = 4 hours
 account-menu-label-don-t-clear = Don't clear
 # Context: label
 account-menu-label-today = Today
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Do Not Disturb ended
+# Context: presence_menu
+account-menu-presence-duration-1-hour = For 1 Hour
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = For 15 Minutes
+# Context: presence_menu
+account-menu-presence-duration-24-hours = For 24 Hours
+# Context: presence_menu
+account-menu-presence-duration-3-days = For 3 Days
+# Context: presence_menu
+account-menu-presence-duration-8-hours = For 8 Hours
+# Context: presence_menu
+account-menu-presence-duration-forever = Forever
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = You will appear offline
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = You will not receive desktop notifications
+# Context: presence_menu
+account-menu-presence-until = Until { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Until tomorrow at { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Until { $date } at { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisible
 
@@ -1816,6 +1839,39 @@ main-ui-loading-discord-com = Loading discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Sign in to Discord
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Sunday
+        [1] Monday
+        [2] Tuesday
+        [3] Wednesday
+        [4] Thursday
+        [5] Friday
+       *[6] Saturday
+    }
+date-month-long =
+    { $count ->
+        [1] January
+        [2] February
+        [3] March
+        [4] April
+        [5] May
+        [6] June
+        [7] July
+        [8] August
+        [9] September
+        [10] October
+        [11] November
+       *[12] December
+    }
+date-full-month-first = { $weekday }, { $month } { $day }, { $year } at { $time }
+date-full-day-first = { $weekday }, { $day } { $month } { $year } at { $time }
+date-full-year-first = { $weekday }, { $year } { $month } { $day } at { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Cancel
@@ -2066,6 +2122,8 @@ post-menu-context-delete-post = Delete Post
 post-menu-context-delete-thread = Delete Thread
 # Context: context
 post-menu-context-edit-post = Edit Post
+# Context: context
+post-menu-context-edit-tags = Edit Tags
 # Context: context
 post-menu-context-edit-thread = Edit Thread
 # Context: context
@@ -2479,6 +2537,8 @@ screen-live-stream-settings = Stream Settings
 screen-live-apply = Apply
 # Context: show
 screen-show-share-your-screen = Share your screen
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Previous screen share is still closing.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = No screens or windows are available yet.
 
@@ -3800,6 +3860,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Attachment arguments are not supported yet.
+slash-commands-argument-choose-files = Choose files
+slash-commands-argument-file-optional = Optional
+slash-commands-argument-remove-file = Remove file
+timeline-message-actions-apps = Apps
+user-menu-contents-apps = Apps
+slash-commands-argument-choose-file = Choose a file to attach.
 # Context: argument
 slash-commands-argument-choose = Choose…
 # Context: argument
@@ -4089,6 +4155,16 @@ timeline-message-actions-create-thread = Create Thread…
 # Context: message_actions
 timeline-message-actions-delete-message = Delete message…
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Remove all embeds
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Are you sure?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = This will remove all embeds on this message for everyone.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Hold Shift when clearing embeds to skip this confirmation.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = Removing embeds is unavailable.
+# Context: message_actions
 timeline-message-actions-edit-message = Edit message
 # Context: message_actions
 timeline-message-actions-extensions = Extensions
@@ -4257,7 +4333,7 @@ updates-update-settings-the-log-folder-could-not-be-written = The log folder cou
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Timings, stages and failures in one local log file. Account, channel, message and credential data are never written, and nothing is uploaded.
 # Context: update_log
-updates-update-log = Update log
+updates-update-log-in-this-update = In this update
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update checks are disabled in debug builds.
 
@@ -4935,6 +5011,39 @@ member-in-voice = In voice
 settings-chat-box = Chat Box
 settings-convert-emoticons = Automatically convert emoticons in your messages to emoji
 settings-convert-emoticons-description = Convert standalone emoticons such as :) to 🙂 when sending or editing messages. Code and links stay unchanged.
+settings-send-timestamps = Turn times into timestamps when sending
+settings-send-timestamps-description = A bare time such as 14:30 or 2:30pm becomes a Discord timestamp for its next occurrence in your local time. Times inside code, links and existing timestamp references stay as written.
+composer-replacements-too-large = Replacements would make this message too large, so they were not applied.
+composer-rewrite-too-long = The rewritten text exceeds the { $limit } character limit, so the original text was kept unchanged.
+composer-replacements-removed-all-text = Your replacements removed all message text, so the original text was kept unchanged.
+settings-text-replace-budget = Replacements are limited to 2048 bytes in total; the last change was not kept.
+settings-text-replace-control-chars = Rules cannot contain control characters such as Tab; the last change was not kept.
+settings-unindent-code-blocks = Remove common indentation from code blocks when sending
+settings-unindent-code-blocks-description = Fenced code blocks lose the indentation that every non-empty line shares, so pasted code starts flush left. Relative indentation inside the block is kept.
+settings-text-replace = Text replacements
+settings-text-replace-description = Rules run in order on outgoing messages, outside code. Matching is literal text, never a pattern. At most 32 rules.
+settings-text-replace-on-edits = Apply replacements when editing
+settings-text-replace-on-edits-description = Also run these rules on messages you edit, not only new ones.
+settings-text-replace-empty = No replacements yet. Add one to rewrite outgoing text as you send it.
+settings-text-replace-find = Find
+settings-text-replace-with = Replace
+settings-text-replace-whole-word = Whole word
+settings-text-replace-move-up = Move rule up
+settings-text-replace-move-down = Move rule down
+settings-text-replace-delete = Delete rule
+settings-text-replace-add = Add replacement
+settings-message-authors = Message authors
+settings-username-display = Username in author rows
+settings-username-display-description = Show the account username beside the display name, or in its place, in message headers.
+settings-username-off = Off
+settings-username-beside = Beside name
+settings-username-replace = Instead of name
+settings-show-device-indicator = Show device icons
+settings-show-device-indicator-description = Show desktop, mobile, web or VR icons next to names in member lists, direct messages and message headers, from presence the client already received.
+platform-desktop = Desktop
+platform-mobile = Mobile
+platform-web = Web
+platform-vr = VR headset
 settings-preload-on-hover = Preload on hover
 settings-preload-on-hover-description = Load a conversation, a profile or the GIF picker while the pointer rests on it, so it opens instantly. Uses the same requests as opening it, at most 12 per minute for each kind.
 settings-auto-idle = Go idle when away
@@ -5555,6 +5664,11 @@ guild-tag-loading = Loading server info…
 guild-tag-open-server = Open server
 guild-tag-retry = Retry
 guild-tag-online = { $count } online
+member-total-count =
+    { $count ->
+        [one] { $count } member
+       *[other] { $count } members
+    }
 guild-tag-members = Members: { $count }
 guild-tag-close = Close server info
 guild-tag-click-hint = Click to view server info

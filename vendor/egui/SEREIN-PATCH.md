@@ -51,7 +51,8 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
 | 0031 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
 | 0032 | Serein | `egui` | `InputState::scroll_anchor` scrolls the innermost `ScrollArea` at a point (or the one it names), wherever the pointer is; a press in a margin finds the closest area on its layer within 64 points. Serein's middle-click autoscroll drives any scroll area through it. |
-| 0033 | Serein | `egui-wgpu` | macOS live resize anchors the Metal layer top left instead of stretching an old-size frame, described below. |
+| 0033 | Serein | `egui-wgpu` | Surface sizes are clamped to the adapter's max texture dimension, so a bogus resize extent cannot panic `Surface::configure`. |
+| 0034 | Serein | `egui-wgpu` | macOS live resize anchors the Metal layer top left instead of stretching an old-size frame, described below. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -219,6 +220,17 @@ refresh rate. Upstream tracks the symptom as
 [emilk/egui#3953](https://github.com/emilk/egui/issues/3953) (open; #8947 fixed the `Moved` half,
 the raw-motion half is still Serein's).
 
+## Serein patch: clamp oversized surface sizes
+
+A resize notification can briefly carry a bogus extent — on Windows an
+external `SetWindowPos` reported a height of 65535 (Serein #1445) — and
+`Surface::configure` panicked in wgpu validation, taking the app down.
+`resize_and_generate_depth_texture_view_and_msaa_view` now clamps both
+dimensions to the adapter's `max_texture_dimension_2d` (with a warning)
+before configuring, so a bogus or simply oversized report degrades to a
+clamped frame instead of a crash; the next correct resize reconfigures at
+the real size. Legitimate sizes within the adapter limit are unchanged.
+
 ## Serein patch: Wayland image paste and clipboard fixes
 
 On Wayland, `Clipboard::get_image` first reads `image/png` through the patched smithay-clipboard
@@ -249,7 +261,7 @@ Layout, shaping and atlas budgeting are unchanged.
 
 ## Serein patch: macOS live-resize gravity
 
-Patch 0033: while a window edge is dragged on macOS, Core Animation can show a frame drawn for
+Patch 0034: while a window edge is dragged on macOS, Core Animation can show a frame drawn for
 the previous size before the next one is ready. With `CAMetalLayer`'s default `contentsGravity`
 (`resize`), that frame is stretched to the new bounds, so the whole window content wobbles. The
 `macos-window-resize-jitter-fix` block, which already turns on `presentsWithTransaction` during

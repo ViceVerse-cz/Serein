@@ -314,6 +314,7 @@ mod tests {
 						cosmetics: None,
 					},
 				],
+				owner: None,
 			}],
 			..Default::default()
 		}
@@ -733,6 +734,7 @@ mod tests {
 			message_count: None,
 			icon: None,
 			recipients: Vec::new(),
+			owner: None,
 		});
 		// The typist is a friend with a private nickname; the member window stays unloaded.
 		let apply = |state: &mut State, event: client_core::user_actions::Event| {

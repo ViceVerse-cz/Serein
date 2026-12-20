@@ -272,59 +272,94 @@ fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
 }
 
 /// Retain indices only; cap search results independently of the joined-server count.
-fn custom_matches(state: &State, server: Option<Id>, query: &str) -> Vec<(usize, usize)> {
+/// Servers are visited current-first, then in guild order (the picker rail order);
+/// matches within a server keep emoji-id order.
+fn custom_matches(
+	state: &State,
+	server: Option<Id>,
+	current: Option<Id>,
+	query: &str,
+) -> Vec<(usize, usize)> {
 	let query = query.trim().to_lowercase();
-	let mut matching: Vec<_> = state
+	let mut matching: Vec<(usize, usize)> = Vec::new();
+	let ordered = state
 		.guilds
 		.iter()
 		.enumerate()
-		.filter(|(_, guild)| !query.is_empty() || server == Some(guild.id))
-		.flat_map(|(guild_index, guild)| {
-			let query = &query;
-			let source_matches = !query.is_empty() && contains_ignore_case(&guild.name, query);
-			guild
-				.emojis
+		.filter(|(_, guild)| Some(guild.id) == current)
+		.chain(
+			state
+				.guilds
 				.iter()
-				.flatten()
 				.enumerate()
-				.filter_map(move |(emoji_index, emoji)| {
-					(source_matches || query.is_empty() || contains_ignore_case(&emoji.name, query))
-						.then_some((guild_index, emoji_index))
-				})
-		})
-		.take(CUSTOM_LIMIT)
-		.collect();
-	matching.sort_unstable_by_key(|&(guild, emoji)| {
-		let guild = &state.guilds[guild];
-		(
-			guild.id,
-			guild.emojis.as_ref().expect("matched catalog")[emoji].id,
-		)
-	});
+				.filter(|(_, guild)| Some(guild.id) != current),
+		);
+	for (guild_index, guild) in ordered {
+		if query.is_empty() && server != Some(guild.id) {
+			continue;
+		}
+		let source_matches = !query.is_empty() && contains_ignore_case(&guild.name, &query);
+		let mut guild_matches: Vec<_> = guild
+			.emojis
+			.iter()
+			.flatten()
+			.enumerate()
+			.filter_map(|(emoji_index, emoji)| {
+				(source_matches || query.is_empty() || contains_ignore_case(&emoji.name, &query))
+					.then_some((guild_index, emoji_index))
+			})
+			.collect();
+		guild_matches.sort_unstable_by_key(|&(_, emoji)| {
+			guild.emojis.as_ref().expect("matched catalog")[emoji].id
+		});
+		matching.extend(guild_matches);
+		if matching.len() >= CUSTOM_LIMIT {
+			matching.truncate(CUSTOM_LIMIT);
+			break;
+		}
+	}
 	matching
+}
+
+/// Cache identity for `CustomMatches`; `current` is included so switching
+/// conversations re-orders results for the new current server.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CacheKey {
+	generation: u64,
+	catalog: u64,
+	user: Option<Id>,
+	server: Option<Id>,
+	current: Option<Id>,
 }
 
 #[derive(Default)]
 struct CustomMatches {
-	key: Option<(u64, u64, Option<Id>, Option<Id>)>,
+	key: Option<CacheKey>,
 	query: Box<str>,
 	// At most CUSTOM_LIMIT index pairs (16 KiB on 64-bit), with no catalog clones/references.
 	entries: Box<[(usize, usize)]>,
 }
 
 impl CustomMatches {
-	fn update(&mut self, state: &State, server: Option<Id>, query: &str) -> bool {
-		let key = (
-			state.generation,
-			state.catalog_revision(),
-			state.user.as_ref().map(|user| user.id),
+	fn update(
+		&mut self,
+		state: &State,
+		server: Option<Id>,
+		current: Option<Id>,
+		query: &str,
+	) -> bool {
+		let key = CacheKey {
+			generation: state.generation,
+			catalog: state.catalog_revision(),
+			user: state.user.as_ref().map(|user| user.id),
 			server,
-		);
+			current,
+		};
 		if self.key == Some(key) && self.query.as_ref() == query {
 			return false;
 		}
 		// Catalog/name/membership changes invalidate these indices; messages do not.
-		self.entries = custom_matches(state, server, query).into_boxed_slice();
+		self.entries = custom_matches(state, server, current, query).into_boxed_slice();
 		// The UI admits 64 Unicode scalars. Oversized internal queries are never retained.
 		self.key = (query.len() <= 64 * 4).then_some(key);
 		self.query = if self.key.is_some() {
@@ -1503,6 +1538,7 @@ impl Picker {
 									if let Some(sticker) = self.stickers.show(
 										ui,
 										state,
+										current_server.map(|index| state.guilds[index].id),
 										avatars,
 										&mut hovered_sticker,
 										image_mode,
@@ -1756,7 +1792,12 @@ impl Picker {
 										.floor()
 										.clamp(1.0, 12.0)
 										as usize;
-									self.custom.update(state, self.server, &self.query);
+									self.custom.update(
+										state,
+										self.server,
+										current_server.map(|index| state.guilds[index].id),
+										&self.query,
+									);
 									let custom = &self.custom;
 									let unicode = if searching || self.server.is_none() {
 										self.matches.as_slice()
@@ -3297,6 +3338,32 @@ mod tests {
 	}
 
 	#[test]
+	fn custom_search_puts_current_server_first_then_guild_order() {
+		let mut state = test_support::demo_state();
+		let base = state.guilds[0].clone();
+		let template = base.emojis.as_ref().unwrap()[0].clone();
+		let guild_with = |id: u64, emoji_id: u64, name: &str| {
+			let mut guild = base.clone();
+			guild.id = Id(id);
+			guild.name = name.into();
+			guild.emojis = Some(vec![model::CustomEmoji {
+				id: Id(emoji_id),
+				name: "needle_emoji".into(),
+				..template.clone()
+			}]);
+			guild
+		};
+		// Snowflake order would be Gamma(50), Alpha(100), Beta(900); guild order is Alpha, Beta, Gamma.
+		state.guilds = vec![
+			guild_with(100, 20, "Alpha"),
+			guild_with(900, 10, "Beta"),
+			guild_with(50, 30, "Gamma"),
+		];
+		let matches = custom_matches(&state, None, Some(Id(900)), "needle");
+		assert_eq!(matches, vec![(1, 0), (0, 0), (2, 0)]);
+	}
+
+	#[test]
 	fn custom_match_cache_tracks_catalog_scope_and_reuses_unchanged_results() {
 		use client_core::{Envelope, Event};
 		fn apply(state: &mut State, event: Event) {
@@ -3308,10 +3375,10 @@ mod tests {
 		let mut state = test_support::demo_state();
 		let guild = state.guilds[0].id;
 		let mut cache = CustomMatches::default();
-		assert!(cache.update(&state, Some(guild), ""));
+		assert!(cache.update(&state, Some(guild), None, ""));
 		assert_eq!(cache.len(), state.guilds[0].emojis.as_ref().unwrap().len());
 		let allocation = cache.entries.as_ptr();
-		assert!(!cache.update(&state, Some(guild), ""));
+		assert!(!cache.update(&state, Some(guild), None, ""));
 		assert_eq!(cache.entries.as_ptr(), allocation);
 		let channel = state.selected.unwrap();
 		for id in 1_000_000..1_000_010 {
@@ -3319,15 +3386,15 @@ mod tests {
 				&mut state,
 				Event::Message(test_support::message(id, channel)),
 			);
-			assert!(!cache.update(&state, Some(guild), ""));
+			assert!(!cache.update(&state, Some(guild), None, ""));
 			assert_eq!(cache.entries.as_ptr(), allocation);
 		}
 		// Direct fixture/local mutations still invalidate the domain caches.
 		state.revision += 1;
-		assert!(cache.update(&state, Some(guild), ""));
-		assert!(cache.update(&state, None, ""));
+		assert!(cache.update(&state, Some(guild), None, ""));
+		assert!(cache.update(&state, None, None, ""));
 		assert_eq!(cache.len(), 0);
-		assert!(cache.update(&state, None, "  NEEDLE  "));
+		assert!(cache.update(&state, None, None, "  NEEDLE  "));
 		assert_eq!(cache.len(), 0);
 		apply(
 			&mut state,
@@ -3339,7 +3406,7 @@ mod tests {
 				icon: model::Patch::Absent,
 			}),
 		);
-		assert!(cache.update(&state, None, "  NEEDLE  "));
+		assert!(cache.update(&state, None, None, "  NEEDLE  "));
 		assert!(
 			cache.len() > 0,
 			"renaming a guild must invalidate cached misses"
@@ -3358,11 +3425,11 @@ mod tests {
 				emojis: vec![other, emoji.clone()],
 			},
 		);
-		assert!(cache.update(&state, None, "  NEEDLE  "));
+		assert!(cache.update(&state, None, None, "  NEEDLE  "));
 		assert_eq!(cache.len(), 2);
 		assert_eq!(cache.get(&state, 0).unwrap().1, &emoji);
 		assert_eq!(cache.get(&state, 1).unwrap().1.id, Id(100));
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.len(), 2);
 		apply(
 			&mut state,
@@ -3371,14 +3438,14 @@ mod tests {
 				emojis: vec![],
 			},
 		);
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.len(), 0, "removed emoji must not remain selectable");
 		let mut joined = state.guilds[0].clone();
 		joined.id = Id(555);
 		joined.stickers = None;
 		joined.emojis = Some(vec![emoji.clone()]);
 		apply(&mut state, Event::GuildJoined(joined));
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.get(&state, 0).unwrap().0.id, Id(555));
 		let mut guilds = state.guilds.clone();
 		guilds.reverse();
@@ -3395,7 +3462,7 @@ mod tests {
 			},
 		);
 		assert_eq!(state.generation, generation);
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.get(&state, 0).unwrap().0.id, Id(555));
 		assert_eq!(cache.get(&state, 0).unwrap().1, &emoji);
 		state.apply(Envelope {
@@ -3405,14 +3472,14 @@ mod tests {
 				emojis: vec![],
 			},
 		});
-		assert!(!cache.update(&state, None, "brand_new"));
+		assert!(!cache.update(&state, None, None, "brand_new"));
 		// Independent account/session identities must invalidate even if revisions coincide.
 		state.user.as_mut().unwrap().id = Id(777);
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		state.generation += 1;
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		state.logout();
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.len(), 0);
 
 		{
@@ -3433,7 +3500,7 @@ mod tests {
 			second.id = Id(guild.id.0 + 1);
 			state.guilds = vec![guild, second];
 			let mut cache = CustomMatches::default();
-			cache.update(&state, None, "emoji");
+			cache.update(&state, None, None, "emoji");
 			assert_eq!(cache.len(), CUSTOM_LIMIT);
 			assert_eq!(
 				std::mem::size_of_val(cache.entries.as_ref()),
@@ -3445,10 +3512,10 @@ mod tests {
 				Id(CUSTOM_LIMIT as u64)
 			);
 			let query = "😀".repeat(64);
-			assert!(cache.update(&state, None, &query));
+			assert!(cache.update(&state, None, None, &query));
 			assert_eq!(cache.query.len(), 256);
-			assert!(!cache.update(&state, None, &query));
-			assert!(cache.update(&state, None, &"😀".repeat(65)));
+			assert!(!cache.update(&state, None, None, &query));
+			assert!(cache.update(&state, None, None, &"😀".repeat(65)));
 			assert!(cache.query.is_empty());
 			assert!(cache.key.is_none());
 		}
@@ -3464,7 +3531,7 @@ mod tests {
 		};
 		let guild = state.guilds[0].id;
 		let mut matches = CustomMatches::default();
-		matches.update(&state, Some(guild), "serein_party");
+		matches.update(&state, Some(guild), None, "serein_party");
 		let (source, custom) = matches.get(&state, 0).unwrap();
 		let emoji = model::ReactionEmoji {
 			id: Some(custom.id),
@@ -3502,7 +3569,7 @@ mod tests {
 		};
 		let guild = state.guilds[0].id;
 		let mut matches = CustomMatches::default();
-		matches.update(&state, Some(guild), "serein_party");
+		matches.update(&state, Some(guild), None, "serein_party");
 		let (source, custom) = matches.get(&state, 0).unwrap();
 		assert!(custom.animated);
 		let emoji = model::ReactionEmoji {
@@ -3540,7 +3607,7 @@ mod tests {
 		assert!(picker.can_pick(&state, &emoji, None));
 		assert!(matches!(
 			picker.pick(&state, emoji.clone(), "<a:wave:999>".into()),
-			Pick::Insert(text) if text == "[wave](https://cdn.discordapp.com/emojis/999.gif?size=64)"
+			Pick::Insert(text) if text == "[wave](https://cdn.discordapp.com/emojis/999.gif?size=48)"
 		));
 		picker.reaction = Some((
 			Target::React(Id(500)),
@@ -3572,13 +3639,13 @@ mod tests {
 		};
 		assert!(matches!(
 			picker.pick(&state, local.clone(), "<a:serein_party:9002>".into()),
-			Pick::Insert(text) if text.contains("https://cdn.discordapp.com/emojis/9002.gif?size=64")
+			Pick::Insert(text) if text.contains("https://cdn.discordapp.com/emojis/9002.gif?size=48")
 		));
 		state.selected = Some(Id(22));
 		picker.channel = state.selected;
 		assert!(matches!(
 			picker.pick(&state, local.clone(), "<a:serein_party:9002>".into()),
-			Pick::Insert(text) if text.contains("https://cdn.discordapp.com/emojis/9002.gif?size=64")
+			Pick::Insert(text) if text.contains("https://cdn.discordapp.com/emojis/9002.gif?size=48")
 		));
 		state.premium_type = 2;
 		assert!(matches!(
@@ -4126,16 +4193,17 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: None,
+				owner: None,
 			}],
 			..State::default()
 		};
 		let mut custom = CustomMatches::default();
-		custom.update(&state, None, "");
+		custom.update(&state, None, None, "");
 		assert_eq!(custom.len(), 0);
-		custom.update(&state, None, "SYNTHETIC SERVER");
+		custom.update(&state, None, None, "SYNTHETIC SERVER");
 		assert_eq!(custom.len(), CUSTOM_LIMIT);
 		assert_eq!(custom.get(&state, 0).unwrap().1.id, Id(1));
-		custom.update(&state, None, "emoji_999");
+		custom.update(&state, None, None, "emoji_999");
 		assert_eq!(custom.get(&state, 0).unwrap().1.id, Id(999));
 		let mut picker = Picker {
 			open: true,

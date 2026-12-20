@@ -477,10 +477,22 @@ impl Painter {
     ) {
         profiling::function_scope!();
 
-        let width = width_in_pixels.get();
-        let height = height_in_pixels.get();
-
         let render_state = self.render_state.as_ref().unwrap();
+        // A resize notification can briefly carry a bogus extent (see Serein
+        // issue #1445); clamping to the adapter limit keeps wgpu validation
+        // from panicking in Surface::configure, and the next correct resize
+        // reconfigures at the real size.
+        let max_side = render_state.device.limits().max_texture_dimension_2d.max(1);
+        let width = width_in_pixels.get().min(max_side);
+        let height = height_in_pixels.get().min(max_side);
+        if width != width_in_pixels.get() || height != height_in_pixels.get() {
+            log::warn!(
+                "Clamping oversized surface size {}x{} to the adapter limit {max_side}",
+                width_in_pixels.get(),
+                height_in_pixels.get()
+            );
+        }
+
         let surface_state = self.surfaces.get_mut(&viewport_id).unwrap();
 
         surface_state.width = width;

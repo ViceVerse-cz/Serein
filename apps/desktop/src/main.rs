@@ -719,6 +719,7 @@ fn demo_plugin_interface() -> ui::PluginInterface {
 				InterfaceControl::Mute,
 				InterfaceControl::Deafen,
 				InterfaceControl::Friends,
+				InterfaceControl::Messages,
 				InterfaceControl::Settings,
 			],
 			..Default::default()
@@ -736,7 +737,7 @@ fn demo_check_updates() {
 		.enable_all()
 		.build()
 		.unwrap();
-	let mut updater = updater::Updater::new(true);
+	let mut updater = updater::Updater::new(true, None);
 	let mut messaging = ui::MessagingUi::default();
 	messaging.build.version = env!("CARGO_PKG_VERSION");
 	messaging.updates.auto_update = false;
@@ -1556,7 +1557,13 @@ fn recovery_draft(state: &State, channel: model::Id) -> String {
 				.find(|pending| {
 					pending.channel == channel && pending.delivery != Delivery::Confirmed
 				})
-				.map(|pending| pending.content.clone())
+				.map(|pending| {
+					pending
+						.draft_content
+						.as_ref()
+						.unwrap_or(&pending.content)
+						.clone()
+				})
 		})
 		.unwrap_or_default()
 }
@@ -1995,6 +2002,8 @@ impl Desktop {
 			// Synthetic role metadata exercises the same bounded permission mirror as live events.
 			let gradient_roles = std::env::args().any(|arg| arg == "--demo-role-gradients");
 			for guild in state.permissions.guilds.values_mut() {
+				// A visible synthetic member owns the fixture server so the crown is exercised.
+				guild.owner = Some(model::Id(2));
 				if let Some(roles) = &mut guild.roles {
 					if gradient_roles {
 						for role in roles.iter_mut().filter(|role| role.id == model::Id(101)) {
@@ -2225,6 +2234,24 @@ impl Desktop {
 			messaging.hide_title_bar = true;
 			// The demo updater owns the flags, so ask it for its synthetic release.
 			messaging.updates.check_requested = true;
+		}
+		// `--demo-tweaks`: the composer/display tweaks switched on with sample rules,
+		// for before/after captures of Settings > Chat. Synthetic only, like the rest
+		// of `--demo`; the saved preference file is untouched in demo runs.
+		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-tweaks") {
+			messaging.send_time_timestamps = true;
+			messaging.unindent_code_blocks = true;
+			messaging.text_replace_on_edits = true;
+			messaging.text_replace_rules = vec![
+				model::TextReplaceRule::new("btw".into(), "by the way".into()),
+				model::TextReplaceRule {
+					whole_word: true,
+					..model::TextReplaceRule::new("lol".into(), "laughing".into())
+				},
+			];
+			messaging.username_display = model::UsernameDisplay::Beside;
+			messaging.show_device_indicator = true;
 		}
 		// `--demo-toast`: representative semantic colors, so the transient notice layer
 		// can be captured without provoking a real failure.
@@ -2600,6 +2627,7 @@ impl Desktop {
 				sticker: None,
 				channel,
 				content: "Synthetic message the server filter refused".into(),
+				draft_content: None,
 				attachments: Vec::new(),
 				nonce: "demo-blocked".into(),
 				delivery: Delivery::Rejected,
@@ -2936,7 +2964,16 @@ impl Desktop {
 			app_settings,
 			font_picker: None,
 			font_families: None,
-			updater: updater::Updater::new(demo),
+			updater: updater::Updater::new(
+				demo,
+				if demo {
+					None
+				} else {
+					local_store::data_dir()
+						.ok()
+						.map(|root| root.join("update-cache.json"))
+				},
+			),
 			game_activity,
 			game_mentions: Default::default(),
 			registered_games: if demo {
@@ -3445,7 +3482,9 @@ impl Desktop {
 			self.tray_setting.failed = !accepted && !self.fixture_only && !self.state.demo;
 			self.cache_pending += usize::from(accepted);
 		}
-		if self.tray_error.is_some() {
+		// The Dock can reopen a closed window even without a menu bar item.
+		let hide_menu_bar_item = cfg!(target_os = "macos") && !self.tray_setting.enabled;
+		if hide_menu_bar_item || self.tray_error.is_some() {
 			self.tray = None;
 		} else if self.tray.is_none() {
 			let wake = ctx.clone();
@@ -3519,7 +3558,6 @@ impl Desktop {
 		if self.tray_window.hidden && !self.background_available() {
 			self.tray_window.show(ctx);
 		}
-		// The icon remains registered independently of minimize-on-close.
 		self.messaging.tray_status = self
 			.tray_error
 			.unwrap_or_else(|| self.tray_setting.status());
@@ -3638,22 +3676,13 @@ impl Desktop {
 			..self.messaging.own_presence.clone()
 		}
 	}
-	fn adopt_remote_presence(&mut self, apply: bool) {
-		let Some(connection) = &mut self.connection else {
-			return;
-		};
+	/// The status another device set since the last call, if any. Taking it marks it seen.
+	fn take_remote_presence(&mut self) -> Option<model::OwnPresence> {
+		let connection = self.connection.as_mut()?;
 		if !connection.account_presence.has_changed().unwrap_or(false) {
-			return;
+			return None;
 		}
-		let remote = connection.account_presence.borrow_and_update().clone();
-		let Some(remote) = remote else {
-			return;
-		};
-		if !apply {
-			return;
-		}
-		self.messaging.adopt_account_presence(remote);
-		self.presence_authoritative = true;
+		connection.account_presence.borrow_and_update().clone()
 	}
 	/// egui resolves System through `fallback_theme` when winit reports no system theme, as on
 	/// Wayland and X11. A reported system theme still takes precedence on Windows and macOS.
@@ -3695,10 +3724,14 @@ impl Desktop {
 		}
 	}
 	fn sync_own_presence(&mut self, ctx: &egui::Context) {
-		self.expire_own_status(ctx);
-		let changed = std::mem::take(&mut self.messaging.own_presence_changed);
-		self.adopt_remote_presence(!changed);
-		if changed {
+		let now = std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.unwrap_or_default()
+			.as_millis()
+			.min(u128::from(u64::MAX)) as u64;
+		let remote = self.take_remote_presence();
+		let (changed, adopted) = reconcile_own_presence(ctx, &mut self.messaging, remote, now);
+		if changed || adopted {
 			self.presence_authoritative = true;
 		}
 		let published = self.presence_snapshot();
@@ -3728,35 +3761,6 @@ impl Desktop {
 		if changed || previous_status != self.messaging.own_presence_status {
 			ctx.request_repaint();
 		}
-	}
-	/// A status with a "Clear after" deadline clears itself, then republishes like any edit.
-	fn expire_own_status(&mut self, ctx: &egui::Context) {
-		let Some(expires) = self.messaging.own_presence_expires else {
-			return;
-		};
-		if self.messaging.own_presence.custom_status.is_empty() {
-			self.messaging.own_presence_expires = None;
-			return;
-		}
-		let now = std::time::SystemTime::now()
-			.duration_since(std::time::UNIX_EPOCH)
-			.unwrap_or_default()
-			.as_millis()
-			.min(u128::from(u64::MAX)) as u64;
-		if now < expires {
-			// Wake once at the deadline; egui otherwise sleeps through it on an idle window.
-			ctx.request_repaint_after(std::time::Duration::from_millis(
-				(expires - now).min(60_000),
-			));
-			return;
-		}
-		self.messaging.own_presence_expires = None;
-		self.messaging.own_presence.expires_at_ms = None;
-		self.messaging.own_presence.custom_status.clear();
-		self.messaging.own_presence_changed = true;
-		self.messaging
-			.toasts
-			.push(ui::design::Level::Info, "Custom status cleared");
 	}
 	/// Refreshes the local game activity and sharing state, queuing a cache save when the preference
 	/// changes. Demo mode substitutes a fixed preview activity; repaints only when visible state changes.
@@ -3837,7 +3841,7 @@ impl Desktop {
 		self.messaging.discord_activity_sharing_busy = false;
 		self.messaging.discord_activity_sharing_retry = false;
 		let sharing_request = self.messaging.discord_activity_sharing_request.take();
-		let mut own_activity = None;
+		let mut own_activities = Vec::new();
 		self.messaging.game_activity_status = self.game_activity.status();
 		if let Some(connection) = &self.connection {
 			let custom_changed = self.extensions.take_rich_presence_change();
@@ -3878,9 +3882,9 @@ impl Desktop {
 			if self.game_activity.enabled && self.state.gateway_connected {
 				match &*connection.game_activity.borrow() {
 					Ok(game) => {
-						self.messaging.own_game = game.as_ref().map(model::RichActivity::summary);
-						own_activity = game.clone();
-						if game.is_some() && !self.game_activity.needs_attention() {
+						self.messaging.own_game = game.first().map(model::RichActivity::summary);
+						own_activities.clone_from(game);
+						if !game.is_empty() && !self.game_activity.needs_attention() {
 							use discord_gateway::ActivityObservation as Observation;
 							self.messaging.game_activity_status = match *connection
 								.activity_observation
@@ -3946,17 +3950,15 @@ impl Desktop {
 			.as_millis()
 			.min(u128::from(u64::MAX)) as u64;
 		self.registered_games.record(&mut self.messaging, now_ms);
-		// Keep the existing game preview; Spotify fills the activity card while no game is active.
-		if own_activity.is_none() && self.state.gateway_connected {
-			own_activity = self.connection.as_ref().and_then(|connection| {
-				connection
-					.spotify_activity
-					.borrow()
-					.as_ref()
-					.map(|activity| activity.display())
-			});
+		// Match the gateway: a local listening source takes priority over linked playback.
+		if self.state.gateway_connected
+			&& !own_activities.iter().any(|row| row.kind == 2)
+			&& let Some(connection) = &self.connection
+			&& let Some(track) = connection.spotify_activity.borrow().as_ref()
+		{
+			own_activities.push(track.display());
 		}
-		let changed = self.state.set_local_game_activity(own_activity);
+		let changed = self.state.set_local_activities(own_activities);
 		if changed
 			|| previous_sharing
 				!= (
@@ -4064,6 +4066,11 @@ impl Desktop {
 		if matches!(&command, Command::Interaction(client_core::interactions::Request {data:client_core::interactions::Data::Modal{components,..},..}) if interaction_uploads::has_files(components))
 		{
 			self.interaction_upload(command);
+			return;
+		}
+		if matches!(&command, Command::Interaction(client_core::interactions::Request {data:client_core::interactions::Data::ApplicationCommand{invocation},..}) if invocation.attachment_count().is_some_and(|count| count > 0))
+		{
+			self.slash_upload(command);
 			return;
 		}
 		if let Command::ServerAdmin {
@@ -4465,6 +4472,7 @@ impl Desktop {
 							kind: Patch::Absent,
 							message_count: Patch::Absent,
 							tags: Patch::Absent,
+							owner: Patch::Absent,
 						}),
 					};
 					Event::GroupAction(GroupEvent::Written {
@@ -4835,6 +4843,7 @@ impl Desktop {
 								})
 							}),
 							message_count: Some(0),
+							owner: None,
 						}),
 					}
 				}
@@ -4889,6 +4898,7 @@ impl Desktop {
 							member_list_id: None,
 							tags: None,
 							message_count: None,
+							owner: None,
 						})
 						.collect();
 					Event::Archives {
@@ -5317,6 +5327,7 @@ impl Desktop {
 					channel,
 					message,
 					content,
+					allow_empty: _,
 				} => {
 					let result = self
 						.state
@@ -5326,6 +5337,33 @@ impl Desktop {
 						.ok_or(Failure::Protocol)
 						.map(|mut updated| {
 							updated.content = content;
+							updated.edited = true;
+							updated.edited_at =
+								Some(updated.edited_at.unwrap_or(0).saturating_add(1));
+							updated
+						});
+					Event::Edited {
+						request,
+						channel,
+						message,
+						result,
+					}
+				}
+				Command::ClearEmbeds {
+					request,
+					channel,
+					message,
+					..
+				} => {
+					let result = self
+						.state
+						.timeline
+						.get(message)
+						.cloned()
+						.ok_or(Failure::Protocol)
+						.map(|mut updated| {
+							updated.embeds.clear();
+							updated.embeds_suppressed = true;
 							updated.edited = true;
 							updated.edited_at =
 								Some(updated.edited_at.unwrap_or(0).saturating_add(1));
@@ -6827,6 +6865,9 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.sync_reading_zoom(ctx);
 		self.poll(ctx);
+		// Here too, not only in `ui`: a timed status must end while the window is minimized or
+		// hidden, when eframe runs only `logic`.
+		self.sync_own_presence(ctx);
 		if !self.fixture_only {
 			self.spelling.sync(&mut self.messaging);
 		}
@@ -6875,6 +6916,8 @@ impl eframe::App for Desktop {
 		// Raw focus follows the window even while it is hidden and runs no UI pass.
 		self.hotkeys.set_activity(
 			ctx.input(|input| input.raw.focused),
+			// Only a text field makes a held key typing; a focused button must not end a hold.
+			ctx.text_edit_focused(),
 			self.state.voice.active.is_some(),
 		);
 		self.hotkeys.sync(
@@ -6905,6 +6948,7 @@ impl eframe::App for Desktop {
 			ctx.request_repaint_after(Duration::from_millis(250));
 		}
 		self.poll_interaction_files(ctx);
+		self.poll_slash_files(ctx);
 		self.state.expire_verification();
 		if self.state.verification().is_some() {
 			ctx.request_repaint_after(Duration::from_secs(1));
@@ -7639,6 +7683,7 @@ impl eframe::App for Desktop {
 			interface_size = self.messaging.plugin_interface_size();
 			self.extensions.cancel_stale_message_events(&self.state);
 			self.choose_interaction_files(&ctx);
+			self.choose_slash_files(&ctx);
 			if let Some(command) = self.captcha.sync(
 				&mut self.state,
 				&mut self.messaging,
@@ -7661,7 +7706,7 @@ impl eframe::App for Desktop {
 					ui::AudioCommand::Play(attachment) => {
 						self.audio.volume(player.volume);
 						if let Err(error) = self.audio.start(
-							attachment,
+							*attachment,
 							player.origin,
 							self.runtime.handle(),
 							&ctx,
@@ -7704,7 +7749,7 @@ impl eframe::App for Desktop {
 					player.origin = ui::VideoOrigin::Attachment;
 					player.state = ui::VideoState::Loading;
 					player.seen = true;
-					player.command = Some(ui::VideoCommand::Play(attachment));
+					player.command = Some(ui::VideoCommand::Play(Box::new(attachment)));
 				} else if player.state == ui::VideoState::Playing && player.position > 1.0 {
 					if pause {
 						player.command = Some(ui::VideoCommand::Pause(true));
@@ -8370,6 +8415,71 @@ impl eframe::App for Desktop {
 	}
 }
 
+/// Applies `remote`, a status set on another device, unless the owner edited theirs since the last
+/// call, then ends any timer that is due. Returns whether to publish, and whether `remote` was
+/// adopted. An expiry is not an edit: it runs on the adopted status, so an old local deadline
+/// never publishes over a newer choice from another device.
+fn reconcile_own_presence(
+	ctx: &egui::Context,
+	messaging: &mut ui::MessagingUi,
+	remote: Option<model::OwnPresence>,
+	now: u64,
+) -> (bool, bool) {
+	let edited = std::mem::take(&mut messaging.own_presence_changed);
+	let adopted = !edited && remote.is_some();
+	if let Some(remote) = remote.filter(|_| adopted) {
+		messaging.adopt_account_presence(remote);
+	}
+	expire_timed_presence(ctx, messaging, now);
+	let expired = std::mem::take(&mut messaging.own_presence_changed);
+	(edited || expired, adopted)
+}
+
+/// Ends the custom status and the timed Do Not Disturb once their deadlines pass, or schedules a
+/// wake-up for the nearest one. A status with a "Clear after" deadline clears itself, then
+/// republishes like any edit; a timed Do Not Disturb returns to Online the same way. Takes `now`
+/// so tests can pick the time.
+fn expire_timed_presence(ctx: &egui::Context, messaging: &mut ui::MessagingUi, now: u64) {
+	if let Some(expires) = messaging.own_presence.status_expires_at_ms {
+		if now < expires {
+			ctx.request_repaint_after(std::time::Duration::from_millis(
+				(expires - now).min(60_000),
+			));
+		} else {
+			messaging.own_presence_changed = true;
+			if messaging.own_presence.expire_status(now)
+				== Some(model::PresenceStatus::DoNotDisturb)
+			{
+				messaging.toasts.push(
+					ui::design::Level::Info,
+					ui::i18n::translate("account-menu-presence-dnd-ended"),
+				);
+			}
+		}
+	}
+	let Some(expires) = messaging.own_presence_expires else {
+		return;
+	};
+	if messaging.own_presence.custom_status.is_empty() {
+		messaging.own_presence_expires = None;
+		return;
+	}
+	if now < expires {
+		// Wake once at the deadline; egui otherwise sleeps through it on an idle window.
+		ctx.request_repaint_after(std::time::Duration::from_millis(
+			(expires - now).min(60_000),
+		));
+		return;
+	}
+	messaging.own_presence_expires = None;
+	messaging.own_presence.expires_at_ms = None;
+	messaging.own_presence.custom_status.clear();
+	messaging.own_presence_changed = true;
+	messaging
+		.toasts
+		.push(ui::design::Level::Info, "Custom status cleared");
+}
+
 /// Holds logins saved where no OS keyring exists, inside the private local data directory.
 fn plaintext_login_dir() -> Option<std::path::PathBuf> {
 	local_store::data_dir()
@@ -8842,5 +8952,45 @@ mod tests {
 				ids: vec![model::Id(1000)]
 			}
 		));
+	}
+	/// The expiry runs through the plain egui logic pass, with no window painting.
+	#[test]
+	fn timed_do_not_disturb_ends_once_and_publishes_once() {
+		let ctx = egui::Context::default();
+		let mut messaging = ui::MessagingUi::default();
+		let timed_dnd = |messaging: &mut ui::MessagingUi, expires| {
+			messaging.own_presence.status = model::PresenceStatus::DoNotDisturb;
+			messaging.own_presence.status_expires_at_ms = Some(expires);
+		};
+		timed_dnd(&mut messaging, 1_000);
+		let sync = |messaging: &mut ui::MessagingUi, remote, now| {
+			let mut result = (false, false);
+			let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+				result = reconcile_own_presence(ctx, messaging, remote, now);
+			});
+			result
+		};
+		assert_eq!(sync(&mut messaging, None, 999), (false, false));
+		assert_eq!(
+			messaging.own_presence.status,
+			model::PresenceStatus::DoNotDisturb
+		);
+		assert_eq!(sync(&mut messaging, None, 1_000), (true, false));
+		assert_eq!(messaging.own_presence.status, model::PresenceStatus::Online);
+		assert_eq!(messaging.own_presence.status_expires_at_ms, None);
+		assert_eq!(sync(&mut messaging, None, 1_001), (false, false));
+
+		// Invisible chosen on another device arrives just as the old deadline passes. It is newer
+		// than the deadline, so it stays and nothing is published over it.
+		timed_dnd(&mut messaging, 2_000);
+		let invisible = model::OwnPresence {
+			status: model::PresenceStatus::Invisible,
+			..model::OwnPresence::default()
+		};
+		assert_eq!(sync(&mut messaging, Some(invisible), 2_000), (false, true));
+		assert_eq!(
+			messaging.own_presence.status,
+			model::PresenceStatus::Invisible
+		);
 	}
 }

@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Post
 channel-pill-message = messaggio
 reload-history = Ricarica la cronologia
+jump-to-first-message = Vai al primo messaggio
 in-a-call = In una chiamata
 members-description = Tutti coloro che hanno accesso a questa conversazione.
 choose-conversation-people = Scegli una conversazione per vedere la sua gente.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Account bot verificato
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Autore del webhook
+owner-badge-server = Proprietario del server
+owner-badge-group-dm = Proprietario del gruppo
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -252,10 +255,30 @@ account-menu-label-4-hours = 4 ore
 account-menu-label-don-t-clear = Non cancellare
 # Context: label
 account-menu-label-today = Oggi
+# Context: expire_own_status
+account-menu-presence-dnd-ended = Non disturbare è terminato
+# Context: presence_menu
+account-menu-presence-duration-1-hour = Per 1 ora
+# Context: presence_menu
+account-menu-presence-duration-15-minutes = Per 15 minuti
+# Context: presence_menu
+account-menu-presence-duration-24-hours = Per 24 ore
+# Context: presence_menu
+account-menu-presence-duration-3-days = Per 3 giorni
+# Context: presence_menu
+account-menu-presence-duration-8-hours = Per 8 ore
+# Context: presence_menu
+account-menu-presence-duration-forever = Per sempre
 # Context: presence_menu
 account-menu-presence-menu-you-will-appear-offline = Apparirai offline
 # Context: presence_menu
 account-menu-presence-menu-you-will-not-receive-desktop-notifications = Non riceverai notifiche sul desktop
+# Context: presence_menu
+account-menu-presence-until = Fino a { $time }
+# Context: presence_menu
+account-menu-presence-until-tomorrow = Fino a domani alle { $time }
+# Context: presence_menu
+account-menu-presence-until-date = Fino al { $date } alle { $time }
 # Context: account_status_row
 account-menu-status-invisible = Invisibile
 
@@ -1767,6 +1790,39 @@ main-ui-loading-discord-com = Caricamento discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Accedi a Discord
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Domenica
+        [1] Lunedì
+        [2] Martedì
+        [3] Mercoledì
+        [4] Giovedì
+        [5] Venerdì
+       *[6] Sabato
+    }
+date-month-long =
+    { $count ->
+        [1] gennaio
+        [2] febbraio
+        [3] marzo
+        [4] aprile
+        [5] maggio
+        [6] giugno
+        [7] luglio
+        [8] agosto
+        [9] settembre
+        [10] ottobre
+        [11] novembre
+       *[12] dicembre
+    }
+date-full-month-first = { $weekday } { $day } { $month } { $year } alle ore { $time }
+date-full-day-first = { $weekday } { $day } { $month } { $year } alle ore { $time }
+date-full-year-first = { $weekday } { $day } { $month } { $year } alle ore { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Cancellare
@@ -2015,6 +2071,8 @@ post-menu-context-delete-post = Elimina messaggio
 post-menu-context-delete-thread = Elimina discussione
 # Context: context
 post-menu-context-edit-post = Modifica messaggio
+# Context: context
+post-menu-context-edit-tags = Modifica tag
 # Context: context
 post-menu-context-edit-thread = Modifica discussione
 # Context: context
@@ -2418,6 +2476,8 @@ screen-live-stream-settings = Impostazioni della trasmissione
 screen-live-apply = Applica
 # Context: show
 screen-show-share-your-screen = Condividi il tuo schermo
+# Context: show
+screen-show-previous-screen-share-is-still-closing = La condivisione dello schermo precedente è ancora in chiusura.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Non sono ancora disponibili schermate o finestre.
 
@@ -3739,6 +3799,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Gli argomenti degli allegati non sono ancora supportati.
+slash-commands-argument-choose-files = Scegli file
+slash-commands-argument-file-optional = Facoltativo
+slash-commands-argument-remove-file = Rimuovi file
+timeline-message-actions-apps = App
+user-menu-contents-apps = App
+slash-commands-argument-choose-file = Scegli un file da allegare.
 # Context: argument
 slash-commands-argument-choose = Scegliere…
 # Context: argument
@@ -4028,6 +4094,16 @@ timeline-message-actions-create-thread = Crea discussione...
 # Context: message_actions
 timeline-message-actions-delete-message = Elimina messaggio...
 # Context: message_actions
+timeline-message-actions-remove-all-embeds = Rimuovi tutti i contenuti incorporati
+# Context: message_actions
+timeline-message-actions-remove-embeds-title = Sei sicuro?
+# Context: message_actions
+timeline-message-actions-remove-embeds-body = Verranno rimossi tutti i contenuti incorporati di questo messaggio per tutti.
+# Context: message_actions
+timeline-message-actions-remove-embeds-shift-note = Tieni premuto Maiusc quando rimuovi i contenuti incorporati per saltare questa conferma.
+# Context: message_actions
+timeline-message-actions-remove-embeds-unavailable = La rimozione dei contenuti incorporati non è disponibile.
+# Context: message_actions
 timeline-message-actions-edit-message = Modifica messaggio
 # Context: message_actions
 timeline-message-actions-extensions = Estensioni
@@ -4196,7 +4272,7 @@ updates-update-settings-the-log-folder-could-not-be-written = Impossibile scrive
 # Context: update_settings
 updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account-channel-or = Tempi, fasi ed errori in un unico file di registro locale. I dati di account, canali, messaggi e le credenziali non vengono mai scritti e nulla viene caricato.
 # Context: update_log
-updates-update-log = Registro aggiornamenti
+updates-update-log-in-this-update = In questo aggiornamento
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = I controlli degli aggiornamenti sono disabilitati nelle build di debug.
 
@@ -4870,6 +4946,39 @@ member-in-voice = In chat vocale
 settings-chat-box = Casella di chat
 settings-convert-emoticons = Converti automaticamente le emoticon nei tuoi messaggi in emoji
 settings-convert-emoticons-description = Converte le emoticon isolate come :) in 🙂 quando invii o modifichi i messaggi. Codice e link restano invariati.
+settings-send-timestamps = Converti gli orari in timestamp all'invio
+settings-send-timestamps-description = Un orario semplice, come 14:30 o 2:30pm, diventa un timestamp Discord per la sua prossima occorrenza nell'ora locale. Gli orari in codice, link e timestamp esistenti restano invariati.
+composer-replacements-too-large = Le sostituzioni renderebbero questo messaggio troppo grande e non sono state applicate.
+composer-rewrite-too-long = Il testo riscritto supera il limite di { $limit } caratteri, quindi il testo originale è rimasto invariato.
+composer-replacements-removed-all-text = Le sostituzioni hanno rimosso tutto il testo del messaggio, quindi il testo originale è rimasto invariato.
+settings-text-replace-budget = Le sostituzioni sono limitate a 2048 byte in totale; l'ultima modifica non è stata mantenuta.
+settings-text-replace-control-chars = Le regole non possono contenere caratteri di controllo come le tabulazioni; l'ultima modifica non è stata mantenuta.
+settings-unindent-code-blocks = Rimuovi l'indentazione comune dai blocchi di codice all'invio
+settings-unindent-code-blocks-description = I blocchi di codice delimitati perdono l'indentazione condivisa da tutte le righe non vuote, così il codice incollato inizia a filo a sinistra. L'indentazione relativa interna resta.
+settings-text-replace = Sostituzioni di testo
+settings-text-replace-description = Le regole vengono eseguite in ordine sui messaggi in uscita, fuori dal codice. La corrispondenza è testo letterale, mai un pattern. Al massimo 32 regole.
+settings-text-replace-on-edits = Applica le sostituzioni alla modifica
+settings-text-replace-on-edits-description = Esegui anche queste regole sui messaggi modificati, non solo su quelli nuovi.
+settings-text-replace-empty = Nessuna sostituzione ancora. Aggiungine una per riscrivere il testo in uscita all'invio.
+settings-text-replace-find = Trova
+settings-text-replace-with = Sostituisci
+settings-text-replace-whole-word = Parola intera
+settings-text-replace-move-up = Sposta regola su
+settings-text-replace-move-down = Sposta regola giù
+settings-text-replace-delete = Elimina regola
+settings-text-replace-add = Aggiungi sostituzione
+settings-message-authors = Autori dei messaggi
+settings-username-display = Nome utente nelle intestazioni
+settings-username-display-description = Mostra il nome utente dell'account accanto al nome visualizzato, o al suo posto, nelle intestazioni dei messaggi.
+settings-username-off = Disattivato
+settings-username-beside = Accanto al nome
+settings-username-replace = Al posto del nome
+settings-show-device-indicator = Mostra le icone dei dispositivi
+settings-show-device-indicator-description = Mostra icone desktop, mobile, web o VR accanto ai nomi in elenchi membri, messaggi diretti e intestazioni, dalla presenza già ricevuta.
+platform-desktop = Desktop
+platform-mobile = Mobile
+platform-web = Web
+platform-vr = Visore VR
 settings-preload-on-hover = Precarica al passaggio del mouse
 settings-preload-on-hover-description = Carica una conversazione, un profilo o il selettore GIF mentre il puntatore vi resta sopra, così si apre all'istante. Usa le stesse richieste dell'apertura, al massimo 12 al minuto per ciascun tipo.
 settings-auto-idle = Passa ad Assente quando sei lontano
@@ -5482,6 +5591,11 @@ guild-tag-loading = Caricamento informazioni del server…
 guild-tag-open-server = Apri server
 guild-tag-retry = Riprova
 guild-tag-online = { $count } online
+member-total-count =
+    { $count ->
+        [one] { $count } membro
+       *[other] { $count } membri
+    }
 guild-tag-members = Membri: { $count }
 guild-tag-close = Chiudi informazioni del server
 guild-tag-click-hint = Clicca per visualizzare le informazioni del server

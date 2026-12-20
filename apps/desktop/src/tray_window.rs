@@ -26,8 +26,8 @@ pub struct State {
 	minimize_ignored: bool,
 	/// Logout notice: a close while the session ends must exit, never hide to the tray.
 	session: Option<platform::session::Monitor>,
-	/// A parked window stays on a workspace the user can switch to (niri), so regaining
-	/// focus there means it is on screen again.
+	/// A parked window stays on a workspace the user can switch to (niri), or minimized
+	/// by Umbriel, so regaining focus there means it is on screen again.
 	parks_in_reach: bool,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
@@ -160,7 +160,8 @@ impl State {
 	) {
 		// Raw focus: a hidden window runs logic passes only, which leave the ui input as it was.
 		let focused = ctx.input(|input| input.raw.focused);
-		let regained = focused && !std::mem::replace(&mut self.focused, focused);
+		let was_focused = std::mem::replace(&mut self.focused, focused);
+		let regained = focused && !was_focused;
 		if regained && self.hidden && self.parks_in_reach {
 			// The user switched to the workspace the window was parked on: it is on screen,
 			// so its close is the user's again and hides it rather than counting as logout.
@@ -364,6 +365,50 @@ mod tests {
 			let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, None));
 			assert_eq!(state.system_close(), !regained);
 			assert_eq!(state.hidden, !regained);
+		}
+	}
+
+	/// Regression: State::default starts focused=true; a focus-loss pass must still store
+	/// false so the next focus-gain pass counts as regained.
+	#[test]
+	fn focus_regain_after_default_state_clears_hidden() {
+		use super::{State, egui};
+		for (first, second, regained) in [
+			(false, true, true),
+			(true, true, false),
+			(false, false, false),
+		] {
+			let ctx = egui::Context::default();
+			let mut state = State {
+				compositor: None,
+				hidden: true,
+				parks_in_reach: true,
+				..State::default()
+			};
+			assert!(state.focused, "default starts focused");
+			let mut pass = |focused: bool, close: bool| {
+				let mut input = egui::RawInput {
+					focused,
+					..Default::default()
+				};
+				if close {
+					input
+						.viewports
+						.get_mut(&egui::ViewportId::ROOT)
+						.unwrap()
+						.events
+						.push(egui::ViewportEvent::Close);
+				}
+				let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, None));
+			};
+			pass(first, false);
+			pass(second, true);
+			assert_eq!(state.hidden, !regained, "first={first} second={second}");
+			assert_eq!(
+				state.system_close(),
+				!regained,
+				"first={first} second={second}"
+			);
 		}
 	}
 

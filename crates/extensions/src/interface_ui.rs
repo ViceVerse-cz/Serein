@@ -148,6 +148,8 @@ pub enum InterfaceControl {
 	/// Toggle the client's own Friends page in place of the tree and window; a direct
 	/// message opened there shows in the same pane.
 	Friends,
+	/// Toggle the client's direct-message list in place of the tree and window; a conversation opened there shows in the same pane.
+	Messages,
 	/// Open the client's settings.
 	Settings,
 }
