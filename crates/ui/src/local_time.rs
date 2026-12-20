@@ -612,6 +612,47 @@ mod tests {
 		assert_eq!(super::discord_timestamp(i64::MAX, b'f'), None);
 	}
 
+	/// The long date names the weekday and month in the interface language, not in English, and
+	/// leaves the connector to the catalog, for every date order.
+	#[test]
+	fn full_date_uses_the_names_of_the_current_language() {
+		use crate::i18n::Language;
+		let at = local_at("2026-01-17T15:21:00Z");
+		let english = [
+			time::Weekday::Saturday.to_string(),
+			time::Month::January.to_string(),
+			" at ".to_owned(),
+		];
+		for language in Language::ALL
+			.into_iter()
+			.filter(|language| !matches!(language, Language::System | Language::English))
+		{
+			crate::i18n::set_current(language);
+			for order in [
+				super::DateOrder::MonthDayYear,
+				super::DateOrder::DayMonthYear,
+				super::DateOrder::YearMonthDay,
+			] {
+				let text = super::format_full(at, false, order);
+				assert!(
+					text.contains("15:21") && text.contains("2026"),
+					"{language:?}: {text}"
+				);
+				assert!(
+					!text.contains("Unknown localization key"),
+					"{language:?}: {text}"
+				);
+				for word in &english {
+					assert!(
+						!text.contains(word.as_str()),
+						"{language:?} {order:?}: {text}"
+					);
+				}
+			}
+		}
+		crate::i18n::set_current(Language::English);
+	}
+
 	/// Today and tomorrow name the day with a full phrase of their own, so a language can place
 	/// "at" and the word for tomorrow where it needs them instead of gluing words to a clock.
 	#[test]
