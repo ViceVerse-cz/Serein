@@ -3106,20 +3106,30 @@ impl MessagingUi {
 						painter.layout_no_wrap(label.clone(), font.clone(), colors.text);
 					let shown_label = if label_galley.size().x > label_max {
 						// Reserve/measure: clip the label to the space left beside the
-						// count instead of painting over it at narrow widths.
-						let mut shown = String::new();
-						for ch in label.chars() {
-							let candidate = format!("{shown}{ch}");
-							let w = painter
-								.layout_no_wrap(candidate.clone(), font.clone(), colors.text)
-								.size()
-								.x;
-							if w > label_max {
-								break;
+						// count instead of painting over it at narrow widths. The
+						// ellipsis counts against the budget, and if even it alone
+						// does not fit, paint nothing.
+						let ellipsis_w = painter
+							.layout_no_wrap("…".to_owned(), font.clone(), colors.text)
+							.size()
+							.x;
+						if ellipsis_w > label_max {
+							String::new()
+						} else {
+							let mut shown = String::new();
+							for ch in label.chars() {
+								let candidate = format!("{shown}{ch}");
+								let w = painter
+									.layout_no_wrap(candidate.clone(), font.clone(), colors.text)
+									.size()
+									.x;
+								if w + ellipsis_w > label_max {
+									break;
+								}
+								shown = candidate;
 							}
-							shown = candidate;
+							format!("{shown}…")
 						}
-						format!("{shown}…")
 					} else {
 						label.clone()
 					};
