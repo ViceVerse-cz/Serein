@@ -1613,6 +1613,9 @@ mod tests {
 						name: "Synthetic server".into(),
 						icon: None,
 						emojis: None,
+						premium_tier: None,
+						premium_subscription_count: None,
+						premium_progress_bar_enabled: None,
 					})
 					.collect(),
 				guild_folders: Some(settings),

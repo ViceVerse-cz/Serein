@@ -403,6 +403,9 @@ pub fn demo_state() -> State {
 				icon: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
 				id: Id(10),
 				name: "Synthetic workspace".into(),
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			channels: vec![
 				Channel {
@@ -1228,6 +1231,9 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 			id: Id(id),
 			name: name.into(),
 			icon: Some(hash.into()),
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 	}
 	state.guild_folders = Some(model::guild_folders::Settings {

@@ -5715,6 +5715,9 @@ pub fn show_guild_tag(
 				name: guild_name.clone(),
 				icon: data.and_then(|d| d.icon.clone()),
 				banner: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			};
 			&fallback
 		}
@@ -7377,6 +7380,9 @@ mod tests {
 				name: name.into(),
 				icon: None,
 				banner: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			});
 		}
 		let user = User {

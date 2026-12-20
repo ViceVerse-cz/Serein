@@ -3404,6 +3404,9 @@ mod tests {
 				id: guild,
 				name: model::Patch::Value("Needle server".into()),
 				icon: model::Patch::Absent,
+				premium_tier: model::Patch::Absent,
+				premium_subscription_count: model::Patch::Absent,
+				premium_progress_bar_enabled: model::Patch::Absent,
 			}),
 		);
 		assert!(cache.update(&state, None, None, "  NEEDLE  "));
@@ -4164,6 +4167,9 @@ mod tests {
 				id: Id(1),
 				name: "Synthetic server".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: Some(
 					(1..=1000)
 						.map(|id| model::CustomEmoji {

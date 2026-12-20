@@ -3053,6 +3053,87 @@ impl MessagingUi {
 					ui.add_space(8.0);
 				}
 				if let Some(guild) = self.guild
+					&& state
+						.guild(guild)
+						.is_some_and(|g| g.premium_progress_bar_enabled == Some(true))
+				{
+					let boosts = state
+						.guild(guild)
+						.and_then(|g| g.premium_subscription_count)
+						.unwrap_or(0);
+					let goal = model::Guild::BOOST_GOAL;
+					let done = boosts >= goal;
+					let count = crate::i18n::translate_args(
+						"boost-goal-count",
+						&[("boosts", &boosts.to_string()), ("goal", &goal.to_string())],
+					);
+					let (rect, response) = ui.allocate_exact_size(
+						egui::vec2(ui.available_width(), 26.0),
+						egui::Sense::click(),
+					);
+					let painter = ui.painter();
+					let radius = 13.0;
+					painter.rect_filled(rect, radius, colors.hover);
+					if boosts > 0 {
+						let frac = (boosts as f32 / goal.max(1) as f32).clamp(0.0, 1.0);
+						let inner = rect.shrink(2.0);
+						let fill = egui::Rect::from_min_size(
+							inner.min,
+							egui::vec2(
+								(inner.width() * frac)
+									.max(inner.height())
+									.min(inner.width()),
+								inner.height(),
+							),
+						);
+						let pink = egui::Color32::from_rgb(0xff, 0x4c, 0xd2);
+						painter.rect_filled(fill, radius - 2.0, pink.gamma_multiply(0.35));
+					}
+					let label = if done {
+						format!(
+							"{} {}",
+							crate::i18n::translate("boost-goal-complete"),
+							"\u{1f389}"
+						)
+					} else {
+						crate::i18n::translate("boost-goal")
+					};
+					painter.text(
+						egui::pos2(rect.left() + 8.0, rect.center().y),
+						egui::Align2::LEFT_CENTER,
+						&label,
+						egui::FontId::proportional(12.0),
+						colors.text,
+					);
+					painter.text(
+						egui::pos2(rect.right() - 22.0, rect.center().y),
+						egui::Align2::RIGHT_CENTER,
+						&count,
+						egui::FontId::proportional(12.0),
+						colors.text,
+					);
+					icons::paint(
+						painter,
+						icons::Icon::ChevronRight,
+						egui::Rect::from_min_size(
+							egui::pos2(rect.right() - 16.0, rect.center().y - 5.0),
+							egui::vec2(10.0, 10.0),
+						),
+						colors.text,
+					);
+					response.widget_info(|| {
+						egui::WidgetInfo::labeled(
+							egui::Role::Button,
+							ui.is_enabled(),
+							crate::i18n::translate("boost-goal"),
+						)
+					});
+					response.on_hover_cursor(egui::CursorIcon::PointingHand);
+					// Clicking opens Discord's own Server Boosts screen: Serein has no
+					// boost-allocation writes (umbrella issue #1556, display screen later).
+					ui.add_space(8.0);
+				}
+				if let Some(guild) = self.guild
 					&& state.can_open_member_settings(guild)
 					&& state.server_members_shortcut(guild)
 					&& ui
@@ -4782,8 +4863,9 @@ impl MessagingUi {
 		emoji_picker::set_content_limit(max_content);
 		let new_content_valid =
 			model::message_options::valid(composer_content, max_content, self.attachment.is_some());
-		// Discord refuses any file over the account's limit, so such a message is never sent.
-		let upload_limit = state.upload_limit();
+		// Discord refuses any file over the effective (account or server boost band)
+		// limit, so such a message is never sent.
+		let upload_limit = state.upload_limit_in(channel);
 		let oversized = !editing_here
 			&& self
 				.selected_files()
@@ -9886,6 +9968,9 @@ mod composer_tests {
 			name: "Synthetic invited server".into(),
 			icon: None,
 			emojis: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		let mut channel = state.channels[0].clone();
 		channel.id = Id(12);
@@ -10038,6 +10123,9 @@ mod composer_tests {
 				name: "Linked server".into(),
 				icon: None,
 				emojis: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			});
 			state
 				.permissions
@@ -10170,6 +10258,9 @@ mod composer_tests {
 					emojis: None,
 					stickers: None,
 					default_message_notifications: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				});
 				state
 					.permissions
@@ -10567,6 +10658,9 @@ mod composer_tests {
 			name: "Synthetic linked server".into(),
 			icon: None,
 			emojis: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		let mut linked = state.channels[0].clone();
 		linked.id = Id(12);
@@ -10755,6 +10849,9 @@ mod composer_tests {
 			emojis: None,
 			stickers: None,
 			default_message_notifications: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		state.permissions.guilds.insert(
 			Id(100),

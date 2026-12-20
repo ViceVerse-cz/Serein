@@ -660,6 +660,15 @@ pub struct GuildDto {
 	pub icon: Option<String>,
 	#[serde(default)]
 	pub banner: Option<String>,
+	/// Documented `premium_tier` (Server Boost level 0..=3), validated on conversion.
+	#[serde(default)]
+	pub premium_tier: Option<u8>,
+	/// Documented `premium_subscription_count`, validated on conversion.
+	#[serde(default)]
+	pub premium_subscription_count: Option<u32>,
+	/// Documented `premium_progress_bar_enabled`.
+	#[serde(default)]
+	pub premium_progress_bar_enabled: Option<bool>,
 	#[serde(default)]
 	pub name: String,
 	#[serde(default)]
@@ -708,6 +717,12 @@ pub struct GuildProperties {
 	pub icon: Patch<String>,
 	#[serde(default)]
 	pub banner: Patch<String>,
+	#[serde(default)]
+	pub premium_tier: Patch<u8>,
+	#[serde(default)]
+	pub premium_subscription_count: Patch<u32>,
+	#[serde(default)]
+	pub premium_progress_bar_enabled: Patch<bool>,
 }
 #[derive(Deserialize)]
 pub struct GuildPatchDto {
@@ -723,6 +738,9 @@ impl GuildPatchDto {
 			name: self.properties.name,
 			icon: self.properties.icon,
 			banner: self.properties.banner,
+			premium_tier: self.properties.premium_tier,
+			premium_subscription_count: self.properties.premium_subscription_count,
+			premium_progress_bar_enabled: self.properties.premium_progress_bar_enabled,
 		}
 	}
 }
@@ -878,6 +896,11 @@ impl Ready {
 					}
 				}
 				Guild {
+					premium_tier: g.premium_tier.filter(|tier| *tier <= 3),
+					premium_subscription_count: g
+						.premium_subscription_count
+						.filter(|count| *count <= 1_000_000),
+					premium_progress_bar_enabled: g.premium_progress_bar_enabled,
 					default_message_notifications: match g.default_message_notifications {
 						Patch::Value(level) if level <= 1 => Some(level),
 						_ => None,

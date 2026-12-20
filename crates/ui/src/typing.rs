@@ -364,6 +364,9 @@ mod tests {
 			stickers: None,
 			emojis: None,
 			icon: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		let user = state.channels[0].recipients[0].clone();
 		let id = user.id;

@@ -2925,6 +2925,9 @@ mod tests {
 			id: model::Id(10),
 			name: "Synthetic server".into(),
 			icon: Some(hash.into()),
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		};
 		let initials = |images: &mut Avatars, paint: &dyn Fn(&mut Avatars, &mut egui::Ui)| {
 			let output = ctx.run_ui(Default::default(), |ui| paint(images, ui));
@@ -4059,6 +4062,9 @@ mod tests {
 			id: model::Id(10),
 			name: "Synthetic server".into(),
 			icon: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		};
 		let mut output = ctx.run_ui(Default::default(), |ui| {
 			preview.show_guild_sized(ui, &guild, true, true, 48.0);

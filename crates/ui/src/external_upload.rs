@@ -121,7 +121,12 @@ impl ExternalUpload {
 				if state.demo {
 					design::notice(ui, design::Level::Info, "public-upload-offline");
 				}
-				file_card(ui, &prompt.filename, prompt.bytes, state.upload_limit());
+				file_card(
+					ui,
+					&prompt.filename,
+					prompt.bytes,
+					state.upload_limit_in(prompt.channel),
+				);
 				ui.add_space(4.0);
 				if !same_channel {
 					design::notice(ui, design::Level::Warning, "public-upload-return");

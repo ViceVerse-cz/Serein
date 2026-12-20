@@ -356,6 +356,12 @@ struct Guild<'a> {
 	icon: Option<String>,
 	#[serde(default)]
 	banner: Option<String>,
+	#[serde(default)]
+	premium_tier: Option<u8>,
+	#[serde(default)]
+	premium_subscription_count: Option<u32>,
+	#[serde(default)]
+	premium_progress_bar_enabled: Option<bool>,
 	#[serde(default, deserialize_with = "null_default")]
 	name: String,
 	#[serde(default)]
@@ -421,6 +427,9 @@ impl<'de> Deserialize<'de> for Guilds {
 						properties: guild.properties,
 						icon: guild.icon,
 						banner: guild.banner,
+						premium_tier: guild.premium_tier,
+						premium_subscription_count: guild.premium_subscription_count,
+						premium_progress_bar_enabled: guild.premium_progress_bar_enabled,
 						name: guild.name,
 						channels: guild.channels.items,
 						stickers: optional::<crate::stickers::Catalog>(
