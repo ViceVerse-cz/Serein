@@ -978,7 +978,8 @@ impl Uploads {
 	}
 	/// Composer navigation: parks the files staged in the conversation being left and restores
 	/// the destination's, so a selection only ever returns to the scope it was staged in.
-	/// Work still in flight is cancelled as before. `keep` rejects parked conversations
+	/// A message upload already sent keeps running; picks and previews are dropped, and a lost
+	/// session or account cancels everything. `keep` rejects parked conversations
 	/// that are gone or no longer viewable.
 	pub fn follow_conversation(
 		&mut self,
@@ -1003,7 +1004,11 @@ impl Uploads {
 			if allowed && scope.0 == generation && keep(scope.1) && !self.selected.is_empty() {
 				self.park(scope);
 			}
-			self.remove();
+			if allowed && scope.0 == generation {
+				self.drop_staged();
+			} else {
+				self.remove();
+			}
 			self.scope = None;
 		}
 		if let Some(parked) = restore {
@@ -1041,11 +1046,13 @@ impl Uploads {
 		self.parked.clear();
 	}
 	pub fn revalidate_scope(&mut self, generation: u64, channel: Option<Id>, allowed: bool) {
-		if self
-			.scope
-			.is_some_and(|scope| !allowed || Some(scope) != channel.map(|id| (generation, id)))
-		{
+		let Some(scope) = self.scope else {
+			return;
+		};
+		if !allowed || scope.0 != generation {
 			self.remove();
+		} else if Some(scope.1) != channel {
+			self.drop_staged();
 		}
 	}
 	pub fn poll(
@@ -1265,13 +1272,26 @@ impl Uploads {
 		self.cancel();
 		self.last = None;
 	}
+	/// Clears staged and loading files but lets a message upload already sent finish, so
+	/// leaving a channel never cancels a send the user made there.
+	pub fn drop_staged(&mut self) {
+		self.selected.clear();
+		self.previewing.clear();
+		self.cancel_view();
+		self.cancel_picks();
+		self.clear_finished_progress();
+	}
 	pub fn cancel(&mut self) {
+		self.cancel_picks();
+		self.cancel_transfer();
+	}
+	/// Cancels public uploads, image drafts and file picks in progress, never the message upload.
+	pub fn cancel_picks(&mut self) {
 		self.cancel_public();
 		self.image_draft = None;
 		for choosing in &self.choosing {
 			choosing.cancelled.store(true, Ordering::Release);
 		}
-		self.cancel_transfer();
 	}
 	/// Cancels only the message upload in flight, keeping files being added for the next one.
 	pub fn cancel_transfer(&mut self) {
@@ -2200,7 +2220,7 @@ mod tests {
 		let (progress, receive) = watch::channel(Status::Sending);
 		let (cancel, cancellation) = watch::channel(false);
 		assert!(uploads.begin_upload(receive, cancel).is_ok());
-		uploads.poll(2, Some(Id(3)), true, &context);
+		uploads.poll(2, Some(Id(2)), false, &context);
 		assert!(*cancellation.borrow());
 		assert!(uploads.busy());
 		drop(progress);
