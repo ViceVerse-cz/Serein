@@ -7492,6 +7492,7 @@ impl eframe::App for Desktop {
 			self.uploads.busy()
 		};
 		self.messaging.upload_busy = uploads_busy || self.clipboard.is_some();
+		self.messaging.upload_sent_elsewhere = sent_elsewhere;
 		self.messaging.attach_busy = !self.uploads.accepting();
 		self.messaging.attachment_loading = self.uploads.loading();
 		if let Some(notice) = self.uploads.take_notice() {
@@ -7886,7 +7887,11 @@ impl eframe::App for Desktop {
 				}
 			}
 			if std::mem::take(&mut self.messaging.remove_attachment_requested) {
-				self.uploads.remove();
+				// Discarding a draft drops its files; a send from another channel keeps running.
+				self.uploads.drop_staged();
+				if !sent_elsewhere {
+					self.uploads.cancel_transfer();
+				}
 				self.messaging.attachment = None;
 				self.messaging.attachment_files.clear();
 				self.messaging.attachment_previews.clear();

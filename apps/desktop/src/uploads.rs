@@ -575,7 +575,8 @@ impl Uploads {
 			.collect()
 	}
 	pub fn set_spoiler(&mut self, key: u64, spoiler: bool) {
-		if !self.busy()
+		// A message already sent holds no staged file, so its transfer never blocks editing.
+		if !self.busy_apart_from_transfer()
 			&& let Some(chosen) = self.selected.iter_mut().find(|chosen| chosen.key == key)
 		{
 			chosen.source.set_spoiler(spoiler);
@@ -1215,7 +1216,7 @@ impl Uploads {
 			.collect()
 	}
 	pub fn remove_at(&mut self, index: usize) {
-		if !self.busy() && index < self.selected.len() {
+		if !self.busy_apart_from_transfer() && index < self.selected.len() {
 			let removed = self.selected.remove(index);
 			self.previewing.retain(|(key, _)| *key != removed.key);
 			self.cancel_view();
@@ -1835,6 +1836,16 @@ mod tests {
 		uploads.poll(1, Some(b), true, &context);
 		assert!(!*cancelled.borrow());
 		assert!(uploads.busy());
+		// Files staged in the other channel stay editable, and discarding them keeps the send.
+		stage(&mut uploads, 1, b, 4);
+		let key = uploads.selection_keys()[0];
+		uploads.set_spoiler(key, true);
+		assert_eq!(uploads.spoilers(), [true]);
+		uploads.remove_at(0);
+		assert!(uploads.files().is_empty());
+		stage(&mut uploads, 1, b, 4);
+		uploads.drop_staged();
+		assert!(uploads.files().is_empty() && !*cancelled.borrow() && uploads.busy());
 		progress.send_replace(Status::Finished);
 		drop(progress);
 		uploads.poll(1, Some(b), true, &context);
