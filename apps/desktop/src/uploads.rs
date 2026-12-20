@@ -1781,6 +1781,43 @@ mod tests {
 		assert!(uploads.parked.is_empty() && !uploads.has_unsent());
 	}
 
+	/// Begins a message upload from files staged in `channel`, as the send path does.
+	fn start_upload(
+		uploads: &mut Uploads,
+		channel: Id,
+	) -> (watch::Sender<Status>, watch::Receiver<bool>) {
+		stage(uploads, 1, channel, 3);
+		assert!(uploads.take_source(1, channel).is_some());
+		let (progress, receive) = watch::channel(Status::Uploading { sent: 1, total: 3 });
+		let (cancel, cancelled) = watch::channel(false);
+		assert!(uploads.begin_upload(receive, cancel).is_ok());
+		uploads.sends("n1");
+		(progress, cancelled)
+	}
+
+	#[test]
+	fn a_message_upload_survives_navigation_but_not_a_lost_session() {
+		let context = egui::Context::default();
+		let (a, b) = (Id(1), Id(2));
+		let mut uploads = Uploads::default();
+		let (progress, cancelled) = start_upload(&mut uploads, a);
+		// The app runs both every frame while the user moves to another channel.
+		uploads.follow_conversation(1, Some(b), true, |_| true);
+		uploads.poll(1, Some(b), true, &context);
+		assert!(!*cancelled.borrow());
+		assert!(uploads.busy());
+		progress.send_replace(Status::Finished);
+		drop(progress);
+		uploads.poll(1, Some(b), true, &context);
+		assert!(!uploads.busy());
+		assert_eq!(uploads.take_notice(), None);
+
+		let mut uploads = Uploads::default();
+		let (_progress, cancelled) = start_upload(&mut uploads, a);
+		uploads.follow_conversation(1, Some(a), false, |_| true);
+		assert!(*cancelled.borrow());
+	}
+
 	#[test]
 	fn parked_files_drop_on_session_change_disconnect_or_lost_access() {
 		let (a, b) = (Id(1), Id(2));
