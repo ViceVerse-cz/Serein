@@ -6,15 +6,31 @@ use ksni::{
 use std::path::{Path, PathBuf};
 use std::sync::{
 	Arc,
-	atomic::{AtomicU8, Ordering},
+	atomic::{AtomicU8, AtomicU64, Ordering},
 };
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 
+/// How long a lost StatusNotifier host has to return, as when a panel restarts, before the
+/// tray is reported unavailable. ksni registers the item again whenever a host returns.
+pub const HOST_RETURN_GRACE: Duration = Duration::from_secs(5);
+
+/// Registration has not finished.
+const PENDING: u8 = 0;
+/// A host shows the item.
+const READY: u8 = 1;
+/// Unavailable until this registration is replaced.
+const UNAVAILABLE: u8 = 2;
+/// The host has been gone past [`HOST_RETURN_GRACE`]. The item returns to ready with a host.
+const WAITING_FOR_HOST: u8 = 3;
+
 struct Events {
 	bits: AtomicU8,
-	// Pending -> ready, or permanently unavailable until this registration is replaced.
+	/// One of [`PENDING`], [`READY`], [`UNAVAILABLE`] or [`WAITING_FOR_HOST`].
 	availability: AtomicU8,
+	// Bumped on every host loss and return, so a grace timer only fires for the loss that
+	// started it and the host has not come back since.
+	host_changes: AtomicU64,
 	wake: Box<dyn Fn() + Send + Sync>,
 	restore: Box<dyn Fn() + Send + Sync>,
 }
@@ -22,8 +38,13 @@ struct Events {
 impl Events {
 	fn push(&self, event: Event) {
 		if event == Event::Unavailable {
-			self.availability.store(2, Ordering::Release);
+			self.availability.store(UNAVAILABLE, Ordering::Release);
 		}
+		self.signal(event);
+	}
+
+	/// Delivers `event` without changing availability.
+	fn signal(&self, event: Event) {
 		// A hidden window may receive no frames, so the UI would never see this event.
 		if event.restores() {
 			(self.restore)();
@@ -55,6 +76,7 @@ impl Tray {
 		let events = Arc::new(Events {
 			bits: AtomicU8::new(0),
 			availability: AtomicU8::new(0),
+			host_changes: AtomicU64::new(0),
 			wake: Box::new(wake),
 			restore: Box::new(restore),
 		});
@@ -106,6 +128,7 @@ impl Tray {
 			});
 			let item = Item {
 				events: worker_events.clone(),
+				runtime: tokio::runtime::Handle::current(),
 				menu: menus.borrow_and_update().clone(),
 				pixels,
 				size: [width, height],
@@ -140,7 +163,7 @@ impl Tray {
 			}
 			if worker_events
 				.availability
-				.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+				.compare_exchange(PENDING, READY, Ordering::AcqRel, Ordering::Acquire)
 				.is_ok()
 			{
 				(worker_events.wake)();
@@ -179,7 +202,22 @@ impl Tray {
 		})
 	}
 	pub fn is_available(&self) -> bool {
-		self.events.availability.load(Ordering::Acquire) == 1
+		self.events.availability.load(Ordering::Acquire) == READY
+	}
+
+	/// Whether the host has been gone past [`HOST_RETURN_GRACE`].
+	pub fn is_waiting_for_host(&self) -> bool {
+		self.events.availability.load(Ordering::Acquire) == WAITING_FOR_HOST
+	}
+
+	/// Whether the tray is available, or becomes available again on its own when a host
+	/// returns. The application should keep such a tray. Reads the state once, so a host
+	/// leaving or returning meanwhile cannot make a recoverable tray look failed.
+	pub fn is_recoverable(&self) -> bool {
+		matches!(
+			self.events.availability.load(Ordering::Acquire),
+			READY | WAITING_FOR_HOST
+		)
 	}
 
 	pub fn set_voice_state(&self, _state: super::VoiceState) {}
@@ -223,6 +261,14 @@ impl Tray {
 				& *event as u8
 				!= 0
 		})
+	}
+}
+
+impl Drop for Tray {
+	/// Cancels a pending host-loss grace timer, which would otherwise restore the window for
+	/// a tray the application already dropped.
+	fn drop(&mut self) {
+		self.events.host_changes.fetch_add(1, Ordering::AcqRel);
 	}
 }
 
@@ -362,6 +408,7 @@ fn recolorable_svg(mark: &str) -> String {
 
 struct Item {
 	events: Arc<Events>,
+	runtime: tokio::runtime::Handle,
 	menu: MenuState,
 	pixels: Vec<u8>,
 	size: [i32; 2],
@@ -493,9 +540,53 @@ impl ksni::Tray for Item {
 			})
 			.collect()
 	}
-	fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
-		self.events.push(Event::Unavailable);
-		false
+	/// Keeps the item registered with ksni while the host is gone. If no host returns within
+	/// [`HOST_RETURN_GRACE`], the tray waits for one and reports itself unavailable. A host
+	/// that refuses the item is not asked again, so the tray then stays unavailable.
+	fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+		let lost = match reason {
+			ksni::OfflineReason::No => WAITING_FOR_HOST,
+			_ => UNAVAILABLE,
+		};
+		let loss = self.events.host_changes.fetch_add(1, Ordering::AcqRel) + 1;
+		let events = self.events.clone();
+		self.runtime.spawn(async move {
+			tokio::time::sleep(HOST_RETURN_GRACE).await;
+			if events.host_changes.load(Ordering::Acquire) != loss
+				|| events
+					.availability
+					.compare_exchange(READY, lost, Ordering::AcqRel, Ordering::Acquire)
+					.is_err()
+			{
+				return;
+			}
+			// A host that returned between the check above and the exchange found nothing
+			// waiting to clear.
+			if events.host_changes.load(Ordering::Acquire) != loss {
+				if events
+					.availability
+					.compare_exchange(lost, READY, Ordering::AcqRel, Ordering::Acquire)
+					.is_ok()
+				{
+					(events.wake)();
+				}
+				return;
+			}
+			events.signal(Event::Unavailable);
+		});
+		true
+	}
+	/// Makes a tray waiting for a host available again. ksni registers the item itself.
+	fn watcher_online(&self) {
+		self.events.host_changes.fetch_add(1, Ordering::AcqRel);
+		if self
+			.events
+			.availability
+			.compare_exchange(WAITING_FOR_HOST, READY, Ordering::AcqRel, Ordering::Acquire)
+			.is_ok()
+		{
+			(self.events.wake)();
+		}
 	}
 }
 

@@ -66,6 +66,7 @@ general-menu-bar-description = 창을 닫아도 Serein이 메뉴 막대에 남�
 general-linux-tray-description = 창을 닫아도 Serein은 계속 실행됩니다. 트레이에서 표시, 최소화, 종료할 수 있습니다.
 general-windows-tray-description = 창을 닫아도 Serein이 알림 영역에 남습니다. 완전히 종료하려면 메뉴에서 종료를 선택하세요.
 general-tray-unavailable = 이 플랫폼에서는 트레이를 사용할 수 없습니다.
+general-tray-host-lost = 트레이 호스트가 사라졌습니다. StatusNotifier 호스트가 시작되면 아이콘이 다시 표시됩니다.
 general-graphics = 그래픽
 general-render-with = 렌더링 장치
 general-graphics-api = 그래픽 API

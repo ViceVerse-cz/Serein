@@ -66,6 +66,7 @@ general-menu-bar-description = Closing the window keeps Serein in the menu bar. 
 general-linux-tray-description = Closing keeps Serein running. Use the tray to show, minimize or quit.
 general-windows-tray-description = Closing the window keeps Serein in the notification area. Quit from its menu to exit.
 general-tray-unavailable = The tray is unavailable on this platform.
+general-tray-host-lost = Tray host lost. The icon returns when a StatusNotifier host starts.
 general-graphics = Graphics
 general-render-with = Render with
 general-graphics-api = Graphics API

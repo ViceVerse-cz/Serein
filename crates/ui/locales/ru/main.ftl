@@ -66,6 +66,7 @@ general-menu-bar-description = При закрытии окна Serein оста�
 general-linux-tray-description = После закрытия окна Serein продолжает работать. Используйте трей, чтобы показать, свернуть или закрыть его.
 general-windows-tray-description = При закрытии окна Serein остаётся в области уведомлений. Чтобы выйти, используйте его меню.
 general-tray-unavailable = Системный трей недоступен на этой платформе.
+general-tray-host-lost = Хост системного трея недоступен. Значок вернётся после запуска хоста StatusNotifier.
 general-graphics = Графика
 general-render-with = Отрисовка с помощью
 general-graphics-api = Графический API

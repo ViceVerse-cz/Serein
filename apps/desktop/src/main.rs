@@ -3615,8 +3615,16 @@ impl Desktop {
 		if self.tray_window.hidden && !self.background_available() {
 			self.tray_window.restore(ctx);
 		}
+		#[cfg(target_os = "linux")]
+		let waiting_for_host = self
+			.tray
+			.as_ref()
+			.is_some_and(platform::tray::Tray::is_waiting_for_host);
+		#[cfg(not(target_os = "linux"))]
+		let waiting_for_host = false;
 		self.messaging.tray_status = self
 			.tray_error
+			.or(waiting_for_host.then_some("general-tray-host-lost"))
 			.unwrap_or_else(|| self.tray_setting.status());
 		if previous_status != self.messaging.tray_status {
 			ctx.request_repaint();
@@ -7095,12 +7103,21 @@ impl eframe::App for Desktop {
 					}
 				}
 				platform::tray::Event::Unavailable => {
-					self.tray = None;
-					self.tray_error = Some(if cfg!(target_os = "linux") {
-						"Tray unavailable. Start a StatusNotifier host, then toggle the tray off/on."
-					} else {
-						"Tray unavailable. The window will stay visible."
-					});
+					#[cfg(target_os = "linux")]
+					let keep = self
+						.tray
+						.as_ref()
+						.is_some_and(platform::tray::Tray::is_recoverable);
+					#[cfg(not(target_os = "linux"))]
+					let keep = false;
+					if !keep {
+						self.tray = None;
+						self.tray_error = Some(if cfg!(target_os = "linux") {
+							"Tray unavailable. Start a StatusNotifier host, then toggle the tray off/on."
+						} else {
+							"Tray unavailable. The window will stay visible."
+						});
+					}
 					self.tray_window.restore(ctx);
 				}
 			}

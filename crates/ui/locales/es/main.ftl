@@ -66,6 +66,7 @@ general-menu-bar-description = Cerrar la ventana mantiene a Serein en la barra d
 general-linux-tray-description = El cierre mantiene a Serein en funcionamiento. Utilice la bandeja para mostrar, minimizar o cerrar.
 general-windows-tray-description = Cerrar la ventana mantiene a Serein en el área de notificación. Salga de su menú para salir.
 general-tray-unavailable = La bandeja no está disponible en esta plataforma.
+general-tray-host-lost = Se perdió el host de la bandeja. El icono volverá cuando se inicie un host de StatusNotifier.
 general-graphics = Gráficos
 general-render-with = Renderizar con
 general-graphics-api = API de gráficos

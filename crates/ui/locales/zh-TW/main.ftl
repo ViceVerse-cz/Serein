@@ -66,6 +66,7 @@ general-menu-bar-description = 關閉視窗後 Serein 留在選單列。要結�
 general-linux-tray-description = 關閉後 Serein 繼續執行。可用系統匣顯示、最小化或結束。
 general-windows-tray-description = 關閉視窗後 Serein 留在通知區域。要結束請從選單中選離開。
 general-tray-unavailable = 此平台沒有系統匣可用。
+general-tray-host-lost = 系統匣主機已中斷。StatusNotifier 主機啟動後圖示會恢復。
 general-graphics = 圖形
 general-render-with = 渲染方式
 general-graphics-api = 圖形 API

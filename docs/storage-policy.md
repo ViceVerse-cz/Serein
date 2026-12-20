@@ -1570,7 +1570,10 @@ coalescing tray events. GNOME badge images use two fixed SVG files in the privat
 session runtime directory, or the host-visible per-app runtime directory in Flatpak.
 Registration and its host recheck each time out after three seconds; teardown waits
 at most two seconds. There is no polling/retry loop or persisted tray history.
-Disabling or host loss restores a hidden window; retry requires toggling the setting.
+A host that returns within five seconds, as when a panel restarts, gets the item
+registered again by ksni, with no window change. A host absent longer restores a hidden
+window, and ksni registers the item again whenever a host returns. Disabling restores a
+hidden window; after a failed registration, retry requires toggling the setting.
 The tray uses Flatpak's `org.kde.StatusNotifierWatcher` talk permission, not blanket
 session-bus access. It does not publish Discord account or channel IDs, presence or secrets.
 
