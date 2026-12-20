@@ -2993,6 +2993,63 @@ mod tests {
 		assert!(!images.take_requests().contains(&newcomer.avatar_key()));
 	}
 	#[test]
+	fn large_still_avatars_request_a_picture_that_covers_their_pixels() {
+		let user = |avatar: &str| User {
+			id: model::Id(1),
+			name: "Synthetic Person".into(),
+			avatar: Some(avatar.into()),
+			webhook: false,
+			kind: Default::default(),
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		};
+		// The edge of the extra picture requested after the usual 128 px one is already loaded.
+		let requested = |user: &User, points: f32, scale: f32| {
+			let ctx = egui::Context::default();
+			ctx.set_pixels_per_point(scale);
+			let mut images = Avatars::default();
+			let key = user.avatar_key();
+			images.request(key.clone());
+			images.take_requests();
+			images.accept(
+				&ctx,
+				key.clone(),
+				Some(ColorImage::filled([128, 128], egui::Color32::WHITE)),
+			);
+			ctx.run_ui(Default::default(), |ui| {
+				images.show(ui, user, points, false);
+			})
+			.drop_without_applying_deltas();
+			let requests = images.take_requests();
+			assert!(requests.len() <= 1, "{requests:?}");
+			requests.first().map(|request| {
+				let edge = request.strip_suffix(&key).expect("rendition of the avatar");
+				edge.trim_end_matches('-')
+					.rsplit('-')
+					.next()
+					.and_then(|edge| edge.parse::<u32>().ok())
+					.expect("rendition names its edge")
+			})
+		};
+		let still = user("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+		// 128 px is enough for an 80 pt card on a standard display.
+		assert_eq!(requested(&still, 80.0, 1.0), None);
+		// On a 2x display the same card spans 160 px, which 128 px would only stretch.
+		let edge = requested(&still, 80.0, 2.0).expect("a sharper picture is requested");
+		assert!(edge.is_power_of_two() && edge >= 160, "{edge}");
+		// The request stays within what embeds already load.
+		let huge = requested(&still, 120.0, 5.0).expect("a sharper picture is requested");
+		assert!(huge <= EMBED_EDGE, "{huge}");
+		// Animated avatars keep the usual picture, which fits their frame budget.
+		assert_eq!(
+			requested(&user("a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), 80.0, 2.0),
+			None
+		);
+	}
+
+	#[test]
 	fn favorited_attachment_gif_plays_from_the_embeds_signed_link() {
 		let ctx = egui::Context::default();
 		let mut images = Avatars::default();
