@@ -891,6 +891,12 @@ impl State {
 				for member in view.rows.iter_mut().filter(|member| member.user.id == user) {
 					member.nick = nick.map(str::to_owned);
 				}
+				// A pending lookup may still carry the pre-edit nickname; retiring it keeps its
+				// late response from replacing the rows just corrected (and timeline labels).
+				// The next visibility pass reissues the lookup for the same authors.
+				if view.request.is_some() && !view.finished {
+					view.request = None;
+				}
 			}
 		}
 		self.refresh_resident_author_nick(guild, user, nick);

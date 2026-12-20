@@ -33,6 +33,9 @@ pub struct View {
 	pub pending: bool,
 	pub saving: bool,
 	pub error: Option<&'static str>,
+	/// A nickname write whose outcome is unknown, until that member is reconciled. Survives
+	/// resets so reopening the editor cannot silently repeat the write blind.
+	pub nickname_uncertain: Option<(Id, Id)>,
 	pub revision: u64,
 	pub pruned: Option<u64>,
 	pub needs_refresh: bool,
@@ -41,6 +44,9 @@ pub struct View {
 	sequence: u64,
 	action: Option<Action>,
 	prune_days: Option<u8>,
+	/// A nickname write was cancelled after dispatch; its outcome may already have applied,
+	/// so the uncertainty must survive resets that clear the settings data.
+	cancelled_nickname: bool,
 }
 impl View {
 	pub(crate) fn revoke_audit_access(&mut self) {
@@ -83,15 +89,28 @@ impl View {
 		}
 	}
 	pub(crate) fn reset(&mut self) {
+		let cancelled_nickname = self.cancelled_nickname;
+		let nickname_uncertain = self.nickname_uncertain;
 		*self = Self {
 			sequence: self.sequence.wrapping_add(1),
 			revision: self.revision.wrapping_add(1),
+			cancelled_nickname,
+			nickname_uncertain,
 			..Self::default()
 		};
 	}
-	/// A nickname change was sent and has not been answered yet.
+	/// A nickname change was sent and has not been answered yet, or was submitted and then
+	/// cancelled: in both cases the editor must see an unconfirmed result, not a success.
 	pub(crate) fn nickname_in_flight(&self) -> bool {
-		self.pending && matches!(self.action, Some(Action::SetNickname { .. }))
+		self.cancelled_nickname
+			|| self.pending && matches!(self.action, Some(Action::SetNickname { .. }))
+	}
+	/// Leave a failed, unconfirmed nickname result behind after the settings data is cleared.
+	pub(crate) fn preserve_cancelled_nickname(&mut self) {
+		if self.cancelled_nickname {
+			self.error = Some("Could not confirm the nickname change; reload and check");
+			self.needs_refresh = true;
+		}
 	}
 }
 impl State {
@@ -334,6 +353,16 @@ impl State {
 				.map(|own| own.roles.as_slice());
 		}
 		self.live_member_roles(guild, self.selected?, user)
+			.or_else(|| self.voice_member_roles(guild, user))
+	}
+	/// Roles of a voice participant whose member row is loaded in the roster.
+	fn voice_member_roles(&self, guild: Id, user: Id) -> Option<&[Id]> {
+		self.voice
+			.roster
+			.iter()
+			.find(|entry| entry.guild == guild && entry.participant.user == user)
+			.and_then(|entry| entry.member.as_ref())
+			.map(|member| member.roles.as_slice())
 	}
 	/// Roles you may toggle on a live member, highest first, paired with whether they hold it.
 	pub fn member_menu_roles(&self, guild: Id, user: Id) -> Vec<(&p::Role, bool)> {
@@ -490,7 +519,12 @@ impl State {
 			}
 			Action::LoadMembers(_) => self.can_open_member_settings(guild),
 			Action::SetRole { user, role, .. } => self.can_edit_member_role(guild, *user, *role),
-			Action::SetNickname { user, .. } => self.can_edit_guild_nickname(guild, *user),
+			Action::SetNickname { user, .. } => {
+				// An earlier unconfirmed write to this member blocks a blind repeat until a
+				// fresh member load reconciles it (handled in `apply_server_admin`).
+				self.can_edit_guild_nickname(guild, *user)
+					&& self.server_admin.nickname_uncertain != Some((guild, *user))
+			}
 			Action::Kick { user } => self.can_kick_guild_member(guild, *user),
 			Action::Ban { user, .. } => self.can_moderate_member(guild, *user, p::BAN_MEMBERS),
 			Action::Timeout { user, .. } => self.can_timeout_guild_member(guild, *user),
@@ -555,6 +589,8 @@ impl State {
 		if self.server_admin.guild != Some(guild) {
 			self.server_admin.reset();
 		}
+		// A new request supersedes any earlier cancellation: its own result will be reported.
+		self.server_admin.cancelled_nickname = false;
 		if let Action::AuditLog(query) = &action {
 			if query.before.is_none() {
 				self.server_admin.audit_log = None;
@@ -648,6 +684,16 @@ impl State {
 			} else {
 				"Server administration disconnected; reload to continue"
 			});
+			if self.server_admin.saving
+				&& matches!(self.server_admin.action, Some(Action::SetNickname { .. }))
+			{
+				self.server_admin.cancelled_nickname = true;
+				if let (Some(guild), Some(Action::SetNickname { user, .. })) =
+					(self.server_admin.guild, &self.server_admin.action)
+				{
+					self.server_admin.nickname_uncertain = Some((guild, *user));
+				}
+			}
 			self.server_admin.pending = false;
 			self.server_admin.saving = false;
 			self.server_admin.action = None;
@@ -702,11 +748,19 @@ impl State {
 			self.server_admin.reset();
 			return Ok(());
 		}
-		if let Some(Action::SetNickname { user, .. }) = &action
-			&& !self.can_edit_guild_nickname(event.guild, *user)
-		{
+		// A session-ending failure takes precedence over the nickname revalidation below,
+		// which would otherwise mask an expired or restricted session as a routine failure.
+		let can_confirm_nickname = matches!(&action, Some(Action::SetNickname { user, .. }))
+			&& self.can_edit_guild_nickname(event.guild, *user);
+		let nickname_unconfirmed = matches!(action, Some(Action::SetNickname { .. }))
+			&& !can_confirm_nickname
+			&& !matches!(event.result, Err(failure) if failure.ends_session());
+		if nickname_unconfirmed {
 			// The request was sent and may have applied, so never report it as done: the member
 			// may have left the list, or the permissions or roles may have changed meanwhile.
+			if let Some(Action::SetNickname { user, .. }) = &action {
+				self.server_admin.nickname_uncertain = Some((event.guild, *user));
+			}
 			self.server_admin.error =
 				Some("Could not confirm the nickname change; reload and check");
 			self.server_admin.needs_refresh = true;
@@ -921,6 +975,15 @@ impl State {
 				self.server_admin.stickers = Some(page);
 			}
 			Outcome::Members(page) => {
+				// A freshly loaded page containing the uncertain member reconciles that write.
+				if self
+					.server_admin
+					.nickname_uncertain
+					.is_some_and(|(guild, user)| {
+						guild == event.guild && page.items.iter().any(|row| row.user.id == user)
+					}) {
+					self.server_admin.nickname_uncertain = None;
+				}
 				if let Some(enabled) = page.show_in_channel_list {
 					if self.server_members_shortcuts.len() < 4000
 						|| self.server_members_shortcuts.contains_key(&event.guild)
@@ -933,6 +996,9 @@ impl State {
 				self.server_admin.members = Some(page);
 			}
 			Outcome::Member(mut member) => {
+				if self.server_admin.nickname_uncertain == Some((event.guild, member.user.id)) {
+					self.server_admin.nickname_uncertain = None;
+				}
 				if let Some(Action::SetNickname { user, .. }) = &action
 					&& member.user.id == *user
 				{

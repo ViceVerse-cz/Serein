@@ -3994,6 +3994,7 @@ impl State {
 				self.server_settings.reset();
 				self.reset_onboarding();
 				self.server_admin.reset();
+				self.server_admin.preserve_cancelled_nickname();
 				self.server_members_shortcuts.clear();
 				self.group_actions.reset();
 				self.clear_own_profile();
@@ -4644,6 +4645,11 @@ impl State {
 				if !self.can_open_role_settings(guild) {
 					self.server_admin.roles = None;
 					self.server_admin.selected_role = None;
+				}
+				if !self.can_open_sticker_settings(guild) {
+					// Sticker data follows its own grant, not the shared view's lifetime: a
+					// nickname-only moderator must not retain a loaded expressions catalog.
+					self.server_admin.stickers = None;
 				}
 			}
 		}

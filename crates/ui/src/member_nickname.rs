@@ -26,7 +26,8 @@ pub(super) struct MemberNickname {
 }
 
 /// The member's nickname in the live list or in member search results, or empty when it is
-/// unknown or unset.
+/// unknown or unset. A member who is listed with no nickname counts as found, so a stale
+/// search row cannot resurrect a nickname that was already cleared.
 fn current_nick(state: &State, guild: Id, user: Id) -> String {
 	let listed = state
 		.members
@@ -34,7 +35,9 @@ fn current_nick(state: &State, guild: Id, user: Id) -> String {
 		.filter(|list| list.guild == Some(guild))
 		.and_then(|list| {
 			list.slots.iter().flatten().find_map(|slot| match slot {
-				model::MemberSlot::Person(member) if member.user.id == user => member.nick.clone(),
+				model::MemberSlot::Person(member) if member.user.id == user => {
+					Some(member.nick.clone())
+				}
 				_ => None,
 			})
 		});
@@ -50,8 +53,9 @@ fn current_nick(state: &State, guild: Id, user: Id) -> String {
 				})
 				.flat_map(|view| &view.rows)
 				.find(|member| member.user.id == user)
-				.and_then(|member| member.nick.clone())
+				.map(|member| member.nick.clone())
 		})
+		.flatten()
 		.unwrap_or_default()
 }
 
