@@ -1533,17 +1533,15 @@ buffer capped at 16 KiB plus the eight-byte header per writing client, released 
 write completes or is cancelled. The handshake timeout is 10 seconds,
 partial-frame and write deadlines are five seconds. Idle clients do not poll. At most one
 new client is admitted per five seconds; each client processes at most ten frames per second.
-A 16-item update queue carries activities bounded to 1,152 string bytes plus fixed fields;
-eight latest per-client activities and the Gateway current/last values have the same bound.
-The latest updated connected game wins; clearing/disconnecting it restores another active game.
+A 16-item update queue carries validated RPC activities (at most 3,072 serialized bytes
+each). Eight clients retain one latest activity each. The gateway keeps current and last
+local lists of up to two rows, with linked Spotify handled separately. Clearing or disconnecting
+a source restores the next eligible source in its category.
 
-The UI report retains that game's name/details/state (at most 384 UTF-8 bytes), two optional
-fixed-size registered artwork/application references and its optional start timestamp.
-The state owner keeps one validated
-local display activity capped at 4 KiB of retained heap. Profile cards and member rows
-borrow it for the current account, without copying it into remote presence caches.
-It is not persisted and is cleared on sharing/game/session teardown. Equal reports do
-not invalidate the timeline; changed details/artwork repaint even when the name is unchanged.
+The UI report and local preview retain up to two rows, with a 4 KiB retained heap limit
+per validated preview row plus vector storage. Member rows, the account panel and profiles
+borrow the preview without copying it into remote presence caches. Local previews are
+session-only. Equal reports do not invalidate the timeline.
 
 Each connection lazily requests public application metadata and registered assets once, using
 credential-free HTTPS with redirects/proxies disabled and ten-second request deadlines.

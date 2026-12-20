@@ -3309,6 +3309,25 @@ impl MessagingUi {
 										egui::Layout::left_to_right(egui::Align::Center),
 										|ui| {
 											let identity_right = ui.max_rect().right();
+											let account_text =
+												if !self.own_presence.custom_status.is_empty() {
+													self.own_presence.custom_status.clone()
+												} else if let Some(text) = profiles::subtitle(
+													None,
+													profiles::account_activities(state),
+												) {
+													text
+												} else if state.demo {
+													language.text("offline-preview")
+												} else if state.gateway_connected {
+													language.text(
+														account_menu::presence_status_key(
+															self.shown_presence_status(),
+														),
+													)
+												} else {
+													language.text("reconnecting")
+												};
 											let identity = ui
 												.vertical(|ui| {
 													ui.spacing_mut().item_spacing.y = 0.0;
@@ -3336,32 +3355,9 @@ impl MessagingUi {
 													);
 													ui.add(
 														egui::Label::new(
-															RichText::new(
-																if !self
-																	.own_presence
-																	.custom_status
-																	.is_empty()
-																{
-																	self.own_presence
-																		.custom_status
-																		.clone()
-																} else if let Some(game) = self
-																	.own_game
-																	.as_deref()
-																	.filter(|_| {
-																		self.share_game_activity
-																	}) {
-																	game.to_owned()
-																} else if state.demo {
-																	language.text("offline-preview")
-																} else if state.gateway_connected {
-																	language.text(account_menu::presence_status_key(self.shown_presence_status()))
-																} else {
-																	language.text("reconnecting")
-																},
-															)
-															.size(12.0)
-															.color(colors.muted),
+															RichText::new(&account_text)
+																.size(12.0)
+																.color(colors.muted),
 														)
 														.truncate()
 														.selectable(false),
@@ -3374,7 +3370,11 @@ impl MessagingUi {
 													ui.scope_id().with("account-identity"),
 													egui::Sense::click(),
 												)
-												.on_hover_text(language.text("profile-and-status"));
+												.on_hover_text(format!(
+													"{}\n{}",
+													language.text("profile-and-status"),
+													account_text
+												));
 											identity.widget_info(|| {
 												egui::WidgetInfo::labeled(
 													egui::Role::Button,

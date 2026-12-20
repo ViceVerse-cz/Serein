@@ -937,7 +937,7 @@ pub struct State {
 	pub member_search: [member_search::View; 2],
 	pub member_search_nonce: u64,
 	pub direct_presences: Vec<MemberPresence>,
-	pub local_game_activity: Option<model::RichActivity>,
+	pub local_activities: Vec<model::RichActivity>,
 	#[doc(hidden)]
 	pub direct_presence_bytes: Option<(usize, usize)>,
 	#[doc(hidden)]
@@ -1198,7 +1198,7 @@ impl Default for State {
 			member_search_nonce: 0,
 			game_mentions: Default::default(),
 			direct_presences: vec![],
-			local_game_activity: Default::default(),
+			local_activities: Default::default(),
 			direct_presence_bytes: None,
 			direct_presence_epoch: 0,
 			direct_presence_lossy: false,
@@ -3025,7 +3025,7 @@ impl State {
 			self.posts.clear_summaries();
 			self.interactions.reset();
 			self.application_commands.clear();
-			self.local_game_activity = Default::default();
+			self.local_activities.clear();
 			self.invalidate_messaging_permissions(None);
 			self.interrupt_own_profile();
 			self.interrupt_own_server_profile();
@@ -4723,7 +4723,7 @@ impl State {
 			self.interrupt_own_profile();
 			self.interrupt_own_server_profile();
 			self.interrupt_badge_settings();
-			self.local_game_activity = Default::default();
+			self.local_activities.clear();
 			self.cancel_message_actions();
 			if self.folders_pending {
 				self.folders_pending = false;

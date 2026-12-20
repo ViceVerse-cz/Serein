@@ -1443,7 +1443,7 @@ pub async fn run_with_activity(
 	subscriptions: watch::Receiver<Option<MemberSubscription>>,
 	controls: mpsc::Receiver<client_core::voice::Command>,
 	activity: (
-		watch::Receiver<Option<discord_protocol::rpc::Activity>>,
+		watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 		watch::Receiver<model::OwnPresence>,
 		watch::Receiver<[Option<client_core::member_search::Request>; 2]>,
 		watch::Receiver<Option<discord_protocol::spotify::Activity>>,
@@ -1481,7 +1481,7 @@ pub async fn run_with_activity_recovery(
 	controls: mpsc::Receiver<client_core::voice::Command>,
 	reconnect: Arc<Notify>,
 	activity: (
-		watch::Receiver<Option<discord_protocol::rpc::Activity>>,
+		watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 		watch::Receiver<model::OwnPresence>,
 		watch::Receiver<[Option<client_core::member_search::Request>; 2]>,
 		watch::Receiver<Option<discord_protocol::spotify::Activity>>,
@@ -1515,7 +1515,7 @@ pub async fn run_with_activity_recovery(
 struct ActivityInput<'a> {
 	spotify: watch::Receiver<Option<discord_protocol::spotify::Activity>>,
 	member_queries: watch::Receiver<[Option<client_core::member_search::Request>; 2]>,
-	receiver: watch::Receiver<Option<discord_protocol::rpc::Activity>>,
+	receiver: watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 	own_presence: watch::Receiver<model::OwnPresence>,
 	afk: watch::Receiver<bool>,
 	observe: &'a (dyn Fn(ActivityObservation) -> Result<(), Failure> + Sync),
@@ -1562,7 +1562,7 @@ async fn run_recoverable(
 	let activity_enabled = activity.is_some();
 	let ignore_observation = |_| Ok(());
 	let mut activity = activity.unwrap_or_else(|| ActivityInput {
-		receiver: watch::channel(None).1,
+		receiver: watch::channel(Vec::new()).1,
 		spotify: watch::channel(None).1,
 		member_queries: watch::channel(Default::default()).1,
 		own_presence: watch::channel(model::OwnPresence::default()).1,
@@ -3141,7 +3141,7 @@ mod tests {
 	            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 	            let endpoint = format!("ws://{}/", listener.local_addr().unwrap());
 	            let game = |name: &str| discord_protocol::rpc::ActivityFields::default().into_activity(Id(42), name.into()).unwrap();
-	            let (activity, receiver) = watch::channel(Some(game("osu!")));
+	            let (activity, receiver) = watch::channel(vec![game("osu!")]);
 				let (own_presence, presence_receiver) = watch::channel(model::OwnPresence {
 					status: model::PresenceStatus::DoNotDisturb, custom_status: "Synthetic focus".into(), expires_at_ms: None, status_expires_at_ms: None,
 				});
@@ -3204,12 +3204,12 @@ mod tests {
 	                                    }]})).await;
 	                                    observed.wait_for(|value| *value == expected).await.unwrap();
 	                                }
-	                                activity.send(Some(game("Skipped intermediate"))).unwrap();
+	                                activity.send(vec![game("Skipped intermediate")]).unwrap();
 									own_presence.send_replace(model::OwnPresence {status:model::PresenceStatus::DoNotDisturb,custom_status:"On a break".into(),expires_at_ms:None,status_expires_at_ms:None});
-	                                activity.send(Some(game("Minecraft"))).unwrap();
+	                                activity.send(vec![game("Minecraft")]).unwrap();
 	                                observed.wait_for(|value| *value == ActivityObservation::Unconfirmed).await.unwrap();
 	                            }
-	                            Some(_) if connection == 1 => activity.send(None).unwrap(),
+	                            Some(_) if connection == 1 => activity.send(Vec::new()).unwrap(),
 	                            Some(_) => {
 	                                send(&mut socket, json!({"op":0,"t":"SESSIONS_REPLACE","s":3,"d":[{
 	                                    "session_id":"all","status":"online","activities":[{"type":0,"application_id":"42"}]
