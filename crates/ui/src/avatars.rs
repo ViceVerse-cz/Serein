@@ -1820,7 +1820,10 @@ impl Avatars {
 			if self.paint(ui, &sharp, rect, radius) {
 				return true;
 			}
-			self.request_viewport(sharp);
+			// A failed sharper load keeps the usual picture instead of asking again each retry.
+			if !self.failed.contains(&sharp) {
+				self.request_viewport(sharp);
+			}
 		}
 		self.paint(ui, key, rect, radius)
 	}
