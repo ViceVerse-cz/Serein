@@ -113,6 +113,9 @@ pub(crate) struct Avatars {
 	/// Keys whose last load failed. Their fallback art stays up through retries instead of
 	/// flickering back to the loading placeholder; a successful load clears the mark.
 	failed: HashSet<String>,
+	/// Sharper avatars whose load failed while on screen, with the frame they were last painted.
+	/// They keep the usual picture until they leave the screen, then may be asked for again.
+	sharp_held: HashMap<String, u64>,
 	requests: Vec<String>,
 	paint_only: bool,
 	last_pass: Option<u64>,
@@ -572,6 +575,8 @@ impl Avatars {
 				true
 			}
 		});
+		self.sharp_held
+			.retain(|_, last_seen| current.saturating_sub(*last_seen) < 3);
 		self.frame_id = self.frame_id.saturating_add(1);
 		if self.cancelled_requests.len() + stale.len() > ATTEMPTS {
 			self.cancelled_requests.clear();
@@ -1045,6 +1050,12 @@ impl Avatars {
 				self.failed.clear();
 			}
 			self.failed.insert(key.clone());
+			if key.starts_with("sharp-avatar-") {
+				if self.sharp_held.len() >= ATTEMPTS {
+					self.sharp_held.clear();
+				}
+				self.sharp_held.insert(key.clone(), self.frame_id);
+			}
 			if self.no_animations.len() >= 2048 {
 				self.no_animations.clear();
 			}
@@ -1053,6 +1064,7 @@ impl Avatars {
 		};
 		self.attempts.remove(&key);
 		self.failed.remove(&key);
+		self.sharp_held.remove(&key);
 		self.forget_raster(&key);
 		self.remember_source(&key, &image);
 		let (textures, bytes, limit, byte_limit) = if key.starts_with("emoji-") {
@@ -1820,8 +1832,10 @@ impl Avatars {
 			if self.paint(ui, &sharp, rect, radius) {
 				return true;
 			}
-			// A failed sharper load keeps the usual picture instead of asking again each retry.
-			if !self.failed.contains(&sharp) {
+			// A sharper load that failed while on screen is not asked for again until it leaves.
+			if let Some(last_seen) = self.sharp_held.get_mut(&sharp) {
+				*last_seen = self.frame_id;
+			} else {
 				self.request_viewport(sharp);
 			}
 		}
@@ -3154,6 +3168,14 @@ mod tests {
 		// An answer larger than the edge asked for is refused.
 		images.accept(&ctx, sharp.clone(), image(257));
 		assert!(!images.textures.contains_key(&sharp));
+		// Even after the retry cooldown, an open card does not ask again for a failed picture.
+		images.attempts.clear();
+		assert!(draw(&mut images).is_empty());
+		// Once the card has closed, opening it again retries.
+		for _ in 0..3 {
+			images.take_requests();
+		}
+		assert_eq!(draw(&mut images), [sharp.clone()]);
 		images.accept(&ctx, sharp.clone(), image(256));
 		assert!(images.textures.contains_key(&sharp));
 		// Its source is kept, so small views can still shrink it from the sharper picture.
