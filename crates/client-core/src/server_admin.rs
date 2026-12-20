@@ -115,22 +115,9 @@ impl View {
 			|| self.unconfirmed_nickname
 			|| self.pending && matches!(self.action, Some(Action::SetNickname { .. }))
 	}
-	/// Record an unconfirmed nickname write. Returns false when the bounded set is full and
-	/// the member is not already tracked; callers must then refuse further writes.
+	/// Record an unconfirmed nickname write in the bounded set. Returns false when the set
+	/// is full and the member is not already tracked; callers must then refuse further writes.
 	pub(crate) fn mark_nickname_uncertain(&mut self, guild: Id, user: Id) -> bool {
-		// Only lookups issued from now on may reconcile this write (see `searched_members`).
-		self.nickname_reconcile_after = self.member_search_nonce;
-		// Retire any author lookup issued before this write: its result may predate the
-		// save and must not reconcile the block. The next visibility pass reissues it.
-		for view in &mut self.member_search {
-			if view
-				.request
-				.as_ref()
-				.is_some_and(|request| request.guild == guild && !view.finished)
-			{
-				view.request = None;
-			}
-		}
 		if self.nickname_uncertain.contains(&(guild, user)) {
 			return true;
 		}
@@ -152,7 +139,7 @@ impl View {
 	/// Mark the editor-consumed unconfirmed result as handled, so later resets do not
 	/// resurrect its error. The per-member block in `nickname_uncertain` is separate and
 	/// stays until a fresh read for that member.
-	pub(crate) fn consume_unconfirmed_nickname(&mut self) {
+	pub fn consume_unconfirmed_nickname(&mut self) {
 		self.unconfirmed_nickname = false;
 		self.cancelled_nickname = false;
 	}
@@ -165,6 +152,32 @@ impl View {
 	}
 }
 impl State {
+	/// Record an unconfirmed nickname write on `State`: only author lookups issued from
+	/// now on may reconcile it, and any already in flight for this guild are retired
+	/// (their results may predate the save; the next visibility pass reissues them).
+	pub(crate) fn mark_nickname_uncertain(&mut self, guild: Id, user: Id) -> bool {
+		self.nickname_reconcile_after = self.member_search_nonce;
+		for view in &mut self.member_search {
+			if view
+				.request
+				.as_ref()
+				.is_some_and(|request| request.guild == guild && !view.finished)
+			{
+				view.request = None;
+			}
+		}
+		self.server_admin.mark_nickname_uncertain(guild, user)
+	}
+	/// The pending nickname target, if the in-flight admin request is one.
+	pub(crate) fn pending_nickname_target(&self) -> Option<(Id, Id)> {
+		if self.server_admin.pending
+			&& let Some(guild) = self.server_admin.guild
+			&& let Some(Action::SetNickname { user, .. }) = &self.server_admin.action
+		{
+			return Some((guild, *user));
+		}
+		None
+	}
 	pub fn can_moderate_voice(
 		&self,
 		guild: Id,
@@ -744,7 +757,7 @@ impl State {
 				if let (Some(guild), Some(Action::SetNickname { user, .. })) =
 					(self.server_admin.guild, &self.server_admin.action)
 				{
-					self.server_admin.mark_nickname_uncertain(guild, *user);
+					self.mark_nickname_uncertain(guild, *user);
 				}
 			}
 			self.server_admin.pending = false;
@@ -816,7 +829,7 @@ impl State {
 			// The request was sent and may have applied, so never report it as done: the member
 			// may have left the list, or the permissions or roles may have changed meanwhile.
 			if let Some(user) = nickname_target {
-				self.server_admin.mark_nickname_uncertain(event.guild, user);
+				self.mark_nickname_uncertain(event.guild, user);
 				self.server_admin.unconfirmed_nickname = true;
 			}
 			self.server_admin.error =

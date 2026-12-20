@@ -4632,14 +4632,8 @@ impl State {
 				let unconfirmed = self.server_admin.nickname_in_flight();
 				// Record a still-pending target before the sequence bump drops its response.
 				// (Cancelled writes are already recorded by `cancel_server_admin`.)
-				if self.server_admin.pending
-					&& let (
-						Some(pending_guild),
-						Some(model::server_admin::Action::SetNickname { user, .. }),
-					) = (self.server_admin.guild, &self.server_admin.action)
-				{
-					self.server_admin
-						.mark_nickname_uncertain(pending_guild, *user);
+				if let Some((pending_guild, pending_user)) = self.pending_nickname_target() {
+					self.mark_nickname_uncertain(pending_guild, pending_user);
 				}
 				self.server_admin.reset();
 				if unconfirmed {
