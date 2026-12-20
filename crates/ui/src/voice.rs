@@ -465,15 +465,17 @@ impl MessagingUi {
 					ui.separator();
 				}
 				if let Some(user) = resolve_member(state, entry).0 {
-					crate::user_menu::contents(
-						ui,
-						state,
-						user,
-						crate::user_menu::Place::Conversation(entry.channel),
-						&mut self.profile,
-						&mut self.user_action,
-						None,
-					);
+					crate::user_menu::scroll(ui, |ui| {
+						crate::user_menu::contents(
+							ui,
+							state,
+							user,
+							crate::user_menu::Place::Conversation(entry.channel),
+							&mut self.profile,
+							&mut self.user_action,
+							None,
+						);
+					});
 				}
 			});
 	}

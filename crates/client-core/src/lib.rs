@@ -936,6 +936,9 @@ pub struct State {
 	pub member_chunks: MemberChunks,
 	pub member_search: [member_search::View; 2],
 	pub member_search_nonce: u64,
+	/// Lowest member-search nonce that may reconcile a nickname block: lookups issued
+	/// before an unconfirmed write cannot clear it.
+	pub nickname_reconcile_after: u64,
 	pub direct_presences: Vec<MemberPresence>,
 	pub local_activities: Vec<model::RichActivity>,
 	#[doc(hidden)]
@@ -1196,6 +1199,7 @@ impl Default for State {
 			member_chunks: MemberChunks::default(),
 			member_search: Default::default(),
 			member_search_nonce: 0,
+			nickname_reconcile_after: 0,
 			game_mentions: Default::default(),
 			direct_presences: vec![],
 			local_activities: Default::default(),
@@ -3994,6 +3998,7 @@ impl State {
 				self.server_settings.reset();
 				self.reset_onboarding();
 				self.server_admin.reset();
+				self.server_admin.preserve_cancelled_nickname();
 				self.server_members_shortcuts.clear();
 				self.group_actions.reset();
 				self.clear_own_profile();
@@ -4624,7 +4629,20 @@ impl State {
 				&& !self.can_open_audit_log_settings(guild)
 				&& !self.can_moderate_guild(guild)
 			{
+				let unconfirmed = self.server_admin.nickname_in_flight();
+				// Record a still-pending target before the sequence bump drops its response.
+				// (Cancelled writes are already recorded by `cancel_server_admin`.)
+				if let Some((pending_guild, pending_user)) = self.pending_nickname_target() {
+					self.mark_nickname_uncertain(pending_guild, pending_user);
+				}
 				self.server_admin.reset();
+				if unconfirmed {
+					// The settings data stays cleared and access stays revoked, but the request
+					// was sent and may apply: leave a failed, unconfirmed result for the editor.
+					self.server_admin.error =
+						Some("Could not confirm the nickname change; reload and check");
+					self.server_admin.needs_refresh = true;
+				}
 			} else {
 				if !self.can_open_emoji_settings(guild) {
 					self.server_admin.emojis = None;
@@ -4636,6 +4654,11 @@ impl State {
 				if !self.can_open_role_settings(guild) {
 					self.server_admin.roles = None;
 					self.server_admin.selected_role = None;
+				}
+				if !self.can_open_sticker_settings(guild) {
+					// Sticker data follows its own grant, not the shared view's lifetime: a
+					// nickname-only moderator must not retain a loaded expressions catalog.
+					self.server_admin.stickers = None;
 				}
 			}
 		}
