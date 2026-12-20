@@ -876,12 +876,17 @@ fn media_menu(
 	demo: bool,
 ) -> Option<bool> {
 	if !video && response.has_focus() {
-		response.ctx.layer_painter(response.layer_id).rect_stroke(
-			response.rect,
-			5,
-			Stroke::new(2.0, design::palette_for(&response.ctx).accent),
-			StrokeKind::Inside,
-		);
+		// A layer painter clips to the whole window, so keep the ring to the visible part.
+		response
+			.ctx
+			.layer_painter(response.layer_id)
+			.with_clip_rect(response.interact_rect)
+			.rect_stroke(
+				response.rect,
+				5,
+				Stroke::new(2.0, design::palette_for(&response.ctx).accent),
+				StrokeKind::Inside,
+			);
 	}
 	let mut popup = crate::user_menu::popup(response, response.id.with("media-menu"));
 	// Drag-only video sliders do not set secondary_clicked, but still belong to the media.
