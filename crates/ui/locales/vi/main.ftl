@@ -114,6 +114,7 @@ channel-pill-forum = diễn đàn
 channel-pill-post = bài đăng
 channel-pill-message = tin nhắn
 reload-history = Tải lại lịch sử
+jump-to-first-message = Chuyển đến tin nhắn đầu tiên
 in-a-call = Trong một cuộc gọi
 members-description = Mọi người có quyền truy cập vào cuộc trò chuyện này.
 choose-conversation-people = Chọn một cuộc trò chuyện để xem mọi người.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Tài khoản bot đã được xác min
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = tác giả webhook
+owner-badge-server = Chủ sở hữu máy chủ
+owner-badge-group-dm = Chủ sở hữu nhóm DM
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -1842,6 +1845,39 @@ main-ui-loading-discord-com = Đang tải discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Đăng nhập vào Discord
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Chủ Nhật
+        [1] Thứ Hai
+        [2] Thứ Ba
+        [3] Thứ Tư
+        [4] Thứ Năm
+        [5] Thứ Sáu
+       *[6] Thứ Bảy
+    }
+date-month-long =
+    { $count ->
+        [1] tháng 1
+        [2] tháng 2
+        [3] tháng 3
+        [4] tháng 4
+        [5] tháng 5
+        [6] tháng 6
+        [7] tháng 7
+        [8] tháng 8
+        [9] tháng 9
+        [10] tháng 10
+        [11] tháng 11
+       *[12] tháng 12
+    }
+date-full-month-first = { $weekday }, { $day } { $month }, { $year } lúc { $time }
+date-full-day-first = { $weekday }, { $day } { $month }, { $year } lúc { $time }
+date-full-year-first = { $weekday }, { $day } { $month }, { $year } lúc { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Hủy bỏ
@@ -2507,6 +2543,8 @@ screen-live-stream-settings = Cài đặt buổi phát
 screen-live-apply = Áp dụng
 # Context: show
 screen-show-share-your-screen = Chia sẻ màn hình của bạn
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Chia sẻ màn hình trước đó vẫn đang đóng.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Chưa có màn hình hoặc cửa sổ nào.
 
@@ -3820,6 +3858,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Đối số đính kèm chưa được hỗ trợ.
+slash-commands-argument-choose-files = Chọn tệp
+slash-commands-argument-file-optional = Tùy chọn
+slash-commands-argument-remove-file = Xóa tệp
+timeline-message-actions-apps = Ứng dụng
+user-menu-contents-apps = Ứng dụng
+slash-commands-argument-choose-file = Chọn tệp để đính kèm.
 # Context: argument
 slash-commands-argument-choose = Chọn…
 # Context: argument
@@ -4972,6 +5016,39 @@ spotify-notice-expired = Quyền truy cập Spotify của bạn đã hết hạn
 spotify-notice-rate-limited = Spotify đang giới hạn các yêu cầu này. Hãy đợi một lát rồi thử lại.
 spotify-notice-unavailable = Không có tài khoản Spotify đã liên kết nào khả dụng để điều khiển phát nhạc.
 spotify-notice-failed = Không thể bắt đầu hoặc tiếp tục phát Spotify.
+settings-send-timestamps = Chuyển giờ thành dấu thời gian khi gửi
+settings-send-timestamps-description = Một giờ đứng một mình như 14:30 hoặc 2:30pm trở thành dấu thời gian Discord cho lần xuất hiện tiếp theo theo giờ địa phương của bạn. Giờ trong mã, liên kết và dấu thời gian sẵn có giữ nguyên.
+composer-replacements-too-large = Thay thế sẽ khiến tin nhắn này quá lớn nên đã không được áp dụng.
+composer-rewrite-too-long = Văn bản đã viết lại vượt quá giới hạn { $limit } ký tự, nên văn bản gốc vẫn không thay đổi.
+composer-replacements-removed-all-text = Các thay thế của bạn đã xóa toàn bộ văn bản tin nhắn, nên văn bản gốc vẫn không thay đổi.
+settings-text-replace-budget = Thay thế giới hạn ở tổng cộng 2048 byte; thay đổi cuối cùng đã không được giữ.
+settings-text-replace-control-chars = Quy tắc không được chứa các ký tự điều khiển như tab; thay đổi cuối cùng đã không được giữ.
+settings-unindent-code-blocks = Xóa thụt lề chung khỏi khối mã khi gửi
+settings-unindent-code-blocks-description = Khối mã được bao quanh mất phần thụt lề chung của mọi dòng không trống, để mã dán vào bắt đầu sát bên trái. Thụt lề tương đối bên trong được giữ lại.
+settings-text-replace = Thay thế văn bản
+settings-text-replace-description = Quy tắc chạy theo thứ tự trên tin nhắn gửi đi, ngoài mã. Khớp là văn bản nguyên văn, không bao giờ là mẫu. Tối đa 32 quy tắc.
+settings-text-replace-on-edits = Áp dụng thay thế khi chỉnh sửa
+settings-text-replace-on-edits-description = Chạy cả các quy tắc này với tin nhắn bạn sửa, không chỉ tin mới.
+settings-text-replace-empty = Chưa có thay thế nào. Thêm một quy tắc để viết lại văn bản khi gửi.
+settings-text-replace-find = Tìm
+settings-text-replace-with = Thay
+settings-text-replace-whole-word = Toàn bộ từ
+settings-text-replace-move-up = Chuyển quy tắc lên
+settings-text-replace-move-down = Chuyển quy tắc xuống
+settings-text-replace-delete = Xóa quy tắc
+settings-text-replace-add = Thêm thay thế
+settings-message-authors = Tác giả tin nhắn
+settings-username-display = Tên người dùng trong đầu tin nhắn
+settings-username-display-description = Hiện tên người dùng tài khoản bên cạnh tên hiển thị, hoặc thay thế tên hiển thị, trong đầu tin nhắn.
+settings-username-off = Tắt
+settings-username-beside = Bên cạnh tên
+settings-username-replace = Thay cho tên
+settings-show-device-indicator = Hiện biểu tượng thiết bị
+settings-show-device-indicator-description = Hiện biểu tượng máy tính, di động, web hoặc VR bên cạnh tên trong danh sách thành viên, tin nhắn trực tiếp và đầu tin nhắn, từ trạng thái đã nhận.
+platform-desktop = Máy tính
+platform-mobile = Di động
+platform-web = Web
+platform-vr = Kính VR
 settings-preload-on-hover = Tải trước khi di chuột
 settings-preload-on-hover-description = Tải cuộc trò chuyện, hồ sơ hoặc bộ chọn GIF trong khi con trỏ nằm trên đó để nó mở ngay lập tức. Sử dụng các yêu cầu tương tự như khi mở nó, tối đa 12 yêu cầu mỗi phút cho mỗi loại.
 settings-auto-idle = Đi nhàn rỗi khi đi xa
@@ -5584,6 +5661,7 @@ guild-tag-loading = Đang tải thông tin máy chủ…
 guild-tag-open-server = Mở máy chủ
 guild-tag-retry = Thử lại
 guild-tag-online = { $count } trực tuyến
+member-total-count = { $count } thành viên
 guild-tag-members = Thành viên: { $count }
 guild-tag-close = Đóng thông tin máy chủ
 guild-tag-click-hint = Nhấp để xem thông tin máy chủ

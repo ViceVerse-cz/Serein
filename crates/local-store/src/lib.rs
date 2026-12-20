@@ -83,6 +83,10 @@ fn parse_author_roles(raw: &str) -> std::result::Result<Vec<Id>, StoreError> {
 	Ok(roles)
 }
 pub struct LocalStore(Connection);
+/// Largest serialized preferences row the store persists; the
+/// app_preferences table check mirrors this bound.
+pub const MAX_APP_PREFERENCES_BYTES: usize = 16384;
+
 /// Device-local controls, bounded independently of account caches.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -187,6 +191,23 @@ pub struct AppPreferences {
 	/// Device-local opt-in to Spotify Listen Along and playback controls; older saved
 	/// preferences deserialize with both off. The Spotify bearer is never part of this.
 	pub spotify_listen_along: bool,
+	/// Turn bare clock times (such as `14:30` or `2:30pm`) in outgoing messages into
+	/// Discord timestamp references for the next occurrence. Off unless opted in;
+	/// older saved preferences deserialize with it off.
+	pub send_time_timestamps: bool,
+	/// Literal find/replace rules applied to outgoing messages outside code, in order.
+	/// At most [`model::MAX_TEXT_REPLACE_RULES`], each bounded; empty by default.
+	pub text_replace_rules: Vec<model::TextReplaceRule>,
+	/// Also apply the text replacement rules when editing a message. Off by default.
+	pub text_replace_on_edits: bool,
+	/// Strip the indentation common to every non-empty line from fenced code blocks
+	/// in outgoing messages. Off unless opted in.
+	pub unindent_code_blocks: bool,
+	/// Show account usernames beside (or instead of) display names in author rows.
+	pub username_display: model::UsernameDisplay,
+	/// Show desktop/mobile/web/VR device icons beside names in member lists, the DM
+	/// list and message authors. Off unless opted in.
+	pub show_device_indicator: bool,
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -244,11 +265,19 @@ impl Default for AppPreferences {
 			grouped_plugins: Vec::new(),
 			plugin_bar_left: false,
 			spotify_listen_along: false,
+			send_time_timestamps: false,
+			text_replace_rules: Vec::new(),
+			text_replace_on_edits: false,
+			unindent_code_blocks: false,
+			username_display: model::UsernameDisplay::Off,
+			show_device_indicator: false,
 		}
 	}
 }
 impl AppPreferences {
-	pub fn is_valid(&self) -> bool {
+	/// Field validity only; stored rows must load even if they now
+	/// re-serialize past the cap (see `app_preferences`).
+	fn fields_valid(&self) -> bool {
 		self.window_geometry.is_none_or(WindowGeometry::is_valid)
 			&& self.language.as_ref().is_none_or(|language| {
 				!language.is_empty()
@@ -273,6 +302,17 @@ impl AppPreferences {
 				.grouped_plugins
 				.iter()
 				.all(|id| !id.is_empty() && id.len() <= 128)
+			&& self.text_replace_rules.len() <= model::MAX_TEXT_REPLACE_RULES
+			&& self
+				.text_replace_rules
+				.iter()
+				.all(model::TextReplaceRule::valid)
+			&& self
+				.text_replace_rules
+				.iter()
+				.map(model::TextReplaceRule::bytes)
+				.sum::<usize>()
+				<= model::MAX_TEXT_REPLACE_TOTAL_BYTES
 			&& self.keybinds.is_valid()
 			&& self.image_cache.is_valid()
 			&& self.text_sizes.is_valid()
@@ -283,6 +323,14 @@ impl AppPreferences {
 			&& [&self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
+	}
+	/// Saveable validity: every field valid and the serialized row within
+	/// the persisted cap. A combination valid field by field can still
+	/// serialize past the cap, and such a row never saves.
+	pub fn is_valid(&self) -> bool {
+		self.fields_valid()
+			&& serde_json::to_string(self)
+				.is_ok_and(|value| value.len() <= MAX_APP_PREFERENCES_BYTES)
 	}
 }
 
@@ -791,7 +839,9 @@ impl LocalStore {
 			Some(value) => serde_json::from_str(&value).map_err(|_| StoreError::Incompatible)?,
 			None => AppPreferences::default(),
 		};
-		if !value.is_valid() {
+		// Stored rows skip the serialized cap: earlier rows can re-serialize
+		// past it once new fields default in. The cap applies to new writes.
+		if !value.fields_valid() {
 			return Err(StoreError::Incompatible);
 		}
 		Ok(value)
@@ -830,6 +880,11 @@ impl LocalStore {
 			return Err(StoreError::Incompatible);
 		}
 		let value = serde_json::to_string(value).map_err(|_| StoreError::Incompatible)?;
+		// The stored blob is capped at 16 KiB (larger rows read back as defaults),
+		// so refuse to write one that would silently reset every preference.
+		if value.len() > MAX_APP_PREFERENCES_BYTES {
+			return Err(StoreError::Capacity);
+		}
 		self.0.execute(
 			"INSERT INTO app_preferences VALUES(1,?1)
             ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
@@ -2727,6 +2782,77 @@ mod tests {
 			assert_eq!(saved.graphics_api, model::GraphicsApi::Automatic);
 			assert!(saved.steady_refresh_rate);
 		}
+	}
+	#[test]
+	fn preferences_validity_matches_the_serialized_row_cap() {
+		// Every capped list at its maximum, plus rules at the editor's
+		// budget: valid field by field, but the row serializes past the
+		// persisted cap, so this state must not pass as saveable.
+		let crowded = AppPreferences {
+			grouped_plugins: (0..64).map(|_| "p".repeat(128)).collect(),
+			user_volumes: (0..64).map(|_| (u64::MAX, 200)).collect(),
+			muted_users: (0..64).map(|_| u64::MAX).collect(),
+			text_replace_rules: (0..32)
+				.map(|_| model::TextReplaceRule::new("a".repeat(64), String::new()))
+				.collect(),
+			..AppPreferences::default()
+		};
+		assert!(serde_json::to_string(&crowded).unwrap().len() > MAX_APP_PREFERENCES_BYTES);
+		assert!(!crowded.is_valid());
+		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
+		assert!(store.save_app_preferences(&crowded).is_err());
+		assert!(crowded.fields_valid());
+		// A stored row near the cap still loads after newer fields default in
+		// and push its re-serialized form past the cap; only writes are capped.
+		let mut scenario = None;
+		for folders in 0..=256u64 {
+			let prefs = AppPreferences {
+				expanded_folders: vec![u64::MAX; folders as usize],
+				grouped_plugins: (0..64).map(|_| "p".repeat(128)).collect(),
+				user_volumes: (0..64).map(|_| (u64::MAX, 200)).collect(),
+				muted_users: (0..64).map(|_| u64::MAX).collect(),
+				text_replace_rules: vec![model::TextReplaceRule::new("a".into(), String::new())],
+				..AppPreferences::default()
+			};
+			let mut value = serde_json::to_value(&prefs).unwrap();
+			for field in [
+				"send_time_timestamps",
+				"text_replace_rules",
+				"text_replace_on_edits",
+				"unindent_code_blocks",
+				"username_display",
+				"show_device_indicator",
+			] {
+				value.as_object_mut().unwrap().remove(field);
+			}
+			let stored = serde_json::to_string(&value).unwrap();
+			let loaded: AppPreferences = serde_json::from_str(&stored).unwrap();
+			if stored.len() <= MAX_APP_PREFERENCES_BYTES
+				&& serde_json::to_string(&loaded).unwrap().len() > MAX_APP_PREFERENCES_BYTES
+			{
+				scenario = Some((stored, loaded));
+				break;
+			}
+		}
+		let (stored, loaded) = scenario.expect("a near-cap stored row");
+		assert!(loaded.fields_valid() && !loaded.is_valid());
+		store
+			.0
+			.execute(
+				"INSERT INTO app_preferences VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET value=excluded.value",
+				[stored],
+			)
+			.unwrap();
+		assert_eq!(store.app_preferences().unwrap(), loaded);
+		// The default row and a maximal-rules row on their own still save.
+		assert!(AppPreferences::default().is_valid());
+		let with_rules = AppPreferences {
+			text_replace_rules: crowded.text_replace_rules.clone(),
+			..AppPreferences::default()
+		};
+		assert!(with_rules.is_valid());
+		store.save_app_preferences(&with_rules).unwrap();
+		assert_eq!(store.app_preferences().unwrap(), with_rules);
 	}
 	use super::*;
 	#[test]

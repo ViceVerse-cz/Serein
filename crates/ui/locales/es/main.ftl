@@ -114,6 +114,7 @@ channel-pill-forum = Foro
 channel-pill-post = Publicación
 channel-pill-message = mensaje
 reload-history = Recargar historial
+jump-to-first-message = Ir al primer mensaje
 in-a-call = en una llamada
 members-description = Todos los que tengan acceso a esta conversación.
 choose-conversation-people = Elija una conversación para ver a su gente.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Cuenta de bot verificada
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Autor del webhook
+owner-badge-server = Propietario del servidor
+owner-badge-group-dm = Propietario del grupo
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -1787,6 +1790,39 @@ main-ui-loading-discord-com = Cargando discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Iniciar sesión en Discord
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Domingo
+        [1] Lunes
+        [2] Martes
+        [3] Miércoles
+        [4] Jueves
+        [5] Viernes
+       *[6] Sábado
+    }
+date-month-long =
+    { $count ->
+        [1] enero
+        [2] febrero
+        [3] marzo
+        [4] abril
+        [5] mayo
+        [6] junio
+        [7] julio
+        [8] agosto
+        [9] septiembre
+        [10] octubre
+        [11] noviembre
+       *[12] diciembre
+    }
+date-full-month-first = { $weekday }, { $day } de { $month } de { $year }, { $time }
+date-full-day-first = { $weekday }, { $day } de { $month } de { $year }, { $time }
+date-full-year-first = { $weekday }, { $day } de { $month } de { $year }, { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Cancelar
@@ -2440,6 +2476,8 @@ screen-live-stream-settings = Ajustes de la transmisión
 screen-live-apply = Aplicar
 # Context: show
 screen-show-share-your-screen = Comparte tu pantalla
+# Context: show
+screen-show-previous-screen-share-is-still-closing = La compartición de pantalla anterior todavía se está cerrando.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Aún no hay pantallas ni ventanas disponibles.
 
@@ -3761,6 +3799,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Los argumentos adjuntos aún no son compatibles.
+slash-commands-argument-choose-files = Elegir archivos
+slash-commands-argument-file-optional = Opcional
+slash-commands-argument-remove-file = Quitar archivo
+timeline-message-actions-apps = Aplicaciones
+user-menu-contents-apps = Aplicaciones
+slash-commands-argument-choose-file = Elige un archivo para adjuntar.
 # Context: argument
 slash-commands-argument-choose = Elegir…
 # Context: argument
@@ -4922,6 +4966,39 @@ spotify-notice-expired = Tu acceso a Spotify ha caducado. Inténtalo de nuevo en
 spotify-notice-rate-limited = Spotify está limitando estas solicitudes. Espera un momento e inténtalo de nuevo.
 spotify-notice-unavailable = No hay ninguna cuenta de Spotify vinculada disponible para el control de reproducción.
 spotify-notice-failed = La reproducción de Spotify no pudo iniciarse ni continuar.
+settings-send-timestamps = Convertir las horas en marcas de tiempo al enviar
+settings-send-timestamps-description = Una hora aislada, como 14:30 o 2:30pm, se convierte en una marca de tiempo de Discord para su próxima aparición en tu hora local. Las horas dentro del código, los enlaces y las marcas existentes no cambian.
+composer-replacements-too-large = Los reemplazos harían este mensaje demasiado grande y no se aplicaron.
+composer-rewrite-too-long = El texto reescrito supera el límite de { $limit } caracteres, así que el texto original se mantuvo sin cambios.
+composer-replacements-removed-all-text = Tus reemplazos eliminaron todo el texto del mensaje, así que el texto original se mantuvo sin cambios.
+settings-text-replace-budget = Los reemplazos están limitados a 2048 bytes en total; el último cambio no se guardó.
+settings-text-replace-control-chars = Las reglas no pueden contener caracteres de control como tabulaciones; el último cambio no se guardó.
+settings-unindent-code-blocks = Quitar la sangría común de los bloques de código al enviar
+settings-unindent-code-blocks-description = Los bloques de código delimitados pierden la sangría que comparten todas las líneas no vacías, para que el código pegado empiece al ras a la izquierda. La sangría relativa interior se conserva.
+settings-text-replace = Reemplazos de texto
+settings-text-replace-description = Las reglas se ejecutan en orden sobre los mensajes salientes, fuera del código. La coincidencia es texto literal, nunca un patrón. Como máximo 32 reglas.
+settings-text-replace-on-edits = Aplicar reemplazos al editar
+settings-text-replace-on-edits-description = Ejecutar también estas reglas en los mensajes que edites, no solo en los nuevos.
+settings-text-replace-empty = Aún no hay reemplazos. Añade uno para reescribir el texto saliente al enviarlo.
+settings-text-replace-find = Buscar
+settings-text-replace-with = Reemplazar
+settings-text-replace-whole-word = Palabra completa
+settings-text-replace-move-up = Subir regla
+settings-text-replace-move-down = Bajar regla
+settings-text-replace-delete = Eliminar regla
+settings-text-replace-add = Añadir reemplazo
+settings-message-authors = Autores de mensajes
+settings-username-display = Nombre de usuario en los encabezados
+settings-username-display-description = Mostrar el nombre de usuario de la cuenta junto al nombre visible, o en su lugar, en los encabezados de mensajes.
+settings-username-off = Desactivado
+settings-username-beside = Junto al nombre
+settings-username-replace = En lugar del nombre
+settings-show-device-indicator = Mostrar iconos de dispositivo
+settings-show-device-indicator-description = Mostrar iconos de escritorio, móvil, web o RV junto a los nombres en las listas de miembros, los mensajes directos y los encabezados, desde la presencia ya recibida.
+platform-desktop = Escritorio
+platform-mobile = Móvil
+platform-web = Web
+platform-vr = Casco RV
 settings-preload-on-hover = Precargar al pasar el cursor
 settings-preload-on-hover-description = Carga una conversación, un perfil o el selector de GIF mientras el puntero está encima, para que se abra al instante. Usa las mismas solicitudes que al abrirlo, como máximo 12 por minuto de cada tipo.
 settings-auto-idle = Pasar a Inactivo cuando no estés
@@ -5534,6 +5611,11 @@ guild-tag-loading = Cargando información del servidor…
 guild-tag-open-server = Abrir servidor
 guild-tag-retry = Reintentar
 guild-tag-online = { $count } en línea
+member-total-count =
+    { $count ->
+        [one] { $count } miembro
+       *[other] { $count } miembros
+    }
 guild-tag-members = Miembros: { $count }
 guild-tag-close = Cerrar información del servidor
 guild-tag-click-hint = Haz clic para ver la información del servidor

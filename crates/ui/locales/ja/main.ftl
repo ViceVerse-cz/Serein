@@ -110,6 +110,7 @@ channel-pill-forum = フォーラム
 channel-pill-post = 投稿
 channel-pill-message = メッセージ
 reload-history = 履歴のリロード
+jump-to-first-message = 最初のメッセージへ移動
 in-a-call = 通話中
 members-description = この会話にアクセスできる全員。
 choose-conversation-people = 会話を選択すると、その会話に参加している人が表示されます。
@@ -193,6 +194,8 @@ account-badge-bot-description = ボットアカウント
 account-badge-webhook = ウェブフック
 # Context: name
 account-badge-webhook-description = Webhook 作成者
+owner-badge-server = サーバー所有者
+owner-badge-group-dm = グループDMの所有者
 
 account-badge-verified-bot-description = 認証済みボットアカウント
 
@@ -1721,6 +1724,39 @@ main-ui-loading-discord-com = discord.comを読み込んでいます…
 # Context: ui
 main-ui-sign-in-to-discord = Discordにサインインする
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] 日曜日
+        [1] 月曜日
+        [2] 火曜日
+        [3] 水曜日
+        [4] 木曜日
+        [5] 金曜日
+       *[6] 土曜日
+    }
+date-month-long =
+    { $count ->
+        [1] 1月
+        [2] 2月
+        [3] 3月
+        [4] 4月
+        [5] 5月
+        [6] 6月
+        [7] 7月
+        [8] 8月
+        [9] 9月
+        [10] 10月
+        [11] 11月
+       *[12] 12月
+    }
+date-full-month-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
+date-full-day-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
+date-full-year-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = キャンセル
@@ -2368,6 +2404,8 @@ screen-live-stream-settings = 配信設定
 screen-live-apply = 適用
 # Context: show
 screen-show-share-your-screen = 画面を共有する
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 前の画面共有はまだ終了処理中です。
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = まだ利用できるスクリーンやウィンドウはありません。
 
@@ -3651,6 +3689,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 添付ファイルの引数はまだサポートされていません。
+slash-commands-argument-choose-files = ファイルを選択
+slash-commands-argument-file-optional = 任意
+slash-commands-argument-remove-file = ファイルを削除
+timeline-message-actions-apps = アプリ
+user-menu-contents-apps = アプリ
+slash-commands-argument-choose-file = 添付するファイルを選択してください。
 # Context: argument
 slash-commands-argument-choose = 選ぶ…
 # Context: argument
@@ -5329,6 +5373,39 @@ spotify-notice-expired = Spotifyへのアクセスが期限切れです。しば
 spotify-notice-rate-limited = Spotifyがこれらのリクエストを制限しています。少し待ってからもう一度お試しください。
 spotify-notice-unavailable = 再生コントロールに利用できる連携済みSpotifyアカウントがありません。
 spotify-notice-failed = Spotifyの再生を開始または続行できませんでした。
+settings-send-timestamps = 送信時に時刻をタイムスタンプに変換する
+settings-send-timestamps-description = 14:30 や 2:30pm のような単独の時刻は、あなたのローカル時間での次の発生を示す Discord タイムスタンプになります。コード、リンク、既存のタイムスタンプ内の時刻は変更されません。
+composer-replacements-too-large = 置換を適用するとこのメッセージが大きくなりすぎるため、適用されませんでした。
+composer-rewrite-too-long = 書き換え後のテキストが { $limit } 文字の制限を超えているため、元のテキストは変更されませんでした。
+composer-replacements-removed-all-text = 置換によりメッセージのテキストがすべて削除されたため、元のテキストは変更されませんでした。
+settings-text-replace-budget = 置換は合計2048バイトに制限されます。最後の変更は保持されませんでした。
+settings-text-replace-control-chars = ルールにタブなどの制御文字を含めることはできません。最後の変更は保持されませんでした。
+settings-unindent-code-blocks = 送信時にコードブロックの共通インデントを取り除く
+settings-unindent-code-blocks-description = 囲まれたコードブロックは、空でないすべての行が共有するインデントを失うため、貼り付けたコードが左端から始まります。ブロック内の相対インデントは保持されます。
+settings-text-replace = テキスト置換
+settings-text-replace-description = ルールはコード外の送信メッセージに対して順番に実行されます。一致はリテラルテキストであり、パターンではありません。ルールは最大 32 件です。
+settings-text-replace-on-edits = 編集時にも置換を適用する
+settings-text-replace-on-edits-description = 新しいメッセージだけでなく、編集するメッセージにもこれらのルールを実行します。
+settings-text-replace-empty = 置換はまだありません。送信時に送信テキストを書き換えるには 1 件追加してください。
+settings-text-replace-find = 検索
+settings-text-replace-with = 置換
+settings-text-replace-whole-word = 単語全体
+settings-text-replace-move-up = ルールを上げる
+settings-text-replace-move-down = ルールを下げる
+settings-text-replace-delete = ルールを削除
+settings-text-replace-add = 置換を追加
+settings-message-authors = メッセージの作成者
+settings-username-display = 作成者行にユーザー名を表示
+settings-username-display-description = メッセージのヘッダーで、アカウントのユーザー名を表示名の横、またはその代わりに表示します。
+settings-username-off = オフ
+settings-username-beside = 名前の横
+settings-username-replace = 名前の代わり
+settings-show-device-indicator = デバイスアイコンを表示
+settings-show-device-indicator-description = すでに受信したプレゼンスから、メンバー一覧、DM、メッセージのヘッダーで名前の横にデスクトップ、モバイル、Web、VR のアイコンを表示します。
+platform-desktop = デスクトップ
+platform-mobile = モバイル
+platform-web = Web
+platform-vr = VR ヘッドセット
 settings-preload-on-hover = ホバー時に先読みする
 settings-preload-on-hover-description = 会話、プロフィール、GIFピッカーにポインターを合わせている間に内容を先読みし、すばやく開けるようにします。通常どおり開く場合と同じリクエストを使用し、種類ごとに1分あたり最大12回に制限します。
 settings-auto-idle = 操作していないときに退席中にする
@@ -5510,6 +5587,7 @@ guild-tag-loading = サーバー情報を読み込み中…
 guild-tag-open-server = サーバーを開く
 guild-tag-retry = 再試行
 guild-tag-online = { $count } 人オンライン
+member-total-count = メンバー { $count } 人
 guild-tag-members = メンバー: { $count }
 guild-tag-close = サーバー情報を閉じる
 guild-tag-click-hint = クリックしてサーバー情報を表示

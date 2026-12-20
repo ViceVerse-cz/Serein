@@ -35,6 +35,11 @@ pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
 pub use reading_preferences::{ReadingPreferences, SpoilerMediaStyle, TextSizes};
+mod composer_tweaks;
+pub use composer_tweaks::{
+	MAX_TEXT_REPLACE_FIND_CHARS, MAX_TEXT_REPLACE_REPLACEMENT_CHARS, MAX_TEXT_REPLACE_RULES,
+	MAX_TEXT_REPLACE_TOTAL_BYTES, TextReplaceRule, UsernameDisplay,
+};
 mod cache_preferences;
 pub use cache_preferences::*;
 pub mod badges;
@@ -389,6 +394,9 @@ pub struct Channel {
 	pub name: String,
 	pub kind: u8,
 	pub recipients: Vec<User>,
+	/// Group DM owner or thread creator; absent when the service omitted it.
+	#[serde(default)]
+	pub owner: Option<Id>,
 	/// Unofficial service member-list identity; absent when permission metadata is missing.
 	pub member_list_id: Option<String>,
 	/// Thread reply count reported by the service; None for non-threads or unknown.
@@ -474,6 +482,8 @@ pub struct ChannelPatch {
 	pub slowmode: Patch<u16>,
 	/// Channel updates carry whole objects, so present tags replace the known ones.
 	pub tags: Patch<Box<forum::Tags>>,
+	/// Group DM ownership changes; absent when the service omitted it.
+	pub owner: Patch<Id>,
 }
 /// The command invocation that produced an application response message.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

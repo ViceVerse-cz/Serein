@@ -1249,9 +1249,13 @@ fn pick(media: &model::EmbedMedia, animate: bool) -> Option<(&str, bool)> {
 	let raw = original_gif
 		.or(media.proxy_url.as_deref())
 		.or(media.url.as_deref())?;
+	// No AVIF decoder exists here, so an AVIF animates only when Discord flags it animated and
+	// its proxy renders that as animated WebP. An unflagged AVIF stays a still.
 	let may_animate = animate
 		&& path(raw).rsplit_once('.').is_some_and(|(_, extension)| {
-			extension.eq_ignore_ascii_case("gif") || extension.eq_ignore_ascii_case("webp")
+			extension.eq_ignore_ascii_case("gif")
+				|| extension.eq_ignore_ascii_case("webp")
+				|| (media.animated && extension.eq_ignore_ascii_case("avif"))
 		});
 	Some((raw, may_animate))
 }
@@ -1336,6 +1340,32 @@ mod retention_tests {
 			pick(&attachment, false),
 			attachment.proxy_url.as_deref().map(|url| (url, false)),
 			"A still of an attachment clip keeps going through the proxy"
+		);
+	}
+
+	/// An AVIF cannot be decoded here, so only the IS_ANIMATED flag may ask for its animation.
+	#[test]
+	fn an_avif_animates_only_when_flagged_animated() {
+		let avif = model::EmbedMedia {
+			url: Some(
+				"https://cdn.discordapp.com/attachments/1/2/synthetic.avif?ex=1&is=2&hm=3".into(),
+			),
+			proxy_url: Some(
+				"https://media.discordapp.net/attachments/1/2/synthetic.avif?ex=1&is=2&hm=3".into(),
+			),
+			width: 320,
+			height: 240,
+			..Default::default()
+		};
+		assert_eq!(pick(&avif, true).map(|(_, animate)| animate), Some(false));
+		let flagged = model::EmbedMedia {
+			animated: true,
+			..avif
+		};
+		assert_eq!(pick(&flagged, true).map(|(_, animate)| animate), Some(true));
+		assert_eq!(
+			pick(&flagged, false).map(|(_, animate)| animate),
+			Some(false)
 		);
 	}
 

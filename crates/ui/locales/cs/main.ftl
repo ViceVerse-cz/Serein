@@ -114,6 +114,7 @@ channel-pill-forum = Fórum
 channel-pill-post = Příspěvek
 channel-pill-message = zpráva
 reload-history = Načíst historii znovu
+jump-to-first-message = Přejít na první zprávu
 in-a-call = V hovoru
 members-description = Všichni s přístupem k této konverzaci.
 choose-conversation-people = Vyberte konverzaci, chcete-li zobrazit její členy.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Ověřený bot účet
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Autor webhooku
+owner-badge-server = Vlastník serveru
+owner-badge-group-dm = Vlastník skupinového chatu
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -1797,6 +1800,39 @@ main-ui-loading-discord-com = Načítání discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Přihlaste se do Discordu
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Neděle
+        [1] Pondělí
+        [2] Úterý
+        [3] Středa
+        [4] Čtvrtek
+        [5] Pátek
+       *[6] Sobota
+    }
+date-month-long =
+    { $count ->
+        [1] ledna
+        [2] února
+        [3] března
+        [4] dubna
+        [5] května
+        [6] června
+        [7] července
+        [8] srpna
+        [9] září
+        [10] října
+        [11] listopadu
+       *[12] prosince
+    }
+date-full-month-first = { $weekday } { $day }. { $month } { $year } v { $time }
+date-full-day-first = { $weekday } { $day }. { $month } { $year } v { $time }
+date-full-year-first = { $weekday } { $day }. { $month } { $year } v { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Zrušit
@@ -2450,6 +2486,8 @@ screen-live-stream-settings = Nastavení streamu
 screen-live-apply = Použít
 # Context: show
 screen-show-share-your-screen = Sdílejte svou obrazovku
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Předchozí sdílení obrazovky se stále ukončuje.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Zatím nejsou k dispozici žádné obrazovky ani okna.
 
@@ -3774,6 +3812,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Argumenty příloh zatím nejsou podporovány.
+slash-commands-argument-choose-files = Vybrat soubory
+slash-commands-argument-file-optional = Nepovinné
+slash-commands-argument-remove-file = Odebrat soubor
+timeline-message-actions-apps = Aplikace
+user-menu-contents-apps = Aplikace
+slash-commands-argument-choose-file = Vyber soubor k připojení.
 # Context: argument
 slash-commands-argument-choose = Vybrat…
 # Context: argument
@@ -4928,6 +4972,39 @@ spotify-notice-expired = Váš přístup k Spotify vypršel. Zkuste to znovu za 
 spotify-notice-rate-limited = Spotify tyto požadavky omezuje. Počkejte chvíli a zkuste to znovu.
 spotify-notice-unavailable = Pro ovládání přehrávání není k dispozici žádný propojený účet Spotify.
 spotify-notice-failed = Přehrávání Spotify nemohlo začít ani pokračovat.
+settings-send-timestamps = Převádět časy při odesílání na časová razítka
+settings-send-timestamps-description = Samotný čas, například 14:30 nebo 2:30pm, se změní na časové razítko Discordu pro jeho další výskyt ve vašem místním čase. Časy v kódu, odkazech a existujících razítkách zůstanou beze změny.
+composer-replacements-too-large = Nahrazení by zprávu příliš zvětšila, proto nebyla použita.
+composer-rewrite-too-long = Přepsaný text přesahuje limit { $limit } znaků, takže původní text zůstal beze změny.
+composer-replacements-removed-all-text = Nahrazení odstranila veškerý text zprávy, takže původní text zůstal beze změny.
+settings-text-replace-budget = Nahrazení jsou omezena na celkem 2048 bajtů; poslední změna nebyla zachována.
+settings-text-replace-control-chars = Pravidla nesmí obsahovat řídicí znaky, například tabulátor; poslední změna nebyla zachována.
+settings-unindent-code-blocks = Při odesílání odstranit společné odsazení z bloků kódu
+settings-unindent-code-blocks-description = Ohraničené bloky kódu ztratí odsazení, které sdílejí všechny neprázdné řádky, takže vložený kód začne na levém okraji. Relativní odsazení uvnitř bloku se zachová.
+settings-text-replace = Nahrazování textu
+settings-text-replace-description = Pravidla se spouštějí v pořadí na odchozích zprávách mimo kód. Shoda je doslovný text, nikdy vzor. Nejvýše 32 pravidel.
+settings-text-replace-on-edits = Použít nahrazení i při úpravách
+settings-text-replace-on-edits-description = Spouštět tato pravidla i na upravených zprávách, nejen na nových.
+settings-text-replace-empty = Zatím žádná nahrazení. Přidejte jedno pro přepsání odchozího textu při odeslání.
+settings-text-replace-find = Najít
+settings-text-replace-with = Nahradit
+settings-text-replace-whole-word = Celé slovo
+settings-text-replace-move-up = Posunout pravidlo nahoru
+settings-text-replace-move-down = Posunout pravidlo dolů
+settings-text-replace-delete = Odstranit pravidlo
+settings-text-replace-add = Přidat nahrazení
+settings-message-authors = Autoři zpráv
+settings-username-display = Uživatelské jméno v záhlavích
+settings-username-display-description = Zobrazovat uživatelské jméno účtu vedle zobrazovaného jména, nebo místo něj, v záhlavích zpráv.
+settings-username-off = Vypnuto
+settings-username-beside = Vedle jména
+settings-username-replace = Místo jména
+settings-show-device-indicator = Zobrazovat ikony zařízení
+settings-show-device-indicator-description = Zobrazovat ikony počítače, mobilu, webu nebo VR vedle jmen v seznamech členů, přímých zprávách a záhlavích, podle již přijaté přítomnosti.
+platform-desktop = Počítač
+platform-mobile = Mobil
+platform-web = Web
+platform-vr = Náhlavní sada VR
 settings-preload-on-hover = Předem načítat po najetí myší
 settings-preload-on-hover-description = Načíst konverzaci, profil nebo výběr GIFů, když na nich spočine ukazatel, aby se otevřely okamžitě. Používá stejné požadavky jako otevření, nejvýše 12 za minutu pro každý druh.
 settings-auto-idle = Při nepřítomnosti přepnout na Nečinný
@@ -5556,6 +5633,12 @@ guild-tag-loading = Načítání informací o serveru…
 guild-tag-open-server = Otevřít server
 guild-tag-retry = Zkusit znovu
 guild-tag-online = { $count } online
+member-total-count =
+    { $count ->
+        [one] { $count } člen
+        [few] { $count } členové
+       *[other] { $count } členů
+    }
 guild-tag-members = Členové: { $count }
 guild-tag-close = Zavřít informace o serveru
 guild-tag-click-hint = Kliknutím zobrazíte informace o serveru

@@ -148,31 +148,46 @@ impl State {
 		self.direct_presence_epoch
 	}
 
-	pub fn local_game_activity(&self) -> Option<&RichActivity> {
-		(self.user.is_some()
+	fn can_preview_activities(&self) -> bool {
+		self.user.is_some()
 			&& (self.demo
-				|| (self.gateway_connected && self.auth == crate::auth::AuthState::Authenticated)))
-			.then_some(self.local_game_activity.as_ref())
-			.flatten()
+				|| (self.gateway_connected && self.auth == crate::auth::AuthState::Authenticated))
 	}
 
-	/// Updates only local presentation, never the remote presence caches or timeline revision.
+	pub fn local_activities(&self) -> &[RichActivity] {
+		if self.can_preview_activities() {
+			&self.local_activities
+		} else {
+			&[]
+		}
+	}
+
+	pub fn local_game_activity(&self) -> Option<&RichActivity> {
+		self.local_activities().first()
+	}
+
 	pub fn set_local_game_activity(&mut self, activity: Option<RichActivity>) -> bool {
-		if activity.as_ref().is_some_and(|activity| {
-			!activity.valid() || activity.heap_bytes() > MAX_LOCAL_GAME_ACTIVITY_BYTES
-		}) {
+		self.set_local_activities(activity.into_iter().collect())
+	}
+
+	/// Only the primary activity and an optional listening row belong in the preview.
+	pub fn set_local_activities(&mut self, mut rows: Vec<RichActivity>) -> bool {
+		if rows.len() > 2
+			|| matches!(rows.as_slice(), [first, second] if first.kind == 2 || second.kind != 2)
+			|| rows
+				.iter()
+				.any(|row| !row.valid() || row.heap_bytes() > MAX_LOCAL_GAME_ACTIVITY_BYTES)
+		{
 			return false;
 		}
-		let next = activity.filter(|_| {
-			self.user.is_some()
-				&& (self.demo
-					|| (self.gateway_connected
-						&& self.auth == crate::auth::AuthState::Authenticated))
-		});
-		if self.local_game_activity == next {
+		if !self.can_preview_activities() {
+			rows.clear();
+		}
+		if self.local_activities == rows {
 			return false;
 		}
-		self.local_game_activity = next;
+		rows.shrink_to_fit();
+		self.local_activities = rows;
 		true
 	}
 
@@ -567,6 +582,7 @@ mod tests {
 				tags: None,
 				message_count: None,
 				last_message: None,
+				owner: None,
 			}],
 			members: Some(MemberList {
 				guild: Some(Id(10)),
@@ -682,7 +698,7 @@ mod tests {
 			state.gateway_connected = true;
 			state.set_local_game_activity(Some(game.clone()));
 			apply(&mut state, event);
-			assert!(state.local_game_activity.is_none());
+			assert!(state.local_activities.is_empty());
 		}
 		state.auth = AuthState::Authenticated;
 		state.gateway_connected = false;
@@ -716,11 +732,11 @@ mod tests {
 				channels: vec![],
 			},
 		);
-		assert!(state.local_game_activity.is_none());
+		assert!(state.local_activities.is_empty());
 		state = self::state();
 		state.set_local_game_activity(Some(game));
 		state.logout();
-		assert!(state.local_game_activity.is_none());
+		assert!(state.local_activities.is_empty());
 	}
 
 	#[test]

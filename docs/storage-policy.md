@@ -953,6 +953,8 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | Audio devices, input profile/custom processing, push-to-talk and gain | Device-wide `app_preferences` SQLite singleton, bounded to 16 KiB; device names ≤1,024 bytes each | Retained across restart/logout; demo changes remain in memory |
 | Confirm before switching calls | Boolean `confirm_call_switch` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off joins another call without the "Switch calls?" prompt; demo changes remain in memory |
 | Automatic emoticon conversion | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; converts standalone emoticons on message send/edit; demo changes remain in memory |
+| Composer send-time timestamps, code-block unindent and text replacements | Booleans plus at most 32 literal rules (search ≤256 characters, replacement ≤1024 characters, ≤2048 bytes across all rules, no control characters; invalid or empty rules are not persisted) in the existing device-wide `app_preferences` singleton (whole blob capped at 16 KiB on save); all default off/empty, including older saved preferences | Retained across restart/logout; run in order on sends — emoticons, then replacements (outside code only; also on edits only when opted in), then timestamps (also skipping links and markup tokens, at most 16 per message) and unindent, then link cleaning when on; demo preset changes remain in memory |
+| Username display mode and device icons | Enum/boolean in the existing device-wide `app_preferences` singleton; defaults off | Retained across restart/logout; device kinds are derived only from presence `client_status` data already received, with nothing extra requested or stored |
 | Preload on hover | Boolean in the existing device-wide `app_preferences` singleton; defaults off (the official client sends no such requests); a value already saved is kept, and preferences saved before the setting existed read as off | Retained across restart/logout; off stops conversation, profile and GIF picker preloads; demo never preloads conversations or profiles |
 | Collapsed message requests | Boolean in the existing device-wide `app_preferences` singleton; defaults open, including older saved preferences | Retained across restart/logout; only the home list section folds, pending requests remain accessible from its header |
 | Show server list | Boolean `show_server_list` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off hides the server icon column, and Toggle Server List or Reset layout shows it again; the column keeps its width and the saved sidebar width is not changed; demo changes remain in memory |
@@ -1534,17 +1536,15 @@ buffer capped at 16 KiB plus the eight-byte header per writing client, released 
 write completes or is cancelled. The handshake timeout is 10 seconds,
 partial-frame and write deadlines are five seconds. Idle clients do not poll. At most one
 new client is admitted per five seconds; each client processes at most ten frames per second.
-A 16-item update queue carries activities bounded to 1,152 string bytes plus fixed fields;
-eight latest per-client activities and the Gateway current/last values have the same bound.
-The latest updated connected game wins; clearing/disconnecting it restores another active game.
+A 16-item update queue carries validated RPC activities (at most 3,072 serialized bytes
+each). Eight clients retain one latest activity each. The gateway keeps current and last
+local lists of up to two rows, with linked Spotify handled separately. Clearing or disconnecting
+a source restores the next eligible source in its category.
 
-The UI report retains that game's name/details/state (at most 384 UTF-8 bytes), two optional
-fixed-size registered artwork/application references and its optional start timestamp.
-The state owner keeps one validated
-local display activity capped at 4 KiB of retained heap. Profile cards and member rows
-borrow it for the current account, without copying it into remote presence caches.
-It is not persisted and is cleared on sharing/game/session teardown. Equal reports do
-not invalidate the timeline; changed details/artwork repaint even when the name is unchanged.
+The UI report and local preview retain up to two rows, with a 4 KiB retained heap limit
+per validated preview row plus vector storage. Member rows, the account panel and profiles
+borrow the preview without copying it into remote presence caches. Local previews are
+session-only. Equal reports do not invalidate the timeline.
 
 Each connection lazily requests public application metadata and registered assets once, using
 credential-free HTTPS with redirects/proxies disabled and ten-second request deadlines.
@@ -1929,9 +1929,10 @@ UTF-8 bytes respectively. Recents are updated only by confirmed sends, released
 on logout, and are not persisted or synchronized.
 
 Images reuse the account-isolated credential-free cache, fixed Discord CDN hosts,
-existing download/decoder queues, four-animation / 16 MiB UI budget and the
-80-frame / 8 MiB / 160px animation decoder limit. Lottie input is capped at
-512 KiB and a 1024px source canvas; one 160px static PNG is rendered off-thread
+existing download/decoder queues and shared animation cache. PNG and GIF
+sticker requests use the original CDN route with a 512px decode ceiling,
+at most 80 frames and a 12 MiB decoded animation budget per request. Lottie input is capped at
+512 KiB and a 1024px source canvas; one 320px static PNG is rendered off-thread
 and cached instead of the JSON. No external image origin, log or background
 catalog polling is introduced.
 
@@ -1952,7 +1953,17 @@ The built-in fallback inserts bounded named Markdown links into the ordinary dra
 without sending. Composer/message previews reuse the existing bounded media worker;
 only exact public Discord emoji/sticker routes are recognized as inline artwork.
 Explicit Send with additional text uses those links as ordinary message content.
-Artwork-only Send prepares one batch of up to ten images and retains the submitted
+When embeds are allowed, a single emoji or PNG/GIF sticker also sends as a named
+link with the artwork name and requested size in its query. This skips upload
+preparation. The pending row keeps the original artwork draft within the shared
+draft byte budget for restoration and recovery. Unmarked legacy PNG drafts still
+go through upload inspection because they may contain animation.
+The timeline derives sticker and emoji IDs from bounded standalone links
+without persisting synthetic sticker records or fetching user-supplied URLs.
+Shared emoji use a separate CDN request up to 256px for high-density displays.
+Fallback uploads preserve up to 48px for emoji and 320px for stickers. APNG to
+GIF conversion retains at most 240 frames and 64 MiB of decoded pixels.
+Other artwork-only sends prepare up to ten images and retain the submitted
 draft until preparation succeeds. The preparation snapshot is capped at 8,192 bytes
 and matched to the originating generation/channel; newer drafts are preserved.
 One host preparation job downloads generated HTTPS CDN URLs without credentials or

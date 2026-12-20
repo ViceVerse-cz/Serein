@@ -114,6 +114,7 @@ channel-pill-forum = 論壇
 channel-pill-post = 貼文
 channel-pill-message = 訊息
 reload-history = 重新載入紀錄
+jump-to-first-message = 跳到第一則訊息
 in-a-call = 通話中
 members-description = 所有能進入這個對話的人。
 choose-conversation-people = 選擇一個對話以檢視其中成員。
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = 已認證的機器人帳號
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Webhook 作者
+owner-badge-server = 伺服器擁有者
+owner-badge-group-dm = 群組私訊擁有者
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -1794,6 +1797,39 @@ main-ui-loading-discord-com = 正在載入 discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = 登入 Discord
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] 星期日
+        [1] 星期一
+        [2] 星期二
+        [3] 星期三
+        [4] 星期四
+        [5] 星期五
+       *[6] 星期六
+    }
+date-month-long =
+    { $count ->
+        [1] 1月
+        [2] 2月
+        [3] 3月
+        [4] 4月
+        [5] 5月
+        [6] 6月
+        [7] 7月
+        [8] 8月
+        [9] 9月
+        [10] 10月
+        [11] 11月
+       *[12] 12月
+    }
+date-full-month-first = { $year }年{ $month }{ $day }日 { $weekday } { $time }
+date-full-day-first = { $year }年{ $month }{ $day }日 { $weekday } { $time }
+date-full-year-first = { $year }年{ $month }{ $day }日 { $weekday } { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = 取消
@@ -2462,6 +2498,8 @@ screen-live-stream-settings = 直播設定
 screen-live-apply = 套用
 # Context: show
 screen-show-share-your-screen = 分享你的畫面
+# Context: show
+screen-show-previous-screen-share-is-still-closing = 上一個畫面分享仍在關閉中。
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = 還沒有可用的螢幕或視窗。
 
@@ -3783,6 +3821,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = 還不支援附件參數。
+slash-commands-argument-choose-files = 選擇檔案
+slash-commands-argument-file-optional = 可選
+slash-commands-argument-remove-file = 移除檔案
+timeline-message-actions-apps = 應用程式
+user-menu-contents-apps = 應用程式
+slash-commands-argument-choose-file = 請選擇要附加的檔案。
 # Context: argument
 slash-commands-argument-choose = 選擇…
 # Context: argument
@@ -4935,6 +4979,39 @@ spotify-notice-expired = 你的 Spotify 存取已過期。請稍後重試。
 spotify-notice-rate-limited = Spotify 正在限制這些請求。請稍等片刻後重試。
 spotify-notice-unavailable = 沒有可用於播放控制的已關聯 Spotify 帳戶。
 spotify-notice-failed = Spotify 播放無法開始或繼續。
+settings-send-timestamps = 傳送時把時間轉為時間戳
+settings-send-timestamps-description = 14:30 或 2:30pm 這類單獨的時間會轉為 Discord 時間戳，表示它在你本機時間的下一次出現。程式碼、連結和既有時間戳中的時間維持不變。
+composer-replacements-too-large = 取代會使這則訊息過長，因此未套用。
+composer-rewrite-too-long = 改寫後的文字超過 { $limit } 字元的限制，因此原文保持不變。
+composer-replacements-removed-all-text = 您的取代移除了全部訊息文字，因此原文保持不變。
+settings-text-replace-budget = 取代總量限制為 2048 位元組；最後一次變更未保留。
+settings-text-replace-control-chars = 規則不能包含定位字元等控制字元；最後一次變更未保留。
+settings-unindent-code-blocks = 傳送時移除程式碼區塊的共同縮排
+settings-unindent-code-blocks-description = 被包圍的程式碼區塊會移除所有非空行共有的縮排，讓貼上的程式碼從左側邊緣開始。區塊內的相對縮排會保留。
+settings-text-replace = 文字取代
+settings-text-replace-description = 規則會依序套用於程式碼以外的傳出訊息。比對是字面文字，絕非模式。最多 32 條規則。
+settings-text-replace-on-edits = 編輯時套用取代
+settings-text-replace-on-edits-description = 對編輯的訊息也執行這些規則，不只是新訊息。
+settings-text-replace-empty = 還沒有取代。新增一條規則，在傳送時改寫傳出的文字。
+settings-text-replace-find = 查找
+settings-text-replace-with = 取代
+settings-text-replace-whole-word = 全詞
+settings-text-replace-move-up = 上移規則
+settings-text-replace-move-down = 下移規則
+settings-text-replace-delete = 刪除規則
+settings-text-replace-add = 新增取代
+settings-message-authors = 訊息作者
+settings-username-display = 作者列中的使用者名稱
+settings-username-display-description = 在訊息標頭中，在顯示名稱旁邊或取代顯示名稱顯示帳戶使用者名稱。
+settings-username-off = 關閉
+settings-username-beside = 名稱旁邊
+settings-username-replace = 取代名稱
+settings-show-device-indicator = 顯示裝置圖示
+settings-show-device-indicator-description = 根據用戶端已收到的在線狀態，在成員清單、私訊和訊息標頭的名稱旁顯示桌面、行動裝置、網頁或 VR 圖示。
+platform-desktop = 桌面
+platform-mobile = 行動裝置
+platform-web = 網頁
+platform-vr = VR 頭顯
 settings-preload-on-hover = 懸停時預先載入
 settings-preload-on-hover-description = 指標停留在對話、個人資料或 GIF 選擇器上時預先載入，開啟時即刻顯示。使用與開啟相同的請求，每類每分鐘最多 12 次。
 settings-auto-idle = 離開時顯示為閒置
@@ -5540,6 +5617,7 @@ guild-tag-loading = 正在載入伺服器資訊…
 guild-tag-open-server = 開啟伺服器
 guild-tag-retry = 重試
 guild-tag-online = { $count } 人在線
+member-total-count = { $count } 名成員
 guild-tag-members = 成員：{ $count }
 guild-tag-close = 關閉伺服器資訊
 guild-tag-click-hint = 點擊查看伺服器資訊

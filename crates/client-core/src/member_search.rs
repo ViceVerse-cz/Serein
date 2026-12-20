@@ -145,7 +145,17 @@ impl State {
 					&& rows.iter().map(Member::bytes).sum::<usize>() <= MAX_BYTES =>
 			{
 				if request.slot == 1 {
+					// Only a lookup issued after the unconfirmed write may reconcile it;
+					// an older in-flight result can predate the save.
+					let fresh = request.nonce > self.nickname_reconcile_after;
 					for member in &rows {
+						if fresh {
+							// A fresh author lookup reconciles an unconfirmed write for that member,
+							// so nickname-only moderators (who cannot load the settings page) can
+							// edit again after checking the current nickname.
+							self.server_admin
+								.reconcile_nickname(request.guild, member.user.id);
+						}
 						self.timeline.apply_author_membership(
 							member.user.id,
 							&member.roles,

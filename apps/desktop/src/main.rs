@@ -1574,7 +1574,13 @@ fn recovery_draft(state: &State, channel: model::Id) -> String {
 				.find(|pending| {
 					pending.channel == channel && pending.delivery != Delivery::Confirmed
 				})
-				.map(|pending| pending.content.clone())
+				.map(|pending| {
+					pending
+						.draft_content
+						.as_ref()
+						.unwrap_or(&pending.content)
+						.clone()
+				})
 		})
 		.unwrap_or_default()
 }
@@ -2021,6 +2027,8 @@ impl Desktop {
 			// Synthetic role metadata exercises the same bounded permission mirror as live events.
 			let gradient_roles = std::env::args().any(|arg| arg == "--demo-role-gradients");
 			for guild in state.permissions.guilds.values_mut() {
+				// A visible synthetic member owns the fixture server so the crown is exercised.
+				guild.owner = Some(model::Id(2));
 				if let Some(roles) = &mut guild.roles {
 					if gradient_roles {
 						for role in roles.iter_mut().filter(|role| role.id == model::Id(101)) {
@@ -2260,6 +2268,24 @@ impl Desktop {
 			messaging.hide_title_bar = true;
 			// The demo updater owns the flags, so ask it for its synthetic release.
 			messaging.updates.check_requested = true;
+		}
+		// `--demo-tweaks`: the composer/display tweaks switched on with sample rules,
+		// for before/after captures of Settings > Chat. Synthetic only, like the rest
+		// of `--demo`; the saved preference file is untouched in demo runs.
+		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-tweaks") {
+			messaging.send_time_timestamps = true;
+			messaging.unindent_code_blocks = true;
+			messaging.text_replace_on_edits = true;
+			messaging.text_replace_rules = vec![
+				model::TextReplaceRule::new("btw".into(), "by the way".into()),
+				model::TextReplaceRule {
+					whole_word: true,
+					..model::TextReplaceRule::new("lol".into(), "laughing".into())
+				},
+			];
+			messaging.username_display = model::UsernameDisplay::Beside;
+			messaging.show_device_indicator = true;
 		}
 		// `--demo-toast`: representative semantic colors, so the transient notice layer
 		// can be captured without provoking a real failure.
@@ -2635,6 +2661,7 @@ impl Desktop {
 				sticker: None,
 				channel,
 				content: "Synthetic message the server filter refused".into(),
+				draft_content: None,
 				attachments: Vec::new(),
 				nonce: "demo-blocked".into(),
 				delivery: Delivery::Rejected,
@@ -3490,7 +3517,9 @@ impl Desktop {
 			self.tray_setting.failed = !accepted && !self.fixture_only && !self.state.demo;
 			self.cache_pending += usize::from(accepted);
 		}
-		if self.tray_error.is_some() {
+		// The Dock can reopen a closed window even without a menu bar item.
+		let hide_menu_bar_item = cfg!(target_os = "macos") && !self.tray_setting.enabled;
+		if hide_menu_bar_item || self.tray_error.is_some() {
 			self.tray = None;
 		} else if self.tray.is_none() {
 			let wake = ctx.clone();
@@ -3564,7 +3593,6 @@ impl Desktop {
 		if self.tray_window.hidden && !self.background_available() {
 			self.tray_window.show(ctx);
 		}
-		// The icon remains registered independently of minimize-on-close.
 		self.messaging.tray_status = self
 			.tray_error
 			.unwrap_or_else(|| self.tray_setting.status());
@@ -3941,7 +3969,7 @@ impl Desktop {
 		self.messaging.discord_activity_sharing_busy = false;
 		self.messaging.discord_activity_sharing_retry = false;
 		let sharing_request = self.messaging.discord_activity_sharing_request.take();
-		let mut own_activity = None;
+		let mut own_activities = Vec::new();
 		self.messaging.game_activity_status = self.game_activity.status();
 		if let Some(connection) = &self.connection {
 			let custom_changed = self.extensions.take_rich_presence_change();
@@ -4036,9 +4064,9 @@ impl Desktop {
 			if self.game_activity.enabled && self.state.gateway_connected {
 				match &*connection.game_activity.borrow() {
 					Ok(game) => {
-						self.messaging.own_game = game.as_ref().map(model::RichActivity::summary);
-						own_activity = game.clone();
-						if game.is_some() && !self.game_activity.needs_attention() {
+						self.messaging.own_game = game.first().map(model::RichActivity::summary);
+						own_activities.clone_from(game);
+						if !game.is_empty() && !self.game_activity.needs_attention() {
 							use discord_gateway::ActivityObservation as Observation;
 							self.messaging.game_activity_status = match *connection
 								.activity_observation
@@ -4105,17 +4133,15 @@ impl Desktop {
 			.as_millis()
 			.min(u128::from(u64::MAX)) as u64;
 		self.registered_games.record(&mut self.messaging, now_ms);
-		// Keep the existing game preview; Spotify fills the activity card while no game is active.
-		if own_activity.is_none() && self.state.gateway_connected {
-			own_activity = self.connection.as_ref().and_then(|connection| {
-				connection
-					.spotify_activity
-					.borrow()
-					.as_ref()
-					.map(|activity| activity.display())
-			});
+		// Match the gateway: a local listening source takes priority over linked playback.
+		if self.state.gateway_connected
+			&& !own_activities.iter().any(|row| row.kind == 2)
+			&& let Some(connection) = &self.connection
+			&& let Some(track) = connection.spotify_activity.borrow().as_ref()
+		{
+			own_activities.push(track.display());
 		}
-		let changed = self.state.set_local_game_activity(own_activity);
+		let changed = self.state.set_local_activities(own_activities);
 		if changed
 			|| previous_sharing
 				!= (
@@ -4223,6 +4249,11 @@ impl Desktop {
 		if matches!(&command, Command::Interaction(client_core::interactions::Request {data:client_core::interactions::Data::Modal{components,..},..}) if interaction_uploads::has_files(components))
 		{
 			self.interaction_upload(command);
+			return;
+		}
+		if matches!(&command, Command::Interaction(client_core::interactions::Request {data:client_core::interactions::Data::ApplicationCommand{invocation},..}) if invocation.attachment_count().is_some_and(|count| count > 0))
+		{
+			self.slash_upload(command);
 			return;
 		}
 		if let Command::ServerAdmin {
@@ -4624,6 +4655,7 @@ impl Desktop {
 							kind: Patch::Absent,
 							message_count: Patch::Absent,
 							tags: Patch::Absent,
+							owner: Patch::Absent,
 						}),
 					};
 					Event::GroupAction(GroupEvent::Written {
@@ -4994,6 +5026,7 @@ impl Desktop {
 								})
 							}),
 							message_count: Some(0),
+							owner: None,
 						}),
 					}
 				}
@@ -5048,6 +5081,7 @@ impl Desktop {
 							member_list_id: None,
 							tags: None,
 							message_count: None,
+							owner: None,
 						})
 						.collect();
 					Event::Archives {
@@ -5476,6 +5510,7 @@ impl Desktop {
 					channel,
 					message,
 					content,
+					allow_empty: _,
 				} => {
 					let result = self
 						.state
@@ -7074,6 +7109,8 @@ impl eframe::App for Desktop {
 		// Raw focus follows the window even while it is hidden and runs no UI pass.
 		self.hotkeys.set_activity(
 			ctx.input(|input| input.raw.focused),
+			// Only a text field makes a held key typing; a focused button must not end a hold.
+			ctx.text_edit_focused(),
 			self.state.voice.active.is_some(),
 		);
 		self.hotkeys.sync(
@@ -7104,6 +7141,7 @@ impl eframe::App for Desktop {
 			ctx.request_repaint_after(Duration::from_millis(250));
 		}
 		self.poll_interaction_files(ctx);
+		self.poll_slash_files(ctx);
 		self.state.expire_verification();
 		if self.state.verification().is_some() {
 			ctx.request_repaint_after(Duration::from_secs(1));
@@ -7838,6 +7876,7 @@ impl eframe::App for Desktop {
 			interface_size = self.messaging.plugin_interface_size();
 			self.extensions.cancel_stale_message_events(&self.state);
 			self.choose_interaction_files(&ctx);
+			self.choose_slash_files(&ctx);
 			if let Some(command) = self.captcha.sync(
 				&mut self.state,
 				&mut self.messaging,
@@ -7860,7 +7899,7 @@ impl eframe::App for Desktop {
 					ui::AudioCommand::Play(attachment) => {
 						self.audio.volume(player.volume);
 						if let Err(error) = self.audio.start(
-							attachment,
+							*attachment,
 							player.origin,
 							self.runtime.handle(),
 							&ctx,
@@ -7903,7 +7942,7 @@ impl eframe::App for Desktop {
 					player.origin = ui::VideoOrigin::Attachment;
 					player.state = ui::VideoState::Loading;
 					player.seen = true;
-					player.command = Some(ui::VideoCommand::Play(attachment));
+					player.command = Some(ui::VideoCommand::Play(Box::new(attachment)));
 				} else if player.state == ui::VideoState::Playing && player.position > 1.0 {
 					if pause {
 						player.command = Some(ui::VideoCommand::Pause(true));

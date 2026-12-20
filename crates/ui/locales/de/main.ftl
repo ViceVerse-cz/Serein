@@ -114,6 +114,7 @@ channel-pill-forum = Forum
 channel-pill-post = Beitrag
 channel-pill-message = Nachricht
 reload-history = Verlauf neu laden
+jump-to-first-message = Zur ersten Nachricht springen
 in-a-call = In einem Anruf
 members-description = Alle, die auf diesen Chat zugreifen können.
 choose-conversation-people = Wähle einen Chat, um die Teilnehmerliste zu sehen.
@@ -198,6 +199,8 @@ account-badge-verified-bot-description = Verifiziertes Bot-Konto
 account-badge-webhook = WEBHOOK
 # Context: name
 account-badge-webhook-description = Webhook-Autor
+owner-badge-server = Serverinhaber
+owner-badge-group-dm = Inhaber des Gruppenchats
 
 ## crates/ui/src/account_menu.rs
 # Context: account_identity_card
@@ -1787,6 +1790,39 @@ main-ui-loading-discord-com = Discord.com wird geladen…
 # Context: ui
 main-ui-sign-in-to-discord = Bei Discord anmelden
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Sonntag
+        [1] Montag
+        [2] Dienstag
+        [3] Mittwoch
+        [4] Donnerstag
+        [5] Freitag
+       *[6] Samstag
+    }
+date-month-long =
+    { $count ->
+        [1] Januar
+        [2] Februar
+        [3] März
+        [4] April
+        [5] Mai
+        [6] Juni
+        [7] Juli
+        [8] August
+        [9] September
+        [10] Oktober
+        [11] November
+       *[12] Dezember
+    }
+date-full-month-first = { $weekday }, { $day }. { $month } { $year } um { $time }
+date-full-day-first = { $weekday }, { $day }. { $month } { $year } um { $time }
+date-full-year-first = { $weekday }, { $day }. { $month } { $year } um { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Abbrechen
@@ -2440,6 +2476,8 @@ screen-live-stream-settings = Stream-Einstellungen
 screen-live-apply = Anwenden
 # Context: show
 screen-show-share-your-screen = Bildschirm übertragen
+# Context: show
+screen-show-previous-screen-share-is-still-closing = Die vorherige Bildschirmfreigabe wird noch beendet.
 # Context: source_list
 screen-source-list-no-screens-or-windows-are-available-yet = Es sind noch keine Bildschirme oder Fenster verfügbar.
 
@@ -3759,6 +3797,12 @@ settings-image-cache-days =
 ## crates/ui/src/slash_commands.rs
 # Context: argument
 slash-commands-argument-attachment-arguments-are-not-supported-yet = Anhangsargumente werden noch nicht unterstützt.
+slash-commands-argument-choose-files = Dateien auswählen
+slash-commands-argument-file-optional = Optional
+slash-commands-argument-remove-file = Datei entfernen
+timeline-message-actions-apps = Apps
+user-menu-contents-apps = Apps
+slash-commands-argument-choose-file = Wähle eine Datei zum Anhängen.
 # Context: argument
 slash-commands-argument-choose = Wählen…
 # Context: argument
@@ -4917,6 +4961,39 @@ spotify-notice-expired = Dein Spotify-Zugriff ist abgelaufen. Versuche es in ein
 spotify-notice-rate-limited = Spotify begrenzt diese Anfragen. Warte einen Moment und versuche es erneut.
 spotify-notice-unavailable = Kein verknüpftes Spotify-Konto für die Wiedergabesteuerung verfügbar.
 spotify-notice-failed = Die Spotify-Wiedergabe konnte nicht gestartet oder fortgesetzt werden.
+settings-send-timestamps = Zeiten beim Senden in Zeitstempel umwandeln
+settings-send-timestamps-description = Eine reine Zeitangabe wie 14:30 oder 2:30pm wird zu einem Discord-Zeitstempel für ihr nächstes Vorkommen in deiner lokalen Zeit. Zeiten in Code, Links und bestehenden Zeitstempeln bleiben unverändert.
+composer-replacements-too-large = Ersetzungen würden diese Nachricht zu groß machen und wurden daher nicht angewendet.
+composer-rewrite-too-long = Der umgeschriebene Text überschreitet die Grenze von { $limit } Zeichen, daher blieb der ursprüngliche Text unverändert.
+composer-replacements-removed-all-text = Ihre Ersetzungen haben den gesamten Nachrichtentext entfernt, daher blieb der ursprüngliche Text unverändert.
+settings-text-replace-budget = Ersetzungen sind auf insgesamt 2048 Bytes begrenzt; die letzte Änderung wurde nicht übernommen.
+settings-text-replace-control-chars = Regeln dürfen keine Steuerzeichen wie Tabulatoren enthalten; die letzte Änderung wurde nicht übernommen.
+settings-unindent-code-blocks = Gemeinsame Einrückung aus Codeblöcken beim Senden entfernen
+settings-unindent-code-blocks-description = Umrandete Codeblöcke verlieren die Einrückung, die alle nicht leeren Zeilen teilen, sodass eingefügter Code bündig links beginnt. Die relative Einrückung im Block bleibt erhalten.
+settings-text-replace = Textersetzungen
+settings-text-replace-description = Regeln laufen in Reihenfolge auf ausgehende Nachrichten außerhalb von Code. Verglichen wird wörtlicher Text, niemals ein Muster. Höchstens 32 Regeln.
+settings-text-replace-on-edits = Ersetzungen auch beim Bearbeiten anwenden
+settings-text-replace-on-edits-description = Diese Regeln auch auf bearbeitete Nachrichten anwenden, nicht nur auf neue.
+settings-text-replace-empty = Noch keine Ersetzungen. Füge eine hinzu, um ausgehenden Text beim Senden umzuschreiben.
+settings-text-replace-find = Suchen
+settings-text-replace-with = Ersetzen
+settings-text-replace-whole-word = Ganzes Wort
+settings-text-replace-move-up = Regel nach oben
+settings-text-replace-move-down = Regel nach unten
+settings-text-replace-delete = Regel löschen
+settings-text-replace-add = Ersetzung hinzufügen
+settings-message-authors = Nachrichtenautoren
+settings-username-display = Benutzername in Autorenzeilen
+settings-username-display-description = Zeige den Kontobenutzernamen neben dem Anzeigenamen oder an seiner Stelle in Nachrichtenüberschriften.
+settings-username-off = Aus
+settings-username-beside = Neben dem Namen
+settings-username-replace = Statt des Namens
+settings-show-device-indicator = Gerätesymbole anzeigen
+settings-show-device-indicator-description = Zeige Desktop-, Mobil-, Web- oder VR-Symbole neben Namen in Mitgliederlisten, Direktnachrichten und Nachrichtenüberschriften, aus bereits empfangener Anwesenheit.
+platform-desktop = Desktop
+platform-mobile = Mobil
+platform-web = Web
+platform-vr = VR-Headset
 settings-preload-on-hover = Beim Daraufzeigen vorab laden
 settings-preload-on-hover-description = Lädt Chats, Profile oder die GIF-Auswahl vor, wenn du mit der Maus darüberfährst. Dadurch öffnen sie sich schneller. Pro Bereich sind bis zu 12 Anfragen pro Minute möglich.
 settings-auto-idle = Bei Abwesenheit auf „Abwesend“ wechseln
@@ -5529,6 +5606,11 @@ guild-tag-loading = Serverinformationen werden geladen…
 guild-tag-open-server = Server öffnen
 guild-tag-retry = Erneut versuchen
 guild-tag-online = { $count } online
+member-total-count =
+    { $count ->
+        [one] { $count } Mitglied
+       *[other] { $count } Mitglieder
+    }
 guild-tag-members = Mitglieder: { $count }
 guild-tag-close = Serverinformationen schließen
 guild-tag-click-hint = Klicken, um Serverinformationen anzuzeigen

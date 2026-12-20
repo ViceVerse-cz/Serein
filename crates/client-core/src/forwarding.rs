@@ -50,6 +50,7 @@ impl State {
 					sticker: None,
 					channel,
 					content: content.unwrap_or("Forwarded message").into(),
+					draft_content: None,
 					attachments: Vec::new(),
 					nonce: nonce.clone(),
 					delivery: Delivery::Sending,

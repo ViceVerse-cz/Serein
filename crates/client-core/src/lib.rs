@@ -359,6 +359,8 @@ pub enum Command {
 		channel: Id,
 		message: Id,
 		content: String,
+		/// Empty content clears the caption of a message whose attachments remain.
+		allow_empty: bool,
 	},
 	/// Remove all embeds from the signed-in user's own message: the existing flags
 	/// OR SUPPRESS_EMBEDS (Edit Message requires echoing every previously set bit).
@@ -537,6 +539,10 @@ pub enum Event {
 		channel: Id,
 		request: u64,
 		result: Result<Vec<model::application_commands::Command>, auth::Failure>,
+	},
+	ApplicationCommandsChanged {
+		guild: Option<Id>,
+		application: Option<Id>,
 	},
 	MemberSearch {
 		request: member_search::Request,
@@ -796,6 +802,10 @@ pub struct Pending {
 	pub sticker: Option<Sticker>,
 	pub channel: Id,
 	pub content: String,
+	/// The composer's raw text before send-time rewrites, when it differs
+	/// from `content`, so restoring this row hands back the user's own text
+	/// and the rewrites apply exactly once on the next send.
+	pub draft_content: Option<String>,
 	/// Filenames of the files uploaded with this message, in send order.
 	pub attachments: Vec<String>,
 	pub nonce: String,
@@ -883,6 +893,12 @@ pub struct State {
 	pub search_target: Option<Id>,
 	/// The next consumed `search_target` restores a saved inset instead of centering.
 	pub restore_scroll: bool,
+	/// A jump to the start has landed: the view opens at the conversation's top, above any
+	/// thread starter. Only a landed jump sets it, so a failed request leaves nothing behind.
+	pub start_jump: bool,
+	/// The history request a jump to the start is waiting on. Other windows, such as an unread
+	/// jump with an empty read marker, page from the same zero cursor.
+	pub start_request: Option<u64>,
 	/// The active range was fetched around a target, independently of its consumed scroll cue.
 	pub history_targeted: bool,
 	/// One exact target awaiting its history page; never a metadata cache.
@@ -920,8 +936,11 @@ pub struct State {
 	pub member_chunks: MemberChunks,
 	pub member_search: [member_search::View; 2],
 	pub member_search_nonce: u64,
+	/// Lowest member-search nonce that may reconcile a nickname block: lookups issued
+	/// before an unconfirmed write cannot clear it.
+	pub nickname_reconcile_after: u64,
 	pub direct_presences: Vec<MemberPresence>,
-	pub local_game_activity: Option<model::RichActivity>,
+	pub local_activities: Vec<model::RichActivity>,
 	#[doc(hidden)]
 	pub direct_presence_bytes: Option<(usize, usize)>,
 	#[doc(hidden)]
@@ -1148,6 +1167,8 @@ impl Default for State {
 			polls: Default::default(),
 			search_target: None,
 			restore_scroll: false,
+			start_jump: false,
+			start_request: None,
 			history_targeted: false,
 			history_navigation: HistoryNavigation::default(),
 			link_resolution: LinkResolution::default(),
@@ -1178,9 +1199,10 @@ impl Default for State {
 			member_chunks: MemberChunks::default(),
 			member_search: Default::default(),
 			member_search_nonce: 0,
+			nickname_reconcile_after: 0,
 			game_mentions: Default::default(),
 			direct_presences: vec![],
-			local_game_activity: Default::default(),
+			local_activities: Default::default(),
 			direct_presence_bytes: None,
 			direct_presence_epoch: 0,
 			direct_presence_lossy: false,
@@ -1368,6 +1390,7 @@ impl State {
 				.iter()
 				.map(|p| {
 					p.content.capacity()
+						+ p.draft_content.as_ref().map_or(0, String::capacity)
 						+ p.nonce.capacity()
 						+ p.sticker.as_ref().map_or(0, Sticker::heap_bytes)
 						+ p.attachments.iter().map(String::capacity).sum::<usize>()
@@ -1521,6 +1544,7 @@ impl State {
 		self.reset_thread_starter();
 		self.search_target = None;
 		self.restore_scroll = false;
+		self.start_jump = false;
 		self.reactions.reset();
 		self.polls.reset();
 		self.interactions.reset();
@@ -2124,6 +2148,10 @@ impl State {
 	pub fn prepare_send_with_attachments(&mut self, filenames: &[&str]) -> Option<Command> {
 		self.prepare_message(filenames, None, false)
 	}
+	/// Send a compact link while retaining the original artwork for recovery.
+	pub fn prepare_artwork_link(&mut self, link: &str) -> Option<Command> {
+		self.prepare_message_content(&[], None, false, Some(link), None)
+	}
 	/// Send explicitly submitted artwork without consuming a newer text draft.
 	pub fn prepare_image_send(&mut self, filenames: &[&str]) -> Option<Command> {
 		self.prepare_message(filenames, None, true)
@@ -2204,15 +2232,16 @@ impl State {
 			.unwrap_or_default()
 			.as_millis();
 		let nonce = fingerprint::nonce(epoch, self.send_sequence);
-		let reply = match (explicit_reply, explicit_content) {
-			(Some(reply), _) => Some(reply),
-			(None, None) => self.reply.take(),
-			(None, Some(_)) => None,
+		let reply = if explicit_content.is_some() && preserve_draft {
+			explicit_reply
+		} else {
+			self.reply.take()
 		};
 		self.pending.push(Pending {
 			sticker: sticker.cloned(),
 			channel,
 			content: content.clone(),
+			draft_content: None,
 			attachments: filenames.iter().map(|name| (*name).to_owned()).collect(),
 			nonce: nonce.clone(),
 			delivery: Delivery::Sending,
@@ -2220,8 +2249,13 @@ impl State {
 			reply,
 			reason: None,
 		});
-		if sticker.is_none() && !preserve_draft {
-			self.drafts.remove(&channel);
+		if sticker.is_none()
+			&& !preserve_draft
+			&& let Some(draft) = self.drafts.remove(&channel)
+			&& explicit_content.is_some()
+		{
+			// Admission counted the original draft and the link together.
+			self.remember_pending_draft(&nonce, draft);
 		}
 		self.search_target = None;
 		Some(Command::Send {
@@ -2231,6 +2265,24 @@ impl State {
 			nonce,
 			reply,
 		})
+	}
+	/// Remembers the composer's raw text for a queued send whose payload
+	/// was rewritten at send time, keyed by the send's nonce.
+	pub fn remember_pending_draft(&mut self, nonce: &str, draft: String) {
+		// Admission counted only the payload; retaining the raw draft must
+		// not push retained state past the draft cap. When it would, the row
+		// keeps payload-only restore (the pre-retention behavior) this once.
+		if self.draft_bytes() + draft.capacity() > MAX_DRAFT_BYTES {
+			return;
+		}
+		if let Some(pending) = self
+			.pending
+			.iter_mut()
+			.find(|pending| pending.nonce == nonce && pending.draft_content.is_none())
+			&& draft != pending.content
+		{
+			pending.draft_content = Some(draft);
+		}
 	}
 	/// Hands a send the desktop stopped before any transport back to the composer: the
 	/// caption returns to an empty draft and the reply to an idle reply bar, so a retry
@@ -2271,8 +2323,11 @@ impl State {
 		};
 		// Moving the caption from the row to the draft never grows the draft budget.
 		let pending = self.pending.remove(index);
-		if !pending.content.is_empty() {
-			self.drafts.insert(channel, pending.content);
+		// Return the raw composer text when the payload was rewritten, so a
+		// retry applies the rewrites once, not twice.
+		let restored = pending.draft_content.unwrap_or(pending.content);
+		if !restored.is_empty() {
+			self.drafts.insert(channel, restored);
 		}
 		if self.reply.is_none() {
 			self.reply = pending
@@ -2796,9 +2851,11 @@ impl State {
 				Command::History {
 					channel, request, ..
 				} => {
-					if let preload::Arrival::Adopted(own, _) =
-						self.preload.conversations.arrived(request, false)
-					{
+					if let preload::Arrival::Adopted(own, _) = self.preload.conversations.arrived(
+						request,
+						false,
+						std::time::Instant::now(),
+					) {
 						self.command_rejected(Command::History {
 							channel,
 							before: None,
@@ -2972,7 +3029,7 @@ impl State {
 			self.posts.clear_summaries();
 			self.interactions.reset();
 			self.application_commands.clear();
-			self.local_game_activity = Default::default();
+			self.local_activities.clear();
 			self.invalidate_messaging_permissions(None);
 			self.interrupt_own_profile();
 			self.interrupt_own_server_profile();
@@ -3382,6 +3439,10 @@ impl State {
 				self.apply_application_commands(channel, request, result);
 				Ok(())
 			}
+			Event::ApplicationCommandsChanged { guild, application } => {
+				self.invalidate_application_commands(guild, application);
+				Ok(())
+			}
 			Event::Polls(event) => self.apply_poll(event),
 			Event::Reactions(event) => self.apply_reactions(event),
 			Event::InviteChallenge { request, challenge } => {
@@ -3702,6 +3763,11 @@ impl State {
 						Patch::Null => channel.tags = None,
 						Patch::Absent => {}
 					}
+					match patch.owner {
+						Patch::Value(owner) => channel.owner = Some(owner),
+						Patch::Null => channel.owner = None,
+						Patch::Absent => {}
+					}
 					if self.navigation_bytes() + self.permissions.bytes()
 						> model::account::MAX_BYTES
 					{
@@ -3932,6 +3998,7 @@ impl State {
 				self.server_settings.reset();
 				self.reset_onboarding();
 				self.server_admin.reset();
+				self.server_admin.preserve_cancelled_nickname();
 				self.server_members_shortcuts.clear();
 				self.group_actions.reset();
 				self.clear_own_profile();
@@ -3958,7 +4025,11 @@ impl State {
 				mut messages,
 			} => {
 				if preload::is_preload(request) {
-					match self.preload.conversations.arrived(request, true) {
+					match self.preload.conversations.arrived(
+						request,
+						true,
+						std::time::Instant::now(),
+					) {
 						preload::Arrival::Adopted(own, _) => request = own,
 						preload::Arrival::Keep => return self.park_preloaded(channel, messages),
 						preload::Arrival::Drop => return,
@@ -4034,7 +4105,11 @@ impl State {
 					self.timeline.mark_start_loaded();
 				}
 				let r = self.timeline.finish_page(messages, older);
-				if r.is_ok() && jump {
+				let start = self.start_request.take() == Some(request);
+				if r.is_ok() && start {
+					// Even an empty page is the start: the view shows what sits above it.
+					self.start_jump = true;
+				} else if r.is_ok() && jump {
 					self.search_target = self.timeline.iter().next().map(|m| m.id);
 					if self.search_target.is_none() {
 						self.status = "No messages returned after this boundary; use Jump to present to reload";
@@ -4057,9 +4132,11 @@ impl State {
 			} => {
 				let mut adopted = false;
 				if preload::is_preload(request) {
-					let preload::Arrival::Adopted(own, _) =
-						self.preload.conversations.arrived(request, false)
-					else {
+					let preload::Arrival::Adopted(own, _) = self.preload.conversations.arrived(
+						request,
+						false,
+						std::time::Instant::now(),
+					) else {
 						return;
 					};
 					request = own;
@@ -4552,7 +4629,20 @@ impl State {
 				&& !self.can_open_audit_log_settings(guild)
 				&& !self.can_moderate_guild(guild)
 			{
+				let unconfirmed = self.server_admin.nickname_in_flight();
+				// Record a still-pending target before the sequence bump drops its response.
+				// (Cancelled writes are already recorded by `cancel_server_admin`.)
+				if let Some((pending_guild, pending_user)) = self.pending_nickname_target() {
+					self.mark_nickname_uncertain(pending_guild, pending_user);
+				}
 				self.server_admin.reset();
+				if unconfirmed {
+					// The settings data stays cleared and access stays revoked, but the request
+					// was sent and may apply: leave a failed, unconfirmed result for the editor.
+					self.server_admin.error =
+						Some("Could not confirm the nickname change; reload and check");
+					self.server_admin.needs_refresh = true;
+				}
 			} else {
 				if !self.can_open_emoji_settings(guild) {
 					self.server_admin.emojis = None;
@@ -4564,6 +4654,11 @@ impl State {
 				if !self.can_open_role_settings(guild) {
 					self.server_admin.roles = None;
 					self.server_admin.selected_role = None;
+				}
+				if !self.can_open_sticker_settings(guild) {
+					// Sticker data follows its own grant, not the shared view's lifetime: a
+					// nickname-only moderator must not retain a loaded expressions catalog.
+					self.server_admin.stickers = None;
 				}
 			}
 		}
@@ -4651,7 +4746,7 @@ impl State {
 			self.interrupt_own_profile();
 			self.interrupt_own_server_profile();
 			self.interrupt_badge_settings();
-			self.local_game_activity = Default::default();
+			self.local_activities.clear();
 			self.cancel_message_actions();
 			if self.folders_pending {
 				self.folders_pending = false;
@@ -4691,6 +4786,8 @@ impl State {
 		self.interactions.reset();
 		self.search_target = None;
 		self.restore_scroll = false;
+		self.start_jump = false;
+		self.start_request = None;
 		self.request += 1;
 		self.history_pending = false;
 		self.history_after = None;
@@ -5164,6 +5261,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(Id(1)),
 			auth: auth::AuthState::Authenticated,
@@ -5250,6 +5348,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(Id(1)),
 			auth: auth::AuthState::Authenticated,
@@ -5319,6 +5418,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(Id(1)),
 			auth: auth::AuthState::Authenticated,
@@ -5369,6 +5469,25 @@ mod tests {
 		assert_eq!(state.drafts[&Id(1)], "Caption");
 		assert_eq!(state.reply, Some(Reply::to(Id(10))));
 		assert_eq!(state.status, "File not sent");
+		// A rewritten payload returns the raw draft, so a retry rewrites once.
+		state.drafts.insert(Id(1), "Caption!".into());
+		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
+		let Command::Send { nonce, .. } = &command else {
+			panic!()
+		};
+		state.remember_pending_draft(nonce, "Caption".into());
+		assert!(state.return_unsent(command, "File not sent"));
+		assert!(state.pending.is_empty());
+		assert_eq!(state.drafts[&Id(1)], "Caption");
+		// A raw draft that would pass the retained cap is not kept.
+		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
+		let Command::Send { nonce, .. } = &command else {
+			panic!()
+		};
+		state.remember_pending_draft(nonce, "x".repeat(MAX_DRAFT_BYTES));
+		assert!(state.pending[0].draft_content.is_none());
+		assert!(state.return_unsent(command, "File not sent"));
+		assert_eq!(state.drafts[&Id(1)], "Caption");
 		// A composer that moved on keeps its newer draft; the row fails and keeps the reply.
 		let command = state.prepare_send_with_attachments(&["photo.png"]).unwrap();
 		state.drafts.insert(Id(1), "Newer".into());
@@ -5450,6 +5569,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(Id(1)),
 			auth: auth::AuthState::Authenticated,
@@ -5589,6 +5709,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					})
 					.collect(),
 				..State::default()
@@ -5807,6 +5928,7 @@ mod tests {
 				member_list_id: Some("known-list".into()),
 				tags: None,
 				message_count: None,
+				owner: None,
 			};
 			let mut state = State {
 				user: Some(message(1).author),
@@ -5857,14 +5979,35 @@ mod tests {
 					kind: Patch::Absent,
 					message_count: Patch::Absent,
 					tags: Patch::Absent,
+					owner: Patch::Value(Id(4)),
 				}),
 			);
 			assert_eq!(state.channels[0].name, "Renamed");
+			assert_eq!(state.channels[0].owner, Some(Id(4)));
 			assert_eq!(state.channels[0].last_message, Some(Id(80)));
 			assert_eq!(
 				state.channels[0].member_list_id.as_deref(),
 				Some("known-list")
 			);
+			apply(
+				&mut state,
+				Event::ChannelChanged(ChannelPatch {
+					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
+					slowmode: Patch::Absent,
+					icon: model::Patch::Absent,
+					id: Id(1),
+					name: Patch::Absent,
+					last_message: Patch::Absent,
+					parent_id: Patch::Absent,
+					position: Patch::Absent,
+					kind: Patch::Absent,
+					message_count: Patch::Absent,
+					tags: Patch::Absent,
+					owner: Patch::Null,
+				}),
+			);
+			assert_eq!(state.channels[0].owner, None);
 			state.drafts.insert(Id(1), "Preserved draft".into());
 			state.history(None);
 			let old_request = state.request;
@@ -5974,6 +6117,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			gateway_connected: true,
 			auth: auth::AuthState::Authenticated,
@@ -6425,6 +6569,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			};
 			apply(&mut state, Event::ChannelCreated(channel.clone()));
 			apply(&mut state, Event::ChannelCreated(channel));
@@ -6444,6 +6589,7 @@ mod tests {
 					kind: Patch::Absent,
 					message_count: Patch::Absent,
 					tags: Patch::Absent,
+					owner: Patch::Absent,
 				}),
 			);
 			assert_eq!(state.channels[0].parent_id, None);
@@ -6467,6 +6613,7 @@ mod tests {
 					kind: Patch::Value(4),
 					message_count: Patch::Absent,
 					tags: Patch::Absent,
+					owner: Patch::Absent,
 				}),
 			);
 			assert!(state.selected.is_none());
@@ -6493,6 +6640,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					}),
 				);
 			}
@@ -6521,6 +6669,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}],
 				..State::default()
 			};
@@ -6717,6 +6866,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..State::default()
 		};
@@ -6861,6 +7011,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		};
 		let guild = Guild {
 			banner: None,
@@ -6960,6 +7111,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			};
 			let user = || User {
 				username: None,
@@ -7121,6 +7273,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					}],
 				},
 			);

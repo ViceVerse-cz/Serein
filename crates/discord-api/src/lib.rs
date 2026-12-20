@@ -306,6 +306,8 @@ struct Extras<'a> {
 	prepare: Option<&'a mut (dyn FnMut() -> Result<serde_json::Value, Failure> + Send)>,
 	/// A rejected token returns `Expired` without ending the session; the Gateway decides.
 	advisory: bool,
+	/// Records the final HTTP status of a successful response.
+	status_slot: Option<&'a mut Option<StatusCode>>,
 }
 
 enum RequestContent {
@@ -679,6 +681,29 @@ impl DiscordApi {
 		)
 		.await
 	}
+	/// Like [`Self::request_limited`], also reporting the successful HTTP status.
+	async fn request_limited_status(
+		&self,
+		method: Method,
+		path: &str,
+		body: Option<serde_json::Value>,
+		max_bytes: usize,
+	) -> Result<(StatusCode, Vec<u8>), Failure> {
+		let mut status = None;
+		let bytes = self
+			.request_with_content(
+				method,
+				path,
+				body.map(RequestContent::Json),
+				max_bytes,
+				Extras {
+					status_slot: Some(&mut status),
+					..Extras::default()
+				},
+			)
+			.await?;
+		Ok((status.unwrap_or(StatusCode::OK), bytes))
+	}
 	async fn request_multipart_limited(
 		&self,
 		path: &str,
@@ -761,6 +786,7 @@ impl DiscordApi {
 			context,
 			mut prepare,
 			advisory,
+			mut status_slot,
 		} = extras;
 		// Only typed adapter methods construct paths. Never accept a URL or route from UI/content.
 		if !path.starts_with('/')
@@ -1111,6 +1137,9 @@ impl DiscordApi {
 				} else {
 					Failure::Protocol
 				});
+			}
+			if let Some(slot) = status_slot.as_deref_mut() {
+				*slot = Some(status);
 			}
 			return Ok(std::mem::take(&mut *bytes));
 		}
@@ -1601,25 +1630,23 @@ impl DiscordApi {
 				parent,
 				request,
 			} => {
-				// Documented single-message read; a thread shares its id with its starter.
+				// A thread shares its id with its starter. Normal-user sessions read one
+				// message through history, not the bot-only single-message endpoint.
+				// Never use a neighbor.
 				let result = self
 					.request(
 						Method::GET,
-						&format!("/channels/{parent}/messages/{thread}"),
+						&format!("/channels/{parent}/messages?limit=1&around={thread}"),
 						None,
 					)
 					.await
 					.and_then(|bytes| {
-						decode::<MessageDto>(&bytes)
-							.map(MessageDto::into_model)
-							.map_err(|_| Failure::Protocol)
-					})
-					.and_then(|message| {
-						if message.id == thread && message.channel == parent {
-							Ok(message)
-						} else {
-							Err(Failure::Protocol)
+						let [dto] =
+							decode::<[MessageDto; 1]>(&bytes).map_err(|_| Failure::Protocol)?;
+						if dto.id != thread || dto.channel_id != parent {
+							return Err(Failure::Protocol);
 						}
+						Ok(dto.into_model())
 					});
 				Event::ThreadStarter {
 					thread,
@@ -2182,8 +2209,9 @@ impl DiscordApi {
 				channel,
 				message,
 				content,
+				allow_empty,
 			} => {
-				if content.trim().is_empty()
+				if (content.trim().is_empty() && !allow_empty)
 					|| content.chars().count() > client_core::MAX_PREMIUM_CONTENT
 				{
 					return Event::Edited {
@@ -4835,6 +4863,48 @@ mod tests {
 						.content,
 					"Latest reply"
 				);
+			} else {
+				assert_eq!(result.err(), Some(Failure::Protocol));
+			}
+		}
+		// A normal-user session reads the starter through history, never the single-message
+		// route, and a neighboring message must not stand in for a missing starter.
+		for (message_id, accepted) in [("70", true), ("71", false)] {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_THREAD_STARTER_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let body = format!(
+				r#"[{{"id":"{message_id}","channel_id":"20","author":{{"id":"9","username":"Synthetic"}},"content":"Starter text"}}]"#
+			);
+			let server = tokio::spawn(async move {
+				serve(&listener, "/channels/20/messages?limit=1&around=70", &body).await;
+			});
+			let event = tokio::time::timeout(
+				Duration::from_secs(10),
+				api.execute(Command::ThreadStarter {
+					thread: Id(70),
+					parent: Id(20),
+					request: 7,
+				}),
+			)
+			.await
+			.unwrap();
+			server.await.unwrap();
+			let Event::ThreadStarter {
+				thread,
+				request,
+				result,
+			} = event
+			else {
+				panic!("ThreadStarter")
+			};
+			assert_eq!((thread, request), (Id(70), 7));
+			if accepted {
+				let starter = result.expect("the exact starter answers");
+				assert_eq!((starter.id, starter.channel), (Id(70), Id(20)));
 			} else {
 				assert_eq!(result.err(), Some(Failure::Protocol));
 			}

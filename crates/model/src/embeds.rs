@@ -13,6 +13,9 @@ pub struct EmbedMedia {
 	/// Discord's decoded ThumbHash (`placeholder_version` 1); painted until real pixels arrive.
 	#[serde(skip_serializing_if = "Vec::is_empty")]
 	pub placeholder: Vec<u8>,
+	/// Attachment flag IS_ANIMATED (1 << 5). Only this says an AVIF is animated; unset when unknown.
+	#[serde(skip_serializing_if = "std::ops::Not::not")]
+	pub animated: bool,
 }
 /// ThumbHash payloads are 5 header bytes plus AC coefficients; Discord's never exceed ~30.
 pub const MAX_PLACEHOLDER_BYTES: usize = 64;

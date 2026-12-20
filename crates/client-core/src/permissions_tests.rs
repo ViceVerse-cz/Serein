@@ -571,6 +571,7 @@ fn channel(id: u64, kind: u8, parent: Option<Id>) -> Channel {
 		member_list_id: None,
 		tags: None,
 		message_count: None,
+		owner: None,
 	}
 }
 fn message(id: u64, channel: Id) -> Message {
@@ -1509,6 +1510,7 @@ fn deleting_an_unassigned_role_prunes_its_overwrites_and_invalidates_cached_deci
 							name: Patch::Absent,
 							position: Patch::Absent,
 							last_message: Patch::Absent,
+							owner: model::Patch::Absent,
 						},
 					},
 					1 => Event::ChannelCreated(replacement),
@@ -1951,6 +1953,53 @@ fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 		state.timeline.get(Id(100)).unwrap().content,
 		"Newer server edit"
 	);
+	// A rewritten submission reopens with the raw editor text, not the payload.
+	assert_eq!(state.message_actions.failed_edits.pop().unwrap().2, "Retry");
+	let Some(Command::Edit { request, .. }) = state.prepare_edit(Id(20), Id(100), "cat!".into())
+	else {
+		panic!()
+	};
+	state
+		.message_actions
+		.remember_edit_draft(Id(20), Id(100), "cat".into());
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	assert_eq!(
+		state.timeline.get(Id(100)).unwrap().content,
+		"Newer server edit"
+	);
+	assert_eq!(state.message_actions.failed_edits.pop().unwrap().2, "cat");
+	// Empty edits are refused without attachments, allowed with them.
+	assert!(state.prepare_edit(Id(20), Id(100), String::new()).is_none());
+	let mut attached = state.timeline.get(Id(100)).unwrap().clone();
+	attached.attachments = vec![model::Attachment {
+		id: Id(900),
+		filename: "notes.txt".into(),
+		description: None,
+		content_type: Some("text/plain".into()),
+		size: 1,
+		media: Default::default(),
+		spoiler: false,
+		duration_ms: None,
+		waveform: Vec::new(),
+	}];
+	state.timeline.insert(attached, false, false).unwrap();
+	let Some(Command::Edit { request, .. }) = state.prepare_edit(Id(20), Id(100), String::new())
+	else {
+		panic!()
+	};
+	assert_eq!(state.timeline.get(Id(100)).unwrap().content, "");
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	assert_eq!(state.message_actions.failed_edits.pop().unwrap().2, "");
 	let old = state.optimistic_pin(Id(20), Id(100), true).unwrap();
 	state.cancel_message_actions();
 	let new = state.optimistic_pin(Id(20), Id(100), true).unwrap();

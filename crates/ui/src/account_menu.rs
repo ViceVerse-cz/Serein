@@ -335,11 +335,7 @@ impl MessagingUi {
 				ui.set_width(ui.available_width());
 				self.account_identity_card(ui, state, commands);
 				if let Some(user) = &state.user {
-					let guild = state
-						.selected
-						.and_then(|id| state.channel(id))
-						.and_then(|c| c.guild);
-					let (_, _, activities, _) = profiles::presence(state, user.id, guild);
+					let activities = profiles::account_activities(state);
 					if !activities.is_empty() {
 						ui.add_space(8.0);
 						profiles::activity_list(
