@@ -7492,9 +7492,6 @@ impl eframe::App for Desktop {
 			self.downloads.cancel();
 		}
 
-		if let Some(folder) = self.downloads.take_saved_folder() {
-			self.app_settings.remember_save_folder(folder);
-		}
 		let download_status = match self.downloads.poll() {
 			downloads::Status::Idle | downloads::Status::Choosing => String::new(),
 			downloads::Status::Downloading { total: 0, .. } => "Loading image…".into(),
@@ -7506,6 +7503,10 @@ impl eframe::App for Desktop {
 			}
 			downloads::Status::Failed(error) => (*error).into(),
 		};
+		// After the poll, so a save it reports as finished has already left its folder.
+		if let Some(folder) = self.downloads.take_saved_folder() {
+			self.app_settings.remember_save_folder(folder);
+		}
 		self.messaging.downloads().active = self.downloads.is_active();
 		self.messaging.downloads().status = download_status;
 		if close_requested && self.extensions.cleanup_pending() {

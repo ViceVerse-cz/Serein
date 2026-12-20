@@ -76,7 +76,7 @@ impl Settings {
 	}
 	/// Marks changed, valid device preferences for asynchronous persistence.
 	pub fn observe(&mut self, ui: &ui::MessagingUi) {
-		let value = AppPreferences {
+		let mut value = AppPreferences {
 			window_geometry: self.current.window_geometry,
 			save_folder: self.current.save_folder.clone(),
 			language: ui.language.preference().map(str::to_owned),
@@ -140,6 +140,10 @@ impl Settings {
 		};
 		if value != self.current {
 			self.state.touched = true;
+			if !value.is_valid() {
+				// The remembered folder gives way to an edit that needs its space in the row.
+				value.save_folder = None;
+			}
 			self.state.failed = !value.is_valid();
 			if value.is_valid() {
 				self.current = value;
@@ -831,6 +835,21 @@ mod tests {
 		settings.remember_save_folder("x".repeat(1025));
 		assert_eq!(settings.current.save_folder.as_deref(), saved);
 		assert!(settings.current.is_valid());
+
+		// Escaped control characters take six bytes each in the stored row.
+		let folder = "\u{1}".repeat(1000);
+		settings.remember_save_folder(folder.clone());
+		assert_eq!(settings.current.save_folder, Some(folder));
+		ui.extensions
+			.set_grouped((0..64).map(|id| format!("{id:0128}")).collect());
+		let mut crowded = settings.current.clone();
+		crowded.grouped_plugins = ui.extensions.grouped().iter().cloned().collect();
+		let row = serde_json::to_string(&crowded).unwrap().len();
+		assert!(row > local_store::MAX_APP_PREFERENCES_BYTES);
+		settings.observe(&ui);
+		assert_eq!(settings.current.grouped_plugins, crowded.grouped_plugins);
+		assert!(settings.current.save_folder.is_none());
+		assert!(!settings.state.failed);
 	}
 
 	#[test]

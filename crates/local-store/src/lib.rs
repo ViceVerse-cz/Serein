@@ -94,6 +94,7 @@ pub struct AppPreferences {
 	pub window_geometry: Option<WindowGeometry>,
 	/// Folder of the last saved attachment, where the next save dialog opens. Linux only:
 	/// desktop portals start in the home folder unless the application names one.
+	#[serde(skip_serializing_if = "Option::is_none")]
 	pub save_folder: Option<String>,
 	/// `None` follows the operating-system locale; otherwise this is a bounded BCP 47 tag.
 	pub language: Option<String>,

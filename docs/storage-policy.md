@@ -5,8 +5,9 @@
 On Linux the device preferences keep the folder of the last completed attachment save, so the
 next save dialog opens there instead of in the home folder. It is one path of at most 1,024
 bytes in the existing preferences row: no file name, no history and no new file. Longer or
-non-UTF-8 paths are not remembered, and cancelled or failed saves do not change it. Inside a
-sandbox it is the path the desktop portal returned. Other platforms do not record it.
+non-UTF-8 paths are not remembered, and cancelled or failed saves do not change it. The path is
+dropped when another preference needs its space in the row. Inside a sandbox it is the path the
+desktop portal returned. Other platforms do not record it.
 
 ## Update check cache (December 13, 2026)
 
