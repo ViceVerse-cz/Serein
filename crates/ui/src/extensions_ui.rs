@@ -3359,7 +3359,6 @@ impl ExtensionUi {
 			)
 			.on_hover_text(&entry.manifest.author);
 			ui.spacing_mut().item_spacing.y = 8.0;
-			let fallback = crate::i18n::translate("extensions-ui-add-tool");
 			let description = if entry.description.is_empty() {
 				crate::i18n::translate("extensions-ui-add-tool")
 			} else {
