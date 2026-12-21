@@ -2633,6 +2633,12 @@ mod tests {
 		// A later edit can leave the same destinations in literal text.
 		message.content = format!("Hi {wave} and `[party]({party})`");
 		assert_eq!(skipped(&message, 0), [false, false]);
+
+		// A normalized bare link paints inline artwork when its visible text differs.
+		let normalized_by_parser = wave.replace("cdn.discordapp.com", "CDN.discordapp.com:443");
+		message.content = format!("Hi {normalized_by_parser}");
+		assert_eq!(skipped(&message, 0), [true, false]);
+
 		message.content = format!("Hi [wave]({wave})");
 		assert_eq!(skipped(&message, 0), [true, false]);
 		let height = estimated_height(&message, None, &mut cache, Some(0));

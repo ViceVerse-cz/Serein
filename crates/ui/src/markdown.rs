@@ -1456,8 +1456,8 @@ impl Formatted {
 		output
 	}
 
-	/// Match the named artwork links painted by show_run. Bare links and labels
-	/// equal to the destination still need their image preview.
+	/// Match artwork links painted by show_run. A label equal to the stored
+	/// destination still needs its image preview.
 	pub(crate) fn has_inline_emoji(&self, id: Id, revealed: u32) -> bool {
 		if !self.artwork {
 			return false;
@@ -1476,8 +1476,7 @@ impl Formatted {
 							};
 							let url = &self.links[index];
 							let label = run.iter().flat_map(|(text, _)| text.bytes());
-							!style.message_link
-								&& !label.eq(url.bytes())
+							!label.eq(url.bytes())
 								&& matches!(
 									model::ImageShare::from_url(url),
 									Some(model::ImageShare::Emoji { id: found, .. }) if found == id
