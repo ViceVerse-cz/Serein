@@ -1437,6 +1437,31 @@ impl Formatted {
 		output.jumbo = only_emoji(&output.spans, &output.blocks, output.mention_count);
 		output
 	}
+
+	/// Match the named artwork links painted by show_run. Bare links and labels
+	/// equal to the destination still need their image preview.
+	pub(crate) fn has_inline_emoji(&self, id: Id) -> bool {
+		if !self.artwork {
+			return false;
+		}
+		self.spans
+			.chunk_by(|a, b| a.1.link_occurrence == b.1.link_occurrence)
+			.any(|run| {
+				let style = run[0].1;
+				let Some(index) = style.link else {
+					return false;
+				};
+				let url = &self.links[index];
+				let label = run.iter().flat_map(|(text, _)| text.bytes());
+				!style.message_link
+					&& !label.eq(url.bytes())
+					&& matches!(
+						model::ImageShare::from_url(url),
+						Some(model::ImageShare::Emoji { id: found, .. }) if found == id
+					)
+			})
+	}
+
 	pub fn missing_channel_reference(
 		&self,
 		state: &client_core::State,
