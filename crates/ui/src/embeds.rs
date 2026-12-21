@@ -253,16 +253,40 @@ pub(crate) fn message_sticker(message: &Message) -> Option<model::Sticker> {
 	linked_sticker(&message.content).filter(|_| !has_media_spoilers(message))
 }
 
-fn sticker_preview(embed: &Embed, sticker: Option<model::Id>) -> bool {
-	let Some(id) = sticker else { return false };
+fn artwork_preview(embed: &Embed) -> Option<(&str, model::Id, &str)> {
 	if !matches!(embed.kind.as_str(), "image" | "gifv") {
-		return false;
+		return None;
 	}
 	let url = embed.url.as_deref().or_else(|| {
 		let image = inline_image(embed)?;
 		image.url.as_deref().or(image.proxy_url.as_deref())
-	});
-	matches!(url.and_then(artwork_path), Some(("stickers", found, "png" | "gif")) if found == id)
+	})?;
+	artwork_path(url)
+}
+
+fn sticker_preview(embed: &Embed, sticker: Option<model::Id>) -> bool {
+	sticker.is_some_and(
+		|id| matches!(artwork_preview(embed), Some(("stickers", found, "png" | "gif")) if found == id),
+	)
+}
+
+/// The media proxy may rewrite the extension or size. Match the emoji ID
+/// against the parsed body so unrelated images and literal links stay visible.
+fn inline_emoji_preview(
+	embed: &Embed,
+	message: &Message,
+	cache: &mut FormatCache,
+	body_revealed: Option<u32>,
+) -> bool {
+	let Some(revealed) = body_revealed else {
+		return false;
+	};
+	let Some(("emojis", id, "png" | "gif" | "webp")) = artwork_preview(embed) else {
+		return false;
+	};
+	cache
+		.get(message.id, &message.content)
+		.has_inline_emoji(id, revealed)
 }
 
 /// Rebuild the public media source by ID. Preview dimensions can be much
@@ -293,12 +317,8 @@ pub(crate) fn message_emoji(message: &Message) -> Option<model::EmbedMedia> {
 	}
 	match message.embeds.as_slice() {
 		[] => Some(emoji),
-		[embed] if matches!(embed.kind.as_str(), "image" | "gifv") => {
-			let url = embed.url.as_deref().or_else(|| {
-				let image = inline_image(embed)?;
-				image.url.as_deref().or(image.proxy_url.as_deref())
-			})?;
-			let ("emojis", id, _) = artwork_path(url)? else {
+		[embed] => {
+			let ("emojis", id, _) = artwork_preview(embed)? else {
 				return None;
 			};
 			(artwork_path(emoji.url.as_deref()?)?.1 == id).then_some(emoji)
@@ -1036,7 +1056,7 @@ pub fn show(
 	profile: &mut crate::profiles::ProfileSession,
 	state: &client_core::State,
 	card_surface: crate::design::MessageCardSurface,
-	hide_media_links: bool,
+	body_revealed: Option<u32>,
 	linked_sticker: Option<model::Id>,
 ) -> (Option<Gif>, Option<egui::Rect>) {
 	if message.embeds_suppressed {
@@ -1074,16 +1094,14 @@ pub fn show(
 		let count = gallery_len(&message.embeds[index..]);
 		let group = &message.embeds[index..index + count];
 		let embed = &group[0];
-		if is_poll_result(embed) || sticker_preview(embed, linked_sticker) {
+		if is_poll_result(embed)
+			|| sticker_preview(embed, linked_sticker)
+			|| inline_emoji_preview(embed, message, cache, body_revealed)
+		{
 			index += count;
 			continue;
 		}
-		let source_url = source_fallback(
-			message,
-			embed,
-			cache,
-			!hide_media_links || !standalone_media_links(message),
-		);
+		let source_url = source_fallback(message, embed, cache, body_revealed.is_some());
 		ui.push_id(("embed", index), |ui| {
 			if count > 1 && inline_image(embed).is_some() {
 				gallery(ui, group, images, message.id, download, demo);
@@ -1531,13 +1549,21 @@ pub fn show(
 	}
 	(favorite_action, first_card_rect)
 }
-pub fn estimated_height(embeds: &[Embed], linked_sticker: Option<model::Id>) -> f32 {
+pub fn estimated_height(
+	message: &Message,
+	linked_sticker: Option<model::Id>,
+	cache: &mut FormatCache,
+	body_revealed: Option<u32>,
+) -> f32 {
+	let embeds = &message.embeds;
 	let mut height = 0.0;
 	let mut index = 0;
 	while index < embeds.len() {
 		let count = gallery_len(&embeds[index..]);
 		let e = &embeds[index];
-		if sticker_preview(e, linked_sticker) {
+		if sticker_preview(e, linked_sticker)
+			|| inline_emoji_preview(e, message, cache, body_revealed)
+		{
 			index += count;
 			continue;
 		}
@@ -1685,7 +1711,7 @@ mod tests {
 					&mut crate::profiles::ProfileSession::default(),
 					&state,
 					crate::design::MessageCardSurface::Conversation,
-					true,
+					None,
 					None,
 				);
 			},
@@ -1764,7 +1790,7 @@ mod tests {
 						&mut profile,
 						&state,
 						crate::design::MessageCardSurface::Conversation,
-						true,
+						None,
 						None,
 					);
 				},
@@ -1840,7 +1866,7 @@ mod tests {
 						&mut crate::profiles::ProfileSession::default(),
 						&client_core::State::default(),
 						crate::design::MessageCardSurface::Conversation,
-						false,
+						Some(0),
 						None,
 					);
 				})
@@ -1993,7 +2019,7 @@ mod tests {
 					&mut crate::profiles::ProfileSession::default(),
 					&client_core::State::default(),
 					crate::design::MessageCardSurface::Conversation,
-					false,
+					Some(0),
 					None,
 				);
 			})
@@ -2215,7 +2241,7 @@ mod tests {
 								&mut crate::profiles::ProfileSession::default(),
 								&client_core::State::default(),
 								crate::design::MessageCardSurface::Conversation,
-								false,
+								Some(0),
 								None,
 							);
 						},
@@ -2358,7 +2384,8 @@ mod tests {
 									&mut profile,
 									&client_core::State::default(),
 									crate::design::MessageCardSurface::Conversation,
-									hide_media_links,
+									(!hide_media_links || !standalone_media_links(&message))
+										.then_some(0),
 									None,
 								)
 								.0
@@ -2466,7 +2493,11 @@ mod tests {
 		let mut embeds = gallery_embeds(3);
 		embeds[0].title = Some("Gallery title".into());
 		assert_eq!(gallery_len(&embeds), 3);
-		assert!(estimated_height(&embeds, None) < 3.0 * 300.0);
+		let mut message = test_support::message(1, model::Id(1));
+		message.embeds = embeds.clone();
+		assert!(
+			estimated_height(&message, None, &mut FormatCache::default(), Some(0)) < 3.0 * 300.0
+		);
 		embeds[1].title = embeds[0].title.clone();
 		assert_eq!(gallery_len(&embeds), 3);
 		for variant in 0..7 {
@@ -2555,6 +2586,68 @@ mod tests {
 		assert!(message_emoji(&message).is_none());
 		assert!(linked_emoji(&format!("caption {url}")).is_none());
 		assert!(linked_emoji(&url.replace("cdn.discordapp.com", "example.org")).is_none());
+	}
+
+	#[test]
+	fn only_emoji_rendered_inline_lose_their_matching_preview() {
+		let mut cache = FormatCache::default();
+		let mut message = test_support::message(1, model::Id(1));
+		let wave = "https://cdn.discordapp.com/emojis/456.png?size=128";
+		let party = "https://cdn.discordapp.com/emojis/789.gif?size=48";
+		message.content = format!("Hi [wave]({wave}) and [party]({party})");
+		message.embeds = vec![
+			Embed {
+				kind: "image".into(),
+				url: Some(wave.into()),
+				thumbnail: Some(Default::default()),
+				..Default::default()
+			},
+			Embed {
+				kind: "gifv".into(),
+				thumbnail: Some(model::EmbedMedia {
+					proxy_url: Some("https://media.discordapp.net/emojis/789.webp?size=64".into()),
+					..Default::default()
+				}),
+				..Default::default()
+			},
+		];
+		assert_eq!(estimated_height(&message, None, &mut cache, Some(0)), 0.0);
+
+		// An extension's alternative text replaces the inline artwork.
+		assert!(estimated_height(&message, None, &mut cache, None) > 0.0);
+
+		let mut skipped = |message: &Message, revealed| {
+			message
+				.embeds
+				.iter()
+				.map(|embed| inline_emoji_preview(embed, message, &mut cache, Some(revealed)))
+				.collect::<Vec<_>>()
+		};
+		// The RTL renderer paints labels. A separate LTR quote still paints artwork.
+		message.content = format!("مرحبا [wave]({wave})\n> Hi [party]({party})");
+		assert_eq!(skipped(&message, 0), [false, true]);
+		message.content = format!("||مرحبا|| [wave]({wave})");
+		assert_eq!(skipped(&message, 0), [true, false]);
+		assert_eq!(skipped(&message, 1), [false, false]);
+
+		// A later edit can leave the same destinations in literal text.
+		message.content = format!("Hi {wave} and `[party]({party})`");
+		assert_eq!(skipped(&message, 0), [false, false]);
+
+		// A normalized bare link paints inline artwork when its visible text differs.
+		let normalized_by_parser = wave.replace("cdn.discordapp.com", "CDN.discordapp.com:443");
+		message.content = format!("Hi {normalized_by_parser}");
+		assert_eq!(skipped(&message, 0), [true, false]);
+
+		message.content = format!("Hi [wave]({wave})");
+		assert_eq!(skipped(&message, 0), [true, false]);
+		let height = estimated_height(&message, None, &mut cache, Some(0));
+		message.embeds.remove(0);
+		assert!(height > 0.0);
+		assert_eq!(
+			height,
+			estimated_height(&message, None, &mut cache, Some(0))
+		);
 	}
 
 	#[test]
