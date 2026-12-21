@@ -752,7 +752,7 @@ channel-access-title = Kdo má přístup k tomuto kanálu?
 channel-access-category = Kdo má přístup k této kategorii?
 channel-access-add = Přidat členy nebo role
 channel-access-remove = Odebrat přímý přístup
-channel-access-inherited = Přístup přes roli platí pro všechny oprávněné členy. Zobrazují se jen načtení členové s touto rolí.
+channel-access-inherited = Po odebrání přímého přístupu může zůstat přístup přes role. Zobrazují se jen načtení členové.
 channel-access-unavailable = Členy se nepodařilo vyhledat. Můžete zadat ID člena.
 channel-access-search = Hledat role nebo členy
 

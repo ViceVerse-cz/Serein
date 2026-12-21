@@ -752,7 +752,7 @@ channel-access-title = 이 채널에 누가 접근할 수 있나요?
 channel-access-category = 이 카테고리에 누가 접근할 수 있나요?
 channel-access-add = 멤버 또는 역할 추가
 channel-access-remove = 직접 부여한 접근 권한 삭제
-channel-access-inherited = 역할을 통한 접근 권한은 모든 대상 멤버에게 적용됩니다. 해당 역할을 가진 멤버 중 불러온 멤버만 표시됩니다.
+channel-access-inherited = 직접 접근 권한을 삭제해도 역할을 통해 접근할 수 있습니다. 불러온 멤버만 표시됩니다.
 channel-access-unavailable = 멤버를 검색할 수 없습니다. 멤버 ID를 입력할 수 있습니다.
 channel-access-search = 역할 또는 멤버 검색
 

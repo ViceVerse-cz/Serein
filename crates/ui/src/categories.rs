@@ -1152,6 +1152,7 @@ impl MessagingUi {
 								.then(|| crate::markdown::discord_url(channel, None))
 								.flatten()
 								.filter(|_| visible);
+							let focus_before_row = ui.memory(|m| m.focused());
 							let (rect, response) = ui
 								.push_id((channel.id, slot), |ui| {
 									ui.allocate_exact_size(
@@ -1279,6 +1280,7 @@ impl MessagingUi {
 									channel,
 									&response,
 									row.right_center(),
+									focus_before_row,
 								)
 							} else {
 								0.0
@@ -2855,6 +2857,7 @@ mod tests {
 		state.select(Id(8));
 		assert!(state.select(Id(7)).is_none());
 		assert_eq!(state.selected, Some(Id(7)));
+		state.selected = None;
 		let ctx = egui::Context::default();
 		let mut picked = None;
 		// The manager can tab through the forum, Edit, Invite and finally the joined post.

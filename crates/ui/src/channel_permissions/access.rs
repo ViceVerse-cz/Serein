@@ -40,6 +40,7 @@ pub(super) struct Lookup {
 	last_nonce: Option<u64>,
 	changed: f64,
 	open: bool,
+	retry: bool,
 }
 
 impl Lookup {
@@ -90,6 +91,18 @@ impl Lookup {
 			.as_ref()
 			.filter(|r| r.guild == guild && r.channel == channel.id);
 		let mut needed: BTreeSet<_> = rows.iter().filter(|o| o.kind == 1).map(|o| o.id).collect();
+		// Refresh removed direct grants while editing so surviving role access
+		// can be shown even when the member is outside the loaded roster.
+		if let Some(original) = state.channel_details(channel.id) {
+			needed.extend(
+				original
+					.overwrites
+					.iter()
+					.filter(|o| o.kind == 1 && o.allow & p::VIEW_CHANNEL != 0)
+					.map(|o| o.id)
+					.take(p::MAX_OVERWRITES.saturating_sub(needed.len())),
+			);
+		}
 		needed.extend(state.permissions.guilds.get(&guild).and_then(|g| g.owner));
 		self.known.retain(|id, _| needed.contains(id));
 		self.attempted.retain(|id| needed.contains(id));
@@ -114,7 +127,7 @@ impl Lookup {
 			}
 		}
 		if !query.is_empty() {
-			if request.is_some_and(|r| r.query == query) {
+			if !std::mem::take(&mut self.retry) && request.is_some_and(|r| r.query == query) {
 				return;
 			}
 			let delay = self.changed + 0.35 - ctx.input(|input| input.time);
@@ -203,11 +216,13 @@ fn access_list(
 	access
 }
 
-fn remove_grant(rows: &mut Vec<p::Overwrite>, key: Target) {
-	if let Some(i) = rows
-		.iter()
+fn direct_grant(rows: &[p::Overwrite], key: Target) -> Option<usize> {
+	rows.iter()
 		.position(|o| (o.kind, o.id) == key && o.allow & p::VIEW_CHANNEL != 0)
-	{
+}
+
+fn remove_grant(rows: &mut Vec<p::Overwrite>, key: Target) {
+	if let Some(i) = direct_grant(rows, key) {
 		rows[i].allow &= !p::VIEW_CHANNEL;
 		if rows[i].allow | rows[i].deny == 0 {
 			rows.remove(i);
@@ -228,7 +243,9 @@ impl PermissionsUi {
 			self.search.clear();
 			self.member_id.clear();
 		}
-		if ui.is_enabled() && !state.demo && state.can_manage_channel_permissions(channel.id) {
+		if !state.can_lookup_channel_members(channel.id) {
+			self.lookup = Lookup::default();
+		} else if ui.is_enabled() {
 			self.lookup
 				.sync(ui.ctx(), state, channel, rows, self.search.trim(), commands);
 		}
@@ -343,7 +360,14 @@ impl PermissionsUi {
 								badge,
 							};
 							if ui
-								.push_id(key, |ui| row.show(ui, avatars, state.demo, editable))
+								.push_id(key, |ui| {
+									row.show(
+										ui,
+										avatars,
+										state.demo,
+										editable && direct_grant(rows, key).is_some(),
+									)
+								})
 								.inner
 							{
 								remove = Some(key);
@@ -354,6 +378,17 @@ impl PermissionsUi {
 		}
 		if let Some(key) = remove {
 			remove_grant(rows, key);
+			if key.0 == 1 {
+				// A previous search is not a current role snapshot.
+				self.lookup.last_nonce = state
+					.channel_actions
+					.member_lookup
+					.request
+					.as_ref()
+					.map(|r| r.nonce);
+				self.lookup.known.remove(&key.1);
+				self.lookup.attempted.remove(&key.1);
+			}
 		}
 		dialog::hint(ui, "channel-access-inherited");
 		let lookup = &state.channel_actions.member_lookup;
@@ -437,6 +472,7 @@ impl PermissionsUi {
 					}
 				}
 				let mut count = 0;
+				let mut retry = false;
 				egui::ScrollArea::vertical()
 					.id_salt("access-picker")
 					.max_height(210.0)
@@ -497,8 +533,8 @@ impl PermissionsUi {
 						}
 						if current && lookup.error.is_some() {
 							dialog::hint(ui, "channel-access-unavailable");
-						} else if !state.demo
-							&& state.gateway_connected
+							retry = ui.button(translate("channel-menu-show-retry")).clicked();
+						} else if state.can_lookup_channel_members(channel.id)
 							&& !query.is_empty()
 							&& (!current || !lookup.finished)
 						{
@@ -507,6 +543,7 @@ impl PermissionsUi {
 							dialog::hint(ui, "search-pane-no-results");
 						}
 					});
+				self.lookup.retry = retry;
 				ui.separator();
 				let label = dialog::label(ui, "channel-permissions-targets-member-id");
 				ui.add(
@@ -561,7 +598,7 @@ struct AccessRow<'a> {
 }
 
 impl AccessRow<'_> {
-	fn show(&self, ui: &mut egui::Ui, avatars: &mut Avatars, demo: bool, editable: bool) -> bool {
+	fn show(&self, ui: &mut egui::Ui, avatars: &mut Avatars, demo: bool, removable: bool) -> bool {
 		let colors = design::palette(ui);
 		ui.horizontal(|ui| {
 			ui.set_height(34.0);
@@ -580,7 +617,15 @@ impl AccessRow<'_> {
 				design::avatar(ui, &self.name, 24.0);
 			}
 			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-				let remove = if let Some(badge) = &self.badge {
+				let remove = removable
+					&& icons::button(
+						ui,
+						icons::Icon::Close,
+						26.0,
+						&format!("{} · {}", translate("channel-access-remove"), self.name),
+					)
+					.clicked();
+				if let Some(badge) = &self.badge {
 					let w = (ui.available_width() * 0.45).min(200.0);
 					ui.add_sized(
 						[w, 24.0],
@@ -588,17 +633,7 @@ impl AccessRow<'_> {
 							.truncate(),
 					)
 					.on_hover_text(badge);
-					false
-				} else {
-					editable
-						&& icons::button(
-							ui,
-							icons::Icon::Close,
-							26.0,
-							&format!("{} · {}", translate("channel-access-remove"), self.name),
-						)
-						.clicked()
-				};
+				}
 				ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 					self.label(ui)
 				});
@@ -681,6 +716,18 @@ mod tests {
 		assert_eq!(access.get(&(1, Id(3))), Some(&Access::Admin));
 		assert!(!access.contains_key(&(1, Id(4))));
 		assert!(!access.contains_key(&(0, guild)));
+		for (key, reason) in [
+			((1, Id(2)), Access::Owner),
+			((0, Id(12)), Access::Admin),
+			((1, Id(3)), Access::Admin),
+		] {
+			set_permission(&mut rows, key, p::VIEW_CHANNEL, 1);
+			assert!(direct_grant(&rows, key).is_some());
+			assert_eq!(access_list(&state, guild, &rows, &known)[&key], reason);
+			remove_grant(&mut rows, key);
+			assert!(direct_grant(&rows, key).is_none());
+			assert_eq!(access_list(&state, guild, &rows, &known)[&key], reason);
+		}
 		set_permission(&mut rows, (1, user.id), p::VIEW_CHANNEL, -1);
 		set_permission(&mut rows, (1, Id(4)), p::VIEW_CHANNEL, 1);
 		let access = access_list(&state, guild, &rows, &known);

@@ -733,7 +733,7 @@ channel-access-title = Kto ma dostęp do tego kanału?
 channel-access-category = Kto ma dostęp do tej kategorii?
 channel-access-add = Dodaj członków lub role
 channel-access-remove = Usuń bezpośredni dostęp
-channel-access-inherited = Dostęp przez rolę dotyczy wszystkich uprawnionych członków. Widać tylko wczytanych członków z daną rolą.
+channel-access-inherited = Po odebraniu bezpośredniego dostępu role mogą nadal zapewniać dostęp. Wyświetlani są tylko wczytani członkowie.
 channel-access-unavailable = Nie udało się wyszukać członków. Możesz podać ID członka.
 channel-access-search = Szukaj ról lub członków
 

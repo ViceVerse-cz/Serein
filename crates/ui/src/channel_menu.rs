@@ -106,6 +106,7 @@ impl ChannelMenu {
 		channel: &Channel,
 		row: &egui::Response,
 		right: egui::Pos2,
+		focus_before_row: Option<egui::Id>,
 	) -> f32 {
 		let Some(guild) = channel.guild else {
 			return 0.0;
@@ -116,6 +117,7 @@ impl ChannelMenu {
 			|| !(state.selected == Some(channel.id)
 				|| ui.rect_contains_pointer(row.rect)
 				|| row.has_focus()
+				|| focus_before_row.is_some_and(|id| [row.id, edit, invite].contains(&id))
 				|| ui.memory(|m| m.has_focus(edit) || m.has_focus(invite)))
 			|| !state.can_view(channel.id)
 		{

@@ -640,9 +640,14 @@ impl MessagingUi {
 			channel_marks::paint_glyph(ui.painter(), access, icon, glyph, text_color);
 		}
 		channel_marks::paint(ui.painter(), access, row, glyph, text_color, !locked);
-		let actions =
-			self.channel_menu
-				.quick_actions(ui, state, channel, &response, row.right_center());
+		let actions = self.channel_menu.quick_actions(
+			ui,
+			state,
+			channel,
+			&response,
+			row.right_center(),
+			focus_before_row,
+		);
 		let marks = channel_marks::trailing(access) + actions;
 		let chat_id = response.id.with("chat");
 		let show_chat = viewable
@@ -682,10 +687,14 @@ impl MessagingUi {
 		});
 		// Prioritize the actions over secondary metadata on a narrow sidebar.
 		let elapsed = elapsed.filter(|_| row.width() - marks - chat_width > 190.0);
-		let occupancy = occupancy.filter(|_| {
+		let visible_occupancy = occupancy.filter(|_| {
 			row.width() - marks - chat_width - if elapsed.is_some() { 64.0 } else { 0.0 } > 160.0
 		});
-		let limit_width = if occupancy.is_some() { 56.0 } else { 0.0 };
+		let limit_width = if visible_occupancy.is_some() {
+			56.0
+		} else {
+			0.0
+		};
 		let elapsed_width = if elapsed.is_some() { 64.0 } else { 0.0 };
 		let badge_width = if count > 0 { 34.0 } else { 0.0 };
 		let live_dot_width = if stage_instance.is_some() && !locked {
@@ -721,7 +730,7 @@ impl MessagingUi {
 		ui.painter()
 			.with_clip_rect(name_rect)
 			.galley(name_rect.min, name, text_color);
-		if let Some((people, limit)) = occupancy {
+		if let Some((people, limit)) = visible_occupancy {
 			user_limit_pill(
 				ui,
 				row.right_center() - egui::vec2(8.0 + marks + chat_width, 0.0),

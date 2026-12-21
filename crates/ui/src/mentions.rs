@@ -1733,6 +1733,7 @@ mod tests {
 			users: vec![],
 			nonce: 1,
 			slot: 0,
+			dispatch: None,
 		});
 		state.member_search[0].rows = (40000..40100).map(make_member).collect();
 		assert_eq!(known_users(&state, channel).len(), 256);

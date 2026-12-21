@@ -797,8 +797,11 @@ advanced editor remains available for explicit denies and other settings.
 
 Managers can search by name or enter an ID. The editor uses a separate request
 slot on the existing unofficial Gateway opcode 8 transport for searches and for
-resolving missing overwrite and owner identities. Failed lookups leave the IDs
-visible. Guild channel rows expose Invite and Edit using the context menu gates.
+resolving missing overwrite and owner identities. Lookup requires effective View
+Channel, Manage Channels and Manage Permissions. Queued editor searches expire on
+close or permission loss and cannot be sent twice on reconnect. Removing a direct
+member grant triggers a bounded refresh for members outside the loaded roster.
+Failed lookups leave unresolved overwrite IDs visible. Guild channel rows expose Invite and Edit using the context menu gates.
 For the unofficial member sidebar protocol, an initial SYNC for the guild-wide
 list cannot replace a channel-specific list or vice versa. Live lookup, permission
 changes, invite behavior and category propagation remain unverified.

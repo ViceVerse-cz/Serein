@@ -744,11 +744,11 @@ channel-permissions-targets-roles-members = ROLLER/ÜYELER
 # Context: targets
 channel-access-title = Bu kanala kimler erişebilir?
 channel-access-category = Bu kategoriye kimler erişebilir?
-channel-access-add = Üye veya rol ekle
-channel-access-remove = Doğrudan erişimi kaldır
-channel-access-inherited = Rol erişimi tüm yetkili üyeler için geçerlidir. Yalnızca rolün yüklenen üyeleri gösterilir.
-channel-access-unavailable = Üyeler aranamadı. Üye kimliği girebilirsin.
-channel-access-search = Rol veya üye ara
+channel-access-add = Üye veya rol ekleyin
+channel-access-remove = Doğrudan erişimi kaldırın
+channel-access-inherited = Doğrudan erişim kaldırıldıktan sonra roller üzerinden erişim devam edebilir. Yalnızca yüklenen üyeler gösterilir.
+channel-access-unavailable = Üyeler aranamadı. Üye kimliği girebilirsiniz.
+channel-access-search = Rol veya üye arayın
 
 ## crates/ui/src/components.rs
 # Context: dialogs

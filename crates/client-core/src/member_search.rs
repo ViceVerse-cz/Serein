@@ -2,6 +2,22 @@
 use crate::{Command, State, auth::Failure};
 use model::{Id, Member};
 
+use std::sync::{
+	Arc, Weak,
+	atomic::{AtomicBool, Ordering},
+};
+
+// Only the active editor owns the permit. Gateway queues and watch snapshots
+// must neither extend its lifetime nor send it twice across reconnects.
+#[derive(Clone, Debug)]
+pub struct Dispatch(Weak<AtomicBool>);
+impl PartialEq for Dispatch {
+	fn eq(&self, other: &Self) -> bool {
+		self.0.ptr_eq(&other.0)
+	}
+}
+impl Eq for Dispatch {}
+
 const CHANNEL_EDITOR: usize = 2;
 pub const SLOTS: usize = 3;
 pub type Queries = [Option<Request>; SLOTS];
@@ -16,8 +32,28 @@ pub struct Request {
 	pub users: Vec<Id>,
 	pub nonce: u64,
 	pub slot: usize,
+	pub dispatch: Option<Dispatch>,
 }
 impl Request {
+	pub fn pending_dispatch(&self) -> bool {
+		self.valid()
+			&& (self.slot != CHANNEL_EDITOR
+				|| self
+					.dispatch
+					.as_ref()
+					.and_then(|d| d.0.upgrade())
+					.is_some_and(|permit| permit.load(Ordering::Acquire)))
+	}
+	pub fn claim_dispatch(&self) -> bool {
+		self.valid()
+			&& (self.slot != CHANNEL_EDITOR
+				|| self
+					.dispatch
+					.as_ref()
+					.and_then(|d| d.0.upgrade())
+					.is_some_and(|permit| permit.swap(false, Ordering::AcqRel)))
+	}
+
 	pub fn valid(&self) -> bool {
 		self.guild.0 != 0
 			&& self.channel.0 != 0
@@ -41,6 +77,7 @@ impl Request {
 }
 #[derive(Default)]
 pub struct View {
+	permit: Option<Arc<AtomicBool>>,
 	pub request: Option<Request>,
 	pub rows: Vec<Member>,
 	pub finished: bool,
@@ -79,6 +116,7 @@ impl State {
 			users: vec![],
 			nonce: self.member_search_nonce,
 			slot,
+			dispatch: None,
 		};
 		if !request.valid() {
 			return None;
@@ -120,6 +158,7 @@ impl State {
 			users,
 			nonce: self.member_search_nonce,
 			slot: 1,
+			dispatch: None,
 		};
 		let rows = if view
 			.request
@@ -137,6 +176,14 @@ impl State {
 		};
 		Some(Command::MemberSearch(request))
 	}
+	pub fn can_lookup_channel_members(&self, channel: Id) -> bool {
+		self.gateway_connected
+			&& self.auth == crate::auth::AuthState::Authenticated
+			&& !self.demo
+			&& self.channel_details(channel).is_some()
+			&& self.can_manage_channel(channel)
+			&& self.permission(channel, model::permissions::MANAGE_ROLES) == Some(true)
+	}
 	/// Use the existing throttled guild lookup without replacing composer or author results.
 	pub fn lookup_channel_members(
 		&mut self,
@@ -145,19 +192,13 @@ impl State {
 		mut users: Vec<Id>,
 	) -> Option<Command> {
 		let guild = self.channel(channel)?.guild?;
-		if !self.gateway_connected
-			|| self.auth != crate::auth::AuthState::Authenticated
-			|| self.demo
-			|| self.channel_details(channel).is_none()
-			|| !self.can_manage_channel_permissions(channel)
-			|| query.len() > 256
-			|| users.len() > LIMIT
-		{
+		if !self.can_lookup_channel_members(channel) || query.len() > 256 || users.len() > LIMIT {
 			return None;
 		}
 		users.sort_unstable();
 		users.dedup();
 		self.member_search_nonce = self.member_search_nonce.wrapping_add(1);
+		let permit = Arc::new(AtomicBool::new(true));
 		let request = Request {
 			guild,
 			channel,
@@ -165,11 +206,13 @@ impl State {
 			users,
 			nonce: self.member_search_nonce,
 			slot: CHANNEL_EDITOR,
+			dispatch: Some(Dispatch(Arc::downgrade(&permit))),
 		};
 		if !request.valid() {
 			return None;
 		}
 		self.channel_actions.member_lookup = View {
+			permit: Some(permit),
 			request: Some(request.clone()),
 			..Default::default()
 		};
@@ -190,9 +233,7 @@ impl State {
 			return;
 		}
 		let view = if request.slot == CHANNEL_EDITOR {
-			if self.channel_details(request.channel).is_none()
-				|| !self.can_manage_channel_permissions(request.channel)
-			{
+			if !self.can_lookup_channel_members(request.channel) {
 				return;
 			}
 			&mut self.channel_actions.member_lookup
@@ -202,6 +243,7 @@ impl State {
 		if view.request.as_ref() != Some(&request) || view.finished {
 			return;
 		}
+		view.permit = None;
 		view.finished = true;
 		match result {
 			Ok(rows)

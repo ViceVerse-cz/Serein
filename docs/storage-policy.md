@@ -1830,8 +1830,8 @@ No author lookup results are persisted and no complete guild directory is fetche
 
 Channel settings use a third replaceable member query on the same transport.
 It accepts one name (64 characters / 256 bytes) or up to 100 IDs per request
-and retains at most 100 results / 128 KiB. Only the current owner and member
-overwrites can be retained between queries in the editor (up to 1,001 IDs and
+and retains at most 100 results / 128 KiB. Only the owner and member IDs from the
+current draft or original grants can be retained between queries (up to 1,001 IDs and
 256 KiB of member data, plus a bounded set of attempted IDs). Closing the editor
 drops these results. No channel member directory or search text is persisted.
 

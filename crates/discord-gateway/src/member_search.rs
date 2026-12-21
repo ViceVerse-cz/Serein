@@ -83,7 +83,7 @@ impl Search {
 			return Ok(None);
 		};
 		let request = self.queued[slot].take().unwrap();
-		if !request.valid() {
+		if !request.claim_dispatch() {
 			return Ok(None);
 		}
 		let mut data = serde_json::json!({"guild_id": request.guild.to_string(), "limit": LIMIT, "nonce": request.nonce.to_string()});

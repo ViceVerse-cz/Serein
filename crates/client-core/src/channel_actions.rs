@@ -1410,6 +1410,10 @@ mod tests {
 			panic!()
 		};
 		assert_eq!(current.users, [Id(6), Id(7)]);
+		assert!(!old.pending_dispatch());
+		assert!(!old.claim_dispatch());
+		assert!(current.claim_dispatch());
+		assert!(!current.clone().claim_dispatch());
 		state.searched_members(old, Ok(vec![]));
 		assert!(!state.channel_actions.member_lookup.finished);
 		state.searched_members(current, Ok(vec![]));
@@ -1420,6 +1424,7 @@ mod tests {
 			panic!()
 		};
 		state.cancel_channel_action();
+		assert!(!stale.claim_dispatch());
 		state.searched_members(stale, Ok(vec![]));
 		assert!(state.channel_actions.member_lookup.request.is_none());
 	}
@@ -2420,6 +2425,10 @@ mod tests {
 			state.can_manage_channel_permissions(Id(3)),
 			"loaded channel settings with MANAGE_ROLES overwrite must authorize channel permission management"
 		);
+		state.demo = false;
+		state.auth = AuthState::Authenticated;
+		assert!(state.lookup_channel_members(Id(3), "ana", vec![]).is_none());
+		state.demo = true;
 		assert!(
 			state.can_edit_channel_permission(Id(3), p::VIEW_CHANNEL),
 			"can_edit_channel_permission must pass when loaded details grant MANAGE_ROLES"

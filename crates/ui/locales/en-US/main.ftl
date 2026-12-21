@@ -752,7 +752,7 @@ channel-access-title = Who can access this channel?
 channel-access-category = Who can access this category?
 channel-access-add = Add members or roles
 channel-access-remove = Remove direct access
-channel-access-inherited = Role access applies to all eligible members. Only loaded role members are shown.
+channel-access-inherited = Removing direct access may leave access through roles. Only loaded members are shown.
 channel-access-unavailable = Couldn’t look up members. You can still use a member ID.
 channel-access-search = Search roles or members
 

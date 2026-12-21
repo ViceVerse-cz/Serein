@@ -894,7 +894,7 @@ impl Connection {
                                 continue;
                             }
                             if let Command::MemberSearch(request) = command {
-                                if request.valid() {
+                                if request.pending_dispatch() {
                                     member_query_send.send_modify(|queries| { let slot=request.slot; queries[slot]=Some(request); });
                                 }
                                 continue;

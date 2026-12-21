@@ -734,7 +734,7 @@ channel-access-title = このチャンネルにアクセスできる人
 channel-access-category = このカテゴリーにアクセスできる人
 channel-access-add = メンバーまたはロールを追加
 channel-access-remove = 直接付与したアクセス権を削除
-channel-access-inherited = ロールによるアクセス権は対象者全員に適用されます。ここには読み込み済みのロールメンバーのみが表示されます。
+channel-access-inherited = 直接のアクセス権を削除しても、ロールによるアクセス権が残る場合があります。読み込み済みのメンバーのみ表示されます。
 channel-access-unavailable = メンバーを検索できませんでした。メンバーIDは引き続き使用できます。
 channel-access-search = ロールまたはメンバーを検索
 
