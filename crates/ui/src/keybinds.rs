@@ -1244,6 +1244,56 @@ mod tests {
 	use super::*;
 
 	#[test]
+	fn every_action_name_resolves_to_a_catalog_key() {
+		// A renamed mapping would otherwise fall back to English in every language.
+		for action in KeybindAction::ALL {
+			assert!(
+				crate::i18n::try_translate_args(
+					match action {
+						KeybindAction::ShowShortcuts => "keybinds-action-show-shortcuts",
+						KeybindAction::SwitchConversation => "keybinds-action-switch-conversation",
+						KeybindAction::SearchConversation => "keybinds-action-search-conversation",
+						KeybindAction::CloseOverlay => "keybinds-action-close-overlay",
+						KeybindAction::NavigateBack => "keybinds-action-navigate-back",
+						KeybindAction::NavigateForward => "keybinds-action-navigate-forward",
+						KeybindAction::PreviousChannel => "keybinds-action-previous-channel",
+						KeybindAction::NextChannel => "keybinds-action-next-channel",
+						KeybindAction::PreviousUnreadChannel =>
+							"keybinds-action-previous-unread-channel",
+						KeybindAction::NextUnreadChannel => "keybinds-action-next-unread-channel",
+						KeybindAction::PreviousServer => "keybinds-action-previous-server",
+						KeybindAction::NextServer => "keybinds-action-next-server",
+						KeybindAction::ToggleServerList => "keybinds-action-toggle-server-list",
+						KeybindAction::MarkChannelRead => "keybinds-action-mark-channel-read",
+						KeybindAction::OpenEmojiPicker => "keybinds-action-open-emoji-picker",
+						KeybindAction::OpenGifPicker => "keybinds-action-open-gif-picker",
+						KeybindAction::OpenStickerPicker => "keybinds-action-open-sticker-picker",
+						KeybindAction::SendMessage => "lib-ime-updates-text-send-message",
+						KeybindAction::InsertNewLine => "keybinds-action-insert-new-line",
+						KeybindAction::EditLastMessage => "keybinds-action-edit-last-message",
+						KeybindAction::Bold => "keybinds-action-bold",
+						KeybindAction::Italic => "keybinds-action-italic",
+						KeybindAction::Underline => "keybinds-action-underline",
+						KeybindAction::Strikethrough => "keybinds-action-strikethrough",
+						KeybindAction::InlineCode => "keybinds-action-inline-code",
+						KeybindAction::CodeBlock => "keybinds-action-code-block",
+						KeybindAction::Spoiler => "attachments-spoiler-label",
+						KeybindAction::PushToTalk => "voice-voice-popup-content-push-to-talk",
+						KeybindAction::PushToMute => "keybinds-action-push-to-mute",
+						KeybindAction::ToggleMute => "keybinds-action-toggle-mute",
+						KeybindAction::ToggleDeafen => "keybinds-action-toggle-deafen",
+						KeybindAction::CopyIssueDiagnostics =>
+							"keybinds-action-copy-issue-diagnostics",
+					},
+					&[],
+				)
+				.is_some(),
+				"missing catalog key for {action:?}"
+			);
+		}
+	}
+
+	#[test]
 	fn a_voice_hold_survives_extra_modifiers_but_needs_its_own() {
 		let ctx = egui::Context::default();
 		let key = |key, pressed, modifiers| Event::Key {

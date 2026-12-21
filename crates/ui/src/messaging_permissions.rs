@@ -117,7 +117,12 @@ fn pending_cards(ui: &mut egui::Ui, nav: &mut Navigation) {
 	design::card(ui, |ui| {
 		spam_heading(ui);
 		for (_, title, detail) in SPAM_FILTERS {
-			pending::radio(ui, &std::mem::take(&mut label), title, detail);
+			pending::radio(
+				ui,
+				&std::mem::take(&mut label),
+				&crate::i18n::translate(title),
+				detail.map(crate::i18n::translate).as_deref(),
+			);
 		}
 	});
 	nav.heading(ui, Tab::DirectMessages);
@@ -134,9 +139,14 @@ fn pending_cards(ui: &mut egui::Ui, nav: &mut Navigation) {
 			},
 		);
 		design::card_divider(ui);
-		pending::switch(ui, "", ALLOW_DMS, None);
+		pending::switch(ui, "", &crate::i18n::translate(ALLOW_DMS), None);
 		design::card_divider(ui);
-		pending::switch(ui, "", FILTER_REQUESTS.0, Some(FILTER_REQUESTS.1));
+		pending::switch(
+			ui,
+			"",
+			&crate::i18n::translate(FILTER_REQUESTS.0),
+			Some(&crate::i18n::translate(FILTER_REQUESTS.1)),
+		);
 	});
 }
 impl MessagingUi {
