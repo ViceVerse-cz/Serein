@@ -247,6 +247,20 @@ pub(super) fn contents(
 	action: &mut Option<Action>,
 	view: Option<ShortcutView<'_>>,
 ) {
+	crate::design::menu_scroll(ui, |ui| {
+		contents_inner(ui, state, user, place, profile, action, view);
+	});
+}
+
+fn contents_inner(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	place: Place,
+	profile: &mut crate::profiles::ProfileSession,
+	action: &mut Option<Action>,
+	view: Option<ShortcutView<'_>>,
+) {
 	let colors = crate::design::palette(ui);
 	crate::design::menu_ui(ui);
 	let mut targets = Vec::new();
@@ -1237,7 +1251,7 @@ mod tests {
 					egui::RawInput {
 						screen_rect: Some(Rect::from_min_size(
 							Pos2::ZERO,
-							egui::vec2(1000.0, 700.0),
+							egui::vec2(1000.0, 900.0),
 						)),
 						events,
 						..Default::default()

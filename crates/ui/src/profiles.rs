@@ -1213,11 +1213,27 @@ fn more_menu(
 	profile_guild: Option<Id>,
 	full: &mut bool,
 ) -> Option<Action> {
+	// The taller profile menu can exceed a short viewport; bound it with the
+	// shared scroll area so every action stays reachable instead of clipping.
+	let mut action = None;
+	design::menu_scroll(ui, |ui| {
+		action = more_menu_inner(ui, state, user, dm_channel, profile_guild, full);
+	});
+	action
+}
+
+fn more_menu_inner(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	dm_channel: Option<Id>,
+	profile_guild: Option<Id>,
+	full: &mut bool,
+) -> Option<Action> {
 	let colors = design::palette(ui);
 	let mut action = None;
 	design::menu_ui(ui);
 	let own_profile = state.user.as_ref().is_some_and(|own| own.id == user.id);
-	design::menu_ui(ui);
 	// The footer owns message composition, so the menu does not repeat it.
 	if user.webhook
 		&& ui

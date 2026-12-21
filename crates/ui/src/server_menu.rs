@@ -389,65 +389,66 @@ impl ServerMenu {
 			egui::Popup::menu(&button)
 				.frame(design::menu_frame(ui))
 				.show(|ui| {
-					design::menu_ui(ui);
-					let available = !state.server_action_pending()
-						&& !state.server_invite_pending()
-						&& (state.demo || state.gateway_connected);
-					crate::extensions_ui::context_menu_items(
-						ui,
-						extensions::MenuTarget::Server {
-							guild_id: guild.to_string(),
-						},
-					);
-					self.read_item(ui, state, guild);
-					ui.separator();
-					self.settings_item(ui, state, guild);
-					self.notifications_item(ui, state, guild);
-					self.privacy_item(ui, state, guild);
-					self.channel_list_items(ui, state, guild);
-					if ui
-						.add_enabled_ui(available, |ui| {
-							menu_row(
-								ui,
-								icons::Icon::AddPeople,
-								&crate::i18n::translate("server-menu-header-create-invite"),
-								colors.text,
-							)
-						})
-						.inner
-						.clicked()
-					{
-						state.clear_server_action_result(guild);
-						self.dialog = Some(Dialog::Invite {
-							guild,
-							channel: state.invite_channel(guild),
-						});
-						self.generation = state.generation;
-						self.invite.open();
-						ui.close();
-					}
-					crate::extensions_ui::context_menu_bottom(
-						ui,
-						&[extensions::MenuTarget::Server {
-							guild_id: guild.to_string(),
-						}],
-					);
-					ui.separator();
-					self.leave_item(ui, state, guild);
-					// Leave draws nothing for the owner, whose menu already ends in a separator.
-					if state.leave_server_reason(guild).is_none() {
-						ui.separator();
-					}
-					self.copy_id_item(ui, guild);
-					if !available {
-						ui.small(crate::i18n::translate_if_key(
-							if state.server_action_pending() {
-								"server-menu-header-a-server-action-is-in-progress"
-							} else {
-								"server-menu-header-reconnect-to-manage-this-server"
+					crate::design::menu_scroll(ui, |ui| {
+						let available = !state.server_action_pending()
+							&& !state.server_invite_pending()
+							&& (state.demo || state.gateway_connected);
+						crate::extensions_ui::context_menu_items(
+							ui,
+							extensions::MenuTarget::Server {
+								guild_id: guild.to_string(),
 							},
-						));
-					}
+						);
+						self.read_item(ui, state, guild);
+						ui.separator();
+						self.settings_item(ui, state, guild);
+						self.notifications_item(ui, state, guild);
+						self.privacy_item(ui, state, guild);
+						self.channel_list_items(ui, state, guild);
+						if ui
+							.add_enabled_ui(available, |ui| {
+								menu_row(
+									ui,
+									icons::Icon::AddPeople,
+									&crate::i18n::translate("server-menu-header-create-invite"),
+									colors.text,
+								)
+							})
+							.inner
+							.clicked()
+						{
+							state.clear_server_action_result(guild);
+							self.dialog = Some(Dialog::Invite {
+								guild,
+								channel: state.invite_channel(guild),
+							});
+							self.generation = state.generation;
+							self.invite.open();
+							ui.close();
+						}
+						crate::extensions_ui::context_menu_bottom(
+							ui,
+							&[extensions::MenuTarget::Server {
+								guild_id: guild.to_string(),
+							}],
+						);
+						ui.separator();
+						self.leave_item(ui, state, guild);
+						// Leave draws nothing for the owner, whose menu already ends in a separator.
+						if state.leave_server_reason(guild).is_none() {
+							ui.separator();
+						}
+						self.copy_id_item(ui, guild);
+						if !available {
+							ui.small(crate::i18n::translate_if_key(
+								if state.server_action_pending() {
+									"server-menu-header-a-server-action-is-in-progress"
+								} else {
+									"server-menu-header-reconnect-to-manage-this-server"
+								},
+							));
+						}
+					});
 				});
 			if let Some(channel) = invite {
 				let label = crate::i18n::translate("server-menu-header-create-invite");

@@ -897,95 +897,96 @@ fn media_menu(
 	}
 	let mut action = None;
 	popup.show(|ui| {
-		design::menu_ui(ui);
-		let idle = !demo && !download.busy();
-		let actions = if video {
-			[
-				(
-					true,
-					crate::i18n::translate("attachments-media-menu-copy-video"),
-				),
-				(
-					false,
-					crate::i18n::translate("attachments-media-menu-save-video-as"),
-				),
-			]
-		} else {
-			[
-				(
-					true,
-					crate::i18n::translate("attachments-media-menu-copy-image"),
-				),
-				(
-					false,
-					crate::i18n::translate("attachments-media-menu-save-image-as"),
-				),
-			]
-		};
-		for (copy, label) in actions {
-			if ui
-				.add_enabled(idle, design::menu_btn(ui, &label))
-				.on_disabled_hover_text(crate::i18n::translate_if_key(
-					&(if demo {
-						crate::i18n::translate(
-							"attachments-media-menu-unavailable-for-synthetic-attachments",
-						)
-					} else {
-						crate::i18n::translate(
-							"attachments-media-menu-a-media-transfer-is-already-active",
-						)
-					}),
-				))
-				.clicked()
-			{
-				action = Some(copy);
-				ui.close();
-			}
-		}
-		if let Some(url) = url.and_then(external_url) {
-			if video
-				&& ui
-					.add(design::menu_btn(
-						ui,
-						&crate::i18n::translate("attachments-media-menu-open-original"),
+		crate::design::menu_scroll(ui, |ui| {
+			let idle = !demo && !download.busy();
+			let actions = if video {
+				[
+					(
+						true,
+						crate::i18n::translate("attachments-media-menu-copy-video"),
+					),
+					(
+						false,
+						crate::i18n::translate("attachments-media-menu-save-video-as"),
+					),
+				]
+			} else {
+				[
+					(
+						true,
+						crate::i18n::translate("attachments-media-menu-copy-image"),
+					),
+					(
+						false,
+						crate::i18n::translate("attachments-media-menu-save-image-as"),
+					),
+				]
+			};
+			for (copy, label) in actions {
+				if ui
+					.add_enabled(idle, design::menu_btn(ui, &label))
+					.on_disabled_hover_text(crate::i18n::translate_if_key(
+						&(if demo {
+							crate::i18n::translate(
+								"attachments-media-menu-unavailable-for-synthetic-attachments",
+							)
+						} else {
+							crate::i18n::translate(
+								"attachments-media-menu-a-media-transfer-is-already-active",
+							)
+						}),
 					))
 					.clicked()
-			{
-				*opening = Some(url.clone());
-				ui.close();
+				{
+					action = Some(copy);
+					ui.close();
+				}
 			}
-			if ui
-				.add(design::menu_btn(
-					ui,
-					&crate::i18n::translate("attachments-media-menu-copy-link"),
-				))
-				.clicked()
-			{
-				ui.ctx().copy_text(url.clone());
-				ui.close();
-			}
-			if !video
-				&& crate::interface_tweaks::on(
-					ui.ctx(),
-					extensions::InterfaceTweak::ReverseImageSearch,
-				) {
-				ui.menu_button(
-					crate::i18n::translate("attachments-search-image-with"),
-					|ui| {
-						design::menu_ui(ui);
-						for (name, search) in IMAGE_SEARCH {
-							if ui.add(design::menu_btn(ui, name)).clicked() {
-								ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
-									"{search}{}",
-									query_component(&url)
-								)));
-								ui.close();
+			if let Some(url) = url.and_then(external_url) {
+				if video
+					&& ui
+						.add(design::menu_btn(
+							ui,
+							&crate::i18n::translate("attachments-media-menu-open-original"),
+						))
+						.clicked()
+				{
+					*opening = Some(url.clone());
+					ui.close();
+				}
+				if ui
+					.add(design::menu_btn(
+						ui,
+						&crate::i18n::translate("attachments-media-menu-copy-link"),
+					))
+					.clicked()
+				{
+					ui.ctx().copy_text(url.clone());
+					ui.close();
+				}
+				if !video
+					&& crate::interface_tweaks::on(
+						ui.ctx(),
+						extensions::InterfaceTweak::ReverseImageSearch,
+					) {
+					ui.menu_button(
+						crate::i18n::translate("attachments-search-image-with"),
+						|ui| {
+							design::menu_ui(ui);
+							for (name, search) in IMAGE_SEARCH {
+								if ui.add(design::menu_btn(ui, name)).clicked() {
+									ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
+										"{search}{}",
+										query_component(&url)
+									)));
+									ui.close();
+								}
 							}
-						}
-					},
-				);
+						},
+					);
+				}
 			}
-		}
+		});
 	});
 	action
 }

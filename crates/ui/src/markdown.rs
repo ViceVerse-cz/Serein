@@ -687,6 +687,12 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 }
 
 pub(crate) fn copy_link(ui: &mut egui::Ui, url: &str) {
+	crate::design::menu_scroll(ui, |ui| {
+		copy_link_inner(ui, url);
+	});
+}
+
+fn copy_link_inner(ui: &mut egui::Ui, url: &str) {
 	crate::design::menu_ui(ui);
 	if ui
 		.add(crate::design::menu_btn(

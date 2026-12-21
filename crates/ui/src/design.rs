@@ -1207,6 +1207,37 @@ pub fn menu_ui(ui: &mut egui::Ui) {
 	ui.spacing_mut().item_spacing.y = 2.0;
 }
 
+/// The height bound for a context menu: most of the viewport, floored so
+/// rows stay usable in very short windows.
+pub fn menu_max_height(ctx: &egui::Context) -> f32 {
+	(ctx.content_rect().height() * 0.8).max(120.0)
+}
+
+/// Show `add_contents` inside a height-bounded vertical scroll area so a
+/// tall context menu stays reachable instead of clipping at short viewport
+/// heights (#1565). Scrollbars stay hidden; wheel/touch still scroll.
+pub fn menu_scroll<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
+	menu_ui(ui);
+	let max_height = menu_max_height(ui.ctx());
+	egui::ScrollArea::vertical()
+		.max_height(max_height)
+		.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+		.show(ui, add_contents)
+		.inner
+}
+
+/// Show a context-menu popup body with the shared chrome inside a
+/// height-bounded scroll area. Use instead of `popup.show(|ui| { menu_ui(ui); ... })`.
+pub fn menu_show<R>(
+	popup: egui::Popup<'_>,
+	add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<egui::InnerResponse<R>> {
+	popup.show(|ui| {
+		menu_ui(ui);
+		menu_scroll(ui, add_contents)
+	})
+}
+
 /// The shared popup frame for context menus: chat fill, tight margin, 8px radius.
 pub fn menu_frame(ui: &egui::Ui) -> egui::Frame {
 	menu_frame_for(ui.ctx())
@@ -1383,7 +1414,7 @@ impl NamedSubMenuButton {
 		content: impl FnOnce(&mut egui::Ui) -> R,
 	) -> (egui::Response, Option<egui::InnerResponse<R>>) {
 		let name = self.name.clone();
-		let (response, inner) = self.inner.ui(ui, content);
+		let (response, inner) = self.inner.ui(ui, |ui| menu_scroll(ui, content));
 		response.widget_info(move || {
 			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name.clone())
 		});

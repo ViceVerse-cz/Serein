@@ -2940,19 +2940,20 @@ impl MessagingUi {
 				egui::Popup::context_menu(&response)
 					.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 					.show(|ui| {
-						design::menu_ui(ui);
-						self.stream_audio_controls(ui);
-						ui.separator();
-						if ui
-							.add(design::menu_btn(
-								ui,
-								&crate::i18n::translate("voice-stop-watching"),
-							))
-							.clicked()
-						{
-							self.watch_request = Some(WatchRequest::Stop(*streamer));
-							ui.close();
-						}
+						crate::design::menu_scroll(ui, |ui| {
+							self.stream_audio_controls(ui);
+							ui.separator();
+							if ui
+								.add(design::menu_btn(
+									ui,
+									&crate::i18n::translate("voice-stop-watching"),
+								))
+								.clicked()
+							{
+								self.watch_request = Some(WatchRequest::Stop(*streamer));
+								ui.close();
+							}
+						});
 					});
 				"voice-screen-share-you-are-watching"
 			}

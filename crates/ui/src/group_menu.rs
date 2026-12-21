@@ -55,6 +55,18 @@ impl GroupMenu {
 		if channel.guild.is_some() || channel.kind != 3 {
 			return;
 		}
+		design::menu_scroll(ui, |ui| {
+			self.menu_inner(ui, state, channel, view);
+		});
+	}
+
+	fn menu_inner(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &State,
+		channel: &Channel,
+		view: ShortcutView<'_>,
+	) {
 		design::menu_ui(ui);
 		crate::extensions_ui::context_menu_items(
 			ui,

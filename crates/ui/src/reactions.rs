@@ -230,28 +230,29 @@ pub fn show(
 				// The tweak turns right-click into a menu that keeps the reactor list one
 				// choice away.
 				egui::Popup::context_menu(&response).show(|ui| {
-					crate::design::menu_ui(ui);
-					if ui
-						.add(crate::design::menu_btn(
-							ui,
-							&crate::i18n::translate("timeline-message-actions-view-reactions"),
-						))
-						.clicked()
-					{
-						action = Some(Action::Inspect(reaction.emoji.clone(), true));
-						ui.close();
-					}
-					if let Some(markup) = crate::emoji::reaction_markup(&reaction.emoji)
-						&& ui
+					crate::design::menu_scroll(ui, |ui| {
+						if ui
 							.add(crate::design::menu_btn(
 								ui,
-								&crate::i18n::translate("emoji-copy-markup"),
+								&crate::i18n::translate("timeline-message-actions-view-reactions"),
 							))
 							.clicked()
-					{
-						ui.ctx().copy_text(markup);
-						ui.close();
-					}
+						{
+							action = Some(Action::Inspect(reaction.emoji.clone(), true));
+							ui.close();
+						}
+						if let Some(markup) = crate::emoji::reaction_markup(&reaction.emoji)
+							&& ui
+								.add(crate::design::menu_btn(
+									ui,
+									&crate::i18n::translate("emoji-copy-markup"),
+								))
+								.clicked()
+						{
+							ui.ctx().copy_text(markup);
+							ui.close();
+						}
+					});
 				});
 			} else if secondary_clicked {
 				action = Some(Action::Inspect(reaction.emoji.clone(), true));

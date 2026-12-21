@@ -343,8 +343,9 @@ impl MessagingUi {
 		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
 		let response = response.on_hover_text(&label);
 		response.context_menu(|ui| {
-			design::menu_ui(ui);
-			self.server_menu.all_read_item(ui, state);
+			design::menu_scroll(ui, |ui| {
+				self.server_menu.all_read_item(ui, state);
+			});
 		});
 		if response.clicked() {
 			self.open_home(state, commands);
@@ -431,8 +432,9 @@ impl MessagingUi {
 				});
 				design::rail_name(&response, &label);
 				response.context_menu(|ui| {
-					design::menu_ui(ui);
-					self.server_menu.all_read_item(ui, state);
+					design::menu_scroll(ui, |ui| {
+						self.server_menu.all_read_item(ui, state);
+					});
 				});
 				if response.clicked() {
 					self.open_home(state, commands);
