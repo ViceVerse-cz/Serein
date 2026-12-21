@@ -7368,7 +7368,7 @@ impl eframe::App for Desktop {
 			self.clipboard = None;
 		}
 		if !can_attach {
-			self.uploads.cancel();
+			self.uploads.attach_denied();
 		}
 		let state = &self.state;
 		self.uploads.follow_conversation(
@@ -7478,7 +7478,18 @@ impl eframe::App for Desktop {
 		if let Some(result) = self.uploads.take_public_result() {
 			self.messaging.external_upload.complete(result);
 		}
-		self.messaging.upload_busy = self.uploads.busy() || self.clipboard.is_some();
+		// An upload only holds the composer of the channel it was sent from; another
+		// channel stays usable, and an attachment send there is refused by `take_source`.
+		let sent_elsewhere = self
+			.uploads
+			.sent_from_elsewhere(self.state.generation, self.state.selected);
+		let uploads_busy = if sent_elsewhere {
+			self.uploads.busy_apart_from_transfer()
+		} else {
+			self.uploads.busy()
+		};
+		self.messaging.upload_busy = uploads_busy || self.clipboard.is_some();
+		self.messaging.upload_sent_elsewhere = sent_elsewhere;
 		self.messaging.attach_busy = !self.uploads.accepting();
 		self.messaging.attachment_loading = self.uploads.loading();
 		if let Some(notice) = self.uploads.take_notice() {
@@ -7807,7 +7818,7 @@ impl eframe::App for Desktop {
 			if !self.state.selected.is_some_and(|channel| {
 				self.state.can_attach(channel) || self.state.can_attach_post(channel)
 			}) {
-				self.uploads.cancel();
+				self.uploads.attach_denied();
 			}
 			if let Some(index) = self.messaging.host_attachment_requested.take()
 				&& let Some(channel) = self.state.selected
@@ -7873,7 +7884,15 @@ impl eframe::App for Desktop {
 				}
 			}
 			if std::mem::take(&mut self.messaging.remove_attachment_requested) {
-				self.uploads.remove();
+				// Discarding a draft drops its files; a send from another channel keeps running.
+				// Checked again here, as this frame's UI pass may have changed the channel.
+				self.uploads.drop_staged();
+				if !self
+					.uploads
+					.sent_from_elsewhere(self.state.generation, self.state.selected)
+				{
+					self.uploads.cancel_transfer();
+				}
 				self.messaging.attachment = None;
 				self.messaging.attachment_files.clear();
 				self.messaging.attachment_previews.clear();

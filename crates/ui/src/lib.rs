@@ -614,6 +614,8 @@ pub struct MessagingUi {
 	pub remove_attachment_requested: bool,
 	pub cancel_upload_requested: bool,
 	pub upload_busy: bool,
+	/// A message upload from another channel is still running; it owns the pending-upload entry.
+	pub upload_sent_elsewhere: bool,
 	/// New attachments cannot be selected right now. Loading files and an upload in flight
 	/// do not set this: further files join the composer and sending waits instead.
 	pub attach_busy: bool,
@@ -1394,6 +1396,10 @@ impl MessagingUi {
 	}
 	/// Moves staged files and thumbnails into the optimistic row for `command`.
 	pub fn stage_pending_upload(&mut self, ctx: &egui::Context, command: &Command) {
+		// The desktop refuses this send while that upload runs; keep its progress and cancel.
+		if self.upload_sent_elsewhere {
+			return;
+		}
 		let files = self.selected_files();
 		if let Command::Send { nonce, .. } = command
 			&& !files.is_empty()
