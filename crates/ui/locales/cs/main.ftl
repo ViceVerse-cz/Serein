@@ -5632,3 +5632,71 @@ guild-tag-error-capacity = Požadavek nebo odpověď s informacemi o serveru př
 guild-tag-error-forbidden = Přístup odepřen.
 guild-tag-error-rate-limited = Překročen limit požadavků. Chvíli počkejte a zkuste to znovu.
 guild-tag-error-network = Připojení se nezdařilo.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = Importovat motiv CSS
+# Context: subtitle
+css-import-subtitle = Převede proměnné barev motivu CSS komunity na motiv Serein. Pravidla rozložení, obrázky na pozadí a písma se nepoužijí.
+# Context: menu
+css-import-menu = Importovat motiv CSS…
+# Context: choose file
+css-import-choose-file = Vybrat soubor .css…
+# Context: paste label
+css-import-paste-label = Vložit text CSS
+# Context: paste hint
+css-import-paste-hint = Vložte sem CSS
+# Context: preview
+css-import-preview = Náhled
+# Context: url label
+css-import-url-label = Nebo načíst z adresy HTTPS URL
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = Načíst
+# Context: how it works
+css-import-how-it-works = Převádějí se pouze proměnné barev z :root, .theme-dark a .theme-light. Nic v souboru se nespouští a nenačítá se nic kromě adresy URL, kterou zadáte.
+# Context: applied dark
+css-import-applied-dark = Použité tmavé barvy: { $names }
+# Context: applied light
+css-import-applied-light = Použité světlé barvy: { $names }
+# Context: ignored count
+css-import-ignored-count = Ignorované deklarace: { $count }
+# Context: ignored names
+css-import-ignored-names = Ignorováno: { $names }
+# Context: ignored rules
+css-import-ignored-rules = Ignorovaná pravidla: { $count }
+# Context: imports dropped
+css-import-imports-dropped = Zahozené příkazy @import: { $count } (nic se nenačetlo)
+# Context: urls dropped
+css-import-urls-dropped = Zahozené odkazy url(): { $count } (nic se nenačetlo)
+# Context: fonts not applied
+css-import-fonts-not-applied = Motivy nepoužívají písma: { $names }
+# Context: license label
+css-import-license-label = Licence
+# Context: version label
+css-import-version-label = Verze
+# Context: missing details
+css-import-missing-details = Přidejte název motivu, tvůrce, licenci a verzi pro import tohoto motivu.
+# Context: import action
+css-import-import-action = Importovat motiv
+# Context: success
+css-import-success = Motiv CSS byl importován.
+# Context: error too large
+css-import-error-too-large = Toto CSS přesahuje 256 KiB nebo má příliš mnoho deklarací.
+# Context: error malformed
+css-import-error-malformed = Toto CSS se nepodařilo přečíst. Komentář, řetězec nebo blok může být neuzavřený.
+# Context: error no colors
+css-import-error-no-colors = Nebyly nalezeny žádné podporované barvy. Serein čte proměnné barev, jako je --background-primary, z :root.
+# Context: error invalid url
+css-import-error-invalid-url = Zadejte adresu HTTPS URL bez přihlašovacích údajů a bez vlastního portu.
+# Context: error empty
+css-import-error-empty = Nejprve vyberte soubor, vložte CSS nebo zadejte adresu URL.
+# Context: error invalid package
+css-import-error-invalid-package = Tento motiv se nepodařilo uložit. Zkontrolujte název, tvůrce, licenci a verzi.
+# Context: left at default
+css-import-left-default = Ponecháno výchozí: { $names }
+# Context: error file
+css-import-error-file = Tento soubor CSS se nepodařilo přečíst. Vyberte soubor .css v kódování UTF-8 do 256 KiB.
+# Context: error download
+css-import-error-download = Tento motiv CSS se nepodařilo stáhnout. Zkontrolujte adresu URL a zkuste to znovu.

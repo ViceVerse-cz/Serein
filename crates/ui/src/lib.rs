@@ -38,6 +38,7 @@ mod composer_text;
 mod recovery_demo;
 #[cfg(all(debug_assertions, feature = "demo"))]
 pub use recovery_demo::check as debug_resume_send_check;
+mod css_import;
 pub mod design;
 mod embeds;
 mod extension_account_actions;

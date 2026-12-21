@@ -5619,3 +5619,71 @@ guild-tag-error-capacity = 서버 정보 요청 또는 응답이 안전 용량�
 guild-tag-error-forbidden = 권한이 거부되었습니다.
 guild-tag-error-rate-limited = 요청 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.
 guild-tag-error-network = 연결에 실패했습니다.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = CSS 테마 가져오기
+# Context: subtitle
+css-import-subtitle = 커뮤니티 CSS 테마의 색상 변수를 Serein 테마로 변환합니다. 레이아웃 규칙, 배경 이미지, 글꼴은 적용되지 않습니다.
+# Context: menu
+css-import-menu = CSS 테마 가져오기…
+# Context: choose file
+css-import-choose-file = .css 파일 선택…
+# Context: paste label
+css-import-paste-label = CSS 텍스트 붙여넣기
+# Context: paste hint
+css-import-paste-hint = 여기에 CSS 붙여넣기
+# Context: preview
+css-import-preview = 미리 보기
+# Context: url label
+css-import-url-label = 또는 HTTPS URL에서 가져오기
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = 가져오기
+# Context: how it works
+css-import-how-it-works = :root, .theme-dark, .theme-light의 색상 변수만 변환됩니다. 파일 내용이 실행되지 않으며, 입력한 URL 외에는 아무것도 가져오지 않습니다.
+# Context: applied dark
+css-import-applied-dark = 적용된 어두운 색상: { $names }
+# Context: applied light
+css-import-applied-light = 적용된 밝은 색상: { $names }
+# Context: ignored count
+css-import-ignored-count = 무시된 선언: { $count }
+# Context: ignored names
+css-import-ignored-names = 무시됨: { $names }
+# Context: ignored rules
+css-import-ignored-rules = 무시된 규칙: { $count }
+# Context: imports dropped
+css-import-imports-dropped = 버려진 @import 문: { $count } (아무것도 가져오지 않음)
+# Context: urls dropped
+css-import-urls-dropped = 버려진 url() 참조: { $count } (아무것도 가져오지 않음)
+# Context: fonts not applied
+css-import-fonts-not-applied = 테마는 글꼴을 적용하지 않습니다: { $names }
+# Context: license label
+css-import-license-label = 라이선스
+# Context: version label
+css-import-version-label = 버전
+# Context: missing details
+css-import-missing-details = 이 테마를 가져오려면 테마 이름, 만든 사람, 라이선스, 버전을 추가하세요.
+# Context: import action
+css-import-import-action = 테마 가져오기
+# Context: success
+css-import-success = CSS 테마를 가져왔습니다.
+# Context: error too large
+css-import-error-too-large = 이 CSS는 256 KiB를 초과하거나 선언이 너무 많습니다.
+# Context: error malformed
+css-import-error-malformed = 이 CSS를 읽을 수 없습니다. 주석, 문자열 또는 블록이 닫히지 않았을 수 있습니다.
+# Context: error no colors
+css-import-error-no-colors = 지원되는 색상을 찾을 수 없습니다. Serein은 :root에서 --background-primary 같은 색상 변수를 읽습니다.
+# Context: error invalid url
+css-import-error-invalid-url = 자격 증명이 없고 사용자 지정 포트가 없는 HTTPS URL을 입력하세요.
+# Context: error empty
+css-import-error-empty = 먼저 파일을 선택하거나 CSS를 붙여넣거나 URL을 입력하세요.
+# Context: error invalid package
+css-import-error-invalid-package = 이 테마를 저장할 수 없습니다. 이름, 만든 사람, 라이선스, 버전을 확인하세요.
+# Context: left at default
+css-import-left-default = 기본값 유지: { $names }
+# Context: error file
+css-import-error-file = 이 CSS 파일을 읽을 수 없습니다. 256 KiB 이하의 UTF-8 .css 파일을 선택하세요.
+# Context: error download
+css-import-error-download = 이 CSS 테마를 다운로드할 수 없습니다. URL을 확인하고 다시 시도하세요.

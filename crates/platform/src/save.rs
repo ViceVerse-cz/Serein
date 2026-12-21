@@ -63,6 +63,22 @@ pub fn theme_cover_source(
 	}
 }
 
+/// Explicit local CSS theme import; the caller parses the text and never runs it.
+pub fn theme_css_source(
+	parent: Arc<winit::window::Window>,
+) -> impl std::future::Future<Output = Option<PathBuf>> + Send + 'static {
+	let dialog = rfd::AsyncFileDialog::new()
+		.set_parent(parent.as_ref())
+		.set_title("Choose CSS theme")
+		.add_filter("CSS themes", &["css"])
+		.pick_file();
+	async move {
+		let file = dialog.await?;
+		drop(parent);
+		Some(file.path().to_owned())
+	}
+}
+
 pub fn theme_destination(
 	parent: Arc<winit::window::Window>,
 	filename: &str,

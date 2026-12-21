@@ -5604,3 +5604,71 @@ guild-tag-error-capacity = Anfrage oder Antwort zu den Serverinformationen hat d
 guild-tag-error-forbidden = Zugriff verweigert.
 guild-tag-error-rate-limited = Ratenlimit erreicht. Warte einen Moment und versuche es erneut.
 guild-tag-error-network = Verbindung fehlgeschlagen.
+
+## crates/ui/src/css_import.rs
+# Context: title
+css-import-title = CSS-Theme importieren
+# Context: subtitle
+css-import-subtitle = Farbvariablen eines Community-CSS-Themes in ein Serein-Theme umwandeln. Layoutregeln, Hintergrundbilder und Schriftarten werden nicht angewendet.
+# Context: menu
+css-import-menu = CSS-Theme importieren…
+# Context: choose file
+css-import-choose-file = .css-Datei auswählen…
+# Context: paste label
+css-import-paste-label = CSS-Text einfügen
+# Context: paste hint
+css-import-paste-hint = CSS hier einfügen
+# Context: preview
+css-import-preview = Vorschau
+# Context: url label
+css-import-url-label = Oder von einer HTTPS-URL abrufen
+# Context: url hint
+css-import-url-hint = https://…
+# Context: fetch
+css-import-fetch = Abrufen
+# Context: how it works
+css-import-how-it-works = Nur Farbvariablen aus :root, .theme-dark und .theme-light werden umgewandelt. Nichts in der Datei wird ausgeführt, und abgerufen wird nur die von dir eingegebene URL.
+# Context: applied dark
+css-import-applied-dark = Dunkle Farben angewendet: { $names }
+# Context: applied light
+css-import-applied-light = Helle Farben angewendet: { $names }
+# Context: ignored count
+css-import-ignored-count = Ignorierte Deklarationen: { $count }
+# Context: ignored names
+css-import-ignored-names = Ignoriert: { $names }
+# Context: ignored rules
+css-import-ignored-rules = Ignorierte Regeln: { $count }
+# Context: imports dropped
+css-import-imports-dropped = @import-Anweisungen verworfen: { $count } (es wurde nichts abgerufen)
+# Context: urls dropped
+css-import-urls-dropped = url()-Verweise verworfen: { $count } (es wurde nichts abgerufen)
+# Context: fonts not applied
+css-import-fonts-not-applied = Schriftarten werden von Themes nicht angewendet: { $names }
+# Context: license label
+css-import-license-label = Lizenz
+# Context: version label
+css-import-version-label = Version
+# Context: missing details
+css-import-missing-details = Gib einen Theme-Namen, Ersteller, Lizenz und Version an, um dieses Theme zu importieren.
+# Context: import action
+css-import-import-action = Theme importieren
+# Context: success
+css-import-success = CSS-Theme importiert.
+# Context: error too large
+css-import-error-too-large = Dieses CSS ist größer als 256 KiB oder enthält zu viele Deklarationen.
+# Context: error malformed
+css-import-error-malformed = Dieses CSS konnte nicht gelesen werden. Möglicherweise gibt es einen nicht abgeschlossenen Kommentar, eine Zeichenfolge oder einen Block.
+# Context: error no colors
+css-import-error-no-colors = Es wurden keine unterstützten Farben gefunden. Serein liest Farbvariablen wie --background-primary aus :root.
+# Context: error invalid url
+css-import-error-invalid-url = Gib eine HTTPS-URL ohne Zugangsdaten und ohne benutzerdefinierten Port ein.
+# Context: error empty
+css-import-error-empty = Wähle zuerst eine Datei aus, füge CSS ein oder gib eine URL ein.
+# Context: error invalid package
+css-import-error-invalid-package = Dieses Theme konnte nicht gespeichert werden. Prüfe Name, Ersteller, Lizenz und Version.
+# Context: left at default
+css-import-left-default = Auf Standard belassen: { $names }
+# Context: error file
+css-import-error-file = Diese CSS-Datei konnte nicht gelesen werden. Wähle eine UTF-8-.css-Datei bis 256 KiB.
+# Context: error download
+css-import-error-download = Dieses CSS-Theme konnte nicht heruntergeladen werden. Prüfe die URL und versuche es erneut.

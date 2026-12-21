@@ -2428,6 +2428,11 @@ impl Desktop {
 			messaging.preview_theme_maker(&tab);
 		}
 		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-css-import") {
+			// `--demo-css-import` opens the import dialog on synthetic CSS.
+			messaging.preview_css_import();
+		}
+		#[cfg(feature = "demo")]
 		if demo
 			&& std::env::args().any(|arg| arg == "--demo-threads")
 			&& let Some(selected) = state.selected
