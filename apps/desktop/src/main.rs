@@ -7368,7 +7368,7 @@ impl eframe::App for Desktop {
 			self.clipboard = None;
 		}
 		if !can_attach {
-			self.uploads.cancel_picks();
+			self.uploads.attach_denied();
 		}
 		let state = &self.state;
 		self.uploads.follow_conversation(
@@ -7818,7 +7818,7 @@ impl eframe::App for Desktop {
 			if !self.state.selected.is_some_and(|channel| {
 				self.state.can_attach(channel) || self.state.can_attach_post(channel)
 			}) {
-				self.uploads.cancel_picks();
+				self.uploads.attach_denied();
 			}
 			if let Some(index) = self.messaging.host_attachment_requested.take()
 				&& let Some(channel) = self.state.selected

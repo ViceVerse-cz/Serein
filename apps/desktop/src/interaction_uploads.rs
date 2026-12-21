@@ -208,18 +208,18 @@ impl Desktop {
 					id.split(':').next().and_then(|p| p.parse::<u64>().ok()) == Some(key)
 				}) && !uploads.busy()
 			});
-		if tracker.is_none_or(|(_, uploads)| uploads.begin_upload(receive, cancel.clone()).is_err())
-		{
+		// The nonce goes to the tracker that took this upload. An earlier form's tracker may
+		// still be finishing, and stamping that one would leave this upload uncancellable.
+		let started = tracker.is_some_and(|(_, uploads)| {
+			let started = uploads.begin_upload(receive, cancel.clone()).is_ok();
+			if started {
+				uploads.sends(&nonce);
+			}
+			started
+		});
+		if !started {
 			self.state.command_rejected(command);
 			return;
-		}
-		if let Some((_, uploads)) = self
-			.interaction_files
-			.slash_fields
-			.iter_mut()
-			.find(|(_, uploads)| uploads.uploading_now())
-		{
-			uploads.sends(&nonce);
 		}
 		// Tracking owns the submitted form now; release its remaining staged fields.
 		if let Some(key) = command_key {

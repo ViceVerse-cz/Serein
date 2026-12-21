@@ -1306,6 +1306,19 @@ impl Uploads {
 		self.cancel_picks();
 		self.cancel_transfer();
 	}
+	/// The open channel no longer allows attachments. File picks stop, and so does a forum post
+	/// upload, as before. A message upload keeps going: Discord refuses it if the permission is
+	/// really gone, and the row fails.
+	pub fn attach_denied(&mut self) {
+		self.cancel_picks();
+		if self
+			.uploading
+			.as_ref()
+			.is_some_and(|uploading| uploading.nonce.is_none())
+		{
+			self.cancel_transfer();
+		}
+	}
 	/// Cancels public uploads, image drafts and file picks in progress, never the message upload.
 	pub fn cancel_picks(&mut self) {
 		self.cancel_public();
@@ -1904,6 +1917,20 @@ mod tests {
 		uploads.follow_conversation(1, Some(b), true, |_| true);
 		assert!(*cancelled.borrow());
 		assert!(uploads.sent_from_elsewhere(1, Some(b)));
+
+		// Losing attach permission in the open forum stops its post, but not a message upload.
+		let mut uploads = Uploads::default();
+		stage(&mut uploads, 1, a, 3);
+		assert!(uploads.take_source(1, a).is_some());
+		let (_progress, receive) = watch::channel(Status::Uploading { sent: 1, total: 3 });
+		let (cancel, cancelled) = watch::channel(false);
+		assert!(uploads.begin_upload(receive, cancel).is_ok());
+		uploads.attach_denied();
+		assert!(*cancelled.borrow());
+		let mut uploads = Uploads::default();
+		let (_progress, cancelled) = start_upload(&mut uploads, a);
+		uploads.attach_denied();
+		assert!(!*cancelled.borrow());
 	}
 
 	#[test]
