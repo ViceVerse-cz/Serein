@@ -564,7 +564,6 @@ impl Picker {
 				if ui
 					.add(
 						egui::TextEdit::singleline(&mut self.query)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(crate::i18n::translate(
 								"emoji-picker-unicode-button-with-search-emoji",
 							))
@@ -1483,7 +1482,6 @@ impl Picker {
 													.char_limit(64)
 													.frame(egui::Frame::NONE)
 													.min_size(egui::vec2(0.0, 30.0))
-													.align(egui::Align2::LEFT_CENTER)
 													.hint_text(crate::i18n::translate_if_key(hint))
 													.desired_width(ui.available_width()),
 											);

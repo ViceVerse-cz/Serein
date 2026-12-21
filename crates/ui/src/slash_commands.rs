@@ -1770,7 +1770,6 @@ impl UserPicker {
 				let text_color = design::palette(ui).text_strong;
 				let edit = egui::TextEdit::singleline(value)
 					.id(id)
-					.align(egui::Align2::LEFT_CENTER)
 					.frame(egui::Frame::NONE)
 					.event_filter(user_picker_filter(was_open))
 					.return_key(None);
@@ -2154,7 +2153,6 @@ fn argument(
 		ui.horizontal(|ui| {
 			let response = ui.add(
 				egui::TextEdit::singleline(value)
-					.align(egui::Align2::LEFT_CENTER)
 					.id(id)
 					.frame(egui::Frame::NONE)
 					.hint_text(crate::i18n::translate(
@@ -2247,7 +2245,6 @@ fn argument(
 	} else {
 		ui.add(
 			egui::TextEdit::singleline(value)
-				.align(egui::Align2::LEFT_CENTER)
 				.id(id)
 				.frame(egui::Frame::NONE)
 				.font(egui::FontId::proportional(14.0))

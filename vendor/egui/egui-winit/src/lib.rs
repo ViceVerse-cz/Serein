@@ -2324,9 +2324,11 @@ fn to_winit_ime_purpose(purpose: egui::IMEPurpose) -> winit::window::ImePurpose 
     }
 }
 
-/// Build and intitlaize a window.
+/// Build and initialize a window.
 ///
-/// Wrapper around `create_winit_window_builder` and `apply_viewport_builder_to_window`.
+/// This creates [`winit::window::WindowAttributes`] from the [`ViewportBuilder`],
+/// creates the window, and applies the remaining viewport settings with
+/// [`apply_viewport_builder_to_window`].
 ///
 /// # Errors
 /// Possible causes of error include denied permission, incompatible system, and lack of memory.
@@ -2635,7 +2637,8 @@ fn to_winit_icon(icon: &egui::IconData) -> Option<winit::window::Icon> {
     }
 }
 
-/// Applies what `create_winit_window_builder` couldn't
+/// Applies the viewport settings that could not be included in the initial
+/// [`winit::window::WindowAttributes`].
 pub fn apply_viewport_builder_to_window(
     egui_ctx: &egui::Context,
     window: &Window,
@@ -2648,7 +2651,7 @@ pub fn apply_viewport_builder_to_window(
     }
 
     {
-        // In `create_winit_window_builder` we didn't know
+        // Before creating the window we didn't know
         // on what monitor the window would appear, so we didn't know
         // how to translate egui ui point to native physical pixels.
         // Now we do know:

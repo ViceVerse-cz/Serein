@@ -2985,6 +2985,17 @@ pub fn page_header(
 	ui.add_space(20.0);
 }
 
+/// `egui::Grid` cell margin that leaves `x` and `y` between neighboring cells and none around the
+/// grid. egui's own `spacing` puts half of it on every side of each cell, which insets the grid.
+pub fn grid_gaps(x: i8, y: i8) -> egui::Margin {
+	egui::Margin {
+		left: 0,
+		right: x,
+		top: 0,
+		bottom: y,
+	}
+}
+
 /// Title of a settings group, with an optional supporting line under it.
 pub fn section(ui: &mut egui::Ui, title: &str, help: Option<&str>) {
 	let title = crate::i18n::translate_if_key(title);

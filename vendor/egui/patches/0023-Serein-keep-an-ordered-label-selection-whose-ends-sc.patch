@@ -11,7 +11,7 @@ Upstream pairs the two ends of a label selection by the order labels are shown i
  2 files changed, 635 insertions(+), 34 deletions(-)
 
 diff --git a/crates/egui/src/text_selection/label_text_selection.rs b/crates/egui/src/text_selection/label_text_selection.rs
-index 2934b1599..131324c02 100644
+index 2934b1599..a20796690 100644
 --- a/crates/egui/src/text_selection/label_text_selection.rs
 +++ b/crates/egui/src/text_selection/label_text_selection.rs
 @@ -1,10 +1,11 @@
@@ -826,7 +826,7 @@ index 2934b1599..131324c02 100644
 +                let rows = Rect::from_x_y_ranges(x, start.top()..=end.bottom());
 +                self.shown_rect |= (global_from_galley * rows).intersect(ui.clip_rect());
 +            }
-
+ 
              if got_copy_event(ui.ctx()) || self.report_selection {
                  self.copy_text(galley_rect, galley, &cursor_range);
 @@ -745,8 +1279,13 @@ impl ViewportLabelSelectionState {

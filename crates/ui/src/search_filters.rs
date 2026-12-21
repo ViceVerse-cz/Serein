@@ -707,14 +707,9 @@ fn user_picker(
 			&crate::i18n::translate("search-filters-user-picker-choose-a-user"),
 		))
 		.show_ui(ui, |ui| {
-			ui.add(
-				egui::TextEdit::singleline(needle)
-					.align(egui::Align2::LEFT_CENTER)
-					.char_limit(64)
-					.hint_text(crate::i18n::translate(
-						"search-filters-user-picker-search-users",
-					)),
-			);
+			ui.add(egui::TextEdit::singleline(needle).char_limit(64).hint_text(
+				crate::i18n::translate("search-filters-user-picker-search-users"),
+			));
 			let typed = needle.to_lowercase();
 			let matching = matching_users(users, &typed);
 			for user in matching.iter().take(100) {
@@ -750,14 +745,9 @@ fn channel_picker(
 			&crate::i18n::translate("search-filters-channel-picker-choose-a-channel"),
 		))
 		.show_ui(ui, |ui| {
-			ui.add(
-				egui::TextEdit::singleline(needle)
-					.align(egui::Align2::LEFT_CENTER)
-					.char_limit(64)
-					.hint_text(crate::i18n::translate(
-						"search-filters-channel-picker-search-channels",
-					)),
-			);
+			ui.add(egui::TextEdit::singleline(needle).char_limit(64).hint_text(
+				crate::i18n::translate("search-filters-channel-picker-search-channels"),
+			));
 			let needle = needle.to_lowercase();
 			let mut count = 0;
 			egui::ScrollArea::vertical()

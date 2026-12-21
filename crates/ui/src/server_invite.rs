@@ -160,7 +160,6 @@ impl InviteDialog {
 							))
 							.char_limit(100)
 							.font(egui::FontId::proportional(15.0))
-							.align(egui::Align2::LEFT_CENTER)
 							.desired_width(ui.available_width())
 							.frame(egui::Frame::NONE),
 					);

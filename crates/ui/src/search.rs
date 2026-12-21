@@ -277,7 +277,6 @@ impl SearchUi {
 					hint_job.wrap = egui::text::TextWrapping::truncate_at_width(hint_max_width);
 					let hint = egui::WidgetText::from(ui.painter().layout_job(hint_job));
 					let output = egui::TextEdit::singleline(&mut self.query)
-						.align(egui::Align2::LEFT_CENTER)
 						.id_salt("conversation-search-query")
 						.char_limit(256)
 						.frame(egui::Frame::NONE)
@@ -1583,7 +1582,6 @@ impl SearchUi {
 				let input = ui
 					.add(
 						egui::TextEdit::singleline(&mut self.page_input)
-							.align(egui::Align2::LEFT_CENTER)
 							.id_salt("search-page-number")
 							.desired_width(40.0)
 							.char_limit(3),

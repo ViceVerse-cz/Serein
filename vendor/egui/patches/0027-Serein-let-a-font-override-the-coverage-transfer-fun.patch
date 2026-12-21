@@ -30,7 +30,7 @@ index 99aec5cf5..51ebee4b6 100644
  
              ui.label("Scale");
 diff --git a/crates/epaint/src/text/font_face.rs b/crates/epaint/src/text/font_face.rs
-index 0d17cb36a..4657edbce 100644
+index fe4daf34f..0e06607b1 100644
 --- a/crates/epaint/src/text/font_face.rs
 +++ b/crates/epaint/src/text/font_face.rs
 @@ -10,7 +10,7 @@ use skrifa::{GlyphId, MetadataProvider as _};
@@ -42,7 +42,7 @@ index 0d17cb36a..4657edbce 100644
      text::{
          FontTweak, GlyphBitmap, VariationCoords,
          font_data::Blob,
-@@ -343,6 +343,7 @@ pub struct FontFace {
+@@ -400,6 +400,7 @@ pub struct FontFace {
      font: FontCell,
      tweak: FontTweak,
      subpixel_binning: bool,
@@ -50,7 +50,7 @@ index 0d17cb36a..4657edbce 100644
  
      /// The font as seen by `harfrust`, which caches its parsed GSUB/GPOS tables.
      shaper_font: harfrust::Font,
-@@ -426,29 +427,37 @@ impl FontFace {
+@@ -471,29 +472,37 @@ impl FontFace {
          })?;
  
          let subpixel_binning = tweak.subpixel_binning.unwrap_or(options.subpixel_binning);
@@ -89,8 +89,8 @@ index 0d17cb36a..4657edbce 100644
 +            .unwrap_or(options.color_transfer_function);
          let hinting_enabled = tweak.hinting.unwrap_or(options.font_hinting);
          font.with_dependent_mut(|_, font_data| {
-             font_data.hinting_instance = hinting_enabled
-@@ -657,6 +666,12 @@ impl FontFace {
+             font_data.hinting = Hinting::new(hinting_enabled, &font_data.outline_glyphs);
+@@ -692,6 +701,12 @@ impl FontFace {
          self.subpixel_binning
      }
  

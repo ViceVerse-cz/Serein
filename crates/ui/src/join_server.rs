@@ -19,7 +19,6 @@ fn invite_input(ui: &mut egui::Ui, text: &mut String, focus: bool) -> egui::Resp
 		egui::TextEdit::singleline(text)
 			.hint_text("https://discord.gg/hTKzmak")
 			.font(egui::FontId::proportional(16.0))
-			.align(egui::Align2::LEFT_CENTER)
 			.frame(
 				egui::Frame::new()
 					.fill(colors.base)
@@ -456,7 +455,6 @@ impl JoinDialog {
 			let input = design::input(
 				ui,
 				egui::TextEdit::singleline(&mut self.name)
-					.align(egui::Align2::LEFT_CENTER)
 					.char_limit(100)
 					.hint_text(crate::i18n::translate("join-server-customize-my-server")),
 			)
