@@ -7563,7 +7563,7 @@ impl eframe::App for Desktop {
 		if close_requested {
 			self.downloads.cancel();
 		}
-		if close_requested && !self.tray_window.system_close() && self.downloads.is_active() {
+		if close_requested && self.downloads.is_active() {
 			self.download_close_pending = true;
 			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
 		}

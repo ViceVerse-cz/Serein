@@ -14,9 +14,11 @@
 //! Wayland surface, so a window hidden to the tray still exists there. Knowing the session is
 //! ending lets that close exit instead of hiding again.
 
+#[cfg(any(target_os = "linux", test))]
+use std::sync::atomic::AtomicU64;
 use std::sync::{
 	Arc,
-	atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
+	atomic::{AtomicBool, AtomicU8, Ordering},
 };
 
 const RUNNING: u8 = 1;
@@ -47,6 +49,7 @@ struct Shared {
 	kde_probe: AtomicU8,
 	/// Incremented on every `org.kde.Shutdown` ownership transition so a stale reply cannot
 	/// authorize `system_close` after the shutdown owner has gone away.
+	#[cfg(any(target_os = "linux", test))]
 	kde_epoch: AtomicU64,
 }
 
@@ -58,6 +61,7 @@ impl Default for Shared {
 			kde_shutdown_owner: AtomicBool::new(false),
 			kde_ending: AtomicBool::new(false),
 			kde_probe: AtomicU8::new(PROBE_IDLE),
+			#[cfg(any(target_os = "linux", test))]
 			kde_epoch: AtomicU64::new(0),
 		}
 	}
@@ -79,15 +83,19 @@ impl Shared {
 			|| self.logind_ending.load(Ordering::Acquire)
 	}
 
-	/// Checks whether a window close should wait for `ksmserver.isShuttingDown()`. Returns `true`
-	/// only while `org.kde.Shutdown` currently owns its D-Bus name, so ordinary close clicks
+	/// Checks whether a window close is already ending or should wait for
+	/// `ksmserver.isShuttingDown()`. Returns [`CloseCheck::Pending`] only while
+	/// `org.kde.Shutdown` currently owns its D-Bus name, so ordinary close clicks
 	/// never block or touch D-Bus.
-	fn request_kde_close_check(&self) -> bool {
-		if self.ending() || !self.kde_shutdown_owner.load(Ordering::Acquire) {
-			return false;
+	fn request_kde_close_check(&self) -> CloseCheck {
+		if self.ending() {
+			return CloseCheck::Ending;
+		}
+		if !self.kde_shutdown_owner.load(Ordering::Acquire) {
+			return CloseCheck::NotEnding;
 		}
 		self.kde_probe.store(PROBE_PENDING, Ordering::Release);
-		true
+		CloseCheck::Pending
 	}
 
 	#[cfg(any(target_os = "linux", test))]
@@ -216,15 +224,15 @@ impl Monitor {
 	}
 
 	/// Starts an async `ksmserver.isShuttingDown()` check when `org.kde.Shutdown` is active.
-	/// Returns `true` if the caller should defer hiding to the tray until [`Self::take_close_check`]
-	/// completes.
-	pub fn request_close_check(&self) -> bool {
-		if !self.shared.request_kde_close_check() {
-			return false;
-		}
+	/// Distinguishes [`CloseCheck::Ending`] from [`CloseCheck::NotEnding`] so a transition to
+	/// ending between an earlier [`Self::ending`] snapshot and this call cannot park the window.
+	pub fn request_close_check(&self) -> CloseCheck {
+		let result = self.shared.request_kde_close_check();
 		#[cfg(target_os = "linux")]
-		self.kde_notify.notify_one();
-		true
+		if result == CloseCheck::Pending {
+			self.kde_notify.notify_one();
+		}
+		result
 	}
 
 	/// Polls and consumes a completed check started by [`Self::request_close_check`].
@@ -481,12 +489,12 @@ mod tests {
 	#[test]
 	fn kde_close_check_only_defers_while_shutdown_service_is_present() {
 		let shared = Shared::default();
-		assert!(!shared.request_kde_close_check());
+		assert_eq!(shared.request_kde_close_check(), CloseCheck::NotEnding);
 		assert_eq!(shared.take_close_check(), CloseCheck::NotEnding);
 
 		shared.set_kde_shutdown_owner(true);
 		let epoch = shared.kde_epoch();
-		assert!(shared.request_kde_close_check());
+		assert_eq!(shared.request_kde_close_check(), CloseCheck::Pending);
 		assert_eq!(shared.take_close_check(), CloseCheck::Pending);
 
 		shared.finish_kde_probe(epoch, true);
@@ -496,11 +504,12 @@ mod tests {
 			"KDE Checkpoint state must not quit without a close request"
 		);
 		assert_eq!(shared.take_close_check(), CloseCheck::Ending);
+		assert_eq!(shared.request_kde_close_check(), CloseCheck::Ending);
 
 		// Dropping org.kde.Shutdown clears both ownership and ending state.
 		shared.set_kde_shutdown_owner(false);
 		assert!(!shared.ending());
-		assert!(!shared.request_kde_close_check());
+		assert_eq!(shared.request_kde_close_check(), CloseCheck::NotEnding);
 	}
 
 	#[test]
@@ -508,7 +517,7 @@ mod tests {
 		let shared = Shared::default();
 		shared.set_kde_shutdown_owner(true);
 		let stale_epoch = shared.kde_epoch();
-		assert!(shared.request_kde_close_check());
+		assert_eq!(shared.request_kde_close_check(), CloseCheck::Pending);
 		assert_eq!(shared.take_close_check(), CloseCheck::Pending);
 
 		assert!(shared.set_kde_shutdown_owner(false));
@@ -525,7 +534,7 @@ mod tests {
 		let shared = Shared::default();
 		shared.set_kde_shutdown_owner(true);
 		let epoch = shared.kde_epoch();
-		assert!(shared.request_kde_close_check());
+		assert_eq!(shared.request_kde_close_check(), CloseCheck::Pending);
 		shared.finish_kde_probe(epoch, false);
 		assert!(!shared.ending());
 		assert_eq!(shared.take_close_check(), CloseCheck::NotEnding);

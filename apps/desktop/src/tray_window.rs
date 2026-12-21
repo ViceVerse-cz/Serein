@@ -287,16 +287,25 @@ impl State {
 			return;
 		}
 		if tray_available && can_park && !self.exiting && !unseen && !ending {
-			if self
+			match self
 				.session
 				.as_ref()
-				.is_some_and(platform::session::Monitor::request_close_check)
+				.map(platform::session::Monitor::request_close_check)
 			{
-				self.close_check_pending = true;
-				cancel_close_event(ctx);
-				return;
+				Some(platform::session::CloseCheck::Pending) => {
+					self.close_check_pending = true;
+					cancel_close_event(ctx);
+					return;
+				}
+				Some(platform::session::CloseCheck::Ending) => {
+					self.system_close = true;
+					self.exiting = true;
+					return;
+				}
+				Some(platform::session::CloseCheck::NotEnding) | None => {
+					self.park(ctx, can_hide);
+				}
 			}
-			self.park(ctx, can_hide);
 		} else {
 			// Nobody can close a window they cannot see: a hidden window's close comes from the
 			// session ending (Plasma closes every window at logout), so exit instead of blocking it.
