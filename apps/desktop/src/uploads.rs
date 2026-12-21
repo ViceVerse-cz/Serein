@@ -465,6 +465,8 @@ struct Uploading {
 	cancelling: bool,
 	/// The pending message this upload sends, when it is a message.
 	nonce: Option<String>,
+	/// The session and channel the files were sent from.
+	scope: (u64, Id),
 }
 struct ExternalUploading {
 	result: mpsc::Receiver<Result<String, model::public_upload::Error>>,
@@ -979,9 +981,9 @@ impl Uploads {
 	}
 	/// Composer navigation: parks the files staged in the conversation being left and restores
 	/// the destination's, so a selection only ever returns to the scope it was staged in.
-	/// A message upload already sent keeps running; picks and previews are dropped, and a lost
-	/// session or account cancels everything. `keep` rejects parked conversations
-	/// that are gone or no longer viewable.
+	/// A message upload already sent keeps running; a forum post upload, picks and previews are
+	/// dropped, and a lost session or account cancels everything. `keep` rejects parked
+	/// conversations that are gone or no longer viewable.
 	pub fn follow_conversation(
 		&mut self,
 		generation: u64,
@@ -990,6 +992,15 @@ impl Uploads {
 		keep: impl Fn(Id) -> bool,
 	) {
 		let target = channel.filter(|_| allowed).map(|id| (generation, id));
+		// A forum post with files is cancelled on leaving, as before: once created it would
+		// pull the user back to the new post. Only a message upload keeps running.
+		if self
+			.uploading
+			.as_ref()
+			.is_some_and(|uploading| uploading.nonce.is_none() && Some(uploading.scope) != target)
+		{
+			self.cancel_transfer();
+		}
 		if !self.parked.is_empty() {
 			self.parked
 				.retain(|parked| allowed && parked.scope.0 == generation && keep(parked.scope.1));
@@ -1327,16 +1338,20 @@ impl Uploads {
 		progress: watch::Receiver<Status>,
 		cancel: watch::Sender<bool>,
 	) -> Result<(), &'static str> {
-		if self.busy() || !self.selected.is_empty() || self.scope.is_none() {
+		let Some(scope) = self
+			.scope
+			.filter(|_| !self.busy() && self.selected.is_empty())
+		else {
 			cancel.send_replace(true);
 			return Err("Attachment operation already active or no selection scope");
-		}
+		};
 		self.last = Some(progress.borrow().clone());
 		self.uploading = Some(Uploading {
 			progress,
 			cancel,
 			cancelling: false,
 			nonce: None,
+			scope,
 		});
 		Ok(())
 	}
@@ -1350,6 +1365,13 @@ impl Uploads {
 		self.uploading
 			.as_ref()
 			.and_then(|uploading| uploading.nonce.as_deref())
+	}
+	/// Whether the upload in flight was sent from a channel other than `selected`. Only the
+	/// composer it was sent from waits for it.
+	pub fn sent_from_elsewhere(&self, generation: u64, selected: Option<Id>) -> bool {
+		self.uploading.as_ref().is_some_and(|uploading| {
+			Some(uploading.scope) != selected.map(|channel| (generation, channel))
+		})
 	}
 	pub fn sends(&mut self, nonce: &str) {
 		if let Some(uploading) = &mut self.uploading {
@@ -1831,11 +1853,13 @@ mod tests {
 		let (a, b) = (Id(1), Id(2));
 		let mut uploads = Uploads::default();
 		let (progress, cancelled) = start_upload(&mut uploads, a);
+		assert!(!uploads.sent_from_elsewhere(1, Some(a)));
 		// The app runs both every frame while the user moves to another channel.
 		uploads.follow_conversation(1, Some(b), true, |_| true);
 		uploads.poll(1, Some(b), true, &context);
 		assert!(!*cancelled.borrow());
 		assert!(uploads.busy());
+		assert!(uploads.sent_from_elsewhere(1, Some(b)));
 		// Files staged in the other channel stay editable, and discarding them keeps the send.
 		stage(&mut uploads, 1, b, 4);
 		let key = uploads.selection_keys()[0];
@@ -1866,6 +1890,20 @@ mod tests {
 		uploads.follow_conversation(1, Some(b), false, |_| true);
 		uploads.poll(1, Some(b), false, &context);
 		assert!(*cancelled.borrow());
+
+		// A forum post names no pending message: it is still cancelled on leaving its channel,
+		// and the destination stays usable while that cancellation completes.
+		let mut uploads = Uploads::default();
+		stage(&mut uploads, 1, a, 3);
+		assert!(uploads.take_source(1, a).is_some());
+		let (_progress, receive) = watch::channel(Status::Uploading { sent: 1, total: 3 });
+		let (cancel, cancelled) = watch::channel(false);
+		assert!(uploads.begin_upload(receive, cancel).is_ok());
+		uploads.follow_conversation(1, Some(a), true, |_| true);
+		assert!(!*cancelled.borrow());
+		uploads.follow_conversation(1, Some(b), true, |_| true);
+		assert!(*cancelled.borrow());
+		assert!(uploads.sent_from_elsewhere(1, Some(b)));
 	}
 
 	#[test]

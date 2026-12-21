@@ -7478,14 +7478,11 @@ impl eframe::App for Desktop {
 		if let Some(result) = self.uploads.take_public_result() {
 			self.messaging.external_upload.complete(result);
 		}
-		// A message upload only holds the composer of the channel it was sent from; another
+		// An upload only holds the composer of the channel it was sent from; another
 		// channel stays usable, and an attachment send there is refused by `take_source`.
-		let sent_elsewhere = self.uploads.upload_nonce().is_some_and(|nonce| {
-			self.state
-				.pending
-				.iter()
-				.any(|row| row.nonce == nonce && Some(row.channel) != self.state.selected)
-		});
+		let sent_elsewhere = self
+			.uploads
+			.sent_from_elsewhere(self.state.generation, self.state.selected);
 		let uploads_busy = if sent_elsewhere {
 			self.uploads.busy_apart_from_transfer()
 		} else {
@@ -7888,8 +7885,12 @@ impl eframe::App for Desktop {
 			}
 			if std::mem::take(&mut self.messaging.remove_attachment_requested) {
 				// Discarding a draft drops its files; a send from another channel keeps running.
+				// Checked again here, as this frame's UI pass may have changed the channel.
 				self.uploads.drop_staged();
-				if !sent_elsewhere {
+				if !self
+					.uploads
+					.sent_from_elsewhere(self.state.generation, self.state.selected)
+				{
 					self.uploads.cancel_transfer();
 				}
 				self.messaging.attachment = None;
