@@ -1008,9 +1008,12 @@ impl Avatars {
 		if !self.attempts.contains_key(&key) {
 			return;
 		}
-		if !is_hover_animated_key(&key) && !key.starts_with("anim:") {
-			self.viewport_pending.remove(&key);
-		}
+		// The frame the key was last painted, kept for the hold on a failed sharper avatar.
+		let last_painted = if !is_hover_animated_key(&key) && !key.starts_with("anim:") {
+			self.viewport_pending.remove(&key)
+		} else {
+			self.viewport_pending.get(&key).copied()
+		};
 		let limit = if key.starts_with("frame-") {
 			FRAME_EDGE as usize
 		} else if key.starts_with("effect-") {
@@ -1041,7 +1044,7 @@ impl Avatars {
 				&& image.pixels().len() == image.resolution()[0] * image.resolution()[1]
 		}) else {
 			// A failed or rejected load ends any decode an effect layer was waiting for.
-			let last_painted = self.viewport_pending.remove(&key);
+			self.viewport_pending.remove(&key);
 			self.effect_decoding.remove(&key);
 			if let Some(attempt) = self.attempts.get_mut(&key) {
 				*attempt = (Instant::now(), true);
