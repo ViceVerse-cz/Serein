@@ -57,7 +57,7 @@ fn bounded_uint<'de, D: Deserializer<'de>, T: BoundedUint>(d: D) -> Result<Optio
 		.ok()
 		.flatten())
 }
-trait BoundedUint: Sized {}
+trait BoundedUint: Sized + serde::de::DeserializeOwned {}
 impl BoundedUint for u8 {}
 impl BoundedUint for u32 {}
 

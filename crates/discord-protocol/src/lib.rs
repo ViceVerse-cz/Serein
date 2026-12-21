@@ -790,11 +790,85 @@ pub struct GuildProperties {
 	#[serde(default, deserialize_with = "lossy::lenient_bool_patch")]
 	pub premium_progress_bar_enabled: Patch<bool>,
 }
-#[derive(Deserialize)]
 pub struct GuildPatchDto {
 	pub id: Id,
-	#[serde(flatten)]
 	pub properties: GuildProperties,
+}
+/// Flat `GUILD_UPDATE` boost patch: a valid in-range value → `Value`, explicit
+/// `null` → `Null` (clear), anything malformed or out-of-range → `Absent`
+/// (keep the stored guild). Distinct from the nested `properties` patch
+/// decoders, where malformed also clears (`Null`).
+fn flat_boost_tier(value: Option<&serde_json::Value>) -> Patch<u8> {
+	flat_boost_uint::<u8>(value, 3)
+}
+fn flat_boost_count(value: Option<&serde_json::Value>) -> Patch<u32> {
+	flat_boost_uint::<u32>(value, 1_000_000)
+}
+fn flat_boost_uint<T>(value: Option<&serde_json::Value>, max: T) -> Patch<T>
+where
+	T: serde::de::DeserializeOwned + PartialOrd + Copy,
+{
+	match value {
+		None => Patch::Absent,
+		Some(serde_json::Value::Null) => Patch::Null,
+		Some(wire) => match serde_json::from_value::<T>(wire.clone()) {
+			Ok(v) if v <= max => Patch::Value(v),
+			_ => Patch::Absent,
+		},
+	}
+}
+fn flat_boost_bar(value: Option<&serde_json::Value>) -> Patch<bool> {
+	match value {
+		None => Patch::Absent,
+		Some(serde_json::Value::Null) => Patch::Null,
+		Some(serde_json::Value::Bool(b)) => Patch::Value(*b),
+		Some(_) => Patch::Absent,
+	}
+}
+impl<'de> serde::Deserialize<'de> for GuildPatchDto {
+	fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+	where
+		D: serde::Deserializer<'de>,
+	{
+		// No `#[serde(flatten)]`: the boost fields must be read from the buffered
+		// map so malformed flat values can map to `Absent` (keep) while an
+		// explicit `null` maps to `Null` (clear). Flattened buffering also cannot
+		// serve the `RawValue` decoders on `GuildProperties`.
+		let map = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+		let id = map
+			.get("id")
+			.and_then(|v| serde_json::from_value::<Id>(v.clone()).ok())
+			.ok_or_else(|| serde::de::Error::custom("GUILD_UPDATE without a guild id"))?;
+		let field = |name: &str| map.get(name);
+		let text = |name: &str| match field(name) {
+			None => Patch::Absent,
+			Some(serde_json::Value::Null) => Patch::Null,
+			Some(serde_json::Value::String(s)) => Patch::Value(s.clone()),
+			Some(_) => Patch::Absent,
+		};
+		let properties = GuildProperties {
+			default_message_notifications: match field("default_message_notifications") {
+				None => Patch::Absent,
+				Some(serde_json::Value::Null) => Patch::Null,
+				Some(wire) => {
+					serde_json::from_value::<u8>(wire.clone()).map_or(Patch::Absent, |level| {
+						if level <= 1 {
+							Patch::Value(level)
+						} else {
+							Patch::Null
+						}
+					})
+				}
+			},
+			name: text("name"),
+			icon: text("icon"),
+			banner: text("banner"),
+			premium_tier: flat_boost_tier(field("premium_tier")),
+			premium_subscription_count: flat_boost_count(field("premium_subscription_count")),
+			premium_progress_bar_enabled: flat_boost_bar(field("premium_progress_bar_enabled")),
+		};
+		Ok(Self { id, properties })
+	}
 }
 impl GuildPatchDto {
 	pub fn into_model(self) -> model::GuildPatch {
@@ -804,20 +878,10 @@ impl GuildPatchDto {
 			name: self.properties.name,
 			icon: self.properties.icon,
 			banner: self.properties.banner,
-			// Flat update fields share this flattened struct with nested `properties`,
-			// but only nested clears on malformed/out-of-range: an invalid flat value
-			// must keep the stored tier/count/bar (`Absent`), while an explicit flat
-			// `null` still clears (`Null`). Valid flat values pass through unchanged.
-			premium_tier: match self.properties.premium_tier {
-				Patch::Value(tier) if tier <= 3 => Patch::Value(tier),
-				Patch::Value(_) => Patch::Absent,
-				other => other,
-			},
-			premium_subscription_count: match self.properties.premium_subscription_count {
-				Patch::Value(count) if count <= 1_000_000 => Patch::Value(count),
-				Patch::Value(_) => Patch::Absent,
-				other => other,
-			},
+			// Flat decoding already mapped malformed/out-of-range to Absent and
+			// explicit null to Null; valid values pass through unchanged.
+			premium_tier: self.properties.premium_tier,
+			premium_subscription_count: self.properties.premium_subscription_count,
 			premium_progress_bar_enabled: self.properties.premium_progress_bar_enabled,
 		}
 	}

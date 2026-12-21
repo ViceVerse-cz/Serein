@@ -528,8 +528,8 @@ mod tests {
 				"{{\"user\":{{\"id\":\"9\",\"username\":\"Synthetic\"}},\"session_id\":\"synthetic\",\"resume_gateway_url\":\"wss://gateway.discord.gg/\",\"guilds\":[{}]}}",
 				std::str::from_utf8(guild).unwrap()
 			);
-			let (guilds, channels) =
-				decode(payload.as_bytes()).unwrap().navigation().unwrap();
+			let (mut ready, _) = decode(payload.as_bytes()).unwrap().navigation().unwrap();
+			let (guilds, channels) = ready.navigation().unwrap();
 			assert_eq!(guilds.len(), 1, "guild must survive malformed boost fields");
 			assert_eq!(channels.len(), 1, "guild channels must survive");
 			assert_eq!(guilds[0].premium_tier, tier);
@@ -538,7 +538,8 @@ mod tests {
 		}
 		// Nested malformed values decode as Patch::Null (clear), guild survives.
 		let payload = br#"{"user":{"id":"9","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg/","guilds":[{"id":"1","name":"Synthetic","premium_tier":3,"premium_subscription_count":18,"premium_progress_bar_enabled":true,"properties":{"premium_tier":1e400,"premium_subscription_count":"many","premium_progress_bar_enabled":1},"roles":[],"channels":[{"id":"2","type":0,"name":"general","permission_overwrites":[]}]}]}"#;
-		let (guilds, channels) = decode(payload).unwrap().navigation().unwrap();
+		let (mut ready, _) = decode(payload).unwrap().navigation().unwrap();
+		let (guilds, channels) = ready.navigation().unwrap();
 		assert_eq!(guilds.len(), 1);
 		assert_eq!(channels.len(), 1);
 		assert_eq!(guilds[0].premium_tier, None);
@@ -546,7 +547,8 @@ mod tests {
 		assert_eq!(guilds[0].premium_progress_bar_enabled, None);
 		// Nested explicit null still clears a valid flat value.
 		let payload = br#"{"user":{"id":"9","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg/","guilds":[{"id":"1","name":"Synthetic","premium_tier":3,"properties":{"premium_tier":null},"roles":[],"channels":[{"id":"2","type":0,"name":"general","permission_overwrites":[]}]}]}"#;
-		let (guilds, _) = decode(payload).unwrap().navigation().unwrap();
+		let (mut ready, _) = decode(payload).unwrap().navigation().unwrap();
+		let (guilds, _) = ready.navigation().unwrap();
 		assert_eq!(guilds[0].premium_tier, None);
 	}
 
@@ -582,7 +584,7 @@ mod tests {
 				model::Patch::Value(true),
 			),
 		] {
-			let patch: crate::GuildPatchDto = crate::decode(payload).unwrap().into_model();
+			let patch = crate::decode::<crate::GuildPatchDto>(payload).unwrap().into_model();
 			assert_eq!(patch.premium_tier, tier);
 			assert_eq!(patch.premium_subscription_count, count);
 			assert_eq!(patch.premium_progress_bar_enabled, bar);
