@@ -661,13 +661,14 @@ pub struct GuildDto {
 	#[serde(default)]
 	pub banner: Option<String>,
 	/// Documented `premium_tier` (Server Boost level 0..=3), validated on conversion.
-	#[serde(default)]
+	/// Malformed or out-of-type values decode as unknown instead of rejecting the guild.
+	#[serde(default, deserialize_with = "lossy::bounded_u8")]
 	pub premium_tier: Option<u8>,
 	/// Documented `premium_subscription_count`, validated on conversion.
-	#[serde(default)]
+	#[serde(default, deserialize_with = "lossy::bounded_u32")]
 	pub premium_subscription_count: Option<u32>,
 	/// Documented `premium_progress_bar_enabled`.
-	#[serde(default)]
+	#[serde(default, deserialize_with = "lossy::lenient_bool")]
 	pub premium_progress_bar_enabled: Option<bool>,
 	#[serde(default)]
 	pub name: String,
@@ -777,11 +778,11 @@ pub struct GuildProperties {
 	pub icon: Patch<String>,
 	#[serde(default)]
 	pub banner: Patch<String>,
-	#[serde(default)]
+	#[serde(default, deserialize_with = "lossy::bounded_u8_patch")]
 	pub premium_tier: Patch<u8>,
-	#[serde(default)]
+	#[serde(default, deserialize_with = "lossy::bounded_u32_patch")]
 	pub premium_subscription_count: Patch<u32>,
-	#[serde(default)]
+	#[serde(default, deserialize_with = "lossy::lenient_bool_patch")]
 	pub premium_progress_bar_enabled: Patch<bool>,
 }
 #[derive(Deserialize)]

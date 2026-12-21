@@ -356,11 +356,11 @@ struct Guild<'a> {
 	icon: Option<String>,
 	#[serde(default)]
 	banner: Option<String>,
-	#[serde(default)]
+	#[serde(default, deserialize_with = "crate::lossy::bounded_u8")]
 	premium_tier: Option<u8>,
-	#[serde(default)]
+	#[serde(default, deserialize_with = "crate::lossy::bounded_u32")]
 	premium_subscription_count: Option<u32>,
-	#[serde(default)]
+	#[serde(default, deserialize_with = "crate::lossy::lenient_bool")]
 	premium_progress_bar_enabled: Option<bool>,
 	#[serde(default, deserialize_with = "null_default")]
 	name: String,
