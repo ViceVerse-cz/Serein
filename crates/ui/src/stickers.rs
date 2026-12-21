@@ -50,7 +50,7 @@ fn sections(state: &State, current: Option<Id>) -> Vec<Section<'_>> {
 				.filter(|items| !items.is_empty())?;
 			Some(Section {
 				id: Group::Guild(guild.id),
-				name: &guild.name,
+				name: guild.name.as_str().into(),
 				stickers,
 			})
 		});
