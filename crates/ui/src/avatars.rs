@@ -1838,6 +1838,11 @@ impl Avatars {
 		{
 			let sharp = sharp_key(key, edge);
 			if self.paint(ui, &sharp, rect, radius) {
+				// Keep the usual picture in memory as the fallback, as painting it did before,
+				// so a scale change that needs another sharper size still has a picture to show.
+				if let Some(entry) = self.textures.get_mut(key) {
+					entry.0 = Instant::now();
+				}
 				return true;
 			}
 			// The usual picture claims a request slot first; the sharper one is only an upgrade.
