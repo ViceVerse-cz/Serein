@@ -162,6 +162,10 @@ pub(super) fn popup(response: &egui::Response, id: egui::Id) -> egui::Popup<'_> 
 	} else {
 		egui::Popup::context_menu(response)
 	}
+	// Default to the shared menu frame so every menu opened through here
+	// (user, channel, post, group, media/embed) shares the server menu's
+	// chat-surface background; callers may still override with `.frame`.
+	.frame(crate::design::menu_frame_for(&response.ctx))
 	.id(id);
 	if keyboard {
 		popup = popup

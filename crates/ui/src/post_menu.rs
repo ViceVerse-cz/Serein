@@ -257,11 +257,12 @@ impl PostMenu {
 						)
 						.ui(ui, |ui| {
 							design::menu_ui(ui);
+							// Discord lists the inherited default first.
 							for (level, label) in [
+								(3, "profile-edit-form-use-default"),
 								(0, "channel-menu-report-capacity-all-messages"),
 								(1, "channel-menu-report-capacity-only-mentions"),
 								(2, "channel-menu-report-capacity-nothing"),
-								(3, "profile-edit-form-use-default"),
 							] {
 								if design::radio_menu_row(
 									ui,
@@ -328,7 +329,12 @@ impl PostMenu {
 							guild_id: post.guild.map(|guild| guild.to_string()),
 						}],
 					);
-					ui.separator();
+					// A separator with nothing above it (unfollowed post the
+					// viewer cannot manage) would dangle under the disabled
+					// notification group; only separate when rows rendered.
+					if state.can_manage_post(post.id) {
+						ui.separator();
+					}
 					if row(ui, "post-menu-context-copy-thread-id", true, false).clicked() {
 						ui.ctx().copy_text(post.id.to_string());
 						ui.close();
@@ -644,6 +650,9 @@ fn tags_menu(ui: &mut egui::Ui, state: &State, post: Id, available: bool) -> Opt
 	)
 	.ui(ui, |ui| {
 		design::menu_ui(ui);
+		// Airier tag rows: more room between the checkbox, its label, and rows.
+		ui.spacing_mut().icon_spacing = 12.0;
+		ui.spacing_mut().item_spacing.y = 4.0;
 		egui::ScrollArea::vertical()
 			.max_height(320.0)
 			.show(ui, |ui| {

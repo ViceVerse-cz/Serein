@@ -1219,10 +1219,24 @@ pub fn menu_max_height(ctx: &egui::Context) -> f32 {
 pub fn menu_scroll<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
 	menu_ui(ui);
 	let max_height = menu_max_height(ui.ctx());
+	let layer = ui.layer_id();
 	egui::ScrollArea::vertical()
+		.min_scrolled_height(max_height)
 		.max_height(max_height)
 		.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-		.show(ui, add_contents)
+		.show(ui, |ui| {
+			let out = add_contents(ui);
+			// Keyboard focus can move below the visible rows; keep the
+			// focused row on screen (#1565/Greptile).
+			let focused = ui.ctx().memory(|m| m.focused());
+			if let Some(id) = focused
+				&& let Some(response) = ui.ctx().read_response(id)
+				&& response.layer_id == layer
+			{
+				response.scroll_to_me(None);
+			}
+			out
+		})
 		.inner
 }
 
@@ -1440,19 +1454,26 @@ pub fn submenu_button(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> Name
 /// trailing radio indicator when `selected`, exposed as a selected button.
 pub fn radio_menu_row(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
 	let colors = palette(ui);
-	let mut button = menu_finish(
+	let ring = colors.muted;
+	let accent = colors.accent;
+	let button = menu_finish(
 		ui,
 		egui::Button::new(()).left_text(menu_two_line(ui, label, None, colors.text)),
-	);
-	if selected {
-		button = button.right_text(egui::Atom::paint(
-			egui::vec2(14.0, 14.0),
-			move |ui, args| {
-				let c = args.rect.center();
-				ui.painter().circle_filled(c, 7.0, colors.accent);
-			},
-		));
-	}
+	)
+	.right_text(egui::Atom::paint(
+		egui::vec2(20.0, 20.0),
+		move |ui, args| {
+			let c = args.rect.center();
+			if selected {
+				// Discord: accent disc with a white center dot.
+				ui.painter().circle_filled(c, 10.0, accent);
+				ui.painter().circle_filled(c, 4.5, egui::Color32::WHITE);
+			} else {
+				ui.painter()
+					.circle_stroke(c, 9.0, egui::Stroke::new(1.5, ring));
+			}
+		},
+	));
 	let response = ui.add(button.selected(selected));
 	let name = label.to_owned();
 	response.widget_info(move || {

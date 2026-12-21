@@ -269,11 +269,12 @@ impl ChannelMenu {
 					)
 					.ui(ui, |ui| {
 						design::menu_ui(ui);
+						// Discord lists the inherited default first.
 						for (value, label) in [
+							(3, "channel-menu-report-capacity-use-server-default"),
 							(0, "channel-menu-report-capacity-all-messages"),
 							(1, "channel-menu-report-capacity-only-mentions"),
 							(2, "channel-menu-report-capacity-nothing"),
-							(3, "channel-menu-report-capacity-use-server-default"),
 						] {
 							if design::radio_menu_row(
 								ui,
@@ -1393,7 +1394,7 @@ pub(super) fn toggle_row(ui: &mut egui::Ui, label: &str, value: &mut bool) -> eg
 			ui.painter(),
 			icons::Icon::Check,
 			mark.shrink(4.0),
-			colors.text_strong,
+			colors.accent_text,
 		);
 	}
 	response

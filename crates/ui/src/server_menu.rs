@@ -140,7 +140,7 @@ impl ServerMenu {
 				ui.painter(),
 				icons::Icon::Check,
 				mark.shrink(4.0),
-				colors.text_strong,
+				colors.accent_text,
 			);
 		}
 		if response.clicked() {
