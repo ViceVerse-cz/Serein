@@ -1,0 +1,37 @@
+{
+  "api_version": 1,
+  "id": "activity-rotator",
+  "name": "Activity Rotator",
+  "version": "1.0.0",
+  "author": "Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/activity-rotator",
+  "kind": "plugin",
+  "capabilities": [
+    "scheduled",
+    "storage",
+    "rich_presence"
+  ],
+  "actions": [
+    {
+      "id": "activate",
+      "label": "Restore the rotating activity",
+      "surface": "activation"
+    },
+    {
+      "id": "open",
+      "label": "Open the activity rotator",
+      "surface": "panel"
+    },
+    {
+      "id": "save",
+      "label": "Save the rotation",
+      "surface": "panel"
+    },
+    {
+      "id": "rotate",
+      "label": "Rotate the activity",
+      "surface": "tick"
+    }
+  ]
+}

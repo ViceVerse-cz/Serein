@@ -1,0 +1,31 @@
+{
+  "api_version": 1,
+  "id": "stream-preview-plus",
+  "name": "Stream Preview Plus",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (WebcamZoom by Chaython); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/stream-preview-plus",
+  "kind": "plugin",
+  "capabilities": [
+    "interface_tweaks",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "activate",
+      "label": "Restore the saved stream preview size",
+      "surface": "activation"
+    },
+    {
+      "id": "open",
+      "label": "Open stream preview settings",
+      "surface": "panel"
+    },
+    {
+      "id": "save",
+      "label": "Save stream preview settings",
+      "surface": "panel"
+    }
+  ]
+}

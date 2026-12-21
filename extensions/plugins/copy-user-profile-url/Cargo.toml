@@ -1,0 +1,10 @@
+[package]
+name = "copy-user-profile-url"
+version = "1.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serein-extension-sdk.workspace = true

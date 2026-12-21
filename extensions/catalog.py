@@ -17,7 +17,24 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent
 REPOSITORY = "ViceVerse-cz/Serein"
 PACKAGE_DIRS = ("themes", "plugins/packages")
-CAPABILITIES = {"selected_message", "composer", "storage", "deleted_messages", "image_sharing", "appearance", "rich_presence", "external_navigation", "interface_tweaks"}
+CAPABILITIES = {
+    "rich_presence", "relationship_control", "account_control", "audio_settings",
+    "voice_connect", "camera_control", "message_send", "message_manage",
+    "reactions_control", "read_state_control", "threads_control", "channel_control",
+    "server_control", "role_control", "moderation_control", "media_control",
+    "action_feedback", "data_queries", "messaging_settings", "guild_folders",
+    "message_content", "forum_data", "conversation_activity", "channel_metadata",
+    "member_details", "selected_message", "composer", "storage", "deleted_messages",
+    "image_sharing", "appearance", "message_events", "app_context",
+    "channel_directory", "timeline", "members", "presence", "voice_state",
+    "read_state", "local_settings", "notification_settings", "navigation",
+    "local_notices", "clipboard_write", "voice_control", "app_events",
+    "account_profile", "guild_directory", "channel_details", "data_events",
+    "message_details", "relationships", "external_navigation", "context_menus",
+    "interface_tweaks", "interface_ui", "start_screen", "local_messages",
+    "background_effects", "message_alternatives", "composer_status", "network",
+    "scheduled",
+}
 RESERVED = {"con", "prn", "aux", "nul"} | {f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)}
 MAX_PREVIEW = 256 * 1024
 
@@ -46,6 +63,19 @@ def valid_https_url(value):
     return url.scheme == "https" and bool(url.hostname) and port in (None, 443)
 
 
+def valid_origin(value):
+    """Mirrors the host's `valid_origin`: a bare lowercase `https://host`."""
+    host = value.removeprefix("https://")
+    labels = host.split(".")
+    return (
+        isinstance(value, str)
+        and value.startswith("https://")
+        and len(host) <= 253
+        and len(labels) > 1
+        and all(re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", label) for label in labels)
+    )
+
+
 def validate(data):
     require(0 < len(data) <= 16 * 1024 * 1024, "package exceeds 16 MiB")
     package = json.loads(data)
@@ -57,15 +87,24 @@ def validate(data):
     require(valid_https_url(manifest["source"]), "credential-free HTTPS source on the default port required")
     capabilities = manifest.get("capabilities", [])
     actions = manifest.get("actions", [])
-    require(isinstance(capabilities, list) and len(capabilities) <= 4 and len(set(capabilities)) == len(capabilities) and set(capabilities) <= CAPABILITIES, "invalid capabilities")
+    origins = manifest.get("origins", [])
+    require(isinstance(capabilities, list) and len(capabilities) <= 64 and len(set(capabilities)) == len(capabilities) and set(capabilities) <= CAPABILITIES, "invalid capabilities")
+    # The network capability and its origin list must agree, as in the host.
+    require(isinstance(origins, list) and len(origins) <= 8 and len(set(origins)) == len(origins) and all(valid_origin(origin) for origin in origins), "invalid origins")
+    require(("network" in capabilities) == bool(origins), "network requires declared origins")
     require(isinstance(actions, list) and len(actions) <= 16 and len({a["id"] for a in actions}) == len(actions), "invalid action list")
     require(sum(a["surface"] == "activation" for a in actions) <= 1, "multiple activation actions")
     for action in actions:
-        require(valid_id(action["id"]) and action["surface"] in ("message", "composer", "panel", "activation"), "invalid action")
+        require(valid_id(action["id"]) and action["surface"] in (
+            "message", "composer", "panel", "activation", "message_event", "app_event",
+            "tick", "user", "channel", "server", "role", "draft",
+        ), "invalid action")
         label = action["label"]
         require(isinstance(label, str) and 0 < len(label.encode()) <= 128 and not any(ord(c) < 32 or 127 <= ord(c) <= 159 for c in label), "invalid action label")
         capability = {"message": "selected_message", "composer": "composer"}.get(action["surface"])
         require(capability is None or capability in capabilities, "action lacks required capability")
+        if action["surface"] == "tick":
+            require("appearance" in capabilities or "scheduled" in capabilities, "tick action lacks appearance or scheduled")
     for field, limit in (("wasm", 4 * 1024 * 1024), ("background_image", 2 * 1024 * 1024), ("cover_image", 2 * 1024 * 1024)):
         values = package.get(field, [])
         require(isinstance(values, list) and len(values) <= limit and all(type(b) is int and 0 <= b <= 255 for b in values), f"invalid {field} bytes")

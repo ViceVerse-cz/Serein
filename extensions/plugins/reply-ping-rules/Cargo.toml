@@ -1,0 +1,14 @@
+[package]
+name = "reply-ping-rules"
+version = "1.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde.workspace = true
+serein-extension-sdk.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

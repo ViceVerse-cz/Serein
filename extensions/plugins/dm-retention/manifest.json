@@ -1,0 +1,43 @@
+{
+  "api_version": 1,
+  "id": "dm-retention",
+  "name": "DM Retention",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (AutoDeleteDMs); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/dm-retention",
+  "kind": "plugin",
+  "capabilities": [
+    "message_events",
+    "message_manage",
+    "app_context",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open DM retention settings",
+      "surface": "panel"
+    },
+    {
+      "id": "save",
+      "label": "Save DM retention settings",
+      "surface": "panel"
+    },
+    {
+      "id": "delete-next",
+      "label": "Propose deleting the next due message",
+      "surface": "panel"
+    },
+    {
+      "id": "forget-oldest",
+      "label": "Forget the oldest tracked message",
+      "surface": "panel"
+    },
+    {
+      "id": "track",
+      "label": "Track sent direct messages",
+      "surface": "message_event"
+    }
+  ]
+}

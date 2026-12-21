@@ -1131,6 +1131,7 @@ mod tests {
 				source: "https://example.com/source".into(),
 				kind: ExtensionKind::Plugin,
 				capabilities: vec![capability],
+				origins: vec![],
 				actions: vec![],
 			},
 			reviewed: false,

@@ -13,7 +13,9 @@ impl HostInfo {
 	pub fn current() -> Self {
 		Self {
 			api_version: crate::API_VERSION,
-			sdk_revision: 1,
+			// 2: adds the `network` (origin-scoped fetch) and `scheduled`
+			// (tick rotation) capabilities.
+			sdk_revision: 2,
 			capabilities: &[
 				Capability::RichPresence,
 				Capability::ActionFeedback,
@@ -76,6 +78,8 @@ impl HostInfo {
 				Capability::BackgroundEffects,
 				Capability::MessageAlternatives,
 				Capability::ComposerStatus,
+				Capability::Network,
+				Capability::Scheduled,
 			],
 			app_events: &[
 				AppEventKind::Ready,

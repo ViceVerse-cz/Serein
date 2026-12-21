@@ -1,0 +1,21 @@
+{
+  "api_version": 1,
+  "id": "loaded-pronouns",
+  "name": "Loaded Pronouns",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors; Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/feat/backend-expansion/extensions/plugins/loaded-pronouns",
+  "kind": "plugin",
+  "capabilities": [
+    "selected_message",
+    "member_details"
+  ],
+  "actions": [
+    {
+      "id": "show-pronouns",
+      "label": "Show Loaded Author Pronouns",
+      "surface": "message"
+    }
+  ]
+}

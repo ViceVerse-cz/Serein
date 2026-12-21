@@ -55,10 +55,16 @@ for state that survives invocations.
 | Publish a custom activity from a native editor | [Custom Rich Presence](extension-sdk-actions.md#custom-rich-presence) | `rich_presence`, explicit panel actions, and `storage` for saved settings; activity sharing remains a separate user choice |
 | Change the app's visual appearance | [Theme guide](theme-api.md) and [appearance output](extension-sdk-actions.md#every-output-field) | A declarative theme, or `appearance` for a plugin overlay |
 | Animate an appearance while enabled | [Scheduled ticks](../examples/extensions/README.md#scheduled-appearance-ticks) | One preview `tick` action and `appearance` |
+| Read from a website the plugin declares | [Fetch from a declared origin](extension-sdk-actions.md#fetch-from-a-declared-origin-preview) | `network`, with up to eight `https://host` origins in the manifest |
+| Rotate an activity or saved state while enabled | [Scheduled ticks](../examples/extensions/README.md#scheduled-appearance-ticks) | `scheduled`, plus `rich_presence` and/or `storage` |
 
 For all names and consent rules, see the [capability reference](extensions.md#capability-reference).
-No SDK capability gives a plugin credentials, unrestricted files or a network API.
-The preview `rich_presence` capability lets an explicit panel action or activation
+No SDK capability gives a plugin credentials, unrestricted files or an open network
+API. The preview `network` capability adds bounded, host-mediated reads: the
+manifest declares up to eight `https://host` origins, the user grants the
+capability with that list shown, and only user-invoked actions may ask the host
+to GET a URL on those origins — no credentials, no redirects, private networks
+blocked, and a 48 KiB text-like body cap. The preview `rich_presence` capability lets an explicit panel action or activation
 contribute a bounded activity while the user's activity-sharing preference permits
 publication. A plugin can restore its saved active configuration on account load;
 disabling it revokes the contribution. Separately granted actions can propose sending

@@ -1,0 +1,43 @@
+{
+  "api_version": 1,
+  "id": "call-diagnostics",
+  "name": "Call Diagnostics",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (BetterScreenshare by Chaython); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/call-diagnostics",
+  "kind": "plugin",
+  "capabilities": [
+    "voice_state",
+    "camera_control",
+    "media_control",
+    "audio_settings"
+  ],
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open call diagnostics",
+      "surface": "panel"
+    },
+    {
+      "id": "toggle-camera",
+      "label": "Propose toggling the camera",
+      "surface": "panel"
+    },
+    {
+      "id": "share-screen",
+      "label": "Open the screen share picker",
+      "surface": "panel"
+    },
+    {
+      "id": "stop-share",
+      "label": "Stop screen share",
+      "surface": "panel"
+    },
+    {
+      "id": "refresh-devices",
+      "label": "Refresh media devices",
+      "surface": "panel"
+    }
+  ]
+}

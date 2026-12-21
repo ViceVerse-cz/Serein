@@ -1,0 +1,21 @@
+{
+  "api_version": 1,
+  "id": "show-roles-in-chat",
+  "name": "Show Roles in Chat",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors; Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/feat/backend-expansion/extensions/plugins/show-roles-in-chat",
+  "kind": "plugin",
+  "capabilities": [
+    "context_menus",
+    "member_details"
+  ],
+  "actions": [
+    {
+      "id": "show-highest-role",
+      "label": "Show Highest Loaded Role",
+      "surface": "user"
+    }
+  ]
+}

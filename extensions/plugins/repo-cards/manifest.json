@@ -1,0 +1,34 @@
+{
+  "api_version": 1,
+  "id": "repo-cards",
+  "name": "Repo Cards",
+  "version": "1.0.0",
+  "author": "Equicord contributors (GitHubRepos); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/repo-cards",
+  "kind": "plugin",
+  "capabilities": [
+    "selected_message",
+    "network"
+  ],
+  "origins": [
+    "https://api.github.com"
+  ],
+  "actions": [
+    {
+      "id": "show",
+      "label": "Show a GitHub repo card",
+      "surface": "message"
+    },
+    {
+      "id": "open",
+      "label": "Open GitHub repository lookup",
+      "surface": "panel"
+    },
+    {
+      "id": "search",
+      "label": "Show a user's repositories",
+      "surface": "panel"
+    }
+  ]
+}

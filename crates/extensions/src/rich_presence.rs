@@ -282,6 +282,7 @@ mod tests {
 			source: "https://example.com".into(),
 			kind: ExtensionKind::Plugin,
 			capabilities: vec![Capability::RichPresence],
+			origins: Vec::new(),
 			actions: vec![Action {
 				id: "apply".into(),
 				label: "Apply".into(),

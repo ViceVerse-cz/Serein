@@ -1,0 +1,40 @@
+{
+  "api_version": 1,
+  "id": "user-watchlist",
+  "name": "User Watchlist",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (NotifyUserChanges by D3SOX); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/user-watchlist",
+  "kind": "plugin",
+  "capabilities": [
+    "context_menus",
+    "app_events",
+    "data_events",
+    "voice_state",
+    "presence",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "toggle-watch",
+      "label": "Notify on changes (watchlist)",
+      "surface": "user"
+    },
+    {
+      "id": "open",
+      "label": "Open the watchlist",
+      "surface": "panel"
+    },
+    {
+      "id": "clear-log",
+      "label": "Clear the change log",
+      "surface": "panel"
+    },
+    {
+      "id": "observe",
+      "label": "Observe watched users",
+      "surface": "app_event"
+    }
+  ]
+}

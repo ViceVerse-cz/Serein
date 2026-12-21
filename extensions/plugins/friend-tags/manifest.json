@@ -1,0 +1,51 @@
+{
+  "api_version": 1,
+  "id": "friend-tags",
+  "name": "Friend Tags",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors; Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/feat/backend-expansion/extensions/plugins/friend-tags",
+  "kind": "plugin",
+  "capabilities": [
+    "context_menus",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "manage-user",
+      "label": "Manage Friend Tags",
+      "surface": "user"
+    },
+    {
+      "id": "open",
+      "label": "Open Friend Tags",
+      "surface": "panel"
+    },
+    {
+      "id": "create-tag",
+      "label": "Create Tag",
+      "surface": "panel"
+    },
+    {
+      "id": "assign",
+      "label": "Add User to Tag",
+      "surface": "panel"
+    },
+    {
+      "id": "remove-user",
+      "label": "Remove User from Tag",
+      "surface": "panel"
+    },
+    {
+      "id": "delete-tag",
+      "label": "Delete Tag",
+      "surface": "panel"
+    },
+    {
+      "id": "clear",
+      "label": "Clear All Tags",
+      "surface": "panel"
+    }
+  ]
+}

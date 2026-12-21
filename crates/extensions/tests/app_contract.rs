@@ -125,6 +125,7 @@ fn test_manifest(capabilities: Vec<Capability>) -> Manifest {
 		source: "https://example.org/source".into(),
 		kind: ExtensionKind::Plugin,
 		capabilities,
+		origins: Vec::new(),
 		actions: vec![Action {
 			id: "run".into(),
 			label: "Run".into(),
@@ -1047,6 +1048,8 @@ fn discovery_is_forward_tolerant_and_does_not_change_legacy_input() {
 	assert!(old.host.is_none());
 	let caps = HostInfo::current().capabilities.to_vec();
 	let mut supported = test_manifest(caps.clone());
+	// The network capability is only valid with the origins it reads from.
+	supported.origins = vec!["https://example.org".into()];
 	supported.actions.push(Action {
 		id: "events".into(),
 		label: "Events".into(),

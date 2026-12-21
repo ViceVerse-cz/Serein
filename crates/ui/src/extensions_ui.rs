@@ -151,6 +151,10 @@ impl ExtensionContext {
 	}
 }
 
+// One queued request carries a whole invocation, including its bounded fetch
+// results; the enum is a single-copy queue message, so the size difference
+// between its variants does not matter here.
+#[allow(clippy::large_enum_variant)]
 pub enum ExtensionRequest {
 	EditTheme {
 		id: String,
@@ -3812,6 +3816,37 @@ impl ExtensionUi {
 									consent.grants.retain(|grant| grant != capability);
 								}
 							}
+							// The network grant is only as broad as the origins
+							// the manifest declared; show exactly those.
+							if *capability == Capability::Network
+								&& !entry.manifest.origins.is_empty()
+							{
+								ui.painter().hline(
+									ui.max_rect().x_range(),
+									ui.cursor().top(),
+									egui::Stroke::new(1.0, colors.border),
+								);
+								ui.add_space(6.0);
+								ui.horizontal_wrapped(|ui| {
+									ui.spacing_mut().item_spacing.x = 6.0;
+									ui.add_space(2.0);
+									ui.label(
+										egui::RichText::new(
+											"Websites it can read from:",
+										)
+										.size(12.0)
+										.color(colors.muted),
+									);
+									for origin in &entry.manifest.origins {
+										ui.label(
+											egui::RichText::new(origin.clone())
+												.size(12.0)
+												.color(colors.text),
+										);
+									}
+								});
+								ui.add_space(6.0);
+							}
 						}
 					});
 				ui.add_space(12.0);
@@ -5242,6 +5277,12 @@ fn capability_label(capability: Capability) -> &'static str {
 		Capability::ExternalNavigation => {
 			"Propose opening an external HTTPS link in the browser for approval"
 		}
+		Capability::Network => {
+			"Read from the websites this plugin declares, through host-reviewed fetches"
+		}
+		Capability::Scheduled => {
+			"Run a periodic tick that rotates appearance, saved data and its contributed activity"
+		}
 	}
 }
 pub(crate) fn render_elements(
@@ -5518,6 +5559,7 @@ mod tests {
 				source: "https://example.com/source".into(),
 				kind: ExtensionKind::Plugin,
 				capabilities: vec![Capability::Composer],
+				origins: vec![],
 				actions: vec![],
 			},
 			reviewed: false,

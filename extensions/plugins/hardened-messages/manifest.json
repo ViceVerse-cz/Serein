@@ -1,0 +1,45 @@
+{
+  "api_version": 1,
+  "id": "hardened-messages",
+  "name": "Hardened Messages",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (HardenedDiscord); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/hardened-messages",
+  "kind": "plugin",
+  "capabilities": [
+    "composer",
+    "selected_message",
+    "message_manage",
+    "interface_tweaks",
+    "storage",
+    "app_context"
+  ],
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open hardening settings",
+      "surface": "panel"
+    },
+    {
+      "id": "save",
+      "label": "Save hardening settings",
+      "surface": "panel"
+    },
+    {
+      "id": "sanitize-draft",
+      "label": "Strip invisible tracking characters",
+      "surface": "composer"
+    },
+    {
+      "id": "sanitize-message",
+      "label": "Strip invisible tracking characters from this message",
+      "surface": "message"
+    },
+    {
+      "id": "activate",
+      "label": "Restore hardening settings",
+      "surface": "activation"
+    }
+  ]
+}

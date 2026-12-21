@@ -1,0 +1,45 @@
+{
+  "api_version": 1,
+  "id": "voice-follow",
+  "name": "Voice Follow",
+  "version": "1.0.0",
+  "author": "EquicordPlus contributors (FollowUser by D3SOX); Serein port contributors",
+  "license": "GPL-3.0-or-later",
+  "source": "https://github.com/Chaython/Serein/tree/main/extensions/plugins/voice-follow",
+  "kind": "plugin",
+  "capabilities": [
+    "context_menus",
+    "voice_state",
+    "voice_connect",
+    "app_events",
+    "app_context",
+    "storage"
+  ],
+  "actions": [
+    {
+      "id": "select-follow",
+      "label": "Follow user in voice",
+      "surface": "user"
+    },
+    {
+      "id": "open",
+      "label": "Open voice follow",
+      "surface": "panel"
+    },
+    {
+      "id": "join",
+      "label": "Join the followed user's channel",
+      "surface": "panel"
+    },
+    {
+      "id": "stop",
+      "label": "Stop following",
+      "surface": "panel"
+    },
+    {
+      "id": "observe",
+      "label": "Observe the followed user's voice channel",
+      "surface": "app_event"
+    }
+  ]
+}

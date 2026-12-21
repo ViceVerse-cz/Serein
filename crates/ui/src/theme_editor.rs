@@ -144,6 +144,7 @@ impl ThemeEditor {
 					source: String::new(),
 					kind: ExtensionKind::Theme,
 					capabilities: vec![],
+					origins: vec![],
 					actions: vec![],
 				},
 				theme: Some(Theme::default()),
