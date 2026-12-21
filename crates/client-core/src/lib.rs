@@ -5363,10 +5363,30 @@ mod tests {
 				premium_progress_bar_enabled: Patch::Null,
 			}),
 		);
+		// Out-of-range *values* reaching client-core still clear (protocol maps
+		// flat out-of-range to Absent before this point; nested clears as Null).
 		let guild = state.guild(Id(10)).unwrap();
 		assert_eq!(guild.premium_tier, None);
 		assert_eq!(guild.premium_subscription_count, None);
 		assert_eq!(guild.premium_progress_bar_enabled, None);
+		// Absent patches (the flat-invalid protocol mapping) keep stored values.
+		apply(
+			&mut state,
+			Event::GuildChanged(GuildPatch {
+				banner: Patch::Absent,
+				default_message_notifications: Patch::Absent,
+				id: Id(11),
+				name: Patch::Absent,
+				icon: Patch::Absent,
+				premium_tier: Patch::Absent,
+				premium_subscription_count: Patch::Absent,
+				premium_progress_bar_enabled: Patch::Absent,
+			}),
+		);
+		let guild = state.guild(Id(11)).unwrap();
+		assert_eq!(guild.premium_tier, Some(3));
+		assert_eq!(guild.premium_subscription_count, Some(500));
+		assert_eq!(guild.premium_progress_bar_enabled, Some(false));
 	}
 
 	#[test]

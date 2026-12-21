@@ -708,15 +708,17 @@ impl GuildDto {
 		}
 	}
 	/// Resolved `premium_tier`: a nested `properties` value wins, `null` clears the
-	/// outer field, absent keeps it. Out-of-range tiers resolve to `None`.
+	/// outer field, absent keeps it. Nested out-of-range values resolve to `Null`
+	/// (clear); flat out-of-range values resolve to `Absent` (keep) so a briefly
+	/// malformed flat update cannot erase a known-good stored tier.
 	pub fn premium_tier_patch(&self) -> Patch<u8> {
-		match boost_patch(
-			self.properties.as_ref().map(|p| &p.premium_tier),
-			self.premium_tier,
-		) {
-			Patch::Value(tier) if tier <= 3 => Patch::Value(tier),
-			Patch::Value(_) => Patch::Null,
-			other => other,
+		match self.properties.as_ref().map(|p| &p.premium_tier) {
+			Some(Patch::Value(tier)) if *tier <= 3 => Patch::Value(*tier),
+			Some(Patch::Value(_)) | Some(Patch::Null) => Patch::Null,
+			_ => match self.premium_tier {
+				Some(tier) if tier <= 3 => Patch::Value(tier),
+				_ => Patch::Absent,
+			},
 		}
 	}
 	pub fn resolved_premium_tier(&self) -> Option<u8> {
@@ -725,17 +727,20 @@ impl GuildDto {
 			Patch::Absent | Patch::Null => None,
 		}
 	}
-	/// Resolved `premium_subscription_count`, bounded like `premium_tier`.
+	/// Resolved `premium_subscription_count`, bounded like `premium_tier`: nested
+	/// out-of-range clears (`Null`), flat out-of-range keeps (`Absent`).
 	pub fn premium_subscription_count_patch(&self) -> Patch<u32> {
-		match boost_patch(
-			self.properties
-				.as_ref()
-				.map(|p| &p.premium_subscription_count),
-			self.premium_subscription_count,
-		) {
-			Patch::Value(count) if count <= 1_000_000 => Patch::Value(count),
-			Patch::Value(_) => Patch::Null,
-			other => other,
+		match self
+			.properties
+			.as_ref()
+			.map(|p| &p.premium_subscription_count)
+		{
+			Some(Patch::Value(count)) if *count <= 1_000_000 => Patch::Value(*count),
+			Some(Patch::Value(_)) | Some(Patch::Null) => Patch::Null,
+			_ => match self.premium_subscription_count {
+				Some(count) if count <= 1_000_000 => Patch::Value(count),
+				_ => Patch::Absent,
+			},
 		}
 	}
 	pub fn resolved_premium_subscription_count(&self) -> Option<u32> {
@@ -799,8 +804,20 @@ impl GuildPatchDto {
 			name: self.properties.name,
 			icon: self.properties.icon,
 			banner: self.properties.banner,
-			premium_tier: self.properties.premium_tier,
-			premium_subscription_count: self.properties.premium_subscription_count,
+			// Flat update fields share this flattened struct with nested `properties`,
+			// but only nested clears on malformed/out-of-range: an invalid flat value
+			// must keep the stored tier/count/bar (`Absent`), while an explicit flat
+			// `null` still clears (`Null`). Valid flat values pass through unchanged.
+			premium_tier: match self.properties.premium_tier {
+				Patch::Value(tier) if tier <= 3 => Patch::Value(tier),
+				Patch::Value(_) => Patch::Absent,
+				other => other,
+			},
+			premium_subscription_count: match self.properties.premium_subscription_count {
+				Patch::Value(count) if count <= 1_000_000 => Patch::Value(count),
+				Patch::Value(_) => Patch::Absent,
+				other => other,
+			},
 			premium_progress_bar_enabled: self.properties.premium_progress_bar_enabled,
 		}
 	}

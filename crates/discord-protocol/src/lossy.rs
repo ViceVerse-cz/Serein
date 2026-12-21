@@ -1,9 +1,6 @@
 //! Login snapshots degrade per element: one malformed channel, DM, contact or member row is
 //! dropped (and reported as a startup warning) instead of rejecting the whole account.
-use serde::{
-	Deserialize, Deserializer,
-	de::{IgnoredAny, MapAccess, SeqAccess, Visitor},
-};
+use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
 use std::marker::PhantomData;
 
@@ -17,7 +14,7 @@ pub(crate) fn null_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'
 /// Permission bit strings; some payloads send the same value as a JSON number.
 pub(crate) fn text_or_number<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
 	struct Text;
-	impl Visitor<'_> for Text {
+	impl serde::de::Visitor<'_> for Text {
 		type Value = String;
 		fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
 			f.write_str("a string or unsigned integer")
@@ -36,20 +33,18 @@ pub(crate) fn recipients<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<crate::U
 	Lossy::<crate::UserDto, 64, true>::deserialize(d).map(|rows| rows.items)
 }
 
-/// Discard any JSON value without buffering it.
-fn skip_value<'de, A: SeqAccess<'de>>(mut seq: A) -> Result<(), A::Error> {
-	while seq.next_element::<IgnoredAny>()?.is_some() {}
-	Ok(())
-}
-fn skip_map<'de, A: MapAccess<'de>>(mut map: A) -> Result<(), A::Error> {
-	while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-	Ok(())
+/// Capture one raw JSON value without interpreting it, so an overflowing number
+/// literal (e.g. `1e400`) reaches conversion instead of failing the enclosing
+/// decode while serde_json tries to parse it as `f64`. Mirrors `crate::lenient_presence`.
+fn raw_value<'de, D: Deserializer<'de>>(d: D) -> Result<Box<RawValue>, D::Error> {
+	Box::<RawValue>::deserialize(d)
 }
 
-/// A bounded unsigned integer, else unknown. Out-of-range, signed, float, text and
-/// composite values degrade to `None` instead of rejecting the enclosing object,
-/// mirroring [`crate::lenient_id`]. Use with `#[serde(default, deserialize_with = ...)]`
-/// so an absent field stays absent.
+/// Flat bounded unsigned integer (outer `GuildDto` / READY `Guild` fields):
+/// in-range value → `Some`; everything else — explicit `null`, out-of-type
+/// (signed, float, text, composite), out-of-`T`-range, and overflowing literals
+/// such as `1e400` — → `None` (unknown). Never errors. Pair with
+/// `#[serde(default, deserialize_with = ...)]` so an absent key stays absent.
 pub(crate) fn bounded_u8<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
 	bounded_uint(d)
 }
@@ -58,93 +53,26 @@ pub(crate) fn bounded_u32<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>
 	bounded_uint(d)
 }
 fn bounded_uint<'de, D: Deserializer<'de>, T: BoundedUint>(d: D) -> Result<Option<T>, D::Error> {
-	struct Num<T>(PhantomData<T>);
-	impl<'de, T: BoundedUint> Visitor<'de> for Num<T> {
-		type Value = Option<T>;
-		fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-			f.write_str("a bounded unsigned integer")
-		}
-		fn visit_u8<E: serde::de::Error>(self, v: u8) -> Result<Self::Value, E> {
-			Ok(Some(T::from_u8(v)))
-		}
-		fn visit_u16<E: serde::de::Error>(self, v: u16) -> Result<Self::Value, E> {
-			Ok(T::from_u64(v.into()))
-		}
-		fn visit_u32<E: serde::de::Error>(self, v: u32) -> Result<Self::Value, E> {
-			Ok(T::from_u64(v.into()))
-		}
-		fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Self::Value, E> {
-			Ok(T::from_u64(v))
-		}
-		fn visit_i8<E: serde::de::Error>(self, _: i8) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_i16<E: serde::de::Error>(self, _: i16) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_i32<E: serde::de::Error>(self, _: i32) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_f32<E: serde::de::Error>(self, _: f32) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_some<D2: Deserializer<'de>>(self, d: D2) -> Result<Self::Value, D2::Error> {
-			d.deserialize_any(Num::<T>(PhantomData))
-		}
-		fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
-			skip_value(seq)?;
-			Ok(None)
-		}
-		fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-			skip_map(map)?;
-			Ok(None)
-		}
-	}
-	d.deserialize_any(Num::<T>(PhantomData))
+	Ok(serde_json::from_str::<Option<T>>(raw_value(d)?.get())
+		.ok()
+		.flatten())
 }
-trait BoundedUint: Sized {
-	fn from_u8(v: u8) -> Self;
-	fn from_u64(v: u64) -> Option<Self>;
-}
-impl BoundedUint for u8 {
-	fn from_u8(v: u8) -> Self {
-		v
-	}
-	fn from_u64(v: u64) -> Option<Self> {
-		u8::try_from(v).ok()
-	}
-}
-impl BoundedUint for u32 {
-	fn from_u8(v: u8) -> Self {
-		v.into()
-	}
-	fn from_u64(v: u64) -> Option<Self> {
-		u32::try_from(v).ok()
-	}
+trait BoundedUint: Sized {}
+impl BoundedUint for u8 {}
+impl BoundedUint for u32 {}
+
+/// Flat boolean flag (outer fields): a real `true`/`false` → `Some`; explicit
+/// `null` and every non-boolean value (`1`, `"true"`, `1e400`, composites) →
+/// `None` (unknown). Never errors.
+pub(crate) fn lenient_bool<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+	Ok(serde_json::from_str::<Option<bool>>(raw_value(d)?.get())
+		.ok()
+		.flatten())
 }
 
-/// A `model::Patch` unsigned integer: a value present in range, `Null` for explicit
-/// `null` or any malformed/out-of-range value, and never an error. Absence is handled
-/// by `#[serde(default)]` at the field site. Use with
-/// `#[serde(default, deserialize_with = ...)]`.
+/// Nested `properties` patch unsigned integer: a value present and in range →
+/// `Value`; explicit `null` and any malformed/out-of-range/overflowing value →
+/// `Null`; never errors. Absence is handled by `#[serde(default)]` at the site.
 pub(crate) fn bounded_u8_patch<'de, D: Deserializer<'de>>(
 	d: D,
 ) -> Result<model::Patch<u8>, D::Error> {
@@ -156,163 +84,24 @@ pub(crate) fn bounded_u32_patch<'de, D: Deserializer<'de>>(
 ) -> Result<model::Patch<u32>, D::Error> {
 	bounded_uint_patch(d)
 }
-fn bounded_uint_patch<'de, D: Deserializer<'de>, T: BoundedUint + Clone>(
+fn bounded_uint_patch<'de, D: Deserializer<'de>, T: BoundedUint>(
 	d: D,
 ) -> Result<model::Patch<T>, D::Error> {
-	struct Num<T>(PhantomData<T>);
-	impl<'de, T: BoundedUint + Clone> Visitor<'de> for Num<T> {
-		type Value = model::Patch<T>;
-		fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-			f.write_str("a bounded unsigned integer patch")
-		}
-		fn visit_u8<E: serde::de::Error>(self, v: u8) -> Result<Self::Value, E> {
-			Ok(model::Patch::Value(T::from_u8(v)))
-		}
-		fn visit_u16<E: serde::de::Error>(self, v: u16) -> Result<Self::Value, E> {
-			Ok(T::from_u64(v.into()).map_or(model::Patch::Null, model::Patch::Value))
-		}
-		fn visit_u32<E: serde::de::Error>(self, v: u32) -> Result<Self::Value, E> {
-			Ok(T::from_u64(v.into()).map_or(model::Patch::Null, model::Patch::Value))
-		}
-		fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Self::Value, E> {
-			Ok(T::from_u64(v).map_or(model::Patch::Null, model::Patch::Value))
-		}
-		fn visit_i8<E: serde::de::Error>(self, _: i8) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_i16<E: serde::de::Error>(self, _: i16) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_i32<E: serde::de::Error>(self, _: i32) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_f32<E: serde::de::Error>(self, _: f32) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_some<D2: Deserializer<'de>>(self, d: D2) -> Result<Self::Value, D2::Error> {
-			d.deserialize_any(Num::<T>(PhantomData))
-		}
-		fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
-			skip_value(seq)?;
-			Ok(model::Patch::Null)
-		}
-		fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-			skip_map(map)?;
-			Ok(model::Patch::Null)
-		}
-	}
-	d.deserialize_any(Num::<T>(PhantomData))
+	Ok(serde_json::from_str::<Option<T>>(raw_value(d)?.get())
+		.ok()
+		.flatten()
+		.map_or(model::Patch::Null, model::Patch::Value))
 }
 
-/// A boolean flag, else unknown. Non-boolean values (including `1` and `"true"`)
-/// degrade to `None` instead of rejecting the enclosing object. Use with
-/// `#[serde(default, deserialize_with = ...)]` so an absent field stays absent.
-pub(crate) fn lenient_bool<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
-	struct Flag;
-	impl Visitor<'_> for Flag {
-		type Value = Option<bool>;
-		fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-			f.write_str("a boolean")
-		}
-		fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Self::Value, E> {
-			Ok(Some(v))
-		}
-		fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_some<D2: Deserializer<'de>>(self, d: D2) -> Result<Self::Value, D2::Error> {
-			d.deserialize_any(Flag)
-		}
-		fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
-			Ok(None)
-		}
-		fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
-			skip_value(seq)?;
-			Ok(None)
-		}
-		fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-			skip_map(map)?;
-			Ok(None)
-		}
-	}
-	d.deserialize_any(Flag)
-}
-
-/// A `model::Patch<bool>` flag: `Value` for a boolean, `Null` for explicit `null` or
-/// any malformed value, and never an error. Absence is handled by `#[serde(default)]`.
+/// Nested `properties` patch boolean: a real boolean → `Value`; explicit `null`
+/// and any malformed value → `Null`; never errors.
 pub(crate) fn lenient_bool_patch<'de, D: Deserializer<'de>>(
 	d: D,
 ) -> Result<model::Patch<bool>, D::Error> {
-	struct Flag;
-	impl Visitor<'_> for Flag {
-		type Value = model::Patch<bool>;
-		fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-			f.write_str("a boolean patch")
-		}
-		fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<Self::Value, E> {
-			Ok(model::Patch::Value(v))
-		}
-		fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_some<D2: Deserializer<'de>>(self, d: D2) -> Result<Self::Value, D2::Error> {
-			d.deserialize_any(Flag)
-		}
-		fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
-			Ok(model::Patch::Null)
-		}
-		fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
-			skip_value(seq)?;
-			Ok(model::Patch::Null)
-		}
-		fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
-			skip_map(map)?;
-			Ok(model::Patch::Null)
-		}
-	}
-	d.deserialize_any(Flag)
+	Ok(serde_json::from_str::<Option<bool>>(raw_value(d)?.get())
+		.ok()
+		.flatten()
+		.map_or(model::Patch::Null, model::Patch::Value))
 }
 
 pub(crate) fn recipient_ids<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<model::Id>, D::Error> {
@@ -339,7 +128,7 @@ impl<'de, T: Deserialize<'de>, const N: usize, const TRUNCATE: bool> Deserialize
 {
 	fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
 		struct Elements<T, const N: usize, const TRUNCATE: bool>(PhantomData<T>);
-		impl<'de, T: Deserialize<'de>, const N: usize, const TRUNCATE: bool> Visitor<'de>
+		impl<'de, T: Deserialize<'de>, const N: usize, const TRUNCATE: bool> serde::de::Visitor<'de>
 			for Elements<T, N, TRUNCATE>
 		{
 			type Value = Slots<T, N, TRUNCATE>;
@@ -355,7 +144,10 @@ impl<'de, T: Deserialize<'de>, const N: usize, const TRUNCATE: bool> Deserialize
 			fn visit_some<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
 				d.deserialize_seq(self)
 			}
-			fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+			fn visit_seq<A: serde::de::SeqAccess<'de>>(
+				self,
+				mut seq: A,
+			) -> Result<Self::Value, A::Error> {
 				let mut slots = Slots::default();
 				while let Some(raw) = seq.next_element::<&'de RawValue>()? {
 					if slots.items.len() == N {
@@ -440,5 +232,49 @@ mod tests {
 			serde_json::from_slice::<Rows>(br#"{"rows":[{"id":1},{"id":2},{"id":3},{"id":4}]}"#)
 				.is_err()
 		);
+	}
+
+	#[derive(Deserialize)]
+	struct BoostRow {
+		#[serde(default, deserialize_with = "bounded_u8")]
+		tier: Option<u8>,
+		#[serde(default, deserialize_with = "bounded_u32")]
+		count: Option<u32>,
+		#[serde(default, deserialize_with = "lenient_bool")]
+		bar: Option<bool>,
+		#[serde(default, deserialize_with = "bounded_u8_patch")]
+		tier_patch: model::Patch<u8>,
+		#[serde(default, deserialize_with = "lenient_bool_patch")]
+		bar_patch: model::Patch<bool>,
+	}
+
+	#[test]
+	fn boost_decoders_tolerate_malformed_and_overflowing_values() {
+		// `1e400` overflows f64 during deserialize_any; RawValue capture must
+		// keep it from rejecting the enclosing row.
+		let row: BoostRow = serde_json::from_slice(
+			br#"{"tier":1e400,"count":4294967296,"bar":-1,"tier_patch":256,"bar_patch":1e400}"#,
+		)
+		.unwrap();
+		assert_eq!(row.tier, None);
+		assert_eq!(row.count, None);
+		assert_eq!(row.bar, None);
+		assert_eq!(row.tier_patch, model::Patch::Null);
+		assert_eq!(row.bar_patch, model::Patch::Null);
+		let row: BoostRow = serde_json::from_slice(
+			br#"{"tier":3,"count":18,"bar":true,"tier_patch":null,"bar_patch":false}"#,
+		)
+		.unwrap();
+		assert_eq!(row.tier, Some(3));
+		assert_eq!(row.count, Some(18));
+		assert_eq!(row.bar, Some(true));
+		assert_eq!(row.tier_patch, model::Patch::Null);
+		assert_eq!(row.bar_patch, model::Patch::Value(false));
+		let row: BoostRow = serde_json::from_slice(br#"{}"#).unwrap();
+		assert_eq!(row.tier, None);
+		assert_eq!(row.tier_patch, model::Patch::Absent);
+		assert_eq!(row.bar_patch, model::Patch::Absent);
+		let row: BoostRow = serde_json::from_slice(br#"{"tier":"3","count":3.5,"bar":1}"#).unwrap();
+		assert_eq!((row.tier, row.count, row.bar), (None, None, None));
 	}
 }

@@ -510,6 +510,105 @@ mod tests {
 	}
 
 	#[test]
+	fn ready_guilds_survive_malformed_boost_fields() {
+		// Raw literals (not json!): `1e400` cannot round-trip through Value.
+		for (guild, tier, count) in [
+			(
+				br#"{"id":"1","name":"Synthetic","premium_tier":3,"premium_subscription_count":18,"premium_progress_bar_enabled":1e400,"roles":[],"channels":[{"id":"2","type":0,"name":"general","permission_overwrites":[]}]}"# as &[u8],
+				Some(3),
+				Some(18),
+			),
+			(
+				br#"{"id":"1","name":"Synthetic","premium_tier":256,"premium_subscription_count":4294967296,"premium_progress_bar_enabled":"yes","roles":[],"channels":[{"id":"2","type":0,"name":"general","permission_overwrites":[]}]}"# as &[u8],
+				None,
+				None,
+			),
+		] {
+			let payload = format!(
+				"{{\"user\":{{\"id\":\"9\",\"username\":\"Synthetic\"}},\"session_id\":\"synthetic\",\"resume_gateway_url\":\"wss://gateway.discord.gg/\",\"guilds\":[{}]}}",
+				std::str::from_utf8(guild).unwrap()
+			);
+			let (guilds, channels) =
+				decode(payload.as_bytes()).unwrap().navigation().unwrap();
+			assert_eq!(guilds.len(), 1, "guild must survive malformed boost fields");
+			assert_eq!(channels.len(), 1, "guild channels must survive");
+			assert_eq!(guilds[0].premium_tier, tier);
+			assert_eq!(guilds[0].premium_subscription_count, count);
+			assert_eq!(guilds[0].premium_progress_bar_enabled, None);
+		}
+		// Nested malformed values decode as Patch::Null (clear), guild survives.
+		let payload = br#"{"user":{"id":"9","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg/","guilds":[{"id":"1","name":"Synthetic","premium_tier":3,"premium_subscription_count":18,"premium_progress_bar_enabled":true,"properties":{"premium_tier":1e400,"premium_subscription_count":"many","premium_progress_bar_enabled":1},"roles":[],"channels":[{"id":"2","type":0,"name":"general","permission_overwrites":[]}]}]}"#;
+		let (guilds, channels) = decode(payload).unwrap().navigation().unwrap();
+		assert_eq!(guilds.len(), 1);
+		assert_eq!(channels.len(), 1);
+		assert_eq!(guilds[0].premium_tier, None);
+		assert_eq!(guilds[0].premium_subscription_count, None);
+		assert_eq!(guilds[0].premium_progress_bar_enabled, None);
+		// Nested explicit null still clears a valid flat value.
+		let payload = br#"{"user":{"id":"9","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg/","guilds":[{"id":"1","name":"Synthetic","premium_tier":3,"properties":{"premium_tier":null},"roles":[],"channels":[{"id":"2","type":0,"name":"general","permission_overwrites":[]}]}]}"#;
+		let (guilds, _) = decode(payload).unwrap().navigation().unwrap();
+		assert_eq!(guilds[0].premium_tier, None);
+	}
+
+	#[test]
+	fn flat_invalid_boost_updates_keep_stored_values() {
+		// GUILD_UPDATE (GuildPatchDto flattens GuildProperties): in-type but
+		// out-of-range flat values and malformed values map to Absent (keep),
+		// while explicit flat null still clears. Nested properties keep the
+		// clearing (Null) semantics via the GuildDto resolution below.
+		for (payload, tier, count, bar) in [
+			(
+				br#"{"id":"1","premium_tier":9}"# as &[u8],
+				model::Patch::Absent,
+				model::Patch::Absent,
+				model::Patch::Absent,
+			),
+			(
+				br#"{"id":"1","premium_tier":256,"premium_subscription_count":2000000,"premium_progress_bar_enabled":"yes"}"# as &[u8],
+				model::Patch::Absent,
+				model::Patch::Absent,
+				model::Patch::Absent,
+			),
+			(
+				br#"{"id":"1","premium_tier":null}"# as &[u8],
+				model::Patch::Null,
+				model::Patch::Absent,
+				model::Patch::Absent,
+			),
+			(
+				br#"{"id":"1","premium_tier":2,"premium_subscription_count":7,"premium_progress_bar_enabled":true}"# as &[u8],
+				model::Patch::Value(2),
+				model::Patch::Value(7),
+				model::Patch::Value(true),
+			),
+		] {
+			let patch: crate::GuildPatchDto = crate::decode(payload).unwrap().into_model();
+			assert_eq!(patch.premium_tier, tier);
+			assert_eq!(patch.premium_subscription_count, count);
+			assert_eq!(patch.premium_progress_bar_enabled, bar);
+		}
+		// GUILD_CREATE resolution (GuildDto): flat out-of-range keeps (Absent),
+		// nested out-of-range / null clears (Null).
+		let flat: crate::GuildDto =
+			crate::decode(br#"{"id":"1","premium_tier":9,"premium_subscription_count":2000000}"#)
+				.unwrap();
+		assert_eq!(flat.premium_tier_patch(), model::Patch::Absent);
+		assert_eq!(
+			flat.premium_subscription_count_patch(),
+			model::Patch::Absent
+		);
+		let nested: crate::GuildDto = crate::decode(
+			br#"{"id":"1","premium_tier":3,"properties":{"premium_tier":9,"premium_subscription_count":2000000}}"#,
+		)
+		.unwrap();
+		assert_eq!(nested.premium_tier_patch(), model::Patch::Null);
+		assert_eq!(
+			nested.premium_subscription_count_patch(),
+			model::Patch::Null
+		);
+	}
+
+	#[test]
 	fn guild_presences_are_borrowed_per_guild_and_tolerate_missing_lists() {
 		let mut payload = fixture();
 		payload["guilds"][0]["presences"] = json!([{"user":{"id":"31"},"status":"idle"}]);
