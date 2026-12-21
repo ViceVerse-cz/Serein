@@ -27,4 +27,5 @@ Capability status for the native client. Protocol-level classification and evide
 | **Context Menus & Shortcuts** | Implemented | Right-click context menus for messages, media (save/copy), server channels, and members |
 | **Typing Indicators** | Implemented | Displays incoming typing with short expiry; Serein strictly avoids emitting outgoing typing signals |
 | **Persistence & Drafts** | Implemented | Bounded SQLite cache for history, drafts, settings, and diagnostics; OS credential store for auth tokens; sanitary logout |
+| **Resource Use** | Implemented | Settings → Updates shows this process's live working set, private memory, CPU share of one core, thread count and uptime, helper (webview) processes separately, and bounded in-app counters; sampled only while the section is visible, with a copyable snapshot that carries numbers only. Windows and Linux are measured; other platforms report unavailable |
 | **Internationalization** | Partial | Bundled Inter font, CJK and Arabic font fallbacks included; full IME and bidirectional editing unverified |

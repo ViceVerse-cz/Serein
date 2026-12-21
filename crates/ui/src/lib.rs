@@ -89,6 +89,7 @@ mod pending;
 mod post_menu;
 mod preload;
 mod profiles;
+mod resources;
 mod rtl;
 mod slash_builtin;
 mod slash_commands;
@@ -764,6 +765,8 @@ pub struct MessagingUi {
 	pub diagnostics_saved_path: Option<String>,
 	/// Set by the page's button; the host opens the folder and clears it.
 	pub open_log_folder_requested: bool,
+	/// Live resource monitor state; the host samples only while its section is drawn.
+	resources: resources::ResourceUi,
 	/// Header pin button rect while the pins popout is open.
 	pins_anchor: Option<egui::Rect>,
 	editing: Option<(Id, Id, String)>,

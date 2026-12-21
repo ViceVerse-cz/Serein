@@ -1269,6 +1269,11 @@ struct Desktop {
 	log_open_refused: bool,
 	/// A diagnostics file being written after the owner picked a destination.
 	diagnostics_save: Option<std::sync::mpsc::Receiver<Option<Result<std::path::PathBuf, ()>>>>,
+	/// A resource reading being sampled off the UI thread for the Settings monitor.
+	resource_sample: Option<std::sync::mpsc::Receiver<diagnostics::resource::RawReading>>,
+	/// When the in-flight (or last) resource sample started, so samples cannot
+	/// bunch back-to-back before the monitor ingests the previous reading.
+	resource_sample_started: Option<std::time::Instant>,
 	account_presences: std::collections::BTreeMap<model::Id, model::OwnPresence>,
 	presence_load_pending: bool,
 	deferred_connect: Option<(SessionSecret, bool)>,
@@ -3018,6 +3023,8 @@ impl Desktop {
 			log_verified: false,
 			log_open_refused: false,
 			diagnostics_save: None,
+			resource_sample: None,
+			resource_sample_started: None,
 			account_presences: std::collections::BTreeMap::new(),
 			presence_load_pending,
 			deferred_connect: None,
@@ -3309,6 +3316,42 @@ impl Desktop {
 				None => {}
 			}
 			self.diagnostics_save = None;
+		}
+	}
+	/// Samples process resources off the UI thread, but only while the Settings
+	/// resource section is being drawn: the visibility cue is consumed here every
+	/// frame (including login-window frames where `show` never runs), so sampling
+	/// stops as soon as the section leaves the screen. At most one sample is ever
+	/// in flight.
+	fn sync_resource_sample(&mut self, ctx: &egui::Context) {
+		self.messaging.begin_resource_frame();
+		if let Some(receiver) = &self.resource_sample
+			&& let Ok(reading) = receiver.try_recv()
+		{
+			self.messaging.set_resource_reading(reading);
+			self.resource_sample = None;
+		}
+		// The monitor's `due()` only knows its last *ingested* reading, so receiving
+		// a sample here and immediately re-checking it would launch back-to-back
+		// samples. Gate on when the last sample *started* instead.
+		let interval_elapsed = self
+			.resource_sample_started
+			.is_none_or(|started| started.elapsed() >= diagnostics::resource::SAMPLE_INTERVAL);
+		if self.resource_sample.is_none()
+			&& interval_elapsed
+			&& self.messaging.resource_sample_due()
+		{
+			let (send, receive) = std::sync::mpsc::sync_channel(1);
+			let wake = ctx.clone();
+			self.runtime.spawn(async move {
+				let reading = tokio::task::spawn_blocking(platform::resource_stats::sample)
+					.await
+					.unwrap_or_default();
+				let _ = send.send(reading);
+				wake.request_repaint();
+			});
+			self.resource_sample = Some(receive);
+			self.resource_sample_started = Some(std::time::Instant::now());
 		}
 	}
 	fn save_app_preferences(&mut self) {
@@ -7283,6 +7326,8 @@ impl eframe::App for Desktop {
 			ctx.cumulative_pass_nr(),
 			paint_only_requester(frame).is_some(),
 		);
+		// Resource monitor sampling, off-thread and only while its section is drawn.
+		self.sync_resource_sample(&ctx);
 		let title_bar_height = if self.login.is_some() {
 			platform::LOGIN_HEADER_HEIGHT
 		} else if self.state.user.is_some() {

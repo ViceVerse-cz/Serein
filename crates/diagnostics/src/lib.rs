@@ -9,6 +9,7 @@
 //! then stops instead of growing without end. Logging is off until the owner selects a level in
 //! Settings; nothing is created until logging is enabled.
 
+pub mod resource;
 use std::{
 	collections::VecDeque,
 	fs::File,
