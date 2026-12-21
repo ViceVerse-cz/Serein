@@ -1258,7 +1258,7 @@ pub fn menu_two_line_named(
 	egui::Atom::container(
 		egui::ContainerAtom::new(egui::Atoms::from(atoms))
 			.direction(egui::Direction::TopDown)
-			.gap(0.0)
+			.gap(2.0)
 			.align2(egui::Align2::LEFT_TOP),
 	)
 	.atom_grow(true)
@@ -1399,7 +1399,8 @@ pub fn submenu_button(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> Name
 	)
 	.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
 	NamedSubMenuButton {
-		inner: egui::containers::menu::SubMenuButton::from_button(button).config(menu_config()),
+		inner: egui::containers::menu::SubMenuButton::from_button(button)
+			.config(menu_config_filled(palette(ui).chat)),
 		name: menu_name(label, subtext),
 	}
 }
@@ -1429,13 +1430,27 @@ pub fn radio_menu_row(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::R
 	response
 }
 
-/// The `MenuConfig` matching [`menu_frame`] so submenus size like their
-/// parent (#1565): egui's menu style plus the shared 6px menu margin.
+/// The `MenuConfig` matching [`menu_frame`] so submenus size and paint
+/// like their parent (#1565): egui's menu style plus the shared 6px menu
+/// margin and the chat-surface fill (egui's default popup fill is the
+/// raised grey, which reads mismatched next to the white parent menu).
 pub fn menu_config() -> egui::containers::menu::MenuConfig {
 	let mut config = egui::containers::menu::MenuConfig::default();
 	config.style = egui::style::StyleModifier::from(move |style: &mut egui::Style| {
 		egui::containers::menu::menu_style(style);
 		style.spacing.menu_margin = egui::Margin::same(MENU_INNER_MARGIN);
+	});
+	config
+}
+
+/// Like [`menu_config`] but also paints the submenu with `fill` (the parent
+/// menu's chat surface), so nested menus match their parent's background.
+pub fn menu_config_filled(fill: Color32) -> egui::containers::menu::MenuConfig {
+	let mut config = menu_config();
+	config.style = egui::style::StyleModifier::from(move |style: &mut egui::Style| {
+		egui::containers::menu::menu_style(style);
+		style.spacing.menu_margin = egui::Margin::same(MENU_INNER_MARGIN);
+		style.visuals.window_fill = fill;
 	});
 	config
 }
