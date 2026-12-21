@@ -1666,6 +1666,18 @@ keybinds-row-global = GLOBAL
 keybinds-side-modifier-needs-global = Aktiviere globale Tastenkombinationen, um diese Taste zu verwenden.
 # Context: row
 keybinds-row-reset = Zurücksetzen
+# Context: row
+keybinds-row-unbind = Belegung aufheben
+# Context: shortcut_button
+keybinds-shortcut-button-assigned = Tastenkombination
+# Context: shortcut_button
+keybinds-shortcut-button-recording = Tastenkombination wird aufgezeichnet
+# Context: shortcut_button
+keybinds-shortcut-button-unassigned = Nicht zugewiesene Tastenkombination
+# Context: shortcut_button
+keybinds-shortcut-label-recording = Tasten drücken…
+# Context: shortcut_button
+keybinds-shortcut-label-unassigned = Nicht zugewiesen
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Globale Tastenkombinationen aktivieren
 # Context: show_voice
