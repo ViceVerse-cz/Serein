@@ -168,8 +168,8 @@
     },
     {
       "name": "ecolor",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT"
@@ -178,8 +178,8 @@
     },
     {
       "name": "eframe",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT"
@@ -188,8 +188,8 @@
     },
     {
       "name": "egui",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT"
@@ -198,8 +198,8 @@
     },
     {
       "name": "egui-wgpu",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT"
@@ -208,8 +208,8 @@
     },
     {
       "name": "egui-winit",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT"
@@ -218,8 +218,8 @@
     },
     {
       "name": "egui_glow",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT"
@@ -228,8 +228,8 @@
     },
     {
       "name": "egui_system_font_provider",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT"
@@ -238,8 +238,8 @@
     },
     {
       "name": "emath",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT"
@@ -248,8 +248,8 @@
     },
     {
       "name": "epaint",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT"
@@ -258,8 +258,8 @@
     },
     {
       "name": "epaint_default_fonts",
-      "version": "0.37.0",
-      "source": "git+https://github.com/emilk/egui?rev=41a2b3f6910861d61018ca7b57090827191f124a#41a2b3f6910861d61018ca7b57090827191f124a",
+      "version": "0.38.1",
+      "source": "git+https://github.com/emilk/egui?rev=74e4dac7ac472446af76e8e6ec85581bb777fdfb#74e4dac7ac472446af76e8e6ec85581bb777fdfb",
       "files": [
         "assets/licenses/dependencies/egui-LICENSE-APACHE",
         "assets/licenses/dependencies/egui-LICENSE-MIT",

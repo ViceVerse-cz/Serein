@@ -96,22 +96,27 @@ impl ArchivesUi {
 								ui.add_enabled_ui(allowed && !view.loading, |ui| {
 									crate::design::Select::from_id_salt(("archive-kind", parent))
 										.width(112.0)
-										.selected_text(match kind {
-											Kind::Public => "Public",
-											Kind::JoinedPrivate => "Joined private",
-											Kind::Private => "Private",
-										})
+										.selected_text(crate::i18n::translate(match kind {
+											Kind::Public => "archives-kind-public",
+											Kind::JoinedPrivate => "archives-kind-joined-private",
+											Kind::Private => "archives-kind-private",
+										}))
 										.show_ui(ui, |ui| {
 											for (option, label) in [
-												(Kind::Public, "Public"),
-												(Kind::JoinedPrivate, "Joined private"),
-												(Kind::Private, "Private"),
+												(Kind::Public, "archives-kind-public"),
+												(
+													Kind::JoinedPrivate,
+													"archives-kind-joined-private",
+												),
+												(Kind::Private, "archives-kind-private"),
 											] {
 												ui.add_enabled_ui(
 													state.can_archive(parent, option),
 													|ui| {
 														ui.selectable_value(
-															&mut kind, option, label,
+															&mut kind,
+															option,
+															crate::i18n::translate(label),
 														);
 													},
 												);
@@ -232,7 +237,6 @@ impl ArchivesUi {
 							crate::dialog::input(
 								ui,
 								egui::TextEdit::singleline(&mut self.filter)
-									.align(egui::Align2::LEFT_CENTER)
 									.char_limit(100)
 									.hint_text(crate::i18n::translate(
 										"archives-show-search-for-thread-name",
@@ -541,6 +545,9 @@ mod tests {
 					name: "Synthetic".into(),
 					icon: None,
 					emojis: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				}],
 				channels: vec![channel(7, 15, None)],
 				..State::default()

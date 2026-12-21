@@ -19,7 +19,9 @@ mod resample;
 #[cfg(feature = "demo")]
 pub use avatars::media::debug_heic_layout_check;
 pub use avatars::media::{Lane, MAX_FRAMES, Motion, Rendition, Size, fit_edge, is_motion_video};
-pub use avatars::{EFFECT_EDGE, EMBED_EDGE, FRAME_EDGE, GifFrames, is_hover_animated_key};
+pub use avatars::{
+	EFFECT_EDGE, EMBED_EDGE, FRAME_EDGE, GifFrames, is_hover_animated_key, sharp_avatar_parts,
+};
 pub use resample::downscale_rgba;
 mod categories;
 #[cfg(feature = "demo")]
@@ -614,6 +616,8 @@ pub struct MessagingUi {
 	pub remove_attachment_requested: bool,
 	pub cancel_upload_requested: bool,
 	pub upload_busy: bool,
+	/// A message upload from another channel is still running; it owns the pending-upload entry.
+	pub upload_sent_elsewhere: bool,
 	/// New attachments cannot be selected right now. Loading files and an upload in flight
 	/// do not set this: further files join the composer and sending waits instead.
 	pub attach_busy: bool,
@@ -1394,6 +1398,10 @@ impl MessagingUi {
 	}
 	/// Moves staged files and thumbnails into the optimistic row for `command`.
 	pub fn stage_pending_upload(&mut self, ctx: &egui::Context, command: &Command) {
+		// The desktop refuses this send while that upload runs; keep its progress and cancel.
+		if self.upload_sent_elsewhere {
+			return;
+		}
 		let files = self.selected_files();
 		if let Command::Send { nonce, .. } = command
 			&& !files.is_empty()
@@ -3051,6 +3059,121 @@ impl MessagingUi {
 							self.guild = None;
 							self.search.open = false;
 						}
+					});
+					ui.add_space(8.0);
+				}
+				if let Some(guild) = self.guild
+					&& state
+						.guild(guild)
+						.is_some_and(|g| g.premium_progress_bar_enabled == Some(true))
+				{
+					let boosts = state
+						.guild(guild)
+						.and_then(|g| g.premium_subscription_count)
+						.unwrap_or(0);
+					let goal = model::Guild::BOOST_GOAL;
+					let done = boosts >= goal;
+					let count = crate::i18n::translate_args(
+						"boost-goal-count",
+						&[("boosts", &boosts.to_string()), ("goal", &goal.to_string())],
+					);
+					// Display only until the Server Boosts screen lands (#1556):
+					// Sense::hover so it never promises navigation it cannot do.
+					let (rect, response) = ui.allocate_exact_size(
+						egui::vec2(ui.available_width(), 26.0),
+						egui::Sense::hover(),
+					);
+					let painter = ui.painter();
+					let radius = 13.0;
+					painter.rect_filled(rect, radius, colors.hover);
+					if boosts > 0 {
+						let frac = (boosts as f32 / goal.max(1) as f32).clamp(0.0, 1.0);
+						let inner = rect.shrink(2.0);
+						let fill = egui::Rect::from_min_size(
+							inner.min,
+							egui::vec2(
+								(inner.width() * frac)
+									.max(inner.height())
+									.min(inner.width()),
+								inner.height(),
+							),
+						);
+						let pink = egui::Color32::from_rgb(0xff, 0x4c, 0xd2);
+						painter.rect_filled(fill, radius - 2.0, pink.gamma_multiply(0.35));
+					}
+					let label = if done {
+						crate::i18n::translate("boost-goal-complete")
+					} else {
+						crate::i18n::translate("boost-goal")
+					};
+					let font = egui::FontId::proportional(12.0);
+					let count_galley =
+						painter.layout_no_wrap(count.clone(), font.clone(), colors.text);
+					let chevron_w = 18.0;
+					let count_left = rect.right() - chevron_w - count_galley.size().x - 4.0;
+					let label_max = (count_left - rect.left() - 16.0).max(0.0);
+					let label_galley =
+						painter.layout_no_wrap(label.clone(), font.clone(), colors.text);
+					let shown_label = if label_galley.size().x > label_max {
+						// Reserve/measure: clip the label to the space left beside the
+						// count instead of painting over it at narrow widths. The
+						// ellipsis counts against the budget, and if even it alone
+						// does not fit, paint nothing.
+						let ellipsis_w = painter
+							.layout_no_wrap("…".to_owned(), font.clone(), colors.text)
+							.size()
+							.x;
+						if ellipsis_w > label_max {
+							String::new()
+						} else {
+							let mut shown = String::new();
+							for ch in label.chars() {
+								let candidate = format!("{shown}{ch}");
+								let w = painter
+									.layout_no_wrap(candidate.clone(), font.clone(), colors.text)
+									.size()
+									.x;
+								if w + ellipsis_w > label_max {
+									break;
+								}
+								shown = candidate;
+							}
+							format!("{shown}…")
+						}
+					} else {
+						label.clone()
+					};
+					let label_galley =
+						painter.layout_no_wrap(shown_label, font.clone(), colors.text);
+					painter.galley(
+						egui::pos2(
+							rect.left() + 8.0,
+							rect.center().y - label_galley.size().y / 2.0,
+						),
+						label_galley,
+						colors.text,
+					);
+					painter.galley(
+						egui::pos2(count_left, rect.center().y - count_galley.size().y / 2.0),
+						count_galley,
+						colors.text,
+					);
+					icons::paint(
+						painter,
+						icons::Icon::ChevronRight,
+						egui::Rect::from_min_size(
+							egui::pos2(rect.right() - 16.0, rect.center().y - 5.0),
+							egui::vec2(10.0, 10.0),
+						),
+						colors.text,
+					);
+					let accessible = format!("{label}, {count}");
+					response.widget_info(|| {
+						egui::WidgetInfo::labeled(
+							egui::Role::Label,
+							ui.is_enabled(),
+							accessible.clone(),
+						)
 					});
 					ui.add_space(8.0);
 				}
@@ -4784,8 +4907,9 @@ impl MessagingUi {
 		emoji_picker::set_content_limit(max_content);
 		let new_content_valid =
 			model::message_options::valid(composer_content, max_content, self.attachment.is_some());
-		// Discord refuses any file over the account's limit, so such a message is never sent.
-		let upload_limit = state.upload_limit();
+		// Discord refuses any file over the effective (account or server boost band)
+		// limit, so such a message is never sent.
+		let upload_limit = state.upload_limit_in(channel);
 		let oversized = !editing_here
 			&& self
 				.selected_files()
@@ -9895,6 +10019,9 @@ mod composer_tests {
 			name: "Synthetic invited server".into(),
 			icon: None,
 			emojis: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		let mut channel = state.channels[0].clone();
 		channel.id = Id(12);
@@ -10047,6 +10174,9 @@ mod composer_tests {
 				name: "Linked server".into(),
 				icon: None,
 				emojis: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			});
 			state
 				.permissions
@@ -10179,6 +10309,9 @@ mod composer_tests {
 					emojis: None,
 					stickers: None,
 					default_message_notifications: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				});
 				state
 					.permissions
@@ -10576,6 +10709,9 @@ mod composer_tests {
 			name: "Synthetic linked server".into(),
 			icon: None,
 			emojis: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		let mut linked = state.channels[0].clone();
 		linked.id = Id(12);
@@ -10764,6 +10900,9 @@ mod composer_tests {
 			emojis: None,
 			stickers: None,
 			default_message_notifications: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		state.permissions.guilds.insert(
 			Id(100),

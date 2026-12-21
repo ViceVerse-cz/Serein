@@ -3004,7 +3004,7 @@ impl Desktop {
 			cache_clears: Default::default(),
 			startup_save_due: None,
 			cache_error: false,
-			cache_status: "Loading local appearance…",
+			cache_status: "settings-storage-status-loading-appearance",
 			appearance: egui::ThemePreference::System,
 			appearance_changed: false,
 			transparency_available,
@@ -3132,7 +3132,7 @@ impl Desktop {
 			if cache.queue(self.state.generation, account, operation) {
 				self.cache_pending += 1;
 				if !self.cache_error {
-					self.cache_status = "Saving local changes…";
+					self.cache_status = "settings-storage-status-saving";
 				}
 				return true;
 			} else {
@@ -3239,7 +3239,12 @@ impl Desktop {
 			.unwrap_or_else(|| "none".into());
 		let _ = writeln!(report, "\n- **Log level:** {:?}", diagnostics::level());
 		let _ = writeln!(report, "- **Log file:** {log_file}");
-		let _ = writeln!(report, "- **Local cache:** {}", self.cache_status);
+		let cache_status = if self.cache_status.starts_with("settings-storage-status-") {
+			ui::i18n::Language::English.text(self.cache_status)
+		} else {
+			self.cache_status.to_owned()
+		};
+		let _ = writeln!(report, "- **Local cache:** {cache_status}");
 		let _ = writeln!(report, "- **Saved login:** {}", self.credential_status);
 		let _ = writeln!(
 			report,
@@ -3513,6 +3518,26 @@ impl Desktop {
 		}
 	}
 	fn sync_tray(&mut self, ctx: &egui::Context) {
+		use platform::tray::Text;
+		let language = self.messaging.language;
+		let translate = |text: Text<'_>| {
+			language.text(match text {
+				Text::Show => "tray-show",
+				#[cfg(target_os = "linux")]
+				Text::Minimize => "tray-minimize",
+				Text::Mute => "tray-mute",
+				Text::Deafen => "tray-deafen",
+				Text::Disconnect => "voice-call-controls-disconnect",
+				Text::Restart => "tray-restart",
+				Text::Quit => "app-menu-quit",
+				Text::Unread(count) => {
+					return language.text_with_count("tray-unread", Some(count as usize), &[]);
+				}
+				Text::InVoice(channel) => {
+					return language.text_with_args("tray-in-voice", &[("channel", channel)]);
+				}
+			})
+		};
 		let previous_status = self.messaging.tray_status;
 		self.tray_setting.observe(self.messaging.minimize_to_tray);
 		if self.tray_setting.dirty && !self.tray_setting.saving {
@@ -3537,17 +3562,27 @@ impl Desktop {
 			self.tray = None;
 		} else if self.tray.is_none() {
 			let wake = ctx.clone();
+			let initial_menu = platform::tray::Menu {
+				language: language.preference(),
+				..Default::default()
+			};
 			#[cfg(target_os = "linux")]
 			let tray = {
 				let _runtime = self.runtime.enter();
 				platform::tray::Tray::new(
 					move || wake.request_repaint(),
 					self.tray_window.restorer(),
+					&initial_menu,
+					translate,
 				)
 			};
 			#[cfg(not(target_os = "linux"))]
-			let tray =
-				platform::tray::Tray::new(self.window.clone(), move || wake.request_repaint());
+			let tray = platform::tray::Tray::new(
+				self.window.clone(),
+				move || wake.request_repaint(),
+				&initial_menu,
+				translate,
+			);
 			match tray {
 				Ok(tray) => self.tray = Some(tray),
 				Err(error) => self.tray_error = Some(error),
@@ -3584,7 +3619,8 @@ impl Desktop {
 			};
 			tray.set_voice_state(voice_state);
 			tray.set_light_background(self.system_theme.dark() == Some(false));
-			tray.set_menu(&platform::tray::Menu {
+			let menu = platform::tray::Menu {
+				language: language.preference(),
 				account: self
 					.state
 					.user
@@ -3602,7 +3638,8 @@ impl Desktop {
 				pings: self.notification_runtime.pings(),
 				muted,
 				deafened,
-			});
+			};
+			tray.set_menu(&menu, translate);
 		}
 		if self.tray_window.hidden && !self.background_available() {
 			self.tray_window.show(ctx);
@@ -4039,8 +4076,7 @@ impl Desktop {
 			return;
 		}
 		if !self.cache_error {
-			self.cache_status =
-				"Waiting to clear cached history; cached history temporarily disabled";
+			self.cache_status = "settings-storage-status-waiting-clear";
 		}
 		self.retry_history_clears();
 	}
@@ -5819,9 +5855,9 @@ impl Desktop {
 						&& !self.cache_error
 					{
 						if cache.history.allows(cache.history.epoch()) {
-							self.cache_status = "Cached history cleared; saved drafts preserved";
+							self.cache_status = "settings-storage-status-cleared";
 						} else {
-							self.cache_status = "Requested history cleanup completed; history cache remains disabled until restart after a storage failure";
+							self.cache_status = "settings-storage-status-cleared-disabled";
 						}
 					}
 					continue;
@@ -5877,7 +5913,7 @@ impl Desktop {
 					self.messaging.draft_restore_pending = false;
 					self.state.drafts.retain(|_, content| !content.is_empty());
 					if !self.cache_error {
-						self.cache_status = "Saved drafts restored; check the conversation before resending recovered text";
+						self.cache_status = "settings-storage-status-drafts-restored";
 					}
 				}
 				outcome @ cache::Outcome::Channel { .. } => {
@@ -5887,7 +5923,7 @@ impl Desktop {
 				}
 				cache::Outcome::Saved => {
 					if !self.cache_error {
-						self.cache_status = "Local changes saved";
+						self.cache_status = "settings-storage-status-saved";
 					}
 				}
 				cache::Outcome::Appearance(..)
@@ -7417,7 +7453,7 @@ impl eframe::App for Desktop {
 			self.clipboard = None;
 		}
 		if !can_attach {
-			self.uploads.cancel();
+			self.uploads.attach_denied();
 		}
 		let state = &self.state;
 		self.uploads.follow_conversation(
@@ -7527,7 +7563,18 @@ impl eframe::App for Desktop {
 		if let Some(result) = self.uploads.take_public_result() {
 			self.messaging.external_upload.complete(result);
 		}
-		self.messaging.upload_busy = self.uploads.busy() || self.clipboard.is_some();
+		// An upload only holds the composer of the channel it was sent from; another
+		// channel stays usable, and an attachment send there is refused by `take_source`.
+		let sent_elsewhere = self
+			.uploads
+			.sent_from_elsewhere(self.state.generation, self.state.selected);
+		let uploads_busy = if sent_elsewhere {
+			self.uploads.busy_apart_from_transfer()
+		} else {
+			self.uploads.busy()
+		};
+		self.messaging.upload_busy = uploads_busy || self.clipboard.is_some();
+		self.messaging.upload_sent_elsewhere = sent_elsewhere;
 		self.messaging.attach_busy = !self.uploads.accepting();
 		self.messaging.attachment_loading = self.uploads.loading();
 		if let Some(notice) = self.uploads.take_notice() {
@@ -7856,7 +7903,7 @@ impl eframe::App for Desktop {
 			if !self.state.selected.is_some_and(|channel| {
 				self.state.can_attach(channel) || self.state.can_attach_post(channel)
 			}) {
-				self.uploads.cancel();
+				self.uploads.attach_denied();
 			}
 			if let Some(index) = self.messaging.host_attachment_requested.take()
 				&& let Some(channel) = self.state.selected
@@ -7922,7 +7969,15 @@ impl eframe::App for Desktop {
 				}
 			}
 			if std::mem::take(&mut self.messaging.remove_attachment_requested) {
-				self.uploads.remove();
+				// Discarding a draft drops its files; a send from another channel keeps running.
+				// Checked again here, as this frame's UI pass may have changed the channel.
+				self.uploads.drop_staged();
+				if !self
+					.uploads
+					.sent_from_elsewhere(self.state.generation, self.state.selected)
+				{
+					self.uploads.cancel_transfer();
+				}
 				self.messaging.attachment = None;
 				self.messaging.attachment_files.clear();
 				self.messaging.attachment_previews.clear();
@@ -8389,52 +8444,51 @@ impl eframe::App for Desktop {
 				.external_upload
 				.has_unsent()
 				.then(|| ui::i18n::translate("public-upload-leave"));
-			let mut notes: Vec<&str> = Vec::new();
-			if let Some(note) = public_upload_note.as_deref() {
-				notes.push(note);
-			}
-			if self.messaging.extensions.theme_editor_dirty() {
-				notes.push("Unsaved theme changes will be discarded.");
-			}
-			if self.forgetting {
-				notes.push("Wait for saved-login removal to finish.");
-			}
-			if self.extensions.cleanup_pending() {
-				notes.push("Removing extension data before closing.");
-			}
-			if self.cache_clears.pending() {
-				notes.push(
-					"Cached history cleanup is pending; closing now may leave deleted messages on disk.",
-				);
+			let mut notes: Vec<String> = public_upload_note.into_iter().collect();
+			for (pending, key) in [
+				(
+					self.messaging.extensions.theme_editor_dirty(),
+					"app-leave-note-theme-changes",
+				),
+				(self.forgetting, "app-leave-note-forgetting"),
+				(
+					self.extensions.cleanup_pending(),
+					"app-leave-note-extension-cleanup",
+				),
+				(self.cache_clears.pending(), "app-leave-note-cache-cleanup"),
+			] {
+				if pending {
+					notes.push(ui::i18n::translate(key));
+				}
 			}
 			if !self.fixture_only && self.app_settings.state.needs_attention() {
-				notes.push(self.app_settings.state.status());
+				notes.push(self.app_settings.state.status().to_owned());
 			}
 			if !self.fixture_only && self.reading.needs_attention() {
-				notes.push(self.reading.status());
+				notes.push(self.reading.status().to_owned());
 			}
 			if !self.fixture_only && self.game_activity.needs_attention() {
-				notes.push(self.game_activity.status());
+				notes.push(self.game_activity.status().to_owned());
 			}
 			if !self.fixture_only && self.tray_setting.needs_attention() {
-				notes.push(self.tray_setting.status());
+				notes.push(self.tray_setting.status().to_owned());
 			}
 			let mut confirm = ui::dialog::Confirm::new(
 				"leave-session",
 				if !self.end_intent.forgets() {
-					"Leave this account?"
+					"app-leave-account-title"
 				} else {
-					"Leave this session?"
+					"app-leave-session-title"
 				},
 				if !self.end_intent.forgets() {
-					"Saved text drafts survive the switch; selected files must be reselected. This account stays in the switcher."
+					"app-leave-account-message"
 				} else {
-					"Saved text drafts survive exit; selected files must be reselected. Logging out removes local account data."
+					"app-leave-session-message"
 				},
 			)
 			.danger()
-			.confirm_label("Discard and Continue")
-			.cancel_label("Keep Working")
+			.confirm_label("app-leave-confirm")
+			.cancel_label("app-leave-cancel")
 			.enabled(!self.forgetting);
 			if !notes.is_empty() {
 				confirm = confirm.note(ui::dialog::Level::Warning, notes.join("\n"));

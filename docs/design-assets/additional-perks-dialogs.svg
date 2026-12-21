@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" role="img" aria-label="Additional perks dialogs wireframe">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0b429"/></marker></defs>
+  <style>
+    .bg{fill:#17181c}.mock{fill:#313338;stroke:#4e5058}.card{fill:#2b2d31}.left{fill:#3a2a4d}
+    .txt{fill:#f2f3f5;font:600 17px system-ui,sans-serif}.h{fill:#f2f3f5;font:600 15px system-ui,sans-serif}
+    .row{fill:#dbdee1;font:13px system-ui,sans-serif}.mut{fill:#b5bac1;font:12px system-ui,sans-serif}
+    .pink{fill:#ff4cd2;font-weight:600}.note-t{fill:#f0b429;font:600 13px system-ui,sans-serif}.note{fill:#dbdee1;font:12px system-ui,sans-serif}
+    .title{fill:#f2f3f5;font:600 20px system-ui,sans-serif}.x{fill:#dbdee1;font:16px system-ui,sans-serif}.warn{fill:#f0b429;font-weight:600}
+    .tag1{fill:#5865f2}.tag2{fill:#eb459e}.cell{fill:#2b2d31;stroke:#3f4147}
+  </style>
+  <rect class="bg" width="1400" height="900"/>
+  <text class="title" x="24" y="34">Additional perks dialogs (screenshots 6-8) - annotated wireframe</text>
+  <text class="note" x="24" y="56">Redacted reconstruction. Real names replaced with generic Example/Role/User. Layouts: split preview+picker (shots 6, 8), grid dialog (shot 7).</text>
+
+  <!-- Shot 6: Server Tag split dialog -->
+  <g>
+    <rect class="mock" x="40" y="80" width="640" height="300" rx="12"/>
+    <rect class="left" x="40" y="80" width="270" height="300" rx="12"/>
+    <text class="x" x="650" y="106">x</text>
+    <rect class="tag1" x="110" y="150" width="140" height="34" rx="8"/><text fill="#fff" x="126" y="172" font-weight="600" font-size="14">EXAMPLE</text>
+    <rect class="tag2" x="95" y="196" width="140" height="34" rx="8"/><text fill="#fff" x="120" y="218" font-weight="600" font-size="14">SERVER</text>
+    <text class="txt" x="64" y="330">Server Tag</text>
+    <text class="mut" x="64" y="352">Let members represent your server</text>
+    <text class="mut" x="64" y="368">everywhere on Discord.</text>
+    <rect class="card" x="350" y="130" width="250" height="64" rx="8"/>
+    <circle cx="375" cy="162" r="14" fill="#5865f2"/><text fill="#fff" x="398" y="158" font-size="13" font-weight="600">User</text>
+    <text class="mut" x="398" y="176" font-size="11">EXAMPLE</text>
+    <text class="row" x="398" y="188" font-size="12">wow this looks so cool</text>
+    <rect class="cell" x="350" y="210" width="44" height="44" rx="6"/><text x="360" y="238" font-size="11">leaf</text>
+    <rect class="cell" x="402" y="210" width="44" height="44" rx="6"/><text x="410" y="238" font-size="11">sword</text>
+    <rect class="cell" x="454" y="210" width="44" height="44" rx="6" stroke="#5865f2"/><text x="462" y="238" font-size="11">heart</text>
+    <rect class="cell" x="506" y="210" width="44" height="44" rx="6"/><text x="514" y="238" font-size="11">flame</text>
+    <rect class="cell" x="558" y="210" width="44" height="44" rx="6"/><text x="568" y="238" font-size="11">drop</text>
+    <rect class="cell" x="350" y="262" width="44" height="44" rx="6"/><text x="360" y="290" font-size="11">skull</text>
+    <rect class="cell" x="402" y="262" width="44" height="44" rx="6"/><text x="410" y="290" font-size="11">moon</text>
+    <rect class="cell" x="454" y="262" width="44" height="44" rx="6"/><text x="462" y="290" font-size="11">bolt</text>
+  </g>
+
+  <!-- Shot 7: Badge packs grid -->
+  <g>
+    <rect class="mock" x="720" y="80" width="380" height="380" rx="12"/>
+    <text class="x" x="1066" y="106">x</text>
+    <text class="txt" x="748" y="122" font-size="16">Server Tag Badge Packs</text>
+    <text class="mut" x="748" y="142">Make your Server Tag stand out with exclusive icons.</text>
+    <rect class="card" x="748" y="158" width="150" height="86" rx="8"/><text class="row" x="772" y="205" font-size="16">bug bee fly</text>
+    <text class="row" x="748" y="262" font-size="12">Creepy Crawlies Badge Pack</text><text class="pink" x="748" y="280" font-size="12">2 Boosts</text>
+    <rect class="card" x="922" y="158" width="150" height="86" rx="8"/><text class="row" x="946" y="205" font-size="16">cat goat dog</text>
+    <text class="row" x="922" y="262" font-size="12">Pet Badge Pack</text><text class="pink" x="922" y="280" font-size="12">3 Boosts</text>
+    <rect class="card" x="748" y="296" width="150" height="86" rx="8"/><text class="row" x="772" y="343" font-size="16">plant leaf</text>
+    <text class="row" x="748" y="400" font-size="12">Plant Badge Pack</text><text class="pink" x="748" y="418" font-size="12">3 Boosts</text>
+    <rect class="card" x="922" y="296" width="150" height="86" rx="8"/><text class="row" x="946" y="343" font-size="16">gem crown</text>
+    <text class="row" x="922" y="400" font-size="12">Flex Badge Pack</text><text class="pink" x="922" y="418" font-size="12">5 Boosts</text>
+    <text class="warn" x="748" y="448" font-size="12">Server Tag perk required to unlock Badge Packs.</text>
+  </g>
+
+  <!-- Shot 8: Enhanced Role Styles -->
+  <g>
+    <rect class="mock" x="40" y="420" width="640" height="300" rx="12"/>
+    <rect class="left" x="40" y="420" width="270" height="300" rx="12"/>
+    <text class="x" x="650" y="446">x</text>
+    <circle cx="100" cy="540" r="26" fill="#5865f2"/>
+    <text class="pink" x="140" y="552" font-size="26">ExampleRole</text>
+    <text class="txt" x="64" y="668">Enhanced Role Styles</text>
+    <text class="mut" x="64" y="688">Make certain roles stand out with</text>
+    <text class="mut" x="64" y="704">animated, vibrant gradients.</text>
+    <rect class="card" x="350" y="500" width="250" height="64" rx="8"/>
+    <circle cx="375" cy="532" r="14" fill="#eb459e"/>
+    <text class="pink" x="398" y="528" font-size="13" font-weight="600">User</text>
+    <text class="row" x="398" y="546" font-size="12">wow this looks so cool</text>
+    <rect x="350" y="576" width="110" height="36" rx="8" fill="#ff4cd2" opacity=".8"/>
+    <text fill="#fff" x="362" y="598" font-size="11">custom gradient</text>
+    <rect class="cell" x="472" y="576" width="44" height="28" rx="6" fill="#f04747"/>
+    <rect class="cell" x="524" y="576" width="44" height="28" rx="6" fill="#faa81f"/>
+    <rect class="cell" x="576" y="576" width="44" height="28" rx="6" fill="#23a55a"/>
+  </g>
+
+  <!-- annotations right of shot 8 / below -->
+  <g stroke="#f0b429" stroke-width="1.6" fill="none">
+    <line x1="1010" y1="540" x2="684" y2="300" marker-end="url(#arr)"/>
+    <line x1="1010" y1="620" x2="684" y2="590" marker-end="url(#arr)"/>
+  </g>
+  <g>
+    <text class="note-t" x="1018" y="536">Shot 6 mapping</text>
+    <text class="note" x="1018" y="554">Split dialog: tag preview left,</text>
+    <text class="note" x="1018" y="570">message preview + badge-icon grid</text>
+    <text class="note" x="1018" y="586">right. Selected icon outlined.</text>
+    <text class="note-t" x="1018" y="616">Shot 8 mapping</text>
+    <text class="note" x="1018" y="634">Same split shell. Left: role name in</text>
+    <text class="note" x="1018" y="650">gradient style. Right: message preview</text>
+    <text class="note" x="1018" y="666">+ gradient presets / custom pickers.</text>
+  </g>
+  <g>
+    <text class="note-t" x="24" y="756">Shot 7 mapping - pack grid costs</text>
+    <text class="note" x="24" y="774">Creepy Crawlies 2, Pet 3, Plant 3, Flex 5 boosts. Footer warning: Server Tag perk is prerequisite.</text>
+    <text class="note-t" x="24" y="802">Serein scope</text>
+    <text class="note" x="24" y="820">Render-only where wire allows: guild tag chip on profiles/messages, gradient role colours. No enabling/purchasing packs or perks here.</text>
+    <text class="note" x="24" y="836">Parity/audit rows (GUILD_TAGS*, ENHANCED_ROLE_COLORS, ROLE_ICONS) tracked in #1557; screen shell in #1556.</text>
+    <text class="note" x="24" y="862">Goal note: these perk costs (3 + 3 + 2+3+5+3 badge packs etc.) feed Discord's client-computed 33 denominator - still unverified as a wire value.</text>
+  </g>
+</svg>

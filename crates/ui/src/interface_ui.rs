@@ -531,6 +531,9 @@ impl MessagingUi {
 					name: item.label.clone(),
 					icon: None,
 					banner: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				};
 				&unknown
 			}
@@ -877,6 +880,9 @@ mod tests {
 					name: "Voice club".into(),
 					icon: None,
 					banner: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				}],
 				channels: vec![channel(20, 0, "plans-and-notes"), channel(30, 2, "Lobby")],
 			},

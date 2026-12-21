@@ -7,13 +7,18 @@ Squashed from emilk/egui#8881 head dab6c925fc08687fe0868af0f3b4b25bc43ee64b.
 The macOS momentum monitor also reads `NSEvent::phase`: no phase is a wheel,
 a gesture phase is a trackpad. Point deltas from a wheel are not eased again,
 and a single line event scrolls at most a page.
-
 ---
+ crates/egui-winit/src/lib.rs                  |  26 +--
+ .../egui-winit/src/macos_scroll_momentum.rs   | 149 +++++++++++++++---
+ .../egui/src/data/input/mouse_wheel_source.rs |   4 +
+ crates/egui/src/input_state/wheel_state.rs    | 117 +++++++++++++-
+ 4 files changed, 257 insertions(+), 39 deletions(-)
+
 diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
-index 639a09261817..0e4d016fadfc 100644
+index d3e604c7c..1e7e1a4dd 100644
 --- a/crates/egui-winit/src/lib.rs
 +++ b/crates/egui-winit/src/lib.rs
-@@ -138,7 +138,7 @@ pub struct State {
+@@ -159,7 +159,7 @@ pub struct State {
  
      // TODO(emilk): remove once we are on a winit with https://github.com/rust-windowing/winit/pull/4732
      #[cfg(target_os = "macos")]
@@ -22,7 +27,7 @@ index 639a09261817..0e4d016fadfc 100644
  
      /// Used by [`State::try_on_ime_processed_keyboard_input`] to track key
      /// release events that should be filtered out. See comments in that method
-@@ -198,7 +198,7 @@ impl State {
+@@ -220,7 +220,7 @@ impl State {
              ime_cursor_rect_px: None,
              old_ime_purpose: egui::IMEPurpose::Normal,
              #[cfg(target_os = "macos")]
@@ -31,7 +36,7 @@ index 639a09261817..0e4d016fadfc 100644
              #[cfg(target_os = "windows")]
              pressed_processed_physical_keys: HashSet::new(),
          };
-@@ -1041,26 +1041,28 @@ impl State {
+@@ -1103,26 +1103,28 @@ impl State {
              let phase = to_egui_touch_phase(phase);
              let modifiers = self.modifiers;
  
@@ -71,7 +76,7 @@ index 639a09261817..0e4d016fadfc 100644
                  }
                  _ => egui::MouseWheelSource::Unknown,
 diff --git a/crates/egui-winit/src/macos_scroll_momentum.rs b/crates/egui-winit/src/macos_scroll_momentum.rs
-index cd72e910ce10..13bad085fb69 100644
+index cd72e910c..13bad085f 100644
 --- a/crates/egui-winit/src/macos_scroll_momentum.rs
 +++ b/crates/egui-winit/src/macos_scroll_momentum.rs
 @@ -1,61 +1,100 @@
@@ -282,7 +287,7 @@ index cd72e910ce10..13bad085fb69 100644
 +    }
 +}
 diff --git a/crates/egui/src/data/input/mouse_wheel_source.rs b/crates/egui/src/data/input/mouse_wheel_source.rs
-index 657ad43ef0e4..b2d7000de3e5 100644
+index 657ad43ef..b2d7000de 100644
 --- a/crates/egui/src/data/input/mouse_wheel_source.rs
 +++ b/crates/egui/src/data/input/mouse_wheel_source.rs
 @@ -17,6 +17,10 @@ pub enum MouseWheelSource {
@@ -297,7 +302,7 @@ index 657ad43ef0e4..b2d7000de3e5 100644
  
      /// Fingers moving on a trackpad (or similar touch surface, like a Magic Mouse).
 diff --git a/crates/egui/src/input_state/wheel_state.rs b/crates/egui/src/input_state/wheel_state.rs
-index 9692e2d85623..f0f9da80218a 100644
+index 9692e2d85..f0f9da802 100644
 --- a/crates/egui/src/input_state/wheel_state.rs
 +++ b/crates/egui/src/input_state/wheel_state.rs
 @@ -142,7 +142,13 @@ impl WheelState {

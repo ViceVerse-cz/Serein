@@ -148,7 +148,6 @@ impl MemberNickname {
 				crate::dialog::input(
 					ui,
 					egui::TextEdit::singleline(name)
-						.align(egui::Align2::LEFT_CENTER)
 						.hint_text(crate::i18n::translate(
 							"server-admin-dialog-use-their-username",
 						))

@@ -540,6 +540,9 @@ mod tests {
 				icon: None,
 				emojis: None,
 				stickers: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			});
 			let role = |id, bits| p::Role {
 				id: Id(id),
@@ -841,6 +844,9 @@ mod tests {
 			icon: None,
 			emojis: None,
 			stickers: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		use model::permissions as p;
 		state

@@ -274,32 +274,32 @@ impl MessagingUi {
 			design::card_divider(ui);
 			let sounds = vec![
 				(
-					"New Message",
+					"notification-settings-sound-new-message",
 					&mut self.notification_options.new_message,
 					Sound::Message,
 				),
 				(
-					"New Message in the channel I'm currently reading",
+					"notification-settings-sound-current-channel",
 					&mut self.notification_options.current_channel,
 					Sound::CurrentChannel,
 				),
 				(
-					"Incoming Ring",
+					"notification-settings-sound-incoming-ring",
 					&mut self.notification_options.incoming_ring,
 					Sound::IncomingRing,
 				),
 				(
-					"Outgoing Ring",
+					"notification-settings-sound-outgoing-ring",
 					&mut self.notification_options.outgoing_ring,
 					Sound::OutgoingRing,
 				),
 				(
-					"Microphone Muted",
+					"notification-settings-sound-microphone-muted",
 					&mut self.notification_options.mute,
 					Sound::Mute,
 				),
 				(
-					"Microphone Unmuted",
+					"notification-settings-sound-microphone-unmuted",
 					&mut self.notification_options.unmute,
 					Sound::Unmute,
 				),
@@ -314,37 +314,37 @@ impl MessagingUi {
 					Sound::PttStop,
 				),
 				(
-					"Deafen",
+					"notification-settings-sound-deafen",
 					&mut self.notification_options.deafen,
 					Sound::Deafen,
 				),
 				(
-					"Undeafen",
+					"notification-settings-sound-undeafen",
 					&mut self.notification_options.undeafen,
 					Sound::Undeafen,
 				),
 				(
-					"Camera On",
+					"notification-settings-sound-camera-on",
 					&mut self.notification_options.camera_on,
 					Sound::CameraOn,
 				),
 				(
-					"Screen Share Started",
+					"notification-settings-sound-screen-share-started",
 					&mut self.notification_options.screen_share_on,
 					Sound::ScreenShareOn,
 				),
 				(
-					"Call Joined",
+					"notification-settings-sound-call-joined",
 					&mut self.notification_options.user_join,
 					Sound::UserJoin,
 				),
 				(
-					"User Left Call",
+					"notification-settings-sound-user-left-call",
 					&mut self.notification_options.user_leave,
 					Sound::UserLeave,
 				),
 				(
-					"Viewer Joined Stream",
+					"notification-settings-sound-viewer-joined-stream",
 					&mut self.notification_options.viewer_join,
 					Sound::ViewerJoin,
 				),

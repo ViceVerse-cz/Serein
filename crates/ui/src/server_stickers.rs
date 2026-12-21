@@ -95,7 +95,7 @@ impl StickersUi {
 					),
 				});
 			}
-			Ok(Some(_)) => self.error = Some("Prepared sticker exceeds 512 KB"),
+			Ok(Some(_)) => self.error = Some("server-stickers-error-too-large"),
 			Ok(None) => {}
 			Err(error) => self.error = Some(error),
 		}
@@ -203,15 +203,10 @@ impl StickersUi {
 					);
 					ui.vertical(|ui| {
 						crate::dialog::label(ui, "server-stickers-show-name");
-						ui.add(
-							egui::TextEdit::singleline(&mut upload.name)
-								.align(egui::Align2::LEFT_CENTER)
-								.char_limit(30),
-						);
+						ui.add(egui::TextEdit::singleline(&mut upload.name).char_limit(30));
 						crate::dialog::label(ui, "server-stickers-show-related-emoji");
 						ui.add(
 							egui::TextEdit::singleline(&mut upload.tags)
-								.align(egui::Align2::LEFT_CENTER)
 								.hint_text(crate::i18n::translate(
 									"server-stickers-show-for-example",
 								))
@@ -220,11 +215,7 @@ impl StickersUi {
 					});
 				});
 				crate::dialog::label(ui, "server-stickers-show-description-optional");
-				ui.add(
-					egui::TextEdit::singleline(&mut upload.description)
-						.align(egui::Align2::LEFT_CENTER)
-						.char_limit(100),
-				);
+				ui.add(egui::TextEdit::singleline(&mut upload.description).char_limit(100));
 				let valid = valid_fields(&upload.name, &upload.description, &upload.tags);
 				if !valid {
 					design::notice(
@@ -323,7 +314,8 @@ impl StickersUi {
 			let columns = grid_columns(available);
 			egui::Grid::new("server-sticker-grid")
 				.num_columns(columns)
-				.spacing(egui::Vec2::splat(CARD_GAP))
+				// Flush with the section, as `catalog_placeholder` paints it.
+				.cell_margin(design::grid_gaps(CARD_GAP as i8, CARD_GAP as i8))
 				.show(ui, |ui| {
 					for (index, row) in catalog.items.iter().enumerate() {
 						ui.push_id(row.sticker.id, |ui| {
@@ -433,13 +425,13 @@ impl StickersUi {
 		};
 		let (title, subtitle, danger) = match dialog {
 			Dialog::Edit { .. } => (
-				"Edit sticker",
-				"Update the sticker name, description and related emoji.".to_owned(),
+				"server-stickers-edit-title",
+				"server-stickers-edit-subtitle".to_owned(),
 				false,
 			),
 			Dialog::Delete { name, .. } => (
-				"Delete sticker?",
-				format!("Removing {name} cannot be undone."),
+				"server-stickers-delete-title",
+				crate::i18n::translate_args("server-stickers-delete-message", &[("name", name)]),
 				true,
 			),
 		};
@@ -460,32 +452,20 @@ impl StickersUi {
 					..
 				} => {
 					let label = crate::dialog::label(ui, "server-stickers-dialog-name");
-					crate::dialog::input(
-						ui,
-						egui::TextEdit::singleline(name)
-							.align(egui::Align2::LEFT_CENTER)
-							.char_limit(30),
-					)
-					.labelled_by(label.id);
+					crate::dialog::input(ui, egui::TextEdit::singleline(name).char_limit(30))
+						.labelled_by(label.id);
 					ui.add_space(12.0);
 					let label =
 						crate::dialog::label(ui, "server-stickers-dialog-description-optional");
 					crate::dialog::input(
 						ui,
-						egui::TextEdit::singleline(description)
-							.align(egui::Align2::LEFT_CENTER)
-							.char_limit(100),
+						egui::TextEdit::singleline(description).char_limit(100),
 					)
 					.labelled_by(label.id);
 					ui.add_space(12.0);
 					let label = crate::dialog::label(ui, "server-stickers-dialog-related-emoji");
-					crate::dialog::input(
-						ui,
-						egui::TextEdit::singleline(tags)
-							.align(egui::Align2::LEFT_CENTER)
-							.char_limit(200),
-					)
-					.labelled_by(label.id);
+					crate::dialog::input(ui, egui::TextEdit::singleline(tags).char_limit(200))
+						.labelled_by(label.id);
 				}
 				Dialog::Delete { .. } => {}
 			});

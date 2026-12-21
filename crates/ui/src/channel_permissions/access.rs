@@ -247,7 +247,7 @@ impl PermissionsUi {
 			{
 				return role.name.clone();
 			}
-			"channel-permissions-targets-role"
+			"channel-permissions-role-fallback"
 		} else {
 			if let Some(m) = state
 				.loaded_guild_members(guild)
@@ -259,9 +259,9 @@ impl PermissionsUi {
 			if let Some(user) = state.user.as_ref().filter(|u| u.id == key.1) {
 				return user.name.clone();
 			}
-			"channel-permissions-targets-member"
+			"channel-permissions-member-fallback"
 		};
-		format!("{} {}", translate(kind), key.1)
+		crate::i18n::translate_args(kind, &[("id", &key.1.to_string())])
 	}
 
 	pub(super) fn access(

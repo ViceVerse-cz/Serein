@@ -11,13 +11,15 @@ max_texture_dimension_2d in resize_and_generate_depth_texture_view_and_msaa_view
 before configuring, so a bogus or simply oversized report degrades to a
 clamped frame with a warning; the next correct resize reconfigures at
 the real size.
-
 ---
+ crates/egui-wgpu/src/winit.rs | 18 +++++++++++++++---
+ 1 file changed, 15 insertions(+), 3 deletions(-)
+
 diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
-index f97822e8..7cdcd2d7 100644
+index d17112285..d3ce156c8 100644
 --- a/crates/egui-wgpu/src/winit.rs
 +++ b/crates/egui-wgpu/src/winit.rs
-@@ -477,10 +477,22 @@ impl Painter {
+@@ -675,10 +675,22 @@ impl Painter {
      ) {
          profiling::function_scope!();
  

@@ -956,20 +956,19 @@ impl ChannelMenu {
 		}
 		let mut message = String::new();
 		if self.preference_error {
-			message.push_str(
-				"Saved channel preferences are full. Remove a favorite or pin, or expand a category.",
-			);
+			message.push_str(&crate::i18n::translate("channel-menu-preferences-full"));
 		}
 		if let Some(id) = self.feedback {
 			if !message.is_empty() {
 				message.push_str("\n\n");
 			}
-			message.push_str(if state.channel_action_pending() {
-				"Updating channel settings…"
+			message.push_str(&if state.channel_action_pending() {
+				crate::i18n::translate("channel-menu-updating-settings")
 			} else {
-				state
-					.channel_action_status(id)
-					.unwrap_or("The channel action could not be started.")
+				state.channel_action_status(id).map_or_else(
+					|| crate::i18n::translate("channel-menu-action-not-started"),
+					crate::i18n::translate_if_key,
+				)
 			});
 		}
 		let dismissed = dialog::Dialog::new(
@@ -1006,19 +1005,23 @@ impl Dialog {
 				for (kind, label, description) in [
 					(
 						CreateKind::Text,
-						"Text",
-						"Send messages, images, and files.",
+						"channel-menu-create-text",
+						"channel-menu-create-text-detail",
 					),
-					(CreateKind::Voice, "Voice", "Hang out and talk together."),
+					(
+						CreateKind::Voice,
+						"keybinds-section-voice",
+						"channel-menu-create-voice-detail",
+					),
 					(
 						CreateKind::Announcement,
-						"Announcement",
-						"Share updates. Requires a Community server.",
+						"channel-menu-create-announcement",
+						"channel-menu-create-announcement-detail",
 					),
 					(
 						CreateKind::Forum,
-						"Forum",
-						"Organize discussions into separate posts.",
+						"channel-pill-forum",
+						"channel-menu-create-forum-detail",
 					),
 				] {
 					if design::radio_row(ui, self.create_kind == kind, label, Some(description))
@@ -1042,7 +1045,6 @@ impl Dialog {
 		let name = dialog::input(
 			ui,
 			egui::TextEdit::singleline(&mut self.draft.name)
-				.align(egui::Align2::LEFT_CENTER)
 				.hint_text(crate::i18n::translate_if_key(
 					&(if self.kind == Kind::CreateCategory {
 						crate::i18n::translate("channel-menu-overview-new-category")
@@ -2296,9 +2298,9 @@ mod tests {
 				click(
 					&mut h,
 					&text,
-					&format!(
-						"{} 88",
-						crate::i18n::translate("channel-permissions-targets-member")
+					&crate::i18n::translate_args(
+						"channel-permissions-member-fallback",
+						&[("id", "88")],
 					),
 				);
 				let (_, text) = h.frame(&ctx, vec![]);
