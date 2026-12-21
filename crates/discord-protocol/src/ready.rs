@@ -356,12 +356,12 @@ struct Guild<'a> {
 	icon: Option<String>,
 	#[serde(default)]
 	banner: Option<String>,
-	#[serde(default, deserialize_with = "crate::lossy::bounded_u8")]
-	premium_tier: Option<u8>,
-	#[serde(default, deserialize_with = "crate::lossy::bounded_u32")]
-	premium_subscription_count: Option<u32>,
-	#[serde(default, deserialize_with = "crate::lossy::lenient_bool")]
-	premium_progress_bar_enabled: Option<bool>,
+	#[serde(default, deserialize_with = "crate::lossy::bounded_u8_flat")]
+	premium_tier: model::Patch<u8>,
+	#[serde(default, deserialize_with = "crate::lossy::bounded_u32_flat")]
+	premium_subscription_count: model::Patch<u32>,
+	#[serde(default, deserialize_with = "crate::lossy::lenient_bool_flat")]
+	premium_progress_bar_enabled: model::Patch<bool>,
 	#[serde(default, deserialize_with = "null_default")]
 	name: String,
 	#[serde(default)]
@@ -607,6 +607,44 @@ mod tests {
 		assert_eq!(
 			nested.premium_subscription_count_patch(),
 			model::Patch::Null
+		);
+		// Explicit flat null clears on the GUILD_CREATE path too; absent keys
+		// and malformed flat values keep (Absent). Nested precedence unchanged.
+		let flat_null: crate::GuildDto = crate::decode(
+			br#"{"id":"1","premium_tier":null,"premium_subscription_count":null,"premium_progress_bar_enabled":null}"#,
+		)
+		.unwrap();
+		assert_eq!(flat_null.premium_tier_patch(), model::Patch::Null);
+		assert_eq!(
+			flat_null.premium_subscription_count_patch(),
+			model::Patch::Null
+		);
+		assert_eq!(
+			flat_null.premium_progress_bar_enabled_patch(),
+			model::Patch::Null
+		);
+		let flat_absent: crate::GuildDto = crate::decode(br#"{"id":"1"}"#).unwrap();
+		assert_eq!(flat_absent.premium_tier_patch(), model::Patch::Absent);
+		assert_eq!(
+			flat_absent.premium_subscription_count_patch(),
+			model::Patch::Absent
+		);
+		assert_eq!(
+			flat_absent.premium_progress_bar_enabled_patch(),
+			model::Patch::Absent
+		);
+		let flat_bad: crate::GuildDto = crate::decode(
+			br#"{"id":"1","premium_tier":"high","premium_subscription_count":1e400,"premium_progress_bar_enabled":1}"#,
+		)
+		.unwrap();
+		assert_eq!(flat_bad.premium_tier_patch(), model::Patch::Absent);
+		assert_eq!(
+			flat_bad.premium_subscription_count_patch(),
+			model::Patch::Absent
+		);
+		assert_eq!(
+			flat_bad.premium_progress_bar_enabled_patch(),
+			model::Patch::Absent
 		);
 	}
 

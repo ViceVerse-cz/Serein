@@ -661,15 +661,17 @@ pub struct GuildDto {
 	#[serde(default)]
 	pub banner: Option<String>,
 	/// Documented `premium_tier` (Server Boost level 0..=3), validated on conversion.
-	/// Malformed or out-of-type values decode as unknown instead of rejecting the guild.
-	#[serde(default, deserialize_with = "lossy::bounded_u8")]
-	pub premium_tier: Option<u8>,
+	/// Presence is retained (`Patch`): explicit `null` clears a stored tier on the
+	/// `GUILD_CREATE` path, absent/malformed keeps it. Malformed or out-of-type
+	/// values decode as `Absent` instead of rejecting the guild.
+	#[serde(default, deserialize_with = "lossy::bounded_u8_flat")]
+	pub premium_tier: Patch<u8>,
 	/// Documented `premium_subscription_count`, validated on conversion.
-	#[serde(default, deserialize_with = "lossy::bounded_u32")]
-	pub premium_subscription_count: Option<u32>,
+	#[serde(default, deserialize_with = "lossy::bounded_u32_flat")]
+	pub premium_subscription_count: Patch<u32>,
 	/// Documented `premium_progress_bar_enabled`.
-	#[serde(default, deserialize_with = "lossy::lenient_bool")]
-	pub premium_progress_bar_enabled: Option<bool>,
+	#[serde(default, deserialize_with = "lossy::lenient_bool_flat")]
+	pub premium_progress_bar_enabled: Patch<bool>,
 	#[serde(default)]
 	pub name: String,
 	#[serde(default)]
@@ -708,15 +710,17 @@ impl GuildDto {
 		}
 	}
 	/// Resolved `premium_tier`: a nested `properties` value wins, `null` clears the
-	/// outer field, absent keeps it. Nested out-of-range values resolve to `Null`
-	/// (clear); flat out-of-range values resolve to `Absent` (keep) so a briefly
-	/// malformed flat update cannot erase a known-good stored tier.
+	/// outer field, absent/malformed keeps it. Nested out-of-range values resolve
+	/// to `Null` (clear); flat out-of-range values resolve to `Absent` (keep) so a
+	/// briefly malformed flat update cannot erase a known-good stored tier.
+	/// Explicit flat `null` resolves to `Null` (clear).
 	pub fn premium_tier_patch(&self) -> Patch<u8> {
 		match self.properties.as_ref().map(|p| &p.premium_tier) {
 			Some(Patch::Value(tier)) if *tier <= 3 => Patch::Value(*tier),
 			Some(Patch::Value(_)) | Some(Patch::Null) => Patch::Null,
 			_ => match self.premium_tier {
-				Some(tier) if tier <= 3 => Patch::Value(tier),
+				Patch::Value(tier) if tier <= 3 => Patch::Value(tier),
+				Patch::Null => Patch::Null,
 				_ => Patch::Absent,
 			},
 		}
@@ -738,7 +742,8 @@ impl GuildDto {
 			Some(Patch::Value(count)) if *count <= 1_000_000 => Patch::Value(*count),
 			Some(Patch::Value(_)) | Some(Patch::Null) => Patch::Null,
 			_ => match self.premium_subscription_count {
-				Some(count) if count <= 1_000_000 => Patch::Value(count),
+				Patch::Value(count) if count <= 1_000_000 => Patch::Value(count),
+				Patch::Null => Patch::Null,
 				_ => Patch::Absent,
 			},
 		}
@@ -749,28 +754,28 @@ impl GuildDto {
 			Patch::Absent | Patch::Null => None,
 		}
 	}
-	/// Resolved `premium_progress_bar_enabled` patch (nested wins, `null` clears).
+	/// Resolved `premium_progress_bar_enabled` patch (nested wins, `null` clears;
+	/// flat explicit `null` clears, absent/malformed keeps).
 	pub fn premium_progress_bar_enabled_patch(&self) -> Patch<bool> {
-		boost_patch(
-			self.properties
-				.as_ref()
-				.map(|p| &p.premium_progress_bar_enabled),
-			self.premium_progress_bar_enabled,
-		)
+		match self
+			.properties
+			.as_ref()
+			.map(|p| &p.premium_progress_bar_enabled)
+		{
+			Some(Patch::Value(enabled)) => Patch::Value(*enabled),
+			Some(Patch::Null) => Patch::Null,
+			_ => match self.premium_progress_bar_enabled {
+				Patch::Value(enabled) => Patch::Value(enabled),
+				Patch::Null => Patch::Null,
+				Patch::Absent => Patch::Absent,
+			},
+		}
 	}
 	pub fn resolved_premium_progress_bar_enabled(&self) -> Option<bool> {
 		match self.premium_progress_bar_enabled_patch() {
 			Patch::Value(enabled) => Some(enabled),
 			Patch::Absent | Patch::Null => None,
 		}
-	}
-}
-/// A present nested patch wins (`null` clears); an absent one keeps the outer field.
-fn boost_patch<T: Clone>(nested: Option<&Patch<T>>, outer: Option<T>) -> Patch<T> {
-	match nested {
-		Some(Patch::Value(value)) => Patch::Value(value.clone()),
-		Some(Patch::Null) => Patch::Null,
-		_ => outer.map_or(Patch::Absent, Patch::Value),
 	}
 }
 #[derive(Deserialize)]
@@ -991,18 +996,20 @@ impl Ready {
 						Patch::Absent => {}
 					}
 					match properties.premium_tier {
-						Patch::Value(tier) => g.premium_tier = Some(tier),
-						Patch::Null => g.premium_tier = None,
+						Patch::Value(tier) => g.premium_tier = Patch::Value(tier),
+						Patch::Null => g.premium_tier = Patch::Null,
 						Patch::Absent => {}
 					}
 					match properties.premium_subscription_count {
-						Patch::Value(count) => g.premium_subscription_count = Some(count),
-						Patch::Null => g.premium_subscription_count = None,
+						Patch::Value(count) => g.premium_subscription_count = Patch::Value(count),
+						Patch::Null => g.premium_subscription_count = Patch::Null,
 						Patch::Absent => {}
 					}
 					match properties.premium_progress_bar_enabled {
-						Patch::Value(enabled) => g.premium_progress_bar_enabled = Some(enabled),
-						Patch::Null => g.premium_progress_bar_enabled = None,
+						Patch::Value(enabled) => {
+							g.premium_progress_bar_enabled = Patch::Value(enabled)
+						}
+						Patch::Null => g.premium_progress_bar_enabled = Patch::Null,
 						Patch::Absent => {}
 					}
 				}
@@ -1053,11 +1060,18 @@ impl Ready {
 					}
 				}
 				Guild {
-					premium_tier: g.premium_tier.filter(|tier| *tier <= 3),
-					premium_subscription_count: g
-						.premium_subscription_count
-						.filter(|count| *count <= 1_000_000),
-					premium_progress_bar_enabled: g.premium_progress_bar_enabled,
+					premium_tier: match g.premium_tier {
+						Patch::Value(tier) if tier <= 3 => Some(tier),
+						_ => None,
+					},
+					premium_subscription_count: match g.premium_subscription_count {
+						Patch::Value(count) if count <= 1_000_000 => Some(count),
+						_ => None,
+					},
+					premium_progress_bar_enabled: match g.premium_progress_bar_enabled {
+						Patch::Value(enabled) => Some(enabled),
+						_ => None,
+					},
 					default_message_notifications: match g.default_message_notifications {
 						Patch::Value(level) if level <= 1 => Some(level),
 						_ => None,

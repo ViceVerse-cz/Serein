@@ -41,33 +41,49 @@ fn raw_value<'de, D: Deserializer<'de>>(d: D) -> Result<Box<RawValue>, D::Error>
 }
 
 /// Flat bounded unsigned integer (outer `GuildDto` / READY `Guild` fields):
-/// in-range value → `Some`; everything else — explicit `null`, out-of-type
+/// in-`T`-range value → `Value`; explicit `null` → `Null`; absent (via
+/// `#[serde(default)]` at the site) → `Absent`; everything else — out-of-type
 /// (signed, float, text, composite), out-of-`T`-range, and overflowing literals
-/// such as `1e400` — → `None` (unknown). Never errors. Pair with
-/// `#[serde(default, deserialize_with = ...)]` so an absent key stays absent.
-pub(crate) fn bounded_u8<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
-	bounded_uint(d)
+/// such as `1e400` — → `Absent` as well, so a malformed flat value keeps any
+/// stored guild metadata instead of clearing it. Never errors. This
+/// presence-retaining form exists so the `GUILD_CREATE` resolvers can tell
+/// "explicitly cleared" apart from "not sent / unreadable".
+pub(crate) fn bounded_u8_flat<'de, D: Deserializer<'de>>(
+	d: D,
+) -> Result<model::Patch<u8>, D::Error> {
+	bounded_uint_flat(d)
 }
-/// See [`bounded_u8`].
-pub(crate) fn bounded_u32<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
-	bounded_uint(d)
+/// See [`bounded_u8_flat`].
+pub(crate) fn bounded_u32_flat<'de, D: Deserializer<'de>>(
+	d: D,
+) -> Result<model::Patch<u32>, D::Error> {
+	bounded_uint_flat(d)
 }
-fn bounded_uint<'de, D: Deserializer<'de>, T: BoundedUint>(d: D) -> Result<Option<T>, D::Error> {
-	Ok(serde_json::from_str::<Option<T>>(raw_value(d)?.get())
-		.ok()
-		.flatten())
+fn bounded_uint_flat<'de, D: Deserializer<'de>, T: BoundedUint>(
+	d: D,
+) -> Result<model::Patch<T>, D::Error> {
+	let raw = raw_value(d)?;
+	if raw.get() == "null" {
+		return Ok(model::Patch::Null);
+	}
+	Ok(serde_json::from_str::<T>(raw.get()).map_or(model::Patch::Absent, model::Patch::Value))
 }
 trait BoundedUint: Sized + serde::de::DeserializeOwned {}
 impl BoundedUint for u8 {}
 impl BoundedUint for u32 {}
 
-/// Flat boolean flag (outer fields): a real `true`/`false` → `Some`; explicit
-/// `null` and every non-boolean value (`1`, `"true"`, `1e400`, composites) →
-/// `None` (unknown). Never errors.
-pub(crate) fn lenient_bool<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
-	Ok(serde_json::from_str::<Option<bool>>(raw_value(d)?.get())
-		.ok()
-		.flatten())
+/// Flat boolean flag (outer fields): a real `true`/`false` → `Value`, explicit
+/// `null` → `Null`, absent (via `#[serde(default)]`) → `Absent`, and every
+/// non-boolean value (`1`, `"true"`, `1e400`, composites) → `Absent` (keep
+/// stored). Never errors.
+pub(crate) fn lenient_bool_flat<'de, D: Deserializer<'de>>(
+	d: D,
+) -> Result<model::Patch<bool>, D::Error> {
+	let raw = raw_value(d)?;
+	if raw.get() == "null" {
+		return Ok(model::Patch::Null);
+	}
+	Ok(serde_json::from_str::<bool>(raw.get()).map_or(model::Patch::Absent, model::Patch::Value))
 }
 
 /// Nested `properties` patch unsigned integer: a value present and in range →
@@ -236,12 +252,12 @@ mod tests {
 
 	#[derive(Deserialize)]
 	struct BoostRow {
-		#[serde(default, deserialize_with = "bounded_u8")]
-		tier: Option<u8>,
-		#[serde(default, deserialize_with = "bounded_u32")]
-		count: Option<u32>,
-		#[serde(default, deserialize_with = "lenient_bool")]
-		bar: Option<bool>,
+		#[serde(default, deserialize_with = "bounded_u8_flat")]
+		tier: model::Patch<u8>,
+		#[serde(default, deserialize_with = "bounded_u32_flat")]
+		count: model::Patch<u32>,
+		#[serde(default, deserialize_with = "lenient_bool_flat")]
+		bar: model::Patch<bool>,
 		#[serde(default, deserialize_with = "bounded_u8_patch")]
 		tier_patch: model::Patch<u8>,
 		#[serde(default, deserialize_with = "lenient_bool_patch")]
@@ -256,25 +272,39 @@ mod tests {
 			br#"{"tier":1e400,"count":4294967296,"bar":-1,"tier_patch":256,"bar_patch":1e400}"#,
 		)
 		.unwrap();
-		assert_eq!(row.tier, None);
-		assert_eq!(row.count, None);
-		assert_eq!(row.bar, None);
+		assert_eq!(row.tier, model::Patch::Absent);
+		assert_eq!(row.count, model::Patch::Absent);
+		assert_eq!(row.bar, model::Patch::Absent);
 		assert_eq!(row.tier_patch, model::Patch::Null);
 		assert_eq!(row.bar_patch, model::Patch::Null);
 		let row: BoostRow = serde_json::from_slice(
 			br#"{"tier":3,"count":18,"bar":true,"tier_patch":null,"bar_patch":false}"#,
 		)
 		.unwrap();
-		assert_eq!(row.tier, Some(3));
-		assert_eq!(row.count, Some(18));
-		assert_eq!(row.bar, Some(true));
+		assert_eq!(row.tier, model::Patch::Value(3));
+		assert_eq!(row.count, model::Patch::Value(18));
+		assert_eq!(row.bar, model::Patch::Value(true));
 		assert_eq!(row.tier_patch, model::Patch::Null);
 		assert_eq!(row.bar_patch, model::Patch::Value(false));
 		let row: BoostRow = serde_json::from_slice(br#"{}"#).unwrap();
-		assert_eq!(row.tier, None);
+		assert_eq!(row.tier, model::Patch::Absent);
 		assert_eq!(row.tier_patch, model::Patch::Absent);
 		assert_eq!(row.bar_patch, model::Patch::Absent);
 		let row: BoostRow = serde_json::from_slice(br#"{"tier":"3","count":3.5,"bar":1}"#).unwrap();
-		assert_eq!((row.tier, row.count, row.bar), (None, None, None));
+		assert_eq!(
+			(row.tier, row.count, row.bar),
+			(
+				model::Patch::Absent,
+				model::Patch::Absent,
+				model::Patch::Absent
+			)
+		);
+		// Explicit flat null is retained as Null (clear), distinct from absent/malformed.
+		let row: BoostRow =
+			serde_json::from_slice(br#"{"tier":null,"count":null,"bar":null}"#).unwrap();
+		assert_eq!(
+			(row.tier, row.count, row.bar),
+			(model::Patch::Null, model::Patch::Null, model::Patch::Null)
+		);
 	}
 }
