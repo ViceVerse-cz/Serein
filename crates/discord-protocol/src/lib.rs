@@ -706,6 +706,66 @@ impl GuildDto {
 			other => other,
 		}
 	}
+	/// Resolved `premium_tier`: a nested `properties` value wins, `null` clears the
+	/// outer field, absent keeps it. Out-of-range tiers resolve to `None`.
+	pub fn premium_tier_patch(&self) -> Patch<u8> {
+		match boost_patch(
+			self.properties.as_ref().map(|p| &p.premium_tier),
+			self.premium_tier,
+		) {
+			Patch::Value(tier) if tier <= 3 => Patch::Value(tier),
+			Patch::Value(_) => Patch::Null,
+			other => other,
+		}
+	}
+	pub fn resolved_premium_tier(&self) -> Option<u8> {
+		match self.premium_tier_patch() {
+			Patch::Value(tier) => Some(tier),
+			Patch::Absent | Patch::Null => None,
+		}
+	}
+	/// Resolved `premium_subscription_count`, bounded like `premium_tier`.
+	pub fn premium_subscription_count_patch(&self) -> Patch<u32> {
+		match boost_patch(
+			self.properties
+				.as_ref()
+				.map(|p| &p.premium_subscription_count),
+			self.premium_subscription_count,
+		) {
+			Patch::Value(count) if count <= 1_000_000 => Patch::Value(count),
+			Patch::Value(_) => Patch::Null,
+			other => other,
+		}
+	}
+	pub fn resolved_premium_subscription_count(&self) -> Option<u32> {
+		match self.premium_subscription_count_patch() {
+			Patch::Value(count) => Some(count),
+			Patch::Absent | Patch::Null => None,
+		}
+	}
+	/// Resolved `premium_progress_bar_enabled` patch (nested wins, `null` clears).
+	pub fn premium_progress_bar_enabled_patch(&self) -> Patch<bool> {
+		boost_patch(
+			self.properties
+				.as_ref()
+				.map(|p| &p.premium_progress_bar_enabled),
+			self.premium_progress_bar_enabled,
+		)
+	}
+	pub fn resolved_premium_progress_bar_enabled(&self) -> Option<bool> {
+		match self.premium_progress_bar_enabled_patch() {
+			Patch::Value(enabled) => Some(enabled),
+			Patch::Absent | Patch::Null => None,
+		}
+	}
+}
+/// A present nested patch wins (`null` clears); an absent one keeps the outer field.
+fn boost_patch<T: Clone>(nested: Option<&Patch<T>>, outer: Option<T>) -> Patch<T> {
+	match nested {
+		Some(Patch::Value(value)) => Patch::Value(value.clone()),
+		Some(Patch::Null) => Patch::Null,
+		_ => outer.map_or(Patch::Absent, Patch::Value),
+	}
 }
 #[derive(Deserialize)]
 pub struct GuildProperties {
@@ -2326,6 +2386,40 @@ mod member_tests {
 			.into_model();
 		assert_eq!(patch.name, Patch::Value("Renamed".into()));
 		assert_eq!(patch.icon, Patch::Absent);
+		// GUILD_CREATE resolution: nested boost fields win, `null` clears the outer
+		// field, absent keeps it, and out-of-range values resolve to unknown.
+		let created: GuildDto = decode(
+			br#"{"id":"4","premium_tier":1,"premium_subscription_count":2,"premium_progress_bar_enabled":false,"properties":{"premium_tier":3,"premium_subscription_count":18,"premium_progress_bar_enabled":true}}"#,
+		)
+		.unwrap();
+		assert_eq!(created.resolved_premium_tier(), Some(3));
+		assert_eq!(created.resolved_premium_subscription_count(), Some(18));
+		assert_eq!(created.resolved_premium_progress_bar_enabled(), Some(true));
+		assert_eq!(created.premium_tier_patch(), Patch::Value(3));
+		assert_eq!(created.premium_subscription_count_patch(), Patch::Value(18));
+		assert_eq!(
+			created.premium_progress_bar_enabled_patch(),
+			Patch::Value(true)
+		);
+		let cleared: GuildDto = decode(
+			br#"{"id":"5","premium_tier":2,"premium_subscription_count":9,"premium_progress_bar_enabled":true,"properties":{"premium_tier":null,"premium_subscription_count":null,"premium_progress_bar_enabled":null}}"#,
+		)
+		.unwrap();
+		assert_eq!(cleared.resolved_premium_tier(), None);
+		assert_eq!(cleared.premium_tier_patch(), Patch::Null);
+		assert_eq!(cleared.premium_subscription_count_patch(), Patch::Null);
+		assert_eq!(cleared.premium_progress_bar_enabled_patch(), Patch::Null);
+		let flat: GuildDto =
+			decode(br#"{"id":"6","premium_tier":2,"premium_subscription_count":9}}"#).unwrap();
+		assert_eq!(flat.resolved_premium_tier(), Some(2));
+		assert_eq!(flat.premium_progress_bar_enabled_patch(), Patch::Absent);
+		let invalid: GuildDto = decode(
+			br#"{"id":"7","premium_tier":9,"premium_subscription_count":2000000,"properties":{"premium_tier":9}}"#,
+		)
+		.unwrap();
+		assert_eq!(invalid.resolved_premium_tier(), None);
+		assert_eq!(invalid.premium_tier_patch(), Patch::Null);
+		assert_eq!(invalid.resolved_premium_subscription_count(), None);
 		let mut ready: Ready = decode(br#"{"user":{"id":"1","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg","guilds":[{"id":"2","name":"Server","icon":"a_0123456789abcdef0123456789abcdef"},{"id":"3","name":"Missing icon","icon":"../../invalid"}]}"#).unwrap();
 		let (guilds, _) = ready.navigation().unwrap();
 		assert_eq!(
