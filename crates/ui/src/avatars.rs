@@ -1041,7 +1041,7 @@ impl Avatars {
 				&& image.pixels().len() == image.resolution()[0] * image.resolution()[1]
 		}) else {
 			// A failed or rejected load ends any decode an effect layer was waiting for.
-			self.viewport_pending.remove(&key);
+			let last_painted = self.viewport_pending.remove(&key);
 			self.effect_decoding.remove(&key);
 			if let Some(attempt) = self.attempts.get_mut(&key) {
 				*attempt = (Instant::now(), true);
@@ -1050,11 +1050,15 @@ impl Avatars {
 				self.failed.clear();
 			}
 			self.failed.insert(key.clone());
-			if key.starts_with("sharp-avatar-") {
+			// The hold starts at the frame the sharper avatar was last painted, not the frame
+			// the failure arrived, so a card that was closed by then retries when reopened.
+			if key.starts_with("sharp-avatar-")
+				&& let Some(last_painted) = last_painted
+			{
 				if self.sharp_held.len() >= ATTEMPTS {
 					self.sharp_held.clear();
 				}
-				self.sharp_held.insert(key.clone(), self.frame_id);
+				self.sharp_held.insert(key.clone(), last_painted);
 			}
 			if self.no_animations.len() >= 2048 {
 				self.no_animations.clear();
@@ -3195,6 +3199,17 @@ mod tests {
 		// Its source is kept, so small views can still shrink it from the sharper picture.
 		assert!(images.sources.contains_key(&sharp));
 		assert!(draw(&mut images).is_empty());
+
+		// A sharper load that fails after the card closed does not hold it: reopening retries.
+		let mut images = Avatars::default();
+		let mut first = draw(&mut images);
+		first.sort();
+		assert_eq!(first, [user.avatar_key(), sharp.clone()]);
+		images.take_requests();
+		images.accept(&ctx, user.avatar_key(), image(128));
+		images.accept(&ctx, sharp.clone(), image(257));
+		images.attempts.clear();
+		assert_eq!(draw(&mut images), std::slice::from_ref(&sharp));
 	}
 
 	#[test]
