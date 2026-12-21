@@ -13,7 +13,7 @@ page-general = Ogólne
 page-network = Sieć
 page-appearance = Wygląd
 page-chat = Czat
-page-messaging-permissions = Uprawnienia wiadomości
+page-messaging-permissions = Kontakt i wiadomości
 page-notifications = Powiadomienia
 page-registered-games = Zarejestrowane gry
 page-voice = Głos i wideo
@@ -44,7 +44,7 @@ no-settings-found = Nie znaleziono ustawień
 search-suggestion = Spróbuj wyszukać: motyw, powiadomienia, głos lub pamięć podręczna.
 exit-preview = Wyjdź z podglądu
 log-out = Wyloguj się
-unofficial = Nieoficjalna aplikacja · bez poparcia Discorda
+unofficial = Nieoficjalna aplikacja · niezatwierdzona przez Discorda
 offline-preview = Podgląd offline · zmiany pozostają w tej sesji i nigdy nie są wysyłane.
 general-startup = Uruchamianie
 general-open-at-startup = Uruchamiaj Serein przy starcie systemu
@@ -146,7 +146,7 @@ friends-send-request = Wyślij zaproszenie do znajomych
 friends-reconnect = Połącz się ponownie przed wysłaniem zaproszenia do znajomych.
 friends-notes-unsupported = Własne wiadomości w zaproszeniach do znajomych są jeszcze niedostępne.
 friends-other-places = Gdzie jeszcze poznawać ludzi
-friends-discover-description = Nie masz nazwy użytkownika? Odkryj publiczne społeczności na Discordzie.
+friends-discover-description = Nie znasz nazwy użytkownika? Odkryj publiczne społeczności na Discordzie.
 friends-explore-servers = Odkryj publiczne serwery ↗
 friends-incoming = Otrzymane
 friends-outgoing = Wysłane
@@ -175,7 +175,7 @@ friends-none-yet = Nie masz jeszcze znajomych.
 friends-none-online = Żaden ze znajomych nie jest teraz online.
 friends-blocked-help = Tutaj pojawiają się osoby, które blokujesz lub ignorujesz.
 friends-add-help = Na karcie „Dodaj znajomego” wpisz nazwę użytkownika, aby go dodać.
-friends-ignored = Ignorowanie
+friends-ignored = Ignorowany
 friends-blocked = Zablokowany
 friends-presence-unavailable = Status niedostępny
 friends-message = Napisz wiadomość
@@ -213,9 +213,9 @@ account-menu-account-menu-shown-next-to-your-name-across-discord = Ten status po
 # Context: account_switcher
 account-menu-account-switcher-add-an-account = Dodaj konto
 # Context: account_switcher_row
-account-menu-account-switcher-row-forget = Zapomnij
+account-menu-account-switcher-row-forget = Usuń z urządzenia
 # Context: account_switcher_row
-account-menu-account-switcher-row-forget-this-account-on-this-device = Zapomnij to konto na tym urządzeniu
+account-menu-account-switcher-row-forget-this-account-on-this-device = Usuń zapisane konto z tego urządzenia
 # Context: account_switcher_row
 account-menu-account-switcher-row-switch-to = Przełącz na
 # Context: account_switcher
@@ -241,7 +241,7 @@ account-menu-custom-status-editor-status-text = Treść statusu
 # Context: custom_status_editor
 account-menu-custom-status-editor-use-up-to-128-characters-without-control-characters = Użyj maksymalnie 128 znaków bez znaków kontrolnych.
 # Context: custom_status_editor
-account-menu-custom-status-editor-what-s-on-your-mind = Co masz na myśli?
+account-menu-custom-status-editor-what-s-on-your-mind = O czym myślisz?
 # Context: account_custom_status_row
 account-menu-custom-status-set = Ustaw niestandardowy status
 # Context: label
@@ -279,7 +279,7 @@ account-menu-presence-until-tomorrow = Do jutra o { $time }
 # Context: presence_menu
 account-menu-presence-until-date = Do { $date } o { $time }
 # Context: account_status_row
-account-menu-status-invisible = Niewidzialny
+account-menu-status-invisible = Niewidoczny
 
 ## crates/ui/src/archives.rs
 # Context: show
@@ -695,7 +695,7 @@ channel-permissions-add-use-external-emoji = Używaj zewnętrznych emoji
 # Context: add
 channel-permissions-add-use-external-stickers = Używaj zewnętrznych naklejek
 # Context: add
-channel-permissions-add-use-voice-activity = Używaj aktywności głosowej
+channel-permissions-add-use-voice-activity = Używaj wykrywania aktywności głosowej
 # Context: add
 channel-permissions-add-video = Wideo
 # Context: add
@@ -805,9 +805,9 @@ contact-editor-show-this-user-is-no-longer-a-confirmed-friend = Ten użytkownik 
 
 ## crates/ui/src/design.rs
 # Context: account_row_with_remove
-design-account-row-with-remove-forget = Zapomnij
+design-account-row-with-remove-forget = Usuń z urządzenia
 # Context: account_row_with_remove
-design-account-row-with-remove-forget-this-account-on-this-device = Zapomnij to konto na tym urządzeniu
+design-account-row-with-remove-forget-this-account-on-this-device = Usuń zapisane konto z tego urządzenia
 # Context: color_edit
 design-color-edit-hex-color-rrggbb-click-to-type-or-paste = Kolor szesnastkowy: #RRGGBB. Kliknij, aby wpisać lub wkleić.
 # Context: save_bar
@@ -979,9 +979,9 @@ extensions-ui-card-body-open-tool = Otwórz narzędzie
 # Context: card_body
 extensions-ui-card-body-ungrouped = Pokaż pozycje bez grupowania
 # Context: card_body
-extensions-ui-card-body-ungrouped-hint = Umieść pozycje tej wtyczki bezpośrednio w menu, pasku wiadomości i pasku pisania zamiast pod jej nazwą w Extensions lub Tools.
+extensions-ui-card-body-ungrouped-hint = Umieść pozycje tej wtyczki bezpośrednio w menu, na pasku narzędzi wiadomości i na pasku pola wiadomości zamiast pod jej nazwą w sekcji „Rozszerzenia” lub „Narzędzia”.
 # Context: settings
-extensions-ui-plugin-bar-left = Przyciski wtyczek po lewej
+extensions-ui-plugin-bar-left = Przyciski wtyczek po lewej stronie pola wiadomości
 # Context: card_body
 extensions-ui-card-body-plugin = Wtyczka
 # Context: card_body
@@ -1228,9 +1228,9 @@ forum-settings-show-match-all = Wszystkie wybrane tagi
 # Context: show
 forum-settings-show-match-some = Dowolny wybrany tag
 # Context: show
-forum-settings-show-members-will-be-limited-to-one-message-per-this-interval = W nowych postach członkowie mogą wysyłać jedną wiadomość na wybrany przedział czasu. Limit nie dotyczy osób z uprawnieniem do omijania trybu powolnego.
+forum-settings-show-members-will-be-limited-to-one-message-per-this-interval = W nowych postach członkowie mogą wysyłać jedną wiadomość w podanym odstępie czasu. Limit nie dotyczy osób z uprawnieniem do omijania trybu powolnego.
 # Context: show
-forum-settings-show-members-will-be-restricted-to-creating-one-post-per-this = Członkowie mogą publikować jeden post na wybrany przedział czasu. Limit nie dotyczy osób z uprawnieniem do omijania trybu powolnego.
+forum-settings-show-members-will-be-restricted-to-creating-one-post-per-this = Członkowie mogą publikować jeden post w podanym odstępie czasu. Limit nie dotyczy osób z uprawnieniem do omijania trybu powolnego.
 # Context: show
 forum-settings-show-messages = Wiadomości
 # Context: show
@@ -1861,7 +1861,7 @@ notification-settings-notification-settings-disables-notification-sounds-your-in
 # Context: notification_settings
 notification-settings-notification-settings-enable-desktop-notifications = Włącz powiadomienia na pulpicie
 # Context: notification_settings
-notification-settings-notification-settings-enable-unread-message-badge = Włącz plakietkę nieprzeczytanych
+notification-settings-notification-settings-enable-unread-message-badge = Włącz plakietkę nieprzeczytanych wiadomości
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Aby zmienić powiadomienia dla danego kanału lub serwera, kliknij ten kanał lub serwer prawym przyciskiem myszy i wybierz „Ustawienia powiadomień”.
 # Context: notification_settings
@@ -2331,7 +2331,7 @@ reading-chat-reading-settings-smooth-scrolling = Płynne przewijanie
 # Context: chat_reading_settings
 reading-chat-reading-settings-middle-click-scrolling = Przewijanie środkowym przyciskiem
 # Context: chat_reading_settings
-reading-chat-reading-settings-middle-click-scrolling-description = Wciśnij kółko myszy i przesuwaj wskaźnik, aby przewijać. Gdy wyłączone, w Linuksie środkowy przycisk wkleja zaznaczony tekst, chyba że używa go jakiś skrót.
+reading-chat-reading-settings-middle-click-scrolling-description = Wciśnij kółko myszy i przesuwaj wskaźnik, aby przewijać. Po wyłączeniu tej opcji środkowy przycisk w Linuksie wkleja zaznaczony tekst, chyba że jest przypisany do skrótu.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Zwięzły widok wiadomości
 # Context: chat_reading_settings
@@ -2745,7 +2745,7 @@ server-admin-signals-rejoined = Dołączył ponownie
 # Context: signals
 server-admin-signals-server-tag-flagged = Zgłoszony tag serwera
 # Context: signals
-server-admin-signals-timed-out = Na przerwie
+server-admin-signals-timed-out = Na przerwie moderacyjnej
 # Context: signals
 server-admin-signals-unusual-dm-activity = Nietypowa aktywność w PW
 # Context: signals
@@ -2845,13 +2845,13 @@ server-audit-log-action-text-pruned-members = Usunięto nieaktywnych członków
 # Context: action_text
 server-audit-log-action-text-quarantined-member-with-automod = AutoMod objął członka kwarantanną
 # Context: action_text
-server-audit-log-action-text-timed-out-member-with-automod = AutoMod nałożył przerwę na członka
+server-audit-log-action-text-timed-out-member-with-automod = AutoMod wysłał członka na przerwę
 # Context: action_text
 server-audit-log-action-text-unbanned-member = Odbanowano członka
 # Context: action_text
 server-audit-log-action-text-unpinned-message = Odpięto wiadomość
 # Context: action_text
-server-audit-log-action-text-updated-application-command-permissions = Zaktualizowano uprawnienia komend aplikacji
+server-audit-log-action-text-updated-application-command-permissions = Zaktualizowano uprawnienia poleceń aplikacji
 # Context: action_text
 server-audit-log-action-text-updated-automod-rule = Zaktualizowano regułę funkcji AutoMod
 # Context: action_text
@@ -3695,7 +3695,7 @@ settings-image-cache-days =
 
 ## crates/ui/src/slash_commands.rs
 # Context: argument
-slash-commands-argument-attachment-arguments-are-not-supported-yet = Załączniki w parametrach komend nie są jeszcze obsługiwane.
+slash-commands-argument-attachment-arguments-are-not-supported-yet = Załączniki w parametrach poleceń nie są jeszcze obsługiwane.
 slash-commands-argument-choose-files = Wybierz pliki
 slash-commands-argument-file-optional = Opcjonalne
 slash-commands-argument-remove-file = Usuń plik
@@ -3715,13 +3715,13 @@ slash-commands-argument-true = Tak
 # Context: argument
 slash-commands-argument-unavailable = Niedostępne
 # Context: composer
-slash-commands-composer-choose-a-different-command = wybierz inną komendę
+slash-commands-composer-choose-a-different-command = wybierz inne polecenie
 # Context: composer
-slash-commands-composer-command-unavailable-your-arguments-are-kept = Komenda niedostępna. Wprowadzone parametry zostaną zachowane.
+slash-commands-composer-command-unavailable-your-arguments-are-kept = Polecenie niedostępne. Wprowadzone parametry zostaną zachowane.
 # Context: footer
-slash-commands-footer-refresh-application-commands = Odśwież komendy aplikacji
+slash-commands-footer-refresh-application-commands = Odśwież polecenia aplikacji
 # Context: list
-slash-commands-list-loading-application-commands = Wczytywanie komend aplikacji…
+slash-commands-list-loading-application-commands = Wczytywanie poleceń aplikacji…
 
 ## crates/ui/src/stickers.rs
 # Context: message
@@ -4011,7 +4011,7 @@ extensions-ui-menu-group-conversation = Rozmowa
 # Context: message_actions
 timeline-message-actions-forward = Przekaż
 # Context: message_actions
-timeline-message-actions-mark-read-through-here = Oznacz jako przeczytane dotąd
+timeline-message-actions-mark-read-through-here = Oznacz wiadomości do tego miejsca jako przeczytane
 # Context: message_actions
 timeline-message-actions-mark-unread = Oznacz jako nieprzeczytane
 # Context: message_actions
@@ -4187,7 +4187,7 @@ user-menu-contents-remove-from-group = Usuń z grupy
 # Context: contents
 user-menu-contents-edit-friend-nickname = Edytuj pseudonim znajomego
 # Context: contents
-user-menu-contents-mention = Wspomnij
+user-menu-contents-mention = Dodaj wzmiankę
 # Context: contents
 user-menu-contents-mute-conversation = Wycisz rozmowę
 # Context: contents
@@ -4235,7 +4235,7 @@ verification-show-verification-required = Wymagana weryfikacja
 # Context: show
 verification-show-verify = Zweryfikuj
 # Context: show
-verification-show-safer-in-the-official-discord-app = Bezpieczniej przejść tę weryfikację w oficjalnej aplikacji Discord. Jeśli przejdziesz ją w Serein, Discord może poprosić o potwierdzenie numeru telefonu na nowszych kontach.
+verification-show-safer-in-the-official-discord-app = Bezpieczniej przejść tę weryfikację w oficjalnej aplikacji Discord. Po weryfikacji w Serein Discord może wymagać potwierdzenia numeru telefonu w przypadku nowszych kont.
 # Context: show
 verification-show-open-discord = Otwórz Discorda
 
@@ -4281,7 +4281,7 @@ voice-call-controls-leaving-is-unavailable-in-the-offline-preview = Nie można o
 # Context: call_failure
 voice-call-failure-copy-failure-reason = Skopiuj przyczynę błędu
 # Context: camera_settings_content
-voice-camera-settings-content-camera-capture-is-unavailable-on-this-platform = Pobieranie obrazu z kamery jest niedostępne na tej platformie.
+voice-camera-settings-content-camera-capture-is-unavailable-on-this-platform = Przechwytywanie obrazu z kamery jest niedostępne na tej platformie.
 # Context: camera_settings_content
 voice-camera-settings-content-camera-device = Kamera
 # Context: camera_settings_content
@@ -4498,8 +4498,8 @@ timeline-thread-activity-thread = Wątek
 timeline-thread-activity-last-active = { $count } · Ostatnia aktywność: { $time }
 timeline-open-thread = Otwórz wątek „{ $thread }”
 timeline-threads = Wątki
-timeline-command-used = · użycie komendy:
-timeline-command-a-command = nieznana
+timeline-command-used = · użycie polecenia:
+timeline-command-a-command = nieznane polecenie
 timeline-deleted-message-actions-for = Opcje usuniętej wiadomości użytkownika { $user }
 timeline-message-actions-for = Opcje wiadomości użytkownika { $user }
 emoji-picker-popup-gifs = GIF-y
@@ -4544,7 +4544,7 @@ server-roles-permissions-create-expressions = Tworzenie emoji, naklejek i dźwi�
 server-roles-permissions-manage-expressions = Zarządzanie emoji, naklejkami i dźwiękami
 server-roles-permissions-manage-nicknames = Zarządzanie pseudonimami
 server-roles-permissions-kick-members = Wyrzucanie członków
-server-roles-permissions-timeout-members = Nakładanie przerwy na członków
+server-roles-permissions-timeout-members = Wysyłanie członków na przerwę
 server-roles-permissions-administrator = Administrator
 server-roles-permissions-administrator-detail = Przyznaje wszystkie uprawnienia i pomija nadpisania uprawnień kanałów. Przyznawaj to uprawnienie tylko zaufanym osobom.
 pending-status-sending = Wysyłanie…
@@ -4644,15 +4644,15 @@ lib-composer-onboarding-complete = Dokończ dołączanie
 # Context: composer
 lib-composer-no-permission = Nie masz uprawnień do wysyłania wiadomości na tym kanale.
 # Context: composer
-lib-composer-timed-out = Masz przerwę i do jej końca nie możesz wysyłać wiadomości na tym serwerze.
+lib-composer-timed-out = Masz nałożoną przerwę i do jej zakończenia nie możesz wysyłać wiadomości na tym serwerze.
 # Context: composer
-lib-composer-verify-phone = Aby wysyłać wiadomości na tym serwerze, musisz mieć zweryfikowany telefon na koncie Discord.
+lib-composer-verify-phone = Aby wysyłać wiadomości na tym serwerze, musisz mieć zweryfikowany numer telefonu na koncie Discord.
 # Context: composer
 lib-composer-verify-email = Aby wysyłać wiadomości na tym serwerze, musisz zweryfikować swój e-mail.
 # Context: composer
-lib-composer-account-age = Aby wysyłać wiadomości na tym serwerze, twoje konto musi być zarejestrowane na Discordzie od co najmniej { $minutes } minut.
+lib-composer-account-age = Aby wysyłać wiadomości na tym serwerze, Twoje konto musi być zarejestrowane na Discordzie od co najmniej { $minutes } min.
 # Context: composer
-lib-composer-member-age = Aby wysyłać wiadomości na tym serwerze, musisz być członkiem od co najmniej { $minutes } minut.
+lib-composer-member-age = Aby wysyłać wiadomości na tym serwerze, musisz być członkiem od co najmniej { $minutes } min.
 profiles-message-placeholder = Napisz do @{ $user }
 profiles-message-send = Wyślij wiadomość
 profiles-message-open-chat = Otwórz czat
@@ -4846,7 +4846,7 @@ system-message-added = { $actor } dodał(a) { $target } do rozmowy.
 # Context: system_message
 system-message-left = { $actor } opuścił(a) rozmowę.
 # Context: system_message
-system-message-removed = { $actor } usunął(-ęła) { $target } z rozmowy.
+system-message-removed = Osoba { $actor } usunęła { $target } z rozmowy.
 # Context: system_message
 system-message-call = Rozmowę rozpoczęła osoba { $actor }.
 # Context: system_message
@@ -4916,9 +4916,9 @@ system-message-poll-result = Wyniki ankiety.
 # Context: system_message
 system-message-stream-hd = Jakość transmisji na HD zmieniła osoba { $actor }.
 # Context: system_message
-system-message-report-deleted = { $actor } usunął(-ęła) zgłoszoną wiadomość.
+system-message-report-deleted = Osoba { $actor } usunęła zgłoszoną wiadomość.
 # Context: system_message
-system-message-timed-out = { $actor } nałożył(a) przerwę na { $target }.
+system-message-timed-out = Osoba { $actor } nałożyła przerwę na { $target }.
 # Context: system_message
 system-message-kicked = { $actor } wyrzucił(a) { $target }.
 # Context: system_message
@@ -4926,7 +4926,7 @@ system-message-banned = { $actor } zbanował(a) { $target }.
 # Context: system_message
 system-message-report-resolved = { $actor } rozpatrzył(a) zgłoszenie.
 # Context: system_message
-system-message-voice-hangout = { $actor } rozpoczął(-ęła) spotkanie głosowe.
+system-message-voice-hangout = Osoba { $actor } rozpoczęła spotkanie głosowe.
 # Context: system_message
 system-message-friend-accepted = Twoje zaproszenie do znajomych zaakceptowała osoba { $actor }.
 
@@ -5071,7 +5071,7 @@ moderation-menu-kick = Wyrzuć { $name }
 # Context: moderation
 moderation-menu-ban = Zbanuj { $name }
 # Context: moderation
-moderation-timeout-detail = Do końca przerwy ta osoba nie może wysyłać wiadomości, reagować ani dołączać do kanałów głosowych.
+moderation-timeout-detail = Do końca przerwy ta osoba nie może wysyłać wiadomości, dodawać reakcji ani dołączać do kanałów głosowych.
 # Context: moderation
 moderation-kick-detail = Ta osoba może dołączyć ponownie z nowym zaproszeniem.
 # Context: moderation
@@ -5079,7 +5079,7 @@ moderation-ban-detail = Ta osoba nie dołączy ponownie, dopóki ban nie zostani
 # Context: moderation
 moderation-duration-60-seconds = 60 sekund
 # Context: moderation
-moderation-remove-timeout = Zdejmij przerwę
+moderation-remove-timeout = Zakończ przerwę
 # Context: moderation
 moderation-delete-history = Usuń historię wiadomości
 # Context: moderation
@@ -5091,7 +5091,7 @@ moderation-delete-day = Ostatnie 24 godziny
 # Context: moderation
 moderation-delete-week = Ostatnie 7 dni
 # Context: moderation
-moderation-confirm-timeout = Nałóż przerwę
+moderation-confirm-timeout = Rozpocznij przerwę
 # Context: moderation
 moderation-confirm-ban = Zbanuj
 
@@ -5114,7 +5114,7 @@ network-mode-system-description = Używa zmiennych środowiskowych HTTP_PROXY, H
 network-mode-auto = Automatycznie
 network-mode-auto-description = Przy uruchomieniu próbuje połączenia bezpośredniego, potem omijania DPI, a na końcu już działającego proxy Cloudflare WARP.
 network-mode-dpi = Omijanie DPI
-network-mode-dpi-description = Dzieli TLS ClientHello i rozwiązuje nazwy przez HTTPS, tylko w Sereinie. Nie wymaga sterowników ani uprawnień administratora.
+network-mode-dpi-description = Dzieli komunikat TLS ClientHello i rozwiązuje nazwy domen przez HTTPS wyłącznie w aplikacji Serein. Nie wymaga sterowników ani uprawnień administratora.
 network-mode-warp = Cloudflare WARP
 network-mode-warp-description = Używa lokalnego trybu proxy WARP. Przełącz WARP w tryb proxy samodzielnie; Serein nigdy go nie zmienia.
 network-mode-custom = Własne proxy
@@ -5127,10 +5127,10 @@ network-probe-checking = Sprawdzanie, jak połączyć się z Discordem…
 network-probe-direct = Połączono bezpośrednio.
 network-probe-dpi = Połączono z omijaniem DPI (fragmenty po { $size } B).
 network-probe-warp = Połączono przez Cloudflare WARP.
-network-probe-failed = Sprawdzenie nie dotarło do Discorda żadną trasą. Serein zachowuje dotychczasową trasę, a jeśli jej nie było — Bezpośrednio.
+network-probe-failed = Nie udało się dotrzeć do Discorda żadną trasą. Serein pozostaje przy dotychczasowej trasie, a jeśli jej nie było, wybiera tryb bezpośredni.
 network-dpi-group = Omijanie DPI
 network-dpi-split = Dziel TLS ClientHello
-network-dpi-split-description = Wysyła pierwszy handshake TLS w dwóch rekordach i segmentach TCP. Może to ominąć niektóre filtry SNI, ale nie ukrywa nazwy serwera.
+network-dpi-split-description = Wysyła początkowy komunikat negocjacji TLS w dwóch rekordach i segmentach TCP. Może to ominąć niektóre filtry SNI, ale nie ukrywa nazwy serwera.
 network-dpi-chunk = Rozmiar pierwszego fragmentu
 network-dpi-chunk-description = Liczba bajtów w pierwszym fragmencie, od 1 do 64. U większości dostawców działa 2 B.
 network-doh-enabled = DNS przez HTTPS
@@ -5148,7 +5148,7 @@ network-auth-save = Zapisz dane logowania
 network-auth-remove = Usuń dane logowania
 network-auth-plain-http = Proxy http:// otrzymuje hasło bez szyfrowania. Użyj https://, aby je zaszyfrować.
 network-auth-apply-first = Zastosuj adres proxy przed zapisaniem danych logowania.
-network-auth-ready = Dane logowania są zapisane w systemowym magazynie poświadczeń.
+network-auth-ready = Dane uwierzytelniające zapisano w systemowym magazynie poświadczeń.
 network-auth-store-unavailable = Systemowy magazyn poświadczeń jest niedostępny. Żądania przez proxy są wstrzymane, dopóki magazyn nie zacznie działać lub nie usuniesz danych logowania.
 network-auth-store-failed = Nie udało się zaktualizować systemowego magazynu poświadczeń. Żądania przez proxy są wstrzymane; spróbuj ponownie.
 network-auth-demo = Tryb demonstracyjny nie odczytuje ani nie zapisuje danych logowania.
@@ -5156,7 +5156,7 @@ network-auth-busy = Poczekaj na zakończenie bieżącej zmiany danych logowania.
 network-auth-invalid = Użyj nazwy użytkownika o długości od 1 do 256 bajtów bez dwukropka i hasła do 1024 bajtów, bez znaków sterujących. SOCKS5 dopuszcza maksymalnie 255 bajtów dla każdego z nich i wymaga hasła.
 network-apply = Zastosuj
 network-revert = Cofnij zmiany
-network-isolation-note = Z tej trasy korzystają tylko własne połączenia Sereina. Inne aplikacje i systemowe ustawienia sieci nie są zmieniane. Dźwięk i obraz rozmów nadal korzystają z bezpośredniego UDP.
+network-isolation-note = Z tej trasy korzystają wyłącznie połączenia aplikacji Serein. Ustawienia innych aplikacji ani systemowe ustawienia sieci nie są zmieniane. Dźwięk i obraz rozmów nadal są przesyłane bezpośrednio przez UDP.
 network-error-too-long = Adres jest za długi.
 network-error-chunk = Rozmiar fragmentu musi wynosić od 1 do 64 bajtów.
 network-error-proxy-missing = Wprowadź adres proxy.
@@ -5166,7 +5166,7 @@ network-error-proxy-port = Port musi mieć wartość od 1 do 65535.
 network-error-doh = Adres serwera DNS przez HTTPS musi zaczynać się od https://.
 network-error-saved = Zapisane ustawienia sieci są nieprawidłowe. Żądania do Discorda są wstrzymane, dopóki nie zastosujesz nowych ustawień.
 network-error-relay = Serein nie mógł uruchomić lokalnego przekaźnika proxy i ponawia próby. Do tego czasu żądania do Discorda kończą się błędem; wybierz Bezpośrednio, aby łączyć się bez niego.
-network-captcha-unavailable = Trasa sieciowa nie jest jeszcze gotowa, więc strona weryfikacji nie została otwarta. Sprawdź ustawienia Sieć i spróbuj ponownie.
+network-captcha-unavailable = Trasa sieciowa nie jest jeszcze gotowa, więc strona weryfikacji nie została otwarta. Sprawdź ustawienia w sekcji „Sieć” i spróbuj ponownie.
 general-graphics-api = API grafiki
 general-graphics-api-description = Zmiana zacznie obowiązywać po ponownym uruchomieniu Serein. Jeśli wybrany interfejs API nie może wyświetlić tego okna, zostanie użyty tryb automatyczny.
 general-graphics-api-env-override = Zmienna WGPU_BACKEND określa interfejs API dla bieżącego uruchomienia. Usuń tę zmienną środowiskową, aby korzystać z tego ustawienia.
@@ -5230,12 +5230,12 @@ invites-show-no-one-in-voice = Obecnie nikt nie jest na kanale głosowym
 invites-show-in-voice = Na kanale głosowym: { $count }
 invites-show-members-see-voice = Tylko członkowie serwera mogą zobaczyć uczestników kanału głosowego
 invites-show-established = Utworzono { $date }
-reading-chat-reading-settings-blur-spoiler-media = Rozmywaj multimedia ze spoilerem
+reading-chat-reading-settings-blur-spoiler-media = Rozmywaj multimedia oznaczone jako spoiler
 reading-chat-reading-settings-blur-spoiler-media-description = Pokazuj obrazy i filmy oznaczone jako spoiler jako rozmyte podglądy zamiast przycisku odkrywania.
 reading-chat-reading-settings-hide-blocked-messages = Ukrywaj wiadomości zablokowanych użytkowników
 reading-chat-reading-settings-hide-blocked-messages-description = Domyślnie wiadomości zablokowanych osób są zwinięte w wiersz „Zablokowane wiadomości”. Włącz, aby całkowicie usunąć te wiersze na tym urządzeniu. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
 reading-chat-reading-settings-hide-ignored-messages = Ukrywaj również wiadomości ignorowanych użytkowników
-reading-chat-reading-settings-hide-ignored-messages-description = Całkowicie usuwaj także wiadomości ignorowanych osób zamiast zwijać je w wiersz „Zignorowane wiadomości”. Nie ukrywaj ani nie zwijaj wiadomości, jeśli stan relacji z autorem jest nieznany.
+reading-chat-reading-settings-hide-ignored-messages-description = Całkowicie ukrywaj także wiadomości ignorowanych osób zamiast zwijać je w wiersz „Zignorowane wiadomości”. Nie ukrywaj ani nie zwijaj wiadomości, jeśli stan relacji z autorem jest nieznany.
 reading-chat-reading-settings-show-server-tags = Wyświetlaj tagi serwerów na czacie
 reading-chat-reading-settings-show-server-tags-description = Pokazuj obok nazwy autora tag serwera wybrany w jego profilu.
 
@@ -5352,16 +5352,16 @@ settings-chat-box = Pole wiadomości
 settings-convert-emoticons = Automatycznie zamieniaj emotikony w wiadomościach na emoji
 settings-convert-emoticons-description = Zamieniaj samodzielne emotikony, np. :) na 🙂, podczas wysyłania lub edytowania wiadomości. Kod i linki pozostają bez zmian.
 settings-send-timestamps = Zamieniaj godziny na znaczniki czasu przy wysyłaniu
-settings-send-timestamps-description = Sama godzina, np. 14:30 lub 2:30pm, zamienia się w znacznik czasu Discorda dla jej następnego wystąpienia w twojej strefie czasowej. Godziny w kodzie, linkach i istniejących znacznikach pozostają bez zmian.
+settings-send-timestamps-description = Sama godzina, np. 14:30 lub 2:30pm, zamienia się w znacznik czasu Discorda dla jej następnego wystąpienia w Twojej strefie czasowej. Godziny w kodzie, linkach i istniejących znacznikach pozostają bez zmian.
 composer-replacements-too-large = Zamiany sprawiłyby, że wiadomość byłaby za duża, więc ich nie zastosowano.
 composer-rewrite-too-long = Przepisany tekst przekracza limit { $limit } znaków, więc oryginalny tekst pozostał bez zmian.
 composer-replacements-removed-all-text = Zamiany usunęły cały tekst wiadomości, więc oryginalny tekst pozostał bez zmian.
 settings-text-replace-budget = Zamiany są ograniczone do 2048 bajtów łącznie; ostatnia zmiana nie została zachowana.
 settings-text-replace-control-chars = Reguły nie mogą zawierać znaków kontrolnych, takich jak tabulator; ostatnia zmiana nie została zachowana.
 settings-unindent-code-blocks = Usuwaj wspólne wcięcie z bloków kodu przy wysyłaniu
-settings-unindent-code-blocks-description = Bloki kodu ograniczone znakami tracą wcięcie wspólne dla wszystkich niepustych wierszy, dzięki czemu wklejony kod zaczyna się przy lewej krawędzi. Względne wcięcie wewnątrz bloku zostaje zachowane.
+settings-unindent-code-blocks-description = Usuwa wspólne wcięcie wszystkich niepustych wierszy w blokach kodu ograniczonych znacznikami, dzięki czemu wklejony kod zaczyna się przy lewej krawędzi. Względne wcięcia wewnątrz bloku pozostają zachowane.
 settings-text-replace = Zamiany tekstu
-settings-text-replace-description = Reguły działają po kolei na wychodzących wiadomościach, poza kodem. Dopasowanie jest dosłownym tekstem, nigdy wzorcem. Maksymalnie 32 reguły.
+settings-text-replace-description = Reguły działają po kolei na wysyłanych wiadomościach, poza kodem. Dopasowanie jest dosłowne, bez użycia wzorców. Maksymalnie 32 reguły.
 settings-text-replace-on-edits = Stosuj zamiany podczas edycji
 settings-text-replace-on-edits-description = Uruchamiaj także te reguły na edytowanych wiadomościach, nie tylko nowych.
 settings-text-replace-empty = Nie dodano jeszcze zamian. Dodaj jedną, aby przepisywać wysyłany tekst.
@@ -5379,10 +5379,10 @@ settings-username-off = Wyłączone
 settings-username-beside = Obok nazwy
 settings-username-replace = Zamiast nazwy
 settings-show-device-indicator = Pokaż ikony urządzeń
-settings-show-device-indicator-description = Pokazuj ikony pulpitu, telefonu, sieci lub VR obok nazw na listach członków, w wiadomościach bezpośrednich i nagłówkach, na podstawie już odebranej obecności.
+settings-show-device-indicator-description = Pokazuj ikony komputera, telefonu, przeglądarki lub gogli VR obok nazw na listach członków, w rozmowach prywatnych i nagłówkach wiadomości, na podstawie odebranych danych o statusie użytkowników.
 platform-desktop = Komputer
 platform-mobile = Telefon
-platform-web = Sieć
+platform-web = Przeglądarka
 platform-vr = Gogle VR
 settings-preload-on-hover = Wczytuj po najechaniu
 settings-preload-on-hover-description = Wczytuj rozmowę, profil lub panel GIF-ów po najechaniu kursorem, aby otworzyć je bez czekania. Wstępne wczytywanie korzysta z tych samych żądań co otwieranie, najwyżej 12 na minutę dla każdego typu.
@@ -5628,7 +5628,7 @@ guild-tag-members = Członkowie: { $count }
 guild-tag-close = Zamknij informacje o serwerze
 guild-tag-click-hint = Kliknij, aby zobaczyć informacje o serwerze
 guild-tag-error-unavailable = Informacje o serwerze są niedostępne dla tego tagu.
-guild-tag-error-disconnected = Informacje o serwerze są niedostępne w trybie rozłączonym.
+guild-tag-error-disconnected = Informacje o serwerze są niedostępne bez połączenia.
 guild-tag-error-invalid = Odpowiedź z informacjami o serwerze jest nieprawidłowa lub zbyt duża.
 guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze przekroczyły bezpieczny limit.
 guild-tag-error-forbidden = Brak uprawnień.
