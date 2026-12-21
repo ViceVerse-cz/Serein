@@ -2410,7 +2410,7 @@ mod member_tests {
 		assert_eq!(cleared.premium_subscription_count_patch(), Patch::Null);
 		assert_eq!(cleared.premium_progress_bar_enabled_patch(), Patch::Null);
 		let flat: GuildDto =
-			decode(br#"{"id":"6","premium_tier":2,"premium_subscription_count":9}}"#).unwrap();
+			decode(br#"{"id":"6","premium_tier":2,"premium_subscription_count":9}"#).unwrap();
 		assert_eq!(flat.resolved_premium_tier(), Some(2));
 		assert_eq!(flat.premium_progress_bar_enabled_patch(), Patch::Absent);
 		let invalid: GuildDto = decode(
