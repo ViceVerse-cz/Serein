@@ -7552,8 +7552,7 @@ impl eframe::App for Desktop {
 		};
 		self.messaging.downloads().active = self.downloads.is_active();
 		self.messaging.downloads().status = download_status;
-		if close_requested && !self.tray_window.system_close() && self.extensions.cleanup_pending()
-		{
+		if close_requested && self.extensions.cleanup_pending() {
 			self.extension_close_pending = true;
 			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
 		}

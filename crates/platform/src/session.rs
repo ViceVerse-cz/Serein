@@ -16,7 +16,7 @@
 
 use std::sync::{
 	Arc,
-	atomic::{AtomicBool, AtomicU8, Ordering},
+	atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
 };
 
 const RUNNING: u8 = 1;
@@ -45,6 +45,9 @@ struct Shared {
 	kde_shutdown_owner: AtomicBool,
 	kde_ending: AtomicBool,
 	kde_probe: AtomicU8,
+	/// Incremented on every `org.kde.Shutdown` ownership transition so a stale reply cannot
+	/// authorize `system_close` after the shutdown owner has gone away.
+	kde_epoch: AtomicU64,
 }
 
 impl Default for Shared {
@@ -55,6 +58,7 @@ impl Default for Shared {
 			kde_shutdown_owner: AtomicBool::new(false),
 			kde_ending: AtomicBool::new(false),
 			kde_probe: AtomicU8::new(PROBE_IDLE),
+			kde_epoch: AtomicU64::new(0),
 		}
 	}
 }
@@ -86,17 +90,41 @@ impl Shared {
 		true
 	}
 
-	fn finish_kde_probe(&self, shutting_down: bool) {
-		self.kde_ending.store(shutting_down, Ordering::Release);
+	#[cfg(any(target_os = "linux", test))]
+	fn kde_epoch(&self) -> u64 {
+		self.kde_epoch.load(Ordering::Acquire)
+	}
+
+	#[cfg(any(target_os = "linux", test))]
+	fn set_kde_ending_for_epoch(&self, epoch: u64, shutting_down: bool) -> bool {
+		if self.kde_epoch.load(Ordering::Acquire) != epoch
+			|| !self.kde_shutdown_owner.load(Ordering::Acquire)
+		{
+			return false;
+		}
+		let was_ending = self.kde_ending.swap(shutting_down, Ordering::AcqRel);
+		shutting_down != was_ending
+	}
+
+	#[cfg(any(target_os = "linux", test))]
+	fn finish_kde_probe(&self, epoch: u64, shutting_down: bool) -> bool {
+		let current = self.kde_epoch.load(Ordering::Acquire) == epoch
+			&& self.kde_shutdown_owner.load(Ordering::Acquire);
+		if current {
+			self.kde_ending.store(shutting_down, Ordering::Release);
+		}
 		let _ = self.kde_probe.compare_exchange(
 			PROBE_PENDING,
 			PROBE_DONE,
 			Ordering::AcqRel,
 			Ordering::Acquire,
 		);
+		current
 	}
 
+	#[cfg(any(target_os = "linux", test))]
 	fn set_kde_shutdown_owner(&self, present: bool) -> bool {
+		self.kde_epoch.fetch_add(1, Ordering::AcqRel);
 		self.kde_shutdown_owner.store(present, Ordering::Release);
 		if !present {
 			let was_ending = self.kde_ending.swap(false, Ordering::AcqRel);
@@ -220,11 +248,12 @@ fn is_kde_session() -> bool {
 async fn watch_portal_with_retry(shared: Arc<Shared>, wake: Arc<dyn Fn() + Send + Sync>) {
 	const MAX_RETRIES: u8 = 5;
 	let mut retries = 0;
+	let mut ever_established = false;
 	loop {
 		let established = match watch_portal(&shared, &*wake).await {
 			Ok(established) => established,
 			Err(error) => {
-				if retries == 0 {
+				if retries == 0 && !ever_established {
 					eprintln!(
 						"Session end monitor unavailable ({error}); logout may wait for Serein."
 					);
@@ -232,9 +261,10 @@ async fn watch_portal_with_retry(shared: Arc<Shared>, wake: Arc<dyn Fn() + Send 
 				false
 			}
 		};
+		ever_established |= established;
 		// Only retry if a monitor previously ran (e.g. xdg-desktop-portal restarted). Portals
 		// without Inhibit fail during setup, so retrying them would be pointless noise.
-		if !established || retries >= MAX_RETRIES {
+		if !ever_established || retries >= MAX_RETRIES {
 			return;
 		}
 		retries += 1;
@@ -246,18 +276,54 @@ async fn watch_portal_with_retry(shared: Arc<Shared>, wake: Arc<dyn Fn() + Send 
 async fn watch_portal(shared: &Shared, wake: &(impl Fn() + ?Sized)) -> ashpd::Result<bool> {
 	use ashpd::desktop::inhibit::{InhibitProxy, SessionState};
 	use futures_util::StreamExt;
+	const PORTAL_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
 	let proxy = InhibitProxy::new().await?;
+	// zbus keeps `receive_state_changed()` open across `NameOwnerChanged`, so watch the portal
+	// owner separately and recreate the monitor session when the portal daemon restarts.
+	let dbus = zbus::fdo::DBusProxy::new(proxy.connection()).await?;
+	let mut owner_changes = std::pin::pin!(
+		dbus.receive_name_owner_changed_with_args(&[(0, PORTAL_BUS_NAME)])
+			.await?
+	);
 	// Subscribe first: the portal sends the current state right after creating the monitor.
 	let mut changes = std::pin::pin!(proxy.receive_state_changed().await?);
 	let session = proxy.create_monitor(None, Default::default()).await?;
-	while let Some(change) = changes.next().await {
-		let value = change.session_state();
-		shared.portal_state.store(value as u8, Ordering::Release);
-		wake();
-		if value == SessionState::QueryEnd {
-			// Serein never blocks logout, so answer at once instead of making the session wait.
-			if let Err(error) = proxy.query_end_response(&session).await {
-				eprintln!("Session end response failed ({error}); continuing to watch session.");
+	let portal_owner = dbus
+		.get_name_owner(PORTAL_BUS_NAME.try_into().unwrap())
+		.await
+		.ok();
+	loop {
+		tokio::select! {
+			changed = owner_changes.next() => {
+				let Some(signal) = changed else {
+					break;
+				};
+				let Ok(args) = signal.args() else {
+					continue;
+				};
+				let new_owner = args.new_owner().as_ref();
+				if portal_owner.is_some()
+					&& new_owner.map(|owner| owner.as_str())
+						== portal_owner.as_ref().map(|owner| owner.as_str())
+				{
+					// Ignore the activation event for the portal instance that served create_monitor.
+					continue;
+				}
+				break;
+			}
+			next = changes.next() => {
+				let Some(change) = next else {
+					break;
+				};
+				let value = change.session_state();
+				shared.portal_state.store(value as u8, Ordering::Release);
+				wake();
+				if value == SessionState::QueryEnd {
+					// Serein never blocks logout, so answer at once instead of making the session wait.
+					if let Err(error) = proxy.query_end_response(&session).await {
+						eprintln!("Session end response failed ({error}); continuing to watch session.");
+					}
+				}
 			}
 		}
 	}
@@ -309,8 +375,11 @@ async fn watch_kde_shutdown(
 	.await;
 	if matches!(initial, Ok(Ok(true))) {
 		shared.set_kde_shutdown_owner(true);
-		if query_ksmserver_shutting_down(&bus, QUERY_TIMEOUT).await {
-			shared.kde_ending.store(true, Ordering::Release);
+		let epoch = shared.kde_epoch();
+		let shutting_down =
+			query_ksmserver_shutting_down_if_owned(&bus, &dbus, SHUTDOWN_BUS_NAME, QUERY_TIMEOUT)
+				.await;
+		if shutting_down && shared.set_kde_ending_for_epoch(epoch, true) {
 			wake();
 		}
 	}
@@ -331,20 +400,33 @@ async fn watch_kde_shutdown(
 					continue;
 				}
 				shared.set_kde_shutdown_owner(true);
-				let shutting_down = query_ksmserver_shutting_down(&bus, QUERY_TIMEOUT).await;
-				let was_ending = shared.kde_ending.swap(shutting_down, Ordering::AcqRel);
-				if shutting_down != was_ending {
+				let epoch = shared.kde_epoch();
+				let shutting_down = query_ksmserver_shutting_down_if_owned(
+					&bus,
+					&dbus,
+					SHUTDOWN_BUS_NAME,
+					QUERY_TIMEOUT,
+				)
+				.await;
+				if shared.set_kde_ending_for_epoch(epoch, shutting_down) {
 					wake();
 				}
 			}
 			_ = notify.notified() => {
 				if !shared.kde_shutdown_owner.load(Ordering::Acquire) {
-					shared.finish_kde_probe(false);
+					shared.finish_kde_probe(shared.kde_epoch(), false);
 					wake();
 					continue;
 				}
-				let shutting_down = query_ksmserver_shutting_down(&bus, QUERY_TIMEOUT).await;
-				shared.finish_kde_probe(shutting_down);
+				let epoch = shared.kde_epoch();
+				let shutting_down = query_ksmserver_shutting_down_if_owned(
+					&bus,
+					&dbus,
+					SHUTDOWN_BUS_NAME,
+					QUERY_TIMEOUT,
+				)
+				.await;
+				shared.finish_kde_probe(epoch, shutting_down);
 				wake();
 			}
 		}
@@ -356,11 +438,13 @@ async fn watch_kde_shutdown(
 }
 
 #[cfg(target_os = "linux")]
-async fn query_ksmserver_shutting_down(
+async fn query_ksmserver_shutting_down_if_owned(
 	bus: &zbus::Connection,
+	dbus: &zbus::fdo::DBusProxy<'_>,
+	shutdown_name: &str,
 	timeout: std::time::Duration,
 ) -> bool {
-	matches!(
+	let shutting_down = matches!(
 		tokio::time::timeout(timeout, async {
 			let ksmserver = zbus::Proxy::new(
 				bus,
@@ -371,6 +455,19 @@ async fn query_ksmserver_shutting_down(
 			.await?;
 			ksmserver.call::<_, _, bool>("isShuttingDown", &()).await
 		})
+		.await,
+		Ok(Ok(true))
+	);
+	if !shutting_down {
+		return false;
+	}
+	// Re-check ownership right after the positive reply so a concurrent owner loss cannot slip
+	// through while `owner_changes` waits to be polled.
+	matches!(
+		tokio::time::timeout(
+			timeout,
+			dbus.name_has_owner(shutdown_name.try_into().unwrap()),
+		)
 		.await,
 		Ok(Ok(true))
 	)
@@ -388,10 +485,11 @@ mod tests {
 		assert_eq!(shared.take_close_check(), CloseCheck::NotEnding);
 
 		shared.set_kde_shutdown_owner(true);
+		let epoch = shared.kde_epoch();
 		assert!(shared.request_kde_close_check());
 		assert_eq!(shared.take_close_check(), CloseCheck::Pending);
 
-		shared.finish_kde_probe(true);
+		shared.finish_kde_probe(epoch, true);
 		assert!(shared.ending());
 		assert!(
 			!shared.ended(),
@@ -409,10 +507,16 @@ mod tests {
 	fn kde_owner_loss_resolves_pending_close_check_without_hanging() {
 		let shared = Shared::default();
 		shared.set_kde_shutdown_owner(true);
+		let stale_epoch = shared.kde_epoch();
 		assert!(shared.request_kde_close_check());
 		assert_eq!(shared.take_close_check(), CloseCheck::Pending);
 
 		assert!(shared.set_kde_shutdown_owner(false));
+		assert!(!shared.finish_kde_probe(stale_epoch, true));
+		assert!(
+			!shared.ending(),
+			"stale reply must not set ending after owner loss"
+		);
 		assert_eq!(shared.take_close_check(), CloseCheck::NotEnding);
 	}
 
@@ -420,8 +524,9 @@ mod tests {
 	fn kde_non_shutdown_probe_allows_hide_to_tray() {
 		let shared = Shared::default();
 		shared.set_kde_shutdown_owner(true);
+		let epoch = shared.kde_epoch();
 		assert!(shared.request_kde_close_check());
-		shared.finish_kde_probe(false);
+		shared.finish_kde_probe(epoch, false);
 		assert!(!shared.ending());
 		assert_eq!(shared.take_close_check(), CloseCheck::NotEnding);
 	}

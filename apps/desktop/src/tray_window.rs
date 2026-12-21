@@ -241,8 +241,16 @@ impl State {
 				}
 				return;
 			}
-			if self.exiting || !tray_available || !can_park || unseen {
+			if self.exiting {
 				self.close_check_pending = false;
+			} else if !tray_available || !can_park || unseen {
+				// The original Close event was cancelled while waiting on KDE; re-issue it if
+				// parking is no longer possible so the close request is never silently dropped.
+				self.close_check_pending = false;
+				if !close {
+					ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+					return;
+				}
 			} else {
 				match self
 					.session
