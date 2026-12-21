@@ -1670,6 +1670,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = 自定义绑定
 # Context: row
 keybinds-row-global = 全局
+keybinds-action-leave-voice = 离开语音频道
 keybinds-side-modifier-needs-global = 请先开启“启用全局快捷键”才能使用此按键。
 # Context: row
 keybinds-row-reset = 重置

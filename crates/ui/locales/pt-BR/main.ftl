@@ -1663,6 +1663,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Atalhos personalizados
 # Context: row
 keybinds-row-global = GLOBAL
+keybinds-action-leave-voice = Sair do canal de voz
 keybinds-side-modifier-needs-global = Ative Habilitar atalhos de teclado globais para usar esta tecla.
 # Context: row
 keybinds-row-reset = Reiniciar

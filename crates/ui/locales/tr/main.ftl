@@ -1664,6 +1664,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Özel kısayollar
 # Context: row
 keybinds-row-global = KÜRESEL
+keybinds-action-leave-voice = Ses kanalından ayrıl
 keybinds-side-modifier-needs-global = Bu tuşu kullanmak için Genel tuş bağlantılarını etkinleştir seçeneğini açın.
 # Context: row
 keybinds-row-reset = Sıfırla

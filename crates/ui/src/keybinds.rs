@@ -1,4 +1,4 @@
-//! Remappable application shortcuts and the device-local global push-to-talk binding.
+//! Remappable application shortcuts and device-local global voice bindings.
 use crate::design;
 use egui::{Event, InputState, Key, Modifiers, RichText};
 use model::{CustomBinding, KeyChord, KeybindAction, Keybinds};
@@ -48,6 +48,7 @@ const FORMATTING: &[KeybindAction] = &[
 const VOICE: &[KeybindAction] = &[
 	KeybindAction::ToggleMute,
 	KeybindAction::ToggleDeafen,
+	KeybindAction::LeaveVoice,
 	KeybindAction::PushToTalk,
 	KeybindAction::PushToMute,
 ];
@@ -296,7 +297,8 @@ fn capture(ui: &mut egui::Ui, bindings: &mut Keybinds, capturing: &mut Option<Ca
 		CaptureTarget::BuiltIn(action) => Some(action),
 		CaptureTarget::Custom(index) => bindings.custom.get(index).map(|binding| binding.action),
 	};
-	let side_allowed = action.is_some_and(KeybindAction::is_global) && side_keys_supported();
+	let side_allowed =
+		action.is_some_and(KeybindAction::allows_side_modifier) && side_keys_supported();
 	let mut side = ui.data_mut(|data| {
 		data.get_temp_mut_or_default::<SideCapture>(side_capture_id())
 			.clone()
@@ -419,6 +421,14 @@ fn section(
 	});
 }
 
+/// The user-facing name of an action, translated where the catalog has an entry.
+fn action_label(action: KeybindAction) -> String {
+	match action {
+		KeybindAction::LeaveVoice => crate::i18n::translate("keybinds-action-leave-voice"),
+		_ => action.label().to_owned(),
+	}
+}
+
 fn row(
 	ui: &mut egui::Ui,
 	action: KeybindAction,
@@ -436,7 +446,7 @@ fn row(
 			egui::vec2((ui.available_width() - 210.0).max(0.0), 46.0),
 			egui::Layout::left_to_right(egui::Align::Center),
 			|ui| {
-				ui.label(action.label());
+				ui.label(action_label(action));
 				if bindings.builtin_is_global(action) && bindings.global_enabled {
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
@@ -480,7 +490,10 @@ fn side_needs_global_hint(
 	chord: &KeyChord,
 	global_enabled: bool,
 ) {
-	if action.is_global() && !global_enabled && model::keybinds::is_side_modifier(&chord.key) {
+	if action.allows_side_modifier()
+		&& !global_enabled
+		&& model::keybinds::is_side_modifier(&chord.key)
+	{
 		ui.label(
 			RichText::new(crate::i18n::translate(
 				"keybinds-side-modifier-needs-global",
@@ -576,19 +589,19 @@ fn custom_row(
 			|ui| {
 				crate::design::Select::from_id_salt(("keybind-custom-action", index))
 					.width((ui.available_width() - 12.0).clamp(80.0, 210.0))
-					.selected_text(action.label())
+					.selected_text(action_label(action))
 					.show_ui(ui, |ui| {
 						for candidate in KeybindAction::ALL {
 							ui.selectable_value(
 								&mut bindings.custom[index].action,
 								candidate,
-								candidate.label(),
+								action_label(candidate),
 							);
 						}
 					});
-				// A lone side modifier only works on voice actions.
 				let binding = &mut bindings.custom[index];
-				if !binding.action.is_global()
+				// Only voice actions which accept side modifiers can keep a lone modifier.
+				if !binding.action.allows_side_modifier()
 					&& model::keybinds::is_side_modifier(&binding.chord.key)
 				{
 					binding.chord = KeyChord::new("", 0);
@@ -723,6 +736,15 @@ pub(crate) fn works_while_typing(chord: &KeyChord) -> bool {
 }
 
 pub(crate) fn pressed(input: &mut InputState, chord: &KeyChord) -> bool {
+	pressed_with_repeat(input, chord, true)
+}
+
+/// Matches like `pressed`, but ignores keyboard autorepeat.
+pub(crate) fn pressed_no_repeat(input: &mut InputState, chord: &KeyChord) -> bool {
+	pressed_with_repeat(input, chord, false)
+}
+
+fn pressed_with_repeat(input: &mut InputState, chord: &KeyChord, allow_repeat: bool) -> bool {
 	let wanted = egui_modifiers(chord.modifiers);
 	let modifiers_match = |modifiers: Modifiers| {
 		modifiers.matches_logically(wanted) && (wanted.alt || !modifiers.alt)
@@ -734,8 +756,8 @@ pub(crate) fn pressed(input: &mut InputState, chord: &KeyChord) -> bool {
 		return false;
 	};
 	let matched = input.events.iter().any(|event| {
-		matches!(event, Event::Key { key: event_key, pressed: true, modifiers, .. }
-			if *event_key == key && modifiers_match(*modifiers))
+		matches!(event, Event::Key { key: event_key, pressed: true, repeat, modifiers, .. }
+			if *event_key == key && (allow_repeat || !*repeat) && modifiers_match(*modifiers))
 	});
 	matched && input.consume_key(wanted, key)
 }
@@ -1684,6 +1706,13 @@ mod tests {
 		assert!(still);
 		assert_eq!(bindings, Keybinds::default());
 	}
+	#[test]
+	fn leave_voice_does_not_record_a_lone_side_modifier() {
+		let down = key(Key::ControlRight, true, Modifiers::CTRL);
+		let up = key(Key::ControlRight, false, Modifiers::NONE);
+		let (_, still) = record(KeybindAction::LeaveVoice, vec![vec![down], vec![up]]);
+		assert!(still);
+	}
 
 	#[test]
 	fn side_modifier_does_not_record_with_other_input() {
@@ -1815,5 +1844,15 @@ mod tests {
 				recorded
 			);
 		}
+	}
+
+	#[test]
+	fn leave_voice_label_follows_the_selected_language() {
+		crate::i18n::set_current(crate::i18n::Language::German);
+		assert_eq!(
+			crate::i18n::translate("keybinds-action-leave-voice"),
+			"Sprachkanal verlassen"
+		);
+		crate::i18n::set_current(crate::i18n::Language::English);
 	}
 }

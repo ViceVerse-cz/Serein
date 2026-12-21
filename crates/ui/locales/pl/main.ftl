@@ -1600,6 +1600,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Własne skróty
 # Context: row
 keybinds-row-global = GLOBALNY
+keybinds-action-leave-voice = Opuść kanał głosowy
 # Context: row
 keybinds-row-reset = Przywróć domyślny
 # Context: show_voice

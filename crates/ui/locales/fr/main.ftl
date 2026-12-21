@@ -1663,6 +1663,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Raccourcis personnalisés
 # Context: row
 keybinds-row-global = MONDIAL
+keybinds-action-leave-voice = Quitter le salon vocal
 keybinds-side-modifier-needs-global = Activez « Activer les raccourcis clavier globaux » pour utiliser cette touche.
 # Context: row
 keybinds-row-reset = Réinitialiser

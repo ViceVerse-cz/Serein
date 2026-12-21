@@ -1673,6 +1673,7 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Vlastní zkratky
 # Context: row
 keybinds-row-global = GLOBÁLNÍ
+keybinds-action-leave-voice = Opustit hlasový kanál
 keybinds-side-modifier-needs-global = Chcete-li použít tuto klávesu, zapněte Povolit globální klávesové zkratky.
 # Context: row
 keybinds-row-reset = Resetovat
