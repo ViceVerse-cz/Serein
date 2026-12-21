@@ -1561,16 +1561,18 @@ looks up metadata. The saved boolean and database schema are unchanged.
 
 The tray preference defaults on. The existing independent `minimize_to_tray`
 singleton table stores an explicit integer and survives restart/logout; demo toggles
-are memory-only. No account data is added to the tray or its menu.
+are memory-only. The tray menu can show the account name, voice channel name and
+unread count. The Linux badge uses the same unread count.
 
 Windows/macOS keep their native icon adapters. Linux owns one cancellable ksni
-StatusNotifierItem on the application's Tokio runtime, one bundled 32×32 ARGB icon
-(4096 bytes), and a fixed atomic bitset coalescing Show/Minimize/Quit/failure events.
+StatusNotifierItem on the application's Tokio runtime and a fixed atomic bitset
+coalescing tray events. GNOME badge images use two fixed SVG files in the private
+session runtime directory, or the host-visible per-app runtime directory in Flatpak.
 Registration and its host recheck each time out after three seconds; teardown waits
 at most two seconds. There is no polling/retry loop or persisted tray history.
 Disabling or host loss restores a hidden window; retry requires toggling the setting.
-Flatpak grants only the additional `org.kde.StatusNotifierWatcher` talk permission,
-not blanket session-bus access. No Discord identifiers, presence or secrets enter D-Bus.
+The tray uses Flatpak's `org.kde.StatusNotifierWatcher` talk permission, not blanket
+session-bus access. It does not publish Discord account or channel IDs, presence or secrets.
 
 Close keeps the process running only with an available tray. X11 supports hiding;
 native Wayland receives a compositor-controlled minimize request and is not falsely

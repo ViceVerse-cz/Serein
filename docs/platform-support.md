@@ -371,10 +371,15 @@ one icon appears.
 Linux uses ksni StatusNotifierItem with Show, Minimize and Quit. A StatusNotifier
 host is required. Packaged runs advertise a symbolic icon that GNOME and Plasma
 recolor for the panel; unpackaged or pixmap-only trays tint the fallback pixmap
-from the desktop color-scheme preference (`SystemTheme`). Registration failures
-remain visible independently of the Close preference; toggling that preference
-retries registration while healthy icons stay
-registered. Demo setting changes are session-only.
+from the desktop color-scheme preference (`SystemTheme`). With **Enable Unread
+Message Badge** on, the tray menu shows the unread count for mentions and
+direct messages. Plasma and other hosts that draw StatusNotifier overlays show
+a red dot over the themed icon. On GNOME, AppIndicator uses a separate attention
+icon with the dot; a custom AppIndicator icon can override it. The dot clears
+when the count reaches zero or the badge setting is turned off.
+Registration failures remain visible independently of the Close preference;
+toggling that preference retries registration while healthy icons stay registered.
+Demo setting changes are session-only.
 
 **Hyprland / native Wayland:** winit cannot hide, unhide, focus or unminimize a native
 Wayland window. On Hyprland, Close and tray Minimize instead park Serein on
@@ -406,9 +411,9 @@ cancelling Quit restores close-to-tray behavior.
 
 Offline lifecycle check: `cargo run --locked -p tray-debug`. On Linux, use
 `dbus-run-session -- cargo run --locked -p tray-debug` to additionally exercise
-registration, missing/lost host, icon activation and all three menu actions on a private
-synthetic bus. These checks do not establish compositor behavior. This refresh was
-prepared on macOS; NixOS/Hyprland and Flatpak desktop validation remain pending.
+registration, missing/lost host, icon activation, unread dot updates and menu actions
+on a private synthetic bus. These checks do not establish compositor behavior.
+NixOS/Hyprland and Flatpak desktop validation remain pending.
 
 ## Opt-in automatic startup
 
