@@ -840,12 +840,12 @@ impl<'de> serde::Deserialize<'de> for GuildPatchDto {
 		// the whole patch, and malformed flat values can map to `Absent` (keep)
 		// while an explicit `null` maps to `Null` (clear). Flattened buffering
 		// also cannot serve the `RawValue` decoders on `GuildProperties`.
-		let map = serde_json::Map::<String, Box<RawValue>>::deserialize(deserializer)?;
+		let map = std::collections::BTreeMap::<String, Box<RawValue>>::deserialize(deserializer)?;
 		let id = map
 			.get("id")
 			.and_then(|v| serde_json::from_str::<Id>(v.get()).ok())
 			.ok_or_else(|| serde::de::Error::custom("GUILD_UPDATE without a guild id"))?;
-		let field = |name: &str| map.get(name);
+		let field = |name: &str| map.get(name).map(|v| &**v);
 		let text = |name: &str| match field(name) {
 			None => Patch::Absent,
 			Some(wire) if wire.get() == "null" => Patch::Null,
