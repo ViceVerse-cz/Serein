@@ -113,6 +113,9 @@ pub(crate) struct Avatars {
 	/// Keys whose last load failed. Their fallback art stays up through retries instead of
 	/// flickering back to the loading placeholder; a successful load clears the mark.
 	failed: HashSet<String>,
+	/// Sharper avatars whose load failed while on screen, with the frame they were last painted.
+	/// They keep the usual picture until they leave the screen, then may be asked for again.
+	sharp_held: HashMap<String, u64>,
 	requests: Vec<String>,
 	paint_only: bool,
 	last_pass: Option<u64>,
@@ -306,6 +309,43 @@ pub fn is_hover_animated_key(key: &str) -> bool {
 		return hash.starts_with("a_");
 	}
 	false
+}
+
+/// Whether `key` names a user or server avatar picture that does not move.
+fn is_still_avatar_key(key: &str) -> bool {
+	let avatar = key.starts_with("member-avatar-")
+		|| key
+			.split_once('-')
+			.is_some_and(|(id, _)| id.parse::<model::Id>().is_ok());
+	avatar
+		&& key
+			.rsplit_once('-')
+			.is_some_and(|(_, hash)| !hash.starts_with("a_"))
+}
+
+/// Edge of the sharper avatar picture worth loading for `physical` drawn pixels, in the power of
+/// two sizes Discord serves. `None` while the usual 128 px picture already covers them.
+fn sharp_edge(physical: f32) -> Option<u32> {
+	let edge = (physical.ceil() as u32)
+		.min(EMBED_EDGE)
+		.next_power_of_two()
+		.clamp(16, EMBED_EDGE);
+	(edge as usize > SOURCE_EDGE).then_some(edge)
+}
+
+fn sharp_key(key: &str, edge: u32) -> String {
+	format!("sharp-avatar-{edge}-{key}")
+}
+
+/// The edge and plain avatar key inside the key of a sharper avatar picture.
+pub fn sharp_avatar_parts(key: &str) -> Option<(u32, &str)> {
+	let (edge, avatar) = key.strip_prefix("sharp-avatar-")?.split_once('-')?;
+	let size: u32 = edge.parse().ok()?;
+	(size.to_string() == edge
+		&& size.is_power_of_two()
+		&& (16..=EMBED_EDGE).contains(&size)
+		&& is_still_avatar_key(avatar))
+	.then_some((size, avatar))
 }
 
 impl Avatars {
@@ -535,6 +575,8 @@ impl Avatars {
 				true
 			}
 		});
+		self.sharp_held
+			.retain(|_, last_seen| current.saturating_sub(*last_seen) < 3);
 		self.frame_id = self.frame_id.saturating_add(1);
 		if self.cancelled_requests.len() + stale.len() > ATTEMPTS {
 			self.cancelled_requests.clear();
@@ -808,7 +850,11 @@ impl Avatars {
 	}
 	fn remember_source(&mut self, key: &str, image: &ColorImage) {
 		let edge = image.resolution()[0].max(image.resolution()[1]);
-		if key.starts_with("emoji-") || edge == 0 || edge > SOURCE_EDGE {
+		// A sharper avatar keeps its source too, so `coverage` can still shrink it for small views.
+		if key.starts_with("emoji-")
+			|| edge == 0
+			|| (edge > SOURCE_EDGE && sharp_avatar_parts(key).is_none())
+		{
 			return;
 		}
 		let bytes = image.pixels().len() * 4;
@@ -962,9 +1008,12 @@ impl Avatars {
 		if !self.attempts.contains_key(&key) {
 			return;
 		}
-		if !is_hover_animated_key(&key) && !key.starts_with("anim:") {
-			self.viewport_pending.remove(&key);
-		}
+		// The frame the key was last painted, kept for the hold on a failed sharper avatar.
+		let last_painted = if !is_hover_animated_key(&key) && !key.starts_with("anim:") {
+			self.viewport_pending.remove(&key)
+		} else {
+			self.viewport_pending.get(&key).copied()
+		};
 		let limit = if key.starts_with("frame-") {
 			FRAME_EDGE as usize
 		} else if key.starts_with("effect-") {
@@ -982,6 +1031,8 @@ impl Avatars {
 			EMBED_EDGE as usize
 		} else if key.starts_with("emoji-unicode-") {
 			256
+		} else if let Some((edge, _)) = sharp_avatar_parts(&key) {
+			edge as usize
 		} else {
 			128
 		};
@@ -1002,6 +1053,16 @@ impl Avatars {
 				self.failed.clear();
 			}
 			self.failed.insert(key.clone());
+			// The hold starts at the frame the sharper avatar was last painted, not the frame
+			// the failure arrived, so a card that was closed by then retries when reopened.
+			if key.starts_with("sharp-avatar-")
+				&& let Some(last_painted) = last_painted
+			{
+				if self.sharp_held.len() >= ATTEMPTS {
+					self.sharp_held.clear();
+				}
+				self.sharp_held.insert(key.clone(), last_painted);
+			}
 			if self.no_animations.len() >= 2048 {
 				self.no_animations.clear();
 			}
@@ -1010,6 +1071,7 @@ impl Avatars {
 		};
 		self.attempts.remove(&key);
 		self.failed.remove(&key);
+		self.sharp_held.remove(&key);
 		self.forget_raster(&key);
 		self.remember_source(&key, &image);
 		let (textures, bytes, limit, byte_limit) = if key.starts_with("emoji-") {
@@ -1702,7 +1764,7 @@ impl Avatars {
 			let rect = ui
 				.layout()
 				.align_size_within_rect(egui::Vec2::splat(size), response.rect);
-			if !self.paint(ui, &key, rect, (size * 0.5) as u8) {
+			if !self.paint_avatar(ui, &key, rect, (size * 0.5) as u8, demo) {
 				if !self.paint_loading(ui, &key, demo, rect, size * 0.5) {
 					crate::design::paint_avatar(ui, &profile.user.name, size, response.rect);
 				}
@@ -1756,6 +1818,61 @@ impl Avatars {
 	}
 	fn paint(&mut self, ui: &mut egui::Ui, key: &str, rect: egui::Rect, radius: u8) -> bool {
 		self.paint_fitted(ui, key, rect, radius, false)
+	}
+	/// Paints an avatar. One drawn larger than its 128 px picture, such as on a profile card,
+	/// asks for a sharper one once the usual picture has loaded, and the usual picture stays up
+	/// until that arrives. Animated avatars keep the usual picture so their frames stay within
+	/// the frame budget.
+	fn paint_avatar(
+		&mut self,
+		ui: &mut egui::Ui,
+		key: &str,
+		rect: egui::Rect,
+		radius: u8,
+		demo: bool,
+	) -> bool {
+		if !demo
+			&& is_still_avatar_key(key)
+			&& let Some(edge) =
+				sharp_edge(rect.width().max(rect.height()) * ui.ctx().pixels_per_point())
+		{
+			let sharp = sharp_key(key, edge);
+			if self.paint(ui, &sharp, rect, radius) {
+				// Keep the usual picture in memory as the fallback, as painting it did before,
+				// so a scale change that needs another sharper size still has a picture to show.
+				if let Some(entry) = self.textures.get_mut(key) {
+					entry.0 = Instant::now();
+				}
+				return true;
+			}
+			// The usual picture claims a request slot first; the sharper one is only an upgrade.
+			if !self.textures.contains_key(key) {
+				return self.paint(ui, key, rect, radius);
+			}
+			// A sharper load that failed while on screen is not asked for again while it stays
+			// there. A frame without it means the card closed, so opening it again retries.
+			let frame = self.frame_id;
+			let held = self
+				.sharp_held
+				.get_mut(&sharp)
+				.filter(|last_seen| last_seen.saturating_add(1) >= frame);
+			if let Some(last_seen) = held {
+				*last_seen = frame;
+			} else {
+				self.sharp_held.remove(&sharp);
+				// A retry inside the cooldown is refused; wake up when it ends, or the card
+				// keeps the usual picture until something else repaints.
+				if let Some((attempted, true)) = self.attempts.get(&sharp) {
+					ui.ctx().request_repaint_after(
+						RETRY
+							.saturating_sub(attempted.elapsed())
+							.max(Duration::from_secs(1)),
+					);
+				}
+				self.request_viewport(sharp);
+			}
+		}
+		self.paint(ui, key, rect, radius)
 	}
 	/// Paints a decoded ThumbHash placeholder into `rect`; decoding happens once per hash.
 	fn paint_placeholder(
@@ -2268,7 +2385,7 @@ impl Avatars {
 				self.accept(ui.ctx(), key.to_string(), Some(image));
 			}
 			self.touch_viewport_pending(&key);
-			if !self.paint(ui, &key, rect, (size * 0.5) as u8) {
+			if !self.paint_avatar(ui, &key, rect, (size * 0.5) as u8, demo) {
 				// Initials stand in only once the picture (custom or default) failed or stalled.
 				if !self.paint_loading(ui, &key, demo, rect, size * 0.5) {
 					crate::design::paint_avatar(ui, &user.name, size, rect);
@@ -2995,6 +3112,122 @@ mod tests {
 		assert!(initials(&mut images, &person(&newcomer)));
 		assert!(!images.take_requests().contains(&newcomer.avatar_key()));
 	}
+	#[test]
+	fn large_still_avatars_request_a_picture_that_covers_their_pixels() {
+		let user = |avatar: &str| User {
+			id: model::Id(1),
+			name: "Synthetic Person".into(),
+			avatar: Some(avatar.into()),
+			webhook: false,
+			kind: Default::default(),
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		};
+		// The edge of the extra picture requested after the usual 128 px one is already loaded.
+		let requested = |user: &User, points: f32, scale: f32| {
+			let ctx = egui::Context::default();
+			ctx.set_pixels_per_point(scale);
+			let mut images = Avatars::default();
+			let key = user.avatar_key();
+			images.request(key.clone());
+			images.take_requests();
+			images.accept(
+				&ctx,
+				key.clone(),
+				Some(ColorImage::filled([128, 128], egui::Color32::WHITE)),
+			);
+			ctx.run_ui(Default::default(), |ui| {
+				images.show(ui, user, points, false);
+			})
+			.drop_without_applying_deltas();
+			let requests = images.take_requests();
+			assert!(requests.len() <= 1, "{requests:?}");
+			requests.first().map(|request| {
+				let edge = request.strip_suffix(&key).expect("rendition of the avatar");
+				edge.trim_end_matches('-')
+					.rsplit('-')
+					.next()
+					.and_then(|edge| edge.parse::<u32>().ok())
+					.expect("rendition names its edge")
+			})
+		};
+		let still = user("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+		// 128 px is enough for an 80 pt card on a standard display.
+		assert_eq!(requested(&still, 80.0, 1.0), None);
+		// On a 2x display the same card spans 160 px, which 128 px would only stretch.
+		let edge = requested(&still, 80.0, 2.0).expect("a sharper picture is requested");
+		assert!(edge.is_power_of_two() && edge >= 160, "{edge}");
+		// The request stays within what embeds already load.
+		let huge = requested(&still, 120.0, 5.0).expect("a sharper picture is requested");
+		assert!(huge <= EMBED_EDGE, "{huge}");
+		// Animated avatars keep the usual picture, which fits their frame budget.
+		assert_eq!(
+			requested(&user("a_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), 80.0, 2.0),
+			None
+		);
+	}
+
+	#[test]
+	fn sharp_avatar_loads_within_its_edge_and_is_requested_once() {
+		let ctx = egui::Context::default();
+		ctx.set_pixels_per_point(2.0);
+		let mut images = Avatars::default();
+		let user = User {
+			id: model::Id(1),
+			name: "Synthetic Person".into(),
+			avatar: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+			webhook: false,
+			kind: Default::default(),
+			discriminator: 0,
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+		};
+		let key = user.avatar_key();
+		let sharp = sharp_key(&key, 256);
+		let draw = |images: &mut Avatars| {
+			ctx.run_ui(Default::default(), |ui| {
+				images.show(ui, &user, 80.0, false);
+			})
+			.drop_without_applying_deltas();
+			images.take_requests()
+		};
+		// The usual picture is asked for first, and only once.
+		assert_eq!(draw(&mut images), std::slice::from_ref(&key));
+		assert!(draw(&mut images).is_empty());
+		let image = |edge| Some(ColorImage::filled([edge, edge], egui::Color32::WHITE));
+		images.accept(&ctx, key, image(128));
+		// Once it has loaded, the sharper picture is asked for, and only once.
+		assert_eq!(draw(&mut images), std::slice::from_ref(&sharp));
+		assert!(draw(&mut images).is_empty());
+		// An answer larger than the edge asked for is refused.
+		images.accept(&ctx, sharp.clone(), image(257));
+		assert!(!images.textures.contains_key(&sharp));
+		// Even after the retry cooldown, an open card does not ask again for a failed picture.
+		images.attempts.clear();
+		assert!(draw(&mut images).is_empty());
+		// Closing the card for a single frame is enough for opening it again to retry.
+		images.take_requests();
+		assert_eq!(draw(&mut images), std::slice::from_ref(&sharp));
+		images.accept(&ctx, sharp.clone(), image(256));
+		assert!(images.textures.contains_key(&sharp));
+		// Its source is kept, so small views can still shrink it from the sharper picture.
+		assert!(images.sources.contains_key(&sharp));
+		assert!(draw(&mut images).is_empty());
+
+		// A sharper load that fails after the card closed does not hold it: reopening retries.
+		let mut images = Avatars::default();
+		assert_eq!(draw(&mut images), [user.avatar_key()]);
+		images.accept(&ctx, user.avatar_key(), image(128));
+		assert_eq!(draw(&mut images), std::slice::from_ref(&sharp));
+		images.take_requests();
+		images.accept(&ctx, sharp.clone(), image(257));
+		images.attempts.clear();
+		assert_eq!(draw(&mut images), std::slice::from_ref(&sharp));
+	}
+
 	#[test]
 	fn favorited_attachment_gif_plays_from_the_embeds_signed_link() {
 		let ctx = egui::Context::default();
