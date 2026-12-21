@@ -1820,8 +1820,9 @@ impl Avatars {
 		self.paint_fitted(ui, key, rect, radius, false)
 	}
 	/// Paints an avatar. One drawn larger than its 128 px picture, such as on a profile card,
-	/// asks for a sharper one, and the usual picture stays up until that arrives. Animated
-	/// avatars keep the usual picture so their frames stay within the frame budget.
+	/// asks for a sharper one once the usual picture has loaded, and the usual picture stays up
+	/// until that arrives. Animated avatars keep the usual picture so their frames stay within
+	/// the frame budget.
 	fn paint_avatar(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -1838,6 +1839,10 @@ impl Avatars {
 			let sharp = sharp_key(key, edge);
 			if self.paint(ui, &sharp, rect, radius) {
 				return true;
+			}
+			// The usual picture claims a request slot first; the sharper one is only an upgrade.
+			if !self.textures.contains_key(key) {
+				return self.paint(ui, key, rect, radius);
 			}
 			// A sharper load that failed while on screen is not asked for again while it stays
 			// there. A frame without it means the card closed, so opening it again retries.
@@ -3181,13 +3186,14 @@ mod tests {
 			.drop_without_applying_deltas();
 			images.take_requests()
 		};
-		// Neither picture has loaded yet: both are requested, and only once.
-		let mut first = draw(&mut images);
-		first.sort();
-		assert_eq!(first, [key.clone(), sharp.clone()]);
+		// The usual picture is asked for first, and only once.
+		assert_eq!(draw(&mut images), std::slice::from_ref(&key));
 		assert!(draw(&mut images).is_empty());
 		let image = |edge| Some(ColorImage::filled([edge, edge], egui::Color32::WHITE));
 		images.accept(&ctx, key, image(128));
+		// Once it has loaded, the sharper picture is asked for, and only once.
+		assert_eq!(draw(&mut images), std::slice::from_ref(&sharp));
+		assert!(draw(&mut images).is_empty());
 		// An answer larger than the edge asked for is refused.
 		images.accept(&ctx, sharp.clone(), image(257));
 		assert!(!images.textures.contains_key(&sharp));
@@ -3205,11 +3211,10 @@ mod tests {
 
 		// A sharper load that fails after the card closed does not hold it: reopening retries.
 		let mut images = Avatars::default();
-		let mut first = draw(&mut images);
-		first.sort();
-		assert_eq!(first, [user.avatar_key(), sharp.clone()]);
-		images.take_requests();
+		assert_eq!(draw(&mut images), [user.avatar_key()]);
 		images.accept(&ctx, user.avatar_key(), image(128));
+		assert_eq!(draw(&mut images), std::slice::from_ref(&sharp));
+		images.take_requests();
 		images.accept(&ctx, sharp.clone(), image(257));
 		images.attempts.clear();
 		assert_eq!(draw(&mut images), std::slice::from_ref(&sharp));
