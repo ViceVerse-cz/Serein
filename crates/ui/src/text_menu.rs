@@ -233,7 +233,7 @@ pub(crate) fn show(
 	{
 		ctx.memory_mut(|memory| memory.request_focus(id));
 	}
-	let menu = egui::Popup::context_menu(response);
+	let menu = egui::Popup::context_menu(response).frame(crate::design::menu_frame_for(&ctx));
 	let menu = match ctx.data(|data| data.get_temp::<egui::Pos2>(caret)) {
 		Some(at) => menu.at_position(at),
 		None => menu,

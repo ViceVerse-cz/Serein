@@ -5901,7 +5901,8 @@ impl TimelineView {
 									),
 								)
 							});
-							let mut popup = egui::Popup::menu(&menu);
+							let mut popup = egui::Popup::menu(&menu)
+								.frame(crate::design::menu_frame(toolbar.ui()));
 							if context_menu {
 								popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));
 							}
@@ -6230,7 +6231,9 @@ impl TimelineView {
 									)
 								});
 							}
-							let mut popup = egui::Popup::menu(&menu).id(popup_id);
+							let mut popup = egui::Popup::menu(&menu)
+								.frame(crate::design::menu_frame(toolbar.ui()))
+								.id(popup_id);
 							if context_menu {
 								popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));
 							}
@@ -8552,7 +8555,7 @@ mod tests {
 					ui.label("selected words");
 					let menu = action_button(ui, crate::icons::Icon::More, "More");
 					message_actions(
-						egui::Popup::menu(&menu),
+						egui::Popup::menu(&menu).frame(crate::design::menu_frame(ui)),
 						(&message, None, &[], &mut None),
 						(true, true, true, true, false),
 						(None, None, &mut None),
@@ -8688,7 +8691,7 @@ mod tests {
 						ui.label("selectable text");
 						let menu = action_button(ui, crate::icons::Icon::More, "More");
 						message_actions(
-							egui::Popup::menu(&menu),
+							egui::Popup::menu(&menu).frame(crate::design::menu_frame(ui)),
 							(&message, None, &[], &mut None),
 							(own, true, true, can_delete, clear_available),
 							(None, None, &mut reply),

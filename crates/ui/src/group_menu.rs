@@ -164,6 +164,7 @@ impl GroupMenu {
 			&crate::i18n::translate("group-menu-dropdown-group-menu"),
 		);
 		egui::Popup::menu(&response)
+			.frame(design::menu_frame(ui))
 			.id(response.id.with((state.generation, channel.id)))
 			.show(|ui| self.menu(ui, state, channel, view));
 	}
@@ -451,9 +452,8 @@ fn row(ui: &mut egui::Ui, label: &str, color: egui::Color32) -> egui::Response {
 		design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
 	);
 	let enabled = ui.is_enabled();
-	response.widget_info(move || {
-		egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone())
-	});
+	response
+		.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone()));
 	response
 }
 

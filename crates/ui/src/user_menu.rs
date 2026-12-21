@@ -778,7 +778,8 @@ fn roles_menu(
 		None,
 	)
 	.config(
-		crate::design::menu_config().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+		crate::design::menu_config_filled(crate::design::palette(ui).chat)
+			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
 	)
 	.ui(ui, |ui| {
 		crate::design::menu_ui(ui);

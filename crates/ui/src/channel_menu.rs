@@ -1414,9 +1414,8 @@ pub(super) fn row_titled(
 		enabled,
 		design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
 	);
-	response.widget_info(move || {
-		egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone())
-	});
+	response
+		.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone()));
 	response
 }
 

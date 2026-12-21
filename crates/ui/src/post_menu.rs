@@ -633,7 +633,10 @@ fn tags_menu(ui: &mut egui::Ui, state: &State, post: Id, available: bool) -> Opt
 		&crate::i18n::translate("post-menu-context-edit-tags"),
 		None,
 	)
-	.config(design::menu_config().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
+	.config(
+		design::menu_config_filled(design::palette(ui).chat)
+			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+	)
 	.ui(ui, |ui| {
 		design::menu_ui(ui);
 		egui::ScrollArea::vertical()
