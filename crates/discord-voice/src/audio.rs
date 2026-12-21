@@ -1401,8 +1401,8 @@ impl Playback {
 					continue;
 				}
 				if let Some(at) = at {
-					for tag in [frame.presentation, frame.second_presentation]
-						.into_iter()
+					for tag in std::iter::once(frame.presentation)
+						.chain(frame.extra_presentations)
 						.flatten()
 					{
 						tag.played(at);
@@ -2134,20 +2134,27 @@ mod tests {
 		}
 	}
 	#[test]
-	fn mixed_streams_report_device_time_to_both_playback_clocks() {
+	fn mixed_streams_report_device_time_to_all_four_playback_clocks() {
 		let first = Arc::new(crate::presentation::Clock::default());
 		let second = Arc::new(crate::presentation::Clock::default());
+		let third = Arc::new(crate::presentation::Clock::default());
+		let fourth = Arc::new(crate::presentation::Clock::default());
 		let now = Instant::now();
 		let stream = |clock: &Arc<crate::presentation::Clock>, sample| crate::PlaybackFrame {
 			samples: [sample; 960],
 			presentation: Some(clock.stamp(now)),
-			second_presentation: None,
+			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
 			mixed: false,
 		};
 		let frame = crate::PlaybackFrame::mix(
 			Some([0.125; 960]),
-			[stream(&first, 0.25), stream(&second, 0.5)],
+			[
+				stream(&first, 0.25),
+				stream(&second, 0.25),
+				stream(&third, 0.125),
+				stream(&fourth, 0.125),
+			],
 		)
 		.unwrap();
 		let (mut send, receive) = rtrb::RingBuffer::new(8);
@@ -2155,7 +2162,7 @@ mod tests {
 		let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
 		let played_at = now + Duration::from_millis(70);
 		assert_eq!(playback.pull(Some(played_at)), 0.875);
-		for clock in [first, second] {
+		for clock in [first, second, third, fourth] {
 			assert_eq!(clock.stamp(now).deadline(played_at), played_at);
 		}
 	}
@@ -2168,7 +2175,7 @@ mod tests {
 			samples: [0.3; 960],
 			presentation: Some(clock.stamp(now)),
 			mixed: false,
-			second_presentation: None,
+			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
 		};
 		let (mut send, receive) = rtrb::RingBuffer::new(8);
@@ -2237,7 +2244,7 @@ mod tests {
 		let (mut send, receive) = rtrb::RingBuffer::new(8);
 		send.push(crate::PlaybackFrame {
 			mixed: false,
-			second_presentation: None,
+			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
 			samples: [0.2; 960],
 			presentation: Some(clock.stamp(now)),
@@ -2256,7 +2263,7 @@ mod tests {
 		clock.reset();
 		send.push(crate::PlaybackFrame {
 			mixed: false,
-			second_presentation: None,
+			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
 			samples: [0.8; 960],
 			presentation: Some(clock.stamp(now)),

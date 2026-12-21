@@ -632,8 +632,8 @@ live validator; inline attachment playback retains its 1080p bound. No sender pr
 encoded access-unit limit, packet repair bound, timing rule or dependency changes.
 
 Each watched stream retains at most eight pending decoded pictures and 128 MiB including the
-latest picture, allocated on demand. With two streams the decoded UI queues are bounded to
-256 MiB in total. Eight packed UHD YUV pictures plus the latest one per stream
+latest picture, allocated on demand. With four streams the decoded UI queues are bounded to
+512 MiB in total. Eight packed UHD YUV pictures plus the latest one per stream
 fit; ordinary 720p/1080p use does not allocate the ceiling. Regression coverage exercises
 UHD YUV presentation/item pressure, RGBA byte pressure, HEVC crop/padding rejection and
 GStreamer sample copying before allocation. These are component bounds, excluding

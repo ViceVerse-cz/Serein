@@ -5571,3 +5571,28 @@ guild-tag-error-capacity = Anfrage oder Antwort zu den Serverinformationen hat d
 guild-tag-error-forbidden = Zugriff verweigert.
 guild-tag-error-rate-limited = Ratenlimit erreicht. Warte einen Moment und versuche es erneut.
 guild-tag-error-network = Verbindung fehlgeschlagen.
+
+watch-controls = Stream-Steuerung
+watch-rate = Anzeigebildrate (fps)
+watch-stats = Stream-Statistik
+watch-dropped = Verworfene Bilder
+watch-fit = An Fenster anpassen
+watch-detached = In eigenem Fenster öffnen
+watch-floating = Bild im Bild
+watch-theater = Kinomodus
+watch-fullscreen = Vollbild
+
+screen-audio-default = Standard
+screen-audio-apps = Ausgewählte Apps
+screen-audio-no-apps = Keine Apps gefunden. Wiedergabe starten und aktualisieren.
+screen-audio-select-all = Alle aufgeführten Apps auswählen
+screen-audio-share = Ton teilen
+
+screen-private-preview = Private Vorschau
+screen-private-paused = Übertragung pausiert
+screen-private-resume = Fortsetzen
+screen-private-current = Weiterhin geteilt
+screen-private-silent = Ohne Ton
+screen-private-back = Zurück
+screen-private-motion = Flüssige Bewegung
+screen-private-detail = Scharfer Text

@@ -12,15 +12,14 @@ impl Bridges {
 	pub fn frames<'a>(
 		&'a mut self,
 		sources: &'a Sources,
-		volume: u16,
+		volumes: [u16; MAX_WATCHED_STREAMS],
 		stalled: bool,
 	) -> impl Iterator<Item = PlaybackFrame> + 'a {
-		self.0
-			.iter_mut()
-			.zip(sources)
-			.filter_map(move |(playout, source)| {
+		self.0.iter_mut().zip(sources).zip(volumes).filter_map(
+			move |((playout, source), volume)| {
 				playout.next(source.as_ref()?, volume, true, stalled)
-			})
+			},
+		)
 	}
 
 	pub fn clear(&mut self, sources: &Sources) {
@@ -124,7 +123,7 @@ mod tests {
 				samples: [0.8; 960],
 				presentation: Some(clock.stamp(std::time::Instant::now())),
 				mixed: false,
-				second_presentation: None,
+				extra_presentations: Default::default(),
 				lead: crate::presentation::Lead::Same,
 			})
 			.unwrap();

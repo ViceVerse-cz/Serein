@@ -34,6 +34,8 @@ mod reorder;
 /// One decoded remote picture in the decoder's native layout (NV12 or I420 on every
 /// current backend); the renderer converts colour.
 pub struct RemoteFrame<'a> {
+	/// Encoded video payload bytes submitted to this decoder session.
+	pub encoded_total: u64,
 	pub presentation: Option<crate::Presentation>,
 	pub user: u64,
 	pub picture: platform::video::Picture<&'a [u8]>,
@@ -82,6 +84,7 @@ pub(crate) struct DecoderCounters {
 	pub queue_ms: AtomicU64,
 	pub stale: AtomicU64,
 	pub decode_us: AtomicU64,
+	encoded_total: AtomicU64,
 }
 
 /// A cleartext Annex-B access unit handed to the decoder thread.
@@ -1011,6 +1014,7 @@ impl Backend {
 					counters.sizes.record(frame.width, frame.height);
 					counters.pictures.fetch_add(1, Ordering::Relaxed);
 					sink(RemoteFrame {
+						encoded_total: counters.encoded_total.load(Ordering::Relaxed),
 						presentation,
 						user,
 						// The sender's CVO turn is authoritative, as in libwebrtc. Live decoders
@@ -1222,6 +1226,9 @@ impl Worker {
 		if !lifetime.load(Ordering::Acquire) || frame.data.len() > MAX_FRAME_BYTES {
 			return;
 		}
+		counters
+			.encoded_total
+			.fetch_add(frame.data.len() as u64, Ordering::Relaxed);
 		let user = frame.user;
 		let others = self
 			.participants
@@ -1372,6 +1379,7 @@ impl Worker {
 			.unwrap_or((None, std::time::Duration::ZERO, frame.rotation));
 		record_decode_time(counters, elapsed);
 		(self.sink)(RemoteFrame {
+			encoded_total: counters.encoded_total.load(Ordering::Relaxed),
 			presentation,
 			user,
 			picture: platform::video::Picture {

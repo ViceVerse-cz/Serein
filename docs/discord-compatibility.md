@@ -1242,13 +1242,16 @@ already requests periodic PipeWire keepalive frames. Subsequent sender RTX/rate 
 and incoming packet repair are described above; those changes do not establish universal
 native/live video quality.
 
-Up to two shares from the connected call can be watched together. Each watch negotiates a
+Up to four shares from the connected call can be watched together. Each watch negotiates a
 separate receive-only connection. Ending one releases only its own connection and tile.
-The session-only 0–200% volume and mute apply to both watched streams independently of
-participant voice levels. Each stream/call audio bridge retains at most eight 20 ms frames
+The session-only 0–200% stream volume applies to all watches independently of
+participant voice levels. Each watch also has its own 0–100% gain. A detached
+window reuses that watch. Adaptive frame limits affect decoded pictures before
+upload. They do not request a different bitrate from Discord. The displayed
+bitrate estimates encoded video submitted to the decoder, excluding audio,
+transport overhead and retransmissions. Drops count local skips after decoding. Each stream/call audio bridge retains at most eight 20 ms frames
 and starts with 40 ms of scheduling headroom. Each stream gets its own playback-clock
-feedback from the shared device output. Simultaneous watching is verified with synthetic
-events and media fixtures.
+feedback from the shared device output. Four live connections and interoperability with other clients remain unverified.
 Decoder input is bounded to 16 pictures and 16 MiB, with a 150 ms age limit and keyframe
 recovery. The October 22 receiver also uses authenticated sender reports and an OS device-time
 estimate for A/V scheduling, with bounds described in `voice.md`. This does not establish

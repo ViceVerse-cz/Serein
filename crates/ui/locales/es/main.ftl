@@ -5576,3 +5576,28 @@ guild-tag-error-capacity = La solicitud o respuesta de información del servidor
 guild-tag-error-forbidden = Permiso denegado.
 guild-tag-error-rate-limited = Límite de solicitudes alcanzado. Espera un momento e inténtalo de nuevo.
 guild-tag-error-network = Error de conexión.
+
+watch-controls = Controles de la transmisión
+watch-rate = Fotogramas por segundo (fps)
+watch-stats = Estadísticas de la transmisión
+watch-dropped = Fotogramas perdidos
+watch-fit = Ajustar a la ventana
+watch-detached = Abrir en otra ventana
+watch-floating = Imagen en imagen
+watch-theater = Modo cine
+watch-fullscreen = Pantalla completa
+
+screen-audio-default = Predeterminado
+screen-audio-apps = Aplicaciones seleccionadas
+screen-audio-no-apps = No se encontraron aplicaciones. Inicia la reproducción y actualiza.
+screen-audio-select-all = Seleccionar todas las aplicaciones de la lista
+screen-audio-share = Compartir sonido
+
+screen-private-preview = Vista previa privada
+screen-private-paused = Transmisión en pausa
+screen-private-resume = Reanudar
+screen-private-current = Sigues compartiendo
+screen-private-silent = Sin audio compartido
+screen-private-back = Atrás
+screen-private-motion = Movimiento fluido
+screen-private-detail = Texto nítido

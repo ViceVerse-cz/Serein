@@ -1621,7 +1621,8 @@ mod tests {
 		let ctx = egui::Context::default();
 		let mut state = test_support::call_demo_state();
 		let mut view = view(Capability::AudioSettings);
-		state.voice.active.as_mut().unwrap().watching = [Some(Id(301)), Some(Id(302))];
+		state.voice.active.as_mut().unwrap().watching[..2]
+			.copy_from_slice(&[Some(Id(301)), Some(Id(302))]);
 		let effect = proposal(
 			&state,
 			HostEffect::AppAction {

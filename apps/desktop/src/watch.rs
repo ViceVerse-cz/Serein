@@ -47,11 +47,48 @@ fn store_frame(slot: &mut Slot, frame: discord_voice::RemoteFrame<'_>) -> bool {
 // skipped here: the H.264 decoder has already consumed their reference state.
 #[derive(Default)]
 struct Scheduled {
+	limit: Option<u32>,
+	last_frame: Option<Instant>,
+	sample: Option<(Instant, u64)>,
+	accepted: u32,
+	dropped: u64,
+	metrics: (u32, u64, u64),
 	latest: Slot,
 	pending: std::collections::VecDeque<(platform::video::Picture, discord_voice::Presentation)>,
 	bytes: usize,
 }
 impl Scheduled {
+	/// Rate-limit decoded pictures only. Dropping interdependent encoded frames
+	/// would corrupt the decoder until the next keyframe.
+	fn receive(&mut self, frame: discord_voice::RemoteFrame<'_>, now: Instant) -> bool {
+		let (start, bytes) = *self.sample.get_or_insert((now, frame.encoded_total));
+		let elapsed = now.saturating_duration_since(start);
+		if elapsed >= Duration::from_secs(1) {
+			self.metrics = (
+				(self.accepted as f64 / elapsed.as_secs_f64()).round() as u32,
+				(frame.encoded_total.saturating_sub(bytes) as f64 * 8.0 / elapsed.as_secs_f64())
+					.round() as u64,
+				self.dropped,
+			);
+			self.sample = Some((now, frame.encoded_total));
+			self.accepted = 0;
+		}
+		if let (Some(limit), Some(last)) = (self.limit, self.last_frame)
+			&& (limit == 0
+				|| now.saturating_duration_since(last) + Duration::from_millis(2)
+					< Duration::from_secs_f64(1.0 / f64::from(limit)))
+		{
+			self.dropped += 1;
+			return false;
+		}
+		if !self.store(frame) {
+			self.dropped += 1;
+			return false;
+		}
+		self.accepted += 1;
+		self.last_frame = Some(now);
+		true
+	}
 	fn store(&mut self, frame: discord_voice::RemoteFrame<'_>) -> bool {
 		let Some(presentation) = frame.presentation.clone() else {
 			return store_frame(&mut self.latest, frame);
@@ -86,6 +123,7 @@ impl Scheduled {
 				return false;
 			};
 			self.bytes -= old.data.capacity();
+			self.dropped += 1;
 		}
 		data.clear();
 		data.reserve_exact(length);
@@ -113,6 +151,9 @@ impl Scheduled {
 			let (picture, stamp) = self.pending.pop_front().expect("front exists");
 			self.bytes -= picture.data.capacity();
 			if stamp.is_current() {
+				if matches!(self.latest, Some((_, true))) {
+					self.dropped += 1;
+				}
 				self.latest = Some((picture, true));
 			}
 		}
@@ -199,7 +240,7 @@ fn sink(frames: Arc<Mutex<Scheduled>>, streamer: u64, wake: Wake) -> discord_voi
 		let due = frames
 			.lock()
 			.ok()
-			.and_then(|mut slot| slot.store(frame).then(|| slot.due(now)));
+			.and_then(|mut slot| slot.receive(frame, now).then(|| slot.due(now)));
 		match due {
 			Some(Some(deadline)) => wake.picture_after(deadline.saturating_duration_since(now)),
 			Some(None) => wake.picture(),
@@ -371,9 +412,11 @@ impl Watch {
 			))
 		});
 		let current = self.context();
+		let limit = wanted.and_then(|(_, _, _, id)| ui.stream_fps_limit(id));
 		let view = &mut ui.voice_streams[slot];
 		let streamer = wanted.map(|(_, _, _, streamer)| streamer);
 		if view.streamer != streamer {
+			ui.stream_metrics[slot] = Default::default();
 			*view = ui::WatchedStream {
 				streamer,
 				..Default::default()
@@ -537,7 +580,10 @@ impl Watch {
 			}
 			// Uploading copies the planes into GPU staging, so it runs under the slot lock
 			// and the decoder keeps refilling the same allocation.
-			if let Ok(mut slot) = live.frames.try_lock() {
+			if let Ok(mut queue) = live.frames.try_lock() {
+				queue.limit = limit;
+				ui.stream_metrics[slot] = queue.metrics;
+				let slot = &mut *queue;
 				let now = Instant::now();
 				if let Some(deadline) = slot.advance(now) {
 					live.wake
@@ -663,7 +709,8 @@ impl Watch {
 			let (width, height) = (SIZE.0 as usize, SIZE.1 as usize);
 			let mut data = vec![128_u8; width * height * 3 / 2];
 			let mut ticks = tokio::time::interval(Duration::from_micros(16_667));
-			let mut frame = 0_usize;
+			let mut frame = (user as usize).wrapping_mul(35);
+			ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 			loop {
 				ticks.tick().await;
 				frame = frame.wrapping_add(1);
@@ -675,6 +722,7 @@ impl Watch {
 					}
 				}
 				sink(discord_voice::RemoteFrame {
+					encoded_total: 0,
 					presentation: Some(discord_voice::Presentation::new(
 						Instant::now() + Duration::from_millis(80),
 					)),
@@ -775,7 +823,7 @@ mod tests {
 		assert!(watches[1].pending.is_some());
 		assert_eq!(
 			state.voice.active.as_ref().unwrap().watching,
-			[None, Some(Id(3))]
+			[None, Some(Id(3)), None, None]
 		);
 	}
 
@@ -912,6 +960,7 @@ mod tests {
 
 	fn frame(width: u32, height: u32, data: &[u8]) -> discord_voice::RemoteFrame<'_> {
 		discord_voice::RemoteFrame {
+			encoded_total: 0,
 			presentation: None,
 			user: 7,
 			picture: platform::video::Picture {
@@ -927,6 +976,24 @@ mod tests {
 
 	fn i420(width: u32, height: u32, value: u8) -> Vec<u8> {
 		vec![value; platform::video::Layout::I420.len(width, height).unwrap()]
+	}
+
+	#[test]
+	fn hidden_stream_skips_uploads_then_recovers_without_resetting_clock() {
+		let mut queue = Scheduled::default();
+		let pixels = i420(2, 2, 9);
+		let now = Instant::now();
+		assert!(queue.receive(frame(2, 2, &pixels), now));
+		queue.limit = Some(0);
+		assert!(!queue.receive(frame(2, 2, &pixels), now + Duration::from_millis(100)));
+		queue.limit = Some(15);
+		assert!(queue.receive(frame(2, 2, &pixels), now + Duration::from_millis(200)));
+		assert!(!queue.receive(frame(2, 2, &pixels), now + Duration::from_millis(216)));
+		queue.limit = None;
+		let mut next = frame(2, 2, &pixels);
+		next.encoded_total = 1000;
+		assert!(queue.receive(next, now + Duration::from_secs(1)));
+		assert_eq!(queue.metrics, (2, 8000, 2));
 	}
 
 	#[test]

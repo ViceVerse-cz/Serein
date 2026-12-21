@@ -5547,3 +5547,28 @@ guild-tag-error-capacity = Sunucu bilgisi isteği veya yanıtı güvenli kapasit
 guild-tag-error-forbidden = İzin reddedildi.
 guild-tag-error-rate-limited = Hız sınırına ulaşıldı. Biraz bekleyip yeniden deneyin.
 guild-tag-error-network = Bağlantı başarısız oldu.
+
+watch-controls = Yayın kontrolleri
+watch-rate = Görüntü kare hızı (fps)
+watch-stats = Yayın istatistikleri
+watch-dropped = Atlanan kareler
+watch-fit = Pencereye sığdır
+watch-detached = Ayrı pencerede aç
+watch-floating = Resim içinde resim
+watch-theater = Sinema modu
+watch-fullscreen = Tam ekran
+
+screen-audio-default = Varsayılan
+screen-audio-apps = Seçili uygulamalar
+screen-audio-no-apps = Uygulama bulunamadı. Ses çalmaya başlayıp yenileyin.
+screen-audio-select-all = Listedeki tüm uygulamaları seç
+screen-audio-share = Sesi paylaş
+
+screen-private-preview = Özel önizleme
+screen-private-paused = Paylaşım duraklatıldı
+screen-private-resume = Sürdür
+screen-private-current = Paylaşım devam ediyor
+screen-private-silent = Ses paylaşılmıyor
+screen-private-back = Geri
+screen-private-motion = Akıcı hareket
+screen-private-detail = Net metin

@@ -5578,3 +5578,28 @@ guild-tag-error-capacity = 服务器信息请求或响应超出了安全容量�
 guild-tag-error-forbidden = 权限不足。
 guild-tag-error-rate-limited = 请求过于频繁，请稍后再试。
 guild-tag-error-network = 连接失败。
+
+watch-controls = 直播控制
+watch-rate = 显示帧率（fps）
+watch-stats = 直播统计
+watch-dropped = 丢帧数
+watch-fit = 适应窗口
+watch-detached = 在独立窗口中打开
+watch-floating = 画中画
+watch-theater = 影院模式
+watch-fullscreen = 全屏
+
+screen-audio-default = 默认
+screen-audio-apps = 所选应用
+screen-audio-no-apps = 未找到应用。请开始播放并刷新。
+screen-audio-select-all = 选择列表中的所有应用
+screen-audio-share = 共享声音
+
+screen-private-preview = 私密预览
+screen-private-paused = 共享已暂停
+screen-private-resume = 继续共享
+screen-private-current = 仍在共享
+screen-private-silent = 不共享音频
+screen-private-back = 返回
+screen-private-motion = 动作流畅
+screen-private-detail = 文字清晰

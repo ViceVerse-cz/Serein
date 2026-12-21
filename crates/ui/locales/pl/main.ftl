@@ -5596,3 +5596,28 @@ guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze pr
 guild-tag-error-forbidden = Brak uprawnień.
 guild-tag-error-rate-limited = Przekroczono limit żądań. Poczekaj chwilę i spróbuj ponownie.
 guild-tag-error-network = Połączenie nie powiodło się.
+
+watch-controls = Sterowanie transmisją
+watch-rate = Liczba wyświetlanych klatek na sekundę
+watch-stats = Statystyki transmisji
+watch-dropped = Pominięte klatki
+watch-fit = Dopasuj do okna
+watch-detached = Otwórz w osobnym oknie
+watch-floating = Obraz w obrazie
+watch-theater = Tryb kinowy
+watch-fullscreen = Pełny ekran
+
+screen-audio-default = Domyślne
+screen-audio-apps = Wybrane aplikacje
+screen-audio-no-apps = Nie znaleziono aplikacji. Włącz odtwarzanie i odśwież listę.
+screen-audio-select-all = Wybierz wszystkie aplikacje z listy
+screen-audio-share = Udostępnij dźwięk
+
+screen-private-preview = Prywatny podgląd
+screen-private-paused = Udostępnianie wstrzymane
+screen-private-resume = Wznów
+screen-private-current = Nadal udostępniasz
+screen-private-silent = Bez dźwięku
+screen-private-back = Wstecz
+screen-private-motion = Płynny ruch
+screen-private-detail = Wyraźny tekst

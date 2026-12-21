@@ -5646,3 +5646,28 @@ guild-tag-error-capacity = Server info request or response exceeded safe capacit
 guild-tag-error-forbidden = Permission denied.
 guild-tag-error-rate-limited = Rate limited. Wait a moment and try again.
 guild-tag-error-network = Connection failed.
+
+watch-controls = Stream controls
+watch-rate = Display frame rate (fps)
+watch-stats = Stream statistics
+watch-dropped = Dropped frames
+watch-fit = Fit to window
+watch-detached = Open in separate window
+watch-floating = Picture in picture
+watch-theater = Theater mode
+watch-fullscreen = Fullscreen
+
+screen-audio-default = Default
+screen-audio-apps = Selected apps
+screen-audio-no-apps = No apps found. Start playback and refresh.
+screen-audio-select-all = Select all listed apps
+screen-audio-share = Share sound
+
+screen-private-preview = Private preview
+screen-private-paused = Sharing paused
+screen-private-resume = Resume
+screen-private-current = Still sharing
+screen-private-silent = No shared audio
+screen-private-back = Back
+screen-private-motion = Smooth motion
+screen-private-detail = Clear text

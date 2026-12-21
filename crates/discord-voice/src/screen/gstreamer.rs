@@ -726,6 +726,7 @@ mod tests {
 			height: 720,
 			fps,
 			cursor: true,
+			audio_filter: Default::default(),
 			audio: false,
 		};
 		Capture::new(
@@ -816,6 +817,7 @@ mod tests {
 			height: 720,
 			fps: 30,
 			cursor: false,
+			audio_filter: Default::default(),
 			audio: false,
 		};
 		let deadline = Instant::now() + Duration::from_secs(10);
@@ -1008,6 +1010,7 @@ mod tests {
 			height: 64,
 			fps: selected,
 			cursor: false,
+			audio_filter: Default::default(),
 			audio: false,
 		};
 		let (scale, _) = scale(Mode::Nvidia, &settings);
@@ -1142,6 +1145,7 @@ mod tests {
 				height,
 				fps: 30,
 				cursor: false,
+				audio_filter: Default::default(),
 				audio: false,
 			};
 			if !settings.valid() {

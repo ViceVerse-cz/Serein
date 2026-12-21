@@ -415,6 +415,8 @@ pub async fn run(
 	stream_audio: Option<Receiver<crate::PlaybackFrame>>,
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 ) -> Result<(), &'static str> {
+	let mut sources = crate::stream_playout::Sources::default();
+	sources[0] = stream_audio;
 	run_with_identity(
 		credentials,
 		capture,
@@ -422,7 +424,7 @@ pub async fn run(
 		controls,
 		camera,
 		remote_video,
-		[stream_audio, None],
+		sources,
 		emit,
 		Identity::generate(),
 	)
@@ -825,7 +827,7 @@ async fn run_inner(
 						   if stalled {mixer.clear();output.reset();}
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
-		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
+		let extra=stream_playout.frames(&stream_audio,control.stream_gains,stalled);
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
 		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
@@ -1471,6 +1473,49 @@ impl VideoWatch {
 	}
 }
 
+fn stream_encoder(
+	video: Option<&crate::screen::Video>,
+) -> Result<Option<StreamAudio>, &'static str> {
+	Ok(match video.and_then(|video| video.audio.as_ref()) {
+		Some(_) => {
+			let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
+				.map_err(|_| "Stream audio encoder initialization failed")?;
+			encoder
+				.set_bitrate(Bitrate::Bits(128_000))
+				.map_err(|_| "Stream audio bitrate configuration failed")?;
+			Some(StreamAudio {
+				encoder,
+				pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+				epoch: 0,
+				speaking: false,
+				last_tick: Instant::now(),
+			})
+		}
+		None => None,
+	})
+}
+
+/// Each native capture timestamps its own frames from zero. Rebase only at a
+/// handoff so a long pause or a private preview cannot rewind the RTP clock.
+#[derive(Default)]
+struct StreamClock {
+	last: Option<(Instant, u32)>,
+	offset: Option<u32>,
+}
+impl StreamClock {
+	fn stamp(&mut self, raw: u32, now: Instant) -> u32 {
+		let offset = self.offset.get_or_insert_with(|| {
+			self.last.map_or(0, |(at, previous)| {
+				let elapsed = (now.saturating_duration_since(at).as_micros() * 90 / 1000) as u32;
+				previous.wrapping_add(elapsed.max(1)).wrapping_sub(raw)
+			})
+		});
+		let timestamp = raw.wrapping_add(*offset);
+		self.last = Some((now, timestamp));
+		timestamp
+	}
+}
+
 fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Option<StreamAudio>) {
 	if let Some(audio) = audio {
 		audio.clear();
@@ -1599,23 +1644,7 @@ async fn run_stream_inner(
 	let mut watch = VideoWatch::new();
 	let mut receive_tick = Instant::now();
 	// Shared system audio: 20 ms stereo Opus frames on the stream's own audio SSRC.
-	let mut share_audio = match video.as_ref().and_then(|video| video.audio.as_ref()) {
-		Some(_) => {
-			let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
-				.map_err(|_| "Stream audio encoder initialization failed")?;
-			encoder
-				.set_bitrate(Bitrate::Bits(128_000))
-				.map_err(|_| "Stream audio bitrate configuration failed")?;
-			Some(StreamAudio {
-				encoder,
-				pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
-				epoch: 0,
-				speaking: false,
-				last_tick: Instant::now(),
-			})
-		}
-		None => None,
-	};
+	let mut share_audio = stream_encoder(video.as_ref())?;
 	// Audio has its own RTP sequence space; the video SSRC keeps `sequence`.
 	let mut audio_encoded = [0u8; 1275];
 	getrandom::fill(&mut audio_encoded[..2]).map_err(|_| "Stream random initialization failed")?;
@@ -1629,7 +1658,7 @@ async fn run_stream_inner(
 		.checked_sub(1)
 		.filter(|id| *id != 0)
 		.ok_or("Unsupported Discord stream media-session identifier")?;
-	let _ready = video
+	let mut _ready = video
 		.as_ref()
 		.map(|video| StreamReady::new(video.ready.clone()));
 	emit(Status::Connecting).map_err(|_| "Stream interface closed")?;
@@ -1701,12 +1730,61 @@ async fn run_stream_inner(
 	let mut playout = crate::video_playout::Playout::default();
 	let mut outgoing_keyframe = false;
 	let mut outgoing_dropped = false;
+	let mut privacy: Option<(Vec<u8>, Instant, Instant)> = None;
+	let mut clock = StreamClock::default();
 	let mut signal_window = Instant::now();
 	let mut signal_count = 0u16;
 	let mut packet = [0u8; MAX_PACKET + 1];
 	let mut tick = tokio::time::interval(Duration::from_millis(20));
 	tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	loop {
+		// Pause closes the native channels. Keep signaling and encryption alive
+		// while sending only a synthetic image, never the last desktop frame.
+		if let Some(source) = video.as_mut()
+			&& source.state.paused.load(Ordering::Acquire)
+		{
+			let next = match source.replacement.try_recv() {
+				Ok(next) => Some(next),
+				Err(tokio::sync::mpsc::error::TryRecvError::Empty) => None,
+				Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => return Ok(()),
+			};
+			if next.is_some() || privacy.is_none() {
+				// No old samples, predictions or retransmissions may cross this boundary.
+				source.ready.store(false, Ordering::Release);
+				outgoing.clear();
+				history.clear();
+				outgoing_keyframe = false;
+				awaiting_keyframe = true;
+				if announced && share_audio.is_some() {
+					json_send(
+						&mut ws,
+						json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":audio_ssrc}}),
+					)
+					.await?;
+				}
+				announced = false;
+				clock.offset = None;
+				if let Some(next) = next {
+					*source = next;
+					source.state.pending.store(false, Ordering::Release);
+					rate.set_maximum(source.max_bitrate);
+					source.bitrate.store(rate.target, Ordering::Release);
+					privacy = None;
+				} else {
+					source.audio = None;
+					source.ready = Arc::new(AtomicBool::new(false));
+					source.keyframe = Arc::new(AtomicBool::new(true));
+					let data = tokio::task::spawn_blocking(crate::screen::privacy_frame)
+						.await
+						.map_err(|_| "Could not prepare a private screen")??;
+					let now = Instant::now();
+					privacy = Some((data, now, now));
+				}
+				_ready = Some(StreamReady::new(source.ready.clone()));
+				share_audio = stream_encoder(Some(source))?;
+				continue;
+			}
+		}
 		// A transition must discard the rest of an access unit encrypted with the old
 		// epoch before any further packet is sent, including between paced batches.
 		let transport_only = security.is_transport_only();
@@ -1748,6 +1826,7 @@ async fn run_stream_inner(
 		}
 		tokio::select! {
 			_=tokio::time::sleep_until(outgoing.deadline), if !outgoing.is_empty() || history.has_pending()=>{
+				if video.as_ref().is_some_and(|source| !source.ready.load(Ordering::Acquire)) {continue;}
 				let crypto=encryption.as_mut().ok_or("Missing stream transport key")?;
 				let socket=udp.as_ref().ok_or("Missing stream UDP socket")?;
 				let start=metrics.start();
@@ -1951,6 +2030,7 @@ async fn run_stream_inner(
 						json_send(&mut ws,json!({"op":5,"d":{"speaking":2,"delay":0,"ssrc":audio_ssrc}})).await?;
 						shared.speaking=true;
 					}
+					if !video.ready.load(Ordering::Acquire) {continue;}
 					let start=metrics.start();
 					let length=shared.encoder.encode_float(&frame,&mut audio_encoded).map_err(|_|"Stream audio encoding failed")?;
 					let data=if transport_only {
@@ -1968,8 +2048,25 @@ async fn run_stream_inner(
 				audio_timestamp=audio_timestamp.wrapping_add(960);
 				metrics.poll(false,0,false,0);
 			},
-			frame=async {match video.as_mut() {Some(video)=>video.frames.recv().await,None=>std::future::pending().await}}, if outgoing.is_empty()=>{
-				let Some(frame)=frame else {return Ok(());};
+			frame=async {
+				match (video.as_mut(), privacy.as_mut()) {
+					(Some(video), Some((data, origin, deadline))) => {
+						if !video.ready.load(Ordering::Acquire) {return std::future::pending().await;}
+						if !video.keyframe.load(Ordering::Acquire) {tokio::time::sleep_until(*deadline).await;}
+						video.keyframe.store(false, Ordering::Release);
+						*deadline = Instant::now() + Duration::from_secs(1);
+						Some(crate::screen::EncodedFrame {
+							data: data.clone(), timestamp: (origin.elapsed().as_micros()*90/1000) as u32,
+							keyframe: true, settings: None,
+						})
+					},
+					(Some(video), None) => video.frames.recv().await,
+					_=>std::future::pending().await,
+				}
+			}, if outgoing.is_empty()=>{
+				if privacy.is_none() && video.as_ref().is_some_and(|source|source.state.paused.load(Ordering::Acquire)) {continue;}
+				let Some(mut frame)=frame else {return Ok(());};
+				frame.timestamp = clock.stamp(frame.timestamp, Instant::now());
 				if frame.data.len()>2*1024*1024 {return Err("Encoded stream frame exceeds the sharing limit");}
 				let transport_only=security.is_transport_only();
 				let secure=announced && (transport_only || (dave.ready && dave.session.is_ready() && !dave.transitioning())) && encryption.is_some() && !discovering && video.as_ref().is_some_and(|video|video.ready.load(Ordering::Acquire));
@@ -3079,6 +3176,8 @@ mod tests {
 		enqueue(vec![0.75; STREAM_AUDIO_FRAME]);
 		let (_, frames) = tokio::sync::mpsc::channel(3);
 		let mut video = Some(crate::screen::Video {
+			state: Arc::default(),
+			replacement: tokio::sync::mpsc::channel(1).1,
 			settings: crate::screen::Settings {
 				source: crate::screen::SourceId::Display(1),
 				width: 1280,
@@ -3086,6 +3185,7 @@ mod tests {
 				fps: 30,
 				cursor: true,
 				audio: true,
+				audio_filter: Default::default(),
 			},
 			max_bitrate: 4_000_000,
 			frames,

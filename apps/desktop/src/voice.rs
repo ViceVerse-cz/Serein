@@ -1460,7 +1460,17 @@ impl Voice {
 			live.audio
 				.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);
 			let user_volumes = ui.voice_user_volumes();
-			let stream_volume = ui.voice_stream_volume();
+			let stream_gains = call.watching.map(|user| {
+				let gain = user
+					.and_then(|id| {
+						ui.stream_gain
+							.iter()
+							.flatten()
+							.find(|(streamer, _)| *streamer == id)
+					})
+					.map_or(100, |(_, gain)| (*gain).min(100));
+				ui.voice_stream_volume().saturating_mul(gain) / 100
+			});
 			let output_volume = ui.voice_gain.output_percent;
 			let activity_threshold_db = ui
 				.voice_processing
@@ -1476,7 +1486,7 @@ impl Voice {
 				if control.muted == muted
 					&& control.deafened == deafened
 					&& control.user_volumes == user_volumes
-					&& control.stream_volume == stream_volume
+					&& control.stream_gains == stream_gains
 					&& control.output_volume == output_volume
 					&& control.activity_threshold_db == activity_threshold_db
 					&& control.push_to_talk == push_to_talk
@@ -1488,7 +1498,7 @@ impl Voice {
 					control.muted = muted;
 					control.deafened = deafened;
 					control.user_volumes = user_volumes;
-					control.stream_volume = stream_volume;
+					control.stream_gains = stream_gains;
 					control.output_volume = output_volume;
 					control.activity_threshold_db = activity_threshold_db;
 					control.push_to_talk = push_to_talk;
@@ -2288,9 +2298,12 @@ impl Voice {
 		// A few pictures of slack: every predicted picture lost here costs a keyframe.
 		let (camera_frames, camera_receive) =
 			mpsc::sync_channel(discord_voice::camera_video::MAX_QUEUED_FRAMES);
-		let [(send_a, receive_a), (send_b, receive_b)] =
-			std::array::from_fn(|_| mpsc::sync_channel(8));
-		let stream_audio = [send_a, send_b];
+		let mut receivers = std::array::from_fn(|_| None);
+		let stream_audio = std::array::from_fn(|index| {
+			let (send, receive) = mpsc::sync_channel(8);
+			receivers[index] = Some(receive);
+			send
+		});
 		let (playback, playback_receive) = mpsc::sync_channel(8);
 		let (send, events) = mpsc::sync_channel(8);
 		let failure = Arc::new(OnceLock::new());
@@ -2331,7 +2344,7 @@ impl Voice {
 			deafened: false,
 			push_to_talk: push_to_talk_held(ui),
 			user_volumes: ui.voice_user_volumes(),
-			stream_volume: ui.voice_stream_volume(),
+			stream_gains: [ui.voice_stream_volume(); voice::MAX_WATCHED_STREAMS],
 			output_volume: ui.voice_gain.output_percent,
 			microphone: ui.voice_microphone_quality,
 			// Set from the call's channel on the next control update, before media flows.
@@ -2399,7 +2412,7 @@ impl Voice {
 					None
 				},
 				Some(sink),
-				[Some(receive_a), Some(receive_b)],
+				receivers,
 				move |event| {
 					let notice = match event {
 						Status::TransportReady => Notice::TransportReady(negotiation_revision),
@@ -2785,6 +2798,7 @@ mod tests {
 	fn optimization_remote_video_reuses_the_latest_frame_buffer() {
 		let mut pictures = Vec::new();
 		let frame = |data: &'static [u8], width| discord_voice::RemoteFrame {
+			encoded_total: 0,
 			presentation: None,
 			user: 7,
 			picture: platform::video::Picture {

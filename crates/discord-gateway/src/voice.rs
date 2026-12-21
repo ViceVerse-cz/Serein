@@ -2989,7 +2989,7 @@ mod tests {
 	}
 
 	#[test]
-	fn two_stream_watches_route_setup_and_teardown_by_stream_key() {
+	fn four_stream_watches_route_setup_and_teardown_by_stream_key() {
 		let mut calls = Calls::default();
 		let owner = Some(Id(1));
 		let channel = Id(20);
@@ -3009,7 +3009,7 @@ mod tests {
 			streamer: Id(streamer),
 			stream_request,
 		};
-		for (streamer, request) in [(2, 8), (3, 9)] {
+		for (streamer, request) in [(2, 8), (3, 9), (5, 11), (6, 12)] {
 			if streamer == 3 {
 				assert!(matches!(
 					calls.stream_packet(watch(streamer, 8), owner),

@@ -1,3 +1,4 @@
+mod viewer;
 use crate::channel_marks::{self, Emphasis};
 use crate::design::LazyHover;
 use crate::{MessagingUi, design};
@@ -12,6 +13,7 @@ use model::{
 	server_admin::VoiceChange,
 	voice_settings::{CameraFrameRate, InputProfile, MicrophoneQuality, NoiseSuppression},
 };
+pub(super) use viewer::StreamView;
 
 /// Local mutes share the 64 per-user volume slots sent to the mixer.
 const MAX_USER_MUTES: usize = 64;
@@ -99,7 +101,9 @@ impl MessagingUi {
 							self.screen.context
 								== Some((state.generation, call.channel, call.request))
 								&& self.screen.busy
-								&& (self.screen.preview.is_some() || self.screen.preview_paused)
+								&& (self.screen.preview.is_some()
+									|| self.screen.preview_paused
+									|| self.screen.privacy_paused)
 						}
 						StageFocus::Stream(user) => call.watches(*user),
 						StageFocus::Participant(_) => false,
@@ -2645,7 +2649,9 @@ impl MessagingUi {
 		if call.is_some_and(|call| {
 			self.screen.context == Some((state.generation, channel, call.request))
 				&& self.screen.busy
-				&& (self.screen.preview.is_some() || self.screen.preview_paused)
+				&& (self.screen.preview.is_some()
+					|| self.screen.preview_paused
+					|| self.screen.privacy_paused)
 		}) {
 			tiles.push(Tile::LocalScreen);
 		}
@@ -2821,7 +2827,11 @@ impl MessagingUi {
 
 	fn tile_has_video(&self, state: &State, channel: Id, tile: &Tile<'_>) -> bool {
 		match tile {
-			Tile::LocalScreen => self.screen.preview.is_some() || self.screen.preview_paused,
+			Tile::LocalScreen => {
+				self.screen.preview.is_some()
+					|| self.screen.preview_paused
+					|| self.screen.privacy_paused
+			}
 			Tile::Stream(streamer) => self.watching(state, channel, *streamer),
 			Tile::Participant(entry) => {
 				let own = state
@@ -2914,7 +2924,7 @@ impl MessagingUi {
 				egui::Popup::context_menu(&response)
 					.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 					.show(|ui| {
-						self.stream_audio_controls(ui);
+						self.stream_menu(ui, *streamer);
 						ui.separator();
 						if ui.button("Stop watching").clicked() {
 							self.watch_request = Some(WatchRequest::Stop(*streamer));
@@ -2982,6 +2992,17 @@ impl MessagingUi {
 	}
 
 	fn screen_tile(&self, ui: &mut egui::Ui, rect: egui::Rect, compact: bool) {
+		if self.screen.privacy_paused {
+			ui.painter().rect_filled(rect, 8, egui::Color32::BLACK);
+			ui.painter().with_clip_rect(rect).text(
+				rect.center(),
+				egui::Align2::CENTER_CENTER,
+				crate::i18n::translate("screen-private-paused"),
+				egui::FontId::proportional(16.0),
+				STAGE_TEXT,
+			);
+			return;
+		}
 		if self.screen.preview_paused {
 			Self::paint_paused_preview(ui, rect);
 			return;
@@ -3056,14 +3077,7 @@ impl MessagingUi {
 			.iter()
 			.find(|stream| stream.streamer == Some(streamer));
 		let content = match stream.and_then(|stream| stream.texture.as_ref()) {
-			Some(texture) => {
-				let content = fit_rect(rect, texture.size);
-				ui.put(
-					content,
-					egui::Image::from_texture((texture.id, content.size())).corner_radius(8),
-				);
-				content
-			}
+			Some(texture) => self.stream_picture(ui, rect, streamer, *texture, overlay),
 			None => {
 				ui.painter().rect_filled(rect, 8, TILE_FILL);
 				if rect.height() >= 132.0 {
@@ -3098,6 +3112,7 @@ impl MessagingUi {
 			);
 		}
 		// Fullscreen has no call bar, so it keeps its own small audio and stop actions.
+		self.stream_menu_button(ui, rect, streamer);
 		if overlay {
 			self.stream_overlay_controls(ui, content, streamer);
 		}
@@ -3140,7 +3155,7 @@ impl MessagingUi {
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Stream audio"));
 		egui::Popup::menu(&response)
 			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-			.show(|ui| self.stream_audio_controls(ui));
+			.show(|ui| self.stream_menu(ui, streamer));
 		let response = ui.allocate_rect(stop, egui::Sense::click());
 		ui.painter().rect_filled(
 			stop,
@@ -3312,12 +3327,12 @@ impl MessagingUi {
 	}
 
 	fn focus_watched_stream(&mut self, state: &State, user: Id) {
-		let has_room = state
+		let only_stream = state
 			.voice
 			.active
 			.as_ref()
-			.is_some_and(|call| call.has_watch_slot());
-		self.voice_focus = has_room.then_some(StageFocus::Stream(user));
+			.is_some_and(|call| call.watching.iter().flatten().count() == 1);
+		self.voice_focus = only_stream.then_some(StageFocus::Stream(user));
 	}
 	/// Sends one profile preload for the visible boxed tiles noted this frame,
 	/// skipping cached targets, failures cooling down, or an in-flight request.
@@ -5796,7 +5811,11 @@ impl MessagingUi {
 		};
 		let colors = design::palette(ui);
 		let title = share.title.as_deref().unwrap_or("Your screen");
-		let quality = format!("{}p {}FPS", share.height, share.fps);
+		let quality = if self.screen.privacy_paused {
+			crate::i18n::translate("screen-private-paused")
+		} else {
+			format!("{}p {}FPS", share.height, share.fps)
+		};
 		let mut stop = false;
 		let mut edit_settings = false;
 		egui::Frame::new()
@@ -5822,19 +5841,21 @@ impl MessagingUi {
 							"Stop streaming",
 						)
 						.clicked();
-						if cfg!(target_os = "windows") {
-							edit_settings = ui
-								.add_enabled_ui(!self.screen.applying_settings(), |ui| {
-									crate::icons::button(
-										ui,
-										crate::icons::Icon::Gear,
-										32.0,
-										&crate::i18n::translate("screen-live-stream-settings"),
-									)
-								})
-								.inner
-								.clicked();
-						}
+						edit_settings = ui
+							.add_enabled_ui(!self.screen.applying_settings(), |ui| {
+								crate::icons::button(
+									ui,
+									crate::icons::Icon::Gear,
+									32.0,
+									&crate::i18n::translate(if self.screen.privacy_paused {
+										"screen-private-resume"
+									} else {
+										"screen-live-stream-settings"
+									}),
+								)
+							})
+							.inner
+							.clicked();
 						ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 							ui.vertical(|ui| {
 								ui.spacing_mut().item_spacing.y = 0.0;
@@ -8967,9 +8988,13 @@ mod tests {
 					assert!(state.status.is_empty());
 					assert_eq!(state.selected, Some(Id(25)));
 					assert_eq!(messaging.voice_focus, Some(StageFocus::Stream(Id(3))));
-					// Both watch slots occupied: focusing the already-watched stream
+					// All watch slots occupied: focusing the already-watched stream
 					// must not depend on a free slot.
-					state.voice.active.as_mut().unwrap().watching[1] = Some(Id(2));
+					for (id, slot) in
+						(5..).zip(&mut state.voice.active.as_mut().unwrap().watching[1..])
+					{
+						*slot = Some(Id(id));
+					}
 					state.selected = Some(Id(20));
 					messaging.voice_focus = None;
 					messaging.stream_preview_watch = Some((Id(25), Id(3)));

@@ -2336,6 +2336,21 @@ impl Desktop {
 				status: "Watching the stream",
 			};
 			demo_textures.push(texture);
+			// Additional generated sources use the same scheduling and GPU path.
+			if std::env::args().any(|arg| arg == "--demo-call-stream-live")
+				&& let Some(count) = std::env::args()
+					.find_map(|arg| arg.strip_prefix("--demo-streams=")?.parse::<usize>().ok())
+				&& let Some(call) = &mut state.voice.active
+				&& let Some(peer) = call.participants.iter().find(|p| p.user == peer).copied()
+			{
+				for slot in 1..count.min(client_core::voice::MAX_WATCHED_STREAMS) {
+					let mut participant = peer;
+					participant.user = model::Id(2 + slot as u64);
+					call.watching[slot] = Some(participant.user);
+					call.participants.push(participant);
+					messaging.voice_focus = None;
+				}
+			}
 			// `--demo-focus` additionally opens the enlarged stage layout.
 			if std::env::args().any(|arg| arg == "--demo-focus") {
 				messaging.voice_focus = Some(ui::StageFocus::Stream(peer));

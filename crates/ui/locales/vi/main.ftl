@@ -5622,3 +5622,28 @@ guild-tag-error-capacity = Yêu cầu hoặc phản hồi thông tin máy chủ 
 guild-tag-error-forbidden = Không có quyền truy cập.
 guild-tag-error-rate-limited = Đã vượt quá giới hạn tốc độ. Vui lòng đợi một lát rồi thử lại.
 guild-tag-error-network = Kết nối thất bại.
+
+watch-controls = Điều khiển luồng phát
+watch-rate = Tốc độ khung hình hiển thị (fps)
+watch-stats = Thống kê luồng phát
+watch-dropped = Khung hình bị mất
+watch-fit = Vừa với cửa sổ
+watch-detached = Mở trong cửa sổ riêng
+watch-floating = Hình trong hình
+watch-theater = Chế độ rạp phim
+watch-fullscreen = Toàn màn hình
+
+screen-audio-default = Mặc định
+screen-audio-apps = Ứng dụng đã chọn
+screen-audio-no-apps = Không tìm thấy ứng dụng. Hãy phát âm thanh rồi làm mới.
+screen-audio-select-all = Chọn tất cả ứng dụng trong danh sách
+screen-audio-share = Chia sẻ âm thanh
+
+screen-private-preview = Xem trước riêng tư
+screen-private-paused = Đã tạm dừng chia sẻ
+screen-private-resume = Tiếp tục
+screen-private-current = Vẫn đang chia sẻ
+screen-private-silent = Không chia sẻ âm thanh
+screen-private-back = Quay lại
+screen-private-motion = Chuyển động mượt
+screen-private-detail = Chữ rõ nét

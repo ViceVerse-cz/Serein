@@ -345,7 +345,14 @@ pub(super) fn run(
 				.and_then(|portal| (portal.source_type != Some(1)).then_some(portal.node_id));
 			audio = audio_send
 				.map(|send| {
-					audio_linux::Worker::start(send, stop.clone(), ready.clone(), audio_epoch, node)
+					audio_linux::Worker::start(
+						send,
+						stop.clone(),
+						ready.clone(),
+						audio_epoch,
+						node,
+						settings.audio_filter,
+					)
 				})
 				.transpose()?;
 			let mut mode_index = 0;

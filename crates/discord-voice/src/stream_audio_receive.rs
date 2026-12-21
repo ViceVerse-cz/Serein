@@ -349,7 +349,7 @@ impl Audio {
 			.for_each(|sample| *sample = sample.clamp(-1.0, 1.0));
 		heard.then_some(crate::PlaybackFrame {
 			mixed: false,
-			second_presentation: None,
+			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
 			samples: output,
 			presentation,

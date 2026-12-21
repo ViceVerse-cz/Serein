@@ -522,15 +522,27 @@ builds only that element from the matching gst-plugins-good release into
 backend offers no ScreenCast and the direct source is the only working path. Keep the
 pinned release in step with the runtime's GStreamer minor version when it changes.
 
+## Screen share audio
+
 Optional Linux stream audio uses native `libpulse` per-application monitoring on
 PulseAudio or PipeWire's PulseAudio server. Source builds need the libpulse development
 package (`libpulse-dev`, `pulseaudio-libs-devel`, `libpulse-devel` or Arch's `libpulse`).
 The existing Flatpak PulseAudio socket permission covers this access; the ScreenCast
 portal's PipeWire remote grants video only. Windows uses native process loopback: one
 exclude-Serein capture on build 20348+ (Windows 11 / Server 2022), and per-application
-captures on older Windows 10 builds. Both exclude Serein's playback. Sharing a window captures
-only that window's application, as Discord does; sharing a screen captures other applications. There is no whole-output fallback. Hardware
-exclusion and receiving sound in an official client remain unverified.
+captures on older Windows 10 builds. Both exclude Serein's playback. In the default
+Windows mode a window requests its own process tree. If isolation fails, Serein does
+not switch to system audio. Display capture can include other applications.
+
+Shared audio starts off. Selecting apps explicitly lists up to 16 applications in
+memory. Check individual entries, or select all listed apps and uncheck the ones to
+exclude. This freezes the approved set, so new apps need a fresh selection. The
+list identifies each application by its process ID and reported name. On Windows
+each entry covers a process tree, on Linux it covers matching Pulse playback
+streams, and on macOS a separate ScreenCaptureKit audio stream uses an inclusion
+filter. macOS may require screen recording access to list applications even when
+the system picker can share a window without it. Native isolation and playback in
+an official client remain unverified.
 
 ## High-resolution video attachments
 

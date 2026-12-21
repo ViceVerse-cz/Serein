@@ -5599,3 +5599,28 @@ guild-tag-error-capacity = Požadavek nebo odpověď s informacemi o serveru př
 guild-tag-error-forbidden = Přístup odepřen.
 guild-tag-error-rate-limited = Překročen limit požadavků. Chvíli počkejte a zkuste to znovu.
 guild-tag-error-network = Připojení se nezdařilo.
+
+watch-controls = Ovládání přenosu
+watch-rate = Snímková frekvence zobrazení (fps)
+watch-stats = Statistiky přenosu
+watch-dropped = Vynechané snímky
+watch-fit = Přizpůsobit oknu
+watch-detached = Otevřít v samostatném okně
+watch-floating = Obraz v obraze
+watch-theater = Režim kina
+watch-fullscreen = Celá obrazovka
+
+screen-audio-default = Výchozí
+screen-audio-apps = Vybrané aplikace
+screen-audio-no-apps = Žádné aplikace. Spusťte přehrávání a obnovte seznam.
+screen-audio-select-all = Vybrat všechny uvedené aplikace
+screen-audio-share = Sdílet zvuk
+
+screen-private-preview = Soukromý náhled
+screen-private-paused = Sdílení pozastaveno
+screen-private-resume = Pokračovat
+screen-private-current = Stále sdílíte
+screen-private-silent = Bez sdíleného zvuku
+screen-private-back = Zpět
+screen-private-motion = Plynulý pohyb
+screen-private-detail = Ostrý text

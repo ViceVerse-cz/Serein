@@ -5617,3 +5617,28 @@ guild-tag-error-capacity = Запрос или ответ с информаци�
 guild-tag-error-forbidden = Доступ запрещён.
 guild-tag-error-rate-limited = Превышен лимит запросов. Подождите немного и повторите попытку.
 guild-tag-error-network = Ошибка подключения.
+
+watch-controls = Управление трансляцией
+watch-rate = Частота отображения (кадр/с)
+watch-stats = Статистика трансляции
+watch-dropped = Пропущено кадров
+watch-fit = По размеру окна
+watch-detached = Открыть в отдельном окне
+watch-floating = Картинка в картинке
+watch-theater = Режим кинотеатра
+watch-fullscreen = На весь экран
+
+screen-audio-default = По умолчанию
+screen-audio-apps = Выбранные приложения
+screen-audio-no-apps = Приложения не найдены. Запустите воспроизведение и обновите список.
+screen-audio-select-all = Выбрать все приложения из списка
+screen-audio-share = Передавать звук
+
+screen-private-preview = Личный предпросмотр
+screen-private-paused = Трансляция приостановлена
+screen-private-resume = Возобновить
+screen-private-current = Трансляция продолжается
+screen-private-silent = Без звука
+screen-private-back = Назад
+screen-private-motion = Плавное движение
+screen-private-detail = Чёткий текст

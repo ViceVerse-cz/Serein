@@ -90,7 +90,17 @@ pub(crate) fn own_cpal_client(name: Option<&str>, pid: u32) -> bool {
 		})
 }
 
+/// A capture can retire independently of the stream transport. Only one
+/// confirmed replacement may wait for admission at a time.
+#[derive(Default)]
+pub(crate) struct CaptureState {
+	pub(crate) paused: AtomicBool,
+	pub(crate) pending: AtomicBool,
+}
+
 pub struct Video {
+	pub(crate) state: Arc<CaptureState>,
+	pub(crate) replacement: tokio::sync::mpsc::Receiver<Video>,
 	pub settings: Settings,
 	/// Maximum encoder target, in bits per second, shared by the encoder and transport.
 	pub(crate) max_bitrate: u32,
@@ -117,6 +127,30 @@ pub fn supported() -> bool {
 	))
 }
 
+/// Called on the source worker only when the user opens the app audio list.
+pub fn audio_apps() -> Vec<client_core::screen::AudioApp> {
+	#[cfg(target_os = "linux")]
+	let apps = audio_linux::audio_apps().unwrap_or_default();
+	#[cfg(any(target_os = "macos", target_os = "windows"))]
+	let apps = capture::audio_apps();
+	#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+	let apps: Vec<client_core::screen::AudioApp> = Vec::new();
+	let mut bounded = Vec::new();
+	for app in apps {
+		if !bounded
+			.iter()
+			.any(|entry: &client_core::screen::AudioApp| entry.id == app.id)
+		{
+			bounded.push(app);
+			if bounded.len() == client_core::screen::MAX_AUDIO_APPS {
+				break;
+			}
+		}
+	}
+	bounded.sort_by(|a, b| a.name.cmp(&b.name));
+	bounded
+}
+
 pub fn sources() -> Result<Vec<Source>, &'static str> {
 	#[cfg(target_os = "linux")]
 	{
@@ -137,6 +171,10 @@ pub fn sources() -> Result<Vec<Source>, &'static str> {
 }
 
 pub struct Worker {
+	#[cfg(any(test, feature = "test-support"))]
+	_synthetic_frames: Option<tokio::sync::mpsc::Sender<EncodedFrame>>,
+	state: Arc<CaptureState>,
+	replacement: tokio::sync::mpsc::Sender<Video>,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	preview: Arc<Mutex<Option<image::RgbaImage>>>,
@@ -254,10 +292,39 @@ impl Drop for SourceChange {
 
 #[cfg(any(test, feature = "test-support"))]
 impl Worker {
+	/// A privately captured source for desktop tests, with no OS or network access.
+	#[doc(hidden)]
+	pub fn synthetic_preview(settings: Settings) -> (Self, Video) {
+		let mut worker = Self::synthetic(mpsc::sync_channel(1).1);
+		let (replace, replacement) = tokio::sync::mpsc::channel(1);
+		worker.replacement = replace;
+		worker.captured.store(true, Ordering::Release);
+		worker.preview = Arc::new(Mutex::new(Some(image::RgbaImage::new(32, 18))));
+		let (send, frames) = tokio::sync::mpsc::channel(1);
+		worker._synthetic_frames = Some(send);
+		let max_bitrate = maximum_bitrate(settings);
+		let video = Video {
+			state: worker.state.clone(),
+			replacement,
+			settings,
+			max_bitrate,
+			frames,
+			ready: worker.ready.clone(),
+			keyframe: Arc::new(AtomicBool::new(true)),
+			bitrate: Arc::new(AtomicU32::new(max_bitrate)),
+			audio: None,
+			audio_epoch: Arc::default(),
+		};
+		(worker, video)
+	}
+
 	/// Deterministic worker handle for lifecycle tests; no capture thread starts.
 	#[doc(hidden)]
 	pub fn synthetic(done: mpsc::Receiver<Result<(), Cow<'static, str>>>) -> Self {
 		Self {
+			_synthetic_frames: None,
+			state: Arc::default(),
+			replacement: tokio::sync::mpsc::channel(1).0,
 			stop: Arc::new(AtomicBool::new(false)),
 			ready: Arc::new(AtomicBool::new(false)),
 			preview: Arc::new(Mutex::new(None)),
@@ -367,8 +434,14 @@ impl Worker {
 				wake();
 			})
 			.map_err(|_| "Could not start screen capture worker")?;
+		let state = Arc::<CaptureState>::default();
+		let (replacement, receive) = tokio::sync::mpsc::channel(1);
 		Ok((
 			Self {
+				#[cfg(any(test, feature = "test-support"))]
+				_synthetic_frames: None,
+				state: state.clone(),
+				replacement,
 				stop,
 				ready: ready.clone(),
 				preview,
@@ -381,6 +454,8 @@ impl Worker {
 				updates,
 			},
 			Video {
+				state,
+				replacement: receive,
 				settings,
 				max_bitrate,
 				frames,
@@ -391,6 +466,41 @@ impl Worker {
 				audio_epoch,
 			},
 		))
+	}
+
+	/// Stop all OS capture, including sound, without ending the transport.
+	/// Resuming requires a new, explicitly confirmed capture.
+	pub fn pause(&self) {
+		self.state.paused.store(true, Ordering::Release);
+		self.ready.store(false, Ordering::Release);
+		self.stop.store(true, Ordering::Release);
+		if let Ok(mut slot) = self.preview.try_lock() {
+			slot.take();
+		}
+	}
+
+	pub fn paused(&self) -> bool {
+		self.state.paused.load(Ordering::Acquire)
+	}
+
+	/// Transfer the preview's media receivers to the existing stream. The caller
+	/// keeps the new worker and drops this handle only after successful transfer.
+	pub fn replace_with(&self, video: Video) -> Result<(), &'static str> {
+		if self.state.pending.load(Ordering::Acquire)
+			|| Arc::ptr_eq(&self.state, &video.state)
+			|| video.state.paused.load(Ordering::Acquire)
+			|| video.frames.is_closed()
+		{
+			return Err("The selected capture is not available");
+		}
+		let permit = self
+			.replacement
+			.try_reserve()
+			.map_err(|_| "Could not switch the shared source")?;
+		video.state.pending.store(true, Ordering::Release);
+		self.pause();
+		permit.send(video);
+		Ok(())
 	}
 
 	pub fn reconfigure(
@@ -436,12 +546,16 @@ impl Worker {
 	/// How the share ended, once it has. The reason is owned because it can carry a Windows
 	/// error code that is only known at run time.
 	pub fn result(&self) -> Option<Result<(), Cow<'static, str>>> {
+		if self.paused() {
+			return None;
+		}
 		self.done.as_ref()?.try_recv().ok()
 	}
 
 	/// One local RGBA image at the captured size, replaced at the chosen frame rate while visible.
 	pub fn take_preview(&self) -> Option<image::RgbaImage> {
-		self.preview.try_lock().ok()?.take()
+		let image = self.preview.try_lock().ok()?.take()?;
+		(!self.paused()).then_some(image)
 	}
 
 	/// Stops the worker and hands over the channel that reports how it ended.
@@ -512,6 +626,27 @@ fn encode_loop(
 		stop.clone(),
 		true,
 	)?;
+	// ScreenCaptureKit has one process-wide picker. Wait on the capture worker
+	// for a retiring capture to deactivate it before presenting the next one.
+	#[cfg(target_os = "macos")]
+	let _picker = if settings.source == SourceId::SystemPicker {
+		static PICKER: Mutex<()> = Mutex::new(());
+		let deadline = Instant::now() + Duration::from_secs(5);
+		loop {
+			if stop.load(Ordering::Acquire) || send.is_closed() {
+				return Ok(());
+			}
+			if let Ok(guard) = PICKER.try_lock() {
+				break Some(guard);
+			}
+			if Instant::now() >= deadline {
+				return Err("The previous system picker is still closing".into());
+			}
+			std::thread::sleep(Duration::from_millis(20));
+		}
+	} else {
+		None
+	};
 	// The worker's stop also reaches a pending macOS picker, so call teardown closes it now.
 	#[cfg(not(target_os = "windows"))]
 	let _native = capture::Capture::start(
@@ -981,6 +1116,23 @@ pub(crate) fn i420_to_nv12(
 	Ok(())
 }
 
+/// A small standalone black IDR replaces the last visible desktop image on pause.
+/// It has no reference frames or input buffers from either capture.
+pub(crate) fn privacy_frame() -> Result<Vec<u8>, &'static str> {
+	let mut encoder = Encoder::new().map_err(|_| "Screen video encoder is unavailable")?;
+	let (data, keyframe) = encode_pixels(
+		&mut encoder,
+		&mut YUVBuffer::new(320, 180),
+		&vec![0; 320 * 180 * 4],
+		(320, 180),
+		true,
+	)?;
+	if !keyframe || data.is_empty() {
+		return Err("Could not encode a private screen");
+	}
+	Ok(data)
+}
+
 pub(super) fn encoder(settings: Settings, bitrate: u32) -> Result<Encoder, &'static str> {
 	let config = EncoderConfig::new()
 		.bitrate(BitRate::from_bps(
@@ -1206,18 +1358,8 @@ mod tests {
 		})
 		.unwrap();
 		assert_eq!(preview.as_raw(), &[3, 2, 1, 255, 6, 5, 4, 255]);
-		let worker = Worker {
-			stop: Arc::new(AtomicBool::new(false)),
-			ready: Arc::new(AtomicBool::new(false)),
-			preview: Arc::new(Mutex::new(Some(preview))),
-			done: None,
-			#[cfg(target_os = "linux")]
-			status: Arc::new(Mutex::new("")),
-			preview_visible: Arc::new(AtomicBool::new(true)),
-			captured: Arc::new(AtomicBool::new(false)),
-			#[cfg(target_os = "windows")]
-			updates: mpsc::sync_channel(1).0,
-		};
+		let worker = Worker::synthetic(mpsc::sync_channel(1).1);
+		*worker.preview.lock().unwrap() = Some(preview);
 		assert!(worker.take_preview().is_some());
 		assert!(worker.take_preview().is_none());
 		assert!(!worker.ready.load(Ordering::Acquire));
@@ -1261,6 +1403,7 @@ mod tests {
 			fps: 30,
 			cursor: true,
 			audio: false,
+			audio_filter: Default::default(),
 		};
 		let mut encoder = encoder(settings, settings.bit_rate()).unwrap();
 		let mut yuv = YUVBuffer::new(1280, 720);

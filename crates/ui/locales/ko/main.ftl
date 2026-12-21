@@ -5586,3 +5586,28 @@ guild-tag-error-capacity = 서버 정보 요청 또는 응답이 안전 용량�
 guild-tag-error-forbidden = 권한이 거부되었습니다.
 guild-tag-error-rate-limited = 요청 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.
 guild-tag-error-network = 연결에 실패했습니다.
+
+watch-controls = 방송 제어
+watch-rate = 표시 프레임 속도(fps)
+watch-stats = 방송 통계
+watch-dropped = 누락된 프레임
+watch-fit = 창에 맞추기
+watch-detached = 별도 창에서 열기
+watch-floating = 화면 속 화면
+watch-theater = 영화관 모드
+watch-fullscreen = 전체 화면
+
+screen-audio-default = 기본값
+screen-audio-apps = 선택한 앱
+screen-audio-no-apps = 앱이 없습니다. 재생을 시작하고 새로 고치세요.
+screen-audio-select-all = 목록의 모든 앱 선택
+screen-audio-share = 소리 공유
+
+screen-private-preview = 비공개 미리보기
+screen-private-paused = 공유 일시 중지됨
+screen-private-resume = 다시 시작
+screen-private-current = 현재 공유 중
+screen-private-silent = 오디오 공유 안 함
+screen-private-back = 뒤로
+screen-private-motion = 부드러운 동작
+screen-private-detail = 선명한 텍스트

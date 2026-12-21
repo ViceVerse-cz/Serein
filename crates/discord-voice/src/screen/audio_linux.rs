@@ -2,6 +2,7 @@
 //! The ScreenCast portal remote grants video only; this uses the existing Pulse socket.
 #![allow(unsafe_code)] // Narrow, worker-owned PulseAudio C boundary and bounded niri socket connect.
 use super::{AudioChunk, MAX_AUDIO_SAMPLES};
+use client_core::screen::{AudioApp, AudioFilter};
 use libpulse_sys as pulse;
 use std::{
 	cell::Cell,
@@ -44,6 +45,7 @@ impl Worker {
 		ready: Arc<AtomicBool>,
 		epoch: Arc<AtomicU64>,
 		node: Option<u32>,
+		filter: AudioFilter,
 	) -> Result<Self, &'static str> {
 		let worker_stop = stop.clone();
 		let thread = std::thread::Builder::new()
@@ -53,8 +55,12 @@ impl Worker {
 				if worker_stop.load(Ordering::Acquire) || send.is_closed() {
 					return Ok(());
 				}
-				let scope = Scope::new(node)?;
-				run(send, &worker_stop, &ready, &epoch, scope)
+				let scope = Scope::new(if filter == AudioFilter::Source {
+					node
+				} else {
+					None
+				})?;
+				run(send, &worker_stop, &ready, &epoch, scope, filter)
 			})
 			.map_err(|_| UNAVAILABLE)?;
 		Ok(Self {
@@ -1188,12 +1194,38 @@ fn descends(mut pid: u32, ancestor: u32, parent: impl Fn(u32) -> Option<u32>) ->
 	false
 }
 
+pub(super) fn audio_apps() -> Result<Vec<AudioApp>, &'static str> {
+	let own = OwnApplication::current()?;
+	let mut native = Native::new()?;
+	let started = Instant::now();
+	let mut listing: Option<Enumeration> = None;
+	while started.elapsed() < TIMEOUT {
+		match native.poll(10)? {
+			pulse::PA_CONTEXT_READY => {}
+			pulse::PA_CONTEXT_FAILED | pulse::PA_CONTEXT_TERMINATED => break,
+			_ => continue,
+		}
+		if let Some(request) = &mut listing {
+			if let Some(inputs) = request.take()? {
+				return Ok(inputs
+					.into_iter()
+					.filter_map(|i| AudioApp::new(i.pid, i.binary))
+					.collect());
+			}
+		} else {
+			listing = Some(Enumeration::start(&native, &own)?);
+		}
+	}
+	Err(UNAVAILABLE)
+}
+
 fn run(
 	send: tokio::sync::mpsc::Sender<AudioChunk>,
 	stop: &AtomicBool,
 	ready: &AtomicBool,
 	epoch: &AtomicU64,
 	scope: Scope,
+	filter: AudioFilter,
 ) -> Result<(), &'static str> {
 	let own = OwnApplication::current()?;
 	let mut metrics = crate::diagnostics::Metrics::new(crate::diagnostics::Scope::ScreenAudio);
@@ -1272,6 +1304,13 @@ fn run(
 		{
 			listing = None;
 			if ready.load(Ordering::Acquire) {
+				let mut inputs = inputs;
+				if matches!(filter, AudioFilter::Apps(_)) {
+					inputs.retain(|item| {
+						AudioApp::new(item.pid, item.binary.clone())
+							.is_some_and(|app| filter.allows(app.id))
+					});
+				}
 				let inputs = admit(inputs, &excluded, &scope);
 				metrics.add(crate::diagnostics::Stage::CaptureRestart, Duration::ZERO);
 				metrics.capture(crate::diagnostics::Capture::Inputs, inputs.len() as u64);

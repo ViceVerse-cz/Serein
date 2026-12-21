@@ -32,10 +32,12 @@ impl Audio {
 		active: Arc<AtomicBool>,
 		audio_epoch: Arc<AtomicU64>,
 		window_process: Option<u32>,
+		filter: client_core::screen::AudioFilter,
 	) -> Result<Self, Cow<'static, str>> {
 		let failed = Arc::new(AtomicBool::new(false));
 		let code = Arc::new(AtomicI32::new(0));
 		let input = Samples {
+			filter,
 			send,
 			stop: stop.clone(),
 			ready,
@@ -622,9 +624,16 @@ mod native {
 	) -> Result<()> {
 		// This dedicated thread initializes and releases all COM objects in one MTA.
 		unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
-		let result = if let Some(pid) = window_process.filter(|&pid| shareable_window(pid)) {
-			// A window share carries that application's audio and nothing else.
-			application_tree(input, started, pid)
+		use client_core::screen::AudioFilter;
+		let result = if matches!(input.filter, AudioFilter::Apps(_)) {
+			per_application(input, started)
+		} else if let Some(pid) = window_process.filter(|_| input.filter == AudioFilter::Source) {
+			if !shareable_window(pid) {
+				Err(E_ACCESSDENIED.into())
+			} else {
+				// A window share carries that application's audio and nothing else.
+				application_tree(input, started, pid)
+			}
 		} else if build_number() >= EXCLUDE_MIN_BUILD {
 			note_mode("exclude");
 			exclude_tree(input, started)
@@ -637,9 +646,9 @@ mod native {
 
 	/// Whether a window's process can be captured alone: it is neither Serein, nor something
 	/// Serein runs under, nor inside Serein, so its tree cannot carry Serein's own playback. When
-	/// the process list cannot be read this is false and the share captures other applications.
+	/// the process list cannot be read, fail closed.
 	/// Store apps' windows belong to ApplicationFrameHost, which plays nothing itself, so they
-	/// also capture other applications instead of sharing silence.
+	/// require the user to explicitly select another audio source.
 	fn shareable_window(pid: u32) -> bool {
 		if image_name(pid).eq_ignore_ascii_case("ApplicationFrameHost.exe") {
 			return false;
@@ -871,7 +880,12 @@ mod native {
 		let result = (|| -> Result<()> {
 			while !halt.load(Ordering::Acquire) && !input.stopped() {
 				let wanted = match applications(ours, &mut descendants) {
-					Ok(wanted) => {
+					Ok(mut wanted) => {
+						if matches!(input.filter, client_core::screen::AudioFilter::Apps(_)) {
+							wanted.retain(|pid, _| {
+								app(*pid).is_some_and(|item| input.filter.allows(item.id))
+							});
+						}
 						errors = 0;
 						wanted
 					}
@@ -1152,6 +1166,29 @@ mod native {
 				(root, playing)
 			})
 			.collect())
+	}
+
+	fn app(pid: u32) -> Option<client_core::screen::AudioApp> {
+		let name = image_name(pid);
+		if name == "unknown" {
+			return None;
+		}
+		client_core::screen::AudioApp::new(pid, name)
+	}
+
+	pub(super) fn audio_apps() -> Vec<client_core::screen::AudioApp> {
+		// Called on the dedicated source discovery thread.
+		if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_err() {
+			return Vec::new();
+		}
+		let apps = applications(std::process::id(), &mut HashSet::new()).unwrap_or_default();
+		unsafe { CoUninitialize() };
+		let mut apps: Vec<_> = apps.into_iter().collect();
+		apps.sort_unstable_by_key(|&(pid, active)| (!active, pid));
+		apps.into_iter()
+			.filter_map(|(pid, _)| app(pid))
+			.take(client_core::screen::MAX_AUDIO_APPS)
+			.collect()
 	}
 
 	/// Process ids that own an audio session on any active output, each with whether that
@@ -1570,6 +1607,8 @@ mod native {
 /// The share's audio handoff: the stream sender plus the flags that gate and end capture.
 #[derive(Clone)]
 struct Samples {
+	#[cfg(target_os = "windows")]
+	filter: client_core::screen::AudioFilter,
 	send: Sender<AudioChunk>,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
@@ -1644,6 +1683,8 @@ mod tests {
 	fn loopback_samples_are_gated_sanitized_and_bounded() {
 		let (send, mut receive) = tokio::sync::mpsc::channel(1);
 		let samples = Samples {
+			#[cfg(target_os = "windows")]
+			filter: Default::default(),
 			send,
 			stop: Arc::new(AtomicBool::new(false)),
 			ready: Arc::new(AtomicBool::new(false)),
@@ -1677,4 +1718,9 @@ mod tests {
 		assert!(samples.stop.load(Ordering::Acquire));
 		assert!(receive.try_recv().is_err());
 	}
+}
+
+#[cfg(target_os = "windows")]
+pub(super) fn audio_apps() -> Vec<client_core::screen::AudioApp> {
+	native::audio_apps()
 }
