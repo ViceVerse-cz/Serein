@@ -272,11 +272,21 @@ fn sticker_preview(embed: &Embed, sticker: Option<model::Id>) -> bool {
 
 /// The media proxy may rewrite the extension or size. Match the emoji ID
 /// against the parsed body so unrelated images and literal links stay visible.
-fn inline_emoji_preview(embed: &Embed, message: &Message, cache: &mut FormatCache) -> bool {
+fn inline_emoji_preview(
+	embed: &Embed,
+	message: &Message,
+	cache: &mut FormatCache,
+	body_revealed: Option<u32>,
+) -> bool {
+	let Some(revealed) = body_revealed else {
+		return false;
+	};
 	let Some(("emojis", id, "png" | "gif" | "webp")) = artwork_preview(embed) else {
 		return false;
 	};
-	cache.get(message.id, &message.content).has_inline_emoji(id)
+	cache
+		.get(message.id, &message.content)
+		.has_inline_emoji(id, revealed)
 }
 
 /// Rebuild the public media source by ID. Preview dimensions can be much
@@ -1046,7 +1056,7 @@ pub fn show(
 	profile: &mut crate::profiles::ProfileSession,
 	state: &client_core::State,
 	card_surface: crate::design::MessageCardSurface,
-	body_hidden: bool,
+	body_revealed: Option<u32>,
 	linked_sticker: Option<model::Id>,
 ) -> (Option<Gif>, Option<egui::Rect>) {
 	if message.embeds_suppressed {
@@ -1086,12 +1096,12 @@ pub fn show(
 		let embed = &group[0];
 		if is_poll_result(embed)
 			|| sticker_preview(embed, linked_sticker)
-			|| (!body_hidden && inline_emoji_preview(embed, message, cache))
+			|| inline_emoji_preview(embed, message, cache, body_revealed)
 		{
 			index += count;
 			continue;
 		}
-		let source_url = source_fallback(message, embed, cache, !body_hidden);
+		let source_url = source_fallback(message, embed, cache, body_revealed.is_some());
 		ui.push_id(("embed", index), |ui| {
 			if count > 1 && inline_image(embed).is_some() {
 				gallery(ui, group, images, message.id, download, demo);
@@ -1543,6 +1553,7 @@ pub fn estimated_height(
 	message: &Message,
 	linked_sticker: Option<model::Id>,
 	cache: &mut FormatCache,
+	body_revealed: Option<u32>,
 ) -> f32 {
 	let embeds = &message.embeds;
 	let mut height = 0.0;
@@ -1550,7 +1561,9 @@ pub fn estimated_height(
 	while index < embeds.len() {
 		let count = gallery_len(&embeds[index..]);
 		let e = &embeds[index];
-		if sticker_preview(e, linked_sticker) || inline_emoji_preview(e, message, cache) {
+		if sticker_preview(e, linked_sticker)
+			|| inline_emoji_preview(e, message, cache, body_revealed)
+		{
 			index += count;
 			continue;
 		}
@@ -1698,7 +1711,7 @@ mod tests {
 					&mut crate::profiles::ProfileSession::default(),
 					&state,
 					crate::design::MessageCardSurface::Conversation,
-					true,
+					None,
 					None,
 				);
 			},
@@ -1777,7 +1790,7 @@ mod tests {
 						&mut profile,
 						&state,
 						crate::design::MessageCardSurface::Conversation,
-						true,
+						None,
 						None,
 					);
 				},
@@ -1853,7 +1866,7 @@ mod tests {
 						&mut crate::profiles::ProfileSession::default(),
 						&client_core::State::default(),
 						crate::design::MessageCardSurface::Conversation,
-						false,
+						Some(0),
 						None,
 					);
 				})
@@ -2006,7 +2019,7 @@ mod tests {
 					&mut crate::profiles::ProfileSession::default(),
 					&client_core::State::default(),
 					crate::design::MessageCardSurface::Conversation,
-					false,
+					Some(0),
 					None,
 				);
 			})
@@ -2228,7 +2241,7 @@ mod tests {
 								&mut crate::profiles::ProfileSession::default(),
 								&client_core::State::default(),
 								crate::design::MessageCardSurface::Conversation,
-								false,
+								Some(0),
 								None,
 							);
 						},
@@ -2371,7 +2384,8 @@ mod tests {
 									&mut profile,
 									&client_core::State::default(),
 									crate::design::MessageCardSurface::Conversation,
-									hide_media_links && standalone_media_links(&message),
+									(!hide_media_links || !standalone_media_links(&message))
+										.then_some(0),
 									None,
 								)
 								.0
@@ -2481,7 +2495,9 @@ mod tests {
 		assert_eq!(gallery_len(&embeds), 3);
 		let mut message = test_support::message(1, model::Id(1));
 		message.embeds = embeds.clone();
-		assert!(estimated_height(&message, None, &mut FormatCache::default()) < 3.0 * 300.0);
+		assert!(
+			estimated_height(&message, None, &mut FormatCache::default(), Some(0)) < 3.0 * 300.0
+		);
 		embeds[1].title = embeds[0].title.clone();
 		assert_eq!(gallery_len(&embeds), 3);
 		for variant in 0..7 {
@@ -2595,28 +2611,37 @@ mod tests {
 				..Default::default()
 			},
 		];
-		assert_eq!(estimated_height(&message, None, &mut cache), 0.0);
+		assert_eq!(estimated_height(&message, None, &mut cache, Some(0)), 0.0);
+
+		// An extension's alternative text replaces the inline artwork.
+		assert!(estimated_height(&message, None, &mut cache, None) > 0.0);
+
+		let mut skipped = |message: &Message, revealed| {
+			message
+				.embeds
+				.iter()
+				.map(|embed| inline_emoji_preview(embed, message, &mut cache, Some(revealed)))
+				.collect::<Vec<_>>()
+		};
+		// The RTL renderer paints labels. A separate LTR quote still paints artwork.
+		message.content = format!("مرحبا [wave]({wave})\n> Hi [party]({party})");
+		assert_eq!(skipped(&message, 0), [false, true]);
+		message.content = format!("||مرحبا|| [wave]({wave})");
+		assert_eq!(skipped(&message, 0), [true, false]);
+		assert_eq!(skipped(&message, 1), [false, false]);
 
 		// A later edit can leave the same destinations in literal text.
 		message.content = format!("Hi {wave} and `[party]({party})`");
-		for embed in &message.embeds {
-			assert!(!inline_emoji_preview(embed, &message, &mut cache));
-		}
+		assert_eq!(skipped(&message, 0), [false, false]);
 		message.content = format!("Hi [wave]({wave})");
-		assert!(inline_emoji_preview(
-			&message.embeds[0],
-			&message,
-			&mut cache
-		));
-		assert!(!inline_emoji_preview(
-			&message.embeds[1],
-			&message,
-			&mut cache
-		));
-		let height = estimated_height(&message, None, &mut cache);
+		assert_eq!(skipped(&message, 0), [true, false]);
+		let height = estimated_height(&message, None, &mut cache, Some(0));
 		message.embeds.remove(0);
 		assert!(height > 0.0);
-		assert_eq!(height, estimated_height(&message, None, &mut cache));
+		assert_eq!(
+			height,
+			estimated_height(&message, None, &mut cache, Some(0))
+		);
 	}
 
 	#[test]

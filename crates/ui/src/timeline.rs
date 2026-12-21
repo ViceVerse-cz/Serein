@@ -3474,10 +3474,23 @@ impl TimelineView {
 					} else if emoji {
 						crate::attachments::EMOJI_DISPLAY_EDGE
 					} else {
+						let alternative = self
+							.alternatives
+							.get(&m.id)
+							.is_some_and(|view| !row.deleted && view.show && view.matches(m));
+						let original = !m.embeds.is_empty()
+							&& !alternative
+							&& sticker.is_none()
+							&& !m
+								.system_message()
+								.is_some_and(|system| system.content_shown)
+							&& !(self.hide_media_links && crate::embeds::standalone_media_links(m));
 						crate::embeds::estimated_height(
 							m,
 							sticker.as_ref().map(|s| s.id),
 							&mut self.formatted,
+							original
+								.then(|| self.revealed.get(&m.id).map_or(0, |reveal| reveal.text)),
 						) + crate::invites::estimated_height(m)
 					}) + crate::attachments::estimated_height(
 						&m.attachments,
@@ -4958,7 +4971,7 @@ impl TimelineView {
 												crate::embeds::message_sticker(message);
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
-											let mut body_hidden = true;
+											let mut body_revealed = None;
 											let mut edit_marker = message.edited.then_some(
 												crate::markdown::EditMarker(message.edited_at),
 											);
@@ -4976,7 +4989,7 @@ impl TimelineView {
 													&& crate::embeds::standalone_media_links(
 														message,
 													)) {
-												body_hidden = false;
+												body_revealed = Some(text);
 												let jumbo = formatted.jumbo();
 												text_line = ui
 													.scope(|ui| {
@@ -5162,7 +5175,7 @@ impl TimelineView {
 													profile,
 													state,
 													crate::design::MessageCardSurface::Conversation,
-													body_hidden,
+													body_revealed,
 													linked_sticker.as_ref().map(|s| s.id),
 												);
 												if let Some(gif) = gif {
@@ -13298,7 +13311,7 @@ mod tests {
 						..Default::default()
 					},
 					crate::design::MessageCardSurface::Conversation,
-					false,
+					Some(0),
 					None,
 				);
 				assert!(

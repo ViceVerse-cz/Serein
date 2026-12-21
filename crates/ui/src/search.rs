@@ -2035,7 +2035,7 @@ impl SearchUi {
 												profile,
 												state,
 												crate::design::MessageCardSurface::Opaque,
-												false,
+												Some(revealed),
 												None,
 											)
 											.0
