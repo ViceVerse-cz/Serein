@@ -320,16 +320,18 @@ pub(super) fn contents(
 			let owned: Vec<model::application_commands::Command> =
 				apps.into_iter().cloned().collect();
 			let mut picked: Option<model::Id> = None;
-			crate::design::apps_submenu(
-				ui,
-				&crate::i18n::translate("user-menu-contents-apps"),
-				&owned,
-				&mut |cmd| picked = Some(cmd.id),
+			ui.add_enabled_ui(
+				!state.interactions.busy() && state.interactions.modal.is_none(),
+				|ui| {
+					crate::design::apps_submenu(
+						ui,
+						&crate::i18n::translate("user-menu-contents-apps"),
+						&owned,
+						&mut |cmd| picked = Some(cmd.id),
+					);
+				},
 			);
-			if let Some(command_id) = picked
-				&& !state.interactions.busy()
-				&& state.interactions.modal.is_none()
-			{
+			if let Some(command_id) = picked {
 				*action = Some(Action::ContextCommand {
 					channel,
 					command: command_id,
@@ -709,26 +711,20 @@ fn roles_menu(
 		return;
 	}
 	// Stays open while roles are toggled so several can be assigned in one go.
-	let trigger = crate::design::menu_finish(
+	crate::design::submenu_button(
 		ui,
-		egui::Button::new(crate::design::menu_text(
-			ui,
-			&crate::i18n::translate("user-menu-contents-roles"),
-			crate::design::palette(ui).text,
-		)),
+		&crate::i18n::translate("user-menu-contents-roles"),
+		None,
 	)
-	.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
-	egui::containers::menu::SubMenuButton::from_button(trigger)
-		.config(
-			crate::design::menu_config()
-				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
-		)
-		.ui(ui, |ui| {
-			crate::design::menu_ui(ui);
-			if let Some(picked) = role_checkboxes(ui, state, guild, user) {
-				*action = Some(picked);
-			}
-		});
+	.config(
+		crate::design::menu_config().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+	)
+	.ui(ui, |ui| {
+		crate::design::menu_ui(ui);
+		if let Some(picked) = role_checkboxes(ui, state, guild, user) {
+			*action = Some(picked);
+		}
+	});
 }
 
 /// One checkbox per role the viewer may toggle on the member; returns the toggle picked

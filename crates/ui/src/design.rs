@@ -1233,6 +1233,19 @@ pub fn menu_two_line(
 	subtext: Option<&str>,
 	color: egui::Color32,
 ) -> egui::Atom<'static> {
+	menu_two_line_named(ui, title, subtext, color)
+}
+
+/// Like [`menu_two_line`] but keeps the title discoverable for screen readers:
+/// buttons built from the nested container lose their auto-derived name
+/// (egui only reads direct text atoms), so callers attach
+/// [`menu_button_info`] with the same text.
+pub fn menu_two_line_named(
+	ui: &egui::Ui,
+	title: &str,
+	subtext: Option<&str>,
+	color: egui::Color32,
+) -> egui::Atom<'static> {
 	let colors = palette(ui);
 	let mut atoms: Vec<egui::Atom<'static>> =
 		vec![egui::Atom::from(menu_text(ui, title, color)).atom_align(egui::Align2::LEFT_CENTER)];
@@ -1264,72 +1277,80 @@ pub fn apps_submenu(
 	if commands.is_empty() {
 		return;
 	}
-	let colors = palette(ui);
-	let mut apps: Vec<&str> = Vec::new();
+	// Group by application_id (display names can collide), first-seen order.
+	let mut apps: Vec<(model::Id, &str)> = Vec::new();
 	for c in commands {
-		if !apps.contains(&c.application_name.as_str()) {
-			apps.push(&c.application_name);
+		if !apps.iter().any(|(id, _)| *id == c.application_id) {
+			apps.push((c.application_id, &c.application_name));
 		}
 	}
-	let trigger = menu_finish(ui, egui::Button::new(menu_text(ui, label, colors.text)))
-		.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
-	egui::containers::menu::SubMenuButton::from_button(trigger)
-		.config(menu_config())
-		.ui(ui, |ui| {
-			menu_ui(ui);
-			for app in &apps {
-				let own: Vec<_> = commands
-					.iter()
-					.filter(|c| c.application_name == *app)
-					.collect();
-				let app_label = (*app).to_owned();
-				let button = menu_finish(
-					ui,
-					egui::Button::new(menu_text(ui, &app_label, colors.text)),
-				)
-				.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
-				egui::containers::menu::SubMenuButton::from_button(button)
-					.config(menu_config())
-					.ui(ui, |ui| {
-						menu_ui(ui);
-						for cmd in &own {
-							if ui
-								.add(menu_finish(
-									ui,
-									egui::Button::new(menu_two_line(
-										ui,
-										&cmd.name,
-										None,
-										colors.text,
-									)),
-								))
-								.clicked()
-							{
-								on_pick(cmd);
-								ui.close();
-							}
-						}
-					});
-			}
+	submenu_button(ui, label, None).ui(ui, |ui| {
+		menu_ui(ui);
+		for (app_id, app_name) in &apps {
+			let own: Vec<_> = commands
+				.iter()
+				.filter(|c| c.application_id == *app_id)
+				.collect();
+			submenu_button(ui, app_name, None).ui(ui, |ui| {
+				menu_ui(ui);
+				for cmd in &own {
+					if ui.add(menu_btn(ui, &cmd.name)).clicked() {
+						on_pick(cmd);
+						ui.close();
+					}
+				}
+			});
+		}
+	});
+}
+
+/// A menu button that keeps its accessible name even though its label is a
+/// nested container atom (egui derives names only from direct text atoms).
+pub struct NamedMenuButton {
+	button: egui::Button<'static>,
+	name: String,
+}
+
+impl egui::Widget for NamedMenuButton {
+	fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+		let response = self.button.atom_ui(ui).response;
+		let name = self.name;
+		response.widget_info(move || {
+			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name.clone())
 		});
+		response
+	}
+}
+
+fn menu_name(title: &str, subtext: Option<&str>) -> String {
+	match subtext.filter(|s| !s.is_empty()) {
+		Some(sub) => format!("{title}, {sub}"),
+		None => title.to_owned(),
+	}
 }
 
 /// A standard menu button: `label` at regular weight, shared row chrome.
 /// Use in place of `egui::Button::new(translate(...))` / `ui.button(...)`
 /// inside context menus so every row matches (#1565).
-pub fn menu_btn(ui: &egui::Ui, label: &str) -> egui::Button<'static> {
-	menu_finish(
-		ui,
-		egui::Button::new(()).left_text(menu_two_line(ui, label, None, palette(ui).text)),
-	)
+pub fn menu_btn(ui: &egui::Ui, label: &str) -> NamedMenuButton {
+	NamedMenuButton {
+		button: menu_finish(
+			ui,
+			egui::Button::new(()).left_text(menu_two_line(ui, label, None, palette(ui).text)),
+		),
+		name: menu_name(label, None),
+	}
 }
 
 /// A two-line menu button: `label` at regular weight with a muted subtext.
-pub fn menu_btn_titled(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> egui::Button<'static> {
-	menu_finish(
-		ui,
-		egui::Button::new(()).left_text(menu_two_line(ui, label, subtext, palette(ui).text)),
-	)
+pub fn menu_btn_titled(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> NamedMenuButton {
+	NamedMenuButton {
+		button: menu_finish(
+			ui,
+			egui::Button::new(()).left_text(menu_two_line(ui, label, subtext, palette(ui).text)),
+		),
+		name: menu_name(label, subtext),
+	}
 }
 
 /// A menu button from pre-built rich text (danger rows, pre-colored labels).
@@ -1337,25 +1358,53 @@ pub fn menu_btn_rich(ui: &egui::Ui, text: egui::RichText) -> egui::Button<'stati
 	menu_finish(ui, egui::Button::new(text))
 }
 
+/// A submenu trigger that keeps its accessible name (see [`NamedMenuButton`]).
+pub struct NamedSubMenuButton {
+	inner: egui::containers::menu::SubMenuButton<'static>,
+	name: String,
+}
+
+impl NamedSubMenuButton {
+	pub fn config(mut self, config: egui::containers::menu::MenuConfig) -> Self {
+		self.inner = self.inner.config(config);
+		self
+	}
+
+	pub fn ui<R>(
+		self,
+		ui: &mut egui::Ui,
+		content: impl FnOnce(&mut egui::Ui) -> R,
+	) -> (egui::Response, Option<egui::InnerResponse<R>>) {
+		let name = self.name.clone();
+		let (response, inner) = self.inner.ui(ui, content);
+		response.widget_info(move || {
+			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name.clone())
+		});
+		(response, inner)
+	}
+}
+
 /// A standard submenu trigger with the shared chrome and a trailing arrow.
-pub fn submenu_button(
-	ui: &egui::Ui,
-	label: &str,
-	subtext: Option<&str>,
-) -> egui::containers::menu::SubMenuButton<'static> {
+pub fn submenu_button(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> NamedSubMenuButton {
 	let button = menu_finish(
 		ui,
 		egui::Button::new(()).left_text(menu_two_line(ui, label, subtext, palette(ui).text)),
 	)
 	.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
-	egui::containers::menu::SubMenuButton::from_button(button).config(menu_config())
+	NamedSubMenuButton {
+		inner: egui::containers::menu::SubMenuButton::from_button(button).config(menu_config()),
+		name: menu_name(label, subtext),
+	}
 }
 
 /// A radio menu row for notification-level submenus: regular text with a
-/// trailing radio indicator when `selected`.
+/// trailing radio indicator when `selected`, exposed as a selected button.
 pub fn radio_menu_row(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
 	let colors = palette(ui);
-	let mut button = menu_btn(ui, label);
+	let mut button = menu_finish(
+		ui,
+		egui::Button::new(()).left_text(menu_two_line(ui, label, None, colors.text)),
+	);
 	if selected {
 		button = button.right_text(egui::Atom::paint(
 			egui::vec2(14.0, 14.0),
@@ -1365,7 +1414,12 @@ pub fn radio_menu_row(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::R
 			},
 		));
 	}
-	ui.add(button)
+	let response = ui.add(button.selected(selected));
+	let name = label.to_owned();
+	response.widget_info(move || {
+		egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, name.clone())
+	});
+	response
 }
 
 /// The `MenuConfig` matching [`menu_frame`] so submenus size like their
