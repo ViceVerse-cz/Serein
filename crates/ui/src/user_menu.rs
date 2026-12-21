@@ -320,16 +320,12 @@ pub(super) fn contents(
 			let owned: Vec<model::application_commands::Command> =
 				apps.into_iter().cloned().collect();
 			let mut picked: Option<model::Id> = None;
-			ui.add_enabled_ui(
+			crate::design::apps_submenu(
+				ui,
+				&crate::i18n::translate("user-menu-contents-apps"),
+				&owned,
 				!state.interactions.busy() && state.interactions.modal.is_none(),
-				|ui| {
-					crate::design::apps_submenu(
-						ui,
-						&crate::i18n::translate("user-menu-contents-apps"),
-						&owned,
-						&mut |cmd| picked = Some(cmd.id),
-					);
-				},
+				&mut |cmd| picked = Some(cmd.id),
 			);
 			if let Some(command_id) = picked {
 				*action = Some(Action::ContextCommand {

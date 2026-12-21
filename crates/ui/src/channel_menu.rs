@@ -1407,10 +1407,15 @@ pub(super) fn row_titled(
 	let label = crate::i18n::translate_if_key(label);
 	let color = if danger { colors.danger } else { colors.text };
 	let atoms = design::menu_two_line(ui, &label, subtext, color);
-	ui.add_enabled(
+	let name = design::menu_button_name(&label, subtext);
+	let response = ui.add_enabled(
 		enabled,
 		design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
-	)
+	);
+	response.widget_info(move || {
+		egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone())
+	});
+	response
 }
 
 /// Offline debug command: exercise the real selector, submit button and permission gate.

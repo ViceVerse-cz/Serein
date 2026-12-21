@@ -2515,6 +2515,7 @@ fn message_actions(
 				ui,
 				&crate::i18n::translate("timeline-message-actions-apps"),
 				&context_commands,
+				true,
 				&mut |cmd| picked = Some(cmd.id),
 			);
 			if let Some(command_id) = picked {

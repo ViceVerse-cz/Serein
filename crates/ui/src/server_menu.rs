@@ -641,6 +641,11 @@ fn menu_row_sub(
 			[ui.available_width(), design::MENU_ROW_HEIGHT],
 			design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
 		);
+		let name = design::menu_button_name(&label, subtext);
+		let enabled = ui.is_enabled();
+		response.widget_info(move || {
+			egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone())
+		});
 		icons::paint(
 			ui.painter(),
 			icon,

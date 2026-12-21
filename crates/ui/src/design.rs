@@ -1272,6 +1272,7 @@ pub fn apps_submenu(
 	ui: &mut egui::Ui,
 	label: &str,
 	commands: &[model::application_commands::Command],
+	enabled: bool,
 	on_pick: &mut dyn FnMut(&model::application_commands::Command),
 ) {
 	if commands.is_empty() {
@@ -1294,7 +1295,7 @@ pub fn apps_submenu(
 			submenu_button(ui, app_name, None).ui(ui, |ui| {
 				menu_ui(ui);
 				for cmd in &own {
-					if ui.add(menu_btn(ui, &cmd.name)).clicked() {
+					if ui.add_enabled(enabled, menu_btn(ui, &cmd.name)).clicked() {
 						on_pick(cmd);
 						ui.close();
 					}
@@ -1320,6 +1321,12 @@ impl egui::Widget for NamedMenuButton {
 		});
 		response
 	}
+}
+
+/// Accessible name for a raw two-line menu button built with
+/// [`menu_finish`] + [`menu_two_line`]; attach via `response.widget_info`.
+pub fn menu_button_name(title: &str, subtext: Option<&str>) -> String {
+	menu_name(title, subtext)
 }
 
 fn menu_name(title: &str, subtext: Option<&str>) -> String {
