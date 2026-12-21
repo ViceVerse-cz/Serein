@@ -799,35 +799,35 @@ pub struct GuildPatchDto {
 	pub id: Id,
 	pub properties: GuildProperties,
 }
-/// Flat `GUILD_UPDATE` boost patch: a valid in-range value → `Value`, explicit
-/// `null` → `Null` (clear), anything malformed or out-of-range → `Absent`
-/// (keep the stored guild). Distinct from the nested `properties` patch
-/// decoders, where malformed also clears (`Null`).
-fn flat_boost_tier(value: Option<&serde_json::Value>) -> Patch<u8> {
+/// Flat `GUILD_UPDATE` boost patch over a raw member: valid in-range → `Value`,
+/// explicit `null` → `Null` (clear), anything malformed, out-of-range, or
+/// overflowing (e.g. `1e400`, which cannot survive `serde_json::Value` buffering)
+/// → `Absent` (keep the stored guild). Distinct from the nested `properties`
+/// patch decoders, where malformed also clears (`Null`).
+fn flat_boost_tier(value: Option<&RawValue>) -> Patch<u8> {
 	flat_boost_uint::<u8>(value, 3)
 }
-fn flat_boost_count(value: Option<&serde_json::Value>) -> Patch<u32> {
+fn flat_boost_count(value: Option<&RawValue>) -> Patch<u32> {
 	flat_boost_uint::<u32>(value, 1_000_000)
 }
-fn flat_boost_uint<T>(value: Option<&serde_json::Value>, max: T) -> Patch<T>
+fn flat_boost_uint<T>(value: Option<&RawValue>, max: T) -> Patch<T>
 where
 	T: serde::de::DeserializeOwned + PartialOrd + Copy,
 {
 	match value {
 		None => Patch::Absent,
-		Some(serde_json::Value::Null) => Patch::Null,
-		Some(wire) => match serde_json::from_value::<T>(wire.clone()) {
+		Some(wire) if wire.get() == "null" => Patch::Null,
+		Some(wire) => match serde_json::from_str::<T>(wire.get()) {
 			Ok(v) if v <= max => Patch::Value(v),
 			_ => Patch::Absent,
 		},
 	}
 }
-fn flat_boost_bar(value: Option<&serde_json::Value>) -> Patch<bool> {
+fn flat_boost_bar(value: Option<&RawValue>) -> Patch<bool> {
 	match value {
 		None => Patch::Absent,
-		Some(serde_json::Value::Null) => Patch::Null,
-		Some(serde_json::Value::Bool(b)) => Patch::Value(*b),
-		Some(_) => Patch::Absent,
+		Some(wire) if wire.get() == "null" => Patch::Null,
+		Some(wire) => serde_json::from_str::<bool>(wire.get()).map_or(Patch::Absent, Patch::Value),
 	}
 }
 impl<'de> serde::Deserialize<'de> for GuildPatchDto {
@@ -835,28 +835,30 @@ impl<'de> serde::Deserialize<'de> for GuildPatchDto {
 	where
 		D: serde::Deserializer<'de>,
 	{
-		// No `#[serde(flatten)]`: the boost fields must be read from the buffered
-		// map so malformed flat values can map to `Absent` (keep) while an
-		// explicit `null` maps to `Null` (clear). Flattened buffering also cannot
-		// serve the `RawValue` decoders on `GuildProperties`.
-		let map = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+		// No `#[serde(flatten)]`: members are buffered as raw JSON so an
+		// overflowing literal (`1e400`) degrades per-field instead of rejecting
+		// the whole patch, and malformed flat values can map to `Absent` (keep)
+		// while an explicit `null` maps to `Null` (clear). Flattened buffering
+		// also cannot serve the `RawValue` decoders on `GuildProperties`.
+		let map = serde_json::Map::<String, Box<RawValue>>::deserialize(deserializer)?;
 		let id = map
 			.get("id")
-			.and_then(|v| serde_json::from_value::<Id>(v.clone()).ok())
+			.and_then(|v| serde_json::from_str::<Id>(v.get()).ok())
 			.ok_or_else(|| serde::de::Error::custom("GUILD_UPDATE without a guild id"))?;
 		let field = |name: &str| map.get(name);
 		let text = |name: &str| match field(name) {
 			None => Patch::Absent,
-			Some(serde_json::Value::Null) => Patch::Null,
-			Some(serde_json::Value::String(s)) => Patch::Value(s.clone()),
-			Some(_) => Patch::Absent,
+			Some(wire) if wire.get() == "null" => Patch::Null,
+			Some(wire) => {
+				serde_json::from_str::<String>(wire.get()).map_or(Patch::Absent, Patch::Value)
+			}
 		};
 		let properties = GuildProperties {
 			default_message_notifications: match field("default_message_notifications") {
 				None => Patch::Absent,
-				Some(serde_json::Value::Null) => Patch::Null,
+				Some(wire) if wire.get() == "null" => Patch::Null,
 				Some(wire) => {
-					serde_json::from_value::<u8>(wire.clone()).map_or(Patch::Absent, |level| {
+					serde_json::from_str::<u8>(wire.get()).map_or(Patch::Absent, |level| {
 						if level <= 1 {
 							Patch::Value(level)
 						} else {

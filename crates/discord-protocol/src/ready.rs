@@ -554,10 +554,10 @@ mod tests {
 
 	#[test]
 	fn flat_invalid_boost_updates_keep_stored_values() {
-		// GUILD_UPDATE (GuildPatchDto flattens GuildProperties): in-type but
-		// out-of-range flat values and malformed values map to Absent (keep),
-		// while explicit flat null still clears. Nested properties keep the
-		// clearing (Null) semantics via the GuildDto resolution below.
+		// GUILD_UPDATE (GuildPatchDto manual decode): in-type but out-of-range
+		// flat values and malformed values map to Absent (keep), while explicit
+		// flat null still clears. Nested properties keep the clearing (Null)
+		// semantics via the GuildDto resolution below.
 		for (payload, tier, count, bar) in [
 			(
 				br#"{"id":"1","premium_tier":9}"# as &[u8],
@@ -589,6 +589,17 @@ mod tests {
 			assert_eq!(patch.premium_subscription_count, count);
 			assert_eq!(patch.premium_progress_bar_enabled, bar);
 		}
+		// Overflowing literals degrade per-field: the patch (and a valid sibling
+		// name change) survives with the boost fields kept (Absent).
+		let patch = crate::decode::<crate::GuildPatchDto>(
+			br#"{"id":"1","name":"Renamed","premium_tier":1e400,"premium_subscription_count":1e400,"premium_progress_bar_enabled":1e400}"#,
+		)
+		.unwrap()
+		.into_model();
+		assert_eq!(patch.name, model::Patch::Value("Renamed".into()));
+		assert_eq!(patch.premium_tier, model::Patch::Absent);
+		assert_eq!(patch.premium_subscription_count, model::Patch::Absent);
+		assert_eq!(patch.premium_progress_bar_enabled, model::Patch::Absent);
 		// GUILD_CREATE resolution (GuildDto): flat out-of-range keeps (Absent),
 		// nested out-of-range / null clears (Null).
 		let flat: crate::GuildDto =
