@@ -2955,7 +2955,7 @@ impl Desktop {
 			cache_clears: Default::default(),
 			startup_save_due: None,
 			cache_error: false,
-			cache_status: "Loading local appearance…",
+			cache_status: "settings-storage-status-loading-appearance",
 			appearance: egui::ThemePreference::System,
 			appearance_changed: false,
 			transparency_available,
@@ -3083,7 +3083,7 @@ impl Desktop {
 			if cache.queue(self.state.generation, account, operation) {
 				self.cache_pending += 1;
 				if !self.cache_error {
-					self.cache_status = "Saving local changes…";
+					self.cache_status = "settings-storage-status-saving";
 				}
 				return true;
 			} else {
@@ -3190,7 +3190,12 @@ impl Desktop {
 			.unwrap_or_else(|| "none".into());
 		let _ = writeln!(report, "\n- **Log level:** {:?}", diagnostics::level());
 		let _ = writeln!(report, "- **Log file:** {log_file}");
-		let _ = writeln!(report, "- **Local cache:** {}", self.cache_status);
+		let cache_status = if self.cache_status.starts_with("settings-storage-status-") {
+			ui::i18n::Language::English.text(self.cache_status)
+		} else {
+			self.cache_status.to_owned()
+		};
+		let _ = writeln!(report, "- **Local cache:** {cache_status}");
 		let _ = writeln!(report, "- **Saved login:** {}", self.credential_status);
 		let _ = writeln!(
 			report,
@@ -3464,6 +3469,26 @@ impl Desktop {
 		}
 	}
 	fn sync_tray(&mut self, ctx: &egui::Context) {
+		use platform::tray::Text;
+		let language = self.messaging.language;
+		let translate = |text: Text<'_>| {
+			language.text(match text {
+				Text::Show => "tray-show",
+				#[cfg(target_os = "linux")]
+				Text::Minimize => "tray-minimize",
+				Text::Mute => "tray-mute",
+				Text::Deafen => "tray-deafen",
+				Text::Disconnect => "voice-call-controls-disconnect",
+				Text::Restart => "tray-restart",
+				Text::Quit => "app-menu-quit",
+				Text::Unread(count) => {
+					return language.text_with_count("tray-unread", Some(count as usize), &[]);
+				}
+				Text::InVoice(channel) => {
+					return language.text_with_args("tray-in-voice", &[("channel", channel)]);
+				}
+			})
+		};
 		let previous_status = self.messaging.tray_status;
 		self.tray_setting.observe(self.messaging.minimize_to_tray);
 		if self.tray_setting.dirty && !self.tray_setting.saving {
@@ -3488,17 +3513,27 @@ impl Desktop {
 			self.tray = None;
 		} else if self.tray.is_none() {
 			let wake = ctx.clone();
+			let initial_menu = platform::tray::Menu {
+				language: language.preference(),
+				..Default::default()
+			};
 			#[cfg(target_os = "linux")]
 			let tray = {
 				let _runtime = self.runtime.enter();
 				platform::tray::Tray::new(
 					move || wake.request_repaint(),
 					self.tray_window.restorer(),
+					&initial_menu,
+					translate,
 				)
 			};
 			#[cfg(not(target_os = "linux"))]
-			let tray =
-				platform::tray::Tray::new(self.window.clone(), move || wake.request_repaint());
+			let tray = platform::tray::Tray::new(
+				self.window.clone(),
+				move || wake.request_repaint(),
+				&initial_menu,
+				translate,
+			);
 			match tray {
 				Ok(tray) => self.tray = Some(tray),
 				Err(error) => self.tray_error = Some(error),
@@ -3535,7 +3570,8 @@ impl Desktop {
 			};
 			tray.set_voice_state(voice_state);
 			tray.set_light_background(self.system_theme.dark() == Some(false));
-			tray.set_menu(&platform::tray::Menu {
+			let menu = platform::tray::Menu {
+				language: language.preference(),
 				account: self
 					.state
 					.user
@@ -3553,7 +3589,8 @@ impl Desktop {
 				pings: self.notification_runtime.pings(),
 				muted,
 				deafened,
-			});
+			};
+			tray.set_menu(&menu, translate);
 		}
 		if self.tray_window.hidden && !self.background_available() {
 			self.tray_window.show(ctx);
@@ -3990,8 +4027,7 @@ impl Desktop {
 			return;
 		}
 		if !self.cache_error {
-			self.cache_status =
-				"Waiting to clear cached history; cached history temporarily disabled";
+			self.cache_status = "settings-storage-status-waiting-clear";
 		}
 		self.retry_history_clears();
 	}
@@ -5770,9 +5806,9 @@ impl Desktop {
 						&& !self.cache_error
 					{
 						if cache.history.allows(cache.history.epoch()) {
-							self.cache_status = "Cached history cleared; saved drafts preserved";
+							self.cache_status = "settings-storage-status-cleared";
 						} else {
-							self.cache_status = "Requested history cleanup completed; history cache remains disabled until restart after a storage failure";
+							self.cache_status = "settings-storage-status-cleared-disabled";
 						}
 					}
 					continue;
@@ -5828,7 +5864,7 @@ impl Desktop {
 					self.messaging.draft_restore_pending = false;
 					self.state.drafts.retain(|_, content| !content.is_empty());
 					if !self.cache_error {
-						self.cache_status = "Saved drafts restored; check the conversation before resending recovered text";
+						self.cache_status = "settings-storage-status-drafts-restored";
 					}
 				}
 				outcome @ cache::Outcome::Channel { .. } => {
@@ -5838,7 +5874,7 @@ impl Desktop {
 				}
 				cache::Outcome::Saved => {
 					if !self.cache_error {
-						self.cache_status = "Local changes saved";
+						self.cache_status = "settings-storage-status-saved";
 					}
 				}
 				cache::Outcome::Appearance(..)

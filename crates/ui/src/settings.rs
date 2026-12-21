@@ -862,7 +862,9 @@ impl MessagingUi {
 								account_row(
 									ui,
 									"settings-account-page-email-password-and-security",
-									"Managed in Discord",
+									&crate::i18n::translate(
+										"settings-account-page-managed-in-discord",
+									),
 								);
 							});
 						ui.add_space(12.0);
@@ -903,24 +905,24 @@ impl MessagingUi {
 					}
 				});
 			});
-		let label = if state.demo {
-			"Exit preview"
+		let label = crate::i18n::translate(if state.demo {
+			"exit-preview"
 		} else {
-			"Log out"
-		};
+			"log-out"
+		});
 		design::group(
 			ui,
 			&crate::i18n::translate("settings-account-page-session"),
 			|ui| {
 				if design::row(
 					ui,
-					label,
+					&label,
 					Some(if state.demo {
 						"settings-account-page-closes-the-offline-fixture-nothing-is-stored-for-the-preview"
 					} else {
 						"settings-account-page-removes-the-saved-login-and-clears-this-account-s-local"
 					}),
-					|ui| design::button(ui, label, design::ButtonKind::Danger),
+					|ui| design::button(ui, &label, design::ButtonKind::Danger),
 				)
 				.clicked()
 				{
