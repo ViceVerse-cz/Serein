@@ -742,7 +742,7 @@ impl MessagingUi {
 					};
 					response.context_menu(|ui| {
 						if let Item::Server(id) = item {
-							ui.set_width(232.0);
+							design::menu_ui(ui);
 							crate::extensions_ui::context_menu_items(
 								ui,
 								extensions::MenuTarget::Server {
@@ -773,7 +773,7 @@ impl MessagingUi {
 							ui.separator();
 						}
 						if let Item::Folder(id) = item {
-							ui.set_width(232.0);
+							design::menu_ui(ui);
 							let guilds = state
 								.guild_folders
 								.as_ref()

@@ -3,7 +3,9 @@
 //! The palette is resolved from egui's light/dark mode plus a process-wide [`Variant`]
 //! (the cool Serein neutrals, deep black, blue-grey, or a gradient recolour). Gradient
 //! variants paint a backdrop under translucent surfaces; see [`paint_backdrop`].
-use egui::{Color32, FontFamily, FontId, RichText, Stroke, epaint::FontColorTransferFunction};
+use egui::{
+	AtomExt, Color32, FontFamily, FontId, RichText, Stroke, epaint::FontColorTransferFunction,
+};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 /// Tooltip text that is only formatted while the tooltip is actually shown.
@@ -1183,6 +1185,207 @@ pub fn semibold(ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
 }
 pub fn medium(ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
 	RichText::new(text).font(FontId::new(size, medium_family(ui.ctx())))
+}
+
+/// Regular-weight interface text at `size`; the proportional face, never semibold.
+pub fn regular(_ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
+	RichText::new(text).font(FontId::new(size, FontFamily::Proportional))
+}
+
+/// Shared context-menu chrome (#1565): one width, one inner margin, one row
+/// height/text treatment everywhere, instead of per-menu constants.
+pub const MENU_WIDTH: f32 = 232.0;
+pub const MENU_INNER_MARGIN: i8 = 6;
+pub const MENU_ROW_HEIGHT: f32 = 32.0;
+pub const MENU_TEXT_SIZE: f32 = 14.0;
+pub const MENU_SUBTEXT_SIZE: f32 = 12.0;
+
+/// Apply the shared menu spacing to a popup `Ui`.
+pub fn menu_ui(ui: &mut egui::Ui) {
+	ui.set_width(MENU_WIDTH);
+	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
+	ui.spacing_mut().item_spacing.y = 2.0;
+}
+
+/// The shared popup frame for context menus: chat fill, tight margin, 8px radius.
+pub fn menu_frame(ui: &egui::Ui) -> egui::Frame {
+	menu_frame_for(ui.ctx())
+}
+
+pub fn menu_frame_for(ctx: &egui::Context) -> egui::Frame {
+	let colors = palette_for(ctx);
+	egui::Frame::popup(&ctx.style_of(ctx.theme()))
+		.fill(colors.chat)
+		.inner_margin(MENU_INNER_MARGIN)
+		.corner_radius(8)
+}
+
+/// A regular-weight menu row label at the shared text size.
+pub fn menu_text(ui: &egui::Ui, label: &str, color: egui::Color32) -> egui::RichText {
+	regular(ui, label, MENU_TEXT_SIZE).color(color)
+}
+
+/// A two-line menu label: `title` at regular text size over a muted subtext
+/// (e.g. the active notification level under "Notification Settings").
+pub fn menu_two_line(
+	ui: &egui::Ui,
+	title: &str,
+	subtext: Option<&str>,
+	color: egui::Color32,
+) -> egui::Atom<'static> {
+	let colors = palette(ui);
+	let mut atoms: Vec<egui::Atom<'static>> =
+		vec![egui::Atom::from(menu_text(ui, title, color)).atom_align(egui::Align2::LEFT_CENTER)];
+	if let Some(sub) = subtext.filter(|s| !s.is_empty()) {
+		atoms.push(
+			egui::Atom::from(regular(ui, sub, MENU_SUBTEXT_SIZE).color(colors.muted))
+				.atom_align(egui::Align2::LEFT_CENTER),
+		);
+	}
+	egui::Atom::container(
+		egui::ContainerAtom::new(egui::Atoms::from(atoms))
+			.direction(egui::Direction::TopDown)
+			.gap(0.0)
+			.align2(egui::Align2::LEFT_TOP),
+	)
+	.atom_grow(true)
+}
+
+/// Renders the nested Discord-style "Apps" submenu (#1565): an outer "Apps"
+/// entry opening one entry per application, each opening its context
+/// commands. No search bar (deferred). `commands` is bounded by the catalog
+/// loader; grouping preserves first-seen order.
+pub fn apps_submenu(
+	ui: &mut egui::Ui,
+	label: &str,
+	commands: &[model::application_commands::Command],
+	on_pick: &mut dyn FnMut(&model::application_commands::Command),
+) {
+	if commands.is_empty() {
+		return;
+	}
+	let colors = palette(ui);
+	let mut apps: Vec<&str> = Vec::new();
+	for c in commands {
+		if !apps.contains(&c.application_name.as_str()) {
+			apps.push(&c.application_name);
+		}
+	}
+	let trigger = menu_finish(ui, egui::Button::new(menu_text(ui, label, colors.text)))
+		.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
+	egui::containers::menu::SubMenuButton::from_button(trigger)
+		.config(menu_config())
+		.ui(ui, |ui| {
+			menu_ui(ui);
+			for app in &apps {
+				let own: Vec<_> = commands
+					.iter()
+					.filter(|c| c.application_name == *app)
+					.collect();
+				let app_label = (*app).to_owned();
+				let button = menu_finish(
+					ui,
+					egui::Button::new(menu_text(ui, &app_label, colors.text)),
+				)
+				.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
+				egui::containers::menu::SubMenuButton::from_button(button)
+					.config(menu_config())
+					.ui(ui, |ui| {
+						menu_ui(ui);
+						for cmd in &own {
+							if ui
+								.add(menu_finish(
+									ui,
+									egui::Button::new(menu_two_line(
+										ui,
+										&cmd.name,
+										None,
+										colors.text,
+									)),
+								))
+								.clicked()
+							{
+								on_pick(cmd);
+								ui.close();
+							}
+						}
+					});
+			}
+		});
+}
+
+/// A standard menu button: `label` at regular weight, shared row chrome.
+/// Use in place of `egui::Button::new(translate(...))` / `ui.button(...)`
+/// inside context menus so every row matches (#1565).
+pub fn menu_btn(ui: &egui::Ui, label: &str) -> egui::Button<'static> {
+	menu_finish(
+		ui,
+		egui::Button::new(()).left_text(menu_two_line(ui, label, None, palette(ui).text)),
+	)
+}
+
+/// A two-line menu button: `label` at regular weight with a muted subtext.
+pub fn menu_btn_titled(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> egui::Button<'static> {
+	menu_finish(
+		ui,
+		egui::Button::new(()).left_text(menu_two_line(ui, label, subtext, palette(ui).text)),
+	)
+}
+
+/// A menu button from pre-built rich text (danger rows, pre-colored labels).
+pub fn menu_btn_rich(ui: &egui::Ui, text: egui::RichText) -> egui::Button<'static> {
+	menu_finish(ui, egui::Button::new(text))
+}
+
+/// A standard submenu trigger with the shared chrome and a trailing arrow.
+pub fn submenu_button(
+	ui: &egui::Ui,
+	label: &str,
+	subtext: Option<&str>,
+) -> egui::containers::menu::SubMenuButton<'static> {
+	let button = menu_finish(
+		ui,
+		egui::Button::new(()).left_text(menu_two_line(ui, label, subtext, palette(ui).text)),
+	)
+	.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
+	egui::containers::menu::SubMenuButton::from_button(button).config(menu_config())
+}
+
+/// A radio menu row for notification-level submenus: regular text with a
+/// trailing radio indicator when `selected`.
+pub fn radio_menu_row(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
+	let colors = palette(ui);
+	let mut button = menu_btn(ui, label);
+	if selected {
+		button = button.right_text(egui::Atom::paint(
+			egui::vec2(14.0, 14.0),
+			move |ui, args| {
+				let c = args.rect.center();
+				ui.painter().circle_filled(c, 7.0, colors.accent);
+			},
+		));
+	}
+	ui.add(button)
+}
+
+/// The `MenuConfig` matching [`menu_frame`] so submenus size like their
+/// parent (#1565): egui's menu style plus the shared 6px menu margin.
+pub fn menu_config() -> egui::containers::menu::MenuConfig {
+	let mut config = egui::containers::menu::MenuConfig::default();
+	config.style = egui::style::StyleModifier::from(move |style: &mut egui::Style| {
+		egui::containers::menu::menu_style(style);
+		style.spacing.menu_margin = egui::Margin::same(MENU_INNER_MARGIN);
+	});
+	config
+}
+
+/// Finish a menu button with the shared chrome: frameless, full width,
+/// shared row height and corner radius.
+pub fn menu_finish<'a>(ui: &egui::Ui, button: egui::Button<'a>) -> egui::Button<'a> {
+	button
+		.min_size(egui::vec2(ui.available_width(), MENU_ROW_HEIGHT))
+		.frame_when_inactive(false)
+		.corner_radius(4)
 }
 /// Stroke weight of interface text. egui has no synthetic bold, so each is its own face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

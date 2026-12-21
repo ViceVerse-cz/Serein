@@ -1727,7 +1727,7 @@ impl SearchUi {
 			readable && crate::select::has_selection_in(&response.ctx, response.rect),
 		);
 		popup.show(|ui| {
-			ui.set_min_width(160.0);
+			design::menu_ui(ui);
 			let actions = if readable {
 				self.extension_actions.clone()
 			} else {
@@ -1741,7 +1741,10 @@ impl SearchUi {
 			));
 			if copy_selection
 				&& ui
-					.button(crate::i18n::translate("timeline-message-actions-copy"))
+					.add(design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-copy"),
+					))
 					.clicked()
 			{
 				crate::select::request_copy(ui.ctx());
@@ -1749,7 +1752,10 @@ impl SearchUi {
 			}
 			if readable
 				&& ui
-					.button(crate::i18n::translate("message-menu-copy"))
+					.add(design::menu_btn(
+						ui,
+						&crate::i18n::translate("message-menu-copy"),
+					))
 					.clicked()
 			{
 				ui.ctx().copy_text(text.clone());
@@ -1770,8 +1776,9 @@ impl SearchUi {
 				.channel(hit.channel)
 				.and_then(|channel| crate::markdown::discord_url(channel, Some(hit.id)))
 				&& ui
-					.button(crate::i18n::translate(
-						"timeline-message-actions-copy-message-link",
+					.add(design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-copy-message-link"),
 					))
 					.clicked()
 			{
@@ -1779,8 +1786,9 @@ impl SearchUi {
 				ui.close();
 			}
 			if ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-copy-message-id",
+				.add(design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-copy-message-id"),
 				))
 				.clicked()
 			{

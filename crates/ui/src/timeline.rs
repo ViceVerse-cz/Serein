@@ -2194,10 +2194,13 @@ enum DeletedLocalAction {
 
 fn deleted_message_actions(popup: egui::Popup<'_>, action: &mut Option<DeletedLocalAction>) {
 	popup.show(|ui| {
-		ui.set_min_width(160.0);
+		crate::design::menu_ui(ui);
 		if ui
-			.button(crate::i18n::translate(
-				"timeline-deleted-message-actions-toggle-deleted-highlight",
+			.add(crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate(
+					"timeline-deleted-message-actions-toggle-deleted-highlight",
+				),
 			))
 			.clicked()
 		{
@@ -2205,8 +2208,9 @@ fn deleted_message_actions(popup: egui::Popup<'_>, action: &mut Option<DeletedLo
 			ui.close();
 		}
 		if ui
-			.button(crate::i18n::translate(
-				"timeline-deleted-message-actions-remove-message",
+			.add(crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate("timeline-deleted-message-actions-remove-message"),
 			))
 			.clicked()
 		{
@@ -2271,7 +2275,7 @@ fn message_actions(
 		crate::select::has_selection(popup.ctx()),
 	);
 	popup.show(|ui| {
-		ui.set_min_width(160.0);
+		crate::design::menu_ui(ui);
 		let target = crate::extensions_ui::MessageTarget {
 			channel: message.channel,
 			message: message.id,
@@ -2285,14 +2289,20 @@ fn message_actions(
 		));
 		if copy_selection
 			&& ui
-				.button(crate::i18n::translate("timeline-message-actions-copy"))
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-copy"),
+				))
 				.clicked()
 		{
 			crate::select::request_copy(ui.ctx());
 			ui.close();
 		}
 		if ui
-			.button(crate::i18n::translate("message-menu-copy"))
+			.add(crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate("message-menu-copy"),
+			))
 			.clicked()
 		{
 			ui.ctx()
@@ -2307,8 +2317,9 @@ fn message_actions(
 		));
 		if let Some(link) = link
 			&& ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-copy-message-link",
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-copy-message-link"),
 				))
 				.clicked()
 		{
@@ -2316,8 +2327,9 @@ fn message_actions(
 			ui.close();
 		}
 		if ui
-			.button(crate::i18n::translate(
-				"timeline-message-actions-copy-message-id",
+			.add(crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate("timeline-message-actions-copy-message-id"),
 			))
 			.clicked()
 		{
@@ -2327,7 +2339,10 @@ fn message_actions(
 		if ui
 			.add_enabled(
 				can_reply,
-				egui::Button::new(crate::i18n::translate("timeline-message-actions-reply")),
+				crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-reply"),
+				),
 			)
 			.clicked()
 		{
@@ -2337,7 +2352,10 @@ fn message_actions(
 		if ui
 			.add_enabled(
 				forward.0,
-				egui::Button::new(crate::i18n::translate("timeline-message-actions-forward")),
+				crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-forward"),
+				),
 			)
 			.clicked()
 		{
@@ -2346,8 +2364,9 @@ fn message_actions(
 		}
 		if can_thread
 			&& ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-create-thread",
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-create-thread"),
 				))
 				.clicked()
 		{
@@ -2356,8 +2375,9 @@ fn message_actions(
 		}
 		if let Some((emoji, view)) = view_reactions
 			&& ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-view-reactions",
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-view-reactions"),
 				))
 				.clicked()
 		{
@@ -2367,9 +2387,10 @@ fn message_actions(
 		if ui
 			.add_enabled(
 				mark_read.is_some(),
-				egui::Button::new(crate::i18n::translate(
-					"timeline-message-actions-mark-read-through-here",
-				)),
+				crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-mark-read-through-here"),
+				),
 			)
 			.clicked()
 		{
@@ -2381,9 +2402,10 @@ fn message_actions(
 		if ui
 			.add_enabled(
 				mark_unread.is_some(),
-				egui::Button::new(crate::i18n::translate(
-					"timeline-message-actions-mark-unread",
-				)),
+				crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-mark-unread"),
+				),
 			)
 			.clicked()
 		{
@@ -2395,11 +2417,14 @@ fn message_actions(
 		if ui
 			.add_enabled(
 				can_pin,
-				egui::Button::new(crate::i18n::translate_if_key(if pinned {
-					"timeline-message-actions-unpin-message"
-				} else {
-					"timeline-message-actions-pin-message"
-				})),
+				crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate_if_key(if pinned {
+						"timeline-message-actions-unpin-message"
+					} else {
+						"timeline-message-actions-pin-message"
+					}),
+				),
 			)
 			.clicked()
 		{
@@ -2413,9 +2438,10 @@ fn message_actions(
 			&& ui
 				.add_enabled(
 					can_edit,
-					egui::Button::new(crate::i18n::translate(
-						"timeline-message-actions-edit-message",
-					)),
+					crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-edit-message"),
+					),
 				)
 				.clicked()
 		{
@@ -2428,9 +2454,10 @@ fn message_actions(
 			&& !message.embeds.is_empty()
 			&& !message.embeds_suppressed
 			&& ui
-				.add(egui::Button::new(crate::i18n::translate(
-					"timeline-message-actions-remove-all-embeds",
-				)))
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-remove-all-embeds"),
+				))
 				.clicked()
 		{
 			if ui.input(|i| i.modifiers.shift) {
@@ -2444,9 +2471,15 @@ fn message_actions(
 			&& ui
 				.add_enabled(
 					can_delete,
-					egui::Button::new(crate::i18n::translate(
-						"timeline-message-actions-delete-message",
-					)),
+					crate::design::menu_btn_rich(
+						ui,
+						crate::design::regular(
+							ui,
+							crate::i18n::translate("timeline-message-actions-delete-message"),
+							crate::design::MENU_TEXT_SIZE,
+						)
+						.color(crate::design::palette(ui).danger),
+					),
 				)
 				.clicked()
 		{
@@ -2460,8 +2493,9 @@ fn message_actions(
 					"slash-commands-list-loading-application-commands",
 				));
 			} else if ui
-				.button(crate::i18n::translate(
-					"slash-commands-footer-refresh-application-commands",
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("slash-commands-footer-refresh-application-commands"),
 				))
 				.clicked()
 			{
@@ -2476,21 +2510,16 @@ fn message_actions(
 		}
 		if !context_commands.is_empty() {
 			ui.separator();
-			ui.label(crate::i18n::translate("timeline-message-actions-apps"));
-			for command in &context_commands {
-				if ui
-					.add_enabled(
-						true,
-						egui::Button::new(format!(
-							"{} · {}",
-							command.application_name, command.name
-						)),
-					)
-					.clicked()
-				{
-					*context_request = Some((message.channel, command.id, message.id));
-					ui.close();
-				}
+			let mut picked: Option<model::Id> = None;
+			crate::design::apps_submenu(
+				ui,
+				&crate::i18n::translate("timeline-message-actions-apps"),
+				&context_commands,
+				&mut |cmd| picked = Some(cmd.id),
+			);
+			if let Some(command_id) = picked {
+				*context_request = Some((message.channel, command_id, message.id));
+				ui.close();
 			}
 		}
 		if extension_actions

@@ -4241,6 +4241,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıkl
 # Context: contents
 user-menu-contents-add-friend-nickname = Arkadaş Takma Adını Ekle
 # Context: contents
+user-menu-contents-add-note-subtext = Yalnızca sana görünür
 user-menu-contents-add-note = Not Ekle
 # Context: contents
 user-menu-contents-block = Engellemek
@@ -4651,6 +4652,7 @@ server-notifications-default-unknown = Sunucu varsayılanı kullanılamıyor
 server-notifications-all = Tüm mesajlar
 server-notifications-mentions = Yalnızca bahsetmeler
 server-notifications-nothing = Hiçbiri
+server-notifications-muted = Sessize alındı
 server-notifications-mute = Sunucuyu sessize al
 server-notifications-everyone = @everyone ve @here bildirimlerini engelle
 server-notifications-roles = Rol bahsetmelerini engelle

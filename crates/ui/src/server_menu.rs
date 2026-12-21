@@ -51,10 +51,22 @@ impl ServerMenu {
 		self.notifications = crate::server_notifications::Editor::default();
 	}
 	pub fn notifications_item(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) -> bool {
-		if menu_row(
+		let settings = state.server_notification_settings(guild);
+		let subtext = match settings.muted {
+			Some(true) => Some(crate::i18n::translate("server-notifications-muted")),
+			Some(false) | None => match settings.level {
+				Some(0) => Some(crate::i18n::translate("server-notifications-all")),
+				Some(1) => Some(crate::i18n::translate("server-notifications-mentions")),
+				Some(2) => Some(crate::i18n::translate("server-notifications-nothing")),
+				Some(3) => Some(crate::i18n::translate("server-notifications-default")),
+				_ => None,
+			},
+		};
+		if menu_row_sub(
 			ui,
 			icons::Icon::Bell,
 			"server-notifications-title",
+			subtext.as_deref(),
 			design::palette(ui).text,
 		)
 		.clicked()
@@ -375,14 +387,9 @@ impl ServerMenu {
 				)
 			});
 			egui::Popup::menu(&button)
-				.frame(
-					egui::Frame::popup(ui.style())
-						.fill(colors.chat)
-						.inner_margin(8)
-						.corner_radius(8),
-				)
+				.frame(design::menu_frame(ui))
 				.show(|ui| {
-					ui.set_width(232.0);
+					design::menu_ui(ui);
 					let available = !state.server_action_pending()
 						&& !state.server_invite_pending()
 						&& (state.demo || state.gateway_connected);
@@ -614,15 +621,25 @@ fn menu_row(
 	label: &str,
 	color: egui::Color32,
 ) -> egui::Response {
+	menu_row_sub(ui, icon, label, None, color)
+}
+
+/// A server-menu row with an optional muted subtext under the title
+/// (e.g. the active notification level under "Notification Settings").
+fn menu_row_sub(
+	ui: &mut egui::Ui,
+	icon: icons::Icon,
+	label: &str,
+	subtext: Option<&str>,
+	color: egui::Color32,
+) -> egui::Response {
 	let label = crate::i18n::translate_if_key(label);
 	ui.scope(|ui| {
 		ui.spacing_mut().button_padding = egui::vec2(36.0, 8.0);
+		let atoms = design::menu_two_line(ui, &label, subtext, color);
 		let response = ui.add_sized(
-			[ui.available_width(), 36.0],
-			egui::Button::new(())
-				.left_text(design::medium(ui, label, 14.0).color(color))
-				.frame_when_inactive(false)
-				.corner_radius(4),
+			[ui.available_width(), design::MENU_ROW_HEIGHT],
+			design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
 		);
 		icons::paint(
 			ui.painter(),

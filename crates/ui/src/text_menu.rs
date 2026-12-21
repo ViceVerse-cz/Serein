@@ -239,6 +239,7 @@ pub(crate) fn show(
 		None => menu,
 	};
 	menu.show(|ui| {
+		crate::design::menu_ui(ui);
 		let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
 		let selected = state
 			.cursor
@@ -283,12 +284,19 @@ pub(crate) fn show(
 		}
 		// The glyph follows the row's text colour, so it dims when disabled.
 		let mut item = |ui: &mut egui::Ui, icon: Icon, key: &str, enabled: bool| {
-			let button = egui::Button::new((
-				egui::Atom::paint(egui::Vec2::splat(16.0), move |ui, args| {
-					icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
-				}),
-				crate::i18n::translate(key),
-			));
+			let button = crate::design::menu_finish(
+				ui,
+				egui::Button::new((
+					egui::Atom::paint(egui::Vec2::splat(16.0), move |ui, args| {
+						icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
+					}),
+					crate::design::menu_text(
+						ui,
+						&crate::i18n::translate(key),
+						crate::design::palette(ui).text,
+					),
+				)),
+			);
 			let response = ui.add_enabled(enabled, button);
 			focus_first(&response, enabled, &mut keyboard);
 			response.clicked()

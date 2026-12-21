@@ -343,7 +343,7 @@ impl MessagingUi {
 		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
 		let response = response.on_hover_text(&label);
 		response.context_menu(|ui| {
-			ui.set_width(232.0);
+			design::menu_ui(ui);
 			self.server_menu.all_read_item(ui, state);
 		});
 		if response.clicked() {
@@ -431,7 +431,7 @@ impl MessagingUi {
 				});
 				design::rail_name(&response, &label);
 				response.context_menu(|ui| {
-					ui.set_width(232.0);
+					design::menu_ui(ui);
 					self.server_menu.all_read_item(ui, state);
 				});
 				if response.clicked() {

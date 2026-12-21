@@ -4306,6 +4306,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = Kiểm tra 
 # Context: contents
 user-menu-contents-add-friend-nickname = Thêm biệt danh bạn bè
 # Context: contents
+user-menu-contents-add-note-subtext = Chỉ hiển thị với bạn
 user-menu-contents-add-note = Thêm ghi chú
 # Context: contents
 user-menu-contents-block = Chặn
@@ -4717,6 +4718,7 @@ server-notifications-default-unknown = Máy chủ mặc định không khả d�
 server-notifications-all = Tất cả tin nhắn
 server-notifications-mentions = Chỉ đề cập
 server-notifications-nothing = không có gì
+server-notifications-muted = Đã tắt tiếng
 server-notifications-mute = Tắt tiếng máy chủ
 server-notifications-everyone = Ngăn chặn @everyone và @here
 server-notifications-roles = Ngăn chặn đề cập đến vai trò

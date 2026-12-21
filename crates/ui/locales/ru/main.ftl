@@ -4279,6 +4279,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = Прове�
 # Context: contents
 user-menu-contents-add-friend-nickname = Добавить никнейм друга
 # Context: contents
+user-menu-contents-add-note-subtext = Видно только вам
 user-menu-contents-add-note = Добавить заметку
 # Context: contents
 user-menu-contents-block = Заблокировать
@@ -4690,6 +4691,7 @@ server-notifications-default-unknown = Настройка сервера по у
 server-notifications-all = Все сообщения
 server-notifications-mentions = Только упоминания
 server-notifications-nothing = Ничего
+server-notifications-muted = Заглушено
 server-notifications-mute = Заглушить сервер
 server-notifications-everyone = Отключить @everyone и @here
 server-notifications-roles = Отключить упоминания ролей

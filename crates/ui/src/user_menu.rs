@@ -224,8 +224,7 @@ pub(super) fn contents(
 	view: Option<ShortcutView<'_>>,
 ) {
 	let colors = crate::design::palette(ui);
-	ui.set_min_width(200.0);
-	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
+	crate::design::menu_ui(ui);
 	let mut targets = Vec::new();
 	if !user.webhook {
 		let channel = place.channel(state).and_then(|id| state.channel(id));
@@ -245,7 +244,10 @@ pub(super) fn contents(
 		crate::extensions_ui::context_menu_targets(ui, &targets);
 	}
 	if ui
-		.button(crate::i18n::translate("user-menu-contents-profile"))
+		.add(crate::design::menu_btn(
+			ui,
+			&crate::i18n::translate("user-menu-contents-profile"),
+		))
 		.clicked()
 	{
 		profile.command_open(user.clone());
@@ -253,7 +255,10 @@ pub(super) fn contents(
 	}
 	if !user.webhook
 		&& ui
-			.button(crate::i18n::translate("profiles-view-full-profile"))
+			.add(crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate("profiles-view-full-profile"),
+			))
 			.clicked()
 	{
 		profile.open_full(user.clone());
@@ -266,7 +271,10 @@ pub(super) fn contents(
 				.is_some_and(|channel| channel.supports_text())
 		})
 		&& ui
-			.button(crate::i18n::translate("user-menu-contents-mention"))
+			.add(crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate("user-menu-contents-mention"),
+			))
 			.clicked()
 	{
 		*action = Some(Action::Mention(user.clone()));
@@ -309,25 +317,25 @@ pub(super) fn contents(
 			}
 		} else {
 			ui.separator();
-			ui.label(crate::i18n::translate("user-menu-contents-apps"));
-			for command in apps {
-				if ui
-					.add_enabled(
-						!state.interactions.busy() && state.interactions.modal.is_none(),
-						egui::Button::new(format!(
-							"{} · {}",
-							command.application_name, command.name
-						)),
-					)
-					.clicked()
-				{
-					*action = Some(Action::ContextCommand {
-						channel,
-						command: command.id,
-						target: user.id,
-					});
-					ui.close();
-				}
+			let owned: Vec<model::application_commands::Command> =
+				apps.into_iter().cloned().collect();
+			let mut picked: Option<model::Id> = None;
+			crate::design::apps_submenu(
+				ui,
+				&crate::i18n::translate("user-menu-contents-apps"),
+				&owned,
+				&mut |cmd| picked = Some(cmd.id),
+			);
+			if let Some(command_id) = picked
+				&& !state.interactions.busy()
+				&& state.interactions.modal.is_none()
+			{
+				*action = Some(Action::ContextCommand {
+					channel,
+					command: command_id,
+					target: user.id,
+				});
+				ui.close();
 			}
 		}
 	}
@@ -362,7 +370,7 @@ pub(super) fn contents(
 	if ui
 		.add_enabled(
 			state.can_open_user_dm(user),
-			egui::Button::new(crate::i18n::translate("friends-message")),
+			crate::design::menu_btn(ui, &crate::i18n::translate("friends-message")),
 		)
 		.clicked()
 	{
@@ -381,7 +389,10 @@ pub(super) fn contents(
 					.as_ref()
 					.is_none_or(|call| dm.is_none_or(|channel| call.channel != channel.id))
 				&& dm.is_none_or(|channel| state.can_call(channel.id)),
-			egui::Button::new(crate::i18n::translate("user-menu-contents-start-a-call")),
+			crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate("user-menu-contents-start-a-call"),
+			),
 		)
 		.clicked()
 	{
@@ -413,7 +424,7 @@ pub(super) fn contents(
 					&& state.friends_known()
 					&& state.friend_requests_known()
 					&& friend_action.is_some(),
-				egui::Button::new(crate::i18n::translate(label)),
+				crate::design::menu_btn(ui, &crate::i18n::translate(label)),
 			)
 			.clicked()
 		{
@@ -425,7 +436,13 @@ pub(super) fn contents(
 	if ui
 		.add_enabled(
 			enabled,
-			egui::Button::new(crate::i18n::translate("user-menu-contents-add-note")),
+			crate::design::menu_btn_titled(
+				ui,
+				&crate::i18n::translate("user-menu-contents-add-note"),
+				Some(&crate::i18n::translate(
+					"user-menu-contents-add-note-subtext",
+				)),
+			),
 		)
 		.clicked()
 	{
@@ -435,13 +452,16 @@ pub(super) fn contents(
 	if ui
 		.add_enabled(
 			enabled && state.friends().any(|friend| friend.id == user.id),
-			egui::Button::new(crate::i18n::translate_if_key(
-				&(if state.friend_nickname(user.id).is_some() {
-					crate::i18n::translate("user-menu-contents-edit-friend-nickname")
-				} else {
-					crate::i18n::translate("user-menu-contents-add-friend-nickname")
-				}),
-			)),
+			crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate_if_key(
+					&(if state.friend_nickname(user.id).is_some() {
+						crate::i18n::translate("user-menu-contents-edit-friend-nickname")
+					} else {
+						crate::i18n::translate("user-menu-contents-add-friend-nickname")
+					}),
+				),
+			),
 		)
 		.on_disabled_hover_text(crate::i18n::translate(
 			"user-menu-contents-private-nicknames-are-available-for-confirmed-friends",
@@ -458,13 +478,16 @@ pub(super) fn contents(
 			if ui
 				.add_enabled(
 					view.available(),
-					egui::Button::new(crate::i18n::translate_if_key(
-						&(if pinned {
-							crate::i18n::translate("user-menu-contents-unpin-dm")
-						} else {
-							crate::i18n::translate("user-menu-contents-pin-dm")
-						}),
-					)),
+					crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate_if_key(
+							&(if pinned {
+								crate::i18n::translate("user-menu-contents-unpin-dm")
+							} else {
+								crate::i18n::translate("user-menu-contents-pin-dm")
+							}),
+						),
+					),
 				)
 				.on_hover_text(crate::i18n::translate(
 					"user-menu-contents-pinned-direct-messages-are-saved-on-this-device",
@@ -479,13 +502,16 @@ pub(super) fn contents(
 		if ui
 			.add_enabled(
 				enabled,
-				egui::Button::new(crate::i18n::translate_if_key(
-					&(if muted {
-						crate::i18n::translate("user-menu-contents-unmute-conversation")
-					} else {
-						crate::i18n::translate("user-menu-contents-mute-conversation")
-					}),
-				)),
+				crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate_if_key(
+						&(if muted {
+							crate::i18n::translate("user-menu-contents-unmute-conversation")
+						} else {
+							crate::i18n::translate("user-menu-contents-mute-conversation")
+						}),
+					),
+				),
 			)
 			.on_hover_text(crate::i18n::translate(
 				"user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it",
@@ -501,7 +527,7 @@ pub(super) fn contents(
 		if ui
 			.add_enabled(
 				enabled,
-				egui::Button::new(crate::i18n::translate("user-menu-contents-close-dm")),
+				crate::design::menu_btn(ui, &crate::i18n::translate("user-menu-contents-close-dm")),
 			)
 			.on_hover_text(crate::i18n::translate(
 				"user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept",
@@ -514,9 +540,10 @@ pub(super) fn contents(
 	} else {
 		ui.add_enabled(
 			false,
-			egui::Button::new(crate::i18n::translate(
-				"user-menu-contents-mute-conversation",
-			)),
+			crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate("user-menu-contents-mute-conversation"),
+			),
 		)
 		.on_disabled_hover_text(crate::i18n::translate(
 			"user-menu-contents-no-open-direct-message-with-this-user",
@@ -526,7 +553,10 @@ pub(super) fn contents(
 		&& ui
 			.add_enabled(
 				enabled,
-				egui::Button::new(crate::i18n::translate("profiles-more-menu-remove-friend")),
+				crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("profiles-more-menu-remove-friend"),
+				),
 			)
 			.clicked()
 	{
@@ -542,12 +572,17 @@ pub(super) fn contents(
 	if ui
 		.add_enabled(
 			enabled,
-			egui::Button::new(
-				egui::RichText::new(crate::i18n::translate_if_key(if blocked {
-					"user-menu-contents-unblock"
-				} else {
-					"user-menu-contents-block"
-				}))
+			crate::design::menu_btn_rich(
+				ui,
+				crate::design::regular(
+					ui,
+					crate::i18n::translate_if_key(if blocked {
+						"user-menu-contents-unblock"
+					} else {
+						"user-menu-contents-block"
+					}),
+					crate::design::MENU_TEXT_SIZE,
+				)
 				.color(colors.danger),
 			),
 		)
@@ -573,10 +608,13 @@ pub(super) fn contents(
 		&& ui
 			.add_enabled(
 				enabled && !state.group_action_pending(),
-				egui::Button::new(
-					egui::RichText::new(crate::i18n::translate(
-						"user-menu-contents-remove-from-group",
-					))
+				crate::design::menu_btn_rich(
+					ui,
+					crate::design::regular(
+						ui,
+						crate::i18n::translate("user-menu-contents-remove-from-group"),
+						crate::design::MENU_TEXT_SIZE,
+					)
 					.color(colors.danger),
 				),
 			)
@@ -671,12 +709,22 @@ fn roles_menu(
 		return;
 	}
 	// Stays open while roles are toggled so several can be assigned in one go.
-	egui::containers::menu::SubMenuButton::new(crate::i18n::translate("user-menu-contents-roles"))
+	let trigger = crate::design::menu_finish(
+		ui,
+		egui::Button::new(crate::design::menu_text(
+			ui,
+			&crate::i18n::translate("user-menu-contents-roles"),
+			crate::design::palette(ui).text,
+		)),
+	)
+	.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
+	egui::containers::menu::SubMenuButton::from_button(trigger)
 		.config(
-			egui::containers::menu::MenuConfig::find(ui)
+			crate::design::menu_config()
 				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
 		)
 		.ui(ui, |ui| {
+			crate::design::menu_ui(ui);
 			if let Some(picked) = role_checkboxes(ui, state, guild, user) {
 				*action = Some(picked);
 			}
@@ -698,7 +746,7 @@ pub(crate) fn role_checkboxes(
 				&& state.auth == client_core::auth::AuthState::Authenticated));
 	let text = crate::design::palette(ui).text;
 	let mut picked = None;
-	ui.set_min_width(180.0);
+	crate::design::menu_ui(ui);
 	let background = ui.visuals().window_fill;
 	egui::ScrollArea::vertical()
 		.max_height(320.0)

@@ -52,18 +52,13 @@ impl PostMenu {
 		let id = response.id.with(("post-menu", state.generation));
 		let colors = design::palette_for(&response.ctx);
 		let shown = user_menu::popup(response, id)
-			.frame(
-				egui::Frame::popup(&response.ctx.style_of(response.ctx.theme()))
-					.fill(colors.chat)
-					.inner_margin(8)
-					.corner_radius(8),
-			)
+			.frame(design::menu_frame_for(&response.ctx))
 			.show(|ui| {
 				if self.opened != Some(id) {
 					self.opened = Some(id);
 					self.load = Some(post.id);
 				}
-				ui.set_width(232.0);
+				design::menu_ui(ui);
 				// Forum posts and text-channel threads share this menu; only the noun differs.
 				let noun = noun(state, post.id);
 				let available =
@@ -219,9 +214,8 @@ impl PostMenu {
 						"post-menu-context-mute-post",
 						"post-menu-context-mute-thread",
 					);
-					ui.menu_button(mute, |ui| {
-						// `row` fills the available width, and a submenu has no width limit.
-						ui.set_width(232.0);
+					design::submenu_button(ui, &mute, None).ui(ui, |ui| {
+						design::menu_ui(ui);
 						for (label, mute) in [
 							(
 								"channel-menu-report-capacity-for-15-minutes",
@@ -244,27 +238,38 @@ impl PostMenu {
 							}
 						}
 					});
-					ui.menu_button(
-						crate::i18n::translate("post-menu-context-notification-settings"),
-						|ui| {
-							for (level, label) in [
-								(0, "channel-menu-report-capacity-all-messages"),
-								(1, "channel-menu-report-capacity-only-mentions"),
-								(2, "channel-menu-report-capacity-nothing"),
-								(3, "profile-edit-form-use-default"),
-							] {
-								if ui
-									.selectable_label(
-										details.is_some_and(|d| d.level == level),
-										crate::i18n::translate_if_key(label),
-									)
-									.clicked()
-								{
-									intent = Some(Intent::Write(Action::PostNotifications(level)));
-								}
+					let level_label = details.map(|d| {
+						crate::i18n::translate_if_key(match d.level {
+							0 => "channel-menu-report-capacity-all-messages",
+							1 => "channel-menu-report-capacity-only-mentions",
+							2 => "channel-menu-report-capacity-nothing",
+							_ => "profile-edit-form-use-default",
+						})
+					});
+					design::submenu_button(
+						ui,
+						&crate::i18n::translate("post-menu-context-notification-settings"),
+						level_label.as_deref(),
+					)
+					.ui(ui, |ui| {
+						design::menu_ui(ui);
+						for (level, label) in [
+							(0, "channel-menu-report-capacity-all-messages"),
+							(1, "channel-menu-report-capacity-only-mentions"),
+							(2, "channel-menu-report-capacity-nothing"),
+							(3, "profile-edit-form-use-default"),
+						] {
+							if design::radio_menu_row(
+								ui,
+								details.is_some_and(|d| d.level == level),
+								&crate::i18n::translate_if_key(label),
+							)
+							.clicked()
+							{
+								intent = Some(Intent::Write(Action::PostNotifications(level)));
 							}
-						},
-					);
+						}
+					});
 				})
 				.response
 				.on_disabled_hover_text(noun_action(
@@ -625,15 +630,14 @@ fn tags_menu(ui: &mut egui::Ui, state: &State, post: Id, available: bool) -> Opt
 	let applied: &[Id] = channel.tags.as_deref().map_or(&[], |tags| &tags.applied);
 	let mut picked = None;
 	// Stays open while tags are toggled, like the member roles menu.
-	egui::containers::menu::SubMenuButton::new(crate::i18n::translate(
-		"post-menu-context-edit-tags",
-	))
-	.config(
-		egui::containers::menu::MenuConfig::find(ui)
-			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+	design::submenu_button(
+		ui,
+		&crate::i18n::translate("post-menu-context-edit-tags"),
+		None,
 	)
+	.config(design::menu_config().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
 	.ui(ui, |ui| {
-		ui.set_min_width(180.0);
+		design::menu_ui(ui);
 		egui::ScrollArea::vertical()
 			.max_height(320.0)
 			.show(ui, |ui| {

@@ -2914,9 +2914,10 @@ impl MessagingUi {
 				egui::Popup::context_menu(&response)
 					.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 					.show(|ui| {
+						design::menu_ui(ui);
 						self.stream_audio_controls(ui);
 						ui.separator();
-						if ui.button("Stop watching").clicked() {
+						if ui.add(design::menu_btn(ui, "Stop watching")).clicked() {
 							self.watch_request = Some(WatchRequest::Stop(*streamer));
 							ui.close();
 						}

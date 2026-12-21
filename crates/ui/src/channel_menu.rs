@@ -121,20 +121,13 @@ impl ChannelMenu {
 			self.generation = state.generation;
 			return;
 		}
-		let colors = design::palette_for(&response.ctx);
 		user_menu::popup(
 			response,
 			response.id.with(("channel-menu", state.generation)),
 		)
-		.frame(
-			egui::Frame::popup(&response.ctx.style_of(response.ctx.theme()))
-				.fill(colors.chat)
-				.inner_margin(8)
-				.corner_radius(8),
-		)
+		.frame(design::menu_frame_for(&response.ctx))
 		.show(|ui| {
-			ui.set_width(232.0);
-			ui.spacing_mut().button_padding = egui::vec2(12.0, 8.0);
+			design::menu_ui(ui);
 			let available = (state.demo || state.gateway_connected)
 				&& !state.channel_action_pending()
 				&& state.can_view(channel.id);
@@ -222,56 +215,75 @@ impl ChannelMenu {
 				{
 					intent = Some(Intent::Write(Action::Mute(Mute::Unmute)));
 				}
-				ui.menu_button(
-					crate::i18n::translate("channel-menu-context-mute-channel"),
-					|ui| {
-						// `row` fills the available width, and a submenu has no width limit.
-						ui.set_width(232.0);
-						for (label, seconds) in [
-							("channel-menu-report-capacity-for-15-minutes", 900),
-							("channel-menu-report-capacity-for-1-hour", 3600),
-							("channel-menu-report-capacity-for-3-hours", 10800),
-							("channel-menu-report-capacity-for-8-hours", 28800),
-							("channel-menu-report-capacity-for-24-hours", 86400),
-						] {
-							if row(ui, label, true, false).clicked() {
-								intent = Some(Intent::Write(Action::Mute(Mute::For(seconds))));
-							}
+				design::submenu_button(
+					ui,
+					&crate::i18n::translate("channel-menu-context-mute-channel"),
+					None,
+				)
+				.ui(ui, |ui| {
+					design::menu_ui(ui);
+					for (label, seconds) in [
+						("channel-menu-report-capacity-for-15-minutes", 900),
+						("channel-menu-report-capacity-for-1-hour", 3600),
+						("channel-menu-report-capacity-for-3-hours", 10800),
+						("channel-menu-report-capacity-for-8-hours", 28800),
+						("channel-menu-report-capacity-for-24-hours", 86400),
+					] {
+						if row(ui, label, true, false).clicked() {
+							intent = Some(Intent::Write(Action::Mute(Mute::For(seconds))));
 						}
-						if row(
+					}
+					if row(
+						ui,
+						"channel-menu-context-until-i-turn-it-back-on",
+						true,
+						false,
+					)
+					.clicked()
+					{
+						intent = Some(Intent::Write(Action::Mute(Mute::Forever)));
+					}
+				});
+				let level = state.channel_notification_level(channel.id);
+				let level_label = match level {
+					Some(0) => Some(crate::i18n::translate(
+						"channel-menu-report-capacity-all-messages",
+					)),
+					Some(1) => Some(crate::i18n::translate(
+						"channel-menu-report-capacity-only-mentions",
+					)),
+					Some(2) => Some(crate::i18n::translate(
+						"channel-menu-report-capacity-nothing",
+					)),
+					Some(3) => Some(crate::i18n::translate(
+						"channel-menu-report-capacity-use-server-default",
+					)),
+					_ => None,
+				};
+				design::submenu_button(
+					ui,
+					&crate::i18n::translate("channel-menu-context-notification-settings"),
+					level_label.as_deref(),
+				)
+				.ui(ui, |ui| {
+					design::menu_ui(ui);
+					for (value, label) in [
+						(0, "channel-menu-report-capacity-all-messages"),
+						(1, "channel-menu-report-capacity-only-mentions"),
+						(2, "channel-menu-report-capacity-nothing"),
+						(3, "channel-menu-report-capacity-use-server-default"),
+					] {
+						if design::radio_menu_row(
 							ui,
-							"channel-menu-context-until-i-turn-it-back-on",
-							true,
-							false,
+							level == Some(value),
+							&crate::i18n::translate_if_key(label),
 						)
 						.clicked()
 						{
-							intent = Some(Intent::Write(Action::Mute(Mute::Forever)));
+							intent = Some(Intent::Write(Action::Notifications(value)));
 						}
-					},
-				);
-				ui.menu_button(
-					crate::i18n::translate("channel-menu-context-notification-settings"),
-					|ui| {
-						let level = state.channel_notification_level(channel.id);
-						for (value, label) in [
-							(0, "channel-menu-report-capacity-all-messages"),
-							(1, "channel-menu-report-capacity-only-mentions"),
-							(2, "channel-menu-report-capacity-nothing"),
-							(3, "channel-menu-report-capacity-use-server-default"),
-						] {
-							if ui
-								.selectable_label(
-									level == Some(value),
-									crate::i18n::translate_if_key(label),
-								)
-								.clicked()
-							{
-								intent = Some(Intent::Write(Action::Notifications(value)));
-							}
-						}
-					},
-				);
+					}
+				});
 			});
 			if state.can_open_channel_settings(channel.id) {
 				ui.separator();
@@ -345,20 +357,13 @@ impl ChannelMenu {
 		guild: Id,
 		hide_muted: &mut bool,
 	) {
-		let colors = design::palette_for(&response.ctx);
 		user_menu::popup(
 			response,
 			response.id.with(("server-channel-area", state.generation)),
 		)
-		.frame(
-			egui::Frame::popup(&response.ctx.style_of(response.ctx.theme()))
-				.fill(colors.chat)
-				.inner_margin(8)
-				.corner_radius(8),
-		)
+		.frame(design::menu_frame_for(&response.ctx))
 		.show(|ui| {
-			ui.set_width(232.0);
-			ui.spacing_mut().button_padding = egui::vec2(12.0, 8.0);
+			design::menu_ui(ui);
 			crate::extensions_ui::context_menu_items(
 				ui,
 				extensions::MenuTarget::Server {
@@ -1386,19 +1391,25 @@ pub(super) fn toggle_row(ui: &mut egui::Ui, label: &str, value: &mut bool) -> eg
 }
 
 pub(super) fn row(ui: &mut egui::Ui, label: &str, enabled: bool, danger: bool) -> egui::Response {
+	row_titled(ui, label, None, enabled, danger)
+}
+
+/// A menu row with an optional muted subtext under the title (Discord's
+/// two-line "Notification Settings / <active level>" pattern).
+pub(super) fn row_titled(
+	ui: &mut egui::Ui,
+	label: &str,
+	subtext: Option<&str>,
+	enabled: bool,
+	danger: bool,
+) -> egui::Response {
 	let colors = design::palette(ui);
 	let label = crate::i18n::translate_if_key(label);
+	let color = if danger { colors.danger } else { colors.text };
+	let atoms = design::menu_two_line(ui, &label, subtext, color);
 	ui.add_enabled(
 		enabled,
-		egui::Button::new(())
-			.left_text(design::medium(ui, label, 14.0).color(if danger {
-				colors.danger
-			} else {
-				colors.text
-			}))
-			.min_size(egui::vec2(ui.available_width(), 34.0))
-			.frame_when_inactive(false)
-			.corner_radius(4),
+		design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
 	)
 }
 

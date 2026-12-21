@@ -230,9 +230,11 @@ pub fn show(
 				// The tweak turns right-click into a menu that keeps the reactor list one
 				// choice away.
 				egui::Popup::context_menu(&response).show(|ui| {
+					crate::design::menu_ui(ui);
 					if ui
-						.button(crate::i18n::translate(
-							"timeline-message-actions-view-reactions",
+						.add(crate::design::menu_btn(
+							ui,
+							&crate::i18n::translate("timeline-message-actions-view-reactions"),
 						))
 						.clicked()
 					{
@@ -241,7 +243,10 @@ pub fn show(
 					}
 					if let Some(markup) = crate::emoji::reaction_markup(&reaction.emoji)
 						&& ui
-							.button(crate::i18n::translate("emoji-copy-markup"))
+							.add(crate::design::menu_btn(
+								ui,
+								&crate::i18n::translate("emoji-copy-markup"),
+							))
 							.clicked()
 					{
 						ui.ctx().copy_text(markup);

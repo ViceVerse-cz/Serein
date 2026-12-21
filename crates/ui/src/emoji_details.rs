@@ -170,8 +170,12 @@ pub(crate) fn show(
 			});
 		});
 	response.context_menu(|ui| {
+		crate::design::menu_ui(ui);
 		if ui
-			.button(crate::i18n::translate("emoji-details-show-copy-emoji"))
+			.add(crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate("emoji-details-show-copy-emoji"),
+			))
 			.clicked()
 		{
 			ui.ctx().copy_text(text.to_owned());

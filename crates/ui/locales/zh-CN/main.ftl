@@ -4270,6 +4270,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = 调试版�
 # Context: contents
 user-menu-contents-add-friend-nickname = 添加好友昵称
 # Context: contents
+user-menu-contents-add-note-subtext = 仅自己可见
 user-menu-contents-add-note = 添加备注
 # Context: contents
 user-menu-contents-block = 屏蔽
@@ -4680,6 +4681,7 @@ server-notifications-default-unknown = 服务器默认值不可用
 server-notifications-all = 所有消息
 server-notifications-mentions = 仅提及
 server-notifications-nothing = 不通知
+server-notifications-muted = 已静音
 server-notifications-mute = 服务器静音
 server-notifications-everyone = 不通知 @everyone 与 @here
 server-notifications-roles = 不通知身份组提及
