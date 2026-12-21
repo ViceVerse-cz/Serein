@@ -1832,10 +1832,26 @@ impl Avatars {
 			if self.paint(ui, &sharp, rect, radius) {
 				return true;
 			}
-			// A sharper load that failed while on screen is not asked for again until it leaves.
-			if let Some(last_seen) = self.sharp_held.get_mut(&sharp) {
-				*last_seen = self.frame_id;
+			// A sharper load that failed while on screen is not asked for again while it stays
+			// there. A frame without it means the card closed, so opening it again retries.
+			let frame = self.frame_id;
+			let held = self
+				.sharp_held
+				.get_mut(&sharp)
+				.filter(|last_seen| last_seen.saturating_add(1) >= frame);
+			if let Some(last_seen) = held {
+				*last_seen = frame;
 			} else {
+				self.sharp_held.remove(&sharp);
+				// A retry inside the cooldown is refused; wake up when it ends, or the card
+				// keeps the usual picture until something else repaints.
+				if let Some((attempted, true)) = self.attempts.get(&sharp) {
+					ui.ctx().request_repaint_after(
+						RETRY
+							.saturating_sub(attempted.elapsed())
+							.max(Duration::from_secs(1)),
+					);
+				}
 				self.request_viewport(sharp);
 			}
 		}
@@ -3171,11 +3187,9 @@ mod tests {
 		// Even after the retry cooldown, an open card does not ask again for a failed picture.
 		images.attempts.clear();
 		assert!(draw(&mut images).is_empty());
-		// Once the card has closed, opening it again retries.
-		for _ in 0..3 {
-			images.take_requests();
-		}
-		assert_eq!(draw(&mut images), [sharp.clone()]);
+		// Closing the card for a single frame is enough for opening it again to retry.
+		images.take_requests();
+		assert_eq!(draw(&mut images), std::slice::from_ref(&sharp));
 		images.accept(&ctx, sharp.clone(), image(256));
 		assert!(images.textures.contains_key(&sharp));
 		// Its source is kept, so small views can still shrink it from the sharper picture.
