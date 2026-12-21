@@ -65,6 +65,9 @@ fn media_encoded(rendition: &Rendition) -> usize {
 	}
 }
 fn decode_edge(key: &str) -> u32 {
+	if let Some((edge, _)) = ui::sharp_avatar_parts(key) {
+		return edge;
+	}
 	// Animated emoji fall through to the still emoji edge, which keeps their frames small.
 	if (key.starts_with("anim:") && !key.starts_with("anim:emoji-"))
 		|| key.starts_with("embed:")
@@ -777,6 +780,11 @@ fn cdn_url(key: &str) -> Option<String> {
 	if let Some(id) = key.strip_prefix("anim:emoji-") {
 		let id: Id = id.parse().ok()?;
 		return (id.0 != 0).then(|| format!("https://cdn.discordapp.com/emojis/{id}.gif?size=64"));
+	}
+	// A sharper still avatar is the same picture asked for at a larger size.
+	if let Some((edge, avatar)) = ui::sharp_avatar_parts(key) {
+		let url = cdn_url(avatar)?;
+		return Some(format!("{}{edge}", url.strip_suffix("128")?));
 	}
 	if let Some(value) = key.strip_prefix("banner-") {
 		let (id, hash) = value.split_once('-')?;
@@ -3708,6 +3716,30 @@ mod tests {
 		);
 		assert!(cdn_url("member-banner-2-0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").is_none());
 		assert_eq!(
+			cdn_url("sharp-avatar-256-1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap(),
+			"https://cdn.discordapp.com/avatars/1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png?size=256"
+		);
+		assert_eq!(
+			cdn_url("sharp-avatar-512-member-avatar-2-1-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap(),
+			"https://cdn.discordapp.com/guilds/2/users/1/avatars/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png?size=512"
+		);
+		let hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+		for bad in [
+			format!("sharp-avatar-200-1-{hash}"),
+			format!("sharp-avatar-1024-1-{hash}"),
+			format!("sharp-avatar-8-1-{hash}"),
+			format!("sharp-avatar-+256-1-{hash}"),
+			format!("sharp-avatar-0256-1-{hash}"),
+			format!("sharp-avatar-256-1-{hash}/"),
+			format!("sharp-avatar-256-1-a_{hash}"),
+			format!("sharp-avatar-256-member-avatar-2-1-a_{hash}"),
+			format!("sharp-avatar-256-banner-1-{hash}"),
+			"sharp-avatar-256-default-1".to_owned(),
+			format!("sharp-avatar-256-sharp-avatar-256-1-{hash}"),
+		] {
+			assert!(cdn_url(&bad).is_none(), "{bad}");
+		}
+		assert_eq!(
 			cdn_url("badge-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap(),
 			"https://cdn.discordapp.com/badge-icons/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png?size=64"
 		);
@@ -3840,6 +3872,17 @@ mod tests {
 		assert!(decode(&vec![0; MAX_ENCODED + 1], &legacy(128)).is_none());
 		assert!(decode(b"not an image", &legacy(128)).is_none());
 		assert!(decode(&png(257, 1), &legacy(128)).is_none());
+		// A sharper avatar decodes at the edge it asked for, which the 128 px budget would refuse.
+		for edge in [256, 512] {
+			let key = format!("sharp-avatar-{edge}-1-{hash}");
+			assert_eq!(decode_edge(&key), edge);
+			assert_eq!(
+				decode(&png(edge, edge), &budget(&key))
+					.unwrap()
+					.resolution(),
+				[edge as usize; 2]
+			);
+		}
 		let bytes = png(256, 256);
 		assert_eq!(
 			decode(&bytes, &legacy(128)).unwrap().resolution(),

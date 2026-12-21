@@ -80,7 +80,6 @@ fn credential_input(
 	limit: usize,
 ) -> egui::Id {
 	let mut edit = egui::TextEdit::singleline(&mut **value)
-		.align(egui::Align2::LEFT_CENTER)
 		.id_salt(("host-proxy-credential", password))
 		.password(password)
 		.char_limit(limit)

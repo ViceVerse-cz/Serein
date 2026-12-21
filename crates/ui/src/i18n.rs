@@ -137,12 +137,12 @@ impl Language {
 		self.lookup(key, None)
 	}
 
-	fn text_with_args(self, key: &str, values: &[(&'static str, &str)]) -> String {
+	pub fn text_with_args(self, key: &str, values: &[(&'static str, &str)]) -> String {
 		self.text_with_count(key, None, values)
 	}
 
 	/// `$count` is passed as a number, so catalogs can select their plural forms on it.
-	fn text_with_count(
+	pub fn text_with_count(
 		self,
 		key: &str,
 		count: Option<usize>,
@@ -533,6 +533,20 @@ mod tests {
 	}
 
 	#[test]
+	fn localized_tray_menu_formats_polish_dynamic_labels() {
+		let language = Language::Polish;
+		assert_eq!(language.text("tray-show"), "Pokaż Serein");
+		for count in [1, 2, 5, 22] {
+			let text = language.text_with_count("tray-unread", Some(count), &[]);
+			assert!(text.starts_with("Nieprzeczytane wzmianki i wiadomości prywatne:"));
+			assert!(text.contains(&count.to_string()));
+		}
+		let text = language.text_with_args("tray-in-voice", &[("channel", "Kanał_ą&")]);
+		assert!(text.starts_with("Kanał głosowy:"));
+		assert!(text.contains("Kanał_ą&"));
+	}
+
+	#[test]
 	fn rtl_preview_limit_resolves_in_every_supported_catalog() {
 		for language in Language::ALL {
 			let notice = language.try_text("message-preview-limit");
@@ -654,6 +668,14 @@ mod tests {
 				}
 			}
 		}
+	}
+
+	#[test]
+	fn russian_typing_verb_is_singular_only_for_one_typist() {
+		set_current(Language::Russian);
+		// CLDR `one` also covers 21 and 31, which are groups that need the plural verb.
+		assert_eq!(translate_count("typing-verb", 1, &[]), " печатает…");
+		assert_eq!(translate_count("typing-verb", 21, &[]), " печатают…");
 	}
 
 	#[test]

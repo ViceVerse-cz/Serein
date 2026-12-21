@@ -195,6 +195,9 @@ fn large_startup() -> crate::Startup {
 			name: "Synthetic large account".into(),
 			icon: None,
 			emojis: Some(vec![]),
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		let mut setting = crate::notifications::Setting {
 			guild: Some(Id(guild)),
@@ -722,6 +725,9 @@ fn state() -> State {
 				name: "Synthetic guild".into(),
 				icon: None,
 				emojis: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			channels: vec![
 				channel(20, 0, None),
@@ -758,6 +764,9 @@ fn cross_server_emoji_checks_destination_and_known_source_roles() {
 		id: Id(40),
 		name: "Emoji source".into(),
 		icon: None,
+		premium_tier: None,
+		premium_subscription_count: None,
+		premium_progress_bar_enabled: None,
 		emojis: Some(vec![emoji.clone()]),
 	});
 	state.channels.push(Channel {
@@ -923,6 +932,9 @@ fn new_custom_reactions_require_eligibility_but_existing_and_removal_stay_separa
 		id: Id(40),
 		name: "Emoji source".into(),
 		icon: None,
+		premium_tier: None,
+		premium_subscription_count: None,
+		premium_progress_bar_enabled: None,
 		emojis: Some(vec![model::CustomEmoji {
 			id: Id(400),
 			name: "party".into(),

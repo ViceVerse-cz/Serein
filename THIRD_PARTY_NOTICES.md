@@ -90,7 +90,7 @@ Dictionaries are not bundled: system Hunspell files are read in place, and Libre
 dictionaries are downloaded at runtime under their own licenses.
 
 The egui main experiment pins the egui/eframe ecosystem to upstream commit
-`41a2b3f6910861d61018ca7b57090827191f124a` (version 0.37.0, MIT OR Apache-2.0).
+`74e4dac7ac472446af76e8e6ec85581bb777fdfb` (version 0.38.1, MIT OR Apache-2.0).
 It adds unicode-properties 0.1.5 ((MIT OR Apache-2.0) AND Unicode-3.0) and updates glifo to
 0.5.0, vello_common/vello_cpu to 0.4.0 and fearless_simd to 1.3.0 with fearless_simd_macros
 0.1.0 (Apache-2.0 OR MIT). Text shaping uses harfrust 0.15.0 (MIT) and skrifa 0.49.0 with
@@ -104,9 +104,9 @@ exact versions. OS emoji fonts remain installed system resources and are not bun
 redistributed.
 
 The locally patched **eframe, egui, egui-wgpu, egui-winit, egui_system_font_provider and
-epaint 0.37.0** (MIT OR Apache-2.0, upstream commit
-`41a2b3f6910861d61018ca7b57090827191f124a`, source
-<https://github.com/emilk/egui/tree/41a2b3f6910861d61018ca7b57090827191f124a/crates>)
+epaint 0.38.1** (MIT OR Apache-2.0, upstream commit
+`74e4dac7ac472446af76e8e6ec85581bb777fdfb`, source
+<https://github.com/emilk/egui/tree/74e4dac7ac472446af76e8e6ec85581bb777fdfb/crates>)
 retain their licenses under `vendor/egui`. Unmerged upstream pull requests, Serein's
 Windows-only repaint changes (window moves and raw mouse motion), clipboard fallback/logging
 fixes, Wayland image paste, an opt-in epaint direction/cluster-map and layout-generation API

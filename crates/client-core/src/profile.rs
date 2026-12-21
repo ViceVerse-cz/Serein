@@ -827,17 +827,7 @@ impl State {
 			{
 				let nick = data.guild.as_ref().and_then(|server| server.nick.clone());
 				self.refresh_own_server_member(user, guild, nick.as_deref());
-				self.profile_cache
-					.entries
-					.retain(|entry| !(entry.user == user && entry.guild == Some(guild)));
-				self.preload.profiles.touch(None);
-				if self
-					.profile
-					.as_ref()
-					.is_some_and(|view| view.user == user && view.guild == Some(guild))
-				{
-					self.clear_profile();
-				}
+				self.invalidate_server_profile(user, guild);
 				self.own_server_profile.error = data
 					.limited
 					.then_some("Full server profile unavailable; editing is disabled");
@@ -862,7 +852,9 @@ impl State {
 			}
 		}
 	}
-	fn refresh_own_server_member(&mut self, user: Id, guild: Id, nick: Option<&str>) {
+	pub(crate) fn refresh_own_server_member(&mut self, user: Id, guild: Id, nick: Option<&str>) {
+		// A fresh member observation reconciles any unconfirmed write for this member.
+		self.server_admin.reconcile_nickname(guild, user);
 		if let Some(list) = &mut self.members
 			&& list.guild == Some(guild)
 		{
@@ -890,6 +882,23 @@ impl State {
 		{
 			if let Some(member) = entry.member.as_mut() {
 				member.nick = nick.map(str::to_owned);
+			}
+		}
+		for view in &mut self.member_search {
+			if view
+				.request
+				.as_ref()
+				.is_some_and(|request| request.guild == guild)
+			{
+				for member in view.rows.iter_mut().filter(|member| member.user.id == user) {
+					member.nick = nick.map(str::to_owned);
+				}
+				// A pending lookup may still carry the pre-edit nickname; retiring it keeps its
+				// late response from replacing the rows just corrected (and timeline labels).
+				// The next visibility pass reissues the lookup for the same authors.
+				if view.request.is_some() && !view.finished {
+					view.request = None;
+				}
 			}
 		}
 		self.refresh_resident_author_nick(guild, user, nick);
@@ -992,6 +1001,21 @@ impl State {
 		};
 		if let Some(command) = self.request_profile(user, guild) {
 			self.preload.profile_retry = Some(command);
+		}
+	}
+	/// Drops a member's cached server profile, and closes it if shown, so it reloads with the
+	/// nickname that was just confirmed.
+	pub(crate) fn invalidate_server_profile(&mut self, user: Id, guild: Id) {
+		self.profile_cache
+			.entries
+			.retain(|entry| !(entry.user == user && entry.guild == Some(guild)));
+		self.preload.profiles.touch(None);
+		if self
+			.profile
+			.as_ref()
+			.is_some_and(|view| view.user == user && view.guild == Some(guild))
+		{
+			self.clear_profile();
 		}
 	}
 	pub fn clear_profile(&mut self) -> Command {
@@ -1837,6 +1861,9 @@ mod tests {
 			name: "Guild".into(),
 			icon: None,
 			banner: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		let guild_data = |nick: Option<&str>| {
 			let mut profile = own_data("Display");
@@ -2185,6 +2212,9 @@ mod tests {
 					id: Id(9),
 					name: "Synthetic".into(),
 					icon: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				}],
 				..State::default()
 			};
@@ -2414,6 +2444,9 @@ mod tests {
 					id: Id(9),
 					name: "Synthetic".into(),
 					icon: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				}],
 				channels: vec![channel(2), channel(3)],
 				selected: Some(Id(2)),

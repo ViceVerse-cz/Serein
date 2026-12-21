@@ -465,6 +465,8 @@ struct Uploading {
 	cancelling: bool,
 	/// The pending message this upload sends, when it is a message.
 	nonce: Option<String>,
+	/// The session and channel the files were sent from.
+	scope: (u64, Id),
 }
 struct ExternalUploading {
 	result: mpsc::Receiver<Result<String, model::public_upload::Error>>,
@@ -575,7 +577,8 @@ impl Uploads {
 			.collect()
 	}
 	pub fn set_spoiler(&mut self, key: u64, spoiler: bool) {
-		if !self.busy()
+		// A message already sent holds no staged file, so its transfer never blocks editing.
+		if !self.busy_apart_from_transfer()
 			&& let Some(chosen) = self.selected.iter_mut().find(|chosen| chosen.key == key)
 		{
 			chosen.source.set_spoiler(spoiler);
@@ -978,8 +981,9 @@ impl Uploads {
 	}
 	/// Composer navigation: parks the files staged in the conversation being left and restores
 	/// the destination's, so a selection only ever returns to the scope it was staged in.
-	/// Work still in flight is cancelled as before. `keep` rejects parked conversations
-	/// that are gone or no longer viewable.
+	/// A message upload already sent keeps running; a forum post upload, picks and previews are
+	/// dropped, and a lost session or account cancels everything. `keep` rejects parked
+	/// conversations that are gone or no longer viewable.
 	pub fn follow_conversation(
 		&mut self,
 		generation: u64,
@@ -988,6 +992,15 @@ impl Uploads {
 		keep: impl Fn(Id) -> bool,
 	) {
 		let target = channel.filter(|_| allowed).map(|id| (generation, id));
+		// A forum post with files is cancelled on leaving, as before: once created it would
+		// pull the user back to the new post. Only a message upload keeps running.
+		if self
+			.uploading
+			.as_ref()
+			.is_some_and(|uploading| uploading.nonce.is_none() && Some(uploading.scope) != target)
+		{
+			self.cancel_transfer();
+		}
 		if !self.parked.is_empty() {
 			self.parked
 				.retain(|parked| allowed && parked.scope.0 == generation && keep(parked.scope.1));
@@ -1003,7 +1016,11 @@ impl Uploads {
 			if allowed && scope.0 == generation && keep(scope.1) && !self.selected.is_empty() {
 				self.park(scope);
 			}
-			self.remove();
+			if allowed && scope.0 == generation {
+				self.drop_staged();
+			} else {
+				self.remove();
+			}
 			self.scope = None;
 		}
 		if let Some(parked) = restore {
@@ -1041,11 +1058,18 @@ impl Uploads {
 		self.parked.clear();
 	}
 	pub fn revalidate_scope(&mut self, generation: u64, channel: Option<Id>, allowed: bool) {
-		if self
-			.scope
-			.is_some_and(|scope| !allowed || Some(scope) != channel.map(|id| (generation, id)))
-		{
+		// A message upload outlives its scope after navigation, so a lost session or gateway
+		// cancels it even when nothing is staged.
+		if !allowed {
+			self.cancel_transfer();
+		}
+		let Some(scope) = self.scope else {
+			return;
+		};
+		if !allowed || scope.0 != generation {
 			self.remove();
+		} else if Some(scope.1) != channel {
+			self.drop_staged();
 		}
 	}
 	pub fn poll(
@@ -1203,7 +1227,7 @@ impl Uploads {
 			.collect()
 	}
 	pub fn remove_at(&mut self, index: usize) {
-		if !self.busy() && index < self.selected.len() {
+		if !self.busy_apart_from_transfer() && index < self.selected.len() {
 			let removed = self.selected.remove(index);
 			self.previewing.retain(|(key, _)| *key != removed.key);
 			self.cancel_view();
@@ -1221,6 +1245,10 @@ impl Uploads {
 	}
 	pub fn busy(&self) -> bool {
 		!self.choosing.is_empty() || self.uploading.is_some() || self.external.is_some()
+	}
+	/// `busy` without the message upload, for a channel other than the one it was sent from.
+	pub fn busy_apart_from_transfer(&self) -> bool {
+		!self.choosing.is_empty() || self.external.is_some()
 	}
 	/// Whether another file selection may start. Loading selections and the previous
 	/// message's upload do not block it; sending waits for both through `busy`.
@@ -1265,13 +1293,39 @@ impl Uploads {
 		self.cancel();
 		self.last = None;
 	}
+	/// Clears staged and loading files but lets a message upload already sent finish, so
+	/// leaving a channel never cancels a send the user made there.
+	pub fn drop_staged(&mut self) {
+		self.selected.clear();
+		self.previewing.clear();
+		self.cancel_view();
+		self.cancel_picks();
+		self.clear_finished_progress();
+	}
 	pub fn cancel(&mut self) {
+		self.cancel_picks();
+		self.cancel_transfer();
+	}
+	/// The open channel no longer allows attachments. File picks stop, and so does a forum post
+	/// upload, as before. A message upload keeps going: Discord refuses it if the permission is
+	/// really gone, and the row fails.
+	pub fn attach_denied(&mut self) {
+		self.cancel_picks();
+		if self
+			.uploading
+			.as_ref()
+			.is_some_and(|uploading| uploading.nonce.is_none())
+		{
+			self.cancel_transfer();
+		}
+	}
+	/// Cancels public uploads, image drafts and file picks in progress, never the message upload.
+	pub fn cancel_picks(&mut self) {
 		self.cancel_public();
 		self.image_draft = None;
 		for choosing in &self.choosing {
 			choosing.cancelled.store(true, Ordering::Release);
 		}
-		self.cancel_transfer();
 	}
 	/// Cancels only the message upload in flight, keeping files being added for the next one.
 	pub fn cancel_transfer(&mut self) {
@@ -1297,16 +1351,20 @@ impl Uploads {
 		progress: watch::Receiver<Status>,
 		cancel: watch::Sender<bool>,
 	) -> Result<(), &'static str> {
-		if self.busy() || !self.selected.is_empty() || self.scope.is_none() {
+		let Some(scope) = self
+			.scope
+			.filter(|_| !self.busy() && self.selected.is_empty())
+		else {
 			cancel.send_replace(true);
 			return Err("Attachment operation already active or no selection scope");
-		}
+		};
 		self.last = Some(progress.borrow().clone());
 		self.uploading = Some(Uploading {
 			progress,
 			cancel,
 			cancelling: false,
 			nonce: None,
+			scope,
 		});
 		Ok(())
 	}
@@ -1320,6 +1378,13 @@ impl Uploads {
 		self.uploading
 			.as_ref()
 			.and_then(|uploading| uploading.nonce.as_deref())
+	}
+	/// Whether the upload in flight was sent from a channel other than `selected`. Only the
+	/// composer it was sent from waits for it.
+	pub fn sent_from_elsewhere(&self, generation: u64, selected: Option<Id>) -> bool {
+		self.uploading.as_ref().is_some_and(|uploading| {
+			Some(uploading.scope) != selected.map(|channel| (generation, channel))
+		})
 	}
 	pub fn sends(&mut self, nonce: &str) {
 		if let Some(uploading) = &mut self.uploading {
@@ -1781,6 +1846,93 @@ mod tests {
 		assert!(uploads.parked.is_empty() && !uploads.has_unsent());
 	}
 
+	/// Begins a message upload from files staged in `channel`, as the send path does.
+	fn start_upload(
+		uploads: &mut Uploads,
+		channel: Id,
+	) -> (watch::Sender<Status>, watch::Receiver<bool>) {
+		stage(uploads, 1, channel, 3);
+		assert!(uploads.take_source(1, channel).is_some());
+		let (progress, receive) = watch::channel(Status::Uploading { sent: 1, total: 3 });
+		let (cancel, cancelled) = watch::channel(false);
+		assert!(uploads.begin_upload(receive, cancel).is_ok());
+		uploads.sends("n1");
+		(progress, cancelled)
+	}
+
+	#[test]
+	fn a_message_upload_survives_navigation_but_not_a_lost_session() {
+		let context = egui::Context::default();
+		let (a, b) = (Id(1), Id(2));
+		let mut uploads = Uploads::default();
+		let (progress, cancelled) = start_upload(&mut uploads, a);
+		assert!(!uploads.sent_from_elsewhere(1, Some(a)));
+		// The app runs both every frame while the user moves to another channel.
+		uploads.follow_conversation(1, Some(b), true, |_| true);
+		uploads.poll(1, Some(b), true, &context);
+		assert!(!*cancelled.borrow());
+		assert!(uploads.busy());
+		assert!(uploads.sent_from_elsewhere(1, Some(b)));
+		// Files staged in the other channel stay editable, and discarding them keeps the send.
+		stage(&mut uploads, 1, b, 4);
+		let key = uploads.selection_keys()[0];
+		uploads.set_spoiler(key, true);
+		assert_eq!(uploads.spoilers(), [true]);
+		uploads.remove_at(0);
+		assert!(uploads.files().is_empty());
+		stage(&mut uploads, 1, b, 4);
+		uploads.drop_staged();
+		assert!(uploads.files().is_empty() && !*cancelled.borrow() && uploads.busy());
+		progress.send_replace(Status::Finished);
+		drop(progress);
+		uploads.poll(1, Some(b), true, &context);
+		assert!(!uploads.busy());
+		assert_eq!(uploads.take_notice(), None);
+
+		let mut uploads = Uploads::default();
+		let (_progress, cancelled) = start_upload(&mut uploads, a);
+		uploads.follow_conversation(1, Some(a), false, |_| true);
+		assert!(*cancelled.borrow());
+
+		// The session is lost after the user has already moved to another channel.
+		let mut uploads = Uploads::default();
+		let (_progress, cancelled) = start_upload(&mut uploads, a);
+		uploads.follow_conversation(1, Some(b), true, |_| true);
+		uploads.poll(1, Some(b), true, &context);
+		assert!(!*cancelled.borrow());
+		uploads.follow_conversation(1, Some(b), false, |_| true);
+		uploads.poll(1, Some(b), false, &context);
+		assert!(*cancelled.borrow());
+
+		// A forum post names no pending message: it is still cancelled on leaving its channel,
+		// and the destination stays usable while that cancellation completes.
+		let mut uploads = Uploads::default();
+		stage(&mut uploads, 1, a, 3);
+		assert!(uploads.take_source(1, a).is_some());
+		let (_progress, receive) = watch::channel(Status::Uploading { sent: 1, total: 3 });
+		let (cancel, cancelled) = watch::channel(false);
+		assert!(uploads.begin_upload(receive, cancel).is_ok());
+		uploads.follow_conversation(1, Some(a), true, |_| true);
+		assert!(!*cancelled.borrow());
+		uploads.follow_conversation(1, Some(b), true, |_| true);
+		assert!(*cancelled.borrow());
+		assert!(uploads.sent_from_elsewhere(1, Some(b)));
+
+		// Losing attach permission in the open forum stops its post, but not a message upload.
+		let mut uploads = Uploads::default();
+		stage(&mut uploads, 1, a, 3);
+		assert!(uploads.take_source(1, a).is_some());
+		let (_progress, receive) = watch::channel(Status::Uploading { sent: 1, total: 3 });
+		let (cancel, cancelled) = watch::channel(false);
+		assert!(uploads.begin_upload(receive, cancel).is_ok());
+		uploads.attach_denied();
+		assert!(*cancelled.borrow());
+		let mut uploads = Uploads::default();
+		let (_progress, cancelled) = start_upload(&mut uploads, a);
+		uploads.attach_denied();
+		assert!(!*cancelled.borrow());
+	}
+
 	#[test]
 	fn parked_files_drop_on_session_change_disconnect_or_lost_access() {
 		let (a, b) = (Id(1), Id(2));
@@ -2163,7 +2315,7 @@ mod tests {
 		let (progress, receive) = watch::channel(Status::Sending);
 		let (cancel, cancellation) = watch::channel(false);
 		assert!(uploads.begin_upload(receive, cancel).is_ok());
-		uploads.poll(2, Some(Id(3)), true, &context);
+		uploads.poll(2, Some(Id(2)), false, &context);
 		assert!(*cancellation.borrow());
 		assert!(uploads.busy());
 		drop(progress);

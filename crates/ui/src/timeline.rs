@@ -702,7 +702,7 @@ fn thread_preview_text(
 	message: &Message,
 ) -> String {
 	if crate::embeds::has_spoilers(message) {
-		return "Spoiler".to_owned();
+		return crate::i18n::translate("attachments-spoiler-label");
 	}
 	let text = if message.is_system() {
 		// A service row carries its meaning in the summary, not in the raw content.
@@ -4166,7 +4166,7 @@ impl TimelineView {
 					if unread_boundary {
 						divider(
 							ui,
-							"New messages".into(),
+							crate::i18n::translate("timeline-new-messages-divider"),
 							true,
 							self.compact_messages,
 							Some(order(1)),
@@ -4379,7 +4379,9 @@ impl TimelineView {
 														);
 														if crate::embeds::has_spoilers(original) {
 															preview.append(
-																"Spoiler",
+																&crate::i18n::translate(
+																	"attachments-spoiler-label",
+																),
 																0.0,
 																egui::TextFormat {
 																	font_id:
@@ -4438,7 +4440,9 @@ impl TimelineView {
 														}
 													} else {
 														preview.append(
-															"Earlier message · View original",
+															&crate::i18n::translate(
+																"timeline-earlier-message-view-original",
+															),
 															0.0,
 															egui::TextFormat {
 																font_id: egui::FontId::proportional(
@@ -5439,9 +5443,9 @@ impl TimelineView {
 											{
 												if unknown_system {
 													ui.label(
-														RichText::new(format!(
-															"Unsupported message type {} · Preview unavailable",
-															message.kind
+														RichText::new(crate::i18n::translate_args(
+															"timeline-unsupported-message-type",
+															&[("kind", &message.kind.to_string())],
 														))
 														.small()
 														.color(colors.muted),
@@ -5451,26 +5455,28 @@ impl TimelineView {
 													(
 														message.extra_content.poll
 															&& message.poll.is_none(),
-														"Poll · Preview unavailable",
+														"timeline-poll-preview-unavailable",
 													),
 													(
 														(message.extra_content.sticker_items
 															|| message.extra_content.stickers)
 															&& message.sticker_items.is_empty(),
-														"Sticker · Preview unavailable",
+														"timeline-sticker-preview-unavailable",
 													),
 													(
 														(message.extra_content.components
 															|| message.extra_content.components_v2)
 															&& message.components.is_empty(),
-														"Components · Preview unavailable",
+														"timeline-components-preview-unavailable",
 													),
 												] {
 													if present {
 														ui.label(
-															RichText::new(label)
-																.small()
-																.color(colors.muted),
+															RichText::new(crate::i18n::translate(
+																label,
+															))
+															.small()
+															.color(colors.muted),
 														);
 													}
 												}
@@ -5764,10 +5770,13 @@ impl TimelineView {
 						egui::WidgetInfo::labeled(
 							egui::Role::Label,
 							true,
-							format!(
-								"Message by {}. {}Tab for actions.",
-								message.author.name,
-								if mentioned { "Mentions you. " } else { "" },
+							crate::i18n::translate_args(
+								if mentioned {
+									"timeline-message-label-mentioned"
+								} else {
+									"timeline-message-label"
+								},
+								&[("name", &message.author.name)],
 							),
 						)
 					});
@@ -11000,6 +11009,9 @@ mod tests {
 					stickers: None,
 					emojis: None,
 					id: Id(id),
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 					name: format!("Server {id}"),
 					icon: None,
 				})
@@ -13037,6 +13049,9 @@ mod tests {
 			emojis: None,
 			stickers: None,
 			default_message_notifications: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		state
 			.permissions

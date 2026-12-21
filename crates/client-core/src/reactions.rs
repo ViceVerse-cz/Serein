@@ -1407,6 +1407,9 @@ mod tests {
 				id: Id(1),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 			}],
 			channels: vec![Channel {

@@ -81,7 +81,13 @@ mod linux {
 		let wake = Arc::new(Notify::new());
 		let start = || {
 			let wake = wake.clone();
-			Tray::new(move || wake.notify_one(), || {}).unwrap()
+			Tray::new(
+				move || wake.notify_one(),
+				|| {},
+				&tray::Menu::default(),
+				|text| format!("{text:?}"),
+			)
+			.unwrap()
 		};
 		let missing = start();
 		event(&missing, &wake, Event::Unavailable).await;
@@ -101,10 +107,13 @@ mod linux {
 			.await?;
 		let tray = start();
 		// A call row ahead of the actions enables Disconnect and shifts every menu id.
-		tray.set_menu(&tray::Menu {
-			call: Some("Synthetic"),
-			..Default::default()
-		});
+		tray.set_menu(
+			&tray::Menu {
+				call: Some("Synthetic"),
+				..Default::default()
+			},
+			|text| format!("{text:?}"),
+		);
 		for state in [
 			tray::VoiceState::Unmuted,
 			tray::VoiceState::Speaking,

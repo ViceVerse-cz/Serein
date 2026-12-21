@@ -841,16 +841,16 @@ impl Desktop {
 			.is_some_and(|user| user.id == account);
 		let confirm = ui::dialog::Confirm::new(
 			"forget-account",
-			format!("Forget {label}?"),
+			ui::i18n::translate_args("sign-in-forget-title", &[("name", &label)]),
 			if signed_in {
-				"This is the account you are signed in with: you will be logged out, and its saved login, cached history and drafts on this device are removed."
+				"sign-in-forget-signed-in-message"
 			} else {
-				"Its saved login, cached history and drafts on this device are removed. The Discord account itself is untouched; you can sign in again any time."
+				"sign-in-forget-message"
 			},
 		)
 		.danger()
-		.confirm_label("Forget account")
-		.cancel_label("Keep");
+		.confirm_label("sign-in-forget-confirm")
+		.cancel_label("sign-in-forget-cancel");
 		match confirm.show(ctx) {
 			Some(ui::dialog::Choice::Confirmed) => {
 				self.confirming_forget = None;
@@ -1004,9 +1004,11 @@ impl Desktop {
 						{
 							ui.add(
 								egui::Label::new(
-									egui::RichText::new(self.cache_status)
-										.size(12.0)
-										.color(p.muted),
+									egui::RichText::new(ui::i18n::translate_if_key(
+										self.cache_status,
+									))
+									.size(12.0)
+									.color(p.muted),
 								)
 								.wrap(),
 							);

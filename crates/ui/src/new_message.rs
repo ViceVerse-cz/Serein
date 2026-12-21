@@ -126,7 +126,6 @@ impl NewMessageUi {
 					let input = design::input(
 						ui,
 						egui::TextEdit::singleline(&mut self.query)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(crate::i18n::translate("new-message-search"))
 							.char_limit(128),
 					);

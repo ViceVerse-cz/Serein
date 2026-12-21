@@ -1982,7 +1982,7 @@ impl Voice {
 		ui.camera_test_available =
 			!state.demo && ui.voice_available && discord_voice::camera::SUPPORTED && !in_call;
 		ui.camera_test_blocked = if in_call {
-			"The preview is off during a call. Turn on your camera in the call to see it here."
+			"voice-camera-preview-blocked"
 		} else {
 			""
 		};
@@ -1998,7 +1998,7 @@ impl Voice {
 				ui.camera_test_status = "";
 				ui.toasts.push(
 					ui::design::Level::Info,
-					"Camera settings changed. Click Preview camera to use them.",
+					ui::i18n::translate("voice-camera-settings-changed"),
 				);
 			} else if let Some(error) = preview.camera.error() {
 				ui.camera_test_requested = false;
@@ -2036,7 +2036,7 @@ impl Voice {
 						device: ui.voice_camera_device.clone(),
 						picture,
 					});
-					ui.camera_test_status = "Opening camera…";
+					ui.camera_test_status = "voice-camera-opening";
 				}
 				Err(error) => {
 					ui.camera_test_requested = false;
@@ -2058,7 +2058,7 @@ impl Voice {
 				ui.camera_test_texture =
 					Some(ctx.load_texture("settings-camera", image, egui::TextureOptions::LINEAR));
 			}
-			ui.camera_test_status = "Local camera preview · not shared";
+			ui.camera_test_status = "voice-camera-local-preview";
 		}
 	}
 
@@ -2076,16 +2076,16 @@ impl Voice {
 				.name("camera-devices".into())
 				.spawn(move || {
 					let result = std::panic::catch_unwind(discord_voice::camera::devices)
-						.unwrap_or(Err("Camera device discovery failed"));
+						.unwrap_or(Err("voice-camera-discovery-failed"));
 					let _ = send.send(result);
 					wake.request_repaint();
 				}) {
 				Ok(_) => {
 					self.camera_scan = Some(receive);
 					ui.voice_camera_devices_loading = true;
-					ui.voice_camera_device_status = "Looking for cameras…";
+					ui.voice_camera_device_status = "voice-camera-looking";
 				}
-				Err(_) => ui.voice_camera_device_status = "Could not start camera device discovery",
+				Err(_) => ui.voice_camera_device_status = "voice-camera-discovery-start-failed",
 			}
 		}
 		if let Some(scan) = &self.camera_scan {
@@ -2095,9 +2095,9 @@ impl Voice {
 						Ok(devices) => {
 							ui.voice_cameras = devices;
 							if ui.voice_cameras.is_empty() {
-								"No cameras found. Check the camera connection or virtual camera installation, then refresh."
+								"voice-camera-not-found"
 							} else {
-								"Cameras loaded"
+								"voice-camera-loaded"
 							}
 						}
 						Err(error) => error,
@@ -2106,7 +2106,7 @@ impl Voice {
 					ui.voice_camera_devices_loading = false;
 				}
 				Err(mpsc::TryRecvError::Disconnected) => {
-					ui.voice_camera_device_status = "Camera device discovery stopped";
+					ui.voice_camera_device_status = "voice-camera-discovery-stopped";
 					ui.voice_camera_devices_loading = false;
 					self.camera_scan = None;
 				}

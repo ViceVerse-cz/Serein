@@ -9,7 +9,7 @@ Screenshot tools such as DankMaterialShell offer the saved file's path as text b
  1 file changed, 39 insertions(+)
 
 diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
-index 39bfc9d60..51b7a0fb7 100644
+index acfbe40b4..17e2dbb4a 100644
 --- a/crates/egui-winit/src/lib.rs
 +++ b/crates/egui-winit/src/lib.rs
 @@ -1191,9 +1191,18 @@ impl State {
