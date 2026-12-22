@@ -191,8 +191,6 @@ account-badge-app = アプリ
 # Context: name
 account-badge-app-description = アプリケーション生成メッセージ
 # Context: name
-account-badge-bot = ボット
-# Context: name
 account-badge-bot-description = ボットアカウント
 # Context: name
 account-badge-webhook = ウェブフック

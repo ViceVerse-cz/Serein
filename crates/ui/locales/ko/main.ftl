@@ -195,8 +195,6 @@ account-badge-app = 앱
 # Context: name
 account-badge-app-description = 앱에서 생성한 메시지
 # Context: name
-account-badge-bot = 봇
-# Context: name
 account-badge-bot-description = 봇 계정
 # Context: name
 account-badge-verified-bot-description = 인증된 봇 계정

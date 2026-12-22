@@ -195,8 +195,6 @@ account-badge-app = APP
 # Context: name
 account-badge-app-description = Von einer App gesendete Nachricht
 # Context: name
-account-badge-bot = BOT
-# Context: name
 account-badge-bot-description = Bot-Konto
 # Context: name
 account-badge-verified-bot-description = Verifiziertes Bot-Konto

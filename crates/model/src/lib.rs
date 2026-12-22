@@ -150,8 +150,8 @@ impl User {
 		match (self.kind, self.webhook) {
 			(AccountKind::App, _) => Some("APP"),
 			(_, true) => Some("WEBHOOK"),
-			(AccountKind::VerifiedBot, _) => Some("APP"),
-			(AccountKind::Bot, _) => Some("BOT"),
+			// Discord tags every bot as an app; only verified ones add a check mark.
+			(AccountKind::VerifiedBot | AccountKind::Bot, _) => Some("APP"),
 			_ => None,
 		}
 	}

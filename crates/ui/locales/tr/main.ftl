@@ -195,8 +195,6 @@ account-badge-app = UYGULAMA
 # Context: name
 account-badge-app-description = Uygulama tarafından oluşturulan mesaj
 # Context: name
-account-badge-bot = YİD
-# Context: name
 account-badge-bot-description = Bot hesabı
 # Context: name
 account-badge-webhook = web kancası

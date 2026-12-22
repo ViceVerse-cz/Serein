@@ -1725,7 +1725,7 @@ mod tests {
 			};
 			assert_eq!(label(&wire), None, "Names are not account metadata");
 			wire["author"]["bot"] = serde_json::json!(true);
-			assert_eq!(label(&wire), Some("BOT"));
+			assert_eq!(label(&wire), Some("APP"));
 			wire["author"]["public_flags"] = serde_json::json!(1 << 16);
 			assert_eq!(label(&wire), Some("APP"));
 			wire["author"]["public_flags"] = serde_json::json!(0);
@@ -1745,7 +1745,7 @@ mod tests {
 			);
 			let user: UserDto =
 				decode(br#"{"id":"3","username":"Synthetic member","bot":true}"#).unwrap();
-			assert_eq!(user.into_model().account_label(), Some("BOT"));
+			assert_eq!(user.into_model().account_label(), Some("APP"));
 		}
 	}
 	#[test]

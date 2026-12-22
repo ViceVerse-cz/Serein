@@ -195,8 +195,6 @@ account-badge-app = ứng dụng
 # Context: name
 account-badge-app-description = Tin nhắn do ứng dụng tạo
 # Context: name
-account-badge-bot = BOT
-# Context: name
 account-badge-bot-description = Tài khoản bot
 # Context: name
 account-badge-verified-bot-description = Tài khoản bot đã được xác minh

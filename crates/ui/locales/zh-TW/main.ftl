@@ -195,8 +195,6 @@ account-badge-app = APP
 # Context: name
 account-badge-app-description = 應用程式產生的訊息
 # Context: name
-account-badge-bot = BOT
-# Context: name
 account-badge-bot-description = 機器人帳號
 # Context: name
 account-badge-verified-bot-description = 已認證的機器人帳號

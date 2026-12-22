@@ -195,8 +195,6 @@ account-badge-app = APP
 # Context: name
 account-badge-app-description = Zpráva generovaná aplikací
 # Context: name
-account-badge-bot = BOT
-# Context: name
 account-badge-bot-description = Bot účet
 # Context: name
 account-badge-verified-bot-description = Ověřený bot účet

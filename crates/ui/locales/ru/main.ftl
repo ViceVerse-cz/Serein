@@ -195,8 +195,6 @@ account-badge-app = ПРИЛОЖЕНИЕ
 # Context: name
 account-badge-app-description = Сообщение, созданное приложением
 # Context: name
-account-badge-bot = БОТ
-# Context: name
 account-badge-bot-description = Бот-аккаунт
 # Context: name
 account-badge-webhook = ВЕБХУК
