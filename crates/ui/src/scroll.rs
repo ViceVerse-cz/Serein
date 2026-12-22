@@ -30,6 +30,8 @@ struct Receiver {
 	rect: Rect,
 	can_scroll_back: egui::Vec2b,
 	can_scroll_forward: egui::Vec2b,
+	/// For each input axis, the scroll axis it moves in the receiving area.
+	scroll_axis: [usize; 2],
 }
 
 /// Before a scroll area has taken any of the queue, how far the pointer may drift before the
@@ -205,6 +207,7 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 			rect: taker.rect,
 			can_scroll_back: taker.can_scroll_back,
 			can_scroll_forward: taker.can_scroll_forward,
+			scroll_axis: taker.scroll_axis,
 		});
 	}
 	// Notches follow egui, whose smoothing goes to whatever is hovered: only a swipe queue
@@ -223,12 +226,19 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 	}
 	// Carried movement only belongs to the area that took the last step. Where that area has
 	// no room left in the queued direction, its step would fall through to an enclosing area,
-	// so drop just that axis's carried movement. This frame's own input stays eligible to chain.
+	// so drop just that scroll axis's carried movement. Apply the receiver's input-axis
+	// mapping, such as a dock scrolling horizontally for a vertical swipe, and keep this
+	// frame's own input eligible to chain.
 	if !state.notch
 		&& let Some(receiver) = state.receiver
 	{
+		let mut mapped = [0.0; 2];
 		for axis in 0..2 {
-			let queued = state.accumulator[axis];
+			mapped[receiver.scroll_axis[axis]] += state.accumulator[axis];
+		}
+		let mut drop = [false; 2];
+		for axis in 0..2 {
+			let queued = mapped[axis];
 			let room = if queued > 0.0 {
 				receiver.can_scroll_back[axis]
 			} else if queued < 0.0 {
@@ -236,7 +246,10 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 			} else {
 				true
 			};
-			if !room {
+			drop[axis] = !room;
+		}
+		for axis in 0..2 {
+			if drop[receiver.scroll_axis[axis]] {
 				state.accumulator[axis] = 0.0;
 			}
 		}
@@ -1711,6 +1724,63 @@ mod tests {
 		assert!(
 			(parent_before - parent_after - 30.0).abs() < 0.5,
 			"fresh input at the edge must chain to the parent: {parent_after} from {parent_before}"
+		);
+	}
+
+	#[test]
+	fn queued_vertical_swipe_drains_a_horizontal_dock() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let frame = |time: f64, events: Vec<egui::Event>| {
+			let raw = egui::RawInput {
+				time: Some(time),
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 600.0),
+				)),
+				events,
+				..Default::default()
+			};
+			let mut offset = 0.0;
+			ctx.run_ui(raw, |ui| {
+				apply_preferences(ui.ctx(), model::ReadingPreferences::default());
+				ui.style_mut().always_scroll_the_only_direction = true;
+				let area = ScrollArea::horizontal()
+					.id_salt("synthetic-dock")
+					.auto_shrink([false, false])
+					.show(ui, |ui| {
+						ui.allocate_space(egui::vec2(5_000.0, 200.0));
+					});
+				offset = area.state.clamped_offset().x;
+			})
+			.drop_without_applying_deltas();
+			offset
+		};
+		let at = egui::Event::PointerMoved(egui::pos2(450.0, 300.0));
+		frame(0.1, vec![at.clone()]);
+		let swipe = egui::Event::MouseWheel {
+			unit: egui::MouseWheelUnit::Line,
+			delta: egui::vec2(0.0, -10.25),
+			modifiers: egui::Modifiers::NONE,
+			phase: egui::TouchPhase::Move,
+			source: egui::MouseWheelSource::Unknown,
+		};
+		let first = frame(0.1 + 1.0 / 60.0, vec![at, swipe]);
+		assert!(
+			first > 0.0 && first < 1_200.0,
+			"the first dock step moved {first}"
+		);
+		let mut offset = first;
+		for n in 2..120 {
+			let next = frame(0.1 + f64::from(n) / 60.0, vec![]);
+			if next == offset {
+				break;
+			}
+			offset = next;
+		}
+		assert!(
+			(offset - 1_200.0).abs() < 0.5,
+			"a vertical swipe over the dock drained {offset} of 1200 points horizontally"
 		);
 	}
 
