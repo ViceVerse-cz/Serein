@@ -22,9 +22,6 @@ jobs:
       # .github/actionlint.yaml silences only the `parallel:` false positives.
       - name: actionlint
         uses: raven-actions/actionlint@v2
-        with:
-          version: 1.7.12
-          flags: "-ignore SC2034"
       - name: yamllint
         run: |
           pip install yamllint==1.38.0
