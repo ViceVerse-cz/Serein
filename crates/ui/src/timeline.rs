@@ -12447,6 +12447,7 @@ mod tests {
 						width: 400,
 						height: 250,
 						placeholder: vec![],
+						animated: false,
 					}),
 					..Default::default()
 				});
@@ -12467,6 +12468,7 @@ mod tests {
 						width: 500,
 						height: 300,
 						placeholder: vec![],
+						animated: false,
 					},
 				});
 			}
@@ -12870,6 +12872,7 @@ mod tests {
 			position: 0,
 			name: "Synthetic glide conversation".into(),
 			kind: 1,
+			owner: None,
 			recipients: vec![],
 			member_list_id: None,
 			tags: None,
@@ -13175,6 +13178,7 @@ mod tests {
 			sticker: None,
 			channel: state.selected.unwrap(),
 			content: "Synthetic pending message".into(),
+			draft_content: None,
 			attachments: Vec::new(),
 			nonce: nonce.clone(),
 			delivery: model::Delivery::Sending,
@@ -16046,6 +16050,7 @@ mod tests {
 				position: 0,
 				name: "Synthetic history conversation".into(),
 				kind: 1,
+				owner: None,
 				recipients: vec![],
 				member_list_id: None,
 				tags: None,
