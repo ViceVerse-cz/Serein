@@ -6315,6 +6315,8 @@ impl MessagingUi {
 	fn sync_thin_dark_text(&self, ctx: &egui::Context) {
 		if design::set_thin_dark_text(self.thin_dark_text) {
 			design::apply(ctx);
+			// This pass already started with the old ramp.
+			ctx.request_repaint();
 		}
 	}
 
