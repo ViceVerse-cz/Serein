@@ -3879,7 +3879,8 @@ impl MessagingUi {
 			self.request_call(state, channel, false, commands);
 			// A double-clicked row has no disabled button to explain why nothing joined.
 			if let Some(full) = state.call_full(channel) {
-				self.toasts.push(crate::design::Level::Error, call_reason(full));
+				self.toasts
+					.push(crate::design::Level::Error, call_reason(full));
 			}
 		}
 	}

@@ -1160,13 +1160,11 @@ impl Menu {
 					if !allowed {
 						ui.add(
 							egui::Label::new(
-								egui::RichText::new(command_error(
-									if command.is_some() {
-										NO_PERMISSION
-									} else {
-										"slash-commands-composer-command-unavailable-your-arguments-are-kept"
-									},
-								))
+								egui::RichText::new(command_error(if command.is_some() {
+									NO_PERMISSION
+								} else {
+									"slash-commands-composer-command-unavailable-your-arguments-are-kept"
+								}))
 								.color(colors.muted),
 							)
 							.truncate(),
