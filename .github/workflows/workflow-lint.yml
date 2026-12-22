@@ -1,0 +1,31 @@
+name: Workflow lint
+on:
+  # Runs only when workflow files change; every other PR ignores this.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/**"
+  workflow_dispatch:
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  lint:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # .github/actionlint.yaml silences only the `parallel:` false positives.
+      - name: actionlint
+        uses: raven-actions/actionlint@v2.0.0
+        with:
+          version: 1.7.12
+          flags: "-ignore SC2034"
+      - name: yamllint
+        run: |
+          pip install yamllint==1.38.0
+          yamllint -d relaxed .github/workflows/
