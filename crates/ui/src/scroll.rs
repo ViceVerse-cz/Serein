@@ -20,8 +20,16 @@ struct TouchpadState {
 	/// queue may still hold an old swipe, or a notch from before a zoom, so its output stays
 	/// suppressed.
 	notch: bool,
-	/// The scroll area that took the queue's movement, and its outer rect.
-	receiver: Option<(egui::Id, Rect)>,
+	/// The scroll area that took the queue's movement, its outer rect and its geometric room.
+	receiver: Option<Receiver>,
+}
+
+#[derive(Clone, Copy)]
+struct Receiver {
+	id: egui::Id,
+	rect: Rect,
+	can_scroll_back: egui::Vec2b,
+	can_scroll_forward: egui::Vec2b,
 }
 
 /// Before a scroll area has taken any of the queue, how far the pointer may drift before the
@@ -184,16 +192,25 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 	let frame = ctx.cumulative_frame_nr();
 	let taker = egui::scroll_area::WheelConsumer::load(ctx).filter(|c| c.frame + 1 == frame);
 	if let Some(taker) = taker {
-		if !state.notch && state.receiver.is_some_and(|(id, _)| id != taker.id) {
+		if !state.notch
+			&& state
+				.receiver
+				.is_some_and(|receiver| receiver.id != taker.id)
+		{
 			// Another scroll area, such as an embed inside the first one, took the movement.
 			state.accumulator = egui::Vec2::ZERO;
 		}
-		state.receiver = Some((taker.id, taker.rect));
+		state.receiver = Some(Receiver {
+			id: taker.id,
+			rect: taker.rect,
+			can_scroll_back: taker.can_scroll_back,
+			can_scroll_forward: taker.can_scroll_forward,
+		});
 	}
 	// Notches follow egui, whose smoothing goes to whatever is hovered: only a swipe queue
 	// belongs to the place it started.
 	let left = match state.receiver {
-		Some((_, rect)) => !hover.is_some_and(|hover| rect.contains(hover)),
+		Some(receiver) => !hover.is_some_and(|hover| receiver.rect.contains(hover)),
 		None => !match (hover, state.origin) {
 			(Some(hover), Some(origin)) => hover.distance(origin) <= QUEUE_ORIGIN_SLOP,
 			(hover, origin) => hover == origin,
@@ -203,6 +220,26 @@ pub fn apply_preferences(ctx: &egui::Context, preferences: model::ReadingPrefere
 		// The pointer moved to what may be another scroll area. Neither it nor a new swipe
 		// there may receive the old swipe's remaining movement.
 		state.accumulator = egui::Vec2::ZERO;
+	}
+	// Carried movement only belongs to the area that took the last step. Where that area has
+	// no room left in the queued direction, its step would fall through to an enclosing area,
+	// so drop just that axis's carried movement. This frame's own input stays eligible to chain.
+	if !state.notch
+		&& let Some(receiver) = state.receiver
+	{
+		for axis in 0..2 {
+			let queued = state.accumulator[axis];
+			let room = if queued > 0.0 {
+				receiver.can_scroll_back[axis]
+			} else if queued < 0.0 {
+				receiver.can_scroll_forward[axis]
+			} else {
+				true
+			};
+			if !room {
+				state.accumulator[axis] = 0.0;
+			}
+		}
 	}
 	if state.accumulator == egui::Vec2::ZERO {
 		// A new swipe belongs to whichever area takes it.
@@ -1571,6 +1608,109 @@ mod tests {
 			);
 		}
 		assert_eq!(right, 0.0);
+	}
+
+	#[test]
+	fn queued_swipe_stops_at_an_embeds_edge_before_chaining() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let frame = |time: f64, events: Vec<egui::Event>| {
+			let raw = egui::RawInput {
+				time: Some(time),
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 600.0),
+				)),
+				events,
+				..Default::default()
+			};
+			let mut offsets = [0.0; 2];
+			let mut child_rect = egui::Rect::NOTHING;
+			ctx.run_ui(raw, |ui| {
+				apply_preferences(ui.ctx(), model::ReadingPreferences::default());
+				let parent = ScrollArea::vertical()
+					.id_salt("synthetic-parent")
+					.auto_shrink([false, false])
+					.show(ui, |ui| {
+						ui.add_space(200.0);
+						let embed = ScrollArea::vertical()
+							.id_salt("synthetic-embed")
+							.max_width(300.0)
+							.max_height(200.0)
+							.stick_to_bottom(true)
+							.show(ui, |ui| {
+								ui.allocate_space(egui::vec2(300.0, 600.0));
+							});
+						child_rect = embed.inner_rect;
+						offsets[1] = embed.state.clamped_offset().y;
+						ui.add_space(5000.0);
+					});
+				offsets[0] = parent.state.clamped_offset().y;
+			})
+			.drop_without_applying_deltas();
+			(offsets, child_rect)
+		};
+		let wheel = |delta_y: f32, source| egui::Event::MouseWheel {
+			unit: egui::MouseWheelUnit::Point,
+			delta: egui::vec2(0.0, delta_y),
+			modifiers: egui::Modifiers::NONE,
+			phase: egui::TouchPhase::Move,
+			source,
+		};
+		let away = egui::Event::PointerMoved(egui::pos2(700.0, 400.0));
+		let mut time = 0.1;
+		frame(time, vec![away.clone()]);
+		time += 1.0 / 60.0;
+		let ([parent_before, child_before], _) = frame(
+			time,
+			vec![
+				away.clone(),
+				wheel(-120.0, egui::MouseWheelSource::Trackpad),
+			],
+		);
+		assert!(
+			parent_before > 0.0 && child_before > 0.0,
+			"the parent and embed should both start scrolled: {parent_before}, {child_before}"
+		);
+		time += 1.0 / 60.0;
+		let (_, child_rect) = frame(time, vec![away]);
+		let at_child = egui::Event::PointerMoved(child_rect.center());
+		let swipe = egui::Event::MouseWheel {
+			unit: egui::MouseWheelUnit::Line,
+			delta: egui::vec2(0.0, 10.25),
+			modifiers: egui::Modifiers::NONE,
+			phase: egui::TouchPhase::Move,
+			source: egui::MouseWheelSource::Unknown,
+		};
+		time += 1.0 / 60.0;
+		let mut child = child_before;
+		for frame_events in [vec![at_child.clone(), swipe], vec![]]
+			.into_iter()
+			.chain((0..40).map(|_| vec![]))
+		{
+			time += 1.0 / 60.0;
+			let ([parent, child_offset], _) = frame(time, frame_events);
+			assert!(
+				(parent - parent_before).abs() < 0.5,
+				"the queued swipe chained out of the embed to the parent: {parent} vs {parent_before}"
+			);
+			child = child_offset;
+		}
+		assert_eq!(child, 0.0, "the swipe should have reached the embed's top");
+		// Fresh input at the embed's top still chains to the parent.
+		time += 1.0 / 60.0;
+		let ([parent_after, child_after], _) = frame(
+			time,
+			vec![at_child, wheel(30.0, egui::MouseWheelSource::Trackpad)],
+		);
+		assert!(
+			child_after.abs() < 0.5,
+			"the embed cannot scroll further up: {child_after}"
+		);
+		assert!(
+			(parent_before - parent_after - 30.0).abs() < 0.5,
+			"fresh input at the edge must chain to the parent: {parent_after} from {parent_before}"
+		);
 	}
 
 	#[test]
