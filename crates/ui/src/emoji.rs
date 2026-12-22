@@ -275,13 +275,18 @@ pub(crate) fn copy_markup_menu(response: &egui::Response, markup: &str) {
 		return;
 	}
 	egui::Popup::context_menu(response).show(|ui| {
-		if ui
-			.button(crate::i18n::translate("emoji-copy-markup"))
-			.clicked()
-		{
-			ui.ctx().copy_text(markup.to_owned());
-			ui.close();
-		}
+		crate::design::menu_scroll(ui, |ui| {
+			if ui
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("emoji-copy-markup"),
+				))
+				.clicked()
+			{
+				ui.ctx().copy_text(markup.to_owned());
+				ui.close();
+			}
+		});
 	});
 }
 

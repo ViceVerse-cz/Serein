@@ -277,7 +277,6 @@ impl SearchUi {
 					hint_job.wrap = egui::text::TextWrapping::truncate_at_width(hint_max_width);
 					let hint = egui::WidgetText::from(ui.painter().layout_job(hint_job));
 					let output = egui::TextEdit::singleline(&mut self.query)
-						.align(egui::Align2::LEFT_CENTER)
 						.id_salt("conversation-search-query")
 						.char_limit(256)
 						.frame(egui::Frame::NONE)
@@ -1583,7 +1582,6 @@ impl SearchUi {
 				let input = ui
 					.add(
 						egui::TextEdit::singleline(&mut self.page_input)
-							.align(egui::Align2::LEFT_CENTER)
 							.id_salt("search-page-number")
 							.desired_width(40.0)
 							.char_limit(3),
@@ -1727,88 +1725,97 @@ impl SearchUi {
 			readable && crate::select::has_selection_in(&response.ctx, response.rect),
 		);
 		popup.show(|ui| {
-			ui.set_min_width(160.0);
-			let actions = if readable {
-				self.extension_actions.clone()
-			} else {
-				Default::default()
-			};
-			let mut chosen = crate::extensions_ui::message_menu_group(ui, &actions);
-			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-				ui,
-				&actions,
-				extensions::Placement::Top,
-			));
-			if copy_selection
-				&& ui
-					.button(crate::i18n::translate("timeline-message-actions-copy"))
-					.clicked()
-			{
-				crate::select::request_copy(ui.ctx());
-				ui.close();
-			}
-			if readable
-				&& ui
-					.button(crate::i18n::translate("message-menu-copy"))
-					.clicked()
-			{
-				ui.ctx().copy_text(text.clone());
-				ui.close();
-			}
-			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-				ui,
-				&actions,
-				extensions::Placement::AfterCopy,
-			));
-			// Result cards have no hover toolbar, so its plugin buttons become entries here.
-			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-				ui,
-				&actions,
-				extensions::Placement::Toolbar,
-			));
-			if let Some(link) = state
-				.channel(hit.channel)
-				.and_then(|channel| crate::markdown::discord_url(channel, Some(hit.id)))
-				&& ui
-					.button(crate::i18n::translate(
-						"timeline-message-actions-copy-message-link",
-					))
-					.clicked()
-			{
-				ui.ctx().copy_text(link);
-				ui.close();
-			}
-			if ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-copy-message-id",
-				))
-				.clicked()
-			{
-				ui.ctx().copy_text(hit.id.to_string());
-				ui.close();
-			}
-			if actions
-				.iter()
-				.any(|action| action.slot == Some(extensions::Placement::Bottom))
-			{
-				ui.separator();
+			crate::design::menu_scroll(ui, |ui| {
+				let actions = if readable {
+					self.extension_actions.clone()
+				} else {
+					Default::default()
+				};
+				let mut chosen = crate::extensions_ui::message_menu_group(ui, &actions);
 				chosen = chosen.or(crate::extensions_ui::message_menu_slot(
 					ui,
 					&actions,
-					extensions::Placement::Bottom,
+					extensions::Placement::Top,
 				));
-			}
-			if let Some(action) = chosen {
-				self.extension_request = Some((
-					action,
-					text.clone(),
-					crate::extensions_ui::MessageTarget {
-						channel: hit.channel,
-						message: hit.id,
-						author: hit.author.id,
-					},
+				if copy_selection
+					&& ui
+						.add(design::menu_btn(
+							ui,
+							&crate::i18n::translate("timeline-message-actions-copy"),
+						))
+						.clicked()
+				{
+					crate::select::request_copy(ui.ctx());
+					ui.close();
+				}
+				if readable
+					&& ui
+						.add(design::menu_btn(
+							ui,
+							&crate::i18n::translate("message-menu-copy"),
+						))
+						.clicked()
+				{
+					ui.ctx().copy_text(text.clone());
+					ui.close();
+				}
+				chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+					ui,
+					&actions,
+					extensions::Placement::AfterCopy,
 				));
-			}
+				// Result cards have no hover toolbar, so its plugin buttons become entries here.
+				chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+					ui,
+					&actions,
+					extensions::Placement::Toolbar,
+				));
+				if let Some(link) = state
+					.channel(hit.channel)
+					.and_then(|channel| crate::markdown::discord_url(channel, Some(hit.id)))
+					&& ui
+						.add(design::menu_btn(
+							ui,
+							&crate::i18n::translate("timeline-message-actions-copy-message-link"),
+						))
+						.clicked()
+				{
+					ui.ctx().copy_text(link);
+					ui.close();
+				}
+				if ui
+					.add(design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-copy-message-id"),
+					))
+					.clicked()
+				{
+					ui.ctx().copy_text(hit.id.to_string());
+					ui.close();
+				}
+				if actions
+					.iter()
+					.any(|action| action.slot == Some(extensions::Placement::Bottom))
+				{
+					ui.separator();
+					chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+						ui,
+						&actions,
+						extensions::Placement::Bottom,
+					));
+				}
+				if let Some(action) = chosen {
+					self.extension_request = Some((
+						action,
+						text.clone(),
+						crate::extensions_ui::MessageTarget {
+							channel: hit.channel,
+							message: hit.id,
+							author: hit.author.id,
+						},
+					));
+				}
+			});
 		});
 	}
 	/// Render an individual search hit card with excerpt, author, attachments, and embeds.
@@ -1927,7 +1934,8 @@ impl SearchUi {
 									ui.with_layout(
 										egui::Layout::right_to_left(egui::Align::Center),
 										|ui| {
-											let mut jump = Chip::text("Jump");
+											let jump_label = crate::i18n::translate("search-jump");
+											let mut jump = Chip::text(&jump_label);
 											jump.height = 24.0;
 											if chip(ui, jump).clicked() {
 												*target = Some(hit.id);
@@ -2035,7 +2043,7 @@ impl SearchUi {
 												profile,
 												state,
 												crate::design::MessageCardSurface::Opaque,
-												false,
+												Some(revealed),
 												None,
 											)
 											.0

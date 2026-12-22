@@ -728,34 +728,26 @@ pub(crate) fn compact_artwork_link(draft: &str) -> Option<String> {
 	if bytes != draft.len() {
 		return None;
 	}
-	let (path, edge) = match asset {
-		model::ImageShare::Emoji { id, animated } => {
-			let ext = if animated { "gif" } else { "png" };
-			(format!("cdn.discordapp.com/emojis/{id}.{ext}"), 128.0)
-		}
+	let url = match asset {
+		model::ImageShare::Emoji { .. } => asset.url()?,
 		// Only new drafts identify static PNGs. The upload worker inspects
 		// unmarked PNGs for animation before deciding whether to convert to GIF.
 		model::ImageShare::Sticker { id, format_type: 1 }
 			if draft.ends_with("?animated=false)") =>
 		{
-			(
-				format!("media.discordapp.net/stickers/{id}.png"),
-				STICKER_DISPLAY_EDGE,
-			)
+			format!("https://media.discordapp.net/stickers/{id}.png?size={STICKER_DISPLAY_EDGE}")
 		}
-		model::ImageShare::Sticker { id, format_type: 4 } => (
-			format!("media.discordapp.net/stickers/{id}.gif"),
-			STICKER_DISPLAY_EDGE,
-		),
+		model::ImageShare::Sticker { id, format_type: 4 } => {
+			format!("https://media.discordapp.net/stickers/{id}.gif?size={STICKER_DISPLAY_EDGE}")
+		}
 		_ => return None,
 	};
 	let query = url::form_urlencoded::Serializer::new(String::new())
-		.append_pair("size", &edge.to_string())
 		.append_pair("lossless", "true")
 		.append_pair("name", &name)
 		.finish();
 	let (label, _) = draft.rsplit_once("](")?;
-	Some(format!("{label}](https://{path}?{query})"))
+	Some(format!("{label}]({url}&{query})"))
 }
 
 // Shared with height estimation so compact artwork does not leave a gallery-sized gap.
@@ -884,12 +876,17 @@ fn media_menu(
 	demo: bool,
 ) -> Option<bool> {
 	if !video && response.has_focus() {
-		response.ctx.layer_painter(response.layer_id).rect_stroke(
-			response.rect,
-			5,
-			Stroke::new(2.0, design::palette_for(&response.ctx).accent),
-			StrokeKind::Inside,
-		);
+		// A layer painter clips to the whole window, so keep the ring to the visible part.
+		response
+			.ctx
+			.layer_painter(response.layer_id)
+			.with_clip_rect(response.interact_rect)
+			.rect_stroke(
+				response.rect,
+				5,
+				Stroke::new(2.0, design::palette_for(&response.ctx).accent),
+				StrokeKind::Inside,
+			);
 	}
 	let mut popup = crate::user_menu::popup(response, response.id.with("media-menu"));
 	// Drag-only video sliders do not set secondary_clicked, but still belong to the media.
@@ -900,89 +897,96 @@ fn media_menu(
 	}
 	let mut action = None;
 	popup.show(|ui| {
-		let idle = !demo && !download.busy();
-		let actions = if video {
-			[
-				(
-					true,
-					crate::i18n::translate("attachments-media-menu-copy-video"),
-				),
-				(
-					false,
-					crate::i18n::translate("attachments-media-menu-save-video-as"),
-				),
-			]
-		} else {
-			[
-				(
-					true,
-					crate::i18n::translate("attachments-media-menu-copy-image"),
-				),
-				(
-					false,
-					crate::i18n::translate("attachments-media-menu-save-image-as"),
-				),
-			]
-		};
-		for (copy, label) in actions {
-			if ui
-				.add_enabled(idle, egui::Button::new(label))
-				.on_disabled_hover_text(crate::i18n::translate_if_key(
-					&(if demo {
-						crate::i18n::translate(
-							"attachments-media-menu-unavailable-for-synthetic-attachments",
-						)
-					} else {
-						crate::i18n::translate(
-							"attachments-media-menu-a-media-transfer-is-already-active",
-						)
-					}),
-				))
-				.clicked()
-			{
-				action = Some(copy);
-				ui.close();
-			}
-		}
-		if let Some(url) = url.and_then(external_url) {
-			if video
-				&& ui
-					.button(crate::i18n::translate(
-						"attachments-media-menu-open-original",
+		crate::design::menu_scroll(ui, |ui| {
+			let idle = !demo && !download.busy();
+			let actions = if video {
+				[
+					(
+						true,
+						crate::i18n::translate("attachments-media-menu-copy-video"),
+					),
+					(
+						false,
+						crate::i18n::translate("attachments-media-menu-save-video-as"),
+					),
+				]
+			} else {
+				[
+					(
+						true,
+						crate::i18n::translate("attachments-media-menu-copy-image"),
+					),
+					(
+						false,
+						crate::i18n::translate("attachments-media-menu-save-image-as"),
+					),
+				]
+			};
+			for (copy, label) in actions {
+				if ui
+					.add_enabled(idle, design::menu_btn(ui, &label))
+					.on_disabled_hover_text(crate::i18n::translate_if_key(
+						&(if demo {
+							crate::i18n::translate(
+								"attachments-media-menu-unavailable-for-synthetic-attachments",
+							)
+						} else {
+							crate::i18n::translate(
+								"attachments-media-menu-a-media-transfer-is-already-active",
+							)
+						}),
 					))
 					.clicked()
-			{
-				*opening = Some(url.clone());
-				ui.close();
+				{
+					action = Some(copy);
+					ui.close();
+				}
 			}
-			if ui
-				.button(crate::i18n::translate("attachments-media-menu-copy-link"))
-				.clicked()
-			{
-				ui.ctx().copy_text(url.clone());
-				ui.close();
-			}
-			if !video
-				&& crate::interface_tweaks::on(
-					ui.ctx(),
-					extensions::InterfaceTweak::ReverseImageSearch,
-				) {
-				ui.menu_button(
-					crate::i18n::translate("attachments-search-image-with"),
-					|ui| {
-						for (name, search) in IMAGE_SEARCH {
-							if ui.button(*name).clicked() {
-								ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
-									"{search}{}",
-									query_component(&url)
-								)));
-								ui.close();
+			if let Some(url) = url.and_then(external_url) {
+				if video
+					&& ui
+						.add(design::menu_btn(
+							ui,
+							&crate::i18n::translate("attachments-media-menu-open-original"),
+						))
+						.clicked()
+				{
+					*opening = Some(url.clone());
+					ui.close();
+				}
+				if ui
+					.add(design::menu_btn(
+						ui,
+						&crate::i18n::translate("attachments-media-menu-copy-link"),
+					))
+					.clicked()
+				{
+					ui.ctx().copy_text(url.clone());
+					ui.close();
+				}
+				if !video
+					&& crate::interface_tweaks::on(
+						ui.ctx(),
+						extensions::InterfaceTweak::ReverseImageSearch,
+					) {
+					ui.menu_button(
+						crate::i18n::translate("attachments-search-image-with"),
+						|ui| {
+							design::menu_ui(ui);
+							for (name, search) in IMAGE_SEARCH {
+								if ui.add(design::menu_btn(ui, name)).clicked() {
+									ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
+										"{search}{}",
+										query_component(&url)
+									)));
+									ui.close();
+								}
 							}
-						}
-					},
-				);
+						},
+					);
+				}
 			}
-		}
+		});
 	});
 	action
 }
@@ -1096,6 +1100,8 @@ pub(crate) fn glass_button(
 	diameter: f32,
 	label: &str,
 ) -> egui::Response {
+	let label = crate::i18n::translate_if_key(label);
+	let label = label.as_str();
 	let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(diameter), Sense::click());
 	let enabled = ui.is_enabled();
 	let hot = enabled && (response.hovered() || response.has_focus());
@@ -1836,13 +1842,13 @@ pub fn viewer(
 						true,
 						egui::pos2(full.left() + side / 2.0, stage.center().y),
 						Icon::CaretLeft,
-						"Previous (←)",
+						"attachments-gallery-previous",
 					),
 					(
 						false,
 						egui::pos2(full.right() - side / 2.0, stage.center().y),
 						Icon::ChevronRight,
-						"Next (→)",
+						"attachments-gallery-next",
 					),
 				] {
 					ui.scope_builder(

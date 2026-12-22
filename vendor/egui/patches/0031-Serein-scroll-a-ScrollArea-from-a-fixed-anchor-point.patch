@@ -8,10 +8,14 @@ scrollable `ScrollArea` that shows a point, or the one it names, wherever
 the pointer is. With no area at the point, the closest one on the same
 layer within 64 points is reported, so a press in a margin beside a list
 still finds it. Serein uses it for middle-click autoscroll.
-
 ---
+ crates/egui/src/containers/scroll_area.rs | 50 ++++++++++++++++++++++-
+ crates/egui/src/input_state/mod.rs        | 40 +++++++++++++++++-
+ crates/egui/src/lib.rs                    |  4 +-
+ 3 files changed, 91 insertions(+), 3 deletions(-)
+
 diff --git a/crates/egui/src/containers/scroll_area.rs b/crates/egui/src/containers/scroll_area.rs
-index 1792b5c5..d305e431 100644
+index 1792b5c58..d305e4318 100644
 --- a/crates/egui/src/containers/scroll_area.rs
 +++ b/crates/egui/src/containers/scroll_area.rs
 @@ -8,7 +8,8 @@ use epaint::{Color32, Direction, Margin, Shape};
@@ -79,7 +83,7 @@ index 1792b5c5..d305e431 100644
          if scroll_source.mouse_wheel
              && ui.is_enabled()
 diff --git a/crates/egui/src/input_state/mod.rs b/crates/egui/src/input_state/mod.rs
-index a47d6bf4..9cfde8d3 100644
+index 42d8f7ae1..b9543352a 100644
 --- a/crates/egui/src/input_state/mod.rs
 +++ b/crates/egui/src/input_state/mod.rs
 @@ -2,7 +2,7 @@ mod touch_state;
@@ -91,7 +95,7 @@ index a47d6bf4..9cfde8d3 100644
      emath::{NumExt as _, Pos2, Rect, Vec2, vec2},
      util::History,
  };
-@@ -241,6 +241,11 @@ pub struct InputState {
+@@ -250,6 +250,11 @@ pub struct InputState {
      /// at the end of the frame this will be zero if a scroll-area consumed the delta.
      pub smooth_scroll_delta: Vec2,
  
@@ -103,7 +107,7 @@ index a47d6bf4..9cfde8d3 100644
      /// Zoom scale factor this frame (e.g. from ctrl-scroll or pinch gesture).
      ///
      /// * `zoom = 1`: no change.
-@@ -341,6 +346,7 @@ impl Default for InputState {
+@@ -350,6 +355,7 @@ impl Default for InputState {
  
              wheel: Default::default(),
              smooth_scroll_delta: Vec2::ZERO,
@@ -111,7 +115,7 @@ index a47d6bf4..9cfde8d3 100644
              zoom_factor_delta: 1.0,
              rotation_radians: 0.0,
  
-@@ -476,6 +482,7 @@ impl InputState {
+@@ -485,6 +491,7 @@ impl InputState {
  
              wheel: self.wheel,
              smooth_scroll_delta,
@@ -119,7 +123,7 @@ index a47d6bf4..9cfde8d3 100644
              zoom_factor_delta,
              rotation_radians,
  
-@@ -1666,6 +1673,36 @@ impl PointerState {
+@@ -1684,6 +1691,36 @@ impl PointerState {
      }
  }
  
@@ -156,7 +160,7 @@ index a47d6bf4..9cfde8d3 100644
  impl InputState {
      pub fn ui(&self, ui: &mut crate::Ui) {
          let Self {
-@@ -1674,6 +1711,7 @@ impl InputState {
+@@ -1692,6 +1729,7 @@ impl InputState {
              touch_states,
              wheel,
              smooth_scroll_delta,
@@ -165,7 +169,7 @@ index a47d6bf4..9cfde8d3 100644
              zoom_factor_delta,
              viewport_rect,
 diff --git a/crates/egui/src/lib.rs b/crates/egui/src/lib.rs
-index a6cd135d..3f366570 100644
+index 07582d051..3a61265bf 100644
 --- a/crates/egui/src/lib.rs
 +++ b/crates/egui/src/lib.rs
 @@ -512,7 +512,9 @@ pub use self::{

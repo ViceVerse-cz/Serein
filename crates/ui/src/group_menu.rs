@@ -55,7 +55,19 @@ impl GroupMenu {
 		if channel.guild.is_some() || channel.kind != 3 {
 			return;
 		}
-		ui.set_width(224.0);
+		design::menu_scroll(ui, |ui| {
+			self.menu_inner(ui, state, channel, view);
+		});
+	}
+
+	fn menu_inner(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &State,
+		channel: &Channel,
+		view: ShortcutView<'_>,
+	) {
+		design::menu_ui(ui);
 		crate::extensions_ui::context_menu_items(
 			ui,
 			extensions::MenuTarget::Channel {
@@ -164,6 +176,7 @@ impl GroupMenu {
 			&crate::i18n::translate("group-menu-dropdown-group-menu"),
 		);
 		egui::Popup::menu(&response)
+			.frame(design::menu_frame(ui))
 			.id(response.id.with((state.generation, channel.id)))
 			.show(|ui| self.menu(ui, state, channel, view));
 	}
@@ -186,7 +199,7 @@ impl GroupMenu {
 					|| image.resolution()[1] > 256
 					|| image.pixels().len() > 256 * 256
 				{
-					dialog.error = Some("Group icon exceeds the size limit");
+					dialog.error = Some("group-menu-error-icon-too-large");
 					return;
 				}
 				dialog.icon = Patch::Value(data);
@@ -346,7 +359,6 @@ impl GroupMenu {
 						let response = crate::dialog::input(
 							ui,
 							egui::TextEdit::singleline(&mut dialog.name)
-								.align(egui::Align2::LEFT_CENTER)
 								.char_limit(100)
 								.hint_text(crate::i18n::translate("group-menu-show-group-name"))
 								.id(egui::Id::unique(("group-name", self.revision))),
@@ -445,13 +457,16 @@ impl MessagingUi {
 }
 fn row(ui: &mut egui::Ui, label: &str, color: egui::Color32) -> egui::Response {
 	let label = crate::i18n::translate_if_key(label);
-	ui.add_sized(
-		[ui.available_width(), 40.0],
-		egui::Button::new(())
-			.left_text(design::medium(ui, label, 14.0).color(color))
-			.frame_when_inactive(false)
-			.corner_radius(4),
-	)
+	let atoms = design::menu_two_line(ui, &label, None, color);
+	let name = design::menu_button_name(&label, None);
+	let response = ui.add_sized(
+		[ui.available_width(), design::MENU_ROW_HEIGHT],
+		design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
+	);
+	let enabled = ui.is_enabled();
+	response
+		.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone()));
+	response
 }
 
 #[cfg(test)]

@@ -1,8 +1,9 @@
-use super::{Event, MenuState, Row};
+use super::{Event, Menu, MenuState, Row, Text};
 use ksni::{
 	TrayMethods,
 	menu::{CheckmarkItem, StandardItem},
 };
+use std::path::{Path, PathBuf};
 use std::sync::{
 	Arc,
 	atomic::{AtomicU8, Ordering},
@@ -46,6 +47,8 @@ impl Tray {
 	pub fn new(
 		wake: impl Fn() + Send + Sync + 'static,
 		restore: impl Fn() + Send + Sync + 'static,
+		initial_menu: &Menu<'_>,
+		translate: impl Fn(Text<'_>) -> String,
 	) -> Result<Self, &'static str> {
 		let runtime = tokio::runtime::Handle::try_current()
 			.map_err(|_| "The tray requires the application runtime.")?;
@@ -56,7 +59,7 @@ impl Tray {
 			restore: Box::new(restore),
 		});
 		let (stop, mut stopped) = oneshot::channel();
-		let (menu, mut menus) = watch::channel(MenuState::default());
+		let (menu, mut menus) = watch::channel(MenuState::new(initial_menu, translate));
 		let (light_background, mut light_backgrounds) = watch::channel(false);
 		let worker_events = events.clone();
 		runtime.spawn(async move {
@@ -88,6 +91,19 @@ impl Tray {
 				.as_deref()
 				.and_then(write_symbolic_icon)
 				.unwrap_or_default();
+			// GNOME AppIndicator does not refresh its overlay when NewOverlayIcon arrives.
+			let attention_badge = std::env::var("XDG_CURRENT_DESKTOP")
+				.as_deref()
+				.is_ok_and(super::uses_attention_badge);
+			let attention_icons = attention_badge.then(|| {
+				let directory = tray_icon_directory(flatpak_id);
+				[false, true].map(|light_background| {
+					directory
+						.as_deref()
+						.and_then(|directory| write_attention_icon(directory, light_background))
+						.unwrap_or_default()
+				})
+			});
 			let item = Item {
 				events: worker_events.clone(),
 				menu: menus.borrow_and_update().clone(),
@@ -95,6 +111,8 @@ impl Tray {
 				size: [width, height],
 				icon_name: icon_name.unwrap_or_default(),
 				theme_path,
+				attention_icons,
+				light_background: light,
 			};
 			let registration = item.disable_dbus_name(true).spawn();
 			let result = tokio::select! {
@@ -144,7 +162,10 @@ impl Tray {
 						}
 						let light = *light_backgrounds.borrow_and_update();
 						let next = super::tint_argb_pixmap(&alpha, light);
-						let _ = handle.update(|item: &mut Item| item.pixels = next).await;
+						let _ = handle.update(|item: &mut Item| {
+							item.pixels = next;
+							item.light_background = light;
+						}).await;
 					}
 				}
 			}
@@ -173,11 +194,11 @@ impl Tray {
 		});
 	}
 
-	pub fn set_menu(&self, menu: &super::Menu<'_>) {
+	pub fn set_menu(&self, menu: &Menu<'_>, translate: impl Fn(Text<'_>) -> String) {
 		self.menu.send_if_modified(|shown| {
 			let changed = !shown.matches(menu);
 			if changed {
-				*shown = MenuState::new(menu);
+				*shown = MenuState::new(menu, translate);
 			}
 			changed
 		});
@@ -279,21 +300,49 @@ fn native_symbolic_icon_installed() -> bool {
 /// Write the mark as a symbolic SVG into a private runtime directory and return that
 /// directory, to be advertised as the item's icon theme path.
 fn write_symbolic_icon(icon_name: &str) -> Option<String> {
-	use std::os::unix::fs::DirBuilderExt as _;
 	let stem = icon_name.strip_suffix("-symbolic")?;
 	safe_icon_id(stem)?;
-	let base = std::env::var_os("XDG_RUNTIME_DIR")
-		.map(std::path::PathBuf::from)
+	let directory = tray_icon_directory(None)?;
+	let svg = recolorable_svg(include_str!("../../../../assets/brand/serein-mark.svg"));
+	std::fs::write(directory.join(format!("{icon_name}.svg")), svg).ok()?;
+	directory.to_str().map(str::to_owned)
+}
+
+fn write_attention_icon(directory: &Path, light_background: bool) -> Option<String> {
+	let (name, fill) = if light_background {
+		("serein-attention-dark.svg", "#202225")
+	} else {
+		("serein-attention-light.svg", "#fff")
+	};
+	let path = directory.join(name);
+	// GNOME can leave raw pixmap content behind when switching back to a named icon.
+	let svg = include_str!("../../../../assets/brand/serein-mark.svg")
+		.replace("fill=\"#fff\"", &format!("fill=\"{fill}\""))
+		.replace(
+			"</svg>",
+			"<circle cx=\"710\" cy=\"698\" r=\"109\" fill=\"#f23f43\"/>\n</svg>",
+		);
+	std::fs::write(&path, svg).ok()?;
+	path.to_str().map(str::to_owned)
+}
+
+fn tray_icon_directory(flatpak_id: Option<&str>) -> Option<PathBuf> {
+	use std::os::unix::fs::DirBuilderExt as _;
+	let mut base = std::env::var_os("XDG_RUNTIME_DIR")
+		.map(PathBuf::from)
 		.filter(|path| path.is_absolute())?;
+	// This is the runtime directory that the host and Flatpak can both read.
+	if let Some(id) = flatpak_id {
+		base.push("app");
+		base.push(safe_icon_id(id)?);
+	}
 	let directory = base.join("serein-tray-icons");
 	std::fs::DirBuilder::new()
 		.recursive(true)
 		.mode(0o700)
 		.create(&directory)
 		.ok()?;
-	let svg = recolorable_svg(include_str!("../../../../assets/brand/serein-mark.svg"));
-	std::fs::write(directory.join(format!("{icon_name}.svg")), svg).ok()?;
-	directory.to_str().map(str::to_owned)
+	Some(directory)
 }
 
 /// GTK hosts recolor any `-symbolic` icon. Plasma only rewrites this stylesheet, and paints
@@ -318,6 +367,20 @@ struct Item {
 	size: [i32; 2],
 	icon_name: String,
 	theme_path: String,
+	// GNOME's dark-panel and light-panel icon paths, empty if the host must use a pixmap.
+	attention_icons: Option<[String; 2]>,
+	light_background: bool,
+}
+
+fn draw_unread_dot(data: &mut [u8], width: i32, [center_x, center_y]: [i32; 2], radius: i32) {
+	for y in center_y - radius..=center_y + radius {
+		for x in center_x - radius..=center_x + radius {
+			if (x - center_x).pow(2) + (y - center_y).pow(2) <= radius.pow(2) {
+				let start = ((y * width + x) * 4) as usize;
+				data[start..start + 4].copy_from_slice(&[255, 242, 63, 67]);
+			}
+		}
+	}
 }
 
 impl ksni::Tray for Item {
@@ -328,7 +391,6 @@ impl ksni::Tray for Item {
 		"Serein".into()
 	}
 	fn icon_name(&self) -> String {
-		// Empty when no host theme icon exists. The pixmap then carries the mark.
 		self.icon_name.clone()
 	}
 	fn icon_theme_path(&self) -> String {
@@ -339,6 +401,52 @@ impl ksni::Tray for Item {
 			width: self.size[0],
 			height: self.size[1],
 			data: self.pixels.clone(),
+		}]
+	}
+	fn status(&self) -> ksni::Status {
+		if self.attention_icons.is_some() && self.menu.pings > 0 {
+			ksni::Status::NeedsAttention
+		} else {
+			ksni::Status::Active
+		}
+	}
+	fn attention_icon_name(&self) -> String {
+		self.attention_icons
+			.as_ref()
+			.map(|icons| icons[usize::from(self.light_background)].clone())
+			.unwrap_or_default()
+	}
+	fn attention_icon_pixmap(&self) -> Vec<ksni::Icon> {
+		if self.attention_icons.is_none() || self.menu.pings == 0 {
+			return Vec::new();
+		}
+		let [width, height] = self.size;
+		let radius = width.min(height) / 6;
+		let mut data = self.pixels.clone();
+		draw_unread_dot(
+			&mut data,
+			width,
+			[width - radius - 2, height - radius - 2],
+			radius,
+		);
+		vec![ksni::Icon {
+			width,
+			height,
+			data,
+		}]
+	}
+	fn overlay_icon_pixmap(&self) -> Vec<ksni::Icon> {
+		if self.attention_icons.is_some() || self.menu.pings == 0 {
+			return Vec::new();
+		}
+		// Let the host place the dot without replacing a themed or overridden icon.
+		const SIZE: i32 = 16;
+		let mut data = vec![0; (SIZE * SIZE * 4) as usize];
+		draw_unread_dot(&mut data, SIZE, [SIZE / 2; 2], 6);
+		vec![ksni::Icon {
+			width: SIZE,
+			height: SIZE,
+			data,
 		}]
 	}
 	fn activate(&mut self, _x: i32, _y: i32) {
@@ -363,7 +471,7 @@ impl ksni::Tray for Item {
 					checked: Some(checked),
 					enabled,
 				} => CheckmarkItem {
-					label: label.into(),
+					label: label.replace('_', "__"),
 					enabled,
 					checked,
 					activate: Box::new(move |item: &mut Self| item.events.push(event)),
@@ -376,7 +484,7 @@ impl ksni::Tray for Item {
 					checked: None,
 					enabled,
 				} => StandardItem {
-					label: label.into(),
+					label: label.replace('_', "__"),
 					enabled,
 					activate: Box::new(move |item: &mut Self| item.events.push(event)),
 					..Default::default()

@@ -249,14 +249,22 @@ impl MessagingUi {
 	}
 
 	pub(super) fn stream_menu(&mut self, ui: &mut Ui, user: Id) {
-		let Some(slot) = self.stream_slot(user) else {
-			return;
-		};
-		let size = ui.ctx().content_rect().size();
-		ui.set_width((size.x - 36.).clamp(128., 240.));
-		egui::ScrollArea::vertical()
-			.max_height((size.y - 68.).max(60.))
-			.show(ui, |ui| self.stream_options(ui, user, slot));
+		crate::design::menu_scroll(ui, |ui| {
+			if let Some(slot) = self.stream_slot(user) {
+				self.stream_options(ui, user, slot);
+				ui.separator();
+			}
+			if ui
+				.add(crate::design::menu_btn(
+					ui,
+					&translate("voice-stop-watching"),
+				))
+				.clicked()
+			{
+				self.watch_request = Some(super::WatchRequest::Stop(user));
+				ui.close();
+			}
+		});
 	}
 
 	fn stream_options(&mut self, ui: &mut Ui, user: Id, slot: usize) {

@@ -8,18 +8,13 @@
 
 ## Before / after
 
-<!-- For visible changes, replace cells with embedded, commit-pinned synthetic native screenshots.
-For nonvisual changes: Not applicable — no visible UI change. Local paths are not PR images. -->
+<!-- Visible changes: publish before/after screenshots as a PR artifact (see .agents/skills/serein-delivery/references/evidence.md) and link it here with the commit it describes. If artifact publishing is unavailable, commit the reviewed synthetic images under docs/pr-evidence/<task-slug>/ and embed commit-pinned URLs instead, verifying both files exist at the pushed commit. For nonvisual changes: Not applicable — no visible UI change. Local paths are not PR images. -->
 
-| Before | After |
-| --- | --- |
-| | |
+<!-- e.g. Artifact: ui-walkthrough @ <full-sha> (Artifacts tab) -->
 
 ## Performance
 
-<!-- Runtime changes: compare the same release workload/environment and state revision, features,
-warmup, sample count and metric. Report limits separately from measurements.
-Instructions/docs only: Not applicable — no runtime/build dependency change. -->
+<!-- Runtime changes: compare the same release workload/environment and state revision, features, warmup, sample count and metric. Report limits separately from measurements. Instructions/docs only: Not applicable — no runtime/build dependency change. -->
 
 | Metric / method | Baseline | After | Delta |
 | --- | --- | --- | --- |
@@ -27,5 +22,4 @@ Instructions/docs only: Not applicable — no runtime/build dependency change. -
 
 ## Risks / blockers
 
-<!-- Remove if none. Disclose failing/pending CI, unavailable evidence, migrations and live gates.
-Never claim synthetic evidence proves Discord interoperability. -->
+<!-- Remove if none. Disclose failing/pending CI, unavailable evidence, migrations and live gates. Never claim synthetic evidence proves Discord interoperability. -->

@@ -848,7 +848,10 @@ impl Menu {
 				(0, 0, 0),
 				Candidate::Channel {
 					id,
-					name: format!("Unknown channel ({id})"),
+					name: crate::i18n::translate_args(
+						"mentions-unknown-channel",
+						&[("id", &id.to_string())],
+					),
 				},
 			));
 		}
@@ -1094,8 +1097,8 @@ fn row(
 	);
 	let text_left = icon.right() + 10.0;
 	let source = match candidate {
-		Candidate::Custom { server, .. } => Some(server.as_str()),
-		Candidate::Role { .. } => Some("Role"),
+		Candidate::Custom { server, .. } => Some(std::borrow::Cow::from(server.as_str())),
+		Candidate::Role { .. } => Some(crate::i18n::translate("role").into()),
 		_ => None,
 	};
 	let primary = match candidate {
@@ -1236,10 +1239,15 @@ fn row(
 				Candidate::Game(game) => format!("{}, game", game.name),
 				Candidate::User { name, .. } => name.clone(),
 				Candidate::Mass { name } => format!("@{name}"),
-				Candidate::Role { name, .. } => format!("@{name}, role"),
+				Candidate::Role { name, .. } => {
+					crate::i18n::translate_args("mentions-role-label", &[("name", name)])
+				}
 				Candidate::Channel { name, .. } => name.clone(),
 				Candidate::Unicode { code, .. } => (*code).to_owned(),
-				Candidate::Custom { name, server, .. } => format!("{name} from {server}"),
+				Candidate::Custom { name, server, .. } => crate::i18n::translate_args(
+					"mentions-emoji-from-server",
+					&[("name", name), ("server", server)],
+				),
 			},
 		)
 	});
@@ -1606,6 +1614,9 @@ mod tests {
 				name: model::Patch::Value("Longer foreign server name".into()),
 				icon: model::Patch::Value("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into()),
 				default_message_notifications: model::Patch::Absent,
+				premium_tier: model::Patch::Absent,
+				premium_subscription_count: model::Patch::Absent,
+				premium_progress_bar_enabled: model::Patch::Absent,
 			}),
 		});
 		assert_ne!(fingerprints(&state)[2], before[2]);
@@ -1794,6 +1805,9 @@ mod tests {
 					id: Id(id),
 					name: format!("Source{id}"),
 					icon: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 					emojis: Some(
 						(1..=300)
 							.map(|index| model::CustomEmoji {
@@ -1839,7 +1853,7 @@ mod tests {
 		insert(&mut draft, menu.pick(0).unwrap(), true, 4096).unwrap();
 		assert_eq!(
 			draft,
-			r"[same\_wave](https://cdn.discordapp.com/emojis/10001.gif?size=128) "
+			r"[same\_wave](https://cdn.discordapp.com/emojis/10001.gif?size=48) "
 		);
 		menu.refresh(&state, Id(2), ":source20", Some(9), &[]);
 		assert_eq!(menu.candidates[0].id(), Id(20001));
@@ -1907,6 +1921,9 @@ mod tests {
 					id: guild,
 					name: "Synthetic guild".into(),
 					icon: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 					emojis: None,
 				});
 				state
@@ -2276,6 +2293,9 @@ mod tests {
 			id: Id(9),
 			name: "Guild".into(),
 			icon: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 			emojis: Some(vec![
 				model::CustomEmoji {
 					id: Id(9001),
@@ -2321,7 +2341,7 @@ mod tests {
 		);
 		let mut draft = "hi :he".to_owned();
 		let expected =
-			r"hi [heart\_hands\_custom](https://cdn.discordapp.com/emojis/9001.gif?size=128) ";
+			r"hi [heart\_hands\_custom](https://cdn.discordapp.com/emojis/9001.gif?size=48) ";
 		assert_eq!(
 			insert(&mut draft, menu.pick(0).unwrap(), true, 4096),
 			Some(expected.chars().count())

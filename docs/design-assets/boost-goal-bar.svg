@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640" role="img" aria-label="Boost Goal bar wireframe with external annotations">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0b429"/></marker>
+  </defs>
+  <style>
+    .bg{fill:#17181c}.mock{fill:#313338;stroke:#4e5058}.side{fill:#1e1f22}.head{fill:#2b2d31}
+    .txt{fill:#f2f3f5;font:600 15px system-ui,sans-serif}.h{fill:#f2f3f5;font:600 16px system-ui,sans-serif}
+    .row{fill:#dbdee1;font:14px system-ui,sans-serif}.mut{fill:#b5bac1;font:13px system-ui,sans-serif}
+    .dim{fill:#949ba4;font:14px system-ui,sans-serif}.pill{fill:#2b2d31}.pink{fill:#ff4cd2;opacity:.35}
+    .card{fill:#2b2d31}.acc{fill:#00a8fc;font:600 14px system-ui,sans-serif}
+    .note-t{fill:#f0b429;font:600 13px system-ui,sans-serif}.note{fill:#dbdee1;font:12px system-ui,sans-serif}
+    .title{fill:#f2f3f5;font:600 20px system-ui,sans-serif}
+  </style>
+  <rect class="bg" width="1100" height="640"/>
+  <text class="title" x="24" y="34">Boost Goal bar + sidebar header stack - annotated wireframe</text>
+  <text class="note" x="24" y="56">Redacted reconstruction from owner screenshots (2026-12-21). Names are generic/synthetic. Annotations sit OUTSIDE the mock frame; arrows point at the element they describe.</text>
+
+  <!-- MOCK (clean) -->
+  <g>
+    <rect class="mock" x="300" y="80" width="500" height="360" rx="10"/>
+    <rect class="side" x="300" y="80" width="190" height="46"/>
+    <rect class="head" x="300" y="80" width="190" height="46"/>
+    <circle cx="322" cy="103" r="9" fill="#5865f2"/>
+    <text class="txt" x="338" y="108">Example Server</text>
+    <text class="row" x="452" y="108" font-size="11">+invite</text>
+    <rect class="pill" x="312" y="140" width="166" height="26" rx="13"/>
+    <rect class="pink" x="314" y="142" width="74" height="22" rx="11"/>
+    <text class="row" x="322" y="157" font-size="12" font-weight="600">Boost Goal</text>
+    <text class="row" x="418" y="157" font-size="12">7/33 &gt;</text>
+    <text class="row" x="316" y="196">Server Guide</text>
+    <text class="dim" x="316" y="224">1 Event</text>
+    <text class="row" x="316" y="252">Channels &amp; Roles</text>
+    <text class="mut" x="316" y="286">information</text>
+    <text class="dim" x="316" y="316"># rules</text>
+    <text class="dim" x="316" y="342"># announcements</text>
+    <text class="dim" x="316" y="368"># general</text>
+    <rect class="side" x="490" y="80" width="310" height="46"/>
+    <text class="txt" x="506" y="108">Channels &amp; Roles</text>
+    <text class="acc" x="506" y="150">Customize</text>
+    <text class="row" x="590" y="150">Browse Channels</text>
+    <rect x="700" y="136" width="28" height="18" rx="9" fill="#1e1f22"/><text class="row" x="706" y="149" font-size="11">36</text>
+    <line x1="506" y1="162" x2="784" y2="162" stroke="#3f4147"/>
+    <text class="h" x="506" y="192">Customization Questions</text>
+    <rect class="card" x="506" y="206" width="278" height="110" rx="8"/>
+    <text class="txt" x="520" y="230" font-size="14">Are you here for... *</text>
+    <rect x="520" y="242" width="120" height="34" rx="6" fill="none" stroke="#5865f2"/>
+    <circle cx="640" cy="242" r="7" fill="#5865f2"/><text fill="#fff" x="637" y="246" font-size="10">v</text>
+    <text class="row" x="530" y="263" font-size="12">Topic Chat</text>
+    <rect x="652" y="242" width="120" height="34" rx="6" fill="none" stroke="#3f4147"/>
+    <text class="row" x="662" y="263" font-size="12">Project X</text>
+    <text class="mut" x="520" y="302" font-size="12">Choose all that apply.</text>
+  </g>
+
+  <!-- LEFT ANNOTATIONS -->
+  <g stroke="#f0b429" stroke-width="1.6" fill="none">
+    <line x1="268" y1="104" x2="296" y2="104" marker-end="url(#arr)"/>
+    <line x1="268" y1="170" x2="308" y2="153" marker-end="url(#arr)"/>
+    <line x1="268" y1="238" x2="312" y2="202" marker-end="url(#arr)"/>
+    <line x1="268" y1="306" x2="312" y2="254" marker-end="url(#arr)"/>
+    <line x1="268" y1="374" x2="312" y2="352" marker-end="url(#arr)"/>
+  </g>
+  <g>
+    <text class="note-t" x="24" y="100">1. Server header</text>
+    <text class="note" x="24" y="118">Banner (if any) sits behind it;</text>
+    <text class="note" x="24" y="134">name + invite action on top.</text>
+
+    <text class="note-t" x="24" y="168">2. Boost Goal pill</text>
+    <text class="note" x="24" y="186">Shown only when owner enabled</text>
+    <text class="note" x="24" y="202">premium_progress_bar_enabled.</text>
+    <text class="note" x="24" y="218">Pink fill = count / goal (7 of 33).</text>
+
+    <text class="note-t" x="24" y="244">3. Guide / Events rows</text>
+    <text class="note" x="24" y="262">Neighbours in same stack -</text>
+    <text class="note" x="24" y="278">Serein must not collide with them.</text>
+
+    <text class="note-t" x="24" y="312">4. Channels &amp; Roles row</text>
+    <text class="note" x="24" y="330">Member entry point. Opens the</text>
+    <text class="note" x="24" y="346">Customize / Browse screen (#1558).</text>
+
+    <text class="note-t" x="24" y="380">5. Channel list below</text>
+    <text class="note" x="24" y="398">Pill + rows sit above normal</text>
+    <text class="note" x="24" y="414">categories/channels.</text>
+  </g>
+
+  <!-- RIGHT ANNOTATIONS -->
+  <g stroke="#f0b429" stroke-width="1.6" fill="none">
+    <line x1="848" y1="150" x2="804" y2="150" marker-end="url(#arr)"/>
+    <line x1="848" y1="268" x2="788" y2="260" marker-end="url(#arr)"/>
+  </g>
+  <g>
+    <text class="note-t" x="856" y="146">6. Tabs + count badge</text>
+    <text class="note" x="856" y="164">Customize | Browse Channels (36).</text>
+    <text class="note" x="856" y="180">Badge = browsable channel count.</text>
+
+    <text class="note-t" x="856" y="264">7. Answer cards</text>
+    <text class="note" x="856" y="282">Blue outline + check = selected.</text>
+    <text class="note" x="856" y="298">Each answer grants channels + roles.</text>
+    <text class="note" x="856" y="314">* = required, multi-select here.</text>
+    <text class="note" x="856" y="334">Helper line under the question in</text>
+    <text class="note" x="856" y="350">Discord: "Answer questions to get</text>
+    <text class="note" x="856" y="366">access to more channels and roles."</text>
+  </g>
+
+  <!-- BOTTOM NOTES (no long arrows crossing the mock) -->
+  <line x1="395" y1="476" x2="395" y2="444" stroke="#f0b429" stroke-width="1.6" marker-end="url(#arr)"/>
+  <g>
+    <text class="note-t" x="24" y="492">Goal denominator - UNVERIFIED</text>
+    <text class="note" x="24" y="510">No wire field carries a goal target (checked 2026-12-21: documented guild object,</text>
+    <text class="note" x="24" y="526">discord-api-types, userdoccers). 33 mirrors Discord's client-computed total</text>
+    <text class="note" x="24" y="542">(Level 3's 14 + standalone perks). Labelled unverified in docs.</text>
+    <text class="note-t" x="24" y="570">Pill click in this PR: none (hover only, no fake action)</text>
+    <text class="note" x="24" y="588">Opening Discord's Server Boosts screen is the later display-screen slice (#1556).</text>
+    <text class="note" x="24" y="604">Serein never purchases or allocates boosts.</text>
+    <text class="note-t" x="640" y="492">Mock edge</text>
+    <text class="note" x="640" y="510">The frame around the mock is just the</text>
+    <text class="note" x="640" y="526">wireframe boundary for arrow targets.</text>
+    <text class="note" x="640" y="542">It is not part of the app UI.</text>
+  </g>
+</svg>

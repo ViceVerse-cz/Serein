@@ -212,6 +212,34 @@ fn many_pending_rows_follow_the_last_row_and_prune_on_channel_switch() {
 }
 
 #[test]
+fn legacy_emoji_drafts_send_compact_links_and_restore_the_original() {
+	let mut state = test_support::demo_state();
+	let mut view = crate::MessagingUi::default();
+	let ctx = egui::Context::default();
+	let mut commands = Vec::new();
+	let channel = Id(22);
+	state.selected = Some(channel);
+	for (extension, size) in [("png", 128), ("gif", 64)] {
+		let original =
+			format!("[wave](https://cdn.discordapp.com/emojis/9002.{extension}?size={size}) ");
+		state.drafts.insert(channel, original.clone());
+		view.submit_composer(&mut state, &ctx, &mut commands);
+		let command = commands.pop().unwrap();
+		let Command::Send { content, .. } = &command else {
+			panic!("expected a named emoji link")
+		};
+		assert_eq!(
+			content,
+			&format!(
+				"[wave](https://cdn.discordapp.com/emojis/9002.{extension}?size=48&lossless=true&name=wave)"
+			)
+		);
+		assert!(state.return_unsent(command, "offline"));
+		assert_eq!(state.drafts[&channel], original);
+	}
+}
+
+#[test]
 fn artwork_restores_the_original_draft_and_legacy_pngs_still_get_inspected() {
 	let mut state = test_support::demo_state();
 	let mut view = crate::MessagingUi::default();

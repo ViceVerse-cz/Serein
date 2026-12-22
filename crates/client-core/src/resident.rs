@@ -908,6 +908,9 @@ mod tests {
 			id: Id(10),
 			name: "Synthetic guild".into(),
 			icon: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 			emojis: None,
 		});
 		state.channels[0].guild = Some(Id(10));

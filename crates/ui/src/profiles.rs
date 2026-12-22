@@ -268,7 +268,13 @@ pub(crate) fn server_tag(
 		let ui = &mut frame.content_ui;
 		ui.spacing_mut().item_spacing.x = 3.0;
 		if tag.badge.is_some() {
-			avatars.show_icon(ui, tag.badge_key(), 10.0, demo, "Server tag badge");
+			avatars.show_icon(
+				ui,
+				tag.badge_key(),
+				10.0,
+				demo,
+				&crate::i18n::translate("profiles-server-tag-badge"),
+			);
 		}
 		ui.add(egui::Label::new(RichText::new(&tag.tag).size(10.0).strong()).selectable(false));
 	}
@@ -412,7 +418,10 @@ pub(crate) fn activity_card(
 						Some(image.key()),
 						64.0,
 						demo,
-						&format!("{} activity artwork", activity.name),
+						&crate::i18n::translate_args(
+							"profiles-activity-artwork",
+							&[("name", &activity.name)],
+						),
 					);
 					if let Some(caption) = &activity.large_text {
 						artwork = artwork.on_hover_text(caption);
@@ -424,7 +433,13 @@ pub(crate) fn activity_card(
 						);
 						ui.painter().circle_filled(rect.center(), 14.0, fill);
 						ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-							avatars.show_icon(ui, Some(badge.key()), 24.0, demo, "Activity badge");
+							avatars.show_icon(
+								ui,
+								Some(badge.key()),
+								24.0,
+								demo,
+								&crate::i18n::translate("profiles-activity-badge"),
+							);
 						});
 					}
 				} else if spotify {
@@ -835,7 +850,7 @@ fn activity_row(
 		text.add(egui::Label::new(RichText::new(verb).size(12.0).color(muted)).selectable(false));
 	}
 	text.add(
-		egui::Label::new(design::semibold(ui, &activity.name, 13.0))
+		egui::Label::new(design::semibold(ui, activity_title(activity), 13.0))
 			.truncate()
 			.selectable(false),
 	);
@@ -844,9 +859,9 @@ fn activity_row(
 
 fn activity_timer(start: Option<u64>, end: Option<u64>, now: u64) -> Option<String> {
 	match end {
-		Some(end) => {
-			activity_elapsed(0, end.saturating_sub(now)).map(|time| format!("{time} remaining"))
-		}
+		Some(end) => activity_elapsed(0, end.saturating_sub(now)).map(|time| {
+			crate::i18n::translate_args("profiles-activity-remaining", &[("time", &time)])
+		}),
 		None => start.and_then(|start| activity_elapsed(start, now)),
 	}
 }
@@ -936,7 +951,13 @@ fn clan_chip(
 	{
 		let ui = &mut frame.content_ui;
 		ui.spacing_mut().item_spacing.x = 4.0;
-		avatars.show_icon(ui, clan.badge_key(), 14.0, demo, "Server tag badge");
+		avatars.show_icon(
+			ui,
+			clan.badge_key(),
+			14.0,
+			demo,
+			&crate::i18n::translate("profiles-server-tag-badge"),
+		);
 		ui.add(
 			egui::Label::new(RichText::new(&clan.tag).size(12.0).strong())
 				.selectable(false)
@@ -1003,7 +1024,7 @@ pub(crate) fn copy_username_button(ui: &mut egui::Ui, state: &State, user: &User
 	if ui
 		.add_enabled(
 			username.is_some(),
-			egui::Button::new(crate::i18n::translate("profiles-copy-username")),
+			design::menu_btn(ui, &crate::i18n::translate("profiles-copy-username")),
 		)
 		.on_disabled_hover_text(crate::i18n::translate("profiles-username-unavailable"))
 		.clicked()
@@ -1029,7 +1050,7 @@ pub(crate) fn ignore_button(
 	let clicked = ui
 		.add_enabled(
 			enabled && ignored.is_some() && state.user_blocked(user.id) == Some(false),
-			egui::Button::new(crate::i18n::translate(label)),
+			design::menu_btn(ui, &crate::i18n::translate(label)),
 		)
 		.on_hover_text(crate::i18n::translate("profiles-ignore-hint"))
 		.clicked();
@@ -1046,10 +1067,15 @@ pub(crate) fn ignore_button(
 pub(crate) fn report_button(ui: &mut egui::Ui, user: &User) {
 	let colors = design::palette(ui);
 	if ui
-		.button(
-			RichText::new(crate::i18n::translate("profiles-report-user-profile"))
-				.color(colors.danger),
-		)
+		.add(design::menu_btn_rich(
+			ui,
+			design::regular(
+				ui,
+				crate::i18n::translate("profiles-report-user-profile"),
+				design::MENU_TEXT_SIZE,
+			)
+			.color(colors.danger),
+		))
 		.on_hover_text(crate::i18n::translate("profiles-report-hint"))
 		.clicked()
 	{
@@ -1187,15 +1213,34 @@ fn more_menu(
 	profile_guild: Option<Id>,
 	full: &mut bool,
 ) -> Option<Action> {
+	// The taller profile menu can exceed a short viewport; bound it with the
+	// shared scroll area so every action stays reachable instead of clipping.
+	let mut action = None;
+	design::menu_scroll(ui, |ui| {
+		action = more_menu_inner(ui, state, user, dm_channel, profile_guild, full);
+	});
+	action
+}
+
+fn more_menu_inner(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	dm_channel: Option<Id>,
+	profile_guild: Option<Id>,
+	full: &mut bool,
+) -> Option<Action> {
 	let colors = design::palette(ui);
 	let mut action = None;
-	ui.set_min_width(200.0);
-	ui.spacing_mut().button_padding = vec2(8.0, 6.0);
+	design::menu_ui(ui);
 	let own_profile = state.user.as_ref().is_some_and(|own| own.id == user.id);
 	// The footer owns message composition, so the menu does not repeat it.
 	if user.webhook
 		&& ui
-			.button(crate::i18n::translate("profiles-more-menu-copy-webhook-id"))
+			.add(design::menu_btn(
+				ui,
+				&crate::i18n::translate("profiles-more-menu-copy-webhook-id"),
+			))
 			.clicked()
 	{
 		ui.ctx().copy_text(user.id.to_string());
@@ -1204,7 +1249,10 @@ fn more_menu(
 	if !user.webhook {
 		if !*full
 			&& ui
-				.button(crate::i18n::translate("profiles-view-full-profile"))
+				.add(design::menu_btn(
+					ui,
+					&crate::i18n::translate("profiles-view-full-profile"),
+				))
 				.clicked()
 		{
 			*full = true;
@@ -1217,18 +1265,24 @@ fn more_menu(
 			ui.separator();
 			if let Some(guild) = profile_guild
 				&& ui
-					.button(crate::i18n::translate("profiles-show-edit-server-profile"))
+					.add(design::menu_btn(
+						ui,
+						&crate::i18n::translate("profiles-show-edit-server-profile"),
+					))
 					.clicked()
 			{
 				action = Some(Action::EditServer(guild));
 				ui.close();
 			}
 			if ui
-				.button(crate::i18n::translate(if profile_guild.is_some() {
-					"profiles-more-menu-edit-main-profile"
-				} else {
-					"profiles-show-edit-profile"
-				}))
+				.add(design::menu_btn(
+					ui,
+					&crate::i18n::translate(if profile_guild.is_some() {
+						"profiles-more-menu-edit-main-profile"
+					} else {
+						"profiles-show-edit-profile"
+					}),
+				))
 				.clicked()
 			{
 				action = Some(Action::Edit);
@@ -1247,7 +1301,13 @@ fn more_menu(
 	if ui
 		.add_enabled(
 			enabled,
-			egui::Button::new(crate::i18n::translate("profiles-more-menu-add-note")),
+			design::menu_btn_titled(
+				ui,
+				&crate::i18n::translate("profiles-more-menu-add-note"),
+				Some(&crate::i18n::translate(
+					"user-menu-contents-add-note-subtext",
+				)),
+			),
 		)
 		.clicked()
 	{
@@ -1257,13 +1317,16 @@ fn more_menu(
 	if ui
 		.add_enabled(
 			enabled && friend,
-			egui::Button::new(crate::i18n::translate_if_key(
-				&(if state.friend_nickname(user.id).is_some() {
-					crate::i18n::translate("profiles-more-menu-edit-friend-nickname")
-				} else {
-					crate::i18n::translate("profiles-more-menu-add-friend-nickname")
-				}),
-			)),
+			design::menu_btn(
+				ui,
+				&crate::i18n::translate_if_key(
+					&(if state.friend_nickname(user.id).is_some() {
+						crate::i18n::translate("profiles-more-menu-edit-friend-nickname")
+					} else {
+						crate::i18n::translate("profiles-more-menu-add-friend-nickname")
+					}),
+				),
+			),
 		)
 		.on_disabled_hover_text(crate::i18n::translate(
 			"profiles-more-menu-private-nicknames-are-available-for-confirmed-friends",
@@ -1281,13 +1344,16 @@ fn more_menu(
 		if ui
 			.add_enabled(
 				enabled,
-				egui::Button::new(crate::i18n::translate_if_key(
-					&(if muted {
-						crate::i18n::translate("profiles-more-menu-unmute")
-					} else {
-						crate::i18n::translate("profiles-more-menu-mute")
-					}),
-				)),
+				design::menu_btn(
+					ui,
+					&crate::i18n::translate_if_key(
+						&(if muted {
+							crate::i18n::translate("profiles-more-menu-unmute")
+						} else {
+							crate::i18n::translate("profiles-more-menu-mute")
+						}),
+					),
+				),
 			)
 			.on_hover_text(crate::i18n::translate(
 				"profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it",
@@ -1303,7 +1369,7 @@ fn more_menu(
 	} else {
 		ui.add_enabled(
 			false,
-			egui::Button::new(crate::i18n::translate("profiles-more-menu-mute")),
+			design::menu_btn(ui, &crate::i18n::translate("profiles-more-menu-mute")),
 		)
 		.on_disabled_hover_text(crate::i18n::translate(
 			"profiles-more-menu-no-open-direct-message-with-this-user",
@@ -1313,7 +1379,10 @@ fn more_menu(
 		&& ui
 			.add_enabled(
 				enabled,
-				egui::Button::new(crate::i18n::translate("profiles-more-menu-remove-friend")),
+				design::menu_btn(
+					ui,
+					&crate::i18n::translate("profiles-more-menu-remove-friend"),
+				),
 			)
 			.clicked()
 	{
@@ -1328,14 +1397,19 @@ fn more_menu(
 	if ui
 		.add_enabled(
 			enabled,
-			egui::Button::new(
-				RichText::new(crate::i18n::translate_if_key(
-					&(if blocked {
-						crate::i18n::translate("profiles-more-menu-unblock")
-					} else {
-						crate::i18n::translate("profiles-more-menu-block")
-					}),
-				))
+			design::menu_btn_rich(
+				ui,
+				design::regular(
+					ui,
+					crate::i18n::translate_if_key(
+						&(if blocked {
+							crate::i18n::translate("profiles-more-menu-unblock")
+						} else {
+							crate::i18n::translate("profiles-more-menu-block")
+						}),
+					),
+					design::MENU_TEXT_SIZE,
+				)
 				.color(colors.danger),
 			),
 		)
@@ -1355,8 +1429,9 @@ fn more_menu(
 
 fn copy_user_id_button(ui: &mut egui::Ui, user: &User) {
 	if ui
-		.button(crate::i18n::translate(
-			"server-admin-member-menu-copy-user-id",
+		.add(design::menu_btn(
+			ui,
+			&crate::i18n::translate("server-admin-member-menu-copy-user-id"),
 		))
 		.clicked()
 	{
@@ -1436,9 +1511,9 @@ fn presence_badge_metrics(rect: Rect) -> (f32, f32, egui::Pos2) {
 	};
 	(radius, ring, rect.right_bottom() - Vec2::splat(inset))
 }
-/// Like Discord, the phone shows only for someone online from a phone.
+/// A simultaneous desktop session keeps the regular status dot.
 fn shows_phone(status: &str, clients: model::ClientPlatforms) -> bool {
-	clients.mobile && status == "online"
+	clients.mobile && !clients.desktop && status == "online"
 }
 /// The phone stands taller than the status disc, centred a little above it.
 fn phone_body(center: egui::Pos2, radius: f32) -> Rect {
@@ -1810,10 +1885,9 @@ fn with_local_activity<'a>(
 	&'a [model::RichActivity],
 	model::ClientPlatforms,
 ) {
-	if state.user.as_ref().is_some_and(|own| own.id == user)
-		&& let Some(activity) = state.local_game_activity()
+	if state.user.as_ref().is_some_and(|own| own.id == user) && !state.local_activities().is_empty()
 	{
-		(remote.0, remote.1, std::slice::from_ref(activity), remote.3)
+		(remote.0, remote.1, state.local_activities(), remote.3)
 	} else {
 		remote
 	}
@@ -1838,20 +1912,48 @@ fn activity_summary(activity: &model::RichActivity) -> String {
 	format!("{} {}", activity_verb(activity), activity.name)
 }
 
+fn activity_title(activity: &model::RichActivity) -> &str {
+	if activity.kind == 2
+		&& let Some(title) = activity
+			.details
+			.as_deref()
+			.map(str::trim)
+			.filter(|s| !s.is_empty())
+	{
+		return title;
+	}
+	&activity.name
+}
+
 pub(crate) fn subtitle(custom: Option<&str>, activities: &[model::RichActivity]) -> Option<String> {
-	activities
-		.first()
-		.map(|activity| {
-			if is_spotify(activity) {
-				activity
-					.state
-					.clone()
-					.unwrap_or_else(|| activity_summary(activity))
-			} else {
-				activity_summary(activity)
-			}
-		})
-		.or_else(|| custom.map(str::to_owned))
+	let Some(first) = activities.first() else {
+		return custom.map(str::to_owned);
+	};
+	let song = activities.iter().find(|row| row.kind == 2);
+	if let Some(song) = song {
+		if let Some(game) = activities.iter().find(|row| row.kind == 0) {
+			return Some(format!("{} · ♪ {}", game.name, activity_title(song)));
+		}
+		if first.kind == 2 && activity_title(song) != song.name {
+			return Some(activity_title(song).to_owned());
+		}
+	}
+	Some(activity_summary(first))
+}
+
+pub(crate) fn account_activities(state: &State) -> &[model::RichActivity] {
+	let Some(user) = &state.user else { return &[] };
+	if !state.local_activities().is_empty() {
+		return state.local_activities();
+	}
+	if !state.gateway_connected && !state.demo {
+		return &[];
+	}
+	let guild = state
+		.selected
+		.and_then(|id| state.channel(id))
+		.and_then(|c| c.guild);
+	presence(state, user.id, guild).2
 }
 
 fn rgb(value: u32) -> Color32 {
@@ -2847,10 +2949,9 @@ fn board_game(
 	theme: &Theme,
 ) {
 	// Names normally arrive with the board; an unresolved entry still needs a stable label.
-	let name = game
-		.name
-		.clone()
-		.unwrap_or_else(|| format!("Game {}", game.id));
+	let name = game.name.clone().unwrap_or_else(|| {
+		crate::i18n::translate_args("profiles-game-fallback", &[("id", &game.id.to_string())])
+	});
 	ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 16.0;
 		let cover = avatars.show_cover(ui, game.cover_key(), BOARD_COVER, demo, &name);
@@ -4548,7 +4649,7 @@ fn card_view(
 								identity.push(pronouns.to_owned());
 							}
 						} else if user.webhook {
-							identity.push("Webhook".into());
+							identity.push(crate::i18n::translate("search-filters-show-webhook-2"));
 						} else {
 							identity.push(user.name.clone());
 						}
@@ -5140,7 +5241,7 @@ fn card_view(
 					Vec2::splat(28.0),
 				);
 				ui.scope_builder(UiBuilder::new().max_rect(close_rect), |ui| {
-					close = icons::button(ui, Icon::Close, 28.0, "Close").clicked();
+					close = icons::button(ui, Icon::Close, 28.0, "archives-show-close").clicked();
 				});
 				ui.add_space(4.0);
 				egui::ScrollArea::vertical()
@@ -5688,6 +5789,9 @@ pub fn show_guild_tag(
 				name: guild_name.clone(),
 				icon: data.and_then(|d| d.icon.clone()),
 				banner: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			};
 			&fallback
 		}
@@ -6096,6 +6200,14 @@ mod tests {
 		);
 		assert_eq!(platforms(Some("offline"), all), [None; 4]);
 		assert_eq!(platforms(None, all), [None; 4]);
+		assert!(!super::shows_phone("online", all));
+		assert!(super::shows_phone(
+			"online",
+			model::ClientPlatforms {
+				mobile: true,
+				..Default::default()
+			}
+		));
 
 		// The gateway's list total is Σ(count + 1) — positions including group
 		// headers — so the member total must come from the group counts alone.
@@ -6867,6 +6979,69 @@ mod tests {
 		}
 	}
 	#[test]
+	fn account_uses_received_title_until_local_game_and_music_take_over() {
+		let mut state = test_support::demo_state();
+		state.selected = Some(Id(20));
+		let song = model::RichActivity {
+			kind: 2,
+			name: "YouTube Music".into(),
+			details: Some("Night Drive".into()),
+			state: Some("Artist".into()),
+			large_text: None,
+			image: None,
+			small_image: None,
+			started_at: None,
+			ends_at: None,
+		};
+		let user = state.user.clone().unwrap();
+		state.members = Some(model::MemberList {
+			guild: Some(Id(10)),
+			channel: Id(20),
+			request: 1,
+			total: 1,
+			lazy: false,
+			groups: vec![],
+			ranges: vec![],
+			freshness: model::Freshness::Fresh,
+			start: 0,
+			slots: vec![Some(model::MemberSlot::Person(model::Member {
+				roles: vec![],
+				user: user.clone(),
+				nick: None,
+				status: Some("online".into()),
+				custom_status: None,
+				activities: vec![song.clone()],
+				clients: Default::default(),
+			}))],
+		});
+		let label =
+			|state: &client_core::State| super::subtitle(None, super::account_activities(state));
+		assert_eq!(label(&state), song.details);
+		let game = model::RichActivity {
+			kind: 0,
+			name: "Game".into(),
+			details: None,
+			..song.clone()
+		};
+		let next = model::RichActivity {
+			details: Some("Next song".into()),
+			..song.clone()
+		};
+		assert!(state.set_local_activities(vec![game.clone(), next.clone()]));
+		assert_eq!(
+			super::account_activities(&state),
+			presence(&state, user.id, Some(Id(10))).2
+		);
+		let both = label(&state).unwrap();
+		assert!(both.starts_with(&game.name) && both.ends_with(next.details.as_deref().unwrap()));
+		assert!(!state.set_local_activities(vec![next, game]));
+		assert!(state.set_local_activities(vec![]));
+		assert_eq!(label(&state), song.details);
+		state.members.as_mut().unwrap().freshness = model::Freshness::Unavailable;
+		assert!(label(&state).is_none());
+	}
+
+	#[test]
 	fn dm_presence_does_not_use_a_visible_guild_snapshot() {
 		let mut state = test_support::demo_state();
 		let user = test_support::message(1, Id(22)).author;
@@ -7279,6 +7454,9 @@ mod tests {
 				name: name.into(),
 				icon: None,
 				banner: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			});
 		}
 		let user = User {

@@ -271,9 +271,10 @@ fn format_until(
 	})
 }
 
-/// The full date shown when hovering a message time: "Monday, April 14, 2025 at 11:22 AM",
-/// "Monday, 14 April 2025 at 11:22" where the locale writes the day first, or
-/// "Monday, 2025 April 14 at 11:22" where it writes the year first.
+/// The full date shown when hovering a message time, in the interface language: "Monday, April
+/// 14, 2025 at 11:22 AM" in English, with the month first, the day first
+/// ("Monday, 14 April 2025 at 11:22") or the year first ("Monday, 2025 April 14 at 11:22")
+/// as the locale writes dates. Each catalog owns the names and the word order.
 pub fn full(utc: time::OffsetDateTime) -> String {
 	format_full(
 		local(utc),
@@ -284,30 +285,30 @@ pub fn full(utc: time::OffsetDateTime) -> String {
 
 fn format_full(at: time::OffsetDateTime, twelve: bool, order: DateOrder) -> String {
 	let date = at.date();
-	let clock = format_clock(at, false, twelve);
-	match order {
-		DateOrder::MonthDayYear => format!(
-			"{}, {} {}, {} at {clock}",
-			date.weekday(),
-			date.month(),
-			date.day(),
-			date.year()
-		),
-		DateOrder::YearMonthDay | DateOrder::YearMonthDayDashes => format!(
-			"{}, {} {} {} at {clock}",
-			date.weekday(),
-			date.year(),
-			date.month(),
-			date.day()
-		),
-		DateOrder::DayMonthYear | DateOrder::DayMonthYearDots => format!(
-			"{}, {} {} {} at {clock}",
-			date.weekday(),
-			date.day(),
-			date.month(),
-			date.year()
-		),
-	}
+	let weekday = usize::from(date.weekday().number_days_from_sunday());
+	let weekday = crate::i18n::translate_count("date-weekday-long", weekday, &[]);
+	let month =
+		crate::i18n::translate_count("date-month-long", usize::from(u8::from(date.month())), &[]);
+	let key = match order {
+		DateOrder::MonthDayYear => "date-full-month-first",
+		DateOrder::YearMonthDay | DateOrder::YearMonthDayDashes => "date-full-year-first",
+		DateOrder::DayMonthYear | DateOrder::DayMonthYearDots => "date-full-day-first",
+	};
+	// `$count` is the day, so a catalog can choose an ordinal such as the French "1er".
+	let text = crate::i18n::translate_count(
+		key,
+		usize::from(date.day()),
+		&[
+			("weekday", &weekday),
+			("month", &month),
+			("day", &date.day().to_string()),
+			("year", &date.year().to_string()),
+			("time", &format_clock(at, false, twelve)),
+		],
+	);
+	// Every argument is a number or a name from our own catalog, so the bidi isolation marks
+	// Fluent puts around them only clutter a tooltip.
+	text.replace(['\u{2068}', '\u{2069}'], "")
 }
 
 /// Compact date without converting a search boundary to a different day.
@@ -357,32 +358,32 @@ fn relative(delta: time::Duration) -> String {
 	let months = (days + 15) / 30;
 	let years = (days + 182) / 365;
 	let amount = if seconds < 45 {
-		"a few seconds".to_owned()
+		crate::i18n::translate("local-time-a-few-seconds")
 	} else if seconds < 90 {
-		"a minute".to_owned()
+		crate::i18n::translate("local-time-a-minute")
 	} else if minutes < 45 {
-		format!("{minutes} minutes")
+		crate::i18n::translate_count("settings-idle-after-minutes", minutes as usize, &[])
 	} else if minutes < 90 {
-		"an hour".to_owned()
+		crate::i18n::translate("local-time-an-hour")
 	} else if hours < 22 {
-		format!("{hours} hours")
+		crate::i18n::translate_count("local-time-hours", hours as usize, &[])
 	} else if hours < 36 {
-		"a day".to_owned()
+		crate::i18n::translate("local-time-a-day")
 	} else if days < 26 {
-		format!("{days} days")
+		crate::i18n::translate_count("settings-image-cache-days", days as usize, &[])
 	} else if days < 46 {
-		"a month".to_owned()
+		crate::i18n::translate("local-time-a-month")
 	} else if days < 320 {
-		format!("{months} months")
+		crate::i18n::translate_count("local-time-months", months as usize, &[])
 	} else if days < 548 {
-		"a year".to_owned()
+		crate::i18n::translate("local-time-a-year")
 	} else {
-		format!("{years} years")
+		crate::i18n::translate_count("local-time-years", years as usize, &[])
 	};
 	if ahead {
-		format!("in {amount}")
+		crate::i18n::translate_args("local-time-in", &[("amount", &amount)])
 	} else {
-		format!("{amount} ago")
+		crate::i18n::translate_args("local-time-ago", &[("amount", &amount)])
 	}
 }
 
@@ -610,6 +611,47 @@ mod tests {
 			);
 		}
 		assert_eq!(super::discord_timestamp(i64::MAX, b'f'), None);
+	}
+
+	/// The long date names the weekday and month in the interface language, not in English, and
+	/// leaves the connector to the catalog, for every date order.
+	#[test]
+	fn full_date_uses_the_names_of_the_current_language() {
+		use crate::i18n::Language;
+		let at = local_at("2026-01-17T15:21:00Z");
+		let english = [
+			time::Weekday::Saturday.to_string(),
+			time::Month::January.to_string(),
+			" at ".to_owned(),
+		];
+		for language in Language::ALL
+			.into_iter()
+			.filter(|language| !matches!(language, Language::System | Language::English))
+		{
+			crate::i18n::set_current(language);
+			for order in [
+				super::DateOrder::MonthDayYear,
+				super::DateOrder::DayMonthYear,
+				super::DateOrder::YearMonthDay,
+			] {
+				let text = super::format_full(at, false, order);
+				assert!(
+					text.contains("15:21") && text.contains("2026"),
+					"{language:?}: {text}"
+				);
+				assert!(
+					!text.contains("Unknown localization key"),
+					"{language:?}: {text}"
+				);
+				for word in &english {
+					assert!(
+						!text.contains(word.as_str()),
+						"{language:?} {order:?}: {text}"
+					);
+				}
+			}
+		}
+		crate::i18n::set_current(Language::English);
 	}
 
 	/// Today and tomorrow name the day with a full phrase of their own, so a language can place

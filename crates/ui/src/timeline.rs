@@ -702,7 +702,7 @@ fn thread_preview_text(
 	message: &Message,
 ) -> String {
 	if crate::embeds::has_spoilers(message) {
-		return "Spoiler".to_owned();
+		return crate::i18n::translate("attachments-spoiler-label");
 	}
 	let text = if message.is_system() {
 		// A service row carries its meaning in the summary, not in the raw content.
@@ -2194,25 +2194,30 @@ enum DeletedLocalAction {
 
 fn deleted_message_actions(popup: egui::Popup<'_>, action: &mut Option<DeletedLocalAction>) {
 	popup.show(|ui| {
-		ui.set_min_width(160.0);
-		if ui
-			.button(crate::i18n::translate(
-				"timeline-deleted-message-actions-toggle-deleted-highlight",
-			))
-			.clicked()
-		{
-			*action = Some(DeletedLocalAction::ToggleHighlight);
-			ui.close();
-		}
-		if ui
-			.button(crate::i18n::translate(
-				"timeline-deleted-message-actions-remove-message",
-			))
-			.clicked()
-		{
-			*action = Some(DeletedLocalAction::Remove);
-			ui.close();
-		}
+		crate::design::menu_scroll(ui, |ui| {
+			if ui
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate(
+						"timeline-deleted-message-actions-toggle-deleted-highlight",
+					),
+				))
+				.clicked()
+			{
+				*action = Some(DeletedLocalAction::ToggleHighlight);
+				ui.close();
+			}
+			if ui
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-deleted-message-actions-remove-message"),
+				))
+				.clicked()
+			{
+				*action = Some(DeletedLocalAction::Remove);
+				ui.close();
+			}
+		});
 	});
 }
 /// Whether the first paragraph's first strong character reads right to left (bidi P2).
@@ -2271,242 +2276,271 @@ fn message_actions(
 		crate::select::has_selection(popup.ctx()),
 	);
 	popup.show(|ui| {
-		ui.set_min_width(160.0);
-		let target = crate::extensions_ui::MessageTarget {
-			channel: message.channel,
-			message: message.id,
-			author: message.author.id,
-		};
-		let mut chosen = crate::extensions_ui::message_menu_group(ui, extension_actions);
-		chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-			ui,
-			extension_actions,
-			extensions::Placement::Top,
-		));
-		if copy_selection
-			&& ui
-				.button(crate::i18n::translate("timeline-message-actions-copy"))
-				.clicked()
-		{
-			crate::select::request_copy(ui.ctx());
-			ui.close();
-		}
-		if ui
-			.button(crate::i18n::translate("message-menu-copy"))
-			.clicked()
-		{
-			ui.ctx()
-				.copy_text(crate::i18n::message_text(message).into_owned());
-			ui.close();
-		}
-		// Plugin entries placed after the copy entries, where Discord places Translate.
-		chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-			ui,
-			extension_actions,
-			extensions::Placement::AfterCopy,
-		));
-		if let Some(link) = link
-			&& ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-copy-message-link",
-				))
-				.clicked()
-		{
-			ui.ctx().copy_text(link.to_owned());
-			ui.close();
-		}
-		if ui
-			.button(crate::i18n::translate(
-				"timeline-message-actions-copy-message-id",
-			))
-			.clicked()
-		{
-			ui.ctx().copy_text(message.id.to_string());
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				can_reply,
-				egui::Button::new(crate::i18n::translate("timeline-message-actions-reply")),
-			)
-			.clicked()
-		{
-			*reply = Some(message.id);
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				forward.0,
-				egui::Button::new(crate::i18n::translate("timeline-message-actions-forward")),
-			)
-			.clicked()
-		{
-			*forward.1 = Some(message.id);
-			ui.close();
-		}
-		if can_thread
-			&& ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-create-thread",
-				))
-				.clicked()
-		{
-			*thread_request = Some((message.channel, message.id));
-			ui.close();
-		}
-		if let Some((emoji, view)) = view_reactions
-			&& ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-view-reactions",
-				))
-				.clicked()
-		{
-			*view = Some((message.id, emoji, true));
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				mark_read.is_some(),
-				egui::Button::new(crate::i18n::translate(
-					"timeline-message-actions-mark-read-through-here",
-				)),
-			)
-			.clicked()
-		{
-			if let Some(mark_read) = mark_read {
-				*mark_read = Some(message.id);
-			}
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				mark_unread.is_some(),
-				egui::Button::new(crate::i18n::translate(
-					"timeline-message-actions-mark-unread",
-				)),
-			)
-			.clicked()
-		{
-			if let Some(mark_unread) = mark_unread {
-				*mark_unread = Some(message.id);
-			}
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				can_pin,
-				egui::Button::new(crate::i18n::translate_if_key(if pinned {
-					"timeline-message-actions-unpin-message"
-				} else {
-					"timeline-message-actions-pin-message"
-				})),
-			)
-			.clicked()
-		{
-			*pin_request = Some((message.channel, message.id, !pinned));
-			ui.close();
-		}
-		if own || can_delete {
-			ui.separator();
-		}
-		if own
-			&& ui
-				.add_enabled(
-					can_edit,
-					egui::Button::new(crate::i18n::translate(
-						"timeline-message-actions-edit-message",
-					)),
-				)
-				.clicked()
-		{
-			*editing = Some((message.channel, message.id, message.content.clone()));
-			*edit_started = true;
-			ui.close();
-		}
-		if own
-			&& can_clear_embeds
-			&& !message.embeds.is_empty()
-			&& !message.embeds_suppressed
-			&& ui
-				.add(egui::Button::new(crate::i18n::translate(
-					"timeline-message-actions-remove-all-embeds",
-				)))
-				.clicked()
-		{
-			if ui.input(|i| i.modifiers.shift) {
-				*clear_embeds_direct = Some((message.channel, message.id));
-			} else {
-				*clear_embeds = Some((message.channel, message.id));
-			}
-			ui.close();
-		}
-		if (own || can_delete)
-			&& ui
-				.add_enabled(
-					can_delete,
-					egui::Button::new(crate::i18n::translate(
-						"timeline-message-actions-delete-message",
-					)),
-				)
-				.clicked()
-		{
-			*deleting = Some((message.channel, message.id));
-			ui.close();
-		}
-		if context_commands.is_empty() && (catalog_state.0 || catalog_state.2) {
-			ui.separator();
-			if catalog_state.0 {
-				ui.small(crate::i18n::translate(
-					"slash-commands-list-loading-application-commands",
-				));
-			} else if ui
-				.button(crate::i18n::translate(
-					"slash-commands-footer-refresh-application-commands",
-				))
-				.clicked()
-			{
-				ui.ctx().data_mut(|data| {
-					data.insert_temp(
-						egui::Id::unique("context-catalog-request"),
-						Some(message.channel),
-					);
-				});
-				ui.close();
-			}
-		}
-		if !context_commands.is_empty() {
-			ui.separator();
-			ui.label(crate::i18n::translate("timeline-message-actions-apps"));
-			for command in &context_commands {
-				if ui
-					.add_enabled(
-						true,
-						egui::Button::new(format!(
-							"{} · {}",
-							command.application_name, command.name
-						)),
-					)
-					.clicked()
-				{
-					*context_request = Some((message.channel, command.id, message.id));
-					ui.close();
-				}
-			}
-		}
-		if extension_actions
-			.iter()
-			.any(|action| action.slot == Some(extensions::Placement::Bottom))
-		{
-			ui.separator();
+		crate::design::menu_scroll(ui, |ui| {
+			let target = crate::extensions_ui::MessageTarget {
+				channel: message.channel,
+				message: message.id,
+				author: message.author.id,
+			};
+			let mut chosen = crate::extensions_ui::message_menu_group(ui, extension_actions);
 			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
 				ui,
 				extension_actions,
-				extensions::Placement::Bottom,
+				extensions::Placement::Top,
 			));
-		}
-		if let Some(action) = chosen {
-			*extension_request = Some((action, message.display_text().into_owned(), target));
-		}
+			if copy_selection
+				&& ui
+					.add(crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-copy"),
+					))
+					.clicked()
+			{
+				crate::select::request_copy(ui.ctx());
+				ui.close();
+			}
+			if ui
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("message-menu-copy"),
+				))
+				.clicked()
+			{
+				ui.ctx()
+					.copy_text(crate::i18n::message_text(message).into_owned());
+				ui.close();
+			}
+			// Plugin entries placed after the copy entries, where Discord places Translate.
+			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+				ui,
+				extension_actions,
+				extensions::Placement::AfterCopy,
+			));
+			if let Some(link) = link
+				&& ui
+					.add(crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-copy-message-link"),
+					))
+					.clicked()
+			{
+				ui.ctx().copy_text(link.to_owned());
+				ui.close();
+			}
+			if ui
+				.add(crate::design::menu_btn(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-copy-message-id"),
+				))
+				.clicked()
+			{
+				ui.ctx().copy_text(message.id.to_string());
+				ui.close();
+			}
+			if ui
+				.add_enabled(
+					can_reply,
+					crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-reply"),
+					),
+				)
+				.clicked()
+			{
+				*reply = Some(message.id);
+				ui.close();
+			}
+			if ui
+				.add_enabled(
+					forward.0,
+					crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-forward"),
+					),
+				)
+				.clicked()
+			{
+				*forward.1 = Some(message.id);
+				ui.close();
+			}
+			if can_thread
+				&& ui
+					.add(crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-create-thread"),
+					))
+					.clicked()
+			{
+				*thread_request = Some((message.channel, message.id));
+				ui.close();
+			}
+			if let Some((emoji, view)) = view_reactions
+				&& ui
+					.add(crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-view-reactions"),
+					))
+					.clicked()
+			{
+				*view = Some((message.id, emoji, true));
+				ui.close();
+			}
+			if ui
+				.add_enabled(
+					mark_read.is_some(),
+					crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-mark-read-through-here"),
+					),
+				)
+				.clicked()
+			{
+				if let Some(mark_read) = mark_read {
+					*mark_read = Some(message.id);
+				}
+				ui.close();
+			}
+			if ui
+				.add_enabled(
+					mark_unread.is_some(),
+					crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-mark-unread"),
+					),
+				)
+				.clicked()
+			{
+				if let Some(mark_unread) = mark_unread {
+					*mark_unread = Some(message.id);
+				}
+				ui.close();
+			}
+			if ui
+				.add_enabled(
+					can_pin,
+					crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate_if_key(if pinned {
+							"timeline-message-actions-unpin-message"
+						} else {
+							"timeline-message-actions-pin-message"
+						}),
+					),
+				)
+				.clicked()
+			{
+				*pin_request = Some((message.channel, message.id, !pinned));
+				ui.close();
+			}
+			if own || can_delete {
+				ui.separator();
+			}
+			if own
+				&& ui
+					.add_enabled(
+						can_edit,
+						crate::design::menu_btn(
+							ui,
+							&crate::i18n::translate("timeline-message-actions-edit-message"),
+						),
+					)
+					.clicked()
+			{
+				*editing = Some((message.channel, message.id, message.content.clone()));
+				*edit_started = true;
+				ui.close();
+			}
+			if own
+				&& can_clear_embeds
+				&& !message.embeds.is_empty()
+				&& !message.embeds_suppressed
+				&& ui
+					.add(crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate("timeline-message-actions-remove-all-embeds"),
+					))
+					.clicked()
+			{
+				if ui.input(|i| i.modifiers.shift) {
+					*clear_embeds_direct = Some((message.channel, message.id));
+				} else {
+					*clear_embeds = Some((message.channel, message.id));
+				}
+				ui.close();
+			}
+			if (own || can_delete)
+				&& ui
+					.add_enabled(
+						can_delete,
+						crate::design::menu_btn_rich(
+							ui,
+							crate::design::regular(
+								ui,
+								crate::i18n::translate("timeline-message-actions-delete-message"),
+								crate::design::MENU_TEXT_SIZE,
+							)
+							.color(crate::design::palette(ui).danger),
+						),
+					)
+					.clicked()
+			{
+				*deleting = Some((message.channel, message.id));
+				ui.close();
+			}
+			if context_commands.is_empty() && (catalog_state.0 || catalog_state.2) {
+				ui.separator();
+				if catalog_state.0 {
+					ui.small(crate::i18n::translate(
+						"slash-commands-list-loading-application-commands",
+					));
+				} else if ui
+					.add(crate::design::menu_btn(
+						ui,
+						&crate::i18n::translate(
+							"slash-commands-footer-refresh-application-commands",
+						),
+					))
+					.clicked()
+				{
+					ui.ctx().data_mut(|data| {
+						data.insert_temp(
+							egui::Id::unique("context-catalog-request"),
+							Some(message.channel),
+						);
+					});
+					ui.close();
+				}
+			}
+			if !context_commands.is_empty() {
+				ui.separator();
+				let mut picked: Option<model::Id> = None;
+				crate::design::apps_submenu(
+					ui,
+					&crate::i18n::translate("timeline-message-actions-apps"),
+					&context_commands,
+					true,
+					&mut |cmd| picked = Some(cmd.id),
+				);
+				if let Some(command_id) = picked {
+					*context_request = Some((message.channel, command_id, message.id));
+					ui.close();
+				}
+			}
+			if extension_actions
+				.iter()
+				.any(|action| action.slot == Some(extensions::Placement::Bottom))
+			{
+				ui.separator();
+				chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+					ui,
+					extension_actions,
+					extensions::Placement::Bottom,
+				));
+			}
+			if let Some(action) = chosen {
+				*extension_request = Some((action, message.display_text().into_owned(), target));
+			}
+		});
 	});
 }
 /// Flat strip painted over the timeline edge; `add` lays out its contents left to right.
@@ -3474,8 +3508,24 @@ impl TimelineView {
 					} else if emoji {
 						crate::attachments::EMOJI_DISPLAY_EDGE
 					} else {
-						crate::embeds::estimated_height(&m.embeds, sticker.as_ref().map(|s| s.id))
-							+ crate::invites::estimated_height(m)
+						let alternative = self
+							.alternatives
+							.get(&m.id)
+							.is_some_and(|view| !row.deleted && view.show && view.matches(m));
+						let original = !m.embeds.is_empty()
+							&& !alternative
+							&& sticker.is_none()
+							&& !m
+								.system_message()
+								.is_some_and(|system| system.content_shown)
+							&& !(self.hide_media_links && crate::embeds::standalone_media_links(m));
+						crate::embeds::estimated_height(
+							m,
+							sticker.as_ref().map(|s| s.id),
+							&mut self.formatted,
+							original
+								.then(|| self.revealed.get(&m.id).map_or(0, |reveal| reveal.text)),
+						) + crate::invites::estimated_height(m)
 					}) + crate::attachments::estimated_height(
 						&m.attachments,
 						// Compact media starts under the time column, not an avatar gutter.
@@ -4136,7 +4186,7 @@ impl TimelineView {
 					if unread_boundary {
 						divider(
 							ui,
-							"New messages".into(),
+							crate::i18n::translate("timeline-new-messages-divider"),
 							true,
 							self.compact_messages,
 							Some(order(1)),
@@ -4349,7 +4399,9 @@ impl TimelineView {
 														);
 														if crate::embeds::has_spoilers(original) {
 															preview.append(
-																"Spoiler",
+																&crate::i18n::translate(
+																	"attachments-spoiler-label",
+																),
 																0.0,
 																egui::TextFormat {
 																	font_id:
@@ -4408,7 +4460,9 @@ impl TimelineView {
 														}
 													} else {
 														preview.append(
-															"Earlier message · View original",
+															&crate::i18n::translate(
+																"timeline-earlier-message-view-original",
+															),
 															0.0,
 															egui::TextFormat {
 																font_id: egui::FontId::proportional(
@@ -4955,6 +5009,7 @@ impl TimelineView {
 												crate::embeds::message_sticker(message);
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
+											let mut body_revealed = None;
 											let mut edit_marker = message.edited.then_some(
 												crate::markdown::EditMarker(message.edited_at),
 											);
@@ -4972,6 +5027,7 @@ impl TimelineView {
 													&& crate::embeds::standalone_media_links(
 														message,
 													)) {
+												body_revealed = Some(text);
 												let jumbo = formatted.jumbo();
 												text_line = ui
 													.scope(|ui| {
@@ -5157,7 +5213,7 @@ impl TimelineView {
 													profile,
 													state,
 													crate::design::MessageCardSurface::Conversation,
-													self.hide_media_links,
+													body_revealed,
 													linked_sticker.as_ref().map(|s| s.id),
 												);
 												if let Some(gif) = gif {
@@ -5180,8 +5236,7 @@ impl TimelineView {
 														message.id,
 													)
 													&& !message.embeds.is_empty()
-													&& (linked_sticker.is_none()
-														|| first_card_rect.is_some())
+													&& ui.cursor().top() > embed_top
 													&& !message.embeds_suppressed
 												{
 													let block = egui::Rect::from_min_max(
@@ -5409,9 +5464,9 @@ impl TimelineView {
 											{
 												if unknown_system {
 													ui.label(
-														RichText::new(format!(
-															"Unsupported message type {} · Preview unavailable",
-															message.kind
+														RichText::new(crate::i18n::translate_args(
+															"timeline-unsupported-message-type",
+															&[("kind", &message.kind.to_string())],
 														))
 														.small()
 														.color(colors.muted),
@@ -5421,26 +5476,28 @@ impl TimelineView {
 													(
 														message.extra_content.poll
 															&& message.poll.is_none(),
-														"Poll · Preview unavailable",
+														"timeline-poll-preview-unavailable",
 													),
 													(
 														(message.extra_content.sticker_items
 															|| message.extra_content.stickers)
 															&& message.sticker_items.is_empty(),
-														"Sticker · Preview unavailable",
+														"timeline-sticker-preview-unavailable",
 													),
 													(
 														(message.extra_content.components
 															|| message.extra_content.components_v2)
 															&& message.components.is_empty(),
-														"Components · Preview unavailable",
+														"timeline-components-preview-unavailable",
 													),
 												] {
 													if present {
 														ui.label(
-															RichText::new(label)
-																.small()
-																.color(colors.muted),
+															RichText::new(crate::i18n::translate(
+																label,
+															))
+															.small()
+															.color(colors.muted),
 														);
 													}
 												}
@@ -5734,10 +5791,13 @@ impl TimelineView {
 						egui::WidgetInfo::labeled(
 							egui::Role::Label,
 							true,
-							format!(
-								"Message by {}. {}Tab for actions.",
-								message.author.name,
-								if mentioned { "Mentions you. " } else { "" },
+							crate::i18n::translate_args(
+								if mentioned {
+									"timeline-message-label-mentioned"
+								} else {
+									"timeline-message-label"
+								},
+								&[("name", &message.author.name)],
 							),
 						)
 					});
@@ -5862,7 +5922,8 @@ impl TimelineView {
 									),
 								)
 							});
-							let mut popup = egui::Popup::menu(&menu);
+							let mut popup =
+								egui::Popup::menu(&menu).frame(crate::design::menu_frame(ui));
 							if context_menu {
 								popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));
 							}
@@ -6191,7 +6252,9 @@ impl TimelineView {
 									)
 								});
 							}
-							let mut popup = egui::Popup::menu(&menu).id(popup_id);
+							let mut popup = egui::Popup::menu(&menu)
+								.frame(crate::design::menu_frame(ui))
+								.id(popup_id);
 							if context_menu {
 								popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));
 							}
@@ -8505,7 +8568,7 @@ mod tests {
 					events,
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
-						egui::vec2(320.0, 400.0),
+						egui::vec2(320.0, 640.0),
 					)),
 					..Default::default()
 				},
@@ -8513,7 +8576,7 @@ mod tests {
 					ui.label("selected words");
 					let menu = action_button(ui, crate::icons::Icon::More, "More");
 					message_actions(
-						egui::Popup::menu(&menu),
+						egui::Popup::menu(&menu).frame(crate::design::menu_frame(ui)),
 						(&message, None, &[], &mut None),
 						(true, true, true, true, false),
 						(None, None, &mut None),
@@ -8641,7 +8704,7 @@ mod tests {
 						events,
 						screen_rect: Some(egui::Rect::from_min_size(
 							egui::Pos2::ZERO,
-							egui::vec2(320.0, 400.0),
+							egui::vec2(320.0, 640.0),
 						)),
 						..Default::default()
 					},
@@ -8649,7 +8712,7 @@ mod tests {
 						ui.label("selectable text");
 						let menu = action_button(ui, crate::icons::Icon::More, "More");
 						message_actions(
-							egui::Popup::menu(&menu),
+							egui::Popup::menu(&menu).frame(crate::design::menu_frame(ui)),
 							(&message, None, &[], &mut None),
 							(own, true, true, can_delete, clear_available),
 							(None, None, &mut reply),
@@ -10970,6 +11033,9 @@ mod tests {
 					stickers: None,
 					emojis: None,
 					id: Id(id),
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 					name: format!("Server {id}"),
 					icon: None,
 				})
@@ -13007,6 +13073,9 @@ mod tests {
 			emojis: None,
 			stickers: None,
 			default_message_notifications: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		state
 			.permissions
@@ -13294,7 +13363,7 @@ mod tests {
 						..Default::default()
 					},
 					crate::design::MessageCardSurface::Conversation,
-					false,
+					Some(0),
 					None,
 				);
 				assert!(

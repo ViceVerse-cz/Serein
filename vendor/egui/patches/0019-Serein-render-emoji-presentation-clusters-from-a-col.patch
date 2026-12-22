@@ -133,10 +133,10 @@ index 3f7d07103..aa8dfa64c 100644
      #[inline]
      fn notdef_face(&self) -> FontFaceKey {
 diff --git a/crates/epaint/src/text/font_face.rs b/crates/epaint/src/text/font_face.rs
-index 8c1692a37..0d17cb36a 100644
+index c1cc1beb3..fe4daf34f 100644
 --- a/crates/epaint/src/text/font_face.rs
 +++ b/crates/epaint/src/text/font_face.rs
-@@ -657,6 +657,23 @@ impl FontFace {
+@@ -692,6 +692,23 @@ impl FontFace {
          self.subpixel_binning
      }
  

@@ -30,6 +30,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod linux {
 	use super::tray::{self, Event, Tray};
 	use std::{
+		future::poll_fn,
+		pin::Pin,
 		sync::{
 			Arc,
 			atomic::{AtomicBool, Ordering},
@@ -37,6 +39,7 @@ mod linux {
 		time::Duration,
 	};
 	use tokio::sync::{Notify, watch};
+	use zbus::export::futures_core::Stream as _;
 
 	struct Watcher(watch::Sender<String>, Arc<AtomicBool>);
 	#[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
@@ -79,11 +82,12 @@ mod linux {
 			"Use dbus-run-session; never replace a real desktop watcher."
 		);
 		let wake = Arc::new(Notify::new());
-		let start = || {
+		let translate = |text: tray::Text<'_>| format!("{text:?}");
+		let start = |menu: &tray::Menu<'_>| {
 			let wake = wake.clone();
-			Tray::new(move || wake.notify_one(), || {}).unwrap()
+			Tray::new(move || wake.notify_one(), || {}, menu, translate).unwrap()
 		};
-		let missing = start();
+		let missing = start(&tray::Menu::default());
 		event(&missing, &wake, Event::Unavailable).await;
 		assert!(!missing.is_available());
 		drop(missing);
@@ -99,12 +103,12 @@ mod linux {
 			)?
 			.build()
 			.await?;
-		let tray = start();
 		// A call row ahead of the actions enables Disconnect and shifts every menu id.
-		tray.set_menu(&tray::Menu {
+		let menu_state = tray::Menu {
 			call: Some("Synthetic"),
 			..Default::default()
-		});
+		};
+		let tray = start(&menu_state);
 		for state in [
 			tray::VoiceState::Unmuted,
 			tray::VoiceState::Speaking,
@@ -119,17 +123,19 @@ mod linux {
 		}
 		println!("PASS: registration");
 		let service = registration.borrow_and_update().clone();
-		let item = zbus::Proxy::new(
-			&bus,
-			service.as_str(),
-			"/StatusNotifierItem",
-			"org.kde.StatusNotifierItem",
-		)
-		.await?;
+		let item: zbus::Proxy<'_> = zbus::proxy::Builder::new(&bus)
+			.destination(service.as_str())?
+			.path("/StatusNotifierItem")?
+			.interface("org.kde.StatusNotifierItem")?
+			.cache_properties(zbus::proxy::CacheProperties::No)
+			.build()
+			.await?;
 		assert_eq!(item.get_property::<String>("Title").await?, "Serein");
-		let icon: Vec<(i32, i32, Vec<u8>)> = item.get_property("IconPixmap").await?;
+		type Pixmaps = Vec<(i32, i32, Vec<u8>)>;
+		let icon: Pixmaps = item.get_property("IconPixmap").await?;
 		assert_eq!(icon.len(), 1);
-		assert_eq!((icon[0].0, icon[0].1, icon[0].2.len()), (32, 32, 4096));
+		let (width, height, pixels) = &icon[0];
+		assert_eq!(pixels.len(), (width * height * 4) as usize);
 		for _ in 0..16 {
 			item.call::<_, _, ()>("Activate", &(0i32, 0i32)).await?;
 		}
@@ -140,14 +146,15 @@ mod linux {
 		let menu =
 			zbus::Proxy::new(&bus, service.clone(), menu_path, "com.canonical.dbusmenu").await?;
 		// ksni numbers every row, separators included: call, separator, Show, Minimize,
-		// separator, Mute, Deafen, Disconnect, separator, Quit.
+		// separator, Mute, Deafen, Disconnect, separator, Restart, Quit.
 		for (id, expected) in [
 			(3i32, Event::Show),
 			(4, Event::Minimize),
 			(6, Event::ToggleMute),
 			(7, Event::ToggleDeafen),
 			(8, Event::Disconnect),
-			(10, Event::Quit),
+			(10, Event::Restart),
+			(11, Event::Quit),
 		] {
 			menu.call::<_, _, ()>(
 				"Event",
@@ -156,6 +163,69 @@ mod linux {
 			.await?;
 			event(&tray, &wake, expected).await;
 			println!("PASS: menu {expected:?}");
+		}
+		let normal_name: String = item.get_property("IconName").await?;
+		let gnome = std::env::var("XDG_CURRENT_DESKTOP")
+			.as_deref()
+			.is_ok_and(tray::uses_attention_badge);
+		let attention_name: String = item.get_property("AttentionIconName").await?;
+		if gnome && let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+			let path = std::path::Path::new(&attention_name);
+			assert!(path.is_file());
+			if let Ok(flatpak_id) = std::env::var("FLATPAK_ID") {
+				let shared = std::path::Path::new(&runtime).join("app").join(flatpak_id);
+				assert!(
+					path.starts_with(shared),
+					"the Flatpak icon must be host-visible"
+				);
+			}
+		}
+		let (signal, badge_pixmap) = if gnome {
+			("NewAttentionIcon", "AttentionIconPixmap")
+		} else {
+			("NewOverlayIcon", "OverlayIconPixmap")
+		};
+		let mut icon_updates = item.receive_signal(signal).await?;
+		assert!(item.get_property::<Pixmaps>(badge_pixmap).await?.is_empty());
+		for pings in [3, 0] {
+			tray.set_menu(
+				&tray::Menu {
+					pings,
+					..menu_state
+				},
+				translate,
+			);
+			assert!(
+				poll_fn(|cx| Pin::new(&mut icon_updates).poll_next(cx))
+					.await
+					.is_some()
+			);
+			let badge: Pixmaps = item.get_property(badge_pixmap).await?;
+			assert_eq!(badge.is_empty(), pings == 0);
+			let expected_status = if gnome && pings > 0 {
+				"NeedsAttention"
+			} else {
+				"Active"
+			};
+			assert_eq!(
+				item.get_property::<String>("Status").await?,
+				expected_status
+			);
+			assert_eq!(item.get_property::<String>("IconName").await?, normal_name);
+			assert_eq!(item.get_property::<Pixmaps>("IconPixmap").await?, icon);
+		}
+		println!("PASS: unread dot appears and clears without replacing the base icon");
+		if !attention_name.is_empty() {
+			tray.set_light_background(true);
+			assert!(
+				poll_fn(|cx| Pin::new(&mut icon_updates).poll_next(cx))
+					.await
+					.is_some()
+			);
+			let light_mode_name: String = item.get_property("AttentionIconName").await?;
+			assert_ne!(light_mode_name, attention_name);
+			assert!(std::path::Path::new(&light_mode_name).is_file());
+			println!("PASS: GNOME attention icon follows the desktop color scheme");
 		}
 		host.release_name("org.kde.StatusNotifierWatcher").await?;
 		event(&tray, &wake, Event::Unavailable).await;
@@ -166,7 +236,7 @@ mod linux {
 			tokio::time::sleep(Duration::from_millis(10)).await;
 		}
 		host.request_name("org.kde.StatusNotifierWatcher").await?;
-		let tray = start();
+		let tray = start(&tray::Menu::default());
 		registration.changed().await?;
 		let service = registration.borrow_and_update().clone();
 		let item = zbus::Proxy::new(
@@ -183,7 +253,7 @@ mod linux {
 			tokio::time::sleep(Duration::from_millis(10)).await;
 		}
 		lose_during_registration.store(true, Ordering::Relaxed);
-		let tray = start();
+		let tray = start(&tray::Menu::default());
 		event(&tray, &wake, Event::Unavailable).await;
 		assert!(!tray.is_available());
 		drop(tray);

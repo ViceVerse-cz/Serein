@@ -1242,7 +1242,7 @@ fn field(
 	let edit = if multiline {
 		egui::TextEdit::multiline(value).desired_rows(BIO_ROWS)
 	} else {
-		egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER)
+		egui::TextEdit::singleline(value)
 	};
 	design::input(
 		ui,

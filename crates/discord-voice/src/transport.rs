@@ -1466,7 +1466,7 @@ impl VideoWatch {
 		// A clean stop leaves nothing marked lost, so only elapsed time can reveal it.
 		let stalled = receivers.has_sources() && gap >= VIDEO_STALL;
 		if stalled {
-			receivers.require_all_keyframes();
+			receivers.request_all_keyframes();
 			metrics.video(Video::StallTicks, 1);
 		}
 		stalled
@@ -3055,6 +3055,18 @@ mod tests {
 			receivers.keyframe_requests().collect::<Vec<_>>(),
 			vec![700, 800]
 		);
+		// Nothing was lost, so predictions keep decoding while the keyframe is pending. A
+		// sender slow to answer (seen with console streams) otherwise stays stalled: each
+		// tick before its keyframe's picture appears gated the predictions after it.
+		assert!(!receivers.awaiting());
+		assert!(receivers.accept(7, false));
+		assert!(watch.tick(&mut metrics, &mut receivers, Some(&decoder), later));
+		assert!(receivers.accept(7, true) && receivers.accept(7, false));
+		assert_eq!(receivers.keyframe_requests().collect::<Vec<_>>(), vec![800]);
+		// A real loss still gates until the keyframe.
+		receivers.require_keyframe(8);
+		assert!(!receivers.accept(8, false));
+		assert_eq!(receivers.keyframe_requests().collect::<Vec<_>>(), vec![800]);
 	}
 
 	async fn receive_media(socket: &UdpSocket, packet: &mut [u8]) -> (usize, SocketAddr) {

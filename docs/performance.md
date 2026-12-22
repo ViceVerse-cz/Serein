@@ -1953,6 +1953,39 @@ Native capture/interaction remains unavailable (the native helper reports a
 missing pipe). Moving a real window between monitors, native CPU/memory, startup
 and frame latency were not measured. These package measurements and synthetic
 tests do not establish native multi-monitor or live Discord behavior.
+
+## Linux tray unread badge — December 21, 2026
+
+[Before](pr-evidence/linux-tray-unread/before.png) and
+[after](pr-evidence/linux-tray-unread/after.png) compare `680ef252` with the
+unread-badge change. A temporary `tray-debug --demo` fixture ran each revision's
+Linux tray adapter with three synthetic unreads in an isolated Plasma 6.8.4
+session. Spectacle captured the same 1024×640 virtual screen at 1× scale. Each
+image is the same Serein-only crop, enlarged 4× for readability.
+
+The fixture ran on Linux x86-64 (CachyOS, Core i9-9900K, 32 GiB RAM, RTX 3070,
+KWin OpenGL ES). After two seconds of warmup, `/proc` measured CPU time and
+resident memory (RSS) at one-second intervals over five seconds, once per
+revision. The measurements count only the debug tray fixture, excluding the
+compositor, panel, and full Serein app.
+
+| Idle fixture metric | Baseline | Badge | Delta |
+| --- | ---: | ---: | ---: |
+| CPU, one-core share | Below timer resolution | Below timer resolution | Not measurable |
+| Peak / final RSS | 10,416 KiB | 10,508 KiB | +92 KiB (0.9%) |
+
+This single short sample does not establish a performance difference. There
+was no live account, GNOME/Flatpak capture, or full-client runtime measurement.
+
+Both revisions passed `cargo xtask package --format arch` in the same x86-64
+Paru chroot, using Rust 1.100.1, the lockfile, release flags without demo, and
+the standard voice-enabled package. Installed bytes come from `.PKGINFO`.
+
+| Arch release metric | Baseline | Badge | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 113,307,872 B | 113,309,536 B | +1,664 B (0.0015%) |
+| Installed package | 118,728,987 B | 118,730,651 B | +1,664 B (0.0014%) |
+| Compressed `.pkg.tar.zst` | 64,924,716 B | 64,933,679 B | +8,963 B (0.014%) |
 ## Watched-stream recovery — October 8, 2026
 
 Standard Windows x64 voice-enabled packages (`cargo xtask package`, no demo feature,
