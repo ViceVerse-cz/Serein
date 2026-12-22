@@ -2612,15 +2612,12 @@ fn gif_home(
 	let trending = state.gifs.view.as_ref().filter(|view| view.query.is_none());
 	let page = trending.and_then(|view| view.page.as_ref());
 	let categories: &[model::GifCategory] = page.map_or(&[], |page| &page.categories);
-	let favorite_art = state
+	let favorite_gif = state
 		.gifs
 		.favorites
 		.iter()
-		.find(|gif| model::valid_gif_preview(&gif.preview))
-		.and_then(|gif| avatars.gif_texture(ui.ctx(), gif, demo));
-	let trending_art = page
-		.and_then(|page| page.gifs.first())
-		.and_then(|gif| avatars.gif_texture(ui.ctx(), gif, demo));
+		.find(|gif| model::valid_gif_preview(&gif.preview));
+	let trending_gif = page.and_then(|page| page.gifs.first());
 	let mut chosen = None;
 	let mut retry = false;
 	let failed = trending
@@ -2654,6 +2651,12 @@ fn gif_home(
 					egui::vec2(column, TILE_HEIGHT),
 				)
 			};
+			let mut art = |ui: &egui::Ui, gif: Option<&model::Gif>, rect| {
+				let hovered = ui.rect_contains_pointer(rect);
+				gif.and_then(|gif| avatars.gif_texture(ui.ctx(), gif, hovered, demo))
+			};
+			let favorite_art = art(ui, favorite_gif, cell(0));
+			let trending_art = art(ui, trending_gif, cell(1));
 			if tile(
 				ui,
 				cell(0),
@@ -2687,7 +2690,8 @@ fn gif_home(
 					if !rect.intersects(load_rect) {
 						None
 					} else if ui.is_rect_visible(rect) {
-						avatars.preview_texture(ui.ctx(), preview, demo)
+						let hovered = ui.rect_contains_pointer(rect);
+						avatars.preview_texture(ui.ctx(), preview, hovered, demo)
 					} else {
 						avatars.warm_preview(preview, demo);
 						None
@@ -2746,7 +2750,7 @@ fn gif_home(
 	chosen.map(Ok)
 }
 
-/// Two-column masonry of static previews; the star toggles a favorite, a click sends.
+/// Two-column masonry of previews; the star toggles a favorite, a click sends.
 #[allow(clippy::too_many_arguments)]
 fn gif_grid(
 	ui: &mut egui::Ui,
@@ -2816,7 +2820,8 @@ fn gif_grid(
 					|| star.hovered()
 					|| response.has_focus()
 					|| star.has_focus();
-				match avatars.gif_texture(ui.ctx(), gif, demo) {
+				let over = ui.rect_contains_pointer(rect);
+				match avatars.gif_texture(ui.ctx(), gif, over, demo) {
 					Some(texture) => paint_cover(ui, rect, texture, 8),
 					// Clips and Discord-hosted favorites keep the tile placeholder until painted.
 					None if !model::valid_gif_preview(&gif.preview)
@@ -3344,6 +3349,83 @@ mod tests {
 	}
 
 	#[test]
+	fn only_the_hovered_gif_plays_while_animate_gifs_is_off() {
+		let ctx = egui::Context::default();
+		let state = test_support::demo_state();
+		let mut avatars = Avatars::default();
+		let gifs = [
+			"https://static.klipy.com/synthetic/result.gif",
+			"https://media.tenor.com/synthetic/result.gif",
+			"https://media.tenor.com/synthetic/favorite.mp4",
+		]
+		.map(|preview| model::Gif {
+			id: preview.into(),
+			title: String::new(),
+			url: preview.into(),
+			preview: preview.into(),
+			width: 300,
+			height: 200,
+		});
+		let frame = |avatars: &mut Avatars, at: egui::Pos2, focused: bool| {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(400.0, 400.0),
+					)),
+					focused,
+					events: vec![egui::Event::PointerMoved(at)],
+					..Default::default()
+				},
+				|ui| {
+					// Paint-only passes, so playback is visible as an active animation.
+					avatars.begin_pass(ui.ctx().cumulative_pass_nr(), true);
+					let colors = crate::design::palette(ui);
+					gif_grid(
+						ui, "results", &gifs, &state, avatars, &colors, false, &mut None,
+					);
+				},
+			)
+			.drop_without_applying_deltas();
+			avatars.take_requests()
+		};
+		let image = |color| egui::ColorImage::filled([3, 2], color);
+		let away = egui::pos2(390.0, 390.0);
+		let stills = frame(&mut avatars, away, true);
+		assert_eq!(stills.len(), gifs.len());
+		for key in stills {
+			assert!(!avatars.wants_animation(&key), "{key}");
+			avatars.accept(&ctx, key, Some(image(egui::Color32::GREEN)));
+		}
+		// The two columns' first tiles, then the clip below the first one.
+		for (gif, at) in gifs.iter().zip([
+			egui::pos2(98.0, 65.0),
+			egui::pos2(300.0, 65.0),
+			egui::pos2(98.0, 200.0),
+		]) {
+			assert!(frame(&mut avatars, at, false).is_empty(), "unfocused");
+			let mut requests = frame(&mut avatars, at, true);
+			let key = requests.pop().expect("the hovered GIF loads its frames");
+			assert!(requests.is_empty() && key.contains(&gif.preview), "{key}");
+			assert!(avatars.wants_animation(&key));
+			avatars.accept(&ctx, key.clone(), Some(image(egui::Color32::RED)));
+			let second = std::time::Duration::from_secs(1);
+			avatars.accept_animation(
+				key,
+				[egui::Color32::RED, egui::Color32::BLUE]
+					.map(|color| (second, std::sync::Arc::new(image(color))))
+					.into(),
+			);
+			for _ in 0..2 {
+				assert!(frame(&mut avatars, at, true).is_empty());
+			}
+			assert!(avatars.has_active_animations(), "{} plays", gif.preview);
+			frame(&mut avatars, away, true);
+			assert!(!avatars.has_active_animations(), "{} stops", gif.preview);
+		}
+	}
+
+	#[test]
 	fn gif_favorite_loading_is_single_flight_and_video_placeholders_never_request_media() {
 		let ctx = egui::Context::default();
 		let mut state = test_support::demo_state();
@@ -3389,7 +3471,7 @@ mod tests {
 		assert!(avatars.take_requests().is_empty());
 		assert!(!state.toggle_gif_favorite(&video));
 		assert!(state.is_gif_favorite(&video));
-		assert!(avatars.gif_texture(&ctx, &video, false).is_none());
+		assert!(avatars.gif_texture(&ctx, &video, true, false).is_none());
 		assert!(avatars.take_requests().is_empty());
 	}
 
