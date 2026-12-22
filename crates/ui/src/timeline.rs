@@ -3921,9 +3921,9 @@ impl TimelineView {
 			(from, elapsed, to, t >= 1.0)
 		});
 		// An embed under the pointer that took the last wheel input is scrolling itself, so the
-		// glide goes on beneath it. An embed already at its edge in this wheel's direction
-		// passes the wheel to the timeline, which must then hold the glide. So must an embed
-		// that this glide step would carry out from under the pointer.
+		// glide goes on beneath it. An embed with no geometric room left in this wheel's
+		// direction may pass the wheel to the timeline, which must then hold the glide. So must
+		// an embed that this glide step would carry out from under the pointer.
 		let glide_shift = glide.map_or(0.0, |(_, _, to, _)| to - self.scroll_offset);
 		let embed_scrolling =
 			egui::scroll_area::WheelConsumer::load(ui.ctx()).is_some_and(|taker| {

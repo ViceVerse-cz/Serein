@@ -97,7 +97,7 @@ impl Default for State {
 
 /// The scroll area that most recently took mouse-wheel input.
 ///
-/// An app that queues wheel input across frames can tell which area received it.
+/// An app that queues wheel input can tell which area received it and its geometric room.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WheelConsumer {
     /// The scroll area's id.
@@ -109,13 +109,13 @@ pub struct WheelConsumer {
     /// The [`Context::cumulative_frame_nr`] of the frame it took the input in.
     pub frame: u64,
 
-    /// For each axis, whether the area could still scroll toward a smaller offset (up or
-    /// left) after taking the input. A wheel toward an edge the area has reached passes to an
-    /// enclosing scroll area instead.
+    /// For each axis, the geometric scroll room toward a smaller offset (up or left) after
+    /// taking the input. At an edge, ordinary wheel input chains to an enclosing scroll
+    /// area, but outward momentum during a rubber-band bounce can still be consumed here.
     pub can_scroll_back: Vec2b,
 
-    /// For each axis, whether the area could still scroll toward a larger offset (down or
-    /// right) after taking the input.
+    /// For each axis, the geometric scroll room toward a larger offset (down or right) after
+    /// taking the input; at an edge, ordinary wheel input chains, but momentum can still consume.
     pub can_scroll_forward: Vec2b,
 }
 

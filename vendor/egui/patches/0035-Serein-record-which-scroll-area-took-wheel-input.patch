@@ -5,10 +5,10 @@ Subject: [PATCH] Serein: record which scroll area took wheel input
 
 `scroll_area::WheelConsumer::load` returns the id, outer rect and frame of
 the scroll area that most recently consumed mouse-wheel input, and on each
-axis whether it still has room to scroll either way. An app that queues
-wheel movement across frames can keep the rest of it with the area that
-took it, and drop it when another area takes a step. It can also tell
-whether the next wheel will stay with that area or pass to its parent.
+axis its geometric scroll room either way. An app that queues wheel
+movement across frames can keep the rest of it with the area that took it,
+and drop it when another area takes a step. At an edge, ordinary wheel
+input chains to an enclosing scroll area, but momentum can still consume.
 
 ---
 diff --git a/crates/egui/src/containers/scroll_area.rs b/crates/egui/src/containers/scroll_area.rs
@@ -21,7 +21,7 @@ index 1792b5c5..411b8392 100644
  
 +/// The scroll area that most recently took mouse-wheel input.
 +///
-+/// An app that queues wheel input across frames can tell which area received it.
++/// An app that queues wheel input can tell which area received it and its geometric room.
 +#[derive(Clone, Copy, Debug, PartialEq)]
 +pub struct WheelConsumer {
 +    /// The scroll area's id.
@@ -33,13 +33,13 @@ index 1792b5c5..411b8392 100644
 +    /// The [`Context::cumulative_frame_nr`] of the frame it took the input in.
 +    pub frame: u64,
 +
-+    /// For each axis, whether the area could still scroll toward a smaller offset (up or
-+    /// left) after taking the input. A wheel toward an edge the area has reached passes to an
-+    /// enclosing scroll area instead.
++    /// For each axis, the geometric scroll room toward a smaller offset (up or left) after
++    /// taking the input. At an edge, ordinary wheel input chains to an enclosing scroll
++    /// area, but outward momentum during a rubber-band bounce can still be consumed here.
 +    pub can_scroll_back: Vec2b,
 +
-+    /// For each axis, whether the area could still scroll toward a larger offset (down or
-+    /// right) after taking the input.
++    /// For each axis, the geometric scroll room toward a larger offset (down or right) after
++    /// taking the input; at an edge, ordinary wheel input chains, but momentum can still consume.
 +    pub can_scroll_forward: Vec2b,
 +}
 +
