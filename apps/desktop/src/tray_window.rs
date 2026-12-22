@@ -88,22 +88,31 @@ impl State {
 		let wake = ctx.clone();
 		self.session = platform::session::Monitor::start(move || wake.request_repaint());
 	}
-	/// Restores the window from any thread. Hyprland sends no frames to a parked window, so
-	/// events that must show it cannot wait for the UI to run.
+	/// Brings back a parked window from any thread. Hyprland sends no frames to a parked
+	/// window, so events that must show it cannot wait for the UI to run.
 	pub fn restorer(&self) -> impl Fn() + Send + Sync + 'static {
 		let compositor = self.compositor.clone();
 		move || {
 			if let Some(compositor) = &compositor {
-				compositor.show();
+				compositor.unpark();
 			}
 		}
 	}
+	/// Puts the window on screen for the user, focusing it where it is unless it is parked.
 	pub fn show(&mut self, ctx: &egui::Context) {
+		self.reveal(ctx, platform::compositor::Hider::show);
+	}
+	/// Makes a window hidden to the tray visible without moving one the user placed elsewhere,
+	/// for when the tray can no longer bring it back.
+	pub fn restore(&mut self, ctx: &egui::Context) {
+		self.reveal(ctx, platform::compositor::Hider::unpark);
+	}
+	fn reveal(&mut self, ctx: &egui::Context, compositor_show: fn(&platform::compositor::Hider)) {
 		self.hidden = false;
 		self.tray_minimized = false;
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
-			compositor.show();
+			compositor_show(compositor);
 		}
 		ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
 		ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
@@ -170,7 +179,7 @@ impl State {
 		}
 		let was_hidden = self.hidden;
 		if self.hidden && !tray_available {
-			self.show(ctx);
+			self.restore(ctx);
 		}
 		let ending = self
 			.session

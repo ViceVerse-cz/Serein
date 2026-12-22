@@ -44,6 +44,7 @@ impl Hider {
 	}
 	pub fn hide(&self) {}
 	pub fn show(&self) {}
+	pub fn unpark(&self) {}
 	pub fn minimize(&self) -> bool {
 		false
 	}
@@ -112,7 +113,9 @@ impl Hider {
 		}
 	}
 
-	/// Brings this process's windows back to the workspace the user is looking at.
+	/// Brings this process's windows on screen. On Hyprland a parked window moves to the
+	/// workspace the user is looking at, and any other window is focused where the user put
+	/// it, which opens its special workspace.
 	pub fn show(&self) {
 		let socket = match &self.backend {
 			Backend::Hyprland(socket) => socket,
@@ -120,21 +123,74 @@ impl Hider {
 			Backend::Niri(niri) => return niri.show(),
 			Backend::Umbriel(umbriel) => return umbriel.show(),
 		};
-		run(socket, move |socket| {
-			let active = request(socket, "j/activeworkspace")?;
-			let active: serde_json::Value = serde_json::from_slice(&active)?;
-			let id = active
-				.get("id")
-				.and_then(|value| value.as_i64())
-				.map(|id| id.to_string());
-			let workspace = active
-				.get("address")
-				.and_then(|value| value.as_str())
-				.or(id.as_deref())
-				.ok_or("active workspace has no address or id")?;
-			move_window(socket, workspace, id.as_deref())
+		run(socket, move |socket| match parked(socket) {
+			Ok(false) => focus_window(socket),
+			_ => move_to_active(socket),
 		});
 	}
+
+	/// Brings back only windows this process parked, without focusing them. On Hyprland a
+	/// window the user placed elsewhere stays where it is.
+	pub fn unpark(&self) {
+		let Backend::Hyprland(socket) = &self.backend else {
+			return self.show();
+		};
+		run(socket, move |socket| match parked(socket) {
+			Ok(false) => Ok(()),
+			_ => move_to_active(socket),
+		});
+	}
+}
+
+/// Whether a window of this process sits on [`WORKSPACE`].
+#[cfg(target_os = "linux")]
+fn parked(socket: &std::path::Path) -> Result<bool, Box<dyn std::error::Error>> {
+	parked_in(&request(socket, "j/clients")?, std::process::id())
+}
+
+/// Whether `clients`, Hyprland's `j/clients` reply, has a window of `pid` on [`WORKSPACE`].
+#[cfg(target_os = "linux")]
+fn parked_in(clients: &[u8], pid: u32) -> Result<bool, Box<dyn std::error::Error>> {
+	let clients: Vec<serde_json::Value> = serde_json::from_slice(clients)?;
+	Ok(clients.iter().any(|client| {
+		client.get("pid").and_then(serde_json::Value::as_u64) == Some(u64::from(pid))
+			&& client
+				.pointer("/workspace/name")
+				.and_then(serde_json::Value::as_str)
+				== Some(WORKSPACE)
+	}))
+}
+
+/// Moves this process's windows to the workspace the user is looking at.
+#[cfg(target_os = "linux")]
+fn move_to_active(socket: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+	let active = request(socket, "j/activeworkspace")?;
+	let active: serde_json::Value = serde_json::from_slice(&active)?;
+	let id = active
+		.get("id")
+		.and_then(|value| value.as_i64())
+		.map(|id| id.to_string());
+	let workspace = active
+		.get("address")
+		.and_then(|value| value.as_str())
+		.or(id.as_deref())
+		.ok_or("active workspace has no address or id")?;
+	move_window(socket, workspace, id.as_deref())
+}
+
+/// Focuses this process's window on its own workspace, switching to it or opening it.
+#[cfg(target_os = "linux")]
+fn focus_window(socket: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+	let pid = std::process::id();
+	for command in [
+		format!("dispatch focuswindow pid:{pid}"),
+		format!("dispatch hl.dsp.focus({{ window = \"pid:{pid}\" }})"),
+	] {
+		if request(socket, &command)?.trim_ascii() == b"ok" {
+			return Ok(());
+		}
+	}
+	Err("Hyprland rejected window focus".into())
 }
 
 /// The running Wayland compositor has no minimized state and ignores `xdg_toplevel.set_minimized`:
@@ -233,6 +289,55 @@ mod tests {
 	use super::*;
 	use std::io::{Read, Write};
 	use std::os::unix::net::UnixListener;
+
+	#[test]
+	fn only_a_window_on_the_tray_workspace_counts_as_parked() {
+		let clients = |pid: u32, workspace: &str| {
+			format!(
+				r#"[{{"pid":1,"workspace":{{"name":"{WORKSPACE}"}}}},{{"pid":{pid},"workspace":{{"id":-98,"name":"{workspace}"}}}}]"#
+			)
+		};
+		assert!(parked_in(clients(7, WORKSPACE).as_bytes(), 7).unwrap());
+		assert!(!parked_in(clients(7, "special:discord").as_bytes(), 7).unwrap());
+		assert!(!parked_in(clients(7, "3").as_bytes(), 7).unwrap());
+		assert!(!parked_in(b"[]", 7).unwrap());
+		assert!(parked_in(b"not json", 7).is_err());
+	}
+
+	#[test]
+	fn focus_falls_back_to_lua_dispatch() {
+		for (index, reject) in [false, true].into_iter().enumerate() {
+			let pid = std::process::id();
+			let path = std::env::temp_dir().join(format!("serein-focus-{pid}-{index}.sock"));
+			let listener = UnixListener::bind(&path).unwrap();
+			let server = std::thread::spawn(move || {
+				let mut commands = vec![format!("dispatch focuswindow pid:{pid}")];
+				if reject {
+					commands.push(format!(
+						"dispatch hl.dsp.focus({{ window = \"pid:{pid}\" }})"
+					));
+				}
+				for (i, command) in commands.iter().enumerate() {
+					let (mut stream, _) = listener.accept().unwrap();
+					stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+					let mut received = vec![0; command.len()];
+					stream.read_exact(&mut received).unwrap();
+					assert_eq!(received, command.as_bytes());
+					stream
+						.write_all(if reject && i == 0 {
+							b"invalid dispatcher"
+						} else {
+							b"ok"
+						})
+						.unwrap();
+				}
+			});
+			let result = focus_window(&path);
+			server.join().unwrap();
+			std::fs::remove_file(path).unwrap();
+			result.unwrap();
+		}
+	}
 
 	#[test]
 	fn native_move_uses_id_and_lua_fallback_keeps_address() {
