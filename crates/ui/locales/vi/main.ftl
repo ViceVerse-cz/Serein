@@ -66,6 +66,7 @@ general-menu-bar-description = Đóng cửa sổ vẫn giữ Serein ở thanh me
 general-linux-tray-description = Việc đóng giúp Serein tiếp tục chạy. Sử dụng khay để hiển thị, thu nhỏ hoặc thoát.
 general-windows-tray-description = Đóng cửa sổ sẽ giữ Serein ở vùng thông báo. Thoát khỏi menu của nó để thoát.
 general-tray-unavailable = Khay không có sẵn trên nền tảng này.
+general-tray-host-lost = Đã mất trình quản lý khay. Biểu tượng sẽ trở lại khi một trình quản lý StatusNotifier khởi động.
 general-graphics = đồ họa
 general-render-with = Kết xuất với
 general-graphics-api = API đồ họa

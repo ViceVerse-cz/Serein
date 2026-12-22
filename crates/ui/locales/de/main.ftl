@@ -66,6 +66,7 @@ general-menu-bar-description = Beim Schließen des Fensters bleibt Serein in der
 general-linux-tray-description = Beim Schließen des Fensters läuft Serein weiter. Über den Infobereich lässt sich Serein anzeigen, minimieren oder beenden.
 general-windows-tray-description = Beim Schließen des Fensters bleibt Serein im Infobereich. Über das Menü lässt sich Serein beenden.
 general-tray-unavailable = Der Infobereich ist auf dieser Plattform nicht verfügbar.
+general-tray-host-lost = Der Host des Infobereichs ist nicht mehr verfügbar. Das Symbol erscheint wieder, sobald ein StatusNotifier-Host startet.
 general-graphics = Grafik
 general-render-with = Rendern mit
 general-graphics-api = Grafik-API

@@ -288,7 +288,7 @@ impl Events {
 #[path = "tray/linux.rs"]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::Tray;
+pub use linux::{HOST_RETURN_GRACE, Tray};
 
 #[cfg(target_os = "linux")]
 pub(crate) fn uses_attention_badge(desktop: &str) -> bool {

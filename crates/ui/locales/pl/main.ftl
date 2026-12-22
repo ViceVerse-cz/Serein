@@ -65,6 +65,7 @@ general-menu-bar-description = Po zamknięciu okna Serein nadal działa na pasku
 general-linux-tray-description = Po zamknięciu okna Serein nadal działa. W zasobniku możesz pokazać lub zminimalizować okno albo zamknąć aplikację.
 general-windows-tray-description = Po zamknięciu okna Serein pozostaje w obszarze powiadomień. Aby zakończyć działanie aplikacji, wybierz odpowiednią opcję w jej menu.
 general-tray-unavailable = Zasobnik systemowy jest niedostępny na tej platformie.
+general-tray-host-lost = Utracono hosta zasobnika systemowego. Ikona wróci po uruchomieniu hosta StatusNotifier.
 general-graphics = Grafika
 general-render-with = Renderuj za pomocą
 general-gpu-restart = Zmiana zadziała po ponownym uruchomieniu Serein.

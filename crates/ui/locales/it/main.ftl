@@ -66,6 +66,7 @@ general-menu-bar-description = Chiudendo la finestra si mantiene Serein nella ba
 general-linux-tray-description = La chiusura mantiene Serein in funzione. Utilizza il vassoio per mostrare, ridurre a icona o uscire.
 general-windows-tray-description = La chiusura della finestra mantiene Serein nell'area di notifica. Esci dal suo menu per uscire.
 general-tray-unavailable = Il vassoio non è disponibile su questa piattaforma.
+general-tray-host-lost = L'host del vassoio non è più disponibile. L'icona tornerà all'avvio di un host StatusNotifier.
 general-graphics = Grafica
 general-render-with = Renderizzare con
 general-graphics-api = API grafica

@@ -66,6 +66,7 @@ general-menu-bar-description = 关闭窗口后 Serein 留在菜单栏。要结�
 general-linux-tray-description = 关闭后 Serein 继续执行。可用系统托盘显示、最小化或结束。
 general-windows-tray-description = 关闭窗口后 Serein 留在通知区域。要结束请从菜单中选离开。
 general-tray-unavailable = 此平台没有系统托盘可用。
+general-tray-host-lost = 系统托盘宿主已丢失。StatusNotifier 宿主启动后图标会恢复。
 general-graphics = 图形
 general-render-with = 渲染方式
 general-graphics-api = 图形 API

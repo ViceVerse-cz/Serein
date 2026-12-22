@@ -66,6 +66,7 @@ general-menu-bar-description = La fermeture de la fenêtre maintient Serein dans
 general-linux-tray-description = La fermeture permet à Serein de continuer à fonctionner. Utilisez le plateau pour afficher, minimiser ou quitter.
 general-windows-tray-description = La fermeture de la fenêtre maintient Serein dans la zone de notification. Quittez son menu pour quitter.
 general-tray-unavailable = Le plateau n'est pas disponible sur cette plateforme.
+general-tray-host-lost = L'hôte de la barre d'état système n'est plus disponible. L'icône reviendra au démarrage d'un hôte StatusNotifier.
 general-graphics = Graphique
 general-render-with = Rendu avec
 general-graphics-api = API graphique

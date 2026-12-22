@@ -318,7 +318,10 @@ On Windows and Linux, Serein keeps its tray icon while running, independently of
 on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
-tray host restores a hidden window. Normal taskbar/Dock minimizing is unchanged.
+tray host restores a hidden window. On Linux a host that returns within five
+seconds, as when a panel restarts, keeps the icon and the window where they are.
+After a longer loss the window stays shown, and the icon returns with the next host.
+Normal taskbar/Dock minimizing is unchanged.
 On native Wayland under Sway, which has no minimize and no hiding IPC Serein uses, Close
 exits through the same checks instead and the custom title bar has no Minimize button. niri
 has no minimize either, so the button stays hidden there, but Close parks the window on the

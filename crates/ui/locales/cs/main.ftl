@@ -66,6 +66,7 @@ general-menu-bar-description = Zavřením okna zůstane Serein v řádku nabíde
 general-linux-tray-description = Po zavření zůstane Serein spuštěný. Pomocí ikony ho zobrazíte, minimalizujete nebo ukončíte.
 general-windows-tray-description = Zavřením okna zůstane Serein v oznamovací oblasti. Ukončíte ho z její nabídky.
 general-tray-unavailable = Oznamovací oblast není na této platformě dostupná.
+general-tray-host-lost = Hostitel oznamovací oblasti není dostupný. Ikona se vrátí po spuštění hostitele StatusNotifier.
 general-graphics = Grafika
 general-render-with = Vykreslovat pomocí
 general-graphics-api = Grafické API

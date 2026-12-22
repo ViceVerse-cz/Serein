@@ -66,6 +66,7 @@ general-menu-bar-description = Pencereyi kapatmak Serein'i menü çubuğunda tut
 general-linux-tray-description = Kapanış Serein'in çalışmasını sağlar. Göstermek, simge durumuna küçültmek veya çıkmak için tepsiyi kullanın.
 general-windows-tray-description = Pencereyi kapatmak Serein'i bildirim alanında tutar. Çıkmak için menüsünden çıkın.
 general-tray-unavailable = Tepsi bu platformda kullanılamıyor.
+general-tray-host-lost = Tepsi sunucusu kayboldu. Bir StatusNotifier sunucusu başladığında simge geri gelir.
 general-graphics = Grafik
 general-render-with = Şununla oluştur:
 general-graphics-api = Grafik API'si

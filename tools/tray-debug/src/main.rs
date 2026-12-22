@@ -23,7 +23,7 @@ fn main() {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
 	check_window();
-	tokio::time::timeout(std::time::Duration::from_secs(15), linux::check()).await?
+	tokio::time::timeout(std::time::Duration::from_secs(30), linux::check()).await?
 }
 
 #[cfg(target_os = "linux")]
@@ -41,11 +41,19 @@ mod linux {
 	use tokio::sync::{Notify, watch};
 	use zbus::export::futures_core::Stream as _;
 
-	struct Watcher(watch::Sender<String>, Arc<AtomicBool>);
+	/// Synthetic host: reports each registered item, drops its own name once when the first
+	/// flag is set, and refuses items while the second is.
+	struct Watcher(watch::Sender<String>, Arc<AtomicBool>, Arc<AtomicBool>);
 	#[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
 	impl Watcher {
-		fn register_status_notifier_item(&self, service: String) {
+		fn register_status_notifier_item(&self, service: String) -> zbus::fdo::Result<()> {
+			if self.2.load(Ordering::Relaxed) {
+				return Err(zbus::fdo::Error::Failed("synthetic refusal".into()));
+			}
+
 			self.0.send_replace(service);
+
+			Ok(())
 		}
 		#[zbus(property)]
 		async fn is_status_notifier_host_registered(
@@ -95,11 +103,16 @@ mod linux {
 
 		let (registered, mut registration) = watch::channel(String::new());
 		let lose_during_registration = Arc::new(AtomicBool::new(false));
+		let refuse_items = Arc::new(AtomicBool::new(false));
 		let host = zbus::connection::Builder::session()?
 			.name("org.kde.StatusNotifierWatcher")?
 			.serve_at(
 				"/StatusNotifierWatcher",
-				Watcher(registered, lose_during_registration.clone()),
+				Watcher(
+					registered,
+					lose_during_registration.clone(),
+					refuse_items.clone(),
+				),
 			)?
 			.build()
 			.await?;
@@ -227,15 +240,42 @@ mod linux {
 			assert!(std::path::Path::new(&light_mode_name).is_file());
 			println!("PASS: GNOME attention icon follows the desktop color scheme");
 		}
+		// A panel restart: the host leaves and returns within the grace period.
+		host.release_name("org.kde.StatusNotifierWatcher").await?;
+		host.request_name("org.kde.StatusNotifierWatcher").await?;
+		registration.changed().await?;
+		tokio::time::sleep(tray::HOST_RETURN_GRACE + Duration::from_secs(1)).await;
+		assert_eq!(
+			tray.take_event(),
+			None,
+			"a returning host must keep the tray"
+		);
+		assert!(tray.is_available());
+		println!("PASS: host restart");
 		host.release_name("org.kde.StatusNotifierWatcher").await?;
 		event(&tray, &wake, Event::Unavailable).await;
 		assert!(!tray.is_available());
-		drop(tray);
+		assert!(tray.is_waiting_for_host());
 		println!("PASS: host loss");
+		host.request_name("org.kde.StatusNotifierWatcher").await?;
+		registration.changed().await?;
+		while !tray.is_available() {
+			wake.notified().await;
+		}
+		assert!(!tray.is_waiting_for_host());
+		println!("PASS: host return after loss");
+		refuse_items.store(true, Ordering::Relaxed);
+		host.release_name("org.kde.StatusNotifierWatcher").await?;
+		host.request_name("org.kde.StatusNotifierWatcher").await?;
+		event(&tray, &wake, Event::Unavailable).await;
+		assert!(!tray.is_waiting_for_host());
+		assert!(!tray.is_recoverable());
+		refuse_items.store(false, Ordering::Relaxed);
+		drop(tray);
+		println!("PASS: returning host refuses the item");
 		while dbus.name_has_owner(service.as_str().try_into()?).await? {
 			tokio::time::sleep(Duration::from_millis(10)).await;
 		}
-		host.request_name("org.kde.StatusNotifierWatcher").await?;
 		let tray = start(&tray::Menu::default());
 		registration.changed().await?;
 		let service = registration.borrow_and_update().clone();
@@ -256,10 +296,11 @@ mod linux {
 		let tray = start(&tray::Menu::default());
 		event(&tray, &wake, Event::Unavailable).await;
 		assert!(!tray.is_available());
+		assert!(!tray.is_waiting_for_host());
 		drop(tray);
 		println!("PASS: host lost during registration");
 		println!(
-			"PASS: absent host, registration, icon, coalesced Show, menu actions, unregister and host loss (synthetic private D-Bus; no desktop rendering)."
+			"PASS: absent host, registration, icon, coalesced Show, menu actions, unregister, host restart, host loss, host return and refusal (synthetic private D-Bus; no desktop rendering)."
 		);
 		Ok(())
 	}
