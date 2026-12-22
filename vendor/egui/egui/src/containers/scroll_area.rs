@@ -95,6 +95,50 @@ impl Default for State {
     }
 }
 
+/// The scroll area that most recently took mouse-wheel input.
+///
+/// An app that queues wheel input can tell which area received it and its geometric room.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WheelConsumer {
+    /// The scroll area's id.
+    pub id: Id,
+
+    /// The scroll area's outer rectangle, including its scroll bars.
+    pub rect: Rect,
+
+    /// The [`Context::cumulative_frame_nr`] of the frame it took the input in.
+    pub frame: u64,
+
+    /// For each axis, the geometric scroll room toward a smaller offset (up or left) after
+    /// taking the input. At an edge, ordinary wheel input chains to an enclosing scroll
+    /// area, but outward momentum during a rubber-band bounce can still be consumed here.
+    pub can_scroll_back: Vec2b,
+
+    /// For each axis, the geometric scroll room toward a larger offset (down or right) after
+    /// taking the input; at an edge, ordinary wheel input chains, but momentum can still consume.
+    pub can_scroll_forward: Vec2b,
+
+    /// For each input axis (horizontal, vertical), the scroll axis it moves in this area:
+    /// `0` horizontal or `1` vertical. A single-direction area with
+    /// `Style::always_scroll_the_only_direction` maps both input axes to its enabled axis.
+    pub scroll_axis: [usize; 2],
+}
+
+impl WheelConsumer {
+    fn key() -> Id {
+        Id::unique("egui-scroll-area-wheel-consumer")
+    }
+
+    /// The latest scroll area to take wheel input, if any has.
+    pub fn load(ctx: &Context) -> Option<Self> {
+        ctx.data(|d| d.get_temp(Self::key()))
+    }
+
+    fn store(self, ctx: &Context) {
+        ctx.data_mut(|d| d.insert_temp(Self::key(), self));
+    }
+}
+
 impl State {
     pub fn load(ctx: &Context, id: Id) -> Option<Self> {
         ctx.data_mut(|d| d.get_persisted(id))
@@ -1739,6 +1783,29 @@ impl Prepared {
             }
         }
         state.max_offset = available_offset;
+
+        // Record the room left after this frame's final offset: stick-to-end and the clamp
+        // above can still move it after the wheel was taken.
+        if is_wheel_scrolling {
+            let single_axis = (ui.style().always_scroll_the_only_direction
+                && direction_enabled[0] != direction_enabled[1])
+                .then_some(if direction_enabled[0] { 0 } else { 1 });
+            WheelConsumer {
+                id,
+                rect: outer_rect,
+                frame: ui.ctx().cumulative_frame_nr(),
+                can_scroll_back: Vec2b::new(
+                    direction_enabled[0] && 0.0 < state.offset.x,
+                    direction_enabled[1] && 0.0 < state.offset.y,
+                ),
+                can_scroll_forward: Vec2b::new(
+                    direction_enabled[0] && state.offset.x < available_offset.x,
+                    direction_enabled[1] && state.offset.y < available_offset.y,
+                ),
+                scroll_axis: single_axis.map_or([0, 1], |axis| [axis, axis]),
+            }
+            .store(ui.ctx());
+        }
 
         let suppress_stuck_recompute = Vec2b::new(
             had_explicit_scroll_adjustment[0] && state.offset_target[0].is_some(),

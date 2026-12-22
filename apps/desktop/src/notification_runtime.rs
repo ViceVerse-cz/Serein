@@ -238,7 +238,7 @@ impl Runtime {
 		// conversations behind those use up their one ping.
 		let (mut alerted, mut sounded) = (None, None);
 		while let Some(notification) = state.take_notification() {
-			let current = focused && ui.viewing_latest(notification.channel);
+			let current = focused && ui.notification_current(notification.channel);
 			let cue = if current {
 				Sound::CurrentChannel
 			} else {

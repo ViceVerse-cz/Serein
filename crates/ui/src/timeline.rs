@@ -116,6 +116,10 @@ pub struct TimelineView {
 	pub(super) mark_unread: Option<Id>,
 	pub(super) auto_read_attempt: Option<Id>,
 	at_current_latest: bool,
+	/// The last rendered frame placed the viewport within the three-point bottom tolerance.
+	at_bottom: bool,
+	/// The last rendered frame passed the settled-arrival gate for the newest message.
+	settled_arrival: bool,
 	/// The unread banner was raised during this visit; it stays until the reader leaves.
 	unread_session: bool,
 	/// Newest live-edge message the reader had on screen at the bottom during this visit.
@@ -124,6 +128,10 @@ pub struct TimelineView {
 	pub(super) leave_read: Option<(Id, Id)>,
 	/// The reader dismissed the unread banner while this was the channel's latest message.
 	unread_dismissed: Option<Option<Id>>,
+	/// The reader scrolled down to the live edge; the banner goes once the latest message shows.
+	dismiss_on_arrival: bool,
+	/// The unread banner was on screen last pass.
+	unread_shown: bool,
 	/// The unread banner asked to acknowledge this channel up to its latest message.
 	/// Channels waiting for a read acknowledgement (banner button or Escape) with the latest
 	/// message each had when it was asked for, oldest first. A read already in flight defers
@@ -193,6 +201,10 @@ pub struct TimelineView {
 	anchor: Option<(Id, f32)>,
 	scroll_offset: f32,
 	following: bool,
+	/// The reader scrolled up from the live edge and has not returned toward it since.
+	left_live_edge: bool,
+	/// The timeline's own scroll area, to tell its wheel input from a nested embed's.
+	scroll_id: Option<egui::Id>,
 	formatted: FormatCache,
 	pending_formatted: FormatCache,
 	// A fingerprint of the revealed content prevents a reload that resets model revisions from
@@ -1835,8 +1847,9 @@ fn inspect_layout<'a>(
 	rows
 }
 /// Discord's bar for a run of blocked or ignored authors' messages: "N Blocked Messages —
-/// Show messages", or "Hide" while the run is open. Returns whether the action was used.
-fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> bool {
+/// Show messages", or "Hide" while the run is open. Returns whether the action was used and
+/// the bar's outer bounds.
+fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> (bool, egui::Rect) {
 	let colors = crate::design::palette(ui);
 	let label = match fold.kind {
 		FoldKind::Blocked => "timeline-folded-blocked-messages",
@@ -1848,7 +1861,7 @@ fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> bool {
 		"timeline-folded-messages-show"
 	};
 	let vertical = if compact { 2 } else { 4 };
-	egui::Frame::NONE
+	let shown = egui::Frame::NONE
 		.inner_margin(egui::Margin {
 			left: 16,
 			right: 16,
@@ -1890,8 +1903,8 @@ fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> bool {
 				},
 			)
 			.inner
-		})
-		.inner
+		});
+	(shown.inner, shown.response.rect)
 }
 fn divider(
 	ui: &mut egui::Ui,
@@ -2987,21 +3000,37 @@ impl TimelineView {
 		self.channel = Some(channel);
 		self.following = true;
 		self.at_current_latest = true;
+		self.at_bottom = true;
+		self.settled_arrival = true;
 		self.hold_read_ack = held;
 	}
 	pub(super) fn viewing_latest(&self, channel: Id) -> bool {
-		self.channel == Some(channel) && self.following && self.at_current_latest
+		self.channel == Some(channel)
+			&& self.following
+			&& self.at_current_latest
+			&& self.present_scroll.is_none()
+	}
+	/// Whether notifications for `channel` should present as the conversation the focused
+	/// window is already showing. This keeps the bottom tolerance current during a Present
+	/// glide for the notification bridge without suppressing alerts for an unseen arrival.
+	pub(super) fn notification_current(&self, channel: Id) -> bool {
+		self.channel == Some(channel)
+			&& self.at_current_latest
+			&& !self.target_browsing
+			&& self.at_bottom
 	}
 	/// Each message arriving in `channel` is read on the frame it lands, if the window has
-	/// focus. A held read keeps its unread section until the reader acts on it.
+	/// focus. A held read or an unsettled arrival keeps its unread section and its rail entry.
 	pub(super) fn reads_arrivals(&self, channel: Id) -> bool {
-		self.viewing_latest(channel) && !self.hold_read_ack
+		self.viewing_latest(channel) && self.settled_arrival && !self.hold_read_ack
 	}
 	/// An explicit "Mark unread" starts a new section at the chosen message.
 	pub(super) fn reset_unread_divider(&mut self) {
 		self.unread_boundary = None;
 		self.unread_session = false;
 		self.unread_dismissed = None;
+		self.dismiss_on_arrival = false;
+		self.unread_shown = false;
 		self.revision = u64::MAX;
 	}
 	/// Newest message the reader has already read during this visit, when it lies inside the
@@ -3060,6 +3089,7 @@ impl TimelineView {
 		self.mark_read = None;
 		self.mark_unread = None;
 		self.seen_latest = None;
+		self.dismiss_on_arrival = false;
 	}
 	/// Opens the selected conversation at its very top. The first message is only the scroll
 	/// cue: a thread's starter and the introduction sit above it.
@@ -3106,6 +3136,7 @@ impl TimelineView {
 		self.hold_read_ack = false;
 		self.auto_read_attempt = None;
 		self.following = true;
+		self.left_live_edge = false;
 		self.jump = true;
 		self.anchor = None;
 		self.reveal_scroll = None;
@@ -3187,8 +3218,11 @@ impl TimelineView {
 		let channel_changed = self.channel != state.selected;
 		if channel_changed {
 			self.start_pinned = false;
+			// A keyboard switch leaves the pointer resting where the old timeline was.
+			crate::scroll::drop_queued_swipe(ui.ctx());
 			if let Some(previous) = self.channel {
-				let cursor = if self.following {
+				// A Present glide follows before it arrives; leaving mid-glide keeps the place shown.
+				let cursor = if self.following && self.present_scroll.is_none() {
 					client_core::ReadingCursor {
 						message: None,
 						inset: 0.0,
@@ -3233,6 +3267,7 @@ impl TimelineView {
 				),
 				channel: state.selected,
 				following,
+				left_live_edge: !following,
 				anchor: restored.and_then(|cursor| cursor.message.map(|id| (id, cursor.inset))),
 				download: std::mem::take(&mut self.download),
 				// Posters survive the switch so idle stages repaint from cache.
@@ -3863,30 +3898,106 @@ impl TimelineView {
 			offset = Some(live_edge_offset);
 			jumped_to = Some(live_edge_offset);
 		}
-		if self.following {
-			// egui sticks after painting; use this frame's height while the call panel resizes.
-			offset = Some(live_edge_offset);
-		}
 		let wheel = ui.input(|input| input.smooth_scroll_delta());
 		let user_scroll = wheel.y + autoscroll_delta;
 		if user_scroll != 0.0 && self.reveal_scroll.take().is_some() {
 			offset = None;
 		}
 		if user_scroll != 0.0 {
-			self.present_scroll = None;
 			self.start_pinned = false;
 		}
+		// Cancel Jump to Present before the live-edge snap. Snapping first would make
+		// this wheel start at the bottom instead of the glide's current place. Only a new
+		// gesture at the timeline cancels it: leftover smoothing and wheels over other panels
+		// also show up in the global delta. A wheel cancels it after layout, once a nested
+		// embed has taken what it scrolls.
+		let fresh_wheel = wheel.y != 0.0
+			&& ui.rect_contains_pointer(area)
+			&& ui.input(|input| {
+				input
+					.raw
+					.events
+					.iter()
+					.any(|event| matches!(event, egui::Event::MouseWheel { .. }))
+			});
+		if autoscroll_delta != 0.0 && self.present_scroll.take().is_some() {
+			self.following = false;
+			self.left_live_edge = true;
+			offset = None;
+		}
+		if self.following {
+			// egui sticks after painting; use this frame's height while the call panel resizes.
+			offset = Some(live_edge_offset);
+		}
+		let glide = self.present_scroll.map(|(from, elapsed)| {
+			let elapsed = elapsed + ui.input(|input| input.stable_dt).clamp(1.0 / 240.0, 0.05);
+			let t = elapsed / PRESENT_SCROLL_SECS;
+			let to = if t >= 1.0 {
+				live_edge_offset
+			} else {
+				from + (live_edge_offset - from) * ease_out_cubic(t)
+			};
+			(from, elapsed, to, t >= 1.0)
+		});
+		// An embed under the pointer that took the last wheel input is scrolling itself, so the
+		// glide goes on beneath it. An embed with no geometric room left in this wheel's
+		// direction may pass the wheel to the timeline, which must then hold the glide. So must
+		// an embed that this glide step would carry out from under the pointer.
+		let glide_shift = glide.map_or(0.0, |(_, _, to, _)| to - self.scroll_offset);
+		let embed_scrolling =
+			egui::scroll_area::WheelConsumer::load(ui.ctx()).is_some_and(|taker| {
+				let room = if wheel.y > 0.0 {
+					taker.can_scroll_back.y
+				} else {
+					taker.can_scroll_forward.y
+				};
+				room && taker.frame + 1 >= ui.ctx().cumulative_frame_nr()
+					&& Some(taker.id) != self.scroll_id
+					&& ui
+						.input(|input| input.pointer.hover_pos())
+						.is_some_and(|pos| {
+							area.contains(pos)
+								&& taker.rect.contains(pos)
+								&& taker
+									.rect
+									.translate(egui::vec2(0.0, -glide_shift))
+									.contains(pos)
+						})
+			});
+		// An animated reveal moves the offset only on later frames, after the key event is
+		// gone, so a key that moves a selection up stops a glide when pressed, from where it
+		// is shown. Layout corrections during a glide can look like a selection scroll, so a
+		// scroll alone does not stop it.
+		let selection_key_up = self.present_scroll.is_some()
+			&& crate::select::has_selection(ui.ctx())
+			&& ui.input(|input| {
+				input.events.iter().any(|event| {
+					matches!(
+						event,
+						egui::Event::Key {
+							key: egui::Key::ArrowUp | egui::Key::PageUp | egui::Key::Home,
+							pressed: true,
+							..
+						}
+					)
+				})
+			});
 		// Jump to present glides back to the live edge instead of teleporting there.
-		if let Some((from, elapsed)) = &mut self.present_scroll {
-			*elapsed += ui.input(|input| input.stable_dt).clamp(1.0 / 240.0, 0.05);
-			let t = *elapsed / PRESENT_SCROLL_SECS;
-			if t >= 1.0 {
-				offset = Some(live_edge_offset);
+		if selection_key_up {
+			offset = Some(self.scroll_offset);
+		} else if fresh_wheel && !embed_scrolling && self.present_scroll.is_some() {
+			// Whether this wheel reaches the timeline is known only after layout. Hold the
+			// glide where it is shown, so a wheel that cancels it moves from that place.
+			offset = Some(self.scroll_offset);
+			ui.ctx().request_repaint();
+		} else if let Some((from, elapsed, to, done)) = glide {
+			offset = Some(to);
+			if done {
 				self.present_scroll = None;
 				self.follow_latest(state);
 				self.jump = false;
 			} else {
-				offset = Some(*from + (live_edge_offset - *from) * ease_out_cubic(t));
+				self.present_scroll = Some((from, elapsed));
 			}
 			ui.ctx().request_repaint();
 		}
@@ -3954,6 +4065,16 @@ impl TimelineView {
 		let mut fold_toggle = None;
 		// ScrollArea consumes wheel input while applying it; retain the viewing gesture.
 		let scroll_delta = wheel.y + autoscroll_delta;
+		let before_offset = offset.unwrap_or(self.scroll_offset);
+		let mut timeline_wheel = 0.0;
+		let mut pending_reflowing = false;
+		let newest_displayable = state
+			.timeline
+			.iter()
+			.rev()
+			.find(|message| message_visible(state, message.author.id, hide_blocked, hide_ignored))
+			.map(|message| message.id);
+		let mut newest_visible = newest_displayable.is_none();
 		let allow_hover = !session.holding()
 			&& !ui.input(|input| input.is_scrolling())
 			&& ui.ctx().dragged_id().is_none();
@@ -3968,11 +4089,11 @@ impl TimelineView {
 				(viewport.height() - lead_packed).max(0.0)
 			};
 			ui.add_space(lead);
-			let overscan = 100.0;
+			let overscan = 360.0;
 			let (first, _, top) = visible_range(
 				&self.rows,
 				(viewport.min.y - overscan - lead).max(0.0),
-				(viewport.max.y + 100.0 - lead).max(0.0),
+				(viewport.max.y + overscan - lead).max(0.0),
 			);
 			let (anchor, _, anchor_top) = visible_range(
 				&self.rows,
@@ -4030,7 +4151,7 @@ impl TimelineView {
 				} else {
 					&mut *ui
 				};
-				if index >= anchor && ui.cursor().top() > content_top + viewport.max.y + 100.0 {
+				if index >= anchor && ui.cursor().top() > content_top + viewport.max.y + overscan {
 					break;
 				}
 				end = index + 1;
@@ -4172,6 +4293,10 @@ impl TimelineView {
 				let compact_notice = compact_system_notice(message.kind);
 				// Snowflakes rank rows as shown, so a selection outlives its rows' layout.
 				let order = |index| egui::text_selection::SelectionOrder { item: id.0, index };
+				// The message itself starts below its date and unread dividers.
+				// What represents this row to the newest-message check: the fold bar for a closed
+				// run, otherwise the message card below any dividers or fold bar.
+				let mut shown_rect = egui::Rect::NOTHING;
 				let response = ui.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
 					if starts_day {
 						divider(
@@ -4201,11 +4326,13 @@ impl TimelineView {
 					};
 					ui.add_space(f32::from(group_lift));
 					if let Some(fold) = fold {
-						if fold_bar(ui, fold, self.compact_messages) {
+						let (clicked, bar_rect) = fold_bar(ui, fold, self.compact_messages);
+						if clicked {
 							fold_toggle = Some((id, fold));
 						}
 						// A closed run is only its bar; its messages have no rows.
 						if folded {
+							shown_rect = bar_rect;
 							return;
 						}
 					}
@@ -5705,6 +5832,7 @@ impl TimelineView {
 							surface.finish(ui);
 						});
 					let rect = row.response.rect;
+					shown_rect = rect;
 					// A group start's toolbar rises into the gap above it but stops short of the
 					// previous message, as in Discord.
 					let toolbar_top = rect.top() - if compact { 10.0 } else { 12.0 };
@@ -6361,13 +6489,29 @@ impl TimelineView {
 					self.shown_visible += 1;
 				}
 				measurements.push((id, key, response.response.rect.height()));
+				// A closed run shows only its bar; seeing the bar counts as seeing the run.
+				let shows_newest = newest_displayable.is_some_and(|newest| {
+					newest == id
+						|| (folded && fold.is_some_and(|fold| (id..=fold.last).contains(&newest)))
+				});
+				if index >= anchor && shows_newest && shown_rect.intersect(clip).is_positive() {
+					newest_visible = true;
+				}
+			}
+			// Visible rows occupy their measured height immediately; leading overscan
+			// still occupies its old height until the next anchored pass.
+			for (index, (_, _, height)) in (first..end).zip(&measurements) {
+				if index >= anchor {
+					self.rows[index].1 = *height;
+				}
 			}
 			// Names follow the hovered row a pass late; draw that pass even if the pointer stops.
 			if self.name_hover != name_hover {
 				ui.ctx().request_repaint();
 			}
-			let used: f32 = self.rows[..end].iter().map(|(_, height)| *height).sum();
-			ui.add_space((total - used).max(0.0));
+			// Rendered rows already took their new heights above; only unrendered rows remain.
+			let trailing: f32 = self.rows[end..].iter().map(|(_, height)| *height).sum();
+			ui.add_space(trailing);
 			for (index, (pending, height)) in pending_rows.iter().enumerate() {
 				let compact = index > 0
 					|| state.timeline.iter().next_back().is_some_and(|previous| {
@@ -6414,6 +6558,7 @@ impl TimelineView {
 				});
 				let measured = response.response.rect.height();
 				if (measured - height).abs() > 1.0 {
+					pending_reflowing = true;
 					ui.ctx().request_discard("Pending message height settled");
 					ui.ctx().request_repaint();
 				}
@@ -6421,16 +6566,12 @@ impl TimelineView {
 			}
 			// Only the end of the conversation has extra space; it scrolls with the messages.
 			ui.add_space(end_padding);
-			// Visible rows occupy their measured height immediately; leading overscan
-			// still occupies its old height until the next anchored pass.
-			for (index, (_, _, height)) in (first..end).zip(&measurements) {
-				if index >= anchor {
-					self.rows[index].1 = *height;
-				}
-			}
+			// Nested embeds have consumed their wheel input; the rest moves the timeline.
+			timeline_wheel = ui.input(|input| input.smooth_scroll_delta().y);
 			viewport.min.y
 		});
 		self.scroll_offset = output.state.clamped_offset().y;
+		self.scroll_id = Some(output.id);
 		if jumped_to.is_some_and(|target| (self.scroll_offset - target).abs() > 1.0) {
 			self.jump = false;
 			ui.ctx().request_discard("Timeline live edge settled");
@@ -6482,6 +6623,7 @@ impl TimelineView {
 		let whole_conversation_visible =
 			state.older_exhausted && packed <= output.inner_rect.height() + 3.0;
 		let at_bottom = distance_from_bottom <= 3.0 || whole_conversation_visible;
+		self.at_bottom = at_bottom;
 		// The live edge counts even when service latest metadata outlived a deleted message;
 		// otherwise the unread banners could never resolve for that channel.
 		self.at_current_latest = state.live_edge_latest().is_some()
@@ -6495,7 +6637,7 @@ impl TimelineView {
 			.and_then(|channel| state.channel(channel))
 			.and_then(|channel| channel.last_message);
 		let scrolled_toward_bottom = ui.input(|input| {
-			(scroll_delta < 0.0
+			(timeline_wheel + autoscroll_delta < 0.0
 				&& (session.holding()
 					|| selection_scroll != 0.0
 					|| input
@@ -6521,8 +6663,9 @@ impl TimelineView {
 			} else if scrolled_toward_bottom {
 				self.target_browsing = false;
 				self.hold_read_ack = false;
-				// Scrolling down to the live edge reads the section, so its banner goes away.
-				self.unread_dismissed = Some(channel_latest);
+				// Scrolling down to the live edge reads the section, so its banner goes away
+				// once the latest message is actually on screen.
+				self.dismiss_on_arrival = true;
 				if state.history_targeted || state.history_after.is_some() {
 					self.latest = true;
 				}
@@ -6531,9 +6674,97 @@ impl TimelineView {
 				}
 			}
 		}
+		if fresh_wheel && timeline_wheel != 0.0 && self.present_scroll.take().is_some() {
+			self.following = false;
+			self.left_live_edge = true;
+		}
 		let was_following = self.following;
-		self.following = at_bottom && !self.target_browsing;
-		if self.following
+		let timeline_scrolled_up =
+			output.state.clamped_offset().y < before_offset - 0.001 || autoscroll_delta > 0.0;
+		// A pointer moved the timeline only when it dragged the scrollbar (a track click
+		// jumps before it counts as a drag) or dragged the content itself. A text selection
+		// or a resize elsewhere can coincide with a layout correction that lowers the offset.
+		let bar = output.id.with(1_usize);
+		let content_drag = output.id.with("area");
+		let dragged = ui
+			.ctx()
+			.dragged_id()
+			.is_some_and(|id| id == bar || id == content_drag)
+			|| ui
+				.ctx()
+				.read_response(bar)
+				.is_some_and(|response| response.is_pointer_button_down_on());
+		let timeline_scrolled_down = output.state.clamped_offset().y > before_offset + 0.001;
+		let dragged_up = dragged && timeline_scrolled_up;
+		let dragged_down = dragged && timeline_scrolled_down;
+		// A drag that stops short of the bottom picks a place, whichever way it went.
+		let dragged_away = dragged_up || (dragged_down && !at_bottom);
+		// Layout corrections also move the offset up while a jump settles. Only a wheel
+		// the timeline received, autoscroll, a scrollbar or content drag, or a selection
+		// scroll that actually moved up counts as leaving it.
+		let pointer_on_timeline = ui.input(|input| {
+			input
+				.pointer
+				.hover_pos()
+				.is_some_and(|pos| output.inner_rect.contains(pos))
+		});
+		let user_scrolled_up = timeline_scrolled_up
+			&& ((timeline_wheel > 0.0 && pointer_on_timeline)
+				|| (autoscroll_delta > 0.0 && (session.holding() || selection_scroll != 0.0)));
+		// Keyboard selection asks the scroll area to reveal the cursor. That moves the
+		// offset with no wheel or drag. A layout clamp while still at the bottom does not.
+		let selection_scrolled_up = timeline_scrolled_up
+			&& !at_bottom
+			&& user_scroll == 0.0
+			&& !dragged
+			&& crate::select::has_selection(ui.ctx());
+		if user_scrolled_up || dragged_away || selection_scrolled_up || selection_key_up {
+			self.left_live_edge = true;
+		}
+		if dragged_away || selection_key_up {
+			// A glide in flight would pull the reader back down from the place they moved
+			// to. A wheel cancels it above.
+			self.present_scroll = None;
+		}
+		if (scrolled_toward_bottom && !dragged_away) || (timeline_scrolled_down && at_bottom) {
+			self.left_live_edge = false;
+		}
+		self.following = !self.target_browsing
+			&& (whole_conversation_visible
+				|| (was_following
+					&& !user_scrolled_up
+					&& !dragged_away
+					&& !selection_scrolled_up
+					&& !selection_key_up)
+				|| self.present_scroll.is_some()
+				|| (at_bottom && !self.left_live_edge));
+		// A Present glide follows before it arrives. Messages below it are not seen until it
+		// lands, and a wheel can still cancel it short of them.
+		// Rows that measure differently from their estimates move the view next frame, so the
+		// latest message may not be painted yet. Reading waits until it is painted in a settled
+		// layout.
+		let settles = |heights: &BTreeMap<Id, (u64, f32)>, id: Id, key: u64, height: f32| {
+			heights
+				.get(&id)
+				.is_none_or(|(old_key, old)| *old_key != key || (*old - height).abs() > 1.0)
+		};
+		let reflowing = pending_reflowing
+			|| measurements.iter().any(|&(id, key, height)| {
+				!(id == OLDER && older_row) && settles(&self.heights, id, key, height)
+			});
+		let arrived = self.following
+			&& self.present_scroll.is_none()
+			&& at_bottom
+			&& newest_visible
+			&& !reflowing;
+		self.settled_arrival = arrived;
+		if self.left_live_edge {
+			self.dismiss_on_arrival = false;
+		} else if arrived && self.dismiss_on_arrival {
+			self.dismiss_on_arrival = false;
+			self.unread_dismissed = Some(channel_latest);
+		}
+		if arrived
 			&& self.at_current_latest
 			&& !state.history_targeted
 			&& state.history_after.is_none()
@@ -6548,7 +6779,7 @@ impl TimelineView {
 				self.unread_dismissed = Some(channel_latest);
 			}
 		}
-		if self.following
+		if arrived
 			&& !self.hold_read_ack
 			&& ui.is_enabled()
 			&& self.mark_unread.is_none()
@@ -6574,11 +6805,7 @@ impl TimelineView {
 				continue;
 			}
 			self.measured_rows.insert(id);
-			if self
-				.heights
-				.get(&id)
-				.is_none_or(|(old_key, old)| *old_key != key || (*old - height).abs() > 1.0)
-			{
+			if settles(&self.heights, id, key, height) {
 				self.heights.insert(id, (key, height));
 				reflow = true;
 			}
@@ -6588,7 +6815,12 @@ impl TimelineView {
 			self.consecutive_reflows = self.consecutive_reflows.saturating_add(1);
 			self.revision = u64::MAX;
 			let user_scrolling = scroll_delta != 0.0 || session.holding();
-			if was_following && !user_scrolling {
+			// The glide already aims at this frame's live edge; a jump would cut it short.
+			if was_following
+				&& !user_scrolling
+				&& !self.left_live_edge
+				&& self.present_scroll.is_none()
+			{
 				self.following = true;
 				self.jump = true;
 				// An anchored reader keeps this frame's places. The next frame
@@ -6606,7 +6838,7 @@ impl TimelineView {
 		// Idle layout still never drains history merely to fill the viewport.
 		self.load_older = output.state.clamped_offset().y < 160.0
 			&& ui.input(|i| {
-				scroll_delta > 0.0
+				timeline_wheel + autoscroll_delta > 0.0
 					&& (session.holding()
 						|| selection_scroll != 0.0
 						|| i.pointer
@@ -6701,14 +6933,17 @@ impl TimelineView {
 		let missed = state.show_missed_banner();
 		let opening_unread =
 			missed && state.freshness == model::Freshness::Loading && state.history_pending;
+		let watching_latest = self.following
+			&& self.at_current_latest
+			&& newest_visible
+			&& state.live_edge_latest().is_some()
+			&& ui.input(|input| input.focused);
+		// A banner already on screen stays through a glide until the view settles at the
+		// arrival; watching the live edge keeps a new one from appearing at all.
+		let seen_latest = watching_latest && (arrived || !self.unread_shown);
 		let raise_unread = missed
 			&& (state.timeline.iter().next().is_some() || opening_unread)
-			&& (opening_unread
-				|| self.hold_read_ack
-				|| !(self.following
-					&& self.at_current_latest
-					&& state.live_edge_latest().is_some()
-					&& ui.input(|input| input.focused)));
+			&& (opening_unread || self.hold_read_ack || !seen_latest);
 		// Once raised, the banner stays with its divider for the rest of the visit, unless the
 		// reader dismissed it and nothing newer has arrived since.
 		let dismissed = self.unread_dismissed == Some(channel_latest);
@@ -6718,13 +6953,13 @@ impl TimelineView {
 		// Latest-message metadata can outlive a deleted message. A complete, visible
 		// latest page has nowhere useful to jump; targeted pages still need navigation.
 		// Older history needs no bar of its own: the round control leads back to the present.
-		if show_unread
+		self.unread_shown = show_unread
 			&& (!whole_conversation_visible
 				|| browsing_history
 				|| opening_unread
 				|| self.hold_read_ack
-				|| kept_unread)
-		{
+				|| kept_unread);
+		if self.unread_shown {
 			self.unread_session |= self.unread_boundary.is_some();
 			let summary = self.unread_summary(state);
 			let (jump_unread, mark_read) =
@@ -6790,6 +7025,7 @@ impl TimelineView {
 				|| !self.following
 				|| !self.at_current_latest);
 		if go_present {
+			self.left_live_edge = false;
 			if browsing_history {
 				self.latest = true;
 			}
@@ -8445,6 +8681,27 @@ mod tests {
 			banner_frame(&ctx, &mut view, &mut state, vec![], false);
 		}
 		assert!(view.present_scroll.is_none() && view.following);
+		// Leaving mid-glide saves the place shown, not the live edge it has not reached.
+		let offset = view.rows.iter().map(|(_, height)| height).sum::<f32>() - 600.0 - 4_200.0;
+		let (index, _, top) = visible_range(&view.rows, offset, offset);
+		view.following = false;
+		view.left_live_edge = true;
+		view.jump = false;
+		view.anchor = Some((view.rows[index].0, offset - top));
+		view.revision = u64::MAX;
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		view.left_live_edge = false;
+		view.present_scroll = Some((view.scroll_offset, 0.0));
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		assert!(view.present_scroll.is_some() && view.following);
+		state.select(Id(21));
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		assert!(
+			state
+				.reading(Id(20))
+				.is_some_and(|cursor| cursor.message.is_some()),
+			"leaving mid-glide saved a live-edge cursor"
+		);
 	}
 
 	fn text_message(id: u64) -> Message {
@@ -11428,6 +11685,7 @@ mod tests {
 			.insert(text_message(41), false, false)
 			.unwrap();
 		state.channels[0].last_message = Some(Id(41));
+		state.revision += 1;
 		for _ in 0..3 {
 			labels = banner_frame(&ctx, &mut view, &mut state, vec![], false);
 		}
@@ -11600,6 +11858,51 @@ mod tests {
 			view.unread_boundary, None,
 			"watched arrivals add no divider"
 		);
+		// A tall private reply lands below the next shared arrival and fills the view. The
+		// arrival is not seen, so it stays unread and keeps its banner until it is shown.
+		arrive(&mut state, 44);
+		let mut private = text_message(45);
+		private.ephemeral = true;
+		private.flags = 64;
+		private.content = "Synthetic tall private reply\n\n".repeat(30);
+		state.interactions.ephemeral.push(private);
+		let labels = plain(&settle_banner(&ctx, &mut view, &mut state));
+		assert!(view.following && view.mark_read.is_none());
+		assert!(
+			labels.iter().any(|text| text == "Mark as read"),
+			"an unseen arrival lost its banner: {labels:?}"
+		);
+		// Wheeling down at the bottom reaches the live edge, but the arrival is still hidden.
+		banner_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(egui::pos2(450.0, 300.0)),
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, -80.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Trackpad,
+				},
+			],
+			false,
+		);
+		let labels = plain(&settle_banner(&ctx, &mut view, &mut state));
+		assert!(view.following && view.mark_read.is_none());
+		assert!(
+			labels.iter().any(|text| text == "Mark as read"),
+			"wheeling down dismissed the banner of an unseen arrival: {labels:?}"
+		);
+		state.interactions.ephemeral.clear();
+		state.revision += 1;
+		let labels = plain(&settle_banner(&ctx, &mut view, &mut state));
+		assert_eq!(view.mark_read.take(), Some(Id(44)));
+		assert!(
+			!labels.iter().any(|text| text == "Mark as read"),
+			"a seen arrival kept its banner: {labels:?}"
+		);
 	}
 
 	#[test]
@@ -11635,6 +11938,53 @@ mod tests {
 			assert_eq!(view.mark_read.take(), Some(Id(id)));
 			set_read_marker(&mut state, id, version);
 		}
+	}
+
+	#[test]
+	fn a_shown_unread_banner_stays_through_a_present_glide() {
+		let ctx = egui::Context::default();
+		let mut state = live_unread_channel(40);
+		let mut view = TimelineView::default();
+		settle_banner(&ctx, &mut view, &mut state);
+		let total = |view: &TimelineView| view.rows.iter().map(|(_, height)| height).sum::<f32>();
+		for _ in 0..4 {
+			let offset = (total(&view) - 600.0 - 1_000.0).max(0.0);
+			let (index, _, top) = visible_range(&view.rows, offset, offset);
+			view.following = false;
+			view.jump = false;
+			view.anchor = Some((view.rows[index].0, offset - top));
+			view.revision = u64::MAX;
+			banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		}
+		view.target_browsing = false;
+		view.present_scroll = Some((view.scroll_offset, 0.0));
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		// A message arrives while the glide follows the live edge, so no divider holds its
+		// banner, and the arrival is still below the view.
+		arrive(&mut state, 41);
+		let mut shown = false;
+		let mut glided = 0;
+		while view.present_scroll.is_some() && glided < 60 {
+			glided += 1;
+			let labels = plain(&banner_frame(&ctx, &mut view, &mut state, vec![], false));
+			let banner = labels.iter().any(|text| text == "Mark as read");
+			if view.present_scroll.is_some() {
+				assert!(
+					banner || !shown,
+					"the banner left mid-glide, frame {glided}: {labels:?}"
+				);
+			}
+			shown |= banner;
+		}
+		assert!(shown, "the unseen arrival should raise the banner");
+		assert_eq!(view.unread_boundary, None);
+		assert!(view.present_scroll.is_none(), "the glide should finish");
+		let labels = plain(&settle_banner(&ctx, &mut view, &mut state));
+		assert_eq!(view.mark_read.take(), Some(Id(41)));
+		assert!(
+			!labels.iter().any(|text| text == "Mark as read"),
+			"arriving should read the section and drop the banner: {labels:?}"
+		);
 	}
 
 	#[test]
@@ -11871,6 +12221,10 @@ mod tests {
 			&state,
 		);
 		view.heights.insert(Id(1), (key, 76.0));
+		// An overestimated visible row shrinks on measurement; it must not leave a trailing gap.
+		let final_key = view.heights[&Id(4)].0;
+		// Far taller than the viewport, so a gap cannot hide behind the scroll clamp.
+		view.heights.insert(Id(4), (final_key, 5000.0));
 		view.following = false;
 		// The extra short row before the anchor also catches premature cutoff while
 		// the leading measurement cursor is still below the visible viewport.
@@ -12000,7 +12354,7 @@ mod tests {
 			}
 			let mut max_error = 0.0_f32;
 			// Small point deltas bypass wheel smoothing; each presented frame must move
-			// the same message by four points, including frames that discover new rows.
+			// the same message by one touchpad step, including frames that discover new rows.
 			for (delta, frames) in [(4.0, 120), (-4.0, 240), (0.0, 4)] {
 				let mut previous = frame(&mut view, delta);
 				let mut comparisons = 0;
@@ -12010,7 +12364,9 @@ mod tests {
 						if (50.0..500.0).contains(y)
 							&& let Some(before) = previous.get(text)
 						{
-							max_error = max_error.max((y - before - delta).abs());
+							max_error = max_error.max(
+								(y - before - delta * crate::scroll::LINUX_TOUCHPAD_SCALE).abs(),
+							);
 							comparisons += 1;
 						}
 					}
@@ -12084,6 +12440,1428 @@ mod tests {
 			reported.len() > MAX_SHOWN_ROWS,
 			"only {} rows were reported",
 			reported.len()
+		);
+	}
+	#[test]
+	fn touchpad_fast_scroll_does_not_jump_back_to_live_edge() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=500 {
+			let mut msg = text_message(id);
+			if id == 480 {
+				msg.embeds.push(model::Embed {
+					title: Some("Arena AI: The Official AI Ranking".into()),
+					description: Some("Chat, compare, vote for the world's best AI models.".into()),
+					url: Some("https://arena.ai".into()),
+					color: Some(0x3498db),
+					image: Some(model::EmbedMedia {
+						url: Some("https://arena.ai/preview.png".into()),
+						proxy_url: None,
+						width: 400,
+						height: 250,
+						placeholder: vec![],
+						animated: false,
+					}),
+					..Default::default()
+				});
+			}
+			if id == 470 {
+				msg.attachments.push(model::Attachment {
+					id: Id(999),
+					filename: "vectorcraft.png".into(),
+					size: 1024,
+					description: None,
+					content_type: Some("image/png".into()),
+					spoiler: false,
+					duration_ms: None,
+					waveform: vec![],
+					media: model::EmbedMedia {
+						url: Some("https://example.com/vectorcraft.png".into()),
+						proxy_url: None,
+						width: 500,
+						height: 300,
+						placeholder: vec![],
+						animated: false,
+					},
+				});
+			}
+			state.timeline.insert(msg, false, false).unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView {
+			unread_boundary: Some(Id(490)),
+			..Default::default()
+		};
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut frame_number = 0;
+		let mut frame = |view: &mut TimelineView, delta: f32| {
+			frame_number += 1;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					time: Some(f64::from(frame_number) / 60.0),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					events: if delta != 0.0 {
+						vec![
+							egui::Event::PointerMoved(egui::pos2(150.0, 200.0)),
+							egui::Event::MouseWheel {
+								unit: egui::MouseWheelUnit::Line,
+								delta: egui::vec2(0.0, delta),
+								modifiers: egui::Modifiers::NONE,
+								phase: egui::TouchPhase::Move,
+								source: egui::MouseWheelSource::Unknown,
+							},
+						]
+					} else {
+						vec![]
+					},
+					..Default::default()
+				},
+				|ui| {
+					crate::scroll::apply_preferences(
+						ui.ctx(),
+						model::ReadingPreferences::default(),
+					);
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			output.drop_without_applying_deltas();
+			view.scroll_offset
+		};
+		for _ in 0..8 {
+			frame(&mut view, 0.0);
+		}
+		assert!(view.following);
+		let mut offsets = Vec::new();
+		for i in 0..30 {
+			let delta = if i < 3 {
+				3.25
+			} else if (10..13).contains(&i) {
+				-3.25
+			} else {
+				0.0
+			};
+			let offset = frame(&mut view, delta);
+			offsets.push((offset, view.following));
+		}
+		assert!(!offsets[0].1);
+		// Smooth accumulator delivers residual across frame boundary rather than abruptly stopping
+		assert!(offsets[3].0 < offsets[2].0);
+		// Settled and stable without snapping back to the live edge
+		assert_eq!(offsets[8].0, offsets[9].0);
+		assert!(!offsets[9].1);
+	}
+	#[test]
+	fn touchpad_slow_scroll_up_from_live_edge_does_not_snap_back() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=100 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut frame_number = 0;
+		let mut frame = |view: &mut TimelineView, delta: f32| {
+			frame_number += 1;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					time: Some(f64::from(frame_number) / 60.0),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					events: if delta != 0.0 {
+						vec![
+							egui::Event::PointerMoved(egui::pos2(150.0, 200.0)),
+							egui::Event::MouseWheel {
+								unit: egui::MouseWheelUnit::Line,
+								delta: egui::vec2(0.0, delta),
+								modifiers: egui::Modifiers::NONE,
+								phase: egui::TouchPhase::Move,
+								source: egui::MouseWheelSource::Unknown,
+							},
+						]
+					} else {
+						vec![]
+					},
+					..Default::default()
+				},
+				|ui| {
+					crate::scroll::apply_preferences(
+						ui.ctx(),
+						model::ReadingPreferences::default(),
+					);
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			output.drop_without_applying_deltas();
+			view.scroll_offset
+		};
+		for _ in 0..8 {
+			frame(&mut view, 0.0);
+		}
+		assert!(view.following);
+		let live_edge = view.scroll_offset;
+		let off1 = frame(&mut view, 0.02);
+		assert!(!view.following);
+		assert!(off1 < live_edge);
+
+		// Idle frames must preserve the upward exit and not snap back to the live edge
+		let off_idle1 = frame(&mut view, 0.0);
+		assert!(!view.following);
+		assert_eq!(off_idle1, off1);
+
+		let off_idle2 = frame(&mut view, 0.0);
+		assert!(!view.following);
+		assert_eq!(off_idle2, off1);
+
+		let off2 = frame(&mut view, 0.02);
+		assert!(!view.following);
+		assert!(off2 < off1);
+	}
+
+	#[test]
+	fn scrollbar_drag_up_from_live_edge_stops_following() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=100 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut frame_number = 0;
+		let mut frame = |view: &mut TimelineView, events: Vec<egui::Event>| {
+			frame_number += 1;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					time: Some(f64::from(frame_number) / 60.0),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					crate::scroll::apply_preferences(
+						ui.ctx(),
+						model::ReadingPreferences::default(),
+					);
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			output.drop_without_applying_deltas();
+			view.scroll_offset
+		};
+		for _ in 0..8 {
+			frame(&mut view, vec![]);
+		}
+		assert!(view.following);
+		let live_edge = view.scroll_offset;
+		let bar = egui::pos2(895.0, 300.0);
+		let pressed = frame(
+			&mut view,
+			vec![
+				egui::Event::PointerMoved(bar),
+				egui::Event::PointerButton {
+					pos: bar,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		// A press on the track above the thumb jumps there before egui reports a drag.
+		assert!(pressed < live_edge);
+		assert!(
+			!view.following,
+			"a scrollbar track press must leave the live edge"
+		);
+		let offset = frame(
+			&mut view,
+			vec![egui::Event::PointerMoved(egui::pos2(895.0, 200.0))],
+		);
+		assert!(
+			!view.following,
+			"an upward scrollbar drag must leave the live edge"
+		);
+		assert!(offset < pressed, "the drag itself must move the timeline");
+		let idle = frame(&mut view, vec![]);
+		assert!(!view.following, "idle frames must not snap back");
+		assert_eq!(idle, offset);
+
+		// Grabbing the thumb at the live edge, with no track press, and dragging it up.
+		let mut view = TimelineView::default();
+		frame(
+			&mut view,
+			vec![
+				egui::Event::PointerButton {
+					pos: egui::pos2(895.0, 200.0),
+					button: egui::PointerButton::Primary,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+				egui::Event::PointerGone,
+			],
+		);
+		for _ in 0..8 {
+			frame(&mut view, vec![]);
+		}
+		assert!(view.following);
+		let thumb = egui::pos2(895.0, 595.0);
+		let grabbed = frame(
+			&mut view,
+			vec![
+				egui::Event::PointerMoved(thumb),
+				egui::Event::PointerButton {
+					pos: thumb,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		assert_eq!(grabbed, live_edge, "pressing the thumb must not jump");
+		let dragged = frame(
+			&mut view,
+			vec![egui::Event::PointerMoved(egui::pos2(895.0, 400.0))],
+		);
+		assert!(dragged < grabbed, "the thumb drag must move the timeline");
+		assert!(
+			!view.following,
+			"an upward thumb drag must leave the live edge"
+		);
+	}
+
+	#[test]
+	fn wheel_gesture_outside_timeline_preserves_following() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=50 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut frame_number = 0;
+		let mut frame = |view: &mut TimelineView, pos: egui::Pos2, delta: f32| {
+			frame_number += 1;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					time: Some(f64::from(frame_number) / 60.0),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					events: if delta != 0.0 {
+						vec![
+							egui::Event::PointerMoved(pos),
+							egui::Event::MouseWheel {
+								unit: egui::MouseWheelUnit::Line,
+								delta: egui::vec2(0.0, delta),
+								modifiers: egui::Modifiers::NONE,
+								phase: egui::TouchPhase::Move,
+								source: egui::MouseWheelSource::Unknown,
+							},
+						]
+					} else {
+						vec![]
+					},
+					..Default::default()
+				},
+				|ui| {
+					crate::scroll::apply_preferences(
+						ui.ctx(),
+						model::ReadingPreferences::default(),
+					);
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			output.drop_without_applying_deltas();
+			view.scroll_offset
+		};
+		for _ in 0..8 {
+			frame(&mut view, egui::pos2(150.0, 200.0), 0.0);
+		}
+		assert!(view.following);
+		let live_edge = view.scroll_offset;
+
+		// Upward wheel event outside the timeline area must not exit following or move the timeline
+		let off = frame(&mut view, egui::pos2(-20.0, -20.0), 1.0);
+		assert!(view.following);
+		assert_eq!(off, live_edge);
+
+		// A layout shrink while that outside wheel is active is still not a timeline scroll.
+		let (id, key) = view
+			.heights
+			.iter()
+			.next()
+			.map(|(id, (key, _))| (*id, *key))
+			.unwrap();
+		view.heights.insert(id, (key, 4_000.0));
+		view.revision = u64::MAX;
+		let shrunk = frame(&mut view, egui::pos2(-20.0, -20.0), 1.0);
+		assert!(
+			view.following,
+			"an outside wheel plus a shorter row must stay on the live edge, offset {shrunk}"
+		);
+	}
+
+	#[test]
+	fn wheel_during_jump_to_present_keeps_the_current_place() {
+		let channel = |last: u64| model::Channel {
+			id: Id(20),
+			guild: None,
+			parent_id: None,
+			position: 0,
+			name: "Synthetic glide conversation".into(),
+			kind: 1,
+			owner: None,
+			recipients: vec![],
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+			icon: None,
+			user_limit: None,
+			bitrate: None,
+			slowmode: 0,
+			last_message: Some(Id(last)),
+		};
+		let mut state = State {
+			auth: client_core::auth::AuthState::Authenticated,
+			gateway_connected: true,
+			freshness: model::Freshness::Fresh,
+			selected: Some(Id(20)),
+			channels: vec![channel(200)],
+			revision: 1,
+			..Default::default()
+		};
+		for id in 1..=200 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut frame_number = 0;
+		let mut frame = |view: &mut TimelineView, state: &mut State, events: Vec<egui::Event>| {
+			frame_number += 1;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					time: Some(f64::from(frame_number) / 60.0),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					crate::scroll::apply_preferences(
+						ui.ctx(),
+						model::ReadingPreferences::default(),
+					);
+					view.show(
+						ui,
+						state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			output.drop_without_applying_deltas();
+			view.scroll_offset
+		};
+		for _ in 0..8 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(view.following);
+		assert_eq!(view.mark_read.take(), Some(Id(200)));
+		state
+			.apply_read_state(client_core::read_state::Event::Snapshot {
+				entries: Some(vec![(Id(20), Some(Id(200)), 0)]),
+				version: Some(1),
+				partial: false,
+			})
+			.unwrap();
+		let live_edge = view.scroll_offset;
+		// A Present glide still within the bottom tolerance stays current for the
+		// notification bridge while the settled read predicate waits for arrival.
+		view.present_scroll = Some((live_edge, PRESENT_SCROLL_SECS / 2.0));
+		frame(&mut view, &mut state, vec![]);
+		assert!(view.present_scroll.is_some() && !view.viewing_latest(Id(20)));
+		assert!(
+			view.notification_current(Id(20)),
+			"a focused view within the bottom tolerance is current for notifications"
+		);
+		view.present_scroll = None;
+		let away = view.rows.iter().map(|(_, height)| height).sum::<f32>() - 600.0 - 4_200.0;
+		let (index, _, top) = visible_range(&view.rows, away.max(0.0), away.max(0.0));
+		view.following = false;
+		view.left_live_edge = true;
+		view.jump = false;
+		view.anchor = Some((view.rows[index].0, away.max(0.0) - top));
+		view.revision = u64::MAX;
+		let parked = frame(&mut view, &mut state, vec![]);
+		assert!(!view.following);
+		assert!(
+			live_edge - parked > 1_000.0,
+			"parked {parked} should sit well above the live edge {live_edge}"
+		);
+		// A message arrives below the parked reader. Starting the glide is not reading it.
+		state
+			.timeline
+			.insert(text_message(201), false, false)
+			.unwrap();
+		state.channels = vec![channel(201)];
+		view.left_live_edge = false;
+		view.target_browsing = false;
+		view.present_scroll = Some((view.scroll_offset, 0.0));
+		let gliding = frame(&mut view, &mut state, vec![]);
+		assert!(view.present_scroll.is_some() && view.following);
+		assert!(
+			!view.viewing_latest(Id(20)),
+			"a Present glide has not reached the latest yet"
+		);
+		assert!(
+			!view.notification_current(Id(20)),
+			"a glide well above the latest is not current for notifications"
+		);
+		assert!(
+			gliding < live_edge - 500.0,
+			"the glide started from the parked place, at {gliding} vs {live_edge}"
+		);
+		// A wheel over another panel, and the smoothing it leaves behind, are not aimed
+		// at the timeline and must not stop the glide.
+		frame(
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerGone,
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Line,
+					delta: egui::vec2(0.0, 1.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Unknown,
+				},
+			],
+		);
+		frame(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(egui::pos2(150.0, 200.0))],
+		);
+		assert!(view.present_scroll.is_some() && view.following);
+		let shown = view.scroll_offset;
+		let interrupted = frame(
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(egui::pos2(150.0, 200.0)),
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Line,
+					delta: egui::vec2(0.0, 1.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Unknown,
+				},
+			],
+		);
+		assert!(!view.following && view.present_scroll.is_none());
+		// An upward wheel moves up from the place shown, not from the glide's next step.
+		assert!(
+			interrupted <= shown,
+			"the wheel up moved down from {shown} to {interrupted}"
+		);
+		assert!(
+			interrupted < live_edge - 500.0,
+			"the wheel jumped to the live edge: {interrupted} vs {live_edge}"
+		);
+		assert!(
+			view.mark_read.is_none() && view.seen_latest != Some(Id(201)),
+			"an interrupted glide acknowledged a message it never showed"
+		);
+		// Pressing the scrollbar track above the thumb mid-glide leaves the live edge too.
+		view.present_scroll = Some((view.scroll_offset, 0.0));
+		frame(&mut view, &mut state, vec![]);
+		assert!(view.present_scroll.is_some() && view.following);
+		let track = egui::pos2(895.0, 120.0);
+		let pressed = frame(
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(track),
+				egui::Event::PointerButton {
+					pos: track,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		assert!(!view.following && view.present_scroll.is_none());
+		let idle = frame(&mut view, &mut state, vec![]);
+		assert!(
+			(idle - pressed).abs() < 1.0,
+			"the glide pulled the reader back: {idle} vs {pressed}"
+		);
+		// Pressing the track below the thumb but short of the bottom picks a place too.
+		let release = |pos| {
+			vec![egui::Event::PointerButton {
+				pos,
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}]
+		};
+		frame(&mut view, &mut state, release(track));
+		view.left_live_edge = false;
+		view.present_scroll = Some((view.scroll_offset, 0.0));
+		let glide_top = frame(&mut view, &mut state, vec![]);
+		assert!(view.present_scroll.is_some() && view.following);
+		let below_thumb = egui::pos2(895.0, 380.0);
+		let dropped = frame(
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(below_thumb),
+				egui::Event::PointerButton {
+					pos: below_thumb,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		let released = frame(&mut view, &mut state, release(below_thumb));
+		assert!(
+			dropped > glide_top && released < live_edge - 200.0,
+			"the press should land between {glide_top} and {live_edge}, at {released}"
+		);
+		assert!(!view.following && view.present_scroll.is_none());
+		// egui may finish its own track-click motion; the glide must not carry the view on.
+		let mut settled = released;
+		for _ in 0..30 {
+			settled = frame(&mut view, &mut state, vec![]);
+		}
+		assert!(
+			!view.following && (settled - released).abs() < 50.0,
+			"the glide pulled the reader on: {settled} vs {released}"
+		);
+		// An uninterrupted glide crosses rows it has not measured yet. Measuring them must not
+		// turn the rest of the glide into a jump, and it reads the latest message on arrival.
+		let mut previous = frame(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerButton {
+				pos: track,
+				button: egui::PointerButton::Primary,
+				pressed: false,
+				modifiers: egui::Modifiers::NONE,
+			}],
+		);
+		// Let the earlier wheel's smoothing settle so nothing but the glide moves the view.
+		for _ in 0..30 {
+			previous = frame(&mut view, &mut state, vec![]);
+		}
+		// Forget the rows below the view so the glide measures them as it passes.
+		let below = view.anchor.map(|(id, _)| id);
+		view.heights.retain(|id, _| Some(*id) <= below);
+		view.measured_rows.retain(|id| Some(*id) <= below);
+		view.left_live_edge = false;
+		view.present_scroll = Some((previous, 0.0));
+		let mut glide_frames = 0;
+		while view.present_scroll.is_some() {
+			assert!(
+				view.mark_read.is_none(),
+				"acknowledged before the glide arrived"
+			);
+			let next = frame(&mut view, &mut state, vec![]);
+			glide_frames += 1;
+			assert!(glide_frames < 60, "the glide never finished");
+			assert!(
+				next >= previous - 1.0,
+				"the glide moved up: {next} vs {previous}"
+			);
+			previous = next;
+		}
+		assert!(
+			glide_frames >= 10,
+			"the glide ended after {glide_frames} frames, so it jumped to the live edge"
+		);
+		frame(&mut view, &mut state, vec![]);
+		assert!(view.following);
+		assert!(
+			view.viewing_latest(Id(20)),
+			"the live edge is viewed after the glide arrives"
+		);
+		assert_eq!(view.mark_read.take(), Some(Id(201)));
+		// A tall arrival measures taller than its estimate, so the frame that first lays it
+		// out moves the view afterwards. Reading it waits for the settled frame.
+		let mut tall = text_message(202);
+		tall.content = "Synthetic paragraph that wraps across the timeline width.\n".repeat(12);
+		state.timeline.insert(tall, false, false).unwrap();
+		state.channels = vec![channel(202)];
+		state.revision += 1;
+		// One pass per frame, so the reflowing pass is the one shown, not a discarded one.
+		ctx.options_mut(|options| options.max_passes = std::num::NonZeroUsize::MIN);
+		let mut reflowed = false;
+		for _ in 0..6 {
+			let reflows = view.reflow_frames;
+			frame(&mut view, &mut state, vec![]);
+			if view.reflow_frames > reflows {
+				reflowed = true;
+				assert!(
+					view.mark_read.is_none() && view.seen_latest != Some(Id(202)),
+					"read the arrival on a frame that still had to move to it"
+				);
+				assert!(
+					!view.reads_arrivals(Id(20)),
+					"the rail must not hide the conversation before the arrival settles"
+				);
+			}
+		}
+		assert!(reflowed, "the arrival should reflow");
+		assert!(view.following);
+		assert!(
+			view.reads_arrivals(Id(20)),
+			"the settled live edge is ready to read arrivals"
+		);
+		assert_eq!(view.mark_read.take(), Some(Id(202)));
+		// A pending row that measures differently from its stored height discards its pass,
+		// so that pass may not start the automatic read either.
+		let nonce = String::from("synthetic-pending");
+		state.pending.push(client_core::Pending {
+			sticker: None,
+			channel: state.selected.unwrap(),
+			content: "Synthetic pending message".into(),
+			draft_content: None,
+			attachments: Vec::new(),
+			nonce: nonce.clone(),
+			delivery: model::Delivery::Sending,
+			confirmed: None,
+			reply: None,
+			reason: None,
+		});
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		let measured = view.pending_heights[&nonce];
+		view.pending_heights.insert(nonce, measured + 40.0);
+		view.mark_read = None;
+		view.auto_read_attempt = None;
+		frame(&mut view, &mut state, vec![]);
+		assert!(
+			view.mark_read.is_none(),
+			"read on a pass discarded for a pending row"
+		);
+		frame(&mut view, &mut state, vec![]);
+		assert_eq!(view.mark_read.take(), Some(Id(202)));
+		state.pending.clear();
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		// A downward wheel from within trailing overscan reaches the bottom after layout:
+		// the latest row is measured in overscan but clipped, so ACK waits for the next frame.
+		let above_bottom = (view.scroll_offset - 200.0).max(0.0);
+		let (index, _, top) = visible_range(&view.rows, above_bottom, above_bottom);
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, above_bottom - top));
+		view.revision = u64::MAX;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		state
+			.timeline
+			.insert(text_message(203), false, false)
+			.unwrap();
+		state.channels = vec![channel(203)];
+		state.revision += 1;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(
+			!view.following && view.mark_read.is_none(),
+			"should stay paused above the bottom before wheeling down"
+		);
+		let timeline_pos = egui::pos2(450.0, 300.0);
+		frame(
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(timeline_pos),
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, -300.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Trackpad,
+				},
+			],
+		);
+		assert!(
+			view.mark_read.is_none(),
+			"acknowledged on the wheel frame before the latest row entered the viewport"
+		);
+		for _ in 0..3 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(view.following);
+		assert_eq!(view.mark_read.take(), Some(Id(203)));
+		// Hiding the newest message via the blocked filter must not block live-edge ACK,
+		// including when the filter hides every shared message in the channel.
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::UserAction(client_core::user_actions::Event::Relationship {
+				user: Id(777),
+				blocked: true,
+			}),
+		});
+		view.hide_blocked_messages = true;
+		let mut blocked_latest = text_message(204);
+		blocked_latest.author.id = Id(777);
+		state.timeline.insert(blocked_latest, false, false).unwrap();
+		state.channels = vec![channel(204)];
+		state.revision += 1;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert_eq!(
+			view.mark_read.take(),
+			Some(Id(204)),
+			"a hidden newest message blocked live-edge acknowledgement"
+		);
+		state.timeline.clear();
+		let mut only_blocked = text_message(205);
+		only_blocked.author.id = Id(777);
+		state.timeline.insert(only_blocked, false, false).unwrap();
+		state.channels = vec![channel(205)];
+		state.revision += 1;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert_eq!(
+			view.mark_read.take(),
+			Some(Id(205)),
+			"an all-hidden timeline blocked live-edge acknowledgement"
+		);
+		// The viewport can end inside the newest row's date divider while the message itself
+		// is clipped. A wheel that reaches the bottom after that layout still waits a frame.
+		view.hide_blocked_messages = false;
+		state.timeline.clear();
+		for id in 206..=230 {
+			let mut message = text_message(id);
+			if id >= 229 {
+				message.author.id = Id(777);
+			}
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		state.channels = vec![channel(230)];
+		state.revision += 1;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		// Without the hide filter the blocked newest run folds into a closed bar; seeing
+		// the bar reads it.
+		assert!(view.folds.get(&Id(229)).is_some_and(|fold| !fold.expanded));
+		assert_eq!(view.mark_read.take(), Some(Id(230)));
+		let above_bottom = (view.scroll_offset - 200.0).max(0.0);
+		let (index, _, top) = visible_range(&view.rows, above_bottom, above_bottom);
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, above_bottom - top));
+		view.revision = u64::MAX;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		// A day later in snowflake time, so the arrival opens with a date divider.
+		let next_day = (86_400_000 << 22) + 231;
+		state
+			.timeline
+			.insert(text_message(next_day), false, false)
+			.unwrap();
+		state.channels = vec![channel(next_day)];
+		state.revision += 1;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		let (newest, newest_height) = *view.rows.last().unwrap();
+		assert_eq!(newest, Id(next_day));
+		let newest_top: f32 = view.rows[..view.rows.len() - 1]
+			.iter()
+			.map(|(_, height)| height)
+			.sum();
+		// The divider is 16 points of space and a 20 point label; end inside the label.
+		let viewport_top = newest_top + 26.0 - 600.0;
+		let (index, _, top) = visible_range(&view.rows, viewport_top, viewport_top);
+		view.anchor = Some((view.rows[index].0, viewport_top - top));
+		view.revision = u64::MAX;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(
+			!view.following && view.mark_read.is_none(),
+			"should stay paused with only the divider in view"
+		);
+		assert!(
+			newest_height < 120.0,
+			"one wheel frame must reach the bottom"
+		);
+		frame(
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(timeline_pos),
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, -300.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Trackpad,
+				},
+			],
+		);
+		assert!(
+			view.mark_read.is_none(),
+			"acknowledged on the wheel frame that painted only the date divider"
+		);
+		for _ in 0..3 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(view.following);
+		assert_eq!(view.mark_read.take(), Some(Id(next_day)));
+
+		// The newest message alone in an expanded fold: its bar can be in the viewport while
+		// its card is still below, which must not count as seeing the newest message.
+		state.timeline.clear();
+		for id in 300..=330 {
+			let mut message = text_message(id);
+			if id == 330 {
+				message.author.id = Id(777);
+			}
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		state.channels = vec![channel(330)];
+		state.revision += 1;
+		view.expanded_folds.clear();
+		view.expand_fold(Id(330));
+		view.unread_boundary = None;
+		view.following = true;
+		view.left_live_edge = false;
+		view.target_browsing = false;
+		view.present_scroll = None;
+		view.anchor = None;
+		view.revision = u64::MAX;
+		view.auto_read_attempt = None;
+		view.mark_read = None;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(
+			view.folds.get(&Id(330)).is_some_and(|fold| fold.expanded),
+			"the newest message should be an expanded fold"
+		);
+		view.mark_read = None;
+		view.auto_read_attempt = None;
+		let (newest, newest_height) = *view.rows.last().unwrap();
+		assert_eq!(newest, Id(330));
+		let newest_top: f32 = view.rows[..view.rows.len() - 1]
+			.iter()
+			.map(|(_, height)| height)
+			.sum();
+		// 14 points of group lift, then a 30 point fold bar; end inside the bar.
+		let viewport_top = newest_top + 30.0 - 600.0;
+		let (index, _, top) = visible_range(&view.rows, viewport_top, viewport_top);
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, viewport_top - top));
+		view.revision = u64::MAX;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(
+			!view.following && view.mark_read.is_none(),
+			"should stay paused with only the fold bar in view"
+		);
+		assert!(
+			newest_height - 30.0 < 120.0,
+			"one wheel frame must reach the bottom"
+		);
+		frame(
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(timeline_pos),
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, -300.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Trackpad,
+				},
+			],
+		);
+		assert!(
+			view.mark_read.is_none(),
+			"acknowledged on the wheel frame that painted only the fold bar"
+		);
+		for _ in 0..3 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(view.following);
+		assert_eq!(view.mark_read.take(), Some(Id(330)));
+	}
+
+	fn message_texts(shape: &egui::Shape, labels: &mut Vec<(String, egui::Rect)>) {
+		match shape {
+			egui::Shape::Text(text) => labels.push((
+				text.galley.text().to_string(),
+				text.galley.rect.translate(text.pos.to_vec2()),
+			)),
+			egui::Shape::Vec(shapes) => {
+				for shape in shapes {
+					message_texts(shape, labels);
+				}
+			}
+			_ => {}
+		}
+	}
+
+	#[test]
+	fn keyboard_selection_scrolling_up_stops_following() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=80 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut frame_number = 0;
+		let mut frame = |view: &mut TimelineView, events: Vec<egui::Event>| {
+			frame_number += 1;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					time: Some(f64::from(frame_number) / 60.0),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			let mut labels = Vec::new();
+			for shape in &output.shapes {
+				message_texts(&shape.shape, &mut labels);
+			}
+			output.drop_without_applying_deltas();
+			(view.scroll_offset, labels)
+		};
+		for _ in 0..8 {
+			frame(&mut view, vec![]);
+		}
+		assert!(view.following);
+		let live_edge = view.scroll_offset;
+		let (_, labels) = frame(&mut view, vec![]);
+		let body = labels
+			.iter()
+			.filter(|(text, rect)| text.contains("Synthetic text") && rect.min.y < 80.0)
+			.min_by(|(_, a), (_, b)| a.min.y.total_cmp(&b.min.y))
+			.map(|(_, rect)| *rect)
+			.expect("a message body near the top of the timeline");
+		let pos = egui::pos2(body.center().x.clamp(40.0, 700.0), body.center().y.max(8.0));
+		let click = |pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		frame(&mut view, vec![egui::Event::PointerMoved(pos), click(true)]);
+		frame(
+			&mut view,
+			vec![egui::Event::PointerMoved(pos), click(false)],
+		);
+		assert!(
+			crate::select::has_selection(&ctx),
+			"clicking the message body must select its text"
+		);
+		let arrow = |pressed| egui::Event::Key {
+			key: egui::Key::ArrowUp,
+			physical_key: None,
+			pressed,
+			repeat: false,
+			modifiers: egui::Modifiers::SHIFT,
+		};
+		for _ in 0..6 {
+			frame(&mut view, vec![arrow(true)]);
+			frame(&mut view, vec![arrow(false)]);
+		}
+		let mut offset = view.scroll_offset;
+		for _ in 0..30 {
+			offset = frame(&mut view, vec![]).0;
+		}
+		assert!(
+			!view.following,
+			"keyboard selection still stuck to the live edge at {offset}, started at {live_edge}"
+		);
+		assert!(
+			offset < live_edge - 8.0,
+			"selection scroll stayed at the live edge: {offset} vs {live_edge}"
+		);
+		// A selection scroll up during a Present glide cancels it where the reader moved.
+		let (_, labels) = frame(&mut view, vec![]);
+		let body = labels
+			.iter()
+			.filter(|(text, rect)| text.contains("Synthetic text") && rect.min.y < 80.0)
+			.min_by(|(_, a), (_, b)| a.min.y.total_cmp(&b.min.y))
+			.map(|(_, rect)| *rect)
+			.expect("a message body near the top of the timeline");
+		let pos = egui::pos2(body.center().x.clamp(40.0, 700.0), body.center().y.max(8.0));
+		let click = |pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		frame(&mut view, vec![egui::Event::PointerMoved(pos), click(true)]);
+		frame(
+			&mut view,
+			vec![egui::Event::PointerMoved(pos), click(false)],
+		);
+		view.left_live_edge = false;
+		view.present_scroll = Some((view.scroll_offset, 0.0));
+		frame(&mut view, vec![]);
+		assert!(view.present_scroll.is_some() && view.following);
+		let gliding = view.scroll_offset;
+		// One press: an animated reveal moves the offset only after the key frame.
+		let pressed = frame(&mut view, vec![arrow(true)]).0;
+		assert!(
+			pressed <= gliding + 0.5,
+			"the press frame still took a glide step, {gliding} to {pressed}"
+		);
+		frame(&mut view, vec![arrow(false)]);
+		for _ in 0..30 {
+			offset = frame(&mut view, vec![]).0;
+		}
+		assert!(
+			view.present_scroll.is_none() && !view.following && offset < gliding,
+			"the glide pulled a keyboard selection from {gliding} down to {offset}"
+		);
+	}
+
+	#[test]
+	fn kinetic_content_drag_reaching_bottom_resumes_following() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=80 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut frame_number = 0;
+		let mut frame = |view: &mut TimelineView, events: Vec<egui::Event>| {
+			frame_number += 1;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					time: Some(f64::from(frame_number) / 60.0),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			output.drop_without_applying_deltas();
+			view.scroll_offset
+		};
+		for _ in 0..8 {
+			frame(&mut view, vec![]);
+		}
+		assert!(view.following);
+		let live_edge = view.scroll_offset;
+		// Park above the bottom so a short downward content flick ends above the live edge
+		// and coasts into it after release.
+		let away = (live_edge - 220.0).max(0.0);
+		let (index, _, top) = visible_range(&view.rows, away, away);
+		view.following = false;
+		view.left_live_edge = true;
+		view.jump = false;
+		view.anchor = Some((view.rows[index].0, away - top));
+		view.revision = u64::MAX;
+		let parked = frame(&mut view, vec![]);
+		assert!(!view.following && parked < live_edge - 100.0);
+		// Touchscreen content drag on the left margin so ScrollArea's background drag owns it.
+		let start = egui::pos2(4.0, 420.0);
+		let touch = |phase, pos| egui::Event::Touch {
+			device_id: egui::TouchDeviceId(1),
+			id: egui::TouchId(1),
+			phase,
+			pos,
+			force: None,
+		};
+		// Register the touchscreen so ScrollArea enables background drag on the next frame.
+		frame(&mut view, vec![touch(egui::TouchPhase::Cancel, start)]);
+		frame(
+			&mut view,
+			vec![
+				touch(egui::TouchPhase::Start, start),
+				egui::Event::PointerMoved(start),
+				egui::Event::PointerButton {
+					pos: start,
+					button: egui::PointerButton::Primary,
+					pressed: true,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		let mut dragged_offset = parked;
+		let mut last_pos = start;
+		for step in 1..=5 {
+			last_pos = egui::pos2(4.0, 420.0 - 24.0 * step as f32);
+			dragged_offset = frame(
+				&mut view,
+				vec![
+					touch(egui::TouchPhase::Move, last_pos),
+					egui::Event::PointerMoved(last_pos),
+				],
+			);
+		}
+		assert!(
+			dragged_offset > parked + 40.0 && dragged_offset < live_edge - 20.0,
+			"drag should end short of the bottom: parked={parked} dragged={dragged_offset} live_edge={live_edge}"
+		);
+		assert!(!view.following && view.left_live_edge);
+		// Release the drag and let kinetic coasting carry the timeline to the bottom.
+		frame(
+			&mut view,
+			vec![
+				touch(egui::TouchPhase::End, last_pos),
+				egui::Event::PointerButton {
+					pos: last_pos,
+					button: egui::PointerButton::Primary,
+					pressed: false,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+		let mut coasted = view.scroll_offset;
+		for _ in 0..45 {
+			coasted = frame(&mut view, vec![]);
+		}
+		assert!(
+			coasted >= live_edge - 3.0,
+			"kinetic coasting should reach the bottom: coasted={coasted} live_edge={live_edge}"
+		);
+		assert!(
+			view.following && !view.left_live_edge,
+			"kinetic arrival at the bottom should resume following"
+		);
+	}
+
+	#[test]
+	fn channel_switch_restoring_near_bottom_anchor_keeps_left_live_edge() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=80 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut frame_number = 0;
+		let mut frame = |view: &mut TimelineView, state: &mut State| {
+			frame_number += 1;
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					time: Some(f64::from(frame_number) / 60.0),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			output.drop_without_applying_deltas();
+		};
+		for _ in 0..8 {
+			frame(&mut view, &mut state);
+		}
+		assert!(view.following);
+		let near_bottom = (view.scroll_offset - 1.5).max(0.0);
+		let (index, _, top) = visible_range(&view.rows, near_bottom, near_bottom);
+		let anchor = view.rows[index].0;
+		state.remember_reading(
+			Id(20),
+			client_core::ReadingCursor {
+				message: Some(anchor),
+				inset: near_bottom - top,
+			},
+		);
+		// Switch away while following is cleared so returning restores the saved near-bottom anchor.
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((anchor, near_bottom - top));
+		state.selected = Some(Id(21));
+		frame(&mut view, &mut state);
+		state.selected = Some(Id(20));
+		for _ in 0..4 {
+			frame(&mut view, &mut state);
+		}
+		assert!(
+			!view.following && view.left_live_edge,
+			"restoring a near-bottom anchor must preserve left_live_edge and stay off the live edge"
 		);
 	}
 	#[test]
@@ -14048,6 +15826,432 @@ mod tests {
 					.iter()
 					.all(|y| y.is_some_and(|y| (y - settled).abs() < 1.0)),
 				"opening onto loaded history walked the tail {arrived:?}, settled at {settled}"
+			);
+		}
+	}
+
+	#[test]
+	fn wheel_taken_by_an_embed_leaves_the_timeline_place_and_glide() {
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		// Taller than the card's 640-point bound, so the card scrolls on its own.
+		let tall_embed = model::Embed {
+			kind: "rich".into(),
+			description: Some(
+				(1..=80)
+					.map(|line| format!("Synthetic embed line {line}"))
+					.collect::<Vec<_>>()
+					.join("\n"),
+			),
+			..Default::default()
+		};
+		for id in 1..=40 {
+			let mut message = text_message(id);
+			if id == 40 {
+				message.embeds = vec![tall_embed.clone()];
+			}
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut frame_number = 0;
+		let pointer = std::cell::Cell::new(egui::pos2(300.0, 300.0));
+		// Notches, unless a check switches to points.
+		let wheel_unit = std::cell::Cell::new(egui::MouseWheelUnit::Line);
+		let mut frame = |view: &mut TimelineView, state: &mut State, lines: f32| {
+			frame_number += 1;
+			let mut events = vec![egui::Event::PointerMoved(pointer.get())];
+			if lines != 0.0 {
+				events.push(egui::Event::MouseWheel {
+					unit: wheel_unit.get(),
+					delta: egui::vec2(0.0, lines),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Unknown,
+				});
+			}
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					time: Some(f64::from(frame_number) / 60.0),
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					crate::scroll::apply_preferences(
+						ui.ctx(),
+						model::ReadingPreferences::default(),
+					);
+					view.show(
+						ui,
+						state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			output.drop_without_applying_deltas();
+			view.scroll_offset
+		};
+		for _ in 0..8 {
+			frame(&mut view, &mut state, 0.0);
+		}
+		assert!(view.following);
+		// The reader parks just inside the bottom tolerance, with the embed under the pointer.
+		let near_bottom = view.scroll_offset - 1.5;
+		let (index, _, top) = visible_range(&view.rows, near_bottom, near_bottom);
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, near_bottom - top));
+		view.revision = u64::MAX;
+		let parked = frame(&mut view, &mut state, 0.0);
+		assert!(!view.following && (parked - near_bottom).abs() < 0.5);
+		frame(&mut view, &mut state, -1.0);
+		let mut settled = parked;
+		for _ in 0..20 {
+			settled = frame(&mut view, &mut state, 0.0);
+		}
+		assert!(
+			(settled - parked).abs() < 0.5,
+			"the embed should take the wheel, timeline moved {parked} to {settled}"
+		);
+		assert!(
+			!view.following && view.left_live_edge,
+			"scrolling only the embed resumed following"
+		);
+		// A Present glide keeps going when the embed takes the wheel.
+		view.left_live_edge = false;
+		view.present_scroll = Some((view.scroll_offset, 0.0));
+		frame(&mut view, &mut state, 0.0);
+		assert!(view.present_scroll.is_some());
+		frame(&mut view, &mut state, -1.0);
+		assert!(
+			view.present_scroll.is_some() && view.following,
+			"a wheel the embed took cancelled the glide"
+		);
+		// Over a longer glide, wheel input the embed keeps taking does not hold the glide.
+		view.present_scroll = None;
+		let away = parked - 200.0;
+		let (index, _, top) = visible_range(&view.rows, away, away);
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, away - top));
+		view.revision = u64::MAX;
+		let start = frame(&mut view, &mut state, 0.0);
+		view.left_live_edge = false;
+		view.target_browsing = false;
+		view.present_scroll = Some((start, 0.0));
+		let mut lines = 1.0;
+		let mut glided = start;
+		for _ in 0..8 {
+			lines = -lines;
+			glided = frame(&mut view, &mut state, lines);
+			assert!(
+				view.present_scroll.is_some(),
+				"a wheel the embed took cancelled the glide"
+			);
+		}
+		assert!(
+			glided > start + 50.0,
+			"the glide held at {start} while the embed took the wheel, now at {glided}"
+		);
+		// Once the embed reaches its top it passes the next wheel up to the timeline. The
+		// glide holds where it is shown, so that wheel never leaves the reader farther down.
+		// Small point wheels arrive whole, without a smoothing backlog.
+		view.present_scroll = None;
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, away - top));
+		view.revision = u64::MAX;
+		let start = frame(&mut view, &mut state, 0.0);
+		wheel_unit.set(egui::MouseWheelUnit::Point);
+		let embed_at_top = |timeline: Option<egui::Id>| {
+			egui::scroll_area::WheelConsumer::load(&ctx)
+				.is_some_and(|taker| Some(taker.id) != timeline && !taker.can_scroll_back.y)
+		};
+		let mut held = start;
+		for _ in 0..40 {
+			held = frame(&mut view, &mut state, 20.0);
+			if embed_at_top(view.scroll_id) {
+				break;
+			}
+		}
+		assert!(
+			embed_at_top(view.scroll_id) && (held - start).abs() < 0.5,
+			"the embed should take wheels up to its top, timeline moved {start} to {held}"
+		);
+		view.left_live_edge = false;
+		view.target_browsing = false;
+		view.present_scroll = Some((held, 0.0));
+		let cancelled_at = frame(&mut view, &mut state, 5.0);
+		assert!(
+			view.present_scroll.is_none() && !view.following && cancelled_at < held,
+			"a wheel up past the embed's top moved the glide from {held} to {cancelled_at}"
+		);
+		// The embed took the last wheel, but this glide step would carry it out from under the
+		// pointer, so the timeline would take the next wheel after the glide moved. The glide
+		// holds instead, and the embed still under the pointer takes that wheel.
+		let short = parked - 30.0;
+		let (index, _, top) = visible_range(&view.rows, short, short);
+		view.present_scroll = None;
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, short - top));
+		view.revision = u64::MAX;
+		frame(&mut view, &mut state, 0.0);
+		frame(&mut view, &mut state, -20.0);
+		let embed_took = |timeline: Option<egui::Id>| {
+			egui::scroll_area::WheelConsumer::load(&ctx)
+				.filter(|taker| {
+					Some(taker.id) != timeline && taker.frame + 1 == ctx.cumulative_frame_nr()
+				})
+				.map(|taker| taker.rect)
+		};
+		let card = embed_took(view.scroll_id).expect("the embed should take a wheel down");
+		pointer.set(egui::pos2(300.0, card.bottom() - 10.0));
+		let shown = frame(&mut view, &mut state, 5.0);
+		assert!(
+			embed_took(view.scroll_id).is_some() && card.bottom() - 10.0 < 590.0,
+			"the embed bottom at {} should take a wheel up",
+			card.bottom()
+		);
+		view.left_live_edge = false;
+		view.target_browsing = false;
+		view.present_scroll = Some((shown, PRESENT_SCROLL_SECS - 0.001));
+		let after = frame(&mut view, &mut state, 5.0);
+		assert!(
+			embed_took(view.scroll_id).is_some()
+				&& (after - shown).abs() < 0.5
+				&& view.present_scroll.is_some(),
+			"the glide moved the embed away and the timeline took the wheel, {shown} to {after}"
+		);
+		pointer.set(egui::pos2(300.0, 300.0));
+		wheel_unit.set(egui::MouseWheelUnit::Line);
+		// While following at the live edge, an upward wheel consumed by the embed must not
+		// stop following even if a layout clamp lowers the timeline offset on the same frame.
+		view.present_scroll = None;
+		view.following = true;
+		view.left_live_edge = false;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, 0.0);
+		}
+		// Give the embed room to scroll upward, then force a layout clamp on the upward wheel.
+		frame(&mut view, &mut state, -1.0);
+		for _ in 0..20 {
+			frame(&mut view, &mut state, 0.0);
+		}
+		assert!(view.following && !view.left_live_edge);
+		// The stale height keeps the row's cache key, so the rebuild lays out 100 points too
+		// tall and the measured row clamps the offset back down. The embed stays under the
+		// pointer; a larger stale height would scroll it out of view and hand the timeline
+		// the wheel.
+		let live = view.scroll_offset;
+		let (key, height) = view.heights[&Id(40)];
+		view.heights.insert(Id(40), (key, height + 100.0));
+		view.revision = u64::MAX;
+		let reflows = view.reflow_frames;
+		let after_clamp = frame(&mut view, &mut state, 1.0);
+		assert!(
+			view.reflow_frames > reflows
+				&& (after_clamp - live).abs() < 1.0
+				&& embed_took(view.scroll_id).is_some(),
+			"the 100-point stale height should clamp back to {live}, at {after_clamp}, with the embed taking the wheel"
+		);
+		assert!(
+			view.following && !view.left_live_edge,
+			"an upward wheel taken by the embed stopped following during a layout clamp"
+		);
+		// Near the top, a wheel up that the embed takes does not ask for older history.
+		let mut state = State {
+			auth: client_core::auth::AuthState::Authenticated,
+			gateway_connected: true,
+			freshness: model::Freshness::Fresh,
+			selected: Some(Id(20)),
+			channels: vec![model::Channel {
+				id: Id(20),
+				guild: None,
+				parent_id: None,
+				position: 0,
+				name: "Synthetic history conversation".into(),
+				kind: 1,
+				owner: None,
+				recipients: vec![],
+				member_list_id: None,
+				tags: None,
+				message_count: None,
+				icon: None,
+				user_limit: None,
+				bitrate: None,
+				slowmode: 0,
+				last_message: Some(Id(4)),
+			}],
+			revision: 1,
+			..Default::default()
+		};
+		let mut tall = text_message(1);
+		tall.embeds = vec![tall_embed];
+		state.timeline.insert(tall, false, false).unwrap();
+		for id in 2..=4 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		let mut view = TimelineView::default();
+		for _ in 0..8 {
+			frame(&mut view, &mut state, 0.0);
+		}
+		let first = view.rows.iter().position(|(id, _)| *id == Id(1)).unwrap();
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[first].0, 0.0));
+		view.revision = u64::MAX;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, 0.0);
+		}
+		assert!(view.scroll_offset < 160.0 && state.can_load_older());
+		// Scroll the card down first, so it has room to take the wheel up.
+		frame(&mut view, &mut state, -1.0);
+		for _ in 0..20 {
+			frame(&mut view, &mut state, 0.0);
+		}
+		assert!(!view.load_older);
+		frame(&mut view, &mut state, 1.0);
+		assert!(
+			!view.load_older,
+			"a wheel the embed took requested older history"
+		);
+	}
+
+	/// Release-only timeline workload: a fast touchpad swipe through mixed-height rows with
+	/// embeds, driven through the real scroll adapter and timeline layout. It prints frame
+	/// timings and layout passes; it asserts nothing about speed.
+	#[test]
+	#[ignore = "release timeline swipe workload; synthetic rows, no network or window"]
+	fn timeline_fast_swipe_workload() {
+		let embed = |lines: u64| model::Embed {
+			kind: "rich".into(),
+			description: Some(
+				(1..=lines)
+					.map(|line| format!("Synthetic embed line {line}"))
+					.collect::<Vec<_>>()
+					.join("\n"),
+			),
+			..Default::default()
+		};
+		let mut state = State {
+			selected: Some(Id(20)),
+			revision: 1,
+			demo: true,
+			..Default::default()
+		};
+		for id in 1..=400 {
+			let mut message = text_message(id);
+			match id % 7 {
+				0 => message.embeds = vec![embed(4 + id % 26)],
+				3 => {
+					message.content = "Synthetic paragraph that wraps across the timeline width.\n"
+						.repeat(1 + (id % 5) as usize)
+				}
+				_ => {}
+			}
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		let mut rounds = Vec::new();
+		for _ in 0..5 {
+			let ctx = egui::Context::default();
+			crate::design::apply(&ctx);
+			let mut view = TimelineView::default();
+			let mut avatars = crate::avatars::Avatars::default();
+			let mut frame_number = 0_u32;
+			let mut frame = |view: &mut TimelineView, state: &mut State, lines: f32| {
+				frame_number += 1;
+				let mut events = vec![egui::Event::PointerMoved(egui::pos2(450.0, 300.0))];
+				if lines != 0.0 {
+					events.push(egui::Event::MouseWheel {
+						unit: egui::MouseWheelUnit::Line,
+						delta: egui::vec2(0.0, lines),
+						modifiers: egui::Modifiers::NONE,
+						phase: egui::TouchPhase::Move,
+						source: egui::MouseWheelSource::Unknown,
+					});
+				}
+				let started = std::time::Instant::now();
+				let output = ctx.run_ui(
+					egui::RawInput {
+						focused: true,
+						time: Some(f64::from(frame_number) / 60.0),
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(900.0, 600.0),
+						)),
+						events,
+						..Default::default()
+					},
+					|ui| {
+						crate::scroll::apply_preferences(
+							ui.ctx(),
+							model::ReadingPreferences::default(),
+						);
+						view.show(
+							ui,
+							state,
+							&mut None,
+							&mut None,
+							(
+								&mut avatars,
+								&mut crate::profiles::ProfileSession::default(),
+							),
+							None,
+						);
+					},
+				);
+				let took = started.elapsed();
+				let passes = output.platform_output.num_completed_passes;
+				output.drop_without_applying_deltas();
+				(took, passes)
+			};
+			for _ in 0..20 {
+				frame(&mut view, &mut state, 0.0);
+			}
+			let start = view.scroll_offset;
+			let mut timings = Vec::new();
+			let mut passes = 0;
+			// 30 frames of a fast upward swipe, then 90 frames for its queue to drain.
+			for n in 0..120 {
+				let (took, pass_count) =
+					frame(&mut view, &mut state, if n < 30 { 6.25 } else { 0.0 });
+				timings.push(took);
+				passes += pass_count;
+			}
+			timings.sort();
+			let micros = |index: usize| timings[index].as_secs_f64() * 1e6;
+			rounds.push((
+				micros(timings.len() / 2),
+				micros(timings.len() * 95 / 100),
+				micros(timings.len() - 1),
+				passes,
+				start - view.scroll_offset,
+			));
+		}
+		for (median, p95, max, passes, scrolled) in &rounds {
+			println!(
+				"timeline swipe: 120 frames, median {median:.0} us, p95 {p95:.0} us, max {max:.0} us, {passes} passes, scrolled {scrolled:.0} pt"
 			);
 		}
 	}
