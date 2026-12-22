@@ -828,6 +828,8 @@ impl MessagingUi {
 		let previous_spacing = ui.spacing().item_spacing.y;
 		ui.spacing_mut().item_spacing.y = 0.0;
 		let mut drop_rows = Vec::new();
+		// Rows a voice member can be dropped on, with the channel each belongs to.
+		let mut voice_rows: Vec<(Id, egui::Rect)> = Vec::new();
 		let mut pinned_rows = Vec::new();
 		let output = self
 			.scroll
@@ -837,11 +839,15 @@ impl MessagingUi {
 				egui::ScrollArea::vertical().auto_shrink([false, false]),
 			)
 			.show_rows(ui, row_height, row_count, |ui, range| {
+				let pinned_drag = egui::DragAndDrop::payload::<PinnedDmDrag>(ui.ctx());
+				let channel_drag = egui::DragAndDrop::payload::<ChannelDrag>(ui.ctx());
+				let voice_drag = egui::DragAndDrop::payload::<crate::voice::VoiceDrag>(ui.ctx());
 				let dragging = if dm_list {
-					egui::DragAndDrop::payload::<PinnedDmDrag>(ui.ctx())
+					pinned_drag
+						.as_ref()
 						.is_some_and(|drag| drag.generation == state.generation)
 				} else {
-					egui::DragAndDrop::payload::<ChannelDrag>(ui.ctx()).is_some()
+					channel_drag.is_some() || voice_drag.is_some()
 				};
 				let viewport = ui.clip_rect();
 				if dragging
@@ -865,7 +871,11 @@ impl MessagingUi {
 							.request_repaint_after(std::time::Duration::from_millis(16));
 					}
 				}
+				let mut watch = crate::drag::Watch::new(ui, &mut self.lifted_row);
+				let opacity = ui.opacity();
 				for index in range {
+					watch.row_done(ui, &mut self.lifted_row);
+					ui.set_opacity(opacity);
 					let Some(index) = index.checked_sub(banner_rows) else {
 						ui.allocate_exact_size(
 							egui::vec2(ui.available_width(), row_height),
@@ -884,6 +894,31 @@ impl MessagingUi {
 						);
 						continue;
 					};
+					// The dragged row stays in its place, faded, while its copy follows the pointer.
+					let held = match row {
+						CachedRow::Category(channel, _) => {
+							channel_drag.as_deref()
+								== Some(&ChannelDrag(state.channels[channel].id))
+						}
+						CachedRow::Channel(channel, slot, nested) => {
+							let id = state.channels[channel].id;
+							(slot == Slot::Tree
+								&& !nested
+								&& channel_drag.as_deref() == Some(&ChannelDrag(id)))
+								|| (slot == Slot::Roster(Shortcut::Pinned)
+									&& pinned_drag.as_ref().is_some_and(|drag| drag.channel == id))
+						}
+						CachedRow::Participant(entry) => {
+							let entry = &state.voice.roster[entry];
+							voice_drag.as_ref().is_some_and(|drag| {
+								drag.1 == entry.channel && drag.2 == entry.participant.user
+							})
+						}
+						_ => false,
+					};
+					if held {
+						ui.multiply_opacity(0.35);
+					}
 					match row {
 						CachedRow::Heading(heading) => {
 							let (rect, new_message) = eyebrow_row(
@@ -937,6 +972,7 @@ impl MessagingUi {
 								ui.add_space(28.0);
 								self.voice_participant(ui, state, entry);
 							});
+							voice_rows.push((entry.channel, response.response.rect));
 							paint_shelf_rule(
 								ui,
 								response.response.rect,
@@ -1015,71 +1051,7 @@ impl MessagingUi {
 								{
 									response.dnd_set_drag_payload(ChannelDrag(channel.id));
 								}
-								if let Some(source) =
-									response.dnd_hover_payload::<crate::voice::VoiceDrag>()
-									&& let Some(user) = state.user.as_ref()
-									&& user.id == source.2
-									&& source.1 != channel.id
-									&& channel.guild == Some(source.0)
-									&& state.voice.active.as_ref().is_some_and(|call| {
-										call.guild == Some(source.0) && call.channel == source.1
-									}) {
-									let unavailable = self.call_unavailable(state, channel.id);
-									ui.painter().rect_stroke(
-										response.rect.shrink(1.0),
-										6,
-										(
-											2.0,
-											if unavailable.is_some() {
-												colors.danger
-											} else {
-												colors.positive
-											},
-										),
-										egui::StrokeKind::Inside,
-									);
-									if response
-										.dnd_release_payload::<crate::voice::VoiceDrag>()
-										.is_some()
-									{
-										if let Some(reason) = unavailable {
-											self.toasts.push(
-												design::Level::Error,
-												crate::voice::call_reason(reason),
-											);
-										} else {
-											self.voice_join = Some(channel.id);
-											selected = Some(channel.id);
-										}
-									}
-								} else if let Some(source) =
-									response.dnd_hover_payload::<crate::voice::VoiceDrag>()
-									&& state.can_moderate_voice(
-										source.0,
-										source.1,
-										source.2,
-										model::server_admin::VoiceChange::Move(Some(channel.id)),
-									) {
-									ui.painter().rect_stroke(
-										response.rect.shrink(1.0),
-										6,
-										(2.0, colors.positive),
-										egui::StrokeKind::Inside,
-									);
-									if response
-										.dnd_release_payload::<crate::voice::VoiceDrag>()
-										.is_some()
-									{
-										self.voice_moderation = Some((
-											source.0,
-											source.1,
-											source.2,
-											model::server_admin::VoiceChange::Move(Some(
-												channel.id,
-											)),
-										));
-									}
-								}
+								voice_rows.push((channel.id, response.rect));
 								if slot == Slot::Tree && !nested {
 									drop_rows.push(DropRow {
 										id: channel.id,
@@ -1354,7 +1326,8 @@ impl MessagingUi {
 								}
 							} else if !nested {
 								let icon = match channel.kind {
-									5 | 13 => crate::icons::Icon::Megaphone,
+									5 => crate::icons::Icon::Megaphone,
+									13 => crate::icons::Icon::Stage,
 									15 | 16 => crate::icons::Icon::Forum,
 									10..=12 => crate::icons::Icon::Thread,
 									_ => crate::icons::Icon::Hash,
@@ -1661,7 +1634,10 @@ impl MessagingUi {
 						}
 					}
 				}
+				watch.row_done(ui, &mut self.lifted_row);
+				ui.set_opacity(opacity);
 			});
+		let over = crate::drag::show(ui, self.lifted_row.as_ref(), output.inner_rect);
 		self.channel_list_view = Some((output.inner_rect, output.state.unclamped_offset().y));
 		if let Some(drag) = egui::DragAndDrop::payload::<PinnedDmDrag>(ui.ctx())
 			&& drag.generation == state.generation
@@ -1673,9 +1649,7 @@ impl MessagingUi {
 		{
 			let after = pointer.y >= rect.center().y;
 			let y = if after { rect.bottom() } else { rect.top() };
-			ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-			ui.painter()
-				.hline(rect.x_range(), y, (3.0, colors.positive));
+			over.hline(rect.x_range(), y, (3.0, colors.positive));
 			if ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary)) {
 				egui::DragAndDrop::take_payload::<PinnedDmDrag>(ui.ctx());
 				self.reorder_pinned(state, drag.channel, target, after);
@@ -1691,9 +1665,8 @@ impl MessagingUi {
 				.find(|row| pointer.y >= row.rect.top() && pointer.y <= row.rect.bottom())
 			&& let Some(change) = drop_move(state, channel, target, pointer.y)
 		{
-			ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
 			if target.kind == 4 && change.parent == Some(target.id) {
-				ui.painter().rect_stroke(
+				over.rect_stroke(
 					target.rect.shrink(1.0),
 					6,
 					(2.0, colors.positive),
@@ -1705,8 +1678,7 @@ impl MessagingUi {
 				} else {
 					target.rect.bottom()
 				};
-				ui.painter()
-					.hline(target.rect.x_range(), y, (3.0, colors.positive));
+				over.hline(target.rect.x_range(), y, (3.0, colors.positive));
 			}
 			if ui.input(|input| input.pointer.any_released()) {
 				egui::DragAndDrop::take_payload::<ChannelDrag>(ui.ctx());
@@ -1721,6 +1693,9 @@ impl MessagingUi {
 					},
 				));
 			}
+		}
+		if let Some(target) = self.voice_drop(ui, state, &voice_rows, output.inner_rect, &over) {
+			selected = Some(target);
 		}
 		if let Some(guild) = self.guild {
 			let content_bottom =
@@ -2132,6 +2107,7 @@ mod tests {
 		Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			last_message: None,
 			id: Id(id),
@@ -2371,8 +2347,12 @@ mod tests {
 			vec![egui::Event::PointerMoved(target)],
 		);
 		assert!(egui::DragAndDrop::payload::<PinnedDmDrag>(&ctx).is_some());
+		// The copy under the pointer is the row that was picked up, not a neighbour.
+		assert!(view.lifted_row.as_ref().unwrap().covers(source));
+		assert!(!view.lifted_row.as_ref().unwrap().covers(target));
 		frame(&mut view, &mut state, vec![button(target, false)]);
 		frame(&mut view, &mut state, vec![]);
+		assert!(view.lifted_row.is_none());
 		assert_eq!(view.channel_preferences.pinned, [Id(22), Id(29)]);
 		assert!(view.channel_preferences_changed);
 		let shown_pins = view.channel_cache.rows.iter().filter_map(|row| match row {

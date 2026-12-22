@@ -1066,6 +1066,7 @@ impl State {
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
+								topic: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: channel,
 								name: if renamed {
@@ -1256,6 +1257,7 @@ impl State {
 						event: crate::Event::ChannelChanged(model::ChannelPatch {
 							user_limit: Patch::Absent,
 							bitrate: Patch::Absent,
+							topic: Patch::Absent,
 							slowmode: Patch::Absent,
 							id: channel,
 							name: Patch::Absent,
@@ -1275,6 +1277,7 @@ impl State {
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
+								topic: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: shift_id,
 								name: Patch::Absent,
@@ -1367,6 +1370,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(3),
 				guild: Some(Id(2)),
@@ -1644,6 +1648,7 @@ mod tests {
 		let thread = model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(4),
 			guild: Some(Id(2)),
@@ -1799,6 +1804,7 @@ mod tests {
 				patch: model::ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					id: Id(4),
 					name: Patch::Absent,
@@ -1898,6 +1904,7 @@ mod tests {
 				patch: model::ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					id: Id(4),
 					name: Patch::Value(renamed.into()),
@@ -1962,6 +1969,7 @@ mod tests {
 			event: CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
+				topic: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(4),
 				name: Patch::Value("Later edit".into()),
@@ -2009,6 +2017,7 @@ mod tests {
 				channel: Box::new(model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(4),
 					guild: Some(Id(2)),
@@ -2050,6 +2059,7 @@ mod tests {
 				channel: Box::new(model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(4),
 					guild: Some(Id(2)),
@@ -2184,6 +2194,7 @@ mod tests {
 			state.observe_channel_action(&CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
+				topic: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(3),
 				name: Patch::Value("renamed".into()),

@@ -6,9 +6,9 @@
 fetched through the jsDelivr npm mirror on September 10, 2026. The unmodified license is
 `LICENSE` and is staged in both packages as `licenses/Phosphor-Icons-MIT.txt`.
 
-One hundred and twenty-one unmodified Phosphor `assets/fill/*.svg` and `assets/bold/*.svg` files are scaled
+One hundred and twenty-three unmodified Phosphor `assets/fill/*.svg` and `assets/bold/*.svg` files are scaled
 to 56×56 pixels, filled white, and rasterized by `resvg` 0.45.1 into one transparent PNG atlas
-with 64×64 cells (8 columns, 17 rows). `headphones-slash` is derived from `headphones-fill.svg`
+with 64×64 cells (8 columns, 18 rows). `headphones-slash` is derived from `headphones-fill.svg`
 by masking a diagonal knockout and adding a 16-unit round-capped stroke, matching the style of
 Phosphor's own `*-slash` icons. The application tints glyphs at draw time; no icon font,
 JavaScript or per-icon file is bundled.
@@ -32,10 +32,10 @@ menu rows.
 (MIT, same pinned 2.1.1 package, fetched November 10, 2026) with a 16-unit round-capped X masked
 out of the screen where `monitor-arrow-up` draws its arrow, so it pairs with the share glyph.
 
-- `atlas.png`: 512×1088 RGBA, 32,464 bytes after lossless `oxipng -o max --strip all`.
-  SHA-256 `8c5f744ae1338cf905627797722fdb91b6e24fa98613075a37ba81dd5acc8237`.
+- `atlas.png`: 512×1152 RGBA, 33,166 bytes after lossless `oxipng -o max --strip all`.
+  SHA-256 `3e626c3589f697321c8ac4d17e4f5ddb16694166e4f697ce397a6a622eb442a5`.
 - `index.tsv`: icon name, tab, zero-based cell; SHA-256
-  `9f45764078533c4c3a6e23c554dfde8caeb3ae928b09ace6d431ddce22d1cb5d`.
+  `8ae312d4020e8c576a65cd9d77d5bd77fa4e545a9d7207562211553c6028949d`.
 
 Every upstream SVG's SHA-256 is pinned in `tools/generate-icons.py`, which refuses to build
 from mismatching files. Regenerate from the repository root:
@@ -71,6 +71,9 @@ The menu, channel settings and split-chat glyphs are unmodified Phosphor `bookma
 `sign-out-fill.svg`, `lock-open-fill.svg`, `puzzle-piece-fill.svg`, `chat-teardrop-fill.svg`,
 `bell-slash-fill.svg`, `hexagon-fill.svg` and `arrows-clockwise-bold.svg`, fetched from the same pinned
 2.1.1 package on December 22, 2026.
+
+The Stage glyphs are unmodified Phosphor `hand-palm-fill.svg` and `microphone-stage-fill.svg`, fetched
+from the same pinned 2.1.1 package on December 22, 2026.
 
 The `serein-mark` cell is our own artwork, not an upstream icon: it is the solid silhouette of
 the Serein chat-wave from `assets/brand/serein-mark.svg`, trimmed to its bounding box so it

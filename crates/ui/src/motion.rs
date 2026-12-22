@@ -11,13 +11,33 @@ use std::collections::HashMap;
 /// Closing copies are skipped for layers with more shapes than this.
 const MAX_CLOSING: usize = 4_096;
 
-/// egui's `animation_time` (1/12 s) stretched to a readable but quick length; a zero animation
-/// time turns all of this off.
+/// egui's own `animation_time`; [`set_reduced`] swaps it for zero, which turns off every
+/// animation built on it.
+const ANIMATION_TIME: f32 = 1.0 / 12.0;
+
+/// Call each pass: resetting egui's memory restores the default style.
+pub(super) fn set_reduced(ctx: &Context, reduced: bool) {
+	let time = if reduced { 0.0 } else { ANIMATION_TIME };
+	if ctx.global_style().animation_time != time {
+		ctx.all_styles_mut(|style| style.animation_time = time);
+	}
+}
+
+pub(super) fn reduced(ctx: &Context) -> bool {
+	ctx.global_style().animation_time <= 0.0
+}
+
+/// `seconds` for a fixed-length animation, or none while motion is reduced.
+pub(super) fn time(ctx: &Context, seconds: f32) -> f32 {
+	if reduced(ctx) { 0.0 } else { seconds }
+}
+
+/// How long opening takes: `animation_time` stretched to a readable but quick length.
 fn open_time(ctx: &Context) -> f64 {
-	f64::from(ctx.global_style().animation_time) * 1.7
+	f64::from(ctx.global_style().animation_time) * 1.3
 }
 fn close_time(ctx: &Context) -> f64 {
-	f64::from(ctx.global_style().animation_time) * 1.1
+	f64::from(ctx.global_style().animation_time) * 0.9
 }
 
 pub(super) fn install(ctx: &Context) {
@@ -264,5 +284,10 @@ mod tests {
 		assert_eq!(pass(&ctx, 1.08, false), 1);
 		assert_eq!(pass(&ctx, 2.0, false), 0);
 		assert_eq!(pass(&ctx, 2.1, false), 0);
+		// Reduced motion closes at once.
+		set_reduced(&ctx, true);
+		assert_eq!(pass(&ctx, 3.0, true), 1);
+		assert_eq!(pass(&ctx, 3.01, true), 1);
+		assert_eq!(pass(&ctx, 3.02, false), 0);
 	}
 }

@@ -195,8 +195,6 @@ account-badge-app = APP
 # Context: name
 account-badge-app-description = Zpráva generovaná aplikací
 # Context: name
-account-badge-bot = BOT
-# Context: name
 account-badge-bot-description = Bot účet
 # Context: name
 account-badge-verified-bot-description = Ověřený bot účet
@@ -1838,6 +1836,7 @@ date-full-year-first = { $weekday } { $day }. { $month } { $year } v { $time }
 markdown-confirm-external-link-cancel = Zrušit
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Otevřít externí odkaz?
+markdown-confirm-external-link-never-ask = Příště se neptat
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Otevřít v prohlížeči
 # Context: confirm_external_link
@@ -4775,6 +4774,7 @@ public-upload-host-x0at = Až 1 GB · uchováno 3 až 100 dní, menší soubory 
 public-upload-host-catbox = Až 200 MB (GIF 20 MB) · může být odstraněn po dvou letech bez přístupu
 public-upload-host-litterbox = Až 1 GB · dočasné, smazáno po 72 hodinách
 public-upload-over-limit = { $size } · nad vaším limitem nahrávání na Discord ({ $limit })
+public-upload-over-limit-server = { $size } · nad limitem nahrávání tohoto serveru ({ $limit })
 public-upload-uploading = Nahrávání na { $host } · { $sent } z { $total }
 public-upload-privacy = Kdokoli s odkazem může soubor otevřít. Nahraje se beze změny včetně metadat mimo Discord a Serein jej později nemůže smazat.
 public-upload-review = Zatím se nic neodesílá. Přidejte odkaz do konceptu nebo jej zkopírujte a pak jej sami odešlete.
@@ -4802,6 +4802,7 @@ public-upload-error-busy = Počkejte na dokončení aktuální operace s přílo
 public-upload-retry = Zkusit znovu
 public-upload-error-unavailable = Toto úložiště je nedostupné nebo nyní nepřijímá nahrávání. Zkuste to znovu s jiným úložištěm.
 public-upload-oversized = Soubory nad { $limit } nelze s vaším plánem odeslat. Odeberte je, nebo místo toho sdílejte odkaz.
+public-upload-oversized-server = Úroveň boostů tohoto serveru umožňuje soubory do { $limit }. Větší soubory odeberte, nebo místo nich sdílejte odkaz.
 public-upload-error-conversation = Před veřejným nahráním se vraťte do původní konverzace a znovu zkontrolujte soubor
 public-upload-error-selection = Výběr se změnil; před veřejným nahráním znovu zkontrolujte soubor
 public-upload-error-missing = Před veřejným nahráním znovu vyberte soubor
@@ -4924,6 +4925,11 @@ settings-text-replace-move-down = Posunout pravidlo dolů
 settings-text-replace-delete = Odstranit pravidlo
 settings-text-replace-add = Přidat nahrazení
 settings-message-authors = Autoři zpráv
+settings-motion = Pohyb
+settings-reduce-motion = Omezit pohyb
+settings-reduce-motion-description = Nabídky, dialogy a panely se zobrazí hned, bez zvětšování, posouvání a prolínání.
+settings-reduce-motion-on = Zapnuto
+settings-reduce-motion-off = Vypnuto
 settings-username-display = Uživatelské jméno v záhlavích
 settings-username-display-description = Zobrazovat uživatelské jméno účtu vedle zobrazovaného jména, nebo místo něj, v záhlavích zpráv.
 settings-username-off = Vypnuto
@@ -5517,6 +5523,12 @@ voice-your-screen = Vaše obrazovka
 voice-participant = Účastník
 voice-stop-receiving-screen-share = Přestat přijímat tuto sdílenou obrazovku
 voice-user-screen = Obrazovka uživatele { $name }
+voice-view-channel = Zobrazit hlasový kanál
+voice-channel-occupancy = Účastníci: { $people } z { $limit }
+voice-channel-connected = Připojeno
+voice-screen-local-preview = Vaše obrazovka · místní náhled
+voice-demo-notice = Ukázkoví účastníci · mikrofon a reproduktory jsou vypnuté.
+voice-user-speaking = { $name } · Mluví
 voice-deafened-by-server = Ztlumený zvuk serverem
 voice-muted-by-server = Ztlumený mikrofon serverem
 voice-speaking-unavailable-can-listen = V tomto kanálu nelze mluvit. Stále můžete poslouchat.
@@ -5791,6 +5803,8 @@ screen-source-kind-system-dialog = Systémový dialog oprávnění
 search-filters-error-choose-user = Vyberte uživatele z návrhů.
 search-filters-error-choose-channel = Vyberte kanál z návrhů.
 search-filters-error-date = Zadejte data ve formátu RRRR-MM-DD, pozdější než 1. ledna 2015.
+stickers-from-source = z { $source }
+stickers-add-sticker = Přidat nálepku
 stickers-recently-used = Nedávno použité
 switcher-friend = Přítel
 server-audit-log-unknown-time = Neznámý čas
@@ -6351,11 +6365,11 @@ guild-tag-loading = Načítání informací o serveru…
 guild-tag-open-server = Otevřít server
 guild-tag-retry = Zkusit znovu
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } člen
-        [few] { $count } členové
-       *[other] { $count } členů
+        [one] { $count } server
+        [few] { $count } servery
+       *[other] { $count } serverů
     }
 guild-tag-members = Členové: { $count }
 guild-tag-close = Zavřít informace o serveru
@@ -6587,7 +6601,7 @@ voice-join-preview = V offline náhledu nejsou hovory dostupné. Mikrofon se nep
 voice-join-session = V této relaci nejsou hlasové hovory dostupné.
 voice-join-reconnect = Před voláním se znovu připojte k Discordu.
 voice-join-wait = Čeká se na odpojení předchozího hovoru.
-voice-join-limit = Hlasový kanál překračuje limit 64 účastníků
+voice-join-limit = Tento hovor má příliš mnoho účastníků
 voice-join-full = Tento hlasový kanál je plný
 voice-join-unavailable = K tomuto hovoru se už nelze připojit
 voice-join-another = Už se účastníte jiného hovoru

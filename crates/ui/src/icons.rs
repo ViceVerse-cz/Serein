@@ -153,6 +153,10 @@ pub enum Icon {
 	Puzzle,
 	Bubble,
 	BellSlash,
+	/// A raised hand: a request to speak on a stage.
+	Hand,
+	/// A stage channel.
+	Stage,
 	Boost,
 	Sync,
 	/// Tile with the letters ID, for copy-ID rows.
@@ -163,7 +167,7 @@ pub enum Icon {
 
 impl Icon {
 	/// Canonical atlas cells; Forward reuses the mirrored Reply cell.
-	pub const ALL: [Icon; 136] = [
+	pub const ALL: [Icon; 138] = [
 		Icon::ChevronDown,
 		Icon::ChevronRight,
 		Icon::Gear,
@@ -297,6 +301,8 @@ impl Icon {
 		Icon::Puzzle,
 		Icon::Bubble,
 		Icon::BellSlash,
+		Icon::Hand,
+		Icon::Stage,
 		Icon::Boost,
 		Icon::Sync,
 		Icon::IdBadge,
@@ -437,6 +443,8 @@ impl Icon {
 			Icon::Puzzle => "puzzle-piece",
 			Icon::Bubble => "chat-teardrop",
 			Icon::BellSlash => "bell-slash",
+			Icon::Hand => "hand-palm",
+			Icon::Stage => "microphone-stage",
 			Icon::Boost => "hexagon",
 			Icon::Sync => "arrows-clockwise",
 			Icon::IdBadge => "id-badge",
@@ -547,7 +555,8 @@ pub fn channel(kind: u8) -> Icon {
 	match kind {
 		1 => Icon::Profile,
 		3 => Icon::People,
-		2 | 13 => Icon::Speaker,
+		2 => Icon::Speaker,
+		13 => Icon::Stage,
 		5 => Icon::Megaphone,
 		10..=12 => Icon::Threads,
 		15 | 16 => Icon::Forum,

@@ -195,8 +195,6 @@ account-badge-app = APP
 # Context: name
 account-badge-app-description = Application-generated message
 # Context: name
-account-badge-bot = BOT
-# Context: name
 account-badge-bot-description = Bot account
 # Context: name
 account-badge-verified-bot-description = Verified bot account
@@ -1877,6 +1875,7 @@ date-full-year-first = { $weekday }, { $year } { $month } { $day } at { $time }
 markdown-confirm-external-link-cancel = Cancel
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Open external link?
+markdown-confirm-external-link-never-ask = Don't ask again
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Open in Browser
 # Context: confirm_external_link
@@ -4831,6 +4830,7 @@ public-upload-host-x0at = Up to 1 GB · kept 3 to 100 days, longer for smaller f
 public-upload-host-catbox = Up to 200 MB (GIF 20 MB) · may be removed after two years without access
 public-upload-host-litterbox = Up to 1 GB · temporary, deleted after 72 hours
 public-upload-over-limit = { $size } · over your { $limit } Discord upload limit
+public-upload-over-limit-server = { $size } · over this server’s { $limit } upload limit
 public-upload-uploading = Uploading to { $host } · { $sent } of { $total }
 public-upload-privacy = Anyone with the link can open this file. It is uploaded unchanged, metadata included, outside Discord, and Serein cannot delete it later.
 public-upload-review = Nothing is sent yet. Add the link to your draft or copy it, then send it yourself.
@@ -4858,6 +4858,7 @@ public-upload-error-busy = Wait for the current attachment operation to finish
 public-upload-retry = Try again
 public-upload-error-unavailable = This host is down or not accepting uploads right now. Try again with another host.
 public-upload-oversized = Files over { $limit } can’t be sent on your plan. Remove them or share a link instead.
+public-upload-oversized-server = This server’s boost level allows files up to { $limit }. Remove larger files or share a link instead.
 public-upload-error-conversation = Return to the original conversation and review the file again before uploading publicly
 public-upload-error-selection = Selection changed; review the file again before uploading publicly
 public-upload-error-missing = Select the file again before uploading publicly
@@ -4980,6 +4981,11 @@ settings-text-replace-move-down = Move rule down
 settings-text-replace-delete = Delete rule
 settings-text-replace-add = Add replacement
 settings-message-authors = Message authors
+settings-motion = Motion
+settings-reduce-motion = Reduce motion
+settings-reduce-motion-description = Menus, dialogs and panels appear at once instead of growing, sliding and fading.
+settings-reduce-motion-on = On
+settings-reduce-motion-off = Off
 settings-username-display = Username in author rows
 settings-username-display-description = Show the account username beside the display name, or in its place, in message headers.
 settings-username-off = Off
@@ -5478,6 +5484,12 @@ voice-your-screen = Your screen
 voice-participant = Participant
 voice-stop-receiving-screen-share = Stop receiving this screen share
 voice-user-screen = { $name }'s screen
+voice-view-channel = View voice channel
+voice-channel-occupancy = { $people } of { $limit } people
+voice-channel-connected = Connected
+voice-screen-local-preview = Your screen · local preview
+voice-demo-notice = Synthetic participants · microphone and speakers are off.
+voice-user-speaking = { $name } · Speaking
 voice-deafened-by-server = Deafened by the server
 voice-muted-by-server = Muted by the server
 voice-speaking-unavailable-can-listen = Speaking is unavailable in this channel. You can still listen.
@@ -5830,6 +5842,8 @@ screen-source-kind-system-dialog = System permission dialog
 search-filters-error-choose-user = Choose a user from the suggestions.
 search-filters-error-choose-channel = Choose a channel from the suggestions.
 search-filters-error-date = Enter dates as YYYY-MM-DD, after January 1, 2015.
+stickers-from-source = from { $source }
+stickers-add-sticker = Add Sticker
 stickers-recently-used = Recently Used
 switcher-friend = Friend
 server-audit-log-unknown-time = Unknown time
@@ -6386,10 +6400,10 @@ guild-tag-loading = Loading server info…
 guild-tag-open-server = Open server
 guild-tag-retry = Retry
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } member
-       *[other] { $count } members
+        [one] { $count } server
+       *[other] { $count } servers
     }
 guild-tag-members = Members: { $count }
 guild-tag-close = Close server info
@@ -6621,7 +6635,7 @@ voice-join-preview = Calls are unavailable in the offline preview. No microphone
 voice-join-session = Voice is unavailable in this session.
 voice-join-reconnect = Reconnect to Discord before calling.
 voice-join-wait = Waiting for the previous call to disconnect.
-voice-join-limit = Voice channel exceeds the 64 participant limit
+voice-join-limit = This call has too many participants
 voice-join-full = This voice channel is full
 voice-join-unavailable = Joining this call is no longer available
 voice-join-another = You are already in another call

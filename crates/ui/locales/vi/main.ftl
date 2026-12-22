@@ -195,8 +195,6 @@ account-badge-app = ứng dụng
 # Context: name
 account-badge-app-description = Tin nhắn do ứng dụng tạo
 # Context: name
-account-badge-bot = BOT
-# Context: name
 account-badge-bot-description = Tài khoản bot
 # Context: name
 account-badge-verified-bot-description = Tài khoản bot đã được xác minh
@@ -1883,6 +1881,7 @@ date-full-year-first = { $weekday }, { $day } { $month }, { $year } lúc { $time
 markdown-confirm-external-link-cancel = Hủy bỏ
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Mở liên kết bên ngoài?
+markdown-confirm-external-link-never-ask = Không hỏi lại
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Mở trong trình duyệt
 # Context: confirm_external_link
@@ -4449,7 +4448,7 @@ voice-mute-toggle-mute = Tắt mic
 # Context: mute_toggle
 voice-mute-toggle-speaking-is-unavailable-in-this-channel = Nói chuyện không có sẵn trong kênh này.
 # Context: mute_toggle
-voice-mute-toggle-undeafen = Undeafen
+voice-mute-toggle-undeafen = Bật âm thanh
 # Context: mute_toggle
 voice-mute-toggle-unmute = Bật tiếng
 # Context: mute_toggle_with_settings
@@ -4819,6 +4818,7 @@ public-upload-host-x0at = Lên tới 1 GB · lưu giữ từ 3 đến 100 ngày,
 public-upload-host-catbox = Lên tới 200 MB (GIF 20 MB) · có thể bị xóa sau hai năm không có quyền truy cập
 public-upload-host-litterbox = Lên tới 1 GB · tạm thời, xóa sau 72 giờ
 public-upload-over-limit = { $size } · vượt quá giới hạn tải lên Discord { $limit } của bạn
+public-upload-over-limit-server = { $size } · vượt quá giới hạn tải lên { $limit } của máy chủ này
 public-upload-uploading = Đang tải lên { $host } · { $sent } của { $total }
 public-upload-privacy = Bất kỳ ai có liên kết đều có thể mở tệp này. Nó được tải lên không thay đổi, bao gồm siêu dữ liệu, bên ngoài Discord và Serein không thể xóa nó sau này.
 public-upload-review = Chưa có gì được gửi. Thêm liên kết vào bản nháp của bạn hoặc sao chép nó, sau đó tự gửi.
@@ -4846,6 +4846,7 @@ public-upload-error-busy = Đợi thao tác đính kèm hiện tại kết thúc
 public-upload-retry = Thử lại
 public-upload-error-unavailable = Máy chủ này hiện không hoạt động hoặc không chấp nhận tải lên. Hãy thử lại với một máy chủ khác.
 public-upload-oversized = Không thể gửi các tệp qua { $limit } trên gói của bạn. Thay vào đó, hãy xóa chúng hoặc chia sẻ một liên kết.
+public-upload-oversized-server = Cấp boost của máy chủ này cho phép tệp tối đa { $limit }. Hãy xóa các tệp lớn hơn hoặc chia sẻ liên kết thay thế.
 public-upload-error-conversation = Quay lại cuộc trò chuyện ban đầu và xem lại tệp trước khi tải lên công khai
 public-upload-error-selection = Lựa chọn đã thay đổi; xem lại file trước khi upload công khai
 public-upload-error-missing = Chọn lại file trước khi upload công khai
@@ -4968,6 +4969,11 @@ settings-text-replace-move-down = Chuyển quy tắc xuống
 settings-text-replace-delete = Xóa quy tắc
 settings-text-replace-add = Thêm thay thế
 settings-message-authors = Tác giả tin nhắn
+settings-motion = Chuyển động
+settings-reduce-motion = Giảm chuyển động
+settings-reduce-motion-description = Menu, hộp thoại và bảng hiện ra ngay, không phóng to, trượt hay mờ dần.
+settings-reduce-motion-on = Bật
+settings-reduce-motion-off = Tắt
 settings-username-display = Tên người dùng trong đầu tin nhắn
 settings-username-display-description = Hiện tên người dùng tài khoản bên cạnh tên hiển thị, hoặc thay thế tên hiển thị, trong đầu tin nhắn.
 settings-username-off = Tắt
@@ -5462,6 +5468,12 @@ voice-your-screen = Màn hình của bạn
 voice-participant = Người tham gia
 voice-stop-receiving-screen-share = Ngừng nhận màn hình chia sẻ này
 voice-user-screen = Màn hình của { $name }
+voice-view-channel = Xem kênh thoại
+voice-channel-occupancy = { $people } trên { $limit } người
+voice-channel-connected = Đã kết nối
+voice-screen-local-preview = Màn hình của bạn · bản xem trước cục bộ
+voice-demo-notice = Người tham gia mô phỏng · micrô và loa đang tắt.
+voice-user-speaking = { $name } · Đang nói
 voice-deafened-by-server = Bị máy chủ tắt âm thanh
 voice-muted-by-server = Bị máy chủ tắt tiếng
 voice-speaking-unavailable-can-listen = Không thể nói trong kênh này. Bạn vẫn có thể nghe.
@@ -5770,6 +5782,8 @@ screen-source-kind-system-dialog = Hộp thoại cấp quyền của hệ thốn
 search-filters-error-choose-user = Hãy chọn một người dùng trong các gợi ý.
 search-filters-error-choose-channel = Hãy chọn một kênh trong các gợi ý.
 search-filters-error-date = Nhập ngày theo định dạng YYYY-MM-DD, sau ngày 1 tháng 1 năm 2015.
+stickers-from-source = từ { $source }
+stickers-add-sticker = Thêm hình dán
 stickers-recently-used = Dùng gần đây
 switcher-friend = Bạn bè
 server-audit-log-unknown-time = Không rõ thời gian
@@ -6306,7 +6320,7 @@ guild-tag-loading = Đang tải thông tin máy chủ…
 guild-tag-open-server = Mở máy chủ
 guild-tag-retry = Thử lại
 guild-tag-online = { $count } trực tuyến
-member-total-count = { $count } thành viên
+folder-server-count = { $count } máy chủ
 guild-tag-members = Thành viên: { $count }
 guild-tag-close = Đóng thông tin máy chủ
 guild-tag-click-hint = Nhấp để xem thông tin máy chủ
@@ -6537,7 +6551,7 @@ voice-join-preview = Không thể gọi trong bản xem trước ngoại tuyến
 voice-join-session = Không thể gọi thoại trong phiên này.
 voice-join-reconnect = Hãy kết nối lại với Discord trước khi gọi.
 voice-join-wait = Đang chờ ngắt kết nối cuộc gọi trước.
-voice-join-limit = Kênh thoại vượt quá giới hạn 64 người tham gia
+voice-join-limit = Cuộc gọi này có quá nhiều người tham gia
 voice-join-full = Kênh thoại này đã đầy
 voice-join-unavailable = Không thể tham gia cuộc gọi này nữa
 voice-join-another = Bạn đang trong một cuộc gọi khác

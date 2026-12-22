@@ -195,8 +195,6 @@ account-badge-app = APLICATIVO
 # Context: name
 account-badge-app-description = Mensagem gerada pelo aplicativo
 # Context: name
-account-badge-bot = ROBÔ
-# Context: name
 account-badge-bot-description = Conta de bot
 # Context: name
 account-badge-verified-bot-description = Conta de bot verificada
@@ -1828,6 +1826,7 @@ date-full-year-first = { $weekday }, { $day } de { $month } de { $year }, { $tim
 markdown-confirm-external-link-cancel = Cancelar
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Abrir link externo?
+markdown-confirm-external-link-never-ask = Não perguntar novamente
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Abrir no navegador
 # Context: confirm_external_link
@@ -4767,6 +4766,7 @@ public-upload-host-x0at = Até 1 GB · mantido de 3 a 100 dias, por mais tempo p
 public-upload-host-catbox = Até 200 MB (GIF 20 MB) · pode ser removido após dois anos sem acesso
 public-upload-host-litterbox = Até 1 GB · temporário, excluído após 72 horas
 public-upload-over-limit = { $size } · acima do seu limite de upload de { $limit } no Discord
+public-upload-over-limit-server = { $size } · acima do limite de upload de { $limit } deste servidor
 public-upload-uploading = Enviando para { $host } · { $sent } de { $total }
 public-upload-privacy = Qualquer pessoa com o link pode abrir este arquivo. Ele é enviado sem alterações, incluindo metadados, fora do Discord, e o Serein não poderá excluí-lo depois.
 public-upload-review = Nada foi enviado ainda. Adicione o link ao seu rascunho ou copie-o e depois envie você mesmo.
@@ -4794,6 +4794,7 @@ public-upload-error-busy = Aguarde a operação de anexo atual terminar
 public-upload-retry = Tentar novamente
 public-upload-error-unavailable = Este serviço está fora do ar ou não está aceitando envios agora. Tente novamente com outro serviço.
 public-upload-oversized = Arquivos acima de { $limit } não podem ser enviados no seu plano. Remova-os ou compartilhe um link em vez disso.
+public-upload-oversized-server = O nível de impulsos deste servidor permite arquivos de até { $limit }. Remova os maiores ou compartilhe um link em vez disso.
 public-upload-error-conversation = Volte para a conversa original e revise o arquivo novamente antes do envio público
 public-upload-error-selection = A seleção mudou; revise o arquivo novamente antes do envio público
 public-upload-error-missing = Selecione o arquivo novamente antes do envio público
@@ -4915,6 +4916,11 @@ settings-text-replace-move-down = Mover regra para baixo
 settings-text-replace-delete = Excluir regra
 settings-text-replace-add = Adicionar substituição
 settings-message-authors = Autores das mensagens
+settings-motion = Movimento
+settings-reduce-motion = Reduzir movimento
+settings-reduce-motion-description = Menus, caixas de diálogo e painéis aparecem de imediato, sem crescer, deslizar ou esmaecer.
+settings-reduce-motion-on = Ativado
+settings-reduce-motion-off = Desativado
 settings-username-display = Nome de usuário nos cabeçalhos
 settings-username-display-description = Mostrar o nome de usuário da conta ao lado do nome exibido, ou em seu lugar, nos cabeçalhos das mensagens.
 settings-username-off = Desativado
@@ -5492,6 +5498,12 @@ voice-your-screen = Sua tela
 voice-participant = Participante
 voice-stop-receiving-screen-share = Parar de receber este compartilhamento de tela
 voice-user-screen = Tela de { $name }
+voice-view-channel = Ver canal de voz
+voice-channel-occupancy = { $people } de { $limit } pessoas
+voice-channel-connected = Conectado
+voice-screen-local-preview = Sua tela · prévia local
+voice-demo-notice = Participantes fictícios · o microfone e os alto-falantes estão desligados.
+voice-user-speaking = { $name } · Falando
 voice-deafened-by-server = Ensurdecido pelo servidor
 voice-muted-by-server = Silenciado pelo servidor
 voice-speaking-unavailable-can-listen = Não é possível falar neste canal. Você ainda pode ouvir.
@@ -5757,6 +5769,8 @@ screen-source-kind-system-dialog = Diálogo de permissão do sistema
 search-filters-error-choose-user = Escolha um usuário nas sugestões.
 search-filters-error-choose-channel = Escolha um canal nas sugestões.
 search-filters-error-date = Insira datas no formato AAAA-MM-DD, após 1º de janeiro de 2015.
+stickers-from-source = de { $source }
+stickers-add-sticker = Adicionar adesivo
 stickers-recently-used = Usadas recentemente
 switcher-friend = Amigo
 server-audit-log-unknown-time = Horário desconhecido
@@ -6312,10 +6326,10 @@ guild-tag-loading = Carregando informações do servidor…
 guild-tag-open-server = Abrir servidor
 guild-tag-retry = Tentar novamente
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [1] { $count } membro
-       *[other] { $count } membros
+        [one] { $count } servidor
+       *[other] { $count } servidores
     }
 guild-tag-members = Membros: { $count }
 guild-tag-close = Fechar informações do servidor
@@ -6547,7 +6561,7 @@ voice-join-preview = As chamadas não estão disponíveis na prévia offline. O 
 voice-join-session = As chamadas de voz não estão disponíveis nesta sessão.
 voice-join-reconnect = Reconecte-se ao Discord antes de ligar.
 voice-join-wait = Aguardando a desconexão da chamada anterior.
-voice-join-limit = O canal de voz excede o limite de 64 participantes
+voice-join-limit = Esta chamada tem participantes demais
 voice-join-full = Este canal de voz está lotado
 voice-join-unavailable = Não é mais possível entrar nesta chamada
 voice-join-another = Você já está em outra chamada

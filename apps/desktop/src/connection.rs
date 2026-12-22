@@ -2886,6 +2886,7 @@ mod tests {
 			event: client_core::Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: model::Id(id),
 				guild: Some(model::Id(1)),
@@ -3198,6 +3199,7 @@ mod tests {
 				.map(|(index, kind)| Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(11 + index as u64),
 					guild: None,

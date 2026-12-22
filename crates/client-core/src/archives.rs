@@ -286,6 +286,7 @@ mod tests {
 		Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(1)),
@@ -584,6 +585,7 @@ mod tests {
 							patch: model::ChannelPatch {
 								user_limit: model::Patch::Absent,
 								bitrate: model::Patch::Absent,
+								topic: model::Patch::Absent,
 								slowmode: model::Patch::Absent,
 								icon: model::Patch::Absent,
 								id: Id(id),

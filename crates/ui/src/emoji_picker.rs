@@ -455,6 +455,8 @@ pub(crate) struct Picker {
 	/// Device preference: resting on the GIF button loads the picker home before it opens.
 	pub preload: bool,
 	stickers: crate::stickers::Browser,
+	/// Server whose sticker settings "Add Sticker" asked for.
+	pub add_sticker: Option<Id>,
 	reaction: Option<(Target, egui::Rect, egui::Id)>,
 	// ponytail: session-only usage; persist if cross-launch favorites are needed.
 	frequent: Vec<(Used, u32)>,
@@ -484,6 +486,7 @@ impl Default for Picker {
 			hide_nitro_emojis: false,
 			preload: false,
 			stickers: crate::stickers::Browser::default(),
+			add_sticker: None,
 			reaction: None,
 			frequent: Vec::with_capacity(32),
 			open: false,
@@ -1279,9 +1282,9 @@ impl Picker {
 						let (rect, _) =
 							ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
 						ui.style_mut().interaction.selectable_labels = false;
-						const TABS: f32 = 40.0;
-						const SEARCH: f32 = 54.0;
-						const FOOTER: f32 = 48.0;
+						const TABS: f32 = 52.0;
+						const SEARCH: f32 = 48.0;
+						const FOOTER: f32 = 52.0;
 						const RAIL: f32 = 48.0;
 						let tabs_rect =
 							egui::Rect::from_min_size(rect.min, egui::vec2(width, TABS));
@@ -1301,7 +1304,7 @@ impl Picker {
 							body_rect.min,
 							egui::pos2(body_rect.left() + RAIL, body_rect.bottom()),
 						);
-						let grid_rect = if gifs_tab || stickers_tab {
+						let grid_rect = if gifs_tab {
 							body_rect
 						} else {
 							egui::Rect::from_min_max(
@@ -1316,7 +1319,7 @@ impl Picker {
 								.max_rect(tabs_rect.shrink2(egui::vec2(16.0, 0.0)))
 								.layout(egui::Layout::left_to_right(egui::Align::Center)),
 							|ui| {
-								ui.spacing_mut().item_spacing.x = 20.0;
+								ui.spacing_mut().item_spacing.x = 6.0;
 								let family = crate::design::semibold_family(ui.ctx());
 								for (tab, label) in [
 									(Tab::Gifs, "emoji-picker-popup-gifs"),
@@ -1334,34 +1337,28 @@ impl Picker {
 										egui::Color32::PLACEHOLDER,
 									);
 									let (tab_rect, response) = ui.allocate_exact_size(
-										egui::vec2(galley.size().x, TABS),
+										egui::vec2(galley.size().x + 24.0, 30.0),
 										egui::Sense::click(),
 									);
-									let color = if active {
+									let hot = response.hovered() || response.has_focus();
+									let color = if active || hot {
 										colors.text_strong
-									} else if response.hovered() || response.has_focus() {
-										colors.text
 									} else {
-										colors.muted
+										colors.text
 									};
-									let pos = egui::pos2(
-										tab_rect.left(),
-										tab_rect.center().y - galley.size().y / 2.0,
-									);
-									ui.painter().galley(pos, galley, color);
-									if active {
+									if active || hot {
 										ui.painter().rect_filled(
-											egui::Rect::from_min_max(
-												egui::pos2(
-													tab_rect.left(),
-													tab_rect.bottom() - 2.0,
-												),
-												egui::pos2(tab_rect.right(), tab_rect.bottom()),
-											),
-											1,
-											colors.accent,
+											tab_rect,
+											8,
+											if active {
+												colors.selected
+											} else {
+												colors.hover
+											},
 										);
 									}
+									let pos = tab_rect.center() - galley.size() * 0.5;
+									ui.painter().galley(pos, galley, color);
 									response.widget_info(|| {
 										egui::WidgetInfo::selected(
 											egui::Role::Button,
@@ -1379,7 +1376,7 @@ impl Picker {
 						);
 						ui.painter().hline(
 							rect.x_range(),
-							tabs_rect.bottom(),
+							search_rect.bottom(),
 							egui::Stroke::new(1.0, colors.border),
 						);
 
@@ -1389,7 +1386,10 @@ impl Picker {
 								|| !self.gif_query.trim().is_empty());
 						ui.scope_builder(
 							egui::UiBuilder::new()
-								.max_rect(search_rect.shrink2(egui::vec2(16.0, 12.0)))
+								.max_rect(egui::Rect::from_min_max(
+									search_rect.min + egui::vec2(16.0, 0.0),
+									search_rect.max - egui::vec2(16.0, 14.0),
+								))
 								.layout(egui::Layout::left_to_right(egui::Align::Center)),
 							|ui| {
 								ui.spacing_mut().item_spacing.x = 8.0;
@@ -1410,16 +1410,15 @@ impl Picker {
 									self.focus = true;
 								}
 								let remove = clearable == Some(true);
-								egui::Frame::new()
-									.fill(colors.raised)
-									.corner_radius(6)
-									.stroke(egui::Stroke::new(1.0, colors.border))
+								let field = egui::Frame::new()
+									.fill(colors.base)
+									.corner_radius(8)
 									.inner_margin(egui::Margin::symmetric(10, 0))
 									.show(ui, |ui| {
 										ui.set_width(
 											ui.available_width() - if remove { 38.0 } else { 0.0 },
 										);
-										ui.set_height(30.0);
+										ui.set_height(34.0);
 										ui.horizontal_centered(|ui| {
 											ui.spacing_mut().item_spacing.x = 8.0;
 											crate::icons::inline(
@@ -1481,7 +1480,7 @@ impl Picker {
 													.id(search_id)
 													.char_limit(64)
 													.frame(egui::Frame::NONE)
-													.min_size(egui::vec2(0.0, 30.0))
+													.min_size(egui::vec2(0.0, 34.0))
 													.hint_text(crate::i18n::translate_if_key(hint))
 													.desired_width(ui.available_width()),
 											);
@@ -1498,8 +1497,20 @@ impl Picker {
 													self.filter();
 												}
 											}
-										});
+											search.has_focus()
+										})
+										.inner
 									});
+								ui.painter().rect_stroke(
+									field.response.rect,
+									8,
+									if field.inner {
+										egui::Stroke::new(2.0, colors.accent)
+									} else {
+										egui::Stroke::new(1.0, colors.border)
+									},
+									egui::StrokeKind::Inside,
+								);
 								if remove
 									&& crate::icons::button(
 										ui,
@@ -1515,13 +1526,19 @@ impl Picker {
 						);
 
 						if stickers_tab {
-							ui.scope_builder(
-								egui::UiBuilder::new()
-									.max_rect(grid_rect.shrink(8.0))
-									.layout(egui::Layout::top_down(egui::Align::Min)),
-								|ui| {
-									if let Some(error) = state.stickers.error {
-										ui.label(error);
+							ui.painter().rect_filled(rail_rect, 0, colors.base);
+							let mut body = grid_rect;
+							body.min.x += 12.0;
+							body.max.x -= 4.0;
+							body.min.y += 4.0;
+							if let Some(error) = state.stickers.error {
+								let row = body.with_max_y(body.top() + 32.0);
+								body.min.y = row.bottom() + 4.0;
+								ui.scope_builder(
+									egui::UiBuilder::new()
+										.max_rect(row)
+										.layout(egui::Layout::right_to_left(egui::Align::Center)),
+									|ui| {
 										if ui
 											.button(crate::i18n::translate(
 												"emoji-picker-popup-retry-sticker-packs",
@@ -1531,20 +1548,40 @@ impl Picker {
 										{
 											commands.push(command);
 										}
-									}
-									let image_mode = self.images();
-									if let Some(sticker) = self.stickers.show(
-										ui,
-										state,
-										current_server.map(|index| state.guilds[index].id),
-										avatars,
-										&mut hovered_sticker,
-										image_mode,
-									) {
-										selected = Some(self.pick_sticker(state, sticker));
-									}
-								},
-							);
+										ui.with_layout(
+											egui::Layout::left_to_right(egui::Align::Center),
+											|ui| {
+												ui.add(
+													egui::Label::new(
+														egui::RichText::new(error)
+															.color(colors.muted),
+													)
+													.truncate(),
+												);
+											},
+										);
+									},
+								);
+							}
+							let image_mode = self.images();
+							match self.stickers.show(
+								ui,
+								rail_rect,
+								body,
+								state,
+								current_server.map(|index| state.guilds[index].id),
+								avatars,
+								&mut hovered_sticker,
+								image_mode,
+							) {
+								Some(crate::stickers::Choice::Send(sticker)) => {
+									selected = Some(self.pick_sticker(state, sticker));
+								}
+								Some(crate::stickers::Choice::Add(guild)) => {
+									self.add_sticker = Some(guild);
+								}
+								None => {}
+							}
 						} else if gifs_tab {
 							gif_action = self.gif_body(
 								ui,
@@ -1993,31 +2030,49 @@ impl Picker {
 							|ui| {
 								ui.spacing_mut().item_spacing.x = 12.0;
 								if stickers_tab {
-									if let Some((sticker, source)) = &hovered_sticker {
+									if let Some(on) = &hovered_sticker {
 										avatars.sticker_image(
 											ui,
-											sticker,
-											egui::Vec2::splat(32.0),
+											&on.sticker,
+											egui::Vec2::splat(36.0),
 											demo,
 										);
-										ui.vertical(|ui| {
-											ui.add(
-												egui::Label::new(crate::design::semibold(
-													ui,
-													&sticker.name,
-													15.0,
-												))
-												.truncate(),
+										let guild = on.guild.and_then(|id| state.guild(id));
+										let room = if guild.is_some() { 40.0 } else { 0.0 };
+										ui.allocate_ui_with_layout(
+											egui::vec2(ui.available_width() - room, 36.0),
+											egui::Layout::top_down(egui::Align::Min),
+											|ui| {
+												ui.set_width(ui.available_width());
+												ui.spacing_mut().item_spacing.y = 0.0;
+												ui.add(
+													egui::Label::new(
+														crate::design::semibold(
+															ui,
+															&on.sticker.name,
+															15.0,
+														)
+														.color(colors.text_strong),
+													)
+													.truncate(),
+												);
+												ui.add(
+													egui::Label::new(
+														egui::RichText::new(on.caption())
+															.size(12.0)
+															.color(colors.muted),
+													)
+													.truncate(),
+												);
+											},
+										);
+										if let Some(guild) = guild {
+											let icon = egui::Rect::from_center_size(
+												footer_rect.right_center() - egui::vec2(32.0, 0.0),
+												egui::Vec2::splat(32.0),
 											);
-											ui.add(
-												egui::Label::new(
-													egui::RichText::new(source)
-														.small()
-														.color(colors.muted),
-												)
-												.truncate(),
-											);
-										});
+											avatars.paint_guild(ui, guild, icon, demo, 10);
+										}
 									} else {
 										crate::icons::inline(
 											ui,
@@ -2026,9 +2081,12 @@ impl Picker {
 											colors.muted,
 										);
 										ui.add(
-											egui::Label::new(crate::i18n::translate(
-												"emoji-picker-popup-hover-a-sticker-to-preview-it",
-											))
+											egui::Label::new(
+												egui::RichText::new(crate::i18n::translate(
+													"emoji-picker-popup-hover-a-sticker-to-preview-it",
+												))
+												.color(colors.muted),
+											)
 											.truncate(),
 										);
 									}
@@ -2163,7 +2221,7 @@ impl Picker {
 		// Shift keeps the popout open for another emoji or reaction, like Discord.
 		let keep = matches!(selected, Some(Pick::Insert(_) | Pick::React(..)))
 			&& ui.input(|i| i.modifiers.shift);
-		self.open = !clicked_outside && (selected.is_none() || keep);
+		self.open = !clicked_outside && self.add_sticker.is_none() && (selected.is_none() || keep);
 		if !self.open {
 			self.close_gifs(state, commands);
 		}
@@ -2400,8 +2458,8 @@ impl Picker {
 	}
 }
 
-const WIDTH: f32 = 424.0;
-const HEIGHT: f32 = 476.0;
+const WIDTH: f32 = 464.0;
+const HEIGHT: f32 = 492.0;
 const TILE_GAP: f32 = 8.0;
 const TILE_HEIGHT: f32 = 92.0;
 /// Category tiles shown while trending loads, a typical category count.
@@ -2554,15 +2612,12 @@ fn gif_home(
 	let trending = state.gifs.view.as_ref().filter(|view| view.query.is_none());
 	let page = trending.and_then(|view| view.page.as_ref());
 	let categories: &[model::GifCategory] = page.map_or(&[], |page| &page.categories);
-	let favorite_art = state
+	let favorite_gif = state
 		.gifs
 		.favorites
 		.iter()
-		.find(|gif| model::valid_gif_preview(&gif.preview))
-		.and_then(|gif| avatars.gif_texture(ui.ctx(), gif, demo));
-	let trending_art = page
-		.and_then(|page| page.gifs.first())
-		.and_then(|gif| avatars.gif_texture(ui.ctx(), gif, demo));
+		.find(|gif| model::valid_gif_preview(&gif.preview));
+	let trending_gif = page.and_then(|page| page.gifs.first());
 	let mut chosen = None;
 	let mut retry = false;
 	let failed = trending
@@ -2596,6 +2651,12 @@ fn gif_home(
 					egui::vec2(column, TILE_HEIGHT),
 				)
 			};
+			let mut art = |ui: &egui::Ui, gif: Option<&model::Gif>, rect| {
+				let hovered = ui.rect_contains_pointer(rect);
+				gif.and_then(|gif| avatars.gif_texture(ui.ctx(), gif, hovered, demo))
+			};
+			let favorite_art = art(ui, favorite_gif, cell(0));
+			let trending_art = art(ui, trending_gif, cell(1));
 			if tile(
 				ui,
 				cell(0),
@@ -2629,7 +2690,8 @@ fn gif_home(
 					if !rect.intersects(load_rect) {
 						None
 					} else if ui.is_rect_visible(rect) {
-						avatars.preview_texture(ui.ctx(), preview, demo)
+						let hovered = ui.rect_contains_pointer(rect);
+						avatars.preview_texture(ui.ctx(), preview, hovered, demo)
 					} else {
 						avatars.warm_preview(preview, demo);
 						None
@@ -2688,7 +2750,7 @@ fn gif_home(
 	chosen.map(Ok)
 }
 
-/// Two-column masonry of static previews; the star toggles a favorite, a click sends.
+/// Two-column masonry of previews; the star toggles a favorite, a click sends.
 #[allow(clippy::too_many_arguments)]
 fn gif_grid(
 	ui: &mut egui::Ui,
@@ -2758,7 +2820,8 @@ fn gif_grid(
 					|| star.hovered()
 					|| response.has_focus()
 					|| star.has_focus();
-				match avatars.gif_texture(ui.ctx(), gif, demo) {
+				let over = ui.rect_contains_pointer(rect);
+				match avatars.gif_texture(ui.ctx(), gif, over, demo) {
 					Some(texture) => paint_cover(ui, rect, texture, 8),
 					// Clips and Discord-hosted favorites keep the tile placeholder until painted.
 					None if !model::valid_gif_preview(&gif.preview)
@@ -3286,6 +3349,83 @@ mod tests {
 	}
 
 	#[test]
+	fn only_the_hovered_gif_plays_while_animate_gifs_is_off() {
+		let ctx = egui::Context::default();
+		let state = test_support::demo_state();
+		let mut avatars = Avatars::default();
+		let gifs = [
+			"https://static.klipy.com/synthetic/result.gif",
+			"https://media.tenor.com/synthetic/result.gif",
+			"https://media.tenor.com/synthetic/favorite.mp4",
+		]
+		.map(|preview| model::Gif {
+			id: preview.into(),
+			title: String::new(),
+			url: preview.into(),
+			preview: preview.into(),
+			width: 300,
+			height: 200,
+		});
+		let frame = |avatars: &mut Avatars, at: egui::Pos2, focused: bool| {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(400.0, 400.0),
+					)),
+					focused,
+					events: vec![egui::Event::PointerMoved(at)],
+					..Default::default()
+				},
+				|ui| {
+					// Paint-only passes, so playback is visible as an active animation.
+					avatars.begin_pass(ui.ctx().cumulative_pass_nr(), true);
+					let colors = crate::design::palette(ui);
+					gif_grid(
+						ui, "results", &gifs, &state, avatars, &colors, false, &mut None,
+					);
+				},
+			)
+			.drop_without_applying_deltas();
+			avatars.take_requests()
+		};
+		let image = |color| egui::ColorImage::filled([3, 2], color);
+		let away = egui::pos2(390.0, 390.0);
+		let stills = frame(&mut avatars, away, true);
+		assert_eq!(stills.len(), gifs.len());
+		for key in stills {
+			assert!(!avatars.wants_animation(&key), "{key}");
+			avatars.accept(&ctx, key, Some(image(egui::Color32::GREEN)));
+		}
+		// The two columns' first tiles, then the clip below the first one.
+		for (gif, at) in gifs.iter().zip([
+			egui::pos2(98.0, 65.0),
+			egui::pos2(300.0, 65.0),
+			egui::pos2(98.0, 200.0),
+		]) {
+			assert!(frame(&mut avatars, at, false).is_empty(), "unfocused");
+			let mut requests = frame(&mut avatars, at, true);
+			let key = requests.pop().expect("the hovered GIF loads its frames");
+			assert!(requests.is_empty() && key.contains(&gif.preview), "{key}");
+			assert!(avatars.wants_animation(&key));
+			avatars.accept(&ctx, key.clone(), Some(image(egui::Color32::RED)));
+			let second = std::time::Duration::from_secs(1);
+			avatars.accept_animation(
+				key,
+				[egui::Color32::RED, egui::Color32::BLUE]
+					.map(|color| (second, std::sync::Arc::new(image(color))))
+					.into(),
+			);
+			for _ in 0..2 {
+				assert!(frame(&mut avatars, at, true).is_empty());
+			}
+			assert!(avatars.has_active_animations(), "{} plays", gif.preview);
+			frame(&mut avatars, away, true);
+			assert!(!avatars.has_active_animations(), "{} stops", gif.preview);
+		}
+	}
+
+	#[test]
 	fn gif_favorite_loading_is_single_flight_and_video_placeholders_never_request_media() {
 		let ctx = egui::Context::default();
 		let mut state = test_support::demo_state();
@@ -3331,7 +3471,7 @@ mod tests {
 		assert!(avatars.take_requests().is_empty());
 		assert!(!state.toggle_gif_favorite(&video));
 		assert!(state.is_gif_favorite(&video));
-		assert!(avatars.gif_texture(&ctx, &video, false).is_none());
+		assert!(avatars.gif_texture(&ctx, &video, true, false).is_none());
 		assert!(avatars.take_requests().is_empty());
 	}
 
@@ -4184,6 +4324,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(2),
 				guild: None,

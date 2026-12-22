@@ -37,6 +37,7 @@ mod channel_permissions;
 #[cfg(test)]
 mod channel_welcome_tests;
 mod components;
+mod composer_dock;
 mod composer_text;
 #[cfg(any(test, all(debug_assertions, feature = "demo")))]
 mod recovery_demo;
@@ -153,6 +154,7 @@ pub fn edit_synthetic_server_profile(
 mod community;
 mod contact_editor;
 pub mod dialog;
+mod drag;
 mod join_server;
 mod keybinds;
 mod name_styles;
@@ -262,11 +264,13 @@ pub const MAX_PASTE_PIXELS: usize = 16 * 1024 * 1024;
 pub const PASTE_PIXELS_EXCEEDED: &str =
 	"Paste an image with at most 16 million pixels, or attach it as a file";
 
-fn oversized_text(limit: u64) -> String {
-	crate::i18n::translate_args(
-		"public-upload-oversized",
-		&[("limit", &attachments::format_size(limit))],
-	)
+fn oversized_text(limit: client_core::UploadLimit) -> String {
+	let key = if limit.from_server {
+		"public-upload-oversized-server"
+	} else {
+		"public-upload-oversized"
+	};
+	crate::i18n::translate_args(key, &[("limit", &attachments::format_size(limit.bytes))])
 }
 
 fn shift_clicked(ui: &egui::Ui, response: &egui::Response) -> bool {
@@ -390,6 +394,12 @@ pub struct MessagingUi {
 	pub username_display: model::UsernameDisplay,
 	/// Show desktop/mobile/web/VR device icons beside names.
 	pub show_device_indicator: bool,
+	/// Whether interface motion is off; the app resolves `System` and calls
+	/// [`design::set_reduced_motion`].
+	pub reduce_motion: model::ReduceMotion,
+	/// Device preference: dragged height of a direct call, voice-only and with video; 0 fits it
+	/// to the window.
+	pub dm_call_heights: [u16; 2],
 	/// Device preference: request a conversation's page while the pointer rests on it.
 	pub preload_on_hover: bool,
 	preload: preload::Preload,
@@ -422,7 +432,7 @@ pub struct MessagingUi {
 	pub channel_preferences_reload: bool,
 	pub channel_preferences_save_pending: bool,
 	pub channel_preferences_status: &'static str,
-	/// Saved per-server channels still need to reach this session's navigation memory.
+	/// Saved visits still need to reach this session's navigation memory.
 	last_channels_seed: bool,
 	last_channel_recorded: Option<Id>,
 	join_server: join_server::JoinDialog,
@@ -434,6 +444,8 @@ pub struct MessagingUi {
 	banner_rows: usize,
 	/// The channel list's viewport and scroll offset as last drawn, for the banner riding it.
 	channel_list_view: Option<(egui::Rect, f32)>,
+	/// The channel-list row being dragged, as it looked when it was picked up.
+	lifted_row: Option<drag::Lifted>,
 	channel_move: Option<(Id, client_core::channel_actions::Action)>,
 	search: search::SearchUi,
 	settings: settings::Settings,
@@ -1912,18 +1924,31 @@ impl MessagingUi {
 			commands.push(command);
 		}
 	}
-	/// Servers reopen to their last text channel across restarts, not only within a session.
-	fn sync_last_channels(&mut self, state: &mut State) {
-		if !self.channel_preferences_loaded {
+	/// Hands saved visits to a new session, which opens where the last one ended.
+	fn restore_last_visits(&mut self, state: &mut State) -> Option<Command> {
+		if self.channel_preferences_loaded && std::mem::take(&mut self.last_channels_seed) {
+			state.seed_viewed_channels(&self.channel_preferences.last_channels);
+			state.seed_last_open(self.channel_preferences.last_open);
+		}
+		state.reopen_last()
+	}
+	/// Servers reopen to their last text channel across restarts, not only within a session,
+	/// and the app reopens on the conversation shown last.
+	fn sync_last_channels(&mut self, state: &State) {
+		if !self.channel_preferences_loaded || state.selected == self.last_channel_recorded {
 			return;
 		}
-		if std::mem::take(&mut self.last_channels_seed) {
-			state.seed_viewed_channels(&self.channel_preferences.last_channels);
-		}
-		if state.selected == self.last_channel_recorded {
+		// A server page keeps the conversation it replaced, so a restart returns to the server.
+		if state.selected.is_none() && self.guild.is_some() {
 			return;
 		}
 		self.last_channel_recorded = state.selected;
+		let open = state
+			.selected
+			.and_then(|id| state.channel(id))
+			.map(|channel| (channel.guild, channel.id));
+		self.channel_preferences_changed |= self.channel_preferences.last_open != open;
+		self.channel_preferences.last_open = open;
 		if let Some(channel) = state
 			.selected
 			.and_then(|id| state.channel(id))
@@ -2402,7 +2427,14 @@ impl MessagingUi {
 			commands.push(command);
 		}
 	}
-	fn member_rows(&mut self, ui: &mut egui::Ui, state: &mut State, commands: &mut Vec<Command>) {
+	/// `surface` is what the list sits on; presence rings and chips cut out to it.
+	fn member_rows(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		surface: egui::Color32,
+		commands: &mut Vec<Command>,
+	) {
 		let colors = design::palette(ui);
 		let name_size = 15.0 * f32::from(self.text_sizes.members) / 100.0;
 		let language = self.language;
@@ -2446,38 +2478,6 @@ impl MessagingUi {
 		let lazy = list.lazy;
 		let start = list.start;
 		let guild = list.guild;
-		if guild.is_some() && thread_rows.is_none() {
-			// Server totals from figures the list already carries; omitted until known.
-			let (online, total) = profiles::member_counts(list);
-			if online.is_some() || total.is_some() {
-				let count_text = |key: &str, count: u64| {
-					crate::i18n::translate_count(
-						key,
-						usize::try_from(count.min(u64::from(u32::MAX))).unwrap_or(usize::MAX),
-						&[],
-					)
-				};
-				let text = match (online, total) {
-					(Some(online), Some(total)) => format!(
-						"{} · {}",
-						count_text("guild-tag-online", online),
-						count_text("member-total-count", total)
-					),
-					(Some(online), None) => count_text("guild-tag-online", online),
-					(None, Some(total)) => count_text("member-total-count", total),
-					(None, None) => String::new(),
-				};
-				egui::Frame::new()
-					.inner_margin(egui::Margin::same(8))
-					.show(ui, |ui| {
-						ui.add(
-							egui::Label::new(design::medium(ui, &text, 12.0).color(colors.muted))
-								.truncate(),
-						)
-						.on_hover_text(&text);
-					});
-			}
-		}
 		let voice_users = profiles::voice_users(state);
 		let guild_or_channel = guild.unwrap_or(channel);
 		let member_key = (state.generation, guild_or_channel, list.request);
@@ -2617,7 +2617,7 @@ impl MessagingUi {
 										egui::FontId::new(12.0, design::medium_family(ui.ctx())),
 										// Group headers stay neutral; role colours belong to names.
 										None,
-										colors.sidebar,
+										surface,
 										colors.text,
 										header.available_width(),
 									))
@@ -2714,14 +2714,14 @@ impl MessagingUi {
 									.typing_users(std::time::Instant::now())
 									.any(|typist| typist == member.user.id)
 								{
-									profiles::typing_badge(ui, avatar.rect, status, colors.sidebar);
+									profiles::typing_badge(ui, avatar.rect, status, surface);
 								} else if let Some(status) = status {
 									profiles::presence_badge(
 										ui,
 										avatar.rect,
 										status,
 										clients,
-										colors.sidebar,
+										surface,
 									);
 								}
 								let role_colors = online
@@ -2776,7 +2776,7 @@ impl MessagingUi {
 															{
 																colors.hover
 															} else {
-																colors.sidebar
+																surface
 															},
 														),
 														egui::Sense::hover(),
@@ -3782,14 +3782,26 @@ impl MessagingUi {
 					}
 				}
 				Some(c) => {
+					let locked = c.is_guild_voice() && voice::voice_channel_locked(state, c);
 					let icon = match c.kind {
+						_ if locked => icons::Icon::Lock,
 						2 => icons::Icon::Speaker,
-						5 | 13 => icons::Icon::Megaphone,
+						5 => icons::Icon::Megaphone,
+						13 => icons::Icon::Stage,
 						15 | 16 => icons::Icon::Forum,
 						10..=12 => icons::Icon::Thread,
 						_ => icons::Icon::Hash,
 					};
-					icons::inline(ui, icon, 22.0, colors.muted);
+					let (glyph, _) =
+						ui.allocate_exact_size(egui::Vec2::splat(22.0), egui::Sense::hover());
+					// The same lock corner as the channel's row in the list.
+					let access = state.channel_access(c.id);
+					if locked || !access.limited() {
+						icons::paint(ui.painter(), icon, glyph, colors.muted);
+					} else {
+						channel_marks::paint_glyph(ui.painter(), access, icon, glyph, colors.muted);
+						channel_marks::paint_lock(ui.painter(), glyph, colors.muted);
+					}
 				}
 				None => {}
 			}
@@ -3890,7 +3902,8 @@ impl MessagingUi {
 								search::scope_hint(state),
 							)
 						});
-						ui.painter().rect_filled(pill, 6, colors.raised);
+						ui.painter()
+							.rect_filled(pill, 6, design::glass(ui, colors.raised).0);
 						let pill_text = if enabled {
 							colors.muted
 						} else {
@@ -4148,6 +4161,28 @@ impl MessagingUi {
 							}
 						}
 					});
+					// Discord's channel description, on one line; hovering shows all of it.
+					if let Some(topic) = channel.as_ref().and_then(|c| c.topic.as_deref())
+						&& ui.available_width() > 60.0
+					{
+						ui.spacing_mut().item_spacing.x = 8.0;
+						ui.add_space(4.0);
+						let (dot, _) =
+							ui.allocate_exact_size(egui::Vec2::splat(4.0), egui::Sense::hover());
+						ui.painter().circle_filled(
+							dot.center(),
+							2.0,
+							colors.muted.gamma_multiply(0.5),
+						);
+						let line = topic.split_whitespace().collect::<Vec<_>>().join(" ");
+						ui.add(
+							egui::Label::new(RichText::new(line).size(13.0).color(colors.muted))
+								.truncate()
+								.selectable(false)
+								.show_tooltip_when_elided(false),
+						)
+						.on_hover_text(topic);
+					}
 					if in_call {
 						ui.add_space(4.0);
 						icons::inline(ui, icons::Icon::InCall, 16.0, colors.positive);
@@ -5005,7 +5040,7 @@ impl MessagingUi {
 			&& self
 				.selected_files()
 				.iter()
-				.any(|(_, bytes)| *bytes > upload_limit);
+				.any(|(_, bytes)| *bytes > upload_limit.bytes);
 		// Suggestion rows can take focus on press; keep the editor alive until release
 		// so the shared member/channel/emoji popup can finish the click.
 		let suggestion_pointer = self.mention_menu.pointer_interacting(ctx, channel)
@@ -5018,6 +5053,10 @@ impl MessagingUi {
 			&& !self.ime_active
 			&& !ime_this_frame
 			&& ctx.memory(|m| m.has_focus(composer_id));
+		// Wayland input methods commit every typed character. The list follows that text at once;
+		// only its keys wait a frame, since the input method may have used them.
+		let mention_list =
+			keyboard_enabled && !self.ime_active && ctx.memory(|m| m.has_focus(composer_id));
 		self.slash_commands.refresh(
 			state,
 			channel,
@@ -5042,7 +5081,7 @@ impl MessagingUi {
 			&& !state.interactions.autocomplete.choices.is_empty()
 			&& state.interactions.autocomplete.pending.is_none()
 			&& self.slash_commands.autocomplete_matches(state);
-		let mention_users = if mention_enabled || composer_content.contains("<@") {
+		let mention_users = if mention_list || composer_content.contains("<@") {
 			mentions::known_users(state, channel)
 		} else {
 			Vec::new()
@@ -5062,7 +5101,7 @@ impl MessagingUi {
 			state,
 			channel,
 			composer_content,
-			cursor.filter(|_| mention_enabled),
+			cursor.filter(|_| mention_list),
 			&mention_users,
 		);
 		if state.game_mentions.status == client_core::game_mentions::Status::Idle
@@ -5291,6 +5330,11 @@ impl MessagingUi {
                                     .show(ui, state, channel, &mut self.avatars, commands)
                             })
                             .inner;
+                        if let Some(guild) = self.emoji_picker.add_sticker.take()
+                            && let Some(command) = self.preview_server_admin(state, guild, "stickers")
+                        {
+                            commands.push(command);
+                        }
                         let picked = pick.is_some() && !self.emoji_picker.is_open();
                         // A chosen GIF is its own message; the typed draft stays untouched.
                         if self.emoji_picker.is_open() {
@@ -5613,7 +5657,7 @@ impl MessagingUi {
                             .filter(|r| r.is_empty())
                             .map(|r| r.primary.index.0)
                             .or(cursor.filter(|_| suggestion_pointer))
-                            .filter(|_| mention_enabled);
+                            .filter(|_| mention_list);
                         self.mention_menu
                             .refresh(state, channel, draft, mention_cursor, &mention_users);
                         if let Some(pick) = self.mention_menu.show(ui, composer_anchor, &mut self.avatars, demo)
@@ -5644,7 +5688,7 @@ impl MessagingUi {
                             mention_changed = true;
                         }
                         // egui moves focus on unclaimed Tab before any menu can consume it.
-                        self.composer_claims_tab = mention_enabled
+                        self.composer_claims_tab = mention_list
                             && (self.mention_menu.claims_tab() || (!editing_here && self.slash_commands.claims_tab(ctx)));
                         if self.composer_claims_tab {
                             ctx.memory_mut(|m| m.set_focus_lock_filter(composer_id, egui::EventFilter {
@@ -5856,14 +5900,14 @@ impl MessagingUi {
 		ui: &mut egui::Ui,
 		state: &State,
 		can_host: bool,
-		upload_limit: u64,
+		upload_limit: client_core::UploadLimit,
 	) {
 		let colors = design::palette(ui);
 		let textures = self.attachment_textures(ui.ctx());
 		ui.add_space(4.0);
 		let files = self.selected_files();
 		// Public hosting is only offered for files Discord would refuse.
-		if files.iter().any(|(_, bytes)| *bytes > upload_limit) {
+		if files.iter().any(|(_, bytes)| *bytes > upload_limit.bytes) {
 			design::notice(ui, design::Level::Error, &oversized_text(upload_limit));
 			ui.add_space(6.0);
 		}
@@ -5911,7 +5955,7 @@ impl MessagingUi {
 									}
 									attachments::PendingAction::None => {}
 								}
-								if *bytes > upload_limit
+								if *bytes > upload_limit.bytes
 									&& ui
 										.add_enabled_ui(!self.upload_busy && can_host, |ui| {
 											design::button(
@@ -6362,6 +6406,7 @@ impl MessagingUi {
 	/// service layer.
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
 		self.avatars.sync_pass(ui.ctx().cumulative_pass_nr());
+		design::frost_controls(ui);
 		let commands = self.show_frame(ui, state);
 		self.end_unseen_keybind_capture();
 		crate::text_menu::restore_opener(ui.ctx());
@@ -6512,6 +6557,7 @@ impl MessagingUi {
 			state.interactions.autocomplete.selected = selected;
 		}
 		commands.extend(cosmetics_refresh);
+		commands.extend(self.restore_last_visits(state));
 		// A server joined from an invite opens as soon as the Gateway delivers it.
 		commands.extend(state.navigate_after_join());
 		// A chat link to an unloaded thread opens once its bounded channel read admits it.
@@ -6638,6 +6684,9 @@ impl MessagingUi {
 				Err(message) => state.status = message,
 			}
 		}
+		if markdown::take_never_ask(&ctx) {
+			self.reading_preferences.confirm_external_links = false;
+		}
 		let truncated = self.timeline.truncated_translation.is_some()
 			&& self.timeline.truncated_translation == self.timeline.browser_opening;
 		markdown::confirm_external_link_noting(
@@ -6730,6 +6779,14 @@ impl MessagingUi {
 				.selected
 				.and_then(|id| state.channel(id))
 				.and_then(|channel| channel.guild);
+		}
+		// A server can go away while its channels are browsed beside another conversation.
+		if self.guild.is_some_and(|id| state.guild(id).is_none()) {
+			self.guild = state
+				.selected
+				.and_then(|id| state.channel(id))
+				.and_then(|channel| channel.guild)
+				.filter(|id| state.guild(*id).is_some());
 		}
 		let title = self
 			.guild
@@ -7068,7 +7125,7 @@ impl MessagingUi {
 						egui::Frame::new()
 							.fill(design::section_surface(
 								ui,
-								background.sidebar,
+								background.base,
 								design::ImageSection::MemberList,
 							))
 							.corner_radius(split::sheet_radius(ui))
@@ -7079,7 +7136,7 @@ impl MessagingUi {
 				// It glides when toggled, not on every visit to a conversation that has it.
 				let settled = self.sheet_channel != state.selected;
 				split::show_sheet(ui, panel, "people-pane", settled, |ui| {
-					self.member_rows(ui, state, &mut commands);
+					self.member_rows(ui, state, colors.base, &mut commands);
 				});
 			} else {
 				let response = dialog::Dialog::new("members-narrow", language.text("members"))
@@ -7089,7 +7146,7 @@ impl MessagingUi {
 						let max = (d.available_height() - 180.0).clamp(120.0, 620.0);
 						d.content(|ui| {
 							ui.set_max_height(max);
-							self.member_rows(ui, state, &mut commands);
+							self.member_rows(ui, state, colors.sidebar, &mut commands);
 						});
 					});
 				if response.close {
@@ -7426,7 +7483,8 @@ impl MessagingUi {
 				.reading_preferences
 				.double_click_reaction_enabled
 				.then_some(self.reading_preferences.double_click_emoji());
-			self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
+			self.timeline.instant_scrolling =
+				!self.reading_preferences.smooth_scrolling || motion::reduced(ui.ctx());
 			self.timeline.extension_actions = self.extensions.message_actions();
 			let alternatives = self.extensions.alternatives();
 			if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
@@ -7484,32 +7542,35 @@ impl MessagingUi {
 		let background = design::window_palette(ui);
 		let message_surface =
 			design::section_surface(ui, background.chat, design::ImageSection::MessageList);
-		egui::Panel::bottom("composer")
-			.show_separator_line(false)
-			.frame(
-				egui::Frame::new()
-					// The central panel already paints the chat surface; a second
-					// coat would band a darker strip under a see-through timeline.
-					.fill(if design::has_section_background(ui) {
-						design::section_surface(ui, background.chat, design::ImageSection::Composer)
-					} else {
-						egui::Color32::TRANSPARENT
-					})
-					// The bottom inset matches the account card's, so the input and the
-					// account pill sit on one line across the window.
-					.inner_margin(egui::Margin {
-						left: 16,
-						right: 16,
-						top: 2,
-						bottom: 8,
-					}),
-			)
-			.show(ui, |ui| {
-				if state.message_request(channel) {
-					self.message_request_bar(ui, state, channel);
-				}
-				self.composer(ui, state, channel, &ctx, commands);
-			});
+		let dock = composer_dock::Dock::show(ui, |ui| {
+			egui::Panel::bottom("composer")
+				.show_separator_line(false)
+				.frame(
+					egui::Frame::new()
+						// The central panel already paints the chat surface; a second
+						// coat would band a darker strip under a see-through timeline.
+						.fill(if design::has_section_background(ui) {
+							design::section_surface(
+								ui,
+								background.chat,
+								design::ImageSection::Composer,
+							)
+						} else {
+							egui::Color32::TRANSPARENT
+						})
+						// The insets match the account card's, so the input and the account pill
+						// sit on one line across the window.
+						.inner_margin(composer_dock::MARGIN),
+				)
+				.show(ui, |ui| {
+					if state.message_request(channel) {
+						self.message_request_bar(ui, state, channel);
+					}
+					self.composer(ui, state, channel, &ctx, commands);
+				})
+				.response
+				.rect
+		});
 		if let Some((shape, top)) = message_fill {
 			let remaining = ui.available_rect_before_wrap();
 			ui.painter().set(
@@ -7734,6 +7795,7 @@ impl MessagingUi {
 					commands.push(command);
 				}
 			});
+		dock.finish(ui);
 	}
 	/// Dialogs, overlays, the profile card, toasts and the requests they raise: everything after
 	/// the panes, in the usual and the plugin-interface layout alike. `selected_forum` is
@@ -9792,6 +9854,7 @@ mod composer_tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: None,
@@ -10184,6 +10247,91 @@ mod composer_tests {
 				[Command::Send { .. }]
 			));
 		}
+	}
+
+	/// Regression (#1588): every start showed Friends instead of the conversation left open.
+	#[test]
+	fn a_restart_reopens_the_conversation_left_open() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let frame = |view: &mut MessagingUi, state: &mut State| {
+			let mut commands = vec![];
+			ctx.run_ui(egui::RawInput::default(), |ui| {
+				commands = view.show(ui, state);
+			})
+			.drop_without_applying_deltas();
+			commands
+		};
+		let mut state = test_support::demo_state();
+		let direct = state
+			.channels
+			.iter()
+			.find(|channel| channel.kind == 1)
+			.unwrap()
+			.id;
+		let server = state
+			.channels
+			.iter()
+			.find(|channel| channel.kind == 0 && state.can_view(channel.id))
+			.map(|channel| (channel.guild.unwrap(), channel.id))
+			.unwrap();
+		let mut view = MessagingUi::default();
+		view.restore_channel_preferences(Default::default());
+		for (visit, expected) in [
+			(Some(server.1), Some(server.1)),
+			(Some(direct), Some(direct)),
+			(None, None),
+		] {
+			match visit {
+				Some(channel) => drop(state.select(channel)),
+				None => state.open_home(),
+			}
+			frame(&mut view, &mut state);
+			frame(&mut view, &mut state);
+			let mut restarted = test_support::demo_state();
+			restarted.selected = None;
+			restarted.trail = Default::default();
+			let mut next = MessagingUi::default();
+			next.restore_channel_preferences(view.channel_preferences.clone());
+			let commands = frame(&mut next, &mut restarted);
+			assert_eq!(restarted.selected, expected);
+			assert_eq!(restarted.guild_target(server.0), Some(server.1));
+			// Opened as a click would: its page is requested and nothing is acknowledged.
+			assert_eq!(
+				commands
+					.iter()
+					.any(|command| matches!(command, Command::History { .. })),
+				expected.is_some()
+			);
+			assert!(
+				!commands
+					.iter()
+					.any(|command| matches!(command, Command::MarkRead { .. }))
+			);
+		}
+	}
+
+	/// Regression: leaving a server browsed beside another conversation left its empty channel
+	/// list on screen under a "Direct Messages" title.
+	#[test]
+	fn leaving_the_browsed_server_returns_to_the_open_conversation() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		let open = state.channel(state.selected.unwrap()).unwrap().guild;
+		let mut view = MessagingUi::default();
+		let frame = |view: &mut MessagingUi, state: &mut State| {
+			ctx.run_ui(Default::default(), |ui| {
+				view.show(ui, state);
+			})
+			.drop_without_applying_deltas();
+		};
+		frame(&mut view, &mut state);
+		assert_eq!(view.guild, open);
+		// Browsing keeps the open conversation; this server is no longer in the state.
+		view.guild = Some(Id(987_654));
+		frame(&mut view, &mut state);
+		assert_eq!(view.guild, open);
 	}
 
 	#[test]
@@ -12272,6 +12420,7 @@ mod composer_tests {
 			state.channels.push(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(11),
 				guild: None,
@@ -12349,6 +12498,7 @@ mod composer_tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -12479,7 +12629,6 @@ mod composer_tests {
 			collect_text(&shape.shape, &mut text);
 		}
 		for heading in [
-			"BOT",
 			"APP",
 			"WEBHOOK",
 			"Founders - 2",
@@ -12548,6 +12697,7 @@ mod composer_tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -12614,7 +12764,7 @@ mod composer_tests {
 					events,
 					..Default::default()
 				},
-				|ui| messaging.member_rows(ui, state, &mut commands),
+				|ui| messaging.member_rows(ui, state, egui::Color32::BLACK, &mut commands),
 			);
 			let point = output
 				.shapes
@@ -12671,7 +12821,7 @@ mod composer_tests {
 					)),
 					..Default::default()
 				},
-				|ui| view.member_rows(ui, state, &mut vec![]),
+				|ui| view.member_rows(ui, state, egui::Color32::BLACK, &mut vec![]),
 			);
 			let mut labels = vec![];
 			for shape in &output.shapes {
@@ -12772,7 +12922,7 @@ mod composer_tests {
 						},
 						|ui| {
 							if members {
-								view.member_rows(ui, state, &mut vec![]);
+								view.member_rows(ui, state, egui::Color32::BLACK, &mut vec![]);
 							} else {
 								let _ = view.show(ui, state);
 							}
@@ -13123,6 +13273,7 @@ mod composer_tests {
 				channels: vec![model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(1),
@@ -13254,14 +13405,16 @@ mod composer_tests {
 		view.voice_available = true;
 		let mut commands = vec![];
 		// A refused join (here a full room) keeps the card open and goes nowhere.
-		let mut crowd = state.voice.roster[2].clone();
-		for id in 100..161 {
-			crowd.participant.user = Id(id);
-			state.voice.roster.push(crowd.clone());
-		}
+		// This account takes no extra place in a room it is already in, so it sits elsewhere.
+		let limit = |state: &mut State, limit: Option<u16>| {
+			let room = state.channels.iter_mut().find(|c| c.id == Id(25));
+			room.unwrap().user_limit = limit;
+			state.voice.roster[0].channel = Id(if limit.is_some() { 37 } else { 25 });
+		};
+		limit(&mut state, Some(2));
 		assert_eq!(
 			agree(&view, &state).as_deref(),
-			Some(client_core::voice::CALL_FULL)
+			Some(client_core::voice::CHANNEL_FULL)
 		);
 		let join = profiles::Action::JoinVoice {
 			guild: Id(10),
@@ -13281,9 +13434,9 @@ mod composer_tests {
 		// Asking again still says why, although the status line already holds that reason.
 		assert_eq!(
 			view.join_from_profile(&mut state, Id(10), Id(25), &mut commands),
-			Err(client_core::voice::CALL_FULL.to_owned())
+			Err(client_core::voice::CHANNEL_FULL.to_owned())
 		);
-		state.voice.roster.truncate(3);
+		limit(&mut state, None);
 		view.profile_action(
 			&egui::Context::default(),
 			&mut state,
@@ -13760,6 +13913,7 @@ mod composer_tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -13869,7 +14023,7 @@ pub fn debug_member_voice_status_check(mut state: State, mut private: State) {
 				)),
 				..Default::default()
 			},
-			|ui| view.member_rows(ui, state, &mut vec![]),
+			|ui| view.member_rows(ui, state, egui::Color32::BLACK, &mut vec![]),
 		);
 		let labels = output
 			.shapes

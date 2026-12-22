@@ -3763,7 +3763,10 @@ impl TimelineView {
 		let allow_hover = !session.holding()
 			&& !ui.input(|input| input.is_scrolling())
 			&& ui.ctx().dragged_id().is_none();
+		// Messages reach the header and the composer unshaded; scroll areas inside them keep theirs.
+		let fade = std::mem::replace(&mut ui.spacing_mut().scroll.fade.strength, 0.0);
 		let output = scroll.show_viewport(ui, |ui, viewport| {
+			ui.spacing_mut().scroll.fade.strength = fade;
 			ui.spacing_mut().item_spacing.y = 0.0;
 			if welcome && let Some(channel) = state.selected.and_then(|id| state.channel(id)) {
 				channel_welcome(ui, channel, viewport.height() - end_padding);
@@ -6525,60 +6528,33 @@ impl TimelineView {
 		let typing = state
 			.selected
 			.filter(|channel| crate::typing::active(state, *channel, now));
-		// The bottom edge fades into the composer: one continuous ramp from nothing down to the
-		// chat surface, with no flat band anywhere in it. While someone is typing the ramp runs
-		// tall enough to carry the indicator, and denser once the reader has scrolled away from
-		// the live edge, so the line stays legible over the messages behind it.
+		// Messages run on behind the composer (`composer_dock`). Only a line that floats over them,
+		// typing or slowmode, gets a ramp here, tall enough to keep it legible.
 		//
 		// A see-through surface (window transparency or a background image) cannot hide messages
 		// without also tinting what shows through, so its ramp only ever reaches the surface's
 		// own tint, and at the live edge, where the reserved strip is empty, it is skipped.
-		let surface = crate::design::section_surface(
-			ui,
-			crate::design::window_palette(ui).chat,
-			crate::design::ImageSection::MessageList,
-		);
-		let see_through = surface.a() < 255;
 		let slowmode = state
 			.selected
 			.filter(|channel| state.slowmode(*channel).is_some() && state.can_compose(*channel));
-		let fade_height = if see_through && self.following {
-			0.0
-		} else if typing.is_some() || slowmode.is_some() {
-			crate::typing::OVERLAY_HEIGHT + 8.0
-		} else {
-			20.0
-		};
-		let dense = if see_through {
-			surface
-		} else if self.following {
-			surface.gamma_multiply(0.88)
-		} else {
-			surface.to_opaque()
-		};
-		let fade_rect = egui::Rect::from_min_max(
-			egui::pos2(area.left(), (area.bottom() - fade_height).max(area.top())),
-			area.right_bottom(),
-		);
-		let mut fade = egui::Mesh::default();
-		// Stacked strips approximate a smooth ease instead of a straight ramp, which reads as a
-		// visible edge where it starts.
-		const FADE_STEPS: usize = 12;
-		for step in 0..=FADE_STEPS {
-			let t = step as f32 / FADE_STEPS as f32;
-			let y = fade_rect.top() + fade_rect.height() * t;
-			let color = dense.gamma_multiply(t * t * (3.0 - 2.0 * t));
-			fade.colored_vertex(egui::pos2(fade_rect.left(), y), color);
-			fade.colored_vertex(egui::pos2(fade_rect.right(), y), color);
-			if step > 0 {
-				let base = (step as u32 - 1) * 2;
-				fade.add_triangle(base, base + 1, base + 3);
-				fade.add_triangle(base, base + 3, base + 2);
-			}
+		let backdrop = crate::design::ConversationBackdrop::of(ui).unwrap_or_else(|| {
+			crate::design::ConversationBackdrop::flat(crate::design::section_surface(
+				ui,
+				crate::design::window_palette(ui).chat,
+				crate::design::ImageSection::MessageList,
+			))
+		});
+		let behind = backdrop.at(area.left_bottom());
+		if (typing.is_some() || slowmode.is_some()) && (behind.a() == 255 || !self.following) {
+			let height = crate::typing::OVERLAY_HEIGHT + 8.0;
+			let ramp = egui::Rect::from_min_max(
+				egui::pos2(area.left(), (area.bottom() - height).max(area.top())),
+				area.right_bottom(),
+			);
+			ui.painter()
+				.with_clip_rect(area)
+				.add(crate::composer_dock::fade(ramp, backdrop));
 		}
-		ui.painter()
-			.with_clip_rect(area)
-			.add(egui::Shape::mesh(fade));
 		let mut strip = egui::Rect::from_min_max(
 			egui::pos2(
 				area.left() + 16.0,
@@ -6592,7 +6568,7 @@ impl TimelineView {
 			strip.max.x = (strip.max.x - taken - 12.0).max(strip.min.x);
 		}
 		if let Some(channel) = typing {
-			crate::typing::overlay(ui, strip, state, channel, now, dense.to_opaque());
+			crate::typing::overlay(ui, strip, state, channel, now, behind.to_opaque());
 		}
 		let browsing_history = state.history_targeted
 			|| state.history_before.is_some()
@@ -7488,6 +7464,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -8060,6 +8037,7 @@ mod tests {
 			state.channels = vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -9887,9 +9865,10 @@ mod tests {
 				thread,
 				request,
 				result: Ok(client_core::thread_previews::Loaded {
-					channel: Some(model::Channel {
+					channel: Some(Box::new(model::Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: thread,
 						guild: Some(Id(10)),
@@ -9904,7 +9883,7 @@ mod tests {
 						message_count: Some(3),
 						icon: None,
 						owner: None,
-					}),
+					})),
 					last: Some(reply),
 				}),
 			},
@@ -10718,6 +10697,7 @@ mod tests {
 				channels: vec![model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(20),
 					guild: None,
@@ -10855,6 +10835,7 @@ mod tests {
 			.map(|(id, guild)| model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(id),
 				guild: Some(Id(guild)),
@@ -11141,6 +11122,7 @@ mod tests {
 				channels: vec![model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(20),
 					guild: None,
@@ -11245,6 +11227,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -11356,6 +11339,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -11600,6 +11584,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -12908,6 +12893,7 @@ mod tests {
 		state.channels.push(model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(4),
 			guild: Some(Id(5)),
@@ -13007,6 +12993,7 @@ mod tests {
 			event: client_core::Event::ChannelChanged(model::ChannelPatch {
 				user_limit: model::Patch::Absent,
 				bitrate: model::Patch::Absent,
+				topic: model::Patch::Absent,
 				slowmode: model::Patch::Absent,
 				id: Id(4),
 				name: model::Patch::Value("a-much-longer-channel-reference".into()),
@@ -13713,6 +13700,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(channel),
 				guild: None,

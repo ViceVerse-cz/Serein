@@ -195,8 +195,6 @@ account-badge-app = ПРИЛОЖЕНИЕ
 # Context: name
 account-badge-app-description = Сообщение, созданное приложением
 # Context: name
-account-badge-bot = БОТ
-# Context: name
 account-badge-bot-description = Бот-аккаунт
 # Context: name
 account-badge-webhook = ВЕБХУК
@@ -1853,6 +1851,7 @@ date-full-year-first = { $weekday }, { $day } { $month } { $year } года в {
 markdown-confirm-external-link-cancel = Отмена
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Открыть внешнюю ссылку?
+markdown-confirm-external-link-never-ask = Больше не спрашивать
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Открыть в браузере
 # Context: confirm_external_link
@@ -4794,6 +4793,7 @@ public-upload-host-x0at = До 1 ГБ · хранится от 3 до 100 дне
 public-upload-host-catbox = До 200 МБ (GIF — 20 МБ) · может быть удалён, если к нему не обращались два года
 public-upload-host-litterbox = До 1 ГБ · временно, удаляется через 72 часа
 public-upload-over-limit = { $size } · больше вашего лимита загрузки Discord ({ $limit })
+public-upload-over-limit-server = { $size } · больше лимита загрузки этого сервера ({ $limit })
 public-upload-uploading = Загрузка на { $host } · { $sent } из { $total }
 public-upload-privacy = Любой, у кого есть ссылка, сможет открыть этот файл. Он загружается вне Discord без изменений, вместе с метаданными, и Serein не сможет удалить его позже.
 public-upload-review = Пока ничего не отправлено. Добавьте ссылку в черновик или скопируйте её, а затем отправьте сами.
@@ -4821,6 +4821,7 @@ public-upload-error-busy = Дождитесь завершения текуще�
 public-upload-retry = Попробовать снова
 public-upload-error-unavailable = Этот хостинг сейчас недоступен или не принимает загрузки. Попробуйте другой.
 public-upload-oversized = Файлы больше { $limit } нельзя отправить с вашим тарифом. Удалите их или поделитесь ссылкой.
+public-upload-oversized-server = Уровень бустов этого сервера позволяет отправлять файлы до { $limit }. Удалите файлы большего размера или поделитесь ссылкой.
 public-upload-error-conversation = Вернитесь в исходный разговор и проверьте файл ещё раз перед публичной загрузкой
 public-upload-error-selection = Выбор изменился; проверьте файл ещё раз перед публичной загрузкой
 public-upload-error-missing = Выберите файл снова перед публичной загрузкой
@@ -4942,6 +4943,11 @@ settings-text-replace-move-down = Правило ниже
 settings-text-replace-delete = Удалить правило
 settings-text-replace-add = Добавить замену
 settings-message-authors = Авторы сообщений
+settings-motion = Анимация
+settings-reduce-motion = Уменьшить движение
+settings-reduce-motion-description = Меню, диалоги и панели появляются сразу, без увеличения, скольжения и плавного проявления.
+settings-reduce-motion-on = Вкл.
+settings-reduce-motion-off = Выкл.
 settings-username-display = Имя пользователя в заголовках
 settings-username-display-description = Показывать имя пользователя учётки рядом с отображаемым именем или вместо него в заголовках сообщений.
 settings-username-off = Выкл.
@@ -5431,6 +5437,12 @@ voice-your-screen = Ваш экран
 voice-participant = Участник
 voice-stop-receiving-screen-share = Перестать получать эту трансляцию экрана
 voice-user-screen = Экран { $name }
+voice-view-channel = Открыть голосовой канал
+voice-channel-occupancy = Участники: { $people } из { $limit }
+voice-channel-connected = Подключено
+voice-screen-local-preview = Ваш экран · локальный предпросмотр
+voice-demo-notice = Вымышленные участники · микрофон и динамики выключены.
+voice-user-speaking = { $name } · Говорит
 voice-deafened-by-server = Звук отключён сервером
 voice-muted-by-server = Микрофон отключён сервером
 voice-speaking-unavailable-can-listen = Говорить в этом канале нельзя, но можно слушать.
@@ -5442,7 +5454,7 @@ voice-switch-call-confirm = Переключить
 voice-switch-call-cancel = Остаться в звонке
 voice-answer-call = Ответить на звонок
 voice-start-voice-call = Начать голосовой звонок
-voice-join-audio-hint = Подключиться к звуку. Микрофон включится после защиты звонка.
+voice-join-audio-hint = Подключиться к голосовой связи. Микрофон включится после установки защищённого соединения.
 voice-join-to-listen-hint = Присоединиться, чтобы слушать. Говорить в этом канале нельзя.
 voice-turn-on-microphone = Включить микрофон
 voice-turn-off-microphone = Выключить микрофон
@@ -5811,6 +5823,8 @@ screen-source-kind-system-dialog = Системный запрос разреш�
 search-filters-error-choose-user = Выберите пользователя из предложенных.
 search-filters-error-choose-channel = Выберите канал из предложенных.
 search-filters-error-date = Вводите даты в формате ГГГГ-ММ-ДД, не раньше 1 января 2015 года.
+stickers-from-source = из { $source }
+stickers-add-sticker = Добавить стикер
 stickers-recently-used = Недавние
 switcher-friend = Друг
 server-audit-log-unknown-time = Время неизвестно
@@ -6377,12 +6391,12 @@ guild-tag-loading = Загрузка информации о сервере…
 guild-tag-open-server = Открыть сервер
 guild-tag-retry = Повторить
 guild-tag-online = { $count } в сети
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } участник
-        [few] { $count } участника
-        [many] { $count } участников
-       *[other] { $count } участника
+        [one] { $count } сервер
+        [few] { $count } сервера
+        [many] { $count } серверов
+       *[other] { $count } сервера
     }
 guild-tag-members = Участников: { $count }
 guild-tag-close = Закрыть информацию о сервере
@@ -6614,7 +6628,7 @@ voice-join-preview = В автономном режиме предпросмот
 voice-join-session = В этом сеансе голосовые звонки недоступны.
 voice-join-reconnect = Перед звонком подключитесь к Discord заново.
 voice-join-wait = Ожидание отключения от предыдущего звонка.
-voice-join-limit = В голосовом канале превышен лимит в 64 участника
+voice-join-limit = В этом звонке слишком много участников
 voice-join-full = В этом голосовом канале нет свободных мест
 voice-join-unavailable = Присоединиться к этому звонку уже нельзя
 voice-join-another = Вы уже участвуете в другом звонке

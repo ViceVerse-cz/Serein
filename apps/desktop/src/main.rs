@@ -1232,6 +1232,7 @@ struct Desktop {
 	ptt_chords: (bool, Vec<model::KeyChord>),
 	/// Linux desktop light/dark preference; winit reports it everywhere else.
 	system_theme: platform::system_theme::SystemTheme,
+	reduced_motion: platform::reduced_motion::ReducedMotion,
 	tray_error: Option<&'static str>,
 	tray_window: tray_window::State,
 	restart_on_exit: bool,
@@ -1907,6 +1908,10 @@ impl Desktop {
 						)
 					}) {
 					test_support::voice_demo_state()
+				} else if std::env::args().any(|arg| arg.starts_with("--demo-stage")) {
+					test_support::stage_demo_state(
+						std::env::args().any(|arg| arg == "--demo-stage-speaker"),
+					)
 				} else if std::env::args().any(|arg| arg == "--demo-existing-call") {
 					test_support::existing_call_demo_state()
 				} else if std::env::args()
@@ -2059,6 +2064,14 @@ impl Desktop {
 					]);
 				}
 			}
+		}
+		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-own-server") {
+			// The own user runs the fixture servers, so every moderator control shows.
+			for guild in state.permissions.guilds.values_mut() {
+				guild.owner = Some(model::Id(1));
+			}
+			state.permissions.clear_cache();
 		}
 		let loading_saved = store
 			.as_mut()
@@ -2324,9 +2337,18 @@ impl Desktop {
 		}
 		// `--demo-call-stream`: the direct-message peer shares a synthetic screen this device is
 		// watching, so the stream stage renders offline without any capture or network.
+		// `--demo-stage-stream`: the same share from a speaker of the Stage fixture.
 		#[cfg(feature = "demo")]
-		if demo && std::env::args().any(|arg| arg == "--demo-call-stream") {
+		if demo
+			&& std::env::args()
+				.any(|arg| matches!(arg.as_str(), "--demo-call-stream" | "--demo-stage-stream"))
+		{
 			let peer = model::Id(2);
+			for entry in &mut state.voice.roster {
+				if entry.participant.user == peer {
+					entry.participant.streaming = true;
+				}
+			}
 			if let Some(call) = &mut state.voice.active {
 				for participant in &mut call.participants {
 					if participant.user == peer {
@@ -2893,6 +2915,10 @@ impl Desktop {
 			let ctx = cc.egui_ctx.clone();
 			move || ctx.request_repaint()
 		});
+		let reduced_motion = platform::reduced_motion::ReducedMotion::watch(&runtime, {
+			let ctx = cc.egui_ctx.clone();
+			move || ctx.request_repaint()
+		});
 		let window = cc
 			.winit_window()
 			.ok_or("Native window unavailable")?
@@ -3063,6 +3089,7 @@ impl Desktop {
 			ptt_release: None,
 			ptt_chords: (true, Vec::new()),
 			system_theme,
+			reduced_motion,
 			tray_error: None,
 			#[cfg(feature = "demo")]
 			demo_typing,
@@ -3807,6 +3834,15 @@ impl Desktop {
 		if ctx.options(|options| options.fallback_theme) != theme {
 			ctx.options_mut(|options| options.fallback_theme = theme);
 		}
+	}
+	/// Applies the saved motion choice, or the system's while the choice is to follow it.
+	fn sync_reduced_motion(&self, ctx: &egui::Context) {
+		let reduced = match self.messaging.reduce_motion {
+			model::ReduceMotion::System => self.reduced_motion.on(),
+			model::ReduceMotion::On => true,
+			model::ReduceMotion::Off => false,
+		};
+		ui::design::set_reduced_motion(ctx, reduced);
 	}
 	fn persist_account_presence(&mut self) {
 		if !self.presence_authoritative || self.state.demo || self.fixture_only {
@@ -4568,6 +4604,7 @@ impl Desktop {
 						Action::Edit { name, icon, .. } => Some(model::ChannelPatch {
 							user_limit: Patch::Absent,
 							bitrate: Patch::Absent,
+							topic: Patch::Absent,
 							slowmode: Patch::Absent,
 							id: channel,
 							name: name.map_or(Patch::Absent, Patch::Value),
@@ -4921,7 +4958,7 @@ impl Desktop {
 						thread,
 						request,
 						result: Ok(client_core::thread_previews::Loaded {
-							channel,
+							channel: channel.map(Box::new),
 							last: Some(message),
 						}),
 					}
@@ -4941,6 +4978,7 @@ impl Desktop {
 						result: Ok(model::Channel {
 							user_limit: None,
 							bitrate: None,
+							topic: None,
 							slowmode: 0,
 							id: model::Id(self.synthetic_id),
 							guild: Some(guild),
@@ -4997,6 +5035,7 @@ impl Desktop {
 						.map(|id| model::Channel {
 							user_limit: None,
 							bitrate: None,
+							topic: None,
 							slowmode: 0,
 							id: model::Id(id),
 							guild: Some(guild),
@@ -6734,7 +6773,8 @@ fn paint_only_requester(frame: &eframe::Frame) -> Option<eframe::PaintOnlyReques
 }
 
 /// `--demo-press=x,y;x,y:right;x,y:hover` plays pointer presses into the offline preview, so
-/// menus and split panes can be captured without a real pointer over the window.
+/// menus and split panes can be captured without a real pointer over the window. `x,y:hold`
+/// presses without releasing: a drag that later steps move. `:up` turns the wheel 60 points back.
 #[cfg(feature = "demo")]
 mod demo_press {
 	use eframe::egui;
@@ -6744,7 +6784,7 @@ mod demo_press {
 	const START: f64 = 1.2;
 	const STEP: f64 = 0.5;
 
-	type Press = (egui::Pos2, Option<egui::PointerButton>);
+	type Press = (egui::Pos2, Option<egui::PointerButton>, bool);
 
 	fn script() -> &'static [Press] {
 		static SCRIPT: OnceLock<Vec<Press>> = OnceLock::new();
@@ -6758,10 +6798,14 @@ mod demo_press {
 					let (x, y) = at.split_once(',')?;
 					let button = match kind {
 						"right" => Some(egui::PointerButton::Secondary),
-						"hover" => None,
+						"hover" | "up" => None,
 						_ => Some(egui::PointerButton::Primary),
 					};
-					Some((egui::pos2(x.parse().ok()?, y.parse().ok()?), button))
+					Some((
+						egui::pos2(x.parse().ok()?, y.parse().ok()?),
+						button,
+						matches!(kind, "hold" | "up"),
+					))
 				})
 				.collect()
 		})
@@ -6801,9 +6845,19 @@ mod demo_press {
 		let mut next = played;
 		// Every press takes three phases, so it reads as move, press and release.
 		if next < script.len() * 3 && due >= (next / 3) as f64 * STEP + (next % 3) as f64 * 0.08 {
-			let (pos, button) = script[next / 3];
+			let (pos, button, hold) = script[next / 3];
 			input.events.push(egui::Event::PointerMoved(pos));
+			if hold && button.is_none() && next % 3 == 1 {
+				input.events.push(egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, 60.0),
+					source: egui::MouseWheelSource::Unknown,
+					phase: egui::TouchPhase::Move,
+					modifiers: Default::default(),
+				});
+			}
 			if next % 3 > 0
+				&& !(hold && next % 3 == 2)
 				&& let Some(button) = button
 			{
 				input.events.push(egui::Event::PointerButton {
@@ -6866,6 +6920,7 @@ impl eframe::App for Desktop {
 		}
 		// Before the pass begins, so the whole frame resolves System to the same theme.
 		self.sync_system_theme(ctx);
+		self.sync_reduced_motion(ctx);
 		if self.maximize_after_show
 			&& self.window.is_visible() == Some(true)
 			&& !self.plugin_size.active()

@@ -1394,6 +1394,27 @@ impl MessagingUi {
 				}
 			},
 		);
+		design::group(ui, "settings-motion", |ui| {
+			design::row(
+				ui,
+				"settings-reduce-motion",
+				Some("settings-reduce-motion-description"),
+				|ui| {
+					if let Some(selected) = design::segmented(
+						ui,
+						&[
+							"settings-appearance-sync-with-system",
+							"settings-reduce-motion-on",
+							"settings-reduce-motion-off",
+						],
+						self.reduce_motion.index(),
+					) && let Some(choice) = model::ReduceMotion::from_index(selected)
+					{
+						self.reduce_motion = choice;
+					}
+				},
+			);
+		});
 		self.cosmetic_settings(ui);
 		self.layout_settings(ui, demo);
 	}

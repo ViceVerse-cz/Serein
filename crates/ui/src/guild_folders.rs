@@ -356,89 +356,35 @@ fn guild_voice(
 
 impl MessagingUi {
 	fn guild_rail_name(&mut self, response: &egui::Response, state: &State, guild: &model::Guild) {
-		let voice = guild_voice(state, guild.id, false);
-		// Member totals come only from a member list already loaded for this server.
-		let counts = state
-			.members
-			.as_ref()
-			.filter(|list| list.guild == Some(guild.id))
-			.map(crate::profiles::member_counts);
-		let has_counts = counts.is_some_and(|(online, total)| online.is_some() || total.is_some());
-		if voice.clone().next().is_none() && !has_counts {
-			design::rail_name(response, &guild.name);
-			return;
-		}
-		let dragging = response
-			.ctx
-			.input(|input| input.pointer.is_decidedly_dragging());
-		// Its own id: the default `response.id.with("popup")` is the right-click menu's, and one
-		// area cannot be a tooltip and a menu in the same frame.
-		egui::Popup::from_response(response)
-			.id(response.id.with("voice-rail-name"))
-			.kind(egui::PopupKind::Tooltip)
-			.align(egui::RectAlign::RIGHT)
-			.open(
-				!dragging
-					&& !response.context_menu_opened()
-					&& (response.contains_pointer() || response.hovered() || response.has_focus()),
-			)
-			.gap(8.0)
-			.width(200.0)
-			.interactable(false)
-			.show(|ui| {
-				ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
-				ui.label(design::semibold(ui, &guild.name, 14.0));
-				if let Some((online, total)) = counts {
-					let count_text = |key: &str, count: u64| {
-						crate::i18n::translate_count(
-							key,
-							usize::try_from(count.min(u64::from(u32::MAX))).unwrap_or(usize::MAX),
-							&[],
-						)
-					};
-					let mut parts: Vec<String> = Vec::new();
-					if let Some(online) = online {
-						parts.push(count_text("guild-tag-online", online));
-					}
-					if let Some(total) = total {
-						parts.push(count_text("member-total-count", total));
-					}
-					if !parts.is_empty() {
-						ui.label(
-							design::medium(ui, parts.join(" · "), 12.0)
-								.color(design::palette(ui).muted),
-						);
-					}
+		design::rail_card(response, &guild.name, |ui| {
+			for (icon, streaming) in [(Icon::Speaker, false), (Icon::ScreenShare, true)] {
+				let entries = guild_voice(state, guild.id, streaming);
+				if entries.clone().next().is_none() {
+					continue;
 				}
-				for (icon, streaming) in [(Icon::Speaker, false), (Icon::ScreenShare, true)] {
-					let entries = guild_voice(state, guild.id, streaming);
-					if entries.clone().next().is_none() {
-						continue;
+				ui.horizontal(|ui| {
+					let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), Sense::hover());
+					icons::paint(ui.painter(), icon, rect, design::palette(ui).text);
+					const VISIBLE: usize = 5;
+					let count = entries.clone().count();
+					for entry in entries.take(VISIBLE) {
+						if let Some(user) = crate::voice::participant_user(
+							state,
+							entry.channel,
+							entry.participant.user,
+						) {
+							self.avatars.show_plain(ui, user, 24.0, state.demo);
+						} else {
+							design::avatar(ui, "?", 24.0);
+						}
 					}
-					ui.horizontal(|ui| {
-						let (rect, _) =
-							ui.allocate_exact_size(egui::Vec2::splat(16.0), Sense::hover());
-						icons::paint(ui.painter(), icon, rect, design::palette(ui).text);
-						const VISIBLE: usize = 5;
-						let count = entries.clone().count();
-						for entry in entries.take(VISIBLE) {
-							if let Some(user) = crate::voice::participant_user(
-								state,
-								entry.channel,
-								entry.participant.user,
-							) {
-								self.avatars.show_plain(ui, user, 24.0, state.demo);
-							} else {
-								design::avatar(ui, "?", 24.0);
-							}
-						}
-						let overflow = count.saturating_sub(VISIBLE);
-						if overflow > 0 {
-							ui.label(format!("+{overflow}"));
-						}
-					});
-				}
-			});
+					let overflow = count.saturating_sub(VISIBLE);
+					if overflow > 0 {
+						ui.label(format!("+{overflow}"));
+					}
+				});
+			}
+		});
 	}
 
 	pub(super) fn folder_editor_open(&self) -> bool {
@@ -735,10 +681,18 @@ impl MessagingUi {
 								self.expanded_folders =
 									self.folder_ui.expanded.iter().copied().take(256).collect();
 							}
-							design::rail_name(
-								&response,
-								format!("{name} · {} servers", folder.guild_ids.len()),
-							);
+							let servers = folder.guild_ids.len();
+							design::rail_card(&response, &name, |ui| {
+								let count = crate::i18n::translate_count(
+									"folder-server-count",
+									servers,
+									&[],
+								);
+								ui.label(
+									design::medium(ui, count, 12.0)
+										.color(design::palette(ui).muted),
+								);
+							});
 							response
 						}
 					};
@@ -1163,6 +1117,7 @@ mod tests {
 		state.channels.push(Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(111),
 			guild: Some(Id(11)),

@@ -195,8 +195,6 @@ account-badge-app = APP
 # Context: name
 account-badge-app-description = 应用程式生成的消息
 # Context: name
-account-badge-bot = BOT
-# Context: name
 account-badge-bot-description = 机器人账号
 # Context: name
 account-badge-verified-bot-description = 已认证的机器人账号
@@ -1835,6 +1833,7 @@ date-full-year-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
 markdown-confirm-external-link-cancel = 取消
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = 要打开外部链接吗？
+markdown-confirm-external-link-never-ask = 不再询问
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = 在浏览器中开启
 # Context: confirm_external_link
@@ -4382,7 +4381,7 @@ voice-frame-open-voice = 打开语音
 # Context: labels
 voice-labels-choose-camera = 选择摄像头
 # Context: live_badge
-voice-live-badge-live = LIVE
+voice-live-badge-live = 直播中
 # Context: live_badge
 voice-live-badge-live-2 = 直播中
 # Context: live_badge
@@ -4777,6 +4776,7 @@ public-upload-host-x0at = 上限 1 GB · 保留 3 到 100 天，越小保留越�
 public-upload-host-catbox = 上限 200 MB（GIF 20 MB） · 两年未访问可能被移除
 public-upload-host-litterbox = 上限 1 GB · 暂存型，72 小时后删除
 public-upload-over-limit = { $size } · 超过你的 Discord 上传上限 { $limit }
+public-upload-over-limit-server = { $size } · 超过此服务器的上传上限 { $limit }
 public-upload-uploading = 上传至 { $host } · { $sent }／{ $total }
 public-upload-privacy = 拿到链接的人都能打开这个文件。内容原封不动（含元数据）上传到 Discord 之外，Serein 之后无法删除。
 public-upload-review = 尚未发送任何东西。把链接加入草稿或复制后，自行发送。
@@ -4804,6 +4804,7 @@ public-upload-error-busy = 请等当前的附件操作完成
 public-upload-retry = 再试一次
 public-upload-error-unavailable = 这个空间无法连接或暂时不受理上传。请改用其他空间再试。
 public-upload-oversized = 你的方案无法发送超过 { $limit } 的文件。请移除，或改分享链接。
+public-upload-oversized-server = 此服务器的助力等级最多允许 { $limit } 的文件。请移除更大的文件，或改为分享链接。
 public-upload-error-conversation = 请先回到原对话，重新检查文件后再公开上传
 public-upload-error-selection = 选择已更改；请重新检查文件后再公开上传
 public-upload-error-missing = 请重新选择文件后再公开上传
@@ -4928,6 +4929,11 @@ settings-text-replace-move-down = 下移规则
 settings-text-replace-delete = 删除规则
 settings-text-replace-add = 添加替换
 settings-message-authors = 消息作者
+settings-motion = 动态效果
+settings-reduce-motion = 减少动态效果
+settings-reduce-motion-description = 菜单、对话框和面板会直接显示，不再缩放、滑动或淡入淡出。
+settings-reduce-motion-on = 开
+settings-reduce-motion-off = 关
 settings-username-display = 作者行中的用户名
 settings-username-display-description = 在消息标题中，在显示名称旁边或代替显示名称显示账户用户名。
 settings-username-off = 关闭
@@ -5498,6 +5504,12 @@ voice-your-screen = 你的屏幕
 voice-participant = 参与者
 voice-stop-receiving-screen-share = 停止接收此屏幕共享
 voice-user-screen = { $name } 的屏幕
+voice-view-channel = 查看语音频道
+voice-channel-occupancy = { $people } / { $limit } 人
+voice-channel-connected = 已连接
+voice-screen-local-preview = 你的屏幕 · 本地预览
+voice-demo-notice = 模拟参与者 · 麦克风和扬声器已关闭。
+voice-user-speaking = { $name } · 正在说话
 voice-deafened-by-server = 已被服务器关掉扬声器
 voice-muted-by-server = 已被服务器静音
 voice-speaking-unavailable-can-listen = 此频道无法发言。你仍可收听。
@@ -5723,6 +5735,8 @@ screen-source-kind-system-dialog = 系统权限对话框
 search-filters-error-choose-user = 请从建议中选择用户。
 search-filters-error-choose-channel = 请从建议中选择频道。
 search-filters-error-date = 请以 YYYY-MM-DD 格式输入 2015 年 1 月 1 日之后的日期。
+stickers-from-source = 来自 { $source }
+stickers-add-sticker = 添加贴纸
 stickers-recently-used = 最近使用
 switcher-friend = 好友
 server-audit-log-unknown-time = 未知时间
@@ -6258,7 +6272,7 @@ guild-tag-loading = 正在加载服务器信息…
 guild-tag-open-server = 打开服务器
 guild-tag-retry = 重试
 guild-tag-online = { $count } 人在线
-member-total-count = { $count } 名成员
+folder-server-count = { $count } 个服务器
 guild-tag-members = 成员：{ $count }
 guild-tag-close = 关闭服务器信息
 guild-tag-click-hint = 点击查看服务器信息
@@ -6489,7 +6503,7 @@ voice-join-preview = 离线预览中无法通话，也不会访问麦克风。
 voice-join-session = 当前会话无法使用语音通话。
 voice-join-reconnect = 请先重新连接 Discord 再拨打电话。
 voice-join-wait = 正在等待上一次通话断开连接。
-voice-join-limit = 语音频道人数超过了 64 人的上限
+voice-join-limit = 此通话的参与者过多
 voice-join-full = 此语音频道已满
 voice-join-unavailable = 已无法加入此通话
 voice-join-another = 你正在进行另一场通话

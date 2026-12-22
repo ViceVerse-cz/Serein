@@ -30,11 +30,11 @@ jobs:
             image: ubuntu:26.04
             format: deb
             runner: ubuntu-24.04-arm
-          - distribution: fedora-43
-            image: fedora:43
-            format: rpm
           - distribution: fedora-44
             image: fedora:44
+            format: rpm
+          - distribution: fedora-45
+            image: fedora:45
             format: rpm
           - distribution: opensuse-tumbleweed
             image: opensuse/tumbleweed:latest

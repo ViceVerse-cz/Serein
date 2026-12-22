@@ -358,6 +358,7 @@ mod tests {
 			icon: None,
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			owner: None,
 		});
@@ -411,6 +412,7 @@ mod tests {
 		state.channels.push(model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			last_message: None,
 			id: Id(50),

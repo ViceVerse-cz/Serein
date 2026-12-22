@@ -27,7 +27,7 @@ python3 packaging/repositories/build.py \
 The output is `site/nightly/ubuntu-26.04/amd64/apt/`. Ubuntu ARM64 uses
 `ubuntu-26.04/arm64/apt`; the workflow selects each architecture separately from
 the release assets. Other combinations are
-`fedora-43/x86_64/rpm`, `fedora-44/x86_64/rpm`, `opensuse-tumbleweed/x86_64/rpm`
+`fedora-44/x86_64/rpm`, `fedora-45/x86_64/rpm`, `opensuse-tumbleweed/x86_64/rpm`
 and `arch/x86_64/arch`.
 Production uses a separate `production/` path. The current deployment replaces the
 whole Pages snapshot with the selected channel; it does not retain the other
@@ -58,7 +58,7 @@ and republish before expiry even when the application version has not changed.
 
 Run the automatic repository setup script to detect your distribution, verify the
 GPG signing key fingerprint, and configure the repository. Native setup accepts
-Ubuntu 26.04, Debian 13 (trixie), Fedora 43/44, openSUSE Tumbleweed, Arch Linux
+Ubuntu 26.04, Debian 13 (trixie), Fedora 44/45, openSUSE Tumbleweed, Arch Linux
 and distributions that declare `ID_LIKE=arch`. Debian 13 installs from the
 Ubuntu 26.04 apt repository; trixie's newer libraries satisfy those packages,
 while older Debian releases need the Flatpak bundle. Ubuntu 26.04 accepts x86_64
@@ -80,10 +80,10 @@ curl -fsSL https://viceverse-cz.github.io/Serein/setup.sh | SEREIN_CHANNEL=produ
 
 The script offers to install Serein right away; answering no (or running without a terminal) leaves you with the exact package-manager command to run later. Subsequent system updates will automatically update Serein.
 
-Fedora setup selects the host's exact version (43 or 44). Fedora 43 needs a new
-release containing its matching build and signed repository; older releases only
-contain Fedora 44 packages. Rerunning the corrected script after publication replaces
-the previously incorrect `/etc/yum.repos.d/serein.repo` on Fedora 43.
+Fedora setup selects the host's exact version (44 or 45). Fedora 45 needs a
+release built after its matrix entry was added; older releases have no Fedora 45 packages.
+Fedora 43 is no longer built: after upgrading Fedora, rerun the script so
+`/etc/yum.repos.d/serein.repo` points at the new version.
 The installer passes terminal input to the package manager even under `curl | sh`,
 so DNF's separate repository-key confirmation remains interactive. Compare its
 fingerprint with the verified key above before accepting; signature checks stay enabled.
@@ -115,7 +115,7 @@ sudo apt update
 sudo apt install serein
 ```
 
-For Fedora 43/44 x86_64 (use `opensuse-tumbleweed` and zypper commands for openSUSE):
+For Fedora 44/45 x86_64 (use `opensuse-tumbleweed` and zypper commands for openSUSE):
 
 ```sh
 . /etc/os-release
