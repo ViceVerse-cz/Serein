@@ -2,14 +2,17 @@ name: native-client
 on:
   push:
     branches: [main]
-    # Pull requests that only touch Markdown or the Fluent locales skip CI entirely:
-    # no Rust code changed, so there is nothing to build or test. Pushes to main are
-    # unfiltered, so a bad docs/locale change still gets a full run after merge.
-    # `**.md` also covers `.agents/skills/**`, `docs/**` and `.github/pull_request_template.md`.
+    # Pull requests that only touch Markdown, agent skills, docs evidence or the Fluent
+    # locales skip CI entirely: no Rust code changed, so there is nothing to build or test.
+    # Pushes to main are unfiltered, so a bad docs/locale change still gets a full run
+    # after merge. `**.md` covers the skill/template Markdown; `docs/**` and `.agents/**`
+    # cover the non-Markdown files under them (screenshots, measurements, scripts).
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:
       - "**.md"
+      - ".agents/**"
+      - "docs/**"
       - "crates/ui/locales/**"
   workflow_dispatch:
 concurrency:
