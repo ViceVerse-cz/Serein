@@ -18,8 +18,7 @@ or a concrete external blocker has been reported with a reviewable local result.
 - Instructions/templates only: validate changed skills and review the diff. No application builds,
   tests, packages, screenshots or runtime measurements are needed.
 - Visible or runtime changes: read [evidence guidance](references/evidence.md) before editing so
-  the relevant baseline can be collected. Load only the screenshot/publication or measurement
-  sections that apply.
+  the relevant baseline can be collected. Load only the sections that apply.
 - Author-visible SDK changes: also use `serein-sdk-wiki`; read the affected canonical authoring docs.
 
 ## Review and deliver
@@ -28,8 +27,8 @@ Inspect branch, upstream and dirty paths; preserve unrelated work and use a task
 as required by the root instructions. Implement the complete requested slice, inspect the diff and
 run relevant verification. Add tests only per the root Tests section; no low-signal tests. Fix failures caused by the task and rerun checks invalidated by the fix.
 Use `cargo xtask check` for application changes outside `!fast`; avoid rebuilding unchanged code
-for documentation delivery. Record evidence and limitations in the PR (screenshots as a PR
-artifact, per the evidence guidance), never in `docs/progress.md` or `docs/adr/`.
+for documentation delivery. Record evidence in the PR: for visible changes, write a short
+Markdown report, attach the screenshots, and publish it as a PR artifact (evidence guidance).
 
 Stage explicit task paths, review the staged diff, commit and push normally to the existing origin.
 Use `.github/pull_request_template.md` and a Markdown body file. Reuse this task's open PR or create
@@ -39,8 +38,8 @@ draft status. Mark an existing draft ready when implementation is complete.
 
 Inspect PR checks and repair task-caused failures within scope. Report pre-existing failures,
 pending checks and unavailable evidence accurately; do not repeatedly retry infrastructure failures.
-Verify the PR URL, head and body after updating; for visible changes also verify any published
-artifact is associated with the current head, republishing it if stale. When the host provides PR
-linking, register the PR with the current thread. Finish with the link, result, verification and
-material limitations.
+Verify the PR URL, head and body after updating; for visible changes, also check the published
+artifact matches the current head, republishing it if code changed since. When the host provides
+PR linking, register the PR with the current thread. Finish with the link, result, verification
+and material limitations.
 Do not merge or publish a release without a separate request.
