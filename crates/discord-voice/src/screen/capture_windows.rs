@@ -230,6 +230,8 @@ enum Backend {
 pub(crate) struct Capture {
 	backend: Option<Backend>,
 	audio: Option<audio::Audio>,
+	/// Why shared audio stopped, if it did. Video keeps flowing without it, as on Linux.
+	audio_failure: Option<Cow<'static, str>>,
 }
 
 impl Capture {
@@ -303,31 +305,34 @@ impl Capture {
 			_ => return Err("The desktop screen picker is available only on Linux".into()),
 		}?;
 		if let Some(send) = audio {
-			capture.audio = Some(audio::Audio::start(
+			match audio::Audio::start(
 				send,
-				stop,
+				stop.clone(),
 				ready,
 				audio_active,
 				audio_epoch,
 				window_process,
-			)?);
+			) {
+				Ok(started) => capture.audio = Some(started),
+				// Sharing without audio still gives the viewer the picture, as on Linux.
+				Err(error) => capture.audio_failure = Some(error),
+			}
 		}
 		Ok(capture)
 	}
 
-	/// Whether system audio capture has failed or its worker has ended.
-	pub(crate) fn failed(&self) -> bool {
-		self.audio.as_ref().is_some_and(audio::Audio::failed)
-	}
-
-	/// The status text for a stopped audio capture, with the Windows error code when known.
-	pub(crate) fn failure(&self) -> Cow<'static, str> {
-		self.audio.as_ref().map_or(
-			Cow::Borrowed(
-				"System audio capture stopped; check your output device or share without audio",
-			),
-			audio::Audio::failure,
-		)
+	/// The stopped audio capture's reason, if audio was requested and failed. The video
+	/// capture itself is unaffected, so this never ends the share.
+	pub(crate) fn audio_failure(&mut self) -> Option<Cow<'static, str>> {
+		if let Some(worker) = &self.audio
+			&& worker.failed()
+		{
+			// Dropping the dead worker retires it; its reason is read before that.
+			let reason = worker.failure();
+			self.audio = None;
+			return Some(reason);
+		}
+		self.audio_failure.take()
 	}
 }
 
@@ -377,14 +382,20 @@ impl Session {
 		})
 	}
 
+	/// The reason the video capture itself stopped, if it did. A stopped audio capture is
+	/// not a failure here: video continues without it, as on Linux.
 	pub(in crate::screen) fn failure(&self) -> Option<Cow<'static, str>> {
-		if self.native.failed() {
-			Some(self.native.failure())
-		} else if self.stop.load(Ordering::Acquire) {
+		if self.stop.load(Ordering::Acquire) {
 			Some("The selected screen or window stopped sharing".into())
 		} else {
 			None
 		}
+	}
+
+	/// The stopped audio capture's reason, reported once. The session drops its dead audio
+	/// worker, so video keeps flowing without shared audio.
+	pub(in crate::screen) fn audio_failure(&mut self) -> Option<Cow<'static, str>> {
+		self.native.audio_failure()
 	}
 
 	pub(in crate::screen) fn frame(
@@ -496,6 +507,7 @@ fn start_display(
 				return Ok(Capture {
 					backend: Some(Backend::Dxgi(capture)),
 					audio: None,
+					audio_failure: None,
 				});
 			}
 			Err(dxgi::StartError::Cancelled) => return Err("Screen sharing was cancelled"),
@@ -601,6 +613,7 @@ where
 	Ok(Capture {
 		backend: Some(Backend::GraphicsCapture(control)),
 		audio: None,
+		audio_failure: None,
 	})
 }
 

@@ -140,6 +140,8 @@ pub struct Worker {
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	preview: Arc<Mutex<Option<image::RgbaImage>>>,
+	/// Why shared audio stopped while the share kept going, surfaced once.
+	audio_failure: Arc<Mutex<Option<Cow<'static, str>>>>,
 	done: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
 	#[cfg(target_os = "linux")]
 	status: Arc<Mutex<&'static str>>,
@@ -261,6 +263,7 @@ impl Worker {
 			stop: Arc::new(AtomicBool::new(false)),
 			ready: Arc::new(AtomicBool::new(false)),
 			preview: Arc::new(Mutex::new(None)),
+			audio_failure: Arc::new(Mutex::new(None)),
 			done: Some(done),
 			#[cfg(target_os = "linux")]
 			status: Arc::new(Mutex::new("")),
@@ -290,6 +293,10 @@ impl Worker {
 		let worker_bitrate = bitrate.clone();
 		let preview = Arc::new(Mutex::new(None));
 		let worker_preview = preview.clone();
+		let audio_failure = Arc::new(Mutex::new(None::<Cow<'static, str>>));
+		let worker_audio_failure = audio_failure.clone();
+		#[cfg(target_os = "linux")]
+		let _ = &worker_audio_failure;
 		#[cfg(target_os = "linux")]
 		let status = Arc::new(Mutex::new("Choose a screen or window in the system picker"));
 		#[cfg(target_os = "linux")]
@@ -342,6 +349,8 @@ impl Worker {
 					settings,
 					#[cfg(target_os = "windows")]
 					worker_updates,
+					#[cfg(not(target_os = "linux"))]
+					worker_audio_failure,
 					worker_stop,
 					worker_ready,
 					worker_keyframe,
@@ -372,6 +381,7 @@ impl Worker {
 				stop,
 				ready: ready.clone(),
 				preview,
+				audio_failure,
 				done: Some(done),
 				#[cfg(target_os = "linux")]
 				status,
@@ -433,6 +443,15 @@ impl Worker {
 		None
 	}
 
+	/// Why shared audio stopped while the share kept going, reported once. Video is
+	/// unaffected, so this is a warning rather than the end of the share.
+	pub fn take_audio_failure(&self) -> Option<Cow<'static, str>> {
+		self.audio_failure
+			.lock()
+			.ok()
+			.and_then(|mut slot| slot.take())
+	}
+
 	/// How the share ended, once it has. The reason is owned because it can carry a Windows
 	/// error code that is only known at run time.
 	pub fn result(&self) -> Option<Result<(), Cow<'static, str>>> {
@@ -483,6 +502,7 @@ fn capped_bitrate(preset: u32, kbps: Option<&str>) -> u32 {
 fn encode_loop(
 	settings: Settings,
 	#[cfg(target_os = "windows")] updates: mpsc::Receiver<Change>,
+	audio_failure: Arc<Mutex<Option<Cow<'static, str>>>>,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	keyframe: Arc<AtomicBool>,
@@ -495,6 +515,8 @@ fn encode_loop(
 	captured: Arc<AtomicBool>,
 	wake: &impl Fn(),
 ) -> Result<(), Cow<'static, str>> {
+	#[cfg(not(target_os = "windows"))]
+	let _ = &audio_failure;
 	if stop.load(Ordering::Acquire) || send.is_closed() {
 		return Ok(());
 	}
@@ -631,6 +653,16 @@ fn encode_loop(
 			}
 			if let Some(frame) = first_frame {
 				Ok(frame)
+			} else if let Some(reason) = native.audio_failure() {
+				// Shared audio stopped, but the picture continues: note the reason once
+				// for a warning instead of ending the share.
+				if let Ok(mut slot) = audio_failure.lock()
+					&& slot.is_none()
+				{
+					slot.replace(reason);
+				}
+				wake();
+				native.frame(Duration::from_millis(100))
 			} else if let Some(error) = native.failure() {
 				if source_change.is_none() {
 					return Err(error);
@@ -1210,6 +1242,7 @@ mod tests {
 			stop: Arc::new(AtomicBool::new(false)),
 			ready: Arc::new(AtomicBool::new(false)),
 			preview: Arc::new(Mutex::new(Some(preview))),
+			audio_failure: Arc::new(Mutex::new(None)),
 			done: None,
 			#[cfg(target_os = "linux")]
 			status: Arc::new(Mutex::new("")),
