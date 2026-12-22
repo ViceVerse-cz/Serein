@@ -1,8 +1,9 @@
 //! Serein theme tokens, presets and typography shared by every native view.
 //!
 //! The palette is resolved from egui's light/dark mode plus a process-wide [`Variant`]
-//! (the cool Serein neutrals, deep black, blue-grey, or a gradient recolour). Gradient
-//! variants paint a backdrop under translucent surfaces; see [`paint_backdrop`].
+//! (the cool Serein neutrals, deep black, blue-grey, or a gradient recolour). Every variant
+//! has a light and a dark palette. Gradient variants paint a backdrop under translucent
+//! surfaces; see [`paint_backdrop`].
 use egui::{Color32, FontFamily, FontId, RichText, Stroke, epaint::FontColorTransferFunction};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
@@ -65,9 +66,9 @@ pub enum Variant {
 	/// The house palette: neutral grey surfaces, following the light/dark preference.
 	#[default]
 	Standard = 0,
-	/// Deep black surfaces for OLED displays.
+	/// Deep black surfaces for OLED displays; plain white in light mode.
 	Eclipse = 1,
-	/// Lighter blue-grey surfaces.
+	/// Blue-grey surfaces.
 	Slate = 2,
 	Nightfall = 3,
 	Ember = 4,
@@ -123,13 +124,6 @@ impl Variant {
 		Variant::ALL
 			.into_iter()
 			.find(|v| v.key() == key || v.legacy_key() == key)
-	}
-	/// Gradient variants ignore the light/dark preference and always use dark text.
-	pub fn is_gradient(self) -> bool {
-		matches!(
-			self,
-			Variant::Nightfall | Variant::Ember | Variant::Verdant | Variant::Afterglow
-		)
 	}
 	fn from_u8(value: u8) -> Variant {
 		Variant::ALL
@@ -305,7 +299,41 @@ fn dark_common(
 		surface: sidebar,
 	}
 }
-/// Gradient preset with an opaque border, like the flat presets, for stable fractional-scale edges.
+fn light_common(
+	base: Color32,
+	sidebar: Color32,
+	chat: Color32,
+	raised: Color32,
+	hover: Color32,
+	selected: Color32,
+	border: Color32,
+) -> Palette {
+	Palette {
+		base,
+		sidebar,
+		chat,
+		raised,
+		hover,
+		selected,
+		border,
+		text_strong: rgb(0x0f0f11),
+		text: rgb(0x2f2f34),
+		muted: rgb(0x62626a),
+		link: rgb(0x0b63d6),
+		accent: PRIMARY,
+		accent_text: Color32::WHITE,
+		positive: rgb(0x1c9c63),
+		warning: rgb(0xc8860f),
+		danger: rgb(0xd23742),
+		mention_bg: MENTION_BG,
+		mention_text: rgb(0x14508f),
+		backdrop: None,
+		canvas: chat,
+		surface: sidebar,
+	}
+}
+/// Dark gradient preset with an opaque border, like the flat presets, for stable
+/// fractional-scale edges.
 fn gradient(stops: [u32; 2], border: u32) -> Palette {
 	let mut p = dark_common(
 		Color32::from_black_alpha(140),
@@ -321,6 +349,27 @@ fn gradient(stops: [u32; 2], border: u32) -> Palette {
 	p.backdrop = Some([rgb(stops[0]), rgb(stops[1])]);
 	p
 }
+/// Light counterpart of [`gradient`]: white coats over a pastel backdrop. Text and status colours
+/// are a step darker than the flat light presets because the surfaces keep some of the tint.
+fn light_gradient(stops: [u32; 2], border: u32) -> Palette {
+	let mut p = light_common(
+		Color32::from_white_alpha(90),
+		Color32::from_white_alpha(140),
+		Color32::from_white_alpha(180),
+		Color32::from_white_alpha(120),
+		Color32::from_black_alpha(14),
+		Color32::from_black_alpha(28),
+		rgb(border),
+	);
+	p.text = rgb(0x26262c);
+	p.muted = rgb(0x4b4b56);
+	p.link = rgb(0x0a55ba);
+	p.positive = rgb(0x147a4c);
+	p.warning = rgb(0x935c00);
+	p.danger = rgb(0xbd2531);
+	p.backdrop = Some([rgb(stops[0]), rgb(stops[1])]);
+	p
+}
 /// Resolve a built-in preset with the current accent, before extension overrides or surface blending.
 pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 	let palette = match variant {
@@ -333,30 +382,16 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x2e2e32),
 			rgb(0x27272a),
 		),
-		Variant::Standard => Palette {
-			base: rgb(0xe4e4e7),
-			sidebar: rgb(0xf2f2f4),
-			chat: Color32::WHITE,
-			raised: rgb(0xebebee),
-			hover: rgb(0xe8e8eb),
-			selected: rgb(0xdadade),
-			border: rgb(0xe0e0e4),
-			text_strong: rgb(0x0f0f11),
-			text: rgb(0x2f2f34),
-			muted: rgb(0x62626a),
-			link: rgb(0x0b63d6),
-			accent: PRIMARY,
-			accent_text: Color32::WHITE,
-			positive: rgb(0x1c9c63),
-			warning: rgb(0xc8860f),
-			danger: rgb(0xd23742),
-			mention_bg: MENTION_BG,
-			mention_text: rgb(0x14508f),
-			backdrop: None,
-			canvas: Color32::WHITE,
-			surface: rgb(0xf2f2f4),
-		},
-		Variant::Eclipse => dark_common(
+		Variant::Standard => light_common(
+			rgb(0xe4e4e7),
+			rgb(0xf2f2f4),
+			Color32::WHITE,
+			rgb(0xebebee),
+			rgb(0xe8e8eb),
+			rgb(0xdadade),
+			rgb(0xe0e0e4),
+		),
+		Variant::Eclipse if dark => dark_common(
 			Color32::BLACK,
 			rgb(0x070708),
 			rgb(0x070708),
@@ -365,7 +400,16 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x222226),
 			rgb(0x1c1c20),
 		),
-		Variant::Slate => dark_common(
+		Variant::Eclipse => light_common(
+			Color32::WHITE,
+			rgb(0xfafafb),
+			rgb(0xfafafb),
+			rgb(0xf0f0f2),
+			rgb(0xefeff1),
+			rgb(0xe2e2e6),
+			rgb(0xe4e4e8),
+		),
+		Variant::Slate if dark => dark_common(
 			rgb(0x1b1f2a),
 			rgb(0x262b38),
 			rgb(0x2c3140),
@@ -374,10 +418,28 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x3d4456),
 			rgb(0x3a4152),
 		),
-		Variant::Nightfall => gradient([0x35519f, 0x1b1440], 0x2f3451),
-		Variant::Ember => gradient([0x8c2340, 0x140609], 0x41262e),
-		Variant::Verdant => gradient([0x2b6350, 0x081a15], 0x283934),
-		Variant::Afterglow => gradient([0xd9663c, 0x35205e], 0x5b3b40),
+		Variant::Slate => Palette {
+			text_strong: rgb(0x10151f),
+			text: rgb(0x28303f),
+			muted: rgb(0x535d70),
+			..light_common(
+				rgb(0xd5dbe6),
+				rgb(0xe6eaf1),
+				rgb(0xf4f6fa),
+				rgb(0xe1e6ef),
+				rgb(0xdce2ec),
+				rgb(0xccd4e1),
+				rgb(0xd2d9e5),
+			)
+		},
+		Variant::Nightfall if dark => gradient([0x35519f, 0x1b1440], 0x2f3451),
+		Variant::Nightfall => light_gradient([0x9db4f7, 0xd3c4f5], 0xc9cfe8),
+		Variant::Ember if dark => gradient([0x8c2340, 0x140609], 0x41262e),
+		Variant::Ember => light_gradient([0xf7a3b1, 0xf5dccb], 0xe8cccd),
+		Variant::Verdant if dark => gradient([0x2b6350, 0x081a15], 0x283934),
+		Variant::Verdant => light_gradient([0x93d4b9, 0xd9eccf], 0xc3dccf),
+		Variant::Afterglow if dark => gradient([0xd9663c, 0x35205e], 0x5b3b40),
+		Variant::Afterglow => light_gradient([0xffb58a, 0xcbb2ee], 0xe6cdd0),
 	};
 	customize(palette, primary_color())
 }
@@ -712,11 +774,10 @@ pub fn glass_frame(ui: &egui::Ui, color: Color32, margin: egui::Margin) -> egui:
 }
 
 /// Whether every chrome section must paint only its own surface. Translucent coats stack, so
-/// under a window image or desktop transparency no shared column fill may sit beneath them;
-/// otherwise the title bar, rail and account strip would each show a different opacity.
+/// under a window image, a gradient or desktop transparency no shared column fill may sit beneath
+/// them; otherwise the title bar, rail and account strip would each show a different opacity.
 pub fn layered_sections(ui: &egui::Ui) -> bool {
-	let (enabled, transparency, _) = window_effects();
-	has_window_background(ui) || (enabled && transparency > 0)
+	has_window_background(ui) || window_palette(ui).base.a() < 255
 }
 
 /// Fill `rect` with `fill`, its left corners rounded by `radius` with `notch` outside each
@@ -1450,13 +1511,7 @@ pub fn apply(ctx: &egui::Context) {
 			offset: [0, 8],
 			blur: 24,
 			spread: 0,
-			color: Color32::from_black_alpha(
-				if p.backdrop.is_some() || theme == egui::Theme::Dark {
-					120
-				} else {
-					40
-				},
-			),
+			color: Color32::from_black_alpha(if theme == egui::Theme::Dark { 120 } else { 40 }),
 		};
 		style.visuals.popup_shadow = style.visuals.window_shadow;
 		style.visuals.override_text_color = Some(p.text);
@@ -2623,14 +2678,35 @@ mod tests {
 	}
 
 	#[test]
-	fn opaque_presets_keep_readable_text_and_keys_round_trip() {
+	fn presets_follow_light_and_dark_with_readable_text_and_keys_round_trip() {
 		for variant in Variant::ALL {
 			assert_eq!(Variant::from_key(variant.key()), Some(variant));
 			for dark in [true, false] {
 				let p = colors(dark, variant);
 				assert_eq!(p.canvas, p.chat);
 				assert_eq!(p.surface, p.sidebar);
-				if p.backdrop.is_none() {
+				// Following the preference is the point: no preset may stay dark in light mode.
+				let on_chat = control_colors(dark, variant);
+				assert_eq!(
+					luminance(on_chat.text) > luminance(on_chat.chat),
+					dark,
+					"{variant:?} dark={dark}"
+				);
+				if let Some(stops) = p.backdrop {
+					for stop in stops {
+						for surface in [p.base, p.sidebar, p.chat] {
+							let surface = stop.blend(surface);
+							assert!(
+								contrast(p.text, surface) >= 4.5,
+								"{variant:?} dark={dark} body text on {surface:?}"
+							);
+							assert!(
+								contrast(p.muted, surface) >= if dark { 3.0 } else { 4.5 },
+								"{variant:?} dark={dark} muted text on {surface:?}"
+							);
+						}
+					}
+				} else {
 					assert!(contrast(p.text, p.chat) >= 7.0, "{variant:?} body text");
 					assert!(
 						contrast(p.muted, p.sidebar) >= 4.5,
@@ -2640,8 +2716,6 @@ mod tests {
 						contrast(p.accent_text, p.accent) >= 4.5,
 						"{variant:?} accent text"
 					);
-				} else {
-					assert!(variant.is_gradient());
 				}
 			}
 		}

@@ -20,12 +20,14 @@ A process-wide `Variant` recolours the whole application on top of egui's light/
 | Preset | Surfaces |
 |---|---|
 | Serein | House neutral greys: dark (`#0e0e10` / `#141416` / `#18181b` / `#202023`) or light (`#e4e4e7` / `#f2f2f4` / white), following System/Light/Dark |
-| Eclipse | Deep black surfaces for OLED displays |
-| Slate | Lighter blue-grey surfaces (`#1b1f2a` / `#262b38` / `#2c3140`) |
-| Nightfall, Ember, Verdant, Afterglow | Gradient backdrop painted under translucent dark surfaces |
+| Eclipse | Deep black surfaces for OLED displays; plain white in light mode |
+| Slate | Blue-grey surfaces: dark (`#1b1f2a` / `#262b38` / `#2c3140`) or light (`#d5dbe6` / `#e6eaf1` / `#f4f6fa`) |
+| Nightfall, Ember, Verdant, Afterglow | Gradient backdrop under translucent surfaces: a deep one under black coats, or a pastel one under white coats in light mode |
 
 Gradient presets paint a full-window mesh in the background layer each frame and use
-translucent panel fills; they always use dark text. Presets are chosen from the account card's
+translucent panel fills. Translucent coats stack, so the title bar, server rail, account strip and
+member list each paint exactly one (`design::layered_sections`). Every preset follows
+System/Light/Dark. Presets are chosen from the account card's
 settings menu (swatch row) and persist in the application-wide SQLite `theme_variant` row next
 to the light/dark appearance; unknown keys fall back to Serein. The keys written by earlier
 builds (`onyx`, `ash`, `midnight-blurple`, `crimson-moon`, `forest`, `sunset`) still resolve to
@@ -257,8 +259,8 @@ inspected on September 10, 2026 with the offline fixtures (`--demo`, `--demo-cha
 toolbar actions and members is covered by headless egui tests. Screen-reader/IME behaviour and
 Windows/Linux rendering (including the inline title bar, which is macOS-only) remain unverified.
 Palette contrast is asserted by a unit test for every opaque preset: body text ≥ 7:1 on `chat`,
-muted text ≥ 4.5:1 on `sidebar`, accent text ≥ 4.5:1 on `accent`. Gradient presets are not
-contrast-certified because their surfaces are translucent.
+muted text ≥ 4.5:1 on `sidebar`, accent text ≥ 4.5:1 on `accent`. Gradient presets are checked over both ends of their backdrop:
+body text ≥ 4.5:1, muted text ≥ 4.5:1 in light and ≥ 3:1 in dark mode.
 
 The empty-channel welcome was inspected natively on Ubuntu 26.04.1 at 1120×760
 and at 760×520 with a long Unicode name in light/dark mode. The committed pair
