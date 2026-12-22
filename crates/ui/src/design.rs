@@ -3,9 +3,7 @@
 //! The palette is resolved from egui's light/dark mode plus a process-wide [`Variant`]
 //! (the cool Serein neutrals, deep black, blue-grey, or a gradient recolour). Gradient
 //! variants paint a backdrop under translucent surfaces; see [`paint_backdrop`].
-use egui::{
-	AtomExt, Color32, FontFamily, FontId, RichText, Stroke, epaint::FontColorTransferFunction,
-};
+use egui::{Color32, FontFamily, FontId, RichText, Stroke, epaint::FontColorTransferFunction};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 /// Tooltip text that is only formatted while the tooltip is actually shown.
@@ -771,6 +769,47 @@ fn left_rounded_mesh(
 	mesh
 }
 
+/// Width of the strip between two sheets, where the title bar's surface shows.
+pub const SEAM: f32 = 8.0;
+
+/// Runs the title bar's surface down through `gap`, rounding the sheets on both sides of it.
+/// Paint it last: it also covers the corners of whatever those sheets drew.
+pub fn paint_seam(ui: &egui::Ui, gap: egui::Rect) {
+	const STEPS: u32 = 8;
+	const RADIUS: f32 = 8.0;
+	let color = section_surface(ui, window_palette(ui).base, ImageSection::TopBar);
+	let mut mesh = egui::Mesh::default();
+	mesh.add_colored_rect(gap, color);
+	// Over a window image every section keeps one square coat.
+	if !has_window_background(ui) {
+		let half_feather = 0.5 / ui.ctx().pixels_per_point();
+		for (corner, inward) in [
+			(gap.right_top(), egui::vec2(1.0, 1.0)),
+			(gap.right_bottom(), egui::vec2(1.0, -1.0)),
+			(gap.left_top(), egui::vec2(-1.0, 1.0)),
+			(gap.left_bottom(), egui::vec2(-1.0, -1.0)),
+		] {
+			let center = corner + inward * RADIUS;
+			let first = mesh.vertices.len() as u32;
+			mesh.colored_vertex(corner, color);
+			for step in 0..=STEPS {
+				let angle = std::f32::consts::FRAC_PI_2 * step as f32 / STEPS as f32;
+				let toward = egui::vec2(inward.x * angle.cos(), inward.y * angle.sin());
+				let point = center - toward * RADIUS;
+				mesh.colored_vertex(point - toward * half_feather, color);
+				mesh.colored_vertex(point + toward * half_feather, Color32::TRANSPARENT);
+				if step > 0 {
+					let outer = first + 1 + 2 * step;
+					mesh.add_triangle(first, outer - 2, outer);
+					mesh.add_triangle(outer - 2, outer - 1, outer + 1);
+					mesh.add_triangle(outer - 2, outer + 1, outer);
+				}
+			}
+		}
+	}
+	ui.painter().add(egui::Shape::mesh(mesh));
+}
+
 /// Fill and edge of the account card. With layered sections a second coat would make the card
 /// denser than the rail beside it, so it adds none and is outlined by a hairline instead;
 /// opaque chrome keeps the raised card.
@@ -1196,341 +1235,6 @@ pub fn regular(_ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
 	RichText::new(text).font(FontId::new(size, FontFamily::Proportional))
 }
 
-/// Shared context-menu chrome (#1565): one width, one inner margin, one row
-/// height/text treatment everywhere, instead of per-menu constants.
-pub const MENU_WIDTH: f32 = 232.0;
-pub const MENU_INNER_MARGIN: i8 = 6;
-pub const MENU_ROW_HEIGHT: f32 = 32.0;
-pub const MENU_TEXT_SIZE: f32 = 14.0;
-pub const MENU_SUBTEXT_SIZE: f32 = 12.0;
-
-/// Apply the shared menu spacing to a popup `Ui`.
-pub fn menu_ui(ui: &mut egui::Ui) {
-	ui.set_width(MENU_WIDTH);
-	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
-	ui.spacing_mut().item_spacing.y = 2.0;
-}
-
-/// The height bound for a context menu: most of the viewport, floored so
-/// rows stay usable in very short windows.
-pub fn menu_max_height(ctx: &egui::Context) -> f32 {
-	(ctx.content_rect().height() * 0.8).max(120.0)
-}
-
-/// Show `add_contents` inside a height-bounded vertical scroll area so a
-/// tall context menu stays reachable instead of clipping at short viewport
-/// heights (#1565). Scrollbars stay hidden; wheel/touch still scroll.
-///
-/// Keyboard focus is scrolled into view only on the frame it *changes*:
-/// scrolling every frame would fight the user's own wheel scrolling.
-pub fn menu_scroll<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
-	menu_ui(ui);
-	let max_height = menu_max_height(ui.ctx());
-	let layer = ui.layer_id();
-	// The focused widget at the end of the previous pass, keyed by this
-	// scroll area's scope so nested menus track focus independently.
-	let scope = ui.scope_id();
-	let last_focus_key = egui::Id::unique(("menu-scroll-focus", layer, scope));
-	let previously_focused = ui
-		.ctx()
-		.data(|d| d.get_temp::<Option<egui::Id>>(last_focus_key))
-		.flatten();
-	egui::ScrollArea::vertical()
-		.min_scrolled_height(max_height)
-		.max_height(max_height)
-		.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-		.show(ui, |ui| {
-			let out = add_contents(ui);
-			let focused = ui.ctx().memory(|m| m.focused());
-			ui.ctx()
-				.data_mut(|d| d.insert_temp(last_focus_key, focused));
-			if focused != previously_focused
-				&& let Some(id) = focused
-				&& let Some(response) = ui.ctx().read_response(id)
-				&& response.layer_id == layer
-			{
-				response.scroll_to_me(None);
-			}
-			out
-		})
-		.inner
-}
-
-/// Show a context-menu popup body with the shared chrome inside a
-/// height-bounded scroll area. Use instead of `popup.show(|ui| { menu_ui(ui); ... })`.
-pub fn menu_show<R>(
-	popup: egui::Popup<'_>,
-	add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> Option<egui::InnerResponse<R>> {
-	popup.show(|ui| {
-		menu_ui(ui);
-		menu_scroll(ui, add_contents)
-	})
-}
-
-/// The shared popup frame for context menus: chat fill, tight margin, 8px radius.
-pub fn menu_frame(ui: &egui::Ui) -> egui::Frame {
-	menu_frame_for(ui.ctx())
-}
-
-pub fn menu_frame_for(ctx: &egui::Context) -> egui::Frame {
-	let colors = palette_for(ctx);
-	egui::Frame::popup(&ctx.style_of(ctx.theme()))
-		.fill(colors.chat)
-		.inner_margin(MENU_INNER_MARGIN)
-		.corner_radius(8)
-}
-
-/// A regular-weight menu row label at the shared text size.
-pub fn menu_text(ui: &egui::Ui, label: &str, color: egui::Color32) -> egui::RichText {
-	regular(ui, label, MENU_TEXT_SIZE).color(color)
-}
-
-/// A two-line menu label: `title` at regular text size over a muted subtext
-/// (e.g. the active notification level under "Notification Settings").
-pub fn menu_two_line(
-	ui: &egui::Ui,
-	title: &str,
-	subtext: Option<&str>,
-	color: egui::Color32,
-) -> egui::Atom<'static> {
-	menu_two_line_named(ui, title, subtext, color)
-}
-
-/// Like [`menu_two_line`] but keeps the title discoverable for screen readers:
-/// buttons built from the nested container lose their auto-derived name
-/// (egui only reads direct text atoms), so callers attach
-/// [`menu_button_info`] with the same text.
-pub fn menu_two_line_named(
-	ui: &egui::Ui,
-	title: &str,
-	subtext: Option<&str>,
-	color: egui::Color32,
-) -> egui::Atom<'static> {
-	let colors = palette(ui);
-	let mut atoms: Vec<egui::Atom<'static>> =
-		vec![egui::Atom::from(menu_text(ui, title, color)).atom_align(egui::Align2::LEFT_CENTER)];
-	if let Some(sub) = subtext.filter(|s| !s.is_empty()) {
-		atoms.push(
-			egui::Atom::from(regular(ui, sub, MENU_SUBTEXT_SIZE).color(colors.muted))
-				.atom_align(egui::Align2::LEFT_CENTER),
-		);
-	}
-	egui::Atom::container(
-		egui::ContainerAtom::new(egui::Atoms::from(atoms))
-			.direction(egui::Direction::TopDown)
-			.gap(2.0)
-			.align2(egui::Align2::LEFT_TOP),
-	)
-	.atom_grow(true)
-}
-
-/// Renders the nested Discord-style "Apps" submenu (#1565): an outer "Apps"
-/// entry opening one entry per application, each opening its context
-/// commands. No search bar (deferred). `commands` is bounded by the catalog
-/// loader; grouping preserves first-seen order.
-pub fn apps_submenu(
-	ui: &mut egui::Ui,
-	label: &str,
-	commands: &[model::application_commands::Command],
-	enabled: bool,
-	on_pick: &mut dyn FnMut(&model::application_commands::Command),
-) {
-	if commands.is_empty() {
-		return;
-	}
-	// Group by application_id (display names can collide), first-seen order.
-	let mut apps: Vec<(model::Id, &str)> = Vec::new();
-	for c in commands {
-		if !apps.iter().any(|(id, _)| *id == c.application_id) {
-			apps.push((c.application_id, &c.application_name));
-		}
-	}
-	submenu_button(ui, label, None).ui(ui, |ui| {
-		menu_ui(ui);
-		for (app_id, app_name) in &apps {
-			let own: Vec<_> = commands
-				.iter()
-				.filter(|c| c.application_id == *app_id)
-				.collect();
-			submenu_button(ui, app_name, None).ui(ui, |ui| {
-				menu_ui(ui);
-				for cmd in &own {
-					if ui.add_enabled(enabled, menu_btn(ui, &cmd.name)).clicked() {
-						on_pick(cmd);
-						ui.close();
-					}
-				}
-			});
-		}
-	});
-}
-
-/// A menu button that keeps its accessible name even though its label is a
-/// nested container atom (egui derives names only from direct text atoms).
-pub struct NamedMenuButton {
-	button: egui::Button<'static>,
-	name: String,
-}
-
-impl egui::Widget for NamedMenuButton {
-	fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-		let response = self.button.atom_ui(ui).response;
-		let name = self.name;
-		response.widget_info(move || {
-			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name.clone())
-		});
-		response
-	}
-}
-
-/// Accessible name for a raw two-line menu button built with
-/// [`menu_finish`] + [`menu_two_line`]; attach via `response.widget_info`.
-pub fn menu_button_name(title: &str, subtext: Option<&str>) -> String {
-	menu_name(title, subtext)
-}
-
-fn menu_name(title: &str, subtext: Option<&str>) -> String {
-	match subtext.filter(|s| !s.is_empty()) {
-		Some(sub) => format!("{title}, {sub}"),
-		None => title.to_owned(),
-	}
-}
-
-/// A standard menu button: `label` at regular weight, shared row chrome.
-/// Use in place of `egui::Button::new(translate(...))` / `ui.button(...)`
-/// inside context menus so every row matches (#1565).
-pub fn menu_btn(ui: &egui::Ui, label: &str) -> NamedMenuButton {
-	NamedMenuButton {
-		button: menu_finish(
-			ui,
-			egui::Button::new(()).left_text(menu_two_line(ui, label, None, palette(ui).text)),
-		),
-		name: menu_name(label, None),
-	}
-}
-
-/// A two-line menu button: `label` at regular weight with a muted subtext.
-pub fn menu_btn_titled(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> NamedMenuButton {
-	NamedMenuButton {
-		button: menu_finish(
-			ui,
-			egui::Button::new(()).left_text(menu_two_line(ui, label, subtext, palette(ui).text)),
-		),
-		name: menu_name(label, subtext),
-	}
-}
-
-/// A menu button from pre-built rich text (danger rows, pre-colored labels).
-pub fn menu_btn_rich(ui: &egui::Ui, text: egui::RichText) -> egui::Button<'static> {
-	menu_finish(ui, egui::Button::new(text))
-}
-
-/// A submenu trigger that keeps its accessible name (see [`NamedMenuButton`]).
-pub struct NamedSubMenuButton {
-	inner: egui::containers::menu::SubMenuButton<'static>,
-	name: String,
-}
-
-impl NamedSubMenuButton {
-	pub fn config(mut self, config: egui::containers::menu::MenuConfig) -> Self {
-		self.inner = self.inner.config(config);
-		self
-	}
-
-	pub fn ui<R>(
-		self,
-		ui: &mut egui::Ui,
-		content: impl FnOnce(&mut egui::Ui) -> R,
-	) -> (egui::Response, Option<egui::InnerResponse<R>>) {
-		let name = self.name.clone();
-		let (response, inner) = self.inner.ui(ui, |ui| menu_scroll(ui, content));
-		response.widget_info(move || {
-			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name.clone())
-		});
-		(response, inner)
-	}
-}
-
-/// A standard submenu trigger with the shared chrome and a trailing arrow.
-pub fn submenu_button(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> NamedSubMenuButton {
-	let button = menu_finish(
-		ui,
-		egui::Button::new(()).left_text(menu_two_line(ui, label, subtext, palette(ui).text)),
-	)
-	.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
-	NamedSubMenuButton {
-		inner: egui::containers::menu::SubMenuButton::from_button(button)
-			.config(menu_config_filled(palette(ui).chat)),
-		name: menu_name(label, subtext),
-	}
-}
-
-/// A radio menu row for notification-level submenus: regular text with a
-/// trailing radio indicator when `selected`, exposed as a selected button.
-pub fn radio_menu_row(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
-	let colors = palette(ui);
-	let ring = colors.muted;
-	let accent = colors.accent;
-	let button = menu_finish(
-		ui,
-		egui::Button::new(()).left_text(menu_two_line(ui, label, None, colors.text)),
-	)
-	.right_text(egui::Atom::paint(
-		egui::vec2(20.0, 20.0),
-		move |ui, args| {
-			let c = args.rect.center();
-			if selected {
-				// Discord: accent disc with a white center dot.
-				ui.painter().circle_filled(c, 10.0, accent);
-				ui.painter().circle_filled(c, 4.5, egui::Color32::WHITE);
-			} else {
-				ui.painter()
-					.circle_stroke(c, 9.0, egui::Stroke::new(1.5, ring));
-			}
-		},
-	));
-	let response = ui.add(button.selected(selected));
-	let name = label.to_owned();
-	response.widget_info(move || {
-		egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, name.clone())
-	});
-	response
-}
-
-/// The `MenuConfig` matching [`menu_frame`] so submenus size and paint
-/// like their parent (#1565): egui's menu style plus the shared 6px menu
-/// margin and the chat-surface fill (egui's default popup fill is the
-/// raised grey, which reads mismatched next to the white parent menu).
-pub fn menu_config() -> egui::containers::menu::MenuConfig {
-	let mut config = egui::containers::menu::MenuConfig::default();
-	config.style = egui::style::StyleModifier::from(move |style: &mut egui::Style| {
-		egui::containers::menu::menu_style(style);
-		style.spacing.menu_margin = egui::Margin::same(MENU_INNER_MARGIN);
-	});
-	config
-}
-
-/// Like [`menu_config`] but also paints the submenu with `fill` (the parent
-/// menu's chat surface), so nested menus match their parent's background.
-pub fn menu_config_filled(fill: Color32) -> egui::containers::menu::MenuConfig {
-	let mut config = menu_config();
-	config.style = egui::style::StyleModifier::from(move |style: &mut egui::Style| {
-		egui::containers::menu::menu_style(style);
-		style.spacing.menu_margin = egui::Margin::same(MENU_INNER_MARGIN);
-		style.visuals.window_fill = fill;
-	});
-	config
-}
-
-/// Finish a menu button with the shared chrome: frameless, full width,
-/// shared row height and corner radius.
-pub fn menu_finish<'a>(ui: &egui::Ui, button: egui::Button<'a>) -> egui::Button<'a> {
-	button
-		.min_size(egui::vec2(ui.available_width(), MENU_ROW_HEIGHT))
-		.frame_when_inactive(false)
-		.corner_radius(4)
-}
 /// Stroke weight of interface text. egui has no synthetic bold, so each is its own face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weight {
@@ -1651,6 +1355,9 @@ pub fn apply(ctx: &egui::Context) {
 		}
 	});
 	ctx.add_plugin(ClickableCursor);
+	// Tests read what a pass painted; a closing menu's fading copy is not part of the page.
+	#[cfg(not(test))]
+	crate::motion::install(ctx);
 	crate::select::install(ctx);
 	let variant = variant();
 	let metrics = EXTENSION_STYLE.get();
@@ -3983,6 +3690,53 @@ pub fn text_action(ui: &mut egui::Ui, label: &str) -> egui::Response {
 		);
 	}
 	response
+}
+
+/// A checkbox's box and tick, painted in `rect`; `partly` marks a mixed selection.
+pub fn checkbox_mark(ui: &egui::Ui, rect: egui::Rect, on: bool, partly: bool, hot: bool) {
+	let colors = palette(ui);
+	if on || partly {
+		ui.painter().rect_filled(rect, 5, colors.accent);
+	} else {
+		ui.painter().rect_stroke(
+			rect,
+			5,
+			Stroke::new(1.0, if hot { colors.text } else { colors.muted }),
+			egui::StrokeKind::Inside,
+		);
+	}
+	if on {
+		crate::icons::paint(
+			ui.painter(),
+			crate::icons::Icon::Check,
+			rect.shrink(3.0),
+			colors.accent_text,
+		);
+	} else if partly {
+		ui.painter().hline(
+			rect.x_range().shrink(5.0),
+			rect.center().y,
+			Stroke::new(2.0, colors.accent_text),
+		);
+	}
+}
+
+/// A radio button's mark, painted in `rect`.
+pub fn radio_mark(ui: &egui::Ui, rect: egui::Rect, on: bool, hot: bool) {
+	let colors = palette(ui);
+	let radius = rect.width() / 2.0;
+	if on {
+		ui.painter()
+			.circle_filled(rect.center(), radius, colors.accent);
+		ui.painter()
+			.circle_filled(rect.center(), radius * 0.42, colors.accent_text);
+	} else {
+		ui.painter().circle_stroke(
+			rect.center(),
+			radius - 0.5,
+			Stroke::new(1.0, if hot { colors.text } else { colors.muted }),
+		);
+	}
 }
 
 /// One choice in an exclusive group: the whole row toggles, with a radio marker at the left

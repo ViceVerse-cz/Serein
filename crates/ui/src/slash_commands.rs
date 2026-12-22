@@ -2194,46 +2194,60 @@ fn argument(
 					.char_limit(22)
 					.desired_width((ui.available_width() - 25.0).max(24.0)),
 			);
-			ui.menu_button("▾", |ui| {
-				egui::ScrollArea::vertical()
-					.max_height(180.0)
-					.show(ui, |ui| {
-						if matches!(option.kind, 6 | 9) {
-							for user in mentions::known_users(state, channel) {
-								if ui.button(format!("@{}", user.name)).clicked() {
-									*value = user.id.to_string();
-									ui.close();
-								}
-							}
+			let choose = icons::button(
+				ui,
+				icons::Icon::ChevronDown,
+				22.0,
+				&crate::i18n::translate("slash-commands-argument-id-or-choose"),
+			);
+			crate::menu::dropdown_end(&choose, |ui| {
+				if matches!(option.kind, 6 | 9) {
+					for user in mentions::known_users(state, channel) {
+						if ui
+							.push_id(user.id, |ui| {
+								crate::menu::Item::new(format!("@{}", user.name)).pick(ui)
+							})
+							.inner
+						{
+							*value = user.id.to_string();
 						}
-						if matches!(option.kind, 8 | 9) {
-							for role in mentions::known_roles(state, channel) {
-								if ui.button(format!("@{}", role.name)).clicked() {
-									*value = role.id.to_string();
-									ui.close();
-								}
-							}
+					}
+				}
+				if matches!(option.kind, 8 | 9) {
+					for role in mentions::known_roles(state, channel) {
+						if ui
+							.push_id(role.id, |ui| {
+								crate::menu::Item::new(format!("@{}", role.name)).pick(ui)
+							})
+							.inner
+						{
+							*value = role.id.to_string();
 						}
-						if option.kind == 7 {
-							let guild = state.channel(channel).and_then(|channel| channel.guild);
-							for target in state
-								.channels
-								.iter()
-								.filter(|target| {
-									target.guild == guild
-										&& state.can_view(target.id)
-										&& (option.channel_types.is_empty()
-											|| option.channel_types.contains(&target.kind))
-								})
-								.take(256)
-							{
-								if ui.button(format!("#{}", target.name)).clicked() {
-									*value = target.id.to_string();
-									ui.close();
-								}
-							}
+					}
+				}
+				if option.kind == 7 {
+					let guild = state.channel(channel).and_then(|channel| channel.guild);
+					for target in state
+						.channels
+						.iter()
+						.filter(|target| {
+							target.guild == guild
+								&& state.can_view(target.id)
+								&& (option.channel_types.is_empty()
+									|| option.channel_types.contains(&target.kind))
+						})
+						.take(256)
+					{
+						if ui
+							.push_id(target.id, |ui| {
+								crate::menu::Item::new(format!("#{}", target.name)).pick(ui)
+							})
+							.inner
+						{
+							*value = target.id.to_string();
 						}
-					});
+					}
+				}
 			});
 			response
 		})

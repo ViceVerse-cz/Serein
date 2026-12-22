@@ -1,5 +1,9 @@
 //! Session-scoped account menu; the host owns presence publication.
-use crate::{MessagingUi, design, dialog, icons, profiles};
+use crate::{
+	MessagingUi, design, dialog, icons,
+	menu::{self, Item},
+	profiles,
+};
 use client_core::{Command, State};
 use egui::{RichText, vec2};
 use model::PresenceStatus;
@@ -660,7 +664,8 @@ impl MessagingUi {
 			.scope(|ui| {
 				let width = ui.available_width();
 				ui.spacing_mut().button_padding = vec2(34.0, 10.0);
-				egui::containers::menu::MenuButton::from_button(
+				menu::button(
+					ui.ctx(),
 					egui::Button::new(())
 						.left_text(label)
 						.frame_when_inactive(false)
@@ -912,7 +917,8 @@ impl MessagingUi {
 			.scope(|ui| {
 				let width = ui.available_width();
 				ui.spacing_mut().button_padding = vec2(14.0, 10.0);
-				egui::containers::menu::MenuButton::from_button(
+				menu::button(
+					ui.ctx(),
 					egui::Button::new(())
 						.left_text(label)
 						.frame_when_inactive(false)
@@ -920,22 +926,10 @@ impl MessagingUi {
 						.min_size(vec2(width, 44.0)),
 				)
 				.ui(ui, |ui| {
-					ui.set_width(220.0_f32.min(ui.ctx().content_rect().width() - 48.0));
+					menu::setup(ui);
 					for choice in ClearAfter::ALL {
-						let picked = choice == chosen;
-						let response = ui.add_sized(
-							[ui.available_width(), 36.0],
-							egui::Button::new(())
-								.left_text(
-									design::medium(ui, choice.label(), 14.0)
-										.color(colors.text_strong),
-								)
-								.frame_when_inactive(picked)
-								.corner_radius(6),
-						);
-						if response.clicked() {
+						if Item::new(choice.label()).chosen(choice == chosen).pick(ui) {
 							self.account_menu.clear_after = choice;
-							ui.close();
 						}
 					}
 				})

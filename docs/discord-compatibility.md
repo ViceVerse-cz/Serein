@@ -1413,6 +1413,16 @@ Stop, call teardown, changed generation, lost video permission or stream-server 
 Owner-operated validation is still required: allow screen-recording permission, join a private call, choose a window, verify viewing in the official client, then test Stop, source closure, permission loss, viewer changes/rekey and both quality presets. No live account/capture was used for agent tests. Native Windows execution and live Discord video interoperability are not established by macOS builds or synthetic tests.
 
 
+Channel settings (checked December 22, 2026) read and write the documented
+[Modify Channel](https://docs.discord.com/developers/resources/channel#modify-channel) fields:
+`bitrate`, `user_limit` and `video_quality_mode` for voice and stage channels,
+`default_auto_archive_duration` for text and announcement channels. Only fields that changed are
+sent, after a fresh read confirms nobody else changed them. The bitrate ceiling follows the server's
+known boost level; Discord remains the authority and may reject a value. `rtc_region` is not editable.
+Sync Now writes the category's overwrites as the channel's own list, which is how Discord treats a
+channel as synced. The Invites page filters the server's invite list, so it needs Manage Server.
+These paths are covered by loopback fixtures only and are unverified against a live account.
+
 User context actions (checked September 11, 2026): Close DM uses the documented
 [Delete/Close Channel route](https://docs.discord.com/developers/resources/channel#deleteclose-channel)
 only for a known one-to-one DM. It closes navigation after successful HTTP completion;

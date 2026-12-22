@@ -342,10 +342,8 @@ impl MessagingUi {
 		let label = crate::i18n::translate("direct-messages");
 		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
 		let response = response.on_hover_text(&label);
-		response.context_menu(|ui| {
-			design::menu_scroll(ui, |ui| {
-				self.server_menu.all_read_item(ui, state);
-			});
+		crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+			self.server_menu.all_read_item(ui, state);
 		});
 		if response.clicked() {
 			self.open_home(state, commands);
@@ -431,10 +429,8 @@ impl MessagingUi {
 					egui::WidgetInfo::selected(egui::Role::Button, true, home, label.clone())
 				});
 				design::rail_name(&response, &label);
-				response.context_menu(|ui| {
-					design::menu_scroll(ui, |ui| {
-						self.server_menu.all_read_item(ui, state);
-					});
+				crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+					self.server_menu.all_read_item(ui, state);
 				});
 				if response.clicked() {
 					self.open_home(state, commands);

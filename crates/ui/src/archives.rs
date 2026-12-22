@@ -290,6 +290,93 @@ impl ArchivesUi {
 	}
 }
 
+/// Every active thread and forum post of one server that the reader may open.
+#[derive(Default)]
+pub struct ActiveThreads {
+	guild: Option<model::Id>,
+	filter: String,
+}
+
+impl ActiveThreads {
+	pub fn open(&mut self, guild: model::Id) {
+		self.guild = Some(guild);
+		self.filter.clear();
+	}
+
+	pub fn show(
+		&mut self,
+		ctx: &egui::Context,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+		avatars: &mut crate::avatars::Avatars,
+	) {
+		let Some(guild) = self.guild else {
+			return;
+		};
+		let filter = self.filter.trim().to_lowercase();
+		let threads: Vec<_> = state
+			.guild_active_threads(guild)
+			.into_iter()
+			.filter(|thread| filter.is_empty() || thread.name.to_lowercase().contains(&filter))
+			.collect();
+		let mut target = None;
+		let response = crate::dialog::Dialog::new(
+			"server-active-threads",
+			crate::i18n::translate("server-menu-active-threads"),
+		)
+		.icon(crate::icons::Icon::Thread)
+		.width(520.0)
+		.show_with_toolbar(
+			ctx,
+			|d| {
+				d.content(|ui| {
+					let colors = crate::design::palette(ui);
+					if threads.is_empty() {
+						crate::dialog::hint(
+							ui,
+							if filter.is_empty() {
+								"active-threads-none"
+							} else {
+								"archives-show-no-active-thread-matches-this-search"
+							},
+						);
+					}
+					egui::ScrollArea::vertical()
+						.id_salt(("server-active-threads", guild))
+						.max_height(420.0)
+						.show_rows(ui, CARD_HEIGHT + CARD_GAP, threads.len(), |ui, range| {
+							for thread in &threads[range] {
+								ui.push_id(thread.id, |ui| {
+									if thread_card(ui, state, thread, avatars, &colors).clicked() {
+										target = Some(thread.id);
+									}
+								});
+							}
+						});
+				});
+			},
+			|ui| {
+				let width = ui.available_width();
+				crate::design::search_input(
+					ui,
+					&mut self.filter,
+					"archives-show-search-for-thread-name",
+					width,
+				);
+			},
+		);
+		if let Some(target) = target
+			&& let Some(command) = state.select(target)
+		{
+			commands.push(command);
+			self.guild = None;
+		}
+		if response.close {
+			self.guild = None;
+		}
+	}
+}
+
 const CARD_HEIGHT: f32 = 64.0;
 const CARD_GAP: f32 = 8.0;
 

@@ -1,7 +1,7 @@
 //! Documented channel administration routes and isolated unofficial user settings writes.
 use crate::{DiscordApi, Failure};
 use client_core::channel_actions::{
-	Action, Edit, ForumEdit, Mute, Outcome, PostDetails, REQUIRE_TAG,
+	Action, Edit, ForumEdit, HIDE_AFTER, Mute, Outcome, PostDetails, REQUIRE_TAG, VoiceEdit,
 };
 use model::{Id, permissions};
 use serde_json::{Value, json};
@@ -397,6 +397,24 @@ fn edit_from_value(value: &Value) -> Result<Edit, Failure> {
 		} else {
 			None
 		},
+		voice: if matches!(value["type"].as_u64(), Some(2 | 13)) {
+			Some(Box::new(voice_from_value(value)?))
+		} else {
+			None
+		},
+		hide_after: if matches!(value["type"].as_u64(), Some(0 | 5)) {
+			// An absent duration means Discord's own default of a day; one this client does
+			// not know stays unedited.
+			value
+				.get("default_auto_archive_duration")
+				.filter(|minutes| !minutes.is_null())
+				.map_or(Some(1440), Value::as_u64)
+				.and_then(|minutes| u16::try_from(minutes).ok())
+				.filter(|minutes| HIDE_AFTER.contains(&u32::from(*minutes)))
+				.unwrap_or(0)
+		} else {
+			0
+		},
 		overwrites: overwrites_from_value(value)?.ok_or(Failure::Protocol)?,
 		name: value["name"].as_str().ok_or(Failure::Protocol)?.to_owned(),
 		topic: match value.get("topic") {
@@ -418,6 +436,21 @@ fn edit_from_value(value: &Value) -> Result<Edit, Failure> {
 		return Err(Failure::Protocol);
 	}
 	Ok(edit)
+}
+/// Documented voice channel fields: `bitrate`, `user_limit` and `video_quality_mode`.
+fn voice_from_value(value: &Value) -> Result<VoiceEdit, Failure> {
+	let number = |field: &str, default: u32| match value.get(field) {
+		None | Some(Value::Null) => Ok(default),
+		Some(number) => number
+			.as_u64()
+			.and_then(|number| u32::try_from(number).ok())
+			.ok_or(Failure::Protocol),
+	};
+	Ok(VoiceEdit {
+		bitrate: number("bitrate", 64_000)?,
+		user_limit: number("user_limit", 0)?,
+		full_video: number("video_quality_mode", 1)? == 2,
+	})
 }
 fn duplicate_body(value: &Value, name: &str) -> Result<Value, Failure> {
 	// Copy all documented create-channel settings, including every member/role overwrite.
@@ -623,7 +656,18 @@ impl DiscordApi {
 				// An edit without forum settings (an extension's, say) leaves them untouched.
 				let forum_changed =
 					before.forum.is_some() && after.forum.is_some() && before.forum != after.forum;
-				if forum_changed && !forum {
+				let voice = before
+					.voice
+					.as_deref()
+					.zip(after.voice.as_deref())
+					.filter(|(b, a)| b != a);
+				let hide_after = before.hide_after != 0
+					&& after.hide_after != 0
+					&& before.hide_after != after.hide_after;
+				if forum_changed && !forum
+					|| voice.is_some() && current.voice.is_none()
+					|| hide_after && current.hide_after == 0
+				{
 					return Err(Failure::Protocol);
 				}
 				if (before.overwrites != after.overwrites
@@ -633,6 +677,8 @@ impl DiscordApi {
 					|| (before.slowmode != after.slowmode && current.slowmode != before.slowmode)
 					|| (before.nsfw != after.nsfw && current.nsfw != before.nsfw)
 					|| (forum_changed && current.forum != before.forum)
+					|| (voice.is_some() && current.voice != before.voice)
+					|| (hide_after && current.hide_after != before.hide_after)
 				{
 					return Err(Failure::ProtocolAt(
 						"Channel settings changed; reopen the editor before saving",
@@ -659,6 +705,20 @@ impl DiscordApi {
 					&& forum_changed
 				{
 					forum_body(&mut body, before, after);
+				}
+				if let Some((before, after)) = voice {
+					if before.bitrate != after.bitrate {
+						body["bitrate"] = after.bitrate.into();
+					}
+					if before.user_limit != after.user_limit {
+						body["user_limit"] = after.user_limit.into();
+					}
+					if before.full_video != after.full_video {
+						body["video_quality_mode"] = if after.full_video { 2 } else { 1 }.into();
+					}
+				}
+				if hide_after {
+					body["default_auto_archive_duration"] = after.hide_after.into();
 				}
 				if body.as_object().is_some_and(|o| o.is_empty()) {
 					return channel_result(&bytes, guild, Some(channel));
@@ -1262,7 +1322,7 @@ mod tests {
 				slowmode: 30,
 				nsfw: true,
 				overwrites: edit_from_value(&source()).unwrap().overwrites,
-				forum: None,
+				..Edit::default()
 			},
 			after: Edit {
 				name: "rename".into(),
@@ -1270,7 +1330,7 @@ mod tests {
 				slowmode: 30,
 				nsfw: true,
 				overwrites: edit_from_value(&source()).unwrap().overwrites,
-				forum: None,
+				..Edit::default()
 			},
 		};
 		let (result, ()) = tokio::join!(api.channel_action(Id(2), Id(3), &edit), server);
@@ -1409,6 +1469,72 @@ mod tests {
 		}
 		assert!(duplicate_body(&json!({"type":0}), "copy").is_err());
 		assert!(channel_result(&serde_json::to_vec(&json!({"id":"3","guild_id":"2","type":0,"name":"private","permission_overwrites":[{"id":"2","type":0,"allow":"oops","deny":"0"}]})).unwrap(),Id(2),Some(Id(3))).is_err());
+	}
+
+	#[tokio::test]
+	async fn voice_and_inactivity_settings_send_only_what_changed() {
+		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let mut api = DiscordApi::new(Arc::new(
+			SessionSecret::from_owner_input("SYNTHETIC_CHANNEL_TOKEN".into()).unwrap(),
+		))
+		.unwrap();
+		api.base = format!("http://{}", listener.local_addr().unwrap());
+		let mut voice = source();
+		voice["type"] = 2.into();
+		voice["bitrate"] = 64_000.into();
+		voice["user_limit"] = 5.into();
+		voice["video_quality_mode"] = 1.into();
+		let before = edit_from_value(&voice).unwrap();
+		assert_eq!(before.hide_after, 0);
+		let mut after = before.clone();
+		let settings = after.voice.as_mut().unwrap();
+		settings.bitrate = 96_000;
+		settings.full_video = true;
+		let mut text = source();
+		text["default_auto_archive_duration"] = 60.into();
+		let text_before = edit_from_value(&text).unwrap();
+		assert_eq!(text_before.voice, None);
+		let mut text_after = text_before.clone();
+		text_after.hide_after = 10080;
+		for (channel, before, after, expected) in [
+			(
+				voice.clone(),
+				before.clone(),
+				after.clone(),
+				json!({"bitrate":96_000,"video_quality_mode":2}),
+			),
+			(
+				text,
+				text_before,
+				text_after,
+				json!({"default_auto_archive_duration":10080}),
+			),
+		] {
+			let edit = Action::Edit { before, after };
+			let server = async {
+				reply(&listener, "GET /channels/3 HTTP/1.1", 200, channel.clone()).await;
+				let body = reply(
+					&listener,
+					"PATCH /channels/3 HTTP/1.1",
+					200,
+					channel.clone(),
+				)
+				.await;
+				assert_eq!(body, expected);
+			};
+			let (result, ()) = tokio::join!(api.channel_action(Id(2), Id(3), &edit), server);
+			assert!(result.is_ok());
+		}
+		// Someone else changed the bitrate meanwhile: nothing is written over it.
+		voice["bitrate"] = 32_000.into();
+		let edit = Action::Edit { before, after };
+		let server = reply(&listener, "GET /channels/3 HTTP/1.1", 200, voice);
+		let (result, _) = tokio::join!(api.channel_action(Id(2), Id(3), &edit), server);
+		assert!(matches!(result, Err(Failure::ProtocolAt(_))));
+		// A duration this client does not offer stays out of the editor instead of failing it.
+		let mut unknown = source();
+		unknown["default_auto_archive_duration"] = 30.into();
+		assert_eq!(edit_from_value(&unknown).unwrap().hide_after, 0);
 	}
 
 	#[tokio::test]

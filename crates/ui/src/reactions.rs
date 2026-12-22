@@ -229,30 +229,19 @@ pub fn show(
 			if copy_markup {
 				// The tweak turns right-click into a menu that keeps the reactor list one
 				// choice away.
-				egui::Popup::context_menu(&response).show(|ui| {
-					crate::design::menu_scroll(ui, |ui| {
-						if ui
-							.add(crate::design::menu_btn(
-								ui,
-								&crate::i18n::translate("timeline-message-actions-view-reactions"),
-							))
-							.clicked()
-						{
-							action = Some(Action::Inspect(reaction.emoji.clone(), true));
-							ui.close();
-						}
-						if let Some(markup) = crate::emoji::reaction_markup(&reaction.emoji)
-							&& ui
-								.add(crate::design::menu_btn(
-									ui,
-									&crate::i18n::translate("emoji-copy-markup"),
-								))
-								.clicked()
-						{
-							ui.ctx().copy_text(markup);
-							ui.close();
-						}
-					});
+				crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+					use crate::{icons::Icon, menu::Item};
+					if Item::key("timeline-message-actions-view-reactions")
+						.icon(Icon::Smile)
+						.pick(ui)
+					{
+						action = Some(Action::Inspect(reaction.emoji.clone(), true));
+					}
+					if let Some(markup) = crate::emoji::reaction_markup(&reaction.emoji)
+						&& Item::key("emoji-copy-markup").icon(Icon::Copy).pick(ui)
+					{
+						ui.ctx().copy_text(markup);
+					}
 				});
 			} else if secondary_clicked {
 				action = Some(Action::Inspect(reaction.emoji.clone(), true));
@@ -316,22 +305,50 @@ pub fn add_button(
 }
 
 /// Hover-bar reactions before the reader has used any emoji this session.
-pub const QUICK_DEFAULTS: [&str; 3] = ["👍", "❤️", "😂"];
+pub const QUICK_DEFAULTS: [&str; QUICK] = ["👍", "❤️", "😂", "👀"];
+/// Quick reactions in a message's menu; the hover bar shows the first [`HOVER_QUICK`].
+pub const QUICK: usize = 4;
+pub const HOVER_QUICK: usize = 3;
 
 /// One quick reaction in the message hover bar, sized like its icon buttons.
 pub fn quick_button(ui: &mut egui::Ui, emoji: &str, reacted: bool) -> egui::Response {
+	quick_reaction(ui, emoji, reacted, egui::Vec2::splat(28.0), None)
+}
+
+/// One quick reaction in a message's menu, on its own rounded tile.
+pub fn quick_tile(
+	ui: &mut egui::Ui,
+	emoji: &str,
+	reacted: bool,
+	size: egui::Vec2,
+) -> egui::Response {
+	let rest = crate::menu::highlight(ui);
+	quick_reaction(ui, emoji, reacted, size, Some(rest))
+}
+
+fn quick_reaction(
+	ui: &mut egui::Ui,
+	emoji: &str,
+	reacted: bool,
+	size: egui::Vec2,
+	rest: Option<egui::Color32>,
+) -> egui::Response {
 	let colors = crate::design::palette(ui);
-	let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(28.0), egui::Sense::click());
-	if reacted || response.hovered() || response.has_focus() {
-		ui.painter().rect_filled(
-			rect,
-			6,
-			if reacted {
-				colors.selected
-			} else {
-				colors.hover
-			},
-		);
+	let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+	let hot = response.hovered() || response.has_focus();
+	let fill = if reacted {
+		Some(colors.selected)
+	} else if hot {
+		Some(match rest {
+			Some(rest) => crate::design::mix(rest, colors.text_strong, 0.1),
+			None => colors.hover,
+		})
+	} else {
+		rest
+	};
+	if let Some(fill) = fill {
+		ui.painter()
+			.rect_filled(rect, if rest.is_some() { 8 } else { 6 }, fill);
 	}
 	let base = if response.hovered() && ui.is_enabled() {
 		24.0

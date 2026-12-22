@@ -1,5 +1,6 @@
 use crate::channel_marks::{self, Emphasis};
 use crate::design::LazyHover;
+use crate::menu::{self, Item};
 use crate::{MessagingUi, design};
 use client_core::{
 	Command, State,
@@ -318,200 +319,146 @@ impl MessagingUi {
 		crate::user_menu::popup(response, egui::Popup::default_response_id(response))
 			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 			.show(|ui| {
-				ui.set_width(220.0);
-				let id = entry.participant.user.0;
-				if let Some(call) = state
-					.voice
-					.active
-					.as_ref()
-					.filter(|call| call.channel == entry.channel && call.guild.is_none())
-					&& state.user.as_ref().is_some_and(|own| own.id.0 != id)
-					&& !call.participants.iter().any(|p| p.user.0 == id)
-				{
-					let stop = state
-						.voice
-						.ringing(call.channel)
-						.contains(&entry.participant.user);
-					let enabled = state
-						.ring_recipient(call.channel, call.request, entry.participant.user, stop)
-						.is_some();
-					if ui
-						.add_enabled(
-							enabled,
-							egui::Button::new(crate::i18n::translate(if stop {
-								"voice-recipient-stop-ringing"
-							} else {
-								"voice-recipient-ring"
-							})),
-						)
-						.clicked()
-					{
-						self.ring_request =
-							Some((call.channel, call.request, entry.participant.user, stop));
-						ui.close();
-					}
-					ui.separator();
-				}
-				if state.user.as_ref().is_some_and(|own| own.id.0 != id)
-					&& !inactive_recipient(state, entry.channel, entry.participant.user)
-				{
-					let muted = self.voice_user_locally_muted(entry.participant.user);
-					if ui
-						.button(crate::i18n::translate_if_key(
-							&(if muted {
-								crate::i18n::translate("voice-voice-participant-menu-unmute")
-							} else {
-								crate::i18n::translate("voice-voice-participant-menu-mute")
-							}),
-						))
-						.on_hover_text(crate::i18n::translate(
-							"voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is",
-						))
-						.clicked()
-					{
-						self.set_voice_user_locally_muted(entry.participant.user, !muted);
-					}
-					let mut volume = self
-						.voice_user_volumes
-						.as_deref()
-						.and_then(|values| values.iter().find(|(user, _)| *user == id))
-						.map_or(100, |(_, volume)| *volume);
-					let changed =
-						gain_slider(ui, &mut volume, "voice-voice-participant-menu-user-volume")
-							.changed();
-					let reset = ui
-						.add_enabled(
-							volume != 100,
-							egui::Button::new(crate::i18n::translate(
-								"voice-voice-participant-menu-reset-volume",
-							)),
-						)
-						.clicked();
-					if changed || reset {
-						self.set_voice_user_volume(
-							entry.participant.user,
-							if reset { 100 } else { volume },
-						);
-					}
-					ui.separator();
-				}
-				let (guild, channel, user) = (entry.guild, entry.channel, entry.participant.user);
-				if state.is_stage_channel(channel)
-					&& state.can_manage_stage_speakers(channel)
-					&& state.user.as_ref().is_some_and(|own| own.id != user)
-				{
-					let enabled = !state.voice.stage_pending
-						&& (state.demo
-							|| (state.gateway_connected && state.auth == AuthState::Authenticated));
-					ui.add_enabled_ui(enabled, |ui| {
-						if entry.participant.suppressed {
-							if ui
-								.button(crate::i18n::translate("stage-invite-to-speak"))
-								.clicked()
-							{
-								self.stage_ui.moderation = Some((guild, channel, user, false));
-								ui.close();
-							}
-							if entry.participant.request_to_speak
-								&& ui
-									.button(crate::i18n::translate("stage-dismiss-request"))
-									.clicked()
-							{
-								self.stage_ui.moderation = Some((guild, channel, user, true));
-								ui.close();
-							}
-						} else if entry.participant.stage_invited() {
-							if ui
-								.button(crate::i18n::translate("stage-dismiss-request"))
-								.clicked()
-							{
-								self.stage_ui.moderation = Some((guild, channel, user, true));
-								ui.close();
-							}
-						} else if ui
-							.button(crate::i18n::translate("stage-move-to-audience"))
-							.clicked()
-						{
-							self.stage_ui.moderation = Some((guild, channel, user, true));
-							ui.close();
-						}
-					});
-					ui.separator();
-				}
-				let can_move =
-					state.can_moderate_voice(guild, channel, user, VoiceChange::Move(None));
-				let muted = entry.participant.server_muted;
-				let can_mute =
-					state.can_moderate_voice(guild, channel, user, VoiceChange::Mute(!muted));
-				if can_move || can_mute {
-					let enabled = !state.server_admin.pending
-						&& (state.demo
-							|| (state.gateway_connected && state.auth == AuthState::Authenticated));
-					ui.add_enabled_ui(enabled, |ui| {
-						if can_mute
-							&& ui
-								.button(crate::i18n::translate(if muted {
-									"voice-server-unmute"
-								} else {
-									"voice-server-mute"
-								}))
-								.clicked()
-						{
-							self.voice_moderation =
-								Some((guild, channel, user, VoiceChange::Mute(!muted)));
-							ui.close();
-						}
-						if can_move {
-							ui.menu_button(crate::i18n::translate("voice-move-to"), |ui| {
-								egui::ScrollArea::vertical()
-									.max_height(240.0)
-									.show(ui, |ui| {
-										for target in state.channels.iter().filter(|target| {
-											target.guild == Some(guild)
-												&& target.is_guild_voice()
-												&& target.id != channel
-										}) {
-											let change = VoiceChange::Move(Some(target.id));
-											if state.can_view(target.id)
-												&& state.permission(
-													target.id,
-													model::permissions::CONNECT,
-												) == Some(true)
-												&& ui.button(&target.name).clicked()
-											{
-												self.voice_moderation =
-													Some((guild, channel, user, change));
-												ui.close();
-											}
-										}
-									});
-							});
-							if ui
-								.button(crate::i18n::translate("voice-disconnect-member"))
-								.clicked()
-							{
-								self.voice_moderation =
-									Some((guild, channel, user, VoiceChange::Move(None)));
-								ui.close();
-							}
-						}
-					});
-					ui.separator();
-				}
-				if let Some(user) = resolve_member(state, entry).0 {
-					crate::user_menu::scroll(ui, |ui| {
-						crate::user_menu::contents(
-							ui,
-							state,
-							user,
-							crate::user_menu::Place::Conversation(entry.channel),
-							&mut self.profile,
-							&mut self.user_action,
-							None,
-						);
-					});
-				}
+				menu::scroll(ui, |ui| self.voice_participant_items(ui, state, entry));
 			});
+	}
+
+	fn voice_participant_items(&mut self, ui: &mut egui::Ui, state: &State, entry: &RosterEntry) {
+		let (guild, channel, user) = (entry.guild, entry.channel, entry.participant.user);
+		let own = state.user.as_ref().is_some_and(|own| own.id == user);
+		let connected =
+			state.demo || (state.gateway_connected && state.auth == AuthState::Authenticated);
+		if let Some(call) = state
+			.voice
+			.active
+			.as_ref()
+			.filter(|call| call.channel == channel && call.guild.is_none())
+			&& !own
+			&& !call.participants.iter().any(|p| p.user == user)
+		{
+			let stop = state.voice.ringing(call.channel).contains(&user);
+			if Item::key(if stop {
+				"voice-recipient-stop-ringing"
+			} else {
+				"voice-recipient-ring"
+			})
+			.enabled(
+				state
+					.ring_recipient(call.channel, call.request, user, stop)
+					.is_some(),
+			)
+			.pick(ui)
+			{
+				self.ring_request = Some((call.channel, call.request, user, stop));
+			}
+			menu::separator(ui);
+		}
+		if !own && !inactive_recipient(state, channel, user) {
+			let muted = self.voice_user_locally_muted(user);
+			if ui
+				.add(Item::key("voice-voice-participant-menu-mute").checked(muted))
+				.on_hover_text(crate::i18n::translate(
+					"voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is",
+				))
+				.clicked()
+			{
+				self.set_voice_user_locally_muted(user, !muted);
+			}
+			let mut volume = self
+				.voice_user_volumes
+				.as_deref()
+				.and_then(|values| values.iter().find(|(id, _)| *id == user.0))
+				.map_or(100, |(_, volume)| *volume);
+			let before = volume;
+			egui::Frame::new()
+				.inner_margin(egui::Margin::symmetric(10, 6))
+				.show(ui, |ui| {
+					gain_slider(ui, &mut volume, "voice-voice-participant-menu-user-volume");
+				});
+			if before != 100
+				&& ui
+					.add(Item::key("voice-voice-participant-menu-reset-volume"))
+					.clicked()
+			{
+				volume = 100;
+			}
+			if volume != before {
+				self.set_voice_user_volume(user, volume);
+			}
+			menu::separator(ui);
+		}
+		if state.is_stage_channel(channel) && state.can_manage_stage_speakers(channel) && !own {
+			let enabled = !state.voice.stage_pending && connected;
+			let participant = &entry.participant;
+			let rows: &[(&str, bool)] = if participant.suppressed && participant.request_to_speak {
+				&[
+					("stage-invite-to-speak", false),
+					("stage-dismiss-request", true),
+				]
+			} else if participant.suppressed {
+				&[("stage-invite-to-speak", false)]
+			} else if participant.stage_invited() {
+				&[("stage-dismiss-request", true)]
+			} else {
+				&[("stage-move-to-audience", true)]
+			};
+			for (label, suppress) in rows {
+				if Item::key(label).enabled(enabled).pick(ui) {
+					self.stage_ui.moderation = Some((guild, channel, user, *suppress));
+				}
+			}
+			menu::separator(ui);
+		}
+		let muted = entry.participant.server_muted;
+		let enabled = !state.server_admin.pending && connected;
+		if state.can_moderate_voice(guild, channel, user, VoiceChange::Mute(!muted))
+			&& Item::key("voice-server-mute")
+				.checked(muted)
+				.danger()
+				.enabled(enabled)
+				.pick(ui)
+		{
+			self.voice_moderation = Some((guild, channel, user, VoiceChange::Mute(!muted)));
+		}
+		if state.can_moderate_voice(guild, channel, user, VoiceChange::Move(None)) {
+			Item::key("voice-move-to")
+				.enabled(enabled)
+				.submenu(ui, |ui| {
+					for target in state.channels.iter().filter(|target| {
+						target.guild == Some(guild)
+							&& target.is_guild_voice()
+							&& target.id != channel
+							&& state.can_view(target.id)
+							&& state.permission(target.id, model::permissions::CONNECT)
+								== Some(true)
+					}) {
+						let row = Item::new(&target.name).icon(crate::icons::Icon::Speaker);
+						if ui.push_id(target.id, |ui| row.pick(ui)).inner {
+							self.voice_moderation =
+								Some((guild, channel, user, VoiceChange::Move(Some(target.id))));
+						}
+					}
+				});
+			if Item::key("voice-disconnect-member")
+				.danger()
+				.enabled(enabled)
+				.pick(ui)
+			{
+				self.voice_moderation = Some((guild, channel, user, VoiceChange::Move(None)));
+			}
+		}
+		menu::separator(ui);
+		if let Some(member) = resolve_member(state, entry).0 {
+			crate::user_menu::contents_inner(
+				ui,
+				state,
+				member,
+				crate::user_menu::Place::Conversation(channel),
+				&mut self.profile,
+				&mut self.user_action,
+				None,
+			);
+		}
 	}
 
 	pub(super) fn is_speaking(
@@ -2511,87 +2458,29 @@ impl MessagingUi {
 									STAGE_TEXT,
 									"friends-more",
 								);
-								egui::Popup::menu(&more)
-									.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-									.show(|ui| {
-										if ui
-											.push_id("stage-deafen", |ui| {
-												ui.add_enabled(
-													voice_toggles,
-													egui::Button::new(crate::i18n::translate(
-														deaf_key,
-													)),
-												)
-												.clicked()
-											})
-											.inner
+								menu::dropdown_end(&more, |ui| {
+									if Item::key("voice-mute-toggle-deafen")
+										.checked(deafened)
+										.enabled(voice_toggles)
+										.pick(ui)
+									{
+										deafen_clicked = true;
+									}
+									if invited {
+										if Item::new(&accept_label)
+											.enabled(stage_actions_enabled)
+											.pick(ui)
 										{
-											deafen_clicked = true;
-											ui.close();
+											accept_invite = true;
 										}
-										if invited {
-											if ui
-												.push_id(
-													("stage-accept", channel, invite_gen),
-													|ui| {
-														ui.add_enabled(
-															stage_actions_enabled,
-															egui::Button::new(&accept_label),
-														)
-														.clicked()
-													},
-												)
-												.inner
-											{
-												accept_invite = true;
-												ui.close();
-											}
-											if ui
-												.push_id(
-													("stage-decline", channel, invite_gen),
-													|ui| {
-														ui.add_enabled(
-															stage_actions_enabled,
-															egui::Button::new(&decline_label),
-														)
-														.clicked()
-													},
-												)
-												.inner
-											{
-												decline_invite = true;
-												ui.close();
-											}
-										} else {
-											if ui
-												.push_id(hand_key, |ui| {
-													ui.add_enabled(
-														can_raise,
-														egui::Button::new(&hand_label),
-													)
-													.clicked()
-												})
-												.inner
-											{
-												toggle_hand = true;
-												ui.close();
-											}
-											if can_speak_self
-												&& ui
-													.push_id("stage-speak", |ui| {
-														ui.add_enabled(
-															can_speak_self,
-															egui::Button::new(&speak_label),
-														)
-														.clicked()
-													})
-													.inner
-											{
-												speak_self = true;
-												ui.close();
-											}
+										if Item::new(&decline_label)
+											.enabled(stage_actions_enabled)
+											.pick(ui)
+										{
+											decline_invite = true;
 										}
-									});
+									}
+								});
 							}
 							AudienceBarMode::LeaveOnly => {}
 						});
@@ -2965,24 +2854,21 @@ impl MessagingUi {
 						self.watch_request = Some(WatchRequest::Stop(*streamer));
 					}
 				}
-				egui::Popup::context_menu(&response)
-					.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-					.show(|ui| {
-						crate::design::menu_scroll(ui, |ui| {
-							self.stream_audio_controls(ui);
-							ui.separator();
-							if ui
-								.add(design::menu_btn(
-									ui,
-									&crate::i18n::translate("voice-stop-watching"),
-								))
-								.clicked()
-							{
-								self.watch_request = Some(WatchRequest::Stop(*streamer));
-								ui.close();
-							}
-						});
-					});
+				menu::show(
+					egui::Popup::context_menu(&response)
+						.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+					|ui| {
+						menu::flush(ui);
+						self.stream_audio_controls(ui);
+						menu::separator(ui);
+						if Item::key("voice-stop-watching")
+							.icon(crate::icons::Icon::Close)
+							.pick(ui)
+						{
+							self.watch_request = Some(WatchRequest::Stop(*streamer));
+						}
+					},
+				);
 				"voice-screen-share-you-are-watching"
 			}
 			Tile::Stream(streamer) => {
@@ -5390,22 +5276,15 @@ impl MessagingUi {
 					"voice-more-options",
 					"voice-more-call-options",
 				);
-				egui::Popup::menu(&more)
-					.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-					.show(|ui| {
-						let label = crate::i18n::translate_if_key(if deafened {
-							"voice-mute-toggle-undeafen"
-						} else {
-							"voice-mute-toggle-deafen"
-						});
-						if ui
-							.add_enabled(voice_toggles, egui::Button::new(label))
-							.clicked()
-						{
-							deafen_clicked = true;
-							ui.close();
-						}
-					});
+				menu::dropdown_end(&more, |ui| {
+					if Item::key("voice-mute-toggle-deafen")
+						.checked(deafened)
+						.enabled(voice_toggles)
+						.pick(ui)
+					{
+						deafen_clicked = true;
+					}
+				});
 			});
 		}
 		// While a watched share is enlarged, the red action stops watching, as in Discord.

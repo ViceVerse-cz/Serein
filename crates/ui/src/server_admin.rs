@@ -222,7 +222,6 @@ impl Admin {
 		avatars: &mut Avatars,
 		profile: &mut crate::profiles::ProfileSession,
 	) {
-		let colors = design::palette(ui);
 		if state.can_create_guild_emoji(guild) {
 			design::hint(
 				ui,
@@ -431,11 +430,14 @@ impl Admin {
 											"server-admin-emojis-emoji-actions",
 										),
 									);
-									egui::Popup::menu(&button).show(|ui| {
+									crate::menu::dropdown_end(&button, |ui| {
 										if ui
-											.button(crate::i18n::translate(
-												"server-admin-emojis-rename",
-											))
+											.add(
+												crate::menu::Item::key(
+													"server-admin-emojis-rename",
+												)
+												.icon(icons::Icon::Pencil),
+											)
 											.clicked()
 										{
 											self.dialog = Some(Dialog::Rename {
@@ -445,11 +447,12 @@ impl Admin {
 											ui.close();
 										}
 										if ui
-											.button(
-												RichText::new(crate::i18n::translate(
+											.add(
+												crate::menu::Item::key(
 													"server-admin-emojis-delete-emoji",
-												))
-												.color(colors.danger),
+												)
+												.icon(icons::Icon::Trash)
+												.danger(),
 											)
 											.clicked()
 										{

@@ -704,23 +704,17 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 	})
 }
 
-pub(crate) fn copy_link(ui: &mut egui::Ui, url: &str) {
-	crate::design::menu_scroll(ui, |ui| {
-		copy_link_inner(ui, url);
-	});
+/// The right-click menu of a link.
+pub(crate) fn link_menu(response: &egui::Response, url: &str) {
+	crate::menu::show(egui::Popup::context_menu(response), |ui| copy_link(ui, url));
 }
 
-fn copy_link_inner(ui: &mut egui::Ui, url: &str) {
-	crate::design::menu_ui(ui);
-	if ui
-		.add(crate::design::menu_btn(
-			ui,
-			&crate::i18n::translate("attachments-media-menu-copy-link"),
-		))
-		.clicked()
+fn copy_link(ui: &mut egui::Ui, url: &str) {
+	if crate::menu::Item::key("attachments-media-menu-copy-link")
+		.icon(crate::icons::Icon::Link)
+		.pick(ui)
 	{
 		ui.ctx().copy_text(url.to_owned());
-		ui.close();
 	}
 }
 
@@ -2358,7 +2352,7 @@ impl Formatted {
 									Some((&mut *render.surface, url)),
 								)
 								.on_hover_text(url);
-							response.context_menu(|ui| copy_link(ui, url));
+							link_menu(&response, url);
 							response
 						} else {
 							Self::show_emoji(
@@ -2922,7 +2916,7 @@ impl Formatted {
 				Action::Link(link) => {
 					let url = &self.links[*link];
 					let hit = hit.on_hover_text(url);
-					hit.context_menu(|ui| copy_link(ui, url));
+					link_menu(&hit, url);
 					if hit.clicked() {
 						*render.opening = Some(url.clone());
 					}
@@ -3412,17 +3406,14 @@ impl Formatted {
 		}
 		let emoji = ui.data(|data| data.get_temp::<Option<String>>(menu).flatten());
 		if url.is_some() || emoji.is_some() {
-			egui::Popup::context_menu(&response).id(menu).show(|ui| {
+			crate::menu::show(egui::Popup::context_menu(&response).id(menu), |ui| {
 				if let Some(url) = url {
 					copy_link(ui, url);
 				}
 				if let Some(text) = emoji
-					&& ui
-						.button(crate::i18n::translate("markdown-show-emoji-copy-emoji"))
-						.clicked()
+					&& crate::menu::Item::key("markdown-show-emoji-copy-emoji").pick(ui)
 				{
 					ui.ctx().copy_text(text);
-					ui.close();
 				}
 			});
 		}

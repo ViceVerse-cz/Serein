@@ -65,7 +65,7 @@ fn link(
 	if let Some(target) = target {
 		response
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), label));
-		response.context_menu(|ui| crate::markdown::copy_link(ui, &target));
+		crate::markdown::link_menu(&response, &target);
 		if response
 			.on_hover_text(crate::i18n::translate("embeds-link-open-link"))
 			.clicked()
@@ -1496,8 +1496,7 @@ pub fn show(
 												url,
 											)
 										});
-										response
-											.context_menu(|ui| crate::markdown::copy_link(ui, url));
+										crate::markdown::link_menu(&response, url);
 										if response
 											.on_hover_text(url)
 											.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -2897,7 +2896,7 @@ fn author_name(
 				egui::Stroke::new(1.0, color),
 			);
 		}
-		response.context_menu(|ui| crate::markdown::copy_link(ui, &url));
+		crate::markdown::link_menu(&response, &url);
 		if response
 			.on_hover_cursor(egui::CursorIcon::PointingHand)
 			.clicked()

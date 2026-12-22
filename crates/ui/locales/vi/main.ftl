@@ -490,7 +490,6 @@ channel-menu-context-edit-category = Chỉnh sửa danh mục
 # Context: context
 channel-menu-context-edit-channel = Chỉnh sửa kênh
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Mục yêu thích được lưu trên thiết bị này.
 # Context: context
 channel-menu-context-invite-to-channel = Mời vào kênh
 # Context: context
@@ -606,7 +605,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Cho phép biểu tư�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Cho phép thành viên thêm các phản ứng biểu tượng cảm xúc mới.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Cho phép thành viên thay đổi quyền của kênh.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Cho phép thành viên tạo, chỉnh sửa và xóa webhook.
 # Context: add
@@ -614,7 +612,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Cho 
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Cho phép thành viên xóa tin nhắn của người khác.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Cho phép thành viên chỉnh sửa cài đặt kênh và xóa kênh.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Cho phép thành viên mời mọi người vào máy chủ này.
 # Context: add
@@ -644,7 +641,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Cho phép các 
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Cho phép thành viên tải lên các tập tin và phương tiện truyền thông.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Cho phép thành viên xem các kênh này.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Cho phép đề cập thông báo cho mọi người hoặc toàn bộ vai trò.
 # Context: add
@@ -736,17 +732,14 @@ channel-permissions-show-private-channel = Kênh riêng
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Bạn cần Quản lý kênh và Quản lý quyền để thay đổi các cài đặt này.
 # Context: targets
-channel-permissions-targets-add-member = Thêm thành viên
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Thêm vai trò hoặc thành viên
+channel-permissions-targets-add-role-or-member = Thêm vai trò hoặc thành viên
 # Context: targets
 channel-permissions-targets-member = Thành viên
 # Context: targets
-channel-permissions-targets-member-id = ID thành viên
 # Context: targets
-channel-permissions-targets-role = Vai trò
 # Context: targets
-channel-permissions-targets-roles-members = VAI TRÒ/THÀNH VIÊN
+channel-permissions-targets-roles-members = Vai trò/Thành viên
 # Context: targets
 channel-access-title = Ai có thể truy cập kênh này?
 channel-access-category = Ai có thể truy cập danh mục này?
@@ -1531,11 +1524,9 @@ group-menu-menu-leave-group = Rời khỏi nhóm
 # Context: menu
 group-menu-menu-mute-conversation = Tắt tiếng cuộc trò chuyện
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Tắt tiếng thông báo cho đến khi bạn bật tiếng cuộc trò chuyện này.
 # Context: menu
 group-menu-menu-pin-dm = Ghim DM
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Tin nhắn trực tiếp đã ghim sẽ được lưu trên thiết bị này.
 # Context: menu
 group-menu-menu-unmute-conversation = Bật tiếng cuộc trò chuyện
 # Context: menu
@@ -1920,7 +1911,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ chọn · Tab/Nhập chèn ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Sao chép tin nhắn
+message-menu-copy = Sao chép văn bản
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -2122,7 +2113,6 @@ polls-duration-hours = { $hours } giờ
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Thêm vào mục yêu thích
 # Context: context
 post-menu-context-close-post = Đóng bài
 # Context: context
@@ -2142,7 +2132,6 @@ post-menu-context-edit-tags = Chỉnh sửa thẻ
 # Context: context
 post-menu-context-edit-thread = Chỉnh sửa chủ đề
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Mục yêu thích được lưu trên thiết bị này.
 # Context: context
 post-menu-context-follow-post = Theo dõi bài viết
 # Context: context
@@ -2174,7 +2163,6 @@ post-menu-context-pin-post = Ghim bài đăng
 # Context: context
 post-menu-context-pin-thread = Ghim chủ đề
 # Context: context
-post-menu-context-remove-from-favorites = Xóa khỏi mục yêu thích
 # Context: context
 post-menu-context-retry = Thử lại
 # Context: context
@@ -2318,19 +2306,13 @@ profiles-activity-verb-streaming = Truyền phát
 # Context: activity_verb
 profiles-activity-verb-watching = Đang xem
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Thêm biệt danh bạn bè
 # Context: more_menu
-profiles-more-menu-add-note = Thêm ghi chú
 # Context: more_menu
-profiles-more-menu-block = Chặn
 profiles-view-full-profile = Xem hồ sơ đầy đủ
 profiles-copy-username = Sao chép tên người dùng
-profiles-username-unavailable = Mở hồ sơ này để tải tên người dùng
 profiles-ignore = Bỏ qua
 profiles-unignore = Ngừng bỏ qua
-profiles-ignore-hint = Sử dụng cài đặt Bỏ qua của Discord mà không chặn. Họ không được thông báo.
 profiles-report-user-profile = Báo cáo hồ sơ người dùng
-profiles-report-hint = Mở biểu mẫu hỗ trợ của Discord trong trình duyệt của bạn và sao chép ID người dùng cho biểu mẫu đó
 profiles-show-activity = HOẠT ĐỘNG
 profiles-show-connections = KẾT NỐI
 profiles-show-friends-since = BẠN BÈ KỂ TỪ
@@ -2340,21 +2322,16 @@ profiles-show-note-only-you = Chỉ hiển thị với bạn
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Sao chép ID webhook
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Chỉnh sửa biệt danh bạn bè
 # Context: more_menu
 profiles-more-menu-edit-main-profile = Chỉnh sửa hồ sơ chính
 # Context: more_menu
 profiles-more-menu-mute = Tắt thông báo
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Tắt tiếng thông báo của tin nhắn trực tiếp này cho đến khi bạn bật tiếng nó.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Không có tin nhắn trực tiếp mở với người dùng này.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Biệt hiệu riêng có sẵn cho những người bạn đã được xác nhận.
 # Context: more_menu
 profiles-more-menu-remove-friend = Xóa bạn bè
 # Context: more_menu
-profiles-more-menu-unblock = Bỏ chặn
 # Context: more_menu
 profiles-more-menu-unmute = Bật tiếng
 # Context: role_chips
@@ -4137,9 +4114,9 @@ timeline-message-actions-copy-message-id = Sao chép ID tin nhắn
 # Context: message_actions
 timeline-message-actions-copy-message-link = Sao chép liên kết tin nhắn
 # Context: message_actions
-timeline-message-actions-create-thread = Tạo chủ đề…
+timeline-message-actions-create-thread = Tạo chủ đề
 # Context: message_actions
-timeline-message-actions-delete-message = Xóa tin nhắn…
+timeline-message-actions-delete-message = Xóa tin nhắn
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Xóa tất cả nội dung nhúng
 # Context: message_actions
@@ -4341,19 +4318,14 @@ user-menu-contents-mention = đề cập
 # Context: contents
 user-menu-contents-mute-conversation = Tắt tiếng cuộc trò chuyện
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Tắt tiếng thông báo của tin nhắn trực tiếp này cho đến khi bạn bật tiếng nó.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Không có tin nhắn trực tiếp mở với người dùng này.
 # Context: contents
 user-menu-contents-pin-dm = Ghim DM
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Tin nhắn trực tiếp đã ghim sẽ được lưu trên thiết bị này.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Biệt hiệu riêng có sẵn cho những người bạn đã được xác nhận.
 # Context: contents
 user-menu-contents-profile = Hồ sơ
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Xóa cuộc trò chuyện này khỏi danh sách DM của bạn. Tin nhắn được lưu giữ.
 # Context: contents
 user-menu-contents-roles = Vai trò
 # Context: contents
@@ -4542,13 +4514,11 @@ voice-voice-participant-menu-mute = Tắt mic
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Đặt lại âm lượng
 voice-server-mute = Tắt tiếng máy chủ
-voice-server-unmute = Máy chủ bật tiếng
 voice-move-to = Di chuyển đến
 voice-disconnect-member = Ngắt kết nối
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Chỉ im lặng người này trên thiết bị này. Không ai khác bị ảnh hưởng.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Bật tiếng
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Khối lượng người dùng
 # Context: voice_participant
@@ -7009,3 +6979,52 @@ role-permissions-voice-messages = Gửi tin nhắn thoại
 role-permissions-voice-messages-detail = Cho phép thành viên gửi tin nhắn thoại.
 role-permissions-voice-status = Đặt trạng thái kênh thoại
 role-permissions-voice-status-detail = Cho phép thành viên tạo và thay đổi trạng thái của kênh thoại.
+active-threads-none = Máy chủ này không có chủ đề nào đang hoạt động.
+channel-menu-context-move-to = Chuyển đến…
+channel-menu-context-no-category = Không có danh mục
+composer-placeholder-thread = Gửi tin nhắn trong "{ $channel }"
+message-menu-add-reaction = Thêm biểu cảm
+message-menu-speak = Đọc to tin nhắn
+post-bar-follow = Theo dõi
+post-bar-following = Đang theo dõi
+post-bar-react = Bày tỏ cảm xúc với bài đăng
+role-picker-none = Không có vai trò phù hợp.
+role-picker-search = Tìm vai trò
+server-menu-active-threads = Chủ đề đang hoạt động
+server-menu-copy-info = Sao chép thông tin máy chủ
+server-menu-copy-name = Sao chép tên máy chủ
+server-menu-edit-server-profile = Sửa hồ sơ riêng cho máy chủ
+split-close-chat = Đóng
+split-more = Tùy chọn khác
+split-open-full-view = Mở ở chế độ xem đầy đủ
+timeline-voice-intro-start = Đây là khởi đầu của kênh { $channel }.
+timeline-voice-intro-title = Chào mừng đến với { $channel }!
+user-menu-contents-invite-to-server = Mời vào máy chủ
+channel-invites-subtitle = Các liên kết mời mở kênh này.
+channel-menu-overview-bitrate = Tốc độ bit
+channel-menu-overview-bitrate-detail = Vượt quá 64 kbps có thể gây khó khăn cho người có kết nối chậm.
+channel-menu-overview-hide-after-detail = Chủ đề mới sẽ không còn hiện trong danh sách kênh sau khoảng thời gian không hoạt động này.
+channel-menu-overview-user-limit = Giới hạn người dùng
+channel-menu-overview-user-limit-detail = Giới hạn số người có thể tham gia kênh thoại này. Thành viên có quyền Di chuyển thành viên bỏ qua giới hạn và có thể chuyển người khác vào.
+channel-menu-overview-user-limit-none = Không giới hạn
+channel-menu-overview-video-auto = Tự động
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Chất lượng video
+channel-permissions-help = Cần trợ giúp về quyền?
+channel-permissions-manage-channel = Quản lý kênh
+channel-permissions-manage-channel-detail = Cho phép thành viên thay đổi tên, mô tả và cài đặt văn bản của kênh này. Họ cũng có thể xóa kênh.
+channel-permissions-manage-permissions-detail = Cho phép thành viên thay đổi quyền của kênh này.
+channel-permissions-manage-webhooks-detail = Cho phép thành viên tạo, sửa hoặc xóa webhook trong kênh này, vốn có thể đăng tin nhắn từ ứng dụng hoặc trang web khác.
+channel-permissions-not-synced = Quyền chưa đồng bộ với danh mục: { $category }
+channel-permissions-subtitle = Dùng quyền để tùy chỉnh ai được làm gì trong kênh này.
+channel-permissions-subtitle-category = Dùng quyền để tùy chỉnh ai được làm gì trong danh mục này.
+channel-permissions-sync-now = Đồng bộ ngay
+channel-permissions-synced = Quyền đã đồng bộ với danh mục: { $category }
+channel-permissions-title = Quyền của kênh
+channel-permissions-title-category = Quyền của danh mục
+channel-permissions-view-channel = Xem kênh
+channel-permissions-view-channel-detail = Mặc định cho phép thành viên xem kênh này. Tắt quyền này với @everyone sẽ khiến kênh thành riêng tư.
+forum-settings-module-1-week = 1 tuần
+forum-settings-module-24-hours = 24 giờ
+forum-settings-module-3-days = 3 ngày
+composer-placeholder-voice = Nhắn tin tới { $channel }

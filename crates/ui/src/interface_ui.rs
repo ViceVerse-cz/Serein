@@ -1871,7 +1871,7 @@ mod tests {
 		assert_eq!(state.selected, Some(Id(30)), "the link opens the channel");
 		let (texts, _) = client.frame(&mut state, vec![]);
 		let voice_chat =
-			crate::i18n::translate_args("composer-placeholder-channel", &[("channel", "Lobby")]);
+			crate::i18n::translate_args("composer-placeholder-voice", &[("channel", "Lobby")]);
 		assert!(shown(&texts, &voice_chat), "its text shows: {texts:?}");
 		state.demo = true;
 		// A direct message opened there stays while the plugin restates the same window.

@@ -5,6 +5,7 @@ use crate::{
 	design,
 	icons::{self, Icon},
 	markdown::FormatCache,
+	menu::{self, Item},
 };
 use client_core::{State, profile::ProfileView};
 use egui::{Color32, CornerRadius, Pos2, Rect, RichText, Stroke, UiBuilder, Vec2, pos2, vec2};
@@ -391,12 +392,10 @@ pub(crate) fn activity_card(
 						20.0,
 						&crate::i18n::translate("profiles-activity-card-activity-options"),
 					);
-					egui::Popup::menu(&more).show(|ui| {
-						if ui
-							.button(crate::i18n::translate(
-								"profiles-activity-card-copy-activity",
-							))
-							.clicked()
+					menu::dropdown_end(&more, |ui| {
+						if Item::key("profiles-activity-card-copy-activity")
+							.icon(Icon::Copy)
+							.pick(ui)
 						{
 							let mut text = activity_summary(activity);
 							for line in [&activity.details, &activity.state].into_iter().flatten() {
@@ -404,7 +403,6 @@ pub(crate) fn activity_card(
 								text.push_str(line);
 							}
 							ui.copy_text(text);
-							ui.close();
 						}
 					});
 				});
@@ -1018,20 +1016,12 @@ pub(crate) fn known_username(state: &State, user: Id) -> Option<String> {
 				.map(|(_, name, _)| name.clone())
 		})
 }
-/// Copies the account username, disabled until one is known.
+/// Copies the account username, once one is known.
 pub(crate) fn copy_username_button(ui: &mut egui::Ui, state: &State, user: &User) {
-	let username = known_username(state, user.id);
-	if ui
-		.add_enabled(
-			username.is_some(),
-			design::menu_btn(ui, &crate::i18n::translate("profiles-copy-username")),
-		)
-		.on_disabled_hover_text(crate::i18n::translate("profiles-username-unavailable"))
-		.clicked()
-		&& let Some(username) = username
+	if let Some(username) = known_username(state, user.id)
+		&& Item::key("profiles-copy-username").pick(ui)
 	{
 		ui.ctx().copy_text(username);
-		ui.close();
 	}
 }
 /// Ignore toggle backed by the account relationship; blocked users stay on Unblock instead.
@@ -1042,46 +1032,23 @@ pub(crate) fn ignore_button(
 	enabled: bool,
 ) -> Option<crate::user_menu::Action> {
 	let ignored = state.user_ignored(user.id);
-	let label = if ignored == Some(true) {
+	Item::key(if ignored == Some(true) {
 		"profiles-unignore"
 	} else {
 		"profiles-ignore"
-	};
-	let clicked = ui
-		.add_enabled(
-			enabled && ignored.is_some() && state.user_blocked(user.id) == Some(false),
-			design::menu_btn(ui, &crate::i18n::translate(label)),
-		)
-		.on_hover_text(crate::i18n::translate("profiles-ignore-hint"))
-		.clicked();
-	if !clicked {
-		return None;
-	}
-	ui.close();
-	Some(crate::user_menu::Action::Ignore {
+	})
+	.enabled(enabled && ignored.is_some() && state.user_blocked(user.id) == Some(false))
+	.pick(ui)
+	.then_some(crate::user_menu::Action::Ignore {
 		user: user.id,
 		ignored: ignored != Some(true),
 	})
 }
 /// Opens Discord's support form in the browser and copies the user ID it asks for.
 pub(crate) fn report_button(ui: &mut egui::Ui, user: &User) {
-	let colors = design::palette(ui);
-	if ui
-		.add(design::menu_btn_rich(
-			ui,
-			design::regular(
-				ui,
-				crate::i18n::translate("profiles-report-user-profile"),
-				design::MENU_TEXT_SIZE,
-			)
-			.color(colors.danger),
-		))
-		.on_hover_text(crate::i18n::translate("profiles-report-hint"))
-		.clicked()
-	{
+	if Item::key("profiles-report-user-profile").danger().pick(ui) {
 		ui.ctx().copy_text(user.id.to_string());
 		ui.ctx().open_url(egui::OpenUrl::new_tab(REPORT_URL));
-		ui.close();
 	}
 }
 
@@ -1213,231 +1180,73 @@ fn more_menu(
 	profile_guild: Option<Id>,
 	full: &mut bool,
 ) -> Option<Action> {
-	// The taller profile menu can exceed a short viewport; bound it with the
-	// shared scroll area so every action stays reachable instead of clipping.
-	let mut action = None;
-	design::menu_scroll(ui, |ui| {
-		action = more_menu_inner(ui, state, user, dm_channel, profile_guild, full);
-	});
-	action
-}
-
-fn more_menu_inner(
-	ui: &mut egui::Ui,
-	state: &State,
-	user: &User,
-	dm_channel: Option<Id>,
-	profile_guild: Option<Id>,
-	full: &mut bool,
-) -> Option<Action> {
-	let colors = design::palette(ui);
-	let mut action = None;
-	design::menu_ui(ui);
-	let own_profile = state.user.as_ref().is_some_and(|own| own.id == user.id);
+	use crate::user_menu;
 	// The footer owns message composition, so the menu does not repeat it.
-	if user.webhook
-		&& ui
-			.add(design::menu_btn(
-				ui,
-				&crate::i18n::translate("profiles-more-menu-copy-webhook-id"),
-			))
-			.clicked()
-	{
-		ui.ctx().copy_text(user.id.to_string());
-		ui.close();
+	if user.webhook {
+		user_menu::copy_id_item(ui, "profiles-more-menu-copy-webhook-id", user.id);
+		return None;
 	}
-	if !user.webhook {
-		if !*full
-			&& ui
-				.add(design::menu_btn(
-					ui,
-					&crate::i18n::translate("profiles-view-full-profile"),
-				))
-				.clicked()
+	let mut action = None;
+	let own_profile = state.user.as_ref().is_some_and(|own| own.id == user.id);
+	if !*full && Item::key("profiles-view-full-profile").pick(ui) {
+		*full = true;
+	}
+	if own_profile {
+		if let Some(guild) = profile_guild
+			&& Item::key("profiles-show-edit-server-profile").pick(ui)
 		{
-			*full = true;
-			ui.close();
+			action = Some(Action::EditServer(guild));
 		}
-		copy_username_button(ui, state, user);
-	}
-	if user.webhook || own_profile {
-		if own_profile {
-			ui.separator();
-			if let Some(guild) = profile_guild
-				&& ui
-					.add(design::menu_btn(
-						ui,
-						&crate::i18n::translate("profiles-show-edit-server-profile"),
-					))
-					.clicked()
-			{
-				action = Some(Action::EditServer(guild));
-				ui.close();
-			}
-			if ui
-				.add(design::menu_btn(
-					ui,
-					&crate::i18n::translate(if profile_guild.is_some() {
-						"profiles-more-menu-edit-main-profile"
-					} else {
-						"profiles-show-edit-profile"
-					}),
-				))
-				.clicked()
-			{
-				action = Some(Action::Edit);
-				ui.close();
-			}
-		}
-		if !user.webhook {
-			ui.separator();
-			copy_user_id_button(ui, user);
-		}
-		return action;
-	}
-	let enabled = actions_enabled(state);
-	let friend = state.friends().any(|friend| friend.id == user.id);
-	ui.separator();
-	if ui
-		.add_enabled(
-			enabled,
-			design::menu_btn_titled(
-				ui,
-				&crate::i18n::translate("profiles-more-menu-add-note"),
-				Some(&crate::i18n::translate(
-					"user-menu-contents-add-note-subtext",
-				)),
-			),
-		)
-		.clicked()
-	{
-		action = Some(Action::Menu(crate::user_menu::Action::Note(user.clone())));
-		ui.close();
-	}
-	if ui
-		.add_enabled(
-			enabled && friend,
-			design::menu_btn(
-				ui,
-				&crate::i18n::translate_if_key(
-					&(if state.friend_nickname(user.id).is_some() {
-						crate::i18n::translate("profiles-more-menu-edit-friend-nickname")
-					} else {
-						crate::i18n::translate("profiles-more-menu-add-friend-nickname")
-					}),
-				),
-			),
-		)
-		.on_disabled_hover_text(crate::i18n::translate(
-			"profiles-more-menu-private-nicknames-are-available-for-confirmed-friends",
-		))
-		.clicked()
-	{
-		action = Some(Action::Menu(crate::user_menu::Action::Nickname(
-			user.clone(),
-		)));
-		ui.close();
-	}
-	ui.separator();
-	if let Some(channel) = dm_channel {
-		let muted = state.dm_muted(channel) == Some(true);
-		if ui
-			.add_enabled(
-				enabled,
-				design::menu_btn(
-					ui,
-					&crate::i18n::translate_if_key(
-						&(if muted {
-							crate::i18n::translate("profiles-more-menu-unmute")
-						} else {
-							crate::i18n::translate("profiles-more-menu-mute")
-						}),
-					),
-				),
-			)
-			.on_hover_text(crate::i18n::translate(
-				"profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it",
-			))
-			.clicked()
+		if Item::key(if profile_guild.is_some() {
+			"profiles-more-menu-edit-main-profile"
+		} else {
+			"profiles-show-edit-profile"
+		})
+		.pick(ui)
 		{
-			action = Some(Action::Menu(crate::user_menu::Action::Mute {
-				channel,
-				muted: !muted,
-			}));
-			ui.close();
+			action = Some(Action::Edit);
 		}
 	} else {
-		ui.add_enabled(
-			false,
-			design::menu_btn(ui, &crate::i18n::translate("profiles-more-menu-mute")),
-		)
-		.on_disabled_hover_text(crate::i18n::translate(
-			"profiles-more-menu-no-open-direct-message-with-this-user",
-		));
+		let enabled = actions_enabled(state);
+		let friend = state.friends().any(|friend| friend.id == user.id);
+		if user_menu::note_item(ui, enabled) {
+			action = Some(Action::Menu(user_menu::Action::Note(user.clone())));
+		}
+		if friend && user_menu::friend_nickname_item(ui, state, user, enabled) {
+			action = Some(Action::Menu(user_menu::Action::Nickname(user.clone())));
+		}
+		menu::separator(ui);
+		if let Some(channel) = dm_channel {
+			let muted = state.dm_muted(channel) == Some(true);
+			if Item::key(if muted {
+				"profiles-more-menu-unmute"
+			} else {
+				"profiles-more-menu-mute"
+			})
+			.enabled(enabled)
+			.pick(ui)
+			{
+				action = Some(Action::Menu(user_menu::Action::Mute {
+					channel,
+					muted: !muted,
+				}));
+			}
+		}
+		if friend
+			&& Item::key("profiles-more-menu-remove-friend")
+				.enabled(enabled)
+				.pick(ui)
+		{
+			action = Some(Action::RemoveFriend);
+		}
+		if let Some(picked) = user_menu::safety_items(ui, state, user, enabled) {
+			action = Some(Action::Menu(picked));
+		}
 	}
-	if friend
-		&& ui
-			.add_enabled(
-				enabled,
-				design::menu_btn(
-					ui,
-					&crate::i18n::translate("profiles-more-menu-remove-friend"),
-				),
-			)
-			.clicked()
-	{
-		action = Some(Action::RemoveFriend);
-		ui.close();
-	}
-	ui.separator();
-	if let Some(ignore) = ignore_button(ui, state, user, enabled) {
-		action = Some(Action::Menu(ignore));
-	}
-	let blocked = state.user_blocked(user.id) == Some(true);
-	if ui
-		.add_enabled(
-			enabled,
-			design::menu_btn_rich(
-				ui,
-				design::regular(
-					ui,
-					crate::i18n::translate_if_key(
-						&(if blocked {
-							crate::i18n::translate("profiles-more-menu-unblock")
-						} else {
-							crate::i18n::translate("profiles-more-menu-block")
-						}),
-					),
-					design::MENU_TEXT_SIZE,
-				)
-				.color(colors.danger),
-			),
-		)
-		.clicked()
-	{
-		action = Some(Action::Menu(crate::user_menu::Action::Block {
-			user: user.id,
-			blocked: !blocked,
-		}));
-		ui.close();
-	}
-	report_button(ui, user);
-	ui.separator();
-	copy_user_id_button(ui, user);
+	menu::separator(ui);
+	copy_username_button(ui, state, user);
+	user_menu::copy_id_item(ui, "server-admin-member-menu-copy-user-id", user.id);
 	action
-}
-
-fn copy_user_id_button(ui: &mut egui::Ui, user: &User) {
-	if ui
-		.add(design::menu_btn(
-			ui,
-			&crate::i18n::translate("server-admin-member-menu-copy-user-id"),
-		))
-		.clicked()
-	{
-		ui.ctx().copy_text(user.id.to_string());
-		ui.close();
-	}
 }
 
 impl crate::MessagingUi {
@@ -2925,13 +2734,19 @@ pub(crate) fn role_chips(
 			response
 				.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
 			let response = response.on_hover_text(&label);
-			// Stays open while roles are toggled so several can be assigned in one go.
-			egui::Popup::menu(&response)
-				.id(ui.make_persistent_id(("profile-role-add", guild.guild, user)))
-				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-				.show(|ui| {
-					picked = crate::user_menu::role_checkboxes(ui, state, guild.guild, user);
+			if let Some((role, assigned)) = crate::role_picker::dropdown(
+				&response,
+				ui.make_persistent_id(("profile-role-add", guild.guild, user)),
+				state.member_menu_roles(guild.guild, user).into_iter(),
+				crate::user_menu::roles_editable(state),
+			) {
+				picked = Some(crate::user_menu::Action::SetRole {
+					guild: guild.guild,
+					user,
+					role,
+					assigned,
 				});
+			}
 		}
 	});
 	picked
@@ -4311,7 +4126,7 @@ fn card_view(
 						.and_then(|d| d.guild.as_ref().map(|g| g.guild))
 						.or_else(|| view.and_then(|v| v.guild))
 						.filter(|guild| state.guild(*guild).is_some());
-					egui::Popup::menu(&more).id(menu_id).show(|ui| {
+					menu::show(egui::Popup::menu(&more).id(menu_id).gap(6.0), |ui| {
 						if let Some(picked) =
 							more_menu(ui, state, user, dm_channel, menu_guild, &mut expand)
 						{
@@ -4760,7 +4575,7 @@ fn card_view(
 									.and_then(|d| d.guild.as_ref().map(|g| g.guild))
 									.or_else(|| view.and_then(|v| v.guild))
 									.filter(|guild| state.guild(*guild).is_some());
-								egui::Popup::menu(&more).id(menu_id).show(|ui| {
+								menu::show(egui::Popup::menu(&more).id(menu_id).gap(6.0), |ui| {
 									if let Some(picked) = more_menu(
 										ui,
 										state,

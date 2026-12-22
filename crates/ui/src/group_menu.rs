@@ -1,6 +1,11 @@
 //! Group-only menus and one session-scoped editor. Selecting an image never sends it.
 use crate::shortcuts::{Intent, ShortcutView};
-use crate::{MessagingUi, avatars::Avatars, design, icons};
+use crate::{
+	MessagingUi,
+	avatars::Avatars,
+	design, icons,
+	menu::{self, Item},
+};
 use client_core::{Command, State};
 use model::{Channel, Id, Patch, Shortcut};
 
@@ -55,102 +60,64 @@ impl GroupMenu {
 		if channel.guild.is_some() || channel.kind != 3 {
 			return;
 		}
-		design::menu_scroll(ui, |ui| {
-			self.menu_inner(ui, state, channel, view);
-		});
-	}
-
-	fn menu_inner(
-		&mut self,
-		ui: &mut egui::Ui,
-		state: &State,
-		channel: &Channel,
-		view: ShortcutView<'_>,
-	) {
-		design::menu_ui(ui);
-		crate::extensions_ui::context_menu_items(
-			ui,
-			extensions::MenuTarget::Channel {
+		menu::scroll(ui, |ui| {
+			let target = extensions::MenuTarget::Channel {
 				channel_id: channel.id.to_string(),
 				guild_id: None,
-			},
-		);
-		let colors = design::palette(ui);
-		let enabled = (state.demo || state.gateway_connected)
-			&& !state.group_action_pending()
-			&& !state.user_action_pending();
-		let pinned = view.contains(Shortcut::Pinned, channel.id);
-		if ui
-			.add_enabled_ui(view.available(), |ui| {
-				row(
-					ui,
-					if pinned {
-						"group-menu-menu-unpin-dm"
-					} else {
-						"group-menu-menu-pin-dm"
-					},
-					colors.text,
-				)
+			};
+			crate::extensions_ui::context_menu_items(ui, target.clone());
+			let enabled = (state.demo || state.gateway_connected)
+				&& !state.group_action_pending()
+				&& !state.user_action_pending();
+			if Item::key(if view.contains(Shortcut::Pinned, channel.id) {
+				"group-menu-menu-unpin-dm"
+			} else {
+				"group-menu-menu-pin-dm"
 			})
-			.inner
-			.on_hover_text(crate::i18n::translate(
-				"group-menu-menu-pinned-direct-messages-are-saved-on-this-device",
-			))
-			.clicked()
-		{
-			self.pin_requested = Some(view.toggle(Shortcut::Pinned, channel.id));
-			ui.close();
-		}
-		ui.separator();
-		ui.add_enabled_ui(enabled, |ui| {
-			if row(ui, "group-menu-menu-edit-group", colors.text).clicked() {
-				self.open(state, channel, true);
-				ui.close();
+			.enabled(view.available())
+			.pick(ui)
+			{
+				self.pin_requested = Some(view.toggle(Shortcut::Pinned, channel.id));
 			}
-			ui.separator();
+			if Item::key("group-menu-menu-edit-group")
+				.enabled(enabled)
+				.pick(ui)
+			{
+				self.open(state, channel, true);
+			}
+			menu::separator(ui);
 			let muted = state.dm_muted(channel.id) == Some(true);
-			if row(
-				ui,
-				if muted {
-					"group-menu-menu-unmute-conversation"
-				} else {
-					"group-menu-menu-mute-conversation"
-				},
-				colors.text,
-			)
-			.on_hover_text(crate::i18n::translate(
-				"group-menu-menu-mute-notifications-until-you-unmute-this-conversation",
-			))
-			.clicked()
+			if Item::key(if muted {
+				"group-menu-menu-unmute-conversation"
+			} else {
+				"group-menu-menu-mute-conversation"
+			})
+			.enabled(enabled)
+			.pick(ui)
 			{
 				self.mute = Some((channel.id, !muted));
-				ui.close();
 			}
-			ui.separator();
-			if row(ui, "group-menu-menu-leave-group", colors.danger).clicked() {
+			menu::separator(ui);
+			if Item::key("group-menu-menu-leave-group")
+				.danger()
+				.enabled(enabled)
+				.pick(ui)
+			{
 				self.open(state, channel, false);
-				ui.close();
+			}
+			// Plugin entries and IDs are local, so they stay available while disconnected.
+			crate::extensions_ui::context_menu_bottom(ui, &[target]);
+			menu::separator(ui);
+			crate::user_menu::copy_id_item(ui, "channel-menu-context-copy-channel-id", channel.id);
+			if !enabled {
+				menu::note(
+					ui,
+					crate::i18n::translate(
+						"group-menu-menu-group-actions-unavailable-while-disconnected-or-busy",
+					),
+				);
 			}
 		});
-		// Plugin entries are local, so they stay available while group actions are disabled.
-		crate::extensions_ui::context_menu_bottom(
-			ui,
-			&[extensions::MenuTarget::Channel {
-				channel_id: channel.id.to_string(),
-				guild_id: None,
-			}],
-		);
-		// Copying an ID is local, so it stays available while group actions are disabled.
-		ui.separator();
-		if row(ui, "channel-menu-context-copy-channel-id", colors.text).clicked() {
-			ui.ctx().copy_text(channel.id.to_string());
-			ui.close();
-		}
-		if !enabled {
-			ui.small(crate::i18n::translate(
-				"group-menu-menu-group-actions-unavailable-while-disconnected-or-busy",
-			));
-		}
 	}
 	pub fn context(
 		&mut self,
@@ -175,10 +142,10 @@ impl GroupMenu {
 			28.0,
 			&crate::i18n::translate("group-menu-dropdown-group-menu"),
 		);
-		egui::Popup::menu(&response)
-			.frame(design::menu_frame(ui))
-			.id(response.id.with((state.generation, channel.id)))
-			.show(|ui| self.menu(ui, state, channel, view));
+		crate::menu::show(
+			egui::Popup::menu(&response).id(response.id.with((state.generation, channel.id))),
+			|ui| self.menu(ui, state, channel, view),
+		);
 	}
 	pub fn accept_icon(
 		&mut self,
@@ -455,20 +422,6 @@ impl MessagingUi {
 		Ok(())
 	}
 }
-fn row(ui: &mut egui::Ui, label: &str, color: egui::Color32) -> egui::Response {
-	let label = crate::i18n::translate_if_key(label);
-	let atoms = design::menu_two_line(ui, &label, None, color);
-	let name = design::menu_button_name(&label, None);
-	let response = ui.add_sized(
-		[ui.available_width(), design::MENU_ROW_HEIGHT],
-		design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
-	);
-	let enabled = ui.is_enabled();
-	response
-		.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone()));
-	response
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;

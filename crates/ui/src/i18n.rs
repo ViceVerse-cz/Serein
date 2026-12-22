@@ -513,15 +513,12 @@ mod tests {
 			"語音及視訊"
 		);
 		assert_eq!(Language::ChineseSimplified.text("page-voice"), "语音及视频");
-		assert_eq!(
-			Language::Czech.text("message-menu-copy"),
-			"Kopírovat zprávu"
-		);
+		assert_eq!(Language::Czech.text("message-menu-copy"), "Kopírovat text");
 		assert_eq!(
 			Language::Czech.text("voice-device-default"),
 			"Výchozí nastavení systému"
 		);
-		assert_eq!(Language::English.text("message-menu-copy"), "Copy message");
+		assert_eq!(Language::English.text("message-menu-copy"), "Copy Text");
 		assert!(Language::English.try_text("Copy message").is_none());
 		assert_eq!(
 			Language::English.text_with_args(

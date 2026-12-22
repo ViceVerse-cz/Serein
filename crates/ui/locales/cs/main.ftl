@@ -490,7 +490,6 @@ channel-menu-context-edit-category = Upravit kategorii
 # Context: context
 channel-menu-context-edit-channel = Upravit kanál
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Oblíbené položky jsou uloženy v tomto zařízení.
 # Context: context
 channel-menu-context-invite-to-channel = Pozvat do kanálu
 # Context: context
@@ -606,7 +605,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Umožňuje emotikony z
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Umožňuje členům přidávat nové reakce na emotikony.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Umožňuje členům měnit oprávnění kanálu.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Umožňuje členům vytvářet, upravovat a mazat webhooky.
 # Context: add
@@ -614,7 +612,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Umo�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Umožňuje členům mazat zprávy ostatních.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Umožňuje členům upravovat nastavení kanálu a mazat kanály.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Umožňuje členům zvát lidi na tento server.
 # Context: add
@@ -644,7 +641,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Umožňuje čle
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Umožňuje členům nahrávat soubory a média.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Umožňuje členům zobrazit tyto kanály.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Umožňuje zmínky, které upozorní všechny nebo celé role.
 # Context: add
@@ -736,17 +732,14 @@ channel-permissions-show-private-channel = Soukromý kanál
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Ke změně těchto nastavení potřebujete Spravovat kanály a Spravovat oprávnění.
 # Context: targets
-channel-permissions-targets-add-member = Přidat člena
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Přidat roli nebo člena
+channel-permissions-targets-add-role-or-member = Přidat roli nebo člena
 # Context: targets
 channel-permissions-targets-member = Člen
 # Context: targets
-channel-permissions-targets-member-id = ID člena
 # Context: targets
-channel-permissions-targets-role = Role
 # Context: targets
-channel-permissions-targets-roles-members = ROLE/ČLENOVÉ
+channel-permissions-targets-roles-members = Role/členové
 # Context: targets
 channel-access-title = Kdo má přístup k tomuto kanálu?
 channel-access-category = Kdo má přístup k této kategorii?
@@ -1492,11 +1485,9 @@ group-menu-menu-leave-group = Opustit skupinu
 # Context: menu
 group-menu-menu-mute-conversation = Ztlumit konverzaci
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Ignorovat oznámení, dokud nezrušíte ignorování této konverzace.
 # Context: menu
 group-menu-menu-pin-dm = Připnout soukromou zprávu
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Připnuté přímé zprávy se ukládají do tohoto zařízení.
 # Context: menu
 group-menu-menu-unmute-conversation = Zrušit ztlumení konverzace
 # Context: menu
@@ -1873,7 +1864,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ zvolte · Tab/Enter vložit �
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Kopírovat zprávu
+message-menu-copy = Kopírovat text
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -2075,7 +2066,6 @@ polls-duration-hours = Hodin: { $hours }
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Přidat do oblíbených
 # Context: context
 post-menu-context-close-post = Zavřít příspěvek
 # Context: context
@@ -2095,7 +2085,6 @@ post-menu-context-edit-tags = Upravit značky
 # Context: context
 post-menu-context-edit-thread = Upravit vlákno
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Oblíbené položky jsou uloženy v tomto zařízení.
 # Context: context
 post-menu-context-follow-post = Sledovat příspěvek
 # Context: context
@@ -2127,7 +2116,6 @@ post-menu-context-pin-post = Připnout příspěvek
 # Context: context
 post-menu-context-pin-thread = Připnout vlákno
 # Context: context
-post-menu-context-remove-from-favorites = Odebrat z oblíbených
 # Context: context
 post-menu-context-retry = Zkuste to znovu
 # Context: context
@@ -2270,19 +2258,13 @@ profiles-activity-verb-streaming = Streamuje
 # Context: activity_verb
 profiles-activity-verb-watching = Sleduje
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Přidat přezdívku přítele
 # Context: more_menu
-profiles-more-menu-add-note = Přidat poznámku
 # Context: more_menu
-profiles-more-menu-block = Blok
 profiles-view-full-profile = Zobrazit celý profil
 profiles-copy-username = Kopírovat uživatelské jméno
-profiles-username-unavailable = Uživatelské jméno se načte po otevření profilu
 profiles-ignore = Ignorovat
 profiles-unignore = Přestat ignorovat
-profiles-ignore-hint = Použije nastavení Ignorovat na Discordu bez blokování. Uživatel nebude upozorněn.
 profiles-report-user-profile = Nahlásit profil uživatele
-profiles-report-hint = Otevře formulář podpory Discordu v prohlížeči a zkopíruje do schránky ID uživatele
 profiles-show-activity = AKTIVITA
 profiles-show-connections = PROPOJENÍ
 profiles-show-friends-since = PŘÁTELÉ OD
@@ -2292,20 +2274,15 @@ profiles-show-note-only-you = Vidíte jen vy
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Zkopírujte ID webhooku
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Upravit přezdívku přítele
 profiles-more-menu-edit-main-profile = Upravit hlavní profil
 # Context: more_menu
 profiles-more-menu-mute = Ztlumit
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Vypněte oznámení této přímé zprávy, dokud je nezrušíte.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Žádná otevřená přímá zpráva s tímto uživatelem.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Pro potvrzené přátele jsou k dispozici soukromé přezdívky.
 # Context: more_menu
 profiles-more-menu-remove-friend = Odebrat přítele
 # Context: more_menu
-profiles-more-menu-unblock = Odblokovat
 # Context: more_menu
 profiles-more-menu-unmute = Zrušit ztlumení
 # Context: role_chips
@@ -4091,9 +4068,9 @@ timeline-message-actions-copy-message-id = Kopírovat ID zprávy
 # Context: message_actions
 timeline-message-actions-copy-message-link = Kopírovat odkaz na zprávu
 # Context: message_actions
-timeline-message-actions-create-thread = Vytvořit vlákno…
+timeline-message-actions-create-thread = Vytvořit vlákno
 # Context: message_actions
-timeline-message-actions-delete-message = Smazat zprávu…
+timeline-message-actions-delete-message = Smazat zprávu
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Odebrat veškerý vložený obsah
 # Context: message_actions
@@ -4296,19 +4273,14 @@ user-menu-contents-mention = Zmínka
 # Context: contents
 user-menu-contents-mute-conversation = Ztlumit konverzaci
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Vypněte oznámení této přímé zprávy, dokud je nezrušíte.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Žádná otevřená přímá zpráva s tímto uživatelem.
 # Context: contents
 user-menu-contents-pin-dm = Připnout soukromou zprávu
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Připnuté přímé zprávy se ukládají do tohoto zařízení.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Pro potvrzené přátele jsou k dispozici soukromé přezdívky.
 # Context: contents
 user-menu-contents-profile = Profil
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Odeberte tuto konverzaci ze seznamu DM. Zprávy se uchovávají.
 # Context: contents
 user-menu-contents-roles = Role
 # Context: contents
@@ -4496,13 +4468,11 @@ voice-voice-participant-menu-mute = Ztlumit
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Resetovat hlasitost
 voice-server-mute = Ztlumit na serveru
-voice-server-unmute = Zrušit ztlumení na serveru
 voice-move-to = Přesunout do
 voice-disconnect-member = Odpojit
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Ztišit tuto osobu pouze na tomto zařízení. Nikdo jiný není ovlivněn.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Zrušit ztlumení
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Hlasitost uživatele
 # Context: voice_participant
@@ -7083,3 +7053,52 @@ role-permissions-voice-messages = Posílat hlasové zprávy
 role-permissions-voice-messages-detail = Umožňuje členům posílat hlasové zprávy.
 role-permissions-voice-status = Nastavovat stav hlasového kanálu
 role-permissions-voice-status-detail = Umožňuje členům vytvořit a měnit stav hlasového kanálu.
+active-threads-none = Na tomto serveru nejsou žádná aktivní vlákna.
+channel-menu-context-move-to = Přesunout do…
+channel-menu-context-no-category = Bez kategorie
+composer-placeholder-thread = Napsat zprávu do „{ $channel }“
+message-menu-add-reaction = Přidat reakci
+message-menu-speak = Přečíst zprávu nahlas
+post-bar-follow = Sledovat
+post-bar-following = Sledováno
+post-bar-react = Reagovat na příspěvek
+role-picker-none = Žádná role neodpovídá.
+role-picker-search = Hledat role
+server-menu-active-threads = Aktivní vlákna
+server-menu-copy-info = Kopírovat údaje serveru
+server-menu-copy-name = Kopírovat název serveru
+server-menu-edit-server-profile = Upravit profil na serveru
+split-close-chat = Zavřít
+split-more = Další možnosti
+split-open-full-view = Otevřít v plném zobrazení
+timeline-voice-intro-start = Toto je začátek kanálu { $channel }.
+timeline-voice-intro-title = Vítejte v kanálu { $channel }!
+user-menu-contents-invite-to-server = Pozvat na server
+channel-invites-subtitle = Pozvánky, které otevřou tento kanál.
+channel-menu-overview-bitrate = Datový tok
+channel-menu-overview-bitrate-detail = Hodnota nad 64 kb/s může dělat potíže lidem s pomalým připojením.
+channel-menu-overview-hide-after-detail = Nová vlákna po této době bez aktivity zmizí ze seznamu kanálů.
+channel-menu-overview-user-limit = Limit uživatelů
+channel-menu-overview-user-limit-detail = Omezuje, kolik lidí se může připojit do tohoto hlasového kanálu. Členové s oprávněním Přesouvat členy limit obejdou a mohou přesunout i ostatní.
+channel-menu-overview-user-limit-none = Bez limitu
+channel-menu-overview-video-auto = Automaticky
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Kvalita videa
+channel-permissions-help = Potřebujete pomoct s oprávněními?
+channel-permissions-manage-channel = Spravovat kanál
+channel-permissions-manage-channel-detail = Umožňuje členům měnit název, popis a textová nastavení tohoto kanálu. Mohou kanál také smazat.
+channel-permissions-manage-permissions-detail = Umožňuje členům měnit oprávnění tohoto kanálu.
+channel-permissions-manage-webhooks-detail = Umožňuje členům v tomto kanálu vytvářet, upravovat a mazat webhooky, které sem mohou posílat zprávy z jiných aplikací nebo webů.
+channel-permissions-not-synced = Oprávnění nejsou synchronizovaná s kategorií: { $category }
+channel-permissions-subtitle = Pomocí oprávnění určíte, kdo co může v tomto kanálu dělat.
+channel-permissions-subtitle-category = Pomocí oprávnění určíte, kdo co může v této kategorii dělat.
+channel-permissions-sync-now = Synchronizovat
+channel-permissions-synced = Oprávnění jsou synchronizovaná s kategorií: { $category }
+channel-permissions-title = Oprávnění kanálu
+channel-permissions-title-category = Oprávnění kategorie
+channel-permissions-view-channel = Zobrazit kanál
+channel-permissions-view-channel-detail = Umožňuje členům tento kanál ve výchozím stavu vidět. Když to vypnete pro @everyone, kanál bude soukromý.
+forum-settings-module-1-week = 1 týden
+forum-settings-module-24-hours = 24 hodin
+forum-settings-module-3-days = 3 dny
+composer-placeholder-voice = Zpráva do { $channel }

@@ -1,12 +1,13 @@
-//! The permission switches of the role editor, in Discord's groups and order.
+//! Every permission in Discord's groups and order: the role editor's switches, and the table
+//! the channel permissions editor draws its deny / inherit / allow rows from.
 use crate::{design, i18n::translate, icons};
 use client_core::State;
 use egui::{Align, Layout, vec2};
 use model::{Id, permissions as p, server_roles::Role};
 
 /// A permission bit with its name and explanation.
-type Entry = (u128, &'static str, &'static str);
-const GROUPS: [(&str, &[Entry]); 8] = [
+pub(super) type Entry = (u128, &'static str, &'static str);
+static GROUPS: [(&str, &[Entry]); 8] = [
 	(
 		"server-roles-permissions-general-server",
 		&[
@@ -300,6 +301,83 @@ const GROUPS: [(&str, &[Entry]); 8] = [
 	),
 ];
 
+/// The general group reads differently for one channel than for a whole server.
+static CHANNEL: [Entry; 4] = [
+	(
+		p::VIEW_CHANNEL,
+		"channel-permissions-view-channel",
+		"channel-permissions-view-channel-detail",
+	),
+	(
+		p::MANAGE_CHANNELS,
+		"channel-permissions-manage-channel",
+		"channel-permissions-manage-channel-detail",
+	),
+	(
+		p::MANAGE_ROLES,
+		"channel-permissions-add-manage-permissions",
+		"channel-permissions-manage-permissions-detail",
+	),
+	(
+		p::MANAGE_WEBHOOKS,
+		"channel-permissions-add-manage-webhooks",
+		"channel-permissions-manage-webhooks-detail",
+	),
+];
+
+/// The groups a channel or category of this `kind` can overwrite, without the permissions
+/// that only exist for a whole server.
+pub(super) fn channel_groups(kind: u8) -> Vec<(&'static str, Vec<&'static Entry>)> {
+	let category = kind == 4;
+	let voice = category || matches!(kind, 2 | 13);
+	let mut groups = vec![(
+		if category {
+			"channel-permissions-add-general-category-permissions"
+		} else {
+			"channel-permissions-add-general-channel-permissions"
+		},
+		CHANNEL.iter().collect(),
+	)];
+	groups.extend(GROUPS.iter().filter_map(|&(title, entries)| {
+		let entries: Vec<_> = match title {
+			"channel-permissions-add-membership-permissions" => entries
+				.iter()
+				.filter(|(bit, ..)| *bit == p::CREATE_INSTANT_INVITE)
+				.collect(),
+			"channel-permissions-add-text-channel-permissions" | "role-permissions-apps" => {
+				entries.iter().collect()
+			}
+			"channel-permissions-add-voice-channel-permissions" | "role-permissions-events"
+				if voice =>
+			{
+				entries.iter().collect()
+			}
+			"role-permissions-stage" if category || kind == 13 => entries.iter().collect(),
+			_ => return None,
+		};
+		Some((title, entries))
+	}));
+	groups
+}
+
+/// Whether the entry's name or explanation contains the lowercase `query`.
+pub(super) fn matches((_, label, detail): &Entry, query: &str) -> bool {
+	query.is_empty()
+		|| [label, detail]
+			.iter()
+			.any(|key| translate(key).to_lowercase().contains(query))
+}
+
+/// Shown when a search leaves no permission.
+pub(super) fn no_match(ui: &mut egui::Ui) {
+	design::empty_state(
+		ui,
+		icons::Icon::Search,
+		"role-permissions-no-match",
+		"role-permissions-no-match-detail",
+	);
+}
+
 pub(super) fn show(
 	ui: &mut egui::Ui,
 	state: &State,
@@ -323,15 +401,10 @@ pub(super) fn show(
 		.flat_map(|(_, entries)| *entries)
 		.fold(0, |bits, (bit, ..)| bits | bit);
 	let mut first = true;
-	for (title, entries) in GROUPS {
+	for &(title, entries) in &GROUPS {
 		let shown: Vec<_> = entries
 			.iter()
-			.filter(|(_, label, detail)| {
-				query.is_empty()
-					|| [label, detail]
-						.iter()
-						.any(|key| translate(key).to_lowercase().contains(&query))
-			})
+			.filter(|entry| matches(entry, &query))
 			.collect();
 		if shown.is_empty() {
 			continue;
@@ -380,11 +453,6 @@ pub(super) fn show(
 		}
 	}
 	if first {
-		design::empty_state(
-			ui,
-			icons::Icon::Search,
-			"role-permissions-no-match",
-			"role-permissions-no-match-detail",
-		);
+		no_match(ui);
 	}
 }
