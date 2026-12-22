@@ -13,6 +13,34 @@ use model::{
 	voice_settings::{CameraFrameRate, InputProfile, MicrophoneQuality, NoiseSuppression},
 };
 
+const ALREADY_HERE: &str = "You are already in this call.";
+const JOIN_PERMISSIONS: &str =
+	"Joining this channel is unavailable with current permission information.";
+const PREVIEW_CALLS: &str =
+	"Calls are unavailable in the offline preview. No microphone is accessed.";
+const VOICE_UNAVAILABLE: &str = "Voice is unavailable in this session.";
+const RECONNECT_FIRST: &str = "Reconnect to Discord before calling.";
+const WAIT_FOR_DISCONNECT: &str = "Waiting for the previous call to disconnect.";
+
+/// Calls, profile cards and drag targets share refusals. Keep the original value
+/// for state, callers and diagnostic reports, even when the language changes.
+pub(super) fn call_reason(reason: &str) -> String {
+	let key = match reason {
+		ALREADY_HERE => "voice-join-already-here",
+		JOIN_PERMISSIONS => "voice-join-permissions",
+		PREVIEW_CALLS => "voice-join-preview",
+		VOICE_UNAVAILABLE => "voice-join-session",
+		RECONNECT_FIRST => "voice-join-reconnect",
+		WAIT_FOR_DISCONNECT => "voice-join-wait",
+		client_core::voice::CALL_FULL => "voice-join-limit",
+		client_core::voice::CHANNEL_FULL => "voice-join-full",
+		"Joining this call is no longer available" => "voice-join-unavailable",
+		"You are already in another call" => "voice-join-another",
+		_ => return reason.to_owned(),
+	};
+	crate::i18n::translate(key)
+}
+
 /// Local mutes share the 64 per-user volume slots sent to the mixer.
 const MAX_USER_MUTES: usize = 64;
 
@@ -3693,7 +3721,7 @@ impl MessagingUi {
 					false,
 				));
 			} else if let Some(reason) = self.call_unavailable(state, channel) {
-				notices.push((reason.to_owned(), false));
+				notices.push((call_reason(reason), false));
 			}
 		}
 		notices
@@ -3707,9 +3735,9 @@ impl MessagingUi {
 				.as_ref()
 				.is_some_and(|call| call.channel == channel)
 			{
-				Some("You are already in this call.")
+				Some(ALREADY_HERE)
 			} else if !state.can_call(channel) {
-				Some("Joining this channel is unavailable with current permission information.")
+				Some(JOIN_PERMISSIONS)
 			} else {
 				// Refused here, before any switch leaves the current call for a full room.
 				state.call_full(channel)
@@ -3721,17 +3749,17 @@ impl MessagingUi {
 	/// that profile cards receive each frame, as they cannot see this view.
 	pub(crate) fn calls_unavailable(&self, state: &State) -> Option<&'static str> {
 		if state.demo {
-			Some("Calls are unavailable in the offline preview. No microphone is accessed.")
+			Some(PREVIEW_CALLS)
 		} else if !self.voice_available {
-			Some("Voice is unavailable in this session.")
+			Some(VOICE_UNAVAILABLE)
 		} else if state.auth != AuthState::Authenticated || !state.gateway_connected {
-			Some("Reconnect to Discord before calling.")
+			Some(RECONNECT_FIRST)
 		} else if self
 			.voice_switch
 			.as_ref()
 			.is_some_and(|switch| switch.confirmed_at.is_some())
 		{
-			Some("Waiting for the previous call to disconnect.")
+			Some(WAIT_FOR_DISCONNECT)
 		} else {
 			None
 		}
@@ -3851,7 +3879,7 @@ impl MessagingUi {
 			self.request_call(state, channel, false, commands);
 			// A double-clicked row has no disabled button to explain why nothing joined.
 			if let Some(full) = state.call_full(channel) {
-				self.toasts.push(crate::design::Level::Error, full);
+				self.toasts.push(crate::design::Level::Error, call_reason(full));
 			}
 		}
 	}
@@ -4018,7 +4046,9 @@ impl MessagingUi {
 						}
 					}
 					// The room filled while the old call ended: say why nothing joined.
-					Err(reason) => self.toasts.push(crate::design::Level::Error, reason),
+					Err(reason) => self
+						.toasts
+						.push(crate::design::Level::Error, call_reason(reason)),
 				}
 			} else if started.elapsed() >= std::time::Duration::from_secs(12) {
 				self.voice_switch = None;
@@ -4090,15 +4120,16 @@ impl MessagingUi {
 		} else {
 			"voice-start-voice-call"
 		};
-		let hint = unavailable.unwrap_or(if stage {
-			"stage-join-hint"
+		let hint = if let Some(reason) = unavailable {
+			call_reason(reason)
+		} else if stage {
+			crate::i18n::translate("stage-join-hint")
 		} else if state.can_speak(channel) {
-			"voice-join-audio-hint"
+			crate::i18n::translate("voice-join-audio-hint")
 		} else {
-			"voice-join-to-listen-hint"
-		});
+			crate::i18n::translate("voice-join-to-listen-hint")
+		};
 		let label = crate::i18n::translate_if_key(label);
-		let hint = crate::i18n::translate_if_key(hint);
 		// Guild channels keep Discord's green Join Voice button; DM headers use an icon.
 		let response = if guild {
 			let colors = design::palette(ui);
@@ -5792,6 +5823,7 @@ impl MessagingUi {
 									commands.push(command);
 								}
 							}
+							let hint = unavailable.map(call_reason).unwrap_or_default();
 							let answer = if incoming {
 								round_action(
 									ui,
@@ -5815,7 +5847,7 @@ impl MessagingUi {
 									.min_size(egui::vec2(84.0, 36.0)),
 								)
 							}
-							.on_disabled_hover_text(unavailable.unwrap_or(""));
+							.on_disabled_hover_text(hint);
 							if answer.clicked() {
 								self.request_call(state, channel, false, commands);
 							}
@@ -6587,7 +6619,7 @@ fn call_failure(ui: &mut egui::Ui, error: Option<&str>, color: egui::Color32) {
 			}
 			ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
 				ui.add(
-					egui::Label::new(RichText::new(error).size(12.0).color(color))
+					egui::Label::new(RichText::new(call_reason(error)).size(12.0).color(color))
 						.wrap()
 						.selectable(true),
 				);
