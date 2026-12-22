@@ -217,7 +217,12 @@ impl Calls {
 	}
 	/// Passive roster for one guild. Rows past the count or byte bound are dropped rather than
 	/// failing sign-in; the roster is display-only and refreshes on reconnect.
+	///
+	/// Identify asks for the split READY, so guild payloads leave their voice states out and
+	/// READY_SUPPLEMENTAL has them (unofficial). One without any is partial: it says nothing
+	/// about who is in voice, and must not clear the people already listed.
 	pub(super) fn snapshot(&self, guild: &mut GuildDto, partial: bool) -> Event {
+		let partial = partial || guild.voice_states.is_empty();
 		let members = self.members(std::mem::take(&mut guild.members));
 		let mut participants = Vec::new();
 		let mut bytes = 0;
@@ -2770,6 +2775,12 @@ mod tests {
 				Some("Room member")
 			);
 			assert!(participants[0].participant.muted && participants[0].participant.deafened);
+			// A later guild payload without voice states keeps the people already in voice.
+			let mut refresh: GuildDto = decode(br#"{"id":"10"}"#).unwrap();
+			assert!(matches!(
+				calls.snapshot(&mut refresh, false),
+				Event::Voice(voice::Event::Snapshot { partial: true, .. })
+			));
 			assert!(
 				participants[0].participant.server_muted
 					&& participants[0].participant.server_deafened

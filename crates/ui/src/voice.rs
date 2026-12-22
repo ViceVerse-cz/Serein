@@ -2782,13 +2782,9 @@ impl MessagingUi {
 		tiles.extend(
 			entries
 				.iter()
+				.filter(|entry| entry.participant.streaming)
 				.map(|entry| entry.participant.user)
 				.filter(|user| !call.is_some_and(|call| call.watches(*user)) && Some(*user) != own)
-				.filter(|user| {
-					entries
-						.iter()
-						.any(|entry| entry.participant.user == *user && entry.participant.streaming)
-				})
 				.map(Tile::Stream),
 		);
 		tiles.extend(entries.iter().map(Tile::Participant));
@@ -2905,6 +2901,12 @@ impl MessagingUi {
 			} else {
 				best_fit(tiles.len(), area.size(), 620.0)
 			};
+			if size.x < CROWD_TILE && !frameless && !state.is_stage_channel(channel) {
+				if let Some(focus) = self.crowd_tiles(ui, state, channel, &tiles) {
+					self.voice_focus = (self.voice_focus != Some(focus)).then_some(focus);
+				}
+				return;
+			}
 			if size.x < 24.0 || size.y < 24.0 {
 				return;
 			}
@@ -2930,6 +2932,42 @@ impl MessagingUi {
 		if let Some(focus) = toggle {
 			self.voice_focus = (self.voice_focus != Some(focus)).then_some(focus);
 		}
+	}
+
+	/// Tiles of a call too large to fit the stage at a readable size: they keep that size and
+	/// scroll, and only the rows in view are drawn.
+	fn crowd_tiles(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &State,
+		channel: Id,
+		tiles: &[Tile<'_>],
+	) -> Option<StageFocus> {
+		let mut toggle = None;
+		// The scroll bar gets its own strip beside the tiles.
+		let width = ui.available_width() - 12.0;
+		let columns = (((width + TILE_GAP) / (CROWD_TILE + TILE_GAP)).floor() as usize).max(1);
+		let tile = (width - TILE_GAP * (columns - 1) as f32) / columns as f32;
+		let size = egui::vec2(tile, tile * 9.0 / 16.0);
+		ui.spacing_mut().item_spacing.y = TILE_GAP;
+		egui::ScrollArea::vertical()
+			.id_salt(("call-crowd", channel))
+			.auto_shrink([false, false])
+			.show_rows(ui, size.y, tiles.len().div_ceil(columns), |ui, rows| {
+				for row in rows {
+					let (line, _) =
+						ui.allocate_exact_size(egui::vec2(width, size.y), egui::Sense::hover());
+					let mut min = line.min;
+					for tile in tiles.iter().skip(row * columns).take(columns) {
+						let rect = egui::Rect::from_min_size(min, size);
+						min.x += size.x + TILE_GAP;
+						toggle = self
+							.tile(ui, state, channel, tile, rect, false, false)
+							.or(toggle);
+					}
+				}
+			});
+		toggle
 	}
 
 	fn watching(&self, state: &State, channel: Id, streamer: Id) -> bool {
@@ -6432,6 +6470,8 @@ const STAGE_TEXT: egui::Color32 = design::STAGE_TEXT;
 const STAGE_MUTED: egui::Color32 = design::STAGE_MUTED;
 const STAGE_MARGIN: f32 = 16.0;
 const TILE_GAP: f32 = 8.0;
+/// Narrowest tile of a call. More people than fit at this width scroll.
+const CROWD_TILE: f32 = 156.0;
 /// Frameless DM tile height and the horizontal room beside each avatar for its name.
 const FRAMELESS_HEIGHT: f32 = 132.0;
 const FRAMELESS_MARGIN: f32 = 20.0;
@@ -9200,14 +9240,12 @@ mod tests {
 	#[test]
 	fn only_visible_boxed_tiles_note_profile_preloads() {
 		let ctx = egui::Context::default();
+		let area = std::cell::Cell::new(egui::vec2(900.0, 480.0));
 		let render = |messaging: &mut MessagingUi, state: &State, channel: Id, dm: bool| {
 			let entries = stage_participants(state, channel);
 			ctx.run_ui(
 				egui::RawInput {
-					screen_rect: Some(egui::Rect::from_min_size(
-						egui::Pos2::ZERO,
-						egui::vec2(900.0, 480.0),
-					)),
+					screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, area.get())),
 					..Default::default()
 				},
 				|ui| messaging.participant_tiles(ui, state, channel, &entries, dm),
@@ -9243,6 +9281,19 @@ mod tests {
 			messaging.tile_profile_requests.is_empty(),
 			"hidden participant strip requests nothing"
 		);
+		// A crowd too large for a small window scrolls at a readable size: the first rows are
+		// there, and nobody out of view costs a tile.
+		let mut state = test_support::voice_demo_state();
+		let template = state.voice.roster[0].clone();
+		state.voice.roster.extend((1000..1250).map(|user| {
+			let mut entry = template.clone();
+			entry.participant.user = Id(user);
+			entry
+		}));
+		let mut messaging = MessagingUi::default();
+		area.set(egui::vec2(400.0, 300.0));
+		render(&mut messaging, &state, channel, false);
+		assert!((4..20).contains(&messaging.tile_profile_requests.len()));
 	}
 
 	/// The tile preload sweep rotates past the last attempted participant, so a
