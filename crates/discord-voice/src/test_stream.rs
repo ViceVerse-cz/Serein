@@ -143,6 +143,7 @@ async fn exchange(rekey_timeout: bool) {
 	let (replace_tx, replacement) = tokio::sync::mpsc::channel(1);
 	let (resume_tx, resume_frames) = tokio::sync::mpsc::channel(1);
 	let video = Video {
+		prepared_audio: None,
 		state: state.clone(),
 		replacement,
 		settings,
@@ -530,6 +531,7 @@ async fn exchange(rekey_timeout: bool) {
 		}
 		let resumed = Arc::new(AtomicBool::new(false));
 		let next = Video {
+			prepared_audio: None,
 			state: Arc::default(),
 			replacement: tokio::sync::mpsc::channel(1).1,
 			settings: Settings {
@@ -544,7 +546,7 @@ async fn exchange(rekey_timeout: bool) {
 			audio: None,
 			audio_epoch: Arc::default(),
 		};
-		assert!(replace_tx.try_send(next).is_ok());
+		assert!(replace_tx.try_send((next, None)).is_ok());
 		let announcement = message(&mut send_ws).await;
 		let announcement: Value = serde_json::from_str(announcement.to_text().unwrap()).unwrap();
 		assert_eq!(announcement["op"], 12);
@@ -695,6 +697,7 @@ async fn local_stage_stream_sender_and_viewer_deliver_audio_and_video_without_da
 			audio_filter: Default::default(),
 		};
 		let video = Video {
+			prepared_audio: None,
 			state: Arc::default(),
 			replacement: tokio::sync::mpsc::channel(1).1,
 			settings,

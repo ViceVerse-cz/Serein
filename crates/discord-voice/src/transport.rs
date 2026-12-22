@@ -11,7 +11,7 @@ use crate::{
 };
 use client_core::voice::VoiceConnection;
 use futures_util::{SinkExt, StreamExt};
-use opus2::{Application, Bitrate, Channels, Encoder, SoftClip};
+use opus2::{Application, Channels, Encoder, SoftClip};
 use serde_json::{Value, json};
 use std::{
 	net::{IpAddr, SocketAddr},
@@ -1184,6 +1184,16 @@ struct StreamAudio {
 	last_tick: Instant,
 }
 impl StreamAudio {
+	fn new(encoder: Encoder) -> Self {
+		Self {
+			encoder,
+			pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+			epoch: 0,
+			speaking: false,
+			last_tick: Instant::now(),
+		}
+	}
+
 	fn clear(&mut self) {
 		self.pending.clear();
 		self.speaking = false;
@@ -1474,28 +1484,6 @@ impl VideoWatch {
 	}
 }
 
-fn stream_encoder(
-	video: Option<&crate::screen::Video>,
-) -> Result<Option<StreamAudio>, &'static str> {
-	Ok(match video.and_then(|video| video.audio.as_ref()) {
-		Some(_) => {
-			let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
-				.map_err(|_| "Stream audio encoder initialization failed")?;
-			encoder
-				.set_bitrate(Bitrate::Bits(128_000))
-				.map_err(|_| "Stream audio bitrate configuration failed")?;
-			Some(StreamAudio {
-				encoder,
-				pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
-				epoch: 0,
-				speaking: false,
-				last_tick: Instant::now(),
-			})
-		}
-		None => None,
-	})
-}
-
 /// Each native capture timestamps its own frames from zero. Rebase only at a
 /// handoff so a long pause or a private preview cannot rewind the RTP clock.
 #[derive(Default)]
@@ -1646,7 +1634,11 @@ async fn run_stream_inner(
 	let mut watch = VideoWatch::new();
 	let mut receive_tick = Instant::now();
 	// Shared system audio: 20 ms stereo Opus frames on the stream's own audio SSRC.
-	let mut share_audio = stream_encoder(video.as_ref())?;
+	let mut share_audio = if video.as_ref().is_some_and(|source| source.audio.is_some()) {
+		Some(StreamAudio::new(crate::screen::audio_encoder()?))
+	} else {
+		None
+	};
 	// Audio has its own RTP sequence space; the video SSRC keeps `sequence`.
 	let mut audio_encoded = [0u8; 1275];
 	getrandom::fill(&mut audio_encoded[..2]).map_err(|_| "Stream random initialization failed")?;
@@ -1766,12 +1758,14 @@ async fn run_stream_inner(
 				}
 				announced = false;
 				clock.offset = None;
-				if let Some(next) = next {
+				if let Some((next, encoder)) = next {
+					share_audio = encoder.map(StreamAudio::new);
 					*source = next;
 					rate.set_maximum(source.max_bitrate);
 					source.bitrate.store(rate.target, Ordering::Release);
 					privacy = None;
 				} else {
+					share_audio = None;
 					source.audio = None;
 					source.ready = Arc::new(AtomicBool::new(false));
 					source.keyframe = Arc::new(AtomicBool::new(true));
@@ -1782,7 +1776,6 @@ async fn run_stream_inner(
 					privacy = Some((data, now, now));
 				}
 				_ready = Some(StreamReady::new(source.ready.clone()));
-				share_audio = stream_encoder(Some(source))?;
 				source.state.pending.store(false, Ordering::Release);
 				continue;
 			}
@@ -3089,10 +3082,20 @@ mod tests {
 			audio_filter: Default::default(),
 		};
 		let (old, mut source) = crate::screen::Worker::synthetic_preview(settings);
-		let (next, video) = crate::screen::Worker::synthetic_preview(settings);
+		let (_failed, mut unprepared) = crate::screen::Worker::synthetic_preview(settings);
+		unprepared.audio = Some(tokio::sync::mpsc::channel(1).1);
+		assert!(old.replace_with(unprepared).is_err());
+		assert!(!old.paused() && source.replacement.is_empty());
+
+		let (next, mut video) = crate::screen::Worker::synthetic_preview(settings);
+		video.audio = Some(tokio::sync::mpsc::channel(1).1);
+		let (send, prepared) = tokio::sync::oneshot::channel();
+		assert!(send.send(crate::screen::audio_encoder().unwrap()).is_ok());
+		video.prepared_audio = Some(prepared);
 		old.replace_with(video).unwrap();
 		assert!(old.paused() && next.awaiting_adoption());
-		let replacement = source.replacement.try_recv().unwrap();
+		let (replacement, encoder) = source.replacement.try_recv().unwrap();
+		assert!(encoder.is_some());
 		assert!(next.awaiting_adoption());
 		let (_worker, another) = crate::screen::Worker::synthetic_preview(settings);
 		assert!(next.replace_with(another).is_err());
@@ -3213,6 +3216,7 @@ mod tests {
 		enqueue(vec![0.75; STREAM_AUDIO_FRAME]);
 		let (_, frames) = tokio::sync::mpsc::channel(3);
 		let mut video = Some(crate::screen::Video {
+			prepared_audio: None,
 			state: Arc::default(),
 			replacement: tokio::sync::mpsc::channel(1).1,
 			settings: crate::screen::Settings {

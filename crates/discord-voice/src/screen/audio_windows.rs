@@ -458,7 +458,21 @@ mod native {
 		lineage(pid, parents).contains(&ancestor)
 	}
 
-	/// Picks the processes to capture. Include mode takes a process and all its children, so:
+	/// List each eligible session owner once, including independently selectable children.
+	fn eligible_sessions(sessions: &[u32], ours: u32, parents: &HashMap<u32, u32>) -> Vec<u32> {
+		let ours_lineage = lineage(ours, parents);
+		let mut eligible: Vec<_> = sessions
+			.iter()
+			.copied()
+			.filter(|&pid| {
+				pid != 0 && !ours_lineage.contains(&pid) && !within_tree(pid, ours, parents)
+			})
+			.collect();
+		eligible.sort_unstable();
+		eligible.dedup();
+		eligible
+	}
+
 	/// Serein and its children are never captured; a process that Serein descends from is
 	/// skipped because its tree would carry Serein's playback; and a process inside another
 	/// selected tree is left to that tree's capture, which avoids mixing it twice.
@@ -473,16 +487,7 @@ mod native {
 		parents: &HashMap<u32, u32>,
 		allowed: impl Fn(u32) -> bool,
 	) -> Vec<u32> {
-		let ours_lineage = lineage(ours, parents);
-		let mut roots: Vec<u32> = sessions
-			.iter()
-			.copied()
-			.filter(|&pid| {
-				pid != 0 && !ours_lineage.contains(&pid) && !within_tree(pid, ours, parents)
-			})
-			.collect();
-		roots.sort_unstable();
-		roots.dedup();
+		let mut roots = eligible_sessions(sessions, ours, parents);
 		// An unapproved parent must not subsume its approved child.
 		roots.retain(|&pid| allowed(pid));
 		let all = roots.clone();
@@ -897,7 +902,7 @@ mod native {
 		let mut over_capacity: HashSet<u32> = HashSet::new();
 		let result = (|| -> Result<()> {
 			while !halt.load(Ordering::Acquire) && !input.stopped() {
-				let wanted = match applications(ours, &mut descendants, input.filter) {
+				let wanted = match applications(ours, &mut descendants, Some(input.filter)) {
 					Ok(wanted) => {
 						errors = 0;
 						wanted
@@ -1163,7 +1168,7 @@ mod native {
 	fn applications(
 		ours: u32,
 		descendants: &mut HashSet<u32>,
-		filter: AudioFilter,
+		filter: Option<AudioFilter>,
 	) -> Result<HashMap<u32, bool>> {
 		let mut sessions = render_sessions()?;
 		let parents = process_parents()?;
@@ -1173,18 +1178,22 @@ mod native {
 		track_descendants(ours, &parents, descendants);
 		sessions.retain(|&(pid, _)| !descendants.contains(&pid));
 		let pids: Vec<u32> = sessions.iter().map(|&(pid, _)| pid).collect();
-		Ok(
-			select_roots(&pids, ours, &parents, |pid| approved(filter, pid))
-				.into_iter()
-				.map(|root| {
-					// A tree is playing when any session inside it is.
-					let playing = sessions
-						.iter()
-						.any(|&(pid, active)| active && within_tree(pid, root, &parents));
-					(root, playing)
-				})
-				.collect(),
-		)
+		// Discovery must keep a child selectable even if its parent starts playing.
+		// Only collapse overlapping trees after applying the capture grant.
+		let selected = match filter {
+			Some(filter) => select_roots(&pids, ours, &parents, |pid| approved(filter, pid)),
+			None => eligible_sessions(&pids, ours, &parents),
+		};
+		Ok(selected
+			.into_iter()
+			.map(|root| {
+				// A tree is playing when any session inside it is.
+				let playing = sessions
+					.iter()
+					.any(|&(pid, active)| active && within_tree(pid, root, &parents));
+				(root, playing)
+			})
+			.collect())
 	}
 
 	fn approved(filter: AudioFilter, pid: u32) -> bool {
@@ -1215,8 +1224,7 @@ mod native {
 		if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_err() {
 			return Vec::new();
 		}
-		let apps = applications(std::process::id(), &mut HashSet::new(), AudioFilter::System)
-			.unwrap_or_default();
+		let apps = applications(std::process::id(), &mut HashSet::new(), None).unwrap_or_default();
 		unsafe { CoUninitialize() };
 		let mut apps: Vec<_> = apps.into_iter().collect();
 		apps.sort_unstable_by_key(|&(pid, active)| (!active, pid));
@@ -1562,6 +1570,8 @@ mod native {
 				select_roots(&[10, 11, 1, 4, 0], 10, &tree, |_| true),
 				vec![4]
 			);
+			// Refreshing the picker still offers the helper after the browser starts playing.
+			assert_eq!(eligible_sessions(&[3, 2, 3, 1, 11], 10, &tree), vec![2, 3]);
 			// A helper inside an already selected browser tree is not captured twice.
 			assert_eq!(select_roots(&[3, 2, 4], 10, &tree, |_| true), vec![2, 4]);
 			// Without its parent selected, the helper is its own root.

@@ -567,7 +567,9 @@ Flatpak, Serein requires a Pulse stream serial instead. This identifies a
 stream without verifying process lifetime. A new stream needs fresh approval.
 
 On Linux, Source audio follows the portal selection and waits for niri to
-identify a window when required. Choosing System or selected apps explicitly
+identify a window when required. With a non-niri portal, selecting a window
+limits the picture, but Source audio can include other eligible applications.
+Choosing System or selected apps explicitly
 sets audio scope independently of the shared picture. On macOS, Source uses
 the picture filter. System uses a separate display-wide audio stream even
 for a window share. Selected apps use a separate inclusion filter. Both

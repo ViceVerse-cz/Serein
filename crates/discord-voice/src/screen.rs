@@ -98,9 +98,22 @@ pub(crate) struct CaptureState {
 	pub(crate) pending: AtomicBool,
 }
 
+pub(crate) type Replacement = (Video, Option<opus2::Encoder>);
+
+pub(crate) fn audio_encoder() -> Result<opus2::Encoder, &'static str> {
+	let mut encoder =
+		opus2::Encoder::new(48_000, opus2::Channels::Stereo, opus2::Application::Audio)
+			.map_err(|_| "Stream audio encoder initialization failed")?;
+	encoder
+		.set_bitrate(opus2::Bitrate::Bits(128_000))
+		.map_err(|_| "Stream audio bitrate configuration failed")?;
+	Ok(encoder)
+}
+
 pub struct Video {
+	pub(crate) prepared_audio: Option<tokio::sync::oneshot::Receiver<opus2::Encoder>>,
 	pub(crate) state: Arc<CaptureState>,
-	pub(crate) replacement: tokio::sync::mpsc::Receiver<Video>,
+	pub(crate) replacement: tokio::sync::mpsc::Receiver<Replacement>,
 	pub settings: Settings,
 	/// Maximum encoder target, in bits per second, shared by the encoder and transport.
 	pub(crate) max_bitrate: u32,
@@ -174,7 +187,7 @@ pub struct Worker {
 	#[cfg(any(test, feature = "test-support"))]
 	_synthetic_frames: Option<tokio::sync::mpsc::Sender<EncodedFrame>>,
 	state: Arc<CaptureState>,
-	replacement: tokio::sync::mpsc::Sender<Video>,
+	replacement: tokio::sync::mpsc::Sender<Replacement>,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	preview: Arc<Mutex<Option<image::RgbaImage>>>,
@@ -304,6 +317,7 @@ impl Worker {
 		worker._synthetic_frames = Some(send);
 		let max_bitrate = maximum_bitrate(settings);
 		let video = Video {
+			prepared_audio: None,
 			state: worker.state.clone(),
 			replacement,
 			settings,
@@ -342,7 +356,7 @@ impl Worker {
 impl Worker {
 	pub fn start(
 		settings: Settings,
-		#[cfg_attr(not(target_os = "windows"), allow(unused_variables))] replacement_preview: bool,
+		replacement_preview: bool,
 		wake: impl Fn() + Send + 'static,
 	) -> Result<(Self, Video), &'static str> {
 		if !settings.valid() || !supported() {
@@ -375,6 +389,9 @@ impl Worker {
 		} else {
 			(None, None)
 		};
+		let (prepare_audio, prepared_audio) = (replacement_preview && audio.is_some())
+			.then(tokio::sync::oneshot::channel)
+			.unzip();
 		let (worker_stop, worker_ready, worker_keyframe) =
 			(stop.clone(), ready.clone(), keyframe.clone());
 		#[cfg(target_os = "windows")]
@@ -387,6 +404,21 @@ impl Worker {
 				let _teardown = teardown;
 				// The MFT event poll and capture pacing sleep 1 ms at a time.
 				let _resolution = crate::timer::Resolution::acquire();
+				// Configure Opus on the worker before any private frame can enable Apply.
+				if let Some(send_encoder) = prepare_audio {
+					match audio_encoder() {
+						Ok(encoder) => {
+							if send_encoder.send(encoder).is_err() {
+								return;
+							}
+						}
+						Err(reason) => {
+							let _ = complete.try_send(Err(Cow::Borrowed(reason)));
+							wake();
+							return;
+						}
+					}
+				}
 				let finished_ready = worker_ready.clone();
 				#[cfg(target_os = "linux")]
 				let result = linux::run(
@@ -457,6 +489,7 @@ impl Worker {
 				updates,
 			},
 			Video {
+				prepared_audio,
 				state,
 				replacement: receive,
 				settings,
@@ -493,7 +526,7 @@ impl Worker {
 
 	/// Transfer the preview's media receivers to the existing stream. The caller
 	/// keeps the new worker and drops this handle only after successful transfer.
-	pub fn replace_with(&self, video: Video) -> Result<(), &'static str> {
+	pub fn replace_with(&self, mut video: Video) -> Result<(), &'static str> {
 		if self.awaiting_adoption()
 			|| Arc::ptr_eq(&self.state, &video.state)
 			|| video.state.paused.load(Ordering::Acquire)
@@ -501,13 +534,25 @@ impl Worker {
 		{
 			return Err("The selected capture is not available");
 		}
+		// Never pause the live capture for an unprepared audio receiver.
+		let encoder = if video.audio.is_some() {
+			Some(
+				video
+					.prepared_audio
+					.take()
+					.and_then(|mut rx| rx.try_recv().ok())
+					.ok_or("Stream audio encoder is not ready")?,
+			)
+		} else {
+			None
+		};
 		let permit = self
 			.replacement
 			.try_reserve()
 			.map_err(|_| "Could not switch the shared source")?;
 		video.state.pending.store(true, Ordering::Release);
 		self.pause();
-		permit.send(video);
+		permit.send((video, encoder));
 		Ok(())
 	}
 
