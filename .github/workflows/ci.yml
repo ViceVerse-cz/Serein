@@ -16,6 +16,7 @@ on:
       - "README.md"
       - "SECURITY.md"
       - "docs/**"
+      - "crates/ui/locales/**"
   workflow_dispatch:
 concurrency:
   group: native-client-${{ github.workflow }}-${{ github.ref }}
