@@ -3524,7 +3524,11 @@ impl TimelineView {
 							&& !m
 								.system_message()
 								.is_some_and(|system| system.content_shown)
-							&& !(self.hide_media_links && crate::embeds::standalone_media_links(m));
+							&& !(self.hide_media_links && crate::embeds::standalone_media_links(m))
+							&& !crate::folded_media::hidden(
+								ui.ctx(),
+								crate::folded_media::Kind::LinkedMedia,
+							);
 						crate::embeds::estimated_height(
 							m,
 							sticker.as_ref().map(|s| s.id),

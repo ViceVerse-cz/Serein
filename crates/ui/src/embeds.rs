@@ -1216,13 +1216,16 @@ pub fn show(
 	let mut favorite_action = None;
 	let mut first_card_rect: Option<egui::Rect> = None;
 	let mut index = 0;
+	// Hidden linked artwork stays text in the body, so its preview row must remain.
+	let media_links_hidden =
+		crate::folded_media::hidden(ui.ctx(), crate::folded_media::Kind::LinkedMedia);
 	while index < message.embeds.len() {
 		let count = gallery_len(&message.embeds[index..]);
 		let group = &message.embeds[index..index + count];
 		let embed = &group[0];
 		if is_poll_result(embed)
 			|| sticker_preview(embed, linked_sticker)
-			|| inline_emoji_preview(embed, message, cache, body_revealed)
+			|| !media_links_hidden && inline_emoji_preview(embed, message, cache, body_revealed)
 		{
 			index += count;
 			continue;
