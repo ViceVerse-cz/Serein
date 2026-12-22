@@ -472,7 +472,6 @@ channel-menu-context-add-to-favorites = Add To Favorites
 channel-menu-context-remove-from-channel-list = Remove from Channel List
 channel-menu-context-add-to-channel-list = Add to Channel List
 channel-browser-title = Browse Channels
-channel-browser-subtitle = Choose which channels appear in your channel list.
 channel-browser-show-all-channels = Show All Channels
 channel-browser-search = Search channels
 channel-browser-follow-category = Follow category
@@ -4814,10 +4813,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Welcome to { $server }
-# Context: show
-onboarding-show-subtitle = Answer a few questions and accept the rules to start chatting.
-# Context: show
 onboarding-show-try-again = Try Again
 # Context: show
 onboarding-show-close = Close
@@ -4827,8 +4822,6 @@ onboarding-show-please-wait = Please wait…
 onboarding-show-finish = Finish
 # Context: show
 onboarding-show-not-now = Not Now
-# Context: show
-onboarding-show-this-server = this server
 # Context: body
 onboarding-body-submitted = Application submitted. A moderator will review it; you can chat once it is approved.
 # Context: body
@@ -4837,18 +4830,12 @@ onboarding-body-rejected = This server declined the application.
 onboarding-body-loading = Loading server onboarding…
 # Context: body
 onboarding-body-all-set = You're all set. Nothing is left to complete here.
-# Context: prompt
-onboarding-prompt-pick-one = Pick one
-# Context: prompt
-onboarding-prompt-pick-any = Pick any that apply
 # Context: rules
 onboarding-rules-heading = Server rules
 # Context: rules
 onboarding-rules-review = A moderator reviews these answers before you can chat.
 # Context: field
 onboarding-field-unsupported = This server asks a question Serein can't show yet. Finish joining in the Discord app.
-# Context: field
-onboarding-field-agree = I have read and agree to the rules
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -7025,3 +7012,44 @@ server-template-synced = The template matches the server.
 server-template-sync-action = Sync template
 server-template-delete = Delete template
 server-template-delete-message = The link stops working for everyone. This can't be undone.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Server Guide
+server-guide-get-started = Get Started
+server-guide-progress = { $done } of { $total }
+server-guide-read-rules = Read the rules
+server-guide-resources = Resources
+server-guide-invite = Invite
+server-guide-established = Est. { $date }
+server-guide-empty = This server hasn't set up its guide yet.
+channels-roles-title = Channels & Roles
+channels-roles-customize = Customize
+channels-roles-questions = Customization Questions
+channels-roles-questions-hint = Answer questions to get access to more channels and roles.
+channels-roles-new-options = New Options
+channels-roles-new = New
+channels-roles-choose-all = Choose all that apply.
+channels-roles-none = This server has no questions to answer.
+channels-roles-tip-title = Choose Your Channels
+channels-roles-tip-body = Customize what's on your channel list, so you see just the stuff you care about.
+channels-roles-active = Active { $ago }
+channels-roles-no-match = No channels match your search.
+onboarding-step = Question { $current } of { $total }
+onboarding-required = Required
+onboarding-back = Back
+onboarding-next = Next
+onboarding-skip = Skip
+onboarding-common =
+    +{ $count } { $count ->
+        [one] person
+       *[other] people
+    } in common
+onboarding-roles =
+    You will receive the { $roles } { $count ->
+        [one] role
+       *[other] roles
+    }.
+onboarding-list-and = { $first } and { $last }
+onboarding-last-step = One last step
+onboarding-read-rules = Read & Agree to Server Rules
+onboarding-agree-note = By clicking “{ $button }”, you have read and agreed to the server rules.

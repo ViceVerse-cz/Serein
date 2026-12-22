@@ -466,7 +466,6 @@ channel-menu-context-add-to-favorites = Favorilere Ekle
 channel-menu-context-remove-from-channel-list = Kanal Listesinden Kaldır
 channel-menu-context-add-to-channel-list = Kanal Listesine Ekle
 channel-browser-title = Kanallara Göz At
-channel-browser-subtitle = Kanal listende hangi kanalların görüneceğini seç.
 channel-browser-show-all-channels = Tüm Kanalları Göster
 channel-browser-search = Kanallarda ara
 channel-browser-follow-category = Kategoriyi takip et
@@ -4738,10 +4737,6 @@ timeline-unread-banner-new-since-more = { $time } itibarıyla { $count }+ yeni m
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = { $server } sunucusuna hoş geldin
-# Context: show
-onboarding-show-subtitle = Sohbete başlamak için birkaç soruyu yanıtla ve kuralları kabul et.
-# Context: show
 onboarding-show-try-again = Tekrar dene
 # Context: show
 onboarding-show-close = Kapat
@@ -4751,8 +4746,6 @@ onboarding-show-please-wait = Lütfen bekle…
 onboarding-show-finish = Bitir
 # Context: show
 onboarding-show-not-now = Şimdi değil
-# Context: show
-onboarding-show-this-server = bu sunucu
 # Context: body
 onboarding-body-submitted = Başvuru gönderildi. Bir moderatör inceleyecek; onaylandığında sohbet edebilirsin.
 # Context: body
@@ -4761,18 +4754,12 @@ onboarding-body-rejected = Bu sunucu başvuruyu reddetti.
 onboarding-body-loading = Sunucu tanıtımı yükleniyor…
 # Context: body
 onboarding-body-all-set = Her şey hazır. Burada tamamlanacak bir şey kalmadı.
-# Context: prompt
-onboarding-prompt-pick-one = Birini seç
-# Context: prompt
-onboarding-prompt-pick-any = Uygun olanların hepsini seç
 # Context: rules
 onboarding-rules-heading = Sunucu kuralları
 # Context: rules
 onboarding-rules-review = Sohbet edebilmen için bir moderatör bu yanıtları inceler.
 # Context: field
 onboarding-field-unsupported = Bu sunucu, Serein'in henüz gösteremediği bir soru soruyor. Katılımı Discord uygulamasında tamamla.
-# Context: field
-onboarding-field-agree = Kuralları okudum ve kabul ediyorum
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -6865,3 +6852,36 @@ server-template-synced = Şablon sunucuyla eşleşiyor.
 server-template-sync-action = Şablonu eşitle
 server-template-delete = Şablonu sil
 server-template-delete-message = Bağlantı herkes için çalışmayı durdurur. Bu işlem geri alınamaz.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Sunucu Rehberi
+server-guide-get-started = Başlarken
+server-guide-progress = { $done }/{ $total }
+server-guide-read-rules = Kuralları oku
+server-guide-resources = Kaynaklar
+server-guide-invite = Davet et
+server-guide-established = Kuruluş: { $date }
+server-guide-empty = Bu sunucu henüz rehberini hazırlamadı.
+channels-roles-title = Kanallar ve Roller
+channels-roles-customize = Özelleştir
+channels-roles-questions = Özelleştirme Soruları
+channels-roles-questions-hint = Daha fazla kanala ve role erişmek için soruları yanıtla.
+channels-roles-new-options = Yeni Seçenekler
+channels-roles-new = Yeni
+channels-roles-choose-all = Uygun olanların hepsini seç.
+channels-roles-none = Bu sunucuda yanıtlanacak soru yok.
+channels-roles-tip-title = Kanallarını Seç
+channels-roles-tip-body = Kanal listeni özelleştir, yalnızca ilgilendiğin şeyleri gör.
+channels-roles-active = Etkinlik: { $ago }
+channels-roles-no-match = Aramanla eşleşen kanal yok.
+onboarding-step = Soru { $current }/{ $total }
+onboarding-required = Gerekli
+onboarding-back = Geri
+onboarding-next = İleri
+onboarding-skip = Atla
+onboarding-common = +{ $count } kişiyle ortak
+onboarding-roles = Alacağın roller: { $roles }.
+onboarding-list-and = { $first } ve { $last }
+onboarding-last-step = Son bir adım
+onboarding-read-rules = Sunucu Kurallarını Oku ve Kabul Et
+onboarding-agree-note = “{ $button }” düğmesine tıklayarak sunucu kurallarını okuyup kabul etmiş olursun.

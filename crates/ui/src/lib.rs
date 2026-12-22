@@ -20,7 +20,8 @@ mod resample;
 pub use avatars::media::debug_heic_layout_check;
 pub use avatars::media::{Lane, MAX_FRAMES, Motion, Rendition, Size, fit_edge, is_motion_video};
 pub use avatars::{
-	EFFECT_EDGE, EMBED_EDGE, FRAME_EDGE, GifFrames, is_hover_animated_key, sharp_avatar_parts,
+	EFFECT_EDGE, EMBED_EDGE, FRAME_EDGE, GifFrames, is_hover_animated_key, is_wide_art_key,
+	sharp_avatar_parts,
 };
 pub use resample::downscale_rgba;
 mod categories;
@@ -28,7 +29,6 @@ mod categories;
 pub use categories::debug_thread_navigation_check;
 #[cfg(feature = "demo")]
 pub use timeline::debug_unread_navigation_check;
-mod channel_browser;
 mod channel_marks;
 mod channel_menu;
 mod channel_permissions;
@@ -145,6 +145,7 @@ pub fn edit_synthetic_server_profile(
 	profiles.insert(guild, profile.clone());
 	Ok(Box::new(profile))
 }
+mod community;
 mod contact_editor;
 pub mod dialog;
 mod join_server;
@@ -402,7 +403,7 @@ pub struct MessagingUi {
 	group_menu: group_menu::GroupMenu,
 	server_menu: server_menu::ServerMenu,
 	channel_menu: channel_menu::ChannelMenu,
-	channel_browser: channel_browser::ChannelBrowser,
+	community: community::ServerPages,
 	pub channel_preferences: model::ChannelPreferences,
 	pub channel_preferences_changed: bool,
 	pub channel_preferences_loaded: bool,
@@ -2877,6 +2878,36 @@ impl MessagingUi {
 			}
 		}
 	}
+	/// A server's questions and rules beside the server rail, in place of every other pane.
+	fn show_onboarding(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+	) {
+		if state.members.is_some() {
+			commands.push(state.close_members());
+		}
+		let base = design::section_surface(
+			ui,
+			design::window_palette(ui).base,
+			design::ImageSection::ServerList,
+		);
+		if !self.server_list_hidden() {
+			egui::Panel::left("onboarding-rail")
+				.resizable(false)
+				.show_separator_line(false)
+				.exact_size(notifications::RAIL_WIDTH)
+				.frame(egui::Frame::new().fill(base).inner_margin(0))
+				.show(ui, |ui| self.notification_rail(ui, state, commands));
+		}
+		egui::CentralPanel::default()
+			.frame(egui::Frame::new().fill(base).inner_margin(0))
+			.show(ui, |ui| {
+				self.onboarding.page(ui, state, &mut self.avatars, commands)
+			});
+	}
+
 	/// Channel sidebar: context header, scrolling list and the account card.
 	fn sidebar(
 		&mut self,
@@ -6669,9 +6700,17 @@ impl MessagingUi {
 		if self.shows_title_bar() {
 			self.title_bar(ui, state, &mut commands, &title);
 		}
-		// A plugin's declarative interface stands in for the navigation, conversation and member
-		// panes; the dialogs above and the overlays after the panes still run.
-		if let Some(interface) = self.plugin_interface.clone() {
+		// A server's onboarding or a plugin's declarative interface stands in for the navigation,
+		// conversation and member panes; the dialogs above and the overlays after the panes still run.
+		let joining = self
+			.onboarding
+			.sync(state, &mut self.guild, &mut commands)
+			.is_some();
+		if !joining {
+			self.poll_server_page(state, &mut commands);
+		}
+		let interface = self.plugin_interface.clone().filter(|_| !joining);
+		if joining || interface.is_some() {
 			// The replaced panes have no conversation header or search pane, so an open
 			// search would leave an orphaned overlay and pending results behind.
 			self.search.close();
@@ -6683,7 +6722,12 @@ impl MessagingUi {
 			self.channel_menu.close_dialog(state);
 			// This layout never shows the forum pane, so a forum reopens with its defaults.
 			self.forum.leave();
-			self.show_plugin_interface(ui, state, &mut commands, &interface);
+			match interface {
+				Some(interface) => {
+					self.show_plugin_interface(ui, state, &mut commands, &interface);
+				}
+				None => self.show_onboarding(ui, state, &mut commands),
+			}
 			// A plugin chat visit is remembered like one from the channel list.
 			self.sync_last_channels(state);
 			if let Some(command) = state.continue_mark_all_read() {
@@ -6806,7 +6850,12 @@ impl MessagingUi {
 			.take()
 			.or(self.server_menu.browse_requested.take())
 		{
-			self.channel_browser.open(state, guild);
+			self.open_server_page(state, guild, client_core::server_guide::Page::Browse);
+		}
+		if let Some(page) = self.community.requested.take()
+			&& let Some(guild) = self.guild
+		{
+			self.open_server_page(state, guild, page);
 		}
 		if let Some((guild, change)) = self.server_menu.channel_list_requested.take()
 			&& Some(guild) == self.guild
@@ -6814,8 +6863,6 @@ impl MessagingUi {
 		{
 			commands.push(command);
 		}
-		self.channel_browser
-			.show(&ctx, state, self.guild, &mut commands);
 		if let Some(guild) = self.server_menu.settings_requested.take()
 			&& let Some(command) = self.preview_server_settings(state, guild)
 		{
@@ -7061,6 +7108,12 @@ impl MessagingUi {
 					self.call_bar(ui, state, &mut commands, None);
 					self.timeline.download.show_status(ui);
 					self.friends_page(ui, state, &mut commands);
+					return;
+				}
+				if let Some(page) = self.server_page(state) {
+					self.call_bar(ui, state, &mut commands, None);
+					self.timeline.download.show_status(ui);
+					self.show_server_page(ui, state, page, &mut commands);
 					return;
 				}
 				// In a DM call the header moves onto the call stage, shown while hovered.
@@ -8179,7 +8232,6 @@ impl MessagingUi {
 				state.dismiss_send_throttle();
 			}
 		}
-		self.onboarding.show(&ctx, state, &mut commands);
 		if self.setup_pending {
 			self.show_setup(&ctx);
 		} else {

@@ -453,7 +453,6 @@ channel-menu-context-add-to-favorites = Dodaj do ulubionych
 channel-menu-context-remove-from-channel-list = Usuń z listy kanałów
 channel-menu-context-add-to-channel-list = Dodaj do listy kanałów
 channel-browser-title = Przeglądaj kanały
-channel-browser-subtitle = Wybierz kanały, które mają się pojawiać na Twojej liście kanałów.
 channel-browser-show-all-channels = Pokaż wszystkie kanały
 channel-browser-search = Szukaj kanałów
 channel-browser-follow-category = Obserwuj kategorię
@@ -4606,10 +4605,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Witamy · { $server }
-# Context: show
-onboarding-show-subtitle = Odpowiedz na kilka pytań i zaakceptuj zasady, aby zacząć rozmawiać.
-# Context: show
 onboarding-show-try-again = Spróbuj ponownie
 # Context: show
 onboarding-show-close = Zamknij
@@ -4619,8 +4614,6 @@ onboarding-show-please-wait = Poczekaj…
 onboarding-show-finish = Zakończ
 # Context: show
 onboarding-show-not-now = Nie teraz
-# Context: show
-onboarding-show-this-server = ten serwer
 # Context: body
 onboarding-body-submitted = Wysłano wniosek o dołączenie. Moderator go sprawdzi. Możesz zacząć pisać po zatwierdzeniu wniosku.
 # Context: body
@@ -4629,18 +4622,12 @@ onboarding-body-rejected = Wniosek o dołączenie do tego serwera został odrzuc
 onboarding-body-loading = Wczytywanie kroków dołączenia do serwera…
 # Context: body
 onboarding-body-all-set = Wszystko gotowe. Nie ma tu już nic do uzupełnienia.
-# Context: prompt
-onboarding-prompt-pick-one = Wybierz jedną opcję
-# Context: prompt
-onboarding-prompt-pick-any = Wybierz wszystkie pasujące opcje
 # Context: rules
 onboarding-rules-heading = Zasady serwera
 # Context: rules
 onboarding-rules-review = Moderator sprawdzi odpowiedzi, zanim zaczniesz pisać.
 # Context: field
 onboarding-field-unsupported = Ten serwer zadaje pytanie, którego Serein nie potrafi jeszcze wyświetlić. Dokończ dołączanie w aplikacji Discord.
-# Context: field
-onboarding-field-agree = Przeczytałem(-am) i akceptuję zasady
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -7004,3 +6991,36 @@ server-template-synced = Szablon jest zgodny z serwerem.
 server-template-sync-action = Synchronizuj szablon
 server-template-delete = Usuń szablon
 server-template-delete-message = Link przestanie działać dla wszystkich. Tej czynności nie można cofnąć.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Przewodnik po serwerze
+server-guide-get-started = Pierwsze kroki
+server-guide-progress = { $done } z { $total }
+server-guide-read-rules = Przeczytaj zasady
+server-guide-resources = Materiały
+server-guide-invite = Zaproś
+server-guide-established = Założono { $date }
+server-guide-empty = Ten serwer nie ma jeszcze skonfigurowanego przewodnika.
+channels-roles-title = Kanały i role
+channels-roles-customize = Dostosuj
+channels-roles-questions = Pytania dostosowujące
+channels-roles-questions-hint = Odpowiedz na pytania, aby uzyskać dostęp do kolejnych kanałów i ról.
+channels-roles-new-options = Nowe opcje
+channels-roles-new = Nowe
+channels-roles-choose-all = Wybierz wszystkie pasujące odpowiedzi.
+channels-roles-none = Ten serwer nie ma pytań, na które można odpowiedzieć.
+channels-roles-tip-title = Wybierz swoje kanały
+channels-roles-tip-body = Dostosuj listę kanałów, aby widzieć tylko to, co cię interesuje.
+channels-roles-active = Aktywność { $ago }
+channels-roles-no-match = Żaden kanał nie pasuje do wyszukiwania.
+onboarding-step = Pytanie { $current } z { $total }
+onboarding-required = Wymagane
+onboarding-back = Wstecz
+onboarding-next = Dalej
+onboarding-skip = Pomiń
+onboarding-common = Wspólne z innymi osobami: { $count }
+onboarding-roles = Otrzymasz role: { $roles }.
+onboarding-list-and = { $first } i { $last }
+onboarding-last-step = Ostatni krok
+onboarding-read-rules = Przeczytaj i zaakceptuj zasady serwera
+onboarding-agree-note = Klikając „{ $button }”, potwierdzasz, że znasz i akceptujesz zasady serwera.

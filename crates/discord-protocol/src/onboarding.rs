@@ -6,18 +6,22 @@ use crate::{
 	permissions::List,
 };
 use model::{
-	Id,
+	Id, ReactionEmoji,
 	onboarding::{
 		self as m, Answer, Features, Field, FieldKind, GuildGate, MemberGate, Outcome, Prompt,
 		PromptOption, Verification,
 	},
+	server_guide::{ImageHash, Look},
 };
 use serde::{
 	Deserialize, Deserializer,
-	de::{SeqAccess, Visitor},
+	de::{IgnoredAny, SeqAccess, Visitor},
 };
 use serde_json::{Map, Value, json};
-use std::{borrow::Cow, collections::BTreeSet};
+use std::{
+	borrow::Cow,
+	collections::{BTreeMap, BTreeSet},
+};
 
 const MAX_GUILDS: usize = model::account::MAX_ENTRIES;
 const MAX_MEMBERS: usize = 4000;
@@ -44,6 +48,11 @@ fn features<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Features>, D::Erro
 				match name.as_ref() {
 					"MEMBER_VERIFICATION_GATE_ENABLED" => features.verification = true,
 					"GUILD_ONBOARDING" => features.onboarding = true,
+					"COMMUNITY" => features.community = true,
+					"GUILD_SERVER_GUIDE" => features.guide = true,
+					"GUILD_ONBOARDING_HAS_PROMPTS" => features.prompts = true,
+					"VERIFIED" => features.verified = true,
+					"PARTNERED" => features.partnered = true,
 					_ => {}
 				}
 			}
@@ -92,10 +101,26 @@ struct Properties {
 	features: Option<Features>,
 	#[serde(default)]
 	verification_level: Option<u8>,
+	#[serde(default)]
+	home_header: Option<String>,
+	#[serde(default)]
+	discovery_splash: Option<String>,
+	#[serde(default)]
+	splash: Option<String>,
+	#[serde(default)]
+	rules_channel_id: Option<Id>,
 }
 #[derive(Deserialize)]
 struct Guild {
 	id: Id,
+	#[serde(default)]
+	home_header: Option<String>,
+	#[serde(default)]
+	discovery_splash: Option<String>,
+	#[serde(default)]
+	splash: Option<String>,
+	#[serde(default)]
+	rules_channel_id: Option<Id>,
 	#[serde(default, deserialize_with = "features")]
 	features: Option<Features>,
 	#[serde(default)]
@@ -105,11 +130,44 @@ struct Guild {
 	#[serde(default)]
 	members: Lossy<Member, MAX_MEMBERS, true>,
 }
+/// Artwork and rules channel; an unreadable hash only loses that picture.
+fn look(
+	header: &Option<String>,
+	discovery: &Option<String>,
+	splash: &Option<String>,
+	rules: Option<Id>,
+) -> Look {
+	let hash = |value: &Option<String>| value.as_deref().and_then(ImageHash::parse);
+	Look {
+		home_header: hash(header),
+		discovery_splash: hash(discovery),
+		splash: hash(splash),
+		rules_channel: rules.filter(|id| id.0 != 0),
+	}
+}
 impl Guild {
 	fn gate(self, extra: Vec<Member>, user: Id) -> Option<GuildGate> {
-		let (features, level) = self
-			.properties
-			.map_or((None, None), |p| (p.features, p.verification_level));
+		let mut art = look(
+			&self.home_header,
+			&self.discovery_splash,
+			&self.splash,
+			self.rules_channel_id,
+		);
+		let (features, level) = self.properties.map_or((None, None), |p| {
+			let inner = look(
+				&p.home_header,
+				&p.discovery_splash,
+				&p.splash,
+				p.rules_channel_id,
+			);
+			art = Look {
+				home_header: inner.home_header.or(art.home_header),
+				discovery_splash: inner.discovery_splash.or(art.discovery_splash),
+				splash: inner.splash.or(art.splash),
+				rules_channel: inner.rules_channel.or(art.rules_channel),
+			};
+			(p.features, p.verification_level)
+		});
 		let features = features.or(self.features);
 		let level = level
 			.or(self.verification_level)
@@ -126,13 +184,16 @@ impl Guild {
 				features,
 				level,
 				member,
+				// A payload that names its features is a whole server object, so absent artwork
+				// was removed rather than left out.
+				look: features.map(|_| art),
 			},
 		)
 	}
 }
 fn relevant(gate: &GuildGate) -> bool {
 	gate.features
-		.is_some_and(|f| f.verification || f.onboarding)
+		.is_some_and(|f| f.verification || f.onboarding || f.community)
 		|| gate.level.is_some_and(|level| level > 0)
 		|| gate.member.is_some_and(|m| m.pending)
 }
@@ -180,11 +241,12 @@ pub fn member(bytes: &[u8], user: Id) -> Option<GuildGate> {
 			guild: update.guild_id,
 			features: None,
 			level: None,
+			look: None,
 			member: Some(member),
 		})
 }
 
-fn text(value: Option<String>, max: usize) -> Option<String> {
+pub(crate) fn text(value: Option<String>, max: usize) -> Option<String> {
 	let value: String = value?
 		.chars()
 		.filter(|c| !c.is_control() || *c == '\n')
@@ -266,11 +328,21 @@ pub fn verification(bytes: &[u8]) -> Result<Option<Verification>, DecodeError> {
 }
 
 #[derive(Deserialize)]
-struct WireEmoji {
+pub(crate) struct WireEmoji {
 	#[serde(default)]
 	id: Option<Id>,
 	#[serde(default)]
 	name: Option<String>,
+}
+impl WireEmoji {
+	/// Discord sends an empty object when nothing was picked.
+	pub(crate) fn into_model(self) -> Option<ReactionEmoji> {
+		let emoji = ReactionEmoji {
+			id: self.id.filter(|id| id.0 != 0),
+			name: text(self.name, 32),
+		};
+		emoji.valid().then_some(emoji)
+	}
 }
 #[derive(Deserialize)]
 struct WireOption {
@@ -281,6 +353,10 @@ struct WireOption {
 	description: Option<String>,
 	#[serde(default)]
 	emoji: Option<WireEmoji>,
+	#[serde(default, deserialize_with = "null_default")]
+	role_ids: List<Id, { m::MAX_GRANTS }>,
+	#[serde(default, deserialize_with = "null_default")]
+	channel_ids: List<Id, { m::MAX_GRANTS }>,
 }
 #[derive(Deserialize)]
 struct WirePrompt {
@@ -307,8 +383,12 @@ struct WireOnboarding {
 	prompts: List<WirePrompt, { m::MAX_PROMPTS }>,
 	#[serde(default, deserialize_with = "null_default")]
 	responses: List<Id, 750>,
+	/// Question IDs this account has seen, with when.
+	#[serde(default)]
+	onboarding_prompts_seen: Option<BTreeMap<Id, IgnoredAny>>,
 }
-/// `GET /guilds/{id}/onboarding`; disabled onboarding or no onboarding prompts means nothing to ask.
+/// `GET /guilds/{id}/onboarding`: every question, asked while joining or later; disabled
+/// onboarding or no questions means nothing to ask.
 pub fn onboarding(bytes: &[u8]) -> Result<Option<m::Onboarding>, DecodeError> {
 	if bytes.len() > MAX_FORM_WIRE {
 		return Err(DecodeError);
@@ -317,16 +397,19 @@ pub fn onboarding(bytes: &[u8]) -> Result<Option<m::Onboarding>, DecodeError> {
 	if !wire.enabled {
 		return Ok(None);
 	}
+	let seen = wire.onboarding_prompts_seen;
 	let prompts: Vec<Prompt> = wire
 		.prompts
 		.0
 		.into_iter()
-		.filter(|p| p.in_onboarding && p.id.0 != 0)
+		.filter(|p| p.id.0 != 0)
 		.map(|p| Prompt {
 			id: p.id,
 			title: text(Some(p.title), 100).unwrap_or_default(),
 			single_select: p.single_select,
 			required: p.required,
+			joining: p.in_onboarding,
+			fresh: seen.as_ref().is_some_and(|seen| !seen.contains_key(&p.id)),
 			options: p
 				.options
 				.0
@@ -336,10 +419,10 @@ pub fn onboarding(bytes: &[u8]) -> Result<Option<m::Onboarding>, DecodeError> {
 					id: o.id,
 					title: text(Some(o.title), 50).unwrap_or_default(),
 					description: text(o.description, 100),
-					emoji: o
-						.emoji
-						.filter(|e| e.id.is_none())
-						.and_then(|e| text(e.name, 32)),
+					emoji: o.emoji.and_then(WireEmoji::into_model),
+					roles: o.role_ids.0,
+					channels: o.channel_ids.0,
+					members: None,
 				})
 				.collect(),
 		})
@@ -348,10 +431,25 @@ pub fn onboarding(bytes: &[u8]) -> Result<Option<m::Onboarding>, DecodeError> {
 	if prompts.is_empty() {
 		return Ok(None);
 	}
-	Ok(Some(m::Onboarding {
+	let mut onboarding = m::Onboarding {
 		prompts,
 		responses: wire.responses.0,
-	}))
+	};
+	onboarding.keep_known_responses();
+	Ok(Some(onboarding))
+}
+/// `GET /guilds/{id}/roles/member-counts`, shown as "people in common" beside a chosen answer.
+pub fn people_in_common(bytes: &[u8], onboarding: &mut m::Onboarding) -> Result<(), DecodeError> {
+	let counts: BTreeMap<Id, u64> = decode(bytes)?;
+	for option in onboarding.prompts.iter_mut().flat_map(|p| &mut p.options) {
+		option.members = option
+			.roles
+			.iter()
+			.filter_map(|id| counts.get(id))
+			.max()
+			.copied();
+	}
+	Ok(())
 }
 
 /// `PUT /guilds/{id}/requests/@me` body: every field echoed back with its response.
@@ -387,7 +485,7 @@ pub fn join_request_body(form: &Verification, answers: &[Answer]) -> Value {
 		.collect();
 	json!({ "version": form.version, "form_fields": fields })
 }
-/// `POST /guilds/{id}/onboarding-responses` body; every shown prompt and option counts as seen.
+/// `POST` (joining) or `PUT` (later) `/guilds/{id}/onboarding-responses` body; every shown prompt and option counts as seen.
 pub fn onboarding_body(form: &m::Onboarding, chosen: &[Id], now_ms: u64) -> Value {
 	let prompts: Map<String, Value> = form
 		.prompts
@@ -429,21 +527,29 @@ mod tests {
 	fn gates_come_from_properties_and_merged_self_member_rows() {
 		let guilds = br#"[
 			{"id":"1","properties":{"features":["MEMBER_VERIFICATION_GATE_ENABLED"]}},
-			{"id":"2","features":["COMMUNITY"]},
+			{"id":"2","features":["DISCOVERABLE"]},
 			{"id":"3","features":["GUILD_ONBOARDING"]},
 			{"id":"4","properties":{"features":[],"verification_level":3}},
-			{"id":"5","verification_level":9}
+			{"id":"5","verification_level":9},
+			{"id":"6","properties":{"features":["COMMUNITY"],"home_header":"0123456789abcdef0123456789abcdef","splash":"../x","rules_channel_id":"7"}}
 		]"#;
 		let merged = br#"[
 			[{"user_id":"9","pending":true,"flags":0,"joined_at":"2026-01-01T00:00:00.5+00:00"}],
 			[{"user_id":"9","pending":false}],
 			[{"user_id":"8","pending":true},{"user_id":"9","flags":2}],
 			[{"user_id":"9","joined_at":"yesterday"}],
-			[{"user_id":"9"}]
+			[{"user_id":"9"}],
+			[]
 		]"#;
 		let gates = ready(guilds, Some(merged), Id(9));
 		// An out-of-range level is unknown, never a gate.
-		assert_eq!(gates.len(), 3);
+		assert_eq!(gates.len(), 4);
+		let look = gates[3].look.unwrap();
+		assert_eq!(
+			look.home_header.unwrap().to_string(),
+			"0123456789abcdef0123456789abcdef"
+		);
+		assert_eq!((look.splash, look.rules_channel), (None, Some(Id(7))));
 		assert_eq!(
 			gates[0].member,
 			Some(MemberGate {
@@ -480,12 +586,22 @@ mod tests {
 				.unwrap()
 				.is_none()
 		);
-		let onboarding = onboarding(br#"{"guild_id":"1","enabled":true,"mode":0,"default_channel_ids":["5"],"prompts":[
+		let mut onboarding = onboarding(br#"{"guild_id":"1","enabled":true,"mode":0,"default_channel_ids":["5"],"prompts":[
 			{"id":"2","type":0,"title":"Games","single_select":false,"required":true,"in_onboarding":true,"options":[{"id":"3","title":"Chess","description":null,"emoji":{"id":null,"name":"\u265f"},"role_ids":["4"],"channel_ids":[]}]},
 			{"id":"6","type":0,"title":"Later","single_select":false,"required":false,"in_onboarding":false,"options":[{"id":"7","title":"X"}]}
-		],"responses":[]}"#).unwrap().unwrap();
+		],"responses":["7","99"],"onboarding_prompts_seen":{"2":5}}"#).unwrap().unwrap();
+		assert_eq!(onboarding.prompts.len(), 2);
+		// Discord keeps reporting an answer whose option was deleted; sending it back is refused.
+		assert_eq!(onboarding.responses, [Id(7)]);
+		let chess = &onboarding.prompts[0].options[0];
+		assert_eq!(chess.emoji.as_ref().unwrap().name.as_deref(), Some("♟"));
+		assert_eq!(chess.roles, [Id(4)]);
+		assert!(!onboarding.prompts[0].fresh && onboarding.prompts[1].fresh);
+		people_in_common(br#"{"4":12}"#, &mut onboarding).unwrap();
+		assert_eq!(onboarding.prompts[0].options[0].members, Some(12));
+		let onboarding = onboarding.joining().unwrap();
 		assert_eq!(onboarding.prompts.len(), 1);
-		assert_eq!(onboarding.prompts[0].options[0].emoji.as_deref(), Some("♟"));
+		assert!(onboarding.responses.is_empty());
 		let body = onboarding_body(&onboarding, &[Id(3)], 5);
 		assert_eq!(body["onboarding_responses"], json!(["3"]));
 		assert_eq!(body["onboarding_responses_seen"]["3"], json!(5));

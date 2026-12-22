@@ -466,7 +466,6 @@ channel-menu-context-add-to-favorites = Добавить в избранное
 channel-menu-context-remove-from-channel-list = Убрать из списка каналов
 channel-menu-context-add-to-channel-list = Добавить в список каналов
 channel-browser-title = Обзор каналов
-channel-browser-subtitle = Выберите, какие каналы показывать в списке.
 channel-browser-show-all-channels = Показать все каналы
 channel-browser-search = Поиск каналов
 channel-browser-follow-category = Следить за категорией
@@ -4779,10 +4778,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Добро пожаловать на сервер { $server }
-# Context: show
-onboarding-show-subtitle = Ответьте на несколько вопросов и примите правила, чтобы начать общение.
-# Context: show
 onboarding-show-try-again = Повторить
 # Context: show
 onboarding-show-close = Закрыть
@@ -4792,8 +4787,6 @@ onboarding-show-please-wait = Подождите…
 onboarding-show-finish = Готово
 # Context: show
 onboarding-show-not-now = Не сейчас
-# Context: show
-onboarding-show-this-server = этот сервер
 # Context: body
 onboarding-body-submitted = Заявка отправлена. Модератор её рассмотрит; вы сможете писать после одобрения.
 # Context: body
@@ -4802,18 +4795,12 @@ onboarding-body-rejected = Сервер отклонил заявку.
 onboarding-body-loading = Загрузка знакомства с сервером…
 # Context: body
 onboarding-body-all-set = Всё готово. Здесь больше нечего заполнять.
-# Context: prompt
-onboarding-prompt-pick-one = Выберите один вариант
-# Context: prompt
-onboarding-prompt-pick-any = Выберите все подходящие
 # Context: rules
 onboarding-rules-heading = Правила сервера
 # Context: rules
 onboarding-rules-review = Модератор проверит эти ответы, прежде чем вы сможете писать.
 # Context: field
 onboarding-field-unsupported = Сервер задаёт вопрос, который Serein пока не умеет показывать. Завершите вступление в приложении Discord.
-# Context: field
-onboarding-field-agree = Я прочитал(а) правила и согласен(на) с ними
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -7020,3 +7007,36 @@ server-template-synced = Шаблон соответствует серверу.
 server-template-sync-action = Синхронизировать
 server-template-delete = Удалить шаблон
 server-template-delete-message = Ссылка перестанет работать для всех. Это действие нельзя отменить.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Путеводитель по серверу
+server-guide-get-started = Начало работы
+server-guide-progress = { $done } из { $total }
+server-guide-read-rules = Прочитать правила
+server-guide-resources = Материалы
+server-guide-invite = Пригласить
+server-guide-established = Создан { $date }
+server-guide-empty = На этом сервере ещё не настроен путеводитель.
+channels-roles-title = Каналы и роли
+channels-roles-customize = Настройка
+channels-roles-questions = Вопросы для настройки
+channels-roles-questions-hint = Ответьте на вопросы, чтобы получить доступ к другим каналам и ролям.
+channels-roles-new-options = Новые варианты
+channels-roles-new = Новое
+channels-roles-choose-all = Выберите всё подходящее.
+channels-roles-none = На этом сервере нет вопросов.
+channels-roles-tip-title = Выберите свои каналы
+channels-roles-tip-body = Настройте список каналов, чтобы видеть только то, что вам интересно.
+channels-roles-active = Активность: { $ago }
+channels-roles-no-match = Подходящих каналов не найдено.
+onboarding-step = Вопрос { $current } из { $total }
+onboarding-required = Обязательно
+onboarding-back = Назад
+onboarding-next = Далее
+onboarding-skip = Пропустить
+onboarding-common = Общее с другими участниками: { $count }
+onboarding-roles = Вы получите роли: { $roles }.
+onboarding-list-and = { $first } и { $last }
+onboarding-last-step = Последний шаг
+onboarding-read-rules = Прочитайте и примите правила сервера
+onboarding-agree-note = Нажимая «{ $button }», вы подтверждаете, что прочитали и принимаете правила сервера.

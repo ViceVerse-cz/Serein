@@ -18,7 +18,8 @@ own user, servers (with emoji and sticker metadata), channels and DM recipients,
 roles and overwrites, read cursors and mention counts, notification settings, joined-thread
 metadata, relationships (friends, requests and ignored users with their usernames, blocks,
 friend nicknames and dates), message-request and spam lists, the server folder layout,
-verification gates, and friends' and DM recipients' last status and custom status. It holds no
+verification gates with each community server's artwork hashes, rules channel and Server Guide
+resource channel IDs, and friends' and DM recipients' last status and custom status. It holds no
 message content, activities, token or session ID. Discord's native client keeps a comparable
 store (guilds, channels, read states, settings, users, relationships; binary strings only).
 

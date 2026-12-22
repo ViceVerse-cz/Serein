@@ -15,7 +15,7 @@ use model::{
 use serde::{Deserialize, Serialize};
 
 /// Bumped whenever a stored field changes meaning; other formats are discarded, never migrated.
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
 /// Largest encoded snapshot that is written or read back.
 pub const MAX_ENCODED_BYTES: usize = 16 * 1024 * 1024;
 /// Largest decoded snapshot that may cross the storage queue in either direction.
@@ -39,6 +39,8 @@ pub struct StartupCache {
 	social: user_actions::Social,
 	guild_folders: Option<model::guild_folders::Settings>,
 	gates: Vec<GuildGate>,
+	/// Server Guide resource channels.
+	resources: Vec<Id>,
 	account_gate: AccountGate,
 	/// Friends' and DM recipients' last status and custom status; activities are not kept.
 	presences: Vec<(Id, String, Option<String>)>,
@@ -48,6 +50,8 @@ pub struct StartupCache {
 pub(crate) struct SavedAccount {
 	social: user_actions::Social,
 	gates: Vec<GuildGate>,
+	/// Server Guide resource channels.
+	resources: Vec<Id>,
 	account_gate: AccountGate,
 	presences: Vec<MemberPresence>,
 }
@@ -58,6 +62,8 @@ pub struct CachedStartup {
 	social: user_actions::Social,
 	guild_folders: Option<model::guild_folders::Settings>,
 	gates: Vec<GuildGate>,
+	/// Server Guide resource channels.
+	resources: Vec<Id>,
 	account_gate: AccountGate,
 	presences: Vec<(Id, String, Option<String>)>,
 }
@@ -68,6 +74,7 @@ impl CachedStartup {
 				&self.social,
 				&self.guild_folders,
 				&self.gates,
+				&self.resources,
 				&self.presences,
 			)
 	}
@@ -76,6 +83,7 @@ fn extra_bytes(
 	social: &user_actions::Social,
 	folders: &Option<model::guild_folders::Settings>,
 	gates: &[GuildGate],
+	resources: &[Id],
 	presences: &[(Id, String, Option<String>)],
 ) -> usize {
 	social.bytes()
@@ -83,6 +91,7 @@ fn extra_bytes(
 			.as_ref()
 			.map_or(0, model::guild_folders::Settings::heap_bytes)
 		+ size_of_val(gates)
+		+ size_of_val(resources)
 		+ presences
 			.iter()
 			.map(|(_, status, custom)| {
@@ -126,6 +135,7 @@ impl StartupCache {
 				&self.social,
 				&self.guild_folders,
 				&self.gates,
+				&self.resources,
 				&self.presences,
 			)
 	}
@@ -136,6 +146,7 @@ impl StartupCache {
 			|| self.user.id != account
 			|| self.bytes() > MAX_BYTES
 			|| self.gates.len() > crate::MAX_NAV
+			|| self.resources.len() > crate::MAX_NAV
 			|| self.presences.len() > MAX_DIRECT_PRESENCES
 			|| self
 				.guild_folders
@@ -179,6 +190,7 @@ impl StartupCache {
 			social: self.social,
 			guild_folders: self.guild_folders,
 			gates: self.gates,
+			resources: self.resources,
 			account_gate: self.account_gate,
 			presences: self.presences,
 		})
@@ -230,8 +242,10 @@ impl State {
 					features: Some(gate.features),
 					level: Some(gate.level),
 					member: gate.member,
+					look: Some(gate.look),
 				})
 				.collect(),
+			resources: self.onboarding.resources.iter().copied().collect(),
 			account_gate: self.onboarding.account,
 			presences: self
 				.direct_presences
@@ -265,6 +279,7 @@ impl State {
 		self.restore_saved_account_state(SavedAccount {
 			social: cached.social,
 			gates: cached.gates,
+			resources: cached.resources,
 			account_gate: cached.account_gate,
 			presences: cached
 				.presences
@@ -293,8 +308,10 @@ impl State {
 					features: Some(gate.features),
 					level: Some(gate.level),
 					member: gate.member,
+					look: Some(gate.look),
 				})
 				.collect(),
+			resources: self.onboarding.resources.iter().copied().collect(),
 			account_gate: self.onboarding.account,
 			presences: self
 				.direct_presences
@@ -316,6 +333,9 @@ impl State {
 			snapshot: true,
 			gates: saved.gates,
 		})));
+		self.apply(event(Event::Onboarding(onboarding::Event::Resources(
+			saved.resources.into_iter().map(|id| (id, true)).collect(),
+		))));
 		self.apply(event(Event::Onboarding(onboarding::Event::Account(
 			saved.account_gate,
 		))));

@@ -2277,6 +2277,7 @@ fn server_verification_level_holds_the_composer_only_on_known_requirements() {
 			gates: vec![GuildGate {
 				guild: Id(10),
 				features: None,
+				look: None,
 				level: Some(level),
 				member: Some(MemberGate {
 					pending: false,

@@ -465,7 +465,6 @@ channel-menu-context-add-to-favorites = Ajouter aux favoris
 channel-menu-context-remove-from-channel-list = Retirer de la liste des salons
 channel-menu-context-add-to-channel-list = Ajouter à la liste des salons
 channel-browser-title = Parcourir les salons
-channel-browser-subtitle = Choisis les salons qui apparaissent dans ta liste.
 channel-browser-show-all-channels = Afficher tous les salons
 channel-browser-search = Rechercher des salons
 channel-browser-follow-category = Suivre la catégorie
@@ -4764,10 +4763,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Bienvenue sur { $server }
-# Context: show
-onboarding-show-subtitle = Réponds à quelques questions et accepte les règles pour commencer à discuter.
-# Context: show
 onboarding-show-try-again = Réessayer
 # Context: show
 onboarding-show-close = Fermer
@@ -4777,8 +4772,6 @@ onboarding-show-please-wait = Patiente…
 onboarding-show-finish = Terminer
 # Context: show
 onboarding-show-not-now = Plus tard
-# Context: show
-onboarding-show-this-server = ce serveur
 # Context: body
 onboarding-body-submitted = Candidature envoyée. Un modérateur va l'examiner ; tu pourras discuter une fois qu'elle sera approuvée.
 # Context: body
@@ -4787,18 +4780,12 @@ onboarding-body-rejected = Ce serveur a refusé la candidature.
 onboarding-body-loading = Chargement de l'accueil du serveur…
 # Context: body
 onboarding-body-all-set = Tout est prêt. Il ne reste rien à compléter ici.
-# Context: prompt
-onboarding-prompt-pick-one = Choisis une option
-# Context: prompt
-onboarding-prompt-pick-any = Choisis toutes celles qui s'appliquent
 # Context: rules
 onboarding-rules-heading = Règles du serveur
 # Context: rules
 onboarding-rules-review = Un modérateur examine ces réponses avant que tu puisses discuter.
 # Context: field
 onboarding-field-unsupported = Ce serveur pose une question que Serein ne peut pas encore afficher. Termine l'inscription dans l'application Discord.
-# Context: field
-onboarding-field-agree = J'ai lu et j'accepte les règles
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -6959,3 +6946,36 @@ server-template-synced = Le modèle correspond au serveur.
 server-template-sync-action = Synchroniser le modèle
 server-template-delete = Supprimer le modèle
 server-template-delete-message = Le lien cessera de fonctionner pour tout le monde. Cette action est irréversible.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Guide du serveur
+server-guide-get-started = Premiers pas
+server-guide-progress = { $done } sur { $total }
+server-guide-read-rules = Lire les règles
+server-guide-resources = Ressources
+server-guide-invite = Inviter
+server-guide-established = Créé le { $date }
+server-guide-empty = Ce serveur n'a pas encore configuré son guide.
+channels-roles-title = Salons et rôles
+channels-roles-customize = Personnaliser
+channels-roles-questions = Questions de personnalisation
+channels-roles-questions-hint = Réponds aux questions pour accéder à d'autres salons et rôles.
+channels-roles-new-options = Nouvelles options
+channels-roles-new = Nouveau
+channels-roles-choose-all = Choisis toutes les réponses qui conviennent.
+channels-roles-none = Ce serveur n'a aucune question à te poser.
+channels-roles-tip-title = Choisis tes salons
+channels-roles-tip-body = Personnalise ta liste de salons pour ne voir que ce qui t'intéresse.
+channels-roles-active = Actif { $ago }
+channels-roles-no-match = Aucun salon ne correspond à ta recherche.
+onboarding-step = Question { $current } sur { $total }
+onboarding-required = Obligatoire
+onboarding-back = Retour
+onboarding-next = Suivant
+onboarding-skip = Passer
+onboarding-common = +{ $count } personnes en commun
+onboarding-roles = Tu recevras ces rôles : { $roles }.
+onboarding-list-and = { $first } et { $last }
+onboarding-last-step = Une dernière étape
+onboarding-read-rules = Lis et accepte les règles du serveur
+onboarding-agree-note = En cliquant sur « { $button } », tu confirmes avoir lu et accepté les règles du serveur.

@@ -454,7 +454,6 @@ channel-menu-context-add-to-favorites = お気に入りに追加
 channel-menu-context-remove-from-channel-list = チャンネルリストから削除
 channel-menu-context-add-to-channel-list = チャンネルリストに追加
 channel-browser-title = チャンネルを閲覧
-channel-browser-subtitle = チャンネルリストに表示するチャンネルを選択します。
 channel-browser-show-all-channels = すべてのチャンネルを表示
 channel-browser-search = チャンネルを検索
 channel-browser-follow-category = カテゴリーをフォロー
@@ -4590,10 +4589,6 @@ timeline-unread-banner-new-since-more = { $time } 以降の新着メッセージ
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = { $server } へようこそ
-# Context: show
-onboarding-show-subtitle = いくつかの質問に答えてルールに同意すると、チャットを始められます。
-# Context: show
 onboarding-show-try-again = 再試行
 # Context: show
 onboarding-show-close = 閉じる
@@ -4603,8 +4598,6 @@ onboarding-show-please-wait = お待ちください…
 onboarding-show-finish = 完了
 # Context: show
 onboarding-show-not-now = あとで
-# Context: show
-onboarding-show-this-server = このサーバー
 # Context: body
 onboarding-body-submitted = 申請を送信しました。モデレーターの承認後にチャットできます。
 # Context: body
@@ -4613,18 +4606,12 @@ onboarding-body-rejected = このサーバーは申請を却下しました。
 onboarding-body-loading = サーバーのオンボーディングを読み込み中…
 # Context: body
 onboarding-body-all-set = 準備完了です。ここで完了することは残っていません。
-# Context: prompt
-onboarding-prompt-pick-one = 1つ選択
-# Context: prompt
-onboarding-prompt-pick-any = 当てはまるものをすべて選択
 # Context: rules
 onboarding-rules-heading = サーバールール
 # Context: rules
 onboarding-rules-review = チャットする前に、モデレーターがこれらの回答を確認します。
 # Context: field
 onboarding-field-unsupported = このサーバーには Serein がまだ表示できない質問があります。Discord アプリで参加を完了してください。
-# Context: field
-onboarding-field-agree = ルールを読み、同意します
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -6863,3 +6850,36 @@ server-template-synced = テンプレートはサーバーと一致していま�
 server-template-sync-action = テンプレートを同期
 server-template-delete = テンプレートを削除
 server-template-delete-message = リンクは誰も使えなくなります。この操作は取り消せません。
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = サーバーガイド
+server-guide-get-started = はじめよう
+server-guide-progress = { $total }件中{ $done }件
+server-guide-read-rules = ルールを読む
+server-guide-resources = リソース
+server-guide-invite = 招待
+server-guide-established = { $date }設立
+server-guide-empty = このサーバーにはまだガイドが設定されていません。
+channels-roles-title = チャンネル＆ロール
+channels-roles-customize = カスタマイズ
+channels-roles-questions = カスタマイズの質問
+channels-roles-questions-hint = 質問に答えると、より多くのチャンネルとロールを利用できます。
+channels-roles-new-options = 新しい選択肢
+channels-roles-new = 新着
+channels-roles-choose-all = 当てはまるものをすべて選んでください。
+channels-roles-none = このサーバーには回答する質問がありません。
+channels-roles-tip-title = チャンネルを選ぼう
+channels-roles-tip-body = チャンネルリストをカスタマイズして、興味のあるものだけを表示しましょう。
+channels-roles-active = { $ago }にアクティブ
+channels-roles-no-match = 検索に一致するチャンネルはありません。
+onboarding-step = 質問 { $current }／{ $total }
+onboarding-required = 必須
+onboarding-back = 戻る
+onboarding-next = 次へ
+onboarding-skip = スキップ
+onboarding-common = ほか{ $count }人と共通
+onboarding-roles = 付与されるロール：{ $roles }
+onboarding-list-and = { $first }と{ $last }
+onboarding-last-step = 最後のステップ
+onboarding-read-rules = サーバーのルールを読んで同意する
+onboarding-agree-note = 「{ $button }」をクリックすると、サーバーのルールを読んで同意したことになります。

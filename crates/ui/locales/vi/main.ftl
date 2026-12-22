@@ -472,7 +472,6 @@ channel-menu-context-add-to-favorites = Thêm vào mục yêu thích
 channel-menu-context-remove-from-channel-list = Xóa khỏi Danh sách kênh
 channel-menu-context-add-to-channel-list = Thêm vào danh sách kênh
 channel-browser-title = Duyệt kênh
-channel-browser-subtitle = Chọn kênh nào sẽ xuất hiện trong danh sách kênh của bạn.
 channel-browser-show-all-channels = Hiển thị tất cả các kênh
 channel-browser-search = Tìm kiếm kênh
 channel-browser-follow-category = Theo dõi danh mục
@@ -4802,10 +4801,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Chào mừng đến với { $server }
-# Context: show
-onboarding-show-subtitle = Trả lời một số câu hỏi và chấp nhận các quy tắc để bắt đầu trò chuyện.
-# Context: show
 onboarding-show-try-again = Thử lại
 # Context: show
 onboarding-show-close = Đóng
@@ -4815,8 +4810,6 @@ onboarding-show-please-wait = Xin vui lòng chờ…
 onboarding-show-finish = Kết thúc
 # Context: show
 onboarding-show-not-now = Không phải bây giờ
-# Context: show
-onboarding-show-this-server = máy chủ này
 # Context: body
 onboarding-body-submitted = Đơn đăng ký đã được gửi. Người điều hành sẽ xem xét nó; bạn có thể trò chuyện khi nó được phê duyệt.
 # Context: body
@@ -4825,18 +4818,12 @@ onboarding-body-rejected = Máy chủ này đã từ chối ứng dụng.
 onboarding-body-loading = Đang tải cài đặt máy chủ…
 # Context: body
 onboarding-body-all-set = Bạn đã sẵn sàng. Không còn gì để hoàn thành ở đây.
-# Context: prompt
-onboarding-prompt-pick-one = Chọn một
-# Context: prompt
-onboarding-prompt-pick-any = Chọn bất kỳ điều nào áp dụng
 # Context: rules
 onboarding-rules-heading = Quy tắc máy chủ
 # Context: rules
 onboarding-rules-review = Người điều hành sẽ xem xét những câu trả lời này trước khi bạn có thể trò chuyện.
 # Context: field
 onboarding-field-unsupported = Máy chủ này đặt câu hỏi Serein chưa thể hiển thị. Hoàn tất việc tham gia vào ứng dụng Discord.
-# Context: field
-onboarding-field-agree = Tôi đã đọc và đồng ý với nội quy
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -6939,3 +6926,36 @@ server-template-synced = Mẫu khớp với máy chủ.
 server-template-sync-action = Đồng bộ mẫu
 server-template-delete = Xóa mẫu
 server-template-delete-message = Liên kết sẽ ngừng hoạt động với mọi người. Không thể hoàn tác.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Hướng dẫn máy chủ
+server-guide-get-started = Bắt đầu
+server-guide-progress = { $done } trên { $total }
+server-guide-read-rules = Đọc nội quy
+server-guide-resources = Tài nguyên
+server-guide-invite = Mời
+server-guide-established = Thành lập { $date }
+server-guide-empty = Máy chủ này chưa thiết lập hướng dẫn.
+channels-roles-title = Kênh & Vai trò
+channels-roles-customize = Tùy chỉnh
+channels-roles-questions = Câu hỏi tùy chỉnh
+channels-roles-questions-hint = Trả lời câu hỏi để truy cập thêm kênh và vai trò.
+channels-roles-new-options = Lựa chọn mới
+channels-roles-new = Mới
+channels-roles-choose-all = Chọn tất cả mục phù hợp.
+channels-roles-none = Máy chủ này không có câu hỏi nào cần trả lời.
+channels-roles-tip-title = Chọn kênh của bạn
+channels-roles-tip-body = Tùy chỉnh danh sách kênh để chỉ thấy những gì bạn quan tâm.
+channels-roles-active = Hoạt động { $ago }
+channels-roles-no-match = Không có kênh nào khớp với tìm kiếm.
+onboarding-step = Câu hỏi { $current } trên { $total }
+onboarding-required = Bắt buộc
+onboarding-back = Quay lại
+onboarding-next = Tiếp theo
+onboarding-skip = Bỏ qua
+onboarding-common = +{ $count } người có điểm chung
+onboarding-roles = Bạn sẽ nhận các vai trò: { $roles }.
+onboarding-list-and = { $first } và { $last }
+onboarding-last-step = Một bước cuối cùng
+onboarding-read-rules = Đọc và đồng ý với nội quy máy chủ
+onboarding-agree-note = Khi nhấp vào “{ $button }”, bạn xác nhận đã đọc và đồng ý với nội quy máy chủ.

@@ -752,6 +752,25 @@ controls in Community servers; Serein shows them wherever the settings row is kn
 the official client may ignore the flags outside Community servers. Onboarding default
 channels are not read separately (unverified).
 
+Server Guide, Channels & Roles and the joining questions follow Discord's own client as observed
+on 2026-12-22 (unofficial normal-user routes, no official documentation). READY and guild events
+supply the feature names (`COMMUNITY`, `GUILD_ONBOARDING`, `GUILD_SERVER_GUIDE`,
+`GUILD_ONBOARDING_HAS_PROMPTS`), `home_header`, `discovery_splash`, `splash` and
+`rules_channel_id`. Reads are `GET /guilds/{id}/new-member-welcome`, `/new-member-actions`,
+`/onboarding`, `/roles/member-counts` and, for the guide page only, the author's and the server's
+profile. A guide loads by itself only for someone who joined within a week; everything else loads
+when its page opens. Writes are the joining `POST` and the later `PUT` of
+`/guilds/{id}/onboarding-responses` with every chosen answer, and one
+`POST /guilds/{id}/new-member-action/{channel}` when a new member opens a task's channel or
+writes in it, as Discord's client does. One request runs at a time, no write is retried, and a
+refused answer returns to the saved one. Unlike Discord's client, only looking at a question does
+not mark it as seen.
+Channel type 20 (a server's space, for example `server-hub`) is not a channel in Discord's list and
+is dropped on arrival. Channels flagged `1 << 7` are Server Guide resources: with the opt-in list on
+they leave the channel list and Browse Channels, and the guide opens them. The Server Shop, the
+resource side panel, channel topics in Browse Channels and app channels (type 21) are not
+implemented. Fixtures and unit tests cover this; no live write was made.
+
 Text/announcement editing (name, topic, slowmode and age restriction), channel
 duplication, text/voice/announcement/forum channel and category creation, and confirmed deletion use the documented
 [channel routes](https://docs.discord.com/developers/resources/channel#modify-channel)

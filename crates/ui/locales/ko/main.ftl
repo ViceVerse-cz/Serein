@@ -472,7 +472,6 @@ channel-menu-context-add-to-favorites = 즐겨찾기에 추가
 channel-menu-context-remove-from-channel-list = 채널 목록에서 제거
 channel-menu-context-add-to-channel-list = 채널 목록에 추가
 channel-browser-title = 채널 둘러보기
-channel-browser-subtitle = 채널 목록에 표시할 채널을 선택하세요.
 channel-browser-show-all-channels = 모든 채널 보기
 channel-browser-search = 채널 검색
 channel-browser-follow-category = 카테고리 팔로우
@@ -4683,10 +4682,6 @@ timeline-unread-banner-new-since-more = { $time } 이후 새 메시지 { $count 
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = { $server }에 오신 것을 환영합니다
-# Context: show
-onboarding-show-subtitle = 몇 가지 질문에 답하고 규칙에 동의하면 채팅을 시작할 수 있습니다.
-# Context: show
 onboarding-show-try-again = 다시 시도
 # Context: show
 onboarding-show-close = 닫기
@@ -4696,8 +4691,6 @@ onboarding-show-please-wait = 잠시 기다려 주세요…
 onboarding-show-finish = 완료
 # Context: show
 onboarding-show-not-now = 나중에
-# Context: show
-onboarding-show-this-server = 이 서버
 # Context: body
 onboarding-body-submitted = 신청서를 제출했습니다. 관리자가 검토하며, 승인되면 채팅할 수 있습니다.
 # Context: body
@@ -4706,18 +4699,12 @@ onboarding-body-rejected = 이 서버에서 신청을 거절했습니다.
 onboarding-body-loading = 서버 온보딩 불러오는 중…
 # Context: body
 onboarding-body-all-set = 준비가 끝났습니다. 여기서 더 완료할 항목이 없습니다.
-# Context: prompt
-onboarding-prompt-pick-one = 하나 선택
-# Context: prompt
-onboarding-prompt-pick-any = 해당하는 항목 모두 선택
 # Context: rules
 onboarding-rules-heading = 서버 규칙
 # Context: rules
 onboarding-rules-review = 채팅하기 전에 관리자가 답변을 검토합니다.
 # Context: field
 onboarding-field-unsupported = Serein이 아직 표시할 수 없는 질문이 있습니다. Discord 앱에서 참가를 완료하세요.
-# Context: field
-onboarding-field-agree = 규칙을 읽었으며 동의합니다
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -6903,3 +6890,36 @@ server-template-synced = 템플릿이 서버와 일치합니다.
 server-template-sync-action = 템플릿 동기화
 server-template-delete = 템플릿 삭제
 server-template-delete-message = 누구도 링크를 사용할 수 없게 됩니다. 되돌릴 수 없습니다.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = 서버 가이드
+server-guide-get-started = 시작하기
+server-guide-progress = { $total }개 중 { $done }개
+server-guide-read-rules = 규칙 읽기
+server-guide-resources = 자료
+server-guide-invite = 초대
+server-guide-established = { $date } 개설
+server-guide-empty = 이 서버는 아직 가이드를 설정하지 않았어요.
+channels-roles-title = 채널 및 역할
+channels-roles-customize = 맞춤 설정
+channels-roles-questions = 맞춤 설정 질문
+channels-roles-questions-hint = 질문에 답하면 더 많은 채널과 역할을 이용할 수 있어요.
+channels-roles-new-options = 새로운 선택지
+channels-roles-new = 신규
+channels-roles-choose-all = 해당하는 항목을 모두 선택하세요.
+channels-roles-none = 이 서버에는 답할 질문이 없어요.
+channels-roles-tip-title = 채널 선택하기
+channels-roles-tip-body = 관심 있는 것만 보이도록 채널 목록을 맞춤 설정하세요.
+channels-roles-active = { $ago } 활동
+channels-roles-no-match = 검색과 일치하는 채널이 없어요.
+onboarding-step = 질문 { $current }/{ $total }
+onboarding-required = 필수
+onboarding-back = 뒤로
+onboarding-next = 다음
+onboarding-skip = 건너뛰기
+onboarding-common = 공통점이 있는 사람 { $count }명
+onboarding-roles = 받게 될 역할: { $roles }
+onboarding-list-and = { $first } 및 { $last }
+onboarding-last-step = 마지막 단계
+onboarding-read-rules = 서버 규칙 읽고 동의하기
+onboarding-agree-note = “{ $button }”을(를) 클릭하면 서버 규칙을 읽고 동의한 것으로 간주돼요.

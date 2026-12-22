@@ -2258,6 +2258,7 @@ async fn run_session(
 										if ready.session_id.len() > 2048 { return Err(Failure::CapacityAt("Gateway session ID exceeds 2 KiB; connection stopped")); }
 										state.url = Some(validated_url(&ready.resume_gateway_url).map_err(|f|f.protocol_at("Gateway login: resume address rejected"))?);
 										state.session = Some(Zeroizing::new(std::mem::take(&mut ready.session_id)));
+										let resources = channel_events::resources(ready.guilds.iter().flat_map(|guild| &guild.channels));
 										let friends = ready.relationships.as_ref().map(|s| s.friends(&ready.users)).transpose().map_err(|_| Failure::ProtocolAt("Invalid friend metadata"))?;
 										let requests = ready.relationships.as_ref().map(|s| s.requests(&ready.users)).transpose().map_err(|_| Failure::ProtocolAt("Invalid friend request metadata"))?;
 										let restricted = ready.relationships.as_ref().map(|s| s.restricted(&ready.users)).transpose().map_err(|_| Failure::ProtocolAt("Invalid blocked or ignored user metadata"))?;
@@ -2336,6 +2337,7 @@ async fn run_session(
 										was_ready = true;
 										*established = true;
 										emit(Event::Onboarding(client_core::onboarding::Event::Gates { snapshot: true, gates }))?;
+										if let Some(resources) = resources { emit(resources)?; }
 										emit(Event::Onboarding(client_core::onboarding::Event::Account(account_gate)))?;
 
 										let nicknames = ready.relationships.as_ref().map(|s| s.nicknames());
@@ -2575,7 +2577,7 @@ async fn run_session(
 									"CHANNEL_DELETE" => { let c: ChannelDto = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?; inbox.forget(c.id); calls.invalidate(c.id); emit(Event::Unavailable(c.id))?; }
 									"CHANNEL_CREATE" => {
 										let permissions=owner_id.map(|owner|channel_events::permission_metadata(packet.d.get().as_bytes(),owner)).transpose()?.flatten();
-										let (event, request, spam)=channel_events::create(packet.d.get().as_bytes(),&mut inbox)?;
+										let (event, request, spam, resource)=channel_events::create(packet.d.get().as_bytes(),&mut inbox)?;
 										match &event {
 											Event::ChannelCreated(c) => {
 												channel_events::admit_call(c,&known_guilds,&mut calls);
@@ -2585,6 +2587,7 @@ async fn run_session(
 											_=>{}
 										}
 										emit(event)?;
+										if let Some(resource) = resource { emit(resource)?; }
 										if let Some(channel) = request {
 											emit(Event::UserAction(client_core::user_actions::Event::MessageRequest { channel, pending: true }))?;
 										}
@@ -2600,6 +2603,7 @@ async fn run_session(
 										if let Event::Unavailable(id)=&update.event {calls.invalidate(*id);}
 										if let Event::ChannelChanged(patch)=&update.event && let model::Patch::Value(kind)=patch.kind && !matches!(kind,1..=3 | 13) {calls.invalidate(patch.id);}
 										emit(update.event)?;
+										if let Some(resource) = update.resource { emit(Event::Onboarding(client_core::onboarding::Event::Resources(vec![resource])))?; }
 										if let Some((channel, pending)) = update.message_request {
 											emit(Event::UserAction(client_core::user_actions::Event::MessageRequest { channel, pending }))?;
 										}
@@ -2637,6 +2641,7 @@ async fn run_session(
 
 										if let Some(permissions)=permissions {emit(Event::Permissions(client_core::permissions::Event::Snapshot(permissions)))?;}
 										if let Some(gate)=owner_id.and_then(|owner|onboarding::guild(packet.d.get().as_bytes(),owner)) {emit(Event::Onboarding(client_core::onboarding::Event::Gates { snapshot: false, gates: vec![gate] }))?;}
+										if let Some(resources)=channel_events::resources(guild.channels.iter()) {emit(resources)?;}
 										let hidden:std::collections::BTreeSet<_>=guild.channels.iter().filter(|c|c.is_obfuscated()).map(|c|c.id).collect();
 										for mut channel in std::mem::take(&mut guild.channels) {
 											channel.guild_id = Some(guild.id);

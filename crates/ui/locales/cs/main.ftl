@@ -472,7 +472,6 @@ channel-menu-context-add-to-favorites = Přidat do oblíbených
 channel-menu-context-remove-from-channel-list = Odebrat ze seznamu kanálů
 channel-menu-context-add-to-channel-list = Přidat do seznamu kanálů
 channel-browser-title = Procházet kanály
-channel-browser-subtitle = Vyber, které kanály se zobrazí v seznamu kanálů.
 channel-browser-show-all-channels = Zobrazit všechny kanály
 channel-browser-search = Hledat kanály
 channel-browser-follow-category = Sledovat kategorii
@@ -4758,10 +4757,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Vítej na serveru { $server }
-# Context: show
-onboarding-show-subtitle = Odpověz na pár otázek a přijmi pravidla, abys mohl(a) začít psát.
-# Context: show
 onboarding-show-try-again = Zkusit znovu
 # Context: show
 onboarding-show-close = Zavřít
@@ -4771,8 +4766,6 @@ onboarding-show-please-wait = Počkej prosím…
 onboarding-show-finish = Dokončit
 # Context: show
 onboarding-show-not-now = Teď ne
-# Context: show
-onboarding-show-this-server = tento server
 # Context: body
 onboarding-body-submitted = Žádost odeslána. Moderátor ji posoudí; psát budeš moct po schválení.
 # Context: body
@@ -4781,18 +4774,12 @@ onboarding-body-rejected = Tento server žádost zamítl.
 onboarding-body-loading = Načítání uvítání serveru…
 # Context: body
 onboarding-body-all-set = Vše hotovo. Tady už nic nezbývá doplnit.
-# Context: prompt
-onboarding-prompt-pick-one = Vyber jednu možnost
-# Context: prompt
-onboarding-prompt-pick-any = Vyber všechny, které platí
 # Context: rules
 onboarding-rules-heading = Pravidla serveru
 # Context: rules
 onboarding-rules-review = Než budeš moct psát, moderátor tyto odpovědi zkontroluje.
 # Context: field
 onboarding-field-unsupported = Tento server klade otázku, kterou Serein zatím neumí zobrazit. Dokonči připojení v aplikaci Discord.
-# Context: field
-onboarding-field-agree = Přečetl(a) jsem si pravidla a souhlasím s nimi
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -6993,3 +6980,36 @@ server-template-synced = Šablona odpovídá serveru.
 server-template-sync-action = Synchronizovat šablonu
 server-template-delete = Smazat šablonu
 server-template-delete-message = Odkaz přestane všem fungovat. Tuto akci nelze vrátit.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Průvodce serverem
+server-guide-get-started = Začínáme
+server-guide-progress = { $done } z { $total }
+server-guide-read-rules = Přečíst si pravidla
+server-guide-resources = Materiály
+server-guide-invite = Pozvat
+server-guide-established = Založeno { $date }
+server-guide-empty = Tento server ještě nemá nastaveného průvodce.
+channels-roles-title = Kanály a role
+channels-roles-customize = Přizpůsobit
+channels-roles-questions = Otázky k přizpůsobení
+channels-roles-questions-hint = Odpověz na otázky a získej přístup k dalším kanálům a rolím.
+channels-roles-new-options = Nové možnosti
+channels-roles-new = Nové
+channels-roles-choose-all = Vyber vše, co se hodí.
+channels-roles-none = Tento server nemá žádné otázky k zodpovězení.
+channels-roles-tip-title = Vyber si své kanály
+channels-roles-tip-body = Uprav si seznam kanálů tak, aby v něm bylo jen to, co tě zajímá.
+channels-roles-active = Aktivita { $ago }
+channels-roles-no-match = Hledání neodpovídá žádný kanál.
+onboarding-step = Otázka { $current } z { $total }
+onboarding-required = Povinné
+onboarding-back = Zpět
+onboarding-next = Další
+onboarding-skip = Přeskočit
+onboarding-common = Společné s dalšími lidmi: { $count }
+onboarding-roles = Získáš role: { $roles }.
+onboarding-list-and = { $first } a { $last }
+onboarding-last-step = Poslední krok
+onboarding-read-rules = Přečti si pravidla serveru a odsouhlas je
+onboarding-agree-note = Kliknutím na „{ $button }“ potvrzuješ, že sis pravidla serveru přečetl(a) a souhlasíš s nimi.

@@ -1644,7 +1644,7 @@ fn demo_loading_partial() -> bool {
 /// Reads the offline fixture would answer; `--demo-loading` leaves them unanswered.
 #[cfg(feature = "demo")]
 fn demo_fetch(command: &Command) -> bool {
-	use client_core::{channel_actions, onboarding, polls, reactions, user_actions};
+	use client_core::{channel_actions, polls, reactions, user_actions};
 	match command {
 		Command::ChannelAction { action, .. } => matches!(
 			action,
@@ -1654,7 +1654,7 @@ fn demo_fetch(command: &Command) -> bool {
 		),
 		Command::ServerAdmin { action, .. } => !action.write(),
 		Command::ServerSettings { edit, .. } => edit.is_none(),
-		Command::Onboarding { action, .. } => matches!(action, onboarding::Action::Load { .. }),
+		Command::Onboarding { action, .. } => !action.write(),
 		Command::GuildFolders(change) => change.is_none(),
 		Command::MessagingPermissions { change, .. } => change.is_none(),
 		Command::EditProfile { changes, .. } => changes.is_none(),
@@ -2769,8 +2769,17 @@ impl Desktop {
 			}
 		}
 		#[cfg(feature = "demo")]
-		if demo && std::env::args().any(|arg| arg.starts_with("--demo-onboarding")) {
-			onboarding_demo::open(&mut state);
+		if demo
+			&& std::env::args().any(|arg| {
+				arg.starts_with("--demo-onboarding")
+					|| [
+						"--demo-server-guide",
+						"--demo-channels-roles",
+						"--demo-browse-channels",
+					]
+					.contains(&arg.as_str())
+			}) {
+			onboarding_demo::open(&mut state, &mut messaging);
 		}
 		#[cfg(feature = "demo")]
 		if demo
@@ -4152,9 +4161,17 @@ impl Desktop {
 			self.state.command_rejected(command);
 			return;
 		}
-		if let Command::Onboarding { guild, request, .. } = &command
-			&& !self.state.onboarding_command_allowed(*guild, *request)
-		{
+		if let Command::Onboarding {
+			guild,
+			request,
+			action,
+		} = &command
+			&& !(match action {
+				client_core::onboarding::Action::Guide(_) => {
+					self.state.guide_command_allowed(*guild, *request)
+				}
+				_ => self.state.onboarding_command_allowed(*guild, *request),
+			}) {
 			self.state.command_rejected(command);
 			return;
 		}
@@ -4439,7 +4456,7 @@ impl Desktop {
 					guild,
 					request,
 					action,
-				} => onboarding_demo::execute(guild, request, action),
+				} => onboarding_demo::execute(&self.state, guild, request, action),
 				Command::GuildFolders(settings) => Event::GuildFolders(Ok(settings
 					.map(|(_, settings)| settings)
 					.unwrap_or_default())),

@@ -466,7 +466,6 @@ channel-menu-context-add-to-favorites = 加入最愛
 channel-menu-context-remove-from-channel-list = 從頻道列表中移除
 channel-menu-context-add-to-channel-list = 新增至頻道列表
 channel-browser-title = 瀏覽頻道
-channel-browser-subtitle = 選擇要在頻道列表中顯示的頻道。
 channel-browser-show-all-channels = 顯示所有頻道
 channel-browser-search = 搜尋頻道
 channel-browser-follow-category = 追蹤類別
@@ -4763,10 +4762,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = 歡迎來到 { $server }
-# Context: show
-onboarding-show-subtitle = 回答幾個問題並同意規則，就能開始聊天。
-# Context: show
 onboarding-show-try-again = 再試一次
 # Context: show
 onboarding-show-close = 關閉
@@ -4776,8 +4771,6 @@ onboarding-show-please-wait = 請稍候…
 onboarding-show-finish = 完成
 # Context: show
 onboarding-show-not-now = 稍後再說
-# Context: show
-onboarding-show-this-server = 這個伺服器
 # Context: body
 onboarding-body-submitted = 已送出申請。審核人員通過後你就能聊天。
 # Context: body
@@ -4786,18 +4779,12 @@ onboarding-body-rejected = 這個伺服器拒絕了申請。
 onboarding-body-loading = 正在載入伺服器新手引導…
 # Context: body
 onboarding-body-all-set = 都完成了，這裡沒有待補的項目。
-# Context: prompt
-onboarding-prompt-pick-one = 請選一個
-# Context: prompt
-onboarding-prompt-pick-any = 可多選
 # Context: rules
 onboarding-rules-heading = 伺服器規則
 # Context: rules
 onboarding-rules-review = 聊天前，審核人員會先檢視這些回答。
 # Context: field
 onboarding-field-unsupported = 這個伺服器有個問題 Serein 還無法顯示。請到 Discord 應用程式完成加入。
-# Context: field
-onboarding-field-agree = 我已閱讀並同意規則
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -6894,3 +6881,36 @@ server-template-synced = 範本與伺服器一致。
 server-template-sync-action = 同步範本
 server-template-delete = 刪除範本
 server-template-delete-message = 連結將對所有人失效。這個操作無法復原。
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = 伺服器指南
+server-guide-get-started = 開始使用
+server-guide-progress = { $done }/{ $total }
+server-guide-read-rules = 閱讀規則
+server-guide-resources = 資源
+server-guide-invite = 邀請
+server-guide-established = 建立於 { $date }
+server-guide-empty = 此伺服器尚未設定指南。
+channels-roles-title = 頻道與身分組
+channels-roles-customize = 自訂
+channels-roles-questions = 自訂問題
+channels-roles-questions-hint = 回答問題即可存取更多頻道和身分組。
+channels-roles-new-options = 新選項
+channels-roles-new = 新
+channels-roles-choose-all = 選擇所有符合的項目。
+channels-roles-none = 此伺服器沒有需要回答的問題。
+channels-roles-tip-title = 選擇你的頻道
+channels-roles-tip-body = 自訂頻道清單，只看你在意的內容。
+channels-roles-active = { $ago }活躍
+channels-roles-no-match = 沒有符合搜尋的頻道。
+onboarding-step = 第 { $current } 題，共 { $total } 題
+onboarding-required = 必填
+onboarding-back = 返回
+onboarding-next = 下一步
+onboarding-skip = 略過
+onboarding-common = 與 { $count } 人有共同點
+onboarding-roles = 你將獲得以下身分組：{ $roles }。
+onboarding-list-and = { $first }和{ $last }
+onboarding-last-step = 最後一步
+onboarding-read-rules = 閱讀並同意伺服器規則
+onboarding-agree-note = 點擊「{ $button }」即表示你已閱讀並同意伺服器規則。

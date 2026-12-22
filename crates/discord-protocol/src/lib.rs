@@ -33,6 +33,7 @@ pub mod rpc;
 pub mod search;
 pub mod server_admin;
 pub mod server_audit_log;
+pub mod server_guide;
 pub mod server_integrations;
 pub mod server_invites;
 pub mod server_roles;
@@ -267,9 +268,18 @@ pub struct ChannelDto {
 	pub thread_metadata: Option<threads::ThreadMetadata>,
 }
 const CHANNEL_FLAG_SPAM: u64 = 1 << 5;
+/// Server Guide resources, which Discord keeps out of the channel list (unofficial flag).
+const CHANNEL_FLAG_RESOURCE: u64 = 1 << 7;
+/// A server's "space", an activity surface with its own page in Discord's client. It arrives as
+/// a channel but Discord never lists it as one (unofficial, observed 2026-12-22).
+pub(crate) const CHANNEL_SPACE: u8 = 20;
 impl ChannelDto {
+	/// A channel this account must not see: a hidden placeholder or a server's space.
 	pub fn is_obfuscated(&self) -> bool {
-		self.flags & (1 << 17) != 0
+		self.flags & (1 << 17) != 0 || self.kind == CHANNEL_SPACE
+	}
+	pub fn is_resource(&self) -> bool {
+		self.flags & CHANNEL_FLAG_RESOURCE != 0
 	}
 
 	fn spam_folder(&self) -> bool {
@@ -409,6 +419,15 @@ pub struct ChannelPatchDto {
 impl ChannelPatchDto {
 	pub fn is_obfuscated(&self) -> bool {
 		matches!(self.flags, Patch::Value(flags) if flags & (1 << 17) != 0)
+			|| matches!(self.kind, Patch::Value(CHANNEL_SPACE))
+	}
+	/// Whether this is a Server Guide resource; `None` when the update did not say.
+	pub fn resource(&self) -> Option<bool> {
+		match self.flags {
+			Patch::Value(flags) => Some(flags & CHANNEL_FLAG_RESOURCE != 0),
+			Patch::Null => Some(false),
+			Patch::Absent => None,
+		}
 	}
 
 	fn spam_folder(&self) -> Option<bool> {
@@ -618,6 +637,7 @@ mod channel_tests {
             "resume_gateway_url":"wss://gateway.discord.gg", "private_channels":[{"id":"8","type":1}],
             "guilds":[{"id":"1","name":"Synthetic","channels":[
                 {"id":"2","type":0,"flags":131072,"name":"not-a-placeholder"},
+                {"id":"20","type":20,"name":"server-hub"},
                 {"id":"7","type":4,"flags":131072,"name":"hidden category"},
                 {"id":"5","type":0,"parent_id":"7","name":"___hidden___"}
             ],"threads":[

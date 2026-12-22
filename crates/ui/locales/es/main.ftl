@@ -465,7 +465,6 @@ channel-menu-context-add-to-favorites = Agregar a favoritos
 channel-menu-context-remove-from-channel-list = Quitar de la lista de canales
 channel-menu-context-add-to-channel-list = Añadir a la lista de canales
 channel-browser-title = Explorar canales
-channel-browser-subtitle = Elige qué canales aparecen en tu lista de canales.
 channel-browser-show-all-channels = Mostrar todos los canales
 channel-browser-search = Buscar canales
 channel-browser-follow-category = Seguir categoría
@@ -4752,10 +4751,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Te damos la bienvenida a { $server }
-# Context: show
-onboarding-show-subtitle = Responde algunas preguntas y acepta las reglas para empezar a chatear.
-# Context: show
 onboarding-show-try-again = Reintentar
 # Context: show
 onboarding-show-close = Cerrar
@@ -4765,8 +4760,6 @@ onboarding-show-please-wait = Espera…
 onboarding-show-finish = Finalizar
 # Context: show
 onboarding-show-not-now = Ahora no
-# Context: show
-onboarding-show-this-server = este servidor
 # Context: body
 onboarding-body-submitted = Solicitud enviada. Un moderador la revisará; podrás chatear cuando se apruebe.
 # Context: body
@@ -4775,18 +4768,12 @@ onboarding-body-rejected = Este servidor rechazó la solicitud.
 onboarding-body-loading = Cargando la bienvenida del servidor…
 # Context: body
 onboarding-body-all-set = Todo listo. No queda nada por completar aquí.
-# Context: prompt
-onboarding-prompt-pick-one = Elige una opción
-# Context: prompt
-onboarding-prompt-pick-any = Elige todas las que correspondan
 # Context: rules
 onboarding-rules-heading = Reglas del servidor
 # Context: rules
 onboarding-rules-review = Un moderador revisa estas respuestas antes de que puedas chatear.
 # Context: field
 onboarding-field-unsupported = Este servidor hace una pregunta que Serein aún no puede mostrar. Termina de unirte en la app de Discord.
-# Context: field
-onboarding-field-agree = He leído y acepto las reglas
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -6954,3 +6941,36 @@ server-template-synced = La plantilla coincide con el servidor.
 server-template-sync-action = Sincronizar plantilla
 server-template-delete = Eliminar plantilla
 server-template-delete-message = El enlace dejará de funcionar para todos. Esta acción no se puede deshacer.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Guía del servidor
+server-guide-get-started = Primeros pasos
+server-guide-progress = { $done } de { $total }
+server-guide-read-rules = Leer las normas
+server-guide-resources = Recursos
+server-guide-invite = Invitar
+server-guide-established = Creado el { $date }
+server-guide-empty = Este servidor aún no ha configurado su guía.
+channels-roles-title = Canales y roles
+channels-roles-customize = Personalizar
+channels-roles-questions = Preguntas de personalización
+channels-roles-questions-hint = Responde a las preguntas para acceder a más canales y roles.
+channels-roles-new-options = Opciones nuevas
+channels-roles-new = Nuevo
+channels-roles-choose-all = Elige todas las que correspondan.
+channels-roles-none = Este servidor no tiene preguntas que responder.
+channels-roles-tip-title = Elige tus canales
+channels-roles-tip-body = Personaliza tu lista de canales para ver solo lo que te interesa.
+channels-roles-active = Activo { $ago }
+channels-roles-no-match = Ningún canal coincide con tu búsqueda.
+onboarding-step = Pregunta { $current } de { $total }
+onboarding-required = Obligatorio
+onboarding-back = Atrás
+onboarding-next = Siguiente
+onboarding-skip = Omitir
+onboarding-common = +{ $count } personas en común
+onboarding-roles = Recibirás estos roles: { $roles }.
+onboarding-list-and = { $first } y { $last }
+onboarding-last-step = Un último paso
+onboarding-read-rules = Lee y acepta las normas del servidor
+onboarding-agree-note = Al hacer clic en «{ $button }», confirmas que has leído y aceptas las normas del servidor.

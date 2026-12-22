@@ -466,7 +466,6 @@ channel-menu-context-add-to-favorites = 加入收藏
 channel-menu-context-remove-from-channel-list = 从频道列表中移除
 channel-menu-context-add-to-channel-list = 添加到频道列表
 channel-browser-title = 浏览频道
-channel-browser-subtitle = 选择要在频道列表中显示的频道。
 channel-browser-show-all-channels = 显示所有频道
 channel-browser-search = 搜索频道
 channel-browser-follow-category = 关注类别
@@ -4763,10 +4762,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = 欢迎来到 { $server }
-# Context: show
-onboarding-show-subtitle = 回答几个问题并同意规则，就能开始聊天。
-# Context: show
 onboarding-show-try-again = 再试一次
 # Context: show
 onboarding-show-close = 关闭
@@ -4776,8 +4771,6 @@ onboarding-show-please-wait = 请稍候…
 onboarding-show-finish = 完成
 # Context: show
 onboarding-show-not-now = 稍后再说
-# Context: show
-onboarding-show-this-server = 这个服务器
 # Context: body
 onboarding-body-submitted = 已提交申请。审核人员通过后你就能聊天。
 # Context: body
@@ -4786,18 +4779,12 @@ onboarding-body-rejected = 这个服务器拒绝了申请。
 onboarding-body-loading = 正在加载服务器新手引导…
 # Context: body
 onboarding-body-all-set = 都完成了，这里没有待完成的项目。
-# Context: prompt
-onboarding-prompt-pick-one = 请选一个
-# Context: prompt
-onboarding-prompt-pick-any = 可多选
 # Context: rules
 onboarding-rules-heading = 服务器规则
 # Context: rules
 onboarding-rules-review = 聊天前，审核人员会先检查这些回答。
 # Context: field
 onboarding-field-unsupported = 这个服务器有个问题 Serein 还无法显示。请到 Discord 应用程序完成加入。
-# Context: field
-onboarding-field-agree = 我已阅读并同意规则
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -6894,3 +6881,36 @@ server-template-synced = 模板与服务器一致。
 server-template-sync-action = 同步模板
 server-template-delete = 删除模板
 server-template-delete-message = 该链接将对所有人失效。此操作无法撤销。
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = 服务器指南
+server-guide-get-started = 开始使用
+server-guide-progress = { $done }/{ $total }
+server-guide-read-rules = 阅读规则
+server-guide-resources = 资源
+server-guide-invite = 邀请
+server-guide-established = 创建于 { $date }
+server-guide-empty = 此服务器尚未设置指南。
+channels-roles-title = 频道和身份组
+channels-roles-customize = 自定义
+channels-roles-questions = 自定义问题
+channels-roles-questions-hint = 回答问题即可访问更多频道和身份组。
+channels-roles-new-options = 新选项
+channels-roles-new = 新
+channels-roles-choose-all = 选择所有适用项。
+channels-roles-none = 此服务器没有需要回答的问题。
+channels-roles-tip-title = 选择你的频道
+channels-roles-tip-body = 自定义频道列表，只看你关心的内容。
+channels-roles-active = { $ago }活跃
+channels-roles-no-match = 没有符合搜索的频道。
+onboarding-step = 第 { $current } 个问题，共 { $total } 个
+onboarding-required = 必填
+onboarding-back = 返回
+onboarding-next = 下一步
+onboarding-skip = 跳过
+onboarding-common = 与 { $count } 人有共同点
+onboarding-roles = 你将获得以下身份组：{ $roles }。
+onboarding-list-and = { $first }和{ $last }
+onboarding-last-step = 最后一步
+onboarding-read-rules = 阅读并同意服务器规则
+onboarding-agree-note = 点击“{ $button }”即表示你已阅读并同意服务器规则。
