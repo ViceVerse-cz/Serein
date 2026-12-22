@@ -37,6 +37,7 @@ mod channel_permissions;
 #[cfg(test)]
 mod channel_welcome_tests;
 mod components;
+mod composer_dock;
 mod composer_text;
 #[cfg(any(test, all(debug_assertions, feature = "demo")))]
 mod recovery_demo;
@@ -7526,32 +7527,35 @@ impl MessagingUi {
 		let background = design::window_palette(ui);
 		let message_surface =
 			design::section_surface(ui, background.chat, design::ImageSection::MessageList);
-		egui::Panel::bottom("composer")
-			.show_separator_line(false)
-			.frame(
-				egui::Frame::new()
-					// The central panel already paints the chat surface; a second
-					// coat would band a darker strip under a see-through timeline.
-					.fill(if design::has_section_background(ui) {
-						design::section_surface(ui, background.chat, design::ImageSection::Composer)
-					} else {
-						egui::Color32::TRANSPARENT
-					})
-					// The bottom inset matches the account card's, so the input and the
-					// account pill sit on one line across the window.
-					.inner_margin(egui::Margin {
-						left: 16,
-						right: 16,
-						top: 2,
-						bottom: 8,
-					}),
-			)
-			.show(ui, |ui| {
-				if state.message_request(channel) {
-					self.message_request_bar(ui, state, channel);
-				}
-				self.composer(ui, state, channel, &ctx, commands);
-			});
+		let dock = composer_dock::Dock::show(ui, |ui| {
+			egui::Panel::bottom("composer")
+				.show_separator_line(false)
+				.frame(
+					egui::Frame::new()
+						// The central panel already paints the chat surface; a second
+						// coat would band a darker strip under a see-through timeline.
+						.fill(if design::has_section_background(ui) {
+							design::section_surface(
+								ui,
+								background.chat,
+								design::ImageSection::Composer,
+							)
+						} else {
+							egui::Color32::TRANSPARENT
+						})
+						// The insets match the account card's, so the input and the account pill
+						// sit on one line across the window.
+						.inner_margin(composer_dock::MARGIN),
+				)
+				.show(ui, |ui| {
+					if state.message_request(channel) {
+						self.message_request_bar(ui, state, channel);
+					}
+					self.composer(ui, state, channel, &ctx, commands);
+				})
+				.response
+				.rect
+		});
 		if let Some((shape, top)) = message_fill {
 			let remaining = ui.available_rect_before_wrap();
 			ui.painter().set(
@@ -7776,6 +7780,7 @@ impl MessagingUi {
 					commands.push(command);
 				}
 			});
+		dock.finish(ui);
 	}
 	/// Dialogs, overlays, the profile card, toasts and the requests they raise: everything after
 	/// the panes, in the usual and the plugin-interface layout alike. `selected_forum` is

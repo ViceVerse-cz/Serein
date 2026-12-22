@@ -145,6 +145,9 @@ only while such a palette is active.
 - GIF, sticker and emoji picker: pill tabs, one search field and a footer naming what the pointer is
   on. Stickers sit four to a row under collapsible server sections, with a rail that jumps to each;
   people who can manage a server's stickers get an Add Sticker tile.
+- The composer (`composer_dock.rs`) keeps the account card's 8px margins and hairline. Messages reach
+  its edge unshaded and fade out behind it by its middle; where the desktop or an image shows through
+  they end at the edge instead.
 - Composer: rounded `raised` bar with attach (+), placeholder `Message #channel`, emoji picker
   and send icons; a character counter appears within 200 characters of the limit.
   Typing `@game` offers a game-search option. Selecting it leaves an `@game` filter chip

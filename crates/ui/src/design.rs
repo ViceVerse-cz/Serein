@@ -558,6 +558,52 @@ pub fn section_surface(ui: &egui::Ui, color: Color32, section: ImageSection) -> 
 	Color32::from_rgba_unmultiplied(r, g, b, (u16::from(opacity) * 255 / 100) as u8)
 }
 
+/// What the main window shows behind messages, when it is opaque. A gradient theme's chat surface
+/// tints its backdrop, so the colour depends on the position.
+#[derive(Clone, Copy)]
+pub(crate) struct ConversationBackdrop {
+	window: egui::Rect,
+	stops: [Color32; 2],
+}
+
+impl ConversationBackdrop {
+	/// None where an image or the desktop shows through, and outside the main window's panels.
+	pub fn of(ui: &egui::Ui) -> Option<Self> {
+		if BACKGROUND_IMAGE.with(|image| image.borrow().is_some()) {
+			return None;
+		}
+		let palette = window_palette(ui);
+		let stops = match palette.backdrop {
+			_ if palette.chat.a() == 255 => [palette.chat; 2],
+			Some(stops) if ui.layer_id() == egui::LayerId::background() => {
+				stops.map(|stop| stop.blend(palette.chat))
+			}
+			_ => return None,
+		};
+		stops.iter().all(|stop| stop.a() == 255).then_some(Self {
+			window: ui.ctx().content_rect(),
+			stops,
+		})
+	}
+
+	pub fn flat(color: Color32) -> Self {
+		Self {
+			window: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(1.0)),
+			stops: [color; 2],
+		}
+	}
+
+	/// `paint_backdrop` runs corner to corner, linear in both axes.
+	pub fn at(self, point: egui::Pos2) -> Color32 {
+		let across = (point - self.window.min) / self.window.size();
+		mix(
+			self.stops[0],
+			self.stops[1],
+			((across.x + across.y) * 0.5).clamp(0.0, 1.0),
+		)
+	}
+}
+
 /// Opacity of the conversation surface; below 255 the desktop or an image shows through.
 pub fn chat_alpha(ui: &egui::Ui) -> u8 {
 	section_surface(ui, window_palette(ui).chat, ImageSection::MessageList).a()
@@ -650,7 +696,9 @@ fn hairline(ui: &egui::Ui) -> Stroke {
 /// A [`glass`] frame whose hairline sits inside `margin`, so see-through and opaque surfaces
 /// keep the same size and the composer stays level with the account card.
 pub fn glass_frame(ui: &egui::Ui, color: Color32, margin: egui::Margin) -> egui::Frame {
-	let (fill, edge) = glass(ui, color);
+	let (fill, _) = glass(ui, color);
+	// Messages run right up to the composer, so it is outlined over opaque chat too.
+	let edge = hairline(ui);
 	let inset = edge.width as i8;
 	egui::Frame::new()
 		.fill(fill)
@@ -793,13 +841,13 @@ pub fn paint_seam(ui: &egui::Ui, gap: egui::Rect) {
 }
 
 /// Fill and edge of the account card. With layered sections a second coat would make the card
-/// denser than the rail beside it, so it adds none and is outlined by a hairline instead;
-/// opaque chrome keeps the raised card.
+/// denser than the rail beside it, so it adds none; opaque chrome keeps the raised card. Both are
+/// outlined by the composer's hairline.
 pub fn account_card_surface(ui: &egui::Ui) -> (Color32, Stroke) {
 	if layered_sections(ui) {
 		(Color32::TRANSPARENT, hairline(ui))
 	} else {
-		(palette(ui).raised, Stroke::NONE)
+		(palette(ui).raised, hairline(ui))
 	}
 }
 

@@ -6750,7 +6750,7 @@ fn paint_only_requester(frame: &eframe::Frame) -> Option<eframe::PaintOnlyReques
 
 /// `--demo-press=x,y;x,y:right;x,y:hover` plays pointer presses into the offline preview, so
 /// menus and split panes can be captured without a real pointer over the window. `x,y:hold`
-/// presses without releasing: a drag that later steps move.
+/// presses without releasing: a drag that later steps move. `:up` turns the wheel 60 points back.
 #[cfg(feature = "demo")]
 mod demo_press {
 	use eframe::egui;
@@ -6774,13 +6774,13 @@ mod demo_press {
 					let (x, y) = at.split_once(',')?;
 					let button = match kind {
 						"right" => Some(egui::PointerButton::Secondary),
-						"hover" => None,
+						"hover" | "up" => None,
 						_ => Some(egui::PointerButton::Primary),
 					};
 					Some((
 						egui::pos2(x.parse().ok()?, y.parse().ok()?),
 						button,
-						kind == "hold",
+						matches!(kind, "hold" | "up"),
 					))
 				})
 				.collect()
@@ -6823,6 +6823,15 @@ mod demo_press {
 		if next < script.len() * 3 && due >= (next / 3) as f64 * STEP + (next % 3) as f64 * 0.08 {
 			let (pos, button, hold) = script[next / 3];
 			input.events.push(egui::Event::PointerMoved(pos));
+			if hold && button.is_none() && next % 3 == 1 {
+				input.events.push(egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, 60.0),
+					source: egui::MouseWheelSource::Unknown,
+					phase: egui::TouchPhase::Move,
+					modifiers: Default::default(),
+				});
+			}
 			if next % 3 > 0
 				&& !(hold && next % 3 == 2)
 				&& let Some(button) = button

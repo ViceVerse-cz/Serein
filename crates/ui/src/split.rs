@@ -337,16 +337,15 @@ impl MessagingUi {
 		commands: &mut Vec<Command>,
 	) {
 		let area = ui.max_rect();
-		let composer = egui::Panel::bottom("other-composer")
-			.show_separator_line(false)
-			.frame(egui::Frame::new().inner_margin(egui::Margin {
-				left: 16,
-				right: 16,
-				top: 2,
-				bottom: 8,
-			}))
-			.show(ui, |ui| composer_stand_in(ui, state, channel))
-			.inner;
+		let mut composer = false;
+		let dock = crate::composer_dock::Dock::show(ui, |ui| {
+			let shown = egui::Panel::bottom("other-composer")
+				.show_separator_line(false)
+				.frame(egui::Frame::new().inner_margin(crate::composer_dock::MARGIN))
+				.show(ui, |ui| composer_stand_in(ui, state, channel));
+			composer = shown.inner;
+			shown.response.rect
+		});
 		if state.beside_loaded(channel) {
 			self.swap_split_views();
 			state.with_beside(channel, |state| {
@@ -370,6 +369,7 @@ impl MessagingUi {
 		} else {
 			crate::timeline::loading_messages(ui, self.reading_preferences.compact_messages);
 		}
+		dock.finish(ui);
 		let pressed = ui.input(|input| input.pointer.any_pressed());
 		if composer || (pressed && ui.rect_contains_pointer(area)) {
 			self.split.activate = Some((channel, composer));
