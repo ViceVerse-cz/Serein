@@ -13398,14 +13398,16 @@ mod composer_tests {
 		view.voice_available = true;
 		let mut commands = vec![];
 		// A refused join (here a full room) keeps the card open and goes nowhere.
-		let mut crowd = state.voice.roster[2].clone();
-		for id in 100..161 {
-			crowd.participant.user = Id(id);
-			state.voice.roster.push(crowd.clone());
-		}
+		// This account takes no extra place in a room it is already in, so it sits elsewhere.
+		let limit = |state: &mut State, limit: Option<u16>| {
+			let room = state.channels.iter_mut().find(|c| c.id == Id(25));
+			room.unwrap().user_limit = limit;
+			state.voice.roster[0].channel = Id(if limit.is_some() { 37 } else { 25 });
+		};
+		limit(&mut state, Some(2));
 		assert_eq!(
 			agree(&view, &state).as_deref(),
-			Some(client_core::voice::CALL_FULL)
+			Some(client_core::voice::CHANNEL_FULL)
 		);
 		let join = profiles::Action::JoinVoice {
 			guild: Id(10),
@@ -13425,9 +13427,9 @@ mod composer_tests {
 		// Asking again still says why, although the status line already holds that reason.
 		assert_eq!(
 			view.join_from_profile(&mut state, Id(10), Id(25), &mut commands),
-			Err(client_core::voice::CALL_FULL.to_owned())
+			Err(client_core::voice::CHANNEL_FULL.to_owned())
 		);
-		state.voice.roster.truncate(3);
+		limit(&mut state, None);
 		view.profile_action(
 			&egui::Context::default(),
 			&mut state,

@@ -1,7 +1,7 @@
 use crate::{
 	Controls, Frame, Status,
 	activity::{Announcement, Speaking},
-	crypto::{Dave, Encryption, Identity, MAX_PACKET, MAX_SIGNAL, MODE},
+	crypto::{Dave, Encryption, Identity, MAX_MEMBERS, MAX_PACKET, MAX_SIGNAL, MODE},
 	diagnostics::{Signal, Video},
 	video_codec::Codec,
 	video_receive::{
@@ -304,11 +304,14 @@ pub(super) fn stream_video_packet(
 	}
 	Some((rtp, changed))
 }
+/// Signaling messages accepted each second. Discord introduces everyone already in a call with
+/// a few messages each, all at once.
+const MAX_SIGNALS: u16 = 4 * MAX_MEMBERS as u16;
 /// Bind every video SSRC of a client announcement (opcode 12) to its user; zero clears them.
+/// Sources past the bounded budget stay undecoded instead of ending a large call.
 pub(super) fn announce_video(
 	receivers: &mut Receivers,
 	decoder: &DecoderQueue,
-	allow_excess: bool,
 	user: u64,
 	data: &Value,
 ) -> Result<(), &'static str> {
@@ -342,7 +345,7 @@ pub(super) fn announce_video(
 	for (ssrc, rtx) in sources {
 		match receivers.announce(user, ssrc) {
 			Ok(()) => {}
-			Err(crate::video_receive::VIDEO_SOURCE_BUDGET_EXCEEDED) if allow_excess => continue,
+			Err(crate::video_receive::VIDEO_SOURCE_BUDGET_EXCEEDED) => continue,
 			Err(error) => return Err(error),
 		}
 		if let Some(rtx) = rtx {
@@ -352,16 +355,15 @@ pub(super) fn announce_video(
 	retain_sources(decoder, receivers);
 	Ok(())
 }
-/// Announce a Stage speaker unless the bounded decoder pool is full: excess Stage
-/// listeners stay undecoded instead of ending a large call.
+/// Announce a speaker unless the bounded source list is full: excess people stay unheard
+/// instead of ending a large call.
 fn announce_speaker(
 	mixer: &mut crate::mixer::Mixer,
 	user: u64,
 	ssrc: u32,
-	allow_unlisted: bool,
 ) -> Result<(), &'static str> {
 	match mixer.announce(user, ssrc) {
-		Err(crate::mixer::DECODER_BUDGET_EXCEEDED) if allow_unlisted => Ok(()),
+		Err(crate::mixer::SOURCE_BUDGET_EXCEEDED) => Ok(()),
 		result => result,
 	}
 }
@@ -369,10 +371,9 @@ fn announce_stream_speaker(
 	mixer: &mut crate::stream_audio_receive::Audio,
 	user: u64,
 	ssrc: u32,
-	allow_unlisted: bool,
 ) -> Result<(), &'static str> {
 	match mixer.announce(user, ssrc) {
-		Err(crate::stream_audio_receive::SOURCE_BUDGET_EXCEEDED) if allow_unlisted => Ok(()),
+		Err(crate::stream_audio_receive::SOURCE_BUDGET_EXCEEDED) => Ok(()),
 		result => result,
 	}
 }
@@ -907,7 +908,7 @@ async fn run_inner(
 						   _=>{reconnect=Some("Voice socket failed; rejoin the call");continue;}
 					   };
 					   if signal_window.elapsed()>Duration::from_secs(1){signal_window=Instant::now();signal_count=0;}
-					   signal_count+=1;if signal_count>256{return Err("Voice signaling exceeded the bounded processing rate");}
+					   signal_count+=1;if signal_count>MAX_SIGNALS{return Err("Voice signaling exceeded the bounded processing rate");}
 					   match event {
 						   Message::Text(text)=>{
 							   let mut event:Value=serde_json::from_str(&text).map_err(|_|"Invalid voice JSON")?;
@@ -978,7 +979,7 @@ async fn run_inner(
 								   5=>{
 									   let user=id(data,"user_id")?;
 									   let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));
-									   if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;if value!=0 {announce_speaker(&mut mixer,user,value,allow_unlisted)?;}}
+									   if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;if value!=0 {announce_speaker(&mut mixer,user,value)?;}}
 								   },
 								   11=>{
 									   if security.is_transport_only()
@@ -989,7 +990,7 @@ async fn run_inner(
 										   continue;
 									   }
 									   let ids=data["user_ids"].as_array().ok_or("Missing voice participants")?;
-									   if ids.len()>crate::crypto::MAX_PARTICIPANTS {
+									   if ids.len()>MAX_MEMBERS {
 										   if stage_allowed && security==MediaSecurity::Negotiating {
 											   stage_participant_overflow=true;
 											   continue;
@@ -1096,8 +1097,8 @@ async fn run_inner(
 									   let user=id(data,"user_id")?;
 									   let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));
 									   if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {
-										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_speaker(&mut mixer,user,value,allow_unlisted)?;}
-										   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,allow_unlisted,user,data)?;}
+										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_speaker(&mut mixer,user,value)?;}
+										   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
 									   }
 								   },
 								   14..=20=>{},
@@ -2067,7 +2068,7 @@ async fn run_stream_inner(
 			event=ws.next()=>{
 				let Some(Ok(event))=event else {return Err("Discord stream socket failed");};
 				if signal_window.elapsed()>Duration::from_secs(1){signal_window=Instant::now();signal_count=0;}
-				signal_count+=1;if signal_count>256{return Err("Stream signaling exceeded the bounded processing rate");}
+				signal_count+=1;if signal_count>MAX_SIGNALS{return Err("Stream signaling exceeded the bounded processing rate");}
 				match event {
 					Message::Text(text)=>{
 						let mut event:Value=serde_json::from_str(&text).map_err(|_|"Invalid stream JSON")?;
@@ -2140,7 +2141,7 @@ async fn run_stream_inner(
 									continue;
 								}
 								let ids=data["user_ids"].as_array().ok_or("Missing stream participants")?;
-								if ids.len()>crate::crypto::MAX_PARTICIPANTS {
+								if ids.len()>MAX_MEMBERS {
 									if stage_allowed && security==MediaSecurity::Negotiating {
 										stage_participant_overflow=true;
 										continue;
@@ -2159,17 +2160,17 @@ async fn run_stream_inner(
 								};
 								if connected{if was_ready{dave.ready=true;}else{deadline=Some(Instant::now()+Duration::from_secs(90));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}}
 							},
-							5=>{let user=id(data,"user_id")?;let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));if user!=credentials.user.0 && audio.is_some() && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;if value!=0 {announce_stream_speaker(&mut mixer,user,value,allow_unlisted)?;}}},
+							5=>{let user=id(data,"user_id")?;let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));if user!=credentials.user.0 && audio.is_some() && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;if value!=0 {announce_stream_speaker(&mut mixer,user,value)?;}}},
 							12=>{
 								let user=id(data,"user_id")?;
 								let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));
 								if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {
 									if let Some(decoder) = decoder.as_ref() {
-										announce_video(&mut receivers,decoder,allow_unlisted,user,data)?;
+										announce_video(&mut receivers,decoder,user,data)?;
 										playout.retain_announced(|ssrc, owner| receivers.has_source_for(ssrc, owner));
 										if !receivers.has_user(user) {playout.remove(user);}
 									}
-									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_stream_speaker(&mut mixer,user,value,allow_unlisted)?;}
+									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_stream_speaker(&mut mixer,user,value)?;}
 								}
 							},
 							13=>{
@@ -2862,7 +2863,7 @@ mod tests {
 			{"ssrc": 700, "rtx_ssrc": 701},
 			{"ssrc": 710, "rtx_ssrc": 711}
 		]});
-		announce_video(&mut receivers, &decoder, false, 7, &streams).unwrap();
+		announce_video(&mut receivers, &decoder, 7, &streams).unwrap();
 		assert!(receivers.has_sources());
 		assert_eq!(
 			receivers.push(700, 1, 90, true, &[0x65, 1]),
@@ -2872,7 +2873,6 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
-			false,
 			7,
 			&json!({"video_ssrc": 710, "rtx_ssrc": 711}),
 		)
@@ -2894,7 +2894,6 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
-			false,
 			7,
 			&json!({"video_ssrc": 710, "streams": [{"ssrc": 710, "rtx_ssrc": 711}]}),
 		)
@@ -2909,7 +2908,6 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
-			false,
 			7,
 			&json!({"video_ssrc": 720, "streams": []}),
 		)
@@ -2919,7 +2917,6 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
-			false,
 			7,
 			&json!({"video_ssrc": 0, "streams": []}),
 		)
@@ -4050,7 +4047,7 @@ mod tests {
 				assert_eq!(event["op"], 1);
 				break;
 			}
-			// Large Stage audience announced before Session Description must not trip the 64-user DAVE cap.
+			// Large Stage audience announced before Session Description must not trip the DAVE member cap.
 			// Pre-Op-4 peer departure leaving client alone must not crash before Op 4 selects transport-only.
 			for msg in [
 				json!({"op":11,"d":{"user_ids":["200"]}}),
@@ -4060,7 +4057,7 @@ mod tests {
 					.await
 					.unwrap();
 			}
-			let audience: Vec<String> = (1..=80).map(|id| id.to_string()).collect();
+			let audience: Vec<String> = (1..=MAX_MEMBERS + 16).map(|id| id.to_string()).collect();
 			ws.send(Message::Text(
 				json!({"op":11,"seq":1,"d":{"user_ids":audience}})
 					.to_string()
@@ -4068,7 +4065,7 @@ mod tests {
 			))
 			.await
 			.unwrap();
-			// Speaker SSRC announced before Op 4 after >64 Stage audience overflow must be preserved.
+			// Speaker SSRC announced before Op 4 after Stage audience overflow must be preserved.
 			ws.send(Message::Text(
 				json!({"op":5,"d":{"user_id":"2","ssrc":43,"speaking":1}})
 					.to_string()
@@ -4083,7 +4080,8 @@ mod tests {
 			))
 			.await
 			.unwrap();
-			let more_audience: Vec<String> = (1..=90).map(|id| id.to_string()).collect();
+			let more_audience: Vec<String> =
+				(1..=MAX_MEMBERS + 26).map(|id| id.to_string()).collect();
 			ws.send(Message::Text(
 				json!({"op":11,"seq":3,"d":{"user_ids":more_audience}})
 					.to_string()
@@ -4394,6 +4392,16 @@ mod tests {
 				PostOp4::UnexpectedBinaryOp25,
 				"Unexpected DAVE signaling in transport-only Stage session",
 			),
+			// 250 people in an ordinary channel join: only the later downgrade ends the call.
+			(
+				false,
+				false,
+				3,
+				MODE,
+				1,
+				PostOp4::DowngradeOp21,
+				"Discord requested a voice encryption downgrade; call stopped",
+			),
 		] {
 			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 			let address = listener.local_addr().unwrap();
@@ -4433,7 +4441,8 @@ mod tests {
 					}
 				}
 				if overflow_batches == 1 {
-					let audience: Vec<String> = (1..=70).map(|id| id.to_string()).collect();
+					let audience: Vec<String> =
+						(1..=MAX_MEMBERS + 6).map(|id| id.to_string()).collect();
 					ws.send(Message::Text(
 						json!({"op":11,"d":{"user_ids":audience}})
 							.to_string()
@@ -4442,13 +4451,33 @@ mod tests {
 					.await
 					.unwrap();
 				} else if overflow_batches == 2 {
-					for range in [1u64..=40, 41..=70] {
+					for range in [1..=40, 41..=MAX_MEMBERS + 6] {
 						let batch: Vec<String> = range.map(|id| id.to_string()).collect();
 						ws.send(Message::Text(
 							json!({"op":11,"d":{"user_ids":batch}}).to_string().into(),
 						))
 						.await
 						.unwrap();
+					}
+				} else if overflow_batches == 3 {
+					// A busy server channel: far more people than Serein decodes at once, each
+					// introduced with several messages in the same second.
+					let crowd: Vec<String> = (1..=250).map(|id| id.to_string()).collect();
+					ws.send(Message::Text(
+						json!({"op":11,"d":{"user_ids":crowd}}).to_string().into(),
+					))
+					.await
+					.unwrap();
+					for user in 2..=250 {
+						for message in [
+							json!({"op":18,"d":{"user_id":user.to_string(),"flags":0}}),
+							json!({"op":20,"d":{"user_id":user.to_string(),"platform":0}}),
+							json!({"op":12,"d":{"user_id":user.to_string(),"audio_ssrc":user + 1000,"video_ssrc":user + 2000}}),
+						] {
+							ws.send(Message::Text(message.to_string().into()))
+								.await
+								.unwrap();
+						}
 					}
 				}
 				ws.send(Message::Text(

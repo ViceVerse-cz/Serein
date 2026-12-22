@@ -7538,9 +7538,11 @@ mod tests {
 				},
 				member: None,
 			}));
+		let room = state.channels.iter_mut().find(|c| c.id == Id(25));
+		room.unwrap().user_limit = Some(64);
 		assert_eq!(
 			view.join_from_profile(&mut state, Id(10), Id(25), &mut commands),
-			Err(client_core::voice::CALL_FULL.to_owned())
+			Err(client_core::voice::CHANNEL_FULL.to_owned())
 		);
 		assert!(view.voice_switch.is_none() && commands.is_empty());
 		assert!(state.voice.active.is_some(), "the live call is kept");
