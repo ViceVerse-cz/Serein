@@ -576,7 +576,7 @@ fn linked_media(embed: &Embed) -> bool {
 		|| audio_link(embed).is_some()
 		|| soundcloud_track(embed).is_some()
 		|| clip_media(embed).is_some()
-		|| (embed.kind == "video" && video_attachment(embed).is_some())
+		|| video_attachment(embed).is_some()
 }
 
 fn fold_kind(embed: &Embed) -> crate::folded_media::Kind {
@@ -2208,12 +2208,17 @@ mod tests {
 			..bare_video.clone()
 		};
 		assert!(linked_media(&soundcloud) && linked_media(&bare_video));
-		// The card draws a posterless clip whatever the embed's kind, so the switch covers it.
-		let untagged_clip = Embed {
+		// The card draws a clip or plays a proxied file whatever the embed's kind.
+		let mut untagged = Embed {
 			kind: "rich".into(),
 			..bare_video.clone()
 		};
-		assert!(linked_media(&untagged_clip));
+		assert!(linked_media(&untagged));
+		untagged.thumbnail = media("https://example.org/thumbnail.jpg");
+		untagged.video.as_mut().unwrap().proxy_url = Some(
+			"https://images-ext-1.discordapp.net/external/x/https/example.org/clip.mp4".into(),
+		);
+		assert!(linked_media(&untagged));
 		assert!(!linked_media(&hosted_player));
 	}
 
