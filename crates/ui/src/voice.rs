@@ -5824,7 +5824,7 @@ impl MessagingUi {
 									commands.push(command);
 								}
 							}
-							let hint = unavailable.map(call_reason).unwrap_or_default();
+							let hint = unavailable.map(call_reason);
 							let answer = if incoming {
 								round_action(
 									ui,
@@ -5848,10 +5848,19 @@ impl MessagingUi {
 									.min_size(egui::vec2(84.0, 36.0)),
 								)
 							}
-							.on_disabled_hover_text(hint);
+							.on_disabled_hover_text(hint.as_deref().unwrap_or_default());
 							if answer.clicked() {
 								self.request_call(state, channel, false, commands);
 							}
+							let subtitle = if incoming {
+								hint.unwrap_or_else(|| {
+									crate::i18n::translate("voice-call-bar-incoming-call")
+								})
+							} else if !state.gateway_connected {
+								crate::i18n::translate("voice-call-bar-reconnect-to-refresh-call")
+							} else {
+								crate::i18n::translate("voice-call-bar-call-in-progress")
+							};
 							ui.with_layout(
 								egui::Layout::left_to_right(egui::Align::Center),
 								|ui| {
@@ -5865,18 +5874,7 @@ impl MessagingUi {
 											.truncate(),
 										);
 										ui.label(
-											RichText::new(crate::i18n::translate_if_key(
-												if incoming {
-													unavailable
-														.unwrap_or("voice-call-bar-incoming-call")
-												} else if !state.gateway_connected {
-													"voice-call-bar-reconnect-to-refresh-call"
-												} else {
-													"voice-call-bar-call-in-progress"
-												},
-											))
-											.size(13.0)
-											.color(colors.muted),
+											RichText::new(subtitle).size(13.0).color(colors.muted),
 										);
 									});
 								},
@@ -8309,6 +8307,8 @@ mod tests {
 
 	#[test]
 	fn existing_dm_call_banner_joins_without_ringing_and_disables_unavailable_actions() {
+		use crate::i18n::{self, Language};
+
 		fn frame(
 			ctx: &egui::Context,
 			messaging: &mut MessagingUi,
@@ -8345,6 +8345,32 @@ mod tests {
 			}
 			(text, commands)
 		}
+		// With no hover, the caller's subtitle must explain why answering is disabled.
+		for (connected, voice_available, key) in [
+			(false, true, "voice-join-reconnect"),
+			(true, false, "voice-join-session"),
+			(true, true, "voice-call-bar-incoming-call"),
+		] {
+			let mut state = test_support::existing_call_demo_state();
+			state.demo = false;
+			state.gateway_connected = connected;
+			state.voice.incoming = Some(Id(22));
+			let mut messaging = MessagingUi {
+				voice_available,
+				..Default::default()
+			};
+			let ctx = egui::Context::default();
+			let previous = i18n::current();
+			i18n::set_current(Language::Polish);
+			let (_, initial) = frame(&ctx, &mut messaging, &mut state, 900.0, vec![]);
+			let (labels, commands) = frame(&ctx, &mut messaging, &mut state, 900.0, vec![]);
+			i18n::set_current(previous);
+			let expected = Language::Polish.text(key);
+			assert!(labels.iter().any(|(label, _)| label == &expected), "{key}");
+			assert!(initial.is_empty() && commands.is_empty());
+			assert_eq!(state.voice.incoming, Some(Id(22)));
+		}
+
 		for width in [320.0, 900.0] {
 			for dark in [false, true] {
 				for mode in 0..5 {

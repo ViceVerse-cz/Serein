@@ -6657,7 +6657,7 @@ slash-commands-accessible-channel = Wybierz kanał wymaganego typu, do którego 
 slash-commands-start-failed = Nie udało się rozpocząć interakcji z aplikacją
 
 voice-join-already-here = Już uczestniczysz w tej rozmowie.
-voice-join-permissions = Nie można potwierdzić uprawnień do dołączenia do tego kanału.
+voice-join-permissions = Dostępne informacje o uprawnieniach nie pozwalają na dołączenie do tego kanału.
 voice-join-preview = Rozmowy są niedostępne w podglądzie offline. Aplikacja nie korzysta z mikrofonu.
 voice-join-session = Rozmowy głosowe są niedostępne w tej sesji.
 voice-join-reconnect = Przed rozpoczęciem rozmowy połącz się ponownie z Discordem.
