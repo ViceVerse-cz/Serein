@@ -116,6 +116,8 @@ pub struct TimelineView {
 	pub(super) mark_unread: Option<Id>,
 	pub(super) auto_read_attempt: Option<Id>,
 	at_current_latest: bool,
+	/// The last rendered frame placed the viewport within the three-point bottom tolerance.
+	at_bottom: bool,
 	/// The unread banner was raised during this visit; it stays until the reader leaves.
 	unread_session: bool,
 	/// Newest live-edge message the reader had on screen at the bottom during this visit.
@@ -2996,6 +2998,7 @@ impl TimelineView {
 		self.channel = Some(channel);
 		self.following = true;
 		self.at_current_latest = true;
+		self.at_bottom = true;
 		self.hold_read_ack = held;
 	}
 	pub(super) fn viewing_latest(&self, channel: Id) -> bool {
@@ -3003,6 +3006,15 @@ impl TimelineView {
 			&& self.following
 			&& self.at_current_latest
 			&& self.present_scroll.is_none()
+	}
+	/// Whether notifications for `channel` should present as the conversation the focused
+	/// window is already showing. This keeps the bottom tolerance current during a Present
+	/// glide for the notification bridge without suppressing alerts for an unseen arrival.
+	pub(super) fn notification_current(&self, channel: Id) -> bool {
+		self.channel == Some(channel)
+			&& self.at_current_latest
+			&& !self.target_browsing
+			&& self.at_bottom
 	}
 	/// Each message arriving in `channel` is read on the frame it lands, if the window has
 	/// focus. A held read keeps its unread section until the reader acts on it.
@@ -6608,6 +6620,7 @@ impl TimelineView {
 		let whole_conversation_visible =
 			state.older_exhausted && packed <= output.inner_rect.height() + 3.0;
 		let at_bottom = distance_from_bottom <= 3.0 || whole_conversation_visible;
+		self.at_bottom = at_bottom;
 		// The live edge counts even when service latest metadata outlived a deleted message;
 		// otherwise the unread banners could never resolve for that channel.
 		self.at_current_latest = state.live_edge_latest().is_some()
@@ -12949,6 +12962,16 @@ mod tests {
 			})
 			.unwrap();
 		let live_edge = view.scroll_offset;
+		// A Present glide still within the bottom tolerance stays current for the
+		// notification bridge while the settled read predicate waits for arrival.
+		view.present_scroll = Some((live_edge, PRESENT_SCROLL_SECS / 2.0));
+		frame(&mut view, &mut state, vec![]);
+		assert!(view.present_scroll.is_some() && !view.viewing_latest(Id(20)));
+		assert!(
+			view.notification_current(Id(20)),
+			"a focused view within the bottom tolerance is current for notifications"
+		);
+		view.present_scroll = None;
 		let away = view.rows.iter().map(|(_, height)| height).sum::<f32>() - 600.0 - 4_200.0;
 		let (index, _, top) = visible_range(&view.rows, away.max(0.0), away.max(0.0));
 		view.following = false;
@@ -12976,6 +12999,10 @@ mod tests {
 		assert!(
 			!view.viewing_latest(Id(20)),
 			"a Present glide has not reached the latest yet"
+		);
+		assert!(
+			!view.notification_current(Id(20)),
+			"a glide well above the latest is not current for notifications"
 		);
 		assert!(
 			gliding < live_edge - 500.0,

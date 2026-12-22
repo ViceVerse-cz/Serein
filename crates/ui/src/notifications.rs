@@ -261,6 +261,10 @@ impl MessagingUi {
 		self.timeline.viewing_latest(channel)
 	}
 
+	pub fn notification_current(&self, channel: Id) -> bool {
+		self.timeline.notification_current(channel)
+	}
+
 	/// The rail's add-a-server tile: a rounded square with a plus that opens the native
 	/// join/create-server flow. The server rail and the plugin interface dock share it, each
 	/// at its own tile size.
