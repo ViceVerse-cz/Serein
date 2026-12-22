@@ -515,8 +515,6 @@ fn encode_loop(
 	captured: Arc<AtomicBool>,
 	wake: &impl Fn(),
 ) -> Result<(), Cow<'static, str>> {
-	#[cfg(not(target_os = "windows"))]
-	let _ = &audio_failure;
 	if stop.load(Ordering::Acquire) || send.is_closed() {
 		return Ok(());
 	}
@@ -536,7 +534,7 @@ fn encode_loop(
 	)?;
 	// The worker's stop also reaches a pending macOS picker, so call teardown closes it now.
 	#[cfg(not(target_os = "windows"))]
-	let _native = capture::Capture::start(
+	let mut _native = capture::Capture::start(
 		settings,
 		raw_send,
 		audio,
@@ -675,6 +673,17 @@ fn encode_loop(
 		};
 		#[cfg(not(target_os = "windows"))]
 		let incoming = {
+			#[cfg(target_os = "macos")]
+			if let Some(reason) = _native.audio_failure() {
+				// Shared audio could not start, but the picture continues: note the
+				// reason once for a warning instead of ending the share.
+				if let Ok(mut slot) = audio_failure.lock()
+					&& slot.is_none()
+				{
+					slot.replace(reason);
+				}
+				wake();
+			}
 			if capture_stop.load(Ordering::Acquire) {
 				return Err("The selected screen or window stopped sharing".into());
 			}
