@@ -1477,7 +1477,14 @@ seeking replays decoding from the start instead of retaining the file.
 
 ## Screen sharing
 
-Screen and window labels, source identifiers, the audio picker’s list of up to 16 applications, per-view preferences, statistics, raw pixels and encoded video exist only in session memory. Serein writes none of these to SQLite, diagnostics or media files. A private preview holds the latest local picture for confirmation. A replacement preview may coexist with one live capture of a separate window. Sources and video queues use the limits in [screen-sharing compatibility](discord-compatibility.md#outgoing-screen-sharing--september-11-2026). Stream credentials and DAVE identities are ephemeral and redacted; the signing key is shared with the active voice call and zeroized when its final owner drops. Native OS/driver capture surfaces are distinct from application-owned frame buffers. Synthetic PR screenshots are development evidence, excluded from runtime assets.
+Screen and window labels, source identifiers, the audio picker’s list of up to 16 applications, per-view preferences, statistics, raw pixels and encoded video exist only in session memory. Serein writes none of these to SQLite or media files.
+
+On Windows, setting `SEREIN_VOICE_DIAGNOSTICS=1` allows application audio capture,
+including selected-app capture, to print executable names and process IDs to
+standard error. This can include apps skipped when the capture limit is reached.
+With diagnostics disabled, these details are omitted.
+
+A private preview holds the latest local picture for confirmation. A replacement preview may coexist with one live capture of a separate window. Sources and video queues use the limits in [screen-sharing compatibility](discord-compatibility.md#outgoing-screen-sharing--september-11-2026). Stream credentials and DAVE identities are ephemeral and redacted; the signing key is shared with the active voice call and zeroized when its final owner drops. Native OS/driver capture surfaces are distinct from application-owned frame buffers. Synthetic PR screenshots are development evidence, excluded from runtime assets.
 
 An opened live-stream preview retains one URL of at most 2,048 bytes and one bounded still in
 the existing 512-pixel media working set. Preview responses are capped at 4 KiB, and a newer
