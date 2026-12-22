@@ -2,18 +2,20 @@ name: native-client
 on:
   push:
     branches: [main]
-    # Pull requests that only touch Markdown, agent skills, docs evidence or the Fluent
-    # locales skip CI entirely: no Rust code changed, so there is nothing to build or test.
-    # Pushes to main are unfiltered, so a bad docs/locale change still gets a full run
-    # after merge. `**.md` covers the skill/template Markdown; `docs/**` and `.agents/**`
-    # cover the non-Markdown files under them (screenshots, measurements, scripts).
+    # Docs-only PRs skip CI (no bare `**.md`: Rust compiles some Markdown in, e.g.
+    # `vendor/hpke-rs/Readme.md`). Locales get the narrow `fluent` job instead.
+    # Main pushes are unfiltered.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:
-      - "**.md"
       - ".agents/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/pull_request_template.md"
+      - "AGENTS.md"
+      - "CONTRIBUTING.md"
+      - "README.md"
+      - "SECURITY.md"
       - "docs/**"
-      - "crates/ui/locales/**"
   workflow_dispatch:
 concurrency:
   group: native-client-${{ github.workflow }}-${{ github.ref }}
@@ -21,6 +23,21 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # .ftl files are embedded unparsed (include_str!), so only loading them catches
+  # an invalid catalog. Runs ui's i18n tests on locale PRs skipped by paths-ignore.
+  fluent:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test --locked -p ui --lib i18n
   native:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
