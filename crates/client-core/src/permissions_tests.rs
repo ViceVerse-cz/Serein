@@ -1607,6 +1607,16 @@ fn malformed_snapshots_are_atomic_and_rejected_permission_events_fail_closed() {
 		state.timeline.is_empty(),
 		"Explicit unknown metadata invalidates a cached allow"
 	);
+	// An unknown owner may hold the owner bypass, so a role-derived denial is unproven,
+	// while a role-derived grant still reports Some(true).
+	{
+		let mut unknown_owner = snapshot();
+		unknown_owner.guilds[0].owner = None;
+		permission(&mut state, PermissionEvent::Snapshot(unknown_owner));
+		assert_eq!(state.permission(Id(20), p::VIEW_CHANNEL), Some(true));
+		assert_eq!(state.permission(Id(21), p::VIEW_CHANNEL), None);
+		permission(&mut state, PermissionEvent::Snapshot(snapshot()));
+	}
 	permission(&mut state, PermissionEvent::Snapshot(snapshot()));
 	assert!(state.can_view(Id(20)));
 	permission(&mut state, PermissionEvent::Snapshot(oversized));

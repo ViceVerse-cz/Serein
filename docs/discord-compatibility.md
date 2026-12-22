@@ -1859,8 +1859,8 @@ The session now mirrors the current account's guild owner, roles, self-member ro
 timeout, and channel role/self overwrites. Unknown metadata is distinct from a known zero-bit
 result and cannot enable guild actions, except that an unknown guild owner alone does not
 block role-derived permissions (owner identity is often absent for large guilds; Discord
-remains authoritative for the actual owner bypass, and owner-only actions such as leaving or
-deleting a server still require known ownership). Owner/administrator bypass, everyone then combined
+remains authoritative for the actual owner bypass, and ownership-dependent actions such as
+leaving or deleting a server still require known ownership). Owner/administrator bypass, everyone then combined
 role then self overwrites, and timeout restrictions follow the documented
 [permission calculation](https://docs.discord.com/developers/topics/permissions).
 Threads use their loaded text/announcement/forum/media parent's overwrites and
