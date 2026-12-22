@@ -1224,6 +1224,7 @@ struct Desktop {
 	/// Set by the startup G-SYNC check; taken once to offer the steady refresh rate.
 	gsync: std::sync::Arc<std::sync::atomic::AtomicBool>,
 	tray: Option<platform::tray::Tray>,
+	speech: platform::speech::Speech,
 	hotkeys: platform::hotkeys::Hotkeys,
 	/// When a released push-to-talk key stops transmitting, after the release delay.
 	ptt_release: Option<std::time::Instant>,
@@ -1946,7 +1947,7 @@ impl Desktop {
 							.iter_mut()
 							.find(|r| r.id == model::Id(11))
 							.unwrap()
-							.bits |= p::MANAGE_ROLES;
+							.bits |= p::MANAGE_ROLES | p::MANAGE_GUILD | p::MANAGE_WEBHOOKS;
 						let channel = state.permissions.channels.get_mut(&model::Id(61)).unwrap();
 						channel.overwrites.as_mut().unwrap().push(p::Overwrite {
 							id: model::Id(9003),
@@ -2217,6 +2218,7 @@ impl Desktop {
 			messaging.prepare_friends_sample();
 		}
 		messaging.tray_available = platform::tray::supported();
+		messaging.speech_available = platform::speech::available();
 		messaging.startup_graphics_api = messaging.graphics_api;
 		messaging.available_graphics_apis = gpu::available_apis();
 		messaging.graphics_api_env_override = eframe::wgpu::Backends::from_env().is_some();
@@ -2494,6 +2496,20 @@ impl Desktop {
 				let _ = state
 					.timeline
 					.insert(test_support::message(id, thread), false, false);
+			}
+			state.history_pending = false;
+			state.freshness = model::Freshness::Fresh;
+			state.older_exhausted = true;
+		}
+		#[cfg(feature = "demo")]
+		if demo && std::env::args().any(|arg| arg == "--demo-forum-post") {
+			// With `--demo-forum-overview`: open the first post beside the list.
+			let post = model::Id(27);
+			let _ = state.select(post);
+			for id in [post.0, 1_000_000 + 40, 1_000_000 + 41, 1_000_000 + 60] {
+				let _ = state
+					.timeline
+					.insert(test_support::message(id, post), false, false);
 			}
 			state.history_pending = false;
 			state.freshness = model::Freshness::Fresh;
@@ -3037,6 +3053,7 @@ impl Desktop {
 			startup,
 			gsync,
 			tray: None,
+			speech: Default::default(),
 			tray_window,
 			restart_on_exit: false,
 			#[cfg(target_os = "macos")]
@@ -5648,6 +5665,9 @@ impl Desktop {
 				}
 			}
 		}
+		if let Some(text) = self.messaging.speech_requested.take() {
+			self.speech.speak(&text);
+		}
 		if let Some(worker) = &mut self.avatars {
 			worker.set_limits(self.messaging.image_cache);
 			if let Some(partition) = self.messaging.clear_image_cache.take()
@@ -6713,6 +6733,92 @@ fn paint_only_requester(frame: &eframe::Frame) -> Option<eframe::PaintOnlyReques
 	frame.paint_only_requester().filter(|_| !full_repaints)
 }
 
+/// `--demo-press=x,y;x,y:right;x,y:hover` plays pointer presses into the offline preview, so
+/// menus and split panes can be captured without a real pointer over the window.
+#[cfg(feature = "demo")]
+mod demo_press {
+	use eframe::egui;
+	use std::sync::OnceLock;
+
+	/// Seconds before the first press and between presses.
+	const START: f64 = 1.2;
+	const STEP: f64 = 0.5;
+
+	type Press = (egui::Pos2, Option<egui::PointerButton>);
+
+	fn script() -> &'static [Press] {
+		static SCRIPT: OnceLock<Vec<Press>> = OnceLock::new();
+		SCRIPT.get_or_init(|| {
+			std::env::args()
+				.find_map(|arg| arg.strip_prefix("--demo-press=").map(str::to_owned))
+				.unwrap_or_default()
+				.split(';')
+				.filter_map(|step| {
+					let (at, kind) = step.split_once(':').unwrap_or((step, ""));
+					let (x, y) = at.split_once(',')?;
+					let button = match kind {
+						"right" => Some(egui::PointerButton::Secondary),
+						"hover" => None,
+						_ => Some(egui::PointerButton::Primary),
+					};
+					Some((egui::pos2(x.parse().ok()?, y.parse().ok()?), button))
+				})
+				.collect()
+		})
+	}
+
+	pub(super) fn inject(ctx: &egui::Context, input: &mut egui::RawInput) {
+		let script = script();
+		if script.is_empty() {
+			return;
+		}
+		// The captured window must look focused, and a real pointer must not disturb it.
+		input.focused = true;
+		input.events.retain(|event| {
+			!matches!(
+				event,
+				egui::Event::PointerMoved(_)
+					| egui::Event::PointerGone
+					| egui::Event::PointerButton { .. }
+					| egui::Event::WindowFocused(_)
+			)
+		});
+		// A request made before the pass begins is dropped with it, so an idle window needs a waker.
+		static WAKER: std::sync::Once = std::sync::Once::new();
+		WAKER.call_once(|| {
+			let ctx = ctx.clone();
+			std::thread::spawn(move || {
+				for _ in 0..600 {
+					std::thread::sleep(std::time::Duration::from_millis(20));
+					ctx.request_repaint();
+				}
+			});
+		});
+		let id = egui::Id::unique("demo-press");
+		let now = input.time.unwrap_or_default();
+		let (began, played) = ctx.data(|d| d.get_temp(id)).unwrap_or((now, 0_usize));
+		let due = now - began - START;
+		let mut next = played;
+		// Every press takes three phases, so it reads as move, press and release.
+		if next < script.len() * 3 && due >= (next / 3) as f64 * STEP + (next % 3) as f64 * 0.08 {
+			let (pos, button) = script[next / 3];
+			input.events.push(egui::Event::PointerMoved(pos));
+			if next % 3 > 0
+				&& let Some(button) = button
+			{
+				input.events.push(egui::Event::PointerButton {
+					pos,
+					button,
+					pressed: next % 3 == 1,
+					modifiers: Default::default(),
+				});
+			}
+			next += 1;
+		}
+		ctx.data_mut(|d| d.insert_temp(id, (began, next)));
+	}
+}
+
 impl eframe::App for Desktop {
 	fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
 		if self.window_transparent && effects_transparent() {
@@ -6732,6 +6838,10 @@ impl eframe::App for Desktop {
 		matches!(event, winit::event::DeviceEvent::MouseMotion { .. }).then_some(false)
 	}
 	fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+		#[cfg(feature = "demo")]
+		if self.state.demo {
+			demo_press::inject(ctx, raw_input);
+		}
 		let mut restart = false;
 		if raw_input.focused && !self.fixture_only && !self.state.demo {
 			raw_input.events.retain(|event| {

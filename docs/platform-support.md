@@ -1,5 +1,12 @@
 # Platform support and packaging
 
+## Speak Message
+
+The message menu can read a message aloud with the system's own speech program: `/usr/bin/say` on
+macOS and Speech Dispatcher's `spd-say` on Linux. The text goes over a pipe, at most 16 KiB, one
+message at a time, and never leaves the computer. Windows and systems without `spd-say` (Flatpak
+sandboxes included) do not show the action.
+
 ## Window size and placement
 
 Normal window size is saved in logical pixels in the existing device-local SQLite

@@ -484,7 +484,6 @@ channel-menu-context-edit-category = 编辑分类
 # Context: context
 channel-menu-context-edit-channel = 编辑频道
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = 收藏会保存在这台设备上。
 # Context: context
 channel-menu-context-invite-to-channel = 邀请进入频道
 # Context: context
@@ -600,7 +599,6 @@ channel-permissions-add-allows-emoji-from-other-servers = 可使用其他服务�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = 成员可以新增表情反应。
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = 成员可以变更频道权限。
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = 成员可以建立、编辑及删除 Webhook。
 # Context: add
@@ -608,7 +606,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = 成�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = 成员可以删除他人的消息。
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = 成员可以编辑频道设置并删除频道。
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = 成员可以邀请他人加入此服务器。
 # Context: add
@@ -638,7 +635,6 @@ channel-permissions-add-allows-members-to-start-public-threads = 成员可以建
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = 成员可以上传文件与媒体。
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = 成员可以检视这些频道。
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = 可以提及所有人或整个身份组。
 # Context: add
@@ -730,17 +726,14 @@ channel-permissions-show-private-channel = 私人频道
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = 你要有「管理频道」与「管理权限」才能变更这些设置。
 # Context: targets
-channel-permissions-targets-add-member = 新增成员
 # Context: targets
-channel-permissions-targets-add-role-or-member = + 新增身份组或成员
+channel-permissions-targets-add-role-or-member = 新增身份组或成员
 # Context: targets
 channel-permissions-targets-member = 成员
 # Context: targets
-channel-permissions-targets-member-id = 成员 ID
 # Context: targets
-channel-permissions-targets-role = 身份组
 # Context: targets
-channel-permissions-targets-roles-members = 身份组 / 成员
+channel-permissions-targets-roles-members = 身份组/成员
 # Context: targets
 channel-access-title = 谁可以访问此频道？
 channel-access-category = 谁可以访问此分类？
@@ -1489,11 +1482,9 @@ group-menu-menu-leave-group = 退出群组
 # Context: menu
 group-menu-menu-mute-conversation = 静音对话
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = 静音通知，直到你取消静音这个对话。
 # Context: menu
 group-menu-menu-pin-dm = 置顶私信
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = 置顶的私信会保存在这台设备上。
 # Context: menu
 group-menu-menu-unmute-conversation = 取消静音对话
 # Context: menu
@@ -1870,7 +1861,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ 选择 · Tab/Enter 插入 ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = 复制消息
+message-menu-copy = 复制文字
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -2072,7 +2063,6 @@ polls-duration-hours = { $hours } 小时
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = 加入最爱
 # Context: context
 post-menu-context-close-post = 关闭贴文
 # Context: context
@@ -2092,7 +2082,6 @@ post-menu-context-edit-tags = 编辑标签
 # Context: context
 post-menu-context-edit-thread = 编辑帖子
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = 最爱会保存在这个设备上。
 # Context: context
 post-menu-context-follow-post = 追踪贴文
 # Context: context
@@ -2124,7 +2113,6 @@ post-menu-context-pin-post = 置顶贴文
 # Context: context
 post-menu-context-pin-thread = 置顶帖子
 # Context: context
-post-menu-context-remove-from-favorites = 移出最爱
 # Context: context
 post-menu-context-retry = 重试
 # Context: context
@@ -2267,26 +2255,17 @@ profiles-activity-verb-streaming = 正在直播
 # Context: activity_verb
 profiles-activity-verb-watching = 正在看
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = 新增朋友昵称
 # Context: more_menu
-profiles-more-menu-add-note = 新增笔记
 # Context: more_menu
-profiles-more-menu-block = 屏蔽
 profiles-view-full-profile = 查看完整个人资料
 
 profiles-copy-username = 复制用户名
-
-profiles-username-unavailable = 打开此个人资料以加载用户名
 
 profiles-ignore = 忽略
 
 profiles-unignore = 取消忽略
 
-profiles-ignore-hint = 使用 Discord 的“忽略”设置而非屏蔽。对方不会收到通知。
-
 profiles-report-user-profile = 举报个人资料
-
-profiles-report-hint = 在浏览器打开 Discord 的支持表单，并复制对方的用户 ID
 
 profiles-show-activity = 活动
 
@@ -2303,20 +2282,15 @@ profiles-show-note-only-you = 仅自己可见
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = 复制 Webhook ID
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = 编辑朋友昵称
 profiles-more-menu-edit-main-profile = 编辑主个人资料
 # Context: more_menu
 profiles-more-menu-mute = 静音
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 静音这个私信的通知，直到你取消静音。
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = 目前没有与这个用户的私信。
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 朋友昵称仅开放给已确认的朋友。
 # Context: more_menu
 profiles-more-menu-remove-friend = 移除朋友
 # Context: more_menu
-profiles-more-menu-unblock = 解除屏蔽
 # Context: more_menu
 profiles-more-menu-unmute = 取消静音
 # Context: role_chips
@@ -4102,9 +4076,9 @@ timeline-message-actions-copy-message-id = 复制消息 ID
 timeline-message-actions-copy-message-link = 复制消息链接
 
 # Context: message_actions
-timeline-message-actions-create-thread = 创建帖子…
+timeline-message-actions-create-thread = 创建帖子
 # Context: message_actions
-timeline-message-actions-delete-message = 删除消息…
+timeline-message-actions-delete-message = 删除消息
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = 移除所有嵌入内容
 # Context: message_actions
@@ -4305,19 +4279,14 @@ user-menu-contents-mention = 提及
 # Context: contents
 user-menu-contents-mute-conversation = 静音聊天
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = 静音此私信的通知，直到你取消静音。
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = 你与此用户没有已打开的私信。
 # Context: contents
 user-menu-contents-pin-dm = 置顶私信
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = 置顶的私信会保存在此设备上。
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 私人昵称仅限已相互确认的好友。
 # Context: contents
 user-menu-contents-profile = 个人资料
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = 从此聊天列表移除此聊天，消息会保留。
 # Context: contents
 user-menu-contents-roles = 身份组
 # Context: contents
@@ -4505,13 +4474,11 @@ voice-voice-participant-menu-mute = 静音
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = 重置音量
 voice-server-mute = 服务器静音
-voice-server-unmute = 取消服务器静音
 voice-move-to = 移动到
 voice-disconnect-member = 断开连接
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = 只在你这台设备上让这个人安静，不影响其他人。
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = 取消静音
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = 用户音量
 # Context: voice_participant
@@ -6990,3 +6957,53 @@ screen-private-silent = 不共享音频
 screen-private-back = 返回
 screen-private-motion = 动作流畅
 screen-private-detail = 文字清晰
+
+active-threads-none = 此服务器没有活跃的帖子。
+channel-menu-context-move-to = 移动到…
+channel-menu-context-no-category = 无分类
+composer-placeholder-thread = 在“{ $channel }”中发送消息
+message-menu-add-reaction = 添加反应
+message-menu-speak = 朗读消息
+post-bar-follow = 关注
+post-bar-following = 已关注
+post-bar-react = 对帖子作出反应
+role-picker-none = 没有匹配的身份组。
+role-picker-search = 搜索身份组
+server-menu-active-threads = 活跃帖子
+server-menu-copy-info = 复制服务器信息
+server-menu-copy-name = 复制服务器名称
+server-menu-edit-server-profile = 编辑服务器个人资料
+split-close-chat = 关闭
+split-more = 更多选项
+split-open-full-view = 以完整视图打开
+timeline-voice-intro-start = 这里是 { $channel } 频道的开始。
+timeline-voice-intro-title = 欢迎来到 { $channel }！
+user-menu-contents-invite-to-server = 邀请至服务器
+channel-invites-subtitle = 打开此频道的邀请链接。
+channel-menu-overview-bitrate = 比特率
+channel-menu-overview-bitrate-detail = 超过 64 kbps 可能会给网速较慢的人带来问题。
+channel-menu-overview-hide-after-detail = 新帖子在这段时间没有活动后，将不再显示在频道列表中。
+channel-menu-overview-user-limit = 用户限制
+channel-menu-overview-user-limit-detail = 限制可以加入此语音频道的人数。拥有“移动成员”权限的成员不受限制，并且可以将其他人移入。
+channel-menu-overview-user-limit-none = 无限制
+channel-menu-overview-video-auto = 自动
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = 视频画质
+channel-permissions-help = 需要权限方面的帮助？
+channel-permissions-manage-channel = 管理频道
+channel-permissions-manage-channel-detail = 允许成员更改此频道的名称、描述和文字设置，也可以删除此频道。
+channel-permissions-manage-permissions-detail = 允许成员更改此频道的权限。
+channel-permissions-manage-webhooks-detail = 允许成员在此频道中创建、编辑或删除 Webhook，Webhook 可以发布来自其他应用或网站的消息。
+channel-permissions-not-synced = 权限未与分类同步：{ $category }
+channel-permissions-subtitle = 使用权限来设置谁可以在此频道中做什么。
+channel-permissions-subtitle-category = 使用权限来设置谁可以在此分类中做什么。
+channel-permissions-sync-now = 立即同步
+channel-permissions-synced = 权限已与分类同步：{ $category }
+channel-permissions-title = 频道权限
+channel-permissions-title-category = 分类权限
+channel-permissions-view-channel = 查看频道
+channel-permissions-view-channel-detail = 默认允许成员查看此频道。对 @everyone 禁用后，此频道将变为私密频道。
+forum-settings-module-1-week = 1 周
+forum-settings-module-24-hours = 24 小时
+forum-settings-module-3-days = 3 天
+composer-placeholder-voice = 给 { $channel } 发消息

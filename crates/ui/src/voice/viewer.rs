@@ -254,28 +254,21 @@ impl MessagingUi {
 		let label = translate("watch-controls");
 		button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
 		let button = button.on_hover_text(label);
-		egui::Popup::menu(&button)
-			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-			.show(|ui| self.stream_menu(ui, user));
+		crate::menu::dropdown_keep(&button, |ui| self.stream_menu(ui, user));
 	}
 
 	pub(super) fn stream_menu(&mut self, ui: &mut Ui, user: Id) {
-		crate::design::menu_scroll(ui, |ui| {
-			if let Some(slot) = self.stream_slot(user) {
-				self.stream_options(ui, user, slot);
-				ui.separator();
-			}
-			if ui
-				.add(crate::design::menu_btn(
-					ui,
-					&translate("voice-stop-watching"),
-				))
-				.clicked()
-			{
-				self.watch_request = Some(super::WatchRequest::Stop(user));
-				ui.close();
-			}
-		});
+		if let Some(slot) = self.stream_slot(user) {
+			crate::menu::flush(ui);
+			self.stream_options(ui, user, slot);
+			crate::menu::separator(ui);
+		}
+		if crate::menu::Item::key("voice-stop-watching")
+			.icon(crate::icons::Icon::Close)
+			.pick(ui)
+		{
+			self.watch_request = Some(super::WatchRequest::Stop(user));
+		}
 	}
 
 	fn stream_options(&mut self, ui: &mut Ui, user: Id, slot: usize) {

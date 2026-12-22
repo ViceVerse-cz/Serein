@@ -99,11 +99,30 @@ only while such a palette is active.
   (240px default, resizable): 48px header with the server name, category eyebrows with chevrons,
   32px rows with `#`/speaker/forum/thread glyphs, `selected`/`hover` fills, unread edge pill,
   mention badge; DM rows are 44px with 32px avatars. Forum rows open their post archive.
-  Private channel settings group direct grants and inherited access above Advanced permissions.
+  Channel settings lead with the channel and its category, then Overview, Permissions, Invites and
+  Integrations. Permissions opens with whether the channel follows its category (Sync Now copies the
+  category's overwrites into the draft) and the private switch, whose card groups direct grants and
+  inherited access. Advanced permissions below pairs a roles/members column with a searchable list of
+  deny / inherit / allow rows; the list is the role editor's own table without server-only entries.
   Account card at the bottom (`raised`, avatar with presence dot, name, status, settings gear).
 - Conversation header (48px): channel glyph or DM avatar, semibold name, then icon buttons
   (reload, threads/archive, pins, member list toggle), a 144px search field and DM call/voice
   controls. A thin notice strip appears only for loading/stale/archive/history states.
+- Split chat: from 760px of body width, a thread or forum post opens in a right column beside its
+  parent, and a voice channel's text chat beside its stage. The column starts at 42% of the body
+  (352–480px) and resizes, with its own header (glyph, name, `⋯`, close). One conversation is active at a time; the
+  other column renders its parked window, and a press in it activates it in place. A forum post adds
+  a React to Post / Follow bar under its opening message. Closing returns to the parent, and Open in
+  Full View gives the thread the whole body. Narrower bodies show one conversation as before.
+- Sheets: the split chat column and the member list are their own rounded sheets. An 8px seam in the
+  title bar's colour runs down between them and the conversation (`design::paint_seam`).
+- Motion (`crates/ui/src/motion.rs`): menus, submenus, dialogs and popouts grow from where they were
+  opened (about 140ms) and fade on close (about 90ms); a sheet glides in when it opens. Only painted
+  shapes move, so clicks and focus never wait, and a zero `animation_time` turns it off.
+- Menus: every context menu, dropdown and submenu is built from `crates/ui/src/menu.rs` rows (34px,
+  14px medium labels, optional leading icon/role dot/avatar and subtext, trailing chevron, checkbox,
+  radio or check). Separators collapse around absent groups. Roles are picked from one component,
+  `role_picker.rs`, in the member menu, the profile card and the Members page.
 - Search → More filters → Date uses removable calendar rows. Before and After can be
   combined into a range. During matches one day, with UTC boundaries consistent with
   typed date filters. Date changes take effect when Apply filters is selected.
@@ -112,7 +131,7 @@ only while such a palette is active.
   divider, floating hover toolbar overlapping the row above. Normal hover follows quick
   reactions → Translate → Add Reaction → Edit → Reply → More. Shift hides quick reactions and More
   and exposes Copy ID/Link, Mark Unread, Pin, Reply, Translate, Add Reaction, Edit, Forward, then a
-  red Delete. Right-click and Shift+F10 retain the full menu in either mode. Copy message stays in
+  red Delete. Right-click and Shift+F10 retain the full menu in either mode. Copy Text stays in
   that menu. Translate hands at most 2 KiB of the selected text to the ordinary external-link
   confirmation flow for Google Translate in the user's browser; Serein does not make a translation
   request itself. A bookmark is not shown because Serein has no bookmark store/service path.

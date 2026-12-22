@@ -1,5 +1,11 @@
 //! One bounded role draft backed by the existing server administration request lane.
-use crate::{avatars::Avatars, design, dialog, emoji_picker::Picker, icons};
+use crate::{
+	avatars::Avatars,
+	design, dialog,
+	emoji_picker::Picker,
+	icons,
+	menu::{self, Item},
+};
 use client_core::{Command, State};
 use egui::{Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 use model::{
@@ -575,10 +581,9 @@ impl RolesUi {
 			);
 			let mut picked = None;
 			let mut menu = |ui: &mut egui::Ui| {
-				design::menu_ui(ui);
 				let mut entry = |ui: &mut egui::Ui, label: &str, choice: RoleMenu| {
 					if ui
-						.add(design::menu_btn(ui, &crate::i18n::translate(label)))
+						.add(crate::menu::Item::new(crate::i18n::translate(label)))
 						.clicked()
 					{
 						picked = Some(choice);
@@ -605,9 +610,7 @@ impl RolesUi {
 				}
 				role_menu_end(ui, state, guild, role.id, &mut picked);
 			};
-			egui::Popup::menu(&more)
-				.frame(design::menu_frame(ui))
-				.show(&mut menu);
+			menu::dropdown_end(&more, &mut menu);
 			crate::user_menu::popup(&response, row_id.with("menu")).show(&mut menu);
 			if response.clicked() || edit.clicked() {
 				picked = Some(RoleMenu::Edit);
@@ -804,7 +807,7 @@ impl RolesUi {
 					ui.painter().circle_filled(
 						rect.left_center() + vec2(16.0, 0.0),
 						6.0,
-						rgb(role.colors.primary),
+						crate::role_picker::color(role.colors.primary),
 					);
 					let mut left = 30.0;
 					if !state.can_edit_guild_role(guild, role.id) {
@@ -902,12 +905,9 @@ impl RolesUi {
 						&crate::i18n::translate("server-roles-list-role-actions"),
 					);
 					let mut picked = None;
-					egui::Popup::menu(&button)
-						.frame(design::menu_frame(ui))
-						.show(|ui| {
-							design::menu_ui(ui);
-							role_menu_end(ui, state, guild, role, &mut picked);
-						});
+					menu::dropdown_end(&button, |ui| {
+						role_menu_end(ui, state, guild, role, &mut picked);
+					});
 					if let Some(RoleMenu::Delete) = picked {
 						self.delete = Some(role);
 					}
@@ -1581,32 +1581,18 @@ fn role_menu_end(
 	role: Id,
 	picked: &mut Option<RoleMenu>,
 ) {
-	if ui
-		.add(design::menu_btn(
-			ui,
-			&crate::i18n::translate("server-roles-list-copy-role-id"),
-		))
-		.clicked()
-	{
-		ui.ctx().copy_text(role.to_string());
-		ui.close();
-	}
 	if state.can_delete_guild_role(guild, role) {
-		ui.separator();
-		let label = crate::i18n::translate("server-roles-list-delete-role");
-		let text = design::menu_text(ui, &label, design::palette(ui).danger);
-		if ui.add(design::menu_btn_rich(ui, text)).clicked() {
+		menu::separator(ui);
+		if Item::key("server-roles-list-delete-role")
+			.icon(icons::Icon::Trash)
+			.danger()
+			.pick(ui)
+		{
 			*picked = Some(RoleMenu::Delete);
-			ui.close();
 		}
 	}
-}
-fn rgb(color: u32) -> Color32 {
-	if color == 0 {
-		Color32::from_rgb(153, 170, 181)
-	} else {
-		Color32::from_rgb((color >> 16) as u8, (color >> 8) as u8, color as u8)
-	}
+	menu::separator(ui);
+	crate::user_menu::copy_id_item(ui, "server-roles-list-copy-role-id", role);
 }
 fn truncated(
 	ui: &egui::Ui,
@@ -1642,7 +1628,7 @@ fn paint_role(ui: &egui::Ui, painter: &egui::Painter, role: &Role, rect: Rect, l
 		painter,
 		icons::Icon::Shield,
 		shield,
-		rgb(role.colors.primary),
+		crate::role_picker::color(role.colors.primary),
 	);
 	icons::paint(
 		painter,
@@ -2044,7 +2030,7 @@ fn color_choice(ui: &mut egui::Ui, id: &str, value: &mut u32, default: bool) {
 		ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
 		if default {
 			let label = crate::i18n::translate("server-roles-display-default-role-color");
-			let grey = rgb(0);
+			let grey = crate::role_picker::color(0);
 			let (rect, response) = swatch(ui, BIG, grey, 8, &label);
 			if *value == 0 {
 				icons::paint(
@@ -2063,7 +2049,7 @@ fn color_choice(ui: &mut egui::Ui, id: &str, value: &mut u32, default: bool) {
 		let shown = if *value == 0 && default {
 			design::palette(ui).raised
 		} else {
-			rgb((*value).max(1))
+			crate::role_picker::color((*value).max(1))
 		};
 		let (rect, response) = swatch(ui, BIG, shown, 8, &label);
 		if *value == 0 && default {
@@ -2090,6 +2076,7 @@ fn color_choice(ui: &mut egui::Ui, id: &str, value: &mut u32, default: bool) {
 		}
 		let response = response.on_hover_text(label);
 		egui::Popup::menu(&response)
+			.frame(menu::frame(ui.ctx()))
 			.id(ui.scope_id().with(("role-color", id)))
 			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 			.show(|ui| {
@@ -2116,13 +2103,19 @@ fn color_choice(ui: &mut egui::Ui, id: &str, value: &mut u32, default: bool) {
 				ui.horizontal(|ui| {
 					for &color in row {
 						let label = format!("#{color:06X}");
-						let (rect, response) = swatch(ui, vec2(DOT, DOT), rgb(color), 6, &label);
+						let (rect, response) = swatch(
+							ui,
+							vec2(DOT, DOT),
+							crate::role_picker::color(color),
+							6,
+							&label,
+						);
 						if *value == color {
 							icons::paint(
 								ui.painter(),
 								icons::Icon::Check,
 								rect.shrink(4.0),
-								ink(rgb(color)),
+								ink(crate::role_picker::color(color)),
 							);
 						}
 						if response.on_hover_text(label).clicked() {

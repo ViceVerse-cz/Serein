@@ -484,7 +484,6 @@ channel-menu-context-edit-category = Изменить категорию
 # Context: context
 channel-menu-context-edit-channel = Изменить канал
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Избранное сохраняется на этом устройстве.
 # Context: context
 channel-menu-context-invite-to-channel = Пригласить в канал
 # Context: context
@@ -600,7 +599,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Разрешает э�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Позволяет участникам добавлять новые реакции эмодзи.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Позволяет участникам изменять разрешения канала.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Позволяет участникам создавать, редактировать и удалять вебхуки.
 # Context: add
@@ -608,7 +606,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = По
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Позволяет участникам удалять чужие сообщения.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Позволяет участникам изменять настройки каналов и удалять каналы.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Позволяет участникам приглашать людей на этот сервер.
 # Context: add
@@ -638,7 +635,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Позволя�
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Позволяет участникам загружать файлы и медиа.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Позволяет участникам просматривать эти каналы.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Разрешает упоминания, которые уведомляют всех или целые роли.
 # Context: add
@@ -730,17 +726,14 @@ channel-permissions-show-private-channel = Приватный канал
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Чтобы изменить эти настройки, нужны права «Управлять каналами» и «Управлять разрешениями».
 # Context: targets
-channel-permissions-targets-add-member = Добавить участника
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Добавить роль или участника
+channel-permissions-targets-add-role-or-member = Добавить роль или участника
 # Context: targets
 channel-permissions-targets-member = Участник
 # Context: targets
-channel-permissions-targets-member-id = ID участника
 # Context: targets
-channel-permissions-targets-role = Роль
 # Context: targets
-channel-permissions-targets-roles-members = РОЛИ/УЧАСТНИКИ
+channel-permissions-targets-roles-members = Роли/участники
 # Context: targets
 channel-access-title = Кто имеет доступ к этому каналу?
 channel-access-category = Кто имеет доступ к этой категории?
@@ -1507,11 +1500,9 @@ group-menu-menu-leave-group = Покинуть группу
 # Context: menu
 group-menu-menu-mute-conversation = Заглушить разговор
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Отключить уведомления, пока вы снова не включите их для этого разговора.
 # Context: menu
 group-menu-menu-pin-dm = Закрепить ЛС
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Закреплённые личные сообщения сохраняются на этом устройстве.
 # Context: menu
 group-menu-menu-unmute-conversation = Включить уведомления разговора
 # Context: menu
@@ -1888,7 +1879,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ выбор · Tab/Enter вс�
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Копировать сообщение
+message-menu-copy = Копировать текст
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -2090,7 +2081,6 @@ polls-duration-hours = Часов: { $hours }
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Добавить в избранное
 # Context: context
 post-menu-context-close-post = Закрыть публикацию
 # Context: context
@@ -2110,7 +2100,6 @@ post-menu-context-edit-tags = Изменить теги
 # Context: context
 post-menu-context-edit-thread = Изменить ветку
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Избранное сохраняется на этом устройстве.
 # Context: context
 post-menu-context-follow-post = Подписаться на публикацию
 # Context: context
@@ -2142,7 +2131,6 @@ post-menu-context-pin-post = Закрепить публикацию
 # Context: context
 post-menu-context-pin-thread = Закрепить ветку
 # Context: context
-post-menu-context-remove-from-favorites = Удалить из избранного
 # Context: context
 post-menu-context-retry = Повторить
 # Context: context
@@ -2286,19 +2274,13 @@ profiles-activity-verb-streaming = Стримит
 # Context: activity_verb
 profiles-activity-verb-watching = Смотрит
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Добавить никнейм друга
 # Context: more_menu
-profiles-more-menu-add-note = Добавить заметку
 # Context: more_menu
-profiles-more-menu-block = Заблокировать
 profiles-view-full-profile = Открыть полный профиль
 profiles-copy-username = Копировать имя пользователя
-profiles-username-unavailable = Откройте профиль, чтобы загрузить имя пользователя
 profiles-ignore = Игнорировать
 profiles-unignore = Перестать игнорировать
-profiles-ignore-hint = Использует функцию «Игнорировать» Discord без блокировки. Пользователь не получит уведомления.
 profiles-report-user-profile = Пожаловаться на профиль
-profiles-report-hint = Открывает форму поддержки Discord в браузере и копирует для неё ID пользователя
 profiles-show-activity = АКТИВНОСТЬ
 profiles-show-connections = ПОДКЛЮЧЕНИЯ
 profiles-show-friends-since = ДРУЗЬЯ С
@@ -2308,21 +2290,16 @@ profiles-show-note-only-you = Видно только вам
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Копировать ID вебхука
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Изменить никнейм друга
 # Context: more_menu
 profiles-more-menu-edit-main-profile = Изменить основной профиль
 # Context: more_menu
 profiles-more-menu-mute = Заглушить
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Отключить уведомления этого личного чата, пока вы не включите их снова.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Нет открытого личного чата с этим пользователем.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Личные никнеймы доступны для подтверждённых друзей.
 # Context: more_menu
 profiles-more-menu-remove-friend = Удалить друга
 # Context: more_menu
-profiles-more-menu-unblock = Разблокировать
 # Context: more_menu
 profiles-more-menu-unmute = Включить уведомления
 # Context: role_chips
@@ -4108,9 +4085,9 @@ timeline-message-actions-copy-message-id = Копировать ID сообще�
 # Context: message_actions
 timeline-message-actions-copy-message-link = Копировать ссылку на сообщение
 # Context: message_actions
-timeline-message-actions-create-thread = Создать ветку…
+timeline-message-actions-create-thread = Создать ветку
 # Context: message_actions
-timeline-message-actions-delete-message = Удалить сообщение…
+timeline-message-actions-delete-message = Удалить сообщение
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Удалить все встраивания
 # Context: message_actions
@@ -4314,19 +4291,14 @@ user-menu-contents-mention = Упомянуть
 # Context: contents
 user-menu-contents-mute-conversation = Заглушить разговор
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Отключить уведомления этого личного чата, пока вы не включите их снова.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Нет открытого личного чата с этим пользователем.
 # Context: contents
 user-menu-contents-pin-dm = Закрепить ЛС
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Закреплённые личные сообщения сохраняются на этом устройстве.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Личные никнеймы доступны для подтверждённых друзей.
 # Context: contents
 user-menu-contents-profile = Профиль
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Убрать этот разговор из списка личных сообщений. Сообщения сохранятся.
 # Context: contents
 user-menu-contents-roles = Роли
 # Context: contents
@@ -4515,13 +4487,11 @@ voice-voice-participant-menu-mute = Заглушить
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Сбросить громкость
 voice-server-mute = Отключить микрофон на сервере
-voice-server-unmute = Включить микрофон на сервере
 voice-move-to = Переместить в
 voice-disconnect-member = Отключить
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Заглушить этого человека только на этом устройстве. На других это не влияет.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Включить звук
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Громкость пользователя
 # Context: voice_participant
@@ -7140,3 +7110,53 @@ screen-private-silent = Без звука
 screen-private-back = Назад
 screen-private-motion = Плавное движение
 screen-private-detail = Чёткий текст
+
+active-threads-none = На этом сервере нет активных веток.
+channel-menu-context-move-to = Переместить в…
+channel-menu-context-no-category = Без категории
+composer-placeholder-thread = Написать в «{ $channel }»
+message-menu-add-reaction = Добавить реакцию
+message-menu-speak = Прочитать сообщение вслух
+post-bar-follow = Подписаться
+post-bar-following = Вы подписаны
+post-bar-react = Отреагировать на публикацию
+role-picker-none = Подходящих ролей нет.
+role-picker-search = Поиск ролей
+server-menu-active-threads = Активные ветки
+server-menu-copy-info = Копировать сведения о сервере
+server-menu-copy-name = Копировать название сервера
+server-menu-edit-server-profile = Изменить профиль сервера
+split-close-chat = Закрыть
+split-more = Другие действия
+split-open-full-view = Открыть в полном виде
+timeline-voice-intro-start = Это начало канала { $channel }.
+timeline-voice-intro-title = Добро пожаловать в { $channel }!
+user-menu-contents-invite-to-server = Пригласить на сервер
+channel-invites-subtitle = Ссылки-приглашения, которые открывают этот канал.
+channel-menu-overview-bitrate = Битрейт
+channel-menu-overview-bitrate-detail = Значение выше 64 кбит/с может вызвать проблемы у людей с медленным подключением.
+channel-menu-overview-hide-after-detail = Новые ветки пропадают из списка каналов после такого времени без активности.
+channel-menu-overview-user-limit = Лимит пользователей
+channel-menu-overview-user-limit-detail = Ограничивает число людей в этом голосовом канале. Участники с разрешением перемещать участников обходят лимит и могут перемещать сюда других.
+channel-menu-overview-user-limit-none = Без ограничений
+channel-menu-overview-video-auto = Автоматически
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Качество видео
+channel-permissions-help = Нужна помощь с разрешениями?
+channel-permissions-manage-channel = Управлять каналом
+channel-permissions-manage-channel-detail = Позволяет участникам менять название, описание и текстовые настройки этого канала. Они также могут удалить канал.
+channel-permissions-manage-permissions-detail = Позволяет участникам менять разрешения этого канала.
+channel-permissions-manage-webhooks-detail = Позволяет участникам создавать, изменять и удалять в этом канале вебхуки, которые могут публиковать сообщения из других приложений и сайтов.
+channel-permissions-not-synced = Разрешения не синхронизированы с категорией: { $category }
+channel-permissions-subtitle = С помощью разрешений можно задать, кто и что может делать в этом канале.
+channel-permissions-subtitle-category = С помощью разрешений можно задать, кто и что может делать в этой категории.
+channel-permissions-sync-now = Синхронизировать
+channel-permissions-synced = Разрешения синхронизированы с категорией: { $category }
+channel-permissions-title = Разрешения канала
+channel-permissions-title-category = Разрешения категории
+channel-permissions-view-channel = Просматривать канал
+channel-permissions-view-channel-detail = По умолчанию позволяет участникам видеть этот канал. Если отключить это для @everyone, канал станет приватным.
+forum-settings-module-1-week = 1 неделя
+forum-settings-module-24-hours = 24 часа
+forum-settings-module-3-days = 3 дня
+composer-placeholder-voice = Написать в { $channel }

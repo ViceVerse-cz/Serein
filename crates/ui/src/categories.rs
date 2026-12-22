@@ -622,6 +622,20 @@ fn kind_label(kind: u8) -> &'static str {
 }
 
 impl MessagingUi {
+	/// Hide Muted Channels belongs to a server, but its worker is addressed by channel.
+	pub(super) fn set_muted_channels_hidden(&mut self, state: &State, guild: Id, hidden: bool) {
+		let channel = state
+			.channels
+			.iter()
+			.find(|channel| channel.guild == Some(guild) && state.can_view(channel.id));
+		if let Some(channel) = channel {
+			self.channel_move = Some((
+				channel.id,
+				client_core::channel_actions::Action::HideMuted(hidden),
+			));
+		}
+		self.channel_cache.invalidate();
+	}
 	/// Draws the conversation or channel sidebar for the current server or Home, with its
 	/// categories, request groups and voice participants, and returns a channel to open.
 	pub(super) fn channel_list(&mut self, ui: &mut egui::Ui, state: &mut State) -> Option<Id> {
@@ -1728,18 +1742,7 @@ impl MessagingUi {
 				self.channel_menu
 					.sidebar_context(&response, state, guild, &mut next);
 				if next != hide_muted {
-					if let Some(channel) = state
-						.channels
-						.iter()
-						.find(|channel| channel.guild == Some(guild) && state.can_view(channel.id))
-						.map(|channel| channel.id)
-					{
-						self.channel_move = Some((
-							channel,
-							client_core::channel_actions::Action::HideMuted(next),
-						));
-					}
-					self.channel_cache.invalidate();
+					self.set_muted_channels_hidden(state, guild, next);
 				}
 			}
 		}

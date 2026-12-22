@@ -471,7 +471,6 @@ channel-menu-context-edit-category = Edytuj kategorię
 # Context: context
 channel-menu-context-edit-channel = Edytuj kanał
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Ulubione są zapisane na tym urządzeniu.
 # Context: context
 channel-menu-context-invite-to-channel = Zaproś do kanału
 # Context: context
@@ -587,7 +586,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Zezwala na emoji z inn
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Umożliwia członkom dodawanie nowych reakcji emoji.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Umożliwia członkom zmianę uprawnień kanału.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Umożliwia członkom tworzenie, edytowanie i usuwanie webhooków.
 # Context: add
@@ -595,7 +593,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Pozw
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Umożliwia członkom usuwanie wiadomości innych osób.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Umożliwia członkom edytowanie ustawień kanału i usuwanie kanałów.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Umożliwia członkom zapraszanie ludzi na ten serwer.
 # Context: add
@@ -625,7 +622,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Umożliwia czł
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Umożliwia członkom przesyłanie plików i multimediów.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Umożliwia członkom wyświetlanie tych kanałów.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Zezwala na wzmianki powiadamiające wszystkich lub wszystkie osoby z daną rolą.
 # Context: add
@@ -717,17 +713,14 @@ channel-permissions-show-private-channel = Kanał prywatny
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Aby zmienić te ustawienia, potrzebujesz uprawnień „Zarządzaj kanałami” i „Zarządzaj uprawnieniami”.
 # Context: targets
-channel-permissions-targets-add-member = Dodaj członka
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Dodaj rolę lub członka
+channel-permissions-targets-add-role-or-member = Dodaj rolę lub członka
 # Context: targets
 channel-permissions-targets-member = Członek
 # Context: targets
-channel-permissions-targets-member-id = Identyfikator członka
 # Context: targets
-channel-permissions-targets-role = Rola
 # Context: targets
-channel-permissions-targets-roles-members = ROLE/CZŁONKOWIE
+channel-permissions-targets-roles-members = Role/członkowie
 # Context: targets
 channel-access-title = Kto ma dostęp do tego kanału?
 channel-access-category = Kto ma dostęp do tej kategorii?
@@ -1424,11 +1417,9 @@ group-menu-menu-leave-group = Opuść grupę
 # Context: menu
 group-menu-menu-mute-conversation = Wycisz rozmowę
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Wycisz powiadomienia, dopóki nie wyłączysz wyciszenia tej rozmowy.
 # Context: menu
 group-menu-menu-pin-dm = Przypnij rozmowę
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Przypięte rozmowy prywatne są zapisywane na tym urządzeniu.
 # Context: menu
 group-menu-menu-unmute-conversation = Wyłącz wyciszenie rozmowy
 # Context: menu
@@ -1799,7 +1790,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ wybierz · Tab/Enter wstaw ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Skopiuj wiadomość
+message-menu-copy = Kopiuj tekst
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -2001,7 +1992,6 @@ polls-duration-hours = Godziny: { $hours }
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Dodaj do ulubionych
 # Context: context
 post-menu-context-close-post = Zamknij post
 # Context: context
@@ -2021,7 +2011,6 @@ post-menu-context-edit-tags = Edytuj tagi
 # Context: context
 post-menu-context-edit-thread = Edytuj wątek
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Ulubione są zapisane na tym urządzeniu.
 # Context: context
 post-menu-context-follow-post = Obserwuj post
 # Context: context
@@ -2053,7 +2042,6 @@ post-menu-context-pin-post = Przypnij post
 # Context: context
 post-menu-context-pin-thread = Przypnij wątek
 # Context: context
-post-menu-context-remove-from-favorites = Usuń z ulubionych
 # Context: context
 post-menu-context-retry = Spróbuj ponownie
 # Context: context
@@ -2196,19 +2184,13 @@ profiles-activity-verb-streaming = Transmisja:
 # Context: activity_verb
 profiles-activity-verb-watching = Oglądanie:
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Dodaj pseudonim znajomego
 # Context: more_menu
-profiles-more-menu-add-note = Dodaj notatkę
 # Context: more_menu
-profiles-more-menu-block = Zablokuj
 profiles-view-full-profile = Wyświetl pełny profil
 profiles-copy-username = Kopiuj nazwę użytkownika
-profiles-username-unavailable = Otwórz profil, aby wczytać nazwę użytkownika
 profiles-ignore = Ignoruj
 profiles-unignore = Przestań ignorować
-profiles-ignore-hint = Włącza ignorowanie na Discordzie bez blokowania. Użytkownik nie otrzyma powiadomienia.
 profiles-report-user-profile = Zgłoś profil użytkownika
-profiles-report-hint = Otwiera formularz pomocy Discorda w przeglądarce i kopiuje ID użytkownika
 profiles-show-activity = AKTYWNOŚĆ
 profiles-show-connections = POWIĄZANE KONTA
 profiles-show-friends-since = ZNAJOMI OD
@@ -2218,20 +2200,15 @@ profiles-show-note-only-you = Widoczna tylko dla Ciebie
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Skopiuj identyfikator webhooka
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Edytuj pseudonim znajomego
 profiles-more-menu-edit-main-profile = Edytuj profil główny
 # Context: more_menu
 profiles-more-menu-mute = Wycisz
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Wycisz powiadomienia z tej rozmowy prywatnej do czasu wyłączenia wyciszenia.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Nie masz otwartej rozmowy prywatnej z tym użytkownikiem.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Prywatne pseudonimy są dostępne dla osób z listy znajomych.
 # Context: more_menu
 profiles-more-menu-remove-friend = Usuń znajomego
 # Context: more_menu
-profiles-more-menu-unblock = Odblokuj
 # Context: more_menu
 profiles-more-menu-unmute = Wyłącz wyciszenie
 # Context: role_chips
@@ -3970,9 +3947,9 @@ timeline-message-actions-copy-message-id = Skopiuj identyfikator wiadomości
 # Context: message_actions
 timeline-message-actions-copy-message-link = Skopiuj link do wiadomości
 # Context: message_actions
-timeline-message-actions-create-thread = Utwórz wątek…
+timeline-message-actions-create-thread = Utwórz wątek
 # Context: message_actions
-timeline-message-actions-delete-message = Usuń wiadomość…
+timeline-message-actions-delete-message = Usuń wiadomość
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Usuń wszystkie osadzone treści
 # Context: message_actions
@@ -4175,19 +4152,14 @@ user-menu-contents-mention = Dodaj wzmiankę
 # Context: contents
 user-menu-contents-mute-conversation = Wycisz rozmowę
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Wycisz powiadomienia z tej rozmowy prywatnej do czasu wyłączenia wyciszenia.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Nie masz otwartej rozmowy prywatnej z tym użytkownikiem.
 # Context: contents
 user-menu-contents-pin-dm = Przypnij rozmowę
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Przypięte rozmowy prywatne są zapisywane na tym urządzeniu.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Prywatne pseudonimy są dostępne dla osób z listy znajomych.
 # Context: contents
 user-menu-contents-profile = Profil
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Usuń tę rozmowę z listy wiadomości prywatnych. Wiadomości zostaną zachowane.
 # Context: contents
 user-menu-contents-roles = Role
 # Context: contents
@@ -4369,7 +4341,6 @@ voice-voice-participant-menu-reset-volume = Zresetuj głośność
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Wycisz tę osobę tylko na tym urządzeniu. Pozostali uczestnicy zachowają własne ustawienia odsłuchu.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Wyłącz wyciszenie
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Głośność użytkownika
 # Context: voice_participant
@@ -5256,7 +5227,6 @@ voice-connection-average-ping = Średni ping: { $value }
 voice-connection-last-ping = Ostatni ping: { $value }
 voice-connection-ping-description = Czas przesłania sygnału do serwera sygnalizacji głosowej i z powrotem.
 voice-server-mute = Wycisz na serwerze
-voice-server-unmute = Wyłącz wyciszenie na serwerze
 voice-move-to = Przenieś do kanału
 voice-disconnect-member = Rozłącz
 server-notifications-title = Ustawienia powiadomień
@@ -7124,3 +7094,53 @@ screen-private-silent = Bez dźwięku
 screen-private-back = Wstecz
 screen-private-motion = Płynny ruch
 screen-private-detail = Wyraźny tekst
+
+active-threads-none = Na tym serwerze nie ma aktywnych wątków.
+channel-menu-context-move-to = Przenieś do…
+channel-menu-context-no-category = Bez kategorii
+composer-placeholder-thread = Wyślij wiadomość w „{ $channel }”
+message-menu-add-reaction = Dodaj reakcję
+message-menu-speak = Przeczytaj wiadomość na głos
+post-bar-follow = Obserwuj
+post-bar-following = Obserwujesz
+post-bar-react = Zareaguj na post
+role-picker-none = Żadna rola nie pasuje.
+role-picker-search = Szukaj ról
+server-menu-active-threads = Aktywne wątki
+server-menu-copy-info = Kopiuj informacje o serwerze
+server-menu-copy-name = Kopiuj nazwę serwera
+server-menu-edit-server-profile = Edytuj profil na serwerze
+split-close-chat = Zamknij
+split-more = Więcej opcji
+split-open-full-view = Otwórz w pełnym widoku
+timeline-voice-intro-start = To początek kanału { $channel }.
+timeline-voice-intro-title = Witaj na kanale { $channel }!
+user-menu-contents-invite-to-server = Zaproś na serwer
+channel-invites-subtitle = Linki z zaproszeniami, które otwierają ten kanał.
+channel-menu-overview-bitrate = Przepływność
+channel-menu-overview-bitrate-detail = Wartość powyżej 64 kb/s może sprawiać kłopoty osobom z wolnym łączem.
+channel-menu-overview-hide-after-detail = Nowe wątki znikają z listy kanałów po takim czasie bez aktywności.
+channel-menu-overview-user-limit = Limit użytkowników
+channel-menu-overview-user-limit-detail = Ogranicza liczbę osób, które mogą dołączyć do tego kanału głosowego. Członkowie z uprawnieniem do przenoszenia członków omijają limit i mogą przenosić na kanał inne osoby.
+channel-menu-overview-user-limit-none = Bez limitu
+channel-menu-overview-video-auto = Automatyczna
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Jakość wideo
+channel-permissions-help = Potrzebujesz pomocy z uprawnieniami?
+channel-permissions-manage-channel = Zarządzaj kanałem
+channel-permissions-manage-channel-detail = Pozwala członkom zmieniać nazwę, opis i ustawienia tekstowe tego kanału. Mogą też usunąć kanał.
+channel-permissions-manage-permissions-detail = Pozwala członkom zmieniać uprawnienia tego kanału.
+channel-permissions-manage-webhooks-detail = Pozwala członkom tworzyć, edytować i usuwać na tym kanale webhooki, które mogą publikować wiadomości z innych aplikacji lub stron.
+channel-permissions-not-synced = Uprawnienia niezsynchronizowane z kategorią: { $category }
+channel-permissions-subtitle = Za pomocą uprawnień określ, kto i co może robić na tym kanale.
+channel-permissions-subtitle-category = Za pomocą uprawnień określ, kto i co może robić w tej kategorii.
+channel-permissions-sync-now = Synchronizuj teraz
+channel-permissions-synced = Uprawnienia zsynchronizowane z kategorią: { $category }
+channel-permissions-title = Uprawnienia kanału
+channel-permissions-title-category = Uprawnienia kategorii
+channel-permissions-view-channel = Wyświetl kanał
+channel-permissions-view-channel-detail = Domyślnie pozwala członkom widzieć ten kanał. Wyłączenie tego dla @everyone sprawi, że kanał będzie prywatny.
+forum-settings-module-1-week = 1 tydzień
+forum-settings-module-24-hours = 24 godziny
+forum-settings-module-3-days = 3 dni
+composer-placeholder-voice = Wiadomość na { $channel }

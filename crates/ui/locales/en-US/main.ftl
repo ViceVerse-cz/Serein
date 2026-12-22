@@ -490,7 +490,6 @@ channel-menu-context-edit-category = Edit Category
 # Context: context
 channel-menu-context-edit-channel = Edit Channel
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Favorites are saved on this device.
 # Context: context
 channel-menu-context-invite-to-channel = Invite to Channel
 # Context: context
@@ -606,7 +605,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Allows emoji from othe
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Allows members to add new emoji reactions.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Allows members to change channel permissions.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Allows members to create, edit, and delete webhooks.
 # Context: add
@@ -614,7 +612,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Allo
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Allows members to delete others' messages.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Allows members to edit channel settings and delete channels.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Allows members to invite people to this server.
 # Context: add
@@ -644,7 +641,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Allows members 
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Allows members to upload files and media.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Allows members to view these channels.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Allows mentions that notify everyone or entire roles.
 # Context: add
@@ -736,17 +732,14 @@ channel-permissions-show-private-channel = Private Channel
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = You need Manage Channels and Manage Permissions to change these settings.
 # Context: targets
-channel-permissions-targets-add-member = Add Member
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Add role or member
+channel-permissions-targets-add-role-or-member = Add role or member
 # Context: targets
 channel-permissions-targets-member = Member
 # Context: targets
-channel-permissions-targets-member-id = Member ID
 # Context: targets
-channel-permissions-targets-role = Role
 # Context: targets
-channel-permissions-targets-roles-members = ROLES/MEMBERS
+channel-permissions-targets-roles-members = Roles/Members
 # Context: targets
 channel-access-title = Who can access this channel?
 channel-access-category = Who can access this category?
@@ -1531,11 +1524,9 @@ group-menu-menu-leave-group = Leave Group
 # Context: menu
 group-menu-menu-mute-conversation = Mute Conversation
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Mute notifications until you unmute this conversation.
 # Context: menu
 group-menu-menu-pin-dm = Pin DM
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Pinned direct messages are saved on this device.
 # Context: menu
 group-menu-menu-unmute-conversation = Unmute Conversation
 # Context: menu
@@ -1914,7 +1905,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ choose · Tab/Enter insert ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Copy message
+message-menu-copy = Copy Text
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -2116,7 +2107,6 @@ polls-duration-hours = { $hours } hours
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Add To Favorites
 # Context: context
 post-menu-context-close-post = Close Post
 # Context: context
@@ -2136,7 +2126,6 @@ post-menu-context-edit-tags = Edit Tags
 # Context: context
 post-menu-context-edit-thread = Edit Thread
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Favorites are saved on this device.
 # Context: context
 post-menu-context-follow-post = Follow Post
 # Context: context
@@ -2168,7 +2157,6 @@ post-menu-context-pin-post = Pin Post
 # Context: context
 post-menu-context-pin-thread = Pin Thread
 # Context: context
-post-menu-context-remove-from-favorites = Remove From Favorites
 # Context: context
 post-menu-context-retry = Retry
 # Context: context
@@ -2312,19 +2300,13 @@ profiles-activity-verb-streaming = Streaming
 # Context: activity_verb
 profiles-activity-verb-watching = Watching
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Add Friend Nickname
 # Context: more_menu
-profiles-more-menu-add-note = Add Note
 # Context: more_menu
-profiles-more-menu-block = Block
 profiles-view-full-profile = View Full Profile
 profiles-copy-username = Copy Username
-profiles-username-unavailable = Open this profile to load the username
 profiles-ignore = Ignore
 profiles-unignore = Unignore
-profiles-ignore-hint = Uses Discord's Ignore setting without blocking. They are not notified.
 profiles-report-user-profile = Report User Profile
-profiles-report-hint = Opens Discord's support form in your browser and copies the user ID for it
 profiles-show-activity = ACTIVITY
 profiles-show-connections = CONNECTIONS
 profiles-show-friends-since = FRIENDS SINCE
@@ -2334,21 +2316,16 @@ profiles-show-note-only-you = Only visible to you
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Copy webhook ID
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Edit Friend Nickname
 # Context: more_menu
 profiles-more-menu-edit-main-profile = Edit main profile
 # Context: more_menu
 profiles-more-menu-mute = Mute
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Mute this direct message's notifications until you unmute it.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = No open direct message with this user.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Private nicknames are available for confirmed friends.
 # Context: more_menu
 profiles-more-menu-remove-friend = Remove Friend
 # Context: more_menu
-profiles-more-menu-unblock = Unblock
 # Context: more_menu
 profiles-more-menu-unmute = Unmute
 # Context: role_chips
@@ -3295,7 +3272,7 @@ server-menu-header-reconnect-to-manage-this-server = Reconnect to manage this se
 # Context: header
 server-menu-header-server-menu = Server menu
 # Context: leave_item
-server-menu-leave-item-leave-server = Leave server
+server-menu-leave-item-leave-server = Leave Server
 server-menu-copy-id-item-copy-server-id = Copy Server ID
 # Context: read_item
 server-menu-read-item-mark-as-read = Mark As Read
@@ -4139,11 +4116,11 @@ timeline-message-actions-copy-message-id = Copy Message ID
 # Context: message_actions
 timeline-message-actions-copy-message-link = Copy Message Link
 # Context: message_actions
-timeline-message-actions-create-thread = Create Thread…
+timeline-message-actions-create-thread = Create Thread
 # Context: message_actions
-timeline-message-actions-delete-message = Delete message…
+timeline-message-actions-delete-message = Delete Message
 # Context: message_actions
-timeline-message-actions-remove-all-embeds = Remove all embeds
+timeline-message-actions-remove-all-embeds = Remove All Embeds
 # Context: message_actions
 timeline-message-actions-remove-embeds-title = Are you sure?
 # Context: message_actions
@@ -4153,7 +4130,7 @@ timeline-message-actions-remove-embeds-shift-note = Hold Shift when clearing emb
 # Context: message_actions
 timeline-message-actions-remove-embeds-unavailable = Removing embeds is unavailable.
 # Context: message_actions
-timeline-message-actions-edit-message = Edit message
+timeline-message-actions-edit-message = Edit Message
 # Context: message_actions
 timeline-message-actions-extensions = Extensions
 # Context: menu
@@ -4163,18 +4140,18 @@ extensions-ui-menu-group-conversation = Conversation
 # Context: message_actions
 timeline-message-actions-forward = Forward
 # Context: message_actions
-timeline-message-actions-mark-read-through-here = Mark read through here
+timeline-message-actions-mark-read-through-here = Mark Read Through Here
 # Context: message_actions
 timeline-message-actions-mark-unread = Mark Unread
 # Context: message_actions
-timeline-message-actions-pin-message = Pin message
+timeline-message-actions-pin-message = Pin Message
 # Context: message_actions
 timeline-message-actions-reply = Reply
 timeline-message-actions-translate = Translate (opens browser)
 # Context: message_actions
-timeline-message-actions-unpin-message = Unpin message
+timeline-message-actions-unpin-message = Unpin Message
 # Context: message_actions
-timeline-message-actions-view-reactions = View reactions
+timeline-message-actions-view-reactions = View Reactions
 # Context: present_control
 timeline-present-control-jump-to-present = Jump to present
 # Context: present_control
@@ -4343,19 +4320,14 @@ user-menu-contents-mention = Mention
 # Context: contents
 user-menu-contents-mute-conversation = Mute Conversation
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Mute this direct message's notifications until you unmute it.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = No open direct message with this user.
 # Context: contents
 user-menu-contents-pin-dm = Pin DM
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Pinned direct messages are saved on this device.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Private nicknames are available for confirmed friends.
 # Context: contents
 user-menu-contents-profile = Profile
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Remove this conversation from your DM list. Messages are kept.
 # Context: contents
 user-menu-contents-roles = Roles
 # Context: contents
@@ -4544,13 +4516,11 @@ voice-voice-participant-menu-mute = Mute
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Reset volume
 voice-server-mute = Server mute
-voice-server-unmute = Server unmute
 voice-move-to = Move to
 voice-disconnect-member = Disconnect
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Silence this person on this device only. Nobody else is affected.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Unmute
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = User volume
 # Context: voice_participant
@@ -7145,3 +7115,73 @@ screen-private-silent = No shared audio
 screen-private-back = Back
 screen-private-motion = Smooth motion
 screen-private-detail = Clear text
+
+active-threads-none = There are no active threads in this server.
+
+channel-menu-context-move-to = Move To…
+
+channel-menu-context-no-category = No Category
+
+composer-placeholder-thread = Send a message in "{ $channel }"
+
+message-menu-add-reaction = Add Reaction
+
+message-menu-speak = Speak Message
+
+post-bar-follow = Follow
+
+post-bar-following = Following
+
+post-bar-react = React to Post
+
+role-picker-none = No roles match.
+
+role-picker-search = Search roles
+
+server-menu-active-threads = Active Threads
+
+server-menu-copy-info = Copy Server Info
+
+server-menu-copy-name = Copy Server Name
+
+server-menu-edit-server-profile = Edit Per-Server Profile
+
+split-close-chat = Close
+
+split-more = More options
+
+split-open-full-view = Open in Full View
+
+timeline-voice-intro-start = This is the start of the { $channel } channel.
+
+timeline-voice-intro-title = Welcome to { $channel }!
+
+user-menu-contents-invite-to-server = Invite to Server
+channel-invites-subtitle = Invite links that open this channel.
+channel-menu-overview-bitrate = Bitrate
+channel-menu-overview-bitrate-detail = Going above 64 kbps may cause trouble for people on slow connections.
+channel-menu-overview-hide-after-detail = New threads stop showing in the channel list after this long without activity.
+channel-menu-overview-user-limit = User limit
+channel-menu-overview-user-limit-detail = Limits how many people can join this voice channel. Members with the Move Members permission ignore the limit and can move others in.
+channel-menu-overview-user-limit-none = No limit
+channel-menu-overview-video-auto = Auto
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Video quality
+channel-permissions-help = Need help with permissions?
+channel-permissions-manage-channel = Manage Channel
+channel-permissions-manage-channel-detail = Allows members to change this channel’s name, description, and text settings. They can also delete the channel.
+channel-permissions-manage-permissions-detail = Allows members to change this channel’s permissions.
+channel-permissions-manage-webhooks-detail = Allows members to create, edit, or delete webhooks in this channel, which can post messages from other apps or sites.
+channel-permissions-not-synced = Permissions not synced with category: { $category }
+channel-permissions-subtitle = Use permissions to customize who can do what in this channel.
+channel-permissions-subtitle-category = Use permissions to customize who can do what in this category.
+channel-permissions-sync-now = Sync Now
+channel-permissions-synced = Permissions synced with category: { $category }
+channel-permissions-title = Channel Permissions
+channel-permissions-title-category = Category Permissions
+channel-permissions-view-channel = View Channel
+channel-permissions-view-channel-detail = Allows members to view this channel by default. Disabling this for @everyone will make this channel private.
+forum-settings-module-1-week = 1 week
+forum-settings-module-24-hours = 24 hours
+forum-settings-module-3-days = 3 days
+composer-placeholder-voice = Message { $channel }

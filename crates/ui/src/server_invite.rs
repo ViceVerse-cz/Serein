@@ -22,6 +22,10 @@ impl InviteDialog {
 			..Self::default()
 		};
 	}
+	/// Starts with the friend list filtered to `name`.
+	pub fn find(&mut self, name: &str) {
+		self.search = name.chars().take(100).collect();
+	}
 	pub fn show(
 		&mut self,
 		ctx: &egui::Context,

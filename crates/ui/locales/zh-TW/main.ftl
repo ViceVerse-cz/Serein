@@ -484,7 +484,6 @@ channel-menu-context-edit-category = 編輯分類
 # Context: context
 channel-menu-context-edit-channel = 編輯頻道
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = 最愛會儲存在這台裝置上。
 # Context: context
 channel-menu-context-invite-to-channel = 邀請進入頻道
 # Context: context
@@ -600,7 +599,6 @@ channel-permissions-add-allows-emoji-from-other-servers = 可使用其他伺服�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = 成員可以新增表情反應。
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = 成員可以變更頻道權限。
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = 成員可以建立、編輯及刪除 Webhook。
 # Context: add
@@ -608,7 +606,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = 成�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = 成員可以刪除他人的訊息。
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = 成員可以編輯頻道設定並刪除頻道。
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = 成員可以邀請他人加入此伺服器。
 # Context: add
@@ -638,7 +635,6 @@ channel-permissions-add-allows-members-to-start-public-threads = 成員可以建
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = 成員可以上傳檔案與媒體。
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = 成員可以檢視這些頻道。
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = 可以提及所有人或整個身分組。
 # Context: add
@@ -730,17 +726,14 @@ channel-permissions-show-private-channel = 私人頻道
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = 你要有「管理頻道」與「管理權限」才能變更這些設定。
 # Context: targets
-channel-permissions-targets-add-member = 新增成員
 # Context: targets
-channel-permissions-targets-add-role-or-member = + 新增身分組或成員
+channel-permissions-targets-add-role-or-member = 新增身分組或成員
 # Context: targets
 channel-permissions-targets-member = 成員
 # Context: targets
-channel-permissions-targets-member-id = 成員 ID
 # Context: targets
-channel-permissions-targets-role = 身分組
 # Context: targets
-channel-permissions-targets-roles-members = 身分組 / 成員
+channel-permissions-targets-roles-members = 身分組/成員
 # Context: targets
 channel-access-title = 誰可以存取此頻道？
 channel-access-category = 誰可以存取此類別？
@@ -1489,11 +1482,9 @@ group-menu-menu-leave-group = 退出群組
 # Context: menu
 group-menu-menu-mute-conversation = 靜音對話
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = 靜音通知，直到你取消靜音這個對話。
 # Context: menu
 group-menu-menu-pin-dm = 釘選私訊
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = 釘選的私訊會保存在這台裝置上。
 # Context: menu
 group-menu-menu-unmute-conversation = 取消靜音對話
 # Context: menu
@@ -1870,7 +1861,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ 選擇 · Tab/Enter 插入 ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = 複製訊息
+message-menu-copy = 複製文字
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -2072,7 +2063,6 @@ polls-duration-hours = { $hours } 小時
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = 加入最愛
 # Context: context
 post-menu-context-close-post = 關閉貼文
 # Context: context
@@ -2092,7 +2082,6 @@ post-menu-context-edit-tags = 編輯標籤
 # Context: context
 post-menu-context-edit-thread = 編輯討論串
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = 最愛會儲存在這台裝置上。
 # Context: context
 post-menu-context-follow-post = 追蹤貼文
 # Context: context
@@ -2124,7 +2113,6 @@ post-menu-context-pin-post = 釘選貼文
 # Context: context
 post-menu-context-pin-thread = 釘選討論串
 # Context: context
-post-menu-context-remove-from-favorites = 移出最愛
 # Context: context
 post-menu-context-retry = 重試
 # Context: context
@@ -2267,26 +2255,17 @@ profiles-activity-verb-streaming = 正在直播
 # Context: activity_verb
 profiles-activity-verb-watching = 正在看
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = 新增朋友暱稱
 # Context: more_menu
-profiles-more-menu-add-note = 新增筆記
 # Context: more_menu
-profiles-more-menu-block = 封鎖
 profiles-view-full-profile = 檢視完整個人檔案
 
 profiles-copy-username = 複製使用者名稱
-
-profiles-username-unavailable = 開啟此個人檔案以載入使用者名稱
 
 profiles-ignore = 忽略
 
 profiles-unignore = 取消忽略
 
-profiles-ignore-hint = 使用 Discord 的「忽略」設定而非封鎖。對方不會收到通知。
-
 profiles-report-user-profile = 檢舉個人檔案
-
-profiles-report-hint = 在瀏覽器開啟 Discord 的支援表單，並複製對方的使用者 ID
 
 profiles-show-activity = 活動
 
@@ -2303,20 +2282,15 @@ profiles-show-note-only-you = 僅你自己可見
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = 複製 Webhook ID
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = 編輯朋友暱稱
 profiles-more-menu-edit-main-profile = 編輯主要個人檔案
 # Context: more_menu
 profiles-more-menu-mute = 靜音
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 靜音這個私訊的通知，直到你取消靜音。
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = 目前沒有與這個使用者的私訊。
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 朋友暱稱僅開放給已確認的朋友。
 # Context: more_menu
 profiles-more-menu-remove-friend = 移除朋友
 # Context: more_menu
-profiles-more-menu-unblock = 解除封鎖
 # Context: more_menu
 profiles-more-menu-unmute = 取消靜音
 # Context: role_chips
@@ -4102,9 +4076,9 @@ timeline-message-actions-copy-message-id = 複製訊息 ID
 timeline-message-actions-copy-message-link = 複製訊息連結
 
 # Context: message_actions
-timeline-message-actions-create-thread = 建立討論串…
+timeline-message-actions-create-thread = 建立討論串
 # Context: message_actions
-timeline-message-actions-delete-message = 刪除訊息…
+timeline-message-actions-delete-message = 刪除訊息
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = 移除所有嵌入內容
 # Context: message_actions
@@ -4305,19 +4279,14 @@ user-menu-contents-mention = 提及
 # Context: contents
 user-menu-contents-mute-conversation = 靜音對話
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = 靜音這個私訊的通知，直到你解除靜音。
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = 你與這位使用者沒有開啟中的私訊。
 # Context: contents
 user-menu-contents-pin-dm = 釘選私訊
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = 釘選的私訊會儲存在這台裝置。
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 私人暱稱僅限已互相確認的朋友。
 # Context: contents
 user-menu-contents-profile = 個人檔案
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = 從私訊清單移除這個對話，訊息會保留。
 # Context: contents
 user-menu-contents-roles = 身分組
 # Context: contents
@@ -4505,13 +4474,11 @@ voice-voice-participant-menu-mute = 靜音
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = 重設音量
 voice-server-mute = 伺服器靜音
-voice-server-unmute = 取消伺服器靜音
 voice-move-to = 移動到
 voice-disconnect-member = 中斷連線
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = 只在你這台裝置上讓這個人安靜，不影響其他人。
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = 取消靜音
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = 使用者音量
 # Context: voice_participant
@@ -6990,3 +6957,53 @@ screen-private-silent = 不分享音訊
 screen-private-back = 返回
 screen-private-motion = 動作流暢
 screen-private-detail = 文字清晰
+
+active-threads-none = 此伺服器沒有活躍的討論串。
+channel-menu-context-move-to = 移動到…
+channel-menu-context-no-category = 無分類
+composer-placeholder-thread = 在「{ $channel }」中傳送訊息
+message-menu-add-reaction = 新增反應
+message-menu-speak = 朗讀訊息
+post-bar-follow = 追蹤
+post-bar-following = 追蹤中
+post-bar-react = 對貼文做出反應
+role-picker-none = 沒有符合的身分組。
+role-picker-search = 搜尋身分組
+server-menu-active-threads = 活躍的討論串
+server-menu-copy-info = 複製伺服器資訊
+server-menu-copy-name = 複製伺服器名稱
+server-menu-edit-server-profile = 編輯伺服器個人檔案
+split-close-chat = 關閉
+split-more = 更多選項
+split-open-full-view = 以完整檢視開啟
+timeline-voice-intro-start = 這裡是 { $channel } 頻道的起點。
+timeline-voice-intro-title = 歡迎來到 { $channel }！
+user-menu-contents-invite-to-server = 邀請至伺服器
+channel-invites-subtitle = 會開啟此頻道的邀請連結。
+channel-menu-overview-bitrate = 位元率
+channel-menu-overview-bitrate-detail = 超過 64 kbps 可能會讓連線較慢的人遇到問題。
+channel-menu-overview-hide-after-detail = 新討論串在這段時間沒有活動後，將不再顯示於頻道清單。
+channel-menu-overview-user-limit = 使用者人數限制
+channel-menu-overview-user-limit-detail = 限制可以加入此語音頻道的人數。擁有「移動成員」權限的成員不受限制，也可以將其他人移入。
+channel-menu-overview-user-limit-none = 無限制
+channel-menu-overview-video-auto = 自動
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = 視訊畫質
+channel-permissions-help = 需要權限方面的協助嗎？
+channel-permissions-manage-channel = 管理頻道
+channel-permissions-manage-channel-detail = 允許成員變更此頻道的名稱、描述與文字設定，也可以刪除此頻道。
+channel-permissions-manage-permissions-detail = 允許成員變更此頻道的權限。
+channel-permissions-manage-webhooks-detail = 允許成員在此頻道中建立、編輯或刪除 Webhook，Webhook 可以發布來自其他應用程式或網站的訊息。
+channel-permissions-not-synced = 權限未與分類同步：{ $category }
+channel-permissions-subtitle = 使用權限來設定誰可以在此頻道中做什麼。
+channel-permissions-subtitle-category = 使用權限來設定誰可以在此分類中做什麼。
+channel-permissions-sync-now = 立即同步
+channel-permissions-synced = 權限已與分類同步：{ $category }
+channel-permissions-title = 頻道權限
+channel-permissions-title-category = 分類權限
+channel-permissions-view-channel = 檢視頻道
+channel-permissions-view-channel-detail = 預設允許成員檢視此頻道。對 @everyone 停用後，此頻道會變成私人頻道。
+forum-settings-module-1-week = 1 週
+forum-settings-module-24-hours = 24 小時
+forum-settings-module-3-days = 3 天
+composer-placeholder-voice = 傳訊息給 { $channel }

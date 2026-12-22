@@ -210,21 +210,18 @@ impl Cards {
 							.as_ref()
 							.is_some_and(|u| u.id == message.author.id)
 					{
-						ui.menu_button(icons::atom(Icon::More, 16.0, colors.muted), |ui| {
-							ui.label(translate("polls-card-end-confirm"));
-							if ui
-								.add_enabled(
-									enabled,
-									egui::Button::new(translate("polls-card-end-now")),
-								)
-								.clicked()
+						let more =
+							icons::button(ui, Icon::More, 24.0, &translate("polls-card-end-poll"));
+						crate::menu::dropdown_end(&more, |ui| {
+							crate::menu::note(ui, translate("polls-card-end-confirm"));
+							if crate::menu::Item::key("polls-card-end-now")
+								.danger()
+								.enabled(enabled)
+								.pick(ui)
 							{
 								action = Some(Action::End);
-								ui.close();
 							}
-						})
-						.response
-						.on_hover_text(translate("polls-card-end-poll"));
+						});
 					}
 				});
 				if let Some(error) = state.polls.error {

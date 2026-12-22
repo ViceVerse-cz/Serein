@@ -490,7 +490,6 @@ channel-menu-context-edit-category = 카테고리 편집
 # Context: context
 channel-menu-context-edit-channel = 채널 편집
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = 즐겨찾기는 이 기기에 저장됩니다.
 # Context: context
 channel-menu-context-invite-to-channel = 채널에 초대
 # Context: context
@@ -606,7 +605,6 @@ channel-permissions-add-allows-emoji-from-other-servers = 다른 서버의 이�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = 멤버가 새 이모지 반응을 추가할 수 있습니다.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = 멤버가 채널 권한을 변경할 수 있습니다.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = 멤버가 웹후크를 만들고 편집하고 삭제할 수 있습니다.
 # Context: add
@@ -614,7 +612,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = 멤�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = 멤버가 다른 멤버의 메시지를 삭제할 수 있습니다.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = 멤버가 채널 설정을 편집하고 채널을 삭제할 수 있습니다.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = 멤버가 이 서버에 사람들을 초대할 수 있습니다.
 # Context: add
@@ -644,7 +641,6 @@ channel-permissions-add-allows-members-to-start-public-threads = 멤버가 공�
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = 멤버가 파일과 미디어를 업로드할 수 있습니다.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = 멤버가 이 채널을 볼 수 있습니다.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = 모든 멤버나 특정 역할 전체에 알리는 멘션을 사용할 수 있습니다.
 # Context: add
@@ -736,15 +732,12 @@ channel-permissions-show-private-channel = 비공개 채널
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = 이 설정을 변경하려면 채널 관리하기 및 권한 관리하기 권한이 필요합니다.
 # Context: targets
-channel-permissions-targets-add-member = 멤버 추가
 # Context: targets
-channel-permissions-targets-add-role-or-member = + 역할 또는 멤버 추가
+channel-permissions-targets-add-role-or-member = 역할 또는 멤버 추가
 # Context: targets
 channel-permissions-targets-member = 멤버
 # Context: targets
-channel-permissions-targets-member-id = 멤버 ID
 # Context: targets
-channel-permissions-targets-role = 역할
 # Context: targets
 channel-permissions-targets-roles-members = 역할/멤버
 # Context: targets
@@ -1453,11 +1446,9 @@ group-menu-menu-leave-group = 그룹 나가기
 # Context: menu
 group-menu-menu-mute-conversation = 대화 알림 끄기
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = 이 대화의 알림을 다시 켤 때까지 알리지 않습니다.
 # Context: menu
 group-menu-menu-pin-dm = DM 고정
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = 고정된 다이렉트 메시지는 이 기기에 저장됩니다.
 # Context: menu
 group-menu-menu-unmute-conversation = 대화 알림 켜기
 # Context: menu
@@ -1836,7 +1827,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ 선택 · Tab/Enter 삽입 ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = 메시지 복사
+message-menu-copy = 텍스트 복사하기
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -2038,7 +2029,6 @@ polls-duration-hours = { $hours }시간
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = 즐겨찾기에 추가
 # Context: context
 post-menu-context-close-post = 게시물 닫기
 # Context: context
@@ -2058,7 +2048,6 @@ post-menu-context-edit-tags = 태그 편집
 # Context: context
 post-menu-context-edit-thread = 스레드 편집
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = 즐겨찾기는 이 기기에 저장됩니다.
 # Context: context
 post-menu-context-follow-post = 게시물 팔로우
 # Context: context
@@ -2090,7 +2079,6 @@ post-menu-context-pin-post = 게시물 고정
 # Context: context
 post-menu-context-pin-thread = 스레드 고정
 # Context: context
-post-menu-context-remove-from-favorites = 즐겨찾기에서 제거
 # Context: context
 post-menu-context-retry = 다시 시도
 # Context: context
@@ -2234,19 +2222,13 @@ profiles-activity-verb-streaming = 방송 중
 # Context: activity_verb
 profiles-activity-verb-watching = 보는 중
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = 친구 별명 추가
 # Context: more_menu
-profiles-more-menu-add-note = 메모 추가
 # Context: more_menu
-profiles-more-menu-block = 차단
 profiles-view-full-profile = 전체 프로필 보기
 profiles-copy-username = 사용자명 복사
-profiles-username-unavailable = 사용자명을 불러오려면 프로필을 여세요
 profiles-ignore = 무시
 profiles-unignore = 무시 해제
-profiles-ignore-hint = 차단하지 않고 Discord의 무시 설정을 사용합니다. 상대방에게 알리지 않습니다.
 profiles-report-user-profile = 사용자 프로필 신고
-profiles-report-hint = 브라우저에서 Discord 지원 양식을 열고 사용자 ID를 복사합니다
 profiles-show-activity = 활동
 profiles-show-connections = 연결된 계정
 profiles-show-friends-since = 친구가 된 날짜
@@ -2256,21 +2238,16 @@ profiles-show-note-only-you = 나에게만 표시
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = 웹후크 ID 복사
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = 친구 별명 편집
 # Context: more_menu
 profiles-more-menu-edit-main-profile = 기본 프로필 편집
 # Context: more_menu
 profiles-more-menu-mute = 알림 끄기
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 다시 켤 때까지 이 다이렉트 메시지의 알림을 끕니다.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = 이 사용자와 열린 다이렉트 메시지가 없습니다.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 확인된 친구에게만 개인 별명을 지정할 수 있습니다.
 # Context: more_menu
 profiles-more-menu-remove-friend = 친구 삭제
 # Context: more_menu
-profiles-more-menu-unblock = 차단 해제
 # Context: more_menu
 profiles-more-menu-unmute = 알림 켜기
 # Context: role_chips
@@ -4030,9 +4007,9 @@ timeline-message-actions-copy-message-id = 메시지 ID 복사
 # Context: message_actions
 timeline-message-actions-copy-message-link = 메시지 링크 복사
 # Context: message_actions
-timeline-message-actions-create-thread = 스레드 만들기…
+timeline-message-actions-create-thread = 스레드 만들기
 # Context: message_actions
-timeline-message-actions-delete-message = 메시지 삭제…
+timeline-message-actions-delete-message = 메시지 삭제
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = 모든 임베드 제거
 # Context: message_actions
@@ -4230,19 +4207,14 @@ user-menu-contents-mention = 멘션
 # Context: contents
 user-menu-contents-mute-conversation = 대화 알림 끄기
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = 다시 켤 때까지 이 다이렉트 메시지의 알림을 끕니다.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = 이 사용자와 열린 다이렉트 메시지가 없습니다.
 # Context: contents
 user-menu-contents-pin-dm = DM 고정
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = 고정된 다이렉트 메시지는 이 기기에 저장됩니다.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 확인된 친구에게만 개인 별명을 지정할 수 있습니다.
 # Context: contents
 user-menu-contents-profile = 프로필
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = DM 목록에서 이 대화를 제거합니다. 메시지는 유지됩니다.
 # Context: contents
 user-menu-contents-roles = 역할
 # Context: contents
@@ -4431,13 +4403,11 @@ voice-voice-participant-menu-mute = 음소거
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = 음량 초기화
 voice-server-mute = 서버에서 음소거
-voice-server-unmute = 서버 음소거 해제
 voice-move-to = 이동 대상
 voice-disconnect-member = 연결 해제
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = 이 기기에서만 이 사람의 소리를 끕니다. 다른 사람에게는 영향을 주지 않습니다.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = 음소거 해제
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = 사용자 음량
 # Context: voice_participant
@@ -6999,3 +6969,53 @@ screen-private-silent = 오디오 공유 안 함
 screen-private-back = 뒤로
 screen-private-motion = 부드러운 동작
 screen-private-detail = 선명한 텍스트
+
+active-threads-none = 이 서버에 활성 스레드가 없습니다.
+channel-menu-context-move-to = 다음으로 이동…
+channel-menu-context-no-category = 카테고리 없음
+composer-placeholder-thread = "{ $channel }"에 메시지 보내기
+message-menu-add-reaction = 반응 추가하기
+message-menu-speak = 메시지 읽어주기
+post-bar-follow = 팔로우
+post-bar-following = 팔로우 중
+post-bar-react = 게시물에 반응하기
+role-picker-none = 일치하는 역할이 없습니다.
+role-picker-search = 역할 검색
+server-menu-active-threads = 활성 스레드
+server-menu-copy-info = 서버 정보 복사
+server-menu-copy-name = 서버 이름 복사
+server-menu-edit-server-profile = 서버별 프로필 편집
+split-close-chat = 닫기
+split-more = 추가 옵션
+split-open-full-view = 전체 보기로 열기
+timeline-voice-intro-start = { $channel } 채널의 시작이에요.
+timeline-voice-intro-title = { $channel }에 오신 것을 환영합니다!
+user-menu-contents-invite-to-server = 서버에 초대하기
+channel-invites-subtitle = 이 채널을 여는 초대 링크입니다.
+channel-menu-overview-bitrate = 비트레이트
+channel-menu-overview-bitrate-detail = 64kbps를 넘기면 연결이 느린 사람에게 문제가 생길 수 있습니다.
+channel-menu-overview-hide-after-detail = 이 시간 동안 활동이 없는 새 스레드는 채널 목록에 표시되지 않습니다.
+channel-menu-overview-user-limit = 사용자 제한
+channel-menu-overview-user-limit-detail = 이 음성 채널에 참여할 수 있는 인원을 제한합니다. 멤버 이동 권한이 있는 멤버는 제한을 무시하고 다른 사람을 옮길 수 있습니다.
+channel-menu-overview-user-limit-none = 제한 없음
+channel-menu-overview-video-auto = 자동
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = 영상 품질
+channel-permissions-help = 권한 설정에 도움이 필요하신가요?
+channel-permissions-manage-channel = 채널 관리하기
+channel-permissions-manage-channel-detail = 멤버가 이 채널의 이름, 설명, 텍스트 설정을 바꿀 수 있습니다. 채널을 삭제할 수도 있습니다.
+channel-permissions-manage-permissions-detail = 멤버가 이 채널의 권한을 바꿀 수 있습니다.
+channel-permissions-manage-webhooks-detail = 멤버가 이 채널에서 웹후크를 만들고, 편집하고, 삭제할 수 있습니다. 웹후크는 다른 앱이나 사이트의 메시지를 게시할 수 있습니다.
+channel-permissions-not-synced = 카테고리와 권한이 동기화되지 않음: { $category }
+channel-permissions-subtitle = 권한을 사용해 이 채널에서 누가 무엇을 할 수 있는지 정하세요.
+channel-permissions-subtitle-category = 권한을 사용해 이 카테고리에서 누가 무엇을 할 수 있는지 정하세요.
+channel-permissions-sync-now = 지금 동기화
+channel-permissions-synced = 카테고리와 권한이 동기화됨: { $category }
+channel-permissions-title = 채널 권한
+channel-permissions-title-category = 카테고리 권한
+channel-permissions-view-channel = 채널 보기
+channel-permissions-view-channel-detail = 멤버가 기본적으로 이 채널을 볼 수 있습니다. @everyone에 대해 끄면 이 채널은 비공개가 됩니다.
+forum-settings-module-1-week = 1주
+forum-settings-module-24-hours = 24시간
+forum-settings-module-3-days = 3일
+composer-placeholder-voice = { $channel }에 메시지 보내기

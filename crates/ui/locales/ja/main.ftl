@@ -472,7 +472,6 @@ channel-menu-context-edit-category = カテゴリの編集
 # Context: context
 channel-menu-context-edit-channel = チャンネルの編集
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = お気に入りはこのデバイスに保存されます。
 # Context: context
 channel-menu-context-invite-to-channel = チャンネルに招待する
 # Context: context
@@ -588,7 +587,6 @@ channel-permissions-add-allows-emoji-from-other-servers = 他のサーバーか�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = メンバーが新しい絵文字リアクションを追加できるようにします。
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = メンバーがチャンネルの権限を変更できるようにします。
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = メンバーが Webhook を作成、編集、削除できるようにします。
 # Context: add
@@ -596,7 +594,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = メ�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = メンバーが他の人のメッセージを削除できるようにします。
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = メンバーがチャンネル設定を編集したり、チャンネルを削除したりできるようにします。
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = メンバーがこのサーバーに人々を招待できるようにします。
 # Context: add
@@ -626,7 +623,6 @@ channel-permissions-add-allows-members-to-start-public-threads = メンバーが
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = メンバーがファイルとメディアをアップロードできるようにします。
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = メンバーがこれらのチャンネルを閲覧できるようにします。
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = 全員またはロール全体に通知するメンションを許可します。
 # Context: add
@@ -718,17 +714,14 @@ channel-permissions-show-private-channel = プライベートチャンネル
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = これらの設定を変更するには、「チャネルの管理」と「権限の管理」が必要です。
 # Context: targets
-channel-permissions-targets-add-member = メンバーを追加
 # Context: targets
-channel-permissions-targets-add-role-or-member = + 役割またはメンバーを追加
+channel-permissions-targets-add-role-or-member = 役割またはメンバーを追加
 # Context: targets
 channel-permissions-targets-member = メンバー
 # Context: targets
-channel-permissions-targets-member-id = 会員ID
 # Context: targets
-channel-permissions-targets-role = 役割
 # Context: targets
-channel-permissions-targets-roles-members = 役割/メンバー
+channel-permissions-targets-roles-members = ロール/メンバー
 # Context: targets
 channel-access-title = このチャンネルにアクセスできる人
 channel-access-category = このカテゴリーにアクセスできる人
@@ -1422,11 +1415,9 @@ group-menu-menu-leave-group = グループを離れる
 # Context: menu
 group-menu-menu-mute-conversation = 会話をミュートする
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = この会話のミュートを解除するまで、通知をミュートします。
 # Context: menu
 group-menu-menu-pin-dm = DMを固定
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = ピン留めしたDMはこのデバイスに保存されます。
 # Context: menu
 group-menu-menu-unmute-conversation = 会話のミュートを解除する
 # Context: menu
@@ -1797,7 +1788,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓選択・Tab/Enter・挿入・
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = メッセージをコピーする
+message-menu-copy = テキストをコピー
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1999,7 +1990,6 @@ polls-duration-hours = { $hours }時間
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = お気に入りに追加
 # Context: context
 post-menu-context-close-post = 投稿を閉じる
 # Context: context
@@ -2019,7 +2009,6 @@ post-menu-context-edit-tags = タグの編集
 # Context: context
 post-menu-context-edit-thread = スレッドの編集
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = お気に入りはこのデバイスに保存されます。
 # Context: context
 post-menu-context-follow-post = 投稿をフォローする
 # Context: context
@@ -2051,7 +2040,6 @@ post-menu-context-pin-post = ピンポスト
 # Context: context
 post-menu-context-pin-thread = スレッドを固定
 # Context: context
-post-menu-context-remove-from-favorites = お気に入りから削除
 # Context: context
 post-menu-context-retry = リトライ
 # Context: context
@@ -2195,19 +2183,13 @@ profiles-activity-verb-streaming = 配信中
 # Context: activity_verb
 profiles-activity-verb-watching = 視聴中
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = フレンドのニックネームを追加
 # Context: more_menu
-profiles-more-menu-add-note = メモを追加
 # Context: more_menu
-profiles-more-menu-block = ブロック
 profiles-view-full-profile = プロフィール全体を表示
 profiles-copy-username = ユーザー名をコピー
-profiles-username-unavailable = プロフィールを開くとユーザー名を読み込みます
 profiles-ignore = 無視する
 profiles-unignore = 無視を解除
-profiles-ignore-hint = ブロックせずにDiscordの無視設定を使います。相手には通知されません。
 profiles-report-user-profile = ユーザープロフィールを報告
-profiles-report-hint = ブラウザでDiscordのサポートフォームを開き、ユーザーIDをコピーします
 profiles-show-activity = アクティビティ
 profiles-show-connections = 接続済みアカウント
 profiles-show-friends-since = フレンドになった日
@@ -2217,21 +2199,16 @@ profiles-show-note-only-you = あなただけに表示されます
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Webhook ID をコピーする
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = フレンドのニックネームを編集
 # Context: more_menu
 profiles-more-menu-edit-main-profile = メインプロフィールを編集する
 # Context: more_menu
 profiles-more-menu-mute = ミュート
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = ミュートを解除するまで、このダイレクトメッセージの通知をミュートします。
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = このユーザーとのDMは開かれていません。
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 確認済みのフレンドにはプライベートニックネームが利用可能です。
 # Context: more_menu
 profiles-more-menu-remove-friend = フレンドを削除する
 # Context: more_menu
-profiles-more-menu-unblock = ブロックを解除する
 # Context: more_menu
 profiles-more-menu-unmute = ミュートを解除する
 # Context: role_chips
@@ -3968,9 +3945,9 @@ timeline-message-actions-copy-message-id = メッセージIDをコピー
 # Context: message_actions
 timeline-message-actions-copy-message-link = メッセージリンクをコピー
 # Context: message_actions
-timeline-message-actions-create-thread = スレッドを作成…
+timeline-message-actions-create-thread = スレッドを作成
 # Context: message_actions
-timeline-message-actions-delete-message = メッセージを削除…
+timeline-message-actions-delete-message = メッセージを削除
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = すべての埋め込みを削除
 # Context: message_actions
@@ -4167,19 +4144,14 @@ user-menu-contents-mention = 言及
 # Context: contents
 user-menu-contents-mute-conversation = 会話をミュートする
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = ミュートを解除するまで、このダイレクトメッセージの通知をミュートします。
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = このユーザーとのDMは開かれていません。
 # Context: contents
 user-menu-contents-pin-dm = DMを固定
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = ピン留めしたDMはこのデバイスに保存されます。
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 確認済みのフレンドにはプライベートニックネームが利用可能です。
 # Context: contents
 user-menu-contents-profile = プロフィール
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = この会話を DM リストから削除してください。メッセージは保存されます。
 # Context: contents
 user-menu-contents-roles = ロール
 # Context: contents
@@ -4361,7 +4333,6 @@ voice-voice-participant-menu-reset-volume = 音量をリセットする
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = このデバイス上でのみこの人を沈黙させます。他の人は影響を受けません。
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = ミュートを解除する
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = ユーザーボリューム
 # Context: voice_participant
@@ -5970,7 +5941,6 @@ voice-connection-average-ping = 平均Ping：{ $value }
 voice-connection-last-ping = 直近のPing：{ $value }
 voice-connection-ping-description = ボイスシグナリングサーバーとの往復通信時間。
 voice-server-mute = サーバーミュート
-voice-server-unmute = サーバーミュートを解除
 voice-move-to = 移動先
 voice-disconnect-member = 切断
 server-notifications-title = 通知設定
@@ -6959,3 +6929,53 @@ screen-private-silent = 音声共有なし
 screen-private-back = 戻る
 screen-private-motion = 滑らかな動き
 screen-private-detail = 鮮明な文字
+
+active-threads-none = このサーバーにアクティブなスレッドはありません。
+channel-menu-context-move-to = 移動先…
+channel-menu-context-no-category = カテゴリなし
+composer-placeholder-thread = 「{ $channel }」にメッセージを送信
+message-menu-add-reaction = リアクションを追加
+message-menu-speak = メッセージを読み上げる
+post-bar-follow = フォロー
+post-bar-following = フォロー中
+post-bar-react = 投稿にリアクション
+role-picker-none = 一致するロールがありません。
+role-picker-search = ロールを検索
+server-menu-active-threads = アクティブなスレッド
+server-menu-copy-info = サーバー情報をコピー
+server-menu-copy-name = サーバー名をコピー
+server-menu-edit-server-profile = サーバー別プロフィールを編集
+split-close-chat = 閉じる
+split-more = その他のオプション
+split-open-full-view = 全画面表示で開く
+timeline-voice-intro-start = ここが{ $channel }チャンネルの始まりです。
+timeline-voice-intro-title = { $channel }へようこそ！
+user-menu-contents-invite-to-server = サーバーに招待
+channel-invites-subtitle = このチャンネルを開く招待リンクです。
+channel-menu-overview-bitrate = ビットレート
+channel-menu-overview-bitrate-detail = 64 kbpsを超えると、接続が遅い人に問題が起きることがあります。
+channel-menu-overview-hide-after-detail = この期間アクティビティがない新しいスレッドは、チャンネル一覧に表示されなくなります。
+channel-menu-overview-user-limit = ユーザー人数制限
+channel-menu-overview-user-limit-detail = このボイスチャンネルに参加できる人数を制限します。「メンバーを移動」権限を持つメンバーは制限を無視でき、ほかの人を移動させることもできます。
+channel-menu-overview-user-limit-none = 制限なし
+channel-menu-overview-video-auto = 自動
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = ビデオ品質
+channel-permissions-help = 権限について知りたいですか？
+channel-permissions-manage-channel = チャンネルの管理
+channel-permissions-manage-channel-detail = メンバーがこのチャンネルの名前、説明、テキスト設定を変更できるようにします。チャンネルの削除もできます。
+channel-permissions-manage-permissions-detail = メンバーがこのチャンネルの権限を変更できるようにします。
+channel-permissions-manage-webhooks-detail = メンバーがこのチャンネルでウェブフックを作成、編集、削除できるようにします。ウェブフックはほかのアプリやサイトからのメッセージを投稿できます。
+channel-permissions-not-synced = カテゴリと権限が同期されていません: { $category }
+channel-permissions-subtitle = 権限を使って、このチャンネルで誰が何をできるかを設定します。
+channel-permissions-subtitle-category = 権限を使って、このカテゴリで誰が何をできるかを設定します。
+channel-permissions-sync-now = 今すぐ同期
+channel-permissions-synced = カテゴリと権限が同期されています: { $category }
+channel-permissions-title = チャンネルの権限
+channel-permissions-title-category = カテゴリの権限
+channel-permissions-view-channel = チャンネルを見る
+channel-permissions-view-channel-detail = メンバーがこのチャンネルを既定で見られるようにします。@everyoneで無効にすると、このチャンネルはプライベートになります。
+forum-settings-module-1-week = 1週間
+forum-settings-module-24-hours = 24時間
+forum-settings-module-3-days = 3日間
+composer-placeholder-voice = { $channel }へメッセージを送信

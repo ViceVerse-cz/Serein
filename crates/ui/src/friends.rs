@@ -779,8 +779,8 @@ impl MessagingUi {
 									&language.text("friends-more"),
 									colors.text_strong,
 								);
-								egui::Popup::menu(&more).show(|ui| {
-									user_menu::contents(
+								crate::menu::dropdown_end(&more, |ui| {
+									user_menu::contents_inner(
 										ui,
 										state,
 										user,

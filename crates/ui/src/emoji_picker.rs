@@ -897,7 +897,7 @@ impl Picker {
 
 	/// The most used Unicode reactions first, this session's then the account's, filled with
 	/// the hover bar defaults.
-	pub(crate) fn quick_reactions(&self, state: &State) -> [&'static str; 3] {
+	pub(crate) fn quick_reactions(&self, state: &State) -> [&'static str; crate::reactions::QUICK] {
 		let mut quick = crate::reactions::QUICK_DEFAULTS;
 		let mut filled = 0;
 		let synced = state
@@ -916,7 +916,7 @@ impl Picker {
 			.chain(synced)
 			.map(|index| standard()[index].0);
 		for text in unicode {
-			if filled == 3 {
+			if filled == quick.len() {
 				break;
 			}
 			if !quick[..filled].contains(&text) {
@@ -925,7 +925,7 @@ impl Picker {
 			}
 		}
 		for text in crate::reactions::QUICK_DEFAULTS {
-			if filled == 3 {
+			if filled == quick.len() {
 				break;
 			}
 			if !quick[..filled].contains(&text) {

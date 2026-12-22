@@ -138,13 +138,32 @@ pub enum Icon {
 	MoreVertical,
 	/// Drag handle of a row that can be reordered.
 	Grip,
+	Bookmark,
+	Clock,
+	Apps,
+	MarkUnread,
+	Flag,
+	Info,
+	Insights,
+	CalendarPlus,
+	FolderPlus,
+	AddRound,
+	Leave,
+	LockOpen,
+	Puzzle,
+	Bubble,
+	BellSlash,
+	Boost,
+	Sync,
+	/// Tile with the letters ID, for copy-ID rows.
+	IdBadge,
 	/// Horizontally mirrored reply glyph from the shared atlas.
 	Forward,
 }
 
 impl Icon {
 	/// Canonical atlas cells; Forward reuses the mirrored Reply cell.
-	pub const ALL: [Icon; 118] = [
+	pub const ALL: [Icon; 136] = [
 		Icon::ChevronDown,
 		Icon::ChevronRight,
 		Icon::Gear,
@@ -263,6 +282,24 @@ impl Icon {
 		Icon::User,
 		Icon::MoreVertical,
 		Icon::Grip,
+		Icon::Bookmark,
+		Icon::Clock,
+		Icon::Apps,
+		Icon::MarkUnread,
+		Icon::Flag,
+		Icon::Info,
+		Icon::Insights,
+		Icon::CalendarPlus,
+		Icon::FolderPlus,
+		Icon::AddRound,
+		Icon::Leave,
+		Icon::LockOpen,
+		Icon::Puzzle,
+		Icon::Bubble,
+		Icon::BellSlash,
+		Icon::Boost,
+		Icon::Sync,
+		Icon::IdBadge,
 	];
 	/// Upstream icon name recorded in `index.tsv`.
 	fn asset(self) -> &'static str {
@@ -385,6 +422,24 @@ impl Icon {
 			Icon::User => "user",
 			Icon::MoreVertical => "dots-three-vertical",
 			Icon::Grip => "dots-six-vertical",
+			Icon::Bookmark => "bookmark-simple",
+			Icon::Clock => "clock",
+			Icon::Apps => "shapes",
+			Icon::MarkUnread => "chat-teardrop-dots",
+			Icon::Flag => "flag",
+			Icon::Info => "info",
+			Icon::Insights => "chart-line-up",
+			Icon::CalendarPlus => "calendar-plus",
+			Icon::FolderPlus => "folder-plus",
+			Icon::AddRound => "plus-circle-outline",
+			Icon::Leave => "sign-out",
+			Icon::LockOpen => "lock-open",
+			Icon::Puzzle => "puzzle-piece",
+			Icon::Bubble => "chat-teardrop",
+			Icon::BellSlash => "bell-slash",
+			Icon::Boost => "hexagon",
+			Icon::Sync => "arrows-clockwise",
+			Icon::IdBadge => "id-badge",
 		}
 	}
 	fn cell(self) -> usize {

@@ -34,6 +34,7 @@ pub mod reactions;
 pub mod read_state;
 mod replies;
 pub use replies::{HistoryNavigation, LinkResolution, ParkedReplies, Reply, ReplyDeletions};
+pub mod beside;
 pub mod channel_list;
 pub mod group_actions;
 pub mod onboarding;
@@ -970,6 +971,8 @@ pub struct State {
 	pub timeline: Timeline,
 	pub preserve_deleted_messages: bool,
 	pub resident: resident::Windows,
+	/// The conversation shown beside the open one; see `beside`.
+	pub beside: Option<Id>,
 	pub preload: preload::Preload,
 	pub freshness: Freshness,
 	pub status: &'static str,
@@ -1123,6 +1126,10 @@ pub struct NavStep {
 	pub command: Option<Command>,
 }
 
+#[allow(
+	clippy::large_enum_variant,
+	reason = "returned once per navigation and matched at once"
+)]
 enum Apply {
 	Opened(Option<Command>),
 	AlreadyHere,
@@ -1219,6 +1226,7 @@ impl Default for State {
 			timeline: Timeline::default(),
 			preserve_deleted_messages: false,
 			resident: resident::Windows::default(),
+			beside: None,
 			preload: Default::default(),
 			freshness: Freshness::Stale,
 			status: "Disconnected",
@@ -7040,7 +7048,7 @@ mod tests {
 			event,
 		});
 	}
-	pub(super) fn message(id: u64) -> Message {
+	pub(crate) fn message(id: u64) -> Message {
 		Message {
 			poll: None,
 			sticker_items: Vec::new(),

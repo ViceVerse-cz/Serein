@@ -1,5 +1,11 @@
 //! Server actions start from explicit menu choices, with one session-scoped dialog.
-use crate::{avatars::Avatars, design, dialog, icons, server_invite::InviteDialog};
+use crate::{
+	avatars::Avatars,
+	design, dialog,
+	icons::{self, Icon},
+	menu::{self, Item},
+	server_invite::InviteDialog,
+};
 use client_core::{Command, State};
 use model::Id;
 
@@ -34,6 +40,14 @@ pub(super) struct ServerMenu {
 	/// Browse Channels was chosen for this server.
 	pub browse_requested: Option<Id>,
 	pub channel_list_requested: Option<(Id, client_core::channel_list::Change)>,
+	/// Hide Muted Channels was toggled to this value.
+	pub hide_muted_requested: Option<(Id, bool)>,
+	/// Create Channel or, when `true`, Create Category beside this channel.
+	pub create_requested: Option<(Id, bool)>,
+	/// The server whose own profile should be edited.
+	pub profile_requested: Option<Id>,
+	/// The server whose active threads should be listed.
+	pub threads_requested: Option<Id>,
 	dialog: Option<Dialog>,
 	generation: u64,
 	/// Where the header's invite shortcut creates its invite, found once per state revision.
@@ -52,46 +66,32 @@ impl ServerMenu {
 	}
 	pub fn notifications_item(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) -> bool {
 		let settings = state.server_notification_settings(guild);
-		let subtext = match settings.muted {
-			Some(true) => Some(crate::i18n::translate("server-notifications-muted")),
-			Some(false) | None => match settings.level {
-				Some(0) => Some(crate::i18n::translate("server-notifications-all")),
-				Some(1) => Some(crate::i18n::translate("server-notifications-mentions")),
-				Some(2) => Some(crate::i18n::translate("server-notifications-nothing")),
-				Some(3) => Some(crate::i18n::translate("server-notifications-default")),
-				_ => None,
-			},
+		let level = match (settings.muted, settings.level) {
+			(Some(true), _) => Some("server-notifications-muted"),
+			(_, Some(0)) => Some("server-notifications-all"),
+			(_, Some(1)) => Some("server-notifications-mentions"),
+			(_, Some(2)) => Some("server-notifications-nothing"),
+			(_, Some(3)) => Some("server-notifications-default"),
+			_ => None,
 		};
-		if menu_row_sub(
-			ui,
-			icons::Icon::Bell,
-			"server-notifications-title",
-			subtext.as_deref(),
-			design::palette(ui).text,
-		)
-		.clicked()
-		{
+		let picked = Item::key("server-notifications-title")
+			.subtext(level.map(crate::i18n::translate))
+			.icon(Icon::Bell)
+			.pick(ui);
+		if picked {
 			self.open_notifications(state, guild);
-			ui.close();
-			return true;
 		}
-		false
+		picked
 	}
 	/// The account's DM, request and activity choices for this one server.
 	pub fn privacy_item(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) -> bool {
-		if menu_row(
-			ui,
-			icons::Icon::Lock,
-			"server-privacy-title",
-			design::palette(ui).text,
-		)
-		.clicked()
-		{
+		let picked = Item::key("server-privacy-title")
+			.icon(Icon::Shield)
+			.pick(ui);
+		if picked {
 			self.open_privacy(state, guild);
-			ui.close();
-			return true;
 		}
-		false
+		picked
 	}
 	pub fn open_privacy(&mut self, state: &mut State, guild: Id) {
 		state.clear_server_action_result(guild);
@@ -100,208 +100,226 @@ impl ServerMenu {
 		self.privacy = crate::server_privacy::Editor::default();
 	}
 	/// "Show All Channels" and "Browse Channels", once the opt-in settings are known.
-	pub fn channel_list_items(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) {
+	fn channel_list_items(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) {
 		let Some(opt_in) = state.channel_list_opt_in(guild) else {
 			return;
 		};
-		let colors = design::palette(ui);
-		let show_all = !opt_in;
-		let response = ui
-			.add_enabled_ui(state.can_change_channel_list(guild), |ui| {
-				menu_row(
-					ui,
-					icons::Icon::Hash,
-					"channel-browser-show-all-channels",
-					colors.text,
-				)
-			})
-			.inner;
-		response.widget_info(|| {
-			egui::WidgetInfo::selected(
-				egui::Role::CheckBox,
-				state.can_change_channel_list(guild),
-				show_all,
-				crate::i18n::translate("channel-browser-show-all-channels"),
-			)
-		});
-		let mark = egui::Rect::from_center_size(
-			egui::pos2(response.rect.right() - 16.0, response.rect.center().y),
-			egui::Vec2::splat(20.0),
-		);
-		ui.painter().rect(
-			mark,
-			4,
-			if show_all { colors.accent } else { colors.base },
-			egui::Stroke::new(1.0, colors.border),
-			egui::StrokeKind::Inside,
-		);
-		if show_all {
-			icons::paint(
-				ui.painter(),
-				icons::Icon::Check,
-				mark.shrink(4.0),
-				colors.accent_text,
-			);
-		}
-		if response.clicked() {
+		if Item::key("channel-browser-show-all-channels")
+			.icon(Icon::Eye)
+			.checked(!opt_in)
+			.enabled(state.can_change_channel_list(guild))
+			.pick(ui)
+		{
 			self.channel_list_requested =
-				Some((guild, client_core::channel_list::Change::ShowAll(!show_all)));
-			ui.close();
+				Some((guild, client_core::channel_list::Change::ShowAll(opt_in)));
 		}
-		if menu_row(
-			ui,
-			icons::Icon::Search,
-			"channel-browser-title",
-			colors.text,
-		)
-		.clicked()
+		if Item::key("channel-browser-title")
+			.icon(Icon::Search)
+			.pick(ui)
 		{
 			self.browse_requested = Some(guild);
-			ui.close();
 		}
 	}
-	pub fn read_item(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) -> bool {
-		if ui
-			.add_enabled_ui(state.can_mark_guild_read(guild), |ui| {
-				menu_row(
-					ui,
-					icons::Icon::Check,
-					&crate::i18n::translate("server-menu-read-item-mark-as-read"),
-					design::palette(ui).text,
-				)
-			})
-			.inner
-			.clicked()
+	/// The account's own profile in this server and whether muted channels are listed.
+	fn personal_items(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) {
+		if Item::key("server-menu-edit-server-profile")
+			.icon(Icon::Pencil)
+			.pick(ui)
+		{
+			self.profile_requested = Some(guild);
+		}
+		let hidden = state.hides_muted_channels(guild) == Some(true);
+		if Item::key("channel-menu-sidebar-context-hide-muted-channels")
+			.icon(Icon::EyeSlash)
+			.checked(hidden)
+			.enabled(state.hides_muted_channels(guild).is_some())
+			.pick(ui)
+		{
+			self.hide_muted_requested = Some((guild, !hidden));
+		}
+	}
+	/// Create Channel and Create Category, for managers.
+	fn create_items(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) {
+		let Some(anchor) = state
+			.channels
+			.iter()
+			.find(|channel| channel.guild == Some(guild) && state.can_manage_channel(channel.id))
+		else {
+			return;
+		};
+		let available = (state.demo || state.gateway_connected) && !state.channel_action_pending();
+		for (label, icon, category) in [
+			("channel-menu-context-create-channel", Icon::Attach, false),
+			(
+				"channel-menu-context-create-category",
+				Icon::FolderPlus,
+				true,
+			),
+		] {
+			if Item::key(label).icon(icon).enabled(available).pick(ui) {
+				self.create_requested = Some((anchor.id, category));
+			}
+		}
+	}
+	pub fn read_item(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) {
+		if Item::key("server-menu-read-item-mark-as-read")
+			.icon(Icon::Check)
+			.enabled(state.can_mark_guild_read(guild))
+			.pick(ui)
 		{
 			self.mark_read_requested = Some(guild);
-			ui.close();
-			return true;
 		}
-		false
 	}
 	/// Every server in a folder, as one bulk acknowledgement.
 	pub fn folder_read_item(&mut self, ui: &mut egui::Ui, state: &State, guilds: &[Id]) {
-		if ui
-			.add_enabled_ui(state.can_mark_guilds_read(guilds), |ui| {
-				menu_row(
-					ui,
-					icons::Icon::Check,
-					"server-menu-read-item-mark-as-read",
-					design::palette(ui).text,
-				)
-			})
-			.inner
-			.clicked()
+		if Item::key("server-menu-read-item-mark-as-read")
+			.icon(Icon::Check)
+			.enabled(state.can_mark_guilds_read(guilds))
+			.pick(ui)
 		{
 			self.mark_read_folder_requested = Some(guilds.to_vec());
-			ui.close();
 		}
 	}
 	/// Every server and direct message, from the home tile.
 	pub fn all_read_item(&mut self, ui: &mut egui::Ui, state: &State) {
-		if ui
-			.add_enabled_ui(state.can_mark_all_read(), |ui| {
-				menu_row(
-					ui,
-					icons::Icon::Check,
-					"server-menu-all-read-item-mark-all-as-read",
-					design::palette(ui).text,
-				)
-			})
-			.inner
-			.clicked()
+		if Item::key("server-menu-all-read-item-mark-all-as-read")
+			.icon(Icon::Check)
+			.enabled(state.can_mark_all_read())
+			.pick(ui)
 		{
 			self.mark_all_read_requested = true;
-			ui.close();
 		}
 	}
 	pub fn settings_item(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) -> bool {
-		if (state.can_manage_guild(guild)
+		let allowed = state.can_manage_guild(guild)
 			|| state.can_open_role_settings(guild)
 			|| state.can_open_emoji_settings(guild)
 			|| state.can_open_integration_settings(guild)
 			|| state.can_open_audit_log_settings(guild)
-			|| state.can_open_member_settings(guild))
-			&& menu_row(
-				ui,
-				icons::Icon::Gear,
-				&crate::i18n::translate("server-menu-settings-item-server-settings"),
-				design::palette(ui).text,
-			)
-			.clicked()
-		{
+			|| state.can_open_member_settings(guild);
+		let picked = allowed
+			&& Item::key("server-menu-settings-item-server-settings")
+				.icon(Icon::Gear)
+				.pick(ui);
+		if picked {
 			self.settings_requested = Some(guild);
-			ui.close();
-			return true;
 		}
-		false
+		picked
 	}
 	pub fn leave_item(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) -> bool {
-		if state.leave_server_reason(guild).is_some() {
-			return false;
-		}
-		let available = !state.server_action_pending()
-			&& !state.server_invite_pending()
-			&& (state.demo || state.gateway_connected);
-		if ui
-			.add_enabled_ui(available, |ui| {
-				menu_row(
-					ui,
-					icons::Icon::ArrowRight,
-					&crate::i18n::translate("server-menu-leave-item-leave-server"),
-					design::palette(ui).danger,
-				)
-			})
-			.inner
-			.clicked()
-		{
+		let picked = state.leave_server_reason(guild).is_none()
+			&& Item::key("server-menu-leave-item-leave-server")
+				.icon(Icon::Leave)
+				.danger()
+				.enabled(actions_available(state))
+				.pick(ui);
+		if picked {
 			state.clear_server_action_result(guild);
 			self.dialog = Some(Dialog::Leave(guild));
 			self.generation = state.generation;
-			ui.close();
-			return true;
 		}
-		false
+		picked
 	}
-	/// Copies the server's raw ID, the last row of a server menu.
-	pub fn copy_id_item(&mut self, ui: &mut egui::Ui, guild: Id) {
-		if menu_row(
-			ui,
-			icons::Icon::Copy,
-			&crate::i18n::translate("server-menu-copy-id-item-copy-server-id"),
-			design::palette(ui).text,
-		)
-		.clicked()
-		{
-			ui.ctx().copy_text(guild.to_string());
-			ui.close();
-		}
+	/// The server's ID, name and link, the last row of a server menu.
+	pub fn copy_info_item(&mut self, ui: &mut egui::Ui, state: &State, guild: Id) {
+		let Some(name) = state.guild(guild).map(|guild| guild.name.clone()) else {
+			return;
+		};
+		Item::key("server-menu-copy-info")
+			.icon(Icon::Info)
+			.submenu(ui, |ui| {
+				if Item::key("server-menu-copy-name").icon(Icon::Copy).pick(ui) {
+					ui.ctx().copy_text(name);
+				}
+				if Item::key("channel-menu-context-copy-link")
+					.icon(Icon::Link)
+					.pick(ui)
+				{
+					ui.ctx()
+						.copy_text(format!("https://discord.com/channels/{guild}"));
+				}
+				crate::user_menu::copy_id_item(
+					ui,
+					"server-menu-copy-id-item-copy-server-id",
+					guild,
+				);
+			});
 	}
 	/// Create invite for `guild`, shown only where the account may create one.
 	pub fn invite_item(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) -> bool {
 		let Some(channel) = state.invite_channel(guild) else {
 			return false;
 		};
-		let available = !state.server_action_pending()
-			&& !state.server_invite_pending()
-			&& (state.demo || state.gateway_connected);
-		if ui
-			.add_enabled_ui(available, |ui| {
-				menu_row(
-					ui,
-					icons::Icon::AddPeople,
-					&crate::i18n::translate("server-menu-header-create-invite"),
-					design::palette(ui).accent,
-				)
-			})
-			.inner
-			.clicked()
-		{
+		let picked = Item::key("channel-menu-sidebar-context-invite-to-server")
+			.icon(Icon::AddPeople)
+			.enabled(actions_available(state))
+			.pick(ui);
+		if picked {
 			self.open_invite(state, guild, channel);
-			ui.close();
-			return true;
 		}
-		false
+		picked
+	}
+	/// A rail tile's rows for one server; the dialogs they open belong to the active server,
+	/// so the caller switches to it when this returns `true`.
+	pub fn rail_items(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) -> bool {
+		self.read_item(ui, state, guild);
+		menu::separator(ui);
+		let invite = self.invite_item(ui, state, guild);
+		menu::separator(ui);
+		let notifications = self.notifications_item(ui, state, guild);
+		self.personal_items(ui, state, guild);
+		menu::separator(ui);
+		let settings = self.settings_item(ui, state, guild);
+		let privacy = self.privacy_item(ui, state, guild);
+		menu::separator(ui);
+		let leave = self.leave_item(ui, state, guild);
+		invite || notifications || settings || privacy || leave
+	}
+	/// The rows under the server's name.
+	fn header_items(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) {
+		let target = extensions::MenuTarget::Server {
+			guild_id: guild.to_string(),
+		};
+		crate::extensions_ui::context_menu_items(ui, target.clone());
+		self.read_item(ui, state, guild);
+		menu::separator(ui);
+		self.invite_item(ui, state, guild);
+		self.settings_item(ui, state, guild);
+		self.create_items(ui, state, guild);
+		if Item::key("server-menu-active-threads")
+			.icon(Icon::Bubble)
+			.pick(ui)
+		{
+			self.threads_requested = Some(guild);
+		}
+		menu::separator(ui);
+		self.channel_list_items(ui, state, guild);
+		self.notifications_item(ui, state, guild);
+		self.privacy_item(ui, state, guild);
+		menu::separator(ui);
+		self.personal_items(ui, state, guild);
+		menu::separator(ui);
+		self.leave_item(ui, state, guild);
+		crate::extensions_ui::context_menu_bottom(ui, &[target]);
+		menu::separator(ui);
+		self.copy_info_item(ui, state, guild);
+		if !actions_available(state) {
+			menu::note(
+				ui,
+				crate::i18n::translate(if state.server_action_pending() {
+					"server-menu-header-a-server-action-is-in-progress"
+				} else {
+					"server-menu-header-reconnect-to-manage-this-server"
+				}),
+			);
+		}
+	}
+	/// Opens `guild`'s invite dialog with `friend` already looked up.
+	pub fn invite_friend(&mut self, state: &mut State, guild: Id, friend: &model::User) {
+		if let Some(channel) = state.invite_channel(guild) {
+			self.open_invite(state, guild, channel);
+			self.invite.find(&friend.name);
+		}
 	}
 	pub fn open_invite(&mut self, state: &mut State, guild: Id, channel: Id) {
 		if !state.can_create_server_invite(guild, channel) {
@@ -367,7 +385,7 @@ impl ServerMenu {
 			egui::ContainerAtom::new((
 				design::semibold(ui, title, title_size).color(name_color),
 				egui::Atom::paint(egui::Vec2::splat(14.0), |ui, args| {
-					icons::paint(ui.painter(), icons::Icon::ChevronDown, args.rect, muted);
+					icons::paint(ui.painter(), Icon::ChevronDown, args.rect, muted);
 				}),
 			))
 			.gap(5.0)
@@ -386,75 +404,10 @@ impl ServerMenu {
 					),
 				)
 			});
-			egui::Popup::menu(&button)
-				.frame(design::menu_frame(ui))
-				.show(|ui| {
-					crate::design::menu_scroll(ui, |ui| {
-						let available = !state.server_action_pending()
-							&& !state.server_invite_pending()
-							&& (state.demo || state.gateway_connected);
-						crate::extensions_ui::context_menu_items(
-							ui,
-							extensions::MenuTarget::Server {
-								guild_id: guild.to_string(),
-							},
-						);
-						self.read_item(ui, state, guild);
-						ui.separator();
-						self.settings_item(ui, state, guild);
-						self.notifications_item(ui, state, guild);
-						self.privacy_item(ui, state, guild);
-						self.channel_list_items(ui, state, guild);
-						if ui
-							.add_enabled_ui(available, |ui| {
-								menu_row(
-									ui,
-									icons::Icon::AddPeople,
-									&crate::i18n::translate("server-menu-header-create-invite"),
-									colors.text,
-								)
-							})
-							.inner
-							.clicked()
-						{
-							state.clear_server_action_result(guild);
-							self.dialog = Some(Dialog::Invite {
-								guild,
-								channel: state.invite_channel(guild),
-							});
-							self.generation = state.generation;
-							self.invite.open();
-							ui.close();
-						}
-						crate::extensions_ui::context_menu_bottom(
-							ui,
-							&[extensions::MenuTarget::Server {
-								guild_id: guild.to_string(),
-							}],
-						);
-						ui.separator();
-						self.leave_item(ui, state, guild);
-						// Leave draws nothing for the owner, whose menu already ends in a separator.
-						if state.leave_server_reason(guild).is_none() {
-							ui.separator();
-						}
-						self.copy_id_item(ui, guild);
-						if !available {
-							ui.small(crate::i18n::translate_if_key(
-								if state.server_action_pending() {
-									"server-menu-header-a-server-action-is-in-progress"
-								} else {
-									"server-menu-header-reconnect-to-manage-this-server"
-								},
-							));
-						}
-					});
-				});
+			menu::dropdown(&button, |ui| self.header_items(ui, state, guild));
 			if let Some(channel) = invite {
 				let label = crate::i18n::translate("server-menu-header-create-invite");
-				let available = !state.server_action_pending()
-					&& !state.server_invite_pending()
-					&& (state.demo || state.gateway_connected);
+				let available = actions_available(state);
 				let (rect, response) =
 					ui.allocate_exact_size(egui::Vec2::splat(INVITE), egui::Sense::click());
 				let hot = response.hovered() || response.has_focus();
@@ -463,7 +416,7 @@ impl ServerMenu {
 				}
 				icons::paint(
 					ui.painter(),
-					icons::Icon::AddPeople,
+					Icon::AddPeople,
 					egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(18.0)),
 					if !available {
 						muted.gamma_multiply(0.5)
@@ -497,7 +450,9 @@ impl ServerMenu {
 			return;
 		};
 		let guild = dialog.guild();
-		if self.generation != state.generation || active != Some(guild) {
+		// An invite can target another server, chosen from a friend's menu.
+		let here = active == Some(guild) || matches!(dialog, Dialog::Invite { .. });
+		if self.generation != state.generation || !here {
 			self.dialog = None;
 			self.invite = InviteDialog::default();
 			self.notifications = crate::server_notifications::Editor::default();
@@ -616,53 +571,11 @@ impl ServerMenu {
 	}
 }
 
-fn menu_row(
-	ui: &mut egui::Ui,
-	icon: icons::Icon,
-	label: &str,
-	color: egui::Color32,
-) -> egui::Response {
-	menu_row_sub(ui, icon, label, None, color)
-}
-
-/// A server-menu row with an optional muted subtext under the title
-/// (e.g. the active notification level under "Notification Settings").
-fn menu_row_sub(
-	ui: &mut egui::Ui,
-	icon: icons::Icon,
-	label: &str,
-	subtext: Option<&str>,
-	color: egui::Color32,
-) -> egui::Response {
-	let label = crate::i18n::translate_if_key(label);
-	ui.scope(|ui| {
-		ui.spacing_mut().button_padding = egui::vec2(36.0, 8.0);
-		let atoms = design::menu_two_line(ui, &label, subtext, color);
-		let response = ui.add_sized(
-			[ui.available_width(), design::MENU_ROW_HEIGHT],
-			design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
-		);
-		let name = design::menu_button_name(&label, subtext);
-		let enabled = ui.is_enabled();
-		response.widget_info(move || {
-			egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone())
-		});
-		icons::paint(
-			ui.painter(),
-			icon,
-			egui::Rect::from_center_size(
-				egui::pos2(response.rect.left() + 18.0, response.rect.center().y),
-				egui::Vec2::splat(20.0),
-			),
-			if ui.is_enabled() {
-				color
-			} else {
-				color.gamma_multiply(0.5)
-			},
-		);
-		response
-	})
-	.inner
+/// Whether a server-level action may start now; one runs at a time.
+fn actions_available(state: &State) -> bool {
+	!state.server_action_pending()
+		&& !state.server_invite_pending()
+		&& (state.demo || state.gateway_connected)
 }
 
 #[cfg(test)]
@@ -706,7 +619,7 @@ mod tests {
 		let mut response = None;
 		let output = ctx.run_ui(
 			egui::RawInput {
-				screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 550.0))),
+				screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(width, 800.0))),
 				events,
 				..Default::default()
 			},
@@ -786,7 +699,7 @@ mod tests {
 				owner && known
 			);
 			assert_eq!(
-				text.iter().any(|(label, _)| label == "Leave server"),
+				text.iter().any(|(label, _)| label == "Leave Server"),
 				!owner && known
 			);
 			assert!(menu.settings_requested.is_none() && menu.dialog.is_none());
@@ -796,7 +709,7 @@ mod tests {
 	#[test]
 	fn server_menu_requires_explicit_invite_and_leave_confirmation() {
 		for (light, width) in [(false, 320.0), (true, 320.0), (false, 960.0), (true, 960.0)] {
-			for action in ["Create invite", "Leave server", "Copy Server ID"] {
+			for action in ["Invite to Server", "Leave Server", "Copy Server Info"] {
 				let ctx = egui::Context::default();
 				design::apply(&ctx);
 				ctx.set_visuals(if light {
@@ -856,17 +769,27 @@ mod tests {
 					);
 				}
 				let (_, text) = frame(&ctx, width, &mut menu, &mut state, vec![], &mut commands);
-				if action == "Copy Server ID" {
+				if action == "Copy Server Info" {
+					let id = text
+						.iter()
+						.find(|(t, _)| t == "Copy Server ID")
+						.unwrap()
+						.1
+						.center();
+					for pressed in [true, false] {
+						let events = pointer(id, pressed);
+						frame(&ctx, width, &mut menu, &mut state, events, &mut commands);
+					}
 					assert!(commands.is_empty());
 					assert_eq!(COPIED.with_borrow_mut(std::mem::take), ["10"]);
 					continue;
 				}
 				assert_eq!(
 					commands.len(),
-					usize::from(action == "Create invite"),
+					usize::from(action == "Invite to Server"),
 					"Create invite is deliberate; Leave still requires confirmation"
 				);
-				if action == "Create invite" {
+				if action == "Invite to Server" {
 					assert!(
 						text.iter()
 							.any(|(t, _)| t.starts_with("Invite friends to "))
@@ -887,7 +810,7 @@ mod tests {
 						"body sections align left: {body:?} {footer:?}"
 					);
 				}
-				if action == "Leave server" {
+				if action == "Leave Server" {
 					let position = text
 						.iter()
 						.rev()
@@ -914,7 +837,7 @@ mod tests {
 				assert!(matches!(&commands[0], Command::ServerAction { .. }));
 				frame(&ctx, width, &mut menu, &mut state, vec![], &mut commands);
 				assert_eq!(commands.len(), 1);
-				if action == "Create invite" {
+				if action == "Invite to Server" {
 					let Command::ServerAction { action, request } = commands[0] else {
 						unreachable!()
 					};

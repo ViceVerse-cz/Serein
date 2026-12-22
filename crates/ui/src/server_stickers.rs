@@ -366,11 +366,14 @@ impl StickersUi {
 													"server-stickers-show-sticker-actions",
 												),
 											);
-											egui::Popup::menu(&button).show(|ui| {
+											crate::menu::dropdown_end(&button, |ui| {
 												if ui
-													.button(crate::i18n::translate(
-														"server-stickers-show-edit",
-													))
+													.add(
+														crate::menu::Item::key(
+															"server-stickers-show-edit",
+														)
+														.icon(icons::Icon::Pencil),
+													)
 													.clicked()
 												{
 													self.dialog = Some(Dialog::Edit {
@@ -385,11 +388,12 @@ impl StickersUi {
 													ui.close();
 												}
 												if ui
-													.button(
-														RichText::new(crate::i18n::translate(
+													.add(
+														crate::menu::Item::key(
 															"server-stickers-show-delete-sticker",
-														))
-														.color(design::palette(ui).danger),
+														)
+														.icon(icons::Icon::Trash)
+														.danger(),
 													)
 													.clicked()
 												{

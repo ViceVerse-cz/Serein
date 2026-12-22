@@ -8,6 +8,7 @@ mod badges;
 mod forwarding;
 mod role_names;
 mod role_permissions;
+mod role_picker;
 pub use audio::{AudioCommand, AudioOrigin, AudioState, AudioUi};
 mod video;
 pub use video::{VideoCommand, VideoOrigin, VideoState, VideoUi};
@@ -85,7 +86,10 @@ mod markdown;
 mod member_search;
 mod memory;
 mod mentions;
+mod menu;
+mod message_menu;
 mod messaging_permissions;
+mod motion;
 mod notification_settings;
 mod notifications;
 mod pending;
@@ -187,6 +191,7 @@ mod shortcuts;
 mod skeleton;
 mod slowmode;
 pub mod spelling;
+mod split;
 mod switcher;
 mod text_menu;
 mod thumbhash;
@@ -364,6 +369,10 @@ pub struct MessagingUi {
 	/// Interface tweaks switched on by enabled plugins.
 	interface_tweaks: std::sync::Arc<std::collections::BTreeSet<extensions::InterfaceTweak>>,
 	poll_creator: polls::Creator,
+	/// The host can read a message aloud.
+	pub speech_available: bool,
+	/// Message text the host should read aloud.
+	pub speech_requested: Option<String>,
 	pub language: i18n::Language,
 	forwarding: forwarding::ForwardDialog,
 	pub convert_emoticons: bool,
@@ -440,6 +449,8 @@ pub struct MessagingUi {
 	preview_slash_commands: bool,
 	switcher_frame: bool,
 	archives: archives::ArchivesUi,
+	active_threads: archives::ActiveThreads,
+	split: split::Split,
 	archive_parent: Option<Id>,
 	thread_create: thread_create::ThreadCreateUi,
 	new_message: new_message::NewMessageUi,
@@ -576,6 +587,8 @@ pub struct MessagingUi {
 	member_extent: Option<((u64, Id, u64), usize)>,
 	guild: Option<Id>,
 	navigation_channel: Option<Id>,
+	/// The conversation the panes beside it were last laid out for.
+	sheet_channel: Option<Id>,
 	pub logout_requested: bool,
 	/// Accounts remembered on this device, most recently used first.
 	pub accounts: Vec<model::SavedAccount>,
@@ -946,6 +959,29 @@ enum MentionWrite {
 const BUILD_BADGE_ROOM: f32 = 250.0;
 /// Conservative width of the offline-preview pill in the title bar.
 const OFFLINE_BADGE_ROOM: f32 = 120.0;
+
+/// What an empty composer says it writes to.
+pub(crate) fn composer_hint(state: &State, channel: Id) -> String {
+	let Some(known) = state.channel(channel) else {
+		return crate::i18n::translate("composer-placeholder");
+	};
+	let (key, name) = match known.kind {
+		10..=12 => ("composer-placeholder-thread", known.name.as_str()),
+		// Voice chats are named without the text channel's number sign.
+		2 | 13 => ("composer-placeholder-voice", known.name.as_str()),
+		_ if known.guild.is_some() => ("composer-placeholder-channel", known.name.as_str()),
+		_ => (
+			"composer-placeholder-direct",
+			state.conversation_name(known),
+		),
+	};
+	let argument = if key == "composer-placeholder-direct" {
+		"name"
+	} else {
+		"channel"
+	};
+	crate::i18n::translate_args(key, &[(argument, name)])
+}
 
 impl MessagingUi {
 	pub fn interaction_modal_id(&self) -> Option<Id> {
@@ -3808,8 +3844,28 @@ impl MessagingUi {
 						self.new_message.open_for_group(state, c.id);
 					}
 				}
+				// Beside an open post the forum's header keeps only the forum's own tools.
+				let listing = self.split.pair().is_some_and(|pair| pair.forum);
 				if state.selected.is_some() && !selected_voice {
-					if self.search.open && !self.search.pins() {
+					// A parent channel beside its thread has no room for the search field.
+					let narrow = self.split.pair().is_some();
+					if narrow {
+						if !listing
+							&& ui
+								.add_enabled_ui(state.can_search(), |ui| {
+									icons::button(
+										ui,
+										icons::Icon::Search,
+										32.0,
+										&language.text("search-conversation"),
+									)
+								})
+								.inner
+								.clicked()
+						{
+							self.search.toggle(false);
+						}
+					} else if self.search.open && !self.search.pins() {
 						ui.allocate_ui_with_layout(
 							egui::vec2(
 								search::SEARCH_WIDTH
@@ -3894,8 +3950,12 @@ impl MessagingUi {
 					} else {
 						(icons::Icon::Profile, language.text("show-user-profile"))
 					};
-					if icons::toggle(ui, icon, 32.0, show_members, &label).clicked() {
-						if wide_members {
+					if !listing && icons::toggle(ui, icon, 32.0, show_members, &label).clicked() {
+						if self.split.pair().is_some() {
+							// The thread's column makes room for the parent's member list.
+							*self.members_preference(state) = true;
+							self.split.close();
+						} else if wide_members {
 							let shown = self.members_preference(state);
 							*shown = !*shown;
 						} else {
@@ -3903,25 +3963,27 @@ impl MessagingUi {
 						}
 					}
 					let pins_open = self.search.open && self.search.pins();
-					let pins = ui
-						.add_enabled_ui(state.can_search() || pins_open, |ui| {
-							icons::toggle(
-								ui,
-								icons::Icon::Pin,
-								32.0,
-								pins_open,
-								&language.text("pinned-messages"),
-							)
-						})
-						.inner;
-					if pins.clicked()
-						&& self.search.toggle(true)
-						&& let Some(command) = state.request_pins()
-					{
-						commands.push(command);
+					if !listing {
+						let pins = ui
+							.add_enabled_ui(state.can_search() || pins_open, |ui| {
+								icons::toggle(
+									ui,
+									icons::Icon::Pin,
+									32.0,
+									pins_open,
+									&language.text("pinned-messages"),
+								)
+							})
+							.inner;
+						if pins.clicked()
+							&& self.search.toggle(true)
+							&& let Some(command) = state.request_pins()
+						{
+							commands.push(command);
+						}
+						self.pins_anchor =
+							(self.search.open && self.search.pins()).then_some(pins.rect);
 					}
-					self.pins_anchor =
-						(self.search.open && self.search.pins()).then_some(pins.rect);
 					if let Some(c) = channel
 						.as_ref()
 						.filter(|c| c.guild.is_some() && matches!(c.kind, 0 | 5 | 15 | 16))
@@ -5067,22 +5129,7 @@ impl MessagingUi {
 		// The text menu owns the frame its opener is pressed in; Enter there opens
 		// the menu instead of sending, even when no suggestion consumed it.
 		let enter = send_pressed && !menu_opening;
-		let placeholder = state.channel(channel).map_or_else(
-			|| crate::i18n::translate("composer-placeholder"),
-			|c| {
-				if c.guild.is_some() {
-					crate::i18n::translate_args(
-						"composer-placeholder-channel",
-						&[("channel", &c.name)],
-					)
-				} else {
-					crate::i18n::translate_args(
-						"composer-placeholder-direct",
-						&[("name", state.conversation_name(c))],
-					)
-				}
-			},
-		);
+		let placeholder = composer_hint(state, channel);
 		let can_attach = !editing_here
 			&& self.slash_commands.active.is_none()
 			&& state.can_attach(channel)
@@ -5193,25 +5240,23 @@ impl MessagingUi {
                         };
                         menu
                             .id(attach.id.with(("composer-add", state.generation, channel)))
+                            .gap(6.0)
+                            .frame(menu::frame(ui.ctx()))
                             .show(|ui| {
-                                ui.set_min_width(200.0);
-                                ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
-                                // Discord-style rows: the glyph follows the row's text colour, so it dims when disabled.
-                                let item = |icon: icons::Icon, key: &str| {
-                                    egui::Button::new((
-                                        egui::Atom::paint(egui::Vec2::splat(18.0), move |ui, args| {
-                                            icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
-                                        }),
-                                        crate::i18n::translate(key),
-                                    ))
-                                };
-                                if ui.add_enabled(can_attach, item(icons::Icon::File, "lib-ime-updates-text-attach-files")).clicked() {
+                                menu::setup(ui);
+                                if menu::Item::key("lib-ime-updates-text-attach-files")
+                                    .icon(icons::Icon::File)
+                                    .enabled(can_attach)
+                                    .pick(ui)
+                                {
                                     self.attach_requested = true;
-                                    ui.close();
                                 }
-                                if ui.add_enabled(can_create_poll, item(icons::Icon::ChartBar, "lib-ime-updates-text-create-a-poll")).clicked() {
+                                if menu::Item::key("lib-ime-updates-text-create-a-poll")
+                                    .icon(icons::Icon::ChartBar)
+                                    .enabled(can_create_poll)
+                                    .pick(ui)
+                                {
                                     self.poll_creator.open(state, channel);
-                                    ui.close();
                                 }
                             });
                     }
@@ -6855,6 +6900,18 @@ impl MessagingUi {
 		{
 			commands.push(command);
 		}
+		if let Some((guild, hidden)) = self.server_menu.hide_muted_requested.take() {
+			self.set_muted_channels_hidden(state, guild, hidden);
+		}
+		if let Some((anchor, category)) = self.server_menu.create_requested.take() {
+			self.channel_menu.create(anchor, category, state.generation);
+		}
+		if let Some(guild) = self.server_menu.profile_requested.take() {
+			self.open_profile_settings(Some(guild));
+		}
+		if let Some(guild) = self.server_menu.threads_requested.take() {
+			self.active_threads.open(guild);
+		}
 		if let Some(guild) = self.server_menu.settings_requested.take()
 			&& let Some(command) = self.preview_server_settings(state, guild)
 		{
@@ -6909,8 +6966,15 @@ impl MessagingUi {
 		self.search.extension_actions = self.extensions.message_actions();
 		let search_open =
 			self.search.results_visible(state) && state.selected.is_some() && !selected_voice;
+		let split = if search_open {
+			None
+		} else {
+			self.sync_split(state, ui.available_width(), &mut commands)
+		};
+		let selected_forum = selected_forum || split.is_some_and(|pair| pair.forum);
 		let show_members = !selected_voice
 			&& !search_open
+			&& split.is_none()
 			&& state.selected.is_some()
 			&& if wide_members {
 				*self.members_preference(state)
@@ -6960,6 +7024,8 @@ impl MessagingUi {
 					);
 				});
 		}
+		// Whether a sheet of its own stands beside the conversation.
+		let mut beside = false;
 		// A one-to-one DM shows the other person's profile where servers list members.
 		let dm_recipient = (show_members && wide_members)
 			.then(|| state.selected.and_then(|id| state.channel(id)))
@@ -6993,10 +7059,10 @@ impl MessagingUi {
 				commands.push(command);
 			}
 			if wide_members {
-				egui::Panel::right("people-pane")
+				let panel = egui::Panel::right("people-pane")
 					.resizable(false)
-					.show_separator_line(!design::has_window_background(ui))
-					.exact_size(240.0)
+					.show_separator_line(false)
+					.exact_size(240.0 + design::SEAM)
 					.frame(
 						egui::Frame::new()
 							.fill(design::section_surface(
@@ -7004,16 +7070,16 @@ impl MessagingUi {
 								background.sidebar,
 								design::ImageSection::MemberList,
 							))
-							.inner_margin(egui::Margin {
-								left: 8,
-								right: 8,
-								top: 8,
-								bottom: 8,
-							}),
-					)
-					.show(ui, |ui| {
-						self.member_rows(ui, state, &mut commands);
-					});
+							.corner_radius(split::sheet_radius(ui))
+							.outer_margin(split::seam_margin())
+							.inner_margin(egui::Margin::same(8)),
+					);
+				beside = true;
+				// It glides when toggled, not on every visit to a conversation that has it.
+				let settled = self.sheet_channel != state.selected;
+				split::show_sheet(ui, panel, "people-pane", settled, |ui| {
+					self.member_rows(ui, state, &mut commands);
+				});
 			} else {
 				let response = dialog::Dialog::new("members-narrow", language.text("members"))
 					.subtitle(language.text("members-description"))
@@ -7032,7 +7098,22 @@ impl MessagingUi {
 		} else if state.members.is_some() {
 			commands.push(state.close_members());
 		}
+		self.sheet_channel = state.selected;
 		self.reaction_picker.sync(state, state.selected);
+		let mut voice_beside = false;
+		if let Some(pair) = split {
+			beside = true;
+			self.split_thread(ui, state, pair, &mut commands);
+		} else if selected_voice
+			&& self.voice_chat_open
+			&& ui.available_width() >= split::MIN_BODY
+			&& let Some(channel) = state.selected
+		{
+			(voice_beside, beside) = (true, true);
+			self.split_voice_chat(ui, state, channel, &mut commands);
+		}
+		let split = split.filter(|_| self.split.pair().is_some());
+		let body = ui.available_rect_before_wrap();
 		egui::CentralPanel::default()
 			.frame(
 				egui::Frame::new()
@@ -7040,6 +7121,15 @@ impl MessagingUi {
 						egui::Color32::TRANSPARENT
 					} else {
 						background.chat
+					})
+					.corner_radius(if beside && !design::has_window_background(ui) {
+						egui::CornerRadius {
+							ne: 8,
+							se: 8,
+							..egui::CornerRadius::ZERO
+						}
+					} else {
+						egui::CornerRadius::ZERO
 					})
 					.inner_margin(0),
 			)
@@ -7110,7 +7200,9 @@ impl MessagingUi {
 				}
 				// In a DM call the header moves onto the call stage, shown while hovered.
 				let header_in_call = !search_open && self.dm_call_stage(state).is_some();
-				if !search_open && !header_in_call && dm_recipient.is_none() {
+				if let Some(pair) = split {
+					self.split_parent_header(ui, state, pair, &mut commands);
+				} else if !search_open && !header_in_call && dm_recipient.is_none() {
 					self.channel_header(
 						ui,
 						state,
@@ -7158,23 +7250,17 @@ impl MessagingUi {
 					return;
 				};
 				if selected_voice {
-					if !self.voice_chat_open {
+					// Beside the stage the chat has its own column; a narrow window shows
+					// one or the other.
+					if !self.voice_chat_open || voice_beside {
 						self.voice_channel(ui, state, channel, &mut commands);
 						return;
 					}
-					// Keep the existing conversation renderer beside the stage. On narrow
-					// windows chat takes the body; Hide chat returns to the full stage.
-					if ui.available_width() >= 720.0 {
-						let chat_width = (ui.available_width() * 0.4).clamp(320.0, 440.0);
-						egui::Panel::left("voice-stage")
-							.exact_size(ui.available_width() - chat_width)
-							.resizable(false)
-							.frame(egui::Frame::NONE)
-							.show(ui, |ui| {
-								self.voice_channel(ui, state, channel, &mut commands);
-							});
-					}
 				}
+				// The forum's own list stays while one of its posts is open beside it.
+				let channel = split
+					.filter(|pair| pair.forum)
+					.map_or(channel, |pair| pair.parent);
 				if selected_forum {
 					// Both post fields paste like the message composer: files and images from
 					// any app join the post's attachments, text lands in the focused field.
@@ -7227,10 +7313,31 @@ impl MessagingUi {
 					if let Some(index) = toggle_spoiler {
 						self.toggle_attachment_spoiler(index, files.len());
 					}
+					// A new post's fields and files belong to the forum, not to the open post.
+					if self.forum.drafting()
+						&& let Some(pair) = split
+						&& let Some(command) = state.select(pair.parent)
+					{
+						commands.push(command);
+					}
 					return;
 				}
-				self.conversation(ui, state, channel, &mut commands, message_fill);
+				if let Some(pair) = split
+					&& pair.open == pair.thread
+				{
+					self.other_column(ui, state, pair.parent, &mut commands);
+				} else {
+					self.conversation(ui, state, channel, &mut commands, message_fill);
+				}
 			});
+		if beside {
+			let gap = egui::Rect::from_min_size(
+				body.right_top(),
+				egui::vec2(design::SEAM, body.height()),
+			);
+			design::paint_seam(ui, gap);
+		}
+		self.finish_split(state, &mut commands);
 		self.show_overlays(
 			ui,
 			state,
@@ -7294,6 +7401,71 @@ impl MessagingUi {
 		if self.timeline.escape_to_present(state).is_some() {
 			ctx.request_repaint();
 		}
+	}
+	/// Paints the open conversation's rows with the reader's display settings.
+	fn conversation_timeline(&mut self, ui: &mut egui::Ui, state: &mut State) {
+		let Some(channel) = state.selected else {
+			return;
+		};
+		// Rows keep their widgets wherever the split puts this conversation.
+		let id = egui::Id::unique(("conversation-timeline", state.generation, channel));
+		ui.scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
+			design::paint_chat_background(ui, ui.available_rect_before_wrap());
+			self.timeline.can_speak = self.speech_available;
+			self.timeline.hide_media_links = self.reading_preferences.hide_media_links;
+			self.timeline.hide_blocked_messages = self.hide_blocked_messages;
+			self.timeline.hide_ignored_messages = self.hide_ignored_messages;
+			self.timeline.hide_server_tags =
+				self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
+			self.timeline.spoiler_media_style = self.spoiler_media_style;
+			self.timeline.compact_messages = self.reading_preferences.compact_messages;
+			self.timeline.username_display = self.username_display;
+			self.timeline.show_device_indicator = self.show_device_indicator;
+			self.timeline.double_click_reaction = self
+				.reading_preferences
+				.double_click_reaction_enabled
+				.then_some(self.reading_preferences.double_click_emoji());
+			self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
+			self.timeline.extension_actions = self.extensions.message_actions();
+			let alternatives = self.extensions.alternatives();
+			if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
+				&& crate::select::has_selection(ui.ctx())
+			{
+				let changed: Vec<_> = self
+					.timeline
+					.alternatives
+					.keys()
+					.chain(alternatives.keys())
+					.copied()
+					.filter(|id| self.timeline.alternatives.get(id) != alternatives.get(id))
+					.map(|id| id.0)
+					.collect();
+				crate::select::forget_items(ui.ctx(), &changed, false);
+			}
+			self.timeline.alternatives = alternatives;
+			self.timeline.observe_shown = self.extensions.observes_shown_messages();
+			self.timeline.quick_reactions = Some(self.reaction_picker.quick_reactions(state));
+			let normal_style = (self.text_sizes.chat != 100).then(|| ui.style().clone());
+			if normal_style.is_some() {
+				let mut body = egui::TextStyle::Body.resolve(ui.style());
+				body.size *= f32::from(self.text_sizes.chat) / 100.0;
+				ui.style_mut()
+					.text_styles
+					.insert(egui::TextStyle::Body, body);
+			}
+			self.timeline.show_with_scroll(
+				ui,
+				state,
+				&mut self.editing,
+				&mut self.deleting,
+				(&mut self.avatars, &mut self.profile),
+				self.pending_upload.as_ref(),
+				&mut self.scroll,
+			);
+			if let Some(style) = normal_style {
+				ui.set_style(style);
+			}
+		});
 	}
 	/// A text conversation's composer, notices and timeline below whatever header the caller
 	/// drew, with the requests they raise. The usual layout and a plugin's chat window share it.
@@ -7384,40 +7556,6 @@ impl MessagingUi {
 				bottom: 0,
 			})
 			.show(ui, |ui| {
-				design::paint_chat_background(ui, ui.available_rect_before_wrap());
-				self.timeline.hide_media_links = self.reading_preferences.hide_media_links;
-				self.timeline.hide_blocked_messages = self.hide_blocked_messages;
-				self.timeline.hide_ignored_messages = self.hide_ignored_messages;
-				self.timeline.hide_server_tags =
-					self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
-				self.timeline.spoiler_media_style = self.spoiler_media_style;
-				self.timeline.compact_messages = self.reading_preferences.compact_messages;
-				self.timeline.username_display = self.username_display;
-				self.timeline.show_device_indicator = self.show_device_indicator;
-				self.timeline.double_click_reaction = self
-					.reading_preferences
-					.double_click_reaction_enabled
-					.then_some(self.reading_preferences.double_click_emoji());
-				self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
-				self.timeline.extension_actions = self.extensions.message_actions();
-				let alternatives = self.extensions.alternatives();
-				if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
-					&& crate::select::has_selection(ui.ctx())
-				{
-					let changed: Vec<_> = self
-						.timeline
-						.alternatives
-						.keys()
-						.chain(alternatives.keys())
-						.copied()
-						.filter(|id| self.timeline.alternatives.get(id) != alternatives.get(id))
-						.map(|id| id.0)
-						.collect();
-					crate::select::forget_items(ui.ctx(), &changed, false);
-				}
-				self.timeline.alternatives = alternatives;
-				self.timeline.observe_shown = self.extensions.observes_shown_messages();
-				self.timeline.quick_reactions = Some(self.reaction_picker.quick_reactions(state));
 				let mut seen = std::collections::BTreeSet::new();
 				let author_lookup: Vec<_> = state
 					.timeline
@@ -7432,26 +7570,7 @@ impl MessagingUi {
 					commands.push(command);
 				}
 				self.conversation_shown = state.selected;
-				let normal_style = (self.text_sizes.chat != 100).then(|| ui.style().clone());
-				if normal_style.is_some() {
-					let mut body = egui::TextStyle::Body.resolve(ui.style());
-					body.size *= f32::from(self.text_sizes.chat) / 100.0;
-					ui.style_mut()
-						.text_styles
-						.insert(egui::TextStyle::Body, body);
-				}
-				self.timeline.show_with_scroll(
-					ui,
-					state,
-					&mut self.editing,
-					&mut self.deleting,
-					(&mut self.avatars, &mut self.profile),
-					self.pending_upload.as_ref(),
-					&mut self.scroll,
-				);
-				if let Some(style) = normal_style {
-					ui.set_style(style);
-				}
+				self.conversation_timeline(ui, state);
 				if let Some((id, action)) = self.timeline.poll_action.take()
 					&& let Some(command) = state.prepare_poll(Some(id), action)
 				{
@@ -7704,6 +7823,8 @@ impl MessagingUi {
 			self.archives
 				.show(&ctx, state, &mut commands, &mut self.avatars);
 		}
+		self.active_threads
+			.show(&ctx, state, &mut commands, &mut self.avatars);
 		if let Some(parent) = self.timeline.threads_request.take() {
 			self.archive_parent = Some(parent);
 		}
@@ -7867,6 +7988,15 @@ impl MessagingUi {
 			&mut self.timeline.opening,
 		);
 		self.interaction_file_request = self.interaction_components.file_request.take();
+		if let Some(post) = self.timeline.post_details_request.take() {
+			self.channel_menu.load_post(post);
+		}
+		if let Some(text) = self.timeline.speak.take() {
+			self.speech_requested = Some(text);
+		}
+		if let Some((post, follow)) = self.timeline.follow_request.take() {
+			self.channel_menu.follow_post(post, follow);
+		}
 		if let Some(id) = self.timeline.dismiss_ephemeral.take() {
 			state.dismiss_ephemeral(id);
 			self.timeline.components.forget_message(id);
@@ -7966,6 +8096,11 @@ impl MessagingUi {
 				}
 				user_menu::Action::Shortcut(intent) => {
 					self.apply_shortcut(state, intent);
+					None
+				}
+				user_menu::Action::InviteToServer { guild, user } => {
+					self.profile.hide();
+					self.server_menu.invite_friend(state, guild, &user);
 					None
 				}
 				user_menu::Action::Mention(user) => {
@@ -12056,7 +12191,7 @@ mod composer_tests {
 				let mut activated = false;
 				for _ in 0..80 {
 					let labels = frame(&mut view, &mut state, vec![edit_key(egui::Key::Tab)]);
-					if labels.iter().any(|(text, _)| text == "Edit message") {
+					if labels.iter().any(|(text, _)| text == "Edit Message") {
 						frame(&mut view, &mut state, vec![edit_key(egui::Key::Enter)]);
 						activated = true;
 						break;

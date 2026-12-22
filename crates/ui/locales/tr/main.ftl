@@ -484,7 +484,6 @@ channel-menu-context-edit-category = Kategoriyi Düzenle
 # Context: context
 channel-menu-context-edit-channel = Kanalı Düzenle
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Favoriler bu cihaza kaydedilir.
 # Context: context
 channel-menu-context-invite-to-channel = Kanala Davet Et
 # Context: context
@@ -600,7 +599,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Diğer sunuculardan em
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Üyelerin yeni emoji reaksiyonları eklemesine olanak tanır.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Üyelerin kanal izinlerini değiştirmesine olanak tanır.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Üyelerin web kancaları oluşturmasına, düzenlemesine ve silmesine olanak tanır.
 # Context: add
@@ -608,7 +606,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Üye
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Üyelerin başkalarının mesajlarını silmesine izin verir.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Üyelerin kanal ayarlarını düzenlemesine ve kanalları silmesine olanak tanır.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Üyelerin kişileri bu sunucuya davet etmesine izin verir.
 # Context: add
@@ -638,7 +635,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Üyelerin herke
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Üyelerin dosya ve medya yüklemesine izin verir.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Üyelerin bu kanalları görüntülemesine izin verir.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Herkesi veya rollerin tamamını bilgilendiren bahsetmelere izin verir.
 # Context: add
@@ -730,17 +726,14 @@ channel-permissions-show-private-channel = Özel Kanal
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Bu ayarları değiştirmek için Kanalları Yönet ve İzinleri Yönet'e ihtiyacınız vardır.
 # Context: targets
-channel-permissions-targets-add-member = Üye Ekle
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Rol veya üye ekle
+channel-permissions-targets-add-role-or-member = Rol veya üye ekle
 # Context: targets
 channel-permissions-targets-member = Üye
 # Context: targets
-channel-permissions-targets-member-id = Üye kimliği
 # Context: targets
-channel-permissions-targets-role = Rol
 # Context: targets
-channel-permissions-targets-roles-members = ROLLER/ÜYELER
+channel-permissions-targets-roles-members = Roller/Üyeler
 # Context: targets
 channel-access-title = Bu kanala kimler erişebilir?
 channel-access-category = Bu kategoriye kimler erişebilir?
@@ -1483,11 +1476,9 @@ group-menu-menu-leave-group = Gruptan Ayrıl
 # Context: menu
 group-menu-menu-mute-conversation = Konuşmayı Sessize Al
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Bu görüşmenin sesini açana kadar bildirimleri sessize alın.
 # Context: menu
 group-menu-menu-pin-dm = DM'yi sabitle
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Sabitlenen doğrudan mesajlar bu cihaza kaydedilir.
 # Context: menu
 group-menu-menu-unmute-conversation = Konuşmanın Sesini Aç
 # Context: menu
@@ -1864,7 +1855,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ seç · Sekme/Giriş ekle · 
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Mesajı kopyala
+message-menu-copy = Metni kopyala
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -2066,7 +2057,6 @@ polls-duration-hours = { $hours } saat
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Favorilere Ekle
 # Context: context
 post-menu-context-close-post = Gönderiyi Kapat
 # Context: context
@@ -2086,7 +2076,6 @@ post-menu-context-edit-tags = Etiketleri Düzenle
 # Context: context
 post-menu-context-edit-thread = Konuyu Düzenle
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Favoriler bu cihaza kaydedilir.
 # Context: context
 post-menu-context-follow-post = Gönderiyi Takip Et
 # Context: context
@@ -2118,7 +2107,6 @@ post-menu-context-pin-post = Gönderiyi Pinle
 # Context: context
 post-menu-context-pin-thread = Konuyu Sabitle
 # Context: context
-post-menu-context-remove-from-favorites = Favorilerden Kaldır
 # Context: context
 post-menu-context-retry = Yeniden dene
 # Context: context
@@ -2261,19 +2249,13 @@ profiles-activity-verb-streaming = Akış
 # Context: activity_verb
 profiles-activity-verb-watching = izliyorum
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Arkadaş Takma Adını Ekle
 # Context: more_menu
-profiles-more-menu-add-note = Not Ekle
 # Context: more_menu
-profiles-more-menu-block = Engellemek
 profiles-view-full-profile = Tam Profili Görüntüle
 profiles-copy-username = Kullanıcı Adını Kopyala
-profiles-username-unavailable = Kullanıcı adını yüklemek için profili açın
 profiles-ignore = Yok Say
 profiles-unignore = Yok Saymayı Kaldır
-profiles-ignore-hint = Engellemeden Discord'un Yok Say ayarını kullanır. Kullanıcıya bildirilmez.
 profiles-report-user-profile = Kullanıcı Profilini Bildir
-profiles-report-hint = Discord destek formunu tarayıcıda açar ve kullanıcı kimliğini kopyalar
 profiles-show-activity = ETKİNLİK
 profiles-show-connections = BAĞLANTILAR
 profiles-show-friends-since = ŞU TARİHTEN BERİ ARKADAŞ
@@ -2283,20 +2265,15 @@ profiles-show-note-only-you = Yalnızca sana görünür
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Web kancası kimliğini kopyala
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Arkadaşın Takma Adını Düzenle
 profiles-more-menu-edit-main-profile = Ana profili düzenle
 # Context: more_menu
 profiles-more-menu-mute = Sesini kapatmak
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Sesi açana kadar bu doğrudan mesajın bildirimlerini sessize alın.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Bu kullanıcıyla açık doğrudan mesaj yok.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Onaylanmış arkadaşlar için özel takma adlar mevcuttur.
 # Context: more_menu
 profiles-more-menu-remove-friend = Arkadaşı Kaldır
 # Context: more_menu
-profiles-more-menu-unblock = Engellemeyi kaldır
 # Context: more_menu
 profiles-more-menu-unmute = Sesini açmak
 # Context: role_chips
@@ -4076,9 +4053,9 @@ timeline-message-actions-copy-message-id = Mesaj Kimliğini Kopyala
 # Context: message_actions
 timeline-message-actions-copy-message-link = Mesaj Bağlantısını Kopyala
 # Context: message_actions
-timeline-message-actions-create-thread = Konu Oluştur…
+timeline-message-actions-create-thread = Konu Oluştur
 # Context: message_actions
-timeline-message-actions-delete-message = Mesajı sil…
+timeline-message-actions-delete-message = Mesajı sil
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Tüm yerleştirmeleri kaldır
 # Context: message_actions
@@ -4276,19 +4253,14 @@ user-menu-contents-mention = Değinmek
 # Context: contents
 user-menu-contents-mute-conversation = Konuşmayı Sessize Al
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Sesi açana kadar bu doğrudan mesajın bildirimlerini sessize alın.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Bu kullanıcıyla açık doğrudan mesaj yok.
 # Context: contents
 user-menu-contents-pin-dm = DM'yi sabitle
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Sabitlenen doğrudan mesajlar bu cihaza kaydedilir.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Onaylanmış arkadaşlar için özel takma adlar mevcuttur.
 # Context: contents
 user-menu-contents-profile = Profil
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Bu konuşmayı DM listenizden kaldırın. Mesajlar saklanıyor.
 # Context: contents
 user-menu-contents-roles = Roller
 # Context: contents
@@ -4476,13 +4448,11 @@ voice-voice-participant-menu-mute = Sesini kapatmak
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Sesi sıfırla
 voice-server-mute = Sunucuda sustur
-voice-server-unmute = Sunucuda susturmayı kaldır
 voice-move-to = Şuraya taşı
 voice-disconnect-member = Bağlantısını kes
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Bu kişiyi yalnızca bu cihazda susturun. Başka kimse etkilenmiyor.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Sesini açmak
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Kullanıcı ses düzeyi
 # Context: voice_participant
@@ -6977,3 +6947,53 @@ screen-private-silent = Ses paylaşılmıyor
 screen-private-back = Geri
 screen-private-motion = Akıcı hareket
 screen-private-detail = Net metin
+
+active-threads-none = Bu sunucuda aktif konu yok.
+channel-menu-context-move-to = Şuraya taşı…
+channel-menu-context-no-category = Kategori yok
+composer-placeholder-thread = "{ $channel }" içinde mesaj gönder
+message-menu-add-reaction = Tepki ekle
+message-menu-speak = Mesajı sesli oku
+post-bar-follow = Takip et
+post-bar-following = Takip ediliyor
+post-bar-react = Gönderiye tepki ver
+role-picker-none = Eşleşen rol yok.
+role-picker-search = Rol ara
+server-menu-active-threads = Aktif konular
+server-menu-copy-info = Sunucu bilgilerini kopyala
+server-menu-copy-name = Sunucu adını kopyala
+server-menu-edit-server-profile = Sunucuya özel profili düzenle
+split-close-chat = Kapat
+split-more = Diğer seçenekler
+split-open-full-view = Tam görünümde aç
+timeline-voice-intro-start = Burası { $channel } kanalının başlangıcı.
+timeline-voice-intro-title = { $channel } kanalına hoş geldin!
+user-menu-contents-invite-to-server = Sunucuya davet et
+channel-invites-subtitle = Bu kanalı açan davet bağlantıları.
+channel-menu-overview-bitrate = Bit hızı
+channel-menu-overview-bitrate-detail = 64 kbps üzerine çıkmak, bağlantısı yavaş olanlarda sorun yaratabilir.
+channel-menu-overview-hide-after-detail = Yeni konular bu süre boyunca etkinlik olmazsa kanal listesinde gösterilmez.
+channel-menu-overview-user-limit = Kullanıcı sınırı
+channel-menu-overview-user-limit-detail = Bu ses kanalına kaç kişinin katılabileceğini sınırlar. Üyeleri Taşı iznine sahip üyeler sınırı yok sayar ve başkalarını da taşıyabilir.
+channel-menu-overview-user-limit-none = Sınır yok
+channel-menu-overview-video-auto = Otomatik
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Video kalitesi
+channel-permissions-help = İzinler konusunda yardım mı gerekiyor?
+channel-permissions-manage-channel = Kanalı yönet
+channel-permissions-manage-channel-detail = Üyelerin bu kanalın adını, açıklamasını ve metin ayarlarını değiştirmesine izin verir. Kanalı da silebilirler.
+channel-permissions-manage-permissions-detail = Üyelerin bu kanalın izinlerini değiştirmesine izin verir.
+channel-permissions-manage-webhooks-detail = Üyelerin bu kanalda, başka uygulama veya sitelerden mesaj gönderebilen webhook'lar oluşturmasına, düzenlemesine ve silmesine izin verir.
+channel-permissions-not-synced = İzinler şu kategoriyle eşitlenmemiş: { $category }
+channel-permissions-subtitle = Bu kanalda kimin ne yapabileceğini izinlerle belirle.
+channel-permissions-subtitle-category = Bu kategoride kimin ne yapabileceğini izinlerle belirle.
+channel-permissions-sync-now = Şimdi eşitle
+channel-permissions-synced = İzinler şu kategoriyle eşitlenmiş: { $category }
+channel-permissions-title = Kanal izinleri
+channel-permissions-title-category = Kategori izinleri
+channel-permissions-view-channel = Kanalı gör
+channel-permissions-view-channel-detail = Üyelerin bu kanalı varsayılan olarak görmesine izin verir. @everyone için kapatırsan kanal özel olur.
+forum-settings-module-1-week = 1 hafta
+forum-settings-module-24-hours = 24 saat
+forum-settings-module-3-days = 3 gün
+composer-placeholder-voice = { $channel } kanalına mesaj gönder
