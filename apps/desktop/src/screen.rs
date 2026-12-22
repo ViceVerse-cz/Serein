@@ -16,6 +16,8 @@ use tokio::{runtime::Runtime, sync::watch, task::JoinHandle};
 use zeroize::Zeroizing;
 
 const SIGNAL_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the capture worker may still name its cause after the transport ended.
+const CAPTURE_GRACE: Duration = Duration::from_secs(2);
 
 /// Names why a share ended, under the same opt-in variable as the voice reports. A share
 /// that stops by itself otherwise leaves only the latest status, which the stop overwrites.
@@ -85,6 +87,13 @@ struct Closing {
 	/// Gateway is back, since only Discord's stream deletion ends the LIVE state.
 	unsent: bool,
 }
+/// A capture outcome still awaited after Discord deleted an early-stopped share.
+struct RetiringReport {
+	/// Counted from the transport ending, not from the deletion.
+	deadline: Instant,
+	/// Discord named why it ended the share; that reason stays the status.
+	named: bool,
+}
 struct SourceScan {
 	generation: u64,
 	context: Option<(u64, Id, u64)>,
@@ -97,8 +106,8 @@ pub(super) struct Screen {
 	live: Option<Live>,
 	closing: Option<Closing>,
 	retiring: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
-	/// Deadline for surfacing a capture failure after an early StopStream was acknowledged.
-	retiring_report: Option<Instant>,
+	/// Set while a capture failure may still be surfaced for the retiring share.
+	retiring_report: Option<RetiringReport>,
 	source_scan: Option<SourceScan>,
 	command: Option<Command>,
 	sequence: u64,
@@ -129,6 +138,30 @@ impl Screen {
 			live.task.abort();
 			self.retiring = Some(live.worker.shutdown());
 		}
+	}
+
+	/// Collects a retired worker's outcome and returns a capture error still worth a toast.
+	fn finish_retiring(&mut self, now: Instant) -> Option<Cow<'static, str>> {
+		// Expiry comes first, so an outcome that is ready but late stays unreported.
+		if self
+			.retiring_report
+			.as_ref()
+			.is_some_and(|report| now >= report.deadline)
+		{
+			self.retiring_report = None;
+		}
+		let result = match self.retiring.as_ref()?.try_recv() {
+			Ok(result) => result,
+			Err(mpsc::TryRecvError::Disconnected) => Err(Cow::Borrowed("Screen capture stopped")),
+			Err(mpsc::TryRecvError::Empty) => return None,
+		};
+		self.retiring = None;
+		let report = self.retiring_report.take()?;
+		let error = result.err()?;
+		if !report.named {
+			self.status = error.clone();
+		}
+		Some(error)
 	}
 
 	fn context(&self) -> Option<Context> {
@@ -252,14 +285,12 @@ impl Screen {
 			}
 			screen::Event::Deleted { reason } => {
 				self.pending = None;
-				let awaiting_capture = self
-					.live
-					.as_ref()
-					.is_some_and(|live| live.stop_sent && live.task.is_finished());
+				let finished = self.live.as_ref().and_then(|live| live.task_finished_at);
 				self.retire_live();
-				if awaiting_capture {
-					self.retiring_report = Some(Instant::now());
-				}
+				self.retiring_report = finished.map(|finished| RetiringReport {
+					deadline: finished + CAPTURE_GRACE,
+					named: reason.is_some(),
+				});
 				self.closing = None;
 				// A server-side end names its cause, so it is never mistaken for a local stop.
 				self.status = reason.unwrap_or("Screen sharing stopped").into();
@@ -302,29 +333,9 @@ impl Screen {
 		ctx: &egui::Context,
 		call: Option<Call<'_>>,
 	) -> Option<Command> {
-		let retired = self
-			.retiring
-			.as_ref()
-			.and_then(|done| match done.try_recv() {
-				Ok(result) => Some(result),
-				Err(mpsc::TryRecvError::Disconnected) => {
-					Some(Err(Cow::Borrowed("Screen capture stopped")))
-				}
-				Err(mpsc::TryRecvError::Empty) => None,
-			});
-		if let Some(result) = retired {
-			self.retiring = None;
-			if self.retiring_report.take().is_some()
-				&& let Err(error) = result
-			{
-				self.status = error.clone();
-				self.toast = Some((ui::design::Level::Error, error));
-			}
-		} else if self
-			.retiring_report
-			.is_some_and(|since| since.elapsed() >= Duration::from_secs(2))
-		{
-			self.retiring_report = None;
+		// Pushed directly: a deletion reason may already hold the single toast slot.
+		if let Some(error) = self.finish_retiring(Instant::now()) {
+			ui.toasts.push(ui::design::Level::Error, error);
 		}
 		if state.demo {
 			if self.context().is_some() || self.live.is_some() {
@@ -616,7 +627,7 @@ impl Screen {
 				// masked by the generic end-of-share message; a worker that never
 				// reports still fails here once the grace expires.
 				let since = live.task_finished_at.get_or_insert_with(Instant::now);
-				if since.elapsed() >= Duration::from_secs(2) {
+				if since.elapsed() >= CAPTURE_GRACE {
 					failure = Some("Screen-share connection ended".into());
 				} else {
 					ctx.request_repaint_after(Duration::from_millis(50));
@@ -1327,5 +1338,49 @@ mod tests {
 				.as_ref()
 				.is_some_and(|closing| !closing.unsent)
 		);
+	}
+
+	#[test]
+	fn named_deletion_reason_survives_a_delayed_capture_error() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		for in_time in [true, false] {
+			let (done, result) = mpsc::sync_channel(1);
+			let (mut desktop, state, mut ui, ctx, call, context) = live_screen(&runtime, result);
+			desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call));
+			// Discord's deletion arrives a second after the transport ended.
+			let finished = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
+			desktop.live.as_mut().unwrap().task_finished_at = Some(finished);
+			let mut deleted = Event::Voice(voice::Event::Stream {
+				channel: context.channel,
+				request: context.request,
+				stream_request: context.stream_request,
+				event: screen::Event::Deleted {
+					reason: Some("Synthetic server reason"),
+				},
+			});
+			desktop.observe(&state, &mut deleted);
+			assert!(desktop.finish_retiring(finished).is_none());
+
+			done.send(Err(Cow::Borrowed("Synthetic capture failure")))
+				.unwrap();
+			let now = if in_time {
+				finished + CAPTURE_GRACE - Duration::from_millis(1)
+			} else {
+				finished + CAPTURE_GRACE
+			};
+			assert_eq!(
+				desktop.finish_retiring(now).as_deref(),
+				in_time.then_some("Synthetic capture failure")
+			);
+			assert!(desktop.retiring.is_none() && desktop.retiring_report.is_none());
+			assert_eq!(desktop.status, "Synthetic server reason");
+			assert!(matches!(
+				desktop.toast,
+				Some((ui::design::Level::Info, ref reason)) if reason == "Synthetic server reason"
+			));
+		}
 	}
 }
