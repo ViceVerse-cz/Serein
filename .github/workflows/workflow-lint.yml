@@ -36,8 +36,8 @@ jobs:
                 inscalar = 0
               }
             }
-            /^[[:space:]]*[^[:space:]#][^:]*:[[:space:]]*[|>][+-]?[0-9]*[[:space:]]*(#.*)?$/ {
-              scalar_indent = ind($0); inscalar = 1; print (inblock ? substr($0, 5) : $0); next
+            /^[[:space:]]*[^[:space:]#][^:]*:[[:space:]]*[|>]([+-]?[0-9]*|[0-9]*[+-]?)[[:space:]]*(#.*)?$/ {
+              scalar_indent = ind($0); inscalar = 1; if (inblock && scalar_indent <= indent) inblock = 0; print (inblock ? substr($0, 5) : $0); next
             }
             /^[[:space:]]*- parallel:[[:space:]]*(#.*)?$/ { indent = ind($0); inblock = 1; next }
             {
@@ -60,7 +60,7 @@ jobs:
                 inscalar = 0
               }
             }
-            /^[[:space:]]*[^[:space:]#][^:]*:[[:space:]]*[|>][+-]?[0-9]*[[:space:]]*(#.*)?$/ {
+            /^[[:space:]]*[^[:space:]#][^:]*:[[:space:]]*[|>]([+-]?[0-9]*|[0-9]*[+-]?)[[:space:]]*(#.*)?$/ {
               scalar_indent = ind($0); inscalar = 1; next
             }
             /^[[:space:]]*-[[:space:]]*parallel:[[:space:]]*(#.*)?$/ { found = 1 }
