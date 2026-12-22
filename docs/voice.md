@@ -793,8 +793,10 @@ Use the gear on the current share to preview a replacement. The current
 external window stays live when both captures can run together. For a desktop
 share, macOS system picker or Linux portal, Serein pauses the old capture first
 so the shared display cannot show the private preview. The sender
-generates black frames and stops sharing audio while the microphone retains
-its call settings. Cancelling leaves that pause in effect. Resume opens the
+stops sharing audio and sends black frames while the microphone retains
+its call settings. If black-frame encoding fails, the share stays paused
+without sending video. Viewers may still see the last delivered picture.
+Cancelling leaves that pause in effect. Resume opens the
 picker again. Confirm a new preview or stop sharing.
 
 On Windows, direct capture tests the replacement encoder on the first private

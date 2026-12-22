@@ -1524,6 +1524,48 @@ fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Optio
 	}
 }
 
+// A paused stream must never fall through to the retired capture, even when
+// a black keyframe cannot be encoded. Signaling can still adopt a replacement.
+enum PausedVideo {
+	Black(Vec<u8>, Instant, Instant),
+	Silent,
+}
+
+impl PausedVideo {
+	fn new(data: Option<Vec<u8>>) -> Self {
+		let now = Instant::now();
+		match data {
+			Some(data) => Self::Black(data, now, now),
+			None => Self::Silent,
+		}
+	}
+}
+
+async fn next_stream_frame(
+	video: Option<&mut crate::screen::Video>,
+	paused: Option<&mut PausedVideo>,
+) -> Option<crate::screen::EncodedFrame> {
+	match (video, paused) {
+		(Some(video), Some(PausedVideo::Black(data, origin, deadline)))
+			if video.ready.load(Ordering::Acquire) =>
+		{
+			if !video.keyframe.load(Ordering::Acquire) {
+				tokio::time::sleep_until(*deadline).await;
+			}
+			video.keyframe.store(false, Ordering::Release);
+			*deadline = Instant::now() + Duration::from_secs(1);
+			Some(crate::screen::EncodedFrame {
+				data: data.clone(),
+				timestamp: (origin.elapsed().as_micros() * 90 / 1000) as u32,
+				keyframe: true,
+				settings: None,
+			})
+		}
+		(Some(video), None) => video.frames.recv().await,
+		_ => std::future::pending().await,
+	}
+}
+
 fn screen_video_announcement(
 	video: &crate::screen::Video,
 	audio: u32,
@@ -1724,7 +1766,7 @@ async fn run_stream_inner(
 	let mut playout = crate::video_playout::Playout::default();
 	let mut outgoing_keyframe = false;
 	let mut outgoing_dropped = false;
-	let mut privacy: Option<(Vec<u8>, Instant, Instant)> = None;
+	let mut privacy = None;
 	let mut clock = StreamClock::default();
 	let mut signal_window = Instant::now();
 	let mut signal_count = 0u16;
@@ -1771,9 +1813,9 @@ async fn run_stream_inner(
 					source.keyframe = Arc::new(AtomicBool::new(true));
 					let data = tokio::task::spawn_blocking(crate::screen::privacy_frame)
 						.await
-						.map_err(|_| "Could not prepare a private screen")??;
-					let now = Instant::now();
-					privacy = Some((data, now, now));
+						.ok()
+						.and_then(Result::ok);
+					privacy = Some(PausedVideo::new(data));
 				}
 				_ready = Some(StreamReady::new(source.ready.clone()));
 				source.state.pending.store(false, Ordering::Release);
@@ -2044,22 +2086,7 @@ async fn run_stream_inner(
 				audio_timestamp=audio_timestamp.wrapping_add(960);
 				metrics.poll(false,0,false,0);
 			},
-			frame=async {
-				match (video.as_mut(), privacy.as_mut()) {
-					(Some(video), Some((data, origin, deadline))) => {
-						if !video.ready.load(Ordering::Acquire) {return std::future::pending().await;}
-						if !video.keyframe.load(Ordering::Acquire) {tokio::time::sleep_until(*deadline).await;}
-						video.keyframe.store(false, Ordering::Release);
-						*deadline = Instant::now() + Duration::from_secs(1);
-						Some(crate::screen::EncodedFrame {
-							data: data.clone(), timestamp: (origin.elapsed().as_micros()*90/1000) as u32,
-							keyframe: true, settings: None,
-						})
-					},
-					(Some(video), None) => video.frames.recv().await,
-					_=>std::future::pending().await,
-				}
-			}, if outgoing.is_empty()=>{
+			frame=next_stream_frame(video.as_mut(), privacy.as_mut()), if outgoing.is_empty()=>{
 				if privacy.is_none() && video.as_ref().is_some_and(|source|source.state.paused.load(Ordering::Acquire)) {continue;}
 				let Some(mut frame)=frame else {return Ok(());};
 				frame.timestamp = clock.stamp(frame.timestamp, Instant::now());
@@ -3070,6 +3097,33 @@ mod tests {
 			assert_eq!(&packet[..4], &[0x13, 0x37, 0xca, 0xfe]);
 		}
 	}
+	#[test]
+	fn failed_privacy_encode_neither_reads_retired_frames_nor_ends_the_share() {
+		use futures_util::FutureExt;
+		let (worker, mut source) =
+			crate::screen::Worker::synthetic_preview(crate::screen::Settings {
+				source: crate::screen::SourceId::Display(1),
+				width: 1280,
+				height: 720,
+				fps: 30,
+				cursor: true,
+				audio: false,
+				audio_filter: Default::default(),
+			});
+		worker.pause();
+		source.frames.close();
+		source.ready.store(true, Ordering::Release);
+		let mut paused = PausedVideo::new(None);
+		assert!(
+			next_stream_frame(Some(&mut source), Some(&mut paused))
+				.now_or_never()
+				.is_none()
+		);
+		let (_next, video) = crate::screen::Worker::synthetic_preview(source.settings);
+		worker.replace_with(video).unwrap();
+		assert!(source.replacement.try_recv().is_ok());
+	}
+
 	#[test]
 	fn queued_source_switch_stays_pending_until_transport_adoption() {
 		let settings = crate::screen::Settings {

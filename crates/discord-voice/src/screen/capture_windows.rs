@@ -28,8 +28,10 @@ mod audio;
 #[path = "capture_windows_dxgi.rs"]
 mod dxgi;
 
-pub(crate) fn audio_apps() -> Vec<client_core::screen::AudioApp> {
-	audio::audio_apps()
+pub(crate) fn audio_apps(
+	filter: client_core::screen::AudioFilter,
+) -> Vec<client_core::screen::AudioApp> {
+	audio::audio_apps(filter)
 }
 
 fn monitor_id(monitor: &Monitor) -> u64 {

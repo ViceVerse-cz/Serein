@@ -573,6 +573,10 @@ impl ScreenUi {
 		);
 	}
 
+	pub fn selected_audio_apps(&self) -> Option<AudioFilter> {
+		self.list_audio_apps().then_some(self.audio_filter)
+	}
+
 	pub fn list_audio_apps(&self) -> bool {
 		self.audio && matches!(self.audio_filter, AudioFilter::Apps(_))
 	}

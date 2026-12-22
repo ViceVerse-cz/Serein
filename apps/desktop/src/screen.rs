@@ -390,7 +390,7 @@ impl Screen {
 			if !state.demo && self.source_scan.is_none() && ui.screen.supported {
 				let (send, receive) = mpsc::sync_channel(1);
 				let wake = ctx.clone();
-				let list_audio = ui.screen.list_audio_apps();
+				let list_audio = ui.screen.selected_audio_apps();
 				self.status = "Looking for screens and windows…".into();
 				match std::thread::Builder::new()
 					.name("screen-sources".into())
@@ -398,7 +398,7 @@ impl Screen {
 						let _ =
 							send.send(discord_voice::screen::sources().map(|sources| SourceList {
 								sources,
-								audio_apps: list_audio.then(discord_voice::screen::audio_apps),
+								audio_apps: list_audio.map(discord_voice::screen::audio_apps),
 							}));
 						wake.request_repaint();
 					}) {
@@ -504,7 +504,11 @@ impl Screen {
 		{
 			self.preview_retiring = None;
 		}
+		let window_visible =
+			ctx.input(|input| input.focused && !input.viewport().minimized.unwrap_or(false));
 		if let Some(preview) = &mut self.preview {
+			let visible = ui.screen.open && window_visible;
+			preview.worker.set_preview_visible(visible);
 			let valid = Some(preview.context) == call_context
 				&& ui.screen.context == call_context
 				&& state.has_stream_access(preview.context.1)
@@ -517,15 +521,19 @@ impl Screen {
 				let reason = result
 					.err()
 					.unwrap_or(Cow::Borrowed("Screen capture stopped"));
+				// A failed replacement must not restart an exposed display behind
+				// the user's back. Restore the last selection for explicit Resume.
+				if preview.shown && self.live.as_ref().is_some_and(|live| live.worker.paused()) {
+					ui.screen.finish_settings_change(None);
+					ui.screen.open = false;
+				}
 				self.preview = None;
 				if self.pending.is_some() {
 					self.fail(reason);
 				} else {
 					self.toast = Some((ui::design::Level::Warning, reason));
 				}
-			} else if ui.screen.open
-				&& let Some(frame) = preview.worker.take_preview()
-			{
+			} else if visible && let Some(frame) = preview.worker.take_preview() {
 				// Never render a private frame on a display that is still being sent.
 				if !preview.shown
 					&& let Some(live) = &self.live
@@ -797,8 +805,7 @@ impl Screen {
 		}
 		if let Some(live) = &self.live {
 			let on_channel = state.selected == Some(live.context.channel);
-			let shown = on_channel
-				&& ctx.input(|input| input.focused && !input.viewport().minimized.unwrap_or(false));
+			let shown = on_channel && window_visible;
 			live.worker.set_preview_visible(shown);
 			ui.screen.preview_paused = !shown;
 			if !shown {
@@ -1453,6 +1460,10 @@ mod tests {
 			video,
 			shown: false,
 		});
+		ctx.input_mut(|input| input.focused = false);
+		desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()));
+		assert!(ui.screen.private_preview.is_none() && !ui.screen.privacy_paused);
+		ctx.input_mut(|input| input.focused = true);
 		desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()));
 		assert!(ui.screen.private_preview.is_some() && ui.screen.privacy_paused);
 		ui.screen.open = false;

@@ -473,6 +473,27 @@ mod native {
 		eligible
 	}
 
+	/// A granted application can keep playing through its children after its
+	/// own session expires. Never promote an excluded session to an ancestor.
+	fn app_candidates(
+		sessions: &[u32],
+		ours: u32,
+		parents: &HashMap<u32, u32>,
+		descendants: &HashSet<u32>,
+		mut allowed: impl FnMut(u32) -> bool,
+	) -> Vec<u32> {
+		let mut candidates = HashSet::new();
+		for pid in eligible_sessions(sessions, ours, parents) {
+			if !descendants.contains(&pid) {
+				candidates.extend(lineage(pid, parents));
+			}
+		}
+		let pids: Vec<_> = candidates.into_iter().collect();
+		let mut eligible = eligible_sessions(&pids, ours, parents);
+		eligible.retain(|pid| !descendants.contains(pid) && allowed(*pid));
+		eligible
+	}
+
 	/// Serein and its children are never captured; a process that Serein descends from is
 	/// skipped because its tree would carry Serein's playback; and a process inside another
 	/// selected tree is left to that tree's capture, which avoids mixing it twice.
@@ -481,15 +502,8 @@ mod native {
 	/// because none can be shown to be unrelated to Serein. Anywhere else, two processes that
 	/// each appear inside the other are a loop and not a nesting, so both stay captured instead
 	/// of silently dropping each other.
-	fn select_roots(
-		sessions: &[u32],
-		ours: u32,
-		parents: &HashMap<u32, u32>,
-		allowed: impl Fn(u32) -> bool,
-	) -> Vec<u32> {
+	fn select_roots(sessions: &[u32], ours: u32, parents: &HashMap<u32, u32>) -> Vec<u32> {
 		let mut roots = eligible_sessions(sessions, ours, parents);
-		// An unapproved parent must not subsume its approved child.
-		roots.retain(|&pid| allowed(pid));
 		let all = roots.clone();
 		roots.retain(|&pid| {
 			!all.iter().any(|&other| {
@@ -902,7 +916,7 @@ mod native {
 		let mut over_capacity: HashSet<u32> = HashSet::new();
 		let result = (|| -> Result<()> {
 			while !halt.load(Ordering::Acquire) && !input.stopped() {
-				let wanted = match applications(ours, &mut descendants, Some(input.filter)) {
+				let wanted = match applications(ours, &mut descendants, input.filter, false) {
 					Ok(wanted) => {
 						errors = 0;
 						wanted
@@ -1168,7 +1182,8 @@ mod native {
 	fn applications(
 		ours: u32,
 		descendants: &mut HashSet<u32>,
-		filter: Option<AudioFilter>,
+		filter: AudioFilter,
+		discovery: bool,
 	) -> Result<HashMap<u32, bool>> {
 		let mut sessions = render_sessions()?;
 		let parents = process_parents()?;
@@ -1178,11 +1193,25 @@ mod native {
 		track_descendants(ours, &parents, descendants);
 		sessions.retain(|&(pid, _)| !descendants.contains(&pid));
 		let pids: Vec<u32> = sessions.iter().map(|&(pid, _)| pid).collect();
-		// Discovery must keep a child selectable even if its parent starts playing.
-		// Only collapse overlapping trees after applying the capture grant.
-		let selected = match filter {
-			Some(filter) => select_roots(&pids, ours, &parents, |pid| approved(filter, pid)),
-			None => eligible_sessions(&pids, ours, &parents),
+		let granted = if matches!(filter, AudioFilter::Apps(ids) if ids.iter().any(|&id| id != 0)) {
+			app_candidates(&pids, ours, &parents, descendants, |pid| {
+				!*engines.entry(pid).or_insert_with(|| is_audio_engine(pid))
+					&& approved(filter, pid)
+			})
+		} else {
+			Vec::new()
+		};
+		let selected = if discovery {
+			// Keep children independently selectable, including previously granted roots.
+			let mut choices = eligible_sessions(&pids, ours, &parents);
+			choices.extend(granted);
+			choices.sort_unstable();
+			choices.dedup();
+			choices
+		} else if matches!(filter, AudioFilter::Apps(_)) {
+			select_roots(&granted, ours, &parents)
+		} else {
+			select_roots(&pids, ours, &parents)
 		};
 		Ok(selected
 			.into_iter()
@@ -1219,15 +1248,19 @@ mod native {
 		client_core::screen::AudioApp::new(pid, start, name)
 	}
 
-	pub(super) fn audio_apps() -> Vec<client_core::screen::AudioApp> {
+	pub(super) fn audio_apps(
+		filter: client_core::screen::AudioFilter,
+	) -> Vec<client_core::screen::AudioApp> {
 		// Called on the dedicated source discovery thread.
 		if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_err() {
 			return Vec::new();
 		}
-		let apps = applications(std::process::id(), &mut HashSet::new(), None).unwrap_or_default();
+		let apps =
+			applications(std::process::id(), &mut HashSet::new(), filter, true).unwrap_or_default();
 		unsafe { CoUninitialize() };
 		let mut apps: Vec<_> = apps.into_iter().collect();
-		apps.sort_unstable_by_key(|&(pid, active)| (!active, pid));
+		// A newly active parent must not evict a narrower grant at the picker limit.
+		apps.sort_by_cached_key(|&(pid, active)| (!approved(filter, pid), !active, pid));
 		apps.into_iter()
 			.filter_map(|(pid, _)| app(pid))
 			.take(client_core::screen::MAX_AUDIO_APPS)
@@ -1566,17 +1599,26 @@ mod native {
 			// 1 launcher -> 10 Serein -> 11 webview; 2 browser -> 3 browser helper; 4 game.
 			let tree = parents(&[(10, 1), (11, 10), (3, 2), (2, 0), (4, 0), (1, 0)]);
 			// Serein, its child, and the launcher Serein descends from are all skipped.
-			assert_eq!(
-				select_roots(&[10, 11, 1, 4, 0], 10, &tree, |_| true),
-				vec![4]
-			);
+			assert_eq!(select_roots(&[10, 11, 1, 4, 0], 10, &tree), vec![4]);
 			// Refreshing the picker still offers the helper after the browser starts playing.
 			assert_eq!(eligible_sessions(&[3, 2, 3, 1, 11], 10, &tree), vec![2, 3]);
 			// A helper inside an already selected browser tree is not captured twice.
-			assert_eq!(select_roots(&[3, 2, 4], 10, &tree, |_| true), vec![2, 4]);
+			assert_eq!(select_roots(&[3, 2, 4], 10, &tree), vec![2, 4]);
 			// Without its parent selected, the helper is its own root.
-			assert_eq!(select_roots(&[3], 10, &tree, |_| true), vec![3]);
-			assert_eq!(select_roots(&[3, 2], 10, &tree, |pid| pid == 3), vec![3]);
+			assert_eq!(select_roots(&[3], 10, &tree), vec![3]);
+
+			// Only the helper still owns a session. Keep the granted browser lane active.
+			let excluded = HashSet::from([11]);
+			let granted = app_candidates(&[3], 10, &tree, &excluded, |pid| pid == 2);
+			assert_eq!(granted, vec![2]);
+			assert!(within_tree(3, granted[0], &tree));
+			assert_eq!(
+				app_candidates(&[2, 3, 11, 1], 10, &tree, &excluded, |pid| pid != 2),
+				vec![3]
+			);
+			assert!(
+				app_candidates(&[3], 10, &tree, &HashSet::from([2]), |pid| pid == 2).is_empty()
+			);
 		}
 
 		/// Stale parent ids can loop after id reuse. Unrelated applications in a loop must stay
@@ -1584,10 +1626,10 @@ mod native {
 		#[test]
 		fn stale_parent_cycles_neither_hang_nor_hide_applications() {
 			let tree = parents(&[(5, 6), (6, 5)]);
-			assert_eq!(select_roots(&[5, 6], 10, &tree, |_| true), vec![5, 6]);
+			assert_eq!(select_roots(&[5, 6], 10, &tree), vec![5, 6]);
 			// Serein 10 descends from 1, which sits in a loop with 2: both are ancestors.
 			let tree = parents(&[(10, 1), (1, 2), (2, 1), (4, 0)]);
-			assert_eq!(select_roots(&[1, 2, 4], 10, &tree, |_| true), vec![4]);
+			assert_eq!(select_roots(&[1, 2, 4], 10, &tree), vec![4]);
 		}
 
 		/// A descendant of Serein stays excluded after its parent exits and orphans it.
@@ -1728,8 +1770,10 @@ impl Samples {
 }
 
 #[cfg(target_os = "windows")]
-pub(super) fn audio_apps() -> Vec<client_core::screen::AudioApp> {
-	native::audio_apps()
+pub(super) fn audio_apps(
+	filter: client_core::screen::AudioFilter,
+) -> Vec<client_core::screen::AudioApp> {
+	native::audio_apps(filter)
 }
 
 #[cfg(test)]
