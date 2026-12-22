@@ -79,14 +79,7 @@ jobs:
             PYTHONDONTWRITEBYTECODE=1 python3 packaging/linux/test_package.py --format "$FORMAT"
             cargo xtask package --format "$FORMAT"
             if [ "$FORMAT" = arch ]; then
-              # Validate the serein-bin recipe offline against the native package just
-              # built above. The recipe pins an already-published release by URL, and
-              # GitHub prunes old releases, so downloading it here (makepkg
-              # --verifysource / makepkg on the pinned source) 404s in every nightly
-              # once the pin ages out. Copy the local archive under the pinned
-              # basename so makepkg --verifysource / makepkg only see a local file;
-              # upstream availability is checked when the pin is updated (see
-              # packaging/aur/README.md), not on every release build.
+              # Offline: the pinned release may be pruned (404). Validate against the local build.
               set -- "$GITHUB_WORKSPACE"/dist/serein-*.pkg.tar.zst
               test "$#" -eq 1
               test -f "$1"
