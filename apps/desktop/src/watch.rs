@@ -62,6 +62,7 @@ impl Scheduled {
 	/// Rate-limit decoded pictures only. Dropping interdependent encoded frames
 	/// would corrupt the decoder until the next keyframe.
 	fn receive(&mut self, frame: discord_voice::RemoteFrame<'_>, now: Instant) -> bool {
+		self.expire_sample(now);
 		self.last_received = Some(now);
 		let (start, bytes) = *self.sample.get_or_insert((now, frame.encoded_total));
 		let elapsed = now.saturating_duration_since(start);
@@ -91,7 +92,11 @@ impl Scheduled {
 		true
 	}
 	fn rates(&mut self, now: Instant) -> (u32, u64, u64) {
-		// A stalled decoder has no receive callback to close the sample.
+		self.expire_sample(now);
+		(self.metrics.0, self.metrics.1, self.dropped)
+	}
+	// Either polling or a resumed frame can observe the stall first.
+	fn expire_sample(&mut self, now: Instant) {
 		if self
 			.last_received
 			.is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_secs(1))
@@ -101,7 +106,6 @@ impl Scheduled {
 			self.last_received = None;
 			self.accepted = 0;
 		}
-		(self.metrics.0, self.metrics.1, self.dropped)
 	}
 	fn store(&mut self, frame: discord_voice::RemoteFrame<'_>) -> bool {
 		let Some(presentation) = frame.presentation.clone() else {
@@ -1013,12 +1017,18 @@ mod tests {
 		assert!(queue.receive(next, now + Duration::from_secs(1)));
 		assert_eq!(queue.rates(now + Duration::from_millis(1999)), (2, 8000, 2));
 		assert_eq!(queue.rates(now + Duration::from_secs(2)), (0, 0, 2));
-		for second in [4, 5] {
+		for ms in [4000, 4500, 5000] {
 			let mut resumed = frame(2, 2, &pixels);
-			resumed.encoded_total = second * 2000;
-			assert!(queue.receive(resumed, now + Duration::from_secs(second)));
+			resumed.encoded_total = ms * 2;
+			assert!(queue.receive(resumed, now + Duration::from_millis(ms)));
 		}
-		assert_eq!(queue.rates(now + Duration::from_secs(5)), (1, 16000, 2));
+		assert_eq!(queue.rates(now + Duration::from_secs(5)), (2, 16000, 2));
+		// No poll during the gap. The first frame starts a fresh window.
+		let later = now + Duration::from_secs(6);
+		let mut resumed = frame(2, 2, &pixels);
+		resumed.encoded_total = 12000;
+		assert!(queue.receive(resumed, later));
+		assert_eq!(queue.rates(later), (0, 0, 2));
 	}
 
 	#[test]

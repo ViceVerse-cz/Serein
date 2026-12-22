@@ -342,6 +342,7 @@ impl Worker {
 impl Worker {
 	pub fn start(
 		settings: Settings,
+		#[cfg_attr(not(target_os = "windows"), allow(unused_variables))] replacement_preview: bool,
 		wake: impl Fn() + Send + 'static,
 	) -> Result<(Self, Video), &'static str> {
 		if !settings.valid() || !supported() {
@@ -409,6 +410,8 @@ impl Worker {
 					settings,
 					#[cfg(target_os = "windows")]
 					worker_updates,
+					#[cfg(target_os = "windows")]
+					replacement_preview,
 					worker_stop,
 					worker_ready,
 					worker_keyframe,
@@ -602,6 +605,7 @@ fn capped_bitrate(preset: u32, kbps: Option<&str>) -> u32 {
 fn encode_loop(
 	settings: Settings,
 	#[cfg(target_os = "windows")] updates: mpsc::Receiver<Change>,
+	#[cfg(target_os = "windows")] replacement_preview: bool,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	keyframe: Arc<AtomicBool>,
@@ -664,6 +668,8 @@ fn encode_loop(
 		stop.clone(),
 	)?;
 	let mut encoding = None;
+	#[cfg(target_os = "windows")]
+	let mut prepared = None;
 	#[cfg(target_os = "windows")]
 	let mut settings = settings;
 	#[cfg(target_os = "windows")]
@@ -812,6 +818,16 @@ fn encode_loop(
 		preview_shown = visible;
 		if let Some(frame) = &frame {
 			if first_frame_deadline.take().is_some() {
+				// Apply can retire the old worker as soon as a preview is visible.
+				// Probe the actual encoder first, discarding the private access unit.
+				#[cfg(target_os = "windows")]
+				if replacement_preview {
+					prepared = Some(ScreenEncoder::prepare_live_change(
+						settings,
+						encoder_bitrate(&bitrate, settings),
+						Some(frame),
+					)?);
+				}
 				captured.store(true, Ordering::Release);
 			}
 			if !visible {
@@ -864,6 +880,10 @@ fn encode_loop(
 			continue;
 		}
 		let target = encoder_bitrate(&bitrate, settings);
+		#[cfg(target_os = "windows")]
+		if let Some(probed) = prepared.take() {
+			encoding = Some(probed);
+		}
 		if encoding.is_none() {
 			encoding = Some(ScreenEncoder::new(settings, target)?);
 		}

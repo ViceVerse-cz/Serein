@@ -579,7 +579,9 @@ impl Screen {
 							ui.screen.preview = None;
 						}
 						let wake = ctx.clone();
-						match Worker::start(settings, move || wake.request_repaint()) {
+						match Worker::start(settings, self.live.is_some(), move || {
+							wake.request_repaint()
+						}) {
 							Ok((worker, video)) => {
 								self.preview = Some(Preview {
 									context,
@@ -1427,6 +1429,22 @@ mod tests {
 			audio_filter: Default::default(),
 		};
 		ui.screen.open = true;
+		ui.screen.staging = Some(settings);
+		// A failed encoder probe must leave the display running and allow a retry.
+		let (failed, result) = mpsc::sync_channel(1);
+		failed.send(Err("Encoder unavailable".into())).unwrap();
+		let (_, video) = Worker::synthetic_preview(settings);
+		desktop.preview = Some(Preview {
+			context: ui.screen.context.unwrap(),
+			worker: Worker::synthetic(result),
+			video,
+			shown: false,
+		});
+		desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()));
+		assert!(desktop.preview.is_none());
+		assert!(!desktop.live.as_ref().unwrap().worker.paused());
+		assert!(ui.screen.private_preview.is_none());
+
 		ui.screen.staging = Some(settings);
 		let (worker, video) = Worker::synthetic_preview(settings);
 		desktop.preview = Some(Preview {

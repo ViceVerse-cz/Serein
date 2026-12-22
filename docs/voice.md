@@ -797,6 +797,12 @@ generates black frames and stops sharing audio while the microphone retains
 its call settings. Cancelling leaves that pause in effect. Resume opens the
 picker again. Confirm a new preview or stop sharing.
 
+On Windows, direct capture tests the replacement encoder on the first private
+frame before showing the preview. If startup fails, the current share keeps
+running. The test output is discarded. The stream menu also offers master
+mute and volume for all watched streams alongside the individual stream level,
+including in fullscreen.
+
 On macOS before 15.2, Serein uses the explicit source list to avoid a picker
 bridge lookup of unavailable filter properties. This path may require screen
 recording access. See [audio selection limits](platform-support.md#screen-share-audio)

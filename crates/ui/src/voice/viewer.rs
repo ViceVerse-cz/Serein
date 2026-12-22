@@ -260,6 +260,9 @@ impl MessagingUi {
 	pub(super) fn stream_menu(&mut self, ui: &mut Ui, user: Id) {
 		if let Some(slot) = self.stream_slot(user) {
 			crate::menu::flush(ui);
+			ui.label(translate("voice-watched-streams-audio"));
+			self.stream_audio_controls(ui);
+			ui.separator();
 			self.stream_options(ui, user, slot);
 			crate::menu::separator(ui);
 		}
@@ -274,7 +277,7 @@ impl MessagingUi {
 	fn stream_options(&mut self, ui: &mut Ui, user: Id, slot: usize) {
 		let view = &mut self.stream_views[slot];
 		let (_, gain) = self.stream_gain[slot].get_or_insert((user, 100));
-		ui.label(translate("voice-stream-audio-controls-stream-volume"));
+		ui.label(translate("voice-stream-tile-stream-audio"));
 		crate::design::slider(ui, gain, 0..=100, "%");
 		ui.separator();
 		ui.label(translate("watch-rate"));
