@@ -965,6 +965,9 @@ pub struct State {
 	/// Session-local guild/channel ID pairs, oldest visit first; at most 16 KiB.
 	#[doc(hidden)]
 	pub last_viewed_channels: Vec<(Id, Id)>,
+	/// Conversation open at the last exit, until live navigation settles it or the user moves.
+	#[doc(hidden)]
+	pub reopening: Option<(Option<Id>, Id)>,
 	/// Membership and archive metadata of known threads; one entry per thread channel.
 	#[doc(hidden)]
 	pub thread_info: BTreeMap<Id, model::threads::Info>,
@@ -1222,6 +1225,7 @@ impl Default for State {
 			selected: None,
 			last_viewed_dm: None,
 			last_viewed_channels: Vec::new(),
+			reopening: None,
 			thread_info: BTreeMap::new(),
 			timeline: Timeline::default(),
 			preserve_deleted_messages: false,
@@ -1354,6 +1358,7 @@ impl State {
 			self.arrived_home();
 		}
 		self.timeline.clear();
+		self.reopening = None;
 		self.user = None;
 		self.cached_startup = false;
 	}
@@ -1456,6 +1461,42 @@ impl State {
 		fresh.reverse();
 		self.last_viewed_channels.splice(0..0, fresh);
 	}
+	/// Saved conversation to open again, unless this session already went somewhere.
+	pub fn seed_last_open(&mut self, saved: Option<(Option<Id>, Id)>) {
+		self.reopening = saved.filter(|_| self.selected.is_none() && self.trail.is_empty());
+	}
+	/// Opens the seeded conversation as a click would. The startup copy may show it before
+	/// READY; one that READY no longer offers gives way to its server's own target, or Friends.
+	pub fn reopen_last(&mut self) -> Option<Command> {
+		let saved @ (guild, channel) = self.reopening?;
+		let available = self
+			.channel(channel)
+			.is_some_and(|c| c.guild == guild && navigable(c))
+			&& self.can_view(channel);
+		if self.cached_startup {
+			if !available || self.selected.is_some() {
+				return None;
+			}
+			let command = self.select(channel);
+			self.reopening = Some(saved);
+			return command;
+		}
+		self.reopening = None;
+		if available {
+			return self.select(channel);
+		}
+		let command = match guild.and_then(|guild| self.guild_target(guild)) {
+			Some(target) => self.select(target),
+			None => {
+				if self.selected.is_some() {
+					self.arrived_home();
+				}
+				None
+			}
+		};
+		self.status = "";
+		command
+	}
 	pub fn select_guild(&mut self, guild: Id) -> Option<Command> {
 		let channel = self.guild_target(guild)?;
 		self.select(channel)
@@ -1530,6 +1571,7 @@ impl State {
 	}
 
 	fn record(&mut self, place: Place) {
+		self.reopening = None;
 		if self.trail.is_empty() && !matches!(place, Place::Home) {
 			self.trail.visit(Place::Home);
 		}
@@ -1665,6 +1707,7 @@ impl State {
 		if let Some(previous) = self.selected {
 			self.remember_channel(previous);
 		}
+		self.reopening = None;
 		self.park_reply();
 		self.link_resolution.clear();
 		self.application_commands.clear();
@@ -1766,6 +1809,7 @@ impl State {
 		}
 	}
 	fn commit_nav(&mut self, back: bool) {
+		self.reopening = None;
 		if back {
 			self.trail.commit_back();
 		} else {
@@ -4032,7 +4076,9 @@ impl State {
 				self.remove_channels(&removed);
 				self.cancel_history();
 				if unavailable {
+					let reopening = self.reopening;
 					self.arrived_home();
+					self.reopening = reopening;
 					self.freshness = Freshness::Unavailable;
 				} else {
 					self.freshness = Freshness::Stale;

@@ -383,6 +383,83 @@ fn saved_startup_shows_disconnected_until_the_live_ready_replaces_it() {
 }
 
 #[test]
+fn the_last_open_conversation_reopens_and_falls_back_when_ready_lost_it() {
+	use crate::{auth::AuthState, startup_cache::StartupCache};
+	let (guild, open, first) = (Id(150), Id(150_007), Id(150_000));
+	type Change<'a> = &'a dyn Fn(&mut crate::Startup);
+	let ready = |change: Change| {
+		let mut startup = large_startup();
+		change(&mut startup);
+		Event::Startup(Box::new(startup.prepare().unwrap()))
+	};
+	let mut live = State::default();
+	apply(&mut live, ready(&|_| {}));
+	let encoded = serde_json::to_vec(&live.startup_cache().unwrap()).unwrap();
+	let restarted = |channel| {
+		let mut state = State {
+			auth: AuthState::Authenticating,
+			..State::default()
+		};
+		let copy = serde_json::from_slice::<StartupCache>(&encoded).unwrap();
+		state.apply_cached_startup(copy.prepare(user().id).unwrap());
+		state.seed_last_open(Some((Some(guild), channel)));
+		let command = state.reopen_last();
+		(state, command)
+	};
+	let deleted = |startup: &mut crate::Startup| {
+		startup.channels.retain(|channel| channel.id != open);
+		startup.permissions.channels.retain(|c| c.id != open);
+	};
+	let hidden = |startup: &mut crate::Startup| {
+		let channel = startup
+			.permissions
+			.channels
+			.iter_mut()
+			.find(|channel| channel.id == open)
+			.unwrap();
+		channel.overwrites = Some(vec![p::Overwrite {
+			id: guild,
+			kind: 0,
+			allow: 0,
+			deny: p::VIEW_CHANNEL,
+		}]);
+	};
+	let left = |startup: &mut crate::Startup| {
+		startup.guilds.retain(|item| item.id != guild);
+		startup.channels.retain(|item| item.guild != Some(guild));
+		startup.permissions.guilds.retain(|item| item.id != guild);
+		startup
+			.permissions
+			.channels
+			.retain(|item| item.guild != guild);
+	};
+	let cases: [(Change, Option<Id>); 4] = [
+		(&|_| {}, Some(open)),
+		(&deleted, Some(first)),
+		(&hidden, Some(first)),
+		(&left, None),
+	];
+	for (change, expected) in cases {
+		let (mut state, command) = restarted(open);
+		assert!(matches!(command, Some(Command::History { channel, .. }) if channel == open));
+		apply(&mut state, ready(change));
+		state.reopen_last();
+		assert_eq!((state.selected, state.status), (expected, ""));
+	}
+	// A conversation newer than the copy waits for READY instead of falling back early.
+	let (mut state, command) = restarted(Id(150_500));
+	assert!(command.is_none() && state.selected.is_none());
+	apply(&mut state, ready(&|_| {}));
+	state.reopen_last();
+	assert_eq!(state.selected, Some(first));
+	// Anywhere the user went meanwhile wins.
+	let (mut state, _) = restarted(open);
+	state.open_home();
+	apply(&mut state, ready(&|_| {}));
+	assert!(state.reopen_last().is_none() && state.selected.is_none());
+}
+
+#[test]
 fn large_startup_retains_permissions_read_state_and_subsequent_channel_threads() {
 	{
 		let startup = large_startup();

@@ -550,8 +550,13 @@ network access. There is no image cache directory, telemetry, or automatic uploa
 Server navigation remembers at most 1,024 guild/channel ID pairs in session RAM
 (16 KiB vector payload, plus its fixed header). Updating a visit replaces that
 server's entry; the oldest visit is evicted at capacity. There are no names,
-message contents, timers, disk writes, or schema changes. Logout releases the
-list; it is not restored across application restarts. Reopening a server checks
+message contents or timers. Logout releases the list. The 32 most recent text
+channels, and the one conversation open when the app was last used with its server
+ID, are also kept in the account's channel preferences record (below), so a
+restart or account switch opens where it was left. That happens once per session,
+only before the user navigates, through the same selection a click makes; a
+conversation that is gone or no longer visible gives way to its server's own
+target, or Friends. Reopening a server checks
 current channel membership, supported kind, and view permission before selecting
 its remembered channel, otherwise preferring an accessible ordinary text/forum
 channel. Voice selection only opens its existing preview, never joins a call.
@@ -685,7 +690,9 @@ conversations, and opens the message through the existing chat-link navigation.
 Channel preferences (September 21, schema 15): favorites, pins and collapsed categories are
 device-local, account-isolated SQLite preferences. Pins cover home DMs. Favorites cover guild
 channels. All three lists together contain at most 256 IDs,
-with at most 6 KiB retained vector storage and an 8 KiB serialized record. Loading
+with at most 6 KiB retained vector storage and an 8 KiB serialized record. The
+record also holds the last text channel of at most 32 servers and the last open
+conversation (IDs only). Loading
 and saving run on the existing bounded cache worker; corrupt/oversized records and
 save failures are shown. Shortcuts survive restart and are removed on account
 logout. They do not sync to Discord. Channel edit drafts, authoritative settings,

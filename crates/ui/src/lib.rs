@@ -429,7 +429,7 @@ pub struct MessagingUi {
 	pub channel_preferences_reload: bool,
 	pub channel_preferences_save_pending: bool,
 	pub channel_preferences_status: &'static str,
-	/// Saved per-server channels still need to reach this session's navigation memory.
+	/// Saved visits still need to reach this session's navigation memory.
 	last_channels_seed: bool,
 	last_channel_recorded: Option<Id>,
 	join_server: join_server::JoinDialog,
@@ -1916,18 +1916,31 @@ impl MessagingUi {
 			commands.push(command);
 		}
 	}
-	/// Servers reopen to their last text channel across restarts, not only within a session.
-	fn sync_last_channels(&mut self, state: &mut State) {
-		if !self.channel_preferences_loaded {
+	/// Hands saved visits to a new session, which opens where the last one ended.
+	fn restore_last_visits(&mut self, state: &mut State) -> Option<Command> {
+		if self.channel_preferences_loaded && std::mem::take(&mut self.last_channels_seed) {
+			state.seed_viewed_channels(&self.channel_preferences.last_channels);
+			state.seed_last_open(self.channel_preferences.last_open);
+		}
+		state.reopen_last()
+	}
+	/// Servers reopen to their last text channel across restarts, not only within a session,
+	/// and the app reopens on the conversation shown last.
+	fn sync_last_channels(&mut self, state: &State) {
+		if !self.channel_preferences_loaded || state.selected == self.last_channel_recorded {
 			return;
 		}
-		if std::mem::take(&mut self.last_channels_seed) {
-			state.seed_viewed_channels(&self.channel_preferences.last_channels);
-		}
-		if state.selected == self.last_channel_recorded {
+		// A server page keeps the conversation it replaced, so a restart returns to the server.
+		if state.selected.is_none() && self.guild.is_some() {
 			return;
 		}
 		self.last_channel_recorded = state.selected;
+		let open = state
+			.selected
+			.and_then(|id| state.channel(id))
+			.map(|channel| (channel.guild, channel.id));
+		self.channel_preferences_changed |= self.channel_preferences.last_open != open;
+		self.channel_preferences.last_open = open;
 		if let Some(channel) = state
 			.selected
 			.and_then(|id| state.channel(id))
@@ -6530,6 +6543,7 @@ impl MessagingUi {
 			state.interactions.autocomplete.selected = selected;
 		}
 		commands.extend(cosmetics_refresh);
+		commands.extend(self.restore_last_visits(state));
 		// A server joined from an invite opens as soon as the Gateway delivers it.
 		commands.extend(state.navigate_after_join());
 		// A chat link to an unloaded thread opens once its bounded channel read admits it.
@@ -10212,6 +10226,68 @@ mod composer_tests {
 				edit_frame(&ctx, &mut view, &mut state, vec![]).as_slice(),
 				[Command::Send { .. }]
 			));
+		}
+	}
+
+	/// Regression (#1588): every start showed Friends instead of the conversation left open.
+	#[test]
+	fn a_restart_reopens_the_conversation_left_open() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let frame = |view: &mut MessagingUi, state: &mut State| {
+			let mut commands = vec![];
+			ctx.run_ui(egui::RawInput::default(), |ui| {
+				commands = view.show(ui, state);
+			})
+			.drop_without_applying_deltas();
+			commands
+		};
+		let mut state = test_support::demo_state();
+		let direct = state
+			.channels
+			.iter()
+			.find(|channel| channel.kind == 1)
+			.unwrap()
+			.id;
+		let server = state
+			.channels
+			.iter()
+			.find(|channel| channel.kind == 0 && state.can_view(channel.id))
+			.map(|channel| (channel.guild.unwrap(), channel.id))
+			.unwrap();
+		let mut view = MessagingUi::default();
+		view.restore_channel_preferences(Default::default());
+		for (visit, expected) in [
+			(Some(server.1), Some(server.1)),
+			(Some(direct), Some(direct)),
+			(None, None),
+		] {
+			match visit {
+				Some(channel) => drop(state.select(channel)),
+				None => state.open_home(),
+			}
+			frame(&mut view, &mut state);
+			frame(&mut view, &mut state);
+			let mut restarted = test_support::demo_state();
+			restarted.selected = None;
+			restarted.trail = Default::default();
+			let mut next = MessagingUi::default();
+			next.restore_channel_preferences(view.channel_preferences.clone());
+			let commands = frame(&mut next, &mut restarted);
+			assert_eq!(restarted.selected, expected);
+			assert_eq!(restarted.guild_target(server.0), Some(server.1));
+			// Opened as a click would: its page is requested and nothing is acknowledged.
+			assert_eq!(
+				commands
+					.iter()
+					.any(|command| matches!(command, Command::History { .. })),
+				expected.is_some()
+			);
+			assert!(
+				!commands
+					.iter()
+					.any(|command| matches!(command, Command::MarkRead { .. }))
+			);
 		}
 	}
 
