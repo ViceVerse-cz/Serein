@@ -20,15 +20,11 @@ jobs:
         with:
           persist-credentials: false
       # .github/actionlint.yaml silences only the `parallel:` false positives.
-      # Direct pinned download: the raven-actions wrapper is broken upstream
-      # (@actions/tool-cache ERR_PACKAGE_PATH_NOT_EXPORTED).
       - name: actionlint
-        run: |
-          url=https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
-          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" "$url"
-          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
-          tar xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/actionlint" -ignore SC2034
+        uses: raven-actions/actionlint@v2
+        with:
+          version: 1.7.12
+          flags: "-ignore SC2034"
       - name: yamllint
         run: |
           pip install yamllint==1.38.0
