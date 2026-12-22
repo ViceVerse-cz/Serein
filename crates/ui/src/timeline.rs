@@ -1843,8 +1843,9 @@ fn inspect_layout<'a>(
 	rows
 }
 /// Discord's bar for a run of blocked or ignored authors' messages: "N Blocked Messages —
-/// Show messages", or "Hide" while the run is open. Returns whether the action was used.
-fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> bool {
+/// Show messages", or "Hide" while the run is open. Returns whether the action was used and
+/// the bar's outer bounds.
+fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> (bool, egui::Rect) {
 	let colors = crate::design::palette(ui);
 	let label = match fold.kind {
 		FoldKind::Blocked => "timeline-folded-blocked-messages",
@@ -1856,7 +1857,7 @@ fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> bool {
 		"timeline-folded-messages-show"
 	};
 	let vertical = if compact { 2 } else { 4 };
-	egui::Frame::NONE
+	let shown = egui::Frame::NONE
 		.inner_margin(egui::Margin {
 			left: 16,
 			right: 16,
@@ -1898,8 +1899,8 @@ fn fold_bar(ui: &mut egui::Ui, fold: Fold, compact: bool) -> bool {
 				},
 			)
 			.inner
-		})
-		.inner
+		});
+	(shown.inner, shown.response.rect)
 }
 fn divider(
 	ui: &mut egui::Ui,
@@ -4278,7 +4279,9 @@ impl TimelineView {
 				// Snowflakes rank rows as shown, so a selection outlives its rows' layout.
 				let order = |index| egui::text_selection::SelectionOrder { item: id.0, index };
 				// The message itself starts below its date and unread dividers.
-				let mut card_top = f32::NEG_INFINITY;
+				// What represents this row to the newest-message check: the fold bar for a closed
+				// run, otherwise the message card below any dividers or fold bar.
+				let mut shown_rect = egui::Rect::NOTHING;
 				let response = ui.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
 					if starts_day {
 						divider(
@@ -4307,13 +4310,14 @@ impl TimelineView {
 						group_gap(false) - 2
 					};
 					ui.add_space(f32::from(group_lift));
-					card_top = ui.cursor().top();
 					if let Some(fold) = fold {
-						if fold_bar(ui, fold, self.compact_messages) {
+						let (clicked, bar_rect) = fold_bar(ui, fold, self.compact_messages);
+						if clicked {
 							fold_toggle = Some((id, fold));
 						}
 						// A closed run is only its bar; its messages have no rows.
 						if folded {
+							shown_rect = bar_rect;
 							return;
 						}
 					}
@@ -5813,6 +5817,7 @@ impl TimelineView {
 							surface.finish(ui);
 						});
 					let rect = row.response.rect;
+					shown_rect = rect;
 					// A group start's toolbar rises into the gap above it but stops short of the
 					// previous message, as in Discord.
 					let toolbar_top = rect.top() - if compact { 10.0 } else { 12.0 };
@@ -6474,15 +6479,7 @@ impl TimelineView {
 					newest == id
 						|| (folded && fold.is_some_and(|fold| (id..=fold.last).contains(&newest)))
 				});
-				if index >= anchor
-					&& shows_newest
-					&& response
-						.response
-						.rect
-						.with_min_y(card_top)
-						.intersect(clip)
-						.is_positive()
-				{
+				if index >= anchor && shows_newest && shown_rect.intersect(clip).is_positive() {
 					newest_visible = true;
 				}
 			}
@@ -13373,6 +13370,86 @@ mod tests {
 		}
 		assert!(view.following);
 		assert_eq!(view.mark_read.take(), Some(Id(next_day)));
+
+		// The newest message alone in an expanded fold: its bar can be in the viewport while
+		// its card is still below, which must not count as seeing the newest message.
+		state.timeline.clear();
+		for id in 300..=330 {
+			let mut message = text_message(id);
+			if id == 330 {
+				message.author.id = Id(777);
+			}
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		state.channels = vec![channel(330)];
+		state.revision += 1;
+		view.expanded_folds.clear();
+		view.expand_fold(Id(330));
+		view.unread_boundary = None;
+		view.following = true;
+		view.left_live_edge = false;
+		view.target_browsing = false;
+		view.present_scroll = None;
+		view.anchor = None;
+		view.revision = u64::MAX;
+		view.auto_read_attempt = None;
+		view.mark_read = None;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(
+			view.folds.get(&Id(330)).is_some_and(|fold| fold.expanded),
+			"the newest message should be an expanded fold"
+		);
+		view.mark_read = None;
+		view.auto_read_attempt = None;
+		let (newest, newest_height) = *view.rows.last().unwrap();
+		assert_eq!(newest, Id(330));
+		let newest_top: f32 = view.rows[..view.rows.len() - 1]
+			.iter()
+			.map(|(_, height)| height)
+			.sum();
+		// 14 points of group lift, then a 30 point fold bar; end inside the bar.
+		let viewport_top = newest_top + 30.0 - 600.0;
+		let (index, _, top) = visible_range(&view.rows, viewport_top, viewport_top);
+		view.following = false;
+		view.left_live_edge = true;
+		view.anchor = Some((view.rows[index].0, viewport_top - top));
+		view.revision = u64::MAX;
+		for _ in 0..4 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(
+			!view.following && view.mark_read.is_none(),
+			"should stay paused with only the fold bar in view"
+		);
+		assert!(
+			newest_height - 30.0 < 120.0,
+			"one wheel frame must reach the bottom"
+		);
+		frame(
+			&mut view,
+			&mut state,
+			vec![
+				egui::Event::PointerMoved(timeline_pos),
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, -300.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Trackpad,
+				},
+			],
+		);
+		assert!(
+			view.mark_read.is_none(),
+			"acknowledged on the wheel frame that painted only the fold bar"
+		);
+		for _ in 0..3 {
+			frame(&mut view, &mut state, vec![]);
+		}
+		assert!(view.following);
+		assert_eq!(view.mark_read.take(), Some(Id(330)));
 	}
 
 	fn message_texts(shape: &egui::Shape, labels: &mut Vec<(String, egui::Rect)>) {
