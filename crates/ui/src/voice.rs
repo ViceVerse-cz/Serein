@@ -1417,15 +1417,17 @@ impl MessagingUi {
 		channel: Id,
 		commands: &mut Vec<Command>,
 	) {
-		if state.is_stage_channel(channel) {
+		let call = state.voice.active.as_ref().filter(|c| c.channel == channel);
+		let connected = call.is_some();
+		let invited = call.is_some_and(client_core::voice::Call::stage_invited);
+		let audience =
+			call.is_some_and(|call| call.phase == Phase::Failed || call.stage_listen_only());
+		let is_stage = state.is_stage_channel(channel);
+		// A Stage has its own page, but an enlarged video is shown as in any voice channel.
+		if is_stage && !(connected && self.voice_focus.is_some() && state.can_view(channel)) {
 			self.stage_channel(ui, state, channel, commands);
 			return;
 		}
-		let connected = state
-			.voice
-			.active
-			.as_ref()
-			.is_some_and(|call| call.channel == channel);
 		let stage = ui.available_rect_before_wrap();
 		ui.painter()
 			.rect_filled(stage, 0, design::stage_fill_color(ui));
@@ -1433,7 +1435,8 @@ impl MessagingUi {
 		let notices = self.stage_notices(state, channel, connected);
 		let bottom = CONTROL_HEIGHT + 2.0 * STAGE_MARGIN;
 		// In the call, the bar fades in on hover and an enlarged video fills the stage.
-		let reveal = if connected {
+		// An invitation to speak stays in sight until it is answered.
+		let reveal = if connected && !invited {
 			chrome_reveal(ui, rect, "voice-stage-chrome")
 		} else {
 			1.0
@@ -1465,9 +1468,24 @@ impl MessagingUi {
 				.and_then(|c| c.error),
 			STAGE_TEXT,
 		);
+		if is_stage {
+			stage_failure(&mut body_ui, state);
+		}
 
-		let entries = stage_participants(state, channel);
+		let entries = if is_stage {
+			// Raised hands and the audience stay on the Stage's own page.
+			let roster = state.voice.roster.iter();
+			roster
+				.filter(|entry| {
+					entry.channel == channel && shown_participant(state, entry).stage_speaker()
+				})
+				.cloned()
+				.collect()
+		} else {
+			stage_participants(state, channel)
+		};
 		if entries.is_empty() {
+			self.voice_focus = None;
 			body_ui.add_space((body_ui.available_height() * 0.4).max(0.0));
 			body_ui.vertical_centered(|ui| {
 				ui.label(
@@ -1512,7 +1530,11 @@ impl MessagingUi {
 		));
 		if connected {
 			bar_ui.set_opacity(reveal);
-			self.call_controls(&mut bar_ui, state, channel, commands);
+			if is_stage && audience {
+				self.stage_audience_controls(&mut bar_ui, state, channel, commands);
+			} else {
+				self.call_controls(&mut bar_ui, state, channel, commands);
+			}
 		} else {
 			bar_ui.horizontal_centered(|ui| {
 				ui.add_space((ui.available_width() - 160.0).max(0.0) * 0.5);
@@ -1528,7 +1550,6 @@ impl MessagingUi {
 		channel: Id,
 		commands: &mut Vec<Command>,
 	) {
-		let colors = design::palette(ui);
 		if self.stage_ui.channel != Some(channel) {
 			self.stage_ui = StageUiState {
 				channel: Some(channel),
@@ -1624,17 +1645,7 @@ impl MessagingUi {
 		body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
 		stage_notices(&mut body_ui, &notices);
 		call_failure(&mut body_ui, call_error, STAGE_TEXT);
-		if let Some(error) = state.voice.stage_error {
-			egui::Frame::new()
-				.fill(colors.danger.gamma_multiply(0.18))
-				.stroke(egui::Stroke::new(1.0, colors.danger.gamma_multiply(0.5)))
-				.corner_radius(8)
-				.inner_margin(egui::Margin::symmetric(12, 8))
-				.show(&mut body_ui, |ui| {
-					ui.label(RichText::new(error).color(STAGE_TEXT).size(13.0));
-				});
-			body_ui.add_space(8.0);
-		}
+		stage_failure(&mut body_ui, state);
 
 		self.stage_header(
 			&mut body_ui,
@@ -1734,7 +1745,6 @@ impl MessagingUi {
 			crate::i18n::translate_count("stage-audience-count", audience_total, &[]);
 		let mut moderate_action: Option<(Id, Id, bool)> = None;
 
-		let body_height = body_ui.available_height();
 		egui::ScrollArea::vertical()
 			.id_salt(("stage-body-scroll", channel))
 			.auto_shrink([false, false])
@@ -1772,14 +1782,7 @@ impl MessagingUi {
 							STAGE_MUTED,
 						);
 					} else {
-						self.stage_speakers(
-							ui,
-							state,
-							channel,
-							&speakers,
-							body_height,
-							&mut member_index,
-						);
+						self.stage_speakers(ui, state, channel, &speakers, &mut member_index);
 					}
 				}
 
@@ -2051,7 +2054,6 @@ impl MessagingUi {
 		state: &'a State,
 		channel: Id,
 		speakers: &'a [RosterEntry],
-		body_height: f32,
 		member_index: &mut Option<MemberIndex<'a>>,
 	) {
 		let width = ui.available_width().max(1.0);
@@ -2071,15 +2073,10 @@ impl MessagingUi {
 			.clamp(24.0, SPEAKER_TILE * 1.45);
 		let height = tile * 9.0 / 16.0;
 		let rows = count.div_ceil(columns) as f32;
-		let height = if self.voice_focus.is_some() {
-			// An enlarged video takes most of the page, with the audience a scroll away.
-			(body_height * 0.75).max(200.0)
-		} else {
-			rows * height + TILE_GAP * (rows - 1.0)
-		};
+		let height = rows * height + TILE_GAP * (rows - 1.0);
 		// Tiles shorter than 132 points omit name badges.
 		let compact = tile * 9.0 / 16.0 < 132.0;
-		if width >= 40.0 && (!compact || has_media || self.voice_focus.is_some()) {
+		if width >= 40.0 && (!compact || has_media) {
 			let (grid, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
 			let mut tiles = ui.new_child(
 				egui::UiBuilder::new()
@@ -2319,7 +2316,11 @@ impl MessagingUi {
 		let can_raise = stage_actions_enabled && (raised || state.can_request_to_speak(channel));
 		let can_speak_self = stage_actions_enabled && state.can_manage_stage_speakers(channel);
 		let bar = ui.max_rect();
-		let leave_label = crate::i18n::translate(if phase == Phase::Failed {
+		let watched = self.enlarged_stream(state);
+		// As in a voice call, the red action stops watching while a share is enlarged.
+		let leave_label = crate::i18n::translate(if watched.is_some() {
+			"voice-stop-watching"
+		} else if phase == Phase::Failed {
 			"voice-call-controls-dismiss-call"
 		} else {
 			"stage-leave-quietly"
@@ -2393,7 +2394,7 @@ impl MessagingUi {
 			LeaveOnly,
 		}
 
-		let avail_w = (bar.width() - 2.0 * STAGE_MARGIN).max(0.0);
+		let bar_w = (bar.width() - 2.0 * STAGE_MARGIN).max(0.0);
 		let full_total_w = full_pill_w + BAR_GAP + leave_w;
 		let compact_count = if invited || can_speak_self { 3 } else { 2 };
 		let compact_pill_w = COMPACT_PILL_PAD
@@ -2402,6 +2403,13 @@ impl MessagingUi {
 		let compact_total_w = compact_pill_w + COMPACT_BAR_GAP + COMPACT_LEAVE_W;
 		let overflow_total_w =
 			COMPACT_PILL_PAD + OVERFLOW_BTN_W + COMPACT_BAR_GAP + COMPACT_LEAVE_W;
+		let side = self.view_controls_width(watched);
+		let side = if compact_total_w + BAR_GAP + side <= bar_w {
+			side
+		} else {
+			0.0
+		};
+		let avail_w = bar_w - if side > 0.0 { side + BAR_GAP } else { 0.0 };
 		// Reserve space for Leave before placing secondary controls; fall back from full text to
 		// compact icons, an overflow menu, or Leave alone so narrow panes never clip actions.
 		let (mode, total_w, bar_gap) = if full_total_w <= avail_w {
@@ -2428,7 +2436,9 @@ impl MessagingUi {
 		let left = if mode == AudienceBarMode::LeaveOnly {
 			(bar.center().x - total_w * 0.5).max(bar.left())
 		} else {
-			(bar.center().x - total_w * 0.5).max(bar.left() + STAGE_MARGIN)
+			(bar.center().x - total_w * 0.5)
+				.min(bar.left() + STAGE_MARGIN + avail_w - total_w)
+				.max(bar.left() + STAGE_MARGIN)
 		};
 		let mut row = ui.new_child(
 			egui::UiBuilder::new()
@@ -2655,10 +2665,11 @@ impl MessagingUi {
 					});
 			}
 
+			let can_leave = watched.is_some() || !state.demo;
 			if mode == AudienceBarMode::Full {
 				let hang_up = ui
 					.add_enabled(
-						!state.demo,
+						can_leave,
 						egui::Button::new(
 							RichText::new(&leave_label)
 								.color(egui::Color32::WHITE)
@@ -2674,7 +2685,7 @@ impl MessagingUi {
 				leave = hang_up.clicked();
 			} else {
 				let leave_btn_w = COMPACT_LEAVE_W.min(bar.width().max(24.0));
-				let enabled = !state.demo;
+				let enabled = can_leave;
 				let (rect, response) = ui.allocate_exact_size(
 					egui::vec2(leave_btn_w, CONTROL_HEIGHT),
 					if enabled {
@@ -2693,7 +2704,11 @@ impl MessagingUi {
 				ui.painter().rect_filled(rect, 12, fill);
 				crate::icons::paint(
 					ui.painter(),
-					crate::icons::Icon::HangUp,
+					if watched.is_some() {
+						crate::icons::Icon::Close
+					} else {
+						crate::icons::Icon::HangUp
+					},
 					egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(20.0)),
 					egui::Color32::WHITE,
 				);
@@ -2728,8 +2743,15 @@ impl MessagingUi {
 		if speak_self && let Some(command) = state.set_self_stage_suppressed(channel, false) {
 			commands.push(command);
 		}
-		if leave && let Some(command) = state.leave_call() {
-			commands.push(command);
+		if side > 0.0 {
+			self.view_controls(ui, bar, side, watched);
+		}
+		if leave {
+			if let Some(streamer) = watched {
+				self.watch_request = Some(WatchRequest::Stop(streamer));
+			} else if let Some(command) = state.leave_call() {
+				commands.push(command);
+			}
 		}
 	}
 
@@ -3726,7 +3748,9 @@ impl MessagingUi {
 			} else if call.server_muted {
 				notices.push((crate::i18n::translate("voice-muted-by-server"), false));
 			}
-			if !state.demo && !state.can_speak(channel) {
+			if call.stage_listen_only() && self.voice_focus.is_some() {
+				// The audience bar says it already; a line here would only shrink the video.
+			} else if !state.demo && !state.can_speak(channel) {
 				notices.push((
 					crate::i18n::translate("voice-speaking-unavailable-can-listen"),
 					false,
@@ -5243,17 +5267,9 @@ impl MessagingUi {
 		let muted = self.voice_muted || call_muted || deafened || !can_speak;
 		let controls = self.controls_enabled(state);
 		let voice_toggles = controls || state.demo;
-		let focused = self.voice_focus.is_some();
-		let screen_focused = matches!(
-			self.voice_focus,
-			Some(StageFocus::LocalScreen | StageFocus::Stream(_))
-		);
 		// Discord's call bar: microphone and camera with their device menus, then share and
 		// more, then the red action; view actions sit at the right edge.
-		let watched = match self.voice_focus {
-			Some(StageFocus::Stream(user)) if call.watches(user) => Some(user),
-			_ => None,
-		};
+		let watched = self.enlarged_stream(state);
 		let bar = ui.max_rect();
 		// A narrow stage sheds secondary controls (view toggles, device chevrons, then
 		// share/more) before shrinking the primary call controls.
@@ -5262,11 +5278,7 @@ impl MessagingUi {
 			((bar.width() - 2.0 * STAGE_MARGIN - BAR_GAP - HANG_UP) / 3.0).clamp(32.0, 48.0);
 		let media_buttons = 3.0 * media_button;
 		let essential = media_buttons + BAR_GAP + HANG_UP;
-		let side = [watched.is_some(), focused, screen_focused]
-			.iter()
-			.filter(|shown| **shown)
-			.count() as f32
-			* 44.0;
+		let side = self.view_controls_width(watched);
 		let side_shown = bar.width() - 2.0 * STAGE_MARGIN >= essential + BAR_GAP + side;
 		let side = if side_shown { side } else { 0.0 };
 		let room = bar.width() - 2.0 * STAGE_MARGIN - if side > 0.0 { side + BAR_GAP } else { 0.0 };
@@ -5472,66 +5484,8 @@ impl MessagingUi {
 				leave = !state.demo;
 			}
 		}
-		let mut view = ui.new_child(
-			egui::UiBuilder::new()
-				.max_rect(egui::Rect::from_min_max(
-					egui::pos2(bar.right() - STAGE_MARGIN - side, bar.top()),
-					egui::pos2(bar.right() - STAGE_MARGIN, bar.bottom()),
-				))
-				.layout(egui::Layout::right_to_left(egui::Align::Center)),
-		);
-		view.spacing_mut().item_spacing.x = 4.0;
-		if screen_focused && side_shown {
-			let fullscreen = fullscreen_control(&mut view, STAGE_TEXT);
-			if fullscreen.clicked() {
-				let previous = view.input(|input| input.viewport().fullscreen.unwrap_or(false));
-				self.voice_fullscreen = self
-					.voice_focus
-					.map(|focus| (focus, view.ctx().clone(), previous, fullscreen.id));
-				self.voice_fullscreen_request = Some(true);
-			}
-		}
-		if focused && side_shown {
-			let shown = self.voice_focus_participants;
-			if control(
-				&mut view,
-				crate::icons::Icon::People,
-				40.0,
-				true,
-				if shown { colors.accent } else { STAGE_TEXT },
-				if shown {
-					"voice-hide-participants"
-				} else {
-					"voice-show-participants"
-				},
-				if shown {
-					"voice-hide-participants-detail"
-				} else {
-					"voice-show-participants-detail"
-				},
-			)
-			.clicked()
-			{
-				self.voice_focus_participants = !shown;
-			}
-		}
-		if watched.is_some() && side_shown {
-			let volume = control(
-				&mut view,
-				crate::icons::Icon::Speaker,
-				40.0,
-				true,
-				if self.voice_stream_volume() == 0 {
-					colors.danger
-				} else {
-					STAGE_TEXT
-				},
-				"voice-stream-audio-controls-stream-volume",
-				"voice-watched-streams-audio",
-			);
-			egui::Popup::menu(&volume)
-				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-				.show(|ui| self.stream_audio_controls(ui));
+		if side_shown {
+			self.view_controls(ui, bar, side, watched);
 		}
 		if stop_watching && let Some(streamer) = watched {
 			self.watch_request = Some(WatchRequest::Stop(streamer));
@@ -5557,6 +5511,111 @@ impl MessagingUi {
 		}
 		if leave && let Some(command) = state.leave_call() {
 			commands.push(command);
+		}
+	}
+
+	/// The watched share that is enlarged right now.
+	fn enlarged_stream(&self, state: &State) -> Option<Id> {
+		match self.voice_focus {
+			Some(StageFocus::Stream(user)) => state
+				.voice
+				.active
+				.as_ref()
+				.is_some_and(|call| call.watches(user))
+				.then_some(user),
+			_ => None,
+		}
+	}
+
+	fn screen_focused(&self) -> bool {
+		matches!(
+			self.voice_focus,
+			Some(StageFocus::LocalScreen | StageFocus::Stream(_))
+		)
+	}
+
+	/// Room [`Self::view_controls`] needs at the right edge of a call bar.
+	fn view_controls_width(&self, watched: Option<Id>) -> f32 {
+		[
+			watched.is_some(),
+			self.voice_focus.is_some(),
+			self.screen_focused(),
+		]
+		.iter()
+		.filter(|shown| **shown)
+		.count() as f32
+			* 44.0
+	}
+
+	/// Fullscreen, participants and stream volume for an enlarged video.
+	fn view_controls(
+		&mut self,
+		ui: &mut egui::Ui,
+		bar: egui::Rect,
+		side: f32,
+		watched: Option<Id>,
+	) {
+		let colors = design::palette(ui);
+		let mut view = ui.new_child(
+			egui::UiBuilder::new()
+				.max_rect(egui::Rect::from_min_max(
+					egui::pos2(bar.right() - STAGE_MARGIN - side, bar.top()),
+					egui::pos2(bar.right() - STAGE_MARGIN, bar.bottom()),
+				))
+				.layout(egui::Layout::right_to_left(egui::Align::Center)),
+		);
+		view.spacing_mut().item_spacing.x = 4.0;
+		if self.screen_focused() {
+			let fullscreen = fullscreen_control(&mut view, STAGE_TEXT);
+			if fullscreen.clicked() {
+				let previous = view.input(|input| input.viewport().fullscreen.unwrap_or(false));
+				self.voice_fullscreen = self
+					.voice_focus
+					.map(|focus| (focus, view.ctx().clone(), previous, fullscreen.id));
+				self.voice_fullscreen_request = Some(true);
+			}
+		}
+		if self.voice_focus.is_some() {
+			let shown = self.voice_focus_participants;
+			if control(
+				&mut view,
+				crate::icons::Icon::People,
+				40.0,
+				true,
+				if shown { colors.accent } else { STAGE_TEXT },
+				if shown {
+					"voice-hide-participants"
+				} else {
+					"voice-show-participants"
+				},
+				if shown {
+					"voice-hide-participants-detail"
+				} else {
+					"voice-show-participants-detail"
+				},
+			)
+			.clicked()
+			{
+				self.voice_focus_participants = !shown;
+			}
+		}
+		if watched.is_some() {
+			let volume = control(
+				&mut view,
+				crate::icons::Icon::Speaker,
+				40.0,
+				true,
+				if self.voice_stream_volume() == 0 {
+					colors.danger
+				} else {
+					STAGE_TEXT
+				},
+				"voice-stream-audio-controls-stream-volume",
+				"voice-watched-streams-audio",
+			);
+			egui::Popup::menu(&volume)
+				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+				.show(|ui| self.stream_audio_controls(ui));
 		}
 	}
 
@@ -6671,6 +6730,23 @@ fn stage_notices(ui: &mut egui::Ui, notices: &[(String, bool)]) {
 		ui.add_space(6.0);
 	}
 	ui.spacing_mut().item_spacing.y = 8.0;
+}
+
+/// Why the last Stage action failed.
+fn stage_failure(ui: &mut egui::Ui, state: &State) {
+	let Some(error) = state.voice.stage_error else {
+		return;
+	};
+	let danger = design::palette(ui).danger;
+	egui::Frame::new()
+		.fill(danger.gamma_multiply(0.18))
+		.stroke(egui::Stroke::new(1.0, danger.gamma_multiply(0.5)))
+		.corner_radius(8)
+		.inner_margin(egui::Margin::symmetric(12, 8))
+		.show(ui, |ui| {
+			ui.label(RichText::new(error).color(STAGE_TEXT).size(13.0));
+		});
+	ui.add_space(8.0);
 }
 
 /// Heading of one part of a stage; clicking it folds the part away. Returns whether it is open.
@@ -9038,6 +9114,83 @@ mod tests {
 		messaging.apply_watch_request(&mut state);
 		assert!(messaging.watching(&state, channel, Id(3)));
 		assert!(!messaging.watching(&state, channel, Id(2)));
+	}
+
+	/// A Stage enlarges a watched share like a voice channel: the whole picture over the whole
+	/// page, with fullscreen in the bar, for the audience as well as for speakers.
+	#[test]
+	fn stage_audience_enlarges_a_watched_stream_and_opens_fullscreen() {
+		for speaker in [false, true] {
+			let ctx = egui::Context::default();
+			let mut state = test_support::stage_demo_state(speaker);
+			let channel = Id(25);
+			let call = state.voice.active.as_mut().unwrap();
+			call.watching[0] = Some(Id(2));
+			let texture = ctx.load_texture(
+				"stage-stream-test",
+				egui::ColorImage::filled([16, 9], egui::Color32::WHITE),
+				egui::TextureOptions::default(),
+			);
+			let mut view = MessagingUi {
+				voice_focus: Some(StageFocus::Stream(Id(2))),
+				..Default::default()
+			};
+			view.voice_streams[0] = WatchedStream {
+				streamer: Some(Id(2)),
+				texture: Some(egui::load::SizedTexture::from_handle(&texture)),
+				status: "",
+			};
+			let page = egui::vec2(1000.0, 640.0);
+			let button = egui::pos2(
+				page.x - STAGE_MARGIN - 24.0,
+				page.y - STAGE_MARGIN - CONTROL_HEIGHT * 0.5,
+			);
+			let press = |pos, pressed| egui::Event::PointerButton {
+				pos,
+				button: egui::PointerButton::Primary,
+				pressed,
+				modifiers: egui::Modifiers::NONE,
+			};
+			let mut video = None;
+			for events in [
+				vec![egui::Event::PointerMoved(button)],
+				vec![press(button, true)],
+				vec![press(button, false)],
+			] {
+				let output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, page)),
+						events,
+						..Default::default()
+					},
+					|ui| view.voice_channel(ui, &mut state, channel, &mut Vec::new()),
+				);
+				video = output.shapes.iter().find_map(|shape| match &shape.shape {
+					egui::Shape::Rect(rect) => rect
+						.brush
+						.as_ref()
+						.is_some_and(|brush| brush.fill_texture_id == texture.id())
+						.then_some(rect.rect),
+					_ => None,
+				});
+				output.drop_without_applying_deltas();
+			}
+			let video = video.expect("the watched share is painted");
+			assert!((video.aspect_ratio() - 16.0 / 9.0).abs() < 0.01);
+			assert!(
+				video.width() > page.x * 0.95,
+				"speaker {speaker}: {video:?}"
+			);
+			assert_eq!(view.take_voice_fullscreen_request(), Some(true));
+			ctx.run_ui(egui::RawInput::default(), |_| {
+				assert!(view.show_fullscreen_voice(&ctx, &mut state));
+			})
+			.drop_without_applying_deltas();
+			assert!(
+				view.is_voice_fullscreen(),
+				"the share keeps fullscreen open"
+			);
+		}
 	}
 
 	/// Only visible, boxed participant tiles note profile preloads: frameless DM

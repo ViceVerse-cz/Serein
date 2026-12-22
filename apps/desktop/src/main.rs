@@ -1908,10 +1908,10 @@ impl Desktop {
 						)
 					}) {
 					test_support::voice_demo_state()
-				} else if let Some(flag) =
-					std::env::args().find(|arg| arg.starts_with("--demo-stage"))
-				{
-					test_support::stage_demo_state(flag == "--demo-stage-speaker")
+				} else if std::env::args().any(|arg| arg.starts_with("--demo-stage")) {
+					test_support::stage_demo_state(
+						std::env::args().any(|arg| arg == "--demo-stage-speaker"),
+					)
 				} else if std::env::args().any(|arg| arg == "--demo-existing-call") {
 					test_support::existing_call_demo_state()
 				} else if std::env::args()
@@ -2337,9 +2337,18 @@ impl Desktop {
 		}
 		// `--demo-call-stream`: the direct-message peer shares a synthetic screen this device is
 		// watching, so the stream stage renders offline without any capture or network.
+		// `--demo-stage-stream`: the same share from a speaker of the Stage fixture.
 		#[cfg(feature = "demo")]
-		if demo && std::env::args().any(|arg| arg == "--demo-call-stream") {
+		if demo
+			&& std::env::args()
+				.any(|arg| matches!(arg.as_str(), "--demo-call-stream" | "--demo-stage-stream"))
+		{
 			let peer = model::Id(2);
+			for entry in &mut state.voice.roster {
+				if entry.participant.user == peer {
+					entry.participant.streaming = true;
+				}
+			}
 			if let Some(call) = &mut state.voice.active {
 				for participant in &mut call.participants {
 					if participant.user == peer {
