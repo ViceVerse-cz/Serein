@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     # Docs-only PRs skip CI (no bare `**.md`: Rust compiles some Markdown in, e.g.
-    # `vendor/hpke-rs/Readme.md`). Locales get the narrow `fluent` job instead.
+    # `vendor/hpke-rs/Readme.md`). Locales run the narrow fluent.yml instead.
     # Main pushes are unfiltered.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -23,21 +23,6 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # .ftl files are embedded unparsed (include_str!), so only loading them catches
-  # an invalid catalog. Runs ui's i18n tests on locale PRs skipped by paths-ignore.
-  fluent:
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-      - uses: Swatinem/rust-cache@v2.9.2
-        with:
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo test --locked -p ui --lib i18n
   native:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     strategy:
