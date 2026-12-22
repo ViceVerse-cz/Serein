@@ -1216,20 +1216,32 @@ pub fn menu_max_height(ctx: &egui::Context) -> f32 {
 /// Show `add_contents` inside a height-bounded vertical scroll area so a
 /// tall context menu stays reachable instead of clipping at short viewport
 /// heights (#1565). Scrollbars stay hidden; wheel/touch still scroll.
+///
+/// Keyboard focus is scrolled into view only on the frame it *changes*:
+/// scrolling every frame would fight the user's own wheel scrolling.
 pub fn menu_scroll<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
 	menu_ui(ui);
 	let max_height = menu_max_height(ui.ctx());
 	let layer = ui.layer_id();
+	// The focused widget at the end of the previous pass, keyed by this
+	// scroll area's scope so nested menus track focus independently.
+	let scope = ui.scope_id();
+	let last_focus_key = egui::Id::unique(("menu-scroll-focus", layer, scope));
+	let previously_focused = ui
+		.ctx()
+		.data(|d| d.get_temp::<Option<egui::Id>>(last_focus_key))
+		.flatten();
 	egui::ScrollArea::vertical()
 		.min_scrolled_height(max_height)
 		.max_height(max_height)
 		.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
 		.show(ui, |ui| {
 			let out = add_contents(ui);
-			// Keyboard focus can move below the visible rows; keep the
-			// focused row on screen (#1565/Greptile).
 			let focused = ui.ctx().memory(|m| m.focused());
-			if let Some(id) = focused
+			ui.ctx()
+				.data_mut(|d| d.insert_temp(last_focus_key, focused));
+			if focused != previously_focused
+				&& let Some(id) = focused
 				&& let Some(response) = ui.ctx().read_response(id)
 				&& response.layer_id == layer
 			{
