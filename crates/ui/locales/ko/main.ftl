@@ -4239,6 +4239,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = 디버그 �
 # Context: contents
 user-menu-contents-add-friend-nickname = 친구 별명 추가
 # Context: contents
+user-menu-contents-add-note-subtext = 나에게만 표시
 user-menu-contents-add-note = 메모 추가
 # Context: contents
 user-menu-contents-block = 차단
@@ -4650,6 +4651,7 @@ server-notifications-default-unknown = 서버 기본값을 사용할 수 없습�
 server-notifications-all = 모든 메시지
 server-notifications-mentions = 멘션만
 server-notifications-nothing = 알림 없음
+server-notifications-muted = 음소거됨
 server-notifications-mute = 서버 알림 끄기
 server-notifications-everyone = @everyone 및 @here 알림 끄기
 server-notifications-roles = 역할 멘션 알림 끄기

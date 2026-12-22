@@ -4291,6 +4291,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = As verifica
 # Context: contents
 user-menu-contents-add-friend-nickname = Adicionar apelido de amigo
 # Context: contents
+user-menu-contents-add-note-subtext = Visível apenas para você
 user-menu-contents-add-note = Adicionar nota
 # Context: contents
 user-menu-contents-block = Bloquear
@@ -4701,6 +4702,7 @@ server-notifications-default-unknown = O padrão do servidor não está disponí
 server-notifications-all = Todas as mensagens
 server-notifications-mentions = Apenas menções
 server-notifications-nothing = Nada
+server-notifications-muted = Silenciado
 server-notifications-mute = Silenciar servidor
 server-notifications-everyone = Suprimir @everyone e @here
 server-notifications-roles = Suprimir menções de cargos

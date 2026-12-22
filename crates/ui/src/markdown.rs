@@ -346,6 +346,24 @@ struct Style {
 	compact_gap: bool,
 }
 
+fn uses_rtl_layout(paragraph: &[(String, Style)], revealed: u32) -> bool {
+	paragraph.iter().any(|(text, style)| {
+		style
+			.spoiler
+			.is_none_or(|region| revealed & (1_u32 << region) != 0)
+			&& text.chars().any(|chr| {
+				matches!(
+					unicode_bidi::bidi_class(chr),
+					unicode_bidi::BidiClass::R
+						| unicode_bidi::BidiClass::AL
+						| unicode_bidi::BidiClass::RLE
+						| unicode_bidi::BidiClass::RLO
+						| unicode_bidi::BidiClass::RLI
+				)
+			})
+	})
+}
+
 /// Split styled text into Unicode BiDi runs in visual order. The text inside each run stays in
 /// logical order so egui's shaper can still join Arabic-family scripts correctly.
 fn bidi_spans(spans: &[(String, Style)]) -> Option<(Vec<(String, Style)>, bool)> {
@@ -687,8 +705,18 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 }
 
 pub(crate) fn copy_link(ui: &mut egui::Ui, url: &str) {
+	crate::design::menu_scroll(ui, |ui| {
+		copy_link_inner(ui, url);
+	});
+}
+
+fn copy_link_inner(ui: &mut egui::Ui, url: &str) {
+	crate::design::menu_ui(ui);
 	if ui
-		.button(crate::i18n::translate("attachments-media-menu-copy-link"))
+		.add(crate::design::menu_btn(
+			ui,
+			&crate::i18n::translate("attachments-media-menu-copy-link"),
+		))
 		.clicked()
 	{
 		ui.ctx().copy_text(url.to_owned());
@@ -1437,6 +1465,37 @@ impl Formatted {
 		output.jumbo = only_emoji(&output.spans, &output.blocks, output.mention_count);
 		output
 	}
+
+	/// Match artwork links painted by show_run. A label equal to the stored
+	/// destination still needs its image preview.
+	pub(crate) fn has_inline_emoji(&self, id: Id, revealed: u32) -> bool {
+		if !self.artwork {
+			return false;
+		}
+		// show_rtl paints link labels, so that paragraph still needs its preview.
+		self.spans
+			.chunk_by(|a, b| a.1.block.is_none() && b.1.block.is_none() && a.1.quote == b.1.quote)
+			.any(|paragraph| {
+				paragraph[0].1.block.is_none()
+					&& paragraph
+						.chunk_by(|a, b| a.1.link_occurrence == b.1.link_occurrence)
+						.any(|run| {
+							let style = run[0].1;
+							let Some(index) = style.link else {
+								return false;
+							};
+							let url = &self.links[index];
+							let label = run.iter().flat_map(|(text, _)| text.bytes());
+							!label.eq(url.bytes())
+								&& matches!(
+									model::ImageShare::from_url(url),
+									Some(model::ImageShare::Emoji { id: found, .. }) if found == id
+								)
+						})
+					&& !uses_rtl_layout(paragraph, revealed)
+			})
+	}
+
 	pub fn missing_channel_reference(
 		&self,
 		state: &client_core::State,
@@ -1967,21 +2026,7 @@ impl Formatted {
 							})
 							.count();
 						let paragraph = &spans[start..start + count];
-						if paragraph.iter().any(|(text, style)| {
-							style
-								.spoiler
-								.is_none_or(|region| *render.revealed & (1_u32 << region) != 0)
-								&& text.chars().any(|chr| {
-									matches!(
-										unicode_bidi::bidi_class(chr),
-										unicode_bidi::BidiClass::R
-											| unicode_bidi::BidiClass::AL
-											| unicode_bidi::BidiClass::RLE
-											| unicode_bidi::BidiClass::RLO
-											| unicode_bidi::BidiClass::RLI
-									)
-								})
-						}) {
+						if uses_rtl_layout(paragraph, *render.revealed) {
 							reserve(ui);
 							self.show_rtl(ui, paragraph, render);
 							start += count;

@@ -51,10 +51,22 @@ impl ServerMenu {
 		self.notifications = crate::server_notifications::Editor::default();
 	}
 	pub fn notifications_item(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) -> bool {
-		if menu_row(
+		let settings = state.server_notification_settings(guild);
+		let subtext = match settings.muted {
+			Some(true) => Some(crate::i18n::translate("server-notifications-muted")),
+			Some(false) | None => match settings.level {
+				Some(0) => Some(crate::i18n::translate("server-notifications-all")),
+				Some(1) => Some(crate::i18n::translate("server-notifications-mentions")),
+				Some(2) => Some(crate::i18n::translate("server-notifications-nothing")),
+				Some(3) => Some(crate::i18n::translate("server-notifications-default")),
+				_ => None,
+			},
+		};
+		if menu_row_sub(
 			ui,
 			icons::Icon::Bell,
 			"server-notifications-title",
+			subtext.as_deref(),
 			design::palette(ui).text,
 		)
 		.clicked()
@@ -128,7 +140,7 @@ impl ServerMenu {
 				ui.painter(),
 				icons::Icon::Check,
 				mark.shrink(4.0),
-				colors.text_strong,
+				colors.accent_text,
 			);
 		}
 		if response.clicked() {
@@ -375,72 +387,68 @@ impl ServerMenu {
 				)
 			});
 			egui::Popup::menu(&button)
-				.frame(
-					egui::Frame::popup(ui.style())
-						.fill(colors.chat)
-						.inner_margin(8)
-						.corner_radius(8),
-				)
+				.frame(design::menu_frame(ui))
 				.show(|ui| {
-					ui.set_width(232.0);
-					let available = !state.server_action_pending()
-						&& !state.server_invite_pending()
-						&& (state.demo || state.gateway_connected);
-					crate::extensions_ui::context_menu_items(
-						ui,
-						extensions::MenuTarget::Server {
-							guild_id: guild.to_string(),
-						},
-					);
-					self.read_item(ui, state, guild);
-					ui.separator();
-					self.settings_item(ui, state, guild);
-					self.notifications_item(ui, state, guild);
-					self.privacy_item(ui, state, guild);
-					self.channel_list_items(ui, state, guild);
-					if ui
-						.add_enabled_ui(available, |ui| {
-							menu_row(
-								ui,
-								icons::Icon::AddPeople,
-								&crate::i18n::translate("server-menu-header-create-invite"),
-								colors.text,
-							)
-						})
-						.inner
-						.clicked()
-					{
-						state.clear_server_action_result(guild);
-						self.dialog = Some(Dialog::Invite {
-							guild,
-							channel: state.invite_channel(guild),
-						});
-						self.generation = state.generation;
-						self.invite.open();
-						ui.close();
-					}
-					crate::extensions_ui::context_menu_bottom(
-						ui,
-						&[extensions::MenuTarget::Server {
-							guild_id: guild.to_string(),
-						}],
-					);
-					ui.separator();
-					self.leave_item(ui, state, guild);
-					// Leave draws nothing for the owner, whose menu already ends in a separator.
-					if state.leave_server_reason(guild).is_none() {
-						ui.separator();
-					}
-					self.copy_id_item(ui, guild);
-					if !available {
-						ui.small(crate::i18n::translate_if_key(
-							if state.server_action_pending() {
-								"server-menu-header-a-server-action-is-in-progress"
-							} else {
-								"server-menu-header-reconnect-to-manage-this-server"
+					crate::design::menu_scroll(ui, |ui| {
+						let available = !state.server_action_pending()
+							&& !state.server_invite_pending()
+							&& (state.demo || state.gateway_connected);
+						crate::extensions_ui::context_menu_items(
+							ui,
+							extensions::MenuTarget::Server {
+								guild_id: guild.to_string(),
 							},
-						));
-					}
+						);
+						self.read_item(ui, state, guild);
+						ui.separator();
+						self.settings_item(ui, state, guild);
+						self.notifications_item(ui, state, guild);
+						self.privacy_item(ui, state, guild);
+						self.channel_list_items(ui, state, guild);
+						if ui
+							.add_enabled_ui(available, |ui| {
+								menu_row(
+									ui,
+									icons::Icon::AddPeople,
+									&crate::i18n::translate("server-menu-header-create-invite"),
+									colors.text,
+								)
+							})
+							.inner
+							.clicked()
+						{
+							state.clear_server_action_result(guild);
+							self.dialog = Some(Dialog::Invite {
+								guild,
+								channel: state.invite_channel(guild),
+							});
+							self.generation = state.generation;
+							self.invite.open();
+							ui.close();
+						}
+						crate::extensions_ui::context_menu_bottom(
+							ui,
+							&[extensions::MenuTarget::Server {
+								guild_id: guild.to_string(),
+							}],
+						);
+						ui.separator();
+						self.leave_item(ui, state, guild);
+						// Leave draws nothing for the owner, whose menu already ends in a separator.
+						if state.leave_server_reason(guild).is_none() {
+							ui.separator();
+						}
+						self.copy_id_item(ui, guild);
+						if !available {
+							ui.small(crate::i18n::translate_if_key(
+								if state.server_action_pending() {
+									"server-menu-header-a-server-action-is-in-progress"
+								} else {
+									"server-menu-header-reconnect-to-manage-this-server"
+								},
+							));
+						}
+					});
 				});
 			if let Some(channel) = invite {
 				let label = crate::i18n::translate("server-menu-header-create-invite");
@@ -614,16 +622,31 @@ fn menu_row(
 	label: &str,
 	color: egui::Color32,
 ) -> egui::Response {
+	menu_row_sub(ui, icon, label, None, color)
+}
+
+/// A server-menu row with an optional muted subtext under the title
+/// (e.g. the active notification level under "Notification Settings").
+fn menu_row_sub(
+	ui: &mut egui::Ui,
+	icon: icons::Icon,
+	label: &str,
+	subtext: Option<&str>,
+	color: egui::Color32,
+) -> egui::Response {
 	let label = crate::i18n::translate_if_key(label);
 	ui.scope(|ui| {
 		ui.spacing_mut().button_padding = egui::vec2(36.0, 8.0);
+		let atoms = design::menu_two_line(ui, &label, subtext, color);
 		let response = ui.add_sized(
-			[ui.available_width(), 36.0],
-			egui::Button::new(())
-				.left_text(design::medium(ui, label, 14.0).color(color))
-				.frame_when_inactive(false)
-				.corner_radius(4),
+			[ui.available_width(), design::MENU_ROW_HEIGHT],
+			design::menu_finish(ui, egui::Button::new(()).left_text(atoms)),
 		);
+		let name = design::menu_button_name(&label, subtext);
+		let enabled = ui.is_enabled();
+		response.widget_info(move || {
+			egui::WidgetInfo::labeled(egui::Role::Button, enabled, name.clone())
+		});
 		icons::paint(
 			ui.painter(),
 			icon,

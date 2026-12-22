@@ -1024,7 +1024,7 @@ pub(crate) fn copy_username_button(ui: &mut egui::Ui, state: &State, user: &User
 	if ui
 		.add_enabled(
 			username.is_some(),
-			egui::Button::new(crate::i18n::translate("profiles-copy-username")),
+			design::menu_btn(ui, &crate::i18n::translate("profiles-copy-username")),
 		)
 		.on_disabled_hover_text(crate::i18n::translate("profiles-username-unavailable"))
 		.clicked()
@@ -1050,7 +1050,7 @@ pub(crate) fn ignore_button(
 	let clicked = ui
 		.add_enabled(
 			enabled && ignored.is_some() && state.user_blocked(user.id) == Some(false),
-			egui::Button::new(crate::i18n::translate(label)),
+			design::menu_btn(ui, &crate::i18n::translate(label)),
 		)
 		.on_hover_text(crate::i18n::translate("profiles-ignore-hint"))
 		.clicked();
@@ -1067,10 +1067,15 @@ pub(crate) fn ignore_button(
 pub(crate) fn report_button(ui: &mut egui::Ui, user: &User) {
 	let colors = design::palette(ui);
 	if ui
-		.button(
-			RichText::new(crate::i18n::translate("profiles-report-user-profile"))
-				.color(colors.danger),
-		)
+		.add(design::menu_btn_rich(
+			ui,
+			design::regular(
+				ui,
+				crate::i18n::translate("profiles-report-user-profile"),
+				design::MENU_TEXT_SIZE,
+			)
+			.color(colors.danger),
+		))
 		.on_hover_text(crate::i18n::translate("profiles-report-hint"))
 		.clicked()
 	{
@@ -1208,15 +1213,34 @@ fn more_menu(
 	profile_guild: Option<Id>,
 	full: &mut bool,
 ) -> Option<Action> {
+	// The taller profile menu can exceed a short viewport; bound it with the
+	// shared scroll area so every action stays reachable instead of clipping.
+	let mut action = None;
+	design::menu_scroll(ui, |ui| {
+		action = more_menu_inner(ui, state, user, dm_channel, profile_guild, full);
+	});
+	action
+}
+
+fn more_menu_inner(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	dm_channel: Option<Id>,
+	profile_guild: Option<Id>,
+	full: &mut bool,
+) -> Option<Action> {
 	let colors = design::palette(ui);
 	let mut action = None;
-	ui.set_min_width(200.0);
-	ui.spacing_mut().button_padding = vec2(8.0, 6.0);
+	design::menu_ui(ui);
 	let own_profile = state.user.as_ref().is_some_and(|own| own.id == user.id);
 	// The footer owns message composition, so the menu does not repeat it.
 	if user.webhook
 		&& ui
-			.button(crate::i18n::translate("profiles-more-menu-copy-webhook-id"))
+			.add(design::menu_btn(
+				ui,
+				&crate::i18n::translate("profiles-more-menu-copy-webhook-id"),
+			))
 			.clicked()
 	{
 		ui.ctx().copy_text(user.id.to_string());
@@ -1225,7 +1249,10 @@ fn more_menu(
 	if !user.webhook {
 		if !*full
 			&& ui
-				.button(crate::i18n::translate("profiles-view-full-profile"))
+				.add(design::menu_btn(
+					ui,
+					&crate::i18n::translate("profiles-view-full-profile"),
+				))
 				.clicked()
 		{
 			*full = true;
@@ -1238,18 +1265,24 @@ fn more_menu(
 			ui.separator();
 			if let Some(guild) = profile_guild
 				&& ui
-					.button(crate::i18n::translate("profiles-show-edit-server-profile"))
+					.add(design::menu_btn(
+						ui,
+						&crate::i18n::translate("profiles-show-edit-server-profile"),
+					))
 					.clicked()
 			{
 				action = Some(Action::EditServer(guild));
 				ui.close();
 			}
 			if ui
-				.button(crate::i18n::translate(if profile_guild.is_some() {
-					"profiles-more-menu-edit-main-profile"
-				} else {
-					"profiles-show-edit-profile"
-				}))
+				.add(design::menu_btn(
+					ui,
+					&crate::i18n::translate(if profile_guild.is_some() {
+						"profiles-more-menu-edit-main-profile"
+					} else {
+						"profiles-show-edit-profile"
+					}),
+				))
 				.clicked()
 			{
 				action = Some(Action::Edit);
@@ -1268,7 +1301,13 @@ fn more_menu(
 	if ui
 		.add_enabled(
 			enabled,
-			egui::Button::new(crate::i18n::translate("profiles-more-menu-add-note")),
+			design::menu_btn_titled(
+				ui,
+				&crate::i18n::translate("profiles-more-menu-add-note"),
+				Some(&crate::i18n::translate(
+					"user-menu-contents-add-note-subtext",
+				)),
+			),
 		)
 		.clicked()
 	{
@@ -1278,13 +1317,16 @@ fn more_menu(
 	if ui
 		.add_enabled(
 			enabled && friend,
-			egui::Button::new(crate::i18n::translate_if_key(
-				&(if state.friend_nickname(user.id).is_some() {
-					crate::i18n::translate("profiles-more-menu-edit-friend-nickname")
-				} else {
-					crate::i18n::translate("profiles-more-menu-add-friend-nickname")
-				}),
-			)),
+			design::menu_btn(
+				ui,
+				&crate::i18n::translate_if_key(
+					&(if state.friend_nickname(user.id).is_some() {
+						crate::i18n::translate("profiles-more-menu-edit-friend-nickname")
+					} else {
+						crate::i18n::translate("profiles-more-menu-add-friend-nickname")
+					}),
+				),
+			),
 		)
 		.on_disabled_hover_text(crate::i18n::translate(
 			"profiles-more-menu-private-nicknames-are-available-for-confirmed-friends",
@@ -1302,13 +1344,16 @@ fn more_menu(
 		if ui
 			.add_enabled(
 				enabled,
-				egui::Button::new(crate::i18n::translate_if_key(
-					&(if muted {
-						crate::i18n::translate("profiles-more-menu-unmute")
-					} else {
-						crate::i18n::translate("profiles-more-menu-mute")
-					}),
-				)),
+				design::menu_btn(
+					ui,
+					&crate::i18n::translate_if_key(
+						&(if muted {
+							crate::i18n::translate("profiles-more-menu-unmute")
+						} else {
+							crate::i18n::translate("profiles-more-menu-mute")
+						}),
+					),
+				),
 			)
 			.on_hover_text(crate::i18n::translate(
 				"profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it",
@@ -1324,7 +1369,7 @@ fn more_menu(
 	} else {
 		ui.add_enabled(
 			false,
-			egui::Button::new(crate::i18n::translate("profiles-more-menu-mute")),
+			design::menu_btn(ui, &crate::i18n::translate("profiles-more-menu-mute")),
 		)
 		.on_disabled_hover_text(crate::i18n::translate(
 			"profiles-more-menu-no-open-direct-message-with-this-user",
@@ -1334,7 +1379,10 @@ fn more_menu(
 		&& ui
 			.add_enabled(
 				enabled,
-				egui::Button::new(crate::i18n::translate("profiles-more-menu-remove-friend")),
+				design::menu_btn(
+					ui,
+					&crate::i18n::translate("profiles-more-menu-remove-friend"),
+				),
 			)
 			.clicked()
 	{
@@ -1349,14 +1397,19 @@ fn more_menu(
 	if ui
 		.add_enabled(
 			enabled,
-			egui::Button::new(
-				RichText::new(crate::i18n::translate_if_key(
-					&(if blocked {
-						crate::i18n::translate("profiles-more-menu-unblock")
-					} else {
-						crate::i18n::translate("profiles-more-menu-block")
-					}),
-				))
+			design::menu_btn_rich(
+				ui,
+				design::regular(
+					ui,
+					crate::i18n::translate_if_key(
+						&(if blocked {
+							crate::i18n::translate("profiles-more-menu-unblock")
+						} else {
+							crate::i18n::translate("profiles-more-menu-block")
+						}),
+					),
+					design::MENU_TEXT_SIZE,
+				)
 				.color(colors.danger),
 			),
 		)
@@ -1376,8 +1429,9 @@ fn more_menu(
 
 fn copy_user_id_button(ui: &mut egui::Ui, user: &User) {
 	if ui
-		.button(crate::i18n::translate(
-			"server-admin-member-menu-copy-user-id",
+		.add(design::menu_btn(
+			ui,
+			&crate::i18n::translate("server-admin-member-menu-copy-user-id"),
 		))
 		.clicked()
 	{

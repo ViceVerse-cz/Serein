@@ -233,103 +233,112 @@ pub(crate) fn show(
 	{
 		ctx.memory_mut(|memory| memory.request_focus(id));
 	}
-	let menu = egui::Popup::context_menu(response);
+	let menu = egui::Popup::context_menu(response).frame(crate::design::menu_frame_for(&ctx));
 	let menu = match ctx.data(|data| data.get_temp::<egui::Pos2>(caret)) {
 		Some(at) => menu.at_position(at),
 		None => menu,
 	};
 	menu.show(|ui| {
-		let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
-		let selected = state
-			.cursor
-			.char_range()
-			.map(|range| {
-				let [start, end] = range.sorted_cursors();
-				byte(text, start.index.0)..byte(text, end.index.0)
-			})
-			.filter(|range| !range.is_empty());
-		let refocus = |ui: &mut egui::Ui| {
-			ctx.memory_mut(|memory| memory.request_focus(id));
-			ctx.data_mut(|data| data.insert_temp(refocus_id(id), true));
-			ui.close();
-		};
-		if let Some(spelling) = spelling.as_mut()
-			&& let Some((range, correction)) =
-				spelling
-					.spelling
-					.menu(ui, id, text, &mut keyboard, |range, correction| {
-						correction_fits(
-							text,
-							range,
-							correction,
-							spelling.content_limit,
-							spelling.allow_silent,
-						)
-					}) {
-			let caret = text[..range.start].chars().count() + correction.chars().count();
-			text.replace_range(range, &correction);
-			changed = true;
-			state
+		crate::design::menu_scroll(ui, |ui| {
+			let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
+			let selected = state
 				.cursor
-				.set_char_range(Some(CCursorRange::one(CCursor::new(caret))));
-			state.clone().store(&ctx, id);
-			refocus(ui);
-			return;
-		}
-		// A spelling row that closes the menu without an edit, such as Add to dictionary.
-		if ui.will_parent_close() {
-			refocus(ui);
-			return;
-		}
-		// The glyph follows the row's text colour, so it dims when disabled.
-		let mut item = |ui: &mut egui::Ui, icon: Icon, key: &str, enabled: bool| {
-			let button = egui::Button::new((
-				egui::Atom::paint(egui::Vec2::splat(16.0), move |ui, args| {
-					icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
-				}),
-				crate::i18n::translate(key),
-			));
-			let response = ui.add_enabled(enabled, button);
-			focus_first(&response, enabled, &mut keyboard);
-			response.clicked()
-		};
-		if item(ui, Icon::Cut, "text-menu-cut", selected.is_some())
-			&& let Some(range) = selected.clone()
-		{
-			ctx.copy_text(text[range.clone()].to_owned());
-			let start = text[..range.start].chars().count();
-			text.replace_range(range, "");
-			changed = true;
-			state
-				.cursor
-				.set_char_range(Some(CCursorRange::one(CCursor::new(start))));
-			state.clone().store(&ctx, id);
-			refocus(ui);
-		}
-		if item(ui, Icon::Copy, "text-menu-copy", selected.is_some())
-			&& let Some(range) = selected.clone()
-		{
-			ctx.copy_text(text[range].to_owned());
-			refocus(ui);
-		}
-		if item(ui, Icon::Paste, "text-menu-paste", paste_enabled) {
-			paste = true;
-			refocus(ui);
-		}
-		ui.separator();
-		if item(
-			ui,
-			Icon::SelectAll,
-			"text-menu-select-all",
-			!text.is_empty(),
-		) {
-			state.cursor.set_char_range(Some(CCursorRange::two(
-				CCursor::new(0),
-				CCursor::end_of_str(text),
-			)));
-			state.clone().store(&ctx, id);
-			refocus(ui);
-		}
+				.char_range()
+				.map(|range| {
+					let [start, end] = range.sorted_cursors();
+					byte(text, start.index.0)..byte(text, end.index.0)
+				})
+				.filter(|range| !range.is_empty());
+			let refocus = |ui: &mut egui::Ui| {
+				ctx.memory_mut(|memory| memory.request_focus(id));
+				ctx.data_mut(|data| data.insert_temp(refocus_id(id), true));
+				ui.close();
+			};
+			if let Some(spelling) = spelling.as_mut()
+				&& let Some((range, correction)) =
+					spelling
+						.spelling
+						.menu(ui, id, text, &mut keyboard, |range, correction| {
+							correction_fits(
+								text,
+								range,
+								correction,
+								spelling.content_limit,
+								spelling.allow_silent,
+							)
+						}) {
+				let caret = text[..range.start].chars().count() + correction.chars().count();
+				text.replace_range(range, &correction);
+				changed = true;
+				state
+					.cursor
+					.set_char_range(Some(CCursorRange::one(CCursor::new(caret))));
+				state.clone().store(&ctx, id);
+				refocus(ui);
+				return;
+			}
+			// A spelling row that closes the menu without an edit, such as Add to dictionary.
+			if ui.will_parent_close() {
+				refocus(ui);
+				return;
+			}
+			// The glyph follows the row's text colour, so it dims when disabled.
+			let mut item = |ui: &mut egui::Ui, icon: Icon, key: &str, enabled: bool| {
+				let button = crate::design::menu_finish(
+					ui,
+					egui::Button::new((
+						egui::Atom::paint(egui::Vec2::splat(16.0), move |ui, args| {
+							icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
+						}),
+						crate::design::menu_text(
+							ui,
+							&crate::i18n::translate(key),
+							crate::design::palette(ui).text,
+						),
+					)),
+				);
+				let response = ui.add_enabled(enabled, button);
+				focus_first(&response, enabled, &mut keyboard);
+				response.clicked()
+			};
+			if item(ui, Icon::Cut, "text-menu-cut", selected.is_some())
+				&& let Some(range) = selected.clone()
+			{
+				ctx.copy_text(text[range.clone()].to_owned());
+				let start = text[..range.start].chars().count();
+				text.replace_range(range, "");
+				changed = true;
+				state
+					.cursor
+					.set_char_range(Some(CCursorRange::one(CCursor::new(start))));
+				state.clone().store(&ctx, id);
+				refocus(ui);
+			}
+			if item(ui, Icon::Copy, "text-menu-copy", selected.is_some())
+				&& let Some(range) = selected.clone()
+			{
+				ctx.copy_text(text[range].to_owned());
+				refocus(ui);
+			}
+			if item(ui, Icon::Paste, "text-menu-paste", paste_enabled) {
+				paste = true;
+				refocus(ui);
+			}
+			ui.separator();
+			if item(
+				ui,
+				Icon::SelectAll,
+				"text-menu-select-all",
+				!text.is_empty(),
+			) {
+				state.cursor.set_char_range(Some(CCursorRange::two(
+					CCursor::new(0),
+					CCursor::end_of_str(text),
+				)));
+				state.clone().store(&ctx, id);
+				refocus(ui);
+			}
+		});
 	});
 	if changed {
 		response.mark_changed();

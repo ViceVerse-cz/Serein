@@ -417,7 +417,9 @@ a standalone emoji or PNG/GIF sticker sends a named link requesting lossless
 media at 48px or 160px respectively. New emoji links alongside text also request 48px.
 The timeline renders standalone sticker links using native artwork by ID and
 skips duplicate previews. Standalone emoji links also load artwork by ID, even
-when the preview is missing. Other clients choose their own presentation.
+when the preview is missing. When a named emoji link appears inline with text,
+Serein skips the matching image preview below it. Other clients choose their
+own presentation.
 Multiple items, APNG or Lottie stickers, and artwork in channels without embeds
 use ordinary image attachments, up to ten per batch and 8 MiB after preparation.
 Animated APNG stickers become GIF attachments. A newer text draft typed during
