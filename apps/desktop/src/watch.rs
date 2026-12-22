@@ -50,6 +50,7 @@ struct Scheduled {
 	limit: Option<u32>,
 	last_frame: Option<Instant>,
 	sample: Option<(Instant, u64)>,
+	last_received: Option<Instant>,
 	accepted: u32,
 	dropped: u64,
 	metrics: (u32, u64, u64),
@@ -61,6 +62,7 @@ impl Scheduled {
 	/// Rate-limit decoded pictures only. Dropping interdependent encoded frames
 	/// would corrupt the decoder until the next keyframe.
 	fn receive(&mut self, frame: discord_voice::RemoteFrame<'_>, now: Instant) -> bool {
+		self.last_received = Some(now);
 		let (start, bytes) = *self.sample.get_or_insert((now, frame.encoded_total));
 		let elapsed = now.saturating_duration_since(start);
 		if elapsed >= Duration::from_secs(1) {
@@ -88,6 +90,19 @@ impl Scheduled {
 		self.accepted += 1;
 		self.last_frame = Some(now);
 		true
+	}
+	fn rates(&mut self, now: Instant) -> (u32, u64, u64) {
+		// A stalled decoder has no receive callback to close the sample.
+		if self
+			.last_received
+			.is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_secs(1))
+		{
+			self.metrics = (0, 0, self.dropped);
+			self.sample = None;
+			self.last_received = None;
+			self.accepted = 0;
+		}
+		self.metrics
 	}
 	fn store(&mut self, frame: discord_voice::RemoteFrame<'_>) -> bool {
 		let Some(presentation) = frame.presentation.clone() else {
@@ -587,9 +602,9 @@ impl Watch {
 			// and the decoder keeps refilling the same allocation.
 			if let Ok(mut queue) = live.frames.try_lock() {
 				queue.limit = limit;
-				ui.stream_metrics[slot] = queue.metrics;
-				let slot = &mut *queue;
 				let now = Instant::now();
+				ui.stream_metrics[slot] = queue.rates(now);
+				let slot = &mut *queue;
 				if let Some(deadline) = slot.advance(now) {
 					live.wake
 						.picture_after(deadline.saturating_duration_since(now));
@@ -998,7 +1013,14 @@ mod tests {
 		let mut next = frame(2, 2, &pixels);
 		next.encoded_total = 1000;
 		assert!(queue.receive(next, now + Duration::from_secs(1)));
-		assert_eq!(queue.metrics, (2, 8000, 2));
+		assert_eq!(queue.rates(now + Duration::from_millis(1999)), (2, 8000, 2));
+		assert_eq!(queue.rates(now + Duration::from_secs(2)), (0, 0, 2));
+		for second in [4, 5] {
+			let mut resumed = frame(2, 2, &pixels);
+			resumed.encoded_total = second * 2000;
+			assert!(queue.receive(resumed, now + Duration::from_secs(second)));
+		}
+		assert_eq!(queue.metrics, (1, 16000, 2));
 	}
 
 	#[test]

@@ -1188,11 +1188,18 @@ fn parent(pid: u32) -> Option<u32> {
 fn audio_app(input: &Input) -> Option<AudioApp> {
 	// /proc stat field 22 is the start tick. Also bind the server-assigned
 	// Pulse client so a different client cannot reuse reported PID/name metadata.
-	let start: u64 = process_field(input.pid, 22)?;
-	if start == 0 {
-		return None;
-	}
-	let instance = (u128::from(start) << 32) | u128::from(input.client);
+	audio_app_with_start(input, process_field(input.pid, 22))
+}
+
+fn audio_app_with_start(input: &Input, start: Option<u64>) -> Option<AudioApp> {
+	// Flatpak may hide the host process. In that case grant only this Pulse
+	// stream. Keep the two identity spaces disjoint even for equal numbers.
+	let identity = match start {
+		Some(0) => return None,
+		Some(ticks) => u128::from(ticks),
+		None => (1_u128 << 64) | u128::from(input.serial?),
+	};
+	let instance = (identity << 32) | u128::from(input.client);
 	AudioApp::new(input.pid, instance, input.binary.clone())
 }
 
@@ -1781,6 +1788,30 @@ pub(super) fn check_isolation() {
 
 #[cfg(test)]
 mod tests {
+	use super::{Input, audio_app_with_start};
+
+	#[test]
+	fn hidden_host_process_needs_the_same_pulse_stream_and_client() {
+		let mut input = Input {
+			index: 3,
+			client: 4,
+			sink: 5,
+			pid: std::process::id() + 1,
+			binary: "game".into(),
+			serial: None,
+			monitor: None,
+		};
+		assert!(audio_app_with_start(&input, None).is_none());
+		input.serial = Some(7);
+		let grant = audio_app_with_start(&input, None).unwrap().id;
+		assert_ne!(grant, audio_app_with_start(&input, Some(7)).unwrap().id);
+		input.serial = Some(8);
+		assert_ne!(grant, audio_app_with_start(&input, None).unwrap().id);
+		input.serial = Some(7);
+		input.client += 1;
+		assert_ne!(grant, audio_app_with_start(&input, None).unwrap().id);
+	}
+
 	#[test]
 	fn application_isolation_and_bounded_stereo_mix() {
 		super::check_isolation();

@@ -546,12 +546,19 @@ not switch to system audio. Display capture can include other applications.
 
 Shared audio starts off. Selecting apps explicitly lists up to 16 applications in
 memory. Check individual entries, or select all listed apps and uncheck the ones to
-exclude. Grants include the process ID, start time and reported name. On Windows
-each entry covers a process tree, including future children. On Linux the
-grant also checks the Pulse client ID. On macOS a separate ScreenCaptureKit audio stream uses an inclusion
-filter. macOS may require screen recording access to list applications even when
-the system picker can share a window without it. Native isolation and playback in
-an official client remain unverified.
+exclude. Grants include the process ID, reported name and process start time.
+Windows includes future children of each selected process. Linux also checks
+the Pulse client ID. If the start time is unreadable, as can happen under
+Flatpak, Serein requires a Pulse stream serial instead. This identifies a
+stream without verifying process lifetime. A new stream needs fresh approval.
+
+On Linux, Source audio follows the portal selection and waits for niri to
+identify a window when required. Choosing System or selected apps explicitly
+sets audio scope independently of the shared picture. On macOS a separate
+ScreenCaptureKit audio stream uses an inclusion filter. macOS may require
+screen recording access to list applications even when the system picker can
+share a window without it. Native isolation and playback in an official client
+remain unverified.
 
 ## High-resolution video attachments
 
