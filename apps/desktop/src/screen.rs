@@ -65,6 +65,7 @@ enum Notice {
 	Failed(&'static str),
 }
 struct Live {
+	replacement: Option<Settings>,
 	source: screen::SourceId,
 	context: Context,
 	worker: Worker,
@@ -629,7 +630,7 @@ impl Screen {
 					}
 				}
 				ui::screen::Request::Reconfigure(settings) => {
-					let mut applied = false;
+					let mut queued = false;
 					if let Some(live) = &mut self.live
 						&& let Some(preview) = self.preview.take()
 						&& Some(preview.context) == call_context
@@ -638,19 +639,20 @@ impl Screen {
 					{
 						match live.worker.replace_with(preview.video) {
 							Ok(()) => {
-								live.source = settings.source;
+								live.replacement = Some(settings);
 								let old = std::mem::replace(&mut live.worker, preview.worker);
 								self.preview_retiring = Some(old.shutdown());
 								ui.screen.preview = None;
-								applied = true;
+								queued = true;
 							}
 							Err(error) => {
 								self.toast = Some((ui::design::Level::Warning, error.into()))
 							}
 						}
 					}
-					ui.screen
-						.finish_settings_change(applied.then_some(settings));
+					if !queued {
+						ui.screen.finish_settings_change(None);
+					}
 				}
 				ui::screen::Request::Stop => {
 					// Discord cues the end of this device's own share, like its start.
@@ -696,6 +698,18 @@ impl Screen {
 						.err()
 						.unwrap_or(Cow::Borrowed("Screen capture stopped"))
 				});
+			}
+			if let Some(settings) = live.replacement {
+				if failure.is_some() || live.task.is_finished() {
+					live.replacement = None;
+					ui.screen.finish_settings_change(None);
+				} else if live.worker.awaiting_adoption() {
+					ctx.request_repaint_after(Duration::from_millis(50));
+				} else {
+					live.source = settings.source;
+					live.replacement = None;
+					ui.screen.finish_settings_change(Some(settings));
+				}
 			}
 			if live.task.is_finished() && failure.is_none() {
 				// Retire the Discord share immediately; the ended transport must not wait
@@ -818,7 +832,10 @@ impl Screen {
 		if ui.screen.restarting {
 			ctx.request_repaint_after(Duration::from_millis(80));
 		}
-		ui.screen.privacy_paused = self.live.as_ref().is_some_and(|live| live.worker.paused());
+		ui.screen.privacy_paused = self
+			.live
+			.as_ref()
+			.is_some_and(|live| live.worker.paused() || live.replacement.is_some());
 		if self.preview.is_none() || !ui.screen.open {
 			ui.screen.staging = None;
 			ui.screen.private_preview = None;
@@ -924,6 +941,7 @@ impl Screen {
 		});
 		self.status = "Connecting screen-share transport…".into();
 		self.live = Some(Live {
+			replacement: None,
 			source: pending.settings.source,
 			context: pending.context,
 			worker,
@@ -1343,6 +1361,7 @@ mod tests {
 		let mut task = runtime.spawn(async {});
 		runtime.block_on(async { (&mut task).await.unwrap() });
 		let live = Live {
+			replacement: None,
 			source: screen::SourceId::Display(1),
 			context,
 			worker: Worker::synthetic(result),

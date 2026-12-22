@@ -363,6 +363,11 @@ impl ScreenUi {
 							AudioFilter::System => "screen-body-share-system-audio",
 							AudioFilter::Apps(_) => "screen-audio-apps",
 						}));
+						if cfg!(target_os = "windows")
+							&& matches!(settings.audio_filter, AudioFilter::Apps(_))
+						{
+							ui.label(crate::i18n::translate("screen-audio-process-tree"));
+						}
 						for app in &self.audio_apps {
 							if matches!(settings.audio_filter, AudioFilter::Apps(_))
 								&& settings.audio_filter.allows(app.id)
@@ -600,6 +605,9 @@ impl ScreenUi {
 			}
 			return;
 		};
+		if cfg!(target_os = "windows") {
+			ui.label(translate("screen-audio-process-tree"));
+		}
 		if self.audio_apps.is_empty() {
 			ui.label(translate("screen-audio-no-apps"));
 			return;

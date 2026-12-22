@@ -6607,6 +6607,7 @@ watch-fullscreen = Tela cheia
 
 screen-audio-default = Padrão
 screen-audio-apps = Apps selecionados
+screen-audio-process-tree = O áudio inclui os processos filhos dos aplicativos selecionados, mesmo os iniciados depois.
 screen-audio-no-apps = Nenhum app encontrado. Inicie a reprodução e atualize.
 screen-audio-select-all = Selecionar todos os apps da lista
 screen-audio-share = Compartilhar som

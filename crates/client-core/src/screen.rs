@@ -153,10 +153,11 @@ pub struct AudioApp {
 pub const MAX_AUDIO_APPS: usize = 16;
 
 impl AudioApp {
-	pub fn new(pid: u32, name: String) -> Option<Self> {
+	pub fn new(pid: u32, instance: u128, name: String) -> Option<Self> {
 		use std::hash::{BuildHasher, RandomState};
 		static KEY: std::sync::OnceLock<RandomState> = std::sync::OnceLock::new();
-		if pid == 0
+		if instance == 0
+			|| pid == 0
 			|| pid == std::process::id()
 			|| name.trim().is_empty()
 			|| name.len() > MAX_SOURCE_NAME_BYTES
@@ -164,7 +165,9 @@ impl AudioApp {
 		{
 			return None;
 		}
-		let id = KEY.get_or_init(RandomState::new).hash_one((pid, &name));
+		let id = KEY
+			.get_or_init(RandomState::new)
+			.hash_one((pid, instance, &name));
 		(id != 0).then_some(Self {
 			name: format!("{name} · {pid}"),
 			id,
@@ -172,8 +175,7 @@ impl AudioApp {
 	}
 }
 
-/// Both "only" and "except" freeze an explicit allowlist from the picker.
-/// An app that starts later is never picked up by an existing app selection.
+/// App selections freeze approved process instances. On Windows each root includes its descendants.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AudioFilter {
 	#[default]
@@ -291,14 +293,16 @@ mod audio_tests {
 	#[test]
 	fn app_grants_do_not_follow_reused_process_ids_or_new_apps() {
 		let pid = std::process::id().wrapping_add(1);
-		let app = AudioApp::new(pid, "game".into()).unwrap();
+		let app = AudioApp::new(pid, 42, "game".into()).unwrap();
 		let mut ids = [0; MAX_AUDIO_APPS];
 		ids[0] = app.id;
 		let filter = AudioFilter::Apps(ids);
-		assert!(filter.allows(AudioApp::new(pid, "game".into()).unwrap().id));
-		assert!(!filter.allows(AudioApp::new(pid, "call".into()).unwrap().id));
-		assert!(!filter.allows(AudioApp::new(pid + 1, "game".into()).unwrap().id));
+		assert!(filter.allows(AudioApp::new(pid, 42, "game".into()).unwrap().id));
+		assert!(!filter.allows(AudioApp::new(pid, 42, "call".into()).unwrap().id));
+		assert!(!filter.allows(AudioApp::new(pid + 1, 42, "game".into()).unwrap().id));
+		assert!(!filter.allows(AudioApp::new(pid, 43, "game".into()).unwrap().id));
+		assert!(AudioApp::new(pid, 0, "game".into()).is_none());
 		assert!(!filter.allows(0));
-		assert!(AudioApp::new(std::process::id(), "self".into()).is_none());
+		assert!(AudioApp::new(std::process::id(), 42, "self".into()).is_none());
 	}
 }

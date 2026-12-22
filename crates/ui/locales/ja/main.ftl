@@ -6521,6 +6521,7 @@ watch-fullscreen = 全画面表示
 
 screen-audio-default = 既定
 screen-audio-apps = 選択したアプリ
+screen-audio-process-tree = 選択したアプリの子プロセスの音声も共有されます。後から起動した子プロセスも対象です。
 screen-audio-no-apps = アプリが見つかりません。再生を開始して更新してください。
 screen-audio-select-all = 一覧のアプリをすべて選択
 screen-audio-share = 音声を共有

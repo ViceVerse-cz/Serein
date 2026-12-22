@@ -1251,9 +1251,8 @@ impl Worker {
 		if !lifetime.load(Ordering::Acquire) || frame.data.len() > MAX_FRAME_BYTES {
 			return;
 		}
-		counters
-			.encoded_total
-			.fetch_add(frame.data.len() as u64, Ordering::Relaxed);
+		// Preserve wire size across AV1 normalization. Count only the first submission.
+		let mut wire_bytes = Some(frame.data.len() as u64);
 		let user = frame.user;
 		let others = self
 			.participants
@@ -1359,7 +1358,12 @@ impl Worker {
 		let Some(result) = decode_when_ready(
 			queued + MAX_DECODE_AGE,
 			lifetime,
-			|| decoder.backend.decode_timed(&frame.data, scratch, serial),
+			|| {
+				if let Some(bytes) = wire_bytes.take() {
+					counters.encoded_total.fetch_add(bytes, Ordering::Relaxed);
+				}
+				decoder.backend.decode_timed(&frame.data, scratch, serial)
+			},
 			std::thread::sleep,
 		) else {
 			return;
@@ -1547,6 +1551,36 @@ mod tests {
 		assert_eq!(queue.counters.stale.load(Ordering::Relaxed), 0);
 		drop(queue);
 		worker.join().unwrap();
+	}
+
+	#[test]
+	fn rejected_predictions_do_not_inflate_received_bitrate() {
+		let mut worker = Worker {
+			sink: Arc::new(|_| panic!("rejected picture reached output")),
+			lost: Arc::default(),
+			counters: Arc::default(),
+			prefer_hardware: false,
+			participants: HashMap::new(),
+			serial: 0,
+			scratch: Vec::new(),
+		};
+		let lifetime = Arc::new(AtomicBool::new(true));
+		let input = || Encoded {
+			user: 7,
+			codec: Codec::H264,
+			keyframe: false,
+			rotation: 0,
+			data: vec![0, 0, 0, 1, 0x41],
+		};
+		// The stale frame breaks the prediction chain. Its fresh successor is also rejected.
+		worker.decode(
+			input(),
+			Instant::now() - MAX_DECODE_AGE * 2,
+			&lifetime,
+			None,
+		);
+		worker.decode(input(), Instant::now(), &lifetime, None);
+		assert_eq!(worker.counters.encoded_total.load(Ordering::Relaxed), 0);
 	}
 
 	#[test]

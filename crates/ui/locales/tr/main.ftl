@@ -6513,21 +6513,22 @@ watch-controls = Yayın kontrolleri
 watch-rate = Görüntü kare hızı (fps)
 watch-stats = Yayın istatistikleri
 watch-dropped = Atlanan kareler
-watch-fit = Pencereye sığdır
-watch-detached = Ayrı pencerede aç
+watch-fit = Pencereye sığdırın
+watch-detached = Ayrı pencerede açın
 watch-floating = Resim içinde resim
 watch-theater = Sinema modu
 watch-fullscreen = Tam ekran
 
 screen-audio-default = Varsayılan
 screen-audio-apps = Seçili uygulamalar
+screen-audio-process-tree = Seçilen uygulamaların daha sonra başlatılanlar da dahil olmak üzere alt süreçlerinin sesleri de paylaşılır.
 screen-audio-no-apps = Uygulama bulunamadı. Ses çalmaya başlayıp yenileyin.
-screen-audio-select-all = Listedeki tüm uygulamaları seç
-screen-audio-share = Sesi paylaş
+screen-audio-select-all = Listedeki tüm uygulamaları seçin
+screen-audio-share = Sesi paylaşın
 
 screen-private-preview = Özel önizleme
 screen-private-paused = Paylaşım duraklatıldı
-screen-private-resume = Sürdür
+screen-private-resume = Sürdürün
 screen-private-current = Paylaşım devam ediyor
 screen-private-silent = Ses paylaşılmıyor
 screen-private-back = Geri

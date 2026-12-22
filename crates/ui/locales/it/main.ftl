@@ -6607,6 +6607,7 @@ watch-fullscreen = Schermo intero
 
 screen-audio-default = Predefinito
 screen-audio-apps = App selezionate
+screen-audio-process-tree = È incluso anche l’audio dei processi figli delle app selezionate, anche se avviati in seguito.
 screen-audio-no-apps = Nessuna app trovata. Avvia la riproduzione e aggiorna.
 screen-audio-select-all = Seleziona tutte le app in elenco
 screen-audio-share = Condividi audio

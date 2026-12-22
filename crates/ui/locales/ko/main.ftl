@@ -6561,6 +6561,7 @@ watch-fullscreen = 전체 화면
 
 screen-audio-default = 기본값
 screen-audio-apps = 선택한 앱
+screen-audio-process-tree = 선택한 앱의 하위 프로세스 소리도 공유됩니다. 나중에 시작되는 하위 프로세스도 포함됩니다.
 screen-audio-no-apps = 앱이 없습니다. 재생을 시작하고 새로 고치세요.
 screen-audio-select-all = 목록의 모든 앱 선택
 screen-audio-share = 소리 공유

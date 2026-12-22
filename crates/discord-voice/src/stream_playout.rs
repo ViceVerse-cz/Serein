@@ -12,12 +12,24 @@ impl Bridges {
 	pub fn frames<'a>(
 		&'a mut self,
 		sources: &'a Sources,
-		volumes: [u16; MAX_WATCHED_STREAMS],
+		volumes: [Option<(u64, u16)>; MAX_WATCHED_STREAMS],
 		stalled: bool,
 	) -> impl Iterator<Item = PlaybackFrame> + 'a {
 		self.0.iter_mut().zip(sources).zip(volumes).filter_map(
 			move |((playout, source), volume)| {
-				playout.next(source.as_ref()?, volume, true, stalled)
+				let (owner, gain) = volume.unzip();
+				if playout.owner != owner {
+					playout.pending.clear();
+					playout.started = false;
+					playout.gain.reset();
+					playout.owner = owner;
+				}
+				playout.next(
+					source.as_ref()?,
+					gain.unwrap_or(0),
+					owner.is_some(),
+					stalled,
+				)
 			},
 		)
 	}
@@ -42,6 +54,7 @@ impl Bridges {
 
 #[derive(Default)]
 pub(crate) struct Playout {
+	owner: Option<u64>,
 	pending: VecDeque<PlaybackFrame>,
 	started: bool,
 	stats: [u64; 2],
@@ -64,6 +77,12 @@ impl Playout {
 		// this bridge delay when video follows audio. Real stalls still flush.
 		for _ in 0..8 {
 			let Ok(frame) = source.try_recv() else { break };
+			if self
+				.owner
+				.is_some_and(|request| request != frame.watch_request)
+			{
+				continue;
+			}
 			if self.pending.len() == 8 {
 				self.pending.pop_front();
 				self.stats[0] += 1;
@@ -114,6 +133,37 @@ impl Playout {
 mod tests {
 	use super::*;
 	#[test]
+	fn slot_reuse_cannot_unmute_a_retiring_watch() {
+		let (send, receive) = std::sync::mpsc::sync_channel(8);
+		let mut sources = std::array::from_fn(|_| None);
+		sources[0] = Some(receive);
+		let mut bridges = Bridges::default();
+		let mut gains = [None; MAX_WATCHED_STREAMS];
+		let queue = |watch_request, sample| {
+			for _ in 0..3 {
+				send.send(PlaybackFrame {
+					watch_request,
+					..PlaybackFrame::from([sample; 960])
+				})
+				.unwrap();
+			}
+		};
+		gains[0] = Some((7, 0));
+		queue(7, 0.8);
+		assert!(bridges.frames(&sources, gains, false).next().is_none());
+		gains[0] = Some((8, 100));
+		queue(7, 0.8);
+		queue(8, 0.2);
+		assert_eq!(
+			bridges
+				.frames(&sources, gains, false)
+				.next()
+				.unwrap()
+				.samples[0],
+			0.2
+		);
+	}
+	#[test]
 	fn retired_stream_frames_do_not_delay_or_mix_with_the_replacement() {
 		let clock = std::sync::Arc::new(crate::presentation::Clock::default());
 		let (send, receive) = std::sync::mpsc::sync_channel(8);
@@ -122,6 +172,7 @@ mod tests {
 			send.send(PlaybackFrame {
 				samples: [0.8; 960],
 				presentation: Some(clock.stamp(std::time::Instant::now())),
+				watch_request: 0,
 				mixed: false,
 				extra_presentations: Default::default(),
 				lead: crate::presentation::Lead::Same,

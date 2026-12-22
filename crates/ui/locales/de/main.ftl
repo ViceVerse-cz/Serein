@@ -6605,6 +6605,7 @@ watch-fullscreen = Vollbild
 
 screen-audio-default = Standard
 screen-audio-apps = Ausgewählte Apps
+screen-audio-process-tree = Auch der Ton von Unterprozessen ausgewählter Apps wird geteilt, selbst wenn sie erst später starten.
 screen-audio-no-apps = Keine Apps gefunden. Wiedergabe starten und aktualisieren.
 screen-audio-select-all = Alle aufgeführten Apps auswählen
 screen-audio-share = Ton teilen

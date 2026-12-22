@@ -1171,14 +1171,29 @@ fn window_pid(windows: &serde_json::Value, id: u64) -> Option<u32> {
 		.filter(|pid| *pid > 1)
 }
 
-fn parent(pid: u32) -> Option<u32> {
+fn process_field<T: std::str::FromStr>(pid: u32, field: usize) -> Option<T> {
 	let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
 	// The command name may contain spaces and parentheses; fields resume after the last ')'.
 	stat.get(stat.rfind(')')? + 1..)?
 		.split_whitespace()
-		.nth(1)?
+		.nth(field - 3)?
 		.parse()
 		.ok()
+}
+
+fn parent(pid: u32) -> Option<u32> {
+	process_field(pid, 4)
+}
+
+fn audio_app(input: &Input) -> Option<AudioApp> {
+	// /proc stat field 22 is the start tick. Also bind the server-assigned
+	// Pulse client so a different client cannot reuse reported PID/name metadata.
+	let start: u64 = process_field(input.pid, 22)?;
+	if start == 0 {
+		return None;
+	}
+	let instance = (u128::from(start) << 32) | u128::from(input.client);
+	AudioApp::new(input.pid, instance, input.binary.clone())
 }
 
 fn descends(mut pid: u32, ancestor: u32, parent: impl Fn(u32) -> Option<u32>) -> bool {
@@ -1207,10 +1222,7 @@ pub(super) fn audio_apps() -> Result<Vec<AudioApp>, &'static str> {
 		}
 		if let Some(request) = &mut listing {
 			if let Some(inputs) = request.take()? {
-				return Ok(inputs
-					.into_iter()
-					.filter_map(|i| AudioApp::new(i.pid, i.binary))
-					.collect());
+				return Ok(inputs.iter().filter_map(audio_app).collect());
 			}
 		} else {
 			listing = Some(Enumeration::start(&native, &own)?);
@@ -1306,10 +1318,7 @@ fn run(
 			if ready.load(Ordering::Acquire) {
 				let mut inputs = inputs;
 				if matches!(filter, AudioFilter::Apps(_)) {
-					inputs.retain(|item| {
-						AudioApp::new(item.pid, item.binary.clone())
-							.is_some_and(|app| filter.allows(app.id))
-					});
+					inputs.retain(|item| audio_app(item).is_some_and(|app| filter.allows(app.id)));
 				}
 				let inputs = admit(inputs, &excluded, &scope);
 				metrics.add(crate::diagnostics::Stage::CaptureRestart, Duration::ZERO);

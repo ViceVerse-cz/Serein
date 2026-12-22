@@ -1615,6 +1615,7 @@ async fn run_stream_inner(
 	url: String,
 	local_test: bool,
 ) -> Result<(), &'static str> {
+	let watch_request = credentials.request;
 	let (decoder, lost) = match sink.map(spawn_decoder).transpose()? {
 		Some((decoder, lost)) => (Some(decoder), Some(lost)),
 		None => (None, None),
@@ -1766,7 +1767,6 @@ async fn run_stream_inner(
 				clock.offset = None;
 				if let Some(next) = next {
 					*source = next;
-					source.state.pending.store(false, Ordering::Release);
 					rate.set_maximum(source.max_bitrate);
 					source.bitrate.store(rate.target, Ordering::Release);
 					privacy = None;
@@ -1782,6 +1782,7 @@ async fn run_stream_inner(
 				}
 				_ready = Some(StreamReady::new(source.ready.clone()));
 				share_audio = stream_encoder(Some(source))?;
+				source.state.pending.store(false, Ordering::Release);
 				continue;
 			}
 		}
@@ -1943,7 +1944,8 @@ async fn run_stream_inner(
 					receive_tick=now;
 					if secure {
 						let start=metrics.start();
-						if let Some(frame)=mixer.pop_timed(&mut sync,now.into_std()) {
+						if let Some(mut frame)=mixer.pop_timed(&mut sync,now.into_std()) {
+							frame.watch_request = watch_request;
 							if let Some(stamp)=&frame.presentation {
 								metrics.video_max(Video::AvDeviceOffsetMs,stamp.deadline(now.into_std()).saturating_duration_since(stamp.at).as_millis() as u64);
 							}
@@ -3078,6 +3080,32 @@ mod tests {
 			assert_eq!(&packet[..4], &[0x13, 0x37, 0xca, 0xfe]);
 		}
 	}
+	#[test]
+	fn queued_source_switch_stays_pending_until_transport_adoption() {
+		let settings = crate::screen::Settings {
+			source: crate::screen::SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+			audio_filter: Default::default(),
+		};
+		let (old, mut source) = crate::screen::Worker::synthetic_preview(settings);
+		let (next, video) = crate::screen::Worker::synthetic_preview(settings);
+		old.replace_with(video).unwrap();
+		assert!(old.paused() && next.awaiting_adoption());
+		let replacement = source.replacement.try_recv().unwrap();
+		assert!(next.awaiting_adoption());
+		let (_worker, another) = crate::screen::Worker::synthetic_preview(settings);
+		assert!(next.replace_with(another).is_err());
+		drop(replacement);
+		assert!(
+			next.awaiting_adoption(),
+			"a failed handoff cannot acknowledge the new settings"
+		);
+	}
+
 	#[test]
 	fn stream_audio_is_bounded_paced_and_cleared_on_rekey_or_stall() {
 		let start = Instant::now();

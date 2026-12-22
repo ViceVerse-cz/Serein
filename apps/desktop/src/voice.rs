@@ -1460,16 +1460,13 @@ impl Voice {
 			live.audio
 				.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);
 			let user_volumes = ui.voice_user_volumes();
-			let stream_gains = call.watching.map(|user| {
-				let gain = user
-					.and_then(|id| {
-						ui.stream_gain
-							.iter()
-							.flatten()
-							.find(|(streamer, _)| *streamer == id)
-					})
-					.map_or(100, |(_, gain)| (*gain).min(100));
-				ui.voice_stream_volume().saturating_mul(gain) / 100
+			let stream_gains = std::array::from_fn(|slot| {
+				let user = call.watching[slot]?;
+				let request = self.watches[slot].request_for(user)?;
+				let gain = ui.stream_gain[slot]
+					.filter(|(id, _)| *id == user)
+					.map_or(100, |(_, gain)| gain.min(100));
+				Some((request, ui.voice_stream_volume().saturating_mul(gain) / 100))
 			});
 			let output_volume = ui.voice_gain.output_percent;
 			let activity_threshold_db = ui
@@ -2344,7 +2341,7 @@ impl Voice {
 			deafened: false,
 			push_to_talk: push_to_talk_held(ui),
 			user_volumes: ui.voice_user_volumes(),
-			stream_gains: [ui.voice_stream_volume(); voice::MAX_WATCHED_STREAMS],
+			stream_gains: [None; voice::MAX_WATCHED_STREAMS],
 			output_volume: ui.voice_gain.output_percent,
 			microphone: ui.voice_microphone_quality,
 			// Set from the call's channel on the next control update, before media flows.

@@ -323,6 +323,11 @@ impl Watch {
 		// Logout stops polling, so release the GPU picture here; disposal waits a frame.
 		self.texture = Default::default();
 	}
+	pub fn request_for(&self, user: Id) -> Option<u64> {
+		self.context()
+			.filter(|c| c.streamer == user)
+			.map(|c| c.stream_request)
+	}
 	fn context(&self) -> Option<Context> {
 		self.pending
 			.as_ref()

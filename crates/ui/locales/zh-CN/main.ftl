@@ -6552,6 +6552,7 @@ watch-fullscreen = 全屏
 
 screen-audio-default = 默认
 screen-audio-apps = 所选应用
+screen-audio-process-tree = 还会共享所选应用的子进程音频，包括之后启动的子进程。
 screen-audio-no-apps = 未找到应用。请开始播放并刷新。
 screen-audio-select-all = 选择列表中的所有应用
 screen-audio-share = 共享声音

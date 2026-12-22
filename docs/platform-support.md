@@ -541,10 +541,9 @@ not switch to system audio. Display capture can include other applications.
 
 Shared audio starts off. Selecting apps explicitly lists up to 16 applications in
 memory. Check individual entries, or select all listed apps and uncheck the ones to
-exclude. This freezes the approved set, so new apps need a fresh selection. The
-list identifies each application by its process ID and reported name. On Windows
-each entry covers a process tree, on Linux it covers matching Pulse playback
-streams, and on macOS a separate ScreenCaptureKit audio stream uses an inclusion
+exclude. Grants include the process ID, start time and reported name. On Windows
+each entry covers a process tree, including future children. On Linux the
+grant also checks the Pulse client ID. On macOS a separate ScreenCaptureKit audio stream uses an inclusion
 filter. macOS may require screen recording access to list applications even when
 the system picker can share a window without it. Native isolation and playback in
 an official client remain unverified.

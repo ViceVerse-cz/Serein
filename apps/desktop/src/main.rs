@@ -6861,6 +6861,7 @@ impl eframe::App for Desktop {
 	fn paint_only(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) -> bool {
 		// The demo's pending automatic pause is decided in the ui pass.
 		if self.demo_video_autoplay.is_some()
+			|| self.messaging.has_stream_window()
 			|| !self.video.paint_only(self.messaging.video(), ctx)
 			|| !self.voice.paint_only(ctx)
 		{

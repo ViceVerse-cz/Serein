@@ -6552,6 +6552,7 @@ watch-fullscreen = 全螢幕
 
 screen-audio-default = 預設
 screen-audio-apps = 所選應用程式
+screen-audio-process-tree = 也會分享所選應用程式的子處理程序音訊，包括稍後啟動的子處理程序。
 screen-audio-no-apps = 找不到應用程式。請開始播放並重新整理。
 screen-audio-select-all = 選取清單中的所有應用程式
 screen-audio-share = 分享聲音

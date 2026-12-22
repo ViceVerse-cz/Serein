@@ -1,4 +1,4 @@
-//! ScreenCaptureKit adapter. Frame access is the only unsafe operation.
+//! ScreenCaptureKit adapter. Native frame access and process identity queries use OS bindings.
 #![allow(unsafe_code)]
 
 use super::{
@@ -412,6 +412,28 @@ impl Drop for PickerSession {
 
 use client_core::screen::{AudioApp, AudioFilter};
 
+fn audio_app(pid: i32, name: String) -> Option<AudioApp> {
+	let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
+	let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+	// SAFETY: the kernel writes into a correctly sized, aligned BSD info buffer.
+	let read = unsafe {
+		libc::proc_pidinfo(
+			pid,
+			libc::PROC_PIDTBSDINFO,
+			0,
+			info.as_mut_ptr().cast(),
+			size,
+		)
+	};
+	if read != size {
+		return None;
+	}
+	// SAFETY: proc_pidinfo returned the complete structure.
+	let info = unsafe { info.assume_init() };
+	let start = u128::from(info.pbi_start_tvsec) * 1_000_000 + u128::from(info.pbi_start_tvusec);
+	AudioApp::new(pid.try_into().ok()?, start, name)
+}
+
 pub(crate) fn audio_apps() -> Vec<AudioApp> {
 	initialize();
 	let Ok(content) = SCShareableContent::get() else {
@@ -430,7 +452,7 @@ pub(crate) fn audio_apps() -> Vec<AudioApp> {
 	let mut apps = content.applications();
 	apps.sort_by_key(|app| !visible.contains(&app.process_id()));
 	apps.into_iter()
-		.filter_map(|app| AudioApp::new(app.process_id().try_into().ok()?, app.application_name()))
+		.filter_map(|app| audio_app(app.process_id(), app.application_name()))
 		.take(MAX_SOURCES)
 		.collect()
 }
@@ -448,11 +470,8 @@ fn app_audio(filter: AudioFilter, stop: Arc<AtomicBool>) -> Result<SCStream, &'s
 	let allowed: Vec<_> = apps
 		.iter()
 		.filter(|app| {
-			AudioApp::new(
-				app.process_id().try_into().unwrap_or(0),
-				app.application_name(),
-			)
-			.is_some_and(|app| filter.allows(app.id))
+			audio_app(app.process_id(), app.application_name())
+				.is_some_and(|app| filter.allows(app.id))
 		})
 		.take(client_core::screen::MAX_AUDIO_APPS)
 		.collect();

@@ -2145,6 +2145,7 @@ mod tests {
 			presentation: Some(clock.stamp(now)),
 			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
+			watch_request: 0,
 			mixed: false,
 		};
 		let frame = crate::PlaybackFrame::mix(
@@ -2174,6 +2175,7 @@ mod tests {
 		let stream = || crate::PlaybackFrame {
 			samples: [0.3; 960],
 			presentation: Some(clock.stamp(now)),
+			watch_request: 0,
 			mixed: false,
 			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
@@ -2243,6 +2245,7 @@ mod tests {
 		let now = Instant::now();
 		let (mut send, receive) = rtrb::RingBuffer::new(8);
 		send.push(crate::PlaybackFrame {
+			watch_request: 0,
 			mixed: false,
 			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
@@ -2262,6 +2265,7 @@ mod tests {
 		);
 		clock.reset();
 		send.push(crate::PlaybackFrame {
+			watch_request: 0,
 			mixed: false,
 			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,

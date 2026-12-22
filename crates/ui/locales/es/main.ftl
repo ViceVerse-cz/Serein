@@ -6610,14 +6610,15 @@ watch-fullscreen = Pantalla completa
 
 screen-audio-default = Predeterminado
 screen-audio-apps = Aplicaciones seleccionadas
-screen-audio-no-apps = No se encontraron aplicaciones. Inicia la reproducción y actualiza.
+screen-audio-process-tree = Se incluye el audio de los procesos secundarios de las aplicaciones seleccionadas, incluso si se inician más tarde.
+screen-audio-no-apps = No se encontraron aplicaciones. Inicie la reproducción y actualice la lista.
 screen-audio-select-all = Seleccionar todas las aplicaciones de la lista
 screen-audio-share = Compartir sonido
 
 screen-private-preview = Vista previa privada
 screen-private-paused = Transmisión en pausa
 screen-private-resume = Reanudar
-screen-private-current = Sigues compartiendo
+screen-private-current = Se sigue compartiendo
 screen-private-silent = Sin audio compartido
 screen-private-back = Atrás
 screen-private-motion = Movimiento fluido

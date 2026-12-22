@@ -479,6 +479,11 @@ impl Worker {
 		}
 	}
 
+	/// Cleared by the transport only after the replacement and audio setup succeed.
+	pub fn awaiting_adoption(&self) -> bool {
+		self.state.pending.load(Ordering::Acquire)
+	}
+
 	pub fn paused(&self) -> bool {
 		self.state.paused.load(Ordering::Acquire)
 	}
@@ -486,7 +491,7 @@ impl Worker {
 	/// Transfer the preview's media receivers to the existing stream. The caller
 	/// keeps the new worker and drops this handle only after successful transfer.
 	pub fn replace_with(&self, video: Video) -> Result<(), &'static str> {
-		if self.state.pending.load(Ordering::Acquire)
+		if self.awaiting_adoption()
 			|| Arc::ptr_eq(&self.state, &video.state)
 			|| video.state.paused.load(Ordering::Acquire)
 			|| video.frames.is_closed()

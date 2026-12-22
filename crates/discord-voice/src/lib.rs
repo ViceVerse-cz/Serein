@@ -54,8 +54,8 @@ pub struct Controls {
 	pub deafened: bool,
 	/// Session-only playback percentages (0–200); zero user IDs are unused.
 	pub user_volumes: [(u64, u16); 64],
-	/// Watched stream playback percentage, independently muted with zero.
-	pub stream_gains: [u16; client_core::voice::MAX_WATCHED_STREAMS],
+	/// Watch request and playback percentage. Empty slots have no owner.
+	pub stream_gains: [Option<(u64, u16)>; client_core::voice::MAX_WATCHED_STREAMS],
 	/// Speaker volume percentage (0–200) for call and stream audio, applied before the limiter.
 	pub output_volume: u16,
 	/// Microphone encoding; may change during the call.
@@ -73,7 +73,7 @@ impl Default for Controls {
 			camera_rate: model::voice_settings::CameraFrameRate::default(),
 			deafened: false,
 			user_volumes: [(0, 100); 64],
-			stream_gains: [100; client_core::voice::MAX_WATCHED_STREAMS],
+			stream_gains: [None; client_core::voice::MAX_WATCHED_STREAMS],
 			output_volume: 100,
 			microphone: Default::default(),
 			channel_bitrate: None,

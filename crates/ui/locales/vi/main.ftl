@@ -6597,6 +6597,7 @@ watch-fullscreen = Toàn màn hình
 
 screen-audio-default = Mặc định
 screen-audio-apps = Ứng dụng đã chọn
+screen-audio-process-tree = Âm thanh bao gồm cả các tiến trình con của ứng dụng đã chọn, kể cả những tiến trình khởi chạy sau.
 screen-audio-no-apps = Không tìm thấy ứng dụng. Hãy phát âm thanh rồi làm mới.
 screen-audio-select-all = Chọn tất cả ứng dụng trong danh sách
 screen-audio-share = Chia sẻ âm thanh

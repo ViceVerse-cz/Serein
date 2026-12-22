@@ -117,6 +117,13 @@ impl MessagingUi {
 		(self.stream_views.iter().filter(|v| v.visible).count() > 1).then_some(30)
 	}
 
+	/// Root-only texture updates cannot present immediate child viewports.
+	pub fn has_stream_window(&self) -> bool {
+		self.stream_views
+			.iter()
+			.any(|v| v.window != Window::Inline && v.visible)
+	}
+
 	pub(crate) fn show_stream_windows(&mut self, ctx: &egui::Context, state: &State) {
 		for slot in 0..self.voice_streams.len() {
 			let user = self.voice_streams[slot]
@@ -204,6 +211,10 @@ impl MessagingUi {
 		};
 		let content = frame.paint(ui, rect, user, texture);
 		if view.stats {
+			ui.ctx().request_repaint_after_for(
+				std::time::Duration::from_secs(1),
+				egui::ViewportId::ROOT,
+			);
 			let (fps, bps, drops) = self.stream_metrics[slot];
 			let mut stats = format!("{} × {}", texture.size.x, texture.size.y);
 			if fps != 0 || bps != 0 || drops != 0 {
@@ -357,7 +368,10 @@ mod tests {
 		assert!(ui.stream_fps_limit(Id(13)).unwrap() < grid.unwrap());
 		ui.stream_views[3].fps = Some(60);
 		assert_eq!(ui.stream_fps_limit(Id(13)), Some(60));
+		ui.stream_views[3].window = Window::Floating;
+		assert!(ui.has_stream_window());
 		ui.stream_views[3].visible = false;
+		assert!(!ui.has_stream_window());
 		assert_eq!(ui.stream_fps_limit(Id(13)), Some(0));
 		state.voice.active.as_mut().unwrap().watching[3] = Some(Id(20));
 		ui.voice_streams[3].streamer = Some(Id(20));

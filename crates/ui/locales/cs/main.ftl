@@ -6647,6 +6647,7 @@ watch-fullscreen = Celá obrazovka
 
 screen-audio-default = Výchozí
 screen-audio-apps = Vybrané aplikace
+screen-audio-process-tree = Zvuk zahrnuje i podřízené procesy vybraných aplikací, včetně těch spuštěných později.
 screen-audio-no-apps = Žádné aplikace. Spusťte přehrávání a obnovte seznam.
 screen-audio-select-all = Vybrat všechny uvedené aplikace
 screen-audio-share = Sdílet zvuk

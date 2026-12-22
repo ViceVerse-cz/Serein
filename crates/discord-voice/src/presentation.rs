@@ -130,6 +130,8 @@ impl Presentation {
 /// while mixed with the call, queued to the device and resampled for its output rate.
 #[derive(Clone, Debug)]
 pub struct PlaybackFrame {
+	/// Watch instance that owns these samples before call mixing.
+	pub(crate) watch_request: u64,
 	pub samples: crate::Frame,
 	pub presentation: Option<Presentation>,
 	pub(crate) extra_presentations:
@@ -193,6 +195,7 @@ impl From<crate::Frame> for PlaybackFrame {
 			samples,
 			presentation: None,
 			extra_presentations: Default::default(),
+			watch_request: 0,
 			mixed: false,
 			lead: Lead::Same,
 		}

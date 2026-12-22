@@ -6658,6 +6658,7 @@ watch-fullscreen = Pełny ekran
 
 screen-audio-default = Domyślne
 screen-audio-apps = Wybrane aplikacje
+screen-audio-process-tree = Udostępniany jest też dźwięk procesów potomnych wybranych aplikacji, nawet jeśli uruchomią się później.
 screen-audio-no-apps = Nie znaleziono aplikacji. Włącz odtwarzanie i odśwież listę.
 screen-audio-select-all = Wybierz wszystkie aplikacje z listy
 screen-audio-share = Udostępnij dźwięk

@@ -6681,6 +6681,7 @@ watch-fullscreen = Fullscreen
 
 screen-audio-default = Default
 screen-audio-apps = Selected apps
+screen-audio-process-tree = Audio includes child processes of selected apps, even those started later.
 screen-audio-no-apps = No apps found. Start playback and refresh.
 screen-audio-select-all = Select all listed apps
 screen-audio-share = Share sound
