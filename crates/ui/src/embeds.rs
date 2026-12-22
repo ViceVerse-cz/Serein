@@ -543,6 +543,8 @@ fn gallery_len(embeds: &[Embed]) -> usize {
 		.iter()
 		.take_while(|e| {
 			eligible(e)
+				// Each kind follows its own fold switch.
+				&& fold_kind(e) == fold_kind(first)
 				&& e.url == first.url
 				&& (e.title.is_none() || e.title == first.title)
 				&& (e.description.is_none() || e.description == first.description)
@@ -2710,6 +2712,52 @@ mod tests {
 			gallery_len(&gallery_embeds(model::MAX_EMBEDS)),
 			model::MAX_EMBEDS
 		);
+	}
+
+	/// A page card and an image posted under the same URL each follow their own switch.
+	#[test]
+	fn a_folded_member_of_a_mixed_gallery_requests_nothing() {
+		let mut message = test_support::message(1, model::Id(1));
+		message.embeds = gallery_embeds(2);
+		message.embeds[1].kind = "image".into();
+		for (link_previews, linked_media) in [(true, false), (false, true)] {
+			let ctx = egui::Context::default();
+			crate::folded_media::publish(
+				&ctx,
+				model::LinkMediaPreferences {
+					link_previews,
+					linked_media,
+					attachment_media: true,
+				},
+			);
+			let mut images = Avatars::default();
+			ctx.run_ui(egui::RawInput::default(), |ui| {
+				show(
+					ui,
+					&message,
+					&mut FormatCache::default(),
+					&mut images,
+					&mut None,
+					&mut None,
+					&mut DownloadUi::default(),
+					&mut crate::audio::AudioUi::default(),
+					None,
+					&mut crate::profiles::ProfileSession::default(),
+					&client_core::State::default(),
+					crate::design::MessageCardSurface::Conversation,
+					Some(0),
+					None,
+				);
+			})
+			.drop_without_applying_deltas();
+			let requests = images.take_requests();
+			let requested = |file: &str| requests.iter().any(|request| request.contains(file));
+			assert_eq!(
+				(requested("/0.png"), requested("/1.png")),
+				(link_previews, linked_media),
+				"{requests:?}"
+			);
+		}
 	}
 
 	#[test]
