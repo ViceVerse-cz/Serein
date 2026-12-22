@@ -74,6 +74,7 @@ fn decode_edge(key: &str) -> u32 {
 		|| key.starts_with("gif:")
 		|| key.starts_with("spotify-")
 		|| key.starts_with("banner-")
+		|| key.starts_with("splash-")
 		|| key.starts_with("member-banner-")
 	{
 		ui::EMBED_EDGE
@@ -792,6 +793,12 @@ fn cdn_url(key: &str) -> Option<String> {
 		let ext = if hash.starts_with("a_") { "gif" } else { "png" };
 		return model::valid_avatar_hash(hash)
 			.then(|| format!("https://cdn.discordapp.com/banners/{id}/{hash}.{ext}?size=512"));
+	}
+	if let Some(value) = key.strip_prefix("splash-") {
+		let (guild, hash) = value.split_once('-')?;
+		let guild: Id = guild.parse().ok()?;
+		return model::valid_avatar_hash(hash)
+			.then(|| format!("https://cdn.discordapp.com/splashes/{guild}/{hash}.png?size=512"));
 	}
 	if let Some(value) = key.strip_prefix("member-banner-") {
 		let (guild, value) = value.split_once('-')?;

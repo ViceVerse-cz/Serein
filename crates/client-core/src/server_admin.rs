@@ -24,6 +24,7 @@ pub struct View {
 	pub audit_log: Option<model::server_audit_log::Page>,
 	pub audit_query: Option<model::server_audit_log::Query>,
 	pub audit_limit_reached: bool,
+	pub tools: model::server_tools::Loaded,
 	pub integrations: Option<model::server_integrations::Snapshot>,
 	pub invites: Option<model::server_invites::Snapshot>,
 	pub roles: Option<model::server_roles::Catalog>,
@@ -266,6 +267,56 @@ impl State {
 				.permissions
 				.effective(guild, metadata, user.id, Some(&[]), Self::permission_time())
 				.is_some_and(|value| value & bits == bits)
+	}
+	pub fn can_open_ban_settings(&self, guild: Id) -> bool {
+		self.guild_permission(guild, p::BAN_MEMBERS)
+	}
+	/// A custom sound is yours to change if you uploaded it, or with the manage permission.
+	pub fn can_edit_guild_sound(&self, guild: Id, id: Id) -> bool {
+		self.server_admin.guild == Some(guild)
+			&& self
+				.server_admin
+				.tools
+				.sounds
+				.as_ref()
+				.and_then(|sounds| sounds.iter().find(|sound| sound.id == id))
+				.is_some_and(|sound| {
+					self.guild_permission(guild, p::MANAGE_GUILD_EXPRESSIONS)
+						|| (self.guild_permission(guild, p::CREATE_GUILD_EXPRESSIONS)
+							&& sound
+								.uploader
+								.as_ref()
+								.zip(self.user.as_ref())
+								.is_some_and(|(uploader, user)| uploader.id == user.id))
+				})
+	}
+	/// Whether the page an answer belongs to is still open to this account.
+	fn server_tool_page_allowed(&self, guild: Id, action: &model::server_tools::Action) -> bool {
+		if action.sound() {
+			self.can_open_emoji_settings(guild)
+		} else if action.ban() {
+			self.can_open_ban_settings(guild)
+		} else {
+			self.can_manage_guild(guild)
+		}
+	}
+	fn server_tool_allowed(&self, guild: Id, action: &model::server_tools::Action) -> bool {
+		use model::server_tools::Action as Tool;
+		self.server_tool_page_allowed(guild, action)
+			&& match action {
+				Tool::CreateSound { .. } => {
+					self.guild_permission(guild, p::CREATE_GUILD_EXPRESSIONS)
+				}
+				Tool::EditSound { id, .. } | Tool::DeleteSound(id) => {
+					self.can_edit_guild_sound(guild, *id)
+				}
+				// Discord rejects a timeout action from someone who may not time members out.
+				Tool::SaveRule(rule) => {
+					rule.timeout.is_none() || self.guild_permission(guild, p::MODERATE_MEMBERS)
+				}
+				Tool::SetModeratorMfa(_) => self.owns_guild(guild),
+				_ => true,
+			}
 	}
 	pub fn can_open_emoji_settings(&self, guild: Id) -> bool {
 		self.guild_permission(guild, p::MANAGE_GUILD_EXPRESSIONS)
@@ -571,6 +622,7 @@ impl State {
 			Action::Roles(action) => self.role_action_allowed(guild, action),
 			Action::Invites(action) => self.invite_action_allowed(guild, action),
 			Action::Integrations(action) => self.integration_action_allowed(guild, action),
+			Action::Tools(action) => self.server_tool_allowed(guild, action),
 			Action::LoadEmojis => self.can_open_emoji_settings(guild),
 			Action::CreateEmoji { .. } => self.can_create_guild_emoji(guild),
 			Action::RenameEmoji { id, .. } | Action::DeleteEmoji { id } => {
@@ -691,6 +743,8 @@ impl State {
 		) = &mut retained
 		{
 			edit.icon = model::Patch::Absent;
+		} else if let Action::Tools(action) = &mut retained {
+			action.drop_payload();
 		}
 		self.server_admin.action = Some(retained);
 		Some(Command::ServerAdmin {
@@ -783,6 +837,8 @@ impl State {
 				!self.can_open_audit_log_settings(event.guild)
 			} else if let Action::Integrations(action) = action {
 				!self.integration_action_allowed(event.guild, action)
+			} else if let Action::Tools(action) = action {
+				!self.server_tool_page_allowed(event.guild, action)
 			} else if matches!(action, Action::Invites(_)) {
 				!self.can_open_invite_settings(event.guild)
 			} else if matches!(action, Action::Roles(_)) {
@@ -912,6 +968,7 @@ impl State {
 				})),
 				Outcome::WebhookUrl(url),
 			) => url.guild == event.guild && url.webhook == *webhook && url.channel == *channel,
+			(Some(Action::Tools(action)), Outcome::Tools(result)) => result.answers(action),
 			(Some(Action::AuditLog(query)), Outcome::AuditLog(page)) => {
 				page.guild == event.guild && page.matches_query(query)
 			}
@@ -1016,6 +1073,16 @@ impl State {
 				}
 			}
 			Outcome::Invites(snapshot) => self.server_admin.invites = Some(snapshot),
+			Outcome::Tools(result) => {
+				if let model::server_tools::Result::ModeratorMfa(required) = result
+					&& let Some(settings) = &mut self.server_settings.snapshot
+					&& settings.guild == event.guild
+				{
+					settings.moderator_mfa = required;
+					self.server_settings.revision = self.server_settings.revision.wrapping_add(1);
+				}
+				self.server_admin.tools.accept(result);
+			}
 			Outcome::Roles(result) => match result {
 				model::server_roles::Result::Catalog { catalog, selected } => {
 					self.apply_roles_catalog(catalog, selected)

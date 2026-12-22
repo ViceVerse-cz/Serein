@@ -107,6 +107,7 @@ pub enum Action {
 	Integrations(crate::server_integrations::Action),
 	Invites(crate::server_invites::Action),
 	Roles(crate::server_roles::Action),
+	Tools(crate::server_tools::Action),
 	LoadEmojis,
 	CreateEmoji {
 		name: String,
@@ -179,6 +180,9 @@ impl Action {
 		if let Self::Roles(action) = self {
 			return action.write();
 		}
+		if let Self::Tools(action) = self {
+			return action.write();
+		}
 		!matches!(
 			self,
 			Self::AuditLog(_)
@@ -218,6 +222,7 @@ impl Action {
 					&& !matches!(change, VoiceChange::Move(Some(to)) if to.0 == 0 || to == channel)
 			}
 			Self::Roles(action) => action.valid(),
+			Self::Tools(action) => action.valid(),
 			Self::Invites(action) => action.valid(),
 			Self::Integrations(action) => action.valid(),
 			Self::AuditLog(query) => query.valid(),
@@ -302,6 +307,7 @@ pub enum Result {
 	Integrations(crate::server_integrations::Snapshot),
 	Invites(crate::server_invites::Snapshot),
 	Roles(crate::server_roles::Result),
+	Tools(crate::server_tools::Result),
 	Emojis(Emojis),
 	Stickers(Stickers),
 	Members(Members),
@@ -357,6 +363,7 @@ impl Result {
 				Self::WebhookUrl(url) => url.bytes(),
 				Self::Integrations(snapshot) => snapshot.bytes(),
 				Self::Roles(result) => result.bytes(),
+				Self::Tools(result) => result.bytes(),
 				Self::Invites(snapshot) => snapshot.bytes(),
 				Self::Emojis(page) => {
 					page.items.capacity() * size_of::<Emoji>()
@@ -391,6 +398,7 @@ impl Result {
 				Self::AuditLog(page) => page.valid_response(),
 				Self::Integrations(snapshot) => snapshot.valid(),
 				Self::Roles(result) => result.valid(),
+				Self::Tools(result) => result.valid(),
 				Self::Invites(snapshot) => snapshot.valid(),
 				Self::Emojis(page) => {
 					page.items.len() <= crate::MAX_GUILD_EMOJIS

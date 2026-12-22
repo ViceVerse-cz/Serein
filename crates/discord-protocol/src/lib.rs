@@ -37,6 +37,7 @@ pub mod server_integrations;
 pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
+pub mod server_tools;
 pub mod settings_update;
 pub mod spotify;
 pub mod stickers;

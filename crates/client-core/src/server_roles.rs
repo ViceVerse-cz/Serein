@@ -49,7 +49,7 @@ impl State {
 			.iter()
 			.find(|value| value.id == role)
 	}
-	fn owns_guild(&self, guild: Id) -> bool {
+	pub fn owns_guild(&self, guild: Id) -> bool {
 		self.user.as_ref().is_some_and(|user| {
 			self.permissions
 				.guilds

@@ -121,6 +121,10 @@ impl DiscordApi {
 				.server_role_action(guild, action)
 				.await
 				.map(Outcome::Roles),
+			Action::Tools(action) => self
+				.server_tool_action(guild, action)
+				.await
+				.map(Outcome::Tools),
 			Action::LoadEmojis => self.admin_emojis(guild).await,
 			Action::CreateEmoji { name, image } => {
 				if !wire::valid_emoji_data_uri(image) {

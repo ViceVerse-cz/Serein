@@ -171,10 +171,13 @@ mod server_menu;
 #[cfg(test)]
 mod server_notification_tests;
 mod server_notifications;
+mod server_pages;
 mod server_privacy;
 mod server_roles;
 mod server_settings;
 mod server_stickers;
+mod server_tools;
+pub use server_tools::{ServerFile, ServerFileData};
 mod settings;
 mod setup;
 mod shortcuts;
@@ -426,6 +429,7 @@ pub struct MessagingUi {
 	server_icon_sequence: u64,
 	server_emoji_sequence: u64,
 	server_sticker_sequence: u64,
+	server_file_sequence: u64,
 	server_role_icon_sequence: u64,
 	switcher: switcher::Switcher,
 	focus_switched_composer: bool,
@@ -6524,6 +6528,7 @@ impl MessagingUi {
 				state,
 				&mut self.avatars,
 				&mut self.profile,
+				&mut self.timeline.audio,
 				&mut commands,
 			);
 			if self.profile.open_user().is_some() {

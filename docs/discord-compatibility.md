@@ -847,6 +847,30 @@ The picker reads at most 8 MiB and does not retain the selected path. Create and
 Expressions permissions gate writes, including creator-only edits where applicable.
 Offline decoder, reducer and UI checks do not establish live normal-account interoperability.
 
+### Remaining server settings pages — December 22, 2026
+
+Request shapes were recorded from the official desktop client on an owner-controlled
+throwaway server with its server writes blocked before they were sent, so the bodies are
+observed but no answer to a write has been. Every write below is therefore unverified live.
+
+- Documented routes: bans, [AutoMod rules](https://docs.discord.com/developers/resources/auto-moderation),
+  [soundboard sounds](https://docs.discord.com/developers/resources/soundboard),
+  [templates](https://docs.discord.com/developers/resources/guild-template), widget, vanity URL
+  (read), and the guild fields for banner, invite splash, boost progress bar and the
+  rules, community updates and safety alert channels.
+- Unofficial: ban search, `POST /guilds/{id}/mfa`, `PATCH /guilds/{id}/vanity-url`,
+  `PATCH /guilds/{id}/member-verification`, `owner_configured_content_level`, profile
+  `visibility` and the server tag fields, and the feature flags for join applications,
+  administrator-only pruning, the member list and activity alerts.
+
+Feature flags are applied to a freshly read list, so unrelated flags are kept. AutoMod
+rules with an unknown trigger or action can be switched or deleted but not edited. Join
+application questions are kept when the rules change. Access uses two routes that are not
+transactional; a partial failure asks for a reload. Enabling Community raises the required
+safety levels but does not change @everyone permissions, which the official client also
+does. Server tag badges are shown as emoji stand-ins. Onboarding, the welcome screen,
+Discovery, server insights, the profile's games list and buying boosts are not implemented.
+
 ## Group conversation actions — September 11, 2026
 
 Group DM rows and the conversation header expose Edit Group, Mute/Unmute

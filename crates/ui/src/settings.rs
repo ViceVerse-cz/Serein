@@ -1968,6 +1968,23 @@ fn account_row(ui: &mut egui::Ui, label: &str, value: &str) {
 
 /// Sidebar entry in the settings modal; the selected page uses the strong surface and text.
 pub(super) fn nav_item(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
+	nav_entry(ui, label, None, selected)
+}
+/// [`nav_item`] with a leading icon.
+pub(super) fn nav_icon_item(
+	ui: &mut egui::Ui,
+	label: &str,
+	icon: crate::icons::Icon,
+	selected: bool,
+) -> egui::Response {
+	nav_entry(ui, label, Some(icon), selected)
+}
+fn nav_entry(
+	ui: &mut egui::Ui,
+	label: &str,
+	icon: Option<crate::icons::Icon>,
+	selected: bool,
+) -> egui::Response {
 	let label = crate::i18n::translate_if_key(label);
 	let colors = design::palette(ui);
 	let (rect, response) =
@@ -2018,17 +2035,24 @@ pub(super) fn nav_item(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::
 	} else {
 		colors.muted
 	};
+	let mut inset = 12.0;
+	if let Some(icon) = icon {
+		let center = egui::pos2(rect.left() + 21.0, rect.center().y);
+		let glyph = egui::Rect::from_center_size(center, egui::Vec2::splat(18.0));
+		crate::icons::paint(ui.painter(), icon, glyph, color);
+		inset = 40.0;
+	}
 	// Long localized page names elide inside the row; hovering shows the full name.
 	let mut job = egui::text::LayoutJob::simple_singleline(
 		label.clone(),
 		egui::FontId::new(15.0, design::medium_family(ui.ctx())),
 		color,
 	);
-	job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 24.0);
+	job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - inset - 12.0);
 	let galley = ui.painter().layout_job(job);
 	let elided = galley.elided;
 	ui.painter().galley(
-		egui::pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0),
+		egui::pos2(rect.left() + inset, rect.center().y - galley.size().y / 2.0),
 		galley,
 		color,
 	);

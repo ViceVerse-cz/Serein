@@ -56,6 +56,7 @@ mod round_corners;
 mod screen;
 #[cfg(feature = "demo")]
 mod server_settings_demo;
+mod server_upload;
 mod sign_in;
 #[cfg(feature = "demo")]
 mod slash_demo;
@@ -1170,6 +1171,7 @@ struct Desktop {
 	role_icon_scope: Option<(u64, model::Id, model::Id, u64)>,
 	emoji_upload: emoji_upload::EmojiUpload,
 	sticker_upload: sticker_upload::StickerUpload,
+	server_upload: server_upload::ServerUpload,
 	clipboard: Option<clipboard::Paste>,
 	download_close_pending: bool,
 	window: Arc<winit::window::Window>,
@@ -2946,6 +2948,7 @@ impl Desktop {
 			role_icon_scope: None,
 			emoji_upload: emoji_upload::EmojiUpload::default(),
 			sticker_upload: sticker_upload::StickerUpload::default(),
+			server_upload: server_upload::ServerUpload::default(),
 			clipboard: None,
 			download_close_pending: false,
 			window_blur: transparency_available
@@ -6643,6 +6646,7 @@ fn audio_attachment_rendered(
 		message.channel == channel
 			&& match origin {
 				ui::AudioOrigin::Attachment => message.attachments.contains(attachment),
+				ui::AudioOrigin::Sound => false,
 				// The card is derived again from the message, so an edited or suppressed
 				// embed ends playback like a removed attachment.
 				ui::AudioOrigin::Embed => {
@@ -7651,6 +7655,12 @@ impl eframe::App for Desktop {
 		}) {
 			self.messaging.accept_server_sticker(&ctx, scope, result);
 		}
+		if let Some((scope, kind, result)) =
+			self.server_upload.poll(self.state.generation, |guild| {
+				self.messaging.accepts_server_file(guild)
+			}) {
+			self.messaging.accept_server_file(&ctx, scope, kind, result);
+		}
 		self.messaging.voice_available = true;
 		// Quitting never asks: drafts are saved as they are typed and unfinished uploads are
 		// dropped. Only removals that protect logged-out or deleted data hold the window open.
@@ -8199,6 +8209,27 @@ impl eframe::App for Desktop {
 				if let Err(error) = result {
 					self.messaging
 						.accept_server_sticker(&ctx, scope, Err(error));
+				}
+			}
+			if let Some((scope, kind)) = self.messaging.take_server_file_request() {
+				let allowed = match kind {
+					ui::ServerFile::Sound => self.state.can_create_guild_emoji(scope.1),
+					_ => self.state.can_manage_guild(scope.1),
+				};
+				let result = if scope.0 != self.state.generation || !allowed {
+					Err("You can no longer manage this server")
+				} else {
+					self.server_upload.start(
+						scope,
+						kind,
+						self.runtime.handle(),
+						&ctx,
+						self.window.clone(),
+					)
+				};
+				if let Err(error) = result {
+					self.messaging
+						.accept_server_file(&ctx, scope, kind, Err(error));
 				}
 			}
 			for key in self.messaging.take_avatar_requests() {

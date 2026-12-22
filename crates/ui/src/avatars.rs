@@ -1026,6 +1026,7 @@ impl Avatars {
 			|| key.starts_with("gif:")
 			|| key.starts_with("spotify-")
 			|| key.starts_with("banner-")
+			|| key.starts_with("splash-")
 			|| key.starts_with("member-banner-")
 		{
 			EMBED_EDGE as usize

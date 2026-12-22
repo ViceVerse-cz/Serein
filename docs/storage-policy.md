@@ -1741,6 +1741,15 @@ closing settings, switching guild/session and permission loss release it.
 No audit log, filter or expansion state is saved to SQLite or diagnostic logs.
 The shared bounded avatar cache is reused.
 
+### Server bans, AutoMod, soundboard, access and template
+
+These pages load on demand and stay in session RAM while the settings window is open:
+at most 1,000 bans, 64 AutoMod rules, 128 sounds, 16 server rules and one template. A
+chosen sound (512 KiB) or background image (1 MiB after re-encoding) is held only as an
+unsaved draft; its path is not kept, and the upload payload is dropped once the request
+is sent. Closing settings, switching server or session and losing permission release all
+of it. Nothing here is written to SQLite or logs.
+
 ### Application updates
 
 The existing device-wide `app_preferences` JSON stores `auto_update` (default false)

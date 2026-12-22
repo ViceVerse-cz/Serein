@@ -1,6 +1,13 @@
 //! One permission-checked, session-only server settings draft.
 use crate::skeleton::form as pending;
-use crate::{MessagingUi, avatars::Avatars, design, dialog};
+use crate::{
+	MessagingUi, ServerFile, ServerFileData,
+	avatars::Avatars,
+	design, dialog,
+	icons::Icon,
+	server_pages::{self, Art, CommunityDraft},
+	server_tools::{Tool, ToolsUi},
+};
 use client_core::{Command, State};
 use egui::Color32;
 use model::{
@@ -12,15 +19,23 @@ use model::{
 enum Page {
 	#[default]
 	Profile,
+	Tag,
 	Engagement,
-	Safety,
+	Boosts,
 	Emoji,
 	Stickers,
+	Soundboard,
 	Members,
 	Roles,
 	Invites,
+	Access,
 	Integrations,
+	Safety,
 	AuditLog,
+	Bans,
+	AutoMod,
+	Community,
+	Template,
 }
 impl Page {
 	/// Title and supporting line of the pages laid out here; the other pages head themselves.
@@ -43,8 +58,17 @@ impl Page {
 	}
 	fn allowed(self, state: &State, guild: Id) -> bool {
 		match self {
-			Self::Profile | Self::Engagement | Self::Safety => state.can_manage_guild(guild),
-			Self::Emoji => state.can_open_emoji_settings(guild),
+			Self::Profile
+			| Self::Tag
+			| Self::Engagement
+			| Self::Boosts
+			| Self::Access
+			| Self::Safety
+			| Self::AutoMod
+			| Self::Community
+			| Self::Template => state.can_manage_guild(guild),
+			Self::Bans => state.can_open_ban_settings(guild),
+			Self::Emoji | Self::Soundboard => state.can_open_emoji_settings(guild),
 			Self::Stickers => state.can_open_sticker_settings(guild),
 			Self::Members => state.can_open_member_settings(guild),
 			Self::Roles => state.can_open_role_settings(guild),
@@ -65,9 +89,74 @@ impl Page {
 			Self::Invites => "server-settings-page-invites",
 			Self::Integrations => "server-settings-page-integrations",
 			Self::AuditLog => "server-settings-page-audit-log",
+			Self::Tag => "server-tag-title",
+			Self::Boosts => "server-boost-title",
+			Self::Soundboard => "server-soundboard-title",
+			Self::Access => "server-access-title",
+			Self::Bans => "server-bans-title",
+			Self::AutoMod => "server-automod-title",
+			Self::Community => "server-community-title",
+			Self::Template => "server-template-title",
 		}
 	}
+	fn icon(self) -> Icon {
+		match self {
+			Self::Profile => Icon::Profile,
+			Self::Tag => Icon::Star,
+			Self::Engagement => Icon::Megaphone,
+			Self::Boosts => Icon::Sparkle,
+			Self::Emoji => Icon::Smile,
+			Self::Stickers => Icon::Sticker,
+			Self::Soundboard => Icon::Soundboard,
+			Self::Members => Icon::People,
+			Self::Roles => Icon::Crown,
+			Self::Invites => Icon::AddPeople,
+			Self::Access => Icon::Lock,
+			Self::Integrations => Icon::Sliders,
+			Self::Safety => Icon::ShieldWarning,
+			Self::AuditLog => Icon::FileText,
+			Self::Bans => Icon::Close,
+			Self::AutoMod => Icon::Gear,
+			Self::Community => Icon::Globe,
+			Self::Template => Icon::Copy,
+		}
+	}
+	/// On-demand data this page shows beside, or instead of, the settings draft.
+	fn tool(self) -> Option<Tool> {
+		Some(match self {
+			Self::Engagement => Tool::Widget,
+			Self::Boosts => Tool::Vanity,
+			Self::Soundboard => Tool::Sounds,
+			Self::Access => Tool::Access,
+			Self::Bans => Tool::Bans,
+			Self::AutoMod => Tool::AutoMod,
+			Self::Template => Tool::Template,
+			_ => return None,
+		})
+	}
 }
+/// The page list in Discord's order: a group title key (empty for none) and its pages.
+const GROUPS: [(&str, &[Page]); 7] = [
+	(
+		"",
+		&[Page::Profile, Page::Tag, Page::Engagement, Page::Boosts],
+	),
+	(
+		"server-settings-show-expression",
+		&[Page::Emoji, Page::Stickers, Page::Soundboard],
+	),
+	(
+		"server-settings-show-people",
+		&[Page::Members, Page::Roles, Page::Invites, Page::Access],
+	),
+	("server-settings-show-apps", &[Page::Integrations]),
+	(
+		"server-settings-show-moderation",
+		&[Page::Safety, Page::AuditLog, Page::Bans, Page::AutoMod],
+	),
+	("", &[Page::Community]),
+	("", &[Page::Template]),
+];
 
 #[derive(Default)]
 pub(super) struct Editor {
@@ -94,9 +183,66 @@ pub(super) struct Editor {
 	invites: crate::server_invites::InvitesUi,
 	integrations: crate::server_integrations::IntegrationsUi,
 	audit_log: crate::server_audit_log::AuditLogUi,
+	tools: ToolsUi,
+	community: CommunityDraft,
+	banner: Art,
+	splash: Art,
+	/// The file being chosen, with its request number once the desktop has picked it up.
+	file: Option<(ServerFile, Option<u64>)>,
+	file_error: Option<&'static str>,
 }
 
 impl MessagingUi {
+	/// Whether a finished file choice for this server still has somewhere to go.
+	pub fn accepts_server_file(&self, guild: Id) -> bool {
+		self.server_settings.guild() == Some(guild) && self.server_settings.file.is_some()
+	}
+	pub fn take_server_file_request(&mut self) -> Option<((u64, Id, u64), ServerFile)> {
+		let (generation, guild) = self.server_settings.scope?;
+		let editor = &mut self.server_settings;
+		if editor.file.is_none() && editor.tools.choosing_sound {
+			editor.file = Some((ServerFile::Sound, None));
+		}
+		let (kind, request) = editor.file.as_mut()?;
+		if request.is_some() {
+			return None;
+		}
+		self.server_file_sequence = self.server_file_sequence.wrapping_add(1);
+		*request = Some(self.server_file_sequence);
+		Some(((generation, guild, self.server_file_sequence), *kind))
+	}
+	pub fn accept_server_file(
+		&mut self,
+		ctx: &egui::Context,
+		scope: (u64, Id, u64),
+		kind: ServerFile,
+		result: Result<Option<ServerFileData>, &'static str>,
+	) {
+		let editor = &mut self.server_settings;
+		if editor.scope != Some((scope.0, scope.1)) || editor.file != Some((kind, Some(scope.2))) {
+			return;
+		}
+		editor.file = None;
+		let art = match kind {
+			ServerFile::Sound => {
+				editor.tools.accept_sound(result);
+				return;
+			}
+			ServerFile::Banner => &mut editor.banner,
+			ServerFile::Splash => &mut editor.splash,
+		};
+		match result {
+			Ok(Some(file)) => {
+				art.preview = file.preview.map(|image| {
+					ctx.load_texture("server-art-draft", image, egui::TextureOptions::LINEAR)
+				});
+				art.edit = Patch::Value(file.uri);
+				editor.file_error = None;
+			}
+			Ok(None) => {}
+			Err(error) => editor.file_error = Some(error),
+		}
+	}
 	/// Select the engagement page in the offline preview harness.
 	pub fn preview_server_engagement(&mut self) {
 		self.server_settings.page = Page::Engagement;
@@ -159,6 +305,36 @@ impl MessagingUi {
 		}
 		let webhooks = page == "webhooks";
 		let expand_audit = page == "audit-log-expanded";
+		let settings_page = match page {
+			"engagement" => Some(Page::Engagement),
+			"safety" => Some(Page::Safety),
+			"tag" => Some(Page::Tag),
+			"boosts" => Some(Page::Boosts),
+			"soundboard" => Some(Page::Soundboard),
+			"access" => Some(Page::Access),
+			"bans" => Some(Page::Bans),
+			"automod" | "automod-rule" => Some(Page::AutoMod),
+			"community" => Some(Page::Community),
+			"template" => Some(Page::Template),
+			_ => None,
+		};
+		if let Some(target) = settings_page {
+			if !target.allowed(state, guild) {
+				return None;
+			}
+			self.settings.open = false;
+			self.server_settings = Editor {
+				scope: Some((state.generation, guild)),
+				page: target,
+				..Editor::default()
+			};
+			if page == "automod-rule" {
+				self.server_settings.tools.preview_rule();
+			}
+			return target
+				.tool()
+				.and_then(|tool| self.server_settings.tools.load(state, guild, tool));
+		}
 		let page = if matches!(page, "audit-log" | "audit-log-expanded") {
 			Page::AuditLog
 		} else if matches!(page, "integrations" | "webhooks") {
@@ -249,7 +425,9 @@ impl MessagingUi {
 		self.server_settings.is_open()
 			&& (self.server_settings.dirty()
 				|| self.server_settings.submitted
-				|| self.server_settings.icon_pending)
+				|| self.server_settings.icon_pending
+				|| self.server_settings.file.is_some())
+			|| self.server_settings.tools.changed_since_load()
 			|| self.server_settings.admin.has_changes()
 			|| self.server_settings.stickers.has_changes()
 			|| self.server_settings.roles.has_changes()
@@ -273,6 +451,9 @@ impl MessagingUi {
 			}
 			if state.can_open_audit_log_settings(guild) {
 				return self.preview_server_admin(state, guild, "audit-log");
+			}
+			if state.can_open_ban_settings(guild) {
+				return self.preview_server_admin(state, guild, "bans");
 			}
 			return None;
 		}
@@ -347,6 +528,7 @@ impl Editor {
 			|| self.roles.has_changes()
 			|| self.invites.busy()
 			|| self.dirty()
+			|| self.tools.has_changes(state)
 			|| self.admin.has_changes()
 			|| state.server_admin.saving
 			|| state.server_settings.saving
@@ -363,13 +545,19 @@ impl Editor {
 		self.scope.is_some()
 	}
 	fn dirty(&self) -> bool {
-		self.draft != self.baseline || !matches!(self.icon, Patch::Absent)
+		self.draft != self.baseline
+			|| [&self.icon, &self.banner.edit, &self.splash.edit]
+				.into_iter()
+				.any(|art| !matches!(art, Patch::Absent))
 	}
 	fn reset(&mut self) {
 		self.draft.clone_from(&self.baseline);
 		self.icon = Patch::Absent;
 		self.icon_preview = None;
 		self.icon_error = None;
+		self.banner = Art::default();
+		self.splash = Art::default();
+		self.file_error = None;
 		self.form_error = None;
 		self.icon_requested = false;
 		self.icon_pending = false;
@@ -380,6 +568,7 @@ impl Editor {
 		state: &mut State,
 		avatars: &mut Avatars,
 		profile: &mut crate::profiles::ProfileSession,
+		audio: &mut crate::AudioUi,
 		commands: &mut Vec<Command>,
 	) {
 		let Some((generation, guild)) = self.scope else {
@@ -392,7 +581,8 @@ impl Editor {
 				|| state.can_open_member_settings(guild)
 				|| state.can_open_role_settings(guild)
 				|| state.can_open_integration_settings(guild)
-				|| state.can_open_audit_log_settings(guild))
+				|| state.can_open_audit_log_settings(guild)
+				|| state.can_open_ban_settings(guild))
 			|| !state.guilds.iter().any(|known| known.id == guild)
 		{
 			*self = Self::default();
@@ -408,6 +598,8 @@ impl Editor {
 				self.icon_preview = None;
 				self.icon_pending = false;
 				self.icon_requested = false;
+				self.banner = Art::default();
+				self.splash = Art::default();
 			}
 			self.page = if state.can_manage_guild(guild) {
 				Page::Profile
@@ -421,8 +613,10 @@ impl Editor {
 				Page::Members
 			} else if state.can_open_integration_settings(guild) {
 				Page::Integrations
-			} else {
+			} else if state.can_open_audit_log_settings(guild) {
 				Page::AuditLog
+			} else {
+				Page::Bans
 			};
 			self.admin = crate::server_admin::Admin::default();
 			self.stickers = crate::server_stickers::StickersUi::default();
@@ -430,7 +624,20 @@ impl Editor {
 			self.invites = crate::server_invites::InvitesUi::default();
 			self.integrations = crate::server_integrations::IntegrationsUi::default();
 			self.audit_log = crate::server_audit_log::AuditLogUi::default();
+			self.tools = ToolsUi::default();
+			self.file = None;
 			state.close_server_admin();
+		}
+		self.tools.sync(state);
+		if let Some(tool) = self.page.tool()
+			&& (tool != Tool::Vanity
+				|| self
+					.draft
+					.as_ref()
+					.is_some_and(server_pages::vanity_unlocked))
+			&& let Some(command) = self.tools.load(state, guild, tool)
+		{
+			commands.push(command);
 		}
 		self.invites.sync(state, guild);
 		if self.page == Page::AuditLog
@@ -489,11 +696,14 @@ impl Editor {
 				self.revision = state.server_settings.revision;
 			}
 		}
-		let invite_overlay = self.invites.overlay_open() || self.integrations.overlay_open();
+		let overlay = self.invites.overlay_open()
+			|| self.integrations.overlay_open()
+			|| self.tools.overlay_open();
 		let settings_bar = self.dirty() || state.server_settings.saving;
 		let roles_bar = self.page == Page::Roles && self.roles.has_changes();
+		let access_bar = self.page == Page::Access && self.tools.access_changed(state);
 		let close = dialog::SettingsShell::new("server-settings")
-			.save_bar(settings_bar || roles_bar)
+			.save_bar(settings_bar || roles_bar || access_bar)
 			.show(ctx, |ui, region| match region {
 				dialog::ShellRegion::Navigation { compact } => {
 					self.navigation(ui, state, guild, compact, avatars, commands);
@@ -507,6 +717,10 @@ impl Editor {
 						dialog::save_bar_frame(ctx)
 							.show(ui, |ui| self.roles.save_bar(ui, state, guild, commands));
 					}
+					if access_bar {
+						dialog::save_bar_frame(ctx)
+							.show(ui, |ui| self.tools.save_bar(ui, state, guild, commands));
+					}
 				}
 				// Pages that virtualize their own list own the only vertical scrollbar;
 				// wrapping them again would nest two scroll areas over one list.
@@ -516,12 +730,12 @@ impl Editor {
 						egui::Id::unique(("server-settings-content", self.page as u8)),
 					);
 					dialog::fixed_width(ui, |ui| {
-						self.page_body(ui, state, guild, avatars, profile, commands);
+						self.page_body(ui, state, guild, avatars, profile, audio, commands);
 					});
 				}
 				dialog::ShellRegion::Body => {
 					dialog::settings_page(ui, ("server-settings-content", self.page as u8), |ui| {
-						self.page_body(ui, state, guild, avatars, profile, commands);
+						self.page_body(ui, state, guild, avatars, profile, audio, commands);
 					});
 				}
 			});
@@ -531,19 +745,23 @@ impl Editor {
 		if self.page == Page::Integrations {
 			self.integrations.overlays(ctx, state, guild, commands);
 		}
-		if !invite_overlay && close {
+		self.tools.overlays(ctx, state, guild, commands);
+		if !overlay && close {
 			if self.dirty()
 				|| state.server_settings.saving
 				|| self.admin.has_changes()
 				|| self.stickers.has_changes()
 				|| self.roles.has_changes()
 				|| self.integrations.has_changes()
+				|| self.tools.has_changes(state)
 				|| self.invites.busy()
 				|| state.server_admin.saving
 			{
 				self.discard = true;
 			} else {
 				self.scope = None;
+				self.tools = ToolsUi::default();
+				self.file = None;
 				self.roles = crate::server_roles::RolesUi::default();
 				self.stickers = crate::server_stickers::StickersUi::default();
 				self.invites = crate::server_invites::InvitesUi::default();
@@ -594,22 +812,11 @@ impl Editor {
 		avatars: &mut Avatars,
 		commands: &mut Vec<Command>,
 	) {
-		const PAGES: [Page; 10] = [
-			Page::Profile,
-			Page::Engagement,
-			Page::Safety,
-			Page::Emoji,
-			Page::Stickers,
-			Page::Members,
-			Page::Roles,
-			Page::Invites,
-			Page::Integrations,
-			Page::AuditLog,
-		];
+		let before = self.page;
 		let colors = design::palette(ui);
 		if compact {
 			ui.horizontal_wrapped(|ui| {
-				for page in PAGES {
+				for &page in GROUPS.iter().flat_map(|(_, pages)| *pages) {
 					if page.allowed(state, guild) {
 						ui.selectable_value(
 							&mut self.page,
@@ -626,36 +833,64 @@ impl Editor {
 			}
 			self.navigation_header(ui, state, guild, avatars);
 			ui.add_space(12.0);
-			for page in PAGES {
-				if !page.allowed(state, guild) {
+			let mut first = true;
+			for (title, pages) in GROUPS {
+				if !pages.iter().any(|page| page.allowed(state, guild)) {
 					continue;
 				}
-				if page == Page::Emoji
-					|| (page == Page::Stickers && !Page::Emoji.allowed(state, guild))
-					|| matches!(page, Page::Members | Page::Integrations | Page::AuditLog)
-					|| (page == Page::Roles && !Page::Members.allowed(state, guild))
-				{
+				if !std::mem::take(&mut first) {
 					ui.add_space(10.0);
 					ui.separator();
 					ui.add_space(8.0);
-					ui.label(design::eyebrow(
-						ui,
-						crate::i18n::translate_if_key(if page == Page::AuditLog {
-							"server-settings-show-moderation"
-						} else if page == Page::Integrations {
-							"server-settings-show-apps"
-						} else if matches!(page, Page::Emoji | Page::Stickers) {
-							"server-settings-show-expression"
-						} else {
-							"server-settings-show-people"
-						}),
-						colors.muted,
-					));
+					if !title.is_empty() {
+						ui.label(design::eyebrow(
+							ui,
+							crate::i18n::translate_if_key(title),
+							colors.muted,
+						));
+					}
 				}
-				if crate::settings::nav_item(ui, page.label(), self.page == page).clicked() {
-					self.page = page;
+				for &page in pages {
+					if !page.allowed(state, guild) {
+						continue;
+					}
+					let label = if page == Page::Community
+						&& self.draft.as_ref().is_some_and(|draft| !draft.community())
+					{
+						"server-community-enable"
+					} else {
+						page.label()
+					};
+					if crate::settings::nav_icon_item(ui, label, page.icon(), self.page == page)
+						.clicked()
+					{
+						self.page = page;
+					}
+				}
+				if pages.contains(&Page::Integrations) && state.can_manage_guild(guild) {
+					let response = crate::settings::nav_icon_item(
+						ui,
+						"server-settings-app-directory",
+						Icon::Compass,
+						false,
+					);
+					let mark = egui::Rect::from_center_size(
+						response.rect.right_center() - egui::vec2(16.0, 0.0),
+						egui::Vec2::splat(13.0),
+					);
+					crate::icons::paint(ui.painter(), Icon::External, mark, colors.muted);
+					if response.clicked() {
+						ui.ctx().open_url(egui::OpenUrl::new_tab(
+							"https://discord.com/application-directory",
+						));
+					}
 				}
 			}
+		}
+		if self.page != before && !state.server_admin.pending {
+			// A failure on one page must not keep the next one from loading.
+			state.server_admin.error = None;
+			self.tools.error = None;
 		}
 		if state.can_delete_server(guild) {
 			if !compact {
@@ -829,6 +1064,7 @@ impl Editor {
 	}
 
 	/// One page of settings content, with no scroll chrome of its own.
+	#[allow(clippy::too_many_arguments)]
 	fn page_body(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -836,9 +1072,22 @@ impl Editor {
 		guild: Id,
 		avatars: &mut Avatars,
 		profile: &mut crate::profiles::ProfileSession,
+		audio: &mut crate::AudioUi,
 		commands: &mut Vec<Command>,
 	) {
 		match self.page {
+			Page::Bans => {
+				self.tools.bans(ui, state, guild, avatars, commands);
+				return;
+			}
+			Page::Soundboard => {
+				self.tools.soundboard(ui, state, guild, audio, commands);
+				return;
+			}
+			Page::Template => {
+				self.tools.template(ui, state, guild, commands);
+				return;
+			}
 			Page::AuditLog => {
 				self.audit_log.show(ui, state, guild, avatars, commands);
 				return;
@@ -871,7 +1120,14 @@ impl Editor {
 				);
 				return;
 			}
-			Page::Profile | Page::Engagement | Page::Safety => {}
+			Page::Profile
+			| Page::Tag
+			| Page::Engagement
+			| Page::Boosts
+			| Page::Access
+			| Page::Safety
+			| Page::AutoMod
+			| Page::Community => {}
 		}
 		if let Some(error) = state.server_settings.error {
 			dialog::notice(ui, dialog::Level::Error, error);
@@ -905,20 +1161,85 @@ impl Editor {
 			return;
 		}
 		ui.add_enabled_ui(!state.server_settings.pending, |ui| {
-			if self.page == Page::Profile {
-				self.profile(ui, state, avatars);
-			} else if let Some(draft) = &mut self.draft {
-				if self.page == Page::Safety {
-					safety(ui, draft);
-				} else {
-					engagement(ui, state, draft);
-				}
-			}
+			self.settings_page(ui, state, guild, avatars, commands);
 		});
 	}
 
+	/// The pages that edit the settings draft, some with on-demand groups beside it.
+	fn settings_page(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		guild: Id,
+		avatars: &mut Avatars,
+		commands: &mut Vec<Command>,
+	) {
+		if self.page == Page::Profile {
+			self.profile(ui, state, avatars);
+			return;
+		}
+		let (Some(draft), Some(baseline)) = (&mut self.draft, &self.baseline) else {
+			return;
+		};
+		match self.page {
+			Page::Tag => server_pages::tag(ui, state, avatars, draft, baseline),
+			Page::Boosts => {
+				if let Some(error) = self.file_error {
+					design::notice(ui, design::Level::Error, error);
+					ui.add_space(12.0);
+				}
+				let wanted = server_pages::boosts(
+					ui,
+					state,
+					avatars,
+					draft,
+					&mut self.banner,
+					&mut self.splash,
+					self.file.is_some(),
+				);
+				if let Some(kind) = wanted {
+					self.file = Some((kind, None));
+					self.file_error = None;
+				}
+				server_pages::vanity_heading(ui, draft);
+				if server_pages::vanity_unlocked(draft) {
+					self.tools.status(ui, state, guild, Tool::Vanity, commands);
+					design::card(ui, |ui| self.tools.vanity(ui, state, guild, commands));
+				}
+			}
+			Page::Access => self.tools.access(ui, state, guild, draft, commands),
+			Page::Community => {
+				server_pages::community(ui, state, draft, baseline, &mut self.community);
+			}
+			Page::Engagement => {
+				engagement(ui, state, draft);
+				ui.add_space(24.0);
+				self.tools.widget(ui, state, guild, commands);
+			}
+			Page::AutoMod => {
+				self.tools.automod(ui, state, guild, commands);
+				if !self.tools.editing_rule() {
+					ui.add_space(12.0);
+					content_filter(ui, draft);
+				}
+			}
+			Page::Safety => {
+				safety(ui, draft);
+				if let Some(error) = state.server_admin.error {
+					ui.add_space(16.0);
+					design::notice(ui, design::Level::Error, error);
+				}
+				let busy = state.server_admin.pending;
+				if let Some(required) = server_pages::moderation(ui, state, draft, busy) {
+					self.tools.moderator_mfa(state, guild, required, commands);
+				}
+			}
+			_ => {}
+		}
+	}
+
 	fn save_bar(&mut self, ui: &mut egui::Ui, state: &mut State, commands: &mut Vec<Command>) {
-		let available = !state.server_settings.pending && !self.icon_pending;
+		let available = !state.server_settings.pending && !self.icon_pending && self.file.is_none();
 		let (save, reset) = design::save_bar(
 			ui,
 			state
@@ -939,6 +1260,14 @@ impl Editor {
 				traits.retain(|entry| !entry.label.is_empty());
 			}
 			edit.icon = self.icon.clone();
+			for (patch, art) in [
+				(&mut edit.banner, &self.banner),
+				(&mut edit.splash, &self.splash),
+			] {
+				if !matches!(art.edit, Patch::Absent) {
+					patch.clone_from(&art.edit);
+				}
+			}
 			if !edit.valid() {
 				self.form_error = Some("server-settings-error-invalid-profile");
 				return;
@@ -1115,6 +1444,26 @@ impl Editor {
 				));
 			});
 		});
+		if let Some(visibility) = draft.visibility {
+			ui.add_space(16.0);
+			design::group(ui, "server-profile-visibility", |ui| {
+				let mut private = visibility == model::server_settings::PROFILE_PRIVATE;
+				if design::switch(
+					ui,
+					"server-profile-private",
+					Some("server-profile-private-detail"),
+					&mut private,
+				)
+				.changed()
+				{
+					draft.visibility = Some(if private {
+						model::server_settings::PROFILE_PRIVATE
+					} else {
+						model::server_settings::PROFILE_PUBLIC
+					});
+				}
+			});
+		}
 		ui.add_space(16.0);
 		server_id_group(ui, draft.guild);
 	}
@@ -1297,6 +1646,20 @@ fn pending_page(ui: &mut egui::Ui, page: Page, guild: Id) {
 		}
 		Page::Engagement => pending_engagement(ui, label),
 		Page::Safety => pending_safety(ui, label),
+		Page::Tag | Page::Boosts | Page::Access | Page::AutoMod | Page::Community => {
+			design::page_header(ui, page.label(), None, |_| {});
+			for rows in [2, 3, 2] {
+				design::card(ui, |ui| {
+					for index in 0..rows {
+						if index > 0 {
+							design::card_divider(ui);
+						}
+						pending::input(ui, &std::mem::take(&mut label), None, 1);
+					}
+				});
+				ui.add_space(20.0);
+			}
+		}
 		// These pages load their own data and sketch it themselves.
 		Page::Emoji
 		| Page::Stickers
@@ -1304,6 +1667,9 @@ fn pending_page(ui: &mut egui::Ui, page: Page, guild: Id) {
 		| Page::Roles
 		| Page::Invites
 		| Page::Integrations
+		| Page::Soundboard
+		| Page::Bans
+		| Page::Template
 		| Page::AuditLog => {}
 	}
 }
@@ -1911,6 +2277,10 @@ fn safety(ui: &mut egui::Ui, draft: &mut Settings) {
 		}
 	});
 	ui.add_space(24.0);
+	content_filter(ui, draft);
+}
+fn content_filter(ui: &mut egui::Ui, draft: &mut Settings) {
+	let community = draft.community();
 	design::section(
 		ui,
 		"server-settings-safety-filter",
@@ -1938,6 +2308,29 @@ fn channel_picker(
 	selected: &mut Option<Id>,
 	voice: bool,
 ) {
+	let (salt, none) = if voice {
+		(
+			"inactive",
+			"server-settings-channel-picker-no-inactive-channel",
+		)
+	} else {
+		(
+			"system",
+			"server-settings-channel-picker-no-system-messages-channel",
+		)
+	};
+	pick_channel(ui, state, guild, salt, selected, none, voice);
+}
+/// A server channel select; `none` names the choice of no channel.
+pub(super) fn pick_channel(
+	ui: &mut egui::Ui,
+	state: &State,
+	guild: Id,
+	salt: &str,
+	selected: &mut Option<Id>,
+	none: &str,
+	voice: bool,
+) {
 	let choices: Vec<_> = state
 		.channels
 		.iter()
@@ -1953,19 +2346,20 @@ fn channel_picker(
 		.collect();
 	let muted = design::palette(ui).muted;
 	let current = selected.and_then(|id| choices.iter().find(|channel| channel.id == id));
+	let created = *selected == Some(model::server_settings::CREATE_CHANNEL);
 	let label = current.map_or_else(
 		|| {
-			crate::i18n::translate_if_key(if selected.is_some() {
+			crate::i18n::translate_if_key(if created {
+				"server-community-create-channel"
+			} else if selected.is_some() {
 				"server-settings-channel-picker-unavailable-channel"
-			} else if voice {
-				"server-settings-channel-picker-no-inactive-channel"
 			} else {
-				"server-settings-channel-picker-no-system-messages-channel"
+				none
 			})
 		},
 		|channel| channel.name.clone(),
 	);
-	let mut select = crate::design::Select::from_id_salt(("server-channel", voice));
+	let mut select = crate::design::Select::from_id_salt(("server-channel", salt));
 	if let Some(channel) = current {
 		select = select.icon(crate::icons::channel(channel.kind));
 	}
@@ -1974,11 +2368,8 @@ fn channel_picker(
 		.selected_text(label)
 		.width(PICKER_WIDTH.min(ui.available_width()))
 		.show_ui(ui, |ui| {
-			ui.selectable_value(
-				selected,
-				None,
-				crate::i18n::translate("server-settings-channel-picker-none"),
-			);
+			let value = created.then_some(model::server_settings::CREATE_CHANNEL);
+			ui.selectable_value(selected, value, crate::i18n::translate_if_key(none));
 			for channel in choices {
 				ui.selectable_value(
 					selected,
