@@ -45,7 +45,7 @@ fn main() {
 							} else if unit == egui::MouseWheelUnit::Line {
 								-1200.0
 							} else {
-								-10.0
+								-10.0 * ui::scroll::LINUX_TOUCHPAD_SCALE
 							} * (f32::from(scroll_speed_percent) / 100.0);
 							assert_eq!(ui.input(|input| input.smooth_scroll_delta().y), expected);
 						},

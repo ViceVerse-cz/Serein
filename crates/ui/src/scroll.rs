@@ -463,7 +463,7 @@ fn instant_wheel_delta(
 /// Wayland reports touchpad scrolling as unaccelerated finger travel, with no coasting after
 /// the fingers lift, so 1:1 feels far slower than on macOS or Windows. Chromium's unscaled
 /// Wayland touchpad path multiplies it by 2.5. Other platforms already accelerate it.
-pub(crate) const LINUX_TOUCHPAD_SCALE: f32 = if cfg!(target_os = "linux") { 2.5 } else { 1.0 };
+pub const LINUX_TOUCHPAD_SCALE: f32 = if cfg!(target_os = "linux") { 2.5 } else { 1.0 };
 
 /// Chromium / Discord default: 3 wheel lines times 40 px. winit reports one notch as `LineDelta` 1.0.
 pub const DISCORD_LINE_SCROLL_SPEED: f32 = 120.0;
