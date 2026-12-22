@@ -33,20 +33,39 @@ light/dark and narrow/long-content cases when the change affects those layouts. 
 blank scroll strips, unreadable text and inaccessible controls before taking the final images.
 Capture only this application's synthetic content, excluding other windows or notifications.
 
-Save a small, useful pair under `docs/pr-evidence/<task-slug>/before.png` and `after.png` (or WebP).
-Keep each image at most 2 MiB; avoid whole-desktop captures and generated build artifacts. Evidence
-is development material, never a bundled runtime asset. Commit only reviewed synthetic images.
-In the PR use a Before/After Markdown table with absolute, commit-pinned image URLs:
+Keep each image at most 2 MiB; avoid whole-desktop captures and generated build artifacts.
 
-```text
-https://github.com/<owner>/<repo>/blob/<pushed-commit>/docs/pr-evidence/<task-slug>/before.png?raw=true
+Publish the pair as a GitHub pull request artifact (public preview, subject to change), not as
+committed files. Build the report in a scratch directory outside the repository so nothing is
+committed: a Markdown file with Before/After sections referencing the attached filenames, the
+scenario, the baseline and head commits it describes, the checks performed and any limitations.
+After pushing and opening (or reusing) the PR, publish it once the `gh-pr-artifact` extension is
+installed:
+
+```shell
+gh extension install github/gh-pr-artifact
+gh pr-artifact publish <pull-request-url> --name ui-walkthrough \
+  --body-file report.md --attach before.png --attach after.png
 ```
 
-Use the existing repository's visibility; do not upload to an unrelated image host or create a
-public gist. Verify each linked file exists at the pushed commit and the PR contains both links.
-A screenshot only displayed in chat, a local path, or inaccessible CI artifact is not an embedded
-PR image. If capture/export is unavailable, record the exact missing capability in the PR;
-never fabricate a screenshot or call an uninspected image verified.
+Each published version is associated with the PR head commit by default, so a reviewer can tell
+exactly which version the evidence describes. Republishing under the same name replaces that
+artifact with a new version under your account; keep the name and document type stable, since an
+artifact's type cannot change after first publishing. Verify with `gh pr-artifact list
+<pull-request>` that the associated commit matches the head to be reviewed, and with
+`gh pr-artifact view <pull-request> <artifact-number>` that the images render as attached.
+If code changes after publishing, recapture and republish, or state in the PR body that the
+artifact describes an older commit; never leave it silently stale.
+
+In the PR body, link the artifact and the commit it describes under Before / after. A screenshot
+only displayed in chat, a local path, or an inaccessible CI artifact is not published PR
+evidence. If capture, export or artifact publishing is unavailable, record the exact missing
+capability in the PR; never fabricate a screenshot or call an uninspected image verified.
+When the preview feature cannot be used, fall back to committing the reviewed synthetic images
+under `docs/pr-evidence/<task-slug>/` and embedding commit-pinned URLs in the PR body instead
+of dropping the evidence. Durable records that `docs/performance.md` cites from `main` (raw
+measurements, probe scripts, capture guides) stay in `docs/pr-evidence/`; PR artifacts are
+per-PR review evidence, not permanent citations, and historical evidence folders are not migrated.
 
 For nonvisual work write `Not applicable — no visible UI change`; do not manufacture screenshots
 of identical windows or source code. Include a brief reproduction procedure for changed behavior.
