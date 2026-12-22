@@ -1152,7 +1152,6 @@ impl MessagingUi {
 								.then(|| crate::markdown::discord_url(channel, None))
 								.flatten()
 								.filter(|_| visible);
-							let focus_before_row = ui.memory(|m| m.focused());
 							let (rect, response) = ui
 								.push_id((channel.id, slot), |ui| {
 									ui.allocate_exact_size(
@@ -1273,24 +1272,7 @@ impl MessagingUi {
 									label.size().x + 12.0
 								});
 							let request = slot == Slot::Request;
-							let actions = if enabled && !nested {
-								self.channel_menu.quick_actions(
-									ui,
-									state,
-									channel,
-									&response,
-									row.right_center(),
-									crate::channel_menu::controls_focused(
-										ui,
-										response.id,
-										focus_before_row,
-									),
-								)
-							} else {
-								0.0
-							};
-							let trailing = actions
-								+ badge_width
+							let trailing = badge_width
 								+ if external.is_some() || request {
 									30.0
 								} else {
@@ -1538,7 +1520,7 @@ impl MessagingUi {
 							} else {
 								show_name(&mut inner);
 							}
-							let lane = channel_marks::trailing(access) + actions;
+							let lane = channel_marks::trailing(access);
 							if let Some(url) = &external {
 								let mut open = ui.new_child(
 									egui::UiBuilder::new()
@@ -2755,7 +2737,15 @@ mod tests {
 		assert_eq!(ids(collapsed), [28, 4]);
 		assert!(!hierarchy[1].supports_text() && !hierarchy[6].supports_text());
 		assert!(hierarchy[2].supports_text());
+		assert_eq!(
+			crate::i18n::Language::English.text(kind_label(16)),
+			"Media · loaded posts"
+		);
 		assert!(!channels[1].supports_text());
+		assert_eq!(
+			crate::i18n::Language::English.text(kind_label(15)),
+			"Forum · loaded posts"
+		);
 		let mut state = State {
 			user: Some(model::User {
 				id: Id(2),
@@ -2861,11 +2851,10 @@ mod tests {
 		state.select(Id(8));
 		assert!(state.select(Id(7)).is_none());
 		assert_eq!(state.selected, Some(Id(7)));
-		state.selected = None;
 		let ctx = egui::Context::default();
 		let mut picked = None;
-		// The manager can tab through the forum, Edit, Invite and finally the joined post.
-		for key in [egui::Key::Tab; 4].into_iter().chain([egui::Key::Enter]) {
+		// The forum row itself is a destination; the second Tab reaches the loaded post.
+		for key in [egui::Key::Tab, egui::Key::Tab, egui::Key::Enter] {
 			ctx.run_ui(
 				egui::RawInput {
 					events: vec![egui::Event::Key {

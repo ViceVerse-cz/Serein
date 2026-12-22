@@ -64,21 +64,6 @@ pub(super) struct ChannelMenu {
 	generation: u64,
 }
 
-// Tab can move focus while the row is being registered. Keep the entire
-// group present in both directions, including on unselected voice channels.
-pub(super) fn controls_focused(ui: &egui::Ui, row: egui::Id, before: Option<egui::Id>) -> bool {
-	let ids = [
-		row,
-		row.with("edit-channel"),
-		row.with("invite-channel"),
-		row.with("chat"),
-	];
-	[before, ui.memory(|m| m.focused())]
-		.into_iter()
-		.flatten()
-		.any(|id| ids.contains(&id))
-}
-
 impl ChannelMenu {
 	pub fn is_open(&self) -> bool {
 		self.dialog.is_some()
@@ -110,79 +95,6 @@ impl ChannelMenu {
 		debug_assert_eq!(CreateKind::Announcement.wire_kind(), 5);
 		self.generation = generation;
 		self.requested = Some((channel, Intent::Dialog(Kind::Create)));
-	}
-
-	/// The same destinations and permission gates as the context menu. Reserve space
-	/// only while the row is selected, hovered, or one of its controls has focus.
-	pub(super) fn quick_actions(
-		&mut self,
-		ui: &mut egui::Ui,
-		state: &State,
-		channel: &Channel,
-		row: &egui::Response,
-		right: egui::Pos2,
-		focused: bool,
-	) -> f32 {
-		let Some(guild) = channel.guild else {
-			return 0.0;
-		};
-		let edit = row.id.with("edit-channel");
-		let invite = row.id.with("invite-channel");
-		if !matches!(channel.kind, 0 | 2 | 5 | 13 | 15 | 16)
-			|| !(state.selected == Some(channel.id)
-				|| ui.rect_contains_pointer(row.rect)
-				|| focused)
-			|| !state.can_view(channel.id)
-		{
-			return 0.0;
-		}
-		let available = (state.demo || state.gateway_connected) && !state.channel_action_pending();
-		let colors = design::palette(ui);
-		let mut width = 0.0;
-		let mut button = |id, icon, label, enabled| {
-			let rect = egui::Rect::from_center_size(
-				right - egui::vec2(16.0 + width, 0.0),
-				egui::Vec2::splat(24.0),
-			);
-			width += 26.0;
-			let response = ui.interact(rect, id, egui::Sense::click());
-			let label = crate::i18n::translate(label);
-			response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, &label));
-			let hot = enabled && (response.hovered() || response.has_focus());
-			if hot {
-				ui.painter().rect_filled(rect, 5, colors.hover);
-			}
-			let ink = if hot {
-				colors.text_strong
-			} else if enabled {
-				colors.text
-			} else {
-				colors.muted.gamma_multiply(0.5)
-			};
-			icons::paint(ui.painter(), icon, rect.shrink(3.0), ink);
-			response.on_hover_text(label).clicked() && enabled
-		};
-		if state.can_open_channel_settings(channel.id)
-			&& button(
-				edit,
-				icons::Icon::Gear,
-				"channel-menu-context-edit-channel",
-				available,
-			) {
-			self.requested = Some((channel.id, Intent::Dialog(Kind::Edit)));
-			self.generation = state.generation;
-		}
-		if state.can_create_server_invite(guild, channel.id)
-			&& button(
-				invite,
-				icons::Icon::AddPeople,
-				"channel-menu-context-invite-to-channel",
-				available && !state.server_invite_pending() && !state.server_action_pending(),
-			) {
-			self.invite_requested = Some((guild, channel.id));
-			self.generation = state.generation;
-		}
-		width
 	}
 
 	/// Shows the shared "full" feedback so DM, group and guild pins report capacity alike.

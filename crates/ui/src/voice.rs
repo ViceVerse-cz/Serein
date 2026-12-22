@@ -585,7 +585,7 @@ impl MessagingUi {
 			})
 			.inner;
 		let row = rect.shrink2(egui::vec2(0.0, 1.0));
-		let hovered = viewable && (ui.rect_contains_pointer(rect) || response.has_focus());
+		let hovered = viewable && (response.hovered() || response.has_focus());
 		if selected {
 			ui.painter().rect_filled(row, 8, colors.selected);
 		} else if hovered {
@@ -640,18 +640,13 @@ impl MessagingUi {
 			channel_marks::paint_glyph(ui.painter(), access, icon, glyph, text_color);
 		}
 		channel_marks::paint(ui.painter(), access, row, glyph, text_color, !locked);
-		let focused = crate::channel_menu::controls_focused(ui, response.id, focus_before_row);
-		let actions = self.channel_menu.quick_actions(
-			ui,
-			state,
-			channel,
-			&response,
-			row.right_center(),
-			focused,
-		);
-		let marks = channel_marks::trailing(access) + actions;
+		let marks = channel_marks::trailing(access);
 		let chat_id = response.id.with("chat");
-		let show_chat = viewable && (response.container_hovered() || focused);
+		let show_chat = viewable
+			&& (response.container_hovered()
+				|| focus_before_row == Some(response.id)
+				|| response.has_focus()
+				|| ui.memory(|memory| memory.has_focus(chat_id)));
 		let chat_width = if show_chat { 26.0 } else { 0.0 };
 		let mut open_chat = false;
 		if show_chat {
@@ -682,16 +677,7 @@ impl MessagingUi {
 				.count();
 			(people, limit)
 		});
-		// Prioritize the actions over secondary metadata on a narrow sidebar.
-		let elapsed = elapsed.filter(|_| row.width() - marks - chat_width > 190.0);
-		let visible_occupancy = occupancy.filter(|_| {
-			row.width() - marks - chat_width - if elapsed.is_some() { 64.0 } else { 0.0 } > 160.0
-		});
-		let limit_width = if visible_occupancy.is_some() {
-			56.0
-		} else {
-			0.0
-		};
+		let limit_width = if occupancy.is_some() { 56.0 } else { 0.0 };
 		let elapsed_width = if elapsed.is_some() { 64.0 } else { 0.0 };
 		let badge_width = if count > 0 { 34.0 } else { 0.0 };
 		let live_dot_width = if stage_instance.is_some() && !locked {
@@ -727,7 +713,7 @@ impl MessagingUi {
 		ui.painter()
 			.with_clip_rect(name_rect)
 			.galley(name_rect.min, name, text_color);
-		if let Some((people, limit)) = visible_occupancy {
+		if let Some((people, limit)) = occupancy {
 			user_limit_pill(
 				ui,
 				row.right_center() - egui::vec2(8.0 + marks + chat_width, 0.0),
@@ -7244,8 +7230,7 @@ mod tests {
 
 	#[test]
 	fn voice_chat_shortcut_accepts_tab_and_enter_without_a_pointer() {
-		let mut state = test_support::voice_demo_state();
-		state.selected = None;
+		let state = test_support::voice_demo_state();
 		let channel = state.channel(Id(37)).unwrap();
 		let ctx = egui::Context::default();
 		let mut view = MessagingUi::default();
@@ -7268,25 +7253,19 @@ mod tests {
 		};
 		let (row, _) = frame(vec![]);
 		ctx.memory_mut(|memory| memory.request_focus(row));
-		let key = |key, modifiers| egui::Event::Key {
+		let key = |key| egui::Event::Key {
 			key,
 			physical_key: None,
 			pressed: true,
 			repeat: false,
-			modifiers,
+			modifiers: egui::Modifiers::NONE,
 		};
-		for target in ["edit-channel", "invite-channel", "chat"] {
-			frame(vec![key(egui::Key::Tab, egui::Modifiers::NONE)]);
-			assert_eq!(ctx.memory(|m| m.focused()), Some(row.with(target)));
-		}
-		frame(vec![key(egui::Key::Tab, egui::Modifiers::SHIFT)]);
-		frame(vec![]);
+		frame(vec![key(egui::Key::Tab)]);
 		assert_eq!(
-			ctx.memory(|m| m.focused()),
-			Some(row.with("invite-channel"))
+			ctx.memory(|memory| memory.focused()),
+			Some(row.with("chat"))
 		);
-		frame(vec![key(egui::Key::Tab, egui::Modifiers::NONE)]);
-		assert!(frame(vec![key(egui::Key::Enter, egui::Modifiers::NONE)]).1);
+		assert!(frame(vec![key(egui::Key::Enter)]).1);
 	}
 
 	#[test]

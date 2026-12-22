@@ -955,8 +955,6 @@ impl ActiveMembers {
 			|| self.synced
 			|| update.guild_id != self.subscription.guild
 			|| update.id == self.list_id()
-			// A guild-wide SYNC cannot identify a restricted channel's member list.
-			|| (update.id == "everyone") != (self.subscription.list_id == "everyone")
 			|| update.id.is_empty()
 			|| update.id.len() > 32
 			|| retired.iter().any(|(guild, id, wire)| {
@@ -4580,8 +4578,6 @@ mod member_tests {
 				"a late reply from a left list"
 			);
 			assert!(!list.adopt_list(&sync("other-service"), &retired));
-			assert!(!list.adopt_list(&sync("everyone"), &[]));
-			assert!(!list.update(sync("everyone")).unwrap());
 			let other_guild = decode::<MemberUpdate>(json!({"guild_id":"9","id":"service","ops":[{"op":"SYNC","range":[0,99],"items":[{"member":{"user":{"id":"4","username":"First"}}}]}]}).to_string().as_bytes()).unwrap();
 			assert!(!list.adopt_list(&other_guild, &retired));
 			let incremental = decode::<MemberUpdate>(
