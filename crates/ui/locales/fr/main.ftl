@@ -88,7 +88,7 @@ gpu-automatic-description = Laissez Serein choisir le GPU qui peut dessiner cett
 gpu-high-performance-description = Utilisez la carte graphique discrète lorsqu'elle est disponible.
 gpu-power-saving-description = Utilisez des graphiques intégrés pour économiser la batterie.
 direct-messages = Messages directs
-find-conversation = Rechercher une conversation
+find-conversation = Rechercher ou lancer une conversation
 boost-goal = Objectif de boosts
 boost-goal-count = { $boosts }/{ $goal } boosts
 boost-goal-complete = Objectif de boosts 🎉
@@ -444,10 +444,8 @@ channel-list-heading-direct-messages = Messages directs
 channel-list-heading-favorites = Favoris
 # Context: key
 channel-list-heading-pinned = Épinglé
-# Context: key
-channel-list-heading-message-requests = Demandes de messages
 # Context: label
-message-request-ignore-tooltip = Ignorer la demande
+message-requests-title = Demandes de messages
 # Context: label
 message-request-accept = Accepter
 # Context: label
@@ -456,6 +454,30 @@ message-request-ignore = Ignorer
 message-request-banner = Cette personne n'est pas encore votre amie. Acceptez pour déplacer la conversation dans vos messages privés.
 # Context: label
 message-request-title = Demande de message
+# Context: label
+message-requests-tab-requests = Demandes
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Demandes en attente
+# Context: label
+message-requests-accept = Accepter le MP
+# Context: label
+message-requests-none = Aucune demande en attente
+# Context: label
+message-requests-none-help = Les messages privés de personnes que vous ne connaissez peut-être pas apparaissent ici.
+# Context: label
+message-requests-no-spam = Aucun spam
+# Context: label
+message-requests-no-spam-help = Les demandes que Discord signale comme spam apparaissent ici.
+# Context: label
+message-requests-age-minutes = il y a {$count} min
+# Context: label
+message-requests-age-hours = il y a {$count} h
+# Context: label
+message-requests-age-days = il y a {$count} j
+# Context: label
+message-requests-age-month = il y a plus de 30 j
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

@@ -24,6 +24,7 @@ pub mod interactions;
 pub mod invites;
 pub mod member_search;
 pub mod message_actions;
+pub mod message_requests;
 pub mod messaging_permissions;
 pub mod notifications;
 pub mod polls;
@@ -231,6 +232,11 @@ pub enum Command {
 		guild: Id,
 		thread: Id,
 		needs_channel: bool,
+		request: u64,
+	},
+	/// The opening messages of pending message requests.
+	MessageRequestPreviews {
+		channels: Vec<Id>,
 		request: u64,
 	},
 	Gifs {
@@ -616,6 +622,11 @@ pub enum Event {
 		request: u64,
 		result: Result<thread_previews::Loaded, auth::Failure>,
 	},
+	MessageRequestPreviews {
+		channels: Vec<Id>,
+		request: u64,
+		result: Result<Vec<Message>, auth::Failure>,
+	},
 	ForumSummaries {
 		request: u64,
 		results: Vec<(Id, Result<model::forum::Summary, auth::Failure>)>,
@@ -892,6 +903,7 @@ pub struct State {
 	pub archived_thread: Option<Id>,
 	pub thread_starter: thread_starter::Starter,
 	pub thread_previews: thread_previews::Previews,
+	pub message_requests: message_requests::Previews,
 	pub search: Option<search::SearchView>,
 	pub search_request: u64,
 	pub gifs: gifs::Gifs,
@@ -1177,6 +1189,7 @@ impl Default for State {
 			archived_thread: None,
 			thread_starter: Default::default(),
 			thread_previews: Default::default(),
+			message_requests: Default::default(),
 			search: None,
 			search_request: 0,
 			gifs: gifs::Gifs::default(),
@@ -2702,6 +2715,10 @@ impl State {
 			self.apply_thread_preview(thread, request, Err(auth::Failure::Capacity));
 			return;
 		}
+		if let Command::MessageRequestPreviews { channels, request } = command {
+			self.apply_message_request_previews(&channels, request, Err(auth::Failure::Capacity));
+			return;
+		}
 		if let Command::ForumSummaries { channels, request } = command {
 			self.apply_forum_summaries(
 				request,
@@ -3415,6 +3432,14 @@ impl State {
 				result,
 			} => {
 				self.apply_thread_preview(thread, request, result);
+				Ok(())
+			}
+			Event::MessageRequestPreviews {
+				channels,
+				request,
+				result,
+			} => {
+				self.apply_message_request_previews(&channels, request, result);
 				Ok(())
 			}
 			Event::ForumSummaries { request, results } => {
@@ -5133,6 +5158,14 @@ impl Event {
 				Self::ThreadStarter { result, .. } => result.as_ref().map_or(0, Message::bytes),
 				Self::ThreadPreview { result, .. } => {
 					result.as_ref().map_or(0, thread_previews::Loaded::bytes)
+				}
+				Self::MessageRequestPreviews {
+					channels, result, ..
+				} => {
+					channels.capacity() * size_of::<Id>()
+						+ result
+							.as_ref()
+							.map_or(0, |messages| messages.iter().map(Message::bytes).sum())
 				}
 				Self::ForumSummaries { results, .. } => {
 					results.capacity()

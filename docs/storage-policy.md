@@ -826,9 +826,8 @@ switch (enabled by default, including older saved preferences) are saved in the 
 SQLite singleton (16 KiB maximum), using the existing background worker. The GPU preference
 and graphics API are fixed enum values in this same device-local record. Unknown API
 keys from newer builds fall back to Automatic without rejecting the other settings. The Linux
-hide-window-decorations boolean is stored in this same record and defaults to false. The home
-list's collapsed message requests section is another boolean in this record; closing it persists
-until the owner reopens it. These survive restart/logout; demo controls never read or write them.
+hide-window-decorations boolean is stored in this same record and defaults to false.
+These survive restart/logout; demo controls never read or write them.
 Save failures remain visible.
 The optional voice profile preserves older records: an absent profile migrates the legacy
 suppression boolean to Custom with RNNoise/Off, AEC on, and no AGC/sensitivity gate.
@@ -966,7 +965,6 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | DM call panel height | Two bounded integers (voice-only and video, 0 = automatic) in the existing device-wide `app_preferences` singleton; no conversation or account identifier | Changed only by dragging the panel; retained across restart/logout; demo changes remain in memory |
 | Username display mode and device icons | Enum/boolean in the existing device-wide `app_preferences` singleton; defaults off | Retained across restart/logout; device kinds are derived only from presence `client_status` data already received, with nothing extra requested or stored |
 | Preload on hover | Boolean in the existing device-wide `app_preferences` singleton; defaults off (the official client sends no such requests); a value already saved is kept, and preferences saved before the setting existed read as off | Retained across restart/logout; off stops conversation, profile and GIF picker preloads; demo never preloads conversations or profiles |
-| Collapsed message requests | Boolean in the existing device-wide `app_preferences` singleton; defaults open, including older saved preferences | Retained across restart/logout; only the home list section folds, pending requests remain accessible from its header |
 | Show server list | Boolean `show_server_list` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off hides the server icon column, and Toggle Server List or Reset layout shows it again; the column keeps its width and the saved sidebar width is not changed; demo changes remain in memory |
 | Steady refresh rate | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; applies immediately; demo changes remain in memory |
 | Steady refresh rate offer answered | Boolean in the existing device-wide `app_preferences` singleton; defaults unanswered, including older saved preferences | Retained across restart/logout; set by either answer to the one-time G-SYNC offer or by turning the setting on; unreadable preferences count as answered; demo changes remain in memory |

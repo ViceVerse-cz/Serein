@@ -88,7 +88,7 @@ gpu-automatic-description = Let Serein choose the GPU that can draw this window.
 gpu-high-performance-description = Use the discrete graphics card when one is available.
 gpu-power-saving-description = Use integrated graphics to save battery.
 direct-messages = Direct Messages
-find-conversation = Find conversation
+find-conversation = Find or start a conversation
 boost-goal = Boost Goal
 boost-goal-count = { $boosts }/{ $goal } Boosts
 boost-goal-complete = Boost Goal 🎉
@@ -451,10 +451,8 @@ channel-list-heading-direct-messages = Direct Messages
 channel-list-heading-favorites = Favorites
 # Context: key
 channel-list-heading-pinned = Pinned
-# Context: key
-channel-list-heading-message-requests = Message Requests
 # Context: label
-message-request-ignore-tooltip = Ignore request
+message-requests-title = Message Requests
 # Context: label
 message-request-accept = Accept
 # Context: label
@@ -463,6 +461,30 @@ message-request-ignore = Ignore
 message-request-banner = This person isn't your friend yet. Accept to move the conversation into your direct messages.
 # Context: label
 message-request-title = Message request
+# Context: label
+message-requests-tab-requests = Requests
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Pending Requests
+# Context: label
+message-requests-accept = Accept DM
+# Context: label
+message-requests-none = No pending requests
+# Context: label
+message-requests-none-help = Direct messages from people you may not know show up here.
+# Context: label
+message-requests-no-spam = No spam
+# Context: label
+message-requests-no-spam-help = Requests that Discord marks as spam show up here.
+# Context: label
+message-requests-age-minutes = {$count}m ago
+# Context: label
+message-requests-age-hours = {$count}h ago
+# Context: label
+message-requests-age-days = {$count}d ago
+# Context: label
+message-requests-age-month = >30d ago
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

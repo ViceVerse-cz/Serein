@@ -88,7 +88,7 @@ gpu-automatic-description = Lascia che Serein scelga la GPU che può disegnare q
 gpu-high-performance-description = Utilizzare la scheda grafica discreta quando disponibile.
 gpu-power-saving-description = Utilizza la grafica integrata per risparmiare batteria.
 direct-messages = Messaggi diretti
-find-conversation = Trova conversazione
+find-conversation = Trova o inizia una conversazione
 boost-goal = Obiettivo boost
 boost-goal-count = { $boosts }/{ $goal } boost
 boost-goal-complete = Obiettivo boost 🎉
@@ -444,10 +444,8 @@ channel-list-heading-direct-messages = Messaggi diretti
 channel-list-heading-favorites = Preferiti
 # Context: key
 channel-list-heading-pinned = Appuntato
-# Context: key
-channel-list-heading-message-requests = Richieste di messaggi
 # Context: label
-message-request-ignore-tooltip = Ignora richiesta
+message-requests-title = Richieste di messaggi
 # Context: label
 message-request-accept = Accetta
 # Context: label
@@ -456,6 +454,30 @@ message-request-ignore = Ignora
 message-request-banner = Questa persona non è ancora tua amica. Accetta per spostare la conversazione nei messaggi diretti.
 # Context: label
 message-request-title = Richiesta di messaggio
+# Context: label
+message-requests-tab-requests = Richieste
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Richieste in sospeso
+# Context: label
+message-requests-accept = Accetta MD
+# Context: label
+message-requests-none = Nessuna richiesta in sospeso
+# Context: label
+message-requests-none-help = Qui compaiono i messaggi diretti di persone che potresti non conoscere.
+# Context: label
+message-requests-no-spam = Nessuno spam
+# Context: label
+message-requests-no-spam-help = Qui compaiono le richieste che Discord segnala come spam.
+# Context: label
+message-requests-age-minutes = {$count} min fa
+# Context: label
+message-requests-age-hours = {$count} h fa
+# Context: label
+message-requests-age-days = {$count} g fa
+# Context: label
+message-requests-age-month = più di 30 g fa
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

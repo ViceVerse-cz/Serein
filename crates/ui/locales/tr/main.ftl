@@ -88,7 +88,7 @@ gpu-automatic-description = Bu pencereyi çizebilecek GPU'yu Serein seçsin.
 gpu-high-performance-description = Mevcut olduğunda ayrı grafik kartını kullanın.
 gpu-power-saving-description = Pilden tasarruf etmek için entegre grafikleri kullanın.
 direct-messages = Doğrudan Mesajlar
-find-conversation = Görüşme bul
+find-conversation = Sohbet bul ya da başlat
 boost-goal = Boost hedefi
 boost-goal-count = { $boosts }/{ $goal } boost
 boost-goal-complete = Boost hedefi 🎉
@@ -445,10 +445,8 @@ channel-list-heading-direct-messages = Doğrudan Mesajlar
 channel-list-heading-favorites = Favoriler
 # Context: key
 channel-list-heading-pinned = Sabitlendi
-# Context: key
-channel-list-heading-message-requests = Mesaj İstekleri
 # Context: label
-message-request-ignore-tooltip = İsteği yok say
+message-requests-title = Mesaj İstekleri
 # Context: label
 message-request-accept = Kabul et
 # Context: label
@@ -457,6 +455,30 @@ message-request-ignore = Yok say
 message-request-banner = Bu kişi henüz arkadaşın değil. Sohbeti doğrudan mesajlarına taşımak için kabul et.
 # Context: label
 message-request-title = Mesaj isteği
+# Context: label
+message-requests-tab-requests = İstekler
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Bekleyen İstekler
+# Context: label
+message-requests-accept = DM'yi kabul et
+# Context: label
+message-requests-none = Bekleyen istek yok
+# Context: label
+message-requests-none-help = Tanımıyor olabileceğin kişilerden gelen doğrudan mesajlar burada görünür.
+# Context: label
+message-requests-no-spam = Spam yok
+# Context: label
+message-requests-no-spam-help = Discord'un spam olarak işaretlediği istekler burada görünür.
+# Context: label
+message-requests-age-minutes = {$count} dk önce
+# Context: label
+message-requests-age-hours = {$count} sa önce
+# Context: label
+message-requests-age-days = {$count} g önce
+# Context: label
+message-requests-age-month = 30 günden önce
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

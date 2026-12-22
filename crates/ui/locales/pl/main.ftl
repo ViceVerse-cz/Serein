@@ -84,7 +84,7 @@ gpu-automatic-description = Serein wybierze układ graficzny, który może wyśw
 gpu-high-performance-description = Używaj dedykowanej karty graficznej, jeśli jest dostępna.
 gpu-power-saving-description = Użyj zintegrowanej grafiki, aby oszczędzać baterię.
 direct-messages = Wiadomości prywatne
-find-conversation = Znajdź rozmowę
+find-conversation = Znajdź lub rozpocznij rozmowę
 boost-goal = Cel boostów
 boost-goal-count = { $boosts }/{ $goal } boostów
 boost-goal-complete = Cel boostów 🎉
@@ -432,10 +432,8 @@ channel-list-heading-direct-messages = Wiadomości prywatne
 channel-list-heading-favorites = Ulubione
 # Context: key
 channel-list-heading-pinned = Przypięte
-# Context: key
-channel-list-heading-message-requests = Prośby o wiadomość
 # Context: label
-message-request-ignore-tooltip = Zignoruj prośbę
+message-requests-title = Prośby o wiadomość
 # Context: label
 message-request-accept = Zaakceptuj
 # Context: label
@@ -444,6 +442,30 @@ message-request-ignore = Zignoruj
 message-request-banner = Ta osoba nie jest jeszcze Twoim znajomym. Zaakceptuj prośbę, aby przenieść rozmowę do wiadomości prywatnych.
 # Context: label
 message-request-title = Prośba o wiadomość
+# Context: label
+message-requests-tab-requests = Prośby
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Oczekujące prośby
+# Context: label
+message-requests-accept = Zaakceptuj wiadomość
+# Context: label
+message-requests-none = Brak oczekujących próśb
+# Context: label
+message-requests-none-help = Tutaj pojawią się wiadomości prywatne od osób, których możesz nie znać.
+# Context: label
+message-requests-no-spam = Brak spamu
+# Context: label
+message-requests-no-spam-help = Tutaj pojawią się prośby oznaczone przez Discord jako spam.
+# Context: label
+message-requests-age-minutes = {$count} min temu
+# Context: label
+message-requests-age-hours = {$count} godz. temu
+# Context: label
+message-requests-age-days = {$count} d temu
+# Context: label
+message-requests-age-month = ponad 30 d temu
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

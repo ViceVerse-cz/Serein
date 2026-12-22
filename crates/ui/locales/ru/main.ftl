@@ -88,7 +88,7 @@ gpu-automatic-description = Serein сам выберет видеокарту, �
 gpu-high-performance-description = Использовать дискретную видеокарту, если она есть.
 gpu-power-saving-description = Использовать встроенную графику для экономии заряда батареи.
 direct-messages = Личные сообщения
-find-conversation = Найти разговор
+find-conversation = Найти или начать беседу
 boost-goal = Цель бустов
 boost-goal-count = { $boosts }/{ $goal } бустов
 boost-goal-complete = Цель бустов 🎉
@@ -445,10 +445,8 @@ channel-list-heading-direct-messages = Личные сообщения
 channel-list-heading-favorites = Избранное
 # Context: key
 channel-list-heading-pinned = Закреплено
-# Context: key
-channel-list-heading-message-requests = Запросы на переписку
 # Context: label
-message-request-ignore-tooltip = Игнорировать запрос
+message-requests-title = Запросы на переписку
 # Context: label
 message-request-accept = Принять
 # Context: label
@@ -457,6 +455,30 @@ message-request-ignore = Игнорировать
 message-request-banner = Этот человек пока не в вашем списке друзей. Примите, чтобы перенести беседу в личные сообщения.
 # Context: label
 message-request-title = Запрос на переписку
+# Context: label
+message-requests-tab-requests = Запросы
+# Context: label
+message-requests-tab-spam = Спам
+# Context: label
+message-requests-pending = Ожидающие запросы
+# Context: label
+message-requests-accept = Принять ЛС
+# Context: label
+message-requests-none = Нет ожидающих запросов
+# Context: label
+message-requests-none-help = Здесь появятся личные сообщения от людей, которых вы можете не знать.
+# Context: label
+message-requests-no-spam = Спама нет
+# Context: label
+message-requests-no-spam-help = Здесь появятся запросы, которые Discord отметил как спам.
+# Context: label
+message-requests-age-minutes = {$count} мин назад
+# Context: label
+message-requests-age-hours = {$count} ч назад
+# Context: label
+message-requests-age-days = {$count} дн. назад
+# Context: label
+message-requests-age-month = более 30 дн. назад
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

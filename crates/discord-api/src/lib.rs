@@ -67,6 +67,7 @@ pub(crate) const BLOCKED_FOR_NOW: &str =
 	"Discord is limiting requests from this client. Wait a minute and try again.";
 /// One thread channel, or one message, stays far below this documented read budget.
 const THREAD_PREVIEW_BYTES: usize = 64 * 1024;
+const MESSAGE_REQUEST_BYTES: usize = 512 * 1024;
 
 /// `GET /channels/{id}/messages` for a report: digits become `{id}`, and any segment that is not
 /// a lowercase path word becomes `{}`. Codes, emoji and webhook tokens are `{}` even when they
@@ -1332,6 +1333,52 @@ impl DiscordApi {
 			last,
 		})
 	}
+	/// The opening messages of up to 25 pending message requests.
+	///
+	/// Unofficial: docs.discord.food documents the route, its 25-id limit and the two fields. The
+	/// answer may leave requests out; a message of another conversation is dropped.
+	async fn message_request_previews(
+		&self,
+		channels: &[Id],
+	) -> Result<Vec<model::Message>, Failure> {
+		use client_core::message_requests::MAX_BATCH;
+		#[derive(serde::Deserialize)]
+		struct Supplemental {
+			channel_id: Id,
+			#[serde(default)]
+			message_preview: Option<MessageDto>,
+		}
+		if channels.is_empty() || channels.len() > MAX_BATCH {
+			return Err(Failure::Protocol);
+		}
+		let query = channels
+			.iter()
+			.map(|channel| format!("channel_ids={channel}"))
+			.collect::<Vec<_>>()
+			.join("&");
+		let bytes = self
+			.request_limited(
+				Method::GET,
+				&format!("/users/@me/message-requests/supplemental-data?{query}"),
+				None,
+				MESSAGE_REQUEST_BYTES,
+			)
+			.await?;
+		let entries: Vec<Supplemental> = decode(&bytes).map_err(|_| Failure::Protocol)?;
+		if entries.len() > MAX_BATCH {
+			return Err(Failure::Capacity);
+		}
+		Ok(entries
+			.into_iter()
+			.filter_map(|entry| {
+				let message = entry.message_preview?.into_model();
+				(message.id.0 != 0
+					&& message.channel == entry.channel_id
+					&& channels.contains(&entry.channel_id))
+				.then_some(message)
+			})
+			.collect())
+	}
 	/// One bounded 50-message history page, before or after a cursor or at the latest message.
 	async fn history(
 		&self,
@@ -1668,6 +1715,14 @@ impl DiscordApi {
 				request,
 				result: self.thread_preview(guild, thread, needs_channel).await,
 			},
+			Command::MessageRequestPreviews { channels, request } => {
+				let result = self.message_request_previews(&channels).await;
+				Event::MessageRequestPreviews {
+					channels,
+					request,
+					result,
+				}
+			}
 			Command::Pins {
 				channel,
 				before,
@@ -4871,6 +4926,40 @@ mod tests {
 				assert_eq!(result.err(), Some(Failure::Protocol));
 			}
 		}
+		// One read names every request; empty and foreign previews are left out.
+		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let mut api = DiscordApi::new(Arc::new(
+			SessionSecret::from_owner_input("SYNTHETIC_REQUEST_PREVIEW_TOKEN".into()).unwrap(),
+		))
+		.unwrap();
+		api.base = format!("http://{}", listener.local_addr().unwrap());
+		let server = tokio::spawn(async move {
+			serve(
+				&listener,
+				"/users/@me/message-requests/supplemental-data?channel_ids=70&channel_ids=71&channel_ids=72",
+				r#"[{"channel_id":"70","message_preview":{"id":"81","channel_id":"70","author":{"id":"9","username":"Synthetic"},"content":"Hello"}},{"channel_id":"71","message_preview":null},{"channel_id":"72","message_preview":{"id":"82","channel_id":"99","author":{"id":"9","username":"Synthetic"},"content":"Foreign"}}]"#,
+			)
+			.await;
+		});
+		let event = tokio::time::timeout(
+			Duration::from_secs(10),
+			api.execute(Command::MessageRequestPreviews {
+				channels: vec![Id(70), Id(71), Id(72)],
+				request: 7,
+			}),
+		)
+		.await
+		.unwrap();
+		server.await.unwrap();
+		let Event::MessageRequestPreviews {
+			result: Ok(messages),
+			..
+		} = event
+		else {
+			panic!("MessageRequestPreviews")
+		};
+		assert_eq!(messages.len(), 1);
+		assert_eq!(messages[0].content, "Hello");
 		// A normal-user session reads the starter through history, never the single-message
 		// route, and a neighboring message must not stand in for a missing starter.
 		for (message_id, accepted) in [("70", true), ("71", false)] {

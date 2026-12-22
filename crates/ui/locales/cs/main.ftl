@@ -88,7 +88,7 @@ gpu-automatic-description = Nechá Serein vybrat grafický procesor, který dok�
 gpu-high-performance-description = Použije samostatnou grafickou kartu, pokud je dostupná.
 gpu-power-saving-description = Použije integrovanou grafiku a šetří baterii.
 direct-messages = Přímé zprávy
-find-conversation = Najít konverzaci
+find-conversation = Najít nebo začít konverzaci
 boost-goal = Cíl boostů
 boost-goal-count = { $boosts }/{ $goal } boostů
 boost-goal-complete = Cíl boostů 🎉
@@ -451,10 +451,8 @@ channel-list-heading-direct-messages = Přímé zprávy
 channel-list-heading-favorites = Oblíbené
 # Context: key
 channel-list-heading-pinned = Připnuté
-# Context: key
-channel-list-heading-message-requests = Žádosti o zprávy
 # Context: label
-message-request-ignore-tooltip = Ignorovat žádost
+message-requests-title = Žádosti o zprávy
 # Context: label
 message-request-accept = Přijmout
 # Context: label
@@ -463,6 +461,30 @@ message-request-ignore = Ignorovat
 message-request-banner = Tato osoba zatím není váš přítel. Přijetím přesunete konverzaci mezi přímé zprávy.
 # Context: label
 message-request-title = Žádost o zprávu
+# Context: label
+message-requests-tab-requests = Žádosti
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Čekající žádosti
+# Context: label
+message-requests-accept = Přijmout zprávu
+# Context: label
+message-requests-none = Žádné čekající žádosti
+# Context: label
+message-requests-none-help = Tady se objeví soukromé zprávy od lidí, které možná neznáte.
+# Context: label
+message-requests-no-spam = Žádný spam
+# Context: label
+message-requests-no-spam-help = Tady se objeví žádosti, které Discord označí jako spam.
+# Context: label
+message-requests-age-minutes = před {$count} min
+# Context: label
+message-requests-age-hours = před {$count} h
+# Context: label
+message-requests-age-days = před {$count} d
+# Context: label
+message-requests-age-month = před více než 30 d
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

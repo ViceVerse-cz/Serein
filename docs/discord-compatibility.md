@@ -2568,8 +2568,23 @@ flag `IS_SPAM` (`1 << 5`), come from the
 [docs.discord.food channel object](https://docs.discord.food/resources/channel#channel-object).
 READY, CHANNEL_CREATE, and CHANNEL_UPDATE fill the channel inbox sets.
 RELATIONSHIP_ADD, RELATIONSHIP_UPDATE, and RELATIONSHIP_REMOVE update the
-incoming friend-request spam set. This change does not add a Message Requests
-or Spam inbox.
+incoming friend-request spam set.
+
+### Message Requests page (December 22, 2026)
+
+Home lists Friends and Message Requests above the conversations. The page has a Requests and a
+Spam tab filled from the sets above, so opening it lists nothing new from the service. It then
+reads the opening messages with
+`GET /users/@me/message-requests/supplemental-data`, at most 25 channels per read, 100 previews
+and 512 KiB in RAM per session. A failed read waits a minute. Mutual servers come from the normal
+profile read, one visible person at a time under the shared profile preload limits. Nothing is
+marked read. Accept sends `PUT /channels/{id}/recipients/@me` with `consent_status: 2` and Ignore
+sends `DELETE /channels/{id}/recipients/@me`, for both tabs, and only after a click.
+
+All three routes are unofficial and come from
+[docs.discord.food message requests](https://docs.discord.food/resources/channel#get-supplemental-message-request-data).
+Repeating `channel_ids` for each channel is an assumption. Only synthetic tests cover these
+requests; no live account was used.
 
 Unread private conversations on the rail sort by latest known activity, newest first.
 An active DM call stays visible and pinned at the top. The rail keeps at most 15 rows

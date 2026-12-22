@@ -88,7 +88,7 @@ gpu-automatic-description = Serein eine geeignete GPU für dieses Fenster auswä
 gpu-high-performance-description = Separate Grafikkarte verwenden, falls verfügbar.
 gpu-power-saving-description = Integrierte Grafik verwenden, um Strom zu sparen.
 direct-messages = Direktnachrichten
-find-conversation = Chat suchen
+find-conversation = Unterhaltung suchen oder starten
 boost-goal = Boost-Ziel
 boost-goal-count = { $boosts }/{ $goal } Boosts
 boost-goal-complete = Boost-Ziel 🎉
@@ -444,10 +444,8 @@ channel-list-heading-direct-messages = Direktnachrichten
 channel-list-heading-favorites = Favoriten
 # Context: key
 channel-list-heading-pinned = Angepinnt
-# Context: key
-channel-list-heading-message-requests = Nachrichtenanfragen
 # Context: label
-message-request-ignore-tooltip = Anfrage ignorieren
+message-requests-title = Nachrichtenanfragen
 # Context: label
 message-request-accept = Annehmen
 # Context: label
@@ -456,6 +454,30 @@ message-request-ignore = Ignorieren
 message-request-banner = Du bist mit dieser Person noch nicht befreundet. Nimm die Anfrage an, um den Chat zu deinen Direktnachrichten hinzuzufügen.
 # Context: label
 message-request-title = Nachrichtenanfrage
+# Context: label
+message-requests-tab-requests = Anfragen
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Ausstehende Anfragen
+# Context: label
+message-requests-accept = DM annehmen
+# Context: label
+message-requests-none = Keine ausstehenden Anfragen
+# Context: label
+message-requests-none-help = Hier erscheinen Direktnachrichten von Personen, die du vielleicht nicht kennst.
+# Context: label
+message-requests-no-spam = Kein Spam
+# Context: label
+message-requests-no-spam-help = Hier erscheinen Anfragen, die Discord als Spam markiert.
+# Context: label
+message-requests-age-minutes = vor {$count} Min.
+# Context: label
+message-requests-age-hours = vor {$count} Std.
+# Context: label
+message-requests-age-days = vor {$count} T.
+# Context: label
+message-requests-age-month = vor über 30 T.
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

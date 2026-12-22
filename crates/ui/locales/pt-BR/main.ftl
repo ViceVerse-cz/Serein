@@ -88,7 +88,7 @@ gpu-automatic-description = Deixe Serein escolher a GPU que pode desenhar esta j
 gpu-high-performance-description = Use a placa gráfica discreta quando houver uma disponível.
 gpu-power-saving-description = Use gráficos integrados para economizar bateria.
 direct-messages = Mensagens Diretas
-find-conversation = Encontrar conversa
+find-conversation = Encontrar ou começar uma conversa
 boost-goal = Meta de boosts
 boost-goal-count = { $boosts }/{ $goal } boosts
 boost-goal-complete = Meta de boosts 🎉
@@ -444,10 +444,8 @@ channel-list-heading-direct-messages = Mensagens Diretas
 channel-list-heading-favorites = Favoritos
 # Context: key
 channel-list-heading-pinned = Fixado
-# Context: key
-channel-list-heading-message-requests = Solicitações de mensagem
 # Context: label
-message-request-ignore-tooltip = Ignorar solicitação
+message-requests-title = Solicitações de mensagem
 # Context: label
 message-request-accept = Aceitar
 # Context: label
@@ -456,6 +454,30 @@ message-request-ignore = Ignorar
 message-request-banner = Esta pessoa ainda não é sua amiga. Aceite para mover a conversa para suas mensagens diretas.
 # Context: label
 message-request-title = Solicitação de mensagem
+# Context: label
+message-requests-tab-requests = Solicitações
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Solicitações pendentes
+# Context: label
+message-requests-accept = Aceitar DM
+# Context: label
+message-requests-none = Nenhuma solicitação pendente
+# Context: label
+message-requests-none-help = Mensagens diretas de pessoas que talvez você não conheça aparecem aqui.
+# Context: label
+message-requests-no-spam = Nenhum spam
+# Context: label
+message-requests-no-spam-help = Solicitações que o Discord marca como spam aparecem aqui.
+# Context: label
+message-requests-age-minutes = há {$count} min
+# Context: label
+message-requests-age-hours = há {$count} h
+# Context: label
+message-requests-age-days = há {$count} d
+# Context: label
+message-requests-age-month = há mais de 30 d
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

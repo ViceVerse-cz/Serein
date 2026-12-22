@@ -154,6 +154,7 @@ ICONS = [
     ("arrows-clockwise", "bold/arrows-clockwise-bold.svg", "f79592c23ce2e13807dcf27ed5de18aa1484beb9a976b0c0bfd81ee280198b55"),
     ("hand-palm", "fill/hand-palm-fill.svg", "30b104d0f8daeb71d7059a41590b67142aa17318a2d72f4963bb29159b53daf1"),
     ("microphone-stage", "fill/microphone-stage-fill.svg", "b41b7f6ec03b1d76f7841f0aee100ca4049429aca8105ab6456b185009c2afff"),
+    ("envelope", "fill/envelope-simple-fill.svg", "6cde9c0a359e967e36a6d3e54b720c67df75ce78f39e9adc7f29a7799bd09b54"),
     ("id-badge", "repo:assets/icons/id-badge.svg", "93cf88d1be9c49118ed4975837bffda624dadf706d640b4dc9005d3c832a4531"),
 ]
 LICENSE_SHA256 = "ddbe6082ec3cf979db47e5af549d2849c5d6182b3e005ef91ce1dbb9eb122f11"

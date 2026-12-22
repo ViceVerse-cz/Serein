@@ -2,7 +2,9 @@
 use client_core::{Envelope, Event, State};
 use model::*;
 mod message_links;
+mod message_requests;
 pub use message_links::{load_message_link_page, message_links_demo_state};
+pub use message_requests::message_requests_demo_state;
 /// Synthetic server tag summary for `--demo` and offline UI previews.
 pub fn guild_tag_profile(guild: Id, known: Option<&Guild>) -> GuildTagProfile {
 	let (name, tag, description, traits) = if let Some(known) = known {

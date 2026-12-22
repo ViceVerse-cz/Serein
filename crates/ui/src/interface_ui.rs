@@ -168,6 +168,12 @@ impl MessagingUi {
 						InterfacePage::Friends | InterfacePage::Tree => {
 							self.friends_page(ui, state, commands)
 						}
+						InterfacePage::Messages
+							if self.requests.page
+								== crate::message_requests::HomePage::Requests =>
+						{
+							self.message_requests_page(ui, state, commands);
+						}
 						InterfacePage::Messages => self.interface_dm_list(ui, state, commands),
 					},
 					Some(channel)
@@ -408,6 +414,7 @@ impl MessagingUi {
 			self.interface_page = InterfacePage::Tree;
 			return;
 		}
+		self.requests.page = Default::default();
 		state.open_home();
 		self.guild = None;
 		// Home deselected the plugin's chat, so its window reopens it once the page closes.
@@ -424,7 +431,8 @@ impl MessagingUi {
 		if !icons::toggle(ui, icons::Icon::Threads, 32.0, on, &label).clicked() {
 			return;
 		}
-		if on && state.selected.is_some() {
+		if on && (state.selected.is_some() || self.requests.page != Default::default()) {
+			self.requests.page = Default::default();
 			state.open_home();
 			self.guild = None;
 			self.interface_chat = None;
@@ -433,6 +441,7 @@ impl MessagingUi {
 		if on {
 			self.interface_page = InterfacePage::Tree;
 		} else {
+			self.requests.page = Default::default();
 			state.open_home();
 			self.guild = None;
 			self.interface_chat = None;

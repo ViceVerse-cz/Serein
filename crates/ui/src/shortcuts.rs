@@ -52,7 +52,6 @@ impl Scope {
 /// Typed heading rows. `key` identifies the localized user-facing string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Heading {
-	MessageRequests,
 	Pinned,
 	DirectMessages,
 	Favorites,
@@ -61,7 +60,6 @@ pub(crate) enum Heading {
 impl Heading {
 	pub fn key(self) -> &'static str {
 		match self {
-			Self::MessageRequests => "channel-list-heading-message-requests",
 			Self::Pinned => "channel-list-heading-pinned",
 			Self::DirectMessages => "channel-list-heading-direct-messages",
 			Self::Favorites => "channel-list-heading-favorites",

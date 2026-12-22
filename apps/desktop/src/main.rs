@@ -1680,6 +1680,7 @@ fn demo_fetch(command: &Command) -> bool {
 		| Command::Search { .. }
 		| Command::ThreadStarter { .. }
 		| Command::ThreadPreview { .. }
+		| Command::MessageRequestPreviews { .. }
 		| Command::Gifs { .. }
 		| Command::Profile { .. }
 		| Command::GuildTagProfile { .. }
@@ -1892,6 +1893,8 @@ impl Desktop {
 					test_support::soundcloud_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-friends") {
 					test_support::friends_demo_state()
+				} else if std::env::args().any(|arg| arg == "--demo-message-requests") {
+					test_support::message_requests_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-system-messages") {
 					test_support::system_demo_state()
 				} else if std::env::args().any(|arg| arg == "--demo-code") {
@@ -4931,6 +4934,8 @@ impl Desktop {
 						result: Ok(message),
 					}
 				}
+				// Demo states carry their previews; the client never asks for them offline.
+				Command::MessageRequestPreviews { .. } => return,
 				Command::ThreadPreview {
 					thread, request, ..
 				} => {

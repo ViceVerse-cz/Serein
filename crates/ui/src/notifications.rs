@@ -775,7 +775,7 @@ mod tests {
 		assert!(tab(&drawn(&mut state, false)), "Pending shows its count");
 		assert!(!tab(&drawn(&mut state, true)), "Pending hides its count");
 		// The message-request group in the conversation list keeps its count off as well.
-		let heading = crate::i18n::translate("channel-list-heading-message-requests");
+		let heading = crate::i18n::translate("message-requests-title");
 		let group = |texts: &[(String, egui::Rect)]| {
 			let row = texts
 				.iter()

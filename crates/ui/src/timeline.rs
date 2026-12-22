@@ -2676,6 +2676,10 @@ fn show_system(
 const MARK_READ_QUEUE: usize = 4;
 
 impl TimelineView {
+	/// One plain line for a message shown outside its conversation.
+	pub(super) fn one_line(&mut self, ui: &egui::Ui, state: &State, message: &Message) -> String {
+		thread_preview_text(ui, state, &mut self.formatted, message.channel, message)
+	}
 	/// Whether this view currently holds `channel`'s rows and scroll position.
 	pub(super) fn shows(&self, channel: Option<Id>) -> bool {
 		channel.is_some() && self.channel == channel

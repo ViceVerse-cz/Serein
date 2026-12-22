@@ -88,7 +88,7 @@ gpu-automatic-description = 让 Serein 自行选择能绘制此窗口的 GPU。
 gpu-high-performance-description = 有独立显示卡时就使用它。
 gpu-power-saving-description = 使用集成显卡以节省电力。
 direct-messages = 私信
-find-conversation = 寻找对话
+find-conversation = 查找或开始对话
 boost-goal = 加速目标
 boost-goal-count = { $boosts }/{ $goal } 次加速
 boost-goal-complete = 加速目标 🎉
@@ -445,10 +445,8 @@ channel-list-heading-direct-messages = 私信
 channel-list-heading-favorites = 收藏
 # Context: key
 channel-list-heading-pinned = 置顶
-# Context: key
-channel-list-heading-message-requests = 消息请求
 # Context: label
-message-request-ignore-tooltip = 忽略请求
+message-requests-title = 消息请求
 # Context: label
 message-request-accept = 接受
 # Context: label
@@ -457,6 +455,30 @@ message-request-ignore = 忽略
 message-request-banner = 此人还不是你的好友。接受后对话将移至私信。
 # Context: label
 message-request-title = 消息请求
+# Context: label
+message-requests-tab-requests = 请求
+# Context: label
+message-requests-tab-spam = 垃圾信息
+# Context: label
+message-requests-pending = 待处理的请求
+# Context: label
+message-requests-accept = 接受私信
+# Context: label
+message-requests-none = 没有待处理的请求
+# Context: label
+message-requests-none-help = 你可能不认识的人发来的私信会显示在这里。
+# Context: label
+message-requests-no-spam = 没有垃圾信息
+# Context: label
+message-requests-no-spam-help = 被 Discord 标记为垃圾信息的请求会显示在这里。
+# Context: label
+message-requests-age-minutes = {$count} 分钟前
+# Context: label
+message-requests-age-hours = {$count} 小时前
+# Context: label
+message-requests-age-days = {$count} 天前
+# Context: label
+message-requests-age-month = 超过 30 天前
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

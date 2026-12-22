@@ -910,7 +910,7 @@ fn round_action(ui: &mut egui::Ui, icon: Icon, label: &str, tint: Color32) -> eg
 }
 
 /// Pill tab in the friends header; `accent` is the filled Add Friend call to action.
-fn header_tab(
+pub(super) fn header_tab(
 	ui: &mut egui::Ui,
 	title: &str,
 	count: Option<usize>,

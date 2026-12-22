@@ -88,7 +88,7 @@ gpu-automatic-description = Hãy để Serein chọn GPU có thể vẽ được
 gpu-high-performance-description = Sử dụng card đồ họa rời khi có sẵn.
 gpu-power-saving-description = Sử dụng đồ họa tích hợp để tiết kiệm pin.
 direct-messages = Tin nhắn trực tiếp
-find-conversation = Tìm cuộc trò chuyện
+find-conversation = Tìm hoặc bắt đầu cuộc trò chuyện
 boost-goal = Mục tiêu boost
 boost-goal-count = { $boosts }/{ $goal } boost
 boost-goal-complete = Mục tiêu boost 🎉
@@ -451,10 +451,8 @@ channel-list-heading-direct-messages = Tin nhắn trực tiếp
 channel-list-heading-favorites = Yêu thích
 # Context: key
 channel-list-heading-pinned = Đã ghim
-# Context: key
-channel-list-heading-message-requests = Yêu cầu tin nhắn
 # Context: label
-message-request-ignore-tooltip = Bỏ qua yêu cầu
+message-requests-title = Yêu cầu tin nhắn
 # Context: label
 message-request-accept = Chấp nhận
 # Context: label
@@ -463,6 +461,30 @@ message-request-ignore = Bỏ qua
 message-request-banner = Người này chưa phải là bạn của bạn. Chấp nhận chuyển cuộc trò chuyện vào tin nhắn trực tiếp của bạn.
 # Context: label
 message-request-title = Yêu cầu tin nhắn
+# Context: label
+message-requests-tab-requests = Yêu cầu
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Yêu cầu đang chờ
+# Context: label
+message-requests-accept = Chấp nhận tin nhắn
+# Context: label
+message-requests-none = Không có yêu cầu nào đang chờ
+# Context: label
+message-requests-none-help = Tin nhắn trực tiếp từ những người bạn có thể không quen sẽ hiện ở đây.
+# Context: label
+message-requests-no-spam = Không có spam
+# Context: label
+message-requests-no-spam-help = Các yêu cầu bị Discord đánh dấu là spam sẽ hiện ở đây.
+# Context: label
+message-requests-age-minutes = {$count} phút trước
+# Context: label
+message-requests-age-hours = {$count} giờ trước
+# Context: label
+message-requests-age-days = {$count} ngày trước
+# Context: label
+message-requests-age-month = hơn 30 ngày trước
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

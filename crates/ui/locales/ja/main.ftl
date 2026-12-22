@@ -84,7 +84,7 @@ gpu-automatic-description = Serein にこのウィンドウを描画できる GP
 gpu-high-performance-description = 専用グラフィックス カードが利用可能な場合は、それを使用してください。
 gpu-power-saving-description = 内蔵グラフィックスを使用してバッテリーを節約します。
 direct-messages = ダイレクトメッセージ
-find-conversation = 会話を見つける
+find-conversation = 会話を検索または開始
 boost-goal = ブースト目標
 boost-goal-count = { $boosts }/{ $goal } ブースト
 boost-goal-complete = ブースト目標 🎉
@@ -433,10 +433,8 @@ channel-list-heading-direct-messages = ダイレクトメッセージ
 channel-list-heading-favorites = お気に入り
 # Context: key
 channel-list-heading-pinned = 固定された
-# Context: key
-channel-list-heading-message-requests = メッセージリクエスト
 # Context: label
-message-request-ignore-tooltip = リクエストを無視
+message-requests-title = メッセージリクエスト
 # Context: label
 message-request-accept = 承認
 # Context: label
@@ -445,6 +443,30 @@ message-request-ignore = 無視
 message-request-banner = この人はまだフレンドではありません。承認するとダイレクトメッセージに移動します。
 # Context: label
 message-request-title = メッセージリクエスト
+# Context: label
+message-requests-tab-requests = リクエスト
+# Context: label
+message-requests-tab-spam = スパム
+# Context: label
+message-requests-pending = 保留中のリクエスト
+# Context: label
+message-requests-accept = DMを承認
+# Context: label
+message-requests-none = 保留中のリクエストはありません
+# Context: label
+message-requests-none-help = 知らない人からのダイレクトメッセージがここに表示されます。
+# Context: label
+message-requests-no-spam = スパムはありません
+# Context: label
+message-requests-no-spam-help = Discordがスパムと判定したリクエストがここに表示されます。
+# Context: label
+message-requests-age-minutes = {$count}分前
+# Context: label
+message-requests-age-hours = {$count}時間前
+# Context: label
+message-requests-age-days = {$count}日前
+# Context: label
+message-requests-age-month = 30日以上前
 
 ## crates/ui/src/channel_menu.rs
 # Context: context

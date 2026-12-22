@@ -89,6 +89,7 @@ mod memory;
 mod mentions;
 mod menu;
 mod message_menu;
+mod message_requests;
 mod messaging_permissions;
 mod motion;
 mod notification_settings;
@@ -413,6 +414,7 @@ pub struct MessagingUi {
 	onboarding: onboarding::OnboardingUi,
 	pub extensions: ExtensionUi,
 	friends: friends::Friends,
+	requests: message_requests::Requests,
 	account_menu: account_menu::AccountMenu,
 	pub own_presence: model::OwnPresence,
 	/// When the custom status clears itself, in milliseconds since the Unix epoch. The
@@ -501,8 +503,6 @@ pub struct MessagingUi {
 	pub spoiler_media_style: model::SpoilerMediaStyle,
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
-	/// Folds the home list's message requests away; the device preference restores it.
-	pub message_requests_collapsed: bool,
 	/// Custom emoji that need Nitro stay out of `:` suggestions and are locked in pickers.
 	pub hide_nitro_emojis: bool,
 	/// Profile cosmetics shown on this device; hidden ones are not downloaded.
@@ -3004,10 +3004,12 @@ impl MessagingUi {
 		};
 		// Reserved under the name and under the list; filled once the list reports its scroll.
 		let mut backdrop = None;
+		// Home's search spans the list; a server's name lines up with the channel icons.
+		let inset: i8 = if self.guild.is_some() { 16 } else { 8 };
 		egui::Panel::top("sidebar-header")
 			.exact_size(HEADER)
 			.show_separator_line(false)
-			.frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 0)))
+			.frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(inset, 0)))
 			.show(ui, |ui| {
 				let rect = ui.max_rect();
 				backdrop = Some((
@@ -3015,7 +3017,7 @@ impl MessagingUi {
 						ui.painter().add(egui::Shape::Noop),
 						ui.painter().add(egui::Shape::Noop),
 					),
-					rect.expand2(egui::vec2(16.0, 0.0)),
+					rect.expand2(egui::vec2(f32::from(inset), 0.0)),
 				));
 				ui.horizontal_centered(|ui| {
 					if let Some(guild) = self.guild {
@@ -3032,21 +3034,10 @@ impl MessagingUi {
 						);
 						return;
 					}
-					ui.add(
-						egui::Label::new(
-							design::semibold(
-								ui,
-								title,
-								15.0 * f32::from(self.text_sizes.channels) / 100.0,
-							)
-							.color(colors.text_strong),
-						)
-						.truncate()
-						.selectable(false),
-					);
+					self.find_conversation(ui);
 				});
 				ui.painter().hline(
-					rect.x_range().expand(16.0),
+					rect.x_range().expand(f32::from(inset)),
 					rect.bottom(),
 					egui::Stroke::new(1.0, colors.border.gamma_multiply(rule)),
 				);
@@ -3060,81 +3051,6 @@ impl MessagingUi {
 				bottom: 0,
 			})
 			.show(ui, |ui| {
-				let ctx = ui.ctx().clone();
-				if self.guild.is_none() {
-					// Search and Friends share one row at the control height; Friends is the square beside it.
-					ui.horizontal(|ui| {
-						ui.spacing_mut().item_spacing.x = 6.0;
-						let side = ui.spacing().interact_size.y.max(30.0);
-						let find = ui
-							.add_enabled_ui(
-								!self.ime_active
-									&& !ctx
-										.input(|input| input.events.iter().any(ime_updates_text)),
-								|ui| {
-									// The label centres itself, so without vertical padding the
-									// button is exactly `side` tall, like the Friends square.
-									ui.spacing_mut().button_padding.y = 0.0;
-									ui.add_sized(
-										[(ui.available_width() - side - 6.0).max(60.0), side],
-										egui::Button::new(language.text("find-conversation"))
-											.truncate(),
-									)
-								},
-							)
-							.inner
-							.on_hover_text(language.text("find-conversation-tooltip"));
-						find.widget_info(|| {
-							egui::WidgetInfo::labeled(
-								egui::Role::Button,
-								ui.is_enabled(),
-								language.text("find-conversation"),
-							)
-						});
-						if find.clicked() {
-							self.switcher.open(&ctx);
-						}
-						let friends = state.selected.is_none();
-						let (rect, response) =
-							ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click());
-						let hovered = response.hovered() || response.has_focus();
-						if friends || hovered {
-							ui.painter().rect_filled(
-								rect,
-								ui.visuals().widgets.inactive.corner_radius,
-								if friends {
-									colors.selected
-								} else {
-									colors.hover
-								},
-							);
-						}
-						icons::paint(
-							ui.painter(),
-							icons::Icon::People,
-							rect.shrink(side * (7.0 / 30.0)),
-							if friends || hovered {
-								colors.text_strong
-							} else {
-								colors.muted
-							},
-						);
-						response.widget_info(|| {
-							egui::WidgetInfo::selected(
-								egui::Role::Button,
-								true,
-								friends,
-								language.text("friends"),
-							)
-						});
-						if response.on_hover_text(language.text("friends")).clicked() {
-							state.open_home();
-							self.guild = None;
-							self.search.open = false;
-						}
-					});
-					ui.add_space(8.0);
-				}
 				if let Some(guild) = self.guild
 					&& state
 						.guild(guild)
@@ -3374,6 +3290,34 @@ impl MessagingUi {
 					egui::Shape::rect_filled(frame, 0, skeleton::fill(ui)),
 				),
 			}
+		}
+	}
+	/// Home's sidebar header: the button that opens the conversation switcher.
+	fn find_conversation(&mut self, ui: &mut egui::Ui) {
+		let language = self.language;
+		let ready =
+			!self.ime_active && !ui.input(|input| input.events.iter().any(ime_updates_text));
+		// The label centres itself, so without vertical padding the button keeps its height.
+		ui.spacing_mut().button_padding.y = 0.0;
+		let find = ui
+			.add_enabled_ui(ready, |ui| {
+				ui.add_sized(
+					[ui.available_width(), 32.0],
+					egui::Button::new(design::medium(ui, language.text("find-conversation"), 14.0))
+						.truncate(),
+				)
+			})
+			.inner
+			.on_hover_text(language.text("find-conversation-tooltip"));
+		find.widget_info(|| {
+			egui::WidgetInfo::labeled(
+				egui::Role::Button,
+				ui.is_enabled(),
+				language.text("find-conversation"),
+			)
+		});
+		if find.clicked() {
+			self.switcher.open(ui.ctx());
 		}
 	}
 	/// Account card; while in a call it grows upward with the call header and quick actions.
@@ -4459,19 +4403,7 @@ impl MessagingUi {
 			.show(ui, |ui| {
 				ui.set_width(ui.available_width());
 				let button = |ui: &mut egui::Ui, label: String, fill, text| {
-					ui.add_enabled(
-						enabled,
-						egui::Button::new(
-							design::medium(ui, &label, 14.0)
-								.family(design::ink_family(ui, design::Weight::Medium, text, fill))
-								.color(text),
-						)
-						.fill(fill)
-						.stroke(egui::Stroke::NONE)
-						.corner_radius(6)
-						.min_size(egui::vec2(88.0, 32.0)),
-					)
-					.clicked()
+					message_requests::text_button(ui, &label, fill, text, enabled)
 				};
 				ui.horizontal(|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
@@ -4499,7 +4431,7 @@ impl MessagingUi {
 						if button(
 							ui,
 							language.text("message-request-ignore"),
-							colors.hover,
+							colors.selected,
 							colors.text_strong,
 						) {
 							self.user_action = Some(user_menu::Action::MessageRequest {
@@ -7240,7 +7172,7 @@ impl MessagingUi {
 				if state.selected.is_none() && self.guild.is_none() {
 					self.call_bar(ui, state, &mut commands, None);
 					self.timeline.download.show_status(ui);
-					self.friends_page(ui, state, &mut commands);
+					self.home_view(ui, state, &mut commands);
 					return;
 				}
 				if let Some(page) = self.server_page(state) {
@@ -7556,7 +7488,7 @@ impl MessagingUi {
 						.inner_margin(composer_dock::MARGIN),
 				)
 				.show(ui, |ui| {
-					if state.message_request(channel) {
+					if message_requests::waiting(state, channel) {
 						self.message_request_bar(ui, state, channel);
 					}
 					self.composer(ui, state, channel, &ctx, commands);

@@ -88,7 +88,7 @@ gpu-automatic-description = Serein이 이 창을 표시할 GPU를 선택합니�
 gpu-high-performance-description = 사용 가능한 경우 외장 그래픽 카드를 사용합니다.
 gpu-power-saving-description = 내장 그래픽을 사용해 배터리를 절약합니다.
 direct-messages = 다이렉트 메시지
-find-conversation = 대화 찾기
+find-conversation = 대화 찾기 또는 시작하기
 boost-goal = 부스트 목표
 boost-goal-count = { $boosts }/{ $goal } 부스트
 boost-goal-complete = 부스트 목표 🎉
@@ -451,10 +451,8 @@ channel-list-heading-direct-messages = 다이렉트 메시지
 channel-list-heading-favorites = 즐겨찾기
 # Context: key
 channel-list-heading-pinned = 고정됨
-# Context: key
-channel-list-heading-message-requests = 메시지 요청
 # Context: label
-message-request-ignore-tooltip = 요청 무시
+message-requests-title = 메시지 요청
 # Context: label
 message-request-accept = 수락
 # Context: label
@@ -463,6 +461,30 @@ message-request-ignore = 무시
 message-request-banner = 아직 친구가 아닌 사용자입니다. 수락하면 대화가 다이렉트 메시지로 이동합니다.
 # Context: label
 message-request-title = 메시지 요청
+# Context: label
+message-requests-tab-requests = 요청
+# Context: label
+message-requests-tab-spam = 스팸
+# Context: label
+message-requests-pending = 대기 중인 요청
+# Context: label
+message-requests-accept = DM 수락
+# Context: label
+message-requests-none = 대기 중인 요청 없음
+# Context: label
+message-requests-none-help = 모르는 사람이 보낸 다이렉트 메시지가 여기에 표시됩니다.
+# Context: label
+message-requests-no-spam = 스팸 없음
+# Context: label
+message-requests-no-spam-help = Discord가 스팸으로 표시한 요청이 여기에 표시됩니다.
+# Context: label
+message-requests-age-minutes = {$count}분 전
+# Context: label
+message-requests-age-hours = {$count}시간 전
+# Context: label
+message-requests-age-days = {$count}일 전
+# Context: label
+message-requests-age-month = 30일 이상 전
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
