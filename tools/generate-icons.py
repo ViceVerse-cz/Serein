@@ -129,6 +129,12 @@ ICONS = [
     ("clipboard-text", "bold/clipboard-text-bold.svg", "3d1f047a9ea53283cada888642cc9427e3ec7ac766beeefee19581454b4b26b4"),
     ("selection-all", "bold/selection-all-bold.svg", "a5db79d398382ba9c9bf0abe75290e46cf11c41464be439b66c8e3ee30a716a3"),    ("monitor-x", "repo:assets/icons/monitor-x.svg", "5850e9e31daefe53ac6e117abd690e5171c055b40cbdd9337948bd2fbbfc11a9"),
     ("sticker", "fill/sticker-fill.svg", "7b82c8037cc61e8c740821df59bb1df622ad83435f251383974e6c04285e83bb"),
+    ("eye", "fill/eye-fill.svg", "86381b51cb6f305019503b4c5d4b02fe8df5941bab3f1475ee873006a8708420"),
+    ("gavel", "fill/gavel-fill.svg", "3c9016ec3e37ed09090f38cffb6247fadf0cab18ddcd3cbb23bf2609e0e05c18"),
+    ("shield", "fill/shield-fill.svg", "799e2b0224cb1bdcd2b228609c0494e2e4e4e74a59df92612499803bd7090f9d"),
+    ("user", "fill/user-fill.svg", "9e011a83732426181c4e18ebfe0322635ed7a222ccd572072b1233a91f88fd0b"),
+    ("dots-three-vertical", "bold/dots-three-vertical-bold.svg", "4bb50d6e3099a6599b8800303a2f457954ad557213554761df79ee61b5aa7b9a"),
+    ("dots-six-vertical", "bold/dots-six-vertical-bold.svg", "d2226adc97d9449bad231d06210191e2656eb4eed30e7c194cba9878d9929a3f"),
 ]
 LICENSE_SHA256 = "ddbe6082ec3cf979db47e5af549d2849c5d6182b3e005ef91ce1dbb9eb122f11"
 

@@ -67,31 +67,42 @@ impl State {
 		let Some(current) = self.current_role(guild, role) else {
 			return false;
 		};
-		!target.managed
-			&& (role == guild
-				|| self.owns_guild(guild)
-				|| self
-					.own_highest_role(guild)
-					.is_some_and(|own| own.cmp_hierarchy(current).is_gt()))
+		target.id == guild
+			|| self.owns_guild(guild)
+			|| self
+				.own_highest_role(guild)
+				.is_some_and(|own| own.cmp_hierarchy(current).is_gt())
 	}
 	pub fn can_delete_guild_role(&self, guild: Id, role: Id) -> bool {
-		role != guild && self.can_edit_guild_role(guild, role)
+		role != guild
+			&& self.can_edit_guild_role(guild, role)
+			// Discord removes a bot's or booster role with the bot or the boosts.
+			&& self
+				.settings_role(guild, role)
+				.is_some_and(|role| !role.managed)
+	}
+	/// The highest place this account may move roles to, as a [`Catalog::rank`].
+	///
+	/// [`Catalog::rank`]: model::server_roles::Catalog::rank
+	pub fn highest_role_rank(&self, guild: Id) -> Option<i32> {
+		let catalog =
+			self.server_admin.roles.as_ref().filter(|catalog| {
+				self.server_admin.guild == Some(guild) && catalog.guild == guild
+			})?;
+		if self.owns_guild(guild) {
+			i32::try_from(catalog.items.len()).ok()?.checked_sub(1)
+		} else {
+			catalog
+				.rank(self.own_highest_role(guild)?.id)?
+				.checked_sub(1)
+		}
 	}
 	pub fn can_move_guild_role(&self, guild: Id, role: Id, position: i32) -> bool {
-		self.can_delete_guild_role(guild, role)
-			&& position >= 1
-			&& self.server_admin.roles.as_ref().is_some_and(|catalog| {
-				catalog
-					.items
-					.iter()
-					.map(|role| role.position)
-					.max()
-					.is_some_and(|max| position <= max)
-			})
-			&& (self.owns_guild(guild)
-				|| self
-					.own_highest_role(guild)
-					.is_some_and(|own| position < own.position))
+		role != guild
+			&& self.can_edit_guild_role(guild, role)
+			&& self
+				.highest_role_rank(guild)
+				.is_some_and(|highest| (1..=highest).contains(&position))
 	}
 	pub fn can_edit_role_icon(&self, guild: Id, role: Id) -> bool {
 		role != guild
@@ -160,9 +171,12 @@ impl State {
 			}
 		}
 	}
+	/// `moved` leaves positions out: Discord announces each shifted role on its own, so the
+	/// gateway can be halfway through a move when its confirmed list arrives.
 	pub(crate) fn roles_catalog_matches_permissions(
 		&self,
 		catalog: &model::server_roles::Catalog,
+		moved: bool,
 	) -> bool {
 		self.permissions
 			.guilds
@@ -177,7 +191,7 @@ impl State {
 							.is_some_and(|current| {
 								current.name == role.name
 									&& current.bits == role.permissions
-									&& current.position == role.position
+									&& (moved || current.position == role.position)
 									&& current.colors() == role.colors
 									&& current.hoist == role.hoist
 							})
@@ -313,7 +327,7 @@ mod tests {
 	fn role_catalog_reconciliation_compares_and_preserves_gradient_stops() {
 		let mut state = state();
 		let mut catalog = state.server_admin.roles.as_ref().unwrap().clone();
-		assert!(state.roles_catalog_matches_permissions(&catalog));
+		assert!(state.roles_catalog_matches_permissions(&catalog, false));
 		let colors = Colors {
 			primary: 0x112233,
 			secondary: Some(0x445566),
@@ -325,9 +339,9 @@ mod tests {
 			.find(|role| role.id == Id(4))
 			.unwrap()
 			.colors = colors;
-		assert!(!state.roles_catalog_matches_permissions(&catalog));
+		assert!(!state.roles_catalog_matches_permissions(&catalog, false));
 		state.apply_roles_catalog(catalog.clone(), Some(Id(4)));
-		assert!(state.roles_catalog_matches_permissions(&catalog));
+		assert!(state.roles_catalog_matches_permissions(&catalog, false));
 		assert_eq!(
 			state
 				.guild_roles(Id(2))
@@ -345,7 +359,7 @@ mod tests {
 			.unwrap()
 			.colors
 			.secondary = None;
-		assert!(!state.roles_catalog_matches_permissions(&catalog));
+		assert!(!state.roles_catalog_matches_permissions(&catalog, false));
 		catalog
 			.items
 			.iter_mut()
@@ -359,7 +373,7 @@ mod tests {
 			.unwrap()
 			.colors
 			.tertiary = None;
-		assert!(!state.roles_catalog_matches_permissions(&catalog));
+		assert!(!state.roles_catalog_matches_permissions(&catalog, false));
 	}
 	#[test]
 	fn role_edit_gates_hierarchy_defaults_entitlements_and_new_grants() {
@@ -367,7 +381,10 @@ mod tests {
 			let state = state();
 			assert!(state.can_edit_guild_role(Id(2), Id(4)));
 			assert!(!state.can_edit_guild_role(Id(2), Id(3)));
-			assert!(!state.can_edit_guild_role(Id(2), Id(5)));
+			// A bot's role can be edited and moved, but it leaves with the bot.
+			assert!(state.can_edit_guild_role(Id(2), Id(5)));
+			assert!(state.can_move_guild_role(Id(2), Id(5), 1));
+			assert!(!state.can_delete_guild_role(Id(2), Id(5)));
 			assert!(state.can_move_guild_role(Id(2), Id(4), 2));
 			assert!(!state.can_move_guild_role(Id(2), Id(4), 3));
 			assert!(!state.can_delete_guild_role(Id(2), Id(2)));

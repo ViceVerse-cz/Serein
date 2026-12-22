@@ -86,6 +86,7 @@ impl Gate {
 		self.features.verification
 			|| self.features.onboarding
 			|| self.features.community
+			|| self.features.members
 			|| self.level > 0
 			|| self.member.is_some_and(|m| m.pending)
 	}
@@ -378,6 +379,15 @@ impl State {
 		{
 			self.onboarding.flow = None;
 			self.onboarding.watch = None;
+		}
+	}
+	/// A server's own answer about its Members page, ahead of the gateway update.
+	pub(crate) fn set_members_page(&mut self, guild: Id, listed: bool) {
+		let gates = &mut self.onboarding.gates;
+		if listed && (gates.len() < crate::MAX_NAV || gates.contains_key(&guild)) {
+			gates.entry(guild).or_default().features.members = true;
+		} else if let Some(gate) = gates.get_mut(&guild) {
+			gate.features.members = false;
 		}
 	}
 	pub(crate) fn apply_onboarding(&mut self, event: Event) -> Result<(), &'static str> {

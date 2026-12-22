@@ -112,7 +112,7 @@ pub fn execute_admin(
 	action: model::server_admin::Action,
 ) -> Event {
 	use model::server_admin::{
-		Action, Emoji, Emojis, Member, Members, Result as Outcome, Role, Sticker, Stickers,
+		Action, Emoji, Emojis, Member, Result as Outcome, Sticker, Stickers,
 	};
 	assert!(
 		action.valid(),
@@ -251,101 +251,7 @@ pub fn execute_admin(
 			}
 			Outcome::Stickers(page)
 		}
-		Action::LoadMembers(query) => {
-			let mut page = {
-				let roles: Vec<_> = state
-					.permissions
-					.guilds
-					.get(&guild)
-					.and_then(|guild| guild.roles.as_ref())
-					.into_iter()
-					.flatten()
-					.map(|role| Role {
-						role: role.clone(),
-						managed: false,
-					})
-					.collect();
-				let roles = state.server_admin.roles.as_ref().map_or(roles, |catalog| {
-					catalog
-						.items
-						.iter()
-						.map(|role| Role {
-							role: role.permission_role(),
-							managed: role.managed,
-						})
-						.collect()
-				});
-				let items = [
-					"Avery", "Mika", "Rowan", "Sam", "Taylor", "Morgan", "Alex", "Jamie",
-				]
-				.into_iter()
-				.enumerate()
-				.map(|(index, name)| {
-					let mut user = owner.clone();
-					user.id = Id(((1_620_070_400_000u64 + index as u64 * 86_400_000
-						- 1_420_070_400_000)
-						<< 22)
-						| 1);
-					user.name = name.into();
-					user.avatar = None;
-					Member {
-						user,
-						nick: None,
-						roles: roles
-							.iter()
-							.filter(|role| role.role.id != guild)
-							.skip(index % 4)
-							.take(1)
-							.map(|role| role.role.id)
-							.collect(),
-						joined_at: Some(1_789_200_000_000 - index as i128 * 86_400_000),
-						join_source: Some(1),
-						invite_code: Some("demo".into()),
-						flags: Some(0),
-						unusual_dm_until: None,
-						timeout_until: None,
-					}
-				})
-				.collect::<Vec<_>>();
-				Members {
-					total: items.len() as u64,
-					items,
-					roles,
-					next: None,
-					features: Vec::new(),
-					show_in_channel_list: Some(false),
-				}
-			};
-			if let Some(cached) = &state.server_admin.members {
-				for row in &mut page.items {
-					if let Some(previous) = cached
-						.items
-						.iter()
-						.find(|previous| previous.user.id == row.user.id)
-					{
-						*row = previous.clone();
-					}
-				}
-			}
-			page.items.retain(|row| {
-				query.search.is_empty()
-					|| row
-						.user
-						.name
-						.to_lowercase()
-						.contains(&query.search.to_lowercase())
-					|| row.user.id.to_string() == query.search
-			});
-			match query.sort {
-				2 => page.items.sort_by_key(|row| row.joined_at),
-				3 => page.items.sort_by_key(|row| std::cmp::Reverse(row.user.id)),
-				4 => page.items.sort_by_key(|row| row.user.id),
-				_ => page
-					.items
-					.sort_by_key(|row| std::cmp::Reverse(row.joined_at)),
-			}
-			Outcome::Members(page)
-		}
+		Action::LoadMembers(query) => Outcome::Members(members(state, guild, &query)),
 		Action::SetRole { user, .. }
 		| Action::SetNickname { user, .. }
 		| Action::Timeout { user, .. } => {
@@ -399,7 +305,8 @@ pub fn execute_admin(
 		}
 		Action::Voice { user, .. } => Outcome::VoiceUpdated(user),
 		Action::Kick { user } | Action::Ban { user, .. } => Outcome::Kicked(user),
-		Action::Prune { .. } => Outcome::Pruned(Some(0)),
+		Action::BanMany { users, .. } => Outcome::Banned { users, failed: 0 },
+		Action::Prune { execute, .. } => Outcome::Pruned(Some(if execute { 0 } else { 12 })),
 		Action::ShowMembers { enabled } => Outcome::ChannelList(enabled),
 	};
 	assert!(
@@ -411,6 +318,124 @@ pub fn execute_admin(
 		request,
 		result: Ok(result),
 	})
+}
+
+/// 214 synthetic members, searched, filtered, sorted and cut into chunks like Discord does.
+fn members(
+	state: &State,
+	guild: Id,
+	query: &model::server_admin::Query,
+) -> model::server_admin::Members {
+	use model::server_admin::{Cursor, Member, Members, PAGE_SIZE, Role, Signal};
+	const NAMES: [&str; 12] = [
+		"Avery", "Mika", "Rowan", "Sam", "Taylor", "Morgan", "Alex", "Jamie", "Noor", "Kai",
+		"Robin", "Ezra",
+	];
+	const WORDS: [&str; 9] = [
+		"", "moss", "pixel", "tide", "ember", "quartz", "drift", "lumen", "fern",
+	];
+	const DAY: i128 = 86_400_000;
+	let owner = state.user.clone().expect("fixture user");
+	// Whole hours, so the same members come back for every page.
+	let now = i128::from(time::OffsetDateTime::now_utc().unix_timestamp() / 3600) * 3_600_000;
+	let created = |id: Id| i128::from(id.0 >> 22) + 1_420_070_400_000;
+	let roles: Vec<_> = role_catalog(state, guild)
+		.items
+		.iter()
+		.map(|role| Role {
+			role: role.permission_role(),
+			managed: role.managed,
+		})
+		.collect();
+	let cached = state.server_admin.members.as_ref();
+	let mut items: Vec<_> = (0..214usize)
+		.map(|index| {
+			let (first, word) = (NAMES[index % 12], WORDS[index / 12 % 9]);
+			let joined = now - (index * index) as i128 * DAY / 40 - 1_860_000 * (index as i128 + 1);
+			let age = ((index * 137) % 2900 + 3) as i128 * DAY;
+			let mut user = owner.clone();
+			user.id = Id((((joined - age - 1_420_070_400_000) as u64) << 22) | index as u64);
+			user.name = [first, word].join(" ").trim().to_owned();
+			user.username = Some(format!("{}{word}{index}", first.to_lowercase()).into());
+			user.avatar = None;
+			user.primary_guild = (index % 7 == 1).then(|| {
+				Box::new(model::ClanTag {
+					guild,
+					tag: "MOSS".into(),
+					badge: None,
+				})
+			});
+			let held = match index {
+				3 => vec![9500, 9502, 9503, 9504],
+				_ if index % 5 == 0 => vec![9502, 9503],
+				_ if index % 5 == 4 => Vec::new(),
+				_ => vec![9502 + (index % 3) as u64],
+			};
+			let row = Member {
+				user,
+				nick: (index % 11 == 2).then(|| format!("{first} (she/they)")),
+				roles: held.into_iter().map(Id).collect(),
+				joined_at: Some(joined),
+				join_source: Some([5, 5, 6, 3, 5, 1][index % 6]),
+				invite_code: (index % 6 < 2 || index % 6 == 4)
+					.then(|| ["fern", "Xk29bQzp", "launch-week"][index % 3].into()),
+				flags: Some(if index % 23 == 9 { 1 << 7 } else { 0 }),
+				unusual_dm_until: (index % 17 == 6).then_some(now + DAY),
+				timeout_until: (index % 29 == 4).then_some(now + DAY),
+			};
+			cached
+				.and_then(|page| page.items.iter().find(|old| old.user.id == row.user.id))
+				.cloned()
+				.unwrap_or(row)
+		})
+		.collect();
+	let search = query.search.to_lowercase();
+	let within = |seconds: Option<u32>, at: i128| {
+		seconds.is_none_or(|seconds| now - at < i128::from(seconds) * 1000)
+	};
+	items.retain(|row| {
+		let named = |name: &str| name.to_lowercase().contains(&search);
+		(named(&row.user.name)
+			|| row.user.username.as_deref().is_some_and(named)
+			|| row.nick.as_deref().is_some_and(named)
+			|| row.user.id.to_string() == search)
+			&& within(query.joined_within, row.joined_at.unwrap_or(0))
+			&& within(query.created_within, created(row.user.id))
+			&& query
+				.source
+				.is_none_or(|source| row.join_source == Some(source))
+			&& query.roles.iter().all(|role| row.roles.contains(role))
+			&& query.signal.is_none_or(|signal| match signal {
+				Signal::Timeout => row.timeout_until.is_some(),
+				Signal::UnusualDms => row.unusual_dm_until.is_some(),
+				Signal::QuarantinedName => row.flags != Some(0),
+				Signal::UnusualAccount => false,
+			})
+	});
+	match query.sort {
+		2 => items.sort_by_key(|row| row.joined_at),
+		3 => items.sort_by_key(|row| std::cmp::Reverse(row.user.id)),
+		4 => items.sort_by_key(|row| row.user.id),
+		_ => items.sort_by_key(|row| std::cmp::Reverse(row.joined_at)),
+	}
+	let total = items.len() as u64;
+	if let Some(after) = query.after {
+		let start = items.iter().position(|row| row.user.id == after.user);
+		items.drain(..start.map_or(0, |at| at + 1));
+	}
+	let more = items.len() > PAGE_SIZE;
+	items.truncate(PAGE_SIZE);
+	Members {
+		total,
+		next: items.last().filter(|_| more).map(|row| Cursor {
+			user: row.user.id,
+			joined_at: row.joined_at.unwrap_or(0) as i64,
+		}),
+		items,
+		roles,
+		features: Vec::new(),
+		show_in_channel_list: Some(true),
+	}
 }
 
 fn role_catalog(state: &State, guild: Id) -> model::server_roles::Catalog {
@@ -503,24 +528,14 @@ fn execute_roles(
 		}
 		Action::Delete(id) => catalog.items.retain(|role| role.id != id),
 		Action::Move { id, position } => {
-			if let Some(old) = catalog
-				.items
-				.iter()
-				.find(|role| role.id == id)
-				.map(|role| role.position)
-			{
-				for role in &mut catalog.items {
-					if role.id == id {
-						role.position = position;
-					} else if old < position && role.position > old && role.position <= position {
-						role.position -= 1;
-					} else if old > position && role.position >= position && role.position < old {
-						role.position += 1;
-					}
+			for (id, position) in catalog.moved(id, position).unwrap_or_default() {
+				if let Some(role) = catalog.items.iter_mut().find(|role| role.id == id) {
+					role.position = position;
 				}
 			}
 		}
-		Action::Members { role, query } => {
+		Action::Members { role, mut query } => {
+			query.roles.extend(role);
 			let event = execute_admin(
 				state,
 				guild,
@@ -542,10 +557,6 @@ fn execute_roles(
 					managed: role.managed,
 				})
 				.collect();
-			if let Some(role) = role {
-				page.items.retain(|member| member.roles.contains(&role));
-			}
-			page.total = page.items.len() as u64;
 			return model::server_admin::Result::Roles(Outcome::Members { role, page });
 		}
 	}
@@ -888,6 +899,16 @@ pub fn open(state: &mut State, messaging: &mut ui::MessagingUi) {
 		.find(|permission| permission.id == guild)
 		.unwrap();
 	permission.owner = Some(user);
+	// The members and roles pages share these roles, so assigning them works offline too.
+	if let Some(roles) = &mut permission.roles {
+		roles.extend(
+			role_catalog(state, guild)
+				.items
+				.iter()
+				.filter(|role| role.id != guild)
+				.map(model::server_roles::Role::permission_role),
+		);
+	}
 	let scenario = std::env::args().find_map(|arg| {
 		arg.strip_prefix("--demo-server-permission=")
 			.map(str::to_owned)
@@ -930,6 +951,32 @@ pub fn open(state: &mut State, messaging: &mut ui::MessagingUi) {
 	if let Some(page) =
 		std::env::args().find_map(|arg| arg.strip_prefix("--demo-server-page=").map(str::to_owned))
 	{
+		if page == "members" {
+			let load = model::server_admin::Action::LoadMembers(Default::default());
+			if !loading
+				&& let Some(Command::ServerAdmin {
+					request, action, ..
+				}) = state.request_server_admin(guild, load)
+			{
+				let event = execute_admin(state, guild, request, *action);
+				state.apply(Envelope {
+					generation: state.generation,
+					event,
+				});
+			}
+			let members = members(state, guild, &Default::default()).items;
+			let picked = if std::env::args().any(|arg| arg == "--demo-members-selected") {
+				3
+			} else {
+				0
+			};
+			messaging.preview_member_selection(
+				state,
+				guild,
+				members.iter().skip(1).take(picked).map(|row| row.user.id),
+			);
+			return;
+		}
 		if let Some(Command::ServerAdmin {
 			guild,
 			request,

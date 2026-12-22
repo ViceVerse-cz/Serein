@@ -27,6 +27,8 @@ pub struct Features {
 	pub prompts: bool,
 	pub verified: bool,
 	pub partnered: bool,
+	/// Lists the Members page above the channels of a server that is not a community.
+	pub members: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MemberGate {

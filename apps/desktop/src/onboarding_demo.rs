@@ -245,6 +245,7 @@ pub fn open(state: &mut State, messaging: &mut ui::MessagingUi) {
 					prompts: true,
 					verified: true,
 					partnered: false,
+					members: true,
 				}),
 				level: None,
 				member: Some(MemberGate {

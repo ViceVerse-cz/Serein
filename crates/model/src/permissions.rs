@@ -4,6 +4,17 @@ use crate::Id;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const CREATE_INSTANT_INVITE: u128 = 1;
+pub const PRIORITY_SPEAKER: u128 = 1 << 8;
+pub const VIEW_GUILD_INSIGHTS: u128 = 1 << 19;
+pub const MANAGE_EVENTS: u128 = 1 << 33;
+pub const USE_EMBEDDED_ACTIVITIES: u128 = 1 << 39;
+pub const USE_SOUNDBOARD: u128 = 1 << 42;
+pub const CREATE_EVENTS: u128 = 1 << 44;
+pub const USE_EXTERNAL_SOUNDS: u128 = 1 << 45;
+pub const SEND_VOICE_MESSAGES: u128 = 1 << 46;
+pub const SET_VOICE_CHANNEL_STATUS: u128 = 1 << 48;
+pub const USE_EXTERNAL_APPS: u128 = 1 << 50;
 pub const SEND_POLLS: u128 = 1 << 49;
 pub const ADMINISTRATOR: u128 = 1 << 3;
 pub const KICK_MEMBERS: u128 = 1 << 1;

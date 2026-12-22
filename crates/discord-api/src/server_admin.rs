@@ -350,6 +350,23 @@ impl DiscordApi {
 				}
 				Ok(Outcome::Kicked(*user))
 			}
+			Action::BanMany {
+				users,
+				delete_seconds,
+			} => {
+				let bytes = self
+					.request_limited(
+						Method::POST,
+						&format!("/guilds/{guild}/bulk-ban"),
+						Some(json!({"user_ids":users,"delete_message_seconds":delete_seconds})),
+						64 * 1024,
+					)
+					.await
+					.map_err(write_failure)?;
+				let (users, failed) =
+					wire::banned(&bytes, users).map_err(|_| Failure::Ambiguous)?;
+				Ok(Outcome::Banned { users, failed })
+			}
 			Action::Timeout { user, seconds } => {
 				// The duration starts when the request is admitted, after any shared cooldown.
 				let seconds = *seconds;

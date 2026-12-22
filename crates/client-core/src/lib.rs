@@ -872,7 +872,6 @@ pub struct State {
 	pub onboarding: onboarding::Onboarding,
 	pub server_guide: server_guide::ServerGuide,
 	pub server_admin: server_admin::View,
-	pub server_members_shortcuts: BTreeMap<Id, bool>,
 	pub group_actions: group_actions::Actions,
 	pub typing: typing::Typing,
 	pub permissions: permissions::Permissions,
@@ -1150,7 +1149,6 @@ impl Default for State {
 			onboarding: onboarding::Onboarding::default(),
 			server_guide: Default::default(),
 			server_admin: server_admin::View::default(),
-			server_members_shortcuts: BTreeMap::new(),
 			group_actions: group_actions::Actions::default(),
 			typing: typing::Typing::default(),
 			permissions: permissions::Permissions::default(),
@@ -4066,7 +4064,6 @@ impl State {
 				self.reset_onboarding();
 				self.server_admin.reset();
 				self.server_admin.preserve_cancelled_nickname();
-				self.server_members_shortcuts.clear();
 				self.group_actions.reset();
 				self.clear_own_profile();
 				self.clear_own_server_profile();
@@ -4687,11 +4684,6 @@ impl State {
 			.is_some_and(|guild| !self.can_manage_guild(guild))
 		{
 			self.server_settings.reset();
-		}
-		if access_changed && !self.server_members_shortcuts.is_empty() {
-			let guilds: BTreeSet<_> = self.guilds.iter().map(|guild| guild.id).collect();
-			self.server_members_shortcuts
-				.retain(|id, _| guilds.contains(id));
 		}
 		if let Some(guild) = self.server_admin.guild {
 			self.prune_integration_access(guild);

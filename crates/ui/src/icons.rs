@@ -131,13 +131,20 @@ pub enum Icon {
 	Cut,
 	Paste,
 	SelectAll,
+	Eye,
+	Gavel,
+	Shield,
+	User,
+	MoreVertical,
+	/// Drag handle of a row that can be reordered.
+	Grip,
 	/// Horizontally mirrored reply glyph from the shared atlas.
 	Forward,
 }
 
 impl Icon {
 	/// Canonical atlas cells; Forward reuses the mirrored Reply cell.
-	pub const ALL: [Icon; 112] = [
+	pub const ALL: [Icon; 118] = [
 		Icon::ChevronDown,
 		Icon::ChevronRight,
 		Icon::Gear,
@@ -250,6 +257,12 @@ impl Icon {
 		Icon::Cut,
 		Icon::Paste,
 		Icon::SelectAll,
+		Icon::Eye,
+		Icon::Gavel,
+		Icon::Shield,
+		Icon::User,
+		Icon::MoreVertical,
+		Icon::Grip,
 	];
 	/// Upstream icon name recorded in `index.tsv`.
 	fn asset(self) -> &'static str {
@@ -366,6 +379,12 @@ impl Icon {
 			Icon::Cut => "scissors",
 			Icon::Paste => "clipboard-text",
 			Icon::SelectAll => "selection-all",
+			Icon::Eye => "eye",
+			Icon::Gavel => "gavel",
+			Icon::Shield => "shield",
+			Icon::User => "user",
+			Icon::MoreVertical => "dots-three-vertical",
+			Icon::Grip => "dots-six-vertical",
 		}
 	}
 	fn cell(self) -> usize {

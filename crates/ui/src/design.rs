@@ -181,6 +181,10 @@ pub fn set_primary_color(primary: Option<[u8; 3]>) {
 /// Shared swatch and direct #RRGGBB input for app, profile and folder colors.
 pub fn color_edit(ui: &mut egui::Ui, color: &mut [u8; 3]) -> egui::Response {
 	let swatch = ui.color_edit_button_srgb(color);
+	swatch | hex_edit(ui, color)
+}
+/// The colour as `#RRGGBB`, typed or pasted.
+pub fn hex_edit(ui: &mut egui::Ui, color: &mut [u8; 3]) -> egui::Response {
 	let mut value = u32::from_be_bytes([0, color[0], color[1], color[2]]);
 	let hex = ui
 		.add(
@@ -199,7 +203,7 @@ pub fn color_edit(ui: &mut egui::Ui, color: &mut [u8; 3]) -> egui::Response {
 		let [_, r, g, b] = value.to_be_bytes();
 		*color = [r, g, b];
 	}
-	swatch | hex
+	hex
 }
 fn parse_hex_color(text: &str) -> Option<u32> {
 	let text = text.trim();
@@ -2647,7 +2651,7 @@ pub(crate) fn luminance(c: Color32) -> f32 {
 	};
 	0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
 }
-fn contrast(a: Color32, b: Color32) -> f32 {
+pub(crate) fn contrast(a: Color32, b: Color32) -> f32 {
 	let (l1, l2) = (luminance(a) + 0.05, luminance(b) + 0.05);
 	l1.max(l2) / l1.min(l2)
 }
@@ -3257,6 +3261,72 @@ pub fn input(ui: &mut egui::Ui, edit: egui::TextEdit<'_>) -> egui::Response {
 	};
 	ui.painter()
 		.rect_stroke(response.rect, 8, stroke, egui::StrokeKind::Inside);
+	response
+}
+
+/// Search field `width` wide with a magnifier and a clear button once it holds text.
+pub fn search_input(
+	ui: &mut egui::Ui,
+	text: &mut String,
+	hint: &str,
+	width: f32,
+) -> egui::Response {
+	let p = palette(ui);
+	let (rect, _) = ui.allocate_exact_size(egui::vec2(width, SELECT_HEIGHT), egui::Sense::hover());
+	ui.painter().rect_filled(rect, 8, p.base);
+	let glyph = egui::Rect::from_center_size(
+		rect.left_center() + egui::vec2(20.0, 0.0),
+		egui::Vec2::splat(16.0),
+	);
+	crate::icons::paint(ui.painter(), crate::icons::Icon::Search, glyph, p.muted);
+	let inside = egui::Rect::from_min_max(
+		egui::pos2(rect.left() + 38.0, rect.top()),
+		egui::pos2(rect.right() - 36.0, rect.bottom()),
+	);
+	let hint = crate::i18n::translate_if_key(hint);
+	let mut field = ui.new_child(
+		egui::UiBuilder::new()
+			.id_salt(("search-input", &*hint))
+			.max_rect(inside)
+			.layout(egui::Layout::left_to_right(egui::Align::Center)),
+	);
+	let mut response = field.add(
+		egui::TextEdit::singleline(text)
+			.frame(egui::Frame::NONE)
+			.hint_text(RichText::new(&*hint).color(p.muted))
+			.char_limit(100)
+			.align(egui::Align2::LEFT_CENTER)
+			.desired_width(inside.width()),
+	);
+	if !text.is_empty() {
+		let mut corner = ui.new_child(
+			egui::UiBuilder::new()
+				.id_salt(("search-clear", &*hint))
+				.max_rect(egui::Rect::from_center_size(
+					rect.right_center() - egui::vec2(18.0, 0.0),
+					egui::Vec2::splat(24.0),
+				)),
+		);
+		if crate::icons::button(
+			&mut corner,
+			crate::icons::Icon::Close,
+			24.0,
+			&crate::i18n::translate("friends-search-clear-search"),
+		)
+		.clicked()
+		{
+			text.clear();
+			response.mark_changed();
+			response.request_focus();
+		}
+	}
+	let stroke = if response.has_focus() {
+		Stroke::new(2.0, p.accent)
+	} else {
+		Stroke::new(1.0, p.border)
+	};
+	ui.painter()
+		.rect_stroke(rect, 8, stroke, egui::StrokeKind::Inside);
 	response
 }
 

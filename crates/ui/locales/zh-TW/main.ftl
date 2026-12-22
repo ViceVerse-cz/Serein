@@ -2735,7 +2735,6 @@ server-admin-dialog-emoji-name = 表情符號名稱
 # Context: dialog
 server-admin-dialog-inactive-for = 未活動達
 # Context: dialog
-server-admin-dialog-kick-member = 移出成員
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = 留空則使用其使用者名稱。
 # Context: dialog
@@ -2813,19 +2812,15 @@ server-admin-join-method-unknown = 未知
 # Context: join_method
 server-admin-join-method-vanity-url = 自訂 URL
 # Context: member_card
-server-admin-member-card-invite = 邀請
 # Context: member_card
 server-admin-member-card-join-method = 加入方式
 # Context: member_card
 server-admin-member-card-joined-discord = 已加入 Discord
 # Context: member_card
-server-admin-member-card-member-actions = 成員操作
 # Context: member_card
-server-admin-member-card-member-details = 成員詳情
 # Context: member_card
 server-admin-member-card-member-since = 加入於
 # Context: member_menu
-server-admin-member-menu-block = 封鎖
 # Context: member_menu
 server-admin-member-menu-change-nickname = 變更暱稱
 # Context: member_menu
@@ -2837,13 +2832,9 @@ server-admin-member-menu-message = 私訊
 # Context: member_menu
 server-admin-member-menu-profile = 個人檔案
 # Context: member_menu
-server-admin-member-menu-roles = 身分組
 # Context: member_menu
-server-admin-member-menu-unblock = 解除封鎖
 # Context: members
-server-admin-members-first-page = 第一頁
 # Context: members
-server-admin-members-joined-in-the-last-7-days = 最近 7 天加入
 # Context: members
 server-admin-members-member-actions = 成員操作
 # Context: members
@@ -2851,11 +2842,9 @@ server-admin-members-newest-discord-accounts = 最新建立的 Discord 帳號
 # Context: members
 server-admin-members-newest-members = 最新加入的成員
 # Context: members
-server-admin-members-next-page = 下一頁
 # Context: members
 server-admin-members-no-members-match-this-search = 沒有符合此搜尋的成員。
 # Context: members
-server-admin-members-of = ／
 # Context: members
 server-admin-members-oldest-discord-accounts = 最舊的 Discord 帳號
 # Context: members
@@ -3320,23 +3309,17 @@ server-roles-display-sample-message = 訊息範例
 # Context: display
 server-roles-display-second-gradient-color = 第二個漸層顏色
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = 擁有這個身分組的成員看起來會像這樣。
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = 上傳 256 KiB 以下的圖片，或選擇一個 Unicode 表情符號。建議至少 64×64 像素。
 # Context: editor
-server-roles-editor-back-to-roles = ← 返回身分組
 # Context: editor
-server-roles-editor-choose-role = 選擇身分組
 # Context: editor
-server-roles-editor-delete-role = 刪除身分組
 # Context: editor
 server-roles-editor-display = 顯示
 # Context: editor
-server-roles-editor-edit-role = 編輯身分組
 # Context: editor
 server-roles-editor-permissions = 權限
 # Context: editor
-server-roles-editor-role-actions = 身分組操作
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = 這個身分組高於你的最高身分組，僅能唯讀。
 # Context: editor
@@ -3350,11 +3333,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
 server-roles-list-delete-role = 刪除身分組
 server-roles-list-copy-role-id = 複製身分組 ID
 # Context: list
-server-roles-list-edit-role = 編輯身分組
 # Context: list
 server-roles-list-edit-role-2 = 編輯身分組
 # Context: list
-server-roles-list-members = 成員
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = 成員會使用這個清單中最高身分組的顏色。拖曳身分組可調整順序。
 # Context: list
@@ -3366,7 +3347,6 @@ server-roles-list-role-actions = 身分組操作
 # Context: list
 server-roles-list-roles = 身分組
 # Context: list
-server-roles-list-roles-2 = 身分組
 # Context: list
 server-roles-list-search-roles = 搜尋身分組
 # Context: list
@@ -3388,11 +3368,8 @@ server-roles-members-remove = 移除
 # Context: members
 server-roles-members-search-members = 搜尋成員
 # Context: members
-server-roles-members-showing = 顯示中
 # Context: navigation
-server-roles-navigation-back = ←  返回
 # Context: navigation
-server-roles-navigation-create-role = 建立身分組
 # Context: permissions
 server-roles-permissions-search-permissions = 搜尋權限
 # Context: save_bar
@@ -4938,7 +4915,6 @@ server-audit-log-header-subtitle = 這個伺服器中審核與設定變更的紀
 
 server-audit-log-empty-detail = 請換一個使用者或操作，或重新載入以檢查新事件。
 
-server-members-header-subtitle = 檢視、搜尋並管理這個伺服器的成員。
 
 server-members-show-in-channel-list = 在頻道清單中顯示成員
 
@@ -5675,10 +5651,6 @@ server-admin-rename-emoji-title = 重新命名表情符號
 server-admin-rename-emoji-subtitle = 名稱只能使用字母、數字與底線。
 server-admin-delete-emoji-title = 刪除表情符號？
 server-admin-delete-emoji-subtitle = 移除 :{ $name }: 後無法復原。
-server-admin-change-nickname-title = 變更暱稱
-server-admin-change-nickname-subtitle = 只影響這位成員在這個伺服器中的顯示方式。
-server-admin-kick-title = 踢出 { $name }？
-server-admin-kick-subtitle = 對方可以透過新的邀請重新加入。
 server-admin-prune-title = 清理成員
 server-admin-prune-subtitle = 移除沒有額外身分組的不活躍成員。
 window-maximize = 最大化
@@ -6914,3 +6886,81 @@ onboarding-list-and = { $first }和{ $last }
 onboarding-last-step = 最後一步
 onboarding-read-rules = 閱讀並同意伺服器規則
 onboarding-agree-note = 點擊「{ $button }」即表示你已閱讀並同意伺服器規則。
+server-members-applying = 正在變更成員：{ $done } / { $total }
+server-members-ban = 停權成員
+server-members-ban-detail = 停權解除前，他們無法重新加入。
+server-members-ban-title = 要將 { $count } 名成員停權嗎？
+server-members-clear-selection = 清除選取
+server-members-copy-ids = 複製使用者 ID
+server-members-edit-roles = 編輯身分組
+server-members-filter-by = 依{ $column }篩選
+server-members-kick = 移出成員
+server-members-kick-title = 要移出 { $count } 名成員嗎？
+server-members-of-total = / 共 { $count } 名成員
+server-members-select = 選取 { $name }
+server-members-select-page = 選取此頁所有人
+server-members-selected = 已選取 { $count } 名成員
+server-members-signal-unusual-account = 異常帳號活動
+server-members-stop = 停止
+server-members-within-day = 過去 24 小時
+server-members-within-hour = 過去 1 小時
+server-members-within-three-months = 過去 3 個月
+server-members-within-two-weeks = 過去 14 天
+server-members-within-week = 過去 7 天
+server-roles-display-level-2 = 等級 2
+server-roles-display-magical = 讓身分組更有魔力
+server-roles-display-magical-detail = 透過加成解鎖新的身分組樣式。
+server-roles-display-unlock-boosting = 透過加成解鎖
+server-roles-list-manage-members = 管理成員
+server-roles-list-no-match = 找不到身分組
+server-roles-list-no-match-detail = 換個名稱試試。
+server-roles-list-view-role = 檢視身分組
+server-roles-members-none = 還沒有成員擁有此身分組
+server-roles-members-none-detail = 新增成員，讓他們取得此身分組的權限。
+role-permissions-activities = 使用活動
+role-permissions-activities-detail = 成員可以在此伺服器中啟動活動。
+role-permissions-app-commands = 使用應用程式指令
+role-permissions-app-commands-detail = 成員可以使用斜線指令和選單中的應用程式操作。
+role-permissions-apps = 應用程式權限
+role-permissions-audit-log = 檢視審核紀錄
+role-permissions-audit-log-detail = 成員可以檢視誰在此伺服器中變更了什麼。
+role-permissions-ban = 停權成員
+role-permissions-ban-detail = 成員可以將他人停權並刪除其訊息紀錄。
+role-permissions-change-nickname-detail = 成員可以變更自己在此伺服器中的名稱。
+role-permissions-create-events = 建立行程
+role-permissions-create-events-detail = 成員可以建立行程，並編輯或取消自己的行程。
+role-permissions-create-expressions-detail = 成員可以新增表情符號、貼圖和音效，並編輯或移除自己新增的內容。
+role-permissions-events = 行程權限
+role-permissions-external-apps = 使用外部應用程式
+role-permissions-external-apps-detail = 成員新增到帳號的應用程式可以在此公開回覆。關閉後，只有他們自己看得到回覆。
+role-permissions-external-sounds = 使用外部音效
+role-permissions-external-sounds-detail = 成員可以播放其他伺服器的音效。
+role-permissions-insights = 檢視伺服器統計
+role-permissions-insights-detail = 成員可以檢視成長和參與度統計。
+role-permissions-kick-detail = 成員可以將他人移出此伺服器。對方可憑新邀請重新加入。
+role-permissions-manage-channels-detail = 成員可以建立、編輯和刪除頻道。
+role-permissions-manage-events = 管理行程
+role-permissions-manage-events-detail = 成員可以編輯和取消任何人的行程。
+role-permissions-manage-expressions-detail = 成員可以編輯和移除任何人的表情符號、貼圖和音效。
+role-permissions-manage-nicknames-detail = 成員可以變更他人的暱稱。
+role-permissions-manage-roles-detail = 成員可以建立、編輯和刪除低於自己最高身分組的身分組，並變更頻道權限。
+role-permissions-manage-server-detail = 成員可以變更伺服器名稱和設定、檢視所有邀請並新增應用程式。
+role-permissions-no-match = 找不到權限
+role-permissions-no-match-detail = 換個詞試試。
+role-permissions-polls = 發起投票
+role-permissions-polls-detail = 成員可以發起投票。
+role-permissions-priority-speaker = 優先發言
+role-permissions-priority-speaker-detail = 成員的聲音更容易被聽到：他們說話時，其他人的音量會降低。
+role-permissions-request-to-speak = 請求發言
+role-permissions-request-to-speak-detail = 成員可以在舞台頻道中請求發言。
+role-permissions-slowmode = 略過慢速模式
+role-permissions-slowmode-detail = 成員傳送訊息時不必等待慢速模式。
+role-permissions-soundboard = 使用音效板
+role-permissions-soundboard-detail = 成員可以播放此伺服器音效板中的音效。
+role-permissions-stage = 舞台頻道權限
+role-permissions-timeout-detail = 成員可以在一段時間內禁止他人聊天、新增反應和發言。
+role-permissions-view-channels-detail = 成員可以檢視私人頻道以外的頻道。
+role-permissions-voice-messages = 傳送語音訊息
+role-permissions-voice-messages-detail = 成員可以傳送語音訊息。
+role-permissions-voice-status = 設定語音頻道狀態
+role-permissions-voice-status-detail = 成員可以建立和變更語音頻道的狀態。

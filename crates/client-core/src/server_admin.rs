@@ -604,9 +604,19 @@ impl State {
 				.as_ref()
 				.is_some_and(|page| page.show_in_channel_list.is_some())
 	}
-	pub fn server_members_shortcut(&self, guild: Id) -> bool {
+	/// Discord lists the Members page above the channels of community servers, and of others
+	/// that turned it on, for people who manage the server.
+	pub fn lists_members_page(&self, guild: Id) -> bool {
 		self.can_open_member_settings(guild)
-			&& self.server_members_shortcuts.get(&guild) == Some(&true)
+			&& self
+				.onboarding
+				.gates
+				.get(&guild)
+				.is_some_and(|gate| gate.features.community || gate.features.members)
+	}
+	/// Bans one member, or several in one request.
+	pub fn can_ban_guild_member(&self, guild: Id, user: Id) -> bool {
+		self.can_moderate_member(guild, user, p::BAN_MEMBERS)
 	}
 	pub fn server_admin_action_allowed(&self, guild: Id, action: &Action) -> bool {
 		if !action.valid() {
@@ -643,7 +653,13 @@ impl State {
 					&& !self.server_admin.nickname_write_blocked(guild, *user)
 			}
 			Action::Kick { user } => self.can_kick_guild_member(guild, *user),
-			Action::Ban { user, .. } => self.can_moderate_member(guild, *user, p::BAN_MEMBERS),
+			Action::Ban { user, .. } => self.can_ban_guild_member(guild, *user),
+			Action::BanMany { users, .. } => {
+				self.can_open_member_settings(guild)
+					&& users
+						.iter()
+						.all(|user| self.can_ban_guild_member(guild, *user))
+			}
 			Action::Timeout { user, .. } => self.can_timeout_guild_member(guild, *user),
 			Action::Prune { days, execute } => {
 				self.can_prune_guild(guild)
@@ -659,7 +675,10 @@ impl State {
 			Action::Roles(action) => action.normalize(),
 			Action::Invites(action) => action.normalize(),
 			Action::Integrations(action) => action.normalize(),
-			Action::LoadMembers(query) => query.search.shrink_to_fit(),
+			Action::LoadMembers(query) => {
+				query.search.shrink_to_fit();
+				query.roles.shrink_to_fit();
+			}
 			Action::SetNickname { nick, .. } => nick.shrink_to_fit(),
 			Action::CreateEmoji { name, image } => {
 				name.shrink_to_fit();
@@ -938,7 +957,7 @@ impl State {
 		if matches!(action, Some(Action::Roles(_)))
 			&& self.server_admin.requested_permission_revision
 				!= self.server_admin.permission_revision
-			&& !matches!(&result, Outcome::Roles(model::server_roles::Result::Catalog { catalog, .. }) if self.roles_catalog_matches_permissions(catalog))
+			&& !matches!(&result, Outcome::Roles(model::server_roles::Result::Catalog { catalog, .. }) if self.roles_catalog_matches_permissions(catalog, matches!(action, Some(Action::Roles(model::server_roles::Action::Move { .. })))))
 		{
 			self.server_admin.error =
 				Some("Server roles or permissions changed; reload before continuing");
@@ -1022,6 +1041,9 @@ impl State {
 			) => *user == member.user.id,
 			(Some(Action::Kick { user } | Action::Ban { user, .. }), Outcome::Kicked(id)) => {
 				user == id
+			}
+			(Some(Action::BanMany { users, .. }), Outcome::Banned { users: banned, .. }) => {
+				banned.iter().all(|user| users.contains(user))
 			}
 			(Some(action), Outcome::Stickers(page)) if action.sticker() => {
 				page.items
@@ -1118,15 +1140,7 @@ impl State {
 					self.server_admin
 						.reconcile_nickname(event.guild, row.user.id);
 				}
-				if let Some(enabled) = page.show_in_channel_list {
-					if self.server_members_shortcuts.len() < 4000
-						|| self.server_members_shortcuts.contains_key(&event.guild)
-					{
-						self.server_members_shortcuts.insert(event.guild, enabled);
-					}
-				} else {
-					self.server_members_shortcuts.remove(&event.guild);
-				}
+				self.set_members_page(event.guild, page.show_in_channel_list == Some(true));
 				self.server_admin.members = Some(page);
 			}
 			Outcome::Member(mut member) => {
@@ -1258,6 +1272,15 @@ impl State {
 					page.total = page.total.saturating_sub(1);
 				}
 			}
+			Outcome::Banned { users, failed } => {
+				if let Some(page) = &mut self.server_admin.members {
+					page.items.retain(|row| !users.contains(&row.user.id));
+					page.total = page.total.saturating_sub(users.len() as u64);
+				}
+				if failed > 0 {
+					self.server_admin.error = Some("Discord could not ban some of these members");
+				}
+			}
 			Outcome::Pruned(count) => {
 				self.server_admin.pruned = count;
 				self.server_admin.prune_days = match &action {
@@ -1272,11 +1295,7 @@ impl State {
 				if let Some(page) = &mut self.server_admin.members {
 					page.show_in_channel_list = Some(enabled);
 				}
-				if self.server_members_shortcuts.len() < 4000
-					|| self.server_members_shortcuts.contains_key(&event.guild)
-				{
-					self.server_members_shortcuts.insert(event.guild, enabled);
-				}
+				self.set_members_page(event.guild, enabled);
 			}
 		}
 		if matches!(
@@ -1302,7 +1321,7 @@ impl State {
 fn moderation_permission(action: &Action) -> Option<u128> {
 	match action {
 		Action::Kick { .. } => Some(p::KICK_MEMBERS),
-		Action::Ban { .. } => Some(p::BAN_MEMBERS),
+		Action::Ban { .. } | Action::BanMany { .. } => Some(p::BAN_MEMBERS),
 		Action::Timeout { .. } => Some(p::MODERATE_MEMBERS),
 		_ => None,
 	}
@@ -1748,6 +1767,14 @@ mod moderation_tests {
 			[false, true, false],
 			"each action needs its own permission"
 		);
+		let many = |users: &[u64]| Action::BanMany {
+			users: users.iter().map(|id| Id(*id)).collect(),
+			delete_seconds: 0,
+		};
+		let manager = moderator(p::BAN_MEMBERS | p::MANAGE_GUILD);
+		assert!(manager.server_admin_action_allowed(Id(2), &many(&[5, 7])));
+		assert!(!manager.server_admin_action_allowed(Id(2), &many(&[5, 6])));
+		assert!(!moderator(p::BAN_MEMBERS).server_admin_action_allowed(Id(2), &many(&[5])));
 		for action in [
 			Action::Ban {
 				user: Id(5),

@@ -2714,7 +2714,6 @@ server-admin-dialog-emoji-name = Emoji adı
 # Context: dialog
 server-admin-dialog-inactive-for = Şunun için etkin değil:
 # Context: dialog
-server-admin-dialog-kick-member = Üyeyi At
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Kullanıcı adını kullanmak için boş bırakın.
 # Context: dialog
@@ -2792,19 +2791,15 @@ server-admin-join-method-unknown = Bilinmiyor
 # Context: join_method
 server-admin-join-method-vanity-url = Özel URL
 # Context: member_card
-server-admin-member-card-invite = Davet etmek
 # Context: member_card
 server-admin-member-card-join-method = Katılma yöntemi
 # Context: member_card
 server-admin-member-card-joined-discord = Discord'a katıldım
 # Context: member_card
-server-admin-member-card-member-actions = Üye eylemleri
 # Context: member_card
-server-admin-member-card-member-details = Üye ayrıntıları
 # Context: member_card
 server-admin-member-card-member-since = Şu tarihten beri üye:
 # Context: member_menu
-server-admin-member-menu-block = Engellemek
 # Context: member_menu
 server-admin-member-menu-change-nickname = Takma Adı Değiştir
 # Context: member_menu
@@ -2816,13 +2811,9 @@ server-admin-member-menu-message = Mesaj
 # Context: member_menu
 server-admin-member-menu-profile = Profil
 # Context: member_menu
-server-admin-member-menu-roles = Roller
 # Context: member_menu
-server-admin-member-menu-unblock = Engellemeyi kaldır
 # Context: members
-server-admin-members-first-page = İlk sayfa
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Son 7 gün içinde katıldınız
 # Context: members
 server-admin-members-member-actions = Üye eylemleri
 # Context: members
@@ -2830,11 +2821,9 @@ server-admin-members-newest-discord-accounts = En yeni Discord hesapları
 # Context: members
 server-admin-members-newest-members = En yeni üyeler
 # Context: members
-server-admin-members-next-page = Sonraki sayfa
 # Context: members
 server-admin-members-no-members-match-this-search = Bu aramayla eşleşen üye yok.
 # Context: members
-server-admin-members-of = ile ilgili
 # Context: members
 server-admin-members-oldest-discord-accounts = En eski Discord hesapları
 # Context: members
@@ -3299,23 +3288,17 @@ server-roles-display-sample-message = Örnek mesaj
 # Context: display
 server-roles-display-second-gradient-color = İkinci degrade rengi
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Bu role sahip üyeler bu şekilde görünür.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = 256 KiB'nin altında bir görsel yükleyin veya bir Unicode emoji seçin. En az 64×64 piksel öneriyoruz.
 # Context: editor
-server-roles-editor-back-to-roles = ← Roller'e geri dön
 # Context: editor
-server-roles-editor-choose-role = Rol seç
 # Context: editor
-server-roles-editor-delete-role = Rolü Sil
 # Context: editor
 server-roles-editor-display = Görüntülemek
 # Context: editor
-server-roles-editor-edit-role = ROLÜ DÜZENLE
 # Context: editor
 server-roles-editor-permissions = İzinler
 # Context: editor
-server-roles-editor-role-actions = Rol eylemleri
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Bu rol, en yüksek rolünüzün üzerindedir ve salt okunurdur.
 # Context: editor
@@ -3329,11 +3312,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
 server-roles-list-delete-role = Rolü Sil
 server-roles-list-copy-role-id = Rol Kimliğini Kopyala
 # Context: list
-server-roles-list-edit-role = Rolü düzenle
 # Context: list
 server-roles-list-edit-role-2 = Rolü Düzenle
 # Context: list
-server-roles-list-members = ÜYELER
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Üyeler bu listede sahip oldukları en yüksek rolün rengini kullanır. Yeniden sıralamak için rolleri sürükleyin.
 # Context: list
@@ -3345,7 +3326,6 @@ server-roles-list-role-actions = Rol eylemleri
 # Context: list
 server-roles-list-roles = Roller
 # Context: list
-server-roles-list-roles-2 = ROLLER
 # Context: list
 server-roles-list-search-roles = Rolleri Ara
 # Context: list
@@ -3367,11 +3347,8 @@ server-roles-members-remove = Kaldırmak
 # Context: members
 server-roles-members-search-members = Üye ara
 # Context: members
-server-roles-members-showing = Gösterilen
 # Context: navigation
-server-roles-navigation-back = ← GERİ
 # Context: navigation
-server-roles-navigation-create-role = Rol Oluştur
 # Context: permissions
 server-roles-permissions-search-permissions = Arama izinleri
 # Context: save_bar
@@ -4913,7 +4890,6 @@ server-audit-log-header-subtitle = Bu sunucudaki moderasyon işlemlerinin ve aya
 
 server-audit-log-empty-detail = Başka bir kullanıcı ya da işlem deneyin veya yeni olaylar için yeniden yükleyin.
 
-server-members-header-subtitle = Bu sunucudaki kişileri görüntüleyin, arayın ve yönetin.
 
 server-members-show-in-channel-list = Üyeleri kanal listesinde göster
 
@@ -5644,10 +5620,6 @@ server-admin-rename-emoji-title = Emojiyi yeniden adlandır
 server-admin-rename-emoji-subtitle = Adlar harf, rakam ve alt çizgi içerir.
 server-admin-delete-emoji-title = Emoji silinsin mi?
 server-admin-delete-emoji-subtitle = :{ $name }: kaldırma işlemi geri alınamaz.
-server-admin-change-nickname-title = Takma adı değiştir
-server-admin-change-nickname-subtitle = Yalnızca bu üyenin bu sunucuda nasıl göründüğünü etkiler.
-server-admin-kick-title = { $name } atılsın mı?
-server-admin-kick-subtitle = Yeni bir davetle tekrar katılabilir.
 server-admin-prune-title = Üyeleri temizle
 server-admin-prune-subtitle = Ek rolü olmayan etkin olmayan üyeleri kaldırır.
 window-maximize = Büyüt
@@ -6885,3 +6857,97 @@ onboarding-list-and = { $first } ve { $last }
 onboarding-last-step = Son bir adım
 onboarding-read-rules = Sunucu Kurallarını Oku ve Kabul Et
 onboarding-agree-note = “{ $button }” düğmesine tıklayarak sunucu kurallarını okuyup kabul etmiş olursun.
+server-members-applying = Üyeler değiştiriliyor: { $done } / { $total }
+server-members-ban = Üyeleri yasakla
+server-members-ban-detail = Yasak kaldırılana kadar tekrar katılamazlar.
+server-members-ban-title =
+    { $count ->
+        [one] { $count } üye yasaklansın mı?
+       *[other] { $count } üye yasaklansın mı?
+    }
+server-members-clear-selection = Seçimi temizle
+server-members-copy-ids = Kullanıcı ID'lerini kopyala
+server-members-edit-roles = Rolleri düzenle
+server-members-filter-by = Filtrele: { $column }
+server-members-kick = Üyeleri at
+server-members-kick-title =
+    { $count ->
+        [one] { $count } üye atılsın mı?
+       *[other] { $count } üye atılsın mı?
+    }
+server-members-of-total =
+    { $count ->
+        [one] / { $count } üye
+       *[other] / { $count } üye
+    }
+server-members-select = { $name } adlı üyeyi seç
+server-members-select-page = Bu sayfadaki herkesi seç
+server-members-selected =
+    { $count ->
+        [one] { $count } üye seçildi
+       *[other] { $count } üye seçildi
+    }
+server-members-signal-unusual-account = Olağandışı hesap etkinliği
+server-members-stop = Durdur
+server-members-within-day = Son 24 saat
+server-members-within-hour = Son bir saat
+server-members-within-three-months = Son 3 ay
+server-members-within-two-weeks = Son 14 gün
+server-members-within-week = Son 7 gün
+server-roles-display-level-2 = SVY 2
+server-roles-display-magical = Rollere sihir kat
+server-roles-display-magical-detail = Takviyelerle yeni rol stillerinin kilidini aç.
+server-roles-display-unlock-boosting = Takviyelerle kilidini aç
+server-roles-list-manage-members = Üyeleri yönet
+server-roles-list-no-match = Rol bulunamadı
+server-roles-list-no-match-detail = Başka bir ad dene.
+server-roles-list-view-role = Rolü görüntüle
+server-roles-members-none = Bu role sahip kimse yok
+server-roles-members-none-detail = Bu rolün izinlerini vermek için üye ekle.
+role-permissions-activities = Etkinlikleri kullan
+role-permissions-activities-detail = Üyelerin bu sunucuda etkinlik başlatmasına izin verir.
+role-permissions-app-commands = Uygulama komutlarını kullan
+role-permissions-app-commands-detail = Üyelerin eğik çizgi komutlarını ve menülerdeki uygulama eylemlerini kullanmasına izin verir.
+role-permissions-apps = Uygulama izinleri
+role-permissions-audit-log = Denetim kaydını görüntüle
+role-permissions-audit-log-detail = Üyelerin bu sunucuda kimin neyi değiştirdiğini görmesine izin verir.
+role-permissions-ban = Üyeleri yasakla
+role-permissions-ban-detail = Üyelerin başkalarını yasaklamasına ve mesaj geçmişlerini silmesine izin verir.
+role-permissions-change-nickname-detail = Üyelerin bu sunucudaki kendi adlarını değiştirmesine izin verir.
+role-permissions-create-events = Etkinlik planla
+role-permissions-create-events-detail = Üyelerin etkinlik planlamasına, kendi planladıklarını düzenlemesine veya iptal etmesine izin verir.
+role-permissions-create-expressions-detail = Üyelerin emoji, çıkartma ve ses eklemesine, kendi eklediklerini düzenlemesine veya kaldırmasına izin verir.
+role-permissions-events = Planlı etkinlik izinleri
+role-permissions-external-apps = Harici uygulamaları kullan
+role-permissions-external-apps-detail = Üyelerin hesaplarına eklediği uygulamalar burada herkese görünür yanıt verebilir. Kapalıyken yanıtları yalnızca kendileri görür.
+role-permissions-external-sounds = Harici sesleri kullan
+role-permissions-external-sounds-detail = Üyelerin diğer sunuculardaki sesleri çalmasına izin verir.
+role-permissions-insights = Sunucu istatistiklerini görüntüle
+role-permissions-insights-detail = Üyelerin büyüme ve katılım istatistiklerini görmesine izin verir.
+role-permissions-kick-detail = Üyelerin başkalarını sunucudan atmasına izin verir. Yeni bir davetle geri dönebilirler.
+role-permissions-manage-channels-detail = Üyelerin kanal oluşturmasına, düzenlemesine ve silmesine izin verir.
+role-permissions-manage-events = Planlı etkinlikleri yönet
+role-permissions-manage-events-detail = Üyelerin herkesin planlı etkinliklerini düzenlemesine ve iptal etmesine izin verir.
+role-permissions-manage-expressions-detail = Üyelerin herkesin emoji, çıkartma ve seslerini düzenlemesine ve kaldırmasına izin verir.
+role-permissions-manage-nicknames-detail = Üyelerin başkalarının takma adlarını değiştirmesine izin verir.
+role-permissions-manage-roles-detail = Üyelerin en yüksek rollerinin altındaki rolleri oluşturmasına, düzenlemesine ve silmesine, ayrıca kanal izinlerini değiştirmesine izin verir.
+role-permissions-manage-server-detail = Üyelerin sunucunun adını ve ayarlarını değiştirmesine, tüm davetleri görmesine ve uygulama eklemesine izin verir.
+role-permissions-no-match = İzin bulunamadı
+role-permissions-no-match-detail = Başka bir kelime dene.
+role-permissions-polls = Anket oluştur
+role-permissions-polls-detail = Üyelerin anket oluşturmasına izin verir.
+role-permissions-priority-speaker = Öncelikli konuşmacı
+role-permissions-priority-speaker-detail = Üyeler daha rahat duyulur: onlar konuşurken diğerlerinin sesi kısılır.
+role-permissions-request-to-speak = Konuşma isteği gönder
+role-permissions-request-to-speak-detail = Üyelerin sahne kanallarında söz istemesine izin verir.
+role-permissions-slowmode = Yavaş modu atla
+role-permissions-slowmode-detail = Üyelerin yavaş modu beklemeden mesaj göndermesine izin verir.
+role-permissions-soundboard = Ses panelini kullan
+role-permissions-soundboard-detail = Üyelerin bu sunucunun ses panelindeki sesleri çalmasına izin verir.
+role-permissions-stage = Sahne kanalı izinleri
+role-permissions-timeout-detail = Üyelerin başkalarının yazmasını, tepki vermesini ve konuşmasını bir süreliğine engellemesine izin verir.
+role-permissions-view-channels-detail = Üyelerin özel olanlar dışındaki kanalları görmesine izin verir.
+role-permissions-voice-messages = Sesli mesaj gönder
+role-permissions-voice-messages-detail = Üyelerin sesli mesaj göndermesine izin verir.
+role-permissions-voice-status = Ses kanalı durumunu ayarla
+role-permissions-voice-status-detail = Üyelerin bir ses kanalının durumunu oluşturmasına ve değiştirmesine izin verir.

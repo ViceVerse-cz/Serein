@@ -2774,7 +2774,6 @@ server-admin-dialog-emoji-name = Emoji name
 # Context: dialog
 server-admin-dialog-inactive-for = Inactive for
 # Context: dialog
-server-admin-dialog-kick-member = Kick Member
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Leave blank to use their username.
 # Context: dialog
@@ -2852,19 +2851,15 @@ server-admin-join-method-unknown = Unknown
 # Context: join_method
 server-admin-join-method-vanity-url = Vanity URL
 # Context: member_card
-server-admin-member-card-invite = Invite
 # Context: member_card
 server-admin-member-card-join-method = Join method
 # Context: member_card
 server-admin-member-card-joined-discord = Joined Discord
 # Context: member_card
-server-admin-member-card-member-actions = Member actions
 # Context: member_card
-server-admin-member-card-member-details = Member details
 # Context: member_card
 server-admin-member-card-member-since = Member since
 # Context: member_menu
-server-admin-member-menu-block = Block
 # Context: member_menu
 server-admin-member-menu-change-nickname = Change Nickname
 # Context: member_menu
@@ -2876,13 +2871,9 @@ server-admin-member-menu-message = Message
 # Context: member_menu
 server-admin-member-menu-profile = Profile
 # Context: member_menu
-server-admin-member-menu-roles = Roles
 # Context: member_menu
-server-admin-member-menu-unblock = Unblock
 # Context: members
-server-admin-members-first-page = First page
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Joined in the last 7 days
 # Context: members
 server-admin-members-member-actions = Member actions
 # Context: members
@@ -2890,11 +2881,9 @@ server-admin-members-newest-discord-accounts = Newest Discord accounts
 # Context: members
 server-admin-members-newest-members = Newest members
 # Context: members
-server-admin-members-next-page = Next page
 # Context: members
 server-admin-members-no-members-match-this-search = No members match this search.
 # Context: members
-server-admin-members-of = of
 # Context: members
 server-admin-members-oldest-discord-accounts = Oldest Discord accounts
 # Context: members
@@ -3359,23 +3348,17 @@ server-roles-display-sample-message = Sample message
 # Context: display
 server-roles-display-second-gradient-color = Second gradient color
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = This is how members with this role appear.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Upload an image under 256 KiB or choose a Unicode emoji. We recommend at least 64×64 pixels.
 # Context: editor
-server-roles-editor-back-to-roles = ← Back to Roles
 # Context: editor
-server-roles-editor-choose-role = Choose role
 # Context: editor
-server-roles-editor-delete-role = Delete Role
 # Context: editor
 server-roles-editor-display = Display
 # Context: editor
-server-roles-editor-edit-role = EDIT ROLE
 # Context: editor
 server-roles-editor-permissions = Permissions
 # Context: editor
-server-roles-editor-role-actions = Role actions
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = This role is above your highest role and is read-only.
 # Context: editor
@@ -3389,11 +3372,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = D
 server-roles-list-delete-role = Delete Role
 server-roles-list-copy-role-id = Copy Role ID
 # Context: list
-server-roles-list-edit-role = Edit role
 # Context: list
 server-roles-list-edit-role-2 = Edit Role
 # Context: list
-server-roles-list-members = MEMBERS
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Members use the color of the highest role they have on this list. Drag roles to reorder them.
 # Context: list
@@ -3405,7 +3386,6 @@ server-roles-list-role-actions = Role actions
 # Context: list
 server-roles-list-roles = Roles
 # Context: list
-server-roles-list-roles-2 = ROLES
 # Context: list
 server-roles-list-search-roles = Search Roles
 # Context: list
@@ -3427,11 +3407,8 @@ server-roles-members-remove = Remove
 # Context: members
 server-roles-members-search-members = Search members
 # Context: members
-server-roles-members-showing = Showing
 # Context: navigation
-server-roles-navigation-back = ←  BACK
 # Context: navigation
-server-roles-navigation-create-role = Create Role
 # Context: permissions
 server-roles-permissions-search-permissions = Search permissions
 # Context: save_bar
@@ -4990,7 +4967,6 @@ server-audit-log-header-subtitle = A record of moderation and settings changes i
 
 server-audit-log-empty-detail = Try a different user or action, or reload to check for new events.
 
-server-members-header-subtitle = View, search and manage the people in this server.
 
 server-members-show-in-channel-list = Show members in channel list
 
@@ -5652,10 +5628,6 @@ server-admin-rename-emoji-title = Rename emoji
 server-admin-rename-emoji-subtitle = Names use letters, numbers and underscores.
 server-admin-delete-emoji-title = Delete emoji?
 server-admin-delete-emoji-subtitle = Removing :{ $name }: cannot be undone.
-server-admin-change-nickname-title = Change nickname
-server-admin-change-nickname-subtitle = Only affects how this member appears in this server.
-server-admin-kick-title = Kick { $name }?
-server-admin-kick-subtitle = They can rejoin using a new invite.
 server-admin-prune-title = Prune members
 server-admin-prune-subtitle = Removes inactive members who hold no additional roles.
 window-maximize = Maximize
@@ -7053,3 +7025,97 @@ onboarding-list-and = { $first } and { $last }
 onboarding-last-step = One last step
 onboarding-read-rules = Read & Agree to Server Rules
 onboarding-agree-note = By clicking “{ $button }”, you have read and agreed to the server rules.
+server-members-applying = Changing members: { $done } of { $total }
+server-members-ban = Ban Members
+server-members-ban-detail = They can't rejoin until you lift their ban.
+server-members-ban-title =
+    { $count ->
+        [one] Ban { $count } member?
+       *[other] Ban { $count } members?
+    }
+server-members-clear-selection = Clear Selection
+server-members-copy-ids = Copy User IDs
+server-members-edit-roles = Edit Roles
+server-members-filter-by = Filter by { $column }
+server-members-kick = Kick Members
+server-members-kick-title =
+    { $count ->
+        [one] Kick { $count } member?
+       *[other] Kick { $count } members?
+    }
+server-members-of-total =
+    { $count ->
+        [one] of { $count } member
+       *[other] of { $count } members
+    }
+server-members-select = Select { $name }
+server-members-select-page = Select everyone on this page
+server-members-selected =
+    { $count ->
+        [one] { $count } member selected
+       *[other] { $count } members selected
+    }
+server-members-signal-unusual-account = Unusual account activity
+server-members-stop = Stop
+server-members-within-day = Last 24 hours
+server-members-within-hour = Last hour
+server-members-within-three-months = Last 3 months
+server-members-within-two-weeks = Last 14 days
+server-members-within-week = Last 7 days
+server-roles-display-level-2 = LVL 2
+server-roles-display-magical = Make certain roles magical
+server-roles-display-magical-detail = Unlock new role styles with Boosting.
+server-roles-display-unlock-boosting = Unlock with Boosting
+server-roles-list-manage-members = Manage Members
+server-roles-list-no-match = No roles found
+server-roles-list-no-match-detail = Try a different name.
+server-roles-list-view-role = View Role
+server-roles-members-none = No members have this role yet
+server-roles-members-none-detail = Add members to give them this role's permissions.
+role-permissions-activities = Use Activities
+role-permissions-activities-detail = Allows members to start activities in this server.
+role-permissions-app-commands = Use App Commands
+role-permissions-app-commands-detail = Allows members to use slash commands and app actions in menus.
+role-permissions-apps = Apps Permissions
+role-permissions-audit-log = View Audit Log
+role-permissions-audit-log-detail = Allows members to see who changed what in this server.
+role-permissions-ban = Ban Members
+role-permissions-ban-detail = Allows members to ban others from this server and delete their message history.
+role-permissions-change-nickname-detail = Allows members to change their own name in this server.
+role-permissions-create-events = Create Events
+role-permissions-create-events-detail = Allows members to create events, and edit or cancel their own.
+role-permissions-create-expressions-detail = Allows members to add emoji, stickers and sounds, and edit or remove their own.
+role-permissions-events = Events Permissions
+role-permissions-external-apps = Use External Apps
+role-permissions-external-apps-detail = Lets apps members added to their account post visible replies here. When off, only they see the replies.
+role-permissions-external-sounds = Use External Sounds
+role-permissions-external-sounds-detail = Allows members to play soundboard sounds from other servers.
+role-permissions-insights = View Server Insights
+role-permissions-insights-detail = Allows members to see growth and engagement statistics.
+role-permissions-kick-detail = Allows members to remove others from this server. They can rejoin with a new invite.
+role-permissions-manage-channels-detail = Allows members to create, edit and delete channels.
+role-permissions-manage-events = Manage Events
+role-permissions-manage-events-detail = Allows members to edit and cancel anyone's events.
+role-permissions-manage-expressions-detail = Allows members to edit and remove anyone's emoji, stickers and sounds.
+role-permissions-manage-nicknames-detail = Allows members to change other people's nicknames.
+role-permissions-manage-roles-detail = Allows members to create, edit and delete roles below their highest role, and to change channel permissions.
+role-permissions-manage-server-detail = Allows members to change the server's name and settings, see all invites and add apps.
+role-permissions-no-match = No permissions found
+role-permissions-no-match-detail = Try a different word.
+role-permissions-polls = Create Polls
+role-permissions-polls-detail = Allows members to create polls.
+role-permissions-priority-speaker = Priority Speaker
+role-permissions-priority-speaker-detail = Allows members to be heard more easily: while they talk, others are lowered.
+role-permissions-request-to-speak = Request to Speak
+role-permissions-request-to-speak-detail = Allows members to ask to speak in Stage channels.
+role-permissions-slowmode = Bypass Slowmode
+role-permissions-slowmode-detail = Allows members to send messages without waiting for slowmode.
+role-permissions-soundboard = Use Soundboard
+role-permissions-soundboard-detail = Allows members to play sounds from this server's soundboard.
+role-permissions-stage = Stage Channel Permissions
+role-permissions-timeout-detail = Allows members to stop others from chatting, reacting and talking for a while.
+role-permissions-view-channels-detail = Allows members to see channels, except private ones.
+role-permissions-voice-messages = Send Voice Messages
+role-permissions-voice-messages-detail = Allows members to send voice messages.
+role-permissions-voice-status = Set Voice Channel Status
+role-permissions-voice-status-detail = Allows members to create and change the status of a voice channel.

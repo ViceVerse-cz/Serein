@@ -2725,7 +2725,6 @@ server-admin-dialog-emoji-name = Název emodži
 # Context: dialog
 server-admin-dialog-inactive-for = Neaktivní pro
 # Context: dialog
-server-admin-dialog-kick-member = Vykopnout člena
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Chcete-li použít jejich uživatelské jméno, ponechte prázdné.
 # Context: dialog
@@ -2803,19 +2802,15 @@ server-admin-join-method-unknown = Neznámý
 # Context: join_method
 server-admin-join-method-vanity-url = Vanity URL
 # Context: member_card
-server-admin-member-card-invite = Pozvat
 # Context: member_card
 server-admin-member-card-join-method = Metoda spojení
 # Context: member_card
 server-admin-member-card-joined-discord = Připojil se k Discordu
 # Context: member_card
-server-admin-member-card-member-actions = Akce členů
 # Context: member_card
-server-admin-member-card-member-details = Podrobnosti o členech
 # Context: member_card
 server-admin-member-card-member-since = Členem od
 # Context: member_menu
-server-admin-member-menu-block = Blok
 # Context: member_menu
 server-admin-member-menu-change-nickname = Změňte přezdívku
 # Context: member_menu
@@ -2827,13 +2822,9 @@ server-admin-member-menu-message = Zpráva
 # Context: member_menu
 server-admin-member-menu-profile = Profil
 # Context: member_menu
-server-admin-member-menu-roles = Role
 # Context: member_menu
-server-admin-member-menu-unblock = Odblokovat
 # Context: members
-server-admin-members-first-page = První stránka
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Připojeno během posledních 7 dnů
 # Context: members
 server-admin-members-member-actions = Akce členů
 # Context: members
@@ -2841,11 +2832,9 @@ server-admin-members-newest-discord-accounts = Nejnovější Discord účty
 # Context: members
 server-admin-members-newest-members = Nejnovější členové
 # Context: members
-server-admin-members-next-page = Další stránka
 # Context: members
 server-admin-members-no-members-match-this-search = Tomuto vyhledávání neodpovídají žádní členové.
 # Context: members
-server-admin-members-of = z
 # Context: members
 server-admin-members-oldest-discord-accounts = Nejstarší účty Discord
 # Context: members
@@ -3310,23 +3299,17 @@ server-roles-display-sample-message = Ukázková zpráva
 # Context: display
 server-roles-display-second-gradient-color = Druhá barva přechodu
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Takto se objevují členové s touto rolí.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Nahrajte obrázek do 256 kB nebo zvolte emotikony Unicode. Doporučujeme alespoň 64×64 pixelů.
 # Context: editor
-server-roles-editor-back-to-roles = ← Zpět na Role
 # Context: editor
-server-roles-editor-choose-role = Vyberte roli
 # Context: editor
-server-roles-editor-delete-role = Smazat roli
 # Context: editor
 server-roles-editor-display = Zobrazit
 # Context: editor
-server-roles-editor-edit-role = UPRAVIT ROLE
 # Context: editor
 server-roles-editor-permissions = Oprávnění
 # Context: editor
-server-roles-editor-role-actions = Akce rolí
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Tato role je nad vaší nejvyšší rolí a je pouze pro čtení.
 # Context: editor
@@ -3340,11 +3323,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
 server-roles-list-delete-role = Smazat roli
 server-roles-list-copy-role-id = Kopírovat ID role
 # Context: list
-server-roles-list-edit-role = Upravit roli
 # Context: list
 server-roles-list-edit-role-2 = Upravit roli
 # Context: list
-server-roles-list-members = ČLENOVÉ
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Členové použijí barvu nejvyšší role, kterou mají na tomto seznamu. Přetažením rolí změníte jejich pořadí.
 # Context: list
@@ -3356,7 +3337,6 @@ server-roles-list-role-actions = Akce rolí
 # Context: list
 server-roles-list-roles = Role
 # Context: list
-server-roles-list-roles-2 = ROLE
 # Context: list
 server-roles-list-search-roles = Hledání rolí
 # Context: list
@@ -3378,11 +3358,8 @@ server-roles-members-remove = Odstranit
 # Context: members
 server-roles-members-search-members = Hledat členy
 # Context: members
-server-roles-members-showing = Zobrazení
 # Context: navigation
-server-roles-navigation-back = ← ZPĚT
 # Context: navigation
-server-roles-navigation-create-role = Vytvořit roli
 # Context: permissions
 server-roles-permissions-search-permissions = Oprávnění k vyhledávání
 # Context: save_bar
@@ -4934,7 +4911,6 @@ server-audit-log-header-subtitle = Záznam moderačních zásahů a změn nastav
 
 server-audit-log-empty-detail = Zkuste jiného uživatele nebo akci, nebo obnovte a zkontrolujte nové události.
 
-server-members-header-subtitle = Prohlížejte, vyhledávejte a spravujte lidi na tomto serveru.
 
 server-members-show-in-channel-list = Zobrazit členy v seznamu kanálů
 
@@ -5691,10 +5667,6 @@ server-admin-rename-emoji-title = Přejmenovat emoji
 server-admin-rename-emoji-subtitle = Názvy obsahují písmena, číslice a podtržítka.
 server-admin-delete-emoji-title = Smazat emoji?
 server-admin-delete-emoji-subtitle = Odebrání :{ $name }: nelze vrátit.
-server-admin-change-nickname-title = Změnit přezdívku
-server-admin-change-nickname-subtitle = Ovlivní jen to, jak se tento člen zobrazuje na tomto serveru.
-server-admin-kick-title = Vyhodit { $name }?
-server-admin-kick-subtitle = S novou pozvánkou se může znovu připojit.
 server-admin-prune-title = Pročistit členy
 server-admin-prune-subtitle = Odebere neaktivní členy, kteří nemají žádné další role.
 window-maximize = Maximalizovat
@@ -7013,3 +6985,101 @@ onboarding-list-and = { $first } a { $last }
 onboarding-last-step = Poslední krok
 onboarding-read-rules = Přečti si pravidla serveru a odsouhlas je
 onboarding-agree-note = Kliknutím na „{ $button }“ potvrzuješ, že sis pravidla serveru přečetl(a) a souhlasíš s nimi.
+server-members-applying = Měním členy: { $done } z { $total }
+server-members-ban = Zabanovat členy
+server-members-ban-detail = Nemohou se znovu připojit, dokud ban nezrušíte.
+server-members-ban-title =
+    { $count ->
+        [one] Zabanovat { $count } člena?
+        [few] Zabanovat { $count } členy?
+       *[other] Zabanovat { $count } členů?
+    }
+server-members-clear-selection = Zrušit výběr
+server-members-copy-ids = Kopírovat ID uživatelů
+server-members-edit-roles = Upravit role
+server-members-filter-by = Filtrovat podle: { $column }
+server-members-kick = Vyhodit členy
+server-members-kick-title =
+    { $count ->
+        [one] Vyhodit { $count } člena?
+        [few] Vyhodit { $count } členy?
+       *[other] Vyhodit { $count } členů?
+    }
+server-members-of-total =
+    { $count ->
+        [one] z { $count } člena
+        [few] ze { $count } členů
+       *[other] z { $count } členů
+    }
+server-members-select = Vybrat: { $name }
+server-members-select-page = Vybrat všechny na této stránce
+server-members-selected =
+    { $count ->
+        [one] Vybrán { $count } člen
+        [few] Vybráni { $count } členové
+       *[other] Vybráno { $count } členů
+    }
+server-members-signal-unusual-account = Neobvyklá aktivita účtu
+server-members-stop = Zastavit
+server-members-within-day = Posledních 24 hodin
+server-members-within-hour = Poslední hodina
+server-members-within-three-months = Poslední 3 měsíce
+server-members-within-two-weeks = Posledních 14 dní
+server-members-within-week = Posledních 7 dní
+server-roles-display-level-2 = ÚR. 2
+server-roles-display-magical = Dodejte rolím kouzlo
+server-roles-display-magical-detail = Boosty odemknou nové styly rolí.
+server-roles-display-unlock-boosting = Odemknout pomocí boostů
+server-roles-list-manage-members = Spravovat členy
+server-roles-list-no-match = Žádné role nenalezeny
+server-roles-list-no-match-detail = Zkuste jiný název.
+server-roles-list-view-role = Zobrazit roli
+server-roles-members-none = Tuto roli zatím nikdo nemá
+server-roles-members-none-detail = Přidejte členy a získají oprávnění této role.
+role-permissions-activities = Používat aktivity
+role-permissions-activities-detail = Umožňuje členům spouštět na serveru aktivity.
+role-permissions-app-commands = Používat příkazy aplikací
+role-permissions-app-commands-detail = Umožňuje členům používat příkazy s lomítkem a akce aplikací v nabídkách.
+role-permissions-apps = Oprávnění aplikací
+role-permissions-audit-log = Zobrazit protokol auditu
+role-permissions-audit-log-detail = Umožňuje členům vidět, kdo na serveru co změnil.
+role-permissions-ban = Banovat členy
+role-permissions-ban-detail = Umožňuje členům banovat ostatní a mazat historii jejich zpráv.
+role-permissions-change-nickname-detail = Umožňuje členům změnit si na tomto serveru vlastní jméno.
+role-permissions-create-events = Vytvářet události
+role-permissions-create-events-detail = Umožňuje členům vytvářet události a upravovat nebo rušit ty vlastní.
+role-permissions-create-expressions-detail = Umožňuje členům přidávat emoji, nálepky a zvuky a upravovat nebo odebírat ty vlastní.
+role-permissions-events = Oprávnění událostí
+role-permissions-external-apps = Používat externí aplikace
+role-permissions-external-apps-detail = Aplikace, které si členové přidali k účtu, tu mohou odpovídat veřejně. Když je volba vypnutá, vidí odpovědi jen oni.
+role-permissions-external-sounds = Používat externí zvuky
+role-permissions-external-sounds-detail = Umožňuje členům přehrávat zvuky ze soundboardů jiných serverů.
+role-permissions-insights = Zobrazit statistiky serveru
+role-permissions-insights-detail = Umožňuje členům vidět statistiky růstu a zapojení.
+role-permissions-kick-detail = Umožňuje členům vyhazovat ostatní ze serveru. S novou pozvánkou se mohou vrátit.
+role-permissions-manage-channels-detail = Umožňuje členům vytvářet, upravovat a mazat kanály.
+role-permissions-manage-events = Spravovat události
+role-permissions-manage-events-detail = Umožňuje členům upravovat a rušit události kohokoli.
+role-permissions-manage-expressions-detail = Umožňuje členům upravovat a odebírat emoji, nálepky a zvuky kohokoli.
+role-permissions-manage-nicknames-detail = Umožňuje členům měnit přezdívky ostatních.
+role-permissions-manage-roles-detail = Umožňuje členům vytvářet, upravovat a mazat role pod jejich nejvyšší rolí a měnit oprávnění kanálů.
+role-permissions-manage-server-detail = Umožňuje členům měnit název a nastavení serveru, vidět všechny pozvánky a přidávat aplikace.
+role-permissions-no-match = Žádná oprávnění nenalezena
+role-permissions-no-match-detail = Zkuste jiné slovo.
+role-permissions-polls = Vytvářet ankety
+role-permissions-polls-detail = Umožňuje členům vytvářet ankety.
+role-permissions-priority-speaker = Prioritní mluvčí
+role-permissions-priority-speaker-detail = Členové jsou lépe slyšet: když mluví, ostatní se ztlumí.
+role-permissions-request-to-speak = Požádat o slovo
+role-permissions-request-to-speak-detail = Umožňuje členům žádat o slovo v kanálech Stage.
+role-permissions-slowmode = Obcházet pomalý režim
+role-permissions-slowmode-detail = Umožňuje členům posílat zprávy bez čekání na pomalý režim.
+role-permissions-soundboard = Používat soundboard
+role-permissions-soundboard-detail = Umožňuje členům přehrávat zvuky ze soundboardu tohoto serveru.
+role-permissions-stage = Oprávnění kanálů Stage
+role-permissions-timeout-detail = Umožňuje členům dočasně zabránit ostatním psát, reagovat a mluvit.
+role-permissions-view-channels-detail = Umožňuje členům vidět kanály kromě soukromých.
+role-permissions-voice-messages = Posílat hlasové zprávy
+role-permissions-voice-messages-detail = Umožňuje členům posílat hlasové zprávy.
+role-permissions-voice-status = Nastavovat stav hlasového kanálu
+role-permissions-voice-status-detail = Umožňuje členům vytvořit a měnit stav hlasového kanálu.

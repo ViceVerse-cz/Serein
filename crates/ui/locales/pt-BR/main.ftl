@@ -2713,7 +2713,6 @@ server-admin-dialog-emoji-name = Nome do emoji
 # Context: dialog
 server-admin-dialog-inactive-for = Inativo por
 # Context: dialog
-server-admin-dialog-kick-member = Expulsar membro
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Deixe em branco para usar o nome de usuário.
 # Context: dialog
@@ -2791,19 +2790,15 @@ server-admin-join-method-unknown = Desconhecido
 # Context: join_method
 server-admin-join-method-vanity-url = URL intuitivo
 # Context: member_card
-server-admin-member-card-invite = Convidar
 # Context: member_card
 server-admin-member-card-join-method = Método de adesão
 # Context: member_card
 server-admin-member-card-joined-discord = Entrou no Discord
 # Context: member_card
-server-admin-member-card-member-actions = Ações dos membros
 # Context: member_card
-server-admin-member-card-member-details = Detalhes do membro
 # Context: member_card
 server-admin-member-card-member-since = Membro desde
 # Context: member_menu
-server-admin-member-menu-block = Bloquear
 # Context: member_menu
 server-admin-member-menu-change-nickname = Alterar apelido
 # Context: member_menu
@@ -2815,13 +2810,9 @@ server-admin-member-menu-message = Mensagem
 # Context: member_menu
 server-admin-member-menu-profile = Perfil
 # Context: member_menu
-server-admin-member-menu-roles = Funções
 # Context: member_menu
-server-admin-member-menu-unblock = Desbloquear
 # Context: members
-server-admin-members-first-page = Primeira página
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Entrou nos últimos 7 dias
 # Context: members
 server-admin-members-member-actions = Ações dos membros
 # Context: members
@@ -2829,11 +2820,9 @@ server-admin-members-newest-discord-accounts = Contas mais recentes do Discord
 # Context: members
 server-admin-members-newest-members = Membros mais recentes
 # Context: members
-server-admin-members-next-page = Próxima página
 # Context: members
 server-admin-members-no-members-match-this-search = Nenhum membro corresponde a esta pesquisa.
 # Context: members
-server-admin-members-of = de
 # Context: members
 server-admin-members-oldest-discord-accounts = Contas Discord mais antigas
 # Context: members
@@ -3298,23 +3287,17 @@ server-roles-display-sample-message = Exemplo de mensagem
 # Context: display
 server-roles-display-second-gradient-color = Segunda cor gradiente
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = É assim que aparecem os membros com esta função.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Faça upload de uma imagem com menos de 256 KiB ou escolha um emoji Unicode. Recomendamos pelo menos 64×64 pixels.
 # Context: editor
-server-roles-editor-back-to-roles = ← Voltar para Funções
 # Context: editor
-server-roles-editor-choose-role = Escolha a função
 # Context: editor
-server-roles-editor-delete-role = Excluir função
 # Context: editor
 server-roles-editor-display = Mostrar
 # Context: editor
-server-roles-editor-edit-role = EDITAR PAPEL
 # Context: editor
 server-roles-editor-permissions = Permissões
 # Context: editor
-server-roles-editor-role-actions = Ações de função
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Esta função está acima da sua função mais alta e é somente leitura.
 # Context: editor
@@ -3328,11 +3311,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = P
 server-roles-list-delete-role = Excluir função
 server-roles-list-copy-role-id = Copiar ID do cargo
 # Context: list
-server-roles-list-edit-role = Editar função
 # Context: list
 server-roles-list-edit-role-2 = Editar função
 # Context: list
-server-roles-list-members = MEMBROS
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Os membros usam a cor da função mais elevada que ocupam nesta lista. Arraste as funções para reordená-las.
 # Context: list
@@ -3344,7 +3325,6 @@ server-roles-list-role-actions = Ações de função
 # Context: list
 server-roles-list-roles = Funções
 # Context: list
-server-roles-list-roles-2 = FUNÇÕES
 # Context: list
 server-roles-list-search-roles = Funções de pesquisa
 # Context: list
@@ -3366,11 +3346,8 @@ server-roles-members-remove = Remover
 # Context: members
 server-roles-members-search-members = Pesquisar membros
 # Context: members
-server-roles-members-showing = Mostrando
 # Context: navigation
-server-roles-navigation-back = ← VOLTAR
 # Context: navigation
-server-roles-navigation-create-role = Criar função
 # Context: permissions
 server-roles-permissions-search-permissions = Permissões de pesquisa
 # Context: save_bar
@@ -4925,7 +4902,6 @@ server-audit-log-header-subtitle = Um registro das ações de moderação e muda
 
 server-audit-log-empty-detail = Tente outro usuário ou ação, ou recarregue para ver novos eventos.
 
-server-members-header-subtitle = Veja, pesquise e gerencie as pessoas deste servidor.
 
 server-members-show-in-channel-list = Mostrar membros na lista de canais
 
@@ -5666,10 +5642,6 @@ server-admin-rename-emoji-title = Renomear emoji
 server-admin-rename-emoji-subtitle = Os nomes usam letras, números e sublinhados.
 server-admin-delete-emoji-title = Excluir emoji?
 server-admin-delete-emoji-subtitle = Remover :{ $name }: não pode ser desfeito.
-server-admin-change-nickname-title = Alterar apelido
-server-admin-change-nickname-subtitle = Só afeta como este membro aparece neste servidor.
-server-admin-kick-title = Expulsar { $name }?
-server-admin-kick-subtitle = A pessoa poderá voltar usando um novo convite.
 server-admin-prune-title = Remover membros inativos
 server-admin-prune-subtitle = Remove membros inativos que não têm cargos adicionais.
 window-maximize = Maximizar
@@ -6971,3 +6943,97 @@ onboarding-list-and = { $first } e { $last }
 onboarding-last-step = Uma última etapa
 onboarding-read-rules = Leia e aceite as regras do servidor
 onboarding-agree-note = Ao clicar em “{ $button }”, você confirma que leu e aceitou as regras do servidor.
+server-members-applying = Alterando membros: { $done } de { $total }
+server-members-ban = Banir membros
+server-members-ban-detail = Eles não poderão voltar até que o banimento seja removido.
+server-members-ban-title =
+    { $count ->
+        [one] Banir { $count } membro?
+       *[other] Banir { $count } membros?
+    }
+server-members-clear-selection = Limpar seleção
+server-members-copy-ids = Copiar IDs de usuário
+server-members-edit-roles = Editar cargos
+server-members-filter-by = Filtrar por { $column }
+server-members-kick = Expulsar membros
+server-members-kick-title =
+    { $count ->
+        [one] Expulsar { $count } membro?
+       *[other] Expulsar { $count } membros?
+    }
+server-members-of-total =
+    { $count ->
+        [one] de { $count } membro
+       *[other] de { $count } membros
+    }
+server-members-select = Selecionar { $name }
+server-members-select-page = Selecionar todos nesta página
+server-members-selected =
+    { $count ->
+        [one] { $count } membro selecionado
+       *[other] { $count } membros selecionados
+    }
+server-members-signal-unusual-account = Atividade incomum da conta
+server-members-stop = Parar
+server-members-within-day = Últimas 24 horas
+server-members-within-hour = Última hora
+server-members-within-three-months = Últimos 3 meses
+server-members-within-two-weeks = Últimos 14 dias
+server-members-within-week = Últimos 7 dias
+server-roles-display-level-2 = NVL 2
+server-roles-display-magical = Deixe alguns cargos mágicos
+server-roles-display-magical-detail = Desbloqueie novos estilos de cargo com impulsos.
+server-roles-display-unlock-boosting = Desbloquear com impulsos
+server-roles-list-manage-members = Gerenciar membros
+server-roles-list-no-match = Nenhum cargo encontrado
+server-roles-list-no-match-detail = Tente outro nome.
+server-roles-list-view-role = Ver cargo
+server-roles-members-none = Ninguém tem este cargo ainda
+server-roles-members-none-detail = Adicione membros para dar a eles as permissões deste cargo.
+role-permissions-activities = Usar atividades
+role-permissions-activities-detail = Permite que os membros iniciem atividades neste servidor.
+role-permissions-app-commands = Usar comandos de aplicativos
+role-permissions-app-commands-detail = Permite que os membros usem comandos de barra e ações de aplicativos nos menus.
+role-permissions-apps = Permissões de aplicativos
+role-permissions-audit-log = Ver registro de auditoria
+role-permissions-audit-log-detail = Permite que os membros vejam quem mudou o quê neste servidor.
+role-permissions-ban = Banir membros
+role-permissions-ban-detail = Permite que os membros banam outras pessoas e apaguem o histórico de mensagens delas.
+role-permissions-change-nickname-detail = Permite que os membros mudem o próprio nome neste servidor.
+role-permissions-create-events = Criar eventos
+role-permissions-create-events-detail = Permite que os membros criem eventos e editem ou cancelem os próprios.
+role-permissions-create-expressions-detail = Permite que os membros adicionem emojis, figurinhas e sons, e editem ou removam os próprios.
+role-permissions-events = Permissões de eventos
+role-permissions-external-apps = Usar aplicativos externos
+role-permissions-external-apps-detail = Aplicativos que os membros adicionaram à conta podem responder aqui de forma visível. Se estiver desativado, só eles veem as respostas.
+role-permissions-external-sounds = Usar sons externos
+role-permissions-external-sounds-detail = Permite que os membros toquem sons de outros servidores.
+role-permissions-insights = Ver estatísticas do servidor
+role-permissions-insights-detail = Permite que os membros vejam estatísticas de crescimento e participação.
+role-permissions-kick-detail = Permite que os membros expulsem outras pessoas deste servidor. Elas podem voltar com um novo convite.
+role-permissions-manage-channels-detail = Permite que os membros criem, editem e excluam canais.
+role-permissions-manage-events = Gerenciar eventos
+role-permissions-manage-events-detail = Permite que os membros editem e cancelem eventos de qualquer pessoa.
+role-permissions-manage-expressions-detail = Permite que os membros editem e removam emojis, figurinhas e sons de qualquer pessoa.
+role-permissions-manage-nicknames-detail = Permite que os membros mudem os apelidos de outras pessoas.
+role-permissions-manage-roles-detail = Permite que os membros criem, editem e excluam cargos abaixo do seu cargo mais alto e mudem permissões de canais.
+role-permissions-manage-server-detail = Permite que os membros mudem o nome e as configurações do servidor, vejam todos os convites e adicionem aplicativos.
+role-permissions-no-match = Nenhuma permissão encontrada
+role-permissions-no-match-detail = Tente outra palavra.
+role-permissions-polls = Criar enquetes
+role-permissions-polls-detail = Permite que os membros criem enquetes.
+role-permissions-priority-speaker = Voz prioritária
+role-permissions-priority-speaker-detail = Os membros são ouvidos com mais facilidade: enquanto falam, o volume dos outros diminui.
+role-permissions-request-to-speak = Pedir para falar
+role-permissions-request-to-speak-detail = Permite que os membros peçam para falar em canais Palco.
+role-permissions-slowmode = Ignorar o modo lento
+role-permissions-slowmode-detail = Permite que os membros enviem mensagens sem esperar o modo lento.
+role-permissions-soundboard = Usar efeitos sonoros
+role-permissions-soundboard-detail = Permite que os membros toquem os efeitos sonoros deste servidor.
+role-permissions-stage = Permissões de canais Palco
+role-permissions-timeout-detail = Permite que os membros impeçam outras pessoas de escrever, reagir e falar por um tempo.
+role-permissions-view-channels-detail = Permite que os membros vejam os canais, exceto os privados.
+role-permissions-voice-messages = Enviar mensagens de voz
+role-permissions-voice-messages-detail = Permite que os membros enviem mensagens de voz.
+role-permissions-voice-status = Definir o status do canal de voz
+role-permissions-voice-status-detail = Permite que os membros criem e mudem o status de um canal de voz.

@@ -2606,7 +2606,6 @@ server-admin-dialog-emoji-name = 絵文字名
 # Context: dialog
 server-admin-dialog-inactive-for = 非アクティブ期間
 # Context: dialog
-server-admin-dialog-kick-member = メンバーをキック
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = ユーザー名を使用する場合は空白のままにします。
 # Context: dialog
@@ -2684,19 +2683,15 @@ server-admin-join-method-unknown = 未知
 # Context: join_method
 server-admin-join-method-vanity-url = バニティ URL
 # Context: member_card
-server-admin-member-card-invite = 招待する
 # Context: member_card
 server-admin-member-card-join-method = 結合方法
 # Context: member_card
 server-admin-member-card-joined-discord = Discordに参加しました
 # Context: member_card
-server-admin-member-card-member-actions = メンバーのアクション
 # Context: member_card
-server-admin-member-card-member-details = 会員詳細
 # Context: member_card
 server-admin-member-card-member-since = 以来のメンバー
 # Context: member_menu
-server-admin-member-menu-block = ブロック
 # Context: member_menu
 server-admin-member-menu-change-nickname = ニックネームの変更
 # Context: member_menu
@@ -2708,13 +2703,9 @@ server-admin-member-menu-message = メッセージ
 # Context: member_menu
 server-admin-member-menu-profile = プロフィール
 # Context: member_menu
-server-admin-member-menu-roles = 役割
 # Context: member_menu
-server-admin-member-menu-unblock = ブロックを解除する
 # Context: members
-server-admin-members-first-page = 最初のページ
 # Context: members
-server-admin-members-joined-in-the-last-7-days = 過去 7 日間に参加しました
 # Context: members
 server-admin-members-member-actions = メンバーのアクション
 # Context: members
@@ -2722,11 +2713,9 @@ server-admin-members-newest-discord-accounts = 最新の Discord アカウント
 # Context: members
 server-admin-members-newest-members = 最新のメンバー
 # Context: members
-server-admin-members-next-page = 次のページ
 # Context: members
 server-admin-members-no-members-match-this-search = この検索に一致するメンバーはありません。
 # Context: members
-server-admin-members-of = の
 # Context: members
 server-admin-members-oldest-discord-accounts = 最も古い Discord アカウント
 # Context: members
@@ -3191,23 +3180,17 @@ server-roles-display-sample-message = サンプルメッセージ
 # Context: display
 server-roles-display-second-gradient-color = 2番目のグラデーションカラー
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = この役割を持つメンバーが登場します。
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = 256 KiB 未満の画像をアップロードするか、Unicode 絵文字を選択してください。少なくとも 64×64 ピクセルをお勧めします。
 # Context: editor
-server-roles-editor-back-to-roles = ← 役割に戻る
 # Context: editor
-server-roles-editor-choose-role = 役割の選択
 # Context: editor
-server-roles-editor-delete-role = 役割の削除
 # Context: editor
 server-roles-editor-display = 画面
 # Context: editor
-server-roles-editor-edit-role = 役割の編集
 # Context: editor
 server-roles-editor-permissions = 権限
 # Context: editor
-server-roles-editor-role-actions = ロールアクション
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = このロールは最上位のロールの上にあり、読み取り専用です。
 # Context: editor
@@ -3221,11 +3204,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
 server-roles-list-delete-role = 役割の削除
 server-roles-list-copy-role-id = ロールIDをコピー
 # Context: list
-server-roles-list-edit-role = 役割の編集
 # Context: list
 server-roles-list-edit-role-2 = 役割の編集
 # Context: list
-server-roles-list-members = メンバー
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = メンバーは、このリストで最も高い役割の色を使用します。役割をドラッグして順序を変更します。
 # Context: list
@@ -3237,7 +3218,6 @@ server-roles-list-role-actions = ロールアクション
 # Context: list
 server-roles-list-roles = 役割
 # Context: list
-server-roles-list-roles-2 = 役割
 # Context: list
 server-roles-list-search-roles = 役割の検索
 # Context: list
@@ -3259,11 +3239,8 @@ server-roles-members-remove = 取り除く
 # Context: members
 server-roles-members-search-members = メンバーを検索する
 # Context: members
-server-roles-members-showing = 表示中
 # Context: navigation
-server-roles-navigation-back = ← 戻る
 # Context: navigation
-server-roles-navigation-create-role = ロールの作成
 # Context: permissions
 server-roles-permissions-search-permissions = 検索権限
 # Context: save_bar
@@ -4720,7 +4697,6 @@ server-audit-log-header-subtitle = このサーバーのモデレーションと
 
 server-audit-log-empty-detail = 別のユーザーや操作を選ぶか、再読み込みして新しいイベントを確認してください。
 
-server-members-header-subtitle = このサーバーのメンバーを表示、検索、管理します。
 
 server-members-show-in-channel-list = チャンネルリストにメンバーを表示
 
@@ -5213,10 +5189,6 @@ server-admin-rename-emoji-title = 絵文字の名前を変更
 server-admin-rename-emoji-subtitle = 名前には英字、数字、アンダースコアを使用できます。
 server-admin-delete-emoji-title = 絵文字を削除しますか？
 server-admin-delete-emoji-subtitle = :{ $name }: の削除は元に戻せません。
-server-admin-change-nickname-title = ニックネームを変更
-server-admin-change-nickname-subtitle = このサーバーでのこのメンバーの表示にのみ影響します。
-server-admin-kick-title = { $name } をキックしますか？
-server-admin-kick-subtitle = 新しい招待を使えば再参加できます。
 server-admin-prune-title = メンバーを整理
 server-admin-prune-subtitle = 追加の役割を持たない非アクティブなメンバーを削除します。
 window-maximize = 最大化
@@ -6883,3 +6855,81 @@ onboarding-list-and = { $first }と{ $last }
 onboarding-last-step = 最後のステップ
 onboarding-read-rules = サーバーのルールを読んで同意する
 onboarding-agree-note = 「{ $button }」をクリックすると、サーバーのルールを読んで同意したことになります。
+server-members-applying = メンバーを変更中: { $total } 人中 { $done } 人
+server-members-ban = メンバーをBAN
+server-members-ban-detail = BANが解除されるまで再び参加できません。
+server-members-ban-title = { $count } 人のメンバーをBANしますか？
+server-members-clear-selection = 選択を解除
+server-members-copy-ids = ユーザーIDをコピー
+server-members-edit-roles = 役割を編集
+server-members-filter-by = { $column }で絞り込む
+server-members-kick = メンバーをキック
+server-members-kick-title = { $count } 人のメンバーをキックしますか？
+server-members-of-total = / 全 { $count } 人
+server-members-select = { $name } を選択
+server-members-select-page = このページの全員を選択
+server-members-selected = { $count } 人のメンバーを選択中
+server-members-signal-unusual-account = アカウントの異常なアクティビティ
+server-members-stop = 停止
+server-members-within-day = 過去24時間
+server-members-within-hour = 過去1時間
+server-members-within-three-months = 過去3か月
+server-members-within-two-weeks = 過去14日間
+server-members-within-week = 過去7日間
+server-roles-display-level-2 = LVL 2
+server-roles-display-magical = 役割に魔法をかけよう
+server-roles-display-magical-detail = ブーストで新しい役割スタイルを使えるようになります。
+server-roles-display-unlock-boosting = ブーストでロック解除
+server-roles-list-manage-members = メンバーを管理
+server-roles-list-no-match = 役割が見つかりません
+server-roles-list-no-match-detail = 別の名前で試してください。
+server-roles-list-view-role = 役割を表示
+server-roles-members-none = この役割のメンバーはまだいません
+server-roles-members-none-detail = メンバーを追加すると、この役割の権限が与えられます。
+role-permissions-activities = アクティビティを使用
+role-permissions-activities-detail = メンバーがこのサーバーでアクティビティを開始できるようにします。
+role-permissions-app-commands = アプリコマンドを使用
+role-permissions-app-commands-detail = メンバーがスラッシュコマンドとメニュー内のアプリ操作を使えるようにします。
+role-permissions-apps = アプリの権限
+role-permissions-audit-log = 監査ログを表示
+role-permissions-audit-log-detail = メンバーがこのサーバーで誰が何を変更したかを確認できるようにします。
+role-permissions-ban = メンバーをBAN
+role-permissions-ban-detail = メンバーが他の人をBANし、そのメッセージ履歴を削除できるようにします。
+role-permissions-change-nickname-detail = メンバーがこのサーバーでの自分の名前を変更できるようにします。
+role-permissions-create-events = イベントを作成
+role-permissions-create-events-detail = メンバーがイベントを作成し、自分のイベントを編集または中止できるようにします。
+role-permissions-create-expressions-detail = メンバーが絵文字、スタンプ、サウンドを追加し、自分のものを編集または削除できるようにします。
+role-permissions-events = イベントの権限
+role-permissions-external-apps = 外部アプリを使用
+role-permissions-external-apps-detail = メンバーが自分のアカウントに追加したアプリが、ここで全員に見える返信をできるようにします。オフの場合、返信は本人にだけ見えます。
+role-permissions-external-sounds = 外部サウンドを使用
+role-permissions-external-sounds-detail = メンバーが他のサーバーのサウンドを再生できるようにします。
+role-permissions-insights = サーバーの統計を表示
+role-permissions-insights-detail = メンバーが成長と参加状況の統計を確認できるようにします。
+role-permissions-kick-detail = メンバーが他の人をサーバーから追放できるようにします。新しい招待があれば再び参加できます。
+role-permissions-manage-channels-detail = メンバーがチャンネルを作成、編集、削除できるようにします。
+role-permissions-manage-events = イベントを管理
+role-permissions-manage-events-detail = メンバーが誰のイベントでも編集、中止できるようにします。
+role-permissions-manage-expressions-detail = メンバーが誰の絵文字、スタンプ、サウンドでも編集、削除できるようにします。
+role-permissions-manage-nicknames-detail = メンバーが他の人のニックネームを変更できるようにします。
+role-permissions-manage-roles-detail = メンバーが自分の最上位の役割より下の役割を作成、編集、削除し、チャンネル権限を変更できるようにします。
+role-permissions-manage-server-detail = メンバーがサーバーの名前と設定を変更し、すべての招待を確認し、アプリを追加できるようにします。
+role-permissions-no-match = 権限が見つかりません
+role-permissions-no-match-detail = 別の言葉で試してください。
+role-permissions-polls = 投票を作成
+role-permissions-polls-detail = メンバーが投票を作成できるようにします。
+role-permissions-priority-speaker = 優先スピーカー
+role-permissions-priority-speaker-detail = メンバーの声が聞こえやすくなります。話している間、他の人の音量が下がります。
+role-permissions-request-to-speak = 発言をリクエスト
+role-permissions-request-to-speak-detail = メンバーがステージチャンネルで発言をリクエストできるようにします。
+role-permissions-slowmode = 低速モードを回避
+role-permissions-slowmode-detail = メンバーが低速モードを待たずにメッセージを送信できるようにします。
+role-permissions-soundboard = サウンドボードを使用
+role-permissions-soundboard-detail = メンバーがこのサーバーのサウンドボードのサウンドを再生できるようにします。
+role-permissions-stage = ステージチャンネルの権限
+role-permissions-timeout-detail = メンバーが他の人の書き込み、リアクション、発言を一時的に止められるようにします。
+role-permissions-view-channels-detail = メンバーが非公開を除くチャンネルを見られるようにします。
+role-permissions-voice-messages = ボイスメッセージを送信
+role-permissions-voice-messages-detail = メンバーがボイスメッセージを送信できるようにします。
+role-permissions-voice-status = ボイスチャンネルのステータスを設定
+role-permissions-voice-status-detail = メンバーがボイスチャンネルのステータスを作成、変更できるようにします。

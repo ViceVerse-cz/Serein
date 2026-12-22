@@ -53,6 +53,7 @@ fn features<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Features>, D::Erro
 					"GUILD_ONBOARDING_HAS_PROMPTS" => features.prompts = true,
 					"VERIFIED" => features.verified = true,
 					"PARTNERED" => features.partnered = true,
+					model::server_admin::MEMBER_CHANNEL_FEATURE => features.members = true,
 					_ => {}
 				}
 			}

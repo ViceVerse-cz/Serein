@@ -2670,7 +2670,6 @@ server-admin-dialog-emoji-name = 이모지 이름
 # Context: dialog
 server-admin-dialog-inactive-for = 비활성 기간
 # Context: dialog
-server-admin-dialog-kick-member = 멤버 추방
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = 비워 두면 상대방의 사용자명을 사용합니다.
 # Context: dialog
@@ -2748,19 +2747,15 @@ server-admin-join-method-unknown = 알 수 없음
 # Context: join_method
 server-admin-join-method-vanity-url = 사용자 지정 URL
 # Context: member_card
-server-admin-member-card-invite = 초대
 # Context: member_card
 server-admin-member-card-join-method = 가입 방법
 # Context: member_card
 server-admin-member-card-joined-discord = Discord 가입일
 # Context: member_card
-server-admin-member-card-member-actions = 멤버 작업
 # Context: member_card
-server-admin-member-card-member-details = 멤버 상세 정보
 # Context: member_card
 server-admin-member-card-member-since = 가입 날짜
 # Context: member_menu
-server-admin-member-menu-block = 차단
 # Context: member_menu
 server-admin-member-menu-change-nickname = 별명 변경
 # Context: member_menu
@@ -2772,13 +2767,9 @@ server-admin-member-menu-message = 메시지
 # Context: member_menu
 server-admin-member-menu-profile = 프로필
 # Context: member_menu
-server-admin-member-menu-roles = 역할
 # Context: member_menu
-server-admin-member-menu-unblock = 차단 해제
 # Context: members
-server-admin-members-first-page = 첫 페이지
 # Context: members
-server-admin-members-joined-in-the-last-7-days = 최근 7일 내 가입
 # Context: members
 server-admin-members-member-actions = 멤버 작업
 # Context: members
@@ -2786,11 +2777,9 @@ server-admin-members-newest-discord-accounts = 최신 Discord 계정순
 # Context: members
 server-admin-members-newest-members = 최근 가입순
 # Context: members
-server-admin-members-next-page = 다음 페이지
 # Context: members
 server-admin-members-no-members-match-this-search = 검색과 일치하는 멤버가 없습니다.
 # Context: members
-server-admin-members-of = /
 # Context: members
 server-admin-members-oldest-discord-accounts = 오래된 Discord 계정순
 # Context: members
@@ -3255,23 +3244,17 @@ server-roles-display-sample-message = 예시 메시지
 # Context: display
 server-roles-display-second-gradient-color = 두 번째 그라데이션 색상
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = 이 역할을 가진 멤버는 이렇게 표시됩니다.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = 256 KiB 미만의 이미지를 업로드하거나 유니코드 이모지를 선택하세요. 64×64 픽셀 이상을 권장합니다.
 # Context: editor
-server-roles-editor-back-to-roles = ← 역할로 돌아가기
 # Context: editor
-server-roles-editor-choose-role = 역할 선택
 # Context: editor
-server-roles-editor-delete-role = 역할 삭제
 # Context: editor
 server-roles-editor-display = 표시
 # Context: editor
-server-roles-editor-edit-role = 역할 편집
 # Context: editor
 server-roles-editor-permissions = 권한
 # Context: editor
-server-roles-editor-role-actions = 역할 작업
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = 내 최상위 역할보다 높은 역할이므로 읽기 전용입니다.
 # Context: editor
@@ -3284,11 +3267,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
 server-roles-list-delete-role = 역할 삭제
 server-roles-list-copy-role-id = 역할 ID 복사
 # Context: list
-server-roles-list-edit-role = 역할 편집
 # Context: list
 server-roles-list-edit-role-2 = 역할 편집
 # Context: list
-server-roles-list-members = 멤버
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = 이 목록에서 보유한 가장 높은 역할의 색상이 적용됩니다. 역할을 끌어 순서를 바꾸세요.
 # Context: list
@@ -3300,7 +3281,6 @@ server-roles-list-role-actions = 역할 작업
 # Context: list
 server-roles-list-roles = 역할
 # Context: list
-server-roles-list-roles-2 = 역할
 # Context: list
 server-roles-list-search-roles = 역할 검색
 # Context: list
@@ -3322,11 +3302,8 @@ server-roles-members-remove = 제거
 # Context: members
 server-roles-members-search-members = 멤버 검색
 # Context: members
-server-roles-members-showing = 표시 중
 # Context: navigation
-server-roles-navigation-back = ← 뒤로
 # Context: navigation
-server-roles-navigation-create-role = 역할 만들기
 # Context: permissions
 server-roles-permissions-search-permissions = 권한 검색
 # Context: save_bar
@@ -4859,7 +4836,6 @@ server-audit-log-header-subtitle = 이 서버의 관리 작업 및 설정 변경
 
 server-audit-log-empty-detail = 다른 사용자나 작업을 선택하거나 새로고침해 새 이벤트를 확인하세요.
 
-server-members-header-subtitle = 이 서버의 멤버를 보고 검색하고 관리하세요.
 
 server-members-show-in-channel-list = 채널 목록에 멤버 표시
 
@@ -5600,10 +5576,6 @@ server-admin-rename-emoji-title = 이모지 이름 바꾸기
 server-admin-rename-emoji-subtitle = 이름에는 문자, 숫자, 밑줄을 사용할 수 있습니다.
 server-admin-delete-emoji-title = 이모지를 삭제할까요?
 server-admin-delete-emoji-subtitle = :{ $name }: 삭제는 되돌릴 수 없습니다.
-server-admin-change-nickname-title = 별명 변경
-server-admin-change-nickname-subtitle = 이 서버에서 이 멤버가 표시되는 방식만 바뀝니다.
-server-admin-kick-title = { $name }을(를) 추방할까요?
-server-admin-kick-subtitle = 새 초대로 다시 참여할 수 있습니다.
 server-admin-prune-title = 멤버 정리
 server-admin-prune-subtitle = 추가 역할이 없는 비활성 멤버를 제거합니다.
 window-maximize = 최대화
@@ -6923,3 +6895,81 @@ onboarding-list-and = { $first } 및 { $last }
 onboarding-last-step = 마지막 단계
 onboarding-read-rules = 서버 규칙 읽고 동의하기
 onboarding-agree-note = “{ $button }”을(를) 클릭하면 서버 규칙을 읽고 동의한 것으로 간주돼요.
+server-members-applying = 멤버 변경 중: { $total }명 중 { $done }명
+server-members-ban = 멤버 차단하기
+server-members-ban-detail = 차단을 해제하기 전에는 다시 참가할 수 없어요.
+server-members-ban-title = 멤버 { $count }명을 차단할까요?
+server-members-clear-selection = 선택 해제
+server-members-copy-ids = 사용자 ID 복사하기
+server-members-edit-roles = 역할 편집하기
+server-members-filter-by = { $column }(으)로 필터링
+server-members-kick = 멤버 추방하기
+server-members-kick-title = 멤버 { $count }명을 추방할까요?
+server-members-of-total = / 총 { $count }명
+server-members-select = { $name } 선택
+server-members-select-page = 이 페이지의 모든 멤버 선택
+server-members-selected = 멤버 { $count }명 선택됨
+server-members-signal-unusual-account = 비정상적인 계정 활동
+server-members-stop = 중지
+server-members-within-day = 최근 24시간
+server-members-within-hour = 최근 1시간
+server-members-within-three-months = 최근 3개월
+server-members-within-two-weeks = 최근 14일
+server-members-within-week = 최근 7일
+server-roles-display-level-2 = 레벨 2
+server-roles-display-magical = 역할에 마법을 더해 보세요
+server-roles-display-magical-detail = 부스트로 새로운 역할 스타일을 사용할 수 있어요.
+server-roles-display-unlock-boosting = 부스트로 잠금 해제
+server-roles-list-manage-members = 멤버 관리하기
+server-roles-list-no-match = 역할을 찾을 수 없어요
+server-roles-list-no-match-detail = 다른 이름으로 검색해 보세요.
+server-roles-list-view-role = 역할 보기
+server-roles-members-none = 아직 이 역할을 가진 멤버가 없어요
+server-roles-members-none-detail = 멤버를 추가하면 이 역할의 권한을 갖게 돼요.
+role-permissions-activities = 활동 사용하기
+role-permissions-activities-detail = 멤버가 이 서버에서 활동을 시작할 수 있습니다.
+role-permissions-app-commands = 앱 명령어 사용하기
+role-permissions-app-commands-detail = 멤버가 슬래시 명령어와 메뉴의 앱 동작을 사용할 수 있습니다.
+role-permissions-apps = 앱 권한
+role-permissions-audit-log = 감사 로그 보기
+role-permissions-audit-log-detail = 멤버가 이 서버에서 누가 무엇을 변경했는지 볼 수 있습니다.
+role-permissions-ban = 멤버 차단하기
+role-permissions-ban-detail = 멤버가 다른 사람을 차단하고 메시지 기록을 삭제할 수 있습니다.
+role-permissions-change-nickname-detail = 멤버가 이 서버에서 자신의 이름을 변경할 수 있습니다.
+role-permissions-create-events = 이벤트 만들기
+role-permissions-create-events-detail = 멤버가 이벤트를 만들고 자신의 이벤트를 편집하거나 취소할 수 있습니다.
+role-permissions-create-expressions-detail = 멤버가 이모지, 스티커, 소리를 추가하고 자신이 추가한 항목을 편집하거나 제거할 수 있습니다.
+role-permissions-events = 이벤트 권한
+role-permissions-external-apps = 외부 앱 사용하기
+role-permissions-external-apps-detail = 멤버가 계정에 추가한 앱이 여기에서 모두에게 보이는 답장을 보낼 수 있습니다. 끄면 본인에게만 보입니다.
+role-permissions-external-sounds = 외부 소리 사용하기
+role-permissions-external-sounds-detail = 멤버가 다른 서버의 소리를 재생할 수 있습니다.
+role-permissions-insights = 서버 통계 보기
+role-permissions-insights-detail = 멤버가 성장 및 참여 통계를 볼 수 있습니다.
+role-permissions-kick-detail = 멤버가 다른 사람을 서버에서 추방할 수 있습니다. 새 초대로 다시 참가할 수 있습니다.
+role-permissions-manage-channels-detail = 멤버가 채널을 만들고 편집하고 삭제할 수 있습니다.
+role-permissions-manage-events = 이벤트 관리하기
+role-permissions-manage-events-detail = 멤버가 모든 이벤트를 편집하고 취소할 수 있습니다.
+role-permissions-manage-expressions-detail = 멤버가 모든 이모지, 스티커, 소리를 편집하고 제거할 수 있습니다.
+role-permissions-manage-nicknames-detail = 멤버가 다른 사람의 별명을 변경할 수 있습니다.
+role-permissions-manage-roles-detail = 멤버가 자신의 가장 높은 역할보다 낮은 역할을 만들고 편집하고 삭제하며, 채널 권한을 변경할 수 있습니다.
+role-permissions-manage-server-detail = 멤버가 서버 이름과 설정을 변경하고, 모든 초대를 보고, 앱을 추가할 수 있습니다.
+role-permissions-no-match = 권한을 찾을 수 없어요
+role-permissions-no-match-detail = 다른 단어로 검색해 보세요.
+role-permissions-polls = 투표 만들기
+role-permissions-polls-detail = 멤버가 투표를 만들 수 있습니다.
+role-permissions-priority-speaker = 우선 발언권
+role-permissions-priority-speaker-detail = 멤버의 목소리가 더 잘 들립니다. 말하는 동안 다른 사람의 소리가 작아집니다.
+role-permissions-request-to-speak = 발언권 요청하기
+role-permissions-request-to-speak-detail = 멤버가 스테이지 채널에서 발언권을 요청할 수 있습니다.
+role-permissions-slowmode = 슬로우 모드 우회하기
+role-permissions-slowmode-detail = 멤버가 슬로우 모드를 기다리지 않고 메시지를 보낼 수 있습니다.
+role-permissions-soundboard = 사운드보드 사용하기
+role-permissions-soundboard-detail = 멤버가 이 서버의 사운드보드 소리를 재생할 수 있습니다.
+role-permissions-stage = 스테이지 채널 권한
+role-permissions-timeout-detail = 멤버가 다른 사람의 채팅, 반응, 발언을 일정 시간 막을 수 있습니다.
+role-permissions-view-channels-detail = 멤버가 비공개 채널을 제외한 채널을 볼 수 있습니다.
+role-permissions-voice-messages = 음성 메시지 보내기
+role-permissions-voice-messages-detail = 멤버가 음성 메시지를 보낼 수 있습니다.
+role-permissions-voice-status = 음성 채널 상태 설정하기
+role-permissions-voice-status-detail = 멤버가 음성 채널의 상태를 만들고 변경할 수 있습니다.

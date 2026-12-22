@@ -26,6 +26,9 @@ pub(crate) struct ServerPages {
 	query: String,
 	/// A row above the channel list was clicked this frame.
 	pub(crate) requested: Option<Page>,
+	pub(crate) members: crate::server_members::MembersUi,
+	/// The Members page holds the shared administration state until it closes.
+	holds_admin: bool,
 	/// "Choose Your Channels" was closed this session.
 	tip_closed: bool,
 }
@@ -38,6 +41,7 @@ pub(crate) enum Lead {
 	Guide,
 	Roles,
 	Browse,
+	Members,
 	Rule,
 }
 /// The rows Discord puts between a server's banner and its channels.
@@ -55,7 +59,11 @@ pub(crate) fn lead_rows(state: &State, guild: Id) -> Vec<Lead> {
 	} else if state.channel_list_opt_in(guild) == Some(true) {
 		rows.push(Lead::Browse);
 	}
-	if pages.guide || pages.roles {
+	let members = state.lists_members_page(guild);
+	if members {
+		rows.push(Lead::Members);
+	}
+	if pages.guide || pages.roles || members {
 		rows.push(Lead::Rule);
 	}
 	rows
@@ -345,6 +353,7 @@ fn page_icon(painter: &egui::Painter, page: Page, rect: Rect, color: Color32) {
 	match page {
 		Page::Guide => signpost(painter, rect, color),
 		Page::Customize | Page::Browse => list_search(painter, rect, color),
+		Page::Members => icons::paint(painter, icons::Icon::People, rect, color),
 	}
 }
 
@@ -429,6 +438,10 @@ impl MessagingUi {
 				self.community.open = None;
 				None
 			}
+			Page::Members if !state.can_open_member_settings(guild) => {
+				self.community.open = None;
+				None
+			}
 			Page::Customize if !pages.roles => Some((guild, Page::Browse)),
 			page => Some((guild, page)),
 		}
@@ -436,6 +449,11 @@ impl MessagingUi {
 	/// Asks for what the visible server's guide, questions and unsent answers need next.
 	pub(crate) fn poll_server_page(&mut self, state: &mut State, commands: &mut Vec<Command>) {
 		let page = self.server_page(state).map(|(_, page)| page);
+		let members = page == Some(Page::Members);
+		if self.community.holds_admin && !members && !self.server_settings.is_open() {
+			state.close_server_admin();
+		}
+		self.community.holds_admin = members;
 		if let Some(command) = state.poll_server_guide(self.guild, page) {
 			commands.push(command);
 		}
@@ -513,10 +531,15 @@ impl MessagingUi {
 			Lead::Guide => (Page::Guide, "server-guide-title"),
 			Lead::Roles => (Page::Customize, "channels-roles-title"),
 			Lead::Browse => (Page::Browse, "channel-browser-title"),
+			Lead::Members => (Page::Members, "server-settings-page-members"),
 		};
 		let label = translate(label);
 		let active = self.community.open.is_some_and(|(guild, open)| {
-			Some(guild) == self.guild && (open == Page::Guide) == (page == Page::Guide)
+			let tab = |page| match page {
+				Page::Customize => Page::Browse,
+				page => page,
+			};
+			Some(guild) == self.guild && tab(open) == tab(page)
 		});
 		response
 			.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, &label));
@@ -568,6 +591,7 @@ impl MessagingUi {
 		};
 		let title = match page {
 			Page::Guide => "server-guide-title",
+			Page::Members => "server-settings-page-members",
 			_ if state.server_pages(guild).roles => "channels-roles-title",
 			_ => "channel-browser-title",
 		};
@@ -599,6 +623,22 @@ impl MessagingUi {
 					);
 				});
 			});
+		if page == Page::Members {
+			self.community.members.show(
+				ui,
+				state,
+				guild,
+				&mut crate::server_members::Host {
+					avatars: &mut self.avatars,
+					profile: &mut self.profile,
+					user_action: &mut self.user_action,
+					hide_tags: self.cosmetics.hide_clan_tags,
+					covered: self.server_settings.is_open(),
+				},
+				commands,
+			);
+			return;
+		}
 		let tab = page != Page::Guide;
 		egui::ScrollArea::vertical()
 			.id_salt(("server-page", guild, tab, page == Page::Browse))

@@ -60,6 +60,8 @@ pub enum Page {
 	Guide,
 	Customize,
 	Browse,
+	/// Everyone in the server, for people who manage it.
+	Members,
 }
 /// Which of the community pages Discord lists above a server's channels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

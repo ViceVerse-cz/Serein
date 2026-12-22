@@ -2766,7 +2766,6 @@ server-admin-dialog-emoji-name = Tên biểu tượng cảm xúc
 # Context: dialog
 server-admin-dialog-inactive-for = Không hoạt động vì
 # Context: dialog
-server-admin-dialog-kick-member = đá thành viên
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Để trống để sử dụng tên người dùng của họ.
 # Context: dialog
@@ -2844,19 +2843,15 @@ server-admin-join-method-unknown = Không xác định
 # Context: join_method
 server-admin-join-method-vanity-url = URL ảo
 # Context: member_card
-server-admin-member-card-invite = Mời
 # Context: member_card
 server-admin-member-card-join-method = Phương thức tham gia
 # Context: member_card
 server-admin-member-card-joined-discord = Đã tham gia Discord
 # Context: member_card
-server-admin-member-card-member-actions = Hành động của thành viên
 # Context: member_card
-server-admin-member-card-member-details = Chi tiết thành viên
 # Context: member_card
 server-admin-member-card-member-since = Thành viên kể từ
 # Context: member_menu
-server-admin-member-menu-block = Chặn
 # Context: member_menu
 server-admin-member-menu-change-nickname = Thay đổi biệt danh
 # Context: member_menu
@@ -2868,13 +2863,9 @@ server-admin-member-menu-message = Tin nhắn
 # Context: member_menu
 server-admin-member-menu-profile = Hồ sơ
 # Context: member_menu
-server-admin-member-menu-roles = Vai trò
 # Context: member_menu
-server-admin-member-menu-unblock = Bỏ chặn
 # Context: members
-server-admin-members-first-page = Trang đầu tiên
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Đã tham gia trong 7 ngày qua
 # Context: members
 server-admin-members-member-actions = Hành động của thành viên
 # Context: members
@@ -2882,11 +2873,9 @@ server-admin-members-newest-discord-accounts = Tài khoản Discord mới nhất
 # Context: members
 server-admin-members-newest-members = Thành viên mới nhất
 # Context: members
-server-admin-members-next-page = Trang tiếp theo
 # Context: members
 server-admin-members-no-members-match-this-search = Không có thành viên phù hợp với tìm kiếm này.
 # Context: members
-server-admin-members-of = của
 # Context: members
 server-admin-members-oldest-discord-accounts = Tài khoản Discord cũ nhất
 # Context: members
@@ -3351,23 +3340,17 @@ server-roles-display-sample-message = Tin nhắn mẫu
 # Context: display
 server-roles-display-second-gradient-color = Màu gradient thứ hai
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Đây là cách các thành viên có vai trò này xuất hiện.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Tải lên hình ảnh dưới 256 KiB hoặc chọn biểu tượng cảm xúc Unicode. Chúng tôi khuyên dùng ít nhất 64×64 pixel.
 # Context: editor
-server-roles-editor-back-to-roles = ← Quay lại Vai trò
 # Context: editor
-server-roles-editor-choose-role = Chọn vai trò
 # Context: editor
-server-roles-editor-delete-role = Xóa vai trò
 # Context: editor
 server-roles-editor-display = Hiển thị
 # Context: editor
-server-roles-editor-edit-role = CHỈNH SỬA VAI TRÒ
 # Context: editor
 server-roles-editor-permissions = Quyền
 # Context: editor
-server-roles-editor-role-actions = Hành động vai trò
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Vai trò này nằm trên vai trò cao nhất của bạn và ở chế độ chỉ đọc.
 # Context: editor
@@ -3381,11 +3364,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = Q
 server-roles-list-delete-role = Xóa vai trò
 server-roles-list-copy-role-id = Sao chép ID vai trò
 # Context: list
-server-roles-list-edit-role = Chỉnh sửa vai trò
 # Context: list
 server-roles-list-edit-role-2 = Chỉnh sửa vai trò
 # Context: list
-server-roles-list-members = THÀNH VIÊN
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Các thành viên sử dụng màu sắc của vai trò cao nhất mà họ có trong danh sách này. Kéo vai trò để sắp xếp lại chúng.
 # Context: list
@@ -3397,7 +3378,6 @@ server-roles-list-role-actions = Hành động vai trò
 # Context: list
 server-roles-list-roles = Vai trò
 # Context: list
-server-roles-list-roles-2 = VAI TRÒ
 # Context: list
 server-roles-list-search-roles = Tìm kiếm vai trò
 # Context: list
@@ -3419,11 +3399,8 @@ server-roles-members-remove = Xóa
 # Context: members
 server-roles-members-search-members = Tìm kiếm thành viên
 # Context: members
-server-roles-members-showing = Đang hiển thị
 # Context: navigation
-server-roles-navigation-back = ← TRỞ LẠI
 # Context: navigation
-server-roles-navigation-create-role = Tạo vai trò
 # Context: permissions
 server-roles-permissions-search-permissions = Quyền tìm kiếm
 # Context: save_bar
@@ -4978,7 +4955,6 @@ server-audit-log-header-subtitle = Bản ghi về các thay đổi kiểm duyệ
 
 server-audit-log-empty-detail = Hãy thử một người dùng hoặc hành động khác hoặc tải lại để kiểm tra các sự kiện mới.
 
-server-members-header-subtitle = Xem, tìm kiếm và quản lý mọi người trong máy chủ này.
 
 server-members-show-in-channel-list = Hiển thị thành viên trong danh sách kênh
 
@@ -5636,10 +5612,6 @@ server-admin-rename-emoji-title = Đổi tên emoji
 server-admin-rename-emoji-subtitle = Tên dùng chữ cái, số và dấu gạch dưới.
 server-admin-delete-emoji-title = Xóa emoji?
 server-admin-delete-emoji-subtitle = Không thể hoàn tác việc xóa :{ $name }:.
-server-admin-change-nickname-title = Đổi biệt danh
-server-admin-change-nickname-subtitle = Chỉ ảnh hưởng đến cách thành viên này hiển thị trong máy chủ này.
-server-admin-kick-title = Đuổi { $name }?
-server-admin-kick-subtitle = Họ có thể tham gia lại bằng lời mời mới.
 server-admin-prune-title = Lọc thành viên
 server-admin-prune-subtitle = Xóa thành viên không hoạt động và không có vai trò bổ sung.
 window-maximize = Phóng to
@@ -6959,3 +6931,81 @@ onboarding-list-and = { $first } và { $last }
 onboarding-last-step = Một bước cuối cùng
 onboarding-read-rules = Đọc và đồng ý với nội quy máy chủ
 onboarding-agree-note = Khi nhấp vào “{ $button }”, bạn xác nhận đã đọc và đồng ý với nội quy máy chủ.
+server-members-applying = Đang thay đổi thành viên: { $done } / { $total }
+server-members-ban = Cấm thành viên
+server-members-ban-detail = Họ không thể tham gia lại cho đến khi lệnh cấm được gỡ bỏ.
+server-members-ban-title = Cấm { $count } thành viên?
+server-members-clear-selection = Bỏ chọn
+server-members-copy-ids = Sao chép ID người dùng
+server-members-edit-roles = Chỉnh sửa vai trò
+server-members-filter-by = Lọc theo { $column }
+server-members-kick = Đuổi thành viên
+server-members-kick-title = Đuổi { $count } thành viên?
+server-members-of-total = trên tổng số { $count } thành viên
+server-members-select = Chọn { $name }
+server-members-select-page = Chọn tất cả trên trang này
+server-members-selected = Đã chọn { $count } thành viên
+server-members-signal-unusual-account = Hoạt động tài khoản bất thường
+server-members-stop = Dừng
+server-members-within-day = 24 giờ qua
+server-members-within-hour = Một giờ qua
+server-members-within-three-months = 3 tháng qua
+server-members-within-two-weeks = 14 ngày qua
+server-members-within-week = 7 ngày qua
+server-roles-display-level-2 = CẤP 2
+server-roles-display-magical = Thêm phép màu cho vai trò
+server-roles-display-magical-detail = Mở khóa kiểu vai trò mới bằng nâng cấp.
+server-roles-display-unlock-boosting = Mở khóa bằng nâng cấp
+server-roles-list-manage-members = Quản lý thành viên
+server-roles-list-no-match = Không tìm thấy vai trò
+server-roles-list-no-match-detail = Hãy thử tên khác.
+server-roles-list-view-role = Xem vai trò
+server-roles-members-none = Chưa có ai giữ vai trò này
+server-roles-members-none-detail = Thêm thành viên để trao cho họ các quyền của vai trò này.
+role-permissions-activities = Sử dụng hoạt động
+role-permissions-activities-detail = Cho phép thành viên bắt đầu hoạt động trong máy chủ này.
+role-permissions-app-commands = Sử dụng lệnh ứng dụng
+role-permissions-app-commands-detail = Cho phép thành viên dùng lệnh gạch chéo và thao tác ứng dụng trong menu.
+role-permissions-apps = Quyền ứng dụng
+role-permissions-audit-log = Xem nhật ký chỉnh sửa
+role-permissions-audit-log-detail = Cho phép thành viên xem ai đã thay đổi gì trong máy chủ này.
+role-permissions-ban = Cấm thành viên
+role-permissions-ban-detail = Cho phép thành viên cấm người khác và xóa lịch sử tin nhắn của họ.
+role-permissions-change-nickname-detail = Cho phép thành viên đổi tên của chính mình trong máy chủ này.
+role-permissions-create-events = Tạo sự kiện
+role-permissions-create-events-detail = Cho phép thành viên tạo sự kiện, chỉnh sửa hoặc hủy sự kiện của mình.
+role-permissions-create-expressions-detail = Cho phép thành viên thêm emoji, nhãn dán và âm thanh, chỉnh sửa hoặc xóa của chính mình.
+role-permissions-events = Quyền sự kiện
+role-permissions-external-apps = Sử dụng ứng dụng bên ngoài
+role-permissions-external-apps-detail = Ứng dụng mà thành viên đã thêm vào tài khoản có thể trả lời công khai tại đây. Khi tắt, chỉ họ thấy câu trả lời.
+role-permissions-external-sounds = Sử dụng âm thanh bên ngoài
+role-permissions-external-sounds-detail = Cho phép thành viên phát âm thanh từ máy chủ khác.
+role-permissions-insights = Xem thống kê máy chủ
+role-permissions-insights-detail = Cho phép thành viên xem thống kê về tăng trưởng và tương tác.
+role-permissions-kick-detail = Cho phép thành viên đuổi người khác khỏi máy chủ. Họ có thể quay lại bằng lời mời mới.
+role-permissions-manage-channels-detail = Cho phép thành viên tạo, chỉnh sửa và xóa kênh.
+role-permissions-manage-events = Quản lý sự kiện
+role-permissions-manage-events-detail = Cho phép thành viên chỉnh sửa và hủy sự kiện của bất kỳ ai.
+role-permissions-manage-expressions-detail = Cho phép thành viên chỉnh sửa và xóa emoji, nhãn dán và âm thanh của bất kỳ ai.
+role-permissions-manage-nicknames-detail = Cho phép thành viên đổi biệt hiệu của người khác.
+role-permissions-manage-roles-detail = Cho phép thành viên tạo, chỉnh sửa và xóa các vai trò thấp hơn vai trò cao nhất của họ, và thay đổi quyền của kênh.
+role-permissions-manage-server-detail = Cho phép thành viên đổi tên và cài đặt máy chủ, xem mọi lời mời và thêm ứng dụng.
+role-permissions-no-match = Không tìm thấy quyền
+role-permissions-no-match-detail = Hãy thử từ khác.
+role-permissions-polls = Tạo bình chọn
+role-permissions-polls-detail = Cho phép thành viên tạo bình chọn.
+role-permissions-priority-speaker = Ưu tiên người nói
+role-permissions-priority-speaker-detail = Thành viên được nghe rõ hơn: khi họ nói, âm lượng của người khác giảm xuống.
+role-permissions-request-to-speak = Yêu cầu phát biểu
+role-permissions-request-to-speak-detail = Cho phép thành viên xin phát biểu trong kênh sân khấu.
+role-permissions-slowmode = Bỏ qua chế độ chậm
+role-permissions-slowmode-detail = Cho phép thành viên gửi tin nhắn mà không phải chờ chế độ chậm.
+role-permissions-soundboard = Sử dụng bảng âm thanh
+role-permissions-soundboard-detail = Cho phép thành viên phát âm thanh từ bảng âm thanh của máy chủ này.
+role-permissions-stage = Quyền kênh sân khấu
+role-permissions-timeout-detail = Cho phép thành viên tạm thời ngăn người khác nhắn tin, bày tỏ cảm xúc và nói.
+role-permissions-view-channels-detail = Cho phép thành viên xem các kênh, trừ kênh riêng tư.
+role-permissions-voice-messages = Gửi tin nhắn thoại
+role-permissions-voice-messages-detail = Cho phép thành viên gửi tin nhắn thoại.
+role-permissions-voice-status = Đặt trạng thái kênh thoại
+role-permissions-voice-status-detail = Cho phép thành viên tạo và thay đổi trạng thái của kênh thoại.

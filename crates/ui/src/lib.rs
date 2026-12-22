@@ -7,6 +7,7 @@ mod audio;
 mod badges;
 mod forwarding;
 mod role_names;
+mod role_permissions;
 pub use audio::{AudioCommand, AudioOrigin, AudioState, AudioUi};
 mod video;
 pub use video::{VideoCommand, VideoOrigin, VideoState, VideoUi};
@@ -168,6 +169,7 @@ mod server_audit_log;
 mod server_integrations;
 mod server_invite;
 mod server_invites;
+mod server_members;
 mod server_menu;
 #[cfg(test)]
 mod server_notification_tests;
@@ -3211,19 +3213,6 @@ impl MessagingUi {
 						)
 					});
 					ui.add_space(8.0);
-				}
-				if let Some(guild) = self.guild
-					&& state.can_open_member_settings(guild)
-					&& state.server_members_shortcut(guild)
-					&& ui
-						.add_sized(
-							[ui.available_width(), 32.0],
-							egui::Button::new(language.text("members")).frame(false),
-						)
-						.clicked()
-					&& let Some(command) = self.preview_server_admin(state, guild, "members")
-				{
-					commands.push(command);
 				}
 				if !self.channel_preferences_status.is_empty() {
 					ui.colored_label(
@@ -6574,14 +6563,11 @@ impl MessagingUi {
 					),
 				);
 			}
-			if let Some(action) = self.server_settings.admin.user_action.take() {
-				self.user_action = Some(action);
-			}
-			if let Some(channel) = self.server_settings.admin.message.take()
+			if std::mem::take(&mut self.server_settings.members_requested)
+				&& let Some(guild) = self.server_settings.guild()
 				&& self.server_settings.navigate_away(state)
-				&& let Some(command) = state.select(channel)
 			{
-				commands.push(command);
+				self.open_server_page(state, guild, client_core::server_guide::Page::Members);
 			}
 			ui.disable();
 		}
@@ -7998,10 +7984,15 @@ impl MessagingUi {
 			}
 		}
 		self.contact_editor.show(&ctx, state, &mut commands);
+		let holds_admin = self.server_settings.is_open()
+			|| matches!(
+				self.server_page(state),
+				Some((_, client_core::server_guide::Page::Members))
+			);
 		self.moderation
-			.show(&ctx, state, &mut commands, self.server_settings.is_open());
+			.show(&ctx, state, &mut commands, holds_admin);
 		self.member_nickname
-			.show(&ctx, state, &mut commands, self.server_settings.is_open());
+			.show(&ctx, state, &mut commands, holds_admin);
 		self.drain_profile(state, &mut commands);
 		// While the card's DM waits on a captcha, step aside for the dialog but keep its draft.
 		let direct_verifying = self.user_direct.is_some()

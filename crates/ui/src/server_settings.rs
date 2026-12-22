@@ -178,6 +178,8 @@ pub(super) struct Editor {
 	delete_name: String,
 	emoji_picker: crate::emoji_picker::Picker,
 	pub(super) admin: crate::server_admin::Admin,
+	/// "Members" was picked: the page above the channels opens in place of these settings.
+	pub(super) members_requested: bool,
 	stickers: crate::server_stickers::StickersUi,
 	roles: crate::server_roles::RolesUi,
 	invites: crate::server_invites::InvitesUi,
@@ -288,6 +290,19 @@ impl MessagingUi {
 				.accept_icon(ctx, scope.2, scope.3, result);
 		}
 	}
+	/// Opens the Members page with some rows picked for a bulk action.
+	#[cfg(feature = "demo")]
+	pub fn preview_member_selection(
+		&mut self,
+		state: &mut State,
+		guild: Id,
+		users: impl IntoIterator<Item = Id>,
+	) {
+		self.open_server_page(state, guild, client_core::server_guide::Page::Members);
+		self.community
+			.members
+			.preview_selection(state, guild, users);
+	}
 	pub fn preview_server_admin(
 		&mut self,
 		state: &mut State,
@@ -341,8 +356,6 @@ impl MessagingUi {
 			Page::Integrations
 		} else if page == "invites" {
 			Page::Invites
-		} else if page == "members" {
-			Page::Members
 		} else if page == "stickers" {
 			Page::Stickers
 		} else {
@@ -368,9 +381,7 @@ impl MessagingUi {
 		} else if page == Page::Stickers {
 			self.server_settings.stickers.load(state, guild)
 		} else {
-			self.server_settings
-				.admin
-				.load(state, guild, page == Page::Members)
+			self.server_settings.admin.load(state, guild)
 		}
 	}
 	pub fn accepts_server_emoji_drops(&self) -> bool {
@@ -609,8 +620,6 @@ impl Editor {
 				Page::Emoji
 			} else if state.can_open_sticker_settings(guild) {
 				Page::Stickers
-			} else if state.can_open_member_settings(guild) {
-				Page::Members
 			} else if state.can_open_integration_settings(guild) {
 				Page::Integrations
 			} else if state.can_open_audit_log_settings(guild) {
@@ -661,8 +670,8 @@ impl Editor {
 		{
 			commands.push(command);
 		}
-		if matches!(self.page, Page::Emoji | Page::Members)
-			&& let Some(command) = self.admin.load(state, guild, self.page == Page::Members)
+		if self.page == Page::Emoji
+			&& let Some(command) = self.admin.load(state, guild)
 		{
 			commands.push(command);
 		}
@@ -706,7 +715,7 @@ impl Editor {
 			.save_bar(settings_bar || roles_bar || access_bar)
 			.show(ctx, |ui, region| match region {
 				dialog::ShellRegion::Navigation { compact } => {
-					self.navigation(ui, state, guild, compact, avatars, commands);
+					self.navigation(ui, state, guild, compact, avatars);
 				}
 				dialog::ShellRegion::SaveBar => {
 					if settings_bar {
@@ -803,6 +812,14 @@ impl Editor {
 	}
 
 	/// The page list: a sidebar when `compact` is off, inline tabs above the page otherwise.
+	/// Opens a page; Members lives above the channels instead of in these settings.
+	fn pick(&mut self, page: Page) {
+		if page == Page::Members {
+			self.members_requested = true;
+		} else {
+			self.page = page;
+		}
+	}
 	fn navigation(
 		&mut self,
 		ui: &mut egui::Ui,
@@ -810,7 +827,6 @@ impl Editor {
 		guild: Id,
 		compact: bool,
 		avatars: &mut Avatars,
-		commands: &mut Vec<Command>,
 	) {
 		let before = self.page;
 		let colors = design::palette(ui);
@@ -818,19 +834,14 @@ impl Editor {
 			ui.horizontal_wrapped(|ui| {
 				for &page in GROUPS.iter().flat_map(|(_, pages)| *pages) {
 					if page.allowed(state, guild) {
-						ui.selectable_value(
-							&mut self.page,
-							page,
-							crate::i18n::translate_if_key(page.label()),
-						);
+						let label = crate::i18n::translate_if_key(page.label());
+						if ui.selectable_label(self.page == page, label).clicked() {
+							self.pick(page);
+						}
 					}
 				}
 			});
 		} else {
-			if self.page == Page::Roles && self.roles.editing() {
-				self.roles.navigation(ui, state, guild, commands);
-				return;
-			}
 			self.navigation_header(ui, state, guild, avatars);
 			ui.add_space(12.0);
 			let mut first = true;
@@ -861,10 +872,21 @@ impl Editor {
 					} else {
 						page.label()
 					};
-					if crate::settings::nav_icon_item(ui, label, page.icon(), self.page == page)
-						.clicked()
-					{
-						self.page = page;
+					let item =
+						crate::settings::nav_icon_item(ui, label, page.icon(), self.page == page);
+					if page == Page::Members {
+						crate::icons::paint(
+							ui.painter(),
+							Icon::External,
+							egui::Rect::from_center_size(
+								item.rect.right_center() - egui::vec2(18.0, 0.0),
+								egui::Vec2::splat(14.0),
+							),
+							design::palette(ui).muted,
+						);
+					}
+					if item.clicked() {
+						self.pick(page);
 					}
 				}
 				if pages.contains(&Page::Integrations) && state.can_manage_guild(guild) {
@@ -1058,6 +1080,7 @@ impl Editor {
 	fn scrolling_page(&self) -> bool {
 		match self.page {
 			Page::AuditLog | Page::Invites => true,
+			Page::Roles => self.roles.editing(),
 			Page::Integrations => self.integrations.scrolls_itself(),
 			_ => false,
 		}
@@ -1102,22 +1125,18 @@ impl Editor {
 			}
 			Page::Roles => {
 				self.roles.show(ui, state, guild, avatars, commands);
+				if std::mem::take(&mut self.roles.boosts) && !self.roles.has_changes() {
+					self.page = Page::Boosts;
+				}
 				return;
 			}
 			Page::Stickers => {
 				self.stickers.show(ui, state, guild, avatars, commands);
 				return;
 			}
-			Page::Emoji | Page::Members => {
-				self.admin.show(
-					ui,
-					state,
-					guild,
-					self.page == Page::Members,
-					avatars,
-					profile,
-					commands,
-				);
+			Page::Emoji => {
+				self.admin
+					.show(ui, state, guild, avatars, profile, commands);
 				return;
 			}
 			Page::Profile
@@ -1127,7 +1146,8 @@ impl Editor {
 			| Page::Access
 			| Page::Safety
 			| Page::AutoMod
-			| Page::Community => {}
+			| Page::Community
+			| Page::Members => {}
 		}
 		if let Some(error) = state.server_settings.error {
 			dialog::notice(ui, dialog::Level::Error, error);

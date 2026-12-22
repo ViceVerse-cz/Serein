@@ -2741,7 +2741,6 @@ server-admin-dialog-emoji-name = Название эмодзи
 # Context: dialog
 server-admin-dialog-inactive-for = Неактивно в течение
 # Context: dialog
-server-admin-dialog-kick-member = Выгнать участника
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Оставьте пустым, чтобы использовать имя пользователя.
 # Context: dialog
@@ -2819,19 +2818,15 @@ server-admin-join-method-unknown = Неизвестно
 # Context: join_method
 server-admin-join-method-vanity-url = Персональная ссылка
 # Context: member_card
-server-admin-member-card-invite = Приглашение
 # Context: member_card
 server-admin-member-card-join-method = Способ присоединения
 # Context: member_card
 server-admin-member-card-joined-discord = В Discord с
 # Context: member_card
-server-admin-member-card-member-actions = Действия участника
 # Context: member_card
-server-admin-member-card-member-details = Сведения об участнике
 # Context: member_card
 server-admin-member-card-member-since = Участник с
 # Context: member_menu
-server-admin-member-menu-block = Заблокировать
 # Context: member_menu
 server-admin-member-menu-change-nickname = Изменить никнейм
 # Context: member_menu
@@ -2843,13 +2838,9 @@ server-admin-member-menu-message = Написать
 # Context: member_menu
 server-admin-member-menu-profile = Профиль
 # Context: member_menu
-server-admin-member-menu-roles = Роли
 # Context: member_menu
-server-admin-member-menu-unblock = Разблокировать
 # Context: members
-server-admin-members-first-page = Первая страница
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Присоединились за последние 7 дней
 # Context: members
 server-admin-members-member-actions = Действия участника
 # Context: members
@@ -2857,11 +2848,9 @@ server-admin-members-newest-discord-accounts = Самые новые аккау�
 # Context: members
 server-admin-members-newest-members = Новые участники
 # Context: members
-server-admin-members-next-page = Следующая страница
 # Context: members
 server-admin-members-no-members-match-this-search = Нет участников, соответствующих поиску.
 # Context: members
-server-admin-members-of = из
 # Context: members
 server-admin-members-oldest-discord-accounts = Самые старые аккаунты Discord
 # Context: members
@@ -3326,23 +3315,17 @@ server-roles-display-sample-message = Пример сообщения
 # Context: display
 server-roles-display-second-gradient-color = Второй цвет градиента
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Так выглядят участники с этой ролью.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Загрузите изображение размером до 256 КиБ или выберите эмодзи Unicode. Рекомендуемый размер — не менее 64×64 пикселей.
 # Context: editor
-server-roles-editor-back-to-roles = ← Назад к ролям
 # Context: editor
-server-roles-editor-choose-role = Выбрать роль
 # Context: editor
-server-roles-editor-delete-role = Удалить роль
 # Context: editor
 server-roles-editor-display = Отображение
 # Context: editor
-server-roles-editor-edit-role = ИЗМЕНИТЬ РОЛЬ
 # Context: editor
 server-roles-editor-permissions = Разрешения
 # Context: editor
-server-roles-editor-role-actions = Действия с ролью
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Эта роль выше вашей высшей роли и доступна только для чтения.
 # Context: editor
@@ -3356,11 +3339,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
 server-roles-list-delete-role = Удалить роль
 server-roles-list-copy-role-id = Копировать ID роли
 # Context: list
-server-roles-list-edit-role = Изменить роль
 # Context: list
 server-roles-list-edit-role-2 = Изменить роль
 # Context: list
-server-roles-list-members = УЧАСТНИКИ
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Участники отображаются цветом своей высшей роли в этом списке. Перетаскивайте роли, чтобы изменить их порядок.
 # Context: list
@@ -3372,7 +3353,6 @@ server-roles-list-role-actions = Действия с ролью
 # Context: list
 server-roles-list-roles = Роли
 # Context: list
-server-roles-list-roles-2 = РОЛИ
 # Context: list
 server-roles-list-search-roles = Поиск ролей
 # Context: list
@@ -3394,11 +3374,8 @@ server-roles-members-remove = Удалить
 # Context: members
 server-roles-members-search-members = Поиск участников
 # Context: members
-server-roles-members-showing = Показаны
 # Context: navigation
-server-roles-navigation-back = ← НАЗАД
 # Context: navigation
-server-roles-navigation-create-role = Создать роль
 # Context: permissions
 server-roles-permissions-search-permissions = Поиск разрешений
 # Context: save_bar
@@ -4952,7 +4929,6 @@ server-audit-log-header-subtitle = Журнал действий модерац�
 
 server-audit-log-empty-detail = Выберите другого пользователя или действие либо обновите, чтобы проверить новые события.
 
-server-members-header-subtitle = Просматривайте, ищите участников этого сервера и управляйте ими.
 
 server-members-show-in-channel-list = Показывать участников в списке каналов
 
@@ -5605,10 +5581,6 @@ server-admin-rename-emoji-title = Переименовать эмодзи
 server-admin-rename-emoji-subtitle = Название может содержать буквы, цифры и подчёркивания.
 server-admin-delete-emoji-title = Удалить эмодзи?
 server-admin-delete-emoji-subtitle = Удаление :{ $name }: нельзя отменить.
-server-admin-change-nickname-title = Изменить никнейм
-server-admin-change-nickname-subtitle = Меняет только то, как этот участник отображается на этом сервере.
-server-admin-kick-title = Выгнать { $name }?
-server-admin-kick-subtitle = Участник сможет вернуться по новому приглашению.
 server-admin-prune-title = Удалить неактивных участников
 server-admin-prune-subtitle = Удаляет неактивных участников без дополнительных ролей.
 window-maximize = Развернуть
@@ -7040,3 +7012,105 @@ onboarding-list-and = { $first } и { $last }
 onboarding-last-step = Последний шаг
 onboarding-read-rules = Прочитайте и примите правила сервера
 onboarding-agree-note = Нажимая «{ $button }», вы подтверждаете, что прочитали и принимаете правила сервера.
+server-members-applying = Изменение участников: { $done } из { $total }
+server-members-ban = Забанить участников
+server-members-ban-detail = Они не смогут вернуться, пока бан не снят.
+server-members-ban-title =
+    { $count ->
+        [one] Забанить { $count } участника?
+        [few] Забанить { $count } участников?
+        [many] Забанить { $count } участников?
+       *[other] Забанить { $count } участника?
+    }
+server-members-clear-selection = Снять выделение
+server-members-copy-ids = Копировать ID пользователей
+server-members-edit-roles = Изменить роли
+server-members-filter-by = Фильтр: { $column }
+server-members-kick = Исключить участников
+server-members-kick-title =
+    { $count ->
+        [one] Исключить { $count } участника?
+        [few] Исключить { $count } участников?
+        [many] Исключить { $count } участников?
+       *[other] Исключить { $count } участника?
+    }
+server-members-of-total =
+    { $count ->
+        [one] из { $count } участника
+        [few] из { $count } участников
+        [many] из { $count } участников
+       *[other] из { $count } участника
+    }
+server-members-select = Выбрать: { $name }
+server-members-select-page = Выбрать всех на этой странице
+server-members-selected =
+    { $count ->
+        [one] Выбран { $count } участник
+        [few] Выбрано { $count } участника
+        [many] Выбрано { $count } участников
+       *[other] Выбрано { $count } участника
+    }
+server-members-signal-unusual-account = Необычная активность аккаунта
+server-members-stop = Остановить
+server-members-within-day = Последние 24 часа
+server-members-within-hour = Последний час
+server-members-within-three-months = Последние 3 месяца
+server-members-within-two-weeks = Последние 14 дней
+server-members-within-week = Последние 7 дней
+server-roles-display-level-2 = УР. 2
+server-roles-display-magical = Добавьте ролям волшебства
+server-roles-display-magical-detail = Бусты открывают новые стили ролей.
+server-roles-display-unlock-boosting = Открыть с помощью бустов
+server-roles-list-manage-members = Управлять участниками
+server-roles-list-no-match = Роли не найдены
+server-roles-list-no-match-detail = Попробуйте другое название.
+server-roles-list-view-role = Посмотреть роль
+server-roles-members-none = Этой роли пока ни у кого нет
+server-roles-members-none-detail = Добавьте участников, чтобы дать им разрешения этой роли.
+role-permissions-activities = Использовать активности
+role-permissions-activities-detail = Позволяет участникам запускать активности на этом сервере.
+role-permissions-app-commands = Использовать команды приложений
+role-permissions-app-commands-detail = Позволяет участникам использовать слеш-команды и действия приложений в меню.
+role-permissions-apps = Разрешения для приложений
+role-permissions-audit-log = Просматривать журнал аудита
+role-permissions-audit-log-detail = Позволяет участникам видеть, кто и что изменил на сервере.
+role-permissions-ban = Банить участников
+role-permissions-ban-detail = Позволяет участникам банить других и удалять историю их сообщений.
+role-permissions-change-nickname-detail = Позволяет участникам менять своё имя на этом сервере.
+role-permissions-create-events = Создавать события
+role-permissions-create-events-detail = Позволяет участникам создавать события, а также изменять и отменять свои.
+role-permissions-create-expressions-detail = Позволяет участникам добавлять эмодзи, стикеры и звуки, а также изменять и удалять свои.
+role-permissions-events = Разрешения для событий
+role-permissions-external-apps = Использовать внешние приложения
+role-permissions-external-apps-detail = Приложения, которые участники добавили в свой аккаунт, могут отвечать здесь для всех. Если выключено, ответы видят только сами участники.
+role-permissions-external-sounds = Использовать внешние звуки
+role-permissions-external-sounds-detail = Позволяет участникам включать звуки с других серверов.
+role-permissions-insights = Просматривать аналитику сервера
+role-permissions-insights-detail = Позволяет участникам видеть статистику роста и активности.
+role-permissions-kick-detail = Позволяет участникам исключать других с сервера. Они смогут вернуться по новому приглашению.
+role-permissions-manage-channels-detail = Позволяет участникам создавать, изменять и удалять каналы.
+role-permissions-manage-events = Управлять событиями
+role-permissions-manage-events-detail = Позволяет участникам изменять и отменять любые события.
+role-permissions-manage-expressions-detail = Позволяет участникам изменять и удалять любые эмодзи, стикеры и звуки.
+role-permissions-manage-nicknames-detail = Позволяет участникам менять никнеймы других.
+role-permissions-manage-roles-detail = Позволяет участникам создавать, изменять и удалять роли ниже своей высшей роли, а также менять разрешения каналов.
+role-permissions-manage-server-detail = Позволяет участникам менять название и настройки сервера, видеть все приглашения и добавлять приложения.
+role-permissions-no-match = Разрешения не найдены
+role-permissions-no-match-detail = Попробуйте другое слово.
+role-permissions-polls = Создавать опросы
+role-permissions-polls-detail = Позволяет участникам создавать опросы.
+role-permissions-priority-speaker = Приоритетный режим
+role-permissions-priority-speaker-detail = Участников лучше слышно: пока они говорят, остальные звучат тише.
+role-permissions-request-to-speak = Просить слово
+role-permissions-request-to-speak-detail = Позволяет участникам просить слово на каналах-трибунах.
+role-permissions-slowmode = Обходить медленный режим
+role-permissions-slowmode-detail = Позволяет участникам отправлять сообщения без ожидания медленного режима.
+role-permissions-soundboard = Использовать звуковую панель
+role-permissions-soundboard-detail = Позволяет участникам включать звуки со звуковой панели сервера.
+role-permissions-stage = Разрешения для трибун
+role-permissions-timeout-detail = Позволяет участникам временно запрещать другим писать, ставить реакции и говорить.
+role-permissions-view-channels-detail = Позволяет участникам видеть каналы, кроме приватных.
+role-permissions-voice-messages = Отправлять голосовые сообщения
+role-permissions-voice-messages-detail = Позволяет участникам отправлять голосовые сообщения.
+role-permissions-voice-status = Менять статус голосового канала
+role-permissions-voice-status-detail = Позволяет участникам создавать и менять статус голосового канала.
