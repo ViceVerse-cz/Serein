@@ -43,6 +43,20 @@ pub(super) struct Lookup {
 	retry: bool,
 }
 
+fn lookup_ids(rows: &[p::Overwrite], original: &[p::Overwrite]) -> BTreeSet<Id> {
+	let mut needed: BTreeSet<_> = rows.iter().filter(|o| o.kind == 1).map(|o| o.id).collect();
+	// Include removed grants for a role refresh. Only unique IDs consume space.
+	for o in original {
+		if needed.len() >= p::MAX_OVERWRITES {
+			break;
+		}
+		if o.kind == 1 && o.allow & p::VIEW_CHANNEL != 0 {
+			needed.insert(o.id);
+		}
+	}
+	needed
+}
+
 impl Lookup {
 	fn people<'a>(&'a self, state: &'a State, guild: Id) -> BTreeMap<Id, Person<'a>> {
 		let mut people = BTreeMap::new();
@@ -90,19 +104,10 @@ impl Lookup {
 			.request
 			.as_ref()
 			.filter(|r| r.guild == guild && r.channel == channel.id);
-		let mut needed: BTreeSet<_> = rows.iter().filter(|o| o.kind == 1).map(|o| o.id).collect();
-		// Refresh removed direct grants while editing so surviving role access
-		// can be shown even when the member is outside the loaded roster.
-		if let Some(original) = state.channel_details(channel.id) {
-			needed.extend(
-				original
-					.overwrites
-					.iter()
-					.filter(|o| o.kind == 1 && o.allow & p::VIEW_CHANNEL != 0)
-					.map(|o| o.id)
-					.take(p::MAX_OVERWRITES.saturating_sub(needed.len())),
-			);
-		}
+		let original = state
+			.channel_details(channel.id)
+			.map_or(&[][..], |detail| detail.overwrites.as_slice());
+		let mut needed = lookup_ids(rows, original);
 		needed.extend(state.permissions.guilds.get(&guild).and_then(|g| g.owner));
 		self.known.retain(|id, _| needed.contains(id));
 		self.attempted.retain(|id| needed.contains(id));
@@ -672,6 +677,19 @@ impl AccessRow<'_> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn removed_grant_is_refreshed_even_at_the_overwrite_limit() {
+		let original: Vec<_> = (1..=p::MAX_OVERWRITES)
+			.map(|n| p::Overwrite {
+				id: Id(n as u64),
+				kind: 1,
+				allow: p::VIEW_CHANNEL,
+				deny: 0,
+			})
+			.collect();
+		let (removed, draft) = original.split_last().unwrap();
+		assert!(lookup_ids(draft, &original).contains(&removed.id));
+	}
 	#[test]
 	fn private_access_distinguishes_grants_from_inherited_and_unrelated_overwrites() {
 		let mut state = test_support::demo_state();

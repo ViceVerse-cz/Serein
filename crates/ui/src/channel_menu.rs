@@ -64,6 +64,21 @@ pub(super) struct ChannelMenu {
 	generation: u64,
 }
 
+// Tab can move focus while the row is being registered. Keep the entire
+// group present in both directions, including on unselected voice channels.
+pub(super) fn controls_focused(ui: &egui::Ui, row: egui::Id, before: Option<egui::Id>) -> bool {
+	let ids = [
+		row,
+		row.with("edit-channel"),
+		row.with("invite-channel"),
+		row.with("chat"),
+	];
+	[before, ui.memory(|m| m.focused())]
+		.into_iter()
+		.flatten()
+		.any(|id| ids.contains(&id))
+}
+
 impl ChannelMenu {
 	pub fn is_open(&self) -> bool {
 		self.dialog.is_some()
@@ -106,7 +121,7 @@ impl ChannelMenu {
 		channel: &Channel,
 		row: &egui::Response,
 		right: egui::Pos2,
-		focus_before_row: Option<egui::Id>,
+		focused: bool,
 	) -> f32 {
 		let Some(guild) = channel.guild else {
 			return 0.0;
@@ -116,9 +131,7 @@ impl ChannelMenu {
 		if !matches!(channel.kind, 0 | 2 | 5 | 13 | 15 | 16)
 			|| !(state.selected == Some(channel.id)
 				|| ui.rect_contains_pointer(row.rect)
-				|| row.has_focus()
-				|| focus_before_row.is_some_and(|id| [row.id, edit, invite].contains(&id))
-				|| ui.memory(|m| m.has_focus(edit) || m.has_focus(invite)))
+				|| focused)
 			|| !state.can_view(channel.id)
 		{
 			return 0.0;

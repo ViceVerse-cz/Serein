@@ -1280,7 +1280,11 @@ impl MessagingUi {
 									channel,
 									&response,
 									row.right_center(),
-									focus_before_row,
+									crate::channel_menu::controls_focused(
+										ui,
+										response.id,
+										focus_before_row,
+									),
 								)
 							} else {
 								0.0
