@@ -16,8 +16,17 @@ Follow the delivery mode and authorization in [AGENTS.md](../../../AGENTS.md). C
 
 ## Review and deliver
 
-Inspect branch, upstream and dirty paths; preserve unrelated work and use a task branch/worktree as required by the root instructions. Implement the complete requested slice, inspect the diff and run relevant verification. Add tests only per the root Tests section; no low-signal tests. Fix failures caused by the task and rerun checks invalidated by the fix. Use `cargo xtask check` for application changes outside `!fast`; avoid rebuilding unchanged code for documentation delivery. Record evidence in the PR: for visible changes, write a short Markdown report, attach the screenshots, and publish it as a PR artifact (evidence guidance).
-
-Stage explicit task paths, review the staged diff, commit and push normally to the existing origin. Use `.github/pull_request_template.md` and a Markdown body file. Reuse this task's open PR or create one with explicit base/head. Completed implementation is ready for review; draft is reserved for unfinished requested implementation. Pending/failed CI or unavailable evidence alone never forces draft status. Mark an existing draft ready when implementation is complete.
-
-Inspect PR checks and repair task-caused failures within scope. Report pre-existing failures, pending checks and unavailable evidence accurately; do not repeatedly retry infrastructure failures. Verify the PR URL, head and body after updating; for visible changes, also check the published artifact matches the current head, republishing it if code changed since. When the host provides PR linking, register the PR with the current thread. Finish with the link, result, verification and material limitations. Do not merge or publish a release without a separate request.
+- Inspect branch, upstream and dirty paths; preserve unrelated work and use a task branch/worktree as required by the root instructions.
+- Implement the complete requested slice, inspect the diff and run relevant verification.
+  - Add tests only per the root Tests section; no low-signal tests.
+  - Fix failures caused by the task and rerun checks invalidated by the fix.
+  - Use `cargo xtask check` for application changes outside `!fast`; avoid rebuilding unchanged code for documentation delivery.
+  - Record evidence in the PR: for visible changes, write a short Markdown report, attach the screenshots, and publish it as a PR artifact (evidence guidance).
+- Stage explicit task paths, review the staged diff, commit and push normally to the existing origin.
+- Use `.github/pull_request_template.md` and a Markdown body file. Reuse this task's open PR or create one with explicit base/head.
+  - Completed implementation is ready for review; draft is reserved for unfinished requested implementation. Pending/failed CI or unavailable evidence alone never forces draft status. Mark an existing draft ready when implementation is complete.
+- Inspect PR checks and repair task-caused failures within scope.
+  - Report pre-existing failures, pending checks and unavailable evidence accurately; do not repeatedly retry infrastructure failures.
+  - Verify the PR URL, head and body after updating; for visible changes, also check the published artifact matches the current head, republishing it if code changed since.
+  - When the host provides PR linking, register the PR with the current thread.
+  - Finish with the link, result, verification and material limitations. Do not merge or publish a release without a separate request.
