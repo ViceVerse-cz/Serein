@@ -53,7 +53,7 @@ struct Scheduled {
 	last_received: Option<Instant>,
 	accepted: u32,
 	dropped: u64,
-	metrics: (u32, u64, u64),
+	metrics: (u32, u64),
 	latest: Slot,
 	pending: std::collections::VecDeque<(platform::video::Picture, discord_voice::Presentation)>,
 	bytes: usize,
@@ -70,7 +70,6 @@ impl Scheduled {
 				(self.accepted as f64 / elapsed.as_secs_f64()).round() as u32,
 				(frame.encoded_total.saturating_sub(bytes) as f64 * 8.0 / elapsed.as_secs_f64())
 					.round() as u64,
-				self.dropped,
 			);
 			self.sample = Some((now, frame.encoded_total));
 			self.accepted = 0;
@@ -97,12 +96,12 @@ impl Scheduled {
 			.last_received
 			.is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_secs(1))
 		{
-			self.metrics = (0, 0, self.dropped);
+			self.metrics = (0, 0);
 			self.sample = None;
 			self.last_received = None;
 			self.accepted = 0;
 		}
-		self.metrics
+		(self.metrics.0, self.metrics.1, self.dropped)
 	}
 	fn store(&mut self, frame: discord_voice::RemoteFrame<'_>) -> bool {
 		let Some(presentation) = frame.presentation.clone() else {
@@ -603,13 +602,12 @@ impl Watch {
 			if let Ok(mut queue) = live.frames.try_lock() {
 				queue.limit = limit;
 				let now = Instant::now();
-				ui.stream_metrics[slot] = queue.rates(now);
-				let slot = &mut *queue;
-				if let Some(deadline) = slot.advance(now) {
+				if let Some(deadline) = queue.advance(now) {
 					live.wake
 						.picture_after(deadline.saturating_duration_since(now));
 				}
-				if let Some((picture, fresh)) = slot.latest.as_mut()
+				ui.stream_metrics[slot] = queue.rates(now);
+				if let Some((picture, fresh)) = queue.latest.as_mut()
 					&& std::mem::take(fresh)
 					&& let Some(texture) =
 						self.texture.upload(ctx, "remote-stream", picture.borrow())
@@ -1020,7 +1018,7 @@ mod tests {
 			resumed.encoded_total = second * 2000;
 			assert!(queue.receive(resumed, now + Duration::from_secs(second)));
 		}
-		assert_eq!(queue.metrics, (1, 16000, 2));
+		assert_eq!(queue.rates(now + Duration::from_secs(5)), (1, 16000, 2));
 	}
 
 	#[test]
@@ -1105,7 +1103,9 @@ mod tests {
 		assert!(queue.bytes <= DECODED_BUDGET);
 		assert!(queue.latest.is_none());
 		assert_eq!(queue.advance(now), Some(now + Duration::from_millis(228)));
+		let before = queue.rates(now).2;
 		queue.advance(now + Duration::from_millis(260));
+		assert_eq!(queue.rates(now + Duration::from_millis(260)).2, before + 2);
 		assert_eq!(queue.pending.len(), 5);
 		assert!(queue.latest.as_ref().unwrap().1);
 		assert!(queue.bytes + queue.latest.as_ref().unwrap().0.data.capacity() <= DECODED_BUDGET);

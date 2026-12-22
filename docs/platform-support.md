@@ -561,8 +561,10 @@ stream without verifying process lifetime. A new stream needs fresh approval.
 
 On Linux, Source audio follows the portal selection and waits for niri to
 identify a window when required. Choosing System or selected apps explicitly
-sets audio scope independently of the shared picture. On macOS a separate
-ScreenCaptureKit audio stream uses an inclusion filter. macOS may require
+sets audio scope independently of the shared picture. On macOS, Source uses
+the picture filter. System uses a separate display-wide audio stream even
+for a window share. Selected apps use a separate inclusion filter. Both
+exclude Serein’s own playback. macOS may require
 screen recording access to list applications even when the system picker can
 share a window without it. Native isolation and playback in an official client
 remain unverified.

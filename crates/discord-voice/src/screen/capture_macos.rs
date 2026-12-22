@@ -459,29 +459,38 @@ pub(crate) fn audio_apps() -> Vec<AudioApp> {
 
 // Use a second, audio-only stream. Filtering the picture's stream would
 // change the user's selected window or display along with the sound.
-fn app_audio(filter: AudioFilter, stop: Arc<AtomicBool>) -> Result<SCStream, &'static str> {
+fn separate_audio(filter: AudioFilter, stop: Arc<AtomicBool>) -> Result<SCStream, &'static str> {
 	let content = SCShareableContent::get().map_err(|_| "Screen recording permission denied")?;
 	let display = content
 		.displays()
 		.into_iter()
 		.next()
 		.ok_or("Selected display is no longer available")?;
-	let apps = content.applications();
-	let allowed: Vec<_> = apps
-		.iter()
-		.filter(|app| {
-			audio_app(app.process_id(), app.application_name())
-				.is_some_and(|app| filter.allows(app.id))
-		})
-		.take(client_core::screen::MAX_AUDIO_APPS)
-		.collect();
-	if allowed.is_empty() {
-		return Err("System audio callback could not be registered");
-	}
-	let audio_filter = SCContentFilter::create()
-		.with_display(&display)
-		.with_including_applications(&allowed, &[])
-		.build();
+	let audio_filter = match filter {
+		AudioFilter::System => SCContentFilter::create()
+			.with_display(&display)
+			.with_excluding_windows(&[])
+			.build(),
+		AudioFilter::Apps(_) => {
+			let apps = content.applications();
+			let allowed: Vec<_> = apps
+				.iter()
+				.filter(|app| {
+					audio_app(app.process_id(), app.application_name())
+						.is_some_and(|app| filter.allows(app.id))
+				})
+				.take(client_core::screen::MAX_AUDIO_APPS)
+				.collect();
+			if allowed.is_empty() {
+				return Err("System audio callback could not be registered");
+			}
+			SCContentFilter::create()
+				.with_display(&display)
+				.with_including_applications(&allowed, &[])
+				.build()
+		}
+		AudioFilter::Source => unreachable!("source audio uses the picture stream"),
+	};
 	let config = SCStreamConfiguration::new()
 		.with_width(2)
 		.with_height(2)
@@ -498,7 +507,7 @@ fn app_audio(filter: AudioFilter, stop: Arc<AtomicBool>) -> Result<SCStream, &'s
 }
 
 pub(crate) struct Capture {
-	app_sound: Option<SCStream>,
+	separate_sound: Option<SCStream>,
 	stream: SCStream,
 	_system_picker: PickerSession,
 }
@@ -576,13 +585,13 @@ impl Capture {
 			.with_shows_cursor(settings.cursor)
 			.with_fps(settings.fps)
 			.with_queue_depth(3);
-		let mut app_sound =
-			if audio.is_some() && matches!(settings.audio_filter, AudioFilter::Apps(_)) {
-				Some(app_audio(settings.audio_filter, stop.clone())?)
-			} else {
-				None
-			};
-		if audio.is_some() && app_sound.is_none() {
+		let mut separate_sound = if audio.is_some() && settings.audio_filter != AudioFilter::Source
+		{
+			Some(separate_audio(settings.audio_filter, stop.clone())?)
+		} else {
+			None
+		};
+		if audio.is_some() && separate_sound.is_none() {
 			// Serein's own playback is excluded so the call is not echoed into the stream.
 			config = config
 				.with_captures_audio(true)
@@ -610,7 +619,7 @@ impl Capture {
 			return Err("Screen capture frame callback could not be registered");
 		}
 		if let Some(audio) = audio
-			&& app_sound
+			&& separate_sound
 				.as_mut()
 				.unwrap_or(&mut stream)
 				.add_output_handler(
@@ -632,14 +641,14 @@ impl Capture {
 		stream
 			.start_capture()
 			.map_err(|_| "Screen capture could not be started")?;
-		if let Some(sound) = &mut app_sound
+		if let Some(sound) = &mut separate_sound
 			&& sound.start_capture().is_err()
 		{
 			let _ = stream.stop_capture();
 			return Err("System audio callback could not be registered");
 		}
 		Ok(Self {
-			app_sound,
+			separate_sound,
 			stream,
 			_system_picker: system_picker,
 		})
@@ -648,7 +657,7 @@ impl Capture {
 
 impl Drop for Capture {
 	fn drop(&mut self) {
-		if let Some(sound) = &mut self.app_sound {
+		if let Some(sound) = &mut self.separate_sound {
 			let _ = sound.stop_capture();
 		}
 		let _ = self.stream.stop_capture();

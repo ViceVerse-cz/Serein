@@ -673,7 +673,7 @@ pub struct MessagingUi {
 	pub voice_remote_video: Vec<(Id, egui::load::SizedTexture)>,
 	/// Latest picture of the screen share this device chose to watch; desktop-owned texture.
 	pub voice_streams: [WatchedStream; client_core::voice::MAX_WATCHED_STREAMS],
-	/// Per-watch measured FPS, encoded bits/s and dropped frames.
+	/// Per-watch accepted pictures/s (before presentation), encoded bits/s and cumulative drops.
 	pub stream_metrics: [(u32, u64, u64); client_core::voice::MAX_WATCHED_STREAMS],
 	/// Individual stream levels, relative to the master stream level.
 	pub stream_gain: [Option<(Id, u16)>; client_core::voice::MAX_WATCHED_STREAMS],
@@ -6533,6 +6533,7 @@ impl MessagingUi {
 		self.apply_background_effects(ui.ctx(), state, &mut commands);
 		// Fullscreen media owns the whole client surface, including during native resizing.
 		self.show_stream_windows(ui.ctx(), state);
+		self.apply_watch_request(state);
 		if self.show_fullscreen_voice(ui.ctx(), state) {
 			return commands;
 		}

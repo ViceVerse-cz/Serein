@@ -515,6 +515,15 @@ impl Screen {
 			} else if ui.screen.open
 				&& let Some(frame) = preview.worker.take_preview()
 			{
+				// Never render a private frame on a display that is still being sent.
+				if !preview.shown
+					&& let Some(live) = &self.live
+					&& !matches!(live.source, screen::SourceId::Window(_))
+					&& !live.worker.paused()
+				{
+					live.worker.pause();
+					ui.screen.preview = None;
+				}
 				let image = egui::ColorImage::from_rgba_unmultiplied(
 					[frame.width() as usize, frame.height() as usize],
 					frame.as_raw(),
@@ -546,10 +555,14 @@ impl Screen {
 						&& state.has_stream_access(context.1)
 						&& (self.live.is_some() || state.can_stream(context.1))
 					{
+						// Native pickers can appear on the shared display immediately.
+						// Windows direct capture can prepare behind a spinner instead.
 						if let Some(live) = &self.live
-							// A desktop share can capture the preview dialog itself.
-                        // Only a separately captured external window can stay live.
-                        && (!matches!(live.source,screen::SourceId::Window(_)) || matches!(settings.source,screen::SourceId::SystemPicker|screen::SourceId::Portal))
+							&& (matches!(
+								settings.source,
+								screen::SourceId::SystemPicker | screen::SourceId::Portal
+							) || (!cfg!(target_os = "windows")
+								&& !matches!(live.source, screen::SourceId::Window(_))))
 						{
 							live.worker.pause();
 							ui.screen.preview = None;
@@ -1382,6 +1395,39 @@ mod tests {
 			call,
 			context,
 		)
+	}
+
+	#[test]
+	fn private_display_preview_pauses_before_presentation_and_stays_paused_on_cancel() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let (_done, result) = mpsc::sync_channel(1);
+		let (mut desktop, state, mut ui, ctx, call, _) = live_screen(&runtime, result);
+		desktop.live.as_mut().unwrap().task = runtime.spawn(std::future::pending());
+		let settings = Settings {
+			source: screen::SourceId::Display(2),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+			audio_filter: Default::default(),
+		};
+		ui.screen.open = true;
+		ui.screen.staging = Some(settings);
+		let (worker, video) = Worker::synthetic_preview(settings);
+		desktop.preview = Some(Preview {
+			context: ui.screen.context.unwrap(),
+			worker,
+			video,
+			shown: false,
+		});
+		desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()));
+		assert!(ui.screen.private_preview.is_some() && ui.screen.privacy_paused);
+		ui.screen.open = false;
+		desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call));
+		assert!(ui.screen.private_preview.is_none() && ui.screen.privacy_paused);
 	}
 
 	#[test]

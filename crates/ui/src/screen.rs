@@ -344,6 +344,8 @@ impl ScreenUi {
 						);
 					} else {
 						ui.spinner();
+						// A display can still be live while direct capture starts.
+						return;
 					}
 					ui.label(format!(
 						"{} × {} · {} fps",
