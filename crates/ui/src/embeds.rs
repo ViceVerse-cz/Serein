@@ -255,7 +255,7 @@ fn artwork_folded(
 ) -> bool {
 	let kind = crate::folded_media::Kind::LinkedMedia;
 	crate::folded_media::hidden(ctx, kind)
-		&& !groups(&message.embeds).any(|(index, group)| {
+		&& !groups(&message.embeds, split_kinds(ctx)).any(|(index, group)| {
 			group.iter().any(&preview)
 				&& !crate::folded_media::folded(ctx, kind, message.id, || {
 					crate::folded_media::Item::embeds(index, group)
@@ -527,7 +527,8 @@ pub fn soundcloud_track(embed: &Embed) -> Option<model::Attachment> {
 
 // Discord link previews carry additional images as same-URL embed entries.
 // Only consume continuations without independent content (or with repeated metadata).
-fn gallery_len(embeds: &[Embed]) -> usize {
+// `split_kinds` keeps cards and linked images apart, see [`split_kinds`].
+fn gallery_len(embeds: &[Embed], split_kinds: bool) -> usize {
 	let Some(first) = embeds.first() else {
 		return 0;
 	};
@@ -543,8 +544,7 @@ fn gallery_len(embeds: &[Embed]) -> usize {
 		.iter()
 		.take_while(|e| {
 			eligible(e)
-				// Each kind follows its own fold switch.
-				&& fold_kind(e) == fold_kind(first)
+				&& (!split_kinds || fold_kind(e) == fold_kind(first))
 				&& e.url == first.url
 				&& (e.title.is_none() || e.title == first.title)
 				&& (e.description.is_none() || e.description == first.description)
@@ -558,13 +558,20 @@ fn gallery_len(embeds: &[Embed]) -> usize {
 		.count()
 }
 
+/// Whether the reader hides only one of page cards and linked media. A gallery mixing both then
+/// splits so each member follows its own switch; otherwise it stays whole.
+fn split_kinds(ctx: &egui::Context) -> bool {
+	use crate::folded_media::{Kind, hidden};
+	hidden(ctx, Kind::LinkPreview) != hidden(ctx, Kind::LinkedMedia)
+}
+
 /// Each drawn embed group, with its position: one card or one gallery.
-fn groups(embeds: &[Embed]) -> impl Iterator<Item = (usize, &[Embed])> + '_ {
+fn groups(embeds: &[Embed], split_kinds: bool) -> impl Iterator<Item = (usize, &[Embed])> + '_ {
 	let mut index = 0;
 	std::iter::from_fn(move || {
 		(index < embeds.len()).then(|| {
 			let start = index;
-			index += gallery_len(&embeds[start..]);
+			index += gallery_len(&embeds[start..], split_kinds);
 			(start, &embeds[start..index])
 		})
 	})
@@ -592,7 +599,7 @@ fn fold_kind(embed: &Embed) -> crate::folded_media::Kind {
 /// Whether linked media of `message` is folded, so the links naming it stay in its text.
 pub(crate) fn linked_media_folded(ctx: &egui::Context, message: &Message) -> bool {
 	!message.embeds_suppressed
-		&& groups(&message.embeds).any(|(index, group)| {
+		&& groups(&message.embeds, split_kinds(ctx)).any(|(index, group)| {
 			linked_media(&group[0])
 				&& crate::folded_media::folded(
 					ctx,
@@ -1227,8 +1234,9 @@ pub fn show(
 	// Hidden linked artwork stays text in the body, so its preview row must remain.
 	let media_links_hidden =
 		crate::folded_media::hidden(ui.ctx(), crate::folded_media::Kind::LinkedMedia);
+	let split_kinds = split_kinds(ui.ctx());
 	while index < message.embeds.len() {
-		let count = gallery_len(&message.embeds[index..]);
+		let count = gallery_len(&message.embeds[index..], split_kinds);
 		let group = &message.embeds[index..index + count];
 		let embed = &group[0];
 		if is_poll_result(embed)
@@ -1705,7 +1713,8 @@ pub fn estimated_height(
 	let mut height = 0.0;
 	let mut index = 0;
 	while index < embeds.len() {
-		let count = gallery_len(&embeds[index..]);
+		// An estimate: it ignores folding, and so the split too.
+		let count = gallery_len(&embeds[index..], false);
 		let e = &embeds[index];
 		if sticker_preview(e, linked_sticker)
 			|| inline_emoji_preview(e, message, cache, body_revealed)
@@ -2684,14 +2693,14 @@ mod tests {
 	fn gallery_groups_only_related_images_and_preserves_independent_content() {
 		let mut embeds = gallery_embeds(3);
 		embeds[0].title = Some("Gallery title".into());
-		assert_eq!(gallery_len(&embeds), 3);
+		assert_eq!(gallery_len(&embeds, false), 3);
 		let mut message = test_support::message(1, model::Id(1));
 		message.embeds = embeds.clone();
 		assert!(
 			estimated_height(&message, None, &mut FormatCache::default(), Some(0)) < 3.0 * 300.0
 		);
 		embeds[1].title = embeds[0].title.clone();
-		assert_eq!(gallery_len(&embeds), 3);
+		assert_eq!(gallery_len(&embeds, false), 3);
 		for variant in 0..7 {
 			let mut separate = embeds.clone();
 			match variant {
@@ -2705,11 +2714,11 @@ mod tests {
 				5 => separate[1].video = Some(Default::default()),
 				_ => separate[1].kind = "gifv".into(),
 			}
-			assert_eq!(gallery_len(&separate), 1, "variant {variant}");
+			assert_eq!(gallery_len(&separate, false), 1, "variant {variant}");
 		}
-		assert_eq!(gallery_len(&[]), 0);
+		assert_eq!(gallery_len(&[], false), 0);
 		assert_eq!(
-			gallery_len(&gallery_embeds(model::MAX_EMBEDS)),
+			gallery_len(&gallery_embeds(model::MAX_EMBEDS), false),
 			model::MAX_EMBEDS
 		);
 	}
@@ -2720,7 +2729,12 @@ mod tests {
 		let mut message = test_support::message(1, model::Id(1));
 		message.embeds = gallery_embeds(2);
 		message.embeds[1].kind = "image".into();
-		for (link_previews, linked_media) in [(true, false), (false, true)] {
+		for (link_previews, linked_media, groups_drawn) in [
+			(true, true, 1),
+			(true, false, 2),
+			(false, true, 2),
+			(false, false, 1),
+		] {
 			let ctx = egui::Context::default();
 			crate::folded_media::publish(
 				&ctx,
@@ -2729,6 +2743,10 @@ mod tests {
 					linked_media,
 					attachment_media: true,
 				},
+			);
+			assert_eq!(
+				groups(&message.embeds, split_kinds(&ctx)).count(),
+				groups_drawn
 			);
 			let mut images = Avatars::default();
 			ctx.run_ui(egui::RawInput::default(), |ui| {
