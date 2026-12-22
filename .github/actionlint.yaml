@@ -1,6 +1,0 @@
-# The runner's nonstandard `parallel:` step groups are valid here but unknown
-# to actionlint, so only its syntax-check complaints about them are silenced.
-paths:
-  .github/workflows/ci.yml:
-    ignore:
-      - "step must run script with \"run\" section or run action with \"uses\" section"

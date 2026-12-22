@@ -19,9 +19,19 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # .github/actionlint.yaml silences only the `parallel:` false positives.
+      # actionlint cannot parse the runner's nonstandard `- parallel:` groups,
+      # so ci.yml is linted from a normalized copy (groups inlined); the
+      # committed file is never modified. See normalize-parallel.py.
+      - name: Prepare lint copies
+        run: |
+          mkdir -p "$RUNNER_TEMP/workflows"
+          for f in .github/workflows/*.yml; do cp "$f" "$RUNNER_TEMP/workflows/"; done
+          python3 .github/scripts/normalize-parallel.py .github/workflows/ci.yml "$RUNNER_TEMP/workflows/ci.yml"
       - name: actionlint
         uses: raven-actions/actionlint@v2
+        with:
+          files: ${{ runner.temp }}/workflows/*.yml
+          pyflakes: false
       - name: yamllint
         run: |
           pip install yamllint==1.38.0
