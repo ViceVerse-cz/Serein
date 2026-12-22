@@ -601,6 +601,15 @@ pub(crate) fn linked_media_folded(ctx: &egui::Context, message: &Message) -> boo
 		})
 }
 
+/// Where a folded embed leads: its page, or else the media file itself.
+fn folded_target(embed: &Embed) -> Option<&str> {
+	embed
+		.url
+		.as_deref()
+		.or_else(|| inline_image(embed)?.url.as_deref())
+		.or_else(|| embed.video.as_ref()?.url.as_deref())
+}
+
 /// A folded embed: what it names and where it leads, with the button that draws it. The link
 /// opens through the same confirmation as any other; nothing of the embed is downloaded.
 fn folded_row(
@@ -610,10 +619,7 @@ fn folded_row(
 	opening: &mut Option<String>,
 ) {
 	let embed = &group[0];
-	let target = embed
-		.url
-		.as_deref()
-		.or_else(|| inline_image(embed).and_then(|media| media.url.as_deref()));
+	let target = folded_target(embed);
 	let host = target.and_then(crate::folded_media::host);
 	let host = host.as_deref();
 	let named = |name: &str| !name.trim().is_empty();
@@ -2208,6 +2214,10 @@ mod tests {
 			..bare_video.clone()
 		};
 		assert!(linked_media(&soundcloud) && linked_media(&bare_video));
+		assert_eq!(
+			folded_target(&bare_video),
+			Some("https://example.org/clip.mp4")
+		);
 		// The card draws a clip or plays a proxied file whatever the embed's kind.
 		let mut untagged = Embed {
 			kind: "rich".into(),
