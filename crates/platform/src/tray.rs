@@ -290,6 +290,13 @@ mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::Tray;
 
+#[cfg(target_os = "linux")]
+pub(crate) fn uses_attention_badge(desktop: &str) -> bool {
+	desktop
+		.split(':')
+		.any(|name| name.eq_ignore_ascii_case("GNOME"))
+}
+
 #[cfg(target_os = "windows")]
 pub use native::Tray;
 
@@ -1275,6 +1282,13 @@ mod tests {
 	}
 
 	use super::*;
+
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn gnome_badge_matches_a_desktop_name_in_a_combined_session() {
+		assert!(uses_attention_badge("ubuntu:GNOME"));
+		assert!(!uses_attention_badge("KDE"));
+	}
 
 	#[test]
 	fn localized_tray_menu_preserves_events_and_state() {
