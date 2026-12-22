@@ -24,21 +24,56 @@ const UNAVAILABLE: u8 = 2;
 /// The host has been gone past [`HOST_RETURN_GRACE`]. The item returns to ready with a host.
 const WAITING_FOR_HOST: u8 = 3;
 
+/// Mask of the availability state inside [`Events::availability`].
+const STATE_MASK: u64 = u8::MAX as u64;
+
 struct Events {
 	bits: AtomicU8,
-	/// One of [`PENDING`], [`READY`], [`UNAVAILABLE`] or [`WAITING_FOR_HOST`].
-	availability: AtomicU8,
-	// Bumped on every host loss and return, so a grace timer only fires for the loss that
-	// started it and the host has not come back since.
-	host_changes: AtomicU64,
+	/// The low byte is one of [`PENDING`], [`READY`], [`UNAVAILABLE`] or [`WAITING_FOR_HOST`].
+	/// The upper bits are a generation bumped on every host loss and return, so a grace timer
+	/// only fires for the loss that started it and the host has not come back since.
+	availability: AtomicU64,
 	wake: Box<dyn Fn() + Send + Sync>,
 	restore: Box<dyn Fn() + Send + Sync>,
 }
 
 impl Events {
+	fn availability(&self) -> u8 {
+		self.availability.load(Ordering::Acquire) as u8
+	}
+
+	/// Bumps the generation without changing availability and returns the new generation.
+	fn bump_generation(&self) -> u64 {
+		let mut current = self.availability.load(Ordering::Acquire);
+		loop {
+			let next = ((current >> 8).wrapping_add(1) << 8) | (current & STATE_MASK);
+			match self.availability.compare_exchange_weak(
+				current,
+				next,
+				Ordering::AcqRel,
+				Ordering::Acquire,
+			) {
+				Ok(_) => return next >> 8,
+				Err(actual) => current = actual,
+			}
+		}
+	}
+
 	fn push(&self, event: Event) {
 		if event == Event::Unavailable {
-			self.availability.store(UNAVAILABLE, Ordering::Release);
+			let mut current = self.availability.load(Ordering::Acquire);
+			loop {
+				let next = (current & !STATE_MASK) | UNAVAILABLE as u64;
+				match self.availability.compare_exchange_weak(
+					current,
+					next,
+					Ordering::AcqRel,
+					Ordering::Acquire,
+				) {
+					Ok(_) => break,
+					Err(actual) => current = actual,
+				}
+			}
 		}
 		self.signal(event);
 	}
@@ -75,8 +110,7 @@ impl Tray {
 			.map_err(|_| "The tray requires the application runtime.")?;
 		let events = Arc::new(Events {
 			bits: AtomicU8::new(0),
-			availability: AtomicU8::new(0),
-			host_changes: AtomicU64::new(0),
+			availability: AtomicU64::new(PENDING as u64),
 			wake: Box::new(wake),
 			restore: Box::new(restore),
 		});
@@ -161,12 +195,21 @@ impl Tray {
 				let _ = tokio::time::timeout(Duration::from_secs(2), handle.shutdown()).await;
 				return;
 			}
-			if worker_events
-				.availability
-				.compare_exchange(PENDING, READY, Ordering::AcqRel, Ordering::Acquire)
-				.is_ok()
-			{
-				(worker_events.wake)();
+			let mut current = worker_events.availability.load(Ordering::Acquire);
+			loop {
+				if current as u8 != PENDING {
+					break;
+				}
+				let next = (current & !STATE_MASK) | READY as u64;
+				if worker_events
+					.availability
+					.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire)
+					.is_ok()
+				{
+					(worker_events.wake)();
+					break;
+				}
+				current = worker_events.availability.load(Ordering::Acquire);
 			}
 			loop {
 				tokio::select! {
@@ -202,22 +245,19 @@ impl Tray {
 		})
 	}
 	pub fn is_available(&self) -> bool {
-		self.events.availability.load(Ordering::Acquire) == READY
+		self.events.availability() == READY
 	}
 
 	/// Whether the host has been gone past [`HOST_RETURN_GRACE`].
 	pub fn is_waiting_for_host(&self) -> bool {
-		self.events.availability.load(Ordering::Acquire) == WAITING_FOR_HOST
+		self.events.availability() == WAITING_FOR_HOST
 	}
 
 	/// Whether the tray is available, or becomes available again on its own when a host
 	/// returns. The application should keep such a tray. Reads the state once, so a host
 	/// leaving or returning meanwhile cannot make a recoverable tray look failed.
 	pub fn is_recoverable(&self) -> bool {
-		matches!(
-			self.events.availability.load(Ordering::Acquire),
-			READY | WAITING_FOR_HOST
-		)
+		matches!(self.events.availability(), READY | WAITING_FOR_HOST)
 	}
 
 	pub fn set_voice_state(&self, _state: super::VoiceState) {}
@@ -268,7 +308,7 @@ impl Drop for Tray {
 	/// Cancels a pending host-loss grace timer, which would otherwise restore the window for
 	/// a tray the application already dropped.
 	fn drop(&mut self) {
-		self.events.host_changes.fetch_add(1, Ordering::AcqRel);
+		self.events.bump_generation();
 	}
 }
 
@@ -548,28 +588,32 @@ impl ksni::Tray for Item {
 			ksni::OfflineReason::No => WAITING_FOR_HOST,
 			_ => UNAVAILABLE,
 		};
-		let loss = self.events.host_changes.fetch_add(1, Ordering::AcqRel) + 1;
+		let loss = self.events.bump_generation();
 		let events = self.events.clone();
 		self.runtime.spawn(async move {
 			tokio::time::sleep(HOST_RETURN_GRACE).await;
-			if events.host_changes.load(Ordering::Acquire) != loss
-				|| events
-					.availability
-					.compare_exchange(READY, lost, Ordering::AcqRel, Ordering::Acquire)
-					.is_err()
-			{
-				return;
-			}
-			// A host that returned between the check above and the exchange found nothing
-			// waiting to clear.
-			if events.host_changes.load(Ordering::Acquire) != loss {
-				if events
-					.availability
-					.compare_exchange(lost, READY, Ordering::AcqRel, Ordering::Acquire)
-					.is_ok()
-				{
-					(events.wake)();
-				}
+			let generation = loss << 8;
+			let expire = |state: u8| generation | state as u64;
+			let transitioned = events
+				.availability
+				.compare_exchange(
+					expire(READY),
+					expire(lost),
+					Ordering::AcqRel,
+					Ordering::Acquire,
+				)
+				.is_ok()
+				|| (lost == UNAVAILABLE
+					&& events
+						.availability
+						.compare_exchange(
+							expire(WAITING_FOR_HOST),
+							expire(UNAVAILABLE),
+							Ordering::AcqRel,
+							Ordering::Acquire,
+						)
+						.is_ok());
+			if !transitioned || events.availability.load(Ordering::Acquire) != expire(lost) {
 				return;
 			}
 			events.signal(Event::Unavailable);
@@ -578,14 +622,26 @@ impl ksni::Tray for Item {
 	}
 	/// Makes a tray waiting for a host available again. ksni registers the item itself.
 	fn watcher_online(&self) {
-		self.events.host_changes.fetch_add(1, Ordering::AcqRel);
-		if self
-			.events
-			.availability
-			.compare_exchange(WAITING_FOR_HOST, READY, Ordering::AcqRel, Ordering::Acquire)
-			.is_ok()
-		{
-			(self.events.wake)();
+		let mut current = self.events.availability.load(Ordering::Acquire);
+		loop {
+			let state = current as u8;
+			let restored = state == WAITING_FOR_HOST;
+			let next = (((current >> 8).wrapping_add(1)) << 8)
+				| if restored { READY } else { state } as u64;
+			match self.events.availability.compare_exchange_weak(
+				current,
+				next,
+				Ordering::AcqRel,
+				Ordering::Acquire,
+			) {
+				Ok(_) => {
+					if restored {
+						(self.events.wake)();
+					}
+					return;
+				}
+				Err(actual) => current = actual,
+			}
 		}
 	}
 }
