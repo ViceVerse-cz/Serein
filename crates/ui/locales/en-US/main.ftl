@@ -1877,6 +1877,7 @@ date-full-year-first = { $weekday }, { $year } { $month } { $day } at { $time }
 markdown-confirm-external-link-cancel = Cancel
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Open external link?
+markdown-confirm-external-link-never-ask = Don't ask again
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Open in Browser
 # Context: confirm_external_link
@@ -4980,6 +4981,11 @@ settings-text-replace-move-down = Move rule down
 settings-text-replace-delete = Delete rule
 settings-text-replace-add = Add replacement
 settings-message-authors = Message authors
+settings-motion = Motion
+settings-reduce-motion = Reduce motion
+settings-reduce-motion-description = Menus, dialogs and panels appear at once instead of growing, sliding and fading.
+settings-reduce-motion-on = On
+settings-reduce-motion-off = Off
 settings-username-display = Username in author rows
 settings-username-display-description = Show the account username beside the display name, or in its place, in message headers.
 settings-username-off = Off
@@ -5830,6 +5836,8 @@ screen-source-kind-system-dialog = System permission dialog
 search-filters-error-choose-user = Choose a user from the suggestions.
 search-filters-error-choose-channel = Choose a channel from the suggestions.
 search-filters-error-date = Enter dates as YYYY-MM-DD, after January 1, 2015.
+stickers-from-source = from { $source }
+stickers-add-sticker = Add Sticker
 stickers-recently-used = Recently Used
 switcher-friend = Friend
 server-audit-log-unknown-time = Unknown time
@@ -6386,10 +6394,10 @@ guild-tag-loading = Loading server info…
 guild-tag-open-server = Open server
 guild-tag-retry = Retry
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } member
-       *[other] { $count } members
+        [one] { $count } server
+       *[other] { $count } servers
     }
 guild-tag-members = Members: { $count }
 guild-tag-close = Close server info

@@ -1762,6 +1762,7 @@ date-full-year-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
 markdown-confirm-external-link-cancel = キャンセル
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = 外部リンクを開きますか?
+markdown-confirm-external-link-never-ask = 今後は確認しない
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = ブラウザで開く
 # Context: confirm_external_link
@@ -5336,6 +5337,8 @@ screen-source-kind-system-dialog = システムの許可ダイアログ
 search-filters-error-choose-user = 候補からユーザーを選択してください。
 search-filters-error-choose-channel = 候補からチャンネルを選択してください。
 search-filters-error-date = 日付は YYYY-MM-DD 形式で、2015 年 1 月 1 日以降を入力してください。
+stickers-from-source = { $source } より
+stickers-add-sticker = ステッカーを追加
 stickers-recently-used = 最近使用したもの
 switcher-friend = フレンド
 server-audit-log-unknown-time = 不明な時刻
@@ -6038,6 +6041,11 @@ settings-text-replace-move-down = ルールを下げる
 settings-text-replace-delete = ルールを削除
 settings-text-replace-add = 置換を追加
 settings-message-authors = メッセージの作成者
+settings-motion = モーション
+settings-reduce-motion = アニメーションを減らす
+settings-reduce-motion-description = メニュー、ダイアログ、パネルを拡大・スライド・フェードなしですぐに表示します。
+settings-reduce-motion-on = オン
+settings-reduce-motion-off = オフ
 settings-username-display = 作成者行にユーザー名を表示
 settings-username-display-description = メッセージのヘッダーで、アカウントのユーザー名を表示名の横、またはその代わりに表示します。
 settings-username-off = オフ
@@ -6230,7 +6238,7 @@ guild-tag-loading = サーバー情報を読み込み中…
 guild-tag-open-server = サーバーを開く
 guild-tag-retry = 再試行
 guild-tag-online = { $count } 人オンライン
-member-total-count = メンバー { $count } 人
+folder-server-count = サーバー { $count } 個
 guild-tag-members = メンバー: { $count }
 guild-tag-close = サーバー情報を閉じる
 guild-tag-click-hint = クリックしてサーバー情報を表示

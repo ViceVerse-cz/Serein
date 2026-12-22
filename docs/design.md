@@ -8,8 +8,8 @@ and spacing live in `crates/ui/src/design.rs`; every view resolves colours throu
 
 ## Theme tokens and presets
 
-The `Palette` carries surface roles: `base` (title strip and server rail), `sidebar`
-(channel and member lists), `chat`, `raised` (composer, cards, search field, popovers), `hover`,
+The `Palette` carries surface roles: `base` (title strip, server rail and member list), `sidebar`
+(channel list), `chat`, `raised` (composer, cards, search field, popovers), `hover`,
 `selected`, `border`, `text_strong`/`text`/`muted`, `link`, `accent` (Serein azure `#1a72e8`),
 presence
 colours, mention colours and an optional two-stop `backdrop` gradient. `canvas` and `surface`
@@ -95,6 +95,10 @@ only while such a palette is active.
   The Show server list setting and the Toggle Server List shortcut hide it. The column keeps
   its width and the lists take the rail's 64px, so the account card below keeps its width. A
   28px home button sits beside the server name, and the lists' left corners are square.
+  Hovering a tile opens one card (`design::rail_card`) with the name in bold, followed by voice
+  avatars or a folder's server count when there are any.
+- Dragged channels, pinned messages and voice members (`drag.rs`) lift a copy of their own row,
+  icons and avatars included, which follows the pointer inside the list while the original dims.
 - The lists and conversation share one rounded surface beside the rail. Channel sidebar
   (240px default, resizable): 48px header with the server name, category eyebrows with chevrons,
   32px rows with `#`/speaker/forum/thread glyphs, `selected`/`hover` fills, unread edge pill,
@@ -105,7 +109,8 @@ only while such a palette is active.
   inherited access. Advanced permissions below pairs a roles/members column with a searchable list of
   deny / inherit / allow rows; the list is the role editor's own table without server-only entries.
   Account card at the bottom (`raised`, avatar with presence dot, name, status, settings gear).
-- Conversation header (48px): channel glyph or DM avatar, semibold name, then icon buttons
+- Conversation header (48px): channel glyph (with the list's lock corner) or DM avatar, semibold name,
+  the channel description on one line (hover shows all of it), then icon buttons
   (reload, threads/archive, pins, member list toggle), a 144px search field and DM call/voice
   controls. A thin notice strip appears only for loading/stale/archive/history states.
 - Split chat: from 760px of body width, a thread or forum post opens in a right column beside its
@@ -114,11 +119,13 @@ only while such a palette is active.
   other column renders its parked window, and a press in it activates it in place. A forum post adds
   a React to Post / Follow bar under its opening message. Closing returns to the parent, and Open in
   Full View gives the thread the whole body. Narrower bodies show one conversation as before.
-- Sheets: the split chat column and the member list are their own rounded sheets. An 8px seam in the
-  title bar's colour runs down between them and the conversation (`design::paint_seam`).
+- Sheets: the split chat column is its own rounded sheet. An 8px seam in the title bar's colour runs
+  down between it and the conversation (`design::paint_seam`). The member list shares that colour, so
+  it continues the title bar around the conversation's rounded edge.
 - Motion (`crates/ui/src/motion.rs`): menus, submenus, dialogs and popouts grow from where they were
-  opened (about 140ms) and fade on close (about 90ms); a sheet glides in when it opens. Only painted
-  shapes move, so clicks and focus never wait, and a zero `animation_time` turns it off.
+  opened (about 110ms) and fade on close (about 75ms); a sheet glides in when it opens. Only painted
+  shapes move, so clicks and focus never wait. Appearance › Motion offers Sync with system (default), On and Off;
+  reduced motion zeroes `animation_time`, so new animations should derive from it or `motion::time`.
 - Menus: every context menu, dropdown and submenu is built from `crates/ui/src/menu.rs` rows (34px,
   14px medium labels, optional leading icon/role dot/avatar and subtext, trailing chevron, checkbox,
   radio or check). Separators collapse around absent groups. Roles are picked from one component,
@@ -135,6 +142,9 @@ only while such a palette is active.
   that menu. Translate hands at most 2 KiB of the selected text to the ordinary external-link
   confirmation flow for Google Translate in the user's browser; Serein does not make a translation
   request itself. A bookmark is not shown because Serein has no bookmark store/service path.
+- GIF, sticker and emoji picker: pill tabs, one search field and a footer naming what the pointer is
+  on. Stickers sit four to a row under collapsible server sections, with a rail that jumps to each;
+  people who can manage a server's stickers get an Add Sticker tile.
 - Composer: rounded `raised` bar with attach (+), placeholder `Message #channel`, emoji picker
   and send icons; a character counter appears within 200 characters of the limit.
   Typing `@game` offers a game-search option. Selecting it leaves an `@game` filter chip
@@ -215,6 +225,11 @@ and a red hang-up button, a green "In a call" badge in the header, mute/deafen t
 account card, and a "Voice Connected" panel above it while connected. While this device's
 screen share is capturing, a live section above "Voice Connected" shows the source, chosen
 height/frame rate and a stop control. Activities and soundboard are shown disabled.
+
+A Stage keeps that call layout: a topic header with the live state, the same 16:9 tiles for
+speakers, and collapsible sections for raised hands and the audience, which renders at most 120
+avatars. Only people who can manage speakers see the requests section; others see a hand badge.
+Dragging a DM call's lower edge resizes it, and the height is remembered per layout (voice, video).
 
 Settings > Chat also offers an original native adaptation of Equicord's `noBlockedMessages`
 behavior (upstream reference `0d4da19faff378b7f62fd7fd31e78499a5e03e5b`, GPL-3.0-or-later), not

@@ -1828,6 +1828,7 @@ date-full-year-first = { $weekday }, { $day }. { $month } { $year } um { $time }
 markdown-confirm-external-link-cancel = Abbrechen
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Externen Link öffnen?
+markdown-confirm-external-link-never-ask = Nicht mehr fragen
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Im Browser öffnen
 # Context: confirm_external_link
@@ -4913,6 +4914,11 @@ settings-text-replace-move-down = Regel nach unten
 settings-text-replace-delete = Regel löschen
 settings-text-replace-add = Ersetzung hinzufügen
 settings-message-authors = Nachrichtenautoren
+settings-motion = Bewegung
+settings-reduce-motion = Bewegung reduzieren
+settings-reduce-motion-description = Menüs, Dialoge und Bereiche erscheinen sofort, ohne zu wachsen, zu gleiten oder einzublenden.
+settings-reduce-motion-on = Ein
+settings-reduce-motion-off = Aus
 settings-username-display = Benutzername in Autorenzeilen
 settings-username-display-description = Zeige den Kontobenutzernamen neben dem Anzeigenamen oder an seiner Stelle in Nachrichtenüberschriften.
 settings-username-off = Aus
@@ -5755,6 +5761,8 @@ screen-source-kind-system-dialog = Systemberechtigungsdialog
 search-filters-error-choose-user = Wählen Sie einen Nutzer aus den Vorschlägen.
 search-filters-error-choose-channel = Wählen Sie einen Kanal aus den Vorschlägen.
 search-filters-error-date = Geben Sie Daten im Format JJJJ-MM-TT nach dem 1. Januar 2015 ein.
+stickers-from-source = aus { $source }
+stickers-add-sticker = Sticker hinzufügen
 stickers-recently-used = Kürzlich verwendet
 switcher-friend = Freund
 server-audit-log-unknown-time = Unbekannte Zeit
@@ -6310,10 +6318,10 @@ guild-tag-loading = Serverinformationen werden geladen…
 guild-tag-open-server = Server öffnen
 guild-tag-retry = Erneut versuchen
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } Mitglied
-       *[other] { $count } Mitglieder
+        [one] { $count } Server
+       *[other] { $count } Server
     }
 guild-tag-members = Mitglieder: { $count }
 guild-tag-close = Serverinformationen schließen

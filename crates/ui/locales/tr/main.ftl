@@ -1829,6 +1829,7 @@ date-full-year-first = { $day } { $month } { $year } { $weekday } { $time }
 markdown-confirm-external-link-cancel = İptal etmek
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Harici bağlantı açılsın mı?
+markdown-confirm-external-link-never-ask = Bir daha sorma
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Tarayıcıda Aç
 # Context: confirm_external_link
@@ -4904,6 +4905,11 @@ settings-text-replace-move-down = Kuralı aşağı taşı
 settings-text-replace-delete = Kuralı sil
 settings-text-replace-add = Değiştirme ekle
 settings-message-authors = İleti yazarları
+settings-motion = Hareket
+settings-reduce-motion = Hareketi azalt
+settings-reduce-motion-description = Menüler, iletişim kutuları ve paneller büyümeden, kaymadan ve solmadan hemen görünür.
+settings-reduce-motion-on = Açık
+settings-reduce-motion-off = Kapalı
 settings-username-display = Yazar satırlarında kullanıcı adı
 settings-username-display-description = İleti başlıklarında hesap kullanıcı adını görünen adın yanında veya onun yerine göster.
 settings-username-off = Kapalı
@@ -5695,6 +5701,8 @@ screen-source-kind-system-dialog = Sistem izin iletişim kutusu
 search-filters-error-choose-user = Önerilerden bir kullanıcı seçin.
 search-filters-error-choose-channel = Önerilerden bir kanal seçin.
 search-filters-error-date = Tarihleri 1 Ocak 2015'ten sonra olacak şekilde YYYY-AA-GG biçiminde girin.
+stickers-from-source = kaynak: { $source }
+stickers-add-sticker = Çıkartma Ekle
 stickers-recently-used = Son kullanılanlar
 switcher-friend = Arkadaş
 server-audit-log-unknown-time = Bilinmeyen zaman
@@ -6230,7 +6238,7 @@ guild-tag-loading = Sunucu bilgileri yükleniyor…
 guild-tag-open-server = Sunucuyu aç
 guild-tag-retry = Yeniden dene
 guild-tag-online = { $count } çevrimiçi
-member-total-count = { $count } üye
+folder-server-count = { $count } sunucu
 guild-tag-members = Üyeler: { $count }
 guild-tag-close = Sunucu bilgilerini kapat
 guild-tag-click-hint = Sunucu bilgilerini görmek için tıklayın

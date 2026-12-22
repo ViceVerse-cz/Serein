@@ -1376,6 +1376,17 @@ impl Avatars {
 		size: egui::Vec2,
 		demo: bool,
 	) -> egui::Response {
+		self.sticker_tile(ui, sticker, size, 0.0, demo)
+	}
+	/// A sticker `inset` into its cell, which lights up under the pointer or keyboard focus.
+	pub(crate) fn sticker_tile(
+		&mut self,
+		ui: &mut egui::Ui,
+		sticker: &model::Sticker,
+		size: egui::Vec2,
+		inset: f32,
+		demo: bool,
+	) -> egui::Response {
 		let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
 		response.widget_info(|| {
 			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &sticker.name)
@@ -1383,32 +1394,47 @@ impl Avatars {
 		if !ui.is_rect_visible(rect) {
 			return response;
 		}
-		let key = self.sticker_key(ui.ctx(), sticker.id, sticker.format_type, demo);
-		self.touch_viewport_pending(&key);
-		if !self.paint(ui, &key, rect, 0) {
-			let failed = self.attempts.get(&key).is_some_and(|(_, failed)| *failed);
-			let supported = sticker.id.0 != 0 && matches!(sticker.format_type, 1..=4);
-			let colors = crate::design::palette(ui);
-			let placeholder = rect.shrink(8.0);
-			ui.painter().rect_filled(placeholder, 8, colors.raised);
-			if failed || !supported {
-				response.clone().on_hover_text(crate::i18n::translate(
-					"avatars-sticker-image-image-unavailable",
-				));
-			}
-			if !demo && supported {
-				// Retry uses the shared bounded cooldown, including when the pointer is idle.
-				if let Some((attempted, _)) = self.attempts.get(&key) {
-					ui.ctx().request_repaint_after(
-						RETRY
-							.saturating_sub(attempted.elapsed())
-							.max(Duration::from_secs(1)),
-					);
-				}
-				self.request_viewport(key);
-			}
+		if inset > 0.0 && (response.contains_pointer() || response.has_focus()) {
+			ui.painter()
+				.rect_filled(rect, 8, crate::design::palette(ui).hover);
+		}
+		if !self.paint_sticker(ui, sticker, rect.shrink(inset), demo) {
+			response.clone().on_hover_text(crate::i18n::translate(
+				"avatars-sticker-image-image-unavailable",
+			));
 		}
 		response
+	}
+	/// Paints a sticker, or its placeholder while it loads; false once it cannot be shown.
+	pub(crate) fn paint_sticker(
+		&mut self,
+		ui: &mut egui::Ui,
+		sticker: &model::Sticker,
+		rect: egui::Rect,
+		demo: bool,
+	) -> bool {
+		let key = self.sticker_key(ui.ctx(), sticker.id, sticker.format_type, demo);
+		self.touch_viewport_pending(&key);
+		if self.paint(ui, &key, rect, 0) {
+			return true;
+		}
+		let failed = self.attempts.get(&key).is_some_and(|(_, failed)| *failed);
+		let supported = sticker.id.0 != 0 && matches!(sticker.format_type, 1..=4);
+		let placeholder = rect.shrink(rect.width().min(rect.height()) * 0.08);
+		ui.painter()
+			.rect_filled(placeholder, 8, crate::design::palette(ui).raised);
+		if !demo && supported {
+			// Retry uses the shared bounded cooldown, including when the pointer is idle.
+			if let Some((attempted, _)) = self.attempts.get(&key) {
+				ui.ctx().request_repaint_after(
+					RETRY
+						.saturating_sub(attempted.elapsed())
+						.max(Duration::from_secs(1)),
+				);
+			}
+			self.request_viewport(key);
+		}
+		!failed && supported
 	}
 	/// Whether GIFs play by themselves right now: Animate GIFs is on and the window has focus.
 	/// With it off, a GIF still plays while hovered or opened.

@@ -1327,7 +1327,10 @@ impl DiscordApi {
 		{
 			return Err(Failure::Protocol);
 		}
-		Ok(client_core::thread_previews::Loaded { channel, last })
+		Ok(client_core::thread_previews::Loaded {
+			channel: channel.map(Box::new),
+			last,
+		})
 	}
 	/// One bounded 50-message history page, before or after a cursor or at the latest message.
 	async fn history(

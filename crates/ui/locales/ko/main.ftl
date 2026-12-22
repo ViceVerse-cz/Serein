@@ -1799,6 +1799,7 @@ date-full-year-first = { $year }년 { $month } { $day }일 { $weekday } { $time 
 markdown-confirm-external-link-cancel = 취소
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = 외부 링크를 열까요?
+markdown-confirm-external-link-never-ask = 다시 묻지 않기
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = 브라우저에서 열기
 # Context: confirm_external_link
@@ -4849,6 +4850,11 @@ settings-text-replace-move-down = 규칙 아래로 이동
 settings-text-replace-delete = 규칙 삭제
 settings-text-replace-add = 바꾸기 추가
 settings-message-authors = 메시지 작성자
+settings-motion = 동작
+settings-reduce-motion = 동작 줄이기
+settings-reduce-motion-description = 메뉴, 대화 상자, 패널이 커지거나 미끄러지거나 서서히 나타나지 않고 바로 표시됩니다.
+settings-reduce-motion-on = 켜기
+settings-reduce-motion-off = 끄기
 settings-username-display = 작성자 행에 사용자 이름 표시
 settings-username-display-description = 메시지 헤더에서 표시 이름 옆이나 그 대신 계정 사용자 이름을 표시합니다.
 settings-username-off = 끔
@@ -5734,6 +5740,8 @@ screen-source-kind-system-dialog = 시스템 권한 대화 상자
 search-filters-error-choose-user = 추천 목록에서 사용자를 선택하세요.
 search-filters-error-choose-channel = 추천 목록에서 채널을 선택하세요.
 search-filters-error-date = 날짜는 2015년 1월 1일 이후로 YYYY-MM-DD 형식으로 입력하세요.
+stickers-from-source = { $source }에서 제공
+stickers-add-sticker = 스티커 추가
 stickers-recently-used = 최근 사용
 switcher-friend = 친구
 server-audit-log-unknown-time = 알 수 없는 시간
@@ -6270,7 +6278,7 @@ guild-tag-loading = 서버 정보 불러오는 중…
 guild-tag-open-server = 서버 열기
 guild-tag-retry = 다시 시도
 guild-tag-online = { $count }명 온라인
-member-total-count = 멤버 { $count }명
+folder-server-count = 서버 { $count }개
 guild-tag-members = 멤버: { $count }
 guild-tag-close = 서버 정보 닫기
 guild-tag-click-hint = 클릭하여 서버 정보 보기

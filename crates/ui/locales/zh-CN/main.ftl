@@ -1835,6 +1835,7 @@ date-full-year-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
 markdown-confirm-external-link-cancel = 取消
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = 要打开外部链接吗？
+markdown-confirm-external-link-never-ask = 不再询问
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = 在浏览器中开启
 # Context: confirm_external_link
@@ -4928,6 +4929,11 @@ settings-text-replace-move-down = 下移规则
 settings-text-replace-delete = 删除规则
 settings-text-replace-add = 添加替换
 settings-message-authors = 消息作者
+settings-motion = 动态效果
+settings-reduce-motion = 减少动态效果
+settings-reduce-motion-description = 菜单、对话框和面板会直接显示，不再缩放、滑动或淡入淡出。
+settings-reduce-motion-on = 开
+settings-reduce-motion-off = 关
 settings-username-display = 作者行中的用户名
 settings-username-display-description = 在消息标题中，在显示名称旁边或代替显示名称显示账户用户名。
 settings-username-off = 关闭
@@ -5723,6 +5729,8 @@ screen-source-kind-system-dialog = 系统权限对话框
 search-filters-error-choose-user = 请从建议中选择用户。
 search-filters-error-choose-channel = 请从建议中选择频道。
 search-filters-error-date = 请以 YYYY-MM-DD 格式输入 2015 年 1 月 1 日之后的日期。
+stickers-from-source = 来自 { $source }
+stickers-add-sticker = 添加贴纸
 stickers-recently-used = 最近使用
 switcher-friend = 好友
 server-audit-log-unknown-time = 未知时间
@@ -6258,7 +6266,7 @@ guild-tag-loading = 正在加载服务器信息…
 guild-tag-open-server = 打开服务器
 guild-tag-retry = 重试
 guild-tag-online = { $count } 人在线
-member-total-count = { $count } 名成员
+folder-server-count = { $count } 个服务器
 guild-tag-members = 成员：{ $count }
 guild-tag-close = 关闭服务器信息
 guild-tag-click-hint = 点击查看服务器信息

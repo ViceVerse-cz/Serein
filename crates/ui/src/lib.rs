@@ -153,6 +153,7 @@ pub fn edit_synthetic_server_profile(
 mod community;
 mod contact_editor;
 pub mod dialog;
+mod drag;
 mod join_server;
 mod keybinds;
 mod name_styles;
@@ -390,6 +391,12 @@ pub struct MessagingUi {
 	pub username_display: model::UsernameDisplay,
 	/// Show desktop/mobile/web/VR device icons beside names.
 	pub show_device_indicator: bool,
+	/// Whether interface motion is off; the app resolves `System` and calls
+	/// [`design::set_reduced_motion`].
+	pub reduce_motion: model::ReduceMotion,
+	/// Device preference: dragged height of a direct call, voice-only and with video; 0 fits it
+	/// to the window.
+	pub dm_call_heights: [u16; 2],
 	/// Device preference: request a conversation's page while the pointer rests on it.
 	pub preload_on_hover: bool,
 	preload: preload::Preload,
@@ -434,6 +441,8 @@ pub struct MessagingUi {
 	banner_rows: usize,
 	/// The channel list's viewport and scroll offset as last drawn, for the banner riding it.
 	channel_list_view: Option<(egui::Rect, f32)>,
+	/// The channel-list row being dragged, as it looked when it was picked up.
+	lifted_row: Option<drag::Lifted>,
 	channel_move: Option<(Id, client_core::channel_actions::Action)>,
 	search: search::SearchUi,
 	settings: settings::Settings,
@@ -2397,7 +2406,14 @@ impl MessagingUi {
 			commands.push(command);
 		}
 	}
-	fn member_rows(&mut self, ui: &mut egui::Ui, state: &mut State, commands: &mut Vec<Command>) {
+	/// `surface` is what the list sits on; presence rings and chips cut out to it.
+	fn member_rows(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		surface: egui::Color32,
+		commands: &mut Vec<Command>,
+	) {
 		let colors = design::palette(ui);
 		let name_size = 15.0 * f32::from(self.text_sizes.members) / 100.0;
 		let language = self.language;
@@ -2441,38 +2457,6 @@ impl MessagingUi {
 		let lazy = list.lazy;
 		let start = list.start;
 		let guild = list.guild;
-		if guild.is_some() && thread_rows.is_none() {
-			// Server totals from figures the list already carries; omitted until known.
-			let (online, total) = profiles::member_counts(list);
-			if online.is_some() || total.is_some() {
-				let count_text = |key: &str, count: u64| {
-					crate::i18n::translate_count(
-						key,
-						usize::try_from(count.min(u64::from(u32::MAX))).unwrap_or(usize::MAX),
-						&[],
-					)
-				};
-				let text = match (online, total) {
-					(Some(online), Some(total)) => format!(
-						"{} · {}",
-						count_text("guild-tag-online", online),
-						count_text("member-total-count", total)
-					),
-					(Some(online), None) => count_text("guild-tag-online", online),
-					(None, Some(total)) => count_text("member-total-count", total),
-					(None, None) => String::new(),
-				};
-				egui::Frame::new()
-					.inner_margin(egui::Margin::same(8))
-					.show(ui, |ui| {
-						ui.add(
-							egui::Label::new(design::medium(ui, &text, 12.0).color(colors.muted))
-								.truncate(),
-						)
-						.on_hover_text(&text);
-					});
-			}
-		}
 		let voice_users = profiles::voice_users(state);
 		let guild_or_channel = guild.unwrap_or(channel);
 		let member_key = (state.generation, guild_or_channel, list.request);
@@ -2612,7 +2596,7 @@ impl MessagingUi {
 										egui::FontId::new(12.0, design::medium_family(ui.ctx())),
 										// Group headers stay neutral; role colours belong to names.
 										None,
-										colors.sidebar,
+										surface,
 										colors.text,
 										header.available_width(),
 									))
@@ -2709,14 +2693,14 @@ impl MessagingUi {
 									.typing_users(std::time::Instant::now())
 									.any(|typist| typist == member.user.id)
 								{
-									profiles::typing_badge(ui, avatar.rect, status, colors.sidebar);
+									profiles::typing_badge(ui, avatar.rect, status, surface);
 								} else if let Some(status) = status {
 									profiles::presence_badge(
 										ui,
 										avatar.rect,
 										status,
 										clients,
-										colors.sidebar,
+										surface,
 									);
 								}
 								let role_colors = online
@@ -2771,7 +2755,7 @@ impl MessagingUi {
 															{
 																colors.hover
 															} else {
-																colors.sidebar
+																surface
 															},
 														),
 														egui::Sense::hover(),
@@ -3777,14 +3761,26 @@ impl MessagingUi {
 					}
 				}
 				Some(c) => {
+					let locked = c.is_guild_voice() && voice::voice_channel_locked(state, c);
 					let icon = match c.kind {
+						_ if locked => icons::Icon::Lock,
 						2 => icons::Icon::Speaker,
-						5 | 13 => icons::Icon::Megaphone,
+						5 => icons::Icon::Megaphone,
+						13 => icons::Icon::Stage,
 						15 | 16 => icons::Icon::Forum,
 						10..=12 => icons::Icon::Thread,
 						_ => icons::Icon::Hash,
 					};
-					icons::inline(ui, icon, 22.0, colors.muted);
+					let (glyph, _) =
+						ui.allocate_exact_size(egui::Vec2::splat(22.0), egui::Sense::hover());
+					// The same lock corner as the channel's row in the list.
+					let access = state.channel_access(c.id);
+					if locked || !access.limited() {
+						icons::paint(ui.painter(), icon, glyph, colors.muted);
+					} else {
+						channel_marks::paint_glyph(ui.painter(), access, icon, glyph, colors.muted);
+						channel_marks::paint_lock(ui.painter(), glyph, colors.muted);
+					}
 				}
 				None => {}
 			}
@@ -4143,6 +4139,28 @@ impl MessagingUi {
 							}
 						}
 					});
+					// Discord's channel description, on one line; hovering shows all of it.
+					if let Some(topic) = channel.as_ref().and_then(|c| c.topic.as_deref())
+						&& ui.available_width() > 60.0
+					{
+						ui.spacing_mut().item_spacing.x = 8.0;
+						ui.add_space(4.0);
+						let (dot, _) =
+							ui.allocate_exact_size(egui::Vec2::splat(4.0), egui::Sense::hover());
+						ui.painter().circle_filled(
+							dot.center(),
+							2.0,
+							colors.muted.gamma_multiply(0.5),
+						);
+						let line = topic.split_whitespace().collect::<Vec<_>>().join(" ");
+						ui.add(
+							egui::Label::new(RichText::new(line).size(13.0).color(colors.muted))
+								.truncate()
+								.selectable(false)
+								.show_tooltip_when_elided(false),
+						)
+						.on_hover_text(topic);
+					}
 					if in_call {
 						ui.add_space(4.0);
 						icons::inline(ui, icons::Icon::InCall, 16.0, colors.positive);
@@ -5286,6 +5304,11 @@ impl MessagingUi {
                                     .show(ui, state, channel, &mut self.avatars, commands)
                             })
                             .inner;
+                        if let Some(guild) = self.emoji_picker.add_sticker.take()
+                            && let Some(command) = self.preview_server_admin(state, guild, "stickers")
+                        {
+                            commands.push(command);
+                        }
                         let picked = pick.is_some() && !self.emoji_picker.is_open();
                         // A chosen GIF is its own message; the typed draft stays untouched.
                         if self.emoji_picker.is_open() {
@@ -6631,6 +6654,9 @@ impl MessagingUi {
 				Err(message) => state.status = message,
 			}
 		}
+		if markdown::take_never_ask(&ctx) {
+			self.reading_preferences.confirm_external_links = false;
+		}
 		let truncated = self.timeline.truncated_translation.is_some()
 			&& self.timeline.truncated_translation == self.timeline.browser_opening;
 		markdown::confirm_external_link_noting(
@@ -6723,6 +6749,14 @@ impl MessagingUi {
 				.selected
 				.and_then(|id| state.channel(id))
 				.and_then(|channel| channel.guild);
+		}
+		// A server can go away while its channels are browsed beside another conversation.
+		if self.guild.is_some_and(|id| state.guild(id).is_none()) {
+			self.guild = state
+				.selected
+				.and_then(|id| state.channel(id))
+				.and_then(|channel| channel.guild)
+				.filter(|id| state.guild(*id).is_some());
 		}
 		let title = self
 			.guild
@@ -7061,7 +7095,7 @@ impl MessagingUi {
 						egui::Frame::new()
 							.fill(design::section_surface(
 								ui,
-								background.sidebar,
+								background.base,
 								design::ImageSection::MemberList,
 							))
 							.corner_radius(split::sheet_radius(ui))
@@ -7072,7 +7106,7 @@ impl MessagingUi {
 				// It glides when toggled, not on every visit to a conversation that has it.
 				let settled = self.sheet_channel != state.selected;
 				split::show_sheet(ui, panel, "people-pane", settled, |ui| {
-					self.member_rows(ui, state, &mut commands);
+					self.member_rows(ui, state, colors.base, &mut commands);
 				});
 			} else {
 				let response = dialog::Dialog::new("members-narrow", language.text("members"))
@@ -7082,7 +7116,7 @@ impl MessagingUi {
 						let max = (d.available_height() - 180.0).clamp(120.0, 620.0);
 						d.content(|ui| {
 							ui.set_max_height(max);
-							self.member_rows(ui, state, &mut commands);
+							self.member_rows(ui, state, colors.sidebar, &mut commands);
 						});
 					});
 				if response.close {
@@ -7419,7 +7453,8 @@ impl MessagingUi {
 				.reading_preferences
 				.double_click_reaction_enabled
 				.then_some(self.reading_preferences.double_click_emoji());
-			self.timeline.instant_scrolling = !self.reading_preferences.smooth_scrolling;
+			self.timeline.instant_scrolling =
+				!self.reading_preferences.smooth_scrolling || motion::reduced(ui.ctx());
 			self.timeline.extension_actions = self.extensions.message_actions();
 			let alternatives = self.extensions.alternatives();
 			if !std::sync::Arc::ptr_eq(&self.timeline.alternatives, &alternatives)
@@ -9785,6 +9820,7 @@ mod composer_tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: None,
@@ -10177,6 +10213,29 @@ mod composer_tests {
 				[Command::Send { .. }]
 			));
 		}
+	}
+
+	/// Regression: leaving a server browsed beside another conversation left its empty channel
+	/// list on screen under a "Direct Messages" title.
+	#[test]
+	fn leaving_the_browsed_server_returns_to_the_open_conversation() {
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		let open = state.channel(state.selected.unwrap()).unwrap().guild;
+		let mut view = MessagingUi::default();
+		let frame = |view: &mut MessagingUi, state: &mut State| {
+			ctx.run_ui(Default::default(), |ui| {
+				view.show(ui, state);
+			})
+			.drop_without_applying_deltas();
+		};
+		frame(&mut view, &mut state);
+		assert_eq!(view.guild, open);
+		// Browsing keeps the open conversation; this server is no longer in the state.
+		view.guild = Some(Id(987_654));
+		frame(&mut view, &mut state);
+		assert_eq!(view.guild, open);
 	}
 
 	#[test]
@@ -12265,6 +12324,7 @@ mod composer_tests {
 			state.channels.push(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(11),
 				guild: None,
@@ -12342,6 +12402,7 @@ mod composer_tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -12541,6 +12602,7 @@ mod composer_tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -12607,7 +12669,7 @@ mod composer_tests {
 					events,
 					..Default::default()
 				},
-				|ui| messaging.member_rows(ui, state, &mut commands),
+				|ui| messaging.member_rows(ui, state, egui::Color32::BLACK, &mut commands),
 			);
 			let point = output
 				.shapes
@@ -12664,7 +12726,7 @@ mod composer_tests {
 					)),
 					..Default::default()
 				},
-				|ui| view.member_rows(ui, state, &mut vec![]),
+				|ui| view.member_rows(ui, state, egui::Color32::BLACK, &mut vec![]),
 			);
 			let mut labels = vec![];
 			for shape in &output.shapes {
@@ -12765,7 +12827,7 @@ mod composer_tests {
 						},
 						|ui| {
 							if members {
-								view.member_rows(ui, state, &mut vec![]);
+								view.member_rows(ui, state, egui::Color32::BLACK, &mut vec![]);
 							} else {
 								let _ = view.show(ui, state);
 							}
@@ -13116,6 +13178,7 @@ mod composer_tests {
 				channels: vec![model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(1),
@@ -13753,6 +13816,7 @@ mod composer_tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(1),
@@ -13862,7 +13926,7 @@ pub fn debug_member_voice_status_check(mut state: State, mut private: State) {
 				)),
 				..Default::default()
 			},
-			|ui| view.member_rows(ui, state, &mut vec![]),
+			|ui| view.member_rows(ui, state, egui::Color32::BLACK, &mut vec![]),
 		);
 		let labels = output
 			.shapes

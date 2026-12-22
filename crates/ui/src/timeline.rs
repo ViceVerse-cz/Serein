@@ -7488,6 +7488,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -8060,6 +8061,7 @@ mod tests {
 			state.channels = vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -9887,9 +9889,10 @@ mod tests {
 				thread,
 				request,
 				result: Ok(client_core::thread_previews::Loaded {
-					channel: Some(model::Channel {
+					channel: Some(Box::new(model::Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: thread,
 						guild: Some(Id(10)),
@@ -9904,7 +9907,7 @@ mod tests {
 						message_count: Some(3),
 						icon: None,
 						owner: None,
-					}),
+					})),
 					last: Some(reply),
 				}),
 			},
@@ -10718,6 +10721,7 @@ mod tests {
 				channels: vec![model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(20),
 					guild: None,
@@ -10855,6 +10859,7 @@ mod tests {
 			.map(|(id, guild)| model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(id),
 				guild: Some(Id(guild)),
@@ -11141,6 +11146,7 @@ mod tests {
 				channels: vec![model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(20),
 					guild: None,
@@ -11245,6 +11251,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -11356,6 +11363,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -11600,6 +11608,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -12908,6 +12917,7 @@ mod tests {
 		state.channels.push(model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(4),
 			guild: Some(Id(5)),
@@ -13007,6 +13017,7 @@ mod tests {
 			event: client_core::Event::ChannelChanged(model::ChannelPatch {
 				user_limit: model::Patch::Absent,
 				bitrate: model::Patch::Absent,
+				topic: model::Patch::Absent,
 				slowmode: model::Patch::Absent,
 				id: Id(4),
 				name: model::Patch::Value("a-much-longer-channel-reference".into()),
@@ -13713,6 +13724,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(channel),
 				guild: None,

@@ -23,57 +23,39 @@ impl LazyHover for egui::Response {
 	}
 }
 
+/// The name card beside a hovered rail item.
 pub fn rail_name(response: &egui::Response, name: impl AsRef<str>) {
 	let name = name.as_ref();
-	if name.is_empty() {
-		return;
+	if !name.is_empty() {
+		rail_card(response, name, |_| {});
 	}
+}
+
+/// The one hover card of the server rail: a bold name, then whatever `details` adds below it.
+pub fn rail_card(response: &egui::Response, name: &str, details: impl FnOnce(&mut egui::Ui)) {
 	let dragging = response
 		.ctx
 		.input(|input| input.pointer.is_decidedly_dragging());
-	// The right-click menu replaces the name card; both would cover the same spot.
-	if dragging || response.context_menu_opened() {
-		return;
-	}
-	if !response.contains_pointer() && !response.hovered() && !response.has_focus() {
-		return;
-	}
-	let ctx = &response.ctx;
-	let style = ctx.style_of(ctx.theme());
-	let painter = ctx.layer_painter(egui::LayerId::new(
-		egui::Order::Tooltip,
-		response.id.with("rail-name"),
-	));
-	let font_id = egui::TextStyle::Body.resolve(style.as_ref());
-	let text_color = style.visuals.widgets.noninteractive.fg_stroke.color;
-	let galley = painter.layout(
-		name.to_owned(),
-		font_id,
-		text_color,
-		style.spacing.tooltip_width,
-	);
-	let margin = style.spacing.menu_margin;
-	let size = galley.size() + margin.sum();
-	let screen = ctx.content_rect();
-	let mut min = egui::pos2(
-		response.rect.right() + 8.0,
-		response.rect.center().y - size.y * 0.5,
-	);
-	if min.x + size.x > screen.right() {
-		min.x = (response.rect.left() - 8.0 - size.x).max(screen.left());
-	}
-	min.y = min
-		.y
-		.clamp(screen.top(), (screen.bottom() - size.y).max(screen.top()));
-	let rect = egui::Rect::from_min_size(min, size);
-	painter.rect(
-		rect,
-		style.visuals.menu_corner_radius,
-		style.visuals.window_fill(),
-		style.visuals.window_stroke(),
-		egui::StrokeKind::Inside,
-	);
-	painter.galley(rect.min + margin.left_top(), galley, text_color);
+	// Its own id: the default `response.id.with("popup")` is the right-click menu's, and one
+	// area cannot be a tooltip and a menu in the same frame.
+	egui::Popup::from_response(response)
+		.id(response.id.with("rail-card"))
+		.kind(egui::PopupKind::Tooltip)
+		.align(egui::RectAlign::RIGHT)
+		.open(
+			// The right-click menu replaces the card; both would cover the same spot.
+			!dragging
+				&& !response.context_menu_opened()
+				&& (response.contains_pointer() || response.hovered() || response.has_focus()),
+		)
+		.gap(8.0)
+		.width(200.0)
+		.interactable(false)
+		.show(|ui| {
+			ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+			ui.label(semibold(ui, name, 14.0));
+			details(ui);
+		});
 }
 
 /// Recolour preset layered over the light/dark preference.
@@ -1347,6 +1329,11 @@ impl egui::Plugin for ClickableCursor {
 	}
 }
 
+/// Turns interface motion off or back on; cheap enough to call every frame.
+pub fn set_reduced_motion(ctx: &egui::Context, reduced: bool) {
+	crate::motion::set_reduced(ctx, reduced);
+}
+
 pub fn apply(ctx: &egui::Context) {
 	ctx.options_mut(|options| {
 		let settle = std::num::NonZeroUsize::new(3).unwrap();
@@ -2366,6 +2353,35 @@ pub(crate) fn contrast(a: Color32, b: Color32) -> f32 {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// Regression: egui pins text to the top of a field taller than its row, so every search
+	/// box drew its text too high until the vendored default changed (patch 0035).
+	#[test]
+	fn tall_single_line_fields_center_their_text() {
+		let ctx = egui::Context::default();
+		let mut field = egui::Rect::NOTHING;
+		let output = ctx.run_ui(Default::default(), |ui| {
+			field = ui
+				.add_sized(
+					[200.0, 60.0],
+					egui::TextEdit::singleline(&mut String::new()).hint_text("Search"),
+				)
+				.rect;
+		});
+		fn text(shape: &egui::Shape) -> Option<egui::Rect> {
+			match shape {
+				egui::Shape::Text(text) => Some(text.galley.rect.translate(text.pos.to_vec2())),
+				egui::Shape::Vec(shapes) => shapes.iter().find_map(text),
+				_ => None,
+			}
+		}
+		let hint = output.shapes.iter().find_map(|s| text(&s.shape)).unwrap();
+		output.drop_without_applying_deltas();
+		assert!(
+			(hint.center().y - field.center().y).abs() <= 1.0,
+			"{hint:?} in {field:?}"
+		);
+	}
 
 	/// Regression: the rounded corners once stacked two translucent coats (a dark spike on the
 	/// rail) or left pixels uncovered (a light seam along the curve). Sampled at pixel centres
@@ -3719,6 +3735,41 @@ pub fn checkbox_mark(ui: &egui::Ui, rect: egui::Rect, on: bool, partly: bool, ho
 			Stroke::new(2.0, colors.accent_text),
 		);
 	}
+}
+
+/// A checkbox with its label; the whole row toggles it.
+pub fn check_label(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+	const BOX: f32 = 20.0;
+	let color = palette(ui).text;
+	let galley = ui.painter().layout(
+		label.to_owned(),
+		egui::FontId::proportional(14.0),
+		color,
+		(ui.available_width() - BOX - 10.0).max(24.0),
+	);
+	let (rect, mut response) = ui.allocate_exact_size(
+		egui::vec2(BOX + 10.0 + galley.size().x, galley.size().y.max(BOX)),
+		egui::Sense::click(),
+	);
+	if response.clicked() {
+		*on = !*on;
+		response.mark_changed();
+	}
+	let mark = egui::Rect::from_center_size(
+		egui::pos2(rect.left() + BOX * 0.5, rect.center().y),
+		egui::Vec2::splat(BOX),
+	);
+	let hot = response.hovered() || response.has_focus();
+	checkbox_mark(ui, mark, *on, false, hot);
+	ui.painter().galley(
+		egui::pos2(mark.right() + 10.0, rect.center().y - galley.size().y * 0.5),
+		galley,
+		color,
+	);
+	response.widget_info(|| {
+		egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, label)
+	});
+	response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A radio button's mark, painted in `rect`.

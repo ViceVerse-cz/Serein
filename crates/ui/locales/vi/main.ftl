@@ -1883,6 +1883,7 @@ date-full-year-first = { $weekday }, { $day } { $month }, { $year } lúc { $time
 markdown-confirm-external-link-cancel = Hủy bỏ
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Mở liên kết bên ngoài?
+markdown-confirm-external-link-never-ask = Không hỏi lại
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Mở trong trình duyệt
 # Context: confirm_external_link
@@ -4968,6 +4969,11 @@ settings-text-replace-move-down = Chuyển quy tắc xuống
 settings-text-replace-delete = Xóa quy tắc
 settings-text-replace-add = Thêm thay thế
 settings-message-authors = Tác giả tin nhắn
+settings-motion = Chuyển động
+settings-reduce-motion = Giảm chuyển động
+settings-reduce-motion-description = Menu, hộp thoại và bảng hiện ra ngay, không phóng to, trượt hay mờ dần.
+settings-reduce-motion-on = Bật
+settings-reduce-motion-off = Tắt
 settings-username-display = Tên người dùng trong đầu tin nhắn
 settings-username-display-description = Hiện tên người dùng tài khoản bên cạnh tên hiển thị, hoặc thay thế tên hiển thị, trong đầu tin nhắn.
 settings-username-off = Tắt
@@ -5770,6 +5776,8 @@ screen-source-kind-system-dialog = Hộp thoại cấp quyền của hệ thốn
 search-filters-error-choose-user = Hãy chọn một người dùng trong các gợi ý.
 search-filters-error-choose-channel = Hãy chọn một kênh trong các gợi ý.
 search-filters-error-date = Nhập ngày theo định dạng YYYY-MM-DD, sau ngày 1 tháng 1 năm 2015.
+stickers-from-source = từ { $source }
+stickers-add-sticker = Thêm hình dán
 stickers-recently-used = Dùng gần đây
 switcher-friend = Bạn bè
 server-audit-log-unknown-time = Không rõ thời gian
@@ -6306,7 +6314,7 @@ guild-tag-loading = Đang tải thông tin máy chủ…
 guild-tag-open-server = Mở máy chủ
 guild-tag-retry = Thử lại
 guild-tag-online = { $count } trực tuyến
-member-total-count = { $count } thành viên
+folder-server-count = { $count } máy chủ
 guild-tag-members = Thành viên: { $count }
 guild-tag-close = Đóng thông tin máy chủ
 guild-tag-click-hint = Nhấp để xem thông tin máy chủ

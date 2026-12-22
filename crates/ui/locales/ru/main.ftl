@@ -1853,6 +1853,7 @@ date-full-year-first = { $weekday }, { $day } { $month } { $year } года в {
 markdown-confirm-external-link-cancel = Отмена
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Открыть внешнюю ссылку?
+markdown-confirm-external-link-never-ask = Больше не спрашивать
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Открыть в браузере
 # Context: confirm_external_link
@@ -4942,6 +4943,11 @@ settings-text-replace-move-down = Правило ниже
 settings-text-replace-delete = Удалить правило
 settings-text-replace-add = Добавить замену
 settings-message-authors = Авторы сообщений
+settings-motion = Анимация
+settings-reduce-motion = Уменьшить движение
+settings-reduce-motion-description = Меню, диалоги и панели появляются сразу, без увеличения, скольжения и плавного проявления.
+settings-reduce-motion-on = Вкл.
+settings-reduce-motion-off = Выкл.
 settings-username-display = Имя пользователя в заголовках
 settings-username-display-description = Показывать имя пользователя учётки рядом с отображаемым именем или вместо него в заголовках сообщений.
 settings-username-off = Выкл.
@@ -5811,6 +5817,8 @@ screen-source-kind-system-dialog = Системный запрос разреш�
 search-filters-error-choose-user = Выберите пользователя из предложенных.
 search-filters-error-choose-channel = Выберите канал из предложенных.
 search-filters-error-date = Вводите даты в формате ГГГГ-ММ-ДД, не раньше 1 января 2015 года.
+stickers-from-source = из { $source }
+stickers-add-sticker = Добавить стикер
 stickers-recently-used = Недавние
 switcher-friend = Друг
 server-audit-log-unknown-time = Время неизвестно
@@ -6377,12 +6385,12 @@ guild-tag-loading = Загрузка информации о сервере…
 guild-tag-open-server = Открыть сервер
 guild-tag-retry = Повторить
 guild-tag-online = { $count } в сети
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } участник
-        [few] { $count } участника
-        [many] { $count } участников
-       *[other] { $count } участника
+        [one] { $count } сервер
+        [few] { $count } сервера
+        [many] { $count } серверов
+       *[other] { $count } сервера
     }
 guild-tag-members = Участников: { $count }
 guild-tag-close = Закрыть информацию о сервере

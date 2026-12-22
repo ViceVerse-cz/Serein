@@ -1460,30 +1460,6 @@ pub(crate) fn platform_badges_width(
 	count as f32 * 16.0 + count.saturating_sub(1) as f32 * spacing
 }
 
-/// `(online, total)` for a loaded member list, from the group counts Discord
-/// already sent. The list's own total counts group-header rows (and only
-/// equals a member count when no groups arrived), so it is never used here.
-/// Both sides are `None` while no group counts are known, so callers omit
-/// them rather than inventing figures.
-pub(crate) fn member_counts(list: &model::MemberList) -> (Option<u64>, Option<u64>) {
-	if list.groups.is_empty() {
-		return (None, None);
-	}
-	let total = list
-		.groups
-		.iter()
-		.fold(0u64, |sum, (_, count)| sum.saturating_add(*count));
-	// Online members sit in the `online` group and in hoisted-role groups;
-	// only the `offline` group is not online.
-	let mut online: Option<u64> = None;
-	for (id, count) in &list.groups {
-		if id != "offline" {
-			online = Some(online.unwrap_or(0).saturating_add(*count));
-		}
-	}
-	(online, (total > 0).then_some(total))
-}
-
 /// A member's profile theme colors, unless a plain-profiles tweak hides them.
 pub(crate) fn shown_theme_colors(
 	ctx: &egui::Context,
@@ -5359,7 +5335,7 @@ fn paint_collectibles(
 		let fade = ui.ctx().animate_bool_with_time(
 			egui::Id::unique(("profile-effect-hover", kind)),
 			hovered,
-			0.2,
+			crate::motion::time(ui.ctx(), 0.2),
 		);
 		avatars.paint_effect(
 			ui,
@@ -5983,11 +5959,10 @@ mod tests {
 		}
 	}
 
-	/// Device derivation follows the active status, and counts come only from
-	/// figures the member list already carries.
+	/// Device derivation follows the active status.
 	#[test]
-	fn platforms_and_member_counts_derive_from_sent_presence_only() {
-		use super::{Platform, member_counts, platforms};
+	fn platforms_derive_from_sent_presence_only() {
+		use super::{Platform, platforms};
 		let all = model::ClientPlatforms {
 			desktop: true,
 			mobile: true,
@@ -6023,29 +5998,6 @@ mod tests {
 				..Default::default()
 			}
 		));
-
-		// The gateway's list total is Σ(count + 1) — positions including group
-		// headers — so the member total must come from the group counts alone.
-		let mut list = model::MemberList {
-			guild: Some(Id(10)),
-			channel: Id(20),
-			request: 1,
-			start: 0,
-			slots: Vec::new(),
-			total: 18,
-			lazy: true,
-			freshness: model::Freshness::Fresh,
-			groups: vec![
-				("42".into(), 3),
-				("online".into(), 5),
-				("offline".into(), 7),
-			],
-			ranges: Vec::new(),
-		};
-		// 3 in the hoisted role group plus 5 in `online` are online; 7 offline are not.
-		assert_eq!(member_counts(&list), (Some(8), Some(15)));
-		list.groups.clear();
-		assert_eq!(member_counts(&list), (None, None));
 	}
 
 	fn tweaks(ctx: &egui::Context, on: &[extensions::InterfaceTweak]) {

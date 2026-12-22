@@ -818,6 +818,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(44),
 				guild: None,
@@ -850,6 +851,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(45),
 				guild: None,

@@ -1838,6 +1838,7 @@ date-full-year-first = { $weekday } { $day }. { $month } { $year } v { $time }
 markdown-confirm-external-link-cancel = Zrušit
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Otevřít externí odkaz?
+markdown-confirm-external-link-never-ask = Příště se neptat
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Otevřít v prohlížeči
 # Context: confirm_external_link
@@ -4924,6 +4925,11 @@ settings-text-replace-move-down = Posunout pravidlo dolů
 settings-text-replace-delete = Odstranit pravidlo
 settings-text-replace-add = Přidat nahrazení
 settings-message-authors = Autoři zpráv
+settings-motion = Pohyb
+settings-reduce-motion = Omezit pohyb
+settings-reduce-motion-description = Nabídky, dialogy a panely se zobrazí hned, bez zvětšování, posouvání a prolínání.
+settings-reduce-motion-on = Zapnuto
+settings-reduce-motion-off = Vypnuto
 settings-username-display = Uživatelské jméno v záhlavích
 settings-username-display-description = Zobrazovat uživatelské jméno účtu vedle zobrazovaného jména, nebo místo něj, v záhlavích zpráv.
 settings-username-off = Vypnuto
@@ -5791,6 +5797,8 @@ screen-source-kind-system-dialog = Systémový dialog oprávnění
 search-filters-error-choose-user = Vyberte uživatele z návrhů.
 search-filters-error-choose-channel = Vyberte kanál z návrhů.
 search-filters-error-date = Zadejte data ve formátu RRRR-MM-DD, pozdější než 1. ledna 2015.
+stickers-from-source = z { $source }
+stickers-add-sticker = Přidat nálepku
 stickers-recently-used = Nedávno použité
 switcher-friend = Přítel
 server-audit-log-unknown-time = Neznámý čas
@@ -6351,11 +6359,11 @@ guild-tag-loading = Načítání informací o serveru…
 guild-tag-open-server = Otevřít server
 guild-tag-retry = Zkusit znovu
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } člen
-        [few] { $count } členové
-       *[other] { $count } členů
+        [one] { $count } server
+        [few] { $count } servery
+       *[other] { $count } serverů
     }
 guild-tag-members = Členové: { $count }
 guild-tag-close = Zavřít informace o serveru

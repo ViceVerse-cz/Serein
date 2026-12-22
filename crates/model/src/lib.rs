@@ -38,10 +38,12 @@ pub mod server_settings;
 pub mod server_tools;
 pub use reading_preferences::{ReadingPreferences, SpoilerMediaStyle, TextSizes};
 mod composer_tweaks;
+mod reduce_motion;
 pub use composer_tweaks::{
 	MAX_TEXT_REPLACE_FIND_CHARS, MAX_TEXT_REPLACE_REPLACEMENT_CHARS, MAX_TEXT_REPLACE_RULES,
 	MAX_TEXT_REPLACE_TOTAL_BYTES, TextReplaceRule, UsernameDisplay,
 };
+pub use reduce_motion::ReduceMotion;
 mod cache_preferences;
 pub use cache_preferences::*;
 pub mod badges;
@@ -425,6 +427,9 @@ pub struct Channel {
 	pub user_limit: Option<u16>,
 	/// Voice or stage channel audio bitrate in bits per second; None for other channels or unknown.
 	pub bitrate: Option<u32>,
+	/// Text or announcement channel description; None when unset or not shown for this kind.
+	#[serde(default)]
+	pub topic: Option<String>,
 	/// Seconds a member waits between messages here; zero when slowmode is off.
 	pub slowmode: u16,
 	/// Forum tags offered by a forum or media channel, or applied to one of its posts.
@@ -437,6 +442,7 @@ impl Channel {
 			+ self.tags.as_ref().map_or(0, |tags| tags.bytes())
 			+ self.icon.as_ref().map_or(0, String::capacity)
 			+ self.member_list_id.as_ref().map_or(0, String::capacity)
+			+ self.topic.as_ref().map_or(0, String::capacity)
 			+ self.recipients.capacity() * size_of::<User>()
 			+ self.recipients.iter().map(User::heap_bytes).sum::<usize>()
 	}
@@ -498,6 +504,8 @@ pub struct ChannelPatch {
 	pub user_limit: Patch<u16>,
 	/// Null clears the bitrate; zero arrives as Null.
 	pub bitrate: Patch<u32>,
+	/// Null clears the description; an empty one arrives as Null.
+	pub topic: Patch<String>,
 	/// Null arrives as a zero value.
 	pub slowmode: Patch<u16>,
 	/// Channel updates carry whole objects, so present tags replace the known ones.

@@ -205,6 +205,10 @@ pub struct AppPreferences {
 	/// Show desktop/mobile/web/VR device icons beside names in member lists, the DM
 	/// list and message authors. Off unless opted in.
 	pub show_device_indicator: bool,
+	/// Whether menus, dialogs and panels move; follows the system unless chosen.
+	pub reduce_motion: model::ReduceMotion,
+	/// Dragged height of a direct call, voice-only and with video; 0 fits it to the window.
+	pub dm_call_heights: [u16; 2],
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
@@ -267,6 +271,8 @@ impl Default for AppPreferences {
 			unindent_code_blocks: false,
 			username_display: model::UsernameDisplay::Off,
 			show_device_indicator: false,
+			reduce_motion: model::ReduceMotion::System,
+			dm_call_heights: [0; 2],
 		}
 	}
 }
@@ -2648,6 +2654,7 @@ mod tests {
 			},
 			steady_refresh_rate: true,
 			steady_refresh_prompted: true,
+			dm_call_heights: [260, 540],
 			grouped_plugins: vec!["synthetic-words".into()],
 			plugin_bar_left: true,
 			..Default::default()
@@ -2818,6 +2825,8 @@ mod tests {
 				"unindent_code_blocks",
 				"username_display",
 				"show_device_indicator",
+				"reduce_motion",
+				"dm_call_heights",
 			] {
 				value.as_object_mut().unwrap().remove(field);
 			}

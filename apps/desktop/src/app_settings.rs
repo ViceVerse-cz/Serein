@@ -79,6 +79,8 @@ impl Settings {
 			text_replace_on_edits: ui.text_replace_on_edits,
 			unindent_code_blocks: ui.unindent_code_blocks,
 			username_display: ui.username_display,
+			reduce_motion: ui.reduce_motion,
+			dm_call_heights: ui.dm_call_heights,
 			show_device_indicator: ui.show_device_indicator,
 			hide_blocked_messages: ui.hide_blocked_messages,
 			hide_ignored_messages: ui.hide_ignored_messages,
@@ -151,6 +153,8 @@ impl Settings {
 		ui.text_replace_on_edits = value.text_replace_on_edits;
 		ui.unindent_code_blocks = value.unindent_code_blocks;
 		ui.username_display = value.username_display;
+		ui.reduce_motion = value.reduce_motion;
+		ui.dm_call_heights = value.dm_call_heights;
 		ui.show_device_indicator = value.show_device_indicator;
 		ui.hide_blocked_messages = value.hide_blocked_messages;
 		ui.hide_ignored_messages = value.hide_ignored_messages;
