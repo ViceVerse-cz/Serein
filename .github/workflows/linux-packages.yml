@@ -88,7 +88,13 @@ jobs:
               makepkg --printsrcinfo > "$aur_metadata"
               diff -u .SRCINFO "$aur_metadata"
               rm "$aur_metadata"
-              cp "$1" "$(source ./PKGBUILD; echo "${source_x86_64[0]##*/}")"
+              # The pinned PKGBUILD describes the previous release, so its checksum
+              # rejects the new archive. Validate with a temporary recipe derived
+              # from it (prepare-local-recipe.py); the committed pin is untouched.
+              validation=$(mktemp -d)
+              cp PKGBUILD check-dependencies.sh "$validation"/
+              python3 prepare-local-recipe.py "$validation" "$1"
+              cd "$validation"
               makepkg --verifysource
               bash check-dependencies.sh "$1"
               makepkg --nodeps --noconfirm
