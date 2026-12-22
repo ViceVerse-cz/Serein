@@ -21,10 +21,11 @@ Follow the delivery mode and authorization in [AGENTS.md](../../../AGENTS.md). C
   - Add tests only per the root Tests section; no low-signal tests.
   - Fix failures caused by the task and rerun checks invalidated by the fix.
   - Use `cargo xtask check` for application changes outside `!fast`; avoid rebuilding unchanged code for documentation delivery.
-  - Record evidence in the PR: for visible changes, write a short Markdown report, attach the screenshots, and publish it as a PR artifact (evidence guidance).
+  - Record evidence in the PR. For visible changes, capture screenshots and draft the short Markdown report before committing (evidence guidance); publish it as a PR artifact only after the PR below exists.
 - Stage explicit task paths, review the staged diff, commit and push normally to the existing origin.
 - Use `.github/pull_request_template.md` and a Markdown body file. Reuse this task's open PR or create one with explicit base/head.
   - Completed implementation is ready for review; draft is reserved for unfinished requested implementation. Pending/failed CI or unavailable evidence alone never forces draft status. Mark an existing draft ready when implementation is complete.
+  - For visible changes, now publish the report with its screenshots attached as a PR artifact, and link it in the PR body.
 - Inspect PR checks and repair task-caused failures within scope.
   - Report pre-existing failures, pending checks and unavailable evidence accurately; do not repeatedly retry infrastructure failures.
   - Verify the PR URL, head and body after updating; for visible changes, also check the published artifact matches the current head, republishing it if code changed since.
