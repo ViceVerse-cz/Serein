@@ -236,30 +236,33 @@ pub(crate) fn context_menu_targets(ui: &mut egui::Ui, targets: &[extensions::Men
 	let mut shown = false;
 	if !grouped.is_empty() {
 		shown = true;
-		ui.menu_button(
-			crate::i18n::translate("timeline-message-actions-extensions"),
-			|ui| {
-				for (index, (target, list)) in grouped.iter().enumerate() {
-					if grouped.len() > 1 {
-						if index > 0 {
-							ui.separator();
-						}
-						let heading = match target.surface() {
-							Surface::User => "extensions-ui-menu-group-user",
-							_ => "extensions-ui-menu-group-conversation",
-						};
-						ui.label(
-							egui::RichText::new(crate::i18n::translate(heading))
-								.small()
-								.color(crate::design::palette(ui).muted),
-						);
+		crate::design::submenu_button(
+			ui,
+			&crate::i18n::translate("timeline-message-actions-extensions"),
+			None,
+		)
+		.ui(ui, |ui| {
+			crate::design::menu_ui(ui);
+			for (index, (target, list)) in grouped.iter().enumerate() {
+				if grouped.len() > 1 {
+					if index > 0 {
+						ui.separator();
 					}
-					plugin_groups(ui, list, &mut |ui, action| {
-						choose_context(ui, action, target);
-					});
+					let heading = match target.surface() {
+						Surface::User => "extensions-ui-menu-group-user",
+						_ => "extensions-ui-menu-group-conversation",
+					};
+					ui.label(
+						egui::RichText::new(crate::i18n::translate(heading))
+							.small()
+							.color(crate::design::palette(ui).muted),
+					);
 				}
-			},
-		);
+				plugin_groups(ui, list, &mut |ui, action| {
+					choose_context(ui, action, target);
+				});
+			}
+		});
 	}
 	for target in targets {
 		let own = for_target(target, false);
@@ -356,7 +359,8 @@ pub(crate) fn plugin_groups(
 			.iter()
 			.filter(|action| action.plugin == plugin)
 			.collect();
-		ui.menu_button(own[0].plugin_name.clone(), |ui| {
+		crate::design::submenu_button(ui, &own[0].plugin_name.clone(), None).ui(ui, |ui| {
+			crate::design::menu_ui(ui);
 			for action in own {
 				if action_button(ui, action).clicked() {
 					chosen(ui, action);
@@ -396,7 +400,8 @@ pub(crate) fn slot_entries(
 				} else {
 					menu.to_owned()
 				};
-				ui.menu_button(caption, |ui| {
+				crate::design::submenu_button(ui, &caption, None).ui(ui, |ui| {
+					crate::design::menu_ui(ui);
 					for inner in placed.iter().filter(|inner| {
 						inner.plugin == action.plugin && inner.menu.as_deref() == Some(menu)
 					}) {
@@ -424,15 +429,18 @@ pub(crate) fn message_menu_group(ui: &mut egui::Ui, actions: &[MenuAction]) -> O
 		return None;
 	}
 	let mut chosen = None;
-	ui.menu_button(
-		crate::i18n::translate("timeline-message-actions-extensions"),
-		|ui| {
-			plugin_groups(ui, &grouped, &mut |ui, action| {
-				chosen = Some(action.clone());
-				ui.close();
-			});
-		},
-	);
+	crate::design::submenu_button(
+		ui,
+		&crate::i18n::translate("timeline-message-actions-extensions"),
+		None,
+	)
+	.ui(ui, |ui| {
+		crate::design::menu_ui(ui);
+		plugin_groups(ui, &grouped, &mut |ui, action| {
+			chosen = Some(action.clone());
+			ui.close();
+		});
+	});
 	ui.separator();
 	chosen
 }
@@ -458,14 +466,21 @@ pub(crate) fn action_button(ui: &mut egui::Ui, action: &MenuAction) -> egui::Res
 		.as_ref()
 		.and_then(|svg| icon_texture(ui.ctx(), svg))
 	{
-		Some(texture) => ui.add(egui::Button::new((
-			egui::Atom::paint(egui::Vec2::splat(18.0), move |ui, args| {
-				ui.painter()
-					.image(texture.id(), args.rect, full_uv(), args.fallback_text_color);
-			}),
-			action.label.clone(),
-		))),
-		None => ui.button(&action.label),
+		Some(texture) => ui.add(crate::design::menu_finish(
+			ui,
+			egui::Button::new((
+				egui::Atom::paint(egui::Vec2::splat(18.0), move |ui, args| {
+					ui.painter().image(
+						texture.id(),
+						args.rect,
+						full_uv(),
+						args.fallback_text_color,
+					);
+				}),
+				crate::design::menu_text(ui, &action.label, crate::design::palette(ui).text),
+			)),
+		)),
+		None => ui.add(crate::design::menu_btn(ui, &action.label)),
 	}
 }
 

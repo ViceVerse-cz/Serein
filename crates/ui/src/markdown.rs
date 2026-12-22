@@ -705,8 +705,18 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 }
 
 pub(crate) fn copy_link(ui: &mut egui::Ui, url: &str) {
+	crate::design::menu_scroll(ui, |ui| {
+		copy_link_inner(ui, url);
+	});
+}
+
+fn copy_link_inner(ui: &mut egui::Ui, url: &str) {
+	crate::design::menu_ui(ui);
 	if ui
-		.button(crate::i18n::translate("attachments-media-menu-copy-link"))
+		.add(crate::design::menu_btn(
+			ui,
+			&crate::i18n::translate("attachments-media-menu-copy-link"),
+		))
 		.clicked()
 	{
 		ui.ctx().copy_text(url.to_owned());

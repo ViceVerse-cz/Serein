@@ -4299,6 +4299,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = Kontroly ak
 # Context: contents
 user-menu-contents-add-friend-nickname = Přidat přezdívku přítele
 # Context: contents
+user-menu-contents-add-note-subtext = Vidíte jen vy
 user-menu-contents-add-note = Přidat poznámku
 # Context: contents
 user-menu-contents-block = Blok
@@ -4709,6 +4710,7 @@ server-notifications-default-unknown = Výchozí nastavení serveru není dostup
 server-notifications-all = Všechny zprávy
 server-notifications-mentions = Pouze zmínky
 server-notifications-nothing = Nic
+server-notifications-muted = Ztlumeno
 server-notifications-mute = Ztlumit server
 server-notifications-everyone = Potlačit @everyone a @here
 server-notifications-roles = Potlačit zmínky rolí

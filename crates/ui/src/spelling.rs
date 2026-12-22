@@ -525,12 +525,12 @@ impl Spelling {
 			if target.suggestions.is_empty() {
 				ui.add_enabled(
 					false,
-					egui::Button::new(crate::i18n::translate("spelling-no-suggestions")),
+					crate::design::menu_btn(ui, &crate::i18n::translate("spelling-no-suggestions")),
 				);
 			}
 			for suggestion in &target.suggestions {
 				let fits = correction_fits(&target.range, suggestion);
-				let row = ui.add_enabled(fits, egui::Button::new(suggestion));
+				let row = ui.add_enabled(fits, crate::design::menu_btn(ui, suggestion));
 				crate::text_menu::focus_first(&row, fits, focus);
 				if row.clicked() {
 					replace = Some((target.range.clone(), suggestion.clone()));
@@ -538,7 +538,10 @@ impl Spelling {
 				}
 			}
 			ui.separator();
-			let add = ui.button(crate::i18n::translate("spelling-add-to-dictionary"));
+			let add = ui.add(crate::design::menu_btn(
+				ui,
+				&crate::i18n::translate("spelling-add-to-dictionary"),
+			));
 			crate::text_menu::focus_first(&add, true, focus);
 			if add.clicked() {
 				self.add_word(&target.word);

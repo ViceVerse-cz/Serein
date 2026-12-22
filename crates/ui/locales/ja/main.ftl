@@ -4170,6 +4170,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッ�
 # Context: contents
 user-menu-contents-add-friend-nickname = フレンドのニックネームを追加
 # Context: contents
+user-menu-contents-add-note-subtext = あなただけに表示されます
 user-menu-contents-add-note = メモを追加
 # Context: contents
 user-menu-contents-block = ブロック
@@ -6014,6 +6015,7 @@ server-notifications-default-unknown = サーバーのデフォルト設定を�
 server-notifications-all = すべてのメッセージ
 server-notifications-mentions = メンションのみ
 server-notifications-nothing = 通知しない
+server-notifications-muted = ミュート中
 server-notifications-mute = サーバーをミュート
 server-notifications-everyone = @everyoneと@hereを通知しない
 server-notifications-roles = ロールメンションを通知しない

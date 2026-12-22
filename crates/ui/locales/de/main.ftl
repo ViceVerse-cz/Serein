@@ -4283,6 +4283,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = Update-Prü
 # Context: contents
 user-menu-contents-add-friend-nickname = Freundes-Spitznamen hinzufügen
 # Context: contents
+user-menu-contents-add-note-subtext = Nur für dich sichtbar
 user-menu-contents-add-note = Notiz hinzufügen
 # Context: contents
 user-menu-contents-block = Blockieren
@@ -4693,6 +4694,7 @@ server-notifications-default-unknown = Serverstandard ist nicht verfügbar
 server-notifications-all = Alle Nachrichten
 server-notifications-mentions = Nur Erwähnungen
 server-notifications-nothing = Nichts
+server-notifications-muted = Stummgeschaltet
 server-notifications-mute = Server stummschalten
 server-notifications-everyone = @everyone und @here unterdrücken
 server-notifications-roles = Rollenerwähnungen unterdrücken

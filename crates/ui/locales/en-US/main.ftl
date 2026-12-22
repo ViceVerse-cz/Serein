@@ -4346,6 +4346,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = Update chec
 # Context: contents
 user-menu-contents-add-friend-nickname = Add Friend Nickname
 # Context: contents
+user-menu-contents-add-note-subtext = Only visible to you
 user-menu-contents-add-note = Add Note
 # Context: contents
 user-menu-contents-block = Block
@@ -4757,6 +4758,7 @@ server-notifications-default-unknown = Server default is unavailable
 server-notifications-all = All messages
 server-notifications-mentions = Only mentions
 server-notifications-nothing = Nothing
+server-notifications-muted = Muted
 server-notifications-mute = Mute server
 server-notifications-everyone = Suppress @everyone and @here
 server-notifications-roles = Suppress role mentions
