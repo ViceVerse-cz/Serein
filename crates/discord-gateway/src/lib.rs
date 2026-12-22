@@ -1445,7 +1445,7 @@ pub async fn run_with_activity(
 	activity: (
 		watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 		watch::Receiver<model::OwnPresence>,
-		watch::Receiver<[Option<client_core::member_search::Request>; 2]>,
+		watch::Receiver<client_core::member_search::Queries>,
 		watch::Receiver<Option<discord_protocol::spotify::Activity>>,
 		watch::Receiver<bool>,
 	),
@@ -1483,7 +1483,7 @@ pub async fn run_with_activity_recovery(
 	activity: (
 		watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 		watch::Receiver<model::OwnPresence>,
-		watch::Receiver<[Option<client_core::member_search::Request>; 2]>,
+		watch::Receiver<client_core::member_search::Queries>,
 		watch::Receiver<Option<discord_protocol::spotify::Activity>>,
 		watch::Receiver<bool>,
 	),
@@ -1514,7 +1514,7 @@ pub async fn run_with_activity_recovery(
 }
 struct ActivityInput<'a> {
 	spotify: watch::Receiver<Option<discord_protocol::spotify::Activity>>,
-	member_queries: watch::Receiver<[Option<client_core::member_search::Request>; 2]>,
+	member_queries: watch::Receiver<client_core::member_search::Queries>,
 	receiver: watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 	own_presence: watch::Receiver<model::OwnPresence>,
 	afk: watch::Receiver<bool>,

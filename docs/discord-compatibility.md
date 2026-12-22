@@ -788,8 +788,21 @@ Unknown bits and untouched overwrites are retained. A fresh GET rejects conflict
 overwrite snapshots before saving. Discord's documented
 [category syncing](https://docs.discord.com/developers/topics/permissions#permission-syncing)
 applies to already-synced children; this client does not rewrite unsynced children.
-Member suggestions use the loaded member window, with explicit member ID entry
-for other members. Live permission changes and category propagation are unverified.
+For private channels and categories, the editor groups direct View Channel grants,
+administrator roles, the server owner and known members with access through a role.
+Member-specific denies take precedence over ordinary roles. The member window is
+partial, so roles represent their other eligible holders too. Removing a direct
+grant returns View Channel to inherited while retaining unrelated bits. The
+advanced editor remains available for explicit denies and other settings.
+
+Managers can search by name or enter an ID. The editor uses a separate request
+slot on the existing unofficial Gateway opcode 8 transport for searches and for
+resolving missing overwrite and owner identities. Lookup requires effective View
+Channel, Manage Channels and Manage Permissions. Queued editor searches expire on
+close or permission loss and cannot be sent twice on reconnect. Removing a direct
+member grant triggers a bounded refresh for members outside the loaded roster.
+Failed lookups leave unresolved overwrite IDs visible. Live lookup, permission changes
+and category propagation remain unverified.
 
 Mute durations and notification overrides use the existing unofficial
 `PATCH /users/@me/guilds/{guild}/settings` route. Channel mute expiry is decoded from

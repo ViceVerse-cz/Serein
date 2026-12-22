@@ -748,7 +748,13 @@ channel-permissions-targets-role = Role
 # Context: targets
 channel-permissions-targets-roles-members = ROLE/ČLENOVÉ
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Vyhledejte role nebo načtené členy
+channel-access-title = Kdo má přístup k tomuto kanálu?
+channel-access-category = Kdo má přístup k této kategorii?
+channel-access-add = Přidat členy nebo role
+channel-access-remove = Odebrat přímý přístup
+channel-access-inherited = Po odebrání přímého přístupu může zůstat přístup přes role. Zobrazují se jen načtení členové.
+channel-access-unavailable = Členy se nepodařilo vyhledat. Můžete zadat ID člena.
+channel-access-search = Hledat role nebo členy
 
 ## crates/ui/src/components.rs
 # Context: dialogs

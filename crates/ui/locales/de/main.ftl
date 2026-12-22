@@ -741,7 +741,13 @@ channel-permissions-targets-role = Rolle
 # Context: targets
 channel-permissions-targets-roles-members = ROLLEN/MITGLIEDER
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Rollen oder geladene Mitglieder suchen
+channel-access-title = Wer hat Zugriff auf diesen Kanal?
+channel-access-category = Wer hat Zugriff auf diese Kategorie?
+channel-access-add = Mitglieder oder Rollen hinzufügen
+channel-access-remove = Direkten Zugriff entfernen
+channel-access-inherited = Nach dem Entfernen des direkten Zugriffs kann der Zugriff über Rollen bestehen bleiben. Nur geladene Mitglieder werden angezeigt.
+channel-access-unavailable = Mitglieder konnten nicht gesucht werden. Du kannst eine Mitglieds-ID eingeben.
+channel-access-search = Rollen oder Mitglieder suchen
 
 ## crates/ui/src/components.rs
 # Context: dialogs

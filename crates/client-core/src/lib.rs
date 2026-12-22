@@ -4612,6 +4612,15 @@ impl State {
 		}
 		if access_changed {
 			self.reconcile_permissions(previous_access);
+			if self
+				.channel_actions
+				.member_lookup
+				.request
+				.as_ref()
+				.is_some_and(|r| !self.can_lookup_channel_members(r.channel))
+			{
+				self.channel_actions.member_lookup = Default::default();
+			}
 			if let Some(previous) = previous_member_list {
 				let current = self
 					.selected

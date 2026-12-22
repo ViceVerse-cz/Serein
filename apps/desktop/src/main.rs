@@ -1773,6 +1773,7 @@ fn demo_members(
 			let mut member = members[0].clone();
 			member.user.id = model::Id(id);
 			member.user.name = name.into();
+			member.user.username = Some(format!("demo_{id}").into());
 			member.user.kind = if id == 9003 {
 				model::AccountKind::VerifiedBot
 			} else {
@@ -1934,6 +1935,25 @@ impl Desktop {
 					let mut state = test_support::demo_state();
 					test_support::seed_demo_folder_mosaic(&mut state);
 					test_support::seed_access_marks(&mut state);
+					if std::env::args().any(|arg| arg == "--demo-access-editor") {
+						// Same staff-notes fixture, with a manager and a direct member grant.
+						use model::permissions as p;
+						let guild = state.permissions.guilds.get_mut(&model::Id(10)).unwrap();
+						let roles = guild.roles.as_mut().unwrap();
+						roles
+							.iter_mut()
+							.find(|r| r.id == model::Id(11))
+							.unwrap()
+							.bits |= p::MANAGE_ROLES;
+						let channel = state.permissions.channels.get_mut(&model::Id(61)).unwrap();
+						channel.overwrites.as_mut().unwrap().push(p::Overwrite {
+							id: model::Id(9003),
+							kind: 1,
+							allow: p::VIEW_CHANNEL,
+							deny: 0,
+						});
+						state.permissions.clear_cache();
+					}
 					state
 				}
 			};

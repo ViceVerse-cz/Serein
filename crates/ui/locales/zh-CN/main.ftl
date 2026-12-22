@@ -742,7 +742,13 @@ channel-permissions-targets-role = 身份组
 # Context: targets
 channel-permissions-targets-roles-members = 身份组 / 成员
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = 搜索身份组或已加载的成员
+channel-access-title = 谁可以访问此频道？
+channel-access-category = 谁可以访问此分类？
+channel-access-add = 添加成员或身份组
+channel-access-remove = 移除直接访问权限
+channel-access-inherited = 移除直接访问权限后，成员仍可能通过身份组访问。仅显示已加载的成员。
+channel-access-unavailable = 无法查找成员。你仍可输入成员 ID。
+channel-access-search = 搜索身份组或成员
 
 ## crates/ui/src/components.rs
 # Context: dialogs

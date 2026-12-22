@@ -748,7 +748,13 @@ channel-permissions-targets-role = Vai trò
 # Context: targets
 channel-permissions-targets-roles-members = VAI TRÒ/THÀNH VIÊN
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Tìm kiếm vai trò hoặc tải thành viên
+channel-access-title = Ai có thể truy cập kênh này?
+channel-access-category = Ai có thể truy cập danh mục này?
+channel-access-add = Thêm thành viên hoặc vai trò
+channel-access-remove = Gỡ quyền truy cập trực tiếp
+channel-access-inherited = Sau khi xóa quyền truy cập trực tiếp, thành viên vẫn có thể truy cập qua vai trò. Chỉ hiển thị thành viên đã tải.
+channel-access-unavailable = Không thể tìm thành viên. Bạn vẫn có thể dùng ID thành viên.
+channel-access-search = Tìm vai trò hoặc thành viên
 
 ## crates/ui/src/components.rs
 # Context: dialogs
