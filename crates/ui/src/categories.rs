@@ -1065,7 +1065,10 @@ impl MessagingUi {
 										.is_some()
 									{
 										if let Some(reason) = unavailable {
-											self.toasts.push(design::Level::Error, reason);
+											self.toasts.push(
+												design::Level::Error,
+												crate::voice::call_reason(reason),
+											);
 										} else {
 											self.voice_join = Some(channel.id);
 											selected = Some(channel.id);

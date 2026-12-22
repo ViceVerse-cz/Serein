@@ -6125,7 +6125,9 @@ impl MessagingUi {
 				match self.join_from_profile(state, guild, channel, commands) {
 					Ok(()) => self.profile.close(),
 					// The card stays open beside the reason.
-					Err(reason) => self.toasts.push(design::Level::Error, reason),
+					Err(reason) => self
+						.toasts
+						.push(design::Level::Error, voice::call_reason(&reason)),
 				}
 			}
 			profiles::Action::EditStatus => self.open_custom_status_editor(),
@@ -13053,6 +13055,12 @@ mod composer_tests {
 			agree(&view, &state).as_deref(),
 			view.calls_unavailable(&state)
 		);
+		let previous = i18n::current();
+		i18n::set_current(i18n::Language::Polish);
+		let blocked = agree(&view, &state).unwrap();
+		i18n::set_current(previous);
+		assert_eq!(blocked, i18n::Language::Polish.text("voice-join-session"));
+		assert_ne!(blocked, view.calls_unavailable(&state).unwrap());
 		view.voice_available = true;
 		let mut commands = vec![];
 		// A refused join (here a full room) keeps the card open and goes nowhere.
