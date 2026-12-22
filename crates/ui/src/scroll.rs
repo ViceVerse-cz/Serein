@@ -382,6 +382,7 @@ pub fn drop_queued_swipe(ctx: &egui::Context) {
 	};
 	state.accumulator = fresh;
 	state.carried = None;
+	state.receiver = None;
 	ctx.data_mut(|d| d.insert_temp(key, state));
 	ctx.input_mut(|input| input.smooth_scroll_delta = egui::Vec2::ZERO);
 }
@@ -2171,6 +2172,64 @@ mod tests {
 			}
 		}
 		assert_eq!(last_step, Some(egui::Vec2::ZERO));
+
+		// A keyboard channel switch with a fresh swipe keeps the fresh movement for the new
+		// timeline, whose first step adopts the queue instead of losing it to the old receiver.
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let frame = |time: f64, switched: bool, switch_now: bool, events: Vec<egui::Event>| {
+			let raw = egui::RawInput {
+				time: Some(time),
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 600.0),
+				)),
+				events,
+				..Default::default()
+			};
+			let mut offset = 0.0;
+			ctx.run_ui(raw, |ui| {
+				apply_preferences(ui.ctx(), model::ReadingPreferences::default());
+				if switch_now {
+					drop_queued_swipe(ui.ctx());
+				}
+				let area = ScrollArea::vertical().id_salt(("synthetic-timeline", switched));
+				offset = area
+					.show(ui, |ui| ui.allocate_space(egui::vec2(800.0, 5_000.0)))
+					.state
+					.clamped_offset()
+					.y;
+			})
+			.drop_without_applying_deltas();
+			offset
+		};
+		let wheel = |delta_y: f32| egui::Event::MouseWheel {
+			unit: egui::MouseWheelUnit::Line,
+			delta: egui::vec2(0.0, delta_y),
+			modifiers: egui::Modifiers::NONE,
+			phase: egui::TouchPhase::Move,
+			source: egui::MouseWheelSource::Unknown,
+		};
+		let at = egui::Event::PointerMoved(egui::pos2(450.0, 300.0));
+		let old = frame(0.1, false, false, vec![at.clone(), wheel(-10.25)]);
+		assert!(old > 0.0, "the old timeline should scroll");
+		let fresh = 5.25 * 120.0;
+		assert_eq!(
+			frame(0.1 + 1.0 / 60.0, true, true, vec![at, wheel(-5.25)]),
+			0.0,
+			"the switch frame holds the fresh swipe for the new timeline"
+		);
+		let mut offset = 0.0;
+		for n in 2..120 {
+			offset = frame(0.1 + f64::from(n) / 60.0, true, false, vec![]);
+			if offset >= fresh - 0.5 {
+				break;
+			}
+		}
+		assert!(
+			(offset - fresh).abs() < 0.5,
+			"the new timeline received {offset} of the {fresh} fresh swipe"
+		);
 	}
 
 	fn queued_swipe_stops_after(interrupt: Vec<egui::Event>, switch: bool, expected: egui::Vec2) {
