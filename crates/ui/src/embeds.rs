@@ -575,8 +575,8 @@ fn linked_media(embed: &Embed) -> bool {
 	inline_image(embed).is_some()
 		|| audio_link(embed).is_some()
 		|| soundcloud_track(embed).is_some()
-		|| (embed.kind == "video"
-			&& (video_attachment(embed).is_some() || clip_media(embed).is_some()))
+		|| clip_media(embed).is_some()
+		|| (embed.kind == "video" && video_attachment(embed).is_some())
 }
 
 fn fold_kind(embed: &Embed) -> crate::folded_media::Kind {
@@ -2208,6 +2208,12 @@ mod tests {
 			..bare_video.clone()
 		};
 		assert!(linked_media(&soundcloud) && linked_media(&bare_video));
+		// The card draws a posterless clip whatever the embed's kind, so the switch covers it.
+		let untagged_clip = Embed {
+			kind: "rich".into(),
+			..bare_video.clone()
+		};
+		assert!(linked_media(&untagged_clip));
 		assert!(!linked_media(&hosted_player));
 	}
 
