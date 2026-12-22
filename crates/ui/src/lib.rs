@@ -5045,6 +5045,10 @@ impl MessagingUi {
 			&& !self.ime_active
 			&& !ime_this_frame
 			&& ctx.memory(|m| m.has_focus(composer_id));
+		// Wayland input methods commit every typed character. The list follows that text at once;
+		// only its keys wait a frame, since the input method may have used them.
+		let mention_list =
+			keyboard_enabled && !self.ime_active && ctx.memory(|m| m.has_focus(composer_id));
 		self.slash_commands.refresh(
 			state,
 			channel,
@@ -5069,7 +5073,7 @@ impl MessagingUi {
 			&& !state.interactions.autocomplete.choices.is_empty()
 			&& state.interactions.autocomplete.pending.is_none()
 			&& self.slash_commands.autocomplete_matches(state);
-		let mention_users = if mention_enabled || composer_content.contains("<@") {
+		let mention_users = if mention_list || composer_content.contains("<@") {
 			mentions::known_users(state, channel)
 		} else {
 			Vec::new()
@@ -5089,7 +5093,7 @@ impl MessagingUi {
 			state,
 			channel,
 			composer_content,
-			cursor.filter(|_| mention_enabled),
+			cursor.filter(|_| mention_list),
 			&mention_users,
 		);
 		if state.game_mentions.status == client_core::game_mentions::Status::Idle
@@ -5645,7 +5649,7 @@ impl MessagingUi {
                             .filter(|r| r.is_empty())
                             .map(|r| r.primary.index.0)
                             .or(cursor.filter(|_| suggestion_pointer))
-                            .filter(|_| mention_enabled);
+                            .filter(|_| mention_list);
                         self.mention_menu
                             .refresh(state, channel, draft, mention_cursor, &mention_users);
                         if let Some(pick) = self.mention_menu.show(ui, composer_anchor, &mut self.avatars, demo)
@@ -5676,7 +5680,7 @@ impl MessagingUi {
                             mention_changed = true;
                         }
                         // egui moves focus on unclaimed Tab before any menu can consume it.
-                        self.composer_claims_tab = mention_enabled
+                        self.composer_claims_tab = mention_list
                             && (self.mention_menu.claims_tab() || (!editing_here && self.slash_commands.claims_tab(ctx)));
                         if self.composer_claims_tab {
                             ctx.memory_mut(|m| m.set_focus_lock_filter(composer_id, egui::EventFilter {
