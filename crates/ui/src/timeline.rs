@@ -2998,7 +2998,10 @@ impl TimelineView {
 		self.hold_read_ack = held;
 	}
 	pub(super) fn viewing_latest(&self, channel: Id) -> bool {
-		self.channel == Some(channel) && self.following && self.at_current_latest
+		self.channel == Some(channel)
+			&& self.following
+			&& self.at_current_latest
+			&& self.present_scroll.is_none()
 	}
 	/// Each message arriving in `channel` is read on the frame it lands, if the window has
 	/// focus. A held read keeps its unread section until the reader acts on it.
@@ -12971,6 +12974,10 @@ mod tests {
 		let gliding = frame(&mut view, &mut state, vec![]);
 		assert!(view.present_scroll.is_some() && view.following);
 		assert!(
+			!view.viewing_latest(Id(20)),
+			"a Present glide has not reached the latest yet"
+		);
+		assert!(
 			gliding < live_edge - 500.0,
 			"the glide started from the parked place, at {gliding} vs {live_edge}"
 		);
@@ -13135,6 +13142,10 @@ mod tests {
 		);
 		frame(&mut view, &mut state, vec![]);
 		assert!(view.following);
+		assert!(
+			view.viewing_latest(Id(20)),
+			"the live edge is viewed after the glide arrives"
+		);
 		assert_eq!(view.mark_read.take(), Some(Id(201)));
 		// A tall arrival measures taller than its estimate, so the frame that first lays it
 		// out moves the view afterwards. Reading it waits for the settled frame.
