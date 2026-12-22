@@ -403,7 +403,9 @@ fn checked_snapshot(
 				_ => None,
 			};
 			// Threads use the admitted parent's overwrites; hidden channels never become permission sources.
-			if channel.flags & (1 << 17) == 0 && !matches!(channel.kind, Some(10..=12)) {
+			if channel.flags & (1 << 17) == 0
+				&& !matches!(channel.kind, Some(10..=12 | crate::CHANNEL_SPACE))
+			{
 				overwrite_count += overwrites.as_ref().map_or(0, Vec::len);
 				let retained_channel = p::Channel {
 					id: channel.id,
@@ -625,15 +627,13 @@ pub fn channel(bytes: &[u8], user: Id) -> Result<Option<ChannelUpdate>, DecodeEr
 		Patch::Null => Patch::Null,
 		Patch::Absent => return Ok(None),
 	};
-	Ok(
-		(channel.flags & (1 << 17) == 0 && !matches!(channel.kind, Some(10..=12))).then_some(
-			ChannelUpdate {
-				id: channel.id,
-				guild: channel.guild_id,
-				overwrites,
-			},
-		),
-	)
+	Ok((channel.flags & (1 << 17) == 0
+		&& !matches!(channel.kind, Some(10..=12 | crate::CHANNEL_SPACE)))
+	.then_some(ChannelUpdate {
+		id: channel.id,
+		guild: channel.guild_id,
+		overwrites,
+	}))
 }
 
 #[cfg(test)]

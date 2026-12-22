@@ -99,6 +99,7 @@ only while such a palette is active.
   (240px default, resizable): 48px header with the server name, category eyebrows with chevrons,
   32px rows with `#`/speaker/forum/thread glyphs, `selected`/`hover` fills, unread edge pill,
   mention badge; DM rows are 44px with 32px avatars. Forum rows open their post archive.
+  Private channel settings group direct grants and inherited access above Advanced permissions.
   Account card at the bottom (`raised`, avatar with presence dot, name, status, settings gear).
 - Conversation header (48px): channel glyph or DM avatar, semibold name, then icon buttons
   (reload, threads/archive, pins, member list toggle), a 144px search field and DM call/voice

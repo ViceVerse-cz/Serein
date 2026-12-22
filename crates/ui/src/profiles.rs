@@ -639,7 +639,7 @@ pub(crate) fn join_blocked(
 	calls_blocked: Option<&'static str>,
 ) -> Option<String> {
 	if let Some(reason) = calls_blocked {
-		return Some(reason.to_owned());
+		return Some(crate::voice::call_reason(reason));
 	}
 	let key = match state
 		.voice
@@ -654,7 +654,7 @@ pub(crate) fn join_blocked(
 		None => (!state.can_call(channel)).then_some("profiles-in-voice-unavailable"),
 	};
 	key.map(crate::i18n::translate)
-		.or_else(|| state.call_full(channel).map(str::to_owned))
+		.or_else(|| state.call_full(channel).map(crate::voice::call_reason))
 }
 
 /// Up to three of the channel's people on a rounded tile, the profile's owner first. A larger

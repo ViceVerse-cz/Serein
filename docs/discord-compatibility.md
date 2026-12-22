@@ -210,7 +210,7 @@ A timeout picks one of Discord's durations (60 seconds to one week) or removes t
 timeout; a ban chooses how much recent message history to delete (none, one hour, 24
 hours or seven days). An entry appears only when the account holds Moderate Members,
 Kick Members or Ban Members and the target's roles are loaded (the open channel's member
-list, its looked-up message authors, or the Server Settings member page) and rank below
+list, its looked-up message authors, or the Members page) and rank below
 the account's highest role. Owners keep their hierarchy exemption. The owner, the account
 itself and members whose rank is not loaded are never offered, and administrators are not
 offered a timeout. Discord remains the authority and may still refuse.
@@ -752,6 +752,25 @@ controls in Community servers; Serein shows them wherever the settings row is kn
 the official client may ignore the flags outside Community servers. Onboarding default
 channels are not read separately (unverified).
 
+Server Guide, Channels & Roles and the joining questions follow Discord's own client as observed
+on 2026-12-22 (unofficial normal-user routes, no official documentation). READY and guild events
+supply the feature names (`COMMUNITY`, `GUILD_ONBOARDING`, `GUILD_SERVER_GUIDE`,
+`GUILD_ONBOARDING_HAS_PROMPTS`), `home_header`, `discovery_splash`, `splash` and
+`rules_channel_id`. Reads are `GET /guilds/{id}/new-member-welcome`, `/new-member-actions`,
+`/onboarding`, `/roles/member-counts` and, for the guide page only, the author's and the server's
+profile. A guide loads by itself only for someone who joined within a week; everything else loads
+when its page opens. Writes are the joining `POST` and the later `PUT` of
+`/guilds/{id}/onboarding-responses` with every chosen answer, and one
+`POST /guilds/{id}/new-member-action/{channel}` when a new member opens a task's channel or
+writes in it, as Discord's client does. One request runs at a time, no write is retried, and a
+refused answer returns to the saved one. Unlike Discord's client, only looking at a question does
+not mark it as seen.
+Channel type 20 (a server's space, for example `server-hub`) is not a channel in Discord's list and
+is dropped on arrival. Channels flagged `1 << 7` are Server Guide resources: with the opt-in list on
+they leave the channel list and Browse Channels, and the guide opens them. The Server Shop, the
+resource side panel, channel topics in Browse Channels and app channels (type 21) are not
+implemented. Fixtures and unit tests cover this; no live write was made.
+
 Text/announcement editing (name, topic, slowmode and age restriction), channel
 duplication, text/voice/announcement/forum channel and category creation, and confirmed deletion use the documented
 [channel routes](https://docs.discord.com/developers/resources/channel#modify-channel)
@@ -788,8 +807,21 @@ Unknown bits and untouched overwrites are retained. A fresh GET rejects conflict
 overwrite snapshots before saving. Discord's documented
 [category syncing](https://docs.discord.com/developers/topics/permissions#permission-syncing)
 applies to already-synced children; this client does not rewrite unsynced children.
-Member suggestions use the loaded member window, with explicit member ID entry
-for other members. Live permission changes and category propagation are unverified.
+For private channels and categories, the editor groups direct View Channel grants,
+administrator roles, the server owner and known members with access through a role.
+Member-specific denies take precedence over ordinary roles. The member window is
+partial, so roles represent their other eligible holders too. Removing a direct
+grant returns View Channel to inherited while retaining unrelated bits. The
+advanced editor remains available for explicit denies and other settings.
+
+Managers can search by name or enter an ID. The editor uses a separate request
+slot on the existing unofficial Gateway opcode 8 transport for searches and for
+resolving missing overwrite and owner identities. Lookup requires effective View
+Channel, Manage Channels and Manage Permissions. Queued editor searches expire on
+close or permission loss and cannot be sent twice on reconnect. Removing a direct
+member grant triggers a bounded refresh for members outside the loaded roster.
+Failed lookups leave unresolved overwrite IDs visible. Live lookup, permission changes
+and category propagation remain unverified.
 
 Mute durations and notification overrides use the existing unofficial
 `PATCH /users/@me/guilds/{guild}/settings` route. Channel mute expiry is decoded from
@@ -833,6 +865,30 @@ and resized to a 320 × 320 PNG, then rejected if the prepared file exceeds 512 
 The picker reads at most 8 MiB and does not retain the selected path. Create and Manage
 Expressions permissions gate writes, including creator-only edits where applicable.
 Offline decoder, reducer and UI checks do not establish live normal-account interoperability.
+
+### Remaining server settings pages — December 22, 2026
+
+Request shapes were recorded from the official desktop client on an owner-controlled
+throwaway server with its server writes blocked before they were sent, so the bodies are
+observed but no answer to a write has been. Every write below is therefore unverified live.
+
+- Documented routes: bans, [AutoMod rules](https://docs.discord.com/developers/resources/auto-moderation),
+  [soundboard sounds](https://docs.discord.com/developers/resources/soundboard),
+  [templates](https://docs.discord.com/developers/resources/guild-template), widget, vanity URL
+  (read), and the guild fields for banner, invite splash, boost progress bar and the
+  rules, community updates and safety alert channels.
+- Unofficial: ban search, `POST /guilds/{id}/mfa`, `PATCH /guilds/{id}/vanity-url`,
+  `PATCH /guilds/{id}/member-verification`, `owner_configured_content_level`, profile
+  `visibility` and the server tag fields, and the feature flags for join applications,
+  administrator-only pruning, the member list and activity alerts.
+
+Feature flags are applied to a freshly read list, so unrelated flags are kept. AutoMod
+rules with an unknown trigger or action can be switched or deleted but not edited. Join
+application questions are kept when the rules change. Access uses two routes that are not
+transactional; a partial failure asks for a reload. Enabling Community raises the required
+safety levels but does not change @everyone permissions, which the official client also
+does. Server tag badges are shown as emoji stand-ins. Onboarding, the welcome screen,
+Discovery, server insights, the profile's games list and buying boosts are not implemented.
 
 ## Group conversation actions — September 11, 2026
 
@@ -2596,8 +2652,8 @@ live rendering and native visual comparison remain unverified.
 Server Settings now includes Roles for accounts with Manage Roles. The role list,
 @everyone permissions, create/edit/delete, hierarchy reordering, display options,
 and member assignment use the existing single server-administration request lane.
-Managed roles and roles at or above the actor's highest role remain read-only;
-owners retain their hierarchy exemption. Unknown permission bits are preserved,
+Roles at or above the actor's highest role remain read-only; managed roles can be edited
+and moved but not deleted or handed out. Owners retain their hierarchy exemption. Unknown permission bits are preserved,
 and only changed permission bits are merged into a fresh role before a write.
 
 The role and image shapes follow Discord's [role documentation](https://docs.discord.com/developers/topics/permissions#role-object)
@@ -2612,6 +2668,17 @@ fallback is used. These normal-account transport paths remain live-unverified.
 Writes reconcile from a fresh catalog. An ambiguous response requires an explicit
 reload before another write; creates and deletes are never automatically retried.
 Synthetic fixtures and tests do not demonstrate live Discord interoperability.
+
+Dragging a role sends one [Modify Guild Role Positions](https://docs.discord.com/developers/resources/guild#modify-guild-role-positions)
+request (documented) with only the roles whose position changes, computed from a freshly read
+catalog; roles above the actor's highest role are never included. The Members page sits above the
+channels for people with Manage Server in Community servers and in servers that list it
+(`ENABLED_MODERATION_EXPERIENCE_FOR_NON_COMMUNITY`, unofficial). It uses the unofficial members-search route
+with filters for join and account age, join method, roles and signals; the filter names come from
+community documentation and are unverified. Loaded members stay limited to one page of 100. Banning
+several members uses the documented
+[bulk ban](https://docs.discord.com/developers/resources/guild#bulk-guild-ban) route; changing roles
+of, or kicking, several members sends one request at a time and stops at the first failure.
 
 ### Server invite administration (September 12, 2026)
 

@@ -3,10 +3,12 @@ use crate::{
 	Command, State,
 	auth::{AuthState, Failure},
 };
-use model::{Id, permissions::VIEW_CHANNEL};
+use model::{
+	Id,
+	permissions::{CREATE_INSTANT_INVITE, VIEW_CHANNEL},
+};
 use std::time::{Duration, Instant};
 
-const CREATE_INSTANT_INVITE: u128 = 1;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InviteOptions {
 	pub max_age: u32,

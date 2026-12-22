@@ -63,11 +63,31 @@ pub struct Cursor {
 	pub user: Id,
 	pub joined_at: i64,
 }
+/// Discord bans at most this many members in one request.
+pub const MAX_BULK_BAN: usize = 200;
+/// Role filters in one member search.
+pub const MAX_ROLE_FILTERS: usize = 10;
+/// A reason Discord flags a member on the Members page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signal {
+	UnusualDms,
+	Timeout,
+	UnusualAccount,
+	QuarantinedName,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {
 	pub search: String,
 	pub sort: u8,
-	pub recent: bool,
+	/// Joined the server within this many seconds.
+	pub joined_within: Option<u32>,
+	/// Created their account within this many seconds.
+	pub created_within: Option<u32>,
+	/// Discord's `join_source_type`.
+	pub source: Option<u8>,
+	pub signal: Option<Signal>,
+	/// Members must hold all of these.
+	pub roles: Vec<Id>,
 	pub after: Option<Cursor>,
 }
 impl Default for Query {
@@ -75,7 +95,11 @@ impl Default for Query {
 		Self {
 			search: String::new(),
 			sort: 1,
-			recent: false,
+			joined_within: None,
+			created_within: None,
+			source: None,
+			signal: None,
+			roles: Vec::new(),
 			after: None,
 		}
 	}
@@ -86,9 +110,19 @@ impl Query {
 			&& self.search.chars().count() <= 100
 			&& !self.search.chars().any(char::is_control)
 			&& (1..=4).contains(&self.sort)
+			&& self.roles.len() <= MAX_ROLE_FILTERS
+			&& self.roles.iter().all(|role| role.0 != 0)
 			&& self
 				.after
 				.is_none_or(|cursor| cursor.user.0 != 0 && cursor.joined_at >= 0)
+	}
+	/// Narrowed by anything other than the search text.
+	pub fn filtered(&self) -> bool {
+		self.joined_within.is_some()
+			|| self.created_within.is_some()
+			|| self.source.is_some()
+			|| self.signal.is_some()
+			|| !self.roles.is_empty()
 	}
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +141,7 @@ pub enum Action {
 	Integrations(crate::server_integrations::Action),
 	Invites(crate::server_invites::Action),
 	Roles(crate::server_roles::Action),
+	Tools(crate::server_tools::Action),
 	LoadEmojis,
 	CreateEmoji {
 		name: String,
@@ -155,6 +190,11 @@ pub enum Action {
 		user: Id,
 		delete_seconds: u32,
 	},
+	/// Bans every listed member in one request; Discord reports who it could not ban.
+	BanMany {
+		users: Vec<Id>,
+		delete_seconds: u32,
+	},
 	/// Times the member out for `seconds` from request admission; `None` removes it.
 	Timeout {
 		user: Id,
@@ -177,6 +217,9 @@ impl Action {
 			return action.write();
 		}
 		if let Self::Roles(action) = self {
+			return action.write();
+		}
+		if let Self::Tools(action) = self {
 			return action.write();
 		}
 		!matches!(
@@ -218,6 +261,7 @@ impl Action {
 					&& !matches!(change, VoiceChange::Move(Some(to)) if to.0 == 0 || to == channel)
 			}
 			Self::Roles(action) => action.valid(),
+			Self::Tools(action) => action.valid(),
 			Self::Invites(action) => action.valid(),
 			Self::Integrations(action) => action.valid(),
 			Self::AuditLog(query) => query.valid(),
@@ -286,6 +330,14 @@ impl Action {
 				user,
 				delete_seconds,
 			} => user.0 != 0 && *delete_seconds <= MAX_BAN_DELETE_SECONDS,
+			Self::BanMany {
+				users,
+				delete_seconds,
+			} => {
+				(1..=MAX_BULK_BAN).contains(&users.len())
+					&& users.iter().all(|user| user.0 != 0)
+					&& *delete_seconds <= MAX_BAN_DELETE_SECONDS
+			}
 			Self::Timeout { user, seconds } => {
 				user.0 != 0
 					&& seconds.is_none_or(|seconds| (1..=MAX_TIMEOUT_SECONDS).contains(&seconds))
@@ -302,12 +354,18 @@ pub enum Result {
 	Integrations(crate::server_integrations::Snapshot),
 	Invites(crate::server_invites::Snapshot),
 	Roles(crate::server_roles::Result),
+	Tools(crate::server_tools::Result),
 	Emojis(Emojis),
 	Stickers(Stickers),
 	Members(Members),
 	Member(Member),
 	/// The member was removed by a kick or a ban.
 	Kicked(Id),
+	/// Members a bulk ban removed, and how many it could not.
+	Banned {
+		users: Vec<Id>,
+		failed: usize,
+	},
 	Pruned(Option<u64>),
 	ChannelList(bool),
 }
@@ -357,6 +415,7 @@ impl Result {
 				Self::WebhookUrl(url) => url.bytes(),
 				Self::Integrations(snapshot) => snapshot.bytes(),
 				Self::Roles(result) => result.bytes(),
+				Self::Tools(result) => result.bytes(),
 				Self::Invites(snapshot) => snapshot.bytes(),
 				Self::Emojis(page) => {
 					page.items.capacity() * size_of::<Emoji>()
@@ -382,6 +441,7 @@ impl Result {
 				}
 				Self::Members(page) => page.bytes(),
 				Self::Member(member) => member.bytes(),
+				Self::Banned { users, .. } => users.capacity() * size_of::<Id>(),
 				_ => 0,
 			}
 	}
@@ -391,6 +451,7 @@ impl Result {
 				Self::AuditLog(page) => page.valid_response(),
 				Self::Integrations(snapshot) => snapshot.valid(),
 				Self::Roles(result) => result.valid(),
+				Self::Tools(result) => result.valid(),
 				Self::Invites(snapshot) => snapshot.valid(),
 				Self::Emojis(page) => {
 					page.items.len() <= crate::MAX_GUILD_EMOJIS

@@ -18,7 +18,8 @@ own user, servers (with emoji and sticker metadata), channels and DM recipients,
 roles and overwrites, read cursors and mention counts, notification settings, joined-thread
 metadata, relationships (friends, requests and ignored users with their usernames, blocks,
 friend nicknames and dates), message-request and spam lists, the server folder layout,
-verification gates, and friends' and DM recipients' last status and custom status. It holds no
+verification gates with each community server's artwork hashes, rules channel and Server Guide
+resource channel IDs, and friends' and DM recipients' last status and custom status. It holds no
 message content, activities, token or session ID. Discord's native client keeps a comparable
 store (guilds, channels, read states, settings, users, relationships; binary strings only).
 
@@ -1577,7 +1578,10 @@ coalescing tray events. GNOME badge images use two fixed SVG files in the privat
 session runtime directory, or the host-visible per-app runtime directory in Flatpak.
 Registration and its host recheck each time out after three seconds; teardown waits
 at most two seconds. There is no polling/retry loop or persisted tray history.
-Disabling or host loss restores a hidden window; retry requires toggling the setting.
+A host that returns within five seconds, as when a panel restarts, gets the item
+registered again by ksni, with no window change. A host absent longer restores a hidden
+window, and ksni registers the item again whenever a host returns. Disabling restores a
+hidden window; after a failed registration, retry requires toggling the setting.
 The tray uses Flatpak's `org.kde.StatusNotifierWatcher` talk permission, not blanket
 session-bus access. It does not publish Discord account or channel IDs, presence or secrets.
 
@@ -1745,6 +1749,15 @@ closing settings, switching guild/session and permission loss release it.
 No audit log, filter or expansion state is saved to SQLite or diagnostic logs.
 The shared bounded avatar cache is reused.
 
+### Server bans, AutoMod, soundboard, access and template
+
+These pages load on demand and stay in session RAM while the settings window is open:
+at most 1,000 bans, 64 AutoMod rules, 128 sounds, 16 server rules and one template. A
+chosen sound (512 KiB) or background image (1 MiB after re-encoding) is held only as an
+unsaved draft; its path is not kept, and the upload payload is dropped once the request
+is sent. Closing settings, switching server or session and losing permission release all
+of it. Nothing here is written to SQLite or logs.
+
 ### Application updates
 
 The existing device-wide `app_preferences` JSON stores `auto_update` (default false)
@@ -1836,6 +1849,13 @@ at 100 members / 128 KiB, with at most 100 requested user IDs. It shares the
 mention transport's 512-KiB payload cap, rate limit and bounded event queue.
 Channel/session changes fence late results; session reset releases the snapshot.
 No author lookup results are persisted and no complete guild directory is fetched.
+
+Channel settings use a third replaceable member query on the same transport.
+It accepts one name (64 characters / 256 bytes) or up to 100 IDs per request
+and retains at most 100 results / 128 KiB. Only the owner and member IDs from the
+current draft or original grants can be retained between queries (up to 1,001 IDs and
+256 KiB of member data, plus a bounded set of attempted IDs). Closing the editor
+drops these results. No channel member directory or search text is persisted.
 
 On macOS, formats rejected by the native decoder can use an installed FFmpeg helper.
 This explicit-playback fallback stages one input (1 GiB maximum) and converted MP4

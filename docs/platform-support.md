@@ -318,7 +318,10 @@ On Windows and Linux, Serein keeps its tray icon while running, independently of
 on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
-tray host restores a hidden window. Normal taskbar/Dock minimizing is unchanged.
+tray host restores a hidden window. On Linux a host that returns within five
+seconds, as when a panel restarts, keeps the icon and the window where they are.
+After a longer loss the window stays shown, and the icon returns with the next host.
+Normal taskbar/Dock minimizing is unchanged.
 On native Wayland under Sway, which has no minimize and no hiding IPC Serein uses, Close
 exits through the same checks instead and the custom title bar has no Minimize button. niri
 has no minimize either, so the button stays hidden there, but Close parks the window on the
@@ -384,7 +387,9 @@ Demo setting changes are session-only.
 **Hyprland / native Wayland:** winit cannot hide, unhide, focus or unminimize a native
 Wayland window. On Hyprland, Close and tray Minimize instead park Serein on
 `special:serein-tray` through the compositor socket; Show moves it to the active
-workspace. This first uses `movetoworkspacesilent` with the numeric workspace `id`
+workspace. A window the user moved elsewhere stays there: Show focuses it in place,
+which opens its special workspace, and losing the tray host leaves it alone. Moving
+first uses `movetoworkspacesilent` with the numeric workspace `id`
 for restoration or the named special workspace for hiding. A compositor rejection
 falls back to `hl.dsp.window.move` with `follow = false`, preserving the workspace
 `address` when supplied, otherwise its numeric `id`. Transport failures are not

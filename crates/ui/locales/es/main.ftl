@@ -66,6 +66,7 @@ general-menu-bar-description = Cerrar la ventana mantiene a Serein en la barra d
 general-linux-tray-description = El cierre mantiene a Serein en funcionamiento. Utilice la bandeja para mostrar, minimizar o cerrar.
 general-windows-tray-description = Cerrar la ventana mantiene a Serein en el área de notificación. Salga de su menú para salir.
 general-tray-unavailable = La bandeja no está disponible en esta plataforma.
+general-tray-host-lost = Se perdió el host de la bandeja. El icono volverá cuando se inicie un host de StatusNotifier.
 general-graphics = Gráficos
 general-render-with = Renderizar con
 general-graphics-api = API de gráficos
@@ -464,7 +465,6 @@ channel-menu-context-add-to-favorites = Agregar a favoritos
 channel-menu-context-remove-from-channel-list = Quitar de la lista de canales
 channel-menu-context-add-to-channel-list = Añadir a la lista de canales
 channel-browser-title = Explorar canales
-channel-browser-subtitle = Elige qué canales aparecen en tu lista de canales.
 channel-browser-show-all-channels = Mostrar todos los canales
 channel-browser-search = Buscar canales
 channel-browser-follow-category = Seguir categoría
@@ -741,7 +741,13 @@ channel-permissions-targets-role = Role
 # Context: targets
 channel-permissions-targets-roles-members = FUNCIONES/MIEMBROS
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Buscar roles o miembros cargados
+channel-access-title = ¿Quién tiene acceso a este canal?
+channel-access-category = ¿Quién tiene acceso a esta categoría?
+channel-access-add = Añadir miembros o roles
+channel-access-remove = Quitar acceso directo
+channel-access-inherited = Al quitar el acceso directo, se puede conservar el acceso por rol. Solo se muestran los miembros cargados.
+channel-access-unavailable = No se pudieron buscar miembros. Puede usar un ID de miembro.
+channel-access-search = Buscar roles o miembros
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -2707,7 +2713,6 @@ server-admin-dialog-emoji-name = nombre emoji
 # Context: dialog
 server-admin-dialog-inactive-for = Inactivo por
 # Context: dialog
-server-admin-dialog-kick-member = Expulsar miembro
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Déjelo en blanco para usar su nombre de usuario.
 # Context: dialog
@@ -2785,19 +2790,15 @@ server-admin-join-method-unknown = Desconocido
 # Context: join_method
 server-admin-join-method-vanity-url = URL personalizada
 # Context: member_card
-server-admin-member-card-invite = Invitar
 # Context: member_card
 server-admin-member-card-join-method = Método de unión
 # Context: member_card
 server-admin-member-card-joined-discord = Se unió a Discord
 # Context: member_card
-server-admin-member-card-member-actions = Acciones de miembros
 # Context: member_card
-server-admin-member-card-member-details = Detalles del miembro
 # Context: member_card
 server-admin-member-card-member-since = Miembro desde
 # Context: member_menu
-server-admin-member-menu-block = Bloquear
 # Context: member_menu
 server-admin-member-menu-change-nickname = Cambiar apodo
 # Context: member_menu
@@ -2809,13 +2810,9 @@ server-admin-member-menu-message = Mensaje
 # Context: member_menu
 server-admin-member-menu-profile = Perfil
 # Context: member_menu
-server-admin-member-menu-roles = Roles
 # Context: member_menu
-server-admin-member-menu-unblock = Desatascar
 # Context: members
-server-admin-members-first-page = Primera página
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Se unió en los últimos 7 días
 # Context: members
 server-admin-members-member-actions = Acciones de miembros
 # Context: members
@@ -2823,11 +2820,9 @@ server-admin-members-newest-discord-accounts = Cuentas de Discord más recientes
 # Context: members
 server-admin-members-newest-members = Miembros más nuevos
 # Context: members
-server-admin-members-next-page = Página siguiente
 # Context: members
 server-admin-members-no-members-match-this-search = Ningún miembro coincide con esta búsqueda.
 # Context: members
-server-admin-members-of = de
 # Context: members
 server-admin-members-oldest-discord-accounts = Cuentas de Discord más antiguas
 # Context: members
@@ -2843,7 +2838,7 @@ server-admin-members-server-members = Miembros del servidor
 # Context: members
 server-admin-members-show-the-members-page-in-the-channel-list-to-quickly = Muestre la página de miembros en la lista de canales para ver rápidamente las uniones recientes y los miembros marcados por actividad inusual.
 # Context: members
-server-admin-members-showing = Demostración
+server-admin-members-showing = Mostrando
 # Context: show
 server-admin-show-loading = Cargando...
 # Context: show
@@ -3292,23 +3287,17 @@ server-roles-display-sample-message = Mensaje de muestra
 # Context: display
 server-roles-display-second-gradient-color = Segundo color degradado
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Así aparecen los miembros con este rol.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Sube una imagen de menos de 256 KiB o elige un emoji Unicode. Recomendamos al menos 64×64 píxeles.
 # Context: editor
-server-roles-editor-back-to-roles = ← Volver a Roles
 # Context: editor
-server-roles-editor-choose-role = Elige rol
 # Context: editor
-server-roles-editor-delete-role = Eliminar rol
 # Context: editor
 server-roles-editor-display = Mostrar
 # Context: editor
-server-roles-editor-edit-role = EDITAR ROL
 # Context: editor
 server-roles-editor-permissions = Permisos
 # Context: editor
-server-roles-editor-role-actions = Acciones de rol
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Esta función está por encima de su función más alta y es de solo lectura.
 # Context: editor
@@ -3322,11 +3311,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = P
 server-roles-list-delete-role = Eliminar rol
 server-roles-list-copy-role-id = Copiar ID del rol
 # Context: list
-server-roles-list-edit-role = Editar rol
 # Context: list
 server-roles-list-edit-role-2 = Editar rol
 # Context: list
-server-roles-list-members = MIEMBROS
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Los miembros usan el color del rol más alto que tienen en esta lista. Arrastra los roles para reordenarlos.
 # Context: list
@@ -3338,7 +3325,6 @@ server-roles-list-role-actions = Acciones de rol
 # Context: list
 server-roles-list-roles = Roles
 # Context: list
-server-roles-list-roles-2 = FUNCIONES
 # Context: list
 server-roles-list-search-roles = Roles de búsqueda
 # Context: list
@@ -3360,11 +3346,8 @@ server-roles-members-remove = Eliminar
 # Context: members
 server-roles-members-search-members = Buscar miembros
 # Context: members
-server-roles-members-showing = Demostración
 # Context: navigation
-server-roles-navigation-back = ← VOLVER
 # Context: navigation
-server-roles-navigation-create-role = Crear rol
 # Context: permissions
 server-roles-permissions-search-permissions = Permisos de búsqueda
 # Context: save_bar
@@ -4745,10 +4728,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Te damos la bienvenida a { $server }
-# Context: show
-onboarding-show-subtitle = Responde algunas preguntas y acepta las reglas para empezar a chatear.
-# Context: show
 onboarding-show-try-again = Reintentar
 # Context: show
 onboarding-show-close = Cerrar
@@ -4758,8 +4737,6 @@ onboarding-show-please-wait = Espera…
 onboarding-show-finish = Finalizar
 # Context: show
 onboarding-show-not-now = Ahora no
-# Context: show
-onboarding-show-this-server = este servidor
 # Context: body
 onboarding-body-submitted = Solicitud enviada. Un moderador la revisará; podrás chatear cuando se apruebe.
 # Context: body
@@ -4768,18 +4745,12 @@ onboarding-body-rejected = Este servidor rechazó la solicitud.
 onboarding-body-loading = Cargando la bienvenida del servidor…
 # Context: body
 onboarding-body-all-set = Todo listo. No queda nada por completar aquí.
-# Context: prompt
-onboarding-prompt-pick-one = Elige una opción
-# Context: prompt
-onboarding-prompt-pick-any = Elige todas las que correspondan
 # Context: rules
 onboarding-rules-heading = Reglas del servidor
 # Context: rules
 onboarding-rules-review = Un moderador revisa estas respuestas antes de que puedas chatear.
 # Context: field
 onboarding-field-unsupported = Este servidor hace una pregunta que Serein aún no puede mostrar. Termina de unirte en la app de Discord.
-# Context: field
-onboarding-field-agree = He leído y acepto las reglas
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4933,7 +4904,6 @@ server-audit-log-header-subtitle = Un registro de los cambios de moderación y a
 
 server-audit-log-empty-detail = Pruebe con otro usuario u otra acción, o recargue para ver eventos nuevos.
 
-server-members-header-subtitle = Consulte, busque y gestione a las personas de este servidor.
 
 server-members-show-in-channel-list = Mostrar miembros en la lista de canales
 
@@ -5675,10 +5645,6 @@ server-admin-rename-emoji-title = Cambiar nombre del emoji
 server-admin-rename-emoji-subtitle = Los nombres usan letras, números y guiones bajos.
 server-admin-delete-emoji-title = ¿Eliminar emoji?
 server-admin-delete-emoji-subtitle = Eliminar :{ $name }: no se puede deshacer.
-server-admin-change-nickname-title = Cambiar apodo
-server-admin-change-nickname-subtitle = Solo afecta a cómo aparece este miembro en este servidor.
-server-admin-kick-title = ¿Expulsar a { $name }?
-server-admin-kick-subtitle = Podrá volver a unirse con una nueva invitación.
 server-admin-prune-title = Purgar miembros
 server-admin-prune-subtitle = Elimina a los miembros inactivos que no tienen roles adicionales.
 window-maximize = Maximizar
@@ -6597,6 +6563,483 @@ settings-storage-status-waiting-clear = En espera de borrar el historial en cach
 settings-storage-status-cleared = Historial en caché borrado; borradores guardados conservados
 settings-storage-status-cleared-disabled = Limpieza del historial solicitada completada; tras un fallo de almacenamiento, la caché del historial sigue desactivada hasta reiniciar
 settings-storage-status-drafts-restored = Borradores guardados restaurados; revisa la conversación antes de reenviar el texto recuperado
+
+slash-commands-permission-channel = No tienes permiso para usar este comando en este canal.
+slash-commands-unavailable-here = Los comandos de aplicaciones no están disponibles en esta conversación
+slash-commands-finish-interaction = Termina primero la interacción actual con la aplicación
+slash-commands-refresh-first = Actualiza primero la lista de comandos de aplicaciones
+slash-commands-no-longer-available = Este comando ya no está disponible
+slash-commands-permission-here = No tienes permiso para usar este comando aquí
+slash-commands-enter-channel-id = Introduce un identificador de canal
+slash-commands-accessible-channel = Elige un canal del tipo solicitado al que tengas acceso
+slash-commands-start-failed = No se pudo iniciar la interacción con la aplicación
+
+voice-join-already-here = Ya estás en esta llamada.
+voice-join-permissions = Con la información de permisos actual, no puedes unirte a este canal.
+voice-join-preview = Las llamadas no están disponibles en la vista previa sin conexión. No se accede al micrófono.
+voice-join-session = Las llamadas de voz no están disponibles en esta sesión.
+voice-join-reconnect = Vuelve a conectarte a Discord antes de llamar.
+voice-join-wait = Esperando a que se desconecte la llamada anterior.
+voice-join-limit = El canal de voz supera el límite de 64 participantes
+voice-join-full = Este canal de voz está lleno
+voice-join-unavailable = Ya no puedes unirte a esta llamada
+voice-join-another = Ya estás en otra llamada
+
+sign-in-status-connecting = Conectando con Discord…
+sign-in-status-reconnecting = Reconectando con Discord…
+sign-in-status-waiting = Esperando el inicio de sesión en Discord
+sign-in-status-crashed = La ventana de inicio de sesión se cerró inesperadamente. Inténtalo de nuevo.
+sign-in-status-incomplete = No se completó el inicio de sesión. Inténtalo de nuevo.
+sign-in-status-expired = Tu sesión ha caducado. Vuelve a iniciar sesión.
+sign-in-status-challenged = Discord ha solicitado una verificación de seguridad que Serein no puede realizar. Complétala en la aplicación oficial.
+sign-in-status-forbidden = Acceso denegado
+sign-in-status-restricted = Tu cuenta de Discord requiere atención. Revísala en la aplicación oficial.
+sign-in-status-blocked = Discord ha bloqueado esta solicitud. Consulta la aplicación oficial.
+sign-in-status-network = Error de conexión
+sign-in-status-ambiguous = No se pudo confirmar si la operación se realizó. Compruébalo en la aplicación oficial antes de volver a intentarlo.
+sign-in-status-protocol = Discord envió una respuesta que Serein no puede leer.
+sign-in-status-capacity = Hay demasiados datos para procesarlos de forma segura. Se ha cerrado la conexión.
+sign-in-status-invalid = Esta sesión de usuario no es válida.
+sign-in-status-removing = Eliminando los datos de inicio de sesión guardados…
+sign-in-status-store-unreachable = No se pudo acceder al almacén de credenciales. Es posible que los datos de inicio de sesión sigan guardados.
+sign-in-status-reading = Leyendo los datos de inicio de sesión guardados para esa cuenta…
+sign-in-status-read-failed = No se pudieron leer los datos de inicio de sesión guardados. Vuelve a iniciar sesión.
+sign-in-status-account-removed = Se ha eliminado la cuenta guardada de este dispositivo
+sign-in-status-missing = No hay datos de inicio de sesión guardados para esa cuenta. Vuelve a iniciar sesión para actualizarlos.
+sign-in-status-switch-failed = No se pudo guardar esta cuenta para cambiar entre cuentas. Vuelve a iniciar sesión para intentarlo de nuevo.
+sign-in-status-stored = Datos de inicio de sesión guardados en el almacén de credenciales del sistema
+sign-in-status-file = No se encontró el llavero del sistema. Los datos de inicio de sesión se guardan en un archivo privado en la carpeta de datos de Serein.
+sign-in-status-save-failed = No se pudieron guardar los datos de inicio de sesión. Tendrás que volver a iniciar sesión la próxima vez.
+sign-in-status-removed = Datos de inicio de sesión guardados eliminados
+sign-in-status-remove-failed = No se pudieron eliminar los datos de inicio de sesión del almacén de credenciales del sistema.
+sign-in-status-saved-invalid = Los datos de inicio de sesión guardados ya no son válidos. Vuelve a iniciar sesión.
+sign-in-status-store-timeout = El almacén de credenciales no respondió. Vuelve a iniciar sesión.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = Cancelar
+server-tools-loading = Cargando…
+server-tools-reload = Reintentar
+server-settings-app-directory = Directorio de apps
+
+server-profile-visibility = Visibilidad
+server-profile-private = Perfil privado
+server-profile-private-detail = Solo los miembros del servidor pueden ver el contenido del perfil. Los demás necesitan una invitación para verlo.
+
+server-tag-title = Etiqueta del servidor
+server-tag-subtitle = Crea una etiqueta que los miembros puedan llevar junto a su nombre para representar a este servidor.
+server-tag-locked = Las etiquetas de servidor se desbloquean con mejoras. Discord decide cuántas necesita este servidor.
+server-tag-name = Etiqueta
+server-tag-name-detail = De dos a cuatro letras o números.
+server-tag-reapply = Si cambias la etiqueta, todos los miembros tendrán que volver a ponérsela.
+server-tag-badge = Insignia
+server-tag-badge-detail = Los miembros conservan la etiqueta si solo cambia la insignia. Discord usa sus propias ilustraciones; estas son provisionales.
+server-tag-badge-sword = Espada
+server-tag-badge-water-drop = Gota de agua
+server-tag-badge-skull = Calavera
+server-tag-badge-toadstool = Seta
+server-tag-badge-moon = Luna
+server-tag-badge-lightning = Rayo
+server-tag-badge-leaf = Hoja
+server-tag-badge-heart = Corazón
+server-tag-badge-fire = Fuego
+server-tag-badge-compass = Brújula
+server-tag-badge-crosshairs = Mira
+server-tag-badge-flower = Flor
+server-tag-badge-force = Fuerza
+server-tag-badge-gem = Gema
+server-tag-badge-lava = Lava
+server-tag-badge-psychic = Psíquico
+server-tag-badge-smoke = Humo
+server-tag-badge-snow = Nieve
+server-tag-badge-sound = Sonido
+server-tag-badge-sun = Sol
+server-tag-badge-wind = Viento
+server-tag-colors = Color de la insignia
+server-tag-color-primary = Color principal
+server-tag-color-secondary = Color secundario
+server-tag-preview = Vista previa
+server-tag-preview-message = Así se ve la etiqueta en el chat.
+server-tag-private = El perfil de este servidor es privado, así que la gente de fuera no verá sus detalles al hacer clic en la etiqueta.
+
+server-boost-title = Ventajas por mejoras
+server-boost-subtitle = Configura las ventajas que tus miembros desbloquean al mejorar este servidor.
+server-boost-count = { $count ->
+    [one] { $count } mejora
+   *[other] { $count } mejoras
+}
+server-boost-level = Nivel { $level }
+server-boost-level-none = Sin nivel
+server-boost-have = { $have } de { $need } mejoras
+server-boost-needs-one = Se desbloquea en el nivel 1
+server-boost-needs-two = Se desbloquea en el nivel 2
+server-boost-needs-three = Se desbloquea en el nivel 3
+server-boost-progress = Mostrar barra de progreso de mejoras
+server-boost-progress-detail = La barra aparece bajo el nombre del servidor en la lista de canales.
+server-boost-banner = Fondo del banner del servidor
+server-boost-banner-detail = Se muestra en la parte superior de la lista de canales.
+server-boost-banner-size = Mínimo 960×540, en proporción 16:9. PNG o JPEG.
+server-boost-splash = Fondo de invitación al servidor
+server-boost-splash-detail = Se muestra cuando alguien abre un enlace de invitación a este servidor.
+server-boost-splash-size = Mínimo 1920×1080, en proporción 16:9. PNG o JPEG.
+server-boost-choose = Subir fondo
+server-boost-remove = Eliminar
+server-boost-error-size = Esta imagen es demasiado grande. Elige una más pequeña.
+server-boost-vanity = Enlace de invitación personalizado
+server-boost-vanity-detail = Dale al servidor una dirección fácil de recordar. Cualquiera con el enlace puede unirse, así que elige un canal que todos puedan ver.
+server-boost-vanity-save = Fijar enlace
+
+server-soundboard-title = Panel de sonidos
+server-soundboard-subtitle = Sube reacciones de sonido que cualquiera en este servidor pueda reproducir en los canales de voz.
+server-soundboard-upload = Subir sonido
+server-soundboard-sounds = Sonidos
+server-soundboard-slots = { $free } de { $total } espacios libres
+server-soundboard-empty = No hay sonidos
+server-soundboard-empty-detail = Anima la fiesta subiendo un sonido.
+server-soundboard-play = Reproducir sonido
+server-soundboard-stop = Detener sonido
+server-soundboard-by = Subido por { $name } · { $volume }
+server-soundboard-edit = Editar sonido
+server-soundboard-delete = Eliminar sonido
+server-soundboard-delete-message = ¿Eliminar «{ $name }» para todos en este servidor? Esta acción no se puede deshacer.
+server-soundboard-name = Emoji y nombre
+server-soundboard-name-detail = De 2 a 32 caracteres. El emoji es opcional.
+server-soundboard-volume = Volumen
+server-soundboard-save = Guardar sonido
+server-soundboard-error-size = Los sonidos pueden ocupar hasta 512 KB y durar 5,2 segundos.
+server-soundboard-error-format = Elige un archivo MP3 u OGG.
+
+server-access-title = Acceso
+server-access-subtitle = Decide cómo entra la gente en este servidor y qué debe aceptar antes.
+server-access-join = ¿Cómo se puede unir la gente?
+server-access-join-detail = Solo se aplica a los miembros nuevos.
+server-access-invite = Solo con invitación
+server-access-invite-detail = La gente puede unirse con una invitación.
+server-access-apply = Solicitar unirse
+server-access-apply-detail = La gente envía una solicitud que los moderadores aprueban.
+server-access-discoverable = Visible en Descubrir
+server-access-discoverable-detail = Cualquiera puede encontrar el servidor en Descubrir y unirse.
+server-access-discoverable-note = Descubrir requiere un servidor de comunidad que cumpla los requisitos de Discord. Cámbialo en Discord.
+server-access-age = Servidor con restricción de edad
+server-access-age-detail = Hay que confirmar que se tiene la edad suficiente para ver este servidor. Los menores no pueden abrirlo.
+server-access-rules = Reglas del servidor
+server-access-rules-detail = Los miembros nuevos deben aceptar las reglas antes de poder hablar o reaccionar.
+server-access-enter-rule = Escribe una regla
+server-access-add-rule = Añadir regla
+server-access-remove-rule = Eliminar regla
+server-access-needs-rule = Todas las reglas necesitan texto y se requiere al menos una.
+server-access-examples = Reglas de ejemplo
+server-access-example-civil = Sé cortés y respetuoso
+server-access-example-civil-text = Trata a todos con respeto. No se toleran el acoso, las cazas de brujas, el sexismo, el racismo ni el discurso de odio.
+server-access-example-spam = Sin spam ni autopromoción
+server-access-example-spam-text = No hagas spam ni autopromoción, como invitaciones a servidores o anuncios, sin permiso del staff. Esto incluye enviar mensajes directos a otros miembros.
+server-access-example-nsfw = Sin contenido para adultos u obsceno
+server-access-example-nsfw-text = Nada de contenido para adultos u obsceno. Incluye texto, imágenes y enlaces con desnudos, sexo, violencia extrema u otro material perturbador.
+server-access-example-safe = Ayuda a mantener la seguridad
+server-access-example-safe-text = Si ves algo que infringe las reglas o que te hace sentir inseguro, avisa al staff. Queremos que este servidor sea un espacio acogedor.
+
+server-safety-moderators = Moderadores y miembros
+server-safety-mfa = Exigir autenticación en dos pasos a los moderadores
+server-safety-mfa-detail = Los moderadores la necesitan para expulsar, banear o aislar miembros y para eliminar mensajes. Actívala antes en tu propia cuenta.
+server-safety-mfa-owner = Solo el propietario del servidor puede cambiar esto.
+server-safety-prune = Solo los administradores pueden expulsar inactivos
+server-safety-prune-detail = De lo contrario, cualquiera que pueda expulsar miembros y gestionar el servidor puede eliminar a los miembros inactivos.
+server-safety-members = Mostrar miembros en la lista de canales
+server-safety-members-detail = Los moderadores tienen una página de miembros encima de los canales.
+server-safety-members-community = Siempre activado en los servidores de comunidad.
+server-safety-alerts = Alertas de actividad
+server-safety-alerts-detail = Recibe un aviso cuando Discord detecte actividad inusual en este servidor.
+server-safety-channel = Canal de notificaciones de seguridad
+server-safety-channel-detail = Discord publica aquí los avisos de seguridad sobre este servidor. Elige un canal privado.
+server-safety-channel-none = Ningún canal
+server-safety-activity = Alertar sobre actividad inusual
+server-safety-activity-detail = Discord vigila las incursiones de cuentas y las oleadas de mensajes directos no deseados.
+server-safety-activity-needs-channel = Elige primero un canal de notificaciones de seguridad.
+
+server-bans-title = Baneos
+server-bans-subtitle = Los baneos se aplican a una cuenta y a su dirección IP. Un baneo de IP se puede eludir con un proxy, y la verificación por teléfono lo hace muy difícil.
+server-bans-search = Buscar
+server-bans-search-hint = Buscar por ID o nombre de usuario
+server-bans-no-reason = No se indicó ningún motivo
+server-bans-revoke = Revocar baneo
+server-bans-revoke-title = ¿Revocar este baneo?
+server-bans-revoke-message = { $name } podrá volver a unirse al servidor.
+server-bans-more = Mostrar más
+server-bans-empty = No hay baneos
+server-bans-empty-detail = No has baneado a nadie. Si alguna vez hace falta, no lo dudes.
+server-bans-no-match = No hay baneos que coincidan
+server-bans-no-match-detail = Prueba con el nombre de usuario completo o el ID de usuario.
+
+server-automod-title = AutoMod
+server-automod-subtitle = Deja que Discord intercepte los mensajes no deseados antes de que nadie los vea.
+server-automod-set-up = Configurar
+server-automod-create = Crear
+server-automod-edit = Editar regla
+server-automod-delete = Eliminar regla
+server-automod-delete-message = ¿Eliminar la regla «{ $name }»? AutoMod dejará de aplicarla de inmediato.
+server-automod-other = Otras reglas
+server-automod-foreign = Edita esta regla en Discord.
+server-automod-kind-mentions = Bloquear spam de menciones
+server-automod-kind-mentions-detail = Detiene los mensajes que mencionan demasiados roles y usuarios.
+server-automod-kind-spam = Bloquear posible spam
+server-automod-kind-spam-detail = Detiene el texto que reconoce el filtro de spam de Discord.
+server-automod-kind-presets = Bloquear palabras marcadas con frecuencia
+server-automod-kind-presets-detail = Usa las listas de Discord de palabrotas, insultos y contenido sexual.
+server-automod-kind-words = Bloquear palabras personalizadas
+server-automod-kind-words-detail = Crea hasta seis filtros con tus propias palabras y patrones.
+server-automod-kind-profile = Bloquear palabras en nombres de perfil
+server-automod-kind-profile-detail = Retiene a los miembros cuyo nombre de usuario o apodo contenga tus palabras.
+server-automod-response-block = Bloquear mensaje
+server-automod-response-alert = Enviar alerta
+server-automod-response-timeout = Aislar miembro
+server-automod-response-quarantine = Bloquear interacciones
+server-automod-enabled = La regla está activa
+server-automod-name = Nombre de la regla
+server-automod-words = Elige tus palabras
+server-automod-keywords = Palabras y frases
+server-automod-keywords-detail = Sepáralas con comas o líneas nuevas. Usa * para coincidencias parciales: cat* encuentra category y *cat encuentra bobcat.
+server-automod-patterns = Patrones Regex
+server-automod-patterns-detail = Avanzado: un patrón de estilo Rust por línea.
+server-automod-allowed = Palabras permitidas
+server-automod-allowed-detail = Excepciones que nunca activan esta regla.
+server-automod-language = Elige qué bloquear
+server-automod-preset-profanity = Palabrotas graves
+server-automod-preset-profanity-detail = Tacos y groserías.
+server-automod-preset-slurs = Insultos y agravios
+server-automod-preset-slurs-detail = Insultos personales y palabras que pueden ser discurso de odio.
+server-automod-preset-sexual = Contenido sexual
+server-automod-preset-sexual-detail = Palabras y conductas sexualmente explícitas.
+server-automod-limits = Fija el límite
+server-automod-mentions = Menciones únicas por mensaje
+server-automod-mentions-detail = Se interceptan los mensajes con más menciones de roles y usuarios que este número.
+server-automod-raid = Protección contra incursiones de menciones
+server-automod-raid-detail = Detecta oleadas repentinas de menciones y las pausa durante un tiempo.
+server-automod-response = Elige una respuesta
+server-automod-block = Bloquear el mensaje
+server-automod-block-detail = No llega a publicarse y se explica el motivo al miembro.
+server-automod-block-message = Explicación personalizada para el miembro (opcional)
+server-automod-quarantine = Bloquear interacciones del miembro
+server-automod-quarantine-detail = El miembro no puede hablar, reaccionar ni unirse a voz hasta que cambie su nombre.
+server-automod-alert = Enviar una alerta
+server-automod-alert-detail = Los moderadores ven en este canal el mensaje y quién lo envió.
+server-automod-alert-none = Sin alerta
+server-automod-timeout = Aislar al miembro
+server-automod-timeout-detail = No podrá hablar ni reaccionar durante este tiempo.
+server-automod-timeout-permission = Necesitas el permiso Aislar miembros para usar esto.
+server-automod-timeout-none = Sin aislamiento
+server-automod-time-minute = 1 minuto
+server-automod-time-five-minutes = 5 minutos
+server-automod-time-ten-minutes = 10 minutos
+server-automod-time-hour = 1 hora
+server-automod-time-day = 1 día
+server-automod-time-week = 1 semana
+server-automod-exempt = Permitir excepciones
+server-automod-exempt-detail = Los miembros que pueden gestionar el servidor siempre están exentos.
+server-automod-exempt-roles = Roles exentos
+server-automod-exempt-channels = Canales exentos
+server-automod-exempt-add = Añadir…
+server-automod-exempt-remove = Quitar esta excepción
+server-automod-incomplete = Ponle un nombre a la regla, algo que detectar y al menos una respuesta.
+server-automod-save = Guardar regla
+
+server-widget-title = Widget del servidor
+server-widget-subtitle = Muestra quién está en línea en tu propia web. Quien vea el widget también podrá ver el perfil del servidor.
+server-widget-enable = Activar widget del servidor
+server-widget-enable-detail = Los cambios en el widget se aplican de inmediato.
+server-widget-channel = Canal de invitación
+server-widget-channel-detail = El botón para unirse del widget lleva aquí.
+server-widget-no-invite = Sin invitación
+server-widget-json = API JSON
+
+server-community-title = Comunidad
+server-community-subtitle = Gestiona los canales y el idioma que Discord usa para este servidor de comunidad.
+server-community-enable = Activar Comunidad
+server-community-enable-title = ¿Es este servidor una comunidad?
+server-community-enable-subtitle = Conviértelo en un servidor de comunidad para tener más herramientas de moderación y crecimiento.
+server-community-grow = Haz crecer tu comunidad
+server-community-grow-detail = Solicita aparecer en Descubrir para que te encuentre gente nueva y mira cómo le va al servidor.
+server-community-engage = Mantén activos a los miembros
+server-community-engage-detail = Da la bienvenida con la incorporación y publica en canales de anuncios y foros.
+server-community-updates = Mantente informado
+server-community-updates-detail = Discord envía novedades sobre funciones para moderadores de comunidades.
+server-community-setup = Configura lo básico
+server-community-setup-detail = Los servidores de comunidad necesitan un sitio para sus reglas y otro para las novedades de Discord.
+server-community-rules-channel = Canal de reglas o normas
+server-community-rules-channel-detail = Donde los miembros pueden leer las reglas del servidor.
+server-community-updates-channel = Canal de novedades de la comunidad
+server-community-updates-channel-detail = Discord publica aquí avisos para moderadores. Lo ideal es un canal privado del staff.
+server-community-create-channel = Crear uno por mí
+server-community-changes = Qué va a cambiar
+server-community-changes-detail = Discord exige estos ajustes para mantener seguros los servidores grandes.
+server-community-change-verification = Los miembros necesitan un correo verificado para poder hablar.
+server-community-change-filter = Se analiza el contenido multimedia de todos los miembros en busca de contenido explícito.
+server-community-change-notifications = Las notificaciones predeterminadas pasan a ser solo menciones.
+server-community-review-everyone = Revisa también el rol @everyone en Roles y quítale los permisos de moderación.
+server-community-agree = Acepto y lo entiendo
+server-community-agree-detail = El servidor debe cumplir las Directrices de la comunidad de Discord, que pueden cambiar con el tiempo.
+server-community-guidelines = Leer las Directrices de la comunidad
+server-community-save-to-finish = Guarda los cambios para terminar de convertirlo en un servidor de comunidad.
+server-community-language = Idioma principal
+server-community-language-detail = Se usa en Descubrir y en los mensajes que Discord envía a este servidor.
+server-community-disable = Desactivar Comunidad
+server-community-disable-detail = Los canales de anuncios, la incorporación y otras funciones de Comunidad dejarán de funcionar.
+server-community-disabling-note = Guarda los cambios para desactivar Comunidad o restablécelos para conservarla.
+
+server-template-title = Plantilla del servidor
+server-template-subtitle = Comparte un enlace para que cualquiera cree un servidor nuevo con la estructura de este.
+server-template-copies = Las plantillas copian
+server-template-copies-channels = Canales y temas de los canales
+server-template-copies-roles = Roles y permisos
+server-template-copies-settings = Ajustes predeterminados del servidor
+server-template-skips = Las plantillas no copian
+server-template-skips-messages = Mensajes u otro contenido
+server-template-skips-members = Miembros ni bots
+server-template-skips-perks = El icono del servidor, las mejoras u otras ventajas
+server-template-name = Título de la plantilla
+server-template-name-hint = Por ejemplo: Club escolar o Comunidad de artistas
+server-template-description = Descripción de la plantilla
+server-template-description-hint = ¿Para qué usará la gente este servidor?
+server-template-generate = Generar plantilla
+server-template-save = Guardar plantilla
+server-template-link = Enlace de la plantilla
+server-template-uses = { $count ->
+    [one] Usada { $count } vez
+   *[other] Usada { $count } veces
+}
+server-template-copy = Copiar
+server-template-copied = Copiado
+server-template-sync = Sincronizar con el servidor
+server-template-dirty = El servidor ha cambiado desde la última sincronización de la plantilla.
+server-template-synced = La plantilla coincide con el servidor.
+server-template-sync-action = Sincronizar plantilla
+server-template-delete = Eliminar plantilla
+server-template-delete-message = El enlace dejará de funcionar para todos. Esta acción no se puede deshacer.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Guía del servidor
+server-guide-get-started = Primeros pasos
+server-guide-progress = { $done } de { $total }
+server-guide-read-rules = Leer las normas
+server-guide-resources = Recursos
+server-guide-invite = Invitar
+server-guide-established = Creado el { $date }
+server-guide-empty = Este servidor aún no ha configurado su guía.
+channels-roles-title = Canales y roles
+channels-roles-customize = Personalizar
+channels-roles-questions = Preguntas de personalización
+channels-roles-questions-hint = Responde a las preguntas para acceder a más canales y roles.
+channels-roles-new-options = Opciones nuevas
+channels-roles-new = Nuevo
+channels-roles-choose-all = Elige todas las que correspondan.
+channels-roles-none = Este servidor no tiene preguntas que responder.
+channels-roles-tip-title = Elige tus canales
+channels-roles-tip-body = Personaliza tu lista de canales para ver solo lo que te interesa.
+channels-roles-active = Activo { $ago }
+channels-roles-no-match = Ningún canal coincide con tu búsqueda.
+onboarding-step = Pregunta { $current } de { $total }
+onboarding-required = Obligatorio
+onboarding-back = Atrás
+onboarding-next = Siguiente
+onboarding-skip = Omitir
+onboarding-common = +{ $count } personas en común
+onboarding-roles = Recibirás estos roles: { $roles }.
+onboarding-list-and = { $first } y { $last }
+onboarding-last-step = Un último paso
+onboarding-read-rules = Lee y acepta las normas del servidor
+onboarding-agree-note = Al hacer clic en «{ $button }», confirmas que has leído y aceptas las normas del servidor.
+server-members-applying = Cambiando miembros: { $done } de { $total }
+server-members-ban = Banear miembros
+server-members-ban-detail = No podrán volver a unirse hasta que se retire el baneo.
+server-members-ban-title =
+    { $count ->
+        [one] ¿Banear a { $count } miembro?
+       *[other] ¿Banear a { $count } miembros?
+    }
+server-members-clear-selection = Borrar selección
+server-members-copy-ids = Copiar ID de usuario
+server-members-edit-roles = Editar roles
+server-members-filter-by = Filtrar por { $column }
+server-members-kick = Expulsar miembros
+server-members-kick-title =
+    { $count ->
+        [one] ¿Expulsar a { $count } miembro?
+       *[other] ¿Expulsar a { $count } miembros?
+    }
+server-members-of-total =
+    { $count ->
+        [one] de { $count } miembro
+       *[other] de { $count } miembros
+    }
+server-members-select = Seleccionar a { $name }
+server-members-select-page = Seleccionar a todos los de esta página
+server-members-selected =
+    { $count ->
+        [one] { $count } miembro seleccionado
+       *[other] { $count } miembros seleccionados
+    }
+server-members-signal-unusual-account = Actividad inusual de la cuenta
+server-members-stop = Detener
+server-members-within-day = Últimas 24 horas
+server-members-within-hour = Última hora
+server-members-within-three-months = Últimos 3 meses
+server-members-within-two-weeks = Últimos 14 días
+server-members-within-week = Últimos 7 días
+server-roles-display-level-2 = NVL 2
+server-roles-display-magical = Dale magia a algunos roles
+server-roles-display-magical-detail = Desbloquea nuevos estilos de rol con mejoras.
+server-roles-display-unlock-boosting = Desbloquear con mejoras
+server-roles-list-manage-members = Gestionar miembros
+server-roles-list-no-match = No se encontraron roles
+server-roles-list-no-match-detail = Prueba con otro nombre.
+server-roles-list-view-role = Ver rol
+server-roles-members-none = Nadie tiene este rol todavía
+server-roles-members-none-detail = Añade miembros para darles los permisos de este rol.
+role-permissions-activities = Usar actividades
+role-permissions-activities-detail = Permite a los miembros iniciar actividades en este servidor.
+role-permissions-app-commands = Usar comandos de aplicaciones
+role-permissions-app-commands-detail = Permite a los miembros usar comandos de barra y acciones de aplicaciones en los menús.
+role-permissions-apps = Permisos de aplicaciones
+role-permissions-audit-log = Ver registro de auditoría
+role-permissions-audit-log-detail = Permite a los miembros ver quién cambió qué en este servidor.
+role-permissions-ban = Banear miembros
+role-permissions-ban-detail = Permite a los miembros banear a otros y borrar su historial de mensajes.
+role-permissions-change-nickname-detail = Permite a los miembros cambiar su propio nombre en este servidor.
+role-permissions-create-events = Crear eventos
+role-permissions-create-events-detail = Permite a los miembros crear eventos y editar o cancelar los suyos.
+role-permissions-create-expressions-detail = Permite a los miembros añadir emojis, stickers y sonidos, y editar o quitar los suyos.
+role-permissions-events = Permisos de eventos
+role-permissions-external-apps = Usar aplicaciones externas
+role-permissions-external-apps-detail = Las aplicaciones que los miembros añadieron a su cuenta pueden responder aquí a la vista de todos. Si está desactivado, solo ellos ven las respuestas.
+role-permissions-external-sounds = Usar sonidos externos
+role-permissions-external-sounds-detail = Permite a los miembros reproducir sonidos de otros servidores.
+role-permissions-insights = Ver estadísticas del servidor
+role-permissions-insights-detail = Permite a los miembros ver estadísticas de crecimiento y participación.
+role-permissions-kick-detail = Permite a los miembros expulsar a otros de este servidor. Podrán volver con una nueva invitación.
+role-permissions-manage-channels-detail = Permite a los miembros crear, editar y eliminar canales.
+role-permissions-manage-events = Gestionar eventos
+role-permissions-manage-events-detail = Permite a los miembros editar y cancelar los eventos de cualquiera.
+role-permissions-manage-expressions-detail = Permite a los miembros editar y quitar los emojis, stickers y sonidos de cualquiera.
+role-permissions-manage-nicknames-detail = Permite a los miembros cambiar los apodos de otras personas.
+role-permissions-manage-roles-detail = Permite a los miembros crear, editar y eliminar roles por debajo de su rol más alto, y cambiar los permisos de los canales.
+role-permissions-manage-server-detail = Permite a los miembros cambiar el nombre y los ajustes del servidor, ver todas las invitaciones y añadir aplicaciones.
+role-permissions-no-match = No se encontraron permisos
+role-permissions-no-match-detail = Prueba con otra palabra.
+role-permissions-polls = Crear encuestas
+role-permissions-polls-detail = Permite a los miembros crear encuestas.
+role-permissions-priority-speaker = Orador prioritario
+role-permissions-priority-speaker-detail = Se oye mejor a los miembros: mientras hablan, baja el volumen de los demás.
+role-permissions-request-to-speak = Pedir la palabra
+role-permissions-request-to-speak-detail = Permite a los miembros pedir la palabra en los canales de escenario.
+role-permissions-slowmode = Omitir el modo lento
+role-permissions-slowmode-detail = Permite a los miembros enviar mensajes sin esperar al modo lento.
+role-permissions-soundboard = Usar la mesa de sonidos
+role-permissions-soundboard-detail = Permite a los miembros reproducir sonidos de la mesa de sonidos de este servidor.
+role-permissions-stage = Permisos de canales de escenario
+role-permissions-timeout-detail = Permite a los miembros impedir que otros escriban, reaccionen y hablen durante un tiempo.
+role-permissions-view-channels-detail = Permite a los miembros ver los canales, salvo los privados.
+role-permissions-voice-messages = Enviar mensajes de voz
+role-permissions-voice-messages-detail = Permite a los miembros enviar mensajes de voz.
+role-permissions-voice-status = Definir el estado del canal de voz
+role-permissions-voice-status-detail = Permite a los miembros crear y cambiar el estado de un canal de voz.
 
 watch-controls = Controles de la transmisión
 watch-rate = Fotogramas por segundo (fps)

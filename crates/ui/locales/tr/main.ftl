@@ -66,6 +66,7 @@ general-menu-bar-description = Pencereyi kapatmak Serein'i menü çubuğunda tut
 general-linux-tray-description = Kapanış Serein'in çalışmasını sağlar. Göstermek, simge durumuna küçültmek veya çıkmak için tepsiyi kullanın.
 general-windows-tray-description = Pencereyi kapatmak Serein'i bildirim alanında tutar. Çıkmak için menüsünden çıkın.
 general-tray-unavailable = Tepsi bu platformda kullanılamıyor.
+general-tray-host-lost = Tepsi sunucusu kayboldu. Bir StatusNotifier sunucusu başladığında simge geri gelir.
 general-graphics = Grafik
 general-render-with = Şununla oluştur:
 general-graphics-api = Grafik API'si
@@ -465,7 +466,6 @@ channel-menu-context-add-to-favorites = Favorilere Ekle
 channel-menu-context-remove-from-channel-list = Kanal Listesinden Kaldır
 channel-menu-context-add-to-channel-list = Kanal Listesine Ekle
 channel-browser-title = Kanallara Göz At
-channel-browser-subtitle = Kanal listende hangi kanalların görüneceğini seç.
 channel-browser-show-all-channels = Tüm Kanalları Göster
 channel-browser-search = Kanallarda ara
 channel-browser-follow-category = Kategoriyi takip et
@@ -742,7 +742,13 @@ channel-permissions-targets-role = Rol
 # Context: targets
 channel-permissions-targets-roles-members = ROLLER/ÜYELER
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Rolleri veya yüklü üyeleri arayın
+channel-access-title = Bu kanala kimler erişebilir?
+channel-access-category = Bu kategoriye kimler erişebilir?
+channel-access-add = Üye veya rol ekleyin
+channel-access-remove = Doğrudan erişimi kaldırın
+channel-access-inherited = Doğrudan erişim kaldırıldıktan sonra roller üzerinden erişim devam edebilir. Yalnızca yüklenen üyeler gösterilir.
+channel-access-unavailable = Üyeler aranamadı. Üye kimliği girebilirsiniz.
+channel-access-search = Rol veya üye arayın
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -2708,7 +2714,6 @@ server-admin-dialog-emoji-name = Emoji adı
 # Context: dialog
 server-admin-dialog-inactive-for = Şunun için etkin değil:
 # Context: dialog
-server-admin-dialog-kick-member = Üyeyi At
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Kullanıcı adını kullanmak için boş bırakın.
 # Context: dialog
@@ -2786,19 +2791,15 @@ server-admin-join-method-unknown = Bilinmiyor
 # Context: join_method
 server-admin-join-method-vanity-url = Özel URL
 # Context: member_card
-server-admin-member-card-invite = Davet etmek
 # Context: member_card
 server-admin-member-card-join-method = Katılma yöntemi
 # Context: member_card
 server-admin-member-card-joined-discord = Discord'a katıldım
 # Context: member_card
-server-admin-member-card-member-actions = Üye eylemleri
 # Context: member_card
-server-admin-member-card-member-details = Üye ayrıntıları
 # Context: member_card
 server-admin-member-card-member-since = Şu tarihten beri üye:
 # Context: member_menu
-server-admin-member-menu-block = Engellemek
 # Context: member_menu
 server-admin-member-menu-change-nickname = Takma Adı Değiştir
 # Context: member_menu
@@ -2810,13 +2811,9 @@ server-admin-member-menu-message = Mesaj
 # Context: member_menu
 server-admin-member-menu-profile = Profil
 # Context: member_menu
-server-admin-member-menu-roles = Roller
 # Context: member_menu
-server-admin-member-menu-unblock = Engellemeyi kaldır
 # Context: members
-server-admin-members-first-page = İlk sayfa
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Son 7 gün içinde katıldınız
 # Context: members
 server-admin-members-member-actions = Üye eylemleri
 # Context: members
@@ -2824,11 +2821,9 @@ server-admin-members-newest-discord-accounts = En yeni Discord hesapları
 # Context: members
 server-admin-members-newest-members = En yeni üyeler
 # Context: members
-server-admin-members-next-page = Sonraki sayfa
 # Context: members
 server-admin-members-no-members-match-this-search = Bu aramayla eşleşen üye yok.
 # Context: members
-server-admin-members-of = ile ilgili
 # Context: members
 server-admin-members-oldest-discord-accounts = En eski Discord hesapları
 # Context: members
@@ -3293,23 +3288,17 @@ server-roles-display-sample-message = Örnek mesaj
 # Context: display
 server-roles-display-second-gradient-color = İkinci degrade rengi
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Bu role sahip üyeler bu şekilde görünür.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = 256 KiB'nin altında bir görsel yükleyin veya bir Unicode emoji seçin. En az 64×64 piksel öneriyoruz.
 # Context: editor
-server-roles-editor-back-to-roles = ← Roller'e geri dön
 # Context: editor
-server-roles-editor-choose-role = Rol seç
 # Context: editor
-server-roles-editor-delete-role = Rolü Sil
 # Context: editor
 server-roles-editor-display = Görüntülemek
 # Context: editor
-server-roles-editor-edit-role = ROLÜ DÜZENLE
 # Context: editor
 server-roles-editor-permissions = İzinler
 # Context: editor
-server-roles-editor-role-actions = Rol eylemleri
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Bu rol, en yüksek rolünüzün üzerindedir ve salt okunurdur.
 # Context: editor
@@ -3323,11 +3312,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
 server-roles-list-delete-role = Rolü Sil
 server-roles-list-copy-role-id = Rol Kimliğini Kopyala
 # Context: list
-server-roles-list-edit-role = Rolü düzenle
 # Context: list
 server-roles-list-edit-role-2 = Rolü Düzenle
 # Context: list
-server-roles-list-members = ÜYELER
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Üyeler bu listede sahip oldukları en yüksek rolün rengini kullanır. Yeniden sıralamak için rolleri sürükleyin.
 # Context: list
@@ -3339,7 +3326,6 @@ server-roles-list-role-actions = Rol eylemleri
 # Context: list
 server-roles-list-roles = Roller
 # Context: list
-server-roles-list-roles-2 = ROLLER
 # Context: list
 server-roles-list-search-roles = Rolleri Ara
 # Context: list
@@ -3361,11 +3347,8 @@ server-roles-members-remove = Kaldırmak
 # Context: members
 server-roles-members-search-members = Üye ara
 # Context: members
-server-roles-members-showing = Gösterilen
 # Context: navigation
-server-roles-navigation-back = ← GERİ
 # Context: navigation
-server-roles-navigation-create-role = Rol Oluştur
 # Context: permissions
 server-roles-permissions-search-permissions = Arama izinleri
 # Context: save_bar
@@ -4731,10 +4714,6 @@ timeline-unread-banner-new-since-more = { $time } itibarıyla { $count }+ yeni m
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = { $server } sunucusuna hoş geldin
-# Context: show
-onboarding-show-subtitle = Sohbete başlamak için birkaç soruyu yanıtla ve kuralları kabul et.
-# Context: show
 onboarding-show-try-again = Tekrar dene
 # Context: show
 onboarding-show-close = Kapat
@@ -4744,8 +4723,6 @@ onboarding-show-please-wait = Lütfen bekle…
 onboarding-show-finish = Bitir
 # Context: show
 onboarding-show-not-now = Şimdi değil
-# Context: show
-onboarding-show-this-server = bu sunucu
 # Context: body
 onboarding-body-submitted = Başvuru gönderildi. Bir moderatör inceleyecek; onaylandığında sohbet edebilirsin.
 # Context: body
@@ -4754,18 +4731,12 @@ onboarding-body-rejected = Bu sunucu başvuruyu reddetti.
 onboarding-body-loading = Sunucu tanıtımı yükleniyor…
 # Context: body
 onboarding-body-all-set = Her şey hazır. Burada tamamlanacak bir şey kalmadı.
-# Context: prompt
-onboarding-prompt-pick-one = Birini seç
-# Context: prompt
-onboarding-prompt-pick-any = Uygun olanların hepsini seç
 # Context: rules
 onboarding-rules-heading = Sunucu kuralları
 # Context: rules
 onboarding-rules-review = Sohbet edebilmen için bir moderatör bu yanıtları inceler.
 # Context: field
 onboarding-field-unsupported = Bu sunucu, Serein'in henüz gösteremediği bir soru soruyor. Katılımı Discord uygulamasında tamamla.
-# Context: field
-onboarding-field-agree = Kuralları okudum ve kabul ediyorum
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4919,7 +4890,6 @@ server-audit-log-header-subtitle = Bu sunucudaki moderasyon işlemlerinin ve aya
 
 server-audit-log-empty-detail = Başka bir kullanıcı ya da işlem deneyin veya yeni olaylar için yeniden yükleyin.
 
-server-members-header-subtitle = Bu sunucudaki kişileri görüntüleyin, arayın ve yönetin.
 
 server-members-show-in-channel-list = Üyeleri kanal listesinde göster
 
@@ -5650,10 +5620,6 @@ server-admin-rename-emoji-title = Emojiyi yeniden adlandır
 server-admin-rename-emoji-subtitle = Adlar harf, rakam ve alt çizgi içerir.
 server-admin-delete-emoji-title = Emoji silinsin mi?
 server-admin-delete-emoji-subtitle = :{ $name }: kaldırma işlemi geri alınamaz.
-server-admin-change-nickname-title = Takma adı değiştir
-server-admin-change-nickname-subtitle = Yalnızca bu üyenin bu sunucuda nasıl göründüğünü etkiler.
-server-admin-kick-title = { $name } atılsın mı?
-server-admin-kick-subtitle = Yeni bir davetle tekrar katılabilir.
 server-admin-prune-title = Üyeleri temizle
 server-admin-prune-subtitle = Ek rolü olmayan etkin olmayan üyeleri kaldırır.
 window-maximize = Büyüt
@@ -6508,6 +6474,483 @@ settings-storage-status-waiting-clear = Önbellekteki geçmişin temizlenmesi be
 settings-storage-status-cleared = Önbellekteki geçmiş temizlendi; kayıtlı taslaklar korundu
 settings-storage-status-cleared-disabled = İstenen geçmiş temizliği tamamlandı; depolama hatası nedeniyle geçmiş önbelleği yeniden başlatılana kadar devre dışı kalacak
 settings-storage-status-drafts-restored = Kayıtlı taslaklar geri yüklendi; kurtarılan metni yeniden göndermeden önce konuşmayı kontrol edin
+
+slash-commands-permission-channel = Bu kanalda bu komutu kullanma izniniz yok.
+slash-commands-unavailable-here = Bu sohbette uygulama komutları kullanılamıyor
+slash-commands-finish-interaction = Önce uygulamayla devam eden etkileşimi tamamlayın
+slash-commands-refresh-first = Önce uygulama komutları listesini yenileyin
+slash-commands-no-longer-available = Bu komut artık kullanılamıyor
+slash-commands-permission-here = Bu komutu burada kullanma izniniz yok
+slash-commands-enter-channel-id = Bir kanal kimliği girin
+slash-commands-accessible-channel = İstenen türde, erişebildiğiniz bir kanal seçin
+slash-commands-start-failed = Uygulamayla etkileşim başlatılamadı
+
+voice-join-already-here = Zaten bu görüşmedesiniz.
+voice-join-permissions = Mevcut izin bilgilerine göre bu kanala katılamazsınız.
+voice-join-preview = Çevrimdışı önizlemede arama yapılamaz. Mikrofona erişilmez.
+voice-join-session = Bu oturumda sesli görüşme kullanılamıyor.
+voice-join-reconnect = Aramadan önce Discord’a yeniden bağlanın.
+voice-join-wait = Önceki görüşmenin bağlantısının kesilmesi bekleniyor.
+voice-join-limit = Ses kanalı 64 katılımcı sınırını aşıyor
+voice-join-full = Bu ses kanalı dolu
+voice-join-unavailable = Bu görüşmeye artık katılamazsınız
+voice-join-another = Zaten başka bir görüşmedesiniz
+
+sign-in-status-connecting = Discord’a bağlanılıyor…
+sign-in-status-reconnecting = Discord’a yeniden bağlanılıyor…
+sign-in-status-waiting = Discord’a giriş yapılması bekleniyor
+sign-in-status-crashed = Giriş penceresi beklenmedik şekilde kapandı. Tekrar deneyin.
+sign-in-status-incomplete = Giriş tamamlanmadı. Tekrar deneyin.
+sign-in-status-expired = Oturumunuzun süresi doldu. Yeniden giriş yapın.
+sign-in-status-challenged = Discord, Serein’in gerçekleştiremediği bir güvenlik kontrolü istedi. Kontrolü resmî uygulamada tamamlayın.
+sign-in-status-forbidden = İzin reddedildi
+sign-in-status-restricted = Discord hesabınızla ilgilenmeniz gerekiyor. Resmî uygulamayı kontrol edin.
+sign-in-status-blocked = Discord bu isteği engelledi. Resmî uygulamayı kontrol edin.
+sign-in-status-network = Bağlantı kurulamadı
+sign-in-status-ambiguous = İşlemin başarılı olduğu doğrulanamadı. Tekrar denemeden önce resmî uygulamayı kontrol edin.
+sign-in-status-protocol = Discord, Serein’in okuyamadığı bir yanıt gönderdi.
+sign-in-status-capacity = Güvenle işlenemeyecek kadar çok veri var. Bağlantı kesildi.
+sign-in-status-invalid = Bu kullanıcı oturumu geçersiz.
+sign-in-status-removing = Kayıtlı giriş bilgileri kaldırılıyor…
+sign-in-status-store-unreachable = Kimlik bilgileri deposuna ulaşılamadı. Giriş bilgileri kayıtlı kalmış olabilir.
+sign-in-status-reading = Bu hesabın kayıtlı giriş bilgileri okunuyor…
+sign-in-status-read-failed = Kayıtlı giriş bilgileri okunamadı. Yeniden giriş yapın.
+sign-in-status-account-removed = Kayıtlı hesap bu cihazdan kaldırıldı
+sign-in-status-missing = Bu hesap için kayıtlı giriş bilgisi yok. Bilgileri yenilemek için yeniden giriş yapın.
+sign-in-status-switch-failed = Bu hesap, hesaplar arası geçiş için kaydedilemedi. Tekrar denemek için yeniden giriş yapın.
+sign-in-status-stored = Giriş bilgileri sistemin kimlik bilgileri deposuna kaydedildi
+sign-in-status-file = Sistem anahtarlığı bulunamadı. Giriş bilgileri Serein’in veri klasöründeki özel bir dosyada saklanıyor.
+sign-in-status-save-failed = Giriş bilgileri kaydedilemedi. Bir dahaki sefere yeniden giriş yapmanız gerekecek.
+sign-in-status-removed = Kayıtlı giriş bilgileri kaldırıldı
+sign-in-status-remove-failed = Kayıtlı giriş bilgileri sistemin kimlik bilgileri deposundan kaldırılamadı.
+sign-in-status-saved-invalid = Kayıtlı giriş bilgileri artık geçerli değil. Yeniden giriş yapın.
+sign-in-status-store-timeout = Kimlik bilgileri deposu yanıt vermedi. Yeniden giriş yapın.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = İptal
+server-tools-loading = Yükleniyor…
+server-tools-reload = Tekrar dene
+server-settings-app-directory = Uygulama Dizini
+
+server-profile-visibility = Görünürlük
+server-profile-private = Gizli profil
+server-profile-private-detail = Profil içeriğini yalnızca sunucu üyeleri görebilir. Diğer herkesin görmek için davete ihtiyacı var.
+
+server-tag-title = Sunucu Etiketi
+server-tag-subtitle = Üyelerin bu sunucuyu temsil etmek için adlarının yanında taşıyabileceği bir etiket oluştur.
+server-tag-locked = Sunucu Etiketleri takviyelerle açılır. Bu sunucuya kaç takviye gerektiğine Discord karar verir.
+server-tag-name = Etiket
+server-tag-name-detail = İki ila dört harf veya rakam.
+server-tag-reapply = Etiketi değiştirirsen her üyenin onu yeniden takması gerekir.
+server-tag-badge = Rozet
+server-tag-badge-detail = Yalnızca rozet değiştiğinde üyelerde etiket kalır. Discord kendi görsellerini çizer; bunlar temsilîdir.
+server-tag-badge-sword = Kılıç
+server-tag-badge-water-drop = Su damlası
+server-tag-badge-skull = Kafatası
+server-tag-badge-toadstool = Mantar
+server-tag-badge-moon = Ay
+server-tag-badge-lightning = Şimşek
+server-tag-badge-leaf = Yaprak
+server-tag-badge-heart = Kalp
+server-tag-badge-fire = Ateş
+server-tag-badge-compass = Pusula
+server-tag-badge-crosshairs = Nişangâh
+server-tag-badge-flower = Çiçek
+server-tag-badge-force = Güç
+server-tag-badge-gem = Mücevher
+server-tag-badge-lava = Lav
+server-tag-badge-psychic = Medyum
+server-tag-badge-smoke = Duman
+server-tag-badge-snow = Kar
+server-tag-badge-sound = Ses
+server-tag-badge-sun = Güneş
+server-tag-badge-wind = Rüzgâr
+server-tag-colors = Rozet rengi
+server-tag-color-primary = Birincil renk
+server-tag-color-secondary = İkincil renk
+server-tag-preview = Önizleme
+server-tag-preview-message = Etiket sohbette böyle görünür.
+server-tag-private = Bu sunucunun profili gizli; bu yüzden sunucu dışındakiler etikete tıkladığında ayrıntılarını göremez.
+
+server-boost-title = Takviye Avantajları
+server-boost-subtitle = Üyelerinin bu sunucuya takviye yaparak açacağı avantajları ayarla.
+server-boost-count = { $count ->
+    [one] { $count } takviye
+   *[other] { $count } takviye
+}
+server-boost-level = { $level }. Seviye
+server-boost-level-none = Seviye yok
+server-boost-have = { $have }/{ $need } takviye
+server-boost-needs-one = 1. Seviyede açılır
+server-boost-needs-two = 2. Seviyede açılır
+server-boost-needs-three = 3. Seviyede açılır
+server-boost-progress = Takviye ilerleme çubuğunu göster
+server-boost-progress-detail = Çubuk, kanal listesinde sunucu adının altında görünür.
+server-boost-banner = Sunucu afişi arka planı
+server-boost-banner-detail = Kanal listesinin en üstünde gösterilir.
+server-boost-banner-size = En az 960×540, 16:9 oranında. PNG veya JPEG.
+server-boost-splash = Sunucu daveti arka planı
+server-boost-splash-detail = Biri bu sunucunun davet bağlantısını açtığında gösterilir.
+server-boost-splash-size = En az 1920×1080, 16:9 oranında. PNG veya JPEG.
+server-boost-choose = Arka plan yükle
+server-boost-remove = Kaldır
+server-boost-error-size = Bu görsel kullanılamayacak kadar büyük. Daha küçüğünü seç.
+server-boost-vanity = Özel davet bağlantısı
+server-boost-vanity-detail = Sunucuya akılda kalıcı bir adres ver. Bağlantıya sahip herkes katılabilir, bu yüzden herkesin görebileceği bir kanal seç.
+server-boost-vanity-save = Bağlantıyı ayarla
+
+server-soundboard-title = Ses Paneli
+server-soundboard-subtitle = Bu sunucudaki herkesin ses kanallarında çalabileceği ses tepkileri yükle.
+server-soundboard-upload = Ses yükle
+server-soundboard-sounds = Sesler
+server-soundboard-slots = { $total } yuvanın { $free } tanesi boş
+server-soundboard-empty = Ses yok
+server-soundboard-empty-detail = Bir ses yükleyerek eğlenceyi başlat.
+server-soundboard-play = Sesi çal
+server-soundboard-stop = Sesi durdur
+server-soundboard-by = Yükleyen: { $name } · { $volume }
+server-soundboard-edit = Sesi düzenle
+server-soundboard-delete = Sesi sil
+server-soundboard-delete-message = “{ $name }” bu sunucudaki herkes için silinsin mi? Bu işlem geri alınamaz.
+server-soundboard-name = Emoji ve ad
+server-soundboard-name-detail = 2 ila 32 karakter. Emoji isteğe bağlıdır.
+server-soundboard-volume = Ses düzeyi
+server-soundboard-save = Sesi kaydet
+server-soundboard-error-size = Sesler en fazla 512 KB ve 5,2 saniye olabilir.
+server-soundboard-error-format = Bir MP3 veya OGG dosyası seç.
+
+server-access-title = Erişim
+server-access-subtitle = İnsanların bu sunucuya nasıl gireceğine ve önce neyi kabul edeceğine karar ver.
+server-access-join = İnsanlar nasıl katılabilir?
+server-access-join-detail = Yalnızca yeni üyeler için geçerlidir.
+server-access-invite = Yalnızca davetle
+server-access-invite-detail = İnsanlar bir davetle katılabilir.
+server-access-apply = Katılmak için başvur
+server-access-apply-detail = İnsanlar moderatörlerin onayladığı bir başvuru gönderir.
+server-access-discoverable = Keşfedilebilir
+server-access-discoverable-detail = Herkes sunucuyu Keşfet'te bulup katılabilir.
+server-access-discoverable-note = Keşfet, Discord'un şartlarını karşılayan bir Topluluk sunucusu gerektirir. Bunu Discord'da değiştir.
+server-access-age = Yaş sınırlı sunucu
+server-access-age-detail = İnsanlar bu sunucuyu görecek yaşta olduklarını onaylamalıdır. Reşit olmayan üyeler açamaz.
+server-access-rules = Sunucu kuralları
+server-access-rules-detail = Yeni üyeler konuşmadan veya tepki vermeden önce kuralları kabul etmelidir.
+server-access-enter-rule = Bir kural yaz
+server-access-add-rule = Kural ekle
+server-access-remove-rule = Kuralı kaldır
+server-access-needs-rule = Her kuralın metni olmalı ve en az bir kural gereklidir.
+server-access-examples = Örnek kurallar
+server-access-example-civil = Nazik ve saygılı ol
+server-access-example-civil-text = Herkese saygılı davran. Taciz, cadı avı, cinsiyetçilik, ırkçılık ve nefret söylemine müsamaha gösterilmez.
+server-access-example-spam = Spam ve kendi reklamını yapmak yasak
+server-access-example-spam-text = Yetkililerin izni olmadan sunucu daveti ve reklam gibi spam veya tanıtım paylaşma. Diğer üyelere doğrudan mesaj göndermek de buna dahildir.
+server-access-example-nsfw = Yaş sınırlı veya müstehcen içerik yasak
+server-access-example-nsfw-text = Yaş sınırlı veya müstehcen içerik paylaşma. Çıplaklık, cinsellik, aşırı şiddet veya diğer rahatsız edici öğeler içeren metin, görsel ve bağlantılar buna dahildir.
+server-access-example-safe = Güvenliği korumaya yardım et
+server-access-example-safe-text = Kurallara aykırı veya seni güvensiz hissettiren bir şey görürsen yetkililere bildir. Bu sunucunun herkesi kucaklayan bir yer olmasını istiyoruz.
+
+server-safety-moderators = Moderatörler ve üyeler
+server-safety-mfa = Moderatörler için iki adımlı doğrulama zorunlu olsun
+server-safety-mfa-detail = Moderatörlerin üye atmak, yasaklamak, zaman aşımı uygulamak ve mesaj silmek için buna ihtiyacı var. Önce kendi hesabında aç.
+server-safety-mfa-owner = Bunu yalnızca sunucu sahibi değiştirebilir.
+server-safety-prune = Hareketsizleri yalnızca yöneticiler temizleyebilir
+server-safety-prune-detail = Aksi halde üye atabilen ve sunucuyu yönetebilen herkes hareketsiz üyeleri çıkarabilir.
+server-safety-members = Üyeleri kanal listesinde göster
+server-safety-members-detail = Moderatörler kanalların üstünde bir Üyeler sayfası görür.
+server-safety-members-community = Topluluk sunucularında her zaman açıktır.
+server-safety-alerts = Etkinlik uyarıları
+server-safety-alerts-detail = Discord bu sunucuda olağandışı etkinlik fark ettiğinde haber al.
+server-safety-channel = Güvenlik bildirimleri kanalı
+server-safety-channel-detail = Discord bu sunucuyla ilgili güvenlik bildirimlerini burada paylaşır. Özel bir kanal seç.
+server-safety-channel-none = Kanal yok
+server-safety-activity = Olağandışı etkinlikte uyar
+server-safety-activity-detail = Discord toplu katılım baskınlarını ve istenmeyen doğrudan mesaj dalgalarını izler.
+server-safety-activity-needs-channel = Önce bir güvenlik bildirimleri kanalı seç.
+
+server-bans-title = Yasaklamalar
+server-bans-subtitle = Yasaklar bir hesaba ve IP adresine uygulanır. IP yasağı bir proxy ile aşılabilir; telefon doğrulaması ise bunu çok zorlaştırır.
+server-bans-search = Ara
+server-bans-search-hint = Kullanıcı kimliği veya kullanıcı adıyla ara
+server-bans-no-reason = Sebep belirtilmemiş
+server-bans-revoke = Yasağı kaldır
+server-bans-revoke-title = Bu yasak kaldırılsın mı?
+server-bans-revoke-message = { $name } sunucuya yeniden katılabilecek.
+server-bans-more = Daha fazla göster
+server-bans-empty = Yasaklama yok
+server-bans-empty-detail = Henüz kimseyi yasaklamadın. Gerekirse çekinme.
+server-bans-no-match = Eşleşen yasak yok
+server-bans-no-match-detail = Tam kullanıcı adını veya kullanıcı kimliğini dene.
+
+server-automod-title = AutoMod
+server-automod-subtitle = Discord istenmeyen mesajları kimse görmeden yakalasın.
+server-automod-set-up = Kur
+server-automod-create = Oluştur
+server-automod-edit = Kuralı düzenle
+server-automod-delete = Kuralı sil
+server-automod-delete-message = “{ $name }” kuralı silinsin mi? AutoMod onu uygulamayı hemen bırakır.
+server-automod-other = Diğer kurallar
+server-automod-foreign = Bu kuralı Discord'da düzenle.
+server-automod-kind-mentions = Bahsetme spamini engelle
+server-automod-kind-mentions-detail = Çok fazla rol ve kullanıcıdan bahseden mesajları durdur.
+server-automod-kind-spam = Şüpheli spami engelle
+server-automod-kind-spam-detail = Discord'un spam filtresinin tanıdığı metinleri durdur.
+server-automod-kind-presets = Sık işaretlenen kelimeleri engelle
+server-automod-kind-presets-detail = Discord'un küfür, hakaret ve cinsel içerik listelerini kullan.
+server-automod-kind-words = Özel kelimeleri engelle
+server-automod-kind-words-detail = Kendi kelime ve kalıplarınla en fazla altı filtre yaz.
+server-automod-kind-profile = Profil adlarındaki kelimeleri engelle
+server-automod-kind-profile-detail = Kullanıcı adı veya takma adı senin kelimelerini içeren üyeleri beklet.
+server-automod-response-block = Mesajı engelle
+server-automod-response-alert = Uyarı gönder
+server-automod-response-timeout = Zaman aşımı uygula
+server-automod-response-quarantine = Etkileşimleri engelle
+server-automod-enabled = Kural etkin
+server-automod-name = Kural adı
+server-automod-words = Kelimelerini seç
+server-automod-keywords = Kelimeler ve ifadeler
+server-automod-keywords-detail = Virgülle veya yeni satırla ayır. Kısmi eşleşme için * kullan: cat* category'yi, *cat bobcat'i bulur.
+server-automod-patterns = Regex kalıpları
+server-automod-patterns-detail = Gelişmiş: her satıra bir Rust tarzı kalıp.
+server-automod-allowed = İzin verilen kelimeler
+server-automod-allowed-detail = Bu kuralı asla tetiklemeyen istisnalar.
+server-automod-language = Neyin engelleneceğini seç
+server-automod-preset-profanity = Ağır küfür
+server-automod-preset-profanity-detail = Küfür ve sövgüler.
+server-automod-preset-slurs = Hakaret ve aşağılamalar
+server-automod-preset-slurs-detail = Kişisel hakaretler ve nefret söylemi olabilecek kelimeler.
+server-automod-preset-sexual = Cinsel içerik
+server-automod-preset-sexual-detail = Açıkça cinsel kelimeler ve davranışlar.
+server-automod-limits = Sınırı belirle
+server-automod-mentions = Mesaj başına benzersiz bahsetme
+server-automod-mentions-detail = Bundan fazla rol ve kullanıcı bahsetmesi içeren mesajlar yakalanır.
+server-automod-raid = Bahsetme baskını koruması
+server-automod-raid-detail = Ani bahsetme dalgalarını yakala ve bir süre duraklat.
+server-automod-response = Bir yanıt seç
+server-automod-block = Mesajı engelle
+server-automod-block-detail = Mesaj hiç gönderilmez ve üyeye nedeni söylenir.
+server-automod-block-message = Üyeye özel açıklama (isteğe bağlı)
+server-automod-quarantine = Üye etkileşimlerini engelle
+server-automod-quarantine-detail = Üye adını değiştirene kadar konuşamaz, tepki veremez ve sese katılamaz.
+server-automod-alert = Uyarı gönder
+server-automod-alert-detail = Moderatörler mesajı ve kimin gönderdiğini bu kanalda görür.
+server-automod-alert-none = Uyarı yok
+server-automod-timeout = Üyeye zaman aşımı uygula
+server-automod-timeout-detail = Bu süre boyunca konuşamaz veya tepki veremez.
+server-automod-timeout-permission = Bunu kullanmak için Üyelere zaman aşımı uygula iznine ihtiyacın var.
+server-automod-timeout-none = Zaman aşımı yok
+server-automod-time-minute = 1 dakika
+server-automod-time-five-minutes = 5 dakika
+server-automod-time-ten-minutes = 10 dakika
+server-automod-time-hour = 1 saat
+server-automod-time-day = 1 gün
+server-automod-time-week = 1 hafta
+server-automod-exempt = İstisnalara izin ver
+server-automod-exempt-detail = Sunucuyu yönetebilen üyeler her zaman muaftır.
+server-automod-exempt-roles = Muaf roller
+server-automod-exempt-channels = Muaf kanallar
+server-automod-exempt-add = Ekle…
+server-automod-exempt-remove = Bu istisnayı kaldır
+server-automod-incomplete = Kurala bir ad, eşleşecek bir şey ve en az bir yanıt ver.
+server-automod-save = Kuralı kaydet
+
+server-widget-title = Sunucu widget'ı
+server-widget-subtitle = Kendi web sitende kimlerin çevrimiçi olduğunu göster. Widget'ı gören herkes sunucu profilini de görebilir.
+server-widget-enable = Sunucu widget'ını etkinleştir
+server-widget-enable-detail = Widget'taki değişiklikler hemen geçerli olur.
+server-widget-channel = Davet kanalı
+server-widget-channel-detail = Widget'ın katılma düğmesi buraya götürür.
+server-widget-no-invite = Davet yok
+server-widget-json = JSON API
+
+server-community-title = Topluluk
+server-community-subtitle = Discord'un bu Topluluk sunucusu için kullandığı kanalları ve dili yönet.
+server-community-enable = Topluluğu Etkinleştir
+server-community-enable-title = Bu sunucu bir topluluk mu?
+server-community-enable-subtitle = Yönetmek ve büyütmek için daha fazla araca sahip olmak üzere onu bir Topluluk sunucusuna dönüştür.
+server-community-grow = Topluluğunu büyüt
+server-community-grow-detail = Yeni insanların seni bulabilmesi için Keşfet'e başvur ve sunucunun durumunu gör.
+server-community-engage = Üyeleri aktif tut
+server-community-engage-detail = İnsanları ilk katılım adımlarıyla karşıla, duyuru ve forum kanallarında paylaşım yap.
+server-community-updates = Haberdar ol
+server-community-updates-detail = Discord, topluluk moderatörlerine yönelik özelliklerle ilgili haberler gönderir.
+server-community-setup = Temel ayarları yap
+server-community-setup-detail = Topluluk sunucularının kuralları için bir yere ve Discord güncellemeleri için bir yere ihtiyacı vardır.
+server-community-rules-channel = Kurallar veya ilkeler kanalı
+server-community-rules-channel-detail = Üyelerin sunucu kurallarını okuyabileceği yer.
+server-community-updates-channel = Topluluk güncellemeleri kanalı
+server-community-updates-channel-detail = Discord moderatörlere yönelik bildirimleri burada paylaşır. En iyisi özel bir yetkili kanalıdır.
+server-community-create-channel = Benim için oluştur
+server-community-changes = Neler değişecek
+server-community-changes-detail = Discord, büyük sunucuları güvende tutmak için bu ayarları zorunlu kılar.
+server-community-change-verification = Üyelerin konuşabilmesi için doğrulanmış bir e-posta gerekir.
+server-community-change-filter = Tüm üyelerin medyası müstehcen içerik için taranır.
+server-community-change-notifications = Varsayılan bildirimler yalnızca bahsetmelere geçer.
+server-community-review-everyone = Roller'de @everyone rolünü de kontrol et ve moderasyon izinlerini kaldır.
+server-community-agree = Kabul ediyorum ve anlıyorum
+server-community-agree-detail = Sunucu, zamanla değişebilen Discord Topluluk Kuralları'na uymalıdır.
+server-community-guidelines = Topluluk Kuralları'nı oku
+server-community-save-to-finish = Sunucuyu Topluluk sunucusuna dönüştürmeyi tamamlamak için değişiklikleri kaydet.
+server-community-language = Birincil dil
+server-community-language-detail = Keşfet'te ve Discord'un bu sunucuya gönderdiği mesajlarda kullanılır.
+server-community-disable = Topluluğu Devre Dışı Bırak
+server-community-disable-detail = Duyuru kanalları, ilk katılım ve diğer Topluluk özellikleri çalışmayı durdurur.
+server-community-disabling-note = Topluluğu kapatmak için değişiklikleri kaydet, korumak için sıfırla.
+
+server-template-title = Sunucu Şablonu
+server-template-subtitle = Herkesin bu sunucunun yapısıyla yeni bir sunucu oluşturabileceği bir bağlantı paylaş.
+server-template-copies = Şablonlar şunları kopyalar
+server-template-copies-channels = Kanallar ve kanal konuları
+server-template-copies-roles = Roller ve izinler
+server-template-copies-settings = Varsayılan sunucu ayarları
+server-template-skips = Şablonlar şunları kopyalamaz
+server-template-skips-messages = Mesajlar veya diğer içerikler
+server-template-skips-members = Üyeler veya botlar
+server-template-skips-perks = Sunucu simgesi, takviyeler veya diğer avantajlar
+server-template-name = Şablon başlığı
+server-template-name-hint = Örneğin: Okul kulübü veya Sanatçı topluluğu
+server-template-description = Şablon açıklaması
+server-template-description-hint = İnsanlar bu sunucuyu ne için kullanacak?
+server-template-generate = Şablon oluştur
+server-template-save = Şablonu kaydet
+server-template-link = Şablon bağlantısı
+server-template-uses = { $count ->
+    [one] { $count } kez kullanıldı
+   *[other] { $count } kez kullanıldı
+}
+server-template-copy = Kopyala
+server-template-copied = Kopyalandı
+server-template-sync = Sunucuyla eşitle
+server-template-dirty = Şablon son eşitlendiğinden beri sunucu değişti.
+server-template-synced = Şablon sunucuyla eşleşiyor.
+server-template-sync-action = Şablonu eşitle
+server-template-delete = Şablonu sil
+server-template-delete-message = Bağlantı herkes için çalışmayı durdurur. Bu işlem geri alınamaz.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Sunucu Rehberi
+server-guide-get-started = Başlarken
+server-guide-progress = { $done }/{ $total }
+server-guide-read-rules = Kuralları oku
+server-guide-resources = Kaynaklar
+server-guide-invite = Davet et
+server-guide-established = Kuruluş: { $date }
+server-guide-empty = Bu sunucu henüz rehberini hazırlamadı.
+channels-roles-title = Kanallar ve Roller
+channels-roles-customize = Özelleştir
+channels-roles-questions = Özelleştirme Soruları
+channels-roles-questions-hint = Daha fazla kanala ve role erişmek için soruları yanıtla.
+channels-roles-new-options = Yeni Seçenekler
+channels-roles-new = Yeni
+channels-roles-choose-all = Uygun olanların hepsini seç.
+channels-roles-none = Bu sunucuda yanıtlanacak soru yok.
+channels-roles-tip-title = Kanallarını Seç
+channels-roles-tip-body = Kanal listeni özelleştir, yalnızca ilgilendiğin şeyleri gör.
+channels-roles-active = Etkinlik: { $ago }
+channels-roles-no-match = Aramanla eşleşen kanal yok.
+onboarding-step = Soru { $current }/{ $total }
+onboarding-required = Gerekli
+onboarding-back = Geri
+onboarding-next = İleri
+onboarding-skip = Atla
+onboarding-common = +{ $count } kişiyle ortak
+onboarding-roles = Alacağın roller: { $roles }.
+onboarding-list-and = { $first } ve { $last }
+onboarding-last-step = Son bir adım
+onboarding-read-rules = Sunucu Kurallarını Oku ve Kabul Et
+onboarding-agree-note = “{ $button }” düğmesine tıklayarak sunucu kurallarını okuyup kabul etmiş olursun.
+server-members-applying = Üyeler değiştiriliyor: { $done } / { $total }
+server-members-ban = Üyeleri yasakla
+server-members-ban-detail = Yasak kaldırılana kadar tekrar katılamazlar.
+server-members-ban-title =
+    { $count ->
+        [one] { $count } üye yasaklansın mı?
+       *[other] { $count } üye yasaklansın mı?
+    }
+server-members-clear-selection = Seçimi temizle
+server-members-copy-ids = Kullanıcı ID'lerini kopyala
+server-members-edit-roles = Rolleri düzenle
+server-members-filter-by = Filtrele: { $column }
+server-members-kick = Üyeleri at
+server-members-kick-title =
+    { $count ->
+        [one] { $count } üye atılsın mı?
+       *[other] { $count } üye atılsın mı?
+    }
+server-members-of-total =
+    { $count ->
+        [one] / { $count } üye
+       *[other] / { $count } üye
+    }
+server-members-select = { $name } adlı üyeyi seç
+server-members-select-page = Bu sayfadaki herkesi seç
+server-members-selected =
+    { $count ->
+        [one] { $count } üye seçildi
+       *[other] { $count } üye seçildi
+    }
+server-members-signal-unusual-account = Olağandışı hesap etkinliği
+server-members-stop = Durdur
+server-members-within-day = Son 24 saat
+server-members-within-hour = Son bir saat
+server-members-within-three-months = Son 3 ay
+server-members-within-two-weeks = Son 14 gün
+server-members-within-week = Son 7 gün
+server-roles-display-level-2 = SVY 2
+server-roles-display-magical = Rollere sihir kat
+server-roles-display-magical-detail = Takviyelerle yeni rol stillerinin kilidini aç.
+server-roles-display-unlock-boosting = Takviyelerle kilidini aç
+server-roles-list-manage-members = Üyeleri yönet
+server-roles-list-no-match = Rol bulunamadı
+server-roles-list-no-match-detail = Başka bir ad dene.
+server-roles-list-view-role = Rolü görüntüle
+server-roles-members-none = Bu role sahip kimse yok
+server-roles-members-none-detail = Bu rolün izinlerini vermek için üye ekle.
+role-permissions-activities = Etkinlikleri kullan
+role-permissions-activities-detail = Üyelerin bu sunucuda etkinlik başlatmasına izin verir.
+role-permissions-app-commands = Uygulama komutlarını kullan
+role-permissions-app-commands-detail = Üyelerin eğik çizgi komutlarını ve menülerdeki uygulama eylemlerini kullanmasına izin verir.
+role-permissions-apps = Uygulama izinleri
+role-permissions-audit-log = Denetim kaydını görüntüle
+role-permissions-audit-log-detail = Üyelerin bu sunucuda kimin neyi değiştirdiğini görmesine izin verir.
+role-permissions-ban = Üyeleri yasakla
+role-permissions-ban-detail = Üyelerin başkalarını yasaklamasına ve mesaj geçmişlerini silmesine izin verir.
+role-permissions-change-nickname-detail = Üyelerin bu sunucudaki kendi adlarını değiştirmesine izin verir.
+role-permissions-create-events = Etkinlik planla
+role-permissions-create-events-detail = Üyelerin etkinlik planlamasına, kendi planladıklarını düzenlemesine veya iptal etmesine izin verir.
+role-permissions-create-expressions-detail = Üyelerin emoji, çıkartma ve ses eklemesine, kendi eklediklerini düzenlemesine veya kaldırmasına izin verir.
+role-permissions-events = Planlı etkinlik izinleri
+role-permissions-external-apps = Harici uygulamaları kullan
+role-permissions-external-apps-detail = Üyelerin hesaplarına eklediği uygulamalar burada herkese görünür yanıt verebilir. Kapalıyken yanıtları yalnızca kendileri görür.
+role-permissions-external-sounds = Harici sesleri kullan
+role-permissions-external-sounds-detail = Üyelerin diğer sunuculardaki sesleri çalmasına izin verir.
+role-permissions-insights = Sunucu istatistiklerini görüntüle
+role-permissions-insights-detail = Üyelerin büyüme ve katılım istatistiklerini görmesine izin verir.
+role-permissions-kick-detail = Üyelerin başkalarını sunucudan atmasına izin verir. Yeni bir davetle geri dönebilirler.
+role-permissions-manage-channels-detail = Üyelerin kanal oluşturmasına, düzenlemesine ve silmesine izin verir.
+role-permissions-manage-events = Planlı etkinlikleri yönet
+role-permissions-manage-events-detail = Üyelerin herkesin planlı etkinliklerini düzenlemesine ve iptal etmesine izin verir.
+role-permissions-manage-expressions-detail = Üyelerin herkesin emoji, çıkartma ve seslerini düzenlemesine ve kaldırmasına izin verir.
+role-permissions-manage-nicknames-detail = Üyelerin başkalarının takma adlarını değiştirmesine izin verir.
+role-permissions-manage-roles-detail = Üyelerin en yüksek rollerinin altındaki rolleri oluşturmasına, düzenlemesine ve silmesine, ayrıca kanal izinlerini değiştirmesine izin verir.
+role-permissions-manage-server-detail = Üyelerin sunucunun adını ve ayarlarını değiştirmesine, tüm davetleri görmesine ve uygulama eklemesine izin verir.
+role-permissions-no-match = İzin bulunamadı
+role-permissions-no-match-detail = Başka bir kelime dene.
+role-permissions-polls = Anket oluştur
+role-permissions-polls-detail = Üyelerin anket oluşturmasına izin verir.
+role-permissions-priority-speaker = Öncelikli konuşmacı
+role-permissions-priority-speaker-detail = Üyeler daha rahat duyulur: onlar konuşurken diğerlerinin sesi kısılır.
+role-permissions-request-to-speak = Konuşma isteği gönder
+role-permissions-request-to-speak-detail = Üyelerin sahne kanallarında söz istemesine izin verir.
+role-permissions-slowmode = Yavaş modu atla
+role-permissions-slowmode-detail = Üyelerin yavaş modu beklemeden mesaj göndermesine izin verir.
+role-permissions-soundboard = Ses panelini kullan
+role-permissions-soundboard-detail = Üyelerin bu sunucunun ses panelindeki sesleri çalmasına izin verir.
+role-permissions-stage = Sahne kanalı izinleri
+role-permissions-timeout-detail = Üyelerin başkalarının yazmasını, tepki vermesini ve konuşmasını bir süreliğine engellemesine izin verir.
+role-permissions-view-channels-detail = Üyelerin özel olanlar dışındaki kanalları görmesine izin verir.
+role-permissions-voice-messages = Sesli mesaj gönder
+role-permissions-voice-messages-detail = Üyelerin sesli mesaj göndermesine izin verir.
+role-permissions-voice-status = Ses kanalı durumunu ayarla
+role-permissions-voice-status-detail = Üyelerin bir ses kanalının durumunu oluşturmasına ve değiştirmesine izin verir.
 
 watch-controls = Yayın kontrolleri
 watch-rate = Görüntü kare hızı (fps)

@@ -43,6 +43,7 @@ pub mod search;
 pub mod server_actions;
 pub mod server_admin;
 pub mod server_audit_log;
+pub mod server_guide;
 pub mod server_integrations;
 pub mod server_roles;
 pub mod server_settings;
@@ -869,8 +870,8 @@ pub struct State {
 	pub channel_actions: channel_actions::Actions,
 	pub server_settings: server_settings::Editor,
 	pub onboarding: onboarding::Onboarding,
+	pub server_guide: server_guide::ServerGuide,
 	pub server_admin: server_admin::View,
-	pub server_members_shortcuts: BTreeMap<Id, bool>,
 	pub group_actions: group_actions::Actions,
 	pub typing: typing::Typing,
 	pub permissions: permissions::Permissions,
@@ -1146,8 +1147,8 @@ impl Default for State {
 			channel_actions: channel_actions::Actions::default(),
 			server_settings: server_settings::Editor::default(),
 			onboarding: onboarding::Onboarding::default(),
+			server_guide: Default::default(),
 			server_admin: server_admin::View::default(),
-			server_members_shortcuts: BTreeMap::new(),
 			group_actions: group_actions::Actions::default(),
 			typing: typing::Typing::default(),
 			permissions: permissions::Permissions::default(),
@@ -1649,6 +1650,20 @@ impl State {
 		}
 		self.open_home();
 		None
+	}
+
+	/// Shows a server page (Server Guide, Channels & Roles) in place of the open conversation.
+	pub fn leave_conversation(&mut self) {
+		if let Some(previous) = self.selected {
+			self.remember_channel(previous);
+		}
+		self.park_reply();
+		self.link_resolution.clear();
+		self.application_commands.clear();
+		self.selected = None;
+		self.history_navigation.clear();
+		self.search_target = None;
+		self.restore_scroll = false;
 	}
 
 	/// Open Friends / Home. Does not clear the timeline or emit a command.
@@ -2444,6 +2459,21 @@ impl State {
 					"Server administration was not queued; try again",
 				)),
 			});
+			return;
+		}
+		if let Command::Onboarding {
+			guild,
+			request,
+			action: onboarding::Action::Guide(_),
+		} = command
+		{
+			self.apply_server_guide(
+				guild,
+				request,
+				Err(auth::Failure::ProtocolAt(
+					"Server guide was not queued; try again",
+				)),
+			);
 			return;
 		}
 		if let Command::Onboarding { guild, request, .. } = command {
@@ -4034,7 +4064,6 @@ impl State {
 				self.reset_onboarding();
 				self.server_admin.reset();
 				self.server_admin.preserve_cancelled_nickname();
-				self.server_members_shortcuts.clear();
 				self.group_actions.reset();
 				self.clear_own_profile();
 				self.clear_own_server_profile();
@@ -4410,6 +4439,7 @@ impl State {
 							self.observe_notification(&m);
 							self.observe_last_message(m.channel, m.id);
 							self.start_slowmode(m.channel);
+							self.guide_message_sent(m.channel);
 						}
 						let accepted_reference = correlated && self.accepts_reply_source(&m);
 						if accepted_reference {
@@ -4612,6 +4642,15 @@ impl State {
 		}
 		if access_changed {
 			self.reconcile_permissions(previous_access);
+			if self
+				.channel_actions
+				.member_lookup
+				.request
+				.as_ref()
+				.is_some_and(|r| !self.can_lookup_channel_members(r.channel))
+			{
+				self.channel_actions.member_lookup = Default::default();
+			}
 			if let Some(previous) = previous_member_list {
 				let current = self
 					.selected
@@ -4645,11 +4684,6 @@ impl State {
 			.is_some_and(|guild| !self.can_manage_guild(guild))
 		{
 			self.server_settings.reset();
-		}
-		if access_changed && !self.server_members_shortcuts.is_empty() {
-			let guilds: BTreeSet<_> = self.guilds.iter().map(|guild| guild.id).collect();
-			self.server_members_shortcuts
-				.retain(|id, _| guilds.contains(id));
 		}
 		if let Some(guild) = self.server_admin.guild {
 			self.prune_integration_access(guild);

@@ -66,6 +66,7 @@ general-menu-bar-description = Đóng cửa sổ vẫn giữ Serein ở thanh me
 general-linux-tray-description = Việc đóng giúp Serein tiếp tục chạy. Sử dụng khay để hiển thị, thu nhỏ hoặc thoát.
 general-windows-tray-description = Đóng cửa sổ sẽ giữ Serein ở vùng thông báo. Thoát khỏi menu của nó để thoát.
 general-tray-unavailable = Khay không có sẵn trên nền tảng này.
+general-tray-host-lost = Đã mất trình quản lý khay. Biểu tượng sẽ trở lại khi một trình quản lý StatusNotifier khởi động.
 general-graphics = đồ họa
 general-render-with = Kết xuất với
 general-graphics-api = API đồ họa
@@ -471,7 +472,6 @@ channel-menu-context-add-to-favorites = Thêm vào mục yêu thích
 channel-menu-context-remove-from-channel-list = Xóa khỏi Danh sách kênh
 channel-menu-context-add-to-channel-list = Thêm vào danh sách kênh
 channel-browser-title = Duyệt kênh
-channel-browser-subtitle = Chọn kênh nào sẽ xuất hiện trong danh sách kênh của bạn.
 channel-browser-show-all-channels = Hiển thị tất cả các kênh
 channel-browser-search = Tìm kiếm kênh
 channel-browser-follow-category = Theo dõi danh mục
@@ -748,7 +748,13 @@ channel-permissions-targets-role = Vai trò
 # Context: targets
 channel-permissions-targets-roles-members = VAI TRÒ/THÀNH VIÊN
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Tìm kiếm vai trò hoặc tải thành viên
+channel-access-title = Ai có thể truy cập kênh này?
+channel-access-category = Ai có thể truy cập danh mục này?
+channel-access-add = Thêm thành viên hoặc vai trò
+channel-access-remove = Gỡ quyền truy cập trực tiếp
+channel-access-inherited = Sau khi xóa quyền truy cập trực tiếp, thành viên vẫn có thể truy cập qua vai trò. Chỉ hiển thị thành viên đã tải.
+channel-access-unavailable = Không thể tìm thành viên. Bạn vẫn có thể dùng ID thành viên.
+channel-access-search = Tìm vai trò hoặc thành viên
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -2760,7 +2766,6 @@ server-admin-dialog-emoji-name = Tên biểu tượng cảm xúc
 # Context: dialog
 server-admin-dialog-inactive-for = Không hoạt động vì
 # Context: dialog
-server-admin-dialog-kick-member = đá thành viên
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Để trống để sử dụng tên người dùng của họ.
 # Context: dialog
@@ -2838,19 +2843,15 @@ server-admin-join-method-unknown = Không xác định
 # Context: join_method
 server-admin-join-method-vanity-url = URL ảo
 # Context: member_card
-server-admin-member-card-invite = Mời
 # Context: member_card
 server-admin-member-card-join-method = Phương thức tham gia
 # Context: member_card
 server-admin-member-card-joined-discord = Đã tham gia Discord
 # Context: member_card
-server-admin-member-card-member-actions = Hành động của thành viên
 # Context: member_card
-server-admin-member-card-member-details = Chi tiết thành viên
 # Context: member_card
 server-admin-member-card-member-since = Thành viên kể từ
 # Context: member_menu
-server-admin-member-menu-block = Chặn
 # Context: member_menu
 server-admin-member-menu-change-nickname = Thay đổi biệt danh
 # Context: member_menu
@@ -2862,13 +2863,9 @@ server-admin-member-menu-message = Tin nhắn
 # Context: member_menu
 server-admin-member-menu-profile = Hồ sơ
 # Context: member_menu
-server-admin-member-menu-roles = Vai trò
 # Context: member_menu
-server-admin-member-menu-unblock = Bỏ chặn
 # Context: members
-server-admin-members-first-page = Trang đầu tiên
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Đã tham gia trong 7 ngày qua
 # Context: members
 server-admin-members-member-actions = Hành động của thành viên
 # Context: members
@@ -2876,11 +2873,9 @@ server-admin-members-newest-discord-accounts = Tài khoản Discord mới nhất
 # Context: members
 server-admin-members-newest-members = Thành viên mới nhất
 # Context: members
-server-admin-members-next-page = Trang tiếp theo
 # Context: members
 server-admin-members-no-members-match-this-search = Không có thành viên phù hợp với tìm kiếm này.
 # Context: members
-server-admin-members-of = của
 # Context: members
 server-admin-members-oldest-discord-accounts = Tài khoản Discord cũ nhất
 # Context: members
@@ -3345,23 +3340,17 @@ server-roles-display-sample-message = Tin nhắn mẫu
 # Context: display
 server-roles-display-second-gradient-color = Màu gradient thứ hai
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Đây là cách các thành viên có vai trò này xuất hiện.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Tải lên hình ảnh dưới 256 KiB hoặc chọn biểu tượng cảm xúc Unicode. Chúng tôi khuyên dùng ít nhất 64×64 pixel.
 # Context: editor
-server-roles-editor-back-to-roles = ← Quay lại Vai trò
 # Context: editor
-server-roles-editor-choose-role = Chọn vai trò
 # Context: editor
-server-roles-editor-delete-role = Xóa vai trò
 # Context: editor
 server-roles-editor-display = Hiển thị
 # Context: editor
-server-roles-editor-edit-role = CHỈNH SỬA VAI TRÒ
 # Context: editor
 server-roles-editor-permissions = Quyền
 # Context: editor
-server-roles-editor-role-actions = Hành động vai trò
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Vai trò này nằm trên vai trò cao nhất của bạn và ở chế độ chỉ đọc.
 # Context: editor
@@ -3375,11 +3364,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = Q
 server-roles-list-delete-role = Xóa vai trò
 server-roles-list-copy-role-id = Sao chép ID vai trò
 # Context: list
-server-roles-list-edit-role = Chỉnh sửa vai trò
 # Context: list
 server-roles-list-edit-role-2 = Chỉnh sửa vai trò
 # Context: list
-server-roles-list-members = THÀNH VIÊN
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Các thành viên sử dụng màu sắc của vai trò cao nhất mà họ có trong danh sách này. Kéo vai trò để sắp xếp lại chúng.
 # Context: list
@@ -3391,7 +3378,6 @@ server-roles-list-role-actions = Hành động vai trò
 # Context: list
 server-roles-list-roles = Vai trò
 # Context: list
-server-roles-list-roles-2 = VAI TRÒ
 # Context: list
 server-roles-list-search-roles = Tìm kiếm vai trò
 # Context: list
@@ -3413,11 +3399,8 @@ server-roles-members-remove = Xóa
 # Context: members
 server-roles-members-search-members = Tìm kiếm thành viên
 # Context: members
-server-roles-members-showing = Đang hiển thị
 # Context: navigation
-server-roles-navigation-back = ← TRỞ LẠI
 # Context: navigation
-server-roles-navigation-create-role = Tạo vai trò
 # Context: permissions
 server-roles-permissions-search-permissions = Quyền tìm kiếm
 # Context: save_bar
@@ -4795,10 +4778,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Chào mừng đến với { $server }
-# Context: show
-onboarding-show-subtitle = Trả lời một số câu hỏi và chấp nhận các quy tắc để bắt đầu trò chuyện.
-# Context: show
 onboarding-show-try-again = Thử lại
 # Context: show
 onboarding-show-close = Đóng
@@ -4808,8 +4787,6 @@ onboarding-show-please-wait = Xin vui lòng chờ…
 onboarding-show-finish = Kết thúc
 # Context: show
 onboarding-show-not-now = Không phải bây giờ
-# Context: show
-onboarding-show-this-server = máy chủ này
 # Context: body
 onboarding-body-submitted = Đơn đăng ký đã được gửi. Người điều hành sẽ xem xét nó; bạn có thể trò chuyện khi nó được phê duyệt.
 # Context: body
@@ -4818,18 +4795,12 @@ onboarding-body-rejected = Máy chủ này đã từ chối ứng dụng.
 onboarding-body-loading = Đang tải cài đặt máy chủ…
 # Context: body
 onboarding-body-all-set = Bạn đã sẵn sàng. Không còn gì để hoàn thành ở đây.
-# Context: prompt
-onboarding-prompt-pick-one = Chọn một
-# Context: prompt
-onboarding-prompt-pick-any = Chọn bất kỳ điều nào áp dụng
 # Context: rules
 onboarding-rules-heading = Quy tắc máy chủ
 # Context: rules
 onboarding-rules-review = Người điều hành sẽ xem xét những câu trả lời này trước khi bạn có thể trò chuyện.
 # Context: field
 onboarding-field-unsupported = Máy chủ này đặt câu hỏi Serein chưa thể hiển thị. Hoàn tất việc tham gia vào ứng dụng Discord.
-# Context: field
-onboarding-field-agree = Tôi đã đọc và đồng ý với nội quy
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4984,7 +4955,6 @@ server-audit-log-header-subtitle = Bản ghi về các thay đổi kiểm duyệ
 
 server-audit-log-empty-detail = Hãy thử một người dùng hoặc hành động khác hoặc tải lại để kiểm tra các sự kiện mới.
 
-server-members-header-subtitle = Xem, tìm kiếm và quản lý mọi người trong máy chủ này.
 
 server-members-show-in-channel-list = Hiển thị thành viên trong danh sách kênh
 
@@ -5642,10 +5612,6 @@ server-admin-rename-emoji-title = Đổi tên emoji
 server-admin-rename-emoji-subtitle = Tên dùng chữ cái, số và dấu gạch dưới.
 server-admin-delete-emoji-title = Xóa emoji?
 server-admin-delete-emoji-subtitle = Không thể hoàn tác việc xóa :{ $name }:.
-server-admin-change-nickname-title = Đổi biệt danh
-server-admin-change-nickname-subtitle = Chỉ ảnh hưởng đến cách thành viên này hiển thị trong máy chủ này.
-server-admin-kick-title = Đuổi { $name }?
-server-admin-kick-subtitle = Họ có thể tham gia lại bằng lời mời mới.
 server-admin-prune-title = Lọc thành viên
 server-admin-prune-subtitle = Xóa thành viên không hoạt động và không có vai trò bổ sung.
 window-maximize = Phóng to
@@ -6584,6 +6550,465 @@ settings-storage-status-waiting-clear = Đang chờ xóa lịch sử trong bộ 
 settings-storage-status-cleared = Đã xóa lịch sử trong bộ nhớ đệm; giữ nguyên bản nháp đã lưu
 settings-storage-status-cleared-disabled = Đã hoàn tất yêu cầu xóa lịch sử; sau lỗi lưu trữ, bộ nhớ đệm lịch sử vẫn bị tắt cho đến khi khởi động lại
 settings-storage-status-drafts-restored = Đã khôi phục bản nháp đã lưu; kiểm tra cuộc trò chuyện trước khi gửi lại văn bản đã khôi phục
+
+slash-commands-permission-channel = Bạn không có quyền dùng lệnh này trong kênh này.
+slash-commands-unavailable-here = Không thể dùng lệnh ứng dụng trong cuộc trò chuyện này
+slash-commands-finish-interaction = Hãy hoàn tất tương tác hiện tại với ứng dụng trước
+slash-commands-refresh-first = Hãy làm mới danh sách lệnh ứng dụng trước
+slash-commands-no-longer-available = Lệnh này không còn khả dụng
+slash-commands-permission-here = Bạn không có quyền dùng lệnh này ở đây
+slash-commands-enter-channel-id = Nhập mã định danh kênh
+slash-commands-accessible-channel = Chọn một kênh đúng loại yêu cầu mà bạn có thể truy cập
+slash-commands-start-failed = Không thể bắt đầu tương tác với ứng dụng
+
+voice-join-already-here = Bạn đã tham gia cuộc gọi này rồi.
+voice-join-permissions = Theo thông tin quyền hiện có, bạn không thể tham gia kênh này.
+voice-join-preview = Không thể gọi trong bản xem trước ngoại tuyến. Ứng dụng không truy cập micrô.
+voice-join-session = Không thể gọi thoại trong phiên này.
+voice-join-reconnect = Hãy kết nối lại với Discord trước khi gọi.
+voice-join-wait = Đang chờ ngắt kết nối cuộc gọi trước.
+voice-join-limit = Kênh thoại vượt quá giới hạn 64 người tham gia
+voice-join-full = Kênh thoại này đã đầy
+voice-join-unavailable = Không thể tham gia cuộc gọi này nữa
+voice-join-another = Bạn đang trong một cuộc gọi khác
+
+sign-in-status-connecting = Đang kết nối với Discord…
+sign-in-status-reconnecting = Đang kết nối lại với Discord…
+sign-in-status-waiting = Đang chờ đăng nhập vào Discord
+sign-in-status-crashed = Cửa sổ đăng nhập đã đóng đột ngột. Hãy thử lại.
+sign-in-status-incomplete = Chưa hoàn tất đăng nhập. Hãy thử lại.
+sign-in-status-expired = Phiên của bạn đã hết hạn. Hãy đăng nhập lại.
+sign-in-status-challenged = Discord yêu cầu một bước kiểm tra bảo mật mà Serein không hỗ trợ. Hãy hoàn tất trong ứng dụng chính thức.
+sign-in-status-forbidden = Quyền truy cập bị từ chối
+sign-in-status-restricted = Tài khoản Discord của bạn cần được xử lý. Hãy kiểm tra trong ứng dụng chính thức.
+sign-in-status-blocked = Discord đã chặn yêu cầu này. Hãy kiểm tra trong ứng dụng chính thức.
+sign-in-status-network = Kết nối thất bại
+sign-in-status-ambiguous = Không thể xác nhận thao tác đã thành công hay chưa. Hãy kiểm tra trong ứng dụng chính thức trước khi thử lại.
+sign-in-status-protocol = Discord đã gửi phản hồi mà Serein không đọc được.
+sign-in-status-capacity = Có quá nhiều dữ liệu để xử lý an toàn. Đã ngắt kết nối.
+sign-in-status-invalid = Phiên người dùng này không hợp lệ.
+sign-in-status-removing = Đang xóa thông tin đăng nhập đã lưu…
+sign-in-status-store-unreachable = Không thể truy cập kho thông tin xác thực. Thông tin đăng nhập có thể vẫn còn được lưu.
+sign-in-status-reading = Đang đọc thông tin đăng nhập đã lưu của tài khoản đó…
+sign-in-status-read-failed = Không thể đọc thông tin đăng nhập đã lưu. Hãy đăng nhập lại.
+sign-in-status-account-removed = Đã xóa tài khoản đã lưu khỏi thiết bị này
+sign-in-status-missing = Không có thông tin đăng nhập đã lưu cho tài khoản đó. Hãy đăng nhập lại để cập nhật.
+sign-in-status-switch-failed = Không thể lưu tài khoản này để chuyển đổi giữa các tài khoản. Hãy đăng nhập lại để thử lần nữa.
+sign-in-status-stored = Đã lưu thông tin đăng nhập trong kho thông tin xác thực của hệ điều hành
+sign-in-status-file = Không tìm thấy kho khóa hệ thống. Thông tin đăng nhập được lưu trong một tệp riêng tư trong thư mục dữ liệu của Serein.
+sign-in-status-save-failed = Không thể lưu thông tin đăng nhập. Lần sau bạn sẽ cần đăng nhập lại.
+sign-in-status-removed = Đã xóa thông tin đăng nhập đã lưu
+sign-in-status-remove-failed = Không thể xóa thông tin đăng nhập đã lưu khỏi kho thông tin xác thực của hệ điều hành.
+sign-in-status-saved-invalid = Thông tin đăng nhập đã lưu không còn hợp lệ. Hãy đăng nhập lại.
+sign-in-status-store-timeout = Kho thông tin xác thực không phản hồi. Hãy đăng nhập lại.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = Hủy
+server-tools-loading = Đang tải…
+server-tools-reload = Thử lại
+server-settings-app-directory = Thư mục ứng dụng
+
+server-profile-visibility = Chế độ hiển thị
+server-profile-private = Hồ sơ riêng tư
+server-profile-private-detail = Chỉ thành viên máy chủ mới xem được nội dung hồ sơ. Những người khác cần có lời mời để xem.
+
+server-tag-title = Thẻ máy chủ
+server-tag-subtitle = Tạo thẻ để thành viên đeo cạnh tên, đại diện cho máy chủ này.
+server-tag-locked = Thẻ máy chủ được mở khóa bằng boost. Discord quyết định máy chủ này cần bao nhiêu.
+server-tag-name = Thẻ
+server-tag-name-detail = Từ hai đến bốn chữ cái hoặc chữ số.
+server-tag-reapply = Khi đổi thẻ, mọi thành viên đều phải đeo lại.
+server-tag-badge = Huy hiệu
+server-tag-badge-detail = Nếu chỉ đổi huy hiệu, thành viên vẫn giữ thẻ. Discord tự vẽ hình minh họa; đây chỉ là hình thay thế.
+server-tag-badge-sword = Thanh kiếm
+server-tag-badge-water-drop = Giọt nước
+server-tag-badge-skull = Đầu lâu
+server-tag-badge-toadstool = Nấm
+server-tag-badge-moon = Mặt trăng
+server-tag-badge-lightning = Tia sét
+server-tag-badge-leaf = Chiếc lá
+server-tag-badge-heart = Trái tim
+server-tag-badge-fire = Ngọn lửa
+server-tag-badge-compass = La bàn
+server-tag-badge-crosshairs = Tâm ngắm
+server-tag-badge-flower = Bông hoa
+server-tag-badge-force = Thần lực
+server-tag-badge-gem = Đá quý
+server-tag-badge-lava = Dung nham
+server-tag-badge-psychic = Tâm linh
+server-tag-badge-smoke = Khói
+server-tag-badge-snow = Tuyết
+server-tag-badge-sound = Âm thanh
+server-tag-badge-sun = Mặt trời
+server-tag-badge-wind = Gió
+server-tag-colors = Màu huy hiệu
+server-tag-color-primary = Màu chính
+server-tag-color-secondary = Màu phụ
+server-tag-preview = Xem trước
+server-tag-preview-message = Thẻ sẽ hiển thị như thế này trong trò chuyện.
+server-tag-private = Hồ sơ của máy chủ này ở chế độ riêng tư, nên người ngoài máy chủ sẽ không thấy thông tin chi tiết khi nhấp vào thẻ.
+
+server-boost-title = Đặc quyền Boost
+server-boost-subtitle = Thiết lập đặc quyền mà thành viên mở khóa khi boost máy chủ này.
+server-boost-count = { $count ->
+   *[other] { $count } boost
+}
+server-boost-level = Cấp { $level }
+server-boost-level-none = Chưa có cấp
+server-boost-have = { $have }/{ $need } boost
+server-boost-needs-one = Mở khóa ở Cấp 1
+server-boost-needs-two = Mở khóa ở Cấp 2
+server-boost-needs-three = Mở khóa ở Cấp 3
+server-boost-progress = Hiện thanh tiến trình boost
+server-boost-progress-detail = Thanh này nằm dưới tên máy chủ trong danh sách kênh.
+server-boost-banner = Nền biểu ngữ máy chủ
+server-boost-banner-detail = Hiển thị ở đầu danh sách kênh.
+server-boost-banner-size = Tối thiểu 960×540, tỷ lệ 16:9. PNG hoặc JPEG.
+server-boost-splash = Nền lời mời vào máy chủ
+server-boost-splash-detail = Hiển thị khi ai đó mở liên kết mời vào máy chủ này.
+server-boost-splash-size = Tối thiểu 1920×1080, tỷ lệ 16:9. PNG hoặc JPEG.
+server-boost-choose = Tải ảnh nền lên
+server-boost-remove = Xóa
+server-boost-error-size = Hình ảnh này quá lớn. Hãy chọn hình nhỏ hơn.
+server-boost-vanity = Liên kết mời tùy chỉnh
+server-boost-vanity-detail = Đặt cho máy chủ một địa chỉ dễ nhớ. Ai có liên kết đều tham gia được, vì vậy hãy chọn kênh mà mọi người đều được xem.
+server-boost-vanity-save = Đặt liên kết
+
+server-soundboard-title = Bảng âm thanh
+server-soundboard-subtitle = Tải lên âm thanh phản ứng mà mọi người trong máy chủ này có thể phát trong kênh thoại.
+server-soundboard-upload = Tải âm thanh lên
+server-soundboard-sounds = Âm thanh
+server-soundboard-slots = Còn { $free }/{ $total } ô trống
+server-soundboard-empty = Chưa có âm thanh
+server-soundboard-empty-detail = Tải một âm thanh lên để khuấy động không khí.
+server-soundboard-play = Phát âm thanh
+server-soundboard-stop = Dừng âm thanh
+server-soundboard-by = { $name } đã tải lên · { $volume }
+server-soundboard-edit = Sửa âm thanh
+server-soundboard-delete = Xóa âm thanh
+server-soundboard-delete-message = Xóa “{ $name }” đối với mọi người trong máy chủ này? Không thể hoàn tác.
+server-soundboard-name = Biểu tượng cảm xúc và tên
+server-soundboard-name-detail = Từ 2 đến 32 ký tự. Biểu tượng cảm xúc không bắt buộc.
+server-soundboard-volume = Âm lượng
+server-soundboard-save = Lưu âm thanh
+server-soundboard-error-size = Âm thanh tối đa 512 KB và dài 5,2 giây.
+server-soundboard-error-format = Chọn tệp MP3 hoặc OGG.
+
+server-access-title = Quyền truy cập
+server-access-subtitle = Quyết định cách mọi người vào máy chủ này và những gì họ phải đồng ý trước.
+server-access-join = Mọi người tham gia bằng cách nào?
+server-access-join-detail = Chỉ áp dụng cho thành viên mới.
+server-access-invite = Chỉ qua lời mời
+server-access-invite-detail = Mọi người có thể tham gia bằng lời mời.
+server-access-apply = Đăng ký tham gia
+server-access-apply-detail = Mọi người gửi đơn đăng ký để người kiểm duyệt phê duyệt.
+server-access-discoverable = Có thể khám phá
+server-access-discoverable-detail = Bất kỳ ai cũng có thể tìm và tham gia máy chủ qua Khám phá.
+server-access-discoverable-note = Khám phá yêu cầu máy chủ Cộng đồng đáp ứng điều kiện của Discord. Hãy thay đổi trong Discord.
+server-access-age = Máy chủ giới hạn độ tuổi
+server-access-age-detail = Mọi người phải xác nhận đủ tuổi để xem máy chủ này. Thành viên chưa đủ tuổi không thể mở.
+server-access-rules = Quy tắc máy chủ
+server-access-rules-detail = Thành viên mới phải đồng ý với quy tắc trước khi trò chuyện hoặc bày tỏ cảm xúc.
+server-access-enter-rule = Viết quy tắc
+server-access-add-rule = Thêm quy tắc
+server-access-remove-rule = Xóa quy tắc
+server-access-needs-rule = Mỗi quy tắc cần có nội dung và phải có ít nhất một quy tắc.
+server-access-examples = Quy tắc mẫu
+server-access-example-civil = Lịch sự và tôn trọng
+server-access-example-civil-text = Hãy tôn trọng mọi người. Không chấp nhận quấy rối, công kích tập thể, phân biệt giới tính, phân biệt chủng tộc và ngôn từ thù ghét.
+server-access-example-spam = Không spam hay tự quảng cáo
+server-access-example-spam-text = Không spam hay tự quảng cáo, chẳng hạn lời mời vào máy chủ và quảng cáo, khi chưa được ban quản trị cho phép. Điều này bao gồm cả nhắn tin riêng cho thành viên khác.
+server-access-example-nsfw = Không có nội dung giới hạn độ tuổi hoặc tục tĩu
+server-access-example-nsfw-text = Không đăng nội dung giới hạn độ tuổi hoặc tục tĩu, gồm văn bản, hình ảnh và liên kết có cảnh khỏa thân, tình dục, bạo lực cực đoan hoặc nội dung gây khó chịu khác.
+server-access-example-safe = Chung tay giữ an toàn
+server-access-example-safe-text = Nếu thấy điều gì trái quy tắc hoặc khiến bạn thấy không an toàn, hãy báo cho ban quản trị. Chúng tôi muốn máy chủ này là nơi chào đón mọi người.
+
+server-safety-moderators = Người kiểm duyệt và thành viên
+server-safety-mfa = Yêu cầu người kiểm duyệt bật xác thực hai yếu tố
+server-safety-mfa-detail = Người kiểm duyệt cần xác thực này để đuổi, cấm, đặt thời gian chờ cho thành viên và xóa tin nhắn. Hãy bật cho tài khoản của bạn trước.
+server-safety-mfa-owner = Chỉ chủ máy chủ mới có thể thay đổi mục này.
+server-safety-prune = Chỉ quản trị viên được lược bỏ thành viên
+server-safety-prune-detail = Nếu tắt, bất kỳ ai có quyền đuổi thành viên và quản lý máy chủ đều có thể xóa thành viên không hoạt động.
+server-safety-members = Hiện Thành viên trong danh sách kênh
+server-safety-members-detail = Người kiểm duyệt sẽ có trang Thành viên phía trên các kênh.
+server-safety-members-community = Luôn bật trong máy chủ Cộng đồng.
+server-safety-alerts = Cảnh báo hoạt động
+server-safety-alerts-detail = Nhận thông báo khi Discord phát hiện hoạt động bất thường trong máy chủ này.
+server-safety-channel = Kênh thông báo an toàn
+server-safety-channel-detail = Discord đăng thông báo an toàn về máy chủ này tại đây. Hãy chọn kênh riêng tư.
+server-safety-channel-none = Không có kênh
+server-safety-activity = Cảnh báo hoạt động bất thường
+server-safety-activity-detail = Discord theo dõi các đợt tham gia ồ ạt để phá hoại và làn sóng tin nhắn trực tiếp không mong muốn.
+server-safety-activity-needs-channel = Hãy chọn kênh thông báo an toàn trước.
+
+server-bans-title = Lệnh cấm
+server-bans-subtitle = Lệnh cấm áp dụng cho tài khoản và địa chỉ IP của tài khoản đó. Có thể dùng proxy để lách lệnh cấm IP, nhưng xác minh qua điện thoại khiến việc này rất khó.
+server-bans-search = Tìm kiếm
+server-bans-search-hint = Tìm theo ID hoặc tên người dùng
+server-bans-no-reason = Không nêu lý do
+server-bans-revoke = Gỡ lệnh cấm
+server-bans-revoke-title = Gỡ lệnh cấm này?
+server-bans-revoke-message = { $name } sẽ có thể tham gia lại máy chủ.
+server-bans-more = Xem thêm
+server-bans-empty = Không có lệnh cấm
+server-bans-empty-detail = Bạn chưa cấm ai. Nếu có lúc cần, đừng ngần ngại.
+server-bans-no-match = Không có lệnh cấm phù hợp
+server-bans-no-match-detail = Hãy thử tên người dùng đầy đủ hoặc ID người dùng.
+
+server-automod-title = AutoMod
+server-automod-subtitle = Để Discord chặn tin nhắn không mong muốn trước khi có ai nhìn thấy.
+server-automod-set-up = Thiết lập
+server-automod-create = Tạo
+server-automod-edit = Sửa quy tắc
+server-automod-delete = Xóa quy tắc
+server-automod-delete-message = Xóa quy tắc “{ $name }”? AutoMod sẽ ngừng áp dụng ngay lập tức.
+server-automod-other = Quy tắc khác
+server-automod-foreign = Hãy sửa quy tắc này trong Discord.
+server-automod-kind-mentions = Chặn spam đề cập
+server-automod-kind-mentions-detail = Ngăn tin nhắn đề cập quá nhiều vai trò và người dùng.
+server-automod-kind-spam = Chặn nội dung nghi là spam
+server-automod-kind-spam-detail = Ngăn văn bản mà bộ lọc spam của Discord nhận diện được.
+server-automod-kind-presets = Chặn từ thường bị gắn cờ
+server-automod-kind-presets-detail = Dùng danh sách từ tục tĩu, miệt thị và nội dung tình dục của Discord.
+server-automod-kind-words = Chặn từ tùy chỉnh
+server-automod-kind-words-detail = Tạo tối đa sáu bộ lọc với từ và mẫu của riêng bạn.
+server-automod-kind-profile = Chặn từ trong tên hồ sơ
+server-automod-kind-profile-detail = Tạm giữ thành viên có tên người dùng hoặc biệt danh chứa từ của bạn.
+server-automod-response-block = Chặn tin nhắn
+server-automod-response-alert = Gửi cảnh báo
+server-automod-response-timeout = Đặt thời gian chờ cho thành viên
+server-automod-response-quarantine = Chặn tương tác
+server-automod-enabled = Quy tắc đang bật
+server-automod-name = Tên quy tắc
+server-automod-words = Chọn từ
+server-automod-keywords = Từ và cụm từ
+server-automod-keywords-detail = Phân tách bằng dấu phẩy hoặc xuống dòng. Dùng * để khớp một phần: cat* tìm thấy category, *cat tìm thấy bobcat.
+server-automod-patterns = Mẫu Regex
+server-automod-patterns-detail = Nâng cao: mỗi dòng một mẫu theo kiểu Rust.
+server-automod-allowed = Từ được phép
+server-automod-allowed-detail = Ngoại lệ không bao giờ kích hoạt quy tắc này.
+server-automod-language = Chọn nội dung cần chặn
+server-automod-preset-profanity = Tục tĩu nghiêm trọng
+server-automod-preset-profanity-detail = Chửi thề và nguyền rủa.
+server-automod-preset-slurs = Lăng mạ và miệt thị
+server-automod-preset-slurs-detail = Xúc phạm cá nhân và những từ có thể là ngôn từ thù ghét.
+server-automod-preset-sexual = Nội dung tình dục
+server-automod-preset-sexual-detail = Từ ngữ và hành vi khiêu dâm.
+server-automod-limits = Đặt giới hạn
+server-automod-mentions = Số đề cập khác nhau mỗi tin nhắn
+server-automod-mentions-detail = Tin nhắn đề cập vai trò và người dùng nhiều hơn mức này sẽ bị chặn lại.
+server-automod-raid = Chống đột kích đề cập
+server-automod-raid-detail = Phát hiện làn sóng đề cập đột ngột và tạm dừng trong một thời gian.
+server-automod-response = Chọn cách phản ứng
+server-automod-block = Chặn tin nhắn
+server-automod-block-detail = Tin nhắn không được đăng và thành viên được cho biết lý do.
+server-automod-block-message = Lời giải thích riêng cho thành viên (không bắt buộc)
+server-automod-quarantine = Chặn tương tác của thành viên
+server-automod-quarantine-detail = Thành viên không thể trò chuyện, bày tỏ cảm xúc hay vào kênh thoại cho đến khi đổi tên.
+server-automod-alert = Gửi cảnh báo
+server-automod-alert-detail = Người kiểm duyệt thấy tin nhắn và người gửi trong kênh này.
+server-automod-alert-none = Không cảnh báo
+server-automod-timeout = Đặt thời gian chờ cho thành viên
+server-automod-timeout-detail = Họ không thể trò chuyện hay bày tỏ cảm xúc trong khoảng thời gian này.
+server-automod-timeout-permission = Bạn cần quyền “Thành viên hết thời gian” để dùng mục này.
+server-automod-timeout-none = Không đặt thời gian chờ
+server-automod-time-minute = 1 phút
+server-automod-time-five-minutes = 5 phút
+server-automod-time-ten-minutes = 10 phút
+server-automod-time-hour = 1 giờ
+server-automod-time-day = 1 ngày
+server-automod-time-week = 1 tuần
+server-automod-exempt = Cho phép ngoại lệ
+server-automod-exempt-detail = Thành viên có quyền quản lý máy chủ luôn được miễn.
+server-automod-exempt-roles = Vai trò được miễn
+server-automod-exempt-channels = Kênh được miễn
+server-automod-exempt-add = Thêm…
+server-automod-exempt-remove = Xóa ngoại lệ này
+server-automod-incomplete = Hãy đặt tên quy tắc, nội dung cần khớp và ít nhất một cách phản ứng.
+server-automod-save = Lưu quy tắc
+
+server-widget-title = Tiện ích máy chủ
+server-widget-subtitle = Hiển thị ai đang trực tuyến trên trang web của bạn. Ai thấy tiện ích cũng xem được hồ sơ máy chủ.
+server-widget-enable = Bật tiện ích máy chủ
+server-widget-enable-detail = Thay đổi đối với tiện ích có hiệu lực ngay.
+server-widget-channel = Kênh mời
+server-widget-channel-detail = Nút tham gia trên tiện ích dẫn đến đây.
+server-widget-no-invite = Không có lời mời
+server-widget-json = JSON API
+
+server-community-title = Cộng đồng
+server-community-subtitle = Quản lý các kênh và ngôn ngữ Discord dùng cho máy chủ Cộng đồng này.
+server-community-enable = Bật Cộng đồng
+server-community-enable-title = Máy chủ này có phải là cộng đồng?
+server-community-enable-subtitle = Chuyển thành máy chủ Cộng đồng để có thêm công cụ kiểm duyệt và phát triển.
+server-community-grow = Phát triển cộng đồng
+server-community-grow-detail = Đăng ký Khám phá để người mới tìm thấy bạn và theo dõi tình hình máy chủ.
+server-community-engage = Giữ chân thành viên
+server-community-engage-detail = Chào đón mọi người bằng quy trình làm quen và đăng bài trong kênh thông báo, kênh diễn đàn.
+server-community-updates = Luôn cập nhật
+server-community-updates-detail = Discord gửi tin về các tính năng dành cho người kiểm duyệt cộng đồng.
+server-community-setup = Thiết lập cơ bản
+server-community-setup-detail = Máy chủ Cộng đồng cần một nơi để đăng quy tắc và một nơi nhận cập nhật từ Discord.
+server-community-rules-channel = Kênh quy tắc hoặc hướng dẫn
+server-community-rules-channel-detail = Nơi thành viên đọc quy tắc của máy chủ.
+server-community-updates-channel = Kênh cập nhật cộng đồng
+server-community-updates-channel-detail = Discord đăng thông báo cho người kiểm duyệt tại đây. Phù hợp nhất là kênh riêng của ban quản trị.
+server-community-create-channel = Tạo giúp tôi
+server-community-changes = Những gì sẽ thay đổi
+server-community-changes-detail = Discord yêu cầu các cài đặt này để giữ an toàn cho máy chủ lớn.
+server-community-change-verification = Thành viên cần xác minh email trước khi trò chuyện.
+server-community-change-filter = Nội dung đa phương tiện của mọi thành viên được quét để tìm nội dung nhạy cảm.
+server-community-change-notifications = Thông báo mặc định chuyển sang chỉ khi được đề cập.
+server-community-review-everyone = Hãy kiểm tra cả vai trò @everyone trong mục Vai trò và gỡ các quyền kiểm duyệt khỏi vai trò đó.
+server-community-agree = Tôi đã hiểu và đồng ý
+server-community-agree-detail = Máy chủ phải tuân theo Nguyên tắc Cộng đồng của Discord. Nguyên tắc này có thể thay đổi theo thời gian.
+server-community-guidelines = Đọc Nguyên tắc Cộng đồng
+server-community-save-to-finish = Lưu thay đổi để hoàn tất việc chuyển thành máy chủ Cộng đồng.
+server-community-language = Ngôn ngữ chính
+server-community-language-detail = Dùng trong Khám phá và cho tin nhắn Discord gửi đến máy chủ này.
+server-community-disable = Tắt Cộng đồng
+server-community-disable-detail = Kênh thông báo, quy trình làm quen và các tính năng Cộng đồng khác sẽ ngừng hoạt động.
+server-community-disabling-note = Lưu thay đổi để tắt Cộng đồng, hoặc đặt lại để giữ nguyên.
+
+server-template-title = Mẫu máy chủ
+server-template-subtitle = Chia sẻ liên kết để bất kỳ ai cũng tạo được máy chủ mới với cấu trúc của máy chủ này.
+server-template-copies = Mẫu sẽ sao chép
+server-template-copies-channels = Kênh và chủ đề kênh
+server-template-copies-roles = Vai trò và quyền
+server-template-copies-settings = Cài đặt máy chủ mặc định
+server-template-skips = Mẫu không sao chép
+server-template-skips-messages = Tin nhắn hoặc nội dung khác
+server-template-skips-members = Thành viên hoặc bot
+server-template-skips-perks = Biểu tượng máy chủ, boost hoặc đặc quyền khác
+server-template-name = Tiêu đề mẫu
+server-template-name-hint = Ví dụ: Câu lạc bộ trường học hoặc Cộng đồng nghệ sĩ
+server-template-description = Mô tả mẫu
+server-template-description-hint = Mọi người sẽ dùng máy chủ này để làm gì?
+server-template-generate = Tạo mẫu
+server-template-save = Lưu mẫu
+server-template-link = Liên kết mẫu
+server-template-uses = { $count ->
+   *[other] Đã dùng { $count } lần
+}
+server-template-copy = Sao chép
+server-template-copied = Đã sao chép
+server-template-sync = Đồng bộ với máy chủ
+server-template-dirty = Máy chủ đã thay đổi kể từ lần đồng bộ mẫu gần nhất.
+server-template-synced = Mẫu khớp với máy chủ.
+server-template-sync-action = Đồng bộ mẫu
+server-template-delete = Xóa mẫu
+server-template-delete-message = Liên kết sẽ ngừng hoạt động với mọi người. Không thể hoàn tác.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Hướng dẫn máy chủ
+server-guide-get-started = Bắt đầu
+server-guide-progress = { $done } trên { $total }
+server-guide-read-rules = Đọc nội quy
+server-guide-resources = Tài nguyên
+server-guide-invite = Mời
+server-guide-established = Thành lập { $date }
+server-guide-empty = Máy chủ này chưa thiết lập hướng dẫn.
+channels-roles-title = Kênh & Vai trò
+channels-roles-customize = Tùy chỉnh
+channels-roles-questions = Câu hỏi tùy chỉnh
+channels-roles-questions-hint = Trả lời câu hỏi để truy cập thêm kênh và vai trò.
+channels-roles-new-options = Lựa chọn mới
+channels-roles-new = Mới
+channels-roles-choose-all = Chọn tất cả mục phù hợp.
+channels-roles-none = Máy chủ này không có câu hỏi nào cần trả lời.
+channels-roles-tip-title = Chọn kênh của bạn
+channels-roles-tip-body = Tùy chỉnh danh sách kênh để chỉ thấy những gì bạn quan tâm.
+channels-roles-active = Hoạt động { $ago }
+channels-roles-no-match = Không có kênh nào khớp với tìm kiếm.
+onboarding-step = Câu hỏi { $current } trên { $total }
+onboarding-required = Bắt buộc
+onboarding-back = Quay lại
+onboarding-next = Tiếp theo
+onboarding-skip = Bỏ qua
+onboarding-common = +{ $count } người có điểm chung
+onboarding-roles = Bạn sẽ nhận các vai trò: { $roles }.
+onboarding-list-and = { $first } và { $last }
+onboarding-last-step = Một bước cuối cùng
+onboarding-read-rules = Đọc và đồng ý với nội quy máy chủ
+onboarding-agree-note = Khi nhấp vào “{ $button }”, bạn xác nhận đã đọc và đồng ý với nội quy máy chủ.
+server-members-applying = Đang thay đổi thành viên: { $done } / { $total }
+server-members-ban = Cấm thành viên
+server-members-ban-detail = Họ không thể tham gia lại cho đến khi lệnh cấm được gỡ bỏ.
+server-members-ban-title = Cấm { $count } thành viên?
+server-members-clear-selection = Bỏ chọn
+server-members-copy-ids = Sao chép ID người dùng
+server-members-edit-roles = Chỉnh sửa vai trò
+server-members-filter-by = Lọc theo { $column }
+server-members-kick = Đuổi thành viên
+server-members-kick-title = Đuổi { $count } thành viên?
+server-members-of-total = trên tổng số { $count } thành viên
+server-members-select = Chọn { $name }
+server-members-select-page = Chọn tất cả trên trang này
+server-members-selected = Đã chọn { $count } thành viên
+server-members-signal-unusual-account = Hoạt động tài khoản bất thường
+server-members-stop = Dừng
+server-members-within-day = 24 giờ qua
+server-members-within-hour = Một giờ qua
+server-members-within-three-months = 3 tháng qua
+server-members-within-two-weeks = 14 ngày qua
+server-members-within-week = 7 ngày qua
+server-roles-display-level-2 = CẤP 2
+server-roles-display-magical = Thêm phép màu cho vai trò
+server-roles-display-magical-detail = Mở khóa kiểu vai trò mới bằng nâng cấp.
+server-roles-display-unlock-boosting = Mở khóa bằng nâng cấp
+server-roles-list-manage-members = Quản lý thành viên
+server-roles-list-no-match = Không tìm thấy vai trò
+server-roles-list-no-match-detail = Hãy thử tên khác.
+server-roles-list-view-role = Xem vai trò
+server-roles-members-none = Chưa có ai giữ vai trò này
+server-roles-members-none-detail = Thêm thành viên để trao cho họ các quyền của vai trò này.
+role-permissions-activities = Sử dụng hoạt động
+role-permissions-activities-detail = Cho phép thành viên bắt đầu hoạt động trong máy chủ này.
+role-permissions-app-commands = Sử dụng lệnh ứng dụng
+role-permissions-app-commands-detail = Cho phép thành viên dùng lệnh gạch chéo và thao tác ứng dụng trong menu.
+role-permissions-apps = Quyền ứng dụng
+role-permissions-audit-log = Xem nhật ký chỉnh sửa
+role-permissions-audit-log-detail = Cho phép thành viên xem ai đã thay đổi gì trong máy chủ này.
+role-permissions-ban = Cấm thành viên
+role-permissions-ban-detail = Cho phép thành viên cấm người khác và xóa lịch sử tin nhắn của họ.
+role-permissions-change-nickname-detail = Cho phép thành viên đổi tên của chính mình trong máy chủ này.
+role-permissions-create-events = Tạo sự kiện
+role-permissions-create-events-detail = Cho phép thành viên tạo sự kiện, chỉnh sửa hoặc hủy sự kiện của mình.
+role-permissions-create-expressions-detail = Cho phép thành viên thêm emoji, nhãn dán và âm thanh, chỉnh sửa hoặc xóa của chính mình.
+role-permissions-events = Quyền sự kiện
+role-permissions-external-apps = Sử dụng ứng dụng bên ngoài
+role-permissions-external-apps-detail = Ứng dụng mà thành viên đã thêm vào tài khoản có thể trả lời công khai tại đây. Khi tắt, chỉ họ thấy câu trả lời.
+role-permissions-external-sounds = Sử dụng âm thanh bên ngoài
+role-permissions-external-sounds-detail = Cho phép thành viên phát âm thanh từ máy chủ khác.
+role-permissions-insights = Xem thống kê máy chủ
+role-permissions-insights-detail = Cho phép thành viên xem thống kê về tăng trưởng và tương tác.
+role-permissions-kick-detail = Cho phép thành viên đuổi người khác khỏi máy chủ. Họ có thể quay lại bằng lời mời mới.
+role-permissions-manage-channels-detail = Cho phép thành viên tạo, chỉnh sửa và xóa kênh.
+role-permissions-manage-events = Quản lý sự kiện
+role-permissions-manage-events-detail = Cho phép thành viên chỉnh sửa và hủy sự kiện của bất kỳ ai.
+role-permissions-manage-expressions-detail = Cho phép thành viên chỉnh sửa và xóa emoji, nhãn dán và âm thanh của bất kỳ ai.
+role-permissions-manage-nicknames-detail = Cho phép thành viên đổi biệt hiệu của người khác.
+role-permissions-manage-roles-detail = Cho phép thành viên tạo, chỉnh sửa và xóa các vai trò thấp hơn vai trò cao nhất của họ, và thay đổi quyền của kênh.
+role-permissions-manage-server-detail = Cho phép thành viên đổi tên và cài đặt máy chủ, xem mọi lời mời và thêm ứng dụng.
+role-permissions-no-match = Không tìm thấy quyền
+role-permissions-no-match-detail = Hãy thử từ khác.
+role-permissions-polls = Tạo bình chọn
+role-permissions-polls-detail = Cho phép thành viên tạo bình chọn.
+role-permissions-priority-speaker = Ưu tiên người nói
+role-permissions-priority-speaker-detail = Thành viên được nghe rõ hơn: khi họ nói, âm lượng của người khác giảm xuống.
+role-permissions-request-to-speak = Yêu cầu phát biểu
+role-permissions-request-to-speak-detail = Cho phép thành viên xin phát biểu trong kênh sân khấu.
+role-permissions-slowmode = Bỏ qua chế độ chậm
+role-permissions-slowmode-detail = Cho phép thành viên gửi tin nhắn mà không phải chờ chế độ chậm.
+role-permissions-soundboard = Sử dụng bảng âm thanh
+role-permissions-soundboard-detail = Cho phép thành viên phát âm thanh từ bảng âm thanh của máy chủ này.
+role-permissions-stage = Quyền kênh sân khấu
+role-permissions-timeout-detail = Cho phép thành viên tạm thời ngăn người khác nhắn tin, bày tỏ cảm xúc và nói.
+role-permissions-view-channels-detail = Cho phép thành viên xem các kênh, trừ kênh riêng tư.
+role-permissions-voice-messages = Gửi tin nhắn thoại
+role-permissions-voice-messages-detail = Cho phép thành viên gửi tin nhắn thoại.
+role-permissions-voice-status = Đặt trạng thái kênh thoại
+role-permissions-voice-status-detail = Cho phép thành viên tạo và thay đổi trạng thái của kênh thoại.
 
 watch-controls = Điều khiển luồng phát
 watch-rate = Tốc độ khung hình hiển thị (fps)

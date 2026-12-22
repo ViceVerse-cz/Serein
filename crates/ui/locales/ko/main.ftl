@@ -66,6 +66,7 @@ general-menu-bar-description = 창을 닫아도 Serein이 메뉴 막대에 남�
 general-linux-tray-description = 창을 닫아도 Serein은 계속 실행됩니다. 트레이에서 표시, 최소화, 종료할 수 있습니다.
 general-windows-tray-description = 창을 닫아도 Serein이 알림 영역에 남습니다. 완전히 종료하려면 메뉴에서 종료를 선택하세요.
 general-tray-unavailable = 이 플랫폼에서는 트레이를 사용할 수 없습니다.
+general-tray-host-lost = 트레이 호스트가 사라졌습니다. StatusNotifier 호스트가 시작되면 아이콘이 다시 표시됩니다.
 general-graphics = 그래픽
 general-render-with = 렌더링 장치
 general-graphics-api = 그래픽 API
@@ -471,7 +472,6 @@ channel-menu-context-add-to-favorites = 즐겨찾기에 추가
 channel-menu-context-remove-from-channel-list = 채널 목록에서 제거
 channel-menu-context-add-to-channel-list = 채널 목록에 추가
 channel-browser-title = 채널 둘러보기
-channel-browser-subtitle = 채널 목록에 표시할 채널을 선택하세요.
 channel-browser-show-all-channels = 모든 채널 보기
 channel-browser-search = 채널 검색
 channel-browser-follow-category = 카테고리 팔로우
@@ -748,7 +748,13 @@ channel-permissions-targets-role = 역할
 # Context: targets
 channel-permissions-targets-roles-members = 역할/멤버
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = 역할 또는 불러온 멤버 검색
+channel-access-title = 이 채널에 누가 접근할 수 있나요?
+channel-access-category = 이 카테고리에 누가 접근할 수 있나요?
+channel-access-add = 멤버 또는 역할 추가
+channel-access-remove = 직접 부여한 접근 권한 삭제
+channel-access-inherited = 직접 접근 권한을 삭제해도 역할을 통해 접근할 수 있습니다. 불러온 멤버만 표시됩니다.
+channel-access-unavailable = 멤버를 검색할 수 없습니다. 멤버 ID를 입력할 수 있습니다.
+channel-access-search = 역할 또는 멤버 검색
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -2664,7 +2670,6 @@ server-admin-dialog-emoji-name = 이모지 이름
 # Context: dialog
 server-admin-dialog-inactive-for = 비활성 기간
 # Context: dialog
-server-admin-dialog-kick-member = 멤버 추방
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = 비워 두면 상대방의 사용자명을 사용합니다.
 # Context: dialog
@@ -2742,19 +2747,15 @@ server-admin-join-method-unknown = 알 수 없음
 # Context: join_method
 server-admin-join-method-vanity-url = 사용자 지정 URL
 # Context: member_card
-server-admin-member-card-invite = 초대
 # Context: member_card
 server-admin-member-card-join-method = 가입 방법
 # Context: member_card
 server-admin-member-card-joined-discord = Discord 가입일
 # Context: member_card
-server-admin-member-card-member-actions = 멤버 작업
 # Context: member_card
-server-admin-member-card-member-details = 멤버 상세 정보
 # Context: member_card
 server-admin-member-card-member-since = 가입 날짜
 # Context: member_menu
-server-admin-member-menu-block = 차단
 # Context: member_menu
 server-admin-member-menu-change-nickname = 별명 변경
 # Context: member_menu
@@ -2766,13 +2767,9 @@ server-admin-member-menu-message = 메시지
 # Context: member_menu
 server-admin-member-menu-profile = 프로필
 # Context: member_menu
-server-admin-member-menu-roles = 역할
 # Context: member_menu
-server-admin-member-menu-unblock = 차단 해제
 # Context: members
-server-admin-members-first-page = 첫 페이지
 # Context: members
-server-admin-members-joined-in-the-last-7-days = 최근 7일 내 가입
 # Context: members
 server-admin-members-member-actions = 멤버 작업
 # Context: members
@@ -2780,11 +2777,9 @@ server-admin-members-newest-discord-accounts = 최신 Discord 계정순
 # Context: members
 server-admin-members-newest-members = 최근 가입순
 # Context: members
-server-admin-members-next-page = 다음 페이지
 # Context: members
 server-admin-members-no-members-match-this-search = 검색과 일치하는 멤버가 없습니다.
 # Context: members
-server-admin-members-of = /
 # Context: members
 server-admin-members-oldest-discord-accounts = 오래된 Discord 계정순
 # Context: members
@@ -3249,23 +3244,17 @@ server-roles-display-sample-message = 예시 메시지
 # Context: display
 server-roles-display-second-gradient-color = 두 번째 그라데이션 색상
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = 이 역할을 가진 멤버는 이렇게 표시됩니다.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = 256 KiB 미만의 이미지를 업로드하거나 유니코드 이모지를 선택하세요. 64×64 픽셀 이상을 권장합니다.
 # Context: editor
-server-roles-editor-back-to-roles = ← 역할로 돌아가기
 # Context: editor
-server-roles-editor-choose-role = 역할 선택
 # Context: editor
-server-roles-editor-delete-role = 역할 삭제
 # Context: editor
 server-roles-editor-display = 표시
 # Context: editor
-server-roles-editor-edit-role = 역할 편집
 # Context: editor
 server-roles-editor-permissions = 권한
 # Context: editor
-server-roles-editor-role-actions = 역할 작업
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = 내 최상위 역할보다 높은 역할이므로 읽기 전용입니다.
 # Context: editor
@@ -3278,11 +3267,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
 server-roles-list-delete-role = 역할 삭제
 server-roles-list-copy-role-id = 역할 ID 복사
 # Context: list
-server-roles-list-edit-role = 역할 편집
 # Context: list
 server-roles-list-edit-role-2 = 역할 편집
 # Context: list
-server-roles-list-members = 멤버
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = 이 목록에서 보유한 가장 높은 역할의 색상이 적용됩니다. 역할을 끌어 순서를 바꾸세요.
 # Context: list
@@ -3294,7 +3281,6 @@ server-roles-list-role-actions = 역할 작업
 # Context: list
 server-roles-list-roles = 역할
 # Context: list
-server-roles-list-roles-2 = 역할
 # Context: list
 server-roles-list-search-roles = 역할 검색
 # Context: list
@@ -3316,11 +3302,8 @@ server-roles-members-remove = 제거
 # Context: members
 server-roles-members-search-members = 멤버 검색
 # Context: members
-server-roles-members-showing = 표시 중
 # Context: navigation
-server-roles-navigation-back = ← 뒤로
 # Context: navigation
-server-roles-navigation-create-role = 역할 만들기
 # Context: permissions
 server-roles-permissions-search-permissions = 권한 검색
 # Context: save_bar
@@ -4676,10 +4659,6 @@ timeline-unread-banner-new-since-more = { $time } 이후 새 메시지 { $count 
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = { $server }에 오신 것을 환영합니다
-# Context: show
-onboarding-show-subtitle = 몇 가지 질문에 답하고 규칙에 동의하면 채팅을 시작할 수 있습니다.
-# Context: show
 onboarding-show-try-again = 다시 시도
 # Context: show
 onboarding-show-close = 닫기
@@ -4689,8 +4668,6 @@ onboarding-show-please-wait = 잠시 기다려 주세요…
 onboarding-show-finish = 완료
 # Context: show
 onboarding-show-not-now = 나중에
-# Context: show
-onboarding-show-this-server = 이 서버
 # Context: body
 onboarding-body-submitted = 신청서를 제출했습니다. 관리자가 검토하며, 승인되면 채팅할 수 있습니다.
 # Context: body
@@ -4699,18 +4676,12 @@ onboarding-body-rejected = 이 서버에서 신청을 거절했습니다.
 onboarding-body-loading = 서버 온보딩 불러오는 중…
 # Context: body
 onboarding-body-all-set = 준비가 끝났습니다. 여기서 더 완료할 항목이 없습니다.
-# Context: prompt
-onboarding-prompt-pick-one = 하나 선택
-# Context: prompt
-onboarding-prompt-pick-any = 해당하는 항목 모두 선택
 # Context: rules
 onboarding-rules-heading = 서버 규칙
 # Context: rules
 onboarding-rules-review = 채팅하기 전에 관리자가 답변을 검토합니다.
 # Context: field
 onboarding-field-unsupported = Serein이 아직 표시할 수 없는 질문이 있습니다. Discord 앱에서 참가를 완료하세요.
-# Context: field
-onboarding-field-agree = 규칙을 읽었으며 동의합니다
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4865,7 +4836,6 @@ server-audit-log-header-subtitle = 이 서버의 관리 작업 및 설정 변경
 
 server-audit-log-empty-detail = 다른 사용자나 작업을 선택하거나 새로고침해 새 이벤트를 확인하세요.
 
-server-members-header-subtitle = 이 서버의 멤버를 보고 검색하고 관리하세요.
 
 server-members-show-in-channel-list = 채널 목록에 멤버 표시
 
@@ -5606,10 +5576,6 @@ server-admin-rename-emoji-title = 이모지 이름 바꾸기
 server-admin-rename-emoji-subtitle = 이름에는 문자, 숫자, 밑줄을 사용할 수 있습니다.
 server-admin-delete-emoji-title = 이모지를 삭제할까요?
 server-admin-delete-emoji-subtitle = :{ $name }: 삭제는 되돌릴 수 없습니다.
-server-admin-change-nickname-title = 별명 변경
-server-admin-change-nickname-subtitle = 이 서버에서 이 멤버가 표시되는 방식만 바뀝니다.
-server-admin-kick-title = { $name }을(를) 추방할까요?
-server-admin-kick-subtitle = 새 초대로 다시 참여할 수 있습니다.
 server-admin-prune-title = 멤버 정리
 server-admin-prune-subtitle = 추가 역할이 없는 비활성 멤버를 제거합니다.
 window-maximize = 최대화
@@ -6548,6 +6514,465 @@ settings-storage-status-waiting-clear = 캐시된 기록 삭제 대기 중. 기�
 settings-storage-status-cleared = 캐시된 기록을 삭제했습니다. 저장된 초안은 유지됩니다
 settings-storage-status-cleared-disabled = 요청한 기록 삭제가 완료되었습니다. 저장소 오류로 인해 다시 시작할 때까지 기록 캐시가 비활성화됩니다
 settings-storage-status-drafts-restored = 저장된 초안을 복원했습니다. 복원된 텍스트를 다시 보내기 전에 대화를 확인하세요
+
+slash-commands-permission-channel = 이 채널에서 이 명령어를 사용할 권한이 없습니다.
+slash-commands-unavailable-here = 이 대화에서는 앱 명령어를 사용할 수 없습니다
+slash-commands-finish-interaction = 먼저 진행 중인 앱 상호작용을 완료하세요
+slash-commands-refresh-first = 먼저 앱 명령어 목록을 새로 고치세요
+slash-commands-no-longer-available = 이 명령어는 더 이상 사용할 수 없습니다
+slash-commands-permission-here = 여기에서 이 명령어를 사용할 권한이 없습니다
+slash-commands-enter-channel-id = 채널 ID를 입력하세요
+slash-commands-accessible-channel = 요청한 유형의 채널 중 접근할 수 있는 채널을 선택하세요
+slash-commands-start-failed = 앱과의 상호작용을 시작할 수 없습니다
+
+voice-join-already-here = 이미 이 통화에 참여하고 있습니다.
+voice-join-permissions = 현재 권한 정보로는 이 채널에 참여할 수 없습니다.
+voice-join-preview = 오프라인 미리보기에서는 통화할 수 없습니다. 마이크에 접근하지 않습니다.
+voice-join-session = 이 세션에서는 음성 통화를 사용할 수 없습니다.
+voice-join-reconnect = 통화하기 전에 Discord에 다시 연결하세요.
+voice-join-wait = 이전 통화의 연결이 끊어지기를 기다리고 있습니다.
+voice-join-limit = 음성 채널의 참여자 수가 64명 제한을 초과했습니다
+voice-join-full = 이 음성 채널은 정원이 찼습니다
+voice-join-unavailable = 이 통화에 더 이상 참여할 수 없습니다
+voice-join-another = 이미 다른 통화에 참여하고 있습니다
+
+sign-in-status-connecting = Discord에 연결 중…
+sign-in-status-reconnecting = Discord에 다시 연결 중…
+sign-in-status-waiting = Discord 로그인 대기 중
+sign-in-status-crashed = 로그인 창이 예기치 않게 닫혔습니다. 다시 시도하세요.
+sign-in-status-incomplete = 로그인이 완료되지 않았습니다. 다시 시도하세요.
+sign-in-status-expired = 세션이 만료되었습니다. 다시 로그인하세요.
+sign-in-status-challenged = Discord에서 Serein이 처리할 수 없는 보안 확인을 요청했습니다. 공식 클라이언트에서 확인을 완료하세요.
+sign-in-status-forbidden = 권한이 없습니다
+sign-in-status-restricted = Discord 계정에 조치가 필요합니다. 공식 클라이언트에서 확인하세요.
+sign-in-status-blocked = Discord에서 이 요청을 차단했습니다. 공식 클라이언트에서 확인하세요.
+sign-in-status-network = 연결 실패
+sign-in-status-ambiguous = 작업이 성공했는지 확인할 수 없습니다. 다시 시도하기 전에 공식 클라이언트에서 확인하세요.
+sign-in-status-protocol = Discord에서 Serein이 읽을 수 없는 응답을 보냈습니다.
+sign-in-status-capacity = 데이터가 너무 많아 안전하게 처리할 수 없습니다. 연결을 종료했습니다.
+sign-in-status-invalid = 유효한 사용자 세션이 아닙니다.
+sign-in-status-removing = 저장된 로그인 정보 삭제 중…
+sign-in-status-store-unreachable = 자격 증명 저장소에 접근할 수 없습니다. 로그인 정보가 남아 있을 수 있습니다.
+sign-in-status-reading = 해당 계정의 저장된 로그인 정보 읽는 중…
+sign-in-status-read-failed = 저장된 로그인 정보를 읽을 수 없습니다. 다시 로그인하세요.
+sign-in-status-account-removed = 이 기기에서 저장된 계정을 삭제했습니다
+sign-in-status-missing = 해당 계정에 저장된 로그인 정보가 없습니다. 다시 로그인하여 갱신하세요.
+sign-in-status-switch-failed = 전환할 계정을 저장할 수 없습니다. 다시 로그인하여 재시도하세요.
+sign-in-status-stored = 시스템 자격 증명 저장소에 로그인 정보를 저장했습니다
+sign-in-status-file = 시스템 키 모음을 찾을 수 없습니다. 로그인 정보는 Serein 데이터 폴더의 비공개 파일에 저장됩니다.
+sign-in-status-save-failed = 로그인 정보를 저장할 수 없습니다. 다음에 다시 로그인해야 합니다.
+sign-in-status-removed = 저장된 로그인 정보를 삭제했습니다
+sign-in-status-remove-failed = 시스템 자격 증명 저장소에서 저장된 로그인 정보를 삭제할 수 없습니다.
+sign-in-status-saved-invalid = 저장된 로그인 정보가 더 이상 유효하지 않습니다. 다시 로그인하세요.
+sign-in-status-store-timeout = 자격 증명 저장소가 응답하지 않았습니다. 다시 로그인하세요.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = 취소
+server-tools-loading = 불러오는 중…
+server-tools-reload = 다시 시도
+server-settings-app-directory = 앱 디렉터리
+
+server-profile-visibility = 공개 범위
+server-profile-private = 비공개 프로필
+server-profile-private-detail = 서버 멤버만 프로필 내용을 볼 수 있습니다. 그 외의 사람은 초대를 받아야 볼 수 있습니다.
+
+server-tag-title = 서버 태그
+server-tag-subtitle = 멤버가 이름 옆에 달아 이 서버를 나타낼 수 있는 태그를 만드세요.
+server-tag-locked = 서버 태그는 부스트로 잠금 해제됩니다. 필요한 부스트 수는 Discord가 정합니다.
+server-tag-name = 태그
+server-tag-name-detail = 2~4자의 글자 또는 숫자.
+server-tag-reapply = 태그를 바꾸면 모든 멤버가 다시 달아야 합니다.
+server-tag-badge = 배지
+server-tag-badge-detail = 배지만 바꾸면 멤버의 태그는 유지됩니다. 실제 그림은 Discord가 그리며, 여기 보이는 것은 대체 이미지입니다.
+server-tag-badge-sword = 검
+server-tag-badge-water-drop = 물방울
+server-tag-badge-skull = 해골
+server-tag-badge-toadstool = 버섯
+server-tag-badge-moon = 달
+server-tag-badge-lightning = 번개
+server-tag-badge-leaf = 나뭇잎
+server-tag-badge-heart = 하트
+server-tag-badge-fire = 불꽃
+server-tag-badge-compass = 나침반
+server-tag-badge-crosshairs = 조준선
+server-tag-badge-flower = 꽃
+server-tag-badge-force = 포스
+server-tag-badge-gem = 보석
+server-tag-badge-lava = 용암
+server-tag-badge-psychic = 초능력
+server-tag-badge-smoke = 연기
+server-tag-badge-snow = 눈
+server-tag-badge-sound = 소리
+server-tag-badge-sun = 태양
+server-tag-badge-wind = 바람
+server-tag-colors = 배지 색상
+server-tag-color-primary = 기본 색상
+server-tag-color-secondary = 보조 색상
+server-tag-preview = 미리보기
+server-tag-preview-message = 채팅에서 태그는 이렇게 보입니다.
+server-tag-private = 이 서버의 프로필은 비공개이므로, 서버 외부의 사람이 태그를 클릭해도 세부 정보를 볼 수 없습니다.
+
+server-boost-title = 부스트 혜택
+server-boost-subtitle = 멤버가 이 서버를 부스트해 잠금 해제하는 혜택을 설정하세요.
+server-boost-count = { $count ->
+   *[other] 부스트 { $count }개
+}
+server-boost-level = { $level }레벨
+server-boost-level-none = 레벨 없음
+server-boost-have = 부스트 { $have }/{ $need }개
+server-boost-needs-one = 1레벨에서 잠금 해제
+server-boost-needs-two = 2레벨에서 잠금 해제
+server-boost-needs-three = 3레벨에서 잠금 해제
+server-boost-progress = 부스트 진행 막대 표시
+server-boost-progress-detail = 채널 목록의 서버 이름 아래에 막대가 표시됩니다.
+server-boost-banner = 서버 배너 배경
+server-boost-banner-detail = 채널 목록 상단에 표시됩니다.
+server-boost-banner-size = 960×540 이상, 16:9 비율. PNG 또는 JPEG.
+server-boost-splash = 서버 초대 배경
+server-boost-splash-detail = 이 서버의 초대 링크를 열면 표시됩니다.
+server-boost-splash-size = 1920×1080 이상, 16:9 비율. PNG 또는 JPEG.
+server-boost-choose = 배경 업로드
+server-boost-remove = 제거
+server-boost-error-size = 이미지가 너무 커서 사용할 수 없습니다. 더 작은 이미지를 선택하세요.
+server-boost-vanity = 맞춤 초대 링크
+server-boost-vanity-detail = 서버에 기억하기 쉬운 주소를 지정하세요. 링크가 있으면 누구나 참가할 수 있으므로 모두가 봐도 되는 채널을 선택하세요.
+server-boost-vanity-save = 링크 설정
+
+server-soundboard-title = 사운드보드
+server-soundboard-subtitle = 이 서버의 누구나 음성 채널에서 재생할 수 있는 사운드 반응을 업로드하세요.
+server-soundboard-upload = 사운드 업로드
+server-soundboard-sounds = 사운드
+server-soundboard-slots = 남은 슬롯 { $free }/{ $total }개
+server-soundboard-empty = 사운드 없음
+server-soundboard-empty-detail = 사운드를 업로드해 분위기를 띄워 보세요.
+server-soundboard-play = 사운드 재생
+server-soundboard-stop = 사운드 정지
+server-soundboard-by = 업로드: { $name } · { $volume }
+server-soundboard-edit = 사운드 편집
+server-soundboard-delete = 사운드 삭제
+server-soundboard-delete-message = 이 서버의 모두에게서 ‘{ $name }’ 사운드를 삭제할까요? 되돌릴 수 없습니다.
+server-soundboard-name = 이모지 및 이름
+server-soundboard-name-detail = 2~32자. 이모지는 선택 사항입니다.
+server-soundboard-volume = 음량
+server-soundboard-save = 사운드 저장
+server-soundboard-error-size = 사운드는 최대 512 KB, 길이 5.2초까지 가능합니다.
+server-soundboard-error-format = MP3 또는 OGG 파일을 선택하세요.
+
+server-access-title = 접근
+server-access-subtitle = 사람들이 이 서버에 참가하는 방법과 먼저 동의해야 할 내용을 정하세요.
+server-access-join = 참가 방법
+server-access-join-detail = 새 멤버에게만 적용됩니다.
+server-access-invite = 초대 전용
+server-access-invite-detail = 초대를 받은 사람이 참가할 수 있습니다.
+server-access-apply = 참가 신청
+server-access-apply-detail = 신청서를 보내면 관리자가 승인합니다.
+server-access-discoverable = 탐색 가능
+server-access-discoverable-detail = 누구나 서버 탐색에서 서버를 찾아 참가할 수 있습니다.
+server-access-discoverable-note = 서버 탐색에는 Discord 요건을 충족하는 커뮤니티 서버가 필요합니다. 변경은 Discord에서 하세요.
+server-access-age = 연령 제한 서버
+server-access-age-detail = 이 서버를 보려면 나이가 충분한지 확인해야 합니다. 미성년 멤버는 열 수 없습니다.
+server-access-rules = 서버 규칙
+server-access-rules-detail = 새 멤버는 규칙에 동의해야 대화하거나 반응할 수 있습니다.
+server-access-enter-rule = 규칙 작성
+server-access-add-rule = 규칙 추가
+server-access-remove-rule = 규칙 제거
+server-access-needs-rule = 모든 규칙에 내용이 있어야 하며, 규칙이 하나 이상 필요합니다.
+server-access-examples = 규칙 예시
+server-access-example-civil = 예의와 존중 지키기
+server-access-example-civil-text = 모두를 존중해 주세요. 괴롭힘, 마녀사냥, 성차별, 인종차별, 혐오 발언은 허용되지 않습니다.
+server-access-example-spam = 스팸 및 자기 홍보 금지
+server-access-example-spam-text = 스태프의 허락 없이 서버 초대나 광고 같은 스팸 또는 자기 홍보를 하지 마세요. 다른 멤버에게 직접 메시지를 보내는 것도 포함됩니다.
+server-access-example-nsfw = 연령 제한 또는 음란한 콘텐츠 금지
+server-access-example-nsfw-text = 연령 제한 또는 음란한 콘텐츠는 금지됩니다. 노출, 성행위, 극단적인 폭력, 그 밖의 불쾌한 내용이 담긴 글, 이미지, 링크가 해당합니다.
+server-access-example-safe = 안전한 서버 만들기
+server-access-example-safe-text = 규칙에 어긋나거나 불안하게 하는 것을 보면 스태프에게 알려 주세요. 모두가 환영받는 서버가 되기를 바랍니다.
+
+server-safety-moderators = 관리자 및 멤버
+server-safety-mfa = 관리자에게 2단계 인증 요구
+server-safety-mfa-detail = 관리자가 멤버를 추방, 차단, 타임아웃하거나 메시지를 삭제하려면 2단계 인증이 필요합니다. 먼저 본인 계정에서 활성화하세요.
+server-safety-mfa-owner = 서버 소유자만 변경할 수 있습니다.
+server-safety-prune = 관리자만 멤버 정리 가능
+server-safety-prune-detail = 끄면 멤버를 추방하고 서버를 관리할 수 있는 누구나 비활성 멤버를 내보낼 수 있습니다.
+server-safety-members = 채널 목록에 멤버 표시
+server-safety-members-detail = 관리자에게 채널 위에 멤버 페이지가 표시됩니다.
+server-safety-members-community = 커뮤니티 서버에서는 항상 켜져 있습니다.
+server-safety-alerts = 활동 알림
+server-safety-alerts-detail = Discord가 이 서버에서 비정상적인 활동을 감지하면 알려 드립니다.
+server-safety-channel = 안전 알림 채널
+server-safety-channel-detail = Discord가 이 서버의 안전 공지를 여기에 게시합니다. 비공개 채널을 선택하세요.
+server-safety-channel-none = 채널 없음
+server-safety-activity = 비정상 활동 알림
+server-safety-activity-detail = Discord가 참가 레이드와 원치 않는 다이렉트 메시지 급증을 감시합니다.
+server-safety-activity-needs-channel = 먼저 안전 알림 채널을 선택하세요.
+
+server-bans-title = 차단
+server-bans-subtitle = 차단은 계정과 해당 IP 주소에 적용됩니다. IP 차단은 프록시로 우회할 수 있지만, 전화 인증을 사용하면 매우 어려워집니다.
+server-bans-search = 검색
+server-bans-search-hint = 사용자 ID 또는 사용자명으로 검색
+server-bans-no-reason = 사유 없음
+server-bans-revoke = 차단 해제
+server-bans-revoke-title = 이 차단을 해제할까요?
+server-bans-revoke-message = { $name } 님이 서버에 다시 참가할 수 있게 됩니다.
+server-bans-more = 더 보기
+server-bans-empty = 차단 없음
+server-bans-empty-detail = 아직 아무도 차단하지 않았습니다. 필요할 때는 주저하지 마세요.
+server-bans-no-match = 일치하는 차단 없음
+server-bans-no-match-detail = 전체 사용자명이나 사용자 ID로 검색해 보세요.
+
+server-automod-title = AutoMod
+server-automod-subtitle = 원치 않는 메시지를 누가 보기 전에 Discord가 걸러 냅니다.
+server-automod-set-up = 설정
+server-automod-create = 만들기
+server-automod-edit = 규칙 편집
+server-automod-delete = 규칙 삭제
+server-automod-delete-message = ‘{ $name }’ 규칙을 삭제할까요? AutoMod가 바로 적용을 중단합니다.
+server-automod-other = 기타 규칙
+server-automod-foreign = 이 규칙은 Discord에서 편집하세요.
+server-automod-kind-mentions = 멘션 스팸 차단
+server-automod-kind-mentions-detail = 역할과 사용자를 너무 많이 멘션하는 메시지를 막습니다.
+server-automod-kind-spam = 스팸 의심 메시지 차단
+server-automod-kind-spam-detail = Discord 스팸 필터가 인식한 글을 막습니다.
+server-automod-kind-presets = 자주 신고되는 단어 차단
+server-automod-kind-presets-detail = 비속어, 혐오 표현, 성적 콘텐츠에 관한 Discord 목록을 사용합니다.
+server-automod-kind-words = 사용자 지정 단어 차단
+server-automod-kind-words-detail = 직접 정한 단어와 패턴으로 필터를 최대 6개 만드세요.
+server-automod-kind-profile = 프로필 이름의 단어 차단
+server-automod-kind-profile-detail = 사용자명이나 별명에 지정한 단어가 있는 멤버를 보류합니다.
+server-automod-response-block = 메시지 차단
+server-automod-response-alert = 경고 보내기
+server-automod-response-timeout = 멤버 타임아웃
+server-automod-response-quarantine = 상호작용 차단
+server-automod-enabled = 규칙 활성화
+server-automod-name = 규칙 이름
+server-automod-words = 단어 선택
+server-automod-keywords = 단어 및 문구
+server-automod-keywords-detail = 쉼표나 줄바꿈으로 구분하세요. 부분 일치에는 *를 사용합니다. cat*은 category를, *cat은 bobcat을 찾습니다.
+server-automod-patterns = Regex 패턴
+server-automod-patterns-detail = 고급: 한 줄에 Rust 형식 패턴을 하나씩 입력하세요.
+server-automod-allowed = 허용 단어
+server-automod-allowed-detail = 이 규칙에 걸리지 않는 예외입니다.
+server-automod-language = 차단할 항목 선택
+server-automod-preset-profanity = 심한 비속어
+server-automod-preset-profanity-detail = 욕설과 저주.
+server-automod-preset-slurs = 모욕 및 비방
+server-automod-preset-slurs-detail = 인신공격과 혐오 발언이 될 수 있는 단어.
+server-automod-preset-sexual = 성적 콘텐츠
+server-automod-preset-sexual-detail = 노골적인 성적 단어와 행위.
+server-automod-limits = 한도 설정
+server-automod-mentions = 메시지당 고유 멘션 수
+server-automod-mentions-detail = 역할 및 사용자 멘션이 이 수를 넘는 메시지를 감지합니다.
+server-automod-raid = 멘션 레이드 보호
+server-automod-raid-detail = 갑작스러운 멘션 급증을 감지해 잠시 중단시킵니다.
+server-automod-response = 대응 선택
+server-automod-block = 메시지 차단
+server-automod-block-detail = 메시지는 게시되지 않으며 멤버에게 이유를 알립니다.
+server-automod-block-message = 멤버에게 보여줄 설명(선택 사항)
+server-automod-quarantine = 멤버 상호작용 차단
+server-automod-quarantine-detail = 이름을 바꿀 때까지 멤버가 대화, 반응, 음성 참가를 할 수 없습니다.
+server-automod-alert = 경고 보내기
+server-automod-alert-detail = 관리자가 이 채널에서 메시지와 보낸 사람을 확인합니다.
+server-automod-alert-none = 경고 없음
+server-automod-timeout = 멤버 타임아웃하기
+server-automod-timeout-detail = 이 시간 동안 대화하거나 반응할 수 없습니다.
+server-automod-timeout-permission = 이 기능을 사용하려면 ‘멤버 타임아웃하기’ 권한이 필요합니다.
+server-automod-timeout-none = 타임아웃 없음
+server-automod-time-minute = 1분
+server-automod-time-five-minutes = 5분
+server-automod-time-ten-minutes = 10분
+server-automod-time-hour = 1시간
+server-automod-time-day = 1일
+server-automod-time-week = 1주
+server-automod-exempt = 예외 허용
+server-automod-exempt-detail = 서버를 관리할 수 있는 멤버는 항상 제외됩니다.
+server-automod-exempt-roles = 제외 역할
+server-automod-exempt-channels = 제외 채널
+server-automod-exempt-add = 추가…
+server-automod-exempt-remove = 이 예외 제거
+server-automod-incomplete = 규칙 이름, 감지할 대상, 대응을 하나 이상 지정하세요.
+server-automod-save = 규칙 저장
+
+server-widget-title = 서버 위젯
+server-widget-subtitle = 내 웹사이트에 접속 중인 사람을 표시하세요. 위젯을 보는 누구나 서버 프로필도 볼 수 있습니다.
+server-widget-enable = 서버 위젯 활성화
+server-widget-enable-detail = 위젯 변경 사항은 바로 적용됩니다.
+server-widget-channel = 초대 채널
+server-widget-channel-detail = 위젯의 참가 버튼이 이 채널로 연결됩니다.
+server-widget-no-invite = 초대 없음
+server-widget-json = JSON API
+
+server-community-title = 커뮤니티
+server-community-subtitle = Discord가 이 커뮤니티 서버에 사용하는 채널과 언어를 관리하세요.
+server-community-enable = 커뮤니티 활성화
+server-community-enable-title = 커뮤니티 서버인가요?
+server-community-enable-subtitle = 커뮤니티 서버로 전환하면 관리와 성장에 필요한 도구를 더 많이 사용할 수 있습니다.
+server-community-grow = 커뮤니티 키우기
+server-community-grow-detail = 서버 탐색을 신청해 새로운 사람들이 찾을 수 있게 하고, 서버 현황을 확인하세요.
+server-community-engage = 멤버 참여 유지하기
+server-community-engage-detail = 온보딩으로 사람들을 환영하고 공지 채널과 포럼 채널에 게시하세요.
+server-community-updates = 최신 소식 받기
+server-community-updates-detail = Discord가 커뮤니티 관리자를 위한 기능 소식을 보내 드립니다.
+server-community-setup = 기본 설정하기
+server-community-setup-detail = 커뮤니티 서버에는 규칙을 둘 곳과 Discord의 업데이트를 받을 곳이 필요합니다.
+server-community-rules-channel = 규칙 또는 가이드라인 채널
+server-community-rules-channel-detail = 멤버가 서버 규칙을 읽는 곳입니다.
+server-community-updates-channel = 커뮤니티 업데이트 채널
+server-community-updates-channel-detail = Discord가 관리자용 공지를 여기에 게시합니다. 비공개 스태프 채널이 가장 좋습니다.
+server-community-create-channel = 대신 만들어 주기
+server-community-changes = 변경되는 사항
+server-community-changes-detail = Discord는 대규모 서버의 안전을 위해 다음 설정을 요구합니다.
+server-community-change-verification = 멤버가 대화하려면 인증된 이메일이 필요합니다.
+server-community-change-filter = 모든 멤버의 미디어에 유해한 콘텐츠가 있는지 검사합니다.
+server-community-change-notifications = 기본 알림이 멘션만으로 바뀝니다.
+server-community-review-everyone = 역할에서 @everyone 역할도 확인하고 관리 권한을 제거하세요.
+server-community-agree = 이해했으며 동의합니다
+server-community-agree-detail = 서버는 Discord 커뮤니티 가이드라인을 따라야 하며, 가이드라인은 변경될 수 있습니다.
+server-community-guidelines = 커뮤니티 가이드라인 읽기
+server-community-save-to-finish = 변경 사항을 저장하면 커뮤니티 서버 전환이 완료됩니다.
+server-community-language = 기본 언어
+server-community-language-detail = 서버 탐색과 Discord가 이 서버에 보내는 메시지에 사용됩니다.
+server-community-disable = 커뮤니티 비활성화
+server-community-disable-detail = 공지 채널, 온보딩 및 기타 커뮤니티 기능이 작동하지 않게 됩니다.
+server-community-disabling-note = 커뮤니티를 끄려면 변경 사항을 저장하고, 유지하려면 초기화하세요.
+
+server-template-title = 서버 템플릿
+server-template-subtitle = 누구나 이 서버의 구조로 새 서버를 만들 수 있는 링크를 공유하세요.
+server-template-copies = 템플릿에 복사되는 항목
+server-template-copies-channels = 채널 및 채널 주제
+server-template-copies-roles = 역할 및 권한
+server-template-copies-settings = 기본 서버 설정
+server-template-skips = 복사되지 않는 항목
+server-template-skips-messages = 메시지 또는 기타 콘텐츠
+server-template-skips-members = 멤버 또는 봇
+server-template-skips-perks = 서버 아이콘, 부스트 또는 기타 혜택
+server-template-name = 템플릿 제목
+server-template-name-hint = 예: 학교 동아리, 아티스트 커뮤니티
+server-template-description = 템플릿 설명
+server-template-description-hint = 사람들이 이 서버를 어디에 사용할까요?
+server-template-generate = 템플릿 생성
+server-template-save = 템플릿 저장
+server-template-link = 템플릿 링크
+server-template-uses = { $count ->
+   *[other] { $count }회 사용됨
+}
+server-template-copy = 복사
+server-template-copied = 복사됨
+server-template-sync = 서버와 동기화
+server-template-dirty = 템플릿을 마지막으로 동기화한 후 서버가 변경되었습니다.
+server-template-synced = 템플릿이 서버와 일치합니다.
+server-template-sync-action = 템플릿 동기화
+server-template-delete = 템플릿 삭제
+server-template-delete-message = 누구도 링크를 사용할 수 없게 됩니다. 되돌릴 수 없습니다.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = 서버 가이드
+server-guide-get-started = 시작하기
+server-guide-progress = { $total }개 중 { $done }개
+server-guide-read-rules = 규칙 읽기
+server-guide-resources = 자료
+server-guide-invite = 초대
+server-guide-established = { $date } 개설
+server-guide-empty = 이 서버는 아직 가이드를 설정하지 않았어요.
+channels-roles-title = 채널 및 역할
+channels-roles-customize = 맞춤 설정
+channels-roles-questions = 맞춤 설정 질문
+channels-roles-questions-hint = 질문에 답하면 더 많은 채널과 역할을 이용할 수 있어요.
+channels-roles-new-options = 새로운 선택지
+channels-roles-new = 신규
+channels-roles-choose-all = 해당하는 항목을 모두 선택하세요.
+channels-roles-none = 이 서버에는 답할 질문이 없어요.
+channels-roles-tip-title = 채널 선택하기
+channels-roles-tip-body = 관심 있는 것만 보이도록 채널 목록을 맞춤 설정하세요.
+channels-roles-active = { $ago } 활동
+channels-roles-no-match = 검색과 일치하는 채널이 없어요.
+onboarding-step = 질문 { $current }/{ $total }
+onboarding-required = 필수
+onboarding-back = 뒤로
+onboarding-next = 다음
+onboarding-skip = 건너뛰기
+onboarding-common = 공통점이 있는 사람 { $count }명
+onboarding-roles = 받게 될 역할: { $roles }
+onboarding-list-and = { $first } 및 { $last }
+onboarding-last-step = 마지막 단계
+onboarding-read-rules = 서버 규칙 읽고 동의하기
+onboarding-agree-note = “{ $button }”을(를) 클릭하면 서버 규칙을 읽고 동의한 것으로 간주돼요.
+server-members-applying = 멤버 변경 중: { $total }명 중 { $done }명
+server-members-ban = 멤버 차단하기
+server-members-ban-detail = 차단을 해제하기 전에는 다시 참가할 수 없어요.
+server-members-ban-title = 멤버 { $count }명을 차단할까요?
+server-members-clear-selection = 선택 해제
+server-members-copy-ids = 사용자 ID 복사하기
+server-members-edit-roles = 역할 편집하기
+server-members-filter-by = { $column }(으)로 필터링
+server-members-kick = 멤버 추방하기
+server-members-kick-title = 멤버 { $count }명을 추방할까요?
+server-members-of-total = / 총 { $count }명
+server-members-select = { $name } 선택
+server-members-select-page = 이 페이지의 모든 멤버 선택
+server-members-selected = 멤버 { $count }명 선택됨
+server-members-signal-unusual-account = 비정상적인 계정 활동
+server-members-stop = 중지
+server-members-within-day = 최근 24시간
+server-members-within-hour = 최근 1시간
+server-members-within-three-months = 최근 3개월
+server-members-within-two-weeks = 최근 14일
+server-members-within-week = 최근 7일
+server-roles-display-level-2 = 레벨 2
+server-roles-display-magical = 역할에 마법을 더해 보세요
+server-roles-display-magical-detail = 부스트로 새로운 역할 스타일을 사용할 수 있어요.
+server-roles-display-unlock-boosting = 부스트로 잠금 해제
+server-roles-list-manage-members = 멤버 관리하기
+server-roles-list-no-match = 역할을 찾을 수 없어요
+server-roles-list-no-match-detail = 다른 이름으로 검색해 보세요.
+server-roles-list-view-role = 역할 보기
+server-roles-members-none = 아직 이 역할을 가진 멤버가 없어요
+server-roles-members-none-detail = 멤버를 추가하면 이 역할의 권한을 갖게 돼요.
+role-permissions-activities = 활동 사용하기
+role-permissions-activities-detail = 멤버가 이 서버에서 활동을 시작할 수 있습니다.
+role-permissions-app-commands = 앱 명령어 사용하기
+role-permissions-app-commands-detail = 멤버가 슬래시 명령어와 메뉴의 앱 동작을 사용할 수 있습니다.
+role-permissions-apps = 앱 권한
+role-permissions-audit-log = 감사 로그 보기
+role-permissions-audit-log-detail = 멤버가 이 서버에서 누가 무엇을 변경했는지 볼 수 있습니다.
+role-permissions-ban = 멤버 차단하기
+role-permissions-ban-detail = 멤버가 다른 사람을 차단하고 메시지 기록을 삭제할 수 있습니다.
+role-permissions-change-nickname-detail = 멤버가 이 서버에서 자신의 이름을 변경할 수 있습니다.
+role-permissions-create-events = 이벤트 만들기
+role-permissions-create-events-detail = 멤버가 이벤트를 만들고 자신의 이벤트를 편집하거나 취소할 수 있습니다.
+role-permissions-create-expressions-detail = 멤버가 이모지, 스티커, 소리를 추가하고 자신이 추가한 항목을 편집하거나 제거할 수 있습니다.
+role-permissions-events = 이벤트 권한
+role-permissions-external-apps = 외부 앱 사용하기
+role-permissions-external-apps-detail = 멤버가 계정에 추가한 앱이 여기에서 모두에게 보이는 답장을 보낼 수 있습니다. 끄면 본인에게만 보입니다.
+role-permissions-external-sounds = 외부 소리 사용하기
+role-permissions-external-sounds-detail = 멤버가 다른 서버의 소리를 재생할 수 있습니다.
+role-permissions-insights = 서버 통계 보기
+role-permissions-insights-detail = 멤버가 성장 및 참여 통계를 볼 수 있습니다.
+role-permissions-kick-detail = 멤버가 다른 사람을 서버에서 추방할 수 있습니다. 새 초대로 다시 참가할 수 있습니다.
+role-permissions-manage-channels-detail = 멤버가 채널을 만들고 편집하고 삭제할 수 있습니다.
+role-permissions-manage-events = 이벤트 관리하기
+role-permissions-manage-events-detail = 멤버가 모든 이벤트를 편집하고 취소할 수 있습니다.
+role-permissions-manage-expressions-detail = 멤버가 모든 이모지, 스티커, 소리를 편집하고 제거할 수 있습니다.
+role-permissions-manage-nicknames-detail = 멤버가 다른 사람의 별명을 변경할 수 있습니다.
+role-permissions-manage-roles-detail = 멤버가 자신의 가장 높은 역할보다 낮은 역할을 만들고 편집하고 삭제하며, 채널 권한을 변경할 수 있습니다.
+role-permissions-manage-server-detail = 멤버가 서버 이름과 설정을 변경하고, 모든 초대를 보고, 앱을 추가할 수 있습니다.
+role-permissions-no-match = 권한을 찾을 수 없어요
+role-permissions-no-match-detail = 다른 단어로 검색해 보세요.
+role-permissions-polls = 투표 만들기
+role-permissions-polls-detail = 멤버가 투표를 만들 수 있습니다.
+role-permissions-priority-speaker = 우선 발언권
+role-permissions-priority-speaker-detail = 멤버의 목소리가 더 잘 들립니다. 말하는 동안 다른 사람의 소리가 작아집니다.
+role-permissions-request-to-speak = 발언권 요청하기
+role-permissions-request-to-speak-detail = 멤버가 스테이지 채널에서 발언권을 요청할 수 있습니다.
+role-permissions-slowmode = 슬로우 모드 우회하기
+role-permissions-slowmode-detail = 멤버가 슬로우 모드를 기다리지 않고 메시지를 보낼 수 있습니다.
+role-permissions-soundboard = 사운드보드 사용하기
+role-permissions-soundboard-detail = 멤버가 이 서버의 사운드보드 소리를 재생할 수 있습니다.
+role-permissions-stage = 스테이지 채널 권한
+role-permissions-timeout-detail = 멤버가 다른 사람의 채팅, 반응, 발언을 일정 시간 막을 수 있습니다.
+role-permissions-view-channels-detail = 멤버가 비공개 채널을 제외한 채널을 볼 수 있습니다.
+role-permissions-voice-messages = 음성 메시지 보내기
+role-permissions-voice-messages-detail = 멤버가 음성 메시지를 보낼 수 있습니다.
+role-permissions-voice-status = 음성 채널 상태 설정하기
+role-permissions-voice-status-detail = 멤버가 음성 채널의 상태를 만들고 변경할 수 있습니다.
 
 watch-controls = 방송 제어
 watch-rate = 표시 프레임 속도(fps)

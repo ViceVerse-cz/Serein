@@ -66,6 +66,7 @@ general-menu-bar-description = Zavřením okna zůstane Serein v řádku nabíde
 general-linux-tray-description = Po zavření zůstane Serein spuštěný. Pomocí ikony ho zobrazíte, minimalizujete nebo ukončíte.
 general-windows-tray-description = Zavřením okna zůstane Serein v oznamovací oblasti. Ukončíte ho z její nabídky.
 general-tray-unavailable = Oznamovací oblast není na této platformě dostupná.
+general-tray-host-lost = Hostitel oznamovací oblasti není dostupný. Ikona se vrátí po spuštění hostitele StatusNotifier.
 general-graphics = Grafika
 general-render-with = Vykreslovat pomocí
 general-graphics-api = Grafické API
@@ -471,7 +472,6 @@ channel-menu-context-add-to-favorites = Přidat do oblíbených
 channel-menu-context-remove-from-channel-list = Odebrat ze seznamu kanálů
 channel-menu-context-add-to-channel-list = Přidat do seznamu kanálů
 channel-browser-title = Procházet kanály
-channel-browser-subtitle = Vyber, které kanály se zobrazí v seznamu kanálů.
 channel-browser-show-all-channels = Zobrazit všechny kanály
 channel-browser-search = Hledat kanály
 channel-browser-follow-category = Sledovat kategorii
@@ -748,7 +748,13 @@ channel-permissions-targets-role = Role
 # Context: targets
 channel-permissions-targets-roles-members = ROLE/ČLENOVÉ
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Vyhledejte role nebo načtené členy
+channel-access-title = Kdo má přístup k tomuto kanálu?
+channel-access-category = Kdo má přístup k této kategorii?
+channel-access-add = Přidat členy nebo role
+channel-access-remove = Odebrat přímý přístup
+channel-access-inherited = Po odebrání přímého přístupu může zůstat přístup přes role. Zobrazují se jen načtení členové.
+channel-access-unavailable = Členy se nepodařilo vyhledat. Můžete zadat ID člena.
+channel-access-search = Hledat role nebo členy
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -2719,7 +2725,6 @@ server-admin-dialog-emoji-name = Název emodži
 # Context: dialog
 server-admin-dialog-inactive-for = Neaktivní pro
 # Context: dialog
-server-admin-dialog-kick-member = Vykopnout člena
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Chcete-li použít jejich uživatelské jméno, ponechte prázdné.
 # Context: dialog
@@ -2797,19 +2802,15 @@ server-admin-join-method-unknown = Neznámý
 # Context: join_method
 server-admin-join-method-vanity-url = Vanity URL
 # Context: member_card
-server-admin-member-card-invite = Pozvat
 # Context: member_card
 server-admin-member-card-join-method = Metoda spojení
 # Context: member_card
 server-admin-member-card-joined-discord = Připojil se k Discordu
 # Context: member_card
-server-admin-member-card-member-actions = Akce členů
 # Context: member_card
-server-admin-member-card-member-details = Podrobnosti o členech
 # Context: member_card
 server-admin-member-card-member-since = Členem od
 # Context: member_menu
-server-admin-member-menu-block = Blok
 # Context: member_menu
 server-admin-member-menu-change-nickname = Změňte přezdívku
 # Context: member_menu
@@ -2821,13 +2822,9 @@ server-admin-member-menu-message = Zpráva
 # Context: member_menu
 server-admin-member-menu-profile = Profil
 # Context: member_menu
-server-admin-member-menu-roles = Role
 # Context: member_menu
-server-admin-member-menu-unblock = Odblokovat
 # Context: members
-server-admin-members-first-page = První stránka
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Připojeno během posledních 7 dnů
 # Context: members
 server-admin-members-member-actions = Akce členů
 # Context: members
@@ -2835,11 +2832,9 @@ server-admin-members-newest-discord-accounts = Nejnovější Discord účty
 # Context: members
 server-admin-members-newest-members = Nejnovější členové
 # Context: members
-server-admin-members-next-page = Další stránka
 # Context: members
 server-admin-members-no-members-match-this-search = Tomuto vyhledávání neodpovídají žádní členové.
 # Context: members
-server-admin-members-of = z
 # Context: members
 server-admin-members-oldest-discord-accounts = Nejstarší účty Discord
 # Context: members
@@ -3304,23 +3299,17 @@ server-roles-display-sample-message = Ukázková zpráva
 # Context: display
 server-roles-display-second-gradient-color = Druhá barva přechodu
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Takto se objevují členové s touto rolí.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Nahrajte obrázek do 256 kB nebo zvolte emotikony Unicode. Doporučujeme alespoň 64×64 pixelů.
 # Context: editor
-server-roles-editor-back-to-roles = ← Zpět na Role
 # Context: editor
-server-roles-editor-choose-role = Vyberte roli
 # Context: editor
-server-roles-editor-delete-role = Smazat roli
 # Context: editor
 server-roles-editor-display = Zobrazit
 # Context: editor
-server-roles-editor-edit-role = UPRAVIT ROLE
 # Context: editor
 server-roles-editor-permissions = Oprávnění
 # Context: editor
-server-roles-editor-role-actions = Akce rolí
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Tato role je nad vaší nejvyšší rolí a je pouze pro čtení.
 # Context: editor
@@ -3334,11 +3323,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
 server-roles-list-delete-role = Smazat roli
 server-roles-list-copy-role-id = Kopírovat ID role
 # Context: list
-server-roles-list-edit-role = Upravit roli
 # Context: list
 server-roles-list-edit-role-2 = Upravit roli
 # Context: list
-server-roles-list-members = ČLENOVÉ
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Členové použijí barvu nejvyšší role, kterou mají na tomto seznamu. Přetažením rolí změníte jejich pořadí.
 # Context: list
@@ -3350,7 +3337,6 @@ server-roles-list-role-actions = Akce rolí
 # Context: list
 server-roles-list-roles = Role
 # Context: list
-server-roles-list-roles-2 = ROLE
 # Context: list
 server-roles-list-search-roles = Hledání rolí
 # Context: list
@@ -3372,11 +3358,8 @@ server-roles-members-remove = Odstranit
 # Context: members
 server-roles-members-search-members = Hledat členy
 # Context: members
-server-roles-members-showing = Zobrazení
 # Context: navigation
-server-roles-navigation-back = ← ZPĚT
 # Context: navigation
-server-roles-navigation-create-role = Vytvořit roli
 # Context: permissions
 server-roles-permissions-search-permissions = Oprávnění k vyhledávání
 # Context: save_bar
@@ -4751,10 +4734,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Vítej na serveru { $server }
-# Context: show
-onboarding-show-subtitle = Odpověz na pár otázek a přijmi pravidla, abys mohl(a) začít psát.
-# Context: show
 onboarding-show-try-again = Zkusit znovu
 # Context: show
 onboarding-show-close = Zavřít
@@ -4764,8 +4743,6 @@ onboarding-show-please-wait = Počkej prosím…
 onboarding-show-finish = Dokončit
 # Context: show
 onboarding-show-not-now = Teď ne
-# Context: show
-onboarding-show-this-server = tento server
 # Context: body
 onboarding-body-submitted = Žádost odeslána. Moderátor ji posoudí; psát budeš moct po schválení.
 # Context: body
@@ -4774,18 +4751,12 @@ onboarding-body-rejected = Tento server žádost zamítl.
 onboarding-body-loading = Načítání uvítání serveru…
 # Context: body
 onboarding-body-all-set = Vše hotovo. Tady už nic nezbývá doplnit.
-# Context: prompt
-onboarding-prompt-pick-one = Vyber jednu možnost
-# Context: prompt
-onboarding-prompt-pick-any = Vyber všechny, které platí
 # Context: rules
 onboarding-rules-heading = Pravidla serveru
 # Context: rules
 onboarding-rules-review = Než budeš moct psát, moderátor tyto odpovědi zkontroluje.
 # Context: field
 onboarding-field-unsupported = Tento server klade otázku, kterou Serein zatím neumí zobrazit. Dokonči připojení v aplikaci Discord.
-# Context: field
-onboarding-field-agree = Přečetl(a) jsem si pravidla a souhlasím s nimi
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4940,7 +4911,6 @@ server-audit-log-header-subtitle = Záznam moderačních zásahů a změn nastav
 
 server-audit-log-empty-detail = Zkuste jiného uživatele nebo akci, nebo obnovte a zkontrolujte nové události.
 
-server-members-header-subtitle = Prohlížejte, vyhledávejte a spravujte lidi na tomto serveru.
 
 server-members-show-in-channel-list = Zobrazit členy v seznamu kanálů
 
@@ -5697,10 +5667,6 @@ server-admin-rename-emoji-title = Přejmenovat emoji
 server-admin-rename-emoji-subtitle = Názvy obsahují písmena, číslice a podtržítka.
 server-admin-delete-emoji-title = Smazat emoji?
 server-admin-delete-emoji-subtitle = Odebrání :{ $name }: nelze vrátit.
-server-admin-change-nickname-title = Změnit přezdívku
-server-admin-change-nickname-subtitle = Ovlivní jen to, jak se tento člen zobrazuje na tomto serveru.
-server-admin-kick-title = Vyhodit { $name }?
-server-admin-kick-subtitle = S novou pozvánkou se může znovu připojit.
 server-admin-prune-title = Pročistit členy
 server-admin-prune-subtitle = Odebere neaktivní členy, kteří nemají žádné další role.
 window-maximize = Maximalizovat
@@ -6634,6 +6600,489 @@ settings-storage-status-waiting-clear = Čekání na vymazání historie z mezip
 settings-storage-status-cleared = Historie z mezipaměti byla vymazána; uložené koncepty zůstaly zachovány
 settings-storage-status-cleared-disabled = Požadované vymazání historie dokončeno; po chybě úložiště zůstane mezipaměť historie vypnutá až do restartu
 settings-storage-status-drafts-restored = Uložené koncepty obnoveny; před opětovným odesláním obnoveného textu zkontrolujte konverzaci
+
+slash-commands-permission-channel = Na tomto kanálu nemáte oprávnění použít tento příkaz.
+slash-commands-unavailable-here = V této konverzaci nejsou příkazy aplikací dostupné
+slash-commands-finish-interaction = Nejdřív dokončete probíhající interakci s aplikací
+slash-commands-refresh-first = Nejdřív obnovte seznam příkazů aplikací
+slash-commands-no-longer-available = Tento příkaz už není dostupný
+slash-commands-permission-here = Zde nemáte oprávnění použít tento příkaz
+slash-commands-enter-channel-id = Zadejte identifikátor kanálu
+slash-commands-accessible-channel = Vyberte kanál požadovaného typu, ke kterému máte přístup
+slash-commands-start-failed = Nepodařilo se zahájit interakci s aplikací
+
+voice-join-already-here = Tohoto hovoru se již účastníte.
+voice-join-permissions = Podle aktuálních údajů o oprávněních se k tomuto kanálu nelze připojit.
+voice-join-preview = V offline náhledu nejsou hovory dostupné. Mikrofon se nepoužívá.
+voice-join-session = V této relaci nejsou hlasové hovory dostupné.
+voice-join-reconnect = Před voláním se znovu připojte k Discordu.
+voice-join-wait = Čeká se na odpojení předchozího hovoru.
+voice-join-limit = Hlasový kanál překračuje limit 64 účastníků
+voice-join-full = Tento hlasový kanál je plný
+voice-join-unavailable = K tomuto hovoru se už nelze připojit
+voice-join-another = Už se účastníte jiného hovoru
+
+sign-in-status-connecting = Připojování k Discordu…
+sign-in-status-reconnecting = Opětovné připojování k Discordu…
+sign-in-status-waiting = Čeká se na přihlášení k Discordu
+sign-in-status-crashed = Přihlašovací okno se nečekaně zavřelo. Zkuste to znovu.
+sign-in-status-incomplete = Přihlášení nebylo dokončeno. Zkuste to znovu.
+sign-in-status-expired = Platnost relace vypršela. Přihlaste se znovu.
+sign-in-status-challenged = Discord vyžaduje bezpečnostní kontrolu, kterou Serein nedokáže provést. Dokončete ji v oficiální aplikaci.
+sign-in-status-forbidden = Přístup odepřen
+sign-in-status-restricted = Váš účet Discord vyžaduje pozornost. Zkontrolujte ho v oficiální aplikaci.
+sign-in-status-blocked = Discord tento požadavek zablokoval. Podívejte se do oficiální aplikace.
+sign-in-status-network = Připojení se nezdařilo
+sign-in-status-ambiguous = Výsledek operace se nepodařilo ověřit. Před dalším pokusem ho zkontrolujte v oficiální aplikaci.
+sign-in-status-protocol = Discord odeslal odpověď, kterou Serein nedokáže přečíst.
+sign-in-status-capacity = Příliš mnoho dat pro bezpečné zpracování. Připojení bylo ukončeno.
+sign-in-status-invalid = Tato uživatelská relace není platná.
+sign-in-status-removing = Odebírání uložených přihlašovacích údajů…
+sign-in-status-store-unreachable = Úložiště přihlašovacích údajů není dostupné. Údaje mohly zůstat uložené.
+sign-in-status-reading = Načítání uložených přihlašovacích údajů tohoto účtu…
+sign-in-status-read-failed = Uložené přihlašovací údaje se nepodařilo načíst. Přihlaste se znovu.
+sign-in-status-account-removed = Uložený účet byl z tohoto zařízení odebrán
+sign-in-status-missing = Pro tento účet nejsou uložené přihlašovací údaje. Obnovte je opětovným přihlášením.
+sign-in-status-switch-failed = Účet se nepodařilo uložit pro přepínání účtů. Zkuste se znovu přihlásit.
+sign-in-status-stored = Přihlašovací údaje byly uloženy do systémového úložiště
+sign-in-status-file = Systémová klíčenka nebyla nalezena. Přihlašovací údaje jsou uloženy v soukromém souboru v datové složce aplikace Serein.
+sign-in-status-save-failed = Přihlašovací údaje se nepodařilo uložit. Příště se budete muset znovu přihlásit.
+sign-in-status-removed = Uložené přihlašovací údaje byly odebrány
+sign-in-status-remove-failed = Uložené přihlašovací údaje se nepodařilo odebrat ze systémového úložiště.
+sign-in-status-saved-invalid = Uložené přihlašovací údaje už neplatí. Přihlaste se znovu.
+sign-in-status-store-timeout = Úložiště přihlašovacích údajů neodpovědělo. Přihlaste se znovu.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = Zrušit
+server-tools-loading = Načítání…
+server-tools-reload = Zkusit znovu
+server-settings-app-directory = Adresář aplikací
+
+server-profile-visibility = Viditelnost
+server-profile-private = Soukromý profil
+server-profile-private-detail = Obsah profilu vidí jen členové serveru. Všichni ostatní k jeho zobrazení potřebují pozvánku.
+
+server-tag-title = Štítek serveru
+server-tag-subtitle = Vytvořte štítek, který si členové mohou dát vedle jména a reprezentovat tak tento server.
+server-tag-locked = Štítky serveru se odemykají boosty. Kolik jich tento server potřebuje, určuje Discord.
+server-tag-name = Štítek
+server-tag-name-detail = Dvě až čtyři písmena nebo číslice.
+server-tag-reapply = Po změně štítku si ho musí každý člen nasadit znovu.
+server-tag-badge = Odznak
+server-tag-badge-detail = Když se změní jen odznak, štítek členům zůstane. Discord kreslí vlastní grafiku; toto jsou náhradní symboly.
+server-tag-badge-sword = Meč
+server-tag-badge-water-drop = Kapka vody
+server-tag-badge-skull = Lebka
+server-tag-badge-toadstool = Muchomůrka
+server-tag-badge-moon = Měsíc
+server-tag-badge-lightning = Blesk
+server-tag-badge-leaf = List
+server-tag-badge-heart = Srdce
+server-tag-badge-fire = Oheň
+server-tag-badge-compass = Kompas
+server-tag-badge-crosshairs = Zaměřovač
+server-tag-badge-flower = Květina
+server-tag-badge-force = Síla
+server-tag-badge-gem = Drahokam
+server-tag-badge-lava = Láva
+server-tag-badge-psychic = Psychická síla
+server-tag-badge-smoke = Kouř
+server-tag-badge-snow = Sníh
+server-tag-badge-sound = Zvuk
+server-tag-badge-sun = Slunce
+server-tag-badge-wind = Vítr
+server-tag-colors = Barva odznaku
+server-tag-color-primary = Primární barva
+server-tag-color-secondary = Sekundární barva
+server-tag-preview = Náhled
+server-tag-preview-message = Takto vypadá štítek v chatu.
+server-tag-private = Profil tohoto serveru je soukromý, takže lidé mimo server po kliknutí na štítek jeho podrobnosti neuvidí.
+
+server-boost-title = Výhody boostů
+server-boost-subtitle = Nastavte výhody, které členové odemknou boostováním tohoto serveru.
+server-boost-count = { $count ->
+    [one] { $count } boost
+    [few] { $count } boosty
+   *[other] { $count } boostů
+}
+server-boost-level = Úroveň { $level }
+server-boost-level-none = Žádná úroveň
+server-boost-have = { $have } z { $need } boostů
+server-boost-needs-one = Odemkne se na úrovni 1
+server-boost-needs-two = Odemkne se na úrovni 2
+server-boost-needs-three = Odemkne se na úrovni 3
+server-boost-progress = Zobrazit ukazatel postupu boostů
+server-boost-progress-detail = Ukazatel se zobrazuje pod názvem serveru v seznamu kanálů.
+server-boost-banner = Pozadí banneru serveru
+server-boost-banner-detail = Zobrazuje se nahoře v seznamu kanálů.
+server-boost-banner-size = Alespoň 960×540 v poměru 16:9. PNG nebo JPEG.
+server-boost-splash = Pozadí pozvánky na server
+server-boost-splash-detail = Zobrazí se, když někdo otevře odkaz s pozvánkou na tento server.
+server-boost-splash-size = Alespoň 1920×1080 v poměru 16:9. PNG nebo JPEG.
+server-boost-choose = Nahrát pozadí
+server-boost-remove = Odebrat
+server-boost-error-size = Tento obrázek je příliš velký. Vyberte menší.
+server-boost-vanity = Vlastní odkaz na pozvánku
+server-boost-vanity-detail = Dejte serveru adresu, která se snadno pamatuje. Připojit se může kdokoli s odkazem, proto vyberte kanál, který smí vidět všichni.
+server-boost-vanity-save = Nastavit odkaz
+
+server-soundboard-title = Soundboard
+server-soundboard-subtitle = Nahrajte zvukové reakce, které může kdokoli na tomto serveru přehrát v hlasových kanálech.
+server-soundboard-upload = Nahrát zvuk
+server-soundboard-sounds = Zvuky
+server-soundboard-slots = Volné sloty: { $free } z { $total }
+server-soundboard-empty = Žádné zvuky
+server-soundboard-empty-detail = Nahrajte zvuk a rozjeďte zábavu.
+server-soundboard-play = Přehrát zvuk
+server-soundboard-stop = Zastavit zvuk
+server-soundboard-by = Nahráno uživatelem { $name } · { $volume }
+server-soundboard-edit = Upravit zvuk
+server-soundboard-delete = Smazat zvuk
+server-soundboard-delete-message = Smazat „{ $name }“ všem na tomto serveru? Tuto akci nelze vrátit.
+server-soundboard-name = Emoji a název
+server-soundboard-name-detail = 2 až 32 znaků. Emoji je nepovinné.
+server-soundboard-volume = Hlasitost
+server-soundboard-save = Uložit zvuk
+server-soundboard-error-size = Zvuky mohou mít nejvýše 512 KB a 5,2 sekundy.
+server-soundboard-error-format = Vyberte soubor MP3 nebo OGG.
+
+server-access-title = Přístup
+server-access-subtitle = Určete, jak se lidé na tento server dostanou a s čím musí nejdřív souhlasit.
+server-access-join = Jak se lidé mohou připojit?
+server-access-join-detail = Platí pouze pro nové členy.
+server-access-invite = Jen na pozvání
+server-access-invite-detail = Lidé se mohou připojit pomocí pozvánky.
+server-access-apply = Žádost o vstup
+server-access-apply-detail = Lidé pošlou žádost, kterou schvalují moderátoři.
+server-access-discoverable = Objevitelný
+server-access-discoverable-detail = Kdokoli může server najít v Objevování a připojit se.
+server-access-discoverable-note = Objevování vyžaduje komunitní server, který splňuje požadavky Discordu. Změňte to v Discordu.
+server-access-age = Server s věkovým omezením
+server-access-age-detail = Lidé musí potvrdit, že jsou dost staří na zobrazení tohoto serveru. Nezletilí členové ho neotevřou.
+server-access-rules = Pravidla serveru
+server-access-rules-detail = Noví členové musí před psaním a reagováním souhlasit s pravidly.
+server-access-enter-rule = Napište pravidlo
+server-access-add-rule = Přidat pravidlo
+server-access-remove-rule = Odebrat pravidlo
+server-access-needs-rule = Každé pravidlo musí mít text a je potřeba alespoň jedno.
+server-access-examples = Příklady pravidel
+server-access-example-civil = Buďte slušní a ohleduplní
+server-access-example-civil-text = Chovejte se ke všem s respektem. Obtěžování, hony na čarodějnice, sexismus, rasismus a nenávistné projevy se netolerují.
+server-access-example-spam = Žádný spam ani vlastní propagace
+server-access-example-spam-text = Žádný spam ani vlastní propagace, například pozvánky na servery a reklamy, bez povolení týmu serveru. To platí i pro přímé zprávy ostatním členům.
+server-access-example-nsfw = Žádný věkově omezený ani obscénní obsah
+server-access-example-nsfw-text = Žádný věkově omezený ani obscénní obsah. Týká se textu, obrázků a odkazů s nahotou, sexem, extrémním násilím nebo jiným znepokojivým materiálem.
+server-access-example-safe = Pomozte udržet bezpečí
+server-access-example-safe-text = Pokud uvidíte něco proti pravidlům nebo něco, kvůli čemu se necítíte bezpečně, řekněte to týmu serveru. Chceme, aby tu byl každý vítán.
+
+server-safety-moderators = Moderátoři a členové
+server-safety-mfa = Vyžadovat od moderátorů dvoufázové ověření
+server-safety-mfa-detail = Moderátoři ho potřebují k vyhazování, banování a oddechovým časům členů a k mazání zpráv. Nejdřív ho zapněte na svém účtu.
+server-safety-mfa-owner = Toto může změnit jen vlastník serveru.
+server-safety-prune = Členy mohou pročišťovat jen správci
+server-safety-prune-detail = Jinak může neaktivní členy odebrat kdokoli, kdo smí vyhazovat členy a spravovat server.
+server-safety-members = Zobrazit Členy v seznamu kanálů
+server-safety-members-detail = Moderátoři uvidí nad kanály stránku Členové.
+server-safety-members-community = Na komunitních serverech vždy zapnuto.
+server-safety-alerts = Upozornění na aktivitu
+server-safety-alerts-detail = Dostávejte upozornění, když Discord na tomto serveru zaznamená neobvyklou aktivitu.
+server-safety-channel = Kanál pro bezpečnostní oznámení
+server-safety-channel-detail = Discord sem posílá bezpečnostní upozornění o tomto serveru. Vyberte soukromý kanál.
+server-safety-channel-none = Žádný kanál
+server-safety-activity = Upozorňovat na neobvyklou aktivitu
+server-safety-activity-detail = Discord hlídá nájezdy na server a vlny nevyžádaných přímých zpráv.
+server-safety-activity-needs-channel = Nejdřív vyberte kanál pro bezpečnostní oznámení.
+
+server-bans-title = Bany
+server-bans-subtitle = Ban platí pro účet a jeho IP adresu. Ban na IP lze obejít přes proxy, ověření telefonem to ale velmi ztěžuje.
+server-bans-search = Hledat
+server-bans-search-hint = Hledat podle ID uživatele nebo uživatelského jména
+server-bans-no-reason = Důvod neuveden
+server-bans-revoke = Zrušit ban
+server-bans-revoke-title = Zrušit tento ban?
+server-bans-revoke-message = Uživatel { $name } se bude moci znovu připojit k serveru.
+server-bans-more = Zobrazit další
+server-bans-empty = Žádné bany
+server-bans-empty-detail = Zatím jste nikoho nezabanovali. Pokud to někdy bude potřeba, neváhejte.
+server-bans-no-match = Žádné odpovídající bany
+server-bans-no-match-detail = Zkuste celé uživatelské jméno nebo ID uživatele.
+
+server-automod-title = AutoMod
+server-automod-subtitle = Nechte Discord zachytit nechtěné zprávy dřív, než je někdo uvidí.
+server-automod-set-up = Nastavit
+server-automod-create = Vytvořit
+server-automod-edit = Upravit pravidlo
+server-automod-delete = Smazat pravidlo
+server-automod-delete-message = Smazat pravidlo „{ $name }“? AutoMod ho okamžitě přestane uplatňovat.
+server-automod-other = Ostatní pravidla
+server-automod-foreign = Toto pravidlo upravte v Discordu.
+server-automod-kind-mentions = Blokovat spam zmínkami
+server-automod-kind-mentions-detail = Zastaví zprávy, které zmiňují příliš mnoho rolí a uživatelů.
+server-automod-kind-spam = Blokovat podezřelý spam
+server-automod-kind-spam-detail = Zastaví text, který rozpozná spamový filtr Discordu.
+server-automod-kind-presets = Blokovat často nahlašovaná slova
+server-automod-kind-presets-detail = Použijte vlastní seznamy Discordu s vulgarismy, urážkami a sexuálním obsahem.
+server-automod-kind-words = Blokovat vlastní slova
+server-automod-kind-words-detail = Vytvořte až šest filtrů s vlastními slovy a vzory.
+server-automod-kind-profile = Blokovat slova ve jménech profilů
+server-automod-kind-profile-detail = Pozastaví členy, jejichž uživatelské jméno nebo přezdívka obsahuje vaše slova.
+server-automod-response-block = Blokovat zprávu
+server-automod-response-alert = Poslat upozornění
+server-automod-response-timeout = Dát oddechový čas
+server-automod-response-quarantine = Blokovat interakce
+server-automod-enabled = Pravidlo je aktivní
+server-automod-name = Název pravidla
+server-automod-words = Zvolte slova
+server-automod-keywords = Slova a fráze
+server-automod-keywords-detail = Oddělujte je čárkami nebo novými řádky. Pro částečnou shodu použijte *: koč* najde kočár, *koč najde skoč.
+server-automod-patterns = Vzory Regex
+server-automod-patterns-detail = Pokročilé: jeden vzor ve stylu Rustu na řádek.
+server-automod-allowed = Povolená slova
+server-automod-allowed-detail = Výjimky, které toto pravidlo nikdy nespustí.
+server-automod-language = Vyberte, co blokovat
+server-automod-preset-profanity = Hrubé vulgarismy
+server-automod-preset-profanity-detail = Nadávky a sprostá slova.
+server-automod-preset-slurs = Urážky a hanlivé výrazy
+server-automod-preset-slurs-detail = Osobní urážky a slova, která mohou být nenávistným projevem.
+server-automod-preset-sexual = Sexuální obsah
+server-automod-preset-sexual-detail = Sexuálně explicitní slova a chování.
+server-automod-limits = Nastavte limit
+server-automod-mentions = Jedinečné zmínky na zprávu
+server-automod-mentions-detail = Zachytí zprávy s větším počtem zmínek rolí a uživatelů.
+server-automod-raid = Ochrana před nájezdy zmínek
+server-automod-raid-detail = Zachytí náhlé vlny zmínek a na chvíli je pozastaví.
+server-automod-response = Zvolte reakci
+server-automod-block = Zablokovat zprávu
+server-automod-block-detail = Zpráva se nikdy neodešle a člen se dozví proč.
+server-automod-block-message = Vlastní vysvětlení pro člena (nepovinné)
+server-automod-quarantine = Blokovat interakce člena
+server-automod-quarantine-detail = Člen nemůže psát, reagovat ani se připojit k hlasu, dokud si nezmění jméno.
+server-automod-alert = Poslat upozornění
+server-automod-alert-detail = Moderátoři v tomto kanálu uvidí zprávu i jejího odesílatele.
+server-automod-alert-none = Bez upozornění
+server-automod-timeout = Dát členovi oddechový čas
+server-automod-timeout-detail = Po tuto dobu nemůže psát ani reagovat.
+server-automod-timeout-permission = K použití potřebujete oprávnění udělovat členům timeout.
+server-automod-timeout-none = Bez oddechového času
+server-automod-time-minute = 1 minuta
+server-automod-time-five-minutes = 5 minut
+server-automod-time-ten-minutes = 10 minut
+server-automod-time-hour = 1 hodina
+server-automod-time-day = 1 den
+server-automod-time-week = 1 týden
+server-automod-exempt = Povolit výjimky
+server-automod-exempt-detail = Členové, kteří mohou spravovat server, mají vždy výjimku.
+server-automod-exempt-roles = Vyjmuté role
+server-automod-exempt-channels = Vyjmuté kanály
+server-automod-exempt-add = Přidat…
+server-automod-exempt-remove = Odebrat tuto výjimku
+server-automod-incomplete = Zadejte název pravidla, co má zachytávat, a alespoň jednu reakci.
+server-automod-save = Uložit pravidlo
+
+server-widget-title = Widget serveru
+server-widget-subtitle = Ukažte na svém webu, kdo je online. Kdo vidí widget, může zobrazit i profil serveru.
+server-widget-enable = Povolit widget serveru
+server-widget-enable-detail = Změny widgetu se projeví okamžitě.
+server-widget-channel = Kanál pozvánky
+server-widget-channel-detail = Sem vede tlačítko pro připojení ve widgetu.
+server-widget-no-invite = Bez pozvánky
+server-widget-json = JSON API
+
+server-community-title = Komunita
+server-community-subtitle = Spravujte kanály a jazyk, které Discord pro tento komunitní server používá.
+server-community-enable = Zapnout Komunitu
+server-community-enable-title = Je tento server komunita?
+server-community-enable-subtitle = Udělejte z něj komunitní server a získejte další nástroje pro moderování a růst.
+server-community-grow = Rozšiřte svou komunitu
+server-community-grow-detail = Přihlaste se do Objevování, ať vás najdou noví lidé, a sledujte, jak si server vede.
+server-community-engage = Udržte členy v obraze
+server-community-engage-detail = Vítejte lidi pomocí onboardingu a pište do oznamovacích kanálů a fór.
+server-community-updates = Zůstaňte informováni
+server-community-updates-detail = Discord posílá moderátorům komunit novinky o funkcích.
+server-community-setup = Nastavte základy
+server-community-setup-detail = Komunitní servery potřebují místo pro pravidla a místo pro aktualizace od Discordu.
+server-community-rules-channel = Kanál s pravidly nebo zásadami
+server-community-rules-channel-detail = Zde si členové přečtou pravidla serveru.
+server-community-updates-channel = Kanál pro aktualizace komunity
+server-community-updates-channel-detail = Discord sem posílá oznámení pro moderátory. Nejlepší je soukromý kanál týmu.
+server-community-create-channel = Vytvořit za mě
+server-community-changes = Co se změní
+server-community-changes-detail = Discord tato nastavení vyžaduje, aby větší servery zůstaly bezpečné.
+server-community-change-verification = Členové potřebují před psaním ověřený e-mail.
+server-community-change-filter = Média od všech členů se kontrolují na explicitní obsah.
+server-community-change-notifications = Výchozí oznámení se přepnou jen na zmínky.
+server-community-review-everyone = Zkontrolujte také roli @everyone v sekci Role a odeberte jí moderátorská oprávnění.
+server-community-agree = Souhlasím a rozumím
+server-community-agree-detail = Server musí dodržovat Zásady komunity Discordu, které se mohou časem měnit.
+server-community-guidelines = Přečíst Zásady komunity
+server-community-save-to-finish = Uložením změn dokončíte přeměnu na komunitní server.
+server-community-language = Hlavní jazyk
+server-community-language-detail = Používá se v Objevování a ve zprávách, které Discord posílá na tento server.
+server-community-disable = Vypnout Komunitu
+server-community-disable-detail = Oznamovací kanály, onboarding a další funkce Komunity přestanou fungovat.
+server-community-disabling-note = Uložením změn Komunitu vypnete, resetováním ji zachováte.
+
+server-template-title = Šablona serveru
+server-template-subtitle = Sdílejte odkaz, přes který si kdokoli vytvoří nový server se stejnou strukturou.
+server-template-copies = Šablona zkopíruje
+server-template-copies-channels = Kanály a témata kanálů
+server-template-copies-roles = Role a oprávnění
+server-template-copies-settings = Výchozí nastavení serveru
+server-template-skips = Šablona nezkopíruje
+server-template-skips-messages = Zprávy ani jiný obsah
+server-template-skips-members = Členy ani boty
+server-template-skips-perks = Ikonu serveru, boosty ani jiné výhody
+server-template-name = Název šablony
+server-template-name-hint = Například: Školní klub nebo Komunita umělců
+server-template-description = Popis šablony
+server-template-description-hint = K čemu budou lidé tento server používat?
+server-template-generate = Vygenerovat šablonu
+server-template-save = Uložit šablonu
+server-template-link = Odkaz na šablonu
+server-template-uses = { $count ->
+    [one] Použito { $count }krát
+    [few] Použito { $count }krát
+   *[other] Použito { $count }krát
+}
+server-template-copy = Kopírovat
+server-template-copied = Zkopírováno
+server-template-sync = Synchronizovat se serverem
+server-template-dirty = Server se od poslední synchronizace šablony změnil.
+server-template-synced = Šablona odpovídá serveru.
+server-template-sync-action = Synchronizovat šablonu
+server-template-delete = Smazat šablonu
+server-template-delete-message = Odkaz přestane všem fungovat. Tuto akci nelze vrátit.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Průvodce serverem
+server-guide-get-started = Začínáme
+server-guide-progress = { $done } z { $total }
+server-guide-read-rules = Přečíst si pravidla
+server-guide-resources = Materiály
+server-guide-invite = Pozvat
+server-guide-established = Založeno { $date }
+server-guide-empty = Tento server ještě nemá nastaveného průvodce.
+channels-roles-title = Kanály a role
+channels-roles-customize = Přizpůsobit
+channels-roles-questions = Otázky k přizpůsobení
+channels-roles-questions-hint = Odpověz na otázky a získej přístup k dalším kanálům a rolím.
+channels-roles-new-options = Nové možnosti
+channels-roles-new = Nové
+channels-roles-choose-all = Vyber vše, co se hodí.
+channels-roles-none = Tento server nemá žádné otázky k zodpovězení.
+channels-roles-tip-title = Vyber si své kanály
+channels-roles-tip-body = Uprav si seznam kanálů tak, aby v něm bylo jen to, co tě zajímá.
+channels-roles-active = Aktivita { $ago }
+channels-roles-no-match = Hledání neodpovídá žádný kanál.
+onboarding-step = Otázka { $current } z { $total }
+onboarding-required = Povinné
+onboarding-back = Zpět
+onboarding-next = Další
+onboarding-skip = Přeskočit
+onboarding-common = Společné s dalšími lidmi: { $count }
+onboarding-roles = Získáš role: { $roles }.
+onboarding-list-and = { $first } a { $last }
+onboarding-last-step = Poslední krok
+onboarding-read-rules = Přečti si pravidla serveru a odsouhlas je
+onboarding-agree-note = Kliknutím na „{ $button }“ potvrzuješ, že sis pravidla serveru přečetl(a) a souhlasíš s nimi.
+server-members-applying = Měním členy: { $done } z { $total }
+server-members-ban = Zabanovat členy
+server-members-ban-detail = Nemohou se znovu připojit, dokud ban nezrušíte.
+server-members-ban-title =
+    { $count ->
+        [one] Zabanovat { $count } člena?
+        [few] Zabanovat { $count } členy?
+       *[other] Zabanovat { $count } členů?
+    }
+server-members-clear-selection = Zrušit výběr
+server-members-copy-ids = Kopírovat ID uživatelů
+server-members-edit-roles = Upravit role
+server-members-filter-by = Filtrovat podle: { $column }
+server-members-kick = Vyhodit členy
+server-members-kick-title =
+    { $count ->
+        [one] Vyhodit { $count } člena?
+        [few] Vyhodit { $count } členy?
+       *[other] Vyhodit { $count } členů?
+    }
+server-members-of-total =
+    { $count ->
+        [one] z { $count } člena
+        [few] ze { $count } členů
+       *[other] z { $count } členů
+    }
+server-members-select = Vybrat: { $name }
+server-members-select-page = Vybrat všechny na této stránce
+server-members-selected =
+    { $count ->
+        [one] Vybrán { $count } člen
+        [few] Vybráni { $count } členové
+       *[other] Vybráno { $count } členů
+    }
+server-members-signal-unusual-account = Neobvyklá aktivita účtu
+server-members-stop = Zastavit
+server-members-within-day = Posledních 24 hodin
+server-members-within-hour = Poslední hodina
+server-members-within-three-months = Poslední 3 měsíce
+server-members-within-two-weeks = Posledních 14 dní
+server-members-within-week = Posledních 7 dní
+server-roles-display-level-2 = ÚR. 2
+server-roles-display-magical = Dodejte rolím kouzlo
+server-roles-display-magical-detail = Boosty odemknou nové styly rolí.
+server-roles-display-unlock-boosting = Odemknout pomocí boostů
+server-roles-list-manage-members = Spravovat členy
+server-roles-list-no-match = Žádné role nenalezeny
+server-roles-list-no-match-detail = Zkuste jiný název.
+server-roles-list-view-role = Zobrazit roli
+server-roles-members-none = Tuto roli zatím nikdo nemá
+server-roles-members-none-detail = Přidejte členy a získají oprávnění této role.
+role-permissions-activities = Používat aktivity
+role-permissions-activities-detail = Umožňuje členům spouštět na serveru aktivity.
+role-permissions-app-commands = Používat příkazy aplikací
+role-permissions-app-commands-detail = Umožňuje členům používat příkazy s lomítkem a akce aplikací v nabídkách.
+role-permissions-apps = Oprávnění aplikací
+role-permissions-audit-log = Zobrazit protokol auditu
+role-permissions-audit-log-detail = Umožňuje členům vidět, kdo na serveru co změnil.
+role-permissions-ban = Banovat členy
+role-permissions-ban-detail = Umožňuje členům banovat ostatní a mazat historii jejich zpráv.
+role-permissions-change-nickname-detail = Umožňuje členům změnit si na tomto serveru vlastní jméno.
+role-permissions-create-events = Vytvářet události
+role-permissions-create-events-detail = Umožňuje členům vytvářet události a upravovat nebo rušit ty vlastní.
+role-permissions-create-expressions-detail = Umožňuje členům přidávat emoji, nálepky a zvuky a upravovat nebo odebírat ty vlastní.
+role-permissions-events = Oprávnění událostí
+role-permissions-external-apps = Používat externí aplikace
+role-permissions-external-apps-detail = Aplikace, které si členové přidali k účtu, tu mohou odpovídat veřejně. Když je volba vypnutá, vidí odpovědi jen oni.
+role-permissions-external-sounds = Používat externí zvuky
+role-permissions-external-sounds-detail = Umožňuje členům přehrávat zvuky ze soundboardů jiných serverů.
+role-permissions-insights = Zobrazit statistiky serveru
+role-permissions-insights-detail = Umožňuje členům vidět statistiky růstu a zapojení.
+role-permissions-kick-detail = Umožňuje členům vyhazovat ostatní ze serveru. S novou pozvánkou se mohou vrátit.
+role-permissions-manage-channels-detail = Umožňuje členům vytvářet, upravovat a mazat kanály.
+role-permissions-manage-events = Spravovat události
+role-permissions-manage-events-detail = Umožňuje členům upravovat a rušit události kohokoli.
+role-permissions-manage-expressions-detail = Umožňuje členům upravovat a odebírat emoji, nálepky a zvuky kohokoli.
+role-permissions-manage-nicknames-detail = Umožňuje členům měnit přezdívky ostatních.
+role-permissions-manage-roles-detail = Umožňuje členům vytvářet, upravovat a mazat role pod jejich nejvyšší rolí a měnit oprávnění kanálů.
+role-permissions-manage-server-detail = Umožňuje členům měnit název a nastavení serveru, vidět všechny pozvánky a přidávat aplikace.
+role-permissions-no-match = Žádná oprávnění nenalezena
+role-permissions-no-match-detail = Zkuste jiné slovo.
+role-permissions-polls = Vytvářet ankety
+role-permissions-polls-detail = Umožňuje členům vytvářet ankety.
+role-permissions-priority-speaker = Prioritní mluvčí
+role-permissions-priority-speaker-detail = Členové jsou lépe slyšet: když mluví, ostatní se ztlumí.
+role-permissions-request-to-speak = Požádat o slovo
+role-permissions-request-to-speak-detail = Umožňuje členům žádat o slovo v kanálech Stage.
+role-permissions-slowmode = Obcházet pomalý režim
+role-permissions-slowmode-detail = Umožňuje členům posílat zprávy bez čekání na pomalý režim.
+role-permissions-soundboard = Používat soundboard
+role-permissions-soundboard-detail = Umožňuje členům přehrávat zvuky ze soundboardu tohoto serveru.
+role-permissions-stage = Oprávnění kanálů Stage
+role-permissions-timeout-detail = Umožňuje členům dočasně zabránit ostatním psát, reagovat a mluvit.
+role-permissions-view-channels-detail = Umožňuje členům vidět kanály kromě soukromých.
+role-permissions-voice-messages = Posílat hlasové zprávy
+role-permissions-voice-messages-detail = Umožňuje členům posílat hlasové zprávy.
+role-permissions-voice-status = Nastavovat stav hlasového kanálu
+role-permissions-voice-status-detail = Umožňuje členům vytvořit a měnit stav hlasového kanálu.
 
 watch-controls = Ovládání přenosu
 watch-rate = Snímková frekvence zobrazení (fps)

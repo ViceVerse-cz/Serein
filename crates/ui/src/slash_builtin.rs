@@ -236,7 +236,7 @@ impl crate::MessagingUi {
 		let source = source.clone();
 		let invocation = parse(&source).expect("recognized builtin");
 		if !invocation.command.available(state, channel) {
-			state.status = "You don't have permission to use this command in this channel.";
+			state.status = crate::slash_commands::NO_PERMISSION;
 			return true;
 		}
 		let action = match invocation.action() {

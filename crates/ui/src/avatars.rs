@@ -281,6 +281,11 @@ fn animated_emoji_key(id: model::Id, play: bool) -> Option<String> {
 	(play && id.0 != 0).then(|| format!("anim:emoji-{id}"))
 }
 
+/// Full-width server artwork: the Server Guide header and the discovery splash.
+pub fn is_wide_art_key(key: &str) -> bool {
+	key.starts_with("home-header-") || key.starts_with("discovery-splash-")
+}
+
 /// Whether `key` names hover-gated animated profile or avatar artwork.
 pub fn is_hover_animated_key(key: &str) -> bool {
 	// Decorations and nameplates animate while hovered, like the avatar beside them.
@@ -1014,7 +1019,7 @@ impl Avatars {
 		} else {
 			self.viewport_pending.get(&key).copied()
 		};
-		let limit = if key.starts_with("frame-") {
+		let limit = if key.starts_with("frame-") || is_wide_art_key(&key) {
 			FRAME_EDGE as usize
 		} else if key.starts_with("effect-") {
 			EFFECT_EDGE as usize
@@ -1026,6 +1031,7 @@ impl Avatars {
 			|| key.starts_with("gif:")
 			|| key.starts_with("spotify-")
 			|| key.starts_with("banner-")
+			|| key.starts_with("splash-")
 			|| key.starts_with("member-banner-")
 		{
 			EMBED_EDGE as usize

@@ -56,6 +56,7 @@ mod round_corners;
 mod screen;
 #[cfg(feature = "demo")]
 mod server_settings_demo;
+mod server_upload;
 mod sign_in;
 #[cfg(feature = "demo")]
 mod slash_demo;
@@ -1170,6 +1171,7 @@ struct Desktop {
 	role_icon_scope: Option<(u64, model::Id, model::Id, u64)>,
 	emoji_upload: emoji_upload::EmojiUpload,
 	sticker_upload: sticker_upload::StickerUpload,
+	server_upload: server_upload::ServerUpload,
 	clipboard: Option<clipboard::Paste>,
 	download_close_pending: bool,
 	window: Arc<winit::window::Window>,
@@ -1642,7 +1644,7 @@ fn demo_loading_partial() -> bool {
 /// Reads the offline fixture would answer; `--demo-loading` leaves them unanswered.
 #[cfg(feature = "demo")]
 fn demo_fetch(command: &Command) -> bool {
-	use client_core::{channel_actions, onboarding, polls, reactions, user_actions};
+	use client_core::{channel_actions, polls, reactions, user_actions};
 	match command {
 		Command::ChannelAction { action, .. } => matches!(
 			action,
@@ -1652,7 +1654,7 @@ fn demo_fetch(command: &Command) -> bool {
 		),
 		Command::ServerAdmin { action, .. } => !action.write(),
 		Command::ServerSettings { edit, .. } => edit.is_none(),
-		Command::Onboarding { action, .. } => matches!(action, onboarding::Action::Load { .. }),
+		Command::Onboarding { action, .. } => !action.write(),
 		Command::GuildFolders(change) => change.is_none(),
 		Command::MessagingPermissions { change, .. } => change.is_none(),
 		Command::EditProfile { changes, .. } => changes.is_none(),
@@ -1773,6 +1775,7 @@ fn demo_members(
 			let mut member = members[0].clone();
 			member.user.id = model::Id(id);
 			member.user.name = name.into();
+			member.user.username = Some(format!("demo_{id}").into());
 			member.user.kind = if id == 9003 {
 				model::AccountKind::VerifiedBot
 			} else {
@@ -1934,6 +1937,25 @@ impl Desktop {
 					let mut state = test_support::demo_state();
 					test_support::seed_demo_folder_mosaic(&mut state);
 					test_support::seed_access_marks(&mut state);
+					if std::env::args().any(|arg| arg == "--demo-access-editor") {
+						// Same staff-notes fixture, with a manager and a direct member grant.
+						use model::permissions as p;
+						let guild = state.permissions.guilds.get_mut(&model::Id(10)).unwrap();
+						let roles = guild.roles.as_mut().unwrap();
+						roles
+							.iter_mut()
+							.find(|r| r.id == model::Id(11))
+							.unwrap()
+							.bits |= p::MANAGE_ROLES;
+						let channel = state.permissions.channels.get_mut(&model::Id(61)).unwrap();
+						channel.overwrites.as_mut().unwrap().push(p::Overwrite {
+							id: model::Id(9003),
+							kind: 1,
+							allow: p::VIEW_CHANNEL,
+							deny: 0,
+						});
+						state.permissions.clear_cache();
+					}
 					state
 				}
 			};
@@ -2762,8 +2784,17 @@ impl Desktop {
 			}
 		}
 		#[cfg(feature = "demo")]
-		if demo && std::env::args().any(|arg| arg.starts_with("--demo-onboarding")) {
-			onboarding_demo::open(&mut state);
+		if demo
+			&& std::env::args().any(|arg| {
+				arg.starts_with("--demo-onboarding")
+					|| [
+						"--demo-server-guide",
+						"--demo-channels-roles",
+						"--demo-browse-channels",
+					]
+					.contains(&arg.as_str())
+			}) {
+			onboarding_demo::open(&mut state, &mut messaging);
 		}
 		#[cfg(feature = "demo")]
 		if demo
@@ -2941,6 +2972,7 @@ impl Desktop {
 			role_icon_scope: None,
 			emoji_upload: emoji_upload::EmojiUpload::default(),
 			sticker_upload: sticker_upload::StickerUpload::default(),
+			server_upload: server_upload::ServerUpload::default(),
 			clipboard: None,
 			download_close_pending: false,
 			window_blur: transparency_available
@@ -3608,10 +3640,18 @@ impl Desktop {
 			tray.set_menu(&menu, translate);
 		}
 		if self.tray_window.hidden && !self.background_available() {
-			self.tray_window.show(ctx);
+			self.tray_window.restore(ctx);
 		}
+		#[cfg(target_os = "linux")]
+		let waiting_for_host = self
+			.tray
+			.as_ref()
+			.is_some_and(platform::tray::Tray::is_waiting_for_host);
+		#[cfg(not(target_os = "linux"))]
+		let waiting_for_host = false;
 		self.messaging.tray_status = self
 			.tray_error
+			.or(waiting_for_host.then_some("general-tray-host-lost"))
 			.unwrap_or_else(|| self.tray_setting.status());
 		if previous_status != self.messaging.tray_status {
 			ctx.request_repaint();
@@ -4136,9 +4176,17 @@ impl Desktop {
 			self.state.command_rejected(command);
 			return;
 		}
-		if let Command::Onboarding { guild, request, .. } = &command
-			&& !self.state.onboarding_command_allowed(*guild, *request)
-		{
+		if let Command::Onboarding {
+			guild,
+			request,
+			action,
+		} = &command
+			&& !(match action {
+				client_core::onboarding::Action::Guide(_) => {
+					self.state.guide_command_allowed(*guild, *request)
+				}
+				_ => self.state.onboarding_command_allowed(*guild, *request),
+			}) {
 			self.state.command_rejected(command);
 			return;
 		}
@@ -4423,7 +4471,7 @@ impl Desktop {
 					guild,
 					request,
 					action,
-				} => onboarding_demo::execute(guild, request, action),
+				} => onboarding_demo::execute(&self.state, guild, request, action),
 				Command::GuildFolders(settings) => Event::GuildFolders(Ok(settings
 					.map(|(_, settings)| settings)
 					.unwrap_or_default())),
@@ -6630,6 +6678,7 @@ fn audio_attachment_rendered(
 		message.channel == channel
 			&& match origin {
 				ui::AudioOrigin::Attachment => message.attachments.contains(attachment),
+				ui::AudioOrigin::Sound => false,
 				// The card is derived again from the message, so an edited or suppressed
 				// embed ends playback like a removed attachment.
 				ui::AudioOrigin::Embed => {
@@ -7091,13 +7140,22 @@ impl eframe::App for Desktop {
 					}
 				}
 				platform::tray::Event::Unavailable => {
-					self.tray = None;
-					self.tray_error = Some(if cfg!(target_os = "linux") {
-						"Tray unavailable. Start a StatusNotifier host, then toggle the tray off/on."
-					} else {
-						"Tray unavailable. The window will stay visible."
-					});
-					self.tray_window.show(ctx);
+					#[cfg(target_os = "linux")]
+					let keep = self
+						.tray
+						.as_ref()
+						.is_some_and(platform::tray::Tray::is_recoverable);
+					#[cfg(not(target_os = "linux"))]
+					let keep = false;
+					if !keep {
+						self.tray = None;
+						self.tray_error = Some(if cfg!(target_os = "linux") {
+							"Tray unavailable. Start a StatusNotifier host, then toggle the tray off/on."
+						} else {
+							"Tray unavailable. The window will stay visible."
+						});
+					}
+					self.tray_window.restore(ctx);
 				}
 			}
 		}
@@ -7629,6 +7687,12 @@ impl eframe::App for Desktop {
 				&& self.state.can_create_guild_sticker(guild)
 		}) {
 			self.messaging.accept_server_sticker(&ctx, scope, result);
+		}
+		if let Some((scope, kind, result)) =
+			self.server_upload.poll(self.state.generation, |guild| {
+				self.messaging.accepts_server_file(guild)
+			}) {
+			self.messaging.accept_server_file(&ctx, scope, kind, result);
 		}
 		self.messaging.voice_available = true;
 		// Quitting never asks: drafts are saved as they are typed and unfinished uploads are
@@ -8178,6 +8242,27 @@ impl eframe::App for Desktop {
 				if let Err(error) = result {
 					self.messaging
 						.accept_server_sticker(&ctx, scope, Err(error));
+				}
+			}
+			if let Some((scope, kind)) = self.messaging.take_server_file_request() {
+				let allowed = match kind {
+					ui::ServerFile::Sound => self.state.can_create_guild_emoji(scope.1),
+					_ => self.state.can_manage_guild(scope.1),
+				};
+				let result = if scope.0 != self.state.generation || !allowed {
+					Err("You can no longer manage this server")
+				} else {
+					self.server_upload.start(
+						scope,
+						kind,
+						self.runtime.handle(),
+						&ctx,
+						self.window.clone(),
+					)
+				};
+				if let Err(error) = result {
+					self.messaging
+						.accept_server_file(&ctx, scope, kind, Err(error));
 				}
 			}
 			for key in self.messaging.take_avatar_requests() {
