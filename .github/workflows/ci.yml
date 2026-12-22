@@ -2,8 +2,15 @@ name: native-client
 on:
   push:
     branches: [main]
+    # Pull requests that only touch Markdown or the Fluent locales skip CI entirely:
+    # no Rust code changed, so there is nothing to build or test. Pushes to main are
+    # unfiltered, so a bad docs/locale change still gets a full run after merge.
+    # `**.md` also covers `.agents/skills/**`, `docs/**` and `.github/pull_request_template.md`.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - "**.md"
+      - "crates/ui/locales/**"
   workflow_dispatch:
 concurrency:
   group: native-client-${{ github.workflow }}-${{ github.ref }}
@@ -74,6 +81,7 @@ jobs:
           name: serein-${{ runner.os }}-${{ runner.arch }}-unsigned
           path: dist/
   extension-sdk:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
