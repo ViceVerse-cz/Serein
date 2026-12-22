@@ -883,7 +883,7 @@ fn round_action(ui: &mut egui::Ui, icon: Icon, label: &str, tint: Color32) -> eg
 		if hot {
 			design::mix(colors.base, colors.text, 0.08)
 		} else {
-			colors.base
+			design::glass(ui, colors.base).0
 		},
 	);
 	if response.has_focus() {
@@ -1004,7 +1004,7 @@ fn header_tab(
 fn search(ui: &mut egui::Ui, query: &mut String, id: egui::Id, hint: &str) -> egui::Response {
 	let colors = design::palette(ui);
 	let frame = egui::Frame::new()
-		.fill(colors.base)
+		.fill(design::glass(ui, colors.base).0)
 		.corner_radius(8)
 		.inner_margin(egui::Margin::symmetric(12, 6))
 		.show(ui, |ui| {

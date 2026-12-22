@@ -275,7 +275,7 @@ impl MessagingUi {
 			if hovered {
 				colors.accent
 			} else {
-				colors.raised
+				design::glass(ui, colors.raised).0
 			},
 		);
 		crate::icons::paint(
@@ -399,7 +399,9 @@ impl MessagingUi {
 				ui.painter().rect_filled(
 					rect,
 					radius,
-					colors.raised.lerp_to_gamma(colors.accent, lit),
+					design::glass(ui, colors.raised)
+						.0
+						.lerp_to_gamma(colors.accent, lit),
 				);
 				crate::icons::paint(
 					ui.painter(),
@@ -537,7 +539,7 @@ impl MessagingUi {
 						ui.painter().rect_filled(
 							egui::Rect::from_center_size(line.center(), egui::vec2(27.0, 2.0)),
 							1,
-							colors.raised,
+							design::glass(ui, colors.raised).0,
 						);
 						self.server_folders(ui, state, commands);
 						self.add_server_tile(ui, state, RAIL_TILE);

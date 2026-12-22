@@ -35,6 +35,9 @@ their renamed presets, so a stored preference survives the rename. `--demo --dem
 `--demo-light` open fixtures in a preset for screenshots; `--demo-accent=rrggbb` previews a custom
 primary colour.
 
+While the desktop shows through the main window, its stock buttons, fields and separators use the
+composer's glass and hairline (`design::frost_controls`); menus and dialogs stay opaque.
+
 Message cards use a thin tint only on the conversation surface when chat is translucent.
 Search previews, profile code blocks, component modals and opaque component containers keep
 their normal card/code fills. Pending upload cards and their preview wells retain their

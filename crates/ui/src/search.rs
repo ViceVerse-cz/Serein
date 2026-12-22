@@ -250,7 +250,7 @@ impl SearchUi {
 		let mut submit = false;
 		let hint = scope_hint(state);
 		let frame = egui::Frame::new()
-			.fill(colors.base)
+			.fill(design::glass(ui, colors.base).0)
 			.corner_radius(6)
 			.stroke(egui::Stroke::new(1.0, colors.border))
 			.inner_margin(egui::Margin::symmetric(8, 0))

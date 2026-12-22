@@ -1111,7 +1111,31 @@ pub(crate) fn theme_preview_palette(ui: &egui::Ui, theme: &extensions::Theme) ->
 	}
 }
 pub fn palette(ui: &egui::Ui) -> Palette {
-	control_colors(ui.visuals().dark_mode, variant())
+	let mut palette = control_colors(ui.visuals().dark_mode, variant());
+	if desktop_shows_through(ui) {
+		// An opaque line reads as a solid bar across the desktop behind it.
+		palette.border = hairline(ui).color;
+	}
+	palette
+}
+/// Whether `ui` paints straight onto a see-through main window; menus and dialogs stay opaque.
+fn desktop_shows_through(ui: &egui::Ui) -> bool {
+	let (enabled, transparency, _) = window_effects();
+	enabled && transparency > 0 && ui.layer_id() == egui::LayerId::background()
+}
+/// Give the main window's stock buttons, fields and separators the composer's [`glass`], so none
+/// stands out as a solid bar while the desktop shows through.
+pub fn frost_controls(ui: &mut egui::Ui) {
+	if !desktop_shows_through(ui) {
+		return;
+	}
+	let (fill, edge) = glass(ui, palette(ui).raised);
+	let visuals = ui.visuals_mut();
+	visuals.extreme_bg_color = fill;
+	visuals.text_edit_bg_color = Some(fill);
+	visuals.widgets.inactive.bg_fill = fill;
+	visuals.widgets.inactive.weak_bg_fill = fill;
+	visuals.widgets.noninteractive.bg_stroke = edge;
 }
 pub fn palette_for(ctx: &egui::Context) -> Palette {
 	control_colors(ctx.theme() == egui::Theme::Dark, variant())
@@ -2656,6 +2680,27 @@ mod tests {
 		let mut custom = builtin_colors(true, Variant::Standard);
 		custom.danger = rgb(0x00ff00);
 		assert_eq!(custom.badge_fill(), custom.danger);
+	}
+
+	#[test]
+	fn see_through_windows_have_no_solid_lines_or_controls() {
+		let ctx = egui::Context::default();
+		for transparency in [0, 60] {
+			set_window_effects(true, transparency, 0);
+			let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+				frost_controls(ui);
+				let see_through = transparency > 0;
+				let visuals = ui.visuals();
+				assert_eq!(palette(ui).border.a() < 255, see_through);
+				assert_eq!(visuals.widgets.inactive.weak_bg_fill.a() < 255, see_through);
+				egui::Area::new(egui::Id::unique("popup")).show(ui.ctx(), |ui| {
+					assert_eq!(palette(ui).border.a(), 255);
+					assert_eq!(ui.visuals().widgets.inactive.weak_bg_fill.a(), 255);
+				});
+			});
+			output.textures_delta.clear();
+		}
+		set_window_effects(false, 15, 50);
 	}
 
 	#[test]
