@@ -20,13 +20,14 @@ jobs:
         with:
           persist-credentials: false
       # actionlint cannot parse the runner's nonstandard `- parallel:` groups,
-      # so ci.yml is linted from a normalized copy (groups inlined); the
-      # committed file is never modified. See normalize-parallel.py.
+      # so ci.yml is linted from a normalized copy with the groups inlined as
+      # sequential steps; the committed file is never modified.
       - name: Prepare lint copies
         run: |
           mkdir -p "$RUNNER_TEMP/workflows"
           for f in .github/workflows/*.yml; do cp "$f" "$RUNNER_TEMP/workflows/"; done
-          python3 .github/scripts/normalize-parallel.py .github/workflows/ci.yml "$RUNNER_TEMP/workflows/ci.yml"
+          awk '/^[[:space:]]*- parallel:[[:space:]]*$/ { s=$0; sub(/[^ ].*/, "", s); indent=length(s); inblock=1; next } { if (inblock) { if ($0 ~ /^[[:space:]]*$/) { print; next } s=$0; sub(/[^ ].*/, "", s); n=length(s); if (n <= indent) inblock=0 } if (inblock) { print substr($0, 5); next } print }' .github/workflows/ci.yml > "$RUNNER_TEMP/workflows/ci.yml"
+          if grep -q "parallel:" "$RUNNER_TEMP/workflows/ci.yml"; then echo "error: parallel groups survived normalization"; exit 1; fi
       - name: actionlint
         uses: raven-actions/actionlint@v2
         with:
