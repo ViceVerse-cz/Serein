@@ -4448,7 +4448,7 @@ voice-mute-toggle-mute = Tắt mic
 # Context: mute_toggle
 voice-mute-toggle-speaking-is-unavailable-in-this-channel = Nói chuyện không có sẵn trong kênh này.
 # Context: mute_toggle
-voice-mute-toggle-undeafen = Undeafen
+voice-mute-toggle-undeafen = Bật âm thanh
 # Context: mute_toggle
 voice-mute-toggle-unmute = Bật tiếng
 # Context: mute_toggle_with_settings
@@ -5466,6 +5466,12 @@ voice-your-screen = Màn hình của bạn
 voice-participant = Người tham gia
 voice-stop-receiving-screen-share = Ngừng nhận màn hình chia sẻ này
 voice-user-screen = Màn hình của { $name }
+voice-view-channel = Xem kênh thoại
+voice-channel-occupancy = { $people } trên { $limit } người
+voice-channel-connected = Đã kết nối
+voice-screen-local-preview = Màn hình của bạn · bản xem trước cục bộ
+voice-demo-notice = Người tham gia mô phỏng · micrô và loa đang tắt.
+voice-user-speaking = { $name } · Đang nói
 voice-deafened-by-server = Bị máy chủ tắt âm thanh
 voice-muted-by-server = Bị máy chủ tắt tiếng
 voice-speaking-unavailable-can-listen = Không thể nói trong kênh này. Bạn vẫn có thể nghe.

@@ -673,9 +673,9 @@ fn voice_tile(
 		state: &'a State,
 		user: &'a User,
 		entry: &'a client_core::voice::RosterEntry,
-	) -> (Option<&'a User>, &'a str) {
+	) -> (Option<&'a User>, Option<&'a str>) {
 		if entry.participant.user == user.id {
-			(Some(user), state.user_display_name(user))
+			(Some(user), Some(state.user_display_name(user)))
 		} else {
 			crate::voice::resolve_member(state, entry)
 		}
@@ -725,7 +725,7 @@ fn voice_tile(
 	response.on_hover_ui(|ui| {
 		let mut names = spot.shown[..drawn]
 			.iter()
-			.map(|entry| person(state, user, entry).1)
+			.map(|entry| crate::voice::participant_name(person(state, user, entry).1))
 			.collect::<Vec<_>>()
 			.join(", ");
 		if crowd {

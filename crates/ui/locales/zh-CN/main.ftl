@@ -4381,7 +4381,7 @@ voice-frame-open-voice = 打开语音
 # Context: labels
 voice-labels-choose-camera = 选择摄像头
 # Context: live_badge
-voice-live-badge-live = LIVE
+voice-live-badge-live = 直播中
 # Context: live_badge
 voice-live-badge-live-2 = 直播中
 # Context: live_badge
@@ -5502,6 +5502,12 @@ voice-your-screen = 你的屏幕
 voice-participant = 参与者
 voice-stop-receiving-screen-share = 停止接收此屏幕共享
 voice-user-screen = { $name } 的屏幕
+voice-view-channel = 查看语音频道
+voice-channel-occupancy = { $people } / { $limit } 人
+voice-channel-connected = 已连接
+voice-screen-local-preview = 你的屏幕 · 本地预览
+voice-demo-notice = 模拟参与者 · 麦克风和扬声器已关闭。
+voice-user-speaking = { $name } · 正在说话
 voice-deafened-by-server = 已被服务器关掉扬声器
 voice-muted-by-server = 已被服务器静音
 voice-speaking-unavailable-can-listen = 此频道无法发言。你仍可收听。

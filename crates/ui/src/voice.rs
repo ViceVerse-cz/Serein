@@ -520,7 +520,7 @@ impl MessagingUi {
 			let (user, name) = resolve_member_with(state, member, entry);
 			Some(VoiceRosterRow {
 				entry,
-				name: user.map(|_| name),
+				name,
 				avatar: user.and_then(|user| user.avatar.as_deref()),
 				speaking: self.is_speaking(state, entry.channel, &shown),
 				shown,
@@ -785,7 +785,7 @@ impl MessagingUi {
 		let action_label = if stage {
 			crate::i18n::translate("stage-view-channel")
 		} else {
-			"View voice channel".to_owned()
+			crate::i18n::translate("voice-view-channel")
 		};
 		let response = response.on_hover_text_with(|| {
 			format!(
@@ -794,7 +794,14 @@ impl MessagingUi {
 				action_label,
 				topic_suffix,
 				occupancy.map_or(String::new(), |(people, limit)| format!(
-					" · {people} of {limit} people"
+					" · {}",
+					crate::i18n::translate_args(
+						"voice-channel-occupancy",
+						&[
+							("people", &people.to_string()),
+							("limit", &limit.to_string()),
+						],
+					)
 				)),
 				if locked {
 					format!(
@@ -805,7 +812,11 @@ impl MessagingUi {
 					String::new()
 				},
 				channel_marks::label(access),
-				if connected { " · Connected" } else { "" }
+				if connected {
+					format!(" · {}", crate::i18n::translate("voice-channel-connected"))
+				} else {
+					String::new()
+				}
 			)
 		});
 		(response, open_chat)
@@ -889,6 +900,7 @@ impl MessagingUi {
 		let colors = design::palette(ui);
 		let member = roster_member(state, entry);
 		let (user, name) = resolve_member_with(state, member, entry);
+		let name = &*participant_name(name);
 		// Like the member list, the name takes the member's highest colored role.
 		let role_colors = member
 			.and_then(|member| state.member_roles(entry.guild, member).1)
@@ -2097,6 +2109,7 @@ impl MessagingUi {
 		member_index: &mut Option<MemberIndex<'a>>,
 	) -> f32 {
 		let (user, name) = resolve_stage_member(state, member_index, entry);
+		let name = &*participant_name(name);
 		ui.painter().rect_filled(rect, 8, PILL_FILL);
 		if response.hovered() || response.has_focus() {
 			ui.painter()
@@ -2225,6 +2238,7 @@ impl MessagingUi {
 			return;
 		}
 		let (user, name) = resolve_stage_member(state, member_index, entry);
+		let name = &*participant_name(name);
 		if response.hovered() || response.has_focus() {
 			ui.painter()
 				.rect_filled(rect.shrink(2.0), 8, egui::Color32::from_white_alpha(14));
@@ -2971,7 +2985,7 @@ impl MessagingUi {
 				self.screen_tile(ui, rect, compact);
 				self.screen
 					.capture_status
-					.unwrap_or("Your screen · local preview")
+					.unwrap_or("voice-screen-local-preview")
 			}
 			Tile::Stream(streamer) if has_video => {
 				self.stream_tile(ui, state, rect, channel, *streamer, false);
@@ -3318,30 +3332,11 @@ impl MessagingUi {
 		streamer: Id,
 		compact: bool,
 	) -> bool {
-		let colors = design::palette(ui);
 		ui.painter().rect_filled(rect, 8, PILL_FILL);
 		let fallback = crate::i18n::translate("voice-participant");
 		let name = participant_user(state, channel, streamer)
 			.map_or(fallback.as_str(), |user| user.name.as_str());
-		let (pill, font, margin) = if compact {
-			(egui::vec2(30.0, 15.0), 9.0, 5.0)
-		} else {
-			(egui::vec2(40.0, 20.0), 11.0, 8.0)
-		};
-		// Longer translations widen the pill instead of spilling past it, like `live_badge`.
-		let galley = ui.painter().layout_no_wrap(
-			crate::i18n::translate("voice-live-badge-live"),
-			egui::FontId::new(font, design::medium_family(ui.ctx())),
-			egui::Color32::WHITE,
-		);
-		let pill = egui::vec2(pill.x.max(galley.size().x + 8.0), pill.y);
-		let live = egui::Rect::from_min_size(rect.left_top() + egui::Vec2::splat(margin), pill);
-		ui.painter().rect_filled(live, 4, colors.badge_fill());
-		ui.painter().galley(
-			live.center() - galley.size() * 0.5,
-			galley,
-			egui::Color32::WHITE,
-		);
+		live_pill(ui, rect.left_top(), compact);
 		let enabled = self.can_watch(state, channel, streamer);
 		if !compact {
 			self.watch_stream_button(ui, rect, name, enabled);
@@ -3511,6 +3506,7 @@ impl MessagingUi {
 	) {
 		let size = rect.size();
 		let (user, name) = resolve_member(state, entry);
+		let name = &*participant_name(name);
 		let colors = design::palette(ui);
 		let own = state
 			.user
@@ -3675,21 +3671,7 @@ impl MessagingUi {
 		// Discord's LIVE pill marks a streamer on every tile size; strip tiles get a small one
 		// so it never covers the avatar.
 		if entry.participant.streaming {
-			let (pill, font) = if compact {
-				(egui::vec2(30.0, 15.0), 9.0)
-			} else {
-				(egui::vec2(40.0, 20.0), 11.0)
-			};
-			let margin = if compact { 5.0 } else { 8.0 };
-			let live = egui::Rect::from_min_size(rect.left_top() + egui::Vec2::splat(margin), pill);
-			ui.painter().rect_filled(live, 4, colors.badge_fill());
-			ui.painter().text(
-				live.center(),
-				egui::Align2::CENTER_CENTER,
-				"LIVE",
-				egui::FontId::new(font, design::medium_family(ui.ctx())),
-				egui::Color32::WHITE,
-			);
+			live_pill(ui, rect.left_top(), compact);
 		}
 		if compact {
 			return;
@@ -3756,10 +3738,7 @@ impl MessagingUi {
 			}
 		} else if !connected {
 			if state.demo {
-				notices.push((
-					"Synthetic participants · microphone and speakers are off.".into(),
-					false,
-				));
+				notices.push((crate::i18n::translate("voice-demo-notice"), false));
 			} else if let Some(reason) = self.call_unavailable(state, channel) {
 				notices.push((call_reason(reason), false));
 			}
@@ -5356,7 +5335,11 @@ impl MessagingUi {
 				);
 				self.voice_settings_popup(&settings, state.demo, true, true);
 			}
-			let label = if deafened { "Undeafen" } else { "Deafen" };
+			let label = if deafened {
+				"voice-mute-toggle-undeafen"
+			} else {
+				"voice-mute-toggle-deafen"
+			};
 			deafen_clicked = control(
 				ui,
 				if deafened {
@@ -6624,7 +6607,7 @@ fn speaking_avatar(ui: &egui::Ui, avatar: &egui::Response, name: &str) {
 		avatar.rect.width() * 0.5 - 1.5,
 		egui::Stroke::new(3.0, colors.positive),
 	);
-	let label = format!("{name} · Speaking");
+	let label = crate::i18n::translate_args("voice-user-speaking", &[("name", name)]);
 	// Callers own the avatar's tooltip; a second one here would stack under it.
 	avatar.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &label));
 }
@@ -7050,7 +7033,7 @@ fn inactive_recipient(state: &State, channel: Id, user: Id) -> bool {
 pub(crate) fn resolve_member<'a>(
 	state: &'a State,
 	entry: &'a RosterEntry,
-) -> (Option<&'a model::User>, &'a str) {
+) -> (Option<&'a model::User>, Option<&'a str>) {
 	resolve_member_with(state, roster_member(state, entry), entry)
 }
 
@@ -7074,20 +7057,27 @@ fn roster_member<'a>(state: &'a State, entry: &'a RosterEntry) -> Option<&'a mod
 	})
 }
 
+/// A resolved name, or a stand-in while the member is not loaded.
+pub(crate) fn participant_name(name: Option<&str>) -> std::borrow::Cow<'_, str> {
+	name.map_or_else(
+		|| crate::i18n::translate("voice-participant").into(),
+		Into::into,
+	)
+}
+
 /// [`resolve_member`] with the member already resolved, so a roster walker can share one
 /// [`MemberIndex`] instead of rescanning the member list per row.
 fn resolve_member_with<'a>(
 	state: &'a State,
 	member: Option<&'a model::Member>,
 	entry: &'a RosterEntry,
-) -> (Option<&'a model::User>, &'a str) {
+) -> (Option<&'a model::User>, Option<&'a str>) {
 	let user = member
 		.map(|m| &m.user)
 		.or_else(|| participant_user(state, entry.channel, entry.participant.user));
 	let name = member
 		.and_then(|m| m.nick.as_deref())
-		.or_else(|| user.map(|u| u.name.as_str()))
-		.unwrap_or("Participant");
+		.or_else(|| user.map(|u| u.name.as_str()));
 	(user, name)
 }
 
@@ -7097,7 +7087,7 @@ fn resolve_stage_member<'a>(
 	state: &'a State,
 	members: &mut Option<MemberIndex<'a>>,
 	entry: &'a RosterEntry,
-) -> (Option<&'a model::User>, &'a str) {
+) -> (Option<&'a model::User>, Option<&'a str>) {
 	let member = entry.member.as_ref().or_else(|| {
 		members
 			.get_or_insert_with(|| MemberIndex::build(state))
@@ -7111,8 +7101,7 @@ fn resolve_stage_member<'a>(
 	});
 	let name = member
 		.and_then(|m| m.nick.as_deref())
-		.or_else(|| user.map(|u| u.name.as_str()))
-		.unwrap_or("Participant");
+		.or_else(|| user.map(|u| u.name.as_str()));
 	(user, name)
 }
 
@@ -7252,6 +7241,30 @@ fn status_icon(ui: &mut egui::Ui, icon: crate::icons::Icon, color: egui::Color32
 	crate::icons::paint(ui.painter(), icon, rect.shrink(1.0), color);
 	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
 	response.on_hover_text(label);
+}
+
+/// Discord's LIVE pill in a stage tile's top-left corner.
+fn live_pill(ui: &egui::Ui, corner: egui::Pos2, compact: bool) {
+	let (pill, font, margin) = if compact {
+		(egui::vec2(30.0, 15.0), 9.0, 5.0)
+	} else {
+		(egui::vec2(40.0, 20.0), 11.0, 8.0)
+	};
+	// Longer translations widen the pill instead of spilling past it, like `live_badge`.
+	let galley = ui.painter().layout_no_wrap(
+		crate::i18n::translate("voice-live-badge-live"),
+		egui::FontId::new(font, design::medium_family(ui.ctx())),
+		egui::Color32::WHITE,
+	);
+	let pill = egui::vec2(pill.x.max(galley.size().x + 8.0), pill.y);
+	let live = egui::Rect::from_min_size(corner + egui::Vec2::splat(margin), pill);
+	ui.painter()
+		.rect_filled(live, 4, design::palette(ui).badge_fill());
+	ui.painter().galley(
+		live.center() - galley.size() * 0.5,
+		galley,
+		egui::Color32::WHITE,
+	);
 }
 
 /// Discord's LIVE pill, sized for the channel list row rather than a stage tile.
@@ -7966,7 +7979,7 @@ mod tests {
 				if dragging {
 					let (_, name) =
 						resolve_member_with(&state, roster_member(&state, &entry), &entry);
-					let name = name.split_whitespace().next().unwrap();
+					let name = name.unwrap().split_whitespace().next().unwrap();
 					let source = text
 						.iter()
 						.find(|(text, _)| text.starts_with(name))
@@ -9493,6 +9506,85 @@ mod tests {
 		);
 		messaging.voice_available = true;
 		assert!(messaging.call_unavailable(&state, Id(1)).is_none());
+	}
+
+	#[test]
+	fn joining_a_voice_channel_speaks_the_selected_language() {
+		use crate::i18n::{self, Language};
+
+		fn collect(shape: &egui::Shape, out: &mut Vec<String>) {
+			match shape {
+				egui::Shape::Text(text) => out.push(text.galley.job.text.clone()),
+				egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, out)),
+				_ => {}
+			}
+		}
+		// Everything drawn while the pointer rests on the widget, its tooltip included.
+		fn hovered(mut show: impl FnMut(&mut egui::Ui) -> egui::Response) -> Vec<String> {
+			let ctx = egui::Context::default();
+			ctx.all_styles_mut(|style| {
+				style.interaction.tooltip_delay = 0.0;
+				style.interaction.show_tooltips_only_when_still = false;
+			});
+			let mut pointer = egui::Pos2::ZERO;
+			let mut texts = vec![];
+			for time in 0..4 {
+				let output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(700.0, 300.0),
+						)),
+						time: Some(f64::from(time)),
+						events: vec![egui::Event::PointerMoved(pointer)],
+						..Default::default()
+					},
+					|ui| pointer = show(ui).rect.center(),
+				);
+				texts.clear();
+				for shape in &output.shapes {
+					collect(&shape.shape, &mut texts);
+				}
+				output.drop_without_applying_deltas();
+			}
+			texts
+		}
+
+		let mut state = test_support::voice_demo_state();
+		state.demo = false;
+		state.gateway_connected = true;
+		state.voice.active = None;
+		let mut view = MessagingUi {
+			voice_available: true,
+			..Default::default()
+		};
+		let previous = i18n::current();
+		i18n::set_current(Language::Russian);
+		let join = hovered(|ui| view.call_button(ui, &mut state, Id(25), &mut vec![]));
+		let full = state.channel(Id(37)).unwrap().clone();
+		let row = hovered(|ui| view.voice_channel_button(ui, &state, &full, false, false).0);
+		i18n::set_current(previous);
+
+		for key in ["invites-show-join-voice", "voice-join-audio-hint"] {
+			assert_ne!(Language::Russian.text(key), Language::English.text(key));
+			assert!(
+				join.contains(&Language::Russian.text(key)),
+				"{key}: {join:?}"
+			);
+		}
+		let tooltip = format!(
+			"{} · {} · {}",
+			full.name,
+			Language::Russian.text("voice-view-channel"),
+			Language::Russian.text_with_args(
+				"voice-channel-occupancy",
+				&[("people", "2"), ("limit", "2")]
+			),
+		);
+		assert!(
+			row.iter().any(|text| text.starts_with(&tooltip)),
+			"{tooltip}: {row:?}"
+		);
 	}
 
 	#[test]
