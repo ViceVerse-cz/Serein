@@ -264,11 +264,13 @@ pub const MAX_PASTE_PIXELS: usize = 16 * 1024 * 1024;
 pub const PASTE_PIXELS_EXCEEDED: &str =
 	"Paste an image with at most 16 million pixels, or attach it as a file";
 
-fn oversized_text(limit: u64) -> String {
-	crate::i18n::translate_args(
-		"public-upload-oversized",
-		&[("limit", &attachments::format_size(limit))],
-	)
+fn oversized_text(limit: client_core::UploadLimit) -> String {
+	let key = if limit.from_server {
+		"public-upload-oversized-server"
+	} else {
+		"public-upload-oversized"
+	};
+	crate::i18n::translate_args(key, &[("limit", &attachments::format_size(limit.bytes))])
 }
 
 fn shift_clicked(ui: &egui::Ui, response: &egui::Response) -> bool {
@@ -5033,7 +5035,7 @@ impl MessagingUi {
 			&& self
 				.selected_files()
 				.iter()
-				.any(|(_, bytes)| *bytes > upload_limit);
+				.any(|(_, bytes)| *bytes > upload_limit.bytes);
 		// Suggestion rows can take focus on press; keep the editor alive until release
 		// so the shared member/channel/emoji popup can finish the click.
 		let suggestion_pointer = self.mention_menu.pointer_interacting(ctx, channel)
@@ -5893,14 +5895,14 @@ impl MessagingUi {
 		ui: &mut egui::Ui,
 		state: &State,
 		can_host: bool,
-		upload_limit: u64,
+		upload_limit: client_core::UploadLimit,
 	) {
 		let colors = design::palette(ui);
 		let textures = self.attachment_textures(ui.ctx());
 		ui.add_space(4.0);
 		let files = self.selected_files();
 		// Public hosting is only offered for files Discord would refuse.
-		if files.iter().any(|(_, bytes)| *bytes > upload_limit) {
+		if files.iter().any(|(_, bytes)| *bytes > upload_limit.bytes) {
 			design::notice(ui, design::Level::Error, &oversized_text(upload_limit));
 			ui.add_space(6.0);
 		}
@@ -5948,7 +5950,7 @@ impl MessagingUi {
 									}
 									attachments::PendingAction::None => {}
 								}
-								if *bytes > upload_limit
+								if *bytes > upload_limit.bytes
 									&& ui
 										.add_enabled_ui(!self.upload_busy && can_host, |ui| {
 											design::button(

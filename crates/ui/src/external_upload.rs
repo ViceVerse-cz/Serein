@@ -285,7 +285,7 @@ impl ExternalUpload {
 	}
 }
 /// The file being shared: kind glyph, name, size, and whether Discord itself would refuse it.
-fn file_card(ui: &mut egui::Ui, filename: &str, bytes: u64, limit: u64) {
+fn file_card(ui: &mut egui::Ui, filename: &str, bytes: u64, limit: client_core::UploadLimit) {
 	let colors = design::palette(ui);
 	let kind = attachments::file_kind(filename, None);
 	design::card(ui, |ui| {
@@ -300,12 +300,15 @@ fn file_card(ui: &mut egui::Ui, filename: &str, bytes: u64, limit: u64) {
 						.truncate(),
 				);
 				let size = attachments::format_size(bytes);
-				let (text, color) = if bytes > limit {
+				let (text, color) = if bytes > limit.bytes {
+					let key = if limit.from_server {
+						"public-upload-over-limit-server"
+					} else {
+						"public-upload-over-limit"
+					};
+					let limit = attachments::format_size(limit.bytes);
 					(
-						crate::i18n::translate_args(
-							"public-upload-over-limit",
-							&[("size", &size), ("limit", &attachments::format_size(limit))],
-						),
+						crate::i18n::translate_args(key, &[("size", &size), ("limit", &limit)]),
 						colors.warning,
 					)
 				} else {
@@ -408,6 +411,36 @@ mod tests {
 		}
 		output.drop_without_applying_deltas();
 		labels
+	}
+	#[test]
+	fn oversized_text_names_the_limit_that_applies() {
+		let ctx = Context::default();
+		let mut state = test_support::demo_state();
+		let channel = state.selected.unwrap();
+		let guild = state.channel(channel).unwrap().guild.unwrap();
+		state.premium_type = 0;
+		for (tier, card, notice) in [
+			(None, "over your 20", "on your plan"),
+			(
+				Some(3),
+				"over this server’s 100",
+				"This server’s boost level",
+			),
+		] {
+			let entry = state.guilds.iter_mut().find(|g| g.id == guild).unwrap();
+			entry.premium_tier = tier;
+			let mut view = ExternalUpload::default();
+			let bytes = 150 * 1024 * 1024;
+			view.open(state.generation, channel, 0, None, "a.zip".into(), bytes);
+			let _ = frame(&ctx, &mut view, &mut state, vec![]);
+			let labels = frame(&ctx, &mut view, &mut state, vec![]);
+			assert!(
+				labels.iter().any(|(label, _)| {
+					label.replace(['\u{2068}', '\u{2069}'], "").contains(card)
+				})
+			);
+			assert!(crate::oversized_text(state.upload_limit_in(channel)).contains(notice));
+		}
 	}
 	#[test]
 	fn failed_upload_dismisses_like_any_dialog_but_a_link_does_not() {

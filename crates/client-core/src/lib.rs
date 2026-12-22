@@ -844,6 +844,14 @@ pub struct NavigationIndex {
 	guild_stamp: std::cell::Cell<Option<(usize, usize)>>,
 }
 
+/// The largest file Discord accepts in a channel, and what sets it.
+#[derive(Clone, Copy)]
+pub struct UploadLimit {
+	pub bytes: u64,
+	/// The server's Boost level raises the limit above the account's own.
+	pub from_server: bool,
+}
+
 /// Where a text channel was left during this session.
 /// `message` is absent when the reader was on the live edge.
 #[derive(Clone, Copy)]
@@ -1401,7 +1409,7 @@ impl State {
 	/// Boost-level band (documented: tier 2 = 50 MB, tier 3 = 100 MB for all members).
 	/// Trusts the sent `premium_tier`; never recomputed from the boost count, which
 	/// includes boosts allocated to additional perks.
-	pub fn upload_limit_in(&self, channel: Id) -> u64 {
+	pub fn upload_limit_in(&self, channel: Id) -> UploadLimit {
 		const MIB: u64 = 1024 * 1024;
 		let server = self
 			.channel(channel)
@@ -1413,7 +1421,11 @@ impl State {
 				2 => 50 * MIB,
 				_ => 0,
 			});
-		self.upload_limit().max(server)
+		let account = self.upload_limit();
+		UploadLimit {
+			bytes: account.max(server),
+			from_server: server > account,
+		}
 	}
 	pub fn draft_bytes(&self) -> usize {
 		self.drafts.values().map(String::capacity).sum::<usize>()
@@ -5462,12 +5474,20 @@ mod tests {
 			..State::default()
 		};
 		// Free account: server band lifts the cap in guild channels, DM stays at 20 MiB.
-		assert_eq!(state.upload_limit_in(Id(20)), 50 * MIB);
-		assert_eq!(state.upload_limit_in(Id(21)), 100 * MIB);
-		assert_eq!(state.upload_limit_in(Id(22)), 20 * MIB);
+		let limit = |state: &State, channel| {
+			let limit = state.upload_limit_in(Id(channel));
+			(limit.bytes, limit.from_server)
+		};
+		assert_eq!(limit(&state, 20), (50 * MIB, true));
+		assert_eq!(limit(&state, 21), (100 * MIB, true));
+		assert_eq!(limit(&state, 22), (20 * MIB, false));
+		// Nitro Basic: a server band that only equals the account band is not the reason.
+		state.premium_type = 3;
+		assert_eq!(limit(&state, 20), (50 * MIB, false));
+		assert_eq!(limit(&state, 21), (100 * MIB, true));
 		// Full Nitro: account band (1 GiB) is never lowered by a server tier.
 		state.premium_type = 2;
-		assert_eq!(state.upload_limit_in(Id(20)), 1024 * MIB);
+		assert_eq!(limit(&state, 20), (1024 * MIB, false));
 		// A GuildChanged patch updates tier/count/bar and validates them.
 		apply(
 			&mut state,
