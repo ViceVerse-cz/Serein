@@ -118,6 +118,8 @@ pub struct TimelineView {
 	at_current_latest: bool,
 	/// The last rendered frame placed the viewport within the three-point bottom tolerance.
 	at_bottom: bool,
+	/// The last rendered frame passed the settled-arrival gate for the newest message.
+	settled_arrival: bool,
 	/// The unread banner was raised during this visit; it stays until the reader leaves.
 	unread_session: bool,
 	/// Newest live-edge message the reader had on screen at the bottom during this visit.
@@ -2999,6 +3001,7 @@ impl TimelineView {
 		self.following = true;
 		self.at_current_latest = true;
 		self.at_bottom = true;
+		self.settled_arrival = true;
 		self.hold_read_ack = held;
 	}
 	pub(super) fn viewing_latest(&self, channel: Id) -> bool {
@@ -3017,9 +3020,9 @@ impl TimelineView {
 			&& self.at_bottom
 	}
 	/// Each message arriving in `channel` is read on the frame it lands, if the window has
-	/// focus. A held read keeps its unread section until the reader acts on it.
+	/// focus. A held read or an unsettled arrival keeps its unread section and its rail entry.
 	pub(super) fn reads_arrivals(&self, channel: Id) -> bool {
-		self.viewing_latest(channel) && !self.hold_read_ack
+		self.viewing_latest(channel) && self.settled_arrival && !self.hold_read_ack
 	}
 	/// An explicit "Mark unread" starts a new section at the chosen message.
 	pub(super) fn reset_unread_divider(&mut self) {
@@ -6754,6 +6757,7 @@ impl TimelineView {
 			&& at_bottom
 			&& newest_visible
 			&& !reflowing;
+		self.settled_arrival = arrived;
 		if self.left_live_edge {
 			self.dismiss_on_arrival = false;
 		} else if arrived && self.dismiss_on_arrival {
@@ -13193,10 +13197,18 @@ mod tests {
 					view.mark_read.is_none() && view.seen_latest != Some(Id(202)),
 					"read the arrival on a frame that still had to move to it"
 				);
+				assert!(
+					!view.reads_arrivals(Id(20)),
+					"the rail must not hide the conversation before the arrival settles"
+				);
 			}
 		}
 		assert!(reflowed, "the arrival should reflow");
 		assert!(view.following);
+		assert!(
+			view.reads_arrivals(Id(20)),
+			"the settled live edge is ready to read arrivals"
+		);
 		assert_eq!(view.mark_read.take(), Some(Id(202)));
 		// A pending row that measures differently from its stored height discards its pass,
 		// so that pass may not start the automatic read either.
