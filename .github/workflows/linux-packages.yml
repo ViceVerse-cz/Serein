@@ -79,13 +79,24 @@ jobs:
             PYTHONDONTWRITEBYTECODE=1 python3 packaging/linux/test_package.py --format "$FORMAT"
             cargo xtask package --format "$FORMAT"
             if [ "$FORMAT" = arch ]; then
+              # Offline: the pinned release may be pruned (404). Validate against the local build.
+              set -- "$GITHUB_WORKSPACE"/dist/serein-*.pkg.tar.zst
+              test "$#" -eq 1
+              test -f "$1"
               cd packaging/aur
               aur_metadata=$(mktemp)
               makepkg --printsrcinfo > "$aur_metadata"
               diff -u .SRCINFO "$aur_metadata"
               rm "$aur_metadata"
+              # The pinned PKGBUILD describes the previous release, so its checksum
+              # rejects the new archive. Validate with a temporary recipe derived
+              # from it (prepare-local-recipe.py); the committed pin is untouched.
+              validation=$(mktemp -d)
+              cp PKGBUILD check-dependencies.sh "$validation"/
+              python3 prepare-local-recipe.py "$validation" "$1"
+              cd "$validation"
               makepkg --verifysource
-              bash check-dependencies.sh
+              bash check-dependencies.sh "$1"
               makepkg --nodeps --noconfirm
             fi
           BUILD
