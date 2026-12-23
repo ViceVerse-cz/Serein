@@ -93,7 +93,9 @@ impl Components {
 			&& !state.interactions.busy()
 			&& state.gateway_connected
 			&& state.freshness == model::Freshness::Fresh
-			&& state.can_view(message.channel);
+			&& state.can_view(message.channel)
+			// A thread's starter is shown outside its own channel and cannot be acted on.
+			&& state.selected == Some(message.channel);
 		ui.push_id(identity, |ui| {
 			// Component trees keep Discord's message content width instead of the viewport.
 			ui.set_max_width(ui.available_width().min(COMPONENTS_MAX_WIDTH));
