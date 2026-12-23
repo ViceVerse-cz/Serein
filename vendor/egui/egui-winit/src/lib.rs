@@ -362,12 +362,12 @@ impl State {
         #[cfg(target_os = "linux")]
         if let Some(scroll) = &mut self.wayland_scroll {
             let style = self.egui_ctx.global_style().spacing.scroll.kinetic;
-            if let Some((delta, phase)) = scroll.step(time, style) {
+            if let Some((delta, phase, source)) = scroll.step(time, style) {
                 wayland_scroll::push_direct_scroll(
                     &mut self.egui_input.events,
                     phase,
                     delta,
-                    egui::MouseWheelSource::Momentum,
+                    source,
                 );
                 if phase == egui::TouchPhase::Move {
                     self.egui_ctx.request_repaint_of(self.viewport_id);

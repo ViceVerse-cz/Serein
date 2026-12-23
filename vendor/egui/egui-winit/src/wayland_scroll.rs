@@ -16,7 +16,13 @@ const FINGER_SCROLL_GAIN: f32 = 4.0;
 pub(crate) struct WaylandScroll {
     tracking: bool,
     samples: VecDeque<(f64, Vec2)>,
-    coast: Option<(f64, Vec2)>,
+    coast: Option<Coast>,
+}
+
+struct Coast {
+    last_step: f64,
+    velocity: Vec2,
+    release_delta: Vec2,
 }
 
 impl WaylandScroll {
@@ -49,6 +55,7 @@ impl WaylandScroll {
         }
 
         if phase == TouchPhase::End {
+            let mut velocity = Vec2::ZERO;
             if let (Some((first, _)), Some((last, _))) = (self.samples.front(), self.samples.back())
                 && last > first
                 && now - last <= SAMPLE_WINDOW / 2.0
@@ -59,10 +66,18 @@ impl WaylandScroll {
                     .iter()
                     .skip(1)
                     .fold(Vec2::ZERO, |distance, (_, delta)| distance + *delta);
-                let velocity = distance / (last - first).max(0.008) as f32;
-                if velocity.is_finite() && velocity != Vec2::ZERO {
-                    self.coast = Some((now, velocity));
+                let estimate = distance / (last - first).max(0.008) as f32;
+                if estimate.is_finite() {
+                    velocity = estimate;
                 }
+            }
+            if self.tracking && (velocity != Vec2::ZERO || delta != Vec2::ZERO) && delta.is_finite()
+            {
+                self.coast = Some(Coast {
+                    last_step: now,
+                    velocity,
+                    release_delta: delta,
+                });
             }
             self.tracking = false;
             self.samples.clear();
@@ -78,19 +93,27 @@ impl WaylandScroll {
         &mut self,
         now: f64,
         style: KineticScrollStyle,
-    ) -> Option<(Vec2, TouchPhase)> {
-        let (previous, mut velocity) = self.coast.take()?;
-        let dt = (now - previous) as f32;
+    ) -> Option<(Vec2, TouchPhase, MouseWheelSource)> {
+        let mut coast = self.coast.take()?;
+        if coast.release_delta != Vec2::ZERO {
+            // Wayland can combine movement and stop; egui would drop movement sent as End.
+            let delta = std::mem::take(&mut coast.release_delta);
+            self.coast = Some(coast);
+            return Some((delta, TouchPhase::Move, MouseWheelSource::Unknown));
+        }
+
+        let dt = (now - coast.last_step) as f32;
         let delta = egui::vec2(
-            style.coast_step(&mut velocity.x, dt),
-            style.coast_step(&mut velocity.y, dt),
+            style.coast_step(&mut coast.velocity.x, dt),
+            style.coast_step(&mut coast.velocity.y, dt),
         );
-        if velocity == Vec2::ZERO && delta == Vec2::ZERO {
-            return Some((Vec2::ZERO, TouchPhase::End));
+        if coast.velocity == Vec2::ZERO && delta == Vec2::ZERO {
+            return Some((Vec2::ZERO, TouchPhase::End, MouseWheelSource::Momentum));
         }
         // If velocity reached zero this frame, emit its last movement before End.
-        self.coast = Some((now, velocity));
-        Some((delta, TouchPhase::Move))
+        coast.last_step = now;
+        self.coast = Some(coast);
+        Some((delta, TouchPhase::Move, MouseWheelSource::Momentum))
     }
 
     pub(crate) fn interrupt(&mut self, keep_gesture: bool) -> bool {
@@ -205,7 +228,11 @@ mod tests {
     #[test]
     fn touchscreen_press_stops_an_active_coast() {
         let mut scroll = WaylandScroll {
-            coast: Some((0.0, egui::vec2(0.0, -100.0))),
+            coast: Some(Coast {
+                last_step: 0.0,
+                velocity: egui::vec2(0.0, -100.0),
+                release_delta: Vec2::ZERO,
+            }),
             ..Default::default()
         };
         let event = WindowEvent::Touch(Touch {
@@ -224,7 +251,11 @@ mod tests {
     fn final_coast_distance_is_delivered_before_end() {
         let velocity = egui::vec2(0.0, -2_000.0);
         let mut scroll = WaylandScroll {
-            coast: Some((0.0, velocity)),
+            coast: Some(Coast {
+                last_step: 0.0,
+                velocity,
+                release_delta: Vec2::ZERO,
+            }),
             ..Default::default()
         };
         let style = KineticScrollStyle {
@@ -234,13 +265,40 @@ mod tests {
         let remaining_distance = velocity * style.decay_time;
         assert_eq!(
             scroll.step(0.20, style),
-            Some((remaining_distance, TouchPhase::Move))
+            Some((
+                remaining_distance,
+                TouchPhase::Move,
+                MouseWheelSource::Momentum
+            ))
         );
         assert_eq!(
             scroll.step(0.21, style),
-            Some((Vec2::ZERO, TouchPhase::End))
+            Some((Vec2::ZERO, TouchPhase::End, MouseWheelSource::Momentum))
         );
         assert!(scroll.step(0.22, style).is_none());
+    }
+
+    #[test]
+    fn movement_bundled_with_release_is_sent_before_momentum_or_end() {
+        let delta = egui::vec2(0.0, -5.0);
+        let style = KineticScrollStyle::default();
+        for (start_delta, next_phase) in [(delta, TouchPhase::Move), (Vec2::ZERO, TouchPhase::End)]
+        {
+            let mut scroll = WaylandScroll::default();
+            assert!(scroll.update(TouchPhase::Start, 0.0, start_delta).is_some());
+            assert!(scroll.update(TouchPhase::End, 0.01, delta).is_none());
+            assert_eq!(
+                scroll.step(0.02, style),
+                Some((
+                    delta * FINGER_SCROLL_GAIN,
+                    TouchPhase::Move,
+                    MouseWheelSource::Unknown
+                ))
+            );
+            let (_, phase, source) = scroll.step(0.03, style).unwrap();
+            assert_eq!(phase, next_phase);
+            assert_eq!(source, MouseWheelSource::Momentum);
+        }
     }
 
     #[test]
