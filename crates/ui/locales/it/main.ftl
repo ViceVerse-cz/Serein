@@ -4,7 +4,6 @@ language-system = Sistema
 language-group = Lingua
 language-label = Lingua di visualizzazione
 language-description = Scegli la lingua di Serein. Il contenuto di Discord non viene mai tradotto.
-section-user = Impostazioni utente
 section-app = Impostazioni dell'app
 section-customization = Personalizzazione
 page-account = Il mio conto
@@ -38,7 +37,6 @@ description-updates = Mantieni aggiornato Serein su questo dispositivo.
 description-extensions = Gestisci i plugin della community.
 description-themes = Scegli un tema comunitario.
 theme-maker = Creatore di temi
-theme-maker-description = Rendilo tuo. Visualizza in anteprima le modifiche nelle tue conversazioni.
 search = Ricerca
 no-settings-found = Nessuna impostazione trovata
 search-suggestion = Prova tema, notifiche, voce o cache.
@@ -104,7 +102,6 @@ hide-chat = Nascondi chat
 show-chat = Mostra chat
 guild-folders-mentions-above = Vai alle menzioni non lette in alto
 guild-folders-mentions-below = Vai alle menzioni non lette in basso
-settings-text-sizes = Dimensione del testo
 settings-text-size-chat = Messaggi della chat
 settings-text-size-channels = Elenco canali
 settings-text-size-members = Elenco membri
@@ -1167,8 +1164,6 @@ fonts-show-loading = Caricamento dei font installati…
 fonts-show-no-match = Nessun font installato corrisponde alla ricerca.
 fonts-show-none-installed = Nessun font installato trovato su questo sistema.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = La veloce volpe marrone salta sopra il cane pigro. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = TTF o OTF, fino a 32 MiB. Salvato su questo dispositivo. Il codice mantiene il carattere a spaziatura fissa.
 # Context: show
 fonts-show-typography = Tipografia
@@ -1689,8 +1684,6 @@ keybinds-row-reset = Reset
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Abilita le combinazioni di tasti globali
 # Context: show_voice
-keybinds-show-voice-global-availability = Disponibilità globale
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Utilizza le scorciatoie vocali mentre è attiva un'altra app. Quando sono disattivate, le scorciatoie funzionano solo mentre Serein è concentrato.
 
 ## crates/ui/src/lib.rs
@@ -1922,14 +1915,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Riprova
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Il tuo account utilizza un'impostazione DM personalizzata nel gioco. Seleziona un'opzione per sostituirlo.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Il tuo account utilizza un'impostazione personalizzata del filtro antispam. Seleziona un'opzione per sostituirlo.
-# Context: label
-messaging-permissions-tab-connected-games = Giochi connessi
-# Context: label
-messaging-permissions-tab-direct-messages = Messaggi diretti
-# Context: label
-messaging-permissions-tab-friend-requests = Richieste di amicizia
-# Context: label
-messaging-permissions-tab-spam = Filtri anti-spam
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1947,21 +1932,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Abilit
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Per le notifiche per canale o per server, fare clic con il pulsante destro del mouse sul canale o sul server e selezionare Impostazioni di notifica.
 # Context: notification_settings
-notification-settings-notification-settings-open = Aprire
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Anteprima del suono
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Spingi per parlare: attiva
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Spingi per parlare: disattiva
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Suonerie, dispositivi di chiamata ed elaborazione microfonica.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Mostra un badge rosso sull'icona dell'app quando sono presenti messaggi non letti.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Volume del suono
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Voce e video
 # Context: label
 notification-settings-tab-badges = Distintivi
 # Context: label
@@ -3711,8 +3690,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Mostra i cana
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Mostra canali nascosti
 # Context: chat_settings
-settings-chat-settings-emoji = Emoji
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Suggerisci emoji che richiedono Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Proponi emoji animate e di altri server nei suggerimenti : e nel selettore senza Nitro. Se disattivato, vengono nascoste dai suggerimenti e bloccate nel selettore.
@@ -4937,7 +4914,6 @@ settings-text-replace-move-up = Sposta regola su
 settings-text-replace-move-down = Sposta regola giù
 settings-text-replace-delete = Elimina regola
 settings-text-replace-add = Aggiungi sostituzione
-settings-message-authors = Autori dei messaggi
 settings-motion = Movimento
 settings-reduce-motion = Riduci movimento
 settings-reduce-motion-description = Menu, finestre di dialogo e pannelli compaiono subito, senza ingrandirsi, scorrere o sfumare.
@@ -5237,6 +5213,23 @@ badges-hide-levels = Nascondi livelli
 badges-manage = Gestisci i badge
 page-language-time = Lingua e ora
 description-language-time = Lingua dell'interfaccia e formato dell'ora.
+page-quick = Impostazioni rapide
+description-quick = Le impostazioni modificate più spesso, in un unico posto.
+page-accessibility = Accessibilità
+description-accessibility = Dimensione del testo, densità, zoom e movimento.
+section-experience = Esperienza
+settings-related = Impostazioni correlate
+settings-preview-first = Ecco come appariranno i tuoi messaggi.
+settings-preview-second = Una seconda riga mostra la spaziatura.
+settings-preview-third = Ed ecco un link:
+settings-accessibility-density = Densità visiva
+settings-accessibility-reset = Reimposta accessibilità
+settings-more-sounds = Mostra altri {$count} suoni
+settings-more-sounds-description = Microfono, audio, chiamate, videocamera e condivisione schermo
+settings-cosmetics-choose = Scegli cosa mostrare
+settings-cosmetics-choose-description = Decorazioni, targhette, effetti, stili dei nomi e tag dei server
+settings-voice-advanced = Impostazioni voce avanzate
+settings-voice-advanced-description = Qualità del microfono e passaggio tra chiamate
 time-format-group = Formato ora
 time-format-auto = Automatico
 time-format-12-hour = 12 ore

@@ -4,7 +4,6 @@ language-system = 시스템 설정
 language-group = 언어
 language-label = 표시 언어
 language-description = Serein의 언어를 선택하세요. Discord 콘텐츠는 번역하지 않습니다.
-section-user = 사용자 설정
 section-app = 앱 설정
 section-customization = 사용자 지정
 page-account = 내 계정
@@ -38,7 +37,6 @@ description-updates = 이 기기의 Serein을 최신 상태로 유지하세요.
 description-extensions = 커뮤니티 플러그인을 관리합니다.
 description-themes = 커뮤니티 테마를 선택하세요.
 theme-maker = 테마 만들기
-theme-maker-description = 나만의 스타일로 꾸미세요. 대화에서 변경 사항을 미리 볼 수 있습니다.
 search = 검색
 no-settings-found = 설정을 찾을 수 없습니다
 search-suggestion = 테마, 알림, 음성, 캐시 등을 검색해 보세요.
@@ -104,7 +102,6 @@ hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
 guild-folders-mentions-above = 위쪽의 읽지 않은 멘션으로 이동
 guild-folders-mentions-below = 아래쪽의 읽지 않은 멘션으로 이동
-settings-text-sizes = 글자 크기
 settings-text-size-chat = 채팅 메시지
 settings-text-size-channels = 채널 목록
 settings-text-size-members = 멤버 목록
@@ -1138,8 +1135,6 @@ fonts-show-loading = 설치된 글꼴 불러오는 중…
 fonts-show-no-match = 검색과 일치하는 설치된 글꼴이 없습니다.
 fonts-show-none-installed = 이 시스템에서 설치된 글꼴을 찾을 수 없습니다.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 다람쥐 헌 쳇바퀴에 타고파. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = 이 기기에 설치된 글꼴(최대 32 MiB)입니다. Serein용 사본을 저장합니다. 코드에는 고정폭 글꼴을 유지합니다.
 # Context: show
 fonts-show-typography = 글꼴
@@ -1660,8 +1655,6 @@ keybinds-row-reset = 초기화
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = 전역 단축키 활성화
 # Context: show_voice
-keybinds-show-voice-global-availability = 전역 사용 가능 여부
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 다른 앱을 사용하는 중에도 음성 단축키를 사용합니다. 끄면 Serein이 활성화된 동안에만 단축키가 작동합니다.
 
 ## crates/ui/src/lib.rs
@@ -1895,14 +1888,6 @@ messaging-permissions-messaging-permissions-settings-try-again = 다시 시도
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = 이 계정에는 사용자 지정 게임 내 DM 설정이 있습니다. 대체할 옵션을 선택하세요.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = 이 계정에는 사용자 지정 스팸 필터 설정이 있습니다. 대체할 옵션을 선택하세요.
-# Context: label
-messaging-permissions-tab-connected-games = 연결된 게임
-# Context: label
-messaging-permissions-tab-direct-messages = 다이렉트 메시지
-# Context: label
-messaging-permissions-tab-friend-requests = 친구 요청
-# Context: label
-messaging-permissions-tab-spam = 스팸 필터
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1920,21 +1905,15 @@ notification-settings-notification-settings-enable-unread-message-badge = 읽지
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = 채널이나 서버별 알림은 채널 또는 서버를 오른쪽 클릭한 후 알림 설정을 선택하세요.
 # Context: notification_settings
-notification-settings-notification-settings-open = 열기
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = 알림음 미리 듣기
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = 눌러서 말하기 시작
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = 눌러서 말하기 종료
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 벨소리, 통화 장치, 마이크 처리를 설정합니다.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = 읽지 않은 메시지가 있으면 앱 아이콘에 빨간 배지를 표시합니다.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = 알림음 음량
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = 음성 및 비디오
 # Context: label
 notification-settings-tab-badges = 배지
 # Context: label
@@ -3667,8 +3646,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = 현재 접근
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = 숨겨진 채널 표시
 # Context: chat_settings
-settings-chat-settings-emoji = 이모지
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Nitro가 필요한 이모지 추천
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Nitro가 없어도 : 추천과 선택기에 움직이는 이모지 및 다른 서버의 이모지를 표시합니다. 끄면 추천에서 숨기고 선택기에 잠긴 상태로 표시합니다.
@@ -4871,7 +4848,6 @@ settings-text-replace-move-up = 규칙 위로 이동
 settings-text-replace-move-down = 규칙 아래로 이동
 settings-text-replace-delete = 규칙 삭제
 settings-text-replace-add = 바꾸기 추가
-settings-message-authors = 메시지 작성자
 settings-motion = 동작
 settings-reduce-motion = 동작 줄이기
 settings-reduce-motion-description = 메뉴, 대화 상자, 패널이 커지거나 미끄러지거나 서서히 나타나지 않고 바로 표시됩니다.
@@ -5160,6 +5136,23 @@ badges-hide-levels = 레벨 숨기기
 badges-manage = 배지 관리
 page-language-time = 언어 및 시간
 description-language-time = 표시 언어와 시간 표시 방식입니다.
+page-quick = 빠른 설정
+description-quick = 가장 자주 바꾸는 설정을 한곳에 모았습니다.
+page-accessibility = 접근성
+description-accessibility = 글자 크기, 밀도, 확대/축소 및 움직임.
+section-experience = 사용 환경
+settings-related = 관련 설정
+settings-preview-first = 메시지가 이렇게 표시됩니다.
+settings-preview-second = 두 번째 줄로 간격을 확인하세요.
+settings-preview-third = 링크는 이렇게 보입니다:
+settings-accessibility-density = 화면 밀도
+settings-accessibility-reset = 접근성 초기화
+settings-more-sounds = 소리 {$count}개 더 보기
+settings-more-sounds-description = 음소거, 헤드셋 음소거, 통화, 카메라 및 화면 공유
+settings-cosmetics-choose = 표시할 항목 선택
+settings-cosmetics-choose-description = 장식, 이름표, 효과, 이름 스타일 및 서버 태그
+settings-voice-advanced = 고급 음성 설정
+settings-voice-advanced-description = 마이크 품질 및 통화 전환
 time-format-group = 시간 형식
 time-format-auto = 자동
 time-format-12-hour = 12시간제

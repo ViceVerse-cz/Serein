@@ -134,7 +134,7 @@ impl Settings {
 		if !std::mem::replace(&mut self.listed, true) {
 			self.request = Some(Action::List);
 		}
-		design::group(ui, &crate::i18n::translate("fonts-show-typography"), |ui| {
+		ui.scope(|ui| {
 			ui.add_enabled_ui(!self.busy, |ui| {
 				design::row(ui, "fonts-show-interface-font", None, |ui| {
 					if self.name.is_some()
@@ -150,9 +150,6 @@ impl Settings {
 				ui,
 				&crate::i18n::translate("fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this"),
 			);
-			ui.label(crate::i18n::translate(
-				"fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789",
-			));
 			if !self.status.is_empty() {
 				design::hint(ui, self.status);
 			}

@@ -4,7 +4,6 @@ language-system = Система
 language-group = Язык
 language-label = Отображаемый язык
 language-description = Выберите язык Serein. Содержимое Discord никогда не переводится.
-section-user = Пользовательские настройки
 section-app = Приложение
 section-customization = Кастомизация
 page-account = Аккаунт
@@ -38,7 +37,6 @@ description-updates = Обновление Serein на этом устройст
 description-extensions = Управление плагинами сообщества.
 description-themes = Выберите тему сообщества.
 theme-maker = Конструктор тем
-theme-maker-description = Сделайте по-своему. Изменения сразу видны в ваших разговорах.
 search = Поиск
 no-settings-found = Настройки не найдены
 search-suggestion = Попробуйте: тема, уведомления, голос или кэш.
@@ -104,7 +102,6 @@ hide-chat = Скрыть чат
 show-chat = Показать чат
 guild-folders-mentions-above = Перейти к непрочитанным упоминаниям выше
 guild-folders-mentions-below = Перейти к непрочитанным упоминаниям ниже
-settings-text-sizes = Размер текста
 settings-text-size-chat = Сообщения чата
 settings-text-size-channels = Список каналов
 settings-text-size-members = Список участников
@@ -1192,8 +1189,6 @@ fonts-show-loading = Загрузка установленных шрифтов�
 fonts-show-no-match = Ни один установленный шрифт не соответствует поиску.
 fonts-show-none-installed = В системе не найдено установленных шрифтов.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Съешь же ещё этих мягких французских булок, да выпей чаю. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Шрифты, установленные на этом устройстве, до 32 МиБ. Serein сохраняет копию. Код по-прежнему отображается моноширинным шрифтом.
 # Context: show
 fonts-show-typography = Типографика
@@ -1714,8 +1709,6 @@ keybinds-row-reset = Сбросить
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Включить глобальные сочетания клавиш
 # Context: show_voice
-keybinds-show-voice-global-availability = Глобальная доступность
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Голосовые сочетания клавиш работают, даже когда активно другое приложение. Если выключено, сочетания работают только в активном окне Serein.
 
 ## crates/ui/src/lib.rs
@@ -1947,14 +1940,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Попробо�
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = В вашем аккаунте задана нестандартная настройка ЛС в играх. Выберите вариант, чтобы заменить её.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = В вашем аккаунте задана нестандартная настройка спам-фильтра. Выберите вариант, чтобы заменить её.
-# Context: label
-messaging-permissions-tab-connected-games = Подключённые игры
-# Context: label
-messaging-permissions-tab-direct-messages = Личные сообщения
-# Context: label
-messaging-permissions-tab-friend-requests = Запросы в друзья
-# Context: label
-messaging-permissions-tab-spam = Спам-фильтры
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1972,21 +1957,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Вкл
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Чтобы настроить уведомления для отдельного канала или сервера, щёлкните его правой кнопкой мыши и выберите «Настройки уведомлений».
 # Context: notification_settings
-notification-settings-notification-settings-open = Открыть
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Прослушать звук
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Режим рации: включение
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Режим рации: выключение
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Мелодии звонка, устройства для звонков и обработка микрофона.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Показывает красный значок на иконке приложения, когда есть непрочитанные сообщения.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Громкость звука
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Голос и видео
 # Context: label
 notification-settings-tab-badges = Значки
 # Context: label
@@ -3739,8 +3718,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Показы�
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Показывать скрытые каналы
 # Context: chat_settings
-settings-chat-settings-emoji = Эмодзи
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Предлагать эмодзи, требующие Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Показывать анимированные эмодзи и эмодзи других серверов в подсказках после «:» и в окне выбора без Nitro. Если выключено, они скрыты из подсказок и заблокированы в окне выбора.
@@ -4964,7 +4941,6 @@ settings-text-replace-move-up = Правило выше
 settings-text-replace-move-down = Правило ниже
 settings-text-replace-delete = Удалить правило
 settings-text-replace-add = Добавить замену
-settings-message-authors = Авторы сообщений
 settings-motion = Анимация
 settings-reduce-motion = Уменьшить движение
 settings-reduce-motion-description = Меню, диалоги и панели появляются сразу, без увеличения, скольжения и плавного проявления.
@@ -5263,6 +5239,23 @@ badges-hide-levels = Скрыть уровни
 badges-manage = Управление значками
 page-language-time = Язык и время
 description-language-time = Язык интерфейса и формат времени.
+page-quick = Быстрые настройки
+description-quick = Самые часто изменяемые настройки в одном месте.
+page-accessibility = Специальные возможности
+description-accessibility = Размер текста, плотность, масштаб и движение.
+section-experience = Оформление и общение
+settings-related = Связанные настройки
+settings-preview-first = Так будут выглядеть ваши сообщения.
+settings-preview-second = Вторая строка показывает интервал.
+settings-preview-third = А вот ссылка:
+settings-accessibility-density = Плотность интерфейса
+settings-accessibility-reset = Сбросить специальные возможности
+settings-more-sounds = Показать ещё звуки ({$count})
+settings-more-sounds-description = Микрофон, звук, звонки, камера и демонстрация экрана
+settings-cosmetics-choose = Выбрать, что показывать
+settings-cosmetics-choose-description = Украшения, таблички, эффекты, стили имён и теги серверов
+settings-voice-advanced = Расширенные настройки голоса
+settings-voice-advanced-description = Качество микрофона и переключение звонков
 time-format-group = Формат времени
 time-format-auto = Автоматически
 time-format-12-hour = 12-часовой

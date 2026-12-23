@@ -189,6 +189,7 @@ mod server_stickers;
 mod server_tools;
 pub use server_tools::{ServerFile, ServerFileData};
 mod settings;
+mod settings_page;
 mod setup;
 mod shortcuts;
 mod skeleton;

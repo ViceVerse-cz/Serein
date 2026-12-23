@@ -4,7 +4,6 @@ language-system = システム設定に従う
 language-group = 言語
 language-label = 表示言語
 language-description = Sereinの言語を選択してください。 Discord のコンテンツは翻訳されません。
-section-user = ユーザー設定
 section-app = アプリの設定
 section-customization = カスタマイズ
 page-account = マイアカウント
@@ -38,7 +37,6 @@ description-updates = このデバイスのSereinを最新の状態に保ちま�
 description-extensions = コミュニティプラグインを管理します。
 description-themes = コミュニティのテーマを選択します。
 theme-maker = テーマメーカー
-theme-maker-description = それをあなたのものにしてください。会話の変更をプレビューします。
 search = 検索
 no-settings-found = 設定が見つかりません
 search-suggestion = テーマ、通知、音声、キャッシュを試してください。
@@ -100,7 +98,6 @@ hide-chat = チャットを非表示にする
 show-chat = チャットを表示する
 guild-folders-mentions-above = 上の未読メンションに移動
 guild-folders-mentions-below = 下の未読メンションに移動
-settings-text-sizes = 文字サイズ
 settings-text-size-chat = チャットメッセージ
 settings-text-size-channels = チャンネル一覧
 settings-text-size-members = メンバー一覧
@@ -1107,8 +1104,6 @@ fonts-show-interface-font = インターフェースフォント
 # Context: show
 fonts-show-reset = リセット
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 素早い茶色のキツネが怠惰な犬を飛び越えます。 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = TTF または OTF、最大 32 MiB。このデバイスに保存されます。コードは等幅フォントを維持します。
 # Context: show
 fonts-show-typography = タイポグラフィ
@@ -1623,8 +1618,6 @@ keybinds-row-reset = リセット
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = グローバルキーバインドを有効にする
 # Context: show_voice
-keybinds-show-voice-global-availability = グローバルな可用性
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 別のアプリがフォーカスされているときに音声ショートカットを使用します。オフの場合、ショートカットは Serein がフォーカスされている間のみ機能します。
 
 ## crates/ui/src/lib.rs
@@ -1856,14 +1849,6 @@ messaging-permissions-messaging-permissions-settings-try-again = もう一度や
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = あなたのアカウントはカスタムのゲーム内 DM 設定を使用しています。置き換えるオプションを選択します。
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = お使いのアカウントはカスタムのスパム フィルター設定を使用しています。置き換えるオプションを選択します。
-# Context: label
-messaging-permissions-tab-connected-games = コネクテッド ゲーム
-# Context: label
-messaging-permissions-tab-direct-messages = ダイレクトメッセージ
-# Context: label
-messaging-permissions-tab-friend-requests = フレンドリクエスト
-# Context: label
-messaging-permissions-tab-spam = スパムフィルター
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1881,21 +1866,15 @@ notification-settings-notification-settings-enable-unread-message-badge = 未読
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = チャネルごとまたはサーバーごとの通知の場合は、チャネルまたはサーバーを右クリックし、[通知設定] を選択します。
 # Context: notification_settings
-notification-settings-notification-settings-open = 開ける
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = サウンドのプレビュー
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = プッシュして話す：開始
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = プッシュして話す：終了
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 着信音、通話デバイス、マイクの処理。
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = 未読メッセージがある場合、アプリのアイコンに赤いバッジが表示されます。
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = 音量
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = 音声とビデオ
 # Context: label
 notification-settings-tab-badges = バッジ
 # Context: label
@@ -3604,8 +3583,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = 現在アク�
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = 隠しチャンネルを表示する
 # Context: chat_settings
-settings-chat-settings-emoji = 絵文字
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Nitroが必要な絵文字を候補に表示
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Nitroがなくても、アニメーション絵文字や他のサーバーの絵文字を : の候補とピッカーに表示します。オフにすると候補から隠され、ピッカーではロックされます。
@@ -4976,6 +4953,23 @@ badges-hide-levels = レベルを隠す
 badges-manage = バッジを管理
 page-language-time = 言語と時刻
 description-language-time = 表示言語と時刻の表示形式。
+page-quick = クイック設定
+description-quick = よく変更される設定をまとめました。
+page-accessibility = アクセシビリティ
+description-accessibility = 文字サイズ、表示密度、ズーム、動き。
+section-experience = エクスペリエンス
+settings-related = 関連する設定
+settings-preview-first = メッセージはこのように表示されます。
+settings-preview-second = 2行目で行間を確認できます。
+settings-preview-third = リンクはこちら：
+settings-accessibility-density = 表示密度
+settings-accessibility-reset = アクセシビリティをリセット
+settings-more-sounds = さらに{$count}個のサウンドを表示
+settings-more-sounds-description = ミュート、スピーカーミュート、通話、カメラ、画面共有
+settings-cosmetics-choose = 表示するものを選ぶ
+settings-cosmetics-choose-description = デコレーション、ネームプレート、エフェクト、名前スタイル、サーバータグ
+settings-voice-advanced = 音声の詳細設定
+settings-voice-advanced-description = マイクの品質と通話の切り替え
 time-format-group = 時刻の形式
 time-format-auto = 自動
 time-format-12-hour = 12時間制
@@ -6068,7 +6062,6 @@ settings-text-replace-move-up = ルールを上げる
 settings-text-replace-move-down = ルールを下げる
 settings-text-replace-delete = ルールを削除
 settings-text-replace-add = 置換を追加
-settings-message-authors = メッセージの作成者
 settings-motion = モーション
 settings-reduce-motion = アニメーションを減らす
 settings-reduce-motion-description = メニュー、ダイアログ、パネルを拡大・スライド・フェードなしですぐに表示します。

@@ -4,7 +4,6 @@ language-system = Hệ thống
 language-group = Ngôn ngữ
 language-label = Ngôn ngữ hiển thị
 language-description = Chọn ngôn ngữ của Serein. Nội dung Discord không được dịch.
-section-user = Cài đặt người dùng
 section-app = Cài đặt ứng dụng
 section-customization = Tùy chỉnh
 page-account = Tài khoản của tôi
@@ -38,7 +37,6 @@ description-updates = Luôn cập nhật Serein trên thiết bị này.
 description-extensions = Quản lý plugin cộng đồng.
 description-themes = Chọn một chủ đề cộng đồng.
 theme-maker = Tạo chủ đề giao diện
-theme-maker-description = Hãy biến nó thành của bạn. Xem trước những thay đổi trong cuộc trò chuyện của bạn.
 search = Tìm kiếm
 no-settings-found = Không tìm thấy cài đặt nào
 search-suggestion = Hãy thử chủ đề, thông báo, giọng nói hoặc bộ nhớ đệm.
@@ -104,7 +102,6 @@ hide-chat = Ẩn trò chuyện
 show-chat = Hiển thị cuộc trò chuyện
 guild-folders-mentions-above = Chuyển đến lượt nhắc chưa đọc ở phía trên
 guild-folders-mentions-below = Chuyển đến lượt nhắc chưa đọc ở phía dưới
-settings-text-sizes = Cỡ chữ
 settings-text-size-chat = Tin nhắn trò chuyện
 settings-text-size-channels = Danh sách kênh
 settings-text-size-members = Danh sách thành viên
@@ -1216,8 +1213,6 @@ fonts-show-loading = Đang tải phông chữ đã cài đặt…
 fonts-show-no-match = Không có phông chữ được cài đặt nào phù hợp với tìm kiếm của bạn.
 fonts-show-none-installed = Không tìm thấy phông chữ nào được cài đặt trên hệ thống này.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Con cáo nâu nhanh nhẹn nhảy qua con chó lười. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Phông chữ được cài đặt trên thiết bị này, tối đa 32 MiB. Một bản sao được lưu cho Serein. Mã giữ phông chữ đơn cách của nó.
 # Context: show
 fonts-show-typography = kiểu chữ
@@ -1738,8 +1733,6 @@ keybinds-row-reset = Đặt lại
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Kích hoạt tổ hợp phím chung
 # Context: show_voice
-keybinds-show-voice-global-availability = Tính khả dụng toàn cầu
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Sử dụng phím tắt bằng giọng nói trong khi ứng dụng khác đang được tập trung. Khi tắt, các phím tắt chỉ hoạt động khi Serein đang tập trung.
 
 ## crates/ui/src/lib.rs
@@ -1979,14 +1972,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Thử lại
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Tài khoản của bạn sử dụng cài đặt DM tùy chỉnh trong trò chơi. Chọn một tùy chọn để thay thế nó.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Tài khoản của bạn sử dụng cài đặt bộ lọc thư rác tùy chỉnh. Chọn một tùy chọn để thay thế nó.
-# Context: label
-messaging-permissions-tab-connected-games = Trò chơi được kết nối
-# Context: label
-messaging-permissions-tab-direct-messages = Tin nhắn trực tiếp
-# Context: label
-messaging-permissions-tab-friend-requests = Lời mời kết bạn
-# Context: label
-messaging-permissions-tab-spam = Bộ lọc thư rác
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -2004,21 +1989,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Bật 
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Đối với thông báo theo kênh hoặc từng máy chủ, hãy nhấp chuột phải vào kênh hoặc máy chủ đó và chọn Cài đặt thông báo.
 # Context: notification_settings
-notification-settings-notification-settings-open = Mở
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Xem trước âm thanh
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Nhấn để nói Kích hoạt
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Nhấn để nói chuyện Tắt kích hoạt
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Nhạc chuông, thiết bị gọi và xử lý micrô.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Hiển thị huy hiệu màu đỏ trên biểu tượng ứng dụng khi bạn có tin nhắn chưa đọc.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Âm lượng
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Thoại & Video
 # Context: label
 notification-settings-tab-badges = Huy hiệu
 # Context: label
@@ -3770,8 +3749,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Hiển thị 
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Hiển thị các kênh ẩn
 # Context: chat_settings
-settings-chat-settings-emoji = Biểu tượng cảm xúc
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Gợi ý các biểu tượng cảm xúc cần Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Cung cấp biểu tượng cảm xúc hoạt hình và biểu tượng cảm xúc của các máy chủ khác trong: đề xuất và bộ chọn không có Nitro. Khi tắt, chúng sẽ bị ẩn khỏi các đề xuất và bị khóa trong bộ chọn.
@@ -4990,7 +4967,6 @@ settings-text-replace-move-up = Chuyển quy tắc lên
 settings-text-replace-move-down = Chuyển quy tắc xuống
 settings-text-replace-delete = Xóa quy tắc
 settings-text-replace-add = Thêm thay thế
-settings-message-authors = Tác giả tin nhắn
 settings-motion = Chuyển động
 settings-reduce-motion = Giảm chuyển động
 settings-reduce-motion-description = Menu, hộp thoại và bảng hiện ra ngay, không phóng to, trượt hay mờ dần.
@@ -5286,6 +5262,23 @@ badges-hide-levels = Ẩn cấp độ
 badges-manage = Quản lý huy hiệu của bạn
 page-language-time = Ngôn ngữ & Thời gian
 description-language-time = Ngôn ngữ hiển thị và cách hiển thị thời gian.
+page-quick = Cài đặt nhanh
+description-quick = Những cài đặt hay thay đổi nhất, ở cùng một chỗ.
+page-accessibility = Trợ năng
+description-accessibility = Cỡ chữ, mật độ, thu phóng và chuyển động.
+section-experience = Trải nghiệm
+settings-related = Cài đặt liên quan
+settings-preview-first = Tin nhắn của bạn sẽ trông như thế này.
+settings-preview-second = Dòng thứ hai cho thấy khoảng cách.
+settings-preview-third = Và đây là một liên kết:
+settings-accessibility-density = Mật độ hiển thị
+settings-accessibility-reset = Đặt lại trợ năng
+settings-more-sounds = Hiện thêm {$count} âm thanh
+settings-more-sounds-description = Tắt mic, tắt tiếng, cuộc gọi, camera và chia sẻ màn hình
+settings-cosmetics-choose = Chọn nội dung hiển thị
+settings-cosmetics-choose-description = Trang trí, bảng tên, hiệu ứng, kiểu tên và thẻ máy chủ
+settings-voice-advanced = Cài đặt giọng nói nâng cao
+settings-voice-advanced-description = Chất lượng micrô và chuyển đổi cuộc gọi
 time-format-group = Định dạng thời gian
 time-format-auto = Tự động
 time-format-12-hour = 12 giờ

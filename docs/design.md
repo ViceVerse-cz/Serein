@@ -35,6 +35,11 @@ their renamed presets, so a stored preference survives the rename. `--demo --dem
 `--demo-light` open fixtures in a preset for screenshots; `--demo-accent=rrggbb` previews a custom
 primary colour.
 
+User settings (`settings.rs`, laid out by `settings_page.rs`) open on Quick Settings, the few options
+most people change. Every page is one centred column of titled sections separated by rules, not
+boxed cards; the sidebar lists the open page's sections and follows its scroll. Fold rarely changed
+options with `settings_page::more` and point to neighbouring pages with `settings_page::related`.
+
 While the desktop shows through the main window, its stock buttons, fields and separators use the
 composer's glass and hairline (`design::frost_controls`); menus and dialogs stay opaque.
 

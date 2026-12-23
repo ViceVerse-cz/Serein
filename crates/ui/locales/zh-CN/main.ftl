@@ -4,7 +4,6 @@ language-system = 系统
 language-group = 语言
 language-label = 显示语言
 language-description = 选择 Serein 的语言。Discord 内容不会翻译。
-section-user = 用户设置
 section-app = 应用程式设置
 section-customization = 个人化
 page-account = 我的账号
@@ -38,7 +37,6 @@ description-updates = 让这台设备的 Serein 保持最新。
 description-extensions = 管理社区扩展。
 description-themes = 选择社区主题。
 theme-maker = 主题制作
-theme-maker-description = 做出你的风格。可在对话中预览变更。
 search = 搜索
 no-settings-found = 找不到设置项
 search-suggestion = 试试：主题、通知、语音、缓存。
@@ -104,7 +102,6 @@ hide-chat = 隐藏聊天
 show-chat = 显示聊天
 guild-folders-mentions-above = 跳转到上方的未读提及
 guild-folders-mentions-below = 跳转到下方的未读提及
-settings-text-sizes = 文字大小
 settings-text-size-chat = 聊天消息
 settings-text-size-channels = 频道列表
 settings-text-size-members = 成员列表
@@ -1174,8 +1171,6 @@ fonts-show-loading = 正在加载已安装的字体…
 fonts-show-no-match = 没有符合搜索的已安装字体。
 fonts-show-none-installed = 这台系统上找不到已安装的字体。
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 灵巧的棕色狐狸跃过懒惰的狗。0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = 这台设备已安装的字体，单一上限 32 MiB。会另存一份给 Serein 使用。代码仍用等宽字体。
 # Context: show
 fonts-show-typography = 文字排版
@@ -1696,8 +1691,6 @@ keybinds-row-reset = 重置
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = 启用全局快捷键
 # Context: show_voice
-keybinds-show-voice-global-availability = 全局可用性
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 焦点在其他应用程序时也能使用语音快捷键。关闭时，快捷键仅在 Serein 有焦点时生效。
 
 ## crates/ui/src/lib.rs
@@ -1929,14 +1922,6 @@ messaging-permissions-messaging-permissions-settings-try-again = 重试
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = 你的账号使用自订的游戏内私信设置。选择一个选项取代它。
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = 你的账号使用自订的垃圾消息过滤设置。选择一个选项取代它。
-# Context: label
-messaging-permissions-tab-connected-games = 已链接游戏
-# Context: label
-messaging-permissions-tab-direct-messages = 私信
-# Context: label
-messaging-permissions-tab-friend-requests = 朋友邀请
-# Context: label
-messaging-permissions-tab-spam = 垃圾消息过滤
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1954,21 +1939,15 @@ notification-settings-notification-settings-enable-unread-message-badge = 开启
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = 要设置单一频道或服务器的通知，请右键点击它并选择通知设置。
 # Context: notification_settings
-notification-settings-notification-settings-open = 开启
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = 预览音效
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = 按住说话：开始
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = 按住说话：结束
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 铃声、通话设备与麦克风处理。
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = 有未读消息时，应用程序图标会显示红点徽章。
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = 音效音量
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = 语音及视频
 # Context: label
 notification-settings-tab-badges = 徽章
 # Context: label
@@ -3729,8 +3708,6 @@ settings-chat-settings-channel-list = 频道列表
 settings-chat-settings-show-channels-you-cannot-currently-access = 显示你目前无法访问的频道。
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = 显示隐藏的频道
-# Context: chat_settings
-settings-chat-settings-emoji = 表情符号
 
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = 建议需要 Nitro 的表情符号
@@ -4950,7 +4927,6 @@ settings-text-replace-move-up = 上移规则
 settings-text-replace-move-down = 下移规则
 settings-text-replace-delete = 删除规则
 settings-text-replace-add = 添加替换
-settings-message-authors = 消息作者
 settings-motion = 动态效果
 settings-reduce-motion = 减少动态效果
 settings-reduce-motion-description = 菜单、对话框和面板会直接显示，不再缩放、滑动或淡入淡出。
@@ -5247,6 +5223,23 @@ badges-hide-levels = 隐藏等级
 badges-manage = 管理徽章
 page-language-time = 语言与时间
 description-language-time = 显示语言和时间格式。
+page-quick = 快速设置
+description-quick = 最常更改的设置，集中在一处。
+page-accessibility = 无障碍
+description-accessibility = 文字大小、密度、缩放和动态效果。
+section-experience = 体验
+settings-related = 相关设置
+settings-preview-first = 你的消息将以这种方式显示。
+settings-preview-second = 第二行用于展示间距。
+settings-preview-third = 这是一个链接：
+settings-accessibility-density = 显示密度
+settings-accessibility-reset = 重置无障碍设置
+settings-more-sounds = 再显示 {$count} 个声音
+settings-more-sounds-description = 静音、拒听、通话、摄像头和屏幕共享
+settings-cosmetics-choose = 选择要显示的内容
+settings-cosmetics-choose-description = 装饰、铭牌、特效、名称样式和服务器标签
+settings-voice-advanced = 高级语音设置
+settings-voice-advanced-description = 麦克风质量和通话切换
 time-format-group = 时间格式
 time-format-auto = 自动
 time-format-12-hour = 12 小时制

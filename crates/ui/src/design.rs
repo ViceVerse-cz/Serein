@@ -2944,7 +2944,7 @@ pub fn switch(
 	let text_width = (width - 64.0).max(80.0);
 	let title = ui.painter().layout(
 		label.to_owned(),
-		FontId::new(16.0, medium_family(ui.ctx())),
+		FontId::new(15.0, medium_family(ui.ctx())),
 		p.text_strong,
 		text_width,
 	);
@@ -3338,7 +3338,11 @@ pub fn list_height(ui: &egui::Ui, reserved: f32) -> f32 {
 }
 
 /// Rounded settings card that groups related rows on the raised surface.
+/// A settings page already separates its sections, so there the rows stand without a box.
 pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+	if crate::settings_page::active() {
+		return ui.scope(add).inner;
+	}
 	let p = palette(ui);
 	egui::Frame::new()
 		.fill(p.raised)
@@ -4101,12 +4105,10 @@ pub fn slider<T: egui::emath::Numeric>(
 	let hot = enabled && (response.hovered() || response.dragged() || response.has_focus());
 	let alpha = if enabled { 1.0 } else { 0.4 };
 	let painter = ui.painter();
-	painter.rect_filled(track, 3, p.border.gamma_multiply(alpha));
-	painter.rect_filled(
-		track.with_max_x(knob.x.max(track.left())),
-		3,
-		p.accent.gamma_multiply(alpha),
-	);
+	// The bar lines up with the text above it; the knob stops where it would stick out.
+	let bar = track.expand2(egui::vec2(9.0, 0.0));
+	painter.rect_filled(bar, 3, p.border.gamma_multiply(alpha));
+	painter.rect_filled(bar.with_max_x(knob.x), 3, p.accent.gamma_multiply(alpha));
 	if hot {
 		painter.circle_filled(knob, 13.0, p.accent.gamma_multiply(0.18));
 	}
@@ -4258,16 +4260,23 @@ pub fn slider_row<T: egui::emath::Numeric>(
 	let title = crate::i18n::translate_if_key(title);
 	let detail = detail.map(crate::i18n::translate_if_key);
 	let p = palette(ui);
-	ui.spacing_mut().item_spacing.y = 4.0;
-	ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
-	if let Some(detail) = detail {
-		ui.add(egui::Label::new(RichText::new(detail).size(13.0).color(p.muted)).wrap());
-	}
-	slider(ui, value, range, suffix)
+	ui.vertical(|ui| {
+		ui.spacing_mut().item_spacing.y = 4.0;
+		ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
+		if let Some(detail) = detail {
+			ui.add(egui::Label::new(RichText::new(detail).size(13.0).color(p.muted)).wrap());
+		}
+		slider(ui, value, range, suffix)
+	})
+	.inner
 }
 
 /// Hairline between rows inside a [`card`], with the card's vertical rhythm.
 pub fn card_divider(ui: &mut egui::Ui) {
+	if crate::settings_page::active() {
+		ui.add_space(4.0);
+		return;
+	}
 	let p = palette(ui);
 	ui.add_space(6.0);
 	let (rect, _) =
@@ -4280,10 +4289,39 @@ pub fn card_divider(ui: &mut egui::Ui) {
 /// Card body with a group title above it, the way every settings page introduces a group.
 pub fn group<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 	let title = crate::i18n::translate_if_key(title);
-	let p = palette(ui);
-	ui.add_space(4.0);
-	ui.label(eyebrow(ui, title, p.muted));
+	if crate::settings_page::active() {
+		crate::settings_page::heading(ui, &title, |_| {});
+	} else {
+		let p = palette(ui);
+		ui.add_space(4.0);
+		ui.label(eyebrow(ui, title, p.muted));
+	}
 	card(ui, add)
+}
+/// [`group`] with a quiet reset beside its title. Returns whether the reset was clicked.
+pub fn group_with_reset(
+	ui: &mut egui::Ui,
+	title: &str,
+	reset: &str,
+	add: impl FnOnce(&mut egui::Ui),
+) -> bool {
+	let title = crate::i18n::translate_if_key(title);
+	let clicked = if crate::settings_page::active() {
+		crate::settings_page::heading(ui, &title, |ui| text_action(ui, reset).clicked())
+	} else {
+		let p = palette(ui);
+		ui.add_space(4.0);
+		ui.horizontal(|ui| {
+			ui.label(eyebrow(ui, title, p.muted));
+			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+				text_action(ui, reset).clicked()
+			})
+			.inner
+		})
+		.inner
+	};
+	card(ui, add);
+	clicked
 }
 
 /// Syntax colours for fenced code blocks: one dark and one light set, tuned to stay legible

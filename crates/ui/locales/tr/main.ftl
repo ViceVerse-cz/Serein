@@ -4,7 +4,6 @@ language-system = Sistem
 language-group = Dil
 language-label = Ekran dili
 language-description = Serein'in dilini seçin. Discord içeriği asla çevrilmez.
-section-user = Kullanıcı ayarları
 section-app = Uygulama ayarları
 section-customization = Özelleştirme
 page-account = Hesabım
@@ -38,7 +37,6 @@ description-updates = Bu cihazda Serein'i güncel tutun.
 description-extensions = Topluluk eklentilerini yönetin.
 description-themes = Bir topluluk teması seçin.
 theme-maker = Tema oluşturucu
-theme-maker-description = Senin olsun. Konuşmalarınızdaki değişiklikleri önizleyin.
 search = Aramak
 no-settings-found = Hiçbir ayar bulunamadı
 search-suggestion = Temayı, bildirimleri, sesi veya önbelleği deneyin.
@@ -104,7 +102,6 @@ hide-chat = Sohbeti gizle
 show-chat = Sohbeti göster
 guild-folders-mentions-above = Yukarıdaki okunmamış bahsetmelere git
 guild-folders-mentions-below = Aşağıdaki okunmamış bahsetmelere git
-settings-text-sizes = Metin boyutu
 settings-text-size-chat = Sohbet mesajları
 settings-text-size-channels = Kanal listesi
 settings-text-size-members = Üye listesi
@@ -1168,8 +1165,6 @@ fonts-show-loading = Kurulu yazı tipleri yükleniyor…
 fonts-show-no-match = Aramanızla eşleşen kurulu yazı tipi yok.
 fonts-show-none-installed = Bu sistemde kurulu yazı tipi bulunamadı.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Hızlı kahverengi tilki tembel köpeğin üzerinden atlıyor. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = TTF veya OTF, 32 MiB'ye kadar. Bu cihaza kaydedildi. Kod tek aralıklı yazı tipini korur.
 # Context: show
 fonts-show-typography = Tipografi
@@ -1690,8 +1685,6 @@ keybinds-row-reset = Sıfırla
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Genel tuş bağlantılarını etkinleştir
 # Context: show_voice
-keybinds-show-voice-global-availability = Küresel kullanılabilirlik
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Başka bir uygulamaya odaklanırken ses kısayollarını kullanın. Kapalıyken kısayollar yalnızca Serein odaklandığında çalışır.
 
 ## crates/ui/src/lib.rs
@@ -1923,14 +1916,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Tekrar deneyin
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Hesabınız özel bir oyun içi DM ayarı kullanıyor. Değiştirmek için bir seçenek seçin.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Hesabınızda özel bir spam filtresi ayarı kullanılıyor. Değiştirmek için bir seçenek seçin.
-# Context: label
-messaging-permissions-tab-connected-games = Bağlantılı Oyunlar
-# Context: label
-messaging-permissions-tab-direct-messages = Doğrudan Mesajlar
-# Context: label
-messaging-permissions-tab-friend-requests = Arkadaşlık İstekleri
-# Context: label
-messaging-permissions-tab-spam = Spam Filtreleri
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1948,21 +1933,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Okunma
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Kanal başına veya sunucu başına bildirimler için kanala veya sunucuya sağ tıklayın ve Bildirim Ayarları'nı seçin.
 # Context: notification_settings
-notification-settings-notification-settings-open = Aç
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Sesi Önizle
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Konuşmak için bas: başlat
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Konuşmak için bas: bitir
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Zil sesleri, çağrı cihazları ve mikrofon işleme.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Okunmamış mesajlarınız olduğunda uygulama simgesinde kırmızı bir rozet gösterir.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Ses Seviyesi
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Ses ve Video
 # Context: label
 notification-settings-tab-badges = Rozetler
 # Context: label
@@ -3712,8 +3691,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Şu anda eri�
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Gizli kanalları göster
 # Context: chat_settings
-settings-chat-settings-emoji = Emoji
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Nitro gerektiren emojileri öner
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Nitro olmadan da animasyonlu ve diğer sunuculardaki emojileri : önerilerinde ve seçicide göster. Kapalıyken önerilerde gizlenir ve seçicide kilitlenir.
@@ -4926,7 +4903,6 @@ settings-text-replace-move-up = Kuralı yukarı taşı
 settings-text-replace-move-down = Kuralı aşağı taşı
 settings-text-replace-delete = Kuralı sil
 settings-text-replace-add = Değiştirme ekle
-settings-message-authors = İleti yazarları
 settings-motion = Hareket
 settings-reduce-motion = Hareketi azalt
 settings-reduce-motion-description = Menüler, iletişim kutuları ve paneller büyümeden, kaymadan ve solmadan hemen görünür.
@@ -5223,6 +5199,23 @@ badges-hide-levels = Seviyeleri gizle
 badges-manage = Rozetleri yönet
 page-language-time = Dil ve Saat
 description-language-time = Arayüz dili ve saatin gösterimi.
+page-quick = Hızlı Ayarlar
+description-quick = En çok değiştirilen ayarlar tek yerde.
+page-accessibility = Erişilebilirlik
+description-accessibility = Metin boyutu, yoğunluk, yakınlaştırma ve hareket.
+section-experience = Deneyim
+settings-related = İlgili ayarlar
+settings-preview-first = Mesajların böyle görünecek.
+settings-preview-second = İkinci satır aralığı gösterir.
+settings-preview-third = Bu da bir bağlantı:
+settings-accessibility-density = Görsel yoğunluk
+settings-accessibility-reset = Erişilebilirliği sıfırla
+settings-more-sounds = {$count} ses daha göster
+settings-more-sounds-description = Susturma, sağırlaştırma, aramalar, kamera ve ekran paylaşımı
+settings-cosmetics-choose = Neyin gösterileceğini seç
+settings-cosmetics-choose-description = Süslemeler, isimlikler, efektler, isim stilleri ve sunucu etiketleri
+settings-voice-advanced = Gelişmiş ses ayarları
+settings-voice-advanced-description = Mikrofon kalitesi ve aramalar arası geçiş
 time-format-group = Saat biçimi
 time-format-auto = Otomatik
 time-format-12-hour = 12 saat

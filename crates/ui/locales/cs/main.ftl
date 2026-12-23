@@ -4,7 +4,6 @@ language-system = Systém
 language-group = Jazyk
 language-label = Jazyk zobrazení
 language-description = Zvolte jazyk aplikace Serein. Obsah Discordu se nepřekládá.
-section-user = Uživatelská nastavení
 section-app = Nastavení aplikace
 section-customization = Přizpůsobení
 page-account = Můj účet
@@ -38,7 +37,6 @@ description-updates = Udržujte Serein na tomto zařízení aktuální.
 description-extensions = Správa komunitních pluginů.
 description-themes = Výběr komunitního motivu.
 theme-maker = Tvůrce motivů
-theme-maker-description = Upravte si ho podle sebe. Změny uvidíte přímo v konverzacích.
 search = Hledat
 no-settings-found = Nebyla nalezena žádná nastavení
 search-suggestion = Zkuste motiv, oznámení, hlas nebo mezipaměť.
@@ -104,7 +102,6 @@ hide-chat = Skrýt chat
 show-chat = Zobrazit chat
 guild-folders-mentions-above = Přejít na nepřečtené zmínky nahoře
 guild-folders-mentions-below = Přejít na nepřečtené zmínky dole
-settings-text-sizes = Velikost textu
 settings-text-size-chat = Zprávy v chatu
 settings-text-size-channels = Seznam kanálů
 settings-text-size-members = Seznam členů
@@ -1177,8 +1174,6 @@ fonts-show-loading = Načítání nainstalovaných písem…
 fonts-show-no-match = Hledání neodpovídá žádné nainstalované písmo.
 fonts-show-none-installed = V tomto systému nebyla nalezena žádná nainstalovaná písma.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Rychlá hnědá liška přeskakuje líného psa. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Písma nainstalovaná v tomto zařízení, až 32 MiB. Kopie se uloží pro Serein. Kód si zachovává jednoprostorové písmo.
 # Context: show
 fonts-show-typography = Typografie
@@ -1699,8 +1694,6 @@ keybinds-row-reset = Resetovat
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Povolit globální klávesové zkratky
 # Context: show_voice
-keybinds-show-voice-global-availability = Globální dostupnost
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Používejte hlasové zkratky, když je zaměřena jiná aplikace. Když je vypnuto, zkratky fungují pouze při zaostření Serein.
 
 ## crates/ui/src/lib.rs
@@ -1932,14 +1925,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Zkuste to znovu
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Váš účet používá vlastní nastavení DM ve hře. Vyberte možnost, kterou chcete nahradit.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Váš účet používá vlastní nastavení filtru spamu. Vyberte možnost, kterou chcete nahradit.
-# Context: label
-messaging-permissions-tab-connected-games = Propojené hry
-# Context: label
-messaging-permissions-tab-direct-messages = Přímé zprávy
-# Context: label
-messaging-permissions-tab-friend-requests = Žádosti o přátelství
-# Context: label
-messaging-permissions-tab-spam = Filtry spamu
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1957,21 +1942,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Povoli
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Pro upozornění na kanál nebo server klikněte pravým tlačítkem na kanál nebo server a vyberte Nastavení upozornění.
 # Context: notification_settings
-notification-settings-notification-settings-open = Otevřít
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Náhled zvuku
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Aktivace push to talk
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Deaktivace push to talk
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Zpracování vyzváněcích tónů, hovorových zařízení a mikrofonu.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Když máte nepřečtené zprávy, zobrazí na ikoně aplikace červený odznak.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Hlasitost zvuku
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Hlas a video
 # Context: label
 notification-settings-tab-badges = Odznaky
 # Context: label
@@ -3723,8 +3702,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Zobrazit kan�
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Zobrazit skryté kanály
 # Context: chat_settings
-settings-chat-settings-emoji = Emoji
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Navrhovat emoji vyžadující Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Nabízet animované emoji a emoji z jiných serverů v návrzích : a ve výběru i bez Nitra. Když je vypnuto, jsou skryté v návrzích a zamčené ve výběru.
@@ -4946,7 +4923,6 @@ settings-text-replace-move-up = Posunout pravidlo nahoru
 settings-text-replace-move-down = Posunout pravidlo dolů
 settings-text-replace-delete = Odstranit pravidlo
 settings-text-replace-add = Přidat nahrazení
-settings-message-authors = Autoři zpráv
 settings-motion = Pohyb
 settings-reduce-motion = Omezit pohyb
 settings-reduce-motion-description = Nabídky, dialogy a panely se zobrazí hned, bez zvětšování, posouvání a prolínání.
@@ -5244,6 +5220,23 @@ badges-hide-levels = Skrýt úrovně
 badges-manage = Spravovat odznaky
 page-language-time = Jazyk a čas
 description-language-time = Jazyk rozhraní a zobrazení času.
+page-quick = Rychlé nastavení
+description-quick = Nejčastěji měněná nastavení na jednom místě.
+page-accessibility = Přístupnost
+description-accessibility = Velikost textu, hustota, přiblížení a pohyb.
+section-experience = Prostředí
+settings-related = Související nastavení
+settings-preview-first = Takhle budou vypadat vaše zprávy.
+settings-preview-second = Druhý řádek ukazuje rozestupy.
+settings-preview-third = A tady je odkaz:
+settings-accessibility-density = Hustota zobrazení
+settings-accessibility-reset = Obnovit přístupnost
+settings-more-sounds = Zobrazit další zvuky ({$count})
+settings-more-sounds-description = Ztlumení, vypnutí zvuku, hovory, kamera a sdílení obrazovky
+settings-cosmetics-choose = Vybrat, co zobrazovat
+settings-cosmetics-choose-description = Dekorace, jmenovky, efekty, styly jmen a značky serverů
+settings-voice-advanced = Pokročilá nastavení hlasu
+settings-voice-advanced-description = Kvalita mikrofonu a přepínání mezi hovory
 time-format-group = Formát času
 time-format-auto = Automaticky
 time-format-12-hour = 12hodinový

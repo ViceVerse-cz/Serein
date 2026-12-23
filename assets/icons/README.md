@@ -6,7 +6,7 @@
 fetched through the jsDelivr npm mirror on September 10, 2026. The unmodified license is
 `LICENSE` and is staged in both packages as `licenses/Phosphor-Icons-MIT.txt`.
 
-One hundred and twenty-four unmodified Phosphor `assets/fill/*.svg` and `assets/bold/*.svg` files are scaled
+One hundred and twenty-nine unmodified Phosphor `assets/fill/*.svg` and `assets/bold/*.svg` files are scaled
 to 56×56 pixels, filled white, and rasterized by `resvg` 0.45.1 into one transparent PNG atlas
 with 64×64 cells (8 columns, 18 rows). `headphones-slash` is derived from `headphones-fill.svg`
 by masking a diagonal knockout and adding a 16-unit round-capped stroke, matching the style of
@@ -32,10 +32,10 @@ menu rows.
 (MIT, same pinned 2.1.1 package, fetched November 10, 2026) with a 16-unit round-capped X masked
 out of the screen where `monitor-arrow-up` draws its arrow, so it pairs with the share glyph.
 
-- `atlas.png`: 512×1152 RGBA, 33,343 bytes after lossless `oxipng -o max --strip all`.
-  SHA-256 `f47a27fbcb144cfc4f89f1244f06f1acb2d08da35d93362749f4324cd9931389`.
+- `atlas.png`: 512×1152 RGBA, 34,357 bytes after lossless `oxipng -o max --strip all`.
+  SHA-256 `4fd93adb87f3b06d7971d6ea4759e699cf5ca0c82f21316d439274bb81ad4028`.
 - `index.tsv`: icon name, tab, zero-based cell; SHA-256
-  `b80402ae15b8da247a00e34d348dfa63b0008c15dfadbbbaafd6b027de488263`.
+  `5775832fb798c3c9b04be1b8c86d6df7769db57a79a84573187ba70ffe096f1d`.
 
 Every upstream SVG's SHA-256 is pinned in `tools/generate-icons.py`, which refuses to build
 from mismatching files. Regenerate from the repository root:

@@ -4,7 +4,6 @@ language-system = System
 language-group = Language
 language-label = Display language
 language-description = Choose Serein's language. Discord content is never translated.
-section-user = User settings
 section-app = App settings
 section-customization = Customization
 page-account = My Account
@@ -38,7 +37,6 @@ description-updates = Keep Serein up to date on this device.
 description-extensions = Manage community plugins.
 description-themes = Choose a community theme.
 theme-maker = Theme maker
-theme-maker-description = Make it yours. Preview changes in your conversations.
 search = Search
 no-settings-found = No settings found
 search-suggestion = Try theme, notifications, voice, or cache.
@@ -104,7 +102,6 @@ hide-chat = Hide chat
 show-chat = Show chat
 guild-folders-mentions-above = Jump to unread mentions above
 guild-folders-mentions-below = Jump to unread mentions below
-settings-text-sizes = Text size
 settings-text-size-chat = Chat messages
 settings-text-size-channels = Channel list
 settings-text-size-members = Member list
@@ -1216,8 +1213,6 @@ fonts-show-loading = Loading installed fonts…
 fonts-show-no-match = No installed font matches your search.
 fonts-show-none-installed = No installed fonts were found on this system.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = The quick brown fox jumps over the lazy dog. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Fonts installed on this device, up to 32 MiB. A copy is saved for Serein. Code keeps its monospace font.
 # Context: show
 fonts-show-typography = Typography
@@ -1738,8 +1733,6 @@ keybinds-row-reset = Reset
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Enable global keybinds
 # Context: show_voice
-keybinds-show-voice-global-availability = Global availability
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Use voice shortcuts while another app is focused. When off, shortcuts only work while Serein is focused.
 
 ## crates/ui/src/lib.rs
@@ -1973,14 +1966,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Try again
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Your account uses a custom in-game DM setting. Select an option to replace it.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Your account uses a custom spam filter setting. Select an option to replace it.
-# Context: label
-messaging-permissions-tab-connected-games = Connected Games
-# Context: label
-messaging-permissions-tab-direct-messages = Direct Messages
-# Context: label
-messaging-permissions-tab-friend-requests = Friend Requests
-# Context: label
-messaging-permissions-tab-spam = Spam Filters
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1998,21 +1983,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Enable
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = For per-channel or per-server notifications, right-click the channel or server and select Notification Settings.
 # Context: notification_settings
-notification-settings-notification-settings-open = Open
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Preview Sound
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Push to Talk Activate
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Push to Talk Deactivate
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Ringtones, call devices and microphone processing.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Shows a red badge on the app icon when you have unread messages.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Sound Volume
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Voice & Video
 # Context: label
 notification-settings-tab-badges = Badges
 # Context: label
@@ -3772,8 +3751,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Show channels
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Show hidden channels
 # Context: chat_settings
-settings-chat-settings-emoji = Emoji
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Suggest emojis that need Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Offer animated and other servers' emojis in : suggestions and the picker without Nitro. When off, they are hidden from suggestions and locked in the picker.
@@ -5002,7 +4979,6 @@ settings-text-replace-move-up = Move rule up
 settings-text-replace-move-down = Move rule down
 settings-text-replace-delete = Delete rule
 settings-text-replace-add = Add replacement
-settings-message-authors = Message authors
 settings-motion = Motion
 settings-reduce-motion = Reduce motion
 settings-reduce-motion-description = Menus, dialogs and panels appear at once instead of growing, sliding and fading.
@@ -5302,6 +5278,23 @@ badges-hide-levels = Hide levels
 badges-manage = Manage your badges
 page-language-time = Language & Time
 description-language-time = Display language and how times are shown.
+page-quick = Quick Settings
+description-quick = The settings people change most, in one place.
+page-accessibility = Accessibility
+description-accessibility = Text size, density, zoom and motion.
+section-experience = Experience
+settings-related = Related settings
+settings-preview-first = This is how your messages will look.
+settings-preview-second = A second line shows the spacing.
+settings-preview-third = And here is a link:
+settings-accessibility-density = Visual density
+settings-accessibility-reset = Reset accessibility
+settings-more-sounds = Show {$count} more sounds
+settings-more-sounds-description = Mute, deafen, calls, camera and screen sharing
+settings-cosmetics-choose = Choose what to show
+settings-cosmetics-choose-description = Decorations, nameplates, effects, name styles and server tags
+settings-voice-advanced = Advanced voice settings
+settings-voice-advanced-description = Microphone quality and switching between calls
 time-format-group = Time format
 time-format-auto = Auto
 time-format-12-hour = 12-hour
