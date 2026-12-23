@@ -243,8 +243,16 @@ pub(super) fn contents(
 	action: &mut Option<Action>,
 	view: Option<ShortcutView<'_>>,
 ) {
+	ui.set_min_width(200.0);
+	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
 	crate::menu::scroll(ui, |ui| {
-		contents_inner(ui, state, user, place, profile, action, view);
+		if crate::design::is_rtl() {
+			ui.with_layout(egui::Layout::top_down_justified(egui::Align::Max), |ui| {
+				contents_inner(ui, state, user, place, profile, action, view);
+			});
+		} else {
+			contents_inner(ui, state, user, place, profile, action, view);
+		}
 	});
 }
 

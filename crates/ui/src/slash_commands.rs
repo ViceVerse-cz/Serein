@@ -988,7 +988,11 @@ impl Menu {
 		);
 		body.set_clip_rect(footer_rect);
 		body.spacing_mut().item_spacing.x = 8.0;
-		let Some(hint) = self.error.or(state.application_commands.error) else {
+		let Some(hint) = self
+			.error
+			.or(state.application_commands.error)
+			.map(crate::i18n::translate_if_key)
+		else {
 			return;
 		};
 		if !state.application_commands.loading
@@ -1003,7 +1007,7 @@ impl Menu {
 		{
 			self.retry = true;
 		}
-		let hint = command_error(hint);
+		let hint = command_error(&hint);
 		body.add(
 			egui::Label::new(egui::RichText::new(&hint).size(12.0).color(colors.danger)).truncate(),
 		)
@@ -2371,7 +2375,7 @@ impl crate::MessagingUi {
 					.iter()
 					.any(|command| command.name == name)
 			{
-				state.status = "Choose a command from the list before running it.";
+				state.status = "status-choose-command-before-run";
 				self.slash_commands.dismissed = false;
 				return true;
 			}

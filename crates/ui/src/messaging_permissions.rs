@@ -26,18 +26,18 @@ fn detail(ui: &mut egui::Ui, text: &str) {
 	);
 }
 const SPAM_FILTERS: [(u32, &str, Option<&str>); 3] = [
-	(3, "messaging-permissions-spam-all", None),
+	(3, "messaging-permissions-filter-all-spam", None),
 	(
 		2,
-		"messaging-permissions-spam-non-friends",
-		Some("messaging-permissions-spam-recommended"),
+		"messaging-permissions-filter-non-friends",
+		Some("messaging-permissions-filter-non-friends-recommended"),
 	),
-	(1, "messaging-permissions-spam-off", None),
+	(1, "messaging-permissions-dont-filter-spam", None),
 ];
-const ALLOW_DMS: &str = "messaging-permissions-allow-other-member-dms";
+const ALLOW_DMS: &str = "messaging-permissions-allow-dms";
 const FILTER_REQUESTS: (&str, &str) = (
-	"messaging-permissions-filter-unknown-members",
-	"messaging-permissions-filter-unknown-members-description",
+	"messaging-permissions-filter-requests",
+	"messaging-permissions-filter-requests-detail",
 );
 const GUILD_PICKER_WIDTH: f32 = 260.0;
 
@@ -235,16 +235,36 @@ impl MessagingUi {
 			design::group(ui, "messaging-permissions-heading-friend-requests", |ui| {
 				design::section(ui, &crate::i18n::translate("messaging-permissions-messaging-permissions-settings-allow-friend-requests-from"), Some(&crate::i18n::translate("messaging-permissions-messaging-permissions-settings-control-who-can-send-you-friend-requests-and-how-they")));
 				for (label, bit, make, description) in [
-					("messaging-permissions-friend-everyone", 8, Change::Everyone as fn(bool) -> Change, None),
-					("messaging-permissions-friend-friends-of-friends", 2, Change::FriendsOfFriends, None),
-					("server-admin-members-server-members", 4, Change::ServerMembers, Some("messaging-permissions-friend-server-members-description")),
+					(
+						"messaging-permissions-friend-everyone",
+						8,
+						Change::Everyone as fn(bool) -> Change,
+						None,
+					),
+					(
+						"messaging-permissions-friend-friends-of-friends",
+						2,
+						Change::FriendsOfFriends,
+						None,
+					),
+					(
+						"messaging-permissions-friend-server-members",
+						4,
+						Change::ServerMembers,
+						Some("messaging-permissions-friend-server-members-detail"),
+					),
 				] {
 					if let Some(value) = toggle(ui, label, description, settings.friend_source_flags & bit != 0) {
 						change = Some(make(value));
 					}
 				}
 				design::card_divider(ui);
-				if let Some(value) = toggle(ui, "messaging-permissions-personalized-messages", Some("messaging-permissions-personalized-messages-description"), settings.personalized_requests) {
+				if let Some(value) = toggle(
+					ui,
+					"messaging-permissions-personalized-requests",
+					Some("messaging-permissions-personalized-requests-detail"),
+					settings.personalized_requests,
+				) {
 					change = Some(Change::PersonalizedRequests(value));
 				}
 			});
@@ -252,12 +272,21 @@ impl MessagingUi {
 			design::group(ui, "messaging-permissions-heading-connected-games", |ui| {
 				design::hint(ui, &crate::i18n::translate("messaging-permissions-messaging-permissions-settings-settings-for-games-that-use-discord-to-power-their-social"));
 				ui.add_space(4.0);
-				if let Some(value) = toggle(ui, "messaging-permissions-game-friend-dms", Some("messaging-permissions-game-friend-dms-description"), settings.game_friend_dms) {
+				if let Some(value) = toggle(
+					ui,
+					"messaging-permissions-game-friend-dms",
+					Some("messaging-permissions-game-friend-dms-detail"),
+					settings.game_friend_dms,
+				) {
 					change = Some(Change::GameFriendDms(value));
 				}
 				design::card_divider(ui);
 				design::section(ui, &crate::i18n::translate("messaging-permissions-messaging-permissions-settings-show-direct-messages-in-games"), Some(&crate::i18n::translate("messaging-permissions-messaging-permissions-settings-read-and-respond-to-dms-directly-from-in-game-chats")));
-				for (value, label) in [(1, "messaging-permissions-game-dms-all"), (2, "messaging-permissions-game-dms-same-game"), (3, "messaging-permissions-game-dms-off")] {
+				for (value, label) in [
+					(1, "messaging-permissions-game-dms-all"),
+					(2, "messaging-permissions-game-dms-shared"),
+					(3, "messaging-permissions-game-dms-none"),
+				] {
 					let selected = settings.game_dms == value || (settings.game_dms == 0 && value == 1);
 					if design::radio_row(ui, selected, label, None).clicked() && !selected {
 						change = Some(Change::GameDms(value));

@@ -288,8 +288,13 @@ impl MessagingUi {
 			);
 		}
 		if let Some(user) = &state.user {
+			let rtl = design::is_rtl();
 			let avatar = egui::Rect::from_min_size(
-				banner.left_bottom() + vec2(14.0, -38.0),
+				if rtl {
+					banner.right_bottom() + vec2(-14.0 - 72.0, -38.0)
+				} else {
+					banner.left_bottom() + vec2(14.0, -38.0)
+				},
 				vec2(72.0, 72.0),
 			);
 			// Thick popover-coloured ring, as Discord punches the avatar out of the banner.
@@ -309,7 +314,11 @@ impl MessagingUi {
 				)
 				.on_hover_cursor(egui::CursorIcon::PointingHand);
 			// Same 6 px ring as the avatar, so the dot is cut out of the banner alike.
-			let dot = avatar.right_bottom() - egui::Vec2::splat(12.0);
+			let dot = if rtl {
+				avatar.left_bottom() + egui::Vec2::new(12.0, -12.0)
+			} else {
+				avatar.right_bottom() - egui::Vec2::splat(12.0)
+			};
 			ui.painter().circle_filled(dot, 17.5, colors.raised);
 			presence_dot(
 				ui.painter(),
@@ -391,31 +400,46 @@ impl MessagingUi {
 				let width = ui.available_width();
 				ui.spacing_mut().button_padding = vec2(34.0, 10.0);
 				ui.add(
-					egui::Button::new(())
-						.left_text(
-							design::medium(
-								ui,
-								crate::i18n::translate(
-									"account-menu-account-switcher-add-an-account",
-								),
-								14.0,
-							)
-							.color(colors.text_strong),
-						)
+					egui::Button::new("")
 						.frame_when_inactive(false)
 						.corner_radius(6)
 						.min_size(vec2(width, 40.0)),
 				)
 			})
 			.inner;
+		let label = crate::i18n::translate("account-menu-account-switcher-add-an-account");
+		response
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
+		let rtl = design::is_rtl();
+		let icon_x = if rtl {
+			response.rect.right() - 17.0
+		} else {
+			response.rect.left() + 17.0
+		};
 		icons::paint(
 			ui.painter(),
 			icons::Icon::Plus,
 			egui::Rect::from_center_size(
-				egui::pos2(response.rect.left() + 17.0, response.rect.center().y),
+				egui::pos2(icon_x, response.rect.center().y),
 				egui::Vec2::splat(17.0),
 			),
 			colors.muted,
+		);
+		let text_x = if rtl {
+			response.rect.right() - 34.0
+		} else {
+			response.rect.left() + 34.0
+		};
+		ui.painter().text(
+			egui::pos2(text_x, response.rect.center().y),
+			if rtl {
+				egui::Align2::RIGHT_CENTER
+			} else {
+				egui::Align2::LEFT_CENTER
+			},
+			&label,
+			egui::FontId::new(14.0, design::medium_family(ui.ctx())),
+			colors.text_strong,
 		);
 		if response.clicked() {
 			self.add_account_requested = true;
@@ -433,19 +457,41 @@ impl MessagingUi {
 		let colors = design::palette(ui);
 		let (rect, _) =
 			ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::hover());
-		let bin = egui::Rect::from_center_size(
-			egui::pos2(rect.right() - 20.0, rect.center().y),
-			egui::Vec2::splat(28.0),
-		);
 		let user = account.user();
+		let rtl = design::is_rtl();
 		let avatar = egui::Rect::from_center_size(
-			egui::pos2(rect.left() + 22.0, rect.center().y),
+			egui::pos2(
+				if rtl {
+					rect.right() - 22.0
+				} else {
+					rect.left() + 22.0
+				},
+				rect.center().y,
+			),
 			egui::Vec2::splat(32.0),
 		);
-		let text = egui::Rect::from_min_max(
-			egui::pos2(rect.left() + 48.0, rect.top() + 3.0),
-			egui::pos2(bin.left() - 8.0, rect.bottom() - 3.0),
+		let bin = egui::Rect::from_center_size(
+			egui::pos2(
+				if rtl {
+					rect.left() + 20.0
+				} else {
+					rect.right() - 20.0
+				},
+				rect.center().y,
+			),
+			egui::Vec2::splat(28.0),
 		);
+		let text = if rtl {
+			egui::Rect::from_min_max(
+				egui::pos2(bin.right() + 8.0, rect.top() + 3.0),
+				egui::pos2(avatar.left() - 10.0, rect.bottom() - 3.0),
+			)
+		} else {
+			egui::Rect::from_min_max(
+				egui::pos2(rect.left() + 48.0, rect.top() + 3.0),
+				egui::pos2(bin.left() - 8.0, rect.bottom() - 3.0),
+			)
+		};
 		let over_bin = ui.rect_contains_pointer(bin);
 		if ui.rect_contains_pointer(rect) {
 			ui.painter().rect_filled(rect, 6, colors.hover);
@@ -553,100 +599,116 @@ impl MessagingUi {
 			.show(ui, |ui| {
 				ui.set_width(ui.available_width());
 				ui.spacing_mut().item_spacing.y = 2.0;
-				let profile = state.own_profile.data.as_ref();
-				let name = profile
-					.and_then(|p| p.global_name.as_deref())
-					.or_else(|| state.user.as_ref().map(|u| u.name.as_str()))
-					.map(str::to_owned)
-					.unwrap_or_else(|| crate::i18n::translate("your-account"));
-				let mut identity_clicked = false;
-				let name_response = ui
-					.add(
-						egui::Label::new(
-							design::semibold(ui, &name, 20.0).color(colors.text_strong),
-						)
-						.wrap(),
-					)
-					.on_hover_cursor(egui::CursorIcon::PointingHand);
-				name_response
-					.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-				identity_clicked |= name_response.clicked();
-				if let Some(profile) = profile {
-					let username_response = ui
-						.add(
-							egui::Label::new(
-								design::medium(ui, &profile.username, 14.0).color(colors.muted),
+				let rtl = design::is_rtl();
+				ui.with_layout(
+					egui::Layout::top_down(if rtl {
+						egui::Align::Max
+					} else {
+						egui::Align::Min
+					}),
+					|ui| {
+						let profile = state.own_profile.data.as_ref();
+						let name = profile
+							.and_then(|p| p.global_name.as_deref())
+							.or_else(|| state.user.as_ref().map(|u| u.name.as_str()))
+							.map(str::to_owned)
+							.unwrap_or_else(|| crate::i18n::translate("your-account"));
+						let mut identity_clicked = false;
+						let name_response = ui
+							.add(
+								egui::Label::new(
+									design::semibold(ui, &name, 20.0).color(colors.text_strong),
+								)
+								.wrap(),
 							)
-							.wrap(),
-						)
-						.on_hover_cursor(egui::CursorIcon::PointingHand);
-					identity_clicked |= username_response.clicked();
-					if !profile.pronouns.is_empty() {
-						ui.add(
-							egui::Label::new(
-								RichText::new(&profile.pronouns)
-									.size(12.0)
-									.color(colors.muted),
-							)
-							.wrap(),
-						);
-					}
-				} else if state.own_profile.loading {
-					// The username line every loaded profile adds under the name. Only a first
-					// load is sketched: a reload keeps the shown profile silently (owner decision).
-					let font = egui::FontId::new(14.0, design::medium_family(ui.ctx()));
-					let height = ui.fonts_mut(|fonts| fonts.row_height(&font).round());
-					crate::skeleton::custom(
-						ui,
-						&crate::i18n::translate(
-							"account-menu-account-identity-card-loading-profile",
-						),
-						vec2(ui.available_width(), height),
-						|painter, rect, fill| {
-							crate::skeleton::bar(
-								painter,
-								fill,
-								egui::pos2(rect.left(), rect.center().y - 5.0),
-								vec2(96.0_f32.min(rect.width()), 10.0),
+							.on_hover_cursor(egui::CursorIcon::PointingHand);
+						name_response.widget_info(|| {
+							egui::WidgetInfo::labeled(egui::Role::Button, true, &name)
+						});
+						identity_clicked |= name_response.clicked();
+						if let Some(profile) = profile {
+							let username_response = ui
+								.add(
+									egui::Label::new(
+										design::medium(ui, &profile.username, 14.0)
+											.color(colors.muted),
+									)
+									.wrap(),
+								)
+								.on_hover_cursor(egui::CursorIcon::PointingHand);
+							identity_clicked |= username_response.clicked();
+							if !profile.pronouns.is_empty() {
+								ui.add(
+									egui::Label::new(
+										RichText::new(&profile.pronouns)
+											.size(12.0)
+											.color(colors.muted),
+									)
+									.wrap(),
+								);
+							}
+						} else if state.own_profile.loading {
+							// The username line every loaded profile adds under the name. Only a first
+							// load is sketched: a reload keeps the shown profile silently (owner decision).
+							let font = egui::FontId::new(14.0, design::medium_family(ui.ctx()));
+							let height = ui.fonts_mut(|fonts| fonts.row_height(&font).round());
+							crate::skeleton::custom(
+								ui,
+								&crate::i18n::translate(
+									"account-menu-account-identity-card-loading-profile",
+								),
+								vec2(ui.available_width(), height),
+								|painter, rect, fill| {
+									crate::skeleton::bar(
+										painter,
+										fill,
+										egui::pos2(rect.left(), rect.center().y - 5.0),
+										vec2(96.0_f32.min(rect.width()), 10.0),
+									);
+								},
 							);
-						},
-					);
-				}
-				if !self.own_presence.custom_status.is_empty() {
-					ui.add_space(10.0);
-					let (line, _) = ui
-						.allocate_exact_size(vec2(ui.available_width(), 1.0), egui::Sense::hover());
-					ui.painter().rect_filled(line, 0, colors.border);
-					ui.add_space(10.0);
-					ui.add(
-						egui::Label::new(
-							RichText::new(&self.own_presence.custom_status)
-								.size(14.0)
-								.color(colors.text),
-						)
-						.wrap(),
-					);
-				}
-				if let Some(error) = state.own_profile.error {
-					ui.add_space(6.0);
-					ui.add(
-						egui::Label::new(RichText::new(error).size(12.0).color(colors.danger))
-							.wrap(),
-					);
-					if ui
-						.button(crate::i18n::translate(
-							"account-menu-account-identity-card-reload-profile",
-						))
-						.clicked()
-						&& let Some(command) = state.load_own_profile()
-					{
-						commands.push(command);
-					}
-				}
-				if identity_clicked && let Some(user) = state.user.clone() {
-					self.account_menu.close = true;
-					self.profile.open_full(user);
-				}
+						}
+						if !self.own_presence.custom_status.is_empty() {
+							ui.add_space(10.0);
+							let (line, _) = ui.allocate_exact_size(
+								vec2(ui.available_width(), 1.0),
+								egui::Sense::hover(),
+							);
+							ui.painter().rect_filled(line, 0, colors.border);
+							ui.add_space(10.0);
+							ui.add(
+								egui::Label::new(
+									RichText::new(&self.own_presence.custom_status)
+										.size(14.0)
+										.color(colors.text),
+								)
+								.wrap(),
+							);
+						}
+						if let Some(error) = state.own_profile.error {
+							ui.add_space(6.0);
+							ui.add(
+								egui::Label::new(
+									RichText::new(error).size(12.0).color(colors.danger),
+								)
+								.wrap(),
+							);
+							if ui
+								.button(crate::i18n::translate(
+									"account-menu-account-identity-card-reload-profile",
+								))
+								.clicked()
+								&& let Some(command) = state.load_own_profile()
+							{
+								commands.push(command);
+							}
+						}
+						if identity_clicked && let Some(user) = state.user.clone() {
+							self.account_menu.close = true;
+							self.profile.open_full(user);
+						}
+					},
+				);
 			});
 	}
 
@@ -654,12 +716,7 @@ impl MessagingUi {
 	fn account_status_row(&mut self, ui: &mut egui::Ui) {
 		let colors = design::palette(ui);
 		let status = self.own_presence.status;
-		let label = design::medium(
-			ui,
-			crate::i18n::translate_if_key(presence_status_key(status)),
-			14.0,
-		)
-		.color(colors.text_strong);
+		let label = crate::i18n::translate_if_key(presence_status_key(status));
 		let response = ui
 			.scope(|ui| {
 				let width = ui.available_width();
@@ -667,7 +724,7 @@ impl MessagingUi {
 				menu::button(
 					ui.ctx(),
 					egui::Button::new(())
-						.left_text(label)
+						.left_text(label.clone())
 						.frame_when_inactive(false)
 						.corner_radius(6)
 						.min_size(vec2(width, 40.0)),
@@ -676,24 +733,57 @@ impl MessagingUi {
 				.0
 			})
 			.inner;
+		response
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
 		let rect = response.rect;
 		let background = if response.hovered() || response.has_focus() {
 			ui.visuals().widgets.hovered.weak_bg_fill
 		} else {
 			colors.raised
 		};
+		let rtl = design::is_rtl();
+		let dot_x = if rtl {
+			rect.right() - 17.0
+		} else {
+			rect.left() + 17.0
+		};
 		presence_dot(
 			ui.painter(),
-			egui::pos2(rect.left() + 17.0, rect.center().y),
+			egui::pos2(dot_x, rect.center().y),
 			5.0,
 			status,
 			background,
 		);
+		let text_x = if rtl {
+			rect.right() - 34.0
+		} else {
+			rect.left() + 34.0
+		};
+		ui.painter().text(
+			egui::pos2(text_x, rect.center().y),
+			if rtl {
+				egui::Align2::RIGHT_CENTER
+			} else {
+				egui::Align2::LEFT_CENTER
+			},
+			label,
+			egui::FontId::new(14.0, design::medium_family(ui.ctx())),
+			colors.text_strong,
+		);
+		let chevron_x = if rtl {
+			rect.left() + 18.0
+		} else {
+			rect.right() - 18.0
+		};
 		icons::paint(
 			ui.painter(),
-			icons::Icon::ChevronRight,
+			if rtl {
+				icons::Icon::ChevronLeft
+			} else {
+				icons::Icon::ChevronRight
+			},
 			egui::Rect::from_center_size(
-				egui::pos2(rect.right() - 18.0, rect.center().y),
+				egui::pos2(chevron_x, rect.center().y),
 				egui::Vec2::splat(16.0),
 			),
 			colors.muted,
@@ -746,9 +836,16 @@ impl MessagingUi {
 				status,
 				background,
 			);
+			let rtl = design::is_rtl();
+			let text_x = if rtl { response.rect.right() - 34.0 } else { x };
+			let align = if rtl {
+				egui::Align2::RIGHT_TOP
+			} else {
+				egui::Align2::LEFT_TOP
+			};
 			ui.painter().text(
-				egui::pos2(x, y),
-				egui::Align2::LEFT_TOP,
+				egui::pos2(text_x, y),
+				align,
 				&label,
 				egui::FontId::new(14.0, design::medium_family(ui.ctx())),
 				colors.text_strong,
@@ -760,8 +857,13 @@ impl MessagingUi {
 					colors.muted,
 					(response.rect.width() - 46.0).max(80.0),
 				);
+				let gx = if rtl {
+					response.rect.right() - 34.0 - galley.size().x
+				} else {
+					x
+				};
 				ui.painter()
-					.galley(egui::pos2(x, y + 22.0), galley, colors.muted);
+					.galley(egui::pos2(gx, y + 22.0), galley, colors.muted);
 			}
 			if response.clicked() {
 				self.choose_status(status, None);
@@ -820,21 +922,28 @@ impl MessagingUi {
 		} else {
 			"account-menu-custom-status-set"
 		};
-		let text = design::medium(ui, crate::i18n::translate_if_key(label), 14.0)
-			.color(colors.text_strong);
+
+		let label = crate::i18n::translate_if_key(label);
 		let response = ui
 			.scope(|ui| {
 				let width = ui.available_width();
 				ui.spacing_mut().button_padding = vec2(34.0, 10.0);
 				ui.add(
-					egui::Button::new(())
-						.left_text(text)
+					egui::Button::new("")
 						.frame_when_inactive(false)
 						.corner_radius(6)
 						.min_size(vec2(width, 40.0)),
 				)
 			})
 			.inner;
+		response
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
+		let rtl = design::is_rtl();
+		let icon_x = if rtl {
+			response.rect.right() - 17.0
+		} else {
+			response.rect.left() + 17.0
+		};
 		icons::paint(
 			ui.painter(),
 			if set {
@@ -843,10 +952,26 @@ impl MessagingUi {
 				icons::Icon::Smile
 			},
 			egui::Rect::from_center_size(
-				egui::pos2(response.rect.left() + 17.0, response.rect.center().y),
+				egui::pos2(icon_x, response.rect.center().y),
 				egui::Vec2::splat(17.0),
 			),
 			colors.muted,
+		);
+		let text_x = if rtl {
+			response.rect.right() - 34.0
+		} else {
+			response.rect.left() + 34.0
+		};
+		ui.painter().text(
+			egui::pos2(text_x, response.rect.center().y),
+			if rtl {
+				egui::Align2::RIGHT_CENTER
+			} else {
+				egui::Align2::LEFT_CENTER
+			},
+			label,
+			egui::FontId::new(14.0, design::medium_family(ui.ctx())),
+			colors.text_strong,
 		);
 		if response.clicked() {
 			self.open_custom_status_editor();
@@ -912,15 +1037,21 @@ impl MessagingUi {
 	fn clear_after_row(&mut self, ui: &mut egui::Ui) -> egui::Response {
 		let colors = design::palette(ui);
 		let chosen = self.account_menu.clear_after;
+		let rtl = design::is_rtl();
 		let label = design::medium(ui, chosen.label(), 14.0).color(colors.text_strong);
 		let response = ui
 			.scope(|ui| {
 				let width = ui.available_width();
 				ui.spacing_mut().button_padding = vec2(14.0, 10.0);
+				let button = egui::Button::new(());
+				let button = if rtl {
+					button.right_text(label)
+				} else {
+					button.left_text(label)
+				};
 				menu::button(
 					ui.ctx(),
-					egui::Button::new(())
-						.left_text(label)
+					button
 						.frame_when_inactive(false)
 						.corner_radius(8)
 						.min_size(vec2(width, 44.0)),
@@ -943,11 +1074,16 @@ impl MessagingUi {
 			egui::Stroke::new(1.0, colors.border),
 			egui::StrokeKind::Inside,
 		);
+		let chevron_x = if rtl {
+			rect.left() + 18.0
+		} else {
+			rect.right() - 18.0
+		};
 		icons::paint(
 			ui.painter(),
 			icons::Icon::ChevronDown,
 			egui::Rect::from_center_size(
-				egui::pos2(rect.right() - 18.0, rect.center().y),
+				egui::pos2(chevron_x, rect.center().y),
 				egui::Vec2::splat(14.0),
 			),
 			colors.muted,

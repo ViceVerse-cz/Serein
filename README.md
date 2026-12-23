@@ -90,6 +90,26 @@ See the [Feature Matrix](docs/features.md) for the full capability list, and [Di
 
 ---
 
+
+## Supported languages
+
+- 🇺🇸 English (`en-US`)
+- 🇪🇸 Español (`es`)
+- 🇫🇷 Français (`fr`)
+- 🇩🇪 Deutsch (`de`)
+- 🇷🇺 Русский (`ru`)
+- 🇧🇷 Português (Brasil) (`pt-BR`)
+- 🇹🇷 Türkçe (`tr`)
+- 🇯🇵 日本語 (`ja`)
+- 🇰🇷 한국어 (`ko`)
+- 🇵🇱 Polski (`pl`)
+- 🇮🇹 Italiano (`it`)
+- 🇨🇿 Čeština (`cs`)
+- 🇹🇼 繁體中文 (`zh-TW`)
+- 🇨🇳 简体中文 (`zh-CN`)
+- 🇻🇳 Tiếng Việt (`vi`)
+- 🇩🇿 Arabic (العربية) (`ar`) — native right-to-left (RTL) interface support
+
 ## Feature Showcase
 
 | Voice Calls & Live Screen Sharing | User Settings & Profile Customizer |
@@ -111,6 +131,84 @@ See the [Feature Matrix](docs/features.md) for the full capability list, and [Di
 | **Memory (RAM)** | **1,178.4 MB** *(across 7 helper processes)* | **129.7 MB** *(single unified process)* | **~9× less memory (-89%)** |
 | **CPU usage** | **22.8%** *(renderer + helper processes)* | **8.1%** | **~2.8× lower CPU (-64%)** |
 
+| Official Discord (Electron) | Serein (Native Rust) |
+| :---: | :---: |
+| **RAM: ~1,178.4 MB across 7 processes** | **RAM: 129.7 MB single process** |
+| <img src="docs/screenshots/perf-discord-ram.png" alt="Discord RAM Usage" width="450" /> | <img src="docs/screenshots/perf-serein-ram.png" alt="Serein RAM Usage" width="450" /> |
+| **CPU: 22.8% total** | **CPU: 8.1% total** |
+| <img src="docs/screenshots/perf-discord-cpu.png" alt="Discord CPU Usage" width="450" /> | <img src="docs/screenshots/perf-serein-cpu.png" alt="Serein CPU Usage" width="450" /> |
+
+---
+
+## Quick Start
+
+### Prerequisites
+Rust **1.100.1** is pinned. Ensure you have the standard C/C++ toolchain, CMake, Git and libclang installed for your platform (the bundled BoringSSL TLS library is built from source):
+- **macOS:** Xcode command-line tools (`xcode-select --install`)
+- **Linux:** GCC/Clang, ALSA development headers, `pkg-config`, GTK 4, WebKitGTK 6.0, fontconfig, and Vulkan drivers (see [Platform Support](docs/platform-support.md))
+- **Windows:** Visual Studio C++ build tools and WebView2 Runtime
+
+### Running Locally
+
+```sh
+# 1. Run synthetic conversations; extension browsing uses public GitHub downloads
+cargo run --locked --features demo -- --demo
+
+# 2. Launch standard client with voice (uses saved login or official webview)
+cargo run --locked
+```
+
+Default source builds keep SQLite, image caches, extensions and game metadata in the OS-local
+`serein-development` directory, isolated from installed Serein data and safe from `cargo clean`.
+Set `SEREIN_DATA_DIR` to another absolute path when development copies need separate data roots;
+packaged builds use the normal `serein` directory when the variable is absent. Login tokens remain
+in the operating-system credential store under separate development and packaged-build entries.
+
+### Workspace Commands
+
+```sh
+# Run full workspace validation (formatting, Clippy, tests, policy checks)
+cargo xtask check
+
+# Run release reducer benchmark
+cargo replay
+
+# Run authentication bridge JS test harness
+node tests/login-handoff.cjs
+
+# Package release including voice (macOS .app bundle, Linux .deb by default)
+cargo xtask package
+```
+
+---
+
+## Feature Matrix
+
+| Capability | Status | Notes |
+|---|---|---|
+| **Navigation & Guilds** | Implemented | Collapsible categories, cached icons, guild channels, forum channels, active threads, DM lists, People pane, and server channel context menus |
+| **Message Timeline** | Implemented | Virtualized variable-height rows, inline link confirmations, spoiler text/media reveal, unread message banners, deleted message protector, and local timezone timestamps |
+| **Markdown & System Messages** | Implemented | Bold, italics, code blocks, blockquotes, clickable links, and styled system events with tinted Phosphor icons and clickable member names |
+| **Reactions & Emojis** | Implemented | Twemoji rendering, native reaction counts, eight-emoji quick picker, full emoji picker integration, custom guild emojis, and add/remove reaction controls |
+| **GIFs & Media Search** | Implemented | KLIPY GIF picker with search, favorites category, and one-click direct sending |
+| **User Mentions & Autocomplete** | Implemented | Clickable user mentions with interactive composer autocompletion and visual highlight styling |
+| **Media Previews & Video Player** | Implemented | Inline MOV, MP4, and WebM playback where platform codecs are available; media copy/save context menus, inline image cards, embed cards, related embed image galleries, and full-resolution image viewer modals |
+| **File & Attachment Uploads** | Implemented | Multi-attachment batch staging with file-type badges (PDF, ZIP, STL, images), thumbnail previews, individual file removal, upload progress bar, and drag-and-drop |
+| **Voice Engine & Calls** | Implemented | 1-to-1/group DM calls & server channels, Opus codec, DAVE v1 E2EE, Sonora AEC3 acoustic echo cancellation, RNNoise or DeepFilterNet suppression, push-to-talk (`V`), audio device selector |
+| **Voice Messages** | Implemented | Inline voice message playback with interactive waveforms and bounded streaming audio buffering |
+| **Screen Sharing & Video** | Implemented | Native screen capture (macOS ScreenCaptureKit, Windows Graphics Capture, Linux portal/PipeWire with VA-API/NVENC hardware encoding and software fallback; Linux native capture remains unverified), quality presets (480p/720p/1080p/1440p/2160p, up to 60fps), and local camera/screen previews |
+| **Camera Video & Stream Viewing** | Implemented | Hardware-accelerated decoding (macOS VideoToolbox, Linux VA-API, Windows DXVA/D3D11) for incoming screen streams and camera video feeds |
+| **Threads & Forum Channels** | Implemented | Forum post listing, recent activity sorting, active thread browsing, and new forum post / thread creation |
+| **Server Administration** | Implemented | Server profile editor (banners, icons, traits), custom sticker upload/edit/delete, role management with permissions matrix, audit log viewer, invite tracking and revocation, integrations/webhooks, and member moderation |
+| **Extensions & Theme Shop** | Implemented | Git-backed plugins, community theme catalog with preview cards and color presets, permission prompt modals, and deleted-message protector |
+| **Keybinds & Shortcuts** | Implemented | In-app keybind cheat sheet with raised keycaps, quick edit (`Up`), quick delete (`Backspace`), and keyboard navigation hotkeys |
+| **Rich Presence & Game IPC** | Implemented | Discord IPC and WebSocket RPC servers plus running-game detection; displays activities in member rosters, DMs, and user profiles; opt-in system tray |
+| **Profile Cards & Editing** | Implemented | On-demand profile popouts with banners, bios, badges, connections; native in-app editor for display name, bio, pronouns, and custom accent color with live preview |
+| **Server & Group Actions** | Implemented | Server dropdown with friend invites and leave server; group DM actions (edit name/icon preview, mute, leave) |
+| **Context Menus & Shortcuts** | Implemented | Right-click context menus for messages, media (save/copy), server channels, and members |
+| **Typing Indicators** | Implemented | Displays incoming typing with short expiry; Serein strictly avoids emitting outgoing typing signals |
+| **Persistence & Drafts** | Implemented | Bounded SQLite cache for history, drafts, settings, and diagnostics; OS credential store for auth tokens; sanitary logout |
+| **Internationalization** | Partial | Bundled Inter font, CJK and Arabic font fallbacks included; Arabic (`ar`) UI localization and native right-to-left (RTL) layout support are implemented; full IME and bidirectional editing remain unverified |
 Screenshots and further measurements: [Performance findings](docs/performance.md#headline-comparison-serein-vs-official-discord).
 
 ---

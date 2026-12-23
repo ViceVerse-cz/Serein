@@ -543,17 +543,31 @@ impl MessagingUi {
 				ui.set_width(width);
 				ui.set_height(height);
 				if wide {
-					egui::Panel::left("settings-navigation")
+					let nav_panel = if crate::design::is_rtl() {
+						egui::Panel::right("settings-navigation")
+					} else {
+						egui::Panel::left("settings-navigation")
+					};
+					nav_panel
 						.exact_size(248.0)
 						.resizable(false)
 						.frame(
 							egui::Frame::new()
 								.fill(colors.sidebar.to_opaque())
-								.corner_radius(egui::CornerRadius {
-									nw: crate::dialog::RADIUS,
-									sw: crate::dialog::RADIUS,
-									ne: 0,
-									se: 0,
+								.corner_radius(if crate::design::is_rtl() {
+									egui::CornerRadius {
+										nw: 0,
+										sw: 0,
+										ne: crate::dialog::RADIUS,
+										se: crate::dialog::RADIUS,
+									}
+								} else {
+									egui::CornerRadius {
+										nw: crate::dialog::RADIUS,
+										sw: crate::dialog::RADIUS,
+										ne: 0,
+										se: 0,
+									}
 								})
 								.inner_margin(egui::Margin {
 									left: 12,
@@ -579,28 +593,55 @@ impl MessagingUi {
 						} else {
 							self.settings.page.label(self.language)
 						};
-						ui.horizontal(|ui| {
-							ui.set_min_height(32.0);
-							ui.label(
-								design::semibold(ui, &heading, 16.0).color(colors.text_strong),
-							);
-							ui.with_layout(
-								egui::Layout::right_to_left(egui::Align::Center),
-								|ui| {
-									if icons::button(
-										ui,
-										icons::Icon::Close,
-										32.0,
-										&crate::i18n::translate(
-											"settings-close-control-close-settings-esc",
-										),
-									)
-									.clicked()
-									{
-										self.settings.open = false;
-									}
-								},
-							);
+						let description = if editing_theme {
+							self.language.text("theme-maker-description")
+						} else {
+							self.settings.page.description(self.language)
+						};
+						ui.horizontal_top(|ui| {
+							let rtl = crate::design::is_rtl();
+							let mut close = |ui: &mut egui::Ui| {
+								if icons::button(
+									ui,
+									icons::Icon::Close,
+									32.0,
+									&crate::i18n::translate(
+										"settings-close-control-close-settings-esc",
+									),
+								)
+								.clicked()
+								{
+									self.settings.open = false;
+								}
+							};
+							if rtl {
+								close(ui);
+							}
+							ui.vertical(|ui| {
+								ui.spacing_mut().item_spacing.y = 2.0;
+								let align = if rtl {
+									egui::Align::Max
+								} else {
+									egui::Align::Min
+								};
+								ui.with_layout(egui::Layout::top_down(align), |ui| {
+									ui.label(
+										design::semibold(ui, &heading, 20.0)
+											.color(colors.text_strong),
+									);
+									ui.label(
+										RichText::new(&description).size(13.0).color(colors.muted),
+									);
+								});
+							});
+							if !rtl {
+								ui.with_layout(
+									egui::Layout::right_to_left(egui::Align::Min),
+									|ui| {
+										close(ui);
+									},
+								);
+							}
 						});
 						ui.add_space(12.0);
 						let (rule, _) = ui.allocate_exact_size(
@@ -955,13 +996,23 @@ impl MessagingUi {
 						ui.add_space(8.0);
 					}
 					if let Some(heading) = heading {
-						ui.horizontal(|ui| {
-							ui.add_space(10.0);
-							ui.label(
-								design::medium(ui, language.text(heading), 13.0)
-									.color(colors.muted),
-							);
-						});
+						if design::is_rtl() {
+							ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+								ui.add_space(10.0);
+								ui.label(
+									design::medium(ui, language.text(heading), 13.0)
+										.color(colors.muted),
+								);
+							});
+						} else {
+							ui.horizontal(|ui| {
+								ui.add_space(10.0);
+								ui.label(
+									design::medium(ui, language.text(heading), 13.0)
+										.color(colors.muted),
+								);
+							});
+						}
 						ui.add_space(2.0);
 					}
 					for page in visible {
@@ -1005,12 +1056,11 @@ impl MessagingUi {
 	}
 
 	fn settings_search(&mut self, ui: &mut egui::Ui, signed_out: bool) {
-		let language = self.language;
 		let width = ui.available_width();
 		let response = design::search_input(
 			ui,
 			&mut self.settings.query,
-			&language.text("search"),
+			&self.language.text("search"),
 			width,
 		);
 		if response.changed() {
@@ -1095,6 +1145,7 @@ impl MessagingUi {
 
 	fn settings_logout(&mut self, ui: &mut egui::Ui, demo: bool) {
 		let colors = design::palette(ui);
+		let rtl = design::is_rtl();
 		let label = self
 			.language
 			.text(if demo { "exit-preview" } else { "log-out" });
@@ -1105,9 +1156,22 @@ impl MessagingUi {
 		if response.hovered() || response.has_focus() {
 			ui.painter().rect_filled(rect, 4, colors.hover);
 		}
+		let (text_pos, align, icon_x) = if rtl {
+			(
+				egui::pos2(rect.right() - 10.0, rect.center().y),
+				egui::Align2::RIGHT_CENTER,
+				rect.left() + 18.0,
+			)
+		} else {
+			(
+				egui::pos2(rect.left() + 10.0, rect.center().y),
+				egui::Align2::LEFT_CENTER,
+				rect.right() - 18.0,
+			)
+		};
 		ui.painter().text(
-			egui::pos2(rect.left() + 10.0, rect.center().y),
-			egui::Align2::LEFT_CENTER,
+			text_pos,
+			align,
 			&label,
 			egui::FontId::new(15.0, design::medium_family(ui.ctx())),
 			colors.danger,
@@ -1116,7 +1180,7 @@ impl MessagingUi {
 			ui.painter(),
 			icons::Icon::External,
 			egui::Rect::from_center_size(
-				egui::pos2(rect.right() - 18.0, rect.center().y),
+				egui::pos2(icon_x, rect.center().y),
 				egui::Vec2::splat(16.0),
 			),
 			colors.danger,
@@ -1164,24 +1228,41 @@ impl MessagingUi {
 					.show(ui, |ui| {
 						ui.set_width(ui.available_width());
 						ui.horizontal(|ui| {
-							ui.add_space(96.0);
+							let rtl = crate::design::is_rtl();
+							let avatar_space = 96.0;
+							if rtl {
+								ui.set_max_width((ui.available_width() - avatar_space).max(0.0));
+							} else {
+								ui.add_space(avatar_space);
+							}
 							ui.vertical(|ui| {
 								ui.spacing_mut().item_spacing.y = 2.0;
-								ui.add(
-									egui::Label::new(
-										design::semibold(ui, name.clone(), 20.0)
-											.color(colors.text_strong),
-									)
-									.truncate(),
-								);
-								ui.label(
-									RichText::new(crate::i18n::translate_if_key(if state.demo {
-										"settings-account-page-offline-preview-synthetic-account"
+								ui.with_layout(
+									egui::Layout::top_down(if rtl {
+										egui::Align::Max
 									} else {
-										"settings-account-page-signed-in-with-your-discord-account"
-									}))
-									.size(13.0)
-									.color(colors.muted),
+										egui::Align::Min
+									}),
+									|ui| {
+										ui.add(
+											egui::Label::new(
+												design::semibold(ui, name.clone(), 20.0)
+													.color(colors.text_strong),
+											)
+											.truncate(),
+										);
+										ui.label(
+											RichText::new(crate::i18n::translate_if_key(
+												if state.demo {
+													"settings-account-page-offline-preview-synthetic-account"
+												} else {
+													"settings-account-page-signed-in-with-your-discord-account"
+												},
+											))
+											.size(13.0)
+											.color(colors.muted),
+										);
+									},
 								);
 							});
 						});
@@ -1205,28 +1286,28 @@ impl MessagingUi {
 							});
 						ui.add_space(12.0);
 						ui.horizontal(|ui| {
-							ui.with_layout(
-								egui::Layout::right_to_left(egui::Align::Center),
-								|ui| {
-									if design::button(
-										ui,
-										&crate::i18n::translate(
-											"settings-account-page-edit-profile",
-										),
-										design::ButtonKind::Outline,
-									)
-									.clicked()
-									{
-										self.settings.page = Page::Profile;
-										self.settings.editor.open_scope(None);
-									}
-								},
-							);
+							ui.with_layout(crate::design::end_layout(egui::Align::Center), |ui| {
+								if design::button(
+									ui,
+									&crate::i18n::translate("settings-account-page-edit-profile"),
+									design::ButtonKind::Outline,
+								)
+								.clicked()
+								{
+									self.settings.page = Page::Profile;
+									self.settings.editor.open_scope(None);
+								}
+							});
 						});
 					});
 				// Avatar overlapping the banner edge, ringed by the card surface.
+				let rtl = crate::design::is_rtl();
 				let avatar = egui::Rect::from_min_size(
-					banner.left_bottom() + egui::vec2(16.0, -40.0),
+					if rtl {
+						banner.right_bottom() + egui::vec2(-16.0 - 80.0, -40.0)
+					} else {
+						banner.left_bottom() + egui::vec2(16.0, -40.0)
+					},
 					egui::Vec2::splat(80.0),
 				);
 				ui.painter()
@@ -1241,24 +1322,24 @@ impl MessagingUi {
 					}
 				});
 			});
-		let label = crate::i18n::translate(if state.demo {
-			"exit-preview"
+		let label = if state.demo {
+			"settings-account-page-exit-preview"
 		} else {
 			"log-out"
-		});
+		};
 		design::group(
 			ui,
 			&crate::i18n::translate("settings-account-page-session"),
 			|ui| {
 				if design::row(
 					ui,
-					&label,
+					label,
 					Some(if state.demo {
 						"settings-account-page-closes-the-offline-fixture-nothing-is-stored-for-the-preview"
 					} else {
 						"settings-account-page-removes-the-saved-login-and-clears-this-account-s-local"
 					}),
-					|ui| design::button(ui, &label, design::ButtonKind::Danger),
+					|ui| design::button(ui, label, design::ButtonKind::Danger),
 				)
 				.clicked()
 				{
@@ -2297,6 +2378,7 @@ fn nav_entry(
 ) -> egui::Response {
 	let label = crate::i18n::translate_if_key(label);
 	let colors = design::palette(ui);
+	let rtl = design::is_rtl();
 	let (rect, response) =
 		ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::click());
 	response.widget_info(|| {
@@ -2319,11 +2401,11 @@ fn nav_entry(
 		ui.painter().rect_filled(rect, 8, fill);
 	}
 	if chosen > 0.0 {
-		// Discord marks the open page with an accent rail at the left edge.
 		let height = 16.0 * egui::emath::easing::cubic_out(chosen);
+		let x = if rtl { rect.right() - 3.0 } else { rect.left() };
 		ui.painter().rect_filled(
 			egui::Rect::from_min_size(
-				egui::pos2(rect.left(), rect.center().y - height * 0.5),
+				egui::pos2(x, rect.center().y - height * 0.5),
 				egui::vec2(3.0, height),
 			),
 			2,
@@ -2361,8 +2443,13 @@ fn nav_entry(
 	job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - inset - 12.0);
 	let galley = ui.painter().layout_job(job);
 	let elided = galley.elided;
+	let x = if rtl {
+		rect.right() - 12.0 - galley.size().x
+	} else {
+		rect.left() + 12.0
+	};
 	ui.painter().galley(
-		egui::pos2(rect.left() + inset, rect.center().y - galley.size().y / 2.0),
+		egui::pos2(x, rect.center().y - galley.size().y / 2.0),
 		galley,
 		color,
 	);

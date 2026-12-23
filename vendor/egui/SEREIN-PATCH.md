@@ -263,6 +263,13 @@ text on accent fills in the twin (`design::ink_family`), so labels do not move. 
 still skip the transfer, and `egui`'s debug font tweak UI leaves the new field at its default.
 Layout, shaping and atlas budgeting are unchanged.
 
+## Bidirectional labels and ordinary text editing
+
+The label layout uses the already locked `unicode-bidi` crate for strong character classes
+and keeps the configured line height on empty paragraphs. The default `TextEdit` layouter
+uses the legacy shaping path to avoid applying display-only run reordering to logical cursor
+indices. The message composer continues to use its explicit cluster mapping.
+
 ## Updating
 
 1. Check out the new upstream commit, apply `patches/` with `git am -3`, and drop any patch whose

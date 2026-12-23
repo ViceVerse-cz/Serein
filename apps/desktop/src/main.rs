@@ -2383,7 +2383,7 @@ impl Desktop {
 			messaging.voice_streams[0] = ui::WatchedStream {
 				streamer: Some(peer),
 				texture: Some(egui::load::SizedTexture::from_handle(&texture)),
-				status: "Watching the stream",
+				status: std::borrow::Cow::Borrowed("Watching the stream"),
 			};
 			demo_textures.push(texture);
 			// `--demo-focus` additionally opens the enlarged stage layout.

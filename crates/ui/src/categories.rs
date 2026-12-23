@@ -403,15 +403,24 @@ fn category_header(
 	} else {
 		colors.muted
 	};
+	let rtl = design::is_rtl();
+	let chevron = if collapsed && rtl {
+		crate::icons::Icon::ChevronLeft
+	} else if collapsed {
+		crate::icons::Icon::ChevronRight
+	} else {
+		crate::icons::Icon::ChevronDown
+	};
+	let chevron_x = if rtl {
+		rect.right() - 7.0
+	} else {
+		rect.left() + 7.0
+	};
 	crate::icons::paint(
 		ui.painter(),
-		if collapsed {
-			crate::icons::Icon::ChevronRight
-		} else {
-			crate::icons::Icon::ChevronDown
-		},
+		chevron,
 		egui::Rect::from_center_size(
-			egui::pos2(rect.left() + 7.0, rect.bottom() - 13.0),
+			egui::pos2(chevron_x, rect.bottom() - 13.0),
 			egui::Vec2::splat(12.0),
 		),
 		color,
@@ -425,13 +434,24 @@ fn category_header(
 	job.wrap.max_rows = 1;
 	job.wrap.break_anywhere = true;
 	let label = ui.painter().layout_job(job);
+	let label_left = if rtl {
+		rect.left() + 8.0
+	} else {
+		rect.left() + 16.0
+	};
 	let label_rect = egui::Rect::from_min_size(
-		egui::pos2(rect.left() + 16.0, rect.bottom() - 6.0 - label.size().y),
+		egui::pos2(label_left, rect.bottom() - 6.0 - label.size().y),
 		egui::vec2(rect.width() - 24.0, label.size().y),
 	);
-	ui.painter()
-		.with_clip_rect(label_rect)
-		.galley(label_rect.min, label, color);
+	ui.painter().with_clip_rect(label_rect).galley(
+		if rtl {
+			egui::pos2(label_rect.right() - label.size().x, label_rect.min.y)
+		} else {
+			label_rect.min
+		},
+		label,
+		color,
+	);
 	let counted = |separator: &str| {
 		count.map_or_else(String::new, |count| {
 			format!(
@@ -484,7 +504,7 @@ fn eyebrow_row(
 	let mut clicked = false;
 	let response = ui.allocate_ui_with_layout(
 		egui::vec2(ui.available_width(), row_height),
-		egui::Layout::left_to_right(egui::Align::Center),
+		crate::design::start_layout(egui::Align::Center),
 		|ui| {
 			// The row spans the list even though its contents are a short caption.
 			ui.set_width(ui.available_width());
@@ -496,8 +516,8 @@ fn eyebrow_row(
 			};
 			ui.add(egui::Label::new(text).selectable(false));
 			if trailing {
-				// Discord's New Message action sits at the right end of the DM list heading.
-				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+				// Discord's New Message action sits at the end of the DM list heading.
+				ui.with_layout(crate::design::end_layout(egui::Align::Center), |ui| {
 					ui.add_space(4.0);
 					clicked = crate::icons::button(
 						ui,
@@ -539,30 +559,34 @@ pub(super) const CHANNEL_ROW: f32 = 34.0;
 /// down when another thread follows.
 fn paint_thread_spine(ui: &egui::Ui, rect: egui::Rect, continues: bool, color: egui::Color32) {
 	let stroke = egui::Stroke::new(1.5, color.gamma_multiply(0.8));
-	// Parent icons are centred 18 points in; the spine also bridges the row gap above.
-	let x = rect.left() + 18.0;
+	let rtl = design::is_rtl();
+	let x = if rtl {
+		rect.right() - 18.0
+	} else {
+		rect.left() + 18.0
+	};
 	let y = rect.center().y;
 	let radius = 8.0;
 	let top = rect.top() - ui.spacing().item_spacing.y;
 	let painter = ui.painter();
 	painter.line_segment([egui::pos2(x, top), egui::pos2(x, y - radius)], stroke);
+	let elbow_x = if rtl { x - radius } else { x + radius };
 	painter.add(egui::epaint::QuadraticBezierShape::from_points_stroke(
 		[
 			egui::pos2(x, y - radius),
 			egui::pos2(x, y),
-			egui::pos2(x + radius, y),
+			egui::pos2(elbow_x, y),
 		],
 		false,
 		egui::Color32::TRANSPARENT,
 		stroke,
 	));
-	painter.line_segment(
-		[
-			egui::pos2(x + radius, y),
-			egui::pos2(rect.left() + THREAD_INDENT - 2.0, y),
-		],
-		stroke,
-	);
+	let end_x = if rtl {
+		rect.right() - THREAD_INDENT + 2.0
+	} else {
+		rect.left() + THREAD_INDENT - 2.0
+	};
+	painter.line_segment([egui::pos2(elbow_x, y), egui::pos2(end_x, y)], stroke);
 	if continues {
 		painter.line_segment(
 			[egui::pos2(x, y - radius), egui::pos2(x, rect.bottom())],
@@ -1119,7 +1143,11 @@ impl MessagingUi {
 									Some(CachedRow::Channel(_, _, true))
 								);
 								paint_thread_spine(ui, rect, next_nested, colors.muted);
-								row.with_min_x(row.left() + THREAD_INDENT)
+								if design::is_rtl() {
+									row.with_max_x(row.right() - THREAD_INDENT)
+								} else {
+									row.with_min_x(row.left() + THREAD_INDENT)
+								}
 							} else {
 								row
 							};
@@ -1148,9 +1176,14 @@ impl MessagingUi {
 								);
 							}
 							if unread && !active && !access.muted() {
+								let x = if design::is_rtl() {
+									row.right() + 6.0
+								} else {
+									row.left() - 6.0
+								};
 								ui.painter().rect_filled(
 									egui::Rect::from_center_size(
-										egui::pos2(row.left() - 6.0, row.center().y),
+										egui::pos2(x, row.center().y),
 										egui::vec2(4.0, 8.0),
 									),
 									2,
@@ -1193,14 +1226,21 @@ impl MessagingUi {
 							let trailing = badge_width
 								+ if external.is_some() { 30.0 } else { 0.0 }
 								+ channel_marks::trailing(access);
-							let content = egui::Rect::from_min_max(
-								egui::pos2(highlight.left() + 8.0, row.top()),
-								egui::pos2(row.right() - 8.0 - trailing, row.bottom()),
-							);
+							let content = if design::is_rtl() {
+								egui::Rect::from_min_max(
+									egui::pos2(highlight.left() + 8.0 + trailing, row.top()),
+									egui::pos2(highlight.right() - 8.0, row.bottom()),
+								)
+							} else {
+								egui::Rect::from_min_max(
+									egui::pos2(highlight.left() + 8.0, row.top()),
+									egui::pos2(row.right() - 8.0 - trailing, row.bottom()),
+								)
+							};
 							let mut inner = ui.new_child(
 								egui::UiBuilder::new()
 									.max_rect(content)
-									.layout(egui::Layout::left_to_right(egui::Align::Center)),
+									.layout(crate::design::start_layout(egui::Align::Center)),
 							);
 							inner.spacing_mut().item_spacing.x = if dm_list { 12.0 } else { 6.0 };
 							let mut glyph = None;
@@ -1342,7 +1382,7 @@ impl MessagingUi {
 							let mut show_name = |ui: &mut egui::Ui| {
 								ui.allocate_ui_with_layout(
 									egui::vec2(ui.available_width(), 18.0_f32.max(name_size + 2.0)),
-									egui::Layout::left_to_right(egui::Align::Center),
+									crate::design::start_layout(egui::Align::Center),
 									|ui| {
 										ui.spacing_mut().item_spacing.x = 5.0;
 										if let Some(user) = direct_user {
@@ -1436,14 +1476,19 @@ impl MessagingUi {
 								show_name(&mut inner);
 							}
 							let lane = channel_marks::trailing(access);
+							let action_x = if design::is_rtl() {
+								row.left_center().x + 18.0 + lane
+							} else {
+								row.right_center().x - 18.0 - lane
+							};
 							if let Some(url) = &external {
 								let mut open = ui.new_child(
 									egui::UiBuilder::new()
 										.max_rect(egui::Rect::from_center_size(
-											row.right_center() - egui::vec2(18.0 + lane, 0.0),
+											egui::pos2(action_x, row.center().y),
 											egui::Vec2::splat(28.0),
 										))
-										.layout(egui::Layout::left_to_right(egui::Align::Center)),
+										.layout(crate::design::start_layout(egui::Align::Center)),
 								);
 								if crate::icons::button(
 									&mut open,
@@ -1457,19 +1502,29 @@ impl MessagingUi {
 								}
 							}
 							if let Some(label) = new_label {
-								let pos = row.right_center()
-									- egui::vec2(8.0 + lane + label.size().x, label.size().y * 0.5);
+								let pos = if design::is_rtl() {
+									egui::pos2(
+										row.left() + 8.0 + lane,
+										row.center().y - label.size().y * 0.5,
+									)
+								} else {
+									egui::pos2(
+										row.right() - 8.0 - lane - label.size().x,
+										row.center().y - label.size().y * 0.5,
+									)
+								};
 								ui.painter().galley(pos, label, colors.muted);
 							}
 							if count > 0 {
+								let extra = if external.is_some() { 30.0 } else { 0.0 };
+								let badge_x = if design::is_rtl() {
+									row.left() + 20.0 + lane + extra
+								} else {
+									row.right() - 20.0 - lane - extra
+								};
 								crate::notifications::badge(
 									ui,
-									row.right_center()
-										- egui::vec2(
-											20.0 + lane
-												+ if external.is_some() { 30.0 } else { 0.0 },
-											0.0,
-										),
+									egui::pos2(badge_x, row.center().y),
 									count,
 									if active {
 										colors.selected
@@ -1488,6 +1543,7 @@ impl MessagingUi {
 									glyph,
 									name_color,
 									true,
+									design::is_rtl(),
 								);
 							}
 							let response = response.on_hover_text_with(|| {

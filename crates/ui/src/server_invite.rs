@@ -94,7 +94,7 @@ impl InviteDialog {
 					(egui::Layout::top_down(egui::Align::Min), 0.0)
 				} else {
 					// A row height lets the label centre on the taller channel picker.
-					(egui::Layout::left_to_right(egui::Align::Center), 34.0)
+					(crate::design::start_layout(egui::Align::Center), 34.0)
 				};
 				ui.allocate_ui_with_layout(
 					egui::vec2(ui.available_width(), height),
@@ -449,7 +449,11 @@ impl InviteDialog {
 						};
 						if ui
 							.add_enabled_ui(!pending && channel.is_some(), |ui| {
-								design::button(ui, label, design::ButtonKind::Primary)
+								design::button(
+									ui,
+									&crate::i18n::translate(label),
+									design::ButtonKind::Primary,
+								)
 							})
 							.inner
 							.clicked()
@@ -466,7 +470,7 @@ impl InviteDialog {
 								commands.push(command);
 							}
 						}
-						ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+						ui.with_layout(crate::design::start_layout(egui::Align::Center), |ui| {
 							let (rect, _) = ui
 								.allocate_exact_size(egui::vec2(16.0, 32.0), egui::Sense::hover());
 							icons::paint(

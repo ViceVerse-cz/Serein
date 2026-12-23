@@ -67,12 +67,18 @@ pub(crate) fn paint(
 	glyph: Rect,
 	color: Color32,
 	show_lock: bool,
+	rtl: bool,
 ) {
 	if show_lock && access.limited() {
 		paint_lock(painter, glyph, color);
 	}
 	if access.hidden() {
-		let center = Pos2::new(row.right() - SCROLL - EYE * 0.5, row.center().y);
+		let x = if rtl {
+			row.left() + SCROLL + EYE * 0.5
+		} else {
+			row.right() - SCROLL - EYE * 0.5
+		};
+		let center = Pos2::new(x, row.center().y);
 		icons::paint(
 			painter,
 			Icon::EyeSlash,

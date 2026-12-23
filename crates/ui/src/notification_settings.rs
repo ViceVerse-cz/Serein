@@ -111,8 +111,8 @@ mod tests {
 				"Incoming Ring",
 				"Microphone Muted",
 				"Microphone Unmuted",
-				"Deafen",
-				"Undeafen",
+				&crate::i18n::translate("notification-sound-deafen"),
+				&crate::i18n::translate("notification-sound-undeafen"),
 				"Sound Volume",
 				"Disable All Notification Sounds",
 			] {
@@ -126,13 +126,28 @@ mod tests {
 			}
 			for (label, sound) in [
 				("Outgoing Ring", Sound::OutgoingRing),
-				("Camera On", Sound::CameraOn),
-				("Screen Share Started", Sound::ScreenShareOn),
-				("Call Joined", Sound::UserJoin),
-				("User Left Call", Sound::UserLeave),
+				(
+					&crate::i18n::translate("notification-sound-camera-on"),
+					Sound::CameraOn,
+				),
+				(
+					&crate::i18n::translate("notification-sound-screen-share-started"),
+					Sound::ScreenShareOn,
+				),
+				(
+					&crate::i18n::translate("notification-sound-call-joined"),
+					Sound::UserJoin,
+				),
+				(
+					&crate::i18n::translate("notification-sound-user-left-call"),
+					Sound::UserLeave,
+				),
 				("Push to Talk Activate", Sound::PttStart),
 				("Push to Talk Deactivate", Sound::PttStop),
-				("Viewer Joined Stream", Sound::ViewerJoin),
+				(
+					&crate::i18n::translate("notification-sound-viewer-joined-stream"),
+					Sound::ViewerJoin,
+				),
 			] {
 				let point = preview(&labels, label);
 				for pressed in [true, false] {

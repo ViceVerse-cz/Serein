@@ -24,6 +24,7 @@ static CHINESE_TRADITIONAL: LazyLock<LanguageIdentifier> =
 static CHINESE_SIMPLIFIED: LazyLock<LanguageIdentifier> =
 	LazyLock::new(|| "zh-CN".parse().unwrap());
 static VIETNAMESE: LazyLock<LanguageIdentifier> = LazyLock::new(|| "vi".parse().unwrap());
+static ARABIC: LazyLock<LanguageIdentifier> = LazyLock::new(|| "ar".parse().unwrap());
 #[cfg(not(test))]
 static SYSTEM: LazyLock<Language> =
 	LazyLock::new(|| language_from_tag(sys_locale::get_locale().as_deref().unwrap_or("en-US")));
@@ -64,10 +65,18 @@ pub enum Language {
 	ChineseSimplified,
 	Korean,
 	Vietnamese,
+	Arabic,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextDirection {
+	#[default]
+	Ltr,
+	Rtl,
 }
 
 impl Language {
-	pub const ALL: [Self; 16] = [
+	pub const ALL: [Self; 17] = [
 		Self::System,
 		Self::English,
 		Self::Spanish,
@@ -84,6 +93,7 @@ impl Language {
 		Self::ChineseSimplified,
 		Self::Korean,
 		Self::Vietnamese,
+		Self::Arabic,
 	];
 
 	pub fn from_preference(value: Option<&str>) -> Self {
@@ -103,6 +113,7 @@ impl Language {
 			Some("zh-TW") => Self::ChineseTraditional,
 			Some("zh-CN") => Self::ChineseSimplified,
 			Some("vi") | Some("vi-VN") => Self::Vietnamese,
+			Some("ar") => Self::Arabic,
 			_ => Self::System,
 		}
 	}
@@ -125,7 +136,19 @@ impl Language {
 			Self::ChineseTraditional => Some("zh-TW"),
 			Self::ChineseSimplified => Some("zh-CN"),
 			Self::Vietnamese => Some("vi"),
+			Self::Arabic => Some("ar"),
 		}
+	}
+
+	pub fn direction(self) -> TextDirection {
+		match self.resolved() {
+			Self::Arabic => TextDirection::Rtl,
+			_ => TextDirection::Ltr,
+		}
+	}
+
+	pub fn is_rtl(self) -> bool {
+		matches!(self.direction(), TextDirection::Rtl)
 	}
 
 	pub fn text(self, key: &str) -> String {
@@ -177,6 +200,7 @@ impl Language {
 			Self::ChineseTraditional => "\u{7e41}\u{9ad4}\u{4e2d}\u{6587}".into(),
 			Self::ChineseSimplified => "\u{7b80}\u{4f53}\u{4e2d}\u{6587}".into(),
 			Self::Vietnamese => "Tiếng Việt".into(),
+			Self::Arabic => "العربية".into(),
 		}
 	}
 
@@ -203,6 +227,7 @@ impl Language {
 			Self::ChineseTraditional => include_str!("../locales/zh-TW/main.ftl"),
 			Self::ChineseSimplified => include_str!("../locales/zh-CN/main.ftl"),
 			Self::Vietnamese => include_str!("../locales/vi/main.ftl"),
+			Self::Arabic => include_str!("../locales/ar/main.ftl"),
 			_ => include_str!("../locales/en-US/main.ftl"),
 		}
 	}
@@ -293,6 +318,7 @@ impl Language {
 			Self::ChineseTraditional => &CHINESE_TRADITIONAL,
 			Self::ChineseSimplified => &CHINESE_SIMPLIFIED,
 			Self::Vietnamese => &VIETNAMESE,
+			Self::Arabic => &ARABIC,
 			_ => &ENGLISH,
 		}
 	}
@@ -446,6 +472,7 @@ fn language_from_tag(tag: &str) -> Language {
 		"it" => Language::Italian,
 		"cs" => Language::Czech,
 		"vi" => Language::Vietnamese,
+		"ar" => Language::Arabic,
 		_ => Language::English,
 	}
 }
@@ -453,6 +480,114 @@ fn language_from_tag(tag: &str) -> Language {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn voice_control_labels_resolve_in_every_catalog() {
+		for language in Language::ALL {
+			let bundle = language.resolved().load();
+			for key in [
+				"voice-participant",
+				"voice-your-screen",
+				"voice-stop-watching",
+				"voice-stop-sharing",
+				"voice-fullscreen",
+				"voice-fullscreen-hint",
+				"voice-join-audio-hint",
+				"voice-join-listen-hint",
+				"voice-stop-sharing-camera",
+				"voice-camera-off-offline-preview",
+				"voice-camera-requires-h264",
+				"voice-camera-unavailable-permissions",
+				"voice-share-camera-with-call",
+				"voice-stop-sharing-screen",
+				"voice-share-screen-or-window",
+				"voice-screen-share-requires-desktop",
+				"voice-share-your-screen",
+				"voice-live",
+			] {
+				assert!(
+					Language::lookup_in_bundle(&bundle.bundle, key, None).is_some(),
+					"{language:?} {key}"
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn arabic_layout_preserves_empty_rows_with_their_line_height() {
+		let ctx = egui::Context::default();
+		let mut heights = Vec::new();
+		let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+			let job = |text| {
+				egui::text::LayoutJob::single_section(
+					text,
+					egui::TextFormat {
+						line_height: Some(24.0),
+						..Default::default()
+					},
+				)
+			};
+			// Blank rows at the start, between paragraphs and after the final newline.
+			for text in ["\nA\n\nB\n", "\nأ\n\nب\n"] {
+				let galley = ui
+					.ctx()
+					.fonts_mut(|fonts| fonts.layout_job(job(text.to_owned())));
+				assert_eq!(galley.rows.len(), 5);
+				heights.push([0, 2, 4].map(|index| {
+					let row = &galley.rows[index];
+					assert!(row.glyphs.is_empty());
+					row.size.y
+				}));
+			}
+		});
+		output.textures_delta.clear();
+		assert!(heights[0].iter().all(|height| *height > 0.0));
+		assert_eq!(heights[0], heights[1]);
+	}
+
+	#[test]
+	fn mixed_direction_labels_and_ordinary_editors_use_their_own_ordering() {
+		let ctx = egui::Context::default();
+		let mut draft = "a אב b".to_owned();
+		let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+			let editor = egui::TextEdit::singleline(&mut draft).show(ui);
+			let characters = |galley: &egui::Galley| {
+				galley.rows[0]
+					.glyphs
+					.iter()
+					.map(|glyph| glyph.chr)
+					.collect::<String>()
+			};
+			assert_eq!(characters(&editor.galley), draft);
+			let mixed = ui.painter().layout_no_wrap(
+				"Привет مرحبا".to_owned(),
+				egui::FontId::default(),
+				egui::Color32::WHITE,
+			);
+			assert!(
+				characters(&mixed).starts_with("Привет "),
+				"{:?}",
+				characters(&mixed)
+			);
+		});
+		output.textures_delta.clear();
+	}
+
+	#[test]
+	fn arabic_unread_messages_format_with_only_the_callers_arguments() {
+		for key in [
+			"timeline-unread-banner-new-since",
+			"timeline-unread-banner-new-since-more",
+		] {
+			let bundle = Language::Arabic.load();
+			for count in [1u32, 2, 5, 11] {
+				let mut args = FluentArgs::new();
+				args.set("count", count);
+				args.set("time", "12:00");
+				assert!(Language::lookup_in_bundle(&bundle.bundle, key, Some(&args)).is_some());
+			}
+		}
+	}
 
 	#[test]
 	fn negotiates_supported_languages_and_falls_back_to_english() {
@@ -466,6 +601,9 @@ mod tests {
 		}
 		for tag in ["vi", "vi-VN", "vi_VN.UTF-8", "VI-vn"] {
 			assert_eq!(language_from_tag(tag), Language::Vietnamese);
+		}
+		for tag in ["ar", "ar-SA", "ar_EG.UTF-8", "AR-eg"] {
+			assert_eq!(language_from_tag(tag), Language::Arabic);
 		}
 		assert_eq!(language_from_tag("unknown"), Language::English);
 		assert_eq!(language_from_tag("zh-TW"), Language::ChineseTraditional);
@@ -508,6 +646,9 @@ mod tests {
 		assert_eq!(Language::Japanese.text("page-general"), "一般");
 		assert_eq!(Language::ChineseTraditional.text("page-general"), "一般");
 		assert_eq!(Language::ChineseSimplified.text("page-general"), "一般");
+		assert_eq!(Language::Arabic.direction(), TextDirection::Rtl);
+		assert!(Language::Arabic.is_rtl());
+		assert!(!Language::English.is_rtl());
 		assert_eq!(
 			Language::ChineseTraditional.text("page-voice"),
 			"語音及視訊"

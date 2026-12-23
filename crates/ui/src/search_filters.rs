@@ -505,6 +505,8 @@ pub fn highlight(ui: &egui::Ui, text: &str, wrap_width: f32) -> egui::text::Layo
 	let plain = egui::TextFormat::simple(font.clone(), colors.text_strong);
 	let mut job = egui::text::LayoutJob::default();
 	job.wrap.max_width = wrap_width;
+	// Editors use logical cursor indices; visual bidi reorder would desync clicks/deletes.
+	job.logical_text_order = true;
 	if text.is_empty() {
 		// An empty job lays out zero rows tall, so the caret would not line up with the text.
 		job.append("", 0.0, plain);

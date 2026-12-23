@@ -474,10 +474,14 @@ pub(crate) fn user_list(
 	}
 	for user in list.users {
 		let row = ui
-			.horizontal(|ui| {
-				avatars.show_plain(ui, user, REACTOR.avatar, list.demo);
-				ui.label(crate::design::medium(ui, &user.name, 15.0));
-			})
+			.allocate_ui_with_layout(
+				egui::vec2(ui.available_width(), REACTOR.height),
+				crate::design::start_layout(egui::Align::Center),
+				|ui| {
+					avatars.show_plain(ui, user, REACTOR.avatar, list.demo);
+					ui.label(crate::design::medium(ui, &user.name, 15.0));
+				},
+			)
 			.response;
 		// The avatar and name open the full profile, which takes this dialog's place.
 		let person = ui

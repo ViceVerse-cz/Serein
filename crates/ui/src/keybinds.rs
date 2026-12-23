@@ -175,7 +175,7 @@ pub(super) fn show_voice(
 		Some("keybinds-release-delay-description"),
 		&mut release,
 		0..=model::keybinds::MAX_PUSH_TO_TALK_RELEASE_MS,
-		" ms",
+		&format!(" {}", crate::i18n::translate("keybinds-ms-suffix")),
 	);
 	bindings.push_to_talk_release_ms = release;
 	ui.add_space(10.0);

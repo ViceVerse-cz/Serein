@@ -10,7 +10,7 @@ pub(super) const RAIL_TILE: f32 = 40.0;
 /// Direct-message avatars, a touch larger than server tiles like Discord's.
 pub(super) const RAIL_AVATAR: f32 = 42.0;
 /// Inset from the rail edge; centres a tile in the column.
-const RAIL_MARGIN: i8 = ((RAIL_WIDTH - RAIL_TILE) / 2.0) as i8;
+pub(super) const RAIL_MARGIN: i8 = ((RAIL_WIDTH - RAIL_TILE) / 2.0) as i8;
 
 #[derive(Default)]
 pub(super) struct RailCache {
@@ -193,10 +193,14 @@ pub(super) fn rail_indicator(
 	if height < 0.5 {
 		return;
 	}
-	let pill = egui::Rect::from_center_size(
-		egui::pos2(rect.left() - f32::from(RAIL_MARGIN) + 1.0, rect.center().y),
-		egui::vec2(8.0, height),
-	);
+	let rtl = crate::design::is_rtl();
+	let x = if rtl {
+		rect.right() + f32::from(RAIL_MARGIN) - 1.0
+	} else {
+		rect.left() - f32::from(RAIL_MARGIN) + 1.0
+	};
+	let pill =
+		egui::Rect::from_center_size(egui::pos2(x, rect.center().y), egui::vec2(8.0, height));
 	ui.painter()
 		.rect_filled(pill, 4, design::palette(ui).text_strong);
 }
@@ -214,13 +218,12 @@ pub(super) fn rail_badge(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, count: u
 	if count == 0 || shown <= 0.0 {
 		return;
 	}
-	badge_scaled(
-		ui,
-		rect.right_bottom() - egui::vec2(8.0, 8.0),
-		count,
-		ring,
-		shown,
-	);
+	let center = if crate::design::is_rtl() {
+		rect.left_bottom() + egui::vec2(8.0, -8.0)
+	} else {
+		rect.right_bottom() - egui::vec2(8.0, 8.0)
+	};
+	badge_scaled(ui, center, count, ring, shown);
 }
 /// Green speaker badge on the rail avatar of the conversation you are calling in.
 fn call_badge(ui: &egui::Ui, rect: egui::Rect) {
@@ -240,7 +243,11 @@ pub(super) fn voice_badge(ui: &egui::Ui, rect: egui::Rect, own_call: bool) {
 }
 fn speaker_badge(ui: &egui::Ui, rect: egui::Rect, fill: Color32, glyph: Color32) {
 	// Mirrors the mention badge's geometry at the top corner so the two line up.
-	let center = rect.right_top() + egui::vec2(-8.0, 8.0);
+	let center = if crate::design::is_rtl() {
+		rect.left_top() + egui::vec2(8.0, 8.0)
+	} else {
+		rect.right_top() + egui::vec2(-8.0, 8.0)
+	};
 	ui.painter()
 		.circle_filled(center, 11.0, design::window_palette(ui).base);
 	ui.painter().circle_filled(center, 9.0, fill);
@@ -722,7 +729,7 @@ mod tests {
 							.nodes
 							.iter()
 							.filter_map(|(_, node)| node.label().map(str::to_owned))
-							.collect()
+							.collect::<Vec<_>>()
 					})
 					.unwrap_or_default();
 				output.drop_without_applying_deltas();

@@ -493,7 +493,15 @@ impl MessagingUi {
 }
 
 fn heading(ui: &mut egui::Ui, key: &str) {
-	crate::settings_page::heading(ui, &tr(key), |_| {});
+	let p = design::palette(ui);
+	let label = egui::Label::new(design::medium(ui, tr(key), 22.0).color(p.text_strong));
+	if crate::design::is_rtl() {
+		ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+			ui.add(label);
+		});
+	} else {
+		ui.add(label);
+	}
 }
 
 /// How an entry got here and when it last ran: "Detected · Last played today".

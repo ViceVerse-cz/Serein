@@ -119,16 +119,27 @@ impl MessagingUi {
 		let colors = design::palette(ui);
 		let language = self.language;
 		egui::Frame::new().inner_margin(24).show(ui, |ui| {
-			ui.label(
-				design::semibold(ui, language.text("friends-add"), 20.0).color(colors.text_strong),
-			);
-			ui.add(
-				egui::Label::new(
-					RichText::new(language.text("friends-add-description"))
-						.size(14.0)
-						.color(colors.muted),
-				)
-				.wrap(),
+			let rtl = design::is_rtl();
+			ui.with_layout(
+				egui::Layout::top_down(if rtl {
+					egui::Align::Max
+				} else {
+					egui::Align::Min
+				}),
+				|ui| {
+					ui.label(
+						design::semibold(ui, language.text("friends-add"), 20.0)
+							.color(colors.text_strong),
+					);
+					ui.add(
+						egui::Label::new(
+							RichText::new(language.text("friends-add-description"))
+								.size(14.0)
+								.color(colors.muted),
+						)
+						.wrap(),
+					);
+				},
 			);
 			ui.add_space(16.0);
 			design::label(ui, &language.text("friends-username"));
@@ -146,9 +157,15 @@ impl MessagingUi {
 			let mut send = false;
 			let mut field = |ui: &mut egui::Ui, width: f32| {
 				ui.allocate_ui(vec2(width, 40.0), |ui| {
+					let align = if design::is_rtl() {
+						egui::Align2::RIGHT_CENTER
+					} else {
+						egui::Align2::LEFT_CENTER
+					};
 					let input = design::input(
 						ui,
 						egui::TextEdit::singleline(&mut self.friends.username)
+							.align(align)
 							.hint_text(language.text("friends-enter-username"))
 							.char_limit(33),
 					);
@@ -170,8 +187,13 @@ impl MessagingUi {
 			if ui.available_width() >= 360.0 {
 				ui.horizontal(|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
-					send |= field(ui, ui.available_width() - button - 8.0);
-					send |= action(ui);
+					if design::is_rtl() {
+						send |= action(ui);
+						send |= field(ui, ui.available_width());
+					} else {
+						send |= field(ui, ui.available_width() - button - 8.0);
+						send |= action(ui);
+					}
 				});
 			} else {
 				send |= field(ui, ui.available_width());
@@ -366,7 +388,7 @@ impl MessagingUi {
 								let mut row = ui.new_child(
 									egui::UiBuilder::new()
 										.max_rect(layout.actions)
-										.layout(egui::Layout::left_to_right(egui::Align::Center)),
+										.layout(design::end_layout(egui::Align::Center)),
 								);
 								row.spacing_mut().item_spacing.x = ACTION_GAP;
 								row.add_enabled_ui(enabled, |ui| {
@@ -416,50 +438,68 @@ impl MessagingUi {
 		egui::Frame::new()
 			.inner_margin(egui::Margin::symmetric(16, 8))
 			.show(ui, |ui| {
-				ui.horizontal_wrapped(|ui| {
-					ui.set_min_height(32.0);
-					ui.spacing_mut().item_spacing.x = 8.0;
-					icons::inline(ui, Icon::People, 20.0, colors.muted);
-					ui.label(
-						design::semibold(ui, language.text("friends"), 16.0)
-							.color(colors.text_strong),
-					);
-					let (rule, _) = ui.allocate_exact_size(vec2(17.0, 24.0), egui::Sense::hover());
-					ui.painter().vline(
-						rule.center().x,
-						rule.y_range(),
-						egui::Stroke::new(1.0, colors.border),
-					);
-					for (tab, title) in [
-						(Tab::Online, language.text("friends-online")),
-						(Tab::All, language.text("friends-all")),
-						(Tab::Pending, language.text("friends-pending")),
-						(Tab::Restricted, language.text("friends-blocked-ignored")),
-						(Tab::Add, language.text("friends-add")),
-					] {
-						let count = (tab == Tab::Pending)
-							.then(|| {
-								state
-									.pending_friends()
-									.filter(|(_, _, incoming)| *incoming)
-									.count()
-							})
-							.filter(|count| {
-								*count > 0
-									&& !crate::interface_tweaks::on(
-										ui.ctx(),
-										extensions::InterfaceTweak::HiddenRequestCounts,
-									)
-							});
-						if header_tab(ui, &title, count, self.friends.tab == tab, tab == Tab::Add)
+				let width = ui.available_width();
+				let layout = if design::is_rtl() {
+					egui::Layout::right_to_left(egui::Align::Center)
+				} else {
+					egui::Layout::left_to_right(egui::Align::Center)
+				};
+				ui.allocate_ui_with_layout(
+					egui::vec2(width, 32.0),
+					layout.with_main_wrap(true),
+					|ui| {
+						ui.spacing_mut().item_spacing.x = 8.0;
+						ui.allocate_ui_with_layout(egui::vec2(0.0, 30.0), layout, |ui| {
+							icons::inline(ui, Icon::People, 20.0, colors.muted);
+							ui.label(
+								design::semibold(ui, language.text("friends"), 16.0)
+									.color(colors.text_strong),
+							);
+							let (rule, _) =
+								ui.allocate_exact_size(vec2(17.0, 24.0), egui::Sense::hover());
+							ui.painter().vline(
+								rule.center().x,
+								rule.y_range(),
+								egui::Stroke::new(1.0, colors.border),
+							);
+						});
+						for (tab, title) in [
+							(Tab::Online, language.text("friends-online")),
+							(Tab::All, language.text("friends-all")),
+							(Tab::Pending, language.text("friends-pending")),
+							(Tab::Restricted, language.text("friends-blocked-ignored")),
+							(Tab::Add, language.text("friends-add")),
+						] {
+							let count = (tab == Tab::Pending)
+								.then(|| {
+									state
+										.pending_friends()
+										.filter(|(_, _, incoming)| *incoming)
+										.count()
+								})
+								.filter(|count| {
+									*count > 0
+										&& !crate::interface_tweaks::on(
+											ui.ctx(),
+											extensions::InterfaceTweak::HiddenRequestCounts,
+										)
+								});
+							if header_tab(
+								ui,
+								&title,
+								count,
+								self.friends.tab == tab,
+								tab == Tab::Add,
+							)
 							.clicked()
-							&& self.friends.tab != tab
-						{
-							self.friends.tab = tab;
-							self.friends.query.clear();
+								&& self.friends.tab != tab
+							{
+								self.friends.tab = tab;
+								self.friends.query.clear();
+							}
 						}
-					}
-				});
+					},
+				);
 			});
 		ui.separator();
 		if matches!(self.friends.tab, Tab::Online | Tab::All)
@@ -472,7 +512,7 @@ impl MessagingUi {
 				.show(ui, |ui| {
 					ui.horizontal_top(|ui| {
 						icons::inline(ui, Icon::ShieldWarning, 18.0, colors.warning);
-						ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+						ui.with_layout(design::end_layout(egui::Align::TOP), |ui| {
 							if icons::button(
 								ui,
 								Icon::Close,
@@ -483,7 +523,7 @@ impl MessagingUi {
 							{
 								self.friends.presence_warning_dismissed = Some(state.generation);
 							}
-							ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP), |ui| {
+							ui.with_layout(design::start_layout(egui::Align::TOP), |ui| {
 								ui.add(
 									egui::Label::new(language.text("friends-status-warning"))
 										.wrap(),
@@ -674,13 +714,17 @@ impl MessagingUi {
 									);
 								}
 								let mut text = ui.new_child(
-									egui::UiBuilder::new()
-										.max_rect(layout.text)
-										.layout(egui::Layout::top_down(egui::Align::Min)),
+									egui::UiBuilder::new().max_rect(layout.text).layout(
+										egui::Layout::top_down(if design::is_rtl() {
+											egui::Align::Max
+										} else {
+											egui::Align::Min
+										}),
+									),
 								);
 								text.spacing_mut().item_spacing.y = 1.0;
 								text.spacing_mut().interact_size.y = 0.0;
-								text.horizontal(|ui| {
+								text.with_layout(design::start_layout(egui::Align::Center), |ui| {
 									ui.spacing_mut().item_spacing.x = 6.0;
 									ui.add(
 										egui::Label::new(
@@ -724,7 +768,7 @@ impl MessagingUi {
 											|status| profiles::presence_label(status).to_owned(),
 										)
 									});
-								text.horizontal(|ui| {
+								text.with_layout(design::start_layout(egui::Align::Center), |ui| {
 									ui.spacing_mut().item_spacing.x = 4.0;
 									profiles::voice_badge(
 										ui,
@@ -755,7 +799,7 @@ impl MessagingUi {
 								let mut actions = ui.new_child(
 									egui::UiBuilder::new()
 										.max_rect(layout.actions)
-										.layout(egui::Layout::left_to_right(egui::Align::Center)),
+										.layout(design::start_layout(egui::Align::Center)),
 								);
 								actions.spacing_mut().item_spacing.x = ACTION_GAP;
 								if restricted.is_none() {
@@ -804,7 +848,7 @@ impl MessagingUi {
 
 /// List heading aligned with the row content inset.
 fn section_label(ui: &mut egui::Ui, text: RichText) {
-	ui.horizontal(|ui| {
+	ui.with_layout(crate::design::start_layout(egui::Align::Center), |ui| {
 		ui.spacing_mut().interact_size.y = 0.0;
 		ui.add_space(10.0);
 		ui.label(text);
@@ -826,22 +870,49 @@ impl RowLayout {
 	fn new(rect: egui::Rect, actions: usize) -> Self {
 		let inner = rect.shrink2(vec2(10.0, 0.0));
 		let width = actions as f32 * ACTION + actions.saturating_sub(1) as f32 * ACTION_GAP;
-		let actions = egui::Rect::from_min_max(
-			egui::pos2(inner.right() - width, rect.center().y - ACTION / 2.0),
-			egui::pos2(inner.right(), rect.center().y + ACTION / 2.0),
-		);
-		Self {
-			avatar: egui::Rect::from_min_size(
+		let rtl = design::is_rtl();
+		let actions = if rtl {
+			egui::Rect::from_min_max(
+				egui::pos2(inner.left(), rect.center().y - ACTION / 2.0),
+				egui::pos2(inner.left() + width, rect.center().y + ACTION / 2.0),
+			)
+		} else {
+			egui::Rect::from_min_max(
+				egui::pos2(inner.right() - width, rect.center().y - ACTION / 2.0),
+				egui::pos2(inner.right(), rect.center().y + ACTION / 2.0),
+			)
+		};
+		let avatar = if rtl {
+			egui::Rect::from_min_size(
+				egui::pos2(inner.right() - 40.0, rect.center().y - 20.0),
+				vec2(40.0, 40.0),
+			)
+		} else {
+			egui::Rect::from_min_size(
 				egui::pos2(inner.left(), rect.center().y - 20.0),
 				vec2(40.0, 40.0),
-			),
-			text: egui::Rect::from_min_max(
+			)
+		};
+		let text = if rtl {
+			egui::Rect::from_min_max(
+				egui::pos2(
+					(actions.right() + 12.0).min(inner.right() - 53.0),
+					rect.center().y - 19.0,
+				),
+				egui::pos2(inner.right() - 52.0, rect.center().y + 21.0),
+			)
+		} else {
+			egui::Rect::from_min_max(
 				egui::pos2(inner.left() + 52.0, rect.center().y - 19.0),
 				egui::pos2(
 					(actions.left() - 12.0).max(inner.left() + 53.0),
 					rect.center().y + 21.0,
 				),
-			),
+			)
+		};
+		Self {
+			avatar,
+			text,
 			actions,
 		}
 	}
@@ -1008,32 +1079,73 @@ fn search(ui: &mut egui::Ui, query: &mut String, id: egui::Id, hint: &str) -> eg
 		.corner_radius(8)
 		.inner_margin(egui::Margin::symmetric(12, 6))
 		.show(ui, |ui| {
-			ui.horizontal(|ui| {
-				let edit = ui.add(
-					egui::TextEdit::singleline(query)
-						.id(id)
-						.hint_text(hint)
-						.char_limit(128)
-						.frame(egui::Frame::NONE)
-						.desired_width((ui.available_width() - 30.0).max(40.0)),
-				);
-				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-					if query.is_empty() {
-						icons::inline(ui, Icon::Search, 18.0, colors.muted);
-					} else if icons::button(
-						ui,
-						Icon::Close,
-						22.0,
-						&crate::i18n::translate("friends-search-clear-search"),
-					)
-					.clicked()
-					{
-						query.clear();
-					}
-				});
-				edit
-			})
-			.inner
+			let rtl = design::is_rtl();
+			let row_h = 22.0;
+			let total = ui.available_width().max(80.0);
+			let (rect, _) = ui.allocate_exact_size(egui::vec2(total, row_h), egui::Sense::hover());
+			let icon_w = 24.0;
+			let gap = 8.0;
+			let (icon_rect, edit_rect) = if rtl {
+				(
+					egui::Rect::from_min_size(rect.left_top(), egui::vec2(icon_w, row_h)),
+					egui::Rect::from_min_max(
+						egui::pos2(rect.left() + icon_w + gap, rect.top()),
+						rect.right_bottom(),
+					),
+				)
+			} else {
+				(
+					egui::Rect::from_min_max(
+						egui::pos2(rect.right() - icon_w, rect.top()),
+						rect.right_bottom(),
+					),
+					egui::Rect::from_min_max(
+						rect.left_top(),
+						egui::pos2(rect.right() - icon_w - gap, rect.bottom()),
+					),
+				)
+			};
+			let mut clear_clicked = false;
+			let show_search = query.is_empty();
+			let mut icon_ui = ui.new_child(
+				egui::UiBuilder::new()
+					.max_rect(icon_rect)
+					.layout(egui::Layout::left_to_right(egui::Align::Center)),
+			);
+			if show_search {
+				icons::inline(&mut icon_ui, Icon::Search, 18.0, colors.muted);
+			} else if icons::button(
+				&mut icon_ui,
+				Icon::Close,
+				22.0,
+				&crate::i18n::translate("friends-search-clear-search"),
+			)
+			.clicked()
+			{
+				clear_clicked = true;
+			}
+			let mut edit_ui = ui.new_child(
+				egui::UiBuilder::new()
+					.max_rect(edit_rect)
+					.layout(egui::Layout::left_to_right(egui::Align::Center)),
+			);
+			let edit = edit_ui.add(
+				egui::TextEdit::singleline(query)
+					.align(if rtl {
+						egui::Align2::RIGHT_CENTER
+					} else {
+						egui::Align2::LEFT_CENTER
+					})
+					.id(id)
+					.hint_text(hint)
+					.char_limit(128)
+					.frame(egui::Frame::NONE)
+					.desired_width(edit_rect.width().max(20.0)),
+			);
+			if clear_clicked {
+				query.clear();
+			}
+			edit
 		});
 	let edit = frame.inner;
 	ui.painter().rect_stroke(
@@ -1054,6 +1166,83 @@ mod tests {
 	use super::*;
 	use client_core::{Envelope, Event, user_actions::Event as Relationship};
 	use model::{Id, Patch};
+
+	#[test]
+	fn narrow_friends_header_keeps_all_tabs_clickable() {
+		use crate::i18n::{Language, set_current};
+
+		for language in [Language::English, Language::Arabic] {
+			set_current(language);
+			let ctx = egui::Context::default();
+			// The rail and sidebar occupy the rest of a supported narrow window.
+			let page = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(310.0, 600.0));
+			let mut state = test_support::friends_demo_state();
+			let mut messaging = MessagingUi {
+				language,
+				..Default::default()
+			};
+			let mut frame = |messaging: &mut MessagingUi, events| {
+				let mut output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(page),
+						events,
+						..Default::default()
+					},
+					|ui| messaging.friends_page(ui, &mut state, &mut vec![]),
+				);
+				output.textures_delta.clear();
+				output
+			};
+			for (tab, key) in [
+				(Tab::All, "friends-all"),
+				(Tab::Pending, "friends-pending"),
+				(Tab::Restricted, "friends-blocked-ignored"),
+				(Tab::Add, "friends-add"),
+				(Tab::Online, "friends-online"),
+			] {
+				let title = language.text(key);
+				let output = frame(&mut messaging, vec![]);
+				let (label, clip) = output
+					.shapes
+					.iter()
+					.find_map(|shape| {
+						let egui::Shape::Text(text) = &shape.shape else {
+							return None;
+						};
+						(text.galley.job.text == title).then(|| {
+							(
+								text.galley.rect.translate(text.pos.to_vec2()),
+								shape.clip_rect,
+							)
+						})
+					})
+					.unwrap();
+				assert!(
+					page.intersect(clip).contains_rect(label),
+					"{language:?} {key}: {label:?}"
+				);
+				let pos = label.center();
+				for pressed in [true, false] {
+					frame(
+						&mut messaging,
+						vec![
+							egui::Event::PointerMoved(pos),
+							egui::Event::PointerButton {
+								pos,
+								button: egui::PointerButton::Primary,
+								pressed,
+								modifiers: egui::Modifiers::NONE,
+							},
+						],
+					);
+				}
+				assert!(
+					messaging.friends.tab == tab,
+					"{language:?} {key} did not activate"
+				);
+			}
+		}
+	}
 
 	fn apply(state: &mut State, event: Event) {
 		state.apply(Envelope {

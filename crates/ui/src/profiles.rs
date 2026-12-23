@@ -377,7 +377,7 @@ pub(crate) fn activity_card(
 				if spotify {
 					icons::inline(ui, Icon::Spotify, 14.0, muted);
 				}
-				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+				ui.with_layout(crate::design::end_layout(egui::Align::Center), |ui| {
 					// Keyboard focus and an open menu keep the button visible off-hover.
 					let more_id = ui.next_auto_id();
 					if !card_hovered
@@ -840,7 +840,7 @@ fn activity_row(
 				icon.right() + 8.0..=(chevron.left() - 6.0).max(icon.right() + 9.0),
 				rect.y_range(),
 			))
-			.layout(egui::Layout::left_to_right(egui::Align::Center)),
+			.layout(crate::design::start_layout(egui::Align::Center)),
 	);
 	text.spacing_mut().item_spacing.x = 6.0;
 	let verb = activity_verb(activity);
@@ -2262,7 +2262,7 @@ fn mutuals_panel(
 										.strong(),
 								);
 								ui.with_layout(
-									egui::Layout::right_to_left(egui::Align::Center),
+									crate::design::end_layout(egui::Align::Center),
 									|ui| {
 										ui.label(
 											RichText::new(count.to_string())
@@ -4094,7 +4094,7 @@ fn card_view(
 			ui.scope_builder(
 				UiBuilder::new()
 					.max_rect(circles)
-					.layout(egui::Layout::right_to_left(egui::Align::Center)),
+					.layout(crate::design::end_layout(egui::Align::Center)),
 				|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
 					let more = header_circle(ui, Icon::More, "profiles-show-more", true);
@@ -4390,7 +4390,7 @@ fn card_view(
 									(ui.available_width() - tag_width).max(0.0),
 									if full { 34.0 } else { 24.0 },
 								),
-								egui::Layout::left_to_right(egui::Align::Center),
+								crate::design::start_layout(egui::Align::Center),
 								|ui| {
 									// Like Discord, the profile name stays neutral (roles show as
 									// chips) unless the account wears a Nitro name style.
@@ -5694,7 +5694,7 @@ pub fn show_guild_tag(
 									+ 26.0;
 								ui.allocate_ui_with_layout(
 									vec2((ui.available_width() - chip_reserve).max(60.0), 22.0),
-									egui::Layout::left_to_right(egui::Align::Center),
+									crate::design::start_layout(egui::Align::Center),
 									|ui| {
 										ui.add(
 											egui::Label::new(design::semibold(

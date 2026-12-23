@@ -7038,3 +7038,599 @@ server-file-manage-denied = 你已无权管理此服务器。
 server-guide-response-invalid = 服务器指南的响应无效。
 server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
 server-members-ban-partial-error = Discord 未能封禁部分所选成员。
+
+section-user = 用户设置
+
+theme-maker-description = 做出你的风格。可在对话中预览变更。
+
+settings-text-sizes = 文字大小
+
+account-badge-bot = BOT
+# Context: name
+
+channel-list-heading-message-requests = 消息请求
+# Context: label
+
+message-request-ignore-tooltip = 忽略请求
+# Context: label
+
+channel-browser-subtitle = 选择要在频道列表中显示的频道。
+
+channel-menu-context-favorites-are-saved-on-this-device = 收藏会保存在这台设备上。
+# Context: context
+
+channel-permissions-add-allows-members-to-change-channel-permissions = 成员可以变更频道权限。
+# Context: add
+
+channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = 成员可以编辑频道设置并删除频道。
+# Context: add
+
+channel-permissions-add-allows-members-to-view-these-channels = 成员可以检视这些频道。
+# Context: add
+
+channel-permissions-targets-add-member = 新增成员
+# Context: targets
+
+channel-permissions-targets-member-id = 成员 ID
+# Context: targets
+
+channel-permissions-targets-role = 身份组
+# Context: targets
+
+channel-permissions-targets-search-roles-or-loaded-members = 搜索身份组或已加载的成员
+
+fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 灵巧的棕色狐狸跃过懒惰的狗。0123456789
+# Context: show
+
+group-menu-menu-mute-notifications-until-you-unmute-this-conversation = 静音通知，直到你取消静音这个对话。
+# Context: menu
+
+group-menu-menu-pinned-direct-messages-are-saved-on-this-device = 置顶的私信会保存在这台设备上。
+# Context: menu
+
+keybinds-show-voice-global-availability = 全局可用性
+# Context: show_voice
+
+messaging-permissions-tab-connected-games = 已链接游戏
+# Context: label
+
+messaging-permissions-tab-direct-messages = 私信
+# Context: label
+
+messaging-permissions-tab-friend-requests = 朋友邀请
+# Context: label
+
+messaging-permissions-tab-spam = 垃圾消息过滤
+
+notification-settings-notification-settings-open = 开启
+# Context: notification_settings
+
+notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 铃声、通话设备与麦克风处理。
+# Context: notification_settings
+
+notification-settings-notification-settings-voice-video = 语音及视频
+# Context: label
+
+post-menu-context-add-to-favorites = 加入最爱
+# Context: context
+
+post-menu-context-favorites-are-saved-on-this-device = 最爱会保存在这个设备上。
+# Context: context
+
+post-menu-context-remove-from-favorites = 移出最爱
+# Context: context
+
+profiles-more-menu-add-friend-nickname = 新增朋友昵称
+# Context: more_menu
+
+profiles-more-menu-add-note = 新增笔记
+# Context: more_menu
+
+profiles-more-menu-block = 屏蔽
+
+profiles-username-unavailable = 打开此个人资料以加载用户名
+
+profiles-ignore-hint = 使用 Discord 的“忽略”设置而非屏蔽。对方不会收到通知。
+
+profiles-report-hint = 在浏览器打开 Discord 的支持表单，并复制对方的用户 ID
+
+profiles-more-menu-edit-friend-nickname = 编辑朋友昵称
+
+profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 静音这个私信的通知，直到你取消静音。
+# Context: more_menu
+
+profiles-more-menu-no-open-direct-message-with-this-user = 目前没有与这个用户的私信。
+# Context: more_menu
+
+profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 朋友昵称仅开放给已确认的朋友。
+# Context: more_menu
+
+profiles-more-menu-unblock = 解除屏蔽
+# Context: more_menu
+
+server-admin-dialog-kick-member = 移出成员
+# Context: dialog
+
+server-admin-member-card-invite = 邀请
+# Context: member_card
+
+server-admin-member-card-member-actions = 成员操作
+# Context: member_card
+
+server-admin-member-card-member-details = 成员详情
+# Context: member_card
+
+server-admin-member-menu-block = 屏蔽
+# Context: member_menu
+
+server-admin-member-menu-roles = 身份组
+# Context: member_menu
+
+server-admin-member-menu-unblock = 解除屏蔽
+# Context: members
+
+server-admin-members-first-page = 第一页
+# Context: members
+
+server-admin-members-joined-in-the-last-7-days = 最近 7 天加入
+# Context: members
+
+server-admin-members-next-page = 下一页
+# Context: members
+
+server-admin-members-of = ／
+# Context: members
+
+server-roles-display-this-is-how-members-with-this-role-appear = 拥有这个身份组的成员看起来会像这样。
+# Context: display
+
+server-roles-editor-back-to-roles = ← 返回身份组
+# Context: editor
+
+server-roles-editor-choose-role = 选择身份组
+# Context: editor
+
+server-roles-editor-delete-role = 删除身份组
+# Context: editor
+
+server-roles-editor-edit-role = 编辑身份组
+# Context: editor
+
+server-roles-editor-role-actions = 身份组操作
+# Context: editor
+
+server-roles-list-edit-role = 编辑身份组
+# Context: list
+
+server-roles-list-members = 成员
+# Context: list
+
+server-roles-list-roles-2 = 身份组
+# Context: list
+
+server-roles-members-showing = 显示中
+# Context: navigation
+
+server-roles-navigation-back = ←  返回
+# Context: navigation
+
+server-roles-navigation-create-role = 创建身份组
+# Context: permissions
+
+settings-chat-settings-emoji = 表情符号
+
+updates-update-log = 更新日志
+# Context: update_settings
+
+user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = 静音此私信的通知，直到你取消静音。
+# Context: contents
+
+user-menu-contents-no-open-direct-message-with-this-user = 你与此用户没有已打开的私信。
+# Context: contents
+
+user-menu-contents-pinned-direct-messages-are-saved-on-this-device = 置顶的私信会保存在此设备上。
+# Context: contents
+
+user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 私人昵称仅限已相互确认的好友。
+# Context: contents
+
+user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = 从此聊天列表移除此聊天，消息会保留。
+# Context: contents
+
+voice-server-unmute = 取消服务器静音
+
+voice-voice-participant-menu-unmute = 取消静音
+# Context: voice_participant_menu
+
+onboarding-show-title = 欢迎来到 { $server }
+# Context: show
+
+onboarding-show-subtitle = 回答几个问题并同意规则，就能开始聊天。
+# Context: show
+
+onboarding-show-this-server = 这个服务器
+# Context: body
+
+onboarding-prompt-pick-one = 请选一个
+# Context: prompt
+
+onboarding-prompt-pick-any = 可多选
+# Context: rules
+
+onboarding-field-agree = 我已阅读并同意规则
+
+server-members-header-subtitle = 查看、搜索并管理这个服务器的成员。
+
+join-server-title-create-your-server = 创建你的服务器
+
+join-server-subtitle-create-your-server = 服务器是你和朋友相聚的地方。创建属于你的服务器，开始聊天吧。
+
+join-server-title-tell-us-more = 告诉我们更多关于你服务器的信息
+
+join-server-subtitle-tell-us-more = 你的新服务器是给几个朋友用，还是给更大的社区用？
+
+join-server-title-customize = 自定义你的服务器
+
+join-server-subtitle-customize = 为你的新服务器设置名称和图标。之后也可以更改。
+
+join-server-action-please-wait = 请稍候…
+
+join-server-action-join-server = 加入服务器
+
+join-server-action-check-invite = 检查邀请
+
+voice-profile-voice-isolation = 语音隔离
+
+voice-profile-voice-isolation-detail = 为语音提供自动降噪、回声消除和自动增益。
+
+voice-profile-studio = 工作室
+
+voice-profile-studio-detail = 不使用降噪、回声消除或自动增益的开放麦克风。
+
+voice-profile-custom = 自定义
+
+voice-profile-custom-detail = 自行选择降噪、灵敏度和处理方式。
+
+voice-rnnoise-fallback = RNNoise 已启用：此设备负载过高，无法使用 DeepFilterNet。
+
+voice-microphone-gain = 麦克风增益
+
+voice-speaker-volume = 扬声器音量
+
+voice-stop-preview = 停止预览
+
+voice-preview-camera = 预览摄像头
+
+voice-looking-for-cameras = 正在查找摄像头...
+
+notification-sound-new-message = 新消息
+
+notification-sound-new-message-current-channel = 我正在查看的频道中的新消息
+
+notification-sound-incoming-ring = 来电铃声
+
+notification-sound-outgoing-ring = 去电铃声
+
+notification-sound-microphone-muted = 麦克风已静音
+
+notification-sound-microphone-unmuted = 麦克风已取消静音
+
+notification-sound-deafen = 关闭声音
+
+notification-sound-undeafen = 恢复声音
+
+messaging-permissions-filter-all-spam = 过滤所有垃圾消息
+
+messaging-permissions-filter-non-friends = 过滤非好友的消息
+
+messaging-permissions-filter-non-friends-recommended = 推荐
+
+messaging-permissions-dont-filter-spam = 不过滤垃圾消息
+
+messaging-permissions-allow-dms = 允许来自其他服务器成员的私信
+
+messaging-permissions-filter-requests = 过滤来自我可能不认识的服务器成员的消息
+
+messaging-permissions-filter-requests-detail = 将来自你可能不认识的人的消息移至消息请求。
+
+extensions-create-theme = 创建主题
+
+extensions-more = 更多
+
+extensions-refresh = 刷新
+
+extensions-import-package = 导入包…
+
+extensions-install-theme = 安装主题
+
+extensions-review-and-enable = 查看并启用
+
+server-invite-copied = 已复制
+
+server-invite-copy = 复制
+
+server-invite-create-link-prompt = 创建要分享的链接
+
+updates-not-checked = 尚未检查更新。
+
+voice-view-voice-channel = 查看语音频道
+
+voice-you-are-streaming = 你正在直播
+
+voice-watching = 正在观看
+
+voice-you-are-already-streaming = 你已在此频道直播
+
+voice-stop-watching-before-opening-another = 打开另一个直播前，请先停止观看当前直播
+
+voice-join-channel-before-watching = 观看前请先加入此语音频道
+
+voice-stream-no-longer-live = 此直播已结束
+
+voice-could-not-join-stream-channel = 无法加入此直播的语音频道
+
+voice-leave-current-call-before-watching = 观看此直播前请先离开当前通话
+
+voice-stream-not-available-in-connected-channel = 此直播在已连接的语音频道中不可用
+
+voice-your-screen-local-preview = 你的屏幕 · 本地预览
+
+voice-click-or-escape-to-return-grid = 点击或按 Esc 返回网格
+
+notification-sound-camera-on = 摄像头已开启
+
+notification-sound-screen-share-started = 屏幕共享已开始
+
+notification-sound-call-joined = 已加入通话
+
+notification-sound-user-left-call = 用户已离开通话
+
+notification-sound-viewer-joined-stream = 观众已加入直播
+
+messaging-permissions-friend-server-members = 服务器成员
+
+messaging-permissions-friend-server-members-detail = 仅来自你也允许私信的服务器。
+
+messaging-permissions-personalized-requests = 显示个性化消息
+
+messaging-permissions-personalized-requests-detail = 在收到的好友请求中显示个性化消息。如果你接受，消息仍会显示在你的私信中。
+
+messaging-permissions-game-friend-dms-detail = 允许已连接游戏中的好友向你发送私信并邀请你游玩，即使游戏未打开。
+
+messaging-permissions-game-dms-shared = 仅显示同样在玩该游戏的人的私信
+
+messaging-permissions-game-dms-none = 不显示私信
+
+keybinds-section-navigation-desc = 无需使用鼠标即可在 Serein 中导航。
+
+keybinds-section-chat-desc = 对当前打开的会话执行操作。
+
+keybinds-section-messages-desc = 编辑器快捷键仅在你输入时生效。
+
+keybinds-section-text-formatting = 文本格式
+
+keybinds-section-text-formatting-desc = 在编辑器中应用或移除格式。
+
+keybinds-section-development-desc = 复制构建和环境信息以用于问题报告。
+
+keybinds-section-voice-desc = 在 Serein 获得焦点时控制麦克风。按键说话在“语音和视频”中配置。
+
+keybinds-ptt-release-delay = 按键说话释放延迟
+
+keybinds-ptt-release-delay-desc = 松开按键后继续短暂传输，避免句尾被截断。再次按下时计时器会重置。
+
+keybinds-ms-suffix =  毫秒
+
+keybinds-already-bound-to = 已绑定到 { $action }。
+
+voice-no-stream-preview = 没有可用的直播预览
+
+voice-not-in-this-channel = 你不在此语音频道中。
+
+voice-join-channel-to-watch = 加入语音频道以观看此直播。
+
+voice-stream-join-channel-failed = 无法加入此直播的语音频道
+
+ext-cap-chat-draft-read = 读取我的草稿并建议文本更改
+
+ext-cap-chat-input-read-visible = 读取消息框中可见的扩展文本
+
+ext-cap-chat-timeline-read = 读取已加载的消息和频道状态
+
+ext-cap-ui-selection-read = 读取当前打开的频道以及已加载的服务器/频道
+
+ext-cap-theme-settings-read = 读取所选主题设置和可用的扩展主题
+
+ext-cap-extension-catalog-read = 读取已安装和已启用的扩展
+
+ext-cap-profile-read = 读取我的个人资料以及 Serein 已加载的个人资料
+
+ext-cap-presence-read = 读取已加载的用户在线状态
+
+ext-cap-member-roles-read = 读取已加载的成员角色 ID
+
+ext-cap-role-permissions-read = 读取已加载的角色和频道权限覆盖
+
+ext-cap-auth-session-read = 读取当前活动的 Discord 登录
+
+ext-cap-voice-state-read = 读取我自己的语音连接和设备设置
+
+ext-cap-ui-toast = 在应用中显示小状态文本
+
+ext-cap-message-metadata-read = 读取已加载的嵌入文本、贴纸和消息引用元数据
+
+ext-cap-forum-data-read = 读取已加载的论坛和帖子摘要
+
+ext-cap-channel-metadata-read = 读取已加载的频道主题、分类、帖子详情和权限
+
+ext-cap-member-details-read = 读取已加载的服务器成员、角色和服务器资料
+
+ext-cap-message-context-read = 读取已加载的消息回复、提及、附件元数据和反应
+
+ext-cap-timeline-read = 读取当前会话中已加载的消息
+
+ext-cap-members-read = 读取当前会话中已加载的成员
+
+ext-cap-friends-management-actions = 建议好友、屏蔽、昵称和备注更改以供批准
+
+ext-cap-navigation-actions = 建议打开会话、个人资料、搜索和应用视图
+
+extensions-default-description = 为你的会话添加一个新工具。
+
+voice-switch-calls-title = 切换通话？
+
+voice-stay-in-call = 留在通话中
+
+voice-join-voice = 加入语音
+
+voice-join-call = 加入通话
+
+voice-decline = 拒绝
+
+voice-preview-title = 语音预览
+
+voice-call-failed = 通话失败
+
+voice-connected = 语音已连接
+
+voice-connecting = 正在连接…
+
+voice-switch-to-channel = 切换到此语音频道
+
+status-paste-cancelled = 已取消粘贴；请聚焦消息框后重试粘贴
+
+status-paste-too-large = 粘贴的文本超出草稿限制
+
+status-cancel-reply-before-restore = 恢复此消息前请先取消当前回复
+
+status-text-restored-reselect-attachment = 文本已恢复；再次发送前请重新选择附件
+
+status-clear-draft-before-restore = 恢复待处理文本前，请保留或清除现有草稿
+
+status-no-mention-permission = 你没有权限在此频道提及任何人。
+
+status-draft-budget-full = 草稿数量已满。恢复待处理文本前请清除现有草稿
+
+status-earlier-message = 更早的消息
+
+voice-camera-settings = 摄像头设置
+
+voice-noise-suppression-desc = 降噪会在本地减少键盘声、呼吸声和风扇噪音。
+
+voice-selected-channel = 所选频道
+
+voice-switch-calls-body = 你已在另一个通话中。离开并加入 { $name }？
+
+voice-call-switch-cancelled = 已取消切换通话：上一个通话尚未完成断开。请尝试重新加入。
+
+status-finish-edit-before-sticker = 发送贴纸前请先完成或取消编辑。
+
+status-wait-upload-before-sticker = 发送贴纸前请等待上传完成。
+
+status-finish-edit-before-gif = 发送 GIF 前请先完成或取消编辑。
+
+status-send-unavailable = 当前连接或权限下无法发送
+
+status-mention-will-not-fit = 提及内容放不下。请缩短此消息或释放草稿空间。
+
+status-formatting-will-not-fit = 格式内容放不下。请缩短此消息或释放草稿空间。
+
+status-edit-kept-wait = 已保留编辑。请等待当前消息和连接，并输入非空文本。
+
+status-no-message-box-mention = 此视图没有消息框，因此未添加提及。
+
+status-cached-history-awaiting-sync = 已缓存的历史记录 · 等待同步
+
+status-conversation-unavailable = 对话不可用
+
+status-opened-from-archive = 从归档中打开
+
+status-emoji-will-not-fit = 表情符号放不下。请缩短此消息或释放草稿空间。
+
+status-image-share-no-attach = 此处无法附加图片；请添加文本以发送命名链接。
+
+status-message-not-returned = 未返回该消息；它可能已被删除或变得不可用
+
+status-no-permission-use-command = 你没有权限在此频道中使用此命令。
+
+status-finish-edit-upload-before-slash = 在使用斜杠命令前，请先完成编辑或上传。
+
+status-remove-attachments-before-msg = 在使用 /msg 前，请先发送或移除所选附件。
+
+status-wait-previous-dm = 请等待上一条私信打开。
+
+status-clear-draft-space-before-msg = 在使用 /msg 前请先释放一些草稿空间。你的草稿已保留。
+
+status-open-dm-first-or-choose-friend = 请先与此用户打开私信，或使用 /msg 选择一位好友。
+
+status-dm-opened-review-enter-send = 私信已打开。请检查消息，然后按 Enter 发送。
+
+status-choose-command-before-run = 运行前请先从列表中选择一个命令。
+
+status-slash-command-too-long = 斜杠命令的结果超出了消息长度限制。
+
+status-slash-gif-sticker-too-long = GIF 或贴纸搜索最多使用 64 个字符。
+
+status-slash-msg-recipient-required = 请选择收件人：/msg @user [消息]
+
+status-slash-text-required = 请在斜杠命令后添加一些文本。
+
+status-slash-command-budget-exceeded = 斜杠命令超出了会话输入预算。你的草稿已保留。
+
+status-wait-current-dm-action = 请等待当前私信操作完成
+
+status-calls-unavailable-session = 此会话中无法使用通话
+
+status-dm-action-unavailable-kept = 此私信操作不可用；你的消息已保留
+
+status-clear-draft-space-before-profile-open = 打开聊天前请先释放一些草稿空间；你的个人资料消息已保留
+
+extensions-ui-toolbar-refresh = 刷新
+
+extensions-ui-toolbar-import-package = 导入包…
+
+extensions-ui-toolbar-create-theme = 创建主题
+
+extensions-ui-toolbar-more = 更多
+
+extensions-ui-card-body-install-theme = 安装主题
+
+extensions-ui-card-body-use-theme = 使用主题
+
+extensions-ui-card-body-edit-theme = 编辑主题
+
+settings-account-page-exit-preview = 退出预览
+
+extension-description-anonymise-file-names = 为附件指定随机名称。名称以 emoji- 或 sticker- 开头的文件保留原名。
+
+extension-description-clear-urls = 自动移除你发送的 URL 中的跟踪元素。适用于所有平台。
+
+extension-description-copy-emoji-markdown = 从表情选择器和反应中将表情复制为类似 <:blobcatcozy:1026533070955872337> 的格式化字符串。
+
+extension-description-reverse-image-search = 通过右键菜单使用 Google Lens、Bing、Yandex、TinEye 或 SauceNAO 搜索任何图片。
+
+extensions-ui-card-body-retry-cleanup = 重试清理
+
+join-server-audience-skip-this-question = 跳过此问题
+
+voice-fullscreen-hint = 全屏查看此屏幕共享
+
+voice-join-listen-hint = 加入并收听。此频道不允许发言。
+
+voice-camera-off-offline-preview = 离线预览中摄像头已关闭
+
+voice-share-camera-with-call = 在此通话中共享选定的摄像头
+
+voice-stop-sharing-screen = 停止共享屏幕
+
+voice-share-screen-or-window = 共享屏幕或窗口
+
+voice-screen-share-requires-desktop = 屏幕共享需要已连接的通话、视频权限和受支持的桌面环境。
+
+voice-share-your-screen = { screen-show-share-your-screen }
+
+voice-live = { voice-live-badge-live-2 }
+
+notifications-home-friend-requests = { $count }条好友请求
+
+notifications-home-message-requests = { $count }条消息请求

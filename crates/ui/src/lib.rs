@@ -1666,7 +1666,7 @@ impl MessagingUi {
 				ctx.input_mut(|i| i.events.push(egui::Event::Paste(text)));
 				self.pasted_text_frame = Some(ctx.cumulative_frame_nr());
 			} else {
-				state.status = "Paste cancelled; focus the message and paste again";
+				state.status = "status-paste-cancelled";
 			}
 		} else if paste_enabled && self.pasted_text_frame != Some(ctx.cumulative_frame_nr()) {
 			let mut request = AttachmentPaste {
@@ -1737,7 +1737,7 @@ impl MessagingUi {
 			.as_ref()
 			.is_some_and(|text| text.len() > MAX_DRAFT_BYTES)
 		{
-			state.status = "Pasted text exceeds the draft limit";
+			state.status = "status-paste-too-large";
 		} else if request
 			.image
 			.as_ref()
@@ -2060,66 +2060,24 @@ impl MessagingUi {
 				ui.style_mut().interaction.selectable_labels = false;
 				let rect = ui.max_rect();
 				design::window_drag(ui, rect);
-				let left_end = ui
-					.scope_builder(
-						egui::UiBuilder::new()
-							.max_rect(egui::Rect::from_min_max(
-								egui::pos2(
-									rect.left() + design::TRAFFIC_LIGHT_INSET + 8.0,
-									rect.top(),
-								),
-								rect.right_bottom(),
-							))
-							.layout(egui::Layout::left_to_right(egui::Align::Center)),
-						|ui| {
-							ui.spacing_mut().item_spacing.x = 4.0;
-							if ui
-								.add_enabled_ui(
-									self.settings.open
-										|| self.server_settings.is_open()
-										|| state.trail.can_go_back(),
-									|ui| icons::button(ui, icons::Icon::ArrowLeft, 28.0, "Back"),
-								)
-								.inner
-								.clicked()
-							{
-								self.navigate_history(state, commands, true);
-							}
-							if ui
-								.add_enabled_ui(
-									!self.settings.open
-										&& !self.server_settings.is_open()
-										&& state.trail.can_go_forward(),
-									|ui| {
-										icons::button(ui, icons::Icon::ArrowRight, 28.0, "Forward")
-									},
-								)
-								.inner
-								.clicked()
-							{
-								self.navigate_history(state, commands, false);
-							}
-						},
-					)
-					.response
-					.rect
-					.right();
-				let right_inset = if design::WINDOW_CONTROLS_WIDTH > 0.0 {
+				let rtl = design::is_rtl();
+				let controls_inset = if design::WINDOW_CONTROLS_WIDTH > 0.0 {
 					0.0
 				} else {
 					12.0
 				};
-				// The right side lays out before the title so the title takes only the space
-				// left between both sides. The update badge measures its own galley; the build
-				// and offline pills keep conservative bounds wider than they ever draw, so a
-				// badge that would crowd the title is left out.
-				let update_badge = (self.updates.available || self.updates.ready).then(|| {
-					let (label, icon) = if self.updates.ready {
+				let update_ready = self.updates.ready;
+				let update_available = self.updates.available;
+				let update_busy = self.updates.busy;
+				let update_status = self.updates.status.clone();
+				let build = self.build;
+				let update_badge = (update_available || update_ready).then(|| {
+					let (label, icon) = if update_ready {
 						(
 							"updates-shows-update-banner-restart-to-update",
 							icons::Icon::Reload,
 						)
-					} else if self.updates.busy {
+					} else if update_busy {
 						(
 							"updates-shows-update-banner-updating",
 							icons::Icon::Download,
@@ -2136,115 +2094,321 @@ impl MessagingUi {
 					(icon, galley)
 				});
 				let badge_room = update_badge.as_ref().map_or(
-					if self.build.channel != design::Channel::Stable {
+					if build.channel != design::Channel::Stable {
 						BUILD_BADGE_ROOM
 					} else {
 						0.0
 					},
 					|(_, galley)| galley.size().x + 13.0 + 5.0 + 12.0,
 				);
-				let right_start = ui
-					.scope_builder(
-						egui::UiBuilder::new()
-							.max_rect(egui::Rect::from_min_max(
-								egui::pos2(left_end + 10.0, rect.top()),
-								rect.right_bottom() - egui::vec2(right_inset, 0.0),
-							))
-							.layout(egui::Layout::right_to_left(egui::Align::Center)),
-						|ui| {
-							if !cfg!(target_os = "linux") || self.uses_custom_title_bar() {
-								design::window_controls(ui);
-							}
-							ui.spacing_mut().item_spacing.x = 10.0;
-							if ui.available_width() >= badge_room
-								&& let Some((icon, galley)) = &update_badge
-							{
-								let icon_size = 13.0;
-								let gap = 5.0;
-								let pad = egui::vec2(6.0, 2.0);
-								let size = egui::vec2(
-									galley.size().x + icon_size + gap + pad.x * 2.0,
-									galley.size().y.max(icon_size) + pad.y * 2.0,
-								);
-								let (rect, response) =
-									ui.allocate_exact_size(size, egui::Sense::click());
-								ui.painter().rect_filled(
-									rect,
-									255,
-									colors.accent.gamma_multiply(if response.hovered() {
-										0.24
-									} else {
-										0.16
-									}),
-								);
-								let icon_rect = egui::Rect::from_center_size(
-									egui::pos2(
-										rect.left() + pad.x + icon_size / 2.0,
-										rect.center().y,
-									),
-									egui::Vec2::splat(icon_size),
-								);
-								icons::paint(ui.painter(), *icon, icon_rect, colors.accent);
-								ui.painter().galley(
-									egui::pos2(
-										icon_rect.right() + gap,
-										rect.center().y - galley.size().y / 2.0,
-									),
-									galley.clone(),
-									colors.accent,
-								);
-								if response
-									.on_hover_text(crate::i18n::translate_if_key(
-										&self.updates.status,
-									))
+				let show_controls = !cfg!(target_os = "linux") || self.uses_custom_title_bar();
+				let traffic_left = design::TRAFFIC_LIGHT_INSET;
+				let nav_rect = |left: f32, right: f32| {
+					egui::Rect::from_min_max(
+						egui::pos2(left, rect.top()),
+						egui::pos2(right, rect.bottom()),
+					)
+				};
+				let (left_end, right_start) = if rtl {
+					// Windows caption controls stay on the right, clear of the resize target.
+					let left_start = ui
+						.scope_builder(
+							egui::UiBuilder::new()
+								.max_rect(nav_rect(
+									rect.left() + traffic_left + 8.0,
+									rect.left() + traffic_left + 320.0,
+								))
+								.layout(egui::Layout::left_to_right(egui::Align::Center)),
+							|ui| {
+								ui.spacing_mut().item_spacing.x = 10.0;
+								if ui.available_width() >= badge_room
+									&& let Some((icon, galley)) = &update_badge
+								{
+									let icon_size = 13.0;
+									let gap = 5.0;
+									let pad = egui::vec2(6.0, 2.0);
+									let size = egui::vec2(
+										galley.size().x + icon_size + gap + pad.x * 2.0,
+										galley.size().y.max(icon_size) + pad.y * 2.0,
+									);
+									let (badge_rect, response) =
+										ui.allocate_exact_size(size, egui::Sense::click());
+									ui.painter().rect_filled(
+										badge_rect,
+										255,
+										colors.accent.gamma_multiply(if response.hovered() {
+											0.24
+										} else {
+											0.16
+										}),
+									);
+									let icon_rect = egui::Rect::from_center_size(
+										egui::pos2(
+											badge_rect.left() + pad.x + icon_size / 2.0,
+											badge_rect.center().y,
+										),
+										egui::Vec2::splat(icon_size),
+									);
+									icons::paint(ui.painter(), *icon, icon_rect, colors.accent);
+									ui.painter().galley(
+										egui::pos2(
+											icon_rect.right() + gap,
+											badge_rect.center().y - galley.size().y / 2.0,
+										),
+										galley.clone(),
+										colors.accent,
+									);
+									if response
+										.on_hover_text(crate::i18n::translate_if_key(
+											&update_status,
+										))
+										.clicked()
+									{
+										self.open_update_settings();
+									}
+								} else if ui.available_width() >= badge_room {
+									design::build_badge(ui, build);
+								}
+								if state.demo
+									&& !update_available
+									&& !update_ready
+									&& ui.available_width() >= OFFLINE_BADGE_ROOM
+								{
+									egui::Frame::new()
+										.stroke(egui::Stroke::new(1.0, colors.border))
+										.corner_radius(10)
+										.inner_margin(egui::Margin::symmetric(8, 3))
+										.show(ui, |ui| {
+											ui.label(
+												design::semibold(
+													ui,
+													crate::i18n::translate(
+														"lib-title-bar-offline-preview",
+													),
+													10.0,
+												)
+												.color(colors.muted),
+											);
+										})
+										.response
+										.on_hover_text(crate::i18n::translate(
+											"lib-title-bar-synthetic-data-no-network-or-local-storage",
+										));
+								}
+								if !state.demo
+									&& state.auth != client_core::auth::AuthState::Authenticated
+									&& ui
+										.small_button(crate::i18n::translate(
+											"lib-title-bar-sign-in-again",
+										))
+										.clicked()
+								{
+									self.reconnect_requested = true;
+								}
+							},
+						)
+						.response
+						.rect
+						.right();
+					let right_end = ui
+						.scope_builder(
+							egui::UiBuilder::new()
+								.max_rect(nav_rect(
+									left_start + 10.0,
+									rect.right() - controls_inset,
+								))
+								.layout(egui::Layout::right_to_left(egui::Align::Center)),
+							|ui| {
+								if show_controls {
+									design::window_controls(ui);
+								}
+								ui.spacing_mut().item_spacing.x = 4.0;
+								if ui
+									.add_enabled_ui(
+										self.settings.open
+											|| self.server_settings.is_open()
+											|| state.trail.can_go_back(),
+										|ui| {
+											icons::button(ui, icons::Icon::ArrowRight, 28.0, "Back")
+										},
+									)
+									.inner
 									.clicked()
 								{
-									self.open_update_settings();
+									self.navigate_history(state, commands, true);
 								}
-							} else if ui.available_width() >= badge_room {
-								design::build_badge(ui, self.build);
-							}
-							if state.demo
-								&& !self.updates.available
-								&& !self.updates.ready
-								&& ui.available_width() >= OFFLINE_BADGE_ROOM
-							{
-								egui::Frame::new()
-									.stroke(egui::Stroke::new(1.0, colors.border))
-									.corner_radius(10)
-									.inner_margin(egui::Margin::symmetric(8, 3))
-									.show(ui, |ui| {
-										ui.label(
-											design::semibold(
+								if ui
+									.add_enabled_ui(
+										!self.settings.open
+											&& !self.server_settings.is_open()
+											&& state.trail.can_go_forward(),
+										|ui| {
+											icons::button(
 												ui,
-												crate::i18n::translate(
-													"lib-title-bar-offline-preview",
-												),
-												10.0,
+												icons::Icon::ArrowLeft,
+												28.0,
+												"Forward",
 											)
-											.color(colors.muted),
-										);
-									})
-									.response
-									.on_hover_text(crate::i18n::translate(
-										"lib-title-bar-synthetic-data-no-network-or-local-storage",
-									));
-							}
-							if !state.demo
-								&& state.auth != client_core::auth::AuthState::Authenticated
-								&& ui
-									.small_button(crate::i18n::translate(
-										"lib-title-bar-sign-in-again",
-									))
+										},
+									)
+									.inner
 									.clicked()
-							{
-								self.reconnect_requested = true;
-							}
-						},
-					)
-					.response
-					.rect
-					.left();
+								{
+									self.navigate_history(state, commands, false);
+								}
+							},
+						)
+						.response
+						.rect
+						.left();
+					(left_start, right_end)
+				} else {
+					let left_end = ui
+						.scope_builder(
+							egui::UiBuilder::new()
+								.max_rect(nav_rect(rect.left() + traffic_left + 8.0, rect.right()))
+								.layout(egui::Layout::left_to_right(egui::Align::Center)),
+							|ui| {
+								ui.spacing_mut().item_spacing.x = 4.0;
+								if ui
+									.add_enabled_ui(
+										self.settings.open
+											|| self.server_settings.is_open()
+											|| state.trail.can_go_back(),
+										|ui| {
+											icons::button(ui, icons::Icon::ArrowLeft, 28.0, "Back")
+										},
+									)
+									.inner
+									.clicked()
+								{
+									self.navigate_history(state, commands, true);
+								}
+								if ui
+									.add_enabled_ui(
+										!self.settings.open
+											&& !self.server_settings.is_open()
+											&& state.trail.can_go_forward(),
+										|ui| {
+											icons::button(
+												ui,
+												icons::Icon::ArrowRight,
+												28.0,
+												"Forward",
+											)
+										},
+									)
+									.inner
+									.clicked()
+								{
+									self.navigate_history(state, commands, false);
+								}
+							},
+						)
+						.response
+						.rect
+						.right();
+					let right_start = ui
+						.scope_builder(
+							egui::UiBuilder::new()
+								.max_rect(nav_rect(left_end + 10.0, rect.right() - controls_inset))
+								.layout(egui::Layout::right_to_left(egui::Align::Center)),
+							|ui| {
+								if show_controls {
+									design::window_controls(ui);
+								}
+								ui.spacing_mut().item_spacing.x = 10.0;
+								if ui.available_width() >= badge_room
+									&& let Some((icon, galley)) = &update_badge
+								{
+									let icon_size = 13.0;
+									let gap = 5.0;
+									let pad = egui::vec2(6.0, 2.0);
+									let size = egui::vec2(
+										galley.size().x + icon_size + gap + pad.x * 2.0,
+										galley.size().y.max(icon_size) + pad.y * 2.0,
+									);
+									let (badge_rect, response) =
+										ui.allocate_exact_size(size, egui::Sense::click());
+									ui.painter().rect_filled(
+										badge_rect,
+										255,
+										colors.accent.gamma_multiply(if response.hovered() {
+											0.24
+										} else {
+											0.16
+										}),
+									);
+									let icon_rect = egui::Rect::from_center_size(
+										egui::pos2(
+											badge_rect.left() + pad.x + icon_size / 2.0,
+											badge_rect.center().y,
+										),
+										egui::Vec2::splat(icon_size),
+									);
+									icons::paint(ui.painter(), *icon, icon_rect, colors.accent);
+									ui.painter().galley(
+										egui::pos2(
+											icon_rect.right() + gap,
+											badge_rect.center().y - galley.size().y / 2.0,
+										),
+										galley.clone(),
+										colors.accent,
+									);
+									if response
+										.on_hover_text(crate::i18n::translate_if_key(
+											&update_status,
+										))
+										.clicked()
+									{
+										self.open_update_settings();
+									}
+								} else if ui.available_width() >= badge_room {
+									design::build_badge(ui, build);
+								}
+								if state.demo
+									&& !update_available
+									&& !update_ready
+									&& ui.available_width() >= OFFLINE_BADGE_ROOM
+								{
+									egui::Frame::new()
+										.stroke(egui::Stroke::new(1.0, colors.border))
+										.corner_radius(10)
+										.inner_margin(egui::Margin::symmetric(8, 3))
+										.show(ui, |ui| {
+											ui.label(
+												design::semibold(
+													ui,
+													crate::i18n::translate(
+														"lib-title-bar-offline-preview",
+													),
+													10.0,
+												)
+												.color(colors.muted),
+											);
+										})
+										.response
+										.on_hover_text(crate::i18n::translate(
+											"lib-title-bar-synthetic-data-no-network-or-local-storage",
+										));
+								}
+								if !state.demo
+									&& state.auth != client_core::auth::AuthState::Authenticated
+									&& ui
+										.small_button(crate::i18n::translate(
+											"lib-title-bar-sign-in-again",
+										))
+										.clicked()
+								{
+									self.reconnect_requested = true;
+								}
+							},
+						)
+						.response
+						.rect
+						.left();
+					(left_end, right_start)
+				};
 				// Centred on the window while both sides leave room; otherwise the title uses all
 				// the space between them, so narrow windows show more of it.
 				let (start, end) = (left_end + 10.0, right_start - 10.0);
@@ -2547,6 +2711,7 @@ impl MessagingUi {
 		if reset_scroll {
 			area = area.vertical_scroll_offset(0.0);
 		}
+		let mut pending_mention = None;
 		let output = self
 			.scroll
 			.attach(ui, ("people", guild_or_channel, list.request), area)
@@ -2603,7 +2768,7 @@ impl MessagingUi {
 										rect.left_top() + egui::vec2(8.0, 16.0),
 										rect.right_bottom() - egui::vec2(8.0, 0.0),
 									))
-									.layout(egui::Layout::left_to_right(egui::Align::Center)),
+									.layout(design::start_layout(egui::Align::Center)),
 							);
 							header
 								.add(
@@ -2684,188 +2849,216 @@ impl MessagingUi {
 								!online,
 								state.demo,
 							);
-							let mut inner = ui.new_child(
+							let inner_rect = row.shrink2(egui::vec2(8.0, 4.0));
+							let rtl = design::is_rtl();
+							let avatar_rect = if rtl {
+								egui::Rect::from_min_size(
+									egui::pos2(
+										inner_rect.right() - 32.0,
+										inner_rect.center().y - 16.0,
+									),
+									egui::Vec2::splat(32.0),
+								)
+							} else {
+								egui::Rect::from_min_size(
+									egui::pos2(inner_rect.left(), inner_rect.center().y - 16.0),
+									egui::Vec2::splat(32.0),
+								)
+							};
+							let text_rect = if rtl {
+								egui::Rect::from_min_max(
+									inner_rect.left_top(),
+									egui::pos2(avatar_rect.left() - 12.0, inner_rect.bottom()),
+								)
+							} else {
+								egui::Rect::from_min_max(
+									egui::pos2(avatar_rect.right() + 12.0, inner_rect.top()),
+									inner_rect.right_bottom(),
+								)
+							};
+							let animate_avatar = pointer_over;
+							let mut avatar_ui = ui.new_child(
 								egui::UiBuilder::new()
-									.max_rect(row.shrink2(egui::vec2(8.0, 4.0)))
+									.max_rect(avatar_rect)
+									.layout(egui::Layout::left_to_right(egui::Align::Center))
+									.id_salt(member.user.id.0),
+							);
+							let avatar_resp =
+								self.avatars
+									.with_avatar_animation(animate_avatar, |avatars| {
+										avatars.show(&mut avatar_ui, &member.user, 32.0, state.demo)
+									});
+							user_menu::show(
+								&avatar_resp,
+								state,
+								&member.user,
+								user_menu::Place::Open,
+								&mut self.profile,
+								&mut self.user_action,
+							);
+							let mut badge_ui = ui.new_child(
+								egui::UiBuilder::new()
+									.max_rect(avatar_rect)
 									.layout(egui::Layout::left_to_right(egui::Align::Center)),
 							);
-							inner.spacing_mut().item_spacing.x = 12.0;
-							let animate_avatar = pointer_over;
-							inner.push_id(member.user.id.0, |ui| {
-								let avatar = self
-									.avatars
-									.with_avatar_animation(animate_avatar, |avatars| {
-										avatars.show(ui, &member.user, 32.0, state.demo)
-									});
-								user_menu::show(
-									&avatar,
-									state,
-									&member.user,
-									user_menu::Place::Open,
-									&mut self.profile,
-									&mut self.user_action,
+							if state
+								.typing_users(std::time::Instant::now())
+								.any(|typist| typist == member.user.id)
+							{
+								profiles::typing_badge(
+									&mut badge_ui,
+									avatar_resp.rect,
+									status,
+									colors.sidebar,
 								);
-								// Members typing in the open channel, as Discord's member list shows.
-								if state
-									.typing_users(std::time::Instant::now())
-									.any(|typist| typist == member.user.id)
-								{
-									profiles::typing_badge(ui, avatar.rect, status, surface);
-								} else if let Some(status) = status {
-									profiles::presence_badge(
-										ui,
-										avatar.rect,
-										status,
-										clients,
-										surface,
-									);
-								}
-								let role_colors = online
-									.then(|| {
-										guild.and_then(|guild| {
-											state
-												.member_roles(guild, member)
-												.1
-												.map(|role| role.colors())
-										})
+							} else if let Some(status) = status {
+								profiles::presence_badge(
+									&mut badge_ui,
+									avatar_resp.rect,
+									status,
+									clients,
+									colors.sidebar,
+								);
+							}
+							let mut text_ui =
+								ui.new_child(egui::UiBuilder::new().max_rect(text_rect).layout(
+									egui::Layout::top_down(if rtl {
+										egui::Align::Max
+									} else {
+										egui::Align::Min
+									}),
+								));
+							text_ui.spacing_mut().item_spacing.y = 1.0;
+							text_ui.spacing_mut().interact_size.y = 0.0;
+							let role_colors = online
+								.then(|| {
+									guild.and_then(|guild| {
+										state
+											.member_roles(guild, member)
+											.1
+											.map(|role| role.colors())
 									})
-									.flatten();
-								let text_color = if online { colors.text } else { colors.muted };
-								let mut tag_clicked = false;
-								let mut show_name = |ui: &mut egui::Ui| {
-									ui.allocate_ui_with_layout(
-										egui::vec2(
-											ui.available_width(),
-											18.0_f32.max(name_size + 2.0),
-										),
-										egui::Layout::left_to_right(egui::Align::Center),
-										|ui| {
-											ui.spacing_mut().item_spacing.x = 5.0;
-											let server_tag = member
-												.user
-												.primary_guild
-												.as_deref()
-												.filter(|_| !self.cosmetics.hide_clan_tags);
-											let trailing =
-												profiles::server_tag_width(ui, server_tag)
-													+ if server_tag.is_some() { 5.0 } else { 0.0 }
-													+ if self.show_device_indicator {
-														profiles::platform_badges_width(
-															status, clients, 5.0,
-														)
-													} else {
-														0.0
-													};
-											crate::name_styles::in_row(
-												response.contains_pointer() || response.has_focus(),
-												|| {
-													account_badge::name_with_owner(
-														ui,
-														&member.user,
-														name,
-														name_size,
-														(
-															text_color,
-															role_colors,
-															if response.hovered()
-																|| response.has_focus()
-															{
-																colors.hover
-															} else {
-																surface
-															},
-														),
-														egui::Sense::hover(),
-														trailing,
-														owner,
-													)
-												},
-											);
-											if let Some(tag) = server_tag {
-												let tag_resp = profiles::server_tag(
+								})
+								.flatten();
+							let text_color = if online { colors.text } else { colors.muted };
+							let mut tag_clicked = false;
+							let mut show_name = |ui: &mut egui::Ui| {
+								ui.allocate_ui_with_layout(
+									egui::vec2(ui.available_width(), 18.0_f32.max(name_size + 2.0)),
+									crate::design::start_layout(egui::Align::Center),
+									|ui| {
+										ui.spacing_mut().item_spacing.x = 5.0;
+										let server_tag = member
+											.user
+											.primary_guild
+											.as_deref()
+											.filter(|_| !self.cosmetics.hide_clan_tags);
+										let trailing = profiles::server_tag_width(ui, server_tag)
+											+ if server_tag.is_some() { 5.0 } else { 0.0 }
+											+ if self.show_device_indicator {
+												profiles::platform_badges_width(
+													status, clients, 5.0,
+												)
+											} else {
+												0.0
+											};
+										crate::name_styles::in_row(
+											response.contains_pointer() || response.has_focus(),
+											|| {
+												account_badge::name_with_owner(
 													ui,
-													tag,
-													&mut self.avatars,
-													state.demo,
-												);
-												if self.profile.guild_tag_click(&tag_resp, tag) {
-													tag_clicked = true;
-												}
-											}
-											if self.show_device_indicator {
-												profiles::platform_badges(ui, status, clients);
-											}
-										},
-									);
-								};
-								if subtitle.is_some() || in_voice {
-									ui.vertical(|ui| {
-										ui.spacing_mut().item_spacing.y = 1.0;
-										ui.spacing_mut().interact_size.y = 0.0;
-										show_name(ui);
-										ui.allocate_ui_with_layout(
-											egui::vec2(ui.available_width(), 14.0),
-											egui::Layout::left_to_right(egui::Align::Center),
-											|ui| {
-												ui.spacing_mut().item_spacing.x = 4.0;
-												profiles::voice_badge(
-													ui,
-													in_voice,
-													subtitle.is_some(),
-												);
-												if let Some(subtitle) = subtitle {
-													if activities
-														.first()
-														.is_some_and(profiles::is_spotify)
-													{
-														icons::inline(
-															ui,
-															icons::Icon::Spotify,
-															12.0,
-															colors.positive,
-														);
-													}
-													ui.add(
-														egui::Label::new(
-															RichText::new(subtitle)
-																.size(12.0)
-																.color(colors.muted),
-														)
-														.truncate()
-														.selectable(false),
-													);
-												}
+													&member.user,
+													name,
+													name_size,
+													(
+														text_color,
+														role_colors,
+														if response.hovered()
+															|| response.has_focus()
+														{
+															colors.hover
+														} else {
+															colors.sidebar
+														},
+													),
+													egui::Sense::hover(),
+													trailing,
+													owner,
+												)
 											},
 										);
-									});
-								} else {
-									show_name(ui);
-								}
-								user_menu::show(
-									&response,
-									state,
-									&member.user,
-									user_menu::Place::Open,
-									&mut self.profile,
-									&mut self.user_action,
+										if let Some(tag) = server_tag {
+											let tag_resp = profiles::server_tag(
+												ui,
+												tag,
+												&mut self.avatars,
+												state.demo,
+											);
+											if self.profile.guild_tag_click(&tag_resp, tag) {
+												tag_clicked = true;
+											}
+										}
+										if self.show_device_indicator {
+											profiles::platform_badges(ui, status, clients);
+										}
+									},
 								);
-								let mention = (shift_clicked(ui, &response)
-									|| shift_clicked(ui, &avatar))
-									&& state.can_compose(list.channel);
-								if mention {
-									// Discord parity: Shift+click a person to put their mention in the
-									// open composer instead of opening their profile.
-									self.pending_mention = Some(member.user.id);
-									ui.ctx().request_repaint();
-								} else if !tag_clicked {
-									self.profile.person_click(
-										ui,
-										&response,
-										Some(&avatar),
-										&member.user,
-									);
-								}
-							});
+							};
+							if subtitle.is_some() || in_voice {
+								show_name(&mut text_ui);
+								text_ui.allocate_ui_with_layout(
+									egui::vec2(text_ui.available_width(), 14.0),
+									crate::design::start_layout(egui::Align::Center),
+									|ui| {
+										ui.spacing_mut().item_spacing.x = 4.0;
+										profiles::voice_badge(ui, in_voice, subtitle.is_some());
+										if let Some(subtitle) = subtitle {
+											if activities.first().is_some_and(profiles::is_spotify)
+											{
+												icons::inline(
+													ui,
+													icons::Icon::Spotify,
+													12.0,
+													colors.positive,
+												);
+											}
+											ui.add(
+												egui::Label::new(
+													RichText::new(subtitle)
+														.size(12.0)
+														.color(colors.muted),
+												)
+												.truncate()
+												.selectable(false),
+											);
+										}
+									},
+								);
+							} else {
+								show_name(&mut text_ui);
+							}
+							user_menu::show(
+								&response,
+								state,
+								&member.user,
+								user_menu::Place::Open,
+								&mut self.profile,
+								&mut self.user_action,
+							);
+							let mention = (shift_clicked(ui, &response)
+								|| shift_clicked(ui, &avatar_resp))
+								&& state.can_compose(list.channel);
+							if mention {
+								pending_mention = Some(member.user.id);
+								ui.ctx().request_repaint();
+							} else if !tag_clicked {
+								self.profile.person_click(
+									ui,
+									&response,
+									Some(&avatar_resp),
+									&member.user,
+								);
+							}
 						}
 						None if placeholders => {
 							let label = if std::mem::replace(&mut announced, true) {
@@ -2892,6 +3085,9 @@ impl MessagingUi {
 				}
 			});
 		ui.spacing_mut().item_spacing.y = row_spacing;
+		if let Some(user) = pending_mention {
+			self.pending_mention = Some(user);
+		}
 		if lazy && !visible.is_empty() {
 			let first = visible.start;
 			let mut last = visible.end.saturating_sub(1);
@@ -3265,7 +3461,7 @@ impl MessagingUi {
 					.inner_margin(egui::Margin::symmetric(8, 6))
 					.show(ui, |ui| {
 						ui.set_width(ui.available_width());
-						ui.horizontal(|ui| {
+						ui.with_layout(design::start_layout(egui::Align::Center), |ui| {
 							ui.spacing_mut().item_spacing.x = 8.0;
 							if let Some(user) = &state.user {
 								let avatar = self.avatars.show(ui, user, 32.0, state.demo);
@@ -3303,162 +3499,155 @@ impl MessagingUi {
 								anchor =
 									Some(avatar.on_hover_text(language.text("profile-and-status")));
 							}
-							ui.with_layout(
-								egui::Layout::right_to_left(egui::Align::Center),
-								|ui| {
-									ui.spacing_mut().item_spacing.x = 2.0;
-									let settings = icons::button(
-										ui,
-										icons::Icon::Gear,
-										32.0,
-										&language.text("user-settings"),
-									);
-									if settings.clicked() {
-										self.settings.open = true;
-										egui::Popup::close_all(ui.ctx());
-									}
-									self.mute_toggle_with_settings(ui, state, commands, true);
-									ui.add_space(4.0);
-									self.mute_toggle_with_settings(ui, state, commands, false);
-									ui.with_layout(
-										egui::Layout::left_to_right(egui::Align::Center),
-										|ui| {
-											let identity_right = ui.max_rect().right();
-											let account_text =
-												if !self.own_presence.custom_status.is_empty() {
-													self.own_presence.custom_status.clone()
-												} else if let Some(text) = profiles::subtitle(
-													None,
-													profiles::account_activities(state),
-												) {
-													text
-												} else if state.demo {
-													language.text("offline-preview")
-												} else if state.gateway_connected {
-													language.text(
-														account_menu::presence_status_key(
-															self.shown_presence_status(),
-														),
-													)
-												} else {
-													language.text("reconnecting")
-												};
-											let identity = ui
-												.vertical(|ui| {
-													ui.spacing_mut().item_spacing.y = 0.0;
-													let name = state.user.as_ref().map_or_else(
-														|| language.text("your-account"),
-														|u| u.name.clone(),
-													);
-													name_styles::label(
-														ui,
-														state
-															.user
-															.as_ref()
-															.and_then(name_styles::style),
-														&name,
-														egui::FontId::new(
-															14.0,
-															design::semibold_family(ui.ctx()),
-														),
-														None,
-														card_fill,
-														colors.text_strong,
-														egui::Sense::hover(),
-														true,
-														false,
-													);
-													ui.add(
-														egui::Label::new(
-															RichText::new(&account_text)
-																.size(12.0)
-																.color(colors.muted),
-														)
-														.truncate()
-														.selectable(false),
-													);
-												})
-												.response;
-											let identity = ui
-												.interact(
-													identity.rect,
-													ui.scope_id().with("account-identity"),
-													egui::Sense::click(),
-												)
-												.on_hover_text(format!(
-													"{}\n{}",
-													language.text("profile-and-status"),
-													account_text
-												));
-											identity.widget_info(|| {
-												egui::WidgetInfo::labeled(
-													egui::Role::Button,
-													true,
-													language.text("profile-and-status"),
-												)
-											});
-											let union = avatar_rect.map_or(identity.rect, |rect| {
-												rect.union(identity.rect)
-											});
-											let left = avatar_rect
-												.map_or(identity.rect.left(), |rect| rect.left());
-											let height = union.height().max(32.0) + 8.0;
-											let full_left = left - 4.0;
-											// Leave a gap before the voice controls, but never stop under long text.
-											let hover_right = (full_left
-												+ (identity_right - full_left) * 0.9)
-												.max(identity.rect.right() + 4.0)
-												.min(identity_right);
-											let hover_rect = egui::Rect::from_min_max(
-												egui::pos2(
-													full_left,
-													union.center().y - height * 0.5,
-												),
-												egui::pos2(
-													hover_right,
-													union.center().y + height * 0.5,
-												),
+							ui.with_layout(design::end_layout(egui::Align::Center), |ui| {
+								ui.spacing_mut().item_spacing.x = 2.0;
+								let settings = icons::button(
+									ui,
+									icons::Icon::Gear,
+									32.0,
+									&language.text("user-settings"),
+								);
+								if settings.clicked() {
+									self.settings.open = true;
+									egui::Popup::close_all(ui.ctx());
+								}
+								self.mute_toggle_with_settings(ui, state, commands, true);
+								ui.add_space(4.0);
+								self.mute_toggle_with_settings(ui, state, commands, false);
+								ui.with_layout(design::start_layout(egui::Align::Center), |ui| {
+									let identity_right = ui.max_rect().right();
+									let account_text =
+										if !self.own_presence.custom_status.is_empty() {
+											self.own_presence.custom_status.clone()
+										} else if let Some(text) = profiles::subtitle(
+											None,
+											profiles::account_activities(state),
+										) {
+											text
+										} else if state.demo {
+											language.text("offline-preview")
+										} else if state.gateway_connected {
+											language.text(account_menu::presence_status_key(
+												self.shown_presence_status(),
+											))
+										} else {
+											language.text("reconnecting")
+										};
+									let identity = ui
+										.vertical(|ui| {
+											ui.spacing_mut().item_spacing.y = 0.0;
+											let name = state.user.as_ref().map_or_else(
+												|| language.text("your-account"),
+												|u| u.name.clone(),
 											);
-											let focused = identity.has_focus() || avatar_focused;
-											// The empty tail of the hover rectangle joins the identity's click
-											// target without covering the avatar's own context menu. It spans
-											// the unpadded row so the menu anchor does not move up.
-											let space =
-												(identity.rect.right() < hover_right).then(|| {
-													ui.interact(
-														egui::Rect::from_min_max(
-															egui::pos2(
-																identity.rect.right(),
-																union.top(),
-															),
-															egui::pos2(hover_right, union.bottom()),
-														),
-														ui.scope_id()
-															.with("account-identity-space"),
-														egui::Sense::CLICK,
-													)
-												});
-											if let Some(avatar) = anchor.take() {
-												if identity.has_focus() {
-													ui.painter().rect_stroke(
-														identity.rect.expand(2.0),
-														4,
-														egui::Stroke::new(1.0, colors.accent),
-														egui::StrokeKind::Inside,
-													);
-												}
-												let click = if let Some(space) = space {
-													identity.union(space)
-												} else {
-													identity
-												};
-												anchor = Some(avatar.union(click));
-											}
-											identity_hover = Some((hover_rect, focused));
-										},
+											name_styles::label(
+												ui,
+												state.user.as_ref().and_then(name_styles::style),
+												&name,
+												egui::FontId::new(
+													14.0,
+													design::semibold_family(ui.ctx()),
+												),
+												None,
+												card_fill,
+												colors.text_strong,
+												egui::Sense::hover(),
+												true,
+												false,
+											);
+											ui.add(
+												egui::Label::new(
+													RichText::new(&account_text)
+														.size(12.0)
+														.color(colors.muted),
+												)
+												.truncate()
+												.selectable(false),
+											);
+										})
+										.response;
+									let identity = ui
+										.interact(
+											identity.rect,
+											ui.scope_id().with("account-identity"),
+											egui::Sense::click(),
+										)
+										.on_hover_text(format!(
+											"{}\n{}",
+											language.text("profile-and-status"),
+											account_text
+										));
+									identity.widget_info(|| {
+										egui::WidgetInfo::labeled(
+											egui::Role::Button,
+											true,
+											language.text("profile-and-status"),
+										)
+									});
+									let union = avatar_rect
+										.map_or(identity.rect, |rect| rect.union(identity.rect));
+									let left = avatar_rect
+										.map_or(identity.rect.left(), |rect| rect.left());
+									let height = union.height().max(32.0) + 8.0;
+									let full_left = left - 4.0;
+									// Leave a gap before the voice controls, but never stop under long text.
+									let hover_right = (full_left
+										+ (identity_right - full_left) * 0.9)
+										.max(identity.rect.right() + 4.0)
+										.min(identity_right);
+									let hover_rect = egui::Rect::from_min_max(
+										egui::pos2(full_left, union.center().y - height * 0.5),
+										egui::pos2(hover_right, union.center().y + height * 0.5),
 									);
-								},
-							);
+									let focused = identity.has_focus() || avatar_focused;
+									// The empty tail of the hover rectangle joins the identity's click
+									// target without covering the avatar's own context menu. It spans
+									// the unpadded row so the menu anchor does not move up.
+									let space = if design::is_rtl() {
+										(identity.rect.left() > hover_rect.left()).then(|| {
+											ui.interact(
+												egui::Rect::from_min_max(
+													egui::pos2(hover_rect.left(), union.top()),
+													egui::pos2(
+														identity.rect.left(),
+														union.bottom(),
+													),
+												),
+												ui.scope_id().with("account-identity-space"),
+												egui::Sense::CLICK,
+											)
+										})
+									} else {
+										(identity.rect.right() < hover_rect.right()).then(|| {
+											ui.interact(
+												egui::Rect::from_min_max(
+													egui::pos2(identity.rect.right(), union.top()),
+													egui::pos2(hover_rect.right(), union.bottom()),
+												),
+												ui.scope_id().with("account-identity-space"),
+												egui::Sense::CLICK,
+											)
+										})
+									};
+									if let Some(av) = anchor.take() {
+										if identity.has_focus() {
+											ui.painter().rect_stroke(
+												identity.rect.expand(2.0),
+												4,
+												egui::Stroke::new(1.0, colors.accent),
+												egui::StrokeKind::Inside,
+											);
+										}
+										let click = if let Some(space) = space {
+											identity.union(space)
+										} else {
+											identity
+										};
+										anchor = Some(av.union(click));
+									}
+									identity_hover = Some((hover_rect, focused));
+								});
+							});
 						});
 					});
 				if let Some((rect, focused)) = identity_hover
@@ -3550,7 +3739,7 @@ impl MessagingUi {
 			.as_ref()
 			.is_some_and(|c| c.kind == 1 && c.guild.is_none());
 		let shortcuts_available = self.shortcuts_available(state);
-		ui.horizontal_centered(|ui| {
+		ui.with_layout(design::start_layout(egui::Align::Center), |ui| {
 			ui.spacing_mut().item_spacing.x = 8.0;
 			let voice_chat_label = language.text(if self.voice_chat_open {
 				"hide-chat"
@@ -3630,7 +3819,7 @@ impl MessagingUi {
 				}
 				None => {}
 			}
-			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+			ui.with_layout(design::end_layout(egui::Align::Center), |ui| {
 				ui.spacing_mut().item_spacing.x = 4.0;
 				if selected_voice
 					&& icons::toggle(
@@ -3736,10 +3925,22 @@ impl MessagingUi {
 						} else {
 							colors.muted.gamma_multiply(0.5)
 						};
+						let (text_pos, _text_align, icon_center) = if design::is_rtl() {
+							(
+								pill.right_center() - egui::vec2(10.0, 0.0),
+								egui::Align2::RIGHT_CENTER,
+								pill.left_center() + egui::vec2(14.0, 0.0),
+							)
+						} else {
+							(
+								pill.left_center() + egui::vec2(10.0, 0.0),
+								egui::Align2::LEFT_CENTER,
+								pill.right_center() - egui::vec2(14.0, 0.0),
+							)
+						};
 						{
 							let label = search::scope_hint(state);
 							let max_width = (pill.width() - 44.0).max(1.0);
-							let origin = pill.left_center() + egui::vec2(10.0, 0.0);
 							// Measure against the pill's actual width so the hint elides
 							// with an ellipsis instead of being cut by a clip or a cap.
 							let mut job = egui::text::LayoutJob::simple_singleline(
@@ -3749,8 +3950,13 @@ impl MessagingUi {
 							);
 							job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
 							let galley = ui.painter().layout_job(job);
+							let text_x = if design::is_rtl() {
+								text_pos.x - galley.size().x
+							} else {
+								text_pos.x
+							};
 							ui.painter().galley(
-								origin - egui::vec2(0.0, galley.size().y / 2.0),
+								egui::pos2(text_x, text_pos.y - galley.size().y / 2.0),
 								galley,
 								pill_text,
 							);
@@ -3758,10 +3964,7 @@ impl MessagingUi {
 						icons::paint(
 							ui.painter(),
 							icons::Icon::Search,
-							egui::Rect::from_center_size(
-								pill.right_center() - egui::vec2(14.0, 0.0),
-								egui::Vec2::splat(16.0),
-							),
+							egui::Rect::from_center_size(icon_center, egui::Vec2::splat(16.0)),
 							pill_text,
 						);
 						if enabled
@@ -4039,15 +4242,14 @@ impl MessagingUi {
 			p.nonce == nonce && p.channel == channel && p.delivery != model::Delivery::Sending
 		}) {
 			if !state.drafts.contains_key(&channel) && state.drafts.len() >= 64 {
-				state.status =
-					"Draft budget full. Clear an existing draft before restoring pending text";
+				state.status = "status-draft-budget-full";
 			} else if state.pending[index].reply_conflicts(state.reply) {
 				// Restoring now would send this text to the newer reply's author.
-				state.status = "Cancel the current reply before restoring this message";
+				state.status = "status-cancel-reply-before-restore";
 			} else if state.drafts.get(&channel).is_none_or(String::is_empty) {
 				let pending = state.pending.remove(index);
 				if !pending.attachments.is_empty() {
-					state.status = "Text restored; reselect the attachment before sending again";
+					state.status = "status-text-restored-reselect-attachment";
 				}
 				// Hand back the raw draft when the payload was rewritten, so
 				// resending applies the rewrites once, not twice.
@@ -4061,7 +4263,7 @@ impl MessagingUi {
 						.filter(|reply| !state.timeline.is_deleted(reply.target()));
 				}
 			} else {
-				state.status = "Keep or clear the existing draft before restoring pending text";
+				state.status = "status-clear-draft-before-restore";
 			}
 		}
 	}
@@ -4086,7 +4288,10 @@ impl MessagingUi {
 		self.reply_author
 			.as_ref()
 			.filter(|(id, _)| *id == target)
-			.map_or_else(|| "an earlier message".to_owned(), |(_, name)| name.clone())
+			.map_or_else(
+				|| crate::i18n::translate("status-earlier-message"),
+				|(_, name)| name.clone(),
+			)
 	}
 	/// The device-local send-time rewrites for one outgoing text, in order: emoticons,
 	/// literal replacements (also on edits when opted in; these skip only code, so a
@@ -4162,8 +4367,7 @@ impl MessagingUi {
 				return;
 			}
 			if !state.can_attach(channel) {
-				state.status =
-					"Attaching images is unavailable here; add text to send a named link.";
+				state.status = "status-image-share-no-attach";
 				return;
 			}
 			self.image_share_requested =
@@ -4315,7 +4519,7 @@ impl MessagingUi {
 							);
 						},
 					);
-					ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+					ui.with_layout(design::end_layout(egui::Align::Center), |ui| {
 						if button(
 							ui,
 							language.text("message-request-ignore"),
@@ -4438,7 +4642,7 @@ impl MessagingUi {
 		}
 		if !editing_here && !state.can_compose(channel) {
 			if self.pending_mention.take().is_some() {
-				state.status = "You don't have permission to mention anyone in this channel.";
+				state.status = "status-no-mention-permission";
 			}
 			// Returning to an edit must restore its focus after visiting a read-only channel.
 			self.composer_edit = None;
@@ -4455,7 +4659,7 @@ impl MessagingUi {
 				design::glass_frame(ui, colors.raised, egui::Margin::same(12))
 					.corner_radius(8)
 					.show(ui, |ui| {
-						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+						ui.with_layout(design::end_layout(egui::Align::Center), |ui| {
 							if dialog::action(
 								ui,
 								"lib-composer-onboarding-complete",
@@ -4506,7 +4710,7 @@ impl MessagingUi {
 					}
 					ui.allocate_ui_with_layout(
 						egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
-						egui::Layout::right_to_left(egui::Align::Center),
+						design::end_layout(egui::Align::Center),
 						|ui| {
 							ui.add_space(4.0);
 							if let Some(seconds) = remaining {
@@ -4604,7 +4808,7 @@ impl MessagingUi {
 						.color(colors.muted),
 					);
 				}
-				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+				ui.with_layout(design::end_layout(egui::Align::Center), |ui| {
 					cancel_edit = icons::button(
 						ui,
 						icons::Icon::Close,
@@ -4643,7 +4847,7 @@ impl MessagingUi {
 				);
 				ui.add_space(4.0);
 				ui.label(design::semibold(ui, author.as_str(), 13.0).color(colors.text_strong));
-				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+				ui.with_layout(design::end_layout(egui::Align::Center), |ui| {
 					ui.spacing_mut().item_spacing.x = 6.0;
 					if icons::button(
 						ui,
@@ -5011,11 +5215,16 @@ impl MessagingUi {
 			ui.add_space(-ui.spacing().item_spacing.y);
 		}
 		design::glass_frame(ui, colors.raised, egui::Margin::symmetric(10, 6))
-            .corner_radius(if cap_top.is_some() {
-                egui::CornerRadius { nw: 0, ne: 0, sw: 8, se: 8 }
-            } else {
-                egui::CornerRadius::same(8)
-            })
+			.corner_radius(if cap_top.is_some() {
+				egui::CornerRadius {
+					nw: 0,
+					ne: 0,
+					sw: 8,
+					se: 8,
+				}
+			} else {
+				egui::CornerRadius::same(8)
+			})
             .show(ui, |ui| {
                 // Outer frame bounds for the autocomplete popout: undo the inner margin and
                 // include the reply/edit cap so the popout never covers it.
@@ -5904,7 +6113,12 @@ impl MessagingUi {
 		self.dm_profile.viewer_open = self.profile_image.is_some();
 		let mut action = None;
 		// The panel shares the conversation surface, so the card floats on the chat itself.
-		egui::Panel::right("dm-profile-pane")
+		let dm_panel = if design::is_rtl() {
+			egui::Panel::left("dm-profile-pane")
+		} else {
+			egui::Panel::right("dm-profile-pane")
+		};
+		dm_panel
 			.resizable(false)
 			.show_separator_line(false)
 			.exact_size(340.0)
@@ -6312,7 +6526,7 @@ impl MessagingUi {
 			});
 		if mention_waiting && !composer_open {
 			self.pending_mention = None;
-			state.status = "This view has no message box, so the mention was not added.";
+			state.status = "status-no-message-box-mention";
 		}
 		if self.editing.is_none()
 			&& let Some(index) = state
@@ -6656,89 +6870,139 @@ impl MessagingUi {
 		// See-through chrome paints each section once; a shared column coat would stack under
 		// the rail and account strip and make them denser than the title bar.
 		let layered = design::layered_sections(ui);
-		let navigation = egui::Panel::left("navigation")
-			.resizable(true)
-			.show_separator_line(!design::has_window_background(ui))
-			.default_size(rail + f32::from(self.reading_preferences.sidebar_width).min(sidebar_max))
-			.size_range(rail + 190.0..=rail + sidebar_max)
-			.frame(
-				egui::Frame::new()
-					.fill(if layered {
-						egui::Color32::TRANSPARENT
-					} else {
-						background.base
-					})
-					.inner_margin(0),
-			)
-			.show(ui, |ui| {
-				egui::Panel::bottom("account-footer")
-					.show_separator_line(false)
-					.frame(
-						egui::Frame::new()
-							// Over a window image the card's strip continues the channel list;
-							// over desktop transparency it is the rail's material, like the title bar.
-							.fill(if design::has_window_background(ui) {
-								design::section_surface(
-									ui,
-									background.sidebar,
-									design::ImageSection::ChannelList,
-								)
-							} else if layered {
-								design::section_surface(
-									ui,
-									background.base,
-									design::ImageSection::ServerList,
-								)
-							} else {
-								egui::Color32::TRANSPARENT
-							})
-							.inner_margin(egui::Margin {
-								left: 8,
-								right: 8,
-								top: 8,
-								bottom: 8,
-							}),
-					)
-					.show(ui, |ui| self.account_card(ui, state, &mut commands));
-				if hidden {
-					// Previous/Next Server still follow the folder order the rail would load.
-					self.request_guild_folders(state, &mut commands);
+		let navigation = if design::is_rtl() {
+			egui::Panel::right("navigation")
+		} else {
+			egui::Panel::left("navigation")
+		}
+		.resizable(true)
+		.show_separator_line(!design::has_window_background(ui))
+		.default_size(rail + f32::from(self.reading_preferences.sidebar_width).min(sidebar_max))
+		.size_range(rail + 190.0..=rail + sidebar_max)
+		.frame(
+			egui::Frame::new()
+				.fill(if layered {
+					egui::Color32::TRANSPARENT
 				} else {
-					self.notification_rail(ui, state, &mut commands);
-				}
-				// The lists sit on their own rounded surface beside the rail, above the card.
-				let lists = ui.available_rect_before_wrap();
-				// A window image continues the lists into the card strip, so only it stays square.
-				// Without the rail the lists start at the window edge, which is square too.
-				let rounded = !hidden && !design::has_window_background(ui);
-				let fill = design::section_surface(
-					ui,
-					background.sidebar,
-					design::ImageSection::ChannelList,
+					background.base
+				})
+				.inner_margin(0),
+		)
+		.show(ui, |ui| {
+			egui::Panel::bottom("account-footer")
+				.show_separator_line(false)
+				.frame(
+					egui::Frame::new()
+						// Over a window image the card's strip continues the channel list;
+						// over desktop transparency it is the rail's material, like the title bar.
+						.fill(if design::has_window_background(ui) {
+							design::section_surface(
+								ui,
+								background.sidebar,
+								design::ImageSection::ChannelList,
+							)
+						} else if layered {
+							design::section_surface(
+								ui,
+								background.base,
+								design::ImageSection::ServerList,
+							)
+						} else {
+							egui::Color32::TRANSPARENT
+						})
+						.inner_margin(egui::Margin {
+							left: 8,
+							right: 8,
+							top: 8,
+							bottom: 8,
+						}),
+				)
+				.show(ui, |ui| self.account_card(ui, state, &mut commands));
+			if hidden {
+				// Previous/Next Server still follow the folder order the rail would load.
+				self.request_guild_folders(state, &mut commands);
+			}
+			let body = ui.available_rect_before_wrap();
+			let (rail_rect, lists) = if hidden {
+				(None, body)
+			} else if design::is_rtl() {
+				let (lists, rail_rect) =
+					body.split_left_right_at_x(body.right() - notifications::RAIL_WIDTH);
+				(Some(rail_rect), lists)
+			} else {
+				let (rail_rect, lists) =
+					body.split_left_right_at_x(body.left() + notifications::RAIL_WIDTH);
+				(Some(rail_rect), lists)
+			};
+			if let Some(rail_rect) = rail_rect {
+				let mut rail_ui = ui.new_child(
+					egui::UiBuilder::new()
+						.max_rect(rail_rect)
+						.layout(egui::Layout::top_down(egui::Align::Center)),
 				);
-				if rounded && layered {
-					// No column coat sits under the corners, so the rail's material fills the
-					// notches and the curve still reads from the title bar into the account strip.
-					let notch = design::section_surface(
-						ui,
-						background.base,
+				rail_ui.painter().rect_filled(
+					rail_rect,
+					0,
+					design::section_surface(
+						&rail_ui,
+						design::window_palette(&rail_ui).base,
 						design::ImageSection::ServerList,
-					);
-					design::paint_left_rounded_surface(ui.painter(), lists, 8.0, fill, notch);
+					),
+				);
+				egui::Frame::new()
+					.inner_margin(egui::Margin {
+						left: notifications::RAIL_MARGIN,
+						right: notifications::RAIL_MARGIN,
+						top: 4,
+						bottom: 8,
+					})
+					.show(&mut rail_ui, |ui| {
+						self.notification_rail(ui, state, &mut commands);
+					});
+			}
+			// The lists sit on their own rounded surface beside the rail, above the card.
+			// A window image continues the lists into the card strip, so only it stays square.
+			// Without the rail the lists start at the window edge, which is square too.
+			let rounded = !hidden && !design::has_window_background(ui);
+			let fill =
+				design::section_surface(ui, background.sidebar, design::ImageSection::ChannelList);
+			if rounded && layered {
+				// No column coat sits under the corners, so the rail's material fills the
+				// notches and the curve still reads from the title bar into the account strip.
+				let notch =
+					design::section_surface(ui, background.base, design::ImageSection::ServerList);
+				if design::is_rtl() {
+					design::paint_right_rounded_surface(ui.painter(), lists, 8.0, fill, notch);
 				} else {
-					let radius = if rounded {
+					design::paint_left_rounded_surface(ui.painter(), lists, 8.0, fill, notch);
+				}
+			} else {
+				let radius = if rounded {
+					if design::is_rtl() {
+						egui::CornerRadius {
+							ne: 8,
+							se: 8,
+							..Default::default()
+						}
+					} else {
 						egui::CornerRadius {
 							nw: 8,
 							sw: 8,
 							..Default::default()
 						}
-					} else {
-						egui::CornerRadius::ZERO
-					};
-					ui.painter().rect_filled(lists, radius, fill);
-				}
-				self.sidebar(ui, state, &title, &mut commands);
-			});
+					}
+				} else {
+					egui::CornerRadius::ZERO
+				};
+				ui.painter().rect_filled(lists, radius, fill);
+			}
+			let mut sidebar_ui = ui.new_child(
+				egui::UiBuilder::new()
+					.max_rect(lists)
+					.layout(egui::Layout::top_down(egui::Align::Min)),
+			);
+			self.sidebar(&mut sidebar_ui, state, &title, &mut commands);
+		});
 		self.record_reading_sidebar(navigation.response.rect.width() - rail);
 		if self.channel_preferences_changed {
 			self.channel_cache.invalidate();
@@ -6879,7 +7143,12 @@ impl MessagingUi {
 			} else {
 				(ui.available_width() * 0.6).max(240.0)
 			};
-			egui::Panel::right("search-pane")
+			let search_panel = if design::is_rtl() {
+				egui::Panel::left("search-pane")
+			} else {
+				egui::Panel::right("search-pane")
+			};
+			search_panel
 				.resizable(false)
 				.show_separator_line(!design::has_window_background(ui))
 				.exact_size(width)
@@ -6942,21 +7211,25 @@ impl MessagingUi {
 				commands.push(command);
 			}
 			if wide_members {
-				let panel = egui::Panel::right("people-pane")
-					.resizable(false)
-					.show_separator_line(false)
-					.exact_size(240.0 + design::SEAM)
-					.frame(
-						egui::Frame::new()
-							.fill(design::section_surface(
-								ui,
-								background.base,
-								design::ImageSection::MemberList,
-							))
-							.corner_radius(split::sheet_radius(ui))
-							.outer_margin(split::seam_margin())
-							.inner_margin(egui::Margin::same(8)),
-					);
+				let panel = if design::is_rtl() {
+					egui::Panel::left("people-pane")
+				} else {
+					egui::Panel::right("people-pane")
+				}
+				.resizable(false)
+				.show_separator_line(false)
+				.exact_size(240.0 + design::SEAM)
+				.frame(
+					egui::Frame::new()
+						.fill(design::section_surface(
+							ui,
+							background.base,
+							design::ImageSection::MemberList,
+						))
+						.corner_radius(split::sheet_radius(ui))
+						.outer_margin(split::seam_margin())
+						.inner_margin(egui::Margin::same(8)),
+				);
 				beside = true;
 				// It glides when toggled, not on every visit to a conversation that has it.
 				let settled = self.sheet_channel != state.selected;
@@ -7415,13 +7688,19 @@ impl MessagingUi {
 		let notices: Vec<String> = [
 			match state.freshness {
 				Freshness::Fresh | Freshness::Loading => None,
-				Freshness::Stale => Some("Cached history · awaiting sync"),
-				Freshness::Unavailable => Some("Conversation unavailable"),
-			}
-			.map(str::to_owned),
-			state.read_state.status(channel).map(str::to_owned),
+				Freshness::Stale => Some(crate::i18n::translate(
+					"status-cached-history-awaiting-sync",
+				)),
+				Freshness::Unavailable => {
+					Some(crate::i18n::translate("status-conversation-unavailable"))
+				}
+			},
+			state
+				.read_state
+				.status(channel)
+				.map(crate::i18n::translate_if_key),
 			(state.archived_thread.is_some() && state.archived_thread == state.selected)
-				.then(|| "Opened from archive".to_owned()),
+				.then(|| crate::i18n::translate("status-opened-from-archive")),
 		]
 		.into_iter()
 		.flatten()
@@ -8319,6 +8598,107 @@ fn profile_note(
 mod composer_tests {
 	use super::*;
 	use client_core::MAX_CONTENT;
+
+	fn composer_frame(
+		language: crate::i18n::Language,
+		draft: &str,
+	) -> (egui::Rect, egui::Rect, egui::Rect) {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let prev = crate::i18n::current();
+		crate::i18n::set_current(language);
+		let mut state = edit_state();
+		let channel = state.selected.unwrap();
+		state.drafts.insert(channel, draft.into());
+		let mut view = MessagingUi::default();
+		ctx.enable_accesskit();
+		let output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 220.0),
+				)),
+				..Default::default()
+			},
+			|ui| {
+				view.composer(ui, &mut state, channel, &ctx, &mut Vec::new());
+			},
+		);
+		output.drop_without_applying_deltas();
+		let mut input_rect = egui::Rect::NOTHING;
+		let mut attach_rect = egui::Rect::NOTHING;
+		let mut send_rect = egui::Rect::NOTHING;
+		// rerender to get stable layout
+		let output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(egui::Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(900.0, 220.0),
+				)),
+				..Default::default()
+			},
+			|ui| {
+				view.composer(ui, &mut state, channel, &ctx, &mut Vec::new());
+			},
+		);
+		if let Some(update) = output.platform_output.accesskit_update.as_ref() {
+			for (_id, node) in &update.nodes {
+				if let Some(bounds) = node.bounds() {
+					let rect = egui::Rect::from_min_max(
+						egui::pos2(bounds.x0 as f32, bounds.y0 as f32),
+						egui::pos2(bounds.x1 as f32, bounds.y1 as f32),
+					);
+					let label = node.label().unwrap_or_default();
+					let attach =
+						crate::i18n::Language::English.text("lib-ime-updates-text-attach-files");
+					let attach_ar =
+						crate::i18n::Language::Arabic.text("lib-ime-updates-text-attach-files");
+					let send_en =
+						crate::i18n::Language::English.text("lib-ime-updates-text-send-message");
+					let send_ar =
+						crate::i18n::Language::Arabic.text("lib-ime-updates-text-send-message");
+					if label == attach || label == attach_ar {
+						attach_rect = rect;
+					} else if label == send_en || label == send_ar {
+						send_rect = rect;
+					} else if node.role() == egui::accesskit::Role::MultilineTextInput {
+						input_rect = rect;
+					}
+				}
+			}
+		}
+		output.drop_without_applying_deltas();
+		crate::i18n::set_current(prev);
+		(input_rect, attach_rect, send_rect)
+	}
+
+	#[test]
+	fn composer_is_compact_and_mirrors_controls_in_rtl() {
+		let (ltr_input, ltr_attach, ltr_send) = composer_frame(crate::i18n::Language::English, "");
+		let (rtl_input, rtl_attach, rtl_send) = composer_frame(crate::i18n::Language::Arabic, "");
+		assert!(ltr_input.height() > 0.0 && rtl_input.height() > 0.0);
+		assert!(
+			ltr_input.height() < 80.0,
+			"empty composer grew too tall: {}",
+			ltr_input.height()
+		);
+		assert!(
+			(ltr_input.height() - rtl_input.height()).abs() < 2.0,
+			"RTL/LTR composer height drift: {} vs {}",
+			ltr_input.height(),
+			rtl_input.height()
+		);
+		assert!(
+			rtl_attach.center().x > rtl_input.center().x,
+			"attach should be on logical right in RTL"
+		);
+		assert!(
+			rtl_send.center().x < rtl_input.center().x,
+			"send should be on logical left in RTL"
+		);
+		assert!(ltr_attach.center().x < ltr_input.center().x);
+		assert!(ltr_send.center().x > ltr_input.center().x);
+	}
 
 	#[test]
 	fn idle_ime_events_do_not_count_as_composition() {

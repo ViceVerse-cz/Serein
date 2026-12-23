@@ -2253,15 +2253,26 @@ impl ExtensionUi {
 			.enumerate()
 			.filter(|(_, entry)| {
 				(entry.manifest.kind == ExtensionKind::Theme) == self.themes
-					&& (query.is_empty()
-						|| [
-							&entry.manifest.name,
-							&entry.manifest.author,
-							&entry.description,
+					&& (query.is_empty() || {
+						let description_key = format!(
+							"extension-description-{}",
+							entry.manifest.id.replace('.', "-")
+						);
+						let translated_description =
+							crate::i18n::try_translate_args(&description_key, &[]);
+						let description = translated_description
+							.as_deref()
+							.unwrap_or(&entry.description);
+						[
+							entry.manifest.name.as_str(),
+							entry.manifest.author.as_str(),
+							description,
+							entry.description.as_str(),
 						]
 						.into_iter()
 						.any(|text| text.to_lowercase().contains(&query))
-						|| localized_description(entry).to_lowercase().contains(&query))
+							|| localized_description(entry).to_lowercase().contains(&query)
+					})
 			})
 			.map(|(index, _)| index)
 			.collect();
@@ -2605,22 +2616,50 @@ impl ExtensionUi {
 			egui::StrokeKind::Inside,
 		);
 		let inner = rect.shrink(16.0);
-		let tile = egui::Rect::from_min_size(inner.min, egui::Vec2::splat(40.0));
+		let rtl = design::is_rtl();
+		let tile = egui::Rect::from_min_size(
+			if rtl {
+				egui::pos2(inner.right() - 40.0, inner.min.y)
+			} else {
+				inner.min
+			},
+			egui::Vec2::splat(40.0),
+		);
 		paint_plugin_icon(ui, tile, entry, colors, running);
 
 		let switch = egui::Rect::from_min_size(
-			egui::pos2(inner.right() - 36.0, tile.center().y - 10.0),
+			if rtl {
+				egui::pos2(inner.left(), tile.center().y - 10.0)
+			} else {
+				egui::pos2(inner.right() - 36.0, tile.center().y - 10.0)
+			},
 			egui::vec2(36.0, 20.0),
 		);
 		let gear = (running && plugin_has_settings(&entry.manifest)).then(|| {
 			egui::Rect::from_center_size(
-				egui::pos2(switch.left() - 20.0, tile.center().y),
+				egui::pos2(
+					if rtl {
+						switch.right() + 20.0
+					} else {
+						switch.left() - 20.0
+					},
+					tile.center().y,
+				),
 				egui::Vec2::splat(28.0),
 			)
 		});
-		let text_left = tile.right() + 12.0;
-		let text_width =
-			(gear.map_or(switch.left(), |gear| gear.left()) - 8.0 - text_left).max(20.0);
+		let (text_left, text_right) = if rtl {
+			(
+				gear.map_or(switch.right() + 8.0, |g| g.right() + 8.0),
+				tile.left() - 12.0,
+			)
+		} else {
+			(
+				tile.right() + 12.0,
+				gear.map_or(switch.left(), |g| g.left()) - 8.0,
+			)
+		};
+		let text_width = (text_right - text_left).max(20.0);
 		let title = one_line(
 			ui,
 			name,
@@ -2641,16 +2680,18 @@ impl ExtensionUi {
 			text_width,
 		);
 		let painter = ui.painter();
-		painter.galley(
-			egui::pos2(text_left, tile.top() + 1.0),
-			title,
-			colors.text_strong,
-		);
-		painter.galley(
-			egui::pos2(text_left, tile.top() + 22.0),
-			creator,
-			colors.muted,
-		);
+		let text_pos = if rtl {
+			egui::pos2(text_right - title.size().x, tile.top() + 1.0)
+		} else {
+			egui::pos2(text_left, tile.top() + 1.0)
+		};
+		painter.galley(text_pos, title, colors.text_strong);
+		let creator_pos = if rtl {
+			egui::pos2(text_right - creator.size().x, tile.top() + 22.0)
+		} else {
+			egui::pos2(text_left, tile.top() + 22.0)
+		};
+		painter.galley(creator_pos, creator, colors.muted);
 
 		// Status first so an update or pending cleanup is never pushed out by tags.
 		let mut chips: Vec<(String, egui::Color32, egui::Color32)> = Vec::new();
@@ -2682,7 +2723,7 @@ impl ExtensionUi {
 				.map(|tag| (crate::i18n::translate(tag), colors.text, neutral)),
 		);
 		let chips_top = tile.bottom() + 12.0;
-		let mut x = inner.left();
+		let mut x = if rtl { inner.right() } else { inner.left() };
 		for (text, foreground, background) in chips {
 			let galley = ui.painter().layout_no_wrap(
 				text,
@@ -2693,14 +2734,25 @@ impl ExtensionUi {
 				foreground,
 			);
 			let size = galley.size() + egui::vec2(16.0, 7.0);
-			if x + size.x > inner.right() {
-				break;
+			if rtl {
+				if x - size.x < inner.left() {
+					break;
+				}
+				let chip = egui::Rect::from_min_size(egui::pos2(x - size.x, chips_top), size);
+				ui.painter().rect_filled(chip, size.y / 2.0, background);
+				ui.painter()
+					.galley(chip.center() - galley.size() / 2.0, galley, foreground);
+				x -= size.x + 6.0;
+			} else {
+				if x + size.x > inner.right() {
+					break;
+				}
+				let chip = egui::Rect::from_min_size(egui::pos2(x, chips_top), size);
+				ui.painter().rect_filled(chip, size.y / 2.0, background);
+				ui.painter()
+					.galley(chip.center() - galley.size() / 2.0, galley, foreground);
+				x += size.x + 6.0;
 			}
-			let chip = egui::Rect::from_min_size(egui::pos2(x, chips_top), size);
-			ui.painter().rect_filled(chip, size.y / 2.0, background);
-			ui.painter()
-				.galley(chip.center() - galley.size() / 2.0, galley, foreground);
-			x += size.x + 6.0;
 		}
 
 		let description = if entry.description.is_empty() {

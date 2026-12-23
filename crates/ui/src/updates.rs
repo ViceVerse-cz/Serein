@@ -43,7 +43,7 @@ impl Default for Updates {
 		Self {
 			auto_update: false,
 			nightly: true,
-			status: "Updates have not been checked yet.".into(),
+			status: "updates-not-checked".into(),
 			busy: false,
 			available: false,
 			ready: false,
@@ -393,21 +393,34 @@ impl MessagingUi {
 						ui.add(egui::Spinner::new().size(16.0));
 					}
 					// Reserve the action's width before laying out the status beside it.
-					ui.vertical(|ui| {
-						ui.spacing_mut().item_spacing.y = 2.0;
-						ui.label(
-							design::semibold(ui, format!("Serein {}", self.build.version), 17.0)
+					ui.with_layout(
+						egui::Layout::top_down(if crate::design::is_rtl() {
+							egui::Align::Max
+						} else {
+							egui::Align::Min
+						}),
+						|ui| {
+							ui.spacing_mut().item_spacing.y = 2.0;
+							ui.label(
+								design::semibold(
+									ui,
+									format!("Serein {}", self.build.version),
+									17.0,
+								)
 								.color(colors.text_strong),
-						);
-						ui.add(
-							egui::Label::new(
-								egui::RichText::new(&self.updates.status)
+							);
+							ui.add(
+								egui::Label::new(
+									egui::RichText::new(crate::i18n::translate_if_key(
+										&self.updates.status,
+									))
 									.size(13.0)
 									.color(colors.muted),
-							)
-							.truncate(),
-						);
-					});
+								)
+								.wrap(),
+							);
+						},
+					);
 				});
 			});
 			if let Some(progress) = self.updates.progress {

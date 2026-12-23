@@ -94,6 +94,10 @@ pub struct LayoutJob {
     /// If `true`, trailing whitespace is included in the row width used for alignment.
     /// This is desirable for text editors where the user expects to see their spaces.
     pub keep_trailing_whitespace: bool,
+
+    /// Disable visual bidi run ordering for editors whose cursor uses logical indices.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub logical_text_order: bool,
 }
 
 impl Default for LayoutJob {
@@ -109,6 +113,7 @@ impl Default for LayoutJob {
             justify: false,
             round_output_to_gui: true,
             keep_trailing_whitespace: false,
+            logical_text_order: false,
         }
     }
 }
@@ -306,6 +311,7 @@ impl core::hash::Hash for LayoutJob {
             justify,
             round_output_to_gui,
             keep_trailing_whitespace,
+            logical_text_order,
         } = self;
 
         text.hash(state);
@@ -317,6 +323,7 @@ impl core::hash::Hash for LayoutJob {
         justify.hash(state);
         round_output_to_gui.hash(state);
         keep_trailing_whitespace.hash(state);
+        logical_text_order.hash(state);
     }
 }
 

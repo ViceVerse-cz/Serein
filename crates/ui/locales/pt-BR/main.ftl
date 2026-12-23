@@ -7118,3 +7118,606 @@ server-file-manage-denied = Você não tem mais permissão para gerenciar este s
 server-guide-response-invalid = A resposta referente ao guia do servidor era inválida.
 server-guide-queue-error = Não foi possível colocar a solicitação referente ao guia do servidor na fila. Tente novamente.
 server-members-ban-partial-error = O Discord não conseguiu banir alguns dos membros selecionados.
+
+section-user = Configurações do usuário
+
+theme-maker-description = Faça com que seja seu. Visualize alterações em suas conversas.
+
+settings-text-sizes = Tamanho do texto
+
+account-badge-bot = ROBÔ
+# Context: name
+
+channel-list-heading-message-requests = Solicitações de mensagem
+# Context: label
+
+message-request-ignore-tooltip = Ignorar solicitação
+# Context: label
+
+channel-browser-subtitle = Escolha quais canais aparecem na sua lista de canais.
+
+channel-menu-context-favorites-are-saved-on-this-device = Os favoritos são salvos neste dispositivo.
+# Context: context
+
+channel-permissions-add-allows-members-to-change-channel-permissions = Permite que os membros alterem as permissões do canal.
+# Context: add
+
+channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Permite que os membros editem as configurações do canal e excluam canais.
+# Context: add
+
+channel-permissions-add-allows-members-to-view-these-channels = Permite que os membros visualizem esses canais.
+# Context: add
+
+channel-permissions-targets-add-member = Adicionar membro
+# Context: targets
+
+channel-permissions-targets-member-id = ID de membro
+# Context: targets
+
+channel-permissions-targets-role = Papel
+# Context: targets
+
+channel-permissions-targets-search-roles-or-loaded-members = Pesquisar funções ou membros carregados
+
+fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = A rápida raposa marrom salta sobre o cachorro preguiçoso. 0123456789
+# Context: show
+
+group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Silencie as notificações até ativar o som desta conversa.
+# Context: menu
+
+group-menu-menu-pinned-direct-messages-are-saved-on-this-device = As mensagens diretas fixadas são salvas neste dispositivo.
+# Context: menu
+
+keybinds-show-voice-global-availability = Disponibilidade global
+# Context: show_voice
+
+messaging-permissions-tab-connected-games = Jogos Conectados
+# Context: label
+
+messaging-permissions-tab-direct-messages = Mensagens Diretas
+# Context: label
+
+messaging-permissions-tab-friend-requests = Pedidos de amizade
+# Context: label
+
+messaging-permissions-tab-spam = Filtros de Spam
+
+notification-settings-notification-settings-open = Abrir
+# Context: notification_settings
+
+notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Toques, dispositivos de chamada e processamento de microfone.
+# Context: notification_settings
+
+notification-settings-notification-settings-voice-video = Voz e Vídeo
+# Context: label
+
+post-menu-context-add-to-favorites = Adicionar aos favoritos
+# Context: context
+
+post-menu-context-favorites-are-saved-on-this-device = Os favoritos são salvos neste dispositivo.
+# Context: context
+
+post-menu-context-remove-from-favorites = Remover dos favoritos
+# Context: context
+
+profiles-more-menu-add-friend-nickname = Adicionar apelido de amigo
+# Context: more_menu
+
+profiles-more-menu-add-note = Adicionar nota
+# Context: more_menu
+
+profiles-more-menu-block = Bloquear
+
+profiles-username-unavailable = Abra este perfil para carregar o nome de usuário
+
+profiles-ignore-hint = Usa a configuração Ignorar do Discord sem bloquear. A pessoa não é notificada.
+
+profiles-report-hint = Abre o formulário de suporte do Discord no navegador e copia o ID do usuário
+
+profiles-more-menu-edit-friend-nickname = Editar apelido do amigo
+
+profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Silencie as notificações desta mensagem direta até ativá-la.
+# Context: more_menu
+
+profiles-more-menu-no-open-direct-message-with-this-user = Nenhuma mensagem direta aberta com este usuário.
+# Context: more_menu
+
+profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Apelidos privados estão disponíveis para amigos confirmados.
+# Context: more_menu
+
+profiles-more-menu-unblock = Desbloquear
+# Context: more_menu
+
+server-admin-dialog-kick-member = Expulsar membro
+# Context: dialog
+
+server-admin-member-card-invite = Convidar
+# Context: member_card
+
+server-admin-member-card-member-actions = Ações dos membros
+# Context: member_card
+
+server-admin-member-card-member-details = Detalhes do membro
+# Context: member_card
+
+server-admin-member-menu-block = Bloquear
+# Context: member_menu
+
+server-admin-member-menu-roles = Funções
+# Context: member_menu
+
+server-admin-member-menu-unblock = Desbloquear
+# Context: members
+
+server-admin-members-first-page = Primeira página
+# Context: members
+
+server-admin-members-joined-in-the-last-7-days = Entrou nos últimos 7 dias
+# Context: members
+
+server-admin-members-next-page = Próxima página
+# Context: members
+
+server-admin-members-of = de
+# Context: members
+
+server-roles-display-this-is-how-members-with-this-role-appear = É assim que aparecem os membros com esta função.
+# Context: display
+
+server-roles-editor-back-to-roles = ← Voltar para Funções
+# Context: editor
+
+server-roles-editor-choose-role = Escolha a função
+# Context: editor
+
+server-roles-editor-delete-role = Excluir função
+# Context: editor
+
+server-roles-editor-edit-role = EDITAR PAPEL
+# Context: editor
+
+server-roles-editor-role-actions = Ações de função
+# Context: editor
+
+server-roles-list-edit-role = Editar função
+# Context: list
+
+server-roles-list-members = MEMBROS
+# Context: list
+
+server-roles-list-roles-2 = FUNÇÕES
+# Context: list
+
+server-roles-members-showing = Mostrando
+# Context: navigation
+
+server-roles-navigation-back = ← VOLTAR
+# Context: navigation
+
+server-roles-navigation-create-role = Criar função
+# Context: permissions
+
+settings-chat-settings-emoji = Emojis
+# Context: chat_settings
+
+updates-update-log = Registro de atualizações
+# Context: update_settings
+
+user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Silencie as notificações desta mensagem direta até ativá-la.
+# Context: contents
+
+user-menu-contents-no-open-direct-message-with-this-user = Nenhuma mensagem direta aberta com este usuário.
+# Context: contents
+
+user-menu-contents-pinned-direct-messages-are-saved-on-this-device = As mensagens diretas fixadas são salvas neste dispositivo.
+# Context: contents
+
+user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Apelidos privados estão disponíveis para amigos confirmados.
+# Context: contents
+
+user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Remova esta conversa da sua lista DM. As mensagens são mantidas.
+# Context: contents
+
+voice-server-unmute = Remover silenciamento no servidor
+
+voice-voice-participant-menu-unmute = Ativar som
+# Context: voice_participant_menu
+
+onboarding-show-title = Boas-vindas a { $server }
+# Context: show
+
+onboarding-show-subtitle = Responda a algumas perguntas e aceite as regras para começar a conversar.
+# Context: show
+
+onboarding-show-this-server = este servidor
+# Context: body
+
+onboarding-prompt-pick-one = Escolha uma opção
+# Context: prompt
+
+onboarding-prompt-pick-any = Escolha todas as que se aplicam
+# Context: rules
+
+onboarding-field-agree = Li e concordo com as regras
+
+server-members-header-subtitle = Veja, pesquise e gerencie as pessoas deste servidor.
+
+join-server-title-create-your-server = Crie seu servidor
+
+join-server-subtitle-create-your-server = Seu servidor é onde você e seus amigos se reúnem. Crie o seu e comece a conversar.
+
+join-server-title-tell-us-more = Conte mais sobre seu servidor
+
+join-server-subtitle-tell-us-more = Seu novo servidor é para alguns amigos ou para uma comunidade maior?
+
+join-server-title-customize = Personalize seu servidor
+
+join-server-subtitle-customize = Dê um nome e um ícone ao seu novo servidor. Você pode alterá-los depois.
+
+join-server-action-please-wait = Aguarde…
+
+join-server-action-join-server = Entrar no servidor
+
+join-server-action-check-invite = Verificar convite
+
+voice-profile-voice-isolation = Isolamento de voz
+
+voice-profile-voice-isolation-detail = Supressão automática de ruído, cancelamento de eco e ganho automático para fala.
+
+voice-profile-studio = Estúdio
+
+voice-profile-studio-detail = Microfone aberto sem supressão de ruído, cancelamento de eco ou ganho automático.
+
+voice-profile-custom = Personalizado
+
+voice-profile-custom-detail = Escolha a supressão de ruído, a sensibilidade e o processamento.
+
+voice-rnnoise-fallback = RNNoise está ativo: este dispositivo está ocupado demais para o DeepFilterNet.
+
+voice-microphone-gain = Ganho do microfone
+
+voice-speaker-volume = Volume do alto-falante
+
+voice-stop-preview = Parar prévia
+
+voice-preview-camera = Pré-visualizar câmera
+
+voice-looking-for-cameras = Procurando câmeras...
+
+notification-sound-new-message = Nova mensagem
+
+notification-sound-new-message-current-channel = Nova mensagem no canal que estou lendo
+
+notification-sound-incoming-ring = Toque de chamada recebida
+
+notification-sound-outgoing-ring = Toque de chamada efetuada
+
+notification-sound-microphone-muted = Microfone silenciado
+
+notification-sound-microphone-unmuted = Microfone ativado
+
+notification-sound-deafen = Desativar áudio
+
+notification-sound-undeafen = Reativar áudio
+
+messaging-permissions-filter-all-spam = Filtrar todo spam
+
+messaging-permissions-filter-non-friends = Filtrar mensagens de quem não é amigo
+
+messaging-permissions-filter-non-friends-recommended = Recomendado
+
+messaging-permissions-dont-filter-spam = Não filtrar spam
+
+messaging-permissions-allow-dms = Permitir MDs de outros membros do servidor
+
+messaging-permissions-filter-requests = Filtrar mensagens de membros do servidor que talvez você não conheça
+
+messaging-permissions-filter-requests-detail = Mover mensagens de pessoas que você talvez não conheça para Solicitações de mensagens.
+
+extensions-create-theme = Criar tema
+
+extensions-more = Mais
+
+extensions-refresh = Atualizar
+
+extensions-import-package = Importar pacote…
+
+extensions-install-theme = Instalar tema
+
+extensions-review-and-enable = Revisar e ativar
+
+server-invite-copied = Copiado
+
+server-invite-copy = Copiar
+
+server-invite-create-link-prompt = Crie um link para compartilhar
+
+updates-not-checked = As atualizações ainda não foram verificadas.
+
+voice-view-voice-channel = Ver canal de voz
+
+voice-you-are-streaming = Você está transmitindo
+
+voice-watching = Assistindo
+
+voice-you-are-already-streaming = Você já está transmitindo neste canal
+
+voice-stop-watching-before-opening-another = Pare de assistir a uma transmissão antes de abrir outra
+
+voice-join-channel-before-watching = Entre neste canal de voz antes de assistir
+
+voice-stream-no-longer-live = Esta transmissão não está mais ao vivo
+
+voice-could-not-join-stream-channel = Não foi possível entrar no canal de voz desta transmissão
+
+voice-leave-current-call-before-watching = Saia da chamada atual antes de assistir a esta transmissão
+
+voice-stream-not-available-in-connected-channel = Esta transmissão não está disponível no canal de voz conectado
+
+voice-your-screen-local-preview = Sua tela · prévia local
+
+voice-click-or-escape-to-return-grid = Clique ou pressione Esc para voltar à grade
+
+notification-sound-camera-on = Câmera ligada
+
+notification-sound-screen-share-started = Compartilhamento de tela iniciado
+
+notification-sound-call-joined = Entrou na chamada
+
+notification-sound-user-left-call = Usuário saiu da chamada
+
+notification-sound-viewer-joined-stream = Um espectador entrou na transmissão
+
+messaging-permissions-friend-server-members = Membros do servidor
+
+messaging-permissions-friend-server-members-detail = Apenas de servidores em que você também permite mensagens diretas.
+
+messaging-permissions-personalized-requests = Mostrar mensagens personalizadas
+
+messaging-permissions-personalized-requests-detail = Mostrar mensagens personalizadas nos pedidos de amizade recebidos. Se você aceitar, a mensagem ainda aparecerá nas suas MDs.
+
+messaging-permissions-game-friend-dms-detail = Permita que amigos de jogos conectados enviem MDs e convidem você para jogar, mesmo quando o jogo não estiver aberto.
+
+messaging-permissions-game-dms-shared = Mostrar apenas MDs de pessoas que também jogam o jogo
+
+messaging-permissions-game-dms-none = Não mostrar MDs
+
+keybinds-section-navigation-desc = Navegue pelo Serein sem usar o mouse.
+
+keybinds-section-chat-desc = Aja na conversa aberta.
+
+keybinds-section-messages-desc = Os atalhos do compositor só ficam ativos enquanto você escreve.
+
+keybinds-section-text-formatting = Formatação de texto
+
+keybinds-section-text-formatting-desc = Aplique ou remova formatação no compositor.
+
+keybinds-section-development-desc = Copie informações de build e ambiente para um relato de problema.
+
+keybinds-section-voice-desc = Controle seu microfone enquanto o Serein está em foco. Pressionar para falar é configurado em Voz e vídeo.
+
+keybinds-ptt-release-delay = Atraso ao soltar Pressionar para falar
+
+keybinds-ptt-release-delay-desc = Continue transmitindo por um momento após soltar a tecla para não cortar o fim da frase. O temporizador reinicia se você pressionar novamente.
+
+keybinds-ms-suffix =  ms
+
+keybinds-already-bound-to = Já vinculado a { $action }.
+
+voice-no-stream-preview = Nenhuma prévia da transmissão disponível
+
+voice-not-in-this-channel = Você não está neste canal de voz.
+
+voice-join-channel-to-watch = Entre no canal de voz para assistir a esta transmissão.
+
+voice-stream-join-channel-failed = Não foi possível entrar no canal de voz desta transmissão
+
+ext-cap-chat-draft-read = Ler meu rascunho e propor mudanças de texto
+
+ext-cap-chat-input-read-visible = Ler o texto visível da extensão na caixa de mensagem
+
+ext-cap-chat-timeline-read = Ler mensagens carregadas e o estado do canal
+
+ext-cap-ui-selection-read = Ler qual canal está aberto e quais servidores/canais estão carregados
+
+ext-cap-theme-settings-read = Ler as configurações de tema selecionadas e os temas de extensão disponíveis
+
+ext-cap-extension-catalog-read = Ler quais extensões estão instaladas e ativadas
+
+ext-cap-profile-read = Ler meu perfil e os perfis que o Serein já carregou
+
+ext-cap-presence-read = Ler o status de presença dos usuários carregados
+
+ext-cap-member-roles-read = Ler os IDs de cargos dos membros carregados
+
+ext-cap-role-permissions-read = Ler cargos carregados e substituições de permissões do canal
+
+ext-cap-auth-session-read = Ler qual login do Discord está ativo
+
+ext-cap-voice-state-read = Ler minha própria conexão de voz e configurações de dispositivo
+
+ext-cap-ui-toast = Mostrar pequeno texto de status no app
+
+ext-cap-message-metadata-read = Ler texto de embeds, figurinhas e metadados de referência de mensagens carregados
+
+ext-cap-forum-data-read = Ler resumos de fóruns e tópicos carregados
+
+ext-cap-channel-metadata-read = Ler tópicos de canais, categorias, detalhes de tópicos e permissões carregados
+
+ext-cap-member-details-read = Ler membros, cargos e perfis de servidor carregados
+
+ext-cap-message-context-read = Ler respostas, menções, metadados de anexos e reações carregados
+
+ext-cap-timeline-read = Ler mensagens carregadas na conversa ativa
+
+ext-cap-members-read = Ler membros carregados da conversa ativa
+
+ext-cap-friends-management-actions = Propor mudanças de amizade, bloqueio, apelido e nota para aprovação
+
+ext-cap-navigation-actions = Propor abrir conversas, perfis, busca e visualizações do app
+
+extensions-default-description = Adicione uma nova ferramenta às suas conversas.
+
+voice-switch-calls-title = Trocar de chamada?
+
+voice-stay-in-call = Ficar na chamada
+
+voice-join-voice = Entrar na voz
+
+voice-join-call = Entrar na chamada
+
+voice-decline = Recusar
+
+voice-preview-title = Prévia de voz
+
+voice-call-failed = Falha na chamada
+
+voice-connected = Voz conectada
+
+voice-connecting = Conectando…
+
+voice-switch-to-channel = Mudar para este canal de voz
+
+status-paste-cancelled = Colagem cancelada; foque a mensagem e cole novamente
+
+status-paste-too-large = O texto colado excede o limite do rascunho
+
+status-cancel-reply-before-restore = Cancele a resposta atual antes de restaurar esta mensagem
+
+status-text-restored-reselect-attachment = Texto restaurado; selecione o anexo novamente antes de enviar
+
+status-clear-draft-before-restore = Mantenha ou limpe o rascunho existente antes de restaurar o texto pendente
+
+status-no-mention-permission = Você não tem permissão para mencionar ninguém neste canal.
+
+status-draft-budget-full = Limite de rascunhos cheio. Limpe um rascunho existente antes de restaurar texto pendente
+
+status-earlier-message = uma mensagem anterior
+
+voice-camera-settings = Configurações da câmera
+
+voice-noise-suppression-desc = A supressão de ruído reduz localmente ruídos de teclado, respiração e ventiladores.
+
+voice-selected-channel = o canal selecionado
+
+voice-switch-calls-body = Você já está em outra chamada. Sair dela e entrar em { $name }?
+
+voice-call-switch-cancelled = Troca de chamada cancelada: a chamada anterior não terminou de desconectar. Tente entrar novamente.
+
+status-finish-edit-before-sticker = Conclua ou cancele a edição antes de enviar uma figurinha.
+
+status-wait-upload-before-sticker = Aguarde o envio terminar antes de enviar uma figurinha.
+
+status-finish-edit-before-gif = Conclua ou cancele a edição antes de enviar um GIF.
+
+status-send-unavailable = O envio não está disponível com a conexão ou permissões atuais
+
+status-mention-will-not-fit = A menção não cabe. Encurte esta mensagem ou libere espaço no rascunho.
+
+status-formatting-will-not-fit = A formatação não cabe. Encurte esta mensagem ou libere espaço no rascunho.
+
+status-edit-kept-wait = Edição mantida. Aguarde sua mensagem atual e a conexão, e insira texto não vazio.
+
+status-no-message-box-mention = Esta visualização não tem caixa de mensagem, então a menção não foi adicionada.
+
+status-cached-history-awaiting-sync = Histórico em cache · aguardando sincronização
+
+status-conversation-unavailable = Conversa indisponível
+
+status-opened-from-archive = Aberto do arquivo
+
+status-emoji-will-not-fit = O emoji não cabe. Encurte esta mensagem ou libere espaço no rascunho.
+
+status-image-share-no-attach = Anexar imagens não está disponível aqui; adicione texto para enviar um link nomeado.
+
+status-message-not-returned = A mensagem não foi retornada; ela pode ter sido removida ou se tornado indisponível
+
+status-no-permission-use-command = Você não tem permissão para usar este comando neste canal.
+
+status-finish-edit-upload-before-slash = Conclua a edição ou o envio antes de usar um comando de barra.
+
+status-remove-attachments-before-msg = Envie ou remova os anexos selecionados antes de usar /msg.
+
+status-wait-previous-dm = Aguarde a mensagem direta anterior abrir.
+
+status-clear-draft-space-before-msg = Libere espaço de rascunho antes de usar /msg. Seu rascunho foi mantido.
+
+status-open-dm-first-or-choose-friend = Abra primeiro uma DM com este usuário ou escolha um amigo com /msg.
+
+status-dm-opened-review-enter-send = Mensagem direta aberta. Revise a mensagem e pressione Enter para enviar.
+
+status-choose-command-before-run = Escolha um comando da lista antes de executá-lo.
+
+status-slash-command-too-long = O resultado do comando de barra excede o limite de tamanho da mensagem.
+
+status-slash-gif-sticker-too-long = Use até 64 caracteres em uma busca de GIF ou figurinha.
+
+status-slash-msg-recipient-required = Escolha um destinatário: /msg @user [mensagem]
+
+status-slash-text-required = Adicione algum texto após o comando de barra.
+
+status-slash-command-budget-exceeded = O comando de barra excede o orçamento de entrada da sessão. Seu rascunho foi mantido.
+
+status-wait-current-dm-action = Aguarde a ação atual de mensagem direta terminar
+
+status-calls-unavailable-session = Chamadas indisponíveis nesta sessão
+
+status-dm-action-unavailable-kept = Esta ação de mensagem direta não está disponível; sua mensagem foi mantida
+
+status-clear-draft-space-before-profile-open = Libere espaço de rascunho antes de abrir o chat; sua mensagem de perfil foi mantida
+
+extensions-ui-toolbar-refresh = Atualizar
+
+extensions-ui-toolbar-import-package = Importar pacote…
+
+extensions-ui-toolbar-create-theme = Criar tema
+
+extensions-ui-toolbar-more = Mais
+
+extensions-ui-card-body-install-theme = Instalar tema
+
+extensions-ui-card-body-use-theme = Usar tema
+
+extensions-ui-card-body-edit-theme = Editar tema
+
+settings-account-page-exit-preview = Sair da prévia
+
+extension-description-anonymise-file-names = Dá nomes aleatórios aos anexos. Arquivos cujos nomes começam com emoji- ou sticker- mantêm seus nomes originais.
+
+extension-description-clear-urls = Remove automaticamente elementos de rastreamento das URLs que você envia. Disponível em todas as plataformas.
+
+extension-description-copy-emoji-markdown = Copie emojis como strings formatadas como <:blobcatcozy:1026533070955872337> no seletor de emojis e nas reações.
+
+extension-description-reverse-image-search = Pesquise qualquer imagem com Google Lens, Bing, Yandex, TinEye ou SauceNAO pelo menu de contexto.
+
+extensions-ui-card-body-retry-cleanup = Tentar limpeza novamente
+
+join-server-audience-skip-this-question = Pular esta pergunta
+
+voice-fullscreen-hint = Ver este compartilhamento em tela cheia
+
+voice-join-listen-hint = Entre para ouvir. Não é possível falar neste canal.
+
+voice-camera-off-offline-preview = A câmera está desligada na prévia offline
+
+voice-share-camera-with-call = Compartilhe a câmera selecionada nesta chamada
+
+voice-stop-sharing-screen = Parar de compartilhar sua tela
+
+voice-share-screen-or-window = Compartilhar uma tela ou janela
+
+voice-screen-share-requires-desktop = Para compartilhar a tela, é preciso estar em uma chamada conectada, ter permissão de vídeo e usar um sistema de desktop compatível.
+
+voice-share-your-screen = { screen-show-share-your-screen }
+
+voice-live = { voice-live-badge-live }
+
+notifications-home-friend-requests = { $count ->
+    [one] { $count } pedido de amizade
+   *[other] { $count } pedidos de amizade
+    }
+
+notifications-home-message-requests = { $count ->
+    [one] { $count } solicitação de mensagem
+   *[other] { $count } solicitações de mensagem
+    }
