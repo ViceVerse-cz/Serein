@@ -6416,6 +6416,7 @@ extensions-ui-description-anonymise-file-names = Eklediğin dosyalara rastgele a
 extensions-ui-description-clear-urls = Gönderdiğin URL'lerdeki izleme öğelerini otomatik kaldırır. Tüm platformlarda kullanılabilir.
 extensions-ui-description-copy-emoji-markdown = Emoji seçici ve tepkilerdeki emojileri <:blobcatcozy:1026533070955872337> gibi biçimli metin olarak kopyala.
 extensions-ui-description-reverse-image-search = Sağ tık menüsünden görselleri Google Lens, Bing, Yandex, TinEye veya SauceNAO ile ara.
+extensions-ui-description-thinner-dark-text = Koyu arka planlardaki açık renkli metni kenarlarını kalınlaştırmadan çizer; bir web tarayıcısına daha yakındır.
 extensions-ui-description-message-delete-protector = Bu oturumda görülmüş mesajları silindikten sonra kırmızı gösterir. Devre dışı bırakınca veya çıkış yapınca temizlenir.
 voice-settings-suppression-low = Düşük
 voice-settings-suppression-high = Yüksek

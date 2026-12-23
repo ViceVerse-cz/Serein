@@ -6580,6 +6580,7 @@ extensions-ui-description-anonymise-file-names = Gives files you attach a random
 extensions-ui-description-clear-urls = Automatically removes tracking elements from URLs you send. Available on all platforms.
 extensions-ui-description-copy-emoji-markdown = Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.
 extensions-ui-description-reverse-image-search = Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.
+extensions-ui-description-thinner-dark-text = Draws light text on dark backgrounds without thickening its edges, closer to a web browser.
 extensions-ui-description-message-delete-protector = Keep messages already seen in this session visible in red after deletion. Cleared when disabled or signed out.
 voice-settings-suppression-low = Low
 voice-settings-suppression-high = High

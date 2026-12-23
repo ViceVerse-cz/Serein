@@ -6416,6 +6416,7 @@ extensions-ui-description-anonymise-file-names = 添付ファイルにランダ�
 extensions-ui-description-clear-urls = 送信する URL から追跡要素を自動削除します。全プラットフォームで利用可能です。
 extensions-ui-description-copy-emoji-markdown = 絵文字ピッカーやリアクションから絵文字を <:blobcatcozy:1026533070955872337> のような形式でコピーします。
 extensions-ui-description-reverse-image-search = 右クリックメニューから Google Lens、Bing、Yandex、TinEye、SauceNAO で画像を検索します。
+extensions-ui-description-thinner-dark-text = 暗い背景上の明るい文字を、輪郭を太らせずに描画します。Webブラウザーの表示に近くなります。
 extensions-ui-description-message-delete-protector = セッション中に閲覧済みのメッセージを削除後も赤色で表示します。無効化またはログアウトで消去されます。
 voice-settings-suppression-low = 低い
 voice-settings-suppression-high = 高い

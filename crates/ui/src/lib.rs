@@ -6254,6 +6254,7 @@ impl MessagingUi {
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		folded_media::publish(ui.ctx(), self.link_media);
+		design::sync_thin_dark_text(ui.ctx());
 		rtl::scope(
 			ui.ctx(),
 			state.generation,
