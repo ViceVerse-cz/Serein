@@ -287,6 +287,60 @@ fn an_open_voter_list_closes_when_its_poll_is_deleted() {
 }
 
 #[test]
+fn a_voter_list_cut_at_the_byte_limit_says_so() {
+	let (mut state, mut message) = fixture();
+	let poll = message.poll.as_mut().unwrap();
+	poll.results_known = true;
+	poll.answers[0].votes = 3;
+	state.timeline.clear();
+	state.timeline.insert(message.clone(), true, false).unwrap();
+	let Some(client_core::Command::PollVoters(read)) = state.request_poll_voters(message.id, 1)
+	else {
+		panic!("no voters request")
+	};
+	// Two of these fit in 256 KiB and the third does not. Usernames are not drawn here.
+	let users = (1..=3)
+		.map(|id| {
+			let mut user = message.author.clone();
+			user.id = model::Id(id);
+			user.username = Some("x".repeat(100 * 1024).into());
+			user
+		})
+		.collect();
+	state.apply(client_core::Envelope {
+		generation: state.generation,
+		event: client_core::Event::PollVoters(client_core::polls::VotersPage {
+			channel: read.channel,
+			message: read.message,
+			answer: read.answer,
+			request: read.request,
+			result: Ok(users),
+		}),
+	});
+	assert_eq!(state.polls.voters.as_ref().unwrap().users.len(), 2);
+	let ctx = context(false);
+	let mut text = Vec::new();
+	// The first frame of a dialog only measures it.
+	for _ in 0..3 {
+		let output = ctx.run_ui(input(Vec2::new(900.0, 700.0), vec![]), |ui| {
+			show_voters(
+				ui.ctx(),
+				&mut state,
+				&mut Avatars::default(),
+				&mut Vec::new(),
+			);
+		});
+		text.clear();
+		for shape in &output.shapes {
+			labels(&shape.shape, shape.clip_rect, &mut text);
+		}
+		output.drop_without_applying_deltas();
+	}
+	let notice = crate::i18n::translate("polls-voters-limit");
+	assert!(text.iter().any(|(label, _)| *label == notice));
+}
+
+#[test]
 fn creator_forwards_hide_nitro_emojis_to_its_picker() {
 	let (mut state, _) = fixture();
 	let channel = state.selected.unwrap();

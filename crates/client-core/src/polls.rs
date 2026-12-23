@@ -555,4 +555,96 @@ mod tests {
 		assert_eq!(voters.users.len(), MAX_REACTION_USERS);
 		assert!(voters.exhausted);
 	}
+
+	fn apply(state: &mut State, event: crate::Event) {
+		state.apply(crate::Envelope {
+			generation: state.generation,
+			event,
+		})
+	}
+
+	#[test]
+	fn an_open_voter_list_is_dropped_with_its_poll_message_or_conversation() {
+		let mut message = crate::tests::message(10);
+		let channel = message.channel;
+		let id = message.id;
+		let mut poll = Create {
+			question: "Synthetic?".into(),
+			answers: ["Yes", "No"]
+				.into_iter()
+				.map(|text| Media {
+					text: text.into(),
+					emoji: None,
+				})
+				.collect(),
+			duration: 24,
+			multiselect: false,
+		}
+		.fixture(now_ms());
+		poll.answers[0].votes = 1;
+		message.poll = Some(Box::new(poll));
+		type Leave = fn(&mut State, Id, Id);
+		let cases: [(&str, Leave); 6] = [
+			("delete", |state, channel, id| {
+				apply(state, crate::Event::Delete { channel, id })
+			}),
+			("bulk delete", |state, channel, id| {
+				let ids = vec![id];
+				apply(state, crate::Event::DeleteBulk { channel, ids })
+			}),
+			("home", |state, _, _| state.open_home()),
+			("leave", |state, _, _| state.leave_conversation()),
+			("arrived home", |state, _, _| state.arrived_home()),
+			("back to home", |state, channel, _| {
+				state.record(crate::trail::Place::Channel(channel));
+				assert!(state.navigate_back().is_some());
+			}),
+		];
+		for (name, leave) in cases {
+			let mut state = State {
+				selected: Some(channel),
+				channels: vec![Channel {
+					user_limit: None,
+					bitrate: None,
+					topic: None,
+					slowmode: 0,
+					id: channel,
+					guild: None,
+					parent_id: None,
+					kind: 1,
+					name: "Synthetic".into(),
+					position: 0,
+					recipients: vec![],
+					last_message: None,
+					icon: None,
+					member_list_id: None,
+					tags: None,
+					message_count: None,
+					owner: None,
+				}],
+				gateway_connected: true,
+				auth: AuthState::Authenticated,
+				freshness: Freshness::Fresh,
+				..State::default()
+			};
+			state
+				.timeline
+				.insert(message.clone(), false, false)
+				.unwrap();
+			let Some(crate::Command::PollVoters(read)) = state.request_poll_voters(id, 1) else {
+				panic!("{name}: no voters request")
+			};
+			leave(&mut state, channel, id);
+			assert!(state.polls.voters.is_none(), "{name}");
+			let page = VotersPage {
+				channel,
+				message: id,
+				answer: 1,
+				request: read.request,
+				result: Ok(vec![message.author.clone()]),
+			};
+			apply(&mut state, crate::Event::PollVoters(page));
+			assert!(state.polls.voters.is_none(), "{name}: late page");
+		}
+	}
 }
