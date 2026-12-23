@@ -89,6 +89,7 @@ direct-messages = Direktnachrichten
 find-conversation = Unterhaltung suchen oder starten
 boost-goal = Boost-Ziel
 boost-goal-count = { $boosts }/{ $goal } Boosts
+boost-goal-boosts = { $boosts } Boosts
 boost-goal-complete = Boost-Ziel 🎉
 find-conversation-tooltip = Verfügbare Chats durchsuchen (Strg/Befehl+K)
 friends = Freunde

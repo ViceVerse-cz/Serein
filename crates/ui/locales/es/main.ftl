@@ -89,6 +89,7 @@ direct-messages = Mensajes directos
 find-conversation = Buscar o iniciar una conversación
 boost-goal = Meta de boosts
 boost-goal-count = { $boosts }/{ $goal } boosts
+boost-goal-boosts = { $boosts } mejoras
 boost-goal-complete = Meta de boosts 🎉
 find-conversation-tooltip = Buscar conversaciones cargadas (Ctrl/Cmd+K)
 friends = Amigos

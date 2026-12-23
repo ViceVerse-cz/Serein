@@ -85,6 +85,7 @@ direct-messages = ダイレクトメッセージ
 find-conversation = 会話を検索または開始
 boost-goal = ブースト目標
 boost-goal-count = { $boosts }/{ $goal } ブースト
+boost-goal-boosts = { $boosts } ブースト
 boost-goal-complete = ブースト目標 🎉
 find-conversation-tooltip = ロードされた会話を検索 (Ctrl/Cmd+K)
 friends = フレンド
