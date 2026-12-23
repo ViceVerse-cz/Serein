@@ -110,8 +110,17 @@ pub fn audio_supported() -> bool {
 }
 
 /// A stopped shared-audio reason with the generation that produced it.
+///
+/// `pub(crate)` on Linux/test (`own_cpal_client` precedent): `examples/linux_screen.rs`
+/// includes `screen/linux.rs` at the crate root, where `super` is not this module.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) type AudioFailure = (u64, Cow<'static, str>);
+#[cfg(not(any(target_os = "linux", test)))]
 type AudioFailure = (u64, Cow<'static, str>);
 /// The pending audio failure shared between capture and the desktop.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) type PendingAudioFailure = Arc<Mutex<Option<AudioFailure>>>;
+#[cfg(not(any(target_os = "linux", test)))]
 type PendingAudioFailure = Arc<Mutex<Option<AudioFailure>>>;
 
 pub fn supported() -> bool {
@@ -501,6 +510,22 @@ impl Worker {
 /// Records an audio failure for `generation`, unless one from the same
 /// generation is already pending. A pending failure from an older generation
 /// is superseded, so a replacement's failure is never lost behind a stale one.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn record_audio_failure(
+	slot: &PendingAudioFailure,
+	generation: u64,
+	reason: Cow<'static, str>,
+) {
+	if let Ok(mut pending) = slot.lock()
+		&& pending
+			.as_ref()
+			.is_none_or(|(pending_gen, _)| *pending_gen < generation)
+	{
+		*pending = Some((generation, reason));
+	}
+}
+
+#[cfg(not(any(target_os = "linux", test)))]
 fn record_audio_failure(slot: &PendingAudioFailure, generation: u64, reason: Cow<'static, str>) {
 	if let Ok(mut pending) = slot.lock()
 		&& pending
