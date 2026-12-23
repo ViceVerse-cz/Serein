@@ -5,6 +5,7 @@
 
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
+use windows::Win32::Graphics::Gdi::{BLACKNESS, GetDC, PatBlt, ReleaseDC};
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -122,6 +123,30 @@ fn set_custom_caption(hwnd: HWND, enabled: bool) -> Result<(), String> {
 		}
 	}
 	Ok(())
+}
+
+/// Make the window's GDI surface transparent. DWM composes it beneath the DirectComposition
+/// swapchain, and restoring a maximized window fills it with opaque pixels before the first
+/// frame. That swapchain never draws there, so they would hide the desktop until a resize.
+pub fn clear_gdi_surface(window: &Window) -> Result<(), String> {
+	let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
+		return Err("Expected a Win32 window.".to_owned());
+	};
+	let hwnd = HWND(handle.hwnd.get() as _);
+	let size = window.inner_size();
+	// SAFETY: winit keeps this HWND alive for the borrowed window; the DC is released below.
+	unsafe {
+		let dc = GetDC(Some(hwnd));
+		if dc.is_invalid() {
+			return Err("Could not get the window's device context.".to_owned());
+		}
+		// GDI black is all zero bits, alpha included.
+		let cleared = PatBlt(dc, 0, 0, size.width as i32, size.height as i32, BLACKNESS);
+		ReleaseDC(Some(hwnd), dc);
+		cleared
+			.ok()
+			.map_err(|_| "Could not clear the window surface.".to_owned())
+	}
 }
 
 pub fn extend_frame(window: &Window, extended: bool) -> Result<(), String> {
