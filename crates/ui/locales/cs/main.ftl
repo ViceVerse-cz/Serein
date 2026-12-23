@@ -2036,8 +2036,6 @@ polls-voters-view = Zobrazit hlasující
 polls-voters-loading = Načítání hlasujících…
 # Context: voters
 polls-voters-none = Pro tuto odpověď nikdo nehlasoval.
-# Context: voters
-polls-voters-limit = Tento seznam je příliš dlouhý, takže nelze zobrazit všechny.
 # Context: creator
 polls-creator-title = Vytvořit anketu
 # Context: creator
@@ -2371,7 +2369,7 @@ reactions-show-users-reactions = Reakce
 # Context: show_users
 reactions-show-users-retry = Zkuste to znovu
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Zobrazuje se prvních 1 000 reakcí.
+reactions-show-users-too-long = Tento seznam je příliš dlouhý, takže nelze zobrazit všechny.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

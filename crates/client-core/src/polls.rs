@@ -197,8 +197,13 @@ impl State {
 				voters.limited |= end == PageEnd::Limit;
 			}
 			Err(failure) => {
-				voters.error = Some(failure.label());
-				if failure.ends_session() {
+				// An oversized reply fails only this read. The label of `Capacity` would
+				// claim that the connection stopped.
+				voters.error = Some(match failure {
+					Failure::Capacity => Failure::Protocol.label(),
+					other => other.label(),
+				});
+				if failure.ends_session() && failure != Failure::Capacity {
 					self.fail(failure);
 				}
 			}
@@ -479,6 +484,18 @@ mod tests {
 		assert!(voters.users.is_empty() && voters.loading);
 		// Reading voters must never hold the slot that voting needs.
 		assert!(state.polls.pending.is_none());
+		// An oversized reply leaves the session and the dialog open for a retry.
+		let Some(crate::Command::PollVoters(third)) = state.request_poll_voters(id, 1) else {
+			panic!("no voters request after switching back")
+		};
+		state
+			.apply_poll_voters(VotersPage {
+				result: Err(Failure::Capacity),
+				..page(1, third.request, vec![])
+			})
+			.unwrap();
+		assert!(state.polls.voters.as_ref().unwrap().error.is_some());
+		assert!(state.next_poll_voters_page().is_some());
 		state.polls.reset();
 		assert!(state.polls.voters.is_none());
 	}
@@ -559,6 +576,12 @@ mod tests {
 		let voters = state.polls.voters.as_ref().unwrap();
 		assert_eq!(voters.users.len(), MAX_REACTION_USERS);
 		assert!(voters.exhausted);
+		// The byte budget covers what the list really holds, spare slots included.
+		let heap: usize = voters.users.iter().map(User::heap_bytes).sum();
+		assert!(
+			voters.users.capacity() * std::mem::size_of::<User>() + heap
+				<= crate::reactions::MAX_REACTION_USER_BYTES
+		);
 	}
 
 	fn apply(state: &mut State, event: crate::Event) {

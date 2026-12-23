@@ -2076,8 +2076,6 @@ polls-voters-view = View voters
 polls-voters-loading = Loading voters…
 # Context: voters
 polls-voters-none = Nobody has voted for this answer.
-# Context: voters
-polls-voters-limit = This list is too long to show everyone.
 # Context: creator
 polls-creator-title = Create a Poll
 # Context: creator
@@ -2414,7 +2412,7 @@ reactions-show-users-reactions = Reactions
 # Context: show_users
 reactions-show-users-retry = Retry
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Showing the first 1,000 reactions.
+reactions-show-users-too-long = This list is too long to show everyone.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

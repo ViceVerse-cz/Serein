@@ -336,7 +336,7 @@ fn a_voter_list_cut_at_the_byte_limit_says_so() {
 		}
 		output.drop_without_applying_deltas();
 	}
-	let notice = crate::i18n::translate("polls-voters-limit");
+	let notice = crate::i18n::translate("reactions-show-users-too-long");
 	assert!(text.iter().any(|(label, _)| *label == notice));
 }
 

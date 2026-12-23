@@ -2051,8 +2051,6 @@ polls-voters-view = Показать проголосовавших
 polls-voters-loading = Загрузка проголосовавших…
 # Context: voters
 polls-voters-none = За этот вариант никто не голосовал.
-# Context: voters
-polls-voters-limit = Список слишком длинный, чтобы показать всех.
 # Context: creator
 polls-creator-title = Создать опрос
 # Context: creator
@@ -2389,7 +2387,7 @@ reactions-show-users-reactions = Реакции
 # Context: show_users
 reactions-show-users-retry = Повторить
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Показаны первые 1000 реакций.
+reactions-show-users-too-long = Список слишком длинный, чтобы показать всех.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

@@ -94,6 +94,8 @@ pub(crate) fn merge_user_page(
 				return PageEnd::Limit;
 			}
 			*bytes += size;
+			// Grow one slot at a time: spare capacity would escape the byte budget.
+			users.reserve_exact(1);
 			users.push(user);
 		}
 	}
@@ -113,6 +115,8 @@ pub struct ReactionUsers {
 	pub users: Vec<User>,
 	pub loading: bool,
 	pub exhausted: bool,
+	/// The list stopped at the item or byte cap rather than at its last account.
+	pub limited: bool,
 	pub open: bool,
 	pub error: Option<&'static str>,
 	bytes: usize,
@@ -199,6 +203,7 @@ impl State {
 			users: Vec::new(),
 			loading: true,
 			exhausted: false,
+			limited: false,
 			open,
 			error: None,
 			bytes: 0,
@@ -694,9 +699,9 @@ impl State {
 						{
 							return Err("Invalid reaction users");
 						}
-						details.exhausted |=
-							merge_user_page(&mut details.users, &mut details.bytes, users)
-								!= PageEnd::More;
+						let end = merge_user_page(&mut details.users, &mut details.bytes, users);
+						details.exhausted |= end != PageEnd::More;
+						details.limited |= end == PageEnd::Limit;
 					}
 					Err(failure) => {
 						details.error = Some(failure.label());
@@ -840,16 +845,36 @@ mod tests {
 			.apply_reactions(Event::Users {
 				channel,
 				message: id,
-				emoji,
+				emoji: emoji.clone(),
 				request,
 				result: Ok(vec![user(100), user(101)]),
 			})
 			.unwrap();
 		let details = state.reactions.users.as_ref().unwrap();
 		assert_eq!(details.users.len(), 101);
-		assert!(details.exhausted && details.open);
+		assert!(details.exhausted && details.open && !details.limited);
 		state.close_reaction_users();
 		assert!(state.reactions.users.is_none());
+		// A list the byte budget cuts short says so.
+		let Some(crate::Command::Reactions(Command::Users { request, .. })) =
+			state.request_reaction_users(id, emoji.clone(), true)
+		else {
+			panic!()
+		};
+		let large = |id| User {
+			username: Some("x".repeat(100 * 1024).into()),
+			..user(id)
+		};
+		state
+			.apply_reactions(Event::Users {
+				channel,
+				message: id,
+				emoji,
+				request,
+				result: Ok((1..=3).map(large).collect()),
+			})
+			.unwrap();
+		assert!(state.reactions.users.as_ref().unwrap().limited);
 	}
 
 	#[test]

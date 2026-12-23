@@ -1994,8 +1994,6 @@ polls-voters-view = 투표한 사람 보기
 polls-voters-loading = 투표한 사람 불러오는 중…
 # Context: voters
 polls-voters-none = 이 답변에 투표한 사람이 없습니다.
-# Context: voters
-polls-voters-limit = 목록이 너무 길어 모두 표시할 수 없습니다.
 # Context: creator
 polls-creator-title = 투표 만들기
 # Context: creator
@@ -2332,7 +2330,7 @@ reactions-show-users-reactions = 반응
 # Context: show_users
 reactions-show-users-retry = 다시 시도
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 반응 1,000개까지 표시합니다.
+reactions-show-users-too-long = 목록이 너무 길어 모두 표시할 수 없습니다.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

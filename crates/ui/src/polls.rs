@@ -339,7 +339,6 @@ pub fn show_voters(
 						first_page,
 						loading_key: "polls-voters-loading",
 						empty_key: "polls-voters-none",
-						limit_key: "polls-voters-limit",
 						demo: state.demo,
 					},
 					&mut profile,

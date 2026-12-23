@@ -2028,8 +2028,6 @@ polls-voters-view = 查看投票者
 polls-voters-loading = 正在載入投票者…
 # Context: voters
 polls-voters-none = 目前沒有人投給這個答案。
-# Context: voters
-polls-voters-limit = 此清單太長，無法顯示所有人。
 # Context: creator
 polls-creator-title = 建立投票
 # Context: creator
@@ -2375,7 +2373,7 @@ reactions-show-users-reactions = 反應
 # Context: show_users
 reactions-show-users-retry = 重試
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 僅顯示前 1,000 個反應。
+reactions-show-users-too-long = 此清單太長，無法顯示所有人。
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

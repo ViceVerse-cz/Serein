@@ -448,14 +448,13 @@ pub(crate) struct UserList<'a> {
 	pub users: &'a [model::User],
 	pub loading: bool,
 	pub exhausted: bool,
-	/// A cap stopped the list, so `limit_key` says it is incomplete.
+	/// A cap stopped the list before everyone was shown.
 	pub limited: bool,
 	pub error: Option<&'static str>,
 	/// Placeholder rows while the first page is on its way.
 	pub first_page: usize,
 	pub loading_key: &'static str,
 	pub empty_key: &'static str,
-	pub limit_key: &'static str,
 	pub demo: bool,
 }
 
@@ -494,7 +493,7 @@ pub(crate) fn user_list(
 		}
 	}
 	if list.limited {
-		crate::dialog::hint(ui, list.limit_key);
+		crate::dialog::hint(ui, "reactions-show-users-too-long");
 	} else if let Some(error) = list.error {
 		crate::dialog::notice(ui, crate::dialog::Level::Warning, error);
 		if crate::dialog::action(
@@ -591,12 +590,11 @@ pub fn show_users(
 					users: &details.users,
 					loading: details.loading,
 					exhausted: details.exhausted,
-					limited: details.users.len() >= client_core::reactions::MAX_REACTION_USERS,
+					limited: details.limited,
 					error: details.error,
 					first_page,
 					loading_key: "reactions-show-users-loading-reactions",
 					empty_key: "reactions-show-users-nobody-currently-has-this-reaction",
-					limit_key: "reactions-show-users-showing-the-first-1-000-reactions",
 					demo: state.demo,
 				},
 				&mut profile,

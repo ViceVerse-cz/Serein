@@ -687,7 +687,7 @@ impl Connection {
                                 let api=api.clone();let emit=emit.clone();let finished=finished.clone();let wake=wake.clone();
                                 voter_read=Some(AbortTask(tokio::spawn(async move {
                                     let event=api.execute(command).await;
-                                    let failure=match &event {Event::PollVoters(client_core::polls::VotersPage{result:Err(f),..}) if f.ends_session()=>Some(*f),_=>None};
+                                    let failure=match &event {Event::PollVoters(client_core::polls::VotersPage{result:Err(f),..}) if f.ends_session() && *f!=Failure::Capacity=>Some(*f),_=>None};
                                     let error=emit(event).err().or(failure);
                                     if let Some(error)=error {api.stop_with(error);publish_terminal(&finished, api.stop_reason().unwrap_or(error));}
                                     wake.request_repaint();

@@ -2025,8 +2025,6 @@ polls-voters-view = Ver votantes
 polls-voters-loading = Cargando votantes…
 # Context: voters
 polls-voters-none = Nadie ha votado por esta respuesta.
-# Context: voters
-polls-voters-limit = Esta lista es demasiado larga para mostrar a todos.
 # Context: creator
 polls-creator-title = Crear una encuesta
 # Context: creator
@@ -2360,7 +2358,7 @@ reactions-show-users-reactions = Reacciones
 # Context: show_users
 reactions-show-users-retry = Rever
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Mostrando las primeras 1.000 reacciones.
+reactions-show-users-too-long = Esta lista es demasiado larga para mostrar a todos.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

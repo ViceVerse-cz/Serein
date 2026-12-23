@@ -2022,8 +2022,6 @@ polls-voters-view = Oy verenleri görüntüle
 polls-voters-loading = Oy verenler yükleniyor…
 # Context: voters
 polls-voters-none = Bu yanıta kimse oy vermedi.
-# Context: voters
-polls-voters-limit = Bu liste herkesi gösteremeyecek kadar uzun.
 # Context: creator
 polls-creator-title = Anket oluştur
 # Context: creator
@@ -2357,7 +2355,7 @@ reactions-show-users-reactions = Tepkiler
 # Context: show_users
 reactions-show-users-retry = Yeniden dene
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = İlk 1000 tepki gösteriliyor.
+reactions-show-users-too-long = Bu liste herkesi gösteremeyecek kadar uzun.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
