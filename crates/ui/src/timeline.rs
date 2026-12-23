@@ -9738,6 +9738,243 @@ mod tests {
 		assert_eq!(view.starter_row, Some(thread));
 		assert!(shown.contains(&Id(thread.0 + 10)));
 	}
+	/// Answers a `thread_awaiting_starter` request with `starter`.
+	fn land_starter(state: &mut State, thread: Id, request: u64, starter: Message) {
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::ThreadStarter {
+				thread,
+				request,
+				result: Ok(starter),
+			},
+		});
+	}
+	fn image_upload(id: u64) -> model::Attachment {
+		model::Attachment {
+			id: Id(id),
+			filename: "synthetic-image.png".into(),
+			description: None,
+			content_type: Some("image/png".into()),
+			size: 64,
+			media: model::EmbedMedia {
+				url: Some("https://cdn.discordapp.com/attachments/1/2/synthetic-image.png".into()),
+				width: 100,
+				height: 100,
+				..Default::default()
+			},
+			spoiler: false,
+			duration_ms: None,
+			waveform: vec![],
+		}
+	}
+	#[test]
+	fn thread_starter_draws_attachments_and_embeds() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let (mut state, thread, parent, request) = thread_awaiting_starter(0);
+		let mut starter = test_support::message(thread.0, parent);
+		starter.content = "Starter with media".into();
+		starter.attachments.push(model::Attachment {
+			id: Id(10),
+			filename: "synthetic-upload.txt".into(),
+			description: None,
+			content_type: Some("text/plain".into()),
+			size: 128,
+			media: model::EmbedMedia::default(),
+			spoiler: false,
+			duration_ms: None,
+			waveform: vec![],
+		});
+		starter.embeds.push(model::Embed {
+			kind: "rich".into(),
+			title: Some("Synthetic starter card".into()),
+			..Default::default()
+		});
+		land_starter(&mut state, thread, request, starter);
+		// A short reply keeps the thread from being empty and the starter in view.
+		let mut reply = test_support::message(thread.0 + 10, thread);
+		reply.content = "A short reply".into();
+		state.timeline.insert(reply, false, false).unwrap();
+		let mut view = TimelineView::default();
+		let mut labels = vec![];
+		for _ in 0..4 {
+			labels = banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		}
+		let painted = |wanted: &str| labels.iter().any(|(text, _)| text == wanted);
+		assert!(
+			painted("Starter with media"),
+			"the starter is painted: {labels:?}"
+		);
+		assert!(
+			painted("synthetic-upload.txt"),
+			"the starter's attachment is painted: {labels:?}"
+		);
+		assert!(
+			painted("Synthetic starter card"),
+			"the starter's embed is painted: {labels:?}"
+		);
+	}
+	#[test]
+	fn thread_starter_image_viewer_stays_open() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let (mut state, thread, parent, request) = thread_awaiting_starter(0);
+		let mut starter = test_support::message(thread.0, parent);
+		starter.attachments.push(image_upload(10));
+		let media = starter.attachments[0].media.clone();
+		land_starter(&mut state, thread, request, starter);
+		let reply = Id(thread.0 + 10);
+		let mut message = test_support::message(reply.0, thread);
+		message.attachments.push(image_upload(11));
+		state.timeline.insert(message, false, false).unwrap();
+		let mut view = TimelineView::default();
+		for _ in 0..4 {
+			banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		}
+		assert_eq!(view.starter_row, Some(thread));
+		// The same unloaded image stays open on a timeline message.
+		view.viewing = Some((reply, Id(11)));
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		assert_eq!(view.viewing, Some((reply, Id(11))));
+		view.viewing = Some((thread, Id(10)));
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		assert_eq!(
+			view.viewing,
+			Some((thread, Id(10))),
+			"the starter's image viewer stays open"
+		);
+		view.viewing = None;
+		view.download.embed_view_request = Some((thread, media));
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		assert!(
+			view.embed_viewing.is_some(),
+			"the starter's embed image viewer opens"
+		);
+	}
+	#[test]
+	fn starter_system_row_is_hidden_only_while_starter_shows() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		for blocked in [true, false] {
+			let (mut state, thread, parent, request) = thread_awaiting_starter(1);
+			let system = Id(thread.0 + 5);
+			let mut message = test_support::message(system.0, thread);
+			message.kind = 21;
+			message.content.clear();
+			state.timeline.insert(message, false, false).unwrap();
+			let mut view = TimelineView {
+				hide_blocked_messages: blocked,
+				..Default::default()
+			};
+			let rows = |view: &mut TimelineView, state: &mut State| {
+				for _ in 0..4 {
+					banner_frame(&ctx, view, state, vec![], false);
+				}
+				view.rows.iter().map(|(id, _)| *id).collect::<Vec<_>>()
+			};
+			let waiting = rows(&mut view, &mut state);
+			assert!(
+				waiting.contains(&system),
+				"the row stays until the starter loads: {waiting:?}"
+			);
+			let mut starter = test_support::message(thread.0, parent);
+			starter.author.id = Id(777);
+			land_starter(&mut state, thread, request, starter);
+			if blocked {
+				state.apply(client_core::Envelope {
+					generation: state.generation,
+					event: client_core::Event::UserAction(
+						client_core::user_actions::Event::Relationship {
+							user: Id(777),
+							blocked: true,
+						},
+					),
+				});
+			}
+			let loaded = rows(&mut view, &mut state);
+			if blocked {
+				assert!(!loaded.contains(&thread), "starter left out: {loaded:?}");
+				assert!(
+					loaded.contains(&system),
+					"the row stays without a shown starter: {loaded:?}"
+				);
+			} else {
+				assert!(loaded.contains(&thread), "starter shown: {loaded:?}");
+				assert!(
+					!loaded.contains(&system),
+					"the row is hidden under the shown starter: {loaded:?}"
+				);
+			}
+		}
+	}
+	/// The starter lives in the parent channel, so its row offers no message actions.
+	#[test]
+	fn thread_starter_stays_read_only() {
+		for own in [true, false] {
+			let ctx = egui::Context::default();
+			crate::design::apply(&ctx);
+			let (mut state, thread, parent, request) = thread_awaiting_starter(0);
+			let mut starter = test_support::message(thread.0, parent);
+			starter.content = "The read-only starter".into();
+			if own {
+				starter.author = state.user.clone().expect("fixture viewer");
+			} else {
+				starter.author.id = Id(777);
+			}
+			land_starter(&mut state, thread, request, starter);
+			let reply = Id(thread.0 + 10);
+			let mut message = test_support::message(reply.0, thread);
+			message.content = "A reply below it".into();
+			state.timeline.insert(message, false, false).unwrap();
+			let mut view = TimelineView::default();
+			let mut labels = vec![];
+			for _ in 0..4 {
+				labels = banner_frame(&ctx, &mut view, &mut state, vec![], false);
+			}
+			// Blank space beside a row's text, where a double click acts on the message.
+			let beside = |wanted: &str| {
+				let rect = labels
+					.iter()
+					.find(|(text, _)| text == wanted)
+					.expect("row text painted")
+					.1;
+				egui::pos2(700.0, rect.center().y)
+			};
+			let (on_starter, on_reply) =
+				(beside("The read-only starter"), beside("A reply below it"));
+			// An ordinary row offers its toolbar on hover, so the pointer events do land.
+			for _ in 0..2 {
+				let events = vec![egui::Event::PointerMoved(on_reply)];
+				banner_frame(&ctx, &mut view, &mut state, events, false);
+			}
+			assert!(view.toolbar.is_some_and(|(id, _)| id == reply));
+			for _ in 0..2 {
+				let events = vec![egui::Event::PointerMoved(on_starter)];
+				banner_frame(&ctx, &mut view, &mut state, events, false);
+			}
+			assert!(view.toolbar.is_none_or(|(id, _)| id != thread));
+			for button in [
+				egui::PointerButton::Primary,
+				egui::PointerButton::Primary,
+				egui::PointerButton::Secondary,
+			] {
+				for pressed in [true, false] {
+					let events = vec![egui::Event::PointerButton {
+						pos: on_starter,
+						button,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					}];
+					banner_frame(&ctx, &mut view, &mut state, events, false);
+				}
+			}
+			banner_frame(&ctx, &mut view, &mut state, vec![], false);
+			assert!(view.toolbar.is_none_or(|(id, _)| id != thread));
+			assert!(!egui::Popup::is_any_open(&ctx), "no message menu");
+			assert!(state.reply_target().is_none(), "no reply started");
+			assert!(!view.reply_started && !view.edit_started);
+		}
+	}
 	#[test]
 	fn thread_card_fits_its_preview_and_is_bounded_by_the_chat_width() {
 		let ctx = egui::Context::default();
