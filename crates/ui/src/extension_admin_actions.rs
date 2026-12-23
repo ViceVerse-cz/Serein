@@ -50,6 +50,8 @@ fn edit(value: ChannelEditInput) -> Result<Edit, String> {
 			.into_iter()
 			.map(overwrite)
 			.collect::<Result<_, _>>()?,
+		voice: None,
+		hide_after: 0,
 		forum: None,
 	})
 }

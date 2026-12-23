@@ -33,10 +33,12 @@ pub mod rpc;
 pub mod search;
 pub mod server_admin;
 pub mod server_audit_log;
+pub mod server_guide;
 pub mod server_integrations;
 pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
+pub mod server_tools;
 pub mod settings_update;
 pub mod spotify;
 pub mod stickers;
@@ -240,6 +242,9 @@ pub struct ChannelDto {
 	/// Voice and stage channels only; zero means unknown.
 	#[serde(default, deserialize_with = "lossy::null_default")]
 	pub bitrate: u32,
+	/// Description of text and announcement channels; forums use it for post guidelines.
+	#[serde(default)]
+	pub topic: Option<String>,
 	/// Slowmode seconds; zero means off.
 	#[serde(default, deserialize_with = "lossy::null_default")]
 	pub rate_limit_per_user: u32,
@@ -266,9 +271,18 @@ pub struct ChannelDto {
 	pub thread_metadata: Option<threads::ThreadMetadata>,
 }
 const CHANNEL_FLAG_SPAM: u64 = 1 << 5;
+/// Server Guide resources, which Discord keeps out of the channel list (unofficial flag).
+const CHANNEL_FLAG_RESOURCE: u64 = 1 << 7;
+/// A server's "space", an activity surface with its own page in Discord's client. It arrives as
+/// a channel but Discord never lists it as one (unofficial, observed 2026-12-22).
+pub(crate) const CHANNEL_SPACE: u8 = 20;
 impl ChannelDto {
+	/// A channel this account must not see: a hidden placeholder or a server's space.
 	pub fn is_obfuscated(&self) -> bool {
-		self.flags & (1 << 17) != 0
+		self.flags & (1 << 17) != 0 || self.kind == CHANNEL_SPACE
+	}
+	pub fn is_resource(&self) -> bool {
+		self.flags & CHANNEL_FLAG_RESOURCE != 0
 	}
 
 	fn spam_folder(&self) -> bool {
@@ -340,9 +354,18 @@ impl ChannelDto {
 			message_count: self.message_count,
 			user_limit: user_limit(self.user_limit),
 			bitrate: bitrate(self.bitrate),
+			topic: self
+				.topic
+				.filter(|_| matches!(self.kind, 0 | 5))
+				.and_then(channel_topic),
 			slowmode: slowmode(self.rate_limit_per_user),
 		}
 	}
+}
+/// Channel descriptions hold at most 1024 characters; blank ones count as unset.
+fn channel_topic(topic: String) -> Option<String> {
+	let topic: String = topic.trim().chars().take(1024).collect();
+	(!topic.is_empty()).then_some(topic)
 }
 /// [Documented](https://docs.discord.com/developers/resources/channel#channel-object) voice
 /// limits stay within 0..=10000; zero and anything unrepresentable mean unlimited.
@@ -387,6 +410,8 @@ pub struct ChannelPatchDto {
 	#[serde(default)]
 	pub bitrate: Patch<u32>,
 	#[serde(default)]
+	pub topic: Patch<String>,
+	#[serde(default)]
 	pub rate_limit_per_user: Patch<u32>,
 	#[serde(default)]
 	pub is_message_request: Patch<bool>,
@@ -408,6 +433,15 @@ pub struct ChannelPatchDto {
 impl ChannelPatchDto {
 	pub fn is_obfuscated(&self) -> bool {
 		matches!(self.flags, Patch::Value(flags) if flags & (1 << 17) != 0)
+			|| matches!(self.kind, Patch::Value(CHANNEL_SPACE))
+	}
+	/// Whether this is a Server Guide resource; `None` when the update did not say.
+	pub fn resource(&self) -> Option<bool> {
+		match self.flags {
+			Patch::Value(flags) => Some(flags & CHANNEL_FLAG_RESOURCE != 0),
+			Patch::Null => Some(false),
+			Patch::Absent => None,
+		}
 	}
 
 	fn spam_folder(&self) -> Option<bool> {
@@ -465,6 +499,13 @@ impl ChannelPatchDto {
 	}
 
 	pub fn into_model(self) -> model::ChannelPatch {
+		let topic = match self.topic {
+			Patch::Value(topic) if matches!(self.kind, Patch::Value(0 | 5) | Patch::Absent) => {
+				channel_topic(topic).map_or(Patch::Null, Patch::Value)
+			}
+			Patch::Value(_) | Patch::Null => Patch::Null,
+			Patch::Absent => Patch::Absent,
+		};
 		model::ChannelPatch {
 			icon: match self.icon {
 				Patch::Value(hash) if model::valid_avatar_hash(&hash) => Patch::Value(hash),
@@ -501,6 +542,7 @@ impl ChannelPatchDto {
 				Patch::Null => Patch::Null,
 				Patch::Absent => Patch::Absent,
 			},
+			topic,
 			slowmode: match self.rate_limit_per_user {
 				Patch::Value(seconds) => Patch::Value(slowmode(seconds)),
 				Patch::Null => Patch::Value(0),
@@ -512,6 +554,23 @@ impl ChannelPatchDto {
 #[cfg(test)]
 mod channel_tests {
 	use super::*;
+	#[test]
+	fn text_channel_topics_are_bounded_and_patched() {
+		let read = |text: &[u8]| decode::<ChannelDto>(text).unwrap().into_model().topic;
+		assert_eq!(
+			read(br#"{"id":"3","type":0,"topic":" logs "}"#).as_deref(),
+			Some("logs")
+		);
+		assert_eq!(read(br#"{"id":"3","type":0,"topic":"  "}"#), None);
+		assert_eq!(read(br#"{"id":"3","type":0,"topic":null}"#), None);
+		assert_eq!(read(br#"{"id":"3","type":15,"topic":"Post rules"}"#), None);
+		let long = format!(r#"{{"id":"3","type":5,"topic":"{}"}}"#, "é".repeat(4096));
+		assert_eq!(read(long.as_bytes()).unwrap().chars().count(), 1024);
+		let patch = |text: &[u8]| decode::<ChannelPatchDto>(text).unwrap().into_model().topic;
+		assert!(matches!(patch(br#"{"id":"3","topic":"new"}"#), Patch::Value(t) if t == "new"));
+		assert!(matches!(patch(br#"{"id":"3","topic":""}"#), Patch::Null));
+		assert!(matches!(patch(br#"{"id":"3","name":"x"}"#), Patch::Absent));
+	}
 	#[test]
 	fn voice_bitrate_is_read_and_patched() {
 		let voice = decode::<ChannelDto>(br#"{"id":"3","type":2,"bitrate":96000}"#)
@@ -617,6 +676,7 @@ mod channel_tests {
             "resume_gateway_url":"wss://gateway.discord.gg", "private_channels":[{"id":"8","type":1}],
             "guilds":[{"id":"1","name":"Synthetic","channels":[
                 {"id":"2","type":0,"flags":131072,"name":"not-a-placeholder"},
+                {"id":"20","type":20,"name":"server-hub"},
                 {"id":"7","type":4,"flags":131072,"name":"hidden category"},
                 {"id":"5","type":0,"parent_id":"7","name":"___hidden___"}
             ],"threads":[
@@ -1665,7 +1725,7 @@ mod tests {
 			};
 			assert_eq!(label(&wire), None, "Names are not account metadata");
 			wire["author"]["bot"] = serde_json::json!(true);
-			assert_eq!(label(&wire), Some("BOT"));
+			assert_eq!(label(&wire), Some("APP"));
 			wire["author"]["public_flags"] = serde_json::json!(1 << 16);
 			assert_eq!(label(&wire), Some("APP"));
 			wire["author"]["public_flags"] = serde_json::json!(0);
@@ -1685,7 +1745,7 @@ mod tests {
 			);
 			let user: UserDto =
 				decode(br#"{"id":"3","username":"Synthetic member","bot":true}"#).unwrap();
-			assert_eq!(user.into_model().account_label(), Some("BOT"));
+			assert_eq!(user.into_model().account_label(), Some("APP"));
 		}
 	}
 	#[test]

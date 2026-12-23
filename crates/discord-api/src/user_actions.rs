@@ -293,8 +293,8 @@ impl DiscordApi {
 				)
 				.await
 				.map(|_| ()),
-			// Unverified: the routes mirror the official client's message-request accept and ignore;
-			// no checked reference documents them. The gateway's channel update confirms the outcome.
+			// Unofficial: docs.discord.food documents both routes and consent status 2, "accepted".
+			// The gateway's channel update confirms the outcome.
 			Action::MessageRequest { channel, accept } => {
 				let path = format!("/channels/{channel}/recipients/@me");
 				if *accept {

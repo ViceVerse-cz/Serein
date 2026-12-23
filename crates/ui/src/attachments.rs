@@ -693,9 +693,23 @@ pub(crate) fn show_subset(
 						);
 						surface.keep(&response);
 						if attachment.is_voice_message() {
-							response.context_menu(|ui| {
-								download_button(ui, attachment, download, demo);
-								open_original(ui, attachment, opening);
+							crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+								use crate::menu::Item;
+								if Item::key("attachments-download-button-download")
+									.icon(Icon::Download)
+									.enabled(!demo && !download.busy())
+									.pick(ui)
+								{
+									download.request = Some(attachment.clone());
+								}
+								if let Some(target) =
+									attachment.media.url.as_deref().and_then(external_url)
+									&& Item::key("attachments-open-original-open-original")
+										.icon(Icon::External)
+										.pick(ui)
+								{
+									*opening = Some(target);
+								}
 							});
 						} else {
 							ui.horizontal_wrapped(|ui| {
@@ -896,97 +910,75 @@ fn media_menu(
 			.at_pointer_fixed();
 	}
 	let mut action = None;
-	popup.show(|ui| {
-		crate::design::menu_scroll(ui, |ui| {
-			let idle = !demo && !download.busy();
-			let actions = if video {
-				[
-					(
-						true,
-						crate::i18n::translate("attachments-media-menu-copy-video"),
-					),
-					(
-						false,
-						crate::i18n::translate("attachments-media-menu-save-video-as"),
-					),
-				]
-			} else {
-				[
-					(
-						true,
-						crate::i18n::translate("attachments-media-menu-copy-image"),
-					),
-					(
-						false,
-						crate::i18n::translate("attachments-media-menu-save-image-as"),
-					),
-				]
-			};
-			for (copy, label) in actions {
-				if ui
-					.add_enabled(idle, design::menu_btn(ui, &label))
-					.on_disabled_hover_text(crate::i18n::translate_if_key(
-						&(if demo {
-							crate::i18n::translate(
-								"attachments-media-menu-unavailable-for-synthetic-attachments",
-							)
-						} else {
-							crate::i18n::translate(
-								"attachments-media-menu-a-media-transfer-is-already-active",
-							)
-						}),
-					))
-					.clicked()
-				{
-					action = Some(copy);
-					ui.close();
-				}
+	crate::menu::show(popup, |ui| {
+		use crate::menu::Item;
+		let idle = !demo && !download.busy();
+		let actions = if video {
+			[
+				(true, "attachments-media-menu-copy-video", Icon::Copy),
+				(
+					false,
+					"attachments-media-menu-save-video-as",
+					Icon::Download,
+				),
+			]
+		} else {
+			[
+				(true, "attachments-media-menu-copy-image", Icon::Copy),
+				(
+					false,
+					"attachments-media-menu-save-image-as",
+					Icon::Download,
+				),
+			]
+		};
+		for (copy, label, icon) in actions {
+			if ui
+				.add(Item::key(label).icon(icon).enabled(idle))
+				.on_disabled_hover_text(crate::i18n::translate(if demo {
+					"attachments-media-menu-unavailable-for-synthetic-attachments"
+				} else {
+					"attachments-media-menu-a-media-transfer-is-already-active"
+				}))
+				.clicked()
+			{
+				action = Some(copy);
+				ui.close();
 			}
-			if let Some(url) = url.and_then(external_url) {
-				if video
-					&& ui
-						.add(design::menu_btn(
-							ui,
-							&crate::i18n::translate("attachments-media-menu-open-original"),
-						))
-						.clicked()
-				{
-					*opening = Some(url.clone());
-					ui.close();
-				}
-				if ui
-					.add(design::menu_btn(
-						ui,
-						&crate::i18n::translate("attachments-media-menu-copy-link"),
-					))
-					.clicked()
-				{
-					ui.ctx().copy_text(url.clone());
-					ui.close();
-				}
-				if !video
-					&& crate::interface_tweaks::on(
-						ui.ctx(),
-						extensions::InterfaceTweak::ReverseImageSearch,
-					) {
-					ui.menu_button(
-						crate::i18n::translate("attachments-search-image-with"),
-						|ui| {
-							design::menu_ui(ui);
-							for (name, search) in IMAGE_SEARCH {
-								if ui.add(design::menu_btn(ui, name)).clicked() {
-									ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
-										"{search}{}",
-										query_component(&url)
-									)));
-									ui.close();
-								}
+		}
+		if let Some(url) = url.and_then(external_url) {
+			if video
+				&& Item::key("attachments-media-menu-open-original")
+					.icon(Icon::External)
+					.pick(ui)
+			{
+				*opening = Some(url.clone());
+			}
+			if Item::key("attachments-media-menu-copy-link")
+				.icon(Icon::Link)
+				.pick(ui)
+			{
+				ui.ctx().copy_text(url.clone());
+			}
+			if !video
+				&& crate::interface_tweaks::on(
+					ui.ctx(),
+					extensions::InterfaceTweak::ReverseImageSearch,
+				) {
+				crate::menu::Item::key("attachments-search-image-with")
+					.icon(Icon::Search)
+					.submenu(ui, |ui| {
+						for (name, search) in IMAGE_SEARCH {
+							if crate::menu::Item::new(*name).pick(ui) {
+								ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
+									"{search}{}",
+									query_component(&url)
+								)));
 							}
-						},
-					);
-				}
+						}
+					});
 			}
-		});
+		}
 	});
 	action
 }
@@ -1234,17 +1226,6 @@ fn toolbar_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> egui::Response 
 	response.on_hover_text(label)
 }
 
-fn toolbar_menu_item(ui: &mut egui::Ui, icon: Icon, key: &str) -> egui::Response {
-	ui.add(
-		egui::Button::new((
-			icons::atom(icon, 18.0, Color32::from_gray(220)),
-			crate::i18n::translate(key),
-		))
-		.frame_when_inactive(false)
-		.min_size(egui::vec2(ui.available_width(), 32.0)),
-	)
-}
-
 fn quality_pill(ui: &egui::Ui, stage: Rect, quality: Quality) {
 	let id = egui::Id::unique("attachment-viewer-quality");
 	let state = match quality {
@@ -1255,7 +1236,9 @@ fn quality_pill(ui: &egui::Ui, stage: Rect, quality: Quality) {
 			Some(("Full quality unavailable", false))
 		}
 	};
-	let opacity = ui.ctx().animate_bool_with_time(id, state.is_some(), 0.15);
+	let opacity =
+		ui.ctx()
+			.animate_bool_with_time(id, state.is_some(), crate::motion::time(ui.ctx(), 0.15));
 	match state {
 		Some(state) => ui.data_mut(|data| {
 			data.insert_temp(id, state);
@@ -1780,55 +1763,37 @@ pub fn viewer(
 								Icon::More,
 								&crate::i18n::translate("attachments-viewer-more"),
 							);
-							egui::Popup::menu(&more).show(|ui| {
-								ui.set_min_width(200.0);
+							crate::menu::dropdown_end(&more, |ui| {
+								use crate::menu::{self, Item};
 								if let Some(target) = &link
-									&& toolbar_menu_item(
-										ui,
-										Icon::Link,
-										"attachments-viewer-copy-media-link",
-									)
-									.clicked()
+									&& Item::key("attachments-viewer-copy-media-link")
+										.icon(Icon::Link)
+										.pick(ui)
 								{
 									ui.ctx().copy_text(target.clone());
 								}
-								ui.menu_button(
-									crate::i18n::translate("attachments-viewer-view-details"),
-									|ui| {
-										ui.set_min_width(200.0);
+								Item::key("attachments-viewer-view-details")
+									.icon(Icon::Info)
+									.submenu(ui, |ui| {
 										for (key, value) in [
 											("attachments-viewer-filename", &attachment.filename),
 											("attachments-viewer-size", &details),
 										] {
-											if value.is_empty() {
-												continue;
+											if !value.is_empty() {
+												let row = Item::key(key).subtext(Some(value));
+												if row.pick(ui) {
+													ui.ctx().copy_text(value.clone());
+												}
 											}
-											ui.add(
-												egui::Label::new(design::semibold(
-													ui,
-													crate::i18n::translate(key),
-													14.0,
-												))
-												.selectable(false),
-											);
-											ui.label(
-												RichText::new(value)
-													.size(13.0)
-													.color(Color32::from_gray(170)),
-											);
-											ui.add_space(4.0);
 										}
-									},
-								);
-								if attachment.id != Id(0)
-									&& toolbar_menu_item(
+									});
+								if attachment.id != Id(0) {
+									menu::separator(ui);
+									crate::user_menu::copy_id_item(
 										ui,
-										Icon::Copy,
 										"attachments-viewer-copy-attachment-id",
-									)
-									.clicked()
-								{
-									ui.ctx().copy_text(attachment.id.to_string());
+										attachment.id,
+									);
 								}
 							});
 						},

@@ -1,5 +1,5 @@
 //! Right-click menu for editable text: spelling, cut, copy, paste and select all, like Discord's.
-use crate::icons::{self, Icon};
+use crate::icons::Icon;
 use egui::text::{CCursor, CCursorRange};
 
 /// Composer-specific spellcheck context. Other text menus do not offer spelling changes.
@@ -233,13 +233,13 @@ pub(crate) fn show(
 	{
 		ctx.memory_mut(|memory| memory.request_focus(id));
 	}
-	let menu = egui::Popup::context_menu(response).frame(crate::design::menu_frame_for(&ctx));
+	let menu = egui::Popup::context_menu(response).frame(crate::menu::frame(&ctx));
 	let menu = match ctx.data(|data| data.get_temp::<egui::Pos2>(caret)) {
 		Some(at) => menu.at_position(at),
 		None => menu,
 	};
 	menu.show(|ui| {
-		crate::design::menu_scroll(ui, |ui| {
+		crate::menu::scroll(ui, |ui| {
 			let mut state = egui::TextEdit::load_state(&ctx, id).unwrap_or_default();
 			let selected = state
 				.cursor
@@ -282,22 +282,9 @@ pub(crate) fn show(
 				refocus(ui);
 				return;
 			}
-			// The glyph follows the row's text colour, so it dims when disabled.
 			let mut item = |ui: &mut egui::Ui, icon: Icon, key: &str, enabled: bool| {
-				let button = crate::design::menu_finish(
-					ui,
-					egui::Button::new((
-						egui::Atom::paint(egui::Vec2::splat(16.0), move |ui, args| {
-							icons::paint(ui.painter(), icon, args.rect, args.fallback_text_color);
-						}),
-						crate::design::menu_text(
-							ui,
-							&crate::i18n::translate(key),
-							crate::design::palette(ui).text,
-						),
-					)),
-				);
-				let response = ui.add_enabled(enabled, button);
+				let row = crate::menu::Item::key(key).icon(icon);
+				let response = ui.add_enabled(enabled, row);
 				focus_first(&response, enabled, &mut keyboard);
 				response.clicked()
 			};
@@ -324,7 +311,7 @@ pub(crate) fn show(
 				paste = true;
 				refocus(ui);
 			}
-			ui.separator();
+			crate::menu::separator(ui);
 			if item(
 				ui,
 				Icon::SelectAll,

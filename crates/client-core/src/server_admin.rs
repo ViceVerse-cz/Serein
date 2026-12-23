@@ -24,6 +24,7 @@ pub struct View {
 	pub audit_log: Option<model::server_audit_log::Page>,
 	pub audit_query: Option<model::server_audit_log::Query>,
 	pub audit_limit_reached: bool,
+	pub tools: model::server_tools::Loaded,
 	pub integrations: Option<model::server_integrations::Snapshot>,
 	pub invites: Option<model::server_invites::Snapshot>,
 	pub roles: Option<model::server_roles::Catalog>,
@@ -266,6 +267,56 @@ impl State {
 				.permissions
 				.effective(guild, metadata, user.id, Some(&[]), Self::permission_time())
 				.is_some_and(|value| value & bits == bits)
+	}
+	pub fn can_open_ban_settings(&self, guild: Id) -> bool {
+		self.guild_permission(guild, p::BAN_MEMBERS)
+	}
+	/// A custom sound is yours to change if you uploaded it, or with the manage permission.
+	pub fn can_edit_guild_sound(&self, guild: Id, id: Id) -> bool {
+		self.server_admin.guild == Some(guild)
+			&& self
+				.server_admin
+				.tools
+				.sounds
+				.as_ref()
+				.and_then(|sounds| sounds.iter().find(|sound| sound.id == id))
+				.is_some_and(|sound| {
+					self.guild_permission(guild, p::MANAGE_GUILD_EXPRESSIONS)
+						|| (self.guild_permission(guild, p::CREATE_GUILD_EXPRESSIONS)
+							&& sound
+								.uploader
+								.as_ref()
+								.zip(self.user.as_ref())
+								.is_some_and(|(uploader, user)| uploader.id == user.id))
+				})
+	}
+	/// Whether the page an answer belongs to is still open to this account.
+	fn server_tool_page_allowed(&self, guild: Id, action: &model::server_tools::Action) -> bool {
+		if action.sound() {
+			self.can_open_emoji_settings(guild)
+		} else if action.ban() {
+			self.can_open_ban_settings(guild)
+		} else {
+			self.can_manage_guild(guild)
+		}
+	}
+	fn server_tool_allowed(&self, guild: Id, action: &model::server_tools::Action) -> bool {
+		use model::server_tools::Action as Tool;
+		self.server_tool_page_allowed(guild, action)
+			&& match action {
+				Tool::CreateSound { .. } => {
+					self.guild_permission(guild, p::CREATE_GUILD_EXPRESSIONS)
+				}
+				Tool::EditSound { id, .. } | Tool::DeleteSound(id) => {
+					self.can_edit_guild_sound(guild, *id)
+				}
+				// Discord rejects a timeout action from someone who may not time members out.
+				Tool::SaveRule(rule) => {
+					rule.timeout.is_none() || self.guild_permission(guild, p::MODERATE_MEMBERS)
+				}
+				Tool::SetModeratorMfa(_) => self.owns_guild(guild),
+				_ => true,
+			}
 	}
 	pub fn can_open_emoji_settings(&self, guild: Id) -> bool {
 		self.guild_permission(guild, p::MANAGE_GUILD_EXPRESSIONS)
@@ -553,9 +604,19 @@ impl State {
 				.as_ref()
 				.is_some_and(|page| page.show_in_channel_list.is_some())
 	}
-	pub fn server_members_shortcut(&self, guild: Id) -> bool {
+	/// Discord lists the Members page above the channels of community servers, and of others
+	/// that turned it on, for people who manage the server.
+	pub fn lists_members_page(&self, guild: Id) -> bool {
 		self.can_open_member_settings(guild)
-			&& self.server_members_shortcuts.get(&guild) == Some(&true)
+			&& self
+				.onboarding
+				.gates
+				.get(&guild)
+				.is_some_and(|gate| gate.features.community || gate.features.members)
+	}
+	/// Bans one member, or several in one request.
+	pub fn can_ban_guild_member(&self, guild: Id, user: Id) -> bool {
+		self.can_moderate_member(guild, user, p::BAN_MEMBERS)
 	}
 	pub fn server_admin_action_allowed(&self, guild: Id, action: &Action) -> bool {
 		if !action.valid() {
@@ -571,6 +632,7 @@ impl State {
 			Action::Roles(action) => self.role_action_allowed(guild, action),
 			Action::Invites(action) => self.invite_action_allowed(guild, action),
 			Action::Integrations(action) => self.integration_action_allowed(guild, action),
+			Action::Tools(action) => self.server_tool_allowed(guild, action),
 			Action::LoadEmojis => self.can_open_emoji_settings(guild),
 			Action::CreateEmoji { .. } => self.can_create_guild_emoji(guild),
 			Action::RenameEmoji { id, .. } | Action::DeleteEmoji { id } => {
@@ -591,7 +653,13 @@ impl State {
 					&& !self.server_admin.nickname_write_blocked(guild, *user)
 			}
 			Action::Kick { user } => self.can_kick_guild_member(guild, *user),
-			Action::Ban { user, .. } => self.can_moderate_member(guild, *user, p::BAN_MEMBERS),
+			Action::Ban { user, .. } => self.can_ban_guild_member(guild, *user),
+			Action::BanMany { users, .. } => {
+				self.can_open_member_settings(guild)
+					&& users
+						.iter()
+						.all(|user| self.can_ban_guild_member(guild, *user))
+			}
 			Action::Timeout { user, .. } => self.can_timeout_guild_member(guild, *user),
 			Action::Prune { days, execute } => {
 				self.can_prune_guild(guild)
@@ -607,7 +675,10 @@ impl State {
 			Action::Roles(action) => action.normalize(),
 			Action::Invites(action) => action.normalize(),
 			Action::Integrations(action) => action.normalize(),
-			Action::LoadMembers(query) => query.search.shrink_to_fit(),
+			Action::LoadMembers(query) => {
+				query.search.shrink_to_fit();
+				query.roles.shrink_to_fit();
+			}
 			Action::SetNickname { nick, .. } => nick.shrink_to_fit(),
 			Action::CreateEmoji { name, image } => {
 				name.shrink_to_fit();
@@ -691,6 +762,8 @@ impl State {
 		) = &mut retained
 		{
 			edit.icon = model::Patch::Absent;
+		} else if let Action::Tools(action) = &mut retained {
+			action.drop_payload();
 		}
 		self.server_admin.action = Some(retained);
 		Some(Command::ServerAdmin {
@@ -783,6 +856,8 @@ impl State {
 				!self.can_open_audit_log_settings(event.guild)
 			} else if let Action::Integrations(action) = action {
 				!self.integration_action_allowed(event.guild, action)
+			} else if let Action::Tools(action) = action {
+				!self.server_tool_page_allowed(event.guild, action)
 			} else if matches!(action, Action::Invites(_)) {
 				!self.can_open_invite_settings(event.guild)
 			} else if matches!(action, Action::Roles(_)) {
@@ -882,7 +957,7 @@ impl State {
 		if matches!(action, Some(Action::Roles(_)))
 			&& self.server_admin.requested_permission_revision
 				!= self.server_admin.permission_revision
-			&& !matches!(&result, Outcome::Roles(model::server_roles::Result::Catalog { catalog, .. }) if self.roles_catalog_matches_permissions(catalog))
+			&& !matches!(&result, Outcome::Roles(model::server_roles::Result::Catalog { catalog, .. }) if self.roles_catalog_matches_permissions(catalog, matches!(action, Some(Action::Roles(model::server_roles::Action::Move { .. })))))
 		{
 			self.server_admin.error =
 				Some("Server roles or permissions changed; reload before continuing");
@@ -912,6 +987,7 @@ impl State {
 				})),
 				Outcome::WebhookUrl(url),
 			) => url.guild == event.guild && url.webhook == *webhook && url.channel == *channel,
+			(Some(Action::Tools(action)), Outcome::Tools(result)) => result.answers(action),
 			(Some(Action::AuditLog(query)), Outcome::AuditLog(page)) => {
 				page.guild == event.guild && page.matches_query(query)
 			}
@@ -966,6 +1042,9 @@ impl State {
 			(Some(Action::Kick { user } | Action::Ban { user, .. }), Outcome::Kicked(id)) => {
 				user == id
 			}
+			(Some(Action::BanMany { users, .. }), Outcome::Banned { users: banned, .. }) => {
+				banned.iter().all(|user| users.contains(user))
+			}
 			(Some(action), Outcome::Stickers(page)) if action.sticker() => {
 				page.items
 					.iter()
@@ -1016,6 +1095,16 @@ impl State {
 				}
 			}
 			Outcome::Invites(snapshot) => self.server_admin.invites = Some(snapshot),
+			Outcome::Tools(result) => {
+				if let model::server_tools::Result::ModeratorMfa(required) = result
+					&& let Some(settings) = &mut self.server_settings.snapshot
+					&& settings.guild == event.guild
+				{
+					settings.moderator_mfa = required;
+					self.server_settings.revision = self.server_settings.revision.wrapping_add(1);
+				}
+				self.server_admin.tools.accept(result);
+			}
 			Outcome::Roles(result) => match result {
 				model::server_roles::Result::Catalog { catalog, selected } => {
 					self.apply_roles_catalog(catalog, selected)
@@ -1051,15 +1140,7 @@ impl State {
 					self.server_admin
 						.reconcile_nickname(event.guild, row.user.id);
 				}
-				if let Some(enabled) = page.show_in_channel_list {
-					if self.server_members_shortcuts.len() < 4000
-						|| self.server_members_shortcuts.contains_key(&event.guild)
-					{
-						self.server_members_shortcuts.insert(event.guild, enabled);
-					}
-				} else {
-					self.server_members_shortcuts.remove(&event.guild);
-				}
+				self.set_members_page(event.guild, page.show_in_channel_list == Some(true));
 				self.server_admin.members = Some(page);
 			}
 			Outcome::Member(mut member) => {
@@ -1191,6 +1272,15 @@ impl State {
 					page.total = page.total.saturating_sub(1);
 				}
 			}
+			Outcome::Banned { users, failed } => {
+				if let Some(page) = &mut self.server_admin.members {
+					page.items.retain(|row| !users.contains(&row.user.id));
+					page.total = page.total.saturating_sub(users.len() as u64);
+				}
+				if failed > 0 {
+					self.server_admin.error = Some("server-members-ban-partial-error");
+				}
+			}
 			Outcome::Pruned(count) => {
 				self.server_admin.pruned = count;
 				self.server_admin.prune_days = match &action {
@@ -1205,11 +1295,7 @@ impl State {
 				if let Some(page) = &mut self.server_admin.members {
 					page.show_in_channel_list = Some(enabled);
 				}
-				if self.server_members_shortcuts.len() < 4000
-					|| self.server_members_shortcuts.contains_key(&event.guild)
-				{
-					self.server_members_shortcuts.insert(event.guild, enabled);
-				}
+				self.set_members_page(event.guild, enabled);
 			}
 		}
 		if matches!(
@@ -1235,7 +1321,7 @@ impl State {
 fn moderation_permission(action: &Action) -> Option<u128> {
 	match action {
 		Action::Kick { .. } => Some(p::KICK_MEMBERS),
-		Action::Ban { .. } => Some(p::BAN_MEMBERS),
+		Action::Ban { .. } | Action::BanMany { .. } => Some(p::BAN_MEMBERS),
 		Action::Timeout { .. } => Some(p::MODERATE_MEMBERS),
 		_ => None,
 	}
@@ -1681,6 +1767,14 @@ mod moderation_tests {
 			[false, true, false],
 			"each action needs its own permission"
 		);
+		let many = |users: &[u64]| Action::BanMany {
+			users: users.iter().map(|id| Id(*id)).collect(),
+			delete_seconds: 0,
+		};
+		let manager = moderator(p::BAN_MEMBERS | p::MANAGE_GUILD);
+		assert!(manager.server_admin_action_allowed(Id(2), &many(&[5, 7])));
+		assert!(!manager.server_admin_action_allowed(Id(2), &many(&[5, 6])));
+		assert!(!moderator(p::BAN_MEMBERS).server_admin_action_allowed(Id(2), &many(&[5])));
 		for action in [
 			Action::Ban {
 				user: Id(5),

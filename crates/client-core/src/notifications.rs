@@ -1250,6 +1250,7 @@ mod tests {
 				.map(|id| Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: Some(Id(1)),

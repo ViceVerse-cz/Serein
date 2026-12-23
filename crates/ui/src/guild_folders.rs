@@ -356,89 +356,35 @@ fn guild_voice(
 
 impl MessagingUi {
 	fn guild_rail_name(&mut self, response: &egui::Response, state: &State, guild: &model::Guild) {
-		let voice = guild_voice(state, guild.id, false);
-		// Member totals come only from a member list already loaded for this server.
-		let counts = state
-			.members
-			.as_ref()
-			.filter(|list| list.guild == Some(guild.id))
-			.map(crate::profiles::member_counts);
-		let has_counts = counts.is_some_and(|(online, total)| online.is_some() || total.is_some());
-		if voice.clone().next().is_none() && !has_counts {
-			design::rail_name(response, &guild.name);
-			return;
-		}
-		let dragging = response
-			.ctx
-			.input(|input| input.pointer.is_decidedly_dragging());
-		// Its own id: the default `response.id.with("popup")` is the right-click menu's, and one
-		// area cannot be a tooltip and a menu in the same frame.
-		egui::Popup::from_response(response)
-			.id(response.id.with("voice-rail-name"))
-			.kind(egui::PopupKind::Tooltip)
-			.align(egui::RectAlign::RIGHT)
-			.open(
-				!dragging
-					&& !response.context_menu_opened()
-					&& (response.contains_pointer() || response.hovered() || response.has_focus()),
-			)
-			.gap(8.0)
-			.width(200.0)
-			.interactable(false)
-			.show(|ui| {
-				ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
-				ui.label(design::semibold(ui, &guild.name, 14.0));
-				if let Some((online, total)) = counts {
-					let count_text = |key: &str, count: u64| {
-						crate::i18n::translate_count(
-							key,
-							usize::try_from(count.min(u64::from(u32::MAX))).unwrap_or(usize::MAX),
-							&[],
-						)
-					};
-					let mut parts: Vec<String> = Vec::new();
-					if let Some(online) = online {
-						parts.push(count_text("guild-tag-online", online));
-					}
-					if let Some(total) = total {
-						parts.push(count_text("member-total-count", total));
-					}
-					if !parts.is_empty() {
-						ui.label(
-							design::medium(ui, parts.join(" · "), 12.0)
-								.color(design::palette(ui).muted),
-						);
-					}
+		design::rail_card(response, &guild.name, |ui| {
+			for (icon, streaming) in [(Icon::Speaker, false), (Icon::ScreenShare, true)] {
+				let entries = guild_voice(state, guild.id, streaming);
+				if entries.clone().next().is_none() {
+					continue;
 				}
-				for (icon, streaming) in [(Icon::Speaker, false), (Icon::ScreenShare, true)] {
-					let entries = guild_voice(state, guild.id, streaming);
-					if entries.clone().next().is_none() {
-						continue;
+				ui.horizontal(|ui| {
+					let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(16.0), Sense::hover());
+					icons::paint(ui.painter(), icon, rect, design::palette(ui).text);
+					const VISIBLE: usize = 5;
+					let count = entries.clone().count();
+					for entry in entries.take(VISIBLE) {
+						if let Some(user) = crate::voice::participant_user(
+							state,
+							entry.channel,
+							entry.participant.user,
+						) {
+							self.avatars.show_plain(ui, user, 24.0, state.demo);
+						} else {
+							design::avatar(ui, "?", 24.0);
+						}
 					}
-					ui.horizontal(|ui| {
-						let (rect, _) =
-							ui.allocate_exact_size(egui::Vec2::splat(16.0), Sense::hover());
-						icons::paint(ui.painter(), icon, rect, design::palette(ui).text);
-						const VISIBLE: usize = 5;
-						let count = entries.clone().count();
-						for entry in entries.take(VISIBLE) {
-							if let Some(user) = crate::voice::participant_user(
-								state,
-								entry.channel,
-								entry.participant.user,
-							) {
-								self.avatars.show_plain(ui, user, 24.0, state.demo);
-							} else {
-								design::avatar(ui, "?", 24.0);
-							}
-						}
-						let overflow = count.saturating_sub(VISIBLE);
-						if overflow > 0 {
-							ui.label(format!("+{overflow}"));
-						}
-					});
-				}
-			});
+					let overflow = count.saturating_sub(VISIBLE);
+					if overflow > 0 {
+						ui.label(format!("+{overflow}"));
+					}
+				});
+			}
+		});
 	}
 
 	pub(super) fn folder_editor_open(&self) -> bool {
@@ -735,140 +681,105 @@ impl MessagingUi {
 								self.expanded_folders =
 									self.folder_ui.expanded.iter().copied().take(256).collect();
 							}
-							design::rail_name(
-								&response,
-								format!("{name} · {} servers", folder.guild_ids.len()),
-							);
+							let servers = folder.guild_ids.len();
+							design::rail_card(&response, &name, |ui| {
+								let count = crate::i18n::translate_count(
+									"folder-server-count",
+									servers,
+									&[],
+								);
+								ui.label(
+									design::medium(ui, count, 12.0)
+										.color(design::palette(ui).muted),
+								);
+							});
 							response
 						}
 					};
-					response.context_menu(|ui| {
-						design::menu_scroll(ui, |ui| {
-							if let Item::Server(id) = item {
-								design::menu_ui(ui);
-								crate::extensions_ui::context_menu_items(
-									ui,
-									extensions::MenuTarget::Server {
-										guild_id: id.to_string(),
-									},
-								);
-								// The invite dialog belongs to the active server, so choosing it
-								// from the rail also opens that server, like settings do.
-								let invite = self.server_menu.invite_item(ui, state, id);
-								if invite {
+					crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+						use crate::{
+							icons::Icon,
+							menu::{self, Item as Row},
+						};
+						match item {
+							Item::Server(id) => {
+								let target = extensions::MenuTarget::Server {
+									guild_id: id.to_string(),
+								};
+								crate::extensions_ui::context_menu_items(ui, target.clone());
+								if self.server_menu.rail_items(ui, state, id) {
 									self.guild = Some(id);
 								}
-								self.server_menu.read_item(ui, state, id);
-								ui.separator();
-								let settings = self.server_menu.settings_item(ui, state, id);
-								let notifications =
-									self.server_menu.notifications_item(ui, state, id);
-								let privacy = self.server_menu.privacy_item(ui, state, id);
-								let leave = self.server_menu.leave_item(ui, state, id);
-								if settings || notifications || privacy || leave {
-									self.guild = Some(id);
-								}
-								crate::extensions_ui::context_menu_bottom(
+								crate::extensions_ui::context_menu_bottom(ui, &[target]);
+							}
+							Item::Folder(id) => {
+								let folder = state.guild_folders.as_ref().and_then(|settings| {
+									settings.folders.iter().find(|f| f.id == Some(id))
+								});
+								self.server_menu.folder_read_item(
 									ui,
-									&[extensions::MenuTarget::Server {
-										guild_id: id.to_string(),
-									}],
+									state,
+									folder.map_or(&[][..], |folder| &folder.guild_ids),
 								);
-								ui.separator();
+								menu::separator(ui);
+								if Row::key("guild-folders-server-folders-folder-name-and-color")
+									.icon(Icon::Pencil)
+									.enabled(enabled)
+									.pick(ui)
+									&& let Some(folder) = folder
+								{
+									let color = folder.color.unwrap_or(design::DEFAULT_PRIMARY_RGB);
+									self.folder_ui.editor = Some((
+										id,
+										folder.name.clone().unwrap_or_default(),
+										[(color >> 16) as u8, (color >> 8) as u8, color as u8],
+									));
+								}
+								if Row::key("guild-folders-server-folders-ungroup-servers")
+									.icon(Icon::FolderOpen)
+									.enabled(enabled)
+									.pick(ui)
+								{
+									change = Some(Edit::Dissolve(id));
+								}
 							}
-							if let Item::Folder(id) = item {
-								design::menu_ui(ui);
-								let guilds = state
-									.guild_folders
-									.as_ref()
-									.and_then(|settings| {
-										settings.folders.iter().find(|folder| folder.id == Some(id))
-									})
-									.map_or(&[][..], |folder| folder.guild_ids.as_slice());
-								self.server_menu.folder_read_item(ui, state, guilds);
-								ui.separator();
-							}
-							if ui
-								.add_enabled(
-									!state.folders_pending,
-									egui::Button::new(crate::i18n::translate(
-										"guild-folders-server-folders-refresh-folders-from-discord",
-									)),
-								)
-								.clicked()
+						}
+						menu::separator(ui);
+						if let Item::Server(id) = item {
+							if Row::key("guild-folders-server-folders-move-outside-folders")
+								.icon(Icon::FolderOpen)
+								.enabled(enabled)
+								.pick(ui)
 							{
-								refresh = true;
-								ui.close();
+								change = Some(Edit::Outside(id));
 							}
-							ui.add_enabled_ui(enabled, |ui| match item {
-								Item::Folder(id) => {
-									if ui
-										.button(crate::i18n::translate(
-											"guild-folders-server-folders-folder-name-and-color",
-										))
-										.clicked()
-									{
-										let f = state
-											.guild_folders
-											.as_ref()
-											.unwrap()
-											.folders
-											.iter()
-											.find(|f| f.id == Some(id))
-											.unwrap();
-										let color = f.color.unwrap_or(design::DEFAULT_PRIMARY_RGB);
-										self.folder_ui.editor = Some((
-											id,
-											f.name.clone().unwrap_or_default(),
-											[(color >> 16) as u8, (color >> 8) as u8, color as u8],
-										));
-										ui.close();
+							Row::key("guild-folders-server-folders-group-with-server")
+								.icon(Icon::FolderPlus)
+								.enabled(enabled)
+								.submenu(ui, |ui| {
+									for guild in state.guilds.iter().filter(|g| g.id != id) {
+										let row = Row::new(&guild.name);
+										if ui.push_id(guild.id, |ui| row.pick(ui)).inner {
+											change = Some(Edit::Drop(
+												item,
+												Item::Server(guild.id),
+												Placement::Inside,
+											));
+										}
 									}
-									if ui
-										.button(crate::i18n::translate(
-											"guild-folders-server-folders-ungroup-servers",
-										))
-										.clicked()
-									{
-										change = Some(Edit::Dissolve(id));
-										ui.close();
-									}
-								}
-								Item::Server(id) => {
-									if ui
-										.button(crate::i18n::translate(
-											"guild-folders-server-folders-move-outside-folders",
-										))
-										.clicked()
-									{
-										change = Some(Edit::Outside(id));
-										ui.close();
-									}
-									ui.menu_button(
-										crate::i18n::translate(
-											"guild-folders-server-folders-group-with-server",
-										),
-										|ui| {
-											for guild in state.guilds.iter().filter(|g| g.id != id)
-											{
-												if ui.button(&guild.name).clicked() {
-													change = Some(Edit::Drop(
-														item,
-														Item::Server(guild.id),
-														Placement::Inside,
-													));
-													ui.close();
-												}
-											}
-										},
-									);
-								}
-							});
-							if let Item::Server(id) = item {
-								ui.separator();
-								self.server_menu.copy_id_item(ui, id);
-							}
-						});
+								});
+						}
+						if Row::key("guild-folders-server-folders-refresh-folders-from-discord")
+							.icon(Icon::Reload)
+							.enabled(!state.folders_pending)
+							.pick(ui)
+						{
+							refresh = true;
+						}
+						if let Item::Server(id) = item {
+							menu::separator(ui);
+							self.server_menu.copy_info_item(ui, state, id);
+						}
 					});
 					if enabled && response.drag_started_by(egui::PointerButton::Primary) {
 						response.dnd_set_drag_payload(item);
@@ -1206,6 +1117,7 @@ mod tests {
 		state.channels.push(Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(111),
 			guild: Some(Id(11)),

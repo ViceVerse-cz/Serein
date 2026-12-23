@@ -164,7 +164,6 @@ pub(super) fn show_voice(
 	capturing: &mut Option<CaptureTarget>,
 	global_status: &str,
 ) {
-	let colors = design::palette(ui);
 	voice_section(ui, bindings, capturing);
 	ui.add_space(10.0);
 	let mut release = bindings
@@ -180,11 +179,6 @@ pub(super) fn show_voice(
 	);
 	bindings.push_to_talk_release_ms = release;
 	ui.add_space(10.0);
-	ui.label(design::eyebrow(
-		ui,
-		crate::i18n::translate("keybinds-show-voice-global-availability"),
-		colors.muted,
-	));
 	design::switch(
 		ui,
 		"keybinds-show-voice-enable-global-keybinds",

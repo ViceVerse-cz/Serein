@@ -15,10 +15,10 @@ class SetupTest(unittest.TestCase):
 
         fingerprint = "CA19DA939E9BCAB500751CE480FE95CAD86141A5"
         cases = [
-            ("fedora", "43", "", "y", fingerprint, 0, True),
+            ("fedora", "45", "", "y", fingerprint, 0, True),
             ("fedora", "44", "", "y", fingerprint, 0, True),
-            ("fedora", "43", "", "n", fingerprint, 0, False),
-            ("fedora", "43", "", "y", "0" * 40, 1, False),
+            ("fedora", "45", "", "n", fingerprint, 0, False),
+            ("fedora", "45", "", "y", "0" * 40, 1, False),
             ("fedora", "42", "", "y", fingerprint, 1, False),
             ("nobara", "44", "rhel centos fedora", "y", fingerprint, 0, True),
             ("rocky", "9.6", "rhel centos fedora", "y", fingerprint, 1, False),

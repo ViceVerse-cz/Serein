@@ -74,6 +74,7 @@ fn decode_edge(key: &str) -> u32 {
 		|| key.starts_with("gif:")
 		|| key.starts_with("spotify-")
 		|| key.starts_with("banner-")
+		|| key.starts_with("splash-")
 		|| key.starts_with("member-banner-")
 	{
 		ui::EMBED_EDGE
@@ -267,6 +268,15 @@ fn budget(key: &str) -> Budget {
 	}
 	if key.starts_with("badge-art:") {
 		return badge_art_budget();
+	}
+	if ui::is_wide_art_key(key) {
+		return Budget {
+			fit: ui::FRAME_EDGE,
+			encoded: 8 * 1024 * 1024,
+			canvas: 4096,
+			alloc: 64 * 1024 * 1024,
+			frames: None,
+		};
 	}
 	let Some(rendition) = Rendition::parse(key) else {
 		let edge = decode_edge(key);
@@ -792,6 +802,27 @@ fn cdn_url(key: &str) -> Option<String> {
 		let ext = if hash.starts_with("a_") { "gif" } else { "png" };
 		return model::valid_avatar_hash(hash)
 			.then(|| format!("https://cdn.discordapp.com/banners/{id}/{hash}.{ext}?size=512"));
+	}
+	if let Some(value) = key.strip_prefix("splash-") {
+		let (guild, hash) = value.split_once('-')?;
+		let guild: Id = guild.parse().ok()?;
+		return model::valid_avatar_hash(hash)
+			.then(|| format!("https://cdn.discordapp.com/splashes/{guild}/{hash}.png?size=512"));
+	}
+	// Server Guide artwork (unofficial routes, observed in Discord's client on 2026-12-22).
+	for (prefix, route, size) in [
+		("home-header-", "home-headers", 1024),
+		("discovery-splash-", "discovery-splashes", 1024),
+		("resource-icon-", "resource-channels", 64),
+		("task-icon-", "new-member-actions", 64),
+	] {
+		if let Some(value) = key.strip_prefix(prefix) {
+			let (id, hash) = value.split_once('-')?;
+			let id: Id = id.parse().ok()?;
+			return model::valid_avatar_hash(hash).then(|| {
+				format!("https://cdn.discordapp.com/{route}/{id}/{hash}.png?size={size}")
+			});
+		}
 	}
 	if let Some(value) = key.strip_prefix("member-banner-") {
 		let (guild, value) = value.split_once('-')?;

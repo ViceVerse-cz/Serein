@@ -15,7 +15,28 @@ const HEADING: f32 = 30.0;
 const FOOTER: f32 = 26.0;
 const HELP: f32 = 44.0;
 const CHIP: f32 = 32.0;
-const NO_PERMISSION: &str = "You don't have permission to use this command in this channel.";
+pub(super) const NO_PERMISSION: &str =
+	"You don't have permission to use this command in this channel.";
+
+/// Keep the same raw refusal in the command form and State. Only the UI needs a label.
+fn command_error(error: &str) -> String {
+	let key = match error {
+		NO_PERMISSION => "slash-commands-permission-channel",
+		"Choose a conversation first" => "extension-error-choose-a-conversation-first",
+		"Application commands are unavailable in this conversation" => {
+			"slash-commands-unavailable-here"
+		}
+		"Finish the current application interaction first" => "slash-commands-finish-interaction",
+		"Refresh the application command list first" => "slash-commands-refresh-first",
+		"This command is no longer available" => "slash-commands-no-longer-available",
+		"You don't have permission to use this command here" => "slash-commands-permission-here",
+		"Enter a channel identifier" => "slash-commands-enter-channel-id",
+		"Choose an accessible channel of the requested type" => "slash-commands-accessible-channel",
+		"Application interaction could not be started" => "slash-commands-start-failed",
+		_ => return crate::i18n::translate_if_key(error),
+	};
+	crate::i18n::translate(key)
+}
 
 #[derive(Clone)]
 pub(super) struct Pick {
@@ -982,7 +1003,7 @@ impl Menu {
 		{
 			self.retry = true;
 		}
-		let hint = crate::i18n::translate_if_key(hint);
+		let hint = command_error(hint);
 		body.add(
 			egui::Label::new(egui::RichText::new(&hint).size(12.0).color(colors.danger)).truncate(),
 		)
@@ -1139,13 +1160,11 @@ impl Menu {
 					if !allowed {
 						ui.add(
 							egui::Label::new(
-								egui::RichText::new(crate::i18n::translate_if_key(
-									if command.is_some() {
-										NO_PERMISSION
-									} else {
-										"slash-commands-composer-command-unavailable-your-arguments-are-kept"
-									},
-								))
+								egui::RichText::new(command_error(if command.is_some() {
+									NO_PERMISSION
+								} else {
+									"slash-commands-composer-command-unavailable-your-arguments-are-kept"
+								}))
 								.color(colors.muted),
 							)
 							.truncate(),
@@ -1432,7 +1451,7 @@ impl Menu {
 			"slash-commands-argument-attachment-arguments-are-not-supported-yet",
 		);
 		let unavailable = crate::i18n::translate("slash-commands-unavailable-arguments-kept");
-		let error_text = error.map(crate::i18n::translate_if_key);
+		let error_text = error.map(command_error);
 		let (detail, color) = if let Some(problem) = problem.as_deref() {
 			(problem, colors.danger)
 		} else if let Some(error) = error_text.as_deref() {
@@ -2175,46 +2194,60 @@ fn argument(
 					.char_limit(22)
 					.desired_width((ui.available_width() - 25.0).max(24.0)),
 			);
-			ui.menu_button("▾", |ui| {
-				egui::ScrollArea::vertical()
-					.max_height(180.0)
-					.show(ui, |ui| {
-						if matches!(option.kind, 6 | 9) {
-							for user in mentions::known_users(state, channel) {
-								if ui.button(format!("@{}", user.name)).clicked() {
-									*value = user.id.to_string();
-									ui.close();
-								}
-							}
+			let choose = icons::button(
+				ui,
+				icons::Icon::ChevronDown,
+				22.0,
+				&crate::i18n::translate("slash-commands-argument-id-or-choose"),
+			);
+			crate::menu::dropdown_end(&choose, |ui| {
+				if matches!(option.kind, 6 | 9) {
+					for user in mentions::known_users(state, channel) {
+						if ui
+							.push_id(user.id, |ui| {
+								crate::menu::Item::new(format!("@{}", user.name)).pick(ui)
+							})
+							.inner
+						{
+							*value = user.id.to_string();
 						}
-						if matches!(option.kind, 8 | 9) {
-							for role in mentions::known_roles(state, channel) {
-								if ui.button(format!("@{}", role.name)).clicked() {
-									*value = role.id.to_string();
-									ui.close();
-								}
-							}
+					}
+				}
+				if matches!(option.kind, 8 | 9) {
+					for role in mentions::known_roles(state, channel) {
+						if ui
+							.push_id(role.id, |ui| {
+								crate::menu::Item::new(format!("@{}", role.name)).pick(ui)
+							})
+							.inner
+						{
+							*value = role.id.to_string();
 						}
-						if option.kind == 7 {
-							let guild = state.channel(channel).and_then(|channel| channel.guild);
-							for target in state
-								.channels
-								.iter()
-								.filter(|target| {
-									target.guild == guild
-										&& state.can_view(target.id)
-										&& (option.channel_types.is_empty()
-											|| option.channel_types.contains(&target.kind))
-								})
-								.take(256)
-							{
-								if ui.button(format!("#{}", target.name)).clicked() {
-									*value = target.id.to_string();
-									ui.close();
-								}
-							}
+					}
+				}
+				if option.kind == 7 {
+					let guild = state.channel(channel).and_then(|channel| channel.guild);
+					for target in state
+						.channels
+						.iter()
+						.filter(|target| {
+							target.guild == guild
+								&& state.can_view(target.id)
+								&& (option.channel_types.is_empty()
+									|| option.channel_types.contains(&target.kind))
+						})
+						.take(256)
+					{
+						if ui
+							.push_id(target.id, |ui| {
+								crate::menu::Item::new(format!("#{}", target.name)).pick(ui)
+							})
+							.inner
+						{
+							*value = target.id.to_string();
 						}
-					});
+					}
+				}
 			});
 			response
 		})
@@ -3080,6 +3113,16 @@ mod tests {
 			assert!(frame(&mut view, &mut state, Some((egui::Key::Enter, false))).is_empty());
 			assert_eq!(state.drafts[&channel], "/restricted");
 			assert_eq!(state.status, NO_PERMISSION);
+			let refusal = view.slash_commands.error.expect("denied command");
+			let previous = crate::i18n::current();
+			crate::i18n::set_current(crate::i18n::Language::Polish);
+			let translated = command_error(refusal);
+			crate::i18n::set_current(previous);
+			assert_eq!(
+				translated,
+				crate::i18n::Language::Polish.text("slash-commands-permission-channel")
+			);
+			assert_eq!(refusal, state.status);
 			assert!(!view.emoji_picker.is_open());
 			state.drafts.insert(channel, "/ask".into());
 			for _ in 0..3 {

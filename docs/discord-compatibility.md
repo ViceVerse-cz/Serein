@@ -20,7 +20,7 @@ response and Gateway update remain authoritative.
 **Documented Discord APIs only; live Discord Stage sessions remain unverified (verified with offline synthetic fixtures, bounded protocol/core tests, and mock HTTP/Gateway servers only).**
 
 - **Channels and navigation.** Guild Stage channels (`type == 13`, `GUILD_STAGE_VOICE`) are admitted alongside regular voice channels (`type == 2`) in Gateway call allowlists (`calls.allowed`), channel navigation, quick switcher, moderation move targets, and text-in-voice chat (`supports_text()`). Stage channels are excluded from guild AFK channel selectors.
-- **Stage instances and Gateway state.** Serein handles `stage_instances` snapshots during `READY` and `GUILD_CREATE` as well as incremental `STAGE_INSTANCE_CREATE`, `STAGE_INSTANCE_UPDATE`, and `STAGE_INSTANCE_DELETE` dispatches. Retained instances are scoped to admitted visible guild Stage channels and bounded to `MAX_STAGE_INSTANCES` (256 entries), `MAX_STAGE_INSTANCES_BYTES` (64 KiB), and non-empty single-line topics up to `MAX_STAGE_TOPIC_CHARS` (120 characters). `VoiceStateDto` separates `mute` (`server_muted`) from Stage audience `suppress` (`suppressed`) and decodes `request_to_speak_timestamp` (`request_to_speak`), retaining up to `MAX_STAGE_PARTICIPANTS` (512) participants per active Stage call while prioritizing speakers, the local user, and active hand-raises.
+- **Stage instances and Gateway state.** Serein handles `stage_instances` snapshots during `READY` and `GUILD_CREATE` as well as incremental `STAGE_INSTANCE_CREATE`, `STAGE_INSTANCE_UPDATE`, and `STAGE_INSTANCE_DELETE` dispatches. Retained instances are scoped to admitted visible guild Stage channels and bounded to `MAX_STAGE_INSTANCES` (256 entries), `MAX_STAGE_INSTANCES_BYTES` (64 KiB), and non-empty single-line topics up to `MAX_STAGE_TOPIC_CHARS` (120 characters). `VoiceStateDto` separates `mute` (`server_muted`) from Stage audience `suppress` (`suppressed`) and decodes `request_to_speak_timestamp` (`request_to_speak`), retaining up to `MAX_GUILD_PARTICIPANTS` (512) participants per active Stage call while prioritizing speakers, the local user, and active hand-raises.
 - **REST controls and suppression safety.** Documented Stage REST writes run single-shot without automatic write retries:
   - `PATCH /guilds/{guild}/voice-states/@me`: raises or lowers the local user's hand (`request_to_speak_timestamp` formatted as RFC 3339 or `null`), accepts a pending speaker invitation by clearing `request_to_speak_timestamp: null` while unsuppressed (unverified on live user accounts), declines a pending invitation or steps down to Audience (`suppress: true`), and allows users with `MUTE_MEMBERS` to move themselves onto Stage (`suppress: false`).
   - `PATCH /guilds/{guild}/voice-states/{user}`: lets users with `MUTE_MEMBERS` invite listeners to speak (`suppress: false`), move speakers to Audience (`suppress: true`), or dismiss hand-raises / invitations.
@@ -210,7 +210,7 @@ A timeout picks one of Discord's durations (60 seconds to one week) or removes t
 timeout; a ban chooses how much recent message history to delete (none, one hour, 24
 hours or seven days). An entry appears only when the account holds Moderate Members,
 Kick Members or Ban Members and the target's roles are loaded (the open channel's member
-list, its looked-up message authors, or the Server Settings member page) and rank below
+list, its looked-up message authors, or the Members page) and rank below
 the account's highest role. Owners keep their hierarchy exemption. The owner, the account
 itself and members whose rank is not loaded are never offered, and administrators are not
 offered a timeout. Discord remains the authority and may still refuse.
@@ -752,6 +752,25 @@ controls in Community servers; Serein shows them wherever the settings row is kn
 the official client may ignore the flags outside Community servers. Onboarding default
 channels are not read separately (unverified).
 
+Server Guide, Channels & Roles and the joining questions follow Discord's own client as observed
+on 2026-12-22 (unofficial normal-user routes, no official documentation). READY and guild events
+supply the feature names (`COMMUNITY`, `GUILD_ONBOARDING`, `GUILD_SERVER_GUIDE`,
+`GUILD_ONBOARDING_HAS_PROMPTS`), `home_header`, `discovery_splash`, `splash` and
+`rules_channel_id`. Reads are `GET /guilds/{id}/new-member-welcome`, `/new-member-actions`,
+`/onboarding`, `/roles/member-counts` and, for the guide page only, the author's and the server's
+profile. A guide loads by itself only for someone who joined within a week; everything else loads
+when its page opens. Writes are the joining `POST` and the later `PUT` of
+`/guilds/{id}/onboarding-responses` with every chosen answer, and one
+`POST /guilds/{id}/new-member-action/{channel}` when a new member opens a task's channel or
+writes in it, as Discord's client does. One request runs at a time, no write is retried, and a
+refused answer returns to the saved one. Unlike Discord's client, only looking at a question does
+not mark it as seen.
+Channel type 20 (a server's space, for example `server-hub`) is not a channel in Discord's list and
+is dropped on arrival. Channels flagged `1 << 7` are Server Guide resources: with the opt-in list on
+they leave the channel list and Browse Channels, and the guide opens them. The Server Shop, the
+resource side panel, channel topics in Browse Channels and app channels (type 21) are not
+implemented. Fixtures and unit tests cover this; no live write was made.
+
 Text/announcement editing (name, topic, slowmode and age restriction), channel
 duplication, text/voice/announcement/forum channel and category creation, and confirmed deletion use the documented
 [channel routes](https://docs.discord.com/developers/resources/channel#modify-channel)
@@ -846,6 +865,30 @@ and resized to a 320 × 320 PNG, then rejected if the prepared file exceeds 512 
 The picker reads at most 8 MiB and does not retain the selected path. Create and Manage
 Expressions permissions gate writes, including creator-only edits where applicable.
 Offline decoder, reducer and UI checks do not establish live normal-account interoperability.
+
+### Remaining server settings pages — December 22, 2026
+
+Request shapes were recorded from the official desktop client on an owner-controlled
+throwaway server with its server writes blocked before they were sent, so the bodies are
+observed but no answer to a write has been. Every write below is therefore unverified live.
+
+- Documented routes: bans, [AutoMod rules](https://docs.discord.com/developers/resources/auto-moderation),
+  [soundboard sounds](https://docs.discord.com/developers/resources/soundboard),
+  [templates](https://docs.discord.com/developers/resources/guild-template), widget, vanity URL
+  (read), and the guild fields for banner, invite splash, boost progress bar and the
+  rules, community updates and safety alert channels.
+- Unofficial: ban search, `POST /guilds/{id}/mfa`, `PATCH /guilds/{id}/vanity-url`,
+  `PATCH /guilds/{id}/member-verification`, `owner_configured_content_level`, profile
+  `visibility` and the server tag fields, and the feature flags for join applications,
+  administrator-only pruning, the member list and activity alerts.
+
+Feature flags are applied to a freshly read list, so unrelated flags are kept. AutoMod
+rules with an unknown trigger or action can be switched or deleted but not edited. Join
+application questions are kept when the rules change. Access uses two routes that are not
+transactional; a partial failure asks for a reload. Enabling Community raises the required
+safety levels but does not change @everyone permissions, which the official client also
+does. Server tag badges are shown as emoji stand-ins. Onboarding, the welcome screen,
+Discovery, server insights, the profile's games list and buying boosts are not implemented.
 
 ## Group conversation actions — September 11, 2026
 
@@ -1370,6 +1413,16 @@ Stop, call teardown, changed generation, lost video permission or stream-server 
 Owner-operated validation is still required: allow screen-recording permission, join a private call, choose a window, verify viewing in the official client, then test Stop, source closure, permission loss, viewer changes/rekey and both quality presets. No live account/capture was used for agent tests. Native Windows execution and live Discord video interoperability are not established by macOS builds or synthetic tests.
 
 
+Channel settings (checked December 22, 2026) read and write the documented
+[Modify Channel](https://docs.discord.com/developers/resources/channel#modify-channel) fields:
+`bitrate`, `user_limit` and `video_quality_mode` for voice and stage channels,
+`default_auto_archive_duration` for text and announcement channels. Only fields that changed are
+sent, after a fresh read confirms nobody else changed them. The bitrate ceiling follows the server's
+known boost level; Discord remains the authority and may reject a value. `rtc_region` is not editable.
+Sync Now writes the category's overwrites as the channel's own list, which is how Discord treats a
+channel as synced. The Invites page filters the server's invite list, so it needs Manage Server.
+These paths are covered by loopback fixtures only and are unverified against a live account.
+
 User context actions (checked September 11, 2026): Close DM uses the documented
 [Delete/Close Channel route](https://docs.discord.com/developers/resources/channel#deleteclose-channel)
 only for a known one-to-one DM. It closes navigation after successful HTTP completion;
@@ -1601,7 +1654,7 @@ The selected file is uploaded only after Send. Serein requests a staging target 
 
 Only `https://discord-attachments-uploads-prd.storage.googleapis.com` on effective port 443 is accepted. This exact origin was independently observed in the public `Content-Security-Policy` returned by unauthenticated `curl.exe --silent --head https://discord.com/app` on September 10. Userinfo, fragments and redirects are rejected; signed path/query values remain opaque, bounded and unlogged. A separate HTTP client sends neither Discord authorization nor cookies to storage. Test-only loopback origins are absent from shipped builds.
 
-The local ceiling is **up to ten nonempty regular files totaling at most 1,073,741,824 bytes (1 GiB)**, Discord's published Nitro maximum. Discord's [File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), updated September 30, 2026, states a 20 MB free limit, 50 MB Nitro Basic limit and 1 GB Nitro limit; server permissions, experiments and rejections remain authoritative. Composer guidance follows the effective limit: the account's `premium_type` from READY (20 MiB free, 50 MiB Classic/Basic, 1 GiB Nitro) raised by the channel's server Boost tier when higher (documented tier 2 = 50 MB and tier 3 = 100 MB for all members, from the sent `premium_tier`, never recomputed from `premium_subscription_count`, which also counts boosts allocated to additional perks). The tier/count/progress-bar fields are decoded from READY/GUILD_CREATE/GUILD_UPDATE and validated (tier 0..=3, count ≤ 1,000,000); when the owner enabled the progress bar (`premium_progress_bar_enabled`), the channel-list header shows the Boost Goal pill with the count and pink fill toward the goal. No wire field carries a goal target (verified 2026-12-21 in the documented guild object, discord-api-types, and the userdoccers guild reference), so the denominator mirrors Discord's client-computed 33 (Level 3's 14 plus the standalone perks) and is **unverified** — a goal-setting payload, if one exists, would replace it. Serein does not compress/rewrite files, so Discord may reject a selection below the local ceiling. Server Boosts screen, boost purchasing/allocation, and other level-gated perks are tracked in the umbrella/perks-parity issues (#1556, #1557); Channels & Roles in #1558.
+The local ceiling is **up to ten nonempty regular files totaling at most 1,073,741,824 bytes (1 GiB)**, Discord's published Nitro maximum. Discord's [File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), updated September 30, 2026, states a 20 MB free limit, 50 MB Nitro Basic limit and 1 GB Nitro limit; server permissions, experiments and rejections remain authoritative. Composer guidance follows the effective limit: the account's `premium_type` from READY (20 MiB free, 50 MiB Classic/Basic, 1 GiB Nitro) raised by the channel's server Boost tier when higher (documented tier 2 = 50 MB and tier 3 = 100 MB for all members, from the sent `premium_tier`, never recomputed from `premium_subscription_count`, which also counts boosts allocated to additional perks). The tier/count/progress-bar fields are decoded from READY/GUILD_CREATE/GUILD_UPDATE and validated (tier 0..=3, count ≤ 1,000,000); when the owner enabled the progress bar (`premium_progress_bar_enabled`), a Boost Goal pill leads the scrolling channel list under the server banner (before Server Guide/Channels & Roles, #1594) with the count and pink fill toward the goal; it has no chevron or click until the Server Boosts screen lands. No wire field carries a goal target (verified 2026-12-21 in the documented guild object, discord-api-types, and the userdoccers guild reference, and in docs.discord.food's guild/store/entitlement objects, which carry only `premium_progress_bar_enabled`/`_user_updated_at`, `premium_features`, and per-SKU powerup `boost_price`/`purchase_limit`), so the denominator mirrors Discord's client-computed 33 (Level 3's 14 plus the standalone perks) and is **unverified**; the 36-goal servers discord.food cannot map to any decoded guild field (plausibly the tierless/powerup catalog total), so a server already at/past 33 shows only its bare count under the completion label instead of a stale denominator — a goal-setting payload, if one exists, would replace all of this. Serein does not compress/rewrite files, so Discord may reject a selection below the local ceiling. Server Boosts screen, boost purchasing/allocation, and other level-gated perks are tracked in the umbrella/perks-parity issues (#1556, #1557); Channels & Roles in #1558.
 
 Application chunks are at most 64 KiB; negotiation and storage responses at most 64 KiB, signed URLs 4096 bytes, server upload names 1024 bytes, local paths 4096 encoded bytes and filenames 256 UTF-8 bytes. One upload job uses latest-value progress, not an expanding event queue. The PUT has a 300-second overall deadline, 10-second connection timeout and 30-second read timeout. Filesystem work stays outside rendering.
 
@@ -1814,7 +1867,10 @@ mirror. Service permission failures remain authoritative; normal-user live behav
 
 The session now mirrors the current account's guild owner, roles, self-member role IDs and
 timeout, and channel role/self overwrites. Unknown metadata is distinct from a known zero-bit
-result and cannot enable guild actions. Owner/administrator bypass, everyone then combined
+result and cannot enable guild actions, except that an unknown guild owner alone does not
+block role-derived permissions (owner identity is often absent for large guilds; Discord
+remains authoritative for the actual owner bypass, and ownership-dependent actions such as
+leaving or deleting a server still require known ownership). Owner/administrator bypass, everyone then combined
 role then self overwrites, and timeout restrictions follow the documented
 [permission calculation](https://docs.discord.com/developers/topics/permissions).
 Threads use their loaded text/announcement/forum/media parent's overwrites and
@@ -2512,8 +2568,23 @@ flag `IS_SPAM` (`1 << 5`), come from the
 [docs.discord.food channel object](https://docs.discord.food/resources/channel#channel-object).
 READY, CHANNEL_CREATE, and CHANNEL_UPDATE fill the channel inbox sets.
 RELATIONSHIP_ADD, RELATIONSHIP_UPDATE, and RELATIONSHIP_REMOVE update the
-incoming friend-request spam set. This change does not add a Message Requests
-or Spam inbox.
+incoming friend-request spam set.
+
+### Message Requests page (December 22, 2026)
+
+Home lists Friends and Message Requests above the conversations. The page has a Requests and a
+Spam tab filled from the sets above, so opening it lists nothing new from the service. It then
+reads the opening messages with
+`GET /users/@me/message-requests/supplemental-data`, at most 25 channels per read, 100 previews
+and 512 KiB in RAM per session. A failed read waits a minute. Mutual servers come from the normal
+profile read, one visible person at a time under the shared profile preload limits. Nothing is
+marked read. Accept sends `PUT /channels/{id}/recipients/@me` with `consent_status: 2` and Ignore
+sends `DELETE /channels/{id}/recipients/@me`, for both tabs, and only after a click.
+
+All three routes are unofficial and come from
+[docs.discord.food message requests](https://docs.discord.food/resources/channel#get-supplemental-message-request-data).
+Repeating `channel_ids` for each channel is an assumption. Only synthetic tests cover these
+requests; no live account was used.
 
 Unread private conversations on the rail sort by latest known activity, newest first.
 An active DM call stays visible and pinned at the top. The rail keeps at most 15 rows
@@ -2606,8 +2677,8 @@ live rendering and native visual comparison remain unverified.
 Server Settings now includes Roles for accounts with Manage Roles. The role list,
 @everyone permissions, create/edit/delete, hierarchy reordering, display options,
 and member assignment use the existing single server-administration request lane.
-Managed roles and roles at or above the actor's highest role remain read-only;
-owners retain their hierarchy exemption. Unknown permission bits are preserved,
+Roles at or above the actor's highest role remain read-only; managed roles can be edited
+and moved but not deleted or handed out. Owners retain their hierarchy exemption. Unknown permission bits are preserved,
 and only changed permission bits are merged into a fresh role before a write.
 
 The role and image shapes follow Discord's [role documentation](https://docs.discord.com/developers/topics/permissions#role-object)
@@ -2622,6 +2693,17 @@ fallback is used. These normal-account transport paths remain live-unverified.
 Writes reconcile from a fresh catalog. An ambiguous response requires an explicit
 reload before another write; creates and deletes are never automatically retried.
 Synthetic fixtures and tests do not demonstrate live Discord interoperability.
+
+Dragging a role sends one [Modify Guild Role Positions](https://docs.discord.com/developers/resources/guild#modify-guild-role-positions)
+request (documented) with only the roles whose position changes, computed from a freshly read
+catalog; roles above the actor's highest role are never included. The Members page sits above the
+channels for people with Manage Server in Community servers and in servers that list it
+(`ENABLED_MODERATION_EXPERIENCE_FOR_NON_COMMUNITY`, unofficial). It uses the unofficial members-search route
+with filters for join and account age, join method, roles and signals; the filter names come from
+community documentation and are unverified. Loaded members stay limited to one page of 100. Banning
+several members uses the documented
+[bulk ban](https://docs.discord.com/developers/resources/guild#bulk-guild-ban) route; changing roles
+of, or kicking, several members sends one request at a time and stops at the first failure.
 
 ### Server invite administration (September 12, 2026)
 
@@ -3077,10 +3159,18 @@ Poll content is limited to 8 KiB retained and 128 KiB wire, and one action may b
 
 Typed poll data is currently session-only; the local history database keeps its existing presence
 marker until ordinary history refresh. Forwarded/deleted/private-response polls are read-only.
-Voter-name browsing and a custom-server-emoji creation picker are not included in this fast slice.
+A custom-server-emoji creation picker is not included in this fast slice.
 Extension snapshots retain their existing unsupported poll contract. No live Discord account was
 used to verify normal-account interoperability. Use --demo --demo-polls for an offline preview
 and --demo --demo-check-polls for the focused synthetic debug check.
+
+Listing an answer's voters uses GET /channels/{channel}/polls/{message}/answers/{answer_id} with
+limit=100 and after. The route is documented for applications in the
+[official poll reference](https://docs.discord.com/developers/resources/poll#get-answer-voters);
+normal-account use is unofficial, following the
+[user API reference](https://docs.discord.food/resources/message#list-poll-answer-voters), and is
+not verified live. The reply is an object with a `users` array. A list needs history access, pages
+on request up to 1,000 accounts and 256 KiB, stays in session memory and does not update while open.
 
 Compact message display is a device-local layout: ordinary message rows show
 the time, then a clickable author, then the formatted body in its own column,

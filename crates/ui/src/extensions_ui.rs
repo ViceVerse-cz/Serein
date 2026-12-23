@@ -236,27 +236,17 @@ pub(crate) fn context_menu_targets(ui: &mut egui::Ui, targets: &[extensions::Men
 	let mut shown = false;
 	if !grouped.is_empty() {
 		shown = true;
-		crate::design::submenu_button(
-			ui,
-			&crate::i18n::translate("timeline-message-actions-extensions"),
-			None,
-		)
-		.ui(ui, |ui| {
-			crate::design::menu_ui(ui);
+		crate::menu::Item::key("timeline-message-actions-extensions").submenu(ui, |ui| {
 			for (index, (target, list)) in grouped.iter().enumerate() {
 				if grouped.len() > 1 {
 					if index > 0 {
-						ui.separator();
+						crate::menu::separator(ui);
 					}
 					let heading = match target.surface() {
 						Surface::User => "extensions-ui-menu-group-user",
 						_ => "extensions-ui-menu-group-conversation",
 					};
-					ui.label(
-						egui::RichText::new(crate::i18n::translate(heading))
-							.small()
-							.color(crate::design::palette(ui).muted),
-					);
+					crate::menu::note(ui, crate::i18n::translate(heading));
 				}
 				plugin_groups(ui, list, &mut |ui, action| {
 					choose_context(ui, action, target);
@@ -276,7 +266,7 @@ pub(crate) fn context_menu_targets(ui: &mut egui::Ui, targets: &[extensions::Men
 		);
 	}
 	if shown {
-		ui.separator();
+		crate::menu::separator(ui);
 	}
 }
 
@@ -296,7 +286,7 @@ pub(crate) fn context_menu_bottom(ui: &mut egui::Ui, targets: &[extensions::Menu
 			continue;
 		}
 		if !separated {
-			ui.separator();
+			crate::menu::separator(ui);
 			separated = true;
 		}
 		slot_entries(ui, &own, &[Placement::Bottom], &mut |ui, action| {
@@ -359,8 +349,7 @@ pub(crate) fn plugin_groups(
 			.iter()
 			.filter(|action| action.plugin == plugin)
 			.collect();
-		crate::design::submenu_button(ui, &own[0].plugin_name.clone(), None).ui(ui, |ui| {
-			crate::design::menu_ui(ui);
+		crate::menu::Item::new(own[0].plugin_name.clone()).submenu(ui, |ui| {
 			for action in own {
 				if action_button(ui, action).clicked() {
 					chosen(ui, action);
@@ -400,8 +389,7 @@ pub(crate) fn slot_entries(
 				} else {
 					menu.to_owned()
 				};
-				crate::design::submenu_button(ui, &caption, None).ui(ui, |ui| {
-					crate::design::menu_ui(ui);
+				crate::menu::Item::new(&caption).submenu(ui, |ui| {
 					for inner in placed.iter().filter(|inner| {
 						inner.plugin == action.plugin && inner.menu.as_deref() == Some(menu)
 					}) {
@@ -429,19 +417,13 @@ pub(crate) fn message_menu_group(ui: &mut egui::Ui, actions: &[MenuAction]) -> O
 		return None;
 	}
 	let mut chosen = None;
-	crate::design::submenu_button(
-		ui,
-		&crate::i18n::translate("timeline-message-actions-extensions"),
-		None,
-	)
-	.ui(ui, |ui| {
-		crate::design::menu_ui(ui);
+	crate::menu::Item::key("timeline-message-actions-extensions").submenu(ui, |ui| {
 		plugin_groups(ui, &grouped, &mut |ui, action| {
 			chosen = Some(action.clone());
 			ui.close();
 		});
 	});
-	ui.separator();
+	crate::menu::separator(ui);
 	chosen
 }
 
@@ -461,27 +443,17 @@ pub(crate) fn message_menu_slot(
 
 /// A menu entry for `action`: its icon, when it has one, beside its label.
 pub(crate) fn action_button(ui: &mut egui::Ui, action: &MenuAction) -> egui::Response {
-	match action
-		.icon
-		.as_ref()
-		.and_then(|svg| icon_texture(ui.ctx(), svg))
-	{
-		Some(texture) => ui.add(crate::design::menu_finish(
-			ui,
-			egui::Button::new((
-				egui::Atom::paint(egui::Vec2::splat(18.0), move |ui, args| {
-					ui.painter().image(
-						texture.id(),
-						args.rect,
-						full_uv(),
-						args.fallback_text_color,
-					);
-				}),
-				crate::design::menu_text(ui, &action.label, crate::design::palette(ui).text),
-			)),
-		)),
-		None => ui.add(crate::design::menu_btn(ui, &action.label)),
-	}
+	let row = crate::menu::Item::new(&action.label);
+	ui.add(
+		match action
+			.icon
+			.as_ref()
+			.and_then(|svg| icon_texture(ui.ctx(), svg))
+		{
+			Some(texture) => row.texture(texture),
+			None => row,
+		},
+	)
 }
 
 /// A square icon button for `action` in the message toolbar or composer bar. `on` keeps a
@@ -2000,22 +1972,18 @@ impl ExtensionUi {
 		}
 		let mut selected = None;
 		ui.add_enabled_ui(!self.busy, |ui| {
-			ui.menu_button(
-				crate::i18n::translate("extensions-ui-composer-menu-tools"),
-				|ui| {
-					plugin_groups(ui, &grouped, &mut |ui, action| {
-						selected = Some(action.clone());
-						ui.close();
-					});
-					if !grouped.is_empty() && !direct.is_empty() {
-						ui.separator();
-					}
-					slot_entries(ui, &direct, &[Placement::Tools], &mut |ui, action| {
-						selected = Some(action.clone());
-						ui.close();
-					});
-				},
-			);
+			let button = ui.button(crate::i18n::translate("extensions-ui-composer-menu-tools"));
+			crate::menu::dropdown(&button, |ui| {
+				plugin_groups(ui, &grouped, &mut |ui, action| {
+					selected = Some(action.clone());
+					ui.close();
+				});
+				crate::menu::separator(ui);
+				slot_entries(ui, &direct, &[Placement::Tools], &mut |ui, action| {
+					selected = Some(action.clone());
+					ui.close();
+				});
+			});
 		});
 		if let Some(action) = selected {
 			self.invoke_composer(ui.ctx(), state, &action, false);
@@ -2207,32 +2175,20 @@ impl ExtensionUi {
 					egui::vec2(84.0, height),
 					colors,
 				);
-				egui::Popup::menu(&more).show(|ui| {
-					ui.set_min_width(176.0);
-					if ui
-						.add_enabled(
-							!self.busy,
-							egui::Button::new(crate::i18n::translate(
-								"extensions-ui-toolbar-import-theme",
-							)),
-						)
-						.clicked()
+				crate::menu::dropdown_end(&more, |ui| {
+					use crate::menu::Item;
+					if Item::key("extensions-ui-toolbar-import-theme")
+						.enabled(!self.busy)
+						.pick(ui)
 					{
 						self.queue(ui.ctx(), ExtensionRequest::Import);
-						ui.close();
 					}
-					if ui
-						.add_enabled(
-							!self.busy,
-							egui::Button::new(crate::i18n::translate(
-								"extensions-ui-toolbar-refresh-catalog",
-							)),
-						)
-						.clicked()
+					if Item::key("extensions-ui-toolbar-refresh-catalog")
+						.enabled(!self.busy)
+						.pick(ui)
 					{
 						self.previews.clear();
 						self.queue(ui.ctx(), ExtensionRequest::RefreshCatalog);
-						ui.close();
 					}
 				});
 				return;

@@ -30,6 +30,7 @@ mod server_integrations;
 mod server_invites;
 mod server_roles;
 mod server_settings;
+mod server_tools;
 pub mod spotify;
 pub mod upload;
 mod user_actions;
@@ -66,6 +67,7 @@ pub(crate) const BLOCKED_FOR_NOW: &str =
 	"Discord is limiting requests from this client. Wait a minute and try again.";
 /// One thread channel, or one message, stays far below this documented read budget.
 const THREAD_PREVIEW_BYTES: usize = 64 * 1024;
+const MESSAGE_REQUEST_BYTES: usize = 512 * 1024;
 
 /// `GET /channels/{id}/messages` for a report: digits become `{id}`, and any segment that is not
 /// a lowercase path word becomes `{}`. Codes, emoji and webhook tokens are `{}` even when they
@@ -1326,7 +1328,56 @@ impl DiscordApi {
 		{
 			return Err(Failure::Protocol);
 		}
-		Ok(client_core::thread_previews::Loaded { channel, last })
+		Ok(client_core::thread_previews::Loaded {
+			channel: channel.map(Box::new),
+			last,
+		})
+	}
+	/// The opening messages of up to 25 pending message requests.
+	///
+	/// Unofficial: docs.discord.food documents the route, its 25-id limit and the two fields. The
+	/// answer may leave requests out; a message of another conversation is dropped.
+	async fn message_request_previews(
+		&self,
+		channels: &[Id],
+	) -> Result<Vec<model::Message>, Failure> {
+		use client_core::message_requests::MAX_BATCH;
+		#[derive(serde::Deserialize)]
+		struct Supplemental {
+			channel_id: Id,
+			#[serde(default)]
+			message_preview: Option<MessageDto>,
+		}
+		if channels.is_empty() || channels.len() > MAX_BATCH {
+			return Err(Failure::Protocol);
+		}
+		let query = channels
+			.iter()
+			.map(|channel| format!("channel_ids={channel}"))
+			.collect::<Vec<_>>()
+			.join("&");
+		let bytes = self
+			.request_limited(
+				Method::GET,
+				&format!("/users/@me/message-requests/supplemental-data?{query}"),
+				None,
+				MESSAGE_REQUEST_BYTES,
+			)
+			.await?;
+		let entries: Vec<Supplemental> = decode(&bytes).map_err(|_| Failure::Protocol)?;
+		if entries.len() > MAX_BATCH {
+			return Err(Failure::Capacity);
+		}
+		Ok(entries
+			.into_iter()
+			.filter_map(|entry| {
+				let message = entry.message_preview?.into_model();
+				(message.id.0 != 0
+					&& message.channel == entry.channel_id
+					&& channels.contains(&entry.channel_id))
+				.then_some(message)
+			})
+			.collect())
 	}
 	/// One bounded 50-message history page, before or after a cursor or at the latest message.
 	async fn history(
@@ -1664,6 +1715,14 @@ impl DiscordApi {
 				request,
 				result: self.thread_preview(guild, thread, needs_channel).await,
 			},
+			Command::MessageRequestPreviews { channels, request } => {
+				let result = self.message_request_previews(&channels).await;
+				Event::MessageRequestPreviews {
+					channels,
+					request,
+					result,
+				}
+			}
 			Command::Pins {
 				channel,
 				before,
@@ -1849,6 +1908,35 @@ impl DiscordApi {
 					message,
 					request: command.request,
 					result: result.map(Box::new),
+				})
+			}
+			Command::PollVoters(request) => {
+				let path = poll_voters_path(
+					request.channel,
+					request.message,
+					request.answer,
+					request.after,
+				);
+				let result = match path {
+					Some(path) => self
+						.request(Method::GET, &path, None)
+						.await
+						.and_then(|bytes| {
+							let page = decode::<discord_protocol::polls::Voters>(&bytes)
+								.map_err(|_| Failure::Protocol)?;
+							if page.users.len() > client_core::reactions::REACTION_USER_PAGE {
+								return Err(Failure::Protocol);
+							}
+							Ok(page.users.into_iter().map(UserDto::into_model).collect())
+						}),
+					None => Err(Failure::Protocol),
+				};
+				Event::PollVoters(client_core::polls::VotersPage {
+					channel: request.channel,
+					message: request.message,
+					answer: request.answer,
+					request: request.request,
+					result,
 				})
 			}
 			Command::Reactions(command) => {
@@ -2918,6 +3006,21 @@ fn reaction_users_path(
 	let mut path = reaction_path(channel, message, emoji)?;
 	path.truncate(path.len() - "/@me".len());
 	path.push_str("?limit=100");
+	if let Some(after) = after {
+		path.push_str(&format!("&after={after}"));
+	}
+	Some(path)
+}
+fn poll_voters_path(
+	channel: model::Id,
+	message: model::Id,
+	answer: u32,
+	after: Option<model::Id>,
+) -> Option<String> {
+	if channel.0 == 0 || message.0 == 0 || answer == 0 {
+		return None;
+	}
+	let mut path = format!("/channels/{channel}/polls/{message}/answers/{answer}?limit=100");
 	if let Some(after) = after {
 		path.push_str(&format!("&after={after}"));
 	}
@@ -4778,6 +4881,85 @@ mod tests {
 	}
 
 	#[tokio::test]
+	async fn poll_voters_read_uses_answer_route_and_wrapped_users() {
+		use tokio::{
+			io::{AsyncReadExt, AsyncWriteExt},
+			net::TcpListener,
+		};
+		let user = |id: u64| format!(r#"{{"id":"{id}","username":"Synthetic"}}"#);
+		let oversized = (1..=101).map(user).collect::<Vec<_>>().join(",");
+		for (body, accepted) in [
+			(format!(r#"{{"users":[{}]}}"#, user(9)), true),
+			(format!("[{}]", user(9)), false),
+			(format!(r#"{{"users":[{oversized}]}}"#), false),
+		] {
+			tokio::time::timeout(Duration::from_secs(5), async {
+				let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+				let mut api = DiscordApi::new(Arc::new(
+					SessionSecret::from_owner_input("SYNTHETIC_POLL_VOTERS_TOKEN".into()).unwrap(),
+				))
+				.unwrap();
+				api.base = format!("http://{}", listener.local_addr().unwrap());
+				let server = tokio::spawn(async move {
+					let (mut socket, _) = listener.accept().await.unwrap();
+					let mut request = Vec::new();
+					while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+						let mut bytes = [0; 1024];
+						let n = socket.read(&mut bytes).await.unwrap();
+						assert!(n > 0 && request.len() < 64 * 1024);
+						request.extend_from_slice(&bytes[..n]);
+					}
+					let request = String::from_utf8(request).unwrap();
+					assert!(
+						request.starts_with(
+							"GET /channels/1/polls/2/answers/3?limit=100&after=4 HTTP/1.1\r\n"
+						),
+						"{request}"
+					);
+					socket
+						.write_all(
+							format!(
+								"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+								body.len()
+							)
+							.as_bytes(),
+						)
+						.await
+						.unwrap();
+				});
+				let event = api
+					.execute(Command::PollVoters(client_core::polls::VotersRequest {
+						channel: model::Id(1),
+						message: model::Id(2),
+						answer: 3,
+						after: Some(model::Id(4)),
+						request: 7,
+					}))
+					.await;
+				let Event::PollVoters(page) = event else {
+					panic!("a voters read produced another event")
+				};
+				assert_eq!(
+					(page.channel, page.message, page.answer, page.request),
+					(model::Id(1), model::Id(2), 3, 7)
+				);
+				// Checked before joining the server, which waits forever if nothing was sent.
+				if accepted {
+					assert!(
+						matches!(&page.result, Ok(users) if users.len() == 1 && users[0].id == model::Id(9)),
+						"wrapped voters were not decoded"
+					);
+				} else {
+					assert!(matches!(page.result, Err(Failure::Protocol)));
+				}
+				server.await.unwrap();
+			})
+			.await
+			.unwrap();
+		}
+	}
+
+	#[tokio::test]
 	async fn thread_cards_read_the_channel_then_one_message_and_reject_foreign_answers() {
 		use tokio::{
 			io::{AsyncReadExt, AsyncWriteExt},
@@ -4867,6 +5049,40 @@ mod tests {
 				assert_eq!(result.err(), Some(Failure::Protocol));
 			}
 		}
+		// One read names every request; empty and foreign previews are left out.
+		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let mut api = DiscordApi::new(Arc::new(
+			SessionSecret::from_owner_input("SYNTHETIC_REQUEST_PREVIEW_TOKEN".into()).unwrap(),
+		))
+		.unwrap();
+		api.base = format!("http://{}", listener.local_addr().unwrap());
+		let server = tokio::spawn(async move {
+			serve(
+				&listener,
+				"/users/@me/message-requests/supplemental-data?channel_ids=70&channel_ids=71&channel_ids=72",
+				r#"[{"channel_id":"70","message_preview":{"id":"81","channel_id":"70","author":{"id":"9","username":"Synthetic"},"content":"Hello"}},{"channel_id":"71","message_preview":null},{"channel_id":"72","message_preview":{"id":"82","channel_id":"99","author":{"id":"9","username":"Synthetic"},"content":"Foreign"}}]"#,
+			)
+			.await;
+		});
+		let event = tokio::time::timeout(
+			Duration::from_secs(10),
+			api.execute(Command::MessageRequestPreviews {
+				channels: vec![Id(70), Id(71), Id(72)],
+				request: 7,
+			}),
+		)
+		.await
+		.unwrap();
+		server.await.unwrap();
+		let Event::MessageRequestPreviews {
+			result: Ok(messages),
+			..
+		} = event
+		else {
+			panic!("MessageRequestPreviews")
+		};
+		assert_eq!(messages.len(), 1);
+		assert_eq!(messages[0].content, "Hello");
 		// A normal-user session reads the starter through history, never the single-message
 		// route, and a neighboring message must not stand in for a missing starter.
 		for (message_id, accepted) in [("70", true), ("71", false)] {

@@ -1977,6 +1977,7 @@ mod tests {
 		let ch = |id| model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(10)),
@@ -2418,6 +2419,7 @@ mod tests {
 			let channel = |id| model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(id),
 				guild: Some(Id(9)),

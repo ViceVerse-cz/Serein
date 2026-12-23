@@ -146,6 +146,39 @@ fn welcome_cannot_add_an_unexpected_dm_peer() {
 }
 
 #[test]
+fn a_250_person_channel_welcomes_one_more() {
+	let server = Delivery::new();
+	let everyone: Vec<u64> = (1..=250).collect();
+	let mut alice = Dave::new(1, None, 3).unwrap();
+	alice.session.set_external_sender(&server.external).unwrap();
+	alice.connect(&everyone).unwrap();
+	let mut proposals = Vec::new();
+	let mut last = None;
+	for user in 2..=250 {
+		let mut member = Dave::new(user, None, 3).unwrap();
+		let package = member.key_package().unwrap();
+		let payload = server.add_proposal(&alice, &package);
+		proposals.extend(
+			VLBytes::tls_deserialize_exact_bytes(&payload[1..])
+				.unwrap()
+				.as_slice(),
+		);
+		last = Some(member);
+	}
+	let mut payload = vec![0];
+	payload.extend(VLBytes::new(proposals).tls_serialize_detached().unwrap());
+	let (_, welcome) = Delivery::split(&alice.proposals(&payload).unwrap().unwrap());
+	let mut bob = last.unwrap();
+	bob.session.set_external_sender(&server.external).unwrap();
+	bob.connect(&everyone).unwrap();
+	bob.group_changed(30, &[&[0, 0], welcome.as_slice()].concat())
+		.unwrap()
+		.unwrap();
+	assert!(bob.ready);
+	assert_eq!(bob.session.get_user_ids().unwrap().len(), 250);
+}
+
+#[test]
 fn guild_three_party_join_remove_and_empty_room_fail_closed() {
 	let server = Delivery::new();
 	let mut alice = Dave::new(1, None, 3).unwrap();
@@ -262,7 +295,11 @@ fn guild_three_party_join_remove_and_empty_room_fail_closed() {
 	alice.wait_for_peer().unwrap();
 	assert!(alice.waiting);
 	assert!(!alice.ready);
-	assert!(alice.connect(&(10..74).collect::<Vec<_>>()).is_err());
+	assert!(
+		alice
+			.connect(&(10..10 + crate::crypto::MAX_MEMBERS as u64).collect::<Vec<_>>())
+			.is_err()
+	);
 	assert!(alice.connect(&[0]).is_err());
 	assert!(!alice.contains(10));
 	let mut dm = Dave::new(1, Some(2), 3).unwrap();

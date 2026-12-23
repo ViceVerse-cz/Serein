@@ -399,6 +399,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: None,
@@ -421,6 +422,7 @@ mod tests {
 		ChannelPatch {
 			user_limit: Patch::Absent,
 			bitrate: Patch::Absent,
+			topic: Patch::Absent,
 			slowmode: Patch::Absent,
 			id: Id(10),
 			name: Patch::Value(name.into()),
