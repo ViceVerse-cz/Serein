@@ -877,6 +877,60 @@ mod tests {
 	}
 
 	#[test]
+	fn a_malformed_reaction_user_page_fails_only_its_own_list() {
+		let message = crate::tests::message(10);
+		let (channel, id) = (message.channel, message.id);
+		let emoji = ReactionEmoji {
+			id: None,
+			name: Some("x".into()),
+		};
+		let user = |id| User {
+			id: Id(id),
+			..message.author.clone()
+		};
+		for users in [(1..=101).map(user).collect::<Vec<_>>(), vec![user(0)]] {
+			let mut state = State {
+				selected: Some(channel),
+				gateway_connected: true,
+				auth: AuthState::Authenticated,
+				freshness: Freshness::Fresh,
+				..State::default()
+			};
+			state
+				.timeline
+				.insert(message.clone(), false, false)
+				.unwrap();
+			state.reactions.users = Some(ReactionUsers {
+				channel,
+				message: id,
+				emoji: emoji.clone(),
+				users: vec![],
+				loading: true,
+				exhausted: false,
+				limited: false,
+				open: true,
+				error: None,
+				bytes: 0,
+				request: 1,
+			});
+			state.apply(crate::Envelope {
+				generation: state.generation,
+				event: crate::Event::Reactions(Event::Users {
+					channel,
+					message: id,
+					emoji: emoji.clone(),
+					request: 1,
+					result: Ok(users),
+				}),
+			});
+			assert!(state.timeline.get(id).is_some());
+			assert_eq!(state.freshness, Freshness::Fresh);
+			let details = state.reactions.users.as_ref().unwrap();
+			assert!(details.error.is_some() && details.users.is_empty() && !details.loading);
+		}
+	}
+
+	#[test]
 	fn live_reaction_deltas_preserve_counts_echoes_and_history_races() {
 		{
 			let message = crate::tests::message(10);
