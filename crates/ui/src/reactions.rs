@@ -264,14 +264,15 @@ pub fn show(
 				action = Some(Action::Toggle(reaction.emoji.clone()));
 			}
 		}
-		if can_add && !writing && !refreshing {
-			let colors = crate::design::palette(ui);
+		// Hidden, not disabled, when the reader cannot add: a greyed pill beside the
+		// live ones would read as a broken reaction.
+		if can_add && enabled && !writing && !refreshing {
 			let label = crate::i18n::translate("reactions-add-button-add-reaction");
-			let response = ui.add_enabled(enabled, inline_add_button(colors));
+			let response = ui.add(inline_add_button());
 			response.widget_info(|| {
 				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
 			});
-			let response = response.on_hover_text(&label);
+			let response = crate::icons::immediate_tooltip(response, &label);
 			if response.clicked() {
 				action = Some(Action::Add(response.rect, response.id));
 			}
@@ -281,12 +282,17 @@ pub fn show(
 }
 
 /// The inline add-reaction pill button (icon only; its label is the accessible name).
-fn inline_add_button(colors: crate::design::Palette) -> egui::Button<'static> {
-	egui::Button::new(crate::icons::atom(
-		crate::icons::Icon::Smile,
-		18.0,
-		colors.text,
-	))
+fn inline_add_button() -> egui::Button<'static> {
+	// 18px matches the emoji images in the neighbouring pills; the colour follows
+	// the button's state (fallback_text_color) instead of a baked-in ink.
+	egui::Button::new(egui::Atom::paint(egui::Vec2::splat(18.0), |ui, args| {
+		crate::icons::paint(
+			ui.painter(),
+			crate::icons::Icon::Smile,
+			args.rect,
+			args.fallback_text_color,
+		);
+	}))
 	.min_size(egui::vec2(ADD_WIDTH, 26.0))
 	.corner_radius(6)
 }

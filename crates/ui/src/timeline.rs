@@ -589,11 +589,20 @@ pub(crate) fn group_gap(compact_messages: bool) -> i8 {
 }
 
 fn reserved_chrome(ui: &egui::Ui, state: &State, message: &Message, width: f32) -> f32 {
+	// Mirror `reactions::show`'s add-pill visibility exactly, or an unmeasured row
+	// estimates a wrapped pill that is not being drawn.
+	let show_add = state.gateway_connected
+		&& state.freshness == model::Freshness::Fresh
+		&& state.can_read_history(message.channel)
+		&& state.can_react(message.id, None, true)
+		&& !state.reactions.busy()
+		&& !(state.history_pending && state.history_before.is_none())
+		&& !state.reactions.invalidated(message.id);
 	let reactions = crate::reactions::estimated_height(
 		ui,
 		message.reactions.as_deref(),
 		(width - 88.0).max(40.0),
-		state.can_react(message.id, None, true),
+		show_add,
 	);
 	let components = 40.0 * (message.components.len().min(5) as f32);
 	let stickers =
