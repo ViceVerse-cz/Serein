@@ -476,24 +476,6 @@ impl Worker {
 		}
 	}
 
-	/// Records an audio failure for `generation`, unless one from the same
-	/// generation is already pending. A pending failure from an older
-	/// generation is superseded, so a replacement's failure is never lost
-	/// behind a stale one.
-	fn record_audio_failure(
-		slot: &PendingAudioFailure,
-		generation: u64,
-		reason: Cow<'static, str>,
-	) {
-		if let Ok(mut pending) = slot.lock()
-			&& pending
-				.as_ref()
-				.is_none_or(|(pending_gen, _)| *pending_gen < generation)
-		{
-			*pending = Some((generation, reason));
-		}
-	}
-
 	/// How many times a replacement source has brought fresh audio.
 	pub fn audio_generation(&self) -> u64 {
 		self.audio_generation.load(Ordering::Acquire)
@@ -513,6 +495,19 @@ impl Worker {
 	/// Stops the worker and hands over the channel that reports how it ended.
 	pub fn shutdown(mut self) -> mpsc::Receiver<Result<(), Cow<'static, str>>> {
 		self.done.take().expect("screen worker completion")
+	}
+}
+
+/// Records an audio failure for `generation`, unless one from the same
+/// generation is already pending. A pending failure from an older generation
+/// is superseded, so a replacement's failure is never lost behind a stale one.
+fn record_audio_failure(slot: &PendingAudioFailure, generation: u64, reason: Cow<'static, str>) {
+	if let Ok(mut pending) = slot.lock()
+		&& pending
+			.as_ref()
+			.is_none_or(|(pending_gen, _)| *pending_gen < generation)
+	{
+		*pending = Some((generation, reason));
 	}
 }
 
