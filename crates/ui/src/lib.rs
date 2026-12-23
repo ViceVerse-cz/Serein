@@ -3684,9 +3684,19 @@ impl MessagingUi {
 				// Beside an open post the forum's header keeps only the forum's own tools.
 				let listing = self.split.pair().is_some_and(|pair| pair.forum);
 				if state.selected.is_some() && !selected_voice {
-					// A parent channel beside its thread has no room for the search field.
-					let narrow = self.split.pair().is_some();
-					if narrow {
+					if self.search.open && !self.search.pins() {
+						ui.allocate_ui_with_layout(
+							egui::vec2(
+								search::SEARCH_WIDTH
+									.min(ui.available_width() * 0.5)
+									.max(120.0),
+								28.0,
+							),
+							egui::Layout::left_to_right(egui::Align::Center),
+							|ui| self.search.header_input(ui, state, commands),
+						);
+					} else if self.split.pair().is_some() {
+						// A parent channel beside its thread has no room for the search pill.
 						if !listing
 							&& ui
 								.add_enabled_ui(state.can_search(), |ui| {
@@ -3699,20 +3709,12 @@ impl MessagingUi {
 								})
 								.inner
 								.clicked()
+							&& let Some(id) = state.selected
 						{
-							self.search.toggle(false);
+							// With the thread open, the parent has to be opened to be searched.
+							self.split.activate(id);
+							self.search.focus_conversation(id, state);
 						}
-					} else if self.search.open && !self.search.pins() {
-						ui.allocate_ui_with_layout(
-							egui::vec2(
-								search::SEARCH_WIDTH
-									.min(ui.available_width() * 0.5)
-									.max(120.0),
-								28.0,
-							),
-							egui::Layout::left_to_right(egui::Align::Center),
-							|ui| self.search.header_input(ui, state, commands),
-						);
 					} else {
 						// Search pill.
 						let (pill, response) = ui.allocate_exact_size(
@@ -6835,7 +6837,15 @@ impl MessagingUi {
 		self.search.extension_actions = self.extensions.message_actions();
 		let search_open =
 			self.search.results_visible(state) && state.selected.is_some() && !selected_voice;
-		let split = if search_open {
+		// The header's search field needs the width the split would take.
+		let searching = self.search.open && !self.search.pins() && !selected_voice;
+		// A pair left over from another conversation is still brought up to date.
+		let split = if searching
+			&& self
+				.split
+				.pair()
+				.is_none_or(|pair| Some(pair.open) == state.selected)
+		{
 			None
 		} else {
 			self.sync_split(state, ui.available_width(), &mut commands)
@@ -6844,6 +6854,10 @@ impl MessagingUi {
 		let show_members = !selected_voice
 			&& !search_open
 			&& split.is_none()
+			// Nor does the member list take over from a split that search is hiding.
+			&& !(searching
+				&& self.split.pair().is_some()
+				&& ui.available_width() >= split::MIN_BODY)
 			&& state.selected.is_some()
 			&& if wide_members {
 				*self.members_preference(state)

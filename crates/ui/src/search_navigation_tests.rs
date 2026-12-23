@@ -849,3 +849,187 @@ fn a_selection_belongs_to_the_result_it_was_made_in() {
 		"the selection does not belong to another item"
 	);
 }
+
+const THREAD: Id = Id(9100);
+
+/// One full client frame at `width`, returning the accessibility nodes it drew.
+fn shell_frame(
+	ctx: &egui::Context,
+	view: &mut MessagingUi,
+	state: &mut State,
+	width: f32,
+	events: Vec<egui::Event>,
+) -> Vec<egui::accesskit::Node> {
+	let output = ctx.run_ui(
+		egui::RawInput {
+			screen_rect: Some(egui::Rect::from_min_size(
+				egui::Pos2::ZERO,
+				egui::vec2(width, 700.0),
+			)),
+			events,
+			..Default::default()
+		},
+		|ui| {
+			view.show(ui, state);
+		},
+	);
+	let nodes = output
+		.platform_output
+		.accesskit_update
+		.iter()
+		.flat_map(|update| update.nodes.iter())
+		.map(|(_, node)| node.clone())
+		.collect();
+	output.drop_without_applying_deltas();
+	ctx.input_mut(|input| input.keys_down.clear());
+	nodes
+}
+
+fn button<'a>(nodes: &'a [egui::accesskit::Node], key: &str) -> Option<&'a egui::accesskit::Node> {
+	let label = crate::i18n::translate(key);
+	nodes.iter().find(|node| {
+		node.role() == egui::accesskit::Role::Button && node.label() == Some(label.as_str())
+	})
+}
+
+fn search_field_value(nodes: &[egui::accesskit::Node]) -> Option<&str> {
+	let label = crate::i18n::translate("search-pane-search-this-conversation");
+	nodes
+		.iter()
+		.find(|node| {
+			node.role() == egui::accesskit::Role::TextInput && node.label() == Some(label.as_str())
+		})
+		.and_then(|node| node.value())
+}
+
+/// A settled client whose open conversation is a thread of a text channel.
+fn thread_client(width: f32) -> (egui::Context, MessagingUi, State) {
+	let mut state = test_support::demo_state();
+	state.auth = client_core::auth::AuthState::Authenticated;
+	state.gateway_connected = true;
+	let mut thread = state.channel(Id(20)).unwrap().clone();
+	thread.id = THREAD;
+	thread.parent_id = Some(Id(20));
+	thread.kind = 11;
+	thread.name = "synthetic-thread".into();
+	thread.member_list_id = None;
+	state.channels.push(thread);
+	state.invalidate_navigation();
+	state.select(THREAD);
+	state.freshness = Freshness::Fresh;
+	let ctx = egui::Context::default();
+	ctx.enable_accesskit();
+	let mut view = MessagingUi::default();
+	for _ in 0..4 {
+		shell_frame(&ctx, &mut view, &mut state, width, vec![]);
+	}
+	assert_eq!(state.selected, Some(THREAD));
+	assert!(state.can_search());
+	assert!(view.split.pair().is_some_and(|pair| pair.thread == THREAD));
+	(ctx, view, state)
+}
+
+#[test]
+fn narrow_thread_header_search_accepts_typing() {
+	let (ctx, mut view, mut state) = thread_client(600.0);
+	let nodes = shell_frame(&ctx, &mut view, &mut state, 600.0, vec![]);
+	assert!(
+		button(&nodes, "split-more").is_none(),
+		"no split at this width"
+	);
+	let bounds = button(&nodes, "search-conversation")
+		.and_then(|node| node.bounds())
+		.expect("the header draws the search icon");
+	let icon = egui::pos2(
+		((bounds.x0 + bounds.x1) / 2.0) as f32,
+		((bounds.y0 + bounds.y1) / 2.0) as f32,
+	);
+	for pressed in [true, false] {
+		shell_frame(
+			&ctx,
+			&mut view,
+			&mut state,
+			600.0,
+			vec![
+				egui::Event::PointerMoved(icon),
+				egui::Event::PointerButton {
+					pos: icon,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			],
+		);
+	}
+	assert!(view.search.open, "the click opens search");
+	for _ in 0..2 {
+		shell_frame(&ctx, &mut view, &mut state, 600.0, vec![]);
+	}
+	shell_frame(
+		&ctx,
+		&mut view,
+		&mut state,
+		600.0,
+		vec![egui::Event::Text("needle".into())],
+	);
+	let nodes = shell_frame(&ctx, &mut view, &mut state, 600.0, vec![]);
+	let query = search_field_value(&nodes);
+	assert!(
+		query.is_some_and(|query| query.ends_with("needle")),
+		"the search field takes the typed text, got {query:?}"
+	);
+}
+
+#[test]
+fn split_thread_search_opens_a_focusable_field() {
+	let (ctx, mut view, mut state) = thread_client(1200.0);
+	let nodes = shell_frame(&ctx, &mut view, &mut state, 1200.0, vec![]);
+	assert!(
+		button(&nodes, "split-more").is_some(),
+		"the split is drawn at this width"
+	);
+	shell_frame(
+		&ctx,
+		&mut view,
+		&mut state,
+		1200.0,
+		vec![key(egui::Key::F, primary())],
+	);
+	assert!(view.search.open, "the shortcut opens search");
+	for _ in 0..2 {
+		shell_frame(&ctx, &mut view, &mut state, 1200.0, vec![]);
+	}
+	shell_frame(
+		&ctx,
+		&mut view,
+		&mut state,
+		1200.0,
+		vec![egui::Event::Text("needle".into())],
+	);
+	let nodes = shell_frame(&ctx, &mut view, &mut state, 1200.0, vec![]);
+	let query = search_field_value(&nodes);
+	assert!(
+		query.is_some_and(|query| query.ends_with("needle")),
+		"the search field takes the typed text, got {query:?}"
+	);
+	assert!(
+		button(&nodes, "split-more").is_none(),
+		"open search takes the split's room"
+	);
+	shell_frame(
+		&ctx,
+		&mut view,
+		&mut state,
+		1200.0,
+		vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+	);
+	assert!(!view.search.open);
+	let mut nodes = Vec::new();
+	for _ in 0..3 {
+		nodes = shell_frame(&ctx, &mut view, &mut state, 1200.0, vec![]);
+	}
+	assert!(
+		button(&nodes, "split-more").is_some(),
+		"closing search brings the split back"
+	);
+}
