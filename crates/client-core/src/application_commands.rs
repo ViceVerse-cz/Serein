@@ -153,12 +153,14 @@ impl State {
 			&& self.can_compose(channel)
 			&& self.channel(channel).is_some_and(|c| {
 				c.supports_text()
-					&& (c.guild.is_none()
+					&& if c.guild.is_some() {
+						self.permission(channel, model::permissions::USE_APPLICATION_COMMANDS)
+							== Some(true)
+					} else {
 						// User-installed apps also run in DMs/group DMs with people
 						// (PRIVATE_CHANNEL); the per-command context check decides.
-						|| matches!(c.kind, 1 | 3)
-							&& self.permission(channel, model::permissions::USE_APPLICATION_COMMANDS)
-								== Some(true))
+						matches!(c.kind, 1 | 3)
+					}
 			})
 	}
 	/// The index shared by every channel of a guild; bot DMs have their own.
@@ -729,8 +731,10 @@ mod tests {
 					human_dm.can_use_application_command(Id(2), &private_only),
 					"PRIVATE_CHANNEL command is usable in a human DM"
 				);
+				let mut bot_dm_only = command.clone();
+				bot_dm_only.contexts = Some(vec![1]);
 				assert!(
-					!human_dm.can_use_application_command(Id(2), &command),
+					!human_dm.can_use_application_command(Id(2), &bot_dm_only),
 					"BOT_DM-only command stays out of a human DM"
 				);
 			}
