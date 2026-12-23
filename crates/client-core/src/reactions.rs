@@ -696,7 +696,9 @@ impl State {
 						if users.len() > REACTION_USER_PAGE
 							|| users.iter().any(|user| user.id.0 == 0)
 						{
-							return Err("Invalid reaction users");
+							// Returning an error here would clear the conversation's history.
+							details.error = Some(Failure::Protocol.label());
+							return Ok(());
 						}
 						let end = merge_user_page(&mut details.users, &mut details.bytes, users);
 						details.exhausted |= end != PageEnd::More;

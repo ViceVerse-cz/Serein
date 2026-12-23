@@ -112,14 +112,18 @@ impl State {
 				&& self.can_read_history(channel)
 		})
 	}
-	pub fn request_poll_voters(&mut self, message: Id, answer: u32) -> Option<crate::Command> {
+	/// The same poll, but only while the session can also read a page of its voters.
+	fn readable_poll_voters_source(&self, message: Id) -> Option<&Message> {
 		if self.auth != AuthState::Authenticated
 			|| !self.gateway_connected
 			|| self.freshness != Freshness::Fresh
 		{
 			return None;
 		}
-		let source = self.poll_voters_source(message)?;
+		self.poll_voters_source(message)
+	}
+	pub fn request_poll_voters(&mut self, message: Id, answer: u32) -> Option<crate::Command> {
+		let source = self.readable_poll_voters_source(message)?;
 		let channel = source.channel;
 		let poll = source.poll.as_ref()?;
 		if !poll.results_known || !poll.answers.iter().any(|a| a.id == answer && a.votes > 0) {
@@ -156,6 +160,8 @@ impl State {
 		}))
 	}
 	pub fn next_poll_voters_page(&mut self) -> Option<crate::Command> {
+		let message = self.polls.voters.as_ref()?.message;
+		self.readable_poll_voters_source(message)?;
 		let voters = self.polls.voters.as_mut()?;
 		if voters.loading || voters.exhausted || voters.users.len() >= MAX_REACTION_USERS {
 			return None;
@@ -190,7 +196,9 @@ impl State {
 		match page.result {
 			Ok(users) => {
 				if users.len() > REACTION_USER_PAGE || users.iter().any(|user| user.id.0 == 0) {
-					return Err("Invalid poll voters");
+					// Returning an error here would clear the conversation's history.
+					voters.error = Some(Failure::Protocol.label());
+					return Ok(());
 				}
 				let end = merge_user_page(&mut voters.users, &mut voters.bytes, users);
 				voters.exhausted |= end != PageEnd::More;
