@@ -1965,6 +1965,12 @@ polls-card-end-confirm = Zakończyć tę ankietę dla wszystkich?
 polls-card-end-now = Zakończ teraz
 # Context: card
 polls-card-end-poll = Zakończ ankietę
+# Context: voters
+polls-voters-view = Zobacz głosujących
+# Context: voters
+polls-voters-loading = Ładowanie głosujących…
+# Context: voters
+polls-voters-none = Nikt nie zagłosował na tę odpowiedź.
 # Context: creator
 polls-creator-title = Utwórz ankietę
 # Context: creator
@@ -2298,7 +2304,7 @@ reactions-show-users-reactions = Reakcje
 # Context: show_users
 reactions-show-users-retry = Spróbuj ponownie
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Wyświetlanie pierwszych 1000 reakcji.
+reactions-show-users-too-long = Ta lista jest zbyt długa, aby pokazać wszystkich.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

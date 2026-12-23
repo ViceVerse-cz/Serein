@@ -2073,6 +2073,12 @@ polls-card-end-confirm = Kết thúc cuộc thăm dò ý kiến này cho tất c
 polls-card-end-now = Kết thúc ngay bây giờ
 # Context: card
 polls-card-end-poll = Kết thúc cuộc thăm dò ý kiến
+# Context: voters
+polls-voters-view = Xem người bình chọn
+# Context: voters
+polls-voters-loading = Đang tải người bình chọn…
+# Context: voters
+polls-voters-none = Chưa có ai bình chọn câu trả lời này.
 # Context: creator
 polls-creator-title = Tạo một cuộc thăm dò ý kiến
 # Context: creator
@@ -2409,7 +2415,7 @@ reactions-show-users-reactions = phản ứng
 # Context: show_users
 reactions-show-users-retry = Thử lại
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Hiển thị 1.000 phản ứng đầu tiên.
+reactions-show-users-too-long = Danh sách này quá dài nên không thể hiển thị tất cả mọi người.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

@@ -2016,6 +2016,12 @@ polls-card-end-confirm = Terminare questo sondaggio per tutti?
 polls-card-end-now = Termina ora
 # Context: card
 polls-card-end-poll = Termina sondaggio
+# Context: voters
+polls-voters-view = Mostra votanti
+# Context: voters
+polls-voters-loading = Caricamento votanti…
+# Context: voters
+polls-voters-none = Nessuno ha votato per questa risposta.
 # Context: creator
 polls-creator-title = Crea un sondaggio
 # Context: creator
@@ -2349,7 +2355,7 @@ reactions-show-users-reactions = Reazioni
 # Context: show_users
 reactions-show-users-retry = Riprova
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Mostrando le prime 1.000 reazioni.
+reactions-show-users-too-long = Questo elenco è troppo lungo per mostrare tutti.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

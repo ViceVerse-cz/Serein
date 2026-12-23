@@ -1950,6 +1950,12 @@ polls-card-end-confirm = この投票を全員に対して終了しますか？
 polls-card-end-now = 今すぐ終了
 # Context: card
 polls-card-end-poll = 投票を終了
+# Context: voters
+polls-voters-view = 投票者を表示
+# Context: voters
+polls-voters-loading = 投票者を読み込んでいます…
+# Context: voters
+polls-voters-none = この回答に投票した人はいません。
 # Context: creator
 polls-creator-title = 投票を作成
 # Context: creator
@@ -2286,7 +2292,7 @@ reactions-show-users-reactions = 反応
 # Context: show_users
 reactions-show-users-retry = リトライ
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 最初の 1,000 件のリアクションを表示します。
+reactions-show-users-too-long = このリストは長すぎるため、全員は表示できません。
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings

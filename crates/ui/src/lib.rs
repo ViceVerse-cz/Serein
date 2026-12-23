@@ -7506,6 +7506,16 @@ impl MessagingUi {
 				{
 					self.profile.open_full(user);
 				}
+				if let Some((message, answer)) = self.timeline.polls.voters.take()
+					&& let Some(command) = state.request_poll_voters(message, answer)
+				{
+					commands.push(command);
+				}
+				if let Some(user) =
+					crate::polls::show_voters(ui.ctx(), state, &mut self.avatars, commands)
+				{
+					self.profile.open_full(user);
+				}
 				if let Some((channel, message)) = self.timeline.quick_delete.take()
 					&& let Some(command) = state.prepare_delete(channel, message)
 				{
