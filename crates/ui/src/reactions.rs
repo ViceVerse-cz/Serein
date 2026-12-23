@@ -9,7 +9,8 @@ pub enum Action {
 	Add(egui::Rect, egui::Id),
 }
 
-/// Width of the inline add-reaction pill, shared by [`show`] and [`estimated_height`].
+/// Width of the inline add-reaction pill, shared by [`show`] and [`estimated_height`]. The pill
+/// keeps this much space even while hidden, so showing it on hover never reflows the row.
 const ADD_WIDTH: f32 = 34.0;
 
 fn reacting_names<'a>(names: impl Iterator<Item = &'a str>, count: u32) -> String {
@@ -99,6 +100,9 @@ pub fn estimated_height(
 }
 
 #[allow(clippy::too_many_arguments)]
+// `add_visible`: the add-reaction pill is painted only while the message is hovered
+// or focused, or its emoji picker is open. Its space is reserved either way
+// (see [`ADD_WIDTH`]), so row heights and wrapping do not change when it appears.
 pub fn show(
 	ui: &mut egui::Ui,
 	reactions: Option<&[Reaction]>,
@@ -110,6 +114,7 @@ pub fn show(
 	details: Option<&client_core::reactions::ReactionUsers>,
 	can_react: impl Fn(&ReactionEmoji, bool) -> bool,
 	can_add: bool,
+	add_visible: bool,
 ) -> Option<Action> {
 	// Unknown cached counts are not a failure while history/reactions are loading.
 	// Allocate no placeholder row, so reaction-free messages do not jump in height.
@@ -265,13 +270,16 @@ pub fn show(
 			}
 		}
 		// Hidden, not disabled, when the reader cannot add: a greyed pill beside the
-		// live ones would read as a broken reaction.
+		// live ones would read as a broken reaction. Merely not hovered: the pill keeps
+		// its space but paints nothing, so the row does not jump when it appears.
 		if can_add && enabled && !writing && !refreshing {
 			let label = crate::i18n::translate("reactions-add-button-add-reaction");
-			let response = ui.add(inline_add_button());
-			response.widget_info(|| {
-				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
-			});
+			let response = ui.add(inline_add_button(add_visible));
+			if add_visible {
+				response.widget_info(|| {
+					egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
+				});
+			}
 			let response = crate::icons::immediate_tooltip(response, &label);
 			if response.clicked() {
 				action = Some(Action::Add(response.rect, response.id));
@@ -281,20 +289,30 @@ pub fn show(
 	action
 }
 
-/// The inline add-reaction pill button (icon only; its label is the accessible name).
-fn inline_add_button() -> egui::Button<'static> {
+/// The inline add-reaction pill button (icon only; its label is the accessible name). Painted
+/// only while `visible`; the reserved space stays either way (see [`ADD_WIDTH`]), so the row
+/// does not jump when the pill appears on hover.
+fn inline_add_button(visible: bool) -> egui::Button<'static> {
 	// 18px matches the emoji images in the neighbouring pills; the colour follows
 	// the button's state (fallback_text_color) instead of a baked-in ink.
-	egui::Button::new(egui::Atom::paint(egui::Vec2::splat(18.0), |ui, args| {
-		crate::icons::paint(
-			ui.painter(),
-			crate::icons::Icon::Smile,
-			args.rect,
-			args.fallback_text_color,
-		);
-	}))
+	egui::Button::new(egui::Atom::paint(
+		egui::Vec2::splat(18.0),
+		move |ui, args| {
+			if visible {
+				crate::icons::paint(
+					ui.painter(),
+					crate::icons::Icon::Smile,
+					args.rect,
+					args.fallback_text_color,
+				);
+			}
+		},
+	))
 	.min_size(egui::vec2(ADD_WIDTH, 26.0))
 	.corner_radius(6)
+	// The frame is painted even while the glyph is hidden; hiding it keeps the pill's
+	// size (the margin stays) without letting an empty box show through.
+	.frame_when_inactive(false)
 }
 
 pub fn show_frozen(
@@ -675,6 +693,7 @@ mod tests {
 							toggle
 						},
 						false,
+						true,
 					);
 				});
 				assert!(output.platform_output.commands.is_empty());
