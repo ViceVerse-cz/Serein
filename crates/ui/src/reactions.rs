@@ -269,7 +269,7 @@ pub fn show(
 			let label = crate::i18n::translate("reactions-add-button-add-reaction");
 			let response = ui.add_enabled(enabled, inline_add_button(colors));
 			response.widget_info(|| {
-				eggi::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
+				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
 			});
 			let response = response.on_hover_text(&label);
 			if response.clicked() {
@@ -282,7 +282,7 @@ pub fn show(
 
 /// The inline add-reaction pill button (icon only; its label is the accessible name).
 fn inline_add_button(colors: crate::design::Palette) -> egui::Button<'static> {
-	eggi::Button::new(crate::icons::atom(
+	egui::Button::new(crate::icons::atom(
 		crate::icons::Icon::Smile,
 		18.0,
 		colors.text,
