@@ -109,6 +109,7 @@ pub fn show(
 						ui,
 						width,
 						egui::FontId::new(15.5, design::medium_family(ui.ctx())),
+						show_avatars_in_compact,
 						|ui| {
 							ui.set_max_width(width);
 							if show_avatars_in_compact && let Some(user) = &state.user {

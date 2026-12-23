@@ -531,10 +531,13 @@ pub(crate) fn compact_time_column(ui: &egui::Ui, color: egui::Color32) -> f32 {
 }
 
 /// Match the first body-text baseline, including custom fonts and reading text sizes.
+/// `filling` reserves the whole `width` instead of only what the header draws: the
+/// compact avatar row uses it so toggling avatars never moves the body column.
 pub(crate) fn compact_header(
 	ui: &mut egui::Ui,
 	width: f32,
 	font: egui::FontId,
+	filling: bool,
 	add: impl FnOnce(&mut egui::Ui),
 ) {
 	let body = ui.painter().layout_no_wrap(
@@ -557,6 +560,11 @@ pub(crate) fn compact_header(
 	);
 	add(&mut header_ui);
 	let used = header_ui.min_rect();
+	let used = if filling {
+		egui::Rect::from_min_size(used.min, egui::vec2(width, used.height()))
+	} else {
+		used
+	};
 	// Negative font offsets must not move the next column's origin above this row.
 	ui.advance_cursor_after_rect(egui::Rect::from_min_size(
 		at,
@@ -4428,6 +4436,7 @@ impl TimelineView {
 										ui,
 										ui.available_width(),
 										egui::FontId::proportional(12.0),
+										false,
 										|ui| {
 											ui.set_min_width(column);
 											let time = ui
@@ -4451,6 +4460,7 @@ impl TimelineView {
 											15.5,
 											crate::design::medium_family(ui.ctx()),
 										),
+										self.show_avatars_in_compact,
 										|ui| {
 											ui.set_max_width(width);
 											if self.show_avatars_in_compact {
