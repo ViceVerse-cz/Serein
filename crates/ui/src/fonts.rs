@@ -450,7 +450,8 @@ fn set_light(ctx: &Context, light: bool) {
 }
 
 /// Clears egui's memory at the end of a session. The font definitions stay: the published fonts
-/// outlive the session, and later changes must still reach them.
+/// outlive the session, and later changes must still reach them. The light face goes with the
+/// account's plugins, also on screens that do not read the tweaks.
 pub fn reset_memory(ctx: &Context) {
 	let id = egui::Id::unique(DEFINITIONS_KEY);
 	ctx.memory_mut(|memory| {
@@ -460,6 +461,7 @@ pub fn reset_memory(ctx: &Context) {
 			memory.data.insert_temp(id, shared);
 		}
 	});
+	set_light(ctx, false);
 }
 
 /// Draws only regular text with `font`, the light face of the applied custom font's family, for
@@ -1641,9 +1643,8 @@ mod tests {
 		};
 		apply_light_face(&ctx, &light_face);
 		assert_eq!(light_faces(&ctx), [true, false, false]);
-		// Signing out clears egui's memory before the tweak turns off.
+		// Signing out restores the regular faces without waiting for the tweak to be read.
 		reset_memory(&ctx);
-		set_light(&ctx, false);
 		assert_eq!(light_faces(&ctx), [false; 3]);
 		apply_light_face(&ctx, &light_face);
 		assert_eq!(state(&ctx), (true, weight(300.0)));
