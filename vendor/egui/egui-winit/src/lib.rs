@@ -28,6 +28,8 @@ pub mod clipboard;
 #[cfg(not(target_arch = "wasm32"))]
 mod dropped_file;
 mod safe_area;
+#[cfg(target_os = "linux")]
+mod wayland_scroll;
 mod window_settings;
 
 pub use window_settings::{WindowGeometry, WindowSettings};
@@ -161,6 +163,9 @@ pub struct State {
     #[cfg(target_os = "macos")]
     scroll_source_monitor: Option<macos_scroll_momentum::ScrollSourceMonitor>,
 
+    #[cfg(target_os = "linux")]
+    wayland_scroll: Option<wayland_scroll::WaylandScroll>,
+
     /// Used by [`State::try_on_ime_processed_keyboard_input`] to track key
     /// release events that should be filtered out. See comments in that method
     /// for details.
@@ -221,6 +226,15 @@ impl State {
             old_ime_purpose: egui::IMEPurpose::Normal,
             #[cfg(target_os = "macos")]
             scroll_source_monitor: macos_scroll_momentum::ScrollSourceMonitor::install(),
+            #[cfg(target_os = "linux")]
+            wayland_scroll: matches!(
+                display_target
+                    .display_handle()
+                    .ok()
+                    .map(|handle| handle.as_raw()),
+                Some(raw_window_handle::RawDisplayHandle::Wayland(_))
+            )
+            .then(wayland_scroll::WaylandScroll::default),
             #[cfg(target_os = "windows")]
             pressed_processed_physical_keys: HashSet::new(),
         };
@@ -342,7 +356,24 @@ impl State {
     pub fn take_egui_input(&mut self, window: &Window) -> egui::RawInput {
         profiling::function_scope!();
 
-        self.egui_input.time = Some(self.start_time.elapsed().as_secs_f64());
+        let time = self.start_time.elapsed().as_secs_f64();
+        self.egui_input.time = Some(time);
+
+        #[cfg(target_os = "linux")]
+        if let Some(scroll) = &mut self.wayland_scroll {
+            let style = self.egui_ctx.global_style().spacing.scroll.kinetic;
+            if let Some((delta, phase)) = scroll.step(time, style) {
+                wayland_scroll::push_direct_scroll(
+                    &mut self.egui_input.events,
+                    phase,
+                    delta,
+                    egui::MouseWheelSource::Momentum,
+                );
+                if phase == egui::TouchPhase::Move {
+                    self.egui_ctx.request_repaint_of(self.viewport_id);
+                }
+            }
+        }
 
         // On Windows, a minimized window will have 0 width and height.
         // See: https://github.com/rust-windowing/winit/issues/208
@@ -383,6 +414,11 @@ impl State {
         }
 
         use winit::event::WindowEvent;
+
+        #[cfg(target_os = "linux")]
+        if let Some(keep_gesture) = wayland_scroll::keep_gesture_on_interrupt(event) {
+            self.stop_wayland_scroll(keep_gesture);
+        }
 
         #[cfg(target_os = "ios")]
         match &event {
@@ -1103,6 +1139,34 @@ impl State {
             let phase = to_egui_touch_phase(phase);
             let modifiers = self.modifiers;
 
+            #[cfg(target_os = "linux")]
+            let delta = if let Some(scroll) = &mut self.wayland_scroll {
+                if unit == egui::MouseWheelUnit::Point && modifiers == egui::Modifiers::NONE {
+                    // winit 0.30 drops axis_source. Only a pixel sequence with both phases
+                    // is eligible; switch to the explicit finger source when winit exposes it.
+                    let Some(delta) =
+                        scroll.update(phase, self.start_time.elapsed().as_secs_f64(), delta)
+                    else {
+                        return;
+                    };
+                    if scroll.is_tracking() {
+                        wayland_scroll::push_direct_scroll(
+                            &mut self.egui_input.events,
+                            phase,
+                            delta,
+                            egui::MouseWheelSource::Unknown,
+                        );
+                        return;
+                    }
+                    delta
+                } else {
+                    self.stop_wayland_scroll(false);
+                    delta
+                }
+            } else {
+                delta
+            };
+
             // winit doesn't tell us what is driving the scroll, collapses the macOS
             // momentum phase into the regular `TouchPhase`, and reports a phase-less wheel
             // event as `TouchPhase::Moved`, so we detect that ourselves from the `NSEvent`.
@@ -1136,6 +1200,23 @@ impl State {
                 phase,
                 source,
                 modifiers,
+            });
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn stop_wayland_scroll(&mut self, keep_gesture: bool) {
+        if self
+            .wayland_scroll
+            .as_mut()
+            .is_some_and(|scroll| scroll.interrupt(keep_gesture))
+        {
+            self.egui_input.events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::ZERO,
+                phase: egui::TouchPhase::Cancel,
+                source: egui::MouseWheelSource::Momentum,
+                modifiers: egui::Modifiers::NONE,
             });
         }
     }

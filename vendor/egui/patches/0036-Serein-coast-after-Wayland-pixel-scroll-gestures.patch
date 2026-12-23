@@ -1,0 +1,508 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Serein <serein@localhost>
+Date: Wed, 23 Dec 2026 11:15:47 +0100
+Subject: [PATCH 36/36] Serein: add Wayland touchpad scroll momentum
+
+Reuse egui’s kinetic decay on Wayland, estimate release speed from recent deltas,
+and match Firefox’s point-delta gain while leaving discrete wheel events unchanged.
+
+diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
+index 1e7e1a4d..650c6136 100644
+--- a/crates/egui-winit/src/lib.rs
++++ b/crates/egui-winit/src/lib.rs
+@@ -28,6 +28,8 @@ pub mod clipboard;
+ #[cfg(not(target_arch = "wasm32"))]
+ mod dropped_file;
+ mod safe_area;
++#[cfg(target_os = "linux")]
++mod wayland_scroll;
+ mod window_settings;
+
+ pub use window_settings::{WindowGeometry, WindowSettings};
+@@ -161,6 +163,9 @@ pub struct State {
+     #[cfg(target_os = "macos")]
+     scroll_source_monitor: Option<macos_scroll_momentum::ScrollSourceMonitor>,
+
++    #[cfg(target_os = "linux")]
++    wayland_scroll: Option<wayland_scroll::WaylandScroll>,
++
+     /// Used by [`State::try_on_ime_processed_keyboard_input`] to track key
+     /// release events that should be filtered out. See comments in that method
+     /// for details.
+@@ -221,6 +226,15 @@ impl State {
+             old_ime_purpose: egui::IMEPurpose::Normal,
+             #[cfg(target_os = "macos")]
+             scroll_source_monitor: macos_scroll_momentum::ScrollSourceMonitor::install(),
++            #[cfg(target_os = "linux")]
++            wayland_scroll: matches!(
++                display_target
++                    .display_handle()
++                    .ok()
++                    .map(|handle| handle.as_raw()),
++                Some(raw_window_handle::RawDisplayHandle::Wayland(_))
++            )
++            .then(wayland_scroll::WaylandScroll::default),
+             #[cfg(target_os = "windows")]
+             pressed_processed_physical_keys: HashSet::new(),
+         };
+@@ -342,7 +356,24 @@ impl State {
+     pub fn take_egui_input(&mut self, window: &Window) -> egui::RawInput {
+         profiling::function_scope!();
+
+-        self.egui_input.time = Some(self.start_time.elapsed().as_secs_f64());
++        let time = self.start_time.elapsed().as_secs_f64();
++        self.egui_input.time = Some(time);
++
++        #[cfg(target_os = "linux")]
++        if let Some(scroll) = &mut self.wayland_scroll {
++            let style = self.egui_ctx.global_style().spacing.scroll.kinetic;
++            if let Some((delta, phase)) = scroll.step(time, style) {
++                wayland_scroll::push_direct_scroll(
++                    &mut self.egui_input.events,
++                    phase,
++                    delta,
++                    egui::MouseWheelSource::Momentum,
++                );
++                if phase == egui::TouchPhase::Move {
++                    self.egui_ctx.request_repaint_of(self.viewport_id);
++                }
++            }
++        }
+
+         // On Windows, a minimized window will have 0 width and height.
+         // See: https://github.com/rust-windowing/winit/issues/208
+@@ -384,6 +415,11 @@ impl State {
+
+         use winit::event::WindowEvent;
+
++        #[cfg(target_os = "linux")]
++        if let Some(keep_gesture) = wayland_scroll::keep_gesture_on_interrupt(event) {
++            self.stop_wayland_scroll(keep_gesture);
++        }
++
+         #[cfg(target_os = "ios")]
+         match &event {
+             WindowEvent::Resized(_)
+@@ -1103,6 +1139,34 @@ impl State {
+             let phase = to_egui_touch_phase(phase);
+             let modifiers = self.modifiers;
+
++            #[cfg(target_os = "linux")]
++            let delta = if let Some(scroll) = &mut self.wayland_scroll {
++                if unit == egui::MouseWheelUnit::Point && modifiers == egui::Modifiers::NONE {
++                    // winit 0.30 drops axis_source. Only a pixel sequence with both phases
++                    // is eligible; switch to the explicit finger source when winit exposes it.
++                    let Some(delta) =
++                        scroll.update(phase, self.start_time.elapsed().as_secs_f64(), delta)
++                    else {
++                        return;
++                    };
++                    if scroll.is_tracking() {
++                        wayland_scroll::push_direct_scroll(
++                            &mut self.egui_input.events,
++                            phase,
++                            delta,
++                            egui::MouseWheelSource::Unknown,
++                        );
++                        return;
++                    }
++                    delta
++                } else {
++                    self.stop_wayland_scroll(false);
++                    delta
++                }
++            } else {
++                delta
++            };
++
+             // winit doesn't tell us what is driving the scroll, collapses the macOS
+             // momentum phase into the regular `TouchPhase`, and reports a phase-less wheel
+             // event as `TouchPhase::Moved`, so we detect that ourselves from the `NSEvent`.
+@@ -1140,6 +1204,23 @@ impl State {
+         }
+     }
+
++    #[cfg(target_os = "linux")]
++    fn stop_wayland_scroll(&mut self, keep_gesture: bool) {
++        if self
++            .wayland_scroll
++            .as_mut()
++            .is_some_and(|scroll| scroll.interrupt(keep_gesture))
++        {
++            self.egui_input.events.push(egui::Event::MouseWheel {
++                unit: egui::MouseWheelUnit::Point,
++                delta: Vec2::ZERO,
++                phase: egui::TouchPhase::Cancel,
++                source: egui::MouseWheelSource::Momentum,
++                modifiers: egui::Modifiers::NONE,
++            });
++        }
++    }
++
+     fn on_keyboard_input(&mut self, event: &winit::event::KeyEvent) {
+         let winit::event::KeyEvent {
+             // Represents the position of a key independent of the currently active layout.
+diff --git a/crates/egui-winit/src/wayland_scroll.rs b/crates/egui-winit/src/wayland_scroll.rs
+new file mode 100644
+index 00000000..c111b02e
+--- /dev/null
++++ b/crates/egui-winit/src/wayland_scroll.rs
+@@ -0,0 +1,289 @@
++//! Kinetic scrolling for Wayland pixel gestures that have a start and a stop.
++
++use std::collections::VecDeque;
++
++use egui::{
++    Event, Modifiers, MouseWheelSource, MouseWheelUnit, TouchPhase, Vec2, style::KineticScrollStyle,
++};
++use winit::event::{Ime, Touch, TouchPhase as WinitTouchPhase, WindowEvent};
++
++const SAMPLE_WINDOW: f64 = 0.080;
++const MAX_SAMPLES: usize = 8;
++// GTK 3 divides Wayland axis values by 10; Firefox's pixel-mode gain is 40.
++const FINGER_SCROLL_GAIN: f32 = 4.0;
++
++#[derive(Default)]
++pub(crate) struct WaylandScroll {
++    tracking: bool,
++    samples: VecDeque<(f64, Vec2)>,
++    coast: Option<(f64, Vec2)>,
++}
++
++impl WaylandScroll {
++    pub(crate) fn is_tracking(&self) -> bool {
++        self.tracking
++    }
++
++    /// Scale a finger gesture's delta, or keep the wheel action open by swallowing its stop.
++    pub(crate) fn update(&mut self, phase: TouchPhase, now: f64, delta: Vec2) -> Option<Vec2> {
++        if phase == TouchPhase::Start {
++            self.tracking = true;
++            self.samples.clear();
++            self.coast = None;
++        }
++        let delta = if self.tracking {
++            delta * FINGER_SCROLL_GAIN
++        } else {
++            delta
++        };
++        if self.tracking && delta != Vec2::ZERO && delta.is_finite() {
++            while self.samples.len() >= MAX_SAMPLES
++                || self
++                    .samples
++                    .front()
++                    .is_some_and(|(time, _)| now - time > SAMPLE_WINDOW)
++            {
++                self.samples.pop_front();
++            }
++            self.samples.push_back((now, delta));
++        }
++
++        if phase == TouchPhase::End {
++            if let (Some((first, _)), Some((last, _))) = (self.samples.front(), self.samples.back())
++                && last > first
++                && now - last <= SAMPLE_WINDOW / 2.0
++            {
++                // The first sample's delta happened before the measured interval.
++                let distance = self
++                    .samples
++                    .iter()
++                    .skip(1)
++                    .fold(Vec2::ZERO, |distance, (_, delta)| distance + *delta);
++                let velocity = distance / (last - first).max(0.008) as f32;
++                if velocity.is_finite() && velocity != Vec2::ZERO {
++                    self.coast = Some((now, velocity));
++                }
++            }
++            self.tracking = false;
++            self.samples.clear();
++            return self.coast.is_none().then_some(delta);
++        }
++        if phase == TouchPhase::Cancel {
++            self.interrupt(false);
++        }
++        Some(delta)
++    }
++
++    pub(crate) fn step(
++        &mut self,
++        now: f64,
++        style: KineticScrollStyle,
++    ) -> Option<(Vec2, TouchPhase)> {
++        let (previous, mut velocity) = self.coast.take()?;
++        let dt = (now - previous) as f32;
++        let delta = egui::vec2(
++            style.coast_step(&mut velocity.x, dt),
++            style.coast_step(&mut velocity.y, dt),
++        );
++        if velocity == Vec2::ZERO && delta == Vec2::ZERO {
++            return Some((Vec2::ZERO, TouchPhase::End));
++        }
++        // If velocity reached zero this frame, emit its last movement before End.
++        self.coast = Some((now, velocity));
++        Some((delta, TouchPhase::Move))
++    }
++
++    pub(crate) fn interrupt(&mut self, keep_gesture: bool) -> bool {
++        if !keep_gesture {
++            self.tracking = false;
++            self.samples.clear();
++        }
++        self.coast.take().is_some()
++    }
++}
++
++/// Whether to preserve a finger gesture when an event interrupts coasting.
++pub(crate) fn keep_gesture_on_interrupt(event: &WindowEvent) -> Option<bool> {
++    match event {
++        WindowEvent::KeyboardInput { .. }
++        | WindowEvent::Ime(Ime::Commit(_))
++        | WindowEvent::MouseInput { .. } => Some(true),
++        WindowEvent::CursorMoved { .. }
++        | WindowEvent::CursorLeft { .. }
++        | WindowEvent::Focused(false)
++        | WindowEvent::Occluded(true)
++        | WindowEvent::Touch(Touch {
++            phase: WinitTouchPhase::Started,
++            ..
++        })
++        | WindowEvent::ModifiersChanged(_) => Some(false),
++        _ => None,
++    }
++}
++
++pub(crate) fn push_direct_scroll(
++    events: &mut Vec<Event>,
++    phase: TouchPhase,
++    delta: Vec2,
++    source: MouseWheelSource,
++) {
++    let wheel = |phase, delta| Event::MouseWheel {
++        unit: MouseWheelUnit::Point,
++        delta,
++        phase,
++        source,
++        modifiers: Modifiers::NONE,
++    };
++
++    if phase == TouchPhase::Move || phase == TouchPhase::Start && delta != Vec2::ZERO {
++        // egui times out Unknown gestures. Refresh its phase without restarting sample tracking.
++        events.push(wheel(TouchPhase::Start, Vec2::ZERO));
++        events.push(wheel(TouchPhase::Move, delta));
++    } else {
++        events.push(wheel(phase, delta));
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use winit::{
++        dpi::PhysicalPosition,
++        event::{DeviceId, ElementState, MouseButton},
++    };
++
++    #[test]
++    fn a_flick_scales_and_coasts_but_an_unphased_wheel_is_unchanged() {
++        let mut scroll = WaylandScroll::default();
++        let delta = egui::vec2(0.0, -5.0);
++        assert_eq!(scroll.update(TouchPhase::Move, 0.0, delta), Some(delta));
++        assert!(scroll.update(TouchPhase::End, 0.01, Vec2::ZERO).is_some());
++
++        assert!(scroll.update(TouchPhase::Start, 0.10, delta).is_some());
++        assert!(scroll.update(TouchPhase::Move, 0.11, delta).is_some());
++        assert!(scroll.update(TouchPhase::End, 0.20, Vec2::ZERO).is_some());
++
++        let start = scroll.update(TouchPhase::Start, 0.30, delta).unwrap();
++        let moved = scroll.update(TouchPhase::Move, 0.31, delta).unwrap();
++        assert_eq!(start, delta * 4.0);
++        assert_eq!(moved, start);
++        assert!(scroll.update(TouchPhase::End, 0.32, Vec2::ZERO).is_none());
++        let style = KineticScrollStyle::default();
++        let first = scroll.step(0.33, style).unwrap().0;
++        let next = scroll.step(0.34, style).unwrap().0;
++        let mut release_speed = moved.y / 0.01;
++        assert!((first.y - style.coast_step(&mut release_speed, 0.01)).abs() < 0.001);
++        assert!(first.y < next.y && next.y < 0.0);
++        assert!(scroll.interrupt(false));
++        assert!(scroll.step(0.35, style).is_none());
++    }
++
++    #[test]
++    fn clicks_and_committed_text_stop_coasting_without_interrupting_a_finger_gesture() {
++        let preedit = WindowEvent::Ime(Ime::Preedit("a".to_owned(), None));
++        assert!(keep_gesture_on_interrupt(&preedit).is_none());
++        for event in [
++            WindowEvent::Ime(Ime::Commit("あ".to_owned())),
++            WindowEvent::MouseInput {
++                device_id: DeviceId::dummy(),
++                state: ElementState::Pressed,
++                button: MouseButton::Left,
++            },
++        ] {
++            let mut scroll = WaylandScroll::default();
++            let delta = egui::vec2(0.0, -5.0);
++            let keep_gesture = keep_gesture_on_interrupt(&event).unwrap();
++            let start = scroll.update(TouchPhase::Start, 0.0, delta);
++            assert!(!scroll.interrupt(keep_gesture));
++            assert_eq!(scroll.update(TouchPhase::Move, 0.01, delta), start);
++            assert!(scroll.update(TouchPhase::End, 0.02, Vec2::ZERO).is_none());
++            assert!(scroll.interrupt(keep_gesture));
++            assert!(scroll.step(0.03, KineticScrollStyle::default()).is_none());
++        }
++    }
++
++    #[test]
++    fn touchscreen_press_stops_an_active_coast() {
++        let mut scroll = WaylandScroll {
++            coast: Some((0.0, egui::vec2(0.0, -100.0))),
++            ..Default::default()
++        };
++        let event = WindowEvent::Touch(Touch {
++            device_id: DeviceId::dummy(),
++            phase: WinitTouchPhase::Started,
++            location: PhysicalPosition::new(0.0, 0.0),
++            force: None,
++            id: 0,
++        });
++        let keep_gesture = keep_gesture_on_interrupt(&event).unwrap();
++        assert!(scroll.interrupt(keep_gesture));
++        assert!(scroll.step(0.01, KineticScrollStyle::default()).is_none());
++    }
++
++    #[test]
++    fn final_coast_distance_is_delivered_before_end() {
++        let velocity = egui::vec2(0.0, -2_000.0);
++        let mut scroll = WaylandScroll {
++            coast: Some((0.0, velocity)),
++            ..Default::default()
++        };
++        let style = KineticScrollStyle {
++            decay_time: 0.001,
++            ..Default::default()
++        };
++        let remaining_distance = velocity * style.decay_time;
++        assert_eq!(
++            scroll.step(0.20, style),
++            Some((remaining_distance, TouchPhase::Move))
++        );
++        assert_eq!(
++            scroll.step(0.21, style),
++            Some((Vec2::ZERO, TouchPhase::End))
++        );
++        assert!(scroll.step(0.22, style).is_none());
++    }
++
++    #[test]
++    fn resumed_finger_scroll_and_momentum_are_direct_after_an_input_timeout() {
++        let ctx = egui::Context::default();
++        let delta = egui::vec2(0.0, -20.0);
++        for (time, phase, source, expected) in [
++            (
++                0.0,
++                TouchPhase::Start,
++                MouseWheelSource::Unknown,
++                Vec2::ZERO,
++            ),
++            (0.2, TouchPhase::Move, MouseWheelSource::Unknown, delta),
++            (0.4, TouchPhase::Move, MouseWheelSource::Momentum, delta),
++        ] {
++            let mut input = egui::RawInput {
++                time: Some(time),
++                ..Default::default()
++            };
++            push_direct_scroll(&mut input.events, phase, expected, source);
++            ctx.run_ui(input, |ui| {
++                assert_eq!(ui.input(|input| input.smooth_scroll_delta()), expected);
++            })
++            .drop_without_applying_deltas();
++        }
++    }
++
++    #[test]
++    fn faster_flicks_start_a_proportionally_faster_coast() {
++        let first_coast_delta = |movement| {
++            let mut scroll = WaylandScroll::default();
++            let delta = egui::vec2(0.0, movement);
++            assert!(scroll.update(TouchPhase::Start, 0.0, delta).is_some());
++            assert!(scroll.update(TouchPhase::Move, 0.01, delta).is_some());
++            assert!(scroll.update(TouchPhase::End, 0.02, Vec2::ZERO).is_none());
++            scroll
++                .step(0.03, KineticScrollStyle::default())
++                .unwrap()
++                .0
++                .y
++        };
++
++        assert!((first_coast_delta(-30.0) / first_coast_delta(-15.0) - 2.0).abs() < 0.001);
++    }
++}
+diff --git a/crates/egui/src/containers/scroll_physics.rs b/crates/egui/src/containers/scroll_physics.rs
+index 52254e7f..87a98c3b 100644
+--- a/crates/egui/src/containers/scroll_physics.rs
++++ b/crates/egui/src/containers/scroll_physics.rs
+@@ -123,9 +123,9 @@ impl AxisPhysics {
+     /// Returns `true` if we are still moving and need another frame.
+     pub fn step(&self, offset: &mut f32, vel: &mut f32, dt: f32, hold: bool) -> bool {
+         let KineticScrollStyle {
+-            decay_time,
+             stop_distance,
+             rubber_band,
++            ..
+         } = self.style;
+
+         let edge = self.clamp(*offset);
+@@ -151,22 +151,8 @@ impl AxisPhysics {
+                 true
+             }
+         } else {
+-            // Kinetic scrolling, modeled after `UIScrollView` on iOS/macOS:
+-            // the velocity decays exponentially, `v(t) = v₀ · exp(-t / decay_time)`,
+-            // so the total coast distance is `v₀ · decay_time`.
+-            let remaining_distance = vel.abs() * decay_time;
+-            if remaining_distance < stop_distance || !remaining_distance.is_finite() {
+-                *vel = 0.0;
+-                false
+-            } else {
+-                let new_vel = *vel * (-dt / decay_time).exp();
+-                // The exact integral of the velocity over this frame is
+-                // `decay_time * (old_vel - new_vel)`, which makes the
+-                // coast distance independent of frame rate.
+-                *offset += decay_time * (*vel - new_vel);
+-                *vel = new_vel;
+-                true
+-            }
++            *offset += self.style.coast_step(vel, dt);
++            *vel != 0.0
+         }
+     }
+
+diff --git a/crates/egui/src/style/scroll.rs b/crates/egui/src/style/scroll.rs
+index 993cb9fa..8f3be04c 100644
+--- a/crates/egui/src/style/scroll.rs
++++ b/crates/egui/src/style/scroll.rs
+@@ -405,6 +405,24 @@ impl Default for KineticScrollStyle {
+ }
+
+ impl KineticScrollStyle {
++    /// Advance free coasting by `dt` seconds, returning the distance moved in UI points.
++    /// `velocity` is in UI points per second and becomes zero when the coast is finished.
++    pub fn coast_step(&self, velocity: &mut f32, dt: f32) -> f32 {
++        let remaining_distance = velocity.abs() * self.decay_time;
++        if self.decay_time <= 0.0
++            || remaining_distance <= self.stop_distance
++            || !remaining_distance.is_finite()
++        {
++            *velocity = 0.0;
++            return 0.0;
++        }
++
++        let previous = *velocity;
++        *velocity *= (-dt / self.decay_time).exp();
++        // Integrate over the frame so the coast distance is independent of frame rate.
++        self.decay_time * (previous - *velocity)
++    }
++
+     /// Convert from a per-millisecond deceleration rate (as used by `UIScrollView.DecelerationRate`)
+     /// to a [`Self::decay_time`] in seconds.
+     ///

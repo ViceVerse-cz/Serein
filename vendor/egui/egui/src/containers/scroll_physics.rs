@@ -123,9 +123,9 @@ impl AxisPhysics {
     /// Returns `true` if we are still moving and need another frame.
     pub fn step(&self, offset: &mut f32, vel: &mut f32, dt: f32, hold: bool) -> bool {
         let KineticScrollStyle {
-            decay_time,
             stop_distance,
             rubber_band,
+            ..
         } = self.style;
 
         let edge = self.clamp(*offset);
@@ -151,22 +151,8 @@ impl AxisPhysics {
                 true
             }
         } else {
-            // Kinetic scrolling, modeled after `UIScrollView` on iOS/macOS:
-            // the velocity decays exponentially, `v(t) = v₀ · exp(-t / decay_time)`,
-            // so the total coast distance is `v₀ · decay_time`.
-            let remaining_distance = vel.abs() * decay_time;
-            if remaining_distance < stop_distance || !remaining_distance.is_finite() {
-                *vel = 0.0;
-                false
-            } else {
-                let new_vel = *vel * (-dt / decay_time).exp();
-                // The exact integral of the velocity over this frame is
-                // `decay_time * (old_vel - new_vel)`, which makes the
-                // coast distance independent of frame rate.
-                *offset += decay_time * (*vel - new_vel);
-                *vel = new_vel;
-                true
-            }
+            *offset += self.style.coast_step(vel, dt);
+            *vel != 0.0
         }
     }
 
