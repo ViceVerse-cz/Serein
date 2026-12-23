@@ -275,11 +275,11 @@ pub fn show(
 		if can_add && enabled && !writing && !refreshing {
 			let label = crate::i18n::translate("reactions-add-button-add-reaction");
 			let response = ui.add(inline_add_button(add_visible));
-			if add_visible {
-				response.widget_info(|| {
-					egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
-				});
-			}
+			// The pill stays interactive while its glyph is hidden, so it keeps its
+			// accessible name; the glyph appears on keyboard focus (see the button).
+			response.widget_info(|| {
+				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
+			});
 			let response = crate::icons::immediate_tooltip(response, &label);
 			if response.clicked() {
 				action = Some(Action::Add(response.rect, response.id));
@@ -290,15 +290,17 @@ pub fn show(
 }
 
 /// The inline add-reaction pill button (icon only; its label is the accessible name). Painted
-/// only while `visible`; the reserved space stays either way (see [`ADD_WIDTH`]), so the row
-/// does not jump when the pill appears on hover.
+/// only while its row is hovered, its picker is open, or it holds keyboard focus; the reserved
+/// space stays either way (see [`ADD_WIDTH`]), so the row does not jump when it appears.
 fn inline_add_button(visible: bool) -> egui::Button<'static> {
 	// 18px matches the emoji images in the neighbouring pills; the colour follows
 	// the button's state (fallback_text_color) instead of a baked-in ink.
 	egui::Button::new(egui::Atom::paint(
 		egui::Vec2::splat(18.0),
 		move |ui, args| {
-			if visible {
+			// Keyboard focus shows the glyph even off-hover: the pill stays interactive
+			// while hidden, so a focused-but-invisible button would have no visible target.
+			if visible || ui.ctx().memory(|memory| memory.focused()) == Some(args.id) {
 				crate::icons::paint(
 					ui.painter(),
 					crate::icons::Icon::Smile,
@@ -310,9 +312,10 @@ fn inline_add_button(visible: bool) -> egui::Button<'static> {
 	))
 	.min_size(egui::vec2(ADD_WIDTH, 26.0))
 	.corner_radius(6)
-	// The frame is painted even while the glyph is hidden; hiding it keeps the pill's
-	// size (the margin stays) without letting an empty box show through.
-	.frame_when_inactive(false)
+	// While hidden, drop the frame's fill and stroke (the margin stays, so the pill's
+	// size does not change) instead of leaving an empty box visible; when shown, the
+	// pill keeps its usual framed look.
+	.frame_when_inactive(visible)
 }
 
 pub fn show_frozen(
