@@ -783,8 +783,23 @@ async fn serve<C: Channel, A: Applications>(
 		match rpc::decode_request(&bytes) {
 			Ok(Request::SetActivity(command)) => {
 				let ack = rpc::acknowledge(&command);
+				let nonce = command.nonce;
 				let value = match command.activity {
-					Some(fields) => Some(session.activity(fields).await?),
+					Some(fields) => match session.activity(fields).await {
+						Ok(value) => Some(value),
+						// An update that cannot be used (too large once its artwork is resolved, or an
+						// application lookup that failed) is answered with an error, as Discord's own
+						// client does. The connection and the card it already published stay, so the
+						// next song is still shown.
+						Err(_) => {
+							channel
+								.reply(&rpc::error(Some(&nonce)))
+								.await
+								.map_err(|_| INVALID)?;
+							tokio::time::sleep(Duration::from_millis(100)).await;
+							continue;
+						}
+					},
 					None => None,
 				};
 				// A client that disconnected during a lookup must not publish stale activity.
@@ -1163,6 +1178,45 @@ mod tests {
 			read_frame(&mut game).await.unwrap();
 			assert_eq!(receive.recv().await.unwrap(), (0, None));
 		}
+		drop(game);
+		timeout(Duration::from_secs(2), worker)
+			.await
+			.unwrap()
+			.unwrap()
+			.unwrap();
+	}
+
+	#[tokio::test]
+	async fn an_unusable_update_is_answered_with_an_error_and_the_connection_survives() {
+		let (mut game, server) = tokio::io::duplex(64 * 1024);
+		let (send, mut receive) = mpsc::channel(16);
+		let (invites, _held) = mpsc::channel(4);
+		let service = Offline::default();
+		let worker =
+			tokio::spawn(
+				async move { serve_ipc(server, &user(), send, 0, invites, &service).await },
+			);
+		handshake(&mut game).await;
+		// Well formed, but two 1500-character links push the activity past its size bound.
+		let link = format!("https://example.com/{}", "a".repeat(1500));
+		let oversized = serde_json::json!({"cmd":"SET_ACTIVITY","nonce":"too-big","args":{"pid":123,
+			"activity":{"details":"Song","assets":{"large_image":"map","large_url":link,"small_url":link}}}});
+		write_frame(&mut game, 1, oversized.to_string().as_bytes())
+			.await
+			.unwrap();
+		let reply = String::from_utf8(read_frame(&mut game).await.unwrap().1).unwrap();
+		assert!(
+			reply.contains("ERROR") && reply.contains("too-big"),
+			"{reply}"
+		);
+		// The next song on the same connection still reaches the card.
+		write_frame(&mut game, 1, br#"{"cmd":"SET_ACTIVITY","nonce":"next","args":{"pid":123,"activity":{"details":"Next song"}}}"#)
+			.await
+			.unwrap();
+		let ack = String::from_utf8(read_frame(&mut game).await.unwrap().1).unwrap();
+		assert!(ack.contains("next") && !ack.contains("ERROR"), "{ack}");
+		let (_, value) = receive.recv().await.unwrap();
+		assert_eq!(value.unwrap().details.as_deref(), Some("Next song"));
 		drop(game);
 		timeout(Duration::from_secs(2), worker)
 			.await
