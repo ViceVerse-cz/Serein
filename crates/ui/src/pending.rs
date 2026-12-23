@@ -27,6 +27,7 @@ impl Upload {
 /// Attachment tile width and overall card width follow the confirmed-message layout.
 const MAX_WIDTH: f32 = 432.0;
 
+#[allow(clippy::too_many_arguments)] // Row layout, media handles and action outputs of one pending row.
 pub fn show(
 	ui: &mut egui::Ui,
 	pending: &Pending,
