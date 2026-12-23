@@ -391,7 +391,7 @@ fn placeholder_messages(
 				let factor = width_factor(index);
 				if compact {
 					let origin = rect.min + vec2(16.0, 9.0 + index as f32 * pitch);
-					let body_left = 16.0 + 44.0 + compact_author_width(width) + 8.0;
+					let body_left = 16.0 + 44.0 + compact_author_width(width, 8.0, false) + 8.0;
 					bar(painter, fill, origin, vec2(36.0, 10.0));
 					bar(
 						painter,
@@ -506,9 +506,18 @@ fn layout_key(message: &Message) -> u64 {
 }
 pub(crate) const MESSAGE_LINE: f32 = 22.0;
 
-/// Widest author name in a compact row; the body takes the rest beside it.
-pub(crate) fn compact_author_width(available: f32) -> f32 {
-	(available * 0.35).clamp(72.0, 150.0)
+/// The small author avatar shown in compact rows when the reader opted in.
+pub(crate) const COMPACT_AVATAR_SIZE: f32 = 16.0;
+
+/// Width reserved for the compact author column. With compact avatars on, the avatar and its
+/// gap come out of this width, so the body column starts at the same x either way.
+pub(crate) fn compact_author_width(available: f32, spacing: f32, avatars: bool) -> f32 {
+	let width: f32 = (available * 0.35).clamp(72.0, 150.0);
+	if avatars {
+		width - COMPACT_AVATAR_SIZE - spacing
+	} else {
+		width
+	}
 }
 
 /// Width of the compact time column: the widest clock in the active format, rounded up so
@@ -4438,7 +4447,11 @@ impl TimelineView {
 										},
 									);
 									let media_left = ui.next_widget_position().x;
-									let width = compact_author_width(ui.available_width());
+									let width = compact_author_width(
+										ui.available_width(),
+										ui.spacing().item_spacing.x,
+										self.show_avatars_in_compact,
+									);
 									compact_header(
 										ui,
 										width,
@@ -4452,7 +4465,7 @@ impl TimelineView {
 												let avatar = avatars.show(
 													ui,
 													&message.author,
-													16.0,
+													COMPACT_AVATAR_SIZE,
 													state.demo,
 												);
 												let avatar = avatar.on_hover_cursor(
@@ -4480,14 +4493,8 @@ impl TimelineView {
 												crate::profiles::server_tag_width(ui, Some(tag))
 													+ ui.spacing().item_spacing.x
 											};
-											let avatar_width = if self.show_avatars_in_compact {
-												16.0 + ui.spacing().item_spacing.x
-											} else {
-												0.0
-											};
-											let server_tag = server_tag.filter(|tag| {
-												width - avatar_width - tag_width(tag) >= 48.0
-											});
+											let server_tag = server_tag
+												.filter(|tag| width - tag_width(tag) >= 48.0);
 											let trailing = server_tag.map_or(0.0, tag_width);
 											let author = crate::name_styles::in_row(
 												name_hover == Some(message.id),
@@ -6348,6 +6355,7 @@ impl TimelineView {
 							group_gap(self.compact_messages),
 							self.compact_messages,
 							pending_order(&pending.nonce),
+							self.show_avatars_in_compact,
 						),
 						state,
 						(
@@ -7996,6 +8004,129 @@ mod tests {
 		assert!(
 			two_line_height - single_height > line_height * 0.5,
 			"a text-only row must keep one-line height: single {single_height}, two lines {two_line_height}, line {line_height}"
+		);
+	}
+
+	/// Toggling compact avatars must not move the body column: a short author with a
+	/// wrapped body keeps the same first-line left edge and row height either way.
+	#[test]
+	fn compact_avatar_toggle_keeps_body_column_and_height() {
+		fn run(avatars: bool) -> (f32, Vec<egui::Rect>, f32) {
+			let mut state = loading_unread_channel(false);
+			state.freshness = model::Freshness::Fresh;
+			state.history_pending = false;
+			let content = "This synthetic compact message body is long enough to wrap onto a second line so the second line can be checked below the username and above media.";
+			let at = 1_788_998_580_000u64;
+			let id = ((at - 1_420_070_400_000) << 22) | 1;
+			let mut message = text_message(id);
+			message.author.id = Id(2);
+			message.author.name = "Al".into();
+			message.content = content.into();
+			state.channels[0].last_message = Some(Id(id));
+			state.timeline.insert(message, false, false).unwrap();
+			let ctx = egui::Context::default();
+			let mut view = TimelineView {
+				compact_messages: true,
+				show_avatars_in_compact: avatars,
+				..Default::default()
+			};
+			let mut render = || {
+				let mut shapes = vec![];
+				let output = ctx.run_ui(
+					egui::RawInput {
+						focused: true,
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(600.0, 600.0),
+						)),
+						..Default::default()
+					},
+					|ui| {
+						view.show(
+							ui,
+							&mut state,
+							&mut None,
+							&mut None,
+							(
+								&mut crate::avatars::Avatars::default(),
+								&mut crate::profiles::ProfileSession::default(),
+							),
+							None,
+						);
+					},
+				);
+				fn collect(
+					shape: &egui::Shape,
+					shapes: &mut Vec<(String, egui::Rect, Vec<egui::Rect>)>,
+				) {
+					match shape {
+						egui::Shape::Text(text) => {
+							let rect = text.galley.rect.translate(text.pos.to_vec2());
+							let rows = text
+								.galley
+								.rows
+								.iter()
+								.map(|row| {
+									let left = text.pos.x
+										+ row.pos.x
+										+ row.glyphs.first().map_or(0.0, |glyph| glyph.pos.x);
+									let top = text.pos.y + row.pos.y;
+									egui::Rect::from_min_max(
+										egui::pos2(left, top),
+										egui::pos2(left + row.size.x, top + row.size.y),
+									)
+								})
+								.collect();
+							shapes.push((text.galley.job.text.clone(), rect, rows));
+						}
+						egui::Shape::Vec(inner) => {
+							for shape in inner {
+								collect(shape, shapes);
+							}
+						}
+						_ => {}
+					}
+				}
+				for shape in &output.shapes {
+					collect(&shape.shape, &mut shapes);
+				}
+				output.drop_without_applying_deltas();
+				shapes
+			};
+			// The first frame applies the compact layout; the next settles measured row heights.
+			render();
+			let shapes = render();
+			let body = shapes
+				.iter()
+				.find(|(text, ..)| text.contains(content))
+				.unwrap_or_else(|| panic!("body rendered"));
+			assert!(
+				body.2.len() >= 2,
+				"body must wrap to at least two lines: {:?}",
+				body.1
+			);
+			let height = view
+				.rows
+				.iter()
+				.find(|(row_id, _)| *row_id == id)
+				.unwrap_or_else(|| panic!("row measured"))
+				.1;
+			(body.2[0].left(), body.2.clone(), height)
+		}
+		let (off_left, off_rows, off_height) = run(false);
+		let (on_left, on_rows, on_height) = run(true);
+		assert!(
+			(on_left - off_left).abs() < 0.5,
+			"body first line must start at the same x with avatars on ({on_left}) as off ({off_left})"
+		);
+		assert_eq!(
+			off_rows.len(),
+			on_rows.len(),
+			"wrapped body must keep the same line count with avatars on: {off_rows:?} vs {on_rows:?}"
+		);
+		assert!(
+			(on_height - off_height).abs() < 0.5,
+			"row height must not change with avatars on ({on_height}) as off ({off_height})"
 		);
 	}
 

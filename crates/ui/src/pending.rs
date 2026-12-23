@@ -32,7 +32,7 @@ pub fn show(
 	pending: &Pending,
 	// Whether the row continues a group, the gap above a new group, and its selection order
 	// after every sent message.
-	(compact, gap, irc, item): (bool, i8, bool, u64),
+	(compact, gap, irc, item, show_avatars_in_compact): (bool, i8, bool, u64),
 	state: &State,
 	media: (
 		&mut crate::avatars::Avatars,
@@ -103,13 +103,25 @@ pub fn show(
 					let column = crate::timeline::compact_time_column(ui, colors.muted);
 					ui.allocate_exact_size(egui::vec2(column, line), egui::Sense::hover());
 					let media_left = ui.next_widget_position().x;
-					let width = crate::timeline::compact_author_width(ui.available_width());
+					let width = crate::timeline::compact_author_width(
+						ui.available_width(),
+						ui.spacing().item_spacing.x,
+						show_avatars_in_compact,
+					);
 					crate::timeline::compact_header(
 						ui,
 						width,
 						egui::FontId::new(15.5, design::medium_family(ui.ctx())),
 						|ui| {
 							ui.set_max_width(width);
+							if show_avatars_in_compact && let Some(user) = &state.user {
+								avatars.show(
+									ui,
+									user,
+									crate::timeline::COMPACT_AVATAR_SIZE,
+									state.demo,
+								);
+							}
 							ui.add(
 								egui::Label::new(
 									design::medium(
