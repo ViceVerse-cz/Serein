@@ -1213,7 +1213,7 @@ struct Desktop {
 	reading: reading_settings::ReadingSettings,
 	app_settings: app_settings::Settings,
 	font_picker: Option<std::sync::mpsc::Receiver<font_import::Selected>>,
-	/// Whether the applied custom font is its light face, and the load that swaps it.
+	/// Whether the applied custom font's light face was requested, and its pending load.
 	font_light: bool,
 	font_light_load: Option<std::sync::mpsc::Receiver<font_import::Selected>>,
 	font_families: Option<std::sync::mpsc::Receiver<Vec<String>>>,
@@ -3447,9 +3447,17 @@ impl Desktop {
 			};
 		}
 	}
-	/// Swaps the custom font's face when the `light_text` tweak changes. The saved font stays the
-	/// regular face, and a family that cannot be loaded keeps the face it shows.
+	/// Loads the custom font's light face once each time the `light_text` tweak turns on. The saved
+	/// font stays the regular face, and a family that cannot be loaded keeps the face it shows.
 	fn sync_light_font(&mut self, ctx: &egui::Context) {
+		if !self
+			.messaging
+			.interface_tweak_on(::extensions::InterfaceTweak::LightText)
+		{
+			self.font_light = false;
+			self.font_light_load = None;
+			return;
+		}
 		if let Some(load) = &self.font_light_load {
 			match load.try_recv() {
 				Ok(result) => {
@@ -3457,21 +3465,18 @@ impl Desktop {
 					if let Ok(Some(font)) = result
 						&& self.messaging.custom_font.name.as_ref() == Some(&font.name)
 					{
-						ui::fonts::apply_custom(ctx, Some(&font));
+						ui::fonts::apply_light_face(ctx, &font);
 					}
 				}
 				Err(std::sync::mpsc::TryRecvError::Empty) => return,
 				Err(std::sync::mpsc::TryRecvError::Disconnected) => self.font_light_load = None,
 			}
 		}
-		let light = self
-			.messaging
-			.interface_tweak_on(::extensions::InterfaceTweak::LightText);
-		if self.font_light != light
+		if !self.font_light
 			&& let Some(name) = self.messaging.custom_font.name.clone()
 		{
-			self.font_light = light;
-			self.font_light_load = Some(font_import::load(&self.runtime, ctx, name, light));
+			self.font_light = true;
+			self.font_light_load = Some(font_import::load(&self.runtime, ctx, name, true));
 		}
 	}
 	fn sync_fonts(&mut self, ctx: &egui::Context) {

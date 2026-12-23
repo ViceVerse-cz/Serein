@@ -92,7 +92,7 @@ fn localized_description(entry: &ExtensionEntry) -> String {
 		) => "extensions-ui-description-thinner-dark-text",
 		(
 			"light-text",
-			"Draws regular text at a lighter font weight (300 instead of 400), in light and dark mode.",
+			"Draws regular text with a lighter face of the font when it has one, in light and dark mode.",
 		) => "extensions-ui-description-light-text",
 		(
 			"message-delete-protector",

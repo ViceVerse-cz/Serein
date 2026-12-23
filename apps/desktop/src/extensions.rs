@@ -165,7 +165,7 @@ pub(crate) fn starters() -> Result<Vec<Starter>, String> {
 		#[cfg(any(test, feature = "demo"))]
 		(
 			include_bytes!("../../../extensions/plugins/packages/light-text.serein-extension"),
-			"Draws regular text at a lighter font weight (300 instead of 400), in light and dark mode.",
+			"Draws regular text with a lighter face of the font when it has one, in light and dark mode.",
 		),
 		#[cfg(any(test, feature = "demo"))]
 		(

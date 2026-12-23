@@ -437,11 +437,37 @@ fn set_light(ctx: &Context, light: bool) {
 		"Inter".into(),
 		latin(if light { INTER_LIGHT } else { INTER }).into(),
 	);
-	if let Some(data) = definitions.font_data.get_mut(CUSTOM[0]) {
+	// The medium entry always holds the chosen font's own bytes, so it restores the regular face
+	// after [`apply_light_face`] even when the family is no longer installed.
+	if let Some(font) = definitions.font_data.get(CUSTOM[1]) {
+		let mut data = font.as_ref().clone();
 		let weight = if light { 300.0 } else { 400.0 };
-		Arc::make_mut(data).tweak.coords =
-			egui::epaint::text::VariationCoords::new([(b"wght", weight)]);
+		data.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", weight)]);
+		definitions.font_data.insert(CUSTOM[0].into(), data.into());
 	}
+	ctx.set_fonts(published(&shared));
+	ctx.request_repaint();
+}
+
+/// Draws only regular text with `font`, the light face of the applied custom font's family, for
+/// a caller that saw the `light_text` tweak on.
+/// Turning the tweak off or applying another custom font drops it.
+pub fn apply_light_face(ctx: &Context, font: &CustomFont) {
+	// The load may finish before the first frame that follows the tweak.
+	set_light(ctx, true);
+	let shared =
+		ctx.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)));
+	let Some(shared) = shared else { return };
+	let mut shared = shared.lock().expect("font definitions");
+	if !shared.definitions.font_data.contains_key(CUSTOM[0]) {
+		return;
+	}
+	let mut data = font.data.clone();
+	data.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", 300.0)]);
+	shared
+		.definitions
+		.font_data
+		.insert(CUSTOM[0].into(), data.into());
 	ctx.set_fonts(published(&shared));
 	ctx.request_repaint();
 }
@@ -1588,6 +1614,25 @@ mod tests {
 		assert_eq!(state(&ctx), (false, weight(400.0)));
 		set_light(&ctx, true);
 		assert_eq!(state(&ctx), (true, weight(300.0)));
+		// A static family's light face replaces regular text only, and only while the tweak is on.
+		let light_faces = |ctx: &Context| {
+			let shared = ctx
+				.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)))
+				.unwrap();
+			let shared = shared.lock().unwrap();
+			CUSTOM.map(|name| shared.definitions.font_data[name].bytes() == INTER_LIGHT)
+		};
+		let light_face = CustomFont {
+			name: "Custom".into(),
+			data: FontData::from_static(INTER_LIGHT),
+		};
+		apply_light_face(&ctx, &light_face);
+		assert_eq!(light_faces(&ctx), [true, false, false]);
+		set_light(&ctx, false);
+		assert_eq!(light_faces(&ctx), [false; 3]);
+		apply_light_face(&ctx, &light_face);
+		assert_eq!(state(&ctx), (true, weight(300.0)));
+		assert_eq!(light_faces(&ctx), [true, false, false]);
 	}
 
 	#[test]
