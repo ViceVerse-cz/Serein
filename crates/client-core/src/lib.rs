@@ -853,6 +853,7 @@ pub struct NavigationIndex {
 	channel_stamp: std::cell::Cell<Option<(usize, usize)>>,
 	guilds: std::cell::RefCell<BTreeMap<Id, usize>>,
 	guild_stamp: std::cell::Cell<Option<(usize, usize)>>,
+	direct_recipients: std::cell::RefCell<presence::DirectRecipients>,
 }
 
 /// The largest file Discord accepts in a channel, and what sets it.
@@ -1348,6 +1349,7 @@ impl State {
 		self.navigation_index.channel_stamp.set(None);
 		self.navigation_index.guild_stamp.set(None);
 		self.navigation_index.guilds.borrow_mut().clear();
+		self.navigation_index.direct_recipients.take();
 		self.navigation_index.bytes.set(None);
 	}
 

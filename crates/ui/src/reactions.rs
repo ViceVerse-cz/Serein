@@ -566,7 +566,7 @@ mod tests {
 		}];
 		for (enabled, toggle) in [(true, true), (false, true), (true, false), (false, false)] {
 			let ctx = egui::Context::default();
-			crate::emoji::install(&ctx).unwrap();
+			crate::emoji::install(&ctx);
 			let mut action = None;
 			for key in [None, Some(egui::Key::Tab), Some(egui::Key::Enter)] {
 				let input = egui::RawInput {

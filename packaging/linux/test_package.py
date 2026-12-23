@@ -49,6 +49,7 @@ class NativePackageTest(unittest.TestCase):
                     artifact, = staged.glob("*.pkg.tar.*")
                     metadata = packaging.output("bsdtar", "-xOf", str(artifact), ".PKGINFO")
                     self.assertIn("depend = gst-plugins-good", metadata.splitlines())
+                    self.assertIn("depend = webkitgtk-6.0", metadata.splitlines())
                     # /bin/true links libc; the builder's installed glibc version is not an ABI floor.
                     self.assertIn("depend = glibc", metadata.splitlines())
                     self.assertNotIn("depend = glibc>=", metadata)
@@ -59,7 +60,9 @@ class NativePackageTest(unittest.TestCase):
                     artifact, = staged.glob("*.rpm")
                     distro = packaging.platform.freedesktop_os_release()["ID"]
                     plugin = "gstreamer1-plugins-good" if distro == "fedora" else "gstreamer-plugins-good"
-                    self.assertIn(plugin, packaging.output("rpm", "-qp", "--requires", str(artifact)).splitlines())
+                    requires = packaging.output("rpm", "-qp", "--requires", str(artifact)).splitlines()
+                    self.assertIn(plugin, requires)
+                    self.assertIn("libwebkitgtk-6.0.so.4()(64bit)", requires)
                 if ARTIFACTS and FORMAT != "dir":
                     ARTIFACTS.mkdir(parents=True, exist_ok=True)
                     for artifact in staged.glob("*.rpm" if FORMAT == "rpm" else "*.pkg.tar.*"):
@@ -80,8 +83,9 @@ class NativePackageTest(unittest.TestCase):
             packaging.package(staged, "0.1.0-test")
             artifact = next(staged.glob("serein_*.deb"))
             self.assertEqual(packaging.output("dpkg-deb", "--field", str(artifact), "Package"), "serein")
-            self.assertIn("gstreamer1.0-plugins-good", packaging.output(
-                "dpkg-deb", "--field", str(artifact), "Depends").split(", "))
+            depends = packaging.output("dpkg-deb", "--field", str(artifact), "Depends").split(", ")
+            self.assertIn("gstreamer1.0-plugins-good", depends)
+            self.assertIn("libwebkitgtk-6.0-4", depends)
             listing = packaging.output("dpkg-deb", "--contents", str(artifact))
             for excluded in ["debug.log", "stale.log", "stale.deb", "previous.deb", "stale-nested.log"]:
                 self.assertNotIn(excluded, listing)

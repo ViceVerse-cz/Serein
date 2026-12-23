@@ -555,6 +555,47 @@ impl Painter {
 
     /// Creates a surface for `window` and adds it as the surface of `viewport_id`.
     ///
+    /// If the first one fails, it starts over with [`crate::WgpuSetupCreateNew::fallback`].
+    async fn add_window_surface(
+        &mut self,
+        viewport_id: ViewportId,
+        window: &winit::window::Window,
+        create_normal_surface: impl Fn(
+            &wgpu::Instance,
+        ) -> Result<wgpu::Surface<'static>, crate::WgpuError>,
+    ) -> Result<(), crate::WgpuError> {
+        loop {
+            let result = self
+                .try_add_window_surface(viewport_id, window, &create_normal_surface)
+                .await;
+            let Err(err) = result else {
+                return Ok(());
+            };
+            // Later surfaces must work with the adapter the first one picked.
+            if self.render_state.is_some() || !self.use_fallback_setup().await {
+                return Err(err);
+            }
+            log::info!("Trying the fallback wgpu setup: {err}");
+        }
+    }
+
+    /// Replaces the setup and its instance with the fallback, if there is one.
+    async fn use_fallback_setup(&mut self) -> bool {
+        let crate::WgpuSetup::CreateNew(current) = &self.config.wgpu_setup else {
+            return false;
+        };
+        let Some(fallback) = &current.fallback else {
+            return false;
+        };
+        let mut next = fallback();
+        if next.display_handle.is_none() {
+            next.display_handle.clone_from(&current.display_handle);
+        }
+        self.config.wgpu_setup = next.into();
+        self.instance = self.config.wgpu_setup.new_instance().await;
+        true
+    }
+
     /// It presents above the child windows if the config asks for it. If no adapter can render
     /// to that surface, it uses `create_normal_surface` instead.
     // `TopmostVisual` is uninhabited without the Windows feature, so its `Some` arm is unreachable.
@@ -562,11 +603,11 @@ impl Painter {
         not(all(target_os = "windows", feature = "windows-present-above-child-windows")),
         allow(unreachable_code)
     )]
-    async fn add_window_surface(
+    async fn try_add_window_surface(
         &mut self,
         viewport_id: ViewportId,
         window: &winit::window::Window,
-        create_normal_surface: impl FnOnce(
+        create_normal_surface: impl Fn(
             &wgpu::Instance,
         ) -> Result<wgpu::Surface<'static>, crate::WgpuError>,
     ) -> Result<(), crate::WgpuError> {

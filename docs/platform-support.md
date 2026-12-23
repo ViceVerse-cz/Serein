@@ -56,7 +56,18 @@ Windows defaults to DirectX 12 to avoid reported startup access violations in In
 Vulkan driver (`igvk64.dll`). The existing `WGPU_BACKEND` environment override remains
 available (for example, `dx12` or `vulkan`). Affected users confirmed that forcing
 DX12 launches successfully; the new default still needs native Windows validation.
-macOS and Linux retain their existing backend defaults.
+macOS retains its existing backend default.
+
+Linux tries one graphics API alone first: Vulkan, or the API chosen in settings. The drivers of the
+others are loaded only when that one offers no real GPU that can present, or when the computer has
+several GPUs and the best one found is not of the preferred kind, because a card with only an
+OpenGL driver could then rank higher. Serein then starts over with every backend and the usual
+ranking. `WGPU_BACKEND` skips the first attempt. Before Vulkan starts, glibc builds also tell its
+loader (1.3.234 or newer, `VK_LOADER_DRIVERS_DISABLE`) to skip Mesa drivers for GPUs the kernel
+does not list under `/sys/class/drm`, and the software rasterizer when there is a GPU. An unknown
+or virtual GPU, or any driver variable that is already set, turns that off, and drivers that are
+not Mesa's are never skipped. The variable is removed once a device exists or the second attempt
+starts, so programs opened from Serein do not inherit it. Checked on Asahi (Honeykrisp) only.
 
 General → Graphics now offers a **Graphics API** picker alongside the GPU preference.
 It lists Automatic and the APIs compiled for the current platform (Vulkan, DirectX 12,
@@ -156,7 +167,7 @@ the initial fast local pass.
 
 Windows/Linux local staging artifacts remain unsigned. These are not certified installers. Use `ditto -c -k --keepParent dist/Serein.app dist/Serein-macos.zip` on macOS; normal archive tools may package Windows staging output. Do not modify bundle resources after sealing; rerun packaging when source documentation changes. Linux additionally supports `--format rpm`, `--format arch` and `--format dir`; release jobs target Ubuntu 26.04 (x86_64 and ARM64), Fedora 44/45, openSUSE Tumbleweed and Arch independently. Fedora 45 replaced 43 in a local fast pass: its build and runtime dependencies resolve in a `fedora:45` container, but its package build and installation remain unverified until Linux CI and desktop validation. [Flatpak](../packaging/flatpak/README.md) builds offline against GNOME SDK 51 with the pinned Rust compiler and locked vendored sources. Its sandbox currently excludes direct V4L2 camera access, and host game IPC needs the documented socket link; desktop login/keyring/audio still need Linux runtime validation. [Signed repository preparation](../packaging/repositories/README.md) supports apt, dnf/zypper and pacman, but requires configured signing credentials and an HTTPS host; preparing artifacts does not publish repositories. Windows installer/signing and release reproducibility remain open work.
 
-The webview lives only during login: WKWebView on macOS, WebView2 on Windows, GTK/WebKitGTK on Linux. Linux uses a separate GTK authentication window and pumps it only while login is active. Voice is built in. Audio devices open only for explicit playback, device testing, or a call reaching required encrypted readiness. Popup-dependent authentication and third-party embedded challenges may not work; do not claim all Discord login methods without live tests.
+The webview lives only during login: WKWebView on macOS, WebView2 on Windows, GTK/WebKitGTK on Linux. Linux uses a separate GTK authentication window and pumps it only while login is active; on x86-64 and ARM64 it maps GTK and WebKitGTK when the first login or verification window opens and keeps them until exit. A missing WebKitGTK then fails that window with a message instead of preventing Serein from starting. Voice is built in. Audio devices open only for explicit playback, device testing, or a call reaching required encrypted readiness. Popup-dependent authentication and third-party embedded challenges may not work; do not claim all Discord login methods without live tests.
 
 ## Linux notifications
 

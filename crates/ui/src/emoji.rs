@@ -1,9 +1,23 @@
-//! Bundled Twemoji: an inline atlas and bounded scalable artwork decoded by the media worker.
+//! Bundled Twemoji: inline art in rows of 64 emoji, uploaded as they are drawn, and bounded
+//! scalable artwork decoded by the media worker.
 use egui::{Context, Image, TextureHandle};
 use image::ImageDecoder;
-use std::sync::OnceLock;
+use std::{
+	sync::{Arc, Mutex, OnceLock},
+	time::{Duration, Instant},
+};
 
-const ATLAS: &[u8] = include_bytes!("../../../assets/twemoji/atlas.png");
+/// Little-endian u32 offsets, then one lossless WebP per row of cells.
+const ROWS: &[u8] = include_bytes!("../../../assets/twemoji/rows.bin");
+const ROW_COUNT: usize = 63;
+const ROW_HEADER: usize = (ROW_COUNT + 1) * 4;
+const COLUMNS: usize = 64;
+const CELL: usize = 32;
+/// Decoding a row takes about 2 ms, so a pass that needs many, such as the first one of the emoji
+/// picker, leaves the rest blank for the passes right after it.
+const ROWS_PER_PASS: usize = 2;
+/// A row not drawn for this long gives its 256 KiB texture back.
+const IDLE_ROW: Duration = Duration::from_secs(60);
 const INDEX: &str = include_str!("../../../assets/twemoji/index.tsv");
 const VECTORS: &[u8] = include_bytes!("../../../assets/twemoji/vectors.bin");
 const VECTOR_COUNT: usize = 4009;
@@ -61,46 +75,109 @@ fn entries() -> &'static [(&'static str, usize)] {
 	})
 }
 
-// The bundled RGBA8 PNG decodes directly into its final pixel allocation. Color32's
+// The bundled RGBA8 row decodes directly into its final pixel allocation. Color32's
 // safe byte view is converted from straight alpha before the image reaches egui.
-fn decode_atlas() -> Result<egui::ColorImage, image::ImageError> {
-	let decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(ATLAS))?;
-	assert_eq!(
-		decoder.color_type(),
-		image::ColorType::Rgba8,
-		"bundled atlas format"
-	);
-	let (width, height) = decoder.dimensions();
-	assert!(u64::from(width) * u64::from(height) * 4 <= 16 * 1024 * 1024);
-	let mut image = egui::ColorImage::filled(
-		[width as usize, height as usize],
-		egui::Color32::TRANSPARENT,
-	);
-	decoder.read_image(image.as_raw_mut())?;
+fn decode_row(row: usize) -> Option<egui::ColorImage> {
+	let offset = |index: usize| {
+		let bytes = ROWS.get(index * 4..index * 4 + 4)?.try_into().ok()?;
+		Some(ROW_HEADER + u32::from_le_bytes(bytes) as usize)
+	};
+	if row >= ROW_COUNT {
+		return None;
+	}
+	let source = ROWS.get(offset(row)?..offset(row + 1)?)?;
+	let decoder = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(source)).ok()?;
+	let size = [COLUMNS * CELL, CELL];
+	if decoder.color_type() != image::ColorType::Rgba8
+		|| decoder.dimensions() != (size[0] as u32, size[1] as u32)
+	{
+		return None;
+	}
+	let mut image = egui::ColorImage::filled(size, egui::Color32::TRANSPARENT);
+	decoder.read_image(image.as_raw_mut()).ok()?;
 	for pixel in image.pixels_mut() {
 		let [r, g, b, a] = pixel.to_array();
 		*pixel = egui::Color32::from_rgba_unmultiplied(r, g, b, a);
 	}
-	Ok(image)
+	Some(image)
 }
 
-/// Decode once during application creation, outside the render callback.
-pub fn install(ctx: &Context) -> Result<(), image::ImageError> {
-	let texture = ctx.load_texture(
-		"Twemoji 17.0.3",
-		decode_atlas()?,
-		egui::TextureOptions::LINEAR,
-	);
-	ctx.data_mut(|data| data.insert_temp(egui::Id::unique("twemoji"), texture));
+/// Textures of the rows drawn lately, with when each was last drawn. A chat uses a handful of
+/// the 63 rows, so drawing them on demand keeps most of 16 MiB off the GPU.
+struct Rows {
+	textures: [Option<(TextureHandle, Instant)>; ROW_COUNT],
+	/// Rows this pass still may decode, and whether it wanted more.
+	budget: usize,
+	short: bool,
+}
+
+impl Rows {
+	/// `None` when the row does not exist, or has to wait for the next pass.
+	fn texture(&mut self, ctx: &Context, row: usize, now: Instant) -> Option<egui::TextureId> {
+		let slot = self.textures.get_mut(row)?;
+		if slot.is_none() {
+			if self.budget == 0 {
+				self.short = true;
+				return None;
+			}
+			self.budget -= 1;
+			let texture = ctx.load_texture(
+				"Twemoji 17.0.3",
+				decode_row(row)?,
+				egui::TextureOptions::LINEAR,
+			);
+			*slot = Some((texture, now));
+		}
+		let (texture, used) = slot.as_mut()?;
+		*used = now;
+		Some(texture.id())
+	}
+	/// Whether the pass left emoji blank, so another one must follow.
+	fn end_pass(&mut self, now: Instant) -> bool {
+		for slot in &mut self.textures {
+			slot.take_if(|(_, used)| now.saturating_duration_since(*used) >= IDLE_ROW);
+		}
+		self.budget = ROWS_PER_PASS;
+		std::mem::take(&mut self.short)
+	}
+}
+
+fn rows(ctx: &Context) -> Option<Arc<Mutex<Rows>>> {
+	ctx.data(|data| data.get_temp(egui::Id::unique("twemoji")))
+}
+
+/// Enables Twemoji art for `ctx`; rows are decoded when first drawn.
+pub fn install(ctx: &Context) {
 	entries();
-	Ok(())
+	if ready(ctx) {
+		return;
+	}
+	let rows = Arc::new(Mutex::new(Rows {
+		textures: [const { None }; ROW_COUNT],
+		budget: ROWS_PER_PASS,
+		short: false,
+	}));
+	// Only the context's data owns the rows: a session reset clears it and installs new ones.
+	let released = Arc::downgrade(&rows);
+	ctx.data_mut(|data| data.insert_temp(egui::Id::unique("twemoji"), rows));
+	// After the pass, so a row drawn in it counts as used. An idle window requests no wake for
+	// this: the next pass releases the rows.
+	ctx.on_end_pass(
+		"Twemoji rows",
+		Arc::new(move |ui| {
+			let short = released.upgrade().is_some_and(|rows| {
+				rows.lock()
+					.is_ok_and(|mut rows| rows.end_pass(Instant::now()))
+			});
+			if short {
+				ui.ctx().request_repaint();
+			}
+		}),
+	);
 }
 
 pub(crate) fn ready(ctx: &Context) -> bool {
-	ctx.data(|data| {
-		data.get_temp::<TextureHandle>(egui::Id::unique("twemoji"))
-			.is_some()
-	})
+	rows(ctx).is_some()
 }
 
 pub(crate) fn inline_size(ui: &egui::Ui) -> f32 {
@@ -142,7 +219,6 @@ fn is_slot(glyph: &egui::epaint::text::Glyph) -> bool {
 /// elided by truncation is simply absent from the galley, so no emoji is drawn past the cut.
 pub(crate) fn paint_name_slots(
 	ui: &egui::Ui,
-	atlas: egui::load::SizedTexture,
 	galley: &egui::Galley,
 	pos: egui::Pos2,
 	text: &str,
@@ -158,10 +234,12 @@ pub(crate) fn paint_name_slots(
 			let center = pos
 				+ placed.pos.to_vec2()
 				+ egui::vec2(glyph.pos.x + glyph.advance_width * 0.5, placed.size.y * 0.5);
-			image_cell(atlas, &text[range.clone()], *cell, size).paint_at(
-				ui,
-				egui::Rect::from_center_size(center, egui::Vec2::splat(size)),
-			);
+			let rect = egui::Rect::from_center_size(center, egui::Vec2::splat(size));
+			if ui.is_rect_visible(rect)
+				&& let Some(image) = image_cell(ui.ctx(), &text[range.clone()], *cell, size)
+			{
+				image.paint_at(ui, rect);
+			}
 		}
 	}
 }
@@ -210,30 +288,34 @@ pub(crate) fn presentation(text: &str) -> std::borrow::Cow<'_, str> {
 }
 
 pub(crate) fn image(ctx: &Context, text: &str, size: f32) -> Option<Image<'static>> {
-	let cell = lookup(text)?;
-	Some(image_cell(atlas(ctx)?, text, cell, size))
+	image_cell(ctx, text, lookup(text)?, size)
 }
 
-pub(crate) fn atlas(ctx: &Context) -> Option<egui::load::SizedTexture> {
-	let texture = ctx.data(|data| data.get_temp::<TextureHandle>(egui::Id::unique("twemoji")))?;
-	Some((&texture).into())
-}
-
+/// The art of one cell, for this pass only: a kept image may name a row released since.
 pub(crate) fn image_cell(
-	atlas: egui::load::SizedTexture,
+	ctx: &Context,
 	text: &str,
 	cell: usize,
 	size: f32,
-) -> Image<'static> {
-	let x = (cell % 64) as f32 * 32.0;
-	let y = (cell / 64) as f32 * 32.0;
+) -> Option<Image<'static>> {
+	let rows = rows(ctx)?;
+	let texture = rows
+		.lock()
+		.ok()?
+		.texture(ctx, cell / COLUMNS, Instant::now());
+	let Some(texture) = texture else {
+		return Some(blank(ctx, size).alt_text(text));
+	};
+	let left = (cell % COLUMNS) as f32 / COLUMNS as f32;
 	let uv = egui::Rect::from_min_max(
-		egui::pos2(x / atlas.size.x, y / atlas.size.y),
-		egui::pos2((x + 32.0) / atlas.size.x, (y + 32.0) / atlas.size.y),
+		egui::pos2(left, 0.0),
+		egui::pos2(left + 1.0 / COLUMNS as f32, 1.0),
 	);
-	Image::new((atlas.id, egui::Vec2::splat(size)))
-		.uv(uv)
-		.alt_text(text)
+	Some(
+		Image::new((texture, egui::Vec2::splat(size)))
+			.uv(uv)
+			.alt_text(text),
+	)
 }
 
 pub(crate) fn button(ctx: &Context, emoji: &str, text: String) -> egui::Button<'static> {
@@ -383,16 +465,16 @@ mod tests {
 	}
 
 	#[test]
-	fn atlas_is_bounded_and_matches_complete_sequences() {
-		let image = image::load_from_memory(ATLAS).unwrap();
-		assert!(image.width() as usize * image.height() as usize * 4 <= 16 * 1024 * 1024);
-		assert!(ATLAS.len() <= 8 * 1024 * 1024);
+	fn rows_are_bounded_and_match_complete_sequences() {
+		assert!(ROWS.len() <= 8 * 1024 * 1024);
+		assert!((0..ROW_COUNT).all(|row| decode_row(row).is_some()));
+		assert!(decode_row(ROW_COUNT).is_none());
 		assert!(entries().len() <= 4096);
 		assert!(entries().windows(2).all(|pair| pair[0].0 < pair[1].0));
 		assert!(
 			entries()
 				.iter()
-				.all(|(_, cell)| *cell < (image.width() / 32 * (image.height() / 32)) as usize)
+				.all(|(_, cell)| *cell < ROW_COUNT * COLUMNS)
 		);
 		for text in ["👍", "👍🏽", "❤️", "👩🏽‍💻", "🇨🇿", "1️⃣", "🏳️‍🌈", "🏳‍🌈", "👩‍⚕", "👨‍👩‍👧‍👦"]
 		{
@@ -401,5 +483,29 @@ mod tests {
 		for text in ["hello", "1", "©\u{fe0e}", "👩\u{200d}🦀", "<:custom:123>"] {
 			assert!(lookup(text).is_none(), "unexpected {text}");
 		}
+	}
+
+	/// Only drawn rows hold textures, a pass decodes a few of them and asks for another one, and a
+	/// row still drawn is never released under its image.
+	#[test]
+	fn rows_load_when_drawn_and_leave_when_idle() {
+		let ctx = Context::default();
+		install(&ctx);
+		let rows = rows(&ctx).unwrap();
+		let textures = || rows.lock().unwrap().textures.iter().flatten().count();
+		let draw = |row: usize| image_cell(&ctx, "", row * COLUMNS, 20.0).is_some();
+		assert_eq!(textures(), 0);
+		assert!(draw(0) && draw(0));
+		assert_eq!(textures(), 1);
+		assert!((0..=ROWS_PER_PASS).all(draw));
+		assert_eq!(textures(), ROWS_PER_PASS);
+		assert!(rows.lock().unwrap().end_pass(Instant::now()));
+		assert!(draw(ROWS_PER_PASS));
+		assert_eq!(textures(), ROWS_PER_PASS + 1);
+		let mut rows = rows.lock().unwrap();
+		let later = Instant::now() + IDLE_ROW;
+		rows.texture(&ctx, 1, later).unwrap();
+		assert!(!rows.end_pass(later));
+		assert!(rows.textures[0].is_none() && rows.textures[1].is_some());
 	}
 }

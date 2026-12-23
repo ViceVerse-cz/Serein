@@ -13,7 +13,72 @@ use eframe::wgpu;
 use model::{GpuPreference, GraphicsApi};
 
 /// Apply rendering preferences while preserving eframe's device requirements.
+///
+/// On Linux every backend of an instance maps its drivers, and the OpenGL one alone brings Mesa's
+/// Gallium and LLVM. Start with the backend that normally wins and load the others only when it
+/// cannot draw the window well.
 pub fn setup(
+	preference: GpuPreference,
+	api: GraphicsApi,
+	transparency: bool,
+) -> eframe::egui_wgpu::WgpuSetupCreateNew {
+	let mut setup = complete_setup(preference, api, transparency);
+	let Some(first) = first_backend(
+		api,
+		wgpu::Backends::from_env(),
+		setup.instance_descriptor.backends,
+	) else {
+		return setup;
+	};
+	setup.instance_descriptor.backends = first.into();
+	setup.native_adapter_selector = Some(std::sync::Arc::new(move |adapters, surface| {
+		let adapter = best(preference, None, adapters, surface)
+			.ok_or_else(|| format!("no {first:?} adapter can draw this window"))?;
+		let info = adapter.get_info();
+		if !settles(
+			&info,
+			prefer_integrated(preference),
+			api != GraphicsApi::Automatic,
+			platform::vulkan_drivers::gpu_count(),
+		) {
+			return Err(format!("{} may not be the best adapter", describe(&info)));
+		}
+		eprintln!("[Serein] GPU adapter: {}", describe(&info));
+		Ok(adapter)
+	}));
+	setup.fallback = Some(std::sync::Arc::new(move || {
+		platform::vulkan_drivers::restore();
+		complete_setup(preference, api, transparency)
+	}));
+	setup
+}
+
+/// The one backend to try alone, if the others only serve as its fallback.
+fn first_backend(
+	api: GraphicsApi,
+	environment: Option<wgpu::Backends>,
+	candidates: wgpu::Backends,
+) -> Option<wgpu::Backend> {
+	if !cfg!(target_os = "linux") || environment.is_some() {
+		return None;
+	}
+	let first = backend(api).unwrap_or(wgpu::Backend::Vulkan);
+	(candidates.contains(first.into()) && candidates != first.into()).then_some(first)
+}
+
+/// Whether no adapter of the backends left out could rank above `info`, the best one of the
+/// first backend. Another GPU that only OpenGL drives might, unless it is the chosen API.
+fn settles(
+	info: &wgpu::AdapterInfo,
+	prefer_integrated: bool,
+	chosen_api: bool,
+	gpus: usize,
+) -> bool {
+	!software(info) && (chosen_api || gpus == 1 || rank(info, prefer_integrated).1 == 0)
+}
+
+/// Every backend this platform supports, ranked by [`select`].
+fn complete_setup(
 	preference: GpuPreference,
 	api: GraphicsApi,
 	_transparency: bool,
@@ -43,6 +108,8 @@ pub fn setup(
 	}));
 	let device_descriptor = setup.device_descriptor;
 	setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+		// The drivers are loaded; programs Serein starts must see all of them.
+		platform::vulkan_drivers::restore();
 		let mut descriptor = device_descriptor(adapter);
 		configure_memory(adapter.get_info().backend, &mut descriptor);
 		descriptor
@@ -174,6 +241,24 @@ fn requires_native_title_bar_on(windows: bool, info: &wgpu::AdapterInfo) -> bool
 		&& (info.vendor == INTEL_PCI_VENDOR || info.name.to_ascii_lowercase().contains("intel"))
 }
 
+/// The highest ranked adapter that can present to `surface`.
+fn best(
+	preference: GpuPreference,
+	preferred: Option<wgpu::Backend>,
+	adapters: &[wgpu::Adapter],
+	surface: Option<&wgpu::Surface<'_>>,
+) -> Option<wgpu::Adapter> {
+	let prefer_integrated = prefer_integrated(preference);
+	// An adapter without surface formats cannot configure the swapchain; egui would panic later.
+	adapters
+		.iter()
+		.filter(|adapter| {
+			surface.is_none_or(|surface| !surface.get_capabilities(adapter).formats.is_empty())
+		})
+		.min_by_key(|adapter| selection_rank(&adapter.get_info(), prefer_integrated, preferred))
+		.cloned()
+}
+
 /// Picks the adapter used for the window surface, or explains why none of them works.
 fn select(
 	preference: GpuPreference,
@@ -181,16 +266,7 @@ fn select(
 	adapters: &[wgpu::Adapter],
 	surface: Option<&wgpu::Surface<'_>>,
 ) -> Result<wgpu::Adapter, String> {
-	let prefer_integrated = prefer_integrated(preference);
-	// An adapter without surface formats cannot configure the swapchain; egui would panic later.
-	let mut usable: Vec<&wgpu::Adapter> = adapters
-		.iter()
-		.filter(|adapter| {
-			surface.is_none_or(|surface| !surface.get_capabilities(adapter).formats.is_empty())
-		})
-		.collect();
-	usable.sort_by_key(|adapter| selection_rank(&adapter.get_info(), prefer_integrated, preferred));
-	let Some(adapter) = usable.first() else {
+	let Some(adapter) = best(preference, preferred, adapters, surface) else {
 		let available = adapters
 			.iter()
 			.map(|adapter| describe(&adapter.get_info()))
@@ -223,7 +299,7 @@ fn select(
 			);
 		}
 	}
-	Ok((*adapter).clone())
+	Ok(adapter)
 }
 
 #[cfg(test)]
@@ -262,6 +338,31 @@ mod tests {
 		assert!(
 			selection_rank(&native, false, preferred) < selection_rank(&software, false, preferred)
 		);
+	}
+
+	#[test]
+	fn the_first_backend_settles_only_when_no_other_could_win() {
+		let candidates = wgpu::Backends::VULKAN | wgpu::Backends::GL;
+		let first = |api, environment| first_backend(api, environment, candidates);
+		if cfg!(target_os = "linux") {
+			assert_eq!(
+				first(GraphicsApi::Automatic, None),
+				Some(wgpu::Backend::Vulkan)
+			);
+			assert_eq!(first(GraphicsApi::OpenGl, None), Some(wgpu::Backend::Gl));
+		}
+		assert_eq!(first(GraphicsApi::Automatic, Some(candidates)), None);
+
+		let discrete = info(wgpu::DeviceType::DiscreteGpu, wgpu::Backend::Vulkan);
+		let integrated = info(wgpu::DeviceType::IntegratedGpu, wgpu::Backend::Vulkan);
+		let llvmpipe = info(wgpu::DeviceType::Cpu, wgpu::Backend::Vulkan);
+		assert!(settles(&discrete, false, false, 2));
+		assert!(settles(&integrated, false, false, 1));
+		// An older discrete card may only have an OpenGL driver.
+		assert!(!settles(&integrated, false, false, 2));
+		assert!(settles(&integrated, true, false, 2));
+		assert!(settles(&integrated, false, true, 2));
+		assert!(!settles(&llvmpipe, false, true, 1));
 	}
 
 	#[test]

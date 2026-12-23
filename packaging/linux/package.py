@@ -39,6 +39,15 @@ def copy(source, destination, manifest=None):
         shutil.copyfile(source, destination)
 
 
+def check_on_demand_toolkit(executable):
+    """crates/platform/src/webkit_linux.rs opens these when a login window needs them."""
+    dynamic = output("readelf", "--dynamic", "--wide", str(executable))
+    for library in ["libwebkitgtk-6.0", "libjavascriptcoregtk-6.0", "libgtk-4", "libsoup-3.0"]:
+        if f"[{library}.so" in dynamic:
+            raise ValueError(f"The executable loads {library} at every start; add the symbol it "
+                             "newly uses to crates/platform/src/webkit_linux.rs")
+
+
 def payload_files(root):
     return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
 
@@ -123,6 +132,7 @@ def package(root, application_version):
     if (len(header) != 20 or header[:6] != b"\x7fELF\x02\x01"
             or struct.unpack("<H", header[18:20])[0] != machine):
         raise ValueError("Expected a native little-endian 64-bit ELF executable")
+    check_on_demand_toolkit(root / "serein")
     version = application_version.replace("-", "~", 1) + "-1"
     checked("dpkg", "--validate-version", version)
     # A fresh owned directory prevents stale files, logs or credentials in dist
@@ -143,7 +153,7 @@ def package(root, application_version):
         depends = next(line.removeprefix("shlibs:Depends=") for line in dependencies.splitlines()
                        if line.startswith("shlibs:Depends="))
         # dlopen libraries and desktop services are invisible to ELF DT_NEEDED.
-        depends += (", libvulkan1, libegl1, libxkbcommon0, libxkbcommon-x11-0, "
+        depends += (", libwebkitgtk-6.0-4, libgtk-4-1, libvulkan1, libegl1, libxkbcommon0, libxkbcommon-x11-0, "
                     "libwayland-client0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2, "
                     "dbus-user-session | dbus-x11, xdg-desktop-portal, gstreamer1.0-plugins-good, gstreamer1.0-plugins-base, gstreamer1.0-pipewire")
         installed_kib = sum(1 if p.is_dir() else max(1, (p.stat().st_size + 1023) // 1024)
@@ -186,6 +196,7 @@ def native_elf(root):
             or header[:6] != b"\x7fELF\x02\x01"
             or struct.unpack("<H", header[18:20])[0] != machine):
         raise ValueError("Expected a native little-endian 64-bit ELF executable")
+    check_on_demand_toolkit(root / "serein")
 
 
 def check_payload(stage, extracted):
@@ -244,7 +255,7 @@ def rpm_package(temporary, stage, application_version, distro):
     # SONAME capabilities work with both Fedora and openSUSE package naming.
     # rpmbuild adds the executable's actual ELF dependencies automatically.
     requires = [f"{soname}()(64bit)" for soname in [
-        "libvulkan.so.1", "libEGL.so.1", "libxkbcommon.so.0", "libxkbcommon-x11.so.0",
+        "libwebkitgtk-6.0.so.4", "libgtk-4.so.1", "libvulkan.so.1", "libEGL.so.1", "libxkbcommon.so.0", "libxkbcommon-x11.so.0",
         "libwayland-client.so.0", "libX11.so.6", "libX11-xcb.so.1", "libXcursor.so.1",
         "libXi.so.6", "libXrandr.so.2"]] + [
             "dbus" if distro == "fedora" else "dbus-1", "xdg-desktop-portal",
@@ -305,7 +316,7 @@ def rpm_package(temporary, stage, application_version, distro):
 def arch_package(temporary, stage, application_version, libraries):
     # pacman's letter suffix sorts below the final version; '_' sorts above it.
     version = application_version.replace("-", "pre.", 1).replace("-", ".")
-    depends = {"vulkan-icd-loader", "libglvnd", "libxkbcommon", "libxkbcommon-x11",
+    depends = {"webkitgtk-6.0", "gtk4", "vulkan-icd-loader", "libglvnd", "libxkbcommon", "libxkbcommon-x11",
                "wayland", "libx11", "libxcursor", "libxi", "libxrandr", "dbus", "xdg-desktop-portal",
                "gst-plugins-good", "gst-plugins-base", "gst-plugin-pipewire"}
     # The owning package is required; its installed build revision is not an ABI floor.

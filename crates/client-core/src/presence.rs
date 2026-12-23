@@ -6,6 +6,17 @@ pub const MAX_DIRECT_PRESENCE_BYTES: usize = 512 * 1024;
 
 pub const MAX_LOCAL_GAME_ACTIVITY_BYTES: usize = 4 * 1024;
 
+/// Who the direct and group conversations are with, for per-row presence lookups.
+#[derive(Default)]
+pub(crate) struct DirectRecipients {
+	/// Generation, channel-list revision and channel slice this was read from.
+	key: Option<(u64, u64, (usize, usize))>,
+	/// Sorted recipients of the conversations the account can view.
+	users: Vec<Id>,
+	/// Recipients of every conversation, repeats included.
+	count: usize,
+}
+
 #[derive(Clone)]
 pub struct Update {
 	pub user: Id,
@@ -206,9 +217,41 @@ impl State {
 				&& c.recipients.iter().any(|recipient| recipient.id == user)
 		})
 	}
+	/// Reads the direct-message recipients, scanning the channel list only after it changed.
+	/// For readers between events: a reducer midway through a change must scan instead.
+	fn with_direct_recipients<T>(&self, read: impl FnOnce(&DirectRecipients) -> T) -> T {
+		let key = Some((
+			self.generation,
+			self.channel_list_revision(),
+			self.channel_stamp(),
+		));
+		let mut cache = self.navigation_index.direct_recipients.borrow_mut();
+		if cache.key != key {
+			cache.count = 0;
+			cache.users.clear();
+			for channel in &self.channels {
+				if channel.guild.is_none() && matches!(channel.kind, 1 | 3) {
+					cache.count += channel.recipients.len();
+					if self.can_view(channel.id) {
+						let recipients = channel.recipients.iter().map(|user| user.id);
+						cache.users.extend(recipients);
+					}
+				}
+			}
+			cache.users.sort_unstable();
+			cache.users.dedup();
+			cache.users.shrink_to_fit();
+			cache.key = key;
+		}
+		read(&cache)
+	}
+	fn shown_presence_user(&self, user: Id) -> bool {
+		self.friend_presence_user(user)
+			|| self.with_direct_recipients(|direct| direct.users.binary_search(&user).is_ok())
+	}
 	pub fn presence_for(&self, user: Id) -> Option<&MemberPresence> {
 		// A saved startup copy shows last known statuses until READY replaces them.
-		if !(self.gateway_connected || self.cached_startup) || !self.known_presence_user(user) {
+		if !(self.gateway_connected || self.cached_startup) || !self.shown_presence_user(user) {
 			return None;
 		}
 		self.direct_presences.iter().find(|p| p.user == user)
@@ -219,14 +262,8 @@ impl State {
 	pub fn absent_presence_offline(&self, user: Id) -> bool {
 		self.gateway_connected
 			&& !self.direct_presence_lossy
-			&& self.known_presence_user(user)
-			&& self.friend_count()
-				+ self
-					.channels
-					.iter()
-					.filter(|c| c.guild.is_none() && matches!(c.kind, 1 | 3))
-					.map(|c| c.recipients.len())
-					.sum::<usize>()
+			&& self.shown_presence_user(user)
+			&& self.friend_count() + self.with_direct_recipients(|direct| direct.count)
 				<= MAX_DIRECT_PRESENCES
 	}
 	pub(crate) fn apply_direct_presence(&mut self, updates: &[Update]) {

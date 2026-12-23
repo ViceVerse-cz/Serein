@@ -1,5 +1,13 @@
 # Local storage policy and audit
 
+## Inflated CJK font (December 23, 2026)
+
+On Linux, when no installed font covers CJK text on screen, the bundled Noto Sans CJK collection
+(19,484,784 bytes) inflates into one unnamed file in `/var/tmp` and is mapped read-only, so only
+the glyph data in use occupies memory. The file has no path, holds nothing but that font, and its
+space returns when Serein exits, however it exits. Without room there, the collection stays on the
+heap as before. Other systems keep the heap copy.
+
 ## Update check cache (December 13, 2026)
 
 `update-cache.json` in the application data directory replays the last successful update check across restarts: the successful check time, the last attempt time, the producing build version, the channel it was fetched for, the offered package (if any), and the at most three release-log entries shown in Settings. It is device state, not a credential, and survives logout like the device file.
@@ -1112,13 +1120,13 @@ Pinned-message summaries share search's single session-only 25-item / 256 KiB re
 
 Uploads do not persist local source paths, signed staging targets or file bytes. Pending filename/size labels remain bounded session metadata; existing recovery drafts retain only composed text, so retrying an attachment requires selecting the source again. Files are opened for reading and checked for observable size/modification changes; this is not an immutable snapshot guarantee. Cancellation stops the local job, but bytes already uploaded to Discord staging may remain there without a created message; no remote cleanup or retention guarantee is claimed. Completed messages and their returned attachment metadata can enter the existing bounded history cache. The OS file picker may retain OS-managed recent-location history. No new application log or hidden upload recovery store is introduced.
 
-Twemoji artwork is public bundled data, not an account cache: one 5,225,108-byte PNG
-and a fixed 4,009-entry Unicode index are embedded in the executable. A startup worker
-decodes one 2,048×2,016 RGBA atlas (15.75 MiB); the GPU texture has the same pixel
-payload, with driver overhead additional. The decoder writes directly into the final
+Twemoji artwork is public bundled data, not an account cache: 63 lossless WebP rows
+(4,558,624 bytes) and a fixed 4,009-entry Unicode index are embedded in the executable. Drawing
+an emoji decodes its row of 64 into one 2,048×32 RGBA texture (256 KiB), so at most 15.75 MiB
+can be loaded, with driver overhead additional. The decoder writes directly into the final
 CPU pixel buffer and premultiplies alpha in place; decoder scratch and upload staging
-can add temporary storage. The context retains the single atlas until exit,
-including across logout; there are no emoji downloads, disk writes, or growing texture
+can add temporary storage. A row that was not drawn for 60 seconds leaves at the next frame,
+and logout releases all of them; there are no emoji downloads, disk writes, or growing texture
 queues. Unknown sequences and explicit text-presentation selectors remain font text.
 
 GIF search and trending results retain at most eight session-memory pages / 768 KiB for ten

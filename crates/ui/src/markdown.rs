@@ -2616,7 +2616,6 @@ impl Formatted {
 		let mut objects = Vec::new();
 		let mut inputs = Vec::new();
 		let size = crate::emoji::inline_size(ui);
-		let mut atlas = None;
 		let mut hidden = None;
 		for (text, style) in spans {
 			if let Some(region) = style.spoiler
@@ -2801,9 +2800,7 @@ impl Formatted {
 						text: cluster.into(),
 						custom: custom.map(|(id, _)| id),
 						image: cell.and_then(|cell| {
-							atlas
-								.get_or_insert_with(|| crate::emoji::atlas(ui.ctx()))
-								.map(|atlas| crate::emoji::image_cell(atlas, cluster, cell, size))
+							crate::emoji::image_cell(ui.ctx(), cluster, cell, size)
 						}),
 						fallback,
 						spoiler: None,
@@ -3042,7 +3039,6 @@ impl Formatted {
 		}
 		let size = crate::emoji::inline_size(ui);
 		let link = url.is_some();
-		let mut atlas = None;
 		let body = egui::TextStyle::Body.resolve(ui.style());
 		let mut job = LayoutJob::default();
 		let source: String = spans.iter().map(|(text, _)| text.as_str()).collect();
@@ -3282,11 +3278,7 @@ impl Formatted {
 							{
 								return Some(image.alt_text(&inline.text));
 							}
-							atlas
-								.get_or_insert_with(|| crate::emoji::atlas(ui.ctx()))
-								.map(|atlas| {
-									crate::emoji::image_cell(atlas, &inline.text, cell, size)
-								})
+							crate::emoji::image_cell(ui.ctx(), &inline.text, cell, size)
 						})
 					}),
 			};
@@ -3786,7 +3778,6 @@ impl Formatted {
 			.iter()
 			.filter(|emoji| matches!(emoji.image, PreviewImage::Emoji(_)))
 			.collect();
-		let atlas = crate::emoji::atlas(ui.ctx());
 		let mut next = 0;
 		for placed in &galley.rows {
 			for glyph in &placed.glyphs {
@@ -3806,10 +3797,10 @@ impl Formatted {
 					egui::Vec2::splat(PREVIEW_EMOJI_SIZE),
 				);
 				if let PreviewImage::Emoji(cell) = emoji.image
-					&& let Some(atlas) = atlas
+					&& let Some(image) =
+						crate::emoji::image_cell(ui.ctx(), &emoji.text, cell, PREVIEW_EMOJI_SIZE)
 				{
-					crate::emoji::image_cell(atlas, &emoji.text, cell, PREVIEW_EMOJI_SIZE)
-						.paint_at(ui, rect);
+					image.paint_at(ui, rect);
 				}
 				next += 1;
 			}
@@ -7347,7 +7338,7 @@ mod tests {
 	fn rtl_markdown_links_emoji_and_spoilers_keep_native_actions_and_concealment() {
 		let ctx = egui::Context::default();
 		crate::fonts::install(&ctx);
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let source = "مرحبا [رابط English تجريبي](https://example.com) plain_unlinked 🙂 <:synthetic:90001> ||SECRET_PRIVATE|| نهاية";
 		let parsed = Formatted::parse(source);
 		let opening = std::cell::RefCell::new(None);
