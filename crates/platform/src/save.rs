@@ -19,11 +19,11 @@ pub fn extension_source(
 
 pub fn icon_source(
 	parent: Arc<winit::window::Window>,
-	title: &'static str,
+	title: impl AsRef<str> + 'static,
 ) -> impl std::future::Future<Output = Option<PathBuf>> + Send + 'static {
 	let dialog = rfd::AsyncFileDialog::new()
 		.set_parent(parent.as_ref())
-		.set_title(title)
+		.set_title(title.as_ref())
 		.add_filter("Images", &["png", "jpg", "jpeg", "gif", "webp"])
 		.pick_file();
 	async move {
@@ -35,11 +35,13 @@ pub fn icon_source(
 
 pub fn sound_source(
 	parent: Arc<winit::window::Window>,
+	title: String,
+	filter: String,
 ) -> impl std::future::Future<Output = Option<PathBuf>> + Send + 'static {
 	let dialog = rfd::AsyncFileDialog::new()
 		.set_parent(parent.as_ref())
-		.set_title("Choose a sound")
-		.add_filter("Sounds", &["mp3", "ogg"])
+		.set_title(title.as_str())
+		.add_filter(filter.as_str(), &["mp3", "ogg"])
 		.pick_file();
 	async move {
 		let file = dialog.await?;

@@ -482,6 +482,12 @@ message-requests-age-hours = {$count}h ago
 message-requests-age-days = {$count}d ago
 # Context: label
 message-requests-age-month = >30d ago
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } Mutual Server
+       *[other] { $count } Mutual Servers
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -5282,6 +5288,7 @@ page-quick = Quick Settings
 description-quick = The settings people change most, in one place.
 page-accessibility = Accessibility
 description-accessibility = Text size, density, zoom and motion.
+settings-search-accessibility-keywords = typeface fonts scrolling animations spacing
 section-experience = Experience
 settings-related = Related settings
 settings-preview-first = This is how your messages will look.
@@ -6745,6 +6752,8 @@ server-boost-needs-two = Unlocks at Level 2
 server-boost-needs-three = Unlocks at Level 3
 server-boost-progress = Show boost progress bar
 server-boost-progress-detail = The bar appears under the server name in the channel list.
+server-boost-banner-picker-title = Choose server banner
+server-boost-splash-picker-title = Choose invite background
 server-boost-banner = Server banner background
 server-boost-banner-detail = Shown at the top of the channel list.
 server-boost-banner-size = At least 960×540, in a 16:9 ratio. PNG or JPEG.
@@ -6761,6 +6770,7 @@ server-boost-vanity-save = Set link
 server-soundboard-title = Soundboard
 server-soundboard-subtitle = Upload sound reactions that anyone in this server can play in voice channels.
 server-soundboard-upload = Upload sound
+server-soundboard-picker-title = Choose a sound
 server-soundboard-sounds = Sounds
 server-soundboard-slots = { $free } of { $total } slots free
 server-soundboard-empty = No sounds
@@ -7188,3 +7198,15 @@ forum-settings-module-1-week = 1 week
 forum-settings-module-24-hours = 24 hours
 forum-settings-module-3-days = 3 days
 composer-placeholder-voice = Message { $channel }
+server-file-picker-busy = Close the previous file picker first
+server-file-preparation-interrupted = File preparation interrupted; choose it again
+server-file-open-error = Could not open the chosen file
+server-file-regular-required = Choose a regular file
+server-file-read-error = Could not read the chosen file
+server-file-image-format = Choose a PNG, JPEG, GIF or WebP image
+server-file-image-decode-error = Image is unsupported or too large
+server-file-image-prepare-error = Could not prepare the image
+server-file-manage-denied = You can no longer manage this server
+server-guide-response-invalid = Server guide response was invalid
+server-guide-queue-error = Server guide was not queued; try again
+server-members-ban-partial-error = Discord could not ban some of these members

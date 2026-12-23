@@ -475,6 +475,12 @@ message-requests-age-hours = vor {$count} Std.
 message-requests-age-days = vor {$count} T.
 # Context: label
 message-requests-age-month = vor über 30 T.
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } gemeinsamer Server
+       *[other] { $count } gemeinsame Server
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -5215,6 +5221,7 @@ page-quick = Schnelleinstellungen
 description-quick = Die am häufigsten geänderten Einstellungen an einem Ort.
 page-accessibility = Barrierefreiheit
 description-accessibility = Textgröße, Dichte, Zoom und Bewegung.
+settings-search-accessibility-keywords = Schriftart Schriftgröße Scrollen Bildlauf Animationen Abstände
 section-experience = Erlebnis
 settings-related = Verwandte Einstellungen
 settings-preview-first = So werden deine Nachrichten aussehen.
@@ -6669,6 +6676,8 @@ server-boost-needs-two = Ab Level 2
 server-boost-needs-three = Ab Level 3
 server-boost-progress = Boost-Fortschrittsleiste anzeigen
 server-boost-progress-detail = Die Leiste erscheint in der Kanalliste unter dem Servernamen.
+server-boost-banner-picker-title = Serverbanner auswählen
+server-boost-splash-picker-title = Einladungshintergrund auswählen
 server-boost-banner = Hintergrund des Serverbanners
 server-boost-banner-detail = Wird oben in der Kanalliste angezeigt.
 server-boost-banner-size = Mindestens 960×540 im Seitenverhältnis 16:9. PNG oder JPEG.
@@ -6685,6 +6694,7 @@ server-boost-vanity-save = Link festlegen
 server-soundboard-title = Soundboard
 server-soundboard-subtitle = Lade Sound-Reaktionen hoch, die alle auf diesem Server in Sprachkanälen abspielen können.
 server-soundboard-upload = Sound hochladen
+server-soundboard-picker-title = Sound auswählen
 server-soundboard-sounds = Sounds
 server-soundboard-slots = { $free } von { $total } Plätzen frei
 server-soundboard-empty = Keine Sounds
@@ -7083,3 +7093,15 @@ forum-settings-module-1-week = 1 Woche
 forum-settings-module-24-hours = 24 Stunden
 forum-settings-module-3-days = 3 Tage
 composer-placeholder-voice = Nachricht an { $channel }
+server-file-picker-busy = Schließe zuerst das vorherige Dateiauswahlfenster.
+server-file-preparation-interrupted = Die Vorbereitung der Datei wurde unterbrochen. Wähle sie erneut aus.
+server-file-open-error = Die ausgewählte Datei konnte nicht geöffnet werden.
+server-file-regular-required = Wähle eine reguläre Datei aus.
+server-file-read-error = Die ausgewählte Datei konnte nicht gelesen werden.
+server-file-image-format = Wähle ein Bild im Format PNG, JPEG, GIF oder WebP aus.
+server-file-image-decode-error = Das Bildformat wird nicht unterstützt oder das Bild ist zu groß.
+server-file-image-prepare-error = Das Bild konnte nicht vorbereitet werden.
+server-file-manage-denied = Du kannst diesen Server nicht mehr verwalten.
+server-guide-response-invalid = Die Antwort zum Server-Guide war ungültig.
+server-guide-queue-error = Die Anfrage zum Server-Guide konnte nicht in die Warteschlange aufgenommen werden. Versuche es erneut.
+server-members-ban-partial-error = Discord konnte einige der ausgewählten Mitglieder nicht bannen.

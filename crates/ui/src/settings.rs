@@ -17,6 +17,42 @@ pub(super) struct Settings {
 	pub(super) games: crate::registered_games::Page,
 }
 
+/// Keep the English aliases searchable independently of the active UI language.
+struct PageQuery {
+	language: Language,
+	english: String,
+	turkish: Option<String>,
+}
+
+impl PageQuery {
+	fn new(raw: &str, language: Language) -> Self {
+		Self {
+			language,
+			english: raw.to_lowercase(),
+			turkish: (language.resolved() == Language::Turkish).then(|| turkish_lowercase(raw)),
+		}
+	}
+
+	fn matches_local(&self, text: &str) -> bool {
+		match &self.turkish {
+			Some(query) => turkish_lowercase(text).contains(query),
+			None => text.to_lowercase().contains(&self.english),
+		}
+	}
+}
+
+fn turkish_lowercase(text: &str) -> String {
+	// Turkish has separate dotted and dotless I pairs; the dotted capital can be decomposed.
+	if text.contains(['I', 'İ']) {
+		text.replace("I\u{307}", "i")
+			.replace('I', "ı")
+			.replace('İ', "i")
+			.to_lowercase()
+	} else {
+		text.to_lowercase()
+	}
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Page {
 	/// The settings people change most, each a shortcut into its own page.
@@ -194,7 +230,7 @@ impl Page {
 	fn description(self, language: Language) -> String {
 		language.text(self.description_key())
 	}
-	fn matches(self, query: &str, language: Language) -> bool {
+	fn matches(self, query: &PageQuery) -> bool {
 		let keywords = match self {
 			Self::Quick => "quick settings common recommended popular basics",
 			Self::Accessibility => {
@@ -239,9 +275,15 @@ impl Page {
 			Self::Extensions => "extensions plugins shop store catalog import community tools",
 			Self::Themes => "themes shop store catalog import community appearance colors",
 		};
-		keywords.contains(query)
-			|| self.label(language).to_lowercase().contains(query)
-			|| self.description(language).to_lowercase().contains(query)
+		keywords.contains(&query.english)
+			|| query.matches_local(&self.label(query.language))
+			|| query.matches_local(&self.description(query.language))
+			|| (self == Self::Accessibility
+				&& query.matches_local(
+					&query
+						.language
+						.text("settings-search-accessibility-keywords"),
+				))
 	}
 }
 
@@ -450,6 +492,7 @@ impl MessagingUi {
 			return;
 		}
 		// A label wins; keywords still reach pages that were merged or renamed ("activity").
+		let query = PageQuery::new(page, Language::English);
 		if let Some(page) = Page::ALL
 			.into_iter()
 			.find(|candidate| {
@@ -461,7 +504,7 @@ impl MessagingUi {
 			.or_else(|| {
 				Page::ALL
 					.into_iter()
-					.find(|candidate| candidate.matches(page, Language::English))
+					.find(|candidate| candidate.matches(&query))
 			}) {
 			self.settings.page = page;
 		}
@@ -576,12 +619,9 @@ impl MessagingUi {
 								.selected_text(self.settings.page.label(self.language))
 								.width(ui.available_width())
 								.show_ui(ui, |ui| {
+									let query = PageQuery::new(&self.settings.query, self.language);
 									for page in Page::ALL {
-										if page.offered(signed_out)
-											&& page.matches(
-												&self.settings.query.to_lowercase(),
-												self.language,
-											) {
+										if page.offered(signed_out) && page.matches(&query) {
 											ui.selectable_value(
 												&mut self.settings.page,
 												page,
@@ -623,10 +663,11 @@ impl MessagingUi {
 										self.settings.page as u8,
 									)),
 								);
-								let query = self.settings.query.to_lowercase();
-								if !Page::ALL.into_iter().any(|p| {
-									p.offered(signed_out) && p.matches(&query, self.language)
-								}) {
+								let query = PageQuery::new(&self.settings.query, self.language);
+								if !Page::ALL
+									.into_iter()
+									.any(|p| p.offered(signed_out) && p.matches(&query))
+								{
 									ui.label(
 										design::semibold(
 											ui,
@@ -892,7 +933,7 @@ impl MessagingUi {
 			.auto_shrink([false, false])
 			.show(ui, |ui| {
 				ui.spacing_mut().item_spacing.y = 2.0;
-				let query = self.settings.query.to_lowercase();
+				let query = PageQuery::new(&self.settings.query, self.language);
 				let mut open = None;
 				let mut first = true;
 				for (heading, pages) in Page::SECTIONS {
@@ -901,8 +942,8 @@ impl MessagingUi {
 						.copied()
 						.filter(|page| {
 							page.offered(signed_out)
-								&& page.matches(&query, language)
-								&& (*page != Page::Profile || !query.is_empty())
+								&& page.matches(&query)
+								&& (*page != Page::Profile || !self.settings.query.is_empty())
 						})
 						.collect();
 					if visible.is_empty() {
@@ -973,11 +1014,11 @@ impl MessagingUi {
 			width,
 		);
 		if response.changed() {
-			let query = self.settings.query.to_lowercase();
-			if !self.settings.page.matches(&query, language)
+			let query = PageQuery::new(&self.settings.query, self.language);
+			if !self.settings.page.matches(&query)
 				&& let Some(page) = Page::ALL
 					.into_iter()
-					.find(|p| p.offered(signed_out) && p.matches(&query, language))
+					.find(|p| p.offered(signed_out) && p.matches(&query))
 			{
 				self.open_page(page);
 			}
@@ -2726,6 +2767,49 @@ fn outline_tree(ui: &mut egui::Ui, outline: &mut crate::settings_page::Outline) 
 	ui.add_space(4.0);
 	if let Some(section) = jump {
 		outline.jump(section);
+	}
+}
+
+#[cfg(test)]
+mod search_tests {
+	use super::{Language, Page, PageQuery};
+
+	#[test]
+	fn accessibility_search_uses_local_terms_without_losing_english_aliases() {
+		for term in [
+			"czcionka",
+			"przewijanie",
+			"animacje",
+			"odstępy",
+			"otf",
+			"CZCIONKA",
+		] {
+			assert!(
+				Page::Accessibility.matches(&PageQuery::new(term, Language::Polish)),
+				"{term}"
+			);
+		}
+		assert!(!Page::Accessibility.matches(&PageQuery::new("czcionka", Language::English)));
+		assert!(!Page::Account.matches(&PageQuery::new("czcionka", Language::Polish)));
+	}
+
+	#[test]
+	fn turkish_accessibility_search_distinguishes_dotted_and_dotless_i() {
+		for term in [
+			"KAYDIRMA",
+			"kaydırma",
+			"YAZI TİPİ",
+			"YAZI TI\u{307}PI\u{307}",
+			"MOTION",
+		] {
+			assert!(
+				Page::Accessibility.matches(&PageQuery::new(term, Language::Turkish)),
+				"{term}"
+			);
+		}
+		assert!(Page::MessagingPermissions.matches(&PageQuery::new("izinleri", Language::Turkish)));
+		assert!(!Page::Accessibility.matches(&PageQuery::new("KAYDİRMA", Language::Turkish)));
+		assert!(!Page::Account.matches(&PageQuery::new("KAYDIRMA", Language::Turkish)));
 	}
 }
 

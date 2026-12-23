@@ -482,6 +482,8 @@ message-requests-age-hours = {$count} giờ trước
 message-requests-age-days = {$count} ngày trước
 # Context: label
 message-requests-age-month = hơn 30 ngày trước
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } máy chủ chung
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -5266,6 +5268,7 @@ page-quick = Cài đặt nhanh
 description-quick = Những cài đặt hay thay đổi nhất, ở cùng một chỗ.
 page-accessibility = Trợ năng
 description-accessibility = Cỡ chữ, mật độ, thu phóng và chuyển động.
+settings-search-accessibility-keywords = phông chữ kiểu chữ cuộn hiệu ứng chuyển động hoạt ảnh khoảng cách
 section-experience = Trải nghiệm
 settings-related = Cài đặt liên quan
 settings-preview-first = Tin nhắn của bạn sẽ trông như thế này.
@@ -6660,6 +6663,8 @@ server-boost-needs-two = Mở khóa ở Cấp 2
 server-boost-needs-three = Mở khóa ở Cấp 3
 server-boost-progress = Hiện thanh tiến trình boost
 server-boost-progress-detail = Thanh này nằm dưới tên máy chủ trong danh sách kênh.
+server-boost-banner-picker-title = Chọn biểu ngữ máy chủ
+server-boost-splash-picker-title = Chọn nền lời mời
 server-boost-banner = Nền biểu ngữ máy chủ
 server-boost-banner-detail = Hiển thị ở đầu danh sách kênh.
 server-boost-banner-size = Tối thiểu 960×540, tỷ lệ 16:9. PNG hoặc JPEG.
@@ -6676,6 +6681,7 @@ server-boost-vanity-save = Đặt liên kết
 server-soundboard-title = Bảng âm thanh
 server-soundboard-subtitle = Tải lên âm thanh phản ứng mà mọi người trong máy chủ này có thể phát trong kênh thoại.
 server-soundboard-upload = Tải âm thanh lên
+server-soundboard-picker-title = Chọn âm thanh
 server-soundboard-sounds = Âm thanh
 server-soundboard-slots = Còn { $free }/{ $total } ô trống
 server-soundboard-empty = Chưa có âm thanh
@@ -7057,3 +7063,15 @@ forum-settings-module-1-week = 1 tuần
 forum-settings-module-24-hours = 24 giờ
 forum-settings-module-3-days = 3 ngày
 composer-placeholder-voice = Nhắn tin tới { $channel }
+server-file-picker-busy = Trước tiên, hãy đóng cửa sổ chọn tệp đang mở.
+server-file-preparation-interrupted = Việc chuẩn bị tệp đã bị gián đoạn. Hãy chọn lại tệp.
+server-file-open-error = Không thể mở tệp đã chọn.
+server-file-regular-required = Hãy chọn một tệp thông thường.
+server-file-read-error = Không thể đọc tệp đã chọn.
+server-file-image-format = Hãy chọn ảnh PNG, JPEG, GIF hoặc WebP.
+server-file-image-decode-error = Định dạng ảnh không được hỗ trợ hoặc ảnh quá lớn.
+server-file-image-prepare-error = Không thể chuẩn bị ảnh.
+server-file-manage-denied = Bạn không còn quyền quản lý máy chủ này.
+server-guide-response-invalid = Phản hồi về hướng dẫn máy chủ không hợp lệ.
+server-guide-queue-error = Không thể đưa yêu cầu về hướng dẫn máy chủ vào hàng đợi. Hãy thử lại.
+server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.

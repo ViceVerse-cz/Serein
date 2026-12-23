@@ -8016,7 +8016,8 @@ impl MessagingUi {
 		if self.menu_role_change && !state.server_admin.pending {
 			self.menu_role_change = false;
 			if let Some(error) = state.server_admin.error {
-				self.toasts.push(design::Level::Error, error);
+				self.toasts
+					.push(design::Level::Error, crate::i18n::translate_if_key(error));
 			}
 			// Settings own the admin state while open; otherwise drop the reload fence.
 			if !self.server_settings.is_open() {
