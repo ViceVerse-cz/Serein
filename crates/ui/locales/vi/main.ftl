@@ -2079,7 +2079,7 @@ polls-voters-loading = Đang tải người bình chọn…
 # Context: voters
 polls-voters-none = Chưa có ai bình chọn câu trả lời này.
 # Context: voters
-polls-voters-limit = Hiển thị 1.000 người bình chọn đầu tiên.
+polls-voters-limit = Danh sách này quá dài nên không thể hiển thị tất cả mọi người.
 # Context: creator
 polls-creator-title = Tạo một cuộc thăm dò ý kiến
 # Context: creator

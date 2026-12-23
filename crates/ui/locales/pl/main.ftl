@@ -1967,7 +1967,7 @@ polls-voters-loading = Ładowanie głosujących…
 # Context: voters
 polls-voters-none = Nikt nie zagłosował na tę odpowiedź.
 # Context: voters
-polls-voters-limit = Wyświetlanie pierwszych 1000 głosujących.
+polls-voters-limit = Ta lista jest zbyt długa, aby pokazać wszystkich.
 # Context: creator
 polls-creator-title = Utwórz ankietę
 # Context: creator

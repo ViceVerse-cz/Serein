@@ -2022,7 +2022,7 @@ polls-voters-loading = Caricamento votanti…
 # Context: voters
 polls-voters-none = Nessuno ha votato per questa risposta.
 # Context: voters
-polls-voters-limit = Mostrando i primi 1.000 votanti.
+polls-voters-limit = Questo elenco è troppo lungo per mostrare tutti.
 # Context: creator
 polls-creator-title = Crea un sondaggio
 # Context: creator

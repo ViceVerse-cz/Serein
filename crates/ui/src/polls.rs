@@ -334,6 +334,7 @@ pub fn show_voters(
 						users: &voters.users,
 						loading: voters.loading,
 						exhausted: voters.exhausted,
+						limited: voters.limited,
 						error: voters.error,
 						first_page,
 						loading_key: "polls-voters-loading",

@@ -68,9 +68,21 @@ pub const REACTION_USER_PAGE: usize = 100;
 pub const MAX_REACTION_USERS: usize = 1_000;
 pub const MAX_REACTION_USER_BYTES: usize = 256 * 1024;
 
+/// What is left to ask for after a page of accounts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PageEnd {
+	More,
+	Everyone,
+	/// The item or byte cap stopped the list; there may be more accounts.
+	Limit,
+}
+
 /// Appends a page of accounts, skipping known ones, within the item and byte caps.
-/// Returns whether nothing more should be asked for.
-pub(crate) fn merge_user_page(users: &mut Vec<User>, bytes: &mut usize, page: Vec<User>) -> bool {
+pub(crate) fn merge_user_page(
+	users: &mut Vec<User>,
+	bytes: &mut usize,
+	page: Vec<User>,
+) -> PageEnd {
 	let full_page = page.len() == REACTION_USER_PAGE;
 	for user in page {
 		if users.len() >= MAX_REACTION_USERS {
@@ -79,13 +91,19 @@ pub(crate) fn merge_user_page(users: &mut Vec<User>, bytes: &mut usize, page: Ve
 		if !users.iter().any(|known| known.id == user.id) {
 			let size = std::mem::size_of::<User>() + user.heap_bytes();
 			if bytes.saturating_add(size) > MAX_REACTION_USER_BYTES {
-				return true;
+				return PageEnd::Limit;
 			}
 			*bytes += size;
 			users.push(user);
 		}
 	}
-	!full_page || users.len() >= MAX_REACTION_USERS
+	if users.len() >= MAX_REACTION_USERS {
+		PageEnd::Limit
+	} else if full_page {
+		PageEnd::More
+	} else {
+		PageEnd::Everyone
+	}
 }
 
 pub struct ReactionUsers {
@@ -677,7 +695,8 @@ impl State {
 							return Err("Invalid reaction users");
 						}
 						details.exhausted |=
-							merge_user_page(&mut details.users, &mut details.bytes, users);
+							merge_user_page(&mut details.users, &mut details.bytes, users)
+								!= PageEnd::More;
 					}
 					Err(failure) => {
 						details.error = Some(failure.label());

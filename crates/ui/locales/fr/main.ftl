@@ -2038,7 +2038,7 @@ polls-voters-loading = Chargement des votants…
 # Context: voters
 polls-voters-none = Personne n'a voté pour cette réponse.
 # Context: voters
-polls-voters-limit = Affichage des 1 000 premiers votants.
+polls-voters-limit = Cette liste est trop longue pour afficher tout le monde.
 # Context: creator
 polls-creator-title = Créer un sondage
 # Context: creator

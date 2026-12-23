@@ -1956,7 +1956,7 @@ polls-voters-loading = 投票者を読み込んでいます…
 # Context: voters
 polls-voters-none = この回答に投票した人はいません。
 # Context: voters
-polls-voters-limit = 最初の 1,000 人の投票者を表示しています。
+polls-voters-limit = このリストは長すぎるため、全員は表示できません。
 # Context: creator
 polls-creator-title = 投票を作成
 # Context: creator

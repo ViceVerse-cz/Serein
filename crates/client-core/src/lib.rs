@@ -1597,6 +1597,12 @@ impl State {
 		}
 	}
 
+	/// Leaves every conversation; an open voter list belongs to the one being left.
+	fn deselect(&mut self) {
+		self.selected = None;
+		self.polls.voters = None;
+	}
+
 	fn record(&mut self, place: Place) {
 		self.reopening = None;
 		if self.trail.is_empty() && !matches!(place, Place::Home) {
@@ -1738,7 +1744,7 @@ impl State {
 		self.park_reply();
 		self.link_resolution.clear();
 		self.application_commands.clear();
-		self.selected = None;
+		self.deselect();
 		self.history_navigation.clear();
 		self.search_target = None;
 		self.restore_scroll = false;
@@ -1750,7 +1756,7 @@ impl State {
 		self.link_resolution.clear();
 		self.last_viewed_dm = None;
 		self.application_commands.clear();
-		self.selected = None;
+		self.deselect();
 		self.history_navigation.clear();
 		self.search_target = None;
 		self.restore_scroll = false;
@@ -1765,7 +1771,7 @@ impl State {
 		{
 			self.trail.drop_current();
 		}
-		self.selected = None;
+		self.deselect();
 		self.link_resolution.clear();
 		self.history_navigation.clear();
 		self.search_target = None;
@@ -1798,7 +1804,7 @@ impl State {
 				Place::Home => {
 					self.park_reply();
 					self.application_commands.clear();
-					self.selected = None;
+					self.deselect();
 					self.link_resolution.clear();
 					self.history_navigation.clear();
 					self.search_target = None;
@@ -4748,6 +4754,14 @@ impl State {
 			.is_some_and(|target| self.timeline.is_deleted(target))
 		{
 			self.reply = None;
+		}
+		if self
+			.polls
+			.voters
+			.as_ref()
+			.is_some_and(|voters| self.timeline.is_deleted(voters.message))
+		{
+			self.polls.voters = None;
 		}
 		if access_changed {
 			self.reconcile_permissions(previous_access);

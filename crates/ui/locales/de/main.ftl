@@ -2026,7 +2026,7 @@ polls-voters-loading = Abstimmende werden geladen…
 # Context: voters
 polls-voters-none = Niemand hat für diese Antwort gestimmt.
 # Context: voters
-polls-voters-limit = Zeigt die ersten 1.000 Abstimmenden.
+polls-voters-limit = Diese Liste ist zu lang, um alle anzuzeigen.
 # Context: creator
 polls-creator-title = Umfrage erstellen
 # Context: creator

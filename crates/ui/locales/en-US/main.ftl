@@ -2077,7 +2077,7 @@ polls-voters-loading = Loading voters…
 # Context: voters
 polls-voters-none = Nobody has voted for this answer.
 # Context: voters
-polls-voters-limit = Showing the first 1,000 voters.
+polls-voters-limit = This list is too long to show everyone.
 # Context: creator
 polls-creator-title = Create a Poll
 # Context: creator

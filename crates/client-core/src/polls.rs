@@ -2,7 +2,7 @@
 use crate::{
 	State,
 	auth::{AuthState, Failure},
-	reactions::{MAX_REACTION_USERS, REACTION_USER_PAGE, merge_user_page},
+	reactions::{MAX_REACTION_USERS, PageEnd, REACTION_USER_PAGE, merge_user_page},
 };
 use model::{Freshness, Id, Message, Patch, User, polls::Create};
 
@@ -56,6 +56,8 @@ pub struct Voters {
 	pub users: Vec<User>,
 	pub loading: bool,
 	pub exhausted: bool,
+	/// The list stopped at the item or byte cap rather than at its last voter.
+	pub limited: bool,
 	pub error: Option<&'static str>,
 	bytes: usize,
 	request: u64,
@@ -140,6 +142,7 @@ impl State {
 			users: Vec::new(),
 			loading: true,
 			exhausted: false,
+			limited: false,
 			error: None,
 			bytes: 0,
 			request,
@@ -189,7 +192,9 @@ impl State {
 				if users.len() > REACTION_USER_PAGE || users.iter().any(|user| user.id.0 == 0) {
 					return Err("Invalid poll voters");
 				}
-				voters.exhausted |= merge_user_page(&mut voters.users, &mut voters.bytes, users);
+				let end = merge_user_page(&mut voters.users, &mut voters.bytes, users);
+				voters.exhausted |= end != PageEnd::More;
+				voters.limited |= end == PageEnd::Limit;
 			}
 			Err(failure) => {
 				voters.error = Some(failure.label());

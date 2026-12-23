@@ -448,6 +448,8 @@ pub(crate) struct UserList<'a> {
 	pub users: &'a [model::User],
 	pub loading: bool,
 	pub exhausted: bool,
+	/// A cap stopped the list, so `limit_key` says it is incomplete.
+	pub limited: bool,
 	pub error: Option<&'static str>,
 	/// Placeholder rows while the first page is on its way.
 	pub first_page: usize,
@@ -491,7 +493,7 @@ pub(crate) fn user_list(
 			*profile = Some(user.clone());
 		}
 	}
-	if list.users.len() >= client_core::reactions::MAX_REACTION_USERS {
+	if list.limited {
 		crate::dialog::hint(ui, list.limit_key);
 	} else if let Some(error) = list.error {
 		crate::dialog::notice(ui, crate::dialog::Level::Warning, error);
@@ -589,6 +591,7 @@ pub fn show_users(
 					users: &details.users,
 					loading: details.loading,
 					exhausted: details.exhausted,
+					limited: details.users.len() >= client_core::reactions::MAX_REACTION_USERS,
 					error: details.error,
 					first_page,
 					loading_key: "reactions-show-users-loading-reactions",

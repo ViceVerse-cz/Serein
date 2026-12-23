@@ -2029,7 +2029,7 @@ polls-voters-loading = 正在載入投票者…
 # Context: voters
 polls-voters-none = 目前沒有人投給這個答案。
 # Context: voters
-polls-voters-limit = 僅顯示前 1,000 位投票者。
+polls-voters-limit = 此清單太長，無法顯示所有人。
 # Context: creator
 polls-creator-title = 建立投票
 # Context: creator

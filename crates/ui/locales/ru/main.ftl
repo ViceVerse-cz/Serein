@@ -2052,7 +2052,7 @@ polls-voters-loading = Загрузка проголосовавших…
 # Context: voters
 polls-voters-none = За этот вариант никто не голосовал.
 # Context: voters
-polls-voters-limit = Показаны первые 1000 проголосовавших.
+polls-voters-limit = Список слишком длинный, чтобы показать всех.
 # Context: creator
 polls-creator-title = Создать опрос
 # Context: creator

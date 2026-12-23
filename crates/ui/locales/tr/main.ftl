@@ -2023,7 +2023,7 @@ polls-voters-loading = Oy verenler yükleniyor…
 # Context: voters
 polls-voters-none = Bu yanıta kimse oy vermedi.
 # Context: voters
-polls-voters-limit = İlk 1000 oy veren gösteriliyor.
+polls-voters-limit = Bu liste herkesi gösteremeyecek kadar uzun.
 # Context: creator
 polls-creator-title = Anket oluştur
 # Context: creator

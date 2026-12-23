@@ -1995,7 +1995,7 @@ polls-voters-loading = 투표한 사람 불러오는 중…
 # Context: voters
 polls-voters-none = 이 답변에 투표한 사람이 없습니다.
 # Context: voters
-polls-voters-limit = 투표한 사람 1,000명까지 표시합니다.
+polls-voters-limit = 목록이 너무 길어 모두 표시할 수 없습니다.
 # Context: creator
 polls-creator-title = 투표 만들기
 # Context: creator

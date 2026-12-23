@@ -2037,7 +2037,7 @@ polls-voters-loading = Načítání hlasujících…
 # Context: voters
 polls-voters-none = Pro tuto odpověď nikdo nehlasoval.
 # Context: voters
-polls-voters-limit = Zobrazuje se prvních 1 000 hlasujících.
+polls-voters-limit = Tento seznam je příliš dlouhý, takže nelze zobrazit všechny.
 # Context: creator
 polls-creator-title = Vytvořit anketu
 # Context: creator
