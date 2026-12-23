@@ -2845,7 +2845,10 @@ impl TimelineView {
 		let time = if at.date() == crate::local_time::now().date() {
 			clock
 		} else {
-			format!("{} {}, {clock}", at.month(), at.day())
+			format!(
+				"{}, {clock}",
+				crate::local_time::named_date(at.date(), false)
+			)
 		};
 		Some(crate::i18n::translate_count(
 			if more {
@@ -3989,7 +3992,7 @@ impl TimelineView {
 					if starts_day {
 						divider(
 							ui,
-							format!("{} {}, {}", day.month(), day.day(), day.year()),
+							crate::local_time::named_date(day, true),
 							false,
 							self.compact_messages,
 							Some(order(0)),
