@@ -8834,6 +8834,74 @@ mod tests {
 		assert_eq!(media_stop(true, true, false), Everything);
 		assert_eq!(media_stop(false, false, true), Everything);
 	}
+	/// The logic pass stops audio of a deleted message while the window is minimized; a
+	/// thread's starter is kept outside the timeline and needs the same.
+	#[test]
+	fn thread_starter_audio_is_tracked_until_the_starter_is_deleted() {
+		let mut state = test_support::chat_demo_state();
+		let permissions = test_support::permission_snapshot(&state);
+		state.permissions.replace(permissions).unwrap();
+		let (thread, parent) = state
+			.channels
+			.iter()
+			.find(|c| {
+				matches!(c.kind, 10..=12)
+					&& c.parent_id
+						.and_then(|id| state.channel(id))
+						.is_some_and(|p| matches!(p.kind, 0 | 5))
+			})
+			.map(|c| (c.id, c.parent_id.unwrap()))
+			.expect("fixture thread under a text channel");
+		state.select(thread);
+		let Some(client_core::Command::ThreadStarter { request, .. }) =
+			state.request_thread_starter()
+		else {
+			panic!("thread requests its starter");
+		};
+		let attachment = model::Attachment {
+			id: model::Id(10),
+			filename: "synthetic-clip.mp3".into(),
+			description: None,
+			content_type: Some("audio/mpeg".into()),
+			size: 64,
+			media: model::EmbedMedia::default(),
+			spoiler: false,
+			duration_ms: None,
+			waveform: vec![],
+		};
+		let mut starter = test_support::message(thread.0, parent);
+		starter.attachments = vec![attachment.clone()];
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::ThreadStarter {
+				thread,
+				request,
+				result: Ok(starter),
+			},
+		});
+		let origin = ui::AudioOrigin::Attachment;
+		assert!(audio_attachment_rendered(
+			&state,
+			parent,
+			thread,
+			&attachment,
+			origin
+		));
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::Delete {
+				channel: parent,
+				id: thread,
+			},
+		});
+		assert!(!audio_attachment_rendered(
+			&state,
+			parent,
+			thread,
+			&attachment,
+			origin
+		));
+	}
 	#[test]
 	fn deleted_audio_keeps_playing_only_while_its_card_is_retained() {
 		let mut state = test_support::audio_demo_state();

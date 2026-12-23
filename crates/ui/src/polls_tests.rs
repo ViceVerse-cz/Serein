@@ -123,6 +123,21 @@ fn position(text: &[(String, Rect)], target: &str) -> Pos2 {
 		.center()
 }
 
+/// A thread's starter shows its poll outside the poll's channel, where no request can be sent.
+#[test]
+fn poll_outside_the_open_channel_cannot_show_results() {
+	let (state, mut message) = fixture();
+	message.channel = model::Id(message.channel.0 + 1);
+	let ctx = context(false);
+	let mut cards = Cards::default();
+	let (_, _, text) = card_frame(&ctx, &mut cards, &state, &message, 500.0, vec![]);
+	let show = position(&text, "Show results");
+	let (action, _, _) = card_frame(&ctx, &mut cards, &state, &message, 500.0, click(show));
+	assert!(action.is_none());
+	let (_, _, text) = card_frame(&ctx, &mut cards, &state, &message, 500.0, vec![]);
+	position(&text, "Show results");
+}
+
 #[test]
 fn selection_preview_and_pending_cards_preserve_vote_actions() {
 	let (mut state, mut message) = fixture();

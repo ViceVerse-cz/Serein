@@ -9842,6 +9842,120 @@ mod tests {
 		}
 		assert_eq!(view.unread_boundary, Some(Id(thread.0 + 10)));
 	}
+	/// A live change to `id` in `channel`, as the service sends it for any conversation.
+	fn apply_event(state: &mut State, event: client_core::Event) {
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event,
+		});
+	}
+	fn attachments_patch(
+		channel: Id,
+		id: Id,
+		attachments: Vec<model::Attachment>,
+	) -> model::MessagePatch {
+		model::MessagePatch {
+			poll: model::Patch::Absent,
+			sticker_items: model::Patch::Absent,
+			flags: model::Patch::Absent,
+			components: model::Patch::Absent,
+			application_id: model::Patch::Absent,
+			extra_content: Default::default(),
+			reactions: model::Patch::Absent,
+			id,
+			channel,
+			content: model::Patch::Absent,
+			mentions: model::Patch::Absent,
+			edited: model::Patch::Absent,
+			embeds: model::Patch::Absent,
+			embeds_suppressed: model::Patch::Absent,
+			attachments: model::Patch::Value(attachments),
+		}
+	}
+	#[test]
+	fn thread_starter_follows_parent_edits_and_deletes() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		for bulk in [false, true] {
+			let (mut state, thread, parent, request) = thread_awaiting_starter(1);
+			let mut starter = test_support::message(thread.0, parent);
+			starter.attachments = vec![image_upload(10), image_upload(11)];
+			land_starter(&mut state, thread, request, starter);
+			let patch = attachments_patch(parent, thread, vec![image_upload(10)]);
+			apply_event(&mut state, client_core::Event::Patch(patch));
+			assert_eq!(
+				state.thread_starter().map(|m| m.attachments.len()),
+				Some(1),
+				"the removed upload is gone"
+			);
+			let mut view = TimelineView::default();
+			for _ in 0..4 {
+				banner_frame(&ctx, &mut view, &mut state, vec![], false);
+			}
+			view.viewing = Some((thread, Id(10)));
+			banner_frame(&ctx, &mut view, &mut state, vec![], false);
+			assert_eq!(view.viewing, Some((thread, Id(10))));
+			let deletion = if bulk {
+				client_core::Event::DeleteBulk {
+					channel: parent,
+					ids: vec![thread],
+				}
+			} else {
+				client_core::Event::Delete {
+					channel: parent,
+					id: thread,
+				}
+			};
+			apply_event(&mut state, deletion);
+			banner_frame(&ctx, &mut view, &mut state, vec![], false);
+			assert!(state.thread_starter().is_none());
+			assert_eq!(view.viewing, None, "the viewer closes with its message");
+			assert!(state.request_thread_starter().is_none(), "nothing to fetch");
+		}
+	}
+	#[test]
+	fn thread_starter_fetch_overtaken_by_an_edit_is_fetched_again() {
+		let (mut state, thread, parent, request) = thread_awaiting_starter(0);
+		let patch = attachments_patch(parent, thread, vec![]);
+		apply_event(&mut state, client_core::Event::Patch(patch));
+		let mut stale = test_support::message(thread.0, parent);
+		stale.attachments = vec![image_upload(10)];
+		land_starter(&mut state, thread, request, stale);
+		assert!(
+			state.thread_starter().is_none(),
+			"the copy read before the edit is dropped"
+		);
+		assert!(state.request_thread_starter().is_some());
+	}
+	#[test]
+	fn unread_divider_moves_in_the_pass_that_shows_the_starter() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		// A second layout pass would hide a divider that lags one pass.
+		ctx.options_mut(|options| options.max_passes = std::num::NonZeroUsize::MIN);
+		let (mut state, thread, parent, request) = thread_awaiting_starter(1);
+		let system = Id(thread.0 + 5);
+		let mut message = test_support::message(system.0, thread);
+		message.kind = 21;
+		message.content.clear();
+		state.timeline.insert(message, false, false).unwrap();
+		state
+			.apply_read_state(client_core::read_state::Event::Snapshot {
+				entries: Some(vec![(thread, Some(thread), 0)]),
+				version: Some(1),
+				partial: false,
+			})
+			.unwrap();
+		let mut view = TimelineView::default();
+		for _ in 0..4 {
+			banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		}
+		assert_eq!(view.unread_boundary, Some(system));
+		let starter = test_support::message(thread.0, parent);
+		land_starter(&mut state, thread, request, starter);
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		assert_eq!(view.unread_boundary, Some(Id(thread.0 + 10)));
+	}
 	/// The starter lives in the parent channel, so its row offers no message actions.
 	#[test]
 	fn thread_starter_stays_read_only() {
