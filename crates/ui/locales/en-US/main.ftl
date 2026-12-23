@@ -4220,7 +4220,7 @@ timeline-show-with-scroll-view-original-message = View original message
 timeline-show-with-scroll-wait-for-readable-current-message-history = Wait for readable, current message history
 # Context: show_with_scroll
 timeline-show-with-scroll-you-cannot-view-this-conversation = You cannot view this conversation.
-# Context: starter_row
+# Context: starter_rule
 timeline-starter-row-thread-started-from-this-message = Thread started from this message
 # Context: unread_banner
 timeline-unread-banner-unread-messages = Unread messages

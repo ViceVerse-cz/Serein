@@ -189,9 +189,12 @@ impl Cards {
 						"polls-card-show-results"
 					};
 					if ui
-						.add_enabled_ui(state.polls.pending.is_none(), |ui| {
-							design::text_action(ui, read_label)
-						})
+						.add_enabled_ui(
+							// Results can only be requested in the open conversation.
+							state.polls.pending.is_none()
+								&& state.selected == Some(message.channel),
+							|ui| design::text_action(ui, read_label),
+						)
 						.inner
 						.clicked()
 					{

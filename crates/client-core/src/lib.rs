@@ -3318,6 +3318,7 @@ impl State {
 			self.clear_search();
 			self.search_target = None;
 		}
+		self.observe_thread_starter(&envelope.event);
 		// Search is a snapshot. A mutation can race an in-flight index response; invalidate
 		// its snippets instead of restoring deleted/edited text from an older index.
 		if matches!(&envelope.event,Event::Patch(p) if Some(p.channel)==self.selected)
@@ -4707,6 +4708,9 @@ impl State {
 				self.member_search = Default::default();
 				self.members = None;
 				self.timeline.clear();
+				// Missed edits and deletes are not replayed, and lost access must not keep
+				// the copy, so it is read again like the timeline.
+				self.reset_thread_starter();
 				self.freshness = Freshness::Stale;
 				self.cancel_history();
 				self.status = "";
