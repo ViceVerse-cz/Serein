@@ -1216,7 +1216,15 @@ fn descends(mut pid: u32, ancestor: u32, parent: impl Fn(u32) -> Option<u32>) ->
 	false
 }
 
-pub(super) fn audio_apps() -> Result<Vec<AudioApp>, &'static str> {
+fn prioritize_apps(filter: AudioFilter, apps: impl Iterator<Item = AudioApp>) -> Vec<AudioApp> {
+	let mut apps: Vec<_> = apps.collect();
+	if matches!(filter, AudioFilter::Apps(_)) {
+		apps.sort_by_key(|app| !filter.allows(app.id));
+	}
+	apps
+}
+
+pub(super) fn audio_apps(filter: AudioFilter) -> Result<Vec<AudioApp>, &'static str> {
 	let own = OwnApplication::current()?;
 	let mut native = Native::new()?;
 	let started = Instant::now();
@@ -1231,7 +1239,7 @@ pub(super) fn audio_apps() -> Result<Vec<AudioApp>, &'static str> {
 		}
 		if let Some(request) = &mut listing {
 			if let Some(inputs) = request.take()? {
-				return Ok(inputs.iter().filter_map(audio_app).collect());
+				return Ok(prioritize_apps(filter, inputs.iter().filter_map(audio_app)));
 			}
 		} else {
 			listing = Some(Enumeration::start(&native, &own)?);
@@ -1793,6 +1801,22 @@ pub(super) fn check_isolation() {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn recreated_selected_input_precedes_the_picker_limit() {
+		use super::{AudioApp, AudioFilter, prioritize_apps};
+		use client_core::screen::MAX_AUDIO_APPS;
+		let selected = MAX_AUDIO_APPS as u64 + 1;
+		let mut ids = [0; MAX_AUDIO_APPS];
+		ids[0] = selected;
+		let inputs = (1..=selected).map(|id| AudioApp {
+			id,
+			name: id.to_string(),
+		});
+		let apps = prioritize_apps(AudioFilter::Apps(ids), inputs);
+		assert_eq!(apps[0].id, selected);
+		assert_eq!(apps[1].id, 1);
+	}
+
 	use super::{Input, audio_app_with_start};
 
 	#[test]

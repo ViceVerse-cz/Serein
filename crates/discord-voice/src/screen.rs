@@ -143,7 +143,7 @@ pub fn supported() -> bool {
 /// Called on the source worker only when the user opens the app audio list.
 pub fn audio_apps(_filter: client_core::screen::AudioFilter) -> Vec<client_core::screen::AudioApp> {
 	#[cfg(target_os = "linux")]
-	let apps = audio_linux::audio_apps().unwrap_or_default();
+	let apps = audio_linux::audio_apps(_filter).unwrap_or_default();
 	#[cfg(target_os = "macos")]
 	let apps = capture::audio_apps(_filter);
 	#[cfg(target_os = "windows")]
