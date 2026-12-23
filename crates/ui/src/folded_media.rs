@@ -21,7 +21,7 @@ pub(crate) enum Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Item {
 	Embed(u64),
-	/// Media a component links to, by its place in the message and its address.
+	/// Media a component links to, by its address and its rank among the message's media there.
 	Component(u64),
 	Attachment(Id),
 }
@@ -33,8 +33,8 @@ impl Item {
 		(position, group).hash(&mut hasher);
 		Self::Embed(hasher.finish())
 	}
-	pub(crate) fn component(place: egui::Id, url: &str) -> Self {
-		Self::Component(place.with(url).value())
+	pub(crate) fn component(rank: usize, url: &str) -> Self {
+		Self::Component(egui::Id::unique((rank, url)).value())
 	}
 }
 

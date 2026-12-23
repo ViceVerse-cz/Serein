@@ -600,13 +600,11 @@ fn fold_kind(embed: &Embed) -> crate::folded_media::Kind {
 pub(crate) fn linked_media_folded(ctx: &egui::Context, message: &Message) -> bool {
 	!message.embeds_suppressed
 		&& groups(&message.embeds, split_kinds(ctx)).any(|(index, group)| {
-			linked_media(&group[0])
-				&& crate::folded_media::folded(
-					ctx,
-					crate::folded_media::Kind::LinkedMedia,
-					message.id,
-					|| crate::folded_media::Item::embeds(index, group),
-				)
+			// A whole gallery folds as its first member, which may be a page card.
+			group.iter().any(linked_media)
+				&& crate::folded_media::folded(ctx, fold_kind(&group[0]), message.id, || {
+					crate::folded_media::Item::embeds(index, group)
+				})
 		})
 }
 
@@ -2747,6 +2745,8 @@ mod tests {
 				groups(&message.embeds, split_kinds(&ctx)).count(),
 				groups_drawn
 			);
+			// The shared address stays in the text while the image is folded.
+			assert_eq!(linked_media_folded(&ctx, &message), !linked_media);
 			let mut images = Avatars::default();
 			ctx.run_ui(egui::RawInput::default(), |ui| {
 				show(
