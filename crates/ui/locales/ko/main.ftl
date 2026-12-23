@@ -6554,6 +6554,7 @@ sign-in-status-connecting = Discord에 연결 중…
 sign-in-status-reconnecting = Discord에 다시 연결 중…
 sign-in-status-waiting = Discord 로그인 대기 중
 sign-in-status-crashed = 로그인 창이 예기치 않게 닫혔습니다. 다시 시도하세요.
+sign-in-status-webkit = 이 창을 열려면 WebKitGTK 6.0이 필요합니다. 설치한 후 다시 시도하세요.
 sign-in-status-incomplete = 로그인이 완료되지 않았습니다. 다시 시도하세요.
 sign-in-status-expired = 세션이 만료되었습니다. 다시 로그인하세요.
 sign-in-status-challenged = Discord에서 Serein이 처리할 수 없는 보안 확인을 요청했습니다. 공식 클라이언트에서 확인을 완료하세요.

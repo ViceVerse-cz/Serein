@@ -122,6 +122,7 @@ fn main() -> eframe::Result {
 			std::process::exit(2);
 		}
 	}
+	platform::vulkan_drivers::skip_absent_hardware();
 	platform::memory::tune_allocator();
 	#[cfg(all(debug_assertions, feature = "demo"))]
 	if std::env::args().any(|arg| arg == "--demo")
@@ -1826,8 +1827,10 @@ impl Desktop {
 		preferences: Result<local_store::AppPreferences, local_store::StoreError>,
 		local_store: Option<local_store::LocalStore>,
 	) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+		#[cfg(target_os = "linux")]
+		ui::fonts::store_inflated_with(platform::mapped_file::store);
 		ui::fonts::install(&cc.egui_ctx);
-		ui::emoji::install(&cc.egui_ctx)?;
+		ui::emoji::install(&cc.egui_ctx);
 		ui::icons::install(&cc.egui_ctx);
 		#[cfg(feature = "demo")]
 		if demo {

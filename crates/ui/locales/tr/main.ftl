@@ -6514,6 +6514,7 @@ sign-in-status-connecting = Discord’a bağlanılıyor…
 sign-in-status-reconnecting = Discord’a yeniden bağlanılıyor…
 sign-in-status-waiting = Discord’a giriş yapılması bekleniyor
 sign-in-status-crashed = Giriş penceresi beklenmedik şekilde kapandı. Tekrar deneyin.
+sign-in-status-webkit = Bu pencereyi açmak için WebKitGTK 6.0 gerekiyor. Yükleyip tekrar deneyin.
 sign-in-status-incomplete = Giriş tamamlanmadı. Tekrar deneyin.
 sign-in-status-expired = Oturumunuzun süresi doldu. Yeniden giriş yapın.
 sign-in-status-challenged = Discord, Serein’in gerçekleştiremediği bir güvenlik kontrolü istedi. Kontrolü resmî uygulamada tamamlayın.

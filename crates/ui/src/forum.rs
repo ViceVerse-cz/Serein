@@ -1831,8 +1831,7 @@ fn preview_label(
 			let image = if let Some(id) = custom {
 				images.custom_emoji(ui.ctx(), id, token.starts_with("<a:"), size, demo)
 			} else {
-				cell.zip(crate::emoji::atlas(ui.ctx()))
-					.map(|(cell, atlas)| crate::emoji::image_cell(atlas, token, cell, size))
+				cell.and_then(|cell| crate::emoji::image_cell(ui.ctx(), token, cell, size))
 			};
 			if let Some(image) = image {
 				image.paint_at(ui, rect);

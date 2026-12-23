@@ -6514,6 +6514,7 @@ sign-in-status-connecting = Discord に接続中…
 sign-in-status-reconnecting = Discord に再接続中…
 sign-in-status-waiting = Discord へのログインを待っています
 sign-in-status-crashed = ログインウィンドウが予期せず閉じました。もう一度お試しください。
+sign-in-status-webkit = このウィンドウを開くには WebKitGTK 6.0 が必要です。インストールしてから、もう一度お試しください。
 sign-in-status-incomplete = ログインが完了しませんでした。もう一度お試しください。
 sign-in-status-expired = セッションの有効期限が切れました。もう一度ログインしてください。
 sign-in-status-challenged = Discord から、Serein では対応できないセキュリティ確認を求められました。公式クライアントで確認を完了してください。

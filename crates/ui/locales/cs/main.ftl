@@ -6649,6 +6649,7 @@ sign-in-status-connecting = Připojování k Discordu…
 sign-in-status-reconnecting = Opětovné připojování k Discordu…
 sign-in-status-waiting = Čeká se na přihlášení k Discordu
 sign-in-status-crashed = Přihlašovací okno se nečekaně zavřelo. Zkuste to znovu.
+sign-in-status-webkit = K otevření tohoto okna je potřeba WebKitGTK 6.0. Nainstalujte ho a zkuste to znovu.
 sign-in-status-incomplete = Přihlášení nebylo dokončeno. Zkuste to znovu.
 sign-in-status-expired = Platnost relace vypršela. Přihlaste se znovu.
 sign-in-status-challenged = Discord vyžaduje bezpečnostní kontrolu, kterou Serein nedokáže provést. Dokončete ji v oficiální aplikaci.

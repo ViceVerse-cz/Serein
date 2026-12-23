@@ -6542,6 +6542,7 @@ sign-in-status-connecting = 正在连接 Discord…
 sign-in-status-reconnecting = 正在重新连接 Discord…
 sign-in-status-waiting = 正在等待登录 Discord
 sign-in-status-crashed = 登录窗口意外关闭。请重试。
+sign-in-status-webkit = 打开此窗口需要 WebKitGTK 6.0。请安装后重试。
 sign-in-status-incomplete = 登录未完成。请重试。
 sign-in-status-expired = 你的会话已过期。请重新登录。
 sign-in-status-challenged = Discord 要求进行 Serein 无法完成的安全验证。请在官方客户端中完成验证。

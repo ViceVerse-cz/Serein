@@ -3104,7 +3104,7 @@ mod tests {
 			Some("party")
 		);
 		let ctx = egui::Context::default();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		let channel = state.selected.unwrap();
 		let titled = model::Gif {
@@ -3826,7 +3826,7 @@ mod tests {
 	#[test]
 	fn reaction_search_keyboard_selection_permissions_and_session_reset() {
 		let ctx = egui::Context::default();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		// The emoji tab's frecency settings read is not under test here.
 		state.gifs.sync_attempted = true;
@@ -3948,7 +3948,7 @@ mod tests {
 		// node list, so every frame must keep the focused widget registered as a node.
 		let ctx = egui::Context::default();
 		ctx.enable_accesskit();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		state.gifs.sync_attempted = true;
 		let message = Id(500);
@@ -4028,7 +4028,7 @@ mod tests {
 	#[test]
 	fn sticker_picker_search_keyboard_send_preserves_draft_and_resets_session() {
 		let ctx = egui::Context::default();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		test_support::seed_stickers(&mut state);
 		let channel = state.selected.unwrap();
@@ -4109,7 +4109,7 @@ mod tests {
 	#[test]
 	fn gif_search_keeps_focus_when_the_back_button_appears() {
 		let ctx = egui::Context::default();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		let channel = state.selected.unwrap();
 		let mut picker = Picker {
