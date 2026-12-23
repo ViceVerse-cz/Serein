@@ -11,7 +11,7 @@ Squashed from https://github.com/emilk/egui/pull/8801 at a299c9799688.
  2 files changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/crates/egui-wgpu/src/lib.rs b/crates/egui-wgpu/src/lib.rs
-index 643482478..43a4b4880 100644
+index b70843476..ce0404ea2 100644
 --- a/crates/egui-wgpu/src/lib.rs
 +++ b/crates/egui-wgpu/src/lib.rs
 @@ -78,6 +78,21 @@ pub struct SurfaceConfig {
@@ -53,10 +53,10 @@ index 643482478..43a4b4880 100644
  }
  
 diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
-index cd90f980c..dae56e106 100644
+index 0fd482192..9f5573d71 100644
 --- a/crates/egui-wgpu/src/winit.rs
 +++ b/crates/egui-wgpu/src/winit.rs
-@@ -239,6 +239,7 @@ impl Painter {
+@@ -334,6 +334,7 @@ impl Painter {
          let SurfaceConfig {
              present_mode,
              desired_maximum_frame_latency,
@@ -64,8 +64,8 @@ index cd90f980c..dae56e106 100644
          } = *config;
  
          // Transaction presentation can hold a drawable until the transaction commits. Keep the
-@@ -890,7 +891,9 @@ impl Painter {
-         }
+@@ -1093,7 +1094,9 @@ impl Painter {
+         };
  
          if let Some(output_frame) = output_frame {
 -            window.pre_present_notify();

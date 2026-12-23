@@ -88,12 +88,13 @@ pub enum Status {
 	Securing,
 	WaitingForPeer,
 	Ready {
-		privacy_code: String,
+		/// `None` when a guild Stage channel uses transport encryption without DAVE E2EE.
+		privacy_code: Option<String>,
 	},
 	RemoteAudio,
 	/// Round trip on the call's signaling socket. Cleared when the socket is replaced.
 	Latency(Option<std::time::Duration>),
-	/// Latest active user IDs, zero-padded to the 64-participant limit.
+	/// Latest active user IDs, zero-padded: this account and every decoded voice.
 	Speaking(Box<[u64; 64]>),
 }
 

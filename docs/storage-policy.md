@@ -18,7 +18,8 @@ own user, servers (with emoji and sticker metadata), channels and DM recipients,
 roles and overwrites, read cursors and mention counts, notification settings, joined-thread
 metadata, relationships (friends, requests and ignored users with their usernames, blocks,
 friend nicknames and dates), message-request and spam lists, the server folder layout,
-verification gates, and friends' and DM recipients' last status and custom status. It holds no
+verification gates with each community server's artwork hashes, rules channel and Server Guide
+resource channel IDs, and friends' and DM recipients' last status and custom status. It holds no
 message content, activities, token or session ID. Discord's native client keeps a comparable
 store (guilds, channels, read states, settings, users, relationships; binary strings only).
 
@@ -549,8 +550,13 @@ network access. There is no image cache directory, telemetry, or automatic uploa
 Server navigation remembers at most 1,024 guild/channel ID pairs in session RAM
 (16 KiB vector payload, plus its fixed header). Updating a visit replaces that
 server's entry; the oldest visit is evicted at capacity. There are no names,
-message contents, timers, disk writes, or schema changes. Logout releases the
-list; it is not restored across application restarts. Reopening a server checks
+message contents or timers. Logout releases the list. The 32 most recent text
+channels, and the one conversation open when the app was last used with its server
+ID, are also kept in the account's channel preferences record (below), so a
+restart or account switch opens where it was left. That happens once per session,
+only before the user navigates, through the same selection a click makes; a
+conversation that is gone or no longer visible gives way to its server's own
+target, or Friends. Reopening a server checks
 current channel membership, supported kind, and view permission before selecting
 its remembered channel, otherwise preferring an accessible ordinary text/forum
 channel. Voice selection only opens its existing preview, never joins a call.
@@ -684,7 +690,9 @@ conversations, and opens the message through the existing chat-link navigation.
 Channel preferences (September 21, schema 15): favorites, pins and collapsed categories are
 device-local, account-isolated SQLite preferences. Pins cover home DMs. Favorites cover guild
 channels. All three lists together contain at most 256 IDs,
-with at most 6 KiB retained vector storage and an 8 KiB serialized record. Loading
+with at most 6 KiB retained vector storage and an 8 KiB serialized record. The
+record also holds the last text channel of at most 32 servers and the last open
+conversation (IDs only). Loading
 and saving run on the existing bounded cache worker; corrupt/oversized records and
 save failures are shown. Shortcuts survive restart and are removed on account
 logout. They do not sync to Discord. Channel edit drafts, authoritative settings,
@@ -818,9 +826,8 @@ switch (enabled by default, including older saved preferences) are saved in the 
 SQLite singleton (16 KiB maximum), using the existing background worker. The GPU preference
 and graphics API are fixed enum values in this same device-local record. Unknown API
 keys from newer builds fall back to Automatic without rejecting the other settings. The Linux
-hide-window-decorations boolean is stored in this same record and defaults to false. The home
-list's collapsed message requests section is another boolean in this record; closing it persists
-until the owner reopens it. These survive restart/logout; demo controls never read or write them.
+hide-window-decorations boolean is stored in this same record and defaults to false.
+These survive restart/logout; demo controls never read or write them.
 Save failures remain visible.
 The optional voice profile preserves older records: an absent profile migrates the legacy
 suppression boolean to Custom with RNNoise/Off, AEC on, and no AGC/sensitivity gate.
@@ -939,7 +946,7 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | Remembered accounts (switcher) | `accounts` table in `client.sqlite3`: at most 8 rows of account ID, username, display name (64 bytes each), avatar hash, last-use timestamp and a flag recording whether the credential store holds that account's entry; no token | Logging out of, or forgetting, that account; the least recently used row is pruned past 8, taking its token and cached data with it |
 | History and drafts | `SEREIN_DATA_DIR/client.sqlite3` when an absolute override is set; otherwise `dirs::data_local_dir()/serein-development/client.sqlite3` for default source builds and `dirs::data_local_dir()/serein/client.sqlite3` for packaged builds | Clear cached history also clears service images and keeps drafts; logout clears the authenticated account’s history and drafts |
 | Messages | 500 per window, at most 20 stored channel windows globally, 48 MiB estimated text/metadata; SQLite main database capped at 64 MiB. A window that reaches its channel's first message also stores that message ID, so the channel introduction can show with the cached window | Oldest touched channel evicted transactionally, with its first-message ID |
-| Avatar, server-icon, profile-banner and message-preview PNGs | Account subdirectory beneath the selected application-data root's `avatars`; media defaults to 1 GiB / 4096 files per account (owner presets 256 MiB–4 GiB), shared artwork (emoji, badges, server tags and icons, role icons, decorations, nameplates) to 128 MiB / 4096 files in `artwork/` (presets 64–512 MiB), 90 days since last use by default (presets 7–365), at most 2 MiB per preview (512 KiB for icons/avatars) | Clear cache, per-partition clear in Settings › Storage, or account logout; versioned avatar/icon/banner keys and hashed media-source keys separate changed images |
+| Avatar, server-icon, profile-banner and message-preview PNGs | Account subdirectory beneath the selected application-data root's `avatars`; media defaults to 1 GiB / 4096 files per account (owner presets 256 MiB–4 GiB), shared artwork (emoji, badges, server tags and icons, role icons, decorations, nameplates) to 128 MiB / 4096 files in `artwork/` (presets 64–512 MiB), 90 days since last use by default (presets 7–365), at most 2 MiB per preview (512 KiB for icons/avatars; 2 MiB for a sharper avatar rendition) | Clear cache, per-partition clear in Settings › Storage, or account logout; versioned avatar/icon/banner keys and hashed media-source keys separate changed images |
 | Selected profile metadata | One session-memory record, at most 64 KiB; profile response body at most 256 KiB | Closing/changing the profile, session reset or logout; no SQLite profile table |
 | Explicit attachment downloads | User-selected destination, 1 byte through 1 GiB per original file; one active dialog/transfer; randomized sibling partial while writing, resumed by range after an interruption within the same job | Cancel/error removes the partial when possible; completed downloads remain user-owned outside cache cleanup |
 | Selected upload source | Up to ten session-only paths (4096 encoded bytes each), filenames (256 UTF-8 bytes each) and size/modified metadata; 1,073,741,824 bytes total, read in 64 KiB chunks | Removal, send completion/failure, cancellation or session teardown; sources are never copied to recovery/cache files or deleted |
@@ -953,8 +960,11 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | Audio devices, input profile/custom processing, push-to-talk and gain | Device-wide `app_preferences` SQLite singleton, bounded to 16 KiB; device names ≤1,024 bytes each | Retained across restart/logout; demo changes remain in memory |
 | Confirm before switching calls | Boolean `confirm_call_switch` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off joins another call without the "Switch calls?" prompt; demo changes remain in memory |
 | Automatic emoticon conversion | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; converts standalone emoticons on message send/edit; demo changes remain in memory |
+| Composer send-time timestamps, code-block unindent and text replacements | Booleans plus at most 32 literal rules (search ≤256 characters, replacement ≤1024 characters, ≤2048 bytes across all rules, no control characters; invalid or empty rules are not persisted) in the existing device-wide `app_preferences` singleton (whole blob capped at 16 KiB on save); all default off/empty, including older saved preferences | Retained across restart/logout; run in order on sends — emoticons, then replacements (outside code only; also on edits only when opted in), then timestamps (also skipping links and markup tokens, at most 16 per message) and unindent, then link cleaning when on; demo preset changes remain in memory |
+| Reduced motion | Enum in the existing device-wide `app_preferences` singleton; defaults to following the system, including older saved preferences | Retained across restart/logout; the system's own preference is read live and never stored; demo changes remain in memory |
+| DM call panel height | Two bounded integers (voice-only and video, 0 = automatic) in the existing device-wide `app_preferences` singleton; no conversation or account identifier | Changed only by dragging the panel; retained across restart/logout; demo changes remain in memory |
+| Username display mode and device icons | Enum/boolean in the existing device-wide `app_preferences` singleton; defaults off | Retained across restart/logout; device kinds are derived only from presence `client_status` data already received, with nothing extra requested or stored |
 | Preload on hover | Boolean in the existing device-wide `app_preferences` singleton; defaults off (the official client sends no such requests); a value already saved is kept, and preferences saved before the setting existed read as off | Retained across restart/logout; off stops conversation, profile and GIF picker preloads; demo never preloads conversations or profiles |
-| Collapsed message requests | Boolean in the existing device-wide `app_preferences` singleton; defaults open, including older saved preferences | Retained across restart/logout; only the home list section folds, pending requests remain accessible from its header |
 | Show server list | Boolean `show_server_list` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off hides the server icon column, and Toggle Server List or Reset layout shows it again; the column keeps its width and the saved sidebar width is not changed; demo changes remain in memory |
 | Steady refresh rate | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; applies immediately; demo changes remain in memory |
 | Steady refresh rate offer answered | Boolean in the existing device-wide `app_preferences` singleton; defaults unanswered, including older saved preferences | Retained across restart/logout; set by either answer to the one-time G-SYNC offer or by turning the setting on; unreadable preferences count as answered; demo changes remain in memory |
@@ -1005,7 +1015,7 @@ SQLite work is serialized on a worker. Normal startup opens the database to load
 
 Saved recovery text prefers the current nonempty draft, otherwise the most recent unresolved send in that channel. Only a matching own-author/channel/nonce confirmation updates this recovery record. This is one recovery draft per channel, not a durable multi-message outbox; additional unresolved sends remain in RAM and the close prompt warns before discarding them. Incoming hidden-channel events do not rewrite the active cache; accepted active-view changes are coalesced into at most one snapshot per event-drain pass.
 
-Source checks verify disabled eframe persistence, REST cookies limited to the Discord device store, one renderer, and an ephemeral webview request. egui-wgpu 0.37.0 creates its render pipeline with `cache: None`. Avatar decoding and disk I/O run on a dedicated worker; egui receives bounded decoded results. These are chosen implementation settings, **not a renewed no-storage requirement**.
+Source checks verify disabled eframe persistence, REST cookies limited to the Discord device store, one renderer, and an ephemeral webview request. egui-wgpu 0.38.1 creates its render pipeline with `cache: None`. Avatar decoding and disk I/O run on a dedicated worker; egui receives bounded decoded results. These are chosen implementation settings, **not a renewed no-storage requirement**.
 
 Offline SQLite tests exercise real temporary-file reopen, schema upgrade, appearance reset, read-only failure, draft capacity rollback, account isolation, 20-channel eviction and atomic logout rollback/deletion. They remove their synthetic test files. OS credential-store and webview write tracing remain unverified. Windows WebView2 may create user-data/runtime artifacts even for InPrivate mode; this must be measured, and old WebView2 runtimes that ignore incognito must not be claimed ephemeral. No zero-byte storage claim is made.
 
@@ -1030,7 +1040,7 @@ is full. Pending results schedule another UI frame after a partial drain. The ei
 or completed jobs and one coordinator result waiting for admission are additional working
 sets, not part of that queue ceiling; this is not a whole-process memory cap.
 Avatar/icon decoding accepts at most 512 KiB encoded, 256×256 source, 1 MiB decoder
-allocations and 128×128 output. Previews/banners use 1024×1024 source, 8 MiB decoder
+allocations and 128×128 output. An avatar drawn above 128 physical pixels (a profile card on a scaled display) also loads one sharper still rendition, 256 or 512 px, under the 256-pixel avatar budget or the preview budget; animated avatars keep the 128 px rendition. Previews/banners use 1024×1024 source, 8 MiB decoder
 allocations and a 512-pixel output edge. A still message picture allows an 8192 canvas and 128 MiB of decoder allocations.
 The size ladder is 32, 64, 128, 256, 368, 512, 720, 1024, 1440, 2048, 2880, and 4096.
 The requested rung is never longer than the file.
@@ -1079,16 +1089,16 @@ the UI copies it for GPU colour conversion. No live media was used to establish 
 
 Service-confirmed DM ringing retains at most 64 calls × 64 recipient IDs (32 KiB ID storage plus bounded vector metadata), alongside the existing call roster. It is session-only and clears on call deletion, access loss, fresh resync and disconnect. Targeted ringing adds one fixed-size pending UI action and one cancellable HTTP task, with no retries or persisted history. The dispatcher reuses a navigation-limited private-channel map, retaining at most 63 recipient IDs and 512 allocated ID bytes per channel for membership checks; no directory fetch is added. A coalesced revision invalidates pending actions when membership changes.
 
-Voice introduces no application audio files, recordings or voice-key store. Device preferences are saved locally as described above. Voice tokens/session IDs use redacted, zeroizing buffers and never enter SQLite or diagnostics; DAVE identities are regenerated for a new call. Eight-frame PCM queues, bounded Opus packets and one bounded decoder/jitter/PCM working set per remote speaker (up to 63) are transient media allocations, not disk caches. Guild voice rosters are session-only with 4,096-entry and 1 MiB budgets; they are never persisted. Upstream cryptographic tracing is compiled out. Audio-device shutdown is fenced before another device session starts. Synthetic crypto, transport and device-free capture-gate tests passed; actual audio-driver/permission artifacts and process writes during a physical call have not been traced. OS microphone permissions and driver behavior are outside Serein's cache-clearing guarantee.
+Voice introduces no application audio files, recordings or voice-key store. Device preferences are saved locally as described above. Voice tokens/session IDs use redacted, zeroizing buffers and never enter SQLite or diagnostics; DAVE identities are regenerated for a new call. Eight-frame PCM queues, bounded Opus packets and one bounded decoder/jitter/PCM working set per recent remote speaker (up to 63) are transient media allocations, not disk caches. Guild voice rosters are session-only with 16,384-entry and 6 MiB budgets; past them the least important entries are left out and calls continue; they are never persisted. Upstream cryptographic tracing is compiled out. Audio-device shutdown is fenced before another device session starts. Synthetic crypto, transport and device-free capture-gate tests passed; actual audio-driver/permission artifacts and process writes during a physical call have not been traced. OS microphone permissions and driver behavior are outside Serein's cache-clearing guarantee.
 
 The optional READY voice-user lookup and per-snapshot/passive-update member lookup each admit
-at most 4,096 unique nonzero users / 1 MiB of estimated model storage, checking before insertion.
+at most 16,384 unique nonzero users / 6 MiB of estimated model storage, checking before insertion.
 Duplicate or excess metadata is discarded rather than ending login. These estimates use the
 existing user/member storage accounting and exclude BTreeMap node overhead. Missing identities
 use the existing participant-ID fallback. READY users are cleared after READY_SUPPLEMENTAL,
 disconnect or session reset; member lookups are temporary. Disconnected states and channels not
 admitted for voice do not consume the actual roster's count budget. The 4 MiB wire bound and
-the actual roster's 4,096-entry / 1 MiB bounds are unchanged; no new disk storage is introduced.
+the roster's own bounds are separate; no disk storage is introduced.
 
 Image attachment metadata remains bounded by 10 attachments / 64 KiB retained metadata and 256 KiB JSON per message, including original/proxy signed URLs. It counts toward existing window, pending-patch and database budgets. Decoded pixels reuse the shared media worker/cache; spoiler attachments are not requested before explicit reveal. Profile metadata (bio, pronouns, badges, connections and mutual-server summaries) stays in the single bounded RAM view. Profile and server-specific banner/avatar pixels may remain in the shared account image cache after closing the profile; cache clear/logout removes them under the same policy. Equipped cosmetics (decoration, nameplate, name style, effect and frame details) are display-only RAM values that are never written to SQLite. Decoration and still-nameplate artwork use the shared-artwork partition; effect layers, frame layers and animated nameplates use the media partition. Cosmetics hidden in Settings are not requested. Profile effect and frame catalog details are kept in a session-only cache of at most 64 SKUs. A viewed profile's badge catalog (at most 40 badges and 48 KiB) stays in the same bounded RAM profile view and cache and is never persisted; badge settings are written only to Discord on an explicit Save.
 
@@ -1531,17 +1541,15 @@ buffer capped at 16 KiB plus the eight-byte header per writing client, released 
 write completes or is cancelled. The handshake timeout is 10 seconds,
 partial-frame and write deadlines are five seconds. Idle clients do not poll. At most one
 new client is admitted per five seconds; each client processes at most ten frames per second.
-A 16-item update queue carries activities bounded to 1,152 string bytes plus fixed fields;
-eight latest per-client activities and the Gateway current/last values have the same bound.
-The latest updated connected game wins; clearing/disconnecting it restores another active game.
+A 16-item update queue carries validated RPC activities (at most 3,072 serialized bytes
+each). Eight clients retain one latest activity each. The gateway keeps current and last
+local lists of up to two rows, with linked Spotify handled separately. Clearing or disconnecting
+a source restores the next eligible source in its category.
 
-The UI report retains that game's name/details/state (at most 384 UTF-8 bytes), two optional
-fixed-size registered artwork/application references and its optional start timestamp.
-The state owner keeps one validated
-local display activity capped at 4 KiB of retained heap. Profile cards and member rows
-borrow it for the current account, without copying it into remote presence caches.
-It is not persisted and is cleared on sharing/game/session teardown. Equal reports do
-not invalidate the timeline; changed details/artwork repaint even when the name is unchanged.
+The UI report and local preview retain up to two rows, with a 4 KiB retained heap limit
+per validated preview row plus vector storage. Member rows, the account panel and profiles
+borrow the preview without copying it into remote presence caches. Local previews are
+session-only. Equal reports do not invalidate the timeline.
 
 Each connection lazily requests public application metadata and registered assets once, using
 credential-free HTTPS with redirects/proxies disabled and ten-second request deadlines.
@@ -1561,16 +1569,21 @@ looks up metadata. The saved boolean and database schema are unchanged.
 
 The tray preference defaults on. The existing independent `minimize_to_tray`
 singleton table stores an explicit integer and survives restart/logout; demo toggles
-are memory-only. No account data is added to the tray or its menu.
+are memory-only. The tray menu can show the account name, voice channel name and
+unread count. The Linux badge uses the same unread count.
 
 Windows/macOS keep their native icon adapters. Linux owns one cancellable ksni
-StatusNotifierItem on the application's Tokio runtime, one bundled 32×32 ARGB icon
-(4096 bytes), and a fixed atomic bitset coalescing Show/Minimize/Quit/failure events.
+StatusNotifierItem on the application's Tokio runtime and a fixed atomic bitset
+coalescing tray events. GNOME badge images use two fixed SVG files in the private
+session runtime directory, or the host-visible per-app runtime directory in Flatpak.
 Registration and its host recheck each time out after three seconds; teardown waits
 at most two seconds. There is no polling/retry loop or persisted tray history.
-Disabling or host loss restores a hidden window; retry requires toggling the setting.
-Flatpak grants only the additional `org.kde.StatusNotifierWatcher` talk permission,
-not blanket session-bus access. No Discord identifiers, presence or secrets enter D-Bus.
+A host that returns within five seconds, as when a panel restarts, gets the item
+registered again by ksni, with no window change. A host absent longer restores a hidden
+window, and ksni registers the item again whenever a host returns. Disabling restores a
+hidden window; after a failed registration, retry requires toggling the setting.
+The tray uses Flatpak's `org.kde.StatusNotifierWatcher` talk permission, not blanket
+session-bus access. It does not publish Discord account or channel IDs, presence or secrets.
 
 Close keeps the process running only with an available tray. X11 supports hiding;
 native Wayland receives a compositor-controlled minimize request and is not falsely
@@ -1736,6 +1749,15 @@ closing settings, switching guild/session and permission loss release it.
 No audit log, filter or expansion state is saved to SQLite or diagnostic logs.
 The shared bounded avatar cache is reused.
 
+### Server bans, AutoMod, soundboard, access and template
+
+These pages load on demand and stay in session RAM while the settings window is open:
+at most 1,000 bans, 64 AutoMod rules, 128 sounds, 16 server rules and one template. A
+chosen sound (512 KiB) or background image (1 MiB after re-encoding) is held only as an
+unsaved draft; its path is not kept, and the upload payload is dropped once the request
+is sent. Closing settings, switching server or session and losing permission release all
+of it. Nothing here is written to SQLite or logs.
+
 ### Application updates
 
 The existing device-wide `app_preferences` JSON stores `auto_update` (default false)
@@ -1827,6 +1849,13 @@ at 100 members / 128 KiB, with at most 100 requested user IDs. It shares the
 mention transport's 512-KiB payload cap, rate limit and bounded event queue.
 Channel/session changes fence late results; session reset releases the snapshot.
 No author lookup results are persisted and no complete guild directory is fetched.
+
+Channel settings use a third replaceable member query on the same transport.
+It accepts one name (64 characters / 256 bytes) or up to 100 IDs per request
+and retains at most 100 results / 128 KiB. Only the owner and member IDs from the
+current draft or original grants can be retained between queries (up to 1,001 IDs and
+256 KiB of member data, plus a bounded set of attempted IDs). Closing the editor
+drops these results. No channel member directory or search text is persisted.
 
 On macOS, formats rejected by the native decoder can use an installed FFmpeg helper.
 This explicit-playback fallback stages one input (1 GiB maximum) and converted MP4
@@ -1926,9 +1955,10 @@ UTF-8 bytes respectively. Recents are updated only by confirmed sends, released
 on logout, and are not persisted or synchronized.
 
 Images reuse the account-isolated credential-free cache, fixed Discord CDN hosts,
-existing download/decoder queues, four-animation / 16 MiB UI budget and the
-80-frame / 8 MiB / 160px animation decoder limit. Lottie input is capped at
-512 KiB and a 1024px source canvas; one 160px static PNG is rendered off-thread
+existing download/decoder queues and shared animation cache. PNG and GIF
+sticker requests use the original CDN route with a 512px decode ceiling,
+at most 80 frames and a 12 MiB decoded animation budget per request. Lottie input is capped at
+512 KiB and a 1024px source canvas; one 320px static PNG is rendered off-thread
 and cached instead of the JSON. No external image origin, log or background
 catalog polling is introduced.
 
@@ -1949,7 +1979,17 @@ The built-in fallback inserts bounded named Markdown links into the ordinary dra
 without sending. Composer/message previews reuse the existing bounded media worker;
 only exact public Discord emoji/sticker routes are recognized as inline artwork.
 Explicit Send with additional text uses those links as ordinary message content.
-Artwork-only Send prepares one batch of up to ten images and retains the submitted
+When embeds are allowed, a single emoji or PNG/GIF sticker also sends as a named
+link with the artwork name and requested size in its query. This skips upload
+preparation. The pending row keeps the original artwork draft within the shared
+draft byte budget for restoration and recovery. Unmarked legacy PNG drafts still
+go through upload inspection because they may contain animation.
+The timeline derives sticker and emoji IDs from bounded standalone links
+without persisting synthetic sticker records or fetching user-supplied URLs.
+Shared emoji use a separate CDN request up to 256px for high-density displays.
+Fallback uploads preserve up to 48px for emoji and 320px for stickers. APNG to
+GIF conversion retains at most 240 frames and 64 MiB of decoded pixels.
+Other artwork-only sends prepare up to ten images and retain the submitted
 draft until preparation succeeds. The preparation snapshot is capped at 8,192 bytes
 and matched to the originating generation/channel; newer drafts are preserved.
 One host preparation job downloads generated HTTPS CDN URLs without credentials or

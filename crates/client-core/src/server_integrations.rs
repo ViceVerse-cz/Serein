@@ -215,10 +215,14 @@ mod tests {
 				name: "Synthetic".into(),
 				icon: None,
 				emojis: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(3),
 				guild: Some(Id(2)),
@@ -232,6 +236,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..Default::default()
 		};

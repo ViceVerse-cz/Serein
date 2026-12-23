@@ -130,6 +130,7 @@ impl DiscordApi {
 		Ok(Some(ChannelPatch {
 			user_limit: Patch::Absent,
 			bitrate: Patch::Absent,
+			topic: Patch::Absent,
 			slowmode: Patch::Absent,
 			id: channel,
 			name,
@@ -140,6 +141,7 @@ impl DiscordApi {
 			kind: Patch::Absent,
 			message_count: Patch::Absent,
 			tags: Patch::Absent,
+			owner: Patch::Absent,
 		}))
 	}
 }

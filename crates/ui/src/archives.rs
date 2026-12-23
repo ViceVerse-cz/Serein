@@ -96,22 +96,27 @@ impl ArchivesUi {
 								ui.add_enabled_ui(allowed && !view.loading, |ui| {
 									crate::design::Select::from_id_salt(("archive-kind", parent))
 										.width(112.0)
-										.selected_text(match kind {
-											Kind::Public => "Public",
-											Kind::JoinedPrivate => "Joined private",
-											Kind::Private => "Private",
-										})
+										.selected_text(crate::i18n::translate(match kind {
+											Kind::Public => "archives-kind-public",
+											Kind::JoinedPrivate => "archives-kind-joined-private",
+											Kind::Private => "archives-kind-private",
+										}))
 										.show_ui(ui, |ui| {
 											for (option, label) in [
-												(Kind::Public, "Public"),
-												(Kind::JoinedPrivate, "Joined private"),
-												(Kind::Private, "Private"),
+												(Kind::Public, "archives-kind-public"),
+												(
+													Kind::JoinedPrivate,
+													"archives-kind-joined-private",
+												),
+												(Kind::Private, "archives-kind-private"),
 											] {
 												ui.add_enabled_ui(
 													state.can_archive(parent, option),
 													|ui| {
 														ui.selectable_value(
-															&mut kind, option, label,
+															&mut kind,
+															option,
+															crate::i18n::translate(label),
 														);
 													},
 												);
@@ -232,7 +237,6 @@ impl ArchivesUi {
 							crate::dialog::input(
 								ui,
 								egui::TextEdit::singleline(&mut self.filter)
-									.align(egui::Align2::LEFT_CENTER)
 									.char_limit(100)
 									.hint_text(crate::i18n::translate(
 										"archives-show-search-for-thread-name",
@@ -282,6 +286,93 @@ impl ArchivesUi {
 			if let Some(command) = state.select(target) {
 				commands.push(command);
 			}
+		}
+	}
+}
+
+/// Every active thread and forum post of one server that the reader may open.
+#[derive(Default)]
+pub struct ActiveThreads {
+	guild: Option<model::Id>,
+	filter: String,
+}
+
+impl ActiveThreads {
+	pub fn open(&mut self, guild: model::Id) {
+		self.guild = Some(guild);
+		self.filter.clear();
+	}
+
+	pub fn show(
+		&mut self,
+		ctx: &egui::Context,
+		state: &mut State,
+		commands: &mut Vec<Command>,
+		avatars: &mut crate::avatars::Avatars,
+	) {
+		let Some(guild) = self.guild else {
+			return;
+		};
+		let filter = self.filter.trim().to_lowercase();
+		let threads: Vec<_> = state
+			.guild_active_threads(guild)
+			.into_iter()
+			.filter(|thread| filter.is_empty() || thread.name.to_lowercase().contains(&filter))
+			.collect();
+		let mut target = None;
+		let response = crate::dialog::Dialog::new(
+			"server-active-threads",
+			crate::i18n::translate("server-menu-active-threads"),
+		)
+		.icon(crate::icons::Icon::Thread)
+		.width(520.0)
+		.show_with_toolbar(
+			ctx,
+			|d| {
+				d.content(|ui| {
+					let colors = crate::design::palette(ui);
+					if threads.is_empty() {
+						crate::dialog::hint(
+							ui,
+							if filter.is_empty() {
+								"active-threads-none"
+							} else {
+								"archives-show-no-active-thread-matches-this-search"
+							},
+						);
+					}
+					egui::ScrollArea::vertical()
+						.id_salt(("server-active-threads", guild))
+						.max_height(420.0)
+						.show_rows(ui, CARD_HEIGHT + CARD_GAP, threads.len(), |ui, range| {
+							for thread in &threads[range] {
+								ui.push_id(thread.id, |ui| {
+									if thread_card(ui, state, thread, avatars, &colors).clicked() {
+										target = Some(thread.id);
+									}
+								});
+							}
+						});
+				});
+			},
+			|ui| {
+				let width = ui.available_width();
+				crate::design::search_input(
+					ui,
+					&mut self.filter,
+					"archives-show-search-for-thread-name",
+					width,
+				);
+			},
+		);
+		if let Some(target) = target
+			&& let Some(command) = state.select(target)
+		{
+			commands.push(command);
+			self.guild = None;
+		}
+		if response.close {
+			self.guild = None;
 		}
 	}
 }
@@ -393,6 +484,7 @@ mod tests {
 		Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(100)),
@@ -406,6 +498,7 @@ mod tests {
 			tags: None,
 			message_count: None,
 			icon: None,
+			owner: None,
 		}
 	}
 	fn archive_state(kind: u8) -> State {
@@ -540,6 +633,9 @@ mod tests {
 					name: "Synthetic".into(),
 					icon: None,
 					emojis: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				}],
 				channels: vec![channel(7, 15, None)],
 				..State::default()

@@ -30,11 +30,20 @@ pub mod permissions;
 mod reading_preferences;
 pub mod server_admin;
 pub mod server_audit_log;
+pub mod server_guide;
 pub mod server_integrations;
 pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
+pub mod server_tools;
 pub use reading_preferences::{ReadingPreferences, SpoilerMediaStyle, TextSizes};
+mod composer_tweaks;
+mod reduce_motion;
+pub use composer_tweaks::{
+	MAX_TEXT_REPLACE_FIND_CHARS, MAX_TEXT_REPLACE_REPLACEMENT_CHARS, MAX_TEXT_REPLACE_RULES,
+	MAX_TEXT_REPLACE_TOTAL_BYTES, TextReplaceRule, UsernameDisplay,
+};
+pub use reduce_motion::ReduceMotion;
 mod cache_preferences;
 pub use cache_preferences::*;
 pub mod badges;
@@ -141,8 +150,8 @@ impl User {
 		match (self.kind, self.webhook) {
 			(AccountKind::App, _) => Some("APP"),
 			(_, true) => Some("WEBHOOK"),
-			(AccountKind::VerifiedBot, _) => Some("APP"),
-			(AccountKind::Bot, _) => Some("BOT"),
+			// Discord tags every bot as an app; only verified ones add a check mark.
+			(AccountKind::VerifiedBot | AccountKind::Bot, _) => Some("APP"),
 			_ => None,
 		}
 	}
@@ -345,8 +354,32 @@ pub struct Guild {
 	pub icon: Option<String>,
 	/// Banner hash; absent for servers without one.
 	pub banner: Option<String>,
+	/// Discord `premium_tier`: Server Boost level 0..=3; `None` until the service reports one.
+	#[serde(default)]
+	pub premium_tier: Option<u8>,
+	/// Discord `premium_subscription_count`: boosts currently applied to this server.
+	#[serde(default)]
+	pub premium_subscription_count: Option<u32>,
+	/// Discord `premium_progress_bar_enabled`: owner enabled the Boost Goal bar.
+	#[serde(default)]
+	pub premium_progress_bar_enabled: Option<bool>,
 }
 impl Guild {
+	/// Boosts everything on sale can buy: Level 3 (14) plus the standalone perks
+	/// (33 total). No wire field carries a goal target (verified 2026-12-21 across
+	/// the documented guild object, discord-api-types, and the userdoccers guild
+	/// reference; docs.discord.food's guild object likewise carries only
+	/// `premium_progress_bar_enabled`/`_user_updated_at`, no target), and no field we decode distinguishes the servers Discord shows
+	/// a 36 denominator; this mirrors the denominator most servers render.
+	/// Servers already past it exceed every known goal, so their bar shows the
+	/// bare count instead of a stale `58/33`. Unverified against a goal-setting
+	/// payload — see docs/discord-compatibility.md.
+	pub const BOOST_GOAL: u32 = 33;
+	/// Whether the Boost Goal bar has a denominator left to show: under the goal
+	/// it reads `N/33`; at or past it only the current count, with the 🎉 label.
+	pub fn boost_goal_pending(&self) -> bool {
+		(self.premium_subscription_count.unwrap_or(0)) < Self::BOOST_GOAL
+	}
 	pub fn bytes(&self) -> usize {
 		std::mem::size_of::<Self>()
 			+ self.name.capacity()
@@ -376,6 +409,9 @@ pub struct GuildPatch {
 	pub name: Patch<String>,
 	pub icon: Patch<String>,
 	pub banner: Patch<String>,
+	pub premium_tier: Patch<u8>,
+	pub premium_subscription_count: Patch<u32>,
+	pub premium_progress_bar_enabled: Patch<bool>,
 }
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
@@ -389,6 +425,9 @@ pub struct Channel {
 	pub name: String,
 	pub kind: u8,
 	pub recipients: Vec<User>,
+	/// Group DM owner or thread creator; absent when the service omitted it.
+	#[serde(default)]
+	pub owner: Option<Id>,
 	/// Unofficial service member-list identity; absent when permission metadata is missing.
 	pub member_list_id: Option<String>,
 	/// Thread reply count reported by the service; None for non-threads or unknown.
@@ -397,6 +436,9 @@ pub struct Channel {
 	pub user_limit: Option<u16>,
 	/// Voice or stage channel audio bitrate in bits per second; None for other channels or unknown.
 	pub bitrate: Option<u32>,
+	/// Text or announcement channel description; None when unset or not shown for this kind.
+	#[serde(default)]
+	pub topic: Option<String>,
 	/// Seconds a member waits between messages here; zero when slowmode is off.
 	pub slowmode: u16,
 	/// Forum tags offered by a forum or media channel, or applied to one of its posts.
@@ -409,6 +451,7 @@ impl Channel {
 			+ self.tags.as_ref().map_or(0, |tags| tags.bytes())
 			+ self.icon.as_ref().map_or(0, String::capacity)
 			+ self.member_list_id.as_ref().map_or(0, String::capacity)
+			+ self.topic.as_ref().map_or(0, String::capacity)
 			+ self.recipients.capacity() * size_of::<User>()
 			+ self.recipients.iter().map(User::heap_bytes).sum::<usize>()
 	}
@@ -470,10 +513,14 @@ pub struct ChannelPatch {
 	pub user_limit: Patch<u16>,
 	/// Null clears the bitrate; zero arrives as Null.
 	pub bitrate: Patch<u32>,
+	/// Null clears the description; an empty one arrives as Null.
+	pub topic: Patch<String>,
 	/// Null arrives as a zero value.
 	pub slowmode: Patch<u16>,
 	/// Channel updates carry whole objects, so present tags replace the known ones.
 	pub tags: Patch<Box<forum::Tags>>,
+	/// Group DM ownership changes; absent when the service omitted it.
+	pub owner: Patch<Id>,
 }
 /// The command invocation that produced an application response message.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1297,6 +1344,37 @@ mod roster_identity_tests {
 		};
 		assert_eq!(stale.handle(), None);
 		assert_eq!(stale.label(), "Display name");
+	}
+}
+
+#[cfg(test)]
+mod boost_goal_tests {
+	use super::*;
+
+	fn guild(boosts: Option<u32>) -> Guild {
+		Guild {
+			default_message_notifications: None,
+			stickers: None,
+			emojis: None,
+			id: Id(1),
+			name: "Synthetic".into(),
+			icon: None,
+			banner: None,
+			premium_tier: Some(3),
+			premium_subscription_count: boosts,
+			premium_progress_bar_enabled: Some(true),
+		}
+	}
+
+	#[test]
+	fn boost_goal_stays_pending_only_below_the_goal() {
+		// Regression (#1594): a 58-boost server rendered "58/33 Boosts". Past the
+		// goal the bar drops the denominator; an unknown count reads as zero.
+		assert!(guild(Some(0)).boost_goal_pending());
+		assert!(guild(Some(32)).boost_goal_pending());
+		assert!(guild(None).boost_goal_pending());
+		assert!(!guild(Some(33)).boost_goal_pending());
+		assert!(!guild(Some(58)).boost_goal_pending());
 	}
 }
 

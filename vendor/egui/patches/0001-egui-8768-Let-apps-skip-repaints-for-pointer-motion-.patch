@@ -231,10 +231,10 @@ index efa51f95c..6867eb7b3 100644
  /// <https://github.com/emilk/egui/issues/325>
  ///
 diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
-index 88a9799bf..20ad29d95 100644
+index 6f44a3091..95f3aa52e 100644
 --- a/crates/egui/src/context.rs
 +++ b/crates/egui/src/context.rs
-@@ -5313,6 +5313,44 @@ mod test {
+@@ -5321,6 +5321,44 @@ mod test {
          );
      }
  
@@ -349,10 +349,10 @@ index e1272dcd3..d6a95f177 100644
              .iter()
              .map(|(id, value)| (*id, value))
 diff --git a/crates/egui/src/input_state/mod.rs b/crates/egui/src/input_state/mod.rs
-index 1aeecc764..197318981 100644
+index d4fb79bcb..42d8f7ae1 100644
 --- a/crates/egui/src/input_state/mod.rs
 +++ b/crates/egui/src/input_state/mod.rs
-@@ -674,9 +674,21 @@ impl InputState {
+@@ -683,9 +683,21 @@ impl InputState {
      /// [`Self::consume_key`] will remove events from the vec, meaning those key presses wouldn't
      /// cause a repaint.
      pub(crate) fn wants_repaint_after(&self) -> Option<Duration> {

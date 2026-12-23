@@ -10,6 +10,25 @@ pub struct Settings {
 	pub state: crate::toggle_setting::Settings,
 }
 
+/// The rules as they may be persisted: valid ones only, in order, within the
+/// count and total-size bounds. A half-typed rule (empty search text) is simply
+/// not saved yet instead of blocking every other preference save, and a saved
+/// row that somehow carries invalid rules loses them rather than the lot.
+fn bounded_text_replace_rules(rules: &[model::TextReplaceRule]) -> Vec<model::TextReplaceRule> {
+	let mut kept = Vec::new();
+	let mut bytes = 0usize;
+	for rule in rules.iter().filter(|rule| rule.valid()) {
+		if kept.len() >= model::MAX_TEXT_REPLACE_RULES
+			|| bytes + rule.bytes() > model::MAX_TEXT_REPLACE_TOTAL_BYTES
+		{
+			break;
+		}
+		bytes += rule.bytes();
+		kept.push(rule.clone());
+	}
+	kept
+}
+
 impl Settings {
 	pub fn from_preferences(value: Result<AppPreferences, local_store::StoreError>) -> Self {
 		let mut settings = Self {
@@ -55,6 +74,14 @@ impl Settings {
 			text_sizes: ui.text_sizes,
 			hide_nitro_emojis: ui.hide_nitro_emojis,
 			convert_emoticons: ui.convert_emoticons,
+			send_time_timestamps: ui.send_time_timestamps,
+			text_replace_rules: bounded_text_replace_rules(&ui.text_replace_rules),
+			text_replace_on_edits: ui.text_replace_on_edits,
+			unindent_code_blocks: ui.unindent_code_blocks,
+			username_display: ui.username_display,
+			reduce_motion: ui.reduce_motion,
+			dm_call_heights: ui.dm_call_heights,
+			show_device_indicator: ui.show_device_indicator,
 			hide_blocked_messages: ui.hide_blocked_messages,
 			hide_ignored_messages: ui.hide_ignored_messages,
 			hide_chat_server_tags: ui.hide_chat_server_tags,
@@ -62,7 +89,6 @@ impl Settings {
 			preload_on_hover: ui.preload_on_hover,
 			auto_idle: ui.auto_idle,
 			hide_title_bar: ui.hide_title_bar,
-			message_requests_collapsed: ui.message_requests_collapsed,
 			hide_window_decorations: ui.hide_window_decorations,
 			custom_title_bar: ui.custom_title_bar,
 			show_server_list: !ui.hide_server_list,
@@ -121,6 +147,14 @@ impl Settings {
 		ui.text_sizes = value.text_sizes;
 		ui.hide_nitro_emojis = value.hide_nitro_emojis;
 		ui.convert_emoticons = value.convert_emoticons;
+		ui.send_time_timestamps = value.send_time_timestamps;
+		ui.text_replace_rules = bounded_text_replace_rules(&value.text_replace_rules);
+		ui.text_replace_on_edits = value.text_replace_on_edits;
+		ui.unindent_code_blocks = value.unindent_code_blocks;
+		ui.username_display = value.username_display;
+		ui.reduce_motion = value.reduce_motion;
+		ui.dm_call_heights = value.dm_call_heights;
+		ui.show_device_indicator = value.show_device_indicator;
 		ui.hide_blocked_messages = value.hide_blocked_messages;
 		ui.hide_ignored_messages = value.hide_ignored_messages;
 		ui.hide_chat_server_tags = value.hide_chat_server_tags;
@@ -128,7 +162,6 @@ impl Settings {
 		ui.preload_on_hover = value.preload_on_hover;
 		ui.auto_idle = value.auto_idle;
 		ui.hide_title_bar = value.hide_title_bar;
-		ui.message_requests_collapsed = value.message_requests_collapsed;
 		ui.hide_window_decorations = value.hide_window_decorations;
 		ui.custom_title_bar = value.custom_title_bar;
 		ui.hide_server_list = !value.show_server_list;
@@ -765,25 +798,6 @@ mod tests {
 		ui.graphics_api = model::GraphicsApi::Vulkan;
 		settings.observe(&ui);
 		assert_eq!(settings.current.graphics_api, model::GraphicsApi::Vulkan);
-		assert!(settings.state.dirty);
-	}
-
-	#[test]
-	fn collapsed_message_requests_restore_and_track_user_changes() {
-		let mut settings = Settings {
-			loaded: true,
-			..Default::default()
-		};
-		settings.current.message_requests_collapsed = true;
-		let mut ui = ui::MessagingUi::default();
-		settings.apply(&mut ui);
-		assert!(ui.message_requests_collapsed);
-		settings.observe(&ui);
-		assert!(!settings.state.dirty);
-
-		ui.message_requests_collapsed = false;
-		settings.observe(&ui);
-		assert!(!settings.current.message_requests_collapsed);
 		assert!(settings.state.dirty);
 	}
 

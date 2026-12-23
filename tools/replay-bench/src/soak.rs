@@ -26,6 +26,7 @@ fn ready(state: &mut State) {
 				.map(|id| Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,
@@ -39,6 +40,7 @@ fn ready(state: &mut State) {
 					tags: None,
 					message_count: None,
 					icon: None,
+					owner: None,
 				})
 				.collect(),
 		},

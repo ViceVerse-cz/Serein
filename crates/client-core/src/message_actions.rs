@@ -14,6 +14,9 @@ struct Edit {
 	request: u64,
 	before: String,
 	after: String,
+	/// The editor's raw text when send-time rewrites changed the submitted
+	/// content, so a failed edit reopens what the user typed, not the payload.
+	draft: Option<String>,
 	observed: bool,
 	clear_embeds: bool,
 	before_embeds: Vec<model::Embed>,
@@ -31,6 +34,15 @@ impl MessageActions {
 	}
 	pub fn edit_pending(&self, channel: Id, message: Id) -> bool {
 		self.edits.contains_key(&(channel, message))
+	}
+	/// Records the editor's raw text for an in-flight edit whose submitted
+	/// content was rewritten, so failure recovery reopens the raw text.
+	pub fn remember_edit_draft(&mut self, channel: Id, message: Id, draft: String) {
+		if let Some(edit) = self.edits.get_mut(&(channel, message))
+			&& draft != edit.after
+		{
+			edit.draft = Some(draft);
+		}
 	}
 	pub fn pin_pending(&self, channel: Id, message: Id) -> bool {
 		self.pins
@@ -91,9 +103,11 @@ impl State {
 						.timeline
 						.patch(content_patch(channel, message, edit.before));
 				}
-				self.message_actions
-					.failed_edits
-					.push((channel, message, edit.after));
+				self.message_actions.failed_edits.push((
+					channel,
+					message,
+					edit.draft.unwrap_or(edit.after),
+				));
 			}
 		}
 		for pin in self
@@ -144,6 +158,7 @@ impl State {
 				request,
 				before,
 				after: content.to_owned(),
+				draft: None,
 				observed: false,
 				clear_embeds: false,
 				before_embeds: Vec::new(),
@@ -183,6 +198,7 @@ impl State {
 				request,
 				before: content.clone(),
 				after: content,
+				draft: None,
 				observed: false,
 				clear_embeds: true,
 				before_embeds,
@@ -268,9 +284,11 @@ impl State {
 							.timeline
 							.patch(content_patch(channel, message, edit.before));
 					}
-					self.message_actions
-						.failed_edits
-						.push((channel, message, edit.after));
+					self.message_actions.failed_edits.push((
+						channel,
+						message,
+						edit.draft.unwrap_or(edit.after),
+					));
 				}
 				let failure = result.err().unwrap_or(Failure::Protocol);
 				if failure.ends_session() {

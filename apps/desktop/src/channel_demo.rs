@@ -2,7 +2,7 @@
 use client_core::{
 	Event, State,
 	auth::Failure,
-	channel_actions::{Action, Edit, ForumEdit, Mute, Outcome, PostDetails},
+	channel_actions::{Action, Edit, ForumEdit, Mute, Outcome, PostDetails, VoiceEdit},
 };
 use model::{Channel, Id};
 
@@ -48,6 +48,18 @@ pub fn execute(
 							.and_then(|p| p.overwrites.clone())
 							.unwrap_or_default(),
 						forum: forum_settings(source),
+						voice: matches!(source.kind, 2 | 13).then(|| {
+							Box::new(VoiceEdit {
+								bitrate: source.bitrate.unwrap_or(64_000),
+								user_limit: source.user_limit.unwrap_or(0).into(),
+								full_video: false,
+							})
+						}),
+						hide_after: if matches!(source.kind, 0 | 5) {
+							4320
+						} else {
+							0
+						},
 						..Edit::default()
 					}
 				}))

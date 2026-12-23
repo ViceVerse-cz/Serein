@@ -9,13 +9,15 @@ use eframe::egui;
 use model::Id;
 use std::{
 	borrow::Cow,
-	sync::{Arc, mpsc},
+	sync::{Arc, OnceLock, mpsc},
 	time::{Duration, Instant},
 };
 use tokio::{runtime::Runtime, sync::watch, task::JoinHandle};
 use zeroize::Zeroizing;
 
 const SIGNAL_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the capture worker may still name its cause after the transport ended.
+const CAPTURE_GRACE: Duration = Duration::from_secs(2);
 
 /// Names why a share ended, under the same opt-in variable as the voice reports. A share
 /// that stops by itself otherwise leaves only the latest status, which the stop overwrites.
@@ -32,6 +34,7 @@ pub(super) struct Call<'a> {
 	pub request: u64,
 	pub user: Id,
 	pub peer: Option<Id>,
+	pub stage: bool,
 	pub session: &'a str,
 	pub identity: Arc<Identity>,
 }
@@ -48,6 +51,7 @@ struct Pending {
 	settings: Settings,
 	user: Id,
 	peer: Option<Id>,
+	stage: bool,
 	session: Zeroizing<String>,
 	identity: Arc<Identity>,
 	rtc: Option<(Id, Id)>,
@@ -68,6 +72,12 @@ struct Live {
 		Settings,
 		mpsc::Receiver<discord_voice::screen::ChangeResult>,
 	)>,
+	/// When the transport task was first seen finished while the capture worker's
+	/// own outcome had not been reported yet.
+	task_finished_at: Option<Instant>,
+	/// StopStream was already queued as soon as the transport task finished, before
+	/// waiting for the capture worker's more specific outcome.
+	stop_sent: bool,
 }
 struct Closing {
 	context: Context,
@@ -76,6 +86,13 @@ struct Closing {
 	/// The stop never reached Discord, as when signaling was down; it is sent again once the
 	/// Gateway is back, since only Discord's stream deletion ends the LIVE state.
 	unsent: bool,
+}
+/// A capture outcome still awaited after Discord deleted an early-stopped share.
+struct RetiringReport {
+	/// Counted from the transport ending, not from the deletion.
+	deadline: Instant,
+	/// Discord named why it ended the share; that reason stays the status.
+	named: bool,
 }
 struct SourceScan {
 	generation: u64,
@@ -89,6 +106,8 @@ pub(super) struct Screen {
 	live: Option<Live>,
 	closing: Option<Closing>,
 	retiring: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
+	/// Set while a capture failure may still be surfaced for the retiring share.
+	retiring_report: Option<RetiringReport>,
 	source_scan: Option<SourceScan>,
 	command: Option<Command>,
 	sequence: u64,
@@ -108,6 +127,7 @@ impl Screen {
 		self.closing = None;
 		self.viewers = None;
 		self.viewer_cue = false;
+		self.retiring_report = None;
 		// Keep one in-flight OS enumeration tracked until it completes.
 		self.retire_live();
 		self.status = "Screen sharing stopped".into();
@@ -118,6 +138,30 @@ impl Screen {
 			live.task.abort();
 			self.retiring = Some(live.worker.shutdown());
 		}
+	}
+
+	/// Collects a retired worker's outcome and returns a capture error still worth a toast.
+	fn finish_retiring(&mut self, now: Instant) -> Option<Cow<'static, str>> {
+		// Expiry comes first, so an outcome that is ready but late stays unreported.
+		if self
+			.retiring_report
+			.as_ref()
+			.is_some_and(|report| now >= report.deadline)
+		{
+			self.retiring_report = None;
+		}
+		let result = match self.retiring.as_ref()?.try_recv() {
+			Ok(result) => result,
+			Err(mpsc::TryRecvError::Disconnected) => Err(Cow::Borrowed("Screen capture stopped")),
+			Err(mpsc::TryRecvError::Empty) => return None,
+		};
+		self.retiring = None;
+		let report = self.retiring_report.take()?;
+		let error = result.err()?;
+		if !report.named {
+			self.status = error.clone();
+		}
+		Some(error)
 	}
 
 	fn context(&self) -> Option<Context> {
@@ -170,8 +214,10 @@ impl Screen {
 	/// Retires the live share, asks Discord to stop the stream, and shows `message`.
 	fn close(&mut self, context: Context, message: impl Into<Cow<'static, str>>) {
 		self.pending = None;
+		let already_stopping =
+			self.closing.is_some() || self.live.as_ref().is_some_and(|live| live.stop_sent);
 		self.retire_live();
-		if self.closing.is_none() {
+		if !already_stopping {
 			self.closing = Some(Closing {
 				context,
 				started: Instant::now(),
@@ -239,7 +285,12 @@ impl Screen {
 			}
 			screen::Event::Deleted { reason } => {
 				self.pending = None;
+				let finished = self.live.as_ref().and_then(|live| live.task_finished_at);
 				self.retire_live();
+				self.retiring_report = finished.map(|finished| RetiringReport {
+					deadline: finished + CAPTURE_GRACE,
+					named: reason.is_some(),
+				});
 				self.closing = None;
 				// A server-side end names its cause, so it is never mistaken for a local stop.
 				self.status = reason.unwrap_or("Screen sharing stopped").into();
@@ -249,7 +300,14 @@ impl Screen {
 			}
 			screen::Event::Failed(message) => match &mut self.closing {
 				// Only the stop is in flight, so this is that stop being refused.
-				Some(closing) if self.pending.is_none() && self.live.is_none() => {
+				Some(closing)
+					if self.pending.is_none()
+						&& (self.live.is_none()
+							|| self
+								.live
+								.as_ref()
+								.is_some_and(|live| live.stop_sent && live.task.is_finished())) =>
+				{
 					note("stop_unsent", message);
 					closing.unsent = true;
 				}
@@ -275,12 +333,9 @@ impl Screen {
 		ctx: &egui::Context,
 		call: Option<Call<'_>>,
 	) -> Option<Command> {
-		if self
-			.retiring
-			.as_ref()
-			.is_some_and(|done| !matches!(done.try_recv(), Err(mpsc::TryRecvError::Empty)))
-		{
-			self.retiring = None;
+		// Pushed directly: a deletion reason may already hold the single toast slot.
+		if let Some(error) = self.finish_retiring(Instant::now()) {
+			ui.toasts.push(ui::design::Level::Error, error);
 		}
 		if state.demo {
 			if self.context().is_some() || self.live.is_some() {
@@ -289,6 +344,7 @@ impl Screen {
 			ui.screen.refresh_requested = false;
 			ui.screen.request = None;
 			ui.screen.busy = false;
+			ui.screen.restarting = false;
 			ui.screen.sharing = false;
 			ui.screen.supported = false;
 			ui.screen.preview = None;
@@ -443,6 +499,7 @@ impl Screen {
 							settings,
 							user: call.user,
 							peer: call.peer,
+							stage: call.stage,
 							session: Zeroizing::new(call.session.to_owned()),
 							identity: call.identity.clone(),
 							rtc: None,
@@ -544,7 +601,37 @@ impl Screen {
 				});
 			}
 			if live.task.is_finished() && failure.is_none() {
-				failure = Some("Screen-share connection ended".into());
+				// Retire the Discord share immediately; the ended transport must not wait
+				// for the capture worker's diagnostic. Keep polling the worker briefly so
+				// its specific outcome can still replace the generic message.
+				if !live.stop_sent {
+					live.stop_sent = true;
+					if self.closing.is_none() {
+						let context = live.context;
+						self.closing = Some(Closing {
+							context,
+							started: Instant::now(),
+							timed_out: false,
+							unsent: false,
+						});
+						self.command = Some(Command::Voice(voice::Command::StopStream {
+							channel: context.channel,
+							request: context.request,
+							stream_request: context.stream_request,
+						}));
+					}
+				}
+				// The capture worker reports its outcome on a separate channel, which can
+				// lag the transport task ending (the worker closes the frame channel
+				// first). Give that report a brief grace period so its cause is not
+				// masked by the generic end-of-share message; a worker that never
+				// reports still fails here once the grace expires.
+				let since = live.task_finished_at.get_or_insert_with(Instant::now);
+				if since.elapsed() >= CAPTURE_GRACE {
+					failure = Some("Screen-share connection ended".into());
+				} else {
+					ctx.request_repaint_after(Duration::from_millis(50));
+				}
 			}
 		}
 		if let Some(error) = failure {
@@ -624,10 +711,13 @@ impl Screen {
 				ctx.request_repaint_after(SIGNAL_TIMEOUT.saturating_sub(closing.started.elapsed()));
 			}
 		}
-		ui.screen.busy = self.pending.is_some()
-			|| self.live.is_some()
-			|| self.closing.is_some()
-			|| self.retiring.is_some();
+		if self.retiring_report.is_some() {
+			ctx.request_repaint_after(Duration::from_millis(50));
+		}
+		// Retiring only blocks new shares; after Discord confirms deletion the old
+		// share must no longer present as active.
+		ui.screen.busy = self.pending.is_some() || self.live.is_some() || self.closing.is_some();
+		ui.screen.restarting = self.retiring.is_some();
 		if let Some((level, message)) = self.toast.take() {
 			ui.toasts.push(level, message);
 		}
@@ -657,11 +747,13 @@ impl Screen {
 		let (token, endpoint) = pending.server.take().ok_or("Missing screen server")?;
 		let session = voice::Secret::new(pending.session.to_string())
 			.map_err(|_| "Invalid screen voice session")?;
+		let stage = pending.stage && pending.peer.is_none();
 		let credentials = voice::VoiceConnection {
 			channel: rtc_channel,
 			guild: Some(rtc_server),
 			user: pending.user,
 			peer: pending.peer,
+			stage,
 			session,
 			token,
 			endpoint,
@@ -674,13 +766,22 @@ impl Screen {
 		let identity = pending.identity;
 		let task = runtime.spawn(async move {
 			let (status_send, status_wake) = (send.clone(), wake.clone());
+			let status_failure = Arc::new(OnceLock::new());
+			let transport_failure = status_failure.clone();
 			let result = discord_voice::run_stream(credentials, identity, video, move |event| {
 				let status = match event {
 					Status::Connecting => "Connecting screen-share transport…",
 					Status::Discovering => "Checking screen-share network…",
 					Status::TransportReady | Status::Securing => "Securing screen video…",
 					Status::WaitingForPeer => "Screen preview · waiting for others",
-					Status::Ready { .. } => "Sharing your screen",
+					Status::Ready { privacy_code } => {
+						if !stage && privacy_code.is_none() {
+							let _ = status_failure
+								.set("Discord did not negotiate encrypted stream media");
+							return Err(());
+						}
+						"Sharing your screen"
+					}
 					Status::RemoteAudio
 					| Status::Speaking(_)
 					| Status::CameraAvailable(_)
@@ -696,6 +797,7 @@ impl Screen {
 			match result {
 				Ok(()) => note("stream_transport_stopped", "ok"),
 				Err(error) => {
+					let error = transport_failure.get().copied().unwrap_or(error);
 					note("stream_transport_stopped", error);
 					send.send_replace(Some(Notice::Failed(error)));
 				}
@@ -709,6 +811,8 @@ impl Screen {
 			task,
 			events,
 			change: None,
+			task_finished_at: None,
+			stop_sent: false,
 		});
 		Ok(())
 	}
@@ -757,6 +861,7 @@ mod tests {
 				request,
 				user: Id(1),
 				peer: (channel == Id(22)).then_some(Id(2)),
+				stage: false,
 				session: "synthetic-session",
 				identity: Identity::generate(),
 			};
@@ -780,6 +885,7 @@ mod tests {
 					request,
 					user: Id(1),
 					peer: (channel == Id(22)).then_some(Id(2)),
+					stage: false,
 					session: "synthetic-session",
 					identity: Identity::generate(),
 				};
@@ -799,6 +905,7 @@ mod tests {
 			settings,
 			user: Id(1),
 			peer: None,
+			stage: false,
 			session: Zeroizing::new("synthetic-session".into()),
 			identity: Identity::generate(),
 			rtc: Some((Id(30), Id(31))),
@@ -904,6 +1011,7 @@ mod tests {
 			request: 7,
 			user: Id(1),
 			peer: None,
+			stage: false,
 			session: "synthetic-session",
 			identity: Identity::generate(),
 		};
@@ -925,6 +1033,7 @@ mod tests {
 			request: 7,
 			user: Id(1),
 			peer: None,
+			stage: false,
 			session: "synthetic-session",
 			identity: Identity::generate(),
 		};
@@ -957,5 +1066,321 @@ mod tests {
 				.poll(&runtime, &state, &mut ui, &ctx, Some(call()))
 				.is_none()
 		);
+	}
+
+	#[test]
+	fn stage_screen_share_propagates_stage_flag_without_opening_capture() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		let ctx = egui::Context::default();
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		state.channels.push(model::Channel {
+			user_limit: None,
+			bitrate: None,
+			topic: None,
+			slowmode: 0,
+			id: Id(38),
+			guild: Some(Id(10)),
+			kind: 13,
+			name: "town-hall".into(),
+			last_message: None,
+			parent_id: None,
+			position: 2,
+			recipients: vec![],
+			icon: None,
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+			owner: None,
+		});
+		state.invalidate_navigation();
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		let mut role = state.permissions.guilds[&Id(10)].roles.as_ref().unwrap()[0].clone();
+		role.bits |= model::permissions::STREAM;
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: Event::Permissions(client_core::permissions::Event::Role {
+				guild: Id(10),
+				role,
+			}),
+		});
+		state.start_call(Id(38), false).unwrap();
+		let active = state.voice.active.as_mut().unwrap();
+		active.phase = voice::Phase::Connected;
+		active.suppressed = false;
+		let request = active.request;
+		let mut ui = ui::MessagingUi::default();
+		ui.screen.context = Some((state.generation, Id(38), request));
+		ui.screen.request = Some(ui::screen::Request::Start(Settings {
+			source: screen::SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+		}));
+		let call = Call {
+			generation: state.generation,
+			channel: Id(38),
+			request,
+			user: Id(1),
+			peer: None,
+			stage: state.is_stage_channel(Id(38)),
+			session: "synthetic-session",
+			identity: Identity::generate(),
+		};
+		let mut screen = Screen::default();
+		assert!(matches!(
+			screen.poll(&runtime, &state, &mut ui, &ctx, Some(call)),
+			Some(Command::Voice(voice::Command::StartStream { .. }))
+		));
+		assert!(screen.pending.as_ref().unwrap().stage);
+		assert!(screen.live.is_none());
+	}
+	fn live_screen(
+		runtime: &Runtime,
+		result: mpsc::Receiver<Result<(), Cow<'static, str>>>,
+	) -> (
+		Screen,
+		State,
+		ui::MessagingUi,
+		egui::Context,
+		Call<'static>,
+		Context,
+	) {
+		let channel = Id(22);
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		let mut role = state.permissions.guilds[&Id(10)].roles.as_ref().unwrap()[0].clone();
+		role.bits |= model::permissions::STREAM;
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: Event::Permissions(client_core::permissions::Event::Role {
+				guild: Id(10),
+				role,
+			}),
+		});
+		state.start_call(channel, false).unwrap();
+		let active = state.voice.active.as_mut().unwrap();
+		active.phase = voice::Phase::Connected;
+		let request = active.request;
+		let mut ui = ui::MessagingUi::default();
+		ui.screen.context = Some((state.generation, channel, request));
+		let call = Call {
+			generation: state.generation,
+			channel,
+			request,
+			user: Id(1),
+			peer: Some(Id(2)),
+			stage: false,
+			session: "synthetic-session",
+			identity: Identity::generate(),
+		};
+		let context = Context {
+			generation: state.generation,
+			channel,
+			request,
+			stream_request: 9,
+		};
+		let (_, events) = watch::channel(None);
+		let mut task = runtime.spawn(async {});
+		runtime.block_on(async { (&mut task).await.unwrap() });
+		let live = Live {
+			context,
+			worker: Worker::synthetic(result),
+			task,
+			events,
+			change: None,
+			task_finished_at: None,
+			stop_sent: false,
+		};
+		(
+			Screen {
+				live: Some(live),
+				..Screen::default()
+			},
+			state,
+			ui,
+			egui::Context::default(),
+			call,
+			context,
+		)
+	}
+
+	#[test]
+	fn early_transport_stop_waits_for_delayed_capture_outcome_after_deletion() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		let (done, result) = mpsc::sync_channel(1);
+		let (mut desktop, state, mut ui, ctx, call, context) = live_screen(&runtime, result);
+
+		assert!(matches!(
+			desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone())),
+			Some(Command::Voice(voice::Command::StopStream {
+				stream_request,
+				..
+			})) if stream_request == context.stream_request
+		));
+		assert!(desktop.live.is_some() && desktop.closing.is_some());
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()))
+				.is_none()
+		);
+
+		let mut deleted = Event::Voice(voice::Event::Stream {
+			channel: context.channel,
+			request: context.request,
+			stream_request: context.stream_request,
+			event: screen::Event::Deleted { reason: None },
+		});
+		desktop.observe(&state, &mut deleted);
+		assert!(desktop.live.is_none());
+		assert!(desktop.closing.is_none());
+		assert!(desktop.retiring_report.is_some());
+		assert_eq!(desktop.status, "Screen sharing stopped");
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()))
+				.is_none()
+		);
+		assert_eq!(desktop.status, "Screen sharing stopped");
+		assert!(!ui.screen.busy && !ui.screen.sharing);
+		assert!(ui.screen.restarting);
+		assert!(ui.screen.preview.is_none());
+
+		// A new share stays blocked until the retiring worker finishes.
+		ui.screen.request = Some(ui::screen::Request::Start(Settings {
+			source: screen::SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+		}));
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()))
+				.is_none()
+		);
+		assert!(desktop.pending.is_none() && desktop.retiring.is_some());
+		assert!(desktop.status.contains("still closing"));
+
+		done.send(Err(Cow::Borrowed("Synthetic capture failure")))
+			.unwrap();
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call))
+				.is_none()
+		);
+		assert!(desktop.retiring.is_none());
+		assert!(desktop.retiring_report.is_none());
+		assert!(!ui.screen.restarting);
+		assert_eq!(desktop.status, "Synthetic capture failure");
+	}
+
+	#[test]
+	fn early_stop_failure_is_retried_after_reconnect() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		let (_done, result) = mpsc::sync_channel(1);
+		let (mut desktop, mut state, mut ui, ctx, call, context) = live_screen(&runtime, result);
+
+		assert!(matches!(
+			desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone())),
+			Some(Command::Voice(voice::Command::StopStream {
+				stream_request,
+				..
+			})) if stream_request == context.stream_request
+		));
+		state.gateway_connected = false;
+		let mut failed = Event::Voice(voice::Event::Stream {
+			channel: context.channel,
+			request: context.request,
+			stream_request: context.stream_request,
+			event: screen::Event::Failed(
+				"Voice signaling is disconnected; screen-share action was not sent",
+			),
+		});
+		desktop.observe(&state, &mut failed);
+		assert!(
+			desktop
+				.closing
+				.as_ref()
+				.is_some_and(|closing| closing.unsent)
+		);
+		assert!(
+			desktop
+				.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()))
+				.is_none()
+		);
+		state.gateway_connected = true;
+		assert!(matches!(
+			desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call)),
+			Some(Command::Voice(voice::Command::StopStream {
+				stream_request,
+				..
+			})) if stream_request == context.stream_request
+		));
+		assert!(
+			desktop
+				.closing
+				.as_ref()
+				.is_some_and(|closing| !closing.unsent)
+		);
+	}
+
+	#[test]
+	fn named_deletion_reason_survives_a_delayed_capture_error() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.enable_all()
+			.build()
+			.unwrap();
+		for in_time in [true, false] {
+			let (done, result) = mpsc::sync_channel(1);
+			let (mut desktop, state, mut ui, ctx, call, context) = live_screen(&runtime, result);
+			desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call));
+			// Discord's deletion arrives a second after the transport ended.
+			let finished = Instant::now().checked_sub(Duration::from_secs(1)).unwrap();
+			desktop.live.as_mut().unwrap().task_finished_at = Some(finished);
+			let mut deleted = Event::Voice(voice::Event::Stream {
+				channel: context.channel,
+				request: context.request,
+				stream_request: context.stream_request,
+				event: screen::Event::Deleted {
+					reason: Some("Synthetic server reason"),
+				},
+			});
+			desktop.observe(&state, &mut deleted);
+			assert!(desktop.finish_retiring(finished).is_none());
+
+			done.send(Err(Cow::Borrowed("Synthetic capture failure")))
+				.unwrap();
+			let now = if in_time {
+				finished + CAPTURE_GRACE - Duration::from_millis(1)
+			} else {
+				finished + CAPTURE_GRACE
+			};
+			assert_eq!(
+				desktop.finish_retiring(now).as_deref(),
+				in_time.then_some("Synthetic capture failure")
+			);
+			assert!(desktop.retiring.is_none() && desktop.retiring_report.is_none());
+			assert_eq!(desktop.status, "Synthetic server reason");
+			assert!(matches!(
+				desktop.toast,
+				Some((ui::design::Level::Info, ref reason)) if reason == "Synthetic server reason"
+			));
+		}
 	}
 }

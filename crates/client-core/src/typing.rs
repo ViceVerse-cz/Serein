@@ -282,6 +282,7 @@ mod tests {
 				.map(|id| Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,
@@ -295,6 +296,7 @@ mod tests {
 					tags: None,
 					message_count: None,
 					last_message: None,
+					owner: None,
 				})
 				.collect(),
 			..State::default()

@@ -82,20 +82,20 @@ fn direct_call(state: &State) -> Option<Id> {
 }
 
 fn home_request_label(friends: u32, messages: u32) -> String {
-	let mut parts = vec!["Direct Messages".to_owned()];
+	let mut parts = vec![crate::i18n::translate("direct-messages")];
 	if friends > 0 {
-		parts.push(if friends == 1 {
-			"1 friend request".into()
-		} else {
-			format!("{friends} friend requests")
-		});
+		parts.push(crate::i18n::translate_count(
+			"notifications-friend-requests",
+			friends as usize,
+			&[],
+		));
 	}
 	if messages > 0 {
-		parts.push(if messages == 1 {
-			"1 message request".into()
-		} else {
-			format!("{messages} message requests")
-		});
+		parts.push(crate::i18n::translate_count(
+			"notifications-message-requests",
+			messages as usize,
+			&[],
+		));
 	}
 	parts.join(" · ")
 }
@@ -275,7 +275,7 @@ impl MessagingUi {
 			if hovered {
 				colors.accent
 			} else {
-				colors.raised
+				design::glass(ui, colors.raised).0
 			},
 		);
 		crate::icons::paint(
@@ -342,8 +342,7 @@ impl MessagingUi {
 		let label = crate::i18n::translate("direct-messages");
 		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
 		let response = response.on_hover_text(&label);
-		response.context_menu(|ui| {
-			ui.set_width(232.0);
+		crate::menu::show(egui::Popup::context_menu(&response), |ui| {
 			self.server_menu.all_read_item(ui, state);
 		});
 		if response.clicked() {
@@ -374,7 +373,11 @@ impl MessagingUi {
 					.inner_margin(egui::Margin {
 						left: RAIL_MARGIN,
 						right: RAIL_MARGIN,
-						top: 4,
+						top: if self.shows_title_bar() {
+							4
+						} else {
+							RAIL_MARGIN
+						},
 						bottom: 8,
 					}),
 			)
@@ -396,7 +399,9 @@ impl MessagingUi {
 				ui.painter().rect_filled(
 					rect,
 					radius,
-					colors.raised.lerp_to_gamma(colors.accent, lit),
+					design::glass(ui, colors.raised)
+						.0
+						.lerp_to_gamma(colors.accent, lit),
 				);
 				crate::icons::paint(
 					ui.painter(),
@@ -426,8 +431,7 @@ impl MessagingUi {
 					egui::WidgetInfo::selected(egui::Role::Button, true, home, label.clone())
 				});
 				design::rail_name(&response, &label);
-				response.context_menu(|ui| {
-					ui.set_width(232.0);
+				crate::menu::show(egui::Popup::context_menu(&response), |ui| {
 					self.server_menu.all_read_item(ui, state);
 				});
 				if response.clicked() {
@@ -535,7 +539,7 @@ impl MessagingUi {
 						ui.painter().rect_filled(
 							egui::Rect::from_center_size(line.center(), egui::vec2(27.0, 2.0)),
 							1,
-							colors.raised,
+							design::glass(ui, colors.raised).0,
 						);
 						self.server_folders(ui, state, commands);
 						self.add_server_tile(ui, state, RAIL_TILE);
@@ -771,7 +775,7 @@ mod tests {
 		assert!(tab(&drawn(&mut state, false)), "Pending shows its count");
 		assert!(!tab(&drawn(&mut state, true)), "Pending hides its count");
 		// The message-request group in the conversation list keeps its count off as well.
-		let heading = crate::i18n::translate("channel-list-heading-message-requests");
+		let heading = crate::i18n::translate("message-requests-title");
 		let group = |texts: &[(String, egui::Rect)]| {
 			let row = texts
 				.iter()
@@ -816,6 +820,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(44),
 				guild: None,
@@ -829,6 +834,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}),
 		);
 		apply(
@@ -847,6 +853,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(45),
 				guild: None,
@@ -860,6 +867,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}),
 		);
 		apply(

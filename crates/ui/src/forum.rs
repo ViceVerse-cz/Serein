@@ -1,5 +1,9 @@
 //! Forum containers: a searchable post list with Discord-style cards and one-post creation.
-use crate::{avatars::Avatars, design, icons};
+use crate::{
+	avatars::Avatars,
+	design, icons,
+	menu::{self, Item},
+};
 use client_core::{Command, MAX_CONTENT, State, forum::MAX_TITLE};
 use egui::RichText;
 use model::{
@@ -117,6 +121,11 @@ fn opening_view(ctx: &egui::Context, defaults: &model::forum::Tags) -> (Sort, La
 }
 
 impl ForumUi {
+	/// Whether a new post is being written; it needs the forum itself to be open.
+	pub(super) fn drafting(&self) -> bool {
+		self.draft.is_some()
+	}
+
 	/// Closing the forum pane ends the current choice of sort and layout.
 	pub(super) fn leave(&mut self) {
 		self.view_open = false;
@@ -165,7 +174,13 @@ impl ForumUi {
 		{
 			self.draft = None;
 		}
+		// An open menu takes Escape first, and so does a field whose menu key was pressed in the
+		// same frame.
 		if self.draft.is_some()
+			&& !egui::Popup::is_any_open(ui.ctx())
+			&& ![title_id(), body_id()]
+				.into_iter()
+				.any(|id| crate::text_menu::takes_escape(ui.ctx(), id))
 			&& ui
 				.ctx()
 				.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -430,13 +445,14 @@ impl ForumUi {
 							icons::inline(ui, icons::Icon::Search, 20.0, colors.muted);
 							let input = ui.add(
 								egui::TextEdit::singleline(&mut self.query)
-									.align(egui::Align2::LEFT_CENTER)
 									.char_limit(MAX_TITLE)
 									.frame(egui::Frame::NONE)
 									.hint_text(crate::i18n::translate(
 										"forum-toolbar-search-or-create-a-post",
 									))
 									.font(egui::TextStyle::Body)
+									.align(egui::Align2::LEFT_CENTER)
+									.min_size(egui::vec2(0.0, 32.0))
 									.desired_width(ui.available_width().max(60.0)),
 							);
 							let input = input.accessible_name(crate::i18n::translate(
@@ -489,7 +505,6 @@ impl ForumUi {
 	}
 
 	fn sort_menu(&mut self, ui: &mut egui::Ui) {
-		let colors = design::palette(ui);
 		let button = action_pill(
 			ui,
 			(
@@ -510,36 +525,26 @@ impl ForumUi {
 			}),
 			crate::i18n::translate("forum-sort-menu-view")
 		));
-		egui::Popup::menu(&button)
-			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-			.show(|ui| {
-				ui.set_min_width(200.0);
-				ui.spacing_mut().item_spacing.y = 6.0;
-				ui.label(design::eyebrow(
-					ui,
-					crate::i18n::translate("forum-sort-menu-sort-by"),
-					colors.muted,
-				));
-				for sort in [Sort::Activity, Sort::Created] {
-					ui.radio_value(&mut self.sort, sort, sort_label(sort));
+		menu::dropdown_keep(&button, |ui| {
+			menu::heading(ui, "forum-sort-menu-sort-by");
+			for sort in [Sort::Activity, Sort::Created] {
+				let row = Item::new(sort_label(sort)).radio(self.sort == sort);
+				if ui.add(row).clicked() {
+					self.sort = sort;
 				}
-				ui.separator();
-				ui.label(design::eyebrow(
-					ui,
-					crate::i18n::translate("forum-sort-menu-view-as"),
-					colors.muted,
-				));
-				ui.radio_value(
-					&mut self.layout,
-					Layout::List,
-					crate::i18n::translate("forum-sort-menu-list"),
-				);
-				ui.radio_value(
-					&mut self.layout,
-					Layout::Gallery,
-					crate::i18n::translate("forum-sort-menu-gallery"),
-				);
-			});
+			}
+			menu::separator(ui);
+			menu::heading(ui, "forum-sort-menu-view-as");
+			for (layout, label) in [
+				(Layout::List, "forum-sort-menu-list"),
+				(Layout::Gallery, "forum-sort-menu-gallery"),
+			] {
+				let row = Item::key(label).radio(self.layout == layout);
+				if ui.add(row).clicked() {
+					self.layout = layout;
+				}
+			}
+		});
 	}
 
 	/// Discord's tag bar: the tags that fit as toggles, then a menu holding all of them.
@@ -595,6 +600,8 @@ impl ForumUi {
 			button
 		};
 		egui::Popup::menu(&button)
+			.frame(menu::frame(ui.ctx()))
+			.gap(6.0)
 			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 			.show(|ui| {
 				ui.set_max_width(360.0);
@@ -694,6 +701,18 @@ impl ForumUi {
 		let Some(draft) = self.draft.as_mut() else {
 			return;
 		};
+		let ctx = ui.ctx().clone();
+		crate::text_menu::apply_refocus(&ctx, title_id());
+		crate::text_menu::apply_refocus(&ctx, body_id());
+		if crate::text_menu::menu_opening(&ctx)
+			&& ctx.memory(|m| m.has_focus(title_id()) || m.has_focus(body_id()))
+		{
+			// The text menu owns the opener frame; keep Enter from surrendering the title's
+			// focus or inserting a newline in the body before the menu opens.
+			ctx.input_mut(|i| {
+				i.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+			});
+		}
 		let mut submit = false;
 		let mut cancel = false;
 		egui::Frame::new()
@@ -728,7 +747,6 @@ impl ForumUi {
 								let mut title = ui.add(
 									egui::TextEdit::singleline(&mut draft.title)
 										.id(title_id())
-										.align(egui::Align2::LEFT_CENTER)
 										.char_limit(MAX_TITLE)
 										.frame(egui::Frame::NONE)
 										.font(egui::FontId::new(
@@ -752,6 +770,7 @@ impl ForumUi {
 									&mut draft.title,
 									true,
 									title_selection,
+									None,
 									None,
 								) {
 									*paste = Some(title_id());
@@ -794,6 +813,7 @@ impl ForumUi {
 									&mut draft.body,
 									true,
 									body_selection,
+									None,
 									None,
 								) {
 									*paste = Some(body_id());
@@ -1270,6 +1290,8 @@ fn post_tags(
 			);
 		}
 		egui::Popup::menu(&button)
+			.frame(menu::frame(ui.ctx()))
+			.gap(6.0)
 			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 			.show(|ui| {
 				ui.set_max_width(360.0);
@@ -2024,6 +2046,24 @@ fn describe(response: &egui::Response, post: &Channel, (archived, unread): (bool
 	});
 }
 
+/// A post's card; the post open beside the list stands out from the others.
+fn post_frame(
+	ui: &egui::Ui,
+	state: &State,
+	post: &Channel,
+	response: &egui::Response,
+) -> egui::Frame {
+	let frame = design::interactive_card_frame(ui, response);
+	if state.selected == Some(post.id) {
+		let colors = design::palette(ui);
+		frame
+			.fill(colors.selected)
+			.stroke(egui::Stroke::new(1.0, colors.muted))
+	} else {
+		frame
+	}
+}
+
 /// List view: one full-width card per post with the starter image at its right edge.
 fn card(
 	ui: &mut egui::Ui,
@@ -2040,7 +2080,7 @@ fn card(
 				.sense(egui::Sense::click()),
 			|ui| {
 				let response = ui.response();
-				design::interactive_card_frame(ui, &response)
+				post_frame(ui, state, post, &response)
 					.inner_margin(egui::Margin::symmetric(10, 9))
 					.show(ui, |ui| {
 						ui.set_width(ui.available_width());
@@ -2100,7 +2140,7 @@ fn tile(
 				.sense(egui::Sense::click()),
 			|ui| {
 				let response = ui.response();
-				design::interactive_card_frame(ui, &response)
+				post_frame(ui, state, post, &response)
 					.inner_margin(egui::Margin::same(8))
 					.show(ui, |ui| {
 						let inner = width - 18.0;
@@ -2764,13 +2804,15 @@ mod tests {
 		let render = |forum: &mut ForumUi,
 		              state: &mut client_core::State,
 		              commands: &mut Vec<Command>,
-		              scratch: &mut Scratch| {
+		              scratch: &mut Scratch,
+		              events: Vec<egui::Event>| {
 			let output = ctx.run_ui(
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
 						egui::vec2(720.0, 640.0),
 					)),
+					events,
 					..Default::default()
 				},
 				|ui| {
@@ -2804,10 +2846,44 @@ mod tests {
 			);
 			output.drop_without_applying_deltas();
 		};
-		render(&mut forum, &mut state, &mut commands, &mut scratch);
+		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		forum.start_draft("Roadmap ideas".into());
-		render(&mut forum, &mut state, &mut commands, &mut scratch);
+		render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
 		assert!(commands.is_empty(), "rendering never posts by itself");
+		// Escape closes a title menu opened from the keyboard and keeps the draft and the
+		// title's focus, also when both keys land in one frame, as during a stall.
+		let press = |key| egui::Event::Key {
+			key,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: Default::default(),
+		};
+		let shift_f10 = || egui::Event::Key {
+			key: egui::Key::F10,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::SHIFT,
+		};
+		for frames in [
+			vec![vec![press(egui::Key::Menu)], vec![press(egui::Key::Escape)]],
+			vec![vec![press(egui::Key::Menu), press(egui::Key::Escape)]],
+			vec![vec![shift_f10()], vec![press(egui::Key::Escape)]],
+			vec![vec![shift_f10(), press(egui::Key::Escape)]],
+		] {
+			// Each case is independent: clear held keys so egui does not rewrite its opener as a repeat.
+			ctx.input_mut(|input| input.keys_down.clear());
+			ctx.memory_mut(|memory| memory.request_focus(title_id()));
+			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
+			for events in frames {
+				render(&mut forum, &mut state, &mut commands, &mut scratch, events);
+			}
+			render(&mut forum, &mut state, &mut commands, &mut scratch, vec![]);
+			assert!(!egui::Popup::is_any_open(&ctx));
+			assert!(forum.draft.is_some(), "the menu took Escape");
+			assert_eq!(ctx.memory(|memory| memory.focused()), Some(title_id()));
+		}
 		// An image without text is still a post; Discord accepts an empty starter body.
 		let draft = forum.draft.as_ref().expect("composer stays open");
 		let command = state
@@ -2940,6 +3016,7 @@ mod tests {
 				Ok(Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(1_548_000_000_000_000_000),
 					guild: Some(Id(10)),
@@ -2953,6 +3030,7 @@ mod tests {
 					tags: None,
 					message_count: Some(0),
 					icon: None,
+					owner: None,
 				}),
 			);
 			assert_eq!(state.posting.created, Some(Id(1_548_000_000_000_000_000)));
@@ -2993,7 +3071,9 @@ mod tests {
 					..
 				})
 			));
-			// A live session fetches the posts the gateway never delivered, exactly once.
+			// A live session fetches the posts the gateway never delivered, exactly once. The
+			// post opened above keeps the list beside it, whose cards ask for their openings.
+			commands.clear();
 			state.demo = false;
 			let mut forum = ForumUi::default();
 			frame(&ctx, |ui| {
@@ -3014,6 +3094,7 @@ mod tests {
 					),
 				)
 			});
+			commands.retain(|command| matches!(command, Command::ForumPosts { .. }));
 			let Some(Command::ForumPosts {
 				parent: Id(26),
 				offset: 0,
@@ -3050,6 +3131,7 @@ mod tests {
 					threads: vec![Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: Id(1_549_000_000_000_000_000),
 						guild: Some(Id(10)),
@@ -3063,6 +3145,7 @@ mod tests {
 						tags: None,
 						message_count: Some(2),
 						icon: None,
+						owner: None,
 					}],
 					more: false,
 					previews: Vec::new(),

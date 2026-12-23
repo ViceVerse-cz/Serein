@@ -65,7 +65,7 @@ fn link(
 	if let Some(target) = target {
 		response
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), label));
-		response.context_menu(|ui| crate::markdown::copy_link(ui, &target));
+		crate::markdown::link_menu(&response, &target);
 		if response
 			.on_hover_text(crate::i18n::translate("embeds-link-open-link"))
 			.clicked()
@@ -155,6 +155,176 @@ pub fn standalone_media_links(message: &Message) -> bool {
 							.any(|media| media.url.as_deref() == Some(link)))
 			})
 		})
+}
+
+/// Recognize a single public artwork URL, bare or with one escaped Markdown label.
+/// This is display-only. Uploads still require an exact ImageShare draft URL.
+fn artwork_link(content: &str) -> Option<(&str, Option<String>)> {
+	let content = content.trim();
+	if content.len() > 2048 || content.contains("||") {
+		return None;
+	}
+	let Some(rest) = content.strip_prefix('[') else {
+		return Some((content, None));
+	};
+	let mut label = String::new();
+	let mut chars = rest.char_indices();
+	while let Some((index, ch)) = chars.next() {
+		match ch {
+			'\\' => label.push(chars.next()?.1),
+			'[' => return None,
+			']' => {
+				let url = rest[index + 1..].strip_prefix('(')?.strip_suffix(')')?;
+				return (!label.trim().is_empty() && !label.contains(char::is_control))
+					.then_some((url, Some(label)));
+			}
+			_ => label.push(ch),
+		}
+	}
+	None
+}
+
+fn artwork_path(url: &str) -> Option<(&str, model::Id, &str)> {
+	if url.len() > 1536
+		|| url.contains(['(', ')', '#', '[', ']'])
+		|| url.contains(char::is_whitespace)
+	{
+		return None;
+	}
+	let path = url
+		.strip_prefix("https://cdn.discordapp.com/")
+		.or_else(|| url.strip_prefix("https://media.discordapp.net/"))?;
+	let (kind, file) = path.split_once('/')?;
+	let (id, extension) = file.split('?').next()?.split_once('.')?;
+	if id.starts_with('0') || !id.bytes().all(|b| b.is_ascii_digit()) {
+		return None;
+	}
+	Some((kind, model::Id(id.parse().ok()?), extension))
+}
+
+/// Reconstruct only the public sticker identity. The worker chooses the original
+/// CDN route and decode budget, independent of the link's requested preview size.
+pub(crate) fn linked_sticker(content: &str) -> Option<model::Sticker> {
+	if !content.contains("/stickers/") {
+		return None;
+	}
+	let (url, label) = artwork_link(content)?;
+	let ("stickers", id, extension) = artwork_path(url)? else {
+		return None;
+	};
+	let mut format_type = match extension {
+		"png" => 1,
+		"gif" => 4,
+		_ => return None,
+	};
+	let mut name = label;
+	if let Some((_, query)) = url.split_once('?') {
+		for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+			match (key.as_ref(), value.as_ref()) {
+				("size", size) if size.parse::<u16>().is_ok_and(|n| n > 0) => {}
+				("lossless", "true") => {}
+				("animated", "true") if extension == "png" => format_type = 2,
+				("name", _) => {
+					name.get_or_insert_with(|| value.into_owned());
+				}
+				_ => return None,
+			}
+		}
+	}
+	let name = name.filter(|name| {
+		!name.trim().is_empty() && name.len() <= 120 && !name.contains(char::is_control)
+	});
+	Some(model::Sticker {
+		id,
+		name: name.unwrap_or_else(|| crate::i18n::translate("stickers-message-sticker")),
+		format_type,
+		description: String::new(),
+		tags: String::new(),
+		guild_id: None,
+		pack_id: None,
+		available: false,
+	})
+}
+
+pub(crate) fn message_sticker(message: &Message) -> Option<model::Sticker> {
+	if message.embeds_suppressed {
+		return None;
+	}
+	linked_sticker(&message.content).filter(|_| !has_media_spoilers(message))
+}
+
+fn artwork_preview(embed: &Embed) -> Option<(&str, model::Id, &str)> {
+	if !matches!(embed.kind.as_str(), "image" | "gifv") {
+		return None;
+	}
+	let url = embed.url.as_deref().or_else(|| {
+		let image = inline_image(embed)?;
+		image.url.as_deref().or(image.proxy_url.as_deref())
+	})?;
+	artwork_path(url)
+}
+
+fn sticker_preview(embed: &Embed, sticker: Option<model::Id>) -> bool {
+	sticker.is_some_and(
+		|id| matches!(artwork_preview(embed), Some(("stickers", found, "png" | "gif")) if found == id),
+	)
+}
+
+/// The media proxy may rewrite the extension or size. Match the emoji ID
+/// against the parsed body so unrelated images and literal links stay visible.
+fn inline_emoji_preview(
+	embed: &Embed,
+	message: &Message,
+	cache: &mut FormatCache,
+	body_revealed: Option<u32>,
+) -> bool {
+	let Some(revealed) = body_revealed else {
+		return false;
+	};
+	let Some(("emojis", id, "png" | "gif" | "webp")) = artwork_preview(embed) else {
+		return false;
+	};
+	cache
+		.get(message.id, &message.content)
+		.has_inline_emoji(id, revealed)
+}
+
+/// Rebuild the public media source by ID. Preview dimensions can be much
+/// smaller than the original, particularly for links from older clients.
+pub(crate) fn linked_emoji(content: &str) -> Option<model::EmbedMedia> {
+	if !content.contains("/emojis/") {
+		return None;
+	}
+	let (url, _) = artwork_link(content)?;
+	let ("emojis", id, ext @ ("png" | "gif" | "webp")) = artwork_path(url)? else {
+		return None;
+	};
+	Some(model::EmbedMedia {
+		url: Some(format!("https://cdn.discordapp.com/emojis/{id}.{ext}")),
+		width: 256,
+		height: 256,
+		..Default::default()
+	})
+}
+
+pub(crate) fn message_emoji(message: &Message) -> Option<model::EmbedMedia> {
+	if message.embeds_suppressed {
+		return None;
+	}
+	let emoji = linked_emoji(&message.content)?;
+	if has_media_spoilers(message) {
+		return None;
+	}
+	match message.embeds.as_slice() {
+		[] => Some(emoji),
+		[embed] => {
+			let ("emojis", id, _) = artwork_preview(embed)? else {
+				return None;
+			};
+			(artwork_path(emoji.url.as_deref()?)?.1 == id).then_some(emoji)
+		}
+		_ => None,
+	}
 }
 
 fn inline_image(embed: &Embed) -> Option<&model::EmbedMedia> {
@@ -318,7 +488,7 @@ pub fn soundcloud_track(embed: &Embed) -> Option<model::Attachment> {
 		filename: embed
 			.title
 			.clone()
-			.unwrap_or_else(|| "SoundCloud track".into()),
+			.unwrap_or_else(|| crate::i18n::translate("embeds-soundcloud-track")),
 		description: None,
 		content_type: None,
 		size: 0,
@@ -886,10 +1056,31 @@ pub fn show(
 	profile: &mut crate::profiles::ProfileSession,
 	state: &client_core::State,
 	card_surface: crate::design::MessageCardSurface,
-	hide_media_links: bool,
+	body_revealed: Option<u32>,
+	linked_sticker: Option<model::Id>,
 ) -> (Option<Gif>, Option<egui::Rect>) {
 	if message.embeds_suppressed {
 		return (None, None);
+	}
+	if matches!(
+		card_surface,
+		crate::design::MessageCardSurface::Conversation
+	) && let Some(emoji) = message_emoji(message)
+	{
+		let response = ui
+			.scope(|ui| {
+				image_preview(
+					ui,
+					message.id,
+					&emoji,
+					egui::Vec2::splat(crate::attachments::EMOJI_DISPLAY_EDGE),
+					images,
+					download,
+					state.demo,
+				);
+			})
+			.response;
+		return (None, Some(response.rect));
 	}
 	let source = crate::mentions::MentionSource {
 		state,
@@ -903,16 +1094,14 @@ pub fn show(
 		let count = gallery_len(&message.embeds[index..]);
 		let group = &message.embeds[index..index + count];
 		let embed = &group[0];
-		if is_poll_result(embed) {
+		if is_poll_result(embed)
+			|| sticker_preview(embed, linked_sticker)
+			|| inline_emoji_preview(embed, message, cache, body_revealed)
+		{
 			index += count;
 			continue;
 		}
-		let source_url = source_fallback(
-			message,
-			embed,
-			cache,
-			!hide_media_links || !standalone_media_links(message),
-		);
+		let source_url = source_fallback(message, embed, cache, body_revealed.is_some());
 		ui.push_id(("embed", index), |ui| {
 			if count > 1 && inline_image(embed).is_some() {
 				gallery(ui, group, images, message.id, download, demo);
@@ -1241,7 +1430,7 @@ pub fn show(
 								));
 								link(
 									ui,
-									"Open video…",
+									&crate::i18n::translate("embeds-open-video"),
 									embed.url.as_deref().or_else(|| {
 										embed.video.as_ref().and_then(|v| v.url.as_deref())
 									}),
@@ -1307,8 +1496,7 @@ pub fn show(
 												url,
 											)
 										});
-										response
-											.context_menu(|ui| crate::markdown::copy_link(ui, url));
+										crate::markdown::link_menu(&response, url);
 										if response
 											.on_hover_text(url)
 											.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1360,12 +1548,24 @@ pub fn show(
 	}
 	(favorite_action, first_card_rect)
 }
-pub fn estimated_height(embeds: &[Embed]) -> f32 {
+pub fn estimated_height(
+	message: &Message,
+	linked_sticker: Option<model::Id>,
+	cache: &mut FormatCache,
+	body_revealed: Option<u32>,
+) -> f32 {
+	let embeds = &message.embeds;
 	let mut height = 0.0;
 	let mut index = 0;
 	while index < embeds.len() {
 		let count = gallery_len(&embeds[index..]);
 		let e = &embeds[index];
+		if sticker_preview(e, linked_sticker)
+			|| inline_emoji_preview(e, message, cache, body_revealed)
+		{
+			index += count;
+			continue;
+		}
 		let video = video_attachment(e).filter(|_| count == 1);
 		let track = soundcloud_track(e)
 			.or_else(|| audio_link(e))
@@ -1510,7 +1710,8 @@ mod tests {
 					&mut crate::profiles::ProfileSession::default(),
 					&state,
 					crate::design::MessageCardSurface::Conversation,
-					true,
+					None,
+					None,
 				);
 			},
 		);
@@ -1588,7 +1789,8 @@ mod tests {
 						&mut profile,
 						&state,
 						crate::design::MessageCardSurface::Conversation,
-						true,
+						None,
+						None,
 					);
 				},
 			)
@@ -1663,7 +1865,8 @@ mod tests {
 						&mut crate::profiles::ProfileSession::default(),
 						&client_core::State::default(),
 						crate::design::MessageCardSurface::Conversation,
-						false,
+						Some(0),
+						None,
 					);
 				})
 				.drop_without_applying_deltas();
@@ -1815,7 +2018,8 @@ mod tests {
 					&mut crate::profiles::ProfileSession::default(),
 					&client_core::State::default(),
 					crate::design::MessageCardSurface::Conversation,
-					false,
+					Some(0),
+					None,
 				);
 			})
 			.drop_without_applying_deltas();
@@ -2036,7 +2240,8 @@ mod tests {
 								&mut crate::profiles::ProfileSession::default(),
 								&client_core::State::default(),
 								crate::design::MessageCardSurface::Conversation,
-								false,
+								Some(0),
+								None,
 							);
 						},
 					)
@@ -2178,7 +2383,9 @@ mod tests {
 									&mut profile,
 									&client_core::State::default(),
 									crate::design::MessageCardSurface::Conversation,
-									hide_media_links,
+									(!hide_media_links || !standalone_media_links(&message))
+										.then_some(0),
+									None,
 								)
 								.0
 								.is_none()
@@ -2285,7 +2492,11 @@ mod tests {
 		let mut embeds = gallery_embeds(3);
 		embeds[0].title = Some("Gallery title".into());
 		assert_eq!(gallery_len(&embeds), 3);
-		assert!(estimated_height(&embeds) < 3.0 * 300.0);
+		let mut message = test_support::message(1, model::Id(1));
+		message.embeds = embeds.clone();
+		assert!(
+			estimated_height(&message, None, &mut FormatCache::default(), Some(0)) < 3.0 * 300.0
+		);
 		embeds[1].title = embeds[0].title.clone();
 		assert_eq!(gallery_len(&embeds), 3);
 		for variant in 0..7 {
@@ -2307,6 +2518,134 @@ mod tests {
 		assert_eq!(
 			gallery_len(&gallery_embeds(model::MAX_EMBEDS)),
 			model::MAX_EMBEDS
+		);
+	}
+
+	#[test]
+	fn sticker_identity_survives_missing_and_rewritten_previews_without_hiding_other_content() {
+		let mut message = test_support::message(1, model::Id(1));
+		let url =
+			"https://media.discordapp.net/stickers/123.png?size=160&name=Hi+there&lossless=true";
+		message.content = url.into();
+		message.embeds.clear();
+		let sticker = message_sticker(&message).unwrap();
+		assert_eq!(sticker.name, "Hi there");
+		assert_eq!(sticker.id, model::Id(123));
+		assert_eq!(sticker.format_type, 1);
+		assert!(model::ImageShare::from_url(url).is_none());
+		message.content = format!(r"[Wave \[hello\]]({url})");
+		assert_eq!(message_sticker(&message).unwrap().name, "Wave [hello]");
+		let mut embed = Embed {
+			kind: "image".into(),
+			url: Some("https://cdn.discordapp.com/stickers/123.png".into()),
+			..Default::default()
+		};
+		assert!(sticker_preview(&embed, Some(sticker.id)));
+		embed.url = Some(url.replace("123.png", "456.png"));
+		assert!(!sticker_preview(&embed, Some(sticker.id)));
+		message.embeds_suppressed = true;
+		assert!(message_sticker(&message).is_none());
+		message.embeds_suppressed = false;
+		for content in [
+			format!("Hello [Hi there]({url})"),
+			format!("||[Hi there]({url})||"),
+			format!("[Hi there]({url}) [Hello]({url})"),
+			url.replace("media.discordapp.net", "media.discordapp.net.example.org"),
+			url.replace("123.png", "0.png"),
+			format!("{url}&redirect=elsewhere"),
+		] {
+			message.content = content;
+			assert!(message_sticker(&message).is_none());
+		}
+	}
+
+	#[test]
+	fn shared_emoji_uses_the_original_even_when_a_small_preview_arrives() {
+		let mut message = test_support::message(1, model::Id(1));
+		let url = "https://cdn.discordapp.com/emojis/456.gif?size=48&name=wave&lossless=true";
+		message.content = format!("[wave]({url})");
+		message.embeds.clear();
+		let original = message_emoji(&message).unwrap();
+		assert_eq!(
+			original.url.as_deref(),
+			Some("https://cdn.discordapp.com/emojis/456.gif")
+		);
+		message.embeds.push(Embed {
+			kind: "image".into(),
+			url: Some(url.into()),
+			thumbnail: Some(model::EmbedMedia {
+				width: 48,
+				height: 48,
+				..Default::default()
+			}),
+			..Default::default()
+		});
+		assert_eq!(message_emoji(&message).unwrap(), original);
+		message.embeds[0].url = Some(url.replace("456.gif", "900.gif"));
+		assert!(message_emoji(&message).is_none());
+		assert!(linked_emoji(&format!("caption {url}")).is_none());
+		assert!(linked_emoji(&url.replace("cdn.discordapp.com", "example.org")).is_none());
+	}
+
+	#[test]
+	fn only_emoji_rendered_inline_lose_their_matching_preview() {
+		let mut cache = FormatCache::default();
+		let mut message = test_support::message(1, model::Id(1));
+		let wave = "https://cdn.discordapp.com/emojis/456.png?size=128";
+		let party = "https://cdn.discordapp.com/emojis/789.gif?size=48";
+		message.content = format!("Hi [wave]({wave}) and [party]({party})");
+		message.embeds = vec![
+			Embed {
+				kind: "image".into(),
+				url: Some(wave.into()),
+				thumbnail: Some(Default::default()),
+				..Default::default()
+			},
+			Embed {
+				kind: "gifv".into(),
+				thumbnail: Some(model::EmbedMedia {
+					proxy_url: Some("https://media.discordapp.net/emojis/789.webp?size=64".into()),
+					..Default::default()
+				}),
+				..Default::default()
+			},
+		];
+		assert_eq!(estimated_height(&message, None, &mut cache, Some(0)), 0.0);
+
+		// An extension's alternative text replaces the inline artwork.
+		assert!(estimated_height(&message, None, &mut cache, None) > 0.0);
+
+		let mut skipped = |message: &Message, revealed| {
+			message
+				.embeds
+				.iter()
+				.map(|embed| inline_emoji_preview(embed, message, &mut cache, Some(revealed)))
+				.collect::<Vec<_>>()
+		};
+		// The RTL renderer paints labels. A separate LTR quote still paints artwork.
+		message.content = format!("مرحبا [wave]({wave})\n> Hi [party]({party})");
+		assert_eq!(skipped(&message, 0), [false, true]);
+		message.content = format!("||مرحبا|| [wave]({wave})");
+		assert_eq!(skipped(&message, 0), [true, false]);
+		assert_eq!(skipped(&message, 1), [false, false]);
+
+		// A later edit can leave the same destinations in literal text.
+		message.content = format!("Hi {wave} and `[party]({party})`");
+		assert_eq!(skipped(&message, 0), [false, false]);
+
+		// A normalized bare link paints inline artwork when its visible text differs.
+		let normalized_by_parser = wave.replace("cdn.discordapp.com", "CDN.discordapp.com:443");
+		message.content = format!("Hi {normalized_by_parser}");
+		assert_eq!(skipped(&message, 0), [true, false]);
+
+		message.content = format!("Hi [wave]({wave})");
+		assert_eq!(skipped(&message, 0), [true, false]);
+		let height = estimated_height(&message, None, &mut cache, Some(0));
+		message.embeds.remove(0);
+		assert!(height > 0.0);
+		assert_eq!(
+			height,
+			estimated_height(&message, None, &mut cache, Some(0))
 		);
 	}
 
@@ -2443,9 +2782,11 @@ pub(crate) fn favorite_star(
 	let focused = ui.memory(|memory| memory.has_focus(id));
 	let over = ui.rect_contains_pointer(response.rect.expand(2.0));
 	// Drops in from above while the GIF is hovered; it only takes clicks once mostly shown.
-	let shown = ui
-		.ctx()
-		.animate_bool_with_time(id.with("shown"), over || focused, 0.14);
+	let shown = ui.ctx().animate_bool_with_time(
+		id.with("shown"),
+		over || focused,
+		crate::motion::time(ui.ctx(), 0.14),
+	);
 	let star = ui.interact(
 		star_rect,
 		id,
@@ -2557,7 +2898,7 @@ fn author_name(
 				egui::Stroke::new(1.0, color),
 			);
 		}
-		response.context_menu(|ui| crate::markdown::copy_link(ui, &url));
+		crate::markdown::link_menu(&response, &url);
 		if response
 			.on_hover_cursor(egui::CursorIcon::PointingHand)
 			.clicked()

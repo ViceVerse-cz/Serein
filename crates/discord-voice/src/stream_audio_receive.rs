@@ -4,6 +4,8 @@ use crate::{Frame, stream_sync::Sync, video_receive::MAX_SOURCES};
 use opus2::{Channels, Decoder};
 use std::time::Instant;
 
+pub(crate) const SOURCE_BUDGET_EXCEEDED: &str = "Stream audio source budget exceeded";
+
 // 320 ms at the shortest legal 2.5 ms packetization: enough for the
 // 240 ms adaptive target plus scheduling/reorder headroom. Bytes remain bounded.
 const PACKETS: usize = 128;
@@ -271,7 +273,7 @@ impl Audio {
 		}
 		self.remove(user);
 		if self.sources.len() == MAX_SOURCES {
-			return Err("Stream audio source budget exceeded");
+			return Err(SOURCE_BUDGET_EXCEEDED);
 		}
 		self.sources.push(Source {
 			stats: [0; 8],

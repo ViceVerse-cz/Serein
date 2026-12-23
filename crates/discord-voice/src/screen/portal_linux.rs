@@ -36,6 +36,9 @@ pub(super) struct Portal {
 	closed_seen: bool,
 	pub(super) node_id: u32,
 	pub(super) pipewire_serial: Option<u64>,
+	/// Portal-reported type of the picked stream (1 = monitor, 2 = window) when the
+	/// backend reports one. Only the monitor case is certain enough to act on.
+	pub(super) source_type: Option<u32>,
 	/// The picked stream's size in compositor (logical) coordinates, when the backend
 	/// reports one. Only a first guess: scaled outputs stream more pixels than this.
 	pub(super) size: Option<(u32, u32)>,
@@ -186,6 +189,10 @@ impl Portal {
 			.transpose()
 			.map_err(|_| INVALID)?;
 		let size = streams[0].1.get("size").and_then(stream_size);
+		let source_type = streams[0]
+			.1
+			.get("source_type")
+			.and_then(|value| u32::try_from(value).ok());
 		drop(portal);
 		let mut result = Self {
 			connection: connection.clone(),
@@ -195,6 +202,7 @@ impl Portal {
 			closed_seen: false,
 			node_id,
 			pipewire_serial,
+			source_type,
 			size,
 		};
 		if result.is_closed() {

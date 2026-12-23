@@ -5,7 +5,9 @@ use model::Id;
 
 /// Width of the results pane when the window is wide enough to keep the timeline readable.
 pub const PANE_WIDTH: f32 = 420.0;
-const FILTER_WIDTH: f32 = 444.0;
+/// Header search width in both its pill and active states.
+pub const SEARCH_WIDTH: f32 = 180.0;
+const FILTER_WIDTH: f32 = 444.0 * 0.9;
 #[path = "search_date_picker.rs"]
 mod date_picker;
 #[path = "search_filters.rs"]
@@ -51,6 +53,37 @@ pub struct SearchUi {
 		String,
 		crate::extensions_ui::MessageTarget,
 	)>,
+}
+
+fn scope_name(state: &State) -> Option<String> {
+	let channel = state.selected.and_then(|id| state.channel(id))?;
+	if let Some(guild) = channel.guild {
+		return state
+			.guild(guild)
+			.map(|entry| entry.name.clone())
+			.or_else(|| Some(state.conversation_name(channel).to_owned()));
+	}
+	// DMs keep the other person's name. Groups keep their name as stored: an
+	// explicit name, or the generated joined recipient names for an unnamed group
+	// (`ChannelDto::into_model`). The search fields truncate long names to fit.
+	Some(match channel.kind {
+		// A cleared rename leaves an empty name; fall back to the joined recipients.
+		3 if channel.name.trim().is_empty() && !channel.recipients.is_empty() => channel
+			.recipients
+			.iter()
+			.map(|user| state.user_display_name(user))
+			.collect::<Vec<_>>()
+			.join(", "),
+		_ => state.conversation_name(channel).to_owned(),
+	})
+}
+
+pub(crate) fn scope_hint(state: &State) -> String {
+	// Servers are searched as a whole, like Discord; `in:` narrows to channels.
+	scope_name(state).map_or_else(
+		|| crate::i18n::translate("search-header-input-search"),
+		|name| crate::i18n::translate_args("search-header-input-search-in", &[("name", &name)]),
+	)
 }
 
 impl SearchUi {
@@ -215,25 +248,9 @@ impl SearchUi {
 		let colors = design::palette(ui);
 		let allowed = state.can_search();
 		let mut submit = false;
-		// Servers are searched as a whole, like Discord; `in:` narrows to channels.
-		let scope = state
-			.selected
-			.and_then(|id| state.channel(id))
-			.map(|channel| {
-				channel
-					.guild
-					.and_then(|guild| state.guilds.iter().find(|entry| entry.id == guild))
-					.map_or_else(
-						|| state.conversation_name(channel).to_owned(),
-						|guild| guild.name.clone(),
-					)
-			});
-		let hint = scope.map_or_else(
-			|| crate::i18n::translate("search-header-input-search"),
-			|name| crate::i18n::translate_args("search-header-input-search-in", &[("name", &name)]),
-		);
+		let hint = scope_hint(state);
 		let frame = egui::Frame::new()
-			.fill(colors.base)
+			.fill(design::glass(ui, colors.base).0)
 			.corner_radius(6)
 			.stroke(egui::Stroke::new(1.0, colors.border))
 			.inner_margin(egui::Margin::symmetric(8, 0))
@@ -242,15 +259,28 @@ impl SearchUi {
 				ui.horizontal_centered(|ui| {
 					ui.spacing_mut().item_spacing.x = 6.0;
 					let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, width: f32| {
-						let job = filters::highlight(ui, text.as_str(), width);
+						let mut job = filters::highlight(ui, text.as_str(), width);
+						for section in &mut job.sections {
+							section.format.font_id = egui::FontId::proportional(13.0);
+						}
 						ui.fonts_mut(|fonts| fonts.layout_job(job))
 					};
+					// Elide the hint against this frame's actual field width, so a
+					// long scope name shrinks to fit a clamped bar and uses a wide
+					// one in full, with no fixed character cap.
+					let hint_max_width = (ui.available_width() - 28.0).max(1.0);
+					let mut hint_job = egui::text::LayoutJob::simple_singleline(
+						hint,
+						egui::FontId::proportional(13.0),
+						colors.muted,
+					);
+					hint_job.wrap = egui::text::TextWrapping::truncate_at_width(hint_max_width);
+					let hint = egui::WidgetText::from(ui.painter().layout_job(hint_job));
 					let output = egui::TextEdit::singleline(&mut self.query)
-						.align(egui::Align2::LEFT_CENTER)
 						.id_salt("conversation-search-query")
 						.char_limit(256)
 						.frame(egui::Frame::NONE)
-						.hint_text(RichText::new(hint).color(colors.muted))
+						.hint_text(hint)
 						.layouter(&mut layouter)
 						.desired_width((ui.available_width() - 28.0).max(30.0))
 						.show(ui);
@@ -1187,28 +1217,31 @@ impl SearchUi {
 					ui.spacing_mut().item_spacing.x = 8.0;
 					let settings_label = crate::i18n::translate("search-pane-settings");
 					let settings = chip(ui, Chip::icon(icons::Icon::Gear, &settings_label));
-					egui::Popup::menu(&settings).show(|ui| {
-						ui.checkbox(
-							&mut self.hide_highlight,
-							crate::i18n::translate("search-pane-hide-matching-text-highlight"),
-						);
+					crate::menu::dropdown_end(&settings, |ui| {
+						if crate::menu::Item::key("search-pane-hide-matching-text-highlight")
+							.checked(self.hide_highlight)
+							.pick(ui)
+						{
+							self.hide_highlight = !self.hide_highlight;
+						}
 					});
 					let sort_label = crate::i18n::translate("search-pane-sort");
 					let sort = chip(ui, Chip::new(icons::Icon::SortArrows, &sort_label));
-					egui::Popup::menu(&sort).show(|ui| {
+					crate::menu::dropdown_end(&sort, |ui| {
 						// Discord sorts every match, so Oldest starts at the very first message and
 						// its last page holds the most recent one.
 						let mut oldest = state.search_oldest;
-						ui.radio_value(
-							&mut oldest,
-							false,
-							crate::i18n::translate("search-pane-newest-first"),
-						);
-						ui.radio_value(
-							&mut oldest,
-							true,
-							crate::i18n::translate("search-pane-oldest-first"),
-						);
+						for (value, label) in [
+							(false, "search-pane-newest-first"),
+							(true, "search-pane-oldest-first"),
+						] {
+							if crate::menu::Item::key(label)
+								.radio(oldest == value)
+								.pick(ui)
+							{
+								oldest = value;
+							}
+						}
 						if oldest != state.search_oldest {
 							state.search_oldest = oldest;
 							if let Some(query) = state
@@ -1546,13 +1579,13 @@ impl SearchUi {
 	/// Jump-to-page field opened from a pager gap.
 	fn page_jump(&mut self, response: &egui::Response, pages: u32) -> Option<u32> {
 		let mut requested = None;
-		egui::Popup::menu(response).show(|ui| {
+		let frame = crate::menu::frame(&response.ctx);
+		egui::Popup::menu(response).frame(frame).show(|ui| {
 			ui.horizontal(|ui| {
 				ui.label(crate::i18n::translate("search-page-label"));
 				let input = ui
 					.add(
 						egui::TextEdit::singleline(&mut self.page_input)
-							.align(egui::Align2::LEFT_CENTER)
 							.id_salt("search-page-number")
 							.desired_width(40.0)
 							.char_limit(3),
@@ -1681,6 +1714,7 @@ impl SearchUi {
 	) {
 		// Only a secondary click opens the menu; a primary click jumps to the message.
 		let popup = egui::Popup::menu(response)
+			.frame(crate::menu::frame(&response.ctx))
 			.id(egui::Id::unique(("search-result-menu", hit.id)))
 			.at_pointer_fixed()
 			.open_memory(open.then_some(egui::SetOpenCommand::Bool(true)));
@@ -1696,88 +1730,85 @@ impl SearchUi {
 			readable && crate::select::has_selection_in(&response.ctx, response.rect),
 		);
 		popup.show(|ui| {
-			ui.set_min_width(160.0);
-			let actions = if readable {
-				self.extension_actions.clone()
-			} else {
-				Default::default()
-			};
-			let mut chosen = crate::extensions_ui::message_menu_group(ui, &actions);
-			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-				ui,
-				&actions,
-				extensions::Placement::Top,
-			));
-			if copy_selection
-				&& ui
-					.button(crate::i18n::translate("timeline-message-actions-copy"))
-					.clicked()
-			{
-				crate::select::request_copy(ui.ctx());
-				ui.close();
-			}
-			if readable
-				&& ui
-					.button(crate::i18n::translate("message-menu-copy"))
-					.clicked()
-			{
-				ui.ctx().copy_text(text.clone());
-				ui.close();
-			}
-			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-				ui,
-				&actions,
-				extensions::Placement::AfterCopy,
-			));
-			// Result cards have no hover toolbar, so its plugin buttons become entries here.
-			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-				ui,
-				&actions,
-				extensions::Placement::Toolbar,
-			));
-			if let Some(link) = state
-				.channel(hit.channel)
-				.and_then(|channel| crate::markdown::discord_url(channel, Some(hit.id)))
-				&& ui
-					.button(crate::i18n::translate(
-						"timeline-message-actions-copy-message-link",
-					))
-					.clicked()
-			{
-				ui.ctx().copy_text(link);
-				ui.close();
-			}
-			if ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-copy-message-id",
-				))
-				.clicked()
-			{
-				ui.ctx().copy_text(hit.id.to_string());
-				ui.close();
-			}
-			if actions
-				.iter()
-				.any(|action| action.slot == Some(extensions::Placement::Bottom))
-			{
-				ui.separator();
+			crate::menu::scroll(ui, |ui| {
+				let actions = if readable {
+					self.extension_actions.clone()
+				} else {
+					Default::default()
+				};
+				let mut chosen = crate::extensions_ui::message_menu_group(ui, &actions);
 				chosen = chosen.or(crate::extensions_ui::message_menu_slot(
 					ui,
 					&actions,
-					extensions::Placement::Bottom,
+					extensions::Placement::Top,
 				));
-			}
-			if let Some(action) = chosen {
-				self.extension_request = Some((
-					action,
-					text.clone(),
-					crate::extensions_ui::MessageTarget {
-						channel: hit.channel,
-						message: hit.id,
-						author: hit.author.id,
-					},
+				if copy_selection
+					&& ui
+						.add(crate::menu::Item::key("timeline-message-actions-copy"))
+						.clicked()
+				{
+					crate::select::request_copy(ui.ctx());
+					ui.close();
+				}
+				if readable
+					&& ui
+						.add(crate::menu::Item::key("message-menu-copy"))
+						.clicked()
+				{
+					ui.ctx().copy_text(text.clone());
+					ui.close();
+				}
+				chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+					ui,
+					&actions,
+					extensions::Placement::AfterCopy,
 				));
-			}
+				// Result cards have no hover toolbar, so its plugin buttons become entries here.
+				chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+					ui,
+					&actions,
+					extensions::Placement::Toolbar,
+				));
+				if let Some(link) = state
+					.channel(hit.channel)
+					.and_then(|channel| crate::markdown::discord_url(channel, Some(hit.id)))
+					&& ui
+						.add(crate::menu::Item::key(
+							"timeline-message-actions-copy-message-link",
+						))
+						.clicked()
+				{
+					ui.ctx().copy_text(link);
+					ui.close();
+				}
+				crate::user_menu::copy_id_item(
+					ui,
+					"timeline-message-actions-copy-message-id",
+					hit.id,
+				);
+				if actions
+					.iter()
+					.any(|action| action.slot == Some(extensions::Placement::Bottom))
+				{
+					crate::menu::separator(ui);
+					chosen = chosen.or(crate::extensions_ui::message_menu_slot(
+						ui,
+						&actions,
+						extensions::Placement::Bottom,
+					));
+				}
+				if let Some(action) = chosen {
+					self.extension_request = Some((
+						action,
+						text.clone(),
+						crate::extensions_ui::MessageTarget {
+							channel: hit.channel,
+							message: hit.id,
+							author: hit.author.id,
+						},
+					));
+				}
+			});
 		});
 	}
 	/// Render an individual search hit card with excerpt, author, attachments, and embeds.
@@ -1896,7 +1927,8 @@ impl SearchUi {
 									ui.with_layout(
 										egui::Layout::right_to_left(egui::Align::Center),
 										|ui| {
-											let mut jump = Chip::text("Jump");
+											let jump_label = crate::i18n::translate("search-jump");
+											let mut jump = Chip::text(&jump_label);
 											jump.height = 24.0;
 											if chip(ui, jump).clicked() {
 												*target = Some(hit.id);
@@ -2004,7 +2036,8 @@ impl SearchUi {
 												profile,
 												state,
 												crate::design::MessageCardSurface::Opaque,
-												false,
+												Some(revealed),
+												None,
 											)
 											.0
 										{
@@ -2598,6 +2631,7 @@ mod tests {
 				channels: vec![model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(1),
 					guild: None,
@@ -2611,6 +2645,7 @@ mod tests {
 					message_count: None,
 					icon: None,
 					last_message: None,
+					owner: None,
 				}],
 				..State::default()
 			};
@@ -2950,6 +2985,7 @@ mod tests {
 			state.channels.push(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -2963,6 +2999,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: None,
+				owner: None,
 			});
 			let ctx = egui::Context::default();
 			let mut view = SearchUi {
@@ -3029,6 +3066,7 @@ mod tests {
 		let channel = model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(1),
 			guild: Some(Id(10)),
@@ -3042,6 +3080,7 @@ mod tests {
 			message_count: None,
 			icon: None,
 			last_message: None,
+			owner: None,
 		};
 		let user = model::User {
 			kind: model::AccountKind::Human,
@@ -3124,5 +3163,81 @@ mod tests {
 			"a changed search excerpt without the source must restore its action: {text}"
 		);
 		assert_eq!(view.channel_reference_load, Some(Id(99)));
+	}
+
+	#[test]
+	fn scope_hint_names_server_dm_and_group() {
+		// Drops Fluent's bidi isolation marks around the inserted scope name.
+		fn plain(text: String) -> String {
+			text.replace(['\u{2068}', '\u{2069}'], "")
+		}
+		let mut state = test_support::demo_state();
+		// Guild channel -> "Search <server>".
+		state.selected = state
+			.channels
+			.iter()
+			.find(|entry| entry.guild.is_some() && entry.supports_text())
+			.map(|entry| entry.id);
+		assert_eq!(plain(scope_hint(&state)), "Search Synthetic workspace");
+		// 1:1 DM -> the other person's display name (recipient snapshot as stored).
+		let dm = state
+			.channels
+			.iter()
+			.find(|entry| entry.guild.is_none() && entry.kind == 1 && entry.recipients.len() == 1)
+			.unwrap()
+			.clone();
+		state.selected = Some(dm.id);
+		assert_eq!(
+			plain(scope_hint(&state)),
+			format!("Search {}", state.user_display_name(&dm.recipients[0]))
+		);
+		// Named group DM -> its own name.
+		let group = state
+			.channels
+			.iter()
+			.find(|entry| entry.kind == 3)
+			.unwrap()
+			.clone();
+		state.selected = Some(group.id);
+		assert_eq!(plain(scope_hint(&state)), format!("Search {}", group.name));
+		// Unnamed group DM -> the generated joined recipient names.
+		let mut unnamed = group.clone();
+		unnamed.name = unnamed
+			.recipients
+			.iter()
+			.map(|user| user.name.clone())
+			.collect::<Vec<_>>()
+			.join(", ");
+		if let Some(entry) = state
+			.channels
+			.iter_mut()
+			.find(|entry| entry.id == unnamed.id)
+		{
+			*entry = unnamed.clone();
+		}
+		assert_eq!(
+			plain(scope_hint(&state)),
+			format!("Search {}", unnamed.name)
+		);
+		// A cleared rename leaves an empty name; fall back to the joined recipients.
+		if let Some(entry) = state
+			.channels
+			.iter_mut()
+			.find(|entry| entry.id == unnamed.id)
+		{
+			entry.name.clear();
+		}
+		assert_eq!(
+			plain(scope_hint(&state)),
+			format!(
+				"Search {}",
+				unnamed
+					.recipients
+					.iter()
+					.map(|user| state.user_display_name(user))
+					.collect::<Vec<_>>()
+					.join(", ")
+			)
+		);
 	}
 }

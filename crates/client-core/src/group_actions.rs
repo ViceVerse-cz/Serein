@@ -399,6 +399,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: None,
@@ -412,6 +413,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..State::default()
 		}
@@ -420,6 +422,7 @@ mod tests {
 		ChannelPatch {
 			user_limit: Patch::Absent,
 			bitrate: Patch::Absent,
+			topic: Patch::Absent,
 			slowmode: Patch::Absent,
 			id: Id(10),
 			name: Patch::Value(name.into()),
@@ -430,6 +433,7 @@ mod tests {
 			kind: Patch::Absent,
 			message_count: Patch::Absent,
 			tags: Patch::Absent,
+			owner: Patch::Absent,
 		}
 	}
 	fn finish(state: &mut State, command: Command, result: Result<Option<ChannelPatch>, Failure>) {
@@ -618,6 +622,7 @@ mod tests {
 			channel: Id(10),
 			nonce: "pending".into(),
 			content: "pending".into(),
+			draft_content: None,
 			attachments: vec![],
 			delivery: crate::Delivery::Sending,
 			confirmed: None,

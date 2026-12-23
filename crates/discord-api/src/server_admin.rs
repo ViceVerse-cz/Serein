@@ -121,6 +121,10 @@ impl DiscordApi {
 				.server_role_action(guild, action)
 				.await
 				.map(Outcome::Roles),
+			Action::Tools(action) => self
+				.server_tool_action(guild, action)
+				.await
+				.map(Outcome::Tools),
 			Action::LoadEmojis => self.admin_emojis(guild).await,
 			Action::CreateEmoji { name, image } => {
 				if !wire::valid_emoji_data_uri(image) {
@@ -345,6 +349,23 @@ impl DiscordApi {
 					return Err(Failure::Ambiguous);
 				}
 				Ok(Outcome::Kicked(*user))
+			}
+			Action::BanMany {
+				users,
+				delete_seconds,
+			} => {
+				let bytes = self
+					.request_limited(
+						Method::POST,
+						&format!("/guilds/{guild}/bulk-ban"),
+						Some(json!({"user_ids":users,"delete_message_seconds":delete_seconds})),
+						64 * 1024,
+					)
+					.await
+					.map_err(write_failure)?;
+				let (users, failed) =
+					wire::banned(&bytes, users).map_err(|_| Failure::Ambiguous)?;
+				Ok(Outcome::Banned { users, failed })
 			}
 			Action::Timeout { user, seconds } => {
 				// The duration starts when the request is admitted, after any shared cooldown.
