@@ -2629,9 +2629,13 @@ impl TimelineView {
 
 	pub(super) fn show_fullscreen_video(&mut self, ctx: &egui::Context, state: &State) -> bool {
 		if self.video.is_fullscreen() {
-			// Runs before the timeline lays out, so the tweak is read directly.
-			let hide_blocked =
-				crate::interface_tweaks::on(ctx, extensions::InterfaceTweak::HiddenBlockedMessages);
+			// Runs before the timeline lays out, so the row filter is read directly.
+			let hide_blocked = self.hide_blocked_messages
+				|| crate::interface_tweaks::on(
+					ctx,
+					extensions::InterfaceTweak::HiddenBlockedMessages,
+				);
+			let hide_ignored = self.hide_blocked_messages && self.hide_ignored_messages;
 			let origin = self.video.origin;
 			let current = self
 				.video
@@ -2653,8 +2657,12 @@ impl TimelineView {
 							// The starter's channel is the thread's parent.
 							(state.selected == Some(*channel)
 								|| self.starter_row == Some(message.id))
-								&& !(hide_blocked
-									&& state.user_blocked(message.author.id) == Some(true))
+								&& message_visible(
+									state,
+									message.author.id,
+									hide_blocked,
+									hide_ignored,
+								)
 								&& message.channel == *channel
 								&& crate::video::holds(message, attachment, origin)
 								&& self.fullscreen_consent(message, attachment, origin)
@@ -2741,10 +2749,9 @@ impl TimelineView {
 	/// Newest message the reader has already read during this visit, when it lies inside the
 	/// divider's section: the banner counts only what arrived after it.
 	fn read_through(&self) -> Option<Id> {
-		self.unread_dismissed.flatten().filter(|read| {
-			self.unread_boundary
-				.is_some_and(|boundary| boundary <= *read)
-		})
+		self.unread_dismissed
+			.flatten()
+			.filter(|read| self.unread_anchor.is_some_and(|anchor| anchor <= *read))
 	}
 	/// "12 new messages since 14:05" for the divider's section; "50+" when older unread
 	/// messages are not loaded yet. Messages read during the visit are not counted again.
@@ -3057,11 +3064,18 @@ impl TimelineView {
 			.selected
 			.and_then(|channel| state.read_marker(channel))
 			.and_then(|read| {
+				let first = state
+					.timeline
+					.iter()
+					.find(|m| read.is_none_or(|id| m.id > id))?
+					.id;
+				// Hidden messages alone start no section: its divider would surface later, over
+				// a message the reader already watched arrive.
 				state
 					.timeline
 					.iter()
-					.find(|m| read.is_none_or(|id| m.id > id) && !hidden(m))
-					.map(|m| m.id)
+					.any(|m| m.id >= first && !hidden(m))
+					.then_some(first)
 			});
 		let kept = self
 			.unread_anchor
@@ -10083,20 +10097,39 @@ mod tests {
 				partial: false,
 			})
 			.unwrap();
-		for (user, blocked, expected) in [(701, true, None), (701, false, Some(Id(thread.0 + 20)))]
-		{
+		let block = |state: &mut State, blocked: bool| {
 			apply_event(
-				&mut state,
+				state,
 				client_core::Event::UserAction(client_core::user_actions::Event::Relationship {
-					user: Id(user),
+					user: Id(701),
 					blocked,
 				}),
 			);
+		};
+		let settle = |view: &mut TimelineView, state: &mut State| {
 			for _ in 0..4 {
-				banner_frame(&ctx, &mut view, &mut state, vec![], false);
+				banner_frame(&ctx, view, state, vec![], false);
 			}
-			assert_eq!(view.unread_boundary, expected);
-		}
+			view.unread_boundary
+		};
+		block(&mut state, true);
+		assert_eq!(settle(&mut view, &mut state), None);
+		block(&mut state, false);
+		assert_eq!(settle(&mut view, &mut state), Some(Id(thread.0 + 20)));
+		view.hide_blocked_messages = false;
+		assert_eq!(settle(&mut view, &mut state), Some(Id(thread.0 + 10)));
+		// An unseen arrival starts a new section even while the read one is hidden.
+		view.hide_blocked_messages = true;
+		block(&mut state, true);
+		settle(&mut view, &mut state);
+		view.following = false;
+		view.unread_dismissed = Some(Some(Id(thread.0 + 20)));
+		let mut message = test_support::message(thread.0 + 30, thread);
+		message.author.id = Id(702);
+		state.timeline.insert(message, false, false).unwrap();
+		settle(&mut view, &mut state);
+		block(&mut state, false);
+		assert_eq!(settle(&mut view, &mut state), Some(Id(thread.0 + 30)));
 	}
 	/// The starter lives in the parent channel, so its row offers no message actions.
 	#[test]
