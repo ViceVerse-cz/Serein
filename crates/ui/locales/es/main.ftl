@@ -89,6 +89,7 @@ direct-messages = Mensajes directos
 find-conversation = Buscar o iniciar una conversación
 boost-goal = Meta de boosts
 boost-goal-count = { $boosts }/{ $goal } boosts
+boost-goal-boosts = { $boosts } mejoras
 boost-goal-complete = Meta de boosts 🎉
 find-conversation-tooltip = Buscar conversaciones cargadas (Ctrl/Cmd+K)
 friends = Amigos
@@ -2019,6 +2020,12 @@ polls-card-end-confirm = ¿Finalizar esta encuesta para todos?
 polls-card-end-now = Finalizar ahora
 # Context: card
 polls-card-end-poll = Finalizar encuesta
+# Context: voters
+polls-voters-view = Ver votantes
+# Context: voters
+polls-voters-loading = Cargando votantes…
+# Context: voters
+polls-voters-none = Nadie ha votado por esta respuesta.
 # Context: creator
 polls-creator-title = Crear una encuesta
 # Context: creator
@@ -2352,7 +2359,7 @@ reactions-show-users-reactions = Reacciones
 # Context: show_users
 reactions-show-users-retry = Rever
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Mostrando las primeras 1.000 reacciones.
+reactions-show-users-too-long = Esta lista es demasiado larga para mostrar a todos.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2398,6 +2405,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Pulse la rued
 reading-chat-reading-settings-compact-message-spacing = Espaciado compacto de mensajes
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Espacios más reducidos entre grupos de mensajes muestran más mensajes en pantalla.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Mostrar avatares en modo compacto
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Avatares pequeños de los autores junto a los nombres de usuario mientras el modo compacto está activado.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Los GIF de chat visibles se reproducen automáticamente. Si está desactivado, un GIF se reproduce mientras pasas el cursor por encima o lo abres.
 # Context: layout_settings

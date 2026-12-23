@@ -45,6 +45,9 @@ pub(crate) struct ServerPages {
 /// One row above the channel list.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lead {
+	/// Boost Goal pill: boosts applied, and whether the goal denominator still
+	/// shows (`Guild::boost_goal_pending`); rides along so the row paints statelessly.
+	BoostGoal(u32, bool),
 	Progress(usize, usize),
 	ProgressBar(usize, usize),
 	Guide,
@@ -57,6 +60,16 @@ pub(crate) enum Lead {
 pub(crate) fn lead_rows(state: &State, guild: Id) -> Vec<Lead> {
 	let pages = state.server_pages(guild);
 	let mut rows = Vec::new();
+	// Under the banner, before Server Guide: the row scrolls with the list, so it
+	// never sticks over the server header picture (#1594).
+	if let Some(g) = state.guild(guild)
+		&& g.premium_progress_bar_enabled == Some(true)
+	{
+		rows.push(Lead::BoostGoal(
+			g.premium_subscription_count.unwrap_or(0),
+			g.boost_goal_pending(),
+		));
+	}
 	if let Some((done, all)) = state.guide_progress(guild) {
 		rows.extend([Lead::Progress(done, all), Lead::ProgressBar(done, all)]);
 	}
@@ -474,7 +487,7 @@ impl MessagingUi {
 		let scale = f32::from(self.text_sizes.channels) / 100.0;
 		let (rect, response) = ui.allocate_exact_size(
 			vec2(ui.available_width(), height),
-			if lead == Lead::Rule {
+			if matches!(lead, Lead::Rule | Lead::BoostGoal(..)) {
 				Sense::hover()
 			} else {
 				Sense::click()
@@ -482,6 +495,105 @@ impl MessagingUi {
 		);
 		let painter = ui.painter();
 		let (page, label) = match lead {
+			Lead::BoostGoal(boosts, pending) => {
+				// Display only until the Server Boosts screen lands (#1556): hover
+				// sense, no chevron, so it never promises navigation it cannot do.
+				let goal = model::Guild::BOOST_GOAL;
+				let count = if pending {
+					translate_args(
+						"boost-goal-count",
+						&[("boosts", &boosts.to_string()), ("goal", &goal.to_string())],
+					)
+				} else {
+					// At/past every known goal (33, incl. the 36-goal servers) Discord
+					// drops the denominator: bare count under the \u{1f389} label.
+					// $count selects plurals (cs/pl/ru); $boosts fills the other catalogs.
+					translate_count(
+						"boost-goal-boosts",
+						boosts as usize,
+						&[("boosts", &boosts.to_string())],
+					)
+				};
+				let label = if pending {
+					translate("boost-goal")
+				} else {
+					translate("boost-goal-complete")
+				};
+				let pill = rect.shrink2(vec2(0.0, 4.0));
+				painter.rect_filled(pill, 13, colors.hover);
+				if boosts > 0 {
+					let frac = (boosts as f32 / goal.max(1) as f32).clamp(0.0, 1.0);
+					let inner = pill.shrink(2.0);
+					let fill = Rect::from_min_size(
+						inner.min,
+						vec2(
+							(inner.width() * frac)
+								.max(inner.height())
+								.min(inner.width()),
+							inner.height(),
+						),
+					);
+					let pink = Color32::from_rgb(0xff, 0x4c, 0xd2);
+					painter.rect_filled(fill, 11, pink.gamma_multiply(0.35));
+				}
+				let font = FontId::proportional(12.0 * scale);
+				let count_galley = painter.layout_no_wrap(count.clone(), font.clone(), colors.text);
+				let count_left = pill.right() - count_galley.size().x - 8.0;
+				let label_max = (count_left - pill.left() - 16.0).max(0.0);
+				let shown_label = {
+					let probe = painter.layout_no_wrap(label.clone(), font.clone(), colors.text);
+					if probe.size().x <= label_max {
+						label.clone()
+					} else {
+						// Clip beside the count instead of painting over it; the
+						// ellipsis counts against the budget.
+						let ellipsis_w = painter
+							.layout_no_wrap("\u{2026}".to_owned(), font.clone(), colors.text)
+							.size()
+							.x;
+						if ellipsis_w > label_max {
+							String::new()
+						} else {
+							let mut shown = String::new();
+							for ch in label.chars() {
+								let candidate = format!("{shown}{ch}");
+								let w = painter
+									.layout_no_wrap(candidate.clone(), font.clone(), colors.text)
+									.size()
+									.x;
+								if w + ellipsis_w > label_max {
+									break;
+								}
+								shown = candidate;
+							}
+							format!("{shown}\u{2026}")
+						}
+					}
+				};
+				let label_galley = painter.layout_no_wrap(shown_label, font.clone(), colors.text);
+				painter.galley(
+					pos2(
+						pill.left() + 8.0,
+						pill.center().y - label_galley.size().y / 2.0,
+					),
+					label_galley,
+					colors.text,
+				);
+				painter.galley(
+					pos2(count_left, pill.center().y - count_galley.size().y / 2.0),
+					count_galley,
+					colors.text,
+				);
+				let accessible = format!("{label}, {count}");
+				response.widget_info(|| {
+					egui::WidgetInfo::labeled(
+						egui::Role::Label,
+						ui.is_enabled(),
+						accessible.clone(),
+					)
+				});
+				return None;
+			}
 			Lead::Progress(done, all) | Lead::ProgressBar(done, all) => {
 				let values = [("done", &*done.to_string()), ("total", &*all.to_string())];
 				let count = translate_args("server-guide-progress", &values);

@@ -89,6 +89,7 @@ direct-messages = Doğrudan Mesajlar
 find-conversation = Sohbet bul ya da başlat
 boost-goal = Boost hedefi
 boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } takviye
 boost-goal-complete = Boost hedefi 🎉
 find-conversation-tooltip = Yüklenen konuşmaları arayın (Ctrl/Cmd+K)
 friends = Arkadaşlar
@@ -2016,6 +2017,12 @@ polls-card-end-confirm = Bu anket herkes için sonlandırılsın mı?
 polls-card-end-now = Şimdi sonlandır
 # Context: card
 polls-card-end-poll = Anketi sonlandır
+# Context: voters
+polls-voters-view = Oy verenleri görüntüle
+# Context: voters
+polls-voters-loading = Oy verenler yükleniyor…
+# Context: voters
+polls-voters-none = Bu yanıta kimse oy vermedi.
 # Context: creator
 polls-creator-title = Anket oluştur
 # Context: creator
@@ -2349,7 +2356,7 @@ reactions-show-users-reactions = Tepkiler
 # Context: show_users
 reactions-show-users-retry = Yeniden dene
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = İlk 1000 tepki gösteriliyor.
+reactions-show-users-too-long = Bu liste herkesi gösteremeyecek kadar uzun.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2395,6 +2402,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak i�
 reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Kompakt modda avatarları göster
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Kompakt mesajlar açıkken kullanıcı adlarının yanında küçük yazar avatarları.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır. Kapalıyken bir GIF, imleci üzerine getirdiğinizde veya açtığınızda oynatılır.
 # Context: layout_settings

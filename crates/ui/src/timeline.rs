@@ -31,7 +31,7 @@ struct RevealScroll {
 
 #[derive(Default)]
 pub struct TimelineView {
-	polls: crate::polls::Cards,
+	pub(super) polls: crate::polls::Cards,
 	pub(super) poll_action: Option<(Id, client_core::polls::Action)>,
 	pub(super) forward_request: Option<Id>,
 	pub(super) context_request: Option<(Id, Id, Id)>,
@@ -84,6 +84,7 @@ pub struct TimelineView {
 	applied_hide_ignored_messages: bool,
 	pub(super) compact_messages: bool,
 	applied_compact_messages: bool,
+	pub(super) show_avatars_in_compact: bool,
 	/// Author rows may show the account username beside or instead of the display name.
 	pub(super) username_display: model::UsernameDisplay,
 	applied_username_display: model::UsernameDisplay,
@@ -508,7 +509,11 @@ fn layout_key(message: &Message) -> u64 {
 }
 pub(crate) const MESSAGE_LINE: f32 = 22.0;
 
-/// Widest author name in a compact row; the body takes the rest beside it.
+/// The small author avatar shown in compact rows when the reader opted in.
+pub(crate) const COMPACT_AVATAR_SIZE: f32 = 16.0;
+
+/// Width reserved for the compact author column; the body takes the rest beside it.
+/// Compact avatars live inside this width (see the row), so the body column does not move.
 pub(crate) fn compact_author_width(available: f32) -> f32 {
 	(available * 0.35).clamp(72.0, 150.0)
 }
@@ -529,10 +534,13 @@ pub(crate) fn compact_time_column(ui: &egui::Ui, color: egui::Color32) -> f32 {
 }
 
 /// Match the first body-text baseline, including custom fonts and reading text sizes.
+/// `filling` reserves the whole `width` instead of only what the header draws: the
+/// compact avatar row uses it so toggling avatars never moves the body column.
 pub(crate) fn compact_header(
 	ui: &mut egui::Ui,
 	width: f32,
 	font: egui::FontId,
+	filling: bool,
 	add: impl FnOnce(&mut egui::Ui),
 ) {
 	let body = ui.painter().layout_no_wrap(
@@ -555,6 +563,11 @@ pub(crate) fn compact_header(
 	);
 	add(&mut header_ui);
 	let used = header_ui.min_rect();
+	let used = if filling {
+		egui::Rect::from_min_size(used.min, egui::vec2(width, used.height()))
+	} else {
+		used
+	};
 	// Negative font offsets must not move the next column's origin above this row.
 	ui.advance_cursor_after_rect(egui::Rect::from_min_size(
 		at,
@@ -2776,7 +2789,10 @@ impl TimelineView {
 		let time = if at.date() == crate::local_time::now().date() {
 			clock
 		} else {
-			format!("{} {}, {clock}", at.month(), at.day())
+			format!(
+				"{}, {clock}",
+				crate::local_time::named_date(at.date(), false)
+			)
 		};
 		Some(crate::i18n::translate_count(
 			if more {
@@ -2962,6 +2978,7 @@ impl TimelineView {
 				quick_reactions: self.quick_reactions,
 				double_click_reaction: self.double_click_reaction,
 				compact_messages: self.compact_messages,
+				show_avatars_in_compact: self.show_avatars_in_compact,
 				hide_media_links: self.hide_media_links,
 				hide_blocked_messages: self.hide_blocked_messages,
 				hide_ignored_messages: self.hide_ignored_messages,
@@ -3912,7 +3929,7 @@ impl TimelineView {
 					if day_divider {
 						divider(
 							ui,
-							format!("{} {}, {}", day.month(), day.day(), day.year()),
+							crate::local_time::named_date(day, true),
 							false,
 							self.compact_messages,
 							Some(order(0)),
@@ -4339,6 +4356,7 @@ impl TimelineView {
 										ui,
 										ui.available_width(),
 										egui::FontId::proportional(12.0),
+										false,
 										|ui| {
 											ui.set_min_width(column);
 											let time = ui
@@ -4362,16 +4380,52 @@ impl TimelineView {
 											15.5,
 											crate::design::medium_family(ui.ctx()),
 										),
+										self.show_avatars_in_compact,
 										|ui| {
 											ui.set_max_width(width);
+											if self.show_avatars_in_compact {
+												let avatar = avatars.show(
+													ui,
+													&message.author,
+													COMPACT_AVATAR_SIZE,
+													state.demo,
+												);
+												let avatar = avatar.on_hover_cursor(
+													egui::CursorIcon::PointingHand,
+												);
+												crate::user_menu::show(
+													&avatar,
+													state,
+													&message.author,
+													crate::user_menu::Place::Open,
+													profile,
+													&mut self.user_action,
+												);
+												profile.person_click(
+													ui,
+													&avatar,
+													None,
+													&message.author,
+												);
+												surface.keep(&avatar);
+											}
 											// The narrow name column keeps the tag only while
 											// the name still gets a readable share of it.
 											let tag_width = |tag: &model::ClanTag| {
 												crate::profiles::server_tag_width(ui, Some(tag))
 													+ ui.spacing().item_spacing.x
 											};
+											// The avatar and its gap come out of the name's share, not the column:
+											// compact_header advances by used width, so the body stays put either way.
+											let name_width = if self.show_avatars_in_compact {
+												width
+													- COMPACT_AVATAR_SIZE
+													- ui.spacing().item_spacing.x
+											} else {
+												width
+											};
 											let server_tag = server_tag
-												.filter(|tag| width - tag_width(tag) >= 48.0);
+												.filter(|tag| name_width - tag_width(tag) >= 48.0);
 											let trailing = server_tag.map_or(0.0, tag_width);
 											let author = crate::name_styles::in_row(
 												name_hover == Some(message.id),
@@ -6239,6 +6293,7 @@ impl TimelineView {
 							group_gap(self.compact_messages),
 							self.compact_messages,
 							pending_order(&pending.nonce),
+							self.show_avatars_in_compact,
 						),
 						state,
 						(
@@ -6254,6 +6309,7 @@ impl TimelineView {
 							&mut self.dismiss_pending,
 							&mut self.cancel_upload,
 						),
+						&mut self.user_action,
 					);
 				});
 				let measured = response.response.rect.height();
@@ -7889,6 +7945,130 @@ mod tests {
 		assert!(
 			two_line_height - single_height > line_height * 0.5,
 			"a text-only row must keep one-line height: single {single_height}, two lines {two_line_height}, line {line_height}"
+		);
+	}
+
+	/// Toggling compact avatars must not move the body column: here the name alone
+	/// fills the author column, so any width the avatar takes from the column (rather
+	/// than the name) would push the body right and could add a wrapped line.
+	#[test]
+	fn compact_avatar_toggle_keeps_body_column_and_height() {
+		fn run(avatars: bool) -> (f32, Vec<egui::Rect>, f32) {
+			let mut state = loading_unread_channel(false);
+			state.freshness = model::Freshness::Fresh;
+			state.history_pending = false;
+			let content = "This synthetic compact message body is long enough to wrap onto a second line so the second line can be checked below the username and above media.";
+			let at = 1_788_998_580_000u64;
+			let id = ((at - 1_420_070_400_000) << 22) | 1;
+			let mut message = text_message(id);
+			message.author.id = Id(2);
+			message.author.name = "AlexandriaConstantinople".into();
+			message.content = content.into();
+			state.channels[0].last_message = Some(Id(id));
+			state.timeline.insert(message, false, false).unwrap();
+			let ctx = egui::Context::default();
+			let mut view = TimelineView {
+				compact_messages: true,
+				show_avatars_in_compact: avatars,
+				..Default::default()
+			};
+			let mut render = || {
+				let mut shapes = vec![];
+				let output = ctx.run_ui(
+					egui::RawInput {
+						focused: true,
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(600.0, 600.0),
+						)),
+						..Default::default()
+					},
+					|ui| {
+						view.show(
+							ui,
+							&mut state,
+							&mut None,
+							&mut None,
+							(
+								&mut crate::avatars::Avatars::default(),
+								&mut crate::profiles::ProfileSession::default(),
+							),
+							None,
+						);
+					},
+				);
+				fn collect(
+					shape: &egui::Shape,
+					shapes: &mut Vec<(String, egui::Rect, Vec<egui::Rect>)>,
+				) {
+					match shape {
+						egui::Shape::Text(text) => {
+							let rect = text.galley.rect.translate(text.pos.to_vec2());
+							let rows = text
+								.galley
+								.rows
+								.iter()
+								.map(|row| {
+									let left = text.pos.x
+										+ row.pos.x
+										+ row.glyphs.first().map_or(0.0, |glyph| glyph.pos.x);
+									let top = text.pos.y + row.pos.y;
+									egui::Rect::from_min_max(
+										egui::pos2(left, top),
+										egui::pos2(left + row.size.x, top + row.size.y),
+									)
+								})
+								.collect();
+							shapes.push((text.galley.job.text.clone(), rect, rows));
+						}
+						egui::Shape::Vec(inner) => {
+							for shape in inner {
+								collect(shape, shapes);
+							}
+						}
+						_ => {}
+					}
+				}
+				for shape in &output.shapes {
+					collect(&shape.shape, &mut shapes);
+				}
+				output.drop_without_applying_deltas();
+				shapes
+			};
+			// The first frame applies the compact layout; the next settles measured row heights.
+			render();
+			let shapes = render();
+			let body = shapes
+				.iter()
+				.find(|(text, ..)| text.contains(content))
+				.unwrap_or_else(|| panic!("body rendered"));
+			assert!(
+				body.2.len() >= 2,
+				"body must wrap to at least two lines: {:?}",
+				body.1
+			);
+			let height = view
+				.rows
+				.iter()
+				.find(|(row_id, _)| *row_id == Id(id))
+				.unwrap_or_else(|| panic!("row measured"))
+				.1;
+			(body.2[0].left(), body.2.clone(), height)
+		}
+		let (off_left, off_rows, off_height) = run(false);
+		let (on_left, on_rows, on_height) = run(true);
+		assert!(
+			(on_left - off_left).abs() < 0.5,
+			"body first line must start at the same x with avatars on ({on_left}) as off ({off_left})"
+		);
+		assert_eq!(
+			off_rows.len(),
+			on_rows.len(),
+			"wrapped body must keep the same line count with avatars on: {off_rows:?} vs {on_rows:?}"
+		);
+		assert!(
+			(on_height - off_height).abs() < 0.5,
+			"row height must not change with avatars on ({on_height}) as off ({off_height})"
 		);
 	}
 

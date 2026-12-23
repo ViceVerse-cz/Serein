@@ -89,6 +89,7 @@ direct-messages = Messaggi diretti
 find-conversation = Trova o inizia una conversazione
 boost-goal = Obiettivo boost
 boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } boost
 boost-goal-complete = Obiettivo boost 🎉
 find-conversation-tooltip = Cerca le conversazioni caricate (Ctrl/Cmd+K)
 friends = Amici
@@ -2015,6 +2016,12 @@ polls-card-end-confirm = Terminare questo sondaggio per tutti?
 polls-card-end-now = Termina ora
 # Context: card
 polls-card-end-poll = Termina sondaggio
+# Context: voters
+polls-voters-view = Mostra votanti
+# Context: voters
+polls-voters-loading = Caricamento votanti…
+# Context: voters
+polls-voters-none = Nessuno ha votato per questa risposta.
 # Context: creator
 polls-creator-title = Crea un sondaggio
 # Context: creator
@@ -2348,7 +2355,7 @@ reactions-show-users-reactions = Reazioni
 # Context: show_users
 reactions-show-users-retry = Riprova
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Mostrando le prime 1.000 reazioni.
+reactions-show-users-too-long = Questo elenco è troppo lungo per mostrare tutti.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2394,6 +2401,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Premi la rote
 reading-chat-reading-settings-compact-message-spacing = Spaziatura compatta dei messaggi
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Spazi ridotti tra i gruppi di messaggi mostrano più messaggi sullo schermo.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Mostra avatar in modalità compatta
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Piccoli avatar degli autori accanto ai nomi utente quando la modalità compatta è attiva.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Le GIF di chat visibili vengono riprodotte automaticamente. Se è disattivato, una GIF si riproduce quando ci passi sopra con il puntatore o la apri.
 # Context: layout_settings

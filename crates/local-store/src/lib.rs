@@ -809,6 +809,12 @@ impl LocalStore {
 			// Saved settings predate the choice and keep this platform's default.
 			transaction.execute_batch(&format!("ALTER TABLE reading_preferences ADD COLUMN middle_click_autoscroll INTEGER NOT NULL DEFAULT {} CHECK(typeof(middle_click_autoscroll)='integer' AND middle_click_autoscroll IN (0,1));", u8::from(ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT)))?;
 		}
+		let has_show_avatars_in_compact: bool = transaction.query_row(
+			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('reading_preferences') WHERE name='show_avatars_in_compact')", [], |row| row.get(0),
+		)?;
+		if !has_show_avatars_in_compact {
+			transaction.execute_batch("ALTER TABLE reading_preferences ADD COLUMN show_avatars_in_compact INTEGER NOT NULL DEFAULT 0 CHECK(typeof(show_avatars_in_compact)='integer' AND show_avatars_in_compact IN (0,1));")?;
+		}
 		let has_author_roles: bool = transaction.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name='author_roles')",
 			[],
@@ -965,7 +971,7 @@ impl LocalStore {
 		let stored = self
 			.0
 			.query_row(
-				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll FROM reading_preferences WHERE singleton=1",
+				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll,show_avatars_in_compact FROM reading_preferences WHERE singleton=1",
 				[],
 				|row| {
 					Ok(match (
@@ -982,6 +988,7 @@ impl LocalStore {
 						row.get_ref(10)?,
 						row.get_ref(11)?,
 						row.get_ref(12)?,
+						row.get_ref(13)?,
 					) {
 						(
 							ValueRef::Integer(zoom @ 50..=150),
@@ -997,6 +1004,7 @@ impl LocalStore {
 							ValueRef::Integer(double_click_reaction @ 0..=5),
 							ValueRef::Integer(double_click_enabled @ 0..=1),
 							ValueRef::Integer(middle_click_autoscroll @ 0..=1),
+							ValueRef::Integer(show_avatars_in_compact @ 0..=1),
 						) => Some(ReadingPreferences {
 							zoom_percent: zoom as u16,
 							sidebar_width: width as u16,
@@ -1011,6 +1019,7 @@ impl LocalStore {
 							smooth_scrolling: smooth_scrolling == 1,
 							scroll_speed_percent: scroll_speed_percent as u16,
 							middle_click_autoscroll: middle_click_autoscroll == 1,
+							show_avatars_in_compact: show_avatars_in_compact == 1,
 						}),
 						_ => None,
 					})
@@ -1032,10 +1041,10 @@ impl LocalStore {
 			self.0
 				.execute("DELETE FROM reading_preferences WHERE singleton=1", [])?;
 		} else {
-			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll)
-				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(singleton) DO UPDATE SET
-				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled,middle_click_autoscroll=excluded.middle_click_autoscroll",
-				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled, preferences.middle_click_autoscroll])?;
+			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll,show_avatars_in_compact)
+				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14) ON CONFLICT(singleton) DO UPDATE SET
+				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled,middle_click_autoscroll=excluded.middle_click_autoscroll,show_avatars_in_compact=excluded.show_avatars_in_compact",
+				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled, preferences.middle_click_autoscroll, preferences.show_avatars_in_compact])?;
 		}
 		Ok(())
 	}
@@ -2931,6 +2940,7 @@ mod tests {
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
 			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+			show_avatars_in_compact: false,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3290,6 +3300,7 @@ mod tests {
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
 			middle_click_autoscroll: !ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+			show_avatars_in_compact: false,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3328,6 +3339,7 @@ mod tests {
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
 				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+				show_avatars_in_compact: false,
 				hide_media_links: true,
 				confirm_external_links: true,
 			},
@@ -3530,6 +3542,7 @@ mod tests {
 			double_click_reaction: 0,
 			scroll_speed_percent: 140,
 			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+			show_avatars_in_compact: false,
 		};
 		store.save_reading_preferences(preferences).unwrap();
 		let sql: String = store
@@ -3603,6 +3616,7 @@ mod tests {
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
 					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+					show_avatars_in_compact: true,
 					hide_media_links: true,
 					confirm_external_links: true,
 				};
@@ -3633,6 +3647,7 @@ mod tests {
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
 					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+					show_avatars_in_compact: false,
 					hide_media_links: true,
 					confirm_external_links: true,
 				}),
@@ -3654,6 +3669,7 @@ mod tests {
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
 				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+				show_avatars_in_compact: false,
 				hide_media_links: true,
 				confirm_external_links: true,
 			}),

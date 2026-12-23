@@ -368,9 +368,18 @@ impl Guild {
 	/// Boosts everything on sale can buy: Level 3 (14) plus the standalone perks
 	/// (33 total). No wire field carries a goal target (verified 2026-12-21 across
 	/// the documented guild object, discord-api-types, and the userdoccers guild
-	/// reference); this mirrors the denominator Discord's client renders. Unverified
-	/// against a goal-setting payload — see docs/discord-compatibility.md.
+	/// reference; docs.discord.food's guild object likewise carries only
+	/// `premium_progress_bar_enabled`/`_user_updated_at`, no target), and no field we decode distinguishes the servers Discord shows
+	/// a 36 denominator; this mirrors the denominator most servers render.
+	/// Servers already past it exceed every known goal, so their bar shows the
+	/// bare count instead of a stale `58/33`. Unverified against a goal-setting
+	/// payload — see docs/discord-compatibility.md.
 	pub const BOOST_GOAL: u32 = 33;
+	/// Whether the Boost Goal bar has a denominator left to show: under the goal
+	/// it reads `N/33`; at or past it only the current count, with the 🎉 label.
+	pub fn boost_goal_pending(&self) -> bool {
+		(self.premium_subscription_count.unwrap_or(0)) < Self::BOOST_GOAL
+	}
 	pub fn bytes(&self) -> usize {
 		std::mem::size_of::<Self>()
 			+ self.name.capacity()
@@ -1335,6 +1344,37 @@ mod roster_identity_tests {
 		};
 		assert_eq!(stale.handle(), None);
 		assert_eq!(stale.label(), "Display name");
+	}
+}
+
+#[cfg(test)]
+mod boost_goal_tests {
+	use super::*;
+
+	fn guild(boosts: Option<u32>) -> Guild {
+		Guild {
+			default_message_notifications: None,
+			stickers: None,
+			emojis: None,
+			id: Id(1),
+			name: "Synthetic".into(),
+			icon: None,
+			banner: None,
+			premium_tier: Some(3),
+			premium_subscription_count: boosts,
+			premium_progress_bar_enabled: Some(true),
+		}
+	}
+
+	#[test]
+	fn boost_goal_stays_pending_only_below_the_goal() {
+		// Regression (#1594): a 58-boost server rendered "58/33 Boosts". Past the
+		// goal the bar drops the denominator; an unknown count reads as zero.
+		assert!(guild(Some(0)).boost_goal_pending());
+		assert!(guild(Some(32)).boost_goal_pending());
+		assert!(guild(None).boost_goal_pending());
+		assert!(!guild(Some(33)).boost_goal_pending());
+		assert!(!guild(Some(58)).boost_goal_pending());
 	}
 }
 

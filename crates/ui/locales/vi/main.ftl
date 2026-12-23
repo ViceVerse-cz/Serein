@@ -89,6 +89,7 @@ direct-messages = Tin nhắn trực tiếp
 find-conversation = Tìm hoặc bắt đầu cuộc trò chuyện
 boost-goal = Mục tiêu boost
 boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } boost
 boost-goal-complete = Mục tiêu boost 🎉
 find-conversation-tooltip = Tìm kiếm các cuộc hội thoại đã tải (Ctrl/Cmd+K)
 friends = Bạn bè
@@ -2072,6 +2073,12 @@ polls-card-end-confirm = Kết thúc cuộc thăm dò ý kiến này cho tất c
 polls-card-end-now = Kết thúc ngay bây giờ
 # Context: card
 polls-card-end-poll = Kết thúc cuộc thăm dò ý kiến
+# Context: voters
+polls-voters-view = Xem người bình chọn
+# Context: voters
+polls-voters-loading = Đang tải người bình chọn…
+# Context: voters
+polls-voters-none = Chưa có ai bình chọn câu trả lời này.
 # Context: creator
 polls-creator-title = Tạo một cuộc thăm dò ý kiến
 # Context: creator
@@ -2408,7 +2415,7 @@ reactions-show-users-reactions = phản ứng
 # Context: show_users
 reactions-show-users-retry = Thử lại
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Hiển thị 1.000 phản ứng đầu tiên.
+reactions-show-users-too-long = Danh sách này quá dài nên không thể hiển thị tất cả mọi người.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2460,7 +2467,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Nhấn con l�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Tin nhắn nhỏ gọn
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn không có hình đại diện, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Hiển thị ảnh đại diện ở chế độ thu gọn
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Ảnh đại diện nhỏ của tác giả bên cạnh tên người dùng khi chế độ thu gọn bật.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF trò chuyện hiển thị tự động phát. Khi tắt, GIF sẽ phát khi bạn di chuột lên hoặc mở nó.
 # Context: layout_settings
