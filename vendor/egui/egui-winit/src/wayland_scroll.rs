@@ -17,13 +17,13 @@ pub(crate) struct WaylandScroll {
     tracking: bool,
     after_discrete_wheel: bool,
     samples: VecDeque<(f64, Vec2)>,
+    pending_release_delta: Vec2,
     coast: Option<Coast>,
 }
 
 struct Coast {
     last_step: f64,
     velocity: Vec2,
-    release_delta: Vec2,
 }
 
 impl WaylandScroll {
@@ -81,10 +81,10 @@ impl WaylandScroll {
             }
             if self.tracking && (velocity != Vec2::ZERO || delta != Vec2::ZERO) && delta.is_finite()
             {
+                self.pending_release_delta += delta;
                 self.coast = Some(Coast {
                     last_step: now,
                     velocity,
-                    release_delta: delta,
                 });
             }
             self.tracking = false;
@@ -102,14 +102,20 @@ impl WaylandScroll {
         now: f64,
         style: KineticScrollStyle,
     ) -> Option<(Vec2, TouchPhase, MouseWheelSource)> {
-        let mut coast = self.coast.take()?;
-        if coast.release_delta != Vec2::ZERO {
-            // Wayland can combine movement and stop; egui would drop movement sent as End.
-            let delta = std::mem::take(&mut coast.release_delta);
-            self.coast = Some(coast);
+        let delta = std::mem::take(&mut self.pending_release_delta);
+        if delta != Vec2::ZERO {
+            // egui clears movement on End or Cancel. Deliver release movement after
+            // queued events, and end on the next step unless a new gesture is active.
+            if !self.tracking {
+                self.coast.get_or_insert(Coast {
+                    last_step: now,
+                    velocity: Vec2::ZERO,
+                });
+            }
             return Some((delta, TouchPhase::Move, MouseWheelSource::Unknown));
         }
 
+        let mut coast = self.coast.take()?;
         let dt = (now - coast.last_step) as f32;
         let delta = egui::vec2(
             style.coast_step(&mut coast.velocity.x, dt),
@@ -260,7 +266,6 @@ mod tests {
             coast: Some(Coast {
                 last_step: 0.0,
                 velocity: egui::vec2(0.0, -100.0),
-                release_delta: Vec2::ZERO,
             }),
             ..Default::default()
         };
@@ -283,7 +288,6 @@ mod tests {
             coast: Some(Coast {
                 last_step: 0.0,
                 velocity,
-                release_delta: Vec2::ZERO,
             }),
             ..Default::default()
         };
@@ -327,6 +331,46 @@ mod tests {
             let (_, phase, source) = scroll.step(0.03, style).unwrap();
             assert_eq!(phase, next_phase);
             assert_eq!(source, MouseWheelSource::Momentum);
+        }
+    }
+
+    #[test]
+    fn pending_release_movement_survives_cancellation_and_gesture_replacement() {
+        let delta = egui::vec2(0.0, -5.0);
+        let style = KineticScrollStyle::default();
+        for interruption in [TouchPhase::Cancel, TouchPhase::Start] {
+            let mut scroll = WaylandScroll::default();
+            assert!(scroll.update(TouchPhase::Start, 0.0, delta).is_some());
+            assert!(scroll.update(TouchPhase::End, 0.01, delta).is_none());
+            let mut input = egui::RawInput::default();
+            if interruption == TouchPhase::Cancel {
+                assert!(scroll.interrupt(true));
+            } else {
+                assert!(scroll.update(TouchPhase::Start, 0.02, Vec2::ZERO).is_some());
+            }
+            push_direct_scroll(
+                &mut input.events,
+                interruption,
+                Vec2::ZERO,
+                MouseWheelSource::Unknown,
+            );
+            let (movement, phase, source) = scroll.step(0.03, style).unwrap();
+            push_direct_scroll(&mut input.events, phase, movement, source);
+            egui::Context::default()
+                .run_ui(input, |ui| {
+                    assert_eq!(
+                        ui.input(|input| input.smooth_scroll_delta()),
+                        delta * FINGER_SCROLL_GAIN
+                    );
+                })
+                .drop_without_applying_deltas();
+            if interruption == TouchPhase::Cancel {
+                assert_eq!(
+                    scroll.step(0.04, style),
+                    Some((Vec2::ZERO, TouchPhase::End, MouseWheelSource::Momentum))
+                );
+            }
+            assert!(scroll.step(0.05, style).is_none());
         }
     }
 
