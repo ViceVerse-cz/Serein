@@ -1121,9 +1121,9 @@ const THUMBNAIL_SIZE: f32 = 80.0;
 /// Discord lays component trees out in the message content column, not across the viewport.
 const COMPONENTS_MAX_WIDTH: f32 = 520.0;
 
-/// How many media before `media` share its address, so identical items open apart while an edit
-/// elsewhere in the message keeps opened ones open.
-fn media_rank(components: &[Component], media: &model::ComponentMedia) -> usize {
+/// How many media the message draws before `media`. With the address, this keeps opened media
+/// open when other content changes, and never opens one the reader did not choose.
+fn media_position(components: &[Component], media: &model::ComponentMedia) -> usize {
 	fn collect<'a>(components: &'a [Component], found: &mut Vec<&'a model::ComponentMedia>) {
 		for c in components {
 			found.extend(c.media.iter().chain(&c.file));
@@ -1139,7 +1139,6 @@ fn media_rank(components: &[Component], media: &model::ComponentMedia) -> usize 
 	found
 		.into_iter()
 		.take_while(|other| !std::ptr::eq(*other, media))
-		.filter(|other| other.url == media.url)
 		.count()
 }
 
@@ -1249,8 +1248,9 @@ fn show_media(
 		}
 		return;
 	}
-	let item =
-		|| crate::folded_media::Item::component(media_rank(&message.components, media), &media.url);
+	let item = || {
+		crate::folded_media::Item::component(media_position(&message.components, media), &media.url)
+	};
 	if crate::folded_media::folded(
 		ui.ctx(),
 		crate::folded_media::Kind::LinkedMedia,
@@ -1329,9 +1329,9 @@ fn resolve_media<'a>(url: &'a str, message: &'a Message) -> Option<&'a str> {
 mod tests {
 	use super::*;
 
-	/// Identical linked media have their own rank, and editing a sibling changes none.
+	/// Editing a sibling moves no opening, even when it takes the address of an opened item.
 	#[test]
-	fn linked_media_rank_survives_edits_of_other_components() {
+	fn linked_media_openings_survive_edits_of_other_components() {
 		let media = |url: &str| Component {
 			kind: 11,
 			media: Some(model::ComponentMedia {
@@ -1354,14 +1354,21 @@ mod tests {
 			media("https://example.org/b.png"),
 			media("https://example.org/a.png"),
 		];
-		let ranks = |components: &[Component]| {
-			[&components[1].components[0], &components[2], &components[3]]
-				.map(|c| media_rank(components, c.media.as_ref().unwrap()))
+		let items = |components: &[Component]| {
+			[&components[1].components[0], &components[2], &components[3]].map(|c| {
+				let media = c.media.as_ref().unwrap();
+				crate::folded_media::Item::component(media_position(components, media), &media.url)
+			})
 		};
-		assert_eq!(ranks(&components), [0, 0, 1]);
+		let before = items(&components);
+		assert_ne!(before[0], before[2], "identical media open apart");
 		components[0].content = Some("after".into());
-		components[2].media.as_mut().unwrap().url = "https://example.org/c.png".into();
-		assert_eq!(ranks(&components), [0, 0, 1]);
+		assert_eq!(items(&components), before);
+		components[1].components[0].media.as_mut().unwrap().url =
+			"https://example.org/b.png".into();
+		let after = items(&components);
+		assert_eq!(after[1..], before[1..]);
+		assert!(!before.contains(&after[0]));
 	}
 
 	#[test]
