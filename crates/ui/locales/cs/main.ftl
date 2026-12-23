@@ -4,7 +4,6 @@ language-system = Systém
 language-group = Jazyk
 language-label = Jazyk zobrazení
 language-description = Zvolte jazyk aplikace Serein. Obsah Discordu se nepřekládá.
-section-user = Uživatelská nastavení
 section-app = Nastavení aplikace
 section-customization = Přizpůsobení
 page-account = Můj účet
@@ -38,7 +37,6 @@ description-updates = Udržujte Serein na tomto zařízení aktuální.
 description-extensions = Správa komunitních pluginů.
 description-themes = Výběr komunitního motivu.
 theme-maker = Tvůrce motivů
-theme-maker-description = Upravte si ho podle sebe. Změny uvidíte přímo v konverzacích.
 search = Hledat
 no-settings-found = Nebyla nalezena žádná nastavení
 search-suggestion = Zkuste motiv, oznámení, hlas nebo mezipaměť.
@@ -88,9 +86,14 @@ gpu-automatic-description = Nechá Serein vybrat grafický procesor, který dok�
 gpu-high-performance-description = Použije samostatnou grafickou kartu, pokud je dostupná.
 gpu-power-saving-description = Použije integrovanou grafiku a šetří baterii.
 direct-messages = Přímé zprávy
-find-conversation = Najít konverzaci
+find-conversation = Najít nebo začít konverzaci
 boost-goal = Cíl boostů
 boost-goal-count = { $boosts }/{ $goal } boostů
+boost-goal-boosts = { $count ->
+    [one] { $count } boost
+    [few] { $count } boosty
+   *[other] { $count } boostů
+}
 boost-goal-complete = Cíl boostů 🎉
 find-conversation-tooltip = Hledat v načtených konverzacích (Ctrl/Cmd+K)
 friends = Přátelé
@@ -104,7 +107,6 @@ hide-chat = Skrýt chat
 show-chat = Zobrazit chat
 guild-folders-mentions-above = Přejít na nepřečtené zmínky nahoře
 guild-folders-mentions-below = Přejít na nepřečtené zmínky dole
-settings-text-sizes = Velikost textu
 settings-text-size-chat = Zprávy v chatu
 settings-text-size-channels = Seznam kanálů
 settings-text-size-members = Seznam členů
@@ -194,8 +196,6 @@ friends-more = Další
 account-badge-app = APP
 # Context: name
 account-badge-app-description = Zpráva generovaná aplikací
-# Context: name
-account-badge-bot = BOT
 # Context: name
 account-badge-bot-description = Bot účet
 # Context: name
@@ -453,10 +453,8 @@ channel-list-heading-direct-messages = Přímé zprávy
 channel-list-heading-favorites = Oblíbené
 # Context: key
 channel-list-heading-pinned = Připnuté
-# Context: key
-channel-list-heading-message-requests = Žádosti o zprávy
 # Context: label
-message-request-ignore-tooltip = Ignorovat žádost
+message-requests-title = Žádosti o zprávy
 # Context: label
 message-request-accept = Přijmout
 # Context: label
@@ -465,6 +463,37 @@ message-request-ignore = Ignorovat
 message-request-banner = Tato osoba zatím není váš přítel. Přijetím přesunete konverzaci mezi přímé zprávy.
 # Context: label
 message-request-title = Žádost o zprávu
+# Context: label
+message-requests-tab-requests = Žádosti
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Čekající žádosti
+# Context: label
+message-requests-accept = Přijmout zprávu
+# Context: label
+message-requests-none = Žádné čekající žádosti
+# Context: label
+message-requests-none-help = Tady se objeví soukromé zprávy od lidí, které možná neznáte.
+# Context: label
+message-requests-no-spam = Žádný spam
+# Context: label
+message-requests-no-spam-help = Tady se objeví žádosti, které Discord označí jako spam.
+# Context: label
+message-requests-age-minutes = před {$count} min
+# Context: label
+message-requests-age-hours = před {$count} h
+# Context: label
+message-requests-age-days = před {$count} d
+# Context: label
+message-requests-age-month = před více než 30 d
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } společný server
+        [few] { $count } společné servery
+       *[other] { $count } společných serverů
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -490,7 +519,6 @@ channel-menu-context-edit-category = Upravit kategorii
 # Context: context
 channel-menu-context-edit-channel = Upravit kanál
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Oblíbené položky jsou uloženy v tomto zařízení.
 # Context: context
 channel-menu-context-invite-to-channel = Pozvat do kanálu
 # Context: context
@@ -606,7 +634,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Umožňuje emotikony z
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Umožňuje členům přidávat nové reakce na emotikony.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Umožňuje členům měnit oprávnění kanálu.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Umožňuje členům vytvářet, upravovat a mazat webhooky.
 # Context: add
@@ -614,7 +641,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Umo�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Umožňuje členům mazat zprávy ostatních.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Umožňuje členům upravovat nastavení kanálu a mazat kanály.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Umožňuje členům zvát lidi na tento server.
 # Context: add
@@ -644,7 +670,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Umožňuje čle
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Umožňuje členům nahrávat soubory a média.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Umožňuje členům zobrazit tyto kanály.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Umožňuje zmínky, které upozorní všechny nebo celé role.
 # Context: add
@@ -736,17 +761,14 @@ channel-permissions-show-private-channel = Soukromý kanál
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Ke změně těchto nastavení potřebujete Spravovat kanály a Spravovat oprávnění.
 # Context: targets
-channel-permissions-targets-add-member = Přidat člena
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Přidat roli nebo člena
+channel-permissions-targets-add-role-or-member = Přidat roli nebo člena
 # Context: targets
 channel-permissions-targets-member = Člen
 # Context: targets
-channel-permissions-targets-member-id = ID člena
 # Context: targets
-channel-permissions-targets-role = Role
 # Context: targets
-channel-permissions-targets-roles-members = ROLE/ČLENOVÉ
+channel-permissions-targets-roles-members = Role/členové
 # Context: targets
 channel-access-title = Kdo má přístup k tomuto kanálu?
 channel-access-category = Kdo má přístup k této kategorii?
@@ -1164,8 +1186,6 @@ fonts-show-loading = Načítání nainstalovaných písem…
 fonts-show-no-match = Hledání neodpovídá žádné nainstalované písmo.
 fonts-show-none-installed = V tomto systému nebyla nalezena žádná nainstalovaná písma.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Rychlá hnědá liška přeskakuje líného psa. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Písma nainstalovaná v tomto zařízení, až 32 MiB. Kopie se uloží pro Serein. Kód si zachovává jednoprostorové písmo.
 # Context: show
 fonts-show-typography = Typografie
@@ -1492,11 +1512,9 @@ group-menu-menu-leave-group = Opustit skupinu
 # Context: menu
 group-menu-menu-mute-conversation = Ztlumit konverzaci
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Ignorovat oznámení, dokud nezrušíte ignorování této konverzace.
 # Context: menu
 group-menu-menu-pin-dm = Připnout soukromou zprávu
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Připnuté přímé zprávy se ukládají do tohoto zařízení.
 # Context: menu
 group-menu-menu-unmute-conversation = Zrušit ztlumení konverzace
 # Context: menu
@@ -1688,8 +1706,6 @@ keybinds-row-reset = Resetovat
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Povolit globální klávesové zkratky
 # Context: show_voice
-keybinds-show-voice-global-availability = Globální dostupnost
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Používejte hlasové zkratky, když je zaměřena jiná aplikace. Když je vypnuto, zkratky fungují pouze při zaostření Serein.
 
 ## crates/ui/src/lib.rs
@@ -1847,6 +1863,7 @@ date-full-year-first = { $weekday } { $day }. { $month } { $year } v { $time }
 markdown-confirm-external-link-cancel = Zrušit
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Otevřít externí odkaz?
+markdown-confirm-external-link-never-ask = Příště se neptat
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Otevřít v prohlížeči
 # Context: confirm_external_link
@@ -1873,7 +1890,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ zvolte · Tab/Enter vložit �
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Kopírovat zprávu
+message-menu-copy = Kopírovat text
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1920,14 +1937,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Zkuste to znovu
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Váš účet používá vlastní nastavení DM ve hře. Vyberte možnost, kterou chcete nahradit.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Váš účet používá vlastní nastavení filtru spamu. Vyberte možnost, kterou chcete nahradit.
-# Context: label
-messaging-permissions-tab-connected-games = Propojené hry
-# Context: label
-messaging-permissions-tab-direct-messages = Přímé zprávy
-# Context: label
-messaging-permissions-tab-friend-requests = Žádosti o přátelství
-# Context: label
-messaging-permissions-tab-spam = Filtry spamu
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1945,21 +1954,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Povoli
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Pro upozornění na kanál nebo server klikněte pravým tlačítkem na kanál nebo server a vyberte Nastavení upozornění.
 # Context: notification_settings
-notification-settings-notification-settings-open = Otevřít
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Náhled zvuku
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Aktivace push to talk
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Deaktivace push to talk
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Zpracování vyzváněcích tónů, hovorových zařízení a mikrofonu.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Když máte nepřečtené zprávy, zobrazí na ikoně aplikace červený odznak.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Hlasitost zvuku
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Hlas a video
 # Context: label
 notification-settings-tab-badges = Odznaky
 # Context: label
@@ -2032,6 +2035,12 @@ polls-card-end-confirm = Ukončit tuto anketu pro všechny?
 polls-card-end-now = Ukončit nyní
 # Context: card
 polls-card-end-poll = Ukončit anketu
+# Context: voters
+polls-voters-view = Zobrazit hlasující
+# Context: voters
+polls-voters-loading = Načítání hlasujících…
+# Context: voters
+polls-voters-none = Pro tuto odpověď nikdo nehlasoval.
 # Context: creator
 polls-creator-title = Vytvořit anketu
 # Context: creator
@@ -2075,7 +2084,6 @@ polls-duration-hours = Hodin: { $hours }
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Přidat do oblíbených
 # Context: context
 post-menu-context-close-post = Zavřít příspěvek
 # Context: context
@@ -2095,7 +2103,6 @@ post-menu-context-edit-tags = Upravit značky
 # Context: context
 post-menu-context-edit-thread = Upravit vlákno
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Oblíbené položky jsou uloženy v tomto zařízení.
 # Context: context
 post-menu-context-follow-post = Sledovat příspěvek
 # Context: context
@@ -2127,7 +2134,6 @@ post-menu-context-pin-post = Připnout příspěvek
 # Context: context
 post-menu-context-pin-thread = Připnout vlákno
 # Context: context
-post-menu-context-remove-from-favorites = Odebrat z oblíbených
 # Context: context
 post-menu-context-retry = Zkuste to znovu
 # Context: context
@@ -2270,19 +2276,13 @@ profiles-activity-verb-streaming = Streamuje
 # Context: activity_verb
 profiles-activity-verb-watching = Sleduje
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Přidat přezdívku přítele
 # Context: more_menu
-profiles-more-menu-add-note = Přidat poznámku
 # Context: more_menu
-profiles-more-menu-block = Blok
 profiles-view-full-profile = Zobrazit celý profil
 profiles-copy-username = Kopírovat uživatelské jméno
-profiles-username-unavailable = Uživatelské jméno se načte po otevření profilu
 profiles-ignore = Ignorovat
 profiles-unignore = Přestat ignorovat
-profiles-ignore-hint = Použije nastavení Ignorovat na Discordu bez blokování. Uživatel nebude upozorněn.
 profiles-report-user-profile = Nahlásit profil uživatele
-profiles-report-hint = Otevře formulář podpory Discordu v prohlížeči a zkopíruje do schránky ID uživatele
 profiles-show-activity = AKTIVITA
 profiles-show-connections = PROPOJENÍ
 profiles-show-friends-since = PŘÁTELÉ OD
@@ -2292,20 +2292,15 @@ profiles-show-note-only-you = Vidíte jen vy
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Zkopírujte ID webhooku
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Upravit přezdívku přítele
 profiles-more-menu-edit-main-profile = Upravit hlavní profil
 # Context: more_menu
 profiles-more-menu-mute = Ztlumit
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Vypněte oznámení této přímé zprávy, dokud je nezrušíte.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Žádná otevřená přímá zpráva s tímto uživatelem.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Pro potvrzené přátele jsou k dispozici soukromé přezdívky.
 # Context: more_menu
 profiles-more-menu-remove-friend = Odebrat přítele
 # Context: more_menu
-profiles-more-menu-unblock = Odblokovat
 # Context: more_menu
 profiles-more-menu-unmute = Zrušit ztlumení
 # Context: role_chips
@@ -2379,7 +2374,7 @@ reactions-show-users-reactions = Reakce
 # Context: show_users
 reactions-show-users-retry = Zkuste to znovu
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Zobrazuje se prvních 1 000 reakcí.
+reactions-show-users-too-long = Tento seznam je příliš dlouhý, takže nelze zobrazit všechny.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2432,7 +2427,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte ko
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv bez avatarů, s menšími mezerami mezi zprávami a oddělovači.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv, s menšími mezerami mezi zprávami a oddělovači.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Zobrazovat avatary v kompaktním režimu
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Malé avatary autorů vedle uživatelských jmen, když je zapnutý kompaktní režim.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky. Když je to vypnuté, GIF se přehraje, když na něj najedete myší nebo ho otevřete.
 # Context: layout_settings
@@ -3733,8 +3732,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Zobrazit kan�
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Zobrazit skryté kanály
 # Context: chat_settings
-settings-chat-settings-emoji = Emoji
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Navrhovat emoji vyžadující Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Nabízet animované emoji a emoji z jiných serverů v návrzích : a ve výběru i bez Nitra. Když je vypnuto, jsou skryté v návrzích a zamčené ve výběru.
@@ -4099,9 +4096,9 @@ timeline-message-actions-copy-message-id = Kopírovat ID zprávy
 # Context: message_actions
 timeline-message-actions-copy-message-link = Kopírovat odkaz na zprávu
 # Context: message_actions
-timeline-message-actions-create-thread = Vytvořit vlákno…
+timeline-message-actions-create-thread = Vytvořit vlákno
 # Context: message_actions
-timeline-message-actions-delete-message = Smazat zprávu…
+timeline-message-actions-delete-message = Smazat zprávu
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Odebrat veškerý vložený obsah
 # Context: message_actions
@@ -4304,19 +4301,14 @@ user-menu-contents-mention = Zmínka
 # Context: contents
 user-menu-contents-mute-conversation = Ztlumit konverzaci
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Vypněte oznámení této přímé zprávy, dokud je nezrušíte.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Žádná otevřená přímá zpráva s tímto uživatelem.
 # Context: contents
 user-menu-contents-pin-dm = Připnout soukromou zprávu
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Připnuté přímé zprávy se ukládají do tohoto zařízení.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Pro potvrzené přátele jsou k dispozici soukromé přezdívky.
 # Context: contents
 user-menu-contents-profile = Profil
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Odeberte tuto konverzaci ze seznamu DM. Zprávy se uchovávají.
 # Context: contents
 user-menu-contents-roles = Role
 # Context: contents
@@ -4504,13 +4496,11 @@ voice-voice-participant-menu-mute = Ztlumit
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Resetovat hlasitost
 voice-server-mute = Ztlumit na serveru
-voice-server-unmute = Zrušit ztlumení na serveru
 voice-move-to = Přesunout do
 voice-disconnect-member = Odpojit
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Ztišit tuto osobu pouze na tomto zařízení. Nikdo jiný není ovlivněn.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Zrušit ztlumení
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Hlasitost uživatele
 # Context: voice_participant
@@ -4813,6 +4803,7 @@ public-upload-host-x0at = Až 1 GB · uchováno 3 až 100 dní, menší soubory 
 public-upload-host-catbox = Až 200 MB (GIF 20 MB) · může být odstraněn po dvou letech bez přístupu
 public-upload-host-litterbox = Až 1 GB · dočasné, smazáno po 72 hodinách
 public-upload-over-limit = { $size } · nad vaším limitem nahrávání na Discord ({ $limit })
+public-upload-over-limit-server = { $size } · nad limitem nahrávání tohoto serveru ({ $limit })
 public-upload-uploading = Nahrávání na { $host } · { $sent } z { $total }
 public-upload-privacy = Kdokoli s odkazem může soubor otevřít. Nahraje se beze změny včetně metadat mimo Discord a Serein jej později nemůže smazat.
 public-upload-review = Zatím se nic neodesílá. Přidejte odkaz do konceptu nebo jej zkopírujte a pak jej sami odešlete.
@@ -4840,6 +4831,7 @@ public-upload-error-busy = Počkejte na dokončení aktuální operace s přílo
 public-upload-retry = Zkusit znovu
 public-upload-error-unavailable = Toto úložiště je nedostupné nebo nyní nepřijímá nahrávání. Zkuste to znovu s jiným úložištěm.
 public-upload-oversized = Soubory nad { $limit } nelze s vaším plánem odeslat. Odeberte je, nebo místo toho sdílejte odkaz.
+public-upload-oversized-server = Úroveň boostů tohoto serveru umožňuje soubory do { $limit }. Větší soubory odeberte, nebo místo nich sdílejte odkaz.
 public-upload-error-conversation = Před veřejným nahráním se vraťte do původní konverzace a znovu zkontrolujte soubor
 public-upload-error-selection = Výběr se změnil; před veřejným nahráním znovu zkontrolujte soubor
 public-upload-error-missing = Před veřejným nahráním znovu vyberte soubor
@@ -4961,7 +4953,11 @@ settings-text-replace-move-up = Posunout pravidlo nahoru
 settings-text-replace-move-down = Posunout pravidlo dolů
 settings-text-replace-delete = Odstranit pravidlo
 settings-text-replace-add = Přidat nahrazení
-settings-message-authors = Autoři zpráv
+settings-motion = Pohyb
+settings-reduce-motion = Omezit pohyb
+settings-reduce-motion-description = Nabídky, dialogy a panely se zobrazí hned, bez zvětšování, posouvání a prolínání.
+settings-reduce-motion-on = Zapnuto
+settings-reduce-motion-off = Vypnuto
 settings-username-display = Uživatelské jméno v záhlavích
 settings-username-display-description = Zobrazovat uživatelské jméno účtu vedle zobrazovaného jména, nebo místo něj, v záhlavích zpráv.
 settings-username-off = Vypnuto
@@ -5254,6 +5250,24 @@ badges-hide-levels = Skrýt úrovně
 badges-manage = Spravovat odznaky
 page-language-time = Jazyk a čas
 description-language-time = Jazyk rozhraní a zobrazení času.
+page-quick = Rychlé nastavení
+description-quick = Nejčastěji měněná nastavení na jednom místě.
+page-accessibility = Přístupnost
+description-accessibility = Velikost textu, hustota, přiblížení a pohyb.
+settings-search-accessibility-keywords = písmo font posouvání rolování animace rozestupy mezery
+section-experience = Prostředí
+settings-related = Související nastavení
+settings-preview-first = Takhle budou vypadat vaše zprávy.
+settings-preview-second = Druhý řádek ukazuje rozestupy.
+settings-preview-third = A tady je odkaz:
+settings-accessibility-density = Hustota zobrazení
+settings-accessibility-reset = Obnovit přístupnost
+settings-more-sounds = Zobrazit další zvuky ({$count})
+settings-more-sounds-description = Ztlumení, vypnutí zvuku, hovory, kamera a sdílení obrazovky
+settings-cosmetics-choose = Vybrat, co zobrazovat
+settings-cosmetics-choose-description = Dekorace, jmenovky, efekty, styly jmen a značky serverů
+settings-voice-advanced = Pokročilá nastavení hlasu
+settings-voice-advanced-description = Kvalita mikrofonu a přepínání mezi hovory
 time-format-group = Formát času
 time-format-auto = Automaticky
 time-format-12-hour = 12hodinový
@@ -5555,6 +5569,12 @@ voice-your-screen = Vaše obrazovka
 voice-participant = Účastník
 voice-stop-receiving-screen-share = Přestat přijímat tuto sdílenou obrazovku
 voice-user-screen = Obrazovka uživatele { $name }
+voice-view-channel = Zobrazit hlasový kanál
+voice-channel-occupancy = Účastníci: { $people } z { $limit }
+voice-channel-connected = Připojeno
+voice-screen-local-preview = Vaše obrazovka · místní náhled
+voice-demo-notice = Ukázkoví účastníci · mikrofon a reproduktory jsou vypnuté.
+voice-user-speaking = { $name } · Mluví
 voice-deafened-by-server = Ztlumený zvuk serverem
 voice-muted-by-server = Ztlumený mikrofon serverem
 voice-speaking-unavailable-can-listen = V tomto kanálu nelze mluvit. Stále můžete poslouchat.
@@ -5829,6 +5849,8 @@ screen-source-kind-system-dialog = Systémový dialog oprávnění
 search-filters-error-choose-user = Vyberte uživatele z návrhů.
 search-filters-error-choose-channel = Vyberte kanál z návrhů.
 search-filters-error-date = Zadejte data ve formátu RRRR-MM-DD, pozdější než 1. ledna 2015.
+stickers-from-source = z { $source }
+stickers-add-sticker = Přidat nálepku
 stickers-recently-used = Nedávno použité
 switcher-friend = Přítel
 server-audit-log-unknown-time = Neznámý čas
@@ -6389,11 +6411,11 @@ guild-tag-loading = Načítání informací o serveru…
 guild-tag-open-server = Otevřít server
 guild-tag-retry = Zkusit znovu
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } člen
-        [few] { $count } členové
-       *[other] { $count } členů
+        [one] { $count } server
+        [few] { $count } servery
+       *[other] { $count } serverů
     }
 guild-tag-members = Členové: { $count }
 guild-tag-close = Zavřít informace o serveru
@@ -6625,7 +6647,7 @@ voice-join-preview = V offline náhledu nejsou hovory dostupné. Mikrofon se nep
 voice-join-session = V této relaci nejsou hlasové hovory dostupné.
 voice-join-reconnect = Před voláním se znovu připojte k Discordu.
 voice-join-wait = Čeká se na odpojení předchozího hovoru.
-voice-join-limit = Hlasový kanál překračuje limit 64 účastníků
+voice-join-limit = Tento hovor má příliš mnoho účastníků
 voice-join-full = Tento hlasový kanál je plný
 voice-join-unavailable = K tomuto hovoru se už nelze připojit
 voice-join-another = Už se účastníte jiného hovoru
@@ -6721,6 +6743,8 @@ server-boost-needs-two = Odemkne se na úrovni 2
 server-boost-needs-three = Odemkne se na úrovni 3
 server-boost-progress = Zobrazit ukazatel postupu boostů
 server-boost-progress-detail = Ukazatel se zobrazuje pod názvem serveru v seznamu kanálů.
+server-boost-banner-picker-title = Vyberte banner serveru
+server-boost-splash-picker-title = Vyberte pozadí pozvánky
 server-boost-banner = Pozadí banneru serveru
 server-boost-banner-detail = Zobrazuje se nahoře v seznamu kanálů.
 server-boost-banner-size = Alespoň 960×540 v poměru 16:9. PNG nebo JPEG.
@@ -6737,6 +6761,7 @@ server-boost-vanity-save = Nastavit odkaz
 server-soundboard-title = Soundboard
 server-soundboard-subtitle = Nahrajte zvukové reakce, které může kdokoli na tomto serveru přehrát v hlasových kanálech.
 server-soundboard-upload = Nahrát zvuk
+server-soundboard-picker-title = Vyberte zvuk
 server-soundboard-sounds = Zvuky
 server-soundboard-slots = Volné sloty: { $free } z { $total }
 server-soundboard-empty = Žádné zvuky
@@ -7091,3 +7116,64 @@ role-permissions-voice-messages = Posílat hlasové zprávy
 role-permissions-voice-messages-detail = Umožňuje členům posílat hlasové zprávy.
 role-permissions-voice-status = Nastavovat stav hlasového kanálu
 role-permissions-voice-status-detail = Umožňuje členům vytvořit a měnit stav hlasového kanálu.
+active-threads-none = Na tomto serveru nejsou žádná aktivní vlákna.
+channel-menu-context-move-to = Přesunout do…
+channel-menu-context-no-category = Bez kategorie
+composer-placeholder-thread = Napsat zprávu do „{ $channel }“
+message-menu-add-reaction = Přidat reakci
+message-menu-speak = Přečíst zprávu nahlas
+post-bar-follow = Sledovat
+post-bar-following = Sledováno
+post-bar-react = Reagovat na příspěvek
+role-picker-none = Žádná role neodpovídá.
+role-picker-search = Hledat role
+server-menu-active-threads = Aktivní vlákna
+server-menu-copy-info = Kopírovat údaje serveru
+server-menu-copy-name = Kopírovat název serveru
+server-menu-edit-server-profile = Upravit profil na serveru
+split-close-chat = Zavřít
+split-more = Další možnosti
+split-open-full-view = Otevřít v plném zobrazení
+timeline-voice-intro-start = Toto je začátek kanálu { $channel }.
+timeline-voice-intro-title = Vítejte v kanálu { $channel }!
+user-menu-contents-invite-to-server = Pozvat na server
+channel-invites-subtitle = Pozvánky, které otevřou tento kanál.
+channel-menu-overview-bitrate = Datový tok
+channel-menu-overview-bitrate-detail = Hodnota nad 64 kb/s může dělat potíže lidem s pomalým připojením.
+channel-menu-overview-hide-after-detail = Nová vlákna po této době bez aktivity zmizí ze seznamu kanálů.
+channel-menu-overview-user-limit = Limit uživatelů
+channel-menu-overview-user-limit-detail = Omezuje, kolik lidí se může připojit do tohoto hlasového kanálu. Členové s oprávněním Přesouvat členy limit obejdou a mohou přesunout i ostatní.
+channel-menu-overview-user-limit-none = Bez limitu
+channel-menu-overview-video-auto = Automaticky
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Kvalita videa
+channel-permissions-help = Potřebujete pomoct s oprávněními?
+channel-permissions-manage-channel = Spravovat kanál
+channel-permissions-manage-channel-detail = Umožňuje členům měnit název, popis a textová nastavení tohoto kanálu. Mohou kanál také smazat.
+channel-permissions-manage-permissions-detail = Umožňuje členům měnit oprávnění tohoto kanálu.
+channel-permissions-manage-webhooks-detail = Umožňuje členům v tomto kanálu vytvářet, upravovat a mazat webhooky, které sem mohou posílat zprávy z jiných aplikací nebo webů.
+channel-permissions-not-synced = Oprávnění nejsou synchronizovaná s kategorií: { $category }
+channel-permissions-subtitle = Pomocí oprávnění určíte, kdo co může v tomto kanálu dělat.
+channel-permissions-subtitle-category = Pomocí oprávnění určíte, kdo co může v této kategorii dělat.
+channel-permissions-sync-now = Synchronizovat
+channel-permissions-synced = Oprávnění jsou synchronizovaná s kategorií: { $category }
+channel-permissions-title = Oprávnění kanálu
+channel-permissions-title-category = Oprávnění kategorie
+channel-permissions-view-channel = Zobrazit kanál
+channel-permissions-view-channel-detail = Umožňuje členům tento kanál ve výchozím stavu vidět. Když to vypnete pro @everyone, kanál bude soukromý.
+forum-settings-module-1-week = 1 týden
+forum-settings-module-24-hours = 24 hodin
+forum-settings-module-3-days = 3 dny
+composer-placeholder-voice = Zpráva do { $channel }
+server-file-picker-busy = Nejprve zavřete předchozí dialog pro výběr souboru.
+server-file-preparation-interrupted = Příprava souboru byla přerušena. Vyberte jej znovu.
+server-file-open-error = Vybraný soubor se nepodařilo otevřít.
+server-file-regular-required = Vyberte běžný soubor.
+server-file-read-error = Vybraný soubor se nepodařilo přečíst.
+server-file-image-format = Vyberte obrázek ve formátu PNG, JPEG, GIF nebo WebP.
+server-file-image-decode-error = Formát obrázku není podporován nebo je obrázek příliš velký.
+server-file-image-prepare-error = Obrázek se nepodařilo připravit.
+server-file-manage-denied = Tento server už nemůžete spravovat.
+server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
+server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
+server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.

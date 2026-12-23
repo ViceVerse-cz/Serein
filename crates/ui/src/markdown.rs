@@ -704,23 +704,17 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 	})
 }
 
-pub(crate) fn copy_link(ui: &mut egui::Ui, url: &str) {
-	crate::design::menu_scroll(ui, |ui| {
-		copy_link_inner(ui, url);
-	});
+/// The right-click menu of a link.
+pub(crate) fn link_menu(response: &egui::Response, url: &str) {
+	crate::menu::show(egui::Popup::context_menu(response), |ui| copy_link(ui, url));
 }
 
-fn copy_link_inner(ui: &mut egui::Ui, url: &str) {
-	crate::design::menu_ui(ui);
-	if ui
-		.add(crate::design::menu_btn(
-			ui,
-			&crate::i18n::translate("attachments-media-menu-copy-link"),
-		))
-		.clicked()
+fn copy_link(ui: &mut egui::Ui, url: &str) {
+	if crate::menu::Item::key("attachments-media-menu-copy-link")
+		.icon(crate::icons::Icon::Link)
+		.pick(ui)
 	{
 		ui.ctx().copy_text(url.to_owned());
-		ui.close();
 	}
 }
 
@@ -770,6 +764,8 @@ pub(super) fn confirm_external_link_noting(
 	}
 	let mut confirm = false;
 	let mut cancel = false;
+	let never_id = egui::Id::unique("confirm-external-link-never-ask");
+	let mut never = ctx.data(|data| data.get_temp(never_id).unwrap_or(false));
 	let response = crate::dialog::Dialog::new(
 		"confirm-external-link",
 		crate::i18n::translate("markdown-confirm-external-link-open-external-link"),
@@ -796,6 +792,15 @@ pub(super) fn confirm_external_link_noting(
 							.selectable(true),
 					);
 				});
+			// A shortened text always asks, so there is nothing to turn off here.
+			if !truncated {
+				ui.add_space(12.0);
+				crate::design::check_label(
+					ui,
+					&mut never,
+					&crate::i18n::translate("markdown-confirm-external-link-never-ask"),
+				);
+			}
 		});
 		d.footer(|ui| {
 			confirm = crate::dialog::action(
@@ -818,10 +823,25 @@ pub(super) fn confirm_external_link_noting(
 		if let Some(url) = external_url(&target) {
 			ctx.open_url(egui::OpenUrl::new_tab(url));
 		}
+		if never && !truncated {
+			ctx.data_mut(|data| data.insert_temp(never_ask_id(), true));
+		}
 	}
 	if confirm || cancel {
 		*opening = None;
+		never = false;
 	}
+	ctx.data_mut(|data| data.insert_temp(never_id, never));
+}
+
+fn never_ask_id() -> egui::Id {
+	egui::Id::unique("external-links-never-ask")
+}
+
+/// Whether the reader opened a link with "Don't ask again" checked since the last call.
+pub(super) fn take_never_ask(ctx: &egui::Context) -> bool {
+	ctx.data_mut(|data| data.remove_temp(never_ask_id()))
+		.unwrap_or(false)
 }
 
 /// Insert a newline before a closing ``` that ends a line of fenced content and after one that
@@ -2363,7 +2383,7 @@ impl Formatted {
 									Some((&mut *render.surface, url)),
 								)
 								.on_hover_text(url);
-							response.context_menu(|ui| copy_link(ui, url));
+							link_menu(&response, url);
 							response
 						} else {
 							Self::show_emoji(
@@ -2927,7 +2947,7 @@ impl Formatted {
 				Action::Link(link) => {
 					let url = &self.links[*link];
 					let hit = hit.on_hover_text(url);
-					hit.context_menu(|ui| copy_link(ui, url));
+					link_menu(&hit, url);
 					if hit.clicked() {
 						*render.opening = Some(url.clone());
 					}
@@ -3417,17 +3437,14 @@ impl Formatted {
 		}
 		let emoji = ui.data(|data| data.get_temp::<Option<String>>(menu).flatten());
 		if url.is_some() || emoji.is_some() {
-			egui::Popup::context_menu(&response).id(menu).show(|ui| {
+			crate::menu::show(egui::Popup::context_menu(&response).id(menu), |ui| {
 				if let Some(url) = url {
 					copy_link(ui, url);
 				}
 				if let Some(text) = emoji
-					&& ui
-						.button(crate::i18n::translate("markdown-show-emoji-copy-emoji"))
-						.clicked()
+					&& crate::menu::Item::key("markdown-show-emoji-copy-emoji").pick(ui)
 				{
 					ui.ctx().copy_text(text);
-					ui.close();
 				}
 			});
 		}
@@ -4666,6 +4683,7 @@ mod tests {
 			let mut channel = model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: Some(Id(20)),
@@ -5139,7 +5157,20 @@ mod tests {
 				_ => None,
 			}
 		}
-		for action in ["Cancel", "Escape", "Open in Browser"] {
+		let click = |pos| {
+			[true, false].map(|pressed| egui::Event::PointerButton {
+				pos,
+				button: egui::PointerButton::Primary,
+				pressed,
+				modifiers: egui::Modifiers::NONE,
+			})
+		};
+		for (action, never) in [
+			("Cancel", true),
+			("Escape", false),
+			("Open in Browser", false),
+			("Open in Browser", true),
+		] {
 			let ctx = egui::Context::default();
 			let normalized = "https://example.com/b%20c";
 			let mut opening = Some("HTTPS://EXAMPLE.COM:443/a/../b c".into());
@@ -5176,6 +5207,20 @@ mod tests {
 					.find_map(|shape| text_position(&shape.shape, action));
 				output.drop_without_applying_deltas();
 			}
+			if never {
+				let output = frame(&mut opening, vec![]);
+				let label = crate::i18n::translate("markdown-confirm-external-link-never-ask");
+				let pos = output
+					.shapes
+					.iter()
+					.find_map(|shape| text_position(&shape.shape, &label))
+					.expect("Visible opt-out");
+				output.drop_without_applying_deltas();
+				let mut events = vec![egui::Event::PointerMoved(pos)];
+				events.extend(click(pos));
+				frame(&mut opening, events).drop_without_applying_deltas();
+				assert!(opening.is_some());
+			}
 			let events = if action == "Escape" {
 				vec![egui::Event::Key {
 					key: egui::Key::Escape,
@@ -5186,21 +5231,9 @@ mod tests {
 				}]
 			} else {
 				let pos = position.expect("Visible confirmation control");
-				vec![
-					egui::Event::PointerMoved(pos),
-					egui::Event::PointerButton {
-						pos,
-						button: egui::PointerButton::Primary,
-						pressed: true,
-						modifiers: egui::Modifiers::NONE,
-					},
-					egui::Event::PointerButton {
-						pos,
-						button: egui::PointerButton::Primary,
-						pressed: false,
-						modifiers: egui::Modifiers::NONE,
-					},
-				]
+				let mut events = vec![egui::Event::PointerMoved(pos)];
+				events.extend(click(pos));
+				events
 			};
 			let output = frame(&mut opening, events);
 			let opened: Vec<_> = output
@@ -5220,6 +5253,8 @@ mod tests {
 					vec![]
 				}
 			);
+			// Only opening the link keeps the choice; backing out forgets it.
+			assert_eq!(take_never_ask(&ctx), never && action == "Open in Browser");
 			assert!(opening.is_none());
 			output.drop_without_applying_deltas();
 			let output = frame(&mut opening, vec![]);
@@ -5669,6 +5704,7 @@ mod tests {
 		.map(|(id, kind, guild)| model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			kind,
@@ -7170,6 +7206,7 @@ mod tests {
 				let channels = [model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(2),
 					kind: 2,
@@ -7569,6 +7606,7 @@ mod tests {
 		let channels = [model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(2),
 			kind: 0,

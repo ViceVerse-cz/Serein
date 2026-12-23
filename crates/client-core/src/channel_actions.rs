@@ -22,6 +22,26 @@ pub struct Edit {
 	pub overwrites: Vec<model::permissions::Overwrite>,
 	/// Forum and media channel settings; None for every other channel type.
 	pub forum: Option<Box<ForumEdit>>,
+	/// Voice and stage channel settings; None for every other channel type.
+	pub voice: Option<Box<VoiceEdit>>,
+	/// Minutes of inactivity before new threads hide; zero outside text and news channels.
+	pub hide_after: u16,
+}
+/// Voice and stage channel settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VoiceEdit {
+	/// Bits per second.
+	pub bitrate: u32,
+	/// Most people the channel holds; zero is no limit.
+	pub user_limit: u32,
+	/// Video at 720p for everyone instead of the quality Discord picks (`video_quality_mode`).
+	pub full_video: bool,
+}
+impl VoiceEdit {
+	pub const BITRATE: std::ops::RangeInclusive<u32> = 8_000..=384_000;
+	pub fn valid(&self) -> bool {
+		Self::BITRATE.contains(&self.bitrate) && self.user_limit <= 10_000
+	}
 }
 /// Discord's forum tag name limit.
 pub const TAG_NAME_LIMIT: usize = 20;
@@ -90,6 +110,8 @@ pub fn valid_tag_name(name: &str) -> bool {
 impl Edit {
 	pub fn valid(&self) -> bool {
 		self.forum.as_deref().is_none_or(ForumEdit::valid)
+			&& self.voice.as_deref().is_none_or(VoiceEdit::valid)
+			&& (self.hide_after == 0 || HIDE_AFTER.contains(&self.hide_after.into()))
 			&& valid_name(&self.name)
 			&& self.name.capacity() <= 400
 			&& self.topic.chars().count() <= 4096
@@ -110,6 +132,7 @@ impl Edit {
 			+ self.topic.capacity()
 			+ self.overwrites.capacity() * size_of::<model::permissions::Overwrite>()
 			+ self.forum.as_deref().map_or(0, ForumEdit::bytes)
+			+ self.voice.as_ref().map_or(0, |_| size_of::<VoiceEdit>())
 	}
 }
 pub fn valid_name(name: &str) -> bool {
@@ -534,7 +557,9 @@ impl State {
 		let overview = before.name != after.name
 			|| before.topic != after.topic
 			|| before.slowmode != after.slowmode
-			|| before.nsfw != after.nsfw;
+			|| before.nsfw != after.nsfw
+			|| before.voice != after.voice
+			|| before.hide_after != after.hide_after;
 		if before.topic != after.topic && after.topic.chars().count() > 1024 {
 			return false;
 		}
@@ -550,27 +575,45 @@ impl State {
 		{
 			return false;
 		}
-		if before.overwrites != after.overwrites {
-			if !self.can_manage_channel_permissions(channel) {
-				return false;
-			}
-			for row in before.overwrites.iter().chain(&after.overwrites) {
-				let old = before
-					.overwrites
-					.iter()
-					.find(|o| o.id == row.id && o.kind == row.kind);
-				let new = after
-					.overwrites
-					.iter()
-					.find(|o| o.id == row.id && o.kind == row.kind);
-				let changed = old.map_or(0, |o| o.allow) ^ new.map_or(0, |o| o.allow)
-					| (old.map_or(0, |o| o.deny) ^ new.map_or(0, |o| o.deny));
-				if !self.can_edit_channel_permission(channel, changed) {
-					return false;
-				}
-			}
+		if (before.voice != after.voice
+			&& !self
+				.channel(channel)
+				.is_some_and(|c| matches!(c.kind, 2 | 13)))
+			|| (before.hide_after != after.hide_after
+				&& !self
+					.channel(channel)
+					.is_some_and(|c| matches!(c.kind, 0 | 5)))
+		{
+			return false;
+		}
+		if !self.can_replace_channel_overwrites(channel, &before.overwrites, &after.overwrites) {
+			return false;
 		}
 		self.can_manage_channel(channel)
+	}
+	/// Whether the current user may turn one overwrite list into the other: every permission
+	/// that differs must be one they can edit there.
+	pub fn can_replace_channel_overwrites(
+		&self,
+		channel: Id,
+		before: &[model::permissions::Overwrite],
+		after: &[model::permissions::Overwrite],
+	) -> bool {
+		if before == after {
+			return true;
+		}
+		if !self.can_manage_channel_permissions(channel) {
+			return false;
+		}
+		before.iter().chain(after).all(|row| {
+			let bits = |rows: &[model::permissions::Overwrite]| {
+				rows.iter()
+					.find(|o| o.id == row.id && o.kind == row.kind)
+					.map_or((0, 0), |o| (o.allow, o.deny))
+			};
+			let (old, new) = (bits(before), bits(after));
+			self.can_edit_channel_permission(channel, old.0 ^ new.0 | (old.1 ^ new.1))
+		})
 	}
 	pub fn channel_action_pending(&self) -> bool {
 		self.channel_actions.pending.is_some()
@@ -1023,6 +1066,7 @@ impl State {
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
+								topic: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: channel,
 								name: if renamed {
@@ -1213,6 +1257,7 @@ impl State {
 						event: crate::Event::ChannelChanged(model::ChannelPatch {
 							user_limit: Patch::Absent,
 							bitrate: Patch::Absent,
+							topic: Patch::Absent,
 							slowmode: Patch::Absent,
 							id: channel,
 							name: Patch::Absent,
@@ -1232,6 +1277,7 @@ impl State {
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
+								topic: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: shift_id,
 								name: Patch::Absent,
@@ -1324,6 +1370,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(3),
 				guild: Some(Id(2)),
@@ -1601,6 +1648,7 @@ mod tests {
 		let thread = model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(4),
 			guild: Some(Id(2)),
@@ -1756,6 +1804,7 @@ mod tests {
 				patch: model::ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					id: Id(4),
 					name: Patch::Absent,
@@ -1855,6 +1904,7 @@ mod tests {
 				patch: model::ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					id: Id(4),
 					name: Patch::Value(renamed.into()),
@@ -1919,6 +1969,7 @@ mod tests {
 			event: CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
+				topic: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(4),
 				name: Patch::Value("Later edit".into()),
@@ -1966,6 +2017,7 @@ mod tests {
 				channel: Box::new(model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(4),
 					guild: Some(Id(2)),
@@ -2007,6 +2059,7 @@ mod tests {
 				channel: Box::new(model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(4),
 					guild: Some(Id(2)),
@@ -2141,6 +2194,7 @@ mod tests {
 			state.observe_channel_action(&CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
+				topic: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(3),
 				name: Patch::Value("renamed".into()),

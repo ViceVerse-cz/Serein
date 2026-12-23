@@ -4,7 +4,6 @@ language-system = Sistema
 language-group = Idioma
 language-label = Idioma de visualización
 language-description = Elija el idioma de Serein. El contenido de Discord nunca se traduce.
-section-user = Configuraciones de usuario
 section-app = Configuración de la aplicación
 section-customization = Personalización
 page-account = Mi cuenta
@@ -38,7 +37,6 @@ description-updates = Mantenga Serein actualizado en este dispositivo.
 description-extensions = Administrar complementos de la comunidad.
 description-themes = Elija un tema comunitario.
 theme-maker = Creador de temas
-theme-maker-description = Hazlo tuyo. Obtenga una vista previa de los cambios en sus conversaciones.
 search = Buscar
 no-settings-found = No se encontraron configuraciones
 search-suggestion = Pruebe tema, notificaciones, voz o caché.
@@ -88,9 +86,10 @@ gpu-automatic-description = Deje que Serein elija la GPU que puede dibujar esta 
 gpu-high-performance-description = Utilice la tarjeta gráfica discreta cuando haya una disponible.
 gpu-power-saving-description = Utilice gráficos integrados para ahorrar batería.
 direct-messages = Mensajes directos
-find-conversation = encontrar conversación
+find-conversation = Buscar o iniciar una conversación
 boost-goal = Meta de boosts
 boost-goal-count = { $boosts }/{ $goal } boosts
+boost-goal-boosts = { $boosts } mejoras
 boost-goal-complete = Meta de boosts 🎉
 find-conversation-tooltip = Buscar conversaciones cargadas (Ctrl/Cmd+K)
 friends = Amigos
@@ -104,7 +103,6 @@ hide-chat = Ocultar chat
 show-chat = Mostrar chat
 guild-folders-mentions-above = Ir a las menciones sin leer de arriba
 guild-folders-mentions-below = Ir a las menciones sin leer de abajo
-settings-text-sizes = Tamaño del texto
 settings-text-size-chat = Mensajes del chat
 settings-text-size-channels = Lista de canales
 settings-text-size-members = Lista de miembros
@@ -194,8 +192,6 @@ friends-more = Más
 account-badge-app = APLICACIÓN
 # Context: name
 account-badge-app-description = Mensaje generado por la aplicación
-# Context: name
-account-badge-bot = BOT
 # Context: name
 account-badge-bot-description = cuenta de robot
 # Context: name
@@ -446,10 +442,8 @@ channel-list-heading-direct-messages = Mensajes directos
 channel-list-heading-favorites = Favoritos
 # Context: key
 channel-list-heading-pinned = Fijado
-# Context: key
-channel-list-heading-message-requests = Solicitudes de mensajes
 # Context: label
-message-request-ignore-tooltip = Ignorar solicitud
+message-requests-title = Solicitudes de mensajes
 # Context: label
 message-request-accept = Aceptar
 # Context: label
@@ -458,6 +452,36 @@ message-request-ignore = Ignorar
 message-request-banner = Esta persona aún no es tu amiga. Acepta para mover la conversación a tus mensajes directos.
 # Context: label
 message-request-title = Solicitud de mensaje
+# Context: label
+message-requests-tab-requests = Solicitudes
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Solicitudes pendientes
+# Context: label
+message-requests-accept = Aceptar MD
+# Context: label
+message-requests-none = No hay solicitudes pendientes
+# Context: label
+message-requests-none-help = Aquí aparecen los mensajes directos de personas que quizá no conozcas.
+# Context: label
+message-requests-no-spam = No hay spam
+# Context: label
+message-requests-no-spam-help = Aquí aparecen las solicitudes que Discord marca como spam.
+# Context: label
+message-requests-age-minutes = hace {$count} min
+# Context: label
+message-requests-age-hours = hace {$count} h
+# Context: label
+message-requests-age-days = hace {$count} d
+# Context: label
+message-requests-age-month = hace más de 30 d
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } servidor en común
+       *[other] { $count } servidores en común
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -483,7 +507,6 @@ channel-menu-context-edit-category = Editar categoría
 # Context: context
 channel-menu-context-edit-channel = Editar canal
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Los favoritos se guardan en este dispositivo.
 # Context: context
 channel-menu-context-invite-to-channel = Invitar al canal
 # Context: context
@@ -599,7 +622,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Permite emoji de otros
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Permite a los miembros agregar nuevas reacciones emoji.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Permite a los miembros cambiar los permisos del canal.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Permite a los miembros crear, editar y eliminar webhooks.
 # Context: add
@@ -607,7 +629,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Perm
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Permite a los miembros eliminar los mensajes de otras personas.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Permite a los miembros editar la configuración del canal y eliminar canales.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Permite a los miembros invitar personas a este servidor.
 # Context: add
@@ -637,7 +658,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Permite a los m
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Permite a los miembros cargar archivos y medios.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Permite a los miembros ver estos canales.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Permite menciones que notifican a todos o a roles completos.
 # Context: add
@@ -729,17 +749,14 @@ channel-permissions-show-private-channel = Canal Privado
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Necesita Administrar canales y Administrar permisos para cambiar esta configuración.
 # Context: targets
-channel-permissions-targets-add-member = Agregar miembro
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Agregar rol o miembro
+channel-permissions-targets-add-role-or-member = Agregar rol o miembro
 # Context: targets
 channel-permissions-targets-member = Miembro
 # Context: targets
-channel-permissions-targets-member-id = ID de miembro
 # Context: targets
-channel-permissions-targets-role = Role
 # Context: targets
-channel-permissions-targets-roles-members = FUNCIONES/MIEMBROS
+channel-permissions-targets-roles-members = Roles/Miembros
 # Context: targets
 channel-access-title = ¿Quién tiene acceso a este canal?
 channel-access-category = ¿Quién tiene acceso a esta categoría?
@@ -1154,8 +1171,6 @@ fonts-show-loading = Cargando fuentes instaladas…
 fonts-show-no-match = Ninguna fuente instalada coincide con tu búsqueda.
 fonts-show-none-installed = No se encontraron fuentes instaladas en este sistema.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = El veloz zorro marrón salta sobre el perro perezoso. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = TTF u OTF, hasta 32 MiB. Guardado en este dispositivo. El código mantiene su fuente monoespaciada.
 # Context: show
 fonts-show-typography = Tipografía
@@ -1482,11 +1497,9 @@ group-menu-menu-leave-group = Dejar grupo
 # Context: menu
 group-menu-menu-mute-conversation = Silenciar conversación
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Silencia las notificaciones hasta que reactives el sonido de esta conversación.
 # Context: menu
 group-menu-menu-pin-dm = Fijar MD
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Los mensajes directos fijados se guardan en este dispositivo.
 # Context: menu
 group-menu-menu-unmute-conversation = Activar conversación
 # Context: menu
@@ -1678,8 +1691,6 @@ keybinds-row-reset = Reiniciar
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Habilitar combinaciones de teclas globales
 # Context: show_voice
-keybinds-show-voice-global-availability = Disponibilidad global
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Utilice atajos de voz mientras otra aplicación está enfocada. Cuando están desactivados, los atajos solo funcionan mientras Serein está enfocado.
 
 ## crates/ui/src/lib.rs
@@ -1837,6 +1848,7 @@ date-full-year-first = { $weekday }, { $day } de { $month } de { $year }, { $tim
 markdown-confirm-external-link-cancel = Cancelar
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = ¿Abrir enlace externo?
+markdown-confirm-external-link-never-ask = No volver a preguntar
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Abrir en el navegador
 # Context: confirm_external_link
@@ -1863,7 +1875,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ elegir · Tabulador/Entrar in
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Copiar mensaje
+message-menu-copy = Copiar texto
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1910,14 +1922,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Intentar otra v
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Tu cuenta utiliza una configuración de DM personalizada en el juego. Seleccione una opción para reemplazarla.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Su cuenta utiliza una configuración de filtro de spam personalizada. Seleccione una opción para reemplazarla.
-# Context: label
-messaging-permissions-tab-connected-games = Juegos conectados
-# Context: label
-messaging-permissions-tab-direct-messages = Mensajes directos
-# Context: label
-messaging-permissions-tab-friend-requests = Solicitudes de amistad
-# Context: label
-messaging-permissions-tab-spam = Filtros de spam
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1935,21 +1939,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Habili
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Para notificaciones por canal o por servidor, haga clic derecho en el canal o servidor y seleccione Configuración de notificaciones.
 # Context: notification_settings
-notification-settings-notification-settings-open = Abrir
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Vista previa del sonido
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Empuja para hablar: activar
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Empuja para hablar: desactivar
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Tonos de llamada, dispositivos de llamada y procesamiento de micrófonos.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Muestra una insignia roja en el ícono de la aplicación cuando tienes mensajes no leídos.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Volumen de sonido
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Voz y vídeo
 # Context: label
 notification-settings-tab-badges = Insignias
 # Context: label
@@ -2022,6 +2020,12 @@ polls-card-end-confirm = ¿Finalizar esta encuesta para todos?
 polls-card-end-now = Finalizar ahora
 # Context: card
 polls-card-end-poll = Finalizar encuesta
+# Context: voters
+polls-voters-view = Ver votantes
+# Context: voters
+polls-voters-loading = Cargando votantes…
+# Context: voters
+polls-voters-none = Nadie ha votado por esta respuesta.
 # Context: creator
 polls-creator-title = Crear una encuesta
 # Context: creator
@@ -2065,7 +2069,6 @@ polls-duration-hours = { $hours } horas
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Agregar a favoritos
 # Context: context
 post-menu-context-close-post = Cerrar publicación
 # Context: context
@@ -2085,7 +2088,6 @@ post-menu-context-edit-tags = Editar etiquetas
 # Context: context
 post-menu-context-edit-thread = Editar hilo
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Los favoritos se guardan en este dispositivo.
 # Context: context
 post-menu-context-follow-post = Seguir publicación
 # Context: context
@@ -2117,7 +2119,6 @@ post-menu-context-pin-post = Fijar publicación
 # Context: context
 post-menu-context-pin-thread = Fijar hilo
 # Context: context
-post-menu-context-remove-from-favorites = Eliminar de favoritos
 # Context: context
 post-menu-context-retry = Rever
 # Context: context
@@ -2260,19 +2261,13 @@ profiles-activity-verb-streaming = Transmisión
 # Context: activity_verb
 profiles-activity-verb-watching = Mirando
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Agregar apodo de amigo
 # Context: more_menu
-profiles-more-menu-add-note = Agregar nota
 # Context: more_menu
-profiles-more-menu-block = Bloquear
 profiles-view-full-profile = Ver perfil completo
 profiles-copy-username = Copiar nombre de usuario
-profiles-username-unavailable = Abre este perfil para cargar el nombre de usuario
 profiles-ignore = Ignorar
 profiles-unignore = Dejar de ignorar
-profiles-ignore-hint = Usa el ajuste Ignorar de Discord sin bloquear. No se le notifica.
 profiles-report-user-profile = Denunciar perfil de usuario
-profiles-report-hint = Abre el formulario de soporte de Discord en tu navegador y copia el ID de usuario
 profiles-show-activity = ACTIVIDAD
 profiles-show-connections = CONEXIONES
 profiles-show-friends-since = AMIGOS DESDE
@@ -2282,20 +2277,15 @@ profiles-show-note-only-you = Solo visible para ti
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Copiar el ID del webhook
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Editar apodo de amigo
 profiles-more-menu-edit-main-profile = Editar perfil principal
 # Context: more_menu
 profiles-more-menu-mute = Silenciar
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Silencia las notificaciones de este mensaje directo hasta que lo reactives.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = No hay mensajes directos abiertos con este usuario.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Hay apodos privados disponibles para amigos confirmados.
 # Context: more_menu
 profiles-more-menu-remove-friend = Eliminar amigo
 # Context: more_menu
-profiles-more-menu-unblock = Desatascar
 # Context: more_menu
 profiles-more-menu-unmute = Dejar de silenciar
 # Context: role_chips
@@ -2369,7 +2359,7 @@ reactions-show-users-reactions = Reacciones
 # Context: show_users
 reactions-show-users-retry = Rever
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Mostrando las primeras 1.000 reacciones.
+reactions-show-users-too-long = Esta lista es demasiado larga para mostrar a todos.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2423,6 +2413,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Pulse la rued
 reading-chat-reading-settings-compact-message-spacing = Espaciado compacto de mensajes
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Espacios más reducidos entre grupos de mensajes muestran más mensajes en pantalla.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Mostrar avatares en modo compacto
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Avatares pequeños de los autores junto a los nombres de usuario mientras el modo compacto está activado.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Los GIF de chat visibles se reproducen automáticamente. Si está desactivado, un GIF se reproduce mientras pasas el cursor por encima o lo abres.
 # Context: layout_settings
@@ -3721,8 +3715,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Muestra canal
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Mostrar canales ocultos
 # Context: chat_settings
-settings-chat-settings-emoji = Emojis
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Sugerir emojis que requieren Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Ofrecer emojis animados y de otros servidores en las sugerencias de : y en el selector sin Nitro. Si está desactivado, se ocultan de las sugerencias y se bloquean en el selector.
@@ -4086,9 +4078,9 @@ timeline-message-actions-copy-message-id = Copiar ID del mensaje
 # Context: message_actions
 timeline-message-actions-copy-message-link = Copiar enlace del mensaje
 # Context: message_actions
-timeline-message-actions-create-thread = Crear hilo…
+timeline-message-actions-create-thread = Crear hilo
 # Context: message_actions
-timeline-message-actions-delete-message = Eliminar mensaje…
+timeline-message-actions-delete-message = Eliminar mensaje
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Quitar todas las inserciones
 # Context: message_actions
@@ -4290,19 +4282,14 @@ user-menu-contents-mention = Mencionar
 # Context: contents
 user-menu-contents-mute-conversation = Silenciar conversación
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Silencia las notificaciones de este mensaje directo hasta que lo reactives.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = No hay mensajes directos abiertos con este usuario.
 # Context: contents
 user-menu-contents-pin-dm = Fijar MD
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Los mensajes directos fijados se guardan en este dispositivo.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Hay apodos privados disponibles para amigos confirmados.
 # Context: contents
 user-menu-contents-profile = Perfil
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Elimina esta conversación de tu lista de mensajes directos. Los mensajes se mantienen.
 # Context: contents
 user-menu-contents-roles = Roles
 # Context: contents
@@ -4490,13 +4477,11 @@ voice-voice-participant-menu-mute = Silenciar
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Restablecer volumen
 voice-server-mute = Silenciar en el servidor
-voice-server-unmute = Dejar de silenciar en el servidor
 voice-move-to = Mover a
 voice-disconnect-member = Desconectar
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Silencia a esta persona únicamente en este dispositivo. Nadie más se ve afectado.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Dejar de silenciar
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Volumen de usuarios
 # Context: voice_participant
@@ -4807,6 +4792,7 @@ public-upload-host-x0at = Hasta 1 GB · se conserva de 3 a 100 días, más tiemp
 public-upload-host-catbox = Hasta 200 MB (GIF 20 MB) · puede eliminarse tras dos años sin accesos
 public-upload-host-litterbox = Hasta 1 GB · temporal, se elimina a las 72 horas
 public-upload-over-limit = { $size } · supera tu límite de subida de Discord de { $limit }
+public-upload-over-limit-server = { $size } · supera el límite de subida de { $limit } de este servidor
 public-upload-uploading = Subiendo a { $host } · { $sent } de { $total }
 public-upload-privacy = Cualquiera con el enlace puede abrir este archivo. Se sube sin cambios, metadatos incluidos, fuera de Discord, y Serein no podrá eliminarlo después.
 public-upload-review = Aún no se ha enviado nada. Añade el enlace a tu borrador o cópialo y luego envíalo tú.
@@ -4834,6 +4820,7 @@ public-upload-error-busy = Espera a que termine la operación actual con archivo
 public-upload-retry = Volver a intentar
 public-upload-error-unavailable = Este alojamiento no funciona o no acepta subidas en este momento. Vuelve a intentarlo con otro.
 public-upload-oversized = Los archivos de más de { $limit } no se pueden enviar con tu plan. Quítalos o comparte un enlace en su lugar.
+public-upload-oversized-server = El nivel de mejoras de este servidor permite archivos de hasta { $limit }. Quita los más grandes o comparte un enlace en su lugar.
 public-upload-error-conversation = Vuelve a la conversación original y revisa de nuevo el archivo antes de subirlo públicamente
 public-upload-error-selection = La selección cambió; revisa de nuevo el archivo antes de subirlo públicamente
 public-upload-error-missing = Vuelve a seleccionar el archivo antes de subirlo públicamente
@@ -4955,7 +4942,11 @@ settings-text-replace-move-up = Subir regla
 settings-text-replace-move-down = Bajar regla
 settings-text-replace-delete = Eliminar regla
 settings-text-replace-add = Añadir reemplazo
-settings-message-authors = Autores de mensajes
+settings-motion = Movimiento
+settings-reduce-motion = Reducir movimiento
+settings-reduce-motion-description = Los menús, diálogos y paneles aparecen al instante, sin crecer, deslizarse ni fundirse.
+settings-reduce-motion-on = Activado
+settings-reduce-motion-off = Desactivado
 settings-username-display = Nombre de usuario en los encabezados
 settings-username-display-description = Mostrar el nombre de usuario de la cuenta junto al nombre visible, o en su lugar, en los encabezados de mensajes.
 settings-username-off = Desactivado
@@ -5250,6 +5241,24 @@ badges-hide-levels = Ocultar niveles
 badges-manage = Gestionar insignias
 page-language-time = Idioma y hora
 description-language-time = Idioma de la interfaz y formato de la hora.
+page-quick = Ajustes rápidos
+description-quick = Los ajustes que más se cambian, en un solo lugar.
+page-accessibility = Accesibilidad
+description-accessibility = Tamaño del texto, densidad, zoom y movimiento.
+settings-search-accessibility-keywords = fuente tipografía desplazamiento animaciones espaciado
+section-experience = Experiencia
+settings-related = Ajustes relacionados
+settings-preview-first = Así se verán tus mensajes.
+settings-preview-second = Una segunda línea muestra el espaciado.
+settings-preview-third = Y aquí hay un enlace:
+settings-accessibility-density = Densidad visual
+settings-accessibility-reset = Restablecer accesibilidad
+settings-more-sounds = Mostrar {$count} sonidos más
+settings-more-sounds-description = Silencio, ensordecer, llamadas, cámara y pantalla compartida
+settings-cosmetics-choose = Elegir qué mostrar
+settings-cosmetics-choose-description = Decoraciones, placas, efectos, estilos de nombre y etiquetas de servidor
+settings-voice-advanced = Ajustes de voz avanzados
+settings-voice-advanced-description = Calidad del micrófono y cambio entre llamadas
 time-format-group = Formato de hora
 time-format-auto = Automático
 time-format-12-hour = 12 horas
@@ -5533,6 +5542,12 @@ voice-your-screen = Tu pantalla
 voice-participant = Participante
 voice-stop-receiving-screen-share = Dejar de recibir esta pantalla compartida
 voice-user-screen = Pantalla de { $name }
+voice-view-channel = Ver canal de voz
+voice-channel-occupancy = { $people } de { $limit } personas
+voice-channel-connected = Conectado
+voice-screen-local-preview = Tu pantalla · vista previa local
+voice-demo-notice = Participantes simulados · el micrófono y los altavoces están apagados.
+voice-user-speaking = { $name } · Hablando
 voice-deafened-by-server = Ensordecido por el servidor
 voice-muted-by-server = Silenciado por el servidor
 voice-speaking-unavailable-can-listen = No se puede hablar en este canal. Aún puedes escuchar.
@@ -5798,6 +5813,8 @@ screen-source-kind-system-dialog = Diálogo de permisos del sistema
 search-filters-error-choose-user = Elige un usuario de las sugerencias.
 search-filters-error-choose-channel = Elige un canal de las sugerencias.
 search-filters-error-date = Introduce fechas como AAAA-MM-DD, posteriores al 1 de enero de 2015.
+stickers-from-source = de { $source }
+stickers-add-sticker = Añadir pegatina
 stickers-recently-used = Usados recientemente
 switcher-friend = Amigo
 server-audit-log-unknown-time = Hora desconocida
@@ -6353,10 +6370,10 @@ guild-tag-loading = Cargando información del servidor…
 guild-tag-open-server = Abrir servidor
 guild-tag-retry = Reintentar
 guild-tag-online = { $count } en línea
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } miembro
-       *[other] { $count } miembros
+        [one] { $count } servidor
+       *[other] { $count } servidores
     }
 guild-tag-members = Miembros: { $count }
 guild-tag-close = Cerrar información del servidor
@@ -6588,7 +6605,7 @@ voice-join-preview = Las llamadas no están disponibles en la vista previa sin c
 voice-join-session = Las llamadas de voz no están disponibles en esta sesión.
 voice-join-reconnect = Vuelve a conectarte a Discord antes de llamar.
 voice-join-wait = Esperando a que se desconecte la llamada anterior.
-voice-join-limit = El canal de voz supera el límite de 64 participantes
+voice-join-limit = Esta llamada tiene demasiados participantes
 voice-join-full = Este canal de voz está lleno
 voice-join-unavailable = Ya no puedes unirte a esta llamada
 voice-join-another = Ya estás en otra llamada
@@ -6683,6 +6700,8 @@ server-boost-needs-two = Se desbloquea en el nivel 2
 server-boost-needs-three = Se desbloquea en el nivel 3
 server-boost-progress = Mostrar barra de progreso de mejoras
 server-boost-progress-detail = La barra aparece bajo el nombre del servidor en la lista de canales.
+server-boost-banner-picker-title = Elige el banner del servidor
+server-boost-splash-picker-title = Elige el fondo de la invitación
 server-boost-banner = Fondo del banner del servidor
 server-boost-banner-detail = Se muestra en la parte superior de la lista de canales.
 server-boost-banner-size = Mínimo 960×540, en proporción 16:9. PNG o JPEG.
@@ -6699,6 +6718,7 @@ server-boost-vanity-save = Fijar enlace
 server-soundboard-title = Panel de sonidos
 server-soundboard-subtitle = Sube reacciones de sonido que cualquiera en este servidor pueda reproducir en los canales de voz.
 server-soundboard-upload = Subir sonido
+server-soundboard-picker-title = Elige un sonido
 server-soundboard-sounds = Sonidos
 server-soundboard-slots = { $free } de { $total } espacios libres
 server-soundboard-empty = No hay sonidos
@@ -7048,3 +7068,64 @@ role-permissions-voice-messages = Enviar mensajes de voz
 role-permissions-voice-messages-detail = Permite a los miembros enviar mensajes de voz.
 role-permissions-voice-status = Definir el estado del canal de voz
 role-permissions-voice-status-detail = Permite a los miembros crear y cambiar el estado de un canal de voz.
+active-threads-none = No hay hilos activos en este servidor.
+channel-menu-context-move-to = Mover a…
+channel-menu-context-no-category = Sin categoría
+composer-placeholder-thread = Enviar un mensaje en «{ $channel }»
+message-menu-add-reaction = Añadir reacción
+message-menu-speak = Leer mensaje en voz alta
+post-bar-follow = Seguir
+post-bar-following = Siguiendo
+post-bar-react = Reaccionar a la publicación
+role-picker-none = Ningún rol coincide.
+role-picker-search = Buscar roles
+server-menu-active-threads = Hilos activos
+server-menu-copy-info = Copiar información del servidor
+server-menu-copy-name = Copiar nombre del servidor
+server-menu-edit-server-profile = Editar perfil del servidor
+split-close-chat = Cerrar
+split-more = Más opciones
+split-open-full-view = Abrir en vista completa
+timeline-voice-intro-start = Este es el comienzo del canal { $channel }.
+timeline-voice-intro-title = ¡Te damos la bienvenida a { $channel }!
+user-menu-contents-invite-to-server = Invitar al servidor
+channel-invites-subtitle = Enlaces de invitación que abren este canal.
+channel-menu-overview-bitrate = Tasa de bits
+channel-menu-overview-bitrate-detail = Superar los 64 kbps puede causar problemas a quienes tengan una conexión lenta.
+channel-menu-overview-hide-after-detail = Los hilos nuevos dejan de mostrarse en la lista de canales tras este tiempo sin actividad.
+channel-menu-overview-user-limit = Límite de usuarios
+channel-menu-overview-user-limit-detail = Limita cuántas personas pueden unirse a este canal de voz. Los miembros con el permiso Mover miembros ignoran el límite y pueden mover a otras personas.
+channel-menu-overview-user-limit-none = Sin límite
+channel-menu-overview-video-auto = Automática
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Calidad de vídeo
+channel-permissions-help = ¿Necesitas ayuda con los permisos?
+channel-permissions-manage-channel = Administrar canal
+channel-permissions-manage-channel-detail = Permite a los miembros cambiar el nombre, la descripción y los ajustes de texto de este canal. También pueden eliminarlo.
+channel-permissions-manage-permissions-detail = Permite a los miembros cambiar los permisos de este canal.
+channel-permissions-manage-webhooks-detail = Permite a los miembros crear, editar o eliminar webhooks en este canal, que pueden publicar mensajes de otras aplicaciones o sitios.
+channel-permissions-not-synced = Permisos no sincronizados con la categoría: { $category }
+channel-permissions-subtitle = Usa los permisos para decidir quién puede hacer qué en este canal.
+channel-permissions-subtitle-category = Usa los permisos para decidir quién puede hacer qué en esta categoría.
+channel-permissions-sync-now = Sincronizar ahora
+channel-permissions-synced = Permisos sincronizados con la categoría: { $category }
+channel-permissions-title = Permisos del canal
+channel-permissions-title-category = Permisos de la categoría
+channel-permissions-view-channel = Ver canal
+channel-permissions-view-channel-detail = Permite a los miembros ver este canal de forma predeterminada. Si lo desactivas para @everyone, el canal será privado.
+forum-settings-module-1-week = 1 semana
+forum-settings-module-24-hours = 24 horas
+forum-settings-module-3-days = 3 días
+composer-placeholder-voice = Mensaje a { $channel }
+server-file-picker-busy = Primero cierra el selector de archivos anterior.
+server-file-preparation-interrupted = Se interrumpió la preparación del archivo. Vuelve a seleccionarlo.
+server-file-open-error = No se pudo abrir el archivo seleccionado.
+server-file-regular-required = Selecciona un archivo normal.
+server-file-read-error = No se pudo leer el archivo seleccionado.
+server-file-image-format = Selecciona una imagen PNG, JPEG, GIF o WebP.
+server-file-image-decode-error = El formato de la imagen no es compatible o la imagen es demasiado grande.
+server-file-image-prepare-error = No se pudo preparar la imagen.
+server-file-manage-denied = Ya no puedes gestionar este servidor.
+server-guide-response-invalid = La respuesta relativa a la guía del servidor no era válida.
+server-guide-queue-error = No se pudo añadir a la cola la solicitud de la guía del servidor. Inténtalo de nuevo.
+server-members-ban-partial-error = Discord no pudo banear a algunos de los miembros seleccionados.

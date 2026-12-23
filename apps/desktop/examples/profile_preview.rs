@@ -1504,6 +1504,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 				state.channels.push(model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: model::Id(38),
 					guild: Some(model::Id(10)),

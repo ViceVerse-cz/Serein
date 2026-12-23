@@ -1,11 +1,10 @@
 //! Serein theme tokens, presets and typography shared by every native view.
 //!
 //! The palette is resolved from egui's light/dark mode plus a process-wide [`Variant`]
-//! (the cool Serein neutrals, deep black, blue-grey, or a gradient recolour). Gradient
-//! variants paint a backdrop under translucent surfaces; see [`paint_backdrop`].
-use egui::{
-	AtomExt, Color32, FontFamily, FontId, RichText, Stroke, epaint::FontColorTransferFunction,
-};
+//! (the cool Serein neutrals, deep black, blue-grey, or a gradient recolour). Every variant
+//! has a light and a dark palette. Gradient variants paint a backdrop under translucent
+//! surfaces; see [`paint_backdrop`].
+use egui::{Color32, FontFamily, FontId, RichText, Stroke, epaint::FontColorTransferFunction};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 /// Tooltip text that is only formatted while the tooltip is actually shown.
@@ -25,57 +24,39 @@ impl LazyHover for egui::Response {
 	}
 }
 
+/// The name card beside a hovered rail item.
 pub fn rail_name(response: &egui::Response, name: impl AsRef<str>) {
 	let name = name.as_ref();
-	if name.is_empty() {
-		return;
+	if !name.is_empty() {
+		rail_card(response, name, |_| {});
 	}
+}
+
+/// The one hover card of the server rail: a bold name, then whatever `details` adds below it.
+pub fn rail_card(response: &egui::Response, name: &str, details: impl FnOnce(&mut egui::Ui)) {
 	let dragging = response
 		.ctx
 		.input(|input| input.pointer.is_decidedly_dragging());
-	// The right-click menu replaces the name card; both would cover the same spot.
-	if dragging || response.context_menu_opened() {
-		return;
-	}
-	if !response.contains_pointer() && !response.hovered() && !response.has_focus() {
-		return;
-	}
-	let ctx = &response.ctx;
-	let style = ctx.style_of(ctx.theme());
-	let painter = ctx.layer_painter(egui::LayerId::new(
-		egui::Order::Tooltip,
-		response.id.with("rail-name"),
-	));
-	let font_id = egui::TextStyle::Body.resolve(style.as_ref());
-	let text_color = style.visuals.widgets.noninteractive.fg_stroke.color;
-	let galley = painter.layout(
-		name.to_owned(),
-		font_id,
-		text_color,
-		style.spacing.tooltip_width,
-	);
-	let margin = style.spacing.menu_margin;
-	let size = galley.size() + margin.sum();
-	let screen = ctx.content_rect();
-	let mut min = egui::pos2(
-		response.rect.right() + 8.0,
-		response.rect.center().y - size.y * 0.5,
-	);
-	if min.x + size.x > screen.right() {
-		min.x = (response.rect.left() - 8.0 - size.x).max(screen.left());
-	}
-	min.y = min
-		.y
-		.clamp(screen.top(), (screen.bottom() - size.y).max(screen.top()));
-	let rect = egui::Rect::from_min_size(min, size);
-	painter.rect(
-		rect,
-		style.visuals.menu_corner_radius,
-		style.visuals.window_fill(),
-		style.visuals.window_stroke(),
-		egui::StrokeKind::Inside,
-	);
-	painter.galley(rect.min + margin.left_top(), galley, text_color);
+	// Its own id: the default `response.id.with("popup")` is the right-click menu's, and one
+	// area cannot be a tooltip and a menu in the same frame.
+	egui::Popup::from_response(response)
+		.id(response.id.with("rail-card"))
+		.kind(egui::PopupKind::Tooltip)
+		.align(egui::RectAlign::RIGHT)
+		.open(
+			// The right-click menu replaces the card; both would cover the same spot.
+			!dragging
+				&& !response.context_menu_opened()
+				&& (response.contains_pointer() || response.hovered() || response.has_focus()),
+		)
+		.gap(8.0)
+		.width(200.0)
+		.interactable(false)
+		.show(|ui| {
+			ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+			ui.label(semibold(ui, name, 14.0));
+			details(ui);
+		});
 }
 
 /// Recolour preset layered over the light/dark preference.
@@ -85,9 +66,9 @@ pub enum Variant {
 	/// The house palette: neutral grey surfaces, following the light/dark preference.
 	#[default]
 	Standard = 0,
-	/// Deep black surfaces for OLED displays.
+	/// Deep black surfaces for OLED displays; plain white in light mode.
 	Eclipse = 1,
-	/// Lighter blue-grey surfaces.
+	/// Blue-grey surfaces.
 	Slate = 2,
 	Nightfall = 3,
 	Ember = 4,
@@ -143,13 +124,6 @@ impl Variant {
 		Variant::ALL
 			.into_iter()
 			.find(|v| v.key() == key || v.legacy_key() == key)
-	}
-	/// Gradient variants ignore the light/dark preference and always use dark text.
-	pub fn is_gradient(self) -> bool {
-		matches!(
-			self,
-			Variant::Nightfall | Variant::Ember | Variant::Verdant | Variant::Afterglow
-		)
 	}
 	fn from_u8(value: u8) -> Variant {
 		Variant::ALL
@@ -325,7 +299,41 @@ fn dark_common(
 		surface: sidebar,
 	}
 }
-/// Gradient preset with an opaque border, like the flat presets, for stable fractional-scale edges.
+fn light_common(
+	base: Color32,
+	sidebar: Color32,
+	chat: Color32,
+	raised: Color32,
+	hover: Color32,
+	selected: Color32,
+	border: Color32,
+) -> Palette {
+	Palette {
+		base,
+		sidebar,
+		chat,
+		raised,
+		hover,
+		selected,
+		border,
+		text_strong: rgb(0x0f0f11),
+		text: rgb(0x2f2f34),
+		muted: rgb(0x62626a),
+		link: rgb(0x0b63d6),
+		accent: PRIMARY,
+		accent_text: Color32::WHITE,
+		positive: rgb(0x1c9c63),
+		warning: rgb(0xc8860f),
+		danger: rgb(0xd23742),
+		mention_bg: MENTION_BG,
+		mention_text: rgb(0x14508f),
+		backdrop: None,
+		canvas: chat,
+		surface: sidebar,
+	}
+}
+/// Dark gradient preset with an opaque border, like the flat presets, for stable
+/// fractional-scale edges.
 fn gradient(stops: [u32; 2], border: u32) -> Palette {
 	let mut p = dark_common(
 		Color32::from_black_alpha(140),
@@ -341,6 +349,27 @@ fn gradient(stops: [u32; 2], border: u32) -> Palette {
 	p.backdrop = Some([rgb(stops[0]), rgb(stops[1])]);
 	p
 }
+/// Light counterpart of [`gradient`]: white coats over a pastel backdrop. Text and status colours
+/// are a step darker than the flat light presets because the surfaces keep some of the tint.
+fn light_gradient(stops: [u32; 2], border: u32) -> Palette {
+	let mut p = light_common(
+		Color32::from_white_alpha(90),
+		Color32::from_white_alpha(140),
+		Color32::from_white_alpha(180),
+		Color32::from_white_alpha(120),
+		Color32::from_black_alpha(14),
+		Color32::from_black_alpha(28),
+		rgb(border),
+	);
+	p.text = rgb(0x26262c);
+	p.muted = rgb(0x4b4b56);
+	p.link = rgb(0x0a55ba);
+	p.positive = rgb(0x147a4c);
+	p.warning = rgb(0x935c00);
+	p.danger = rgb(0xbd2531);
+	p.backdrop = Some([rgb(stops[0]), rgb(stops[1])]);
+	p
+}
 /// Resolve a built-in preset with the current accent, before extension overrides or surface blending.
 pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 	let palette = match variant {
@@ -353,30 +382,16 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x2e2e32),
 			rgb(0x27272a),
 		),
-		Variant::Standard => Palette {
-			base: rgb(0xe4e4e7),
-			sidebar: rgb(0xf2f2f4),
-			chat: Color32::WHITE,
-			raised: rgb(0xebebee),
-			hover: rgb(0xe8e8eb),
-			selected: rgb(0xdadade),
-			border: rgb(0xe0e0e4),
-			text_strong: rgb(0x0f0f11),
-			text: rgb(0x2f2f34),
-			muted: rgb(0x62626a),
-			link: rgb(0x0b63d6),
-			accent: PRIMARY,
-			accent_text: Color32::WHITE,
-			positive: rgb(0x1c9c63),
-			warning: rgb(0xc8860f),
-			danger: rgb(0xd23742),
-			mention_bg: MENTION_BG,
-			mention_text: rgb(0x14508f),
-			backdrop: None,
-			canvas: Color32::WHITE,
-			surface: rgb(0xf2f2f4),
-		},
-		Variant::Eclipse => dark_common(
+		Variant::Standard => light_common(
+			rgb(0xe4e4e7),
+			rgb(0xf2f2f4),
+			Color32::WHITE,
+			rgb(0xebebee),
+			rgb(0xe8e8eb),
+			rgb(0xdadade),
+			rgb(0xe0e0e4),
+		),
+		Variant::Eclipse if dark => dark_common(
 			Color32::BLACK,
 			rgb(0x070708),
 			rgb(0x070708),
@@ -385,7 +400,16 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x222226),
 			rgb(0x1c1c20),
 		),
-		Variant::Slate => dark_common(
+		Variant::Eclipse => light_common(
+			Color32::WHITE,
+			rgb(0xfafafb),
+			rgb(0xfafafb),
+			rgb(0xf0f0f2),
+			rgb(0xefeff1),
+			rgb(0xe2e2e6),
+			rgb(0xe4e4e8),
+		),
+		Variant::Slate if dark => dark_common(
 			rgb(0x1b1f2a),
 			rgb(0x262b38),
 			rgb(0x2c3140),
@@ -394,10 +418,28 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x3d4456),
 			rgb(0x3a4152),
 		),
-		Variant::Nightfall => gradient([0x35519f, 0x1b1440], 0x2f3451),
-		Variant::Ember => gradient([0x8c2340, 0x140609], 0x41262e),
-		Variant::Verdant => gradient([0x2b6350, 0x081a15], 0x283934),
-		Variant::Afterglow => gradient([0xd9663c, 0x35205e], 0x5b3b40),
+		Variant::Slate => Palette {
+			text_strong: rgb(0x10151f),
+			text: rgb(0x28303f),
+			muted: rgb(0x535d70),
+			..light_common(
+				rgb(0xd5dbe6),
+				rgb(0xe6eaf1),
+				rgb(0xf4f6fa),
+				rgb(0xe1e6ef),
+				rgb(0xdce2ec),
+				rgb(0xccd4e1),
+				rgb(0xd2d9e5),
+			)
+		},
+		Variant::Nightfall if dark => gradient([0x35519f, 0x1b1440], 0x2f3451),
+		Variant::Nightfall => light_gradient([0x9db4f7, 0xd3c4f5], 0xc9cfe8),
+		Variant::Ember if dark => gradient([0x8c2340, 0x140609], 0x41262e),
+		Variant::Ember => light_gradient([0xf7a3b1, 0xf5dccb], 0xe8cccd),
+		Variant::Verdant if dark => gradient([0x2b6350, 0x081a15], 0x283934),
+		Variant::Verdant => light_gradient([0x93d4b9, 0xd9eccf], 0xc3dccf),
+		Variant::Afterglow if dark => gradient([0xd9663c, 0x35205e], 0x5b3b40),
+		Variant::Afterglow => light_gradient([0xffb58a, 0xcbb2ee], 0xe6cdd0),
 	};
 	customize(palette, primary_color())
 }
@@ -578,6 +620,52 @@ pub fn section_surface(ui: &egui::Ui, color: Color32, section: ImageSection) -> 
 	Color32::from_rgba_unmultiplied(r, g, b, (u16::from(opacity) * 255 / 100) as u8)
 }
 
+/// What the main window shows behind messages, when it is opaque. A gradient theme's chat surface
+/// tints its backdrop, so the colour depends on the position.
+#[derive(Clone, Copy)]
+pub(crate) struct ConversationBackdrop {
+	window: egui::Rect,
+	stops: [Color32; 2],
+}
+
+impl ConversationBackdrop {
+	/// None where an image or the desktop shows through, and outside the main window's panels.
+	pub fn of(ui: &egui::Ui) -> Option<Self> {
+		if BACKGROUND_IMAGE.with(|image| image.borrow().is_some()) {
+			return None;
+		}
+		let palette = window_palette(ui);
+		let stops = match palette.backdrop {
+			_ if palette.chat.a() == 255 => [palette.chat; 2],
+			Some(stops) if ui.layer_id() == egui::LayerId::background() => {
+				stops.map(|stop| stop.blend(palette.chat))
+			}
+			_ => return None,
+		};
+		stops.iter().all(|stop| stop.a() == 255).then_some(Self {
+			window: ui.ctx().content_rect(),
+			stops,
+		})
+	}
+
+	pub fn flat(color: Color32) -> Self {
+		Self {
+			window: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(1.0)),
+			stops: [color; 2],
+		}
+	}
+
+	/// `paint_backdrop` runs corner to corner, linear in both axes.
+	pub fn at(self, point: egui::Pos2) -> Color32 {
+		let across = (point - self.window.min) / self.window.size();
+		mix(
+			self.stops[0],
+			self.stops[1],
+			((across.x + across.y) * 0.5).clamp(0.0, 1.0),
+		)
+	}
+}
+
 /// Opacity of the conversation surface; below 255 the desktop or an image shows through.
 pub fn chat_alpha(ui: &egui::Ui) -> u8 {
 	section_surface(ui, window_palette(ui).chat, ImageSection::MessageList).a()
@@ -670,7 +758,9 @@ fn hairline(ui: &egui::Ui) -> Stroke {
 /// A [`glass`] frame whose hairline sits inside `margin`, so see-through and opaque surfaces
 /// keep the same size and the composer stays level with the account card.
 pub fn glass_frame(ui: &egui::Ui, color: Color32, margin: egui::Margin) -> egui::Frame {
-	let (fill, edge) = glass(ui, color);
+	let (fill, _) = glass(ui, color);
+	// Messages run right up to the composer, so it is outlined over opaque chat too.
+	let edge = hairline(ui);
 	let inset = edge.width as i8;
 	egui::Frame::new()
 		.fill(fill)
@@ -684,11 +774,10 @@ pub fn glass_frame(ui: &egui::Ui, color: Color32, margin: egui::Margin) -> egui:
 }
 
 /// Whether every chrome section must paint only its own surface. Translucent coats stack, so
-/// under a window image or desktop transparency no shared column fill may sit beneath them;
-/// otherwise the title bar, rail and account strip would each show a different opacity.
+/// under a window image, a gradient or desktop transparency no shared column fill may sit beneath
+/// them; otherwise the title bar, rail and account strip would each show a different opacity.
 pub fn layered_sections(ui: &egui::Ui) -> bool {
-	let (enabled, transparency, _) = window_effects();
-	has_window_background(ui) || (enabled && transparency > 0)
+	has_window_background(ui) || window_palette(ui).base.a() < 255
 }
 
 /// Fill `rect` with `fill`, its left corners rounded by `radius` with `notch` outside each
@@ -771,14 +860,55 @@ fn left_rounded_mesh(
 	mesh
 }
 
+/// Width of the strip between two sheets, where the title bar's surface shows.
+pub const SEAM: f32 = 8.0;
+
+/// Runs the title bar's surface down through `gap`, rounding the sheets on both sides of it.
+/// Paint it last: it also covers the corners of whatever those sheets drew.
+pub fn paint_seam(ui: &egui::Ui, gap: egui::Rect) {
+	const STEPS: u32 = 8;
+	const RADIUS: f32 = 8.0;
+	let color = section_surface(ui, window_palette(ui).base, ImageSection::TopBar);
+	let mut mesh = egui::Mesh::default();
+	mesh.add_colored_rect(gap, color);
+	// Over a window image every section keeps one square coat.
+	if !has_window_background(ui) {
+		let half_feather = 0.5 / ui.ctx().pixels_per_point();
+		for (corner, inward) in [
+			(gap.right_top(), egui::vec2(1.0, 1.0)),
+			(gap.right_bottom(), egui::vec2(1.0, -1.0)),
+			(gap.left_top(), egui::vec2(-1.0, 1.0)),
+			(gap.left_bottom(), egui::vec2(-1.0, -1.0)),
+		] {
+			let center = corner + inward * RADIUS;
+			let first = mesh.vertices.len() as u32;
+			mesh.colored_vertex(corner, color);
+			for step in 0..=STEPS {
+				let angle = std::f32::consts::FRAC_PI_2 * step as f32 / STEPS as f32;
+				let toward = egui::vec2(inward.x * angle.cos(), inward.y * angle.sin());
+				let point = center - toward * RADIUS;
+				mesh.colored_vertex(point - toward * half_feather, color);
+				mesh.colored_vertex(point + toward * half_feather, Color32::TRANSPARENT);
+				if step > 0 {
+					let outer = first + 1 + 2 * step;
+					mesh.add_triangle(first, outer - 2, outer);
+					mesh.add_triangle(outer - 2, outer - 1, outer + 1);
+					mesh.add_triangle(outer - 2, outer + 1, outer);
+				}
+			}
+		}
+	}
+	ui.painter().add(egui::Shape::mesh(mesh));
+}
+
 /// Fill and edge of the account card. With layered sections a second coat would make the card
-/// denser than the rail beside it, so it adds none and is outlined by a hairline instead;
-/// opaque chrome keeps the raised card.
+/// denser than the rail beside it, so it adds none; opaque chrome keeps the raised card. Both are
+/// outlined by the composer's hairline.
 pub fn account_card_surface(ui: &egui::Ui) -> (Color32, Stroke) {
 	if layered_sections(ui) {
 		(Color32::TRANSPARENT, hairline(ui))
 	} else {
-		(palette(ui).raised, Stroke::NONE)
+		(palette(ui).raised, hairline(ui))
 	}
 }
 
@@ -981,7 +1111,31 @@ pub(crate) fn theme_preview_palette(ui: &egui::Ui, theme: &extensions::Theme) ->
 	}
 }
 pub fn palette(ui: &egui::Ui) -> Palette {
-	control_colors(ui.visuals().dark_mode, variant())
+	let mut palette = control_colors(ui.visuals().dark_mode, variant());
+	if desktop_shows_through(ui) {
+		// An opaque line reads as a solid bar across the desktop behind it.
+		palette.border = hairline(ui).color;
+	}
+	palette
+}
+/// Whether `ui` paints straight onto a see-through main window; menus and dialogs stay opaque.
+fn desktop_shows_through(ui: &egui::Ui) -> bool {
+	let (enabled, transparency, _) = window_effects();
+	enabled && transparency > 0 && ui.layer_id() == egui::LayerId::background()
+}
+/// Give the main window's stock buttons, fields and separators the composer's [`glass`], so none
+/// stands out as a solid bar while the desktop shows through.
+pub fn frost_controls(ui: &mut egui::Ui) {
+	if !desktop_shows_through(ui) {
+		return;
+	}
+	let (fill, edge) = glass(ui, palette(ui).raised);
+	let visuals = ui.visuals_mut();
+	visuals.extreme_bg_color = fill;
+	visuals.text_edit_bg_color = Some(fill);
+	visuals.widgets.inactive.bg_fill = fill;
+	visuals.widgets.inactive.weak_bg_fill = fill;
+	visuals.widgets.noninteractive.bg_stroke = edge;
 }
 pub fn palette_for(ctx: &egui::Context) -> Palette {
 	control_colors(ctx.theme() == egui::Theme::Dark, variant())
@@ -1196,341 +1350,6 @@ pub fn regular(_ui: &egui::Ui, text: impl Into<String>, size: f32) -> RichText {
 	RichText::new(text).font(FontId::new(size, FontFamily::Proportional))
 }
 
-/// Shared context-menu chrome (#1565): one width, one inner margin, one row
-/// height/text treatment everywhere, instead of per-menu constants.
-pub const MENU_WIDTH: f32 = 232.0;
-pub const MENU_INNER_MARGIN: i8 = 6;
-pub const MENU_ROW_HEIGHT: f32 = 32.0;
-pub const MENU_TEXT_SIZE: f32 = 14.0;
-pub const MENU_SUBTEXT_SIZE: f32 = 12.0;
-
-/// Apply the shared menu spacing to a popup `Ui`.
-pub fn menu_ui(ui: &mut egui::Ui) {
-	ui.set_width(MENU_WIDTH);
-	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
-	ui.spacing_mut().item_spacing.y = 2.0;
-}
-
-/// The height bound for a context menu: most of the viewport, floored so
-/// rows stay usable in very short windows.
-pub fn menu_max_height(ctx: &egui::Context) -> f32 {
-	(ctx.content_rect().height() * 0.8).max(120.0)
-}
-
-/// Show `add_contents` inside a height-bounded vertical scroll area so a
-/// tall context menu stays reachable instead of clipping at short viewport
-/// heights (#1565). Scrollbars stay hidden; wheel/touch still scroll.
-///
-/// Keyboard focus is scrolled into view only on the frame it *changes*:
-/// scrolling every frame would fight the user's own wheel scrolling.
-pub fn menu_scroll<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
-	menu_ui(ui);
-	let max_height = menu_max_height(ui.ctx());
-	let layer = ui.layer_id();
-	// The focused widget at the end of the previous pass, keyed by this
-	// scroll area's scope so nested menus track focus independently.
-	let scope = ui.scope_id();
-	let last_focus_key = egui::Id::unique(("menu-scroll-focus", layer, scope));
-	let previously_focused = ui
-		.ctx()
-		.data(|d| d.get_temp::<Option<egui::Id>>(last_focus_key))
-		.flatten();
-	egui::ScrollArea::vertical()
-		.min_scrolled_height(max_height)
-		.max_height(max_height)
-		.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-		.show(ui, |ui| {
-			let out = add_contents(ui);
-			let focused = ui.ctx().memory(|m| m.focused());
-			ui.ctx()
-				.data_mut(|d| d.insert_temp(last_focus_key, focused));
-			if focused != previously_focused
-				&& let Some(id) = focused
-				&& let Some(response) = ui.ctx().read_response(id)
-				&& response.layer_id == layer
-			{
-				response.scroll_to_me(None);
-			}
-			out
-		})
-		.inner
-}
-
-/// Show a context-menu popup body with the shared chrome inside a
-/// height-bounded scroll area. Use instead of `popup.show(|ui| { menu_ui(ui); ... })`.
-pub fn menu_show<R>(
-	popup: egui::Popup<'_>,
-	add_contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> Option<egui::InnerResponse<R>> {
-	popup.show(|ui| {
-		menu_ui(ui);
-		menu_scroll(ui, add_contents)
-	})
-}
-
-/// The shared popup frame for context menus: chat fill, tight margin, 8px radius.
-pub fn menu_frame(ui: &egui::Ui) -> egui::Frame {
-	menu_frame_for(ui.ctx())
-}
-
-pub fn menu_frame_for(ctx: &egui::Context) -> egui::Frame {
-	let colors = palette_for(ctx);
-	egui::Frame::popup(&ctx.style_of(ctx.theme()))
-		.fill(colors.chat)
-		.inner_margin(MENU_INNER_MARGIN)
-		.corner_radius(8)
-}
-
-/// A regular-weight menu row label at the shared text size.
-pub fn menu_text(ui: &egui::Ui, label: &str, color: egui::Color32) -> egui::RichText {
-	regular(ui, label, MENU_TEXT_SIZE).color(color)
-}
-
-/// A two-line menu label: `title` at regular text size over a muted subtext
-/// (e.g. the active notification level under "Notification Settings").
-pub fn menu_two_line(
-	ui: &egui::Ui,
-	title: &str,
-	subtext: Option<&str>,
-	color: egui::Color32,
-) -> egui::Atom<'static> {
-	menu_two_line_named(ui, title, subtext, color)
-}
-
-/// Like [`menu_two_line`] but keeps the title discoverable for screen readers:
-/// buttons built from the nested container lose their auto-derived name
-/// (egui only reads direct text atoms), so callers attach
-/// [`menu_button_info`] with the same text.
-pub fn menu_two_line_named(
-	ui: &egui::Ui,
-	title: &str,
-	subtext: Option<&str>,
-	color: egui::Color32,
-) -> egui::Atom<'static> {
-	let colors = palette(ui);
-	let mut atoms: Vec<egui::Atom<'static>> =
-		vec![egui::Atom::from(menu_text(ui, title, color)).atom_align(egui::Align2::LEFT_CENTER)];
-	if let Some(sub) = subtext.filter(|s| !s.is_empty()) {
-		atoms.push(
-			egui::Atom::from(regular(ui, sub, MENU_SUBTEXT_SIZE).color(colors.muted))
-				.atom_align(egui::Align2::LEFT_CENTER),
-		);
-	}
-	egui::Atom::container(
-		egui::ContainerAtom::new(egui::Atoms::from(atoms))
-			.direction(egui::Direction::TopDown)
-			.gap(2.0)
-			.align2(egui::Align2::LEFT_TOP),
-	)
-	.atom_grow(true)
-}
-
-/// Renders the nested Discord-style "Apps" submenu (#1565): an outer "Apps"
-/// entry opening one entry per application, each opening its context
-/// commands. No search bar (deferred). `commands` is bounded by the catalog
-/// loader; grouping preserves first-seen order.
-pub fn apps_submenu(
-	ui: &mut egui::Ui,
-	label: &str,
-	commands: &[model::application_commands::Command],
-	enabled: bool,
-	on_pick: &mut dyn FnMut(&model::application_commands::Command),
-) {
-	if commands.is_empty() {
-		return;
-	}
-	// Group by application_id (display names can collide), first-seen order.
-	let mut apps: Vec<(model::Id, &str)> = Vec::new();
-	for c in commands {
-		if !apps.iter().any(|(id, _)| *id == c.application_id) {
-			apps.push((c.application_id, &c.application_name));
-		}
-	}
-	submenu_button(ui, label, None).ui(ui, |ui| {
-		menu_ui(ui);
-		for (app_id, app_name) in &apps {
-			let own: Vec<_> = commands
-				.iter()
-				.filter(|c| c.application_id == *app_id)
-				.collect();
-			submenu_button(ui, app_name, None).ui(ui, |ui| {
-				menu_ui(ui);
-				for cmd in &own {
-					if ui.add_enabled(enabled, menu_btn(ui, &cmd.name)).clicked() {
-						on_pick(cmd);
-						ui.close();
-					}
-				}
-			});
-		}
-	});
-}
-
-/// A menu button that keeps its accessible name even though its label is a
-/// nested container atom (egui derives names only from direct text atoms).
-pub struct NamedMenuButton {
-	button: egui::Button<'static>,
-	name: String,
-}
-
-impl egui::Widget for NamedMenuButton {
-	fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-		let response = self.button.atom_ui(ui).response;
-		let name = self.name;
-		response.widget_info(move || {
-			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name.clone())
-		});
-		response
-	}
-}
-
-/// Accessible name for a raw two-line menu button built with
-/// [`menu_finish`] + [`menu_two_line`]; attach via `response.widget_info`.
-pub fn menu_button_name(title: &str, subtext: Option<&str>) -> String {
-	menu_name(title, subtext)
-}
-
-fn menu_name(title: &str, subtext: Option<&str>) -> String {
-	match subtext.filter(|s| !s.is_empty()) {
-		Some(sub) => format!("{title}, {sub}"),
-		None => title.to_owned(),
-	}
-}
-
-/// A standard menu button: `label` at regular weight, shared row chrome.
-/// Use in place of `egui::Button::new(translate(...))` / `ui.button(...)`
-/// inside context menus so every row matches (#1565).
-pub fn menu_btn(ui: &egui::Ui, label: &str) -> NamedMenuButton {
-	NamedMenuButton {
-		button: menu_finish(
-			ui,
-			egui::Button::new(()).left_text(menu_two_line(ui, label, None, palette(ui).text)),
-		),
-		name: menu_name(label, None),
-	}
-}
-
-/// A two-line menu button: `label` at regular weight with a muted subtext.
-pub fn menu_btn_titled(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> NamedMenuButton {
-	NamedMenuButton {
-		button: menu_finish(
-			ui,
-			egui::Button::new(()).left_text(menu_two_line(ui, label, subtext, palette(ui).text)),
-		),
-		name: menu_name(label, subtext),
-	}
-}
-
-/// A menu button from pre-built rich text (danger rows, pre-colored labels).
-pub fn menu_btn_rich(ui: &egui::Ui, text: egui::RichText) -> egui::Button<'static> {
-	menu_finish(ui, egui::Button::new(text))
-}
-
-/// A submenu trigger that keeps its accessible name (see [`NamedMenuButton`]).
-pub struct NamedSubMenuButton {
-	inner: egui::containers::menu::SubMenuButton<'static>,
-	name: String,
-}
-
-impl NamedSubMenuButton {
-	pub fn config(mut self, config: egui::containers::menu::MenuConfig) -> Self {
-		self.inner = self.inner.config(config);
-		self
-	}
-
-	pub fn ui<R>(
-		self,
-		ui: &mut egui::Ui,
-		content: impl FnOnce(&mut egui::Ui) -> R,
-	) -> (egui::Response, Option<egui::InnerResponse<R>>) {
-		let name = self.name.clone();
-		let (response, inner) = self.inner.ui(ui, |ui| menu_scroll(ui, content));
-		response.widget_info(move || {
-			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name.clone())
-		});
-		(response, inner)
-	}
-}
-
-/// A standard submenu trigger with the shared chrome and a trailing arrow.
-pub fn submenu_button(ui: &egui::Ui, label: &str, subtext: Option<&str>) -> NamedSubMenuButton {
-	let button = menu_finish(
-		ui,
-		egui::Button::new(()).left_text(menu_two_line(ui, label, subtext, palette(ui).text)),
-	)
-	.right_text(egui::containers::menu::SubMenuButton::arrow_atom(None));
-	NamedSubMenuButton {
-		inner: egui::containers::menu::SubMenuButton::from_button(button)
-			.config(menu_config_filled(palette(ui).chat)),
-		name: menu_name(label, subtext),
-	}
-}
-
-/// A radio menu row for notification-level submenus: regular text with a
-/// trailing radio indicator when `selected`, exposed as a selected button.
-pub fn radio_menu_row(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
-	let colors = palette(ui);
-	let ring = colors.muted;
-	let accent = colors.accent;
-	let button = menu_finish(
-		ui,
-		egui::Button::new(()).left_text(menu_two_line(ui, label, None, colors.text)),
-	)
-	.right_text(egui::Atom::paint(
-		egui::vec2(20.0, 20.0),
-		move |ui, args| {
-			let c = args.rect.center();
-			if selected {
-				// Discord: accent disc with a white center dot.
-				ui.painter().circle_filled(c, 10.0, accent);
-				ui.painter().circle_filled(c, 4.5, egui::Color32::WHITE);
-			} else {
-				ui.painter()
-					.circle_stroke(c, 9.0, egui::Stroke::new(1.5, ring));
-			}
-		},
-	));
-	let response = ui.add(button.selected(selected));
-	let name = label.to_owned();
-	response.widget_info(move || {
-		egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, name.clone())
-	});
-	response
-}
-
-/// The `MenuConfig` matching [`menu_frame`] so submenus size and paint
-/// like their parent (#1565): egui's menu style plus the shared 6px menu
-/// margin and the chat-surface fill (egui's default popup fill is the
-/// raised grey, which reads mismatched next to the white parent menu).
-pub fn menu_config() -> egui::containers::menu::MenuConfig {
-	let mut config = egui::containers::menu::MenuConfig::default();
-	config.style = egui::style::StyleModifier::from(move |style: &mut egui::Style| {
-		egui::containers::menu::menu_style(style);
-		style.spacing.menu_margin = egui::Margin::same(MENU_INNER_MARGIN);
-	});
-	config
-}
-
-/// Like [`menu_config`] but also paints the submenu with `fill` (the parent
-/// menu's chat surface), so nested menus match their parent's background.
-pub fn menu_config_filled(fill: Color32) -> egui::containers::menu::MenuConfig {
-	let mut config = menu_config();
-	config.style = egui::style::StyleModifier::from(move |style: &mut egui::Style| {
-		egui::containers::menu::menu_style(style);
-		style.spacing.menu_margin = egui::Margin::same(MENU_INNER_MARGIN);
-		style.visuals.window_fill = fill;
-	});
-	config
-}
-
-/// Finish a menu button with the shared chrome: frameless, full width,
-/// shared row height and corner radius.
-pub fn menu_finish<'a>(ui: &egui::Ui, button: egui::Button<'a>) -> egui::Button<'a> {
-	button
-		.min_size(egui::vec2(ui.available_width(), MENU_ROW_HEIGHT))
-		.frame_when_inactive(false)
-		.corner_radius(4)
-}
 /// Stroke weight of interface text. egui has no synthetic bold, so each is its own face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weight {
@@ -1643,6 +1462,11 @@ impl egui::Plugin for ClickableCursor {
 	}
 }
 
+/// Turns interface motion off or back on; cheap enough to call every frame.
+pub fn set_reduced_motion(ctx: &egui::Context, reduced: bool) {
+	crate::motion::set_reduced(ctx, reduced);
+}
+
 pub fn apply(ctx: &egui::Context) {
 	ctx.options_mut(|options| {
 		let settle = std::num::NonZeroUsize::new(3).unwrap();
@@ -1651,6 +1475,9 @@ pub fn apply(ctx: &egui::Context) {
 		}
 	});
 	ctx.add_plugin(ClickableCursor);
+	// Tests read what a pass painted; a closing menu's fading copy is not part of the page.
+	#[cfg(not(test))]
+	crate::motion::install(ctx);
 	crate::select::install(ctx);
 	let variant = variant();
 	let metrics = EXTENSION_STYLE.get();
@@ -1708,13 +1535,7 @@ pub fn apply(ctx: &egui::Context) {
 			offset: [0, 8],
 			blur: 24,
 			spread: 0,
-			color: Color32::from_black_alpha(
-				if p.backdrop.is_some() || theme == egui::Theme::Dark {
-					120
-				} else {
-					40
-				},
-			),
+			color: Color32::from_black_alpha(if theme == egui::Theme::Dark { 120 } else { 40 }),
 		};
 		style.visuals.popup_shadow = style.visuals.window_shadow;
 		style.visuals.override_text_color = Some(p.text);
@@ -2660,6 +2481,35 @@ pub(crate) fn contrast(a: Color32, b: Color32) -> f32 {
 mod tests {
 	use super::*;
 
+	/// Regression: egui pins text to the top of a field taller than its row, so every search
+	/// box drew its text too high until the vendored default changed (patch 0035).
+	#[test]
+	fn tall_single_line_fields_center_their_text() {
+		let ctx = egui::Context::default();
+		let mut field = egui::Rect::NOTHING;
+		let output = ctx.run_ui(Default::default(), |ui| {
+			field = ui
+				.add_sized(
+					[200.0, 60.0],
+					egui::TextEdit::singleline(&mut String::new()).hint_text("Search"),
+				)
+				.rect;
+		});
+		fn text(shape: &egui::Shape) -> Option<egui::Rect> {
+			match shape {
+				egui::Shape::Text(text) => Some(text.galley.rect.translate(text.pos.to_vec2())),
+				egui::Shape::Vec(shapes) => shapes.iter().find_map(text),
+				_ => None,
+			}
+		}
+		let hint = output.shapes.iter().find_map(|s| text(&s.shape)).unwrap();
+		output.drop_without_applying_deltas();
+		assert!(
+			(hint.center().y - field.center().y).abs() <= 1.0,
+			"{hint:?} in {field:?}"
+		);
+	}
+
 	/// Regression: the rounded corners once stacked two translucent coats (a dark spike on the
 	/// rail) or left pixels uncovered (a light seam along the curve). Sampled at pixel centres
 	/// like the GPU, every pixel of the rect must get exactly one coat and nothing outside it.
@@ -2833,6 +2683,27 @@ mod tests {
 	}
 
 	#[test]
+	fn see_through_windows_have_no_solid_lines_or_controls() {
+		let ctx = egui::Context::default();
+		for transparency in [0, 60] {
+			set_window_effects(true, transparency, 0);
+			let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+				frost_controls(ui);
+				let see_through = transparency > 0;
+				let visuals = ui.visuals();
+				assert_eq!(palette(ui).border.a() < 255, see_through);
+				assert_eq!(visuals.widgets.inactive.weak_bg_fill.a() < 255, see_through);
+				egui::Area::new(egui::Id::unique("popup")).show(ui.ctx(), |ui| {
+					assert_eq!(palette(ui).border.a(), 255);
+					assert_eq!(ui.visuals().widgets.inactive.weak_bg_fill.a(), 255);
+				});
+			});
+			output.textures_delta.clear();
+		}
+		set_window_effects(false, 15, 50);
+	}
+
+	#[test]
 	fn compositing_surfaces_preserves_custom_border_alpha() {
 		let authored = extensions::ThemePalette {
 			colors: [
@@ -2852,14 +2723,35 @@ mod tests {
 	}
 
 	#[test]
-	fn opaque_presets_keep_readable_text_and_keys_round_trip() {
+	fn presets_follow_light_and_dark_with_readable_text_and_keys_round_trip() {
 		for variant in Variant::ALL {
 			assert_eq!(Variant::from_key(variant.key()), Some(variant));
 			for dark in [true, false] {
 				let p = colors(dark, variant);
 				assert_eq!(p.canvas, p.chat);
 				assert_eq!(p.surface, p.sidebar);
-				if p.backdrop.is_none() {
+				// Following the preference is the point: no preset may stay dark in light mode.
+				let on_chat = control_colors(dark, variant);
+				assert_eq!(
+					luminance(on_chat.text) > luminance(on_chat.chat),
+					dark,
+					"{variant:?} dark={dark}"
+				);
+				if let Some(stops) = p.backdrop {
+					for stop in stops {
+						for surface in [p.base, p.sidebar, p.chat] {
+							let surface = stop.blend(surface);
+							assert!(
+								contrast(p.text, surface) >= 4.5,
+								"{variant:?} dark={dark} body text on {surface:?}"
+							);
+							assert!(
+								contrast(p.muted, surface) >= if dark { 3.0 } else { 4.5 },
+								"{variant:?} dark={dark} muted text on {surface:?}"
+							);
+						}
+					}
+				} else {
 					assert!(contrast(p.text, p.chat) >= 7.0, "{variant:?} body text");
 					assert!(
 						contrast(p.muted, p.sidebar) >= 4.5,
@@ -2869,8 +2761,6 @@ mod tests {
 						contrast(p.accent_text, p.accent) >= 4.5,
 						"{variant:?} accent text"
 					);
-				} else {
-					assert!(variant.is_gradient());
 				}
 			}
 		}
@@ -3054,7 +2944,7 @@ pub fn switch(
 	let text_width = (width - 64.0).max(80.0);
 	let title = ui.painter().layout(
 		label.to_owned(),
-		FontId::new(16.0, medium_family(ui.ctx())),
+		FontId::new(15.0, medium_family(ui.ctx())),
 		p.text_strong,
 		text_width,
 	);
@@ -3448,7 +3338,11 @@ pub fn list_height(ui: &egui::Ui, reserved: f32) -> f32 {
 }
 
 /// Rounded settings card that groups related rows on the raised surface.
+/// A settings page already separates its sections, so there the rows stand without a box.
 pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+	if crate::settings_page::active() {
+		return ui.scope(add).inner;
+	}
 	let p = palette(ui);
 	egui::Frame::new()
 		.fill(p.raised)
@@ -3985,6 +3879,88 @@ pub fn text_action(ui: &mut egui::Ui, label: &str) -> egui::Response {
 	response
 }
 
+/// A checkbox's box and tick, painted in `rect`; `partly` marks a mixed selection.
+pub fn checkbox_mark(ui: &egui::Ui, rect: egui::Rect, on: bool, partly: bool, hot: bool) {
+	let colors = palette(ui);
+	if on || partly {
+		ui.painter().rect_filled(rect, 5, colors.accent);
+	} else {
+		ui.painter().rect_stroke(
+			rect,
+			5,
+			Stroke::new(1.0, if hot { colors.text } else { colors.muted }),
+			egui::StrokeKind::Inside,
+		);
+	}
+	if on {
+		crate::icons::paint(
+			ui.painter(),
+			crate::icons::Icon::Check,
+			rect.shrink(3.0),
+			colors.accent_text,
+		);
+	} else if partly {
+		ui.painter().hline(
+			rect.x_range().shrink(5.0),
+			rect.center().y,
+			Stroke::new(2.0, colors.accent_text),
+		);
+	}
+}
+
+/// A checkbox with its label; the whole row toggles it.
+pub fn check_label(ui: &mut egui::Ui, on: &mut bool, label: &str) -> egui::Response {
+	const BOX: f32 = 20.0;
+	let color = palette(ui).text;
+	let galley = ui.painter().layout(
+		label.to_owned(),
+		egui::FontId::proportional(14.0),
+		color,
+		(ui.available_width() - BOX - 10.0).max(24.0),
+	);
+	let (rect, mut response) = ui.allocate_exact_size(
+		egui::vec2(BOX + 10.0 + galley.size().x, galley.size().y.max(BOX)),
+		egui::Sense::click(),
+	);
+	if response.clicked() {
+		*on = !*on;
+		response.mark_changed();
+	}
+	let mark = egui::Rect::from_center_size(
+		egui::pos2(rect.left() + BOX * 0.5, rect.center().y),
+		egui::Vec2::splat(BOX),
+	);
+	let hot = response.hovered() || response.has_focus();
+	checkbox_mark(ui, mark, *on, false, hot);
+	ui.painter().galley(
+		egui::pos2(mark.right() + 10.0, rect.center().y - galley.size().y * 0.5),
+		galley,
+		color,
+	);
+	response.widget_info(|| {
+		egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, label)
+	});
+	response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A radio button's mark, painted in `rect`.
+pub fn radio_mark(ui: &egui::Ui, rect: egui::Rect, on: bool, hot: bool) {
+	let colors = palette(ui);
+	let radius = rect.width() / 2.0;
+	if on {
+		ui.painter()
+			.circle_filled(rect.center(), radius, colors.accent);
+		ui.painter()
+			.circle_filled(rect.center(), radius * 0.42, colors.accent_text);
+	} else {
+		ui.painter().circle_stroke(
+			rect.center(),
+			radius - 0.5,
+			Stroke::new(1.0, if hot { colors.text } else { colors.muted }),
+		);
+	}
+}
+
 /// One choice in an exclusive group: the whole row toggles, with a radio marker at the left
 /// and an optional explanation under the label.
 pub fn radio_row(
@@ -4129,12 +4105,10 @@ pub fn slider<T: egui::emath::Numeric>(
 	let hot = enabled && (response.hovered() || response.dragged() || response.has_focus());
 	let alpha = if enabled { 1.0 } else { 0.4 };
 	let painter = ui.painter();
-	painter.rect_filled(track, 3, p.border.gamma_multiply(alpha));
-	painter.rect_filled(
-		track.with_max_x(knob.x.max(track.left())),
-		3,
-		p.accent.gamma_multiply(alpha),
-	);
+	// The bar lines up with the text above it; the knob stops where it would stick out.
+	let bar = track.expand2(egui::vec2(9.0, 0.0));
+	painter.rect_filled(bar, 3, p.border.gamma_multiply(alpha));
+	painter.rect_filled(bar.with_max_x(knob.x), 3, p.accent.gamma_multiply(alpha));
 	if hot {
 		painter.circle_filled(knob, 13.0, p.accent.gamma_multiply(0.18));
 	}
@@ -4286,16 +4260,23 @@ pub fn slider_row<T: egui::emath::Numeric>(
 	let title = crate::i18n::translate_if_key(title);
 	let detail = detail.map(crate::i18n::translate_if_key);
 	let p = palette(ui);
-	ui.spacing_mut().item_spacing.y = 4.0;
-	ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
-	if let Some(detail) = detail {
-		ui.add(egui::Label::new(RichText::new(detail).size(13.0).color(p.muted)).wrap());
-	}
-	slider(ui, value, range, suffix)
+	ui.vertical(|ui| {
+		ui.spacing_mut().item_spacing.y = 4.0;
+		ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
+		if let Some(detail) = detail {
+			ui.add(egui::Label::new(RichText::new(detail).size(13.0).color(p.muted)).wrap());
+		}
+		slider(ui, value, range, suffix)
+	})
+	.inner
 }
 
 /// Hairline between rows inside a [`card`], with the card's vertical rhythm.
 pub fn card_divider(ui: &mut egui::Ui) {
+	if crate::settings_page::active() {
+		ui.add_space(4.0);
+		return;
+	}
 	let p = palette(ui);
 	ui.add_space(6.0);
 	let (rect, _) =
@@ -4308,10 +4289,39 @@ pub fn card_divider(ui: &mut egui::Ui) {
 /// Card body with a group title above it, the way every settings page introduces a group.
 pub fn group<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 	let title = crate::i18n::translate_if_key(title);
-	let p = palette(ui);
-	ui.add_space(4.0);
-	ui.label(eyebrow(ui, title, p.muted));
+	if crate::settings_page::active() {
+		crate::settings_page::heading(ui, &title, |_| {});
+	} else {
+		let p = palette(ui);
+		ui.add_space(4.0);
+		ui.label(eyebrow(ui, title, p.muted));
+	}
 	card(ui, add)
+}
+/// [`group`] with a quiet reset beside its title. Returns whether the reset was clicked.
+pub fn group_with_reset(
+	ui: &mut egui::Ui,
+	title: &str,
+	reset: &str,
+	add: impl FnOnce(&mut egui::Ui),
+) -> bool {
+	let title = crate::i18n::translate_if_key(title);
+	let clicked = if crate::settings_page::active() {
+		crate::settings_page::heading(ui, &title, |ui| text_action(ui, reset).clicked())
+	} else {
+		let p = palette(ui);
+		ui.add_space(4.0);
+		ui.horizontal(|ui| {
+			ui.label(eyebrow(ui, title, p.muted));
+			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+				text_action(ui, reset).clicked()
+			})
+			.inner
+		})
+		.inner
+	};
+	card(ui, add);
+	clicked
 }
 
 /// Syntax colours for fenced code blocks: one dark and one light set, tuned to stay legible

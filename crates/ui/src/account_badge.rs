@@ -101,7 +101,6 @@ pub(super) fn name_with_owner(
 	let verified = user.kind == model::AccountKind::VerifiedBot;
 	let badge = account_label.map(|text| {
 		let key = match text {
-			"BOT" => "account-badge-bot",
 			"APP" => "account-badge-app",
 			_ => "account-badge-webhook",
 		};
@@ -177,9 +176,9 @@ pub(super) fn name_with_owner(
 			text,
 			colors.accent_text,
 		);
-		let description_key = match (account_label, verified) {
-			(_, true) => "account-badge-verified-bot-description",
-			(Some("BOT"), _) => "account-badge-bot-description",
+		let description_key = match (account_label, user.kind) {
+			(_, model::AccountKind::VerifiedBot) => "account-badge-verified-bot-description",
+			(Some("APP"), model::AccountKind::Bot) => "account-badge-bot-description",
 			(Some("APP"), _) => "account-badge-app-description",
 			_ => "account-badge-webhook-description",
 		};

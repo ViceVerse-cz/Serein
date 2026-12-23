@@ -4,7 +4,6 @@ language-system = Hệ thống
 language-group = Ngôn ngữ
 language-label = Ngôn ngữ hiển thị
 language-description = Chọn ngôn ngữ của Serein. Nội dung Discord không được dịch.
-section-user = Cài đặt người dùng
 section-app = Cài đặt ứng dụng
 section-customization = Tùy chỉnh
 page-account = Tài khoản của tôi
@@ -38,7 +37,6 @@ description-updates = Luôn cập nhật Serein trên thiết bị này.
 description-extensions = Quản lý plugin cộng đồng.
 description-themes = Chọn một chủ đề cộng đồng.
 theme-maker = Tạo chủ đề giao diện
-theme-maker-description = Hãy biến nó thành của bạn. Xem trước những thay đổi trong cuộc trò chuyện của bạn.
 search = Tìm kiếm
 no-settings-found = Không tìm thấy cài đặt nào
 search-suggestion = Hãy thử chủ đề, thông báo, giọng nói hoặc bộ nhớ đệm.
@@ -88,9 +86,10 @@ gpu-automatic-description = Hãy để Serein chọn GPU có thể vẽ được
 gpu-high-performance-description = Sử dụng card đồ họa rời khi có sẵn.
 gpu-power-saving-description = Sử dụng đồ họa tích hợp để tiết kiệm pin.
 direct-messages = Tin nhắn trực tiếp
-find-conversation = Tìm cuộc trò chuyện
+find-conversation = Tìm hoặc bắt đầu cuộc trò chuyện
 boost-goal = Mục tiêu boost
 boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } boost
 boost-goal-complete = Mục tiêu boost 🎉
 find-conversation-tooltip = Tìm kiếm các cuộc hội thoại đã tải (Ctrl/Cmd+K)
 friends = Bạn bè
@@ -104,7 +103,6 @@ hide-chat = Ẩn trò chuyện
 show-chat = Hiển thị cuộc trò chuyện
 guild-folders-mentions-above = Chuyển đến lượt nhắc chưa đọc ở phía trên
 guild-folders-mentions-below = Chuyển đến lượt nhắc chưa đọc ở phía dưới
-settings-text-sizes = Cỡ chữ
 settings-text-size-chat = Tin nhắn trò chuyện
 settings-text-size-channels = Danh sách kênh
 settings-text-size-members = Danh sách thành viên
@@ -194,8 +192,6 @@ friends-more = Thêm
 account-badge-app = ứng dụng
 # Context: name
 account-badge-app-description = Tin nhắn do ứng dụng tạo
-# Context: name
-account-badge-bot = BOT
 # Context: name
 account-badge-bot-description = Tài khoản bot
 # Context: name
@@ -453,10 +449,8 @@ channel-list-heading-direct-messages = Tin nhắn trực tiếp
 channel-list-heading-favorites = Yêu thích
 # Context: key
 channel-list-heading-pinned = Đã ghim
-# Context: key
-channel-list-heading-message-requests = Yêu cầu tin nhắn
 # Context: label
-message-request-ignore-tooltip = Bỏ qua yêu cầu
+message-requests-title = Yêu cầu tin nhắn
 # Context: label
 message-request-accept = Chấp nhận
 # Context: label
@@ -465,6 +459,32 @@ message-request-ignore = Bỏ qua
 message-request-banner = Người này chưa phải là bạn của bạn. Chấp nhận chuyển cuộc trò chuyện vào tin nhắn trực tiếp của bạn.
 # Context: label
 message-request-title = Yêu cầu tin nhắn
+# Context: label
+message-requests-tab-requests = Yêu cầu
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Yêu cầu đang chờ
+# Context: label
+message-requests-accept = Chấp nhận tin nhắn
+# Context: label
+message-requests-none = Không có yêu cầu nào đang chờ
+# Context: label
+message-requests-none-help = Tin nhắn trực tiếp từ những người bạn có thể không quen sẽ hiện ở đây.
+# Context: label
+message-requests-no-spam = Không có spam
+# Context: label
+message-requests-no-spam-help = Các yêu cầu bị Discord đánh dấu là spam sẽ hiện ở đây.
+# Context: label
+message-requests-age-minutes = {$count} phút trước
+# Context: label
+message-requests-age-hours = {$count} giờ trước
+# Context: label
+message-requests-age-days = {$count} ngày trước
+# Context: label
+message-requests-age-month = hơn 30 ngày trước
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } máy chủ chung
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -490,7 +510,6 @@ channel-menu-context-edit-category = Chỉnh sửa danh mục
 # Context: context
 channel-menu-context-edit-channel = Chỉnh sửa kênh
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Mục yêu thích được lưu trên thiết bị này.
 # Context: context
 channel-menu-context-invite-to-channel = Mời vào kênh
 # Context: context
@@ -606,7 +625,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Cho phép biểu tư�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Cho phép thành viên thêm các phản ứng biểu tượng cảm xúc mới.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Cho phép thành viên thay đổi quyền của kênh.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Cho phép thành viên tạo, chỉnh sửa và xóa webhook.
 # Context: add
@@ -614,7 +632,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Cho 
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Cho phép thành viên xóa tin nhắn của người khác.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Cho phép thành viên chỉnh sửa cài đặt kênh và xóa kênh.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Cho phép thành viên mời mọi người vào máy chủ này.
 # Context: add
@@ -644,7 +661,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Cho phép các 
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Cho phép thành viên tải lên các tập tin và phương tiện truyền thông.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Cho phép thành viên xem các kênh này.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Cho phép đề cập thông báo cho mọi người hoặc toàn bộ vai trò.
 # Context: add
@@ -736,17 +752,14 @@ channel-permissions-show-private-channel = Kênh riêng
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Bạn cần Quản lý kênh và Quản lý quyền để thay đổi các cài đặt này.
 # Context: targets
-channel-permissions-targets-add-member = Thêm thành viên
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Thêm vai trò hoặc thành viên
+channel-permissions-targets-add-role-or-member = Thêm vai trò hoặc thành viên
 # Context: targets
 channel-permissions-targets-member = Thành viên
 # Context: targets
-channel-permissions-targets-member-id = ID thành viên
 # Context: targets
-channel-permissions-targets-role = Vai trò
 # Context: targets
-channel-permissions-targets-roles-members = VAI TRÒ/THÀNH VIÊN
+channel-permissions-targets-roles-members = Vai trò/Thành viên
 # Context: targets
 channel-access-title = Ai có thể truy cập kênh này?
 channel-access-category = Ai có thể truy cập danh mục này?
@@ -1203,8 +1216,6 @@ fonts-show-loading = Đang tải phông chữ đã cài đặt…
 fonts-show-no-match = Không có phông chữ được cài đặt nào phù hợp với tìm kiếm của bạn.
 fonts-show-none-installed = Không tìm thấy phông chữ nào được cài đặt trên hệ thống này.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Con cáo nâu nhanh nhẹn nhảy qua con chó lười. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Phông chữ được cài đặt trên thiết bị này, tối đa 32 MiB. Một bản sao được lưu cho Serein. Mã giữ phông chữ đơn cách của nó.
 # Context: show
 fonts-show-typography = kiểu chữ
@@ -1531,11 +1542,9 @@ group-menu-menu-leave-group = Rời khỏi nhóm
 # Context: menu
 group-menu-menu-mute-conversation = Tắt tiếng cuộc trò chuyện
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Tắt tiếng thông báo cho đến khi bạn bật tiếng cuộc trò chuyện này.
 # Context: menu
 group-menu-menu-pin-dm = Ghim DM
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Tin nhắn trực tiếp đã ghim sẽ được lưu trên thiết bị này.
 # Context: menu
 group-menu-menu-unmute-conversation = Bật tiếng cuộc trò chuyện
 # Context: menu
@@ -1727,8 +1736,6 @@ keybinds-row-reset = Đặt lại
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Kích hoạt tổ hợp phím chung
 # Context: show_voice
-keybinds-show-voice-global-availability = Tính khả dụng toàn cầu
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Sử dụng phím tắt bằng giọng nói trong khi ứng dụng khác đang được tập trung. Khi tắt, các phím tắt chỉ hoạt động khi Serein đang tập trung.
 
 ## crates/ui/src/lib.rs
@@ -1892,6 +1899,7 @@ date-full-year-first = { $weekday }, { $day } { $month }, { $year } lúc { $time
 markdown-confirm-external-link-cancel = Hủy bỏ
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Mở liên kết bên ngoài?
+markdown-confirm-external-link-never-ask = Không hỏi lại
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Mở trong trình duyệt
 # Context: confirm_external_link
@@ -1920,7 +1928,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ chọn · Tab/Nhập chèn ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Sao chép tin nhắn
+message-menu-copy = Sao chép văn bản
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1967,14 +1975,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Thử lại
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Tài khoản của bạn sử dụng cài đặt DM tùy chỉnh trong trò chơi. Chọn một tùy chọn để thay thế nó.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Tài khoản của bạn sử dụng cài đặt bộ lọc thư rác tùy chỉnh. Chọn một tùy chọn để thay thế nó.
-# Context: label
-messaging-permissions-tab-connected-games = Trò chơi được kết nối
-# Context: label
-messaging-permissions-tab-direct-messages = Tin nhắn trực tiếp
-# Context: label
-messaging-permissions-tab-friend-requests = Lời mời kết bạn
-# Context: label
-messaging-permissions-tab-spam = Bộ lọc thư rác
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1992,21 +1992,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Bật 
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Đối với thông báo theo kênh hoặc từng máy chủ, hãy nhấp chuột phải vào kênh hoặc máy chủ đó và chọn Cài đặt thông báo.
 # Context: notification_settings
-notification-settings-notification-settings-open = Mở
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Xem trước âm thanh
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Nhấn để nói Kích hoạt
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Nhấn để nói chuyện Tắt kích hoạt
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Nhạc chuông, thiết bị gọi và xử lý micrô.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Hiển thị huy hiệu màu đỏ trên biểu tượng ứng dụng khi bạn có tin nhắn chưa đọc.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Âm lượng
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Thoại & Video
 # Context: label
 notification-settings-tab-badges = Huy hiệu
 # Context: label
@@ -2079,6 +2073,12 @@ polls-card-end-confirm = Kết thúc cuộc thăm dò ý kiến này cho tất c
 polls-card-end-now = Kết thúc ngay bây giờ
 # Context: card
 polls-card-end-poll = Kết thúc cuộc thăm dò ý kiến
+# Context: voters
+polls-voters-view = Xem người bình chọn
+# Context: voters
+polls-voters-loading = Đang tải người bình chọn…
+# Context: voters
+polls-voters-none = Chưa có ai bình chọn câu trả lời này.
 # Context: creator
 polls-creator-title = Tạo một cuộc thăm dò ý kiến
 # Context: creator
@@ -2122,7 +2122,6 @@ polls-duration-hours = { $hours } giờ
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Thêm vào mục yêu thích
 # Context: context
 post-menu-context-close-post = Đóng bài
 # Context: context
@@ -2142,7 +2141,6 @@ post-menu-context-edit-tags = Chỉnh sửa thẻ
 # Context: context
 post-menu-context-edit-thread = Chỉnh sửa chủ đề
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Mục yêu thích được lưu trên thiết bị này.
 # Context: context
 post-menu-context-follow-post = Theo dõi bài viết
 # Context: context
@@ -2174,7 +2172,6 @@ post-menu-context-pin-post = Ghim bài đăng
 # Context: context
 post-menu-context-pin-thread = Ghim chủ đề
 # Context: context
-post-menu-context-remove-from-favorites = Xóa khỏi mục yêu thích
 # Context: context
 post-menu-context-retry = Thử lại
 # Context: context
@@ -2318,19 +2315,13 @@ profiles-activity-verb-streaming = Truyền phát
 # Context: activity_verb
 profiles-activity-verb-watching = Đang xem
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Thêm biệt danh bạn bè
 # Context: more_menu
-profiles-more-menu-add-note = Thêm ghi chú
 # Context: more_menu
-profiles-more-menu-block = Chặn
 profiles-view-full-profile = Xem hồ sơ đầy đủ
 profiles-copy-username = Sao chép tên người dùng
-profiles-username-unavailable = Mở hồ sơ này để tải tên người dùng
 profiles-ignore = Bỏ qua
 profiles-unignore = Ngừng bỏ qua
-profiles-ignore-hint = Sử dụng cài đặt Bỏ qua của Discord mà không chặn. Họ không được thông báo.
 profiles-report-user-profile = Báo cáo hồ sơ người dùng
-profiles-report-hint = Mở biểu mẫu hỗ trợ của Discord trong trình duyệt của bạn và sao chép ID người dùng cho biểu mẫu đó
 profiles-show-activity = HOẠT ĐỘNG
 profiles-show-connections = KẾT NỐI
 profiles-show-friends-since = BẠN BÈ KỂ TỪ
@@ -2340,21 +2331,16 @@ profiles-show-note-only-you = Chỉ hiển thị với bạn
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Sao chép ID webhook
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Chỉnh sửa biệt danh bạn bè
 # Context: more_menu
 profiles-more-menu-edit-main-profile = Chỉnh sửa hồ sơ chính
 # Context: more_menu
 profiles-more-menu-mute = Tắt thông báo
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Tắt tiếng thông báo của tin nhắn trực tiếp này cho đến khi bạn bật tiếng nó.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Không có tin nhắn trực tiếp mở với người dùng này.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Biệt hiệu riêng có sẵn cho những người bạn đã được xác nhận.
 # Context: more_menu
 profiles-more-menu-remove-friend = Xóa bạn bè
 # Context: more_menu
-profiles-more-menu-unblock = Bỏ chặn
 # Context: more_menu
 profiles-more-menu-unmute = Bật tiếng
 # Context: role_chips
@@ -2429,7 +2415,7 @@ reactions-show-users-reactions = phản ứng
 # Context: show_users
 reactions-show-users-retry = Thử lại
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Hiển thị 1.000 phản ứng đầu tiên.
+reactions-show-users-too-long = Danh sách này quá dài nên không thể hiển thị tất cả mọi người.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2489,7 +2475,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Nhấn con l�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Tin nhắn nhỏ gọn
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn không có hình đại diện, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Hiển thị ảnh đại diện ở chế độ thu gọn
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Ảnh đại diện nhỏ của tác giả bên cạnh tên người dùng khi chế độ thu gọn bật.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF trò chuyện hiển thị tự động phát. Khi tắt, GIF sẽ phát khi bạn di chuột lên hoặc mở nó.
 # Context: layout_settings
@@ -3780,8 +3770,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Hiển thị 
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Hiển thị các kênh ẩn
 # Context: chat_settings
-settings-chat-settings-emoji = Biểu tượng cảm xúc
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Gợi ý các biểu tượng cảm xúc cần Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Cung cấp biểu tượng cảm xúc hoạt hình và biểu tượng cảm xúc của các máy chủ khác trong: đề xuất và bộ chọn không có Nitro. Khi tắt, chúng sẽ bị ẩn khỏi các đề xuất và bị khóa trong bộ chọn.
@@ -4145,9 +4133,9 @@ timeline-message-actions-copy-message-id = Sao chép ID tin nhắn
 # Context: message_actions
 timeline-message-actions-copy-message-link = Sao chép liên kết tin nhắn
 # Context: message_actions
-timeline-message-actions-create-thread = Tạo chủ đề…
+timeline-message-actions-create-thread = Tạo chủ đề
 # Context: message_actions
-timeline-message-actions-delete-message = Xóa tin nhắn…
+timeline-message-actions-delete-message = Xóa tin nhắn
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Xóa tất cả nội dung nhúng
 # Context: message_actions
@@ -4349,19 +4337,14 @@ user-menu-contents-mention = đề cập
 # Context: contents
 user-menu-contents-mute-conversation = Tắt tiếng cuộc trò chuyện
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Tắt tiếng thông báo của tin nhắn trực tiếp này cho đến khi bạn bật tiếng nó.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Không có tin nhắn trực tiếp mở với người dùng này.
 # Context: contents
 user-menu-contents-pin-dm = Ghim DM
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Tin nhắn trực tiếp đã ghim sẽ được lưu trên thiết bị này.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Biệt hiệu riêng có sẵn cho những người bạn đã được xác nhận.
 # Context: contents
 user-menu-contents-profile = Hồ sơ
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Xóa cuộc trò chuyện này khỏi danh sách DM của bạn. Tin nhắn được lưu giữ.
 # Context: contents
 user-menu-contents-roles = Vai trò
 # Context: contents
@@ -4485,7 +4468,7 @@ voice-mute-toggle-mute = Tắt mic
 # Context: mute_toggle
 voice-mute-toggle-speaking-is-unavailable-in-this-channel = Nói chuyện không có sẵn trong kênh này.
 # Context: mute_toggle
-voice-mute-toggle-undeafen = Undeafen
+voice-mute-toggle-undeafen = Bật âm thanh
 # Context: mute_toggle
 voice-mute-toggle-unmute = Bật tiếng
 # Context: mute_toggle_with_settings
@@ -4550,13 +4533,11 @@ voice-voice-participant-menu-mute = Tắt mic
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Đặt lại âm lượng
 voice-server-mute = Tắt tiếng máy chủ
-voice-server-unmute = Máy chủ bật tiếng
 voice-move-to = Di chuyển đến
 voice-disconnect-member = Ngắt kết nối
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Chỉ im lặng người này trên thiết bị này. Không ai khác bị ảnh hưởng.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Bật tiếng
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Khối lượng người dùng
 # Context: voice_participant
@@ -4857,6 +4838,7 @@ public-upload-host-x0at = Lên tới 1 GB · lưu giữ từ 3 đến 100 ngày,
 public-upload-host-catbox = Lên tới 200 MB (GIF 20 MB) · có thể bị xóa sau hai năm không có quyền truy cập
 public-upload-host-litterbox = Lên tới 1 GB · tạm thời, xóa sau 72 giờ
 public-upload-over-limit = { $size } · vượt quá giới hạn tải lên Discord { $limit } của bạn
+public-upload-over-limit-server = { $size } · vượt quá giới hạn tải lên { $limit } của máy chủ này
 public-upload-uploading = Đang tải lên { $host } · { $sent } của { $total }
 public-upload-privacy = Bất kỳ ai có liên kết đều có thể mở tệp này. Nó được tải lên không thay đổi, bao gồm siêu dữ liệu, bên ngoài Discord và Serein không thể xóa nó sau này.
 public-upload-review = Chưa có gì được gửi. Thêm liên kết vào bản nháp của bạn hoặc sao chép nó, sau đó tự gửi.
@@ -4884,6 +4866,7 @@ public-upload-error-busy = Đợi thao tác đính kèm hiện tại kết thúc
 public-upload-retry = Thử lại
 public-upload-error-unavailable = Máy chủ này hiện không hoạt động hoặc không chấp nhận tải lên. Hãy thử lại với một máy chủ khác.
 public-upload-oversized = Không thể gửi các tệp qua { $limit } trên gói của bạn. Thay vào đó, hãy xóa chúng hoặc chia sẻ một liên kết.
+public-upload-oversized-server = Cấp boost của máy chủ này cho phép tệp tối đa { $limit }. Hãy xóa các tệp lớn hơn hoặc chia sẻ liên kết thay thế.
 public-upload-error-conversation = Quay lại cuộc trò chuyện ban đầu và xem lại tệp trước khi tải lên công khai
 public-upload-error-selection = Lựa chọn đã thay đổi; xem lại file trước khi upload công khai
 public-upload-error-missing = Chọn lại file trước khi upload công khai
@@ -5005,7 +4988,11 @@ settings-text-replace-move-up = Chuyển quy tắc lên
 settings-text-replace-move-down = Chuyển quy tắc xuống
 settings-text-replace-delete = Xóa quy tắc
 settings-text-replace-add = Thêm thay thế
-settings-message-authors = Tác giả tin nhắn
+settings-motion = Chuyển động
+settings-reduce-motion = Giảm chuyển động
+settings-reduce-motion-description = Menu, hộp thoại và bảng hiện ra ngay, không phóng to, trượt hay mờ dần.
+settings-reduce-motion-on = Bật
+settings-reduce-motion-off = Tắt
 settings-username-display = Tên người dùng trong đầu tin nhắn
 settings-username-display-description = Hiện tên người dùng tài khoản bên cạnh tên hiển thị, hoặc thay thế tên hiển thị, trong đầu tin nhắn.
 settings-username-off = Tắt
@@ -5296,6 +5283,24 @@ badges-hide-levels = Ẩn cấp độ
 badges-manage = Quản lý huy hiệu của bạn
 page-language-time = Ngôn ngữ & Thời gian
 description-language-time = Ngôn ngữ hiển thị và cách hiển thị thời gian.
+page-quick = Cài đặt nhanh
+description-quick = Những cài đặt hay thay đổi nhất, ở cùng một chỗ.
+page-accessibility = Trợ năng
+description-accessibility = Cỡ chữ, mật độ, thu phóng và chuyển động.
+settings-search-accessibility-keywords = phông chữ kiểu chữ cuộn hiệu ứng chuyển động hoạt ảnh khoảng cách
+section-experience = Trải nghiệm
+settings-related = Cài đặt liên quan
+settings-preview-first = Tin nhắn của bạn sẽ trông như thế này.
+settings-preview-second = Dòng thứ hai cho thấy khoảng cách.
+settings-preview-third = Và đây là một liên kết:
+settings-accessibility-density = Mật độ hiển thị
+settings-accessibility-reset = Đặt lại trợ năng
+settings-more-sounds = Hiện thêm {$count} âm thanh
+settings-more-sounds-description = Tắt mic, tắt tiếng, cuộc gọi, camera và chia sẻ màn hình
+settings-cosmetics-choose = Chọn nội dung hiển thị
+settings-cosmetics-choose-description = Trang trí, bảng tên, hiệu ứng, kiểu tên và thẻ máy chủ
+settings-voice-advanced = Cài đặt giọng nói nâng cao
+settings-voice-advanced-description = Chất lượng micrô và chuyển đổi cuộc gọi
 time-format-group = Định dạng thời gian
 time-format-auto = Tự động
 time-format-12-hour = 12 giờ
@@ -5500,6 +5505,12 @@ voice-your-screen = Màn hình của bạn
 voice-participant = Người tham gia
 voice-stop-receiving-screen-share = Ngừng nhận màn hình chia sẻ này
 voice-user-screen = Màn hình của { $name }
+voice-view-channel = Xem kênh thoại
+voice-channel-occupancy = { $people } trên { $limit } người
+voice-channel-connected = Đã kết nối
+voice-screen-local-preview = Màn hình của bạn · bản xem trước cục bộ
+voice-demo-notice = Người tham gia mô phỏng · micrô và loa đang tắt.
+voice-user-speaking = { $name } · Đang nói
 voice-deafened-by-server = Bị máy chủ tắt âm thanh
 voice-muted-by-server = Bị máy chủ tắt tiếng
 voice-speaking-unavailable-can-listen = Không thể nói trong kênh này. Bạn vẫn có thể nghe.
@@ -5808,6 +5819,8 @@ screen-source-kind-system-dialog = Hộp thoại cấp quyền của hệ thốn
 search-filters-error-choose-user = Hãy chọn một người dùng trong các gợi ý.
 search-filters-error-choose-channel = Hãy chọn một kênh trong các gợi ý.
 search-filters-error-date = Nhập ngày theo định dạng YYYY-MM-DD, sau ngày 1 tháng 1 năm 2015.
+stickers-from-source = từ { $source }
+stickers-add-sticker = Thêm hình dán
 stickers-recently-used = Dùng gần đây
 switcher-friend = Bạn bè
 server-audit-log-unknown-time = Không rõ thời gian
@@ -6344,7 +6357,7 @@ guild-tag-loading = Đang tải thông tin máy chủ…
 guild-tag-open-server = Mở máy chủ
 guild-tag-retry = Thử lại
 guild-tag-online = { $count } trực tuyến
-member-total-count = { $count } thành viên
+folder-server-count = { $count } máy chủ
 guild-tag-members = Thành viên: { $count }
 guild-tag-close = Đóng thông tin máy chủ
 guild-tag-click-hint = Nhấp để xem thông tin máy chủ
@@ -6575,7 +6588,7 @@ voice-join-preview = Không thể gọi trong bản xem trước ngoại tuyến
 voice-join-session = Không thể gọi thoại trong phiên này.
 voice-join-reconnect = Hãy kết nối lại với Discord trước khi gọi.
 voice-join-wait = Đang chờ ngắt kết nối cuộc gọi trước.
-voice-join-limit = Kênh thoại vượt quá giới hạn 64 người tham gia
+voice-join-limit = Cuộc gọi này có quá nhiều người tham gia
 voice-join-full = Kênh thoại này đã đầy
 voice-join-unavailable = Không thể tham gia cuộc gọi này nữa
 voice-join-another = Bạn đang trong một cuộc gọi khác
@@ -6669,6 +6682,8 @@ server-boost-needs-two = Mở khóa ở Cấp 2
 server-boost-needs-three = Mở khóa ở Cấp 3
 server-boost-progress = Hiện thanh tiến trình boost
 server-boost-progress-detail = Thanh này nằm dưới tên máy chủ trong danh sách kênh.
+server-boost-banner-picker-title = Chọn biểu ngữ máy chủ
+server-boost-splash-picker-title = Chọn nền lời mời
 server-boost-banner = Nền biểu ngữ máy chủ
 server-boost-banner-detail = Hiển thị ở đầu danh sách kênh.
 server-boost-banner-size = Tối thiểu 960×540, tỷ lệ 16:9. PNG hoặc JPEG.
@@ -6685,6 +6700,7 @@ server-boost-vanity-save = Đặt liên kết
 server-soundboard-title = Bảng âm thanh
 server-soundboard-subtitle = Tải lên âm thanh phản ứng mà mọi người trong máy chủ này có thể phát trong kênh thoại.
 server-soundboard-upload = Tải âm thanh lên
+server-soundboard-picker-title = Chọn âm thanh
 server-soundboard-sounds = Âm thanh
 server-soundboard-slots = Còn { $free }/{ $total } ô trống
 server-soundboard-empty = Chưa có âm thanh
@@ -7017,3 +7033,64 @@ role-permissions-voice-messages = Gửi tin nhắn thoại
 role-permissions-voice-messages-detail = Cho phép thành viên gửi tin nhắn thoại.
 role-permissions-voice-status = Đặt trạng thái kênh thoại
 role-permissions-voice-status-detail = Cho phép thành viên tạo và thay đổi trạng thái của kênh thoại.
+active-threads-none = Máy chủ này không có chủ đề nào đang hoạt động.
+channel-menu-context-move-to = Chuyển đến…
+channel-menu-context-no-category = Không có danh mục
+composer-placeholder-thread = Gửi tin nhắn trong "{ $channel }"
+message-menu-add-reaction = Thêm biểu cảm
+message-menu-speak = Đọc to tin nhắn
+post-bar-follow = Theo dõi
+post-bar-following = Đang theo dõi
+post-bar-react = Bày tỏ cảm xúc với bài đăng
+role-picker-none = Không có vai trò phù hợp.
+role-picker-search = Tìm vai trò
+server-menu-active-threads = Chủ đề đang hoạt động
+server-menu-copy-info = Sao chép thông tin máy chủ
+server-menu-copy-name = Sao chép tên máy chủ
+server-menu-edit-server-profile = Sửa hồ sơ riêng cho máy chủ
+split-close-chat = Đóng
+split-more = Tùy chọn khác
+split-open-full-view = Mở ở chế độ xem đầy đủ
+timeline-voice-intro-start = Đây là khởi đầu của kênh { $channel }.
+timeline-voice-intro-title = Chào mừng đến với { $channel }!
+user-menu-contents-invite-to-server = Mời vào máy chủ
+channel-invites-subtitle = Các liên kết mời mở kênh này.
+channel-menu-overview-bitrate = Tốc độ bit
+channel-menu-overview-bitrate-detail = Vượt quá 64 kbps có thể gây khó khăn cho người có kết nối chậm.
+channel-menu-overview-hide-after-detail = Chủ đề mới sẽ không còn hiện trong danh sách kênh sau khoảng thời gian không hoạt động này.
+channel-menu-overview-user-limit = Giới hạn người dùng
+channel-menu-overview-user-limit-detail = Giới hạn số người có thể tham gia kênh thoại này. Thành viên có quyền Di chuyển thành viên bỏ qua giới hạn và có thể chuyển người khác vào.
+channel-menu-overview-user-limit-none = Không giới hạn
+channel-menu-overview-video-auto = Tự động
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Chất lượng video
+channel-permissions-help = Cần trợ giúp về quyền?
+channel-permissions-manage-channel = Quản lý kênh
+channel-permissions-manage-channel-detail = Cho phép thành viên thay đổi tên, mô tả và cài đặt văn bản của kênh này. Họ cũng có thể xóa kênh.
+channel-permissions-manage-permissions-detail = Cho phép thành viên thay đổi quyền của kênh này.
+channel-permissions-manage-webhooks-detail = Cho phép thành viên tạo, sửa hoặc xóa webhook trong kênh này, vốn có thể đăng tin nhắn từ ứng dụng hoặc trang web khác.
+channel-permissions-not-synced = Quyền chưa đồng bộ với danh mục: { $category }
+channel-permissions-subtitle = Dùng quyền để tùy chỉnh ai được làm gì trong kênh này.
+channel-permissions-subtitle-category = Dùng quyền để tùy chỉnh ai được làm gì trong danh mục này.
+channel-permissions-sync-now = Đồng bộ ngay
+channel-permissions-synced = Quyền đã đồng bộ với danh mục: { $category }
+channel-permissions-title = Quyền của kênh
+channel-permissions-title-category = Quyền của danh mục
+channel-permissions-view-channel = Xem kênh
+channel-permissions-view-channel-detail = Mặc định cho phép thành viên xem kênh này. Tắt quyền này với @everyone sẽ khiến kênh thành riêng tư.
+forum-settings-module-1-week = 1 tuần
+forum-settings-module-24-hours = 24 giờ
+forum-settings-module-3-days = 3 ngày
+composer-placeholder-voice = Nhắn tin tới { $channel }
+server-file-picker-busy = Trước tiên, hãy đóng cửa sổ chọn tệp đang mở.
+server-file-preparation-interrupted = Việc chuẩn bị tệp đã bị gián đoạn. Hãy chọn lại tệp.
+server-file-open-error = Không thể mở tệp đã chọn.
+server-file-regular-required = Hãy chọn một tệp thông thường.
+server-file-read-error = Không thể đọc tệp đã chọn.
+server-file-image-format = Hãy chọn ảnh PNG, JPEG, GIF hoặc WebP.
+server-file-image-decode-error = Định dạng ảnh không được hỗ trợ hoặc ảnh quá lớn.
+server-file-image-prepare-error = Không thể chuẩn bị ảnh.
+server-file-manage-denied = Bạn không còn quyền quản lý máy chủ này.
+server-guide-response-invalid = Phản hồi về hướng dẫn máy chủ không hợp lệ.
+server-guide-queue-error = Không thể đưa yêu cầu về hướng dẫn máy chủ vào hàng đợi. Hãy thử lại.
+server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.

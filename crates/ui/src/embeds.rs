@@ -65,7 +65,7 @@ pub(crate) fn link(
 	if let Some(target) = target {
 		response
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, ui.is_enabled(), label));
-		response.context_menu(|ui| crate::markdown::copy_link(ui, &target));
+		crate::markdown::link_menu(&response, &target);
 		if response
 			.on_hover_text(crate::i18n::translate("embeds-link-open-link"))
 			.clicked()
@@ -1650,8 +1650,7 @@ pub fn show(
 												url,
 											)
 										});
-										response
-											.context_menu(|ui| crate::markdown::copy_link(ui, url));
+										crate::markdown::link_menu(&response, url);
 										if response
 											.on_hover_text(url)
 											.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -3055,9 +3054,11 @@ pub(crate) fn favorite_star(
 	let focused = ui.memory(|memory| memory.has_focus(id));
 	let over = ui.rect_contains_pointer(response.rect.expand(2.0));
 	// Drops in from above while the GIF is hovered; it only takes clicks once mostly shown.
-	let shown = ui
-		.ctx()
-		.animate_bool_with_time(id.with("shown"), over || focused, 0.14);
+	let shown = ui.ctx().animate_bool_with_time(
+		id.with("shown"),
+		over || focused,
+		crate::motion::time(ui.ctx(), 0.14),
+	);
 	let star = ui.interact(
 		star_rect,
 		id,
@@ -3169,7 +3170,7 @@ fn author_name(
 				egui::Stroke::new(1.0, color),
 			);
 		}
-		response.context_menu(|ui| crate::markdown::copy_link(ui, &url));
+		crate::markdown::link_menu(&response, &url);
 		if response
 			.on_hover_cursor(egui::CursorIcon::PointingHand)
 			.clicked()

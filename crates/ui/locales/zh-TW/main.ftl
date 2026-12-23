@@ -4,7 +4,6 @@ language-system = 系統
 language-group = 語言
 language-label = 顯示語言
 language-description = 選擇 Serein 的語言。Discord 內容不會翻譯。
-section-user = 使用者設定
 section-app = 應用程式設定
 section-customization = 個人化
 page-account = 我的帳號
@@ -38,7 +37,6 @@ description-updates = 讓這台裝置的 Serein 保持最新。
 description-extensions = 管理社群擴充功能。
 description-themes = 選擇社群主題。
 theme-maker = 主題製作
-theme-maker-description = 做出你的風格。可在對話中預覽變更。
 search = 搜尋
 no-settings-found = 找不到設定項
 search-suggestion = 試試：主題、通知、語音、快取。
@@ -88,9 +86,10 @@ gpu-automatic-description = 讓 Serein 自行選取能繪製此視窗的 GPU。
 gpu-high-performance-description = 有獨立顯示卡時就使用它。
 gpu-power-saving-description = 使用內顯以節省電力。
 direct-messages = 私訊
-find-conversation = 尋找對話
+find-conversation = 尋找或開始對話
 boost-goal = 衝刺目標
 boost-goal-count = { $boosts }/{ $goal } 次衝刺
+boost-goal-boosts = { $boosts } 次衝刺
 boost-goal-complete = 衝刺目標 🎉
 find-conversation-tooltip = 搜尋已載入的對話（Ctrl/Cmd+K）
 friends = 朋友
@@ -104,7 +103,6 @@ hide-chat = 隱藏聊天
 show-chat = 顯示聊天
 guild-folders-mentions-above = 跳至上方的未讀提及
 guild-folders-mentions-below = 跳至下方的未讀提及
-settings-text-sizes = 文字大小
 settings-text-size-chat = 聊天訊息
 settings-text-size-channels = 頻道清單
 settings-text-size-members = 成員清單
@@ -194,8 +192,6 @@ friends-more = 更多
 account-badge-app = APP
 # Context: name
 account-badge-app-description = 應用程式產生的訊息
-# Context: name
-account-badge-bot = BOT
 # Context: name
 account-badge-bot-description = 機器人帳號
 # Context: name
@@ -447,10 +443,8 @@ channel-list-heading-direct-messages = 私訊
 channel-list-heading-favorites = 最愛
 # Context: key
 channel-list-heading-pinned = 釘選
-# Context: key
-channel-list-heading-message-requests = 訊息請求
 # Context: label
-message-request-ignore-tooltip = 忽略請求
+message-requests-title = 訊息請求
 # Context: label
 message-request-accept = 接受
 # Context: label
@@ -459,6 +453,32 @@ message-request-ignore = 忽略
 message-request-banner = 此人還不是你的好友。接受後對話將移至私人訊息。
 # Context: label
 message-request-title = 訊息請求
+# Context: label
+message-requests-tab-requests = 請求
+# Context: label
+message-requests-tab-spam = 垃圾訊息
+# Context: label
+message-requests-pending = 待處理的請求
+# Context: label
+message-requests-accept = 接受私訊
+# Context: label
+message-requests-none = 沒有待處理的請求
+# Context: label
+message-requests-none-help = 你可能不認識的人傳來的私訊會顯示在這裡。
+# Context: label
+message-requests-no-spam = 沒有垃圾訊息
+# Context: label
+message-requests-no-spam-help = 被 Discord 標記為垃圾訊息的請求會顯示在這裡。
+# Context: label
+message-requests-age-minutes = {$count} 分鐘前
+# Context: label
+message-requests-age-hours = {$count} 小時前
+# Context: label
+message-requests-age-days = {$count} 天前
+# Context: label
+message-requests-age-month = 超過 30 天前
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } 個共同伺服器
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -484,7 +504,6 @@ channel-menu-context-edit-category = 編輯分類
 # Context: context
 channel-menu-context-edit-channel = 編輯頻道
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = 最愛會儲存在這台裝置上。
 # Context: context
 channel-menu-context-invite-to-channel = 邀請進入頻道
 # Context: context
@@ -600,7 +619,6 @@ channel-permissions-add-allows-emoji-from-other-servers = 可使用其他伺服�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = 成員可以新增表情反應。
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = 成員可以變更頻道權限。
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = 成員可以建立、編輯及刪除 Webhook。
 # Context: add
@@ -608,7 +626,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = 成�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = 成員可以刪除他人的訊息。
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = 成員可以編輯頻道設定並刪除頻道。
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = 成員可以邀請他人加入此伺服器。
 # Context: add
@@ -638,7 +655,6 @@ channel-permissions-add-allows-members-to-start-public-threads = 成員可以建
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = 成員可以上傳檔案與媒體。
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = 成員可以檢視這些頻道。
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = 可以提及所有人或整個身分組。
 # Context: add
@@ -730,17 +746,14 @@ channel-permissions-show-private-channel = 私人頻道
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = 你要有「管理頻道」與「管理權限」才能變更這些設定。
 # Context: targets
-channel-permissions-targets-add-member = 新增成員
 # Context: targets
-channel-permissions-targets-add-role-or-member = + 新增身分組或成員
+channel-permissions-targets-add-role-or-member = 新增身分組或成員
 # Context: targets
 channel-permissions-targets-member = 成員
 # Context: targets
-channel-permissions-targets-member-id = 成員 ID
 # Context: targets
-channel-permissions-targets-role = 身分組
 # Context: targets
-channel-permissions-targets-roles-members = 身分組 / 成員
+channel-permissions-targets-roles-members = 身分組/成員
 # Context: targets
 channel-access-title = 誰可以存取此頻道？
 channel-access-category = 誰可以存取此類別？
@@ -1161,8 +1174,6 @@ fonts-show-loading = 正在載入已安裝的字型…
 fonts-show-no-match = 沒有符合搜尋的已安裝字型。
 fonts-show-none-installed = 這台系統上找不到已安裝的字型。
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 靈巧的棕色狐狸躍過懶惰的狗。0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = 這台裝置已安裝的字型，單一上限 32 MiB。會另存一份給 Serein 使用。程式碼仍用等寬字型。
 # Context: show
 fonts-show-typography = 文字排版
@@ -1489,11 +1500,9 @@ group-menu-menu-leave-group = 退出群組
 # Context: menu
 group-menu-menu-mute-conversation = 靜音對話
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = 靜音通知，直到你取消靜音這個對話。
 # Context: menu
 group-menu-menu-pin-dm = 釘選私訊
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = 釘選的私訊會保存在這台裝置上。
 # Context: menu
 group-menu-menu-unmute-conversation = 取消靜音對話
 # Context: menu
@@ -1685,8 +1694,6 @@ keybinds-row-reset = 重設
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = 啟用全域快捷鍵
 # Context: show_voice
-keybinds-show-voice-global-availability = 全域可用性
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 焦點在其他應用程式時也能使用語音快捷鍵。關閉時，快捷鍵僅在 Serein 有焦點時有效。
 
 ## crates/ui/src/lib.rs
@@ -1844,6 +1851,7 @@ date-full-year-first = { $year }年{ $month }{ $day }日 { $weekday } { $time }
 markdown-confirm-external-link-cancel = 取消
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = 要開啟外部連結嗎？
+markdown-confirm-external-link-never-ask = 不再詢問
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = 在瀏覽器中開啟
 # Context: confirm_external_link
@@ -1870,7 +1878,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ 選擇 · Tab/Enter 插入 ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = 複製訊息
+message-menu-copy = 複製文字
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1917,14 +1925,6 @@ messaging-permissions-messaging-permissions-settings-try-again = 重試
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = 你的帳號使用自訂的遊戲內私訊設定。選擇一個選項取代它。
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = 你的帳號使用自訂的垃圾訊息過濾設定。選擇一個選項取代它。
-# Context: label
-messaging-permissions-tab-connected-games = 已連結遊戲
-# Context: label
-messaging-permissions-tab-direct-messages = 私訊
-# Context: label
-messaging-permissions-tab-friend-requests = 朋友邀請
-# Context: label
-messaging-permissions-tab-spam = 垃圾訊息過濾
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1942,21 +1942,15 @@ notification-settings-notification-settings-enable-unread-message-badge = 開啟
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = 要設定單一頻道或伺服器的通知，請右鍵點擊它並選擇通知設定。
 # Context: notification_settings
-notification-settings-notification-settings-open = 開啟
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = 預覽音效
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = 按住說話：開始
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = 按住說話：結束
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 鈴聲、通話裝置與麥克風處理。
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = 有未讀訊息時，應用程式圖示會顯示紅點徽章。
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = 音效音量
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = 語音及視訊
 # Context: label
 notification-settings-tab-badges = 徽章
 # Context: label
@@ -2029,6 +2023,12 @@ polls-card-end-confirm = 要為所有人結束這場投票？
 polls-card-end-now = 立即結束
 # Context: card
 polls-card-end-poll = 結束投票
+# Context: voters
+polls-voters-view = 查看投票者
+# Context: voters
+polls-voters-loading = 正在載入投票者…
+# Context: voters
+polls-voters-none = 目前沒有人投給這個答案。
 # Context: creator
 polls-creator-title = 建立投票
 # Context: creator
@@ -2072,7 +2072,6 @@ polls-duration-hours = { $hours } 小時
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = 加入最愛
 # Context: context
 post-menu-context-close-post = 關閉貼文
 # Context: context
@@ -2092,7 +2091,6 @@ post-menu-context-edit-tags = 編輯標籤
 # Context: context
 post-menu-context-edit-thread = 編輯討論串
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = 最愛會儲存在這台裝置上。
 # Context: context
 post-menu-context-follow-post = 追蹤貼文
 # Context: context
@@ -2124,7 +2122,6 @@ post-menu-context-pin-post = 釘選貼文
 # Context: context
 post-menu-context-pin-thread = 釘選討論串
 # Context: context
-post-menu-context-remove-from-favorites = 移出最愛
 # Context: context
 post-menu-context-retry = 重試
 # Context: context
@@ -2267,26 +2264,17 @@ profiles-activity-verb-streaming = 正在直播
 # Context: activity_verb
 profiles-activity-verb-watching = 正在看
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = 新增朋友暱稱
 # Context: more_menu
-profiles-more-menu-add-note = 新增筆記
 # Context: more_menu
-profiles-more-menu-block = 封鎖
 profiles-view-full-profile = 檢視完整個人檔案
 
 profiles-copy-username = 複製使用者名稱
-
-profiles-username-unavailable = 開啟此個人檔案以載入使用者名稱
 
 profiles-ignore = 忽略
 
 profiles-unignore = 取消忽略
 
-profiles-ignore-hint = 使用 Discord 的「忽略」設定而非封鎖。對方不會收到通知。
-
 profiles-report-user-profile = 檢舉個人檔案
-
-profiles-report-hint = 在瀏覽器開啟 Discord 的支援表單，並複製對方的使用者 ID
 
 profiles-show-activity = 活動
 
@@ -2303,20 +2291,15 @@ profiles-show-note-only-you = 僅你自己可見
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = 複製 Webhook ID
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = 編輯朋友暱稱
 profiles-more-menu-edit-main-profile = 編輯主要個人檔案
 # Context: more_menu
 profiles-more-menu-mute = 靜音
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 靜音這個私訊的通知，直到你取消靜音。
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = 目前沒有與這個使用者的私訊。
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 朋友暱稱僅開放給已確認的朋友。
 # Context: more_menu
 profiles-more-menu-remove-friend = 移除朋友
 # Context: more_menu
-profiles-more-menu-unblock = 解除封鎖
 # Context: more_menu
 profiles-more-menu-unmute = 取消靜音
 # Context: role_chips
@@ -2391,7 +2374,7 @@ reactions-show-users-reactions = 反應
 # Context: show_users
 reactions-show-users-retry = 重試
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 僅顯示前 1,000 個反應。
+reactions-show-users-too-long = 此清單太長，無法顯示所有人。
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2444,7 +2427,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 按下滑鼠�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 緊湊訊息
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 名稱顯示在訊息旁且不用頭像，訊息與分隔線間距更緊。
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 名稱顯示在訊息旁，訊息與分隔線間距更緊。
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 在簡潔模式下顯示頭像
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 簡潔模式開啟時，在使用者名稱旁顯示小號作者頭像。
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 畫面中可見的 GIF 會自動播放。關閉後，將滑鼠停在 GIF 上或開啟它時才會播放。
 # Context: layout_settings
@@ -3742,8 +3729,6 @@ settings-chat-settings-channel-list = 頻道清單
 settings-chat-settings-show-channels-you-cannot-currently-access = 顯示你目前無法存取的頻道。
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = 顯示隱藏的頻道
-# Context: chat_settings
-settings-chat-settings-emoji = 表情符號
 
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = 建議需要 Nitro 的表情符號
@@ -4110,9 +4095,9 @@ timeline-message-actions-copy-message-id = 複製訊息 ID
 timeline-message-actions-copy-message-link = 複製訊息連結
 
 # Context: message_actions
-timeline-message-actions-create-thread = 建立討論串…
+timeline-message-actions-create-thread = 建立討論串
 # Context: message_actions
-timeline-message-actions-delete-message = 刪除訊息…
+timeline-message-actions-delete-message = 刪除訊息
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = 移除所有嵌入內容
 # Context: message_actions
@@ -4313,19 +4298,14 @@ user-menu-contents-mention = 提及
 # Context: contents
 user-menu-contents-mute-conversation = 靜音對話
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = 靜音這個私訊的通知，直到你解除靜音。
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = 你與這位使用者沒有開啟中的私訊。
 # Context: contents
 user-menu-contents-pin-dm = 釘選私訊
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = 釘選的私訊會儲存在這台裝置。
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 私人暱稱僅限已互相確認的朋友。
 # Context: contents
 user-menu-contents-profile = 個人檔案
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = 從私訊清單移除這個對話，訊息會保留。
 # Context: contents
 user-menu-contents-roles = 身分組
 # Context: contents
@@ -4421,7 +4401,7 @@ voice-frame-open-voice = 開啟語音
 # Context: labels
 voice-labels-choose-camera = 選擇攝影機
 # Context: live_badge
-voice-live-badge-live = LIVE
+voice-live-badge-live = 直播中
 # Context: live_badge
 voice-live-badge-live-2 = 直播中
 # Context: live_badge
@@ -4513,13 +4493,11 @@ voice-voice-participant-menu-mute = 靜音
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = 重設音量
 voice-server-mute = 伺服器靜音
-voice-server-unmute = 取消伺服器靜音
 voice-move-to = 移動到
 voice-disconnect-member = 中斷連線
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = 只在你這台裝置上讓這個人安靜，不影響其他人。
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = 取消靜音
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = 使用者音量
 # Context: voice_participant
@@ -4818,6 +4796,7 @@ public-upload-host-x0at = 上限 1 GB · 保留 3 到 100 天，越小保留越�
 public-upload-host-catbox = 上限 200 MB（GIF 20 MB） · 兩年未存取可能被移除
 public-upload-host-litterbox = 上限 1 GB · 暫存型，72 小時後刪除
 public-upload-over-limit = { $size } · 超過你的 Discord 上傳上限 { $limit }
+public-upload-over-limit-server = { $size } · 超過這個伺服器的上傳上限 { $limit }
 public-upload-uploading = 上傳至 { $host } · { $sent }／{ $total }
 public-upload-privacy = 拿到連結的人都能開啟這個檔案。內容原封不動（含後設資料）上傳到 Discord 之外，Serein 之後無法刪除。
 public-upload-review = 尚未送出任何東西。把連結加入草稿或複製後，自行傳送。
@@ -4845,6 +4824,7 @@ public-upload-error-busy = 請等目前的附件操作完成
 public-upload-retry = 再試一次
 public-upload-error-unavailable = 這個空間無法連線或暫時不受理上傳。請改用其他空間再試。
 public-upload-oversized = 你的方案無法傳送超過 { $limit } 的檔案。請移除，或改分享連結。
+public-upload-oversized-server = 這個伺服器的加成等級最多允許 { $limit } 的檔案。請移除較大的檔案，或改為分享連結。
 public-upload-error-conversation = 請先回到原對話，重新檢視檔案後再公開上傳
 public-upload-error-selection = 選擇已變更；請重新檢視檔案後再公開上傳
 public-upload-error-missing = 請重新選擇檔案後再公開上傳
@@ -4968,7 +4948,11 @@ settings-text-replace-move-up = 上移規則
 settings-text-replace-move-down = 下移規則
 settings-text-replace-delete = 刪除規則
 settings-text-replace-add = 新增取代
-settings-message-authors = 訊息作者
+settings-motion = 動態效果
+settings-reduce-motion = 減少動態效果
+settings-reduce-motion-description = 選單、對話框和面板會直接顯示，不再縮放、滑動或淡入淡出。
+settings-reduce-motion-on = 開
+settings-reduce-motion-off = 關
 settings-username-display = 作者列中的使用者名稱
 settings-username-display-description = 在訊息標頭中，在顯示名稱旁邊或取代顯示名稱顯示帳戶使用者名稱。
 settings-username-off = 關閉
@@ -5260,6 +5244,24 @@ badges-hide-levels = 隱藏等級
 badges-manage = 管理徽章
 page-language-time = 語言與時間
 description-language-time = 顯示語言和時間格式。
+page-quick = 快速設定
+description-quick = 最常變更的設定，集中在一處。
+page-accessibility = 無障礙
+description-accessibility = 文字大小、密度、縮放和動態效果。
+settings-search-accessibility-keywords = 字型 字體 捲動 動畫 間距 間隔
+section-experience = 體驗
+settings-related = 相關設定
+settings-preview-first = 你的訊息會以這種方式顯示。
+settings-preview-second = 第二行用來展示間距。
+settings-preview-third = 這是一個連結：
+settings-accessibility-density = 顯示密度
+settings-accessibility-reset = 重設無障礙設定
+settings-more-sounds = 再顯示 {$count} 個音效
+settings-more-sounds-description = 靜音、拒聽、通話、視訊鏡頭和螢幕分享
+settings-cosmetics-choose = 選擇要顯示的內容
+settings-cosmetics-choose-description = 裝飾、名牌、特效、名稱樣式和伺服器標籤
+settings-voice-advanced = 進階語音設定
+settings-voice-advanced-description = 麥克風品質和通話切換
 time-format-group = 時間格式
 time-format-auto = 自動
 time-format-12-hour = 12 小時制
@@ -5539,6 +5541,12 @@ voice-your-screen = 你的螢幕
 voice-participant = 參與者
 voice-stop-receiving-screen-share = 停止接收這個螢幕分享
 voice-user-screen = { $name } 的螢幕
+voice-view-channel = 查看語音頻道
+voice-channel-occupancy = { $people } / { $limit } 人
+voice-channel-connected = 已連線
+voice-screen-local-preview = 你的螢幕 · 本機預覽
+voice-demo-notice = 模擬參與者 · 麥克風和喇叭已關閉。
+voice-user-speaking = { $name } · 正在說話
 voice-deafened-by-server = 已被伺服器關掉喇叭
 voice-muted-by-server = 已被伺服器靜音
 voice-speaking-unavailable-can-listen = 這個頻道無法發言。你仍可收聽。
@@ -5764,6 +5772,8 @@ screen-source-kind-system-dialog = 系統權限對話框
 search-filters-error-choose-user = 請從建議中選擇使用者。
 search-filters-error-choose-channel = 請從建議中選擇頻道。
 search-filters-error-date = 請以 YYYY-MM-DD 格式輸入 2015 年 1 月 1 日之後的日期。
+stickers-from-source = 來自 { $source }
+stickers-add-sticker = 新增貼圖
 stickers-recently-used = 最近使用
 switcher-friend = 朋友
 server-audit-log-unknown-time = 未知時間
@@ -6299,7 +6309,7 @@ guild-tag-loading = 正在載入伺服器資訊…
 guild-tag-open-server = 開啟伺服器
 guild-tag-retry = 重試
 guild-tag-online = { $count } 人在線
-member-total-count = { $count } 名成員
+folder-server-count = { $count } 個伺服器
 guild-tag-members = 成員：{ $count }
 guild-tag-close = 關閉伺服器資訊
 guild-tag-click-hint = 點擊查看伺服器資訊
@@ -6530,7 +6540,7 @@ voice-join-preview = 離線預覽中無法通話，也不會存取麥克風。
 voice-join-session = 目前的工作階段無法使用語音通話。
 voice-join-reconnect = 請先重新連線至 Discord 再撥打電話。
 voice-join-wait = 正在等候上一通通話中斷連線。
-voice-join-limit = 語音頻道人數超過 64 人的上限
+voice-join-limit = 此通話的參與者過多
 voice-join-full = 此語音頻道已滿
 voice-join-unavailable = 已無法加入這通通話
 voice-join-another = 你正在進行另一通通話
@@ -6624,6 +6634,8 @@ server-boost-needs-two = 等級 2 解鎖
 server-boost-needs-three = 等級 3 解鎖
 server-boost-progress = 顯示加成進度條
 server-boost-progress-detail = 進度條會顯示在頻道清單中的伺服器名稱下方。
+server-boost-banner-picker-title = 選擇伺服器橫幅
+server-boost-splash-picker-title = 選擇邀請背景
 server-boost-banner = 伺服器橫幅背景
 server-boost-banner-detail = 顯示在頻道清單頂端。
 server-boost-banner-size = 至少 960×540，比例 16:9。PNG 或 JPEG。
@@ -6640,6 +6652,7 @@ server-boost-vanity-save = 設定連結
 server-soundboard-title = 音效板
 server-soundboard-subtitle = 上傳音效，讓這個伺服器中的任何人都能在語音頻道播放。
 server-soundboard-upload = 上傳音效
+server-soundboard-picker-title = 選擇音效
 server-soundboard-sounds = 音效
 server-soundboard-slots = 剩餘 { $free }/{ $total } 個空位
 server-soundboard-empty = 沒有音效
@@ -6972,3 +6985,64 @@ role-permissions-voice-messages = 傳送語音訊息
 role-permissions-voice-messages-detail = 成員可以傳送語音訊息。
 role-permissions-voice-status = 設定語音頻道狀態
 role-permissions-voice-status-detail = 成員可以建立和變更語音頻道的狀態。
+active-threads-none = 此伺服器沒有活躍的討論串。
+channel-menu-context-move-to = 移動到…
+channel-menu-context-no-category = 無分類
+composer-placeholder-thread = 在「{ $channel }」中傳送訊息
+message-menu-add-reaction = 新增反應
+message-menu-speak = 朗讀訊息
+post-bar-follow = 追蹤
+post-bar-following = 追蹤中
+post-bar-react = 對貼文做出反應
+role-picker-none = 沒有符合的身分組。
+role-picker-search = 搜尋身分組
+server-menu-active-threads = 活躍的討論串
+server-menu-copy-info = 複製伺服器資訊
+server-menu-copy-name = 複製伺服器名稱
+server-menu-edit-server-profile = 編輯伺服器個人檔案
+split-close-chat = 關閉
+split-more = 更多選項
+split-open-full-view = 以完整檢視開啟
+timeline-voice-intro-start = 這裡是 { $channel } 頻道的起點。
+timeline-voice-intro-title = 歡迎來到 { $channel }！
+user-menu-contents-invite-to-server = 邀請至伺服器
+channel-invites-subtitle = 會開啟此頻道的邀請連結。
+channel-menu-overview-bitrate = 位元率
+channel-menu-overview-bitrate-detail = 超過 64 kbps 可能會讓連線較慢的人遇到問題。
+channel-menu-overview-hide-after-detail = 新討論串在這段時間沒有活動後，將不再顯示於頻道清單。
+channel-menu-overview-user-limit = 使用者人數限制
+channel-menu-overview-user-limit-detail = 限制可以加入此語音頻道的人數。擁有「移動成員」權限的成員不受限制，也可以將其他人移入。
+channel-menu-overview-user-limit-none = 無限制
+channel-menu-overview-video-auto = 自動
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = 視訊畫質
+channel-permissions-help = 需要權限方面的協助嗎？
+channel-permissions-manage-channel = 管理頻道
+channel-permissions-manage-channel-detail = 允許成員變更此頻道的名稱、描述與文字設定，也可以刪除此頻道。
+channel-permissions-manage-permissions-detail = 允許成員變更此頻道的權限。
+channel-permissions-manage-webhooks-detail = 允許成員在此頻道中建立、編輯或刪除 Webhook，Webhook 可以發布來自其他應用程式或網站的訊息。
+channel-permissions-not-synced = 權限未與分類同步：{ $category }
+channel-permissions-subtitle = 使用權限來設定誰可以在此頻道中做什麼。
+channel-permissions-subtitle-category = 使用權限來設定誰可以在此分類中做什麼。
+channel-permissions-sync-now = 立即同步
+channel-permissions-synced = 權限已與分類同步：{ $category }
+channel-permissions-title = 頻道權限
+channel-permissions-title-category = 分類權限
+channel-permissions-view-channel = 檢視頻道
+channel-permissions-view-channel-detail = 預設允許成員檢視此頻道。對 @everyone 停用後，此頻道會變成私人頻道。
+forum-settings-module-1-week = 1 週
+forum-settings-module-24-hours = 24 小時
+forum-settings-module-3-days = 3 天
+composer-placeholder-voice = 傳訊息給 { $channel }
+server-file-picker-busy = 請先關閉上一個檔案選擇視窗。
+server-file-preparation-interrupted = 檔案準備作業已中斷。請重新選取檔案。
+server-file-open-error = 無法開啟所選的檔案。
+server-file-regular-required = 請選取一般檔案。
+server-file-read-error = 無法讀取所選的檔案。
+server-file-image-format = 請選取 PNG、JPEG、GIF 或 WebP 圖片。
+server-file-image-decode-error = 不支援此圖片格式，或圖片過大。
+server-file-image-prepare-error = 無法準備圖片。
+server-file-manage-denied = 你已無權管理此伺服器。
+server-guide-response-invalid = 伺服器指南的回應無效。
+server-guide-queue-error = 無法將伺服器指南請求加入佇列。請再試一次。
+server-members-ban-partial-error = Discord 未能封鎖部分選取的成員。

@@ -275,7 +275,7 @@ impl MessagingUi {
 			if hovered {
 				colors.accent
 			} else {
-				colors.raised
+				design::glass(ui, colors.raised).0
 			},
 		);
 		crate::icons::paint(
@@ -342,10 +342,8 @@ impl MessagingUi {
 		let label = crate::i18n::translate("direct-messages");
 		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
 		let response = response.on_hover_text(&label);
-		response.context_menu(|ui| {
-			design::menu_scroll(ui, |ui| {
-				self.server_menu.all_read_item(ui, state);
-			});
+		crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+			self.server_menu.all_read_item(ui, state);
 		});
 		if response.clicked() {
 			self.open_home(state, commands);
@@ -401,7 +399,9 @@ impl MessagingUi {
 				ui.painter().rect_filled(
 					rect,
 					radius,
-					colors.raised.lerp_to_gamma(colors.accent, lit),
+					design::glass(ui, colors.raised)
+						.0
+						.lerp_to_gamma(colors.accent, lit),
 				);
 				crate::icons::paint(
 					ui.painter(),
@@ -431,10 +431,8 @@ impl MessagingUi {
 					egui::WidgetInfo::selected(egui::Role::Button, true, home, label.clone())
 				});
 				design::rail_name(&response, &label);
-				response.context_menu(|ui| {
-					design::menu_scroll(ui, |ui| {
-						self.server_menu.all_read_item(ui, state);
-					});
+				crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+					self.server_menu.all_read_item(ui, state);
 				});
 				if response.clicked() {
 					self.open_home(state, commands);
@@ -541,7 +539,7 @@ impl MessagingUi {
 						ui.painter().rect_filled(
 							egui::Rect::from_center_size(line.center(), egui::vec2(27.0, 2.0)),
 							1,
-							colors.raised,
+							design::glass(ui, colors.raised).0,
 						);
 						self.server_folders(ui, state, commands);
 						self.add_server_tile(ui, state, RAIL_TILE);
@@ -777,7 +775,7 @@ mod tests {
 		assert!(tab(&drawn(&mut state, false)), "Pending shows its count");
 		assert!(!tab(&drawn(&mut state, true)), "Pending hides its count");
 		// The message-request group in the conversation list keeps its count off as well.
-		let heading = crate::i18n::translate("channel-list-heading-message-requests");
+		let heading = crate::i18n::translate("message-requests-title");
 		let group = |texts: &[(String, egui::Rect)]| {
 			let row = texts
 				.iter()
@@ -822,6 +820,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(44),
 				guild: None,
@@ -854,6 +853,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(45),
 				guild: None,

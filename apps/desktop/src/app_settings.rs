@@ -79,6 +79,8 @@ impl Settings {
 			text_replace_on_edits: ui.text_replace_on_edits,
 			unindent_code_blocks: ui.unindent_code_blocks,
 			username_display: ui.username_display,
+			reduce_motion: ui.reduce_motion,
+			dm_call_heights: ui.dm_call_heights,
 			show_device_indicator: ui.show_device_indicator,
 			hide_blocked_messages: ui.hide_blocked_messages,
 			hide_ignored_messages: ui.hide_ignored_messages,
@@ -88,7 +90,6 @@ impl Settings {
 			preload_on_hover: ui.preload_on_hover,
 			auto_idle: ui.auto_idle,
 			hide_title_bar: ui.hide_title_bar,
-			message_requests_collapsed: ui.message_requests_collapsed,
 			hide_window_decorations: ui.hide_window_decorations,
 			custom_title_bar: ui.custom_title_bar,
 			show_server_list: !ui.hide_server_list,
@@ -152,6 +153,8 @@ impl Settings {
 		ui.text_replace_on_edits = value.text_replace_on_edits;
 		ui.unindent_code_blocks = value.unindent_code_blocks;
 		ui.username_display = value.username_display;
+		ui.reduce_motion = value.reduce_motion;
+		ui.dm_call_heights = value.dm_call_heights;
 		ui.show_device_indicator = value.show_device_indicator;
 		ui.hide_blocked_messages = value.hide_blocked_messages;
 		ui.hide_ignored_messages = value.hide_ignored_messages;
@@ -161,7 +164,6 @@ impl Settings {
 		ui.preload_on_hover = value.preload_on_hover;
 		ui.auto_idle = value.auto_idle;
 		ui.hide_title_bar = value.hide_title_bar;
-		ui.message_requests_collapsed = value.message_requests_collapsed;
 		ui.hide_window_decorations = value.hide_window_decorations;
 		ui.custom_title_bar = value.custom_title_bar;
 		ui.hide_server_list = !value.show_server_list;
@@ -798,25 +800,6 @@ mod tests {
 		ui.graphics_api = model::GraphicsApi::Vulkan;
 		settings.observe(&ui);
 		assert_eq!(settings.current.graphics_api, model::GraphicsApi::Vulkan);
-		assert!(settings.state.dirty);
-	}
-
-	#[test]
-	fn collapsed_message_requests_restore_and_track_user_changes() {
-		let mut settings = Settings {
-			loaded: true,
-			..Default::default()
-		};
-		settings.current.message_requests_collapsed = true;
-		let mut ui = ui::MessagingUi::default();
-		settings.apply(&mut ui);
-		assert!(ui.message_requests_collapsed);
-		settings.observe(&ui);
-		assert!(!settings.state.dirty);
-
-		ui.message_requests_collapsed = false;
-		settings.observe(&ui);
-		assert!(!settings.current.message_requests_collapsed);
 		assert!(settings.state.dirty);
 	}
 

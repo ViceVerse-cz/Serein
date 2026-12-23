@@ -4,7 +4,6 @@ language-system = Sistem
 language-group = Dil
 language-label = Ekran dili
 language-description = Serein'in dilini seçin. Discord içeriği asla çevrilmez.
-section-user = Kullanıcı ayarları
 section-app = Uygulama ayarları
 section-customization = Özelleştirme
 page-account = Hesabım
@@ -38,7 +37,6 @@ description-updates = Bu cihazda Serein'i güncel tutun.
 description-extensions = Topluluk eklentilerini yönetin.
 description-themes = Bir topluluk teması seçin.
 theme-maker = Tema oluşturucu
-theme-maker-description = Senin olsun. Konuşmalarınızdaki değişiklikleri önizleyin.
 search = Aramak
 no-settings-found = Hiçbir ayar bulunamadı
 search-suggestion = Temayı, bildirimleri, sesi veya önbelleği deneyin.
@@ -88,9 +86,10 @@ gpu-automatic-description = Bu pencereyi çizebilecek GPU'yu Serein seçsin.
 gpu-high-performance-description = Mevcut olduğunda ayrı grafik kartını kullanın.
 gpu-power-saving-description = Pilden tasarruf etmek için entegre grafikleri kullanın.
 direct-messages = Doğrudan Mesajlar
-find-conversation = Görüşme bul
+find-conversation = Sohbet bul ya da başlat
 boost-goal = Boost hedefi
 boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } takviye
 boost-goal-complete = Boost hedefi 🎉
 find-conversation-tooltip = Yüklenen konuşmaları arayın (Ctrl/Cmd+K)
 friends = Arkadaşlar
@@ -104,7 +103,6 @@ hide-chat = Sohbeti gizle
 show-chat = Sohbeti göster
 guild-folders-mentions-above = Yukarıdaki okunmamış bahsetmelere git
 guild-folders-mentions-below = Aşağıdaki okunmamış bahsetmelere git
-settings-text-sizes = Metin boyutu
 settings-text-size-chat = Sohbet mesajları
 settings-text-size-channels = Kanal listesi
 settings-text-size-members = Üye listesi
@@ -194,8 +192,6 @@ friends-more = Daha
 account-badge-app = UYGULAMA
 # Context: name
 account-badge-app-description = Uygulama tarafından oluşturulan mesaj
-# Context: name
-account-badge-bot = YİD
 # Context: name
 account-badge-bot-description = Bot hesabı
 # Context: name
@@ -447,10 +443,8 @@ channel-list-heading-direct-messages = Doğrudan Mesajlar
 channel-list-heading-favorites = Favoriler
 # Context: key
 channel-list-heading-pinned = Sabitlendi
-# Context: key
-channel-list-heading-message-requests = Mesaj İstekleri
 # Context: label
-message-request-ignore-tooltip = İsteği yok say
+message-requests-title = Mesaj İstekleri
 # Context: label
 message-request-accept = Kabul et
 # Context: label
@@ -459,6 +453,32 @@ message-request-ignore = Yok say
 message-request-banner = Bu kişi henüz arkadaşın değil. Sohbeti doğrudan mesajlarına taşımak için kabul et.
 # Context: label
 message-request-title = Mesaj isteği
+# Context: label
+message-requests-tab-requests = İstekler
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Bekleyen İstekler
+# Context: label
+message-requests-accept = DM'yi kabul et
+# Context: label
+message-requests-none = Bekleyen istek yok
+# Context: label
+message-requests-none-help = Tanımıyor olabileceğin kişilerden gelen doğrudan mesajlar burada görünür.
+# Context: label
+message-requests-no-spam = Spam yok
+# Context: label
+message-requests-no-spam-help = Discord'un spam olarak işaretlediği istekler burada görünür.
+# Context: label
+message-requests-age-minutes = {$count} dk önce
+# Context: label
+message-requests-age-hours = {$count} sa önce
+# Context: label
+message-requests-age-days = {$count} g önce
+# Context: label
+message-requests-age-month = 30 günden önce
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } ortak sunucu
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -484,7 +504,6 @@ channel-menu-context-edit-category = Kategoriyi Düzenle
 # Context: context
 channel-menu-context-edit-channel = Kanalı Düzenle
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Favoriler bu cihaza kaydedilir.
 # Context: context
 channel-menu-context-invite-to-channel = Kanala Davet Et
 # Context: context
@@ -600,7 +619,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Diğer sunuculardan em
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Üyelerin yeni emoji reaksiyonları eklemesine olanak tanır.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Üyelerin kanal izinlerini değiştirmesine olanak tanır.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Üyelerin web kancaları oluşturmasına, düzenlemesine ve silmesine olanak tanır.
 # Context: add
@@ -608,7 +626,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Üye
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Üyelerin başkalarının mesajlarını silmesine izin verir.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Üyelerin kanal ayarlarını düzenlemesine ve kanalları silmesine olanak tanır.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Üyelerin kişileri bu sunucuya davet etmesine izin verir.
 # Context: add
@@ -638,7 +655,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Üyelerin herke
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Üyelerin dosya ve medya yüklemesine izin verir.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Üyelerin bu kanalları görüntülemesine izin verir.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Herkesi veya rollerin tamamını bilgilendiren bahsetmelere izin verir.
 # Context: add
@@ -730,17 +746,14 @@ channel-permissions-show-private-channel = Özel Kanal
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Bu ayarları değiştirmek için Kanalları Yönet ve İzinleri Yönet'e ihtiyacınız vardır.
 # Context: targets
-channel-permissions-targets-add-member = Üye Ekle
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Rol veya üye ekle
+channel-permissions-targets-add-role-or-member = Rol veya üye ekle
 # Context: targets
 channel-permissions-targets-member = Üye
 # Context: targets
-channel-permissions-targets-member-id = Üye kimliği
 # Context: targets
-channel-permissions-targets-role = Rol
 # Context: targets
-channel-permissions-targets-roles-members = ROLLER/ÜYELER
+channel-permissions-targets-roles-members = Roller/Üyeler
 # Context: targets
 channel-access-title = Bu kanala kimler erişebilir?
 channel-access-category = Bu kategoriye kimler erişebilir?
@@ -1155,8 +1168,6 @@ fonts-show-loading = Kurulu yazı tipleri yükleniyor…
 fonts-show-no-match = Aramanızla eşleşen kurulu yazı tipi yok.
 fonts-show-none-installed = Bu sistemde kurulu yazı tipi bulunamadı.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Hızlı kahverengi tilki tembel köpeğin üzerinden atlıyor. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = TTF veya OTF, 32 MiB'ye kadar. Bu cihaza kaydedildi. Kod tek aralıklı yazı tipini korur.
 # Context: show
 fonts-show-typography = Tipografi
@@ -1483,11 +1494,9 @@ group-menu-menu-leave-group = Gruptan Ayrıl
 # Context: menu
 group-menu-menu-mute-conversation = Konuşmayı Sessize Al
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Bu görüşmenin sesini açana kadar bildirimleri sessize alın.
 # Context: menu
 group-menu-menu-pin-dm = DM'yi sabitle
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Sabitlenen doğrudan mesajlar bu cihaza kaydedilir.
 # Context: menu
 group-menu-menu-unmute-conversation = Konuşmanın Sesini Aç
 # Context: menu
@@ -1679,8 +1688,6 @@ keybinds-row-reset = Sıfırla
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Genel tuş bağlantılarını etkinleştir
 # Context: show_voice
-keybinds-show-voice-global-availability = Küresel kullanılabilirlik
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Başka bir uygulamaya odaklanırken ses kısayollarını kullanın. Kapalıyken kısayollar yalnızca Serein odaklandığında çalışır.
 
 ## crates/ui/src/lib.rs
@@ -1838,6 +1845,7 @@ date-full-year-first = { $day } { $month } { $year } { $weekday } { $time }
 markdown-confirm-external-link-cancel = İptal etmek
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Harici bağlantı açılsın mı?
+markdown-confirm-external-link-never-ask = Bir daha sorma
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Tarayıcıda Aç
 # Context: confirm_external_link
@@ -1864,7 +1872,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ seç · Sekme/Giriş ekle · 
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Mesajı kopyala
+message-menu-copy = Metni kopyala
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1911,14 +1919,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Tekrar deneyin
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Hesabınız özel bir oyun içi DM ayarı kullanıyor. Değiştirmek için bir seçenek seçin.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Hesabınızda özel bir spam filtresi ayarı kullanılıyor. Değiştirmek için bir seçenek seçin.
-# Context: label
-messaging-permissions-tab-connected-games = Bağlantılı Oyunlar
-# Context: label
-messaging-permissions-tab-direct-messages = Doğrudan Mesajlar
-# Context: label
-messaging-permissions-tab-friend-requests = Arkadaşlık İstekleri
-# Context: label
-messaging-permissions-tab-spam = Spam Filtreleri
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1936,21 +1936,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Okunma
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Kanal başına veya sunucu başına bildirimler için kanala veya sunucuya sağ tıklayın ve Bildirim Ayarları'nı seçin.
 # Context: notification_settings
-notification-settings-notification-settings-open = Aç
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Sesi Önizle
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Konuşmak için bas: başlat
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Konuşmak için bas: bitir
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Zil sesleri, çağrı cihazları ve mikrofon işleme.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Okunmamış mesajlarınız olduğunda uygulama simgesinde kırmızı bir rozet gösterir.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Ses Seviyesi
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Ses ve Video
 # Context: label
 notification-settings-tab-badges = Rozetler
 # Context: label
@@ -2023,6 +2017,12 @@ polls-card-end-confirm = Bu anket herkes için sonlandırılsın mı?
 polls-card-end-now = Şimdi sonlandır
 # Context: card
 polls-card-end-poll = Anketi sonlandır
+# Context: voters
+polls-voters-view = Oy verenleri görüntüle
+# Context: voters
+polls-voters-loading = Oy verenler yükleniyor…
+# Context: voters
+polls-voters-none = Bu yanıta kimse oy vermedi.
 # Context: creator
 polls-creator-title = Anket oluştur
 # Context: creator
@@ -2066,7 +2066,6 @@ polls-duration-hours = { $hours } saat
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Favorilere Ekle
 # Context: context
 post-menu-context-close-post = Gönderiyi Kapat
 # Context: context
@@ -2086,7 +2085,6 @@ post-menu-context-edit-tags = Etiketleri Düzenle
 # Context: context
 post-menu-context-edit-thread = Konuyu Düzenle
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Favoriler bu cihaza kaydedilir.
 # Context: context
 post-menu-context-follow-post = Gönderiyi Takip Et
 # Context: context
@@ -2118,7 +2116,6 @@ post-menu-context-pin-post = Gönderiyi Pinle
 # Context: context
 post-menu-context-pin-thread = Konuyu Sabitle
 # Context: context
-post-menu-context-remove-from-favorites = Favorilerden Kaldır
 # Context: context
 post-menu-context-retry = Yeniden dene
 # Context: context
@@ -2261,19 +2258,13 @@ profiles-activity-verb-streaming = Akış
 # Context: activity_verb
 profiles-activity-verb-watching = izliyorum
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Arkadaş Takma Adını Ekle
 # Context: more_menu
-profiles-more-menu-add-note = Not Ekle
 # Context: more_menu
-profiles-more-menu-block = Engellemek
 profiles-view-full-profile = Tam Profili Görüntüle
 profiles-copy-username = Kullanıcı Adını Kopyala
-profiles-username-unavailable = Kullanıcı adını yüklemek için profili açın
 profiles-ignore = Yok Say
 profiles-unignore = Yok Saymayı Kaldır
-profiles-ignore-hint = Engellemeden Discord'un Yok Say ayarını kullanır. Kullanıcıya bildirilmez.
 profiles-report-user-profile = Kullanıcı Profilini Bildir
-profiles-report-hint = Discord destek formunu tarayıcıda açar ve kullanıcı kimliğini kopyalar
 profiles-show-activity = ETKİNLİK
 profiles-show-connections = BAĞLANTILAR
 profiles-show-friends-since = ŞU TARİHTEN BERİ ARKADAŞ
@@ -2283,20 +2274,15 @@ profiles-show-note-only-you = Yalnızca sana görünür
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Web kancası kimliğini kopyala
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Arkadaşın Takma Adını Düzenle
 profiles-more-menu-edit-main-profile = Ana profili düzenle
 # Context: more_menu
 profiles-more-menu-mute = Sesini kapatmak
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Sesi açana kadar bu doğrudan mesajın bildirimlerini sessize alın.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Bu kullanıcıyla açık doğrudan mesaj yok.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Onaylanmış arkadaşlar için özel takma adlar mevcuttur.
 # Context: more_menu
 profiles-more-menu-remove-friend = Arkadaşı Kaldır
 # Context: more_menu
-profiles-more-menu-unblock = Engellemeyi kaldır
 # Context: more_menu
 profiles-more-menu-unmute = Sesini açmak
 # Context: role_chips
@@ -2370,7 +2356,7 @@ reactions-show-users-reactions = Tepkiler
 # Context: show_users
 reactions-show-users-retry = Yeniden dene
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = İlk 1000 tepki gösteriliyor.
+reactions-show-users-too-long = Bu liste herkesi gösteremeyecek kadar uzun.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2424,6 +2410,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak i�
 reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Kompakt modda avatarları göster
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Kompakt mesajlar açıkken kullanıcı adlarının yanında küçük yazar avatarları.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır. Kapalıyken bir GIF, imleci üzerine getirdiğinizde veya açtığınızda oynatılır.
 # Context: layout_settings
@@ -3722,8 +3712,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Şu anda eri�
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Gizli kanalları göster
 # Context: chat_settings
-settings-chat-settings-emoji = Emoji
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Nitro gerektiren emojileri öner
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Nitro olmadan da animasyonlu ve diğer sunuculardaki emojileri : önerilerinde ve seçicide göster. Kapalıyken önerilerde gizlenir ve seçicide kilitlenir.
@@ -4084,9 +4072,9 @@ timeline-message-actions-copy-message-id = Mesaj Kimliğini Kopyala
 # Context: message_actions
 timeline-message-actions-copy-message-link = Mesaj Bağlantısını Kopyala
 # Context: message_actions
-timeline-message-actions-create-thread = Konu Oluştur…
+timeline-message-actions-create-thread = Konu Oluştur
 # Context: message_actions
-timeline-message-actions-delete-message = Mesajı sil…
+timeline-message-actions-delete-message = Mesajı sil
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Tüm yerleştirmeleri kaldır
 # Context: message_actions
@@ -4284,19 +4272,14 @@ user-menu-contents-mention = Değinmek
 # Context: contents
 user-menu-contents-mute-conversation = Konuşmayı Sessize Al
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Sesi açana kadar bu doğrudan mesajın bildirimlerini sessize alın.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Bu kullanıcıyla açık doğrudan mesaj yok.
 # Context: contents
 user-menu-contents-pin-dm = DM'yi sabitle
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Sabitlenen doğrudan mesajlar bu cihaza kaydedilir.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Onaylanmış arkadaşlar için özel takma adlar mevcuttur.
 # Context: contents
 user-menu-contents-profile = Profil
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Bu konuşmayı DM listenizden kaldırın. Mesajlar saklanıyor.
 # Context: contents
 user-menu-contents-roles = Roller
 # Context: contents
@@ -4484,13 +4467,11 @@ voice-voice-participant-menu-mute = Sesini kapatmak
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Sesi sıfırla
 voice-server-mute = Sunucuda sustur
-voice-server-unmute = Sunucuda susturmayı kaldır
 voice-move-to = Şuraya taşı
 voice-disconnect-member = Bağlantısını kes
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Bu kişiyi yalnızca bu cihazda susturun. Başka kimse etkilenmiyor.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Sesini açmak
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Kullanıcı ses düzeyi
 # Context: voice_participant
@@ -4793,6 +4774,7 @@ public-upload-host-x0at = En fazla 1 GB · 3 ila 100 gün saklanır, küçük do
 public-upload-host-catbox = En fazla 200 MB (GIF 20 MB) · iki yıl erişilmezse kaldırılabilir
 public-upload-host-litterbox = En fazla 1 GB · geçici, 72 saat sonra silinir
 public-upload-over-limit = { $size } · { $limit } olan Discord yükleme sınırınızı aşıyor
+public-upload-over-limit-server = { $size } · bu sunucunun { $limit } olan yükleme sınırını aşıyor
 public-upload-uploading = { $host } hizmetine yükleniyor · { $sent } / { $total }
 public-upload-privacy = Bağlantıya sahip herkes bu dosyayı açabilir. Dosya, meta veriler dahil olduğu gibi Discord dışına yüklenir ve Serein onu daha sonra silemez.
 public-upload-review = Henüz hiçbir şey gönderilmedi. Bağlantıyı taslağınıza ekleyin veya kopyalayın, sonra kendiniz gönderin.
@@ -4820,6 +4802,7 @@ public-upload-error-busy = Geçerli ek işleminin bitmesini bekleyin
 public-upload-retry = Tekrar dene
 public-upload-error-unavailable = Bu hizmet şu anda çalışmıyor veya yükleme kabul etmiyor. Başka bir hizmetle tekrar deneyin.
 public-upload-oversized = { $limit } üzerindeki dosyalar planınızla gönderilemez. Bunları kaldırın veya bunun yerine bağlantı paylaşın.
+public-upload-oversized-server = Bu sunucunun takviye seviyesi en fazla { $limit } boyutunda dosyalara izin veriyor. Daha büyük dosyaları kaldırın veya bunun yerine bağlantı paylaşın.
 public-upload-error-conversation = Herkese açık yüklemeden önce asıl görüşmeye dönüp dosyayı yeniden gözden geçirin
 public-upload-error-selection = Seçim değişti; herkese açık yüklemeden önce dosyayı yeniden gözden geçirin
 public-upload-error-missing = Herkese açık yüklemeden önce dosyayı yeniden seçin
@@ -4941,7 +4924,11 @@ settings-text-replace-move-up = Kuralı yukarı taşı
 settings-text-replace-move-down = Kuralı aşağı taşı
 settings-text-replace-delete = Kuralı sil
 settings-text-replace-add = Değiştirme ekle
-settings-message-authors = İleti yazarları
+settings-motion = Hareket
+settings-reduce-motion = Hareketi azalt
+settings-reduce-motion-description = Menüler, iletişim kutuları ve paneller büyümeden, kaymadan ve solmadan hemen görünür.
+settings-reduce-motion-on = Açık
+settings-reduce-motion-off = Kapalı
 settings-username-display = Yazar satırlarında kullanıcı adı
 settings-username-display-description = İleti başlıklarında hesap kullanıcı adını görünen adın yanında veya onun yerine göster.
 settings-username-off = Kapalı
@@ -5233,6 +5220,24 @@ badges-hide-levels = Seviyeleri gizle
 badges-manage = Rozetleri yönet
 page-language-time = Dil ve Saat
 description-language-time = Arayüz dili ve saatin gösterimi.
+page-quick = Hızlı Ayarlar
+description-quick = En çok değiştirilen ayarlar tek yerde.
+page-accessibility = Erişilebilirlik
+description-accessibility = Metin boyutu, yoğunluk, yakınlaştırma ve hareket.
+settings-search-accessibility-keywords = yazı tipi kaydırma animasyonlar aralık boşluk
+section-experience = Deneyim
+settings-related = İlgili ayarlar
+settings-preview-first = Mesajların böyle görünecek.
+settings-preview-second = İkinci satır aralığı gösterir.
+settings-preview-third = Bu da bir bağlantı:
+settings-accessibility-density = Görsel yoğunluk
+settings-accessibility-reset = Erişilebilirliği sıfırla
+settings-more-sounds = {$count} ses daha göster
+settings-more-sounds-description = Susturma, sağırlaştırma, aramalar, kamera ve ekran paylaşımı
+settings-cosmetics-choose = Neyin gösterileceğini seç
+settings-cosmetics-choose-description = Süslemeler, isimlikler, efektler, isim stilleri ve sunucu etiketleri
+settings-voice-advanced = Gelişmiş ses ayarları
+settings-voice-advanced-description = Mikrofon kalitesi ve aramalar arası geçiş
 time-format-group = Saat biçimi
 time-format-auto = Otomatik
 time-format-12-hour = 12 saat
@@ -5508,6 +5513,12 @@ voice-your-screen = Ekranınız
 voice-participant = Katılımcı
 voice-stop-receiving-screen-share = Bu ekran paylaşımını almayı bırak
 voice-user-screen = { $name } ekranı
+voice-view-channel = Ses kanalını görüntüle
+voice-channel-occupancy = { $people } / { $limit } kişi
+voice-channel-connected = Bağlı
+voice-screen-local-preview = Ekranınız · yerel önizleme
+voice-demo-notice = Örnek katılımcılar · mikrofon ve hoparlörler kapalı.
+voice-user-speaking = { $name } · Konuşuyor
 voice-deafened-by-server = Sunucu tarafından sağırlaştırıldı
 voice-muted-by-server = Sunucu tarafından susturuldu
 voice-speaking-unavailable-can-listen = Bu kanalda konuşamazsınız. Yine de dinleyebilirsiniz.
@@ -5733,6 +5744,8 @@ screen-source-kind-system-dialog = Sistem izin iletişim kutusu
 search-filters-error-choose-user = Önerilerden bir kullanıcı seçin.
 search-filters-error-choose-channel = Önerilerden bir kanal seçin.
 search-filters-error-date = Tarihleri 1 Ocak 2015'ten sonra olacak şekilde YYYY-AA-GG biçiminde girin.
+stickers-from-source = kaynak: { $source }
+stickers-add-sticker = Çıkartma Ekle
 stickers-recently-used = Son kullanılanlar
 switcher-friend = Arkadaş
 server-audit-log-unknown-time = Bilinmeyen zaman
@@ -6268,7 +6281,7 @@ guild-tag-loading = Sunucu bilgileri yükleniyor…
 guild-tag-open-server = Sunucuyu aç
 guild-tag-retry = Yeniden dene
 guild-tag-online = { $count } çevrimiçi
-member-total-count = { $count } üye
+folder-server-count = { $count } sunucu
 guild-tag-members = Üyeler: { $count }
 guild-tag-close = Sunucu bilgilerini kapat
 guild-tag-click-hint = Sunucu bilgilerini görmek için tıklayın
@@ -6499,7 +6512,7 @@ voice-join-preview = Çevrimdışı önizlemede arama yapılamaz. Mikrofona eri�
 voice-join-session = Bu oturumda sesli görüşme kullanılamıyor.
 voice-join-reconnect = Aramadan önce Discord’a yeniden bağlanın.
 voice-join-wait = Önceki görüşmenin bağlantısının kesilmesi bekleniyor.
-voice-join-limit = Ses kanalı 64 katılımcı sınırını aşıyor
+voice-join-limit = Bu aramada çok fazla katılımcı var
 voice-join-full = Bu ses kanalı dolu
 voice-join-unavailable = Bu görüşmeye artık katılamazsınız
 voice-join-another = Zaten başka bir görüşmedesiniz
@@ -6594,6 +6607,8 @@ server-boost-needs-two = 2. Seviyede açılır
 server-boost-needs-three = 3. Seviyede açılır
 server-boost-progress = Takviye ilerleme çubuğunu göster
 server-boost-progress-detail = Çubuk, kanal listesinde sunucu adının altında görünür.
+server-boost-banner-picker-title = Sunucu afişini seç
+server-boost-splash-picker-title = Davet arka planını seç
 server-boost-banner = Sunucu afişi arka planı
 server-boost-banner-detail = Kanal listesinin en üstünde gösterilir.
 server-boost-banner-size = En az 960×540, 16:9 oranında. PNG veya JPEG.
@@ -6610,6 +6625,7 @@ server-boost-vanity-save = Bağlantıyı ayarla
 server-soundboard-title = Ses Paneli
 server-soundboard-subtitle = Bu sunucudaki herkesin ses kanallarında çalabileceği ses tepkileri yükle.
 server-soundboard-upload = Ses yükle
+server-soundboard-picker-title = Bir ses seç
 server-soundboard-sounds = Sesler
 server-soundboard-slots = { $total } yuvanın { $free } tanesi boş
 server-soundboard-empty = Ses yok
@@ -6959,3 +6975,64 @@ role-permissions-voice-messages = Sesli mesaj gönder
 role-permissions-voice-messages-detail = Üyelerin sesli mesaj göndermesine izin verir.
 role-permissions-voice-status = Ses kanalı durumunu ayarla
 role-permissions-voice-status-detail = Üyelerin bir ses kanalının durumunu oluşturmasına ve değiştirmesine izin verir.
+active-threads-none = Bu sunucuda aktif konu yok.
+channel-menu-context-move-to = Şuraya taşı…
+channel-menu-context-no-category = Kategori yok
+composer-placeholder-thread = "{ $channel }" içinde mesaj gönder
+message-menu-add-reaction = Tepki ekle
+message-menu-speak = Mesajı sesli oku
+post-bar-follow = Takip et
+post-bar-following = Takip ediliyor
+post-bar-react = Gönderiye tepki ver
+role-picker-none = Eşleşen rol yok.
+role-picker-search = Rol ara
+server-menu-active-threads = Aktif konular
+server-menu-copy-info = Sunucu bilgilerini kopyala
+server-menu-copy-name = Sunucu adını kopyala
+server-menu-edit-server-profile = Sunucuya özel profili düzenle
+split-close-chat = Kapat
+split-more = Diğer seçenekler
+split-open-full-view = Tam görünümde aç
+timeline-voice-intro-start = Burası { $channel } kanalının başlangıcı.
+timeline-voice-intro-title = { $channel } kanalına hoş geldin!
+user-menu-contents-invite-to-server = Sunucuya davet et
+channel-invites-subtitle = Bu kanalı açan davet bağlantıları.
+channel-menu-overview-bitrate = Bit hızı
+channel-menu-overview-bitrate-detail = 64 kbps üzerine çıkmak, bağlantısı yavaş olanlarda sorun yaratabilir.
+channel-menu-overview-hide-after-detail = Yeni konular bu süre boyunca etkinlik olmazsa kanal listesinde gösterilmez.
+channel-menu-overview-user-limit = Kullanıcı sınırı
+channel-menu-overview-user-limit-detail = Bu ses kanalına kaç kişinin katılabileceğini sınırlar. Üyeleri Taşı iznine sahip üyeler sınırı yok sayar ve başkalarını da taşıyabilir.
+channel-menu-overview-user-limit-none = Sınır yok
+channel-menu-overview-video-auto = Otomatik
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Video kalitesi
+channel-permissions-help = İzinler konusunda yardım mı gerekiyor?
+channel-permissions-manage-channel = Kanalı yönet
+channel-permissions-manage-channel-detail = Üyelerin bu kanalın adını, açıklamasını ve metin ayarlarını değiştirmesine izin verir. Kanalı da silebilirler.
+channel-permissions-manage-permissions-detail = Üyelerin bu kanalın izinlerini değiştirmesine izin verir.
+channel-permissions-manage-webhooks-detail = Üyelerin bu kanalda, başka uygulama veya sitelerden mesaj gönderebilen webhook'lar oluşturmasına, düzenlemesine ve silmesine izin verir.
+channel-permissions-not-synced = İzinler şu kategoriyle eşitlenmemiş: { $category }
+channel-permissions-subtitle = Bu kanalda kimin ne yapabileceğini izinlerle belirle.
+channel-permissions-subtitle-category = Bu kategoride kimin ne yapabileceğini izinlerle belirle.
+channel-permissions-sync-now = Şimdi eşitle
+channel-permissions-synced = İzinler şu kategoriyle eşitlenmiş: { $category }
+channel-permissions-title = Kanal izinleri
+channel-permissions-title-category = Kategori izinleri
+channel-permissions-view-channel = Kanalı gör
+channel-permissions-view-channel-detail = Üyelerin bu kanalı varsayılan olarak görmesine izin verir. @everyone için kapatırsan kanal özel olur.
+forum-settings-module-1-week = 1 hafta
+forum-settings-module-24-hours = 24 saat
+forum-settings-module-3-days = 3 gün
+composer-placeholder-voice = { $channel } kanalına mesaj gönder
+server-file-picker-busy = Devam etmeden önce bir önceki dosya seçme penceresini kapatın.
+server-file-preparation-interrupted = Dosya hazırlığı kesintiye uğradı. Dosyayı yeniden seçin.
+server-file-open-error = Seçilen dosya açılamadı.
+server-file-regular-required = Normal bir dosya seçin.
+server-file-read-error = Seçilen dosya okunamadı.
+server-file-image-format = PNG, JPEG, GIF veya WebP biçiminde bir resim seçin.
+server-file-image-decode-error = Resmin biçimi desteklenmiyor veya resim çok büyük.
+server-file-image-prepare-error = Resim hazırlanamadı.
+server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
+server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
+server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
+server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.

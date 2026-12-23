@@ -281,6 +281,11 @@ fn animated_emoji_key(id: model::Id, play: bool) -> Option<String> {
 	(play && id.0 != 0).then(|| format!("anim:emoji-{id}"))
 }
 
+/// Playback key for a provider preview that can animate.
+fn animated_preview_key(preview: &str) -> Option<String> {
+	(preview.ends_with(".gif") || preview.ends_with(".webp")).then(|| format!("anim:{preview}"))
+}
+
 /// Full-width server artwork: the Server Guide header and the discovery splash.
 pub fn is_wide_art_key(key: &str) -> bool {
 	key.starts_with("home-header-") || key.starts_with("discovery-splash-")
@@ -384,26 +389,25 @@ impl Avatars {
 		self.effect_decoding.clear();
 		self.effect_reloaded.clear();
 		let mut freed = self.media.set_animation(enabled);
-		if !enabled {
-			self.active_animations.clear();
-			self.next_paint_only = None;
-			for animation in self.animations.values() {
-				freed = freed.saturating_add(animation.bytes);
-			}
-			self.animations.clear();
-			self.textures.retain(|key, (_, texture)| {
-				if key.starts_with("anim:") {
-					let tex_bytes = texture.byte_size();
-					self.bytes -= tex_bytes;
-					freed = freed.saturating_add(tex_bytes);
-					false
-				} else {
-					true
-				}
-			});
-			self.attempts.retain(|key, _| !key.starts_with("anim:"));
-			self.requests.retain(|key| !key.starts_with("anim:"));
+		// Turning the setting on drops what hovering loaded too, so every preview starts over.
+		self.active_animations.clear();
+		self.next_paint_only = None;
+		for animation in self.animations.values() {
+			freed = freed.saturating_add(animation.bytes);
 		}
+		self.animations.clear();
+		self.textures.retain(|key, (_, texture)| {
+			if key.starts_with("anim:") {
+				let tex_bytes = texture.byte_size();
+				self.bytes -= tex_bytes;
+				freed = freed.saturating_add(tex_bytes);
+				false
+			} else {
+				true
+			}
+		});
+		self.attempts.retain(|key, _| !key.starts_with("anim:"));
+		self.requests.retain(|key| !key.starts_with("anim:"));
 		self.freed_bytes = self.freed_bytes.saturating_add(freed);
 	}
 	pub fn accept_animation(&mut self, key: String, frames: GifFrames) {
@@ -417,7 +421,7 @@ impl Avatars {
 			}
 			return;
 		}
-		if !self.animate_gifs
+		if !(self.animate_gifs || key.starts_with("anim:"))
 			|| !self.textures.contains_key(&key)
 			|| frames.len() < 2
 			|| frames.len() > 200
@@ -495,15 +499,16 @@ impl Avatars {
 		self.released.insert(key);
 	}
 	/// Whether the worker should decode animation frames for `key` on this request. Chat media
-	/// asks for an animated rendition only when it means to play it, including on hover with
-	/// Animate GIFs off.
+	/// and picker previews ask for an animated rendition only when they mean to play it,
+	/// including on hover with Animate GIFs off.
 	pub fn wants_animation(&self, key: &str) -> bool {
 		if key.starts_with("media:")
 			&& let Some(rendition) = media::Rendition::parse(key)
 		{
 			return self.animate_gifs || rendition.motion == media::Motion::Animated;
 		}
-		self.animate_gifs && (!is_hover_animated_key(key) || self.wanted.contains(key))
+		key.starts_with("anim:")
+			|| self.animate_gifs && (!is_hover_animated_key(key) || self.wanted.contains(key))
 	}
 	/// Marks a hover-only animated key as deferred (still-only) without marking it non-animated.
 	pub fn defer_animation(&mut self, key: String) {
@@ -1376,6 +1381,17 @@ impl Avatars {
 		size: egui::Vec2,
 		demo: bool,
 	) -> egui::Response {
+		self.sticker_tile(ui, sticker, size, 0.0, demo)
+	}
+	/// A sticker `inset` into its cell, which lights up under the pointer or keyboard focus.
+	pub(crate) fn sticker_tile(
+		&mut self,
+		ui: &mut egui::Ui,
+		sticker: &model::Sticker,
+		size: egui::Vec2,
+		inset: f32,
+		demo: bool,
+	) -> egui::Response {
 		let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
 		response.widget_info(|| {
 			egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &sticker.name)
@@ -1383,37 +1399,57 @@ impl Avatars {
 		if !ui.is_rect_visible(rect) {
 			return response;
 		}
-		let key = self.sticker_key(ui.ctx(), sticker.id, sticker.format_type, demo);
-		self.touch_viewport_pending(&key);
-		if !self.paint(ui, &key, rect, 0) {
-			let failed = self.attempts.get(&key).is_some_and(|(_, failed)| *failed);
-			let supported = sticker.id.0 != 0 && matches!(sticker.format_type, 1..=4);
-			let colors = crate::design::palette(ui);
-			let placeholder = rect.shrink(8.0);
-			ui.painter().rect_filled(placeholder, 8, colors.raised);
-			if failed || !supported {
-				response.clone().on_hover_text(crate::i18n::translate(
-					"avatars-sticker-image-image-unavailable",
-				));
-			}
-			if !demo && supported {
-				// Retry uses the shared bounded cooldown, including when the pointer is idle.
-				if let Some((attempted, _)) = self.attempts.get(&key) {
-					ui.ctx().request_repaint_after(
-						RETRY
-							.saturating_sub(attempted.elapsed())
-							.max(Duration::from_secs(1)),
-					);
-				}
-				self.request_viewport(key);
-			}
+		if inset > 0.0 && (response.contains_pointer() || response.has_focus()) {
+			ui.painter()
+				.rect_filled(rect, 8, crate::design::palette(ui).hover);
+		}
+		if !self.paint_sticker(ui, sticker, rect.shrink(inset), demo) {
+			response.clone().on_hover_text(crate::i18n::translate(
+				"avatars-sticker-image-image-unavailable",
+			));
 		}
 		response
+	}
+	/// Paints a sticker, or its placeholder while it loads; false once it cannot be shown.
+	pub(crate) fn paint_sticker(
+		&mut self,
+		ui: &mut egui::Ui,
+		sticker: &model::Sticker,
+		rect: egui::Rect,
+		demo: bool,
+	) -> bool {
+		let key = self.sticker_key(ui.ctx(), sticker.id, sticker.format_type, demo);
+		self.touch_viewport_pending(&key);
+		if self.paint(ui, &key, rect, 0) {
+			return true;
+		}
+		let failed = self.attempts.get(&key).is_some_and(|(_, failed)| *failed);
+		let supported = sticker.id.0 != 0 && matches!(sticker.format_type, 1..=4);
+		let placeholder = rect.shrink(rect.width().min(rect.height()) * 0.08);
+		ui.painter()
+			.rect_filled(placeholder, 8, crate::design::palette(ui).raised);
+		if !demo && supported {
+			// Retry uses the shared bounded cooldown, including when the pointer is idle.
+			if let Some((attempted, _)) = self.attempts.get(&key) {
+				ui.ctx().request_repaint_after(
+					RETRY
+						.saturating_sub(attempted.elapsed())
+						.max(Duration::from_secs(1)),
+				);
+			}
+			self.request_viewport(key);
+		}
+		!failed && supported
 	}
 	/// Whether GIFs play by themselves right now: Animate GIFs is on and the window has focus.
 	/// With it off, a GIF still plays while hovered or opened.
 	pub(crate) fn gifs_playing(&self, ctx: &egui::Context) -> bool {
 		self.animate_gifs && ctx.input(|input| input.focused)
+	}
+	/// Whether a GIF that is `hovered` (or opened) plays because of that: Animate GIFs is off
+	/// and the window has focus. Chat media and the GIF picker share this rule.
+	pub(crate) fn plays_on_hover(&self, ctx: &egui::Context, hovered: bool) -> bool {
+		hovered && !self.animate_gifs && ctx.input(|input| input.focused)
 	}
 	/// Picker preview texture; a small GIF preview plays, never the full-size original.
 	/// Synthetic previews are painted locally.
@@ -1421,13 +1457,14 @@ impl Avatars {
 		&mut self,
 		ctx: &egui::Context,
 		gif: &model::Gif,
+		hovered: bool,
 		demo: bool,
 	) -> Option<(egui::TextureId, [usize; 2])> {
 		if !model::valid_gif_preview(&gif.preview) {
 			return None;
 		}
 		self.synthetic_gif(ctx, gif, demo);
-		self.preview_texture(ctx, &gif.preview, demo)
+		self.preview_texture(ctx, &gif.preview, hovered, demo)
 	}
 	/// Loads a picker preview for a later frame without playing it.
 	pub(crate) fn warm_gif(&mut self, ctx: &egui::Context, gif: &model::Gif, demo: bool) {
@@ -1458,21 +1495,27 @@ impl Avatars {
 		}
 	}
 	fn preview_key(&self, preview: &str) -> String {
-		if self.animate_gifs && (preview.ends_with(".gif") || preview.ends_with(".webp")) {
-			format!("anim:{preview}")
-		} else {
-			format!("gif:{preview}")
-		}
+		animated_preview_key(preview)
+			.filter(|_| self.animate_gifs)
+			.unwrap_or_else(|| format!("gif:{preview}"))
 	}
-	/// Provider artwork such as a GIF category tile; it plays when animation is enabled.
+	/// Provider artwork such as a GIF category tile; it plays when animation is enabled, or
+	/// while `hovered` when it is not.
 	pub(crate) fn preview_texture(
 		&mut self,
 		ctx: &egui::Context,
 		preview: &str,
+		hovered: bool,
 		demo: bool,
 	) -> Option<(egui::TextureId, [usize; 2])> {
 		let key = self.preview_key(preview);
-		let animated_texture = self.advance_animation(ctx, &key, false);
+		// The still loads first, so the clip then comes from the disk cache.
+		let animated_texture =
+			if !demo && self.plays_on_hover(ctx, hovered) && self.textures.contains_key(&key) {
+				animated_preview_key(preview).and_then(|key| self.play_hovered_preview(ctx, key))
+			} else {
+				self.advance_animation(ctx, &key, false)
+			};
 		if let Some(entry) = self.textures.get_mut(&key) {
 			entry.0 = Instant::now();
 			let texture = animated_texture.as_ref().unwrap_or(&entry.1);
@@ -1482,6 +1525,18 @@ impl Avatars {
 			if !demo {
 				self.request(key);
 			}
+			None
+		}
+	}
+	/// Plays a preview over its still while Animate GIFs is off. `None` until its frames arrive;
+	/// they are cancelled or released like any other artwork once the pointer leaves.
+	fn play_hovered_preview(&mut self, ctx: &egui::Context, key: String) -> Option<TextureHandle> {
+		if let Some(entry) = self.textures.get_mut(&key) {
+			entry.0 = Instant::now();
+			self.touch_viewport_pending(&key);
+			self.play_animation(ctx, &key)
+		} else {
+			self.request_viewport(key);
 			None
 		}
 	}
@@ -1801,6 +1856,10 @@ impl Avatars {
 		{
 			return None;
 		}
+		self.play_animation(ctx, key)
+	}
+	/// The current frame of `key`, asking again for frames that were released.
+	fn play_animation(&mut self, ctx: &egui::Context, key: &str) -> Option<TextureHandle> {
 		let pass = ctx.cumulative_pass_nr();
 		self.sync_pass(pass);
 		if let Some(animation) = self.animations.get_mut(key) {
@@ -3300,7 +3359,7 @@ mod tests {
 			images.show_gif_embed(ui, &embed, Some(&gif), egui::vec2(320.0, 320.0), false);
 		});
 		output.textures_delta.clear();
-		assert!(images.gif_texture(&ctx, &gif, false).is_none());
+		assert!(images.gif_texture(&ctx, &gif, false, false).is_none());
 		let key = images.take_requests().pop().unwrap();
 		assert_eq!(key, format!("anim:{}", gif.preview));
 		let first = ColorImage::filled([2, 2], egui::Color32::RED);
@@ -3323,7 +3382,7 @@ mod tests {
 				..Default::default()
 			},
 			|_ui| {
-				assert!(images.gif_texture(&ctx, &gif, false).is_some());
+				assert!(images.gif_texture(&ctx, &gif, false, false).is_some());
 			},
 		);
 		output.textures_delta.clear();
@@ -3333,12 +3392,12 @@ mod tests {
 		animation.started = Instant::now();
 		animation.next_upload = Instant::now() + ANIMATION_INTERVAL;
 		let deadline = animation.next_upload;
-		images.gif_texture(&ctx, &gif, false);
+		images.gif_texture(&ctx, &gif, false, false);
 		assert_eq!(images.animations[&key].frame, 1);
 		assert_eq!(images.animations[&key].next_upload, deadline);
 		images.set_animation(false);
 		assert!(images.animations.is_empty());
-		assert!(images.gif_texture(&ctx, &gif, false).is_none());
+		assert!(images.gif_texture(&ctx, &gif, false, false).is_none());
 		assert_eq!(images.take_requests(), vec![format!("gif:{}", gif.preview)]);
 	}
 

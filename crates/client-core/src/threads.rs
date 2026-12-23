@@ -265,6 +265,7 @@ mod tests {
 		let channel = |id, guild, parent_id: Option<u64>, kind| Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(guild)),
@@ -543,6 +544,7 @@ mod tests {
 		let channel = |id, guild, parent_id: Option<u64>, kind| Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(guild)),

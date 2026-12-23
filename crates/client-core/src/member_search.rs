@@ -83,6 +83,16 @@ pub struct View {
 	pub finished: bool,
 	pub error: Option<&'static str>,
 }
+impl View {
+	/// Rows answering the current request; `rows` can still hold the previous answer until then.
+	pub fn answer(&self) -> &[Member] {
+		if self.finished && self.error.is_none() {
+			&self.rows
+		} else {
+			&[]
+		}
+	}
+}
 impl State {
 	/// Include retained pages from the current subscription when the pane has scrolled.
 	pub fn loaded_guild_members(&self, guild: Id) -> impl Iterator<Item = &Member> {
@@ -121,7 +131,19 @@ impl State {
 		if !request.valid() {
 			return None;
 		}
-		self.member_search[slot] = View {
+		// People already found stay known until the new answer replaces them.
+		let view = &mut self.member_search[slot];
+		let rows = if view
+			.request
+			.as_ref()
+			.is_some_and(|old| old.channel == channel && old.guild == guild)
+		{
+			std::mem::take(&mut view.rows)
+		} else {
+			vec![]
+		};
+		*view = View {
+			rows,
 			request: Some(request.clone()),
 			..Default::default()
 		};

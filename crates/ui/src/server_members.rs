@@ -5,7 +5,7 @@ use crate::{
 	design,
 	i18n::{translate, translate_args, translate_count},
 	icons::{self, Icon},
-	moderation::Kind,
+	menu::{self, Item},
 	user_menu,
 };
 use client_core::{Command, State};
@@ -389,11 +389,10 @@ impl MembersUi {
 					});
 				}
 				let sort = tool_button(ui, Some(Icon::SortArrows), "search-pane-sort", None, None);
-				popup(&sort).show(|ui| {
-					design::menu_ui(ui);
+				menu::dropdown_end(&sort, |ui| {
 					for (at, label) in SORTS.into_iter().enumerate() {
 						let value = at as u8 + 1;
-						if choice(ui, &translate(label), self.query.sort == value) {
+						if choice(ui, label, self.query.sort == value) {
 							self.query.sort = value;
 							self.restart();
 						}
@@ -543,12 +542,12 @@ impl MembersUi {
 					},
 				);
 				let response = response.on_hover_text(name);
-				popup(&response)
-					.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-					.show(|ui| {
-						design::menu_ui(ui);
-						changed |= contents(ui);
-					});
+				menu::show(
+					egui::Popup::menu(&response)
+						.gap(6.0)
+						.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+					|ui| changed |= contents(ui),
+				);
 			};
 		let query = &mut self.query;
 		heading(ui, columns.name, "server-stickers-show-name", None);
@@ -585,16 +584,15 @@ impl MembersUi {
 			Some((!query.roles.is_empty(), &mut |ui| {
 				let picked = &mut query.roles;
 				let full = picked.len() >= MAX_ROLE_FILTERS;
-				let Some((role, on)) = role_list(
+				let Some((role, on)) = crate::role_picker::show(
 					ui,
 					roles
 						.iter()
 						.filter(|role| role.role.id != guild)
-						.map(|role| {
-							let on = picked.contains(&role.role.id);
-							(role, on, on || !full)
-						}),
-				) else {
+						.map(|role| (&role.role, picked.contains(&role.role.id))),
+					true,
+				)
+				.filter(|(_, on)| !(*on && full)) else {
 					return false;
 				};
 				picked.retain(|id| *id != role);
@@ -789,8 +787,13 @@ impl MembersUi {
 			"server-admin-members-member-actions",
 		);
 		let mut menu = |ui: &mut egui::Ui| member_menu(ui, state, guild, member, host);
-		popup(&more).id(id.with("more-menu")).show(&mut menu);
-		user_menu::popup(&response, id.with("menu")).show(&mut menu);
+		menu::show(
+			egui::Popup::menu(&more)
+				.id(id.with("more-menu"))
+				.align(egui::RectAlign::BOTTOM_END),
+			&mut menu,
+		);
+		menu::show(user_menu::popup(&response, id.with("menu")), &mut menu);
 	}
 	/// As many role chips as fit, "+N" for the rest and a "+" to change them.
 	#[allow(clippy::too_many_arguments)]
@@ -850,7 +853,7 @@ impl MembersUi {
 			ui.painter().circle_filled(
 				chip.left_center() + vec2(12.0, 0.0),
 				5.0,
-				role_color(role.role.color),
+				crate::role_picker::color(role.role.color),
 			);
 			ui.painter().galley(
 				pos2(chip.left() + 21.0, middle - text.size().y / 2.0),
@@ -889,25 +892,21 @@ impl MembersUi {
 			Icon::Plus,
 			"server-members-edit-roles",
 		);
-		popup(&add)
-			.id(id.with("roles"))
-			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-			.show(|ui| {
-				design::menu_ui(ui);
-				let free = !state.server_admin.pending && !self.working();
-				if let Some((role, assigned)) = role_list(
-					ui,
-					editable
-						.iter()
-						.map(|role| (*role, member.roles.contains(&role.role.id), free)),
-				) {
-					*action = Some(Action::SetRole {
-						user: member.user.id,
-						role,
-						assigned,
-					});
-				}
+		let free = !state.server_admin.pending && !self.working();
+		if let Some((role, assigned)) = crate::role_picker::dropdown(
+			&add,
+			id.with("roles"),
+			editable
+				.iter()
+				.map(|role| (&role.role, member.roles.contains(&role.role.id))),
+			free,
+		) {
+			*action = Some(Action::SetRole {
+				user: member.user.id,
+				role,
+				assigned,
 			});
+		}
 	}
 	/// "Showing 25 members of 2,006" and the page numbers.
 	fn pager(&mut self, ui: &mut egui::Ui, total: u64, more: bool) {
@@ -1146,33 +1145,30 @@ impl MembersUi {
 						.any(|row| row.user.id == user && row.roles.contains(&role))
 				})
 			};
-			popup(&edit)
-				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-				.show(|ui| {
-					design::menu_ui(ui);
-					if let Some((role, assigned)) = role_list(
-						ui,
-						editable.iter().map(|role| {
-							let id = role.role.id;
-							(*role, users.iter().all(|user| held(*user, id)), free)
-						}),
-					) {
-						self.queue = users
-							.iter()
-							.filter(|user| {
-								held(**user, role) != assigned
-									&& state.can_edit_member_role(guild, **user, role)
-							})
-							.map(|user| Action::SetRole {
-								user: *user,
-								role,
-								assigned,
-							})
-							.collect();
-						self.queued = self.queue.len();
-						ui.close();
-					}
-				});
+			if let Some((role, assigned)) = crate::role_picker::dropdown(
+				&edit,
+				edit.id.with("roles"),
+				editable.iter().map(|role| {
+					let id = role.role.id;
+					(&role.role, users.iter().all(|user| held(*user, id)))
+				}),
+				free,
+			) {
+				self.queue = users
+					.iter()
+					.filter(|user| {
+						held(**user, role) != assigned
+							&& state.can_edit_member_role(guild, **user, role)
+					})
+					.map(|user| Action::SetRole {
+						user: *user,
+						role,
+						assigned,
+					})
+					.collect();
+				self.queued = self.queue.len();
+				egui::Popup::close_id(ui.ctx(), edit.id.with("roles"));
+			}
 		}
 		let bannable = of(&|user| state.can_ban_guild_member(guild, user));
 		if !bannable.is_empty()
@@ -1200,19 +1196,18 @@ impl MembersUi {
 			32.0,
 			&translate("server-admin-members-member-actions"),
 		);
-		popup(&more).show(|ui| {
-			design::menu_ui(ui);
+		menu::dropdown_end(&more, |ui| {
 			let kickable = of(&|user| state.can_kick_guild_member(guild, user));
-			if !kickable.is_empty() && free && danger_item(ui, &translate("server-members-kick")) {
+			if !kickable.is_empty() && free && Item::key("server-members-kick").danger().pick(ui) {
 				self.dialog = Some(Dialog::Kick { users: kickable });
 			}
-			if ui
-				.add(design::menu_btn(ui, &translate("server-members-copy-ids")))
-				.clicked()
+			menu::separator(ui);
+			if Item::key("server-members-copy-ids")
+				.icon(Icon::IdBadge)
+				.pick(ui)
 			{
 				let ids: Vec<_> = users.iter().map(Id::to_string).collect();
 				ui.ctx().copy_text(ids.join("\n"));
-				ui.close();
 			}
 		});
 	}
@@ -1418,65 +1413,55 @@ fn prune_form(ui: &mut egui::Ui, state: &State, days: &mut u8, counted: &mut Opt
 		);
 	}
 }
+/// The Members page's row menu: the shared member rows plus this page's own profile entry.
 fn member_menu(ui: &mut egui::Ui, state: &State, guild: Id, member: &Member, host: &mut Host<'_>) {
-	design::menu_ui(ui);
 	let user = &member.user;
 	let own = state.user.as_ref().is_some_and(|own| own.id == user.id);
-	let item = |ui: &mut egui::Ui, label: &str| {
-		let clicked = ui.add(design::menu_btn(ui, &translate(label))).clicked();
-		if clicked {
-			ui.close();
-		}
-		clicked
-	};
-	if item(ui, "server-admin-member-menu-profile") {
+	if Item::key("server-admin-member-menu-profile").pick(ui) {
 		host.profile.command_open(user.clone());
 	}
-	if !own && item(ui, "server-admin-member-menu-message") {
+	if !own && Item::key("server-admin-member-menu-message").pick(ui) {
 		*host.user_action = Some(user_menu::Action::Message(user.clone()));
 	}
-	if state.can_edit_guild_nickname(guild, user.id)
-		&& item(ui, "server-admin-member-menu-change-nickname")
+	menu::separator(ui);
+	user_menu::nickname_item(ui, state, guild, user, host.user_action);
+	if !own
+		&& let Some(picked) =
+			user_menu::safety_items(ui, state, user, crate::profiles::actions_enabled(state))
 	{
-		*host.user_action = Some(user_menu::Action::ChangeNickname {
-			guild,
-			user: user.clone(),
-		});
+		*host.user_action = Some(picked);
 	}
-	let kinds: Vec<_> = [Kind::Timeout, Kind::Kick, Kind::Ban]
-		.into_iter()
-		.filter(|kind| state.server_admin_action_allowed(guild, &kind.action(user.id, 0)))
+	menu::separator(ui);
+	let roles: Vec<_> = state
+		.guild_roles(guild)
+		.unwrap_or_default()
+		.iter()
+		.filter(|role| state.can_edit_member_role(guild, user.id, role.id))
+		.map(|role| (role, member.roles.contains(&role.id)))
 		.collect();
-	if !kinds.is_empty() {
-		ui.separator();
-	}
-	for kind in kinds {
-		if danger_item(
-			ui,
-			&translate_args(kind.menu_key(), &[("name", &user.name)]),
-		) {
-			*host.user_action = Some(user_menu::Action::Moderate {
-				guild,
-				user: user.clone(),
-				kind,
+	if !roles.is_empty() {
+		Item::key("user-menu-contents-roles")
+			.keep_open()
+			.submenu(ui, |ui| {
+				if let Some((role, assigned)) = crate::role_picker::show(
+					ui,
+					roles.into_iter(),
+					user_menu::roles_editable(state),
+				) {
+					*host.user_action = Some(user_menu::Action::SetRole {
+						guild,
+						user: user.id,
+						role,
+						assigned,
+					});
+				}
 			});
-		}
 	}
-	ui.separator();
-	if item(ui, "server-admin-member-menu-copy-user-id") {
-		ui.ctx().copy_text(user.id.to_string());
+	if !own {
+		user_menu::moderation_items(ui, state, guild, user, host.user_action);
 	}
-}
-fn danger_item(ui: &mut egui::Ui, label: &str) -> bool {
-	let text = design::menu_text(ui, label, design::palette(ui).danger);
-	let clicked = ui.add(design::menu_btn_rich(ui, text)).clicked();
-	if clicked {
-		ui.close();
-	}
-	clicked
-}
-fn popup(response: &egui::Response) -> egui::Popup<'_> {
-	egui::Popup::menu(response).frame(design::menu_frame_for(&response.ctx))
+	menu::separator(ui);
+	user_menu::copy_id_item(ui, "server-admin-member-menu-copy-user-id", user.id);
 }
 fn child(ui: &egui::Ui, id: egui::Id, rect: Rect) -> egui::Ui {
 	let mut child = egui::Ui::new(
@@ -1491,25 +1476,9 @@ fn child(ui: &egui::Ui, id: egui::Id, rect: Rect) -> egui::Ui {
 	*child.style_mut() = (**ui.style()).clone();
 	child
 }
-/// One of a menu's exclusive choices, checked while it applies.
+/// One of a menu's exclusive choices, marked while it applies.
 fn choice(ui: &mut egui::Ui, label: &str, on: bool) -> bool {
-	let response = ui.add(design::menu_btn(ui, label));
-	if on {
-		icons::paint(
-			ui.painter(),
-			Icon::Check,
-			Rect::from_center_size(
-				response.rect.right_center() - vec2(14.0, 0.0),
-				vec2(14.0, 14.0),
-			),
-			design::palette(ui).accent,
-		);
-	}
-	let clicked = response.clicked();
-	if clicked {
-		ui.close();
-	}
-	clicked && !on
+	Item::key(label).chosen(on).pick(ui) && !on
 }
 /// "Any" and the values of one filter; returns whether the choice changed.
 fn options<T: Copy + PartialEq>(
@@ -1518,105 +1487,17 @@ fn options<T: Copy + PartialEq>(
 	options: &[(T, &str)],
 ) -> bool {
 	let mut changed = false;
-	if choice(ui, &translate("search-filters-show-any"), value.is_none()) {
+	if choice(ui, "search-filters-show-any", value.is_none()) {
 		*value = None;
 		changed = true;
 	}
 	for (option, label) in options {
-		if choice(ui, &translate(label), *value == Some(*option)) {
+		if choice(ui, label, *value == Some(*option)) {
 			*value = Some(*option);
 			changed = true;
 		}
 	}
 	changed
-}
-/// Roles with their colour and a checkbox, highest first; returns the one toggled.
-fn role_list<'a>(
-	ui: &mut egui::Ui,
-	roles: impl Iterator<Item = (&'a Role, bool, bool)>,
-) -> Option<(Id, bool)> {
-	let colors = design::palette(ui);
-	let mut roles: Vec<_> = roles.collect();
-	roles.sort_by(|(a, ..), (b, ..)| b.role.cmp_hierarchy(&a.role));
-	let mut toggled = None;
-	egui::ScrollArea::vertical()
-		.max_height(300.0)
-		.show(ui, |ui| {
-			for (role, on, enabled) in roles {
-				let (rect, response) = ui.allocate_exact_size(
-					vec2(ui.available_width(), 34.0),
-					if enabled {
-						Sense::click()
-					} else {
-						Sense::hover()
-					},
-				);
-				response.widget_info(|| {
-					egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, on, &role.role.name)
-				});
-				if response.hovered() || response.has_focus() {
-					ui.painter().rect_filled(rect, 6, colors.hover);
-				}
-				ui.painter().circle_filled(
-					rect.left_center() + vec2(14.0, 0.0),
-					6.0,
-					role_color(role.role.color),
-				);
-				let room = rect.width() - 28.0 - 34.0;
-				let mut job = egui::text::LayoutJob::simple(
-					role.role.name.clone(),
-					FontId::proportional(14.0),
-					colors.text_strong,
-					room,
-				);
-				job.wrap = egui::text::TextWrapping::truncate_at_width(room);
-				let name = ui.painter().layout_job(job);
-				ui.painter().galley(
-					pos2(rect.left() + 28.0, rect.center().y - name.size().y / 2.0),
-					name,
-					colors.text_strong,
-				);
-				paint_checkbox(
-					ui,
-					Rect::from_center_size(rect.right_center() - vec2(17.0, 0.0), vec2(18.0, 18.0)),
-					on,
-					false,
-					response.hovered(),
-				);
-				if response.clicked() {
-					toggled = Some((role.role.id, !on));
-				}
-			}
-		});
-	toggled
-}
-fn paint_checkbox(ui: &egui::Ui, rect: Rect, on: bool, partly: bool, hot: bool) {
-	let colors = design::palette(ui);
-	if on || partly {
-		ui.painter().rect_filled(rect, 5, colors.accent);
-	} else {
-		ui.painter().rect(
-			rect,
-			5,
-			Color32::TRANSPARENT,
-			Stroke::new(1.0, if hot { colors.text } else { colors.muted }),
-			egui::StrokeKind::Inside,
-		);
-	}
-	if on {
-		icons::paint(
-			ui.painter(),
-			Icon::Check,
-			rect.shrink(3.0),
-			colors.accent_text,
-		);
-	} else if partly {
-		ui.painter().hline(
-			rect.x_range().shrink(5.0),
-			rect.center().y,
-			Stroke::new(2.0, colors.accent_text),
-		);
-	}
 }
 /// A checkbox with a larger target around it; returns whether it was clicked.
 fn checkbox(
@@ -1633,7 +1514,7 @@ fn checkbox(
 		Sense::click(),
 	);
 	response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, label));
-	paint_checkbox(
+	design::checkbox_mark(
 		ui,
 		rect,
 		on,
@@ -1733,14 +1614,6 @@ fn tool_button(
 	);
 	response
 }
-fn role_color(color: u32) -> Color32 {
-	if color == 0 {
-		Color32::from_rgb(153, 170, 181)
-	} else {
-		Color32::from_rgb((color >> 16) as u8, (color >> 8) as u8, color as u8)
-	}
-}
-/// Date and time beside each other, or stacked where columns are narrow.
 fn date_cell(ui: &egui::Ui, place: Rect, millis: Option<i128>, columns: &Columns) {
 	let colors = design::palette(ui);
 	let at = millis

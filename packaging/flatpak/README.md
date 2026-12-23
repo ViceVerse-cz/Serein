@@ -51,7 +51,7 @@ alone is insufficient. The package-repository workflow imports the release's
 checksum-verified Flatpak bundle and requires the app ref before uploading the
 site; missing bundles or refs fail publishing. To repair an incomplete site,
 run the corrected workflow with deployment enabled for a release tag containing
-all native build-matrix assets (including Fedora 43) and the Flatpak bundle.
+all native build-matrix assets (including Fedora 45) and the Flatpak bundle.
 Until it is republished, use the standalone release bundle below.
 
 The in-app **Settings -> Updates** screen automatically detects when Serein is running
