@@ -391,7 +391,7 @@ fn placeholder_messages(
 				let factor = width_factor(index);
 				if compact {
 					let origin = rect.min + vec2(16.0, 9.0 + index as f32 * pitch);
-					let body_left = 16.0 + 44.0 + compact_author_width(width, 8.0, false) + 8.0;
+					let body_left = 16.0 + 44.0 + compact_author_width(width) + 8.0;
 					bar(painter, fill, origin, vec2(36.0, 10.0));
 					bar(
 						painter,
@@ -509,15 +509,10 @@ pub(crate) const MESSAGE_LINE: f32 = 22.0;
 /// The small author avatar shown in compact rows when the reader opted in.
 pub(crate) const COMPACT_AVATAR_SIZE: f32 = 16.0;
 
-/// Width reserved for the compact author column. With compact avatars on, the avatar and its
-/// gap come out of this width, so the body column starts at the same x either way.
-pub(crate) fn compact_author_width(available: f32, spacing: f32, avatars: bool) -> f32 {
-	let width: f32 = (available * 0.35).clamp(72.0, 150.0);
-	if avatars {
-		width - COMPACT_AVATAR_SIZE - spacing
-	} else {
-		width
-	}
+/// Width reserved for the compact author column; the body takes the rest beside it.
+/// Compact avatars live inside this width (see the row), so the body column does not move.
+pub(crate) fn compact_author_width(available: f32) -> f32 {
+	(available * 0.35).clamp(72.0, 150.0)
 }
 
 /// Width of the compact time column: the widest clock in the active format, rounded up so
@@ -4447,11 +4442,7 @@ impl TimelineView {
 										},
 									);
 									let media_left = ui.next_widget_position().x;
-									let width = compact_author_width(
-										ui.available_width(),
-										ui.spacing().item_spacing.x,
-										self.show_avatars_in_compact,
-									);
+									let width = compact_author_width(ui.available_width());
 									compact_header(
 										ui,
 										width,
@@ -4493,8 +4484,17 @@ impl TimelineView {
 												crate::profiles::server_tag_width(ui, Some(tag))
 													+ ui.spacing().item_spacing.x
 											};
+											// The avatar and its gap come out of the name's share, not the column:
+											// compact_header advances by used width, so the body stays put either way.
+											let name_width = if self.show_avatars_in_compact {
+												width
+													- COMPACT_AVATAR_SIZE
+													- ui.spacing().item_spacing.x
+											} else {
+												width
+											};
 											let server_tag = server_tag
-												.filter(|tag| width - tag_width(tag) >= 48.0);
+												.filter(|tag| name_width - tag_width(tag) >= 48.0);
 											let trailing = server_tag.map_or(0.0, tag_width);
 											let author = crate::name_styles::in_row(
 												name_hover == Some(message.id),
@@ -8007,8 +8007,9 @@ mod tests {
 		);
 	}
 
-	/// Toggling compact avatars must not move the body column: a short author with a
-	/// wrapped body keeps the same first-line left edge and row height either way.
+	/// Toggling compact avatars must not move the body column: here the name alone
+	/// fills the author column, so any width the avatar takes from the column (rather
+	/// than the name) would push the body right and could add a wrapped line.
 	#[test]
 	fn compact_avatar_toggle_keeps_body_column_and_height() {
 		fn run(avatars: bool) -> (f32, Vec<egui::Rect>, f32) {
@@ -8020,7 +8021,7 @@ mod tests {
 			let id = ((at - 1_420_070_400_000) << 22) | 1;
 			let mut message = text_message(id);
 			message.author.id = Id(2);
-			message.author.name = "Al".into();
+			message.author.name = "AlexandriaConstantinople".into();
 			message.content = content.into();
 			state.channels[0].last_message = Some(Id(id));
 			state.timeline.insert(message, false, false).unwrap();
@@ -8108,7 +8109,7 @@ mod tests {
 			let height = view
 				.rows
 				.iter()
-				.find(|(row_id, _)| *row_id == id)
+				.find(|(row_id, _)| *row_id == Id(id))
 				.unwrap_or_else(|| panic!("row measured"))
 				.1;
 			(body.2[0].left(), body.2.clone(), height)
