@@ -89,6 +89,7 @@ direct-messages = Přímé zprávy
 find-conversation = Najít nebo začít konverzaci
 boost-goal = Cíl boostů
 boost-goal-count = { $boosts }/{ $goal } boostů
+boost-goal-boosts = { $boosts } boostů
 boost-goal-complete = Cíl boostů 🎉
 find-conversation-tooltip = Hledat v načtených konverzacích (Ctrl/Cmd+K)
 friends = Přátelé

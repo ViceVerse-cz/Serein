@@ -89,6 +89,7 @@ direct-messages = 私信
 find-conversation = 查找或开始对话
 boost-goal = 加速目标
 boost-goal-count = { $boosts }/{ $goal } 次加速
+boost-goal-boosts = { $boosts } 次加速
 boost-goal-complete = 加速目标 🎉
 find-conversation-tooltip = 搜索已加载的对话（Ctrl/Cmd+K）
 friends = 朋友
