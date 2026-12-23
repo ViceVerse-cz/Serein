@@ -2334,7 +2334,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Wciśnij kó�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Zwięzły widok wiadomości
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Wyświetlaj nazwy obok wiadomości bez awatarów i ogranicz odstępy między wiadomościami oraz separatorami.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Wyświetlaj nazwy obok wiadomości i ogranicz odstępy między wiadomościami oraz separatorami.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Pokazuj awatary w trybie kompaktowym
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Małe awatary autorów obok nazw użytkowników, gdy tryb kompaktowy jest włączony.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie. Po wyłączeniu GIF odtwarza się, gdy najedziesz na niego kursorem lub go otworzysz.
 # Context: layout_settings

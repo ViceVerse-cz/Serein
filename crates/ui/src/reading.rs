@@ -308,6 +308,15 @@ impl MessagingUi {
 				Some("reading-chat-reading-settings-tighter-gaps-between-message-groups"),
 				&mut value.compact_messages,
 			);
+			design::card_divider(ui);
+			ui.add_enabled_ui(value.compact_messages, |ui| {
+				design::switch(
+					ui,
+					"reading-chat-reading-settings-show-avatars-in-compact-mode",
+					Some("reading-chat-reading-settings-show-avatars-in-compact-mode-description"),
+					&mut value.show_avatars_in_compact,
+				);
+			});
 		});
 		design::group(ui, "settings-motion", |ui| {
 			design::row(
@@ -350,6 +359,7 @@ impl MessagingUi {
 			let defaults = ReadingPreferences::default();
 			value.zoom_percent = defaults.zoom_percent;
 			value.compact_messages = defaults.compact_messages;
+			value.show_avatars_in_compact = defaults.show_avatars_in_compact;
 			value.animate_gifs = defaults.animate_gifs;
 			value.smooth_scrolling = defaults.smooth_scrolling;
 			self.text_sizes = model::TextSizes::default();
@@ -471,6 +481,7 @@ mod tests {
 			show_members: false,
 			show_members_dms: false,
 			compact_messages: true,
+			show_avatars_in_compact: false,
 			double_click_reaction_enabled: false,
 			double_click_reaction: 0,
 			animate_gifs: false,

@@ -2397,6 +2397,10 @@ reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.
 # Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Kompakt modda avatarları göster
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Kompakt mesajlar açıkken kullanıcı adlarının yanında küçük yazar avatarları.
+# Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır. Kapalıyken bir GIF, imleci üzerine getirdiğinizde veya açtığınızda oynatılır.
 # Context: layout_settings
 reading-layout-settings-channel-and-conversation-list-width-in-wide-windows = Geniş pencerelerde kanal ve konuşma listesi genişliği.

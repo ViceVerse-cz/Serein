@@ -7288,6 +7288,8 @@ impl MessagingUi {
 				self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
 			self.timeline.spoiler_media_style = self.spoiler_media_style;
 			self.timeline.compact_messages = self.reading_preferences.compact_messages;
+			self.timeline.show_avatars_in_compact =
+				self.reading_preferences.show_avatars_in_compact;
 			self.timeline.username_display = self.username_display;
 			self.timeline.show_device_indicator = self.show_device_indicator;
 			self.timeline.double_click_reaction = self
@@ -14461,7 +14463,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 		pending::show(
 			ui,
 			state.pending.last().unwrap(),
-			(false, 10, false, u64::MAX),
+			(false, 10, false, u64::MAX, false),
 			state,
 			(
 				&mut view.avatars,
@@ -14472,6 +14474,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 			),
 			view.pending_upload.as_ref(),
 			(&mut None, &mut None, &mut false),
+			&mut None,
 		);
 	});
 	assert!(!output.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text == "Restore to composer")), "sending artwork has no restore button");

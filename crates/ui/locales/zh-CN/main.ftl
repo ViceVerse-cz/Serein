@@ -2413,7 +2413,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 按下鼠标�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 紧凑消息
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁且不用头像，消息与分隔线间距更紧。
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁，消息与分隔线间距更紧。
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 在紧凑模式下显示头像
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 紧凑模式开启时，在用户名旁显示小号作者头像。
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。关闭后，将鼠标悬停在 GIF 上或打开它时才会播放。
 # Context: layout_settings
