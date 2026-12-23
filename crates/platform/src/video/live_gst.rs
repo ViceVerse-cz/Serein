@@ -15,19 +15,19 @@ use std::sync::{
 /// because its parser exists; decodebin also needs an installed ranked decoder.
 pub fn supports_h265() -> bool {
 	static SUPPORTED: AtomicBool = AtomicBool::new(false);
-	supports_codec(&SUPPORTED, "h265parse", "video/x-h265")
+	supports_codec(&SUPPORTED, || probe_codec("h265parse", "video/x-h265"))
 }
 fn supports_av1() -> bool {
 	static SUPPORTED: AtomicBool = AtomicBool::new(false);
-	supports_codec(&SUPPORTED, "av1parse", "video/x-av1")
+	supports_codec(&SUPPORTED, || probe_codec("av1parse", "video/x-av1"))
 }
 /// Opening a hardware decoder can outlast a live frame's decode deadline, so a success is
 /// remembered until restart. A failure is probed again and may recover.
-fn supports_codec(supported: &AtomicBool, parser: &str, media: &str) -> bool {
+fn supports_codec(supported: &AtomicBool, probe: impl FnOnce() -> bool) -> bool {
 	if supported.load(Ordering::Relaxed) {
 		return true;
 	}
-	let available = probe_codec(parser, media);
+	let available = probe();
 	if available {
 		supported.store(true, Ordering::Relaxed);
 	}
@@ -339,12 +339,18 @@ mod tests {
 	#[test]
 	fn only_a_successful_codec_probe_is_remembered() {
 		let supported = AtomicBool::new(false);
-		// No such parser exists, so every real probe fails.
-		let probe = || supports_codec(&supported, "serein-missing-parser", "video/x-av1");
-		assert!(!probe());
-		assert!(!supported.load(Ordering::Relaxed));
-		supported.store(true, Ordering::Relaxed);
-		assert!(probe());
+		let mut calls = 0;
+		let mut check = |result| {
+			supports_codec(&supported, || {
+				calls += 1;
+				result
+			})
+		};
+		assert!(!check(false));
+		assert!(!check(false));
+		assert!(check(true));
+		assert!(check(false));
+		assert_eq!(calls, 3);
 	}
 
 	#[test]
