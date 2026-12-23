@@ -89,6 +89,7 @@ direct-messages = Direct Messages
 find-conversation = Find or start a conversation
 boost-goal = Boost Goal
 boost-goal-count = { $boosts }/{ $goal } Boosts
+boost-goal-boosts = { $boosts } Boosts
 boost-goal-complete = Boost Goal 🎉
 find-conversation-tooltip = Search loaded conversations (Ctrl/Cmd+K)
 friends = Friends
@@ -2070,6 +2071,12 @@ polls-card-end-confirm = End this poll for everyone?
 polls-card-end-now = End now
 # Context: card
 polls-card-end-poll = End Poll
+# Context: voters
+polls-voters-view = View voters
+# Context: voters
+polls-voters-loading = Loading voters…
+# Context: voters
+polls-voters-none = Nobody has voted for this answer.
 # Context: creator
 polls-creator-title = Create a Poll
 # Context: creator
@@ -2406,7 +2413,7 @@ reactions-show-users-reactions = Reactions
 # Context: show_users
 reactions-show-users-retry = Retry
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Showing the first 1,000 reactions.
+reactions-show-users-too-long = This list is too long to show everyone.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2458,7 +2465,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Press the mou
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Compact messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages without avatars, with tighter message and divider spacing.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages, with tighter message and divider spacing.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Show avatars in compact mode
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Small author avatars beside usernames while Compact messages is on.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Visible chat GIFs play automatically. When off, a GIF plays while you hover over it or open it.
 # Context: layout_settings
@@ -4209,7 +4220,7 @@ timeline-show-with-scroll-view-original-message = View original message
 timeline-show-with-scroll-wait-for-readable-current-message-history = Wait for readable, current message history
 # Context: show_with_scroll
 timeline-show-with-scroll-you-cannot-view-this-conversation = You cannot view this conversation.
-# Context: starter_row
+# Context: starter_rule
 timeline-starter-row-thread-started-from-this-message = Thread started from this message
 # Context: unread_banner
 timeline-unread-banner-unread-messages = Unread messages

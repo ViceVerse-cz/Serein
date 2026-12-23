@@ -89,6 +89,7 @@ direct-messages = Messages directs
 find-conversation = Rechercher ou lancer une conversation
 boost-goal = Objectif de boosts
 boost-goal-count = { $boosts }/{ $goal } boosts
+boost-goal-boosts = { $boosts } boosts
 boost-goal-complete = Objectif de boosts 🎉
 find-conversation-tooltip = Rechercher des conversations chargées (Ctrl/Cmd+K)
 friends = Amis
@@ -2031,6 +2032,12 @@ polls-card-end-confirm = Terminer ce sondage pour tout le monde ?
 polls-card-end-now = Terminer maintenant
 # Context: card
 polls-card-end-poll = Terminer le sondage
+# Context: voters
+polls-voters-view = Voir les votants
+# Context: voters
+polls-voters-loading = Chargement des votants…
+# Context: voters
+polls-voters-none = Personne n'a voté pour cette réponse.
 # Context: creator
 polls-creator-title = Créer un sondage
 # Context: creator
@@ -2364,7 +2371,7 @@ reactions-show-users-reactions = Réactions
 # Context: show_users
 reactions-show-users-retry = Réessayer
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Affichage des 1 000 premières réactions.
+reactions-show-users-too-long = Cette liste est trop longue pour afficher tout le monde.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2410,6 +2417,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Appuyez sur l
 reading-chat-reading-settings-compact-message-spacing = Espacement compact des messages
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Des écarts réduits entre les groupes de messages affichent plus de messages à l'écran.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Afficher les avatars en mode compact
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Petits avatars des auteurs à côté des noms d’utilisateur lorsque le mode compact est activé.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Les GIF de chat visibles sont lus automatiquement. Si c'est désactivé, un GIF est lu quand vous le survolez ou l'ouvrez.
 # Context: layout_settings

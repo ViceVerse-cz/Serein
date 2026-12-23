@@ -89,6 +89,11 @@ direct-messages = Přímé zprávy
 find-conversation = Najít nebo začít konverzaci
 boost-goal = Cíl boostů
 boost-goal-count = { $boosts }/{ $goal } boostů
+boost-goal-boosts = { $count ->
+    [one] { $count } boost
+    [few] { $count } boosty
+   *[other] { $count } boostů
+}
 boost-goal-complete = Cíl boostů 🎉
 find-conversation-tooltip = Hledat v načtených konverzacích (Ctrl/Cmd+K)
 friends = Přátelé
@@ -2030,6 +2035,12 @@ polls-card-end-confirm = Ukončit tuto anketu pro všechny?
 polls-card-end-now = Ukončit nyní
 # Context: card
 polls-card-end-poll = Ukončit anketu
+# Context: voters
+polls-voters-view = Zobrazit hlasující
+# Context: voters
+polls-voters-loading = Načítání hlasujících…
+# Context: voters
+polls-voters-none = Pro tuto odpověď nikdo nehlasoval.
 # Context: creator
 polls-creator-title = Vytvořit anketu
 # Context: creator
@@ -2363,7 +2374,7 @@ reactions-show-users-reactions = Reakce
 # Context: show_users
 reactions-show-users-retry = Zkuste to znovu
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Zobrazuje se prvních 1 000 reakcí.
+reactions-show-users-too-long = Tento seznam je příliš dlouhý, takže nelze zobrazit všechny.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2408,7 +2419,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte ko
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv bez avatarů, s menšími mezerami mezi zprávami a oddělovači.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv, s menšími mezerami mezi zprávami a oddělovači.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Zobrazovat avatary v kompaktním režimu
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Malé avatary autorů vedle uživatelských jmen, když je zapnutý kompaktní režim.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky. Když je to vypnuté, GIF se přehraje, když na něj najedete myší nebo ho otevřete.
 # Context: layout_settings

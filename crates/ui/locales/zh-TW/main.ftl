@@ -89,6 +89,7 @@ direct-messages = 私訊
 find-conversation = 尋找或開始對話
 boost-goal = 衝刺目標
 boost-goal-count = { $boosts }/{ $goal } 次衝刺
+boost-goal-boosts = { $boosts } 次衝刺
 boost-goal-complete = 衝刺目標 🎉
 find-conversation-tooltip = 搜尋已載入的對話（Ctrl/Cmd+K）
 friends = 朋友
@@ -2022,6 +2023,12 @@ polls-card-end-confirm = 要為所有人結束這場投票？
 polls-card-end-now = 立即結束
 # Context: card
 polls-card-end-poll = 結束投票
+# Context: voters
+polls-voters-view = 查看投票者
+# Context: voters
+polls-voters-loading = 正在載入投票者…
+# Context: voters
+polls-voters-none = 目前沒有人投給這個答案。
 # Context: creator
 polls-creator-title = 建立投票
 # Context: creator
@@ -2367,7 +2374,7 @@ reactions-show-users-reactions = 反應
 # Context: show_users
 reactions-show-users-retry = 重試
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 僅顯示前 1,000 個反應。
+reactions-show-users-too-long = 此清單太長，無法顯示所有人。
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2412,7 +2419,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 按下滑鼠�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 緊湊訊息
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 名稱顯示在訊息旁且不用頭像，訊息與分隔線間距更緊。
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 名稱顯示在訊息旁，訊息與分隔線間距更緊。
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 在簡潔模式下顯示頭像
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 簡潔模式開啟時，在使用者名稱旁顯示小號作者頭像。
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 畫面中可見的 GIF 會自動播放。關閉後，將滑鼠停在 GIF 上或開啟它時才會播放。
 # Context: layout_settings

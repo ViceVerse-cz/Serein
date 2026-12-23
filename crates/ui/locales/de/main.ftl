@@ -89,6 +89,7 @@ direct-messages = Direktnachrichten
 find-conversation = Unterhaltung suchen oder starten
 boost-goal = Boost-Ziel
 boost-goal-count = { $boosts }/{ $goal } Boosts
+boost-goal-boosts = { $boosts } Boosts
 boost-goal-complete = Boost-Ziel 🎉
 find-conversation-tooltip = Verfügbare Chats durchsuchen (Strg/Befehl+K)
 friends = Freunde
@@ -2019,6 +2020,12 @@ polls-card-end-confirm = Diese Umfrage für alle beenden?
 polls-card-end-now = Jetzt beenden
 # Context: card
 polls-card-end-poll = Umfrage beenden
+# Context: voters
+polls-voters-view = Abstimmende anzeigen
+# Context: voters
+polls-voters-loading = Abstimmende werden geladen…
+# Context: voters
+polls-voters-none = Niemand hat für diese Antwort gestimmt.
 # Context: creator
 polls-creator-title = Umfrage erstellen
 # Context: creator
@@ -2352,7 +2359,7 @@ reactions-show-users-reactions = Reaktionen
 # Context: show_users
 reactions-show-users-retry = Erneut versuchen
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Zeigt die ersten 1.000 Reaktionen.
+reactions-show-users-too-long = Diese Liste ist zu lang, um alle anzuzeigen.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2398,6 +2405,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Mausrad drüc
 reading-chat-reading-settings-compact-message-spacing = Kompakter Nachrichtenabstand
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Kleinere Abstände zwischen Nachrichtengruppen zeigen mehr Nachrichten auf dem Bildschirm.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Avatare im kompakten Modus anzeigen
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Kleine Avatare der Autoren neben den Benutzernamen, wenn der Kompaktmodus aktiviert ist.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Sichtbare GIFs im Chat werden automatisch abgespielt. Ist die Option aus, spielt ein GIF nur beim Darüberfahren mit der Maus oder beim Öffnen.
 # Context: layout_settings

@@ -89,6 +89,7 @@ direct-messages = 다이렉트 메시지
 find-conversation = 대화 찾기 또는 시작하기
 boost-goal = 부스트 목표
 boost-goal-count = { $boosts }/{ $goal } 부스트
+boost-goal-boosts = { $boosts } 부스트
 boost-goal-complete = 부스트 목표 🎉
 find-conversation-tooltip = 불러온 대화 검색(Ctrl/Cmd+K)
 friends = 친구
@@ -1988,6 +1989,12 @@ polls-card-end-confirm = 모든 사람에 대해 이 투표를 종료할까요?
 polls-card-end-now = 지금 종료
 # Context: card
 polls-card-end-poll = 투표 종료
+# Context: voters
+polls-voters-view = 투표한 사람 보기
+# Context: voters
+polls-voters-loading = 투표한 사람 불러오는 중…
+# Context: voters
+polls-voters-none = 이 답변에 투표한 사람이 없습니다.
 # Context: creator
 polls-creator-title = 투표 만들기
 # Context: creator
@@ -2324,7 +2331,7 @@ reactions-show-users-reactions = 반응
 # Context: show_users
 reactions-show-users-retry = 다시 시도
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 반응 1,000개까지 표시합니다.
+reactions-show-users-too-long = 목록이 너무 길어 모두 표시할 수 없습니다.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2366,7 +2373,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 마우스 휠
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 압축 모드에서 아바타 표시
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 압축 모드가 켜져 있을 때 사용자 이름 옆에 작은 작성자 아바타를 표시합니다.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다. 끄면 GIF에 마우스를 올리거나 열었을 때 재생됩니다.
 # Context: layout_settings

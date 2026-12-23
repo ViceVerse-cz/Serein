@@ -89,6 +89,11 @@ direct-messages = Личные сообщения
 find-conversation = Найти или начать беседу
 boost-goal = Цель бустов
 boost-goal-count = { $boosts }/{ $goal } бустов
+boost-goal-boosts = { $count ->
+    [one] { $count } буст
+    [few] { $count } буста
+   *[many] { $count } бустов
+}
 boost-goal-complete = Цель бустов 🎉
 find-conversation-tooltip = Поиск загруженных разговоров (Ctrl/Cmd+K)
 friends = Друзья
@@ -2045,6 +2050,12 @@ polls-card-end-confirm = Завершить этот опрос для всех?
 polls-card-end-now = Завершить сейчас
 # Context: card
 polls-card-end-poll = Завершить опрос
+# Context: voters
+polls-voters-view = Показать проголосовавших
+# Context: voters
+polls-voters-loading = Загрузка проголосовавших…
+# Context: voters
+polls-voters-none = За этот вариант никто не голосовал.
 # Context: creator
 polls-creator-title = Создать опрос
 # Context: creator
@@ -2381,7 +2392,7 @@ reactions-show-users-reactions = Реакции
 # Context: show_users
 reactions-show-users-retry = Повторить
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Показаны первые 1000 реакций.
+reactions-show-users-too-long = Список слишком длинный, чтобы показать всех.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2426,7 +2437,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Нажмит�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Компактные сообщения
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями без аватаров, с более плотными интервалами между сообщениями и разделителями.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Имена рядом с сообщениями, с более плотными интервалами между сообщениями и разделителями.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Показывать аватары в компактном режиме
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Маленькие аватары авторов рядом с именами пользователей, когда включён компактный режим.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Видимые GIF в чате воспроизводятся автоматически. Если выключено, GIF воспроизводится при наведении курсора или при открытии.
 # Context: layout_settings

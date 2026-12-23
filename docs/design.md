@@ -290,6 +290,10 @@ footer. The card spans up to 472px including padding. Long answers wrap while
 their selection markers stay aligned; narrow result rows put tallies beneath the
 answer. Colors continue to resolve from the active Serein palette.
 
+Once results show, an answer row with votes opens the list of its voters. The footer's vote count
+opens the first answer that has votes, including before voting. The dialog is titled with the
+answer and lists accounts like the reaction dialog, without answer tabs.
+
 Open poll creation from Create a poll in the composer's `+` menu.
 The creation dialog uses uppercase field labels, inset question/answer fields,
 answer removal icons, a duration row and a separate footer with multiple-choice
