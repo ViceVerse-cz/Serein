@@ -50,7 +50,11 @@ fn age(channel: &model::Channel) -> Option<String> {
 		1440..43_200 => ("message-requests-age-days", minutes / 1440),
 		_ => return Some(crate::i18n::translate("message-requests-age-month")),
 	};
-	Some(crate::i18n::translate_count(key, count.try_into().ok()?, &[]))
+	Some(crate::i18n::translate_count(
+		key,
+		count.try_into().ok()?,
+		&[],
+	))
 }
 
 impl MessagingUi {
@@ -494,11 +498,9 @@ impl MessagingUi {
 						&[],
 					);
 					ui.add(
-						egui::Label::new(
-							RichText::new(label).size(14.0).color(colors.muted),
-						)
-						.truncate()
-						.selectable(false),
+						egui::Label::new(RichText::new(label).size(14.0).color(colors.muted))
+							.truncate()
+							.selectable(false),
 					);
 				}
 			},

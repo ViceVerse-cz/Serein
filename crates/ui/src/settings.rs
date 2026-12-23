@@ -2741,7 +2741,10 @@ mod search_tests {
 	#[test]
 	fn accessibility_search_uses_local_terms_without_losing_english_aliases() {
 		for term in ["czcionka", "przewijanie", "animacje", "odstępy", "otf"] {
-			assert!(Page::Accessibility.matches(term, Language::Polish), "{term}");
+			assert!(
+				Page::Accessibility.matches(term, Language::Polish),
+				"{term}"
+			);
 		}
 		assert!(!Page::Accessibility.matches("czcionka", Language::English));
 		assert!(!Page::Account.matches("czcionka", Language::Polish));

@@ -91,9 +91,7 @@ impl ServerUpload {
 		let result = match job.result.try_recv() {
 			Ok(result) => result,
 			Err(mpsc::TryRecvError::Empty) => return None,
-			Err(mpsc::TryRecvError::Disconnected) => {
-				Err("server-file-preparation-interrupted")
-			}
+			Err(mpsc::TryRecvError::Disconnected) => Err("server-file-preparation-interrupted"),
 		};
 		let job = self.choosing.take()?;
 		(!job.cancelled.load(Ordering::Acquire)).then_some((job.scope, job.kind, result))
