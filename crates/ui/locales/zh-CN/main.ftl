@@ -6436,6 +6436,7 @@ extensions-ui-description-anonymise-file-names = 为附件分配随机文件名�
 extensions-ui-description-clear-urls = 自动移除发送的 URL 中的跟踪元素。适用于所有平台。
 extensions-ui-description-copy-emoji-markdown = 从表情选择器和回应中将表情复制为 <:blobcatcozy:1026533070955872337> 等格式的文本。
 extensions-ui-description-reverse-image-search = 通过右键菜单使用 Google Lens、Bing、Yandex、TinEye 或 SauceNAO 搜索图像。
+extensions-ui-description-thinner-dark-text = 绘制深色背景上的浅色文字时不加粗其边缘，更接近网页浏览器的效果。
 extensions-ui-description-message-delete-protector = 本次会话中已查看的消息删除后仍以红色显示。禁用或退出登录时清除。
 voice-settings-suppression-low = 低
 voice-settings-suppression-high = 高

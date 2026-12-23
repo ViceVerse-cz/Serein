@@ -6570,6 +6570,7 @@ extensions-ui-description-anonymise-file-names = Присваивает влож
 extensions-ui-description-clear-urls = Автоматически удаляет отслеживающие элементы из отправляемых URL. Доступно на всех платформах.
 extensions-ui-description-copy-emoji-markdown = Копируйте эмодзи из панели выбора и реакций как форматированный текст, например <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Ищите изображения в Google Lens, Bing, Yandex, TinEye или SauceNAO из контекстного меню.
+extensions-ui-description-thinner-dark-text = Отрисовывает светлый текст на тёмном фоне без утолщения контуров, ближе к веб-браузеру.
 extensions-ui-description-message-delete-protector = Показывает красным удалённые сообщения, ранее просмотренные в этой сессии. Очищаются при отключении или выходе.
 voice-settings-suppression-low = Низкая
 voice-settings-suppression-high = Высокая

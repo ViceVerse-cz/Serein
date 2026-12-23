@@ -6496,6 +6496,7 @@ extensions-ui-description-anonymise-file-names = Gibt angehängten Dateien zufä
 extensions-ui-description-clear-urls = Entfernt automatisch Tracking-Elemente aus gesendeten URLs. Auf allen Plattformen verfügbar.
 extensions-ui-description-copy-emoji-markdown = Kopiere Emojis aus Auswahl und Reaktionen als formatierte Zeichenfolgen wie <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Suche Bilder per Kontextmenü mit Google Lens, Bing, Yandex, TinEye oder SauceNAO.
+extensions-ui-description-thinner-dark-text = Zeichnet hellen Text auf dunklem Hintergrund ohne verstärkte Kanten, näher an einem Webbrowser.
 extensions-ui-description-message-delete-protector = Zeigt in dieser Sitzung bereits gesehene Nachrichten nach dem Löschen rot an. Wird bei Deaktivierung oder Abmeldung geleert.
 voice-settings-suppression-low = Niedrig
 voice-settings-suppression-high = Hoch

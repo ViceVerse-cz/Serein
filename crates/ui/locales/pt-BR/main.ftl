@@ -6498,6 +6498,7 @@ extensions-ui-description-anonymise-file-names = Dá nomes aleatórios aos arqui
 extensions-ui-description-clear-urls = Remove automaticamente elementos de rastreamento das URLs enviadas. Disponível em todas as plataformas.
 extensions-ui-description-copy-emoji-markdown = Copie emojis do seletor e das reações como texto formatado, como <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Pesquise imagens com Google Lens, Bing, Yandex, TinEye ou SauceNAO pelo menu de contexto.
+extensions-ui-description-thinner-dark-text = Desenha o texto claro em fundos escuros sem engrossar as bordas, mais próximo de um navegador web.
 extensions-ui-description-message-delete-protector = Mantém em vermelho mensagens já vistas na sessão após a exclusão. São limpas ao desativar ou sair da conta.
 voice-settings-suppression-low = Baixa
 voice-settings-suppression-high = Alta
