@@ -100,6 +100,7 @@ struct RetiringReport {
 	named: bool,
 }
 struct SourceScan {
+	filter: Option<screen::AudioFilter>,
 	generation: u64,
 	context: Option<(u64, Id, u64)>,
 	receive: mpsc::Receiver<Result<SourceList, &'static str>>,
@@ -390,7 +391,7 @@ impl Screen {
 			if !state.demo && self.source_scan.is_none() && ui.screen.supported {
 				let (send, receive) = mpsc::sync_channel(1);
 				let wake = ctx.clone();
-				let list_audio = ui.screen.selected_audio_apps();
+				let filter = ui.screen.selected_audio_apps();
 				self.status = "Looking for screens and windows…".into();
 				match std::thread::Builder::new()
 					.name("screen-sources".into())
@@ -398,12 +399,13 @@ impl Screen {
 						let _ =
 							send.send(discord_voice::screen::sources().map(|sources| SourceList {
 								sources,
-								audio_apps: list_audio.map(discord_voice::screen::audio_apps),
+								audio_apps: filter.map(discord_voice::screen::audio_apps),
 							}));
 						wake.request_repaint();
 					}) {
 					Ok(_) => {
 						self.source_scan = Some(SourceScan {
+							filter,
 							generation: state.generation,
 							context: ui.screen.context,
 							receive,
@@ -423,7 +425,8 @@ impl Screen {
 				Ok(_)
 					if !ui.screen.open
 						|| scan.generation != state.generation
-						|| scan.context != ui.screen.context =>
+						|| scan.context != ui.screen.context
+						|| scan.filter != ui.screen.selected_audio_apps() =>
 				{
 					self.source_scan = None;
 					if ui.screen.open {
@@ -437,8 +440,6 @@ impl Screen {
 				})) => {
 					if let Some(apps) = audio_apps {
 						ui.screen.audio_apps = apps;
-					} else if ui.screen.list_audio_apps() {
-						ui.screen.refresh_requested = true;
 					}
 					ui.screen.sources = sources;
 					ui.screen.selected = ui
@@ -1117,6 +1118,43 @@ mod tests {
 			)),
 			started: Instant::now(),
 		}
+	}
+
+	#[test]
+	fn changed_audio_filter_discards_completed_scan_and_requests_refresh() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		let mut ui = ui::MessagingUi::default();
+		ui.screen.open = true;
+		ui.screen.audio_apps.push(screen::AudioApp {
+			id: 2,
+			name: "Cached app".into(),
+		});
+		let (send, receive) = mpsc::sync_channel(1);
+		send.send(Ok(SourceList {
+			sources: Vec::new(),
+			audio_apps: Some(Vec::new()),
+		}))
+		.unwrap();
+		let mut ids = [0; screen::MAX_AUDIO_APPS];
+		ids[0] = 1;
+		let mut desktop = Screen {
+			source_scan: Some(SourceScan {
+				filter: Some(screen::AudioFilter::Apps(ids)),
+				generation: state.generation,
+				context: ui.screen.context,
+				receive,
+			}),
+			..Default::default()
+		};
+
+		desktop.poll(&runtime, &state, &mut ui, &egui::Context::default(), None);
+		assert_eq!(ui.screen.audio_apps[0].id, 2);
+		assert!(ui.screen.refresh_requested);
+		assert!(desktop.source_scan.is_none());
 	}
 
 	#[test]
