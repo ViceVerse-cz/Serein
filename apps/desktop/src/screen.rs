@@ -726,7 +726,7 @@ impl Screen {
 				Some(Notice::Failed(error)) => failure = Some(error.into()),
 				None => {}
 			}
-			if failure.is_none() {
+			if failure.is_none() && !live.worker.awaiting_adoption() {
 				failure = live.worker.result().map(|result| {
 					result
 						.err()
@@ -739,6 +739,9 @@ impl Screen {
 					ui.screen.finish_settings_change(None);
 				} else if live.worker.awaiting_adoption() {
 					ctx.request_repaint_after(Duration::from_millis(50));
+				} else if live.worker.paused() {
+					live.replacement = None;
+					ui.screen.finish_settings_change(None);
 				} else {
 					live.source = settings.source;
 					live.replacement = None;

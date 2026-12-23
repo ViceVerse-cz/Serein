@@ -1221,9 +1221,11 @@ pub(super) fn audio_apps() -> Result<Vec<AudioApp>, &'static str> {
 	let mut native = Native::new()?;
 	let started = Instant::now();
 	let mut listing: Option<Enumeration> = None;
-	while started.elapsed() < TIMEOUT {
+	// Enumeration owns its own deadline, including the optional client fallback.
+	loop {
 		match native.poll(10)? {
-			pulse::PA_CONTEXT_READY => {}
+			pulse::PA_CONTEXT_READY if listing.is_some() || started.elapsed() < TIMEOUT => {}
+			_ if started.elapsed() >= TIMEOUT => break,
 			pulse::PA_CONTEXT_FAILED | pulse::PA_CONTEXT_TERMINATED => break,
 			_ => continue,
 		}
@@ -1655,6 +1657,9 @@ pub(super) fn check_isolation() {
 			listing: Box::new(bounded),
 			started: Instant::now(),
 		};
+		enumeration.listing.clients_done = false;
+		assert!(enumeration.take().unwrap().is_none());
+		enumeration.started -= TIMEOUT + Duration::from_millis(1);
 		let inputs = enumeration.take().unwrap().unwrap();
 		assert_eq!(inputs.len(), 1);
 		assert_eq!(inputs[0].binary, "game");

@@ -145,7 +145,7 @@ pub fn audio_apps(_filter: client_core::screen::AudioFilter) -> Vec<client_core:
 	#[cfg(target_os = "linux")]
 	let apps = audio_linux::audio_apps().unwrap_or_default();
 	#[cfg(target_os = "macos")]
-	let apps = capture::audio_apps();
+	let apps = capture::audio_apps(_filter);
 	#[cfg(target_os = "windows")]
 	let apps = capture::audio_apps(_filter);
 	#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
@@ -203,6 +203,13 @@ pub struct Worker {
 }
 
 pub type ChangeResult = Result<(), Cow<'static, str>>;
+
+#[cfg(any(target_os = "windows", test))]
+fn can_reconfigure(current: Settings, next: Settings) -> bool {
+	current.audio == next.audio
+		&& current.audio_filter == next.audio_filter
+		&& current.cursor == next.cursor
+}
 
 /// Commit capture or quality settings only after the replacement encoder is available.
 #[cfg(any(target_os = "windows", test))]
@@ -517,7 +524,7 @@ impl Worker {
 		}
 	}
 
-	/// Cleared by the transport only after the replacement and audio setup succeed.
+	/// Cleared after adoption or refusal. A refused source stays paused.
 	pub fn awaiting_adoption(&self) -> bool {
 		self.state.pending.load(Ordering::Acquire)
 	}
@@ -787,9 +794,7 @@ fn encode_loop(
 			if source_change.is_none()
 				&& let Ok(request) = updates.try_recv()
 			{
-				if request.settings.audio != settings.audio
-					|| request.settings.cursor != settings.cursor
-				{
+				if !can_reconfigure(settings, request.settings) {
 					let _ = request.reply.try_send(Err(
 						"The live share's audio and cursor settings are fixed".into(),
 					));
@@ -1354,6 +1359,26 @@ fn fit_frame(frame: RawFrame, width: u32, height: u32) -> Result<Vec<u8>, &'stat
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn live_quality_change_cannot_silently_narrow_system_audio() {
+		use client_core::screen::{AudioFilter, MAX_AUDIO_APPS};
+		let current = Settings {
+			source: SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			audio: true,
+			cursor: true,
+			audio_filter: AudioFilter::System,
+		};
+		let mut next = Settings { fps: 60, ..current };
+		assert!(can_reconfigure(current, next));
+		let mut ids = [0; MAX_AUDIO_APPS];
+		ids[0] = 1;
+		next.audio_filter = AudioFilter::Apps(ids);
+		assert!(!can_reconfigure(current, next));
+	}
 
 	#[test]
 	fn failed_live_encoder_keeps_the_current_capture_and_allows_retry() {

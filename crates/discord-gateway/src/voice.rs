@@ -19,8 +19,8 @@ use zeroize::Zeroizing;
 /// Rapid mute/deafen toggles inside this window collapse into one voice state update.
 const STATE_COALESCE: Duration = Duration::from_millis(120);
 
-// Retain four full rounds of stop echoes even when all watch slots turn over.
-const STOP_HISTORY: usize = 4 * voice::MAX_WATCHED_STREAMS;
+// Keep the original echo window independent of the number of watch slots.
+const STOP_HISTORY: usize = 8;
 
 struct StreamAttempt {
 	channel: Id,
@@ -3615,7 +3615,7 @@ mod tests {
 		// Rolling back a failed stop at capacity also restores the oldest record it
 		// evicted: that stop's echo stays suppressed, the failed stop's does not.
 		events.lock().unwrap().clear();
-		for user in 10..26u64 {
+		for user in 9..18u64 {
 			calls
 				.stream_packet(
 					Command::WatchStream {
@@ -3661,6 +3661,15 @@ mod tests {
 			)
 			.unwrap();
 		calls.watch_stop_send_failed();
+		delete(&mut calls, br#"{"stream_key":"call:20:9"}"#);
+		assert!(matches!(
+			events.lock().unwrap().pop(),
+			Some(Event::Voice(voice::Event::ParticipantStream {
+				user: Id(9),
+				streaming: false,
+				..
+			}))
+		));
 		delete(&mut calls, br#"{"stream_key":"call:20:10"}"#);
 		assert!(
 			events.lock().unwrap().is_empty(),

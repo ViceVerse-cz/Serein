@@ -638,6 +638,8 @@ fit; ordinary 720p/1080p use does not allocate the ceiling. Regression coverage 
 UHD YUV presentation/item pressure, RGBA byte pressure, HEVC crop/padding rejection and
 GStreamer sample copying before allocation. These are component bounds, excluding
 native decoder reference pictures, GPU textures and other application allocations.
+The four-stream limit is a calculated bound. No before-and-after runtime measurements
+for four streams or screenshots of the viewer controls are available.
 
 Eight-second synthetic `testsrc2` workloads pass through production clock, stream audio,
 playout and native GStreamer decoding on Linux. Each includes a temporary +200 ms RTP

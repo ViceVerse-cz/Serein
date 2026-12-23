@@ -434,7 +434,7 @@ fn audio_app(pid: i32, name: String) -> Option<AudioApp> {
 	AudioApp::new(pid.try_into().ok()?, start, name)
 }
 
-pub(crate) fn audio_apps() -> Vec<AudioApp> {
+pub(crate) fn audio_apps(filter: AudioFilter) -> Vec<AudioApp> {
 	initialize();
 	let Ok(content) = SCShareableContent::get() else {
 		return Vec::new();
@@ -451,10 +451,29 @@ pub(crate) fn audio_apps() -> Vec<AudioApp> {
 	}
 	let mut apps = content.applications();
 	apps.sort_by_key(|app| !visible.contains(&app.process_id()));
-	apps.into_iter()
-		.filter_map(|app| audio_app(app.process_id(), app.application_name()))
-		.take(MAX_SOURCES)
-		.collect()
+	picker_apps(
+		filter,
+		apps.into_iter()
+			.filter_map(|app| audio_app(app.process_id(), app.application_name())),
+	)
+}
+
+fn picker_apps(filter: AudioFilter, apps: impl Iterator<Item = AudioApp>) -> Vec<AudioApp> {
+	const LIMIT: usize = client_core::screen::MAX_AUDIO_APPS;
+	let mut selected = Vec::new();
+	let mut others = Vec::new();
+	for app in apps {
+		if filter.allows(app.id) {
+			selected.push(app);
+			if selected.len() == LIMIT {
+				break;
+			}
+		} else if others.len() < LIMIT {
+			others.push(app);
+		}
+	}
+	selected.extend(others.into_iter().take(LIMIT - selected.len()));
+	selected
 }
 
 // Use a second, audio-only stream. Filtering the picture's stream would
@@ -666,7 +685,21 @@ impl Drop for Capture {
 
 #[cfg(test)]
 mod tests {
-	use super::{await_picker, content_pixels};
+	use super::{AudioApp, AudioFilter, await_picker, content_pixels, picker_apps};
+
+	#[test]
+	fn selected_background_app_survives_visible_apps_filling_the_picker() {
+		let mut ids = [0; client_core::screen::MAX_AUDIO_APPS];
+		let last = ids.len() as u64 + 1;
+		ids[0] = last;
+		let apps = (1..=last).map(|id| AudioApp {
+			id,
+			name: id.to_string(),
+		});
+		let result = picker_apps(AudioFilter::Apps(ids), apps);
+		assert_eq!(result.len(), ids.len());
+		assert!(result.iter().any(|app| app.id == last));
+	}
 	use screencapturekit::cg::CGRect;
 	use std::sync::{atomic::AtomicBool, mpsc};
 	use std::time::{Duration, Instant};

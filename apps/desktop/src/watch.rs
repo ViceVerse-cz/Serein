@@ -62,7 +62,15 @@ impl Scheduled {
 	/// Rate-limit decoded pictures only. Dropping interdependent encoded frames
 	/// would corrupt the decoder until the next keyframe.
 	fn receive(&mut self, frame: discord_voice::RemoteFrame<'_>, now: Instant) -> bool {
-		self.expire_sample(now);
+		// Keep a one-fps sample across display expiry, but restart after a stall.
+		if self
+			.last_received
+			.is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_secs(2))
+		{
+			self.metrics = (0, 0);
+			self.sample = None;
+			self.accepted = 0;
+		}
 		self.last_received = Some(now);
 		let (start, bytes) = *self.sample.get_or_insert((now, frame.encoded_total));
 		let elapsed = now.saturating_duration_since(start);
@@ -91,21 +99,14 @@ impl Scheduled {
 		self.last_frame = Some(now);
 		true
 	}
-	fn rates(&mut self, now: Instant) -> (u32, u64, u64) {
-		self.expire_sample(now);
-		(self.metrics.0, self.metrics.1, self.dropped)
-	}
-	// Either polling or a resumed frame can observe the stall first.
-	fn expire_sample(&mut self, now: Instant) {
+	fn rates(&self, now: Instant) -> (u32, u64, u64) {
 		if self
 			.last_received
 			.is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_secs(1))
 		{
-			self.metrics = (0, 0);
-			self.sample = None;
-			self.last_received = None;
-			self.accepted = 0;
+			return (0, 0, self.dropped);
 		}
+		(self.metrics.0, self.metrics.1, self.dropped)
 	}
 	fn store(&mut self, frame: discord_voice::RemoteFrame<'_>) -> bool {
 		let Some(presentation) = frame.presentation.clone() else {
@@ -1024,11 +1025,17 @@ mod tests {
 		}
 		assert_eq!(queue.rates(now + Duration::from_secs(5)), (2, 16000, 2));
 		// No poll during the gap. The first frame starts a fresh window.
-		let later = now + Duration::from_secs(6);
+		let later = now + Duration::from_secs(8);
 		let mut resumed = frame(2, 2, &pixels);
 		resumed.encoded_total = 12000;
 		assert!(queue.receive(resumed, later));
 		assert_eq!(queue.rates(later), (0, 0, 2));
+		let sparse = later + Duration::from_secs(1);
+		assert_eq!(queue.rates(sparse), (0, 0, 2));
+		let mut next = frame(2, 2, &pixels);
+		next.encoded_total = 13000;
+		assert!(queue.receive(next, sparse));
+		assert_eq!(queue.rates(sparse), (1, 8000, 2));
 	}
 
 	#[test]

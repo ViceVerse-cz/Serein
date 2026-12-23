@@ -1524,6 +1524,19 @@ fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Optio
 	}
 }
 
+// Keep the successor's control channel even on refusal so Resume can queue another source.
+fn admit_replacement(
+	source: &mut crate::screen::Video,
+	(next, encoder): crate::screen::Replacement,
+) -> Option<Option<opus2::Encoder>> {
+	*source = next;
+	if source.frames.is_closed() || source.state.paused.load(Ordering::Acquire) {
+		source.state.paused.store(true, Ordering::Release);
+		return None;
+	}
+	Some(encoder)
+}
+
 // A paused stream must never fall through to the retired capture, even when
 // a black keyframe cannot be encoded. Signaling can still adopt a replacement.
 enum PausedVideo {
@@ -1800,9 +1813,8 @@ async fn run_stream_inner(
 				}
 				announced = false;
 				clock.offset = None;
-				if let Some((next, encoder)) = next {
+				if let Some(encoder) = next.and_then(|next| admit_replacement(source, next)) {
 					share_audio = encoder.map(StreamAudio::new);
-					*source = next;
 					rate.set_maximum(source.max_bitrate);
 					source.bitrate.store(rate.target, Ordering::Release);
 					privacy = None;
@@ -3119,9 +3131,17 @@ mod tests {
 				.now_or_never()
 				.is_none()
 		);
-		let (_next, video) = crate::screen::Worker::synthetic_preview(source.settings);
+		let (next, video) = crate::screen::Worker::synthetic_preview(source.settings);
 		worker.replace_with(video).unwrap();
-		assert!(source.replacement.try_recv().is_ok());
+		let (mut candidate, encoder) = source.replacement.try_recv().unwrap();
+		candidate.frames.close();
+		assert!(admit_replacement(&mut source, (candidate, encoder)).is_none());
+		source.state.pending.store(false, Ordering::Release);
+		assert!(next.paused());
+		let (_retry, video) = crate::screen::Worker::synthetic_preview(source.settings);
+		next.replace_with(video).unwrap();
+		let retry = source.replacement.try_recv().unwrap();
+		assert!(admit_replacement(&mut source, retry).is_some());
 	}
 
 	#[test]

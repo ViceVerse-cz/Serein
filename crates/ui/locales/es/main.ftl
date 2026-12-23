@@ -7026,7 +7026,7 @@ role-permissions-voice-status = Definir el estado del canal de voz
 role-permissions-voice-status-detail = Permite a los miembros crear y cambiar el estado de un canal de voz.
 
 watch-controls = Controles de la transmisión
-watch-rate = Fotogramas por segundo (fps)
+watch-rate = Frecuencia de visualización (fps)
 watch-stats = Estadísticas de la transmisión
 watch-dropped = Fotogramas perdidos
 watch-fit = Ajustar a la ventana
