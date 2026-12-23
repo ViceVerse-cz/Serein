@@ -208,6 +208,61 @@ fn selection_preview_and_pending_cards_preserve_vote_actions() {
 }
 
 #[test]
+fn result_rows_open_voters_without_voting() {
+	let (state, mut message) = fixture();
+	let poll = message.poll.as_mut().unwrap();
+	poll.results_known = true;
+	poll.answers[0].votes = 2;
+	let ctx = context(false);
+	let mut cards = Cards::default();
+	// Before voting a row only selects.
+	let (_, _, text) = card_frame(&ctx, &mut cards, &state, &message, 500.0, vec![]);
+	let (action, _, _) = card_frame(
+		&ctx,
+		&mut cards,
+		&state,
+		&message,
+		500.0,
+		click(position(&text, "Minecraft")),
+	);
+	assert!(action.is_none());
+	assert_eq!(cards.selection.as_ref().unwrap().2, vec![1]);
+	assert_eq!(cards.voters, None);
+	// Its footer count is the way to the voters without voting.
+	let (_, _, text) = card_frame(&ctx, &mut cards, &state, &message, 500.0, vec![]);
+	// Built by the card's own helper: Fluent wraps the number in isolation marks.
+	let votes = vote_label(2);
+	let count = text
+		.iter()
+		.find(|(label, _)| label.starts_with(&votes))
+		.expect("footer vote count")
+		.1;
+	let (action, _, _) = card_frame(
+		&ctx,
+		&mut cards,
+		&state,
+		&message,
+		500.0,
+		click(count.left_center() + Vec2::new(8.0, 0.0)),
+	);
+	assert!(action.is_none());
+	assert_eq!(cards.voters.take(), Some((message.id, 1)));
+	// In results a row opens that answer's voters and never votes.
+	message.poll.as_mut().unwrap().answers[0].me = true;
+	let (_, _, text) = card_frame(&ctx, &mut cards, &state, &message, 500.0, vec![]);
+	let (action, _, _) = card_frame(
+		&ctx,
+		&mut cards,
+		&state,
+		&message,
+		500.0,
+		click(position(&text, "Minecraft")),
+	);
+	assert!(action.is_none());
+	assert_eq!(cards.voters.take(), Some((message.id, 1)));
+}
+
+#[test]
 fn creator_forwards_hide_nitro_emojis_to_its_picker() {
 	let (mut state, _) = fixture();
 	let channel = state.selected.unwrap();

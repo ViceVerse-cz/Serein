@@ -3,7 +3,7 @@ use crate::{
 	State,
 	auth::{AuthState, Failure},
 };
-use model::{Freshness, Id, Message, Patch, polls::Create};
+use model::{Freshness, Id, Message, Patch, User, polls::Create};
 
 pub enum Action {
 	Create(Box<Create>),
@@ -33,8 +33,33 @@ pub enum Event {
 		add: bool,
 	},
 }
+/// One page of the accounts that chose an answer. A read, so never `pending`.
+pub struct VotersRequest {
+	pub channel: Id,
+	pub message: Id,
+	pub answer: u32,
+	pub after: Option<Id>,
+	pub request: u64,
+}
+pub struct VotersPage {
+	pub channel: Id,
+	pub message: Id,
+	pub answer: u32,
+	pub request: u64,
+	pub result: Result<Vec<User>, Failure>,
+}
+pub struct Voters {
+	pub channel: Id,
+	pub message: Id,
+	pub answer: u32,
+	pub users: Vec<User>,
+	pub loading: bool,
+	pub exhausted: bool,
+	pub error: Option<&'static str>,
+}
 #[derive(Default)]
 pub struct Polls {
+	pub voters: Option<Voters>,
 	pub pending: Option<(Id, Option<Id>, u64)>,
 	pub created: u64,
 	pub error: Option<&'static str>,
@@ -69,6 +94,15 @@ impl State {
 			&& !message.ephemeral
 			&& !self.timeline.is_deleted(message.id)
 			&& message.poll.as_ref().is_some_and(|p| !p.ended(now_ms()))
+	}
+	pub fn request_poll_voters(&mut self, _message: Id, _answer: u32) -> Option<crate::Command> {
+		None
+	}
+	pub fn next_poll_voters_page(&mut self) -> Option<crate::Command> {
+		None
+	}
+	pub(crate) fn apply_poll_voters(&mut self, _page: VotersPage) -> Result<(), &'static str> {
+		Ok(())
 	}
 	pub fn prepare_poll(&mut self, message: Option<Id>, action: Action) -> Option<crate::Command> {
 		let channel = self.selected?;
@@ -239,5 +273,112 @@ impl State {
 			}
 		}
 		Ok(())
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use model::{Channel, polls::Media};
+
+	#[test]
+	fn poll_voters_are_paged_deduplicated_and_stale_safe() {
+		let mut message = crate::tests::message(10);
+		let channel = message.channel;
+		let id = message.id;
+		let mut poll = Create {
+			question: "Synthetic?".into(),
+			answers: ["Yes", "No"]
+				.into_iter()
+				.map(|text| Media {
+					text: text.into(),
+					emoji: None,
+				})
+				.collect(),
+			duration: 24,
+			multiselect: false,
+		}
+		.fixture(now_ms());
+		poll.results_known = true;
+		poll.answers[0].votes = 101;
+		poll.answers[1].votes = 1;
+		message.poll = Some(Box::new(poll));
+		let mut state = State {
+			selected: Some(channel),
+			user: Some(message.author.clone()),
+			channels: vec![Channel {
+				user_limit: None,
+				bitrate: None,
+				topic: None,
+				slowmode: 0,
+				id: channel,
+				guild: None,
+				parent_id: None,
+				kind: 1,
+				name: "Synthetic".into(),
+				position: 0,
+				recipients: vec![],
+				last_message: None,
+				icon: None,
+				member_list_id: None,
+				tags: None,
+				message_count: None,
+				owner: None,
+			}],
+			gateway_connected: true,
+			auth: AuthState::Authenticated,
+			freshness: Freshness::Fresh,
+			..State::default()
+		};
+		state.timeline.insert(message, false, false).unwrap();
+		let user = |id| User {
+			username: None,
+			primary_guild: None,
+			cosmetics: None,
+			id: Id(id),
+			name: format!("User {id}"),
+			avatar: None,
+			discriminator: 0,
+			kind: Default::default(),
+			webhook: false,
+		};
+		let page = |answer, request, users| VotersPage {
+			channel,
+			message: id,
+			answer,
+			request,
+			result: Ok(users),
+		};
+		let Some(crate::Command::PollVoters(first)) = state.request_poll_voters(id, 1) else {
+			panic!("no voters request for the chosen answer")
+		};
+		assert_eq!(
+			(first.channel, first.message, first.answer, first.after),
+			(channel, id, 1, None)
+		);
+		state
+			.apply_poll_voters(page(1, first.request, (1..=100).map(user).collect()))
+			.unwrap();
+		let Some(crate::Command::PollVoters(second)) = state.next_poll_voters_page() else {
+			panic!("a full page did not offer the next one")
+		};
+		assert_eq!(second.after, Some(Id(100)));
+		state
+			.apply_poll_voters(page(1, second.request, vec![user(100), user(101)]))
+			.unwrap();
+		let voters = state.polls.voters.as_ref().unwrap();
+		assert_eq!(voters.users.len(), 101);
+		assert!(voters.exhausted && !voters.loading);
+		assert!(state.request_poll_voters(id, 2).is_some());
+		state
+			.apply_poll_voters(page(1, second.request, vec![user(500)]))
+			.unwrap();
+		let voters = state.polls.voters.as_ref().unwrap();
+		assert_eq!(voters.answer, 2);
+		assert!(voters.users.is_empty() && voters.loading);
+		// Reading voters must never hold the slot that voting needs.
+		assert!(state.polls.pending.is_none());
+		state.polls.reset();
+		assert!(state.polls.voters.is_none());
 	}
 }

@@ -97,6 +97,7 @@ pub const SENDING_TOO_FAST: auth::Failure =
 
 pub enum Command {
 	Polls(polls::Request),
+	PollVoters(polls::VotersRequest),
 	StickerPacks,
 	Sticker(Id),
 	Interaction(interactions::Request),
@@ -529,6 +530,7 @@ fn prepare_navigation(
 }
 pub enum Event {
 	Polls(polls::Event),
+	PollVoters(polls::VotersPage),
 	StickerEntitlement {
 		user: Id,
 		premium_type: Patch<u8>,
@@ -3581,6 +3583,7 @@ impl State {
 				Ok(())
 			}
 			Event::Polls(event) => self.apply_poll(event),
+			Event::PollVoters(page) => self.apply_poll_voters(page),
 			Event::Reactions(event) => self.apply_reactions(event),
 			Event::InviteChallenge { request, challenge } => {
 				self.apply_invite_challenge(request, *challenge);

@@ -19,6 +19,9 @@ use model::{
 #[derive(Default)]
 pub struct Cards {
 	selection: Option<(Id, Id, Vec<u32>, bool)>,
+	/// `(message, answer)` whose voters the last click asked to see.
+	#[cfg_attr(not(test), allow(dead_code))]
+	voters: Option<(Id, u32)>,
 }
 impl Cards {
 	pub fn show(

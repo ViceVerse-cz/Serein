@@ -4650,6 +4650,13 @@ impl Desktop {
 				Command::Polls(request) => {
 					polls_demo::respond(&self.state, request, &mut self.synthetic_id)
 				}
+				Command::PollVoters(request) => Event::PollVoters(client_core::polls::VotersPage {
+					channel: request.channel,
+					message: request.message,
+					answer: request.answer,
+					request: request.request,
+					result: Err(Failure::Protocol),
+				}),
 				Command::Reactions(command) => {
 					use client_core::reactions::{Command as R, Event as E};
 					Event::Reactions(match command {

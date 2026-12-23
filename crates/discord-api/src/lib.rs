@@ -1910,6 +1910,13 @@ impl DiscordApi {
 					result: result.map(Box::new),
 				})
 			}
+			Command::PollVoters(request) => Event::PollVoters(client_core::polls::VotersPage {
+				channel: request.channel,
+				message: request.message,
+				answer: request.answer,
+				request: request.request,
+				result: Err(Failure::Protocol),
+			}),
 			Command::Reactions(command) => {
 				use client_core::reactions::{Command as R, Event as E};
 				Event::Reactions(match command {
@@ -4834,6 +4841,85 @@ mod tests {
 			usable_delay([Some(0.0), Some(-1.0), Some(f64::NAN), Some(120.0)]),
 			Some(120.0)
 		);
+	}
+
+	#[tokio::test]
+	async fn poll_voters_read_uses_answer_route_and_wrapped_users() {
+		use tokio::{
+			io::{AsyncReadExt, AsyncWriteExt},
+			net::TcpListener,
+		};
+		let user = |id: u64| format!(r#"{{"id":"{id}","username":"Synthetic"}}"#);
+		let oversized = (1..=101).map(user).collect::<Vec<_>>().join(",");
+		for (body, accepted) in [
+			(format!(r#"{{"users":[{}]}}"#, user(9)), true),
+			(format!("[{}]", user(9)), false),
+			(format!(r#"{{"users":[{oversized}]}}"#), false),
+		] {
+			tokio::time::timeout(Duration::from_secs(5), async {
+				let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+				let mut api = DiscordApi::new(Arc::new(
+					SessionSecret::from_owner_input("SYNTHETIC_POLL_VOTERS_TOKEN".into()).unwrap(),
+				))
+				.unwrap();
+				api.base = format!("http://{}", listener.local_addr().unwrap());
+				let server = tokio::spawn(async move {
+					let (mut socket, _) = listener.accept().await.unwrap();
+					let mut request = Vec::new();
+					while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+						let mut bytes = [0; 1024];
+						let n = socket.read(&mut bytes).await.unwrap();
+						assert!(n > 0 && request.len() < 64 * 1024);
+						request.extend_from_slice(&bytes[..n]);
+					}
+					let request = String::from_utf8(request).unwrap();
+					assert!(
+						request.starts_with(
+							"GET /channels/1/polls/2/answers/3?limit=100&after=4 HTTP/1.1\r\n"
+						),
+						"{request}"
+					);
+					socket
+						.write_all(
+							format!(
+								"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+								body.len()
+							)
+							.as_bytes(),
+						)
+						.await
+						.unwrap();
+				});
+				let event = api
+					.execute(Command::PollVoters(client_core::polls::VotersRequest {
+						channel: model::Id(1),
+						message: model::Id(2),
+						answer: 3,
+						after: Some(model::Id(4)),
+						request: 7,
+					}))
+					.await;
+				let Event::PollVoters(page) = event else {
+					panic!("a voters read produced another event")
+				};
+				assert_eq!(
+					(page.channel, page.message, page.answer, page.request),
+					(model::Id(1), model::Id(2), 3, 7)
+				);
+				// Checked before joining the server, which waits forever if nothing was sent.
+				if accepted {
+					assert!(
+						matches!(&page.result, Ok(users) if users.len() == 1 && users[0].id == model::Id(9)),
+						"wrapped voters were not decoded"
+					);
+				} else {
+					assert!(matches!(page.result, Err(Failure::Protocol)));
+				}
+				server.await.unwrap();
+			})
+			.await
+			.unwrap();
+		}
 	}
 
 	#[tokio::test]
