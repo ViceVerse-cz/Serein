@@ -1,6 +1,6 @@
 //! The message a thread hangs off, fetched once per selected thread and shown at its top.
-use crate::{Command, State, auth::AuthState, auth::Failure};
-use model::{Id, Message};
+use crate::{Command, Event, State, auth::AuthState, auth::Failure};
+use model::{Id, Message, MessagePatch};
 
 /// One bounded starter fetch at a time; the result belongs to exactly one thread.
 #[derive(Default)]
@@ -85,6 +85,75 @@ impl State {
 			}
 			_ => self.thread_starter.failed = Some(thread),
 		}
+	}
+	/// Keeps the copy in step with its message. That lives in the parent channel, so no open
+	/// timeline applies these changes to it.
+	pub(crate) fn observe_thread_starter(&mut self, event: &Event) {
+		match event {
+			Event::Patch(patch) => self.patch_thread_starter(patch),
+			Event::Delete { channel, id } => self.delete_thread_starter(*channel, *id),
+			Event::DeleteBulk { channel, ids } if ids.len() <= 100 => {
+				for id in ids {
+					self.delete_thread_starter(*channel, *id);
+				}
+			}
+			_ => {}
+		}
+	}
+	/// Whether `id` in `channel` started the open thread; the two share the ID. Only the open
+	/// thread has starter state.
+	fn starts_open_thread(&self, channel: Id, id: Id) -> bool {
+		self.selected == Some(id)
+			&& self
+				.channel(id)
+				.is_some_and(|thread| thread.parent_id == Some(channel))
+	}
+	fn patch_thread_starter(&mut self, patch: &MessagePatch) {
+		if !self.starts_open_thread(patch.channel, patch.id) {
+			return;
+		}
+		// A fetch in flight may have read the message before this change, so ask again.
+		if self
+			.thread_starter
+			.pending
+			.is_some_and(|(thread, _)| thread == patch.id)
+		{
+			self.thread_starter.pending = None;
+		}
+		let Some((_, message)) = self
+			.thread_starter
+			.loaded
+			.as_mut()
+			.filter(|(thread, _)| *thread == patch.id)
+		else {
+			return;
+		};
+		let mut updated = message.clone();
+		session_cache::apply_patch(&mut updated, patch);
+		if updated.bytes() <= crate::MAX_EVENT_BYTES
+			&& session_cache::Timeline::valid_message(&updated)
+		{
+			*message = updated;
+		} else {
+			self.thread_starter.loaded = None;
+		}
+		self.revision += 1;
+	}
+	fn delete_thread_starter(&mut self, channel: Id, id: Id) {
+		if !self.starts_open_thread(channel, id) {
+			return;
+		}
+		let starter = &mut self.thread_starter;
+		starter.pending = starter.pending.filter(|(thread, _)| *thread != id);
+		if starter
+			.loaded
+			.as_ref()
+			.is_some_and(|(thread, _)| *thread == id)
+		{
+			starter.loaded = None;
+		}
+		starter.failed = Some(id);
+		self.revision += 1;
 	}
 	/// Forget everything about starters; navigation or session changes make them stale.
 	pub(crate) fn reset_thread_starter(&mut self) {

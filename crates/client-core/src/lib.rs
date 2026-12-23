@@ -3300,6 +3300,7 @@ impl State {
 			self.clear_search();
 			self.search_target = None;
 		}
+		self.observe_thread_starter(&envelope.event);
 		// Search is a snapshot. A mutation can race an in-flight index response; invalidate
 		// its snippets instead of restoring deleted/edited text from an older index.
 		if matches!(&envelope.event,Event::Patch(p) if Some(p.channel)==self.selected)

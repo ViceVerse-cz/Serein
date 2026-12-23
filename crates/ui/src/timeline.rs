@@ -3025,8 +3025,25 @@ impl TimelineView {
 			&& self.at_current_latest
 			&& state.live_edge_latest().is_some()
 			&& ui.input(|input| input.focused);
+		// The extension tweak and the device preference are alternatives for the same filter; a
+		// plugin can only turn blocked rows off, and only the preference widens it to ignored
+		// authors.
+		let hide_blocked = self.hide_blocked_messages
+			|| crate::interface_tweaks::on(
+				ui.ctx(),
+				extensions::InterfaceTweak::HiddenBlockedMessages,
+			);
+		let hide_ignored = self.hide_blocked_messages && self.hide_ignored_messages;
+		// A thread's starter joins the rows only once the whole thread history is loaded. It
+		// follows the same local presentation filter as the conversation rows below.
+		let starter = state
+			.thread_starter()
+			.filter(|_| history_complete(state))
+			.filter(|message| {
+				message_visible(state, message.author.id, hide_blocked, hide_ignored)
+			});
 		// The system row hidden under a shown starter cannot carry the divider.
-		let starter_shown = self.starter_row.is_some();
+		let starter_shown = starter.is_some();
 		let hidden = |message: &Message| starter_shown && message.kind == 21;
 		let first_unread = state
 			.selected
@@ -3086,23 +3103,6 @@ impl TimelineView {
 		self.applied_spoiler_media_style = self.spoiler_media_style;
 		self.applied_username_display = self.username_display;
 		self.applied_show_device_indicator = self.show_device_indicator;
-		// The extension tweak and the device preference are alternatives for the same filter; a
-		// plugin can only turn blocked rows off, and only the preference widens it to ignored
-		// authors.
-		let hide_blocked = self.hide_blocked_messages
-			|| crate::interface_tweaks::on(
-				ui.ctx(),
-				extensions::InterfaceTweak::HiddenBlockedMessages,
-			);
-		let hide_ignored = self.hide_blocked_messages && self.hide_ignored_messages;
-		// A thread's starter joins the rows only once the whole thread history is loaded. It
-		// follows the same local presentation filter as the conversation rows below.
-		let starter = state
-			.thread_starter()
-			.filter(|_| history_complete(state))
-			.filter(|message| {
-				message_visible(state, message.author.id, hide_blocked, hide_ignored)
-			});
 		let starter_id = starter.map(|m| m.id);
 		let intro_empty = state.timeline.display_iter().next().is_none()
 			&& !state

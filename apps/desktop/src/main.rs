@@ -6723,7 +6723,12 @@ fn audio_attachment_rendered(
 	attachment: &model::Attachment,
 	origin: ui::AudioOrigin,
 ) -> bool {
-	state.timeline.get_display(id).is_some_and(|message| {
+	// A thread's starter is drawn like a timeline message but is kept outside the timeline.
+	let message = state
+		.timeline
+		.get_display(id)
+		.or_else(|| state.thread_starter().filter(|message| message.id == id));
+	message.is_some_and(|message| {
 		message.channel == channel
 			&& match origin {
 				ui::AudioOrigin::Attachment => message.attachments.contains(attachment),
