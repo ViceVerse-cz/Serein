@@ -7891,7 +7891,8 @@ impl eframe::App for Desktop {
 							left: 16,
 							right: if (ui::design::WINDOW_CONTROLS_WIDTH > 0.0
 								&& !self.messaging.uses_native_title_bar())
-								|| self.messaging.uses_custom_title_bar()
+								|| (self.messaging.uses_custom_title_bar()
+									&& !self.messaging.uses_native_title_bar())
 							{
 								0
 							} else {

@@ -1657,7 +1657,8 @@ pub fn window_drag(ui: &mut egui::Ui, rect: egui::Rect) {
 /// resize direction and cursor. On Windows the top-right caption area is
 /// excluded so corner clicks reach Close; the east handle starts below
 /// [`WINDOW_CAPTION_HEIGHT`], covering the tallest caption strip, and the
-/// north-east handle is empty. Linux's inset header bar buttons leave that corner free.
+/// north-east handle is empty. On Linux it is empty too: the GTK buttons sit 8 pt from
+/// the right edge, so a corner handle there would cover part of Close.
 pub(crate) fn resize_handles(
 	rect: egui::Rect,
 ) -> [(egui::Rect, egui::ResizeDirection, egui::CursorIcon); 8] {
@@ -1708,7 +1709,10 @@ pub(crate) fn resize_handles(
 			C::ResizeHorizontal,
 		),
 		(
-			if cfg!(target_os = "windows") {
+			if cfg!(target_os = "windows") || cfg!(target_os = "linux") {
+				// Windows caption buttons fill the corner. On Linux the GTK buttons sit
+				// 8 pt from the right edge, so a corner handle would cover part of Close;
+				// the north and east handles still cover both edges.
 				egui::Rect::NOTHING
 			} else {
 				rect_at([r - corner, t], [r, t + corner])
