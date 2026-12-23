@@ -150,9 +150,11 @@ impl AxisPhysics {
                 *vel = new_vel;
                 true
             }
+        } else if let Some(distance) = self.style.coast_step(vel, dt) {
+            *offset += distance;
+            true
         } else {
-            *offset += self.style.coast_step(vel, dt);
-            *vel != 0.0
+            false
         }
     }
 

@@ -235,6 +235,12 @@ pub struct InputState {
     // Scrolling:
     #[cfg_attr(feature = "serde", serde(skip))]
     wheel: WheelState,
+    #[cfg(target_os = "linux")]
+    #[cfg_attr(feature = "serde", serde(skip))]
+    wayland_source: Option<MouseWheelSource>,
+    #[cfg(target_os = "linux")]
+    #[cfg_attr(feature = "serde", serde(skip))]
+    last_wayland_scroll: f64,
 
     /// How many points the user scrolled, smoothed over a few frames.
     ///
@@ -354,6 +360,10 @@ impl Default for InputState {
             touch_states: Default::default(),
 
             wheel: Default::default(),
+            #[cfg(target_os = "linux")]
+            wayland_source: None,
+            #[cfg(target_os = "linux")]
+            last_wayland_scroll: f64::NEG_INFINITY,
             smooth_scroll_delta: Vec2::ZERO,
             scroll_anchor: None,
             zoom_factor_delta: 1.0,
@@ -412,6 +422,9 @@ impl InputState {
         let mut rotation_radians = 0.0;
 
         self.wheel.smooth_wheel_delta = Vec2::ZERO;
+        let mut smooth_scroll_delta = Vec2::ZERO;
+        #[cfg(target_os = "linux")]
+        let mut wayland_source = None;
 
         for event in &mut new.events {
             match event {
@@ -427,6 +440,24 @@ impl InputState {
                     } else {
                         keys_down.remove(key);
                     }
+                }
+                // These deltas have already been integrated. Keep them out of the
+                // wheel filter so they cannot inherit or reset a Ctrl+wheel zoom.
+                #[cfg(target_os = "linux")]
+                Event::MouseWheel {
+                    source:
+                        source @ (MouseWheelSource::WaylandFinger | MouseWheelSource::WaylandMomentum),
+                    delta,
+                    ..
+                } => {
+                    smooth_scroll_delta += *delta;
+                    let source = if *source == MouseWheelSource::WaylandMomentum {
+                        MouseWheelSource::Momentum
+                    } else {
+                        // The inferred gesture has no reliable resting-finger phase.
+                        MouseWheelSource::Unknown
+                    };
+                    wayland_source = Some(source);
                 }
                 Event::MouseWheel {
                     unit,
@@ -468,8 +499,6 @@ impl InputState {
             }
         }
 
-        let mut smooth_scroll_delta = Vec2::ZERO;
-
         {
             let dt = stable_dt.at_most(0.1);
             self.wheel.after_events(time, dt);
@@ -481,7 +510,7 @@ impl InputState {
                     * (self.wheel.smooth_wheel_delta.x + self.wheel.smooth_wheel_delta.y))
                     .exp();
             } else {
-                smooth_scroll_delta = self.wheel.smooth_wheel_delta;
+                smooth_scroll_delta += self.wheel.smooth_wheel_delta;
             }
         }
 
@@ -490,6 +519,14 @@ impl InputState {
             touch_states: self.touch_states,
 
             wheel: self.wheel,
+            #[cfg(target_os = "linux")]
+            wayland_source,
+            #[cfg(target_os = "linux")]
+            last_wayland_scroll: if wayland_source.is_some() {
+                time
+            } else {
+                self.last_wayland_scroll
+            },
             smooth_scroll_delta,
             scroll_anchor: None,
             zoom_factor_delta,
@@ -655,7 +692,7 @@ impl InputState {
 
     /// True if there is an active scroll action that might scroll more when using [`Self::smooth_scroll_delta`].
     pub fn is_scrolling(&self) -> bool {
-        self.wheel.is_scrolling()
+        self.scroll_source().is_some()
     }
 
     /// What is driving the current scrolling, if any: a mouse wheel, fingers on a trackpad,
@@ -670,16 +707,24 @@ impl InputState {
     ///
     /// ## Platform-specific
     /// * **macOS**: `Wheel`, `Trackpad` or `Momentum`, all reliable.
+    /// * **Native Wayland**: `Momentum` during synthetic coasting, otherwise `Unknown`.
     /// * **Everywhere else**: `Unknown`, until winit reports the source
     ///   (`Trackpad` for winit's `PanGesture`).
     pub fn scroll_source(&self) -> Option<MouseWheelSource> {
+        #[cfg(target_os = "linux")]
+        if let Some(source) = self.wayland_source {
+            return Some(source);
+        }
         self.wheel.is_scrolling().then_some(self.wheel.source)
     }
 
     /// How long has it been (in seconds) since the last scroll event?
     #[inline(always)]
     pub fn time_since_last_scroll(&self) -> f32 {
-        (self.time - self.wheel.last_wheel_event) as f32
+        let last = self.wheel.last_wheel_event;
+        #[cfg(target_os = "linux")]
+        let last = self.last_wayland_scroll.max(last);
+        (self.time - last) as f32
     }
 
     /// The [`crate::Context`] will call this at the beginning of each frame to see if we need a repaint.
@@ -1728,6 +1773,10 @@ impl InputState {
             pointer,
             touch_states,
             wheel,
+            #[cfg(target_os = "linux")]
+                wayland_source: _,
+            #[cfg(target_os = "linux")]
+                last_wayland_scroll: _,
             smooth_scroll_delta,
             scroll_anchor: _,
             rotation_radians,

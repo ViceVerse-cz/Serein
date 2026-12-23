@@ -360,24 +360,12 @@ impl State {
         self.egui_input.time = Some(time);
 
         #[cfg(target_os = "linux")]
-        if let Some(scroll) = &mut self.wayland_scroll {
-            let queued_direct = wayland_scroll::has_queued_direct_scroll(&self.egui_input.events);
-            let modified_queued =
-                wayland_scroll::has_queued_modified_scroll(&self.egui_input.events);
+        if let Some(scroll) = &mut self.wayland_scroll
+            && scroll.is_coasting()
+        {
             let style = self.egui_ctx.global_style().spacing.scroll.kinetic;
-            if let Some((delta, phase, source)) =
-                scroll.step(time, style, queued_direct, modified_queued)
-            {
-                wayland_scroll::push_direct_scroll(
-                    &mut self.egui_input.events,
-                    phase,
-                    delta,
-                    source,
-                );
-                if phase == egui::TouchPhase::Move {
-                    self.egui_ctx.request_repaint_of(self.viewport_id);
-                }
-            } else if (queued_direct || modified_queued) && scroll.has_pending_motion() {
+            scroll.step(time, style, &mut self.egui_input.events);
+            if scroll.is_coasting() {
                 self.egui_ctx.request_repaint_of(self.viewport_id);
             }
         }
@@ -423,8 +411,10 @@ impl State {
         use winit::event::WindowEvent;
 
         #[cfg(target_os = "linux")]
-        if let Some(keep_gesture) = wayland_scroll::keep_gesture_on_interrupt(event) {
-            self.stop_wayland_scroll(keep_gesture);
+        if let Some(scroll) = &mut self.wayland_scroll
+            && let Some(keep_gesture) = wayland_scroll::keep_gesture_on_interrupt(event)
+        {
+            scroll.interrupt(keep_gesture);
         }
 
         #[cfg(target_os = "ios")]
@@ -1147,33 +1137,17 @@ impl State {
             let modifiers = self.modifiers;
 
             #[cfg(target_os = "linux")]
-            let delta = if let Some(scroll) = &mut self.wayland_scroll {
-                if unit == egui::MouseWheelUnit::Point && modifiers == egui::Modifiers::NONE {
-                    // winit 0.30 drops axis_source; use phases and the wheel-to-pixel transition
-                    // until winit exposes the explicit finger source.
-                    let Some(delta) =
-                        scroll.update(phase, self.start_time.elapsed().as_secs_f64(), delta)
-                    else {
-                        return;
-                    };
-                    if scroll.is_tracking() {
-                        wayland_scroll::push_direct_scroll(
-                            &mut self.egui_input.events,
-                            phase,
-                            delta,
-                            egui::MouseWheelSource::Unknown,
-                        );
-                        return;
-                    }
-                    delta
-                } else {
-                    scroll.note_untracked_scroll(unit, phase);
-                    self.stop_wayland_scroll(false);
-                    delta
-                }
-            } else {
-                delta
-            };
+            if let Some(scroll) = &mut self.wayland_scroll {
+                scroll.on_scroll(
+                    self.start_time.elapsed().as_secs_f64(),
+                    unit,
+                    delta,
+                    phase,
+                    modifiers,
+                    &mut self.egui_input.events,
+                );
+                return;
+            }
 
             // winit doesn't tell us what is driving the scroll, collapses the macOS
             // momentum phase into the regular `TouchPhase`, and reports a phase-less wheel
@@ -1199,14 +1173,6 @@ impl State {
                         },
                     }
                 }
-                target_os = "linux" => match unit {
-                    // winit 0.30 does not expose the scroll source on Wayland/X11, but
-                    // discrete line/page notches can only come from a physical wheel.
-                    egui::MouseWheelUnit::Point => egui::MouseWheelSource::Trackpad,
-                    egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
-                        egui::MouseWheelSource::Wheel
-                    }
-                },
                 _ => egui::MouseWheelSource::Unknown,
             };
 
@@ -1216,25 +1182,6 @@ impl State {
                 phase,
                 source,
                 modifiers,
-            });
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn stop_wayland_scroll(&mut self, keep_gesture: bool) {
-        let queued_direct = wayland_scroll::has_queued_direct_scroll(&self.egui_input.events);
-        if self
-            .wayland_scroll
-            .as_mut()
-            .is_some_and(|scroll| scroll.interrupt(keep_gesture))
-            && !queued_direct
-        {
-            self.egui_input.events.push(egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta: Vec2::ZERO,
-                phase: egui::TouchPhase::Cancel,
-                source: egui::MouseWheelSource::Momentum,
-                modifiers: egui::Modifiers::NONE,
             });
         }
     }

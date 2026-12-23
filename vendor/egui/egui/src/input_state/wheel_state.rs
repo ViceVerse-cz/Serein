@@ -175,19 +175,13 @@ impl WheelState {
                 // Nor for a wheel that reports points: that's a mouse with smooth scrolling in
                 // its driver (e.g. Logitech Options+ on macOS), which already eased the delta.
                 // Easing it again lags and, for big deltas, stutters.
-                let is_smooth = match unit {
-                    MouseWheelUnit::Point => {
-                        self.status == Status::InTouch
-                            || source == MouseWheelSource::Wheel
-                            || delta.length() < 8.0 // a bit arbitrary here
-                    }
-                    // A physical wheel notch should always use normal wheel easing,
-                    // even if it arrives while a finger gesture has left WheelState in
-                    // InTouch. Otherwise the entire notch is applied in one frame.
-                    MouseWheelUnit::Line | MouseWheelUnit::Page => {
-                        source != MouseWheelSource::Wheel
-                    }
-                };
+                let is_smooth = self.status == Status::InTouch
+                    || match unit {
+                        MouseWheelUnit::Point => {
+                            source == MouseWheelSource::Wheel || delta.length() < 8.0 // a bit arbitrary here
+                        }
+                        MouseWheelUnit::Line | MouseWheelUnit::Page => false,
+                    };
 
                 if is_smooth {
                     self.smooth_wheel_delta += delta;

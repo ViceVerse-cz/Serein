@@ -407,20 +407,18 @@ impl Default for KineticScrollStyle {
 impl KineticScrollStyle {
     /// Advance free coasting by `dt` seconds, returning the distance moved in UI points.
     /// `velocity` is in UI points per second and becomes zero when the coast is finished.
-    pub fn coast_step(&self, velocity: &mut f32, dt: f32) -> f32 {
+    /// Returns `None` when the remaining distance is below the stopping threshold.
+    pub fn coast_step(&self, velocity: &mut f32, dt: f32) -> Option<f32> {
         let remaining_distance = velocity.abs() * self.decay_time;
-        if self.decay_time <= 0.0
-            || remaining_distance <= self.stop_distance
-            || !remaining_distance.is_finite()
-        {
+        if remaining_distance < self.stop_distance || !remaining_distance.is_finite() {
             *velocity = 0.0;
-            return 0.0;
+            return None;
         }
 
         let previous = *velocity;
         *velocity *= (-dt / self.decay_time).exp();
         // Integrate over the frame so the coast distance is independent of frame rate.
-        self.decay_time * (previous - *velocity)
+        Some(self.decay_time * (previous - *velocity))
     }
 
     /// Convert from a per-millisecond deceleration rate (as used by `UIScrollView.DecelerationRate`)
