@@ -406,7 +406,11 @@ error and retain fields behind Edit again; retries require another explicit subm
 
 Application discovery uses the unofficial normal-account
 `GET /guilds/{guild}/application-command-index` route for guild conversations and
-`GET /channels/{channel}/application-command-index` for one-to-one bot/app DMs.
+`GET /channels/{channel}/application-command-index` for DMs and group DMs (bot DMs and
+regular DMs alike; only `PRIVATE_CHANNEL`-context commands are offered outside bot DMs,
+and guild-only commands stay excluded). As before, omitted `contexts` metadata is treated
+as allowed everywhere and `integration_types`/`USER_INSTALL` is not separately verified;
+Discord remains authoritative for private-channel eligibility.
 The [maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
 establishes these routes and their rate-limit sensitivity. The active conversation's
 catalog loads on demand and is reused until navigation, invalidation or explicit refresh;
@@ -415,7 +419,7 @@ the conversation catalog (deduplicated by command ID, filtered by context), and
 `GUILD_APPLICATION_COMMAND_INDEX_UPDATE` / `USER_APPLICATION_UPDATE` /
 `USER_APPLICATION_REMOVE` gateway events invalidate it. A `202` response means Discord
 is still building the index and is retried up to three times at five-second intervals.
-Ordinary/group-DM app discovery and Activities remain excluded.
+Activities remain excluded.
 
 Slash submissions use type `2` on the existing unofficial `POST /interactions` route,
 including the active Gateway session, nonce, received command ID/version and validated
