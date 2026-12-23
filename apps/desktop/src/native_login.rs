@@ -883,7 +883,7 @@ impl Desktop {
 	}
 	fn native_login_messages(&self, ui: &mut egui::Ui) {
 		if let Some(error) = &self.native.error {
-			ui::design::notice(ui, ui::design::Level::Error, error);
+			ui::design::notice(ui, ui::design::Level::Error, &ui::webview_error(error));
 			ui.add_space(16.0);
 		} else if let Some(notice) = &self.native.notice {
 			ui::design::notice(ui, ui::design::Level::Info, notice);
@@ -1154,13 +1154,13 @@ impl Desktop {
 			}
 			(CaptchaFor::Qr, None) => {
 				self.native.restart_qr();
-				self.native.error = failed.map(ui::webview_error);
+				self.native.error = failed.map(str::to_owned);
 			}
 			(CaptchaFor::Password, None) => {
 				// The attempt is over, so its password does not stay in the form.
 				self.native.password = Zeroizing::default();
 				self.native.focus_pending = true;
-				self.native.error = failed.map(ui::webview_error);
+				self.native.error = failed.map(str::to_owned);
 			}
 		}
 	}
