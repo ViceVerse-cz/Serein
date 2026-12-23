@@ -111,12 +111,13 @@ pub fn show(
 						|ui| {
 							ui.set_max_width(width);
 							if show_avatars_in_compact && let Some(user) = &state.user {
-								avatars.show(
+								let avatar = avatars.show(
 									ui,
 									user,
 									crate::timeline::COMPACT_AVATAR_SIZE,
 									state.demo,
 								);
+								profile.person_click(ui, &avatar, None, user);
 							}
 							ui.add(
 								egui::Label::new(
