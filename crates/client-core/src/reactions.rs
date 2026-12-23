@@ -85,12 +85,11 @@ pub(crate) fn merge_user_page(
 ) -> PageEnd {
 	let full_page = page.len() == REACTION_USER_PAGE;
 	for user in page {
-		if users.len() >= MAX_REACTION_USERS {
-			break;
-		}
 		if !users.iter().any(|known| known.id == user.id) {
 			let size = std::mem::size_of::<User>() + user.heap_bytes();
-			if bytes.saturating_add(size) > MAX_REACTION_USER_BYTES {
+			if users.len() >= MAX_REACTION_USERS
+				|| bytes.saturating_add(size) > MAX_REACTION_USER_BYTES
+			{
 				return PageEnd::Limit;
 			}
 			*bytes += size;
@@ -99,12 +98,12 @@ pub(crate) fn merge_user_page(
 			users.push(user);
 		}
 	}
-	if users.len() >= MAX_REACTION_USERS {
-		PageEnd::Limit
-	} else if full_page {
-		PageEnd::More
-	} else {
+	if !full_page {
 		PageEnd::Everyone
+	} else if users.len() >= MAX_REACTION_USERS {
+		PageEnd::Limit
+	} else {
+		PageEnd::More
 	}
 }
 

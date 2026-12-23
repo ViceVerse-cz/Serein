@@ -575,13 +575,22 @@ mod tests {
 		}
 		let voters = state.polls.voters.as_ref().unwrap();
 		assert_eq!(voters.users.len(), MAX_REACTION_USERS);
-		assert!(voters.exhausted);
+		assert!(voters.exhausted && voters.limited);
 		// The byte budget covers what the list really holds, spare slots included.
 		let heap: usize = voters.users.iter().map(User::heap_bytes).sum();
 		assert!(
 			voters.users.capacity() * std::mem::size_of::<User>() + heap
 				<= crate::reactions::MAX_REACTION_USER_BYTES
 		);
+		// A short last page that exactly fills the list leaves nobody out; one more does.
+		let (mut users, mut bytes) = (voters.users[..950].to_vec(), 0);
+		let last = voters.users[950..].to_vec();
+		assert!(merge_user_page(&mut users, &mut bytes, last) == PageEnd::Everyone);
+		let extra = User {
+			id: Id(next),
+			..message.author.clone()
+		};
+		assert!(merge_user_page(&mut users, &mut bytes, vec![extra]) == PageEnd::Limit);
 	}
 
 	fn apply(state: &mut State, event: crate::Event) {
