@@ -41,6 +41,7 @@ const DOWNLOADS: &[(&str, &str, &str, &str)] = &[
 	("lv_LV", "lv_LV/lv_LV", "Latviešu", "lav"),
 	("nb_NO", "no/nb_NO", "Norsk bokmål", "nob"),
 	("nl_NL", "nl_NL/nl_NL", "Nederlands", "nld"),
+	("pl_PL", "pl_PL/pl_PL", "Polski", "pol"),
 	("pt_BR", "pt_BR/pt_BR", "Português (Brasil)", "por"),
 	("pt_PT", "pt_PT/pt_PT", "Português (Portugal)", "por"),
 	("ro_RO", "ro/ro_RO", "Română", "ron"),
@@ -526,6 +527,28 @@ fn read_bounded(path: &Path) -> Option<Vec<u8>> {
 	std::fs::read(path).ok()
 }
 
+/// ISO-8859-2 (Latin-2) differs from Latin-1 only in the upper 96 byte values.
+fn decode_latin2(bytes: &[u8]) -> String {
+	const UPPER: [char; 96] = [
+		'\u{a0}', 'Ą', '˘', 'Ł', '¤', 'Ľ', 'Ś', '§', '¨', 'Š', 'Ş', 'Ť', 'Ź', '\u{ad}', 'Ž', 'Ż',
+		'°', 'ą', '˛', 'ł', '´', 'ľ', 'ś', 'ˇ', '¸', 'š', 'ş', 'ť', 'ź', '˝', 'ž', 'ż', 'Ŕ', 'Á',
+		'Â', 'Ă', 'Ä', 'Ĺ', 'Ć', 'Ç', 'Č', 'É', 'Ę', 'Ë', 'Ě', 'Í', 'Î', 'Ď', 'Đ', 'Ń', 'Ň', 'Ó',
+		'Ô', 'Ő', 'Ö', '×', 'Ř', 'Ů', 'Ú', 'Ű', 'Ü', 'Ý', 'Ţ', 'ß', 'ŕ', 'á', 'â', 'ă', 'ä', 'ĺ',
+		'ć', 'ç', 'č', 'é', 'ę', 'ë', 'ě', 'í', 'î', 'ď', 'đ', 'ń', 'ň', 'ó', 'ô', 'ő', 'ö', '÷',
+		'ř', 'ů', 'ú', 'ű', 'ü', 'ý', 'ţ', '˙',
+	];
+	bytes
+		.iter()
+		.map(|&byte| {
+			if byte < 0xa0 {
+				char::from(byte)
+			} else {
+				UPPER[usize::from(byte - 0xa0)]
+			}
+		})
+		.collect()
+}
+
 /// Parses a Hunspell pair, decoding the encodings the offered dictionaries use.
 fn parse(aff: &[u8], dic: &[u8]) -> Option<Dictionary> {
 	// A byte-order mark would hide a leading `SET` line.
@@ -542,6 +565,7 @@ fn parse(aff: &[u8], dic: &[u8]) -> Option<Dictionary> {
 			"UTF-8" => String::from_utf8(bytes.to_vec()).ok(),
 			// Latin-1 maps each byte to the code point of the same value.
 			"ISO8859-1" | "ISO-8859-1" => Some(bytes.iter().map(|&b| char::from(b)).collect()),
+			"ISO8859-2" | "ISO-8859-2" => Some(decode_latin2(bytes)),
 			_ => None,
 		}
 	};
@@ -706,7 +730,7 @@ mod tests {
 	}
 
 	#[test]
-	fn latin1_and_utf8_dictionaries_parse_and_others_are_refused() {
+	fn supported_dictionary_encodings_parse_and_others_are_refused() {
 		let latin1 = parse(b"SET ISO8859-1\n", b"1\nStra\xdfe\n").unwrap();
 		assert!(latin1.check("Straße"));
 		let utf8 = parse("SET UTF-8\n".as_bytes(), "1\nștiință\n".as_bytes()).unwrap();
@@ -716,7 +740,20 @@ mod tests {
 			bom.check("știință"),
 			"a byte-order mark does not hide the encoding"
 		);
-		assert!(parse(b"SET ISO8859-2\n", b"1\nx\n").is_none());
+		let polish = parse(
+			b"SET ISO8859-2\nSFX A Y 1\nSFX A a \xb1 a\n",
+			b"2\nr\xeaka/A\n\xbf\xf3\xb3\xe6\n",
+		)
+		.unwrap();
+		assert!(polish.check("ręką"));
+		assert!(polish.check("żółć"));
+		assert!(!polish.check("rękq"));
+		assert!(
+			parse(b"SET ISO-8859-2\n", b"1\ns\xb3owo\n")
+				.unwrap()
+				.check("słowo")
+		);
+		assert!(parse(b"SET ISO8859-5\n", b"1\nx\n").is_none());
 	}
 
 	#[test]
@@ -724,6 +761,10 @@ mod tests {
 		assert_eq!(
 			dictionary_for("ron", &[], &BTreeSet::new()).as_deref(),
 			Some("ro_RO")
+		);
+		assert_eq!(
+			dictionary_for("pol", &[], &BTreeSet::new()).as_deref(),
+			Some("pl_PL")
 		);
 		assert!(
 			dictionary_for("eng", &[], &BTreeSet::new())
@@ -745,6 +786,10 @@ mod tests {
 		assert_eq!(
 			default_languages(&installed, Some("ro-RO")),
 			["ro_RO", "en_US"]
+		);
+		assert_eq!(
+			default_languages(&installed, Some("pl-PL")),
+			["pl_PL", "en_US"]
 		);
 		assert_eq!(
 			default_languages(&installed, Some("en_GB.UTF-8")),

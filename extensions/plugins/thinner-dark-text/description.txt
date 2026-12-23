@@ -1,0 +1,1 @@
+Draws light text on dark backgrounds without thickening its edges, closer to a web browser.

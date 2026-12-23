@@ -89,6 +89,7 @@ direct-messages = Doğrudan Mesajlar
 find-conversation = Sohbet bul ya da başlat
 boost-goal = Boost hedefi
 boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } takviye
 boost-goal-complete = Boost hedefi 🎉
 find-conversation-tooltip = Yüklenen konuşmaları arayın (Ctrl/Cmd+K)
 friends = Arkadaşlar
@@ -476,6 +477,8 @@ message-requests-age-hours = {$count} sa önce
 message-requests-age-days = {$count} g önce
 # Context: label
 message-requests-age-month = 30 günden önce
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } ortak sunucu
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -2014,6 +2017,12 @@ polls-card-end-confirm = Bu anket herkes için sonlandırılsın mı?
 polls-card-end-now = Şimdi sonlandır
 # Context: card
 polls-card-end-poll = Anketi sonlandır
+# Context: voters
+polls-voters-view = Oy verenleri görüntüle
+# Context: voters
+polls-voters-loading = Oy verenler yükleniyor…
+# Context: voters
+polls-voters-none = Bu yanıta kimse oy vermedi.
 # Context: creator
 polls-creator-title = Anket oluştur
 # Context: creator
@@ -2347,7 +2356,7 @@ reactions-show-users-reactions = Tepkiler
 # Context: show_users
 reactions-show-users-retry = Yeniden dene
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = İlk 1000 tepki gösteriliyor.
+reactions-show-users-too-long = Bu liste herkesi gösteremeyecek kadar uzun.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2393,6 +2402,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak i�
 reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Kompakt modda avatarları göster
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Kompakt mesajlar açıkken kullanıcı adlarının yanında küçük yazar avatarları.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır. Kapalıyken bir GIF, imleci üzerine getirdiğinizde veya açtığınızda oynatılır.
 # Context: layout_settings
@@ -5203,6 +5216,7 @@ page-quick = Hızlı Ayarlar
 description-quick = En çok değiştirilen ayarlar tek yerde.
 page-accessibility = Erişilebilirlik
 description-accessibility = Metin boyutu, yoğunluk, yakınlaştırma ve hareket.
+settings-search-accessibility-keywords = yazı tipi kaydırma animasyonlar aralık boşluk
 section-experience = Deneyim
 settings-related = İlgili ayarlar
 settings-preview-first = Mesajların böyle görünecek.
@@ -6394,6 +6408,7 @@ extensions-ui-description-anonymise-file-names = Eklediğin dosyalara rastgele a
 extensions-ui-description-clear-urls = Gönderdiğin URL'lerdeki izleme öğelerini otomatik kaldırır. Tüm platformlarda kullanılabilir.
 extensions-ui-description-copy-emoji-markdown = Emoji seçici ve tepkilerdeki emojileri <:blobcatcozy:1026533070955872337> gibi biçimli metin olarak kopyala.
 extensions-ui-description-reverse-image-search = Sağ tık menüsünden görselleri Google Lens, Bing, Yandex, TinEye veya SauceNAO ile ara.
+extensions-ui-description-thinner-dark-text = Koyu arka planlardaki açık renkli metni kenarlarını kalınlaştırmadan çizer; bir web tarayıcısına daha yakındır.
 extensions-ui-description-message-delete-protector = Bu oturumda görülmüş mesajları silindikten sonra kırmızı gösterir. Devre dışı bırakınca veya çıkış yapınca temizlenir.
 voice-settings-suppression-low = Düşük
 voice-settings-suppression-high = Yüksek
@@ -6586,6 +6601,8 @@ server-boost-needs-two = 2. Seviyede açılır
 server-boost-needs-three = 3. Seviyede açılır
 server-boost-progress = Takviye ilerleme çubuğunu göster
 server-boost-progress-detail = Çubuk, kanal listesinde sunucu adının altında görünür.
+server-boost-banner-picker-title = Sunucu afişini seç
+server-boost-splash-picker-title = Davet arka planını seç
 server-boost-banner = Sunucu afişi arka planı
 server-boost-banner-detail = Kanal listesinin en üstünde gösterilir.
 server-boost-banner-size = En az 960×540, 16:9 oranında. PNG veya JPEG.
@@ -6602,6 +6619,7 @@ server-boost-vanity-save = Bağlantıyı ayarla
 server-soundboard-title = Ses Paneli
 server-soundboard-subtitle = Bu sunucudaki herkesin ses kanallarında çalabileceği ses tepkileri yükle.
 server-soundboard-upload = Ses yükle
+server-soundboard-picker-title = Bir ses seç
 server-soundboard-sounds = Sesler
 server-soundboard-slots = { $total } yuvanın { $free } tanesi boş
 server-soundboard-empty = Ses yok
@@ -7000,3 +7018,15 @@ forum-settings-module-1-week = 1 hafta
 forum-settings-module-24-hours = 24 saat
 forum-settings-module-3-days = 3 gün
 composer-placeholder-voice = { $channel } kanalına mesaj gönder
+server-file-picker-busy = Devam etmeden önce bir önceki dosya seçme penceresini kapatın.
+server-file-preparation-interrupted = Dosya hazırlığı kesintiye uğradı. Dosyayı yeniden seçin.
+server-file-open-error = Seçilen dosya açılamadı.
+server-file-regular-required = Normal bir dosya seçin.
+server-file-read-error = Seçilen dosya okunamadı.
+server-file-image-format = PNG, JPEG, GIF veya WebP biçiminde bir resim seçin.
+server-file-image-decode-error = Resmin biçimi desteklenmiyor veya resim çok büyük.
+server-file-image-prepare-error = Resim hazırlanamadı.
+server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
+server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
+server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
+server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.

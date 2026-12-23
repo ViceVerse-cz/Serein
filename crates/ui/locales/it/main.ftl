@@ -89,6 +89,7 @@ direct-messages = Messaggi diretti
 find-conversation = Trova o inizia una conversazione
 boost-goal = Obiettivo boost
 boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } boost
 boost-goal-complete = Obiettivo boost 🎉
 find-conversation-tooltip = Cerca le conversazioni caricate (Ctrl/Cmd+K)
 friends = Amici
@@ -475,6 +476,8 @@ message-requests-age-hours = {$count} h fa
 message-requests-age-days = {$count} g fa
 # Context: label
 message-requests-age-month = più di 30 g fa
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } server in comune
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -2013,6 +2016,12 @@ polls-card-end-confirm = Terminare questo sondaggio per tutti?
 polls-card-end-now = Termina ora
 # Context: card
 polls-card-end-poll = Termina sondaggio
+# Context: voters
+polls-voters-view = Mostra votanti
+# Context: voters
+polls-voters-loading = Caricamento votanti…
+# Context: voters
+polls-voters-none = Nessuno ha votato per questa risposta.
 # Context: creator
 polls-creator-title = Crea un sondaggio
 # Context: creator
@@ -2346,7 +2355,7 @@ reactions-show-users-reactions = Reazioni
 # Context: show_users
 reactions-show-users-retry = Riprova
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Mostrando le prime 1.000 reazioni.
+reactions-show-users-too-long = Questo elenco è troppo lungo per mostrare tutti.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2392,6 +2401,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Premi la rote
 reading-chat-reading-settings-compact-message-spacing = Spaziatura compatta dei messaggi
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Spazi ridotti tra i gruppi di messaggi mostrano più messaggi sullo schermo.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Mostra avatar in modalità compatta
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Piccoli avatar degli autori accanto ai nomi utente quando la modalità compatta è attiva.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Le GIF di chat visibili vengono riprodotte automaticamente. Se è disattivato, una GIF si riproduce quando ci passi sopra con il puntatore o la apri.
 # Context: layout_settings
@@ -5217,6 +5230,7 @@ page-quick = Impostazioni rapide
 description-quick = Le impostazioni modificate più spesso, in un unico posto.
 page-accessibility = Accessibilità
 description-accessibility = Dimensione del testo, densità, zoom e movimento.
+settings-search-accessibility-keywords = carattere tipografico scorrimento animazioni spaziatura
 section-experience = Esperienza
 settings-related = Impostazioni correlate
 settings-preview-first = Ecco come appariranno i tuoi messaggi.
@@ -6480,6 +6494,7 @@ extensions-ui-description-anonymise-file-names = Assegna nomi casuali ai file al
 extensions-ui-description-clear-urls = Rimuove automaticamente gli elementi di tracciamento dagli URL inviati. Disponibile su tutte le piattaforme.
 extensions-ui-description-copy-emoji-markdown = Copia emoji dal selettore e dalle reazioni come testo formattato, ad esempio <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Cerca immagini con Google Lens, Bing, Yandex, TinEye o SauceNAO dal menu contestuale.
+extensions-ui-description-thinner-dark-text = Disegna il testo chiaro su sfondi scuri senza ispessirne i bordi, più simile a un browser web.
 extensions-ui-description-message-delete-protector = Mantiene in rosso i messaggi già visti nella sessione dopo l’eliminazione. Vengono cancellati alla disattivazione o disconnessione.
 voice-settings-suppression-low = Bassa
 voice-settings-suppression-high = Alta
@@ -6672,6 +6687,8 @@ server-boost-needs-two = Si sblocca al livello 2
 server-boost-needs-three = Si sblocca al livello 3
 server-boost-progress = Mostra la barra dei boost
 server-boost-progress-detail = La barra appare sotto il nome del server nell'elenco dei canali.
+server-boost-banner-picker-title = Scegli il banner del server
+server-boost-splash-picker-title = Scegli lo sfondo dell’invito
 server-boost-banner = Sfondo del banner del server
 server-boost-banner-detail = Mostrato in cima all'elenco dei canali.
 server-boost-banner-size = Almeno 960×540, in formato 16:9. PNG o JPEG.
@@ -6688,6 +6705,7 @@ server-boost-vanity-save = Imposta link
 server-soundboard-title = Soundboard
 server-soundboard-subtitle = Carica reazioni sonore che chiunque in questo server può riprodurre nei canali vocali.
 server-soundboard-upload = Carica suono
+server-soundboard-picker-title = Scegli un suono
 server-soundboard-sounds = Suoni
 server-soundboard-slots = { $free } slot liberi su { $total }
 server-soundboard-empty = Nessun suono
@@ -7086,3 +7104,15 @@ forum-settings-module-1-week = 1 settimana
 forum-settings-module-24-hours = 24 ore
 forum-settings-module-3-days = 3 giorni
 composer-placeholder-voice = Messaggio in { $channel }
+server-file-picker-busy = Chiudi prima la finestra di selezione file precedente.
+server-file-preparation-interrupted = La preparazione del file è stata interrotta. Selezionalo di nuovo.
+server-file-open-error = Impossibile aprire il file selezionato.
+server-file-regular-required = Seleziona un file normale.
+server-file-read-error = Impossibile leggere il file selezionato.
+server-file-image-format = Seleziona un’immagine in formato PNG, JPEG, GIF o WebP.
+server-file-image-decode-error = Il formato dell’immagine non è supportato oppure l’immagine è troppo grande.
+server-file-image-prepare-error = Impossibile preparare l’immagine.
+server-file-manage-denied = Non puoi più gestire questo server.
+server-guide-response-invalid = La risposta relativa alla guida del server non era valida.
+server-guide-queue-error = Impossibile mettere in coda la richiesta relativa alla guida del server. Riprova.
+server-members-ban-partial-error = Discord non ha potuto bannare alcuni dei membri selezionati.

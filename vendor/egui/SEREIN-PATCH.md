@@ -55,7 +55,8 @@ were renumbered.
 | 0033 | Serein | `egui-wgpu` | Allows `unreachable_code` in the two surface constructors whose `Some(TopmostVisual)` arm is unreachable without the Windows `windows-present-above-child-windows` feature (upstream #9055), so newer rustc builds without warnings. |
 | 0034 | Serein | `egui` | Submenu hover tests the button's clipped `interact_rect` instead of its unclipped `rect`, so a row scrolled out of a height-bounded menu cannot open its submenu. |
 | 0035 | Serein | `egui` | The default theme no longer pins `TextEdit` content to the top left, so single-line fields center their text, hint and cursor as `TextEdit` documents. |
-| 0036 | Serein | `egui-wgpu` | `WgpuSetupCreateNew::fallback` starts over with another setup when the first cannot draw the first window, described below. |
+| 0036 | Serein | `egui`, `egui-winit` | Applies Firefox’s default GTK Wayland pixel gain (4×) and coasts on release using egui’s kinetic decay. winit 0.30 drops `axis_source`, so the adapter looks for a start phase or a switch from line to pixel deltas, and requires a stop phase to coast. |
+| 0037 | Serein | `egui-wgpu` | `WgpuSetupCreateNew::fallback` starts over with another setup when the first cannot draw the first window, described below. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -238,7 +239,7 @@ the real size. Legitimate sizes within the adapter limit are unchanged.
 
 ## Serein patch: fallback setup
 
-Patch 0036: a `wgpu::Instance` loads the drivers of every backend it was asked for, and surfaces
+Patch 0037: a `wgpu::Instance` loads the drivers of every backend it was asked for, and surfaces
 and adapters belong to their instance, so an app had to load all of them to keep a fallback.
 `WgpuSetupCreateNew::fallback` makes the setup to use when the first window's surface, adapter or
 device fails with the current one; `Painter` then replaces the instance and creates the surface

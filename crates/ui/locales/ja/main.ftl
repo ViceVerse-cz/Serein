@@ -85,6 +85,7 @@ direct-messages = ダイレクトメッセージ
 find-conversation = 会話を検索または開始
 boost-goal = ブースト目標
 boost-goal-count = { $boosts }/{ $goal } ブースト
+boost-goal-boosts = { $boosts } ブースト
 boost-goal-complete = ブースト目標 🎉
 find-conversation-tooltip = ロードされた会話を検索 (Ctrl/Cmd+K)
 friends = フレンド
@@ -464,6 +465,8 @@ message-requests-age-hours = {$count}時間前
 message-requests-age-days = {$count}日前
 # Context: label
 message-requests-age-month = 30日以上前
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = 共通のサーバー { $count } 件
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -1947,6 +1950,12 @@ polls-card-end-confirm = この投票を全員に対して終了しますか？
 polls-card-end-now = 今すぐ終了
 # Context: card
 polls-card-end-poll = 投票を終了
+# Context: voters
+polls-voters-view = 投票者を表示
+# Context: voters
+polls-voters-loading = 投票者を読み込んでいます…
+# Context: voters
+polls-voters-none = この回答に投票した人はいません。
 # Context: creator
 polls-creator-title = 投票を作成
 # Context: creator
@@ -2283,7 +2292,7 @@ reactions-show-users-reactions = 反応
 # Context: show_users
 reactions-show-users-retry = リトライ
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 最初の 1,000 件のリアクションを表示します。
+reactions-show-users-too-long = このリストは長すぎるため、全員は表示できません。
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2320,6 +2329,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = マウスホ�
 reading-chat-reading-settings-compact-message-spacing = メッセージの間隔を詰める
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = メッセージグループ間の間隔を狭めて、より多くのメッセージを表示します。
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = コンパクトモードでアバターを表示
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = コンパクトモードがオンのとき、ユーザー名の横に小さな作成者アバターを表示します。
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 表示されるチャット GIF は自動的に再生されます。オフの場合は、GIF にカーソルを合わせるか開いたときに再生されます。
 # Context: layout_settings
@@ -4957,6 +4970,7 @@ page-quick = クイック設定
 description-quick = よく変更される設定をまとめました。
 page-accessibility = アクセシビリティ
 description-accessibility = 文字サイズ、表示密度、ズーム、動き。
+settings-search-accessibility-keywords = フォント 書体 スクロール アニメーション 間隔 余白
 section-experience = エクスペリエンス
 settings-related = 関連する設定
 settings-preview-first = メッセージはこのように表示されます。
@@ -6394,6 +6408,7 @@ extensions-ui-description-anonymise-file-names = 添付ファイルにランダ�
 extensions-ui-description-clear-urls = 送信する URL から追跡要素を自動削除します。全プラットフォームで利用可能です。
 extensions-ui-description-copy-emoji-markdown = 絵文字ピッカーやリアクションから絵文字を <:blobcatcozy:1026533070955872337> のような形式でコピーします。
 extensions-ui-description-reverse-image-search = 右クリックメニューから Google Lens、Bing、Yandex、TinEye、SauceNAO で画像を検索します。
+extensions-ui-description-thinner-dark-text = 暗い背景上の明るい文字を、輪郭を太らせずに描画します。Webブラウザーの表示に近くなります。
 extensions-ui-description-message-delete-protector = セッション中に閲覧済みのメッセージを削除後も赤色で表示します。無効化またはログアウトで消去されます。
 voice-settings-suppression-low = 低い
 voice-settings-suppression-high = 高い
@@ -6585,6 +6600,8 @@ server-boost-needs-two = レベル2で解放
 server-boost-needs-three = レベル3で解放
 server-boost-progress = ブーストの進行状況バーを表示
 server-boost-progress-detail = バーはチャンネル一覧のサーバー名の下に表示されます。
+server-boost-banner-picker-title = サーバーバナーを選択
+server-boost-splash-picker-title = 招待の背景を選択
 server-boost-banner = サーバーバナーの背景
 server-boost-banner-detail = チャンネル一覧の上部に表示されます。
 server-boost-banner-size = 960×540以上、比率16:9。PNGまたはJPEG。
@@ -6601,6 +6618,7 @@ server-boost-vanity-save = リンクを設定
 server-soundboard-title = サウンドボード
 server-soundboard-subtitle = このサーバーの誰でもボイスチャンネルで再生できるサウンドリアクションをアップロードします。
 server-soundboard-upload = サウンドをアップロード
+server-soundboard-picker-title = サウンドを選択
 server-soundboard-sounds = サウンド
 server-soundboard-slots = 空きスロット { $free }/{ $total }
 server-soundboard-empty = サウンドはありません
@@ -6982,3 +7000,15 @@ forum-settings-module-1-week = 1週間
 forum-settings-module-24-hours = 24時間
 forum-settings-module-3-days = 3日間
 composer-placeholder-voice = { $channel }へメッセージを送信
+server-file-picker-busy = 先に前のファイル選択ダイアログを閉じてください。
+server-file-preparation-interrupted = ファイルの準備が中断されました。もう一度選択してください。
+server-file-open-error = 選択したファイルを開けませんでした。
+server-file-regular-required = 通常のファイルを選択してください。
+server-file-read-error = 選択したファイルを読み込めませんでした。
+server-file-image-format = PNG、JPEG、GIF、WebP のいずれかの画像を選択してください。
+server-file-image-decode-error = 画像形式がサポートされていないか、画像が大きすぎます。
+server-file-image-prepare-error = 画像を準備できませんでした。
+server-file-manage-denied = このサーバーを管理する権限がなくなりました。
+server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
+server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
+server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。

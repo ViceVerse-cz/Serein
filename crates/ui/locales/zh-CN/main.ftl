@@ -89,6 +89,7 @@ direct-messages = 私信
 find-conversation = 查找或开始对话
 boost-goal = 加速目标
 boost-goal-count = { $boosts }/{ $goal } 次加速
+boost-goal-boosts = { $boosts } 次加速
 boost-goal-complete = 加速目标 🎉
 find-conversation-tooltip = 搜索已加载的对话（Ctrl/Cmd+K）
 friends = 朋友
@@ -476,6 +477,8 @@ message-requests-age-hours = {$count} 小时前
 message-requests-age-days = {$count} 天前
 # Context: label
 message-requests-age-month = 超过 30 天前
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } 个共同服务器
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -2020,6 +2023,12 @@ polls-card-end-confirm = 要为所有人结束这场投票？
 polls-card-end-now = 立即结束
 # Context: card
 polls-card-end-poll = 结束投票
+# Context: voters
+polls-voters-view = 查看投票者
+# Context: voters
+polls-voters-loading = 正在加载投票者…
+# Context: voters
+polls-voters-none = 还没有人投票给这个答案。
 # Context: creator
 polls-creator-title = 创建投票
 # Context: creator
@@ -2365,7 +2374,7 @@ reactions-show-users-reactions = 反应
 # Context: show_users
 reactions-show-users-retry = 重试
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 仅显示前 1,000 个反应。
+reactions-show-users-too-long = 此列表过长，无法显示所有人。
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2410,7 +2419,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 按下鼠标�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 紧凑消息
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁且不用头像，消息与分隔线间距更紧。
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁，消息与分隔线间距更紧。
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 在紧凑模式下显示头像
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 紧凑模式开启时，在用户名旁显示小号作者头像。
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。关闭后，将鼠标悬停在 GIF 上或打开它时才会播放。
 # Context: layout_settings
@@ -5227,6 +5240,7 @@ page-quick = 快速设置
 description-quick = 最常更改的设置，集中在一处。
 page-accessibility = 无障碍
 description-accessibility = 文字大小、密度、缩放和动态效果。
+settings-search-accessibility-keywords = 字体 字型 滚动 动画 间距 间隔
 section-experience = 体验
 settings-related = 相关设置
 settings-preview-first = 你的消息将以这种方式显示。
@@ -6422,6 +6436,7 @@ extensions-ui-description-anonymise-file-names = 为附件分配随机文件名�
 extensions-ui-description-clear-urls = 自动移除发送的 URL 中的跟踪元素。适用于所有平台。
 extensions-ui-description-copy-emoji-markdown = 从表情选择器和回应中将表情复制为 <:blobcatcozy:1026533070955872337> 等格式的文本。
 extensions-ui-description-reverse-image-search = 通过右键菜单使用 Google Lens、Bing、Yandex、TinEye 或 SauceNAO 搜索图像。
+extensions-ui-description-thinner-dark-text = 绘制深色背景上的浅色文字时不加粗其边缘，更接近网页浏览器的效果。
 extensions-ui-description-message-delete-protector = 本次会话中已查看的消息删除后仍以红色显示。禁用或退出登录时清除。
 voice-settings-suppression-low = 低
 voice-settings-suppression-high = 高
@@ -6613,6 +6628,8 @@ server-boost-needs-two = 等级 2 解锁
 server-boost-needs-three = 等级 3 解锁
 server-boost-progress = 显示助力进度条
 server-boost-progress-detail = 进度条显示在频道列表中的服务器名称下方。
+server-boost-banner-picker-title = 选择服务器横幅
+server-boost-splash-picker-title = 选择邀请背景
 server-boost-banner = 服务器横幅背景
 server-boost-banner-detail = 显示在频道列表顶部。
 server-boost-banner-size = 至少 960×540，比例 16:9。PNG 或 JPEG。
@@ -6629,6 +6646,7 @@ server-boost-vanity-save = 设置链接
 server-soundboard-title = 音效板
 server-soundboard-subtitle = 上传音效，此服务器中的任何人都能在语音频道播放。
 server-soundboard-upload = 上传音效
+server-soundboard-picker-title = 选择音效
 server-soundboard-sounds = 音效
 server-soundboard-slots = 剩余 { $free }/{ $total } 个空位
 server-soundboard-empty = 没有音效
@@ -7010,3 +7028,15 @@ forum-settings-module-1-week = 1 周
 forum-settings-module-24-hours = 24 小时
 forum-settings-module-3-days = 3 天
 composer-placeholder-voice = 给 { $channel } 发消息
+server-file-picker-busy = 请先关闭上一个文件选择窗口。
+server-file-preparation-interrupted = 文件准备已中断。请重新选择文件。
+server-file-open-error = 无法打开所选文件。
+server-file-regular-required = 请选择普通文件。
+server-file-read-error = 无法读取所选文件。
+server-file-image-format = 请选择 PNG、JPEG、GIF 或 WebP 图像。
+server-file-image-decode-error = 图像格式不受支持或图像过大。
+server-file-image-prepare-error = 无法准备图像。
+server-file-manage-denied = 你已无权管理此服务器。
+server-guide-response-invalid = 服务器指南的响应无效。
+server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
+server-members-ban-partial-error = Discord 未能封禁部分所选成员。

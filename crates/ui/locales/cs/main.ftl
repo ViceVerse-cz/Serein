@@ -89,6 +89,11 @@ direct-messages = Přímé zprávy
 find-conversation = Najít nebo začít konverzaci
 boost-goal = Cíl boostů
 boost-goal-count = { $boosts }/{ $goal } boostů
+boost-goal-boosts = { $count ->
+    [one] { $count } boost
+    [few] { $count } boosty
+   *[other] { $count } boostů
+}
 boost-goal-complete = Cíl boostů 🎉
 find-conversation-tooltip = Hledat v načtených konverzacích (Ctrl/Cmd+K)
 friends = Přátelé
@@ -482,6 +487,13 @@ message-requests-age-hours = před {$count} h
 message-requests-age-days = před {$count} d
 # Context: label
 message-requests-age-month = před více než 30 d
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } společný server
+        [few] { $count } společné servery
+       *[other] { $count } společných serverů
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -2023,6 +2035,12 @@ polls-card-end-confirm = Ukončit tuto anketu pro všechny?
 polls-card-end-now = Ukončit nyní
 # Context: card
 polls-card-end-poll = Ukončit anketu
+# Context: voters
+polls-voters-view = Zobrazit hlasující
+# Context: voters
+polls-voters-loading = Načítání hlasujících…
+# Context: voters
+polls-voters-none = Pro tuto odpověď nikdo nehlasoval.
 # Context: creator
 polls-creator-title = Vytvořit anketu
 # Context: creator
@@ -2356,7 +2374,7 @@ reactions-show-users-reactions = Reakce
 # Context: show_users
 reactions-show-users-retry = Zkuste to znovu
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Zobrazuje se prvních 1 000 reakcí.
+reactions-show-users-too-long = Tento seznam je příliš dlouhý, takže nelze zobrazit všechny.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2401,7 +2419,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte ko
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv bez avatarů, s menšími mezerami mezi zprávami a oddělovači.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv, s menšími mezerami mezi zprávami a oddělovači.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Zobrazovat avatary v kompaktním režimu
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Malé avatary autorů vedle uživatelských jmen, když je zapnutý kompaktní režim.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky. Když je to vypnuté, GIF se přehraje, když na něj najedete myší nebo ho otevřete.
 # Context: layout_settings
@@ -5224,6 +5246,7 @@ page-quick = Rychlé nastavení
 description-quick = Nejčastěji měněná nastavení na jednom místě.
 page-accessibility = Přístupnost
 description-accessibility = Velikost textu, hustota, přiblížení a pohyb.
+settings-search-accessibility-keywords = písmo font posouvání rolování animace rozestupy mezery
 section-experience = Prostředí
 settings-related = Související nastavení
 settings-preview-first = Takhle budou vypadat vaše zprávy.
@@ -6520,6 +6543,7 @@ extensions-ui-description-anonymise-file-names = Připojeným souborům přiděl
 extensions-ui-description-clear-urls = Automaticky odstraňuje sledovací prvky z odesílaných adres URL. Dostupné na všech platformách.
 extensions-ui-description-copy-emoji-markdown = Kopírujte emoji z výběru a reakcí jako formátovaný text, např. <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Vyhledejte obrázek v Google Lens, Bing, Yandex, TinEye nebo SauceNAO z kontextové nabídky.
+extensions-ui-description-thinner-dark-text = Vykresluje světlý text na tmavém pozadí bez zesílení okrajů, blíže webovému prohlížeči.
 extensions-ui-description-message-delete-protector = Po odstranění zobrazí dříve viděné zprávy této relace červeně. Vymažou se po vypnutí nebo odhlášení.
 voice-settings-suppression-low = Nízká
 voice-settings-suppression-high = Vysoká
@@ -6713,6 +6737,8 @@ server-boost-needs-two = Odemkne se na úrovni 2
 server-boost-needs-three = Odemkne se na úrovni 3
 server-boost-progress = Zobrazit ukazatel postupu boostů
 server-boost-progress-detail = Ukazatel se zobrazuje pod názvem serveru v seznamu kanálů.
+server-boost-banner-picker-title = Vyberte banner serveru
+server-boost-splash-picker-title = Vyberte pozadí pozvánky
 server-boost-banner = Pozadí banneru serveru
 server-boost-banner-detail = Zobrazuje se nahoře v seznamu kanálů.
 server-boost-banner-size = Alespoň 960×540 v poměru 16:9. PNG nebo JPEG.
@@ -6729,6 +6755,7 @@ server-boost-vanity-save = Nastavit odkaz
 server-soundboard-title = Soundboard
 server-soundboard-subtitle = Nahrajte zvukové reakce, které může kdokoli na tomto serveru přehrát v hlasových kanálech.
 server-soundboard-upload = Nahrát zvuk
+server-soundboard-picker-title = Vyberte zvuk
 server-soundboard-sounds = Zvuky
 server-soundboard-slots = Volné sloty: { $free } z { $total }
 server-soundboard-empty = Žádné zvuky
@@ -7132,3 +7159,15 @@ forum-settings-module-1-week = 1 týden
 forum-settings-module-24-hours = 24 hodin
 forum-settings-module-3-days = 3 dny
 composer-placeholder-voice = Zpráva do { $channel }
+server-file-picker-busy = Nejprve zavřete předchozí dialog pro výběr souboru.
+server-file-preparation-interrupted = Příprava souboru byla přerušena. Vyberte jej znovu.
+server-file-open-error = Vybraný soubor se nepodařilo otevřít.
+server-file-regular-required = Vyberte běžný soubor.
+server-file-read-error = Vybraný soubor se nepodařilo přečíst.
+server-file-image-format = Vyberte obrázek ve formátu PNG, JPEG, GIF nebo WebP.
+server-file-image-decode-error = Formát obrázku není podporován nebo je obrázek příliš velký.
+server-file-image-prepare-error = Obrázek se nepodařilo připravit.
+server-file-manage-denied = Tento server už nemůžete spravovat.
+server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
+server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
+server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.

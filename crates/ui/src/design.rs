@@ -1400,6 +1400,23 @@ pub fn ink_family(ui: &egui::Ui, weight: Weight, text: Color32, surface: Color32
 
 /// Coverage ramp for light text on dark surfaces; [`apply`] gives it to dark mode.
 const DARK_RAMP: FontColorTransferFunction = FontColorTransferFunction::Gamma(0.5);
+/// Raw glyph coverage, closer to a browser's rendering; the `thin_dark_text` tweak selects it.
+const THIN_DARK_RAMP: FontColorTransferFunction = FontColorTransferFunction::Gamma(1.0);
+
+fn thin_dark_text(ctx: &egui::Context) -> bool {
+	crate::interface_tweaks::on(ctx, extensions::InterfaceTweak::ThinDarkText)
+}
+
+/// Restyles when the published `thin_dark_text` tweak no longer matches the dark style.
+pub(crate) fn sync_thin_dark_text(ctx: &egui::Context) {
+	let style = ctx.style_of(egui::Theme::Dark);
+	let thin = style.visuals.text_options.color_transfer_function == THIN_DARK_RAMP;
+	if thin != thin_dark_text(ctx) {
+		apply(ctx);
+		// This pass already started with the old ramp.
+		ctx.request_repaint();
+	}
+}
 
 /// Installs or drops the on-accent faces to match the active palette. [`crate::fonts::install`]
 /// runs this at the end of every pass, since an appearance or accent change does not always
@@ -1522,7 +1539,11 @@ pub fn apply(ctx: &egui::Context) {
 		style.visuals.text_options.font_hinting = false;
 		style.visuals.text_options.subpixel_binning = true;
 		style.visuals.text_options.color_transfer_function = if theme == egui::Theme::Dark {
-			DARK_RAMP
+			if thin_dark_text(ctx) {
+				THIN_DARK_RAMP
+			} else {
+				DARK_RAMP
+			}
 		} else {
 			FontColorTransferFunction::Off
 		};

@@ -89,6 +89,7 @@ direct-messages = 다이렉트 메시지
 find-conversation = 대화 찾기 또는 시작하기
 boost-goal = 부스트 목표
 boost-goal-count = { $boosts }/{ $goal } 부스트
+boost-goal-boosts = { $boosts } 부스트
 boost-goal-complete = 부스트 목표 🎉
 find-conversation-tooltip = 불러온 대화 검색(Ctrl/Cmd+K)
 friends = 친구
@@ -482,6 +483,8 @@ message-requests-age-hours = {$count}시간 전
 message-requests-age-days = {$count}일 전
 # Context: label
 message-requests-age-month = 30일 이상 전
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = 공통 서버 { $count }개
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -1986,6 +1989,12 @@ polls-card-end-confirm = 모든 사람에 대해 이 투표를 종료할까요?
 polls-card-end-now = 지금 종료
 # Context: card
 polls-card-end-poll = 투표 종료
+# Context: voters
+polls-voters-view = 투표한 사람 보기
+# Context: voters
+polls-voters-loading = 투표한 사람 불러오는 중…
+# Context: voters
+polls-voters-none = 이 답변에 투표한 사람이 없습니다.
 # Context: creator
 polls-creator-title = 투표 만들기
 # Context: creator
@@ -2322,7 +2331,7 @@ reactions-show-users-reactions = 반응
 # Context: show_users
 reactions-show-users-retry = 다시 시도
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 반응 1,000개까지 표시합니다.
+reactions-show-users-too-long = 목록이 너무 길어 모두 표시할 수 없습니다.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2364,7 +2373,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 마우스 휠
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 압축 모드에서 아바타 표시
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 압축 모드가 켜져 있을 때 사용자 이름 옆에 작은 작성자 아바타를 표시합니다.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다. 끄면 GIF에 마우스를 올리거나 열었을 때 재생됩니다.
 # Context: layout_settings
@@ -5140,6 +5153,7 @@ page-quick = 빠른 설정
 description-quick = 가장 자주 바꾸는 설정을 한곳에 모았습니다.
 page-accessibility = 접근성
 description-accessibility = 글자 크기, 밀도, 확대/축소 및 움직임.
+settings-search-accessibility-keywords = 글꼴 폰트 스크롤 애니메이션 간격 여백
 section-experience = 사용 환경
 settings-related = 관련 설정
 settings-preview-first = 메시지가 이렇게 표시됩니다.
@@ -6434,6 +6448,7 @@ extensions-ui-description-anonymise-file-names = 첨부 파일에 무작위 이�
 extensions-ui-description-clear-urls = 보내는 URL에서 추적 요소를 자동 제거합니다. 모든 플랫폼에서 사용할 수 있습니다.
 extensions-ui-description-copy-emoji-markdown = 이모지 선택기와 반응에서 이모지를 <:blobcatcozy:1026533070955872337> 같은 형식으로 복사합니다.
 extensions-ui-description-reverse-image-search = 우클릭 메뉴에서 Google Lens, Bing, Yandex, TinEye 또는 SauceNAO로 이미지를 검색합니다.
+extensions-ui-description-thinner-dark-text = 어두운 배경의 밝은 글자를 윤곽을 두껍게 하지 않고 그립니다. 웹 브라우저에 더 가깝습니다.
 extensions-ui-description-message-delete-protector = 현재 세션에서 이미 본 메시지를 삭제 후에도 빨간색으로 표시합니다. 비활성화하거나 로그아웃하면 지워집니다.
 voice-settings-suppression-low = 낮음
 voice-settings-suppression-high = 높음
@@ -6625,6 +6640,8 @@ server-boost-needs-two = 2레벨에서 잠금 해제
 server-boost-needs-three = 3레벨에서 잠금 해제
 server-boost-progress = 부스트 진행 막대 표시
 server-boost-progress-detail = 채널 목록의 서버 이름 아래에 막대가 표시됩니다.
+server-boost-banner-picker-title = 서버 배너 선택
+server-boost-splash-picker-title = 초대 배경 선택
 server-boost-banner = 서버 배너 배경
 server-boost-banner-detail = 채널 목록 상단에 표시됩니다.
 server-boost-banner-size = 960×540 이상, 16:9 비율. PNG 또는 JPEG.
@@ -6641,6 +6658,7 @@ server-boost-vanity-save = 링크 설정
 server-soundboard-title = 사운드보드
 server-soundboard-subtitle = 이 서버의 누구나 음성 채널에서 재생할 수 있는 사운드 반응을 업로드하세요.
 server-soundboard-upload = 사운드 업로드
+server-soundboard-picker-title = 사운드 선택
 server-soundboard-sounds = 사운드
 server-soundboard-slots = 남은 슬롯 { $free }/{ $total }개
 server-soundboard-empty = 사운드 없음
@@ -7022,3 +7040,15 @@ forum-settings-module-1-week = 1주
 forum-settings-module-24-hours = 24시간
 forum-settings-module-3-days = 3일
 composer-placeholder-voice = { $channel }에 메시지 보내기
+server-file-picker-busy = 먼저 이전 파일 선택 창을 닫으세요.
+server-file-preparation-interrupted = 파일 준비가 중단되었습니다. 파일을 다시 선택하세요.
+server-file-open-error = 선택한 파일을 열 수 없습니다.
+server-file-regular-required = 일반 파일을 선택하세요.
+server-file-read-error = 선택한 파일을 읽을 수 없습니다.
+server-file-image-format = PNG, JPEG, GIF 또는 WebP 이미지를 선택하세요.
+server-file-image-decode-error = 지원되지 않는 이미지 형식이거나 이미지가 너무 큽니다.
+server-file-image-prepare-error = 이미지를 준비할 수 없습니다.
+server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습니다.
+server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
+server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
+server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.

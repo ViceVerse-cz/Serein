@@ -5,7 +5,12 @@ pub enum Action {
 	Reload,
 	Toggle(ReactionEmoji),
 	Inspect(ReactionEmoji, bool),
+	/// Open the emoji picker anchored to this rect/trigger (the inline add-reaction pill).
+	Add(egui::Rect, egui::Id),
 }
+
+/// Width of the inline add-reaction pill, shared by [`show`] and [`estimated_height`].
+const ADD_WIDTH: f32 = 34.0;
 
 fn reacting_names<'a>(names: impl Iterator<Item = &'a str>, count: u32) -> String {
 	let names = names.take(3).collect::<Vec<_>>();
@@ -56,7 +61,12 @@ fn reaction_button(
 
 /// Height of the pill strip, using the same row size as [`show`].
 /// Empty and still-loading counts reserve nothing.
-pub fn estimated_height(ui: &egui::Ui, reactions: Option<&[Reaction]>, width: f32) -> f32 {
+pub fn estimated_height(
+	ui: &egui::Ui,
+	reactions: Option<&[Reaction]>,
+	width: f32,
+	show_add: bool,
+) -> f32 {
 	let Some(reactions) = reactions.filter(|reactions| !reactions.is_empty()) else {
 		return 0.0;
 	};
@@ -82,6 +92,9 @@ pub fn estimated_height(ui: &egui::Ui, reactions: Option<&[Reaction]>, width: f3
 			used = if used == 0.0 { pill } else { used + 4.0 + pill };
 		}
 	}
+	if show_add && (used == 0.0 || used + 4.0 + ADD_WIDTH > width) {
+		rows += 1;
+	}
 	6.0 + rows as f32 * 30.0
 }
 
@@ -96,6 +109,7 @@ pub fn show(
 	message: model::Id,
 	details: Option<&client_core::reactions::ReactionUsers>,
 	can_react: impl Fn(&ReactionEmoji, bool) -> bool,
+	can_add: bool,
 ) -> Option<Action> {
 	// Unknown cached counts are not a failure while history/reactions are loading.
 	// Allocate no placeholder row, so reaction-free messages do not jump in height.
@@ -250,8 +264,37 @@ pub fn show(
 				action = Some(Action::Toggle(reaction.emoji.clone()));
 			}
 		}
+		// Hidden, not disabled, when the reader cannot add: a greyed pill beside the
+		// live ones would read as a broken reaction.
+		if can_add && enabled && !writing && !refreshing {
+			let label = crate::i18n::translate("reactions-add-button-add-reaction");
+			let response = ui.add(inline_add_button());
+			response.widget_info(|| {
+				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
+			});
+			let response = crate::icons::immediate_tooltip(response, &label);
+			if response.clicked() {
+				action = Some(Action::Add(response.rect, response.id));
+			}
+		}
 	});
 	action
+}
+
+/// The inline add-reaction pill button (icon only; its label is the accessible name).
+fn inline_add_button() -> egui::Button<'static> {
+	// 18px matches the emoji images in the neighbouring pills; the colour follows
+	// the button's state (fallback_text_color) instead of a baked-in ink.
+	egui::Button::new(egui::Atom::paint(egui::Vec2::splat(18.0), |ui, args| {
+		crate::icons::paint(
+			ui.painter(),
+			crate::icons::Icon::Smile,
+			args.rect,
+			args.fallback_text_color,
+		);
+	}))
+	.min_size(egui::vec2(ADD_WIDTH, 26.0))
+	.corner_radius(6)
 }
 
 pub fn show_frozen(
@@ -381,12 +424,12 @@ fn quick_reaction(
 }
 
 /// Vertical space the who-reacted dialog keeps for its title, emoji tabs and footer.
-const LIST_RESERVED: f32 = 190.0;
+pub(crate) const LIST_RESERVED: f32 = 190.0;
 
 /// A who-reacted row: [`Avatars::show_plain`] at 36px and the name beside it.
 ///
 /// [`Avatars::show_plain`]: crate::avatars::Avatars::show_plain
-const REACTOR: crate::skeleton::Row = crate::skeleton::Row {
+pub(crate) const REACTOR: crate::skeleton::Row = crate::skeleton::Row {
 	height: 36.0,
 	avatar: 36.0,
 	square: false,
@@ -395,15 +438,90 @@ const REACTOR: crate::skeleton::Row = crate::skeleton::Row {
 };
 
 /// `count` reactor rows, spaced like the list.
-fn pending_reactors(ui: &mut egui::Ui, count: usize) {
+fn pending_reactors(ui: &mut egui::Ui, label: &str, count: usize) {
 	let gap = ui.spacing().item_spacing.y;
-	crate::skeleton::rows_spaced(
-		ui,
-		&crate::i18n::translate("reactions-show-users-loading-reactions"),
-		REACTOR,
-		count,
-		gap,
-	);
+	crate::skeleton::rows_spaced(ui, &crate::i18n::translate(label), REACTOR, count, gap);
+}
+
+/// One paged account list and the Fluent keys that name what it lists.
+pub(crate) struct UserList<'a> {
+	pub users: &'a [model::User],
+	pub loading: bool,
+	pub exhausted: bool,
+	/// A cap stopped the list before everyone was shown.
+	pub limited: bool,
+	pub error: Option<&'static str>,
+	/// Placeholder rows while the first page is on its way.
+	pub first_page: usize,
+	pub loading_key: &'static str,
+	pub empty_key: &'static str,
+	pub demo: bool,
+}
+
+/// The rows of an account list with its loading, empty, retry and paging states. Returns
+/// whether another page was asked for; `profile` receives a clicked account.
+pub(crate) fn user_list(
+	ui: &mut egui::Ui,
+	avatars: &mut crate::avatars::Avatars,
+	list: UserList<'_>,
+	profile: &mut Option<model::User>,
+) -> bool {
+	let mut more = false;
+	if list.users.is_empty() && list.loading {
+		pending_reactors(ui, list.loading_key, list.first_page);
+	} else if list.users.is_empty() {
+		crate::dialog::hint(ui, list.error.unwrap_or(list.empty_key));
+	}
+	for user in list.users {
+		let row = ui
+			.horizontal(|ui| {
+				avatars.show_plain(ui, user, REACTOR.avatar, list.demo);
+				ui.label(crate::design::medium(ui, &user.name, 15.0));
+			})
+			.response;
+		// The avatar and name open the full profile, which takes this dialog's place.
+		let person = ui
+			.interact(
+				row.rect,
+				ui.make_persistent_id(("reactor", user.id)),
+				egui::Sense::click(),
+			)
+			.on_hover_cursor(egui::CursorIcon::PointingHand);
+		person.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &user.name));
+		if person.clicked() && !user.webhook {
+			*profile = Some(user.clone());
+		}
+	}
+	if list.limited {
+		crate::dialog::hint(ui, "reactions-show-users-too-long");
+	} else if let Some(error) = list.error {
+		crate::dialog::notice(ui, crate::dialog::Level::Warning, error);
+		if crate::dialog::action(
+			ui,
+			"reactions-show-users-retry",
+			crate::dialog::Action::Neutral,
+		)
+		.clicked()
+		{
+			more = true;
+		}
+	} else if !list.exhausted {
+		if list.loading {
+			// A first page shows its placeholder rows above instead.
+			if !list.users.is_empty() {
+				pending_reactors(ui, list.loading_key, 2);
+			}
+		} else if crate::dialog::action(
+			ui,
+			"reactions-show-users-load-more",
+			crate::dialog::Action::Neutral,
+		)
+		.clicked()
+		{
+			more = true;
+		}
+	}
+	more
 }
 
 pub fn show_users(
@@ -465,67 +583,22 @@ pub fn show_users(
 			.map_or(3, |reaction| reaction.count as usize)
 			.clamp(1, fits.max(1.0) as usize);
 		dialog.scroll(LIST_RESERVED, |ui| {
-			if details.users.is_empty() && details.loading {
-				pending_reactors(ui, first_page);
-			} else if details.users.is_empty() {
-				crate::dialog::hint(
-					ui,
-					details
-						.error
-						.unwrap_or("reactions-show-users-nobody-currently-has-this-reaction"),
-				);
-			}
-			for user in &details.users {
-				let row = ui
-					.horizontal(|ui| {
-						avatars.show_plain(ui, user, REACTOR.avatar, state.demo);
-						ui.label(crate::design::medium(ui, &user.name, 15.0));
-					})
-					.response;
-				// The avatar and name open the full profile, which takes this dialog's place.
-				let person = ui
-					.interact(
-						row.rect,
-						ui.make_persistent_id(("reactor", user.id)),
-						egui::Sense::click(),
-					)
-					.on_hover_cursor(egui::CursorIcon::PointingHand);
-				person.widget_info(|| {
-					egui::WidgetInfo::labeled(egui::Role::Button, true, &user.name)
-				});
-				if person.clicked() && !user.webhook {
-					profile = Some(user.clone());
-				}
-			}
-			if details.users.len() >= client_core::reactions::MAX_REACTION_USERS {
-				crate::dialog::hint(ui, "reactions-show-users-showing-the-first-1-000-reactions");
-			} else if let Some(error) = details.error {
-				crate::dialog::notice(ui, crate::dialog::Level::Warning, error);
-				if crate::dialog::action(
-					ui,
-					"reactions-show-users-retry",
-					crate::dialog::Action::Neutral,
-				)
-				.clicked()
-				{
-					more = true;
-				}
-			} else if !details.exhausted {
-				if details.loading {
-					// A first page shows its placeholder rows above instead.
-					if !details.users.is_empty() {
-						pending_reactors(ui, 2);
-					}
-				} else if crate::dialog::action(
-					ui,
-					"reactions-show-users-load-more",
-					crate::dialog::Action::Neutral,
-				)
-				.clicked()
-				{
-					more = true;
-				}
-			}
+			more = user_list(
+				ui,
+				avatars,
+				UserList {
+					users: &details.users,
+					loading: details.loading,
+					exhausted: details.exhausted,
+					limited: details.limited,
+					error: details.error,
+					first_page,
+					loading_key: "reactions-show-users-loading-reactions",
+					empty_key: "reactions-show-users-nobody-currently-has-this-reaction",
+					demo: state.demo,
+				},
+				&mut profile,
+			);
 		});
 		dialog.footer(|ui| {
 			close = crate::dialog::action(
@@ -601,6 +674,7 @@ mod tests {
 							assert!(!add, "The owned reaction is removed");
 							toggle
 						},
+						false,
 					);
 				});
 				assert!(output.platform_output.commands.is_empty());

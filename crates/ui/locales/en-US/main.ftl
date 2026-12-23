@@ -89,6 +89,7 @@ direct-messages = Direct Messages
 find-conversation = Find or start a conversation
 boost-goal = Boost Goal
 boost-goal-count = { $boosts }/{ $goal } Boosts
+boost-goal-boosts = { $boosts } Boosts
 boost-goal-complete = Boost Goal 🎉
 find-conversation-tooltip = Search loaded conversations (Ctrl/Cmd+K)
 friends = Friends
@@ -482,6 +483,12 @@ message-requests-age-hours = {$count}h ago
 message-requests-age-days = {$count}d ago
 # Context: label
 message-requests-age-month = >30d ago
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } Mutual Server
+       *[other] { $count } Mutual Servers
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -2064,6 +2071,12 @@ polls-card-end-confirm = End this poll for everyone?
 polls-card-end-now = End now
 # Context: card
 polls-card-end-poll = End Poll
+# Context: voters
+polls-voters-view = View voters
+# Context: voters
+polls-voters-loading = Loading voters…
+# Context: voters
+polls-voters-none = Nobody has voted for this answer.
 # Context: creator
 polls-creator-title = Create a Poll
 # Context: creator
@@ -2400,7 +2413,7 @@ reactions-show-users-reactions = Reactions
 # Context: show_users
 reactions-show-users-retry = Retry
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Showing the first 1,000 reactions.
+reactions-show-users-too-long = This list is too long to show everyone.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2452,7 +2465,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Press the mou
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Compact messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages without avatars, with tighter message and divider spacing.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages, with tighter message and divider spacing.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Show avatars in compact mode
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Small author avatars beside usernames while Compact messages is on.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Visible chat GIFs play automatically. When off, a GIF plays while you hover over it or open it.
 # Context: layout_settings
@@ -4203,7 +4220,7 @@ timeline-show-with-scroll-view-original-message = View original message
 timeline-show-with-scroll-wait-for-readable-current-message-history = Wait for readable, current message history
 # Context: show_with_scroll
 timeline-show-with-scroll-you-cannot-view-this-conversation = You cannot view this conversation.
-# Context: starter_row
+# Context: starter_rule
 timeline-starter-row-thread-started-from-this-message = Thread started from this message
 # Context: unread_banner
 timeline-unread-banner-unread-messages = Unread messages
@@ -5282,6 +5299,7 @@ page-quick = Quick Settings
 description-quick = The settings people change most, in one place.
 page-accessibility = Accessibility
 description-accessibility = Text size, density, zoom and motion.
+settings-search-accessibility-keywords = typeface fonts scrolling animations spacing
 section-experience = Experience
 settings-related = Related settings
 settings-preview-first = This is how your messages will look.
@@ -6554,6 +6572,7 @@ extensions-ui-description-anonymise-file-names = Gives files you attach a random
 extensions-ui-description-clear-urls = Automatically removes tracking elements from URLs you send. Available on all platforms.
 extensions-ui-description-copy-emoji-markdown = Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.
 extensions-ui-description-reverse-image-search = Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.
+extensions-ui-description-thinner-dark-text = Draws light text on dark backgrounds without thickening its edges, closer to a web browser.
 extensions-ui-description-message-delete-protector = Keep messages already seen in this session visible in red after deletion. Cleared when disabled or signed out.
 voice-settings-suppression-low = Low
 voice-settings-suppression-high = High
@@ -6746,6 +6765,8 @@ server-boost-needs-two = Unlocks at Level 2
 server-boost-needs-three = Unlocks at Level 3
 server-boost-progress = Show boost progress bar
 server-boost-progress-detail = The bar appears under the server name in the channel list.
+server-boost-banner-picker-title = Choose server banner
+server-boost-splash-picker-title = Choose invite background
 server-boost-banner = Server banner background
 server-boost-banner-detail = Shown at the top of the channel list.
 server-boost-banner-size = At least 960×540, in a 16:9 ratio. PNG or JPEG.
@@ -6762,6 +6783,7 @@ server-boost-vanity-save = Set link
 server-soundboard-title = Soundboard
 server-soundboard-subtitle = Upload sound reactions that anyone in this server can play in voice channels.
 server-soundboard-upload = Upload sound
+server-soundboard-picker-title = Choose a sound
 server-soundboard-sounds = Sounds
 server-soundboard-slots = { $free } of { $total } slots free
 server-soundboard-empty = No sounds
@@ -7189,3 +7211,15 @@ forum-settings-module-1-week = 1 week
 forum-settings-module-24-hours = 24 hours
 forum-settings-module-3-days = 3 days
 composer-placeholder-voice = Message { $channel }
+server-file-picker-busy = Close the previous file picker first
+server-file-preparation-interrupted = File preparation interrupted; choose it again
+server-file-open-error = Could not open the chosen file
+server-file-regular-required = Choose a regular file
+server-file-read-error = Could not read the chosen file
+server-file-image-format = Choose a PNG, JPEG, GIF or WebP image
+server-file-image-decode-error = Image is unsupported or too large
+server-file-image-prepare-error = Could not prepare the image
+server-file-manage-denied = You can no longer manage this server
+server-guide-response-invalid = Server guide response was invalid
+server-guide-queue-error = Server guide was not queued; try again
+server-members-ban-partial-error = Discord could not ban some of these members

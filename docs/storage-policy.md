@@ -8,6 +8,12 @@ the glyph data in use occupies memory. The file has no path, holds nothing but t
 space returns when Serein exits, however it exits. Without room there, the collection stays on the
 heap as before. Other systems keep the heap copy.
 
+## Poll voter lists (December 23, 2026)
+
+One open voter list is held in RAM, at most 1,000 accounts and 256 KiB, fetched in pages of 100.
+Closing the dialog, changing channel or session, deleting the poll message or losing history access
+drops it. Nothing is persisted, cached or polled.
+
 ## Update check cache (December 13, 2026)
 
 `update-cache.json` in the application data directory replays the last successful update check across restarts: the successful check time, the last attempt time, the producing build version, the channel it was fetched for, the offered package (if any), and the at most three release-log entries shown in Settings. It is device state, not a credential, and survives logout like the device file.

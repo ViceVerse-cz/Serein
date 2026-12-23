@@ -89,6 +89,7 @@ direct-messages = Direktnachrichten
 find-conversation = Unterhaltung suchen oder starten
 boost-goal = Boost-Ziel
 boost-goal-count = { $boosts }/{ $goal } Boosts
+boost-goal-boosts = { $boosts } Boosts
 boost-goal-complete = Boost-Ziel 🎉
 find-conversation-tooltip = Verfügbare Chats durchsuchen (Strg/Befehl+K)
 friends = Freunde
@@ -475,6 +476,12 @@ message-requests-age-hours = vor {$count} Std.
 message-requests-age-days = vor {$count} T.
 # Context: label
 message-requests-age-month = vor über 30 T.
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } gemeinsamer Server
+       *[other] { $count } gemeinsame Server
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -2013,6 +2020,12 @@ polls-card-end-confirm = Diese Umfrage für alle beenden?
 polls-card-end-now = Jetzt beenden
 # Context: card
 polls-card-end-poll = Umfrage beenden
+# Context: voters
+polls-voters-view = Abstimmende anzeigen
+# Context: voters
+polls-voters-loading = Abstimmende werden geladen…
+# Context: voters
+polls-voters-none = Niemand hat für diese Antwort gestimmt.
 # Context: creator
 polls-creator-title = Umfrage erstellen
 # Context: creator
@@ -2346,7 +2359,7 @@ reactions-show-users-reactions = Reaktionen
 # Context: show_users
 reactions-show-users-retry = Erneut versuchen
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Zeigt die ersten 1.000 Reaktionen.
+reactions-show-users-too-long = Diese Liste ist zu lang, um alle anzuzeigen.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2392,6 +2405,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Mausrad drüc
 reading-chat-reading-settings-compact-message-spacing = Kompakter Nachrichtenabstand
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Kleinere Abstände zwischen Nachrichtengruppen zeigen mehr Nachrichten auf dem Bildschirm.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Avatare im kompakten Modus anzeigen
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Kleine Avatare der Autoren neben den Benutzernamen, wenn der Kompaktmodus aktiviert ist.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Sichtbare GIFs im Chat werden automatisch abgespielt. Ist die Option aus, spielt ein GIF nur beim Darüberfahren mit der Maus oder beim Öffnen.
 # Context: layout_settings
@@ -5215,6 +5232,7 @@ page-quick = Schnelleinstellungen
 description-quick = Die am häufigsten geänderten Einstellungen an einem Ort.
 page-accessibility = Barrierefreiheit
 description-accessibility = Textgröße, Dichte, Zoom und Bewegung.
+settings-search-accessibility-keywords = Schriftart Schriftgröße Scrollen Bildlauf Animationen Abstände
 section-experience = Erlebnis
 settings-related = Verwandte Einstellungen
 settings-preview-first = So werden deine Nachrichten aussehen.
@@ -6478,6 +6496,7 @@ extensions-ui-description-anonymise-file-names = Gibt angehängten Dateien zufä
 extensions-ui-description-clear-urls = Entfernt automatisch Tracking-Elemente aus gesendeten URLs. Auf allen Plattformen verfügbar.
 extensions-ui-description-copy-emoji-markdown = Kopiere Emojis aus Auswahl und Reaktionen als formatierte Zeichenfolgen wie <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Suche Bilder per Kontextmenü mit Google Lens, Bing, Yandex, TinEye oder SauceNAO.
+extensions-ui-description-thinner-dark-text = Zeichnet hellen Text auf dunklem Hintergrund ohne verstärkte Kanten, näher an einem Webbrowser.
 extensions-ui-description-message-delete-protector = Zeigt in dieser Sitzung bereits gesehene Nachrichten nach dem Löschen rot an. Wird bei Deaktivierung oder Abmeldung geleert.
 voice-settings-suppression-low = Niedrig
 voice-settings-suppression-high = Hoch
@@ -6670,6 +6689,8 @@ server-boost-needs-two = Ab Level 2
 server-boost-needs-three = Ab Level 3
 server-boost-progress = Boost-Fortschrittsleiste anzeigen
 server-boost-progress-detail = Die Leiste erscheint in der Kanalliste unter dem Servernamen.
+server-boost-banner-picker-title = Serverbanner auswählen
+server-boost-splash-picker-title = Einladungshintergrund auswählen
 server-boost-banner = Hintergrund des Serverbanners
 server-boost-banner-detail = Wird oben in der Kanalliste angezeigt.
 server-boost-banner-size = Mindestens 960×540 im Seitenverhältnis 16:9. PNG oder JPEG.
@@ -6686,6 +6707,7 @@ server-boost-vanity-save = Link festlegen
 server-soundboard-title = Soundboard
 server-soundboard-subtitle = Lade Sound-Reaktionen hoch, die alle auf diesem Server in Sprachkanälen abspielen können.
 server-soundboard-upload = Sound hochladen
+server-soundboard-picker-title = Sound auswählen
 server-soundboard-sounds = Sounds
 server-soundboard-slots = { $free } von { $total } Plätzen frei
 server-soundboard-empty = Keine Sounds
@@ -7084,3 +7106,15 @@ forum-settings-module-1-week = 1 Woche
 forum-settings-module-24-hours = 24 Stunden
 forum-settings-module-3-days = 3 Tage
 composer-placeholder-voice = Nachricht an { $channel }
+server-file-picker-busy = Schließe zuerst das vorherige Dateiauswahlfenster.
+server-file-preparation-interrupted = Die Vorbereitung der Datei wurde unterbrochen. Wähle sie erneut aus.
+server-file-open-error = Die ausgewählte Datei konnte nicht geöffnet werden.
+server-file-regular-required = Wähle eine reguläre Datei aus.
+server-file-read-error = Die ausgewählte Datei konnte nicht gelesen werden.
+server-file-image-format = Wähle ein Bild im Format PNG, JPEG, GIF oder WebP aus.
+server-file-image-decode-error = Das Bildformat wird nicht unterstützt oder das Bild ist zu groß.
+server-file-image-prepare-error = Das Bild konnte nicht vorbereitet werden.
+server-file-manage-denied = Du kannst diesen Server nicht mehr verwalten.
+server-guide-response-invalid = Die Antwort zum Server-Guide war ungültig.
+server-guide-queue-error = Die Anfrage zum Server-Guide konnte nicht in die Warteschlange aufgenommen werden. Versuche es erneut.
+server-members-ban-partial-error = Discord konnte einige der ausgewählten Mitglieder nicht bannen.

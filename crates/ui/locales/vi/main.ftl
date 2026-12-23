@@ -89,6 +89,7 @@ direct-messages = Tin nhắn trực tiếp
 find-conversation = Tìm hoặc bắt đầu cuộc trò chuyện
 boost-goal = Mục tiêu boost
 boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } boost
 boost-goal-complete = Mục tiêu boost 🎉
 find-conversation-tooltip = Tìm kiếm các cuộc hội thoại đã tải (Ctrl/Cmd+K)
 friends = Bạn bè
@@ -482,6 +483,8 @@ message-requests-age-hours = {$count} giờ trước
 message-requests-age-days = {$count} ngày trước
 # Context: label
 message-requests-age-month = hơn 30 ngày trước
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } máy chủ chung
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -2070,6 +2073,12 @@ polls-card-end-confirm = Kết thúc cuộc thăm dò ý kiến này cho tất c
 polls-card-end-now = Kết thúc ngay bây giờ
 # Context: card
 polls-card-end-poll = Kết thúc cuộc thăm dò ý kiến
+# Context: voters
+polls-voters-view = Xem người bình chọn
+# Context: voters
+polls-voters-loading = Đang tải người bình chọn…
+# Context: voters
+polls-voters-none = Chưa có ai bình chọn câu trả lời này.
 # Context: creator
 polls-creator-title = Tạo một cuộc thăm dò ý kiến
 # Context: creator
@@ -2406,7 +2415,7 @@ reactions-show-users-reactions = phản ứng
 # Context: show_users
 reactions-show-users-retry = Thử lại
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Hiển thị 1.000 phản ứng đầu tiên.
+reactions-show-users-too-long = Danh sách này quá dài nên không thể hiển thị tất cả mọi người.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2458,7 +2467,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Nhấn con l�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Tin nhắn nhỏ gọn
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn không có hình đại diện, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Hiển thị ảnh đại diện ở chế độ thu gọn
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Ảnh đại diện nhỏ của tác giả bên cạnh tên người dùng khi chế độ thu gọn bật.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF trò chuyện hiển thị tự động phát. Khi tắt, GIF sẽ phát khi bạn di chuột lên hoặc mở nó.
 # Context: layout_settings
@@ -5266,6 +5279,7 @@ page-quick = Cài đặt nhanh
 description-quick = Những cài đặt hay thay đổi nhất, ở cùng một chỗ.
 page-accessibility = Trợ năng
 description-accessibility = Cỡ chữ, mật độ, thu phóng và chuyển động.
+settings-search-accessibility-keywords = phông chữ kiểu chữ cuộn hiệu ứng chuyển động hoạt ảnh khoảng cách
 section-experience = Trải nghiệm
 settings-related = Cài đặt liên quan
 settings-preview-first = Tin nhắn của bạn sẽ trông như thế này.
@@ -6470,6 +6484,7 @@ extensions-ui-description-anonymise-file-names = Đặt tên ngẫu nhiên cho t
 extensions-ui-description-clear-urls = Tự động xóa thành phần theo dõi khỏi URL bạn gửi. Có trên mọi nền tảng.
 extensions-ui-description-copy-emoji-markdown = Sao chép emoji từ bộ chọn và phản ứng dưới dạng văn bản có định dạng như <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Tìm hình ảnh bằng Google Lens, Bing, Yandex, TinEye hoặc SauceNAO từ menu chuột phải.
+extensions-ui-description-thinner-dark-text = Vẽ chữ sáng trên nền tối mà không làm dày viền chữ, gần với trình duyệt web hơn.
 extensions-ui-description-message-delete-protector = Hiển thị màu đỏ tin nhắn đã xem trong phiên này sau khi bị xóa. Xóa khi tắt hoặc đăng xuất.
 voice-settings-suppression-low = Thấp
 voice-settings-suppression-high = Cao
@@ -6661,6 +6676,8 @@ server-boost-needs-two = Mở khóa ở Cấp 2
 server-boost-needs-three = Mở khóa ở Cấp 3
 server-boost-progress = Hiện thanh tiến trình boost
 server-boost-progress-detail = Thanh này nằm dưới tên máy chủ trong danh sách kênh.
+server-boost-banner-picker-title = Chọn biểu ngữ máy chủ
+server-boost-splash-picker-title = Chọn nền lời mời
 server-boost-banner = Nền biểu ngữ máy chủ
 server-boost-banner-detail = Hiển thị ở đầu danh sách kênh.
 server-boost-banner-size = Tối thiểu 960×540, tỷ lệ 16:9. PNG hoặc JPEG.
@@ -6677,6 +6694,7 @@ server-boost-vanity-save = Đặt liên kết
 server-soundboard-title = Bảng âm thanh
 server-soundboard-subtitle = Tải lên âm thanh phản ứng mà mọi người trong máy chủ này có thể phát trong kênh thoại.
 server-soundboard-upload = Tải âm thanh lên
+server-soundboard-picker-title = Chọn âm thanh
 server-soundboard-sounds = Âm thanh
 server-soundboard-slots = Còn { $free }/{ $total } ô trống
 server-soundboard-empty = Chưa có âm thanh
@@ -7058,3 +7076,15 @@ forum-settings-module-1-week = 1 tuần
 forum-settings-module-24-hours = 24 giờ
 forum-settings-module-3-days = 3 ngày
 composer-placeholder-voice = Nhắn tin tới { $channel }
+server-file-picker-busy = Trước tiên, hãy đóng cửa sổ chọn tệp đang mở.
+server-file-preparation-interrupted = Việc chuẩn bị tệp đã bị gián đoạn. Hãy chọn lại tệp.
+server-file-open-error = Không thể mở tệp đã chọn.
+server-file-regular-required = Hãy chọn một tệp thông thường.
+server-file-read-error = Không thể đọc tệp đã chọn.
+server-file-image-format = Hãy chọn ảnh PNG, JPEG, GIF hoặc WebP.
+server-file-image-decode-error = Định dạng ảnh không được hỗ trợ hoặc ảnh quá lớn.
+server-file-image-prepare-error = Không thể chuẩn bị ảnh.
+server-file-manage-denied = Bạn không còn quyền quản lý máy chủ này.
+server-guide-response-invalid = Phản hồi về hướng dẫn máy chủ không hợp lệ.
+server-guide-queue-error = Không thể đưa yêu cầu về hướng dẫn máy chủ vào hàng đợi. Hãy thử lại.
+server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.
