@@ -109,6 +109,11 @@ pub fn audio_supported() -> bool {
 	supported()
 }
 
+/// A stopped shared-audio reason with the generation that produced it.
+type AudioFailure = (u64, Cow<'static, str>);
+/// The pending audio failure shared between capture and the desktop.
+type PendingAudioFailure = Arc<Mutex<Option<AudioFailure>>>;
+
 pub fn supported() -> bool {
 	cfg!(any(
 		target_os = "macos",
@@ -143,7 +148,7 @@ pub struct Worker {
 	/// Why shared audio stopped, with the generation that produced it. The
 	/// pair is consumed together so a stale failure cannot warn for (or
 	/// suppress) a later generation.
-	audio_failure: Arc<Mutex<Option<(u64, Cow<'static, str>)>>>,
+	audio_failure: PendingAudioFailure,
 	/// Bumped when a replacement source brings fresh audio.
 	audio_generation: Arc<AtomicU64>,
 	done: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
@@ -298,7 +303,7 @@ impl Worker {
 		let worker_bitrate = bitrate.clone();
 		let preview = Arc::new(Mutex::new(None));
 		let worker_preview = preview.clone();
-		let audio_failure = Arc::new(Mutex::new(None::<(u64, Cow<'static, str>)>));
+		let audio_failure: PendingAudioFailure = Arc::new(Mutex::new(None));
 		let worker_audio_failure = audio_failure.clone();
 		let audio_generation = Arc::new(AtomicU64::new(0));
 		let worker_audio_generation = audio_generation.clone();
@@ -455,7 +460,7 @@ impl Worker {
 	/// Video is unaffected, so this is a warning rather than the end of the
 	/// share. A failure from an older generation than the current one is
 	/// discarded here rather than warned for.
-	pub fn take_audio_failure(&self) -> Option<(u64, Cow<'static, str>)> {
+	pub fn take_audio_failure(&self) -> Option<AudioFailure> {
 		let pending = self
 			.audio_failure
 			.lock()
@@ -468,6 +473,24 @@ impl Worker {
 				Some((generation, reason))
 			}
 			_ => None,
+		}
+	}
+
+	/// Records an audio failure for `generation`, unless one from the same
+	/// generation is already pending. A pending failure from an older
+	/// generation is superseded, so a replacement's failure is never lost
+	/// behind a stale one.
+	fn record_audio_failure(
+		slot: &PendingAudioFailure,
+		generation: u64,
+		reason: Cow<'static, str>,
+	) {
+		if let Ok(mut pending) = slot.lock()
+			&& pending
+				.as_ref()
+				.is_none_or(|(pending_gen, _)| *pending_gen < generation)
+		{
+			*pending = Some((generation, reason));
 		}
 	}
 
@@ -526,7 +549,7 @@ fn capped_bitrate(preset: u32, kbps: Option<&str>) -> u32 {
 fn encode_loop(
 	settings: Settings,
 	#[cfg(target_os = "windows")] updates: mpsc::Receiver<Change>,
-	audio_failure: Arc<Mutex<Option<(u64, Cow<'static, str>)>>>,
+	audio_failure: PendingAudioFailure,
 	audio_generation: Arc<AtomicU64>,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
@@ -683,11 +706,7 @@ fn encode_loop(
 				// for a warning instead of ending the share. Tag it with the generation
 				// current now, so a replacement source supersedes it.
 				let generation = audio_generation.load(Ordering::Acquire);
-				if let Ok(mut slot) = audio_failure.lock()
-					&& slot.is_none()
-				{
-					slot.replace((generation, reason));
-				}
+				record_audio_failure(&audio_failure, generation, reason);
 				wake();
 				native.frame(Duration::from_millis(100))
 			} else if let Some(error) = native.failure() {
@@ -707,11 +726,7 @@ fn encode_loop(
 				// Shared audio could not start, but the picture continues: note the
 				// reason once for a warning instead of ending the share.
 				let generation = audio_generation.load(Ordering::Acquire);
-				if let Ok(mut slot) = audio_failure.lock()
-					&& slot.is_none()
-				{
-					slot.replace((generation, reason));
-				}
+				record_audio_failure(&audio_failure, generation, reason);
 				wake();
 			}
 			if capture_stop.load(Ordering::Acquire) {

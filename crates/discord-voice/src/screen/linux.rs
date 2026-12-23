@@ -283,7 +283,7 @@ pub(super) fn run(
 	send: tokio::sync::mpsc::Sender<EncodedFrame>,
 	audio_send: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
 	audio_epoch: Arc<AtomicU64>,
-	audio_failure: Arc<Mutex<Option<(u64, Cow<'static, str>)>>>,
+	audio_failure: super::PendingAudioFailure,
 	#[allow(unused_variables)] // Tag-only on Linux; generation never advances there.
 	audio_generation: Arc<AtomicU64>,
 	preview: Arc<Mutex<Option<image::RgbaImage>>>,
@@ -363,11 +363,7 @@ pub(super) fn run(
 					// Sharing without audio still gives the viewer the picture.
 					audio_stopped = true;
 					let generation = audio_generation.load(Ordering::Relaxed);
-					if let Ok(mut slot) = audio_failure.lock()
-						&& slot.is_none()
-					{
-						slot.replace((generation, Cow::Borrowed(reason)));
-					}
+					super::record_audio_failure(&audio_failure, generation, Cow::Borrowed(reason));
 					wake();
 					None
 				}
@@ -466,12 +462,13 @@ pub(super) fn run(
 					if let Some(finished) = audio.as_mut().and_then(|worker| worker.result()) {
 						audio = None;
 						audio_stopped = true;
-						if let Err(reason) = finished
-							&& let Ok(mut slot) = audio_failure.lock()
-							&& slot.is_none()
-						{
+						if let Err(reason) = finished {
 							let generation = audio_generation.load(Ordering::Relaxed);
-							slot.replace((generation, Cow::Borrowed(reason)));
+							super::record_audio_failure(
+								&audio_failure,
+								generation,
+								Cow::Borrowed(reason),
+							);
 							wake();
 						}
 					}
