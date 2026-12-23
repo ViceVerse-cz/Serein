@@ -59,7 +59,7 @@ impl WaylandScroll {
             // After one axis stops, winit calls the remaining axis's next
             // event Start. Reuse only the recent stop as a timing anchor.
             let anchor = self.samples.back().copied().filter(|(time, previous)| {
-                self.is_coasting()
+                !self.tracking
                     && now - time <= SAMPLE_WINDOW / 2.0
                     && ((delta.x == 0.0 && previous.y * delta.y > 0.0)
                         || (delta.y == 0.0 && previous.x * delta.x > 0.0))
@@ -133,10 +133,12 @@ impl WaylandScroll {
                         && delta.x != 0.0
                         && self.samples.iter().any(|(_, d)| d.y != 0.0));
             self.samples.clear();
+            // Only a split stop retains a sample outside active tracking.
+            // The other axis can resume even if the coast has already stopped.
+            if split_stop {
+                self.samples.push_back((now, delta));
+            }
             if velocity != Vec2::ZERO {
-                if split_stop {
-                    self.samples.push_back((now, delta));
-                }
                 self.coast = Some(Coast {
                     last_step: now,
                     velocity,
@@ -478,7 +480,7 @@ mod tests {
 
     #[test]
     fn split_axis_stop_only_continues_recent_same_direction_motion() {
-        for (start, y, continues) in [(0.02, -2.0, true), (0.02, 2.0, false), (0.2, -2.0, false)] {
+        let split = |end_delta| {
             let mut f = Fixture::default();
             f.scroll.on_scroll(
                 0.0,
@@ -488,9 +490,27 @@ mod tests {
                 Modifiers::NONE,
                 &mut f.events,
             );
-            f.pixel(0.01, TouchPhase::End, -3.0);
+            f.pixel(0.01, TouchPhase::End, end_delta);
             assert!(f.scroll.is_coasting());
             f.frame(0.012);
+            f
+        };
+        let mut interrupted = split(-3.0);
+        interrupted.scroll.interrupt(true);
+        assert!(!interrupted.scroll.is_coasting());
+        let mut finished = split(-0.0001);
+        finished.frame(0.016);
+        assert!(!finished.scroll.is_coasting());
+        let mut cancelled = split(-3.0);
+        cancelled.scroll.interrupt(false);
+        for (mut f, start, y, continues) in [
+            (split(-3.0), 0.02, -2.0, true),
+            (interrupted, 0.02, -2.0, true),
+            (finished, 0.02, -2.0, true),
+            (cancelled, 0.02, -2.0, false),
+            (split(-3.0), 0.02, 2.0, false),
+            (split(-3.0), 0.2, -2.0, false),
+        ] {
             f.pixel(start, TouchPhase::Start, y);
             f.pixel(start + 0.01, TouchPhase::End, 0.0);
             assert_eq!(f.frame(start + 0.015).0, vec2(0.0, y * 4.0));
