@@ -1400,19 +1400,21 @@ pub fn ink_family(ui: &egui::Ui, weight: Weight, text: Color32, surface: Color32
 
 /// Coverage ramp for light text on dark surfaces; [`apply`] gives it to dark mode.
 const DARK_RAMP: FontColorTransferFunction = FontColorTransferFunction::Gamma(0.5);
-static THIN_DARK_TEXT: AtomicBool = AtomicBool::new(false);
+/// Raw glyph coverage, closer to a browser's rendering; the `thin_dark_text` tweak selects it.
+const THIN_DARK_RAMP: FontColorTransferFunction = FontColorTransferFunction::Gamma(1.0);
 
-/// Light-on-dark text drawn from raw glyph coverage when `thin`, closer to a browser's rendering
-/// than the heavier default ramp. Returns whether it changed, so the caller re-runs [`apply`].
-pub fn set_thin_dark_text(thin: bool) -> bool {
-	THIN_DARK_TEXT.swap(thin, Ordering::Relaxed) != thin
+fn thin_dark_text(ctx: &egui::Context) -> bool {
+	crate::interface_tweaks::on(ctx, extensions::InterfaceTweak::ThinDarkText)
 }
 
-fn dark_ramp() -> FontColorTransferFunction {
-	if THIN_DARK_TEXT.load(Ordering::Relaxed) {
-		FontColorTransferFunction::Gamma(1.0)
-	} else {
-		DARK_RAMP
+/// Restyles when the published `thin_dark_text` tweak no longer matches the dark style.
+pub(crate) fn sync_thin_dark_text(ctx: &egui::Context) {
+	let style = ctx.style_of(egui::Theme::Dark);
+	let thin = style.visuals.text_options.color_transfer_function == THIN_DARK_RAMP;
+	if thin != thin_dark_text(ctx) {
+		apply(ctx);
+		// This pass already started with the old ramp.
+		ctx.request_repaint();
 	}
 }
 
@@ -1537,7 +1539,11 @@ pub fn apply(ctx: &egui::Context) {
 		style.visuals.text_options.font_hinting = false;
 		style.visuals.text_options.subpixel_binning = true;
 		style.visuals.text_options.color_transfer_function = if theme == egui::Theme::Dark {
-			dark_ramp()
+			if thin_dark_text(ctx) {
+				THIN_DARK_RAMP
+			} else {
+				DARK_RAMP
+			}
 		} else {
 			FontColorTransferFunction::Off
 		};

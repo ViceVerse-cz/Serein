@@ -234,7 +234,7 @@ impl Page {
 		let keywords = match self {
 			Self::Quick => "quick settings common recommended popular basics",
 			Self::Accessibility => {
-				"accessibility text size thin thinner bold heavy weight rendering dark font typography import ttf otf zoom scale density compact spacing motion animate animated gifs autoplay smooth scrolling reduce reset"
+				"accessibility text size font typography import ttf otf zoom scale density compact spacing motion animate animated gifs autoplay smooth scrolling reduce reset"
 			}
 			Self::Account => "my account profile logout",
 			Self::Profile => "profile edit display name about me bio pronouns color colour",
@@ -279,12 +279,11 @@ impl Page {
 			|| query.matches_local(&self.label(query.language))
 			|| query.matches_local(&self.description(query.language))
 			|| (self == Self::Accessibility
-				&& [
-					"settings-search-accessibility-keywords",
-					"settings-thin-dark-text",
-				]
-				.into_iter()
-				.any(|key| query.matches_local(&query.language.text(key))))
+				&& query.matches_local(
+					&query
+						.language
+						.text("settings-search-accessibility-keywords"),
+				))
 	}
 }
 
@@ -416,7 +415,9 @@ impl MessagingUi {
 	}
 	/// Draws the settings modal over the sign-in screen while it is open.
 	pub fn show_sign_in_settings(&mut self, ctx: &egui::Context, state: &mut State) {
-		self.sync_thin_dark_text(ctx);
+		// Signing out clears the tweaks; this screen must drop the thin ramp too.
+		crate::interface_tweaks::publish(ctx, &self.interface_tweaks);
+		design::sync_thin_dark_text(ctx);
 		if !self.settings.open {
 			return;
 		}

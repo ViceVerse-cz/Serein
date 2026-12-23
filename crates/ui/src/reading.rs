@@ -297,13 +297,6 @@ impl MessagingUi {
 					design::card_divider(ui);
 					design::slider_row(ui, label, None, size, model::TextSizes::RANGE, "%");
 				}
-				design::card_divider(ui);
-				design::switch(
-					ui,
-					"settings-thin-dark-text",
-					Some("settings-thin-dark-text-description"),
-					&mut self.thin_dark_text,
-				);
 			},
 		);
 		design::group(ui, "settings-accessibility-density", |ui| {
@@ -370,7 +363,6 @@ impl MessagingUi {
 			value.animate_gifs = defaults.animate_gifs;
 			value.smooth_scrolling = defaults.smooth_scrolling;
 			self.text_sizes = model::TextSizes::default();
-			self.thin_dark_text = false;
 			self.reduce_motion = model::ReduceMotion::default();
 			self.reading_save_requested = true;
 		}
