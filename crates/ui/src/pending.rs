@@ -43,6 +43,7 @@ pub fn show(
 	),
 	upload: Option<&Upload>,
 	(restore, dismiss, cancel): (&mut Option<String>, &mut Option<String>, &mut bool),
+	user_action: &mut Option<crate::user_menu::Action>,
 ) {
 	let colors = design::palette(ui);
 	let (avatars, opening, profile, channel, formats) = media;
@@ -111,11 +112,21 @@ pub fn show(
 						|ui| {
 							ui.set_max_width(width);
 							if show_avatars_in_compact && let Some(user) = &state.user {
-								let avatar = avatars.show(
-									ui,
+								let avatar = avatars
+									.show(
+										ui,
+										user,
+										crate::timeline::COMPACT_AVATAR_SIZE,
+										state.demo,
+									)
+									.on_hover_cursor(egui::CursorIcon::PointingHand);
+								crate::user_menu::show(
+									&avatar,
+									state,
 									user,
-									crate::timeline::COMPACT_AVATAR_SIZE,
-									state.demo,
+									crate::user_menu::Place::Open,
+									profile,
+									user_action,
 								);
 								profile.person_click(ui, &avatar, None, user);
 							}

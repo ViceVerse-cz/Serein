@@ -6372,6 +6372,7 @@ impl TimelineView {
 							&mut self.dismiss_pending,
 							&mut self.cancel_upload,
 						),
+						&mut self.user_action,
 					);
 				});
 				let measured = response.response.rect.height();
