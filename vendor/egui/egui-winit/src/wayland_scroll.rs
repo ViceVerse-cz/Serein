@@ -18,6 +18,8 @@ pub(crate) struct WaylandScroll {
     after_discrete_wheel: bool,
     samples: VecDeque<(f64, Vec2)>,
     pending_release_delta: Vec2,
+    pending_release_end: bool,
+    newer_wheel_action: bool,
     coast: Option<Coast>,
 }
 
@@ -33,6 +35,10 @@ impl WaylandScroll {
 
     pub(crate) fn note_untracked_scroll(&mut self, unit: MouseWheelUnit, phase: TouchPhase) {
         self.after_discrete_wheel = unit == MouseWheelUnit::Line && phase == TouchPhase::Move;
+        if matches!(phase, TouchPhase::Start | TouchPhase::Move) {
+            self.newer_wheel_action = true;
+            self.pending_release_end = false;
+        }
     }
 
     /// Scale a finger gesture's delta, or keep the wheel action open by swallowing its stop.
@@ -44,6 +50,8 @@ impl WaylandScroll {
             self.tracking = true;
             self.samples.clear();
             self.coast = None;
+            self.pending_release_end = false;
+            self.newer_wheel_action = false;
         }
         let delta = if self.tracking {
             delta * FINGER_SCROLL_GAIN
@@ -98,7 +106,7 @@ impl WaylandScroll {
     }
 
     pub(crate) fn has_pending_motion(&self) -> bool {
-        self.coast.is_some() || self.pending_release_delta != Vec2::ZERO
+        self.coast.is_some() || self.pending_release_delta != Vec2::ZERO || self.pending_release_end
     }
 
     pub(crate) fn step(
@@ -115,14 +123,25 @@ impl WaylandScroll {
         let delta = std::mem::take(&mut self.pending_release_delta);
         if delta != Vec2::ZERO {
             // egui clears movement on End or Cancel. Deliver release movement after
-            // queued events, and end on the next step unless a new gesture is active.
-            if !self.tracking {
-                self.coast.get_or_insert(Coast {
-                    last_step: now,
-                    velocity: Vec2::ZERO,
-                });
+            // queued events, and end on the next step unless a newer wheel action or
+            // gesture has superseded it.
+            let newer_wheel_action = std::mem::take(&mut self.newer_wheel_action);
+            if !self.tracking
+                && !newer_wheel_action
+                && !self
+                    .coast
+                    .as_ref()
+                    .is_some_and(|coast| coast.velocity != Vec2::ZERO)
+            {
+                self.coast = None;
+                self.pending_release_end = true;
             }
             return Some((delta, TouchPhase::Move, MouseWheelSource::Unknown));
+        }
+        self.newer_wheel_action = false;
+        if self.pending_release_end {
+            self.pending_release_end = false;
+            return Some((Vec2::ZERO, TouchPhase::End, MouseWheelSource::Momentum));
         }
 
         let mut coast = self.coast.take()?;
@@ -434,6 +453,74 @@ mod tests {
         assert_eq!(phase, TouchPhase::Move);
         assert_eq!(source, MouseWheelSource::Momentum);
         assert!((movement.y - expected_delta).abs() < 0.001);
+    }
+
+    #[test]
+    fn newer_line_wheel_action_survives_release_movement() {
+        let ctx = egui::Context::default();
+        let style = KineticScrollStyle::default();
+        let gesture = egui::vec2(0.0, -5.0);
+        let line_delta = egui::vec2(0.0, -1.0);
+        let mut scroll = WaylandScroll::default();
+        assert!(scroll.update(TouchPhase::Start, 0.0, gesture).is_some());
+        assert!(scroll.update(TouchPhase::Move, 0.01, gesture).is_some());
+        assert!(scroll.update(TouchPhase::End, 0.02, gesture).is_none());
+
+        scroll.note_untracked_scroll(MouseWheelUnit::Line, TouchPhase::Move);
+        let mut events = Vec::new();
+        if scroll.interrupt(false) {
+            push_direct_scroll(
+                &mut events,
+                TouchPhase::Cancel,
+                Vec2::ZERO,
+                MouseWheelSource::Momentum,
+            );
+        }
+        events.push(Event::MouseWheel {
+            unit: MouseWheelUnit::Line,
+            delta: line_delta,
+            phase: TouchPhase::Move,
+            source: MouseWheelSource::Unknown,
+            modifiers: Modifiers::NONE,
+        });
+
+        let mut total = Vec2::ZERO;
+        let mut release = Vec2::ZERO;
+        let mut time = 0.03;
+        for frame in 0..80 {
+            if frame == 0 {
+                let queued_direct = has_queued_direct_scroll(&events);
+                let (delta, phase, source) = scroll.step(time, style, queued_direct).unwrap();
+                release = delta;
+                push_direct_scroll(&mut events, phase, delta, source);
+            } else if let Some((delta, phase, source)) =
+                scroll.step(time, style, has_queued_direct_scroll(&events))
+            {
+                push_direct_scroll(&mut events, phase, delta, source);
+            }
+            let input = egui::RawInput {
+                time: Some(time),
+                events: std::mem::take(&mut events),
+                ..Default::default()
+            };
+            let mut frame_delta = None;
+            ctx.run_ui(input, |ui| {
+                if frame_delta.is_none() {
+                    frame_delta = Some(ui.input(|input| input.smooth_scroll_delta()));
+                }
+            })
+            .drop_without_applying_deltas();
+            total += frame_delta.unwrap_or_default();
+            time += 0.016;
+        }
+
+        assert_eq!(release, gesture * FINGER_SCROLL_GAIN);
+        let line_speed = ctx.options(|options| options.input_options.line_scroll_speed);
+        let expected = release + line_delta * line_speed;
+        assert!(
+            (total - expected).length() < 0.01,
+            "got {total:?}, expected {expected:?}"
+        );
     }
 
     #[test]
