@@ -296,8 +296,6 @@ impl Worker {
 		let audio_failure = Arc::new(Mutex::new(None::<Cow<'static, str>>));
 		let worker_audio_failure = audio_failure.clone();
 		#[cfg(target_os = "linux")]
-		let _ = &worker_audio_failure;
-		#[cfg(target_os = "linux")]
 		let status = Arc::new(Mutex::new("Choose a screen or window in the system picker"));
 		#[cfg(target_os = "linux")]
 		let worker_status = status.clone();
@@ -337,6 +335,7 @@ impl Worker {
 					send,
 					audio_send,
 					worker_audio_epoch,
+					worker_audio_failure,
 					worker_preview,
 					worker_status,
 					worker_preview_visible,

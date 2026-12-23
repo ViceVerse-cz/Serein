@@ -5920,6 +5920,7 @@ server-audit-log-not-provided = Не указано
 voice-stop-watching-this-stream = Перестать смотреть эту трансляцию
 voice-connecting-to-stream = Подключение к трансляции…
 voice-screen-share-requirements = Для демонстрации экрана нужен активный звонок, разрешение на видео и поддерживаемая система.
+voice-screen-share-system-audio-failed = Не удалось запустить системный звук; проверьте выходное устройство или поделитесь без звука.
 markdown-unknown-game = Неизвестная игра ({ $id })
 markdown-user-fallback = Пользователь { $id }
 markdown-copy-code = Копировать код

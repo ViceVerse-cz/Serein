@@ -5896,6 +5896,7 @@ server-audit-log-not-provided = Neuvedeno
 voice-stop-watching-this-stream = Přestat sledovat tento stream
 voice-connecting-to-stream = Připojování ke streamu…
 voice-screen-share-requirements = Sdílení obrazovky vyžaduje připojený hovor a oprávnění k videu na podporovaném počítači.
+voice-screen-share-system-audio-failed = Systémový zvuk se nepodařilo spustit; zkontrolujte výstupní zařízení nebo sdílejte bez zvuku.
 markdown-unknown-game = Neznámá hra ({ $id })
 markdown-user-fallback = Uživatel { $id }
 markdown-copy-code = Kopírovat kód

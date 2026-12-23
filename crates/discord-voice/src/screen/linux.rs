@@ -103,6 +103,7 @@ fn cosmic_session() -> bool {
 use gst::prelude::*;
 use openh264::formats::YUVBuffer;
 use std::{
+	borrow::Cow,
 	os::fd::AsRawFd,
 	sync::{
 		Arc, Mutex,
@@ -282,6 +283,7 @@ pub(super) fn run(
 	send: tokio::sync::mpsc::Sender<EncodedFrame>,
 	audio_send: Option<tokio::sync::mpsc::Sender<AudioChunk>>,
 	audio_epoch: Arc<AtomicU64>,
+	audio_failure: Arc<Mutex<Option<Cow<'static, str>>>>,
 	preview: Arc<Mutex<Option<image::RgbaImage>>>,
 	status: Arc<Mutex<&'static str>>,
 	preview_visible: Arc<AtomicBool>,
@@ -343,11 +345,30 @@ pub(super) fn run(
 			let node = portal
 				.as_ref()
 				.and_then(|portal| (portal.source_type != Some(1)).then_some(portal.node_id));
-			audio = audio_send
-				.map(|send| {
-					audio_linux::Worker::start(send, stop.clone(), ready.clone(), audio_epoch, node)
-				})
-				.transpose()?;
+			let audio_stop = Arc::new(AtomicBool::new(false));
+			let started = audio_send.map(|send| {
+				audio_linux::Worker::start(
+					send,
+					audio_stop.clone(),
+					ready.clone(),
+					audio_epoch,
+					node,
+				)
+			});
+			audio = match started {
+				Some(Ok(worker)) => Some(worker),
+				Some(Err(reason)) => {
+					// Sharing without audio still gives the viewer the picture.
+					if let Ok(mut slot) = audio_failure.lock()
+						&& slot.is_none()
+					{
+						slot.replace(Cow::Borrowed(reason));
+					}
+					wake();
+					None
+				}
+				None => None,
+			};
 			let mut mode_index = 0;
 			let modes = Mode::order(gpu(), cosmic_session());
 			let mut noted_capture = false;
@@ -438,12 +459,16 @@ pub(super) fn run(
 					}
 					// Application audio is an extra, not the share itself. If its worker stops,
 					// keep sending video and say so, rather than ending the screen share.
-					if audio
-						.as_mut()
-						.is_some_and(|worker| worker.result().is_some())
-					{
+					if let Some(finished) = audio.as_mut().and_then(|worker| worker.result()) {
 						audio = None;
 						audio_stopped = true;
+						if let Err(reason) = finished
+							&& let Ok(mut slot) = audio_failure.lock()
+							&& slot.is_none()
+						{
+							slot.replace(Cow::Borrowed(reason));
+							wake();
+						}
 					}
 					// Checked before failure: an encoder that rejected the provisional bound
 					// (e.g. 2160p over a 2048-pixel hardware limit) is retried at the picked

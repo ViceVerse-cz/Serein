@@ -589,7 +589,11 @@ impl Screen {
 			{
 				live.audio_warned = true;
 				note("system_audio_stopped", &reason);
-				self.toast = Some((ui::design::Level::Warning, reason));
+				// The toast is localized; the diagnostic line above keeps the native reason.
+				self.toast = Some((
+					ui::design::Level::Warning,
+					ui::i18n::translate("voice-screen-share-system-audio-failed").into(),
+				));
 			}
 			if failure.is_none() {
 				failure = live.worker.result().map(|result| {

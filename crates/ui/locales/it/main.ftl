@@ -5858,6 +5858,7 @@ server-audit-log-not-provided = Non fornito
 voice-stop-watching-this-stream = Smetti di guardare questa diretta
 voice-connecting-to-stream = Connessione alla diretta…
 voice-screen-share-requirements = La condivisione schermo richiede una chiamata connessa e l'autorizzazione video su un desktop supportato.
+voice-screen-share-system-audio-failed = Impossibile avviare l'audio di sistema; controlla il dispositivo di uscita o condividi senza audio.
 markdown-unknown-game = Gioco sconosciuto ({ $id })
 markdown-user-fallback = Utente { $id }
 markdown-copy-code = Copia codice

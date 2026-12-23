@@ -5819,6 +5819,7 @@ server-audit-log-not-provided = 제공되지 않음
 voice-stop-watching-this-stream = 이 방송 시청 중지
 voice-connecting-to-stream = 방송에 연결하는 중…
 voice-screen-share-requirements = 화면 공유에는 연결된 통화, 동영상 권한, 지원되는 데스크톱이 필요합니다.
+voice-screen-share-system-audio-failed = 시스템 오디오를 시작할 수 없습니다. 출력 장치를 확인하거나 오디오 없이 공유하세요.
 markdown-unknown-game = 알 수 없는 게임 ({ $id })
 markdown-user-fallback = 사용자 { $id }
 markdown-copy-code = 코드 복사

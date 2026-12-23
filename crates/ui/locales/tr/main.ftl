@@ -5780,6 +5780,7 @@ server-audit-log-not-provided = Belirtilmedi
 voice-stop-watching-this-stream = Bu yayını izlemeyi bırak
 voice-connecting-to-stream = Yayına bağlanılıyor…
 voice-screen-share-requirements = Ekran paylaşımı, desteklenen bir masaüstünde bağlı bir arama ve video izni gerektirir.
+voice-screen-share-system-audio-failed = Sistem sesi başlatılamadı; çıkış aygıtınızı kontrol edin veya ses olmadan paylaşın.
 markdown-unknown-game = Bilinmeyen oyun ({ $id })
 markdown-user-fallback = Kullanıcı { $id }
 markdown-copy-code = Kodu kopyala

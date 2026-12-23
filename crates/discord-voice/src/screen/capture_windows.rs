@@ -250,6 +250,8 @@ impl Capture {
 		pending: Arc<AtomicBool>,
 		// The worker's cancellation: a stopped share gives up a pending consent wait.
 		cancel: Arc<AtomicBool>,
+		/// Audio's own cancellation, separate from video's `stop`.
+		audio_stop: Arc<AtomicBool>,
 	) -> Result<Self, Cow<'static, str>> {
 		if settings.width == 0
 			|| settings.height == 0
@@ -307,7 +309,7 @@ impl Capture {
 		if let Some(send) = audio {
 			match audio::Audio::start(
 				send,
-				stop.clone(),
+				audio_stop,
 				ready,
 				audio_active,
 				audio_epoch,
@@ -341,6 +343,9 @@ pub(in crate::screen) struct Session {
 	native: Capture,
 	frames: std::sync::mpsc::Receiver<RawFrame>,
 	stop: Arc<AtomicBool>,
+	/// Audio's own cancellation, kept apart from video's `stop`: an audio failure
+	/// retires audio without ending the picture.
+	audio_stop: Arc<AtomicBool>,
 	pending: Arc<AtomicBool>,
 	audio_active: Arc<AtomicBool>,
 	quality: tokio::sync::watch::Sender<CaptureSettings>,
@@ -357,6 +362,7 @@ impl Session {
 	) -> Result<Self, Cow<'static, str>> {
 		let (send, frames) = std::sync::mpsc::sync_channel(1);
 		let stop = Arc::new(AtomicBool::new(false));
+		let audio_stop = Arc::new(AtomicBool::new(false));
 		let pending = Arc::new(AtomicBool::new(false));
 		let audio_active = Arc::new(AtomicBool::new(active));
 		let (quality, capture_quality) = tokio::sync::watch::channel(settings);
@@ -371,11 +377,13 @@ impl Session {
 			audio_epoch,
 			pending.clone(),
 			cancel,
+			audio_stop.clone(),
 		)?;
 		Ok(Self {
 			native,
 			frames,
 			stop,
+			audio_stop,
 			pending,
 			audio_active,
 			quality,
@@ -418,6 +426,7 @@ impl Session {
 
 impl Drop for Session {
 	fn drop(&mut self) {
+		self.audio_stop.store(true, Ordering::Release);
 		self.stop.store(true, Ordering::Release);
 	}
 }
