@@ -4689,6 +4689,9 @@ impl State {
 				self.member_search = Default::default();
 				self.members = None;
 				self.timeline.clear();
+				// Missed edits and deletes are not replayed, and lost access must not keep
+				// the copy, so it is read again like the timeline.
+				self.reset_thread_starter();
 				self.freshness = Freshness::Stale;
 				self.cancel_history();
 				self.status = "";

@@ -155,6 +155,28 @@ impl State {
 		starter.failed = Some(id);
 		self.revision += 1;
 	}
+	/// Counts a live vote on the shown starter, which needs history access to the parent.
+	pub(crate) fn vote_thread_starter(
+		&mut self,
+		channel: Id,
+		message: Id,
+		answer: u32,
+		own: bool,
+		add: bool,
+	) {
+		let Some(poll) = self
+			.thread_starter()
+			.filter(|starter| starter.channel == channel && starter.id == message)
+			.and_then(|starter| crate::polls::voted_poll(starter, answer, own, add))
+		else {
+			return;
+		};
+		if let Some((_, starter)) = &mut self.thread_starter.loaded {
+			starter.poll = Some(poll);
+			starter.revision += 1;
+			self.revision += 1;
+		}
+	}
 	/// Forget everything about starters; navigation or session changes make them stale.
 	pub(crate) fn reset_thread_starter(&mut self) {
 		self.thread_starter = Starter {

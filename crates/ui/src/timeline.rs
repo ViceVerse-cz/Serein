@@ -3042,9 +3042,13 @@ impl TimelineView {
 			.filter(|message| {
 				message_visible(state, message.author.id, hide_blocked, hide_ignored)
 			});
-		// The system row hidden under a shown starter cannot carry the divider.
+		// A row that is not drawn cannot carry the divider: a filtered author's message, or
+		// the system row under a shown starter.
 		let starter_shown = starter.is_some();
-		let hidden = |message: &Message| starter_shown && message.kind == 21;
+		let hidden = |message: &Message| {
+			(starter_shown && message.kind == 21)
+				|| !message_visible(state, message.author.id, hide_blocked, hide_ignored)
+		};
 		let first_unread = state
 			.selected
 			.and_then(|channel| state.read_marker(channel))
@@ -9955,6 +9959,86 @@ mod tests {
 		land_starter(&mut state, thread, request, starter);
 		banner_frame(&ctx, &mut view, &mut state, vec![], false);
 		assert_eq!(view.unread_boundary, Some(Id(thread.0 + 10)));
+	}
+	#[test]
+	fn thread_starter_takes_live_votes_and_is_dropped_on_resync() {
+		for event in [
+			client_core::Event::Resync,
+			client_core::Event::PermissionsChanged,
+		] {
+			let (mut state, thread, parent, request) = thread_awaiting_starter(0);
+			let mut starter = test_support::message(thread.0, parent);
+			starter.poll = Some(Box::new(
+				model::polls::Create {
+					question: "Synthetic question".into(),
+					answers: ["One", "Two"]
+						.into_iter()
+						.map(|text| model::polls::Media {
+							text: text.into(),
+							emoji: None,
+						})
+						.collect(),
+					duration: 24,
+					multiselect: false,
+				}
+				.fixture(0),
+			));
+			land_starter(&mut state, thread, request, starter);
+			let own = state.user.as_ref().unwrap().id;
+			// The own vote arrives twice and counts once.
+			for user in [Id(777), own, own] {
+				let vote = client_core::polls::Event::Vote {
+					channel: parent,
+					message: thread,
+					user,
+					answer: 1,
+					add: true,
+				};
+				apply_event(&mut state, client_core::Event::Polls(vote));
+			}
+			let poll = state.thread_starter().and_then(|m| m.poll.as_ref());
+			assert_eq!(poll.map(|p| p.answers[0].votes), Some(2));
+			apply_event(&mut state, event);
+			state
+				.permissions
+				.replace(test_support::permission_snapshot(&state))
+				.unwrap();
+			assert!(state.thread_starter().is_none());
+			assert!(state.request_thread_starter().is_some());
+		}
+	}
+	#[test]
+	fn unread_divider_skips_replies_hidden_by_the_blocked_filter() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let (mut state, thread, _, _) = thread_awaiting_starter(0);
+		for (offset, author) in [(10, 777), (20, 701)] {
+			let mut message = test_support::message(thread.0 + offset, thread);
+			message.author.id = Id(author);
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		apply_event(
+			&mut state,
+			client_core::Event::UserAction(client_core::user_actions::Event::Relationship {
+				user: Id(777),
+				blocked: true,
+			}),
+		);
+		state
+			.apply_read_state(client_core::read_state::Event::Snapshot {
+				entries: Some(vec![(thread, Some(thread), 0)]),
+				version: Some(1),
+				partial: false,
+			})
+			.unwrap();
+		let mut view = TimelineView {
+			hide_blocked_messages: true,
+			..TimelineView::default()
+		};
+		for _ in 0..4 {
+			banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		}
+		assert_eq!(view.unread_boundary, Some(Id(thread.0 + 20)));
 	}
 	/// The starter lives in the parent channel, so its row offers no message actions.
 	#[test]
