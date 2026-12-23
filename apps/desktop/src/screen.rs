@@ -591,8 +591,11 @@ impl Screen {
 				live.audio_warned = false;
 			}
 			if !live.audio_warned
-				&& let Some(reason) = live.worker.take_audio_failure()
+				&& let Some((generation, reason)) = live.worker.take_audio_failure()
 			{
+				// The failure carries its generation; adopt it so a later loss
+				// in the same generation does not warn twice.
+				live.audio_warned_generation = generation;
 				live.audio_warned = true;
 				note("system_audio_stopped", &reason);
 				// The toast is localized; the diagnostic line above keeps the native reason.
