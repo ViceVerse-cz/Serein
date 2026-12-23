@@ -115,19 +115,18 @@ impl WaylandScroll {
         style: KineticScrollStyle,
         direct_scroll_queued: bool,
     ) -> Option<(Vec2, TouchPhase, MouseWheelSource)> {
-        // Direct finger events and momentum in one frame make egui treat the last
-        // event's source as authoritative, which can discard an inward flick.
-        if direct_scroll_queued {
-            return None;
-        }
+        // Pending release movement is physical, not momentum. Deliver it in the
+        // same frame as direct finger movement so deltas combine correctly (e.g.
+        // an outward release and an inward flick at a boundary cancel out).
         let delta = std::mem::take(&mut self.pending_release_delta);
         if delta != Vec2::ZERO {
-            // egui clears movement on End or Cancel. Deliver release movement after
-            // queued events, and end on the next step unless a newer wheel action or
-            // gesture has superseded it.
+            // egui clears movement on End or Cancel. Schedule a closing End on
+            // the next step unless a newer wheel action, a queued direct finger
+            // gesture, or an active coast has superseded it.
             let newer_wheel_action = std::mem::take(&mut self.newer_wheel_action);
             if !self.tracking
                 && !newer_wheel_action
+                && !direct_scroll_queued
                 && !self
                     .coast
                     .as_ref()
@@ -139,6 +138,13 @@ impl WaylandScroll {
             return Some((delta, TouchPhase::Move, MouseWheelSource::Unknown));
         }
         self.newer_wheel_action = false;
+
+        // Direct finger events and momentum in one frame make egui treat the last
+        // event's source as authoritative, which can discard an inward flick.
+        if direct_scroll_queued {
+            return None;
+        }
+
         if self.pending_release_end {
             self.pending_release_end = false;
             return Some((Vec2::ZERO, TouchPhase::End, MouseWheelSource::Momentum));
@@ -565,5 +571,103 @@ mod tests {
         };
 
         assert!((first_coast_delta(-30.0) / first_coast_delta(-15.0) - 2.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn pending_release_movement_is_not_deferred_by_queued_direct_scroll() {
+        let ctx = egui::Context::default();
+        let style = KineticScrollStyle::default();
+        let old_release = egui::vec2(0.0, 20.0);
+        let new_gesture = egui::vec2(0.0, -20.0);
+        let mut scroll = WaylandScroll::default();
+        assert!(
+            scroll
+                .update(TouchPhase::Start, 0.0, old_release / FINGER_SCROLL_GAIN)
+                .is_some()
+        );
+        assert!(
+            scroll
+                .update(TouchPhase::End, 0.01, old_release / FINGER_SCROLL_GAIN)
+                .is_none()
+        );
+
+        let mut input = egui::RawInput {
+            time: Some(0.02),
+            ..Default::default()
+        };
+        push_direct_scroll(
+            &mut input.events,
+            TouchPhase::Move,
+            new_gesture,
+            MouseWheelSource::Unknown,
+        );
+        assert!(has_queued_direct_scroll(&input.events));
+
+        // Even though direct scroll is queued, the physical release movement is
+        // delivered now; only momentum is deferred.
+        let (movement, phase, source) = scroll.step(0.02, style, true).unwrap();
+        assert_eq!(movement, old_release);
+        assert_eq!(phase, TouchPhase::Move);
+        assert_eq!(source, MouseWheelSource::Unknown);
+        push_direct_scroll(&mut input.events, phase, movement, source);
+
+        let mut total = Vec2::ZERO;
+        ctx.run_ui(input, |ui| {
+            total = ui.input(|input| input.smooth_scroll_delta());
+        })
+        .drop_without_applying_deltas();
+        assert!(
+            total.length() < 0.01,
+            "expected cancelling deltas, got {total:?}"
+        );
+
+        // Momentum from the old gesture is deferred to a later frame.
+        assert!(scroll.has_pending_motion());
+    }
+
+    #[test]
+    fn queued_direct_scroll_survives_coast_interrupt() {
+        let ctx = egui::Context::default();
+        let delta = egui::vec2(0.0, -10.0);
+        let mut scroll = WaylandScroll::default();
+        assert!(
+            scroll
+                .update(TouchPhase::Start, 0.0, delta / FINGER_SCROLL_GAIN)
+                .is_some()
+        );
+        assert!(
+            scroll
+                .update(TouchPhase::Move, 0.01, delta / FINGER_SCROLL_GAIN)
+                .is_some()
+        );
+        assert!(scroll.update(TouchPhase::End, 0.02, Vec2::ZERO).is_none());
+
+        let mut input = egui::RawInput {
+            time: Some(0.03),
+            ..Default::default()
+        };
+        push_direct_scroll(
+            &mut input.events,
+            TouchPhase::Move,
+            delta,
+            MouseWheelSource::Unknown,
+        );
+        assert!(has_queued_direct_scroll(&input.events));
+
+        // A coast interrupt (e.g. key press) takes the coast, but the Cancel
+        // that would normally follow is skipped because direct scroll is queued.
+        assert!(scroll.interrupt(true));
+        assert!(
+            scroll
+                .step(0.03, KineticScrollStyle::default(), true)
+                .is_none()
+        );
+
+        let mut total = Vec2::ZERO;
+        ctx.run_ui(input, |ui| {
+            total = ui.input(|input| input.smooth_scroll_delta());
+        })
+        .drop_without_applying_deltas();
+        assert_eq!(total, delta);
     }
 }

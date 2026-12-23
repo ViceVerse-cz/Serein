@@ -1210,10 +1210,12 @@ impl State {
 
     #[cfg(target_os = "linux")]
     fn stop_wayland_scroll(&mut self, keep_gesture: bool) {
+        let queued_direct = wayland_scroll::has_queued_direct_scroll(&self.egui_input.events);
         if self
             .wayland_scroll
             .as_mut()
             .is_some_and(|scroll| scroll.interrupt(keep_gesture))
+            && !queued_direct
         {
             self.egui_input.events.push(egui::Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,
