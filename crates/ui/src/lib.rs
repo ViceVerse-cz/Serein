@@ -2104,7 +2104,11 @@ impl MessagingUi {
 					.response
 					.rect
 					.right();
-				let right_inset = if design::WINDOW_CONTROLS_WIDTH > 0.0 {
+				// The GTK row's trailing 8 pt matches the back/forward buttons' 8 pt from
+				// the left edge, so this side needs no extra inset.
+				let right_inset = if design::WINDOW_CONTROLS_WIDTH > 0.0
+					|| (cfg!(target_os = "linux") && self.uses_custom_title_bar())
+				{
 					0.0
 				} else {
 					12.0

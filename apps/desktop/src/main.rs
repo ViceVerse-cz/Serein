@@ -7887,7 +7887,18 @@ impl eframe::App for Desktop {
 					egui::Frame::NONE
 						.fill(ui::design::window_palette(ui).surface)
 						.stroke(egui::Stroke::new(1.0, p.border))
-						.inner_margin(egui::Margin::symmetric(16, 0)),
+						.inner_margin(egui::Margin {
+							left: 16,
+							right: if ui::design::WINDOW_CONTROLS_WIDTH > 0.0
+								|| self.messaging.uses_custom_title_bar()
+							{
+								0
+							} else {
+								16
+							},
+							top: 0,
+							bottom: 0,
+						}),
 				)
 				.show(ui, |ui| {
 					if !self.messaging.uses_native_title_bar() {

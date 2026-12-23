@@ -480,13 +480,14 @@ impl Desktop {
 				if !self.messaging.uses_native_title_bar() {
 					ui::design::window_drag(ui, ui.max_rect());
 				}
-				let custom_windows_controls = ui::design::WINDOW_CONTROLS_WIDTH > 0.0
-					&& !self.messaging.uses_native_title_bar();
+				let custom_controls = (ui::design::WINDOW_CONTROLS_WIDTH > 0.0
+					&& !self.messaging.uses_native_title_bar())
+					|| self.messaging.uses_custom_title_bar();
 				egui::Frame::NONE
 					.inner_margin(egui::Margin {
 						left: (16.0 + self.traffic_light_inset()) as i8,
-						right: if custom_windows_controls { 0 } else { 16 },
-						top: if custom_windows_controls { 0 } else { 16 },
+						right: if custom_controls { 0 } else { 16 },
+						top: if custom_controls { 0 } else { 16 },
 						bottom: 0,
 					})
 					.show(ui, |ui| {
