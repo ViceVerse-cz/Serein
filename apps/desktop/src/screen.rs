@@ -574,7 +574,9 @@ impl Screen {
 							Ok(()) => ui.screen.finish_settings_change(Some(*settings)),
 							Err(error) => {
 								ui.screen.finish_settings_change(None);
-								self.toast = Some((ui::design::Level::Warning, error));
+								// Publish now: the audio warning below uses the same
+								// slot this poll, and must not overwrite the refusal.
+								ui.toasts.push(ui::design::Level::Warning, error);
 							}
 						}
 						live.change = None;
