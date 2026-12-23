@@ -1,7 +1,7 @@
 //! Go Live codec selection. Payload numbers are our advertised assignments, not
-//! fixed Discord constants. H.265 and AV1 are receive-only on capable Linux systems.
+//! fixed Discord constants. H.265 remains receive-only; AV1 encoding is probed on Linux.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Codec {
+pub enum Codec {
 	#[default]
 	H264,
 	H265,
@@ -20,11 +20,25 @@ impl Codec {
 			None
 		}
 	}
+	pub fn requested(env: Option<&str>) -> Self {
+		if env.is_some_and(|value| value.eq_ignore_ascii_case("av1")) {
+			Self::Av1
+		} else {
+			Self::H264
+		}
+	}
 	pub fn payload(self) -> u8 {
 		match self {
 			Self::H264 => 101,
 			Self::H265 => 103,
 			Self::Av1 => 105,
+		}
+	}
+	pub fn rtx_payload(self) -> u8 {
+		match self {
+			Self::H264 => 102,
+			Self::H265 => 104,
+			Self::Av1 => 106,
 		}
 	}
 	pub fn available_h265() -> bool {
@@ -36,6 +50,24 @@ impl Codec {
 	pub fn available_av1() -> bool {
 		#[cfg(target_os = "linux")]
 		return platform::video::live::H264Decoder::new_av1_timed(Box::new(|_, _| {})).is_ok();
+		#[cfg(not(target_os = "linux"))]
+		false
+	}
+	/// Whether the GStreamer AV1 encode elements are installed. The bounded encode probe
+	/// itself runs in the screen worker, which alone has a capture pipeline to read from.
+	pub fn available_av1_encode() -> bool {
+		#[cfg(target_os = "linux")]
+		{
+			static AVAILABLE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+				std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+					::gstreamer::init().is_ok()
+						&& ::gstreamer::ElementFactory::find("vaav1enc").is_some()
+						&& ::gstreamer::ElementFactory::find("av1parse").is_some()
+				}))
+				.unwrap_or(false)
+			});
+			*AVAILABLE
+		}
 		#[cfg(not(target_os = "linux"))]
 		false
 	}
@@ -119,5 +151,12 @@ mod tests {
 		assert!(!Codec::H265.bounded_parameters(&frame));
 		assert!(!Codec::H265.has_parameter_sets(&frame));
 		assert!(Codec::H265.is_keyframe(&frame));
+	}
+
+	#[test]
+	fn av1_is_requested_only_by_explicit_case_insensitive_opt_in() {
+		assert_eq!(Codec::requested(None), Codec::H264);
+		assert_eq!(Codec::requested(Some("h264")), Codec::H264);
+		assert_eq!(Codec::requested(Some("aV1")), Codec::Av1);
 	}
 }

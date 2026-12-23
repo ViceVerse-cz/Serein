@@ -1,5 +1,11 @@
 # Performance findings
 
+## Linux AV1 screen-share encoding — December 3, 2026
+
+No encode performance measurement was possible on this Apple-silicon development host,
+which has no VA-API or AMD GPU. Synthetic tests exercise packetization and negotiation
+only; they do not measure encode speed. A same-machine `vah264enc` versus `vaav1enc`
+comparison on AMD hardware is required before making any performance claim.
 ## Headline comparison: Serein vs official Discord
 
 Scenario: browsing channels while joined in a voice channel and streaming screen at 60 FPS on macOS.
