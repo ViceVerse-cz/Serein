@@ -1,4 +1,4 @@
-//! Bounded Media Foundation hardware H.264 encoder for Windows screen sharing and camera video.
+//! Bounded Media Foundation hardware H.264/AV1 encoder for Windows screen sharing and camera video.
 #![allow(unsafe_code)]
 
 use super::{Config, Profile};
@@ -19,6 +19,12 @@ use windows::{
 
 const UNAVAILABLE: &str = "Windows hardware video encoding is unavailable";
 const FAILED: &str = "Windows hardware video encoding failed";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OutputCodec {
+	H264,
+	Av1,
+}
 
 struct Runtime(PhantomData<Rc<()>>);
 
@@ -52,6 +58,7 @@ pub(crate) struct Encoder {
 	transform: IMFTransform,
 	events: IMFMediaEventGenerator,
 	codec: ICodecAPI,
+	output_codec: OutputCodec,
 	_activate: Activated,
 	_runtime: Runtime,
 	frame: i64,
@@ -76,11 +83,25 @@ impl Drop for Activated {
 
 impl Encoder {
 	pub(crate) fn new(config: Config) -> Result<Self, &'static str> {
+		Self::new_with_output(config, MFVideoFormat_H264, OutputCodec::H264)
+	}
+
+	/// Reuse Media Foundation's bounded MFT path instead of adding a separate AMF/FFmpeg
+	/// native dependency and build stack.
+	pub(crate) fn new_av1(config: Config) -> Result<Self, &'static str> {
+		Self::new_with_output(config, MFVideoFormat_AV1, OutputCodec::Av1)
+	}
+
+	fn new_with_output(
+		config: Config,
+		output_subtype: windows::core::GUID,
+		output_codec: OutputCodec,
+	) -> Result<Self, &'static str> {
 		let runtime = Runtime::open()?;
 		// SAFETY: Media Foundation owns returned COM objects; the activation array is cleared
 		// before its CoTaskMem allocation is released.
 		unsafe {
-			let activate = Activated(hardware_encoder()?);
+			let activate = Activated(hardware_encoder(output_subtype)?);
 			let transform: IMFTransform = activate.0.ActivateObject().map_err(|_| UNAVAILABLE)?;
 			let attributes = transform.GetAttributes().map_err(|_| UNAVAILABLE)?;
 			if attributes.GetUINT32(&MF_TRANSFORM_ASYNC).unwrap_or(0) == 0 {
@@ -92,12 +113,10 @@ impl Encoder {
 			let _ = attributes.SetUINT32(&MF_LOW_LATENCY, 1);
 			let codec: ICodecAPI = transform.cast().map_err(|_| UNAVAILABLE)?;
 			let _ = codec.SetValue(&CODECAPI_AVLowLatencyMode, &VARIANT::from(true));
-			// Strict CBR makes AMD's encoder pad every picture to exactly bit_rate / fps with
-			// filler NAL units, so the link runs at the full target even on a still desktop and
-			// the encoder ignores the buffer size, letting each IDR overshoot several times over.
-			// Every keyframe then loses packets, each loss requests another keyframe, and the
-			// pacer spends the stream on IDRs. Peak-constrained VBR sends no filler, leaving
-			// headroom for the keyframes viewers request.
+			// Request peak-constrained VBR for both output formats. On AMD's H.264 MFT, strict
+			// CBR padded every picture with filler NAL units and let IDRs overshoot the buffer,
+			// driving packet loss and repeated keyframe requests. VBR avoids that observed
+			// H.264 behavior and leaves headroom for viewer-requested keyframes.
 			let _ = codec.SetValue(
 				&CODECAPI_AVEncCommonRateControlMode,
 				&VARIANT::from(eAVEncCommonRateControlMode_PeakConstrainedVBR.0 as u32),
@@ -120,18 +139,20 @@ impl Encoder {
 				&VARIANT::from(config.fps.saturating_mul(keyframe_seconds(config.profile))),
 			);
 
-			let output = video_type(config, MFVideoFormat_H264)?;
+			let output = video_type(config, output_subtype)?;
 			output
 				.SetUINT32(&MF_MT_AVG_BITRATE, config.bit_rate)
 				.map_err(|_| UNAVAILABLE)?;
-			// Advisory: an encoder that rejects the attribute keeps its own default profile.
-			let _ = output.SetUINT32(
-				&MF_MT_MPEG2_PROFILE,
-				match config.profile {
-					Profile::Baseline => eAVEncH264VProfile_Base.0 as u32,
-					Profile::Main => eAVEncH264VProfile_Main.0 as u32,
-				},
-			);
+			if output_codec == OutputCodec::H264 {
+				// Advisory: an encoder that rejects the attribute keeps its own default profile.
+				let _ = output.SetUINT32(
+					&MF_MT_MPEG2_PROFILE,
+					match config.profile {
+						Profile::Baseline => eAVEncH264VProfile_Base.0 as u32,
+						Profile::Main => eAVEncH264VProfile_Main.0 as u32,
+					},
+				);
+			}
 			transform
 				.SetOutputType(0, &output, 0)
 				.map_err(|_| UNAVAILABLE)?;
@@ -172,6 +193,7 @@ impl Encoder {
 				transform,
 				events,
 				codec,
+				output_codec,
 				_activate: activate,
 				_runtime: runtime,
 				frame: 0,
@@ -183,6 +205,30 @@ impl Encoder {
 				provides_samples,
 			})
 		}
+	}
+
+	pub(crate) fn probe_av1() -> bool {
+		let (width, height) = (320_u32, 240_u32);
+		let config = Config {
+			width,
+			height,
+			fps: 30,
+			bit_rate: 500_000,
+			max_bytes: 256 * 1024,
+			profile: Profile::Main,
+		};
+		let Ok(mut encoder) = Self::new_av1(config) else {
+			return false;
+		};
+		let length = (width * height * 3 / 2) as usize;
+		encoder
+			.encode_with(length, true, |picture| {
+				let (luma, chroma) = picture.split_at_mut((width * height) as usize);
+				luma.fill(16);
+				chroma.fill(128);
+				Ok(())
+			})
+			.is_ok_and(|(_, keyframe)| keyframe)
 	}
 
 	pub(crate) fn set_bitrate(&mut self, bitrate: u32) -> Result<(), &'static str> {
@@ -333,16 +379,103 @@ impl Encoder {
 			result.map_err(|_| FAILED)?;
 			let sample = sample.ok_or(FAILED)?;
 			let data = sample_bytes(&sample, self.max_bytes)?;
-			crate::video::validate_source(&data).map_err(|_| FAILED)?;
-			let keyframe = crate::video_receive::is_keyframe(&data);
+			let keyframe = match self.output_codec {
+				OutputCodec::H264 => {
+					crate::video::validate_source(&data).map_err(|_| FAILED)?;
+					crate::video_receive::is_keyframe(&data)
+				}
+				OutputCodec::Av1 => crate::video_av1::validate_encoded(&data, self.max_bytes)
+					.map(|info| info.keyframe)
+					.ok_or(FAILED)?,
+			};
 			Ok((data, keyframe))
 		}
 	}
 }
 
-/// Seconds between periodic IDRs. Screen sharing (the only Main-profile caller) keeps a
+#[derive(Default)]
+struct ProbeState {
+	started: bool,
+	result: Option<bool>,
+}
+
+struct ProbeCoordinator {
+	state: std::sync::Mutex<ProbeState>,
+	completed: std::sync::Condvar,
+}
+
+pub(crate) fn probe_av1_cached() -> bool {
+	static PROBE: std::sync::LazyLock<ProbeCoordinator> =
+		std::sync::LazyLock::new(|| ProbeCoordinator {
+			state: std::sync::Mutex::new(ProbeState::default()),
+			completed: std::sync::Condvar::new(),
+		});
+	let deadline = Instant::now() + Duration::from_secs(2);
+	let coordinator = &*PROBE;
+	let mut state = coordinator
+		.state
+		.lock()
+		.unwrap_or_else(|poisoned| poisoned.into_inner());
+	if let Some(result) = state.result {
+		return result;
+	}
+	if !state.started {
+		if Instant::now() >= deadline {
+			// Cache the failure: a later caller must not start the probe after this one
+			// already reported AV1 unavailable.
+			state.result = Some(false);
+			coordinator.completed.notify_all();
+			return false;
+		}
+		state.started = true;
+		let worker = coordinator;
+		let spawned = std::thread::Builder::new()
+			.name("av1-probe".to_owned())
+			.spawn(move || {
+				// The whole probe, including native initialization and teardown, runs here,
+				// so a stall cannot hold the caller's thread.
+				let result = std::panic::catch_unwind(Encoder::probe_av1).unwrap_or(false);
+				let mut state = worker
+					.state
+					.lock()
+					.unwrap_or_else(|poisoned| poisoned.into_inner());
+				if state.result.is_none() {
+					state.result = Some(result && Instant::now() < deadline);
+					worker.completed.notify_all();
+				}
+			});
+		if spawned.is_err() {
+			state.result = Some(false);
+			coordinator.completed.notify_all();
+		}
+	}
+	loop {
+		if let Some(result) = state.result {
+			return result;
+		}
+		let remaining = deadline.saturating_duration_since(Instant::now());
+		let timed_out = if remaining.is_zero() {
+			true
+		} else {
+			let (next, timeout) = coordinator
+				.completed
+				.wait_timeout(state, remaining)
+				.unwrap_or_else(|poisoned| poisoned.into_inner());
+			state = next;
+			timeout.timed_out() && state.result.is_none()
+		};
+		if timed_out {
+			// One cached failure for every caller, and a late success cannot replace it.
+			state.result = Some(false);
+			coordinator.completed.notify_all();
+			return false;
+		}
+	}
+}
+
+/// Seconds between periodic keyframes. Screen sharing (the only Main-profile caller) keeps a
 /// rare safety refresh: viewers request keyframes on join and on loss, and every periodic
-/// IDR is a burst the pacer must absorb. The camera keeps its documented cadence.
+/// keyframe is a burst the pacer must absorb. The camera keeps its documented cadence.
 const SCREEN_KEYFRAME_SECONDS: u32 = 10;
 
 fn keyframe_seconds(profile: Profile) -> u32 {
@@ -407,7 +540,9 @@ impl Drop for Encoder {
 	}
 }
 
-unsafe fn hardware_encoder() -> Result<IMFActivate, &'static str> {
+unsafe fn hardware_encoder(
+	output_subtype: windows::core::GUID,
+) -> Result<IMFActivate, &'static str> {
 	unsafe {
 		let input = MFT_REGISTER_TYPE_INFO {
 			guidMajorType: MFMediaType_Video,
@@ -415,7 +550,7 @@ unsafe fn hardware_encoder() -> Result<IMFActivate, &'static str> {
 		};
 		let output = MFT_REGISTER_TYPE_INFO {
 			guidMajorType: MFMediaType_Video,
-			guidSubtype: MFVideoFormat_H264,
+			guidSubtype: output_subtype,
 		};
 		let mut entries = std::ptr::null_mut();
 		let mut count = 0;
@@ -428,6 +563,15 @@ unsafe fn hardware_encoder() -> Result<IMFActivate, &'static str> {
 			&mut count,
 		)
 		.map_err(|_| UNAVAILABLE)?;
+		select_activation(entries, count)
+	}
+}
+
+unsafe fn select_activation(
+	entries: *mut Option<IMFActivate>,
+	count: u32,
+) -> Result<IMFActivate, &'static str> {
+	unsafe {
 		if entries.is_null() {
 			return Err(UNAVAILABLE);
 		}
@@ -566,6 +710,35 @@ mod tests {
 	}
 
 	#[test]
+	#[ignore = "requires AMD Windows hardware with an AV1-capable Media Foundation MFT"]
+	fn hardware_av1_encoder_emits_a_bounded_keyframe() {
+		let (width, height) = (320_u32, 240_u32);
+		let config = Config {
+			width,
+			height,
+			fps: 30,
+			bit_rate: 500_000,
+			max_bytes: 256 * 1024,
+			profile: Profile::Main,
+		};
+		let mut encoder = Encoder::new_av1(config).expect("AV1 hardware MFT");
+		let length = (width * height * 3 / 2) as usize;
+		let (data, keyframe) = encoder
+			.encode_with(length, true, |picture| {
+				let (luma, chroma) = picture.split_at_mut((width * height) as usize);
+				luma.fill(16);
+				chroma.fill(128);
+				Ok(())
+			})
+			.expect("synthetic AV1 keyframe");
+		assert!(keyframe);
+		assert!(
+			crate::video_av1::validate_encoded(&data, config.max_bytes)
+				.is_some_and(|info| info.keyframe && info.sequence)
+		);
+	}
+
+	#[test]
 	fn larger_native_buffer_does_not_relax_encoded_sample_limit() {
 		let _runtime = Runtime::open().unwrap();
 		let limit = crate::camera::MAX_ENCODED_BYTES;
@@ -610,6 +783,18 @@ mod tests {
 			let value = force_keyframe_value();
 			assert_eq!(value.vt(), windows::Win32::System::Variant::VT_UI4);
 			assert_eq!(u32::try_from(&value).unwrap(), 1);
+		}
+	}
+	#[test]
+	fn missing_av1_mft_activation_returns_unavailable() {
+		let result = unsafe { select_activation(std::ptr::null_mut(), 0) };
+		assert_eq!(result.err(), Some(UNAVAILABLE));
+	}
+	#[test]
+	fn av1_mft_enumeration_failure_returns_unavailable_without_panicking() {
+		let _runtime = Runtime::open().expect("Media Foundation runtime");
+		if let Err(error) = unsafe { hardware_encoder(MFVideoFormat_AV1) } {
+			assert_eq!(error, UNAVAILABLE);
 		}
 	}
 }
