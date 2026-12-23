@@ -1142,8 +1142,8 @@ impl State {
             #[cfg(target_os = "linux")]
             let delta = if let Some(scroll) = &mut self.wayland_scroll {
                 if unit == egui::MouseWheelUnit::Point && modifiers == egui::Modifiers::NONE {
-                    // winit 0.30 drops axis_source. Only a pixel sequence with both phases
-                    // is eligible; switch to the explicit finger source when winit exposes it.
+                    // winit 0.30 drops axis_source; use phases and the wheel-to-pixel transition
+                    // until winit exposes the explicit finger source.
                     let Some(delta) =
                         scroll.update(phase, self.start_time.elapsed().as_secs_f64(), delta)
                     else {
@@ -1160,6 +1160,7 @@ impl State {
                     }
                     delta
                 } else {
+                    scroll.note_untracked_scroll(unit, phase);
                     self.stop_wayland_scroll(false);
                     delta
                 }

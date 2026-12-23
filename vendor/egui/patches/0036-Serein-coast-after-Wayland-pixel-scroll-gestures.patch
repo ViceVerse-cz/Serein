@@ -7,7 +7,7 @@ Reuse egui’s kinetic decay on Wayland, estimate release speed from recent delt
 and match Firefox’s point-delta gain while leaving discrete wheel events unchanged.
 
 diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
-index 1e7e1a4d..da397e96 100644
+index 1e7e1a4d..31bf084a 100644
 --- a/crates/egui-winit/src/lib.rs
 +++ b/crates/egui-winit/src/lib.rs
 @@ -28,6 +28,8 @@ pub mod clipboard;
@@ -83,15 +83,15 @@ index 1e7e1a4d..da397e96 100644
          #[cfg(target_os = "ios")]
          match &event {
              WindowEvent::Resized(_)
-@@ -1103,6 +1139,34 @@ impl State {
+@@ -1103,6 +1139,35 @@ impl State {
              let phase = to_egui_touch_phase(phase);
              let modifiers = self.modifiers;
 
 +            #[cfg(target_os = "linux")]
 +            let delta = if let Some(scroll) = &mut self.wayland_scroll {
 +                if unit == egui::MouseWheelUnit::Point && modifiers == egui::Modifiers::NONE {
-+                    // winit 0.30 drops axis_source. Only a pixel sequence with both phases
-+                    // is eligible; switch to the explicit finger source when winit exposes it.
++                    // winit 0.30 drops axis_source; use phases and the wheel-to-pixel transition
++                    // until winit exposes the explicit finger source.
 +                    let Some(delta) =
 +                        scroll.update(phase, self.start_time.elapsed().as_secs_f64(), delta)
 +                    else {
@@ -108,6 +108,7 @@ index 1e7e1a4d..da397e96 100644
 +                    }
 +                    delta
 +                } else {
++                    scroll.note_untracked_scroll(unit, phase);
 +                    self.stop_wayland_scroll(false);
 +                    delta
 +                }
@@ -118,7 +119,7 @@ index 1e7e1a4d..da397e96 100644
              // winit doesn't tell us what is driving the scroll, collapses the macOS
              // momentum phase into the regular `TouchPhase`, and reports a phase-less wheel
              // event as `TouchPhase::Moved`, so we detect that ourselves from the `NSEvent`.
-@@ -1140,6 +1204,23 @@ impl State {
+@@ -1140,6 +1205,23 @@ impl State {
          }
      }
 
@@ -144,10 +145,10 @@ index 1e7e1a4d..da397e96 100644
              // Represents the position of a key independent of the currently active layout.
 diff --git a/crates/egui-winit/src/wayland_scroll.rs b/crates/egui-winit/src/wayland_scroll.rs
 new file mode 100644
-index 00000000..d82a99bd
+index 00000000..37aa3096
 --- /dev/null
 +++ b/crates/egui-winit/src/wayland_scroll.rs
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,376 @@
 +//! Kinetic scrolling for Wayland pixel gestures that have a start and a stop.
 +
 +use std::collections::VecDeque;
@@ -165,6 +166,7 @@ index 00000000..d82a99bd
 +#[derive(Default)]
 +pub(crate) struct WaylandScroll {
 +    tracking: bool,
++    after_discrete_wheel: bool,
 +    samples: VecDeque<(f64, Vec2)>,
 +    coast: Option<Coast>,
 +}
@@ -180,9 +182,16 @@ index 00000000..d82a99bd
 +        self.tracking
 +    }
 +
++    pub(crate) fn note_untracked_scroll(&mut self, unit: MouseWheelUnit, phase: TouchPhase) {
++        self.after_discrete_wheel = unit == MouseWheelUnit::Line && phase == TouchPhase::Move;
++    }
++
 +    /// Scale a finger gesture's delta, or keep the wheel action open by swallowing its stop.
 +    pub(crate) fn update(&mut self, phase: TouchPhase, now: f64, delta: Vec2) -> Option<Vec2> {
-+        if phase == TouchPhase::Start {
++        // winit leaves its pointer phase at Moved after a wheel notch, so the first
++        // pixel Move after a Line Move can be the start of a finger gesture.
++        let after_discrete_wheel = std::mem::take(&mut self.after_discrete_wheel);
++        if phase == TouchPhase::Start || (after_discrete_wheel && phase == TouchPhase::Move) {
 +            self.tracking = true;
 +            self.samples.clear();
 +            self.coast = None;
@@ -349,6 +358,27 @@ index 00000000..d82a99bd
 +        assert!(first.y < next.y && next.y < 0.0);
 +        assert!(scroll.interrupt(false));
 +        assert!(scroll.step(0.35, style).is_none());
++    }
++
++    #[test]
++    fn a_touchpad_flick_after_a_wheel_notch_does_not_need_a_start_event() {
++        let mut scroll = WaylandScroll::default();
++        let delta = egui::vec2(0.0, -5.0);
++        scroll.note_untracked_scroll(MouseWheelUnit::Line, TouchPhase::Move);
++        assert!(!scroll.interrupt(false));
++
++        assert_eq!(
++            scroll.update(TouchPhase::Move, 0.0, delta),
++            Some(delta * FINGER_SCROLL_GAIN)
++        );
++        assert_eq!(
++            scroll.update(TouchPhase::Move, 0.01, delta),
++            Some(delta * FINGER_SCROLL_GAIN)
++        );
++        assert!(scroll.update(TouchPhase::End, 0.02, Vec2::ZERO).is_none());
++        let (movement, phase, _) = scroll.step(0.03, KineticScrollStyle::default()).unwrap();
++        assert_eq!(phase, TouchPhase::Move);
++        assert!(movement.y < 0.0);
 +    }
 +
 +    #[test]

@@ -15,6 +15,7 @@ const FINGER_SCROLL_GAIN: f32 = 4.0;
 #[derive(Default)]
 pub(crate) struct WaylandScroll {
     tracking: bool,
+    after_discrete_wheel: bool,
     samples: VecDeque<(f64, Vec2)>,
     coast: Option<Coast>,
 }
@@ -30,9 +31,16 @@ impl WaylandScroll {
         self.tracking
     }
 
+    pub(crate) fn note_untracked_scroll(&mut self, unit: MouseWheelUnit, phase: TouchPhase) {
+        self.after_discrete_wheel = unit == MouseWheelUnit::Line && phase == TouchPhase::Move;
+    }
+
     /// Scale a finger gesture's delta, or keep the wheel action open by swallowing its stop.
     pub(crate) fn update(&mut self, phase: TouchPhase, now: f64, delta: Vec2) -> Option<Vec2> {
-        if phase == TouchPhase::Start {
+        // winit leaves its pointer phase at Moved after a wheel notch, so the first
+        // pixel Move after a Line Move can be the start of a finger gesture.
+        let after_discrete_wheel = std::mem::take(&mut self.after_discrete_wheel);
+        if phase == TouchPhase::Start || (after_discrete_wheel && phase == TouchPhase::Move) {
             self.tracking = true;
             self.samples.clear();
             self.coast = None;
@@ -199,6 +207,27 @@ mod tests {
         assert!(first.y < next.y && next.y < 0.0);
         assert!(scroll.interrupt(false));
         assert!(scroll.step(0.35, style).is_none());
+    }
+
+    #[test]
+    fn a_touchpad_flick_after_a_wheel_notch_does_not_need_a_start_event() {
+        let mut scroll = WaylandScroll::default();
+        let delta = egui::vec2(0.0, -5.0);
+        scroll.note_untracked_scroll(MouseWheelUnit::Line, TouchPhase::Move);
+        assert!(!scroll.interrupt(false));
+
+        assert_eq!(
+            scroll.update(TouchPhase::Move, 0.0, delta),
+            Some(delta * FINGER_SCROLL_GAIN)
+        );
+        assert_eq!(
+            scroll.update(TouchPhase::Move, 0.01, delta),
+            Some(delta * FINGER_SCROLL_GAIN)
+        );
+        assert!(scroll.update(TouchPhase::End, 0.02, Vec2::ZERO).is_none());
+        let (movement, phase, _) = scroll.step(0.03, KineticScrollStyle::default()).unwrap();
+        assert_eq!(phase, TouchPhase::Move);
+        assert!(movement.y < 0.0);
     }
 
     #[test]
