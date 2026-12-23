@@ -2031,6 +2031,14 @@ polls-card-end-confirm = Terminer ce sondage pour tout le monde ?
 polls-card-end-now = Terminer maintenant
 # Context: card
 polls-card-end-poll = Terminer le sondage
+# Context: voters
+polls-voters-view = Voir les votants
+# Context: voters
+polls-voters-loading = Chargement des votants…
+# Context: voters
+polls-voters-none = Personne n'a voté pour cette réponse.
+# Context: voters
+polls-voters-limit = Affichage des 1 000 premiers votants.
 # Context: creator
 polls-creator-title = Créer un sondage
 # Context: creator

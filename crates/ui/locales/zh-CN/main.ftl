@@ -2022,6 +2022,14 @@ polls-card-end-confirm = 要为所有人结束这场投票？
 polls-card-end-now = 立即结束
 # Context: card
 polls-card-end-poll = 结束投票
+# Context: voters
+polls-voters-view = 查看投票者
+# Context: voters
+polls-voters-loading = 正在加载投票者…
+# Context: voters
+polls-voters-none = 还没有人投票给这个答案。
+# Context: voters
+polls-voters-limit = 仅显示前 1,000 位投票者。
 # Context: creator
 polls-creator-title = 创建投票
 # Context: creator

@@ -2019,6 +2019,14 @@ polls-card-end-confirm = Encerrar esta enquete para todos?
 polls-card-end-now = Encerrar agora
 # Context: card
 polls-card-end-poll = Encerrar enquete
+# Context: voters
+polls-voters-view = Ver quem votou
+# Context: voters
+polls-voters-loading = Carregando votantes…
+# Context: voters
+polls-voters-none = Ninguém votou nesta resposta.
+# Context: voters
+polls-voters-limit = Mostrando os primeiros 1.000 votantes.
 # Context: creator
 polls-creator-title = Criar uma enquete
 # Context: creator

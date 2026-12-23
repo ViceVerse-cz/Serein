@@ -1988,6 +1988,14 @@ polls-card-end-confirm = 모든 사람에 대해 이 투표를 종료할까요?
 polls-card-end-now = 지금 종료
 # Context: card
 polls-card-end-poll = 투표 종료
+# Context: voters
+polls-voters-view = 투표한 사람 보기
+# Context: voters
+polls-voters-loading = 투표한 사람 불러오는 중…
+# Context: voters
+polls-voters-none = 이 답변에 투표한 사람이 없습니다.
+# Context: voters
+polls-voters-limit = 투표한 사람 1,000명까지 표시합니다.
 # Context: creator
 polls-creator-title = 투표 만들기
 # Context: creator

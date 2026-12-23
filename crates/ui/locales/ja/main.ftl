@@ -1949,6 +1949,14 @@ polls-card-end-confirm = この投票を全員に対して終了しますか？
 polls-card-end-now = 今すぐ終了
 # Context: card
 polls-card-end-poll = 投票を終了
+# Context: voters
+polls-voters-view = 投票者を表示
+# Context: voters
+polls-voters-loading = 投票者を読み込んでいます…
+# Context: voters
+polls-voters-none = この回答に投票した人はいません。
+# Context: voters
+polls-voters-limit = 最初の 1,000 人の投票者を表示しています。
 # Context: creator
 polls-creator-title = 投票を作成
 # Context: creator

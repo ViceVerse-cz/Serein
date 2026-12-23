@@ -263,6 +263,30 @@ fn result_rows_open_voters_without_voting() {
 }
 
 #[test]
+fn an_open_voter_list_closes_when_its_poll_is_deleted() {
+	let (mut state, mut message) = fixture();
+	let poll = message.poll.as_mut().unwrap();
+	poll.results_known = true;
+	poll.answers[0].votes = 1;
+	state.timeline.clear();
+	state.timeline.insert(message.clone(), true, false).unwrap();
+	assert!(state.request_poll_voters(message.id, 1).is_some());
+	let ctx = context(false);
+	let mut commands = Vec::new();
+	let mut frame = |state: &mut State| {
+		let output = ctx.run_ui(input(Vec2::new(900.0, 700.0), vec![]), |ui| {
+			show_voters(ui.ctx(), state, &mut Avatars::default(), &mut commands);
+		});
+		output.drop_without_applying_deltas();
+	};
+	frame(&mut state);
+	assert!(state.polls.voters.is_some());
+	state.timeline.delete(message.id).unwrap();
+	frame(&mut state);
+	assert!(state.polls.voters.is_none());
+}
+
+#[test]
 fn creator_forwards_hide_nitro_emojis_to_its_picker() {
 	let (mut state, _) = fixture();
 	let channel = state.selected.unwrap();

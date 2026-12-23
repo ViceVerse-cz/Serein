@@ -2,6 +2,7 @@
 use crate::{
 	State,
 	auth::{AuthState, Failure},
+	reactions::{MAX_REACTION_USERS, REACTION_USER_PAGE, merge_user_page},
 };
 use model::{Freshness, Id, Message, Patch, User, polls::Create};
 
@@ -56,6 +57,8 @@ pub struct Voters {
 	pub loading: bool,
 	pub exhausted: bool,
 	pub error: Option<&'static str>,
+	bytes: usize,
+	request: u64,
 }
 #[derive(Default)]
 pub struct Polls {
@@ -70,6 +73,7 @@ impl Polls {
 	pub fn reset(&mut self) {
 		self.pending = None;
 		self.error = None;
+		self.voters = None;
 		self.sequence = self.sequence.wrapping_add(1);
 	}
 }
@@ -95,13 +99,105 @@ impl State {
 			&& !self.timeline.is_deleted(message.id)
 			&& message.poll.as_ref().is_some_and(|p| !p.ended(now_ms()))
 	}
-	pub fn request_poll_voters(&mut self, _message: Id, _answer: u32) -> Option<crate::Command> {
-		None
+	/// The open conversation's poll whose voters may be listed. An open list closes without it.
+	pub fn poll_voters_source(&self, message: Id) -> Option<&Message> {
+		let channel = self.selected?;
+		self.timeline.get(message).filter(|source| {
+			source.channel == channel
+				&& !source.forwarded
+				&& !source.ephemeral
+				&& !self.timeline.is_deleted(source.id)
+				&& self.can_read_history(channel)
+		})
+	}
+	pub fn request_poll_voters(&mut self, message: Id, answer: u32) -> Option<crate::Command> {
+		if self.auth != AuthState::Authenticated
+			|| !self.gateway_connected
+			|| self.freshness != Freshness::Fresh
+		{
+			return None;
+		}
+		let source = self.poll_voters_source(message)?;
+		let channel = source.channel;
+		let poll = source.poll.as_ref()?;
+		if !poll.results_known || !poll.answers.iter().any(|a| a.id == answer && a.votes > 0) {
+			return None;
+		}
+		if self
+			.polls
+			.voters
+			.as_ref()
+			.is_some_and(|v| v.message == message && v.answer == answer)
+		{
+			return None;
+		}
+		self.polls.sequence = self.polls.sequence.wrapping_add(1);
+		let request = self.polls.sequence;
+		self.polls.voters = Some(Voters {
+			channel,
+			message,
+			answer,
+			users: Vec::new(),
+			loading: true,
+			exhausted: false,
+			error: None,
+			bytes: 0,
+			request,
+		});
+		Some(crate::Command::PollVoters(VotersRequest {
+			channel,
+			message,
+			answer,
+			after: None,
+			request,
+		}))
 	}
 	pub fn next_poll_voters_page(&mut self) -> Option<crate::Command> {
-		None
+		let voters = self.polls.voters.as_mut()?;
+		if voters.loading || voters.exhausted || voters.users.len() >= MAX_REACTION_USERS {
+			return None;
+		}
+		voters.loading = true;
+		voters.error = None;
+		self.polls.sequence = self.polls.sequence.wrapping_add(1);
+		voters.request = self.polls.sequence;
+		Some(crate::Command::PollVoters(VotersRequest {
+			channel: voters.channel,
+			message: voters.message,
+			answer: voters.answer,
+			after: voters.users.last().map(|user| user.id),
+			request: voters.request,
+		}))
 	}
-	pub(crate) fn apply_poll_voters(&mut self, _page: VotersPage) -> Result<(), &'static str> {
+	pub fn close_poll_voters(&mut self) {
+		self.polls.voters = None;
+	}
+	pub(crate) fn apply_poll_voters(&mut self, page: VotersPage) -> Result<(), &'static str> {
+		let Some(voters) = &mut self.polls.voters else {
+			return Ok(());
+		};
+		if voters.channel != page.channel
+			|| voters.message != page.message
+			|| voters.answer != page.answer
+			|| voters.request != page.request
+		{
+			return Ok(());
+		}
+		voters.loading = false;
+		match page.result {
+			Ok(users) => {
+				if users.len() > REACTION_USER_PAGE || users.iter().any(|user| user.id.0 == 0) {
+					return Err("Invalid poll voters");
+				}
+				voters.exhausted |= merge_user_page(&mut voters.users, &mut voters.bytes, users);
+			}
+			Err(failure) => {
+				voters.error = Some(failure.label());
+				if failure.ends_session() {
+					self.fail(failure);
+				}
+			}
+		}
 		Ok(())
 	}
 	pub fn prepare_poll(&mut self, message: Option<Id>, action: Action) -> Option<crate::Command> {
@@ -380,5 +476,83 @@ mod tests {
 		assert!(state.polls.pending.is_none());
 		state.polls.reset();
 		assert!(state.polls.voters.is_none());
+	}
+
+	#[test]
+	fn poll_voters_need_history_access_and_stop_at_the_item_cap() {
+		let mut message = crate::tests::message(10);
+		let channel = message.channel;
+		let id = message.id;
+		let mut poll = Create {
+			question: "Synthetic?".into(),
+			answers: ["Yes", "No"]
+				.into_iter()
+				.map(|text| Media {
+					text: text.into(),
+					emoji: None,
+				})
+				.collect(),
+			duration: 24,
+			multiselect: false,
+		}
+		.fixture(now_ms());
+		poll.answers[0].votes = 2_000;
+		message.poll = Some(Box::new(poll));
+		let mut state = State {
+			selected: Some(channel),
+			gateway_connected: true,
+			auth: AuthState::Authenticated,
+			freshness: Freshness::Fresh,
+			..State::default()
+		};
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		// Without the channel there is no proof of history access.
+		assert!(state.request_poll_voters(id, 1).is_none());
+		state.channels = vec![Channel {
+			user_limit: None,
+			bitrate: None,
+			topic: None,
+			slowmode: 0,
+			id: channel,
+			guild: None,
+			parent_id: None,
+			kind: 1,
+			name: "Synthetic".into(),
+			position: 0,
+			recipients: vec![],
+			last_message: None,
+			icon: None,
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+			owner: None,
+		}];
+		let mut command = state.request_poll_voters(id, 1);
+		let mut next = 1;
+		while let Some(crate::Command::PollVoters(request)) = command {
+			let users = (next..next + 100)
+				.map(|id| User {
+					id: Id(id),
+					..message.author.clone()
+				})
+				.collect();
+			next += 100;
+			state
+				.apply_poll_voters(VotersPage {
+					channel,
+					message: request.message,
+					answer: request.answer,
+					request: request.request,
+					result: Ok(users),
+				})
+				.unwrap();
+			command = state.next_poll_voters_page();
+		}
+		let voters = state.polls.voters.as_ref().unwrap();
+		assert_eq!(voters.users.len(), MAX_REACTION_USERS);
+		assert!(voters.exhausted);
 	}
 }

@@ -3159,10 +3159,18 @@ Poll content is limited to 8 KiB retained and 128 KiB wire, and one action may b
 
 Typed poll data is currently session-only; the local history database keeps its existing presence
 marker until ordinary history refresh. Forwarded/deleted/private-response polls are read-only.
-Voter-name browsing and a custom-server-emoji creation picker are not included in this fast slice.
+A custom-server-emoji creation picker is not included in this fast slice.
 Extension snapshots retain their existing unsupported poll contract. No live Discord account was
 used to verify normal-account interoperability. Use --demo --demo-polls for an offline preview
 and --demo --demo-check-polls for the focused synthetic debug check.
+
+Listing an answer's voters uses GET /channels/{channel}/polls/{message}/answers/{answer_id} with
+limit=100 and after. The route is documented for applications in the
+[official poll reference](https://docs.discord.com/developers/resources/poll#get-answer-voters);
+normal-account use is unofficial, following the
+[user API reference](https://docs.discord.food/resources/message#list-poll-answer-voters), and is
+not verified live. The reply is an object with a `users` array. A list needs history access, pages
+on request up to 1,000 accounts and 256 KiB, stays in session memory and does not update while open.
 
 Compact message display is a device-local layout: ordinary message rows show
 the time, then a clickable author, then the formatted body in its own column,

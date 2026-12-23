@@ -1670,6 +1670,7 @@ fn demo_fetch(command: &Command) -> bool {
 		),
 		Command::StickerPacks
 		| Command::Sticker(_)
+		| Command::PollVoters(_)
 		| Command::ApplicationCommands { .. }
 		| Command::MemberSearch(_)
 		| Command::Invite { .. }
@@ -4650,13 +4651,7 @@ impl Desktop {
 				Command::Polls(request) => {
 					polls_demo::respond(&self.state, request, &mut self.synthetic_id)
 				}
-				Command::PollVoters(request) => Event::PollVoters(client_core::polls::VotersPage {
-					channel: request.channel,
-					message: request.message,
-					answer: request.answer,
-					request: request.request,
-					result: Err(Failure::Protocol),
-				}),
+				Command::PollVoters(request) => polls_demo::voters(&self.state, request),
 				Command::Reactions(command) => {
 					use client_core::reactions::{Command as R, Event as E};
 					Event::Reactions(match command {

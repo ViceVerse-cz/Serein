@@ -1910,13 +1910,35 @@ impl DiscordApi {
 					result: result.map(Box::new),
 				})
 			}
-			Command::PollVoters(request) => Event::PollVoters(client_core::polls::VotersPage {
-				channel: request.channel,
-				message: request.message,
-				answer: request.answer,
-				request: request.request,
-				result: Err(Failure::Protocol),
-			}),
+			Command::PollVoters(request) => {
+				let path = poll_voters_path(
+					request.channel,
+					request.message,
+					request.answer,
+					request.after,
+				);
+				let result = match path {
+					Some(path) => self
+						.request(Method::GET, &path, None)
+						.await
+						.and_then(|bytes| {
+							let page = decode::<discord_protocol::polls::Voters>(&bytes)
+								.map_err(|_| Failure::Protocol)?;
+							if page.users.len() > client_core::reactions::REACTION_USER_PAGE {
+								return Err(Failure::Protocol);
+							}
+							Ok(page.users.into_iter().map(UserDto::into_model).collect())
+						}),
+					None => Err(Failure::Protocol),
+				};
+				Event::PollVoters(client_core::polls::VotersPage {
+					channel: request.channel,
+					message: request.message,
+					answer: request.answer,
+					request: request.request,
+					result,
+				})
+			}
 			Command::Reactions(command) => {
 				use client_core::reactions::{Command as R, Event as E};
 				Event::Reactions(match command {
@@ -2984,6 +3006,21 @@ fn reaction_users_path(
 	let mut path = reaction_path(channel, message, emoji)?;
 	path.truncate(path.len() - "/@me".len());
 	path.push_str("?limit=100");
+	if let Some(after) = after {
+		path.push_str(&format!("&after={after}"));
+	}
+	Some(path)
+}
+fn poll_voters_path(
+	channel: model::Id,
+	message: model::Id,
+	answer: u32,
+	after: Option<model::Id>,
+) -> Option<String> {
+	if channel.0 == 0 || message.0 == 0 || answer == 0 {
+		return None;
+	}
+	let mut path = format!("/channels/{channel}/polls/{message}/answers/{answer}?limit=100");
 	if let Some(after) = after {
 		path.push_str(&format!("&after={after}"));
 	}

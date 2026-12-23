@@ -2019,6 +2019,14 @@ polls-card-end-confirm = Diese Umfrage für alle beenden?
 polls-card-end-now = Jetzt beenden
 # Context: card
 polls-card-end-poll = Umfrage beenden
+# Context: voters
+polls-voters-view = Abstimmende anzeigen
+# Context: voters
+polls-voters-loading = Abstimmende werden geladen…
+# Context: voters
+polls-voters-none = Niemand hat für diese Antwort gestimmt.
+# Context: voters
+polls-voters-limit = Zeigt die ersten 1.000 Abstimmenden.
 # Context: creator
 polls-creator-title = Umfrage erstellen
 # Context: creator

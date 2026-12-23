@@ -2030,6 +2030,14 @@ polls-card-end-confirm = Ukončit tuto anketu pro všechny?
 polls-card-end-now = Ukončit nyní
 # Context: card
 polls-card-end-poll = Ukončit anketu
+# Context: voters
+polls-voters-view = Zobrazit hlasující
+# Context: voters
+polls-voters-loading = Načítání hlasujících…
+# Context: voters
+polls-voters-none = Pro tuto odpověď nikdo nehlasoval.
+# Context: voters
+polls-voters-limit = Zobrazuje se prvních 1 000 hlasujících.
 # Context: creator
 polls-creator-title = Vytvořit anketu
 # Context: creator

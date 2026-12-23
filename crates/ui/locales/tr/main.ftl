@@ -2016,6 +2016,14 @@ polls-card-end-confirm = Bu anket herkes için sonlandırılsın mı?
 polls-card-end-now = Şimdi sonlandır
 # Context: card
 polls-card-end-poll = Anketi sonlandır
+# Context: voters
+polls-voters-view = Oy verenleri görüntüle
+# Context: voters
+polls-voters-loading = Oy verenler yükleniyor…
+# Context: voters
+polls-voters-none = Bu yanıta kimse oy vermedi.
+# Context: voters
+polls-voters-limit = İlk 1000 oy veren gösteriliyor.
 # Context: creator
 polls-creator-title = Anket oluştur
 # Context: creator

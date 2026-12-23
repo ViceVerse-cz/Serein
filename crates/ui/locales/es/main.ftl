@@ -2019,6 +2019,14 @@ polls-card-end-confirm = ¿Finalizar esta encuesta para todos?
 polls-card-end-now = Finalizar ahora
 # Context: card
 polls-card-end-poll = Finalizar encuesta
+# Context: voters
+polls-voters-view = Ver votantes
+# Context: voters
+polls-voters-loading = Cargando votantes…
+# Context: voters
+polls-voters-none = Nadie ha votado por esta respuesta.
+# Context: voters
+polls-voters-limit = Mostrando los primeros 1.000 votantes.
 # Context: creator
 polls-creator-title = Crear una encuesta
 # Context: creator

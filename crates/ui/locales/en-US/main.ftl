@@ -2070,6 +2070,14 @@ polls-card-end-confirm = End this poll for everyone?
 polls-card-end-now = End now
 # Context: card
 polls-card-end-poll = End Poll
+# Context: voters
+polls-voters-view = View voters
+# Context: voters
+polls-voters-loading = Loading voters…
+# Context: voters
+polls-voters-none = Nobody has voted for this answer.
+# Context: voters
+polls-voters-limit = Showing the first 1,000 voters.
 # Context: creator
 polls-creator-title = Create a Poll
 # Context: creator

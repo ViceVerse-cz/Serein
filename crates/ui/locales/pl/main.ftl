@@ -1960,6 +1960,14 @@ polls-card-end-confirm = Zakończyć tę ankietę dla wszystkich?
 polls-card-end-now = Zakończ teraz
 # Context: card
 polls-card-end-poll = Zakończ ankietę
+# Context: voters
+polls-voters-view = Zobacz głosujących
+# Context: voters
+polls-voters-loading = Ładowanie głosujących…
+# Context: voters
+polls-voters-none = Nikt nie zagłosował na tę odpowiedź.
+# Context: voters
+polls-voters-limit = Wyświetlanie pierwszych 1000 głosujących.
 # Context: creator
 polls-creator-title = Utwórz ankietę
 # Context: creator

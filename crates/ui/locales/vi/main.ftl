@@ -2072,6 +2072,14 @@ polls-card-end-confirm = Kết thúc cuộc thăm dò ý kiến này cho tất c
 polls-card-end-now = Kết thúc ngay bây giờ
 # Context: card
 polls-card-end-poll = Kết thúc cuộc thăm dò ý kiến
+# Context: voters
+polls-voters-view = Xem người bình chọn
+# Context: voters
+polls-voters-loading = Đang tải người bình chọn…
+# Context: voters
+polls-voters-none = Chưa có ai bình chọn câu trả lời này.
+# Context: voters
+polls-voters-limit = Hiển thị 1.000 người bình chọn đầu tiên.
 # Context: creator
 polls-creator-title = Tạo một cuộc thăm dò ý kiến
 # Context: creator

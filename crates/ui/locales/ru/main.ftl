@@ -2045,6 +2045,14 @@ polls-card-end-confirm = Завершить этот опрос для всех?
 polls-card-end-now = Завершить сейчас
 # Context: card
 polls-card-end-poll = Завершить опрос
+# Context: voters
+polls-voters-view = Показать проголосовавших
+# Context: voters
+polls-voters-loading = Загрузка проголосовавших…
+# Context: voters
+polls-voters-none = За этот вариант никто не голосовал.
+# Context: voters
+polls-voters-limit = Показаны первые 1000 проголосовавших.
 # Context: creator
 polls-creator-title = Создать опрос
 # Context: creator

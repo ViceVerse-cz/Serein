@@ -2834,6 +2834,16 @@ impl State {
 			});
 			return;
 		}
+		if let Command::PollVoters(request) = command {
+			let _ = self.apply_poll_voters(polls::VotersPage {
+				channel: request.channel,
+				message: request.message,
+				answer: request.answer,
+				request: request.request,
+				result: Err(auth::Failure::RateLimited),
+			});
+			return;
+		}
 		if let Command::Reactions(command) = command {
 			let event = match command {
 				reactions::Command::Read {
@@ -5224,6 +5234,10 @@ impl Event {
 				Self::Reactions(reactions::Event::Read { result, .. }) => {
 					result.as_ref().map_or(0, |r| model::reaction_bytes(r))
 				}
+				Self::PollVoters(page) => page.result.as_ref().map_or(0, |users| {
+					users.capacity() * size_of::<User>()
+						+ users.iter().map(User::heap_bytes).sum::<usize>()
+				}),
 				Self::GuildJoined(guild) => guild.bytes(),
 				Self::Invite { code, result } => {
 					code.capacity() + result.as_ref().map_or(0, |embed| embed.bytes())
@@ -5373,6 +5387,7 @@ impl Event {
 					| Command::MarkGuildRead { .. }
 					| Command::MarkAllRead { .. }
 					| Command::Reactions(_)
+					| Command::PollVoters(_)
 					| Command::Polls(polls::Request {
 						action: polls::Action::Vote(_) | polls::Action::End | polls::Action::Read,
 						..
