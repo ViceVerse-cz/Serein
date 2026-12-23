@@ -464,6 +464,8 @@ message-requests-age-hours = {$count}時間前
 message-requests-age-days = {$count}日前
 # Context: label
 message-requests-age-month = 30日以上前
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = 共通のサーバー { $count } 件
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -4957,6 +4959,7 @@ page-quick = クイック設定
 description-quick = よく変更される設定をまとめました。
 page-accessibility = アクセシビリティ
 description-accessibility = 文字サイズ、表示密度、ズーム、動き。
+settings-search-accessibility-keywords = フォント 書体 スクロール アニメーション 間隔 余白
 section-experience = エクスペリエンス
 settings-related = 関連する設定
 settings-preview-first = メッセージはこのように表示されます。
@@ -6584,6 +6587,8 @@ server-boost-needs-two = レベル2で解放
 server-boost-needs-three = レベル3で解放
 server-boost-progress = ブーストの進行状況バーを表示
 server-boost-progress-detail = バーはチャンネル一覧のサーバー名の下に表示されます。
+server-boost-banner-picker-title = サーバーバナーを選択
+server-boost-splash-picker-title = 招待の背景を選択
 server-boost-banner = サーバーバナーの背景
 server-boost-banner-detail = チャンネル一覧の上部に表示されます。
 server-boost-banner-size = 960×540以上、比率16:9。PNGまたはJPEG。
@@ -6600,6 +6605,7 @@ server-boost-vanity-save = リンクを設定
 server-soundboard-title = サウンドボード
 server-soundboard-subtitle = このサーバーの誰でもボイスチャンネルで再生できるサウンドリアクションをアップロードします。
 server-soundboard-upload = サウンドをアップロード
+server-soundboard-picker-title = サウンドを選択
 server-soundboard-sounds = サウンド
 server-soundboard-slots = 空きスロット { $free }/{ $total }
 server-soundboard-empty = サウンドはありません
@@ -6981,3 +6987,15 @@ forum-settings-module-1-week = 1週間
 forum-settings-module-24-hours = 24時間
 forum-settings-module-3-days = 3日間
 composer-placeholder-voice = { $channel }へメッセージを送信
+server-file-picker-busy = 先に前のファイル選択ダイアログを閉じてください。
+server-file-preparation-interrupted = ファイルの準備が中断されました。もう一度選択してください。
+server-file-open-error = 選択したファイルを開けませんでした。
+server-file-regular-required = 通常のファイルを選択してください。
+server-file-read-error = 選択したファイルを読み込めませんでした。
+server-file-image-format = PNG、JPEG、GIF、WebP のいずれかの画像を選択してください。
+server-file-image-decode-error = 画像形式がサポートされていないか、画像が大きすぎます。
+server-file-image-prepare-error = 画像を準備できませんでした。
+server-file-manage-denied = このサーバーを管理する権限がなくなりました。
+server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
+server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
+server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。

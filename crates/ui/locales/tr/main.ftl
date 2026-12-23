@@ -476,6 +476,8 @@ message-requests-age-hours = {$count} sa önce
 message-requests-age-days = {$count} g önce
 # Context: label
 message-requests-age-month = 30 günden önce
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } ortak sunucu
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -5203,6 +5205,7 @@ page-quick = Hızlı Ayarlar
 description-quick = En çok değiştirilen ayarlar tek yerde.
 page-accessibility = Erişilebilirlik
 description-accessibility = Metin boyutu, yoğunluk, yakınlaştırma ve hareket.
+settings-search-accessibility-keywords = yazı tipi kaydırma animasyonlar aralık boşluk
 section-experience = Deneyim
 settings-related = İlgili ayarlar
 settings-preview-first = Mesajların böyle görünecek.
@@ -6585,6 +6588,8 @@ server-boost-needs-two = 2. Seviyede açılır
 server-boost-needs-three = 3. Seviyede açılır
 server-boost-progress = Takviye ilerleme çubuğunu göster
 server-boost-progress-detail = Çubuk, kanal listesinde sunucu adının altında görünür.
+server-boost-banner-picker-title = Sunucu afişini seç
+server-boost-splash-picker-title = Davet arka planını seç
 server-boost-banner = Sunucu afişi arka planı
 server-boost-banner-detail = Kanal listesinin en üstünde gösterilir.
 server-boost-banner-size = En az 960×540, 16:9 oranında. PNG veya JPEG.
@@ -6601,6 +6606,7 @@ server-boost-vanity-save = Bağlantıyı ayarla
 server-soundboard-title = Ses Paneli
 server-soundboard-subtitle = Bu sunucudaki herkesin ses kanallarında çalabileceği ses tepkileri yükle.
 server-soundboard-upload = Ses yükle
+server-soundboard-picker-title = Bir ses seç
 server-soundboard-sounds = Sesler
 server-soundboard-slots = { $total } yuvanın { $free } tanesi boş
 server-soundboard-empty = Ses yok
@@ -6999,3 +7005,15 @@ forum-settings-module-1-week = 1 hafta
 forum-settings-module-24-hours = 24 saat
 forum-settings-module-3-days = 3 gün
 composer-placeholder-voice = { $channel } kanalına mesaj gönder
+server-file-picker-busy = Devam etmeden önce bir önceki dosya seçme penceresini kapatın.
+server-file-preparation-interrupted = Dosya hazırlığı kesintiye uğradı. Dosyayı yeniden seçin.
+server-file-open-error = Seçilen dosya açılamadı.
+server-file-regular-required = Normal bir dosya seçin.
+server-file-read-error = Seçilen dosya okunamadı.
+server-file-image-format = PNG, JPEG, GIF veya WebP biçiminde bir resim seçin.
+server-file-image-decode-error = Resmin biçimi desteklenmiyor veya resim çok büyük.
+server-file-image-prepare-error = Resim hazırlanamadı.
+server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
+server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
+server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
+server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.

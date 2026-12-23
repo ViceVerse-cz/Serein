@@ -476,6 +476,8 @@ message-requests-age-hours = {$count} 小时前
 message-requests-age-days = {$count} 天前
 # Context: label
 message-requests-age-month = 超过 30 天前
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } 个共同服务器
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -5227,6 +5229,7 @@ page-quick = 快速设置
 description-quick = 最常更改的设置，集中在一处。
 page-accessibility = 无障碍
 description-accessibility = 文字大小、密度、缩放和动态效果。
+settings-search-accessibility-keywords = 字体 字型 滚动 动画 间距 间隔
 section-experience = 体验
 settings-related = 相关设置
 settings-preview-first = 你的消息将以这种方式显示。
@@ -6612,6 +6615,8 @@ server-boost-needs-two = 等级 2 解锁
 server-boost-needs-three = 等级 3 解锁
 server-boost-progress = 显示助力进度条
 server-boost-progress-detail = 进度条显示在频道列表中的服务器名称下方。
+server-boost-banner-picker-title = 选择服务器横幅
+server-boost-splash-picker-title = 选择邀请背景
 server-boost-banner = 服务器横幅背景
 server-boost-banner-detail = 显示在频道列表顶部。
 server-boost-banner-size = 至少 960×540，比例 16:9。PNG 或 JPEG。
@@ -6628,6 +6633,7 @@ server-boost-vanity-save = 设置链接
 server-soundboard-title = 音效板
 server-soundboard-subtitle = 上传音效，此服务器中的任何人都能在语音频道播放。
 server-soundboard-upload = 上传音效
+server-soundboard-picker-title = 选择音效
 server-soundboard-sounds = 音效
 server-soundboard-slots = 剩余 { $free }/{ $total } 个空位
 server-soundboard-empty = 没有音效
@@ -7009,3 +7015,15 @@ forum-settings-module-1-week = 1 周
 forum-settings-module-24-hours = 24 小时
 forum-settings-module-3-days = 3 天
 composer-placeholder-voice = 给 { $channel } 发消息
+server-file-picker-busy = 请先关闭上一个文件选择窗口。
+server-file-preparation-interrupted = 文件准备已中断。请重新选择文件。
+server-file-open-error = 无法打开所选文件。
+server-file-regular-required = 请选择普通文件。
+server-file-read-error = 无法读取所选文件。
+server-file-image-format = 请选择 PNG、JPEG、GIF 或 WebP 图像。
+server-file-image-decode-error = 图像格式不受支持或图像过大。
+server-file-image-prepare-error = 无法准备图像。
+server-file-manage-denied = 你已无权管理此服务器。
+server-guide-response-invalid = 服务器指南的响应无效。
+server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
+server-members-ban-partial-error = Discord 未能封禁部分所选成员。

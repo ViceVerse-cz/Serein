@@ -1278,7 +1278,7 @@ impl State {
 					page.total = page.total.saturating_sub(users.len() as u64);
 				}
 				if failed > 0 {
-					self.server_admin.error = Some("Discord could not ban some of these members");
+					self.server_admin.error = Some("server-members-ban-partial-error");
 				}
 			}
 			Outcome::Pruned(count) => {

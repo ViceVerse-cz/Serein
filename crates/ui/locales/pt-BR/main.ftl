@@ -475,6 +475,12 @@ message-requests-age-hours = há {$count} h
 message-requests-age-days = há {$count} d
 # Context: label
 message-requests-age-month = há mais de 30 d
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } servidor em comum
+       *[other] { $count } servidores em comum
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -5217,6 +5223,7 @@ page-quick = Configurações rápidas
 description-quick = As configurações mais alteradas, em um só lugar.
 page-accessibility = Acessibilidade
 description-accessibility = Tamanho do texto, densidade, zoom e movimento.
+settings-search-accessibility-keywords = fonte tipografia rolagem animações espaçamento
 section-experience = Experiência
 settings-related = Configurações relacionadas
 settings-preview-first = É assim que suas mensagens vão aparecer.
@@ -6671,6 +6678,8 @@ server-boost-needs-two = Desbloqueia no nível 2
 server-boost-needs-three = Desbloqueia no nível 3
 server-boost-progress = Mostrar barra de progresso de impulsos
 server-boost-progress-detail = A barra aparece abaixo do nome do servidor na lista de canais.
+server-boost-banner-picker-title = Escolher o banner do servidor
+server-boost-splash-picker-title = Escolher o fundo do convite
 server-boost-banner = Fundo do banner do servidor
 server-boost-banner-detail = Exibido no topo da lista de canais.
 server-boost-banner-size = Pelo menos 960×540, na proporção 16:9. PNG ou JPEG.
@@ -6687,6 +6696,7 @@ server-boost-vanity-save = Definir link
 server-soundboard-title = Mesa de som
 server-soundboard-subtitle = Envie reações sonoras que qualquer pessoa neste servidor possa tocar nos canais de voz.
 server-soundboard-upload = Enviar som
+server-soundboard-picker-title = Escolher um som
 server-soundboard-sounds = Sons
 server-soundboard-slots = { $free } de { $total } espaços livres
 server-soundboard-empty = Nenhum som
@@ -7085,3 +7095,15 @@ forum-settings-module-1-week = 1 semana
 forum-settings-module-24-hours = 24 horas
 forum-settings-module-3-days = 3 dias
 composer-placeholder-voice = Conversar em { $channel }
+server-file-picker-busy = Feche primeiro a janela de seleção de arquivo anterior.
+server-file-preparation-interrupted = A preparação do arquivo foi interrompida. Selecione-o novamente.
+server-file-open-error = Não foi possível abrir o arquivo selecionado.
+server-file-regular-required = Selecione um arquivo comum.
+server-file-read-error = Não foi possível ler o arquivo selecionado.
+server-file-image-format = Selecione uma imagem no formato PNG, JPEG, GIF ou WebP.
+server-file-image-decode-error = O formato da imagem não é compatível ou a imagem é muito grande.
+server-file-image-prepare-error = Não foi possível preparar a imagem.
+server-file-manage-denied = Você não tem mais permissão para gerenciar este servidor.
+server-guide-response-invalid = A resposta referente ao guia do servidor era inválida.
+server-guide-queue-error = Não foi possível colocar a solicitação referente ao guia do servidor na fila. Tente novamente.
+server-members-ban-partial-error = O Discord não conseguiu banir alguns dos membros selecionados.

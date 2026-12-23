@@ -482,6 +482,8 @@ message-requests-age-hours = {$count}시간 전
 message-requests-age-days = {$count}일 전
 # Context: label
 message-requests-age-month = 30일 이상 전
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = 공통 서버 { $count }개
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -5140,6 +5142,7 @@ page-quick = 빠른 설정
 description-quick = 가장 자주 바꾸는 설정을 한곳에 모았습니다.
 page-accessibility = 접근성
 description-accessibility = 글자 크기, 밀도, 확대/축소 및 움직임.
+settings-search-accessibility-keywords = 글꼴 폰트 스크롤 애니메이션 간격 여백
 section-experience = 사용 환경
 settings-related = 관련 설정
 settings-preview-first = 메시지가 이렇게 표시됩니다.
@@ -6624,6 +6627,8 @@ server-boost-needs-two = 2레벨에서 잠금 해제
 server-boost-needs-three = 3레벨에서 잠금 해제
 server-boost-progress = 부스트 진행 막대 표시
 server-boost-progress-detail = 채널 목록의 서버 이름 아래에 막대가 표시됩니다.
+server-boost-banner-picker-title = 서버 배너 선택
+server-boost-splash-picker-title = 초대 배경 선택
 server-boost-banner = 서버 배너 배경
 server-boost-banner-detail = 채널 목록 상단에 표시됩니다.
 server-boost-banner-size = 960×540 이상, 16:9 비율. PNG 또는 JPEG.
@@ -6640,6 +6645,7 @@ server-boost-vanity-save = 링크 설정
 server-soundboard-title = 사운드보드
 server-soundboard-subtitle = 이 서버의 누구나 음성 채널에서 재생할 수 있는 사운드 반응을 업로드하세요.
 server-soundboard-upload = 사운드 업로드
+server-soundboard-picker-title = 사운드 선택
 server-soundboard-sounds = 사운드
 server-soundboard-slots = 남은 슬롯 { $free }/{ $total }개
 server-soundboard-empty = 사운드 없음
@@ -7021,3 +7027,15 @@ forum-settings-module-1-week = 1주
 forum-settings-module-24-hours = 24시간
 forum-settings-module-3-days = 3일
 composer-placeholder-voice = { $channel }에 메시지 보내기
+server-file-picker-busy = 먼저 이전 파일 선택 창을 닫으세요.
+server-file-preparation-interrupted = 파일 준비가 중단되었습니다. 파일을 다시 선택하세요.
+server-file-open-error = 선택한 파일을 열 수 없습니다.
+server-file-regular-required = 일반 파일을 선택하세요.
+server-file-read-error = 선택한 파일을 읽을 수 없습니다.
+server-file-image-format = PNG, JPEG, GIF 또는 WebP 이미지를 선택하세요.
+server-file-image-decode-error = 지원되지 않는 이미지 형식이거나 이미지가 너무 큽니다.
+server-file-image-prepare-error = 이미지를 준비할 수 없습니다.
+server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습니다.
+server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
+server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
+server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.

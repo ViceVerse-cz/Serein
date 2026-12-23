@@ -15,6 +15,15 @@ use model::{
 };
 use std::sync::Arc;
 
+/// Guide state holds local diagnostic labels. Other failures keep their original notice.
+fn guide_notice(error: &str) -> &str {
+	match error {
+		"Server guide response was invalid" => "server-guide-response-invalid",
+		"Server guide was not queued; try again" => "server-guide-queue-error",
+		_ => error,
+	}
+}
+
 /// Below this the guide's side column moves under the main one.
 const TWO_COLUMNS: f32 = 720.0;
 const ASIDE: f32 = 300.0;
@@ -748,7 +757,7 @@ impl MessagingUi {
 		let entry = state.server_guide(guild);
 		let error = entry.and_then(|entry| entry.guide_error);
 		if let Some(error) = error {
-			design::notice(ui, design::Level::Error, error);
+			design::notice(ui, design::Level::Error, guide_notice(error));
 			if design::button(ui, "onboarding-show-try-again", design::ButtonKind::Outline)
 				.clicked()
 			{
@@ -1214,7 +1223,7 @@ impl MessagingUi {
 		let error = entry.and_then(|entry| entry.prompts_error);
 		let mut retry = false;
 		if let Some(error) = error {
-			design::notice(ui, design::Level::Error, error);
+			design::notice(ui, design::Level::Error, guide_notice(error));
 			if entry.is_none_or(|entry| entry.prompts.is_none()) {
 				ui.add_space(8.0);
 				retry =

@@ -11,7 +11,7 @@ use std::{
 		mpsc,
 	},
 };
-use ui::{ServerFile, ServerFileData};
+use ui::{ServerFile, ServerFileData, i18n::translate};
 
 type Scope = (u64, Id, u64);
 type Selected = Result<Option<ServerFileData>, &'static str>;
@@ -37,17 +37,22 @@ impl ServerUpload {
 		parent: Arc<winit::window::Window>,
 	) -> Result<(), &'static str> {
 		if self.choosing.is_some() {
-			return Err("Close the previous file picker first");
+			return Err("server-file-picker-busy");
 		}
 		let dialog: std::pin::Pin<Box<dyn Future<Output = Option<std::path::PathBuf>> + Send>> =
 			match kind {
-				ServerFile::Sound => Box::pin(platform::save::sound_source(parent)),
-				ServerFile::Banner => {
-					Box::pin(platform::save::icon_source(parent, "Choose server banner"))
-				}
+				ServerFile::Sound => Box::pin(platform::save::sound_source(
+					parent,
+					translate("server-soundboard-picker-title"),
+					translate("server-soundboard-sounds"),
+				)),
+				ServerFile::Banner => Box::pin(platform::save::icon_source(
+					parent,
+					translate("server-boost-banner-picker-title"),
+				)),
 				ServerFile::Splash => Box::pin(platform::save::icon_source(
 					parent,
-					"Choose invite background",
+					translate("server-boost-splash-picker-title"),
 				)),
 			};
 		let (send, result) = mpsc::sync_channel(1);
@@ -59,7 +64,7 @@ impl ServerUpload {
 				Some(path) if !flag.load(Ordering::Acquire) => {
 					tokio::task::spawn_blocking(move || read(&path, kind).map(Some))
 						.await
-						.unwrap_or(Err("File preparation interrupted; choose it again"))
+						.unwrap_or(Err("server-file-preparation-interrupted"))
 				}
 				_ => Ok(None),
 			};
@@ -87,7 +92,7 @@ impl ServerUpload {
 			Ok(result) => result,
 			Err(mpsc::TryRecvError::Empty) => return None,
 			Err(mpsc::TryRecvError::Disconnected) => {
-				Err("File preparation interrupted; choose it again")
+				Err("server-file-preparation-interrupted")
 			}
 		};
 		let job = self.choosing.take()?;
@@ -107,19 +112,19 @@ fn read(path: &Path, kind: ServerFile) -> Result<ServerFileData, &'static str> {
 		ServerFile::Sound => (MAX_SOUND_BYTES, "server-soundboard-error-size"),
 		_ => (MAX_IMAGE_INPUT, "server-boost-error-size"),
 	};
-	let metadata = std::fs::symlink_metadata(path).map_err(|_| "Could not open the chosen file")?;
+	let metadata = std::fs::symlink_metadata(path).map_err(|_| "server-file-open-error")?;
 	if !metadata.is_file() || metadata.len() == 0 {
-		return Err("Choose a regular file");
+		return Err("server-file-regular-required");
 	}
 	if metadata.len() > limit as u64 {
 		return Err(too_large);
 	}
 	let mut bytes = Vec::with_capacity(metadata.len() as usize);
 	std::fs::File::open(path)
-		.map_err(|_| "Could not open the chosen file")?
+		.map_err(|_| "server-file-open-error")?
 		.take(limit as u64 + 1)
 		.read_to_end(&mut bytes)
-		.map_err(|_| "Could not read the chosen file")?;
+		.map_err(|_| "server-file-read-error")?;
 	if bytes.len() > limit {
 		return Err(too_large);
 	}
@@ -147,7 +152,7 @@ fn read(path: &Path, kind: ServerFile) -> Result<ServerFileData, &'static str> {
 fn background(bytes: &[u8]) -> Result<ServerFileData, &'static str> {
 	let mut reader = image::ImageReader::new(Cursor::new(bytes))
 		.with_guessed_format()
-		.map_err(|_| "Choose a PNG, JPEG, GIF or WebP image")?;
+		.map_err(|_| "server-file-image-format")?;
 	let mut limits = image::Limits::default();
 	limits.max_image_width = Some(8192);
 	limits.max_image_height = Some(8192);
@@ -155,7 +160,7 @@ fn background(bytes: &[u8]) -> Result<ServerFileData, &'static str> {
 	reader.limits(limits);
 	let mut image = reader
 		.decode()
-		.map_err(|_| "Image is unsupported or too large")?;
+		.map_err(|_| "server-file-image-decode-error")?;
 	if image.width() > 1920 || image.height() > 1080 {
 		image = image.thumbnail(1920, 1080);
 	}
@@ -163,7 +168,7 @@ fn background(bytes: &[u8]) -> Result<ServerFileData, &'static str> {
 	let mut jpeg = Vec::new();
 	image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 88)
 		.encode_image(&image)
-		.map_err(|_| "Could not prepare the image")?;
+		.map_err(|_| "server-file-image-prepare-error")?;
 	let uri =
 		discord_protocol::server_tools::jpeg_data_uri(&jpeg).ok_or("server-boost-error-size")?;
 	let preview = image::DynamicImage::ImageRgb8(image)

@@ -476,6 +476,13 @@ message-requests-age-hours = {$count} ч назад
 message-requests-age-days = {$count} дн. назад
 # Context: label
 message-requests-age-month = более 30 дн. назад
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } общий сервер
+        [few] { $count } общих сервера
+       *[other] { $count } общих серверов
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -5243,6 +5250,7 @@ page-quick = Быстрые настройки
 description-quick = Самые часто изменяемые настройки в одном месте.
 page-accessibility = Специальные возможности
 description-accessibility = Размер текста, плотность, масштаб и движение.
+settings-search-accessibility-keywords = шрифт прокрутка анимация анимации интервалы отступы
 section-experience = Оформление и общение
 settings-related = Связанные настройки
 settings-preview-first = Так будут выглядеть ваши сообщения.
@@ -6739,6 +6747,8 @@ server-boost-needs-two = Открывается на уровне 2
 server-boost-needs-three = Открывается на уровне 3
 server-boost-progress = Показывать шкалу прогресса бустов
 server-boost-progress-detail = Шкала отображается под названием сервера в списке каналов.
+server-boost-banner-picker-title = Выберите баннер сервера
+server-boost-splash-picker-title = Выберите фон приглашения
 server-boost-banner = Фон баннера сервера
 server-boost-banner-detail = Отображается вверху списка каналов.
 server-boost-banner-size = Не меньше 960×540, соотношение 16:9. PNG или JPEG.
@@ -6755,6 +6765,7 @@ server-boost-vanity-save = Задать ссылку
 server-soundboard-title = Звуковая панель
 server-soundboard-subtitle = Загружайте звуковые реакции, которые любой на этом сервере сможет воспроизводить в голосовых каналах.
 server-soundboard-upload = Загрузить звук
+server-soundboard-picker-title = Выберите звук
 server-soundboard-sounds = Звуки
 server-soundboard-slots = Свободно ячеек: { $free } из { $total }
 server-soundboard-empty = Нет звуков
@@ -7162,3 +7173,15 @@ forum-settings-module-1-week = 1 неделя
 forum-settings-module-24-hours = 24 часа
 forum-settings-module-3-days = 3 дня
 composer-placeholder-voice = Написать в { $channel }
+server-file-picker-busy = Сначала закройте предыдущее окно выбора файла.
+server-file-preparation-interrupted = Подготовка файла прервана. Выберите его снова.
+server-file-open-error = Не удалось открыть выбранный файл.
+server-file-regular-required = Выберите обычный файл.
+server-file-read-error = Не удалось прочитать выбранный файл.
+server-file-image-format = Выберите изображение в формате PNG, JPEG, GIF или WebP.
+server-file-image-decode-error = Формат изображения не поддерживается или изображение слишком большое.
+server-file-image-prepare-error = Не удалось подготовить изображение.
+server-file-manage-denied = У вас больше нет прав на управление этим сервером.
+server-guide-response-invalid = Получен некорректный ответ на запрос о путеводителе по серверу.
+server-guide-queue-error = Не удалось поставить в очередь запрос о путеводителе по серверу. Попробуйте ещё раз.
+server-members-ban-partial-error = Не удалось забанить некоторых из выбранных участников в Discord.

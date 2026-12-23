@@ -475,6 +475,8 @@ message-requests-age-hours = {$count} h fa
 message-requests-age-days = {$count} g fa
 # Context: label
 message-requests-age-month = più di 30 g fa
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } server in comune
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -5217,6 +5219,7 @@ page-quick = Impostazioni rapide
 description-quick = Le impostazioni modificate più spesso, in un unico posto.
 page-accessibility = Accessibilità
 description-accessibility = Dimensione del testo, densità, zoom e movimento.
+settings-search-accessibility-keywords = carattere tipografico scorrimento animazioni spaziatura
 section-experience = Esperienza
 settings-related = Impostazioni correlate
 settings-preview-first = Ecco come appariranno i tuoi messaggi.
@@ -6671,6 +6674,8 @@ server-boost-needs-two = Si sblocca al livello 2
 server-boost-needs-three = Si sblocca al livello 3
 server-boost-progress = Mostra la barra dei boost
 server-boost-progress-detail = La barra appare sotto il nome del server nell'elenco dei canali.
+server-boost-banner-picker-title = Scegli il banner del server
+server-boost-splash-picker-title = Scegli lo sfondo dell’invito
 server-boost-banner = Sfondo del banner del server
 server-boost-banner-detail = Mostrato in cima all'elenco dei canali.
 server-boost-banner-size = Almeno 960×540, in formato 16:9. PNG o JPEG.
@@ -6687,6 +6692,7 @@ server-boost-vanity-save = Imposta link
 server-soundboard-title = Soundboard
 server-soundboard-subtitle = Carica reazioni sonore che chiunque in questo server può riprodurre nei canali vocali.
 server-soundboard-upload = Carica suono
+server-soundboard-picker-title = Scegli un suono
 server-soundboard-sounds = Suoni
 server-soundboard-slots = { $free } slot liberi su { $total }
 server-soundboard-empty = Nessun suono
@@ -7085,3 +7091,15 @@ forum-settings-module-1-week = 1 settimana
 forum-settings-module-24-hours = 24 ore
 forum-settings-module-3-days = 3 giorni
 composer-placeholder-voice = Messaggio in { $channel }
+server-file-picker-busy = Chiudi prima la finestra di selezione file precedente.
+server-file-preparation-interrupted = La preparazione del file è stata interrotta. Selezionalo di nuovo.
+server-file-open-error = Impossibile aprire il file selezionato.
+server-file-regular-required = Seleziona un file normale.
+server-file-read-error = Impossibile leggere il file selezionato.
+server-file-image-format = Seleziona un’immagine in formato PNG, JPEG, GIF o WebP.
+server-file-image-decode-error = Il formato dell’immagine non è supportato oppure l’immagine è troppo grande.
+server-file-image-prepare-error = Impossibile preparare l’immagine.
+server-file-manage-denied = Non puoi più gestire questo server.
+server-guide-response-invalid = La risposta relativa alla guida del server non era valida.
+server-guide-queue-error = Impossibile mettere in coda la richiesta relativa alla guida del server. Riprova.
+server-members-ban-partial-error = Discord non ha potuto bannare alcuni dei membri selezionati.

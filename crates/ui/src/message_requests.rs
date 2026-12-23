@@ -50,10 +50,7 @@ fn age(channel: &model::Channel) -> Option<String> {
 		1440..43_200 => ("message-requests-age-days", minutes / 1440),
 		_ => return Some(crate::i18n::translate("message-requests-age-month")),
 	};
-	Some(crate::i18n::translate_args(
-		key,
-		&[("count", &count.to_string())],
-	))
+	Some(crate::i18n::translate_count(key, count.try_into().ok()?, &[]))
 }
 
 impl MessagingUi {
@@ -491,17 +488,14 @@ impl MessagingUi {
 							}
 						}
 					});
-					let count = mutual.len();
-					let label = language.text(if count == 1 {
-						"profiles-show-mutual-server"
-					} else {
-						"profiles-show-mutual-servers"
-					});
+					let label = language.text_with_count(
+						"message-requests-mutual-servers",
+						Some(mutual.len()),
+						&[],
+					);
 					ui.add(
 						egui::Label::new(
-							RichText::new(format!("{count} {label}"))
-								.size(14.0)
-								.color(colors.muted),
+							RichText::new(label).size(14.0).color(colors.muted),
 						)
 						.truncate()
 						.selectable(false),

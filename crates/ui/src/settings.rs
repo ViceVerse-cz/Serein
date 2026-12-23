@@ -242,6 +242,11 @@ impl Page {
 		keywords.contains(query)
 			|| self.label(language).to_lowercase().contains(query)
 			|| self.description(language).to_lowercase().contains(query)
+			|| (self == Self::Accessibility
+				&& language
+					.text("settings-search-accessibility-keywords")
+					.to_lowercase()
+					.contains(query))
 	}
 }
 
@@ -2726,6 +2731,20 @@ fn outline_tree(ui: &mut egui::Ui, outline: &mut crate::settings_page::Outline) 
 	ui.add_space(4.0);
 	if let Some(section) = jump {
 		outline.jump(section);
+	}
+}
+
+#[cfg(test)]
+mod search_tests {
+	use super::{Language, Page};
+
+	#[test]
+	fn accessibility_search_uses_local_terms_without_losing_english_aliases() {
+		for term in ["czcionka", "przewijanie", "animacje", "odstępy", "otf"] {
+			assert!(Page::Accessibility.matches(term, Language::Polish), "{term}");
+		}
+		assert!(!Page::Accessibility.matches("czcionka", Language::English));
+		assert!(!Page::Account.matches("czcionka", Language::Polish));
 	}
 }
 
