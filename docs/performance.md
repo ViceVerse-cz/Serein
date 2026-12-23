@@ -16,6 +16,74 @@ Scenario: browsing channels while joined in a voice channel and streaming screen
 | **CPU: 22.8% total** | **CPU: 8.1% total** |
 | <img src="screenshots/perf-discord-cpu.png" alt="Discord CPU Usage" width="450" /> | <img src="screenshots/perf-serein-cpu.png" alt="Serein CPU Usage" width="450" /> |
 
+## Lighter Linux process and large accounts — December 23, 2026
+
+Compared `b5e50059` with this change on Fedora Asahi Remix 44 (kernel 7.2.12, 16 KiB pages), Apple
+M1, 16 GiB RAM, Mesa 26.3.2 (Honeykrisp Vulkan), Rust 1.100.1, the locked dependencies and the
+release profile. The memory runs are offline `--features demo` builds in a headless labwc session
+at 1280×720, one process at a time: RSS, PSS, USS and peak RSS after 6 seconds, then CPU time
+over the next 5 seconds. Medians of three runs each.
+
+| Scenario | Metric | Baseline | After | Delta |
+| --- | --- | ---: | ---: | ---: |
+| `--demo` | RSS | 141.0 MiB | 73.0 MiB | −68.0 MiB (−48%) |
+| `--demo` | PSS | 136.1 MiB | 69.9 MiB | −66.2 MiB (−49%) |
+| `--demo` | USS | 133.5 MiB | 69.2 MiB | −64.3 MiB (−48%) |
+| `--demo` | Peak RSS | 157.1 MiB | 73.0 MiB | −84.1 MiB (−54%) |
+| `--demo --demo-chat` | PSS | 135.1 MiB | 68.5 MiB | −66.6 MiB (−49%) |
+| `--demo --demo-call` | PSS | 136.5 MiB | 70.4 MiB | −66.1 MiB (−48%) |
+| `--demo`, Japanese interface | PSS | 171.3 MiB | 88.7 MiB | −82.6 MiB (−48%) |
+| `--demo`, Japanese interface | Peak RSS | 189.0 MiB | 94.7 MiB | −94.3 MiB (−50%) |
+| `--demo` | CPU, first 6 s | 0.54 s | 0.50 s | within run-to-run spread |
+| `--demo --demo-chat` | CPU, first 6 s | 0.85 s | 0.70 s | −0.15 s |
+| `--demo --demo-call` | CPU over 5 s | 1.0% | 0.8% | one clock tick |
+
+GPU textures counted by `SEREIN_MEMORY_DIAGNOSTICS=1` in `--demo --demo-chat` fell from 20.0 MiB to
+4.3 MiB. Screenshots of `--demo`, `--demo --demo-chat` and the Japanese run were pixel-identical.
+
+Where the memory went, from per-file PSS of the baseline: LLVM 24 MiB, WebKitGTK, GTK and what
+they load about 27 MiB, Gallium 5 MiB and unused Vulkan drivers 3 MiB.
+
+- GTK and WebKitGTK are mapped by the first login or verification window
+  (`crates/platform/src/webkit_linux.rs`). After a login they stay, so a session that began with one
+  keeps that part of the cost until the next start.
+- Vulkan is tried alone before OpenGL, and the Vulkan loader skips Mesa drivers without hardware.
+  Forced onto OpenGL, the process used about 110 MiB PSS. AMD computers still map LLVM where the
+  distribution links it into RADV; that case, Intel, NVIDIA and multi-GPU computers are unmeasured.
+- Twemoji art is decoded in rows of 64 emoji when one is drawn, instead of a 15.75 MiB texture. A
+  row takes about 2 ms here, so a pass decodes at most two and the next passes the rest.
+- The 19 MiB CJK collection, inflated when no installed font covers the text, is a mapped file. The
+  Japanese run has no such system font.
+
+Baseline and result for an account in 100 servers with 200 channels each and 300 direct messages
+come from `crates/ui/tests/large_account.rs`, the median of 200 offline interface passes in a
+release build. "Messages" applies one background server message before every pass.
+
+| Interface pass | Baseline | After |
+| --- | ---: | ---: |
+| Server channel, nothing new | 0.57 ms | 0.48 ms |
+| Server channel, messages | 5.85 ms | 0.51 ms |
+| Direct message, nothing new | 1.84 ms | 0.52 ms |
+| Direct message, messages | 7.18 ms | 0.57 ms |
+
+A message used to recount the badges of every channel, and each direct-message row used to scan
+every channel for its presence. Now only the servers that received messages are recounted, with a
+full pass at least every 10 seconds of activity for timed mutes, and the recipients are indexed
+until the channel list changes.
+
+`cargo replay` (one warm-up, seven alternating runs pinned to one performance core) reduced its
+100,000 events in a median 80.6 ms before and 80.5 ms after, and `--wide-channels` its 10,000 in
+84.1 and 84.3 ms: unchanged.
+
+| Package on this computer | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 104,805,312 B | 104,194,624 B | −610,688 B |
+| Installed files (`cargo xtask package --format dir`) | 110,226,431 B | 109,615,745 B | −610,686 B |
+| The same tree, tar and `zstd -19` | 60,323,924 B | 59,731,319 B | −592,605 B |
+
+These are synthetic workloads on one computer. Live accounts, x86-64, other GPUs, and Windows and
+macOS memory are unmeasured; those two share the emoji and large-account changes only.
+
 ## Reused Windows screen color-conversion workers — December 2, 2026
 
 At Source quality and 120 fps, each picture has an 8.33 ms frame interval. The screen
