@@ -362,8 +362,12 @@ impl State {
         #[cfg(target_os = "linux")]
         if let Some(scroll) = &mut self.wayland_scroll {
             let queued_direct = wayland_scroll::has_queued_direct_scroll(&self.egui_input.events);
+            let modified_queued =
+                wayland_scroll::has_queued_modified_scroll(&self.egui_input.events);
             let style = self.egui_ctx.global_style().spacing.scroll.kinetic;
-            if let Some((delta, phase, source)) = scroll.step(time, style, queued_direct) {
+            if let Some((delta, phase, source)) =
+                scroll.step(time, style, queued_direct, modified_queued)
+            {
                 wayland_scroll::push_direct_scroll(
                     &mut self.egui_input.events,
                     phase,
@@ -373,7 +377,7 @@ impl State {
                 if phase == egui::TouchPhase::Move {
                     self.egui_ctx.request_repaint_of(self.viewport_id);
                 }
-            } else if queued_direct && scroll.has_pending_motion() {
+            } else if (queued_direct || modified_queued) && scroll.has_pending_motion() {
                 self.egui_ctx.request_repaint_of(self.viewport_id);
             }
         }
@@ -1195,6 +1199,14 @@ impl State {
                         },
                     }
                 }
+                target_os = "linux" => match unit {
+                    // winit 0.30 does not expose the scroll source on Wayland/X11, but
+                    // discrete line/page notches can only come from a physical wheel.
+                    egui::MouseWheelUnit::Point => egui::MouseWheelSource::Trackpad,
+                    egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
+                        egui::MouseWheelSource::Wheel
+                    }
+                },
                 _ => egui::MouseWheelSource::Unknown,
             };
 

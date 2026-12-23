@@ -7,7 +7,7 @@ Reuse egui’s kinetic decay on Wayland, estimate release speed from recent delt
 and match Firefox’s point-delta gain while leaving discrete wheel events unchanged.
 
 diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
-index 1e7e1a4d..408f8714 100644
+index 1e7e1a4d..ee795b55 100644
 --- a/crates/egui-winit/src/lib.rs
 +++ b/crates/egui-winit/src/lib.rs
 @@ -28,6 +28,8 @@ pub mod clipboard;
@@ -45,7 +45,7 @@ index 1e7e1a4d..408f8714 100644
              #[cfg(target_os = "windows")]
              pressed_processed_physical_keys: HashSet::new(),
          };
-@@ -342,7 +356,27 @@ impl State {
+@@ -342,7 +356,31 @@ impl State {
      pub fn take_egui_input(&mut self, window: &Window) -> egui::RawInput {
          profiling::function_scope!();
 
@@ -56,8 +56,12 @@ index 1e7e1a4d..408f8714 100644
 +        #[cfg(target_os = "linux")]
 +        if let Some(scroll) = &mut self.wayland_scroll {
 +            let queued_direct = wayland_scroll::has_queued_direct_scroll(&self.egui_input.events);
++            let modified_queued =
++                wayland_scroll::has_queued_modified_scroll(&self.egui_input.events);
 +            let style = self.egui_ctx.global_style().spacing.scroll.kinetic;
-+            if let Some((delta, phase, source)) = scroll.step(time, style, queued_direct) {
++            if let Some((delta, phase, source)) =
++                scroll.step(time, style, queued_direct, modified_queued)
++            {
 +                wayland_scroll::push_direct_scroll(
 +                    &mut self.egui_input.events,
 +                    phase,
@@ -67,14 +71,14 @@ index 1e7e1a4d..408f8714 100644
 +                if phase == egui::TouchPhase::Move {
 +                    self.egui_ctx.request_repaint_of(self.viewport_id);
 +                }
-+            } else if queued_direct && scroll.has_pending_motion() {
++            } else if (queued_direct || modified_queued) && scroll.has_pending_motion() {
 +                self.egui_ctx.request_repaint_of(self.viewport_id);
 +            }
 +        }
 
          // On Windows, a minimized window will have 0 width and height.
          // See: https://github.com/rust-windowing/winit/issues/208
-@@ -384,6 +418,11 @@ impl State {
+@@ -384,6 +422,11 @@ impl State {
 
          use winit::event::WindowEvent;
 
@@ -86,7 +90,7 @@ index 1e7e1a4d..408f8714 100644
          #[cfg(target_os = "ios")]
          match &event {
              WindowEvent::Resized(_)
-@@ -1103,6 +1142,35 @@ impl State {
+@@ -1103,6 +1146,35 @@ impl State {
              let phase = to_egui_touch_phase(phase);
              let modifiers = self.modifiers;
 
@@ -122,7 +126,22 @@ index 1e7e1a4d..408f8714 100644
              // winit doesn't tell us what is driving the scroll, collapses the macOS
              // momentum phase into the regular `TouchPhase`, and reports a phase-less wheel
              // event as `TouchPhase::Moved`, so we detect that ourselves from the `NSEvent`.
-@@ -1140,6 +1208,25 @@ impl State {
+@@ -1127,6 +1199,14 @@ impl State {
+                         },
+                     }
+                 }
++                target_os = "linux" => match unit {
++                    // winit 0.30 does not expose the scroll source on Wayland/X11, but
++                    // discrete line/page notches can only come from a physical wheel.
++                    egui::MouseWheelUnit::Point => egui::MouseWheelSource::Trackpad,
++                    egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
++                        egui::MouseWheelSource::Wheel
++                    }
++                },
+                 _ => egui::MouseWheelSource::Unknown,
+             };
+
+@@ -1140,6 +1220,25 @@ impl State {
          }
      }
 
@@ -150,10 +169,10 @@ index 1e7e1a4d..408f8714 100644
              // Represents the position of a key independent of the currently active layout.
 diff --git a/crates/egui-winit/src/wayland_scroll.rs b/crates/egui-winit/src/wayland_scroll.rs
 new file mode 100644
-index 00000000..c25fb14c
+index 00000000..2150dfd6
 --- /dev/null
 +++ b/crates/egui-winit/src/wayland_scroll.rs
-@@ -0,0 +1,673 @@
+@@ -0,0 +1,842 @@
 +//! Kinetic scrolling for Wayland pixel gestures that have a start and a stop.
 +
 +use std::collections::VecDeque;
@@ -270,7 +289,14 @@ index 00000000..c25fb14c
 +        now: f64,
 +        style: KineticScrollStyle,
 +        direct_scroll_queued: bool,
++        modified_scroll_queued: bool,
 +    ) -> Option<(Vec2, TouchPhase, MouseWheelSource)> {
++        // A queued modified scroll event (e.g. Ctrl+wheel for zoom) must keep its
++        // modifier context. Defer all release/coast events to a later frame.
++        if modified_scroll_queued {
++            return None;
++        }
++
 +        // Pending release movement is physical, not momentum. Deliver it in the
 +        // same frame as direct finger movement so deltas combine correctly (e.g.
 +        // an outward release and an inward flick at a boundary cancel out).
@@ -363,6 +389,18 @@ index 00000000..c25fb14c
 +    })
 +}
 +
++pub(crate) fn has_queued_modified_scroll(events: &[Event]) -> bool {
++    events.iter().any(|event| {
++        matches!(
++            event,
++            Event::MouseWheel {
++                modifiers,
++                ..
++            } if *modifiers != Modifiers::NONE
++        )
++    })
++}
++
 +pub(crate) fn push_direct_scroll(
 +    events: &mut Vec<Event>,
 +    phase: TouchPhase,
@@ -411,13 +449,13 @@ index 00000000..c25fb14c
 +        assert_eq!(moved, start);
 +        assert!(scroll.update(TouchPhase::End, 0.32, Vec2::ZERO).is_none());
 +        let style = KineticScrollStyle::default();
-+        let first = scroll.step(0.33, style, false).unwrap().0;
-+        let next = scroll.step(0.34, style, false).unwrap().0;
++        let first = scroll.step(0.33, style, false, false).unwrap().0;
++        let next = scroll.step(0.34, style, false, false).unwrap().0;
 +        let mut release_speed = moved.y / 0.01;
 +        assert!((first.y - style.coast_step(&mut release_speed, 0.01)).abs() < 0.001);
 +        assert!(first.y < next.y && next.y < 0.0);
 +        assert!(scroll.interrupt(false));
-+        assert!(scroll.step(0.35, style, false).is_none());
++        assert!(scroll.step(0.35, style, false, false).is_none());
 +    }
 +
 +    #[test]
@@ -437,7 +475,7 @@ index 00000000..c25fb14c
 +        );
 +        assert!(scroll.update(TouchPhase::End, 0.02, Vec2::ZERO).is_none());
 +        let (movement, phase, _) = scroll
-+            .step(0.03, KineticScrollStyle::default(), false)
++            .step(0.03, KineticScrollStyle::default(), false, false)
 +            .unwrap();
 +        assert_eq!(phase, TouchPhase::Move);
 +        assert!(movement.y < 0.0);
@@ -465,7 +503,7 @@ index 00000000..c25fb14c
 +            assert!(scroll.interrupt(keep_gesture));
 +            assert!(
 +                scroll
-+                    .step(0.03, KineticScrollStyle::default(), false)
++                    .step(0.03, KineticScrollStyle::default(), false, false)
 +                    .is_none()
 +            );
 +        }
@@ -491,7 +529,7 @@ index 00000000..c25fb14c
 +        assert!(scroll.interrupt(keep_gesture));
 +        assert!(
 +            scroll
-+                .step(0.01, KineticScrollStyle::default(), false)
++                .step(0.01, KineticScrollStyle::default(), false, false)
 +                .is_none()
 +        );
 +    }
@@ -512,7 +550,7 @@ index 00000000..c25fb14c
 +        };
 +        let remaining_distance = velocity * style.decay_time;
 +        assert_eq!(
-+            scroll.step(0.20, style, false),
++            scroll.step(0.20, style, false, false),
 +            Some((
 +                remaining_distance,
 +                TouchPhase::Move,
@@ -520,10 +558,10 @@ index 00000000..c25fb14c
 +            ))
 +        );
 +        assert_eq!(
-+            scroll.step(0.21, style, false),
++            scroll.step(0.21, style, false, false),
 +            Some((Vec2::ZERO, TouchPhase::End, MouseWheelSource::Momentum))
 +        );
-+        assert!(scroll.step(0.22, style, false).is_none());
++        assert!(scroll.step(0.22, style, false, false).is_none());
 +    }
 +
 +    #[test]
@@ -536,14 +574,14 @@ index 00000000..c25fb14c
 +            assert!(scroll.update(TouchPhase::Start, 0.0, start_delta).is_some());
 +            assert!(scroll.update(TouchPhase::End, 0.01, delta).is_none());
 +            assert_eq!(
-+                scroll.step(0.02, style, false),
++                scroll.step(0.02, style, false, false),
 +                Some((
 +                    delta * FINGER_SCROLL_GAIN,
 +                    TouchPhase::Move,
 +                    MouseWheelSource::Unknown
 +                ))
 +            );
-+            let (_, phase, source) = scroll.step(0.03, style, false).unwrap();
++            let (_, phase, source) = scroll.step(0.03, style, false, false).unwrap();
 +            assert_eq!(phase, next_phase);
 +            assert_eq!(source, MouseWheelSource::Momentum);
 +        }
@@ -569,7 +607,7 @@ index 00000000..c25fb14c
 +                Vec2::ZERO,
 +                MouseWheelSource::Unknown,
 +            );
-+            let (movement, phase, source) = scroll.step(0.03, style, false).unwrap();
++            let (movement, phase, source) = scroll.step(0.03, style, false, false).unwrap();
 +            push_direct_scroll(&mut input.events, phase, movement, source);
 +            egui::Context::default()
 +                .run_ui(input, |ui| {
@@ -581,11 +619,11 @@ index 00000000..c25fb14c
 +                .drop_without_applying_deltas();
 +            if interruption == TouchPhase::Cancel {
 +                assert_eq!(
-+                    scroll.step(0.04, style, false),
++                    scroll.step(0.04, style, false, false),
 +                    Some((Vec2::ZERO, TouchPhase::End, MouseWheelSource::Momentum))
 +                );
 +            }
-+            assert!(scroll.step(0.05, style, false).is_none());
++            assert!(scroll.step(0.05, style, false, false).is_none());
 +        }
 +    }
 +
@@ -607,11 +645,11 @@ index 00000000..c25fb14c
 +            MouseWheelSource::Unknown,
 +        );
 +        assert!(has_queued_direct_scroll(&queued));
-+        assert_eq!(scroll.step(0.04, style, true), None);
++        assert_eq!(scroll.step(0.04, style, true, false), None);
 +
 +        let mut velocity = delta.y * FINGER_SCROLL_GAIN / 0.01;
 +        let expected_delta = style.coast_step(&mut velocity, 0.06);
-+        let (movement, phase, source) = scroll.step(0.08, style, false).unwrap();
++        let (movement, phase, source) = scroll.step(0.08, style, false, false).unwrap();
 +        assert_eq!(phase, TouchPhase::Move);
 +        assert_eq!(source, MouseWheelSource::Momentum);
 +        assert!((movement.y - expected_delta).abs() < 0.001);
@@ -652,11 +690,12 @@ index 00000000..c25fb14c
 +        for frame in 0..80 {
 +            if frame == 0 {
 +                let queued_direct = has_queued_direct_scroll(&events);
-+                let (delta, phase, source) = scroll.step(time, style, queued_direct).unwrap();
++                let (delta, phase, source) =
++                    scroll.step(time, style, queued_direct, false).unwrap();
 +                release = delta;
 +                push_direct_scroll(&mut events, phase, delta, source);
 +            } else if let Some((delta, phase, source)) =
-+                scroll.step(time, style, has_queued_direct_scroll(&events))
++                scroll.step(time, style, has_queued_direct_scroll(&events), false)
 +            {
 +                push_direct_scroll(&mut events, phase, delta, source);
 +            }
@@ -720,7 +759,7 @@ index 00000000..c25fb14c
 +            assert!(scroll.update(TouchPhase::Move, 0.01, delta).is_some());
 +            assert!(scroll.update(TouchPhase::End, 0.02, Vec2::ZERO).is_none());
 +            scroll
-+                .step(0.03, KineticScrollStyle::default(), false)
++                .step(0.03, KineticScrollStyle::default(), false, false)
 +                .unwrap()
 +                .0
 +                .y
@@ -761,7 +800,7 @@ index 00000000..c25fb14c
 +
 +        // Even though direct scroll is queued, the physical release movement is
 +        // delivered now; only momentum is deferred.
-+        let (movement, phase, source) = scroll.step(0.02, style, true).unwrap();
++        let (movement, phase, source) = scroll.step(0.02, style, true, false).unwrap();
 +        assert_eq!(movement, old_release);
 +        assert_eq!(phase, TouchPhase::Move);
 +        assert_eq!(source, MouseWheelSource::Unknown);
@@ -815,7 +854,7 @@ index 00000000..c25fb14c
 +        assert!(scroll.interrupt(true));
 +        assert!(
 +            scroll
-+                .step(0.03, KineticScrollStyle::default(), true)
++                .step(0.03, KineticScrollStyle::default(), true, false)
 +                .is_none()
 +        );
 +
@@ -825,6 +864,155 @@ index 00000000..c25fb14c
 +        })
 +        .drop_without_applying_deltas();
 +        assert_eq!(total, delta);
++    }
++
++    #[test]
++    fn line_wheel_after_queued_finger_scroll_uses_wheel_smoothing() {
++        let ctx = egui::Context::default();
++        let gesture = egui::vec2(0.0, -5.0);
++        let line_delta = egui::vec2(0.0, -1.0);
++        let mut scroll = WaylandScroll::default();
++        assert!(
++            scroll
++                .update(TouchPhase::Start, 0.0, gesture / FINGER_SCROLL_GAIN)
++                .is_some()
++        );
++        assert!(
++            scroll
++                .update(TouchPhase::Move, 0.01, gesture / FINGER_SCROLL_GAIN)
++                .is_some()
++        );
++        assert!(scroll.update(TouchPhase::End, 0.02, Vec2::ZERO).is_none());
++
++        // Direct finger scroll is queued, and a line-wheel notch arrives in the
++        // same frame. Cancel is suppressed, but the line wheel must still use
++        // normal wheel easing rather than being treated as smooth/inertial input.
++        let mut events = Vec::new();
++        push_direct_scroll(
++            &mut events,
++            TouchPhase::Move,
++            gesture,
++            MouseWheelSource::Unknown,
++        );
++        assert!(has_queued_direct_scroll(&events));
++        scroll.note_untracked_scroll(MouseWheelUnit::Line, TouchPhase::Move);
++        assert!(scroll.interrupt(false));
++        events.push(Event::MouseWheel {
++            unit: MouseWheelUnit::Line,
++            delta: line_delta,
++            phase: TouchPhase::Move,
++            source: MouseWheelSource::Wheel,
++            modifiers: Modifiers::NONE,
++        });
++
++        let mut time = 0.03;
++        let mut first_frame_delta = Vec2::ZERO;
++        let mut total = Vec2::ZERO;
++        for frame in 0..80 {
++            if frame == 0 {
++                let queued_direct = has_queued_direct_scroll(&events);
++                if let Some((delta, phase, source)) =
++                    scroll.step(time, KineticScrollStyle::default(), queued_direct, false)
++                {
++                    push_direct_scroll(&mut events, phase, delta, source);
++                }
++            } else if let Some((delta, phase, source)) = scroll.step(
++                time,
++                KineticScrollStyle::default(),
++                has_queued_direct_scroll(&events),
++                false,
++            ) {
++                push_direct_scroll(&mut events, phase, delta, source);
++            }
++            let input = egui::RawInput {
++                time: Some(time),
++                events: std::mem::take(&mut events),
++                ..Default::default()
++            };
++            ctx.run_ui(input, |ui| {
++                let delta = ui.input(|input| input.smooth_scroll_delta());
++                if frame == 0 {
++                    first_frame_delta = delta;
++                }
++                total += delta;
++            })
++            .drop_without_applying_deltas();
++            time += 0.016;
++        }
++
++        // The finger movement was applied immediately. The line wheel should use
++        // normal wheel easing, so it must not all land in the first frame.
++        let line_speed = ctx.options(|options| options.input_options.line_scroll_speed);
++        let full_line_delta = line_delta * line_speed;
++        assert!(
++            (total - (gesture + full_line_delta)).length() < 0.01,
++            "got {total:?}"
++        );
++        assert!(
++            (first_frame_delta - gesture).abs().max_elem() < full_line_delta.abs().max_elem(),
++            "first frame {first_frame_delta:?} included the full line notch {full_line_delta:?}"
++        );
++    }
++
++    #[test]
++    fn pending_release_is_deferred_when_modified_scroll_is_queued() {
++        let ctx = egui::Context::default();
++        let release = egui::vec2(0.0, -10.0);
++        let zoom_delta = egui::vec2(0.0, -2.0);
++        let mut scroll = WaylandScroll::default();
++        assert!(
++            scroll
++                .update(TouchPhase::Start, 0.0, release / FINGER_SCROLL_GAIN)
++                .is_some()
++        );
++        assert!(
++            scroll
++                .update(TouchPhase::End, 0.01, release / FINGER_SCROLL_GAIN)
++                .is_none()
++        );
++
++        let mut events = Vec::new();
++        events.push(Event::MouseWheel {
++            unit: MouseWheelUnit::Point,
++            delta: zoom_delta,
++            phase: TouchPhase::Move,
++            source: MouseWheelSource::Trackpad,
++            modifiers: Modifiers::CTRL,
++        });
++        assert!(has_queued_modified_scroll(&events));
++
++        // The modified scroll must keep its zoom context, so the release is
++        // deferred to the next frame even though no direct finger scroll is queued.
++        assert!(
++            scroll
++                .step(0.02, KineticScrollStyle::default(), false, true)
++                .is_none()
++        );
++
++        let mut zoom_factor = 1.0;
++        let mut first_frame_smooth = Vec2::ZERO;
++        ctx.run_ui(
++            egui::RawInput {
++                time: Some(0.02),
++                events: std::mem::take(&mut events),
++                ..Default::default()
++            },
++            |ui| {
++                first_frame_smooth = ui.input(|input| input.smooth_scroll_delta());
++                zoom_factor = ui.input(|input| input.zoom_delta());
++            },
++        )
++        .drop_without_applying_deltas();
++        assert_ne!(zoom_factor, 1.0, "Ctrl+wheel should zoom");
++        assert_eq!(first_frame_smooth, Vec2::ZERO);
++
++        // The release is delivered on the next frame, after the zoom context is gone.
++        let (movement, phase, source) = scroll
++            .step(0.03, KineticScrollStyle::default(), false, false)
++            .unwrap();
++        assert_eq!(movement, release);
++        assert_eq!(phase, TouchPhase::Move);
++        assert_eq!(source, MouseWheelSource::Unknown);
 +    }
 +}
 diff --git a/crates/egui/src/containers/scroll_physics.rs b/crates/egui/src/containers/scroll_physics.rs
@@ -867,6 +1055,37 @@ index 52254e7f..87a98c3b 100644
          }
      }
 
+diff --git a/crates/egui/src/input_state/wheel_state.rs b/crates/egui/src/input_state/wheel_state.rs
+index f0f9da80..476cd995 100644
+--- a/crates/egui/src/input_state/wheel_state.rs
++++ b/crates/egui/src/input_state/wheel_state.rs
+@@ -175,13 +175,19 @@ impl WheelState {
+                 // Nor for a wheel that reports points: that's a mouse with smooth scrolling in
+                 // its driver (e.g. Logitech Options+ on macOS), which already eased the delta.
+                 // Easing it again lags and, for big deltas, stutters.
+-                let is_smooth = self.status == Status::InTouch
+-                    || match unit {
+-                        MouseWheelUnit::Point => {
+-                            source == MouseWheelSource::Wheel || delta.length() < 8.0 // a bit arbitrary here
+-                        }
+-                        MouseWheelUnit::Line | MouseWheelUnit::Page => false,
+-                    };
++                let is_smooth = match unit {
++                    MouseWheelUnit::Point => {
++                        self.status == Status::InTouch
++                            || source == MouseWheelSource::Wheel
++                            || delta.length() < 8.0 // a bit arbitrary here
++                    }
++                    // A physical wheel notch should always use normal wheel easing,
++                    // even if it arrives while a finger gesture has left WheelState in
++                    // InTouch. Otherwise the entire notch is applied in one frame.
++                    MouseWheelUnit::Line | MouseWheelUnit::Page => {
++                        source != MouseWheelSource::Wheel
++                    }
++                };
+
+                 if is_smooth {
+                     self.smooth_wheel_delta += delta;
 diff --git a/crates/egui/src/style/scroll.rs b/crates/egui/src/style/scroll.rs
 index 993cb9fa..8f3be04c 100644
 --- a/crates/egui/src/style/scroll.rs
