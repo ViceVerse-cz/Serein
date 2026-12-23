@@ -89,7 +89,11 @@ direct-messages = Личные сообщения
 find-conversation = Найти или начать беседу
 boost-goal = Цель бустов
 boost-goal-count = { $boosts }/{ $goal } бустов
-boost-goal-boosts = { $boosts } бустов
+boost-goal-boosts = { $count ->
+    [one] { $count } буст
+    [few] { $count } буста
+   *[many] { $count } бустов
+}
 boost-goal-complete = Цель бустов 🎉
 find-conversation-tooltip = Поиск загруженных разговоров (Ctrl/Cmd+K)
 friends = Друзья
