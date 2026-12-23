@@ -78,9 +78,9 @@ fn read_family(name: String, light: bool) -> Result<CustomFont, &'static str> {
 		.min_by_key(|font| {
 			(
 				(font.width().ratio() - 1.0).abs().to_bits(),
+				// Light means lighter than regular, even when 400 is closer to 300, as beside 100.
+				light && font.weight().value() >= 400.0,
 				(font.weight().value() - target).abs().to_bits(),
-				// A family with 200 and 400 but no 300 is as far from both: light means 200.
-				light && font.weight().value() > target,
 			)
 		})
 		.or_else(|| family.default_font())
