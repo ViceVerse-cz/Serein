@@ -229,7 +229,10 @@ pub struct TimelineView {
 	pub(super) latest: bool,
 	pub(super) visible_authors: Vec<Id>,
 	jump: bool,
+	/// The row that draws the unread divider.
 	unread_boundary: Option<Id>,
+	/// Where the unread section starts, even while a filter hides that message.
+	unread_anchor: Option<Id>,
 }
 struct Revealed {
 	/// Fingerprint of the content, embeds and attachments that were revealed.
@@ -2730,6 +2733,7 @@ impl TimelineView {
 	/// An explicit "Mark unread" starts a new section at the chosen message.
 	pub(super) fn reset_unread_divider(&mut self) {
 		self.unread_boundary = None;
+		self.unread_anchor = None;
 		self.unread_session = false;
 		self.unread_dismissed = None;
 		self.revision = u64::MAX;
@@ -3060,10 +3064,8 @@ impl TimelineView {
 					.map(|m| m.id)
 			});
 		let kept = self
-			.unread_boundary
-			.filter(|id| state.timeline.get(*id).is_some())
-			.and_then(|id| state.timeline.iter().find(|m| m.id >= id && !hidden(m)))
-			.map(|m| m.id);
+			.unread_anchor
+			.filter(|id| state.timeline.get(*id).is_some());
 		// The divider is fixed for the visit. Acknowledging moves the read marker to the latest
 		// message, so the next arrival would otherwise look like a new first unread message;
 		// only older unread history loading above it may move the divider up. Once the reader
@@ -3074,11 +3076,15 @@ impl TimelineView {
 					.read_through()
 					.is_some_and(|read| kept.is_some_and(|kept| kept <= read) && *first > read)
 		});
-		let boundary = match kept {
+		self.unread_anchor = match kept {
 			Some(_) if unseen_after_read.is_some() => unseen_after_read,
 			Some(kept) => Some(first_unread.map_or(kept, |first| first.min(kept))),
 			None => first_unread.filter(|_| !watching_latest),
 		};
+		let boundary = self
+			.unread_anchor
+			.and_then(|id| state.timeline.iter().find(|m| m.id >= id && !hidden(m)))
+			.map(|m| m.id);
 		if self.unread_boundary != boundary {
 			self.unread_boundary = boundary;
 			self.revision = u64::MAX;
@@ -9961,10 +9967,15 @@ mod tests {
 		assert_eq!(view.unread_boundary, Some(Id(thread.0 + 10)));
 	}
 	#[test]
-	fn thread_starter_takes_live_votes_and_is_dropped_on_resync() {
+	fn thread_starter_takes_live_votes_and_is_dropped_on_resync_or_lost_access() {
+		let (state, _, parent, _) = thread_awaiting_starter(0);
+		let guild = state.channel(parent).unwrap().guild.unwrap();
 		for event in [
 			client_core::Event::Resync,
 			client_core::Event::PermissionsChanged,
+			client_core::Event::Permissions(client_core::permissions::Event::UnavailableGuild(
+				guild,
+			)),
 		] {
 			let (mut state, thread, parent, request) = thread_awaiting_starter(0);
 			let mut starter = test_support::message(thread.0, parent);
@@ -10008,6 +10019,31 @@ mod tests {
 		}
 	}
 	#[test]
+	fn thread_starter_fetch_overtaken_by_votes_restarts_once() {
+		let (mut state, thread, parent, _) = thread_awaiting_starter(0);
+		let vote = |state: &mut State| {
+			let vote = client_core::polls::Event::Vote {
+				channel: parent,
+				message: thread,
+				user: Id(777),
+				answer: 1,
+				add: true,
+			};
+			apply_event(state, client_core::Event::Polls(vote));
+		};
+		vote(&mut state);
+		let Some(client_core::Command::ThreadStarter { request, .. }) =
+			state.request_thread_starter()
+		else {
+			panic!("the vote restarts the fetch");
+		};
+		// More votes must not keep a busy poll from ever showing.
+		vote(&mut state);
+		let starter = test_support::message(thread.0, parent);
+		land_starter(&mut state, thread, request, starter);
+		assert!(state.thread_starter().is_some());
+	}
+	#[test]
 	fn unread_divider_skips_replies_hidden_by_the_blocked_filter() {
 		let ctx = egui::Context::default();
 		crate::design::apply(&ctx);
@@ -10039,6 +10075,28 @@ mod tests {
 			banner_frame(&ctx, &mut view, &mut state, vec![], false);
 		}
 		assert_eq!(view.unread_boundary, Some(Id(thread.0 + 20)));
+		// Hiding every reply of a read section hides its divider; showing them restores it.
+		state
+			.apply_read_state(client_core::read_state::Event::Snapshot {
+				entries: Some(vec![(thread, Some(Id(thread.0 + 20)), 0)]),
+				version: Some(2),
+				partial: false,
+			})
+			.unwrap();
+		for (user, blocked, expected) in [(701, true, None), (701, false, Some(Id(thread.0 + 20)))]
+		{
+			apply_event(
+				&mut state,
+				client_core::Event::UserAction(client_core::user_actions::Event::Relationship {
+					user: Id(user),
+					blocked,
+				}),
+			);
+			for _ in 0..4 {
+				banner_frame(&ctx, &mut view, &mut state, vec![], false);
+			}
+			assert_eq!(view.unread_boundary, expected);
+		}
 	}
 	/// The starter lives in the parent channel, so its row offers no message actions.
 	#[test]

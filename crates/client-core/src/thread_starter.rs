@@ -10,6 +10,8 @@ pub struct Starter {
 	pending: Option<(Id, u64)>,
 	/// The last thread whose starter could not be loaded; never retried automatically.
 	failed: Option<Id>,
+	/// A vote already restarted a fetch on this visit; a busy poll must not do so forever.
+	revoted: bool,
 	sequence: u64,
 }
 
@@ -164,6 +166,14 @@ impl State {
 		own: bool,
 		add: bool,
 	) {
+		// A fetch in flight may have read the poll before this vote, so ask again.
+		if !self.thread_starter.revoted
+			&& self.starts_open_thread(channel, message)
+			&& self.thread_starter.pending.take().is_some()
+		{
+			self.thread_starter.revoted = true;
+			self.revision += 1;
+		}
 		let Some(poll) = self
 			.thread_starter()
 			.filter(|starter| starter.channel == channel && starter.id == message)
