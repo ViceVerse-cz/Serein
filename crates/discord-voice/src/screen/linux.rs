@@ -359,6 +359,7 @@ pub(super) fn run(
 				Some(Ok(worker)) => Some(worker),
 				Some(Err(reason)) => {
 					// Sharing without audio still gives the viewer the picture.
+					audio_stopped = true;
 					if let Ok(mut slot) = audio_failure.lock()
 						&& slot.is_none()
 					{

@@ -250,7 +250,7 @@ impl Capture {
 		pending: Arc<AtomicBool>,
 		// The worker's cancellation: a stopped share gives up a pending consent wait.
 		cancel: Arc<AtomicBool>,
-		/// Audio's own cancellation, separate from video's `stop`.
+		// Audio's own cancellation, separate from video's `stop`.
 		audio_stop: Arc<AtomicBool>,
 	) -> Result<Self, Cow<'static, str>> {
 		if settings.width == 0

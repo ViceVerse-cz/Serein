@@ -142,6 +142,9 @@ pub struct Worker {
 	preview: Arc<Mutex<Option<image::RgbaImage>>>,
 	/// Why shared audio stopped while the share kept going, surfaced once.
 	audio_failure: Arc<Mutex<Option<Cow<'static, str>>>>,
+	/// Bumped when a replacement source brings fresh audio; the desktop
+	/// re-arms its one-shot warning when this changes.
+	audio_generation: Arc<AtomicU64>,
 	done: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
 	#[cfg(target_os = "linux")]
 	status: Arc<Mutex<&'static str>>,
@@ -264,6 +267,7 @@ impl Worker {
 			ready: Arc::new(AtomicBool::new(false)),
 			preview: Arc::new(Mutex::new(None)),
 			audio_failure: Arc::new(Mutex::new(None)),
+			audio_generation: Arc::new(AtomicU64::new(0)),
 			done: Some(done),
 			#[cfg(target_os = "linux")]
 			status: Arc::new(Mutex::new("")),
@@ -295,6 +299,11 @@ impl Worker {
 		let worker_preview = preview.clone();
 		let audio_failure = Arc::new(Mutex::new(None::<Cow<'static, str>>));
 		let worker_audio_failure = audio_failure.clone();
+		let audio_generation = Arc::new(AtomicU64::new(0));
+		#[cfg(target_os = "windows")]
+		let worker_audio_generation = audio_generation.clone();
+		#[cfg(not(target_os = "windows"))]
+		let _ = &audio_generation;
 		#[cfg(target_os = "linux")]
 		let status = Arc::new(Mutex::new("Choose a screen or window in the system picker"));
 		#[cfg(target_os = "linux")]
@@ -350,6 +359,8 @@ impl Worker {
 					worker_updates,
 					#[cfg(not(target_os = "linux"))]
 					worker_audio_failure,
+					#[cfg(target_os = "windows")]
+					worker_audio_generation,
 					worker_stop,
 					worker_ready,
 					worker_keyframe,
@@ -381,6 +392,7 @@ impl Worker {
 				ready: ready.clone(),
 				preview,
 				audio_failure,
+				audio_generation,
 				done: Some(done),
 				#[cfg(target_os = "linux")]
 				status,
@@ -451,6 +463,12 @@ impl Worker {
 			.and_then(|mut slot| slot.take())
 	}
 
+	/// How many times a replacement source has brought fresh audio. Changes
+	/// when audio recovers (e.g. after a source change), re-arming the warning.
+	pub fn audio_generation(&self) -> u64 {
+		self.audio_generation.load(Ordering::Acquire)
+	}
+
 	/// How the share ended, once it has. The reason is owned because it can carry a Windows
 	/// error code that is only known at run time.
 	pub fn result(&self) -> Option<Result<(), Cow<'static, str>>> {
@@ -502,6 +520,7 @@ fn encode_loop(
 	settings: Settings,
 	#[cfg(target_os = "windows")] updates: mpsc::Receiver<Change>,
 	audio_failure: Arc<Mutex<Option<Cow<'static, str>>>>,
+	#[cfg(target_os = "windows")] audio_generation: Arc<AtomicU64>,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
 	keyframe: Arc<AtomicBool>,
@@ -600,6 +619,8 @@ fn encode_loop(
 						// Once the old capture stops, discard any audio already queued by it.
 						drop(std::mem::replace(&mut native, prepared.session));
 						audio_epoch.fetch_add(1, Ordering::AcqRel);
+						// A replacement source brings fresh audio: re-arm its warning.
+						audio_generation.fetch_add(1, Ordering::AcqRel);
 						native.start_audio();
 						settings = chosen;
 						latest_frame = None;
@@ -1251,6 +1272,7 @@ mod tests {
 			ready: Arc::new(AtomicBool::new(false)),
 			preview: Arc::new(Mutex::new(Some(preview))),
 			audio_failure: Arc::new(Mutex::new(None)),
+			audio_generation: Arc::new(AtomicU64::new(0)),
 			done: None,
 			#[cfg(target_os = "linux")]
 			status: Arc::new(Mutex::new("")),

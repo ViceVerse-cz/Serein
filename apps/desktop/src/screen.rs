@@ -76,7 +76,9 @@ struct Live {
 	/// StopStream was already queued as soon as the transport task finished, before
 	/// waiting for the capture worker's more specific outcome.
 	stop_sent: bool,
-	/// Shared audio stopped while video continued; warned once, for this share only.
+	/// Shared audio stopped while video continued; warned once per audio
+	/// generation (a source change that restores audio re-arms the warning).
+	audio_warned_generation: u64,
 	audio_warned: bool,
 }
 struct Closing {
@@ -584,6 +586,10 @@ impl Screen {
 				Some(Notice::Failed(error)) => failure = Some(error.into()),
 				None => {}
 			}
+			if live.worker.audio_generation() != live.audio_warned_generation {
+				live.audio_warned_generation = live.worker.audio_generation();
+				live.audio_warned = false;
+			}
 			if !live.audio_warned
 				&& let Some(reason) = live.worker.take_audio_failure()
 			{
@@ -815,6 +821,7 @@ impl Screen {
 			change: None,
 			task_finished_at: None,
 			stop_sent: false,
+			audio_warned_generation: 0,
 			audio_warned: false,
 		});
 		Ok(())
@@ -1201,6 +1208,7 @@ mod tests {
 			change: None,
 			task_finished_at: None,
 			stop_sent: false,
+			audio_warned_generation: 0,
 			audio_warned: false,
 		};
 		(
