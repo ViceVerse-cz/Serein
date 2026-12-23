@@ -55,7 +55,9 @@ impl WaylandScroll {
             self.tracking = true;
         }
         if !pixel || !self.tracking {
-            self.interrupt(false);
+            // A modified Move belongs to the same gesture, but its zoom or
+            // horizontal movement must not contribute to release velocity.
+            self.interrupt(unit == MouseWheelUnit::Point && phase == TouchPhase::Move);
             self.after_discrete_wheel = unit == MouseWheelUnit::Line && phase == TouchPhase::Move;
             events.push(Event::MouseWheel {
                 unit,
@@ -135,6 +137,11 @@ impl WaylandScroll {
             self.coast = None;
             return;
         }
+        // At a zero cutoff, subnormal velocities can round back to themselves forever.
+        let style = KineticScrollStyle {
+            stop_distance: style.stop_distance.max(f32::EPSILON),
+            ..style
+        };
         let dt = (now - coast.last_step) as f32;
         let delta = egui::vec2(
             style
@@ -176,6 +183,7 @@ fn movement(delta: Vec2, source: MouseWheelSource) -> Event {
 pub(crate) fn keep_gesture_on_interrupt(event: &WindowEvent) -> Option<bool> {
     match event {
         WindowEvent::KeyboardInput { .. }
+        | WindowEvent::ModifiersChanged(_)
         | WindowEvent::Ime(Ime::Commit(_))
         | WindowEvent::MouseInput { .. } => Some(true),
         WindowEvent::CursorMoved { .. }
@@ -185,8 +193,7 @@ pub(crate) fn keep_gesture_on_interrupt(event: &WindowEvent) -> Option<bool> {
         | WindowEvent::Touch(Touch {
             phase: WinitTouchPhase::Started,
             ..
-        })
-        | WindowEvent::ModifiersChanged(_) => Some(false),
+        }) => Some(false),
         _ => None,
     }
 }
@@ -250,7 +257,10 @@ mod tests {
             mixed.pixel(0.02, TouchPhase::End, -5.0);
             assert!(mixed.scroll.is_coasting());
             if modifiers != Modifiers::NONE {
-                mixed.scroll.interrupt(false);
+                let change = WindowEvent::ModifiersChanged(Default::default());
+                mixed
+                    .scroll
+                    .interrupt(keep_gesture_on_interrupt(&change).unwrap());
             }
             let delta = vec2(0.0, -1.0);
             mixed.scroll.on_scroll(
@@ -374,6 +384,56 @@ mod tests {
             .interrupt(keep_gesture_on_interrupt(&touch).unwrap());
         assert!(!f.scroll.is_coasting());
         assert!(f.frame(0.53).0.y > 0.0);
+    }
+
+    #[test]
+    fn ctrl_zoom_preserves_the_surrounding_finger_gesture() {
+        let mut f = Fixture::default();
+        let change = WindowEvent::ModifiersChanged(Default::default());
+        let keep = keep_gesture_on_interrupt(&change).unwrap();
+        f.pixel(0.0, TouchPhase::Start, -2.0);
+        f.scroll.interrupt(keep);
+        f.scroll.on_scroll(
+            0.01,
+            MouseWheelUnit::Point,
+            vec2(0.0, 1.0),
+            TouchPhase::Move,
+            Modifiers::CTRL,
+            &mut f.events,
+        );
+        let (delta, zoom, _) = f.frame(0.015);
+        assert_eq!(delta, vec2(0.0, -8.0));
+        assert!(zoom > 1.0);
+        f.scroll.interrupt(keep);
+        f.pixel(0.02, TouchPhase::Move, -3.0);
+        f.pixel(0.03, TouchPhase::End, 0.0);
+        assert_eq!(f.frame(0.04).0, vec2(0.0, -12.0));
+        assert_eq!(f.frame(0.05).2, Some(MouseWheelSource::Momentum));
+        f.scroll.interrupt(keep);
+        assert!(!f.scroll.is_coasting());
+    }
+
+    #[test]
+    fn zero_stop_distance_does_not_leave_a_stalled_coast() {
+        let mut f = Fixture::default();
+        f.scroll.coast = Some(Coast {
+            last_step: 0.0,
+            velocity: vec2(0.0, 1000.0),
+        });
+        let style = KineticScrollStyle {
+            decay_time: 0.5,
+            stop_distance: 0.0,
+            ..Default::default()
+        };
+        for frame in 1..=4000 {
+            f.scroll
+                .step(f64::from(frame) * 0.016, style, &mut f.events);
+            f.events.clear();
+            if !f.scroll.is_coasting() {
+                return;
+            }
+        }
+        panic!("zero cutoff kept requesting repaints after decay stalled");
     }
 
     #[test]
