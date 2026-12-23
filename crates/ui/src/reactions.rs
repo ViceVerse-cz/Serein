@@ -5,7 +5,12 @@ pub enum Action {
 	Reload,
 	Toggle(ReactionEmoji),
 	Inspect(ReactionEmoji, bool),
+	/// Open the emoji picker anchored to this rect/trigger (the inline add-reaction pill).
+	Add(egui::Rect, egui::Id),
 }
+
+/// Width of the inline add-reaction pill, shared by [`show`] and [`estimated_height`].
+const ADD_WIDTH: f32 = 34.0;
 
 fn reacting_names<'a>(names: impl Iterator<Item = &'a str>, count: u32) -> String {
 	let names = names.take(3).collect::<Vec<_>>();
@@ -56,7 +61,12 @@ fn reaction_button(
 
 /// Height of the pill strip, using the same row size as [`show`].
 /// Empty and still-loading counts reserve nothing.
-pub fn estimated_height(ui: &egui::Ui, reactions: Option<&[Reaction]>, width: f32) -> f32 {
+pub fn estimated_height(
+	ui: &egui::Ui,
+	reactions: Option<&[Reaction]>,
+	width: f32,
+	show_add: bool,
+) -> f32 {
 	let Some(reactions) = reactions.filter(|reactions| !reactions.is_empty()) else {
 		return 0.0;
 	};
@@ -82,6 +92,9 @@ pub fn estimated_height(ui: &egui::Ui, reactions: Option<&[Reaction]>, width: f3
 			used = if used == 0.0 { pill } else { used + 4.0 + pill };
 		}
 	}
+	if show_add && (used == 0.0 || used + 4.0 + ADD_WIDTH > width) {
+		rows += 1;
+	}
 	6.0 + rows as f32 * 30.0
 }
 
@@ -96,6 +109,7 @@ pub fn show(
 	message: model::Id,
 	details: Option<&client_core::reactions::ReactionUsers>,
 	can_react: impl Fn(&ReactionEmoji, bool) -> bool,
+	can_add: bool,
 ) -> Option<Action> {
 	// Unknown cached counts are not a failure while history/reactions are loading.
 	// Allocate no placeholder row, so reaction-free messages do not jump in height.
@@ -250,8 +264,31 @@ pub fn show(
 				action = Some(Action::Toggle(reaction.emoji.clone()));
 			}
 		}
+		if can_add && !writing && !refreshing {
+			let colors = crate::design::palette(ui);
+			let label = crate::i18n::translate("reactions-add-button-add-reaction");
+			let response = ui.add_enabled(enabled, inline_add_button(colors));
+			response.widget_info(|| {
+				eggi::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
+			});
+			let response = response.on_hover_text(&label);
+			if response.clicked() {
+				action = Some(Action::Add(response.rect, response.id));
+			}
+		}
 	});
 	action
+}
+
+/// The inline add-reaction pill button (icon only; its label is the accessible name).
+fn inline_add_button(colors: crate::design::Palette) -> egui::Button<'static> {
+	eggi::Button::new(crate::icons::atom(
+		crate::icons::Icon::Smile,
+		18.0,
+		colors.text,
+	))
+	.min_size(egui::vec2(ADD_WIDTH, 26.0))
+	.corner_radius(6)
 }
 
 pub fn show_frozen(
@@ -601,6 +638,7 @@ mod tests {
 							assert!(!add, "The owned reaction is removed");
 							toggle
 						},
+						false,
 					);
 				});
 				assert!(output.platform_output.commands.is_empty());

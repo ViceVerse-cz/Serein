@@ -588,11 +588,12 @@ pub(crate) fn group_gap(compact_messages: bool) -> i8 {
 	if compact_messages { 4 } else { 16 }
 }
 
-fn reserved_chrome(ui: &egui::Ui, message: &Message, width: f32) -> f32 {
+fn reserved_chrome(ui: &egui::Ui, state: &State, message: &Message, width: f32) -> f32 {
 	let reactions = crate::reactions::estimated_height(
 		ui,
 		message.reactions.as_deref(),
 		(width - 88.0).max(40.0),
+		state.can_react(message.id, None, true),
 	);
 	let components = 40.0 * (message.components.len().min(5) as f32);
 	let stickers =
@@ -3345,7 +3346,7 @@ impl TimelineView {
 					if !compact_notice && (self.compact_messages || row.grouped) {
 						estimate = (estimate - GROUPED_ROW_SAVINGS).max(24.0);
 					}
-					estimate += reserved_chrome(ui, m, width);
+					estimate += reserved_chrome(ui, state, m, width);
 					if sticker.is_some_and(|s| !m.sticker_items.iter().any(|item| item.id == s.id))
 					{
 						estimate += crate::attachments::STICKER_DISPLAY_EDGE;
@@ -5477,6 +5478,7 @@ impl TimelineView {
 										message.id,
 										state.reactions.users.as_ref(),
 										|emoji, add| state.can_react(id, Some(emoji), add),
+										state.can_react(id, None, true),
 									) {
 										match action {
 											crate::reactions::Action::Reload => {
@@ -5488,6 +5490,9 @@ impl TimelineView {
 											crate::reactions::Action::Inspect(emoji, open) => {
 												reaction_menu |= open;
 												self.reaction_users = Some((id, emoji, open));
+											}
+											crate::reactions::Action::Add(anchor, trigger) => {
+												self.reaction_picker = Some((id, anchor, trigger));
 											}
 										}
 									}
