@@ -274,9 +274,20 @@ pub fn show(
 		// its space but paints nothing, so the row does not jump when it appears.
 		if can_add && enabled && !writing && !refreshing {
 			let label = crate::i18n::translate("reactions-add-button-add-reaction");
-			let response = ui.add(inline_add_button(add_visible));
-			// The pill stays interactive while its glyph is hidden, so it keeps its
-			// accessible name; the glyph appears on keyboard focus (see the button).
+			// The pill keeps its accessible name and keyboard focus while its glyph is
+			// hidden; focus is resolved from the previous pass (the button's id is only
+			// known after it is added, and the paint closure cannot see it). The focused
+			// pill paints its glyph, so tabbing onto it draws it a pass late; request a
+			// repaint when focus lands on a hidden pill so it appears promptly.
+			let focused = ui
+				.ctx()
+				.memory(|memory| memory.focused())
+				.and_then(|id| ui.ctx().read_response(id))
+				.is_some_and(|response| response.has_focus());
+			let response = ui.add(inline_add_button(add_visible, focused));
+			if focused && !add_visible {
+				ui.ctx().request_repaint();
+			}
 			response.widget_info(|| {
 				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
 			});
@@ -292,15 +303,16 @@ pub fn show(
 /// The inline add-reaction pill button (icon only; its label is the accessible name). Painted
 /// only while its row is hovered, its picker is open, or it holds keyboard focus; the reserved
 /// space stays either way (see [`ADD_WIDTH`]), so the row does not jump when it appears.
-fn inline_add_button(visible: bool) -> egui::Button<'static> {
+fn inline_add_button(visible: bool, focused: bool) -> egui::Button<'static> {
+	let shown = visible || focused;
 	// 18px matches the emoji images in the neighbouring pills; the colour follows
 	// the button's state (fallback_text_color) instead of a baked-in ink.
+	// The closure only receives the atom's rect and colour, so keyboard focus is
+	// resolved by the caller from the button's previous-pass response.
 	egui::Button::new(egui::Atom::paint(
 		egui::Vec2::splat(18.0),
 		move |ui, args| {
-			// Keyboard focus shows the glyph even off-hover: the pill stays interactive
-			// while hidden, so a focused-but-invisible button would have no visible target.
-			if visible || ui.ctx().memory(|memory| memory.focused()) == Some(args.id) {
+			if shown {
 				crate::icons::paint(
 					ui.painter(),
 					crate::icons::Icon::Smile,
@@ -315,7 +327,7 @@ fn inline_add_button(visible: bool) -> egui::Button<'static> {
 	// While hidden, drop the frame's fill and stroke (the margin stays, so the pill's
 	// size does not change) instead of leaving an empty box visible; when shown, the
 	// pill keeps its usual framed look.
-	.frame_when_inactive(visible)
+	.frame_when_inactive(shown)
 }
 
 pub fn show_frozen(
