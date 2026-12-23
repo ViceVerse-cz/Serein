@@ -9,6 +9,7 @@ use winit::event::{Ime, Touch, TouchPhase as WinitTouchPhase, WindowEvent};
 
 const SAMPLE_WINDOW: f64 = 0.080;
 const MAX_SAMPLES: usize = 8;
+const SAMPLE_INTERVAL: f64 = 0.008;
 // GTK 3 divides Wayland axis values by 10; Firefox's pixel-mode gain is 40.
 const FINGER_SCROLL_GAIN: f32 = 4.0;
 
@@ -16,6 +17,7 @@ const FINGER_SCROLL_GAIN: f32 = 4.0;
 pub(crate) struct WaylandScroll {
     tracking: bool,
     after_discrete_wheel: bool,
+    awaiting_finger_move: bool,
     samples: VecDeque<(f64, Vec2)>,
     coast: Option<Coast>,
 }
@@ -47,18 +49,33 @@ impl WaylandScroll {
         }
         // winit leaves its pointer phase at Moved after a wheel notch, so the first
         // pixel Move after a Line Move can be the start of a finger gesture.
-        let after_discrete_wheel = std::mem::take(&mut self.after_discrete_wheel);
+        // A modified pixel Move consumes the duplicate-stop guard but can still
+        // be followed by the first unmodified Move without a Start.
+        self.after_discrete_wheel = false;
+        let awaiting_finger_move = std::mem::take(&mut self.awaiting_finger_move);
         if pixel
-            && (phase == TouchPhase::Start || (after_discrete_wheel && phase == TouchPhase::Move))
+            && (phase == TouchPhase::Start || (awaiting_finger_move && phase == TouchPhase::Move))
         {
+            // After one axis stops, winit calls the remaining axis's next
+            // event Start. Reuse only the recent stop as a timing anchor.
+            let anchor = self.samples.back().copied().filter(|(time, previous)| {
+                self.is_coasting()
+                    && now - time <= SAMPLE_WINDOW / 2.0
+                    && ((delta.x == 0.0 && previous.y * delta.y > 0.0)
+                        || (delta.y == 0.0 && previous.x * delta.x > 0.0))
+            });
             self.interrupt(false);
+            self.samples.extend(anchor);
             self.tracking = true;
         }
         if !pixel || !self.tracking {
             // A modified Move belongs to the same gesture, but its zoom or
             // horizontal movement must not contribute to release velocity.
-            self.interrupt(unit == MouseWheelUnit::Point && phase == TouchPhase::Move);
+            let point_move = unit == MouseWheelUnit::Point && phase == TouchPhase::Move;
+            self.interrupt(point_move);
             self.after_discrete_wheel = unit == MouseWheelUnit::Line && phase == TouchPhase::Move;
+            self.awaiting_finger_move =
+                self.after_discrete_wheel || (point_move && awaiting_finger_move);
             events.push(Event::MouseWheel {
                 unit,
                 delta,
@@ -90,23 +107,36 @@ impl WaylandScroll {
         if phase == TouchPhase::End {
             let mut velocity = Vec2::ZERO;
             if let (Some((first, _)), Some((last, _))) = (self.samples.front(), self.samples.back())
-                && last > first
                 && now - last <= SAMPLE_WINDOW / 2.0
             {
                 // The first sample's delta happened before the measured interval.
-                let distance = self
-                    .samples
-                    .iter()
-                    .skip(1)
-                    .fold(Vec2::ZERO, |distance, (_, delta)| distance + *delta);
-                let estimate = distance / (last - first).max(0.008) as f32;
+                let mut distance = Vec2::ZERO;
+                let mut elapsed = 0.0;
+                let mut previous = *first;
+                for &(time, movement) in self.samples.iter().skip(1) {
+                    // winit gives us no device timestamps. Treat sub-2 ms dispatch
+                    // gaps as a queued burst, retaining normal 240 Hz timing.
+                    let gap = time - previous;
+                    elapsed += if gap < 0.002 { SAMPLE_INTERVAL } else { gap };
+                    distance += movement;
+                    previous = time;
+                }
+                let estimate = distance / elapsed.max(SAMPLE_INTERVAL) as f32;
                 if estimate.is_finite() {
                     velocity = estimate;
                 }
             }
             self.tracking = false;
+            let split_stop =
+                (delta.x == 0.0 && delta.y != 0.0 && self.samples.iter().any(|(_, d)| d.x != 0.0))
+                    || (delta.y == 0.0
+                        && delta.x != 0.0
+                        && self.samples.iter().any(|(_, d)| d.y != 0.0));
             self.samples.clear();
             if velocity != Vec2::ZERO {
+                if split_stop {
+                    self.samples.push_back((now, delta));
+                }
                 self.coast = Some(Coast {
                     last_step: now,
                     velocity,
@@ -384,6 +414,94 @@ mod tests {
             .interrupt(keep_gesture_on_interrupt(&touch).unwrap());
         assert!(!f.scroll.is_coasting());
         assert!(f.frame(0.53).0.y > 0.0);
+    }
+
+    #[test]
+    fn queued_burst_preserves_distance_without_multiplying_release_speed() {
+        let flick = |spacing: f64| {
+            let mut f = Fixture::default();
+            f.pixel(0.0, TouchPhase::Start, -2.0);
+            for n in 1..=5 {
+                f.pixel(f64::from(n) * spacing, TouchPhase::Move, -2.0);
+            }
+            let last = 5.0 * spacing + spacing.max(0.001);
+            f.pixel(last, TouchPhase::Move, -2.0);
+            f.pixel(last + 0.001, TouchPhase::End, 0.0);
+            assert_eq!(f.frame(last + 0.002).0, vec2(0.0, -56.0));
+            f.frame(last + 0.017).0.y
+        };
+        let normal = flick(0.008);
+        assert!(normal < 0.0);
+        assert!((flick(0.00001) - normal).abs() < 0.001);
+        assert!((flick(0.0) - normal).abs() < 0.001);
+    }
+
+    #[test]
+    fn modified_moves_after_a_notch_allow_finger_resume_or_zoom_end() {
+        for resume in [true, false] {
+            let mut f = Fixture::default();
+            for (time, unit, modifiers) in [
+                (0.0, MouseWheelUnit::Line, Modifiers::NONE),
+                (0.01, MouseWheelUnit::Point, Modifiers::CTRL),
+                (0.02, MouseWheelUnit::Point, Modifiers::CTRL),
+            ] {
+                f.scroll.on_scroll(
+                    time,
+                    unit,
+                    vec2(0.0, -1.0),
+                    TouchPhase::Move,
+                    modifiers,
+                    &mut f.events,
+                );
+            }
+            f.frame(0.025);
+            if resume {
+                f.pixel(0.03, TouchPhase::Move, -2.0);
+                f.pixel(0.04, TouchPhase::Move, -3.0);
+            }
+            f.pixel(0.05, TouchPhase::End, 0.0);
+            if resume {
+                assert_eq!(f.frame(0.06).0, vec2(0.0, -20.0));
+                assert_eq!(f.frame(0.07).2, Some(MouseWheelSource::Momentum));
+            } else {
+                assert!(matches!(
+                    f.events.as_slice(),
+                    [Event::MouseWheel {
+                        phase: TouchPhase::End,
+                        ..
+                    }]
+                ));
+                assert!(!f.scroll.is_coasting());
+            }
+        }
+    }
+
+    #[test]
+    fn split_axis_stop_only_continues_recent_same_direction_motion() {
+        for (start, y, continues) in [(0.02, -2.0, true), (0.02, 2.0, false), (0.2, -2.0, false)] {
+            let mut f = Fixture::default();
+            f.scroll.on_scroll(
+                0.0,
+                MouseWheelUnit::Point,
+                vec2(2.0, -3.0),
+                TouchPhase::Start,
+                Modifiers::NONE,
+                &mut f.events,
+            );
+            f.pixel(0.01, TouchPhase::End, -3.0);
+            assert!(f.scroll.is_coasting());
+            f.frame(0.012);
+            f.pixel(start, TouchPhase::Start, y);
+            f.pixel(start + 0.01, TouchPhase::End, 0.0);
+            assert_eq!(f.frame(start + 0.015).0, vec2(0.0, y * 4.0));
+            let (delta, _, source) = f.frame(start + 0.025);
+            if continues {
+                assert_eq!(source, Some(MouseWheelSource::Momentum));
+                assert!(delta.y < 0.0 && delta.x == 0.0);
+            } else {
+                assert_eq!(delta, Vec2::ZERO);
+            }
+        }
     }
 
     #[test]
