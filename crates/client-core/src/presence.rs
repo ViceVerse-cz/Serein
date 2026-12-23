@@ -5,6 +5,19 @@ pub const MAX_DIRECT_PRESENCES: usize = 256;
 pub const MAX_DIRECT_PRESENCE_BYTES: usize = 512 * 1024;
 
 pub const MAX_LOCAL_GAME_ACTIVITY_BYTES: usize = 4 * 1024;
+/// Local games and apps shared at once: the primary row and up to four more.
+/// One listening row may follow them.
+pub const MAX_LOCAL_APPS: usize = 5;
+
+/// Whether activity kinds are up to [`MAX_LOCAL_APPS`] apps, then at most one listening row.
+pub fn local_order_valid(kinds: impl IntoIterator<Item = u8>) -> bool {
+	let mut kinds = kinds.into_iter().peekable();
+	let mut apps = 0;
+	while kinds.next_if(|kind| *kind != 2).is_some() {
+		apps += 1;
+	}
+	apps <= MAX_LOCAL_APPS && kinds.count() <= 1
+}
 
 #[derive(Clone)]
 pub struct Update {
@@ -170,10 +183,9 @@ impl State {
 		self.set_local_activities(activity.into_iter().collect())
 	}
 
-	/// Only the primary activity and an optional listening row belong in the preview.
+	/// The preview holds the same bounded, ordered rows as the gateway update.
 	pub fn set_local_activities(&mut self, mut rows: Vec<RichActivity>) -> bool {
-		if rows.len() > 2
-			|| matches!(rows.as_slice(), [first, second] if first.kind == 2 || second.kind != 2)
+		if !local_order_valid(rows.iter().map(|row| row.kind))
 			|| rows
 				.iter()
 				.any(|row| !row.valid() || row.heap_bytes() > MAX_LOCAL_GAME_ACTIVITY_BYTES)
