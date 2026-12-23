@@ -312,14 +312,6 @@ pub(crate) fn image_cell(
 	)
 }
 
-pub(crate) fn button(ctx: &Context, emoji: &str, text: String) -> egui::Button<'static> {
-	if let Some(image) = image(ctx, emoji, 18.0) {
-		egui::Button::image_and_text(image, text).image_tint_follows_text_color(false)
-	} else {
-		egui::Button::new(format!("{emoji} {text}"))
-	}
-}
-
 pub(crate) fn blank(ctx: &Context, size: f32) -> Image<'static> {
 	let id = egui::Id::unique("emoji-blank");
 	let texture = ctx.data(|data| data.get_temp::<TextureHandle>(id));
