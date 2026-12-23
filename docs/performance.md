@@ -26,30 +26,37 @@ over the next 5 seconds. Medians of three runs each.
 
 | Scenario | Metric | Baseline | After | Delta |
 | --- | --- | ---: | ---: | ---: |
-| `--demo` | RSS | 141.0 MiB | 73.0 MiB | −68.0 MiB (−48%) |
-| `--demo` | PSS | 136.1 MiB | 69.9 MiB | −66.2 MiB (−49%) |
-| `--demo` | USS | 133.5 MiB | 69.2 MiB | −64.3 MiB (−48%) |
-| `--demo` | Peak RSS | 157.1 MiB | 73.0 MiB | −84.1 MiB (−54%) |
-| `--demo --demo-chat` | PSS | 135.1 MiB | 68.5 MiB | −66.6 MiB (−49%) |
-| `--demo --demo-call` | PSS | 136.5 MiB | 70.4 MiB | −66.1 MiB (−48%) |
-| `--demo`, Japanese interface | PSS | 171.3 MiB | 88.7 MiB | −82.6 MiB (−48%) |
-| `--demo`, Japanese interface | Peak RSS | 189.0 MiB | 94.7 MiB | −94.3 MiB (−50%) |
-| `--demo` | CPU, first 6 s | 0.54 s | 0.50 s | within run-to-run spread |
-| `--demo --demo-chat` | CPU, first 6 s | 0.85 s | 0.70 s | −0.15 s |
-| `--demo --demo-call` | CPU over 5 s | 1.0% | 0.8% | one clock tick |
+| `--demo` | RSS | 141.5 MiB | 72.7 MiB | −68.8 MiB (−49%) |
+| `--demo` | PSS | 119.6 MiB | 66.6 MiB | −52.9 MiB (−44%) |
+| `--demo` | USS | 100.6 MiB | 63.2 MiB | −37.4 MiB (−37%) |
+| `--demo` | Peak RSS | 156.4 MiB | 73.6 MiB | −82.8 MiB (−53%) |
+| `--demo --demo-chat` | RSS | 140.3 MiB | 71.6 MiB | −68.7 MiB (−49%) |
+| `--demo --demo-chat` | PSS | 118.9 MiB | 65.7 MiB | −53.2 MiB (−45%) |
+| `--demo --demo-call` | RSS | 142.5 MiB | 74.1 MiB | −68.4 MiB (−48%) |
+| `--demo --demo-call` | PSS | 121.0 MiB | 68.1 MiB | −53.0 MiB (−44%) |
+| `--demo`, Japanese interface | PSS | 155.7 MiB | 86.5 MiB | −69.2 MiB (−44%) |
+| `--demo`, Japanese interface | Peak RSS | 190.0 MiB | 95.0 MiB | −95.0 MiB (−50%) |
+| `--demo` | CPU, first 6 s | 0.51 s | 0.44 s | within run-to-run spread |
+| `--demo --demo-chat` | CPU, first 6 s | 0.86 s | 0.73 s | −0.13 s |
+| `--demo --demo-call` | CPU over 5 s | 0.6% | 0.6% | unchanged |
+
+PSS and USS depend on what else is running: here the compositor itself had LLVM and Gallium loaded,
+so the baseline shared them. In an earlier session, where the baseline shared almost nothing, its
+`--demo` used 136.1 MiB PSS and 133.5 MiB USS, against 69.9 and 69.2 MiB after.
 
 GPU textures counted by `SEREIN_MEMORY_DIAGNOSTICS=1` in `--demo --demo-chat` fell from 20.0 MiB to
 4.3 MiB. Screenshots of `--demo`, `--demo --demo-chat` and the Japanese run were pixel-identical.
 
-Where the memory went, from per-file PSS of the baseline: LLVM 24 MiB, WebKitGTK, GTK and what
-they load about 27 MiB, Gallium 5 MiB and unused Vulkan drivers 3 MiB.
+Where the memory went, from per-file PSS of the baseline in that earlier session: LLVM 24 MiB,
+WebKitGTK, GTK and what they load about 27 MiB, Gallium 5 MiB and unused Vulkan drivers 3 MiB.
 
 - GTK and WebKitGTK are mapped by the first login or verification window
   (`crates/platform/src/webkit_linux.rs`). After a login they stay, so a session that began with one
   keeps that part of the cost until the next start.
 - Vulkan is tried alone before OpenGL, and the Vulkan loader skips Mesa drivers without hardware.
-  Forced onto OpenGL, the process used about 110 MiB PSS. AMD computers still map LLVM where the
-  distribution links it into RADV; that case, Intel, NVIDIA and multi-GPU computers are unmeasured.
+  Forced onto OpenGL, the process used about 110 MiB PSS in the earlier session. AMD computers still
+  map LLVM where the distribution links it into RADV; that case, Intel, NVIDIA and multi-GPU
+  computers are unmeasured.
 - Twemoji art is decoded in rows of 64 emoji when one is drawn, instead of a 15.75 MiB texture. A
   row takes about 2 ms here, so a pass decodes at most two and the next passes the rest.
 - The 19 MiB CJK collection, inflated when no installed font covers the text, is a mapped file. The
@@ -57,29 +64,30 @@ they load about 27 MiB, Gallium 5 MiB and unused Vulkan drivers 3 MiB.
 
 Baseline and result for an account in 100 servers with 200 channels each and 300 direct messages
 come from `crates/ui/tests/large_account.rs`, the median of 200 offline interface passes in a
-release build. "Messages" applies one background server message before every pass.
+release build pinned to one performance core. "Messages" applies one background server message before
+every pass.
 
 | Interface pass | Baseline | After |
 | --- | ---: | ---: |
-| Server channel, nothing new | 0.57 ms | 0.48 ms |
-| Server channel, messages | 5.85 ms | 0.51 ms |
-| Direct message, nothing new | 1.84 ms | 0.52 ms |
-| Direct message, messages | 7.18 ms | 0.57 ms |
+| Server channel, nothing new | 0.56 ms | 0.47 ms |
+| Server channel, messages | 5.81 ms | 0.52 ms |
+| Direct message, nothing new | 1.82 ms | 0.52 ms |
+| Direct message, messages | 7.15 ms | 0.57 ms |
 
 A message used to recount the badges of every channel, and each direct-message row used to scan
 every channel for its presence. Now only the servers that received messages are recounted, with a
 full pass at least every 10 seconds of activity for timed mutes, and the recipients are indexed
 until the channel list changes.
 
-`cargo replay` (one warm-up, seven alternating runs pinned to one performance core) reduced its
-100,000 events in a median 80.6 ms before and 80.5 ms after, and `--wide-channels` its 10,000 in
-84.1 and 84.3 ms: unchanged.
+`cargo replay` (one warm-up, 40 alternating runs pinned to one performance core) reduced its 100,000
+events in a median 102.0 ms before and 102.1 ms after, and `--wide-channels` its 10,000 in 104.7 and
+104.8 ms: unchanged. The fastest runs took 80.3 and 80.8 ms, and 84.2 and 84.0 ms.
 
 | Package on this computer | Baseline | After | Delta |
 | --- | ---: | ---: | ---: |
-| Executable | 104,805,312 B | 104,194,624 B | −610,688 B |
-| Installed files (`cargo xtask package --format dir`) | 110,226,431 B | 109,615,745 B | −610,686 B |
-| The same tree, tar and `zstd -19` | 60,323,924 B | 59,731,319 B | −592,605 B |
+| Executable | 104,805,312 B | 104,193,216 B | −612,096 B |
+| Installed files (`cargo xtask package --format dir`) | 110,226,431 B | 109,614,337 B | −612,094 B |
+| The same tree, tar and `zstd -19` | 60,323,924 B | 59,735,493 B | −588,431 B |
 
 These are synthetic workloads on one computer. Live accounts, x86-64, other GPUs, and Windows and
 macOS memory are unmeasured; those two share the emoji and large-account changes only.
