@@ -1154,13 +1154,13 @@ impl Desktop {
 			}
 			(CaptchaFor::Qr, None) => {
 				self.native.restart_qr();
-				self.native.error = failed.map(str::to_owned);
+				self.native.error = failed.map(ui::webview_error);
 			}
 			(CaptchaFor::Password, None) => {
 				// The attempt is over, so its password does not stay in the form.
 				self.native.password = Zeroizing::default();
 				self.native.focus_pending = true;
-				self.native.error = failed.map(str::to_owned);
+				self.native.error = failed.map(ui::webview_error);
 			}
 		}
 	}

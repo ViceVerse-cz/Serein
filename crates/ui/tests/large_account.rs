@@ -135,8 +135,11 @@ fn large_account_passes() {
 	ui::design::apply(&ctx);
 	let mut messaging = ui::MessagingUi::default();
 	let mut clock = 0.0;
-	let mut pass = |state: &mut State, background: bool, serial: u64| {
+	// Rising across the scenarios: a repeated message ID is not a new message.
+	let mut serial = 0;
+	let mut pass = |state: &mut State, background: bool| {
 		if background {
+			serial += 1;
 			state.apply(Envelope {
 				generation: state.generation,
 				event: Event::Message(test_support::message(
@@ -173,12 +176,11 @@ fn large_account_passes() {
 		state.select(selected);
 		test_support::load_page(&mut state, None);
 		for _ in 0..60 {
-			pass(&mut state, false, 0);
+			pass(&mut state, false);
 		}
 		for (label, background) in [("settled", false), ("background messages", true)] {
-			let (passes, tessellation): (Vec<_>, Vec<_>) = (0..PASSES)
-				.map(|serial| pass(&mut state, background, serial as u64))
-				.unzip();
+			let (passes, tessellation): (Vec<_>, Vec<_>) =
+				(0..PASSES).map(|_| pass(&mut state, background)).unzip();
 			report(&format!("{name}, {label}, ui pass"), passes);
 			report(&format!("{name}, {label}, tessellation"), tessellation);
 		}

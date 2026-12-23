@@ -84,7 +84,7 @@ impl LoginView {
 	) -> Result<Self, Failure> {
 		crate::webkit_linux::load().map_err(|error| {
 			eprintln!("Linux login: WebKitGTK 6.0 is unavailable: {error}");
-			Failure::ProtocolAt("Linux login needs WebKitGTK 6.0; install it and try again")
+			Failure::ProtocolAt(client_core::auth::WEBKIT_MISSING)
 		})?;
 		gtk4::init().map_err(|_| Failure::ProtocolAt("Linux login window unavailable"))?;
 		crate::ensure_webkit_locale().map_err(Failure::ProtocolAt)?;

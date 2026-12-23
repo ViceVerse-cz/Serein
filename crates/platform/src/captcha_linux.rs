@@ -65,7 +65,7 @@ impl CaptchaView {
 	) -> Result<Self, &'static str> {
 		crate::webkit_linux::load().map_err(|error| {
 			eprintln!("Linux verification: WebKitGTK 6.0 is unavailable: {error}");
-			"Linux verification needs WebKitGTK 6.0; install it and try again."
+			client_core::auth::WEBKIT_MISSING
 		})?;
 		gtk4::init().map_err(|_| "Linux verification window unavailable.")?;
 		crate::ensure_webkit_locale()?;

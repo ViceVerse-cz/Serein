@@ -61,13 +61,13 @@ impl RailCache {
 			self.voice_guilds = voice.into_boxed_slice();
 			self.voice_key = voice_key;
 		}
-		if same && self.log == log {
-			return true;
-		}
 		let now = std::time::SystemTime::now()
 			.duration_since(std::time::UNIX_EPOCH)
 			.map_or(0, |elapsed| elapsed.as_millis() as i64);
 		let recent = (0..BADGE_REFRESH_MS).contains(&(now - self.scanned));
+		if same && recent && self.log == log {
+			return true;
+		}
 		if same
 			&& recent
 			&& let Some(guilds) = state.rail_guilds_since(self.log)
@@ -889,6 +889,11 @@ mod tests {
 			}
 		}
 		assert!(changed, "the messages must reach the badges");
+		// Voice activity alone must not hold back the periodic pass that ends timed mutes.
+		cache.scanned = 0;
+		cache.voice_key = None;
+		cache.sync(&state);
+		assert_ne!(cache.scanned, 0);
 	}
 
 	#[test]

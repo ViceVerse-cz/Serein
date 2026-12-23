@@ -6575,6 +6575,7 @@ sign-in-status-connecting = Đang kết nối với Discord…
 sign-in-status-reconnecting = Đang kết nối lại với Discord…
 sign-in-status-waiting = Đang chờ đăng nhập vào Discord
 sign-in-status-crashed = Cửa sổ đăng nhập đã đóng đột ngột. Hãy thử lại.
+sign-in-status-webkit = Cần có WebKitGTK 6.0 để mở cửa sổ này. Hãy cài đặt rồi thử lại.
 sign-in-status-incomplete = Chưa hoàn tất đăng nhập. Hãy thử lại.
 sign-in-status-expired = Phiên của bạn đã hết hạn. Hãy đăng nhập lại.
 sign-in-status-challenged = Discord yêu cầu một bước kiểm tra bảo mật mà Serein không hỗ trợ. Hãy hoàn tất trong ứng dụng chính thức.

@@ -62,7 +62,7 @@ Linux tries one graphics API alone first: Vulkan, or the API chosen in settings.
 others are loaded only when that one offers no real GPU that can present, or when the computer has
 several GPUs and the best one found is not of the preferred kind, because a card with only an
 OpenGL driver could then rank higher. Serein then starts over with every backend and the usual
-ranking. `WGPU_BACKEND` skips the first attempt. Before Vulkan starts, glibc builds also tell its
+ranking. `WGPU_BACKEND` skips the first attempt and the driver filter below. Before Vulkan starts, glibc builds also tell its
 loader (1.3.234 or newer, `VK_LOADER_DRIVERS_DISABLE`) to skip Mesa drivers for GPUs the kernel
 does not list under `/sys/class/drm`, and the software rasterizer when there is a GPU. An unknown
 or virtual GPU, or any driver variable that is already set, turns that off, and drivers that are

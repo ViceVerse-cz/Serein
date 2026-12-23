@@ -1126,7 +1126,7 @@ an emoji decodes its row of 64 into one 2,048×32 RGBA texture (256 KiB), so at 
 can be loaded, with driver overhead additional. The decoder writes directly into the final
 CPU pixel buffer and premultiplies alpha in place; decoder scratch and upload staging
 can add temporary storage. A row that was not drawn for 60 seconds leaves at the next frame,
-and logout releases all of them; there are no emoji downloads, disk writes, or growing texture
+including across logout; there are no emoji downloads, disk writes, or growing texture
 queues. Unknown sequences and explicit text-presentation selectors remain font text.
 
 GIF search and trending results retain at most eight session-memory pages / 768 KiB for ten

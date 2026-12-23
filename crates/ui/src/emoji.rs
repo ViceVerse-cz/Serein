@@ -3,7 +3,7 @@
 use egui::{Context, Image, TextureHandle};
 use image::ImageDecoder;
 use std::{
-	sync::{Arc, Mutex, OnceLock},
+	sync::OnceLock,
 	time::{Duration, Instant},
 };
 
@@ -142,42 +142,39 @@ impl Rows {
 	}
 }
 
-fn rows(ctx: &Context) -> Option<Arc<Mutex<Rows>>> {
-	ctx.data(|data| data.get_temp(egui::Id::unique("twemoji")))
+/// Bundled public art, so the rows outlive a session reset like the fonts do.
+impl egui::Plugin for Rows {
+	fn debug_name(&self) -> &'static str {
+		"Twemoji rows"
+	}
+	// After the pass, so a row drawn in it counts as used. An idle window requests no wake for
+	// this: the next pass releases the rows.
+	fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+		if self.end_pass(Instant::now()) {
+			ui.ctx().request_repaint();
+		}
+	}
 }
 
-/// Enables Twemoji art for `ctx`; rows are decoded when first drawn.
+/// Enables Twemoji art for `ctx`; rows are decoded when first drawn. Repeated calls do nothing.
 pub fn install(ctx: &Context) {
 	entries();
-	if ready(ctx) {
-		return;
-	}
-	let rows = Arc::new(Mutex::new(Rows {
+	ctx.add_plugin(Rows {
 		textures: [const { None }; ROW_COUNT],
 		budget: ROWS_PER_PASS,
 		short: false,
-	}));
-	// Only the context's data owns the rows: a session reset clears it and installs new ones.
-	let released = Arc::downgrade(&rows);
-	ctx.data_mut(|data| data.insert_temp(egui::Id::unique("twemoji"), rows));
-	// After the pass, so a row drawn in it counts as used. An idle window requests no wake for
-	// this: the next pass releases the rows.
-	ctx.on_end_pass(
-		"Twemoji rows",
-		Arc::new(move |ui| {
-			let short = released.upgrade().is_some_and(|rows| {
-				rows.lock()
-					.is_ok_and(|mut rows| rows.end_pass(Instant::now()))
-			});
-			if short {
-				ui.ctx().request_repaint();
-			}
-		}),
-	);
+	});
+}
+
+#[cfg(test)]
+pub(crate) fn loaded_rows(ctx: &Context) -> usize {
+	let rows = ctx.plugin::<Rows>();
+	let rows = rows.lock();
+	rows.textures.iter().flatten().count()
 }
 
 pub(crate) fn ready(ctx: &Context) -> bool {
-	rows(ctx).is_some()
+	ctx.plugin_opt::<Rows>().is_some()
 }
 
 pub(crate) fn inline_size(ui: &egui::Ui) -> f32 {
@@ -298,11 +295,8 @@ pub(crate) fn image_cell(
 	cell: usize,
 	size: f32,
 ) -> Option<Image<'static>> {
-	let rows = rows(ctx)?;
-	let texture = rows
-		.lock()
-		.ok()?
-		.texture(ctx, cell / COLUMNS, Instant::now());
+	let texture =
+		ctx.with_plugin(|rows: &mut Rows| rows.texture(ctx, cell / COLUMNS, Instant::now()))?;
 	let Some(texture) = texture else {
 		return Some(blank(ctx, size).alt_text(text));
 	};
@@ -491,18 +485,18 @@ mod tests {
 	fn rows_load_when_drawn_and_leave_when_idle() {
 		let ctx = Context::default();
 		install(&ctx);
-		let rows = rows(&ctx).unwrap();
-		let textures = || rows.lock().unwrap().textures.iter().flatten().count();
+		let rows = ctx.plugin::<Rows>();
+		let textures = || loaded_rows(&ctx);
 		let draw = |row: usize| image_cell(&ctx, "", row * COLUMNS, 20.0).is_some();
 		assert_eq!(textures(), 0);
 		assert!(draw(0) && draw(0));
 		assert_eq!(textures(), 1);
 		assert!((0..=ROWS_PER_PASS).all(draw));
 		assert_eq!(textures(), ROWS_PER_PASS);
-		assert!(rows.lock().unwrap().end_pass(Instant::now()));
+		assert!(rows.lock().end_pass(Instant::now()));
 		assert!(draw(ROWS_PER_PASS));
 		assert_eq!(textures(), ROWS_PER_PASS + 1);
-		let mut rows = rows.lock().unwrap();
+		let mut rows = rows.lock();
 		let later = Instant::now() + IDLE_ROW;
 		rows.texture(&ctx, 1, later).unwrap();
 		assert!(!rows.end_pass(later));

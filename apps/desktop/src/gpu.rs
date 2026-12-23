@@ -28,6 +28,8 @@ pub fn setup(
 		wgpu::Backends::from_env(),
 		setup.instance_descriptor.backends,
 	) else {
+		// Without a second attempt this one must see every driver, the software one included.
+		platform::vulkan_drivers::restore();
 		return setup;
 	};
 	setup.instance_descriptor.backends = first.into();

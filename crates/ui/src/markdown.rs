@@ -2607,7 +2607,8 @@ impl Formatted {
 		struct Object {
 			text: String,
 			custom: Option<Id>,
-			image: Option<egui::Image<'static>>,
+			/// Twemoji cell, resolved only for a visible slot.
+			cell: Option<usize>,
 			fallback: Option<std::sync::Arc<egui::epaint::Galley>>,
 			spoiler: Option<u8>,
 		}
@@ -2640,7 +2641,7 @@ impl Formatted {
 				objects.push(Object {
 					text: label.clone(),
 					custom: None,
-					image: None,
+					cell: None,
 					fallback: None,
 					spoiler: Some(region),
 				});
@@ -2738,7 +2739,7 @@ impl Formatted {
 				objects.push(Object {
 					text: label,
 					custom: None,
-					image: None,
+					cell: None,
 					fallback: Some(galley),
 					spoiler: None,
 				});
@@ -2799,9 +2800,7 @@ impl Formatted {
 					objects.push(Object {
 						text: cluster.into(),
 						custom: custom.map(|(id, _)| id),
-						image: cell.and_then(|cell| {
-							crate::emoji::image_cell(ui.ctx(), cluster, cell, size)
-						}),
+						cell,
 						fallback,
 						spoiler: None,
 					});
@@ -2863,7 +2862,7 @@ impl Formatted {
 					}
 				} else {
 					let image = object.custom.map_or_else(
-						|| object.image.clone(),
+						|| crate::emoji::image_cell(ui.ctx(), &object.text, object.cell?, size),
 						|id| render.images.custom_image(ui.ctx(), id, size, render.demo),
 					);
 					artwork.push(crate::select::Artwork {
@@ -3796,7 +3795,8 @@ impl Formatted {
 					rect.center(),
 					egui::Vec2::splat(PREVIEW_EMOJI_SIZE),
 				);
-				if let PreviewImage::Emoji(cell) = emoji.image
+				if ui.is_rect_visible(rect)
+					&& let PreviewImage::Emoji(cell) = emoji.image
 					&& let Some(image) =
 						crate::emoji::image_cell(ui.ctx(), &emoji.text, cell, PREVIEW_EMOJI_SIZE)
 				{
@@ -7347,6 +7347,7 @@ mod tests {
 		let mut profile = crate::profiles::ProfileSession::default();
 		let snapshot = std::cell::RefCell::new(Vec::new());
 		let mut clock = 0.0;
+		let hidden = std::cell::Cell::new(true);
 		let mut frame = |events: Vec<egui::Event>| {
 			clock += 0.02;
 			ctx.run_ui(
@@ -7360,6 +7361,9 @@ mod tests {
 					..Default::default()
 				},
 				|ui| {
+					if hidden.get() {
+						ui.set_clip_rect(egui::Rect::NOTHING);
+					}
 					let mut surface = crate::select::Surface::new(ui, "rtl-markdown-actions");
 					parsed.show_search(
 						ui,
@@ -7378,7 +7382,15 @@ mod tests {
 				},
 			)
 		};
+		frame(vec![]).drop_without_applying_deltas();
+		assert_eq!(
+			crate::emoji::loaded_rows(&ctx),
+			0,
+			"a clipped emoji loads no art"
+		);
+		hidden.set(false);
 		let output = frame(vec![]);
+		assert_eq!(crate::emoji::loaded_rows(&ctx), 1);
 		assert!(
 			output.shapes.iter().any(|shape| matches!(&shape.shape,
 			egui::Shape::Text(text) if text.galley.text() == ":synthetic:")),

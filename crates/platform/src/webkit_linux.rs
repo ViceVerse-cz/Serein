@@ -22,8 +22,7 @@ pub(crate) fn load() -> Result<(), String> {
 #[allow(unsafe_code)]
 mod table {
 	use std::ffi::{CStr, c_void};
-	use std::sync::OnceLock;
-	use std::sync::atomic::{AtomicPtr, Ordering};
+	use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 
 	/// Depends on the matching GTK, JavaScriptCore and libsoup, so its handle finds every symbol.
 	const LIBRARY: &str = "libwebkitgtk-6.0.so.4";
@@ -167,33 +166,34 @@ mod table {
 	}
 
 	pub(super) fn load() -> Result<(), String> {
-		static LOADED: OnceLock<Result<(), String>> = OnceLock::new();
-		LOADED
-			.get_or_init(|| {
-				// SAFETY: this maps the distribution's own toolkit, whose initializers are the ones
-				// the dynamic loader ran at startup when it was linked.
-				let library = unsafe { libloading::os::unix::Library::new(LIBRARY) }
-					.map_err(|error| error.to_string())?;
-				// Resolve everything before publishing anything: a table with gaps would crash later.
-				let mut found = [std::ptr::null_mut(); NAMES.len()];
-				for (name, slot) in NAMES.iter().zip(&mut found) {
-					let name = CStr::from_bytes_with_nul(name.as_bytes())
-						.map_err(|error| error.to_string())?;
-					// SAFETY: the symbol is only stored here; its signature is the binding's.
-					*slot = unsafe { library.get::<*mut c_void>(name.to_bytes_with_nul()) }
-						.map_err(|error| error.to_string())?
-						.into_raw();
-				}
-				// GLib types registered by the libraries can never be unloaded.
-				std::mem::forget(library);
-				// SAFETY: the assembly above reserves one zeroed pointer per name.
-				let slots = unsafe { &SLOTS };
-				for (slot, symbol) in slots.iter().zip(found) {
-					slot.store(symbol, Ordering::Release);
-				}
-				Ok(())
-			})
-			.clone()
+		// Only success is kept, so a library installed meanwhile is found by the next window.
+		static LOADED: AtomicBool = AtomicBool::new(false);
+		if LOADED.load(Ordering::Acquire) {
+			return Ok(());
+		}
+		// SAFETY: this maps the distribution's own toolkit, whose initializers are the ones
+		// the dynamic loader ran at startup when it was linked.
+		let library = unsafe { libloading::os::unix::Library::new(LIBRARY) }
+			.map_err(|error| error.to_string())?;
+		// GLib types registered by the libraries can never be unloaded.
+		let library = std::mem::ManuallyDrop::new(library);
+		// Resolve everything before publishing anything: a table with gaps would crash later.
+		let mut found = [std::ptr::null_mut(); NAMES.len()];
+		for (name, slot) in NAMES.iter().zip(&mut found) {
+			let name =
+				CStr::from_bytes_with_nul(name.as_bytes()).map_err(|error| error.to_string())?;
+			// SAFETY: the symbol is only stored here; its signature is the binding's.
+			*slot = unsafe { library.get::<*mut c_void>(name.to_bytes_with_nul()) }
+				.map_err(|error| error.to_string())?
+				.into_raw();
+		}
+		// SAFETY: the assembly above reserves one zeroed pointer per name.
+		let slots = unsafe { &SLOTS };
+		for (slot, symbol) in slots.iter().zip(found) {
+			slot.store(symbol, Ordering::Release);
+		}
+		LOADED.store(true, Ordering::Release);
+		Ok(())
 	}
 }
 
