@@ -342,34 +342,18 @@ impl State {
 				add,
 			} => {
 				self.resident.remove(channel);
+				let own = self.user.as_ref().is_some_and(|u| u.id == user);
+				// A thread's starter lives in the parent channel, which is never the open one.
+				self.vote_thread_starter(channel, message, answer, own, add);
 				if self.selected != Some(channel) || !self.can_read_history(channel) {
 					return Ok(());
 				}
-				let Some(source) = self.timeline.get(message).filter(|m| !m.forwarded) else {
+				let Some(source) = self.timeline.get(message) else {
 					return Ok(());
 				};
-				let Some(mut poll) = source
-					.poll
-					.clone()
-					.filter(|p| p.results_known && !p.finalized)
-				else {
+				let Some(poll) = voted_poll(source, answer, own, add) else {
 					return Ok(());
 				};
-				let Some(option) = poll.answers.iter_mut().find(|a| a.id == answer) else {
-					return Ok(());
-				};
-				let own = self.user.as_ref().is_some_and(|u| u.id == user);
-				if own && option.me == add {
-					return Ok(());
-				}
-				option.votes = if add {
-					option.votes.saturating_add(1)
-				} else {
-					option.votes.saturating_sub(1)
-				};
-				if own {
-					option.me = add;
-				}
 				let mut patch =
 					crate::message_actions::content_patch(channel, message, String::new());
 				patch.content = Patch::Absent;
@@ -380,6 +364,33 @@ impl State {
 		}
 		Ok(())
 	}
+}
+
+/// The poll of `message` after one live vote, or `None` when the vote changes nothing.
+pub(crate) fn voted_poll(
+	message: &Message,
+	answer: u32,
+	own: bool,
+	add: bool,
+) -> Option<Box<model::polls::Poll>> {
+	let mut poll = message
+		.poll
+		.clone()
+		.filter(|p| !message.forwarded && p.results_known && !p.finalized)?;
+	let option = poll.answers.iter_mut().find(|a| a.id == answer)?;
+	// An own vote already counted arrives again as its Gateway echo.
+	if own && option.me == add {
+		return None;
+	}
+	option.votes = if add {
+		option.votes.saturating_add(1)
+	} else {
+		option.votes.saturating_sub(1)
+	};
+	if own {
+		option.me = add;
+	}
+	Some(poll)
 }
 
 #[cfg(test)]

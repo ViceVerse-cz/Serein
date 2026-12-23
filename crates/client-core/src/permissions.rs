@@ -1130,6 +1130,7 @@ impl State {
 			self.clear_search();
 			self.clear_archives();
 			self.timeline.clear();
+			self.reset_thread_starter();
 			self.reply = None;
 			self.reactions.reset();
 			self.invalidate_members();
