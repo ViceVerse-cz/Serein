@@ -415,9 +415,10 @@ impl MessagingUi {
 	}
 	/// Draws the settings modal over the sign-in screen while it is open.
 	pub fn show_sign_in_settings(&mut self, ctx: &egui::Context, state: &mut State) {
-		// Signing out clears the tweaks; this screen must drop the thin ramp too.
+		// Signing out clears the tweaks; this screen must drop the thin ramp and light face too.
 		crate::interface_tweaks::publish(ctx, &self.interface_tweaks);
 		design::sync_thin_dark_text(ctx);
+		crate::fonts::sync_light(ctx);
 		if !self.settings.open {
 			return;
 		}

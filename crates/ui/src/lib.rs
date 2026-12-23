@@ -6250,6 +6250,7 @@ impl MessagingUi {
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		design::sync_thin_dark_text(ui.ctx());
+		fonts::sync_light(ui.ctx());
 		rtl::scope(
 			ui.ctx(),
 			state.generation,

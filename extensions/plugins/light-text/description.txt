@@ -1,0 +1,1 @@
+Draws regular text at a lighter font weight (300 instead of 400), in light and dark mode.

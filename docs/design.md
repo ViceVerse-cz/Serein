@@ -63,7 +63,7 @@ window/menu radius, softer than the 4px/8px pair the layout started from.
 
 ## Typography
 
-Inter (Regular, Medium, SemiBold; SIL OFL 1.1) leads proportional text; egui's default faces and
+Inter (Regular, Medium, SemiBold, and Light for the `light_text` tweak; SIL OFL 1.1) leads proportional text; egui's default faces and
 the bundled Noto CJK/Arabic fallbacks follow in every family. egui has no synthetic bold, so
 `design::semibold`/`design::medium` select the heavier families for author names, headings,
 channel names and uppercase 12px eyebrows. Body is 15px, small 12px. Until `fonts::install`

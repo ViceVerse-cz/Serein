@@ -1213,6 +1213,9 @@ struct Desktop {
 	reading: reading_settings::ReadingSettings,
 	app_settings: app_settings::Settings,
 	font_picker: Option<std::sync::mpsc::Receiver<font_import::Selected>>,
+	/// Whether the applied custom font is its light face, and the load that swaps it.
+	font_light: bool,
+	font_light_load: Option<std::sync::mpsc::Receiver<font_import::Selected>>,
 	font_families: Option<std::sync::mpsc::Receiver<Vec<String>>>,
 	updater: updater::Updater,
 	game_activity: toggle_setting::Settings,
@@ -3041,6 +3044,8 @@ impl Desktop {
 			reading,
 			app_settings,
 			font_picker: None,
+			font_light: false,
+			font_light_load: None,
 			font_families: None,
 			updater: updater::Updater::new(
 				demo,
@@ -3421,6 +3426,7 @@ impl Desktop {
 		match result {
 			Ok(font) => {
 				ui::fonts::apply_custom(ctx, font.as_ref());
+				self.font_light = false;
 				self.messaging.custom_font.name = font.as_ref().map(|font| font.name.clone());
 				self.messaging.custom_font.status = "";
 			}
@@ -3441,7 +3447,35 @@ impl Desktop {
 			};
 		}
 	}
+	/// Swaps the custom font's face when the `light_text` tweak changes. The saved font stays the
+	/// regular face, and a family that cannot be loaded keeps the face it shows.
+	fn sync_light_font(&mut self, ctx: &egui::Context) {
+		if let Some(load) = &self.font_light_load {
+			match load.try_recv() {
+				Ok(result) => {
+					self.font_light_load = None;
+					if let Ok(Some(font)) = result
+						&& self.messaging.custom_font.name.as_ref() == Some(&font.name)
+					{
+						ui::fonts::apply_custom(ctx, Some(&font));
+					}
+				}
+				Err(std::sync::mpsc::TryRecvError::Empty) => return,
+				Err(std::sync::mpsc::TryRecvError::Disconnected) => self.font_light_load = None,
+			}
+		}
+		let light = self
+			.messaging
+			.interface_tweak_on(::extensions::InterfaceTweak::LightText);
+		if self.font_light != light
+			&& let Some(name) = self.messaging.custom_font.name.clone()
+		{
+			self.font_light = light;
+			self.font_light_load = Some(font_import::load(&self.runtime, ctx, name, light));
+		}
+	}
 	fn sync_fonts(&mut self, ctx: &egui::Context) {
+		self.sync_light_font(ctx);
 		if let Some(picker) = &self.font_picker {
 			let result = match picker.try_recv() {
 				Ok(result) => Some(result),
@@ -3483,7 +3517,7 @@ impl Desktop {
 			match action {
 				ui::fonts::Action::List => {}
 				ui::fonts::Action::Select(family) => {
-					self.font_picker = Some(font_import::load(&self.runtime, ctx, family));
+					self.font_picker = Some(font_import::load(&self.runtime, ctx, family, false));
 					self.messaging.custom_font.busy = true;
 					self.messaging.custom_font.status = "Loading font…";
 				}

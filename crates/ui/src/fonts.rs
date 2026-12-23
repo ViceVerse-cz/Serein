@@ -15,6 +15,8 @@ struct Shared {
 	definitions: FontDefinitions,
 	/// The ramp of the twin faces for text on accent fills; `None` publishes none.
 	on_accent: Option<egui::epaint::FontColorTransferFunction>,
+	/// Regular text at weight 300 instead of 400; the medium and semibold faces keep theirs.
+	light: bool,
 }
 
 #[derive(Clone)]
@@ -361,6 +363,7 @@ pub fn revision(ctx: &Context) -> (usize, usize, u32) {
 		(
 			data.len(),
 			data.get(CUSTOM[0])
+				.or_else(|| data.get("Inter"))
 				.map_or(0, |font| Arc::as_ptr(font) as usize),
 			data.get("Noto Sans CJK").map_or(0, |font| font.index),
 		)
@@ -372,9 +375,10 @@ pub fn apply_custom(ctx: &Context, font: Option<&CustomFont>) {
 		ctx.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)));
 	let Some(shared) = shared else { return };
 	let mut shared = shared.lock().expect("font definitions");
+	let regular = if shared.light { 300.0 } else { 400.0 };
 	let definitions = &mut shared.definitions;
 	for (family, name, weight) in [
-		(FontFamily::Proportional, CUSTOM[0], 400.0),
+		(FontFamily::Proportional, CUSTOM[0], regular),
 		(
 			FontFamily::Name(crate::design::MEDIUM.into()),
 			CUSTOM[1],
@@ -409,6 +413,39 @@ pub fn apply_custom(ctx: &Context, font: Option<&CustomFont>) {
 	ctx.request_repaint();
 }
 
+/// Follows the published `light_text` tweak.
+pub(crate) fn sync_light(ctx: &Context) {
+	set_light(
+		ctx,
+		crate::interface_tweaks::on(ctx, extensions::InterfaceTweak::LightText),
+	);
+}
+
+/// Draws regular text at weight 300 when `light`: Inter and variable custom fonts switch here,
+/// while a static custom font needs its own light face loaded by the caller.
+fn set_light(ctx: &Context, light: bool) {
+	let shared =
+		ctx.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)));
+	let Some(shared) = shared else { return };
+	let mut shared = shared.lock().expect("font definitions");
+	if shared.light == light {
+		return;
+	}
+	shared.light = light;
+	let definitions = &mut shared.definitions;
+	definitions.font_data.insert(
+		"Inter".into(),
+		latin(if light { INTER_LIGHT } else { INTER }).into(),
+	);
+	if let Some(data) = definitions.font_data.get_mut(CUSTOM[0]) {
+		let weight = if light { 300.0 } else { 400.0 };
+		Arc::make_mut(data).tweak.coords =
+			egui::epaint::text::VariationCoords::new([(b"wght", weight)]);
+	}
+	ctx.set_fonts(published(&shared));
+	ctx.request_repaint();
+}
+
 /// The regional faces share one collection, decoded off-thread on the first CJK text.
 /// Latin-only sessions never pay for the decode; language changes reuse the same bytes.
 const CJK_ZSTD: &[u8] = include_bytes!("../../../assets/fonts/NotoSansCJK-Regular.ttc.zst");
@@ -421,6 +458,7 @@ const MATH: &[u8] = include_bytes!("../../../assets/fonts/NotoSansMath-Regular.o
 /// paints Inter's `.notdef` (a stack of horizontal bars) wherever it appears.
 const SYMBOLS: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSymbols2-Regular.ttf");
 const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+const INTER_LIGHT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Light.ttf");
 const INTER_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/Inter-Medium.ttf");
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf");
 
@@ -763,6 +801,7 @@ pub fn install(ctx: &Context) {
 	let shared = Arc::new(Mutex::new(Shared {
 		definitions: definitions(false),
 		on_accent: None,
+		light: false,
 	}));
 	ctx.set_fonts(published(&shared.lock().expect("font definitions")));
 	ctx.on_end_pass(
@@ -1523,6 +1562,35 @@ mod tests {
 	}
 
 	#[test]
+	fn light_text_reaches_inter_and_a_custom_font_applied_before_or_after() {
+		let ctx = Context::default();
+		install(&ctx);
+		let custom = CustomFont {
+			name: "Custom".into(),
+			data: FontData::from_static(INTER),
+		};
+		let state = |ctx: &Context| {
+			let shared = ctx
+				.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)))
+				.unwrap();
+			let shared = shared.lock().unwrap();
+			let data = &shared.definitions.font_data;
+			(
+				data["Inter"].bytes() == INTER_LIGHT,
+				data.get(CUSTOM[0]).map(|font| font.tweak.coords.clone()),
+			)
+		};
+		let weight = |value| Some(egui::epaint::text::VariationCoords::new([(b"wght", value)]));
+		set_light(&ctx, true);
+		apply_custom(&ctx, Some(&custom));
+		assert_eq!(state(&ctx), (true, weight(300.0)));
+		set_light(&ctx, false);
+		assert_eq!(state(&ctx), (false, weight(400.0)));
+		set_light(&ctx, true);
+		assert_eq!(state(&ctx), (true, weight(300.0)));
+	}
+
+	#[test]
 	fn on_accent_faces_take_the_other_ramp_and_lay_out_like_their_sources() {
 		use egui::{Color32, epaint::FontColorTransferFunction};
 		struct Restore(Option<[u8; 3]>);
@@ -1660,6 +1728,7 @@ mod tests {
 				+ MATH.len()
 				+ SYMBOLS.len()
 				+ INTER.len()
+				+ INTER_LIGHT.len()
 				+ INTER_MEDIUM.len()
 				+ INTER_SEMIBOLD.len()
 				<= 16 * 1024 * 1024

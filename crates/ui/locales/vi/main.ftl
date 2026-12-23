@@ -6485,6 +6485,7 @@ extensions-ui-description-clear-urls = Tự động xóa thành phần theo dõi
 extensions-ui-description-copy-emoji-markdown = Sao chép emoji từ bộ chọn và phản ứng dưới dạng văn bản có định dạng như <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Tìm hình ảnh bằng Google Lens, Bing, Yandex, TinEye hoặc SauceNAO từ menu chuột phải.
 extensions-ui-description-thinner-dark-text = Vẽ chữ sáng trên nền tối mà không làm dày viền chữ, gần với trình duyệt web hơn.
+extensions-ui-description-light-text = Vẽ chữ thường với độ đậm mảnh hơn (300 thay vì 400), ở cả chế độ sáng và tối.
 extensions-ui-description-message-delete-protector = Hiển thị màu đỏ tin nhắn đã xem trong phiên này sau khi bị xóa. Xóa khi tắt hoặc đăng xuất.
 voice-settings-suppression-low = Thấp
 voice-settings-suppression-high = Cao

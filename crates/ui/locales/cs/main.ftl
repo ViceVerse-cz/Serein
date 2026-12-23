@@ -6544,6 +6544,7 @@ extensions-ui-description-clear-urls = Automaticky odstraňuje sledovací prvky 
 extensions-ui-description-copy-emoji-markdown = Kopírujte emoji z výběru a reakcí jako formátovaný text, např. <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Vyhledejte obrázek v Google Lens, Bing, Yandex, TinEye nebo SauceNAO z kontextové nabídky.
 extensions-ui-description-thinner-dark-text = Vykresluje světlý text na tmavém pozadí bez zesílení okrajů, blíže webovému prohlížeči.
+extensions-ui-description-light-text = Vykresluje běžný text tenčím písmem (300 místo 400) ve světlém i tmavém režimu.
 extensions-ui-description-message-delete-protector = Po odstranění zobrazí dříve viděné zprávy této relace červeně. Vymažou se po vypnutí nebo odhlášení.
 voice-settings-suppression-low = Nízká
 voice-settings-suppression-high = Vysoká
