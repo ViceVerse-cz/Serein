@@ -3,6 +3,7 @@
 use crate::{
 	Command, State,
 	auth::{AuthState, Failure},
+	server_guide,
 };
 use model::{
 	Id,
@@ -10,8 +11,9 @@ use model::{
 		AccountGate, BYPASSES_VERIFICATION, COMPLETED_ONBOARDING, Features, Form, GuildGate,
 		MemberGate, Outcome, Submission,
 	},
+	server_guide::Look,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub enum Action {
 	Load {
@@ -22,6 +24,17 @@ pub enum Action {
 		form: Box<Form>,
 		submission: Box<Submission>,
 	},
+	/// Server Guide and Channels & Roles; answered with [`Event::Guide`].
+	Guide(server_guide::Action),
+}
+impl Action {
+	pub fn write(&self) -> bool {
+		match self {
+			Self::Load { .. } => false,
+			Self::Submit { .. } => true,
+			Self::Guide(action) => action.write(),
+		}
+	}
 }
 pub enum Event {
 	/// Gateway observations; a snapshot replaces every known gate.
@@ -41,12 +54,21 @@ pub enum Event {
 		request: u64,
 		result: Result<Outcome, Failure>,
 	},
+	/// Channels that are (or stopped being) Server Guide resources; a gate snapshot forgets all.
+	Resources(Vec<(Id, bool)>),
+	Guide {
+		guild: Id,
+		request: u64,
+		result: Result<server_guide::Outcome, Failure>,
+	},
 }
 impl Event {
 	pub fn bytes(&self) -> usize {
 		match self {
 			Self::Gates { gates, .. } => gates.capacity() * size_of::<GuildGate>(),
 			Self::Loaded { result, .. } => result.as_ref().map_or(0, |form| form.bytes()),
+			Self::Resources(channels) => channels.capacity() * size_of::<(Id, bool)>(),
+			Self::Guide { result, .. } => result.as_ref().map_or(0, |o| o.bytes()),
 			Self::Account(_) | Self::Submitted { .. } => 0,
 		}
 	}
@@ -57,11 +79,14 @@ pub struct Gate {
 	/// Discord's `verification_level`; 0 when none or unknown.
 	pub level: u8,
 	pub member: Option<MemberGate>,
+	pub look: Look,
 }
 impl Gate {
 	fn relevant(&self) -> bool {
 		self.features.verification
 			|| self.features.onboarding
+			|| self.features.community
+			|| self.features.members
 			|| self.level > 0
 			|| self.member.is_some_and(|m| m.pending)
 	}
@@ -83,6 +108,8 @@ pub struct Onboarding {
 	pub gates: BTreeMap<Id, Gate>,
 	pub flow: Option<Flow>,
 	pub account: AccountGate,
+	/// Server Guide resource channels, which the channel list leaves out.
+	pub resources: BTreeSet<Id>,
 	/// A server joined in this session whose gate is still being discovered.
 	watch: Option<Id>,
 	sequence: u64,
@@ -191,7 +218,7 @@ impl State {
 			request: self.onboarding.sequence,
 		});
 	}
-	fn online(&self) -> bool {
+	pub(crate) fn online(&self) -> bool {
 		self.demo || (self.auth == AuthState::Authenticated && self.gateway_connected)
 	}
 	/// Issues the one form load the open dialog still needs.
@@ -294,6 +321,7 @@ impl State {
 		})
 	}
 	pub(crate) fn cancel_onboarding(&mut self) {
+		self.server_guide.cancel();
 		if let Some(flow) = &mut self.onboarding.flow
 			&& (flow.loading || flow.submitting)
 		{
@@ -309,6 +337,7 @@ impl State {
 		}
 	}
 	pub(crate) fn reset_onboarding(&mut self) {
+		self.server_guide.reset();
 		self.onboarding = Onboarding {
 			sequence: self.onboarding.sequence.wrapping_add(1),
 			..Onboarding::default()
@@ -352,6 +381,15 @@ impl State {
 			self.onboarding.watch = None;
 		}
 	}
+	/// A server's own answer about its Members page, ahead of the gateway update.
+	pub(crate) fn set_members_page(&mut self, guild: Id, listed: bool) {
+		let gates = &mut self.onboarding.gates;
+		if listed && (gates.len() < crate::MAX_NAV || gates.contains_key(&guild)) {
+			gates.entry(guild).or_default().features.members = true;
+		} else if let Some(gate) = gates.get_mut(&guild) {
+			gate.features.members = false;
+		}
+	}
 	pub(crate) fn apply_onboarding(&mut self, event: Event) -> Result<(), &'static str> {
 		match event {
 			Event::Gates { snapshot, gates } => {
@@ -360,11 +398,15 @@ impl State {
 				}
 				if snapshot {
 					self.onboarding.gates.clear();
+					self.onboarding.resources.clear();
 				}
 				for update in gates {
 					let gate = self.onboarding.gates.entry(update.guild).or_default();
 					if let Some(features) = update.features {
 						gate.features = features;
+					}
+					if let Some(look) = update.look {
+						gate.look = look;
 					}
 					if let Some(level) = update.level {
 						gate.level = level;
@@ -384,6 +426,21 @@ impl State {
 				}
 				self.reconcile_onboarding();
 			}
+			Event::Resources(channels) => {
+				let resources = &mut self.onboarding.resources;
+				for (channel, resource) in channels {
+					if !resource {
+						resources.remove(&channel);
+					} else if resources.len() < crate::MAX_NAV {
+						resources.insert(channel);
+					}
+				}
+			}
+			Event::Guide {
+				guild,
+				request,
+				result,
+			} => self.apply_server_guide(guild, request, result),
 			Event::Account(update) => {
 				let account = &mut self.onboarding.account;
 				account.email_verified = update.email_verified.or(account.email_verified);
@@ -524,9 +581,10 @@ mod tests {
 					guild,
 					features: Some(Features {
 						verification: true,
-						onboarding: false,
+						..Default::default()
 					}),
 					level: None,
+					look: None,
 					member: Some(MemberGate {
 						pending: true,
 						flags: 0,
@@ -585,10 +643,11 @@ mod tests {
 				gates: vec![GuildGate {
 					guild: Id(10),
 					features: Some(Features {
-						verification: false,
 						onboarding: true,
+						..Default::default()
 					}),
 					level: None,
+					look: None,
 					member: Some(MemberGate {
 						pending: false,
 						flags: COMPLETED_ONBOARDING,

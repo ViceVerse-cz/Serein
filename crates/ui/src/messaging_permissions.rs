@@ -7,64 +7,11 @@ use model::{
 	messaging_permissions::{Change, MAX_GUILDS},
 };
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum Tab {
-	#[default]
-	Spam,
-	DirectMessages,
-	FriendRequests,
-	ConnectedGames,
-}
-impl Tab {
-	pub const ALL: [Self; 4] = [
-		Self::Spam,
-		Self::DirectMessages,
-		Self::FriendRequests,
-		Self::ConnectedGames,
-	];
-	pub fn label(self) -> &'static str {
-		match self {
-			Self::Spam => "messaging-permissions-tab-spam",
-			Self::DirectMessages => "messaging-permissions-tab-direct-messages",
-			Self::FriendRequests => "messaging-permissions-tab-friend-requests",
-			Self::ConnectedGames => "messaging-permissions-tab-connected-games",
-		}
-	}
-	fn heading(self) -> &'static str {
-		match self {
-			Self::Spam => "messaging-permissions-heading-spam",
-			Self::DirectMessages => "messaging-permissions-heading-direct-messages",
-			Self::FriendRequests => "messaging-permissions-heading-friend-requests",
-			Self::ConnectedGames => "messaging-permissions-heading-connected-games",
-		}
-	}
-}
 #[derive(Default)]
 pub(super) struct Navigation {
-	pub active: Tab,
-	pub jump: Option<Tab>,
 	pub requested: bool,
 	generation: u64,
 	guild: Option<Id>,
-}
-impl Navigation {
-	fn heading(&mut self, ui: &mut egui::Ui, tab: Tab) {
-		if tab != Tab::Spam {
-			ui.add_space(12.0);
-		}
-		let heading = ui.label(design::eyebrow(
-			ui,
-			crate::i18n::translate_if_key(tab.heading()),
-			design::palette(ui).muted,
-		));
-		if heading.rect.top() <= ui.clip_rect().top() + 28.0 {
-			self.active = tab;
-		}
-		if self.jump == Some(tab) {
-			ui.scroll_to_rect(heading.rect.expand(8.0), Some(egui::Align::Min));
-			self.jump = None;
-		}
-	}
 }
 fn toggle(ui: &mut egui::Ui, label: &str, detail: Option<&str>, mut value: bool) -> Option<bool> {
 	design::switch(ui, label, detail, &mut value)
@@ -108,20 +55,23 @@ fn spam_heading(ui: &mut egui::Ui) {
 
 /// The spam and DM cards while the preferences load: their real headings and titles, with
 /// the choices, server picker and switches stood in for at their loaded sizes.
-fn pending_cards(ui: &mut egui::Ui, nav: &mut Navigation) {
+fn pending_cards(ui: &mut egui::Ui) {
 	use crate::skeleton::form as pending;
 	let mut label = crate::i18n::translate(
 		"messaging-permissions-messaging-permissions-settings-loading-your-preferences",
 	);
-	nav.heading(ui, Tab::Spam);
-	design::card(ui, |ui| {
+	design::group(ui, "messaging-permissions-heading-spam", |ui| {
 		spam_heading(ui);
 		for (_, title, detail) in SPAM_FILTERS {
-			pending::radio(ui, &std::mem::take(&mut label), title, detail);
+			pending::radio(
+				ui,
+				&std::mem::take(&mut label),
+				&crate::i18n::translate(title),
+				detail.map(crate::i18n::translate).as_deref(),
+			);
 		}
 	});
-	nav.heading(ui, Tab::DirectMessages);
-	design::card(ui, |ui| {
+	design::group(ui, "messaging-permissions-heading-direct-messages", |ui| {
 		design::row(
 			ui,
 			"messaging-permissions-messaging-permissions-settings-server",
@@ -134,9 +84,14 @@ fn pending_cards(ui: &mut egui::Ui, nav: &mut Navigation) {
 			},
 		);
 		design::card_divider(ui);
-		pending::switch(ui, "", ALLOW_DMS, None);
+		pending::switch(ui, "", &crate::i18n::translate(ALLOW_DMS), None);
 		design::card_divider(ui);
-		pending::switch(ui, "", FILTER_REQUESTS.0, Some(FILTER_REQUESTS.1));
+		pending::switch(
+			ui,
+			"",
+			&crate::i18n::translate(FILTER_REQUESTS.0),
+			Some(&crate::i18n::translate(FILTER_REQUESTS.1)),
+		);
 	});
 }
 impl MessagingUi {
@@ -171,21 +126,6 @@ impl MessagingUi {
 		{
 			nav.guild = None;
 		}
-		if ui.available_width() < 500.0 {
-			ui.horizontal_wrapped(|ui| {
-				for tab in Tab::ALL {
-					if ui
-						.selectable_label(
-							nav.active == tab,
-							crate::i18n::translate_if_key(tab.label()),
-						)
-						.clicked()
-					{
-						nav.jump = Some(tab);
-					}
-				}
-			});
-		}
 		let busy = state.messaging_permissions.pending;
 		// Saving keeps its status line; the first load is sketched where the settings go.
 		if busy && state.messaging_permissions.snapshot.is_some() {
@@ -213,14 +153,13 @@ impl MessagingUi {
 		}
 		let Some(settings) = state.messaging_permissions.snapshot.as_ref() else {
 			if busy {
-				pending_cards(ui, nav);
+				pending_cards(ui);
 			}
 			return;
 		};
 		let mut change = None;
 		ui.add_enabled_ui(!busy, |ui| {
-			nav.heading(ui, Tab::Spam);
-			design::card(ui, |ui| {
+			design::group(ui, "messaging-permissions-heading-spam", |ui| {
 				spam_heading(ui);
 				for (value, label, hint) in SPAM_FILTERS {
 					let selected = settings.spam_filter == value || (settings.spam_filter == 0 && value == 2);
@@ -233,8 +172,7 @@ impl MessagingUi {
 				}
 			});
 
-			nav.heading(ui, Tab::DirectMessages);
-			design::card(ui, |ui| {
+			design::group(ui, "messaging-permissions-heading-direct-messages", |ui| {
 				let label = nav
 					.guild
 					.and_then(|id| state.guilds.iter().find(|guild| guild.id == id))
@@ -294,8 +232,7 @@ impl MessagingUi {
 				}
 			});
 
-			nav.heading(ui, Tab::FriendRequests);
-			design::card(ui, |ui| {
+			design::group(ui, "messaging-permissions-heading-friend-requests", |ui| {
 				design::section(ui, &crate::i18n::translate("messaging-permissions-messaging-permissions-settings-allow-friend-requests-from"), Some(&crate::i18n::translate("messaging-permissions-messaging-permissions-settings-control-who-can-send-you-friend-requests-and-how-they")));
 				for (label, bit, make, description) in [
 					(
@@ -332,8 +269,7 @@ impl MessagingUi {
 				}
 			});
 
-			nav.heading(ui, Tab::ConnectedGames);
-			design::card(ui, |ui| {
+			design::group(ui, "messaging-permissions-heading-connected-games", |ui| {
 				design::hint(ui, &crate::i18n::translate("messaging-permissions-messaging-permissions-settings-settings-for-games-that-use-discord-to-power-their-social"));
 				ui.add_space(4.0);
 				if let Some(value) = toggle(

@@ -143,6 +143,34 @@ impl State {
 		!tag.moderated || self.permission(forum, p::MANAGE_THREADS) == Some(true)
 	}
 
+	/// Whether one tag may be added to or removed from a post: the forum offers it, a
+	/// moderated tag needs Manage Threads either way, and the known limits hold.
+	pub fn can_toggle_post_tag(&self, post: Id, tag: Id, on: bool) -> bool {
+		let Some(channel) = self.channel(post).filter(|_| self.is_forum_post(post)) else {
+			return false;
+		};
+		let Some(forum) = channel.parent_id else {
+			return false;
+		};
+		let offered = self.forum_tags(forum);
+		let Some(tag) = offered.iter().find(|t| t.id == tag) else {
+			return false;
+		};
+		let applied = channel.tags.as_deref().map_or(0, |tags| {
+			tags.applied
+				.iter()
+				.filter(|id| offered.iter().any(|t| t.id == **id))
+				.count()
+		});
+		self.can_edit_post(post)
+			&& self.can_apply_tag(forum, tag)
+			&& if on {
+				applied < model::forum::MAX_APPLIED_TAGS
+			} else {
+				!(self.forum_requires_tag(forum) && applied <= 1)
+			}
+	}
+
 	pub fn post_summary(&self, channel: Id) -> Option<&model::forum::Summary> {
 		if !self.gateway_connected || !self.can_read_history(channel) {
 			return None;
@@ -162,7 +190,7 @@ impl State {
 			&& self.can_read_history(channel)
 			&& self.channel(channel).is_some_and(|post| {
 				post.parent_id == self.posts.parent
-					&& self.selected == self.posts.parent
+					&& self.open_forum() == self.posts.parent
 					&& matches!(post.kind, 11 | 12)
 					&& self
 						.posts
@@ -396,7 +424,7 @@ impl State {
 			self.posts.sidebar_attempts.clear();
 		}
 		let guild = guild?;
-		if self.posts.loading || self.selected.is_some_and(|id| self.is_forum(id)) {
+		if self.posts.loading || self.open_forum().is_some() {
 			return None;
 		}
 		if let Some(parent) = self.posts.parent
@@ -714,6 +742,7 @@ mod tests {
 		Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(1)),
@@ -727,6 +756,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: Some(3),
+			owner: None,
 		}
 	}
 	fn state() -> State {
@@ -752,6 +782,9 @@ mod tests {
 				id: Id(1),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			channels: vec![
 				channel(10, None, 0),

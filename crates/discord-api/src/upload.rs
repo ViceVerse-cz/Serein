@@ -422,14 +422,18 @@ impl DiscordApi {
 				if !request.valid()
 					|| !crate::interactions::valid_uploads(&request, sources.len())
 					|| !crate::interactions::valid_file_types(&request, &sources)
-					|| !matches!(&request.data, client_core::interactions::Data::Modal { .. })
-				{
-					progress
-						.send_replace(Status::Failed("Invalid modal upload; reselect the files"));
+					|| !matches!(
+						&request.data,
+						client_core::interactions::Data::Modal { .. }
+							| client_core::interactions::Data::ApplicationCommand { .. }
+					) {
+					progress.send_replace(Status::Failed(
+						"Invalid application upload; reselect the files",
+					));
 					return Event::Interaction(client_core::interactions::Event::Submitted {
 						nonce: request.nonce,
 						result: Err(Failure::ProtocolAt(
-							"Invalid modal upload; reselect the files",
+							"Invalid application upload; reselect the files",
 						)),
 					});
 				}
@@ -1206,7 +1210,9 @@ mod tests {
 						message_count: None,
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
+						owner: None,
 					}],
 					selected: Some(model::Id(1)),
 					auth: client_core::auth::AuthState::Authenticated,

@@ -626,9 +626,12 @@ fn component_label(c: &Component) -> String {
 		.filter(|emoji| emoji.id.is_none())
 		.and_then(|emoji| emoji.name.as_deref())
 		.unwrap_or_default();
-	let label = c.label.as_deref().unwrap_or("Button");
+	let label = c
+		.label
+		.clone()
+		.unwrap_or_else(|| crate::i18n::translate("components-button-fallback"));
 	if emoji.is_empty() {
-		label.to_owned()
+		label
 	} else {
 		format!("{emoji} {label}")
 	}
@@ -758,7 +761,6 @@ fn select(
 				&& ui
 					.add(
 						egui::TextEdit::singleline(query)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(crate::i18n::translate("components-select-search-options"))
 							.char_limit(64),
 					)
@@ -964,7 +966,7 @@ fn field(
 				let edit = if c.style == Some(2) {
 					egui::TextEdit::multiline(value).desired_rows(5)
 				} else {
-					egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER)
+					egui::TextEdit::singleline(value)
 				};
 				ui.add(
 					edit.char_limit(usize::from(c.max_length.unwrap_or(4000)).min(4000))

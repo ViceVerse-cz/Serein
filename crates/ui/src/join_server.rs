@@ -207,7 +207,7 @@ impl JoinDialog {
 				));
 				self.icon_error = None;
 			}
-			Ok(Some(_)) => self.icon_error = Some("Prepared icon is too large"),
+			Ok(Some(_)) => self.icon_error = Some("join-server-error-icon-too-large"),
 			Ok(None) => {}
 			Err(error) => self.icon_error = Some(error),
 		}
@@ -252,14 +252,14 @@ impl JoinDialog {
 				let busy = loading || state.invite_join.pending;
 				let enabled = !state.demo && !busy && !member && !accepted;
 				let text = if busy {
-					crate::i18n::translate("join-server-action-please-wait")
+					"onboarding-show-please-wait"
 				} else if ready {
-					crate::i18n::translate("join-server-action-join-server")
+					"join-server-join-server-button"
 				} else {
-					crate::i18n::translate("join-server-action-check-invite")
+					"join-server-check-invite"
 				};
 				ui.add_enabled_ui(enabled, |ui| {
-					if dialog::action(ui, &text, dialog::Action::Primary).clicked() {
+					if dialog::action(ui, text, dialog::Action::Primary).clicked() {
 						self.submit(state, parsed.clone(), ready, commands);
 					}
 				});
@@ -391,9 +391,7 @@ impl JoinDialog {
 			ui.horizontal_wrapped(|ui| {
 				ui.label(crate::i18n::translate("join-server-audience-not-sure"));
 				if ui
-					.link(crate::i18n::translate(
-						"join-server-audience-skip-this-question",
-					))
+					.link(crate::i18n::translate("join-server-skip-question"))
 					.clicked()
 				{
 					self.begin_customize(state);
@@ -487,7 +485,6 @@ impl JoinDialog {
 			let input = design::input(
 				ui,
 				egui::TextEdit::singleline(&mut self.name)
-					.align(egui::Align2::LEFT_CENTER)
 					.char_limit(100)
 					.hint_text(crate::i18n::translate("join-server-customize-my-server")),
 			)

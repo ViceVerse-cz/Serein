@@ -756,6 +756,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,
@@ -769,6 +770,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			gateway_connected: true,
 			auth: AuthState::Authenticated,
@@ -847,6 +849,7 @@ mod tests {
 				channels: vec![Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: channel,
 					guild: None,
@@ -860,6 +863,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}],
 				gateway_connected: true,
 				auth: AuthState::Authenticated,
@@ -1115,6 +1119,7 @@ mod tests {
 				channels: vec![Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: channel,
 					guild: None,
@@ -1128,6 +1133,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}],
 				gateway_connected: true,
 				auth: AuthState::Authenticated,
@@ -1404,11 +1410,15 @@ mod tests {
 				id: Id(1),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 			}],
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: Some(Id(1)),
@@ -1422,6 +1432,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..State::default()
 		};

@@ -1,7 +1,7 @@
 # Serein's egui fork
 
-Source: GitHub `emilk/egui`, commit `41a2b3f6910861d61018ca7b57090827191f124a` (egui 0.37.0
-plus unreleased `main`, November 30, 2026), MIT OR Apache-2.0. Each crate directory is the output of
+Source: GitHub `emilk/egui`, commit `74e4dac7ac472446af76e8e6ec85581bb777fdfb` (egui 0.38.1
+plus unreleased `main`, December 17, 2026), MIT OR Apache-2.0. Each crate directory is the output of
 `cargo package --no-verify` for that crate after applying `patches/` on top of that commit:
 it keeps upstream sources, the original manifest (`Cargo.toml.orig`) and both license files.
 The packaged manifests point their egui-family dependencies at the same git revision as the
@@ -14,8 +14,9 @@ Serein's workspace `Cargo.lock` controls resolution.
 
 `patches/` holds the series as `git format-patch` output, in application order. Upstream pull
 requests are squashed from the PR head that was reviewed; all of them are unmerged upstream
-(Preview) and may change before they land. Upstream merged #8849 and #8804 and replaced #8814
-with #8885, so those three patches were dropped when moving to this revision.
+(Preview) and may change before they land. Upstream merged #8766 (Control-click as a secondary
+click on macOS), so that patch was dropped when moving to this revision and the later patches
+were renumbered.
 
 | Patch | Upstream | Crates | Effect |
 | --- | --- | --- | --- |
@@ -34,23 +35,26 @@ with #8885, so those three patches were dropped when moving to this revision.
 | 0013 | [#8799](https://github.com/emilk/egui/pull/8799) | `egui` | Resizing a panel below its content's minimum no longer shrinks its clip rect past that minimum. Rebased onto #8902's resize-line `HighlightState`. |
 | 0014 | [#8705](https://github.com/emilk/egui/pull/8705) | `egui` | Explicitly sized widgets keep their size in sizing passes, so a bottom-pivoted `Area` no longer jumps on its first frame. The PR's demo snapshot image is not carried. |
 | 0015 | [#8722](https://github.com/emilk/egui/pull/8722) | `egui`, `egui-winit`, `eframe` | Native and web key events keep keypad Enter's physical key; the logical key stays `Key::Enter`. |
-| 0016 | [#8766](https://github.com/emilk/egui/pull/8766) | `egui` | On macOS, Control-click is a secondary click. Serein's chat selection plugin already did this for its own input; both agree. |
-| 0017 | [#5180](https://github.com/emilk/egui/pull/5180) | `egui` | Right-clicking a `TextEdit` keeps its cursor and selection (completed by 0019). |
-| 0018 | [#8734](https://github.com/emilk/egui/pull/8734) | `egui` | A `ScrollArea` that cannot scroll on an axis passes that axis's scroll target to its parent. |
-| 0019 | Serein | `egui` | Fixes 0017 for a right-click whose press and release arrive in one pass: it checked the button's state after the pass, so the cursor still moved. Adds `tests/text_edit_right_click.rs`; suggest upstream on #5180. |
-| 0020 | Serein | `epaint`, `egui_system_font_provider` | Emoji-presentation clusters (🆕, or ♾ with U+FE0F) use a face that draws them in color instead of an earlier text font's plain glyph, and the system font provider asks for the emoji font first. Text presentation is unchanged. Fixes #913. |
-| 0021 | [#8698](https://github.com/emilk/egui/pull/8698) | `epaint`, `egui` | Right-to-left runs get one glyph per char instead of `2n - 1`, so editor cursors stay inside the text (End then Ctrl+ArrowLeft in Arabic text no longer overflows). Merged with 0007's direction override, and ported to harfrust 0.15's in-place `Buffer`, which the PR head predates. |
-| 0022 | Serein | `epaint` | Laying out a multi-paragraph job one paragraph at a time keeps an empty first section, which carries `Label`'s wrap indentation, so text continuing a line after an inline widget (a heading after a channel chip) is no longer painted over that line. |
-| 0023 | Serein | `epaint` | The glyph atlas starts over once it outgrows 16 MiB, described below. |
-| 0024 | Serein | `egui` | Opt-in `SelectionOrder` keeps a label selection whose ends scroll out of a virtualized list, described below. |
-| 0025 | Serein | egui | Exposes an explicit TextEdit undo checkpoint for the message composer. |
-| 0026 | Serein | `eframe`, `egui-wgpu` | Paint-only frames: the root viewport's last pass is presented again without running the ui, described below. |
-| 0027 | Serein | `egui-winit` | A pasted lone file path also sends the image copied beside it, described under image paste below. |
-| 0028 | Serein | `epaint`, `egui` | `FontTweak::color_transfer_function` gives one face its own coverage ramp, described below. The font tweak UI hunk moved to `style/text_style.rs` (#8977). |
-| 0029 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
-| 0030 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
-| 0031 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
-| 0032 | Serein | `egui` | `InputState::scroll_anchor` scrolls the innermost `ScrollArea` at a point (or the one it names), wherever the pointer is; a press in a margin finds the closest area on its layer within 64 points. Serein's middle-click autoscroll drives any scroll area through it. |
+| 0016 | [#5180](https://github.com/emilk/egui/pull/5180) | `egui` | Right-clicking a `TextEdit` keeps its cursor and selection (completed by 0018). |
+| 0017 | [#8734](https://github.com/emilk/egui/pull/8734) | `egui` | A `ScrollArea` that cannot scroll on an axis passes that axis's scroll target to its parent. |
+| 0018 | Serein | `egui` | Fixes 0016 for a right-click whose press and release arrive in one pass: it checked the button's state after the pass, so the cursor still moved. Adds `tests/text_edit_right_click.rs`; suggest upstream on #5180. |
+| 0019 | Serein | `epaint`, `egui_system_font_provider` | Emoji-presentation clusters (🆕, or ♾ with U+FE0F) use a face that draws them in color instead of an earlier text font's plain glyph, and the system font provider asks for the emoji font first. Text presentation is unchanged. Fixes #913. |
+| 0020 | [#8698](https://github.com/emilk/egui/pull/8698) | `epaint`, `egui` | Right-to-left runs get one glyph per char instead of `2n - 1`, so editor cursors stay inside the text (End then Ctrl+ArrowLeft in Arabic text no longer overflows). Merged with 0007's direction override, and ported to harfrust 0.15's in-place `Buffer`, which the PR head predates. |
+| 0021 | Serein | `epaint` | Laying out a multi-paragraph job one paragraph at a time keeps an empty first section, which carries `Label`'s wrap indentation, so text continuing a line after an inline widget (a heading after a channel chip) is no longer painted over that line. |
+| 0022 | Serein | `epaint` | The glyph atlas starts over once it outgrows 16 MiB, described below. |
+| 0023 | Serein | `egui` | Opt-in `SelectionOrder` keeps a label selection whose ends scroll out of a virtualized list, described below. |
+| 0024 | Serein | egui | Exposes an explicit TextEdit undo checkpoint for the message composer. |
+| 0025 | Serein | `eframe`, `egui-wgpu` | Paint-only frames: the root viewport's last pass is presented again without running the ui, described below. |
+| 0026 | Serein | `egui-winit` | A pasted lone file path also sends the image copied beside it, described under image paste below. |
+| 0027 | Serein | `epaint`, `egui` | `FontTweak::color_transfer_function` gives one face its own coverage ramp, described below. The font tweak UI hunk moved to `style/text_style.rs` (#8977). |
+| 0028 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
+| 0029 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
+| 0030 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
+| 0031 | Serein | `egui` | `InputState::scroll_anchor` scrolls the innermost `ScrollArea` at a point (or the one it names), wherever the pointer is; a press in a margin finds the closest area on its layer within 64 points. Serein's middle-click autoscroll drives any scroll area through it. |
+| 0032 | Serein | `egui-wgpu` | Surface sizes are clamped to the adapter's max texture dimension, so a bogus resize extent cannot panic `Surface::configure`. |
+| 0033 | Serein | `egui-wgpu` | Allows `unreachable_code` in the two surface constructors whose `Some(TopmostVisual)` arm is unreachable without the Windows `windows-present-above-child-windows` feature (upstream #9055), so newer rustc builds without warnings. |
+| 0034 | Serein | `egui` | Submenu hover tests the button's clipped `interact_rect` instead of its unclipped `rect`, so a row scrolled out of a height-bounded menu cannot open its submenu. |
+| 0035 | Serein | `egui` | The default theme no longer pins `TextEdit` content to the top left, so single-line fields center their text, hint and cursor as `TextEdit` documents. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -157,7 +161,9 @@ fresh upload of every mesh. With this patch an app can instead present the last 
 - `egui_wgpu::winit::Painter::paint_again` paints a viewport's last primitives without
   uploading them when `Renderer::buffers_generation` shows that nothing else has uploaded
   since and the surface has the size the upload was made for. `CallbackTrait::prepare` does not run then, so a paint callback must not depend on
-  per-frame state prepared there (Serein's corner mask does not).
+  per-frame state prepared there (Serein's corner mask does not). A paint that drops its
+  command buffers unsubmitted (no surface texture and nothing to capture, or upstream's capture
+  of a zero-sized surface) forgets the upload, so the next repeat paint uploads again.
 
 Serein uses it for inline attachment video (`apps/desktop/src/video.rs`), watched streams
 (`watch.rs`) and remote cameras (`voice.rs`). Only the `wgpu`
@@ -218,6 +224,17 @@ refresh rate. Upstream tracks the symptom as
 [emilk/egui#3953](https://github.com/emilk/egui/issues/3953) (open; #8947 fixed the `Moved` half,
 the raw-motion half is still Serein's).
 
+## Serein patch: clamp oversized surface sizes
+
+A resize notification can briefly carry a bogus extent — on Windows an
+external `SetWindowPos` reported a height of 65535 (Serein #1445) — and
+`Surface::configure` panicked in wgpu validation, taking the app down.
+`resize_and_generate_depth_texture_view_and_msaa_view` now clamps both
+dimensions to the adapter's `max_texture_dimension_2d` (with a warning)
+before configuring, so a bogus or simply oversized report degrades to a
+clamped frame instead of a crash; the next correct resize reconfigures at
+the real size. Legitimate sizes within the adapter limit are unchanged.
+
 ## Serein patch: Wayland image paste and clipboard fixes
 
 On Wayland, `Clipboard::get_image` first reads `image/png` through the patched smithay-clipboard
@@ -226,7 +243,7 @@ On Wayland, `Clipboard::get_image` first reads `image/png` through the patched s
 can fall back, and image copies log success only on success. Other platform input behavior is
 inherited from the pinned upstream revision.
 
-Patch 0027: some screenshot tools (DankMaterialShell on niri) offer the saved file's path as
+Patch 0026: some screenshot tools (DankMaterialShell on niri) offer the saved file's path as
 text beside `image/png`. When the pasted text is one absolute path or `file://` URI for the
 current OS, paste also sends `Event::PasteImage` if the clipboard holds an image, so Serein's
 composer attaches the screenshot instead of the path. Other text never triggers an image read,
@@ -234,7 +251,7 @@ so rich copies that carry a bitmap (spreadsheet cells) still paste as text.
 
 ## Serein patch: coverage ramp per face
 
-Patch 0028: `TextOptions::color_transfer_function` ramps every glyph's coverage once per
+Patch 0027: `TextOptions::color_transfer_function` ramps every glyph's coverage once per
 appearance. Serein uses `Gamma(0.5)` in dark mode, which suits light text on dark surfaces, and
 none in light mode, which suits dark text on light ones. A theme whose accent text falls on the
 far side of its accent, such as black on a light purple, painted the labels on accent fills with
@@ -261,7 +278,7 @@ indices. The message composer continues to use its explicit cluster mapping.
    -p egui_system_font_provider -p epaint`, extract each `.crate` here without `Cargo.lock`
    or `.cargo_vcs_info.json`, copy `LICENSE-APACHE`/`LICENSE-MIT`, and add `git`/`rev` to each
    `[*dependencies.<egui crate>]` table. Packaging keeps only `.rs` files of `epaint`, so also copy
-   `src/text/test_fonts/` (fixtures for patch 0020's test).
+   `src/text/test_fonts/` (fixtures for patch 0019's test).
 3. Regenerate `patches/` with `git format-patch -N --zero-commit --no-signature`, update the
    revision in the root `Cargo.toml`, `THIRD_PARTY_NOTICES.md` and license provenance, and
    remove a crate from this directory and the `[patch]` table once none of its patches remain.

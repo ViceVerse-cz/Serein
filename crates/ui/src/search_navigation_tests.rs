@@ -12,6 +12,7 @@ fn state() -> State {
 		channels: vec![model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(10),
 			guild: None,
@@ -25,6 +26,7 @@ fn state() -> State {
 			tags: None,
 			message_count: None,
 			last_message: None,
+			owner: None,
 		}],
 		..State::default()
 	}

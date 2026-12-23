@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.95"
 name = "eframe"
-version = "0.37.0"
+version = "0.38.1"
 authors = ["Emil Ernerfeldt <emil.ernerfeldt@gmail.com>"]
 build = false
 include = [
@@ -137,22 +137,22 @@ version = "0.2.12"
 
 [dependencies.egui]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 features = ["bytemuck"]
 default-features = false
 
 [dependencies.egui_glow]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 optional = true
 default-features = false
 
 [dependencies.egui_inspection]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 features = ["plugin"]
 optional = true
 default-features = false
@@ -235,8 +235,8 @@ features = [
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.egui-wgpu]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 features = [
     "winit",
     "capture",
@@ -246,14 +246,14 @@ default-features = false
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.egui-winit]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 default-features = false
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies.egui_system_font_provider]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 optional = true
 default-features = false
 
@@ -297,15 +297,15 @@ version = "1.25"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies.egui]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 features = ["web_file"]
 default-features = false
 
 [target.'cfg(target_arch = "wasm32")'.dependencies.egui-wgpu]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 features = ["capture"]
 optional = true
 default-features = false

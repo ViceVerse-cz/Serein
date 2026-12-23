@@ -5,6 +5,7 @@ use crate::{
 	design,
 	icons::{self, Icon},
 	markdown::FormatCache,
+	menu::{self, Item},
 };
 use client_core::{State, profile::ProfileView};
 use egui::{Color32, CornerRadius, Pos2, Rect, RichText, Stroke, UiBuilder, Vec2, pos2, vec2};
@@ -268,7 +269,13 @@ pub(crate) fn server_tag(
 		let ui = &mut frame.content_ui;
 		ui.spacing_mut().item_spacing.x = 3.0;
 		if tag.badge.is_some() {
-			avatars.show_icon(ui, tag.badge_key(), 10.0, demo, "Server tag badge");
+			avatars.show_icon(
+				ui,
+				tag.badge_key(),
+				10.0,
+				demo,
+				&crate::i18n::translate("profiles-server-tag-badge"),
+			);
 		}
 		ui.add(egui::Label::new(RichText::new(&tag.tag).size(10.0).strong()).selectable(false));
 	}
@@ -385,12 +392,10 @@ pub(crate) fn activity_card(
 						20.0,
 						&crate::i18n::translate("profiles-activity-card-activity-options"),
 					);
-					egui::Popup::menu(&more).show(|ui| {
-						if ui
-							.button(crate::i18n::translate(
-								"profiles-activity-card-copy-activity",
-							))
-							.clicked()
+					menu::dropdown_end(&more, |ui| {
+						if Item::key("profiles-activity-card-copy-activity")
+							.icon(Icon::Copy)
+							.pick(ui)
 						{
 							let mut text = activity_summary(activity);
 							for line in [&activity.details, &activity.state].into_iter().flatten() {
@@ -398,7 +403,6 @@ pub(crate) fn activity_card(
 								text.push_str(line);
 							}
 							ui.copy_text(text);
-							ui.close();
 						}
 					});
 				});
@@ -412,7 +416,10 @@ pub(crate) fn activity_card(
 						Some(image.key()),
 						64.0,
 						demo,
-						&format!("{} activity artwork", activity.name),
+						&crate::i18n::translate_args(
+							"profiles-activity-artwork",
+							&[("name", &activity.name)],
+						),
 					);
 					if let Some(caption) = &activity.large_text {
 						artwork = artwork.on_hover_text(caption);
@@ -424,7 +431,13 @@ pub(crate) fn activity_card(
 						);
 						ui.painter().circle_filled(rect.center(), 14.0, fill);
 						ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-							avatars.show_icon(ui, Some(badge.key()), 24.0, demo, "Activity badge");
+							avatars.show_icon(
+								ui,
+								Some(badge.key()),
+								24.0,
+								demo,
+								&crate::i18n::translate("profiles-activity-badge"),
+							);
 						});
 					}
 				} else if spotify {
@@ -624,7 +637,7 @@ pub(crate) fn join_blocked(
 	calls_blocked: Option<&'static str>,
 ) -> Option<String> {
 	if let Some(reason) = calls_blocked {
-		return Some(reason.to_owned());
+		return Some(crate::voice::call_reason(reason));
 	}
 	let key = match state
 		.voice
@@ -639,7 +652,7 @@ pub(crate) fn join_blocked(
 		None => (!state.can_call(channel)).then_some("profiles-in-voice-unavailable"),
 	};
 	key.map(crate::i18n::translate)
-		.or_else(|| state.call_full(channel).map(str::to_owned))
+		.or_else(|| state.call_full(channel).map(crate::voice::call_reason))
 }
 
 /// Up to three of the channel's people on a rounded tile, the profile's owner first. A larger
@@ -660,9 +673,9 @@ fn voice_tile(
 		state: &'a State,
 		user: &'a User,
 		entry: &'a client_core::voice::RosterEntry,
-	) -> (Option<&'a User>, &'a str) {
+	) -> (Option<&'a User>, Option<&'a str>) {
 		if entry.participant.user == user.id {
-			(Some(user), state.user_display_name(user))
+			(Some(user), Some(state.user_display_name(user)))
 		} else {
 			crate::voice::resolve_member(state, entry)
 		}
@@ -712,7 +725,7 @@ fn voice_tile(
 	response.on_hover_ui(|ui| {
 		let mut names = spot.shown[..drawn]
 			.iter()
-			.map(|entry| person(state, user, entry).1)
+			.map(|entry| crate::voice::participant_name(person(state, user, entry).1))
 			.collect::<Vec<_>>()
 			.join(", ");
 		if crowd {
@@ -835,7 +848,7 @@ fn activity_row(
 		text.add(egui::Label::new(RichText::new(verb).size(12.0).color(muted)).selectable(false));
 	}
 	text.add(
-		egui::Label::new(design::semibold(ui, &activity.name, 13.0))
+		egui::Label::new(design::semibold(ui, activity_title(activity), 13.0))
 			.truncate()
 			.selectable(false),
 	);
@@ -844,9 +857,9 @@ fn activity_row(
 
 fn activity_timer(start: Option<u64>, end: Option<u64>, now: u64) -> Option<String> {
 	match end {
-		Some(end) => {
-			activity_elapsed(0, end.saturating_sub(now)).map(|time| format!("{time} remaining"))
-		}
+		Some(end) => activity_elapsed(0, end.saturating_sub(now)).map(|time| {
+			crate::i18n::translate_args("profiles-activity-remaining", &[("time", &time)])
+		}),
 		None => start.and_then(|start| activity_elapsed(start, now)),
 	}
 }
@@ -936,7 +949,13 @@ fn clan_chip(
 	{
 		let ui = &mut frame.content_ui;
 		ui.spacing_mut().item_spacing.x = 4.0;
-		avatars.show_icon(ui, clan.badge_key(), 14.0, demo, "Server tag badge");
+		avatars.show_icon(
+			ui,
+			clan.badge_key(),
+			14.0,
+			demo,
+			&crate::i18n::translate("profiles-server-tag-badge"),
+		);
 		ui.add(
 			egui::Label::new(RichText::new(&clan.tag).size(12.0).strong())
 				.selectable(false)
@@ -997,20 +1016,12 @@ pub(crate) fn known_username(state: &State, user: Id) -> Option<String> {
 				.map(|(_, name, _)| name.clone())
 		})
 }
-/// Copies the account username, disabled until one is known.
+/// Copies the account username, once one is known.
 pub(crate) fn copy_username_button(ui: &mut egui::Ui, state: &State, user: &User) {
-	let username = known_username(state, user.id);
-	if ui
-		.add_enabled(
-			username.is_some(),
-			egui::Button::new(crate::i18n::translate("profiles-copy-username")),
-		)
-		.on_disabled_hover_text(crate::i18n::translate("profiles-username-unavailable"))
-		.clicked()
-		&& let Some(username) = username
+	if let Some(username) = known_username(state, user.id)
+		&& Item::key("profiles-copy-username").pick(ui)
 	{
 		ui.ctx().copy_text(username);
-		ui.close();
 	}
 }
 /// Ignore toggle backed by the account relationship; blocked users stay on Unblock instead.
@@ -1021,41 +1032,23 @@ pub(crate) fn ignore_button(
 	enabled: bool,
 ) -> Option<crate::user_menu::Action> {
 	let ignored = state.user_ignored(user.id);
-	let label = if ignored == Some(true) {
+	Item::key(if ignored == Some(true) {
 		"profiles-unignore"
 	} else {
 		"profiles-ignore"
-	};
-	let clicked = ui
-		.add_enabled(
-			enabled && ignored.is_some() && state.user_blocked(user.id) == Some(false),
-			egui::Button::new(crate::i18n::translate(label)),
-		)
-		.on_hover_text(crate::i18n::translate("profiles-ignore-hint"))
-		.clicked();
-	if !clicked {
-		return None;
-	}
-	ui.close();
-	Some(crate::user_menu::Action::Ignore {
+	})
+	.enabled(enabled && ignored.is_some() && state.user_blocked(user.id) == Some(false))
+	.pick(ui)
+	.then_some(crate::user_menu::Action::Ignore {
 		user: user.id,
 		ignored: ignored != Some(true),
 	})
 }
 /// Opens Discord's support form in the browser and copies the user ID it asks for.
 pub(crate) fn report_button(ui: &mut egui::Ui, user: &User) {
-	let colors = design::palette(ui);
-	if ui
-		.button(
-			RichText::new(crate::i18n::translate("profiles-report-user-profile"))
-				.color(colors.danger),
-		)
-		.on_hover_text(crate::i18n::translate("profiles-report-hint"))
-		.clicked()
-	{
+	if Item::key("profiles-report-user-profile").danger().pick(ui) {
 		ui.ctx().copy_text(user.id.to_string());
 		ui.ctx().open_url(egui::OpenUrl::new_tab(REPORT_URL));
-		ui.close();
 	}
 }
 
@@ -1187,182 +1180,73 @@ fn more_menu(
 	profile_guild: Option<Id>,
 	full: &mut bool,
 ) -> Option<Action> {
-	let colors = design::palette(ui);
-	let mut action = None;
-	ui.set_min_width(200.0);
-	ui.spacing_mut().button_padding = vec2(8.0, 6.0);
-	let own_profile = state.user.as_ref().is_some_and(|own| own.id == user.id);
+	use crate::user_menu;
 	// The footer owns message composition, so the menu does not repeat it.
-	if user.webhook
-		&& ui
-			.button(crate::i18n::translate("profiles-more-menu-copy-webhook-id"))
-			.clicked()
-	{
-		ui.ctx().copy_text(user.id.to_string());
-		ui.close();
+	if user.webhook {
+		user_menu::copy_id_item(ui, "profiles-more-menu-copy-webhook-id", user.id);
+		return None;
 	}
-	if !user.webhook {
-		if !*full
-			&& ui
-				.button(crate::i18n::translate("profiles-view-full-profile"))
-				.clicked()
+	let mut action = None;
+	let own_profile = state.user.as_ref().is_some_and(|own| own.id == user.id);
+	if !*full && Item::key("profiles-view-full-profile").pick(ui) {
+		*full = true;
+	}
+	if own_profile {
+		if let Some(guild) = profile_guild
+			&& Item::key("profiles-show-edit-server-profile").pick(ui)
 		{
-			*full = true;
-			ui.close();
+			action = Some(Action::EditServer(guild));
 		}
-		copy_username_button(ui, state, user);
-	}
-	if user.webhook || own_profile {
-		if own_profile {
-			ui.separator();
-			if let Some(guild) = profile_guild
-				&& ui
-					.button(crate::i18n::translate("profiles-show-edit-server-profile"))
-					.clicked()
-			{
-				action = Some(Action::EditServer(guild));
-				ui.close();
-			}
-			if ui
-				.button(crate::i18n::translate(if profile_guild.is_some() {
-					"profiles-more-menu-edit-main-profile"
-				} else {
-					"profiles-show-edit-profile"
-				}))
-				.clicked()
-			{
-				action = Some(Action::Edit);
-				ui.close();
-			}
-		}
-		if !user.webhook {
-			ui.separator();
-			copy_user_id_button(ui, user);
-		}
-		return action;
-	}
-	let enabled = actions_enabled(state);
-	let friend = state.friends().any(|friend| friend.id == user.id);
-	ui.separator();
-	if ui
-		.add_enabled(
-			enabled,
-			egui::Button::new(crate::i18n::translate("profiles-more-menu-add-note")),
-		)
-		.clicked()
-	{
-		action = Some(Action::Menu(crate::user_menu::Action::Note(user.clone())));
-		ui.close();
-	}
-	if ui
-		.add_enabled(
-			enabled && friend,
-			egui::Button::new(crate::i18n::translate_if_key(
-				&(if state.friend_nickname(user.id).is_some() {
-					crate::i18n::translate("profiles-more-menu-edit-friend-nickname")
-				} else {
-					crate::i18n::translate("profiles-more-menu-add-friend-nickname")
-				}),
-			)),
-		)
-		.on_disabled_hover_text(crate::i18n::translate(
-			"profiles-more-menu-private-nicknames-are-available-for-confirmed-friends",
-		))
-		.clicked()
-	{
-		action = Some(Action::Menu(crate::user_menu::Action::Nickname(
-			user.clone(),
-		)));
-		ui.close();
-	}
-	ui.separator();
-	if let Some(channel) = dm_channel {
-		let muted = state.dm_muted(channel) == Some(true);
-		if ui
-			.add_enabled(
-				enabled,
-				egui::Button::new(crate::i18n::translate_if_key(
-					&(if muted {
-						crate::i18n::translate("profiles-more-menu-unmute")
-					} else {
-						crate::i18n::translate("profiles-more-menu-mute")
-					}),
-				)),
-			)
-			.on_hover_text(crate::i18n::translate(
-				"profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it",
-			))
-			.clicked()
+		if Item::key(if profile_guild.is_some() {
+			"profiles-more-menu-edit-main-profile"
+		} else {
+			"profiles-show-edit-profile"
+		})
+		.pick(ui)
 		{
-			action = Some(Action::Menu(crate::user_menu::Action::Mute {
-				channel,
-				muted: !muted,
-			}));
-			ui.close();
+			action = Some(Action::Edit);
 		}
 	} else {
-		ui.add_enabled(
-			false,
-			egui::Button::new(crate::i18n::translate("profiles-more-menu-mute")),
-		)
-		.on_disabled_hover_text(crate::i18n::translate(
-			"profiles-more-menu-no-open-direct-message-with-this-user",
-		));
+		let enabled = actions_enabled(state);
+		let friend = state.friends().any(|friend| friend.id == user.id);
+		if user_menu::note_item(ui, enabled) {
+			action = Some(Action::Menu(user_menu::Action::Note(user.clone())));
+		}
+		if friend && user_menu::friend_nickname_item(ui, state, user, enabled) {
+			action = Some(Action::Menu(user_menu::Action::Nickname(user.clone())));
+		}
+		menu::separator(ui);
+		if let Some(channel) = dm_channel {
+			let muted = state.dm_muted(channel) == Some(true);
+			if Item::key(if muted {
+				"profiles-more-menu-unmute"
+			} else {
+				"profiles-more-menu-mute"
+			})
+			.enabled(enabled)
+			.pick(ui)
+			{
+				action = Some(Action::Menu(user_menu::Action::Mute {
+					channel,
+					muted: !muted,
+				}));
+			}
+		}
+		if friend
+			&& Item::key("profiles-more-menu-remove-friend")
+				.enabled(enabled)
+				.pick(ui)
+		{
+			action = Some(Action::RemoveFriend);
+		}
+		if let Some(picked) = user_menu::safety_items(ui, state, user, enabled) {
+			action = Some(Action::Menu(picked));
+		}
 	}
-	if friend
-		&& ui
-			.add_enabled(
-				enabled,
-				egui::Button::new(crate::i18n::translate("profiles-more-menu-remove-friend")),
-			)
-			.clicked()
-	{
-		action = Some(Action::RemoveFriend);
-		ui.close();
-	}
-	ui.separator();
-	if let Some(ignore) = ignore_button(ui, state, user, enabled) {
-		action = Some(Action::Menu(ignore));
-	}
-	let blocked = state.user_blocked(user.id) == Some(true);
-	if ui
-		.add_enabled(
-			enabled,
-			egui::Button::new(
-				RichText::new(crate::i18n::translate_if_key(
-					&(if blocked {
-						crate::i18n::translate("profiles-more-menu-unblock")
-					} else {
-						crate::i18n::translate("profiles-more-menu-block")
-					}),
-				))
-				.color(colors.danger),
-			),
-		)
-		.clicked()
-	{
-		action = Some(Action::Menu(crate::user_menu::Action::Block {
-			user: user.id,
-			blocked: !blocked,
-		}));
-		ui.close();
-	}
-	report_button(ui, user);
-	ui.separator();
-	copy_user_id_button(ui, user);
+	menu::separator(ui);
+	copy_username_button(ui, state, user);
+	user_menu::copy_id_item(ui, "server-admin-member-menu-copy-user-id", user.id);
 	action
-}
-
-fn copy_user_id_button(ui: &mut egui::Ui, user: &User) {
-	if ui
-		.button(crate::i18n::translate(
-			"server-admin-member-menu-copy-user-id",
-		))
-		.clicked()
-	{
-		ui.ctx().copy_text(user.id.to_string());
-		ui.close();
-	}
 }
 
 impl crate::MessagingUi {
@@ -1436,9 +1320,9 @@ fn presence_badge_metrics(rect: Rect) -> (f32, f32, egui::Pos2) {
 	};
 	(radius, ring, rect.right_bottom() - Vec2::splat(inset))
 }
-/// Like Discord, the phone shows only for someone online from a phone.
+/// A simultaneous desktop session keeps the regular status dot.
 fn shows_phone(status: &str, clients: model::ClientPlatforms) -> bool {
-	clients.mobile && status == "online"
+	clients.mobile && !clients.desktop && status == "online"
 }
 /// The phone stands taller than the status disc, centred a little above it.
 fn phone_body(center: egui::Pos2, radius: f32) -> Rect {
@@ -1496,6 +1380,84 @@ pub(crate) fn presence_badge(
 	);
 	ui.allocate_rect(presence_badge_rect(rect, mobile), egui::Sense::hover())
 		.on_hover_text(presence_label(status));
+}
+
+/// One kind of client session a member can be active from, derived from the
+/// `client_status` presence Discord already sent. The model has no separate
+/// console flag, so a VR session is the fourth platform.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Platform {
+	Desktop,
+	Mobile,
+	Web,
+	Vr,
+}
+
+impl Platform {
+	fn icon(self) -> icons::Icon {
+		match self {
+			Self::Desktop => icons::Icon::Television,
+			Self::Mobile => icons::Icon::DeviceMobile,
+			Self::Web => icons::Icon::Globe,
+			Self::Vr => icons::Icon::GameController,
+		}
+	}
+
+	fn label_key(self) -> &'static str {
+		match self {
+			Self::Desktop => "platform-desktop",
+			Self::Mobile => "platform-mobile",
+			Self::Web => "platform-web",
+			Self::Vr => "platform-vr",
+		}
+	}
+}
+
+/// The platforms a user is active from under `status`, in display order. Only
+/// online, idle and do-not-disturb read as active; anything else (including no
+/// presence at all) shows no device, whatever flags arrived with it.
+pub(crate) fn platforms(
+	status: Option<&str>,
+	clients: model::ClientPlatforms,
+) -> [Option<Platform>; 4] {
+	if !matches!(status, Some("online" | "idle" | "dnd")) {
+		return [None; 4];
+	}
+	[
+		clients.desktop.then_some(Platform::Desktop),
+		clients.mobile.then_some(Platform::Mobile),
+		clients.web.then_some(Platform::Web),
+		clients.vr.then_some(Platform::Vr),
+	]
+}
+
+/// Small muted device icons with tooltips, for member lists, the DM list and
+/// message authors. No-op when the user has no active platform.
+pub(crate) fn platform_badges(
+	ui: &mut egui::Ui,
+	status: Option<&str>,
+	clients: model::ClientPlatforms,
+) {
+	let color = design::palette(ui).muted;
+	for platform in platforms(status, clients).into_iter().flatten() {
+		let (rect, response) =
+			ui.allocate_exact_size(egui::Vec2::splat(16.0), egui::Sense::hover());
+		icons::paint(ui.painter(), platform.icon(), rect, color);
+		response.on_hover_text(crate::i18n::translate(platform.label_key()));
+	}
+}
+
+/// Width the device icons will occupy (16 px each plus the row's item
+/// spacing between them), for reserving trailing space beside a name so they
+/// cannot be pushed into whatever follows the row. `spacing` is the row's
+/// `item_spacing.x`: 5 px in the list rows, 8 px in message headers.
+pub(crate) fn platform_badges_width(
+	status: Option<&str>,
+	clients: model::ClientPlatforms,
+	spacing: f32,
+) -> f32 {
+	let count = platforms(status, clients).into_iter().flatten().count();
+	count as f32 * 16.0 + count.saturating_sub(1) as f32 * spacing
 }
 
 /// A member's profile theme colors, unless a plain-profiles tweak hides them.
@@ -1708,10 +1670,9 @@ fn with_local_activity<'a>(
 	&'a [model::RichActivity],
 	model::ClientPlatforms,
 ) {
-	if state.user.as_ref().is_some_and(|own| own.id == user)
-		&& let Some(activity) = state.local_game_activity()
+	if state.user.as_ref().is_some_and(|own| own.id == user) && !state.local_activities().is_empty()
 	{
-		(remote.0, remote.1, std::slice::from_ref(activity), remote.3)
+		(remote.0, remote.1, state.local_activities(), remote.3)
 	} else {
 		remote
 	}
@@ -1736,20 +1697,48 @@ fn activity_summary(activity: &model::RichActivity) -> String {
 	format!("{} {}", activity_verb(activity), activity.name)
 }
 
+fn activity_title(activity: &model::RichActivity) -> &str {
+	if activity.kind == 2
+		&& let Some(title) = activity
+			.details
+			.as_deref()
+			.map(str::trim)
+			.filter(|s| !s.is_empty())
+	{
+		return title;
+	}
+	&activity.name
+}
+
 pub(crate) fn subtitle(custom: Option<&str>, activities: &[model::RichActivity]) -> Option<String> {
-	activities
-		.first()
-		.map(|activity| {
-			if is_spotify(activity) {
-				activity
-					.state
-					.clone()
-					.unwrap_or_else(|| activity_summary(activity))
-			} else {
-				activity_summary(activity)
-			}
-		})
-		.or_else(|| custom.map(str::to_owned))
+	let Some(first) = activities.first() else {
+		return custom.map(str::to_owned);
+	};
+	let song = activities.iter().find(|row| row.kind == 2);
+	if let Some(song) = song {
+		if let Some(game) = activities.iter().find(|row| row.kind == 0) {
+			return Some(format!("{} · ♪ {}", game.name, activity_title(song)));
+		}
+		if first.kind == 2 && activity_title(song) != song.name {
+			return Some(activity_title(song).to_owned());
+		}
+	}
+	Some(activity_summary(first))
+}
+
+pub(crate) fn account_activities(state: &State) -> &[model::RichActivity] {
+	let Some(user) = &state.user else { return &[] };
+	if !state.local_activities().is_empty() {
+		return state.local_activities();
+	}
+	if !state.gateway_connected && !state.demo {
+		return &[];
+	}
+	let guild = state
+		.selected
+		.and_then(|id| state.channel(id))
+		.and_then(|c| c.guild);
+	presence(state, user.id, guild).2
 }
 
 fn rgb(value: u32) -> Color32 {
@@ -2721,13 +2710,19 @@ pub(crate) fn role_chips(
 			response
 				.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
 			let response = response.on_hover_text(&label);
-			// Stays open while roles are toggled so several can be assigned in one go.
-			egui::Popup::menu(&response)
-				.id(ui.make_persistent_id(("profile-role-add", guild.guild, user)))
-				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-				.show(|ui| {
-					picked = crate::user_menu::role_checkboxes(ui, state, guild.guild, user);
+			if let Some((role, assigned)) = crate::role_picker::dropdown(
+				&response,
+				ui.make_persistent_id(("profile-role-add", guild.guild, user)),
+				state.member_menu_roles(guild.guild, user).into_iter(),
+				crate::user_menu::roles_editable(state),
+			) {
+				picked = Some(crate::user_menu::Action::SetRole {
+					guild: guild.guild,
+					user,
+					role,
+					assigned,
 				});
+			}
 		}
 	});
 	picked
@@ -2745,10 +2740,9 @@ fn board_game(
 	theme: &Theme,
 ) {
 	// Names normally arrive with the board; an unresolved entry still needs a stable label.
-	let name = game
-		.name
-		.clone()
-		.unwrap_or_else(|| format!("Game {}", game.id));
+	let name = game.name.clone().unwrap_or_else(|| {
+		crate::i18n::translate_args("profiles-game-fallback", &[("id", &game.id.to_string())])
+	});
 	ui.horizontal(|ui| {
 		ui.spacing_mut().item_spacing.x = 16.0;
 		let cover = avatars.show_cover(ui, game.cover_key(), BOARD_COVER, demo, &name);
@@ -4108,7 +4102,7 @@ fn card_view(
 						.and_then(|d| d.guild.as_ref().map(|g| g.guild))
 						.or_else(|| view.and_then(|v| v.guild))
 						.filter(|guild| state.guild(*guild).is_some());
-					egui::Popup::menu(&more).id(menu_id).show(|ui| {
+					menu::show(egui::Popup::menu(&more).id(menu_id).gap(6.0), |ui| {
 						if let Some(picked) =
 							more_menu(ui, state, user, dm_channel, menu_guild, &mut expand)
 						{
@@ -4446,7 +4440,7 @@ fn card_view(
 								identity.push(pronouns.to_owned());
 							}
 						} else if user.webhook {
-							identity.push("Webhook".into());
+							identity.push(crate::i18n::translate("search-filters-show-webhook-2"));
 						} else {
 							identity.push(user.name.clone());
 						}
@@ -4557,7 +4551,7 @@ fn card_view(
 									.and_then(|d| d.guild.as_ref().map(|g| g.guild))
 									.or_else(|| view.and_then(|v| v.guild))
 									.filter(|guild| state.guild(*guild).is_some());
-								egui::Popup::menu(&more).id(menu_id).show(|ui| {
+								menu::show(egui::Popup::menu(&more).id(menu_id).gap(6.0), |ui| {
 									if let Some(picked) = more_menu(
 										ui,
 										state,
@@ -5038,7 +5032,7 @@ fn card_view(
 					Vec2::splat(28.0),
 				);
 				ui.scope_builder(UiBuilder::new().max_rect(close_rect), |ui| {
-					close = icons::button(ui, Icon::Close, 28.0, "Close").clicked();
+					close = icons::button(ui, Icon::Close, 28.0, "archives-show-close").clicked();
 				});
 				ui.add_space(4.0);
 				egui::ScrollArea::vertical()
@@ -5341,7 +5335,7 @@ fn paint_collectibles(
 		let fade = ui.ctx().animate_bool_with_time(
 			egui::Id::unique(("profile-effect-hover", kind)),
 			hovered,
-			0.2,
+			crate::motion::time(ui.ctx(), 0.2),
 		);
 		avatars.paint_effect(
 			ui,
@@ -5586,6 +5580,9 @@ pub fn show_guild_tag(
 				name: guild_name.clone(),
 				icon: data.and_then(|d| d.icon.clone()),
 				banner: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			};
 			&fallback
 		}
@@ -5960,6 +5957,47 @@ mod tests {
 			};
 			assert!(raw.validate().is_err(), "the unsanitized name is rejected");
 		}
+	}
+
+	/// Device derivation follows the active status.
+	#[test]
+	fn platforms_derive_from_sent_presence_only() {
+		use super::{Platform, platforms};
+		let all = model::ClientPlatforms {
+			desktop: true,
+			mobile: true,
+			web: true,
+			vr: true,
+		};
+		assert_eq!(
+			platforms(Some("online"), all),
+			[
+				Some(Platform::Desktop),
+				Some(Platform::Mobile),
+				Some(Platform::Web),
+				Some(Platform::Vr)
+			]
+		);
+		assert_eq!(
+			platforms(
+				Some("idle"),
+				model::ClientPlatforms {
+					web: true,
+					..Default::default()
+				}
+			),
+			[None, None, Some(Platform::Web), None]
+		);
+		assert_eq!(platforms(Some("offline"), all), [None; 4]);
+		assert_eq!(platforms(None, all), [None; 4]);
+		assert!(!super::shows_phone("online", all));
+		assert!(super::shows_phone(
+			"online",
+			model::ClientPlatforms {
+				mobile: true,
+				..Default::default()
+			}
+		));
 	}
 
 	fn tweaks(ctx: &egui::Context, on: &[extensions::InterfaceTweak]) {
@@ -6708,6 +6746,69 @@ mod tests {
 		}
 	}
 	#[test]
+	fn account_uses_received_title_until_local_game_and_music_take_over() {
+		let mut state = test_support::demo_state();
+		state.selected = Some(Id(20));
+		let song = model::RichActivity {
+			kind: 2,
+			name: "YouTube Music".into(),
+			details: Some("Night Drive".into()),
+			state: Some("Artist".into()),
+			large_text: None,
+			image: None,
+			small_image: None,
+			started_at: None,
+			ends_at: None,
+		};
+		let user = state.user.clone().unwrap();
+		state.members = Some(model::MemberList {
+			guild: Some(Id(10)),
+			channel: Id(20),
+			request: 1,
+			total: 1,
+			lazy: false,
+			groups: vec![],
+			ranges: vec![],
+			freshness: model::Freshness::Fresh,
+			start: 0,
+			slots: vec![Some(model::MemberSlot::Person(model::Member {
+				roles: vec![],
+				user: user.clone(),
+				nick: None,
+				status: Some("online".into()),
+				custom_status: None,
+				activities: vec![song.clone()],
+				clients: Default::default(),
+			}))],
+		});
+		let label =
+			|state: &client_core::State| super::subtitle(None, super::account_activities(state));
+		assert_eq!(label(&state), song.details);
+		let game = model::RichActivity {
+			kind: 0,
+			name: "Game".into(),
+			details: None,
+			..song.clone()
+		};
+		let next = model::RichActivity {
+			details: Some("Next song".into()),
+			..song.clone()
+		};
+		assert!(state.set_local_activities(vec![game.clone(), next.clone()]));
+		assert_eq!(
+			super::account_activities(&state),
+			presence(&state, user.id, Some(Id(10))).2
+		);
+		let both = label(&state).unwrap();
+		assert!(both.starts_with(&game.name) && both.ends_with(next.details.as_deref().unwrap()));
+		assert!(!state.set_local_activities(vec![next, game]));
+		assert!(state.set_local_activities(vec![]));
+		assert_eq!(label(&state), song.details);
+		state.members.as_mut().unwrap().freshness = model::Freshness::Unavailable;
+		assert!(label(&state).is_none());
+	}
+
+	#[test]
 	fn dm_presence_does_not_use_a_visible_guild_snapshot() {
 		let mut state = test_support::demo_state();
 		let user = test_support::message(1, Id(22)).author;
@@ -7120,6 +7221,9 @@ mod tests {
 				name: name.into(),
 				icon: None,
 				banner: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			});
 		}
 		let user = User {

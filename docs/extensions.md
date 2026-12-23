@@ -412,13 +412,19 @@ Emoji and stickers usable in the current conversation keep their native Discord
 send path. The account's session-reported Nitro entitlement controls animated and
 external custom emoji eligibility and external server sticker eligibility.
 Picking fallback artwork inserts an inline composer preview and never submits it.
-Explicit Send uses `[name](public-artwork-url)` Markdown when the draft also contains
-text. Serein renders these named links as inline artwork; other clients choose their
-own link/preview presentation. A draft containing only artwork sends up to ten ordinary
-image attachments after host validation, within an 8 MiB prepared batch limit.
+Explicit Send keeps named Markdown links alongside text. Where embeds are allowed,
+a standalone emoji or PNG/GIF sticker sends a named link requesting lossless
+media at 48px or 160px respectively. New emoji links alongside text also request 48px.
+The timeline renders standalone sticker links using native artwork by ID and
+skips duplicate previews. Standalone emoji links also load artwork by ID, even
+when the preview is missing. When a named emoji link appears inline with text,
+Serein skips the matching image preview below it. Other clients choose their
+own presentation.
+Multiple items, APNG or Lottie stickers, and artwork in channels without embeds
+use ordinary image attachments, up to ten per batch and 8 MiB after preparation.
 Animated APNG stickers become GIF attachments. A newer text draft typed during
 preparation is preserved. Existing file selections use the normal message path.
-Artwork attachments display at 48px for emoji and 160px for stickers. Sending rows
+Shared emoji display at up to 48 points and stickers at up to 160 points. Sending rows
 have no Restore to composer action; failed/unknown sends keep their existing controls.
 Normal attachment permissions and account upload limits still apply. Logout,
 account changes and channel navigation cancel pending image preparation.

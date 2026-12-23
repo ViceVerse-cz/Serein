@@ -693,7 +693,11 @@ impl State {
 					0
 				},
 			)
-			.map(|permissions| permissions & bits == bits)
+			.and_then(|permissions| {
+				let granted = permissions & bits == bits;
+				// An unknown owner may hold an owner bypass, so a denial is not proven.
+				(granted || guild.owner.is_some()).then_some(granted)
+			})
 	}
 	pub(crate) fn permission_time() -> i64 {
 		std::time::SystemTime::now()
@@ -977,6 +981,14 @@ impl State {
 						.is_some_and(|user| user.id == message.author.id)
 			})
 	}
+	pub fn can_clear_embeds(&self, channel: Id, message: Id) -> bool {
+		self.can_edit(channel, message)
+			&& self.timeline.get(message).is_some_and(|message| {
+				!message.embeds.is_empty()
+					&& !message.embeds_suppressed
+					&& message.flags & (1 << 15) == 0
+			})
+	}
 	pub fn can_delete(&self, channel: Id, message: Id) -> bool {
 		if self.auth != AuthState::Authenticated
 			|| !self.gateway_connected
@@ -1057,8 +1069,13 @@ impl State {
 		})
 	}
 	pub fn prepare_edit(&mut self, channel: Id, message: Id, content: String) -> Option<Command> {
+		// Empty text is an edit only when attachments remain.
+		let attachments_remain = self
+			.timeline
+			.get(message)
+			.is_some_and(|message| message.channel == channel && !message.attachments.is_empty());
 		if !self.can_edit(channel, message)
-			|| content.trim().is_empty()
+			|| (content.trim().is_empty() && !attachments_remain)
 			|| content.chars().count() > self.content_limit()
 		{
 			self.status = "This message cannot be edited with the current access";
@@ -1070,6 +1087,23 @@ impl State {
 			channel,
 			message,
 			content,
+			allow_empty: attachments_remain,
+		})
+	}
+	pub fn prepare_clear_embeds(&mut self, channel: Id, message: Id) -> Option<Command> {
+		if !self.can_clear_embeds(channel, message) {
+			self.status = "This message's embeds cannot be removed with the current access";
+			return None;
+		}
+		// Edit Message requires including every previously set flag bit alongside
+		// the new one, so a bare SUPPRESS_EMBEDS would clear bits like HAS_THREAD.
+		let flags = self.timeline.get(message).map_or(0, |m| m.flags) | (1 << 2);
+		let request = self.optimistic_clear_embeds(channel, message)?;
+		Some(Command::ClearEmbeds {
+			request,
+			channel,
+			message,
+			flags,
 		})
 	}
 	pub fn prepare_delete(&mut self, channel: Id, message: Id) -> Option<Command> {

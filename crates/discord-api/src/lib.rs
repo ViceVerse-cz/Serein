@@ -30,6 +30,7 @@ mod server_integrations;
 mod server_invites;
 mod server_roles;
 mod server_settings;
+mod server_tools;
 pub mod spotify;
 pub mod upload;
 mod user_actions;
@@ -66,6 +67,7 @@ pub(crate) const BLOCKED_FOR_NOW: &str =
 	"Discord is limiting requests from this client. Wait a minute and try again.";
 /// One thread channel, or one message, stays far below this documented read budget.
 const THREAD_PREVIEW_BYTES: usize = 64 * 1024;
+const MESSAGE_REQUEST_BYTES: usize = 512 * 1024;
 
 /// `GET /channels/{id}/messages` for a report: digits become `{id}`, and any segment that is not
 /// a lowercase path word becomes `{}`. Codes, emoji and webhook tokens are `{}` even when they
@@ -306,6 +308,8 @@ struct Extras<'a> {
 	prepare: Option<&'a mut (dyn FnMut() -> Result<serde_json::Value, Failure> + Send)>,
 	/// A rejected token returns `Expired` without ending the session; the Gateway decides.
 	advisory: bool,
+	/// Records the final HTTP status of a successful response.
+	status_slot: Option<&'a mut Option<StatusCode>>,
 }
 
 enum RequestContent {
@@ -679,6 +683,29 @@ impl DiscordApi {
 		)
 		.await
 	}
+	/// Like [`Self::request_limited`], also reporting the successful HTTP status.
+	async fn request_limited_status(
+		&self,
+		method: Method,
+		path: &str,
+		body: Option<serde_json::Value>,
+		max_bytes: usize,
+	) -> Result<(StatusCode, Vec<u8>), Failure> {
+		let mut status = None;
+		let bytes = self
+			.request_with_content(
+				method,
+				path,
+				body.map(RequestContent::Json),
+				max_bytes,
+				Extras {
+					status_slot: Some(&mut status),
+					..Extras::default()
+				},
+			)
+			.await?;
+		Ok((status.unwrap_or(StatusCode::OK), bytes))
+	}
 	async fn request_multipart_limited(
 		&self,
 		path: &str,
@@ -761,6 +788,7 @@ impl DiscordApi {
 			context,
 			mut prepare,
 			advisory,
+			mut status_slot,
 		} = extras;
 		// Only typed adapter methods construct paths. Never accept a URL or route from UI/content.
 		if !path.starts_with('/')
@@ -1112,6 +1140,9 @@ impl DiscordApi {
 					Failure::Protocol
 				});
 			}
+			if let Some(slot) = status_slot.as_deref_mut() {
+				*slot = Some(status);
+			}
 			return Ok(std::mem::take(&mut *bytes));
 		}
 	}
@@ -1297,7 +1328,56 @@ impl DiscordApi {
 		{
 			return Err(Failure::Protocol);
 		}
-		Ok(client_core::thread_previews::Loaded { channel, last })
+		Ok(client_core::thread_previews::Loaded {
+			channel: channel.map(Box::new),
+			last,
+		})
+	}
+	/// The opening messages of up to 25 pending message requests.
+	///
+	/// Unofficial: docs.discord.food documents the route, its 25-id limit and the two fields. The
+	/// answer may leave requests out; a message of another conversation is dropped.
+	async fn message_request_previews(
+		&self,
+		channels: &[Id],
+	) -> Result<Vec<model::Message>, Failure> {
+		use client_core::message_requests::MAX_BATCH;
+		#[derive(serde::Deserialize)]
+		struct Supplemental {
+			channel_id: Id,
+			#[serde(default)]
+			message_preview: Option<MessageDto>,
+		}
+		if channels.is_empty() || channels.len() > MAX_BATCH {
+			return Err(Failure::Protocol);
+		}
+		let query = channels
+			.iter()
+			.map(|channel| format!("channel_ids={channel}"))
+			.collect::<Vec<_>>()
+			.join("&");
+		let bytes = self
+			.request_limited(
+				Method::GET,
+				&format!("/users/@me/message-requests/supplemental-data?{query}"),
+				None,
+				MESSAGE_REQUEST_BYTES,
+			)
+			.await?;
+		let entries: Vec<Supplemental> = decode(&bytes).map_err(|_| Failure::Protocol)?;
+		if entries.len() > MAX_BATCH {
+			return Err(Failure::Capacity);
+		}
+		Ok(entries
+			.into_iter()
+			.filter_map(|entry| {
+				let message = entry.message_preview?.into_model();
+				(message.id.0 != 0
+					&& message.channel == entry.channel_id
+					&& channels.contains(&entry.channel_id))
+				.then_some(message)
+			})
+			.collect())
 	}
 	/// One bounded 50-message history page, before or after a cursor or at the latest message.
 	async fn history(
@@ -1601,25 +1681,23 @@ impl DiscordApi {
 				parent,
 				request,
 			} => {
-				// Documented single-message read; a thread shares its id with its starter.
+				// A thread shares its id with its starter. Normal-user sessions read one
+				// message through history, not the bot-only single-message endpoint.
+				// Never use a neighbor.
 				let result = self
 					.request(
 						Method::GET,
-						&format!("/channels/{parent}/messages/{thread}"),
+						&format!("/channels/{parent}/messages?limit=1&around={thread}"),
 						None,
 					)
 					.await
 					.and_then(|bytes| {
-						decode::<MessageDto>(&bytes)
-							.map(MessageDto::into_model)
-							.map_err(|_| Failure::Protocol)
-					})
-					.and_then(|message| {
-						if message.id == thread && message.channel == parent {
-							Ok(message)
-						} else {
-							Err(Failure::Protocol)
+						let [dto] =
+							decode::<[MessageDto; 1]>(&bytes).map_err(|_| Failure::Protocol)?;
+						if dto.id != thread || dto.channel_id != parent {
+							return Err(Failure::Protocol);
 						}
+						Ok(dto.into_model())
 					});
 				Event::ThreadStarter {
 					thread,
@@ -1637,6 +1715,14 @@ impl DiscordApi {
 				request,
 				result: self.thread_preview(guild, thread, needs_channel).await,
 			},
+			Command::MessageRequestPreviews { channels, request } => {
+				let result = self.message_request_previews(&channels).await;
+				Event::MessageRequestPreviews {
+					channels,
+					request,
+					result,
+				}
+			}
 			Command::Pins {
 				channel,
 				before,
@@ -2182,8 +2268,9 @@ impl DiscordApi {
 				channel,
 				message,
 				content,
+				allow_empty,
 			} => {
-				if content.trim().is_empty()
+				if (content.trim().is_empty() && !allow_empty)
 					|| content.chars().count() > client_core::MAX_PREMIUM_CONTENT
 				{
 					return Event::Edited {
@@ -2199,6 +2286,33 @@ impl DiscordApi {
 						Method::PATCH,
 						&format!("/channels/{channel}/messages/{message}"),
 						Some(body),
+					)
+					.await
+					.and_then(|bytes| {
+						decode::<MessageDto>(&bytes)
+							.map(MessageDto::into_model)
+							.map_err(|_| Failure::Ambiguous)
+					});
+				Event::Edited {
+					request,
+					channel,
+					message,
+					result,
+				}
+			}
+			Command::ClearEmbeds {
+				request,
+				channel,
+				message,
+				flags,
+			} => {
+				// The message keeps its text; embeds are dropped. `flags` already carries
+				// every previously set bit OR SUPPRESS_EMBEDS, as Edit Message requires.
+				let result = self
+					.request(
+						Method::PATCH,
+						&format!("/channels/{channel}/messages/{message}"),
+						Some(serde_json::json!({"flags": flags})),
 					)
 					.await
 					.and_then(|bytes| {
@@ -3478,6 +3592,86 @@ mod tests {
 		}
 	}
 	#[tokio::test]
+	async fn clear_embeds_patches_suppress_flag_and_returns_edited_message() {
+		use tokio::{
+			io::{AsyncReadExt, AsyncWriteExt},
+			net::TcpListener,
+		};
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_CLEAR_EMBEDS_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let server = tokio::spawn(async move {
+				let (mut socket, _) = listener.accept().await.unwrap();
+				let mut request = Vec::new();
+				loop {
+					let mut bytes = [0; 1024];
+					let count = socket.read(&mut bytes).await.unwrap();
+					assert!(count > 0);
+					request.extend_from_slice(&bytes[..count]);
+					assert!(request.len() < 4096);
+					let Some(headers_end) = request.windows(4).position(|w| w == b"\r\n\r\n") else {
+						continue;
+					};
+					let headers = std::str::from_utf8(&request[..headers_end]).unwrap();
+					let length = headers
+						.lines()
+						.find_map(|line| {
+							line.to_ascii_lowercase()
+								.strip_prefix("content-length: ")
+								.and_then(|value| value.parse::<usize>().ok())
+						})
+						.unwrap();
+					if request.len() >= headers_end + 4 + length {
+						assert!(
+							headers.starts_with("PATCH /channels/20/messages/100 HTTP/1.1\r\n")
+						);
+						assert_eq!(
+							&request[headers_end + 4..headers_end + 4 + length],
+							br#"{"flags":36}"#
+						);
+						break;
+					}
+				}
+				let body = r#"{"id":"100","channel_id":"20","author":{"id":"1","username":"Synthetic"},"content":"https://example.invalid","flags":36,"embeds":[]}"#;
+				socket
+					.write_all(
+						format!(
+							"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+							body.len()
+						)
+						.as_bytes(),
+					)
+					.await
+					.unwrap();
+			});
+			let event = api
+				.execute(Command::ClearEmbeds {
+					request: 7,
+					channel: model::Id(20),
+					message: model::Id(100),
+					// HAS_THREAD (32) already set on the message, plus SUPPRESS_EMBEDS.
+					flags: 36,
+				})
+				.await;
+			assert!(matches!(
+				&event,
+				Event::Edited {
+					request: 7,
+					channel: model::Id(20),
+					message: model::Id(100),
+					result: Ok(updated),
+				} if updated.flags == 36 && updated.embeds_suppressed && updated.embeds.is_empty()
+			));
+			server.await.unwrap();
+		})
+		.await
+		.unwrap();
+	}
+	#[tokio::test]
 	async fn history_after_includes_zero_and_rejects_combined_cursors() {
 		{
 			use model::Id;
@@ -4728,6 +4922,82 @@ mod tests {
 						.content,
 					"Latest reply"
 				);
+			} else {
+				assert_eq!(result.err(), Some(Failure::Protocol));
+			}
+		}
+		// One read names every request; empty and foreign previews are left out.
+		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let mut api = DiscordApi::new(Arc::new(
+			SessionSecret::from_owner_input("SYNTHETIC_REQUEST_PREVIEW_TOKEN".into()).unwrap(),
+		))
+		.unwrap();
+		api.base = format!("http://{}", listener.local_addr().unwrap());
+		let server = tokio::spawn(async move {
+			serve(
+				&listener,
+				"/users/@me/message-requests/supplemental-data?channel_ids=70&channel_ids=71&channel_ids=72",
+				r#"[{"channel_id":"70","message_preview":{"id":"81","channel_id":"70","author":{"id":"9","username":"Synthetic"},"content":"Hello"}},{"channel_id":"71","message_preview":null},{"channel_id":"72","message_preview":{"id":"82","channel_id":"99","author":{"id":"9","username":"Synthetic"},"content":"Foreign"}}]"#,
+			)
+			.await;
+		});
+		let event = tokio::time::timeout(
+			Duration::from_secs(10),
+			api.execute(Command::MessageRequestPreviews {
+				channels: vec![Id(70), Id(71), Id(72)],
+				request: 7,
+			}),
+		)
+		.await
+		.unwrap();
+		server.await.unwrap();
+		let Event::MessageRequestPreviews {
+			result: Ok(messages),
+			..
+		} = event
+		else {
+			panic!("MessageRequestPreviews")
+		};
+		assert_eq!(messages.len(), 1);
+		assert_eq!(messages[0].content, "Hello");
+		// A normal-user session reads the starter through history, never the single-message
+		// route, and a neighboring message must not stand in for a missing starter.
+		for (message_id, accepted) in [("70", true), ("71", false)] {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_THREAD_STARTER_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let body = format!(
+				r#"[{{"id":"{message_id}","channel_id":"20","author":{{"id":"9","username":"Synthetic"}},"content":"Starter text"}}]"#
+			);
+			let server = tokio::spawn(async move {
+				serve(&listener, "/channels/20/messages?limit=1&around=70", &body).await;
+			});
+			let event = tokio::time::timeout(
+				Duration::from_secs(10),
+				api.execute(Command::ThreadStarter {
+					thread: Id(70),
+					parent: Id(20),
+					request: 7,
+				}),
+			)
+			.await
+			.unwrap();
+			server.await.unwrap();
+			let Event::ThreadStarter {
+				thread,
+				request,
+				result,
+			} = event
+			else {
+				panic!("ThreadStarter")
+			};
+			assert_eq!((thread, request), (Id(70), 7));
+			if accepted {
+				let starter = result.expect("the exact starter answers");
+				assert_eq!((starter.id, starter.channel), (Id(70), Id(20)));
 			} else {
 				assert_eq!(result.err(), Some(Failure::Protocol));
 			}

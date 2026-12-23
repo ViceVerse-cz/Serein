@@ -210,21 +210,18 @@ impl Cards {
 							.as_ref()
 							.is_some_and(|u| u.id == message.author.id)
 					{
-						ui.menu_button(icons::atom(Icon::More, 16.0, colors.muted), |ui| {
-							ui.label(translate("polls-card-end-confirm"));
-							if ui
-								.add_enabled(
-									enabled,
-									egui::Button::new(translate("polls-card-end-now")),
-								)
-								.clicked()
+						let more =
+							icons::button(ui, Icon::More, 24.0, &translate("polls-card-end-poll"));
+						crate::menu::dropdown_end(&more, |ui| {
+							crate::menu::note(ui, translate("polls-card-end-confirm"));
+							if crate::menu::Item::key("polls-card-end-now")
+								.danger()
+								.enabled(enabled)
+								.pick(ui)
 							{
 								action = Some(Action::End);
-								ui.close();
 							}
-						})
-						.response
-						.on_hover_text(translate("polls-card-end-poll"));
+						});
 					}
 				});
 				if let Some(error) = state.polls.error {
@@ -502,11 +499,13 @@ impl Creator {
 		ctx: &egui::Context,
 		state: &mut State,
 		avatars: &mut Avatars,
+		hide_nitro_emojis: bool,
 	) -> Option<Action> {
 		let Self {
 			draft: slot,
 			picker,
 		} = self;
+		picker.hide_nitro_emojis = hide_nitro_emojis;
 		let draft = slot.as_mut()?;
 		if state.selected != Some(draft.channel) || state.polls.created != draft.created {
 			*slot = None;
@@ -680,7 +679,6 @@ fn answer_field(
 					let emoji = emoji_button(ui, answer.emoji.as_ref(), open, avatars, demo);
 					let text = ui.add(
 						egui::TextEdit::singleline(&mut answer.text)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(translate_args(
 								"polls-creator-answer-hint",
 								&[("number", &(index + 1).to_string())],

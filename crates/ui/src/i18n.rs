@@ -160,12 +160,12 @@ impl Language {
 		self.lookup(key, None)
 	}
 
-	fn text_with_args(self, key: &str, values: &[(&'static str, &str)]) -> String {
+	pub fn text_with_args(self, key: &str, values: &[(&'static str, &str)]) -> String {
 		self.text_with_count(key, None, values)
 	}
 
 	/// `$count` is passed as a number, so catalogs can select their plural forms on it.
-	fn text_with_count(
+	pub fn text_with_count(
 		self,
 		key: &str,
 		count: Option<usize>,
@@ -654,15 +654,12 @@ mod tests {
 			"語音及視訊"
 		);
 		assert_eq!(Language::ChineseSimplified.text("page-voice"), "语音及视频");
-		assert_eq!(
-			Language::Czech.text("message-menu-copy"),
-			"Kopírovat zprávu"
-		);
+		assert_eq!(Language::Czech.text("message-menu-copy"), "Kopírovat text");
 		assert_eq!(
 			Language::Czech.text("voice-device-default"),
 			"Výchozí nastavení systému"
 		);
-		assert_eq!(Language::English.text("message-menu-copy"), "Copy message");
+		assert_eq!(Language::English.text("message-menu-copy"), "Copy Text");
 		assert!(Language::English.try_text("Copy message").is_none());
 		assert_eq!(
 			Language::English.text_with_args(
@@ -671,6 +668,20 @@ mod tests {
 			),
 			"Delete \u{2068}General\u{2069}? Its channels will remain in the server. This cannot be undone."
 		);
+	}
+
+	#[test]
+	fn localized_tray_menu_formats_polish_dynamic_labels() {
+		let language = Language::Polish;
+		assert_eq!(language.text("tray-show"), "Pokaż Serein");
+		for count in [1, 2, 5, 22] {
+			let text = language.text_with_count("tray-unread", Some(count), &[]);
+			assert!(text.starts_with("Nieprzeczytane wzmianki i wiadomości prywatne:"));
+			assert!(text.contains(&count.to_string()));
+		}
+		let text = language.text_with_args("tray-in-voice", &[("channel", "Kanał_ą&")]);
+		assert!(text.starts_with("Kanał głosowy:"));
+		assert!(text.contains("Kanał_ą&"));
 	}
 
 	#[test]
@@ -795,6 +806,14 @@ mod tests {
 				}
 			}
 		}
+	}
+
+	#[test]
+	fn russian_typing_verb_is_singular_only_for_one_typist() {
+		set_current(Language::Russian);
+		// CLDR `one` also covers 21 and 31, which are groups that need the plural verb.
+		assert_eq!(translate_count("typing-verb", 1, &[]), " печатает…");
+		assert_eq!(translate_count("typing-verb", 21, &[]), " печатают…");
 	}
 
 	#[test]

@@ -5,7 +5,12 @@ pub enum Action {
 	Reload,
 	Toggle(ReactionEmoji),
 	Inspect(ReactionEmoji, bool),
+	/// Open the emoji picker anchored to this rect/trigger (the inline add-reaction pill).
+	Add(egui::Rect, egui::Id),
 }
+
+/// Width of the inline add-reaction pill, shared by [`show`] and [`estimated_height`].
+const ADD_WIDTH: f32 = 34.0;
 
 fn reacting_names<'a>(names: impl Iterator<Item = &'a str>, count: u32) -> String {
 	let names = names.take(3).collect::<Vec<_>>();
@@ -56,7 +61,12 @@ fn reaction_button(
 
 /// Height of the pill strip, using the same row size as [`show`].
 /// Empty and still-loading counts reserve nothing.
-pub fn estimated_height(ui: &egui::Ui, reactions: Option<&[Reaction]>, width: f32) -> f32 {
+pub fn estimated_height(
+	ui: &egui::Ui,
+	reactions: Option<&[Reaction]>,
+	width: f32,
+	show_add: bool,
+) -> f32 {
 	let Some(reactions) = reactions.filter(|reactions| !reactions.is_empty()) else {
 		return 0.0;
 	};
@@ -82,6 +92,9 @@ pub fn estimated_height(ui: &egui::Ui, reactions: Option<&[Reaction]>, width: f3
 			used = if used == 0.0 { pill } else { used + 4.0 + pill };
 		}
 	}
+	if show_add && (used == 0.0 || used + 4.0 + ADD_WIDTH > width) {
+		rows += 1;
+	}
 	6.0 + rows as f32 * 30.0
 }
 
@@ -96,6 +109,7 @@ pub fn show(
 	message: model::Id,
 	details: Option<&client_core::reactions::ReactionUsers>,
 	can_react: impl Fn(&ReactionEmoji, bool) -> bool,
+	can_add: bool,
 ) -> Option<Action> {
 	// Unknown cached counts are not a failure while history/reactions are loading.
 	// Allocate no placeholder row, so reaction-free messages do not jump in height.
@@ -229,23 +243,18 @@ pub fn show(
 			if copy_markup {
 				// The tweak turns right-click into a menu that keeps the reactor list one
 				// choice away.
-				egui::Popup::context_menu(&response).show(|ui| {
-					if ui
-						.button(crate::i18n::translate(
-							"timeline-message-actions-view-reactions",
-						))
-						.clicked()
+				crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+					use crate::{icons::Icon, menu::Item};
+					if Item::key("timeline-message-actions-view-reactions")
+						.icon(Icon::Smile)
+						.pick(ui)
 					{
 						action = Some(Action::Inspect(reaction.emoji.clone(), true));
-						ui.close();
 					}
 					if let Some(markup) = crate::emoji::reaction_markup(&reaction.emoji)
-						&& ui
-							.button(crate::i18n::translate("emoji-copy-markup"))
-							.clicked()
+						&& Item::key("emoji-copy-markup").icon(Icon::Copy).pick(ui)
 					{
 						ui.ctx().copy_text(markup);
-						ui.close();
 					}
 				});
 			} else if secondary_clicked {
@@ -255,8 +264,37 @@ pub fn show(
 				action = Some(Action::Toggle(reaction.emoji.clone()));
 			}
 		}
+		// Hidden, not disabled, when the reader cannot add: a greyed pill beside the
+		// live ones would read as a broken reaction.
+		if can_add && enabled && !writing && !refreshing {
+			let label = crate::i18n::translate("reactions-add-button-add-reaction");
+			let response = ui.add(inline_add_button());
+			response.widget_info(|| {
+				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
+			});
+			let response = crate::icons::immediate_tooltip(response, &label);
+			if response.clicked() {
+				action = Some(Action::Add(response.rect, response.id));
+			}
+		}
 	});
 	action
+}
+
+/// The inline add-reaction pill button (icon only; its label is the accessible name).
+fn inline_add_button() -> egui::Button<'static> {
+	// 18px matches the emoji images in the neighbouring pills; the colour follows
+	// the button's state (fallback_text_color) instead of a baked-in ink.
+	egui::Button::new(egui::Atom::paint(egui::Vec2::splat(18.0), |ui, args| {
+		crate::icons::paint(
+			ui.painter(),
+			crate::icons::Icon::Smile,
+			args.rect,
+			args.fallback_text_color,
+		);
+	}))
+	.min_size(egui::vec2(ADD_WIDTH, 26.0))
+	.corner_radius(6)
 }
 
 pub fn show_frozen(
@@ -310,22 +348,50 @@ pub fn add_button(
 }
 
 /// Hover-bar reactions before the reader has used any emoji this session.
-pub const QUICK_DEFAULTS: [&str; 3] = ["👍", "❤️", "😂"];
+pub const QUICK_DEFAULTS: [&str; QUICK] = ["👍", "❤️", "😂", "👀"];
+/// Quick reactions in a message's menu; the hover bar shows the first [`HOVER_QUICK`].
+pub const QUICK: usize = 4;
+pub const HOVER_QUICK: usize = 3;
 
 /// One quick reaction in the message hover bar, sized like its icon buttons.
 pub fn quick_button(ui: &mut egui::Ui, emoji: &str, reacted: bool) -> egui::Response {
+	quick_reaction(ui, emoji, reacted, egui::Vec2::splat(28.0), None)
+}
+
+/// One quick reaction in a message's menu, on its own rounded tile.
+pub fn quick_tile(
+	ui: &mut egui::Ui,
+	emoji: &str,
+	reacted: bool,
+	size: egui::Vec2,
+) -> egui::Response {
+	let rest = crate::menu::highlight(ui);
+	quick_reaction(ui, emoji, reacted, size, Some(rest))
+}
+
+fn quick_reaction(
+	ui: &mut egui::Ui,
+	emoji: &str,
+	reacted: bool,
+	size: egui::Vec2,
+	rest: Option<egui::Color32>,
+) -> egui::Response {
 	let colors = crate::design::palette(ui);
-	let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(28.0), egui::Sense::click());
-	if reacted || response.hovered() || response.has_focus() {
-		ui.painter().rect_filled(
-			rect,
-			6,
-			if reacted {
-				colors.selected
-			} else {
-				colors.hover
-			},
-		);
+	let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+	let hot = response.hovered() || response.has_focus();
+	let fill = if reacted {
+		Some(colors.selected)
+	} else if hot {
+		Some(match rest {
+			Some(rest) => crate::design::mix(rest, colors.text_strong, 0.1),
+			None => colors.hover,
+		})
+	} else {
+		rest
+	};
+	if let Some(fill) = fill {
+		ui.painter()
+			.rect_filled(rect, if rest.is_some() { 8 } else { 6 }, fill);
 	}
 	let base = if response.hovered() && ui.is_enabled() {
 		24.0
@@ -582,6 +648,7 @@ mod tests {
 							assert!(!add, "The owned reaction is removed");
 							toggle
 						},
+						false,
 					);
 				});
 				assert!(output.platform_output.commands.is_empty());

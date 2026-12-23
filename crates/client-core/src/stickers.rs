@@ -183,6 +183,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -196,6 +197,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(Id(1)),
 			auth: AuthState::Authenticated,

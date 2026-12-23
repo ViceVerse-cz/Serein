@@ -421,19 +421,35 @@ pub fn settings_page<R>(
 	add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
 	let page = egui::Id::unique(&id_salt);
-	egui::ScrollArea::vertical()
+	let body = ui.available_rect_before_wrap();
+	// The scroll bar sits beside the page, not over the right edge of its cards.
+	let mut gutter = body;
+	gutter.max.x += SCROLL_GUTTER;
+	let mut scroll = ui.new_child(
+		egui::UiBuilder::new()
+			.id_salt("settings-page")
+			.max_rect(gutter)
+			.layout(egui::Layout::top_down(egui::Align::Min)),
+	);
+	let inner = egui::ScrollArea::vertical()
 		.id_salt(id_salt)
 		.auto_shrink([false, false])
-		.show(ui, |ui| {
+		.show(&mut scroll, |ui| {
 			page_fade(ui, page);
+			ui.set_max_width(body.width());
 			fixed_width(ui, |ui| {
 				let inner = add(ui);
 				ui.add_space(24.0);
 				inner
 			})
 		})
-		.inner
+		.inner;
+	ui.advance_cursor_after_rect(body);
+	inner
 }
+
+/// Room the page scroll bar takes from the shell's right margin.
+const SCROLL_GUTTER: f32 = 14.0;
 
 /// Fades a settings page in when `page` differs from the page shown last frame.
 /// Only one settings layer is visible at a time, so one shared slot is enough; the first
@@ -477,20 +493,20 @@ pub fn danger_nav_item(ui: &mut egui::Ui, label: &str) -> egui::Response {
 		ui.painter()
 			.rect_filled(rect, 8, colors.danger.gamma_multiply(0.16));
 	}
-	ui.painter().text(
-		egui::pos2(rect.left() + 12.0, rect.center().y),
-		egui::Align2::LEFT_CENTER,
-		&label,
-		egui::FontId::new(15.0, design::medium_family(ui.ctx())),
-		tint,
-	);
 	icons::paint(
 		ui.painter(),
 		icons::Icon::Trash,
 		egui::Rect::from_center_size(
-			egui::pos2(rect.right() - 17.0, rect.center().y),
+			egui::pos2(rect.left() + 21.0, rect.center().y),
 			egui::Vec2::splat(18.0),
 		),
+		tint,
+	);
+	ui.painter().text(
+		egui::pos2(rect.left() + 40.0, rect.center().y),
+		egui::Align2::LEFT_CENTER,
+		&label,
+		egui::FontId::new(15.0, design::medium_family(ui.ctx())),
 		tint,
 	);
 	response

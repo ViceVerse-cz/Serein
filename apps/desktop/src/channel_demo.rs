@@ -2,7 +2,7 @@
 use client_core::{
 	Event, State,
 	auth::Failure,
-	channel_actions::{Action, Edit, ForumEdit, Mute, Outcome, PostDetails},
+	channel_actions::{Action, Edit, ForumEdit, Mute, Outcome, PostDetails, VoiceEdit},
 };
 use model::{Channel, Id};
 
@@ -48,6 +48,18 @@ pub fn execute(
 							.and_then(|p| p.overwrites.clone())
 							.unwrap_or_default(),
 						forum: forum_settings(source),
+						voice: matches!(source.kind, 2 | 13).then(|| {
+							Box::new(VoiceEdit {
+								bitrate: source.bitrate.unwrap_or(64_000),
+								user_limit: source.user_limit.unwrap_or(0).into(),
+								full_video: false,
+							})
+						}),
+						hide_after: if matches!(source.kind, 0 | 5) {
+							4320
+						} else {
+							0
+						},
 						..Edit::default()
 					}
 				}))
@@ -57,6 +69,7 @@ pub fn execute(
 			| Action::PostArchive(_)
 			| Action::PostLock(_)
 			| Action::PostRename(_)
+			| Action::PostTag(..)
 			| Action::PostPin(_)
 			| Action::PostMute(_)
 			| Action::PostNotifications(_)) => {
@@ -71,6 +84,13 @@ pub fn execute(
 					Action::PostArchive(value) => details.archived = value,
 					Action::PostLock(value) => details.locked = value,
 					Action::PostRename(value) => updated.name = value,
+					Action::PostTag(tag, on) => {
+						let applied = &mut updated.tags.get_or_insert_default().applied;
+						applied.retain(|id| *id != tag);
+						if on {
+							applied.push(tag);
+						}
+					}
 					Action::PostPin(value) => details.pinned = value,
 					Action::PostNotifications(value) => details.level = value,
 					Action::PostMute(value) => {

@@ -10,6 +10,61 @@ pub(crate) enum CaptureTarget {
 	Custom(usize),
 }
 
+fn localized_action(action: KeybindAction) -> String {
+	crate::i18n::translate(match action {
+		KeybindAction::ShowShortcuts => "keybinds-action-show-shortcuts",
+		KeybindAction::SwitchConversation => "keybinds-action-switch-conversation",
+		KeybindAction::SearchConversation => "keybinds-action-search-conversation",
+		KeybindAction::CloseOverlay => "keybinds-action-close-overlay",
+		KeybindAction::NavigateBack => "keybinds-action-navigate-back",
+		KeybindAction::NavigateForward => "keybinds-action-navigate-forward",
+		KeybindAction::PreviousChannel => "keybinds-action-previous-channel",
+		KeybindAction::NextChannel => "keybinds-action-next-channel",
+		KeybindAction::PreviousUnreadChannel => "keybinds-action-previous-unread-channel",
+		KeybindAction::NextUnreadChannel => "keybinds-action-next-unread-channel",
+		KeybindAction::PreviousServer => "keybinds-action-previous-server",
+		KeybindAction::NextServer => "keybinds-action-next-server",
+		KeybindAction::ToggleServerList => "keybinds-action-toggle-server-list",
+		KeybindAction::MarkChannelRead => "keybinds-action-mark-channel-read",
+		KeybindAction::OpenEmojiPicker => "keybinds-action-open-emoji-picker",
+		KeybindAction::OpenGifPicker => "keybinds-action-open-gif-picker",
+		KeybindAction::OpenStickerPicker => "keybinds-action-open-sticker-picker",
+		KeybindAction::SendMessage => "lib-ime-updates-text-send-message",
+		KeybindAction::InsertNewLine => "keybinds-action-insert-new-line",
+		KeybindAction::EditLastMessage => "keybinds-action-edit-last-message",
+		KeybindAction::Bold => "keybinds-action-bold",
+		KeybindAction::Italic => "keybinds-action-italic",
+		KeybindAction::Underline => "keybinds-action-underline",
+		KeybindAction::Strikethrough => "keybinds-action-strikethrough",
+		KeybindAction::InlineCode => "keybinds-action-inline-code",
+		KeybindAction::CodeBlock => "keybinds-action-code-block",
+		KeybindAction::Spoiler => "attachments-spoiler-label",
+		KeybindAction::PushToTalk => "voice-voice-popup-content-push-to-talk",
+		KeybindAction::PushToMute => "keybinds-action-push-to-mute",
+		KeybindAction::ToggleMute => "keybinds-action-toggle-mute",
+		KeybindAction::ToggleDeafen => "keybinds-action-toggle-deafen",
+		KeybindAction::CopyIssueDiagnostics => "keybinds-action-copy-issue-diagnostics",
+	})
+}
+
+#[cfg(test)]
+#[test]
+fn action_labels_follow_locale_and_conflicts_use_the_same_label() {
+	use crate::i18n::{self, Language};
+
+	let previous = i18n::current();
+	i18n::set_current(Language::English);
+	let english = localized_action(KeybindAction::ShowShortcuts);
+	i18n::set_current(Language::Polish);
+	let polish = localized_action(KeybindAction::ShowShortcuts);
+	let conflict = i18n::translate_args("keybinds-conflict", &[("name", &polish)]);
+	i18n::set_current(previous);
+
+	assert_ne!(english, polish);
+	assert!(conflict.contains(polish.as_str()));
+	assert!(!conflict.contains(english.as_str()));
+}
+
 const NAVIGATION: &[KeybindAction] = &[
 	KeybindAction::ShowShortcuts,
 	KeybindAction::SwitchConversation,
@@ -60,40 +115,40 @@ pub(super) fn show(
 ) {
 	section(
 		ui,
-		&crate::i18n::translate("keybinds-section-navigation"),
-		&crate::i18n::translate("keybinds-section-navigation-desc"),
+		"keybinds-section-navigation",
+		"keybinds-section-navigation-description",
 		NAVIGATION,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		&crate::i18n::translate("keybinds-section-chat"),
-		&crate::i18n::translate("keybinds-section-chat-desc"),
+		"keybinds-section-chat",
+		"keybinds-section-chat-description",
 		CHAT,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		&crate::i18n::translate("keybinds-section-messages"),
-		&crate::i18n::translate("keybinds-section-messages-desc"),
+		"keybinds-section-messages",
+		"keybinds-section-messages-description",
 		MESSAGES,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		&crate::i18n::translate("keybinds-section-text-formatting"),
-		&crate::i18n::translate("keybinds-section-text-formatting-desc"),
+		"keybinds-section-formatting",
+		"keybinds-section-formatting-description",
 		FORMATTING,
 		bindings,
 		capturing,
 	);
 	section(
 		ui,
-		&crate::i18n::translate("keybinds-section-development"),
-		&crate::i18n::translate("keybinds-section-development-desc"),
+		"keybinds-section-development",
+		"keybinds-section-development-description",
 		&[KeybindAction::CopyIssueDiagnostics],
 		bindings,
 		capturing,
@@ -109,7 +164,6 @@ pub(super) fn show_voice(
 	capturing: &mut Option<CaptureTarget>,
 	global_status: &str,
 ) {
-	let colors = design::palette(ui);
 	voice_section(ui, bindings, capturing);
 	ui.add_space(10.0);
 	let mut release = bindings
@@ -117,19 +171,14 @@ pub(super) fn show_voice(
 		.min(model::keybinds::MAX_PUSH_TO_TALK_RELEASE_MS);
 	design::slider_row(
 		ui,
-		"keybinds-ptt-release-delay",
-		Some("keybinds-ptt-release-delay-desc"),
+		"keybinds-release-delay",
+		Some("keybinds-release-delay-description"),
 		&mut release,
 		0..=model::keybinds::MAX_PUSH_TO_TALK_RELEASE_MS,
 		&format!(" {}", crate::i18n::translate("keybinds-ms-suffix")),
 	);
 	bindings.push_to_talk_release_ms = release;
 	ui.add_space(10.0);
-	ui.label(design::eyebrow(
-		ui,
-		crate::i18n::translate("keybinds-show-voice-global-availability"),
-		colors.muted,
-	));
 	design::switch(
 		ui,
 		"keybinds-show-voice-enable-global-keybinds",
@@ -149,8 +198,8 @@ fn voice_section(
 ) {
 	section(
 		ui,
-		&crate::i18n::translate("keybinds-section-voice"),
-		"Control your microphone and incoming audio during a connected call.",
+		"keybinds-section-voice",
+		"keybinds-section-voice-description",
 		VOICE,
 		bindings,
 		capturing,
@@ -436,7 +485,7 @@ fn row(
 			egui::vec2((ui.available_width() - 210.0).max(0.0), 46.0),
 			egui::Layout::left_to_right(egui::Align::Center),
 			|ui| {
-				ui.label(action.label());
+				ui.label(localized_action(action));
 				if bindings.builtin_is_global(action) && bindings.global_enabled {
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
@@ -576,13 +625,13 @@ fn custom_row(
 			|ui| {
 				crate::design::Select::from_id_salt(("keybind-custom-action", index))
 					.width((ui.available_width() - 12.0).clamp(80.0, 210.0))
-					.selected_text(action.label())
+					.selected_text(localized_action(action))
 					.show_ui(ui, |ui| {
 						for candidate in KeybindAction::ALL {
 							ui.selectable_value(
 								&mut bindings.custom[index].action,
 								candidate,
-								candidate.label(),
+								localized_action(candidate),
 							);
 						}
 					});
@@ -670,9 +719,9 @@ fn conflict_visual(ui: &egui::Ui, target: CaptureTarget) -> (f32, f32, Option<St
 	(
 		blink_factor,
 		fade_alpha,
-		Some(format!(
-			"Already bound to {}.",
-			notice.conflicting_action.label()
+		Some(crate::i18n::translate_args(
+			"keybinds-conflict",
+			&[("name", &localized_action(notice.conflicting_action))],
 		)),
 	)
 }
@@ -775,14 +824,60 @@ fn consume_button(
 	matched
 }
 
-pub(crate) fn down(input: &InputState, chord: &KeyChord) -> bool {
-	let held = match button_from_name(&chord.key) {
-		Some(button) => input.pointer.button_down(button),
-		None => key_name_to_egui(&chord.key).is_some_and(|key| input.key_down(key)),
-	};
-	// Extra Alt never matches, as in `pressed`.
+/// Whether `chord` is held. A hold starts like `pressed`, where extra Alt never matches. Once
+/// `holding`, extra modifiers no longer end it: Alt+Tab, Shift or Ctrl pressed over a
+/// push-to-talk key keep transmitting until the key or one of its own modifiers is released.
+pub(crate) fn down(input: &InputState, chord: &KeyChord, holding: bool) -> bool {
+	if holding && continues(input, chord) {
+		return keeps(chord, input.modifiers);
+	}
+	if !key_state(input, chord).0 {
+		return false;
+	}
 	let wanted = egui_modifiers(chord.modifiers);
-	held && input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
+	input.modifiers.matches_logically(wanted) && (wanted.alt || !input.modifiers.alt)
+}
+
+/// Whether a hold of `chord` from the last frame may go on into this one. A release and a new
+/// press in one frame start a new hold, which must match exactly. That goes for the chord's
+/// own modifiers too, seen in the frame's modifier changes.
+pub(crate) fn continues(input: &InputState, chord: &KeyChord) -> bool {
+	let (held, released) = key_state(input, chord);
+	held && !released
+		&& input.events.iter().all(|event| match event {
+			Event::ModifiersChanged(modifiers) => keeps(chord, *modifiers),
+			_ => true,
+		})
+}
+
+/// Whether the key or button of `chord` is down without a release this frame, so it has stayed
+/// down since an earlier frame or was just pressed.
+pub(crate) fn still_down(input: &InputState, chord: &KeyChord) -> bool {
+	let (held, released) = key_state(input, chord);
+	held && !released
+}
+
+/// Whether the key or button of `chord` is down, and whether it was released this frame.
+fn key_state(input: &InputState, chord: &KeyChord) -> (bool, bool) {
+	match button_from_name(&chord.key) {
+		Some(button) => (
+			input.pointer.button_down(button),
+			input.pointer.button_released(button),
+		),
+		None => key_name_to_egui(&chord.key).map_or((false, false), |key| {
+			(input.key_down(key), input.key_released(key))
+		}),
+	}
+}
+
+/// Whether every modifier `chord` names is down, whatever else is. Each modifier on its own:
+/// on macOS, `modifier_bits` drops Ctrl while Command is down.
+fn keeps(chord: &KeyChord, modifiers: Modifiers) -> bool {
+	let needs = |bit| chord.modifiers & bit != 0;
+	(!needs(model::keybinds::PRIMARY) || modifiers.command)
+		&& (!needs(model::keybinds::CTRL) || modifiers.ctrl)
+		&& (!needs(model::keybinds::SHIFT) || modifiers.shift)
+		&& (!needs(model::keybinds::ALT) || modifiers.alt)
 }
 
 fn chord_parts(chord: &KeyChord) -> Vec<String> {
@@ -853,7 +948,7 @@ fn shortcut_button(
 		ui.painter().text(
 			rect.center(),
 			egui::Align2::CENTER_CENTER,
-			"Press keys…",
+			crate::i18n::translate("keybinds-press-keys"),
 			egui::FontId::new(12.0, design::medium_family(ui.ctx())),
 			colors.text_strong,
 		);
@@ -910,7 +1005,7 @@ fn shortcut_button(
 
 fn display_key(name: &str) -> String {
 	match name {
-		"" => "Unassigned".into(),
+		"" => crate::i18n::translate("keybinds-unassigned"),
 		"ArrowUp" => "↑".into(),
 		"ArrowDown" => "↓".into(),
 		"ArrowLeft" => "←".into(),
@@ -1143,6 +1238,132 @@ mod tests {
 	use super::*;
 
 	#[test]
+	fn every_action_name_resolves_to_a_catalog_key() {
+		// A renamed mapping would otherwise fall back to English in every language.
+		for action in KeybindAction::ALL {
+			assert!(
+				crate::i18n::try_translate_args(
+					match action {
+						KeybindAction::ShowShortcuts => "keybinds-action-show-shortcuts",
+						KeybindAction::SwitchConversation => "keybinds-action-switch-conversation",
+						KeybindAction::SearchConversation => "keybinds-action-search-conversation",
+						KeybindAction::CloseOverlay => "keybinds-action-close-overlay",
+						KeybindAction::NavigateBack => "keybinds-action-navigate-back",
+						KeybindAction::NavigateForward => "keybinds-action-navigate-forward",
+						KeybindAction::PreviousChannel => "keybinds-action-previous-channel",
+						KeybindAction::NextChannel => "keybinds-action-next-channel",
+						KeybindAction::PreviousUnreadChannel =>
+							"keybinds-action-previous-unread-channel",
+						KeybindAction::NextUnreadChannel => "keybinds-action-next-unread-channel",
+						KeybindAction::PreviousServer => "keybinds-action-previous-server",
+						KeybindAction::NextServer => "keybinds-action-next-server",
+						KeybindAction::ToggleServerList => "keybinds-action-toggle-server-list",
+						KeybindAction::MarkChannelRead => "keybinds-action-mark-channel-read",
+						KeybindAction::OpenEmojiPicker => "keybinds-action-open-emoji-picker",
+						KeybindAction::OpenGifPicker => "keybinds-action-open-gif-picker",
+						KeybindAction::OpenStickerPicker => "keybinds-action-open-sticker-picker",
+						KeybindAction::SendMessage => "lib-ime-updates-text-send-message",
+						KeybindAction::InsertNewLine => "keybinds-action-insert-new-line",
+						KeybindAction::EditLastMessage => "keybinds-action-edit-last-message",
+						KeybindAction::Bold => "keybinds-action-bold",
+						KeybindAction::Italic => "keybinds-action-italic",
+						KeybindAction::Underline => "keybinds-action-underline",
+						KeybindAction::Strikethrough => "keybinds-action-strikethrough",
+						KeybindAction::InlineCode => "keybinds-action-inline-code",
+						KeybindAction::CodeBlock => "keybinds-action-code-block",
+						KeybindAction::Spoiler => "attachments-spoiler-label",
+						KeybindAction::PushToTalk => "voice-voice-popup-content-push-to-talk",
+						KeybindAction::PushToMute => "keybinds-action-push-to-mute",
+						KeybindAction::ToggleMute => "keybinds-action-toggle-mute",
+						KeybindAction::ToggleDeafen => "keybinds-action-toggle-deafen",
+						KeybindAction::CopyIssueDiagnostics =>
+							"keybinds-action-copy-issue-diagnostics",
+					},
+					&[],
+				)
+				.is_some(),
+				"missing catalog key for {action:?}"
+			);
+		}
+	}
+
+	#[test]
+	fn a_voice_hold_survives_extra_modifiers_but_needs_its_own() {
+		let ctx = egui::Context::default();
+		let key = |key, pressed, modifiers| Event::Key {
+			key,
+			physical_key: None,
+			pressed,
+			repeat: false,
+			modifiers,
+		};
+		// Returns `down` for `chord` this frame, fresh and while already holding.
+		let frame = |chord: &KeyChord, modifiers: Modifiers, events: Vec<Event>| {
+			let mut held = (false, false);
+			let mut output = ctx.run_ui(
+				egui::RawInput {
+					events: [vec![Event::ModifiersChanged(modifiers)], events].concat(),
+					..Default::default()
+				},
+				|ui| ui.input(|input| held = (down(input, chord, false), down(input, chord, true))),
+			);
+			output.textures_delta.clear();
+			held
+		};
+		let v = KeyChord::new("V", 0);
+		assert_eq!(
+			frame(
+				&v,
+				Modifiers::NONE,
+				vec![key(Key::V, true, Modifiers::NONE)]
+			),
+			(true, true)
+		);
+		// Alt goes down for Alt+Tab: a fresh Alt+V is not push-to-talk, a running hold continues.
+		assert_eq!(frame(&v, Modifiers::ALT, vec![]), (false, true));
+		assert_eq!(
+			frame(&v, Modifiers::ALT, vec![key(Key::V, false, Modifiers::ALT)]),
+			(false, false)
+		);
+		// A chord's own modifier still ends the hold when released.
+		let ctrl_b = KeyChord::new("B", model::keybinds::PRIMARY);
+		frame(
+			&ctrl_b,
+			Modifiers::COMMAND,
+			vec![key(Key::B, true, Modifiers::COMMAND)],
+		);
+		// Command pressed over a held Ctrl+B leaves Ctrl down, so the hold continues.
+		let ctrl_cmd = Modifiers {
+			ctrl: true,
+			mac_cmd: true,
+			command: true,
+			..Modifiers::NONE
+		};
+		let ctrl = KeyChord::new("B", model::keybinds::CTRL);
+		frame(
+			&ctrl,
+			Modifiers::CTRL,
+			vec![key(Key::B, true, Modifiers::CTRL)],
+		);
+		assert!(frame(&ctrl, ctrl_cmd, vec![]).1);
+		// Command released and pressed again within one frame ends that hold too, so the
+		// Command+Alt+B left at the end of the frame is a fresh press, not Command+B.
+		let command_alt = Modifiers::COMMAND | Modifiers::ALT;
+		assert_eq!(
+			frame(
+				&ctrl_b,
+				command_alt,
+				vec![
+					Event::ModifiersChanged(Modifiers::ALT),
+					Event::ModifiersChanged(command_alt)
+				]
+			),
+			(false, false)
+		);
+		assert_eq!(frame(&ctrl_b, Modifiers::NONE, vec![]), (false, false));
+	}
+
+	#[test]
 	fn default_push_to_talk_does_not_consume_typing() {
 		let bindings = Keybinds::default();
 		assert!(bindings.is_valid());
@@ -1169,7 +1390,7 @@ mod tests {
 			},
 			|ui| {
 				down_without_consuming = ui.input(|input| {
-					down(input, bindings.chord(KeybindAction::PushToTalk))
+					down(input, bindings.chord(KeybindAction::PushToTalk), false)
 						&& input.events.iter().any(|event| {
 							matches!(
 								event,
@@ -1412,7 +1633,10 @@ mod tests {
 				events: vec![press(egui::PointerButton::Extra1)],
 				..Default::default()
 			},
-			|ui| held = ui.input(|input| down(input, bindings.chord(KeybindAction::PushToTalk))),
+			|ui| {
+				held =
+					ui.input(|input| down(input, bindings.chord(KeybindAction::PushToTalk), false))
+			},
 		);
 		output.textures_delta.clear();
 		assert!(held);
@@ -1435,7 +1659,7 @@ mod tests {
 			|ui| {
 				pressed_unassigned = ui.input_mut(|input| {
 					pressed(input, bindings.chord(KeybindAction::PushToMute))
-						|| down(input, bindings.chord(KeybindAction::PushToMute))
+						|| down(input, bindings.chord(KeybindAction::PushToMute), false)
 				});
 			},
 		);

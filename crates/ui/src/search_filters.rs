@@ -113,20 +113,24 @@ pub struct Draft {
 	error: Option<&'static str>,
 }
 
+/// Candidate authors for the `from:`/`mentions:` filters: yourself and the current
+/// conversation's recipients first, then the loaded server members, then timeline
+/// authors. The distinct cap stays a bound for huge servers; suggestion lists filter
+/// this pool by the typed text before truncating what they render.
 pub fn users(state: &State) -> Vec<&User> {
 	let mut users = std::collections::BTreeMap::<Id, &User>::new();
 	for (user, loaded_member) in state
 		.user
 		.iter()
+		.map(|user| (user, false))
 		.chain(
 			state
 				.channels
 				.iter()
 				.filter(|c| Some(c.id) == state.selected)
-				.flat_map(|c| &c.recipients),
+				.flat_map(|c| &c.recipients)
+				.map(|user| (user, false)),
 		)
-		.chain(state.timeline.iter().map(|m| &m.author))
-		.map(|user| (user, false))
 		.chain(state.members.iter().flat_map(|list| {
 			list.slots
 				.iter()
@@ -137,13 +141,14 @@ pub fn users(state: &State) -> Vec<&User> {
 				})
 				.map(|member| (&member.user, true))
 		}))
+		.chain(state.timeline.iter().map(|m| (&m.author, false)))
 		.take(1500)
 	{
 		if let Some(entry) = users.get_mut(&user.id) {
 			if user.username.is_some() && (loaded_member || entry.username.is_none()) {
 				*entry = user;
 			}
-		} else if users.len() < 100 {
+		} else if users.len() < 1000 {
 			users.insert(user.id, user);
 		}
 	}
@@ -407,18 +412,18 @@ pub fn wire(query: &str, state: &State, labels: &Labels) -> Result<String, &'sta
 		let next = match key {
 			"from" | "mentions" => user_id(value, state, labels)
 				.map(|id| format!("{key}:{id}"))
-				.ok_or("Choose a user from the suggestions.")?,
+				.ok_or("search-filters-error-choose-user")?,
 			"in" if guild(state).is_some() => channel_id(value, state, labels)
 				.map(|id| format!("in:{id}"))
-				.ok_or("Choose a channel from the suggestions.")?,
+				.ok_or("search-filters-error-choose-channel")?,
 			"before" | "after" => date_picker::parse_date(value)
 				.and_then(date_picker::day_start)
 				.map(|id| format!("{key}_id:{id}"))
-				.ok_or("Enter dates as YYYY-MM-DD, after January 1, 2015.")?,
+				.ok_or("search-filters-error-date")?,
 			"during" => date_picker::parse_date(value)
 				.and_then(date_picker::during_bounds)
 				.map(|(after, before)| format!("after_id:{after} before_id:{before}"))
-				.ok_or("Enter dates as YYYY-MM-DD, after January 1, 2015.")?,
+				.ok_or("search-filters-error-date")?,
 			_ => token.to_owned(),
 		};
 		changed |= next != token;
@@ -704,17 +709,12 @@ fn user_picker(
 			&crate::i18n::translate("search-filters-user-picker-choose-a-user"),
 		))
 		.show_ui(ui, |ui| {
-			ui.add(
-				egui::TextEdit::singleline(needle)
-					.align(egui::Align2::LEFT_CENTER)
-					.char_limit(64)
-					.hint_text(crate::i18n::translate(
-						"search-filters-user-picker-search-users",
-					)),
-			);
+			ui.add(egui::TextEdit::singleline(needle).char_limit(64).hint_text(
+				crate::i18n::translate("search-filters-user-picker-search-users"),
+			));
 			let typed = needle.to_lowercase();
 			let matching = matching_users(users, &typed);
-			for user in &matching {
+			for user in matching.iter().take(100) {
 				let id = user.id.to_string();
 				if user_row(ui, user, avatars, demo, selected(query, key, &id)).clicked() {
 					replace(query, key, &id, true);
@@ -747,14 +747,9 @@ fn channel_picker(
 			&crate::i18n::translate("search-filters-channel-picker-choose-a-channel"),
 		))
 		.show_ui(ui, |ui| {
-			ui.add(
-				egui::TextEdit::singleline(needle)
-					.align(egui::Align2::LEFT_CENTER)
-					.char_limit(64)
-					.hint_text(crate::i18n::translate(
-						"search-filters-channel-picker-search-channels",
-					)),
-			);
+			ui.add(egui::TextEdit::singleline(needle).char_limit(64).hint_text(
+				crate::i18n::translate("search-filters-channel-picker-search-channels"),
+			));
 			let needle = needle.to_lowercase();
 			let mut count = 0;
 			egui::ScrollArea::vertical()
@@ -860,7 +855,7 @@ impl Draft {
 					ui.visuals_mut().widgets.inactive.weak_bg_fill = colors.base;
 					ui.visuals_mut().widgets.inactive.bg_stroke =
 						egui::Stroke::new(1.0, colors.border);
-					heading(ui, "From", "Sent by any of the selected users");
+					heading(ui, "emoji-details-show-from", "search-filter-from-help");
 					user_picker(
 						ui,
 						&mut self.query,
@@ -872,11 +867,11 @@ impl Draft {
 					);
 					ui.add_space(22.0);
 					if !channels.is_empty() {
-						heading(ui, "In", "Sent in any of the selected channels");
+						heading(ui, "search-filter-in", "search-filter-in-help");
 						channel_picker(ui, state, &mut self.query, &mut self.in_search, &channels);
 						ui.add_space(22.0);
 					}
-					heading(ui, "Has", "Includes any of the selected types of data");
+					heading(ui, "search-filter-has", "search-filter-has-help");
 					choices(
 						ui,
 						&mut self.query,
@@ -893,7 +888,7 @@ impl Draft {
 						true,
 					);
 					ui.add_space(22.0);
-					heading(ui, "Mentions", "Mentions any of the selected users");
+					heading(ui, "search-filter-mentions", "search-filter-mentions-help");
 					user_picker(
 						ui,
 						&mut self.query,
@@ -911,8 +906,8 @@ impl Draft {
 					ui.add_space(22.0);
 					heading(
 						ui,
-						"Author Type",
-						"Sent by any of the selected types of author",
+						"search-filter-author-type",
+						"search-filter-author-type-help",
 					);
 					choices(
 						ui,
@@ -927,7 +922,11 @@ impl Draft {
 						true,
 					);
 					ui.add_space(22.0);
-					heading(ui, "Pinned", "If the message is pinned or not");
+					heading(
+						ui,
+						"channel-list-heading-pinned",
+						"search-filter-pinned-help",
+					);
 					choices(
 						ui,
 						&mut self.query,
@@ -1018,7 +1017,7 @@ impl Draft {
 #[cfg(test)]
 mod tests {
 	#[test]
-	fn retained_authors_get_usernames_even_after_the_candidate_limit() {
+	fn server_members_beyond_the_first_authors_are_searchable() {
 		let mut state = super::State::default();
 		for id in 1..=100 {
 			let mut message = test_support::message(1000 + id, model::Id(20));
@@ -1057,9 +1056,18 @@ mod tests {
 			ranges: vec![],
 		});
 		let users = super::users(&state);
-		assert_eq!(users.len(), 100);
+		assert_eq!(
+			users.len(),
+			101,
+			"every timeline author plus the extra member"
+		);
 		assert_eq!(super::matching_users(&users, "@robin")[0].id, model::Id(2));
 		assert_eq!(super::matching_users(&users, "@quiet")[0].id, model::Id(3));
+		assert_eq!(
+			super::matching_users(&users, "@excluded")[0].id,
+			model::Id(101),
+			"a member who never authored in this conversation is still searchable"
+		);
 		assert!(super::matching_users(&users, "@old_handle").is_empty());
 	}
 

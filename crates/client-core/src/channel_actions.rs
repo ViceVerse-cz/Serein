@@ -22,6 +22,26 @@ pub struct Edit {
 	pub overwrites: Vec<model::permissions::Overwrite>,
 	/// Forum and media channel settings; None for every other channel type.
 	pub forum: Option<Box<ForumEdit>>,
+	/// Voice and stage channel settings; None for every other channel type.
+	pub voice: Option<Box<VoiceEdit>>,
+	/// Minutes of inactivity before new threads hide; zero outside text and news channels.
+	pub hide_after: u16,
+}
+/// Voice and stage channel settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VoiceEdit {
+	/// Bits per second.
+	pub bitrate: u32,
+	/// Most people the channel holds; zero is no limit.
+	pub user_limit: u32,
+	/// Video at 720p for everyone instead of the quality Discord picks (`video_quality_mode`).
+	pub full_video: bool,
+}
+impl VoiceEdit {
+	pub const BITRATE: std::ops::RangeInclusive<u32> = 8_000..=384_000;
+	pub fn valid(&self) -> bool {
+		Self::BITRATE.contains(&self.bitrate) && self.user_limit <= 10_000
+	}
 }
 /// Discord's forum tag name limit.
 pub const TAG_NAME_LIMIT: usize = 20;
@@ -90,6 +110,8 @@ pub fn valid_tag_name(name: &str) -> bool {
 impl Edit {
 	pub fn valid(&self) -> bool {
 		self.forum.as_deref().is_none_or(ForumEdit::valid)
+			&& self.voice.as_deref().is_none_or(VoiceEdit::valid)
+			&& (self.hide_after == 0 || HIDE_AFTER.contains(&self.hide_after.into()))
 			&& valid_name(&self.name)
 			&& self.name.capacity() <= 400
 			&& self.topic.chars().count() <= 4096
@@ -110,6 +132,7 @@ impl Edit {
 			+ self.topic.capacity()
 			+ self.overwrites.capacity() * size_of::<model::permissions::Overwrite>()
 			+ self.forum.as_deref().map_or(0, ForumEdit::bytes)
+			+ self.voice.as_ref().map_or(0, |_| size_of::<VoiceEdit>())
 	}
 }
 pub fn valid_name(name: &str) -> bool {
@@ -162,6 +185,8 @@ pub enum Action {
 	PostArchive(bool),
 	PostLock(bool),
 	PostRename(String),
+	/// Adds (`true`) or removes one tag on a forum post, applied to its current tags.
+	PostTag(Id, bool),
 	PostPin(bool),
 	PostMute(Mute),
 	PostNotifications(u8),
@@ -222,6 +247,7 @@ impl Action {
 				matches!(seconds, 900 | 3600 | 10800 | 28800 | 86400)
 			}
 			Self::Notifications(level) | Self::PostNotifications(level) => *level <= 3,
+			Self::PostTag(tag, _) => tag.0 != 0,
 			_ => true,
 		}
 	}
@@ -279,6 +305,8 @@ pub struct Actions {
 	sequence: u64,
 	pending: Option<(Id, Id, u64, Action, bool)>,
 	details: Option<(Id, Edit)>,
+	/// Settings can be open for a channel other than the active conversation.
+	pub member_lookup: crate::member_search::View,
 	post: Option<(Id, PostDetails)>,
 	/// The loaded post's owner. A thread's owner never changes, so this survives the live
 	/// updates that invalidate the rest of the details, including the echo of a rename.
@@ -529,7 +557,9 @@ impl State {
 		let overview = before.name != after.name
 			|| before.topic != after.topic
 			|| before.slowmode != after.slowmode
-			|| before.nsfw != after.nsfw;
+			|| before.nsfw != after.nsfw
+			|| before.voice != after.voice
+			|| before.hide_after != after.hide_after;
 		if before.topic != after.topic && after.topic.chars().count() > 1024 {
 			return false;
 		}
@@ -545,27 +575,45 @@ impl State {
 		{
 			return false;
 		}
-		if before.overwrites != after.overwrites {
-			if !self.can_manage_channel_permissions(channel) {
-				return false;
-			}
-			for row in before.overwrites.iter().chain(&after.overwrites) {
-				let old = before
-					.overwrites
-					.iter()
-					.find(|o| o.id == row.id && o.kind == row.kind);
-				let new = after
-					.overwrites
-					.iter()
-					.find(|o| o.id == row.id && o.kind == row.kind);
-				let changed = old.map_or(0, |o| o.allow) ^ new.map_or(0, |o| o.allow)
-					| (old.map_or(0, |o| o.deny) ^ new.map_or(0, |o| o.deny));
-				if !self.can_edit_channel_permission(channel, changed) {
-					return false;
-				}
-			}
+		if (before.voice != after.voice
+			&& !self
+				.channel(channel)
+				.is_some_and(|c| matches!(c.kind, 2 | 13)))
+			|| (before.hide_after != after.hide_after
+				&& !self
+					.channel(channel)
+					.is_some_and(|c| matches!(c.kind, 0 | 5)))
+		{
+			return false;
+		}
+		if !self.can_replace_channel_overwrites(channel, &before.overwrites, &after.overwrites) {
+			return false;
 		}
 		self.can_manage_channel(channel)
+	}
+	/// Whether the current user may turn one overwrite list into the other: every permission
+	/// that differs must be one they can edit there.
+	pub fn can_replace_channel_overwrites(
+		&self,
+		channel: Id,
+		before: &[model::permissions::Overwrite],
+		after: &[model::permissions::Overwrite],
+	) -> bool {
+		if before == after {
+			return true;
+		}
+		if !self.can_manage_channel_permissions(channel) {
+			return false;
+		}
+		before.iter().chain(after).all(|row| {
+			let bits = |rows: &[model::permissions::Overwrite]| {
+				rows.iter()
+					.find(|o| o.id == row.id && o.kind == row.kind)
+					.map_or((0, 0), |o| (o.allow, o.deny))
+			};
+			let (old, new) = (bits(before), bits(after));
+			self.can_edit_channel_permission(channel, old.0 ^ new.0 | (old.1 ^ new.1))
+		})
 	}
 	pub fn channel_action_pending(&self) -> bool {
 		self.channel_actions.pending.is_some()
@@ -625,6 +673,7 @@ impl State {
 							})
 					}
 					Action::PostRename(_) => self.can_edit_post(channel),
+					Action::PostTag(tag, on) => self.can_toggle_post_tag(channel, *tag, *on),
 					Action::CreateThread { message, .. } => {
 						self.can_create_thread(channel)
 							&& message.is_none_or(|id| {
@@ -691,6 +740,7 @@ impl State {
 		}
 		if matches!(action, Action::Load) && !self.demo {
 			self.channel_actions.details = None;
+			self.channel_actions.member_lookup = Default::default();
 		}
 		if let Action::HideMuted(hide) = &action
 			&& let Err(status) = self.confirm_guild_hides_muted(guild, *hide)
@@ -796,6 +846,7 @@ impl State {
 			));
 		}
 		self.channel_actions.details = None;
+		self.channel_actions.member_lookup = Default::default();
 		self.channel_actions.post = None;
 	}
 	pub(crate) fn observe_channel_action(&mut self, event: &crate::Event) {
@@ -827,6 +878,7 @@ impl State {
 			};
 			if invalid {
 				self.channel_actions.details = None;
+				self.channel_actions.member_lookup = Default::default();
 			}
 		}
 		if let Some((guild, channel, _, action, changed)) = &mut self.channel_actions.pending {
@@ -891,6 +943,7 @@ impl State {
 					| Action::PostArchive(_)
 					| Action::PostLock(_)
 					| Action::PostRename(_)
+					| Action::PostTag(..)
 					| Action::PostPin(_)
 					| Action::PostMute(_)
 					| Action::PostNotifications(_),
@@ -914,6 +967,7 @@ impl State {
 							Action::PostLock(value) => details.locked == *value,
 							Action::PostPin(value) => details.pinned == *value,
 							Action::PostRename(value) => target.name == *value,
+							Action::PostTag(tag, on) => has_tag(target, *tag) == *on,
 							Action::PostMute(value) => details.muted == (*value != Mute::Unmute),
 							Action::PostNotifications(value) => details.level == *value,
 							_ => true,
@@ -989,35 +1043,49 @@ impl State {
 				details,
 			}) => {
 				if observed
-					&& matches!(action, Action::PostRename(_))
 					&& self.is_thread_channel(channel)
 					&& self.can_view(channel)
-					&& self
-						.channel(channel)
-						.is_some_and(|c| c.name == updated.name)
-				{
-					// The name confirms the rename, but a same-name update can change other details.
+					&& self.channel(channel).is_some_and(|c| match &action {
+						Action::PostRename(_) => c.name == updated.name,
+						Action::PostTag(tag, on) => has_tag(c, *tag) == *on,
+						_ => false,
+					}) {
+					// The echo confirms the edit, but the same update can change other details.
 					self.channel_actions.post = None;
 				} else if self.is_thread_channel(channel) && self.can_view(channel) && !observed {
-					if self
+					let renamed = self
 						.channel(channel)
-						.is_some_and(|c| c.name != updated.name)
-					{
+						.is_some_and(|c| c.name != updated.name);
+					let retagged = matches!(action, Action::PostTag(..) | Action::PostLoad)
+						&& self
+							.channel(channel)
+							.is_some_and(|c| c.tags != updated.tags);
+					if renamed || retagged {
 						self.apply(crate::Envelope {
 							generation: self.generation,
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
+								topic: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: channel,
-								name: Patch::Value(updated.name.clone()),
+								name: if renamed {
+									Patch::Value(updated.name.clone())
+								} else {
+									Patch::Absent
+								},
 								icon: Patch::Absent,
 								last_message: Patch::Absent,
 								parent_id: Patch::Absent,
 								position: Patch::Absent,
 								kind: Patch::Absent,
 								message_count: Patch::Absent,
-								tags: Patch::Absent,
+								tags: match &updated.tags {
+									_ if !retagged => Patch::Absent,
+									Some(tags) => Patch::Value(tags.clone()),
+									None => Patch::Null,
+								},
+								owner: Patch::Absent,
 							}),
 						});
 					}
@@ -1035,12 +1103,12 @@ impl State {
 						} else if let Some(index) =
 							page.threads.iter().position(|c| c.id == channel)
 						{
-							if page.bytes() - page.threads[index].name.capacity()
-								+ updated.name.len()
-								<= model::archives::MAX_BYTES
-							{
-								page.threads[index].name = updated.name.clone();
-							} else {
+							// Archived cards and tag filters read this row, so it follows the
+							// confirmed name and tags within the page's byte budget.
+							let row = &mut page.threads[index];
+							row.name = updated.name.clone();
+							row.tags = updated.tags.clone();
+							if page.bytes() > model::archives::MAX_BYTES {
 								view.page = None;
 							}
 						}
@@ -1189,6 +1257,7 @@ impl State {
 						event: crate::Event::ChannelChanged(model::ChannelPatch {
 							user_limit: Patch::Absent,
 							bitrate: Patch::Absent,
+							topic: Patch::Absent,
 							slowmode: Patch::Absent,
 							id: channel,
 							name: Patch::Absent,
@@ -1199,6 +1268,7 @@ impl State {
 							kind: Patch::Absent,
 							message_count: Patch::Absent,
 							tags: Patch::Absent,
+							owner: Patch::Absent,
 						}),
 					});
 					for (shift_id, shift_pos) in shifts {
@@ -1207,6 +1277,7 @@ impl State {
 							event: crate::Event::ChannelChanged(model::ChannelPatch {
 								user_limit: Patch::Absent,
 								bitrate: Patch::Absent,
+								topic: Patch::Absent,
 								slowmode: Patch::Absent,
 								id: shift_id,
 								name: Patch::Absent,
@@ -1217,6 +1288,7 @@ impl State {
 								kind: Patch::Absent,
 								message_count: Patch::Absent,
 								tags: Patch::Absent,
+								owner: Patch::Absent,
 							}),
 						});
 					}
@@ -1258,6 +1330,12 @@ impl State {
 		Ok(())
 	}
 }
+fn has_tag(post: &model::Channel, tag: Id) -> bool {
+	post.tags
+		.as_deref()
+		.is_some_and(|tags| tags.applied.contains(&tag))
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -1285,10 +1363,14 @@ mod tests {
 				name: "Synthetic guild".into(),
 				icon: None,
 				emojis: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(3),
 				guild: Some(Id(2)),
@@ -1302,6 +1384,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..State::default()
 		};
@@ -1343,6 +1426,56 @@ mod tests {
 			}),
 		});
 	}
+	#[test]
+	fn channel_member_lookup_requires_current_settings_and_rejects_late_searches() {
+		let mut state = state();
+		state.demo = false;
+		state.auth = AuthState::Authenticated;
+		let channel = Id(3);
+		state.selected = None;
+		assert!(
+			state
+				.lookup_channel_members(channel, "ana", vec![])
+				.is_none()
+		);
+		let load = state.request_channel_action(channel, Action::Load).unwrap();
+		finish(
+			&mut state,
+			load,
+			Ok(Outcome::Details(Edit {
+				name: "general".into(),
+				..Edit::default()
+			})),
+		);
+		let Some(Command::MemberSearch(old)) = state.lookup_channel_members(channel, "ana", vec![])
+		else {
+			panic!()
+		};
+		let Some(Command::MemberSearch(current)) =
+			state.lookup_channel_members(channel, "", vec![Id(7), Id(6), Id(7)])
+		else {
+			panic!()
+		};
+		assert_eq!(current.users, [Id(6), Id(7)]);
+		assert!(!old.pending_dispatch());
+		assert!(!old.claim_dispatch());
+		assert!(current.claim_dispatch());
+		assert!(!current.clone().claim_dispatch());
+		state.searched_members(old, Ok(vec![]));
+		assert!(!state.channel_actions.member_lookup.finished);
+		state.searched_members(current, Ok(vec![]));
+		assert!(state.channel_actions.member_lookup.finished);
+		let Some(Command::MemberSearch(stale)) =
+			state.lookup_channel_members(channel, "new", vec![])
+		else {
+			panic!()
+		};
+		state.cancel_channel_action();
+		assert!(!stale.claim_dispatch());
+		state.searched_members(stale, Ok(vec![]));
+		assert!(state.channel_actions.member_lookup.request.is_none());
+	}
+
 	#[test]
 	fn creation_checks_kind_name_and_permissions() {
 		{
@@ -1515,6 +1648,7 @@ mod tests {
 		let thread = model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(4),
 			guild: Some(Id(2)),
@@ -1528,6 +1662,7 @@ mod tests {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		};
 		state.channels.push(thread.clone());
 		let details = PostDetails {
@@ -1595,6 +1730,165 @@ mod tests {
 		);
 	}
 
+	/// A post owner without Manage Threads toggles plain tags but not moderated or foreign ones,
+	/// and only a refreshed post that reflects the toggle counts as success.
+	#[test]
+	fn a_post_owner_edits_only_the_tags_they_may_apply() {
+		let (mut state, mut thread, details) = owned_post();
+		let tag = |id, moderated| model::forum::Tag {
+			id: Id(id),
+			name: format!("tag {id}"),
+			moderated,
+			emoji_id: None,
+			emoji_name: None,
+		};
+		let forum = state.channels.iter_mut().find(|c| c.id == Id(3)).unwrap();
+		forum.kind = 15;
+		forum.tags = Some(Box::new(model::forum::Tags {
+			available: vec![tag(10, false), tag(11, true), tag(12, false)],
+			..Default::default()
+		}));
+		let applied = |ids: &[u64]| {
+			Some(Box::new(model::forum::Tags {
+				applied: ids.iter().copied().map(Id).collect(),
+				..Default::default()
+			}))
+		};
+		state
+			.channels
+			.iter_mut()
+			.find(|c| c.id == Id(4))
+			.unwrap()
+			.tags = applied(&[10, 11]);
+		state.permissions.clear_cache();
+		assert!(state.is_forum_post(Id(4)));
+		for (tag, on) in [(11, false), (13, true)] {
+			assert!(
+				state
+					.request_channel_action(Id(4), Action::PostTag(Id(tag), on))
+					.is_none(),
+				"{tag} {on}"
+			);
+		}
+		let mut toggle = |state: &mut State, tag, on, response: &[u64]| {
+			let request = state
+				.request_channel_action(Id(4), Action::PostTag(Id(tag), on))
+				.expect("a plain offered tag may be toggled");
+			thread.tags = applied(response);
+			finish(
+				state,
+				request,
+				Ok(Outcome::Post {
+					channel: Box::new(thread.clone()),
+					details,
+				}),
+			);
+			state.channel_action_succeeded(Id(4))
+		};
+		assert!(!toggle(&mut state, 12, true, &[10, 11]));
+		assert!(toggle(&mut state, 12, true, &[11, 10, 12]));
+		let post = state.channel(Id(4)).unwrap();
+		assert_eq!(
+			post.tags.as_ref().unwrap().applied,
+			vec![Id(11), Id(10), Id(12)]
+		);
+
+		// Discord's echo of the edit may arrive first; the matching response is still success.
+		let request = state
+			.request_channel_action(Id(4), Action::PostTag(Id(10), false))
+			.unwrap();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: CoreEvent::ThreadChanged {
+				guild: Id(2),
+				patch: model::ChannelPatch {
+					user_limit: Patch::Absent,
+					bitrate: Patch::Absent,
+					topic: Patch::Absent,
+					slowmode: Patch::Absent,
+					id: Id(4),
+					name: Patch::Absent,
+					icon: Patch::Absent,
+					last_message: Patch::Absent,
+					parent_id: Patch::Value(Id(3)),
+					position: Patch::Absent,
+					kind: Patch::Value(11),
+					message_count: Patch::Absent,
+					tags: Patch::Value(applied(&[11, 12]).unwrap()),
+					owner: Patch::Absent,
+				},
+			},
+		});
+		thread.tags = applied(&[11, 12]);
+		finish(
+			&mut state,
+			request,
+			Ok(Outcome::Post {
+				channel: Box::new(thread.clone()),
+				details,
+			}),
+		);
+		assert!(state.channel_action_succeeded(Id(4)));
+
+		// Reloading after a failed refresh picks up tags the write already applied.
+		let request = state
+			.request_channel_action(Id(4), Action::PostLoad)
+			.unwrap();
+		thread.tags = applied(&[11]);
+		finish(
+			&mut state,
+			request,
+			Ok(Outcome::Post {
+				channel: Box::new(thread),
+				details,
+			}),
+		);
+		let post = state.channel(Id(4)).unwrap();
+		assert_eq!(post.tags.as_ref().unwrap().applied, vec![Id(11)]);
+
+		// An archived post's card and the tag filter read its archive row, which follows too.
+		let mut archived = state.channel(Id(4)).unwrap().clone();
+		state.auth = crate::auth::AuthState::Authenticated;
+		state.gateway_connected = true;
+		let guild = state.permissions.guilds.get_mut(&Id(2)).unwrap();
+		guild.roles.as_mut().unwrap()[0].bits |= model::permissions::READ_MESSAGE_HISTORY;
+		state.permissions.clear_cache();
+		assert!(state.can_archive(Id(3), model::archives::Kind::Public));
+		state.archives = Some(crate::archives::View {
+			parent: Id(3),
+			guild: Id(2),
+			kind: model::archives::Kind::Public,
+			before: None,
+			request: 0,
+			loading: false,
+			error: None,
+			page: Some(model::archives::Page {
+				threads: vec![archived.clone()],
+				next: None,
+			}),
+		});
+		let request = state
+			.request_channel_action(Id(4), Action::PostTag(Id(12), true))
+			.unwrap();
+		archived.tags = applied(&[11, 12]);
+		finish(
+			&mut state,
+			request,
+			Ok(Outcome::Post {
+				channel: Box::new(archived),
+				details: PostDetails {
+					archived: true,
+					..details
+				},
+			}),
+		);
+		let page = state.archives.as_ref().unwrap().page.as_ref().unwrap();
+		assert_eq!(
+			page.threads[0].tags.as_ref().unwrap().applied,
+			vec![Id(11), Id(12)]
+		);
+	}
+
 	/// Discord echoes this client's own rename as a thread update, often before the response.
 	#[test]
 	fn renaming_a_post_survives_the_echo_of_its_own_rename() {
@@ -1610,6 +1904,7 @@ mod tests {
 				patch: model::ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					id: Id(4),
 					name: Patch::Value(renamed.into()),
@@ -1620,6 +1915,7 @@ mod tests {
 					kind: Patch::Value(11),
 					message_count: Patch::Absent,
 					tags: Patch::Absent,
+					owner: Patch::Absent,
 				},
 			},
 		});
@@ -1673,6 +1969,7 @@ mod tests {
 			event: CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
+				topic: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(4),
 				name: Patch::Value("Later edit".into()),
@@ -1683,6 +1980,7 @@ mod tests {
 				kind: Patch::Absent,
 				message_count: Patch::Absent,
 				tags: Patch::Absent,
+				owner: Patch::Absent,
 			}),
 		});
 		thread.name = "Requested".into();
@@ -1719,6 +2017,7 @@ mod tests {
 				channel: Box::new(model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(4),
 					guild: Some(Id(2)),
@@ -1732,6 +2031,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}),
 				permissions: None,
 			}),
@@ -1759,6 +2059,7 @@ mod tests {
 				channel: Box::new(model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(4),
 					guild: Some(Id(2)),
@@ -1772,6 +2073,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}),
 				permissions: None,
 			}),
@@ -1892,6 +2194,7 @@ mod tests {
 			state.observe_channel_action(&CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: Patch::Absent,
 				bitrate: Patch::Absent,
+				topic: Patch::Absent,
 				slowmode: Patch::Absent,
 				id: Id(3),
 				name: Patch::Value("renamed".into()),
@@ -1902,6 +2205,7 @@ mod tests {
 				kind: Patch::Absent,
 				message_count: Patch::Absent,
 				tags: Patch::Absent,
+				owner: Patch::Absent,
 			}));
 			finish(&mut state, pending, Ok(Outcome::Deleted));
 			assert!(state.channel(Id(3)).is_none());
@@ -2175,6 +2479,10 @@ mod tests {
 			state.can_manage_channel_permissions(Id(3)),
 			"loaded channel settings with MANAGE_ROLES overwrite must authorize channel permission management"
 		);
+		state.demo = false;
+		state.auth = AuthState::Authenticated;
+		assert!(state.lookup_channel_members(Id(3), "ana", vec![]).is_none());
+		state.demo = true;
 		assert!(
 			state.can_edit_channel_permission(Id(3), p::VIEW_CHANNEL),
 			"can_edit_channel_permission must pass when loaded details grant MANAGE_ROLES"

@@ -1,5 +1,6 @@
 use crate::design::LazyHover;
 use crate::markdown::{FormatCache, Formatted, discord_url};
+use crate::message_menu::{self, Choice, Offer};
 use client_core::State;
 use egui::RichText;
 use model::{Id, Message};
@@ -22,7 +23,8 @@ const PRESENT_CONTROL_SCREENS: f32 = 6.0;
 
 #[derive(Clone, Copy)]
 struct RevealScroll {
-	target: Id,
+	/// The message to center, or the conversation's top.
+	target: Option<Id>,
 	from: f32,
 	elapsed: f32,
 }
@@ -32,6 +34,16 @@ pub struct TimelineView {
 	polls: crate::polls::Cards,
 	pub(super) poll_action: Option<(Id, client_core::polls::Action)>,
 	pub(super) forward_request: Option<Id>,
+	pub(super) context_request: Option<(Id, Id, Id)>,
+	pub(super) context_catalog_request: Option<Id>,
+	/// Follow or unfollow the open post, and read whether it is followed.
+	pub(super) follow_request: Option<(Id, bool)>,
+	pub(super) post_details_request: Option<Id>,
+	/// The bar asks for its post's details once per visit.
+	post_details_asked: bool,
+	/// Whether the host can read messages aloud, and the text picked for it.
+	pub(super) can_speak: bool,
+	pub(super) speak: Option<String>,
 	pub(super) sticker_request: Option<Id>,
 	pub(super) browse_sticker: Option<model::Sticker>,
 	pub(super) component_viewing: Option<(Id, u64)>,
@@ -72,6 +84,12 @@ pub struct TimelineView {
 	applied_hide_ignored_messages: bool,
 	pub(super) compact_messages: bool,
 	applied_compact_messages: bool,
+	/// Author rows may show the account username beside or instead of the display name.
+	pub(super) username_display: model::UsernameDisplay,
+	applied_username_display: model::UsernameDisplay,
+	/// Author rows may show the author's active device kinds.
+	pub(super) show_device_indicator: bool,
+	applied_show_device_indicator: bool,
 	pub(super) spoiler_media_style: model::SpoilerMediaStyle,
 	applied_spoiler_media_style: model::SpoilerMediaStyle,
 	pub(super) gif_favorite: Option<model::Gif>,
@@ -80,12 +98,17 @@ pub struct TimelineView {
 	pub(super) edit_started: bool,
 	pub(super) reply_started: bool,
 	pub(super) quick_delete: Option<(Id, Id)>,
+	pub(super) clear_embeds: Option<(Id, Id)>,
+	pub(super) clear_embeds_direct: Option<(Id, Id)>,
 	pub(super) channel_reference: Option<Id>,
 	pub(super) channel_reference_load: Option<Id>,
 	pub(super) pending_channel_reference: Option<Id>,
 	pub(super) reply_target: Option<Id>,
 	pending_reveal: Option<TargetReveal>,
 	reveal_scroll: Option<RevealScroll>,
+	/// The view rests on the conversation's top because of a jump to the start, so a thread
+	/// starter that joins the rows later shows from its top. Any other movement ends it.
+	start_pinned: bool,
 	/// Animated return to the live edge: offset it started from and elapsed seconds.
 	present_scroll: Option<(f32, f32)>,
 	/// Where the jump-to-present control was painted this frame, for hit tests in tests.
@@ -122,7 +145,7 @@ pub struct TimelineView {
 	pub(super) reaction: Option<(Id, Option<model::ReactionEmoji>)>,
 	pub(super) reaction_users: Option<(Id, model::ReactionEmoji, bool)>,
 	/// Hover-bar reactions, most used first; `None` uses the defaults.
-	pub(super) quick_reactions: Option<[&'static str; 3]>,
+	pub(super) quick_reactions: Option<[&'static str; crate::reactions::QUICK]>,
 	/// Explicit preset for the double-click gesture; `None` disables it.
 	pub(super) double_click_reaction: Option<&'static str>,
 	/// A quick reaction the reader added this frame, for the usage ranking.
@@ -265,7 +288,11 @@ fn channel_welcome(ui: &mut egui::Ui, channel: &model::Channel, height: f32) {
 		crate::design::semibold(
 			ui,
 			crate::i18n::translate_args(
-				"timeline-channel-welcome-title",
+				if matches!(channel.kind, 2 | 13) {
+					"timeline-voice-intro-title"
+				} else {
+					"timeline-channel-welcome-title"
+				},
 				&[("channel", &channel.name)],
 			),
 			28.0,
@@ -303,6 +330,7 @@ fn channel_welcome(ui: &mut egui::Ui, channel: &model::Channel, height: f32) {
 			crate::icons::paint(
 				ui.painter(),
 				match channel.kind {
+					2 | 13 => crate::icons::Icon::Bubble,
 					5 => crate::icons::Icon::Megaphone,
 					10..=12 => crate::icons::Icon::Thread,
 					_ => crate::icons::Icon::Hash,
@@ -321,7 +349,7 @@ fn channel_welcome(ui: &mut egui::Ui, channel: &model::Channel, height: f32) {
 const OLDER_ROWS: usize = 2;
 /// Most visible rows reported to message-alternative providers per frame.
 const MAX_SHOWN_ROWS: usize = 64;
-fn loading_messages(ui: &mut egui::Ui, compact: bool) {
+pub(super) fn loading_messages(ui: &mut egui::Ui, compact: bool) {
 	let height = ui.available_height().max(0.0);
 	let pitch = placeholder_pitch(compact);
 	// A partial last row fills the view; the region stops at `height` and clips it, so it never
@@ -482,6 +510,21 @@ pub(crate) fn compact_author_width(available: f32) -> f32 {
 	(available * 0.35).clamp(72.0, 150.0)
 }
 
+/// Width of the compact time column: the widest clock in the active format, rounded up so
+/// authors and media line up across every minute and 12/24-hour style.
+pub(crate) fn compact_time_column(ui: &egui::Ui, color: egui::Color32) -> f32 {
+	crate::local_time::widest_clocks()
+		.into_iter()
+		.map(|clock| {
+			ui.painter()
+				.layout_no_wrap(clock.to_owned(), egui::FontId::proportional(12.0), color)
+				.size()
+				.x
+		})
+		.fold(0.0, f32::max)
+		.ceil()
+}
+
 /// Match the first body-text baseline, including custom fonts and reading text sizes.
 pub(crate) fn compact_header(
 	ui: &mut egui::Ui,
@@ -524,6 +567,26 @@ pub(crate) fn compact_header(
 		),
 	));
 }
+/// A column for what sits below a compact row's text. It starts at `origin`, the time column's
+/// edge below the header line, instead of after the author, so embeds and uploads do not
+/// wander with the name's width.
+pub(crate) fn compact_media(ui: &mut egui::Ui, origin: Option<egui::Pos2>) -> Option<egui::Ui> {
+	let origin = origin?;
+	let top = ui.cursor().top().max(origin.y);
+	let max_rect =
+		egui::Rect::from_min_max(egui::pos2(origin.x, top), ui.max_rect().right_bottom());
+	let layout = *ui.layout();
+	Some(ui.new_child(egui::UiBuilder::new().max_rect(max_rect).layout(layout)))
+}
+
+/// Reserve what [`compact_media`] used, as `Ui::scope` would.
+pub(crate) fn finish_compact_media(ui: &mut egui::Ui, media: Option<egui::Ui>) {
+	if let Some(media) = media
+		&& media.min_rect().height() > 0.0
+	{
+		ui.advance_cursor_after_rect(media.min_rect());
+	}
+}
 const GROUPED_ROW_SAVINGS: f32 = 52.0;
 
 /// Space above a new message group: cozy by default, tighter when compact spacing is on.
@@ -531,14 +594,25 @@ pub(crate) fn group_gap(compact_messages: bool) -> i8 {
 	if compact_messages { 4 } else { 16 }
 }
 
-fn reserved_chrome(ui: &egui::Ui, message: &Message, width: f32) -> f32 {
+fn reserved_chrome(ui: &egui::Ui, state: &State, message: &Message, width: f32) -> f32 {
+	// Mirror `reactions::show`'s add-pill visibility exactly, or an unmeasured row
+	// estimates a wrapped pill that is not being drawn.
+	let show_add = state.gateway_connected
+		&& state.freshness == model::Freshness::Fresh
+		&& state.can_read_history(message.channel)
+		&& state.can_react(message.id, None, true)
+		&& !state.reactions.busy()
+		&& !(state.history_pending && state.history_before.is_none())
+		&& !state.reactions.invalidated(message.id);
 	let reactions = crate::reactions::estimated_height(
 		ui,
 		message.reactions.as_deref(),
 		(width - 88.0).max(40.0),
+		show_add,
 	);
 	let components = 40.0 * (message.components.len().min(5) as f32);
-	let stickers = 160.0 * (message.sticker_items.len().min(4) as f32);
+	let stickers =
+		crate::attachments::STICKER_DISPLAY_EDGE * (message.sticker_items.len().min(4) as f32);
 	reactions
 		+ components
 		+ stickers
@@ -658,7 +732,7 @@ fn thread_preview_text(
 	message: &Message,
 ) -> String {
 	if crate::embeds::has_spoilers(message) {
-		return "Spoiler".to_owned();
+		return crate::i18n::translate("attachments-spoiler-label");
 	}
 	let text = if message.is_system() {
 		// A service row carries its meaning in the summary, not in the raw content.
@@ -965,6 +1039,37 @@ fn thread_card(
 		visible,
 	)
 }
+/// The author's known account username, when the service sent one this session.
+/// Cached authors may have none; their display name is not a username and is
+/// never presented as one. Webhooks have no account username at all.
+fn author_handle(message: &Message) -> Option<&str> {
+	if message.author.webhook {
+		return None;
+	}
+	message
+		.author
+		.username
+		.as_deref()
+		.filter(|handle| !handle.is_empty())
+}
+
+/// The author name a row shows: with username replacement on, `@username` stands
+/// in for the display name when a username is known (never for webhooks, whose
+/// name is the proxied sender). Beside mode is drawn by the rows themselves.
+fn shown_author_name<'a>(
+	state: &'a State,
+	message: &'a Message,
+	mode: model::UsernameDisplay,
+) -> std::borrow::Cow<'a, str> {
+	if mode == model::UsernameDisplay::Replace
+		&& let Some(handle) = author_handle(message)
+	{
+		std::borrow::Cow::Owned(format!("@{handle}"))
+	} else {
+		std::borrow::Cow::Borrowed(state.message_author_name(message))
+	}
+}
+
 /// The message a thread hangs off, shown above its replies like Discord's thread view.
 fn starter_row(
 	ui: &mut egui::Ui,
@@ -972,6 +1077,8 @@ fn starter_row(
 	state: &State,
 	avatars: &mut crate::avatars::Avatars,
 	width: f32,
+	mode: model::UsernameDisplay,
+	show_devices: bool,
 ) {
 	let colors = crate::design::palette(ui);
 	egui::Frame::NONE
@@ -993,10 +1100,48 @@ fn starter_row(
 						crate::design::start_layout(egui::Align::Center),
 						|ui| {
 							ui.spacing_mut().item_spacing.x = 8.0;
+							// Reserve room for the beside handle, device icons and
+							// time so a long name cannot push them out of the row.
+							let time = timestamp(message.id);
+							let time_width = ui
+								.painter()
+								.layout_no_wrap(
+									crate::local_time::header(time),
+									egui::FontId::proportional(12.0),
+									colors.muted,
+								)
+								.size()
+								.x;
+							let beside_width = match (mode, author_handle(message)) {
+								(model::UsernameDisplay::Beside, Some(handle))
+									if state.message_author_name(message) != handle =>
+								{
+									ui.painter()
+										.layout_no_wrap(
+											format!("@{handle}"),
+											egui::FontId::proportional(12.5),
+											colors.muted,
+										)
+										.size()
+										.x
+										+ 8.0
+								}
+								_ => 0.0,
+							};
+							let devices_width = if show_devices && !message.author.webhook {
+								let guild = state
+									.channel(message.channel)
+									.and_then(|channel| channel.guild);
+								let (status, _, _, clients) =
+									crate::profiles::presence(state, message.author.id, guild);
+								crate::profiles::platform_badges_width(status, clients, 8.0)
+							} else {
+								0.0
+							};
 							crate::account_badge::name(
 								ui,
 								&message.author,
-								state.message_author_name(message),
+								&shown_author_name(state, message, mode),
 								15.5,
 								(
 									colors.text_strong,
@@ -1004,9 +1149,28 @@ fn starter_row(
 									colors.chat,
 								),
 								egui::Sense::hover(),
-								0.0,
+								time_width + beside_width + devices_width,
 							);
-							let time = timestamp(message.id);
+							if mode == model::UsernameDisplay::Beside
+								&& let Some(handle) = author_handle(message)
+							{
+								let display = state.message_author_name(message);
+								if display != handle {
+									ui.label(
+										RichText::new(format!("@{handle}"))
+											.size(12.5)
+											.color(colors.muted),
+									);
+								}
+							}
+							if show_devices && !message.author.webhook {
+								let guild = state
+									.channel(message.channel)
+									.and_then(|channel| channel.guild);
+								let (status, _, _, clients) =
+									crate::profiles::presence(state, message.author.id, guild);
+								crate::profiles::platform_badges(ui, status, clients);
+							}
 							ui.label(
 								RichText::new(crate::local_time::header(time))
 									.size(12.0)
@@ -1111,7 +1275,7 @@ fn intro(state: &State, empty: bool) -> Option<Intro> {
 		1 => channel.recipients.first().cloned().map(Intro::Direct),
 		3 if channel.guild.is_none() => Some(Intro::Group(channel.id)),
 		// An empty server channel keeps its full-height welcome instead.
-		0 | 5 if channel.guild.is_some() && !empty => Some(named(false)),
+		0 | 2 | 5 | 13 if channel.guild.is_some() && !empty => Some(named(false)),
 		10..=12 if !empty => {
 			let post = channel
 				.parent_id
@@ -1151,9 +1315,88 @@ fn intro_key(intro: &Intro, state: &State) -> u64 {
 	hasher.finish()
 }
 
+/// The open forum post's first message, which carries the post's own bar.
+fn post_root(state: &State) -> Option<Id> {
+	let post = state.selected?;
+	let parent = state.channel(post)?.parent_id?;
+	state.is_forum(parent).then_some(post)
+}
+
+enum PostBar {
+	/// Open the reaction picker from this rect and trigger.
+	React(egui::Rect, egui::Id),
+	Follow(bool),
+	CopyLink,
+}
+
+/// "React to Post", following and the post's link, between a forum post and its replies.
+/// `followed` is absent until the post's details arrive.
+fn post_bar(ui: &mut egui::Ui, react: bool, followed: Option<bool>, link: bool) -> Option<PostBar> {
+	use crate::icons::Icon;
+	let colors = crate::design::palette(ui);
+	let mut picked = None;
+	let pill = |ui: &mut egui::Ui, enabled: bool, icon: Icon, key: &str, on: bool| {
+		let ink = if on {
+			colors.accent_text
+		} else {
+			colors.text_strong
+		};
+		let text = crate::design::medium(ui, crate::i18n::translate(key), 14.0).color(ink);
+		ui.add_enabled(
+			enabled,
+			egui::Button::new((crate::icons::atom(icon, 16.0, ink), text))
+				.fill(if on { colors.accent } else { colors.raised })
+				.stroke(egui::Stroke::new(1.0, colors.border))
+				.corner_radius(8)
+				.min_size(egui::vec2(0.0, 34.0)),
+		)
+	};
+	egui::Frame::new()
+		.inner_margin(egui::Margin {
+			left: 16,
+			right: 16,
+			top: 12,
+			bottom: 14,
+		})
+		.show(ui, |ui| {
+			ui.horizontal(|ui| {
+				ui.spacing_mut().item_spacing.x = 8.0;
+				ui.spacing_mut().button_padding.x = 12.0;
+				let button = pill(ui, react, Icon::Smile, "post-bar-react", false);
+				if button.clicked() {
+					picked = Some(PostBar::React(button.rect, button.id));
+				}
+				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+					if link
+						&& crate::icons::button(ui, Icon::Link, 34.0, "post-menu-context-copy-link")
+							.clicked()
+					{
+						picked = Some(PostBar::CopyLink);
+					}
+					let on = followed == Some(true);
+					let (icon, key) = if on {
+						(Icon::Check, "post-bar-following")
+					} else {
+						(Icon::Bell, "post-bar-follow")
+					};
+					if pill(ui, followed.is_some(), icon, key, on).clicked() {
+						picked = Some(PostBar::Follow(!on));
+					}
+				});
+			});
+		});
+	let (rule, _) =
+		ui.allocate_exact_size(egui::vec2(ui.available_width(), 4.0), egui::Sense::hover());
+	ui.painter()
+		.rect_filled(rule, 0, colors.border.gamma_multiply(0.7));
+	ui.add_space(4.0);
+	picked
+}
+
 /// "Welcome to #name!" for a server channel, or a thread's or forum post's title.
 fn channel_intro(ui: &mut egui::Ui, name: &str, kind: u8, post: bool, width: f32) {
 	let colors = crate::design::palette(ui);
+	let voice = matches!(kind, 2 | 13);
 	egui::Frame::NONE
 		.inner_margin(egui::Margin {
 			left: 16,
@@ -1166,6 +1409,7 @@ fn channel_intro(ui: &mut egui::Ui, name: &str, kind: u8, post: bool, width: f32
 			ui.spacing_mut().item_spacing.y = 8.0;
 			let (badge, _) = ui.allocate_exact_size(egui::Vec2::splat(68.0), egui::Sense::hover());
 			let icon = match kind {
+				2 | 13 => crate::icons::Icon::Bubble,
 				5 => crate::icons::Icon::Megaphone,
 				10..=12 if post => crate::icons::Icon::Forum,
 				10..=12 => crate::icons::Icon::Thread,
@@ -1185,7 +1429,12 @@ fn channel_intro(ui: &mut egui::Ui, name: &str, kind: u8, post: bool, width: f32
 			let title = if thread {
 				name.to_owned()
 			} else {
-				crate::i18n::translate_args("timeline-channel-intro-title", &[("channel", name)])
+				let key = if voice {
+					"timeline-voice-intro-title"
+				} else {
+					"timeline-channel-intro-title"
+				};
+				crate::i18n::translate_args(key, &[("channel", name)])
 			};
 			ui.add(
 				egui::Label::new(
@@ -1198,7 +1447,11 @@ fn channel_intro(ui: &mut egui::Ui, name: &str, kind: u8, post: bool, width: f32
 			if !thread {
 				ui.label(
 					RichText::new(crate::i18n::translate_args(
-						"timeline-channel-intro-start",
+						if voice {
+							"timeline-voice-intro-start"
+						} else {
+							"timeline-channel-intro-start"
+						},
 						&[("channel", name)],
 					))
 					.size(15.0)
@@ -2073,25 +2326,20 @@ enum DeletedLocalAction {
 }
 
 fn deleted_message_actions(popup: egui::Popup<'_>, action: &mut Option<DeletedLocalAction>) {
-	popup.show(|ui| {
-		ui.set_min_width(160.0);
-		if ui
-			.button(crate::i18n::translate(
-				"timeline-deleted-message-actions-toggle-deleted-highlight",
-			))
-			.clicked()
+	use crate::{icons::Icon, menu::Item};
+	crate::menu::show(popup, |ui| {
+		if Item::key("timeline-deleted-message-actions-toggle-deleted-highlight")
+			.icon(Icon::Eye)
+			.pick(ui)
 		{
 			*action = Some(DeletedLocalAction::ToggleHighlight);
-			ui.close();
 		}
-		if ui
-			.button(crate::i18n::translate(
-				"timeline-deleted-message-actions-remove-message",
-			))
-			.clicked()
+		if Item::key("timeline-deleted-message-actions-remove-message")
+			.icon(Icon::Trash)
+			.danger()
+			.pick(ui)
 		{
 			*action = Some(DeletedLocalAction::Remove);
-			ui.close();
 		}
 	});
 }
@@ -2104,224 +2352,6 @@ fn starts_rtl(text: &str) -> bool {
 		.is_some_and(|class| matches!(class, R | AL))
 }
 
-/// Fills a message's action menu, including plugin message actions, and records the chosen
-/// plugin action with the message it applies to.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn message_actions(
-	popup: egui::Popup<'_>,
-	(message, link, extension_actions, extension_request): (
-		&Message,
-		Option<&str>,
-		&[crate::extensions_ui::MenuAction],
-		&mut Option<(
-			crate::extensions_ui::MenuAction,
-			String,
-			crate::extensions_ui::MessageTarget,
-		)>,
-	),
-	actions: (bool, bool, bool, bool),
-	selection: (
-		Option<&mut Option<Id>>,
-		Option<&mut Option<Id>>,
-		&mut Option<Id>,
-	),
-	editing: (&mut Option<(Id, Id, String)>, &mut bool),
-	deleting: &mut Option<(Id, Id)>,
-	pin: (bool, bool, &mut Option<(Id, Id, bool)>),
-	thread: (bool, &mut Option<(Id, Id)>),
-	forward: (bool, &mut Option<Id>),
-	view_reactions: Option<(
-		model::ReactionEmoji,
-		&mut Option<(Id, model::ReactionEmoji, bool)>,
-	)>,
-) {
-	let (mark_read, mark_unread, reply) = selection;
-	let (editing, edit_started) = editing;
-	let (own, can_reply, can_edit, can_delete) = actions;
-	let (can_pin, pinned, pin_request) = pin;
-	let (can_thread, thread_request) = thread;
-	popup.show(|ui| {
-		ui.set_min_width(160.0);
-		let target = crate::extensions_ui::MessageTarget {
-			channel: message.channel,
-			message: message.id,
-			author: message.author.id,
-		};
-		let mut chosen = crate::extensions_ui::message_menu_group(ui, extension_actions);
-		chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-			ui,
-			extension_actions,
-			extensions::Placement::Top,
-		));
-		if crate::select::has_selection(ui.ctx())
-			&& ui
-				.button(crate::i18n::translate("timeline-message-actions-copy"))
-				.clicked()
-		{
-			crate::select::request_copy(ui.ctx());
-			ui.close();
-		}
-		if ui
-			.button(crate::i18n::translate("message-menu-copy"))
-			.clicked()
-		{
-			ui.ctx()
-				.copy_text(crate::i18n::message_text(message).into_owned());
-			ui.close();
-		}
-		// Plugin entries placed after the copy entries, where Discord places Translate.
-		chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-			ui,
-			extension_actions,
-			extensions::Placement::AfterCopy,
-		));
-		if let Some(link) = link
-			&& ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-copy-message-link",
-				))
-				.clicked()
-		{
-			ui.ctx().copy_text(link.to_owned());
-			ui.close();
-		}
-		if ui
-			.button(crate::i18n::translate(
-				"timeline-message-actions-copy-message-id",
-			))
-			.clicked()
-		{
-			ui.ctx().copy_text(message.id.to_string());
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				can_reply,
-				egui::Button::new(crate::i18n::translate("timeline-message-actions-reply")),
-			)
-			.clicked()
-		{
-			*reply = Some(message.id);
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				forward.0,
-				egui::Button::new(crate::i18n::translate("timeline-message-actions-forward")),
-			)
-			.clicked()
-		{
-			*forward.1 = Some(message.id);
-			ui.close();
-		}
-		if can_thread
-			&& ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-create-thread",
-				))
-				.clicked()
-		{
-			*thread_request = Some((message.channel, message.id));
-			ui.close();
-		}
-		if let Some((emoji, view)) = view_reactions
-			&& ui
-				.button(crate::i18n::translate(
-					"timeline-message-actions-view-reactions",
-				))
-				.clicked()
-		{
-			*view = Some((message.id, emoji, true));
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				mark_read.is_some(),
-				egui::Button::new(crate::i18n::translate(
-					"timeline-message-actions-mark-read-through-here",
-				)),
-			)
-			.clicked()
-		{
-			if let Some(mark_read) = mark_read {
-				*mark_read = Some(message.id);
-			}
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				mark_unread.is_some(),
-				egui::Button::new(crate::i18n::translate(
-					"timeline-message-actions-mark-unread",
-				)),
-			)
-			.clicked()
-		{
-			if let Some(mark_unread) = mark_unread {
-				*mark_unread = Some(message.id);
-			}
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				can_pin,
-				egui::Button::new(crate::i18n::translate_if_key(if pinned {
-					"timeline-message-actions-unpin-message"
-				} else {
-					"timeline-message-actions-pin-message"
-				})),
-			)
-			.clicked()
-		{
-			*pin_request = Some((message.channel, message.id, !pinned));
-			ui.close();
-		}
-		if own || can_delete {
-			ui.separator();
-		}
-		if own
-			&& ui
-				.add_enabled(
-					can_edit,
-					egui::Button::new(crate::i18n::translate(
-						"timeline-message-actions-edit-message",
-					)),
-				)
-				.clicked()
-		{
-			*editing = Some((message.channel, message.id, message.content.clone()));
-			*edit_started = true;
-			ui.close();
-		}
-		if (own || can_delete)
-			&& ui
-				.add_enabled(
-					can_delete,
-					egui::Button::new(crate::i18n::translate(
-						"timeline-message-actions-delete-message",
-					)),
-				)
-				.clicked()
-		{
-			*deleting = Some((message.channel, message.id));
-			ui.close();
-		}
-		if extension_actions
-			.iter()
-			.any(|action| action.slot == Some(extensions::Placement::Bottom))
-		{
-			ui.separator();
-			chosen = chosen.or(crate::extensions_ui::message_menu_slot(
-				ui,
-				extension_actions,
-				extensions::Placement::Bottom,
-			));
-		}
-		if let Some(action) = chosen {
-			*extension_request = Some((action, message.display_text().into_owned(), target));
-		}
-	});
-}
 /// Flat strip painted over the timeline edge; `add` lays out its contents left to right.
 fn overlay_bar(
 	ui: &mut egui::Ui,
@@ -2676,6 +2706,37 @@ fn show_system(
 const MARK_READ_QUEUE: usize = 4;
 
 impl TimelineView {
+	/// One plain line for a message shown outside its conversation.
+	pub(super) fn one_line(&mut self, ui: &egui::Ui, state: &State, message: &Message) -> String {
+		thread_preview_text(ui, state, &mut self.formatted, message.channel, message)
+	}
+	/// Whether this view currently holds `channel`'s rows and scroll position.
+	pub(super) fn shows(&self, channel: Option<Id>) -> bool {
+		channel.is_some() && self.channel == channel
+	}
+
+	/// Swaps two conversations' views. What belongs to the window rather than to either
+	/// conversation (transfers, players and link prompts) stays with `self`.
+	pub(super) fn trade_places(&mut self, other: &mut Self) {
+		std::mem::swap(self, other);
+		std::mem::swap(&mut self.download, &mut other.download);
+		std::mem::swap(&mut self.video, &mut other.video);
+		std::mem::swap(&mut self.audio, &mut other.audio);
+		std::mem::swap(&mut self.opening, &mut other.opening);
+		std::mem::swap(&mut self.browser_opening, &mut other.browser_opening);
+		std::mem::swap(
+			&mut self.truncated_translation,
+			&mut other.truncated_translation,
+		);
+		std::mem::swap(&mut self.viewing, &mut other.viewing);
+		std::mem::swap(&mut self.embed_viewing, &mut other.embed_viewing);
+		std::mem::swap(&mut self.mark_channel_reads, &mut other.mark_channel_reads);
+		std::mem::swap(
+			&mut self.suppressed_deleted_highlight,
+			&mut other.suppressed_deleted_highlight,
+		);
+	}
+
 	pub(super) fn show_fullscreen_video(&mut self, ctx: &egui::Context, state: &State) -> bool {
 		if self.video.is_fullscreen() {
 			// Runs before the timeline lays out, so the tweak is read directly.
@@ -2828,6 +2889,7 @@ impl TimelineView {
 	}
 	/// Leaving the latest page is deliberate reading; nothing is acknowledged automatically.
 	pub(super) fn browse_away(&mut self) {
+		self.start_pinned = false;
 		self.target_browsing = true;
 		self.following = false;
 		self.jump = false;
@@ -2838,6 +2900,12 @@ impl TimelineView {
 		self.mark_read = None;
 		self.mark_unread = None;
 		self.seen_latest = None;
+	}
+	/// Opens the selected conversation at its very top. The first message is only the scroll
+	/// cue: a thread's starter and the introduction sit above it.
+	pub(super) fn jump_to_start(&mut self, state: &mut State) -> Option<client_core::Command> {
+		self.browse_away();
+		state.open_start()
 	}
 	/// Queues an acknowledgement of the selected channel up to its latest message now. A repeat
 	/// for the same channel replaces the earlier entry: the reader has seen at least as much.
@@ -2873,6 +2941,7 @@ impl TimelineView {
 		self.latest |= state.history_targeted
 			|| state.history_before.is_some()
 			|| state.history_after.is_some();
+		self.start_pinned = false;
 		self.target_browsing = false;
 		self.hold_read_ack = false;
 		self.auto_read_attempt = None;
@@ -2957,6 +3026,7 @@ impl TimelineView {
 			.is_some_and(|channel| state.selected == Some(channel));
 		let channel_changed = self.channel != state.selected;
 		if channel_changed {
+			self.start_pinned = false;
 			if let Some(previous) = self.channel {
 				let cursor = if self.following {
 					client_core::ReadingCursor {
@@ -3109,6 +3179,8 @@ impl TimelineView {
 			|| self.hide_ignored_messages != self.applied_hide_ignored_messages
 			|| self.compact_messages != self.applied_compact_messages
 			|| self.hide_server_tags != self.applied_hide_server_tags
+			|| self.username_display != self.applied_username_display
+			|| self.show_device_indicator != self.applied_show_device_indicator
 			|| self.spoiler_media_style != self.applied_spoiler_media_style;
 		let dimensions_changed = width_changed || content_dimensions_changed;
 		self.applied_hide_media_links = self.hide_media_links;
@@ -3117,6 +3189,8 @@ impl TimelineView {
 		self.applied_compact_messages = self.compact_messages;
 		self.applied_hide_server_tags = self.hide_server_tags;
 		self.applied_spoiler_media_style = self.spoiler_media_style;
+		self.applied_username_display = self.username_display;
+		self.applied_show_device_indicator = self.show_device_indicator;
 		// The extension tweak and the device preference are alternatives for the same filter; a
 		// plugin can only turn blocked rows off, and only the preference widens it to ignored
 		// authors.
@@ -3194,6 +3268,13 @@ impl TimelineView {
 			|| self.older_row != older_row
 			|| intro_height_key
 				.is_some_and(|key| self.heights.get(&INTRO).is_some_and(|(old, _)| *old != key));
+		// A starter joining the rows after a jump to the start is the conversation's beginning:
+		// keep the top in view instead of the reply anchor below it. Older pages reaching the
+		// start under a reader who scrolled there keep that reader's anchor.
+		let starter_at_top = self.start_pinned
+			&& starter_id.is_some()
+			&& self.starter_row != starter_id
+			&& self.scroll_offset < 1.0;
 		self.starter_row = starter_id;
 		self.intro_row = intro.is_some();
 		self.older_row = older_row;
@@ -3241,8 +3322,14 @@ impl TimelineView {
 					let m = row.message;
 					let key = row.key ^ u64::from(row.deleted);
 					row_keys.insert(m.id, key);
-					let lines = m
-						.content
+					let sticker = crate::embeds::message_sticker(m);
+					let emoji = crate::embeds::message_emoji(m).is_some();
+					let text = if emoji || sticker.is_some() {
+						""
+					} else {
+						&m.content
+					};
+					let lines = text
 						.lines()
 						.map(|line| {
 							(line.chars().count() as f32 / ((width - 80.0) / 8.0).max(1.0))
@@ -3258,18 +3345,41 @@ impl TimelineView {
 					};
 					let mut estimate = (if m.embeds_suppressed {
 						0.0
+					} else if emoji {
+						crate::attachments::EMOJI_DISPLAY_EDGE
 					} else {
-						crate::embeds::estimated_height(&m.embeds)
-							+ crate::invites::estimated_height(m)
+						let alternative = self
+							.alternatives
+							.get(&m.id)
+							.is_some_and(|view| !row.deleted && view.show && view.matches(m));
+						let original = !m.embeds.is_empty()
+							&& !alternative
+							&& sticker.is_none()
+							&& !m
+								.system_message()
+								.is_some_and(|system| system.content_shown)
+							&& !(self.hide_media_links && crate::embeds::standalone_media_links(m));
+						crate::embeds::estimated_height(
+							m,
+							sticker.as_ref().map(|s| s.id),
+							&mut self.formatted,
+							original
+								.then(|| self.revealed.get(&m.id).map_or(0, |reveal| reveal.text)),
+						) + crate::invites::estimated_height(m)
 					}) + crate::attachments::estimated_height(
 						&m.attachments,
-						(width - 88.0).max(1.0),
+						// Compact media starts under the time column, not an avatar gutter.
+						(width - if self.compact_messages { 76.0 } else { 88.0 }).max(1.0),
 					) + base
 						+ 18.0 * lines.min(128.0);
 					if !compact_notice && (self.compact_messages || row.grouped) {
 						estimate = (estimate - GROUPED_ROW_SAVINGS).max(24.0);
 					}
-					estimate += reserved_chrome(ui, m, width);
+					estimate += reserved_chrome(ui, state, m, width);
+					if sticker.is_some_and(|s| !m.sticker_items.iter().any(|item| item.id == s.id))
+					{
+						estimate += crate::attachments::STICKER_DISPLAY_EDGE;
+					}
 					if let Some(fold) = row.fold {
 						folds.insert(m.id, fold);
 						// A closed run is only its bar; an open one adds the bar above.
@@ -3333,7 +3443,11 @@ impl TimelineView {
 			if !self.following
 				&& let Some((id, inset)) = self.anchor
 			{
-				offset = Some(anchor_offset(&self.rows, id, inset));
+				offset = Some(if starter_at_top {
+					0.0
+				} else {
+					anchor_offset(&self.rows, id, inset)
+				});
 			}
 		}
 		self.revision = state.revision;
@@ -3478,7 +3592,30 @@ impl TimelineView {
 		let live_edge =
 			!state.history_targeted && state.history_after.is_none() && !state.newer_may_have_more;
 		if state.freshness == model::Freshness::Fresh && !state.history_pending {
+			// A landed jump to the start opens the conversation's top, above a thread starter
+			// and the introduction, so no message is centered or highlighted.
+			if std::mem::take(&mut state.start_jump) {
+				self.start_pinned = true;
+				self.target_browsing = true;
+				self.mark_read = None;
+				self.following = false;
+				self.jump = false;
+				let current_offset = self
+					.scroll_offset
+					.clamp(0.0, (packed - area.height()).max(0.0));
+				if self.instant_scrolling || current_offset < 1.0 {
+					offset = Some(0.0);
+					self.reveal_scroll = None;
+				} else {
+					self.reveal_scroll = Some(RevealScroll {
+						target: None,
+						from: current_offset,
+						elapsed: 0.0,
+					});
+				}
+			}
 			if let Some(target) = state.search_target.take() {
+				self.start_pinned = false;
 				let saved = state
 					.restore_scroll
 					.then(|| {
@@ -3525,7 +3662,7 @@ impl TimelineView {
 							self.reveal_scroll = None;
 						} else {
 							self.reveal_scroll = Some(RevealScroll {
-								target,
+								target: Some(target),
 								from: current_offset,
 								elapsed: 0.0,
 							});
@@ -3576,6 +3713,7 @@ impl TimelineView {
 		}
 		if user_scroll != 0.0 {
 			self.present_scroll = None;
+			self.start_pinned = false;
 		}
 		// Jump to present glides back to the live edge instead of teleporting there.
 		if let Some((from, elapsed)) = &mut self.present_scroll {
@@ -3594,7 +3732,9 @@ impl TimelineView {
 		if let Some(motion) = &mut self.reveal_scroll {
 			motion.elapsed += ui.input(|input| input.stable_dt).clamp(1.0 / 240.0, 0.05);
 			let t = motion.elapsed / REVEAL_SCROLL_SECS;
-			let to = centered_offset(&self.rows, motion.target, area.height(), packed);
+			let to = motion.target.map_or(0.0, |target| {
+				centered_offset(&self.rows, target, area.height(), packed)
+			});
 			if t >= 1.0 {
 				offset = Some(to);
 				self.reveal_scroll = None;
@@ -3656,7 +3796,10 @@ impl TimelineView {
 		let allow_hover = !session.holding()
 			&& !ui.input(|input| input.is_scrolling())
 			&& ui.ctx().dragged_id().is_none();
+		// Messages reach the header and the composer unshaded; scroll areas inside them keep theirs.
+		let fade = std::mem::replace(&mut ui.spacing_mut().scroll.fade.strength, 0.0);
 		let output = scroll.show_viewport(ui, |ui, viewport| {
+			ui.spacing_mut().scroll.fade.strength = fade;
 			ui.spacing_mut().item_spacing.y = 0.0;
 			if welcome && let Some(channel) = state.selected.and_then(|id| state.channel(id)) {
 				channel_welcome(ui, channel, viewport.height() - end_padding);
@@ -3773,7 +3916,15 @@ impl TimelineView {
 				{
 					let response = ui
 						.scope_builder(egui::UiBuilder::new().scope_id(row_id), |ui| {
-							starter_row(ui, starter, state, avatars, width);
+							starter_row(
+								ui,
+								starter,
+								state,
+								avatars,
+								width,
+								self.username_display,
+								self.show_device_indicator,
+							);
 						})
 						.response;
 					measurements.push((
@@ -3877,7 +4028,7 @@ impl TimelineView {
 					if unread_boundary {
 						divider(
 							ui,
-							"New messages".into(),
+							crate::i18n::translate("timeline-new-messages-divider"),
 							true,
 							self.compact_messages,
 							Some(order(1)),
@@ -4090,7 +4241,9 @@ impl TimelineView {
 														);
 														if crate::embeds::has_spoilers(original) {
 															preview.append(
-																"Spoiler",
+																&crate::i18n::translate(
+																	"attachments-spoiler-label",
+																),
 																0.0,
 																egui::TextFormat {
 																	font_id:
@@ -4149,7 +4302,9 @@ impl TimelineView {
 														}
 													} else {
 														preview.append(
-															"Earlier message · View original",
+															&crate::i18n::translate(
+																"timeline-earlier-message-view-original",
+															),
 															0.0,
 															egui::TextFormat {
 																font_id: egui::FontId::proportional(
@@ -4256,6 +4411,8 @@ impl TimelineView {
 							// The starter's avatar and its thread card, joined by a gutter rule.
 							let mut thread_gutter = None;
 							let mut thread_card_rect = None;
+							// Compact rows put media under the text, from the time column's edge.
+							let mut media_origin = None;
 							ui.with_layout(crate::design::start_layout(egui::Align::Min), |ui| {
 								if system.is_some() {
 									let (gutter, _) = ui.allocate_exact_size(
@@ -4279,20 +4436,7 @@ impl TimelineView {
 									ui.spacing_mut().item_spacing.x = 8.0;
 									// The time column is as wide as the widest clock, so authors
 									// line up whatever the minutes are.
-									let column = crate::local_time::widest_clocks()
-										.into_iter()
-										.map(|clock| {
-											ui.painter()
-												.layout_no_wrap(
-													clock.to_owned(),
-													egui::FontId::proportional(12.0),
-													colors.muted,
-												)
-												.size()
-												.x
-										})
-										.fold(0.0, f32::max)
-										.ceil();
+									let column = compact_time_column(ui, colors.muted);
 									compact_header(
 										ui,
 										ui.available_width(),
@@ -4311,6 +4455,7 @@ impl TimelineView {
 											surface.exclude(time.rect);
 										},
 									);
+									let media_left = ui.next_widget_position().x;
 									let width = compact_author_width(ui.available_width());
 									compact_header(
 										ui,
@@ -4336,7 +4481,11 @@ impl TimelineView {
 													crate::account_badge::name(
 														ui,
 														&message.author,
-														state.message_author_name(message),
+														&shown_author_name(
+															state,
+															message,
+															self.username_display,
+														),
 														15.5,
 														(
 															colors.text_strong,
@@ -4394,6 +4543,13 @@ impl TimelineView {
 											}
 										},
 									);
+									// A forwarded body keeps its indent and rail.
+									media_origin = (!message.forwarded).then(|| {
+										egui::pos2(
+											media_left,
+											ui.min_rect().bottom() + ui.spacing().item_spacing.y,
+										)
+									});
 									ui.spacing_mut().item_spacing.x = body_spacing;
 								} else if compact {
 									time_rect = Some(
@@ -4444,10 +4600,55 @@ impl TimelineView {
 													crate::profiles::server_tag_width(ui, Some(tag))
 														+ 8.0
 												};
+												// Reserve room for the trailing username handle and
+												// device icons so a long name cannot push them
+												// into the time at the row's end.
+												let beside_width = match (
+													self.username_display,
+													author_handle(message),
+												) {
+													(
+														model::UsernameDisplay::Beside,
+														Some(handle),
+													) if state.message_author_name(message)
+														!= handle =>
+													{
+														ui.painter()
+															.layout_no_wrap(
+																format!("@{handle}"),
+																egui::FontId::proportional(12.5),
+																colors.muted,
+															)
+															.size()
+															.x
+															+ 8.0
+													}
+													_ => 0.0,
+												};
+												let devices_width = if self.show_device_indicator
+													&& !message.author.webhook
+												{
+													let guild = state
+														.channel(message.channel)
+														.and_then(|channel| channel.guild);
+													let (status, _, _, clients) =
+														crate::profiles::presence(
+															state,
+															message.author.id,
+															guild,
+														);
+													crate::profiles::platform_badges_width(
+														status, clients, 8.0,
+													)
+												} else {
+													0.0
+												};
 												let server_tag = server_tag.filter(|tag| {
 													ui.available_width()
 														- tag_width(tag)
 														- time_width
+														- beside_width
+														- devices_width
 														- 8.0
 														>= 48.0
 												});
@@ -4459,7 +4660,11 @@ impl TimelineView {
 														crate::account_badge::name(
 															ui,
 															&message.author,
-															state.message_author_name(message),
+															&shown_author_name(
+																state,
+																message,
+																self.username_display,
+															),
 															15.5,
 															(
 																colors.text_strong,
@@ -4467,7 +4672,11 @@ impl TimelineView {
 																colors.chat,
 															),
 															egui::Sense::click(),
-															48.0 + tag_trailing,
+															time_width
+																+ 8.0
+																+ tag_trailing
+																+ beside_width
+																+ devices_width,
 														)
 													},
 												)
@@ -4501,6 +4710,36 @@ impl TimelineView {
 													);
 													profile.guild_tag_click(&tag_resp, tag);
 													surface.keep(&tag_resp);
+												}
+												if self.username_display
+													== model::UsernameDisplay::Beside
+													&& let Some(handle) = author_handle(message)
+												{
+													let display =
+														state.message_author_name(message);
+													if display != handle {
+														ui.label(
+															RichText::new(format!("@{handle}"))
+																.size(12.5)
+																.color(colors.muted),
+														);
+													}
+												}
+												if self.show_device_indicator
+													&& !message.author.webhook
+												{
+													let guild = state
+														.channel(message.channel)
+														.and_then(|channel| channel.guild);
+													let (status, _, _, clients) =
+														crate::profiles::presence(
+															state,
+															message.author.id,
+															guild,
+														);
+													crate::profiles::platform_badges(
+														ui, status, clients,
+													);
 												}
 												if let Some(view) = &alternative {
 													let switch = view.switch(ui);
@@ -4610,8 +4849,11 @@ impl TimelineView {
 											);
 											let mut media = before.1;
 											let mut revealed_attachments = before.2.clone();
+											let linked_sticker =
+												crate::embeds::message_sticker(message);
 											let content_shown =
 												system.as_ref().is_some_and(|s| s.content_shown);
+											let mut body_revealed = None;
 											let mut edit_marker = message.edited.then_some(
 												crate::markdown::EditMarker(message.edited_at),
 											);
@@ -4620,6 +4862,8 @@ impl TimelineView {
 											{
 												text_line = view.paint(ui, &mut surface);
 											} else if !content_shown
+												&& linked_sticker.is_none()
+												&& crate::embeds::message_emoji(message).is_none()
 												&& (!compact_notice
 													|| deleted
 													|| !message.content.is_empty())
@@ -4627,6 +4871,7 @@ impl TimelineView {
 													&& crate::embeds::standalone_media_links(
 														message,
 													)) {
+												body_revealed = Some(text);
 												let jumbo = formatted.jumbo();
 												text_line = ui
 													.scope(|ui| {
@@ -4698,6 +4943,14 @@ impl TimelineView {
 													.color(colors.muted),
 												);
 											}
+											// Everything from here down is media; in a compact row it
+											// starts under the time column, not after the author.
+											let parent = ui;
+											let mut below = compact_media(parent, media_origin);
+											let ui = match below.as_mut() {
+												Some(column) => column,
+												None => &mut *parent,
+											};
 											let blur_spoilers = self.spoiler_media_style
 												== model::SpoilerMediaStyle::Blur;
 											let is_blur_media = |a: &model::Attachment| {
@@ -4791,7 +5044,7 @@ impl TimelineView {
 												{
 													self.request_reply_target(poll);
 												}
-												if let Some(gif) = crate::embeds::show(
+												let (gif, first_card_rect) = crate::embeds::show(
 													ui,
 													message,
 													&mut self.formatted,
@@ -4804,8 +5057,10 @@ impl TimelineView {
 													profile,
 													state,
 													crate::design::MessageCardSurface::Conversation,
-													self.hide_media_links,
-												) {
+													body_revealed,
+													linked_sticker.as_ref().map(|s| s.id),
+												);
+												if let Some(gif) = gif {
 													self.gif_favorite = Some(gif);
 												}
 												surface.exclude(egui::Rect::from_min_max(
@@ -4815,6 +5070,97 @@ impl TimelineView {
 														ui.min_rect().bottom(),
 													),
 												));
+												let own = state
+													.user
+													.as_ref()
+													.is_some_and(|u| u.id == message.author.id);
+												if own
+													&& state.can_clear_embeds(
+														message.channel,
+														message.id,
+													)
+													&& !message.embeds.is_empty()
+													&& ui.cursor().top() > embed_top
+													&& !message.embeds_suppressed
+												{
+													let block = egui::Rect::from_min_max(
+														egui::pos2(ui.max_rect().left(), embed_top),
+														egui::pos2(
+															ui.max_rect().right(),
+															ui.cursor().bottom(),
+														),
+													);
+
+													// Anchor to the first rendered embed card's actual right edge, not
+													// the column edge: rich/link cards cap at 480px and inline-media
+													// embeds at MEDIA_MAX_WIDTH, but narrow media render far narrower
+													// than the cap. The renderer returns the first card's painted
+													// rect; the cap only applies when it painted no card.
+													let inline_media = message
+														.embeds
+														.first()
+														.is_some_and(|embed| {
+															matches!(
+																embed.kind.as_str(),
+																"image" | "gifv"
+															) && (embed.image.is_some()
+																|| embed.thumbnail.is_some()
+																|| (embed.kind == "gifv"
+																	&& embed.video.is_some()))
+														});
+													let cap = if inline_media {
+														crate::avatars::media::MEDIA_MAX_WIDTH
+													} else {
+														480.0
+													};
+													let card_right = first_card_rect.map_or_else(
+														|| block.left() + block.width().min(cap),
+														|rect| rect.right(),
+													);
+													let close_rect = egui::Rect::from_min_size(
+														egui::pos2(card_right, block.top() - 4.0),
+														egui::vec2(24.0, 24.0),
+													);
+													// The button sits outside the card's right edge,
+													// overlapping its top edge; keep it hovered there too.
+													let hovered = ui.rect_contains_pointer(
+														block.union(close_rect),
+													);
+													if hovered {
+														// The selection surface registers its row interact
+														// after this block; keep the straddling button out
+														// of its hit area or it eats the button's top half.
+														surface.exclude(close_rect);
+														let mut close_ui = ui.new_child(
+															egui::UiBuilder::new()
+																.id_salt((
+																	"embed-close",
+																	message.id,
+																))
+																.max_rect(close_rect),
+														);
+														let clicked = crate::icons::button(
+															&mut close_ui,
+															crate::icons::Icon::Close,
+															24.0,
+															"timeline-message-actions-remove-all-embeds",
+														)
+														.clicked();
+														if clicked {
+															if ui.input(|i| i.modifiers.shift) {
+																self.clear_embeds_direct = Some((
+																	message.channel,
+																	message.id,
+																));
+															} else {
+																self.clear_embeds = Some((
+																	message.channel,
+																	message.id,
+																));
+															}
+														}
+													}
+												}
 											}
 											if before != (text, media, revealed_attachments.clone())
 											{
@@ -4917,7 +5263,14 @@ impl TimelineView {
 												});
 											}
 
-											for sticker in &message.sticker_items {
+											let extra = linked_sticker.as_ref().filter(|linked| {
+												!message
+													.sticker_items
+													.iter()
+													.any(|item| item.id == linked.id)
+											});
+											for sticker in message.sticker_items.iter().chain(extra)
+											{
 												let response = ui
 													.push_id(sticker.id, |ui| {
 														crate::stickers::message(
@@ -4955,9 +5308,9 @@ impl TimelineView {
 											{
 												if unknown_system {
 													ui.label(
-														RichText::new(format!(
-															"Unsupported message type {} · Preview unavailable",
-															message.kind
+														RichText::new(crate::i18n::translate_args(
+															"timeline-unsupported-message-type",
+															&[("kind", &message.kind.to_string())],
 														))
 														.small()
 														.color(colors.muted),
@@ -4967,26 +5320,28 @@ impl TimelineView {
 													(
 														message.extra_content.poll
 															&& message.poll.is_none(),
-														"Poll · Preview unavailable",
+														"timeline-poll-preview-unavailable",
 													),
 													(
 														(message.extra_content.sticker_items
 															|| message.extra_content.stickers)
 															&& message.sticker_items.is_empty(),
-														"Sticker · Preview unavailable",
+														"timeline-sticker-preview-unavailable",
 													),
 													(
 														(message.extra_content.components
 															|| message.extra_content.components_v2)
 															&& message.components.is_empty(),
-														"Components · Preview unavailable",
+														"timeline-components-preview-unavailable",
 													),
 												] {
 													if present {
 														ui.label(
-															RichText::new(label)
-																.small()
-																.color(colors.muted),
+															RichText::new(crate::i18n::translate(
+																label,
+															))
+															.small()
+															.color(colors.muted),
 														);
 													}
 												}
@@ -5025,6 +5380,7 @@ impl TimelineView {
 													self.opening = Some(link);
 												}
 											}
+											finish_compact_media(parent, below);
 										});
 									body_bottom = body.response.rect.bottom();
 									if message.forwarded {
@@ -5037,6 +5393,13 @@ impl TimelineView {
 										);
 										ui.painter().rect_filled(rail, 2.0, colors.selected);
 									}
+									// The thread card and reactions share the media column.
+									let parent = ui;
+									let mut below = compact_media(parent, media_origin);
+									let ui = match below.as_mut() {
+										Some(column) => column,
+										None => &mut *parent,
+									};
 									// A "started a thread" row already links the thread inline.
 									if system.is_none()
 										&& let Some(thread) = state
@@ -5143,6 +5506,7 @@ impl TimelineView {
 										message.id,
 										state.reactions.users.as_ref(),
 										|emoji, add| state.can_react(id, Some(emoji), add),
+										state.can_react(id, None, true),
 									) {
 										match action {
 											crate::reactions::Action::Reload => {
@@ -5155,6 +5519,9 @@ impl TimelineView {
 												reaction_menu |= open;
 												self.reaction_users = Some((id, emoji, open));
 											}
+											crate::reactions::Action::Add(anchor, trigger) => {
+												self.reaction_picker = Some((id, anchor, trigger));
+											}
 										}
 									}
 									surface.exclude(egui::Rect::from_min_max(
@@ -5162,6 +5529,7 @@ impl TimelineView {
 										egui::pos2(ui.max_rect().right(), ui.min_rect().bottom()),
 									));
 									fill_header_line(ui, compact, text_line);
+									finish_compact_media(parent, below);
 								});
 							});
 							// Discord ties the starter's avatar to the thread card under it.
@@ -5271,10 +5639,13 @@ impl TimelineView {
 						egui::WidgetInfo::labeled(
 							egui::Role::Label,
 							true,
-							format!(
-								"Message by {}. {}Tab for actions.",
-								message.author.name,
-								if mentioned { "Mentions you. " } else { "" },
+							crate::i18n::translate_args(
+								if mentioned {
+									"timeline-message-label-mentioned"
+								} else {
+									"timeline-message-label"
+								},
+								&[("name", &message.author.name)],
 							),
 						)
 					});
@@ -5563,7 +5934,11 @@ impl TimelineView {
 									.quick_reactions
 									.unwrap_or(crate::reactions::QUICK_DEFAULTS);
 								let mut last = egui::Rect::NOTHING;
-								for (index, text) in quick.into_iter().enumerate() {
+								for (index, text) in quick
+									.into_iter()
+									.take(crate::reactions::HOVER_QUICK)
+									.enumerate()
+								{
 									let (emoji, reacted, enabled) =
 										quick_reaction(state, message, text);
 									let response = toolbar
@@ -5740,42 +6115,137 @@ impl TimelineView {
 							{
 								popup = popup.at_pointer_fixed();
 							}
-							message_actions(
-								popup,
-								(
-									message,
-									link.as_deref(),
-									&self.extension_actions,
-									&mut self.extension_request,
-								),
-								(own, can_reply, can_edit, can_delete),
-								(
-									can_mark_read.then_some(&mut self.mark_read),
-									can_mark_unread.then_some(&mut self.mark_unread),
-									&mut selected_reply,
-								),
-								(editing, &mut self.edit_started),
-								deleting,
-								(
-									can_pin,
-									state.is_pinned(message.channel, id),
-									&mut self.pin_request,
-								),
-								(
-									state.can_create_thread(message.channel)
+							let can_clear_embeds =
+								!message.unsupported && state.can_clear_embeds(message.channel, id);
+							if state.selected == Some(message.channel)
+								&& (!state.application_commands_cover(message.channel)
+									|| state.application_commands.stale)
+								&& !state.application_commands.loading
+							{
+								self.context_catalog_request = Some(message.channel);
+							}
+							let quick = self
+								.quick_reactions
+								.unwrap_or(crate::reactions::QUICK_DEFAULTS);
+							let menu_open = egui::Popup::is_id_open(ui.ctx(), popup.get_id())
+								|| context_menu
+								|| menu.clicked();
+							let offer = if menu_open {
+								Offer {
+									quick: if react {
+										quick
+											.into_iter()
+											.map(|text| {
+												let (_, mine, enabled) =
+													quick_reaction(state, message, text);
+												(text, mine, enabled)
+											})
+											.collect()
+									} else {
+										vec![]
+									},
+									can_react: react && !state.reactions.busy(),
+									link: link.as_deref(),
+									extensions: &self.extension_actions,
+									reactions: message
+										.reactions
+										.as_ref()
+										.filter(|_| state.can_read_history(message.channel))
+										.and_then(|items| items.first())
+										.map(|reaction| reaction.emoji.clone()),
+									own,
+									can_reply,
+									can_forward: state.can_forward(id),
+									can_thread: state.can_create_thread(message.channel)
 										&& state.thread_of(message).is_none(),
-									&mut self.thread_request,
-								),
-								(state.can_forward(id), &mut self.forward_request),
-								message
-									.reactions
-									.as_ref()
-									.filter(|_| state.can_read_history(message.channel))
-									.and_then(|items| items.first())
-									.map(|reaction| {
-										(reaction.emoji.clone(), &mut self.reaction_users)
-									}),
-							);
+									can_edit,
+									can_delete,
+									can_clear_embeds,
+									pin: (can_pin, state.is_pinned(message.channel, id)),
+									can_mark_read,
+									can_mark_unread,
+									can_speak: self.can_speak && translate,
+									commands: state
+										.application_commands
+										.commands
+										.iter()
+										.filter(|command| {
+											command.kind == 3
+												&& state.can_use_application_command(
+													message.channel,
+													command,
+												)
+										})
+										.cloned()
+										.collect(),
+									catalog: (
+										state.application_commands.loading,
+										state.application_commands.stale
+											|| state.application_commands.error.is_some(),
+									),
+								}
+							} else {
+								Offer::default()
+							};
+							match message_menu::show(popup, message, offer) {
+								None => {}
+								Some(Choice::React(text, mine)) => {
+									let (emoji, ..) = quick_reaction(state, message, text);
+									self.reaction = Some((id, Some(emoji)));
+									if !mine {
+										self.quick_reaction_used = Some(text);
+									}
+								}
+								Some(Choice::AddReaction) => {
+									self.reaction_picker = Some((id, toolbar_rect, menu.id));
+								}
+								Some(Choice::Reactions(emoji)) => {
+									self.reaction_users = Some((id, emoji, true));
+								}
+								Some(Choice::Edit) => {
+									*editing = Some((message.channel, id, message.content.clone()));
+									self.edit_started = true;
+								}
+								Some(Choice::Reply) => selected_reply = Some(id),
+								Some(Choice::Forward) => self.forward_request = Some(id),
+								Some(Choice::Thread) => {
+									self.thread_request = Some((message.channel, id));
+								}
+								Some(Choice::Pin(pin)) => {
+									self.pin_request = Some((message.channel, id, pin));
+								}
+								Some(Choice::MarkRead) => self.mark_read = Some(id),
+								Some(Choice::MarkUnread) => self.mark_unread = Some(id),
+								Some(Choice::Speak) => {
+									self.speak = Some(
+										crate::i18n::message_text(message)
+											.chars()
+											.take(message_menu::MAX_SPOKEN_CHARS)
+											.collect(),
+									);
+								}
+								Some(Choice::ClearEmbeds(true)) => {
+									self.clear_embeds_direct = Some((message.channel, id));
+								}
+								Some(Choice::ClearEmbeds(false)) => {
+									self.clear_embeds = Some((message.channel, id));
+								}
+								Some(Choice::Delete) => *deleting = Some((message.channel, id)),
+								Some(Choice::Command(command)) => {
+									self.context_request = Some((message.channel, command, id));
+								}
+								Some(Choice::Extension(action)) => {
+									self.extension_request = Some((
+										action,
+										message.display_text().into_owned(),
+										crate::extensions_ui::MessageTarget {
+											channel: message.channel,
+											message: id,
+											author: message.author.id,
+										},
+									));
+								}
+							}
 							self.toolbar = Some((id, toolbar_rect));
 						}
 					}
@@ -5790,6 +6260,31 @@ impl TimelineView {
 								crate::design::row_highlight(ui, colors.accent, 0.25),
 							),
 						);
+					}
+					if post_root(state) == Some(id) {
+						let react = state.can_react(id, None, true) && !state.reactions.busy();
+						let details = state.post_details(id);
+						if details.is_none()
+							&& !std::mem::replace(&mut self.post_details_asked, true)
+						{
+							self.post_details_request = Some(id);
+						}
+						let link = state
+							.channel(id)
+							.and_then(|channel| discord_url(channel, None));
+						match post_bar(ui, react, details.map(|post| post.followed), link.is_some())
+						{
+							Some(PostBar::React(rect, trigger)) => {
+								self.reaction_picker = Some((id, rect, trigger));
+							}
+							Some(PostBar::Follow(follow)) => {
+								self.follow_request = Some((id, follow));
+							}
+							Some(PostBar::CopyLink) => {
+								ui.ctx().copy_text(link.unwrap_or_default());
+							}
+							None => {}
+						}
 					}
 				});
 				if self.observe_shown
@@ -6070,60 +6565,33 @@ impl TimelineView {
 		let typing = state
 			.selected
 			.filter(|channel| crate::typing::active(state, *channel, now));
-		// The bottom edge fades into the composer: one continuous ramp from nothing down to the
-		// chat surface, with no flat band anywhere in it. While someone is typing the ramp runs
-		// tall enough to carry the indicator, and denser once the reader has scrolled away from
-		// the live edge, so the line stays legible over the messages behind it.
+		// Messages run on behind the composer (`composer_dock`). Only a line that floats over them,
+		// typing or slowmode, gets a ramp here, tall enough to keep it legible.
 		//
 		// A see-through surface (window transparency or a background image) cannot hide messages
 		// without also tinting what shows through, so its ramp only ever reaches the surface's
 		// own tint, and at the live edge, where the reserved strip is empty, it is skipped.
-		let surface = crate::design::section_surface(
-			ui,
-			crate::design::window_palette(ui).chat,
-			crate::design::ImageSection::MessageList,
-		);
-		let see_through = surface.a() < 255;
 		let slowmode = state
 			.selected
 			.filter(|channel| state.slowmode(*channel).is_some() && state.can_compose(*channel));
-		let fade_height = if see_through && self.following {
-			0.0
-		} else if typing.is_some() || slowmode.is_some() {
-			crate::typing::OVERLAY_HEIGHT + 8.0
-		} else {
-			20.0
-		};
-		let dense = if see_through {
-			surface
-		} else if self.following {
-			surface.gamma_multiply(0.88)
-		} else {
-			surface.to_opaque()
-		};
-		let fade_rect = egui::Rect::from_min_max(
-			egui::pos2(area.left(), (area.bottom() - fade_height).max(area.top())),
-			area.right_bottom(),
-		);
-		let mut fade = egui::Mesh::default();
-		// Stacked strips approximate a smooth ease instead of a straight ramp, which reads as a
-		// visible edge where it starts.
-		const FADE_STEPS: usize = 12;
-		for step in 0..=FADE_STEPS {
-			let t = step as f32 / FADE_STEPS as f32;
-			let y = fade_rect.top() + fade_rect.height() * t;
-			let color = dense.gamma_multiply(t * t * (3.0 - 2.0 * t));
-			fade.colored_vertex(egui::pos2(fade_rect.left(), y), color);
-			fade.colored_vertex(egui::pos2(fade_rect.right(), y), color);
-			if step > 0 {
-				let base = (step as u32 - 1) * 2;
-				fade.add_triangle(base, base + 1, base + 3);
-				fade.add_triangle(base, base + 3, base + 2);
-			}
+		let backdrop = crate::design::ConversationBackdrop::of(ui).unwrap_or_else(|| {
+			crate::design::ConversationBackdrop::flat(crate::design::section_surface(
+				ui,
+				crate::design::window_palette(ui).chat,
+				crate::design::ImageSection::MessageList,
+			))
+		});
+		let behind = backdrop.at(area.left_bottom());
+		if (typing.is_some() || slowmode.is_some()) && (behind.a() == 255 || !self.following) {
+			let height = crate::typing::OVERLAY_HEIGHT + 8.0;
+			let ramp = egui::Rect::from_min_max(
+				egui::pos2(area.left(), (area.bottom() - height).max(area.top())),
+				area.right_bottom(),
+			);
+			ui.painter()
+				.with_clip_rect(area)
+				.add(crate::composer_dock::fade(ramp, backdrop));
 		}
-		ui.painter()
-			.with_clip_rect(area)
-			.add(egui::Shape::mesh(fade));
 		let mut strip = egui::Rect::from_min_max(
 			egui::pos2(
 				area.left() + 16.0,
@@ -6137,7 +6605,7 @@ impl TimelineView {
 			strip.max.x = (strip.max.x - taken - 12.0).max(strip.min.x);
 		}
 		if let Some(channel) = typing {
-			crate::typing::overlay(ui, strip, state, channel, now, dense.to_opaque());
+			crate::typing::overlay(ui, strip, state, channel, now, behind.to_opaque());
 		}
 		let browsing_history = state.history_targeted
 			|| state.history_before.is_some()
@@ -7063,6 +7531,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -7076,6 +7545,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: Some(Id(20)),
+				owner: None,
 			}],
 			..Default::default()
 		};
@@ -7197,7 +7667,70 @@ mod tests {
 		}
 	}
 
-	/// Verify message attachments render above rich embeds and link previews.
+	#[test]
+	fn sticker_link_requests_native_animation_once_even_with_a_duplicate_preview() {
+		let mut state = loading_unread_channel(false);
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		let mut message = text_message(501);
+		let url = "https://media.discordapp.net/stickers/123.gif?size=160&lossless=true";
+		message.content = format!("[Wave]({url})");
+		message.embeds = vec![model::Embed {
+			kind: "gifv".into(),
+			url: Some(url.into()),
+			thumbnail: Some(model::EmbedMedia {
+				url: Some(url.into()),
+				proxy_url: Some(url.into()),
+				width: 160,
+				height: 160,
+				..Default::default()
+			}),
+			..Default::default()
+		}];
+		state.channels[0].last_message = Some(message.id);
+		state.timeline.insert(message, false, false).unwrap();
+		let mut emoji = text_message(502);
+		emoji.content = "https://cdn.discordapp.com/emojis/456.gif?size=48".into();
+		state.channels[0].last_message = Some(emoji.id);
+		state.timeline.insert(emoji, false, false).unwrap();
+		let ctx = egui::Context::default();
+		ctx.set_pixels_per_point(2.0);
+		let mut view = TimelineView::default();
+		let mut images = crate::avatars::Avatars::default();
+		images.set_animation(true);
+		ctx.run_ui(Default::default(), |ui| {
+			view.show(
+				ui,
+				&mut state,
+				&mut None,
+				&mut None,
+				(&mut images, &mut crate::profiles::ProfileSession::default()),
+				None,
+			);
+		})
+		.drop_without_applying_deltas();
+		let requests = images.take_requests();
+		assert!(
+			requests.iter().any(|key| key == "anim:sticker-123-4"),
+			"{requests:?}"
+		);
+		assert!(
+			!requests.iter().any(|key| key.contains("stickers/123")),
+			"{requests:?}"
+		);
+		assert!(
+			requests
+				.iter()
+				.filter_map(|key| crate::Rendition::parse(key))
+				.any(|r| {
+					r.source.as_str() == "https://cdn.discordapp.com/emojis/456.gif"
+						&& r.motion == crate::Motion::Animated
+						&& r.size.longest() as f32 >= crate::attachments::EMOJI_DISPLAY_EDGE * 2.0
+				}),
+			"{requests:?}"
+		);
+	}
+
 	#[test]
 	fn attachments_render_above_embeds_and_link_previews() {
 		let mut state = loading_unread_channel(false);
@@ -7243,6 +7776,242 @@ mod tests {
 			"attachment (bottom: {}) must render above embed card (top: {})",
 			attachment_rect.max.y,
 			embed_rect.min.y
+		);
+	}
+
+	/// A compact row's embeds and uploads start under the time column, so a long author name
+	/// does not push them right of a short one's.
+	#[test]
+	fn compact_media_starts_at_the_same_x_whatever_the_author_name() {
+		let mut state = loading_unread_channel(false);
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		for (index, name) in ["Al", "Marguerite"].into_iter().enumerate() {
+			// Minutes apart, so no two rows share a day divider or a clock.
+			let at = 1_788_998_580_000u64 + index as u64 * 180_000;
+			let id = ((at - 1_420_070_400_000) << 22) | 1;
+			let mut message = text_message(id);
+			message.author.id = Id(2 + index as u64);
+			message.author.name = name.into();
+			message.content = format!("Body {index}");
+			message.attachments.push(model::Attachment {
+				id: Id(10 + index as u64),
+				filename: format!("upload-{index}.txt"),
+				description: None,
+				content_type: Some("text/plain".into()),
+				size: 128,
+				media: model::EmbedMedia::default(),
+				spoiler: false,
+				duration_ms: None,
+				waveform: vec![],
+			});
+			message.embeds.push(model::Embed {
+				kind: "rich".into(),
+				title: Some(format!("Embed title {index}")),
+				description: Some("Card description text".into()),
+				..Default::default()
+			});
+			state.channels[0].last_message = Some(Id(id));
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		let ctx = egui::Context::default();
+		let mut view = TimelineView {
+			compact_messages: true,
+			..Default::default()
+		};
+		// The first frame applies the compact layout.
+		banner_frame_bounds(&ctx, &mut view, &mut state, vec![], false, true);
+		let labels = banner_frame_bounds(&ctx, &mut view, &mut state, vec![], false, true);
+		let left = |text: &str| {
+			labels
+				.iter()
+				.find(|(label, _)| label.contains(text))
+				.unwrap_or_else(|| panic!("{text:?} rendered"))
+				.1
+				.left()
+		};
+		for (short, long) in [
+			("Embed title 0", "Embed title 1"),
+			("upload-0.txt", "upload-1.txt"),
+		] {
+			assert!(
+				(left(short) - left(long)).abs() < 0.5,
+				"{short:?} at {} and {long:?} at {} must share a left edge",
+				left(short),
+				left(long)
+			);
+		}
+		assert!(
+			left("Embed title 1") < left("Body 1"),
+			"media must start before the body text that follows the long name"
+		);
+	}
+
+	/// Compact media sits below the header and wrapped text. Wrapped text keeps its own
+	/// column for the second line, and a text-only row does not reserve an empty media line.
+	#[test]
+	fn compact_media_sits_below_header_and_wrapped_text() {
+		let mut state = loading_unread_channel(false);
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		let wrapped = "This synthetic compact message body is long enough to wrap onto a second line so the second line can be checked below the username and above media.";
+		let single = "Plain compact line";
+		let two_lines = "Another synthetic compact body long enough to wrap onto a second line without media so its height reflects only wrapped text.";
+		for (index, content) in [wrapped, single, two_lines].into_iter().enumerate() {
+			let at = 1_788_998_580_000u64 + index as u64 * 180_000;
+			let id = ((at - 1_420_070_400_000) << 22) | 1;
+			let mut message = text_message(id);
+			message.author.id = Id(2 + index as u64);
+			message.author.name = if index == 0 { "Sam" } else { "Alex" }.into();
+			message.content = content.into();
+			if index == 0 {
+				message.attachments.push(model::Attachment {
+					id: Id(10),
+					filename: "compact-upload.txt".into(),
+					description: None,
+					content_type: Some("text/plain".into()),
+					size: 128,
+					media: model::EmbedMedia::default(),
+					spoiler: false,
+					duration_ms: None,
+					waveform: vec![],
+				});
+				message.embeds.push(model::Embed {
+					kind: "rich".into(),
+					title: Some("Compact embed title".into()),
+					description: Some("Card description text".into()),
+					..Default::default()
+				});
+			}
+			state.channels[0].last_message = Some(Id(id));
+			state.timeline.insert(message, false, false).unwrap();
+		}
+		let ids: Vec<Id> = state.timeline.iter().map(|message| message.id).collect();
+		let ctx = egui::Context::default();
+		let mut view = TimelineView {
+			compact_messages: true,
+			..Default::default()
+		};
+		let mut render = || {
+			let mut shapes = vec![];
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(600.0, 600.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						&mut state,
+						&mut None,
+						&mut None,
+						(
+							&mut crate::avatars::Avatars::default(),
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					);
+				},
+			);
+			fn collect(
+				shape: &egui::Shape,
+				shapes: &mut Vec<(String, egui::Rect, Vec<egui::Rect>)>,
+			) {
+				match shape {
+					egui::Shape::Text(text) => {
+						let rect = text.galley.rect.translate(text.pos.to_vec2());
+						let rows = text
+							.galley
+							.rows
+							.iter()
+							.map(|row| {
+								let left = text.pos.x
+									+ row.pos.x
+									+ row.glyphs.first().map_or(0.0, |glyph| glyph.pos.x);
+								let top = text.pos.y + row.pos.y;
+								egui::Rect::from_min_max(
+									egui::pos2(left, top),
+									egui::pos2(left + row.size.x, top + row.size.y),
+								)
+							})
+							.collect();
+						shapes.push((text.galley.job.text.clone(), rect, rows));
+					}
+					egui::Shape::Vec(inner) => {
+						for shape in inner {
+							collect(shape, shapes);
+						}
+					}
+					_ => {}
+				}
+			}
+			for shape in &output.shapes {
+				collect(&shape.shape, &mut shapes);
+			}
+			output.drop_without_applying_deltas();
+			shapes
+		};
+		// The first frame applies the compact layout; the next settles measured row heights.
+		render();
+		let shapes = render();
+		let find = |needle: &str| {
+			shapes
+				.iter()
+				.find(|(text, ..)| text.contains(needle))
+				.unwrap_or_else(|| panic!("{needle:?} rendered"))
+		};
+		let author = find("Sam");
+		let body = find(wrapped);
+		let attachment = find("compact-upload.txt");
+		let embed = find("Compact embed title");
+		assert!(
+			body.2.len() >= 2,
+			"body must wrap to at least two lines: {:?}",
+			body.1
+		);
+		let (first, second) = (&body.2[0], &body.2[1]);
+		assert!(
+			(second.left() - first.left()).abs() < 0.5,
+			"second line of text must keep the body column: {first:?} vs {second:?}"
+		);
+		assert!(
+			second.left() > author.1.right(),
+			"second line of text must stay right of the author column: {second:?} vs {:?}",
+			author.1
+		);
+		assert!(
+			second.top() >= author.1.bottom() - 1.0,
+			"second line of text must sit below the author line: {second:?} vs {:?}",
+			author.1
+		);
+		for (name, rect) in [("attachment", attachment.1), ("embed", embed.1)] {
+			assert!(
+				rect.top() > author.1.bottom(),
+				"{name} must start below the author line: {rect:?} vs {:?}",
+				author.1
+			);
+			assert!(
+				rect.top() > body.1.bottom(),
+				"{name} must start after wrapped text: {rect:?} vs {:?}",
+				body.1
+			);
+		}
+		let height = |index: usize| {
+			view.rows
+				.iter()
+				.find(|(id, _)| *id == ids[index])
+				.unwrap_or_else(|| panic!("row {index} measured"))
+				.1
+		};
+		let line_height = second.bottom() - first.bottom();
+		let (single_height, two_line_height) = (height(1), height(2));
+		assert!(
+			two_line_height - single_height > line_height * 0.5,
+			"a text-only row must keep one-line height: single {single_height}, two lines {two_line_height}, line {line_height}"
 		);
 	}
 
@@ -7335,6 +8104,7 @@ mod tests {
 			state.channels = vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -7349,6 +8119,7 @@ mod tests {
 				icon: None,
 				// Empty/short history can retain stale service latest metadata.
 				last_message: Some(Id(latest)),
+				owner: None,
 			}];
 			state
 				.apply_read_state(client_core::read_state::Event::Snapshot {
@@ -7667,6 +8438,162 @@ mod tests {
 		}
 	}
 
+	fn click<T>(frame: &mut impl FnMut(Vec<egui::Event>) -> T, pos: egui::Pos2) {
+		for pressed in [true, false] {
+			frame(vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			]);
+		}
+	}
+
+	/// Drag across all of a label's text to select it.
+	fn select_text<T>(frame: &mut impl FnMut(Vec<egui::Event>) -> T, text: egui::Rect) {
+		let button = |pos, pressed| egui::Event::PointerButton {
+			pos,
+			button: egui::PointerButton::Primary,
+			pressed,
+			modifiers: egui::Modifiers::NONE,
+		};
+		let (start, end) = (
+			text.left_center() + egui::vec2(1.0, 0.0),
+			text.right_center(),
+		);
+		frame(vec![egui::Event::PointerMoved(start), button(start, true)]);
+		frame(vec![egui::Event::PointerMoved(text.center())]);
+		frame(vec![egui::Event::PointerMoved(end), button(end, false)]);
+		frame(vec![]);
+	}
+
+	#[test]
+	fn message_menu_copy_takes_the_current_selection() {
+		type Labels = Vec<(String, egui::Rect)>;
+		fn collect(shape: &egui::Shape, labels: &mut Labels) {
+			match shape {
+				egui::Shape::Text(text) => {
+					labels.push((text.galley.job.text.clone(), text.visual_bounding_rect()))
+				}
+				egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, labels)),
+				_ => {}
+			}
+		}
+		fn open(frame: &mut impl FnMut(Vec<egui::Event>) -> (Labels, Vec<String>)) -> Labels {
+			for key in [egui::Key::Tab, egui::Key::Enter] {
+				frame(vec![egui::Event::Key {
+					key,
+					physical_key: None,
+					pressed: true,
+					repeat: false,
+					modifiers: egui::Modifiers::NONE,
+				}]);
+			}
+			frame(vec![]);
+			frame(vec![]).0
+		}
+		fn row(labels: &Labels, name: &str) -> Option<egui::Pos2> {
+			labels
+				.iter()
+				.find(|(label, _)| label == name)
+				.map(|(_, rect)| rect.center())
+		}
+		let ctx = egui::Context::default();
+		crate::select::install(&ctx);
+		let message = text_message(1);
+		let mut copied = vec![];
+		let mut frame = |events: Vec<egui::Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					events,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(320.0, 640.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					ui.label("selected words");
+					let menu = action_button(ui, crate::icons::Icon::More, "More");
+					message_menu::show(
+						egui::Popup::menu(&menu),
+						&message,
+						Offer {
+							own: true,
+							can_reply: true,
+							can_edit: true,
+							can_delete: true,
+							..Default::default()
+						},
+					);
+				},
+			);
+			let mut labels = vec![];
+			for shape in &output.shapes {
+				collect(&shape.shape, &mut labels);
+			}
+			let copies = output
+				.platform_output
+				.commands
+				.iter()
+				.filter_map(|command| match command {
+					egui::OutputCommand::CopyText(text) => Some(text.clone()),
+					_ => None,
+				})
+				.collect();
+			output.drop_without_applying_deltas();
+			(labels, copies)
+		};
+		frame(vec![]);
+		let (labels, _) = frame(vec![]);
+		let text = labels
+			.iter()
+			.find(|(label, _)| label == "selected words")
+			.unwrap()
+			.1;
+		// Copy message leaves its text in the cache the selection's Copy reads.
+		let labels = open(&mut frame);
+		click(&mut frame, row(&labels, "Copy Text").unwrap());
+		// A click on text leaves an empty selection, which has nothing to copy.
+		click(&mut frame, text.center());
+		assert!(crate::select::has_selection(&ctx));
+		let labels = open(&mut frame);
+		assert!(row(&labels, "Copy").is_none());
+		frame(vec![egui::Event::Key {
+			key: egui::Key::Escape,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::NONE,
+		}]);
+		select_text(&mut frame, text);
+		let labels = open(&mut frame);
+		let copy = row(&labels, "Copy").expect("selected text offers Copy");
+		for pressed in [true, false] {
+			copied.extend(
+				frame(vec![
+					egui::Event::PointerMoved(copy),
+					egui::Event::PointerButton {
+						pos: copy,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				])
+				.1,
+			);
+		}
+		assert_eq!(
+			copied,
+			["selected words"],
+			"not the earlier Copy message text"
+		);
+	}
+
 	#[test]
 	fn message_menu_allows_authorized_delete_without_exposing_other_authors_edit() {
 		fn collect(shape: &egui::Shape, labels: &mut Vec<(String, egui::Rect)>) {
@@ -7682,14 +8609,27 @@ mod tests {
 				_ => {}
 			}
 		}
-		for (own, can_delete) in [(false, true), (false, false), (true, false)] {
+		for (own, can_delete, has_embeds, embeds_suppressed, clear_click, clear_available) in [
+			(false, true, true, false, None, true),
+			(false, false, true, false, None, true),
+			(true, false, true, false, None, true),
+			(true, false, true, false, None, false),
+			(true, false, true, true, None, true),
+			(true, false, false, false, None, true),
+			(true, false, true, false, Some(false), true),
+			(true, false, true, false, Some(true), true),
+		] {
 			let ctx = egui::Context::default();
-			let message = text_message(1);
-			let mut thread_request = None;
-			let mut editing = None;
-			let mut edit_started = false;
-			let mut deleting = None;
-			let mut reply = None;
+			crate::select::install(&ctx);
+			let mut message = text_message(1);
+			if has_embeds {
+				message.embeds = vec![model::Embed {
+					kind: "rich".into(),
+					..Default::default()
+				}];
+			}
+			message.embeds_suppressed = embeds_suppressed;
+			let mut picked = None;
 			let mut frame = |events: Vec<egui::Event>| {
 				let output = ctx.run_ui(
 					egui::RawInput {
@@ -7697,24 +8637,33 @@ mod tests {
 						events,
 						screen_rect: Some(egui::Rect::from_min_size(
 							egui::Pos2::ZERO,
-							egui::vec2(320.0, 400.0),
+							egui::vec2(320.0, 900.0),
 						)),
 						..Default::default()
 					},
 					|ui| {
+						ui.label("selectable text");
 						let menu = action_button(ui, crate::icons::Icon::More, "More");
-						message_actions(
+						match message_menu::show(
 							egui::Popup::menu(&menu),
-							(&message, None, &[], &mut None),
-							(own, true, true, can_delete),
-							(None, None, &mut reply),
-							(&mut editing, &mut edit_started),
-							&mut deleting,
-							(false, false, &mut None),
-							(own, &mut thread_request),
-							(false, &mut None),
-							None,
-						)
+							&message,
+							Offer {
+								own,
+								can_reply: true,
+								can_edit: true,
+								can_delete: own || can_delete,
+								can_clear_embeds: clear_available,
+								can_thread: own,
+								..Default::default()
+							},
+						) {
+							Some(Choice::Edit) => picked = Some("edit"),
+							Some(Choice::Delete) => picked = Some("delete"),
+							Some(Choice::ClearEmbeds(true)) => picked = Some("clear directly"),
+							Some(Choice::ClearEmbeds(false)) => picked = Some("ask to clear"),
+							Some(_) => picked = Some("other"),
+							None => {}
+						}
 					},
 				);
 				assert!(
@@ -7734,9 +8683,14 @@ mod tests {
 				output.drop_without_applying_deltas();
 				labels
 			};
-			for _ in 0..2 {
-				frame(vec![]);
-			}
+			frame(vec![]);
+			let labels = frame(vec![]);
+			// Selected text gives the menu a Copy row above the rest (#1366).
+			let (_, text) = labels
+				.iter()
+				.find(|(label, _)| label == "selectable text")
+				.unwrap();
+			select_text(&mut frame, *text);
 			// The real More button is keyboard reachable and opens the native egui menu.
 			for key in [egui::Key::Tab, egui::Key::Enter] {
 				frame(vec![egui::Event::Key {
@@ -7749,7 +8703,8 @@ mod tests {
 			}
 			frame(vec![]);
 			let labels = frame(vec![]);
-			assert!(labels.iter().any(|(label, _)| label == "Copy message"));
+			assert!(labels.iter().any(|(label, _)| label == "Copy"));
+			assert!(labels.iter().any(|(label, _)| label == "Copy Text"));
 			assert_eq!(
 				labels
 					.iter()
@@ -7757,45 +8712,267 @@ mod tests {
 				own,
 				"Create Thread appears only where a thread may be started"
 			);
-			assert_eq!(labels.iter().any(|(label, _)| label == "Edit message"), own);
+			assert_eq!(labels.iter().any(|(label, _)| label == "Edit Message"), own);
+			assert_eq!(
+				labels.iter().any(|(label, _)| label == "Remove All Embeds"),
+				own && has_embeds && !embeds_suppressed && clear_available,
+				"Remove All Embeds appears only for an own, unsuppressed, embed-bearing message"
+			);
 			let delete = labels
 				.iter()
-				.find(|(label, _)| label.starts_with("Delete message"));
+				.find(|(label, _)| label.starts_with("Delete Message"));
 			assert_eq!(delete.is_some(), own || can_delete);
-			let action = if own {
-				labels.iter().find(|(label, _)| label == "Edit message")
-			} else {
-				delete
+			let action = match clear_click {
+				Some(_) => labels
+					.iter()
+					.find(|(label, _)| label == "Remove All Embeds"),
+				None if own => labels.iter().find(|(label, _)| label == "Edit Message"),
+				None => delete,
+			};
+			assert!(
+				clear_click.is_none() || action.is_some(),
+				"Remove All Embeds label present for the clear-embeds click cases"
+			);
+			let click_modifiers = match clear_click {
+				Some(true) => egui::Modifiers {
+					shift: true,
+					..Default::default()
+				},
+				_ => egui::Modifiers::NONE,
 			};
 			if let Some((_, rect)) = action {
+				// Pressing a menu row clears the selection; the rows must not move
+				// under the pointer, so press and release stay at the same position.
 				let pos = rect.center();
 				for pressed in [true, false] {
-					frame(vec![
+					let mut events = vec![
 						egui::Event::PointerMoved(pos),
 						egui::Event::PointerButton {
 							pos,
 							button: egui::PointerButton::Primary,
 							pressed,
-							modifiers: egui::Modifiers::NONE,
+							modifiers: click_modifiers,
 						},
-					]);
+					];
+					events.insert(0, egui::Event::ModifiersChanged(click_modifiers));
+					frame(events);
 				}
 			}
-			assert!(reply.is_none());
 			assert_eq!(
-				deleting,
-				(!own && can_delete).then_some((message.channel, message.id))
+				picked,
+				match clear_click {
+					Some(true) => Some("clear directly"),
+					Some(false) => Some("ask to clear"),
+					None if own => Some("edit"),
+					None => can_delete.then_some("delete"),
+				}
 			);
-			if own {
-				assert_eq!(
-					editing,
-					Some((message.channel, message.id, message.content.clone()))
-				);
-				assert!(edit_started);
-			} else {
-				assert!(editing.is_none() && !edit_started);
+		}
+	}
+
+	#[test]
+	fn embed_close_button_appears_on_embed_hover_and_clears_on_click() {
+		fn collect(
+			shape: &egui::Shape,
+			texts: &mut Vec<(String, egui::Rect)>,
+			rects: &mut Vec<egui::Rect>,
+		) {
+			match shape {
+				egui::Shape::Text(text) => {
+					texts.push((text.galley.job.text.clone(), text.visual_bounding_rect()))
+				}
+				egui::Shape::Mesh(mesh) => rects.push(mesh.calc_bounds()),
+				egui::Shape::Vec(shapes) => {
+					for shape in shapes {
+						collect(shape, texts, rects);
+					}
+				}
+				_ => {}
 			}
 		}
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		state.timeline.clear();
+		state.read_state.reset();
+		let mut message = text_message(7000);
+		message.content = "Hello".into();
+		message.embeds = vec![model::Embed {
+			title: Some("Visible card".into()),
+			..Default::default()
+		}];
+		state.user = Some(message.author.clone());
+		state
+			.timeline
+			.insert(message.clone(), false, false)
+			.unwrap();
+		let (channel, id) = (message.channel, message.id);
+		let mut view = TimelineView::default();
+		let mut avatars = crate::avatars::Avatars::default();
+		let mut render = |view: &mut TimelineView, state: &mut State, events: Vec<egui::Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					focused: true,
+					events,
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(900.0, 600.0),
+					)),
+					..Default::default()
+				},
+				|ui| {
+					view.show(
+						ui,
+						state,
+						&mut None,
+						&mut None,
+						(
+							&mut avatars,
+							&mut crate::profiles::ProfileSession::default(),
+						),
+						None,
+					)
+				},
+			);
+			let mut texts = vec![];
+			let mut rects = vec![];
+			for shape in &output.shapes {
+				collect(&shape.shape, &mut texts, &mut rects);
+			}
+			output.drop_without_applying_deltas();
+			(texts, rects)
+		};
+		// The Close button sits outside the first embed card's right edge,
+		// centered on its top edge: the card starts ~12px (inner margin) left
+		// of its title and caps at 480px wide, so the glyph's right edge stays
+		// within title.left() + 480 + 24 and its center near the title's top.
+		// Compare hovered shapes against the idle set.
+		let in_close_region = |rect: egui::Rect, title: egui::Rect| {
+			rect.width() <= 28.0
+				&& rect.height() <= 28.0
+				&& rect.right() <= title.left() + 480.0 + 24.0
+				&& rect.center().x > title.right()
+				&& (rect.center().y - title.top()).abs() < 30.0
+		};
+		for _ in 0..3 {
+			render(&mut view, &mut state, vec![]);
+		}
+		let (texts, idle_rects) = render(&mut view, &mut state, vec![]);
+		let title = texts
+			.iter()
+			.find(|(text, _)| text.contains("Visible card"))
+			.expect("embed title painted")
+			.1;
+		assert!(
+			!idle_rects.iter().any(|rect| in_close_region(*rect, title)),
+			"no Close button without hovering the embeds"
+		);
+		render(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(title.center())],
+		);
+		let (_, hover_rects) = render(&mut view, &mut state, vec![]);
+		let new_rects: Vec<egui::Rect> = hover_rects
+			.iter()
+			.copied()
+			.filter(|rect| in_close_region(*rect, title) && !idle_rects.contains(rect))
+			.collect();
+		assert!(
+			!new_rects.is_empty(),
+			"Close button appears at the embed card's top-right on hover"
+		);
+		let mut glyph = new_rects[0];
+		for rect in &new_rects[1..] {
+			glyph |= *rect;
+		}
+		// The outer (above-the-card) half of the button keeps it hovered:
+		// moving there must not make the glyph vanish under the cursor.
+		let outer = glyph.center() + egui::vec2(0.0, -10.0);
+		render(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(outer)],
+		);
+		let (_, outer_rects) = render(&mut view, &mut state, vec![]);
+		assert!(
+			outer_rects.iter().any(|rect| in_close_region(*rect, title)),
+			"Close button stays visible over its outer half"
+		);
+		for pressed in [true, false] {
+			let pos = glyph.center();
+			render(
+				&mut view,
+				&mut state,
+				vec![
+					egui::Event::PointerMoved(pos),
+					egui::Event::PointerButton {
+						pos,
+						button: egui::PointerButton::Primary,
+						pressed,
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+			);
+		}
+		assert_eq!(view.clear_embeds, Some((channel, id)));
+		assert!(view.clear_embeds_direct.is_none());
+		// A narrow inline image renders far below the 550px media cap; the ×
+		// anchors to its painted right edge instead of the cap.
+		let mut view = TimelineView::default();
+		state.timeline.clear();
+		state.read_state.reset();
+		let mut narrow = text_message(7001);
+		narrow.content = "Hello".into();
+		narrow.embeds = vec![model::Embed {
+			kind: "image".into(),
+			image: Some(model::EmbedMedia {
+				url: Some("https://example.invalid/narrow.png".into()),
+				width: 100,
+				height: 300,
+				..Default::default()
+			}),
+			..Default::default()
+		}];
+		state.timeline.insert(narrow, false, false).unwrap();
+		for _ in 0..3 {
+			render(&mut view, &mut state, vec![]);
+		}
+		// The pointer rests inside the tall narrow block from the previous
+		// scenario; move it above the embeds so the idle set has no button.
+		render(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(egui::pos2(450.0, 50.0))],
+		);
+		let (texts, idle_rects) = render(&mut view, &mut state, vec![]);
+		let hello = texts
+			.iter()
+			.find(|(text, _)| text.contains("Hello"))
+			.expect("message text painted")
+			.1;
+		let hover = egui::pos2(hello.left() + 30.0, hello.bottom() + 40.0);
+		render(
+			&mut view,
+			&mut state,
+			vec![egui::Event::PointerMoved(hover)],
+		);
+		let (_, hover_rects) = render(&mut view, &mut state, vec![]);
+		let mut glyph: Option<egui::Rect> = None;
+		for rect in hover_rects.iter().copied().filter(|rect| {
+			rect.width() <= 28.0
+				&& rect.height() <= 28.0
+				&& !idle_rects.contains(rect)
+				&& rect.center().y > hello.bottom()
+				&& rect.center().y < hello.bottom() + 40.0
+		}) {
+			glyph = Some(glyph.map_or(rect, |glyph| glyph | rect));
+		}
+		let glyph = glyph.expect("Close button appears on narrow image hover");
+		assert!(
+			glyph.right() > hello.left() + 80.0 && glyph.right() <= hello.left() + 200.0,
+			"Close button anchors to the narrow image's painted edge, not the 550px cap: {glyph:?}"
+		);
 	}
 
 	#[test]
@@ -8204,6 +9381,307 @@ mod tests {
 		assert_eq!(view.heights[&reply].0, key);
 		assert_eq!(view.row_keys[&reply], key);
 	}
+	/// A selected text-channel thread with `replies` loaded down to its start, and its starter
+	/// requested but not yet answered.
+	fn thread_awaiting_starter(replies: u64) -> (State, Id, Id, u64) {
+		let mut state = test_support::chat_demo_state();
+		state
+			.permissions
+			.replace(test_support::permission_snapshot(&state))
+			.unwrap();
+		let (thread, parent) = state
+			.channels
+			.iter()
+			.find(|c| {
+				matches!(c.kind, 10..=12)
+					&& c.parent_id
+						.and_then(|id| state.channel(id))
+						.is_some_and(|p| matches!(p.kind, 0 | 5))
+			})
+			.map(|c| (c.id, c.parent_id.unwrap()))
+			.expect("fixture thread under a text channel");
+		state.select(thread);
+		for n in 1..=replies {
+			state
+				.timeline
+				.insert(
+					test_support::message(thread.0 + n * 10, thread),
+					false,
+					false,
+				)
+				.unwrap();
+		}
+		state.history_pending = false;
+		state.freshness = model::Freshness::Fresh;
+		state.older_exhausted = true;
+		state.gateway_connected = true;
+		let Some(client_core::Command::ThreadStarter { request, .. }) =
+			state.request_thread_starter()
+		else {
+			panic!("thread requests its starter");
+		};
+		state.revision += 1;
+		(state, thread, parent, request)
+	}
+	/// Answers the starter request with a starter taller than the 600-point view.
+	fn land_tall_starter(state: &mut State, thread: Id, parent: Id, request: u64) {
+		let mut starter = test_support::message(thread.0, parent);
+		starter.content = (1..=30)
+			.map(|line| format!("Starter line {line}"))
+			.collect::<Vec<_>>()
+			.join("\n");
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::ThreadStarter {
+				thread,
+				request,
+				result: Ok(starter),
+			},
+		});
+	}
+	/// Runs frames until a jump has landed and its scroll has finished.
+	fn settle_jump(ctx: &egui::Context, view: &mut TimelineView, state: &mut State) {
+		for _ in 0..80 {
+			banner_frame(ctx, view, state, vec![], false);
+			if state.search_target.is_none() && view.reveal_scroll.is_none() && !view.jump {
+				break;
+			}
+		}
+		banner_frame(ctx, view, state, vec![], false);
+	}
+	/// Jumping to the start of a thread shows its starter from the top, even when the starter is
+	/// taller than half the viewport and centering the first reply would scroll past it, when
+	/// the starter only arrives after the jump has landed, and when the thread has no replies.
+	#[test]
+	fn jump_to_start_shows_the_top_of_a_tall_thread_starter() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let (mut state, thread, parent, request) = thread_awaiting_starter(40);
+		let mut view = TimelineView::default();
+		settle_jump(&ctx, &mut view, &mut state);
+		assert!(view.scroll_offset > 600.0, "opens at the newest replies");
+		assert!(state.can_jump_start());
+		// The starter is still on its way when the reader jumps.
+		assert!(
+			view.jump_to_start(&mut state).is_none(),
+			"the start is already loaded"
+		);
+		settle_jump(&ctx, &mut view, &mut state);
+		assert!(view.scroll_offset < 1.0, "the jump lands on the top");
+		land_tall_starter(&mut state, thread, parent, request);
+		settle_jump(&ctx, &mut view, &mut state);
+		let starter_height = view.rows.iter().find(|(id, _)| *id == thread).unwrap().1;
+		assert!(
+			starter_height > 300.0,
+			"the starter is taller than half the view"
+		);
+		assert!(
+			view.scroll_offset < 1.0,
+			"a starter arriving at the top shows from its top, not at {}",
+			view.scroll_offset
+		);
+		// Back at the newest replies, a jump with the starter loaded lands above it too.
+		view.follow_latest(&state);
+		settle_jump(&ctx, &mut view, &mut state);
+		assert!(view.scroll_offset > 600.0, "back at the newest replies");
+		assert!(view.jump_to_start(&mut state).is_none());
+		settle_jump(&ctx, &mut view, &mut state);
+		assert!(
+			view.scroll_offset < 1.0,
+			"the jump lands on the top, not at {}",
+			view.scroll_offset
+		);
+
+		// A thread without replies is all starter: its loaded start needs no request.
+		let (mut state, thread, parent, request) = thread_awaiting_starter(0);
+		land_tall_starter(&mut state, thread, parent, request);
+		let mut view = TimelineView::default();
+		settle_jump(&ctx, &mut view, &mut state);
+		assert!(view.scroll_offset > 1.0, "opens at the starter's end");
+		assert!(
+			view.jump_to_start(&mut state).is_none(),
+			"the loaded starter is the start"
+		);
+		settle_jump(&ctx, &mut view, &mut state);
+		assert!(
+			view.scroll_offset < 1.0,
+			"the jump lands on the starter's top, not at {}",
+			view.scroll_offset
+		);
+	}
+
+	/// A reader who scrolls to the top while the last older page loads keeps their place when
+	/// it lands, although the thread's starter joins the rows in the same rebuild.
+	#[test]
+	fn paging_to_the_start_keeps_the_reader_when_the_starter_joins() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let (mut state, thread, parent, request) = thread_awaiting_starter(0);
+		land_tall_starter(&mut state, thread, parent, request);
+		for n in 21..=40 {
+			state
+				.timeline
+				.insert(
+					test_support::message(thread.0 + n * 10, thread),
+					false,
+					false,
+				)
+				.unwrap();
+		}
+		state.older_exhausted = false;
+		state.revision += 1;
+		let mut view = TimelineView::default();
+		settle_jump(&ctx, &mut view, &mut state);
+		let Some(client_core::Command::History { request, .. }) = state.older_history() else {
+			panic!("the oldest replies are requested");
+		};
+		let wheel_up = || {
+			vec![
+				egui::Event::PointerMoved(egui::pos2(450.0, 300.0)),
+				egui::Event::MouseWheel {
+					unit: egui::MouseWheelUnit::Point,
+					delta: egui::vec2(0.0, 5000.0),
+					modifiers: egui::Modifiers::NONE,
+					phase: egui::TouchPhase::Move,
+					source: egui::MouseWheelSource::Unknown,
+				},
+			]
+		};
+		for _ in 0..10 {
+			banner_frame(&ctx, &mut view, &mut state, wheel_up(), false);
+		}
+		// egui spreads a wheel scroll over later frames; let it finish before the page lands.
+		for _ in 0..120 {
+			banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		}
+		assert!(view.scroll_offset < 1.0, "the reader reached the top");
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::History {
+				channel: thread,
+				request,
+				older: true,
+				messages: (1..=20)
+					.map(|n| test_support::message(thread.0 + n * 10, thread))
+					.collect(),
+			},
+		});
+		settle_jump(&ctx, &mut view, &mut state);
+		assert!(state.older_exhausted);
+		assert!(
+			view.rows.iter().any(|(id, _)| *id == thread),
+			"the starter joined"
+		);
+		assert!(
+			view.scroll_offset > 600.0,
+			"the older rows open above the reader, who stays put instead of going to {}",
+			view.scroll_offset
+		);
+	}
+
+	/// Only a start jump that lands opens the view at the top. A failed start request leaves no
+	/// trace, and an unread jump with an empty read marker, which pages from the same zero
+	/// cursor, still centers and highlights its message.
+	#[test]
+	fn only_a_landed_jump_to_start_opens_at_the_top() {
+		let ctx = egui::Context::default();
+		crate::design::apply(&ctx);
+		let newest_page = || {
+			let mut state = test_support::demo_state();
+			state.timeline.clear();
+			state.selected = Some(Id(20));
+			state.freshness = model::Freshness::Fresh;
+			state.history_pending = false;
+			state.older_exhausted = false;
+			state.gateway_connected = true;
+			state
+				.channels
+				.iter_mut()
+				.find(|channel| channel.id == Id(20))
+				.unwrap()
+				.last_message = Some(Id(100));
+			for id in 51..=100 {
+				state
+					.timeline
+					.insert(text_message(id), false, false)
+					.unwrap();
+			}
+			state.revision += 1;
+			state
+		};
+		let mut state = newest_page();
+		let mut view = TimelineView::default();
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		let Some(client_core::Command::History { request, .. }) = view.jump_to_start(&mut state)
+		else {
+			panic!("the start is not loaded, so the oldest page is requested");
+		};
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::HistoryFailed {
+				channel: Id(20),
+				request,
+				failure: client_core::auth::Failure::Network,
+			},
+		});
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		// Another jump lands on what is now the first loaded message.
+		state.timeline.clear();
+		for id in 1..=50 {
+			state
+				.timeline
+				.insert(text_message(id), false, false)
+				.unwrap();
+		}
+		state.freshness = model::Freshness::Fresh;
+		state.history_pending = false;
+		state.history_targeted = true;
+		state.search_target = Some(Id(1));
+		state.revision += 1;
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		assert_eq!(
+			view.highlighted.map(|(id, _)| id),
+			Some(Id(1)),
+			"the later jump is revealed as itself"
+		);
+
+		// Nothing in the channel was read yet, so the unread jump pages from zero.
+		let mut state = newest_page();
+		state
+			.apply_read_state(client_core::read_state::Event::Snapshot {
+				entries: Some(vec![(Id(20), None, 0)]),
+				version: None,
+				partial: false,
+			})
+			.unwrap();
+		let mut view = TimelineView::default();
+		banner_frame(&ctx, &mut view, &mut state, vec![], false);
+		assert!(state.can_jump_unread());
+		view.browse_away();
+		let Some(client_core::Command::History {
+			request,
+			after: Some(Id(0)),
+			..
+		}) = state.open_unread()
+		else {
+			panic!("the unread page is requested from zero");
+		};
+		state.apply(client_core::Envelope {
+			generation: state.generation,
+			event: client_core::Event::History {
+				channel: Id(20),
+				request,
+				older: false,
+				messages: (1..=50).map(text_message).collect(),
+			},
+		});
+		settle_jump(&ctx, &mut view, &mut state);
+		assert_eq!(
+			view.highlighted.map(|(id, _)| id),
+			Some(Id(1)),
+			"the unread jump is revealed as itself"
+		);
+	}
 	/// Checks that the hidden-blocked-messages tweak leaves a blocked author's thread starter out
 	/// of the rows, as it does their ordinary messages, and that it returns without the tweak.
 	#[test]
@@ -8454,9 +9932,10 @@ mod tests {
 				thread,
 				request,
 				result: Ok(client_core::thread_previews::Loaded {
-					channel: Some(model::Channel {
+					channel: Some(Box::new(model::Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: thread,
 						guild: Some(Id(10)),
@@ -8470,7 +9949,8 @@ mod tests {
 						tags: None,
 						message_count: Some(3),
 						icon: None,
-					}),
+						owner: None,
+					})),
 					last: Some(reply),
 				}),
 			},
@@ -9033,7 +10513,7 @@ mod tests {
 		state.user = Some(message.author.clone());
 		state.timeline.insert(message, false, false).unwrap();
 		let mut view = TimelineView {
-			quick_reactions: Some(["🚀", "👍", "❤️"]),
+			quick_reactions: Some(["🚀", "👍", "❤️", "👀"]),
 			double_click_reaction: Some("🎉"),
 			..Default::default()
 		};
@@ -9284,6 +10764,7 @@ mod tests {
 				channels: vec![model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(20),
 					guild: None,
@@ -9297,6 +10778,7 @@ mod tests {
 					message_count: None,
 					icon: None,
 					last_message: Some(Id(20)),
+					owner: None,
 				}],
 				..Default::default()
 			};
@@ -9423,6 +10905,7 @@ mod tests {
 			.map(|(id, guild)| model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(id),
 				guild: Some(Id(guild)),
@@ -9436,6 +10919,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: None,
+				owner: None,
 			})
 			.collect::<Vec<_>>();
 		let permission_channels = channels
@@ -9470,6 +10954,9 @@ mod tests {
 					stickers: None,
 					emojis: None,
 					id: Id(id),
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 					name: format!("Server {id}"),
 					icon: None,
 				})
@@ -9705,6 +11192,7 @@ mod tests {
 				channels: vec![model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(20),
 					guild: None,
@@ -9718,6 +11206,7 @@ mod tests {
 					message_count: None,
 					icon: None,
 					last_message: Some(Id(20)),
+					owner: None,
 				}],
 				..Default::default()
 			};
@@ -9808,6 +11297,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -9821,6 +11311,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: Some(Id(40)),
+				owner: None,
 			}],
 			..Default::default()
 		};
@@ -9918,6 +11409,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -9931,6 +11423,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: Some(Id(40)),
+				owner: None,
 			}],
 			..Default::default()
 		};
@@ -10161,6 +11654,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: None,
@@ -10174,6 +11668,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: Some(Id(1)),
+				owner: None,
 			}],
 			..Default::default()
 		};
@@ -11468,6 +12963,7 @@ mod tests {
 		state.channels.push(model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(4),
 			guild: Some(Id(5)),
@@ -11481,6 +12977,7 @@ mod tests {
 			message_count: None,
 			icon: None,
 			last_message: None,
+			owner: None,
 		});
 		// Channel names are shown only with view and read permission.
 		state.user = Some(model::User {
@@ -11502,6 +12999,9 @@ mod tests {
 			emojis: None,
 			stickers: None,
 			default_message_notifications: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		state
 			.permissions
@@ -11563,6 +13063,7 @@ mod tests {
 			event: client_core::Event::ChannelChanged(model::ChannelPatch {
 				user_limit: model::Patch::Absent,
 				bitrate: model::Patch::Absent,
+				topic: model::Patch::Absent,
 				slowmode: model::Patch::Absent,
 				id: Id(4),
 				name: model::Patch::Value("a-much-longer-channel-reference".into()),
@@ -11573,6 +13074,7 @@ mod tests {
 				message_count: model::Patch::Absent,
 				tags: model::Patch::Absent,
 				icon: model::Patch::Absent,
+				owner: model::Patch::Absent,
 			}),
 		});
 		assert_eq!(layout_key(state.timeline.get(Id(1)).unwrap()), message_key);
@@ -11788,7 +13290,8 @@ mod tests {
 						..Default::default()
 					},
 					crate::design::MessageCardSurface::Conversation,
-					false,
+					Some(0),
+					None,
 				);
 				assert!(
 					ui.min_rect().height() > 120.0,
@@ -12267,6 +13770,7 @@ mod tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(channel),
 				guild: None,
@@ -12280,6 +13784,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: (count > 0).then_some(Id(count)),
+				owner: None,
 			}],
 			..Default::default()
 		};
@@ -12498,7 +14003,7 @@ impl crate::MessagingUi {
 			..Default::default()
 		};
 		let mut view = TimelineView {
-			quick_reactions: Some(["🚀", "👍", "😂"]),
+			quick_reactions: Some(["🚀", "👍", "😂", "👀"]),
 			double_click_reaction: Some(preferences.double_click_emoji()),
 			..Default::default()
 		};

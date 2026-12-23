@@ -1092,7 +1092,7 @@ channel-permissions-add-manage-messages = إدارة الرسائل
 channel-permissions-add-manage-permissions = إدارة الأذونات
 
 # Context: add
-channel-permissions-add-manage-threads = إدارة المسارات
+channel-permissions-add-manage-threads = إدارة سلاسل المحادثات
 
 # Context: add
 channel-permissions-add-manage-webhooks = إدارة خطافات الويب
@@ -1119,7 +1119,7 @@ channel-permissions-add-read-message-history = قراءة سجل الرسائل
 channel-permissions-add-send-messages = إرسال الرسائل
 
 # Context: add
-channel-permissions-add-send-messages-in-threads = إرسال الرسائل في المسارات
+channel-permissions-add-send-messages-in-threads = إرسال الرسائل في سلاسل المحادثات
 
 # Context: add
 channel-permissions-add-send-text-to-speech-messages = إرسال رسائل تحويل النص إلى كلام
@@ -9050,3 +9050,3058 @@ notifications-home-message-requests = { $count ->
     [few] { $count } طلبات رسائل
    *[other] { $count } طلب رسالة
     }
+
+general-tray-host-lost = فُقد مضيف علبة النظام. ستعود الأيقونة عند تشغيل مضيف StatusNotifier.
+
+boost-goal = هدف التعزيز
+
+boost-goal-count = { $boosts }/{ $goal } تعزيزات
+
+boost-goal-complete = اكتمل هدف التعزيز 🎉
+
+jump-to-first-message = الانتقال إلى أول رسالة
+
+owner-badge-server = مالك الخادم
+
+owner-badge-group-dm = مالك الرسالة الجماعية
+
+message-requests-title = طلبات الرسائل
+# Context: label
+
+message-requests-tab-requests = الطلبات
+# Context: label
+
+message-requests-tab-spam = الرسائل المزعجة
+# Context: label
+
+message-requests-pending = الطلبات المعلّقة
+# Context: label
+
+message-requests-accept = قبول الرسالة الخاصة
+# Context: label
+
+message-requests-none = لا توجد طلبات معلّقة
+# Context: label
+
+message-requests-none-help = تظهر هنا الرسائل المباشرة من أشخاص قد لا تعرفهم.
+# Context: label
+
+message-requests-no-spam = لا توجد رسائل مزعجة
+# Context: label
+
+message-requests-no-spam-help = تظهر هنا الطلبات التي صنّفها Discord كرسائل مزعجة.
+# Context: label
+
+message-requests-age-minutes = منذ {$count} د
+# Context: label
+
+message-requests-age-hours = منذ {$count} س
+# Context: label
+
+message-requests-age-days = منذ {$count} ي
+# Context: label
+
+message-requests-age-month = منذ أكثر من 30 يومًا
+# Count of servers shared with the sender of a message request.
+
+message-requests-mutual-servers = 
+    { $count ->
+        [one] خادم مشترك واحد ({ $count })
+        [two] خادمان مشتركان ({ $count })
+        [few] { $count } خوادم مشتركة
+        [many] { $count } خادمًا مشتركًا
+       *[other] { $count } خادم مشترك
+    }
+
+channel-access-title = من يمكنه الوصول إلى هذه القناة؟
+
+channel-access-category = من يمكنه الوصول إلى هذه الفئة؟
+
+channel-access-add = إضافة أعضاء أو أدوار
+
+channel-access-remove = إزالة الوصول المباشر
+
+channel-access-inherited = قد تؤدي إزالة الوصول المباشر إلى بقاء الوصول عبر الأدوار. تُعرض الأعضاء المحمّلون فقط.
+
+channel-access-unavailable = تعذّر البحث عن الأعضاء. لا يزال بإمكانك استخدام معرّف العضو.
+
+channel-access-search = البحث عن أدوار أو أعضاء
+
+date-weekday-long = 
+    { $count ->
+        [0] الأحد
+        [1] الاثنين
+        [2] الثلاثاء
+        [3] الأربعاء
+        [4] الخميس
+        [5] الجمعة
+       *[6] السبت
+    }
+
+date-month-long = 
+    { $count ->
+        [1] يناير
+        [2] فبراير
+        [3] مارس
+        [4] أبريل
+        [5] مايو
+        [6] يونيو
+        [7] يوليو
+        [8] أغسطس
+        [9] سبتمبر
+        [10] أكتوبر
+        [11] نوفمبر
+       *[12] ديسمبر
+    }
+
+date-full-month-first = { $weekday }، { $day } { $month } { $year } في { $time }
+
+date-full-day-first = { $weekday }، { $day } { $month } { $year } في { $time }
+
+date-full-year-first = { $weekday }، { $day } { $month } { $year } في { $time }
+
+markdown-confirm-external-link-never-ask = عدم السؤال مرة أخرى
+# Context: confirm_external_link
+
+post-menu-context-edit-tags = تعديل الوسوم
+# Context: context
+
+screen-show-previous-screen-share-is-still-closing = مشاركة الشاشة السابقة لا تزال قيد الإغلاق.
+# Context: source_list
+
+slash-commands-argument-choose-files = اختيار ملفات
+
+slash-commands-argument-file-optional = اختياري
+
+slash-commands-argument-remove-file = إزالة الملف
+
+timeline-message-actions-apps = التطبيقات
+
+user-menu-contents-apps = التطبيقات
+
+slash-commands-argument-choose-file = اختر ملفًا لإرفاقه.
+# Context: argument
+
+timeline-message-actions-remove-all-embeds = إزالة جميع التضمينات
+# Context: message_actions
+
+timeline-message-actions-remove-embeds-title = هل أنت متأكد؟
+# Context: message_actions
+
+timeline-message-actions-remove-embeds-body = سيؤدي هذا إلى إزالة جميع التضمينات من هذه الرسالة للجميع.
+# Context: message_actions
+
+timeline-message-actions-remove-embeds-shift-note = اضغط مع الاستمرار على Shift عند إزالة التضمينات لتخطي هذا التأكيد.
+# Context: message_actions
+
+timeline-message-actions-remove-embeds-unavailable = إزالة التضمينات غير متاحة.
+# Context: message_actions
+
+updates-update-log-in-this-update = في هذا التحديث
+# Context: update_settings
+
+user-menu-contents-add-note-subtext = مرئية لك فقط
+
+server-notifications-muted = مكتوم
+
+public-upload-over-limit-server = { $size } · يتجاوز حد الرفع لهذا الخادم البالغ { $limit }
+
+public-upload-oversized-server = يسمح مستوى تعزيز هذا الخادم بملفات تصل إلى { $limit }. أزل الملفات الأكبر حجمًا أو شارك رابطًا بدلًا من ذلك.
+
+settings-send-timestamps = تحويل الأوقات إلى طوابع زمنية عند الإرسال
+
+settings-send-timestamps-description = يتم تحويل الوقت المجرد مثل 14:30 أو 2:30pm إلى طابع زمني في Discord لحدوثه التالي حسب توقيتك المحلي. تبقى الأوقات داخل الكود والروابط ومراجع الطوابع الزمنية الموجودة كما هي.
+
+composer-replacements-too-large = كانت الاستبدالات ستجعل هذه الرسالة كبيرة جدًا، لذلك لم يتم تطبيقها.
+
+composer-rewrite-too-long = يتجاوز النص المعاد كتابته حد { $limit } من الأحرف، لذلك تم الاحتفاظ بالنص الأصلي دون تغيير.
+
+composer-replacements-removed-all-text = أزالت الاستبدالات كل نص الرسالة، لذلك تم الاحتفاظ بالنص الأصلي دون تغيير.
+
+settings-text-replace-budget = تقتصر الاستبدالات على 2048 بايت إجمالًا؛ لم يتم الاحتفاظ بآخر تغيير.
+
+settings-text-replace-control-chars = لا يمكن أن تحتوي القواعد على أحرف تحكم مثل Tab؛ لم يتم الاحتفاظ بآخر تغيير.
+
+settings-unindent-code-blocks = إزالة المسافة البادئة المشتركة من كتل الكود عند الإرسال
+
+settings-unindent-code-blocks-description = تفقد كتل الكود المحاطة المسافة البادئة المشتركة بين جميع الأسطر غير الفارغة، بحيث يبدأ الكود الملصق من أقصى اليسار. تُحفظ المسافة البادئة النسبية داخل الكتلة.
+
+settings-text-replace = استبدالات النص
+
+settings-text-replace-description = تُطبَّق القواعد بالترتيب على الرسائل الصادرة، خارج الكود. المطابقة نص حرفي وليست نمطًا. 32 قاعدة كحد أقصى.
+
+settings-text-replace-on-edits = تطبيق الاستبدالات عند التعديل
+
+settings-text-replace-on-edits-description = تشغيل هذه القواعد أيضًا على الرسائل التي تعدّلها، وليس على الجديدة فقط.
+
+settings-text-replace-empty = لا توجد استبدالات بعد. أضف واحدًا لإعادة كتابة النص الصادر أثناء إرساله.
+
+settings-text-replace-find = بحث
+
+settings-text-replace-with = استبدال بـ
+
+settings-text-replace-whole-word = كلمة كاملة
+
+settings-text-replace-move-up = نقل القاعدة لأعلى
+
+settings-text-replace-move-down = نقل القاعدة لأسفل
+
+settings-text-replace-delete = حذف القاعدة
+
+settings-text-replace-add = إضافة استبدال
+
+settings-motion = الحركة
+
+settings-reduce-motion = تقليل الحركة
+
+settings-reduce-motion-description = تظهر القوائم ومربعات الحوار واللوحات فورًا بدلًا من التوسّع والانزلاق والتلاشي.
+
+settings-reduce-motion-on = مفعّل
+
+settings-reduce-motion-off = معطّل
+
+settings-username-display = اسم المستخدم في صفوف الكاتب
+
+settings-username-display-description = إظهار اسم حساب المستخدم بجانب اسم العرض، أو بدله، في ترويسات الرسائل.
+
+settings-username-off = إيقاف
+
+settings-username-beside = بجانب الاسم
+
+settings-username-replace = بدل الاسم
+
+settings-show-device-indicator = إظهار أيقونات الجهاز
+
+settings-show-device-indicator-description = إظهار أيقونات سطح المكتب أو الجوال أو الويب أو VR بجانب الأسماء في قوائم الأعضاء والرسائل المباشرة وترويسات الرسائل، استنادًا إلى حالة الحضور التي تلقّاها العميل بالفعل.
+
+platform-desktop = سطح المكتب
+
+platform-mobile = الجوال
+
+platform-web = الويب
+
+platform-vr = نظارة VR
+
+page-quick = الإعدادات السريعة
+
+description-quick = أكثر الإعدادات شيوعًا في التغيير، في مكان واحد.
+
+page-accessibility = إمكانية الوصول
+
+description-accessibility = حجم النص والكثافة والتكبير/التصغير والحركة.
+
+settings-search-accessibility-keywords = خطوط المحارف التمرير الرسوم المتحركة التباعد
+
+section-experience = التجربة
+
+settings-related = إعدادات ذات صلة
+
+settings-preview-first = هكذا ستبدو رسائلك.
+
+settings-preview-second = يُظهر السطر الثاني التباعد.
+
+settings-preview-third = وهنا رابط:
+
+settings-accessibility-density = الكثافة المرئية
+
+settings-accessibility-reset = إعادة تعيين إمكانية الوصول
+
+settings-more-sounds = إظهار {$count} أصوات إضافية
+
+settings-more-sounds-description = الكتم وكتم الصوت والمكالمات والكاميرا ومشاركة الشاشة
+
+settings-cosmetics-choose = اختر ما تريد إظهاره
+
+settings-cosmetics-choose-description = الزخارف ولوحات الأسماء والتأثيرات وأنماط الأسماء ووسوم الخادم
+
+settings-voice-advanced = إعدادات الصوت المتقدمة
+
+settings-voice-advanced-description = جودة الميكروفون والتبديل بين المكالمات
+
+voice-you-re-streaming = أنت تبث
+
+voice-already-streaming-here = أنت تبث بالفعل في هذه القناة
+
+voice-join-before-watching = انضم إلى هذه القناة الصوتية قبل المشاهدة
+
+voice-stop-watching-before-another = أوقف مشاهدة البث قبل فتح بث آخر
+
+voice-watched-streams-audio = صوت البثوث المُشاهَدة
+
+voice-click-to-return-to-grid = انقر أو اضغط Escape للعودة إلى الشبكة
+
+voice-user-screen = شاشة { $name }
+
+voice-view-channel = عرض القناة الصوتية
+
+voice-channel-occupancy = { $people } من { $limit } أشخاص
+
+voice-channel-connected = متصل
+
+voice-screen-local-preview = شاشتك · معاينة محلية
+
+voice-demo-notice = مشاركون افتراضيون · الميكروفون ومكبرات الصوت متوقفة.
+
+voice-user-speaking = { $name } · يتحدث
+
+voice-deafened-by-server = تم كتم الصوت لك من قِبل الخادم
+
+voice-muted-by-server = تم كتم الميكروفون من قِبل الخادم
+
+voice-speaking-unavailable-can-listen = التحدث غير متاح في هذه القناة. لا يزال بإمكانك الاستماع.
+
+voice-push-to-talk-required = يلزم الضغط للتحدث للتكلم هنا. فعّله في إعدادات الصوت.
+
+voice-switch-call-selected-channel = القناة المحددة
+
+voice-switch-call-title = تبديل المكالمات؟
+
+voice-switch-call-message = أنت بالفعل في مكالمة أخرى. هل تريد مغادرتها والانضمام إلى { $name }؟
+
+voice-switch-call-cancel = البقاء في المكالمة
+
+voice-join-to-listen-hint = انضم للاستماع. التحدث غير متاح في هذه القناة.
+
+voice-turn-on-microphone = تشغيل الميكروفون
+
+voice-turn-off-microphone = إيقاف الميكروفون
+
+voice-voice-settings = إعدادات الصوت
+
+voice-microphone-and-speaker-settings = إعدادات الميكروفون ومكبر الصوت
+
+voice-camera-off-in-preview = الكاميرا متوقفة في المعاينة دون اتصال
+
+voice-camera-unavailable-platform = التقاط الكاميرا غير متاح على هذه المنصة
+
+voice-share-selected-camera = مشاركة الكاميرا المحددة مع هذه المكالمة
+
+voice-choose-a-camera = اختر كاميرا
+
+voice-more-options = خيارات إضافية
+
+voice-more-call-options = خيارات مكالمة إضافية
+
+voice-hide-participants = إخفاء المشاركين
+
+voice-show-participants = إظهار المشاركين
+
+voice-hide-participants-detail = إخفاء شريط المشاركين أسفل الفيديو المكبّر
+
+voice-show-participants-detail = إظهار المشاركين الآخرين أسفل الفيديو المكبّر
+
+voice-answer = رد
+
+voice-panel-preview = معاينة الصوت
+
+voice-panel-call-failed = فشلت المكالمة
+
+voice-panel-connected = الصوت متصل
+
+voice-panel-connecting = جارٍ الاتصال…
+
+voice-switch-to-this-channel = التبديل إلى هذه القناة الصوتية
+
+voice-stop-sharing-your-screen = إيقاف مشاركة شاشتك
+
+voice-share-a-screen-or-window = مشاركة شاشة أو نافذة
+
+voice-noise-suppression-detail = يقلل إلغاء الضوضاء ضجيج لوحة المفاتيح والتنفس والمراوح محليًا.
+
+voice-view-screen-share-fullscreen = عرض مشاركة الشاشة هذه بملء الشاشة
+
+search-filter-from-help = مرسلة من أي من المستخدمين المحددين
+
+search-filter-in = في
+
+search-filter-in-help = مرسلة في أي من القنوات المحددة
+
+search-filter-has = تحتوي على
+
+search-filter-has-help = تتضمن أيًا من أنواع البيانات المحددة
+
+search-filter-mentions = تذكر
+
+search-filter-mentions-help = تذكر أيًا من المستخدمين المحددين
+
+search-filter-author-type = نوع الكاتب
+
+search-filter-author-type-help = مرسلة من أي من أنواع الكتّاب المحددة
+
+search-filter-pinned-help = ما إذا كانت الرسالة مثبتة أم لا
+
+keybinds-section-formatting = تنسيق النص
+
+keybinds-press-keys = اضغط المفاتيح…
+
+channel-menu-create-text = نصية
+
+channel-menu-create-text-detail = أرسل الرسائل والصور والملفات.
+
+channel-menu-create-voice-detail = تجمّع وتحدث مع الآخرين.
+
+channel-menu-create-announcement = إعلانات
+
+channel-menu-create-announcement-detail = شارك التحديثات. يتطلب خادم مجتمع.
+
+channel-menu-create-forum-detail = نظّم النقاشات في منشورات منفصلة.
+
+join-server-join-server-button = الانضمام إلى الخادم
+
+join-server-check-invite = التحقق من الدعوة
+
+join-server-create-title = أنشئ خادمك
+
+join-server-create-subtitle = خادمك هو المكان الذي تقضي فيه أنت وأصدقاؤك وقتكم. أنشئ خادمك وابدأ الدردشة.
+
+join-server-audience-title = أخبرنا المزيد عن خادمك
+
+join-server-audience-subtitle = هل خادمك الجديد لبضعة أصدقاء أم لمجتمع أكبر؟
+
+join-server-customize-title = خصّص خادمك
+
+join-server-customize-subtitle = امنح خادمك الجديد اسمًا وأيقونة. يمكنك تغييرهما لاحقًا.
+
+join-server-skip-question = تخطي هذا السؤال
+
+server-invites-column-inviter = الداعي
+
+server-invites-column-code = رمز الدعوة
+
+server-invites-column-uses = الاستخدامات
+
+server-invites-column-expires = تنتهي في
+
+server-invites-unknown-inviter = داعٍ غير معروف
+
+server-invites-expired = منتهية
+
+server-invite-settings-title = إعدادات رابط الدعوة
+
+server-invite-title = دعوة الأصدقاء إلى { $name }
+
+server-invite-create-link-to-share = أنشئ رابطًا لمشاركته
+
+server-roles-role-icon = أيقونة الدور
+
+server-roles-discard-title = تجاهل تغييرات الدور؟
+
+server-roles-discard-message = ستُفقد تغييراتك غير المحفوظة على هذا الدور.
+
+server-roles-delete-this-role = هذا الدور
+
+server-roles-delete-title = حذف الدور؟
+
+server-roles-delete-message = سيفقد الأعضاء كل صلاحية يمنحها { $name }. لا يمكن التراجع عن هذا.
+
+server-roles-role-style = نمط الدور
+
+server-roles-style-solid = لون موحّد
+
+server-roles-style-gradient = تدرّج لوني
+
+server-roles-style-holographic = ثلاثي الأبعاد (Holographic)
+
+server-roles-role-color = لون الدور
+
+server-settings-discard-message = ستُفقد تغييراتك على هذا الخادم.
+
+server-settings-wait-for-save = انتظر اكتمال الحفظ الحالي قبل الإغلاق.
+
+server-integrations-remove-title = إزالة التكامل؟
+
+server-integrations-delete-webhook-title = حذف Webhook؟
+
+server-integrations-remove-message = ستؤدي إزالة { $name } أيضًا إلى إزالة روبوته وكل Webhook يملكه من هذا الخادم.
+
+server-integrations-delete-webhook-message = سيتوقف { $name } عن تسليم الرسائل. كما ستتوقف القناة المتابعة عن إرسال المنشورات إلى هذا الخادم.
+
+server-stickers-edit-title = تعديل الملصق
+
+server-stickers-edit-subtitle = حدّث اسم الملصق ووصفه والرمز التعبيري المرتبط به.
+
+server-stickers-delete-title = حذف الملصق؟
+
+server-stickers-delete-message = لا يمكن التراجع عن إزالة { $name }.
+
+server-admin-rename-emoji-title = إعادة تسمية الرمز التعبيري
+
+server-admin-rename-emoji-subtitle = تستخدم الأسماء الأحرف والأرقام والشرطات السفلية.
+
+server-admin-delete-emoji-title = حذف الرمز التعبيري؟
+
+server-admin-delete-emoji-subtitle = لا يمكن التراجع عن إزالة :{ $name }:.
+
+server-admin-prune-title = تقليم الأعضاء
+
+server-admin-prune-subtitle = يزيل الأعضاء غير النشطين الذين لا يملكون أدوارًا إضافية.
+
+window-maximize = تكبير
+
+extensions-ui-create-theme = إنشاء سمة
+
+extensions-ui-import-package = استيراد حزمة…
+
+extensions-ui-install-theme = تثبيت السمة
+
+extensions-ui-use-theme = استخدام السمة
+
+extensions-ui-edit-theme = تعديل السمة
+
+extensions-ui-preview-not-loaded = لم يتم تحميل المعاينة
+
+extensions-ui-preview-unavailable = المعاينة غير متاحة
+
+archives-kind-public = عام
+
+archives-kind-joined-private = خاص (منضم)
+
+archives-kind-private = خاص
+
+typing-verb = 
+    { $count ->
+        [one] {" "}يكتب…
+       *[other] {" "}يكتبون…
+    }
+
+typing-someone = شخص ما يكتب…
+
+typing-people = 
+    { $count ->
+        [one] { $count } شخص يكتب…
+       *[other] { $count } أشخاص يكتبون…
+    }
+
+typing-and = {" "}و{" "}
+
+typing-and-others = 
+    { $count ->
+        [one] {" "}و { $count } آخر
+       *[other] {" "}و { $count } آخرين
+    }
+
+notifications-friend-requests = 
+    { $count ->
+        [one] { $count } طلب صداقة
+       *[other] { $count } طلبات صداقة
+    }
+
+notifications-message-requests = 
+    { $count ->
+        [one] { $count } طلب رسالة
+       *[other] { $count } طلبات رسائل
+    }
+
+embeds-open-video = فتح الفيديو…
+
+forum-settings-select-emoji = اختيار رمز تعبيري
+
+attachments-gallery-previous = السابق (←)
+
+attachments-gallery-next = التالي (→)
+
+search-jump = انتقال
+
+pending-sending-message = جارٍ إرسال الرسالة…
+
+slash-builtin-gif = ابحث عن صور GIF متحركة.
+
+slash-builtin-me = اعرض نصًا مع إبراز.
+
+slash-builtin-msg = أرسل رسالة إلى مستخدم.
+
+slash-builtin-shrug = أضف هزّة كتفين إلى رسالتك.
+
+slash-builtin-spoiler = ضع النص داخل علامات إخفاء (Spoiler).
+
+slash-builtin-sticker = ابحث في ملصقاتك.
+
+slash-builtin-tableflip = أضف قلب طاولة إلى رسالتك.
+
+slash-builtin-unflip = أعد الطاولة إلى مكانها.
+
+slash-commands-built-in = مضمّن
+
+slash-commands-all-commands = كل الأوامر
+
+slash-commands-waiting-for-application = بانتظار التطبيق…
+
+slash-commands-unavailable-arguments-kept = هذا الأمر غير متاح. تم الاحتفاظ بوسائطك.
+
+slash-commands-optional-detail = { $detail } · اختياري
+
+slash-commands-no-commands-match = لا توجد أوامر مطابقة
+## الإعدادات > الشبكة
+
+avatars-group-label = المجموعة { $name }
+
+avatars-server-label = الخادم { $name }
+
+avatars-view-profile = عرض ملف { $name } الشخصي
+
+channel-permissions-role-fallback = الدور { $id }
+
+channel-permissions-member-fallback = العضو { $id }
+
+markdown-code-block-label = كتلة تعليمات برمجية: { $code }
+
+markdown-code-block-label-language = كتلة تعليمات برمجية ({ $language }): { $code }
+
+markdown-emoji-details = عرض تفاصيل الرمز التعبيري: { $name }
+
+mentions-role-label = @{ $name }، دور
+
+mentions-emoji-from-server = { $name } من { $server }
+
+timeline-earlier-message-view-original = رسالة سابقة · عرض الأصلية
+
+timeline-unsupported-message-type = نوع رسالة غير مدعوم { $kind } · المعاينة غير متاحة
+
+timeline-poll-preview-unavailable = استطلاع · المعاينة غير متاحة
+
+timeline-sticker-preview-unavailable = ملصق · المعاينة غير متاحة
+
+timeline-components-preview-unavailable = مكوّنات · المعاينة غير متاحة
+
+keybinds-unassigned = غير معيّن
+
+local-time-a-few-seconds = بضع ثوانٍ
+
+local-time-a-minute = دقيقة
+
+local-time-an-hour = ساعة
+
+local-time-hours = 
+    { $count ->
+        [one] { $count } ساعة
+       *[other] { $count } ساعات
+    }
+
+local-time-a-day = يوم
+
+local-time-a-month = شهر
+
+local-time-months = 
+    { $count ->
+        [one] { $count } شهر
+       *[other] { $count } أشهر
+    }
+
+local-time-a-year = سنة
+
+local-time-years = 
+    { $count ->
+        [one] { $count } سنة
+       *[other] { $count } سنوات
+    }
+
+local-time-in = بعد { $amount }
+
+local-time-ago = منذ { $amount }
+
+server-admin-error-emoji-preparing = انتظر حتى ينتهي تجهيز صور الرموز التعبيرية الحالية أو رفعها.
+
+server-admin-error-finish-uploads = أنهِ عمليات الرفع الحالية أولًا. اختر ما يصل إلى 10 صور في كل مرة.
+
+server-admin-error-unsaved-navigation = احفظ تغييرات إعدادات الخادم أو تخلَّ عنها قبل فتح المحادثة.
+
+server-admin-error-emoji-limits = الصور المحددة تتجاوز حدود رفع الرموز التعبيرية.
+
+server-admin-error-emoji-upload = تعذّر رفع هذا الرمز التعبيري. تحقّق من اسمه، ومن الأماكن المتاحة، ومن أذوناتك.
+
+server-admin-prune-members-removed = 
+    { $count ->
+        [one] ستتم إزالة { $count } عضو.
+       *[other] ستتم إزالة { $count } أعضاء.
+    }
+
+server-roles-error-move = تعذّر نقل هذا الدور. أعد تحميل الأدوار وتحقّق من أذوناتك.
+
+server-roles-error-save = تعذّر حفظ هذا الدور. تحقّق من الاسم والأذونات وتسلسل الأدوار لديك.
+
+server-roles-error-members = تعذّر تحميل أعضاء الدور. أعد التحميل أو غيّر البحث للمحاولة مرة أخرى.
+
+server-roles-manage-members-count = إدارة الأعضاء ({ $count })
+
+server-settings-error-icon-too-large = الأيقونة المُجهَّزة كبيرة جدًا.
+
+server-settings-error-invalid-profile = استخدم اسم خادم من 2 إلى 100 حرف، ووصفًا لا يتجاوز 300 حرف، وسمات صالحة دون أحرف تحكم.
+
+server-settings-error-save = تعذّر حفظ هذه التغييرات. تحقّق من القنوات المحددة، أو أعد الاتصال، أو أعد تحميل إعدادات الخادم ثم حاول مرة أخرى.
+
+slash-commands-error-free-draft-space = حرّر بعض المساحة في المسودة قبل اختيار أمر.
+
+slash-commands-matching = الأوامر المطابقة لـ /{ $query }
+
+channel-menu-preferences-full = تفضيلات القناة المحفوظة ممتلئة. أزل مفضلة أو تثبيتًا، أو وسّع فئة.
+
+channel-menu-updating-settings = جارٍ تحديث إعدادات القناة…
+
+channel-menu-action-not-started = تعذّر بدء إجراء القناة.
+
+server-integrations-error-update = تعذّر تحديث التكاملات. تحقّق من أذوناتك واتصالك، ثم أعد التحميل.
+
+server-integrations-webhook-count = 
+    { $count ->
+        [one] { $count } Webhook
+       *[other] { $count } Webhooks
+    }
+
+server-integrations-unknown-channel = قناة غير معروفة
+
+group-menu-error-icon-too-large = أيقونة المجموعة تتجاوز حد الحجم
+
+join-server-error-icon-too-large = الأيقونة المُجهَّزة كبيرة جدًا
+
+server-stickers-error-too-large = الملصق المُجهَّز يتجاوز 512 كيلوبايت
+
+components-button-fallback = زر
+
+embeds-soundcloud-track = مقطع SoundCloud
+
+guild-folders-server-folder = مجلد خوادم
+
+profiles-activity-artwork = صورة نشاط { $name }
+
+profiles-activity-remaining = متبقٍ { $time }
+
+profiles-game-fallback = لعبة { $id }
+
+profiles-activity-badge = شارة نشاط
+
+profiles-server-tag-badge = شارة وسم الخادم
+
+composer-game-icon = لعبة
+
+screen-source-kind-screen = شاشة
+
+screen-source-kind-system-dialog = مربع حوار أذونات النظام
+
+search-filters-error-choose-user = اختر مستخدمًا من الاقتراحات.
+
+search-filters-error-choose-channel = اختر قناة من الاقتراحات.
+
+search-filters-error-date = أدخل التواريخ بصيغة YYYY-MM-DD، بعد 1 يناير 2015.
+
+stickers-from-source = من { $source }
+
+stickers-add-sticker = إضافة ملصق
+
+stickers-recently-used = المستخدمة مؤخرًا
+
+switcher-friend = صديق
+
+server-audit-log-unknown-time = وقت غير معروف
+
+server-audit-log-yesterday = أمس
+
+server-audit-log-date-at-time = { $date } في { $time }
+
+server-audit-log-reason = السبب: { $reason }
+
+server-audit-log-with-code = بالرمز { $code }
+
+server-audit-log-for-channel = للقناة #{ $channel }
+
+server-audit-log-unlimited-uses = بعدد استخدامات غير محدود
+
+server-audit-log-limited-uses = 
+    { $count ->
+        [one] بحد استخدام واحد ({ $count })
+       *[other] بحد { $count } استخدامات
+    }
+
+server-audit-log-never-expires = ولا تنتهي صلاحيته أبدًا
+
+server-audit-log-expires-days = 
+    { $count ->
+        [one] وتنتهي صلاحيته بعد { $count } يوم
+       *[other] وتنتهي صلاحيته بعد { $count } أيام
+    }
+
+server-audit-log-expires-hours = 
+    { $count ->
+        [one] وتنتهي صلاحيته بعد { $count } ساعة
+       *[other] وتنتهي صلاحيته بعد { $count } ساعات
+    }
+
+server-audit-log-expires-seconds = 
+    { $count ->
+        [one] وتنتهي صلاحيته بعد { $count } ثانية
+       *[other] وتنتهي صلاحيته بعد { $count } ثوانٍ
+    }
+
+server-audit-log-temporary-membership-on = مع تفعيل العضوية المؤقتة
+
+server-audit-log-temporary-membership-off = مع إيقاف العضوية المؤقتة
+
+server-audit-log-removed = تمت إزالة { $field }: { $value }
+
+server-audit-log-not-provided = غير متوفر
+
+voice-screen-share-requirements = تتطلب مشاركة الشاشة مكالمة متصلة وإذن الفيديو على سطح مكتب مدعوم.
+
+markdown-unknown-game = لعبة غير معروفة ({ $id })
+
+markdown-user-fallback = مستخدم { $id }
+
+markdown-copy-code = نسخ التعليمات البرمجية
+
+mentions-unknown-channel = قناة غير معروفة ({ $id })
+
+pending-uploading-file = جارٍ رفع { $name }
+
+pending-uploading-files = 
+    { $count ->
+        [one] جارٍ رفع { $count } ملف
+       *[other] جارٍ رفع { $count } ملفات
+    }
+
+pending-preparing-upload-size = جارٍ تجهيز الرفع · { $size }
+
+pending-preparing-upload = جارٍ تجهيز الرفع…
+
+timeline-new-messages-divider = رسائل جديدة
+
+timeline-message-label = رسالة من { $name }. اضغط Tab للإجراءات.
+
+timeline-message-label-mentioned = رسالة من { $name }. تذكرك. اضغط Tab للإجراءات.
+
+extensions-capability-rich-presence = نشر نشاط مخصّص أثناء تفعيل مشاركة النشاط
+
+extensions-capability-image-sharing = تفعيل اختيار إرفاق صور الرموز التعبيرية والملصقات بشكل صريح
+
+extensions-capability-appearance = تخصيص ألوان التطبيق والخطوط وأنماط عناصر التحكم
+
+extensions-capability-message-events = قراءة أحداث الرسائل المباشرة والنصوص في المحادثة النشطة
+
+extensions-capability-selected-message = قراءة الرسالة التي أختارها لإجراء ما
+
+extensions-capability-context-menus = إضافة إجراءات إلى قوائم المستخدم والقناة والخادم والدور
+
+extensions-capability-interface-tweaks = تغيير مظهر أجزاء من الواجهة أو سلوكها
+
+extensions-capability-interface-ui = استبدال اللوحات الرئيسية بقائمة الصفوف الخاصة بالإضافة
+
+extensions-capability-start-screen = استبدال شعار شاشة البدء ونصها بصور الإضافة ونصوصها، على هذا الجهاز قبل تسجيل الدخول
+
+extensions-capability-local-messages = عرض معاينة رسالة خاصة في المحادثة الحالية
+
+extensions-capability-background-effects = تغيير إعدادات الإشعارات والكتم لديّ دون السؤال في كل مرة
+
+extensions-capability-message-alternatives = عرض نص بديل مع إمكانية العودة؛ ومع أحداث الرسائل، قراءة النص الوارد إلى العرض في المحادثة المفتوحة
+
+extensions-capability-composer = قراءة مسودتي واقتراح تغييرات على النص
+
+extensions-capability-composer-status = قراءة تغييرات المسودة وعرض نص حالة قصير بجانب المُحرر
+
+extensions-capability-storage = تخزين ما يصل إلى 1 MiB من البيانات المحلية لهذا الحساب
+
+extensions-capability-app-context = قراءة تفاصيل حسابي والمحادثة الحالية
+
+extensions-capability-account-profile = قراءة ملفي الشخصي المحمّل، بما في ذلك النبذة التعريفية والضمائر
+
+extensions-capability-guild-directory = قراءة أسماء الخوادم المحمّلة ومعرّفاتها
+
+extensions-capability-channel-details = قراءة بيانات القناة الحالية وبيانات المستلمين والأذونات
+
+extensions-capability-data-events = تلقي التغييرات على بيانات الحساب والمحادثة الممنوح الوصول إليها بشكل منفصل
+
+extensions-capability-message-content = قراءة نصوص التضمينات المحمّلة والملصقات وبيانات مرجع الرسالة
+
+extensions-capability-forum-data = قراءة ملخصات المنتديات والمواضيع المحمّلة
+
+extensions-capability-conversation-activity = قراءة المستخدمين الذين يكتبون حاليًا والرسائل المثبتة المحمّلة؛ ومراقبة التفاعلات
+
+extensions-capability-channel-metadata = قراءة مواضيع القنوات المحمّلة والفئات وتفاصيل المواضيع والأذونات
+
+extensions-capability-member-details = قراءة أعضاء الخادم المحمّلين والأدوار وملفات الخادم الشخصية
+
+extensions-capability-channel-directory = قراءة قائمة المحادثات المحمّلة والقابلة للقراءة
+
+extensions-capability-message-details = قراءة ردود الرسائل المحمّلة والإشارات وبيانات المرفقات والتفاعلات
+
+extensions-capability-relationships = قراءة أصدقائي المحمّلين والطلبات والمستخدمين المحظورين والمتجاهلين
+
+extensions-capability-timeline = قراءة الرسائل المحمّلة في المحادثة النشطة
+
+extensions-capability-members = قراءة الأعضاء المحمّلين في المحادثة النشطة
+
+extensions-capability-presence = قراءة حالة حضور المستخدمين المحمّلة
+
+extensions-capability-voice-state = قراءة حالة المكالمة والأشخاص في القنوات الصوتية التي يمكنني رؤيتها، مع الأسماء والكتم وكتم الصوت والتحدث
+
+extensions-capability-read-state = قراءة أعداد الرسائل غير المقروءة والإشارات في المحادثة النشطة
+
+extensions-capability-local-settings = قراءة إعدادات القراءة المحلية واقتراح تغييرات للموافقة عليها
+
+extensions-capability-notification-settings = قراءة إعدادات الصوت والإشعارات المحلية واقتراح تغييرات للموافقة عليها
+
+extensions-capability-message-send = اقتراح إرسال رسائل للموافقة عليها
+
+extensions-capability-message-manage = اقتراح تعديل الرسائل أو حذفها أو تثبيتها للموافقة عليها
+
+extensions-capability-reactions-control = اقتراح إضافة تفاعلاتي أو إزالتها للموافقة عليها
+
+extensions-capability-read-state-control = اقتراح وضع علامة مقروء أو غير مقروء على المحادثات للموافقة عليها
+
+extensions-capability-threads-control = اقتراح إنشاء المواضيع أو منشورات المنتدى وإدارتها للموافقة عليها
+
+extensions-capability-channel-control = اقتراح تغييرات على القنوات والفئات ومحادثات المجموعات والكتم للموافقة عليها
+
+extensions-capability-server-control = اقتراح تغييرات على إعدادات الخادم والدعوات والرموز التعبيرية والعضوية للموافقة عليها
+
+extensions-capability-role-control = اقتراح تغييرات على أدوار الخادم للموافقة عليها
+
+extensions-capability-moderation-control = اقتراح إجراءات على الأعضاء مثل الأدوار واللقب والطرد والتقليم للموافقة عليها
+
+extensions-capability-media-control = اقتراح تغييرات على الكاميرا ومشاركة الشاشة وأجهزة الوسائط المحلية للموافقة عليها
+
+extensions-capability-action-feedback = تلقي ما إذا كان إجراء تطبيق مؤكد قد قُبل من قِبل Serein
+
+extensions-capability-data-queries = طلب وقراءة نتائج محدودة للبحث والرسائل المثبتة والمواضيع والأعضاء والملفات الشخصية وGIF
+
+extensions-capability-messaging-settings = قراءة إعدادات خصوصية المراسلة للحساب واقتراح تغييرات للموافقة عليها
+
+extensions-capability-guild-folders = قراءة مجلدات الخوادم واقتراح تغييرات عليها للموافقة عليها
+
+extensions-capability-relationship-control = اقتراح تغييرات الأصدقاء والحظر والألقاب والملاحظات للموافقة
+
+extensions-capability-account-control = قراءة تفضيلات الحضور ومشاركة النشاط الخاصة بك؛ واقتراح تغييرات الحساب للموافقة
+
+extensions-capability-audio-settings = قراءة تفضيلات الصوت؛ واقتراح تغييرات إعدادات الصوت ومستوى صوت المشاركين والبث للموافقة
+
+extensions-capability-voice-connect = اقتراح الانضمام إلى المكالمات أو رنّها أو رفضها للموافقة
+
+extensions-capability-camera-control = اقتراح تفعيل الكاميرا أو تعطيلها للموافقة
+
+extensions-capability-navigation = اقتراح فتح المحادثات والملفات الشخصية والبحث وطرق عرض التطبيق
+
+extensions-capability-local-notices = اقتراح إشعارات محلية للموافقة
+
+extensions-capability-clipboard-write = اقتراح نص للحافظة للموافقة
+
+extensions-capability-voice-control = اقتراح كتم المكالمة/الصمم أو المغادرة أو مشاهدة بث للموافقة
+
+extensions-capability-app-events = استلام أحداث دورة حياة التطبيق والتنقل أثناء التفعيل
+
+extensions-capability-deleted-messages = الاحتفاظ بالرسائل المحذوفة المحمّلة في ذاكرة الجلسة أثناء التفعيل
+
+extensions-capability-external-navigation = اقتراح فتح رابط HTTPS خارجي في المتصفح للموافقة
+
+extension-app-on = مفعّل
+
+extension-app-off = معطّل
+
+extension-app-none = لا شيء
+
+extension-app-request-message-search = 
+    البحث في المحادثة الحالية عن:
+    { $query }
+
+extension-app-request-pins = تحميل الرسائل المثبّتة في المحادثة الحالية
+
+extension-app-request-member-search = 
+    البحث عن أعضاء في القناة { $channel } عن:
+    { $query }
+
+extension-app-request-profile = تحميل الملف الشخصي للمستخدم { $user }
+
+extension-app-request-gif-results = تحميل نتائج GIF لـ { $query }
+
+extension-app-request-gif-categories = تحميل فئات GIF
+
+extension-app-set-messaging-settings = تغيير إعدادات خصوصية المراسلة في الحساب
+
+extension-app-set-guild-folders = استبدال تخطيط مجلدات الخوادم في الحساب
+
+extension-app-open-join-server = فتح تدفق الانضمام إلى الخادم للدعوة { $invite }
+
+extension-app-send-server-invite = إرسال دعوة إلى الخادم { $server } إلى الصديق { $user }
+
+extension-app-open-group-editor = فتح إعدادات محادثة المجموعة للقناة { $channel }
+
+extension-app-open-external-link = 
+    فتح عنوان URL الخارجي هذا في المتصفح:
+    { $url }
+
+extension-app-send-message = 
+    إرسال رسالة إلى القناة { $channel }:
+    { $content }
+
+extension-app-send-reply = 
+    الرد على الرسالة { $message } في القناة { $channel } (ذكر الكاتب: { $mention }):
+    { $content }
+
+extension-app-send-sticker = إرسال الملصق { $sticker } إلى القناة { $channel }
+
+extension-app-forward-message = 
+    إعادة توجيه الرسالة { $message } من القناة { $channel } إلى: { $targets }
+    ملاحظة: { $note }
+
+extension-app-edit-message = 
+    استبدال الرسالة { $message } في القناة { $channel } بـ:
+    { $content }
+
+extension-app-delete-message = حذف الرسالة { $message } نهائيًا في القناة { $channel }. لا يمكن التراجع عن هذا الإجراء.
+
+extension-app-add-reaction = إضافة تفاعلك { $emoji } على الرسالة { $message } في القناة { $channel }
+
+extension-app-remove-reaction = إزالة تفاعلك { $emoji } من الرسالة { $message } في القناة { $channel }
+
+extension-app-pin-message = تثبيت الرسالة { $message } في القناة { $channel }
+
+extension-app-unpin-message = إلغاء تثبيت الرسالة { $message } في القناة { $channel }
+
+extension-app-mark-read = وضع علامة مقروء على القناة { $channel } حتى الرسالة { $message }
+
+extension-app-mark-unread = وضع علامة غير مقروء على القناة { $channel } بدءًا من الرسالة { $message }
+
+extension-app-mark-channel-read = وضع علامة مقروء على القناة { $channel }
+
+extension-app-mark-server-read = وضع علامة مقروء على الخادم { $server }
+
+extension-app-jump-to-unread = فتح الرسائل غير المقروءة في المحادثة الحالية
+
+extension-app-create-thread = 
+    إنشاء موضوع في القناة { $channel }:
+    { $name }
+    الرسالة البادئة: { $starter }
+
+extension-app-create-forum-post = 
+    نشر منشور في القناة { $channel }:
+    { $title }
+    { "" }
+    { $content }
+
+extension-app-archive-thread = أرشفة الموضوع { $thread }
+
+extension-app-unarchive-thread = إلغاء أرشفة الموضوع { $thread }
+
+extension-app-lock-thread = قفل الموضوع { $thread }
+
+extension-app-unlock-thread = فتح قفل الموضوع { $thread }
+
+extension-app-follow-thread = متابعة الموضوع { $thread }
+
+extension-app-unfollow-thread = إلغاء متابعة الموضوع { $thread }
+
+extension-app-pin-forum-post = تثبيت منشور المنتدى { $thread }
+
+extension-app-unpin-forum-post = إلغاء تثبيت منشور المنتدى { $thread }
+
+extension-app-rename-thread = 
+    إعادة تسمية الموضوع { $thread }:
+    { $name }
+
+extension-app-open-friend-dm = فتح الرسائل المباشرة مع الصديق { $user }
+
+extension-app-set-friend-nickname = 
+    تعيين لقب للصديق { $user } (فارغ يمسحه):
+    { $text }
+
+extension-app-set-user-note = 
+    استبدال ملاحظتك للمستخدم { $user } (فارغ يمسحها):
+    { $text }
+
+extension-app-add-friend = 
+    إرسال طلب صداقة إلى:
+    { $username }
+
+extension-app-remove-friend = إزالة المستخدم { $user } من أصدقائك
+
+extension-app-accept-friend-request = قبول طلب الصداقة من المستخدم { $user }
+
+extension-app-reject-friend-request = رفض طلب الصداقة من المستخدم { $user }
+
+extension-app-block-user = حظر المستخدم { $user }
+
+extension-app-unblock-user = إلغاء حظر المستخدم { $user }
+
+extension-app-enable-activity-sharing = تفعيل مشاركة نشاط اللعبة المكتشف
+
+extension-app-disable-activity-sharing = تعطيل مشاركة نشاط اللعبة المكتشف
+
+extension-app-change-profile = تغيير ملفك الشخصي في Discord:
+
+extension-app-bio = النبذة التعريفية (فارغ يمسحها)
+
+extension-app-pronouns = الضمائر (فارغ يمسحها)
+
+extension-app-accent-color = لون التمييز
+
+extension-app-clear-display-name = مسح اسم العرض
+
+extension-app-clear-accent-color = مسح لون التمييز
+
+extension-app-change-status = تغيير حالتك:
+
+extension-app-custom-status = حالة مخصصة (فارغ يمسحها)
+
+extension-app-clear-after = المسح بعد ثوانٍ (0 يعني أبدًا)
+
+extension-app-change-audio-settings = تغيير إعدادات صوت الأجهزة:
+
+extension-app-input-gain = كسب الإدخال (%)
+
+extension-app-output-gain = كسب الإخراج (%)
+
+extension-app-automatic-gain = كسب تلقائي
+
+extension-app-microphone-sensitivity = حساسية الميكروفون (dBFS)
+
+extension-app-microphone-always-open = حساسية الميكروفون: مفتوح دائمًا
+
+extension-app-change-participant-audio = تغيير الصوت المحلي للمشارك { $user }:
+
+extension-app-volume = مستوى الصوت (%)
+
+extension-app-locally-muted = مكتوم محليًا
+
+extension-app-change-stream-audio = تغيير صوت مشاركة الشاشة المحلي:
+
+extension-app-muted = مكتوم
+
+extension-app-watch-stream = مشاهدة البث الحالي من المشارك { $user }
+
+extension-app-stop-watching = إيقاف مشاهدة البث الحالي
+
+extension-app-decline-call = رفض المكالمة الواردة في القناة { $channel }
+
+extension-app-join-voice = 
+    الانضمام إلى الصوت في القناة { $channel }
+    المستلمون للرنين: { $ring }
+    الميكروفون مكتوم: { $muted }
+    مصموم: { $deafened }
+    الانضمام بميكروفون غير مكتوم قد ينقل صوتك. تبديل المكالمات يتطلب أيضًا تأكيد التبديل الأصلي.
+
+extension-app-enable-camera = تفعيل الكاميرا في المكالمة الحالية. ستتم مشاركة الفيديو مع المشاركين في المكالمة.
+
+extension-app-disable-camera = تعطيل الكاميرا في المكالمة الحالية
+
+extension-app-open-attachment-picker = فتح منتقي ملفات النظام لإرفاق ملفات في القناة { $channel }
+
+extension-app-unchanged = دون تغيير
+
+extension-app-select-audio-devices = 
+    تحديد أجهزة الصوت المحلية
+    الميكروفون: { $input }
+    السماعات: { $output }
+
+extension-app-refresh-media-devices = تحديث الميكروفونات والسماعات والكاميرات المحلية
+
+extension-app-select-camera = تحديد الكاميرا المحلية: { $device }
+
+extension-app-system-default = الإعداد الافتراضي للنظام
+
+extension-app-open-screen-share-picker = فتح منتقي مشاركة الشاشة الأصلي للمكالمة الحالية
+
+extension-app-stop-screen-share = إيقاف مشاركة شاشتك في المكالمة الحالية
+
+extension-app-channel-mute-off = تغيير كتم القناة { $channel } إلى إيقاف
+
+extension-app-channel-mute-forever = تغيير كتم القناة { $channel } إلى دائم
+
+extension-app-channel-mute-seconds = تغيير كتم القناة { $channel } إلى { $seconds } ثانية
+
+extension-app-channel-notifications = تعيين مستوى الإشعارات { $level } للقناة { $channel }
+
+extension-app-hide-muted-channels = إخفاء القنوات المكتومة في الخادم { $server }
+
+extension-app-show-muted-channels = إظهار القنوات المكتومة في الخادم { $server }
+
+extension-app-notify-all = إشعار بجميع الرسائل
+
+extension-app-notify-mentions = إشعار بالإشارات فقط
+
+extension-app-notify-nothing = عدم الإشعار بأي شيء
+
+extension-app-notify-default = استخدام إشعارات الخادم الافتراضية
+
+extension-app-mute = كتم
+
+extension-app-unmute = إلغاء الكتم
+
+extension-app-suppress-everyone = منع @everyone و @here
+
+extension-app-allow-everyone = السماح بـ @everyone و @here
+
+extension-app-suppress-roles = منع إشارات الأدوار
+
+extension-app-allow-roles = السماح بإشارات الأدوار
+
+extension-app-server-notifications = في الخادم { $server }: { $changes }
+
+extension-app-create-channel = 
+    إنشاء قناة { $kind } في الخادم { $server }:
+    { $name }
+
+extension-app-create-category = 
+    إنشاء فئة في الخادم { $server }:
+    { $name }
+
+extension-app-duplicate-channel = 
+    تكرار القناة { $channel } باسم:
+    { $name }
+
+extension-app-edit-channel = 
+    تعديل القناة { $channel }:
+    الاسم: { $name }
+    الموضوع: { $topic }
+
+extension-app-delete-channel = حذف القناة { $channel } نهائيًا. لا يمكن التراجع عن هذا الإجراء.
+
+extension-app-move-channel = نقل القناة { $channel } إلى الأصل { $parent } في الموضع { $position }
+
+extension-app-automatic = تلقائي
+
+extension-app-create-server-invite = 
+    إنشاء دعوة للخادم { $server }
+    القناة: { $channel }
+    تنتهي بعد: { $seconds } ثانية
+    الحد الأقصى للاستخدامات: { $uses }
+    عضوية مؤقتة: { $temporary }
+
+extension-app-leave-server = مغادرة الخادم { $server }. سيؤدي هذا إلى إزالته من حسابك.
+
+extension-app-update-server-settings = تغيير إعدادات الخادم { $server }
+
+extension-app-create-role = إنشاء دور في الخادم { $server }: { $name }
+
+extension-app-new-role = دور جديد
+
+extension-app-edit-role = تعديل الدور { $role } في الخادم { $server }
+
+extension-app-delete-role = حذف الدور { $role } نهائيًا من الخادم { $server }. لا يمكن التراجع عن هذا الإجراء.
+
+extension-app-move-role = نقل الدور { $role } في الخادم { $server } إلى الموضع { $position }
+
+extension-app-assign-member-role = تعيين الدور { $role } للعضو { $user } في الخادم { $server }
+
+extension-app-remove-member-role = إزالة الدور { $role } من العضو { $user } في الخادم { $server }
+
+extension-app-set-member-nickname = 
+    تعيين لقب العضو { $user } في الخادم { $server }:
+    { $nickname }
+
+extension-app-kick-member = طرد العضو { $user } من الخادم { $server }. سيفقد الوصول فورًا.
+
+extension-app-prune-members = تنقية الأعضاء غير النشطين منذ { $days } يوم في الخادم { $server }
+
+extension-app-preview-prune-members = معاينة تنقية الأعضاء غير النشطين منذ { $days } يوم في الخادم { $server }
+
+extension-app-show-member-list = إظهار قائمة الأعضاء في الخادم { $server }
+
+extension-app-hide-member-list = إخفاء قائمة الأعضاء في الخادم { $server }
+
+extension-app-rename-emoji = إعادة تسمية الرمز التعبيري { $emoji } في الخادم { $server } إلى { $name }
+
+extension-app-delete-emoji = حذف الرمز التعبيري { $emoji } نهائيًا من الخادم { $server }. لا يمكن التراجع عن هذا الإجراء.
+
+extension-app-leave-group = مغادرة محادثة المجموعة { $channel }
+
+extension-app-rename-group = 
+    إعادة تسمية محادثة المجموعة { $channel }:
+    { $name }
+
+extension-app-close-dm = إغلاق المحادثة المباشرة { $channel }
+
+extension-app-mute-conversation = كتم المحادثة { $channel }
+
+extension-app-unmute-conversation = إلغاء كتم المحادثة { $channel }
+
+extension-app-navigate = فتح القناة { $channel }
+
+extension-app-home = فتح الأصدقاء / الرئيسية
+
+extension-app-open-profile = فتح الملف الشخصي للمستخدم { $user }
+
+extension-app-jump-to-message = فتح الرسالة { $message } في القناة { $channel }
+
+extension-app-search = 
+    البحث في هذه المحادثة عن:
+    { $query }
+
+extension-app-notice = 
+    عرض هذا الإشعار المحلي:
+    { $text }
+
+extension-app-copy-text = 
+    استبدال نص الحافظة بـ:
+    { $text }
+
+extension-app-set-voice = ضبط المكالمة الحالية على { $muted } و { $deafened }
+
+extension-app-muted-state = مكتوم
+
+extension-app-unmuted-state = غير مكتوم
+
+extension-app-deafened-state = مصموم
+
+extension-app-undeafened-state = غير مصموم
+
+extension-app-leave-voice = مغادرة مكالمة الصوت الحالية
+
+extension-app-change-local-settings = تغيير إعدادات القراءة المحلية:
+
+extension-app-show-members = إظهار الأعضاء
+
+extension-app-hide-media-links = إخفاء روابط الوسائط
+
+extension-app-scroll-speed = سرعة التمرير
+
+extension-app-change-notification-settings = تغيير إعدادات الإشعارات المحلية:
+
+extension-app-sound-volume = مستوى الصوت
+
+extension-app-sound-new-message = صوت رسالة جديدة
+
+extension-app-sound-current-channel = صوت القناة الحالية
+
+extension-app-sound-incoming-ring = رنين وارد
+
+extension-app-sound-outgoing-ring = رنين صادر
+
+extension-app-sound-disable = تعطيل الأصوات
+
+extension-app-sound-unread-badge = شارة غير مقروء
+
+extension-app-sound-mute = صوت الكتم
+
+extension-app-sound-unmute = صوت إلغاء الكتم
+
+extension-app-sound-deafen = صوت الصمم
+
+extension-app-sound-undeafen = صوت إلغاء الصمم
+
+extension-app-sound-camera-on = صوت تشغيل الكاميرا
+
+extension-app-sound-screen-share = صوت مشاركة الشاشة
+
+extension-app-sound-user-join = صوت انضمام مستخدم
+
+extension-app-sound-user-leave = صوت مغادرة مستخدم
+
+extension-app-apply-delete-message = تطبيق: حذف الرسالة
+
+extension-app-apply-send-message = تطبيق: إرسال الرسالة
+
+extension-app-apply-join-call = تطبيق: الانضمام إلى المكالمة
+
+extension-app-apply-enable-camera = تطبيق: تفعيل الكاميرا
+
+extension-app-apply-open-external-link = تطبيق: فتح رابط خارجي
+
+extension-app-apply-confirm-action = تطبيق: تأكيد الإجراء
+
+extension-app-apply-copy-text = تطبيق: نسخ النص
+
+extension-app-apply-show-notice = تطبيق: عرض إشعار
+
+extension-app-apply-change-call-audio = تطبيق: تغيير صوت المكالمة
+
+extension-app-apply-leave-call = تطبيق: مغادرة المكالمة
+
+extension-app-apply-change-settings = تطبيق: تغيير الإعدادات
+
+extension-app-apply-change-notifications = تطبيق: تغيير الإشعارات
+
+extension-app-apply-search = تطبيق: بحث
+
+extension-app-apply-open-view = تطبيق: فتح العرض
+
+extension-app-open-view-friends = فتح الأصدقاء / الرئيسية
+
+extension-app-open-view-search = فتح بحث المحادثة
+
+extension-app-open-view-pins = فتح الرسائل المثبّتة
+
+extension-app-open-view-members = فتح أعضاء المحادثة
+
+extension-app-open-view-threads = فتح المواضيع
+
+extension-app-open-view-settings = فتح الإعدادات العامة
+
+extension-app-open-view-account = فتح إعدادات الحساب
+
+extension-app-open-view-profile-settings = فتح إعدادات الملف الشخصي
+
+extension-app-open-view-appearance = فتح إعدادات المظهر
+
+extension-app-open-view-messaging-permissions = فتح إعدادات أذونات المراسلة
+
+extension-app-open-view-notifications = فتح إعدادات الإشعارات
+
+extension-app-open-view-activity = فتح إعدادات النشاط
+
+extension-app-open-view-extensions = فتح إعدادات الإضافات
+
+extension-app-open-view-themes = فتح إعدادات السمات
+
+extension-app-open-view-voice-settings = فتح إعدادات الصوت
+
+extension-app-open-view-keybinds = فتح إعدادات اختصارات لوحة المفاتيح
+
+extension-app-open-view-storage = فتح إعدادات البيانات والخصوصية
+
+extension-app-open-view-updates = فتح إعدادات التحديثات
+
+extension-app-background-change-failed = لم يُطبَّق تغيير في الخلفية من { $plugin }: { $error }
+
+extensions-ui-menu-action-discarded = تم تجاهل إجراء القائمة لأن الحساب تغيّر.
+
+extensions-ui-background-changes-dropped = تم إسقاط تغييرات الخلفية من { $id }: هناك عدد كبير قيد الانتظار
+
+extensions-ui-result-discarded = تم تجاهل النتيجة لأن المحادثة أو المسودة تغيّرت.
+
+extensions-ui-busy = الإضافات مشغولة. حاول مرة أخرى بعد انتهاء الإجراء الحالي.
+
+extensions-ui-disable = تعطيل
+
+extensions-ui-extension-tool = أداة إضافة
+
+extensions-ui-rich-presence-subtitle = أنشئ نشاطك، وعاينه، ثم طبّقه عندما تكون جاهزًا.
+
+extensions-ui-draft-changed = تغيّرت المسودة أو أن الاقتراح يتجاوز حد المسودة.
+
+extension-error-invalid-identifier = معرّف غير صالح
+
+extension-error-this-action-is-no-longer-available-refresh-the = لم يعد هذا الإجراء متاحًا؛ حدّث بيانات التطبيق
+
+extension-error-the-friend-is-unavailable-or-server-settings-need = الصديق غير متاح أو تتطلب إعدادات الخادم انتباهًا
+
+extension-error-opening-this-direct-conversation-is-no-longer-available = لم يعد فتح هذه المحادثة المباشرة متاحًا
+
+extension-error-this-user-is-not-available-in-the-current = هذا المستخدم غير متاح في الجلسة الحالية
+
+extension-error-invalid-presence-status = حالة حضور غير صالحة
+
+extension-error-system-clock-is-unavailable = ساعة النظام غير متاحة
+
+extension-error-system-clock-is-out-of-range = ساعة النظام خارج النطاق المسموح
+
+extension-error-expiry-is-out-of-range = وقت الانتهاء خارج النطاق المسموح
+
+extension-error-invalid-presence-preferences = تفضيلات حضور غير صالحة
+
+extension-error-invalid-microphone-profile = ملف تعريف ميكروفون غير صالح
+
+extension-error-invalid-suppression-mode = وضع كتم الضوضاء غير صالح
+
+extension-error-invalid-microphone-processing-settings = إعدادات معالجة الميكروفون غير صالحة
+
+extension-error-there-is-no-active-voice-call = لا توجد مكالمة صوتية نشطة
+
+extension-error-this-remote-participant-is-no-longer-in-the = لم يعد هذا المشارك البعيد موجودًا في المكالمة
+
+extension-error-the-local-participant-mute-limit-has-been-reached = تم بلوغ حد كتم المشارك المحلي
+
+extension-error-there-is-no-watched-stream = لا يوجد بث تتم مشاهدته
+
+extension-error-the-selected-conversation-is-no-longer-available = لم تعد المحادثة المحددة متاحة
+
+extension-error-the-microphone-is-no-longer-available = لم يعد الميكروفون متاحًا
+
+extension-error-the-speaker-device-is-no-longer-available = لم يعد جهاز السماعة متاحًا
+
+extension-error-the-camera-is-no-longer-available = لم تعد الكاميرا متاحة
+
+extension-error-screen-sharing-is-unavailable-in-the-current-call = مشاركة الشاشة غير متاحة في المكالمة الحالية
+
+extension-error-there-is-no-active-screen-share = لا توجد مشاركة شاشة نشطة
+
+extension-error-this-stream-is-no-longer-available = لم يعد هذا البث متاحًا
+
+extension-error-this-incoming-call-is-no-longer-available = لم تعد هذه المكالمة الواردة متاحة
+
+extension-error-the-selected-conversation-changed-or-is-no-longer = تغيّرت المحادثة المحددة أو لم يعد الوصول إليها ممكنًا
+
+extension-error-invalid-custom-emoji-name = اسم رمز تعبيري مخصص غير صالح
+
+extension-error-invalid-reaction-emoji = رمز تعبيري للتفاعل غير صالح
+
+extension-error-invalid-pin-cursor = مؤشر تثبيت غير صالح
+
+extension-error-the-pin-cursor-changed-request-the-current-page = تغيّر مؤشر التثبيت؛ اطلب الصفحة الحالية مرة أخرى
+
+extension-error-invalid-archive-cursor = مؤشر أرشيف غير صالح
+
+extension-error-this-user-is-not-known-in-the-current = هذا المستخدم غير معروف في الجلسة الحالية
+
+extension-error-profile-is-unavailable = الملف الشخصي غير متاح
+
+extension-error-gif-search-is-unavailable = البحث عن صور GIF غير متاح
+
+extension-error-messaging-settings-are-unavailable = إعدادات المراسلة غير متاحة
+
+extension-error-server-folders-are-unavailable = مجلدات الخوادم غير متاحة
+
+extension-error-the-server-folder-layout-changed-run-the-extension = تغيّر تخطيط مجلدات الخوادم؛ شغّل الإضافة مرة أخرى
+
+extension-error-server-administration-is-unavailable-with-the-current-permissions = إدارة الخادم غير متاحة بالأذونات الحالية
+
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = الإرسال غير متاح أو يتجاوز حد الإدخال المسموح
+
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = الرد غير متاح أو يتجاوز حد الإدخال المسموح
+
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = هذا الملصق غير متاح في المحادثة الحالية
+
+extension-error-this-conversation-is-no-longer-accessible = لم يعد الوصول إلى هذه المحادثة ممكنًا
+
+extension-error-marking-this-message-unread-is-unavailable = تعليم هذه الرسالة كغير مقروءة غير متاح
+
+extension-error-unread-navigation-is-unavailable = التنقل إلى غير المقروء غير متاح
+
+extension-error-this-action-is-unavailable-with-the-current-permissions = هذا الإجراء غير متاح بالأذونات أو البيانات الحالية أو بسبب عملية قيد الانتظار
+
+extension-error-invalid-permission-allow-mask = قناع سماح أذونات غير صالح
+
+extension-error-invalid-permission-deny-mask = قناع منع أذونات غير صالح
+
+extension-error-the-server-has-no-accessible-channel = لا يضم الخادم أي قناة يمكن الوصول إليها
+
+extension-error-the-server-has-no-manageable-channel = لا يضم الخادم أي قناة يمكن إدارتها
+
+extension-error-invalid-channel-kind = نوع قناة غير صالح
+
+extension-error-the-server-has-no-channel-where-invites-can = لا يضم الخادم أي قناة يمكن إنشاء الدعوات فيها
+
+extension-error-invalid-permission-mask = قناع أذونات غير صالح
+
+extension-error-incomplete-role-patch = تعديل دور غير مكتمل
+
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = هذا الإجراء غير متاح بالأذونات أو البيانات المحمّلة الحالية أو بسبب عملية قيد الانتظار
+
+extension-error-load-this-server-s-settings-before-changing-them = حمّل إعدادات هذا الخادم قبل تغييرها
+
+extension-error-unsupported-app-action = إجراء تطبيق غير مدعوم
+
+extension-error-background-changes-are-not-granted-for-this-action = لم تُمنح تغييرات الخلفية لهذا الإجراء
+
+extension-error-the-extension-is-no-longer-enabled = لم تعد الإضافة مفعّلة
+
+extension-error-the-account-or-conversation-changed-run-the-extension = تغيّر الحساب أو المحادثة؛ شغّل الإضافة مرة أخرى.
+
+extension-error-the-watched-stream-changed-run-the-extension-again = تغيّر البث الذي تتم مشاهدته؛ شغّل الإضافة مرة أخرى.
+
+extension-error-the-call-changed-run-the-extension-again = تغيّرت المكالمة؛ شغّل الإضافة مرة أخرى.
+
+extension-error-invalid-channel-identifier = معرّف قناة غير صالح
+
+extension-error-camera-capture-is-unavailable = التقاط الكاميرا غير متاح
+
+extension-error-no-active-call = لا توجد مكالمة نشطة
+
+extension-error-camera-controls-are-unavailable = عناصر التحكم في الكاميرا غير متاحة
+
+extension-error-the-external-url-is-invalid = عنوان URL الخارجي غير صالح
+
+extension-error-finish-editing-server-settings-first = أنهِ تعديل إعدادات الخادم أولًا
+
+extension-error-search-is-unavailable-while-disconnected = البحث غير متاح أثناء انقطاع الاتصال
+
+extension-error-pinned-messages-are-unavailable = الرسائل المثبّتة غير متاحة
+
+extension-error-choose-a-conversation-first = اختر محادثة أولًا
+
+extension-error-threads-are-unavailable-in-this-conversation = المواضيع غير متاحة في هذه المحادثة
+
+extension-error-invalid-user-identifier = معرّف مستخدم غير صالح
+
+extension-error-this-search-is-unavailable-or-invalid = هذا البحث غير متاح أو غير صالح
+
+extension-error-speaking-is-unavailable-in-this-call = التحدث غير متاح في هذه المكالمة
+
+extension-error-call-controls-are-unavailable = عناصر التحكم في المكالمة غير متاحة
+
+extension-error-this-channel-is-not-readable-in-the-current = لا يمكن قراءة هذه القناة في الجلسة الحالية
+
+extension-error-invalid-message-identifier = معرّف رسالة غير صالح
+
+extension-error-the-voice-call-changed-or-its-controls-are = تغيّرت المكالمة الصوتية أو أن عناصر التحكم فيها غير متاحة؛ شغّل الإضافة مرة أخرى.
+
+app-leave-account-title = مغادرة هذا الحساب؟
+
+app-leave-session-title = مغادرة هذه الجلسة؟
+
+app-leave-account-message = تبقى مسودات النص المحفوظة بعد التبديل؛ أما الملفات المحددة فيجب إعادة تحديدها. سيبقى هذا الحساب في مبدّل الحسابات.
+
+app-leave-session-message = يؤدي تسجيل الخروج إلى إزالة بيانات الحساب المحلية، بما في ذلك مسودات النص المحفوظة؛ أما الملفات المحددة فيجب إعادة تحديدها.
+
+app-leave-confirm = تجاهل ومتابعة
+
+app-leave-cancel = متابعة العمل
+
+app-leave-note-theme-changes = سيتم تجاهل تغييرات السمة غير المحفوظة.
+
+app-leave-note-forgetting = انتظر انتهاء إزالة بيانات تسجيل الدخول المحفوظة.
+
+app-leave-note-extension-cleanup = جارٍ إزالة بيانات الإضافة قبل الإغلاق.
+
+app-leave-note-cache-cleanup = تنظيف السجل المؤقت معلق؛ قد يؤدي الإغلاق الآن إلى بقاء الرسائل المحذوفة على القرص.
+
+sign-in-forget-title = هل تريد نسيان { $name }؟
+
+sign-in-forget-signed-in-message = هذا هو الحساب الذي سجّلت الدخول به: سيتم تسجيل خروجك، وستُزال بيانات تسجيل الدخول المحفوظة وسجله المؤقت ومسوداته من هذا الجهاز.
+
+sign-in-forget-message = ستُزال بيانات تسجيل الدخول المحفوظة وسجله المؤقت ومسوداته من هذا الجهاز. لن يتأثر حساب Discord نفسه؛ يمكنك تسجيل الدخول مرة أخرى في أي وقت.
+
+sign-in-forget-confirm = نسيان الحساب
+
+sign-in-forget-cancel = إبقاء
+
+extension-app-request-public-archives = تحميل المواضيع المؤرشفة العامة للقناة { $channel }
+
+extension-app-request-private-archives = تحميل المواضيع المؤرشفة الخاصة للقناة { $channel }
+
+extension-app-request-joined-private-archives = تحميل المواضيع المؤرشفة الخاصة المنضم إليها للقناة { $channel }
+
+extension-app-open-server-emoji = فتح صفحة إعدادات الرموز التعبيرية للخادم { $server }
+
+extension-app-open-server-members = فتح صفحة إعدادات الأعضاء للخادم { $server }
+
+extension-app-open-server-roles = فتح صفحة إعدادات الأدوار للخادم { $server }
+
+extension-app-open-server-invites = فتح صفحة إعدادات الدعوات للخادم { $server }
+
+extension-app-open-server-audit-log = فتح صفحة إعدادات سجل التدقيق للخادم { $server }
+
+extension-app-create-text-channel = 
+    إنشاء قناة نصية في الخادم { $server }:
+    { $name }
+
+extension-app-create-voice-channel = 
+    إنشاء قناة صوتية في الخادم { $server }:
+    { $name }
+
+extension-app-create-forum-channel = 
+    إنشاء قناة منتدى في الخادم { $server }:
+    { $name }
+
+folder-server-count = 
+    { $count ->
+        [one] خادم واحد ({ $count })
+       *[other] { $count } خادم
+    }
+
+tray-show = إظهار Serein
+
+tray-minimize = تصغير Serein
+
+tray-mute = كتم الصوت
+
+tray-deafen = تعطيل السمع
+
+tray-restart = إعادة تشغيل Serein
+
+tray-unread = الإشارات والرسائل المباشرة غير المقروءة: { $count }
+
+tray-in-voice = في مكالمة صوتية: { $channel }
+
+notification-settings-sound-new-message = رسالة جديدة
+
+notification-settings-sound-current-channel = رسالة جديدة في القناة التي أقرأها حاليًا
+
+notification-settings-sound-incoming-ring = رنين مكالمة واردة
+
+notification-settings-sound-outgoing-ring = رنين مكالمة صادرة
+
+notification-settings-sound-microphone-muted = تم كتم الميكروفون
+
+notification-settings-sound-microphone-unmuted = تم إلغاء كتم الميكروفون
+
+notification-settings-sound-deafen = تعطيل السمع
+
+notification-settings-sound-undeafen = إلغاء تعطيل السمع
+
+notification-settings-sound-camera-on = تشغيل الكاميرا
+
+notification-settings-sound-screen-share-started = بدأت مشاركة الشاشة
+
+notification-settings-sound-call-joined = انضمام إلى المكالمة
+
+notification-settings-sound-user-left-call = غادر مستخدم المكالمة
+
+notification-settings-sound-viewer-joined-stream = انضم مشاهد إلى البث
+
+keybinds-action-show-shortcuts = إظهار قائمة اختصارات لوحة المفاتيح
+
+keybinds-action-switch-conversation = تبديل المحادثة
+
+keybinds-action-search-conversation = البحث في المحادثة الحالية
+
+keybinds-action-close-overlay = إغلاق الإعدادات أو مربع الحوار
+
+keybinds-action-navigate-back = الرجوع للخلف
+
+keybinds-action-navigate-forward = التقدم للأمام
+
+keybinds-action-previous-channel = القناة السابقة
+
+keybinds-action-next-channel = القناة التالية
+
+keybinds-action-previous-unread-channel = القناة غير المقروءة السابقة
+
+keybinds-action-next-unread-channel = القناة غير المقروءة التالية
+
+keybinds-action-previous-server = الخادم السابق
+
+keybinds-action-next-server = الخادم التالي
+
+keybinds-action-toggle-server-list = إظهار/إخفاء قائمة الخوادم
+
+keybinds-action-mark-channel-read = تعليم القناة كمقروءة
+
+keybinds-action-open-emoji-picker = فتح منتقي الرموز التعبيرية
+
+keybinds-action-open-gif-picker = فتح منتقي صور GIF
+
+keybinds-action-open-sticker-picker = فتح منتقي الملصقات
+
+keybinds-action-insert-new-line = إدراج سطر جديد
+
+keybinds-action-edit-last-message = تعديل آخر رسالة قابلة للتعديل
+
+keybinds-action-bold = غامق
+
+keybinds-action-italic = مائل
+
+keybinds-action-underline = تسطير
+
+keybinds-action-strikethrough = يتوسطه خط
+
+keybinds-action-inline-code = رمز برمجي مضمن
+
+keybinds-action-code-block = كتلة رموز برمجية
+
+keybinds-action-push-to-mute = اضغط للكتم
+
+keybinds-action-toggle-mute = تبديل الكتم
+
+keybinds-action-toggle-deafen = تبديل تعطيل السمع
+
+keybinds-action-copy-issue-diagnostics = نسخ معلومات تشخيص المشكلة
+
+keybinds-section-navigation-description = تنقّل داخل Serein دون الحاجة إلى استخدام الفأرة.
+
+keybinds-section-chat-description = نفّذ إجراءات على المحادثة المفتوحة.
+
+keybinds-section-messages-description = تعمل اختصارات المُنشئ فقط أثناء الكتابة.
+
+keybinds-section-formatting-description = طبّق التنسيق أو أزله في المُنشئ.
+
+keybinds-section-development-description = انسخ معلومات الإصدار والبيئة لتقرير مشكلة.
+
+keybinds-section-voice-description = تحكّم في الميكروفون والصوت الوارد أثناء اتصالك بمكالمة.
+
+keybinds-release-delay = تأخير تحرير الضغط للتحدث
+
+keybinds-release-delay-description = استمر في الإرسال لفترة قصيرة بعد الإفلات حتى لا تُقطَع نهاية الكلمة.
+
+keybinds-conflict = مرتبط بالفعل بـ { $name }.
+
+keybinds-status-no-global-voice = لم يتم تعيين أي اختصارات صوتية للعمل بشكل عام. ستعمل أثناء تركيز Serein فقط.
+
+messaging-permissions-spam-all = تصفية كل الرسائل المزعجة
+
+messaging-permissions-spam-non-friends = تصفية الرسائل من غير الأصدقاء
+
+messaging-permissions-spam-recommended = موصى به
+
+messaging-permissions-spam-off = عدم تصفية الرسائل المزعجة
+
+messaging-permissions-allow-other-member-dms = السماح بالرسائل المباشرة من أعضاء الخادم الآخرين
+
+messaging-permissions-filter-unknown-members = تصفية الرسائل من أعضاء الخادم الذين قد لا أعرفهم
+
+messaging-permissions-filter-unknown-members-description = نقل الرسائل من الأشخاص الذين قد لا تعرفهم إلى طلبات الرسائل.
+
+messaging-permissions-friend-server-members-description = فقط من الخوادم التي تسمح فيها أيضًا بالرسائل المباشرة.
+
+messaging-permissions-personalized-messages = إظهار الرسائل المخصّصة
+
+messaging-permissions-personalized-messages-description = إظهار الرسائل المخصّصة في طلبات الصداقة الواردة. إذا قبلتها، ستظل الرسالة ظاهرة في رسائلك المباشرة.
+
+messaging-permissions-game-friend-dms-description = السماح لأصدقاء الألعاب المتصلة بإرسال رسائل مباشرة ودعوتك للعب، حتى عندما لا تكون اللعبة مفتوحة.
+
+messaging-permissions-game-dms-same-game = إظهار الرسائل المباشرة فقط من الأشخاص الذين يلعبون اللعبة نفسها أيضًا
+
+messaging-permissions-game-dms-off = عدم إظهار الرسائل المباشرة
+
+voice-settings-stop-preview = إيقاف المعاينة
+
+voice-settings-preview-camera = معاينة الكاميرا
+
+voice-settings-profile-isolation = عزل الصوت
+
+voice-settings-profile-isolation-description = كتم ضوضاء تلقائي، وإلغاء صدى، وضبط تلقائي للكسب للصوت.
+
+voice-settings-profile-studio = استوديو
+
+voice-settings-profile-studio-description = ميكروفون مفتوح دون كتم الضوضاء أو إلغاء الصدى أو ضبط الكسب التلقائي.
+
+voice-settings-profile-custom = مخصّص
+
+voice-settings-profile-custom-description = اختر إعدادات كتم الضوضاء والحساسية والمعالجة.
+
+voice-settings-suppression-fallback = RNNoise نشط: هذا الجهاز مشغول جدًا لاستخدام DeepFilterNet.
+
+voice-settings-input-level = مستوى الإدخال: { $level } ديسيبل FS
+
+voice-settings-suppression-auto-description = يستخدم DeepFilterNet، وRNNoise عندما يكون هذا الجهاز مشغولًا جدًا.
+
+voice-settings-suppression-moderate = متوسط
+
+voice-settings-suppression-very-high = عالٍ جدًا
+
+voice-settings-microphone-quality = جودة الميكروفون
+
+voice-settings-microphone-quality-description = ما يتلقّاه الآخرون من ميكروفونك في المكالمات. يُطبَّق فورًا.
+
+voice-settings-quality-channel = معيار Discord
+
+voice-settings-quality-channel-description = معدل البت الخاص بالقناة (64 كيلوبت/ث ما لم يرفعه الخادم)، مع التعافي من فقدان الحزم. مثل تطبيق Discord؛ الأفضل على Wi-Fi أو الاتصالات المحمولة.
+
+voice-settings-quality-maximum = الحد الأقصى
+
+voice-settings-quality-maximum-description = صوت ستيريو بمعدل 510 كيلوبت/ث، أي نحو 0.5 ميغابت/ث رفع أثناء التحدث، دون تعافٍ من الفقدان. للموسيقى أو الآلات على اتصال سلكي مستقر.
+
+voice-camera-preview-blocked = المعاينة متوقفة أثناء المكالمة. شغّل الكاميرا في المكالمة لمشاهدتها هنا.
+
+voice-camera-settings-changed = تغيّرت إعدادات الكاميرا. انقر «معاينة الكاميرا» لاستخدامها.
+
+voice-camera-opening = جارٍ فتح الكاميرا…
+
+voice-camera-local-preview = معاينة الكاميرا المحلية · غير مشترَكة
+
+voice-camera-looking = جارٍ البحث عن الكاميرات…
+
+voice-camera-discovery-start-failed = تعذّر بدء اكتشاف أجهزة الكاميرا
+
+voice-camera-not-found = لم يُعثر على أي كاميرات. تحقّق من اتصال الكاميرا أو تثبيت الكاميرا الافتراضية، ثم حدّث.
+
+voice-camera-loaded = تم تحميل الكاميرات
+
+voice-camera-discovery-stopped = توقّف اكتشاف أجهزة الكاميرا
+
+voice-camera-discovery-failed = فشل اكتشاف أجهزة الكاميرا
+
+keybinds-status-ready = اختصارات الصوت العامة مفعّلة.
+
+keybinds-status-disabled = الاختصارات العامة متوقفة. تعمل الاختصارات عندما تكون نافذة Serein مركّزة.
+
+keybinds-status-wayland-pending = وافق على اختصارات الصوت العامة في مربع حوار سطح المكتب.
+
+keybinds-status-wayland-unavailable = رُفضت اختصارات الصوت العامة أو أن بوابة GlobalShortcuts لسطح المكتب غير متاحة؛ ستظل تعمل عندما تكون نافذة Serein مركّزة.
+
+keybinds-status-unavailable = اختصارات الصوت العامة غير متاحة على هذا النظام؛ تعمل عندما تكون نافذة Serein مركّزة.
+
+keybinds-status-invalid = تعذّر تسجيل واحد أو أكثر من اختصارات الصوت على مستوى النظام؛ ستظل تعمل عندما تكون نافذة Serein مركّزة.
+
+keybinds-status-modifier-required = أضف Ctrl أو Alt أو Shift أو Command لاستخدام اختصار الصوت على مستوى النظام؛ سيظل يعمل عندما تكون نافذة Serein مركّزة.
+
+keybinds-status-input-monitoring = اسمح لـ Serein في إعدادات النظام > الخصوصية والأمان > مراقبة الإدخال لاستخدام اختصارات الصوت ذات المفتاح الواحد في التطبيقات الأخرى.
+
+extensions-ui-add-tool = أضف أداة جديدة إلى محادثاتك.
+
+extensions-ui-description-anonymise-file-names = يمنح الملفات التي ترفقها اسمًا عشوائيًا بحيث لا يُرسل اسم الملف الأصلي أبدًا. متاح على جميع المنصات.
+
+extensions-ui-description-clear-urls = يزيل عناصر التتبّع تلقائيًا من عناوين URL التي ترسلها. متاح على جميع المنصات.
+
+extensions-ui-description-copy-emoji-markdown = انسخ الرموز التعبيرية كسلاسل منسّقة مثل <:blobcatcozy:1026533070955872337> من منتقي الرموز التعبيرية والتفاعلات.
+
+extensions-ui-description-reverse-image-search = ابحث عن أي صورة باستخدام Google Lens أو Bing أو Yandex أو TinEye أو SauceNAO من قائمة النقر بزر الماوس الأيمن.
+
+extensions-ui-description-message-delete-protector = يحافظ على ظهور الرسائل التي شوهدت بالفعل في هذه الجلسة باللون الأحمر بعد حذفها. يُمسح عند التعطيل أو تسجيل الخروج.
+
+voice-settings-suppression-low = منخفض
+
+voice-settings-suppression-high = عالٍ
+
+theme-editor-runtime-save-name = أضف اسمًا للسمة واسم المنشئ قبل الحفظ.
+
+theme-editor-runtime-save-license = أضف ترخيصًا وإصدارًا قبل الحفظ.
+
+theme-editor-runtime-save-manifest = تحقّق من الترخيص والإصدار ورابط المصدر الاختياري.
+
+theme-editor-runtime-save-color = صحّح قيمة اللون المظلَّلة.
+
+theme-editor-runtime-save-opacity = أبقِ تعتيم الصورة والقسم بين 0% و100%.
+
+theme-editor-runtime-save-gradient = صحّح قيمة التدرّج المظلَّلة.
+
+theme-editor-runtime-save-settings = تحقّق من إعدادات السمة المتبقية قبل الحفظ.
+
+theme-editor-runtime-placeholder-name = سمتي
+
+theme-editor-runtime-placeholder-author = اسمك
+
+theme-editor-runtime-image-fit = ملاءمة الصورة
+
+theme-editor-runtime-start-color = لون البداية
+
+theme-editor-runtime-end-color = لون النهاية
+
+theme-editor-runtime-body-text = نص المحتوى
+
+theme-editor-runtime-headings = العناوين
+
+theme-editor-runtime-buttons = الأزرار
+
+theme-editor-runtime-icons = الأيقونات
+
+theme-editor-runtime-small-text = النص الصغير
+
+theme-editor-runtime-code = الرمز البرمجي
+
+theme-editor-runtime-control-height = ارتفاع عناصر التحكم
+
+theme-editor-runtime-item-spacing = تباعد العناصر
+
+theme-editor-runtime-button-padding = حشوة الأزرار
+
+theme-editor-runtime-control-corners = زوايا عناصر التحكم
+
+theme-editor-runtime-window-corners = زوايا النافذة
+
+theme-editor-runtime-menu-corners = زوايا القوائم
+
+theme-editor-runtime-discard-title = تجاهل السمة غير المحفوظة؟
+
+theme-editor-runtime-discard-description = لم يتم حفظ تغييراتك.
+
+theme-editor-runtime-top = الأعلى
+
+theme-editor-runtime-header = الترويسة
+
+theme-editor-runtime-window-background = خلفية النافذة
+
+theme-editor-runtime-sidebar = الشريط الجانبي
+
+theme-editor-runtime-message-area = منطقة الرسائل
+
+theme-editor-runtime-cards = البطاقات وحقل إدخال الرسائل
+
+theme-editor-runtime-hover = التحويم
+
+theme-editor-runtime-selection = التحديد
+
+theme-editor-runtime-borders = الحدود
+
+theme-editor-runtime-secondary-text = النص الثانوي
+
+theme-editor-runtime-accent-text = النص على لون التمييز
+
+theme-editor-runtime-success = نجاح
+
+theme-editor-runtime-warning = تحذير
+
+theme-editor-runtime-danger = خطأ وخطر
+
+theme-editor-runtime-mention-background = خلفية الإشارة
+
+theme-editor-runtime-mention-text = نص الإشارة
+
+theme-editor-runtime-accent-description = الأزرار والتحديد والإبراز
+
+theme-editor-runtime-text-description = الرسائل والتسميات العادية
+
+theme-editor-runtime-muted-description = الطوابع الزمنية والنصوص المساندة
+
+theme-editor-runtime-sidebar-description = قوائم القنوات والمحادثات والأعضاء
+
+theme-editor-runtime-message-description = الخلفية خلف رسائلك
+
+theme-editor-runtime-horizontal = أفقي
+
+theme-editor-runtime-vertical = عمودي
+
+rich-presence-runtime-profile-preview = معاينة الملف الشخصي
+
+rich-presence-runtime-artwork-placeholder = ستظهر الصورة عند التطبيق. تستخدم معاينة المسودة هذه عناصر نائبة.
+
+rich-presence-runtime-empty-title = نشاطك يظهر هنا
+
+rich-presence-runtime-empty-description = أدخل معرّف التطبيق واسم النشاط، ثم اختر معاينة.
+
+rich-presence-runtime-sharing-off = مشاركة النشاط متوقفة. فعّلها في الإعدادات > الألعاب المسجّلة لنشر حالتك.
+
+rich-presence-runtime-demo = عرض تجريبي دون اتصال. لن يُنشر أي شيء.
+
+rich-presence-runtime-offline = دون اتصال. سينتظر نشاطك المحفوظ حتى يتوفر الاتصال.
+
+rich-presence-runtime-sharing-hint = فعّل مشاركة النشاط في الإعدادات > الألعاب المسجّلة. يخفي وضع غير مرئي نشاطك.
+
+rich-presence-runtime-party = المجموعة: { $current } / { $max }
+
+rich-presence-runtime-timer-elapsed = منذ البدء؛ تطبيق التعديلات يحافظ على المؤقت.
+
+rich-presence-runtime-timer-local-day = يبدأ المؤقت عند منتصف الليل بالتوقيت المحلي.
+
+settings-storage-status-loading-appearance = جارٍ تحميل المظهر المحلي…
+
+settings-storage-status-saving = جارٍ حفظ التغييرات المحلية…
+
+settings-storage-status-saved = تم حفظ التغييرات المحلية
+
+settings-storage-status-waiting-clear = بانتظار مسح السجل المخزّن مؤقتًا؛ السجل المخزّن مؤقتًا معطّل مؤقتًا
+
+settings-storage-status-cleared = تم مسح السجل المخزّن مؤقتًا؛ تم الاحتفاظ بالمسودات المحفوظة
+
+settings-storage-status-cleared-disabled = اكتمل طلب تنظيف السجل؛ ستبقى ذاكرة التخزين المؤقت للسجل معطّلة حتى إعادة التشغيل بعد فشل في التخزين
+
+settings-storage-status-drafts-restored = تمت استعادة المسودات المحفوظة؛ تحقّق من المحادثة قبل إعادة إرسال النص المستعاد
+
+slash-commands-permission-channel = ليس لديك إذن لاستخدام هذا الأمر في هذه القناة.
+
+slash-commands-unavailable-here = أوامر التطبيقات غير متاحة في هذه المحادثة
+
+slash-commands-finish-interaction = أنهِ تفاعل التطبيق الحالي أولًا
+
+slash-commands-refresh-first = حدّث قائمة أوامر التطبيق أولًا
+
+slash-commands-no-longer-available = لم يعد هذا الأمر متاحًا
+
+slash-commands-permission-here = ليس لديك إذن لاستخدام هذا الأمر هنا
+
+slash-commands-enter-channel-id = أدخل معرّف القناة
+
+slash-commands-accessible-channel = اختر قناة متاحة من النوع المطلوب
+
+slash-commands-start-failed = تعذّر بدء تفاعل التطبيق
+
+voice-join-already-here = أنت موجود بالفعل في هذه المكالمة.
+
+voice-join-permissions = الانضمام إلى هذه القناة غير متاح بمعلومات الأذونات الحالية.
+
+voice-join-preview = المكالمات غير متاحة في المعاينة دون اتصال. لن يتم الوصول إلى الميكروفون.
+
+voice-join-session = الصوت غير متاح في هذه الجلسة.
+
+voice-join-reconnect = أعد الاتصال بـ Discord قبل إجراء مكالمة.
+
+voice-join-wait = بانتظار قطع الاتصال بالمكالمة السابقة.
+
+voice-join-limit = تضم هذه المكالمة عددًا كبيرًا جدًا من المشاركين
+
+voice-join-full = هذه القناة الصوتية ممتلئة
+
+voice-join-unavailable = لم يعد الانضمام إلى هذه المكالمة متاحًا
+
+voice-join-another = أنت موجود بالفعل في مكالمة أخرى
+
+sign-in-status-connecting = جارٍ الاتصال بـ Discord…
+
+sign-in-status-reconnecting = جارٍ إعادة الاتصال بـ Discord…
+
+sign-in-status-waiting = بانتظار تسجيل الدخول إلى Discord
+
+sign-in-status-crashed = أُغلقت نافذة تسجيل الدخول بشكل غير متوقع. حاول مرة أخرى.
+
+sign-in-status-incomplete = لم يكتمل تسجيل الدخول. حاول مرة أخرى.
+
+sign-in-status-expired = انتهت صلاحية جلستك. سجّل الدخول مرة أخرى.
+
+sign-in-status-challenged = طلب Discord تحققًا أمنيًا لا يستطيع Serein إكماله. أتمّه في العميل الرسمي.
+
+sign-in-status-forbidden = رُفض الإذن
+
+sign-in-status-restricted = يحتاج Discord إلى انتباهك بشأن حسابك. تحقّق من العميل الرسمي.
+
+sign-in-status-blocked = حظر Discord هذا الطلب. تحقّق من العميل الرسمي.
+
+sign-in-status-network = فشل الاتصال
+
+sign-in-status-ambiguous = تعذّر التأكد من إتمام الطلب. تحقّق من العميل الرسمي قبل إعادة المحاولة.
+
+sign-in-status-protocol = أرسل Discord استجابة لا يستطيع Serein قراءتها.
+
+sign-in-status-capacity = هناك قدر كبير جدًا من البيانات للتعامل معه بأمان. تم إيقاف الاتصال.
+
+sign-in-status-invalid = هذه ليست جلسة مستخدم صالحة.
+
+sign-in-status-removing = جارٍ إزالة تسجيل الدخول المحفوظ…
+
+sign-in-status-store-unreachable = تعذّر الوصول إلى مخزن بيانات الاعتماد. قد يبقى تسجيل الدخول المحفوظ.
+
+sign-in-status-reading = جارٍ قراءة تسجيل الدخول المحفوظ لهذا الحساب…
+
+sign-in-status-read-failed = تعذّرت قراءة تسجيل الدخول المحفوظ. سجّل الدخول مرة أخرى.
+
+sign-in-status-account-removed = تمت إزالة الحساب المحفوظ من هذا الجهاز
+
+sign-in-status-missing = لا يوجد تسجيل دخول محفوظ لهذا الحساب. سجّل الدخول مرة أخرى لتحديثه.
+
+sign-in-status-switch-failed = تعذّر حفظ هذا الحساب للتبديل. سجّل الدخول مرة أخرى لإعادة المحاولة.
+
+sign-in-status-stored = تم حفظ تسجيل الدخول في مخزن بيانات اعتماد نظام التشغيل
+
+sign-in-status-file = لم يُعثر على مخزن مفاتيح لنظام التشغيل. تم حفظ تسجيل الدخول في ملف خاص داخل مجلد بيانات Serein.
+
+sign-in-status-save-failed = تعذّر حفظ تسجيل الدخول. ستحتاج إلى تسجيل الدخول مرة أخرى في المرة القادمة.
+
+sign-in-status-removed = تمت إزالة تسجيل الدخول المحفوظ
+
+sign-in-status-remove-failed = تعذّرت إزالة تسجيل الدخول المحفوظ من مخزن بيانات اعتماد نظام التشغيل.
+
+sign-in-status-saved-invalid = لم يعد تسجيل الدخول المحفوظ صالحًا. سجّل الدخول مرة أخرى.
+
+sign-in-status-store-timeout = لم يستجب مخزن بيانات الاعتماد. سجّل الدخول مرة أخرى.
+
+server-tools-cancel = إلغاء
+
+server-tools-loading = جارٍ التحميل…
+
+server-tools-reload = حاول مرة أخرى
+
+server-settings-app-directory = دليل التطبيقات
+
+server-profile-visibility = إمكانية الظهور
+
+server-profile-private = ملف شخصي خاص
+
+server-profile-private-detail = يمكن لأعضاء الخادم فقط عرض محتوى الملف الشخصي. سيحتاج أي شخص آخر إلى دعوة لمشاهدته.
+
+server-tag-title = وسم الخادم
+
+server-tag-subtitle = أنشئ وسمًا يمكن للأعضاء وضعه بجوار اسمهم لتمثيل هذا الخادم.
+
+server-tag-locked = تُفتح وسوم الخوادم بالمعززات. يحدّد Discord العدد المطلوب لهذا الخادم.
+
+server-tag-name = الوسم
+
+server-tag-name-detail = من حرفين إلى أربعة أحرف أو أرقام.
+
+server-tag-reapply = تغيير الوسم يعني أن على كل عضو وضعه مرة أخرى.
+
+server-tag-badge = الشارة
+
+server-tag-badge-detail = يحتفظ الأعضاء بالوسم عند تغيير الشارة فقط. يرسم Discord تصميمه الخاص؛ هذه مجرد عناصر بديلة.
+
+server-tag-badge-sword = سيف
+
+server-tag-badge-water-drop = قطرة ماء
+
+server-tag-badge-skull = جمجمة
+
+server-tag-badge-toadstool = فطر
+
+server-tag-badge-moon = قمر
+
+server-tag-badge-lightning = برق
+
+server-tag-badge-leaf = ورقة
+
+server-tag-badge-heart = قلب
+
+server-tag-badge-fire = نار
+
+server-tag-badge-compass = بوصلة
+
+server-tag-badge-crosshairs = شعيرة تصويب
+
+server-tag-badge-flower = زهرة
+
+server-tag-badge-force = قوة
+
+server-tag-badge-gem = جوهرة
+
+server-tag-badge-lava = حمم
+
+server-tag-badge-psychic = قدرة نفسية
+
+server-tag-badge-smoke = دخان
+
+server-tag-badge-snow = ثلج
+
+server-tag-badge-sound = صوت
+
+server-tag-badge-sun = شمس
+
+server-tag-badge-wind = رياح
+
+server-tag-colors = لون الشارة
+
+server-tag-color-primary = اللون الأساسي
+
+server-tag-color-secondary = اللون الثانوي
+
+server-tag-preview = معاينة
+
+server-tag-preview-message = هكذا يظهر الوسم في الدردشة.
+
+server-tag-private = الملف الشخصي لهذا الخادم خاص، لذلك لن يرى الأشخاص من خارج الخادم تفاصيله عند النقر على الوسم.
+
+server-boost-title = مزايا التعزيز
+
+server-boost-subtitle = قم بإعداد المزايا التي يفتحها الأعضاء عند تعزيز هذا الخادم.
+
+server-boost-count = { $count ->
+    [one] تعزيز واحد ({ $count })
+   *[other] { $count } تعزيزات
+}
+
+server-boost-level = المستوى { $level }
+
+server-boost-level-none = بدون مستوى
+
+server-boost-have = { $have } من { $need } تعزيزات
+
+server-boost-needs-one = يُفتح عند المستوى 1
+
+server-boost-needs-two = يُفتح عند المستوى 2
+
+server-boost-needs-three = يُفتح عند المستوى 3
+
+server-boost-progress = إظهار شريط تقدّم التعزيزات
+
+server-boost-progress-detail = يظهر الشريط أسفل اسم الخادم في قائمة القنوات.
+
+server-boost-banner-picker-title = اختر لافتة الخادم
+
+server-boost-splash-picker-title = اختر خلفية الدعوة
+
+server-boost-banner = خلفية لافتة الخادم
+
+server-boost-banner-detail = تظهر أعلى قائمة القنوات.
+
+server-boost-banner-size = على الأقل 960×540 بنسبة 16:9. بصيغة PNG أو JPEG.
+
+server-boost-splash = خلفية دعوة الخادم
+
+server-boost-splash-detail = تظهر عندما يفتح شخص ما رابط دعوة لهذا الخادم.
+
+server-boost-splash-size = على الأقل 1920×1080 بنسبة 16:9. بصيغة PNG أو JPEG.
+
+server-boost-choose = رفع خلفية
+
+server-boost-remove = إزالة
+
+server-boost-error-size = هذه الصورة كبيرة جدًا ولا يمكن استخدامها. اختر صورة أصغر.
+
+server-boost-vanity = رابط دعوة مخصص
+
+server-boost-vanity-detail = امنح الخادم عنوانًا يسهل تذكّره. يمكن لأي شخص لديه الرابط الانضمام، لذا اختر قناة يمكن للجميع رؤيتها.
+
+server-boost-vanity-save = تعيين الرابط
+
+server-soundboard-title = لوحة الأصوات
+
+server-soundboard-subtitle = ارفع مقاطع صوتية تفاعلية يمكن لأي شخص في هذا الخادم تشغيلها في القنوات الصوتية.
+
+server-soundboard-upload = رفع صوت
+
+server-soundboard-picker-title = اختر صوتًا
+
+server-soundboard-sounds = الأصوات
+
+server-soundboard-slots = { $free } من { $total } خانات متاحة
+
+server-soundboard-empty = لا توجد أصوات
+
+server-soundboard-empty-detail = ابدأ الأجواء برفع صوت.
+
+server-soundboard-play = تشغيل الصوت
+
+server-soundboard-stop = إيقاف الصوت
+
+server-soundboard-by = رفعه { $name } · { $volume }
+
+server-soundboard-edit = تعديل الصوت
+
+server-soundboard-delete = حذف الصوت
+
+server-soundboard-delete-message = هل تريد حذف «{ $name }» للجميع في هذا الخادم؟ لا يمكن التراجع عن هذا.
+
+server-soundboard-name = الرمز التعبيري والاسم
+
+server-soundboard-name-detail = من 2 إلى 32 حرفًا. الرمز التعبيري اختياري.
+
+server-soundboard-volume = مستوى الصوت
+
+server-soundboard-save = حفظ الصوت
+
+server-soundboard-error-size = يمكن أن يصل حجم الصوت إلى 512 كيلوبايت ومدته إلى 5.2 ثوانٍ.
+
+server-soundboard-error-format = اختر ملف MP3 أو OGG.
+
+server-access-title = الوصول
+
+server-access-subtitle = حدّد كيفية انضمام الأشخاص إلى هذا الخادم وما الذي يوافقون عليه أولًا.
+
+server-access-join = كيف يمكن للأشخاص الانضمام؟
+
+server-access-join-detail = ينطبق هذا على الأعضاء الجدد فقط.
+
+server-access-invite = بدعوة فقط
+
+server-access-invite-detail = يمكن للأشخاص الانضمام باستخدام دعوة.
+
+server-access-apply = التقديم للانضمام
+
+server-access-apply-detail = يرسل الأشخاص طلب انضمام يوافق عليه المشرفون.
+
+server-access-discoverable = قابل للاكتشاف
+
+server-access-discoverable-detail = يمكن لأي شخص العثور على الخادم والانضمام إليه من خلال الاستكشاف.
+
+server-access-discoverable-note = يتطلب الاستكشاف خادم مجتمع يستوفي متطلبات Discord. غيّر ذلك في Discord.
+
+server-access-age = خادم مقيّد بالعمر
+
+server-access-age-detail = يجب على الأشخاص تأكيد أنهم بلغوا السن المناسب لعرض هذا الخادم. لا يمكن للأعضاء دون السن المطلوب فتحه.
+
+server-access-rules = قواعد الخادم
+
+server-access-rules-detail = يجب على الأعضاء الجدد الموافقة على القواعد قبل أن يتمكنوا من التحدث أو التفاعل.
+
+server-access-enter-rule = اكتب قاعدة
+
+server-access-add-rule = إضافة قاعدة
+
+server-access-remove-rule = إزالة القاعدة
+
+server-access-needs-rule = يجب أن تحتوي كل قاعدة على نص، ويلزم وجود قاعدة واحدة على الأقل.
+
+server-access-examples = أمثلة على القواعد
+
+server-access-example-civil = كن مهذبًا ومحترمًا
+
+server-access-example-civil-text = عامِل الجميع باحترام. لا يُتسامح مع المضايقات أو حملات الاستهداف أو التمييز الجنسي أو العنصري أو خطاب الكراهية.
+
+server-access-example-spam = لا للرسائل المزعجة أو الترويج الذاتي
+
+server-access-example-spam-text = لا للرسائل المزعجة أو الترويج الذاتي، مثل دعوات الخوادم والإعلانات، دون إذن من الفريق. يشمل ذلك مراسلة الأعضاء الآخرين بشكل مباشر.
+
+server-access-example-nsfw = لا للمحتوى المقيّد بالعمر أو الفاحش
+
+server-access-example-nsfw-text = لا للمحتوى المقيّد بالعمر أو الفاحش. يشمل ذلك النصوص والصور والروابط التي تتضمن عُريًا أو محتوى جنسيًا أو عنفًا شديدًا أو أي مواد مزعجة أخرى.
+
+server-access-example-safe = ساعد في الحفاظ على الأمان
+
+server-access-example-safe-text = إذا رأيت شيئًا يخالف القواعد أو يجعلك تشعر بعدم الأمان، فأخبر الفريق. نريد أن يكون هذا الخادم مكانًا ترحيبيًا.
+
+server-safety-moderators = المشرفون والأعضاء
+
+server-safety-mfa = اشتراط المصادقة الثنائية للمشرفين
+
+server-safety-mfa-detail = يحتاجون إليها لطرد الأعضاء أو حظرهم أو كتمهم مؤقتًا ولحذف الرسائل. فعّلها لحسابك أولًا.
+
+server-safety-mfa-owner = يمكن لمالك الخادم فقط تغيير هذا.
+
+server-safety-prune = السماح للمسؤولين فقط بإزالة الأعضاء غير النشطين
+
+server-safety-prune-detail = وإلا، يمكن لأي شخص لديه صلاحية طرد الأعضاء وإدارة الخادم إزالة الأعضاء غير النشطين.
+
+server-safety-members = إظهار الأعضاء في قائمة القنوات
+
+server-safety-members-detail = يحصل المشرفون على صفحة «الأعضاء» أعلى القنوات.
+
+server-safety-members-community = مفعّل دائمًا في خوادم المجتمع.
+
+server-safety-alerts = تنبيهات النشاط
+
+server-safety-alerts-detail = تلقَّ إشعارًا عندما يلاحظ Discord نشاطًا غير معتاد في هذا الخادم.
+
+server-safety-channel = قناة إشعارات الأمان
+
+server-safety-channel-detail = ينشر Discord إشعارات الأمان المتعلقة بهذا الخادم هنا. اختر قناة خاصة.
+
+server-safety-channel-none = لا توجد قناة
+
+server-safety-activity = التنبيه عند النشاط غير المعتاد
+
+server-safety-activity-detail = يراقب Discord هجمات الانضمام المفاجئة وموجات الرسائل المباشرة غير المرغوب فيها.
+
+server-safety-activity-needs-channel = اختر قناة إشعارات الأمان أولًا.
+
+server-bans-title = الحظر
+
+server-bans-subtitle = ينطبق الحظر على الحساب وعنوان IP الخاص به. قد يتمكن الشخص من تجاوز حظر IP باستخدام وكيل، ويجعل التحقق عبر الهاتف ذلك صعبًا جدًا.
+
+server-bans-search = بحث
+
+server-bans-search-hint = ابحث بمعرّف المستخدم أو اسم المستخدم
+
+server-bans-no-reason = لم يُذكر سبب
+
+server-bans-revoke = إلغاء الحظر
+
+server-bans-revoke-title = إلغاء هذا الحظر؟
+
+server-bans-revoke-message = سيتمكن { $name } من الانضمام إلى الخادم مرة أخرى.
+
+server-bans-more = عرض المزيد
+
+server-bans-empty = لا توجد عمليات حظر
+
+server-bans-empty-detail = لم تحظر أي شخص. وإذا اضطررت لذلك يومًا، فلا تتردد.
+
+server-bans-no-match = لا توجد عمليات حظر مطابقة
+
+server-bans-no-match-detail = جرّب اسم المستخدم الكامل أو معرّف المستخدم.
+
+server-automod-title = AutoMod
+
+server-automod-subtitle = دع Discord يضبط الرسائل غير المرغوب فيها قبل أن يراها أي شخص.
+
+server-automod-set-up = إعداد
+
+server-automod-create = إنشاء
+
+server-automod-edit = تعديل القاعدة
+
+server-automod-delete = حذف القاعدة
+
+server-automod-delete-message = هل تريد حذف القاعدة «{ $name }»؟ سيتوقف AutoMod عن تطبيقها فورًا.
+
+server-automod-other = قواعد أخرى
+
+server-automod-foreign = عدّل هذه القاعدة في Discord.
+
+server-automod-kind-mentions = حظر الإشارات المزعجة
+
+server-automod-kind-mentions-detail = أوقف الرسائل التي تذكر عددًا كبيرًا جدًا من الأدوار والمستخدمين.
+
+server-automod-kind-spam = حظر الرسائل المزعجة المشتبه بها
+
+server-automod-kind-spam-detail = أوقف النصوص التي يتعرّف عليها مرشح الرسائل المزعجة في Discord.
+
+server-automod-kind-presets = حظر الكلمات الشائعة المخالفة
+
+server-automod-kind-presets-detail = استخدم قوائم Discord الجاهزة للألفاظ البذيئة والشتائم والمحتوى الجنسي.
+
+server-automod-kind-words = حظر كلمات مخصصة
+
+server-automod-kind-words-detail = اكتب ما يصل إلى ستة مرشحات بكلماتك وأنماطك الخاصة.
+
+server-automod-kind-profile = حظر الكلمات في أسماء الملفات الشخصية
+
+server-automod-kind-profile-detail = احتجز الأعضاء الذين يحتوي اسم المستخدم أو اللقب الخاص بهم على كلماتك.
+
+server-automod-response-block = حظر الرسالة
+
+server-automod-response-alert = إرسال تنبيه
+
+server-automod-response-timeout = كتم العضو مؤقتًا
+
+server-automod-response-quarantine = حظر التفاعلات
+
+server-automod-enabled = القاعدة مفعّلة
+
+server-automod-name = اسم القاعدة
+
+server-automod-words = اختر كلماتك
+
+server-automod-keywords = كلمات وعبارات
+
+server-automod-keywords-detail = افصل بينها بفواصل أو أسطر جديدة. استخدم * للمطابقات الجزئية: cat* تعثر على category، و*cat تعثر على bobcat.
+
+server-automod-patterns = أنماط Regex
+
+server-automod-patterns-detail = متقدم: نمط واحد بأسلوب Rust في كل سطر.
+
+server-automod-allowed = الكلمات المسموح بها
+
+server-automod-allowed-detail = استثناءات لا تؤدي أبدًا إلى تفعيل هذه القاعدة.
+
+server-automod-language = اختر ما الذي تريد حظره
+
+server-automod-preset-profanity = ألفاظ بذيئة شديدة
+
+server-automod-preset-profanity-detail = الشتائم والألفاظ النابية.
+
+server-automod-preset-slurs = إهانات وشتائم
+
+server-automod-preset-slurs-detail = إهانات شخصية وكلمات قد تُعد خطاب كراهية.
+
+server-automod-preset-sexual = محتوى جنسي
+
+server-automod-preset-sexual-detail = كلمات وسلوكيات جنسية صريحة.
+
+server-automod-limits = حدد الحد
+
+server-automod-mentions = الإشارات الفريدة في كل رسالة
+
+server-automod-mentions-detail = يتم ضبط الرسائل التي تتجاوز هذا العدد من إشارات الأدوار والمستخدمين.
+
+server-automod-raid = حماية من هجمات الإشارات
+
+server-automod-raid-detail = اكتشف الموجات المفاجئة من الإشارات وأوقفها لفترة.
+
+server-automod-response = اختر إجراءً
+
+server-automod-block = حظر الرسالة
+
+server-automod-block-detail = لن يتم نشرها أبدًا، وسيُبلَّغ العضو بالسبب.
+
+server-automod-block-message = توضيح مخصص للعضو (اختياري)
+
+server-automod-quarantine = حظر تفاعلات العضو
+
+server-automod-quarantine-detail = لن يتمكن العضو من التحدث أو التفاعل أو الانضمام إلى الصوت حتى يغيّر اسمه.
+
+server-automod-alert = إرسال تنبيه
+
+server-automod-alert-detail = يرى المشرفون الرسالة ومن أرسلها في هذه القناة.
+
+server-automod-alert-none = بدون تنبيه
+
+server-automod-timeout = كتم العضو مؤقتًا
+
+server-automod-timeout-detail = لن يتمكن من التحدث أو التفاعل خلال هذه المدة.
+
+server-automod-timeout-permission = تحتاج إلى صلاحية كتم الأعضاء مؤقتًا لاستخدام هذا.
+
+server-automod-timeout-none = بدون كتم مؤقت
+
+server-automod-time-minute = دقيقة واحدة
+
+server-automod-time-five-minutes = 5 دقائق
+
+server-automod-time-ten-minutes = 10 دقائق
+
+server-automod-time-hour = ساعة واحدة
+
+server-automod-time-day = يوم واحد
+
+server-automod-time-week = أسبوع واحد
+
+server-automod-exempt = السماح بالاستثناءات
+
+server-automod-exempt-detail = الأعضاء الذين يمكنهم إدارة الخادم مستثنون دائمًا.
+
+server-automod-exempt-roles = الأدوار المستثناة
+
+server-automod-exempt-channels = القنوات المستثناة
+
+server-automod-exempt-add = إضافة…
+
+server-automod-exempt-remove = إزالة هذا الاستثناء
+
+server-automod-incomplete = امنح القاعدة اسمًا، وشيئًا للمطابقة، وإجراءً واحدًا على الأقل.
+
+server-automod-save = حفظ القاعدة
+
+server-widget-title = أداة الخادم
+
+server-widget-subtitle = اعرض من المتصل على موقعك الإلكتروني. يمكن لأي شخص يرى الأداة أيضًا عرض ملف الخادم.
+
+server-widget-enable = تفعيل أداة الخادم
+
+server-widget-enable-detail = تسري التغييرات على الأداة فورًا.
+
+server-widget-channel = قناة الدعوة
+
+server-widget-channel-detail = يؤدي زر الانضمام في الأداة إلى هنا.
+
+server-widget-no-invite = بدون دعوة
+
+server-widget-json = واجهة JSON البرمجية
+
+server-community-title = المجتمع
+
+server-community-subtitle = أدر القنوات واللغة التي يستخدمها Discord لهذا الخادم المجتمعي.
+
+server-community-enable = تفعيل المجتمع
+
+server-community-enable-title = هل هذا الخادم مجتمع؟
+
+server-community-enable-subtitle = حوّله إلى خادم مجتمعي للحصول على أدوات إضافية للإشراف عليه وتنميته.
+
+server-community-grow = نمِّ مجتمعك
+
+server-community-grow-detail = قدّم طلبًا للاستكشاف ليتمكن أشخاص جدد من العثور عليك، واطّلع على أداء الخادم.
+
+server-community-engage = حافظ على تفاعل الأعضاء
+
+server-community-engage-detail = رحّب بالأعضاء من خلال الإعداد الأولي، وانشر في قنوات الإعلانات والمنتديات.
+
+server-community-updates = ابقَ على اطلاع
+
+server-community-updates-detail = يرسل Discord أخبارًا حول الميزات المخصّصة لمشرفي المجتمعات.
+
+server-community-setup = إعداد الأساسيات
+
+server-community-setup-detail = تحتاج خوادم المجتمع إلى مكان لقواعدها ومكان لتحديثات Discord.
+
+server-community-rules-channel = قناة القواعد أو الإرشادات
+
+server-community-rules-channel-detail = حيث يمكن للأعضاء قراءة قواعد الخادم.
+
+server-community-updates-channel = قناة تحديثات المجتمع
+
+server-community-updates-channel-detail = ينشر Discord إشعارات للمشرفين هنا. من الأفضل استخدام قناة خاصة بالفريق.
+
+server-community-create-channel = أنشئ واحدة لي
+
+server-community-changes = ما الذي سيتغيّر
+
+server-community-changes-detail = يتطلب Discord هذه الإعدادات للحفاظ على أمان الخوادم الأكبر.
+
+server-community-change-verification = يجب أن يكون لدى الأعضاء بريد إلكتروني موثَّق قبل أن يتمكنوا من التحدث.
+
+server-community-change-filter = يتم فحص الوسائط من جميع الأعضاء بحثًا عن محتوى صريح.
+
+server-community-change-notifications = تتحول الإشعارات الافتراضية إلى الإشارات فقط.
+
+server-community-review-everyone = راجع أيضًا دور @everyone في الأدوار، وأزل منه أذونات الإشراف.
+
+server-community-agree = أوافق وأفهم
+
+server-community-agree-detail = يجب أن يلتزم هذا الخادم بإرشادات مجتمع Discord، والتي قد تتغير بمرور الوقت.
+
+server-community-guidelines = اقرأ إرشادات المجتمع
+
+server-community-save-to-finish = احفظ تغييراتك لإكمال تحويل هذا الخادم إلى خادم مجتمعي.
+
+server-community-language = اللغة الأساسية
+
+server-community-language-detail = تُستخدم في الاستكشاف وللرسائل التي يرسلها Discord إلى هذا الخادم.
+
+server-community-disable = تعطيل المجتمع
+
+server-community-disable-detail = ستتوقف قنوات الإعلانات والإعداد الأولي وميزات المجتمع الأخرى عن العمل.
+
+server-community-disabling-note = احفظ تغييراتك لإيقاف المجتمع، أو أعد التعيين للاحتفاظ به.
+
+server-template-title = قالب الخادم
+
+server-template-subtitle = شارك رابطًا يتيح لأي شخص إنشاء خادم جديد بنفس بنية هذا الخادم.
+
+server-template-copies = ما ينسخه القالب
+
+server-template-copies-channels = القنوات ومواضيع القنوات
+
+server-template-copies-roles = الأدوار والأذونات
+
+server-template-copies-settings = إعدادات الخادم الافتراضية
+
+server-template-skips = ما لا ينسخه القالب
+
+server-template-skips-messages = الرسائل أو أي محتوى آخر
+
+server-template-skips-members = الأعضاء أو البوتات
+
+server-template-skips-perks = أيقونة الخادم أو التعزيزات أو المزايا الأخرى
+
+server-template-name = عنوان القالب
+
+server-template-name-hint = مثال: نادي مدرسي أو مجتمع فنانين
+
+server-template-description = وصف القالب
+
+server-template-description-hint = في ماذا سيستخدم الناس هذا الخادم؟
+
+server-template-generate = إنشاء قالب
+
+server-template-save = حفظ القالب
+
+server-template-link = رابط القالب
+
+server-template-uses = { $count ->
+    [one] استُخدم مرة واحدة ({ $count })
+    [two] استُخدم مرتين ({ $count })
+    [few] استُخدم { $count } مرات
+    [many] استُخدم { $count } مرة
+   *[other] استُخدم { $count } مرة
+}
+
+server-template-copy = نسخ
+
+server-template-copied = تم النسخ
+
+server-template-sync = مزامنة مع الخادم
+
+server-template-dirty = تغيّر الخادم منذ آخر مزامنة للقالب.
+
+server-template-synced = القالب متطابق مع الخادم.
+
+server-template-sync-action = مزامنة القالب
+
+server-template-delete = حذف القالب
+
+server-template-delete-message = سيتوقف الرابط عن العمل لدى الجميع. لا يمكن التراجع عن ذلك.
+
+server-guide-title = دليل الخادم
+
+server-guide-get-started = ابدأ
+
+server-guide-progress = { $done } من { $total }
+
+server-guide-read-rules = اقرأ القواعد
+
+server-guide-resources = الموارد
+
+server-guide-invite = دعوة
+
+server-guide-established = تأسس في { $date }
+
+server-guide-empty = لم يقم هذا الخادم بإعداد دليله بعد.
+
+channels-roles-title = القنوات والأدوار
+
+channels-roles-customize = تخصيص
+
+channels-roles-questions = أسئلة التخصيص
+
+channels-roles-questions-hint = أجب عن الأسئلة للحصول على وصول إلى مزيد من القنوات والأدوار.
+
+channels-roles-new-options = خيارات جديدة
+
+channels-roles-new = جديد
+
+channels-roles-choose-all = اختر كل ما ينطبق.
+
+channels-roles-none = لا يحتوي هذا الخادم على أسئلة للإجابة عنها.
+
+channels-roles-tip-title = اختر قنواتك
+
+channels-roles-tip-body = خصّص ما يظهر في قائمة قنواتك لتطلع فقط على ما يهمك.
+
+channels-roles-active = نشط { $ago }
+
+channels-roles-no-match = لا توجد قنوات تطابق بحثك.
+
+onboarding-step = السؤال { $current } من { $total }
+
+onboarding-required = مطلوب
+
+onboarding-back = رجوع
+
+onboarding-next = التالي
+
+onboarding-skip = تخطي
+
+onboarding-common = 
+    +{ $count } { $count ->
+        [one] شخص مشترك
+        [two] شخصان مشتركان
+        [few] أشخاص مشتركين
+        [many] شخصًا مشتركًا
+       *[other] شخص مشترك
+    }
+
+onboarding-roles = 
+    ستحصل على { $roles } { $count ->
+        [one] دور
+        [two] دورين
+        [few] أدوار
+        [many] دورًا
+       *[other] دور
+    }.
+
+onboarding-list-and = { $first } و{ $last }
+
+onboarding-last-step = خطوة أخيرة
+
+onboarding-read-rules = اقرأ قواعد الخادم ووافق عليها
+
+onboarding-agree-note = بالنقر على «{ $button }»، تكون قد قرأت قواعد الخادم ووافقت عليها.
+
+server-members-applying = جارٍ تطبيق التغييرات على الأعضاء: { $done } من { $total }
+
+server-members-ban = حظر الأعضاء
+
+server-members-ban-detail = لن يتمكنوا من العودة إلى الخادم حتى ترفع الحظر عنهم.
+
+server-members-ban-title = 
+    { $count ->
+        [one] حظر عضو واحد ({ $count })؟
+        [two] حظر عضوين ({ $count })؟
+        [few] حظر { $count } أعضاء؟
+        [many] حظر { $count } عضوًا؟
+       *[other] حظر { $count } عضو؟
+    }
+
+server-members-clear-selection = مسح التحديد
+
+server-members-copy-ids = نسخ معرّفات المستخدمين
+
+server-members-edit-roles = تعديل الأدوار
+
+server-members-filter-by = تصفية حسب { $column }
+
+server-members-kick = طرد الأعضاء
+
+server-members-kick-title = 
+    { $count ->
+        [one] طرد عضو واحد ({ $count })؟
+        [two] طرد عضوين ({ $count })؟
+        [few] طرد { $count } أعضاء؟
+        [many] طرد { $count } عضوًا؟
+       *[other] طرد { $count } عضو؟
+    }
+
+server-members-of-total = 
+    { $count ->
+        [one] من أصل عضو واحد ({ $count })
+        [two] من أصل عضوين ({ $count })
+        [few] من أصل { $count } أعضاء
+        [many] من أصل { $count } عضوًا
+       *[other] من أصل { $count } عضو
+    }
+
+server-members-select = تحديد { $name }
+
+server-members-select-page = تحديد الجميع في هذه الصفحة
+
+server-members-selected = 
+    { $count ->
+        [one] تم تحديد عضو واحد ({ $count })
+        [two] تم تحديد عضوين ({ $count })
+        [few] تم تحديد { $count } أعضاء
+        [many] تم تحديد { $count } عضوًا
+       *[other] تم تحديد { $count } عضو
+    }
+
+server-members-signal-unusual-account = نشاط حساب غير معتاد
+
+server-members-stop = إيقاف
+
+server-members-within-day = آخر 24 ساعة
+
+server-members-within-hour = آخر ساعة
+
+server-members-within-three-months = آخر 3 أشهر
+
+server-members-within-two-weeks = آخر 14 يومًا
+
+server-members-within-week = آخر 7 أيام
+
+server-roles-display-level-2 = المستوى 2
+
+server-roles-display-magical = اجعل بعض الأدوار مميزة
+
+server-roles-display-magical-detail = افتح أنماط أدوار جديدة عبر التعزيز.
+
+server-roles-display-unlock-boosting = افتحها عبر التعزيز
+
+server-roles-list-manage-members = إدارة الأعضاء
+
+server-roles-list-no-match = لم يتم العثور على أدوار
+
+server-roles-list-no-match-detail = جرّب اسمًا مختلفًا.
+
+server-roles-list-view-role = عرض الدور
+
+server-roles-members-none = لا يوجد أعضاء لديهم هذا الدور بعد
+
+server-roles-members-none-detail = أضف أعضاءً لمنحهم أذونات هذا الدور.
+
+role-permissions-activities = استخدام الأنشطة
+
+role-permissions-activities-detail = يسمح للأعضاء ببدء الأنشطة في هذا الخادم.
+
+role-permissions-app-commands = استخدام أوامر التطبيقات
+
+role-permissions-app-commands-detail = يسمح للأعضاء باستخدام أوامر الشرطة المائلة وإجراءات التطبيقات في القوائم.
+
+role-permissions-apps = أذونات التطبيقات
+
+role-permissions-audit-log = عرض سجل التدقيق
+
+role-permissions-audit-log-detail = يسمح للأعضاء برؤية من غيّر ماذا في هذا الخادم.
+
+role-permissions-ban = حظر الأعضاء
+
+role-permissions-ban-detail = يسمح للأعضاء بحظر الآخرين من هذا الخادم وحذف سجل رسائلهم.
+
+role-permissions-change-nickname-detail = يسمح للأعضاء بتغيير اسمهم في هذا الخادم.
+
+role-permissions-create-events = إنشاء الفعاليات
+
+role-permissions-create-events-detail = يسمح للأعضاء بإنشاء الفعاليات، وتعديل فعالياتهم أو إلغائها.
+
+role-permissions-create-expressions-detail = يسمح للأعضاء بإضافة الرموز التعبيرية والملصقات والأصوات، وتعديل ما أضافوه أو إزالته.
+
+role-permissions-events = أذونات الفعاليات
+
+role-permissions-external-apps = استخدام التطبيقات الخارجية
+
+role-permissions-external-apps-detail = يتيح للتطبيقات التي أضافها الأعضاء إلى حساباتهم نشر ردود مرئية هنا. عند إيقافه، لن يراها إلا هم.
+
+role-permissions-external-sounds = استخدام الأصوات الخارجية
+
+role-permissions-external-sounds-detail = يسمح للأعضاء بتشغيل أصوات لوحة الصوت من خوادم أخرى.
+
+role-permissions-insights = عرض إحصاءات الخادم
+
+role-permissions-insights-detail = يسمح للأعضاء برؤية إحصاءات النمو والتفاعل.
+
+role-permissions-kick-detail = يسمح للأعضاء بإزالة الآخرين من هذا الخادم. يمكنهم العودة بدعوة جديدة.
+
+role-permissions-manage-channels-detail = يسمح للأعضاء بإنشاء القنوات وتعديلها وحذفها.
+
+role-permissions-manage-events = إدارة الفعاليات
+
+role-permissions-manage-events-detail = يسمح للأعضاء بتعديل فعاليات أي شخص أو إلغائها.
+
+role-permissions-manage-expressions-detail = يسمح للأعضاء بتعديل رموز أي شخص التعبيرية وملصقاته وأصواته أو إزالتها.
+
+role-permissions-manage-nicknames-detail = يسمح للأعضاء بتغيير ألقاب الآخرين.
+
+role-permissions-manage-roles-detail = يسمح للأعضاء بإنشاء الأدوار الأدنى من أعلى دور لديهم وتعديلها وحذفها، وتغيير أذونات القنوات.
+
+role-permissions-manage-server-detail = يسمح للأعضاء بتغيير اسم الخادم وإعداداته، ورؤية جميع الدعوات وإضافة التطبيقات.
+
+role-permissions-no-match = لم يتم العثور على أذونات
+
+role-permissions-no-match-detail = جرّب كلمة مختلفة.
+
+role-permissions-polls = إنشاء استطلاعات الرأي
+
+role-permissions-polls-detail = يسمح للأعضاء بإنشاء استطلاعات الرأي.
+
+role-permissions-priority-speaker = متحدث ذو أولوية
+
+role-permissions-priority-speaker-detail = يسمح بسماع الأعضاء بسهولة أكبر: أثناء تحدثهم يتم خفض صوت الآخرين.
+
+role-permissions-request-to-speak = طلب التحدث
+
+role-permissions-request-to-speak-detail = يسمح للأعضاء بطلب التحدث في قنوات المنصة.
+
+role-permissions-slowmode = تجاوز الوضع البطيء
+
+role-permissions-slowmode-detail = يسمح للأعضاء بإرسال الرسائل دون الانتظار بسبب الوضع البطيء.
+
+role-permissions-soundboard = استخدام لوحة الصوت
+
+role-permissions-soundboard-detail = يسمح للأعضاء بتشغيل الأصوات من لوحة صوت هذا الخادم.
+
+role-permissions-stage = أذونات قنوات المنصة
+
+role-permissions-timeout-detail = يسمح للأعضاء بمنع الآخرين من الدردشة والتفاعل والتحدث لفترة.
+
+role-permissions-view-channels-detail = يسمح للأعضاء برؤية القنوات، باستثناء القنوات الخاصة.
+
+role-permissions-voice-messages = إرسال الرسائل الصوتية
+
+role-permissions-voice-messages-detail = يسمح للأعضاء بإرسال الرسائل الصوتية.
+
+role-permissions-voice-status = تعيين حالة القناة الصوتية
+
+role-permissions-voice-status-detail = يسمح للأعضاء بإنشاء حالة القناة الصوتية وتغييرها.
+
+active-threads-none = لا توجد مواضيع نشطة في هذا الخادم.
+
+channel-menu-context-move-to = نقل إلى…
+
+channel-menu-context-no-category = بلا فئة
+
+composer-placeholder-thread = أرسل رسالة في "{ $channel }"
+
+message-menu-add-reaction = إضافة تفاعل
+
+message-menu-speak = قراءة الرسالة بصوت عالٍ
+
+post-bar-follow = متابعة
+
+post-bar-following = تتابع
+
+post-bar-react = التفاعل مع المنشور
+
+role-picker-none = لا توجد أدوار مطابقة.
+
+role-picker-search = البحث في الأدوار
+
+server-menu-active-threads = المواضيع النشطة
+
+server-menu-copy-info = نسخ معلومات الخادم
+
+server-menu-copy-name = نسخ اسم الخادم
+
+server-menu-edit-server-profile = تعديل الملف الشخصي في هذا الخادم
+
+split-close-chat = إغلاق
+
+split-more = المزيد من الخيارات
+
+split-open-full-view = فتح بعرض كامل
+
+timeline-voice-intro-start = هذه بداية قناة { $channel }.
+
+timeline-voice-intro-title = مرحبًا بك في { $channel }!
+
+user-menu-contents-invite-to-server = دعوة إلى خادم
+
+channel-invites-subtitle = روابط الدعوة التي تفتح هذه القناة.
+
+channel-menu-overview-bitrate = معدل البت
+
+channel-menu-overview-bitrate-detail = قد يؤدي تجاوز 64 كيلوبت/ثانية إلى مشكلات للأشخاص ذوي الاتصالات البطيئة.
+
+channel-menu-overview-hide-after-detail = تتوقف المواضيع الجديدة عن الظهور في قائمة القنوات بعد هذه المدة من عدم النشاط.
+
+channel-menu-overview-user-limit = حد المستخدمين
+
+channel-menu-overview-user-limit-detail = يحدّ من عدد الأشخاص الذين يمكنهم الانضمام إلى هذه القناة الصوتية. الأعضاء الذين لديهم إذن نقل الأعضاء لا يخضعون لهذا الحد ويمكنهم نقل الآخرين إليها.
+
+channel-menu-overview-user-limit-none = بلا حد
+
+channel-menu-overview-video-auto = تلقائي
+
+channel-menu-overview-video-full = 720p
+
+channel-menu-overview-video-quality = جودة الفيديو
+
+channel-permissions-help = هل تحتاج مساعدة في الأذونات؟
+
+channel-permissions-manage-channel = إدارة القناة
+
+channel-permissions-manage-channel-detail = يسمح للأعضاء بتغيير اسم هذه القناة ووصفها وإعدادات النص فيها. ويمكنهم أيضًا حذف القناة.
+
+channel-permissions-manage-permissions-detail = يسمح للأعضاء بتغيير أذونات هذه القناة.
+
+channel-permissions-manage-webhooks-detail = يسمح للأعضاء بإنشاء خطافات الويب في هذه القناة أو تعديلها أو حذفها، وهي التي يمكنها نشر الرسائل من تطبيقات أو مواقع أخرى.
+
+channel-permissions-not-synced = الأذونات غير متزامنة مع الفئة: { $category }
+
+channel-permissions-subtitle = استخدم الأذونات لتخصيص من يمكنه فعل ماذا في هذه القناة.
+
+channel-permissions-subtitle-category = استخدم الأذونات لتخصيص من يمكنه فعل ماذا في هذه الفئة.
+
+channel-permissions-sync-now = مزامنة الآن
+
+channel-permissions-synced = الأذونات متزامنة مع الفئة: { $category }
+
+channel-permissions-title = أذونات القناة
+
+channel-permissions-title-category = أذونات الفئة
+
+channel-permissions-view-channel = عرض القناة
+
+channel-permissions-view-channel-detail = يسمح للأعضاء برؤية هذه القناة افتراضيًا. سيؤدي تعطيل هذا لـ @everyone إلى جعل هذه القناة خاصة.
+
+forum-settings-module-1-week = أسبوع واحد
+
+forum-settings-module-24-hours = 24 ساعة
+
+forum-settings-module-3-days = 3 أيام
+
+composer-placeholder-voice = أرسل رسالة إلى { $channel }
+
+server-file-picker-busy = أغلق محدد الملفات السابق أولًا
+
+server-file-preparation-interrupted = توقّف تجهيز الملف؛ اختره مرة أخرى
+
+server-file-open-error = تعذر فتح الملف المحدد
+
+server-file-regular-required = اختر ملفًا عاديًا
+
+server-file-read-error = تعذر قراءة الملف المحدد
+
+server-file-image-format = اختر صورة بصيغة PNG أو JPEG أو GIF أو WebP
+
+server-file-image-decode-error = الصورة غير مدعومة أو كبيرة جدًا
+
+server-file-image-prepare-error = تعذر تجهيز الصورة
+
+server-file-manage-denied = لم يعد بإمكانك إدارة هذا الخادم
+
+server-guide-response-invalid = كانت استجابة دليل الخادم غير صالحة
+
+server-guide-queue-error = لم يتم وضع دليل الخادم في قائمة الانتظار؛ حاول مرة أخرى
+
+server-members-ban-partial-error = تعذر على Discord حظر بعض هؤلاء الأعضاء
+

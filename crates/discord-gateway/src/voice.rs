@@ -83,6 +83,17 @@ pub(super) struct Calls {
 	superseded: Option<(Id, u64, Option<Id>)>,
 	stream: Option<StreamAttempt>,
 	watches: Vec<WatchAttempt>,
+	/// Stream keys this device stopped watching itself; their echoed delete must not
+	/// read as the participant ending their share. Bounded, oldest dropped first.
+	stopped_watches: Vec<String>,
+	/// The newest stopped key whose stop packet the socket owner has not confirmed
+	/// sending yet, whether that stop added the record, and the oldest record it
+	/// evicted to make room. The owner calls `watch_stop_sent` after a successful
+	/// send and `watch_stop_send_failed` to roll the marker back when the send
+	/// fails, since Discord cannot echo a stop it never received; a stop that
+	/// reused an earlier confirmed record rolls back nothing, and a rollback
+	/// restores the record its own addition evicted.
+	unconfirmed_stop: Option<(String, bool, Option<String>)>,
 	// Optional metadata, retained until READY_SUPPLEMENTAL or reset within the roster budget.
 	// Overflow leaves participants using the existing user-ID fallback.
 	pub(super) users: BTreeMap<Id, User>,
@@ -95,6 +106,7 @@ impl Calls {
 		self.departing_session = None;
 		self.departure_deadline = None;
 		self.superseded = None;
+		self.unconfirmed_stop = None;
 		self.users.clear();
 	}
 	/// A fresh READY: Discord dropped every voice state bound to the previous session.
@@ -116,6 +128,8 @@ impl Calls {
 		self.superseded = None;
 		self.stream = None;
 		self.watches.clear();
+		self.stopped_watches.clear();
+		self.unconfirmed_stop = None;
 		self.users.clear();
 	}
 	pub(super) fn invalidate(&mut self, channel: Id) {
@@ -129,6 +143,8 @@ impl Calls {
 			self.session_confirmed = false;
 			self.stream = None;
 			self.watches.clear();
+			self.stopped_watches.clear();
+			self.unconfirmed_stop = None;
 			self.camera = false;
 		}
 	}
@@ -201,7 +217,12 @@ impl Calls {
 	}
 	/// Passive roster for one guild. Rows past the count or byte bound are dropped rather than
 	/// failing sign-in; the roster is display-only and refreshes on reconnect.
+	///
+	/// Identify asks for the split READY, so guild payloads leave their voice states out and
+	/// READY_SUPPLEMENTAL has them (unofficial). One without any is partial: it says nothing
+	/// about who is in voice, and must not clear the people already listed.
 	pub(super) fn snapshot(&self, guild: &mut GuildDto, partial: bool) -> Event {
+		let partial = partial || guild.voice_states.is_empty();
 		let members = self.members(std::mem::take(&mut guild.members));
 		let mut participants = Vec::new();
 		let mut bytes = 0;
@@ -394,6 +415,10 @@ impl Calls {
 				self.active = Some((channel, request));
 				self.stream = None;
 				self.watches.clear();
+				// Stop records belong to the previous call; a stale one must not
+				// suppress a genuine delete after rejoining.
+				self.stopped_watches.clear();
+				self.unconfirmed_stop = None;
 				self.active_guild = guild;
 				self.active_session = None;
 				self.negotiation_server = None;
@@ -414,6 +439,8 @@ impl Calls {
 					self.session_confirmed = false;
 					self.stream = None;
 					self.watches.clear();
+					self.stopped_watches.clear();
+					self.unconfirmed_stop = None;
 					self.camera = false;
 				}
 				return Ok(None);
@@ -509,6 +536,25 @@ impl Calls {
 	pub(super) fn state_send_failed(&mut self) {
 		self.sent_state = None;
 		self.state_deadline = self.active.map(|_| Instant::now());
+	}
+	/// The stop packet reached Discord, so its echoed delete may be suppressed.
+	pub(super) fn watch_stop_sent(&mut self) {
+		self.unconfirmed_stop = None;
+	}
+	/// The stop packet never reached Discord, so no echo will follow: drop its marker
+	/// or a later genuine delete would be mistaken for the echo and suppressed.
+	pub(super) fn watch_stop_send_failed(&mut self) {
+		// Only a stop that added its own record rolls anything back; an earlier
+		// confirmed stop for the same key keeps its suppression. Rolling back also
+		// restores the oldest record this stop evicted to make room.
+		if let Some((key, true, evicted)) = self.unconfirmed_stop.take() {
+			self.stopped_watches.retain(|stopped| stopped != &key);
+			if let Some(evicted) = evicted
+				&& !self.stopped_watches.contains(&evicted)
+			{
+				self.stopped_watches.insert(0, evicted);
+			}
+		}
 	}
 	/// Sends the newest coalesced mute/deafen state, unless it already matches the wire.
 	pub(super) fn flush_state(&mut self) -> Option<Frame> {
@@ -643,6 +689,17 @@ impl Calls {
 					return Ok(None);
 				};
 				let key = self.watches.remove(index).key;
+				// The delete Discord echoes for this stop ends only our view; remember
+				// the key so it is not mistaken for the participant ending their share.
+				let added = !self.stopped_watches.contains(&key);
+				let mut evicted = None;
+				if added {
+					if self.stopped_watches.len() >= 8 {
+						evicted = Some(self.stopped_watches.remove(0));
+					}
+					self.stopped_watches.push(key.clone());
+				}
+				self.unconfirmed_stop = Some((key.clone(), added, evicted));
 				Ok(Some(Frame::Text(
 					json!({"op":19,"d":{"stream_key":key}}).to_string().into(),
 				)))
@@ -820,11 +877,58 @@ impl Calls {
 				"STREAM_DELETE" => true,
 				_ => false,
 			} {
-			emit(Event::Voice(voice::Event::ParticipantStream {
-				channel,
-				user,
-				streaming: kind == "STREAM_CREATE",
-			}))?;
+			// A delete echoing our own stop ends only our view, not their share.
+			// The record survives creations: a creation arriving after we stopped
+			// (the watch request was still in flight) must not disarm it, or the
+			// stop's echo would then hide the still-running share. An explicit
+			// terminal reason is never our echo, so it clears the participant.
+			let terminal = kind == "STREAM_DELETE"
+				&& decode::<stream::Deleted>(data)
+					.ok()
+					.and_then(|deleted| deleted.reason)
+					.is_some_and(|reason| {
+						matches!(
+							reason.as_str(),
+							"stream_ended"
+								| "stream_full"
+								| "unauthorized"
+								| "safety_guidelines_violated"
+								| "session_terminated"
+						)
+					});
+			let stopped = kind == "STREAM_DELETE"
+				&& !terminal
+				&& self
+					.stopped_watches
+					.iter()
+					.position(|stopped| stopped == &key.stream_key)
+					.is_some_and(|index| {
+						self.stopped_watches.remove(index);
+						// Only an echo inside the live call is suppressed. After
+						// leaving, the record merely retires: the participant update
+						// below still emits, and the stale record cannot swallow a
+						// genuine delete in a later call.
+						self.active.is_some_and(|(active, _)| active == channel)
+					});
+			if terminal {
+				self.stopped_watches
+					.retain(|stopped| stopped != &key.stream_key);
+			}
+			if !stopped {
+				emit(Event::Voice(voice::Event::ParticipantStream {
+					channel,
+					user,
+					streaming: kind == "STREAM_CREATE",
+				}))?;
+			} else {
+				// Consume the echo here: routing it on could delete a fresh watch
+				// of the same stream started after we stopped the old one.
+				self.watches.retain(|watch| {
+					self.active == Some((watch.channel, watch.request))
+						&& self.allowed.get(&watch.channel) == Some(&self.active_guild)
+				});
+				return Ok(());
+			}
 		}
 		self.watches.retain(|watch| {
 			self.active == Some((watch.channel, watch.request))
@@ -1448,12 +1552,13 @@ mod tests {
 				discriminator: String::new(),
 			};
 			let mut calls = Calls::default();
-			calls.remember_users((1..=5000).map(|id| user(id, "Short")).collect());
+			let everyone = voice::MAX_ROSTER as u64;
+			calls.remember_users((1..=everyone + 1).map(|id| user(id, "Short")).collect());
 			assert_eq!(calls.users.len(), voice::MAX_ROSTER);
 			let long = "\u{754c}".repeat(128);
-			calls.remember_users((1..=3000).map(|id| user(id, &long)).collect());
+			calls.remember_users((1..=everyone).map(|id| user(id, &long)).collect());
 			assert!(!calls.users.is_empty());
-			assert!(calls.users.len() < 3000);
+			assert!(calls.users.len() < voice::MAX_ROSTER);
 			assert!(
 				calls
 					.users
@@ -1486,16 +1591,17 @@ mod tests {
 				.unwrap()
 			};
 			let mut guild: GuildDto = decode(br#"{"id":"10"}"#).unwrap();
-			guild.members = (1..=5000u64).map(|id| member(id, "Short")).collect();
+			let last = voice::MAX_ROSTER as u64 + 1;
+			guild.members = (1..=last).map(|id| member(id, "Short")).collect();
 			guild.voice_states = (0..5000)
 				.map(|_| decode(br#"{"channel_id":null,"user_id":"1"}"#).unwrap())
 				.collect();
 			guild
 				.voice_states
 				.push(decode(br#"{"channel_id":"999","user_id":"2"}"#).unwrap());
-			guild
-				.voice_states
-				.push(decode(br#"{"channel_id":"20","user_id":"5000"}"#).unwrap());
+			guild.voice_states.push(
+				decode(format!(r#"{{"channel_id":"20","user_id":"{last}"}}"#).as_bytes()).unwrap(),
+			);
 			let Event::Voice(voice::Event::Snapshot { participants, .. }) =
 				calls.snapshot(&mut guild, true)
 			else {
@@ -1504,9 +1610,9 @@ mod tests {
 			assert_eq!(participants.len(), 1);
 			assert!(participants[0].member.is_none());
 			let long = "\u{754c}".repeat(128);
-			let retained = calls.members((1..=3000u64).map(|id| member(id, &long)).collect());
+			let retained = calls.members((1..last).map(|id| member(id, &long)).collect());
 			assert!(!retained.is_empty());
-			assert!(retained.len() < 3000);
+			assert!(retained.len() < voice::MAX_ROSTER);
 			assert!(retained.values().map(Member::bytes).sum::<usize>() <= voice::MAX_ROSTER_BYTES);
 			let retained = calls.members(
 				(0..5000)
@@ -2669,6 +2775,12 @@ mod tests {
 				Some("Room member")
 			);
 			assert!(participants[0].participant.muted && participants[0].participant.deafened);
+			// A later guild payload without voice states keeps the people already in voice.
+			let mut refresh: GuildDto = decode(br#"{"id":"10"}"#).unwrap();
+			assert!(matches!(
+				calls.snapshot(&mut refresh, false),
+				Event::Voice(voice::Event::Snapshot { partial: true, .. })
+			));
 			assert!(
 				participants[0].participant.server_muted
 					&& participants[0].participant.server_deafened
@@ -3238,6 +3350,328 @@ mod tests {
 			events.lock().unwrap().is_empty(),
 			"a creation needs the joined call"
 		);
+	}
+
+	#[test]
+	fn stopping_a_watch_does_not_end_the_participants_stream() {
+		let mut calls = Calls::default();
+		calls.allowed.insert(Id(20), None);
+		calls
+			.packet(Command::Join {
+				channel: Id(20),
+				request: 7,
+				ring: false,
+				mute: false,
+				deaf: false,
+			})
+			.unwrap();
+		let events = Mutex::new(Vec::new());
+		let emit = |event| {
+			events.lock().unwrap().push(event);
+			Ok(())
+		};
+		calls
+			.dispatch(
+				"STREAM_CREATE",
+				br#"{"stream_key":"call:20:2","rtc_server_id":"30","rtc_channel_id":"31"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				channel: Id(20),
+				user: Id(2),
+				streaming: true,
+			})
+		));
+		calls
+			.stream_packet(
+				Command::WatchStream {
+					channel: Id(20),
+					request: 7,
+					stream_request: 1,
+					streamer: Id(2),
+				},
+				Some(Id(1)),
+			)
+			.unwrap();
+		calls
+			.stream_packet(
+				Command::StopWatching {
+					channel: Id(20),
+					request: 7,
+					stream_request: 1,
+				},
+				Some(Id(1)),
+			)
+			.unwrap();
+		// Discord echoes our own stop back as a delete for this client only; the
+		// participant is still streaming, so nothing about their stream changes
+		// and the share can be watched again.
+		calls
+			.dispatch(
+				"STREAM_DELETE",
+				br#"{"stream_key":"call:20:2"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"our own stop echoed back must not end their stream"
+		);
+		// A later genuine end (no stop of ours outstanding) still clears it.
+		calls
+			.dispatch(
+				"STREAM_DELETE",
+				br#"{"stream_key":"call:20:2"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				channel: Id(20),
+				user: Id(2),
+				streaming: false,
+			})
+		));
+
+		let watch = |stream_request| Command::WatchStream {
+			channel: Id(20),
+			request: 7,
+			stream_request,
+			streamer: Id(2),
+		};
+		let stop = |stream_request| Command::StopWatching {
+			channel: Id(20),
+			request: 7,
+			stream_request,
+		};
+		let announce = |calls: &mut Calls| {
+			calls
+				.dispatch(
+					"STREAM_CREATE",
+					br#"{"stream_key":"call:20:2","rtc_server_id":"30","rtc_channel_id":"31"}"#,
+					Some(Id(1)),
+					&emit,
+				)
+				.unwrap();
+			events.lock().unwrap().clear();
+		};
+		let delete = |calls: &mut Calls, payload: &[u8]| {
+			calls
+				.dispatch("STREAM_DELETE", payload, Some(Id(1)), &emit)
+				.unwrap();
+		};
+		let plain_delete = br#"{"stream_key":"call:20:2"}"#;
+
+		// A creation replying to the cancelled watch arrives after our stop: it
+		// must not disarm the stop echo that follows it.
+		announce(&mut calls);
+		calls.stream_packet(watch(2), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(2), Some(Id(1))).unwrap();
+		calls.watch_stop_sent();
+		calls
+			.dispatch(
+				"STREAM_CREATE",
+				br#"{"stream_key":"call:20:2","rtc_server_id":"30","rtc_channel_id":"31"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		events.lock().unwrap().clear();
+		delete(&mut calls, plain_delete);
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"the stop echo must stay suppressed after a late creation"
+		);
+
+		// Stop, rewatch the same stream, then the old echo arrives: the new watch
+		// survives and still receives its setup.
+		calls.stream_packet(watch(3), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(3), Some(Id(1))).unwrap();
+		calls.stream_packet(watch(4), Some(Id(1))).unwrap();
+		delete(&mut calls, plain_delete);
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"the old stop echo must not delete the new watch"
+		);
+		calls
+			.dispatch(
+				"STREAM_CREATE",
+				br#"{"stream_key":"call:20:2","rtc_server_id":"30","rtc_channel_id":"31"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::Watch {
+				stream_request: 4,
+				event: screen::Event::Created { .. },
+				..
+			})
+		));
+
+		// An explicit stream-ended reason is never our own echo, even with a stop
+		// record outstanding for the key.
+		calls.stream_packet(stop(4), Some(Id(1))).unwrap();
+		delete(
+			&mut calls,
+			br#"{"stream_key":"call:20:2","reason":"stream_ended"}"#,
+		);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				streaming: false,
+				..
+			})
+		));
+
+		// A stop whose packet never reached Discord leaves no echo: rolling its
+		// record back lets the next genuine delete clear the participant.
+		announce(&mut calls);
+		calls.stream_packet(watch(5), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(5), Some(Id(1))).unwrap();
+		calls.watch_stop_send_failed();
+		delete(&mut calls, plain_delete);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				streaming: false,
+				..
+			})
+		));
+
+		// A failed re-stop must not roll back the earlier confirmed stop's record
+		// for the same key: its echo is still suppressed.
+		announce(&mut calls);
+		calls.stream_packet(watch(6), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(6), Some(Id(1))).unwrap();
+		calls.watch_stop_sent();
+		calls.stream_packet(watch(7), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(7), Some(Id(1))).unwrap();
+		calls.watch_stop_send_failed();
+		delete(&mut calls, plain_delete);
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"the first stop's echo stays suppressed after a failed re-stop"
+		);
+
+		// A stop echo arriving after Leave retires its record (and still emits),
+		// so rejoining cannot swallow the next genuine delete as that old echo.
+		announce(&mut calls);
+		calls.stream_packet(watch(8), Some(Id(1))).unwrap();
+		calls.stream_packet(stop(8), Some(Id(1))).unwrap();
+		calls.watch_stop_sent();
+		calls
+			.packet(Command::Leave {
+				channel: Id(20),
+				request: 7,
+			})
+			.unwrap();
+		delete(&mut calls, plain_delete);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				streaming: false,
+				..
+			})
+		));
+		calls
+			.dispatch(
+				"VOICE_STATE_UPDATE",
+				br#"{"channel_id":null,"user_id":"1"}"#,
+				Some(Id(1)),
+				&emit,
+			)
+			.unwrap();
+		calls
+			.packet(Command::Join {
+				channel: Id(20),
+				request: 9,
+				ring: false,
+				mute: false,
+				deaf: false,
+			})
+			.unwrap();
+		announce(&mut calls);
+		delete(&mut calls, plain_delete);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				streaming: false,
+				..
+			})
+		));
+
+		// Rolling back a failed ninth stop also restores the oldest record it
+		// evicted: that stop's echo stays suppressed, the failed stop's does not.
+		events.lock().unwrap().clear();
+		for user in 10..18u64 {
+			calls
+				.stream_packet(
+					Command::WatchStream {
+						channel: Id(20),
+						request: 9,
+						stream_request: user,
+						streamer: Id(user),
+					},
+					Some(Id(1)),
+				)
+				.unwrap();
+			calls
+				.stream_packet(
+					Command::StopWatching {
+						channel: Id(20),
+						request: 9,
+						stream_request: user,
+					},
+					Some(Id(1)),
+				)
+				.unwrap();
+			calls.watch_stop_sent();
+		}
+		calls
+			.stream_packet(
+				Command::WatchStream {
+					channel: Id(20),
+					request: 9,
+					stream_request: 18,
+					streamer: Id(18),
+				},
+				Some(Id(1)),
+			)
+			.unwrap();
+		calls
+			.stream_packet(
+				Command::StopWatching {
+					channel: Id(20),
+					request: 9,
+					stream_request: 18,
+				},
+				Some(Id(1)),
+			)
+			.unwrap();
+		calls.watch_stop_send_failed();
+		delete(&mut calls, br#"{"stream_key":"call:20:10"}"#);
+		assert!(
+			events.lock().unwrap().is_empty(),
+			"the evicted record is restored by the rollback"
+		);
+		delete(&mut calls, br#"{"stream_key":"call:20:18"}"#);
+		assert!(matches!(
+			events.lock().unwrap().pop().unwrap(),
+			Event::Voice(voice::Event::ParticipantStream {
+				user: Id(18),
+				streaming: false,
+				..
+			})
+		));
 	}
 
 	#[test]

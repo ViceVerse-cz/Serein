@@ -346,6 +346,24 @@ struct Style {
 	compact_gap: bool,
 }
 
+fn uses_rtl_layout(paragraph: &[(String, Style)], revealed: u32) -> bool {
+	paragraph.iter().any(|(text, style)| {
+		style
+			.spoiler
+			.is_none_or(|region| revealed & (1_u32 << region) != 0)
+			&& text.chars().any(|chr| {
+				matches!(
+					unicode_bidi::bidi_class(chr),
+					unicode_bidi::BidiClass::R
+						| unicode_bidi::BidiClass::AL
+						| unicode_bidi::BidiClass::RLE
+						| unicode_bidi::BidiClass::RLO
+						| unicode_bidi::BidiClass::RLI
+				)
+			})
+	})
+}
+
 /// Split styled text into Unicode BiDi runs in visual order. The text inside each run stays in
 /// logical order so egui's shaper can still join Arabic-family scripts correctly.
 fn bidi_spans(spans: &[(String, Style)]) -> Option<(Vec<(String, Style)>, bool)> {
@@ -686,13 +704,17 @@ pub(super) fn discord_chat_link(input: &str) -> Option<ChatLink> {
 	})
 }
 
-pub(crate) fn copy_link(ui: &mut egui::Ui, url: &str) {
-	if ui
-		.button(crate::i18n::translate("attachments-media-menu-copy-link"))
-		.clicked()
+/// The right-click menu of a link.
+pub(crate) fn link_menu(response: &egui::Response, url: &str) {
+	crate::menu::show(egui::Popup::context_menu(response), |ui| copy_link(ui, url));
+}
+
+fn copy_link(ui: &mut egui::Ui, url: &str) {
+	if crate::menu::Item::key("attachments-media-menu-copy-link")
+		.icon(crate::icons::Icon::Link)
+		.pick(ui)
 	{
 		ui.ctx().copy_text(url.to_owned());
-		ui.close();
 	}
 }
 
@@ -742,6 +764,8 @@ pub(super) fn confirm_external_link_noting(
 	}
 	let mut confirm = false;
 	let mut cancel = false;
+	let never_id = egui::Id::unique("confirm-external-link-never-ask");
+	let mut never = ctx.data(|data| data.get_temp(never_id).unwrap_or(false));
 	let response = crate::dialog::Dialog::new(
 		"confirm-external-link",
 		crate::i18n::translate("markdown-confirm-external-link-open-external-link"),
@@ -768,6 +792,15 @@ pub(super) fn confirm_external_link_noting(
 							.selectable(true),
 					);
 				});
+			// A shortened text always asks, so there is nothing to turn off here.
+			if !truncated {
+				ui.add_space(12.0);
+				crate::design::check_label(
+					ui,
+					&mut never,
+					&crate::i18n::translate("markdown-confirm-external-link-never-ask"),
+				);
+			}
 		});
 		d.footer(|ui| {
 			confirm = crate::dialog::action(
@@ -790,10 +823,25 @@ pub(super) fn confirm_external_link_noting(
 		if let Some(url) = external_url(&target) {
 			ctx.open_url(egui::OpenUrl::new_tab(url));
 		}
+		if never && !truncated {
+			ctx.data_mut(|data| data.insert_temp(never_ask_id(), true));
+		}
 	}
 	if confirm || cancel {
 		*opening = None;
+		never = false;
 	}
+	ctx.data_mut(|data| data.insert_temp(never_id, never));
+}
+
+fn never_ask_id() -> egui::Id {
+	egui::Id::unique("external-links-never-ask")
+}
+
+/// Whether the reader opened a link with "Don't ask again" checked since the last call.
+pub(super) fn take_never_ask(ctx: &egui::Context) -> bool {
+	ctx.data_mut(|data| data.remove_temp(never_ask_id()))
+		.unwrap_or(false)
 }
 
 /// Insert a newline before a closing ``` that ends a line of fenced content and after one that
@@ -1437,6 +1485,37 @@ impl Formatted {
 		output.jumbo = only_emoji(&output.spans, &output.blocks, output.mention_count);
 		output
 	}
+
+	/// Match artwork links painted by show_run. A label equal to the stored
+	/// destination still needs its image preview.
+	pub(crate) fn has_inline_emoji(&self, id: Id, revealed: u32) -> bool {
+		if !self.artwork {
+			return false;
+		}
+		// show_rtl paints link labels, so that paragraph still needs its preview.
+		self.spans
+			.chunk_by(|a, b| a.1.block.is_none() && b.1.block.is_none() && a.1.quote == b.1.quote)
+			.any(|paragraph| {
+				paragraph[0].1.block.is_none()
+					&& paragraph
+						.chunk_by(|a, b| a.1.link_occurrence == b.1.link_occurrence)
+						.any(|run| {
+							let style = run[0].1;
+							let Some(index) = style.link else {
+								return false;
+							};
+							let url = &self.links[index];
+							let label = run.iter().flat_map(|(text, _)| text.bytes());
+							!label.eq(url.bytes())
+								&& matches!(
+									model::ImageShare::from_url(url),
+									Some(model::ImageShare::Emoji { id: found, .. }) if found == id
+								)
+						})
+					&& !uses_rtl_layout(paragraph, revealed)
+			})
+	}
+
 	pub fn missing_channel_reference(
 		&self,
 		state: &client_core::State,
@@ -1967,21 +2046,7 @@ impl Formatted {
 							})
 							.count();
 						let paragraph = &spans[start..start + count];
-						if paragraph.iter().any(|(text, style)| {
-							style
-								.spoiler
-								.is_none_or(|region| *render.revealed & (1_u32 << region) != 0)
-								&& text.chars().any(|chr| {
-									matches!(
-										unicode_bidi::bidi_class(chr),
-										unicode_bidi::BidiClass::R
-											| unicode_bidi::BidiClass::AL
-											| unicode_bidi::BidiClass::RLE
-											| unicode_bidi::BidiClass::RLO
-											| unicode_bidi::BidiClass::RLI
-									)
-								})
-						}) {
+						if uses_rtl_layout(paragraph, *render.revealed) {
 							reserve(ui);
 							self.show_rtl(ui, paragraph, render);
 							start += count;
@@ -2095,10 +2160,7 @@ impl Formatted {
 					if let Some(id) = spans[start].1.game {
 						reserve(ui);
 						let catalog = render.source.map(|s| &s.state.game_mentions);
-						let label = catalog.map_or_else(
-							|| format!("Unknown game ({id})"),
-							|games| games.label(id),
-						);
+						let label = game_label(catalog, id);
 						let key = catalog
 							.and_then(|games| games.find(id))
 							.map_or_else(|| format!("app-icon-{id}"), model::GameMention::icon_key);
@@ -2148,7 +2210,10 @@ impl Formatted {
 						if response.clicked() || response.contains_pointer() {
 							let opened = user.cloned().unwrap_or(model::User {
 								id,
-								name: format!("User {id}"),
+								name: crate::i18n::translate_args(
+									"markdown-user-fallback",
+									&[("id", &id.to_string())],
+								),
 								avatar: None,
 								webhook: false,
 								kind: Default::default(),
@@ -2313,7 +2378,7 @@ impl Formatted {
 									Some((&mut *render.surface, url)),
 								)
 								.on_hover_text(url);
-							response.context_menu(|ui| copy_link(ui, url));
+							link_menu(&response, url);
 							response
 						} else {
 							Self::show_emoji(
@@ -2460,15 +2525,17 @@ impl Formatted {
 						egui::WidgetInfo::labeled(
 							egui::Role::Label,
 							ui.is_enabled(),
-							format!(
-								"Code block{}: {}",
-								if label.is_empty() {
-									String::new()
-								} else {
-									format!(" ({label})")
-								},
-								block.code
-							),
+							if label.is_empty() {
+								crate::i18n::translate_args(
+									"markdown-code-block-label",
+									&[("code", &block.code)],
+								)
+							} else {
+								crate::i18n::translate_args(
+									"markdown-code-block-label-language",
+									&[("language", &label), ("code", &block.code)],
+								)
+							},
 						)
 					});
 				});
@@ -2511,9 +2578,9 @@ impl Formatted {
 	fn copy_button(ui: &mut egui::Ui, id: egui::Id, code: &str) -> egui::Response {
 		let copied = Self::copied_recently(ui, id);
 		let (icon, label) = if copied {
-			(crate::icons::Icon::Check, "Copied")
+			(crate::icons::Icon::Check, "updates-update-settings-copied")
 		} else {
-			(crate::icons::Icon::Copy, "Copy code")
+			(crate::icons::Icon::Copy, "markdown-copy-code")
 		};
 		let response = crate::icons::button(ui, icon, 24.0, label);
 		if response.clicked() {
@@ -2819,7 +2886,10 @@ impl Formatted {
 							egui::WidgetInfo::labeled(
 								egui::Role::Button,
 								ui.is_enabled(),
-								format!("Show emoji details: {}", object.text),
+								crate::i18n::translate_args(
+									"markdown-emoji-details",
+									&[("name", &object.text)],
+								),
 							)
 						});
 						crate::emoji_details::show(ui, &hit, &object.text, image, render.guilds);
@@ -2872,7 +2942,7 @@ impl Formatted {
 				Action::Link(link) => {
 					let url = &self.links[*link];
 					let hit = hit.on_hover_text(url);
-					hit.context_menu(|ui| copy_link(ui, url));
+					link_menu(&hit, url);
 					if hit.clicked() {
 						*render.opening = Some(url.clone());
 					}
@@ -2887,7 +2957,10 @@ impl Formatted {
 						.cloned()
 						.unwrap_or(model::User {
 							id: *id,
-							name: format!("User {id}"),
+							name: crate::i18n::translate_args(
+								"markdown-user-fallback",
+								&[("id", &id.to_string())],
+							),
 							avatar: None,
 							cosmetics: Default::default(),
 							webhook: false,
@@ -3324,7 +3397,10 @@ impl Formatted {
 						egui::WidgetInfo::labeled(
 							egui::Role::Button,
 							ui.is_enabled(),
-							format!("Show emoji details: {}", inline.text),
+							crate::i18n::translate_args(
+								"markdown-emoji-details",
+								&[("name", &inline.text)],
+							),
 						)
 					});
 					crate::emoji_details::show(ui, &hit, &inline.text, image, guilds);
@@ -3356,17 +3432,14 @@ impl Formatted {
 		}
 		let emoji = ui.data(|data| data.get_temp::<Option<String>>(menu).flatten());
 		if url.is_some() || emoji.is_some() {
-			egui::Popup::context_menu(&response).id(menu).show(|ui| {
+			crate::menu::show(egui::Popup::context_menu(&response).id(menu), |ui| {
 				if let Some(url) = url {
 					copy_link(ui, url);
 				}
 				if let Some(text) = emoji
-					&& ui
-						.button(crate::i18n::translate("markdown-show-emoji-copy-emoji"))
-						.clicked()
+					&& crate::menu::Item::key("markdown-show-emoji-copy-emoji").pick(ui)
 				{
 					ui.ctx().copy_text(text);
-					ui.close();
 				}
 			});
 		}
@@ -3515,10 +3588,7 @@ impl Formatted {
 				)
 			} else if let Some(id) = style.game {
 				(
-					source.map_or_else(
-						|| format!("Unknown game ({id})"),
-						|s| s.state.game_mentions.label(id),
-					),
+					game_label(source.map(|s| &s.state.game_mentions), id),
 					pill.clone(),
 				)
 			} else if let Some(id) = style.role {
@@ -3825,8 +3895,29 @@ impl Formatted {
 	}
 }
 
+/// A game mention's catalog name, or the localized fallback while the catalog lacks it.
+pub(crate) fn game_label(catalog: Option<&client_core::game_mentions::Catalog>, id: Id) -> String {
+	catalog.and_then(|games| games.find(id)).map_or_else(
+		|| crate::i18n::translate_args("markdown-unknown-game", &[("id", &id.to_string())]),
+		|game| game.name.clone(),
+	)
+}
+
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn unknown_game_mentions_use_the_translated_fallback() {
+		// The core catalog's own fallback is English, so the UI must not call it for absent games.
+		crate::i18n::set_current(crate::i18n::Language::Russian);
+		let label = super::game_label(
+			Some(&client_core::game_mentions::Catalog::default()),
+			model::Id(7),
+		);
+		crate::i18n::set_current(crate::i18n::Language::English);
+		assert!(!label.contains("Unknown game"), "{label}");
+		assert!(label.contains('7'), "{label}");
+	}
+
 	#[test]
 	fn edited_marker_follows_the_last_line_and_shows_edit_time_on_hover() {
 		fn bounds(shape: &egui::Shape, label: &str) -> Option<egui::Rect> {
@@ -4587,6 +4678,7 @@ mod tests {
 			let mut channel = model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: Some(Id(20)),
@@ -4600,6 +4692,7 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: None,
+				owner: None,
 			};
 			assert_eq!(
 				discord_url(&channel, None).as_deref(),
@@ -5059,7 +5152,20 @@ mod tests {
 				_ => None,
 			}
 		}
-		for action in ["Cancel", "Escape", "Open in Browser"] {
+		let click = |pos| {
+			[true, false].map(|pressed| egui::Event::PointerButton {
+				pos,
+				button: egui::PointerButton::Primary,
+				pressed,
+				modifiers: egui::Modifiers::NONE,
+			})
+		};
+		for (action, never) in [
+			("Cancel", true),
+			("Escape", false),
+			("Open in Browser", false),
+			("Open in Browser", true),
+		] {
 			let ctx = egui::Context::default();
 			let normalized = "https://example.com/b%20c";
 			let mut opening = Some("HTTPS://EXAMPLE.COM:443/a/../b c".into());
@@ -5096,6 +5202,20 @@ mod tests {
 					.find_map(|shape| text_position(&shape.shape, action));
 				output.drop_without_applying_deltas();
 			}
+			if never {
+				let output = frame(&mut opening, vec![]);
+				let label = crate::i18n::translate("markdown-confirm-external-link-never-ask");
+				let pos = output
+					.shapes
+					.iter()
+					.find_map(|shape| text_position(&shape.shape, &label))
+					.expect("Visible opt-out");
+				output.drop_without_applying_deltas();
+				let mut events = vec![egui::Event::PointerMoved(pos)];
+				events.extend(click(pos));
+				frame(&mut opening, events).drop_without_applying_deltas();
+				assert!(opening.is_some());
+			}
 			let events = if action == "Escape" {
 				vec![egui::Event::Key {
 					key: egui::Key::Escape,
@@ -5106,21 +5226,9 @@ mod tests {
 				}]
 			} else {
 				let pos = position.expect("Visible confirmation control");
-				vec![
-					egui::Event::PointerMoved(pos),
-					egui::Event::PointerButton {
-						pos,
-						button: egui::PointerButton::Primary,
-						pressed: true,
-						modifiers: egui::Modifiers::NONE,
-					},
-					egui::Event::PointerButton {
-						pos,
-						button: egui::PointerButton::Primary,
-						pressed: false,
-						modifiers: egui::Modifiers::NONE,
-					},
-				]
+				let mut events = vec![egui::Event::PointerMoved(pos)];
+				events.extend(click(pos));
+				events
 			};
 			let output = frame(&mut opening, events);
 			let opened: Vec<_> = output
@@ -5140,6 +5248,8 @@ mod tests {
 					vec![]
 				}
 			);
+			// Only opening the link keeps the choice; backing out forgets it.
+			assert_eq!(take_never_ask(&ctx), never && action == "Open in Browser");
 			assert!(opening.is_none());
 			output.drop_without_applying_deltas();
 			let output = frame(&mut opening, vec![]);
@@ -5589,6 +5699,7 @@ mod tests {
 		.map(|(id, kind, guild)| model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			kind,
@@ -5602,6 +5713,7 @@ mod tests {
 			tags: None,
 			message_count: None,
 			icon: None,
+			owner: None,
 		})
 		.collect();
 		for id in [1, 2, 3, 4, 5] {
@@ -7089,6 +7201,7 @@ mod tests {
 				let channels = [model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(2),
 					kind: 2,
@@ -7102,6 +7215,7 @@ mod tests {
 					tags: None,
 					message_count: None,
 					icon: None,
+					owner: None,
 				}];
 				let parsed = Formatted::parse(&format!("مرحبا <#{id}> نهاية"));
 				let channel = std::cell::RefCell::new(None);
@@ -7487,6 +7601,7 @@ mod tests {
 		let channels = [model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(2),
 			kind: 0,
@@ -7500,6 +7615,7 @@ mod tests {
 			tags: None,
 			message_count: None,
 			icon: None,
+			owner: None,
 		}];
 		let users = [model::User {
 			id: Id(42),

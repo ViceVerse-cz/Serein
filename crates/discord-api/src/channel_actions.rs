@@ -1,7 +1,7 @@
 //! Documented channel administration routes and isolated unofficial user settings writes.
 use crate::{DiscordApi, Failure};
 use client_core::channel_actions::{
-	Action, Edit, ForumEdit, Mute, Outcome, PostDetails, REQUIRE_TAG,
+	Action, Edit, ForumEdit, HIDE_AFTER, Mute, Outcome, PostDetails, REQUIRE_TAG, VoiceEdit,
 };
 use model::{Id, permissions};
 use serde_json::{Value, json};
@@ -92,6 +92,48 @@ fn created_thread_result(bytes: &[u8], guild: Id, parent: Id) -> Result<Outcome,
 	})
 }
 // GET channel includes the current user's member object for joined threads.
+/// The post's current tags with one added or removed, keeping only tags its forum still offers,
+/// so a toggle never reverts a change made since the menu last loaded.
+fn toggled_tags(
+	post: &model::Channel,
+	forum: &Value,
+	tag: Id,
+	on: bool,
+) -> Result<Vec<Id>, Failure> {
+	let offered: Vec<Id> = forum["available_tags"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.filter_map(|tag| tag["id"].as_str()?.parse().ok().map(Id))
+		.collect();
+	if !offered.contains(&tag) {
+		return Err(Failure::ProtocolAt("This tag is no longer offered"));
+	}
+	let mut tags: Vec<Id> = post
+		.tags
+		.as_deref()
+		.map_or(&[][..], |tags| tags.applied.as_slice())
+		.iter()
+		.copied()
+		.filter(|id| offered.contains(id) && *id != tag)
+		.collect();
+	if on {
+		tags.push(tag);
+	}
+	if tags.len() > model::forum::MAX_APPLIED_TAGS {
+		return Err(Failure::ProtocolAt("A post can have at most 5 tags"));
+	}
+	// REQUIRE_TAG, read fresh: another editor may have removed the other tags meanwhile.
+	if tags.is_empty()
+		&& forum["flags"]
+			.as_u64()
+			.is_some_and(|flags| flags & 1 << 4 != 0)
+	{
+		return Err(Failure::ProtocolAt("This forum requires a tag"));
+	}
+	Ok(tags)
+}
+
 fn post_result(bytes: &[u8], guild: Id, channel: Id) -> Result<Outcome, Failure> {
 	let Outcome::Channel {
 		channel: target, ..
@@ -355,6 +397,24 @@ fn edit_from_value(value: &Value) -> Result<Edit, Failure> {
 		} else {
 			None
 		},
+		voice: if matches!(value["type"].as_u64(), Some(2 | 13)) {
+			Some(Box::new(voice_from_value(value)?))
+		} else {
+			None
+		},
+		hide_after: if matches!(value["type"].as_u64(), Some(0 | 5)) {
+			// An absent duration means Discord's own default of a day; one this client does
+			// not know stays unedited.
+			value
+				.get("default_auto_archive_duration")
+				.filter(|minutes| !minutes.is_null())
+				.map_or(Some(1440), Value::as_u64)
+				.and_then(|minutes| u16::try_from(minutes).ok())
+				.filter(|minutes| HIDE_AFTER.contains(&u32::from(*minutes)))
+				.unwrap_or(0)
+		} else {
+			0
+		},
 		overwrites: overwrites_from_value(value)?.ok_or(Failure::Protocol)?,
 		name: value["name"].as_str().ok_or(Failure::Protocol)?.to_owned(),
 		topic: match value.get("topic") {
@@ -376,6 +436,21 @@ fn edit_from_value(value: &Value) -> Result<Edit, Failure> {
 		return Err(Failure::Protocol);
 	}
 	Ok(edit)
+}
+/// Documented voice channel fields: `bitrate`, `user_limit` and `video_quality_mode`.
+fn voice_from_value(value: &Value) -> Result<VoiceEdit, Failure> {
+	let number = |field: &str, default: u32| match value.get(field) {
+		None | Some(Value::Null) => Ok(default),
+		Some(number) => number
+			.as_u64()
+			.and_then(|number| u32::try_from(number).ok())
+			.ok_or(Failure::Protocol),
+	};
+	Ok(VoiceEdit {
+		bitrate: number("bitrate", 64_000)?,
+		user_limit: number("user_limit", 0)?,
+		full_video: number("video_quality_mode", 1)? == 2,
+	})
 }
 fn duplicate_body(value: &Value, name: &str) -> Result<Value, Failure> {
 	// Copy all documented create-channel settings, including every member/role overwrite.
@@ -490,6 +565,7 @@ impl DiscordApi {
 				| Action::PostArchive(_)
 				| Action::PostLock(_)
 				| Action::PostRename(_)
+				| Action::PostTag(..)
 				| Action::PostPin(_)
 				| Action::PostMute(_)
 				| Action::PostNotifications(_)
@@ -580,7 +656,18 @@ impl DiscordApi {
 				// An edit without forum settings (an extension's, say) leaves them untouched.
 				let forum_changed =
 					before.forum.is_some() && after.forum.is_some() && before.forum != after.forum;
-				if forum_changed && !forum {
+				let voice = before
+					.voice
+					.as_deref()
+					.zip(after.voice.as_deref())
+					.filter(|(b, a)| b != a);
+				let hide_after = before.hide_after != 0
+					&& after.hide_after != 0
+					&& before.hide_after != after.hide_after;
+				if forum_changed && !forum
+					|| voice.is_some() && current.voice.is_none()
+					|| hide_after && current.hide_after == 0
+				{
 					return Err(Failure::Protocol);
 				}
 				if (before.overwrites != after.overwrites
@@ -590,6 +677,8 @@ impl DiscordApi {
 					|| (before.slowmode != after.slowmode && current.slowmode != before.slowmode)
 					|| (before.nsfw != after.nsfw && current.nsfw != before.nsfw)
 					|| (forum_changed && current.forum != before.forum)
+					|| (voice.is_some() && current.voice != before.voice)
+					|| (hide_after && current.hide_after != before.hide_after)
 				{
 					return Err(Failure::ProtocolAt(
 						"Channel settings changed; reopen the editor before saving",
@@ -616,6 +705,20 @@ impl DiscordApi {
 					&& forum_changed
 				{
 					forum_body(&mut body, before, after);
+				}
+				if let Some((before, after)) = voice {
+					if before.bitrate != after.bitrate {
+						body["bitrate"] = after.bitrate.into();
+					}
+					if before.user_limit != after.user_limit {
+						body["user_limit"] = after.user_limit.into();
+					}
+					if before.full_video != after.full_video {
+						body["video_quality_mode"] = if after.full_video { 2 } else { 1 }.into();
+					}
+				}
+				if hide_after {
+					body["default_auto_archive_duration"] = after.hide_after.into();
 				}
 				if body.as_object().is_some_and(|o| o.is_empty()) {
 					return channel_result(&bytes, guild, Some(channel));
@@ -775,6 +878,11 @@ impl DiscordApi {
 				(Method::PATCH, path.clone(), Some(json!({"locked":locked})))
 			}
 			Action::PostRename(name) => (Method::PATCH, path.clone(), Some(json!({"name":name}))),
+			Action::PostTag(tag, on) => (
+				Method::PATCH,
+				path.clone(),
+				Some(json!({"applied_tags": toggled_tags(target, &parent_value, *tag, *on)?})),
+			),
 			Action::PostPin(pinned) => {
 				let flags = source
 					.get("flags")
@@ -1011,6 +1119,52 @@ mod tests {
 			.unwrap();
 		payload
 	}
+	/// A toggle applies to the post's current tags, so a tag added elsewhere since the menu
+	/// loaded survives, tags the forum retired are dropped, and a required tag is never removed last.
+	#[test]
+	fn a_tag_toggle_keeps_newer_tags_and_drops_retired_ones() {
+		let forum = json!({"available_tags": [{"id": "1"}, {"id": "2"}, {"id": "3"}, {"id": "x"}]});
+		let post = |applied: &[u64]| model::Channel {
+			tags: Some(Box::new(model::forum::Tags {
+				applied: applied.iter().copied().map(Id).collect(),
+				..Default::default()
+			})),
+			user_limit: None,
+			bitrate: None,
+			topic: None,
+			slowmode: 0,
+			id: Id(4),
+			guild: Some(Id(2)),
+			parent_id: Some(Id(3)),
+			kind: 11,
+			name: String::new(),
+			position: 0,
+			recipients: vec![],
+			last_message: None,
+			icon: None,
+			member_list_id: None,
+			message_count: None,
+			owner: None,
+		};
+		assert_eq!(
+			toggled_tags(&post(&[1, 2, 9]), &forum, Id(3), true).unwrap(),
+			vec![Id(1), Id(2), Id(3)]
+		);
+		assert_eq!(
+			toggled_tags(&post(&[1, 2]), &forum, Id(1), false).unwrap(),
+			vec![Id(2)]
+		);
+		assert!(toggled_tags(&post(&[1]), &forum, Id(9), true).is_err());
+		let required = json!({"flags": 16, "available_tags": [{"id": "1"}, {"id": "2"}]});
+		assert_eq!(
+			toggled_tags(&post(&[1, 2]), &required, Id(1), false).unwrap(),
+			vec![Id(2)]
+		);
+		assert!(toggled_tags(&post(&[1]), &required, Id(1), false).is_err());
+		let many = json!({"available_tags": (1..=6).map(|id| json!({"id": id.to_string()})).collect::<Vec<_>>()});
+		assert!(toggled_tags(&post(&[1, 2, 3, 4, 5]), &many, Id(6), true).is_err());
+	}
+
 	#[test]
 	fn post_details_validate_thread_scope_and_member_flags() {
 		let mut value = json!({"id":"4","guild_id":"2","parent_id":"3","type":11,"name":"Post","owner_id":"7","flags":2,"thread_metadata":{"archived":false,"locked":true},"member":{"id":"4","flags":5,"muted":true}});
@@ -1169,7 +1323,7 @@ mod tests {
 				slowmode: 30,
 				nsfw: true,
 				overwrites: edit_from_value(&source()).unwrap().overwrites,
-				forum: None,
+				..Edit::default()
 			},
 			after: Edit {
 				name: "rename".into(),
@@ -1177,7 +1331,7 @@ mod tests {
 				slowmode: 30,
 				nsfw: true,
 				overwrites: edit_from_value(&source()).unwrap().overwrites,
-				forum: None,
+				..Edit::default()
 			},
 		};
 		let (result, ()) = tokio::join!(api.channel_action(Id(2), Id(3), &edit), server);
@@ -1316,6 +1470,72 @@ mod tests {
 		}
 		assert!(duplicate_body(&json!({"type":0}), "copy").is_err());
 		assert!(channel_result(&serde_json::to_vec(&json!({"id":"3","guild_id":"2","type":0,"name":"private","permission_overwrites":[{"id":"2","type":0,"allow":"oops","deny":"0"}]})).unwrap(),Id(2),Some(Id(3))).is_err());
+	}
+
+	#[tokio::test]
+	async fn voice_and_inactivity_settings_send_only_what_changed() {
+		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let mut api = DiscordApi::new(Arc::new(
+			SessionSecret::from_owner_input("SYNTHETIC_CHANNEL_TOKEN".into()).unwrap(),
+		))
+		.unwrap();
+		api.base = format!("http://{}", listener.local_addr().unwrap());
+		let mut voice = source();
+		voice["type"] = 2.into();
+		voice["bitrate"] = 64_000.into();
+		voice["user_limit"] = 5.into();
+		voice["video_quality_mode"] = 1.into();
+		let before = edit_from_value(&voice).unwrap();
+		assert_eq!(before.hide_after, 0);
+		let mut after = before.clone();
+		let settings = after.voice.as_mut().unwrap();
+		settings.bitrate = 96_000;
+		settings.full_video = true;
+		let mut text = source();
+		text["default_auto_archive_duration"] = 60.into();
+		let text_before = edit_from_value(&text).unwrap();
+		assert_eq!(text_before.voice, None);
+		let mut text_after = text_before.clone();
+		text_after.hide_after = 10080;
+		for (channel, before, after, expected) in [
+			(
+				voice.clone(),
+				before.clone(),
+				after.clone(),
+				json!({"bitrate":96_000,"video_quality_mode":2}),
+			),
+			(
+				text,
+				text_before,
+				text_after,
+				json!({"default_auto_archive_duration":10080}),
+			),
+		] {
+			let edit = Action::Edit { before, after };
+			let server = async {
+				reply(&listener, "GET /channels/3 HTTP/1.1", 200, channel.clone()).await;
+				let body = reply(
+					&listener,
+					"PATCH /channels/3 HTTP/1.1",
+					200,
+					channel.clone(),
+				)
+				.await;
+				assert_eq!(body, expected);
+			};
+			let (result, ()) = tokio::join!(api.channel_action(Id(2), Id(3), &edit), server);
+			assert!(result.is_ok());
+		}
+		// Someone else changed the bitrate meanwhile: nothing is written over it.
+		voice["bitrate"] = 32_000.into();
+		let edit = Action::Edit { before, after };
+		let server = reply(&listener, "GET /channels/3 HTTP/1.1", 200, voice);
+		let (result, _) = tokio::join!(api.channel_action(Id(2), Id(3), &edit), server);
+		assert!(matches!(result, Err(Failure::ProtocolAt(_))));
+		// A duration this client does not offer stays out of the editor instead of failing it.
+		let mut unknown = source();
+		unknown["default_auto_archive_duration"] = 30.into();
+		assert_eq!(edit_from_value(&unknown).unwrap().hide_after, 0);
 	}
 
 	#[tokio::test]

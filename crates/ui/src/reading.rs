@@ -66,70 +66,56 @@ impl MessagingUi {
 		}
 	}
 
-	/// Header eyebrow with a quiet reset on the right, so the reset stays reachable above a tall card.
-	fn header_with_reset(ui: &mut egui::Ui, title: &str, reset: &str) -> bool {
-		let title = crate::i18n::translate_if_key(title);
-		let colors = design::palette(ui);
-		let mut clicked = false;
-		ui.add_space(4.0);
-		ui.horizontal(|ui| {
-			ui.label(design::eyebrow(ui, title, colors.muted));
-			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-				clicked = design::text_action(ui, reset).clicked();
-			});
-		});
-		clicked
-	}
-
-	/// Zoom, sidebar width and member list: the Layout group of the Appearance page.
+	/// Sidebar width, member lists and server list: the Layout section of the Appearance page.
 	pub fn layout_settings(&mut self, ui: &mut egui::Ui, demo: bool) {
 		let mut value = self.reading_preferences;
-		let reset = Self::header_with_reset(
+		let mut show_servers = !self.hide_server_list;
+		let reset = design::group_with_reset(
 			ui,
 			"reading-layout-settings-layout",
 			"reading-layout-settings-reset-layout",
+			|ui| {
+				self.layout_preview(ui);
+				ui.add_space(4.0);
+				design::slider_row(
+					ui,
+					"reading-layout-settings-sidebar-width",
+					Some(
+						"reading-layout-settings-channel-and-conversation-list-width-in-wide-windows",
+					),
+					&mut value.sidebar_width,
+					190..=360,
+					" px",
+				);
+				design::card_divider(ui);
+				design::switch(
+					ui,
+					"reading-layout-settings-show-people-in-servers",
+					Some("reading-layout-settings-keep-the-server-member-list-open"),
+					&mut value.show_members,
+				);
+				design::card_divider(ui);
+				design::switch(
+					ui,
+					"reading-layout-settings-show-people-in-direct-messages",
+					Some("reading-layout-settings-keep-the-member-list-open-in-direct-messages"),
+					&mut value.show_members_dms,
+				);
+				design::card_divider(ui);
+				design::switch(
+					ui,
+					"reading-layout-settings-show-server-list",
+					Some("reading-layout-settings-server-icons-left-of-the-channel-list"),
+					&mut show_servers,
+				);
+			},
 		);
-		let mut show_servers = !self.hide_server_list;
-		design::card(ui, |ui| {
-			self.zoom_row(ui, &mut value);
-			ui.add_space(10.0);
-			design::slider_row(
-				ui,
-				"reading-layout-settings-sidebar-width",
-				Some("reading-layout-settings-channel-and-conversation-list-width-in-wide-windows"),
-				&mut value.sidebar_width,
-				190..=360,
-				" px",
-			);
-			design::card_divider(ui);
-			design::switch(
-				ui,
-				"reading-layout-settings-show-people-in-servers",
-				Some("reading-layout-settings-keep-the-server-member-list-open"),
-				&mut value.show_members,
-			);
-			design::card_divider(ui);
-			design::switch(
-				ui,
-				"reading-layout-settings-show-people-in-direct-messages",
-				Some("reading-layout-settings-keep-the-member-list-open-in-direct-messages"),
-				&mut value.show_members_dms,
-			);
-			design::card_divider(ui);
-			design::switch(
-				ui,
-				"reading-layout-settings-show-server-list",
-				Some("reading-layout-settings-server-icons-left-of-the-channel-list"),
-				&mut show_servers,
-			);
-		});
 		if show_servers == self.hide_server_list {
 			self.set_server_list_hidden(!show_servers);
 		}
 		if reset {
 			self.set_server_list_hidden(false);
 			let defaults = ReadingPreferences::default();
-			value.zoom_percent = defaults.zoom_percent;
 			value.sidebar_width = defaults.sidebar_width;
 			value.show_members = defaults.show_members;
 			value.show_members_dms = defaults.show_members_dms;
@@ -144,117 +130,103 @@ impl MessagingUi {
 	/// Media, link and scrolling behaviour shown on the Chat page.
 	pub fn chat_reading_settings(&mut self, ui: &mut egui::Ui, demo: bool) {
 		let mut value = self.reading_preferences;
-		let reset = Self::header_with_reset(
+		let reset = design::group_with_reset(
 			ui,
 			"reading-chat-reading-settings-messages-and-media",
 			"reading-chat-reading-settings-reset-chat",
-		);
-		design::card(ui, |ui| {
-			design::switch(
-				ui,
-				"reading-chat-reading-settings-animate-gifs",
-				Some("reading-chat-reading-settings-visible-chat-gifs-play-automatically"),
-				&mut value.animate_gifs,
-			);
-			design::card_divider(ui);
-			design::switch(
-				ui,
-				"reading-chat-reading-settings-hide-image-and-gif-links",
-				Some(
-					"reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is",
-				),
-				&mut value.hide_media_links,
-			);
-			design::card_divider(ui);
-			let mut blur_spoilers = self.spoiler_media_style == model::SpoilerMediaStyle::Blur;
-			if design::switch(
-				ui,
-				"reading-chat-reading-settings-blur-spoiler-media",
-				Some("reading-chat-reading-settings-blur-spoiler-media-description"),
-				&mut blur_spoilers,
-			)
-			.changed()
-			{
-				self.spoiler_media_style = if blur_spoilers {
-					model::SpoilerMediaStyle::Blur
-				} else {
-					model::SpoilerMediaStyle::Button
-				};
-			}
-			design::card_divider(ui);
-			design::switch(
-				ui,
-				"reading-chat-reading-settings-hide-blocked-messages",
-				Some("reading-chat-reading-settings-hide-blocked-messages-description"),
-				&mut self.hide_blocked_messages,
-			);
-			design::card_divider(ui);
-			ui.add_enabled_ui(self.hide_blocked_messages, |ui| {
+			|ui| {
+				self.message_author_rows(ui);
+				design::card_divider(ui);
 				design::switch(
 					ui,
-					"reading-chat-reading-settings-hide-ignored-messages",
-					Some("reading-chat-reading-settings-hide-ignored-messages-description"),
-					&mut self.hide_ignored_messages,
+					"reading-chat-reading-settings-hide-image-and-gif-links",
+					Some(
+						"reading-chat-reading-settings-hide-standalone-links-when-their-image-or-gif-preview-is",
+					),
+					&mut value.hide_media_links,
 				);
-			});
-			design::card_divider(ui);
-			design::switch(
-				ui,
-				"reading-chat-reading-settings-compact-message-spacing",
-				Some("reading-chat-reading-settings-tighter-gaps-between-message-groups"),
-				&mut value.compact_messages,
-			);
-			design::card_divider(ui);
-			// Appearance › Server tags hides tags everywhere; this switch then shows that it is off.
-			let hidden_everywhere = self.cosmetics.hide_clan_tags;
-			ui.add_enabled_ui(!hidden_everywhere, |ui| {
-				let mut server_tags = !self.hide_chat_server_tags && !hidden_everywhere;
+				design::card_divider(ui);
+				let mut blur_spoilers = self.spoiler_media_style == model::SpoilerMediaStyle::Blur;
 				if design::switch(
 					ui,
-					"reading-chat-reading-settings-show-server-tags",
-					Some(if hidden_everywhere {
-						"reading-chat-reading-settings-show-server-tags-hidden-everywhere"
-					} else {
-						"reading-chat-reading-settings-show-server-tags-description"
-					}),
-					&mut server_tags,
+					"reading-chat-reading-settings-blur-spoiler-media",
+					Some("reading-chat-reading-settings-blur-spoiler-media-description"),
+					&mut blur_spoilers,
 				)
 				.changed()
 				{
-					self.hide_chat_server_tags = !server_tags;
+					self.spoiler_media_style = if blur_spoilers {
+						model::SpoilerMediaStyle::Blur
+					} else {
+						model::SpoilerMediaStyle::Button
+					};
 				}
-			});
-			design::card_divider(ui);
-			design::switch(
-				ui,
-				"reading-double-click-reaction",
-				None,
-				&mut value.double_click_reaction_enabled,
-			);
-			ui.add_enabled_ui(value.double_click_reaction_enabled, |ui| {
-				design::row(ui, "emoji-picker-popup-emoji", None, |ui| {
-					crate::design::Select::from_id_salt("double-click-reaction")
-						.width(96.0)
-						.selected_text(egui::RichText::new(value.double_click_emoji()).size(22.0))
-						.show_ui(ui, |ui| {
-							for (index, emoji) in ReadingPreferences::DOUBLE_CLICK_REACTIONS
-								.iter()
-								.enumerate()
-							{
-								ui.selectable_value(
-									&mut value.double_click_reaction,
-									index as u8,
-									egui::RichText::new(*emoji).size(22.0),
-								);
-							}
-						});
+				design::card_divider(ui);
+				design::switch(
+					ui,
+					"reading-chat-reading-settings-hide-blocked-messages",
+					Some("reading-chat-reading-settings-hide-blocked-messages-description"),
+					&mut self.hide_blocked_messages,
+				);
+				design::card_divider(ui);
+				// Only does something together with the switch above.
+				if self.hide_blocked_messages {
+					design::switch(
+						ui,
+						"reading-chat-reading-settings-hide-ignored-messages",
+						Some("reading-chat-reading-settings-hide-ignored-messages-description"),
+						&mut self.hide_ignored_messages,
+					);
+					design::card_divider(ui);
+				}
+				// Appearance › Server tags hides tags everywhere; this switch then shows that it is off.
+				let hidden_everywhere = self.cosmetics.hide_clan_tags;
+				ui.add_enabled_ui(!hidden_everywhere, |ui| {
+					let mut server_tags = !self.hide_chat_server_tags && !hidden_everywhere;
+					if design::switch(
+						ui,
+						"reading-chat-reading-settings-show-server-tags",
+						Some(if hidden_everywhere {
+							"reading-chat-reading-settings-show-server-tags-hidden-everywhere"
+						} else {
+							"reading-chat-reading-settings-show-server-tags-description"
+						}),
+						&mut server_tags,
+					)
+					.changed()
+					{
+						self.hide_chat_server_tags = !server_tags;
+					}
 				});
-			});
-		});
-		design::group(
-			ui,
-			&crate::i18n::translate("reading-chat-reading-settings-links"),
-			|ui| {
+				design::card_divider(ui);
+				design::switch(
+					ui,
+					"reading-double-click-reaction",
+					None,
+					&mut value.double_click_reaction_enabled,
+				);
+				if value.double_click_reaction_enabled {
+					design::row(ui, "emoji-picker-popup-emoji", None, |ui| {
+						crate::design::Select::from_id_salt("double-click-reaction")
+							.width(96.0)
+							.selected_text(
+								egui::RichText::new(value.double_click_emoji()).size(22.0),
+							)
+							.show_ui(ui, |ui| {
+								for (index, emoji) in ReadingPreferences::DOUBLE_CLICK_REACTIONS
+									.iter()
+									.enumerate()
+								{
+									ui.selectable_value(
+										&mut value.double_click_reaction,
+										index as u8,
+										egui::RichText::new(*emoji).size(22.0),
+									);
+								}
+							});
+					});
+				}
+				design::card_divider(ui);
 				design::switch(
 					ui,
 					"reading-chat-reading-settings-confirm-before-opening-links",
@@ -269,15 +241,6 @@ impl MessagingUi {
 			ui,
 			&crate::i18n::translate("reading-chat-reading-settings-scrolling"),
 			|ui| {
-				design::switch(
-					ui,
-					"reading-chat-reading-settings-smooth-scrolling",
-					Some(
-						"reading-chat-reading-settings-animate-wheel-movement-and-jumps-between-messages",
-					),
-					&mut value.smooth_scrolling,
-				);
-				ui.add_space(10.0);
 				design::slider_row(
 					ui,
 					"reading-chat-reading-settings-scrolling-speed",
@@ -299,17 +262,14 @@ impl MessagingUi {
 		);
 		if reset {
 			let defaults = ReadingPreferences::default();
-			value.animate_gifs = defaults.animate_gifs;
 			value.hide_media_links = defaults.hide_media_links;
 			self.hide_blocked_messages = false;
 			self.hide_ignored_messages = false;
 			self.hide_chat_server_tags = false;
 			self.spoiler_media_style = model::SpoilerMediaStyle::default();
-			value.compact_messages = defaults.compact_messages;
 			value.double_click_reaction_enabled = defaults.double_click_reaction_enabled;
 			value.double_click_reaction = defaults.double_click_reaction;
 			value.confirm_external_links = defaults.confirm_external_links;
-			value.smooth_scrolling = defaults.smooth_scrolling;
 			value.scroll_speed_percent = defaults.scroll_speed_percent;
 			value.middle_click_autoscroll = defaults.middle_click_autoscroll;
 			self.reading_save_requested = true;
@@ -320,7 +280,89 @@ impl MessagingUi {
 		}
 	}
 
-	fn reading_save_notice(&mut self, ui: &mut egui::Ui, demo: bool) {
+	/// Text, density and motion shown on the Accessibility page.
+	pub fn accessibility_settings(&mut self, ui: &mut egui::Ui, demo: bool) {
+		let mut value = self.reading_preferences;
+		let reset = design::group_with_reset(
+			ui,
+			"fonts-show-typography",
+			"settings-accessibility-reset",
+			|ui| {
+				self.custom_font.show(ui);
+				for (label, size) in [
+					("settings-text-size-chat", &mut self.text_sizes.chat),
+					("settings-text-size-channels", &mut self.text_sizes.channels),
+					("settings-text-size-members", &mut self.text_sizes.members),
+				] {
+					design::card_divider(ui);
+					design::slider_row(ui, label, None, size, model::TextSizes::RANGE, "%");
+				}
+			},
+		);
+		design::group(ui, "settings-accessibility-density", |ui| {
+			self.zoom_row(ui, &mut value);
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"reading-chat-reading-settings-compact-message-spacing",
+				Some("reading-chat-reading-settings-tighter-gaps-between-message-groups"),
+				&mut value.compact_messages,
+			);
+		});
+		design::group(ui, "settings-motion", |ui| {
+			design::row(
+				ui,
+				"settings-reduce-motion",
+				Some("settings-reduce-motion-description"),
+				|ui| {
+					if let Some(selected) = design::segmented(
+						ui,
+						&[
+							"settings-appearance-sync-with-system",
+							"settings-reduce-motion-on",
+							"settings-reduce-motion-off",
+						],
+						self.reduce_motion.index(),
+					) && let Some(choice) = model::ReduceMotion::from_index(selected)
+					{
+						self.reduce_motion = choice;
+					}
+				},
+			);
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"reading-chat-reading-settings-animate-gifs",
+				Some("reading-chat-reading-settings-visible-chat-gifs-play-automatically"),
+				&mut value.animate_gifs,
+			);
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"reading-chat-reading-settings-smooth-scrolling",
+				Some(
+					"reading-chat-reading-settings-animate-wheel-movement-and-jumps-between-messages",
+				),
+				&mut value.smooth_scrolling,
+			);
+		});
+		if reset {
+			let defaults = ReadingPreferences::default();
+			value.zoom_percent = defaults.zoom_percent;
+			value.compact_messages = defaults.compact_messages;
+			value.animate_gifs = defaults.animate_gifs;
+			value.smooth_scrolling = defaults.smooth_scrolling;
+			self.text_sizes = model::TextSizes::default();
+			self.reduce_motion = model::ReduceMotion::default();
+			self.reading_save_requested = true;
+		}
+		self.reading_save_notice(ui, demo);
+		if value != self.reading_preferences {
+			self.apply_reading_preferences(ui.ctx(), value);
+		}
+	}
+
+	pub(super) fn reading_save_notice(&mut self, ui: &mut egui::Ui, demo: bool) {
 		if !demo && self.reading_status.contains("could not") {
 			design::notice(ui, design::Level::Warning, self.reading_status);
 			if design::text_action(
@@ -404,13 +446,14 @@ mod tests {
 				egui::RawInput {
 					screen_rect: Some(egui::Rect::from_min_size(
 						egui::Pos2::ZERO,
-						egui::vec2(480.0, 1800.0),
+						egui::vec2(480.0, 3600.0),
 					)),
 					events,
 					..Default::default()
 				},
 				|ui| {
 					view.layout_settings(ui, false);
+					view.accessibility_settings(ui, false);
 					view.chat_reading_settings(ui, false);
 				},
 			);
@@ -490,7 +533,7 @@ mod tests {
 		// Reset layout also brings back a hidden server list.
 		view.hide_server_list = true;
 		for _ in 0..2 {
-			for label in ["Reset layout", "Reset chat"] {
+			for label in ["Reset layout", "Reset accessibility", "Reset chat"] {
 				let found = frame(&mut view, vec![]);
 				let reset = found
 					.iter()

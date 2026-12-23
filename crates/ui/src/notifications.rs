@@ -83,13 +83,19 @@ fn direct_call(state: &State) -> Option<Id> {
 
 fn home_request_label(friends: u32, messages: u32) -> String {
 	let mut parts = vec![crate::i18n::translate("direct-messages")];
-	for (count, key) in [
-		(friends, "notifications-home-friend-requests"),
-		(messages, "notifications-home-message-requests"),
-	] {
-		if count > 0 {
-			parts.push(crate::i18n::translate_count(key, count as usize, &[]));
-		}
+	if friends > 0 {
+		parts.push(crate::i18n::translate_count(
+			"notifications-friend-requests",
+			friends as usize,
+			&[],
+		));
+	}
+	if messages > 0 {
+		parts.push(crate::i18n::translate_count(
+			"notifications-message-requests",
+			messages as usize,
+			&[],
+		));
 	}
 	parts.join(" · ")
 }
@@ -276,7 +282,7 @@ impl MessagingUi {
 			if hovered {
 				colors.accent
 			} else {
-				colors.raised
+				design::glass(ui, colors.raised).0
 			},
 		);
 		crate::icons::paint(
@@ -343,8 +349,7 @@ impl MessagingUi {
 		let label = crate::i18n::translate("direct-messages");
 		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
 		let response = response.on_hover_text(&label);
-		response.context_menu(|ui| {
-			ui.set_width(232.0);
+		crate::menu::show(egui::Popup::context_menu(&response), |ui| {
 			self.server_menu.all_read_item(ui, state);
 		});
 		if response.clicked() {
@@ -352,7 +357,7 @@ impl MessagingUi {
 		}
 	}
 
-	pub(super) fn notification_rail_contents(
+	pub(super) fn notification_rail(
 		&mut self,
 		ui: &mut egui::Ui,
 		state: &mut State,
@@ -361,167 +366,192 @@ impl MessagingUi {
 		let colors = design::palette(ui);
 		let mut selected = None;
 		self.rail_cache.sync(state);
-		{
-			// Discord stacks rail tiles 8 points apart.
-			ui.spacing_mut().item_spacing.y = 8.0;
-			let home = self.guild.is_none();
-			let (rect, response) =
-				ui.allocate_exact_size(egui::Vec2::splat(RAIL_TILE), egui::Sense::click());
-			let hovered = response.hovered() || response.has_focus();
-			// Rests rounder and morphs to the squircle when hovered or selected.
-			let lit = ui.ctx().animate_bool_with_time_and_easing(
-				response.id.with("rail-morph"),
-				home || hovered,
-				rail_motion(ui),
-				egui::emath::easing::cubic_out,
-			);
-			let radius = egui::lerp(16.0..=11.0, lit).round() as u8;
-			ui.painter().rect_filled(
-				rect,
-				radius,
-				colors.raised.lerp_to_gamma(colors.accent, lit),
-			);
-			crate::icons::paint(
-				ui.painter(),
-				crate::icons::Icon::Serein,
-				rect.shrink(9.0),
-				colors.text.lerp_to_gamma(colors.accent_text, lit),
-			);
-			rail_indicator(ui, response.id, rect, home, hovered, false);
-			let (friends, messages) = if crate::interface_tweaks::on(
-				ui.ctx(),
-				extensions::InterfaceTweak::HiddenRequestCounts,
-			) {
-				// The tooltip and accessible name omit the counts with the badge.
-				(0, 0)
-			} else {
-				state.home_request_parts()
-			};
-			rail_badge(
-				ui,
-				response.id,
-				rect,
-				friends.saturating_add(messages),
-				design::window_palette(ui).base,
-			);
-			let label = home_request_label(friends, messages);
-			response.widget_info(|| {
-				egui::WidgetInfo::selected(egui::Role::Button, true, home, label.clone())
-			});
-			design::rail_name(&response, &label);
-			response.context_menu(|ui| {
-				ui.set_width(232.0);
-				self.server_menu.all_read_item(ui, state);
-			});
-			if response.clicked() {
-				self.open_home(state, commands);
-			}
-			self.scroll
-				.attach(
-					ui,
-					"guild-list",
-					egui::ScrollArea::vertical().scroll_bar_visibility(
-						egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
-					),
-				)
-				.show(ui, |ui| {
-					ui.spacing_mut().item_spacing.y = 8.0;
-					// Your own call keeps its conversation on the rail, like Discord's.
-					let call = direct_call(state);
-					// Copy one ID at a time so row actions can borrow the UI without cloning the cache.
-					for index in 0..self.rail_cache.direct.len() {
-						let Some(channel) = state.channel(self.rail_cache.direct[index]) else {
-							continue;
-						};
-						let in_call = Some(channel.id) == call;
-						// The conversation read at its live edge in a focused window is
-						// acknowledged this frame. Listing it until that ACK returns would
-						// flash its avatar on every incoming message. An open settings
-						// dialog disables this `ui` and the timeline's, which stops that read.
-						if !in_call
-							&& Some(channel.id) == state.selected
-							&& ui.is_enabled()
-							&& ui.input(|i| i.focused)
-							&& self.timeline.reads_arrivals(channel.id)
-						{
-							continue;
-						}
-						let response = if channel.kind == 3 {
-							self.avatars
-								.show_group_rail(ui, channel, RAIL_AVATAR, state.demo)
-						} else if let Some(user) = channel.recipients.first() {
-							self.avatars.show_rail(ui, user, RAIL_AVATAR, state.demo)
+		egui::Panel::left("guilds")
+			.resizable(false)
+			.exact_size(RAIL_WIDTH)
+			.show_separator_line(false)
+			.frame(
+				egui::Frame::new()
+					.fill(design::section_surface(
+						ui,
+						design::window_palette(ui).base,
+						design::ImageSection::ServerList,
+					))
+					.inner_margin(egui::Margin {
+						left: RAIL_MARGIN,
+						right: RAIL_MARGIN,
+						top: if self.shows_title_bar() {
+							4
 						} else {
-							let (rect, response) = ui.allocate_exact_size(
-								egui::Vec2::splat(RAIL_AVATAR),
-								egui::Sense::click(),
-							);
-							design::paint_avatar(ui, &channel.name, RAIL_AVATAR, rect);
-							response
-						};
-						if channel.kind == 1
-							&& let Some(user) = channel.recipients.first()
-						{
-							crate::user_menu::show(
-								&response,
-								state,
-								user,
-								crate::user_menu::Place::Conversation(channel.id),
-								&mut self.profile,
-								&mut self.user_action,
-							);
-						}
-						let (unread, count) = row_activity(state, channel, true);
-						// Keyed by channel: auto ids shift as unread conversations come and go.
-						let id = ui.scope_id().with(("rail-direct", channel.id));
-						indicator(ui, id, &response, unread, count);
-						if in_call {
-							call_badge(ui, response.rect);
-						}
-						response.widget_info(|| {
-							egui::WidgetInfo::labeled(
-								egui::Role::Button,
-								true,
-								format!(
-									"{} {}{}, {} {}",
-									crate::i18n::translate("notifications-notification-rail-open"),
-									channel.name,
-									if in_call {
-										crate::i18n::translate(
-											"notifications-notification-rail-in-a-call",
-										)
-									} else if unread {
-										crate::i18n::translate(
-											"notifications-notification-rail-unread",
-										)
-									} else {
-										String::new()
-									},
-									count,
-									crate::i18n::translate(
-										"notifications-notification-rail-notifications"
-									)
-								),
-							)
-						});
-						design::rail_name(&response, &channel.name);
-						self.preload.conversation(&response, || Some(channel.id));
-						if response.clicked() {
-							self.guild = None;
-							selected = Some(channel.id);
-						}
-					}
-					let (line, _) =
-						ui.allocate_exact_size(egui::vec2(RAIL_TILE, 2.0), egui::Sense::hover());
-					ui.painter().rect_filled(
-						egui::Rect::from_center_size(line.center(), egui::vec2(27.0, 2.0)),
-						1,
-						colors.raised,
-					);
-					self.server_folders(ui, state, commands);
-					self.add_server_tile(ui, state, RAIL_TILE);
+							RAIL_MARGIN
+						},
+						bottom: 8,
+					}),
+			)
+			.show(ui, |ui| {
+				// Discord stacks rail tiles 8 points apart.
+				ui.spacing_mut().item_spacing.y = 8.0;
+				let home = self.guild.is_none();
+				let (rect, response) =
+					ui.allocate_exact_size(egui::Vec2::splat(RAIL_TILE), egui::Sense::click());
+				let hovered = response.hovered() || response.has_focus();
+				// Rests rounder and morphs to the squircle when hovered or selected.
+				let lit = ui.ctx().animate_bool_with_time_and_easing(
+					response.id.with("rail-morph"),
+					home || hovered,
+					rail_motion(ui),
+					egui::emath::easing::cubic_out,
+				);
+				let radius = egui::lerp(16.0..=11.0, lit).round() as u8;
+				ui.painter().rect_filled(
+					rect,
+					radius,
+					design::glass(ui, colors.raised)
+						.0
+						.lerp_to_gamma(colors.accent, lit),
+				);
+				crate::icons::paint(
+					ui.painter(),
+					crate::icons::Icon::Serein,
+					rect.shrink(9.0),
+					colors.text.lerp_to_gamma(colors.accent_text, lit),
+				);
+				rail_indicator(ui, response.id, rect, home, hovered, false);
+				let (friends, messages) = if crate::interface_tweaks::on(
+					ui.ctx(),
+					extensions::InterfaceTweak::HiddenRequestCounts,
+				) {
+					// The tooltip and accessible name omit the counts with the badge.
+					(0, 0)
+				} else {
+					state.home_request_parts()
+				};
+				rail_badge(
+					ui,
+					response.id,
+					rect,
+					friends.saturating_add(messages),
+					design::window_palette(ui).base,
+				);
+				let label = home_request_label(friends, messages);
+				response.widget_info(|| {
+					egui::WidgetInfo::selected(egui::Role::Button, true, home, label.clone())
 				});
-		}
+				design::rail_name(&response, &label);
+				crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+					self.server_menu.all_read_item(ui, state);
+				});
+				if response.clicked() {
+					self.open_home(state, commands);
+				}
+				self.scroll
+					.attach(
+						ui,
+						"guild-list",
+						egui::ScrollArea::vertical().scroll_bar_visibility(
+							egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
+						),
+					)
+					.show(ui, |ui| {
+						ui.spacing_mut().item_spacing.y = 8.0;
+						// Your own call keeps its conversation on the rail, like Discord's.
+						let call = direct_call(state);
+						// Copy one ID at a time so row actions can borrow the UI without cloning the cache.
+						for index in 0..self.rail_cache.direct.len() {
+							let Some(channel) = state.channel(self.rail_cache.direct[index]) else {
+								continue;
+							};
+							let in_call = Some(channel.id) == call;
+							// The conversation read at its live edge in a focused window is
+							// acknowledged this frame. Listing it until that ACK returns would
+							// flash its avatar on every incoming message. An open settings
+							// dialog disables this `ui` and the timeline's, which stops that read.
+							if !in_call
+								&& Some(channel.id) == state.selected
+								&& ui.is_enabled()
+								&& ui.input(|i| i.focused)
+								&& self.timeline.reads_arrivals(channel.id)
+							{
+								continue;
+							}
+							let response = if channel.kind == 3 {
+								self.avatars
+									.show_group_rail(ui, channel, RAIL_AVATAR, state.demo)
+							} else if let Some(user) = channel.recipients.first() {
+								self.avatars.show_rail(ui, user, RAIL_AVATAR, state.demo)
+							} else {
+								let (rect, response) = ui.allocate_exact_size(
+									egui::Vec2::splat(RAIL_AVATAR),
+									egui::Sense::click(),
+								);
+								design::paint_avatar(ui, &channel.name, RAIL_AVATAR, rect);
+								response
+							};
+							if channel.kind == 1
+								&& let Some(user) = channel.recipients.first()
+							{
+								crate::user_menu::show(
+									&response,
+									state,
+									user,
+									crate::user_menu::Place::Conversation(channel.id),
+									&mut self.profile,
+									&mut self.user_action,
+								);
+							}
+							let (unread, count) = row_activity(state, channel, true);
+							// Keyed by channel: auto ids shift as unread conversations come and go.
+							let id = ui.scope_id().with(("rail-direct", channel.id));
+							indicator(ui, id, &response, unread, count);
+							if in_call {
+								call_badge(ui, response.rect);
+							}
+							response.widget_info(|| {
+								egui::WidgetInfo::labeled(
+									egui::Role::Button,
+									true,
+									format!(
+										"{} {}{}, {} {}",
+										crate::i18n::translate(
+											"notifications-notification-rail-open"
+										),
+										channel.name,
+										if in_call {
+											crate::i18n::translate(
+												"notifications-notification-rail-in-a-call",
+											)
+										} else if unread {
+											crate::i18n::translate(
+												"notifications-notification-rail-unread",
+											)
+										} else {
+											String::new()
+										},
+										count,
+										crate::i18n::translate(
+											"notifications-notification-rail-notifications"
+										)
+									),
+								)
+							});
+							design::rail_name(&response, &channel.name);
+							self.preload.conversation(&response, || Some(channel.id));
+							if response.clicked() {
+								self.guild = None;
+								selected = Some(channel.id);
+							}
+						}
+						let (line, _) = ui
+							.allocate_exact_size(egui::vec2(RAIL_TILE, 2.0), egui::Sense::hover());
+						ui.painter().rect_filled(
+							egui::Rect::from_center_size(line.center(), egui::vec2(27.0, 2.0)),
+							1,
+							design::glass(ui, colors.raised).0,
+						);
+						self.server_folders(ui, state, commands);
+						self.add_server_tile(ui, state, RAIL_TILE);
+					});
+			});
 		if let Some(id) = selected
 			&& let Some(command) = state.select(id)
 		{
@@ -564,7 +594,7 @@ mod tests {
 					events,
 					..Default::default()
 				},
-				|ui| view.notification_rail_contents(ui, &mut state, &mut vec![]),
+				|ui| view.notification_rail(ui, &mut state, &mut vec![]),
 			);
 			output.drop_without_applying_deltas();
 		};
@@ -610,7 +640,7 @@ mod tests {
 					if !enabled {
 						ui.disable();
 					}
-					view.notification_rail_contents(ui, state, &mut vec![]);
+					view.notification_rail(ui, state, &mut vec![]);
 				},
 			);
 			let listed = output
@@ -699,7 +729,7 @@ mod tests {
 							.nodes
 							.iter()
 							.filter_map(|(_, node)| node.label().map(str::to_owned))
-							.collect()
+							.collect::<Vec<_>>()
 					})
 					.unwrap_or_default();
 				output.drop_without_applying_deltas();
@@ -752,7 +782,7 @@ mod tests {
 		assert!(tab(&drawn(&mut state, false)), "Pending shows its count");
 		assert!(!tab(&drawn(&mut state, true)), "Pending hides its count");
 		// The message-request group in the conversation list keeps its count off as well.
-		let heading = crate::i18n::translate("channel-list-heading-message-requests");
+		let heading = crate::i18n::translate("message-requests-title");
 		let group = |texts: &[(String, egui::Rect)]| {
 			let row = texts
 				.iter()
@@ -797,6 +827,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(44),
 				guild: None,
@@ -810,6 +841,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}),
 		);
 		apply(
@@ -828,6 +860,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(45),
 				guild: None,
@@ -841,6 +874,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}),
 		);
 		apply(

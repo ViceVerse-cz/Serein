@@ -87,8 +87,8 @@ fn dave_two_parties_encrypt_decrypt_reject_tampering_and_transition_gate() {
 	committed.extend(commit);
 	let mut welcomed = vec![0, 5];
 	welcomed.extend(welcome);
-	assert_eq!(alice.group_changed(29, &committed).unwrap(), 5);
-	assert_eq!(bob.group_changed(30, &welcomed).unwrap(), 5);
+	assert_eq!(alice.group_changed(29, &committed).unwrap(), Some(5));
+	assert_eq!(bob.group_changed(30, &welcomed).unwrap(), Some(5));
 	assert!(!alice.ready);
 	assert!(!bob.ready);
 	alice.execute(5).unwrap();
@@ -123,7 +123,10 @@ fn dave_two_parties_encrypt_decrypt_reject_tampering_and_transition_gate() {
 	);
 	bob.reset().unwrap();
 	assert!(!bob.ready);
-	assert!(bob.session.encrypt_opus(b"private voice").is_err());
+	// After reset the wrapper is not ready, so transport never sends; the session
+	// itself keeps its ratchets across same-identity reinit (staged model).
+	assert!(!bob.session.is_ready());
+	assert!(bob.session.encrypt_opus(b"never plaintext").is_err());
 }
 
 #[test]
@@ -140,6 +143,39 @@ fn welcome_cannot_add_an_unexpected_dm_peer() {
 	assert!(bob.group_changed(30, &welcomed).is_err());
 	assert!(!bob.ready);
 	assert!(bob.execute(0).is_err());
+}
+
+#[test]
+fn a_250_person_channel_welcomes_one_more() {
+	let server = Delivery::new();
+	let everyone: Vec<u64> = (1..=250).collect();
+	let mut alice = Dave::new(1, None, 3).unwrap();
+	alice.session.set_external_sender(&server.external).unwrap();
+	alice.connect(&everyone).unwrap();
+	let mut proposals = Vec::new();
+	let mut last = None;
+	for user in 2..=250 {
+		let mut member = Dave::new(user, None, 3).unwrap();
+		let package = member.key_package().unwrap();
+		let payload = server.add_proposal(&alice, &package);
+		proposals.extend(
+			VLBytes::tls_deserialize_exact_bytes(&payload[1..])
+				.unwrap()
+				.as_slice(),
+		);
+		last = Some(member);
+	}
+	let mut payload = vec![0];
+	payload.extend(VLBytes::new(proposals).tls_serialize_detached().unwrap());
+	let (_, welcome) = Delivery::split(&alice.proposals(&payload).unwrap().unwrap());
+	let mut bob = last.unwrap();
+	bob.session.set_external_sender(&server.external).unwrap();
+	bob.connect(&everyone).unwrap();
+	bob.group_changed(30, &[&[0, 0], welcome.as_slice()].concat())
+		.unwrap()
+		.unwrap();
+	assert!(bob.ready);
+	assert_eq!(bob.session.get_user_ids().unwrap().len(), 250);
 }
 
 #[test]
@@ -163,16 +199,29 @@ fn guild_three_party_join_remove_and_empty_room_fail_closed() {
 	}
 	let (commit, welcome) = server.add(&mut alice, &bob.key_package().unwrap());
 	let transition = |bytes: &[u8], id: u16| [id.to_be_bytes().as_slice(), bytes].concat();
-	alice.group_changed(29, &transition(&commit, 0)).unwrap();
-	bob.group_changed(30, &transition(&welcome, 0)).unwrap();
+	alice
+		.group_changed(29, &transition(&commit, 0))
+		.unwrap()
+		.unwrap();
+	bob.group_changed(30, &transition(&welcome, 0))
+		.unwrap()
+		.unwrap();
 	let package = charlie.key_package().unwrap();
 	let proposal = server.add_proposal(&alice, &package);
 	let result = alice.proposals(&proposal).unwrap().unwrap();
 	bob.proposals(&proposal).unwrap();
 	let (commit, welcome) = Delivery::split(&result);
-	alice.group_changed(29, &transition(&commit, 7)).unwrap();
-	bob.group_changed(29, &transition(&commit, 7)).unwrap();
-	charlie.group_changed(30, &transition(&welcome, 7)).unwrap();
+	alice
+		.group_changed(29, &transition(&commit, 7))
+		.unwrap()
+		.unwrap();
+	bob.group_changed(29, &transition(&commit, 7))
+		.unwrap()
+		.unwrap();
+	charlie
+		.group_changed(30, &transition(&welcome, 7))
+		.unwrap()
+		.unwrap();
 	assert!(alice.ready && bob.ready && !charlie.ready);
 	for member in [&mut alice, &mut bob, &mut charlie] {
 		member.execute(7).unwrap();
@@ -212,8 +261,13 @@ fn guild_three_party_join_remove_and_empty_room_fail_closed() {
 	bob.proposals(&proposal).unwrap();
 	let (commit, welcome) = Delivery::split(&result);
 	assert!(welcome.is_empty());
-	alice.group_changed(29, &transition(&commit, 8)).unwrap();
-	bob.group_changed(29, &transition(&commit, 8)).unwrap();
+	alice
+		.group_changed(29, &transition(&commit, 8))
+		.unwrap()
+		.unwrap();
+	bob.group_changed(29, &transition(&commit, 8))
+		.unwrap()
+		.unwrap();
 	alice.execute(8).unwrap();
 	bob.execute(8).unwrap();
 	let audio = alice
@@ -241,7 +295,11 @@ fn guild_three_party_join_remove_and_empty_room_fail_closed() {
 	alice.wait_for_peer().unwrap();
 	assert!(alice.waiting);
 	assert!(!alice.ready);
-	assert!(alice.connect(&(10..74).collect::<Vec<_>>()).is_err());
+	assert!(
+		alice
+			.connect(&(10..10 + crate::crypto::MAX_MEMBERS as u64).collect::<Vec<_>>())
+			.is_err()
+	);
 	assert!(alice.connect(&[0]).is_err());
 	assert!(!alice.contains(10));
 	let mut dm = Dave::new(1, Some(2), 3).unwrap();
@@ -270,6 +328,7 @@ fn guild_welcome_requires_announced_members_and_rejects_duplicate_credentials() 
 	let (commit, welcome) = server.add(&mut alice, &bob.key_package().unwrap());
 	alice
 		.group_changed(29, &[&[0, 0], commit.as_slice()].concat())
+		.unwrap()
 		.unwrap();
 	// The welcome is cryptographically valid but Alice was never announced to Bob.
 	assert!(
@@ -278,13 +337,10 @@ fn guild_welcome_requires_announced_members_and_rejects_duplicate_credentials() 
 	);
 	assert!(!bob.ready);
 	let mut duplicate = Dave::new(2, None, 3).unwrap();
-	let (commit, _) = server.add(&mut alice, &duplicate.key_package().unwrap());
-	assert!(
-		alice
-			.group_changed(29, &[&[0, 0], commit.as_slice()].concat())
-			.is_err()
-	);
-	assert!(!alice.ready);
+	let roster_before = alice.session.get_user_ids().unwrap();
+	let duplicate_proposal = server.add_proposal(&alice, &duplicate.key_package().unwrap());
+	assert!(alice.proposals(&duplicate_proposal).is_err());
+	assert_eq!(alice.session.get_user_ids().unwrap(), roster_before);
 }
 
 #[test]
@@ -297,7 +353,7 @@ fn protocol_transitions_execute_independently_of_mls_and_do_not_clobber_pending(
 	// Case 1: Opcode 21 / 22 protocol transition arrives before MLS welcome / commit.
 	// In multi-user channels, Discord negotiates protocol version 1 and executes it before MLS.
 	assert!(!alice.session.is_ready());
-	alice.prepare_protocol(1);
+	alice.prepare_protocol(1).unwrap();
 	assert_eq!(alice.pending_protocol, Some(1));
 	assert_eq!(alice.pending, None);
 	assert!(!alice.ready);
@@ -322,30 +378,50 @@ fn protocol_transitions_execute_independently_of_mls_and_do_not_clobber_pending(
 	let transition = |bytes: &[u8], id: u16| [id.to_be_bytes().as_slice(), bytes].concat();
 
 	// Bob receives MLS welcome with transition id 5.
-	bob.group_changed(30, &transition(&welcome, 5)).unwrap();
+	bob.group_changed(30, &transition(&welcome, 5))
+		.unwrap()
+		.unwrap();
 	assert_eq!(bob.pending, Some(5));
 	assert!(bob.session.is_ready());
 	assert!(!bob.ready);
+	// The privacy code stays on the executed epoch until the MLS execute.
+	assert_eq!(bob.session.voice_privacy_code(), None);
 
 	// Opcode 21 arrives for Bob with protocol transition id 2.
 	// It must NOT clobber Bob's pending MLS transition.
-	bob.prepare_protocol(2);
+	bob.prepare_protocol(2).unwrap();
 	assert_eq!(bob.pending_protocol, Some(2));
 	assert_eq!(bob.pending, Some(5));
 
-	// Executing protocol transition clears pending_protocol without clearing pending MLS.
+	// Executing protocol transition clears pending_protocol without clearing pending MLS,
+	// and must not install the pending epoch's sending key.
+	let bob_ciphertext = bob
+		.session
+		.encrypt_opus(b"protocol execute must not rekey")
+		.is_ok();
 	bob.execute(2).unwrap();
 	assert_eq!(bob.pending_protocol, None);
 	assert_eq!(bob.pending, Some(5));
 	assert!(!bob.ready);
+	assert_eq!(
+		bob.session
+			.encrypt_opus(b"protocol execute must not rekey")
+			.is_ok(),
+		bob_ciphertext
+	);
+	assert_eq!(bob.session.voice_privacy_code(), None);
 
-	// Executing MLS transition clears pending and sets ready.
+	// Executing MLS transition clears pending, sets ready, and publishes the code.
 	bob.execute(5).unwrap();
+	assert!(bob.session.voice_privacy_code().is_some());
 	assert_eq!(bob.pending, None);
 	assert!(bob.ready);
 
 	// Alice processes and executes the commit to establish the group with Bob.
-	alice.group_changed(29, &transition(&commit, 5)).unwrap();
+	alice
+		.group_changed(29, &transition(&commit, 5))
+		.unwrap()
+		.unwrap();
 	alice.execute(5).unwrap();
 
 	// Case 3: Protocol transition prepared first, then MLS transition prepared.
@@ -355,7 +431,7 @@ fn protocol_transitions_execute_independently_of_mls_and_do_not_clobber_pending(
 		.set_external_sender(&server.external)
 		.unwrap();
 	charlie.connect(&[1, 2, 4]).unwrap();
-	charlie.prepare_protocol(10);
+	charlie.prepare_protocol(10).unwrap();
 	assert_eq!(charlie.pending_protocol, Some(10));
 	assert_eq!(charlie.pending, None);
 
@@ -365,6 +441,7 @@ fn protocol_transitions_execute_independently_of_mls_and_do_not_clobber_pending(
 	let (_, welcome) = Delivery::split(&result);
 	charlie
 		.group_changed(30, &transition(&welcome, 11))
+		.unwrap()
 		.unwrap();
 	assert_eq!(charlie.pending_protocol, Some(10));
 	assert_eq!(charlie.pending, Some(11));

@@ -603,6 +603,7 @@ mod tests {
 				.map(|id| Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,
@@ -616,6 +617,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				})
 				.collect(),
 			..State::default()
@@ -701,6 +703,9 @@ mod tests {
 				id: Id(id),
 				name: "Synthetic guild".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 			})
 			.collect();
@@ -1161,6 +1166,7 @@ mod tests {
 						sticker: None,
 						channel: Id(if invalid == 1 { 2 } else { 1 }),
 						content: "Pending".into(),
+						draft_content: None,
 						attachments: vec![],
 						nonce: "synthetic".into(),
 						delivery: Delivery::Ambiguous,
@@ -1189,6 +1195,7 @@ mod tests {
 				sticker: None,
 				channel: Id(1),
 				content: "Pending".into(),
+				draft_content: None,
 				attachments: vec![],
 				nonce: "synthetic".into(),
 				delivery: Delivery::Ambiguous,
@@ -1219,6 +1226,7 @@ mod tests {
 				sticker: None,
 				channel: Id(2),
 				content: "Pending".into(),
+				draft_content: None,
 				attachments: vec![],
 				nonce: "other".into(),
 				delivery: Delivery::Ambiguous,
@@ -1272,6 +1280,7 @@ mod tests {
 				sticker: None,
 				channel: Id(1),
 				content: "Pending".into(),
+				draft_content: None,
 				attachments: vec![],
 				nonce: "synthetic".into(),
 				delivery: Delivery::Ambiguous,
