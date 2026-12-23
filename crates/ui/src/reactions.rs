@@ -275,24 +275,30 @@ pub fn show(
 		if can_add && enabled && !writing && !refreshing {
 			let label = crate::i18n::translate("reactions-add-button-add-reaction");
 			// The pill keeps its stable per-message id, focus, and accessible name while
-			// its glyph is hidden. A keyboard-focused pill paints its glyph: focus is
-			// scoped to this pill's id (not whichever widget is focused), and resolving
-			// it from last pass draws the glyph a pass after tabbing onto it, so only the
-			// gain that first reveals a hidden pill requests the extra repaint.
+			// its glyph is hidden. `egui::Button` has no id setter, so the id is pinned
+			// by scoping the button under an explicit `scope_id`; that makes the widget
+			// id exactly `pill_id`, which scopes the focus check to this pill (not
+			// whichever widget is focused). Resolving focus from last pass draws the
+			// glyph a pass after tabbing onto it, so only the gain that first reveals a
+			// hidden pill requests the extra repaint.
 			let pill_id = ui.make_persistent_id(("add-reaction", message));
 			let focused = ui
 				.ctx()
 				.memory(|memory| memory.focused())
 				.is_some_and(|id| id == pill_id);
-			let response = ui.add(inline_add_button(add_visible, focused, pill_id));
+			let response = ui
+				.scope_builder(egui::UiBuilder::new().scope_id(pill_id), |ui| {
+					let response = ui.add(inline_add_button(add_visible, focused));
+					if response.gained_focus() && !add_visible {
+						ui.ctx().request_repaint();
+					}
+					response.widget_info(|| {
+						egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
+					});
+					crate::icons::immediate_tooltip(response, &label)
+				})
+				.inner;
 			debug_assert_eq!(response.id, pill_id);
-			if response.gained_focus() && !add_visible {
-				ui.ctx().request_repaint();
-			}
-			response.widget_info(|| {
-				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
-			});
-			let response = crate::icons::immediate_tooltip(response, &label);
 			if response.clicked() {
 				action = Some(Action::Add(response.rect, response.id));
 			}
@@ -304,12 +310,12 @@ pub fn show(
 /// The inline add-reaction pill button (icon only; its label is the accessible name). Painted
 /// only while its row is hovered, its picker is open, or it holds keyboard focus; the reserved
 /// space stays either way (see [`ADD_WIDTH`]), so the row does not jump when it appears.
-fn inline_add_button(visible: bool, focused: bool, id: egui::Id) -> egui::Button<'static> {
+fn inline_add_button(visible: bool, focused: bool) -> egui::Button<'static> {
 	let shown = visible || focused;
 	// 18px matches the emoji images in the neighbouring pills; the colour follows
 	// the button's state (fallback_text_color) instead of a baked-in ink.
 	// The paint closure only receives the atom's rect and colour, so the caller
-	// resolves focus and hands the pill its stable id (see `show`).
+	// resolves focus and pins the pill's stable id with an explicit `scope_id` (see `show`).
 	egui::Button::new(egui::Atom::paint(
 		egui::Vec2::splat(18.0),
 		move |ui, args| {
@@ -323,7 +329,6 @@ fn inline_add_button(visible: bool, focused: bool, id: egui::Id) -> egui::Button
 			}
 		},
 	))
-	.id(id)
 	.min_size(egui::vec2(ADD_WIDTH, 26.0))
 	.corner_radius(6)
 	// While hidden, drop the frame's fill and stroke (the margin stays, so the pill's
