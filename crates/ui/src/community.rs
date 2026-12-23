@@ -507,7 +507,12 @@ impl MessagingUi {
 				} else {
 					// At/past every known goal (33, incl. the 36-goal servers) Discord
 					// drops the denominator: bare count under the \u{1f389} label.
-					translate_count("boost-goal-boosts", boosts as usize, &[])
+					// $count selects plurals (cs/pl/ru); $boosts fills the other catalogs.
+					translate_count(
+						"boost-goal-boosts",
+						boosts as usize,
+						&[("boosts", &boosts.to_string())],
+					)
 				};
 				let label = if pending {
 					translate("boost-goal")
