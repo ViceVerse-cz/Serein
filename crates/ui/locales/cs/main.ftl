@@ -7132,6 +7132,7 @@ screen-audio-share = Sdílet zvuk
 
 screen-private-preview = Soukromý náhled
 screen-private-paused = Sdílení pozastaveno
+screen-replacement-refused = Nový zdroj se nepodařilo sdílet. Sdílení zůstává pozastavené.
 screen-private-resume = Pokračovat
 screen-private-current = Stále sdílíte
 screen-private-silent = Bez sdíleného zvuku

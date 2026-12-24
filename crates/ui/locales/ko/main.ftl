@@ -7013,6 +7013,7 @@ screen-audio-share = 소리 공유
 
 screen-private-preview = 비공개 미리보기
 screen-private-paused = 공유 일시 중지됨
+screen-replacement-refused = 새 소스를 공유할 수 없습니다. 공유는 일시 중지 상태로 유지됩니다.
 screen-private-resume = 다시 시작
 screen-private-current = 현재 공유 중
 screen-private-silent = 오디오 공유 안 함

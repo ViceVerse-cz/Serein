@@ -7163,6 +7163,7 @@ screen-audio-share = Передавать звук
 
 screen-private-preview = Личный предпросмотр
 screen-private-paused = Трансляция приостановлена
+screen-replacement-refused = Не удалось начать трансляцию нового источника. Трансляция остаётся на паузе.
 screen-private-resume = Возобновить
 screen-private-current = Трансляция продолжается
 screen-private-silent = Без звука

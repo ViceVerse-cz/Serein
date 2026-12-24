@@ -7163,6 +7163,7 @@ screen-audio-share = Share sound
 
 screen-private-preview = Private preview
 screen-private-paused = Sharing paused
+screen-replacement-refused = The new source could not be shared. Sharing is still paused.
 screen-private-resume = Resume
 screen-private-current = Still sharing
 screen-private-silent = No shared audio

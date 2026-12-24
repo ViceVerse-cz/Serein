@@ -7077,6 +7077,7 @@ screen-audio-share = Condividi audio
 
 screen-private-preview = Anteprima privata
 screen-private-paused = Condivisione in pausa
+screen-replacement-refused = Impossibile condividere la nuova sorgente. La condivisione resta in pausa.
 screen-private-resume = Riprendi
 screen-private-current = Ancora in condivisione
 screen-private-silent = Nessun audio condiviso

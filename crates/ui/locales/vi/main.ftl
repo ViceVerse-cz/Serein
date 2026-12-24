@@ -7049,6 +7049,7 @@ screen-audio-share = Chia sẻ âm thanh
 
 screen-private-preview = Xem trước riêng tư
 screen-private-paused = Đã tạm dừng chia sẻ
+screen-replacement-refused = Không thể chia sẻ nguồn mới. Phiên chia sẻ vẫn đang tạm dừng.
 screen-private-resume = Tiếp tục
 screen-private-current = Vẫn đang chia sẻ
 screen-private-silent = Không chia sẻ âm thanh

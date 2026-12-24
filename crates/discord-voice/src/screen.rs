@@ -671,6 +671,11 @@ impl Worker {
 		self.done.as_ref()?.try_recv().ok()
 	}
 
+	/// A refused replacement stays paused, but its capture error is still useful to the sender.
+	pub fn take_replacement_error(&self) -> Option<Cow<'static, str>> {
+		self.done.as_ref()?.try_recv().ok()?.err()
+	}
+
 	/// One local RGBA image at the captured size, replaced at the chosen frame rate while visible.
 	pub fn take_preview(&self) -> Option<image::RgbaImage> {
 		let image = self.preview.try_lock().ok()?.take()?;
@@ -1465,6 +1470,20 @@ fn fit_frame(frame: RawFrame, width: u32, height: u32) -> Result<Vec<u8>, &'stat
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn refused_replacement_reports_capture_error_without_ending_share() {
+		let (complete, done) = mpsc::sync_channel(1);
+		let worker = Worker::synthetic(done);
+		let reason = Cow::Owned(String::from("synthetic capture failure"));
+		complete.send(Err(reason.clone())).unwrap();
+		worker.pause();
+
+		assert!(worker.result().is_none());
+		assert_eq!(worker.take_replacement_error(), Some(reason));
+		assert!(worker.take_replacement_error().is_none());
+		assert!(worker.paused());
+	}
 
 	#[test]
 	fn live_quality_change_cannot_silently_narrow_system_audio() {

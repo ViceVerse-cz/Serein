@@ -781,6 +781,10 @@ impl Screen {
 				} else if live.worker.paused() {
 					live.replacement = None;
 					ui.screen.finish_settings_change(None);
+					let warning = live.worker.take_replacement_error().unwrap_or_else(|| {
+						ui::i18n::translate("screen-replacement-refused").into()
+					});
+					ui.toasts.push(ui::design::Level::Warning, warning);
 				} else {
 					live.source = settings.source;
 					live.replacement = None;

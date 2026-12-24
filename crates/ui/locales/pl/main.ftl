@@ -7160,6 +7160,7 @@ screen-audio-share = Udostępnij dźwięk
 
 screen-private-preview = Prywatny podgląd
 screen-private-paused = Udostępnianie wstrzymane
+screen-replacement-refused = Nie udało się udostępnić nowego źródła. Udostępnianie pozostaje wstrzymane.
 screen-private-resume = Wznów
 screen-private-current = Nadal udostępniasz
 screen-private-silent = Bez dźwięku

@@ -7001,6 +7001,7 @@ screen-audio-share = 共享声音
 
 screen-private-preview = 私密预览
 screen-private-paused = 共享已暂停
+screen-replacement-refused = 无法共享新来源。共享仍处于暂停状态。
 screen-private-resume = 继续共享
 screen-private-current = 仍在共享
 screen-private-silent = 不共享音频

@@ -6991,6 +6991,7 @@ screen-audio-share = Sesi paylaşın
 
 screen-private-preview = Özel önizleme
 screen-private-paused = Paylaşım duraklatıldı
+screen-replacement-refused = Yeni kaynak paylaşılamadı. Paylaşım duraklatılmış durumda.
 screen-private-resume = Sürdürün
 screen-private-current = Paylaşım devam ediyor
 screen-private-silent = Ses paylaşılmıyor

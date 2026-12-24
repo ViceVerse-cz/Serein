@@ -6973,6 +6973,7 @@ screen-audio-share = 音声を共有
 
 screen-private-preview = 自分だけのプレビュー
 screen-private-paused = 共有を一時停止中
+screen-replacement-refused = 新しいソースを共有できませんでした。共有は一時停止したままです。
 screen-private-resume = 再開
 screen-private-current = 現在共有中
 screen-private-silent = 音声共有なし
