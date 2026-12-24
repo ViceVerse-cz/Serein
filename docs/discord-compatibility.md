@@ -955,13 +955,18 @@ the passing local WebSocket/reducer/UI tests from still-unverified Discord disco
 
 ## Partial user profiles — September 22, 2026
 
-The extended-profile decoder accepts explicit null summary lists as unavailable,
-retains the returned user identity, and keeps the existing byte/item limits and
-malformed-data rejection. Empty mutual-server lists alone do not indicate failure.
-Missing profile metadata already marks the result as limited, consistent with the
-[public profile implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/profile.py).
-Limited results and failed requests show “Unable to load parts of profile” above
-the identity; failed requests retain Retry with the fixed error category on hover.
+The extended-profile decoder accepts explicit null summary lists (badges, connections,
+mutual guilds and friends) as unavailable, retains the returned user identity, and keeps
+the existing byte/item limits and malformed-data rejection. Null or over-cap summary
+lists are expected shapes — restricted and private profiles, bots, sections that were
+not requested, and lists this client's caps truncate by design — so they do not raise
+the “Unable to load parts of profile” warning. The warning is reserved for truncated
+identity text and failed requests; a guild-scoped profile read that the service refuses
+(for example someone no longer in that server) falls back to the global profile read.
+Missing account or server-profile metadata is likewise not a display failure, but it
+still blocks editing: when the editable fields (display name, bio, pronouns, nickname)
+themselves are missing or truncated in the retained copy, own-profile and server-profile
+saves stay disabled rather than overwrite values this client never saw.
 This does not infer whether someone blocked the account or bypass service access
 restrictions. Synthetic parser/UI checks are not live normal-account verification.
 

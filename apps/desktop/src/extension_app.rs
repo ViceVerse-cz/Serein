@@ -407,7 +407,7 @@ pub fn snapshot(
 			.as_ref()
 			.filter(|profile| {
 				profile.user.id == current.id
-					&& !profile.limited
+					&& !profile.edit_incomplete
 					&& !state.own_profile.loading
 					&& !state.own_profile.reload_required
 					&& state.own_profile.error.is_none()
@@ -2035,6 +2035,7 @@ mod tests {
 			badge_catalog: None,
 			private: false,
 			limited: false,
+			edit_incomplete: false,
 		});
 		let guild = state.guilds[0].clone();
 		state.guilds.extend((1..=150).map(|id| model::Guild {
