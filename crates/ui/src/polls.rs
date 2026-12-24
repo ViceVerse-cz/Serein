@@ -320,6 +320,7 @@ pub fn show_voters(
 		|| answer.media.text.clone(),
 		|emoji| format!("{} {}", emoji.label(), answer.media.text),
 	);
+	let can_page = state.readable_poll_voters_source(voters.message).is_some();
 	let mut more = false;
 	let mut close = false;
 	let mut profile = None;
@@ -339,6 +340,7 @@ pub fn show_voters(
 						exhausted: voters.exhausted,
 						limited: voters.limited,
 						error: voters.error,
+						can_page,
 						first_page,
 						loading_key: "polls-voters-loading",
 						empty_key: "polls-voters-none",

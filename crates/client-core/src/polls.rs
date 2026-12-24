@@ -112,14 +112,18 @@ impl State {
 				&& self.can_read_history(channel)
 		})
 	}
-	pub fn request_poll_voters(&mut self, message: Id, answer: u32) -> Option<crate::Command> {
+	/// The same poll, but only while the session can also read a page of its voters.
+	pub fn readable_poll_voters_source(&self, message: Id) -> Option<&Message> {
 		if self.auth != AuthState::Authenticated
 			|| !self.gateway_connected
 			|| self.freshness != Freshness::Fresh
 		{
 			return None;
 		}
-		let source = self.poll_voters_source(message)?;
+		self.poll_voters_source(message)
+	}
+	pub fn request_poll_voters(&mut self, message: Id, answer: u32) -> Option<crate::Command> {
+		let source = self.readable_poll_voters_source(message)?;
 		let channel = source.channel;
 		let poll = source.poll.as_ref()?;
 		if !poll.results_known || !poll.answers.iter().any(|a| a.id == answer && a.votes > 0) {
@@ -156,6 +160,8 @@ impl State {
 		}))
 	}
 	pub fn next_poll_voters_page(&mut self) -> Option<crate::Command> {
+		let message = self.polls.voters.as_ref()?.message;
+		self.readable_poll_voters_source(message)?;
 		let voters = self.polls.voters.as_mut()?;
 		if voters.loading || voters.exhausted || voters.users.len() >= MAX_REACTION_USERS {
 			return None;
@@ -190,7 +196,9 @@ impl State {
 		match page.result {
 			Ok(users) => {
 				if users.len() > REACTION_USER_PAGE || users.iter().any(|user| user.id.0 == 0) {
-					return Err("Invalid poll voters");
+					// Returning an error here would clear the conversation's history.
+					voters.error = Some(Failure::Protocol.label());
+					return Ok(());
 				}
 				let end = merge_user_page(&mut voters.users, &mut voters.bytes, users);
 				voters.exhausted |= end != PageEnd::More;
@@ -476,6 +484,10 @@ mod tests {
 		state
 			.apply_poll_voters(page(1, first.request, (1..=100).map(user).collect()))
 			.unwrap();
+		// A later page needs the same live, readable conversation as the first.
+		state.freshness = Freshness::Stale;
+		assert!(state.next_poll_voters_page().is_none());
+		state.freshness = Freshness::Fresh;
 		let Some(crate::Command::PollVoters(second)) = state.next_poll_voters_page() else {
 			panic!("a full page did not offer the next one")
 		};
@@ -612,6 +624,53 @@ mod tests {
 	}
 
 	#[test]
+	fn a_malformed_voter_page_fails_only_its_own_list() {
+		let message = crate::tests::message(10);
+		let (channel, id) = (message.channel, message.id);
+		let user = |id| User {
+			id: Id(id),
+			..message.author.clone()
+		};
+		for users in [(1..=101).map(user).collect::<Vec<_>>(), vec![user(0)]] {
+			let mut state = State {
+				selected: Some(channel),
+				gateway_connected: true,
+				auth: AuthState::Authenticated,
+				freshness: Freshness::Fresh,
+				..State::default()
+			};
+			state
+				.timeline
+				.insert(message.clone(), false, false)
+				.unwrap();
+			state.polls.voters = Some(Voters {
+				channel,
+				message: id,
+				answer: 1,
+				users: vec![],
+				loading: true,
+				exhausted: false,
+				limited: false,
+				error: None,
+				bytes: 0,
+				request: 1,
+			});
+			let page = VotersPage {
+				channel,
+				message: id,
+				answer: 1,
+				request: 1,
+				result: Ok(users),
+			};
+			apply(&mut state, crate::Event::PollVoters(page));
+			assert!(state.timeline.get(id).is_some());
+			assert_eq!(state.freshness, Freshness::Fresh);
+			let voters = state.polls.voters.as_ref().unwrap();
+			assert!(voters.error.is_some() && voters.users.is_empty() && !voters.loading);
+		}
+	}
+
+	#[test]
 	fn an_open_voter_list_is_dropped_with_its_poll_message_or_conversation() {
 		let mut message = crate::tests::message(10);
 		let channel = message.channel;
@@ -632,13 +691,21 @@ mod tests {
 		poll.answers[0].votes = 1;
 		message.poll = Some(Box::new(poll));
 		type Leave = fn(&mut State, Id, Id);
-		let cases: [(&str, Leave); 6] = [
+		let cases: [(&str, Leave); 8] = [
 			("delete", |state, channel, id| {
 				apply(state, crate::Event::Delete { channel, id })
 			}),
 			("bulk delete", |state, channel, id| {
 				let ids = vec![id];
 				apply(state, crate::Event::DeleteBulk { channel, ids })
+			}),
+			("channel removed", |state, channel, _| {
+				apply(state, crate::Event::Unavailable(channel))
+			}),
+			("history access lost", |state, _, _| {
+				let previous = state.permission_access();
+				state.channels.clear();
+				state.reconcile_permissions(previous);
 			}),
 			("home", |state, _, _| state.open_home()),
 			("leave", |state, _, _| state.leave_conversation()),
