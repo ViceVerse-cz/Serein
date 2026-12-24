@@ -64,11 +64,13 @@ impl Command {
 	fn from_tag(tag: isize) -> Option<Self> {
 		COMMANDS.get(usize::try_from(tag).ok()?).copied()
 	}
-	/// egui reads these shortcuts itself; a menu key equivalent would swallow the key.
+	/// egui reads these shortcuts itself; a menu key equivalent would swallow the key. Settings
+	/// is here because its chord is the configured Open Settings binding, read in the view.
 	fn typed_in_view(self) -> bool {
 		matches!(
 			self,
-			Self::Undo
+			Self::Settings
+				| Self::Undo
 				| Self::Redo
 				| Self::Cut
 				| Self::Copy
@@ -272,7 +274,10 @@ impl AppMenu {
 		);
 		menu.addItem(&NSMenuItem::separatorItem(mtm));
 		self.command(&menu, "app-menu-updates", Updates, "", None);
-		self.command(&menu, "app-menu-settings", Settings, ",", None);
+		// No key equivalent: Cmd+, is the default Open Settings chord, but the binding is
+		// configurable, so the key must reach egui (which reads the configured chord) instead
+		// of being swallowed here. The item stays clickable.
+		self.command(&menu, "app-menu-settings", Settings, "", None);
 		menu.addItem(&NSMenuItem::separatorItem(mtm));
 		let services = NSMenu::new(mtm);
 		let item = self.native(&menu, "app-menu-services", None, "", None);

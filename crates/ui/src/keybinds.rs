@@ -505,13 +505,20 @@ fn row(
 		);
 		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 			if design::text_action(ui, &crate::i18n::translate("keybinds-row-reset")).clicked() {
-				*bindings.chord_mut(action) = Keybinds::default().chord(action).clone();
-				if *capturing == Some(target) {
-					*capturing = None;
+				let default = Keybinds::default().chord(action).clone();
+				// Reset must not create a duplicate: an older profile can hold the default chord
+				// on another action (see settle_new_actions), leaving this row unassigned.
+				if let Some(other) = bindings.conflict(&default, Some(action), None) {
+					show_conflict(ui, target, other);
+				} else {
+					*bindings.chord_mut(action) = default;
+					if *capturing == Some(target) {
+						*capturing = None;
+					}
+					ui.data_mut(|data| {
+						data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
+					});
 				}
-				ui.data_mut(|data| {
-					data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
-				});
 			}
 			if shortcut_button(ui, bindings.chord(action), active, blink_factor).clicked() {
 				*capturing = Some(target);

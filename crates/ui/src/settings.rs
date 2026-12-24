@@ -453,6 +453,9 @@ impl MessagingUi {
 	}
 
 	fn shortcut_pressed(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
+		// Open Settings matches exactly, so e.g. F6 cannot swallow Shift+F6 bound elsewhere;
+		// the pre-existing shortcuts-list chord keeps its looser matching.
+		let exact = action == model::KeybindAction::OpenSettings;
 		// Text entry only suppresses plain chords; an F-key or Ctrl/Cmd/Alt chord keeps working,
 		// so rebinding Open Settings to e.g. J cannot steal that letter from the composer.
 		let typing = ctx.egui_wants_keyboard_input()
@@ -476,9 +479,13 @@ impl MessagingUi {
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none() || self.settings.open)
 			&& ctx.input(|input| input.focused && !input.events.iter().any(crate::ime_updates_text))
 			&& ctx.input_mut(|input| {
-				chords
-					.iter()
-					.any(|chord| crate::keybinds::pressed(input, chord))
+				chords.iter().any(|chord| {
+					if exact {
+						crate::keybinds::pressed_exact(input, chord)
+					} else {
+						crate::keybinds::pressed(input, chord)
+					}
+				})
 			})
 	}
 
