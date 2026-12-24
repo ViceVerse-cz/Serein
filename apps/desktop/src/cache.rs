@@ -224,6 +224,20 @@ impl HistoryClears {
 	}
 }
 impl Cache {
+	/// Channel-backed cache for unit tests, mirroring the queue-full retry test's setup.
+	#[cfg(test)]
+	pub fn for_test(
+		send: SyncSender<(u64, Id, u64, Operation, Reservation)>,
+		receive: Receiver<(u64, Outcome, Reservation)>,
+	) -> Self {
+		Self {
+			send,
+			receive,
+			budget: Arc::new(Budget::default()),
+			history: Arc::new(HistorySafety::default()),
+		}
+	}
+
 	pub fn delete_messages(&self, generation: u64, account: Id, channel: Id, ids: Vec<Id>) -> bool {
 		let blocked = !self.history.allows(self.history.epoch());
 		self.history.invalidate();

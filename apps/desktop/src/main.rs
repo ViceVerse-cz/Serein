@@ -1175,6 +1175,11 @@ struct Desktop {
 	server_upload: server_upload::ServerUpload,
 	clipboard: Option<clipboard::Paste>,
 	download_close_pending: bool,
+	/// A close is waiting for the last save's folder to reach device preferences.
+	save_folder_close_pending: bool,
+	/// Failed synchronous flushes while that close waits; bounds the wait so a
+	/// permanently failing store cannot trap the window open over a folder hint.
+	save_folder_close_attempts: u8,
 	window: Arc<winit::window::Window>,
 	/// The recent-page request whose cached window was already asked for.
 	cached_history_request: Option<(model::Id, u64)>,
@@ -3009,6 +3014,8 @@ impl Desktop {
 			server_upload: server_upload::ServerUpload::default(),
 			clipboard: None,
 			download_close_pending: false,
+			save_folder_close_pending: false,
+			save_folder_close_attempts: 0,
 			window_blur: transparency_available
 				.then(|| platform::window_effects::Blur::new(window.clone())),
 			window,
@@ -3404,10 +3411,39 @@ impl Desktop {
 			return;
 		}
 		self.app_settings.observe(&self.messaging);
+		// Hidden to the tray or closing: no later ui pass is owed, so a queued
+		// write could still be in flight at exit. Persist synchronously instead.
+		let hidden_or_closing = self.tray_window.hidden
+			|| self.save_folder_close_pending
+			|| self.download_close_pending;
+		if hidden_or_closing && self.app_settings.uncommitted() {
+			if !self.app_settings.save_sync() {
+				self.save_folder_close_attempts =
+					self.save_folder_close_attempts.saturating_add(1);
+			}
+			let saved = &self.app_settings.state;
+			if self.legacy_proxy_pending
+				&& !saved.dirty
+				&& !saved.saving
+				&& !saved.failed
+				&& self.app_settings.current.network_bypass == self.messaging.network_bypass
+			{
+				self.legacy_proxy_pending = false;
+				network::remove_legacy_plugin();
+			}
+			return;
+		}
 		self.cache_pending += usize::from(
 			self.app_settings
 				.save(self.cache.as_ref(), self.state.generation),
 		);
+		if (self.save_folder_close_pending || self.download_close_pending)
+			&& self.app_settings.uncommitted()
+			&& !self.app_settings.save_sync()
+		{
+			self.save_folder_close_attempts =
+				self.save_folder_close_attempts.saturating_add(1);
+		}
 		let saved = &self.app_settings.state;
 		if self.legacy_proxy_pending
 			&& !saved.dirty
@@ -5794,8 +5830,7 @@ impl Desktop {
 					continue;
 				}
 				cache::Outcome::AppPreferencesSaved(result) => {
-					self.app_settings.state.saving = false;
-					self.app_settings.state.failed = result.is_err();
+					self.app_settings.acknowledge_save(result);
 					continue;
 				}
 				cache::Outcome::MinimizeToTray(result) => {
@@ -7030,6 +7065,17 @@ impl eframe::App for Desktop {
 		}
 	}
 	fn on_exit(&mut self) {
+		// Last chance for a folder saved as the window closed: flush it before exit.
+		if let Some(folder) = self.downloads.take_saved_folder() {
+			self.app_settings.remember_save_folder(folder);
+		}
+		if !self.fixture_only
+			&& !self.state.demo
+			&& !self.app_settings.state.saving
+			&& self.app_settings.uncommitted()
+		{
+			self.app_settings.save_sync();
+		}
 		diagnostics::record(
 			diagnostics::Category::App,
 			diagnostics::Level::Info,
@@ -7133,6 +7179,18 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.sync_reading_zoom(ctx);
 		self.poll(ctx);
+		// Hidden windows run no ui pass, so drain a finished save's folder here too;
+		// the synchronous flush in `save_app_preferences` below persists it this pass.
+		if let Some(folder) = self.downloads.take_saved_folder() {
+			self.app_settings.remember_save_folder(folder);
+		}
+		if self.tray_window.hidden
+			&& !self.fixture_only
+			&& !self.state.demo
+			&& self.app_settings.uncommitted()
+		{
+			self.app_settings.save_sync();
+		}
 		// Here too, not only in `ui`: a timed status must end while the window is minimized or
 		// hidden, when eframe runs only `logic`.
 		self.sync_own_presence(ctx);
@@ -7807,6 +7865,10 @@ impl eframe::App for Desktop {
 		}
 		if close_requested {
 			self.downloads.cancel();
+			// A save the worker finished as the window closed still counts.
+			if let Some(folder) = self.downloads.take_saved_folder() {
+				self.app_settings.remember_save_folder(folder);
+			}
 		}
 		if close_requested && self.downloads.is_active() {
 			self.download_close_pending = true;
@@ -7814,6 +7876,29 @@ impl eframe::App for Desktop {
 		}
 		if self.download_close_pending && !self.downloads.is_active() {
 			self.download_close_pending = false;
+			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+		}
+		// Hold a real close until a just-saved folder is owned by device preferences:
+		// drain it, let this frame's save queue it, then wait for that write.
+		if close_requested
+			&& !self.save_folder_close_pending
+			&& (self.downloads.has_saved_folder() || self.app_settings.awaiting_save())
+			&& !self.downloads.is_active()
+		{
+			if let Some(folder) = self.downloads.take_saved_folder() {
+				self.app_settings.remember_save_folder(folder);
+			}
+			if self.app_settings.awaiting_save() {
+				self.save_folder_close_pending = true;
+				self.save_folder_close_attempts = 0;
+				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+			}
+		}
+		if self.save_folder_close_pending
+			&& !self.downloads.has_saved_folder()
+			&& (self.app_settings.durable() || self.save_folder_close_attempts >= 3)
+		{
+			self.save_folder_close_pending = false;
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 		}
 		self.poll_avatars(&ctx);
