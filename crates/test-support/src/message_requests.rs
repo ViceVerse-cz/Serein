@@ -112,6 +112,7 @@ pub fn message_requests_demo_state() -> State {
 			frame: None,
 			badge_catalog: None,
 			limited: false,
+			edit_incomplete: false,
 			private: false,
 			user,
 		};

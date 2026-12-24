@@ -4345,7 +4345,7 @@ fn card_view(
 						ui.set_width(ui.available_width());
 						ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
 						if view.is_some_and(|v| v.error.is_some())
-							|| data.is_some_and(|data| data.limited)
+							|| data.is_some_and(|data| data.limited && !data.private)
 						{
 							design::notice(
 								ui,
@@ -5455,6 +5455,7 @@ pub fn synthetic(user: &User, guild: Option<Id>) -> model::UserProfile {
         badge_catalog: Some(Box::new(crate::badges::synthetic_catalog())),
         private: false,
         limited: false,
+        edit_incomplete: false,
     }
 }
 
@@ -6981,6 +6982,7 @@ mod tests {
 		let painted = |private: bool| {
 			let mut data = synthetic(&user, None);
 			data.private = private;
+			data.limited = true;
 			let view = ProfileView {
 				user: user.id,
 				guild: None,
@@ -7045,9 +7047,21 @@ mod tests {
 				.iter()
 				.any(|text| text == "MEMBER SINCE" || text == "NOTE")
 		);
+		assert!(
+			!private
+				.iter()
+				.any(|text| text == "Unable to load parts of profile"),
+			"{private:?}"
+		);
 		let public = painted(false);
 		assert!(!public.iter().any(|text| text == "Private Profile"));
 		assert!(public.iter().any(|text| text == "MEMBER SINCE"));
+		assert!(
+			public
+				.iter()
+				.any(|text| text == "Unable to load parts of profile"),
+			"{public:?}"
+		);
 	}
 
 	/// Checks that the hidden-profile-notes tweak leaves the note section out of profiles.
