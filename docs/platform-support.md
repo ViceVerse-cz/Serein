@@ -490,8 +490,19 @@ network access or replacing an installation. It is not evidence of a successful
 live release upgrade or of Windows native installation behavior.
 
 In-app installation requires an extracted Windows release or an installed,
-writable macOS `.app` outside a mounted disk image/App Translocation, or a running
+writable macOS `.app`, or a running
 x86-64 AppImage in a writable directory on a filesystem supporting hard links.
+A newly downloaded, quarantined macOS app that was never moved by Finder runs
+from a read-only translocated copy (`.../AppTranslocation/...`) even when a
+copy already sits in Applications: Terminal moves do not count as moving, and
+moving the bundle while Serein runs does not move the running copy. For that
+launch form the updater recovers the original bundle through the Security
+framework (`SecTranslocateCreateOriginalPathForURL`), validates that it is an
+`.app` containing the same executable, and updates that bundle; if macOS
+cannot report an original, the error tells the user to quit and drag the
+original app into Applications in Finder. A launch straight from a mounted
+disk image (`/Volumes/...`) has no writable original and is rejected with the
+same Finder guidance. This resolution is unverified on a live Mac.
 AppImages retain their original filename, validate the Type 2 ELF architecture,
 and atomically replace the outer image after shutdown. An immediate launch failure
 restores the previous image; the two-second check is not an application-health test.
