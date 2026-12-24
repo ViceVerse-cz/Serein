@@ -345,12 +345,28 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 			);
 		}
 		if entry.path().join("refused").is_file() {
+			// A refusal belongs to the installation that recorded it. Another
+			// copy in this folder must neither consume it nor be blocked by it,
+			// so a different destination skips the stage entirely instead of
+			// falling through to the leftover cleanup below.
+			let recorded = fs::read(entry.path().join("expected-destination"))
+				.ok()
+				.filter(|bytes| !bytes.is_empty() && bytes.len() <= 4096);
+			let mine = recorded
+				.as_deref()
+				.is_some_and(|bytes| installation.as_os_str().as_encoded_bytes() == bytes);
+			if !mine {
+				continue;
+			}
 			// Consume the refusal now: shutdown handed cleanup to the helper,
 			// which left the stage behind, and staging failure bypasses the
 			// download cleanup. Report once, then remove the backup-free stage
-			// so a retry can proceed; backup recovery below stays untouched.
+			// so a retry can proceed; stages with backups keep the recovery
+			// reporting below.
 			let has_backup = entry.path().join("previous.app").exists()
-				|| entry.path().join("failed.app").exists();
+				|| entry.path().join("previous").exists()
+				|| entry.path().join("failed.app").exists()
+				|| entry.path().join("previous.AppImage").exists();
 			if !has_backup {
 				cleanup(&entry.path());
 			}
@@ -825,6 +841,11 @@ pub(super) fn unpack(
 	if let Some(hash) = destination_hash {
 		fs::write(directory.join("expected-cdhash"), hash)
 			.map_err(|_| "Cannot record the verified destination.".to_owned())?;
+		fs::write(
+			directory.join("expected-destination"),
+			installed.path.as_os_str().as_encoded_bytes(),
+		)
+		.map_err(|_| "Cannot record the verified destination.".to_owned())?;
 	}
 	fs::remove_file(directory.join("package.zip"))
 		.map_err(|_| "Cannot clean the verified update archive.".to_owned())?;
