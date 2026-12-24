@@ -453,6 +453,21 @@ impl MessagingUi {
 	}
 
 	fn shortcut_pressed(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
+		// Text entry only suppresses plain chords; an F-key or Ctrl/Cmd/Alt chord keeps working,
+		// so rebinding Open Settings to e.g. J cannot steal that letter from the composer.
+		let typing = ctx.egui_wants_keyboard_input()
+			|| ctx.input(|input| {
+				input
+					.events
+					.iter()
+					.any(|event| matches!(event, egui::Event::Text(_) | egui::Event::Paste(_)))
+			});
+		let chords: Vec<model::KeyChord> = self
+			.keybinds
+			.chords(action)
+			.filter(|chord| !typing || crate::keybinds::works_while_typing(chord))
+			.cloned()
+			.collect();
 		!self.server_settings.is_open()
 			&& !self.switcher.is_open()
 			&& self.keybind_capture.is_none()
@@ -461,8 +476,8 @@ impl MessagingUi {
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none() || self.settings.open)
 			&& ctx.input(|input| input.focused && !input.events.iter().any(crate::ime_updates_text))
 			&& ctx.input_mut(|input| {
-				self.keybinds
-					.chords(action)
+				chords
+					.iter()
 					.any(|chord| crate::keybinds::pressed(input, chord))
 			})
 	}
