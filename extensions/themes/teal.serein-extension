@@ -38,7 +38,7 @@
         "base": "#E8F4F5",
         "sidebar": "#D8ECEE",
         "chat": "#F4FAF8",
-        "raised": "#FFFFFF",
+        "raised": "#FCFCFC",
         "hover": "#C6E4E6",
         "selected": "#B0DCDD",
         "border": "#82C2C3",
@@ -54,7 +54,7 @@
         "mention_bg": "#CCECE7",
         "mention_text": "#1A5248"
       },
-      "backdrop": ["#D0E7EA", "#FFFFFF"]
+      "backdrop": ["#D0E7EA", "#FCFCFC"]
     },
     "style": {
       "body_size": 15,

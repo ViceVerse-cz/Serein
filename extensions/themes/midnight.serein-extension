@@ -37,7 +37,7 @@
         "base": "#DFE4F4",
         "sidebar": "#E9EDF8",
         "chat": "#F5F7FF",
-        "raised": "#FFFFFF",
+        "raised": "#FCFCFC",
         "hover": "#E1E7F6",
         "selected": "#CFD9F0",
         "border": "#B4C0DB",

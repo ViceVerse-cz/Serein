@@ -37,8 +37,8 @@
       "colors": {
         "base": "#FAF8FC",
         "sidebar": "#F1ECF7",
-        "chat": "#FFFFFF",
-        "raised": "#FFFFFF",
+        "chat": "#FCFCFC",
+        "raised": "#FCFCFC",
         "hover": "#E5DCF0",
         "selected": "#D5C7E6",
         "border": "#C4B2DA",
@@ -54,7 +54,7 @@
         "mention_bg": "#F3E8FF",
         "mention_text": "#6B21A8"
       },
-      "backdrop": ["#ECE4F5", "#FFFFFF"]
+      "backdrop": ["#ECE4F5", "#FCFCFC"]
     },
     "style": {
       "body_size": 15,

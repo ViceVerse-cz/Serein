@@ -66,7 +66,7 @@ pub enum Variant {
 	/// The house palette: neutral grey surfaces, following the light/dark preference.
 	#[default]
 	Standard = 0,
-	/// Deep black surfaces for OLED displays; plain white in light mode.
+	/// Deep black surfaces for OLED displays; near-white in light mode.
 	Eclipse = 1,
 	/// Blue-grey surfaces.
 	Slate = 2,
@@ -385,7 +385,7 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 		Variant::Standard => light_common(
 			rgb(0xe4e4e7),
 			rgb(0xf2f2f4),
-			Color32::WHITE,
+			rgb(0xfcfcfc),
 			rgb(0xebebee),
 			rgb(0xe8e8eb),
 			rgb(0xdadade),
@@ -401,9 +401,9 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x1c1c20),
 		),
 		Variant::Eclipse => light_common(
-			Color32::WHITE,
-			rgb(0xfafafb),
-			rgb(0xfafafb),
+			rgb(0xfcfcfc),
+			rgb(0xfcfcfc),
+			rgb(0xfcfcfc),
 			rgb(0xf0f0f2),
 			rgb(0xefeff1),
 			rgb(0xe2e2e6),

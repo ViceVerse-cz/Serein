@@ -37,8 +37,8 @@
       "colors": {
         "base": "#FDFBF7",
         "sidebar": "#F4F1E9",
-        "chat": "#FFFFFF",
-        "raised": "#FFFFFF",
+        "chat": "#FCFCFC",
+        "raised": "#FCFCFC",
         "hover": "#EAE5DA",
         "selected": "#DCD5C6",
         "border": "#CFC6B3",
