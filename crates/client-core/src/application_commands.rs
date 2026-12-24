@@ -73,24 +73,25 @@ impl Catalog {
 	}
 }
 
+/// A one-to-one DM whose recipient is a bot/app. Only these DMs have a
+/// channel application-command index; a regular or group DM does not.
+pub(crate) fn application_channel_is_bot_dm(channel: &model::Channel) -> bool {
+	channel.guild.is_none()
+		&& channel.kind == 1
+		&& channel.recipients.iter().any(|recipient| {
+			matches!(
+				recipient.kind,
+				model::AccountKind::Bot | model::AccountKind::App | model::AccountKind::VerifiedBot
+			)
+		})
+}
+
 fn context_allowed(contexts: &Option<Vec<u8>>, channel: &model::Channel) -> bool {
-	fn is_bot_dm(channel: &model::Channel) -> bool {
-		channel.guild.is_none()
-			&& channel.kind == 1
-			&& channel.recipients.iter().any(|recipient| {
-				matches!(
-					recipient.kind,
-					model::AccountKind::Bot
-						| model::AccountKind::App
-						| model::AccountKind::VerifiedBot
-				)
-			})
-	}
 	contexts.as_ref().is_none_or(|contexts| {
 		contexts.iter().any(|context| match context {
 			0 => channel.guild.is_some(),
-			1 => is_bot_dm(channel),
-			2 => channel.guild.is_none() && !is_bot_dm(channel),
+			1 => application_channel_is_bot_dm(channel),
+			2 => channel.guild.is_none() && !application_channel_is_bot_dm(channel),
 			_ => false,
 		})
 	})
@@ -182,7 +183,12 @@ impl State {
 		{
 			return None;
 		}
-		let guild = self.channel(channel)?.guild;
+		let info = self.channel(channel)?;
+		let guild = info.guild;
+		// The channel index exists only for guilds and one-to-one bot/app DMs.
+		// A regular or group DM asks only for the account index, whose
+		// PRIVATE_CHANNEL commands are the ones usable there.
+		let channel_index = guild.is_some() || application_channel_is_bot_dm(info);
 		let scope = self.application_command_scope(channel);
 		let catalog = &mut self.application_commands;
 		catalog.clear();
@@ -192,6 +198,7 @@ impl State {
 		Some(Command::ApplicationCommands {
 			channel,
 			guild,
+			channel_index,
 			request: catalog.request,
 		})
 	}
@@ -715,8 +722,23 @@ mod tests {
 				dm.can_use_application_command(Id(2), &command),
 				"guild restrictions do not restrict a supported bot DM"
 			);
+			let mut dm = bot_state();
+			assert!(
+				matches!(
+					dm.request_application_commands(Id(2), false),
+					Some(Command::ApplicationCommands {
+						channel_index: true,
+						guild: None,
+						..
+					})
+				),
+				"bot DM asks for its channel index"
+			);
 			// Regular (human) DMs and group DMs can request the catalog too; only
 			// PRIVATE_CHANNEL commands are usable there (context check decides).
+			// They have no channel index of their own: the request must target
+			// only the account index, or Discord refuses the channel route and
+			// the whole catalog fails to load.
 			for kind in [1u8, 3] {
 				let mut human_dm = bot_state();
 				human_dm.channels[0].kind = kind;
@@ -724,6 +746,17 @@ mod tests {
 				assert!(
 					human_dm.can_request_application_commands(Id(2)),
 					"human DM kind {kind} may request user-installed commands"
+				);
+				assert!(
+					matches!(
+						human_dm.request_application_commands(Id(2), false),
+						Some(Command::ApplicationCommands {
+							channel_index: false,
+							guild: None,
+							..
+						})
+					),
+					"human DM kind {kind} asks only for the account index"
 				);
 				let mut private_only = command.clone();
 				private_only.contexts = Some(vec![2]);

@@ -104,6 +104,9 @@ pub enum Command {
 	ApplicationCommands {
 		channel: Id,
 		guild: Option<Id>,
+		/// Whether a guild/channel index exists for this conversation (guild or
+		/// bot DM). Regular and group DMs fetch only the account index.
+		channel_index: bool,
 		request: u64,
 	},
 	MemberSearch(member_search::Request),

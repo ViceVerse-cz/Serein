@@ -113,26 +113,88 @@ impl DiscordApi {
 		&self,
 		channel: model::Id,
 		guild: Option<model::Id>,
+		channel_index: bool,
 	) -> Result<Vec<model::application_commands::Command>, Failure> {
 		if channel.0 == 0 || guild.is_some_and(|id| id.0 == 0) {
 			return Err(Failure::Protocol);
 		}
-		let path = guild.map_or_else(
-			|| format!("/channels/{channel}/application-command-index"),
-			|guild| format!("/guilds/{guild}/application-command-index"),
-		);
-		let mut commands = self.command_index(&path, guild).await?;
+		// The channel index route exists only for guilds and one-to-one bot/app
+		// DMs. Asking it for a regular or group DM is refused, and that refusal
+		// must not discard the account index, which carries the PRIVATE_CHANNEL
+		// commands usable there. A refused channel index therefore falls back
+		// to the account index alone; only session-ending failures propagate.
+		let mut conversation_failure = None;
+		let mut conversation_ok = !channel_index;
+		let mut commands = match (channel_index, guild) {
+			(false, _) => Vec::new(),
+			(true, Some(guild)) => match self
+				.command_index(
+					&format!("/guilds/{guild}/application-command-index"),
+					Some(guild),
+				)
+				.await
+			{
+				Ok(commands) => {
+					conversation_ok = true;
+					commands
+				}
+				Err(failure) if failure.ends_session() => return Err(failure),
+				Err(failure) => {
+					conversation_failure = Some(failure);
+					Vec::new()
+				}
+			},
+			(true, None) => match self
+				.command_index(
+					&format!("/channels/{channel}/application-command-index"),
+					None,
+				)
+				.await
+			{
+				Ok(commands) => {
+					conversation_ok = true;
+					commands
+				}
+				Err(failure) if failure.ends_session() => return Err(failure),
+				Err(failure) => {
+					conversation_failure = Some(failure);
+					Vec::new()
+				}
+			},
+		};
 		// User-installed discovery is best-effort: its failure (including 202
 		// exhaustion) must not discard an otherwise valid conversation catalog.
 		// Only session-ending failures propagate.
+		let mut user_failure = None;
+		let mut user_ok = false;
 		let user = match self
 			.command_index("/users/@me/application-command-index", guild)
 			.await
 		{
-			Ok(commands) => commands,
+			Ok(commands) => {
+				user_ok = true;
+				commands
+			}
 			Err(failure) if failure.ends_session() => return Err(failure),
-			Err(_) => Vec::new(),
+			Err(failure) => {
+				user_failure = Some(failure);
+				Vec::new()
+			}
 		};
+		// Neither source answered: report the conversation refusal when there
+		// was one, otherwise the account refusal, instead of an empty catalog
+		// that looks like an empty picker.
+		if !conversation_ok && !user_ok {
+			if let Some(failure) = conversation_failure.or(user_failure) {
+				// The bare protocol label gives the picker nothing actionable;
+				// name the failed discovery when the refusal carried no stage.
+				return Err(if failure == Failure::Protocol {
+					Failure::ProtocolAt("Application commands are unavailable in this conversation")
+				} else {
+					failure
+				});
+			}
+		}
 		let mut ids: std::collections::BTreeSet<model::Id> =
 			commands.iter().map(|command| command.id).collect();
 		for command in user {
@@ -450,6 +512,7 @@ mod tests {
 				.execute(Command::ApplicationCommands {
 					channel: Id(21),
 					guild: Some(Id(20)),
+					channel_index: true,
 					request: 7,
 				})
 				.await;
@@ -528,7 +591,7 @@ mod tests {
 			};
 			assert!(api.interaction(&request, None).await.is_ok());
 			assert!(matches!(
-				api.application_commands(Id(21), Some(Id(20))).await,
+				api.application_commands(Id(21), Some(Id(20)), true).await,
 				Err(Failure::ProtocolAt(
 					"Application commands exceed the catalog limit"
 				))
@@ -632,6 +695,83 @@ mod tests {
 				)
 				.is_err()
 			);
+		})
+		.await
+		.unwrap();
+	}
+	/// Regression: a regular DM has no channel index. Discord refuses
+	/// `GET /channels/{id}/application-command-index` there, and that refusal
+	/// must not discard the account index carrying PRIVATE_CHANNEL commands.
+	/// The transport now asks core whether a channel index exists and falls
+	/// back to the account index alone when it does not (or is refused).
+	#[tokio::test]
+	async fn regular_dm_catalog_skips_channel_index_and_uses_account_index() {
+		use client_core::auth::SessionSecret;
+		use model::Id;
+		use std::{sync::Arc, time::Duration};
+		use tokio::{
+			io::{AsyncReadExt, AsyncWriteExt},
+			net::TcpListener,
+		};
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let user_index = "{\"application_commands\":[{\"type\":1,\"id\":\"99\",\"version\":\"1\",\"application_id\":\"12\",\"name\":\"usercmd\",\"description\":\"User cmd\",\"contexts\":[2]}],\"applications\":[{\"id\":\"12\",\"name\":\"Synthetic App\"}]}";
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_SLASH_TOKEN".into()).unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+			let server = tokio::spawn(async move {
+				let mut seen_channel_route = false;
+				for _ in 0..3 {
+					let (mut socket, _) = listener.accept().await.unwrap();
+					let mut bytes = Vec::new();
+					loop {
+						let mut chunk = [0; 1024];
+						let read = socket.read(&mut chunk).await.unwrap();
+						assert!(read > 0);
+						bytes.extend_from_slice(&chunk[..read]);
+						if bytes.windows(4).position(|w| w == b"\r\n\r\n").is_some() {
+							break;
+						}
+					}
+					let headers = std::str::from_utf8(&bytes).unwrap();
+					let (status, response) = if headers.contains("/channels/21/application-command-index") {
+						seen_channel_route = true;
+						// Discord refuses the channel index in a regular DM.
+						("404 Not Found", "{\"message\":\"Unknown Channel\",\"code\":10003}")
+					} else {
+						assert!(headers.contains("/users/@me/application-command-index"));
+						("200 OK", user_index)
+					};
+					socket
+						.write_all(
+							format!(
+								"HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+								response.len()
+							)
+							.as_bytes(),
+						)
+						.await
+						.unwrap();
+				}
+				seen_channel_route
+			});
+			// Regular DM: no channel index requested; account commands load.
+			let commands = api
+				.application_commands(Id(21), None, false)
+				.await
+				.expect("regular DM catalog from the account index");
+			assert_eq!(commands.len(), 1);
+			assert_eq!(commands[0].name, "usercmd");
+			// Bot DM whose channel index is refused: fall back to the account
+			// index instead of failing the whole catalog.
+			let fallback = api
+				.application_commands(Id(21), None, true)
+				.await
+				.expect("refused channel index falls back to the account index");
+			assert_eq!(fallback.len(), 1);
+			assert!(server.await.unwrap(), "bot DM still asks its channel index");
 		})
 		.await
 		.unwrap();

@@ -101,6 +101,7 @@ impl eframe::App for Preview {
 					channel,
 					guild,
 					request,
+					..
 				} => client_core::Event::ApplicationCommands {
 					channel,
 					request,
