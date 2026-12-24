@@ -226,9 +226,12 @@ fn installation() -> Result<(PathBuf, PathBuf), String> {
 			exe
 		}
 	};
-	if cfg!(target_os = "macos") {
-		install_macos(exe)
-	} else if cfg!(windows) {
+	#[cfg(target_os = "macos")]
+	{
+		return install_macos(exe);
+	}
+	#[cfg(windows)]
+	{
 		let root = exe
 			.parent()
 			.ok_or("Cannot locate the installed application folder.")?;
@@ -238,8 +241,11 @@ fn installation() -> Result<(PathBuf, PathBuf), String> {
 		{
 			return Err("Run Serein from an extracted release package to install updates; source builds cannot replace themselves.".into());
 		}
-		Ok((root.clone(), root))
-	} else {
+		return Ok((root.clone(), root));
+	}
+	#[cfg(not(any(target_os = "macos", windows)))]
+	{
+		let _ = &exe;
 		Err("Use your package manager to update Serein on Linux.".into())
 	}
 }
