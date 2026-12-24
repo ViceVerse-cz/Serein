@@ -3410,6 +3410,19 @@ impl Desktop {
 			self.diagnostics_save = None;
 		}
 	}
+	/// The folder a new save dialog should open in: consume a just-completed
+	/// save's handoff first, so it never opens in a superseded folder.
+	fn save_folder_hint(&mut self) -> Option<String> {
+		if let Some(folder) = self.downloads.take_saved_folder() {
+			self.app_settings.remember_save_folder(folder);
+		} else {
+			self.downloads.poll();
+			if let Some(folder) = self.downloads.take_saved_folder() {
+				self.app_settings.remember_save_folder(folder);
+			}
+		}
+		None
+	}
 	/// Sends the replacement close when a held close's preferences are durable
 	/// (or its flush budget is spent). Runs from `logic` too, so a minimized
 	/// window can finish closing without a UI pass.
@@ -3451,7 +3464,7 @@ impl Desktop {
 		let hidden_or_closing = self.tray_window.hidden
 			|| self.save_folder_close_pending
 			|| self.download_close_pending;
-		if hidden_or_closing && self.app_settings.uncommitted() {
+		if hidden_or_closing && self.app_settings.uncommitted() && self.app_settings.retry_ready() {
 			if !self.app_settings.save_sync() {
 				self.save_folder_close_attempts = self.save_folder_close_attempts.saturating_add(1);
 			}
@@ -3473,6 +3486,7 @@ impl Desktop {
 		);
 		if (self.save_folder_close_pending || self.download_close_pending)
 			&& self.app_settings.uncommitted()
+			&& self.app_settings.retry_ready()
 			&& !self.app_settings.save_sync()
 		{
 			self.save_folder_close_attempts = self.save_folder_close_attempts.saturating_add(1);
@@ -7266,7 +7280,9 @@ impl eframe::App for Desktop {
 		if let Some(folder) = self.downloads.take_saved_folder() {
 			self.app_settings.remember_save_folder(folder);
 		}
-		if (self.tray_window.hidden || self.save_folder_close_pending)
+		if (self.tray_window.hidden
+			|| self.save_folder_close_pending
+			|| ctx.input(|input| input.viewport().minimized == Some(true)))
 			&& !self.fixture_only
 			&& !self.state.demo
 			&& self.app_settings.uncommitted()
@@ -7279,20 +7295,33 @@ impl eframe::App for Desktop {
 				self.save_folder_close_attempts = self.save_folder_close_attempts.saturating_add(1);
 			}
 		}
-		if let Some(delay) = self.app_settings.retry_delay() {
+		if let Some(delay) = self.app_settings.retry_delay()
+			&& (!delay.is_zero()
+				|| self.tray_window.hidden
+				|| self.save_folder_close_pending
+				|| ctx.input(|input| input.viewport().minimized == Some(true)))
+		{
 			ctx.request_repaint_after(delay);
 		}
 		// Extension cleanup finishes without a UI pass, so a minimized close
 		// held for it completes here too.
 		if self.extension_close_pending && !self.extensions.cleanup_pending() {
 			self.extension_close_pending = false;
-			self.save_folder_close_exhausted = false;
-			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+			if (self.forgetting || self.cache_clears.pending()) && !self.tray_window.system_close()
+			{
+				self.close_after_cleanup = true;
+				self.close_approved = false;
+				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+			} else {
+				self.save_folder_close_exhausted = false;
+				ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+			}
 		}
 		// The frame that polls a deletion can register cleanup after the
-		// preference gate approved this close; re-check before it proceeds.
+		// preference gate approved this close; re-check before it proceeds,
+		// for durable releases as well as exhausted ones.
 		if !self.save_folder_close_pending
-			&& self.save_folder_close_exhausted
+			&& (self.save_folder_close_exhausted || self.app_settings.durable())
 			&& (self.forgetting || self.cache_clears.pending())
 			&& !self.tray_window.system_close()
 		{
@@ -7300,6 +7329,20 @@ impl eframe::App for Desktop {
 			self.close_after_cleanup = true;
 			self.close_approved = false;
 			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+		}
+		// A deferred close resumes from logic too, so a minimized window
+		// finishes once cleanup acknowledges, keeping every guard.
+		if self.close_after_cleanup
+			&& !self.forgetting
+			&& !self.cache_clears.pending()
+			&& !self.extensions.cleanup_pending()
+			&& !self.downloads.has_saved_folder()
+			&& (self.app_settings.durable() || self.save_folder_close_attempts >= 3)
+		{
+			self.close_after_cleanup = false;
+			self.close_approved = true;
+			self.uploads.cancel();
+			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 		}
 		self.complete_save_folder_close(ctx);
 		// Here too, not only in `ui`: a timed status must end while the window is minimized or
@@ -8457,7 +8500,8 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
-					self.app_settings.current.save_folder.as_deref(),
+					self.save_folder_hint()
+						.unwrap_or_else(|| self.app_settings.current.save_folder.as_deref()),
 				) {
 				self.state.status = error;
 			}
@@ -8478,7 +8522,8 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
-					self.app_settings.current.save_folder.as_deref(),
+					self.save_folder_hint()
+						.unwrap_or_else(|| self.app_settings.current.save_folder.as_deref()),
 				) {
 				self.state.status = error;
 			}
