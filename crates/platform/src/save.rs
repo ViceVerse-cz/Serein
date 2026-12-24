@@ -161,7 +161,11 @@ pub fn attachment_destination(
 		.set_parent(parent.as_ref())
 		.set_title("Save attachment");
 	// Windows and macOS reopen the last used folder themselves.
-	let dialog = match folder.filter(|_| cfg!(target_os = "linux")) {
+	// rfd's Zenity fallback ignores the starting directory and takes only a
+	// bare filename, so on Linux name the full path in the initial filename:
+	// the portal still honours its directory, Zenity opens in the folder.
+	let folder = folder.filter(|_| cfg!(target_os = "linux"));
+	let dialog = match folder {
 		Some(folder) => dialog.set_directory(folder),
 		None => dialog,
 	};
@@ -177,7 +181,11 @@ pub fn attachment_destination(
 			.add_filter("All files", &["*"]),
 		None => dialog,
 	};
-	let dialog = dialog.set_file_name(filename).save_file();
+	let initial = match folder {
+		Some(folder) => format!("{folder}/{filename}"),
+		None => filename.clone(),
+	};
+	let dialog = dialog.set_file_name(initial).save_file();
 	async move {
 		let file = dialog.await?;
 		drop(parent);

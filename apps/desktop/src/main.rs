@@ -3421,7 +3421,7 @@ impl Desktop {
 				self.app_settings.remember_save_folder(folder);
 			}
 		}
-		None
+		self.app_settings.current.save_folder.clone()
 	}
 	/// Sends the replacement close when a held close's preferences are durable
 	/// (or its flush budget is spent). Runs from `logic` too, so a minimized
@@ -7313,19 +7313,18 @@ impl eframe::App for Desktop {
 				self.close_approved = false;
 				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
 			} else {
-				self.save_folder_close_exhausted = false;
 				ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 			}
 		}
 		// The frame that polls a deletion can register cleanup after the
 		// preference gate approved this close; re-check before it proceeds,
 		// for durable releases as well as exhausted ones.
-		if !self.save_folder_close_pending
+		if self.close_approved
+			&& !self.save_folder_close_pending
 			&& (self.save_folder_close_exhausted || self.app_settings.durable())
 			&& (self.forgetting || self.cache_clears.pending())
 			&& !self.tray_window.system_close()
 		{
-			self.save_folder_close_exhausted = false;
 			self.close_after_cleanup = true;
 			self.close_approved = false;
 			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -7341,6 +7340,7 @@ impl eframe::App for Desktop {
 		{
 			self.close_after_cleanup = false;
 			self.close_approved = true;
+			self.save_folder_close_exhausted = false;
 			self.uploads.cancel();
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 		}
@@ -8491,6 +8491,7 @@ impl eframe::App for Desktop {
 			if std::mem::take(&mut self.messaging.downloads().cancel_requested) {
 				self.downloads.cancel();
 			}
+			let folder = self.save_folder_hint();
 			if let Some((media, copy)) = self.messaging.downloads().embed_request.take()
 				&& !self.state.demo
 				&& !self.fixture_only
@@ -8500,8 +8501,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
-					self.save_folder_hint()
-						.unwrap_or_else(|| self.app_settings.current.save_folder.as_deref()),
+					folder.as_deref(),
 				) {
 				self.state.status = error;
 			}
@@ -8522,8 +8522,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
-					self.save_folder_hint()
-						.unwrap_or_else(|| self.app_settings.current.save_folder.as_deref()),
+					folder.as_deref(),
 				) {
 				self.state.status = error;
 			}
