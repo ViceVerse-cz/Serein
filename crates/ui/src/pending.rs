@@ -27,12 +27,13 @@ impl Upload {
 /// Attachment tile width and overall card width follow the confirmed-message layout.
 const MAX_WIDTH: f32 = 432.0;
 
+#[allow(clippy::too_many_arguments)] // Row layout, media handles and action outputs of one pending row.
 pub fn show(
 	ui: &mut egui::Ui,
 	pending: &Pending,
 	// Whether the row continues a group, the gap above a new group, and its selection order
 	// after every sent message.
-	(compact, gap, irc, item): (bool, i8, bool, u64),
+	(compact, gap, irc, item, show_avatars_in_compact): (bool, i8, bool, u64, bool),
 	state: &State,
 	media: (
 		&mut crate::avatars::Avatars,
@@ -43,6 +44,7 @@ pub fn show(
 	),
 	upload: Option<&Upload>,
 	(restore, dismiss, cancel): (&mut Option<String>, &mut Option<String>, &mut bool),
+	user_action: &mut Option<crate::user_menu::Action>,
 ) {
 	let colors = design::palette(ui);
 	let (avatars, opening, profile, channel, formats) = media;
@@ -108,8 +110,28 @@ pub fn show(
 						ui,
 						width,
 						egui::FontId::new(15.5, design::medium_family(ui.ctx())),
+						show_avatars_in_compact,
 						|ui| {
 							ui.set_max_width(width);
+							if show_avatars_in_compact && let Some(user) = &state.user {
+								let avatar = avatars
+									.show(
+										ui,
+										user,
+										crate::timeline::COMPACT_AVATAR_SIZE,
+										state.demo,
+									)
+									.on_hover_cursor(egui::CursorIcon::PointingHand);
+								crate::user_menu::show(
+									&avatar,
+									state,
+									user,
+									crate::user_menu::Place::Open,
+									profile,
+									user_action,
+								);
+								profile.person_click(ui, &avatar, None, user);
+							}
 							ui.add(
 								egui::Label::new(
 									design::medium(
@@ -503,9 +525,12 @@ fn upload_strip(ui: &mut egui::Ui, pending: &Pending, upload: Option<&Upload>, c
 	let colors = design::palette(ui);
 	let count = pending.attachments.len();
 	let title = if count == 1 {
-		format!("Uploading {}", pending.attachments[0])
+		crate::i18n::translate_args(
+			"pending-uploading-file",
+			&[("name", &pending.attachments[0])],
+		)
 	} else {
-		format!("Uploading {count} files")
+		crate::i18n::translate_count("pending-uploading-files", count, &[])
 	};
 	let (fraction, detail) = match upload.and_then(|u| u.progress) {
 		Some((sent, total)) if total > 0 && sent < total => (
@@ -517,15 +542,15 @@ fn upload_strip(ui: &mut egui::Ui, pending: &Pending, upload: Option<&Upload>, c
 				sent.saturating_mul(100) / total
 			),
 		),
-		Some((_, total)) if total > 0 => (1.0, "Sending message…".into()),
+		Some((_, total)) if total > 0 => (1.0, crate::i18n::translate("pending-sending-message")),
 		_ => (
 			0.0,
 			match upload {
-				Some(upload) => format!(
-					"Preparing upload · {}",
-					attachments::format_size(upload.bytes())
+				Some(upload) => crate::i18n::translate_args(
+					"pending-preparing-upload-size",
+					&[("size", &attachments::format_size(upload.bytes()))],
 				),
-				None => "Preparing upload…".into(),
+				None => crate::i18n::translate("pending-preparing-upload"),
 			},
 		),
 	};

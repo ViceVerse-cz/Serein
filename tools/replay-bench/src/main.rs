@@ -99,6 +99,7 @@ fn navigation(conversations: u64, padding: u64) {
 		.map(|id| model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id,
 			guild: None,
@@ -205,6 +206,7 @@ fn hover_navigation() {
 		.map(|id| model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: None,

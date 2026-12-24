@@ -157,15 +157,9 @@ impl State {
 						self.permission(channel, model::permissions::USE_APPLICATION_COMMANDS)
 							== Some(true)
 					} else {
-						c.kind == 1
-							&& c.recipients.iter().any(|u| {
-								matches!(
-									u.kind,
-									model::AccountKind::Bot
-										| model::AccountKind::App
-										| model::AccountKind::VerifiedBot
-								)
-							})
+						// User-installed apps also run in DMs/group DMs with people
+						// (PRIVATE_CHANNEL); the per-command context check decides.
+						matches!(c.kind, 1 | 3)
 					}
 			})
 	}
@@ -460,6 +454,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(2),
 				guild: None,
@@ -540,6 +535,9 @@ mod tests {
 				icon: None,
 				emojis: None,
 				stickers: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			});
 			let role = |id, bits| p::Role {
 				id: Id(id),
@@ -717,6 +715,29 @@ mod tests {
 				dm.can_use_application_command(Id(2), &command),
 				"guild restrictions do not restrict a supported bot DM"
 			);
+			// Regular (human) DMs and group DMs can request the catalog too; only
+			// PRIVATE_CHANNEL commands are usable there (context check decides).
+			for kind in [1u8, 3] {
+				let mut human_dm = bot_state();
+				human_dm.channels[0].kind = kind;
+				human_dm.channels[0].recipients[0].kind = AccountKind::Human;
+				assert!(
+					human_dm.can_request_application_commands(Id(2)),
+					"human DM kind {kind} may request user-installed commands"
+				);
+				let mut private_only = command.clone();
+				private_only.contexts = Some(vec![2]);
+				assert!(
+					human_dm.can_use_application_command(Id(2), &private_only),
+					"PRIVATE_CHANNEL command is usable in a human DM"
+				);
+				let mut bot_dm_only = command.clone();
+				bot_dm_only.contexts = Some(vec![1]);
+				assert!(
+					!human_dm.can_use_application_command(Id(2), &bot_dm_only),
+					"BOT_DM-only command stays out of a human DM"
+				);
+			}
 		}
 		{
 			let mut state = bot_state();
@@ -841,6 +862,9 @@ mod tests {
 			icon: None,
 			emojis: None,
 			stickers: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		use model::permissions as p;
 		state

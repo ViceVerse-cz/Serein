@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
-/// Local game and listening activity, linked Spotify playback, custom status, and last attempted values.
+/// Local game, app and listening activities, linked Spotify playback, custom status, and last attempted values.
 /// Five seconds between attempts is stricter than the documented 5 updates/20 seconds.
 pub(super) struct Pending {
 	current: Vec<Activity>,
@@ -77,10 +77,8 @@ impl Pending {
 		serde_json::json!({"since":self.idle_since,"activities":[],"status":status.wire(),"afk":false})
 	}
 	pub fn update(&mut self, activity: &[Activity]) -> Result<(), Failure> {
-		match activity {
-			[] | [_] => {}
-			[first, second] if first.kind != 2 && second.kind == 2 => {}
-			_ => return Err(Failure::Protocol),
+		if !client_core::presence::local_order_valid(activity.iter().map(|row| row.kind)) {
+			return Err(Failure::Protocol);
 		}
 		for activity in activity {
 			activity.validate().map_err(|_| Failure::Protocol)?;
@@ -148,24 +146,22 @@ impl Pending {
 			{
 				activities.push(serde_json::json!(spotify));
 			}
+			let primary = usize::from(!self.current.is_empty());
+			let mut secondary = activities.len() - primary;
 			if !self.own_presence.custom_status.is_empty() {
 				activities.push(
 					serde_json::json!({"name":"Custom Status","type":4,"state":self.own_presence.custom_status}),
 				);
 			}
 			payload["activities"] = serde_json::json!(activities);
-			// Drop secondary listening first, preserving the primary row and custom status.
-			if (self.current.len() == 2 || self.spotify.is_some())
-				&& serde_json::json!({"op":3,"d":&payload}).to_string().len() > 4096
+			// Drop listening first, then the last apps, preserving the primary row and custom status.
+			while secondary > 0 && serde_json::json!({"op":3,"d":&payload}).to_string().len() > 4096
 			{
-				let rows = payload["activities"]
+				secondary -= 1;
+				payload["activities"]
 					.as_array_mut()
-					.expect("activity array");
-				if self.current.len() == 2 {
-					rows.remove(1);
-				} else {
-					rows.retain(|activity| activity.get("sync_id").is_none());
-				}
+					.expect("activity array")
+					.remove(primary + secondary);
 			}
 		}
 		if self.sent.as_ref() != Some(&self.current)
@@ -342,6 +338,80 @@ mod tests {
 		}
 		pending.update(&[playing.clone(), music]).unwrap();
 		assert_eq!(packet(&mut pending, 10), serde_json::json!([playing]));
+	}
+
+	#[test]
+	fn several_apps_stay_ordered_bounded_and_drop_from_the_end() {
+		let app = |id: u64, artwork: usize| {
+			let mut app = game(&format!("App {id}"));
+			app.application_id = Id(id);
+			app.assets = Some(Assets {
+				large_image: Some("a".repeat(artwork)),
+				..Default::default()
+			});
+			app
+		};
+		let mut music = app(50, 3);
+		music.kind = 2;
+		let mut pending = Pending::default();
+		pending
+			.update_presence(&OwnPresence {
+				custom_status: "Busy".into(),
+				..Default::default()
+			})
+			.unwrap();
+		let now = Instant::now();
+		let names = |pending: &mut Pending, seconds| {
+			let message = pending.packet(now + Duration::from_secs(seconds)).unwrap();
+			let text = message.to_text().unwrap();
+			assert!(text.len() <= 4096);
+			serde_json::from_str::<serde_json::Value>(text).unwrap()["d"]["activities"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.map(|row| row["name"].as_str().unwrap().to_owned())
+				.collect::<Vec<_>>()
+		};
+		let mut rows: Vec<_> = (1..=5).map(|id| app(id, 3)).collect();
+		rows.push(music.clone());
+		pending.update(&rows).unwrap();
+		assert_eq!(
+			names(&mut pending, 0),
+			[
+				"App 1",
+				"App 2",
+				"App 3",
+				"App 4",
+				"App 5",
+				"App 50",
+				"Custom Status"
+			]
+		);
+		// A change to a secondary row alone is published, and unconfirms the shared list.
+		pending.observation = Observation::ServerListed;
+		rows[1].details = Some("Next map".into());
+		pending.update(&rows).unwrap();
+		assert_eq!(pending.observation, Observation::Unconfirmed);
+		assert!(pending.deadline().is_some());
+		// Too many apps, a second listening row, or an app after it never reach the wire.
+		let apps: Vec<_> = (1..=6).map(|id| app(id, 3)).collect();
+		assert_eq!(pending.update(&apps), Err(Failure::Protocol));
+		for invalid in [[music.clone(), music.clone()], [music.clone(), app(1, 3)]] {
+			assert_eq!(pending.update(&invalid), Err(Failure::Protocol));
+		}
+		pending
+			.update(&[
+				app(1, 1000),
+				app(2, 1000),
+				app(3, 1000),
+				app(4, 1000),
+				music,
+			])
+			.unwrap();
+		assert_eq!(
+			names(&mut pending, 5),
+			["App 1", "App 2", "App 3", "Custom Status"]
+		);
 	}
 
 	#[test]

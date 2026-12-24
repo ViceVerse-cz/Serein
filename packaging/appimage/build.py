@@ -55,7 +55,9 @@ def build(root, version):
         doc = appdir / "usr/share/doc/serein"
         shutil.copyfile("packaging/appimage/README.md", doc / "AppImage-README.md")
         shutil.copyfile("packaging/appimage/RUNTIME-LICENSE", doc / "licenses/AppImage-runtime.txt")
-        (doc / "AppImage-host-libraries.txt").write_text(libraries, encoding="utf-8")
+        (doc / "AppImage-host-libraries.txt").write_text(
+            libraries + "\nOpened by login and verification windows: libwebkitgtk-6.0.so.4\n",
+            encoding="utf-8")
         subprocess.run(["desktop-file-validate", str(appdir / "cz.viceverse.serein.desktop")], check=True)
         candidate = temporary / name
         subprocess.run([str(appimagetool), "--runtime-file", str(runtime),

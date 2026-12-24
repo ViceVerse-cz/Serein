@@ -4,7 +4,6 @@ language-system = Sistem
 language-group = Dil
 language-label = Ekran dili
 language-description = Serein'in dilini seçin. Discord içeriği asla çevrilmez.
-section-user = Kullanıcı ayarları
 section-app = Uygulama ayarları
 section-customization = Özelleştirme
 page-account = Hesabım
@@ -38,7 +37,6 @@ description-updates = Bu cihazda Serein'i güncel tutun.
 description-extensions = Topluluk eklentilerini yönetin.
 description-themes = Bir topluluk teması seçin.
 theme-maker = Tema oluşturucu
-theme-maker-description = Senin olsun. Konuşmalarınızdaki değişiklikleri önizleyin.
 search = Aramak
 no-settings-found = Hiçbir ayar bulunamadı
 search-suggestion = Temayı, bildirimleri, sesi veya önbelleği deneyin.
@@ -66,6 +64,7 @@ general-menu-bar-description = Pencereyi kapatmak Serein'i menü çubuğunda tut
 general-linux-tray-description = Kapanış Serein'in çalışmasını sağlar. Göstermek, simge durumuna küçültmek veya çıkmak için tepsiyi kullanın.
 general-windows-tray-description = Pencereyi kapatmak Serein'i bildirim alanında tutar. Çıkmak için menüsünden çıkın.
 general-tray-unavailable = Tepsi bu platformda kullanılamıyor.
+general-tray-host-lost = Tepsi sunucusu kayboldu. Bir StatusNotifier sunucusu başladığında simge geri gelir.
 general-graphics = Grafik
 general-render-with = Şununla oluştur:
 general-graphics-api = Grafik API'si
@@ -87,7 +86,11 @@ gpu-automatic-description = Bu pencereyi çizebilecek GPU'yu Serein seçsin.
 gpu-high-performance-description = Mevcut olduğunda ayrı grafik kartını kullanın.
 gpu-power-saving-description = Pilden tasarruf etmek için entegre grafikleri kullanın.
 direct-messages = Doğrudan Mesajlar
-find-conversation = Görüşme bul
+find-conversation = Sohbet bul ya da başlat
+boost-goal = Boost hedefi
+boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } takviye
+boost-goal-complete = Boost hedefi 🎉
 find-conversation-tooltip = Yüklenen konuşmaları arayın (Ctrl/Cmd+K)
 friends = Arkadaşlar
 members = Üyeler
@@ -100,7 +103,6 @@ hide-chat = Sohbeti gizle
 show-chat = Sohbeti göster
 guild-folders-mentions-above = Yukarıdaki okunmamış bahsetmelere git
 guild-folders-mentions-below = Aşağıdaki okunmamış bahsetmelere git
-settings-text-sizes = Metin boyutu
 settings-text-size-chat = Sohbet mesajları
 settings-text-size-channels = Kanal listesi
 settings-text-size-members = Üye listesi
@@ -190,8 +192,6 @@ friends-more = Daha
 account-badge-app = UYGULAMA
 # Context: name
 account-badge-app-description = Uygulama tarafından oluşturulan mesaj
-# Context: name
-account-badge-bot = YİD
 # Context: name
 account-badge-bot-description = Bot hesabı
 # Context: name
@@ -443,10 +443,8 @@ channel-list-heading-direct-messages = Doğrudan Mesajlar
 channel-list-heading-favorites = Favoriler
 # Context: key
 channel-list-heading-pinned = Sabitlendi
-# Context: key
-channel-list-heading-message-requests = Mesaj İstekleri
 # Context: label
-message-request-ignore-tooltip = İsteği yok say
+message-requests-title = Mesaj İstekleri
 # Context: label
 message-request-accept = Kabul et
 # Context: label
@@ -455,6 +453,32 @@ message-request-ignore = Yok say
 message-request-banner = Bu kişi henüz arkadaşın değil. Sohbeti doğrudan mesajlarına taşımak için kabul et.
 # Context: label
 message-request-title = Mesaj isteği
+# Context: label
+message-requests-tab-requests = İstekler
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Bekleyen İstekler
+# Context: label
+message-requests-accept = DM'yi kabul et
+# Context: label
+message-requests-none = Bekleyen istek yok
+# Context: label
+message-requests-none-help = Tanımıyor olabileceğin kişilerden gelen doğrudan mesajlar burada görünür.
+# Context: label
+message-requests-no-spam = Spam yok
+# Context: label
+message-requests-no-spam-help = Discord'un spam olarak işaretlediği istekler burada görünür.
+# Context: label
+message-requests-age-minutes = {$count} dk önce
+# Context: label
+message-requests-age-hours = {$count} sa önce
+# Context: label
+message-requests-age-days = {$count} g önce
+# Context: label
+message-requests-age-month = 30 günden önce
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } ortak sunucu
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -462,7 +486,6 @@ channel-menu-context-add-to-favorites = Favorilere Ekle
 channel-menu-context-remove-from-channel-list = Kanal Listesinden Kaldır
 channel-menu-context-add-to-channel-list = Kanal Listesine Ekle
 channel-browser-title = Kanallara Göz At
-channel-browser-subtitle = Kanal listende hangi kanalların görüneceğini seç.
 channel-browser-show-all-channels = Tüm Kanalları Göster
 channel-browser-search = Kanallarda ara
 channel-browser-follow-category = Kategoriyi takip et
@@ -481,7 +504,6 @@ channel-menu-context-edit-category = Kategoriyi Düzenle
 # Context: context
 channel-menu-context-edit-channel = Kanalı Düzenle
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Favoriler bu cihaza kaydedilir.
 # Context: context
 channel-menu-context-invite-to-channel = Kanala Davet Et
 # Context: context
@@ -597,7 +619,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Diğer sunuculardan em
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Üyelerin yeni emoji reaksiyonları eklemesine olanak tanır.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Üyelerin kanal izinlerini değiştirmesine olanak tanır.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Üyelerin web kancaları oluşturmasına, düzenlemesine ve silmesine olanak tanır.
 # Context: add
@@ -605,7 +626,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Üye
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Üyelerin başkalarının mesajlarını silmesine izin verir.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Üyelerin kanal ayarlarını düzenlemesine ve kanalları silmesine olanak tanır.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Üyelerin kişileri bu sunucuya davet etmesine izin verir.
 # Context: add
@@ -635,7 +655,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Üyelerin herke
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Üyelerin dosya ve medya yüklemesine izin verir.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Üyelerin bu kanalları görüntülemesine izin verir.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Herkesi veya rollerin tamamını bilgilendiren bahsetmelere izin verir.
 # Context: add
@@ -727,19 +746,22 @@ channel-permissions-show-private-channel = Özel Kanal
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Bu ayarları değiştirmek için Kanalları Yönet ve İzinleri Yönet'e ihtiyacınız vardır.
 # Context: targets
-channel-permissions-targets-add-member = Üye Ekle
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Rol veya üye ekle
+channel-permissions-targets-add-role-or-member = Rol veya üye ekle
 # Context: targets
 channel-permissions-targets-member = Üye
 # Context: targets
-channel-permissions-targets-member-id = Üye kimliği
 # Context: targets
-channel-permissions-targets-role = Rol
 # Context: targets
-channel-permissions-targets-roles-members = ROLLER/ÜYELER
+channel-permissions-targets-roles-members = Roller/Üyeler
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Rolleri veya yüklü üyeleri arayın
+channel-access-title = Bu kanala kimler erişebilir?
+channel-access-category = Bu kategoriye kimler erişebilir?
+channel-access-add = Üye veya rol ekleyin
+channel-access-remove = Doğrudan erişimi kaldırın
+channel-access-inherited = Doğrudan erişim kaldırıldıktan sonra roller üzerinden erişim devam edebilir. Yalnızca yüklenen üyeler gösterilir.
+channel-access-unavailable = Üyeler aranamadı. Üye kimliği girebilirsiniz.
+channel-access-search = Rol veya üye arayın
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -1146,8 +1168,6 @@ fonts-show-loading = Kurulu yazı tipleri yükleniyor…
 fonts-show-no-match = Aramanızla eşleşen kurulu yazı tipi yok.
 fonts-show-none-installed = Bu sistemde kurulu yazı tipi bulunamadı.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Hızlı kahverengi tilki tembel köpeğin üzerinden atlıyor. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = TTF veya OTF, 32 MiB'ye kadar. Bu cihaza kaydedildi. Kod tek aralıklı yazı tipini korur.
 # Context: show
 fonts-show-typography = Tipografi
@@ -1474,11 +1494,9 @@ group-menu-menu-leave-group = Gruptan Ayrıl
 # Context: menu
 group-menu-menu-mute-conversation = Konuşmayı Sessize Al
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Bu görüşmenin sesini açana kadar bildirimleri sessize alın.
 # Context: menu
 group-menu-menu-pin-dm = DM'yi sabitle
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Sabitlenen doğrudan mesajlar bu cihaza kaydedilir.
 # Context: menu
 group-menu-menu-unmute-conversation = Konuşmanın Sesini Aç
 # Context: menu
@@ -1670,8 +1688,6 @@ keybinds-row-reset = Sıfırla
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Genel tuş bağlantılarını etkinleştir
 # Context: show_voice
-keybinds-show-voice-global-availability = Küresel kullanılabilirlik
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Başka bir uygulamaya odaklanırken ses kısayollarını kullanın. Kapalıyken kısayollar yalnızca Serein odaklandığında çalışır.
 
 ## crates/ui/src/lib.rs
@@ -1829,6 +1845,7 @@ date-full-year-first = { $day } { $month } { $year } { $weekday } { $time }
 markdown-confirm-external-link-cancel = İptal etmek
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Harici bağlantı açılsın mı?
+markdown-confirm-external-link-never-ask = Bir daha sorma
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Tarayıcıda Aç
 # Context: confirm_external_link
@@ -1855,7 +1872,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ seç · Sekme/Giriş ekle · 
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Mesajı kopyala
+message-menu-copy = Metni kopyala
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1902,14 +1919,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Tekrar deneyin
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Hesabınız özel bir oyun içi DM ayarı kullanıyor. Değiştirmek için bir seçenek seçin.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Hesabınızda özel bir spam filtresi ayarı kullanılıyor. Değiştirmek için bir seçenek seçin.
-# Context: label
-messaging-permissions-tab-connected-games = Bağlantılı Oyunlar
-# Context: label
-messaging-permissions-tab-direct-messages = Doğrudan Mesajlar
-# Context: label
-messaging-permissions-tab-friend-requests = Arkadaşlık İstekleri
-# Context: label
-messaging-permissions-tab-spam = Spam Filtreleri
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1927,21 +1936,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Okunma
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Kanal başına veya sunucu başına bildirimler için kanala veya sunucuya sağ tıklayın ve Bildirim Ayarları'nı seçin.
 # Context: notification_settings
-notification-settings-notification-settings-open = Aç
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Sesi Önizle
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Konuşmak için bas: başlat
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Konuşmak için bas: bitir
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Zil sesleri, çağrı cihazları ve mikrofon işleme.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Okunmamış mesajlarınız olduğunda uygulama simgesinde kırmızı bir rozet gösterir.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Ses Seviyesi
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Ses ve Video
 # Context: label
 notification-settings-tab-badges = Rozetler
 # Context: label
@@ -2014,6 +2017,12 @@ polls-card-end-confirm = Bu anket herkes için sonlandırılsın mı?
 polls-card-end-now = Şimdi sonlandır
 # Context: card
 polls-card-end-poll = Anketi sonlandır
+# Context: voters
+polls-voters-view = Oy verenleri görüntüle
+# Context: voters
+polls-voters-loading = Oy verenler yükleniyor…
+# Context: voters
+polls-voters-none = Bu yanıta kimse oy vermedi.
 # Context: creator
 polls-creator-title = Anket oluştur
 # Context: creator
@@ -2057,7 +2066,6 @@ polls-duration-hours = { $hours } saat
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Favorilere Ekle
 # Context: context
 post-menu-context-close-post = Gönderiyi Kapat
 # Context: context
@@ -2077,7 +2085,6 @@ post-menu-context-edit-tags = Etiketleri Düzenle
 # Context: context
 post-menu-context-edit-thread = Konuyu Düzenle
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Favoriler bu cihaza kaydedilir.
 # Context: context
 post-menu-context-follow-post = Gönderiyi Takip Et
 # Context: context
@@ -2109,7 +2116,6 @@ post-menu-context-pin-post = Gönderiyi Pinle
 # Context: context
 post-menu-context-pin-thread = Konuyu Sabitle
 # Context: context
-post-menu-context-remove-from-favorites = Favorilerden Kaldır
 # Context: context
 post-menu-context-retry = Yeniden dene
 # Context: context
@@ -2252,19 +2258,13 @@ profiles-activity-verb-streaming = Akış
 # Context: activity_verb
 profiles-activity-verb-watching = izliyorum
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Arkadaş Takma Adını Ekle
 # Context: more_menu
-profiles-more-menu-add-note = Not Ekle
 # Context: more_menu
-profiles-more-menu-block = Engellemek
 profiles-view-full-profile = Tam Profili Görüntüle
 profiles-copy-username = Kullanıcı Adını Kopyala
-profiles-username-unavailable = Kullanıcı adını yüklemek için profili açın
 profiles-ignore = Yok Say
 profiles-unignore = Yok Saymayı Kaldır
-profiles-ignore-hint = Engellemeden Discord'un Yok Say ayarını kullanır. Kullanıcıya bildirilmez.
 profiles-report-user-profile = Kullanıcı Profilini Bildir
-profiles-report-hint = Discord destek formunu tarayıcıda açar ve kullanıcı kimliğini kopyalar
 profiles-show-activity = ETKİNLİK
 profiles-show-connections = BAĞLANTILAR
 profiles-show-friends-since = ŞU TARİHTEN BERİ ARKADAŞ
@@ -2274,20 +2274,15 @@ profiles-show-note-only-you = Yalnızca sana görünür
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Web kancası kimliğini kopyala
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Arkadaşın Takma Adını Düzenle
 profiles-more-menu-edit-main-profile = Ana profili düzenle
 # Context: more_menu
 profiles-more-menu-mute = Sesini kapatmak
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Sesi açana kadar bu doğrudan mesajın bildirimlerini sessize alın.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Bu kullanıcıyla açık doğrudan mesaj yok.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Onaylanmış arkadaşlar için özel takma adlar mevcuttur.
 # Context: more_menu
 profiles-more-menu-remove-friend = Arkadaşı Kaldır
 # Context: more_menu
-profiles-more-menu-unblock = Engellemeyi kaldır
 # Context: more_menu
 profiles-more-menu-unmute = Sesini açmak
 # Context: role_chips
@@ -2361,7 +2356,7 @@ reactions-show-users-reactions = Tepkiler
 # Context: show_users
 reactions-show-users-retry = Yeniden dene
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = İlk 1000 tepki gösteriliyor.
+reactions-show-users-too-long = Bu liste herkesi gösteremeyecek kadar uzun.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2407,6 +2402,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = Kaydırmak i�
 reading-chat-reading-settings-compact-message-spacing = Sıkı mesaj aralığı
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = Mesaj grupları arasındaki daha dar boşluklar ekrana daha fazla mesaj sığdırır.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Kompakt modda avatarları göster
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Kompakt mesajlar açıkken kullanıcı adlarının yanında küçük yazar avatarları.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Görünür sohbet GIF'leri otomatik olarak oynatılır. Kapalıyken bir GIF, imleci üzerine getirdiğinizde veya açtığınızda oynatılır.
 # Context: layout_settings
@@ -2705,7 +2704,6 @@ server-admin-dialog-emoji-name = Emoji adı
 # Context: dialog
 server-admin-dialog-inactive-for = Şunun için etkin değil:
 # Context: dialog
-server-admin-dialog-kick-member = Üyeyi At
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Kullanıcı adını kullanmak için boş bırakın.
 # Context: dialog
@@ -2783,19 +2781,15 @@ server-admin-join-method-unknown = Bilinmiyor
 # Context: join_method
 server-admin-join-method-vanity-url = Özel URL
 # Context: member_card
-server-admin-member-card-invite = Davet etmek
 # Context: member_card
 server-admin-member-card-join-method = Katılma yöntemi
 # Context: member_card
 server-admin-member-card-joined-discord = Discord'a katıldım
 # Context: member_card
-server-admin-member-card-member-actions = Üye eylemleri
 # Context: member_card
-server-admin-member-card-member-details = Üye ayrıntıları
 # Context: member_card
 server-admin-member-card-member-since = Şu tarihten beri üye:
 # Context: member_menu
-server-admin-member-menu-block = Engellemek
 # Context: member_menu
 server-admin-member-menu-change-nickname = Takma Adı Değiştir
 # Context: member_menu
@@ -2807,13 +2801,9 @@ server-admin-member-menu-message = Mesaj
 # Context: member_menu
 server-admin-member-menu-profile = Profil
 # Context: member_menu
-server-admin-member-menu-roles = Roller
 # Context: member_menu
-server-admin-member-menu-unblock = Engellemeyi kaldır
 # Context: members
-server-admin-members-first-page = İlk sayfa
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Son 7 gün içinde katıldınız
 # Context: members
 server-admin-members-member-actions = Üye eylemleri
 # Context: members
@@ -2821,11 +2811,9 @@ server-admin-members-newest-discord-accounts = En yeni Discord hesapları
 # Context: members
 server-admin-members-newest-members = En yeni üyeler
 # Context: members
-server-admin-members-next-page = Sonraki sayfa
 # Context: members
 server-admin-members-no-members-match-this-search = Bu aramayla eşleşen üye yok.
 # Context: members
-server-admin-members-of = ile ilgili
 # Context: members
 server-admin-members-oldest-discord-accounts = En eski Discord hesapları
 # Context: members
@@ -3290,23 +3278,17 @@ server-roles-display-sample-message = Örnek mesaj
 # Context: display
 server-roles-display-second-gradient-color = İkinci degrade rengi
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Bu role sahip üyeler bu şekilde görünür.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = 256 KiB'nin altında bir görsel yükleyin veya bir Unicode emoji seçin. En az 64×64 piksel öneriyoruz.
 # Context: editor
-server-roles-editor-back-to-roles = ← Roller'e geri dön
 # Context: editor
-server-roles-editor-choose-role = Rol seç
 # Context: editor
-server-roles-editor-delete-role = Rolü Sil
 # Context: editor
 server-roles-editor-display = Görüntülemek
 # Context: editor
-server-roles-editor-edit-role = ROLÜ DÜZENLE
 # Context: editor
 server-roles-editor-permissions = İzinler
 # Context: editor
-server-roles-editor-role-actions = Rol eylemleri
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Bu rol, en yüksek rolünüzün üzerindedir ve salt okunurdur.
 # Context: editor
@@ -3320,11 +3302,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
 server-roles-list-delete-role = Rolü Sil
 server-roles-list-copy-role-id = Rol Kimliğini Kopyala
 # Context: list
-server-roles-list-edit-role = Rolü düzenle
 # Context: list
 server-roles-list-edit-role-2 = Rolü Düzenle
 # Context: list
-server-roles-list-members = ÜYELER
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Üyeler bu listede sahip oldukları en yüksek rolün rengini kullanır. Yeniden sıralamak için rolleri sürükleyin.
 # Context: list
@@ -3336,7 +3316,6 @@ server-roles-list-role-actions = Rol eylemleri
 # Context: list
 server-roles-list-roles = Roller
 # Context: list
-server-roles-list-roles-2 = ROLLER
 # Context: list
 server-roles-list-search-roles = Rolleri Ara
 # Context: list
@@ -3358,11 +3337,8 @@ server-roles-members-remove = Kaldırmak
 # Context: members
 server-roles-members-search-members = Üye ara
 # Context: members
-server-roles-members-showing = Gösterilen
 # Context: navigation
-server-roles-navigation-back = ← GERİ
 # Context: navigation
-server-roles-navigation-create-role = Rol Oluştur
 # Context: permissions
 server-roles-permissions-search-permissions = Arama izinleri
 # Context: save_bar
@@ -3594,6 +3570,8 @@ settings-account-page-edit-profile = Profili düzenle
 # Context: account_page
 settings-account-page-email-password-and-security = E-posta, şifre ve güvenlik
 # Context: account_page
+settings-account-page-managed-in-discord = Discord’da yönetilir
+# Context: account_page
 settings-account-page-offline-preview-synthetic-account = Çevrimdışı önizleme · sentetik hesap
 # Context: account_page
 settings-account-page-removes-the-saved-login-and-clears-this-account-s-local = Kaydedilen oturum açma bilgilerini kaldırır ve bu hesabın yerel önbelleğini ve taslaklarını temizler.
@@ -3725,8 +3703,6 @@ settings-chat-settings-channel-list = Kanal listesi
 settings-chat-settings-show-channels-you-cannot-currently-access = Şu anda erişemediğiniz kanalları gösterin.
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Gizli kanalları göster
-# Context: chat_settings
-settings-chat-settings-emoji = Emoji
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Nitro gerektiren emojileri öner
 # Context: chat_settings
@@ -4088,9 +4064,9 @@ timeline-message-actions-copy-message-id = Mesaj Kimliğini Kopyala
 # Context: message_actions
 timeline-message-actions-copy-message-link = Mesaj Bağlantısını Kopyala
 # Context: message_actions
-timeline-message-actions-create-thread = Konu Oluştur…
+timeline-message-actions-create-thread = Konu Oluştur
 # Context: message_actions
-timeline-message-actions-delete-message = Mesajı sil…
+timeline-message-actions-delete-message = Mesajı sil
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Tüm yerleştirmeleri kaldır
 # Context: message_actions
@@ -4274,6 +4250,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıkl
 # Context: contents
 user-menu-contents-add-friend-nickname = Arkadaş Takma Adını Ekle
 # Context: contents
+user-menu-contents-add-note-subtext = Yalnızca sana görünür
 user-menu-contents-add-note = Not Ekle
 # Context: contents
 user-menu-contents-block = Engellemek
@@ -4287,19 +4264,14 @@ user-menu-contents-mention = Değinmek
 # Context: contents
 user-menu-contents-mute-conversation = Konuşmayı Sessize Al
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Sesi açana kadar bu doğrudan mesajın bildirimlerini sessize alın.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Bu kullanıcıyla açık doğrudan mesaj yok.
 # Context: contents
 user-menu-contents-pin-dm = DM'yi sabitle
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Sabitlenen doğrudan mesajlar bu cihaza kaydedilir.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Onaylanmış arkadaşlar için özel takma adlar mevcuttur.
 # Context: contents
 user-menu-contents-profile = Profil
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Bu konuşmayı DM listenizden kaldırın. Mesajlar saklanıyor.
 # Context: contents
 user-menu-contents-roles = Roller
 # Context: contents
@@ -4487,13 +4459,11 @@ voice-voice-participant-menu-mute = Sesini kapatmak
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Sesi sıfırla
 voice-server-mute = Sunucuda sustur
-voice-server-unmute = Sunucuda susturmayı kaldır
 voice-move-to = Şuraya taşı
 voice-disconnect-member = Bağlantısını kes
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Bu kişiyi yalnızca bu cihazda susturun. Başka kimse etkilenmiyor.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Sesini açmak
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Kullanıcı ses düzeyi
 # Context: voice_participant
@@ -4684,6 +4654,7 @@ server-notifications-default-unknown = Sunucu varsayılanı kullanılamıyor
 server-notifications-all = Tüm mesajlar
 server-notifications-mentions = Yalnızca bahsetmeler
 server-notifications-nothing = Hiçbiri
+server-notifications-muted = Sessize alındı
 server-notifications-mute = Sunucuyu sessize al
 server-notifications-everyone = @everyone ve @here bildirimlerini engelle
 server-notifications-roles = Rol bahsetmelerini engelle
@@ -4724,10 +4695,6 @@ timeline-unread-banner-new-since-more = { $time } itibarıyla { $count }+ yeni m
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = { $server } sunucusuna hoş geldin
-# Context: show
-onboarding-show-subtitle = Sohbete başlamak için birkaç soruyu yanıtla ve kuralları kabul et.
-# Context: show
 onboarding-show-try-again = Tekrar dene
 # Context: show
 onboarding-show-close = Kapat
@@ -4737,8 +4704,6 @@ onboarding-show-please-wait = Lütfen bekle…
 onboarding-show-finish = Bitir
 # Context: show
 onboarding-show-not-now = Şimdi değil
-# Context: show
-onboarding-show-this-server = bu sunucu
 # Context: body
 onboarding-body-submitted = Başvuru gönderildi. Bir moderatör inceleyecek; onaylandığında sohbet edebilirsin.
 # Context: body
@@ -4747,18 +4712,12 @@ onboarding-body-rejected = Bu sunucu başvuruyu reddetti.
 onboarding-body-loading = Sunucu tanıtımı yükleniyor…
 # Context: body
 onboarding-body-all-set = Her şey hazır. Burada tamamlanacak bir şey kalmadı.
-# Context: prompt
-onboarding-prompt-pick-one = Birini seç
-# Context: prompt
-onboarding-prompt-pick-any = Uygun olanların hepsini seç
 # Context: rules
 onboarding-rules-heading = Sunucu kuralları
 # Context: rules
 onboarding-rules-review = Sohbet edebilmen için bir moderatör bu yanıtları inceler.
 # Context: field
 onboarding-field-unsupported = Bu sunucu, Serein'in henüz gösteremediği bir soru soruyor. Katılımı Discord uygulamasında tamamla.
-# Context: field
-onboarding-field-agree = Kuralları okudum ve kabul ediyorum
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4807,6 +4766,7 @@ public-upload-host-x0at = En fazla 1 GB · 3 ila 100 gün saklanır, küçük do
 public-upload-host-catbox = En fazla 200 MB (GIF 20 MB) · iki yıl erişilmezse kaldırılabilir
 public-upload-host-litterbox = En fazla 1 GB · geçici, 72 saat sonra silinir
 public-upload-over-limit = { $size } · { $limit } olan Discord yükleme sınırınızı aşıyor
+public-upload-over-limit-server = { $size } · bu sunucunun { $limit } olan yükleme sınırını aşıyor
 public-upload-uploading = { $host } hizmetine yükleniyor · { $sent } / { $total }
 public-upload-privacy = Bağlantıya sahip herkes bu dosyayı açabilir. Dosya, meta veriler dahil olduğu gibi Discord dışına yüklenir ve Serein onu daha sonra silemez.
 public-upload-review = Henüz hiçbir şey gönderilmedi. Bağlantıyı taslağınıza ekleyin veya kopyalayın, sonra kendiniz gönderin.
@@ -4834,6 +4794,7 @@ public-upload-error-busy = Geçerli ek işleminin bitmesini bekleyin
 public-upload-retry = Tekrar dene
 public-upload-error-unavailable = Bu hizmet şu anda çalışmıyor veya yükleme kabul etmiyor. Başka bir hizmetle tekrar deneyin.
 public-upload-oversized = { $limit } üzerindeki dosyalar planınızla gönderilemez. Bunları kaldırın veya bunun yerine bağlantı paylaşın.
+public-upload-oversized-server = Bu sunucunun takviye seviyesi en fazla { $limit } boyutunda dosyalara izin veriyor. Daha büyük dosyaları kaldırın veya bunun yerine bağlantı paylaşın.
 public-upload-error-conversation = Herkese açık yüklemeden önce asıl görüşmeye dönüp dosyayı yeniden gözden geçirin
 public-upload-error-selection = Seçim değişti; herkese açık yüklemeden önce dosyayı yeniden gözden geçirin
 public-upload-error-missing = Herkese açık yüklemeden önce dosyayı yeniden seçin
@@ -4912,7 +4873,6 @@ server-audit-log-header-subtitle = Bu sunucudaki moderasyon işlemlerinin ve aya
 
 server-audit-log-empty-detail = Başka bir kullanıcı ya da işlem deneyin veya yeni olaylar için yeniden yükleyin.
 
-server-members-header-subtitle = Bu sunucudaki kişileri görüntüleyin, arayın ve yönetin.
 
 server-members-show-in-channel-list = Üyeleri kanal listesinde göster
 
@@ -4956,7 +4916,11 @@ settings-text-replace-move-up = Kuralı yukarı taşı
 settings-text-replace-move-down = Kuralı aşağı taşı
 settings-text-replace-delete = Kuralı sil
 settings-text-replace-add = Değiştirme ekle
-settings-message-authors = İleti yazarları
+settings-motion = Hareket
+settings-reduce-motion = Hareketi azalt
+settings-reduce-motion-description = Menüler, iletişim kutuları ve paneller büyümeden, kaymadan ve solmadan hemen görünür.
+settings-reduce-motion-on = Açık
+settings-reduce-motion-off = Kapalı
 settings-username-display = Yazar satırlarında kullanıcı adı
 settings-username-display-description = İleti başlıklarında hesap kullanıcı adını görünen adın yanında veya onun yerine göster.
 settings-username-off = Kapalı
@@ -5248,6 +5212,24 @@ badges-hide-levels = Seviyeleri gizle
 badges-manage = Rozetleri yönet
 page-language-time = Dil ve Saat
 description-language-time = Arayüz dili ve saatin gösterimi.
+page-quick = Hızlı Ayarlar
+description-quick = En çok değiştirilen ayarlar tek yerde.
+page-accessibility = Erişilebilirlik
+description-accessibility = Metin boyutu, yoğunluk, yakınlaştırma ve hareket.
+settings-search-accessibility-keywords = yazı tipi kaydırma animasyonlar aralık boşluk
+section-experience = Deneyim
+settings-related = İlgili ayarlar
+settings-preview-first = Mesajların böyle görünecek.
+settings-preview-second = İkinci satır aralığı gösterir.
+settings-preview-third = Bu da bir bağlantı:
+settings-accessibility-density = Görsel yoğunluk
+settings-accessibility-reset = Erişilebilirliği sıfırla
+settings-more-sounds = {$count} ses daha göster
+settings-more-sounds-description = Susturma, sağırlaştırma, aramalar, kamera ve ekran paylaşımı
+settings-cosmetics-choose = Neyin gösterileceğini seç
+settings-cosmetics-choose-description = Süslemeler, isimlikler, efektler, isim stilleri ve sunucu etiketleri
+settings-voice-advanced = Gelişmiş ses ayarları
+settings-voice-advanced-description = Mikrofon kalitesi ve aramalar arası geçiş
 time-format-group = Saat biçimi
 time-format-auto = Otomatik
 time-format-12-hour = 12 saat
@@ -5505,6 +5487,729 @@ timeline-folded-messages-hide =
        *[other] Mesajları gizle
     }
 
+voice-stream-preview = Yayın önizlemesi
+voice-streaming-now = Şu an yayında
+voice-preview-hidden-or-unavailable = Önizleme gizli veya kullanılamıyor
+voice-you-re-streaming = Yayın yapıyorsunuz
+voice-watch-stream = Yayını izle
+voice-already-streaming-here = Bu kanalda zaten yayın yapıyorsunuz
+voice-already-watching-stream = Bu yayını zaten izliyorsunuz
+voice-join-before-watching = İzlemeden önce bu ses kanalına katılın
+voice-stop-watching = İzlemeyi bırak
+voice-stop-watching-before-another = Başka bir yayın açmadan önce mevcut yayını izlemeyi bırakın
+voice-watched-streams-audio = İzlenen yayınların sesi
+voice-screen-share-you-are-watching = İzlediğiniz ekran paylaşımı
+voice-click-to-return-to-grid = Izgaraya dönmek için tıklayın veya Escape'e basın
+voice-click-to-enlarge = Büyütmek için tıklayın
+voice-your-screen = Ekranınız
+voice-participant = Katılımcı
+voice-stop-receiving-screen-share = Bu ekran paylaşımını almayı bırak
+voice-user-screen = { $name } ekranı
+voice-view-channel = Ses kanalını görüntüle
+voice-channel-occupancy = { $people } / { $limit } kişi
+voice-channel-connected = Bağlı
+voice-screen-local-preview = Ekranınız · yerel önizleme
+voice-demo-notice = Örnek katılımcılar · mikrofon ve hoparlörler kapalı.
+voice-user-speaking = { $name } · Konuşuyor
+voice-deafened-by-server = Sunucu tarafından sağırlaştırıldı
+voice-muted-by-server = Sunucu tarafından susturuldu
+voice-speaking-unavailable-can-listen = Bu kanalda konuşamazsınız. Yine de dinleyebilirsiniz.
+voice-push-to-talk-required = Burada konuşmak için Bas-Konuş gerekli. Ses ayarlarından etkinleştirin.
+voice-switch-call-selected-channel = seçili kanal
+voice-switch-call-title = Arama değiştirilsin mi?
+voice-switch-call-message = Zaten başka bir aramadasınız. Ondan ayrılıp { $name } kanalına katılmak ister misiniz?
+voice-switch-call-confirm = Aramayı değiştir
+voice-switch-call-cancel = Aramada kal
+voice-answer-call = Aramayı yanıtla
+voice-start-voice-call = Sesli arama başlat
+voice-join-audio-hint = Sese katılın. Mikrofonunuz arama güvenli hale geldikten sonra başlar.
+voice-join-to-listen-hint = Dinlemek için katılın. Bu kanalda konuşamazsınız.
+voice-turn-on-microphone = Mikrofonu aç
+voice-turn-off-microphone = Mikrofonu kapat
+voice-voice-settings = Ses ayarları
+voice-microphone-and-speaker-settings = Mikrofon ve hoparlör ayarları
+voice-turn-off-camera = Kamerayı kapat
+voice-turn-on-camera = Kamerayı aç
+voice-stop-sharing-camera = Kamera paylaşımını durdur
+voice-camera-off-in-preview = Çevrimdışı önizlemede kamera kapalı
+voice-camera-unavailable-platform = Bu platformda kamera yakalama kullanılamıyor
+voice-camera-requires-h264 = Kamera, ses sunucusunun H264 desteği gerektirir
+voice-camera-unavailable-permissions = Mevcut kanal izinleriyle kamera kullanılamıyor
+voice-share-selected-camera = Seçili kamerayı bu aramada paylaş
+voice-choose-a-camera = Kamera seç
+voice-more-options = Diğer seçenekler
+voice-more-call-options = Diğer arama seçenekleri
+voice-hide-participants = Katılımcıları gizle
+voice-show-participants = Katılımcıları göster
+voice-hide-participants-detail = Büyütülmüş videonun altındaki katılımcı şeridini gizle
+voice-show-participants-detail = Diğer katılımcıları büyütülmüş videonun altında göster
+voice-stop-sharing = Paylaşımı durdur
+voice-answer = Yanıtla
+voice-stop-streaming = Yayını durdur
+voice-panel-preview = Ses önizlemesi
+voice-panel-call-failed = Arama başarısız oldu
+voice-panel-connected = Sese bağlanıldı
+voice-panel-connecting = Bağlanıyor…
+voice-switch-to-this-channel = Bu ses kanalına geç
+voice-stop-sharing-your-screen = Ekran paylaşımını durdur
+voice-share-a-screen-or-window = Bir ekran veya pencere paylaş
+voice-turn-off-noise-suppression = Gürültü bastırmayı kapat
+voice-turn-on-noise-suppression = Gürültü bastırmayı aç
+voice-noise-suppression-detail = Gürültü bastırma klavye, nefes ve fan seslerini yerel olarak azaltır.
+voice-noise-suppression-unavailable = Gürültü bastırma bu sürümde veya önizlemede kullanılamıyor.
+voice-fullscreen = Tam ekran
+voice-view-screen-share-fullscreen = Bu ekran paylaşımını tam ekran görüntüle
+voice-exit-fullscreen = Tam ekrandan çık
+voice-exit-fullscreen-esc = Tam ekrandan çık (Esc)
+search-filter-from-help = Seçili kullanıcılardan herhangi biri tarafından gönderilmiş
+search-filter-in = Kanal
+search-filter-in-help = Seçili kanallardan herhangi birinde gönderilmiş
+search-filter-has = İçerir
+search-filter-has-help = Seçili veri türlerinden herhangi birini içerir
+search-filter-mentions = Bahseder
+search-filter-mentions-help = Seçili kullanıcılardan herhangi birinden bahseder
+search-filter-author-type = Yazar türü
+search-filter-author-type-help = Seçili yazar türlerinden herhangi biri tarafından gönderilmiş
+search-filter-pinned-help = Mesajın sabitlenip sabitlenmediği
+keybinds-section-navigation = Gezinme
+keybinds-section-messages = Mesajlar
+keybinds-section-formatting = Metin biçimlendirme
+keybinds-section-development = Geliştirme
+keybinds-section-voice = Ses
+keybinds-press-keys = Tuşlara bas…
+channel-menu-create-text = Metin
+channel-menu-create-text-detail = Mesaj, görsel ve dosya gönderin.
+channel-menu-create-voice-detail = Birlikte takılın ve konuşun.
+channel-menu-create-announcement = Duyuru
+channel-menu-create-announcement-detail = Güncellemeleri paylaşın. Topluluk sunucusu gerektirir.
+channel-menu-create-forum-detail = Tartışmaları ayrı gönderilerde düzenleyin.
+join-server-join-server-button = Sunucuya katıl
+join-server-check-invite = Daveti kontrol et
+join-server-create-title = Sunucunuzu oluşturun
+join-server-create-subtitle = Sunucunuz, arkadaşlarınızla takıldığınız yerdir. Kendi sunucunuzu oluşturun ve konuşmaya başlayın.
+join-server-audience-title = Bize sunucunuzdan biraz bahsedin
+join-server-audience-subtitle = Yeni sunucunuz birkaç arkadaş için mi, yoksa daha büyük bir topluluk için mi?
+join-server-customize-title = Sunucunuzu özelleştirin
+join-server-customize-subtitle = Yeni sunucunuza bir ad ve simge verin. Bunları daha sonra değiştirebilirsiniz.
+join-server-skip-question = Bu soruyu atla
+messaging-permissions-game-friend-dms = Oyun arkadaşlarının özel mesaj ve davet göndermesine izin ver
+messaging-permissions-game-dms-all = Tüm özel mesajları göster
+server-invites-column-inviter = Davet eden
+server-invites-column-code = Davet kodu
+server-invites-column-uses = Kullanım
+server-invites-column-expires = Bitiş
+server-invites-unknown-inviter = Bilinmeyen davet eden
+server-invites-expired = Süresi doldu
+server-invite-settings-title = Davet bağlantısı ayarları
+server-invite-title = Arkadaşlarını { $name } sunucusuna davet et
+server-invite-creating-link = Davet bağlantısı oluşturuluyor…
+server-invite-create-link-to-share = Paylaşmak için bağlantı oluştur
+server-invite-creating = Oluşturuluyor…
+server-invite-create-link = Bağlantı oluştur
+server-roles-role-icon = Rol simgesi
+server-roles-discard-title = Rol değişiklikleri atılsın mı?
+server-roles-discard-message = Bu roldeki kaydedilmemiş değişiklikleriniz kaybolacak.
+server-roles-delete-this-role = bu rol
+server-roles-delete-title = Rol silinsin mi?
+server-roles-delete-message = Üyeler { $name } rolünün verdiği tüm izinleri kaybedecek. Bu işlem geri alınamaz.
+server-roles-role-style = Rol stili
+server-roles-style-solid = Düz
+server-roles-style-gradient = Gradyan
+server-roles-style-holographic = Holografik
+server-roles-role-color = Rol rengi
+server-settings-discard-message = Bu sunucudaki değişiklikleriniz kaybolacak.
+server-settings-wait-for-save = Kapatmadan önce mevcut kaydetme işleminin bitmesini bekleyin.
+server-integrations-remove-title = Entegrasyon kaldırılsın mı?
+server-integrations-delete-webhook-title = Webhook silinsin mi?
+server-integrations-remove-message = { $name } kaldırılırsa botu ve sahip olduğu tüm webhook'lar da bu sunucudan kaldırılır.
+server-integrations-delete-webhook-message = { $name } mesaj iletmeyi durduracak. Takip edilen bir kanal da bu sunucuya gönderi göndermeyi durduracak.
+server-stickers-edit-title = Çıkartmayı düzenle
+server-stickers-edit-subtitle = Çıkartmanın adını, açıklamasını ve ilgili emojisini güncelleyin.
+server-stickers-delete-title = Çıkartma silinsin mi?
+server-stickers-delete-message = { $name } kaldırma işlemi geri alınamaz.
+server-admin-rename-emoji-title = Emojiyi yeniden adlandır
+server-admin-rename-emoji-subtitle = Adlar harf, rakam ve alt çizgi içerir.
+server-admin-delete-emoji-title = Emoji silinsin mi?
+server-admin-delete-emoji-subtitle = :{ $name }: kaldırma işlemi geri alınamaz.
+server-admin-prune-title = Üyeleri temizle
+server-admin-prune-subtitle = Ek rolü olmayan etkin olmayan üyeleri kaldırır.
+window-maximize = Büyüt
+extensions-ui-create-theme = Tema oluştur
+extensions-ui-import-package = Paketi içe aktar…
+extensions-ui-install-theme = Temayı yükle
+extensions-ui-use-theme = Temayı kullan
+extensions-ui-edit-theme = Temayı düzenle
+extensions-ui-preview-not-loaded = Önizleme yüklenmedi
+extensions-ui-preview-unavailable = Önizleme kullanılamıyor
+archives-kind-public = Herkese açık
+archives-kind-joined-private = Katıldığın gizli
+archives-kind-private = Gizli
+typing-verb = {" "}yazıyor…
+typing-someone = Birisi yazıyor…
+typing-people = { $count } kişi yazıyor…
+typing-and = {" "}ve{" "}
+typing-and-others = {" "}ve { $count } kişi daha
+notifications-friend-requests = { $count } arkadaşlık isteği
+notifications-message-requests = { $count } mesaj isteği
+embeds-open-video = Videoyu aç…
+forum-settings-select-emoji = Emoji seç
+attachments-gallery-previous = Önceki (←)
+attachments-gallery-next = Sonraki (→)
+search-jump = Git
+pending-sending-message = Mesaj gönderiliyor…
+slash-builtin-gif = Animasyonlu GIF ara.
+slash-builtin-me = Metni vurgulu göster.
+slash-builtin-msg = Bir kullanıcıya mesaj gönder.
+slash-builtin-shrug = Mesajınıza omuz silkme ekle.
+slash-builtin-spoiler = Metni spoiler işaretleriyle sar.
+slash-builtin-sticker = Çıkartmalarınızda ara.
+slash-builtin-tableflip = Mesajınıza masa çevirme ekle.
+slash-builtin-unflip = Masayı yerine koy.
+slash-commands-built-in = Yerleşik
+slash-commands-all-commands = Tüm komutlar
+slash-commands-waiting-for-application = Uygulama bekleniyor…
+slash-commands-unavailable-arguments-kept = Bu komut kullanılamıyor. Bağımsız değişkenleriniz korundu.
+slash-commands-optional-detail = { $detail } · İsteğe bağlı
+slash-commands-no-commands-match = Eşleşen komut yok
+avatars-group-label = Grup { $name }
+avatars-server-label = Sunucu { $name }
+avatars-view-profile = { $name } profilini görüntüle
+channel-permissions-role-fallback = Rol { $id }
+channel-permissions-member-fallback = Üye { $id }
+markdown-code-block-label = Kod bloğu: { $code }
+markdown-code-block-label-language = Kod bloğu ({ $language }): { $code }
+markdown-emoji-details = Emoji ayrıntılarını göster: { $name }
+mentions-role-label = @{ $name }, rol
+mentions-emoji-from-server = { $server } sunucusundan { $name }
+timeline-earlier-message-view-original = Önceki mesaj · Orijinali görüntüle
+timeline-unsupported-message-type = Desteklenmeyen mesaj türü { $kind } · Önizleme kullanılamıyor
+timeline-poll-preview-unavailable = Anket · Önizleme kullanılamıyor
+timeline-sticker-preview-unavailable = Çıkartma · Önizleme kullanılamıyor
+timeline-components-preview-unavailable = Bileşenler · Önizleme kullanılamıyor
+keybinds-unassigned = Atanmamış
+local-time-a-few-seconds = birkaç saniye
+local-time-a-minute = bir dakika
+local-time-an-hour = bir saat
+local-time-hours = { $count } saat
+local-time-a-day = bir gün
+local-time-a-month = bir ay
+local-time-months = { $count } ay
+local-time-a-year = bir yıl
+local-time-years = { $count } yıl
+local-time-in = { $amount } sonra
+local-time-ago = { $amount } önce
+server-admin-error-emoji-preparing = Mevcut emoji görsellerinin hazırlanmasının veya yüklenmesinin bitmesini bekleyin.
+server-admin-error-finish-uploads = Önce mevcut yüklemeleri tamamlayın. Aynı anda en fazla 10 görsel seçin.
+server-admin-error-unsaved-navigation = Sohbeti açmadan önce sunucu ayarlarındaki değişiklikleri kaydedin veya atın.
+server-admin-error-emoji-limits = Seçili görseller emoji yükleme sınırlarını aşıyor.
+server-admin-error-emoji-upload = Bu emoji yüklenemiyor. Adını, boş yerleri ve izinlerinizi kontrol edin.
+server-admin-prune-members-removed = { $count } üye kaldırılacak.
+server-roles-error-move = Bu rol taşınamıyor. Rolleri yeniden yükleyin ve izinlerinizi kontrol edin.
+server-roles-error-save = Bu rol kaydedilemedi. Adı, izinleri ve rol hiyerarşinizi kontrol edin.
+server-roles-error-members = Rol üyeleri yüklenemedi. Tekrar denemek için yeniden yükleyin veya aramayı değiştirin.
+server-roles-manage-members-count = Üyeleri yönet ({ $count })
+server-settings-error-icon-too-large = Hazırlanan simge çok büyük.
+server-settings-error-invalid-profile = 2–100 karakterlik bir sunucu adı, en fazla 300 karakterlik bir açıklama ve denetim karakteri içermeyen geçerli özellikler kullanın.
+server-settings-error-save = Bu değişiklikler kaydedilemedi. Seçili kanalları kontrol edin, yeniden bağlanın veya sunucu ayarlarını yeniden yükleyip tekrar deneyin.
+slash-commands-error-free-draft-space = Bir komut seçmeden önce taslakta biraz yer açın.
+slash-commands-matching = /{ $query } ile eşleşen komutlar
+channel-menu-preferences-full = Kaydedilen kanal tercihleri dolu. Bir favoriyi veya sabitlemeyi kaldırın ya da bir kategoriyi genişletin.
+channel-menu-updating-settings = Kanal ayarları güncelleniyor…
+channel-menu-action-not-started = Kanal işlemi başlatılamadı.
+server-integrations-error-update = Entegrasyonlar güncellenemedi. İzinlerinizi ve bağlantınızı kontrol edip yeniden yükleyin.
+server-integrations-webhook-count = { $count } webhook
+server-integrations-unknown-channel = Bilinmeyen kanal
+group-menu-error-icon-too-large = Grup simgesi boyut sınırını aşıyor
+join-server-error-icon-too-large = Hazırlanan simge çok büyük
+server-stickers-error-too-large = Hazırlanan çıkartma 512 KB'ı aşıyor
+components-button-fallback = Düğme
+embeds-soundcloud-track = SoundCloud parçası
+guild-folders-server-folder = Sunucu klasörü
+profiles-activity-artwork = { $name } etkinlik görseli
+profiles-activity-remaining = { $time } kaldı
+profiles-game-fallback = Oyun { $id }
+profiles-activity-badge = Etkinlik rozeti
+profiles-server-tag-badge = Sunucu etiketi rozeti
+composer-game-icon = Oyun
+screen-source-kind-screen = Ekran
+screen-source-kind-system-dialog = Sistem izin iletişim kutusu
+search-filters-error-choose-user = Önerilerden bir kullanıcı seçin.
+search-filters-error-choose-channel = Önerilerden bir kanal seçin.
+search-filters-error-date = Tarihleri 1 Ocak 2015'ten sonra olacak şekilde YYYY-AA-GG biçiminde girin.
+stickers-from-source = kaynak: { $source }
+stickers-add-sticker = Çıkartma Ekle
+stickers-recently-used = Son kullanılanlar
+switcher-friend = Arkadaş
+server-audit-log-unknown-time = Bilinmeyen zaman
+server-audit-log-yesterday = Dün
+server-audit-log-date-at-time = { $date } { $time }
+server-audit-log-reason = Neden: { $reason }
+server-audit-log-with-code = { $code } koduyla
+server-audit-log-for-channel = #{ $channel } kanalı için
+server-audit-log-unlimited-uses = Sınırsız kullanımla
+server-audit-log-limited-uses = En fazla { $count } kullanımla
+server-audit-log-never-expires = Süresi hiç dolmayan
+server-audit-log-expires-days = { $count } gün sonra süresi dolan
+server-audit-log-expires-hours = { $count } saat sonra süresi dolan
+server-audit-log-expires-seconds = { $count } saniye sonra süresi dolan
+server-audit-log-temporary-membership-on = Geçici üyelik açık
+server-audit-log-temporary-membership-off = Geçici üyelik kapalı
+server-audit-log-removed = { $field } kaldırıldı: { $value }
+server-audit-log-not-provided = Belirtilmedi
+voice-stop-watching-this-stream = Bu yayını izlemeyi bırak
+voice-connecting-to-stream = Yayına bağlanılıyor…
+voice-screen-share-requirements = Ekran paylaşımı, desteklenen bir masaüstünde bağlı bir arama ve video izni gerektirir.
+voice-screen-share-system-audio-failed = Sistem sesi durdu; video ses olmadan paylaşılmaya devam edecek. Çıkış aygıtınızı kontrol edin.
+markdown-unknown-game = Bilinmeyen oyun ({ $id })
+markdown-user-fallback = Kullanıcı { $id }
+markdown-copy-code = Kodu kopyala
+mentions-unknown-channel = Bilinmeyen kanal ({ $id })
+pending-uploading-file = { $name } yükleniyor
+pending-uploading-files = { $count } dosya yükleniyor
+pending-preparing-upload-size = Yükleme hazırlanıyor · { $size }
+pending-preparing-upload = Yükleme hazırlanıyor…
+timeline-new-messages-divider = Yeni mesajlar
+timeline-message-label = { $name } tarafından mesaj. İşlemler için Tab.
+timeline-message-label-mentioned = { $name } tarafından mesaj. Sizden bahsediyor. İşlemler için Tab.
+extensions-capability-rich-presence = Etkinlik paylaşımı açıkken özel etkinlik yayımla
+extensions-capability-image-sharing = Emoji ve çıkartma görsellerinin ek olarak açıkça seçilmesini etkinleştir
+extensions-capability-appearance = Uygulama renklerini, tipografiyi ve denetim stilini özelleştir
+extensions-capability-message-events = Etkin sohbetteki canlı mesaj olaylarını ve metni oku
+extensions-capability-selected-message = Bir işlem için seçtiğim mesajı oku
+extensions-capability-context-menus = Kullanıcı, kanal, sunucu ve rol menülerine işlem ekle
+extensions-capability-interface-tweaks = Arayüzün bazı bölümlerinin görünümünü veya davranışını değiştir
+extensions-capability-interface-ui = Ana panelleri eklentinin kendi satır listesiyle değiştir
+extensions-capability-start-screen = Başlangıç ekranının logosunu ve metnini, bu cihazda oturum açmadan önce eklentinin görselleri ve metniyle değiştir
+extensions-capability-local-messages = Geçerli sohbette özel bir mesaj önizlemesi göster
+extensions-capability-background-effects = Bildirim ve susturma ayarlarımı her seferinde sormadan değiştir
+extensions-capability-message-alternatives = Geri dönme seçeneğiyle alternatif metin göster; mesaj olaylarıyla, açık sohbette görünüme giren metni oku
+extensions-capability-composer = Taslağımı oku ve metin değişiklikleri öner
+extensions-capability-composer-status = Taslak değişikliklerini oku ve yazma alanının yanında kısa durum metni göster
+extensions-capability-storage = Bu hesap için en fazla 1 MiB yerel veri depola
+extensions-capability-app-context = Hesabımın ve geçerli sohbetin ayrıntılarını oku
+extensions-capability-account-profile = Biyografi ve zamirler dahil yüklenmiş profilimi oku
+extensions-capability-guild-directory = Yüklenmiş sunucularımın adlarını ve kimliklerini oku
+extensions-capability-channel-details = Geçerli kanalın meta verilerini, alıcılarını ve izinlerini oku
+extensions-capability-data-events = Ayrıca izin verilen hesap ve sohbet verilerindeki değişiklikleri al
+extensions-capability-message-content = Yüklenmiş yerleştirme metnini, çıkartmaları ve mesaj referansı meta verilerini oku
+extensions-capability-forum-data = Yüklenmiş forum ve alt başlık özetlerini oku
+extensions-capability-conversation-activity = Şu an yazan kullanıcıları ve yüklenmiş sabitlemeleri oku; tepkileri izle
+extensions-capability-channel-metadata = Yüklenmiş kanal konularını, kategorileri, alt başlık ayrıntılarını ve izinleri oku
+extensions-capability-member-details = Yüklenmiş sunucu üyelerini, rolleri ve sunucu profillerini oku
+extensions-capability-channel-directory = Yüklenmiş, okunabilir sohbetlerin listesini oku
+extensions-capability-message-details = Yüklenmiş mesaj yanıtlarını, bahsetmeleri, ek meta verilerini ve tepkileri oku
+extensions-capability-relationships = Yüklenmiş arkadaşlarımı, isteklerimi, engellediğim ve yok saydığım kullanıcıları oku
+extensions-capability-timeline = Etkin sohbetteki yüklenmiş mesajları oku
+extensions-capability-members = Etkin sohbetin yüklenmiş üyelerini oku
+extensions-capability-presence = Kullanıcıların yüklenmiş çevrimiçi durumunu oku
+extensions-capability-voice-state = Arama durumunu ve görebildiğim ses kanallarındaki kişileri; adları, susturma, sağırlaştırma ve konuşma durumlarıyla oku
+extensions-capability-read-state = Etkin sohbetteki okunmamış ve bahsetme sayılarını oku
+extensions-capability-local-settings = Yerel okuma ayarlarını oku ve onay için değişiklik öner
+extensions-capability-notification-settings = Yerel ses ve bildirim ayarlarını oku ve onay için değişiklik öner
+extensions-capability-message-send = Onay için mesaj göndermeyi öner
+extensions-capability-message-manage = Onay için mesajları düzenlemeyi, silmeyi veya sabitlemeyi öner
+extensions-capability-reactions-control = Onay için tepkilerimi eklemeyi veya kaldırmayı öner
+extensions-capability-read-state-control = Onay için sohbetleri okundu veya okunmadı olarak işaretlemeyi öner
+extensions-capability-threads-control = Onay için alt başlık veya forum gönderisi oluşturmayı ve yönetmeyi öner
+extensions-capability-channel-control = Onay için kanal, kategori, grup sohbeti ve susturma değişiklikleri öner
+extensions-capability-server-control = Onay için sunucu ayarları, davetler, emojiler ve üyelik değişiklikleri öner
+extensions-capability-role-control = Onay için sunucu rolü değişiklikleri öner
+extensions-capability-moderation-control = Onay için üye rolü, takma ad, atma ve temizleme işlemleri öner
+extensions-capability-media-control = Onay için kamera, ekran paylaşımı ve yerel medya cihazı değişiklikleri öner
+extensions-capability-action-feedback = Onaylanan bir uygulama işleminin Serein tarafından kabul edilip edilmediğini öğren
+extensions-capability-data-queries = Sınırlı arama, sabitleme, alt başlık, üye, profil ve GIF sonuçları iste ve oku
+extensions-capability-messaging-settings = Hesap mesajlaşma gizliliği ayarlarını oku ve onay için değişiklik öner
+extensions-capability-guild-folders = Sunucu klasörlerini oku ve onay için değişiklik öner
+extensions-capability-relationship-control = Onay için arkadaş, engelleme, takma ad ve not değişiklikleri öner
+extensions-capability-account-control = Kendi çevrimiçi durum ve etkinlik paylaşımı tercihlerimi oku; onay için hesap değişiklikleri öner
+extensions-capability-audio-settings = Ses tercihlerini oku; onay için ses ayarları, katılımcı ve yayın ses düzeyi değişiklikleri öner
+extensions-capability-voice-connect = Onay için aramalara katılmayı, çaldırmayı veya reddetmeyi öner
+extensions-capability-camera-control = Onay için kameramı açmayı veya kapatmayı öner
+extensions-capability-navigation = Sohbetleri, profilleri, aramayı ve uygulama görünümlerini açmayı öner
+extensions-capability-local-notices = Onay için yerel bildirimler öner
+extensions-capability-clipboard-write = Onay için pano metni öner
+extensions-capability-voice-control = Onay için aramada susturma/sağırlaştırma, ayrılma veya yayın izlemeyi öner
+extensions-capability-app-events = Etkinken uygulama yaşam döngüsü ve gezinme olaylarını al
+extensions-capability-deleted-messages = Etkinken yüklenmiş silinmiş mesajları oturum belleğinde tut
+extensions-capability-external-navigation = Onay için harici bir HTTPS bağlantısını tarayıcıda açmayı öner
+extension-app-on = açık
+extension-app-off = kapalı
+extension-app-none = yok
+extension-app-request-message-search =
+    Geçerli sohbette ara:
+    { $query }
+extension-app-request-pins = Geçerli sohbetteki sabitlenmiş mesajları yükle
+extension-app-request-member-search =
+    { $channel } kanalında üye ara:
+    { $query }
+extension-app-request-profile = { $user } kullanıcısının profilini yükle
+extension-app-request-gif-results = { $query } için GIF sonuçlarını yükle
+extension-app-request-gif-categories = GIF kategorilerini yükle
+extension-app-set-messaging-settings = Hesap mesajlaşma gizliliği ayarlarını değiştir
+extension-app-set-guild-folders = Hesabın sunucu klasörü düzenini değiştir
+extension-app-open-join-server = { $invite } daveti için sunucuya katılma akışını aç
+extension-app-send-server-invite = { $user } arkadaşına { $server } sunucusu için davet gönder
+extension-app-open-group-editor = { $channel } kanalı için grup sohbeti ayarlarını aç
+extension-app-open-external-link =
+    Bu harici URL'yi tarayıcıda aç:
+    { $url }
+extension-app-send-message =
+    { $channel } kanalına mesaj gönder:
+    { $content }
+extension-app-send-reply =
+    { $channel } kanalındaki { $message } mesajını yanıtla (yazardan bahset: { $mention }):
+    { $content }
+extension-app-send-sticker = { $channel } kanalına { $sticker } çıkartmasını gönder
+extension-app-forward-message =
+    { $channel } kanalındaki { $message } mesajını şuraya ilet: { $targets }
+    Not: { $note }
+extension-app-edit-message =
+    { $channel } kanalındaki { $message } mesajını şununla değiştir:
+    { $content }
+extension-app-delete-message = { $channel } kanalındaki { $message } mesajını kalıcı olarak sil. Bu işlem geri alınamaz.
+extension-app-add-reaction = { $channel } kanalındaki { $message } mesajına { $emoji } tepkinizi ekle
+extension-app-remove-reaction = { $channel } kanalındaki { $message } mesajından { $emoji } tepkinizi kaldır
+extension-app-pin-message = { $channel } kanalındaki { $message } mesajını sabitle
+extension-app-unpin-message = { $channel } kanalındaki { $message } mesajının sabitlemesini kaldır
+extension-app-mark-read = { $channel } kanalını { $message } mesajına kadar okundu olarak işaretle
+extension-app-mark-unread = { $channel } kanalını { $message } mesajından itibaren okunmadı olarak işaretle
+extension-app-mark-channel-read = { $channel } kanalını okundu olarak işaretle
+extension-app-mark-server-read = { $server } sunucusunu okundu olarak işaretle
+extension-app-jump-to-unread = Geçerli sohbetin okunmamış mesajlarını aç
+extension-app-create-thread =
+    { $channel } kanalında alt başlık oluştur:
+    { $name }
+    Başlangıç mesajı: { $starter }
+extension-app-create-forum-post =
+    { $channel } kanalında gönderi yayımla:
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = { $thread } alt başlığını arşivle
+extension-app-unarchive-thread = { $thread } alt başlığını arşivden çıkar
+extension-app-lock-thread = { $thread } alt başlığını kilitle
+extension-app-unlock-thread = { $thread } alt başlığının kilidini aç
+extension-app-follow-thread = { $thread } alt başlığını takip et
+extension-app-unfollow-thread = { $thread } alt başlığını takip etmeyi bırak
+extension-app-pin-forum-post = { $thread } forum gönderisini sabitle
+extension-app-unpin-forum-post = { $thread } forum gönderisinin sabitlemesini kaldır
+extension-app-rename-thread =
+    { $thread } alt başlığını yeniden adlandır:
+    { $name }
+extension-app-open-friend-dm = { $user } arkadaşıyla doğrudan mesajları aç
+extension-app-set-friend-nickname =
+    { $user } arkadaşı için takma ad belirle (boş bırakmak siler):
+    { $text }
+extension-app-set-user-note =
+    { $user } kullanıcısı için notunuzu değiştir (boş bırakmak siler):
+    { $text }
+extension-app-add-friend =
+    Şu kişiye arkadaşlık isteği gönder:
+    { $username }
+extension-app-remove-friend = { $user } kullanıcısını arkadaşlarınızdan çıkar
+extension-app-accept-friend-request = { $user } kullanıcısının arkadaşlık isteğini kabul et
+extension-app-reject-friend-request = { $user } kullanıcısının arkadaşlık isteğini reddet
+extension-app-block-user = { $user } kullanıcısını engelle
+extension-app-unblock-user = { $user } kullanıcısının engelini kaldır
+extension-app-enable-activity-sharing = Algılanan oyun etkinliğinin paylaşımını aç
+extension-app-disable-activity-sharing = Algılanan oyun etkinliğinin paylaşımını kapat
+extension-app-change-profile = Discord profilinizi değiştir:
+extension-app-bio = Biyografi (boş bırakmak siler)
+extension-app-pronouns = Zamirler (boş bırakmak siler)
+extension-app-accent-color = Vurgu rengi
+extension-app-clear-display-name = Görünen adı temizle
+extension-app-clear-accent-color = Vurgu rengini temizle
+extension-app-change-status = Durumunuzu değiştir:
+extension-app-custom-status = Özel durum (boş bırakmak siler)
+extension-app-clear-after = Şu kadar saniye sonra temizle (0 asla demektir)
+extension-app-change-audio-settings = Cihaz ses ayarlarını değiştir:
+extension-app-input-gain = Giriş kazancı (%)
+extension-app-output-gain = Çıkış kazancı (%)
+extension-app-automatic-gain = Otomatik kazanç
+extension-app-microphone-sensitivity = Mikrofon hassasiyeti (dBFS)
+extension-app-microphone-always-open = Mikrofon hassasiyeti: her zaman açık
+extension-app-change-participant-audio = { $user } katılımcısının yerel sesini değiştir:
+extension-app-volume = Ses düzeyi (%)
+extension-app-locally-muted = Yerel olarak susturuldu
+extension-app-change-stream-audio = Ekran paylaşımının yerel sesini değiştir:
+extension-app-muted = Susturuldu
+extension-app-watch-stream = { $user } katılımcısının geçerli yayınını izle
+extension-app-stop-watching = Geçerli yayını izlemeyi bırak
+extension-app-decline-call = { $channel } kanalındaki gelen aramayı reddet
+extension-app-join-voice =
+    { $channel } kanalında sese katıl
+    Alıcıları çaldır: { $ring }
+    Mikrofon susturuldu: { $muted }
+    Sağırlaştırıldı: { $deafened }
+    Mikrofonunuz açıkken katılmak sesinizi iletebilir. Arama değiştirmek ayrıca yerel değiştirme onayı gerektirir.
+extension-app-enable-camera = Geçerli aramada kamerayı aç. Videonuz arama katılımcılarıyla paylaşılacak.
+extension-app-disable-camera = Geçerli aramada kamerayı kapat
+extension-app-open-attachment-picker = { $channel } kanalında dosya eklemek için sistem dosya seçicisini aç
+extension-app-unchanged = değişmedi
+extension-app-select-audio-devices =
+    Yerel ses cihazlarını seç
+    Mikrofon: { $input }
+    Hoparlörler: { $output }
+extension-app-refresh-media-devices = Yerel mikrofonları, hoparlörleri ve kameraları yenile
+extension-app-select-camera = Yerel kamerayı seç: { $device }
+extension-app-system-default = sistem varsayılanı
+extension-app-open-screen-share-picker = Geçerli arama için yerel ekran paylaşımı seçicisini aç
+extension-app-stop-screen-share = Geçerli aramada ekran paylaşımını durdur
+extension-app-channel-mute-off = { $channel } kanalının susturmasını kapat
+extension-app-channel-mute-forever = { $channel } kanalını süresiz sustur
+extension-app-channel-mute-seconds = { $channel } kanalını { $seconds } saniye sustur
+extension-app-channel-notifications = { $channel } kanalı için bildirim düzeyini { $level } olarak ayarla
+extension-app-hide-muted-channels = { $server } sunucusundaki susturulmuş kanalları gizle
+extension-app-show-muted-channels = { $server } sunucusundaki susturulmuş kanalları göster
+extension-app-notify-all = tüm mesajlar için bildir
+extension-app-notify-mentions = yalnızca bahsetmeler için bildir
+extension-app-notify-nothing = hiçbir şey için bildirme
+extension-app-notify-default = sunucunun varsayılan bildirimlerini kullan
+extension-app-mute = sustur
+extension-app-unmute = susturmayı kaldır
+extension-app-suppress-everyone = @everyone ve @here bahsetmelerini engelle
+extension-app-allow-everyone = @everyone ve @here bahsetmelerine izin ver
+extension-app-suppress-roles = rol bahsetmelerini engelle
+extension-app-allow-roles = rol bahsetmelerine izin ver
+extension-app-server-notifications = { $server } sunucusunda: { $changes }
+extension-app-create-channel =
+    { $server } sunucusunda { $kind } kanalı oluştur:
+    { $name }
+extension-app-create-category =
+    { $server } sunucusunda kategori oluştur:
+    { $name }
+extension-app-duplicate-channel =
+    { $channel } kanalını şu adla çoğalt:
+    { $name }
+extension-app-edit-channel =
+    { $channel } kanalını düzenle:
+    Ad: { $name }
+    Konu: { $topic }
+extension-app-delete-channel = { $channel } kanalını kalıcı olarak sil. Bu işlem geri alınamaz.
+extension-app-move-channel = { $channel } kanalını { $parent } altında { $position } konumuna taşı
+extension-app-automatic = otomatik
+extension-app-create-server-invite =
+    { $server } sunucusu için davet oluştur
+    Kanal: { $channel }
+    Bitiş süresi: { $seconds } saniye
+    En fazla kullanım: { $uses }
+    Geçici üyelik: { $temporary }
+extension-app-leave-server = { $server } sunucusundan ayrıl. Sunucu hesabınızdan kaldırılır.
+extension-app-update-server-settings = { $server } sunucusunun ayarlarını değiştir
+extension-app-create-role = { $server } sunucusunda rol oluştur: { $name }
+extension-app-new-role = yeni rol
+extension-app-edit-role = { $server } sunucusundaki { $role } rolünü düzenle
+extension-app-delete-role = { $role } rolünü { $server } sunucusundan kalıcı olarak sil. Bu işlem geri alınamaz.
+extension-app-move-role = { $server } sunucusundaki { $role } rolünü { $position } konumuna taşı
+extension-app-assign-member-role = { $server } sunucusunda { $user } üyesine { $role } rolünü ver
+extension-app-remove-member-role = { $server } sunucusunda { $user } üyesinden { $role } rolünü kaldır
+extension-app-set-member-nickname =
+    { $server } sunucusunda { $user } üyesinin takma adını belirle:
+    { $nickname }
+extension-app-kick-member = { $user } üyesini { $server } sunucusundan at. Erişimini hemen kaybeder.
+extension-app-prune-members = { $server } sunucusunda { $days } gündür etkin olmayan üyeleri temizle
+extension-app-preview-prune-members = { $server } sunucusunda { $days } gündür etkin olmayan üyelerin temizlenmesini önizle
+extension-app-show-member-list = { $server } sunucusunda üye listesini göster
+extension-app-hide-member-list = { $server } sunucusunda üye listesini gizle
+extension-app-rename-emoji = { $server } sunucusundaki { $emoji } emojisini { $name } olarak yeniden adlandır
+extension-app-delete-emoji = { $emoji } emojisini { $server } sunucusundan kalıcı olarak sil. Bu işlem geri alınamaz.
+extension-app-leave-group = { $channel } grup sohbetinden ayrıl
+extension-app-rename-group =
+    { $channel } grup sohbetini yeniden adlandır:
+    { $name }
+extension-app-close-dm = { $channel } doğrudan sohbetini kapat
+extension-app-mute-conversation = { $channel } sohbetini sustur
+extension-app-unmute-conversation = { $channel } sohbetinin susturmasını kaldır
+extension-app-navigate = { $channel } kanalını aç
+extension-app-home = Arkadaşlar / Ana Sayfa'yı aç
+extension-app-open-profile = { $user } kullanıcısının profilini aç
+extension-app-jump-to-message = { $channel } kanalındaki { $message } mesajını aç
+extension-app-search =
+    Bu sohbette ara:
+    { $query }
+extension-app-notice =
+    Bu yerel bildirimi göster:
+    { $text }
+extension-app-copy-text =
+    Pano metnini şununla değiştir:
+    { $text }
+extension-app-set-voice = Geçerli aramayı { $muted } ve { $deafened } olarak ayarla
+extension-app-muted-state = susturulmuş
+extension-app-unmuted-state = susturulmamış
+extension-app-deafened-state = sağırlaştırılmış
+extension-app-undeafened-state = sağırlaştırılmamış
+extension-app-leave-voice = Geçerli sesli aramadan ayrıl
+extension-app-change-local-settings = Yerel okuma ayarlarını değiştir:
+extension-app-show-members = Üyeleri göster
+extension-app-hide-media-links = Medya bağlantılarını gizle
+extension-app-scroll-speed = Kaydırma hızı
+extension-app-change-notification-settings = Yerel bildirim ayarlarını değiştir:
+extension-app-sound-volume = Ses efektleri düzeyi
+extension-app-sound-new-message = Yeni mesaj sesi
+extension-app-sound-current-channel = Geçerli kanal sesi
+extension-app-sound-incoming-ring = Gelen çağrı sesi
+extension-app-sound-outgoing-ring = Giden çağrı sesi
+extension-app-sound-disable = Sesleri kapat
+extension-app-sound-unread-badge = Okunmamış rozeti
+extension-app-sound-mute = Susturma sesi
+extension-app-sound-unmute = Susturmayı kaldırma sesi
+extension-app-sound-deafen = Sağırlaştırma sesi
+extension-app-sound-undeafen = Sağırlaştırmayı kaldırma sesi
+extension-app-sound-camera-on = Kamera açma sesi
+extension-app-sound-screen-share = Ekran paylaşımı sesi
+extension-app-sound-user-join = Kullanıcı katılma sesi
+extension-app-sound-user-leave = Kullanıcı ayrılma sesi
+extension-app-apply-delete-message = Uygula: Mesajı sil
+extension-app-apply-send-message = Uygula: Mesaj gönder
+extension-app-apply-join-call = Uygula: Aramaya katıl
+extension-app-apply-enable-camera = Uygula: Kamerayı aç
+extension-app-apply-open-external-link = Uygula: Harici bağlantıyı aç
+extension-app-apply-confirm-action = Uygula: İşlemi onayla
+extension-app-apply-copy-text = Uygula: Metni kopyala
+extension-app-apply-show-notice = Uygula: Bildirimi göster
+extension-app-apply-change-call-audio = Uygula: Arama sesini değiştir
+extension-app-apply-leave-call = Uygula: Aramadan ayrıl
+extension-app-apply-change-settings = Uygula: Ayarları değiştir
+extension-app-apply-change-notifications = Uygula: Bildirimleri değiştir
+extension-app-apply-search = Uygula: Ara
+extension-app-apply-open-view = Uygula: Görünümü aç
+extension-app-open-view-friends = Arkadaşlar / Ana Sayfa'yı aç
+extension-app-open-view-search = Sohbet aramasını aç
+extension-app-open-view-pins = Sabitlenmiş mesajları aç
+extension-app-open-view-members = Sohbet üyelerini aç
+extension-app-open-view-threads = Alt başlıkları aç
+extension-app-open-view-settings = Genel ayarları aç
+extension-app-open-view-account = Hesap ayarlarını aç
+extension-app-open-view-profile-settings = Profil ayarlarını aç
+extension-app-open-view-appearance = Görünüm ayarlarını aç
+extension-app-open-view-messaging-permissions = Mesajlaşma izni ayarlarını aç
+extension-app-open-view-notifications = Bildirim ayarlarını aç
+extension-app-open-view-activity = Etkinlik ayarlarını aç
+extension-app-open-view-extensions = Uzantı ayarlarını aç
+extension-app-open-view-themes = Tema ayarlarını aç
+extension-app-open-view-voice-settings = Ses ayarlarını aç
+extension-app-open-view-keybinds = Klavye kısayolu ayarlarını aç
+extension-app-open-view-storage = Veri ve gizlilik ayarlarını aç
+extension-app-open-view-updates = Güncelleme ayarlarını aç
+extension-app-background-change-failed = { $plugin } tarafından yapılan bir arka plan değişikliği uygulanamadı: { $error }
+extensions-ui-menu-action-discarded = Hesap değiştiği için menü işlemi atıldı.
+extensions-ui-background-changes-dropped = { $id } tarafından yapılan arka plan değişiklikleri atıldı: Bekleyen çok fazla değişiklik var
+extensions-ui-result-discarded = Sohbet veya taslak değiştiği için sonuç atıldı.
+extensions-ui-busy = Uzantılar meşgul. Geçerli işlem bittikten sonra tekrar deneyin.
+extensions-ui-disable = Devre dışı bırak
+extensions-ui-extension-tool = Uzantı aracı
+extensions-ui-rich-presence-subtitle = Etkinliğinizi oluşturun, önizleyin ve hazır olduğunuzda uygulayın.
+extensions-ui-draft-changed = Taslak değişti veya öneri taslak sınırını aşıyor.
+extension-error-invalid-identifier = Geçersiz kimlik
+extension-error-this-action-is-no-longer-available-refresh-the = Bu işlem artık kullanılamıyor; uygulama verilerini yenileyin
+extension-error-the-friend-is-unavailable-or-server-settings-need = Arkadaş kullanılamıyor veya sunucu ayarlarının ilgilenilmesi gerekiyor
+extension-error-opening-this-direct-conversation-is-no-longer-available = Bu doğrudan sohbet artık açılamıyor
+extension-error-this-user-is-not-available-in-the-current = Bu kullanıcı geçerli oturumda kullanılamıyor
+extension-error-invalid-presence-status = Geçersiz çevrimiçi durumu
+extension-error-system-clock-is-unavailable = Sistem saati kullanılamıyor
+extension-error-system-clock-is-out-of-range = Sistem saati aralık dışında
+extension-error-expiry-is-out-of-range = Bitiş süresi aralık dışında
+extension-error-invalid-presence-preferences = Geçersiz çevrimiçi durum tercihleri
+extension-error-invalid-microphone-profile = Geçersiz mikrofon profili
+extension-error-invalid-suppression-mode = Geçersiz bastırma modu
+extension-error-invalid-microphone-processing-settings = Geçersiz mikrofon işleme ayarları
+extension-error-there-is-no-active-voice-call = Etkin sesli arama yok
+extension-error-this-remote-participant-is-no-longer-in-the = Bu katılımcı artık aramada değil
+extension-error-the-local-participant-mute-limit-has-been-reached = Yerel olarak susturulan katılımcı sınırına ulaşıldı
+extension-error-there-is-no-watched-stream = İzlenen yayın yok
+extension-error-the-selected-conversation-is-no-longer-available = Seçili sohbet artık kullanılamıyor
+extension-error-the-microphone-is-no-longer-available = Mikrofon artık kullanılamıyor
+extension-error-the-speaker-device-is-no-longer-available = Hoparlör cihazı artık kullanılamıyor
+extension-error-the-camera-is-no-longer-available = Kamera artık kullanılamıyor
+extension-error-screen-sharing-is-unavailable-in-the-current-call = Geçerli aramada ekran paylaşımı kullanılamıyor
+extension-error-there-is-no-active-screen-share = Etkin ekran paylaşımı yok
+extension-error-this-stream-is-no-longer-available = Bu yayın artık kullanılamıyor
+extension-error-this-incoming-call-is-no-longer-available = Bu gelen arama artık kullanılamıyor
+extension-error-the-selected-conversation-changed-or-is-no-longer = Seçili sohbet değişti veya artık erişilebilir değil
+extension-error-invalid-custom-emoji-name = Geçersiz özel emoji adı
+extension-error-invalid-reaction-emoji = Geçersiz tepki emojisi
+extension-error-invalid-pin-cursor = Geçersiz sabitleme imleci
+extension-error-the-pin-cursor-changed-request-the-current-page = Sabitleme imleci değişti; geçerli sayfayı yeniden iste
+extension-error-invalid-archive-cursor = Geçersiz arşiv imleci
+extension-error-this-user-is-not-known-in-the-current = Bu kullanıcı geçerli oturumda bilinmiyor
+extension-error-profile-is-unavailable = Profil kullanılamıyor
+extension-error-gif-search-is-unavailable = GIF araması kullanılamıyor
+extension-error-messaging-settings-are-unavailable = Mesajlaşma ayarları kullanılamıyor
+extension-error-server-folders-are-unavailable = Sunucu klasörleri kullanılamıyor
+extension-error-the-server-folder-layout-changed-run-the-extension = Sunucu klasörü düzeni değişti; uzantıyı yeniden çalıştırın
+extension-error-server-administration-is-unavailable-with-the-current-permissions = Mevcut izinlerle sunucu yönetimi kullanılamıyor
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = Gönderme kullanılamıyor veya giriş sınırını aşıyor
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = Yanıtlama kullanılamıyor veya giriş sınırını aşıyor
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = Bu çıkartma geçerli sohbette kullanılamıyor
+extension-error-this-conversation-is-no-longer-accessible = Bu sohbete artık erişilemiyor
+extension-error-marking-this-message-unread-is-unavailable = Bu mesaj okunmadı olarak işaretlenemiyor
+extension-error-unread-navigation-is-unavailable = Okunmamışlar arasında gezinme kullanılamıyor
+extension-error-this-action-is-unavailable-with-the-current-permissions = Bu işlem mevcut izinler, veriler veya bekleyen işlemle kullanılamıyor
+extension-error-invalid-permission-allow-mask = Geçersiz izin verme maskesi
+extension-error-invalid-permission-deny-mask = Geçersiz izin reddetme maskesi
+extension-error-the-server-has-no-accessible-channel = Sunucuda erişilebilir kanal yok
+extension-error-the-server-has-no-manageable-channel = Sunucuda yönetilebilir kanal yok
+extension-error-invalid-channel-kind = Geçersiz kanal türü
+extension-error-the-server-has-no-channel-where-invites-can = Sunucuda davet oluşturulabilecek kanal yok
+extension-error-invalid-permission-mask = Geçersiz izin maskesi
+extension-error-incomplete-role-patch = Eksik rol değişikliği
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = Bu işlem mevcut izinler, yüklenmiş veriler veya bekleyen işlemle kullanılamıyor
+extension-error-load-this-server-s-settings-before-changing-them = Değiştirmeden önce bu sunucunun ayarlarını yükleyin
+extension-error-unsupported-app-action = Desteklenmeyen uygulama işlemi
+extension-error-background-changes-are-not-granted-for-this-action = Bu işlem için arka plan değişikliklerine izin verilmedi
+extension-error-the-extension-is-no-longer-enabled = Uzantı artık etkin değil
+extension-error-the-account-or-conversation-changed-run-the-extension = Hesap veya sohbet değişti; uzantıyı yeniden çalıştırın.
+extension-error-the-watched-stream-changed-run-the-extension-again = İzlenen yayın değişti; uzantıyı yeniden çalıştırın.
+extension-error-the-call-changed-run-the-extension-again = Arama değişti; uzantıyı yeniden çalıştırın.
+extension-error-invalid-channel-identifier = Geçersiz kanal kimliği
+extension-error-camera-capture-is-unavailable = Kamera yakalama kullanılamıyor
+extension-error-no-active-call = Etkin arama yok
+extension-error-camera-controls-are-unavailable = Kamera denetimleri kullanılamıyor
+extension-error-the-external-url-is-invalid = Harici URL geçersiz
+extension-error-finish-editing-server-settings-first = Önce sunucu ayarlarını düzenlemeyi bitirin
+extension-error-search-is-unavailable-while-disconnected = Bağlantı yokken arama kullanılamıyor
+extension-error-pinned-messages-are-unavailable = Sabitlenmiş mesajlar kullanılamıyor
+extension-error-choose-a-conversation-first = Önce bir sohbet seçin
+extension-error-threads-are-unavailable-in-this-conversation = Bu sohbette alt başlıklar kullanılamıyor
+extension-error-invalid-user-identifier = Geçersiz kullanıcı kimliği
+extension-error-this-search-is-unavailable-or-invalid = Bu arama kullanılamıyor veya geçersiz
+extension-error-speaking-is-unavailable-in-this-call = Bu aramada konuşulamıyor
+extension-error-call-controls-are-unavailable = Arama denetimleri kullanılamıyor
+extension-error-this-channel-is-not-readable-in-the-current = Bu kanal geçerli oturumda okunamıyor
+extension-error-invalid-message-identifier = Geçersiz mesaj kimliği
+extension-error-the-voice-call-changed-or-its-controls-are = Sesli arama değişti veya denetimleri kullanılamıyor; uzantıyı yeniden çalıştırın.
+app-leave-account-title = Bu hesaptan çıkılsın mı?
+app-leave-session-title = Bu oturumdan çıkılsın mı?
+app-leave-account-message = Kaydedilen metin taslakları geçişten sonra korunur; seçilen dosyaların yeniden seçilmesi gerekir. Bu hesap hesap değiştiricide kalır.
+app-leave-session-message = Oturumu kapatmak, kaydedilen metin taslakları dahil yerel hesap verilerini kaldırır; seçilen dosyaların yeniden seçilmesi gerekir.
+app-leave-confirm = At ve devam et
+app-leave-cancel = Çalışmaya devam et
+app-leave-note-theme-changes = Kaydedilmemiş tema değişiklikleri atılacak.
+app-leave-note-forgetting = Kaydedilmiş oturum açma bilgisinin kaldırılmasının bitmesini bekleyin.
+app-leave-note-extension-cleanup = Kapatmadan önce uzantı verileri kaldırılıyor.
+app-leave-note-cache-cleanup = Önbelleğe alınmış geçmişin temizlenmesi bekliyor; şimdi kapatmak silinmiş mesajları diskte bırakabilir.
+sign-in-forget-title = { $name } unutulsun mu?
+sign-in-forget-signed-in-message = Bu, oturum açtığınız hesap: Oturumunuz kapatılacak ve bu cihazdaki kaydedilmiş oturum açma bilgisi, önbelleğe alınmış geçmişi ve taslakları kaldırılacak.
+sign-in-forget-message = Bu cihazdaki kaydedilmiş oturum açma bilgisi, önbelleğe alınmış geçmişi ve taslakları kaldırılır. Discord hesabının kendisine dokunulmaz; istediğiniz zaman yeniden oturum açabilirsiniz.
+sign-in-forget-confirm = Hesabı unut
+sign-in-forget-cancel = Tut
+extension-app-request-public-archives = { $channel } kanalının herkese açık arşivlenmiş alt başlıklarını yükle
+extension-app-request-private-archives = { $channel } kanalının gizli arşivlenmiş alt başlıklarını yükle
+extension-app-request-joined-private-archives = { $channel } kanalında katıldığın gizli arşivlenmiş alt başlıkları yükle
+extension-app-open-server-emoji = { $server } sunucusunun Emoji ayarları sayfasını aç
+extension-app-open-server-members = { $server } sunucusunun Üyeler ayarları sayfasını aç
+extension-app-open-server-roles = { $server } sunucusunun Roller ayarları sayfasını aç
+extension-app-open-server-invites = { $server } sunucusunun Davetler ayarları sayfasını aç
+extension-app-open-server-audit-log = { $server } sunucusunun Denetim Kaydı ayarları sayfasını aç
+extension-app-create-text-channel =
+    { $server } sunucusunda metin kanalı oluştur:
+    { $name }
+extension-app-create-voice-channel =
+    { $server } sunucusunda ses kanalı oluştur:
+    { $name }
+extension-app-create-forum-channel =
+    { $server } sunucusunda forum kanalı oluştur:
+    { $name }
 ## crates/ui/src/voice.rs (stage)
 # Context: stage
 stage-live-badge = CANLI
@@ -5569,7 +6274,7 @@ guild-tag-loading = Sunucu bilgileri yükleniyor…
 guild-tag-open-server = Sunucuyu aç
 guild-tag-retry = Yeniden dene
 guild-tag-online = { $count } çevrimiçi
-member-total-count = { $count } üye
+folder-server-count = { $count } sunucu
 guild-tag-members = Üyeler: { $count }
 guild-tag-close = Sunucu bilgilerini kapat
 guild-tag-click-hint = Sunucu bilgilerini görmek için tıklayın
@@ -5580,3 +6285,749 @@ guild-tag-error-capacity = Sunucu bilgisi isteği veya yanıtı güvenli kapasit
 guild-tag-error-forbidden = İzin reddedildi.
 guild-tag-error-rate-limited = Hız sınırına ulaşıldı. Biraz bekleyip yeniden deneyin.
 guild-tag-error-network = Bağlantı başarısız oldu.
+
+# Native system tray menu
+tray-show = Serein’i göster
+tray-minimize = Serein’i simge durumuna küçült
+tray-mute = Mikrofonu sessize al
+tray-deafen = Sesi kapat
+tray-restart = Serein’i yeniden başlat
+tray-unread = Okunmamış bahsetmeler ve özel mesajlar: { $count }
+tray-in-voice = Ses kanalında: { $channel }
+
+notification-settings-sound-new-message = Yeni mesaj
+notification-settings-sound-current-channel = Şu anda okuduğum kanalda yeni mesaj
+notification-settings-sound-incoming-ring = Gelen arama
+notification-settings-sound-outgoing-ring = Giden arama
+notification-settings-sound-microphone-muted = Mikrofon kapatıldı
+notification-settings-sound-microphone-unmuted = Mikrofon açıldı
+notification-settings-sound-deafen = Ses ve mikrofon kapatıldı
+notification-settings-sound-undeafen = Ses ve mikrofon açıldı
+notification-settings-sound-camera-on = Kamera açıldı
+notification-settings-sound-screen-share-started = Ekran paylaşımı başladı
+notification-settings-sound-call-joined = Aramaya katılma
+notification-settings-sound-user-left-call = Kullanıcı aramadan ayrıldı
+notification-settings-sound-viewer-joined-stream = İzleyici yayına katıldı
+
+# Keyboard shortcut action labels and help
+keybinds-action-show-shortcuts = Klavye kısayolları listesini göster
+keybinds-action-switch-conversation = Sohbeti değiştir
+keybinds-action-search-conversation = Geçerli sohbette ara
+keybinds-action-close-overlay = Ayarları veya iletişim kutusunu kapat
+keybinds-action-navigate-back = Geri git
+keybinds-action-navigate-forward = İleri git
+keybinds-action-previous-channel = Önceki kanal
+keybinds-action-next-channel = Sonraki kanal
+keybinds-action-previous-unread-channel = Önceki okunmamış kanal
+keybinds-action-next-unread-channel = Sonraki okunmamış kanal
+keybinds-action-previous-server = Önceki sunucu
+keybinds-action-next-server = Sonraki sunucu
+keybinds-action-toggle-server-list = Sunucu listesini göster veya gizle
+keybinds-action-mark-channel-read = Kanalı okundu olarak işaretle
+keybinds-action-open-emoji-picker = Emoji seçiciyi aç
+keybinds-action-open-gif-picker = GIF seçiciyi aç
+keybinds-action-open-sticker-picker = Çıkartma seçiciyi aç
+keybinds-action-insert-new-line = Yeni satır ekle
+keybinds-action-edit-last-message = Düzenlenebilir son mesajı düzenle
+keybinds-action-bold = Kalın
+keybinds-action-italic = İtalik
+keybinds-action-underline = Altı çizili
+keybinds-action-strikethrough = Üstü çizili
+keybinds-action-inline-code = Satır içi kod
+keybinds-action-code-block = Kod bloğu
+keybinds-action-push-to-mute = Susturmak için bas
+keybinds-action-toggle-mute = Mikrofonu sustur veya aç
+keybinds-action-toggle-deafen = Sesi ve mikrofonu sustur veya aç
+keybinds-action-copy-issue-diagnostics = Tanılama bilgilerini kopyala
+keybinds-section-navigation-description = Fareyi kullanmadan Serein içinde gezinin.
+keybinds-section-chat = Sohbet
+keybinds-section-chat-description = Açık sohbette işlemler yapın.
+keybinds-section-messages-description = Yazma alanı kısayolları yalnızca yazarken etkindir.
+keybinds-section-formatting-description = Yazma alanında biçimlendirme uygulayın veya kaldırın.
+keybinds-section-development-description = Sorun bildirimi için derleme ve ortam bilgilerini kopyalayın.
+keybinds-section-voice-description = Görüşme sırasında mikrofonu ve gelen sesi denetleyin.
+keybinds-release-delay = Bas konuş bırakma gecikmesi
+keybinds-release-delay-description = Sözcüğün sonu kesilmesin diye tuşu bıraktıktan sonra kısa süre iletmeye devam edin.
+keybinds-conflict = Zaten şu eyleme atanmış: { $name }.
+keybinds-status-no-global-voice = Hiçbir ses kısayolu genel olarak ayarlanmamış. Serein odaktayken çalışırlar.
+
+# Runtime settings localization
+messaging-permissions-spam-all = Tüm istenmeyen mesajları filtrele
+messaging-permissions-spam-non-friends = Arkadaş olmayanlardan gelen mesajları filtrele
+messaging-permissions-spam-recommended = Önerilen
+messaging-permissions-spam-off = İstenmeyen mesajları filtreleme
+messaging-permissions-allow-other-member-dms = Diğer sunucu üyelerinin özel mesajlarına izin ver
+messaging-permissions-filter-unknown-members = Tanımıyor olabileceğim sunucu üyelerinin mesajlarını filtrele
+messaging-permissions-filter-unknown-members-description = Tanımıyor olabileceğin kişilerin mesajlarını Mesaj İstekleri'ne taşı.
+messaging-permissions-friend-everyone = Herkes
+messaging-permissions-friend-friends-of-friends = Arkadaşların arkadaşları
+messaging-permissions-friend-server-members-description = Yalnızca özel mesajlara da izin verdiğin sunuculardan.
+messaging-permissions-personalized-messages = Kişiselleştirilmiş mesajları göster
+messaging-permissions-personalized-messages-description = Gelen arkadaşlık isteklerindeki kişiselleştirilmiş mesajları göster. Kabul edersen mesaj özel mesajlarında kalır.
+messaging-permissions-game-friend-dms-description = Bağlı oyunlardaki arkadaşların oyun açık olmasa da özel mesaj ve oyun daveti gönderebilir.
+messaging-permissions-game-dms-same-game = Yalnızca aynı oyunu oynayan kişilerin özel mesajlarını göster
+messaging-permissions-game-dms-off = Özel mesajları gösterme
+voice-settings-stop-preview = Önizlemeyi durdur
+voice-settings-preview-camera = Kamera önizlemesi
+voice-settings-profile-isolation = Ses yalıtımı
+voice-settings-profile-isolation-description = Konuşma için otomatik gürültü ve yankı engelleme, otomatik kazanç.
+voice-settings-profile-studio = Stüdyo
+voice-settings-profile-studio-description = Gürültü engelleme, yankı engelleme veya otomatik kazanç olmadan açık mikrofon.
+voice-settings-profile-custom = Özel
+voice-settings-profile-custom-description = Gürültü engelleme, hassasiyet ve işlemeyi seç.
+voice-settings-suppression-fallback = RNNoise etkin: cihaz DeepFilterNet için fazla meşgul.
+voice-settings-input-level = Giriş düzeyi: { $level } dBFS
+voice-settings-suppression-auto-description = DeepFilterNet kullanır; cihaz bunun için fazla meşgul olduğunda RNNoise'a geçer.
+voice-settings-suppression-moderate = Orta
+voice-settings-suppression-very-high = Çok yüksek
+voice-settings-microphone-quality = Mikrofon kalitesi
+voice-settings-microphone-quality-description = Görüşmelerde diğer katılımcıların mikrofonunuzdan duyduğu ses. Değişiklikler hemen uygulanır.
+voice-settings-quality-channel = Discord standardı
+voice-settings-quality-channel-description = Kanal bit hızı (sunucu artırmadıysa 64 kb/s), kayıp paket kurtarma ile. Discord gibi; Wi-Fi ve mobil bağlantılar için en iyi seçenek.
+voice-settings-quality-maximum = En yüksek
+voice-settings-quality-maximum-description = 510 kb/s stereo, konuşurken yaklaşık 0,5 Mb/s yükleme, kayıp kurtarma yok. Kararlı kablolu bağlantıda müzik ve enstrümanlar için.
+voice-camera-preview-blocked = Arama sırasında önizleme kapalıdır. Burada görmek için aramada kameranı aç.
+voice-camera-settings-changed = Kamera ayarları değişti. Kullanmak için Kamera önizlemesi'ne tıkla.
+voice-camera-opening = Kamera açılıyor…
+voice-camera-local-preview = Yerel kamera önizlemesi · paylaşılmıyor
+voice-camera-looking = Kameralar aranıyor…
+voice-camera-discovery-start-failed = Kamera araması başlatılamadı
+voice-camera-not-found = Kamera bulunamadı. Bağlantıyı veya sanal kamera kurulumunu kontrol edip yenile.
+voice-camera-loaded = Kameralar yüklendi
+voice-camera-discovery-stopped = Kamera araması durdu
+voice-camera-discovery-failed = Kamera araması başarısız
+keybinds-status-ready = Genel ses kısayolları etkin.
+keybinds-status-disabled = Genel kısayollar kapalı. Serein odaktayken çalışırlar.
+keybinds-status-wayland-pending = Masaüstü iletişim kutusunda genel ses kısayollarını onayla.
+keybinds-status-wayland-unavailable = Genel kısayollar reddedildi veya GlobalShortcuts portalı kullanılamıyor; Serein odaktayken çalışırlar.
+keybinds-status-unavailable = Bu sistemde genel ses kısayolları kullanılamıyor; Serein odaktayken çalışırlar.
+keybinds-status-invalid = Bazı ses kısayolları genel olarak kaydedilemiyor; Serein odaktayken çalışırlar.
+keybinds-status-modifier-required = Genel kısayol için Ctrl, Alt, Shift veya Command ekle; Serein odaktayken çalışır.
+keybinds-status-input-monitoring = Diğer uygulamalarda tek tuş kullanmak için Sistem Ayarları > Gizlilik ve Güvenlik > Giriş İzleme'de Serein'e izin ver.
+extensions-ui-add-tool = Sohbetlerine yeni bir araç ekle.
+extensions-ui-description-anonymise-file-names = Eklediğin dosyalara rastgele adlar verir, böylece özgün dosya adı gönderilmez. Tüm platformlarda kullanılabilir.
+extensions-ui-description-clear-urls = Gönderdiğin URL'lerdeki izleme öğelerini otomatik kaldırır. Tüm platformlarda kullanılabilir.
+extensions-ui-description-copy-emoji-markdown = Emoji seçici ve tepkilerdeki emojileri <:blobcatcozy:1026533070955872337> gibi biçimli metin olarak kopyala.
+extensions-ui-description-reverse-image-search = Sağ tık menüsünden görselleri Google Lens, Bing, Yandex, TinEye veya SauceNAO ile ara.
+extensions-ui-description-thinner-dark-text = Koyu arka planlardaki açık renkli metni kenarlarını kalınlaştırmadan çizer; bir web tarayıcısına daha yakındır.
+extensions-ui-description-message-delete-protector = Bu oturumda görülmüş mesajları silindikten sonra kırmızı gösterir. Devre dışı bırakınca veya çıkış yapınca temizlenir.
+voice-settings-suppression-low = Düşük
+voice-settings-suppression-high = Yüksek
+
+## Theme editor runtime labels
+
+theme-editor-runtime-save-name = Kaydetmeden önce tema ve oluşturanın adını gir.
+theme-editor-runtime-save-license = Kaydetmeden önce lisans ve sürüm ekle.
+theme-editor-runtime-save-manifest = Lisansı, sürümü ve isteğe bağlı kaynak URL'sini kontrol et.
+theme-editor-runtime-save-color = Vurgulanan renk değerini düzelt.
+theme-editor-runtime-save-opacity = Görsel ve bölüm opaklığını 0% ile 100% arasında tut.
+theme-editor-runtime-save-gradient = Vurgulanan degrade değerini düzelt.
+theme-editor-runtime-save-settings = Kaydetmeden önce kalan tema ayarlarını kontrol et.
+theme-editor-runtime-placeholder-name = Temam
+theme-editor-runtime-placeholder-author = Adın
+theme-editor-runtime-image-fit = Görsel sığdırma
+theme-editor-runtime-start-color = Başlangıç rengi
+theme-editor-runtime-end-color = Bitiş rengi
+theme-editor-runtime-body-text = Ana metin
+theme-editor-runtime-headings = Başlıklar
+theme-editor-runtime-buttons = Düğmeler
+theme-editor-runtime-icons = Simgeler
+theme-editor-runtime-small-text = Küçük metin
+theme-editor-runtime-code = Kod
+theme-editor-runtime-control-height = Denetim yüksekliği
+theme-editor-runtime-item-spacing = Öğe aralığı
+theme-editor-runtime-button-padding = Düğme iç boşluğu
+theme-editor-runtime-control-corners = Denetim köşeleri
+theme-editor-runtime-window-corners = Pencere köşeleri
+theme-editor-runtime-menu-corners = Menü köşeleri
+theme-editor-runtime-discard-title = Kaydedilmemiş tema atılsın mı?
+theme-editor-runtime-discard-description = Değişikliklerin kaydedilmedi.
+theme-editor-runtime-top = Üst
+theme-editor-runtime-header = Başlık
+theme-editor-runtime-window-background = Pencere arka planı
+theme-editor-runtime-sidebar = Kenar çubuğu
+theme-editor-runtime-message-area = Mesaj alanı
+theme-editor-runtime-cards = Kartlar ve mesaj girişi
+theme-editor-runtime-hover = Üzerine gelme
+theme-editor-runtime-selection = Seçim
+theme-editor-runtime-borders = Kenarlıklar
+theme-editor-runtime-secondary-text = İkincil metin
+theme-editor-runtime-accent-text = Vurgu üzerindeki metin
+theme-editor-runtime-success = Başarı
+theme-editor-runtime-warning = Uyarı
+theme-editor-runtime-danger = Hata ve tehlike
+theme-editor-runtime-mention-background = Bahsetme arka planı
+theme-editor-runtime-mention-text = Bahsetme metni
+theme-editor-runtime-accent-description = Düğmeler, seçim ve vurgular
+theme-editor-runtime-text-description = Mesajlar ve normal etiketler
+theme-editor-runtime-muted-description = Zaman damgaları ve yardımcı metin
+theme-editor-runtime-sidebar-description = Kanal, sohbet ve üye listeleri
+theme-editor-runtime-message-description = Mesajlarının arka planı
+theme-editor-runtime-horizontal = Yatay
+theme-editor-runtime-vertical = Dikey
+
+## Rich presence runtime labels
+
+rich-presence-runtime-profile-preview = PROFİL ÖNİZLEMESİ
+rich-presence-runtime-artwork-placeholder = Görseller uygulandığında yüklenir. Bu taslak önizlemesi yer tutucular kullanır.
+rich-presence-runtime-empty-title = Etkinliğin burada görünür
+rich-presence-runtime-empty-description = Uygulama kimliğini ve etkinlik adını gir, ardından Önizleme'yi seç.
+rich-presence-runtime-sharing-off = Etkinlik paylaşımı kapalı. Yayınlamak için Ayarlar > Kayıtlı Oyunlar bölümünde aç.
+rich-presence-runtime-demo = Çevrimdışı demo. Hiçbir şey yayınlanmaz.
+rich-presence-runtime-offline = Çevrimdışı. Kaydedilen etkinliğin bağlantı bekler.
+rich-presence-runtime-sharing-hint = Ayarlar > Kayıtlı Oyunlar'da etkinlik paylaşımını aç. Görünmez durumu etkinliğini gizler.
+rich-presence-runtime-party = Grup: { $current } / { $max }
+rich-presence-runtime-timer-elapsed = Başlangıçtan beri geçen süre; düzenlemeler zamanlayıcıyı korur.
+rich-presence-runtime-timer-local-day = Zamanlayıcı yerel gece yarısında başlar.
+
+## Local storage progress
+
+settings-storage-status-loading-appearance = Yerel görünüm yükleniyor…
+settings-storage-status-saving = Yerel değişiklikler kaydediliyor…
+settings-storage-status-saved = Yerel değişiklikler kaydedildi
+settings-storage-status-waiting-clear = Önbellekteki geçmişin temizlenmesi bekleniyor; geçmiş önbelleği geçici olarak devre dışı
+settings-storage-status-cleared = Önbellekteki geçmiş temizlendi; kayıtlı taslaklar korundu
+settings-storage-status-cleared-disabled = İstenen geçmiş temizliği tamamlandı; depolama hatası nedeniyle geçmiş önbelleği yeniden başlatılana kadar devre dışı kalacak
+settings-storage-status-drafts-restored = Kayıtlı taslaklar geri yüklendi; kurtarılan metni yeniden göndermeden önce konuşmayı kontrol edin
+
+slash-commands-permission-channel = Bu kanalda bu komutu kullanma izniniz yok.
+slash-commands-unavailable-here = Bu sohbette uygulama komutları kullanılamıyor
+slash-commands-finish-interaction = Önce uygulamayla devam eden etkileşimi tamamlayın
+slash-commands-refresh-first = Önce uygulama komutları listesini yenileyin
+slash-commands-no-longer-available = Bu komut artık kullanılamıyor
+slash-commands-permission-here = Bu komutu burada kullanma izniniz yok
+slash-commands-enter-channel-id = Bir kanal kimliği girin
+slash-commands-accessible-channel = İstenen türde, erişebildiğiniz bir kanal seçin
+slash-commands-start-failed = Uygulamayla etkileşim başlatılamadı
+
+voice-join-already-here = Zaten bu görüşmedesiniz.
+voice-join-permissions = Mevcut izin bilgilerine göre bu kanala katılamazsınız.
+voice-join-preview = Çevrimdışı önizlemede arama yapılamaz. Mikrofona erişilmez.
+voice-join-session = Bu oturumda sesli görüşme kullanılamıyor.
+voice-join-reconnect = Aramadan önce Discord’a yeniden bağlanın.
+voice-join-wait = Önceki görüşmenin bağlantısının kesilmesi bekleniyor.
+voice-join-limit = Bu aramada çok fazla katılımcı var
+voice-join-full = Bu ses kanalı dolu
+voice-join-unavailable = Bu görüşmeye artık katılamazsınız
+voice-join-another = Zaten başka bir görüşmedesiniz
+
+sign-in-status-connecting = Discord’a bağlanılıyor…
+sign-in-status-reconnecting = Discord’a yeniden bağlanılıyor…
+sign-in-status-waiting = Discord’a giriş yapılması bekleniyor
+sign-in-status-crashed = Giriş penceresi beklenmedik şekilde kapandı. Tekrar deneyin.
+sign-in-status-webkit = Bu pencereyi açmak için WebKitGTK 6.0 gerekiyor. Yükleyip tekrar deneyin.
+sign-in-status-incomplete = Giriş tamamlanmadı. Tekrar deneyin.
+sign-in-status-expired = Oturumunuzun süresi doldu. Yeniden giriş yapın.
+sign-in-status-challenged = Discord, Serein’in gerçekleştiremediği bir güvenlik kontrolü istedi. Kontrolü resmî uygulamada tamamlayın.
+sign-in-status-forbidden = İzin reddedildi
+sign-in-status-restricted = Discord hesabınızla ilgilenmeniz gerekiyor. Resmî uygulamayı kontrol edin.
+sign-in-status-blocked = Discord bu isteği engelledi. Resmî uygulamayı kontrol edin.
+sign-in-status-network = Bağlantı kurulamadı
+sign-in-status-ambiguous = İşlemin başarılı olduğu doğrulanamadı. Tekrar denemeden önce resmî uygulamayı kontrol edin.
+sign-in-status-protocol = Discord, Serein’in okuyamadığı bir yanıt gönderdi.
+sign-in-status-capacity = Güvenle işlenemeyecek kadar çok veri var. Bağlantı kesildi.
+sign-in-status-invalid = Bu kullanıcı oturumu geçersiz.
+sign-in-status-removing = Kayıtlı giriş bilgileri kaldırılıyor…
+sign-in-status-store-unreachable = Kimlik bilgileri deposuna ulaşılamadı. Giriş bilgileri kayıtlı kalmış olabilir.
+sign-in-status-reading = Bu hesabın kayıtlı giriş bilgileri okunuyor…
+sign-in-status-read-failed = Kayıtlı giriş bilgileri okunamadı. Yeniden giriş yapın.
+sign-in-status-account-removed = Kayıtlı hesap bu cihazdan kaldırıldı
+sign-in-status-missing = Bu hesap için kayıtlı giriş bilgisi yok. Bilgileri yenilemek için yeniden giriş yapın.
+sign-in-status-switch-failed = Bu hesap, hesaplar arası geçiş için kaydedilemedi. Tekrar denemek için yeniden giriş yapın.
+sign-in-status-stored = Giriş bilgileri sistemin kimlik bilgileri deposuna kaydedildi
+sign-in-status-file = Sistem anahtarlığı bulunamadı. Giriş bilgileri Serein’in veri klasöründeki özel bir dosyada saklanıyor.
+sign-in-status-save-failed = Giriş bilgileri kaydedilemedi. Bir dahaki sefere yeniden giriş yapmanız gerekecek.
+sign-in-status-removed = Kayıtlı giriş bilgileri kaldırıldı
+sign-in-status-remove-failed = Kayıtlı giriş bilgileri sistemin kimlik bilgileri deposundan kaldırılamadı.
+sign-in-status-saved-invalid = Kayıtlı giriş bilgileri artık geçerli değil. Yeniden giriş yapın.
+sign-in-status-store-timeout = Kimlik bilgileri deposu yanıt vermedi. Yeniden giriş yapın.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = İptal
+server-tools-loading = Yükleniyor…
+server-tools-reload = Tekrar dene
+server-settings-app-directory = Uygulama Dizini
+
+server-profile-visibility = Görünürlük
+server-profile-private = Gizli profil
+server-profile-private-detail = Profil içeriğini yalnızca sunucu üyeleri görebilir. Diğer herkesin görmek için davete ihtiyacı var.
+
+server-tag-title = Sunucu Etiketi
+server-tag-subtitle = Üyelerin bu sunucuyu temsil etmek için adlarının yanında taşıyabileceği bir etiket oluştur.
+server-tag-locked = Sunucu Etiketleri takviyelerle açılır. Bu sunucuya kaç takviye gerektiğine Discord karar verir.
+server-tag-name = Etiket
+server-tag-name-detail = İki ila dört harf veya rakam.
+server-tag-reapply = Etiketi değiştirirsen her üyenin onu yeniden takması gerekir.
+server-tag-badge = Rozet
+server-tag-badge-detail = Yalnızca rozet değiştiğinde üyelerde etiket kalır. Discord kendi görsellerini çizer; bunlar temsilîdir.
+server-tag-badge-sword = Kılıç
+server-tag-badge-water-drop = Su damlası
+server-tag-badge-skull = Kafatası
+server-tag-badge-toadstool = Mantar
+server-tag-badge-moon = Ay
+server-tag-badge-lightning = Şimşek
+server-tag-badge-leaf = Yaprak
+server-tag-badge-heart = Kalp
+server-tag-badge-fire = Ateş
+server-tag-badge-compass = Pusula
+server-tag-badge-crosshairs = Nişangâh
+server-tag-badge-flower = Çiçek
+server-tag-badge-force = Güç
+server-tag-badge-gem = Mücevher
+server-tag-badge-lava = Lav
+server-tag-badge-psychic = Medyum
+server-tag-badge-smoke = Duman
+server-tag-badge-snow = Kar
+server-tag-badge-sound = Ses
+server-tag-badge-sun = Güneş
+server-tag-badge-wind = Rüzgâr
+server-tag-colors = Rozet rengi
+server-tag-color-primary = Birincil renk
+server-tag-color-secondary = İkincil renk
+server-tag-preview = Önizleme
+server-tag-preview-message = Etiket sohbette böyle görünür.
+server-tag-private = Bu sunucunun profili gizli; bu yüzden sunucu dışındakiler etikete tıkladığında ayrıntılarını göremez.
+
+server-boost-title = Takviye Avantajları
+server-boost-subtitle = Üyelerinin bu sunucuya takviye yaparak açacağı avantajları ayarla.
+server-boost-count = { $count ->
+    [one] { $count } takviye
+   *[other] { $count } takviye
+}
+server-boost-level = { $level }. Seviye
+server-boost-level-none = Seviye yok
+server-boost-have = { $have }/{ $need } takviye
+server-boost-needs-one = 1. Seviyede açılır
+server-boost-needs-two = 2. Seviyede açılır
+server-boost-needs-three = 3. Seviyede açılır
+server-boost-progress = Takviye ilerleme çubuğunu göster
+server-boost-progress-detail = Çubuk, kanal listesinde sunucu adının altında görünür.
+server-boost-banner-picker-title = Sunucu afişini seç
+server-boost-splash-picker-title = Davet arka planını seç
+server-boost-banner = Sunucu afişi arka planı
+server-boost-banner-detail = Kanal listesinin en üstünde gösterilir.
+server-boost-banner-size = En az 960×540, 16:9 oranında. PNG veya JPEG.
+server-boost-splash = Sunucu daveti arka planı
+server-boost-splash-detail = Biri bu sunucunun davet bağlantısını açtığında gösterilir.
+server-boost-splash-size = En az 1920×1080, 16:9 oranında. PNG veya JPEG.
+server-boost-choose = Arka plan yükle
+server-boost-remove = Kaldır
+server-boost-error-size = Bu görsel kullanılamayacak kadar büyük. Daha küçüğünü seç.
+server-boost-vanity = Özel davet bağlantısı
+server-boost-vanity-detail = Sunucuya akılda kalıcı bir adres ver. Bağlantıya sahip herkes katılabilir, bu yüzden herkesin görebileceği bir kanal seç.
+server-boost-vanity-save = Bağlantıyı ayarla
+
+server-soundboard-title = Ses Paneli
+server-soundboard-subtitle = Bu sunucudaki herkesin ses kanallarında çalabileceği ses tepkileri yükle.
+server-soundboard-upload = Ses yükle
+server-soundboard-picker-title = Bir ses seç
+server-soundboard-sounds = Sesler
+server-soundboard-slots = { $total } yuvanın { $free } tanesi boş
+server-soundboard-empty = Ses yok
+server-soundboard-empty-detail = Bir ses yükleyerek eğlenceyi başlat.
+server-soundboard-play = Sesi çal
+server-soundboard-stop = Sesi durdur
+server-soundboard-by = Yükleyen: { $name } · { $volume }
+server-soundboard-edit = Sesi düzenle
+server-soundboard-delete = Sesi sil
+server-soundboard-delete-message = “{ $name }” bu sunucudaki herkes için silinsin mi? Bu işlem geri alınamaz.
+server-soundboard-name = Emoji ve ad
+server-soundboard-name-detail = 2 ila 32 karakter. Emoji isteğe bağlıdır.
+server-soundboard-volume = Ses düzeyi
+server-soundboard-save = Sesi kaydet
+server-soundboard-error-size = Sesler en fazla 512 KB ve 5,2 saniye olabilir.
+server-soundboard-error-format = Bir MP3 veya OGG dosyası seç.
+
+server-access-title = Erişim
+server-access-subtitle = İnsanların bu sunucuya nasıl gireceğine ve önce neyi kabul edeceğine karar ver.
+server-access-join = İnsanlar nasıl katılabilir?
+server-access-join-detail = Yalnızca yeni üyeler için geçerlidir.
+server-access-invite = Yalnızca davetle
+server-access-invite-detail = İnsanlar bir davetle katılabilir.
+server-access-apply = Katılmak için başvur
+server-access-apply-detail = İnsanlar moderatörlerin onayladığı bir başvuru gönderir.
+server-access-discoverable = Keşfedilebilir
+server-access-discoverable-detail = Herkes sunucuyu Keşfet'te bulup katılabilir.
+server-access-discoverable-note = Keşfet, Discord'un şartlarını karşılayan bir Topluluk sunucusu gerektirir. Bunu Discord'da değiştir.
+server-access-age = Yaş sınırlı sunucu
+server-access-age-detail = İnsanlar bu sunucuyu görecek yaşta olduklarını onaylamalıdır. Reşit olmayan üyeler açamaz.
+server-access-rules = Sunucu kuralları
+server-access-rules-detail = Yeni üyeler konuşmadan veya tepki vermeden önce kuralları kabul etmelidir.
+server-access-enter-rule = Bir kural yaz
+server-access-add-rule = Kural ekle
+server-access-remove-rule = Kuralı kaldır
+server-access-needs-rule = Her kuralın metni olmalı ve en az bir kural gereklidir.
+server-access-examples = Örnek kurallar
+server-access-example-civil = Nazik ve saygılı ol
+server-access-example-civil-text = Herkese saygılı davran. Taciz, cadı avı, cinsiyetçilik, ırkçılık ve nefret söylemine müsamaha gösterilmez.
+server-access-example-spam = Spam ve kendi reklamını yapmak yasak
+server-access-example-spam-text = Yetkililerin izni olmadan sunucu daveti ve reklam gibi spam veya tanıtım paylaşma. Diğer üyelere doğrudan mesaj göndermek de buna dahildir.
+server-access-example-nsfw = Yaş sınırlı veya müstehcen içerik yasak
+server-access-example-nsfw-text = Yaş sınırlı veya müstehcen içerik paylaşma. Çıplaklık, cinsellik, aşırı şiddet veya diğer rahatsız edici öğeler içeren metin, görsel ve bağlantılar buna dahildir.
+server-access-example-safe = Güvenliği korumaya yardım et
+server-access-example-safe-text = Kurallara aykırı veya seni güvensiz hissettiren bir şey görürsen yetkililere bildir. Bu sunucunun herkesi kucaklayan bir yer olmasını istiyoruz.
+
+server-safety-moderators = Moderatörler ve üyeler
+server-safety-mfa = Moderatörler için iki adımlı doğrulama zorunlu olsun
+server-safety-mfa-detail = Moderatörlerin üye atmak, yasaklamak, zaman aşımı uygulamak ve mesaj silmek için buna ihtiyacı var. Önce kendi hesabında aç.
+server-safety-mfa-owner = Bunu yalnızca sunucu sahibi değiştirebilir.
+server-safety-prune = Hareketsizleri yalnızca yöneticiler temizleyebilir
+server-safety-prune-detail = Aksi halde üye atabilen ve sunucuyu yönetebilen herkes hareketsiz üyeleri çıkarabilir.
+server-safety-members = Üyeleri kanal listesinde göster
+server-safety-members-detail = Moderatörler kanalların üstünde bir Üyeler sayfası görür.
+server-safety-members-community = Topluluk sunucularında her zaman açıktır.
+server-safety-alerts = Etkinlik uyarıları
+server-safety-alerts-detail = Discord bu sunucuda olağandışı etkinlik fark ettiğinde haber al.
+server-safety-channel = Güvenlik bildirimleri kanalı
+server-safety-channel-detail = Discord bu sunucuyla ilgili güvenlik bildirimlerini burada paylaşır. Özel bir kanal seç.
+server-safety-channel-none = Kanal yok
+server-safety-activity = Olağandışı etkinlikte uyar
+server-safety-activity-detail = Discord toplu katılım baskınlarını ve istenmeyen doğrudan mesaj dalgalarını izler.
+server-safety-activity-needs-channel = Önce bir güvenlik bildirimleri kanalı seç.
+
+server-bans-title = Yasaklamalar
+server-bans-subtitle = Yasaklar bir hesaba ve IP adresine uygulanır. IP yasağı bir proxy ile aşılabilir; telefon doğrulaması ise bunu çok zorlaştırır.
+server-bans-search = Ara
+server-bans-search-hint = Kullanıcı kimliği veya kullanıcı adıyla ara
+server-bans-no-reason = Sebep belirtilmemiş
+server-bans-revoke = Yasağı kaldır
+server-bans-revoke-title = Bu yasak kaldırılsın mı?
+server-bans-revoke-message = { $name } sunucuya yeniden katılabilecek.
+server-bans-more = Daha fazla göster
+server-bans-empty = Yasaklama yok
+server-bans-empty-detail = Henüz kimseyi yasaklamadın. Gerekirse çekinme.
+server-bans-no-match = Eşleşen yasak yok
+server-bans-no-match-detail = Tam kullanıcı adını veya kullanıcı kimliğini dene.
+
+server-automod-title = AutoMod
+server-automod-subtitle = Discord istenmeyen mesajları kimse görmeden yakalasın.
+server-automod-set-up = Kur
+server-automod-create = Oluştur
+server-automod-edit = Kuralı düzenle
+server-automod-delete = Kuralı sil
+server-automod-delete-message = “{ $name }” kuralı silinsin mi? AutoMod onu uygulamayı hemen bırakır.
+server-automod-other = Diğer kurallar
+server-automod-foreign = Bu kuralı Discord'da düzenle.
+server-automod-kind-mentions = Bahsetme spamini engelle
+server-automod-kind-mentions-detail = Çok fazla rol ve kullanıcıdan bahseden mesajları durdur.
+server-automod-kind-spam = Şüpheli spami engelle
+server-automod-kind-spam-detail = Discord'un spam filtresinin tanıdığı metinleri durdur.
+server-automod-kind-presets = Sık işaretlenen kelimeleri engelle
+server-automod-kind-presets-detail = Discord'un küfür, hakaret ve cinsel içerik listelerini kullan.
+server-automod-kind-words = Özel kelimeleri engelle
+server-automod-kind-words-detail = Kendi kelime ve kalıplarınla en fazla altı filtre yaz.
+server-automod-kind-profile = Profil adlarındaki kelimeleri engelle
+server-automod-kind-profile-detail = Kullanıcı adı veya takma adı senin kelimelerini içeren üyeleri beklet.
+server-automod-response-block = Mesajı engelle
+server-automod-response-alert = Uyarı gönder
+server-automod-response-timeout = Zaman aşımı uygula
+server-automod-response-quarantine = Etkileşimleri engelle
+server-automod-enabled = Kural etkin
+server-automod-name = Kural adı
+server-automod-words = Kelimelerini seç
+server-automod-keywords = Kelimeler ve ifadeler
+server-automod-keywords-detail = Virgülle veya yeni satırla ayır. Kısmi eşleşme için * kullan: cat* category'yi, *cat bobcat'i bulur.
+server-automod-patterns = Regex kalıpları
+server-automod-patterns-detail = Gelişmiş: her satıra bir Rust tarzı kalıp.
+server-automod-allowed = İzin verilen kelimeler
+server-automod-allowed-detail = Bu kuralı asla tetiklemeyen istisnalar.
+server-automod-language = Neyin engelleneceğini seç
+server-automod-preset-profanity = Ağır küfür
+server-automod-preset-profanity-detail = Küfür ve sövgüler.
+server-automod-preset-slurs = Hakaret ve aşağılamalar
+server-automod-preset-slurs-detail = Kişisel hakaretler ve nefret söylemi olabilecek kelimeler.
+server-automod-preset-sexual = Cinsel içerik
+server-automod-preset-sexual-detail = Açıkça cinsel kelimeler ve davranışlar.
+server-automod-limits = Sınırı belirle
+server-automod-mentions = Mesaj başına benzersiz bahsetme
+server-automod-mentions-detail = Bundan fazla rol ve kullanıcı bahsetmesi içeren mesajlar yakalanır.
+server-automod-raid = Bahsetme baskını koruması
+server-automod-raid-detail = Ani bahsetme dalgalarını yakala ve bir süre duraklat.
+server-automod-response = Bir yanıt seç
+server-automod-block = Mesajı engelle
+server-automod-block-detail = Mesaj hiç gönderilmez ve üyeye nedeni söylenir.
+server-automod-block-message = Üyeye özel açıklama (isteğe bağlı)
+server-automod-quarantine = Üye etkileşimlerini engelle
+server-automod-quarantine-detail = Üye adını değiştirene kadar konuşamaz, tepki veremez ve sese katılamaz.
+server-automod-alert = Uyarı gönder
+server-automod-alert-detail = Moderatörler mesajı ve kimin gönderdiğini bu kanalda görür.
+server-automod-alert-none = Uyarı yok
+server-automod-timeout = Üyeye zaman aşımı uygula
+server-automod-timeout-detail = Bu süre boyunca konuşamaz veya tepki veremez.
+server-automod-timeout-permission = Bunu kullanmak için Üyelere zaman aşımı uygula iznine ihtiyacın var.
+server-automod-timeout-none = Zaman aşımı yok
+server-automod-time-minute = 1 dakika
+server-automod-time-five-minutes = 5 dakika
+server-automod-time-ten-minutes = 10 dakika
+server-automod-time-hour = 1 saat
+server-automod-time-day = 1 gün
+server-automod-time-week = 1 hafta
+server-automod-exempt = İstisnalara izin ver
+server-automod-exempt-detail = Sunucuyu yönetebilen üyeler her zaman muaftır.
+server-automod-exempt-roles = Muaf roller
+server-automod-exempt-channels = Muaf kanallar
+server-automod-exempt-add = Ekle…
+server-automod-exempt-remove = Bu istisnayı kaldır
+server-automod-incomplete = Kurala bir ad, eşleşecek bir şey ve en az bir yanıt ver.
+server-automod-save = Kuralı kaydet
+
+server-widget-title = Sunucu widget'ı
+server-widget-subtitle = Kendi web sitende kimlerin çevrimiçi olduğunu göster. Widget'ı gören herkes sunucu profilini de görebilir.
+server-widget-enable = Sunucu widget'ını etkinleştir
+server-widget-enable-detail = Widget'taki değişiklikler hemen geçerli olur.
+server-widget-channel = Davet kanalı
+server-widget-channel-detail = Widget'ın katılma düğmesi buraya götürür.
+server-widget-no-invite = Davet yok
+server-widget-json = JSON API
+
+server-community-title = Topluluk
+server-community-subtitle = Discord'un bu Topluluk sunucusu için kullandığı kanalları ve dili yönet.
+server-community-enable = Topluluğu Etkinleştir
+server-community-enable-title = Bu sunucu bir topluluk mu?
+server-community-enable-subtitle = Yönetmek ve büyütmek için daha fazla araca sahip olmak üzere onu bir Topluluk sunucusuna dönüştür.
+server-community-grow = Topluluğunu büyüt
+server-community-grow-detail = Yeni insanların seni bulabilmesi için Keşfet'e başvur ve sunucunun durumunu gör.
+server-community-engage = Üyeleri aktif tut
+server-community-engage-detail = İnsanları ilk katılım adımlarıyla karşıla, duyuru ve forum kanallarında paylaşım yap.
+server-community-updates = Haberdar ol
+server-community-updates-detail = Discord, topluluk moderatörlerine yönelik özelliklerle ilgili haberler gönderir.
+server-community-setup = Temel ayarları yap
+server-community-setup-detail = Topluluk sunucularının kuralları için bir yere ve Discord güncellemeleri için bir yere ihtiyacı vardır.
+server-community-rules-channel = Kurallar veya ilkeler kanalı
+server-community-rules-channel-detail = Üyelerin sunucu kurallarını okuyabileceği yer.
+server-community-updates-channel = Topluluk güncellemeleri kanalı
+server-community-updates-channel-detail = Discord moderatörlere yönelik bildirimleri burada paylaşır. En iyisi özel bir yetkili kanalıdır.
+server-community-create-channel = Benim için oluştur
+server-community-changes = Neler değişecek
+server-community-changes-detail = Discord, büyük sunucuları güvende tutmak için bu ayarları zorunlu kılar.
+server-community-change-verification = Üyelerin konuşabilmesi için doğrulanmış bir e-posta gerekir.
+server-community-change-filter = Tüm üyelerin medyası müstehcen içerik için taranır.
+server-community-change-notifications = Varsayılan bildirimler yalnızca bahsetmelere geçer.
+server-community-review-everyone = Roller'de @everyone rolünü de kontrol et ve moderasyon izinlerini kaldır.
+server-community-agree = Kabul ediyorum ve anlıyorum
+server-community-agree-detail = Sunucu, zamanla değişebilen Discord Topluluk Kuralları'na uymalıdır.
+server-community-guidelines = Topluluk Kuralları'nı oku
+server-community-save-to-finish = Sunucuyu Topluluk sunucusuna dönüştürmeyi tamamlamak için değişiklikleri kaydet.
+server-community-language = Birincil dil
+server-community-language-detail = Keşfet'te ve Discord'un bu sunucuya gönderdiği mesajlarda kullanılır.
+server-community-disable = Topluluğu Devre Dışı Bırak
+server-community-disable-detail = Duyuru kanalları, ilk katılım ve diğer Topluluk özellikleri çalışmayı durdurur.
+server-community-disabling-note = Topluluğu kapatmak için değişiklikleri kaydet, korumak için sıfırla.
+
+server-template-title = Sunucu Şablonu
+server-template-subtitle = Herkesin bu sunucunun yapısıyla yeni bir sunucu oluşturabileceği bir bağlantı paylaş.
+server-template-copies = Şablonlar şunları kopyalar
+server-template-copies-channels = Kanallar ve kanal konuları
+server-template-copies-roles = Roller ve izinler
+server-template-copies-settings = Varsayılan sunucu ayarları
+server-template-skips = Şablonlar şunları kopyalamaz
+server-template-skips-messages = Mesajlar veya diğer içerikler
+server-template-skips-members = Üyeler veya botlar
+server-template-skips-perks = Sunucu simgesi, takviyeler veya diğer avantajlar
+server-template-name = Şablon başlığı
+server-template-name-hint = Örneğin: Okul kulübü veya Sanatçı topluluğu
+server-template-description = Şablon açıklaması
+server-template-description-hint = İnsanlar bu sunucuyu ne için kullanacak?
+server-template-generate = Şablon oluştur
+server-template-save = Şablonu kaydet
+server-template-link = Şablon bağlantısı
+server-template-uses = { $count ->
+    [one] { $count } kez kullanıldı
+   *[other] { $count } kez kullanıldı
+}
+server-template-copy = Kopyala
+server-template-copied = Kopyalandı
+server-template-sync = Sunucuyla eşitle
+server-template-dirty = Şablon son eşitlendiğinden beri sunucu değişti.
+server-template-synced = Şablon sunucuyla eşleşiyor.
+server-template-sync-action = Şablonu eşitle
+server-template-delete = Şablonu sil
+server-template-delete-message = Bağlantı herkes için çalışmayı durdurur. Bu işlem geri alınamaz.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Sunucu Rehberi
+server-guide-get-started = Başlarken
+server-guide-progress = { $done }/{ $total }
+server-guide-read-rules = Kuralları oku
+server-guide-resources = Kaynaklar
+server-guide-invite = Davet et
+server-guide-established = Kuruluş: { $date }
+server-guide-empty = Bu sunucu henüz rehberini hazırlamadı.
+channels-roles-title = Kanallar ve Roller
+channels-roles-customize = Özelleştir
+channels-roles-questions = Özelleştirme Soruları
+channels-roles-questions-hint = Daha fazla kanala ve role erişmek için soruları yanıtla.
+channels-roles-new-options = Yeni Seçenekler
+channels-roles-new = Yeni
+channels-roles-choose-all = Uygun olanların hepsini seç.
+channels-roles-none = Bu sunucuda yanıtlanacak soru yok.
+channels-roles-tip-title = Kanallarını Seç
+channels-roles-tip-body = Kanal listeni özelleştir, yalnızca ilgilendiğin şeyleri gör.
+channels-roles-active = Etkinlik: { $ago }
+channels-roles-no-match = Aramanla eşleşen kanal yok.
+onboarding-step = Soru { $current }/{ $total }
+onboarding-required = Gerekli
+onboarding-back = Geri
+onboarding-next = İleri
+onboarding-skip = Atla
+onboarding-common = +{ $count } kişiyle ortak
+onboarding-roles = Alacağın roller: { $roles }.
+onboarding-list-and = { $first } ve { $last }
+onboarding-last-step = Son bir adım
+onboarding-read-rules = Sunucu Kurallarını Oku ve Kabul Et
+onboarding-agree-note = “{ $button }” düğmesine tıklayarak sunucu kurallarını okuyup kabul etmiş olursun.
+server-members-applying = Üyeler değiştiriliyor: { $done } / { $total }
+server-members-ban = Üyeleri yasakla
+server-members-ban-detail = Yasak kaldırılana kadar tekrar katılamazlar.
+server-members-ban-title =
+    { $count ->
+        [one] { $count } üye yasaklansın mı?
+       *[other] { $count } üye yasaklansın mı?
+    }
+server-members-clear-selection = Seçimi temizle
+server-members-copy-ids = Kullanıcı ID'lerini kopyala
+server-members-edit-roles = Rolleri düzenle
+server-members-filter-by = Filtrele: { $column }
+server-members-kick = Üyeleri at
+server-members-kick-title =
+    { $count ->
+        [one] { $count } üye atılsın mı?
+       *[other] { $count } üye atılsın mı?
+    }
+server-members-of-total =
+    { $count ->
+        [one] / { $count } üye
+       *[other] / { $count } üye
+    }
+server-members-select = { $name } adlı üyeyi seç
+server-members-select-page = Bu sayfadaki herkesi seç
+server-members-selected =
+    { $count ->
+        [one] { $count } üye seçildi
+       *[other] { $count } üye seçildi
+    }
+server-members-signal-unusual-account = Olağandışı hesap etkinliği
+server-members-stop = Durdur
+server-members-within-day = Son 24 saat
+server-members-within-hour = Son bir saat
+server-members-within-three-months = Son 3 ay
+server-members-within-two-weeks = Son 14 gün
+server-members-within-week = Son 7 gün
+server-roles-display-level-2 = SVY 2
+server-roles-display-magical = Rollere sihir kat
+server-roles-display-magical-detail = Takviyelerle yeni rol stillerinin kilidini aç.
+server-roles-display-unlock-boosting = Takviyelerle kilidini aç
+server-roles-list-manage-members = Üyeleri yönet
+server-roles-list-no-match = Rol bulunamadı
+server-roles-list-no-match-detail = Başka bir ad dene.
+server-roles-list-view-role = Rolü görüntüle
+server-roles-members-none = Bu role sahip kimse yok
+server-roles-members-none-detail = Bu rolün izinlerini vermek için üye ekle.
+role-permissions-activities = Etkinlikleri kullan
+role-permissions-activities-detail = Üyelerin bu sunucuda etkinlik başlatmasına izin verir.
+role-permissions-app-commands = Uygulama komutlarını kullan
+role-permissions-app-commands-detail = Üyelerin eğik çizgi komutlarını ve menülerdeki uygulama eylemlerini kullanmasına izin verir.
+role-permissions-apps = Uygulama izinleri
+role-permissions-audit-log = Denetim kaydını görüntüle
+role-permissions-audit-log-detail = Üyelerin bu sunucuda kimin neyi değiştirdiğini görmesine izin verir.
+role-permissions-ban = Üyeleri yasakla
+role-permissions-ban-detail = Üyelerin başkalarını yasaklamasına ve mesaj geçmişlerini silmesine izin verir.
+role-permissions-change-nickname-detail = Üyelerin bu sunucudaki kendi adlarını değiştirmesine izin verir.
+role-permissions-create-events = Etkinlik planla
+role-permissions-create-events-detail = Üyelerin etkinlik planlamasına, kendi planladıklarını düzenlemesine veya iptal etmesine izin verir.
+role-permissions-create-expressions-detail = Üyelerin emoji, çıkartma ve ses eklemesine, kendi eklediklerini düzenlemesine veya kaldırmasına izin verir.
+role-permissions-events = Planlı etkinlik izinleri
+role-permissions-external-apps = Harici uygulamaları kullan
+role-permissions-external-apps-detail = Üyelerin hesaplarına eklediği uygulamalar burada herkese görünür yanıt verebilir. Kapalıyken yanıtları yalnızca kendileri görür.
+role-permissions-external-sounds = Harici sesleri kullan
+role-permissions-external-sounds-detail = Üyelerin diğer sunuculardaki sesleri çalmasına izin verir.
+role-permissions-insights = Sunucu istatistiklerini görüntüle
+role-permissions-insights-detail = Üyelerin büyüme ve katılım istatistiklerini görmesine izin verir.
+role-permissions-kick-detail = Üyelerin başkalarını sunucudan atmasına izin verir. Yeni bir davetle geri dönebilirler.
+role-permissions-manage-channels-detail = Üyelerin kanal oluşturmasına, düzenlemesine ve silmesine izin verir.
+role-permissions-manage-events = Planlı etkinlikleri yönet
+role-permissions-manage-events-detail = Üyelerin herkesin planlı etkinliklerini düzenlemesine ve iptal etmesine izin verir.
+role-permissions-manage-expressions-detail = Üyelerin herkesin emoji, çıkartma ve seslerini düzenlemesine ve kaldırmasına izin verir.
+role-permissions-manage-nicknames-detail = Üyelerin başkalarının takma adlarını değiştirmesine izin verir.
+role-permissions-manage-roles-detail = Üyelerin en yüksek rollerinin altındaki rolleri oluşturmasına, düzenlemesine ve silmesine, ayrıca kanal izinlerini değiştirmesine izin verir.
+role-permissions-manage-server-detail = Üyelerin sunucunun adını ve ayarlarını değiştirmesine, tüm davetleri görmesine ve uygulama eklemesine izin verir.
+role-permissions-no-match = İzin bulunamadı
+role-permissions-no-match-detail = Başka bir kelime dene.
+role-permissions-polls = Anket oluştur
+role-permissions-polls-detail = Üyelerin anket oluşturmasına izin verir.
+role-permissions-priority-speaker = Öncelikli konuşmacı
+role-permissions-priority-speaker-detail = Üyeler daha rahat duyulur: onlar konuşurken diğerlerinin sesi kısılır.
+role-permissions-request-to-speak = Konuşma isteği gönder
+role-permissions-request-to-speak-detail = Üyelerin sahne kanallarında söz istemesine izin verir.
+role-permissions-slowmode = Yavaş modu atla
+role-permissions-slowmode-detail = Üyelerin yavaş modu beklemeden mesaj göndermesine izin verir.
+role-permissions-soundboard = Ses panelini kullan
+role-permissions-soundboard-detail = Üyelerin bu sunucunun ses panelindeki sesleri çalmasına izin verir.
+role-permissions-stage = Sahne kanalı izinleri
+role-permissions-timeout-detail = Üyelerin başkalarının yazmasını, tepki vermesini ve konuşmasını bir süreliğine engellemesine izin verir.
+role-permissions-view-channels-detail = Üyelerin özel olanlar dışındaki kanalları görmesine izin verir.
+role-permissions-voice-messages = Sesli mesaj gönder
+role-permissions-voice-messages-detail = Üyelerin sesli mesaj göndermesine izin verir.
+role-permissions-voice-status = Ses kanalı durumunu ayarla
+role-permissions-voice-status-detail = Üyelerin bir ses kanalının durumunu oluşturmasına ve değiştirmesine izin verir.
+active-threads-none = Bu sunucuda aktif konu yok.
+channel-menu-context-move-to = Şuraya taşı…
+channel-menu-context-no-category = Kategori yok
+composer-placeholder-thread = "{ $channel }" içinde mesaj gönder
+message-menu-add-reaction = Tepki ekle
+message-menu-speak = Mesajı sesli oku
+post-bar-follow = Takip et
+post-bar-following = Takip ediliyor
+post-bar-react = Gönderiye tepki ver
+role-picker-none = Eşleşen rol yok.
+role-picker-search = Rol ara
+server-menu-active-threads = Aktif konular
+server-menu-copy-info = Sunucu bilgilerini kopyala
+server-menu-copy-name = Sunucu adını kopyala
+server-menu-edit-server-profile = Sunucuya özel profili düzenle
+split-close-chat = Kapat
+split-more = Diğer seçenekler
+split-open-full-view = Tam görünümde aç
+timeline-voice-intro-start = Burası { $channel } kanalının başlangıcı.
+timeline-voice-intro-title = { $channel } kanalına hoş geldin!
+user-menu-contents-invite-to-server = Sunucuya davet et
+channel-invites-subtitle = Bu kanalı açan davet bağlantıları.
+channel-menu-overview-bitrate = Bit hızı
+channel-menu-overview-bitrate-detail = 64 kbps üzerine çıkmak, bağlantısı yavaş olanlarda sorun yaratabilir.
+channel-menu-overview-hide-after-detail = Yeni konular bu süre boyunca etkinlik olmazsa kanal listesinde gösterilmez.
+channel-menu-overview-user-limit = Kullanıcı sınırı
+channel-menu-overview-user-limit-detail = Bu ses kanalına kaç kişinin katılabileceğini sınırlar. Üyeleri Taşı iznine sahip üyeler sınırı yok sayar ve başkalarını da taşıyabilir.
+channel-menu-overview-user-limit-none = Sınır yok
+channel-menu-overview-video-auto = Otomatik
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Video kalitesi
+channel-permissions-help = İzinler konusunda yardım mı gerekiyor?
+channel-permissions-manage-channel = Kanalı yönet
+channel-permissions-manage-channel-detail = Üyelerin bu kanalın adını, açıklamasını ve metin ayarlarını değiştirmesine izin verir. Kanalı da silebilirler.
+channel-permissions-manage-permissions-detail = Üyelerin bu kanalın izinlerini değiştirmesine izin verir.
+channel-permissions-manage-webhooks-detail = Üyelerin bu kanalda, başka uygulama veya sitelerden mesaj gönderebilen webhook'lar oluşturmasına, düzenlemesine ve silmesine izin verir.
+channel-permissions-not-synced = İzinler şu kategoriyle eşitlenmemiş: { $category }
+channel-permissions-subtitle = Bu kanalda kimin ne yapabileceğini izinlerle belirle.
+channel-permissions-subtitle-category = Bu kategoride kimin ne yapabileceğini izinlerle belirle.
+channel-permissions-sync-now = Şimdi eşitle
+channel-permissions-synced = İzinler şu kategoriyle eşitlenmiş: { $category }
+channel-permissions-title = Kanal izinleri
+channel-permissions-title-category = Kategori izinleri
+channel-permissions-view-channel = Kanalı gör
+channel-permissions-view-channel-detail = Üyelerin bu kanalı varsayılan olarak görmesine izin verir. @everyone için kapatırsan kanal özel olur.
+forum-settings-module-1-week = 1 hafta
+forum-settings-module-24-hours = 24 saat
+forum-settings-module-3-days = 3 gün
+composer-placeholder-voice = { $channel } kanalına mesaj gönder
+server-file-picker-busy = Devam etmeden önce bir önceki dosya seçme penceresini kapatın.
+server-file-preparation-interrupted = Dosya hazırlığı kesintiye uğradı. Dosyayı yeniden seçin.
+server-file-open-error = Seçilen dosya açılamadı.
+server-file-regular-required = Normal bir dosya seçin.
+server-file-read-error = Seçilen dosya okunamadı.
+server-file-image-format = PNG, JPEG, GIF veya WebP biçiminde bir resim seçin.
+server-file-image-decode-error = Resmin biçimi desteklenmiyor veya resim çok büyük.
+server-file-image-prepare-error = Resim hazırlanamadı.
+server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
+server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
+server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
+server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.

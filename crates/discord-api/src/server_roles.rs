@@ -49,10 +49,14 @@ impl DiscordApi {
 				.map_or(0, |value| value.as_millis().min(i64::MAX as u128) as i64);
 			let mut body = members_wire::query(query, now).map_err(|_| Failure::Protocol)?;
 			if let Some(role) = role.filter(|role| *role != guild) {
+				let mut roles = query.roles.clone();
+				if !roles.contains(&role) {
+					roles.push(role);
+				}
 				if body.get("and_query").is_none() {
 					body["and_query"] = json!({});
 				}
-				body["and_query"]["role_ids"] = json!({"and_query":[role]});
+				body["and_query"]["role_ids"] = json!({"and_query":roles});
 			}
 			let bytes = self
 				.request_limited(
@@ -110,7 +114,7 @@ impl DiscordApi {
 					.iter()
 					.find(|role| role.id == *id)
 					.ok_or(Failure::Forbidden)?;
-				if existing.managed || *id == guild && !edit.only_permissions() {
+				if *id == guild && !edit.only_permissions() {
 					return Err(Failure::Forbidden);
 				}
 				let body =
@@ -155,20 +159,22 @@ impl DiscordApi {
 				None
 			}
 			Action::Move { id, position } => {
-				if *id == guild
-					|| latest
-						.items
-						.iter()
-						.find(|role| role.id == *id)
-						.is_none_or(|role| role.managed)
-				{
-					return Err(Failure::Forbidden);
+				let changes = latest.moved(*id, *position).ok_or(Failure::Forbidden)?;
+				if changes.is_empty() {
+					return Ok(Outcome::Catalog {
+						catalog: latest,
+						selected: Some(*id),
+					});
 				}
+				let body = changes
+					.iter()
+					.map(|(id, position)| json!({"id":id,"position":position}))
+					.collect::<Vec<_>>();
 				let bytes = self
 					.request_limited(
 						Method::PATCH,
 						&format!("/guilds/{guild}/roles"),
-						Some(json!([{"id":id,"position":position}])),
+						Some(json!(body)),
 						members_wire::MAX_WIRE,
 					)
 					.await
@@ -191,11 +197,7 @@ impl DiscordApi {
 			return Err(Failure::Ambiguous);
 		}
 		if let Action::Move { id, position } = action
-			&& catalog
-				.items
-				.iter()
-				.find(|role| role.id == *id)
-				.is_none_or(|role| role.position != *position)
+			&& catalog.rank(*id) != Some(*position)
 		{
 			return Err(Failure::Ambiguous);
 		}

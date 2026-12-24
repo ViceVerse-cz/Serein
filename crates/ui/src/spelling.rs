@@ -523,22 +523,19 @@ impl Spelling {
 		let mut replace = None;
 		if let Some(target) = &target {
 			if target.suggestions.is_empty() {
-				ui.add_enabled(
-					false,
-					egui::Button::new(crate::i18n::translate("spelling-no-suggestions")),
-				);
+				ui.add_enabled(false, crate::menu::Item::key("spelling-no-suggestions"));
 			}
 			for suggestion in &target.suggestions {
 				let fits = correction_fits(&target.range, suggestion);
-				let row = ui.add_enabled(fits, egui::Button::new(suggestion));
+				let row = ui.add_enabled(fits, crate::menu::Item::new(suggestion));
 				crate::text_menu::focus_first(&row, fits, focus);
 				if row.clicked() {
 					replace = Some((target.range.clone(), suggestion.clone()));
 					ui.close();
 				}
 			}
-			ui.separator();
-			let add = ui.button(crate::i18n::translate("spelling-add-to-dictionary"));
+			crate::menu::separator(ui);
+			let add = ui.add(crate::menu::Item::key("spelling-add-to-dictionary"));
 			crate::text_menu::focus_first(&add, true, focus);
 			if add.clicked() {
 				self.add_word(&target.word);
@@ -546,19 +543,17 @@ impl Spelling {
 			}
 		}
 		let mut enabled = self.settings.enabled;
-		let check = ui.checkbox(
-			&mut enabled,
-			crate::i18n::translate("spelling-check-spelling"),
-		);
+		let check = ui.add(crate::menu::Item::key("spelling-check-spelling").checked(enabled));
 		crate::text_menu::focus_first(&check, true, focus);
-		if check.changed() {
+		if check.clicked() {
+			enabled = !enabled;
 			self.set_enabled(enabled);
 		}
-		ui.menu_button(crate::i18n::translate("spelling-languages"), |ui| {
-			ui.set_max_height(ui.ctx().viewport_rect().height() * 0.6);
-			egui::ScrollArea::vertical().show(ui, |ui| {
+		crate::menu::Item::key("spelling-languages")
+			.keep_open()
+			.submenu(ui, |ui| {
 				for language in self.available.clone() {
-					let mut checked = self.checked(&language.code);
+					let checked = self.checked(&language.code);
 					let label = if self.pending.contains(&language.code) {
 						format!("{} …", language.name)
 					} else if self.unavailable.contains(&language.code) {
@@ -570,13 +565,13 @@ impl Spelling {
 					} else {
 						language.name.clone()
 					};
-					if ui.checkbox(&mut checked, label).changed() {
+					let row = crate::menu::Item::new(label).checked(checked);
+					if ui.push_id(&language.code, |ui| ui.add(row)).inner.clicked() {
 						self.toggle_language(&language.code);
 					}
 				}
 			});
-		});
-		ui.separator();
+		crate::menu::separator(ui);
 		if replace.is_some() {
 			self.target = None;
 		}

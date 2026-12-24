@@ -205,6 +205,15 @@ pub struct WgpuSetupCreateNew {
     /// Configuration passed on device request, given an adapter
     pub device_descriptor:
         Arc<dyn Fn(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> + Send + Sync>,
+
+    /// Makes the setup to start over with when this one can't draw the first window.
+    ///
+    /// Every backend of an instance loads its drivers, so an app can ask for the backend it
+    /// expects here and keep the others for the devices that need them.
+    /// It uses [`Self::display_handle`] unless it has its own.
+    ///
+    /// This only has an effect on [`crate::winit::Painter`]. Defaults to `None`.
+    pub fallback: Option<Arc<dyn Fn() -> Self + Send + Sync>>,
 }
 
 impl WgpuSetupCreateNew {
@@ -275,6 +284,8 @@ impl WgpuSetupCreateNew {
                     ..Default::default()
                 }
             }),
+
+            fallback: None,
         }
     }
 }
@@ -294,6 +305,7 @@ impl Clone for WgpuSetupCreateNew {
             power_preference: self.power_preference,
             native_adapter_selector: self.native_adapter_selector.clone(),
             device_descriptor: Arc::clone(&self.device_descriptor),
+            fallback: self.fallback.clone(),
         }
     }
 }
@@ -306,6 +318,7 @@ impl core::fmt::Debug for WgpuSetupCreateNew {
             power_preference,
             native_adapter_selector,
             device_descriptor: _,
+            fallback,
         } = self;
         f.debug_struct("WgpuSetupCreateNew")
             .field("instance_descriptor", instance_descriptor)
@@ -315,6 +328,7 @@ impl core::fmt::Debug for WgpuSetupCreateNew {
                 "native_adapter_selector",
                 &native_adapter_selector.is_some(),
             )
+            .field("fallback", &fallback.is_some())
             .finish_non_exhaustive()
     }
 }

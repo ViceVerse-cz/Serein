@@ -634,8 +634,10 @@ impl SubMenu {
 
         // We expand the button rect so there is no empty space where no menu is shown
         // TODO(lucasmerlin): Instead, maybe make item_spacing.y 0.0?
+        // Serein: use the clipped interact rect so a submenu row scrolled out
+        // of view in a height-bounded menu does not open on hover.
         let button_rect = button_response
-            .rect
+            .interact_rect
             .expand2(ui.style().spacing.item_spacing / 2.0);
 
         // In theory some other widget could cover the button and this check would still pass

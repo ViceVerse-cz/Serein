@@ -126,7 +126,6 @@ impl NewMessageUi {
 					let input = design::input(
 						ui,
 						egui::TextEdit::singleline(&mut self.query)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(crate::i18n::translate("new-message-search"))
 							.char_limit(128),
 					);
@@ -359,6 +358,7 @@ mod tests {
 			icon: None,
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			owner: None,
 		});
@@ -412,6 +412,7 @@ mod tests {
 		state.channels.push(model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			last_message: None,
 			id: Id(50),

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-label="Boost level detail dialogs wireframe">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0b429"/></marker></defs>
+  <style>
+    .bg{fill:#17181c}.mock{fill:#313338;stroke:#4e5058}.card{fill:#2b2d31}.on{stroke:#23a55a}
+    .txt{fill:#f2f3f5;font:600 18px system-ui,sans-serif}.h{fill:#f2f3f5;font:600 15px system-ui,sans-serif}
+    .row{fill:#dbdee1;font:13px system-ui,sans-serif}.mut{fill:#b5bac1;font:12px system-ui,sans-serif}
+    .pink{fill:#ff4cd2;font-weight:600}.note-t{fill:#f0b429;font:600 13px system-ui,sans-serif}.note{fill:#dbdee1;font:12px system-ui,sans-serif}
+    .title{fill:#f2f3f5;font:600 20px system-ui,sans-serif}.x{fill:#dbdee1;font:16px system-ui,sans-serif}
+    .gem1{fill:#ff4cd2}.gem2{fill:#c86bff}.gem3{fill:#7aa2ff}
+  </style>
+  <rect class="bg" width="1400" height="760"/>
+  <text class="title" x="24" y="34">Boost level detail dialogs (screenshots 3-5) - annotated wireframe</text>
+  <text class="note" x="24" y="56">Redacted reconstruction. One dialog mock per level; numbers are cumulative totals with (+N) delta vs previous level. Opened from the Server Boosts cards (#1556).</text>
+
+  <!-- dialog template x3 at y=96..496 -->
+  <g>
+    <rect class="mock" x="40" y="96" width="420" height="400" rx="12"/>
+    <text class="x" x="420" y="122">x</text>
+    <polygon points="250,120 285,150 270,200 230,200 215,150" class="gem1"/><polygon points="235,145 265,145 258,180 242,180" fill="#fff" opacity=".85"/>
+    <text class="txt" x="205" y="240">Level 1</text>
+    <text class="pink" x="205" y="264">2 Boosts</text>
+    <text class="row" x="64" y="308">100 Server Emoji Slots (+50)</text>
+    <text class="row" x="64" y="334">24 Soundboard Slots (+16)</text>
+    <text class="row" x="64" y="360">128 kbps audio quality</text>
+    <text class="row" x="252" y="308">15 Custom Sticker Slots (+10)</text>
+    <text class="row" x="252" y="334">Animated Server Icon</text>
+    <text class="row" x="252" y="360">Custom Server Invite Banner</text>
+  </g>
+  <g>
+    <rect class="mock" x="490" y="96" width="420" height="400" rx="12"/>
+    <text class="x" x="870" y="122">x</text>
+    <polygon points="660,110 710,140 700,210 640,210 630,140" class="gem2"/><polygon points="600,170 640,150 650,200 610,205" class="gem2"/><polygon points="740,170 770,150 780,200 750,205" class="gem2"/>
+    <text class="txt" x="655" y="240">Level 2</text>
+    <text class="pink" x="655" y="264">7 Boosts</text>
+    <text class="row" x="514" y="308">150 Server Emoji Slots (+50)</text>
+    <text class="row" x="514" y="334">36 Soundboard Slots (+12)</text>
+    <text class="row" x="514" y="360">Custom Role Icons</text>
+    <text class="row" x="514" y="386">50MB File Uploads</text>
+    <text class="row" x="702" y="308">30 Custom Sticker Slots (+15)</text>
+    <text class="row" x="702" y="334">Server Banner</text>
+    <text class="row" x="702" y="360">256 kbps audio quality</text>
+    <text class="row" x="702" y="386">HD Streaming</text>
+  </g>
+  <g>
+    <rect class="mock" x="940" y="96" width="420" height="400" rx="12"/>
+    <text class="x" x="1320" y="122">x</text>
+    <polygon points="1090,105 1150,140 1135,215 1045,215 1030,140" class="gem3"/><polygon points="1020,165 1060,145 1070,205 1030,210" class="gem2"/><polygon points="1200,165 1240,145 1250,205 1210,210" class="gem2"/>
+    <text class="txt" x="1105" y="240">Level 3</text>
+    <text class="pink" x="1105" y="264">14 Boosts</text>
+    <text class="row" x="964" y="308">250 Server Emoji Slots (+100)</text>
+    <text class="row" x="964" y="334">48 Soundboard Slots (+12)</text>
+    <text class="row" x="964" y="360">100MB File Uploads</text>
+    <text class="row" x="964" y="386">384 kbps audio quality</text>
+    <text class="row" x="1152" y="308">60 Custom Sticker Slots (+30)</text>
+    <text class="row" x="1152" y="334">Animated Server Banner</text>
+    <text class="row" x="1152" y="360">Custom Invite Link</text>
+  </g>
+
+  <g stroke="#f0b429" stroke-width="1.6" fill="none">
+    <line x1="250" y1="532" x2="250" y2="500" marker-end="url(#arr)"/>
+    <line x1="700" y1="532" x2="700" y2="500" marker-end="url(#arr)"/>
+    <line x1="1150" y1="532" x2="1150" y2="500" marker-end="url(#arr)"/>
+  </g>
+  <g>
+    <text class="note-t" x="40" y="552">Shot 3 - Level 1 dialog (2 boosts)</text>
+    <text class="note" x="40" y="570">100 emoji (+50 over base 50), 15 stickers (+10),</text>
+    <text class="note" x="40" y="586">24 soundboard (+16). No upload raise yet.</text>
+    <text class="note-t" x="490" y="552">Shot 4 - Level 2 dialog (7 boosts)</text>
+    <text class="note" x="490" y="570">150 / 30 / 36. First upload band: 50 MB.</text>
+    <text class="note" x="490" y="586">Role icons, banner, HD streaming added.</text>
+    <text class="note-t" x="940" y="552">Shot 5 - Level 3 dialog (14 boosts)</text>
+    <text class="note" x="940" y="570">250 / 60 / 48. Upload band: 100 MB.</text>
+    <text class="note" x="940" y="586">Custom invite link + animated banner.</text>
+  </g>
+  <g>
+    <text class="note-t" x="24" y="634">Shared dialog anatomy (all three shots)</text>
+    <text class="note" x="24" y="652">Purple gradient header, large crystal art per level, level name, boost cost with gem icon, close X top-right.</text>
+    <text class="note" x="24" y="668">Perk list in two columns with small icons; (+N) = delta vs previous level. No CTA in dialog - info only.</text>
+    <text class="note-t" x="24" y="696">Serein mapping</text>
+    <text class="note" x="24" y="714">Static copy per tier (from premium_tier), not recomputed from count. Upload bands are the only rows enforced locally in this PR.</text>
+    <text class="note" x="24" y="730">Slot/audio/streaming parity rows live in audit #1557. Dialogs themselves belong to the later Server Boosts screen (#1556).</text>
+  </g>
+</svg>

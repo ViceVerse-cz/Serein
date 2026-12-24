@@ -4,7 +4,6 @@ language-system = Systém
 language-group = Jazyk
 language-label = Jazyk zobrazení
 language-description = Zvolte jazyk aplikace Serein. Obsah Discordu se nepřekládá.
-section-user = Uživatelská nastavení
 section-app = Nastavení aplikace
 section-customization = Přizpůsobení
 page-account = Můj účet
@@ -38,7 +37,6 @@ description-updates = Udržujte Serein na tomto zařízení aktuální.
 description-extensions = Správa komunitních pluginů.
 description-themes = Výběr komunitního motivu.
 theme-maker = Tvůrce motivů
-theme-maker-description = Upravte si ho podle sebe. Změny uvidíte přímo v konverzacích.
 search = Hledat
 no-settings-found = Nebyla nalezena žádná nastavení
 search-suggestion = Zkuste motiv, oznámení, hlas nebo mezipaměť.
@@ -66,6 +64,7 @@ general-menu-bar-description = Zavřením okna zůstane Serein v řádku nabíde
 general-linux-tray-description = Po zavření zůstane Serein spuštěný. Pomocí ikony ho zobrazíte, minimalizujete nebo ukončíte.
 general-windows-tray-description = Zavřením okna zůstane Serein v oznamovací oblasti. Ukončíte ho z její nabídky.
 general-tray-unavailable = Oznamovací oblast není na této platformě dostupná.
+general-tray-host-lost = Hostitel oznamovací oblasti není dostupný. Ikona se vrátí po spuštění hostitele StatusNotifier.
 general-graphics = Grafika
 general-render-with = Vykreslovat pomocí
 general-graphics-api = Grafické API
@@ -87,7 +86,15 @@ gpu-automatic-description = Nechá Serein vybrat grafický procesor, který dok�
 gpu-high-performance-description = Použije samostatnou grafickou kartu, pokud je dostupná.
 gpu-power-saving-description = Použije integrovanou grafiku a šetří baterii.
 direct-messages = Přímé zprávy
-find-conversation = Najít konverzaci
+find-conversation = Najít nebo začít konverzaci
+boost-goal = Cíl boostů
+boost-goal-count = { $boosts }/{ $goal } boostů
+boost-goal-boosts = { $count ->
+    [one] { $count } boost
+    [few] { $count } boosty
+   *[other] { $count } boostů
+}
+boost-goal-complete = Cíl boostů 🎉
 find-conversation-tooltip = Hledat v načtených konverzacích (Ctrl/Cmd+K)
 friends = Přátelé
 members = Členové
@@ -100,7 +107,6 @@ hide-chat = Skrýt chat
 show-chat = Zobrazit chat
 guild-folders-mentions-above = Přejít na nepřečtené zmínky nahoře
 guild-folders-mentions-below = Přejít na nepřečtené zmínky dole
-settings-text-sizes = Velikost textu
 settings-text-size-chat = Zprávy v chatu
 settings-text-size-channels = Seznam kanálů
 settings-text-size-members = Seznam členů
@@ -190,8 +196,6 @@ friends-more = Další
 account-badge-app = APP
 # Context: name
 account-badge-app-description = Zpráva generovaná aplikací
-# Context: name
-account-badge-bot = BOT
 # Context: name
 account-badge-bot-description = Bot účet
 # Context: name
@@ -449,10 +453,8 @@ channel-list-heading-direct-messages = Přímé zprávy
 channel-list-heading-favorites = Oblíbené
 # Context: key
 channel-list-heading-pinned = Připnuté
-# Context: key
-channel-list-heading-message-requests = Žádosti o zprávy
 # Context: label
-message-request-ignore-tooltip = Ignorovat žádost
+message-requests-title = Žádosti o zprávy
 # Context: label
 message-request-accept = Přijmout
 # Context: label
@@ -461,6 +463,37 @@ message-request-ignore = Ignorovat
 message-request-banner = Tato osoba zatím není váš přítel. Přijetím přesunete konverzaci mezi přímé zprávy.
 # Context: label
 message-request-title = Žádost o zprávu
+# Context: label
+message-requests-tab-requests = Žádosti
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Čekající žádosti
+# Context: label
+message-requests-accept = Přijmout zprávu
+# Context: label
+message-requests-none = Žádné čekající žádosti
+# Context: label
+message-requests-none-help = Tady se objeví soukromé zprávy od lidí, které možná neznáte.
+# Context: label
+message-requests-no-spam = Žádný spam
+# Context: label
+message-requests-no-spam-help = Tady se objeví žádosti, které Discord označí jako spam.
+# Context: label
+message-requests-age-minutes = před {$count} min
+# Context: label
+message-requests-age-hours = před {$count} h
+# Context: label
+message-requests-age-days = před {$count} d
+# Context: label
+message-requests-age-month = před více než 30 d
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } společný server
+        [few] { $count } společné servery
+       *[other] { $count } společných serverů
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -468,7 +501,6 @@ channel-menu-context-add-to-favorites = Přidat do oblíbených
 channel-menu-context-remove-from-channel-list = Odebrat ze seznamu kanálů
 channel-menu-context-add-to-channel-list = Přidat do seznamu kanálů
 channel-browser-title = Procházet kanály
-channel-browser-subtitle = Vyber, které kanály se zobrazí v seznamu kanálů.
 channel-browser-show-all-channels = Zobrazit všechny kanály
 channel-browser-search = Hledat kanály
 channel-browser-follow-category = Sledovat kategorii
@@ -487,7 +519,6 @@ channel-menu-context-edit-category = Upravit kategorii
 # Context: context
 channel-menu-context-edit-channel = Upravit kanál
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Oblíbené položky jsou uloženy v tomto zařízení.
 # Context: context
 channel-menu-context-invite-to-channel = Pozvat do kanálu
 # Context: context
@@ -603,7 +634,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Umožňuje emotikony z
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Umožňuje členům přidávat nové reakce na emotikony.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Umožňuje členům měnit oprávnění kanálu.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Umožňuje členům vytvářet, upravovat a mazat webhooky.
 # Context: add
@@ -611,7 +641,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Umo�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Umožňuje členům mazat zprávy ostatních.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Umožňuje členům upravovat nastavení kanálu a mazat kanály.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Umožňuje členům zvát lidi na tento server.
 # Context: add
@@ -641,7 +670,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Umožňuje čle
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Umožňuje členům nahrávat soubory a média.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Umožňuje členům zobrazit tyto kanály.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Umožňuje zmínky, které upozorní všechny nebo celé role.
 # Context: add
@@ -733,19 +761,22 @@ channel-permissions-show-private-channel = Soukromý kanál
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Ke změně těchto nastavení potřebujete Spravovat kanály a Spravovat oprávnění.
 # Context: targets
-channel-permissions-targets-add-member = Přidat člena
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Přidat roli nebo člena
+channel-permissions-targets-add-role-or-member = Přidat roli nebo člena
 # Context: targets
 channel-permissions-targets-member = Člen
 # Context: targets
-channel-permissions-targets-member-id = ID člena
 # Context: targets
-channel-permissions-targets-role = Role
 # Context: targets
-channel-permissions-targets-roles-members = ROLE/ČLENOVÉ
+channel-permissions-targets-roles-members = Role/členové
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Vyhledejte role nebo načtené členy
+channel-access-title = Kdo má přístup k tomuto kanálu?
+channel-access-category = Kdo má přístup k této kategorii?
+channel-access-add = Přidat členy nebo role
+channel-access-remove = Odebrat přímý přístup
+channel-access-inherited = Po odebrání přímého přístupu může zůstat přístup přes role. Zobrazují se jen načtení členové.
+channel-access-unavailable = Členy se nepodařilo vyhledat. Můžete zadat ID člena.
+channel-access-search = Hledat role nebo členy
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -1155,8 +1186,6 @@ fonts-show-loading = Načítání nainstalovaných písem…
 fonts-show-no-match = Hledání neodpovídá žádné nainstalované písmo.
 fonts-show-none-installed = V tomto systému nebyla nalezena žádná nainstalovaná písma.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Rychlá hnědá liška přeskakuje líného psa. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Písma nainstalovaná v tomto zařízení, až 32 MiB. Kopie se uloží pro Serein. Kód si zachovává jednoprostorové písmo.
 # Context: show
 fonts-show-typography = Typografie
@@ -1483,11 +1512,9 @@ group-menu-menu-leave-group = Opustit skupinu
 # Context: menu
 group-menu-menu-mute-conversation = Ztlumit konverzaci
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Ignorovat oznámení, dokud nezrušíte ignorování této konverzace.
 # Context: menu
 group-menu-menu-pin-dm = Připnout soukromou zprávu
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Připnuté přímé zprávy se ukládají do tohoto zařízení.
 # Context: menu
 group-menu-menu-unmute-conversation = Zrušit ztlumení konverzace
 # Context: menu
@@ -1679,8 +1706,6 @@ keybinds-row-reset = Resetovat
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Povolit globální klávesové zkratky
 # Context: show_voice
-keybinds-show-voice-global-availability = Globální dostupnost
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Používejte hlasové zkratky, když je zaměřena jiná aplikace. Když je vypnuto, zkratky fungují pouze při zaostření Serein.
 
 ## crates/ui/src/lib.rs
@@ -1838,6 +1863,7 @@ date-full-year-first = { $weekday } { $day }. { $month } { $year } v { $time }
 markdown-confirm-external-link-cancel = Zrušit
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Otevřít externí odkaz?
+markdown-confirm-external-link-never-ask = Příště se neptat
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Otevřít v prohlížeči
 # Context: confirm_external_link
@@ -1864,7 +1890,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ zvolte · Tab/Enter vložit �
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Kopírovat zprávu
+message-menu-copy = Kopírovat text
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1911,14 +1937,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Zkuste to znovu
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Váš účet používá vlastní nastavení DM ve hře. Vyberte možnost, kterou chcete nahradit.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Váš účet používá vlastní nastavení filtru spamu. Vyberte možnost, kterou chcete nahradit.
-# Context: label
-messaging-permissions-tab-connected-games = Propojené hry
-# Context: label
-messaging-permissions-tab-direct-messages = Přímé zprávy
-# Context: label
-messaging-permissions-tab-friend-requests = Žádosti o přátelství
-# Context: label
-messaging-permissions-tab-spam = Filtry spamu
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1936,21 +1954,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Povoli
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Pro upozornění na kanál nebo server klikněte pravým tlačítkem na kanál nebo server a vyberte Nastavení upozornění.
 # Context: notification_settings
-notification-settings-notification-settings-open = Otevřít
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Náhled zvuku
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Aktivace push to talk
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Deaktivace push to talk
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Zpracování vyzváněcích tónů, hovorových zařízení a mikrofonu.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Když máte nepřečtené zprávy, zobrazí na ikoně aplikace červený odznak.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Hlasitost zvuku
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Hlas a video
 # Context: label
 notification-settings-tab-badges = Odznaky
 # Context: label
@@ -2023,6 +2035,12 @@ polls-card-end-confirm = Ukončit tuto anketu pro všechny?
 polls-card-end-now = Ukončit nyní
 # Context: card
 polls-card-end-poll = Ukončit anketu
+# Context: voters
+polls-voters-view = Zobrazit hlasující
+# Context: voters
+polls-voters-loading = Načítání hlasujících…
+# Context: voters
+polls-voters-none = Pro tuto odpověď nikdo nehlasoval.
 # Context: creator
 polls-creator-title = Vytvořit anketu
 # Context: creator
@@ -2066,7 +2084,6 @@ polls-duration-hours = Hodin: { $hours }
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Přidat do oblíbených
 # Context: context
 post-menu-context-close-post = Zavřít příspěvek
 # Context: context
@@ -2086,7 +2103,6 @@ post-menu-context-edit-tags = Upravit značky
 # Context: context
 post-menu-context-edit-thread = Upravit vlákno
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Oblíbené položky jsou uloženy v tomto zařízení.
 # Context: context
 post-menu-context-follow-post = Sledovat příspěvek
 # Context: context
@@ -2118,7 +2134,6 @@ post-menu-context-pin-post = Připnout příspěvek
 # Context: context
 post-menu-context-pin-thread = Připnout vlákno
 # Context: context
-post-menu-context-remove-from-favorites = Odebrat z oblíbených
 # Context: context
 post-menu-context-retry = Zkuste to znovu
 # Context: context
@@ -2261,19 +2276,13 @@ profiles-activity-verb-streaming = Streamuje
 # Context: activity_verb
 profiles-activity-verb-watching = Sleduje
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Přidat přezdívku přítele
 # Context: more_menu
-profiles-more-menu-add-note = Přidat poznámku
 # Context: more_menu
-profiles-more-menu-block = Blok
 profiles-view-full-profile = Zobrazit celý profil
 profiles-copy-username = Kopírovat uživatelské jméno
-profiles-username-unavailable = Uživatelské jméno se načte po otevření profilu
 profiles-ignore = Ignorovat
 profiles-unignore = Přestat ignorovat
-profiles-ignore-hint = Použije nastavení Ignorovat na Discordu bez blokování. Uživatel nebude upozorněn.
 profiles-report-user-profile = Nahlásit profil uživatele
-profiles-report-hint = Otevře formulář podpory Discordu v prohlížeči a zkopíruje do schránky ID uživatele
 profiles-show-activity = AKTIVITA
 profiles-show-connections = PROPOJENÍ
 profiles-show-friends-since = PŘÁTELÉ OD
@@ -2283,20 +2292,15 @@ profiles-show-note-only-you = Vidíte jen vy
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Zkopírujte ID webhooku
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Upravit přezdívku přítele
 profiles-more-menu-edit-main-profile = Upravit hlavní profil
 # Context: more_menu
 profiles-more-menu-mute = Ztlumit
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Vypněte oznámení této přímé zprávy, dokud je nezrušíte.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Žádná otevřená přímá zpráva s tímto uživatelem.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Pro potvrzené přátele jsou k dispozici soukromé přezdívky.
 # Context: more_menu
 profiles-more-menu-remove-friend = Odebrat přítele
 # Context: more_menu
-profiles-more-menu-unblock = Odblokovat
 # Context: more_menu
 profiles-more-menu-unmute = Zrušit ztlumení
 # Context: role_chips
@@ -2370,7 +2374,7 @@ reactions-show-users-reactions = Reakce
 # Context: show_users
 reactions-show-users-retry = Zkuste to znovu
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Zobrazuje se prvních 1 000 reakcí.
+reactions-show-users-too-long = Tento seznam je příliš dlouhý, takže nelze zobrazit všechny.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2415,7 +2419,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Stiskněte ko
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Kompaktní zprávy
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv bez avatarů, s menšími mezerami mezi zprávami a oddělovači.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Jména vedle zpráv, s menšími mezerami mezi zprávami a oddělovači.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Zobrazovat avatary v kompaktním režimu
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Malé avatary autorů vedle uživatelských jmen, když je zapnutý kompaktní režim.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Viditelné GIFy chatu se přehrávají automaticky. Když je to vypnuté, GIF se přehraje, když na něj najedete myší nebo ho otevřete.
 # Context: layout_settings
@@ -2716,7 +2724,6 @@ server-admin-dialog-emoji-name = Název emodži
 # Context: dialog
 server-admin-dialog-inactive-for = Neaktivní pro
 # Context: dialog
-server-admin-dialog-kick-member = Vykopnout člena
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Chcete-li použít jejich uživatelské jméno, ponechte prázdné.
 # Context: dialog
@@ -2794,19 +2801,15 @@ server-admin-join-method-unknown = Neznámý
 # Context: join_method
 server-admin-join-method-vanity-url = Vanity URL
 # Context: member_card
-server-admin-member-card-invite = Pozvat
 # Context: member_card
 server-admin-member-card-join-method = Metoda spojení
 # Context: member_card
 server-admin-member-card-joined-discord = Připojil se k Discordu
 # Context: member_card
-server-admin-member-card-member-actions = Akce členů
 # Context: member_card
-server-admin-member-card-member-details = Podrobnosti o členech
 # Context: member_card
 server-admin-member-card-member-since = Členem od
 # Context: member_menu
-server-admin-member-menu-block = Blok
 # Context: member_menu
 server-admin-member-menu-change-nickname = Změňte přezdívku
 # Context: member_menu
@@ -2818,13 +2821,9 @@ server-admin-member-menu-message = Zpráva
 # Context: member_menu
 server-admin-member-menu-profile = Profil
 # Context: member_menu
-server-admin-member-menu-roles = Role
 # Context: member_menu
-server-admin-member-menu-unblock = Odblokovat
 # Context: members
-server-admin-members-first-page = První stránka
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Připojeno během posledních 7 dnů
 # Context: members
 server-admin-members-member-actions = Akce členů
 # Context: members
@@ -2832,11 +2831,9 @@ server-admin-members-newest-discord-accounts = Nejnovější Discord účty
 # Context: members
 server-admin-members-newest-members = Nejnovější členové
 # Context: members
-server-admin-members-next-page = Další stránka
 # Context: members
 server-admin-members-no-members-match-this-search = Tomuto vyhledávání neodpovídají žádní členové.
 # Context: members
-server-admin-members-of = z
 # Context: members
 server-admin-members-oldest-discord-accounts = Nejstarší účty Discord
 # Context: members
@@ -3301,23 +3298,17 @@ server-roles-display-sample-message = Ukázková zpráva
 # Context: display
 server-roles-display-second-gradient-color = Druhá barva přechodu
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Takto se objevují členové s touto rolí.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Nahrajte obrázek do 256 kB nebo zvolte emotikony Unicode. Doporučujeme alespoň 64×64 pixelů.
 # Context: editor
-server-roles-editor-back-to-roles = ← Zpět na Role
 # Context: editor
-server-roles-editor-choose-role = Vyberte roli
 # Context: editor
-server-roles-editor-delete-role = Smazat roli
 # Context: editor
 server-roles-editor-display = Zobrazit
 # Context: editor
-server-roles-editor-edit-role = UPRAVIT ROLE
 # Context: editor
 server-roles-editor-permissions = Oprávnění
 # Context: editor
-server-roles-editor-role-actions = Akce rolí
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Tato role je nad vaší nejvyšší rolí a je pouze pro čtení.
 # Context: editor
@@ -3331,11 +3322,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = V
 server-roles-list-delete-role = Smazat roli
 server-roles-list-copy-role-id = Kopírovat ID role
 # Context: list
-server-roles-list-edit-role = Upravit roli
 # Context: list
 server-roles-list-edit-role-2 = Upravit roli
 # Context: list
-server-roles-list-members = ČLENOVÉ
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Členové použijí barvu nejvyšší role, kterou mají na tomto seznamu. Přetažením rolí změníte jejich pořadí.
 # Context: list
@@ -3347,7 +3336,6 @@ server-roles-list-role-actions = Akce rolí
 # Context: list
 server-roles-list-roles = Role
 # Context: list
-server-roles-list-roles-2 = ROLE
 # Context: list
 server-roles-list-search-roles = Hledání rolí
 # Context: list
@@ -3369,11 +3357,8 @@ server-roles-members-remove = Odstranit
 # Context: members
 server-roles-members-search-members = Hledat členy
 # Context: members
-server-roles-members-showing = Zobrazení
 # Context: navigation
-server-roles-navigation-back = ← ZPĚT
 # Context: navigation
-server-roles-navigation-create-role = Vytvořit roli
 # Context: permissions
 server-roles-permissions-search-permissions = Oprávnění k vyhledávání
 # Context: save_bar
@@ -3605,6 +3590,8 @@ settings-account-page-edit-profile = Upravit profil
 # Context: account_page
 settings-account-page-email-password-and-security = E-mail, heslo a zabezpečení
 # Context: account_page
+settings-account-page-managed-in-discord = Spravováno v Discordu
+# Context: account_page
 settings-account-page-offline-preview-synthetic-account = Offline náhled · syntetický účet
 # Context: account_page
 settings-account-page-removes-the-saved-login-and-clears-this-account-s-local = Odebere uložené přihlašovací údaje a vymaže místní mezipaměť a koncepty tohoto účtu.
@@ -3736,8 +3723,6 @@ settings-chat-settings-channel-list = Seznam kanálů
 settings-chat-settings-show-channels-you-cannot-currently-access = Zobrazit kanály, ke kterým momentálně nemáte přístup.
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Zobrazit skryté kanály
-# Context: chat_settings
-settings-chat-settings-emoji = Emoji
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Navrhovat emoji vyžadující Nitro
 # Context: chat_settings
@@ -4103,9 +4088,9 @@ timeline-message-actions-copy-message-id = Kopírovat ID zprávy
 # Context: message_actions
 timeline-message-actions-copy-message-link = Kopírovat odkaz na zprávu
 # Context: message_actions
-timeline-message-actions-create-thread = Vytvořit vlákno…
+timeline-message-actions-create-thread = Vytvořit vlákno
 # Context: message_actions
-timeline-message-actions-delete-message = Smazat zprávu…
+timeline-message-actions-delete-message = Smazat zprávu
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Odebrat veškerý vložený obsah
 # Context: message_actions
@@ -4294,6 +4279,7 @@ updates-update-settings-update-checks-are-disabled-in-debug-builds = Kontroly ak
 # Context: contents
 user-menu-contents-add-friend-nickname = Přidat přezdívku přítele
 # Context: contents
+user-menu-contents-add-note-subtext = Vidíte jen vy
 user-menu-contents-add-note = Přidat poznámku
 # Context: contents
 user-menu-contents-block = Blok
@@ -4307,19 +4293,14 @@ user-menu-contents-mention = Zmínka
 # Context: contents
 user-menu-contents-mute-conversation = Ztlumit konverzaci
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Vypněte oznámení této přímé zprávy, dokud je nezrušíte.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Žádná otevřená přímá zpráva s tímto uživatelem.
 # Context: contents
 user-menu-contents-pin-dm = Připnout soukromou zprávu
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Připnuté přímé zprávy se ukládají do tohoto zařízení.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Pro potvrzené přátele jsou k dispozici soukromé přezdívky.
 # Context: contents
 user-menu-contents-profile = Profil
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Odeberte tuto konverzaci ze seznamu DM. Zprávy se uchovávají.
 # Context: contents
 user-menu-contents-roles = Role
 # Context: contents
@@ -4507,13 +4488,11 @@ voice-voice-participant-menu-mute = Ztlumit
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Resetovat hlasitost
 voice-server-mute = Ztlumit na serveru
-voice-server-unmute = Zrušit ztlumení na serveru
 voice-move-to = Přesunout do
 voice-disconnect-member = Odpojit
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Ztišit tuto osobu pouze na tomto zařízení. Nikdo jiný není ovlivněn.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Zrušit ztlumení
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Hlasitost uživatele
 # Context: voice_participant
@@ -4704,6 +4683,7 @@ server-notifications-default-unknown = Výchozí nastavení serveru není dostup
 server-notifications-all = Všechny zprávy
 server-notifications-mentions = Pouze zmínky
 server-notifications-nothing = Nic
+server-notifications-muted = Ztlumeno
 server-notifications-mute = Ztlumit server
 server-notifications-everyone = Potlačit @everyone a @here
 server-notifications-roles = Potlačit zmínky rolí
@@ -4744,10 +4724,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Vítej na serveru { $server }
-# Context: show
-onboarding-show-subtitle = Odpověz na pár otázek a přijmi pravidla, abys mohl(a) začít psát.
-# Context: show
 onboarding-show-try-again = Zkusit znovu
 # Context: show
 onboarding-show-close = Zavřít
@@ -4757,8 +4733,6 @@ onboarding-show-please-wait = Počkej prosím…
 onboarding-show-finish = Dokončit
 # Context: show
 onboarding-show-not-now = Teď ne
-# Context: show
-onboarding-show-this-server = tento server
 # Context: body
 onboarding-body-submitted = Žádost odeslána. Moderátor ji posoudí; psát budeš moct po schválení.
 # Context: body
@@ -4767,18 +4741,12 @@ onboarding-body-rejected = Tento server žádost zamítl.
 onboarding-body-loading = Načítání uvítání serveru…
 # Context: body
 onboarding-body-all-set = Vše hotovo. Tady už nic nezbývá doplnit.
-# Context: prompt
-onboarding-prompt-pick-one = Vyber jednu možnost
-# Context: prompt
-onboarding-prompt-pick-any = Vyber všechny, které platí
 # Context: rules
 onboarding-rules-heading = Pravidla serveru
 # Context: rules
 onboarding-rules-review = Než budeš moct psát, moderátor tyto odpovědi zkontroluje.
 # Context: field
 onboarding-field-unsupported = Tento server klade otázku, kterou Serein zatím neumí zobrazit. Dokonči připojení v aplikaci Discord.
-# Context: field
-onboarding-field-agree = Přečetl(a) jsem si pravidla a souhlasím s nimi
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4827,6 +4795,7 @@ public-upload-host-x0at = Až 1 GB · uchováno 3 až 100 dní, menší soubory 
 public-upload-host-catbox = Až 200 MB (GIF 20 MB) · může být odstraněn po dvou letech bez přístupu
 public-upload-host-litterbox = Až 1 GB · dočasné, smazáno po 72 hodinách
 public-upload-over-limit = { $size } · nad vaším limitem nahrávání na Discord ({ $limit })
+public-upload-over-limit-server = { $size } · nad limitem nahrávání tohoto serveru ({ $limit })
 public-upload-uploading = Nahrávání na { $host } · { $sent } z { $total }
 public-upload-privacy = Kdokoli s odkazem může soubor otevřít. Nahraje se beze změny včetně metadat mimo Discord a Serein jej později nemůže smazat.
 public-upload-review = Zatím se nic neodesílá. Přidejte odkaz do konceptu nebo jej zkopírujte a pak jej sami odešlete.
@@ -4854,6 +4823,7 @@ public-upload-error-busy = Počkejte na dokončení aktuální operace s přílo
 public-upload-retry = Zkusit znovu
 public-upload-error-unavailable = Toto úložiště je nedostupné nebo nyní nepřijímá nahrávání. Zkuste to znovu s jiným úložištěm.
 public-upload-oversized = Soubory nad { $limit } nelze s vaším plánem odeslat. Odeberte je, nebo místo toho sdílejte odkaz.
+public-upload-oversized-server = Úroveň boostů tohoto serveru umožňuje soubory do { $limit }. Větší soubory odeberte, nebo místo nich sdílejte odkaz.
 public-upload-error-conversation = Před veřejným nahráním se vraťte do původní konverzace a znovu zkontrolujte soubor
 public-upload-error-selection = Výběr se změnil; před veřejným nahráním znovu zkontrolujte soubor
 public-upload-error-missing = Před veřejným nahráním znovu vyberte soubor
@@ -4933,7 +4903,6 @@ server-audit-log-header-subtitle = Záznam moderačních zásahů a změn nastav
 
 server-audit-log-empty-detail = Zkuste jiného uživatele nebo akci, nebo obnovte a zkontrolujte nové události.
 
-server-members-header-subtitle = Prohlížejte, vyhledávejte a spravujte lidi na tomto serveru.
 
 server-members-show-in-channel-list = Zobrazit členy v seznamu kanálů
 
@@ -4976,7 +4945,11 @@ settings-text-replace-move-up = Posunout pravidlo nahoru
 settings-text-replace-move-down = Posunout pravidlo dolů
 settings-text-replace-delete = Odstranit pravidlo
 settings-text-replace-add = Přidat nahrazení
-settings-message-authors = Autoři zpráv
+settings-motion = Pohyb
+settings-reduce-motion = Omezit pohyb
+settings-reduce-motion-description = Nabídky, dialogy a panely se zobrazí hned, bez zvětšování, posouvání a prolínání.
+settings-reduce-motion-on = Zapnuto
+settings-reduce-motion-off = Vypnuto
 settings-username-display = Uživatelské jméno v záhlavích
 settings-username-display-description = Zobrazovat uživatelské jméno účtu vedle zobrazovaného jména, nebo místo něj, v záhlavích zpráv.
 settings-username-off = Vypnuto
@@ -5269,6 +5242,24 @@ badges-hide-levels = Skrýt úrovně
 badges-manage = Spravovat odznaky
 page-language-time = Jazyk a čas
 description-language-time = Jazyk rozhraní a zobrazení času.
+page-quick = Rychlé nastavení
+description-quick = Nejčastěji měněná nastavení na jednom místě.
+page-accessibility = Přístupnost
+description-accessibility = Velikost textu, hustota, přiblížení a pohyb.
+settings-search-accessibility-keywords = písmo font posouvání rolování animace rozestupy mezery
+section-experience = Prostředí
+settings-related = Související nastavení
+settings-preview-first = Takhle budou vypadat vaše zprávy.
+settings-preview-second = Druhý řádek ukazuje rozestupy.
+settings-preview-third = A tady je odkaz:
+settings-accessibility-density = Hustota zobrazení
+settings-accessibility-reset = Obnovit přístupnost
+settings-more-sounds = Zobrazit další zvuky ({$count})
+settings-more-sounds-description = Ztlumení, vypnutí zvuku, hovory, kamera a sdílení obrazovky
+settings-cosmetics-choose = Vybrat, co zobrazovat
+settings-cosmetics-choose-description = Dekorace, jmenovky, efekty, styly jmen a značky serverů
+settings-voice-advanced = Pokročilá nastavení hlasu
+settings-voice-advanced-description = Kvalita mikrofonu a přepínání mezi hovory
 time-format-group = Formát času
 time-format-auto = Automaticky
 time-format-12-hour = 12hodinový
@@ -5552,6 +5543,803 @@ timeline-folded-messages-hide =
        *[other] Skrýt zprávy
     }
 
+voice-stream-preview = Náhled streamu
+voice-streaming-now = Právě vysílá
+voice-preview-hidden-or-unavailable = Náhled je skrytý nebo nedostupný
+voice-you-re-streaming = Vysíláte
+voice-watch-stream = Sledovat stream
+voice-already-streaming-here = V tomto kanálu už vysíláte
+voice-already-watching-stream = Tento stream už sledujete
+voice-join-before-watching = Před sledováním se připojte k tomuto hlasovému kanálu
+voice-stop-watching = Přestat sledovat
+voice-stop-watching-before-another = Před otevřením dalšího streamu přestaňte sledovat ten současný
+voice-watched-streams-audio = Zvuk sledovaných streamů
+voice-screen-share-you-are-watching = Sdílená obrazovka, kterou sledujete
+voice-click-to-return-to-grid = Klikněte nebo stiskněte Escape pro návrat do mřížky
+voice-click-to-enlarge = Klikněte pro zvětšení
+voice-your-screen = Vaše obrazovka
+voice-participant = Účastník
+voice-stop-receiving-screen-share = Přestat přijímat tuto sdílenou obrazovku
+voice-user-screen = Obrazovka uživatele { $name }
+voice-view-channel = Zobrazit hlasový kanál
+voice-channel-occupancy = Účastníci: { $people } z { $limit }
+voice-channel-connected = Připojeno
+voice-screen-local-preview = Vaše obrazovka · místní náhled
+voice-demo-notice = Ukázkoví účastníci · mikrofon a reproduktory jsou vypnuté.
+voice-user-speaking = { $name } · Mluví
+voice-deafened-by-server = Ztlumený zvuk serverem
+voice-muted-by-server = Ztlumený mikrofon serverem
+voice-speaking-unavailable-can-listen = V tomto kanálu nelze mluvit. Stále můžete poslouchat.
+voice-push-to-talk-required = K mluvení je zde nutné Push-to-Talk. Zapněte ho v nastavení hlasu.
+voice-switch-call-selected-channel = vybraného kanálu
+voice-switch-call-title = Přepnout hovor?
+voice-switch-call-message = Už jste v jiném hovoru. Opustit ho a připojit se k { $name }?
+voice-switch-call-confirm = Přepnout hovor
+voice-switch-call-cancel = Zůstat v hovoru
+voice-answer-call = Přijmout hovor
+voice-start-voice-call = Zahájit hlasový hovor
+voice-join-audio-hint = Připojit se ke zvuku. Mikrofon se spustí po zabezpečení hovoru.
+voice-join-to-listen-hint = Připojte se k poslechu. V tomto kanálu nelze mluvit.
+voice-turn-on-microphone = Zapnout mikrofon
+voice-turn-off-microphone = Vypnout mikrofon
+voice-voice-settings = Nastavení hlasu
+voice-microphone-and-speaker-settings = Nastavení mikrofonu a reproduktorů
+voice-turn-off-camera = Vypnout kameru
+voice-turn-on-camera = Zapnout kameru
+voice-stop-sharing-camera = Přestat sdílet kameru
+voice-camera-off-in-preview = V offline náhledu je kamera vypnutá
+voice-camera-unavailable-platform = Snímání kamery není na této platformě dostupné
+voice-camera-requires-h264 = Kamera vyžaduje podporu H264 na hlasovém serveru
+voice-camera-unavailable-permissions = Kamera není s aktuálními oprávněními kanálu dostupná
+voice-share-selected-camera = Sdílet vybranou kameru v tomto hovoru
+voice-choose-a-camera = Vybrat kameru
+voice-more-options = Další možnosti
+voice-more-call-options = Další možnosti hovoru
+voice-hide-participants = Skrýt účastníky
+voice-show-participants = Zobrazit účastníky
+voice-hide-participants-detail = Skrýt pruh účastníků pod zvětšeným videem
+voice-show-participants-detail = Zobrazit ostatní účastníky pod zvětšeným videem
+voice-stop-sharing = Ukončit sdílení
+voice-answer = Přijmout
+voice-stop-streaming = Ukončit vysílání
+voice-panel-preview = Náhled hlasu
+voice-panel-call-failed = Hovor selhal
+voice-panel-connected = Hlas připojen
+voice-panel-connecting = Připojování…
+voice-switch-to-this-channel = Přepnout do tohoto hlasového kanálu
+voice-stop-sharing-your-screen = Přestat sdílet obrazovku
+voice-share-a-screen-or-window = Sdílet obrazovku nebo okno
+voice-turn-off-noise-suppression = Vypnout potlačení šumu
+voice-turn-on-noise-suppression = Zapnout potlačení šumu
+voice-noise-suppression-detail = Potlačení šumu lokálně omezuje zvuky klávesnice, dýchání a ventilátorů.
+voice-noise-suppression-unavailable = Potlačení šumu není v tomto sestavení nebo náhledu dostupné.
+voice-fullscreen = Celá obrazovka
+voice-view-screen-share-fullscreen = Zobrazit tuto sdílenou obrazovku na celé obrazovce
+voice-exit-fullscreen = Ukončit celou obrazovku
+voice-exit-fullscreen-esc = Ukončit celou obrazovku (Esc)
+search-filter-from-help = Odesláno kterýmkoli z vybraných uživatelů
+search-filter-in = V
+search-filter-in-help = Odesláno v kterémkoli z vybraných kanálů
+search-filter-has = Obsahuje
+search-filter-has-help = Obsahuje kterýkoli z vybraných typů dat
+search-filter-mentions = Zmiňuje
+search-filter-mentions-help = Zmiňuje kteréhokoli z vybraných uživatelů
+search-filter-author-type = Typ autora
+search-filter-author-type-help = Odesláno kterýmkoli z vybraných typů autora
+search-filter-pinned-help = Zda je zpráva připnutá, nebo ne
+keybinds-section-navigation = Navigace
+keybinds-section-messages = Zprávy
+keybinds-section-formatting = Formátování textu
+keybinds-section-development = Vývoj
+keybinds-section-voice = Hlas
+keybinds-press-keys = Stiskněte klávesy…
+channel-menu-create-text = Textový
+channel-menu-create-text-detail = Posílejte zprávy, obrázky a soubory.
+channel-menu-create-voice-detail = Trávte čas a povídejte si spolu.
+channel-menu-create-announcement = Oznámení
+channel-menu-create-announcement-detail = Sdílejte novinky. Vyžaduje komunitní server.
+channel-menu-create-forum-detail = Uspořádejte diskuse do samostatných příspěvků.
+join-server-join-server-button = Připojit se k serveru
+join-server-check-invite = Zkontrolovat pozvánku
+join-server-create-title = Vytvořte si server
+join-server-create-subtitle = Váš server je místo, kde trávíte čas s přáteli. Vytvořte si vlastní a začněte si povídat.
+join-server-audience-title = Řekněte nám o svém serveru víc
+join-server-audience-subtitle = Je váš nový server pro pár přátel, nebo pro větší komunitu?
+join-server-customize-title = Přizpůsobte si server
+join-server-customize-subtitle = Dejte novému serveru název a ikonu. Obojí můžete později změnit.
+join-server-skip-question = Přeskočit tuto otázku
+messaging-permissions-game-friend-dms = Povolit přátelům ze her posílat zprávy a pozvánky
+messaging-permissions-game-dms-all = Zobrazovat všechny soukromé zprávy
+server-invites-column-inviter = Zvoucí
+server-invites-column-code = Kód pozvánky
+server-invites-column-uses = Použití
+server-invites-column-expires = Vyprší
+server-invites-unknown-inviter = Neznámý zvoucí
+server-invites-expired = Vypršelo
+server-invite-settings-title = Nastavení odkazu s pozvánkou
+server-invite-title = Pozvat přátele na { $name }
+server-invite-creating-link = Vytváření odkazu s pozvánkou…
+server-invite-create-link-to-share = Vytvořit odkaz ke sdílení
+server-invite-creating = Vytváření…
+server-invite-create-link = Vytvořit odkaz
+server-roles-role-icon = Ikona role
+server-roles-discard-title = Zahodit změny role?
+server-roles-discard-message = Neuložené změny této role budou ztraceny.
+server-roles-delete-this-role = tato role
+server-roles-delete-title = Smazat roli?
+server-roles-delete-message = Členové přijdou o všechna oprávnění, která { $name } uděluje. Tuto akci nelze vrátit.
+server-roles-role-style = Styl role
+server-roles-style-solid = Jednobarevný
+server-roles-style-gradient = Přechod
+server-roles-style-holographic = Holografický
+server-roles-role-color = Barva role
+server-settings-discard-message = Vaše změny tohoto serveru budou ztraceny.
+server-settings-wait-for-save = Před zavřením počkejte na dokončení aktuálního ukládání.
+server-integrations-remove-title = Odebrat integraci?
+server-integrations-delete-webhook-title = Smazat webhook?
+server-integrations-remove-message = Odebráním { $name } se z tohoto serveru odebere i jeho bot a všechny jeho webhooky.
+server-integrations-delete-webhook-message = { $name } přestane doručovat zprávy. Sledovaný kanál také přestane posílat příspěvky na tento server.
+server-stickers-edit-title = Upravit nálepku
+server-stickers-edit-subtitle = Aktualizujte název, popis a související emoji nálepky.
+server-stickers-delete-title = Smazat nálepku?
+server-stickers-delete-message = Odebrání { $name } nelze vrátit.
+server-admin-rename-emoji-title = Přejmenovat emoji
+server-admin-rename-emoji-subtitle = Názvy obsahují písmena, číslice a podtržítka.
+server-admin-delete-emoji-title = Smazat emoji?
+server-admin-delete-emoji-subtitle = Odebrání :{ $name }: nelze vrátit.
+server-admin-prune-title = Pročistit členy
+server-admin-prune-subtitle = Odebere neaktivní členy, kteří nemají žádné další role.
+window-maximize = Maximalizovat
+extensions-ui-create-theme = Vytvořit motiv
+extensions-ui-import-package = Importovat balíček…
+extensions-ui-install-theme = Nainstalovat motiv
+extensions-ui-use-theme = Použít motiv
+extensions-ui-edit-theme = Upravit motiv
+extensions-ui-preview-not-loaded = Náhled není načtený
+extensions-ui-preview-unavailable = Náhled není dostupný
+archives-kind-public = Veřejná
+archives-kind-joined-private = Soukromá, ke kterým jste se připojili
+archives-kind-private = Soukromá
+typing-verb =
+    { $count ->
+        [one] {" "}píše…
+       *[other] {" "}píšou…
+    }
+typing-someone = Někdo píše…
+typing-people =
+    { $count ->
+        [one] { $count } člověk píše…
+        [few] { $count } lidé píšou…
+       *[other] { $count } lidí píše…
+    }
+typing-and = {" "}a{" "}
+typing-and-others =
+    { $count ->
+        [one] {" "}a { $count } další
+        [few] {" "}a { $count } další
+       *[other] {" "}a { $count } dalších
+    }
+notifications-friend-requests =
+    { $count ->
+        [one] { $count } žádost o přátelství
+        [few] { $count } žádosti o přátelství
+       *[other] { $count } žádostí o přátelství
+    }
+notifications-message-requests =
+    { $count ->
+        [one] { $count } žádost o zprávu
+        [few] { $count } žádosti o zprávu
+       *[other] { $count } žádostí o zprávu
+    }
+embeds-open-video = Otevřít video…
+forum-settings-select-emoji = Vybrat emoji
+attachments-gallery-previous = Předchozí (←)
+attachments-gallery-next = Další (→)
+search-jump = Přejít
+pending-sending-message = Odesílání zprávy…
+slash-builtin-gif = Hledat animované GIFy.
+slash-builtin-me = Zobrazit text se zdůrazněním.
+slash-builtin-msg = Napsat uživateli.
+slash-builtin-shrug = Přidat ke zprávě pokrčení ramen.
+slash-builtin-spoiler = Obalit text značkami spoileru.
+slash-builtin-sticker = Hledat ve vašich nálepkách.
+slash-builtin-tableflip = Přidat ke zprávě převrácený stůl.
+slash-builtin-unflip = Postavit stůl zpátky.
+slash-commands-built-in = Vestavěné
+slash-commands-all-commands = Všechny příkazy
+slash-commands-waiting-for-application = Čekání na aplikaci…
+slash-commands-unavailable-arguments-kept = Tento příkaz není dostupný. Vaše argumenty zůstanou zachovány.
+slash-commands-optional-detail = { $detail } · Volitelné
+slash-commands-no-commands-match = Žádné odpovídající příkazy
+avatars-group-label = Skupina { $name }
+avatars-server-label = Server { $name }
+avatars-view-profile = Zobrazit profil uživatele { $name }
+channel-permissions-role-fallback = Role { $id }
+channel-permissions-member-fallback = Člen { $id }
+markdown-code-block-label = Blok kódu: { $code }
+markdown-code-block-label-language = Blok kódu ({ $language }): { $code }
+markdown-emoji-details = Zobrazit podrobnosti emoji: { $name }
+mentions-role-label = @{ $name }, role
+mentions-emoji-from-server = { $name } ze serveru { $server }
+timeline-earlier-message-view-original = Dřívější zpráva · Zobrazit originál
+timeline-unsupported-message-type = Nepodporovaný typ zprávy { $kind } · Náhled není dostupný
+timeline-poll-preview-unavailable = Anketa · Náhled není dostupný
+timeline-sticker-preview-unavailable = Nálepka · Náhled není dostupný
+timeline-components-preview-unavailable = Komponenty · Náhled není dostupný
+keybinds-unassigned = Nepřiřazeno
+local-time-a-few-seconds = několik sekund
+local-time-a-minute = minutu
+local-time-an-hour = hodinu
+local-time-hours =
+    { $count ->
+        [one] { $count } hodinu
+        [few] { $count } hodiny
+       *[other] { $count } hodin
+    }
+local-time-a-day = den
+local-time-a-month = měsíc
+local-time-months =
+    { $count ->
+        [one] { $count } měsíc
+        [few] { $count } měsíce
+       *[other] { $count } měsíců
+    }
+local-time-a-year = rok
+local-time-years =
+    { $count ->
+        [one] { $count } rok
+        [few] { $count } roky
+       *[other] { $count } let
+    }
+local-time-in = za { $amount }
+local-time-ago = { $amount } nazpět
+server-admin-error-emoji-preparing = Počkejte, až se aktuální obrázky emoji připraví nebo nahrají.
+server-admin-error-finish-uploads = Nejdřív dokončete aktuální nahrávání. Vyberte najednou nejvýše 10 obrázků.
+server-admin-error-unsaved-navigation = Před otevřením konverzace uložte nebo zahoďte změny nastavení serveru.
+server-admin-error-emoji-limits = Vybrané obrázky překračují limity pro nahrávání emoji.
+server-admin-error-emoji-upload = Toto emoji nelze nahrát. Zkontrolujte jeho název, volné sloty a svá oprávnění.
+server-admin-prune-members-removed =
+    { $count ->
+        [one] Byl by odebrán { $count } člen.
+        [few] Byli by odebráni { $count } členové.
+       *[other] Bylo by odebráno { $count } členů.
+    }
+server-roles-error-move = Tuto roli nelze přesunout. Znovu načtěte role a zkontrolujte svá oprávnění.
+server-roles-error-save = Tuto roli se nepodařilo uložit. Zkontrolujte název, oprávnění a svou hierarchii rolí.
+server-roles-error-members = Členy role se nepodařilo načíst. Obnovte nebo změňte hledání a zkuste to znovu.
+server-roles-manage-members-count = Spravovat členy ({ $count })
+server-settings-error-icon-too-large = Připravená ikona je příliš velká.
+server-settings-error-invalid-profile = Použijte název serveru o délce 2–100 znaků, popis nejvýše 300 znaků a platné vlastnosti bez řídicích znaků.
+server-settings-error-save = Tyto změny se nepodařilo uložit. Zkontrolujte vybrané kanály, znovu se připojte nebo znovu načtěte nastavení serveru a zkuste to znovu.
+slash-commands-error-free-draft-space = Než vyberete příkaz, uvolněte v konceptu trochu místa.
+slash-commands-matching = Příkazy odpovídající /{ $query }
+channel-menu-preferences-full = Uložené předvolby kanálů jsou plné. Odeberte oblíbený nebo připnutý kanál, nebo rozbalte kategorii.
+channel-menu-updating-settings = Aktualizace nastavení kanálu…
+channel-menu-action-not-started = Akci kanálu se nepodařilo spustit.
+server-integrations-error-update = Integrace se nepodařilo aktualizovat. Zkontrolujte svá oprávnění a připojení a pak obnovte.
+server-integrations-webhook-count =
+    { $count ->
+        [one] { $count } webhook
+        [few] { $count } webhooky
+       *[other] { $count } webhooků
+    }
+server-integrations-unknown-channel = Neznámý kanál
+group-menu-error-icon-too-large = Ikona skupiny překračuje limit velikosti
+join-server-error-icon-too-large = Připravená ikona je příliš velká
+server-stickers-error-too-large = Připravená nálepka překračuje 512 KB
+components-button-fallback = Tlačítko
+embeds-soundcloud-track = Skladba SoundCloud
+guild-folders-server-folder = Složka serverů
+profiles-activity-artwork = Obrázek aktivity { $name }
+profiles-activity-remaining = Zbývá { $time }
+profiles-game-fallback = Hra { $id }
+profiles-activity-badge = Odznak aktivity
+profiles-server-tag-badge = Odznak štítku serveru
+composer-game-icon = Hra
+screen-source-kind-screen = Obrazovka
+screen-source-kind-system-dialog = Systémový dialog oprávnění
+search-filters-error-choose-user = Vyberte uživatele z návrhů.
+search-filters-error-choose-channel = Vyberte kanál z návrhů.
+search-filters-error-date = Zadejte data ve formátu RRRR-MM-DD, pozdější než 1. ledna 2015.
+stickers-from-source = z { $source }
+stickers-add-sticker = Přidat nálepku
+stickers-recently-used = Nedávno použité
+switcher-friend = Přítel
+server-audit-log-unknown-time = Neznámý čas
+server-audit-log-yesterday = Včera
+server-audit-log-date-at-time = { $date } v { $time }
+server-audit-log-reason = Důvod: { $reason }
+server-audit-log-with-code = S kódem { $code }
+server-audit-log-for-channel = Pro kanál #{ $channel }
+server-audit-log-unlimited-uses = S neomezeným počtem použití
+server-audit-log-limited-uses =
+    { $count ->
+        [one] S limitem { $count } použití
+        [few] S limitem { $count } použití
+       *[other] S limitem { $count } použití
+    }
+server-audit-log-never-expires = Která nikdy nevyprší
+server-audit-log-expires-days =
+    { $count ->
+        [one] Která vyprší po { $count } dni
+        [few] Která vyprší po { $count } dnech
+       *[other] Která vyprší po { $count } dnech
+    }
+server-audit-log-expires-hours =
+    { $count ->
+        [one] Která vyprší po { $count } hodině
+        [few] Která vyprší po { $count } hodinách
+       *[other] Která vyprší po { $count } hodinách
+    }
+server-audit-log-expires-seconds =
+    { $count ->
+        [one] Která vyprší po { $count } sekundě
+        [few] Která vyprší po { $count } sekundách
+       *[other] Která vyprší po { $count } sekundách
+    }
+server-audit-log-temporary-membership-on = Se zapnutým dočasným členstvím
+server-audit-log-temporary-membership-off = S vypnutým dočasným členstvím
+server-audit-log-removed = Odebráno { $field }: { $value }
+server-audit-log-not-provided = Neuvedeno
+voice-stop-watching-this-stream = Přestat sledovat tento stream
+voice-connecting-to-stream = Připojování ke streamu…
+voice-screen-share-requirements = Sdílení obrazovky vyžaduje připojený hovor a oprávnění k videu na podporovaném počítači.
+voice-screen-share-system-audio-failed = Systémový zvuk se zastavil; video bude i nadále sdíleno bez zvuku. Zkontrolujte výstupní zařízení.
+markdown-unknown-game = Neznámá hra ({ $id })
+markdown-user-fallback = Uživatel { $id }
+markdown-copy-code = Kopírovat kód
+mentions-unknown-channel = Neznámý kanál ({ $id })
+pending-uploading-file = Nahrávání { $name }
+pending-uploading-files =
+    { $count ->
+        [one] Nahrávání { $count } souboru
+        [few] Nahrávání { $count } souborů
+       *[other] Nahrávání { $count } souborů
+    }
+pending-preparing-upload-size = Příprava nahrávání · { $size }
+pending-preparing-upload = Příprava nahrávání…
+timeline-new-messages-divider = Nové zprávy
+timeline-message-label = Zpráva od { $name }. Tab pro akce.
+timeline-message-label-mentioned = Zpráva od { $name }. Zmiňuje vás. Tab pro akce.
+extensions-capability-rich-presence = Zveřejňovat vlastní aktivitu, když je zapnuté sdílení aktivity
+extensions-capability-image-sharing = Povolit výslovný výběr obrázků emoji a nálepek jako příloh
+extensions-capability-appearance = Upravovat barvy aplikace, typografii a styl ovládacích prvků
+extensions-capability-message-events = Číst živé události zpráv a text v aktivní konverzaci
+extensions-capability-selected-message = Číst zprávu, kterou zvolím pro akci
+extensions-capability-context-menus = Přidávat akce do nabídek uživatelů, kanálů, serverů a rolí
+extensions-capability-interface-tweaks = Měnit vzhled nebo chování částí rozhraní
+extensions-capability-interface-ui = Nahradit hlavní panely vlastním seznamem řádků pluginu
+extensions-capability-start-screen = Nahradit logo a text úvodní obrazovky obrázky a textem pluginu, na tomto zařízení před přihlášením
+extensions-capability-local-messages = Zobrazit soukromý náhled zprávy v aktuální konverzaci
+extensions-capability-background-effects = Měnit má nastavení oznámení a ztlumení bez ptaní pokaždé
+extensions-capability-message-alternatives = Zobrazovat alternativní text s možností přepnutí zpět; s událostmi zpráv číst text, který se objeví v otevřené konverzaci
+extensions-capability-composer = Číst můj koncept a navrhovat změny textu
+extensions-capability-composer-status = Číst změny konceptu a zobrazovat krátký stavový text vedle editoru
+extensions-capability-storage = Ukládat až 1 MiB místních dat pro tento účet
+extensions-capability-app-context = Číst podrobnosti mého účtu a aktuální konverzace
+extensions-capability-account-profile = Číst můj načtený profil včetně popisu a zájmen
+extensions-capability-guild-directory = Číst názvy a identifikátory mých načtených serverů
+extensions-capability-channel-details = Číst metadata, příjemce a oprávnění aktuálního kanálu
+extensions-capability-data-events = Přijímat změny samostatně udělených dat účtu a konverzací
+extensions-capability-message-content = Číst text načtených vložených obsahů, nálepky a metadata odkazů na zprávy
+extensions-capability-forum-data = Číst načtené souhrny fór a vláken
+extensions-capability-conversation-activity = Číst, kdo právě píše, a načtená připnutí; sledovat reakce
+extensions-capability-channel-metadata = Číst načtená témata kanálů, kategorie, podrobnosti vláken a oprávnění
+extensions-capability-member-details = Číst načtené členy serveru, role a serverové profily
+extensions-capability-channel-directory = Číst seznam načtených čitelných konverzací
+extensions-capability-message-details = Číst načtené odpovědi, zmínky, metadata příloh a reakce zpráv
+extensions-capability-relationships = Číst mé načtené přátele, žádosti a blokované i ignorované uživatele
+extensions-capability-timeline = Číst načtené zprávy v aktivní konverzaci
+extensions-capability-members = Číst načtené členy aktivní konverzace
+extensions-capability-presence = Číst načtený stav přítomnosti uživatelů
+extensions-capability-voice-state = Číst stav hovoru a lidi ve viditelných hlasových kanálech, včetně jmen, ztlumení mikrofonu i zvuku a mluvení
+extensions-capability-read-state = Číst počty nepřečtených zpráv a zmínek v aktivní konverzaci
+extensions-capability-local-settings = Číst místní nastavení čtení a navrhovat změny ke schválení
+extensions-capability-notification-settings = Číst místní nastavení zvuků a oznámení a navrhovat změny ke schválení
+extensions-capability-message-send = Navrhovat odeslání zpráv ke schválení
+extensions-capability-message-manage = Navrhovat úpravu, smazání nebo připnutí zpráv ke schválení
+extensions-capability-reactions-control = Navrhovat přidání nebo odebrání mých reakcí ke schválení
+extensions-capability-read-state-control = Navrhovat označení konverzací jako přečtených nebo nepřečtených ke schválení
+extensions-capability-threads-control = Navrhovat vytváření a správu vláken nebo příspěvků ve fóru ke schválení
+extensions-capability-channel-control = Navrhovat změny kanálů, kategorií, skupinových konverzací a ztlumení ke schválení
+extensions-capability-server-control = Navrhovat změny nastavení serveru, pozvánek, emoji a členství ke schválení
+extensions-capability-role-control = Navrhovat změny rolí serveru ke schválení
+extensions-capability-moderation-control = Navrhovat akce s rolemi, přezdívkami, vyhozením a pročištěním členů ke schválení
+extensions-capability-media-control = Navrhovat změny kamery, sdílení obrazovky a místních médií ke schválení
+extensions-capability-action-feedback = Dozvědět se, zda Serein přijal potvrzenou akci aplikace
+extensions-capability-data-queries = Žádat a číst omezené výsledky hledání, připnutí, vláken, členů, profilů a GIFů
+extensions-capability-messaging-settings = Číst a navrhovat změny soukromí zpráv účtu ke schválení
+extensions-capability-guild-folders = Číst a navrhovat změny složek serverů ke schválení
+extensions-capability-relationship-control = Navrhovat změny přátel, blokování, přezdívek a poznámek ke schválení
+extensions-capability-account-control = Číst vlastní předvolby přítomnosti a sdílení aktivity; navrhovat změny účtu ke schválení
+extensions-capability-audio-settings = Číst předvolby zvuku; navrhovat změny nastavení zvuku a hlasitosti účastníků a streamů ke schválení
+extensions-capability-voice-connect = Navrhovat připojení, prozvonění nebo odmítnutí hovorů ke schválení
+extensions-capability-camera-control = Navrhovat zapnutí nebo vypnutí mé kamery ke schválení
+extensions-capability-navigation = Navrhovat otevření konverzací, profilů, hledání a zobrazení aplikace
+extensions-capability-local-notices = Navrhovat místní upozornění ke schválení
+extensions-capability-clipboard-write = Navrhovat text do schránky ke schválení
+extensions-capability-voice-control = Navrhovat ztlumení mikrofonu či zvuku v hovoru, odchod nebo sledování streamu ke schválení
+extensions-capability-app-events = Přijímat události životního cyklu a navigace aplikace, dokud je zapnuto
+extensions-capability-deleted-messages = Uchovávat načtené smazané zprávy v paměti relace, dokud je zapnuto
+extensions-capability-external-navigation = Navrhovat otevření externího odkazu HTTPS v prohlížeči ke schválení
+extension-app-on = zapnuto
+extension-app-off = vypnuto
+extension-app-none = žádné
+extension-app-request-message-search =
+    Hledat v aktuální konverzaci:
+    { $query }
+extension-app-request-pins = Načíst připnuté zprávy v aktuální konverzaci
+extension-app-request-member-search =
+    Hledat členy v kanálu { $channel }:
+    { $query }
+extension-app-request-profile = Načíst profil uživatele { $user }
+extension-app-request-gif-results = Načíst výsledky GIFů pro { $query }
+extension-app-request-gif-categories = Načíst kategorie GIFů
+extension-app-set-messaging-settings = Změnit nastavení soukromí zpráv účtu
+extension-app-set-guild-folders = Nahradit rozvržení složek serverů účtu
+extension-app-open-join-server = Otevřít připojení k serveru pro pozvánku { $invite }
+extension-app-send-server-invite = Poslat pozvánku na server { $server } příteli { $user }
+extension-app-open-group-editor = Otevřít nastavení skupinové konverzace pro kanál { $channel }
+extension-app-open-external-link =
+    Otevřít tuto externí URL v prohlížeči:
+    { $url }
+extension-app-send-message =
+    Odeslat zprávu do kanálu { $channel }:
+    { $content }
+extension-app-send-reply =
+    Odpovědět na zprávu { $message } v kanálu { $channel } (zmínit autora: { $mention }):
+    { $content }
+extension-app-send-sticker = Poslat nálepku { $sticker } do kanálu { $channel }
+extension-app-forward-message =
+    Přeposlat zprávu { $message } z kanálu { $channel } do: { $targets }
+    Poznámka: { $note }
+extension-app-edit-message =
+    Nahradit zprávu { $message } v kanálu { $channel } textem:
+    { $content }
+extension-app-delete-message = Trvale smazat zprávu { $message } v kanálu { $channel }. Tuto akci nelze vrátit.
+extension-app-add-reaction = Přidat vaši reakci { $emoji } ke zprávě { $message } v kanálu { $channel }
+extension-app-remove-reaction = Odebrat vaši reakci { $emoji } ze zprávy { $message } v kanálu { $channel }
+extension-app-pin-message = Připnout zprávu { $message } v kanálu { $channel }
+extension-app-unpin-message = Odepnout zprávu { $message } v kanálu { $channel }
+extension-app-mark-read = Označit kanál { $channel } jako přečtený po zprávu { $message }
+extension-app-mark-unread = Označit kanál { $channel } jako nepřečtený od zprávy { $message }
+extension-app-mark-channel-read = Označit kanál { $channel } jako přečtený
+extension-app-mark-server-read = Označit server { $server } jako přečtený
+extension-app-jump-to-unread = Otevřít nepřečtené zprávy aktuální konverzace
+extension-app-create-thread =
+    Vytvořit vlákno v kanálu { $channel }:
+    { $name }
+    Úvodní zpráva: { $starter }
+extension-app-create-forum-post =
+    Zveřejnit příspěvek v kanálu { $channel }:
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = Archivovat vlákno { $thread }
+extension-app-unarchive-thread = Obnovit vlákno { $thread } z archivu
+extension-app-lock-thread = Zamknout vlákno { $thread }
+extension-app-unlock-thread = Odemknout vlákno { $thread }
+extension-app-follow-thread = Sledovat vlákno { $thread }
+extension-app-unfollow-thread = Přestat sledovat vlákno { $thread }
+extension-app-pin-forum-post = Připnout příspěvek ve fóru { $thread }
+extension-app-unpin-forum-post = Odepnout příspěvek ve fóru { $thread }
+extension-app-rename-thread =
+    Přejmenovat vlákno { $thread }:
+    { $name }
+extension-app-open-friend-dm = Otevřít přímé zprávy s přítelem { $user }
+extension-app-set-friend-nickname =
+    Nastavit přezdívku přítele { $user } (prázdné ji smaže):
+    { $text }
+extension-app-set-user-note =
+    Nahradit vaši poznámku k uživateli { $user } (prázdné ji smaže):
+    { $text }
+extension-app-add-friend =
+    Poslat žádost o přátelství uživateli:
+    { $username }
+extension-app-remove-friend = Odebrat uživatele { $user } z přátel
+extension-app-accept-friend-request = Přijmout žádost o přátelství od uživatele { $user }
+extension-app-reject-friend-request = Odmítnout žádost o přátelství od uživatele { $user }
+extension-app-block-user = Zablokovat uživatele { $user }
+extension-app-unblock-user = Odblokovat uživatele { $user }
+extension-app-enable-activity-sharing = Zapnout sdílení zjištěné herní aktivity
+extension-app-disable-activity-sharing = Vypnout sdílení zjištěné herní aktivity
+extension-app-change-profile = Změnit váš profil Discord:
+extension-app-bio = Popis (prázdný ho smaže)
+extension-app-pronouns = Zájmena (prázdné je smaže)
+extension-app-accent-color = Barva zvýraznění
+extension-app-clear-display-name = Smazat zobrazované jméno
+extension-app-clear-accent-color = Smazat barvu zvýraznění
+extension-app-change-status = Změnit váš stav:
+extension-app-custom-status = Vlastní stav (prázdný ho smaže)
+extension-app-clear-after = Smazat po sekundách (0 znamená nikdy)
+extension-app-change-audio-settings = Změnit nastavení zvuku zařízení:
+extension-app-input-gain = Zesílení vstupu (%)
+extension-app-output-gain = Zesílení výstupu (%)
+extension-app-automatic-gain = Automatické zesílení
+extension-app-microphone-sensitivity = Citlivost mikrofonu (dBFS)
+extension-app-microphone-always-open = Citlivost mikrofonu: vždy otevřený
+extension-app-change-participant-audio = Změnit místní zvuk účastníka { $user }:
+extension-app-volume = Hlasitost (%)
+extension-app-locally-muted = Místně ztlumeno
+extension-app-change-stream-audio = Změnit místní zvuk sdílené obrazovky:
+extension-app-muted = Ztlumeno
+extension-app-watch-stream = Sledovat aktuální stream účastníka { $user }
+extension-app-stop-watching = Přestat sledovat aktuální stream
+extension-app-decline-call = Odmítnout příchozí hovor v kanálu { $channel }
+extension-app-join-voice =
+    Připojit se k hlasu v kanálu { $channel }
+    Prozvonit příjemce: { $ring }
+    Ztlumený mikrofon: { $muted }
+    Ztlumený zvuk: { $deafened }
+    Připojení se zapnutým mikrofonem může přenášet váš zvuk. Přepnutí hovoru také vyžaduje nativní potvrzení přepnutí.
+extension-app-enable-camera = Zapnout kameru v aktuálním hovoru. Vaše video bude sdíleno s účastníky hovoru.
+extension-app-disable-camera = Vypnout kameru v aktuálním hovoru
+extension-app-open-attachment-picker = Otevřít systémový výběr souborů pro přiložení souborů v kanálu { $channel }
+extension-app-unchanged = beze změny
+extension-app-select-audio-devices =
+    Vybrat místní zvuková zařízení
+    Mikrofon: { $input }
+    Reproduktory: { $output }
+extension-app-refresh-media-devices = Obnovit místní mikrofony, reproduktory a kamery
+extension-app-select-camera = Vybrat místní kameru: { $device }
+extension-app-system-default = výchozí v systému
+extension-app-open-screen-share-picker = Otevřít nativní výběr sdílení obrazovky pro aktuální hovor
+extension-app-stop-screen-share = Přestat sdílet obrazovku v aktuálním hovoru
+extension-app-channel-mute-off = Vypnout ztlumení kanálu { $channel }
+extension-app-channel-mute-forever = Ztlumit kanál { $channel } natrvalo
+extension-app-channel-mute-seconds = Ztlumit kanál { $channel } na { $seconds } s
+extension-app-channel-notifications = Nastavit úroveň oznámení { $level } pro kanál { $channel }
+extension-app-hide-muted-channels = Skrýt ztlumené kanály na serveru { $server }
+extension-app-show-muted-channels = Zobrazit ztlumené kanály na serveru { $server }
+extension-app-notify-all = oznamovat všechny zprávy
+extension-app-notify-mentions = oznamovat jen zmínky
+extension-app-notify-nothing = neoznamovat nic
+extension-app-notify-default = použít výchozí oznámení serveru
+extension-app-mute = ztlumit
+extension-app-unmute = zrušit ztlumení
+extension-app-suppress-everyone = potlačit @everyone a @here
+extension-app-allow-everyone = povolit @everyone a @here
+extension-app-suppress-roles = potlačit zmínky rolí
+extension-app-allow-roles = povolit zmínky rolí
+extension-app-server-notifications = Na serveru { $server }: { $changes }
+extension-app-create-channel =
+    Vytvořit kanál typu { $kind } na serveru { $server }:
+    { $name }
+extension-app-create-category =
+    Vytvořit kategorii na serveru { $server }:
+    { $name }
+extension-app-duplicate-channel =
+    Duplikovat kanál { $channel } jako:
+    { $name }
+extension-app-edit-channel =
+    Upravit kanál { $channel }:
+    Název: { $name }
+    Téma: { $topic }
+extension-app-delete-channel = Trvale smazat kanál { $channel }. Tuto akci nelze vrátit.
+extension-app-move-channel = Přesunout kanál { $channel } pod { $parent } na pozici { $position }
+extension-app-automatic = automaticky
+extension-app-create-server-invite =
+    Vytvořit pozvánku na server { $server }
+    Kanál: { $channel }
+    Vyprší po: { $seconds } s
+    Maximální počet použití: { $uses }
+    Dočasné členství: { $temporary }
+extension-app-leave-server = Opustit server { $server }. Bude odebrán z vašeho účtu.
+extension-app-update-server-settings = Změnit nastavení serveru { $server }
+extension-app-create-role = Vytvořit roli na serveru { $server }: { $name }
+extension-app-new-role = nová role
+extension-app-edit-role = Upravit roli { $role } na serveru { $server }
+extension-app-delete-role = Trvale smazat roli { $role } ze serveru { $server }. Tuto akci nelze vrátit.
+extension-app-move-role = Přesunout roli { $role } na serveru { $server } na pozici { $position }
+extension-app-assign-member-role = Přidělit roli { $role } členovi { $user } na serveru { $server }
+extension-app-remove-member-role = Odebrat roli { $role } členovi { $user } na serveru { $server }
+extension-app-set-member-nickname =
+    Nastavit přezdívku člena { $user } na serveru { $server }:
+    { $nickname }
+extension-app-kick-member = Vyhodit člena { $user } ze serveru { $server }. Okamžitě ztratí přístup.
+extension-app-prune-members = Pročistit členy neaktivní { $days } dní na serveru { $server }
+extension-app-preview-prune-members = Náhled pročištění členů neaktivních { $days } dní na serveru { $server }
+extension-app-show-member-list = Zobrazit seznam členů na serveru { $server }
+extension-app-hide-member-list = Skrýt seznam členů na serveru { $server }
+extension-app-rename-emoji = Přejmenovat emoji { $emoji } na serveru { $server } na { $name }
+extension-app-delete-emoji = Trvale smazat emoji { $emoji } ze serveru { $server }. Tuto akci nelze vrátit.
+extension-app-leave-group = Opustit skupinovou konverzaci { $channel }
+extension-app-rename-group =
+    Přejmenovat skupinovou konverzaci { $channel }:
+    { $name }
+extension-app-close-dm = Zavřít přímou konverzaci { $channel }
+extension-app-mute-conversation = Ztlumit konverzaci { $channel }
+extension-app-unmute-conversation = Zrušit ztlumení konverzace { $channel }
+extension-app-navigate = Otevřít kanál { $channel }
+extension-app-home = Otevřít Přátelé / Domů
+extension-app-open-profile = Otevřít profil uživatele { $user }
+extension-app-jump-to-message = Otevřít zprávu { $message } v kanálu { $channel }
+extension-app-search =
+    Hledat v této konverzaci:
+    { $query }
+extension-app-notice =
+    Zobrazit toto místní upozornění:
+    { $text }
+extension-app-copy-text =
+    Nahradit text ve schránce textem:
+    { $text }
+extension-app-set-voice = Nastavit aktuální hovor na: { $muted } a { $deafened }
+extension-app-muted-state = mikrofon ztlumen
+extension-app-unmuted-state = mikrofon zapnut
+extension-app-deafened-state = zvuk ztlumen
+extension-app-undeafened-state = zvuk zapnut
+extension-app-leave-voice = Opustit aktuální hlasový hovor
+extension-app-change-local-settings = Změnit místní nastavení čtení:
+extension-app-show-members = Zobrazit členy
+extension-app-hide-media-links = Skrýt odkazy na média
+extension-app-scroll-speed = Rychlost posouvání
+extension-app-change-notification-settings = Změnit místní nastavení oznámení:
+extension-app-sound-volume = Hlasitost zvuků
+extension-app-sound-new-message = Zvuk nové zprávy
+extension-app-sound-current-channel = Zvuk aktuálního kanálu
+extension-app-sound-incoming-ring = Příchozí vyzvánění
+extension-app-sound-outgoing-ring = Odchozí vyzvánění
+extension-app-sound-disable = Vypnout zvuky
+extension-app-sound-unread-badge = Odznak nepřečtených
+extension-app-sound-mute = Zvuk ztlumení mikrofonu
+extension-app-sound-unmute = Zvuk zapnutí mikrofonu
+extension-app-sound-deafen = Zvuk ztlumení zvuku
+extension-app-sound-undeafen = Zvuk zapnutí zvuku
+extension-app-sound-camera-on = Zvuk zapnutí kamery
+extension-app-sound-screen-share = Zvuk sdílení obrazovky
+extension-app-sound-user-join = Zvuk připojení uživatele
+extension-app-sound-user-leave = Zvuk odchodu uživatele
+extension-app-apply-delete-message = Použít: Smazat zprávu
+extension-app-apply-send-message = Použít: Odeslat zprávu
+extension-app-apply-join-call = Použít: Připojit se k hovoru
+extension-app-apply-enable-camera = Použít: Zapnout kameru
+extension-app-apply-open-external-link = Použít: Otevřít externí odkaz
+extension-app-apply-confirm-action = Použít: Potvrdit akci
+extension-app-apply-copy-text = Použít: Kopírovat text
+extension-app-apply-show-notice = Použít: Zobrazit upozornění
+extension-app-apply-change-call-audio = Použít: Změnit zvuk hovoru
+extension-app-apply-leave-call = Použít: Opustit hovor
+extension-app-apply-change-settings = Použít: Změnit nastavení
+extension-app-apply-change-notifications = Použít: Změnit oznámení
+extension-app-apply-search = Použít: Hledat
+extension-app-apply-open-view = Použít: Otevřít zobrazení
+extension-app-open-view-friends = Otevřít Přátelé / Domů
+extension-app-open-view-search = Otevřít hledání v konverzaci
+extension-app-open-view-pins = Otevřít připnuté zprávy
+extension-app-open-view-members = Otevřít členy konverzace
+extension-app-open-view-threads = Otevřít vlákna
+extension-app-open-view-settings = Otevřít obecná nastavení
+extension-app-open-view-account = Otevřít nastavení účtu
+extension-app-open-view-profile-settings = Otevřít nastavení profilu
+extension-app-open-view-appearance = Otevřít nastavení vzhledu
+extension-app-open-view-messaging-permissions = Otevřít nastavení oprávnění zpráv
+extension-app-open-view-notifications = Otevřít nastavení oznámení
+extension-app-open-view-activity = Otevřít nastavení aktivity
+extension-app-open-view-extensions = Otevřít nastavení rozšíření
+extension-app-open-view-themes = Otevřít nastavení motivů
+extension-app-open-view-voice-settings = Otevřít nastavení hlasu
+extension-app-open-view-keybinds = Otevřít nastavení klávesových zkratek
+extension-app-open-view-storage = Otevřít nastavení dat a soukromí
+extension-app-open-view-updates = Otevřít nastavení aktualizací
+extension-app-background-change-failed = Změna na pozadí od { $plugin } nebyla použita: { $error }
+extensions-ui-menu-action-discarded = Akce nabídky byla zahozena, protože se změnil účet.
+extensions-ui-background-changes-dropped = Změny na pozadí od { $id } byly zahozeny: čeká jich příliš mnoho
+extensions-ui-result-discarded = Výsledek byl zahozen, protože se změnila konverzace nebo koncept.
+extensions-ui-busy = Rozšíření jsou zaneprázdněná. Zkuste to znovu po dokončení aktuální akce.
+extensions-ui-disable = Vypnout
+extensions-ui-extension-tool = Nástroj rozšíření
+extensions-ui-rich-presence-subtitle = Vytvořte svou aktivitu, prohlédněte si náhled a pak ji použijte.
+extensions-ui-draft-changed = Koncept se změnil nebo návrh překračuje limit konceptu.
+extension-error-invalid-identifier = Neplatný identifikátor
+extension-error-this-action-is-no-longer-available-refresh-the = Tato akce už není dostupná; obnovte data aplikace
+extension-error-the-friend-is-unavailable-or-server-settings-need = Přítel není dostupný nebo nastavení serveru vyžaduje pozornost
+extension-error-opening-this-direct-conversation-is-no-longer-available = Tuto přímou konverzaci už nelze otevřít
+extension-error-this-user-is-not-available-in-the-current = Tento uživatel není v aktuální relaci dostupný
+extension-error-invalid-presence-status = Neplatný stav přítomnosti
+extension-error-system-clock-is-unavailable = Systémové hodiny nejsou dostupné
+extension-error-system-clock-is-out-of-range = Systémové hodiny jsou mimo rozsah
+extension-error-expiry-is-out-of-range = Vypršení je mimo rozsah
+extension-error-invalid-presence-preferences = Neplatné předvolby přítomnosti
+extension-error-invalid-microphone-profile = Neplatný profil mikrofonu
+extension-error-invalid-suppression-mode = Neplatný režim potlačení
+extension-error-invalid-microphone-processing-settings = Neplatné nastavení zpracování mikrofonu
+extension-error-there-is-no-active-voice-call = Není aktivní žádný hlasový hovor
+extension-error-this-remote-participant-is-no-longer-in-the = Tento účastník už v hovoru není
+extension-error-the-local-participant-mute-limit-has-been-reached = Byl dosažen limit místně ztlumených účastníků
+extension-error-there-is-no-watched-stream = Nesledujete žádný stream
+extension-error-the-selected-conversation-is-no-longer-available = Vybraná konverzace už není dostupná
+extension-error-the-microphone-is-no-longer-available = Mikrofon už není dostupný
+extension-error-the-speaker-device-is-no-longer-available = Reproduktor už není dostupný
+extension-error-the-camera-is-no-longer-available = Kamera už není dostupná
+extension-error-screen-sharing-is-unavailable-in-the-current-call = Sdílení obrazovky není v aktuálním hovoru dostupné
+extension-error-there-is-no-active-screen-share = Není aktivní žádné sdílení obrazovky
+extension-error-this-stream-is-no-longer-available = Tento stream už není dostupný
+extension-error-this-incoming-call-is-no-longer-available = Tento příchozí hovor už není dostupný
+extension-error-the-selected-conversation-changed-or-is-no-longer = Vybraná konverzace se změnila nebo už není přístupná
+extension-error-invalid-custom-emoji-name = Neplatný název vlastního emoji
+extension-error-invalid-reaction-emoji = Neplatné emoji reakce
+extension-error-invalid-pin-cursor = Neplatný kurzor připnutí
+extension-error-the-pin-cursor-changed-request-the-current-page = Kurzor připnutí se změnil; vyžádejte si aktuální stránku znovu
+extension-error-invalid-archive-cursor = Neplatný kurzor archivu
+extension-error-this-user-is-not-known-in-the-current = Tento uživatel není v aktuální relaci znám
+extension-error-profile-is-unavailable = Profil není dostupný
+extension-error-gif-search-is-unavailable = Hledání GIFů není dostupné
+extension-error-messaging-settings-are-unavailable = Nastavení zpráv není dostupné
+extension-error-server-folders-are-unavailable = Složky serverů nejsou dostupné
+extension-error-the-server-folder-layout-changed-run-the-extension = Rozvržení složek serverů se změnilo; spusťte rozšíření znovu
+extension-error-server-administration-is-unavailable-with-the-current-permissions = Správa serveru není s aktuálními oprávněními dostupná
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = Odesílání není dostupné nebo překračuje limit vstupu
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = Odpovídání není dostupné nebo překračuje limit vstupu
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = Tato nálepka není v aktuální konverzaci dostupná
+extension-error-this-conversation-is-no-longer-accessible = Tato konverzace už není přístupná
+extension-error-marking-this-message-unread-is-unavailable = Tuto zprávu nelze označit jako nepřečtenou
+extension-error-unread-navigation-is-unavailable = Navigace po nepřečtených není dostupná
+extension-error-this-action-is-unavailable-with-the-current-permissions = Tato akce není dostupná s aktuálními oprávněními, daty nebo probíhající operací
+extension-error-invalid-permission-allow-mask = Neplatná maska povolených oprávnění
+extension-error-invalid-permission-deny-mask = Neplatná maska zakázaných oprávnění
+extension-error-the-server-has-no-accessible-channel = Server nemá žádný přístupný kanál
+extension-error-the-server-has-no-manageable-channel = Server nemá žádný spravovatelný kanál
+extension-error-invalid-channel-kind = Neplatný typ kanálu
+extension-error-the-server-has-no-channel-where-invites-can = Server nemá žádný kanál, kde lze vytvářet pozvánky
+extension-error-invalid-permission-mask = Neplatná maska oprávnění
+extension-error-incomplete-role-patch = Neúplná změna role
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = Tato akce není dostupná s aktuálními oprávněními, načtenými daty nebo probíhající operací
+extension-error-load-this-server-s-settings-before-changing-them = Před změnou nejprve načtěte nastavení tohoto serveru
+extension-error-unsupported-app-action = Nepodporovaná akce aplikace
+extension-error-background-changes-are-not-granted-for-this-action = Pro tuto akci nejsou změny na pozadí povoleny
+extension-error-the-extension-is-no-longer-enabled = Rozšíření už není zapnuté
+extension-error-the-account-or-conversation-changed-run-the-extension = Účet nebo konverzace se změnily; spusťte rozšíření znovu.
+extension-error-the-watched-stream-changed-run-the-extension-again = Sledovaný stream se změnil; spusťte rozšíření znovu.
+extension-error-the-call-changed-run-the-extension-again = Hovor se změnil; spusťte rozšíření znovu.
+extension-error-invalid-channel-identifier = Neplatný identifikátor kanálu
+extension-error-camera-capture-is-unavailable = Snímání kamery není dostupné
+extension-error-no-active-call = Žádný aktivní hovor
+extension-error-camera-controls-are-unavailable = Ovládání kamery není dostupné
+extension-error-the-external-url-is-invalid = Externí URL je neplatná
+extension-error-finish-editing-server-settings-first = Nejdřív dokončete úpravy nastavení serveru
+extension-error-search-is-unavailable-while-disconnected = Hledání není bez připojení dostupné
+extension-error-pinned-messages-are-unavailable = Připnuté zprávy nejsou dostupné
+extension-error-choose-a-conversation-first = Nejdřív vyberte konverzaci
+extension-error-threads-are-unavailable-in-this-conversation = Vlákna nejsou v této konverzaci dostupná
+extension-error-invalid-user-identifier = Neplatný identifikátor uživatele
+extension-error-this-search-is-unavailable-or-invalid = Toto hledání není dostupné nebo je neplatné
+extension-error-speaking-is-unavailable-in-this-call = V tomto hovoru nelze mluvit
+extension-error-call-controls-are-unavailable = Ovládání hovoru není dostupné
+extension-error-this-channel-is-not-readable-in-the-current = Tento kanál nelze v aktuální relaci číst
+extension-error-invalid-message-identifier = Neplatný identifikátor zprávy
+extension-error-the-voice-call-changed-or-its-controls-are = Hlasový hovor se změnil nebo jeho ovládání není dostupné; spusťte rozšíření znovu.
+app-leave-account-title = Opustit tento účet?
+app-leave-session-title = Opustit tuto relaci?
+app-leave-account-message = Uložené textové koncepty přepnutí přežijí; vybrané soubory je nutné vybrat znovu. Tento účet zůstane v přepínači.
+app-leave-session-message = Odhlášení odstraní místní data účtu včetně uložených textových konceptů; vybrané soubory je nutné vybrat znovu.
+app-leave-confirm = Zahodit a pokračovat
+app-leave-cancel = Pokračovat v práci
+app-leave-note-theme-changes = Neuložené změny motivu budou zahozeny.
+app-leave-note-forgetting = Počkejte na dokončení odebrání uloženého přihlášení.
+app-leave-note-extension-cleanup = Před zavřením se odstraňují data rozšíření.
+app-leave-note-cache-cleanup = Čištění historie v mezipaměti čeká; zavřením teď mohou na disku zůstat smazané zprávy.
+sign-in-forget-title = Zapomenout { $name }?
+sign-in-forget-signed-in-message = Toto je účet, ke kterému jste přihlášeni: budete odhlášeni a jeho uložené přihlášení, historie v mezipaměti a koncepty na tomto zařízení budou odstraněny.
+sign-in-forget-message = Jeho uložené přihlášení, historie v mezipaměti a koncepty na tomto zařízení budou odstraněny. Samotný účet Discord zůstane nedotčen; kdykoli se můžete znovu přihlásit.
+sign-in-forget-confirm = Zapomenout účet
+sign-in-forget-cancel = Ponechat
+extension-app-request-public-archives = Načíst veřejná archivovaná vlákna kanálu { $channel }
+extension-app-request-private-archives = Načíst soukromá archivovaná vlákna kanálu { $channel }
+extension-app-request-joined-private-archives = Načíst soukromá archivovaná vlákna, ke kterým jste se připojili, v kanálu { $channel }
+extension-app-open-server-emoji = Otevřít stránku nastavení Emoji serveru { $server }
+extension-app-open-server-members = Otevřít stránku nastavení Členové serveru { $server }
+extension-app-open-server-roles = Otevřít stránku nastavení Role serveru { $server }
+extension-app-open-server-invites = Otevřít stránku nastavení Pozvánky serveru { $server }
+extension-app-open-server-audit-log = Otevřít stránku nastavení Protokol auditu serveru { $server }
+extension-app-create-text-channel =
+    Vytvořit textový kanál na serveru { $server }:
+    { $name }
+extension-app-create-voice-channel =
+    Vytvořit hlasový kanál na serveru { $server }:
+    { $name }
+extension-app-create-forum-channel =
+    Vytvořit kanál fóra na serveru { $server }:
+    { $name }
 ## crates/ui/src/voice.rs (stage)
 # Context: stage
 stage-live-badge = ŽIVĚ
@@ -5616,11 +6404,11 @@ guild-tag-loading = Načítání informací o serveru…
 guild-tag-open-server = Otevřít server
 guild-tag-retry = Zkusit znovu
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } člen
-        [few] { $count } členové
-       *[other] { $count } členů
+        [one] { $count } server
+        [few] { $count } servery
+       *[other] { $count } serverů
     }
 guild-tag-members = Členové: { $count }
 guild-tag-close = Zavřít informace o serveru
@@ -5632,3 +6420,755 @@ guild-tag-error-capacity = Požadavek nebo odpověď s informacemi o serveru př
 guild-tag-error-forbidden = Přístup odepřen.
 guild-tag-error-rate-limited = Překročen limit požadavků. Chvíli počkejte a zkuste to znovu.
 guild-tag-error-network = Připojení se nezdařilo.
+
+# Native system tray menu
+tray-show = Zobrazit Serein
+tray-minimize = Minimalizovat Serein
+tray-mute = Ztlumit mikrofon
+tray-deafen = Ztlumit zvuk
+tray-restart = Restartovat Serein
+tray-unread = Nepřečtené zmínky a soukromé zprávy: { $count }
+tray-in-voice = V hlasovém kanálu: { $channel }
+
+notification-settings-sound-new-message = Nová zpráva
+notification-settings-sound-current-channel = Nová zpráva v právě čteném kanálu
+notification-settings-sound-incoming-ring = Příchozí hovor
+notification-settings-sound-outgoing-ring = Odchozí hovor
+notification-settings-sound-microphone-muted = Ztlumení mikrofonu
+notification-settings-sound-microphone-unmuted = Zapnutí mikrofonu
+notification-settings-sound-deafen = Ztlumení zvuku a mikrofonu
+notification-settings-sound-undeafen = Obnovení zvuku a mikrofonu
+notification-settings-sound-camera-on = Zapnutí kamery
+notification-settings-sound-screen-share-started = Zahájení sdílení obrazovky
+notification-settings-sound-call-joined = Připojení k hovoru
+notification-settings-sound-user-left-call = Uživatel opustil hovor
+notification-settings-sound-viewer-joined-stream = Divák se připojil ke streamu
+
+# Keyboard shortcut action labels and help
+keybinds-action-show-shortcuts = Zobrazit seznam klávesových zkratek
+keybinds-action-switch-conversation = Přepnout konverzaci
+keybinds-action-search-conversation = Prohledat aktuální konverzaci
+keybinds-action-close-overlay = Zavřít nastavení nebo dialog
+keybinds-action-navigate-back = Zpět
+keybinds-action-navigate-forward = Vpřed
+keybinds-action-previous-channel = Předchozí kanál
+keybinds-action-next-channel = Další kanál
+keybinds-action-previous-unread-channel = Předchozí nepřečtený kanál
+keybinds-action-next-unread-channel = Další nepřečtený kanál
+keybinds-action-previous-server = Předchozí server
+keybinds-action-next-server = Další server
+keybinds-action-toggle-server-list = Zobrazit nebo skrýt seznam serverů
+keybinds-action-mark-channel-read = Označit kanál jako přečtený
+keybinds-action-open-emoji-picker = Otevřít výběr emoji
+keybinds-action-open-gif-picker = Otevřít výběr GIFů
+keybinds-action-open-sticker-picker = Otevřít výběr samolepek
+keybinds-action-insert-new-line = Vložit nový řádek
+keybinds-action-edit-last-message = Upravit poslední upravitelnou zprávu
+keybinds-action-bold = Tučné písmo
+keybinds-action-italic = Kurzíva
+keybinds-action-underline = Podtržení
+keybinds-action-strikethrough = Přeškrtnutí
+keybinds-action-inline-code = Kód v textu
+keybinds-action-code-block = Blok kódu
+keybinds-action-push-to-mute = Stisknutím ztlumit
+keybinds-action-toggle-mute = Přepnout ztlumení mikrofonu
+keybinds-action-toggle-deafen = Přepnout ztlumení zvuku a mikrofonu
+keybinds-action-copy-issue-diagnostics = Zkopírovat diagnostické údaje
+keybinds-section-navigation-description = Pohybujte se v Serein bez myši.
+keybinds-section-chat = Chat
+keybinds-section-chat-description = Provádějte akce v otevřené konverzaci.
+keybinds-section-messages-description = Zkratky editoru fungují jen při psaní.
+keybinds-section-formatting-description = Použijte nebo odstraňte formátování v editoru.
+keybinds-section-development-description = Zkopírujte informace o sestavení a prostředí pro hlášení problému.
+keybinds-section-voice-description = Ovládejte mikrofon a příchozí zvuk během hovoru.
+keybinds-release-delay = Prodleva po uvolnění tlačítka hovoru
+keybinds-release-delay-description = Po uvolnění klávesy ještě krátce vysílejte, aby se neodřízl konec slova.
+keybinds-conflict = Již přiřazeno k akci { $name }.
+keybinds-status-no-global-voice = Žádné hlasové zkratky nejsou nastaveny globálně. Fungují, když je Serein aktivní.
+
+# Runtime settings localization
+messaging-permissions-spam-all = Filtrovat veškerý spam
+messaging-permissions-spam-non-friends = Filtrovat zprávy od lidí mimo přátele
+messaging-permissions-spam-recommended = Doporučeno
+messaging-permissions-spam-off = Nefiltrovat spam
+messaging-permissions-allow-other-member-dms = Povolit soukromé zprávy od ostatních členů serveru
+messaging-permissions-filter-unknown-members = Filtrovat zprávy od neznámých členů serveru
+messaging-permissions-filter-unknown-members-description = Přesouvat zprávy od neznámých lidí do žádostí o zprávy.
+messaging-permissions-friend-everyone = Všichni
+messaging-permissions-friend-friends-of-friends = Přátelé přátel
+messaging-permissions-friend-server-members-description = Pouze ze serverů, kde povolujete soukromé zprávy.
+messaging-permissions-personalized-messages = Zobrazovat personalizované zprávy
+messaging-permissions-personalized-messages-description = Zobrazovat personalizované zprávy v žádostech o přátelství. Po přijetí zpráva zůstane v soukromých zprávách.
+messaging-permissions-game-friend-dms-description = Přátelé z propojených her mohou posílat soukromé zprávy a pozvánky ke hře, i když hra neběží.
+messaging-permissions-game-dms-same-game = Zobrazovat jen zprávy od lidí, kteří také hrají tuto hru
+messaging-permissions-game-dms-off = Nezobrazovat soukromé zprávy
+voice-settings-stop-preview = Zastavit náhled
+voice-settings-preview-camera = Náhled kamery
+voice-settings-profile-isolation = Izolace hlasu
+voice-settings-profile-isolation-description = Automatické potlačení šumu, ozvěny a automatické zesílení řeči.
+voice-settings-profile-studio = Studio
+voice-settings-profile-studio-description = Otevřený mikrofon bez potlačení šumu, ozvěny a automatického zesílení.
+voice-settings-profile-custom = Vlastní
+voice-settings-profile-custom-description = Vyberte potlačení šumu, citlivost a zpracování.
+voice-settings-suppression-fallback = RNNoise je aktivní: zařízení je příliš vytížené pro DeepFilterNet.
+voice-settings-input-level = Úroveň vstupu: { $level } dBFS
+voice-settings-suppression-auto-description = Používá DeepFilterNet, při vysoké zátěži RNNoise.
+voice-settings-suppression-moderate = Střední
+voice-settings-suppression-very-high = Velmi vysoká
+voice-settings-microphone-quality = Kvalita mikrofonu
+voice-settings-microphone-quality-description = Zvuk mikrofonu, který ostatní slyší při hovoru. Platí ihned.
+voice-settings-quality-channel = Standard Discordu
+voice-settings-quality-channel-description = Datový tok kanálu (64 kb/s, pokud jej server nezvýšil) s obnovou ztracených paketů. Jako Discord; vhodné pro Wi-Fi a mobilní sítě.
+voice-settings-quality-maximum = Maximální
+voice-settings-quality-maximum-description = Stereo 510 kb/s, při hovoru přenos asi 0,5 Mb/s, bez obnovy ztrát. Pro hudbu a nástroje při stabilním kabelovém připojení.
+voice-camera-preview-blocked = Náhled je během hovoru vypnutý. Zapněte kameru během hovoru, aby se zde zobrazila.
+voice-camera-settings-changed = Nastavení kamery se změnilo. Klikněte na Náhled kamery.
+voice-camera-opening = Otevírání kamery…
+voice-camera-local-preview = Místní náhled kamery · nesdílený
+voice-camera-looking = Hledání kamer…
+voice-camera-discovery-start-failed = Nepodařilo se zahájit hledání kamer
+voice-camera-not-found = Nenalezeny žádné kamery. Zkontrolujte připojení nebo instalaci virtuální kamery a obnovte seznam.
+voice-camera-loaded = Kamery načteny
+voice-camera-discovery-stopped = Hledání kamer bylo zastaveno
+voice-camera-discovery-failed = Hledání kamer selhalo
+keybinds-status-ready = Globální hlasové zkratky jsou povoleny.
+keybinds-status-disabled = Globální zkratky jsou vypnuty. Fungují, když je Serein aktivní.
+keybinds-status-wayland-pending = Schvalte globální hlasové zkratky v dialogu prostředí.
+keybinds-status-wayland-unavailable = Globální zkratky byly zamítnuty nebo portál GlobalShortcuts není dostupný; fungují v aktivním Serein.
+keybinds-status-unavailable = Globální hlasové zkratky nejsou v systému dostupné; fungují v aktivním Serein.
+keybinds-status-invalid = Některé zkratky nelze globálně zaregistrovat; fungují v aktivním Serein.
+keybinds-status-modifier-required = Přidejte Ctrl, Alt, Shift nebo Command pro globální zkratku; funguje v aktivním Serein.
+keybinds-status-input-monitoring = Povolte Serein v Nastavení systému > Soukromí a zabezpečení > Monitorování vstupu pro zkratky jedné klávesy v jiných aplikacích.
+extensions-ui-add-tool = Přidejte nový nástroj do svých konverzací.
+extensions-ui-description-anonymise-file-names = Připojeným souborům přidělí náhodný název, aby se původní název neodeslal. Dostupné na všech platformách.
+extensions-ui-description-clear-urls = Automaticky odstraňuje sledovací prvky z odesílaných adres URL. Dostupné na všech platformách.
+extensions-ui-description-copy-emoji-markdown = Kopírujte emoji z výběru a reakcí jako formátovaný text, např. <:blobcatcozy:1026533070955872337>.
+extensions-ui-description-reverse-image-search = Vyhledejte obrázek v Google Lens, Bing, Yandex, TinEye nebo SauceNAO z kontextové nabídky.
+extensions-ui-description-thinner-dark-text = Vykresluje světlý text na tmavém pozadí bez zesílení okrajů, blíže webovému prohlížeči.
+extensions-ui-description-message-delete-protector = Po odstranění zobrazí dříve viděné zprávy této relace červeně. Vymažou se po vypnutí nebo odhlášení.
+voice-settings-suppression-low = Nízká
+voice-settings-suppression-high = Vysoká
+
+## Theme editor runtime labels
+
+theme-editor-runtime-save-name = Před uložením zadejte název motivu a autora.
+theme-editor-runtime-save-license = Před uložením zadejte licenci a verzi.
+theme-editor-runtime-save-manifest = Zkontrolujte licenci, verzi a volitelnou URL zdroje.
+theme-editor-runtime-save-color = Opravte zvýrazněnou hodnotu barvy.
+theme-editor-runtime-save-opacity = Krytí obrázku a sekcí nastavte mezi 0% a 100%.
+theme-editor-runtime-save-gradient = Opravte zvýrazněnou hodnotu přechodu.
+theme-editor-runtime-save-settings = Před uložením zkontrolujte zbývající nastavení motivu.
+theme-editor-runtime-placeholder-name = Můj motiv
+theme-editor-runtime-placeholder-author = Vaše jméno
+theme-editor-runtime-image-fit = Přizpůsobení obrázku
+theme-editor-runtime-start-color = Počáteční barva
+theme-editor-runtime-end-color = Koncová barva
+theme-editor-runtime-body-text = Hlavní text
+theme-editor-runtime-headings = Nadpisy
+theme-editor-runtime-buttons = Tlačítka
+theme-editor-runtime-icons = Ikony
+theme-editor-runtime-small-text = Malý text
+theme-editor-runtime-code = Kód
+theme-editor-runtime-control-height = Výška ovládacích prvků
+theme-editor-runtime-item-spacing = Mezery mezi prvky
+theme-editor-runtime-button-padding = Vnitřní okraje tlačítek
+theme-editor-runtime-control-corners = Rohy ovládacích prvků
+theme-editor-runtime-window-corners = Rohy okna
+theme-editor-runtime-menu-corners = Rohy nabídky
+theme-editor-runtime-discard-title = Zahodit neuložený motiv?
+theme-editor-runtime-discard-description = Změny nebyly uloženy.
+theme-editor-runtime-top = Nahoře
+theme-editor-runtime-header = Záhlaví
+theme-editor-runtime-window-background = Pozadí okna
+theme-editor-runtime-sidebar = Postranní panel
+theme-editor-runtime-message-area = Oblast zpráv
+theme-editor-runtime-cards = Karty a vstup zpráv
+theme-editor-runtime-hover = Najetí myší
+theme-editor-runtime-selection = Výběr
+theme-editor-runtime-borders = Okraje
+theme-editor-runtime-secondary-text = Vedlejší text
+theme-editor-runtime-accent-text = Text na akcentu
+theme-editor-runtime-success = Úspěch
+theme-editor-runtime-warning = Varování
+theme-editor-runtime-danger = Chyba a nebezpečí
+theme-editor-runtime-mention-background = Pozadí zmínky
+theme-editor-runtime-mention-text = Text zmínky
+theme-editor-runtime-accent-description = Tlačítka, výběr a zvýraznění
+theme-editor-runtime-text-description = Zprávy a běžné popisky
+theme-editor-runtime-muted-description = Časové údaje a pomocný text
+theme-editor-runtime-sidebar-description = Seznamy kanálů, konverzací a členů
+theme-editor-runtime-message-description = Pozadí za vašimi zprávami
+theme-editor-runtime-horizontal = Vodorovně
+theme-editor-runtime-vertical = Svisle
+
+## Rich presence runtime labels
+
+rich-presence-runtime-profile-preview = NÁHLED PROFILU
+rich-presence-runtime-artwork-placeholder = Obrázky se načtou po použití. Náhled konceptu používá zástupné obrázky.
+rich-presence-runtime-empty-title = Zde se zobrazí vaše aktivita
+rich-presence-runtime-empty-description = Zadejte ID aplikace a název aktivity a vyberte Náhled.
+rich-presence-runtime-sharing-off = Sdílení aktivity je vypnuté. Zapněte je v Nastavení > Registrované hry, aby se aktivita zveřejnila.
+rich-presence-runtime-demo = Offline ukázka. Nic se nezveřejňuje.
+rich-presence-runtime-offline = Offline. Uložená aktivita čeká na připojení.
+rich-presence-runtime-sharing-hint = Zapněte sdílení aktivity v Nastavení > Registrované hry. Neviditelný stav aktivitu skryje.
+rich-presence-runtime-party = Skupina: { $current } / { $max }
+rich-presence-runtime-timer-elapsed = Čas od začátku; použití změn zachová časovač.
+rich-presence-runtime-timer-local-day = Časovač začíná o místní půlnoci.
+
+## Local storage progress
+
+settings-storage-status-loading-appearance = Načítání místního vzhledu…
+settings-storage-status-saving = Ukládání místních změn…
+settings-storage-status-saved = Místní změny uloženy
+settings-storage-status-waiting-clear = Čekání na vymazání historie z mezipaměti; mezipaměť historie je dočasně vypnutá
+settings-storage-status-cleared = Historie z mezipaměti byla vymazána; uložené koncepty zůstaly zachovány
+settings-storage-status-cleared-disabled = Požadované vymazání historie dokončeno; po chybě úložiště zůstane mezipaměť historie vypnutá až do restartu
+settings-storage-status-drafts-restored = Uložené koncepty obnoveny; před opětovným odesláním obnoveného textu zkontrolujte konverzaci
+
+slash-commands-permission-channel = Na tomto kanálu nemáte oprávnění použít tento příkaz.
+slash-commands-unavailable-here = V této konverzaci nejsou příkazy aplikací dostupné
+slash-commands-finish-interaction = Nejdřív dokončete probíhající interakci s aplikací
+slash-commands-refresh-first = Nejdřív obnovte seznam příkazů aplikací
+slash-commands-no-longer-available = Tento příkaz už není dostupný
+slash-commands-permission-here = Zde nemáte oprávnění použít tento příkaz
+slash-commands-enter-channel-id = Zadejte identifikátor kanálu
+slash-commands-accessible-channel = Vyberte kanál požadovaného typu, ke kterému máte přístup
+slash-commands-start-failed = Nepodařilo se zahájit interakci s aplikací
+
+voice-join-already-here = Tohoto hovoru se již účastníte.
+voice-join-permissions = Podle aktuálních údajů o oprávněních se k tomuto kanálu nelze připojit.
+voice-join-preview = V offline náhledu nejsou hovory dostupné. Mikrofon se nepoužívá.
+voice-join-session = V této relaci nejsou hlasové hovory dostupné.
+voice-join-reconnect = Před voláním se znovu připojte k Discordu.
+voice-join-wait = Čeká se na odpojení předchozího hovoru.
+voice-join-limit = Tento hovor má příliš mnoho účastníků
+voice-join-full = Tento hlasový kanál je plný
+voice-join-unavailable = K tomuto hovoru se už nelze připojit
+voice-join-another = Už se účastníte jiného hovoru
+
+sign-in-status-connecting = Připojování k Discordu…
+sign-in-status-reconnecting = Opětovné připojování k Discordu…
+sign-in-status-waiting = Čeká se na přihlášení k Discordu
+sign-in-status-crashed = Přihlašovací okno se nečekaně zavřelo. Zkuste to znovu.
+sign-in-status-webkit = K otevření tohoto okna je potřeba WebKitGTK 6.0. Nainstalujte ho a zkuste to znovu.
+sign-in-status-incomplete = Přihlášení nebylo dokončeno. Zkuste to znovu.
+sign-in-status-expired = Platnost relace vypršela. Přihlaste se znovu.
+sign-in-status-challenged = Discord vyžaduje bezpečnostní kontrolu, kterou Serein nedokáže provést. Dokončete ji v oficiální aplikaci.
+sign-in-status-forbidden = Přístup odepřen
+sign-in-status-restricted = Váš účet Discord vyžaduje pozornost. Zkontrolujte ho v oficiální aplikaci.
+sign-in-status-blocked = Discord tento požadavek zablokoval. Podívejte se do oficiální aplikace.
+sign-in-status-network = Připojení se nezdařilo
+sign-in-status-ambiguous = Výsledek operace se nepodařilo ověřit. Před dalším pokusem ho zkontrolujte v oficiální aplikaci.
+sign-in-status-protocol = Discord odeslal odpověď, kterou Serein nedokáže přečíst.
+sign-in-status-capacity = Příliš mnoho dat pro bezpečné zpracování. Připojení bylo ukončeno.
+sign-in-status-invalid = Tato uživatelská relace není platná.
+sign-in-status-removing = Odebírání uložených přihlašovacích údajů…
+sign-in-status-store-unreachable = Úložiště přihlašovacích údajů není dostupné. Údaje mohly zůstat uložené.
+sign-in-status-reading = Načítání uložených přihlašovacích údajů tohoto účtu…
+sign-in-status-read-failed = Uložené přihlašovací údaje se nepodařilo načíst. Přihlaste se znovu.
+sign-in-status-account-removed = Uložený účet byl z tohoto zařízení odebrán
+sign-in-status-missing = Pro tento účet nejsou uložené přihlašovací údaje. Obnovte je opětovným přihlášením.
+sign-in-status-switch-failed = Účet se nepodařilo uložit pro přepínání účtů. Zkuste se znovu přihlásit.
+sign-in-status-stored = Přihlašovací údaje byly uloženy do systémového úložiště
+sign-in-status-file = Systémová klíčenka nebyla nalezena. Přihlašovací údaje jsou uloženy v soukromém souboru v datové složce aplikace Serein.
+sign-in-status-save-failed = Přihlašovací údaje se nepodařilo uložit. Příště se budete muset znovu přihlásit.
+sign-in-status-removed = Uložené přihlašovací údaje byly odebrány
+sign-in-status-remove-failed = Uložené přihlašovací údaje se nepodařilo odebrat ze systémového úložiště.
+sign-in-status-saved-invalid = Uložené přihlašovací údaje už neplatí. Přihlaste se znovu.
+sign-in-status-store-timeout = Úložiště přihlašovacích údajů neodpovědělo. Přihlaste se znovu.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = Zrušit
+server-tools-loading = Načítání…
+server-tools-reload = Zkusit znovu
+server-settings-app-directory = Adresář aplikací
+
+server-profile-visibility = Viditelnost
+server-profile-private = Soukromý profil
+server-profile-private-detail = Obsah profilu vidí jen členové serveru. Všichni ostatní k jeho zobrazení potřebují pozvánku.
+
+server-tag-title = Štítek serveru
+server-tag-subtitle = Vytvořte štítek, který si členové mohou dát vedle jména a reprezentovat tak tento server.
+server-tag-locked = Štítky serveru se odemykají boosty. Kolik jich tento server potřebuje, určuje Discord.
+server-tag-name = Štítek
+server-tag-name-detail = Dvě až čtyři písmena nebo číslice.
+server-tag-reapply = Po změně štítku si ho musí každý člen nasadit znovu.
+server-tag-badge = Odznak
+server-tag-badge-detail = Když se změní jen odznak, štítek členům zůstane. Discord kreslí vlastní grafiku; toto jsou náhradní symboly.
+server-tag-badge-sword = Meč
+server-tag-badge-water-drop = Kapka vody
+server-tag-badge-skull = Lebka
+server-tag-badge-toadstool = Muchomůrka
+server-tag-badge-moon = Měsíc
+server-tag-badge-lightning = Blesk
+server-tag-badge-leaf = List
+server-tag-badge-heart = Srdce
+server-tag-badge-fire = Oheň
+server-tag-badge-compass = Kompas
+server-tag-badge-crosshairs = Zaměřovač
+server-tag-badge-flower = Květina
+server-tag-badge-force = Síla
+server-tag-badge-gem = Drahokam
+server-tag-badge-lava = Láva
+server-tag-badge-psychic = Psychická síla
+server-tag-badge-smoke = Kouř
+server-tag-badge-snow = Sníh
+server-tag-badge-sound = Zvuk
+server-tag-badge-sun = Slunce
+server-tag-badge-wind = Vítr
+server-tag-colors = Barva odznaku
+server-tag-color-primary = Primární barva
+server-tag-color-secondary = Sekundární barva
+server-tag-preview = Náhled
+server-tag-preview-message = Takto vypadá štítek v chatu.
+server-tag-private = Profil tohoto serveru je soukromý, takže lidé mimo server po kliknutí na štítek jeho podrobnosti neuvidí.
+
+server-boost-title = Výhody boostů
+server-boost-subtitle = Nastavte výhody, které členové odemknou boostováním tohoto serveru.
+server-boost-count = { $count ->
+    [one] { $count } boost
+    [few] { $count } boosty
+   *[other] { $count } boostů
+}
+server-boost-level = Úroveň { $level }
+server-boost-level-none = Žádná úroveň
+server-boost-have = { $have } z { $need } boostů
+server-boost-needs-one = Odemkne se na úrovni 1
+server-boost-needs-two = Odemkne se na úrovni 2
+server-boost-needs-three = Odemkne se na úrovni 3
+server-boost-progress = Zobrazit ukazatel postupu boostů
+server-boost-progress-detail = Ukazatel se zobrazuje pod názvem serveru v seznamu kanálů.
+server-boost-banner-picker-title = Vyberte banner serveru
+server-boost-splash-picker-title = Vyberte pozadí pozvánky
+server-boost-banner = Pozadí banneru serveru
+server-boost-banner-detail = Zobrazuje se nahoře v seznamu kanálů.
+server-boost-banner-size = Alespoň 960×540 v poměru 16:9. PNG nebo JPEG.
+server-boost-splash = Pozadí pozvánky na server
+server-boost-splash-detail = Zobrazí se, když někdo otevře odkaz s pozvánkou na tento server.
+server-boost-splash-size = Alespoň 1920×1080 v poměru 16:9. PNG nebo JPEG.
+server-boost-choose = Nahrát pozadí
+server-boost-remove = Odebrat
+server-boost-error-size = Tento obrázek je příliš velký. Vyberte menší.
+server-boost-vanity = Vlastní odkaz na pozvánku
+server-boost-vanity-detail = Dejte serveru adresu, která se snadno pamatuje. Připojit se může kdokoli s odkazem, proto vyberte kanál, který smí vidět všichni.
+server-boost-vanity-save = Nastavit odkaz
+
+server-soundboard-title = Soundboard
+server-soundboard-subtitle = Nahrajte zvukové reakce, které může kdokoli na tomto serveru přehrát v hlasových kanálech.
+server-soundboard-upload = Nahrát zvuk
+server-soundboard-picker-title = Vyberte zvuk
+server-soundboard-sounds = Zvuky
+server-soundboard-slots = Volné sloty: { $free } z { $total }
+server-soundboard-empty = Žádné zvuky
+server-soundboard-empty-detail = Nahrajte zvuk a rozjeďte zábavu.
+server-soundboard-play = Přehrát zvuk
+server-soundboard-stop = Zastavit zvuk
+server-soundboard-by = Nahráno uživatelem { $name } · { $volume }
+server-soundboard-edit = Upravit zvuk
+server-soundboard-delete = Smazat zvuk
+server-soundboard-delete-message = Smazat „{ $name }“ všem na tomto serveru? Tuto akci nelze vrátit.
+server-soundboard-name = Emoji a název
+server-soundboard-name-detail = 2 až 32 znaků. Emoji je nepovinné.
+server-soundboard-volume = Hlasitost
+server-soundboard-save = Uložit zvuk
+server-soundboard-error-size = Zvuky mohou mít nejvýše 512 KB a 5,2 sekundy.
+server-soundboard-error-format = Vyberte soubor MP3 nebo OGG.
+
+server-access-title = Přístup
+server-access-subtitle = Určete, jak se lidé na tento server dostanou a s čím musí nejdřív souhlasit.
+server-access-join = Jak se lidé mohou připojit?
+server-access-join-detail = Platí pouze pro nové členy.
+server-access-invite = Jen na pozvání
+server-access-invite-detail = Lidé se mohou připojit pomocí pozvánky.
+server-access-apply = Žádost o vstup
+server-access-apply-detail = Lidé pošlou žádost, kterou schvalují moderátoři.
+server-access-discoverable = Objevitelný
+server-access-discoverable-detail = Kdokoli může server najít v Objevování a připojit se.
+server-access-discoverable-note = Objevování vyžaduje komunitní server, který splňuje požadavky Discordu. Změňte to v Discordu.
+server-access-age = Server s věkovým omezením
+server-access-age-detail = Lidé musí potvrdit, že jsou dost staří na zobrazení tohoto serveru. Nezletilí členové ho neotevřou.
+server-access-rules = Pravidla serveru
+server-access-rules-detail = Noví členové musí před psaním a reagováním souhlasit s pravidly.
+server-access-enter-rule = Napište pravidlo
+server-access-add-rule = Přidat pravidlo
+server-access-remove-rule = Odebrat pravidlo
+server-access-needs-rule = Každé pravidlo musí mít text a je potřeba alespoň jedno.
+server-access-examples = Příklady pravidel
+server-access-example-civil = Buďte slušní a ohleduplní
+server-access-example-civil-text = Chovejte se ke všem s respektem. Obtěžování, hony na čarodějnice, sexismus, rasismus a nenávistné projevy se netolerují.
+server-access-example-spam = Žádný spam ani vlastní propagace
+server-access-example-spam-text = Žádný spam ani vlastní propagace, například pozvánky na servery a reklamy, bez povolení týmu serveru. To platí i pro přímé zprávy ostatním členům.
+server-access-example-nsfw = Žádný věkově omezený ani obscénní obsah
+server-access-example-nsfw-text = Žádný věkově omezený ani obscénní obsah. Týká se textu, obrázků a odkazů s nahotou, sexem, extrémním násilím nebo jiným znepokojivým materiálem.
+server-access-example-safe = Pomozte udržet bezpečí
+server-access-example-safe-text = Pokud uvidíte něco proti pravidlům nebo něco, kvůli čemu se necítíte bezpečně, řekněte to týmu serveru. Chceme, aby tu byl každý vítán.
+
+server-safety-moderators = Moderátoři a členové
+server-safety-mfa = Vyžadovat od moderátorů dvoufázové ověření
+server-safety-mfa-detail = Moderátoři ho potřebují k vyhazování, banování a oddechovým časům členů a k mazání zpráv. Nejdřív ho zapněte na svém účtu.
+server-safety-mfa-owner = Toto může změnit jen vlastník serveru.
+server-safety-prune = Členy mohou pročišťovat jen správci
+server-safety-prune-detail = Jinak může neaktivní členy odebrat kdokoli, kdo smí vyhazovat členy a spravovat server.
+server-safety-members = Zobrazit Členy v seznamu kanálů
+server-safety-members-detail = Moderátoři uvidí nad kanály stránku Členové.
+server-safety-members-community = Na komunitních serverech vždy zapnuto.
+server-safety-alerts = Upozornění na aktivitu
+server-safety-alerts-detail = Dostávejte upozornění, když Discord na tomto serveru zaznamená neobvyklou aktivitu.
+server-safety-channel = Kanál pro bezpečnostní oznámení
+server-safety-channel-detail = Discord sem posílá bezpečnostní upozornění o tomto serveru. Vyberte soukromý kanál.
+server-safety-channel-none = Žádný kanál
+server-safety-activity = Upozorňovat na neobvyklou aktivitu
+server-safety-activity-detail = Discord hlídá nájezdy na server a vlny nevyžádaných přímých zpráv.
+server-safety-activity-needs-channel = Nejdřív vyberte kanál pro bezpečnostní oznámení.
+
+server-bans-title = Bany
+server-bans-subtitle = Ban platí pro účet a jeho IP adresu. Ban na IP lze obejít přes proxy, ověření telefonem to ale velmi ztěžuje.
+server-bans-search = Hledat
+server-bans-search-hint = Hledat podle ID uživatele nebo uživatelského jména
+server-bans-no-reason = Důvod neuveden
+server-bans-revoke = Zrušit ban
+server-bans-revoke-title = Zrušit tento ban?
+server-bans-revoke-message = Uživatel { $name } se bude moci znovu připojit k serveru.
+server-bans-more = Zobrazit další
+server-bans-empty = Žádné bany
+server-bans-empty-detail = Zatím jste nikoho nezabanovali. Pokud to někdy bude potřeba, neváhejte.
+server-bans-no-match = Žádné odpovídající bany
+server-bans-no-match-detail = Zkuste celé uživatelské jméno nebo ID uživatele.
+
+server-automod-title = AutoMod
+server-automod-subtitle = Nechte Discord zachytit nechtěné zprávy dřív, než je někdo uvidí.
+server-automod-set-up = Nastavit
+server-automod-create = Vytvořit
+server-automod-edit = Upravit pravidlo
+server-automod-delete = Smazat pravidlo
+server-automod-delete-message = Smazat pravidlo „{ $name }“? AutoMod ho okamžitě přestane uplatňovat.
+server-automod-other = Ostatní pravidla
+server-automod-foreign = Toto pravidlo upravte v Discordu.
+server-automod-kind-mentions = Blokovat spam zmínkami
+server-automod-kind-mentions-detail = Zastaví zprávy, které zmiňují příliš mnoho rolí a uživatelů.
+server-automod-kind-spam = Blokovat podezřelý spam
+server-automod-kind-spam-detail = Zastaví text, který rozpozná spamový filtr Discordu.
+server-automod-kind-presets = Blokovat často nahlašovaná slova
+server-automod-kind-presets-detail = Použijte vlastní seznamy Discordu s vulgarismy, urážkami a sexuálním obsahem.
+server-automod-kind-words = Blokovat vlastní slova
+server-automod-kind-words-detail = Vytvořte až šest filtrů s vlastními slovy a vzory.
+server-automod-kind-profile = Blokovat slova ve jménech profilů
+server-automod-kind-profile-detail = Pozastaví členy, jejichž uživatelské jméno nebo přezdívka obsahuje vaše slova.
+server-automod-response-block = Blokovat zprávu
+server-automod-response-alert = Poslat upozornění
+server-automod-response-timeout = Dát oddechový čas
+server-automod-response-quarantine = Blokovat interakce
+server-automod-enabled = Pravidlo je aktivní
+server-automod-name = Název pravidla
+server-automod-words = Zvolte slova
+server-automod-keywords = Slova a fráze
+server-automod-keywords-detail = Oddělujte je čárkami nebo novými řádky. Pro částečnou shodu použijte *: koč* najde kočár, *koč najde skoč.
+server-automod-patterns = Vzory Regex
+server-automod-patterns-detail = Pokročilé: jeden vzor ve stylu Rustu na řádek.
+server-automod-allowed = Povolená slova
+server-automod-allowed-detail = Výjimky, které toto pravidlo nikdy nespustí.
+server-automod-language = Vyberte, co blokovat
+server-automod-preset-profanity = Hrubé vulgarismy
+server-automod-preset-profanity-detail = Nadávky a sprostá slova.
+server-automod-preset-slurs = Urážky a hanlivé výrazy
+server-automod-preset-slurs-detail = Osobní urážky a slova, která mohou být nenávistným projevem.
+server-automod-preset-sexual = Sexuální obsah
+server-automod-preset-sexual-detail = Sexuálně explicitní slova a chování.
+server-automod-limits = Nastavte limit
+server-automod-mentions = Jedinečné zmínky na zprávu
+server-automod-mentions-detail = Zachytí zprávy s větším počtem zmínek rolí a uživatelů.
+server-automod-raid = Ochrana před nájezdy zmínek
+server-automod-raid-detail = Zachytí náhlé vlny zmínek a na chvíli je pozastaví.
+server-automod-response = Zvolte reakci
+server-automod-block = Zablokovat zprávu
+server-automod-block-detail = Zpráva se nikdy neodešle a člen se dozví proč.
+server-automod-block-message = Vlastní vysvětlení pro člena (nepovinné)
+server-automod-quarantine = Blokovat interakce člena
+server-automod-quarantine-detail = Člen nemůže psát, reagovat ani se připojit k hlasu, dokud si nezmění jméno.
+server-automod-alert = Poslat upozornění
+server-automod-alert-detail = Moderátoři v tomto kanálu uvidí zprávu i jejího odesílatele.
+server-automod-alert-none = Bez upozornění
+server-automod-timeout = Dát členovi oddechový čas
+server-automod-timeout-detail = Po tuto dobu nemůže psát ani reagovat.
+server-automod-timeout-permission = K použití potřebujete oprávnění udělovat členům timeout.
+server-automod-timeout-none = Bez oddechového času
+server-automod-time-minute = 1 minuta
+server-automod-time-five-minutes = 5 minut
+server-automod-time-ten-minutes = 10 minut
+server-automod-time-hour = 1 hodina
+server-automod-time-day = 1 den
+server-automod-time-week = 1 týden
+server-automod-exempt = Povolit výjimky
+server-automod-exempt-detail = Členové, kteří mohou spravovat server, mají vždy výjimku.
+server-automod-exempt-roles = Vyjmuté role
+server-automod-exempt-channels = Vyjmuté kanály
+server-automod-exempt-add = Přidat…
+server-automod-exempt-remove = Odebrat tuto výjimku
+server-automod-incomplete = Zadejte název pravidla, co má zachytávat, a alespoň jednu reakci.
+server-automod-save = Uložit pravidlo
+
+server-widget-title = Widget serveru
+server-widget-subtitle = Ukažte na svém webu, kdo je online. Kdo vidí widget, může zobrazit i profil serveru.
+server-widget-enable = Povolit widget serveru
+server-widget-enable-detail = Změny widgetu se projeví okamžitě.
+server-widget-channel = Kanál pozvánky
+server-widget-channel-detail = Sem vede tlačítko pro připojení ve widgetu.
+server-widget-no-invite = Bez pozvánky
+server-widget-json = JSON API
+
+server-community-title = Komunita
+server-community-subtitle = Spravujte kanály a jazyk, které Discord pro tento komunitní server používá.
+server-community-enable = Zapnout Komunitu
+server-community-enable-title = Je tento server komunita?
+server-community-enable-subtitle = Udělejte z něj komunitní server a získejte další nástroje pro moderování a růst.
+server-community-grow = Rozšiřte svou komunitu
+server-community-grow-detail = Přihlaste se do Objevování, ať vás najdou noví lidé, a sledujte, jak si server vede.
+server-community-engage = Udržte členy v obraze
+server-community-engage-detail = Vítejte lidi pomocí onboardingu a pište do oznamovacích kanálů a fór.
+server-community-updates = Zůstaňte informováni
+server-community-updates-detail = Discord posílá moderátorům komunit novinky o funkcích.
+server-community-setup = Nastavte základy
+server-community-setup-detail = Komunitní servery potřebují místo pro pravidla a místo pro aktualizace od Discordu.
+server-community-rules-channel = Kanál s pravidly nebo zásadami
+server-community-rules-channel-detail = Zde si členové přečtou pravidla serveru.
+server-community-updates-channel = Kanál pro aktualizace komunity
+server-community-updates-channel-detail = Discord sem posílá oznámení pro moderátory. Nejlepší je soukromý kanál týmu.
+server-community-create-channel = Vytvořit za mě
+server-community-changes = Co se změní
+server-community-changes-detail = Discord tato nastavení vyžaduje, aby větší servery zůstaly bezpečné.
+server-community-change-verification = Členové potřebují před psaním ověřený e-mail.
+server-community-change-filter = Média od všech členů se kontrolují na explicitní obsah.
+server-community-change-notifications = Výchozí oznámení se přepnou jen na zmínky.
+server-community-review-everyone = Zkontrolujte také roli @everyone v sekci Role a odeberte jí moderátorská oprávnění.
+server-community-agree = Souhlasím a rozumím
+server-community-agree-detail = Server musí dodržovat Zásady komunity Discordu, které se mohou časem měnit.
+server-community-guidelines = Přečíst Zásady komunity
+server-community-save-to-finish = Uložením změn dokončíte přeměnu na komunitní server.
+server-community-language = Hlavní jazyk
+server-community-language-detail = Používá se v Objevování a ve zprávách, které Discord posílá na tento server.
+server-community-disable = Vypnout Komunitu
+server-community-disable-detail = Oznamovací kanály, onboarding a další funkce Komunity přestanou fungovat.
+server-community-disabling-note = Uložením změn Komunitu vypnete, resetováním ji zachováte.
+
+server-template-title = Šablona serveru
+server-template-subtitle = Sdílejte odkaz, přes který si kdokoli vytvoří nový server se stejnou strukturou.
+server-template-copies = Šablona zkopíruje
+server-template-copies-channels = Kanály a témata kanálů
+server-template-copies-roles = Role a oprávnění
+server-template-copies-settings = Výchozí nastavení serveru
+server-template-skips = Šablona nezkopíruje
+server-template-skips-messages = Zprávy ani jiný obsah
+server-template-skips-members = Členy ani boty
+server-template-skips-perks = Ikonu serveru, boosty ani jiné výhody
+server-template-name = Název šablony
+server-template-name-hint = Například: Školní klub nebo Komunita umělců
+server-template-description = Popis šablony
+server-template-description-hint = K čemu budou lidé tento server používat?
+server-template-generate = Vygenerovat šablonu
+server-template-save = Uložit šablonu
+server-template-link = Odkaz na šablonu
+server-template-uses = { $count ->
+    [one] Použito { $count }krát
+    [few] Použito { $count }krát
+   *[other] Použito { $count }krát
+}
+server-template-copy = Kopírovat
+server-template-copied = Zkopírováno
+server-template-sync = Synchronizovat se serverem
+server-template-dirty = Server se od poslední synchronizace šablony změnil.
+server-template-synced = Šablona odpovídá serveru.
+server-template-sync-action = Synchronizovat šablonu
+server-template-delete = Smazat šablonu
+server-template-delete-message = Odkaz přestane všem fungovat. Tuto akci nelze vrátit.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Průvodce serverem
+server-guide-get-started = Začínáme
+server-guide-progress = { $done } z { $total }
+server-guide-read-rules = Přečíst si pravidla
+server-guide-resources = Materiály
+server-guide-invite = Pozvat
+server-guide-established = Založeno { $date }
+server-guide-empty = Tento server ještě nemá nastaveného průvodce.
+channels-roles-title = Kanály a role
+channels-roles-customize = Přizpůsobit
+channels-roles-questions = Otázky k přizpůsobení
+channels-roles-questions-hint = Odpověz na otázky a získej přístup k dalším kanálům a rolím.
+channels-roles-new-options = Nové možnosti
+channels-roles-new = Nové
+channels-roles-choose-all = Vyber vše, co se hodí.
+channels-roles-none = Tento server nemá žádné otázky k zodpovězení.
+channels-roles-tip-title = Vyber si své kanály
+channels-roles-tip-body = Uprav si seznam kanálů tak, aby v něm bylo jen to, co tě zajímá.
+channels-roles-active = Aktivita { $ago }
+channels-roles-no-match = Hledání neodpovídá žádný kanál.
+onboarding-step = Otázka { $current } z { $total }
+onboarding-required = Povinné
+onboarding-back = Zpět
+onboarding-next = Další
+onboarding-skip = Přeskočit
+onboarding-common = Společné s dalšími lidmi: { $count }
+onboarding-roles = Získáš role: { $roles }.
+onboarding-list-and = { $first } a { $last }
+onboarding-last-step = Poslední krok
+onboarding-read-rules = Přečti si pravidla serveru a odsouhlas je
+onboarding-agree-note = Kliknutím na „{ $button }“ potvrzuješ, že sis pravidla serveru přečetl(a) a souhlasíš s nimi.
+server-members-applying = Měním členy: { $done } z { $total }
+server-members-ban = Zabanovat členy
+server-members-ban-detail = Nemohou se znovu připojit, dokud ban nezrušíte.
+server-members-ban-title =
+    { $count ->
+        [one] Zabanovat { $count } člena?
+        [few] Zabanovat { $count } členy?
+       *[other] Zabanovat { $count } členů?
+    }
+server-members-clear-selection = Zrušit výběr
+server-members-copy-ids = Kopírovat ID uživatelů
+server-members-edit-roles = Upravit role
+server-members-filter-by = Filtrovat podle: { $column }
+server-members-kick = Vyhodit členy
+server-members-kick-title =
+    { $count ->
+        [one] Vyhodit { $count } člena?
+        [few] Vyhodit { $count } členy?
+       *[other] Vyhodit { $count } členů?
+    }
+server-members-of-total =
+    { $count ->
+        [one] z { $count } člena
+        [few] ze { $count } členů
+       *[other] z { $count } členů
+    }
+server-members-select = Vybrat: { $name }
+server-members-select-page = Vybrat všechny na této stránce
+server-members-selected =
+    { $count ->
+        [one] Vybrán { $count } člen
+        [few] Vybráni { $count } členové
+       *[other] Vybráno { $count } členů
+    }
+server-members-signal-unusual-account = Neobvyklá aktivita účtu
+server-members-stop = Zastavit
+server-members-within-day = Posledních 24 hodin
+server-members-within-hour = Poslední hodina
+server-members-within-three-months = Poslední 3 měsíce
+server-members-within-two-weeks = Posledních 14 dní
+server-members-within-week = Posledních 7 dní
+server-roles-display-level-2 = ÚR. 2
+server-roles-display-magical = Dodejte rolím kouzlo
+server-roles-display-magical-detail = Boosty odemknou nové styly rolí.
+server-roles-display-unlock-boosting = Odemknout pomocí boostů
+server-roles-list-manage-members = Spravovat členy
+server-roles-list-no-match = Žádné role nenalezeny
+server-roles-list-no-match-detail = Zkuste jiný název.
+server-roles-list-view-role = Zobrazit roli
+server-roles-members-none = Tuto roli zatím nikdo nemá
+server-roles-members-none-detail = Přidejte členy a získají oprávnění této role.
+role-permissions-activities = Používat aktivity
+role-permissions-activities-detail = Umožňuje členům spouštět na serveru aktivity.
+role-permissions-app-commands = Používat příkazy aplikací
+role-permissions-app-commands-detail = Umožňuje členům používat příkazy s lomítkem a akce aplikací v nabídkách.
+role-permissions-apps = Oprávnění aplikací
+role-permissions-audit-log = Zobrazit protokol auditu
+role-permissions-audit-log-detail = Umožňuje členům vidět, kdo na serveru co změnil.
+role-permissions-ban = Banovat členy
+role-permissions-ban-detail = Umožňuje členům banovat ostatní a mazat historii jejich zpráv.
+role-permissions-change-nickname-detail = Umožňuje členům změnit si na tomto serveru vlastní jméno.
+role-permissions-create-events = Vytvářet události
+role-permissions-create-events-detail = Umožňuje členům vytvářet události a upravovat nebo rušit ty vlastní.
+role-permissions-create-expressions-detail = Umožňuje členům přidávat emoji, nálepky a zvuky a upravovat nebo odebírat ty vlastní.
+role-permissions-events = Oprávnění událostí
+role-permissions-external-apps = Používat externí aplikace
+role-permissions-external-apps-detail = Aplikace, které si členové přidali k účtu, tu mohou odpovídat veřejně. Když je volba vypnutá, vidí odpovědi jen oni.
+role-permissions-external-sounds = Používat externí zvuky
+role-permissions-external-sounds-detail = Umožňuje členům přehrávat zvuky ze soundboardů jiných serverů.
+role-permissions-insights = Zobrazit statistiky serveru
+role-permissions-insights-detail = Umožňuje členům vidět statistiky růstu a zapojení.
+role-permissions-kick-detail = Umožňuje členům vyhazovat ostatní ze serveru. S novou pozvánkou se mohou vrátit.
+role-permissions-manage-channels-detail = Umožňuje členům vytvářet, upravovat a mazat kanály.
+role-permissions-manage-events = Spravovat události
+role-permissions-manage-events-detail = Umožňuje členům upravovat a rušit události kohokoli.
+role-permissions-manage-expressions-detail = Umožňuje členům upravovat a odebírat emoji, nálepky a zvuky kohokoli.
+role-permissions-manage-nicknames-detail = Umožňuje členům měnit přezdívky ostatních.
+role-permissions-manage-roles-detail = Umožňuje členům vytvářet, upravovat a mazat role pod jejich nejvyšší rolí a měnit oprávnění kanálů.
+role-permissions-manage-server-detail = Umožňuje členům měnit název a nastavení serveru, vidět všechny pozvánky a přidávat aplikace.
+role-permissions-no-match = Žádná oprávnění nenalezena
+role-permissions-no-match-detail = Zkuste jiné slovo.
+role-permissions-polls = Vytvářet ankety
+role-permissions-polls-detail = Umožňuje členům vytvářet ankety.
+role-permissions-priority-speaker = Prioritní mluvčí
+role-permissions-priority-speaker-detail = Členové jsou lépe slyšet: když mluví, ostatní se ztlumí.
+role-permissions-request-to-speak = Požádat o slovo
+role-permissions-request-to-speak-detail = Umožňuje členům žádat o slovo v kanálech Stage.
+role-permissions-slowmode = Obcházet pomalý režim
+role-permissions-slowmode-detail = Umožňuje členům posílat zprávy bez čekání na pomalý režim.
+role-permissions-soundboard = Používat soundboard
+role-permissions-soundboard-detail = Umožňuje členům přehrávat zvuky ze soundboardu tohoto serveru.
+role-permissions-stage = Oprávnění kanálů Stage
+role-permissions-timeout-detail = Umožňuje členům dočasně zabránit ostatním psát, reagovat a mluvit.
+role-permissions-view-channels-detail = Umožňuje členům vidět kanály kromě soukromých.
+role-permissions-voice-messages = Posílat hlasové zprávy
+role-permissions-voice-messages-detail = Umožňuje členům posílat hlasové zprávy.
+role-permissions-voice-status = Nastavovat stav hlasového kanálu
+role-permissions-voice-status-detail = Umožňuje členům vytvořit a měnit stav hlasového kanálu.
+active-threads-none = Na tomto serveru nejsou žádná aktivní vlákna.
+channel-menu-context-move-to = Přesunout do…
+channel-menu-context-no-category = Bez kategorie
+composer-placeholder-thread = Napsat zprávu do „{ $channel }“
+message-menu-add-reaction = Přidat reakci
+message-menu-speak = Přečíst zprávu nahlas
+post-bar-follow = Sledovat
+post-bar-following = Sledováno
+post-bar-react = Reagovat na příspěvek
+role-picker-none = Žádná role neodpovídá.
+role-picker-search = Hledat role
+server-menu-active-threads = Aktivní vlákna
+server-menu-copy-info = Kopírovat údaje serveru
+server-menu-copy-name = Kopírovat název serveru
+server-menu-edit-server-profile = Upravit profil na serveru
+split-close-chat = Zavřít
+split-more = Další možnosti
+split-open-full-view = Otevřít v plném zobrazení
+timeline-voice-intro-start = Toto je začátek kanálu { $channel }.
+timeline-voice-intro-title = Vítejte v kanálu { $channel }!
+user-menu-contents-invite-to-server = Pozvat na server
+channel-invites-subtitle = Pozvánky, které otevřou tento kanál.
+channel-menu-overview-bitrate = Datový tok
+channel-menu-overview-bitrate-detail = Hodnota nad 64 kb/s může dělat potíže lidem s pomalým připojením.
+channel-menu-overview-hide-after-detail = Nová vlákna po této době bez aktivity zmizí ze seznamu kanálů.
+channel-menu-overview-user-limit = Limit uživatelů
+channel-menu-overview-user-limit-detail = Omezuje, kolik lidí se může připojit do tohoto hlasového kanálu. Členové s oprávněním Přesouvat členy limit obejdou a mohou přesunout i ostatní.
+channel-menu-overview-user-limit-none = Bez limitu
+channel-menu-overview-video-auto = Automaticky
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Kvalita videa
+channel-permissions-help = Potřebujete pomoct s oprávněními?
+channel-permissions-manage-channel = Spravovat kanál
+channel-permissions-manage-channel-detail = Umožňuje členům měnit název, popis a textová nastavení tohoto kanálu. Mohou kanál také smazat.
+channel-permissions-manage-permissions-detail = Umožňuje členům měnit oprávnění tohoto kanálu.
+channel-permissions-manage-webhooks-detail = Umožňuje členům v tomto kanálu vytvářet, upravovat a mazat webhooky, které sem mohou posílat zprávy z jiných aplikací nebo webů.
+channel-permissions-not-synced = Oprávnění nejsou synchronizovaná s kategorií: { $category }
+channel-permissions-subtitle = Pomocí oprávnění určíte, kdo co může v tomto kanálu dělat.
+channel-permissions-subtitle-category = Pomocí oprávnění určíte, kdo co může v této kategorii dělat.
+channel-permissions-sync-now = Synchronizovat
+channel-permissions-synced = Oprávnění jsou synchronizovaná s kategorií: { $category }
+channel-permissions-title = Oprávnění kanálu
+channel-permissions-title-category = Oprávnění kategorie
+channel-permissions-view-channel = Zobrazit kanál
+channel-permissions-view-channel-detail = Umožňuje členům tento kanál ve výchozím stavu vidět. Když to vypnete pro @everyone, kanál bude soukromý.
+forum-settings-module-1-week = 1 týden
+forum-settings-module-24-hours = 24 hodin
+forum-settings-module-3-days = 3 dny
+composer-placeholder-voice = Zpráva do { $channel }
+server-file-picker-busy = Nejprve zavřete předchozí dialog pro výběr souboru.
+server-file-preparation-interrupted = Příprava souboru byla přerušena. Vyberte jej znovu.
+server-file-open-error = Vybraný soubor se nepodařilo otevřít.
+server-file-regular-required = Vyberte běžný soubor.
+server-file-read-error = Vybraný soubor se nepodařilo přečíst.
+server-file-image-format = Vyberte obrázek ve formátu PNG, JPEG, GIF nebo WebP.
+server-file-image-decode-error = Formát obrázku není podporován nebo je obrázek příliš velký.
+server-file-image-prepare-error = Obrázek se nepodařilo připravit.
+server-file-manage-denied = Tento server už nemůžete spravovat.
+server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
+server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
+server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.

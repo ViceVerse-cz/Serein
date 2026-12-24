@@ -127,6 +127,51 @@ impl Catalog {
 			&& self.features.iter().all(|value| value.len() <= 128)
 			&& self.bytes() <= MAX_BYTES
 	}
+	/// Roles from @everyone up. Discord can hold gaps and ties in `position`, so places in the
+	/// list are counted from this order instead.
+	pub fn ranked(&self) -> Vec<&Role> {
+		let mut order: Vec<_> = self.items.iter().collect();
+		order.sort_by(|a, b| {
+			(b.id == self.guild)
+				.cmp(&(a.id == self.guild))
+				.then(a.position.cmp(&b.position))
+				.then_with(|| b.id.cmp(&a.id))
+		});
+		order
+	}
+	/// A role's place in the list, counted from @everyone at 0.
+	pub fn rank(&self, id: Id) -> Option<i32> {
+		self.ranked()
+			.iter()
+			.position(|role| role.id == id)
+			.and_then(|rank| i32::try_from(rank).ok())
+	}
+	/// Every role whose position changes when `id` moves to `rank`; roles outside the moved
+	/// span stay untouched, since Discord refuses changes above the caller's own role.
+	pub fn moved(&self, id: Id, rank: i32) -> Option<Vec<(Id, i32)>> {
+		let mut order = self.ranked();
+		let from = order.iter().position(|role| role.id == id)?;
+		let to = usize::try_from(rank).ok()?;
+		if from == 0 || to == 0 || to >= order.len() {
+			return None;
+		}
+		let (low, high) = (from.min(to), from.max(to));
+		let positions: Vec<_> = order.iter().map(|role| role.position).collect();
+		let role = order.remove(from);
+		order.insert(to, role);
+		let distinct = positions[low..=high].is_sorted_by(|a, b| a < b);
+		let place = |at: usize| if distinct { positions[at] } else { at as i32 };
+		let span = if distinct {
+			low..=high
+		} else {
+			1..=order.len() - 1
+		};
+		Some(
+			span.filter(|at| order[*at].position != place(*at))
+				.map(|at| (order[at].id, place(at)))
+				.collect(),
+		)
+	}
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Edit {
@@ -244,10 +289,20 @@ impl Edit {
 pub enum Action {
 	Load,
 	Create(Edit),
-	Edit { id: Id, edit: Edit },
+	Edit {
+		id: Id,
+		edit: Edit,
+	},
 	Delete(Id),
-	Move { id: Id, position: i32 },
-	Members { role: Option<Id>, query: Query },
+	/// Places the role at `position`, its [`Catalog::rank`].
+	Move {
+		id: Id,
+		position: i32,
+	},
+	Members {
+		role: Option<Id>,
+		query: Query,
+	},
 }
 impl Action {
 	pub fn write(&self) -> bool {
@@ -310,4 +365,41 @@ fn valid_unicode(value: &str) -> bool {
 		&& value.len() <= 128
 		&& value.chars().count() <= 32
 		&& !value.chars().any(char::is_control)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	fn catalog(positions: &[(u64, i32)]) -> Catalog {
+		Catalog {
+			guild: Id(1),
+			items: positions
+				.iter()
+				.map(|(id, position)| Role {
+					id: Id(*id),
+					position: *position,
+					..Role::default()
+				})
+				.collect(),
+			features: vec![],
+		}
+	}
+	#[test]
+	fn moving_a_role_only_renumbers_the_roles_it_passes() {
+		// Gaps left by deleted roles are reused, so role 9 above the span is never written.
+		let gaps = catalog(&[(1, 0), (5, 2), (6, 4), (7, 5), (9, 9)]);
+		assert_eq!(
+			gaps.moved(Id(5), 3),
+			Some(vec![(Id(6), 2), (Id(7), 4), (Id(5), 5)])
+		);
+		assert_eq!(gaps.moved(Id(7), 2), Some(vec![(Id(7), 4), (Id(6), 5)]));
+		assert_eq!(gaps.moved(Id(6), 2), Some(vec![]));
+		assert_eq!(gaps.moved(Id(6), 0), None, "nothing goes below @everyone");
+		assert_eq!(gaps.moved(Id(1), 2), None, "@everyone stays at the bottom");
+		assert_eq!(gaps.moved(Id(6), 5), None);
+		// Tied positions rank by age, older higher; a move has to number them apart.
+		let ties = catalog(&[(1, 0), (5, 1), (6, 1), (7, 1)]);
+		assert_eq!(ties.rank(Id(5)), Some(3));
+		assert_eq!(ties.moved(Id(7), 3), Some(vec![(Id(5), 2), (Id(7), 3)]));
+	}
 }

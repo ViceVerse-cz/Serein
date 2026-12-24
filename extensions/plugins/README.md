@@ -69,6 +69,7 @@ outgoing links, which is the one automatic send-time change in this catalog.
 | **Copy Emoji Markdown** | `copy_emoji_markup` | Emoji picker cells and reaction chips copy `<:name:id>` from their context menu. |
 | **Anonymise File Names** | `anonymous_upload_names` | Attached files get a random name that keeps the extension and spoiler marking. |
 | **Reverse Image Search** | `reverse_image_search` | Image context menus open Google Lens, Bing, Yandex, TinEye or SauceNAO in the browser. |
+| **Thinner Dark Text** | `thin_dark_text` | Light text in dark mode is drawn without thickening its edges. |
 
 They are original MIT OR Apache-2.0 code, packaged without `--license`:
 

@@ -5,6 +5,7 @@ use crate::{
 	emoji_picker::Picker,
 	i18n::{translate, translate_args},
 	icons::{self, Icon},
+	reactions::{LIST_RESERVED, REACTOR, UserList, user_list},
 };
 use client_core::{
 	State,
@@ -19,6 +20,8 @@ use model::{
 #[derive(Default)]
 pub struct Cards {
 	selection: Option<(Id, Id, Vec<u32>, bool)>,
+	/// `(message, answer)` whose voters the last click asked to see.
+	pub(crate) voters: Option<(Id, u32)>,
 }
 impl Cards {
 	pub fn show(
@@ -42,6 +45,7 @@ impl Cards {
 		let mut changed = false;
 		selected.retain(|id| poll.answers.iter().any(|a| a.id == *id));
 		let results = ended || voted || *preview;
+		let listable = poll.results_known && state.poll_voters_source(message.id).is_some();
 		let enabled = state.can_vote_poll(message) && state.polls.pending.is_none();
 		let mut action = None;
 		let width = (ui.available_width() - 32.0).clamp(48.0, 440.0);
@@ -79,6 +83,7 @@ impl Cards {
 						answer.media.emoji.as_ref().and_then(|emoji| {
 							emoji_image(ui.ctx(), avatars, emoji, 24.0, state.demo)
 						});
+					let opens = results && listable && answer.votes > 0;
 					let response = ui
 						.add_enabled_ui(results || enabled, |ui| {
 							answer_row(
@@ -87,12 +92,16 @@ impl Cards {
 								emoji,
 								checked,
 								results,
-								poll.results_known,
-								total,
+								opens,
+								poll.results_known.then_some(total),
 							)
 						})
 						.inner;
-					if response.clicked() {
+					if response.clicked() && results {
+						if opens {
+							self.voters = Some((message.id, answer.id));
+						}
+					} else if response.clicked() {
 						changed = true;
 						if checked {
 							selected.retain(|id| *id != answer.id);
@@ -130,11 +139,19 @@ impl Cards {
 						},
 					)
 				};
-				let footer = if poll.results_known {
-					format!("{} • {footer}", vote_label(poll.votes()))
-				} else {
-					format!("{} • {footer}", translate("polls-card-results-not-loaded"))
-				};
+				let time = footer;
+				let votes = poll.results_known.then(|| vote_label(poll.votes()));
+				let footer = format!(
+					"{} • {time}",
+					votes
+						.clone()
+						.unwrap_or_else(|| translate("polls-card-results-not-loaded"))
+				);
+				let first_voted = poll
+					.answers
+					.iter()
+					.find(|a| listable && a.votes > 0)
+					.map(|a| a.id);
 				ui.horizontal_wrapped(|ui| {
 					ui.spacing_mut().item_spacing.x = 12.0;
 					let footer_width = ui
@@ -146,10 +163,21 @@ impl Cards {
 						)
 						.size()
 						.x;
-					ui.add(
-						egui::Label::new(RichText::new(footer).size(12.0).color(colors.muted))
-							.wrap(),
-					);
+					let text = |text: String| {
+						egui::Label::new(RichText::new(text).size(12.0).color(colors.muted)).wrap()
+					};
+					if let Some((votes, answer)) = votes.zip(first_voted) {
+						// The count is its own control, flush against the rest of the line.
+						ui.spacing_mut().item_spacing.x = 0.0;
+						if voters_link(ui, votes).clicked() {
+							self.voters = Some((message.id, answer));
+						}
+						ui.add(text(format!(" • {time}")));
+						ui.spacing_mut().item_spacing.x = 12.0;
+						ui.add_space(12.0);
+					} else {
+						ui.add(text(footer));
+					}
 					if width < 320.0 || footer_width > 130.0 {
 						ui.end_row();
 					}
@@ -161,9 +189,12 @@ impl Cards {
 						"polls-card-show-results"
 					};
 					if ui
-						.add_enabled_ui(state.polls.pending.is_none(), |ui| {
-							design::text_action(ui, read_label)
-						})
+						.add_enabled_ui(
+							// Results can only be requested in the open conversation.
+							state.polls.pending.is_none()
+								&& state.selected == Some(message.channel),
+							|ui| design::text_action(ui, read_label),
+						)
 						.inner
 						.clicked()
 					{
@@ -210,21 +241,18 @@ impl Cards {
 							.as_ref()
 							.is_some_and(|u| u.id == message.author.id)
 					{
-						ui.menu_button(icons::atom(Icon::More, 16.0, colors.muted), |ui| {
-							ui.label(translate("polls-card-end-confirm"));
-							if ui
-								.add_enabled(
-									enabled,
-									egui::Button::new(translate("polls-card-end-now")),
-								)
-								.clicked()
+						let more =
+							icons::button(ui, Icon::More, 24.0, &translate("polls-card-end-poll"));
+						crate::menu::dropdown_end(&more, |ui| {
+							crate::menu::note(ui, translate("polls-card-end-confirm"));
+							if crate::menu::Item::key("polls-card-end-now")
+								.danger()
+								.enabled(enabled)
+								.pick(ui)
 							{
 								action = Some(Action::End);
-								ui.close();
 							}
-						})
-						.response
-						.on_hover_text(translate("polls-card-end-poll"));
+						});
 					}
 				});
 				if let Some(error) = state.polls.error {
@@ -249,6 +277,90 @@ fn vote_label(votes: u64) -> String {
 	)
 }
 
+/// The footer's vote count as a link to the voters.
+fn voters_link(ui: &mut egui::Ui, votes: String) -> egui::Response {
+	let p = design::palette(ui);
+	let view = translate("polls-voters-view");
+	let label = format!("{votes}, {view}");
+	let response = ui
+		.add(
+			egui::Label::new(RichText::new(votes).size(12.0).color(p.muted))
+				.selectable(false)
+				.sense(egui::Sense::click()),
+		)
+		.on_hover_cursor(egui::CursorIcon::PointingHand)
+		.on_hover_text(view);
+	response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+	if response.hovered() || response.has_focus() {
+		ui.painter().line_segment(
+			[response.rect.left_bottom(), response.rect.right_bottom()],
+			Stroke::new(1.0, p.muted),
+		);
+	}
+	response
+}
+
+/// Who chose one answer. Returns the account whose profile was asked for.
+pub fn show_voters(
+	ctx: &egui::Context,
+	state: &mut client_core::State,
+	avatars: &mut Avatars,
+	commands: &mut Vec<client_core::Command>,
+) -> Option<model::User> {
+	let voters = state.polls.voters.as_ref()?;
+	let answer = state
+		.poll_voters_source(voters.message)
+		.and_then(|message| message.poll.as_ref())
+		.and_then(|poll| poll.answers.iter().find(|a| a.id == voters.answer));
+	let Some(answer) = answer else {
+		state.close_poll_voters();
+		return None;
+	};
+	let title = answer.media.emoji.as_ref().map_or_else(
+		|| answer.media.text.clone(),
+		|emoji| format!("{} {}", emoji.label(), answer.media.text),
+	);
+	let mut more = false;
+	let mut close = false;
+	let mut profile = None;
+	let response = dialog::Dialog::new("poll-voters", title)
+		.width(560.0)
+		.show(ctx, |dialog| {
+			let pitch = REACTOR.height + 8.0;
+			let fits = ((dialog.scroll_height(LIST_RESERVED) + 8.0) / pitch).floor();
+			let first_page = (answer.votes as usize).clamp(1, fits.max(1.0) as usize);
+			dialog.scroll(LIST_RESERVED, |ui| {
+				more = user_list(
+					ui,
+					avatars,
+					UserList {
+						users: &voters.users,
+						loading: voters.loading,
+						exhausted: voters.exhausted,
+						limited: voters.limited,
+						error: voters.error,
+						first_page,
+						loading_key: "polls-voters-loading",
+						empty_key: "polls-voters-none",
+						demo: state.demo,
+					},
+					&mut profile,
+				);
+			});
+			dialog.footer(|ui| {
+				close = dialog::action(ui, "reactions-show-users-close", dialog::Action::Primary)
+					.clicked();
+			});
+		});
+	close |= response.close || profile.is_some();
+	if close {
+		state.close_poll_voters();
+	} else if more && let Some(command) = state.next_poll_voters_page() {
+		commands.push(command);
+	}
+	profile
+}
+
 /// Bundled Twemoji artwork for Unicode emoji, the bounded image cache for custom ones.
 fn emoji_image(
 	ctx: &egui::Context,
@@ -269,10 +381,12 @@ fn answer_row(
 	emoji_image: Option<egui::Image<'static>>,
 	checked: bool,
 	results: bool,
-	known: bool,
-	total: u64,
+	opens: bool,
+	total: Option<u64>,
 ) -> egui::Response {
 	let p = design::palette(ui);
+	let known = total.is_some();
+	let total = total.unwrap_or(0);
 	let fraction = if total == 0 {
 		0.0
 	} else {
@@ -317,23 +431,33 @@ fn answer_row(
 	let height = (text.size().y + 24.0 + if stacked { 24.0 } else { 0.0 }).max(48.0);
 	let (rect, response) = ui.allocate_exact_size(
 		egui::vec2(width, height),
-		if results {
+		if results && !opens {
 			egui::Sense::hover()
 		} else {
 			egui::Sense::click()
 		},
 	);
+	let response = if opens {
+		response.on_hover_cursor(egui::CursorIcon::PointingHand)
+	} else {
+		response
+	};
 	response.widget_info(|| {
 		egui::WidgetInfo::selected(
 			egui::Role::Button,
 			ui.is_enabled(),
 			checked,
 			if show_tally {
-				format!(
+				let tally = format!(
 					"{label}, {}, {:.0}%",
 					vote_label(u64::from(answer.votes)),
 					fraction * 100.0
-				)
+				);
+				if opens {
+					format!("{tally}, {}", translate("polls-voters-view"))
+				} else {
+					tally
+				}
 			} else {
 				label.clone()
 			},
@@ -344,7 +468,14 @@ fn answer_row(
 	painter.rect_filled(
 		rect,
 		8,
-		design::message_card_fill(ui, if hot && !results { p.hover } else { p.raised }),
+		design::message_card_fill(
+			ui,
+			if hot && (!results || opens) {
+				p.hover
+			} else {
+				p.raised
+			},
+		),
 	);
 	if show_tally && fraction > 0.0 {
 		let bar = rect.with_max_x(rect.left() + width * fraction);
@@ -682,7 +813,6 @@ fn answer_field(
 					let emoji = emoji_button(ui, answer.emoji.as_ref(), open, avatars, demo);
 					let text = ui.add(
 						egui::TextEdit::singleline(&mut answer.text)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(translate_args(
 								"polls-creator-answer-hint",
 								&[("number", &(index + 1).to_string())],

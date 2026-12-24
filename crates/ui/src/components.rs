@@ -93,7 +93,9 @@ impl Components {
 			&& !state.interactions.busy()
 			&& state.gateway_connected
 			&& state.freshness == model::Freshness::Fresh
-			&& state.can_view(message.channel);
+			&& state.can_view(message.channel)
+			// A thread's starter is shown outside its own channel and cannot be acted on.
+			&& state.selected == Some(message.channel);
 		ui.push_id(identity, |ui| {
 			// Component trees keep Discord's message content width instead of the viewport.
 			ui.set_max_width(ui.available_width().min(COMPONENTS_MAX_WIDTH));
@@ -626,9 +628,12 @@ fn component_label(c: &Component) -> String {
 		.filter(|emoji| emoji.id.is_none())
 		.and_then(|emoji| emoji.name.as_deref())
 		.unwrap_or_default();
-	let label = c.label.as_deref().unwrap_or("Button");
+	let label = c
+		.label
+		.clone()
+		.unwrap_or_else(|| crate::i18n::translate("components-button-fallback"));
 	if emoji.is_empty() {
-		label.to_owned()
+		label
 	} else {
 		format!("{emoji} {label}")
 	}
@@ -758,7 +763,6 @@ fn select(
 				&& ui
 					.add(
 						egui::TextEdit::singleline(query)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(crate::i18n::translate("components-select-search-options"))
 							.char_limit(64),
 					)
@@ -964,7 +968,7 @@ fn field(
 				let edit = if c.style == Some(2) {
 					egui::TextEdit::multiline(value).desired_rows(5)
 				} else {
-					egui::TextEdit::singleline(value).align(egui::Align2::LEFT_CENTER)
+					egui::TextEdit::singleline(value)
 				};
 				ui.add(
 					edit.char_limit(usize::from(c.max_length.unwrap_or(4000)).min(4000))

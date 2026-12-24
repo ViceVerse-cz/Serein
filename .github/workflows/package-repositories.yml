@@ -85,12 +85,12 @@ jobs:
             format: deb
             architecture: arm64
             runner: ubuntu-24.04-arm
-          - distribution: fedora-43
-            image: fedora:43
-            format: rpm
-            architecture: x86_64
           - distribution: fedora-44
             image: fedora:44
+            format: rpm
+            architecture: x86_64
+          - distribution: fedora-45
+            image: fedora:45
             format: rpm
             architecture: x86_64
           - distribution: opensuse-tumbleweed

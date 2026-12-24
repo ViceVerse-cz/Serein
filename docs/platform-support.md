@@ -1,5 +1,19 @@
 # Platform support and packaging
 
+## Speak Message
+
+The message menu can read a message aloud with the system's own speech program: `/usr/bin/say` on
+macOS and Speech Dispatcher's `spd-say` on Linux. The text goes over a pipe, at most 16 KiB, one
+message at a time, and never leaves the computer. Windows and systems without `spd-say` (Flatpak
+sandboxes included) do not show the action.
+
+## Reduced motion
+
+Settings › Appearance › Motion follows the system by default: Reduce motion on macOS, Animation
+effects on Windows, and on Linux the Settings portal's `reduced-motion` key, followed live. Portals
+without that key answer once through GNOME's `enable-animations`; other desktops need the setting
+switched on by hand.
+
 ## Window size and placement
 
 Normal window size is saved in logical pixels in the existing device-local SQLite
@@ -42,7 +56,18 @@ Windows defaults to DirectX 12 to avoid reported startup access violations in In
 Vulkan driver (`igvk64.dll`). The existing `WGPU_BACKEND` environment override remains
 available (for example, `dx12` or `vulkan`). Affected users confirmed that forcing
 DX12 launches successfully; the new default still needs native Windows validation.
-macOS and Linux retain their existing backend defaults.
+macOS retains its existing backend default.
+
+Linux tries one graphics API alone first: Vulkan, or the API chosen in settings. The drivers of the
+others are loaded only when that one offers no real GPU that can present, or when the computer has
+several GPUs and the best one found is not of the preferred kind, because a card with only an
+OpenGL driver could then rank higher. Serein then starts over with every backend and the usual
+ranking. `WGPU_BACKEND` skips the first attempt and the driver filter below. Before Vulkan starts, glibc builds also tell its
+loader (1.3.234 or newer, `VK_LOADER_DRIVERS_DISABLE`) to skip Mesa drivers for GPUs the kernel
+does not list under `/sys/class/drm`, and the software rasterizer when there is a GPU. An unknown
+or virtual GPU, or any driver variable that is already set, turns that off, and drivers that are
+not Mesa's are never skipped. The variable is removed once a device exists or the second attempt
+starts, so programs opened from Serein do not inherit it. Checked on Asahi (Honeykrisp) only.
 
 General → Graphics now offers a **Graphics API** picker alongside the GPU preference.
 It lists Automatic and the APIs compiled for the current platform (Vulkan, DirectX 12,
@@ -140,9 +165,9 @@ the initial fast local pass.
 
 `cargo xtask package` builds the locked default release configuration. macOS gets `dist/Serein.app`; Windows gets an executable plus license files; Debian/Ubuntu Linux additionally produces a `.deb` with desktop integration and dependency metadata. On macOS, packaging replaces the executable through a fresh sibling file and rename, then seals the completed bundle with `codesign --force --sign -` and runs `codesign --verify --strict`. This is a **local ad-hoc signature**, with no signing identity, Developer ID certificate, or notarization. It verifies the staged bundle's integrity and does not certify Gatekeeper acceptance or a trusted publisher. The distinction between signature validity and trust is described in [Apple's code-signing guidance](https://developer.apple.com/library/archive/technotes/tn2206/_index.html).
 
-Windows/Linux local staging artifacts remain unsigned. These are not certified installers. Use `ditto -c -k --keepParent dist/Serein.app dist/Serein-macos.zip` on macOS; normal archive tools may package Windows staging output. Do not modify bundle resources after sealing; rerun packaging when source documentation changes. Linux additionally supports `--format rpm`, `--format arch` and `--format dir`; release jobs target Ubuntu 26.04 (x86_64 and ARM64), Fedora 43/44, openSUSE Tumbleweed and Arch independently. Fedora 43 packaging was added in a local fast pass; its build and installation remain unverified until Linux CI and desktop validation. [Flatpak](../packaging/flatpak/README.md) builds offline against GNOME SDK 51 with the pinned Rust compiler and locked vendored sources. Its sandbox currently excludes direct V4L2 camera access, and host game IPC needs the documented socket link; desktop login/keyring/audio still need Linux runtime validation. [Signed repository preparation](../packaging/repositories/README.md) supports apt, dnf/zypper and pacman, but requires configured signing credentials and an HTTPS host; preparing artifacts does not publish repositories. Windows installer/signing and release reproducibility remain open work.
+Windows/Linux local staging artifacts remain unsigned. These are not certified installers. Use `ditto -c -k --keepParent dist/Serein.app dist/Serein-macos.zip` on macOS; normal archive tools may package Windows staging output. Do not modify bundle resources after sealing; rerun packaging when source documentation changes. Linux additionally supports `--format rpm`, `--format arch` and `--format dir`; release jobs target Ubuntu 26.04 (x86_64 and ARM64), Fedora 44/45, openSUSE Tumbleweed and Arch independently. Fedora 45 replaced 43 in a local fast pass: its build and runtime dependencies resolve in a `fedora:45` container, but its package build and installation remain unverified until Linux CI and desktop validation. [Flatpak](../packaging/flatpak/README.md) builds offline against GNOME SDK 51 with the pinned Rust compiler and locked vendored sources. Its sandbox currently excludes direct V4L2 camera access, and host game IPC needs the documented socket link; desktop login/keyring/audio still need Linux runtime validation. [Signed repository preparation](../packaging/repositories/README.md) supports apt, dnf/zypper and pacman, but requires configured signing credentials and an HTTPS host; preparing artifacts does not publish repositories. Windows installer/signing and release reproducibility remain open work.
 
-The webview lives only during login: WKWebView on macOS, WebView2 on Windows, GTK/WebKitGTK on Linux. Linux uses a separate GTK authentication window and pumps it only while login is active. Voice is built in. Audio devices open only for explicit playback, device testing, or a call reaching required encrypted readiness. Popup-dependent authentication and third-party embedded challenges may not work; do not claim all Discord login methods without live tests.
+The webview lives only during login: WKWebView on macOS, WebView2 on Windows, GTK/WebKitGTK on Linux. Linux uses a separate GTK authentication window and pumps it only while login is active; on x86-64 and ARM64 it maps GTK and WebKitGTK when the first login or verification window opens and keeps them until exit. A missing WebKitGTK then fails that window with a message instead of preventing Serein from starting. Voice is built in. Audio devices open only for explicit playback, device testing, or a call reaching required encrypted readiness. Popup-dependent authentication and third-party embedded challenges may not work; do not claim all Discord login methods without live tests.
 
 ## Linux notifications
 
@@ -318,7 +343,10 @@ On Windows and Linux, Serein keeps its tray icon while running, independently of
 on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
-tray host restores a hidden window. Normal taskbar/Dock minimizing is unchanged.
+tray host restores a hidden window. On Linux a host that returns within five
+seconds, as when a panel restarts, keeps the icon and the window where they are.
+After a longer loss the window stays shown, and the icon returns with the next host.
+Normal taskbar/Dock minimizing is unchanged.
 On native Wayland under Sway, which has no minimize and no hiding IPC Serein uses, Close
 exits through the same checks instead and the custom title bar has no Minimize button. niri
 has no minimize either, so the button stays hidden there, but Close parks the window on the
@@ -371,15 +399,22 @@ one icon appears.
 Linux uses ksni StatusNotifierItem with Show, Minimize and Quit. A StatusNotifier
 host is required. Packaged runs advertise a symbolic icon that GNOME and Plasma
 recolor for the panel; unpackaged or pixmap-only trays tint the fallback pixmap
-from the desktop color-scheme preference (`SystemTheme`). Registration failures
-remain visible independently of the Close preference; toggling that preference
-retries registration while healthy icons stay
-registered. Demo setting changes are session-only.
+from the desktop color-scheme preference (`SystemTheme`). With **Enable Unread
+Message Badge** on, the tray menu shows the unread count for mentions and
+direct messages. Plasma and other hosts that draw StatusNotifier overlays show
+a red dot over the themed icon. On GNOME, AppIndicator uses a separate attention
+icon with the dot; a custom AppIndicator icon can override it. The dot clears
+when the count reaches zero or the badge setting is turned off.
+Registration failures remain visible independently of the Close preference;
+toggling that preference retries registration while healthy icons stay registered.
+Demo setting changes are session-only.
 
 **Hyprland / native Wayland:** winit cannot hide, unhide, focus or unminimize a native
 Wayland window. On Hyprland, Close and tray Minimize instead park Serein on
 `special:serein-tray` through the compositor socket; Show moves it to the active
-workspace. This first uses `movetoworkspacesilent` with the numeric workspace `id`
+workspace. A window the user moved elsewhere stays there: Show focuses it in place,
+which opens its special workspace, and losing the tray host leaves it alone. Moving
+first uses `movetoworkspacesilent` with the numeric workspace `id`
 for restoration or the named special workspace for hiding. A compositor rejection
 falls back to `hl.dsp.window.move` with `follow = false`, preserving the workspace
 `address` when supplied, otherwise its numeric `id`. Transport failures are not
@@ -406,9 +441,9 @@ cancelling Quit restores close-to-tray behavior.
 
 Offline lifecycle check: `cargo run --locked -p tray-debug`. On Linux, use
 `dbus-run-session -- cargo run --locked -p tray-debug` to additionally exercise
-registration, missing/lost host, icon activation and all three menu actions on a private
-synthetic bus. These checks do not establish compositor behavior. This refresh was
-prepared on macOS; NixOS/Hyprland and Flatpak desktop validation remain pending.
+registration, missing/lost host, icon activation, unread dot updates and menu actions
+on a private synthetic bus. These checks do not establish compositor behavior.
+NixOS/Hyprland and Flatpak desktop validation remain pending.
 
 ## Opt-in automatic startup
 

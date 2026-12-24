@@ -190,7 +190,7 @@ impl State {
 			&& self.can_read_history(channel)
 			&& self.channel(channel).is_some_and(|post| {
 				post.parent_id == self.posts.parent
-					&& self.selected == self.posts.parent
+					&& self.open_forum() == self.posts.parent
 					&& matches!(post.kind, 11 | 12)
 					&& self
 						.posts
@@ -424,7 +424,7 @@ impl State {
 			self.posts.sidebar_attempts.clear();
 		}
 		let guild = guild?;
-		if self.posts.loading || self.selected.is_some_and(|id| self.is_forum(id)) {
+		if self.posts.loading || self.open_forum().is_some() {
 			return None;
 		}
 		if let Some(parent) = self.posts.parent
@@ -742,6 +742,7 @@ mod tests {
 		Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(1)),
@@ -781,6 +782,9 @@ mod tests {
 				id: Id(1),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			channels: vec![
 				channel(10, None, 0),

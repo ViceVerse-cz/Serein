@@ -30,13 +30,13 @@ const MAX_FAILED: usize = 64;
 /// What one bounded read of a thread's card returns.
 pub struct Loaded {
 	/// The thread channel, when this session had not loaded it.
-	pub channel: Option<Channel>,
+	pub channel: Option<Box<Channel>>,
 	/// The thread's newest message; absent for a thread without messages.
 	pub last: Option<Message>,
 }
 impl Loaded {
 	pub(crate) fn bytes(&self) -> usize {
-		self.channel.as_ref().map_or(0, Channel::bytes)
+		self.channel.as_ref().map_or(0, |channel| channel.bytes())
 			+ self.last.as_ref().map_or(0, Message::bytes)
 	}
 	/// The answer describes `thread` within one preview's budget.
@@ -145,7 +145,7 @@ impl Previews {
 		self.entries.retain(|entry| entry.thread != thread);
 		self.entries.push_back(Entry {
 			thread,
-			channel: loaded.channel,
+			channel: loaded.channel.map(|channel| *channel),
 			last: loaded.last,
 			latest,
 			loaded: now,
@@ -314,6 +314,7 @@ mod tests {
 		Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id,
 			guild: Some(Id(1)),
@@ -378,7 +379,7 @@ mod tests {
 	}
 	fn answer(thread: Id, last: Id) -> Loaded {
 		Loaded {
-			channel: Some(channel(thread, 11, Some(Id(1)))),
+			channel: Some(Box::new(channel(thread, 11, Some(Id(1))))),
 			last: Some(message(last, thread)),
 		}
 	}

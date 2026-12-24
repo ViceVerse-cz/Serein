@@ -1,0 +1,32 @@
+name: Fluent catalogs
+on:
+  # Only locale (or this workflow's own) changes run the catalog tests; every
+  # other PR gets them via the full suite in ci.yml.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "crates/ui/locales/**"
+      - ".github/workflows/fluent.yml"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+concurrency:
+  group: fluent-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  # .ftl files are embedded unparsed (include_str!), so only loading them catches
+  # an invalid catalog.
+  fluent:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test --locked -p ui --lib i18n

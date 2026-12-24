@@ -19,12 +19,29 @@ pub fn extension_source(
 
 pub fn icon_source(
 	parent: Arc<winit::window::Window>,
-	title: &'static str,
+	title: impl AsRef<str> + 'static,
 ) -> impl std::future::Future<Output = Option<PathBuf>> + Send + 'static {
 	let dialog = rfd::AsyncFileDialog::new()
 		.set_parent(parent.as_ref())
-		.set_title(title)
+		.set_title(title.as_ref())
 		.add_filter("Images", &["png", "jpg", "jpeg", "gif", "webp"])
+		.pick_file();
+	async move {
+		let file = dialog.await?;
+		drop(parent);
+		Some(file.path().to_owned())
+	}
+}
+
+pub fn sound_source(
+	parent: Arc<winit::window::Window>,
+	title: String,
+	filter: String,
+) -> impl std::future::Future<Output = Option<PathBuf>> + Send + 'static {
+	let dialog = rfd::AsyncFileDialog::new()
+		.set_parent(parent.as_ref())
+		.set_title(title.as_str())
+		.add_filter(filter.as_str(), &["mp3", "ogg"])
 		.pick_file();
 	async move {
 		let file = dialog.await?;
@@ -189,9 +206,41 @@ pub fn text_destination(
 }
 
 /// Publish a completed sibling file without replacing a concurrently created destination.
-/// Native exclusive rename also works on volumes that do not support hard links.
-#[allow(unsafe_code)]
+/// Native exclusive rename also works on volumes that do not support hard links. NTFS-3G on
+/// Linux and FAT/exFAT on macOS refuse it, so those claim the name first.
 pub fn publish_new(source: &std::path::Path, destination: &std::path::Path) -> std::io::Result<()> {
+	publish_with(rename_exclusive, source, destination)
+}
+
+fn publish_with(
+	rename_exclusive: fn(&std::path::Path, &std::path::Path) -> std::io::Result<()>,
+	source: &std::path::Path,
+	destination: &std::path::Path,
+) -> std::io::Result<()> {
+	use std::io::ErrorKind;
+	match rename_exclusive(source, destination) {
+		Err(error)
+			if matches!(
+				error.kind(),
+				ErrorKind::InvalidInput | ErrorKind::Unsupported
+			) =>
+		{
+			// Exclusive creation fails on an existing file, so the rename can only replace
+			// the empty file made here.
+			std::fs::File::create_new(destination)?;
+			std::fs::rename(source, destination).inspect_err(|_| {
+				let _ = std::fs::remove_file(destination);
+			})
+		}
+		result => result,
+	}
+}
+
+#[allow(unsafe_code)]
+fn rename_exclusive(
+	source: &std::path::Path,
+	destination: &std::path::Path,
+) -> std::io::Result<()> {
 	#[cfg(any(target_os = "macos", target_os = "linux"))]
 	{
 		use std::{ffi::CString, os::unix::ffi::OsStrExt};
@@ -307,6 +356,20 @@ mod tests {
 		std::fs::write(&source, b"replacement").unwrap();
 		assert!(super::publish_new(&source, &destination).is_err());
 		assert_eq!(std::fs::read(&destination).unwrap(), b"complete");
+
+		// NTFS-3G refuses exclusive rename with EINVAL (issue #1497).
+		let refuse =
+			|_: &std::path::Path, _: &std::path::Path| Err(std::io::ErrorKind::InvalidInput.into());
+		let error = super::publish_with(refuse, &source, &destination).unwrap_err();
+		assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+		assert_eq!(std::fs::read(&destination).unwrap(), b"complete");
+		let fresh = root.join("fresh");
+		super::publish_with(refuse, &source, &fresh).unwrap();
+		assert_eq!(std::fs::read(&fresh).unwrap(), b"replacement");
+		// A failed move must not leave the claimed empty file behind.
+		let missing = root.join("missing");
+		assert!(super::publish_with(refuse, &source, &missing).is_err());
+		assert!(!missing.exists());
 		std::fs::remove_dir_all(root).unwrap();
 
 		{

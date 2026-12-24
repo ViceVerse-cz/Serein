@@ -1013,9 +1013,9 @@ pub fn query_snapshot(state: &State, manifest: &Manifest) -> Option<Box<QuerySna
 			query: request.query.clone(),
 			loading: !member_view.finished && member_view.error.is_none(),
 			error: member_view.error.map(str::to_owned),
-			truncated: member_view.rows.len() > 20,
+			truncated: member_view.answer().len() > 20,
 			items: member_view
-				.rows
+				.answer()
 				.iter()
 				.take(20)
 				.map(|member| MemberQueryItem {
@@ -1660,6 +1660,9 @@ mod tests {
 				default_message_notifications: None,
 				stickers: None,
 				id: Id(guild),
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				name: format!("Synthetic {guild}"),
 				icon: None,
 				emojis: None,
@@ -2294,6 +2297,8 @@ mod tests {
 					nsfw: false,
 					overwrites: vec![],
 					forum: None,
+					voice: None,
+					hide_after: 0,
 				})),
 			}),
 		});

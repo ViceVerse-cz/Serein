@@ -16,7 +16,7 @@ Squashed from https://github.com/emilk/egui/pull/8722 at 01022f1e7661.
  7 files changed, 244 insertions(+), 15 deletions(-)
 
 diff --git a/Cargo.toml b/Cargo.toml
-index 0705f3be5..a505edf16 100644
+index 35d587849..77211562a 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -163,6 +163,7 @@ vello_cpu = { version = "0.4.0", default-features = false, features = [
@@ -301,7 +301,7 @@ index 44dfaef83..8948394b2 100644
      egui::Modifiers {
          alt: event.alt_key(),
 diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
-index 330627148..39bfc9d60 100644
+index d3b21b9ea..acfbe40b4 100644
 --- a/crates/egui-winit/src/lib.rs
 +++ b/crates/egui-winit/src/lib.rs
 @@ -1180,7 +1180,7 @@ impl State {

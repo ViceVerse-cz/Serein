@@ -1,4 +1,4 @@
-use super::{Event, Events, MenuState, Row};
+use super::{Event, Events, Menu, MenuState, Row, Text};
 use objc2::{
 	AllocAnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained, sel,
 };
@@ -91,6 +91,8 @@ impl Tray {
 	pub fn new(
 		window: Arc<winit::window::Window>,
 		wake: impl Fn() + 'static,
+		initial_menu: &Menu<'_>,
+		translate: impl Fn(Text<'_>) -> String,
 	) -> Result<Self, &'static str> {
 		let mtm = MainThreadMarker::new().ok_or("The menu bar icon requires the main thread.")?;
 		let target = Target::alloc(mtm).set_ivars(State {
@@ -107,7 +109,7 @@ impl Tray {
 			item: NSStatusBar::systemStatusBar().statusItemWithLength(-1.0),
 			menu,
 			target,
-			shown: RefCell::default(),
+			shown: RefCell::new(MenuState::new(initial_menu, translate)),
 		};
 		let button = tray
 			.item
@@ -152,7 +154,7 @@ impl Tray {
 						Event::Disconnect => sel!(disconnectCall:),
 						Event::Unavailable => continue,
 					};
-					(label.to_owned(), Some(action), checked, enabled)
+					(label, Some(action), checked, enabled)
 				}
 			};
 			// SAFETY: every selector is implemented above with the menu action signature.
@@ -186,11 +188,11 @@ impl Tray {
 		self.menu.removeAllItems();
 	}
 
-	pub fn set_menu(&self, menu: &super::Menu<'_>) {
+	pub fn set_menu(&self, menu: &Menu<'_>, translate: impl Fn(Text<'_>) -> String) {
 		if self.shown.borrow().matches(menu) {
 			return;
 		}
-		*self.shown.borrow_mut() = MenuState::new(menu);
+		*self.shown.borrow_mut() = MenuState::new(menu, translate);
 		if let Some(mtm) = MainThreadMarker::new() {
 			self.fill(mtm);
 		}

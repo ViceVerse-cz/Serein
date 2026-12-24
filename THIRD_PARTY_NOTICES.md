@@ -90,7 +90,7 @@ Dictionaries are not bundled: system Hunspell files are read in place, and Libre
 dictionaries are downloaded at runtime under their own licenses.
 
 The egui main experiment pins the egui/eframe ecosystem to upstream commit
-`41a2b3f6910861d61018ca7b57090827191f124a` (version 0.37.0, MIT OR Apache-2.0).
+`74e4dac7ac472446af76e8e6ec85581bb777fdfb` (version 0.38.1, MIT OR Apache-2.0).
 It adds unicode-properties 0.1.5 ((MIT OR Apache-2.0) AND Unicode-3.0) and updates glifo to
 0.5.0, vello_common/vello_cpu to 0.4.0 and fearless_simd to 1.3.0 with fearless_simd_macros
 0.1.0 (Apache-2.0 OR MIT). Text shaping uses harfrust 0.15.0 (MIT) and skrifa 0.49.0 with
@@ -104,9 +104,9 @@ exact versions. OS emoji fonts remain installed system resources and are not bun
 redistributed.
 
 The locally patched **eframe, egui, egui-wgpu, egui-winit, egui_system_font_provider and
-epaint 0.37.0** (MIT OR Apache-2.0, upstream commit
-`41a2b3f6910861d61018ca7b57090827191f124a`, source
-<https://github.com/emilk/egui/tree/41a2b3f6910861d61018ca7b57090827191f124a/crates>)
+epaint 0.38.1** (MIT OR Apache-2.0, upstream commit
+`74e4dac7ac472446af76e8e6ec85581bb777fdfb`, source
+<https://github.com/emilk/egui/tree/74e4dac7ac472446af76e8e6ec85581bb777fdfb/crates>)
 retain their licenses under `vendor/egui`. Unmerged upstream pull requests, Serein's
 Windows-only repaint changes (window moves and raw mouse motion), clipboard fallback/logging
 fixes, Wayland image paste, an opt-in epaint direction/cluster-map and layout-generation API
@@ -180,9 +180,9 @@ Native Save As uses rfd 0.17.2 (MIT) and its pollster 0.4.0 dependency (MIT OR A
 
 Single-file upload streaming enables existing reqwest's `stream` feature and Tokio's `fs` feature. The native dependency addition is **tokio-util 0.7.19** (MIT, Tokio Contributors); its unmodified registry `LICENSE` is included as `assets/licenses/files/tokio-util-LICENSE-MIT` and staged in both package variants. Existing futures-util remains MIT OR Apache-2.0. Cargo.lock also gains wasm-streams 0.5.0 through reqwest's wasm-only target declaration; it is not selected by these native builds. See the dated addendum in [the dependency inventory](docs/dependency-versions.md).
 
-Twemoji 17.0.3 graphics © Twitter, Inc. and other contributors are licensed under **CC BY 4.0**, separately from Serein code. Source: https://github.com/jdecked/twemoji/tree/v17.0.3. The bundled images are resized and packed into an atlas; see [assets/twemoji/README.md](assets/twemoji/README.md) for provenance and modifications. The full license is `assets/twemoji/LICENSE-GRAPHICS`, staged in both packages as `licenses/Twemoji-CC-BY-4.0.txt`. No Twemoji JavaScript is bundled.
+Twemoji 17.0.3 graphics © Twitter, Inc. and other contributors are licensed under **CC BY 4.0**, separately from Serein code. Source: https://github.com/jdecked/twemoji/tree/v17.0.3. The bundled images are resized and packed into rows of 64; see [assets/twemoji/README.md](assets/twemoji/README.md) for provenance and modifications. The full license is `assets/twemoji/LICENSE-GRAPHICS`, staged in both packages as `licenses/Twemoji-CC-BY-4.0.txt`. No Twemoji JavaScript is bundled.
 
-Interface icons are **Phosphor Icons 2.1.1**, Copyright (c) 2023 Phosphor Icons, licensed under the **MIT License** (npm package `@phosphor-icons/core`, https://github.com/phosphor-icons/core). Seventy-five upstream SVGs plus one derived slashed-headphones glyph are rasterized into `assets/icons/atlas.png`; the unmodified license is `assets/icons/LICENSE`, staged in both packages as `licenses/Phosphor-Icons-MIT.txt`. Ten brand marks (PlayStation, Battle.net, Epic Games, League of Legends, Riot Games, Bungie, Roblox, Crunchyroll, eBay, Bluesky) in the same atlas are **Simple Icons 16.30.0** (npm package `simple-icons`, https://github.com/simple-icons/simple-icons), released under **CC0 1.0**; the license is `assets/icons/LICENSE-SIMPLE-ICONS`, staged as `licenses/Simple-Icons-CC0.txt`. Brand marks remain trademarks of their respective owners. Provenance and file hashes are in [assets/icons/README.md](assets/icons/README.md).
+Interface icons are **Phosphor Icons 2.1.1**, Copyright (c) 2023 Phosphor Icons, licensed under the **MIT License** (npm package `@phosphor-icons/core`, https://github.com/phosphor-icons/core). One hundred and twenty-three upstream SVGs plus glyphs derived from them are rasterized into `assets/icons/atlas.png`; the unmodified license is `assets/icons/LICENSE`, staged in both packages as `licenses/Phosphor-Icons-MIT.txt`. Ten brand marks (PlayStation, Battle.net, Epic Games, League of Legends, Riot Games, Bungie, Roblox, Crunchyroll, eBay, Bluesky) in the same atlas are **Simple Icons 16.30.0** (npm package `simple-icons`, https://github.com/simple-icons/simple-icons), released under **CC0 1.0**; the license is `assets/icons/LICENSE-SIMPLE-ICONS`, staged as `licenses/Simple-Icons-CC0.txt`. Brand marks remain trademarks of their respective owners. Provenance and file hashes are in [assets/icons/README.md](assets/icons/README.md).
 
 The emoji picker's English names and fully qualified sequences derive from Unicode 17.0
 `emoji-test.txt`, © 2025 Unicode, Inc., under Unicode License v3. Provenance and transformations

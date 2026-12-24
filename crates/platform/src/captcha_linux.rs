@@ -63,6 +63,10 @@ impl CaptchaView {
 		proxy: Option<&Proxy>,
 		wake: impl Fn() + Send + Sync + 'static,
 	) -> Result<Self, &'static str> {
+		crate::webkit_linux::load().map_err(|error| {
+			eprintln!("Linux verification: WebKitGTK 6.0 is unavailable: {error}");
+			client_core::auth::WEBKIT_MISSING
+		})?;
 		gtk4::init().map_err(|_| "Linux verification window unavailable.")?;
 		crate::ensure_webkit_locale()?;
 		crate::ensure_gtk_application_id();
