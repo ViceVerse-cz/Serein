@@ -25,6 +25,7 @@ fn sign_in_text(language: ui::i18n::Language, status: &str) -> String {
 		"Reconnecting to Discord…" => "sign-in-status-reconnecting",
 		"Waiting for Discord login" => "sign-in-status-waiting",
 		"The login window closed unexpectedly. Try again." => "sign-in-status-crashed",
+		client_core::auth::WEBKIT_MISSING => "sign-in-status-webkit",
 		"Login did not finish. Try again." => "sign-in-status-incomplete",
 		s if s == Failure::RateLimited.label() => "guild-tag-error-rate-limited",
 		s if s == Failure::Expired.label() => "sign-in-status-expired",
@@ -1328,7 +1329,12 @@ fn sign_in_status_localizes_known_labels_and_preserves_diagnostics() {
 	use ui::i18n::Language;
 
 	let saved = credentials::loaded_status(&Err(platform::CredentialError::Invalid));
-	for raw in [Failure::Expired.label(), saved, "Connecting to Discord…"] {
+	for raw in [
+		Failure::Expired.label(),
+		saved,
+		"Connecting to Discord…",
+		client_core::auth::WEBKIT_MISSING,
+	] {
 		assert_eq!(sign_in_text(Language::English, raw), raw);
 		let polish = sign_in_text(Language::Polish, raw);
 		assert_ne!(polish, raw);

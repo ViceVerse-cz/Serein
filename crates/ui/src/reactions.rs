@@ -44,19 +44,35 @@ fn reaction_button(
 	emoji: &ReactionEmoji,
 	count: u32,
 	demo: bool,
+	visible: bool,
 ) -> egui::Button<'static> {
 	let label = emoji.label();
-	let count = count.to_string();
-	match emoji.id {
-		None => crate::emoji::button(ctx, &label, count),
-		Some(id) => {
-			let image = avatars
+	// A button out of view keeps its size with a blank, so its artwork is not loaded or retained.
+	let blank = || crate::emoji::blank(ctx, 18.0).alt_text(label.clone());
+	let image = match emoji.id {
+		Some(id) if visible => Some(
+			avatars
 				.custom_image(ctx, id, 18.0, demo)
-				.unwrap_or_else(|| crate::emoji::blank(ctx, 18.0));
-			egui::Button::image_and_text(image.alt_text(label), count)
-				.image_tint_follows_text_color(false)
-		}
+				.map_or_else(blank, |image| image.alt_text(label.clone())),
+		),
+		None if visible => crate::emoji::image(ctx, &label, 18.0),
+		Some(_) => Some(blank()),
+		None => crate::emoji::lookup(&label).map(|_| blank()),
+	};
+	match image {
+		Some(image) => egui::Button::image_and_text(image, count.to_string())
+			.image_tint_follows_text_color(false),
+		None => egui::Button::new(format!("{label} {count}")),
 	}
+}
+
+/// Whether the next pill of a wrapping strip can be on screen: it lands on this row or the next.
+fn next_pill_visible(ui: &egui::Ui) -> bool {
+	let top = ui.cursor().top();
+	ui.is_rect_visible(egui::Rect::from_x_y_ranges(
+		ui.max_rect().x_range(),
+		top..=top + 56.0,
+	))
 }
 
 /// Height of the pill strip, using the same row size as [`show`].
@@ -144,8 +160,15 @@ pub fn show(
 			crate::interface_tweaks::on(ui.ctx(), extensions::InterfaceTweak::CopyEmojiMarkup);
 		for reaction in reactions {
 			let label = format!("{} {}", reaction.emoji.label(), reaction.count);
-			let button =
-				reaction_button(ui.ctx(), media.0, &reaction.emoji, reaction.count, media.1);
+			let visible = next_pill_visible(ui);
+			let button = reaction_button(
+				ui.ctx(),
+				media.0,
+				&reaction.emoji,
+				reaction.count,
+				media.1,
+				visible,
+			);
 			let response = ui.add_enabled(
 				!writing
 					&& !refreshing
@@ -312,8 +335,15 @@ pub fn show_frozen(
 		ui.visuals_mut().disabled_alpha = 1.0;
 		for reaction in reactions.unwrap_or_default() {
 			let label = format!("{} {}", reaction.emoji.label(), reaction.count);
-			let button =
-				reaction_button(ui.ctx(), media.0, &reaction.emoji, reaction.count, media.1);
+			let visible = next_pill_visible(ui);
+			let button = reaction_button(
+				ui.ctx(),
+				media.0,
+				&reaction.emoji,
+				reaction.count,
+				media.1,
+				visible,
+			);
 			let response = ui.add_enabled(
 				false,
 				button
@@ -554,6 +584,7 @@ pub fn show_users(
 			ui.horizontal_wrapped(|ui| {
 				for reaction in &reactions {
 					let selected = details.emoji.same(&reaction.emoji);
+					let visible = next_pill_visible(ui);
 					if ui
 						.add(
 							reaction_button(
@@ -562,6 +593,7 @@ pub fn show_users(
 								&reaction.emoji,
 								reaction.count,
 								state.demo,
+								visible,
 							)
 							.selected(selected),
 						)
@@ -639,7 +671,7 @@ mod tests {
 		}];
 		for (enabled, toggle) in [(true, true), (false, true), (true, false), (false, false)] {
 			let ctx = egui::Context::default();
-			crate::emoji::install(&ctx).unwrap();
+			crate::emoji::install(&ctx);
 			let mut action = None;
 			for key in [None, Some(egui::Key::Tab), Some(egui::Key::Enter)] {
 				let input = egui::RawInput {

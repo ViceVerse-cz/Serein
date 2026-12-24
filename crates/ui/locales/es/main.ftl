@@ -6608,6 +6608,7 @@ sign-in-status-connecting = Conectando con Discord…
 sign-in-status-reconnecting = Reconectando con Discord…
 sign-in-status-waiting = Esperando el inicio de sesión en Discord
 sign-in-status-crashed = La ventana de inicio de sesión se cerró inesperadamente. Inténtalo de nuevo.
+sign-in-status-webkit = Se necesita WebKitGTK 6.0 para abrir esta ventana. Instálalo e inténtalo de nuevo.
 sign-in-status-incomplete = No se completó el inicio de sesión. Inténtalo de nuevo.
 sign-in-status-expired = Tu sesión ha caducado. Vuelve a iniciar sesión.
 sign-in-status-challenged = Discord ha solicitado una verificación de seguridad que Serein no puede realizar. Complétala en la aplicación oficial.

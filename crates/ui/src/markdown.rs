@@ -2607,7 +2607,8 @@ impl Formatted {
 		struct Object {
 			text: String,
 			custom: Option<Id>,
-			image: Option<egui::Image<'static>>,
+			/// Twemoji cell, resolved only for a visible slot.
+			cell: Option<usize>,
 			fallback: Option<std::sync::Arc<egui::epaint::Galley>>,
 			spoiler: Option<u8>,
 		}
@@ -2616,7 +2617,6 @@ impl Formatted {
 		let mut objects = Vec::new();
 		let mut inputs = Vec::new();
 		let size = crate::emoji::inline_size(ui);
-		let mut atlas = None;
 		let mut hidden = None;
 		for (text, style) in spans {
 			if let Some(region) = style.spoiler
@@ -2641,7 +2641,7 @@ impl Formatted {
 				objects.push(Object {
 					text: label.clone(),
 					custom: None,
-					image: None,
+					cell: None,
 					fallback: None,
 					spoiler: Some(region),
 				});
@@ -2739,7 +2739,7 @@ impl Formatted {
 				objects.push(Object {
 					text: label,
 					custom: None,
-					image: None,
+					cell: None,
 					fallback: Some(galley),
 					spoiler: None,
 				});
@@ -2800,11 +2800,7 @@ impl Formatted {
 					objects.push(Object {
 						text: cluster.into(),
 						custom: custom.map(|(id, _)| id),
-						image: cell.and_then(|cell| {
-							atlas
-								.get_or_insert_with(|| crate::emoji::atlas(ui.ctx()))
-								.map(|atlas| crate::emoji::image_cell(atlas, cluster, cell, size))
-						}),
+						cell,
 						fallback,
 						spoiler: None,
 					});
@@ -2866,7 +2862,7 @@ impl Formatted {
 					}
 				} else {
 					let image = object.custom.map_or_else(
-						|| object.image.clone(),
+						|| crate::emoji::image_cell(ui.ctx(), &object.text, object.cell?, size),
 						|id| render.images.custom_image(ui.ctx(), id, size, render.demo),
 					);
 					artwork.push(crate::select::Artwork {
@@ -3042,7 +3038,6 @@ impl Formatted {
 		}
 		let size = crate::emoji::inline_size(ui);
 		let link = url.is_some();
-		let mut atlas = None;
 		let body = egui::TextStyle::Body.resolve(ui.style());
 		let mut job = LayoutJob::default();
 		let source: String = spans.iter().map(|(text, _)| text.as_str()).collect();
@@ -3282,11 +3277,7 @@ impl Formatted {
 							{
 								return Some(image.alt_text(&inline.text));
 							}
-							atlas
-								.get_or_insert_with(|| crate::emoji::atlas(ui.ctx()))
-								.map(|atlas| {
-									crate::emoji::image_cell(atlas, &inline.text, cell, size)
-								})
+							crate::emoji::image_cell(ui.ctx(), &inline.text, cell, size)
 						})
 					}),
 			};
@@ -3786,7 +3777,6 @@ impl Formatted {
 			.iter()
 			.filter(|emoji| matches!(emoji.image, PreviewImage::Emoji(_)))
 			.collect();
-		let atlas = crate::emoji::atlas(ui.ctx());
 		let mut next = 0;
 		for placed in &galley.rows {
 			for glyph in &placed.glyphs {
@@ -3805,11 +3795,12 @@ impl Formatted {
 					rect.center(),
 					egui::Vec2::splat(PREVIEW_EMOJI_SIZE),
 				);
-				if let PreviewImage::Emoji(cell) = emoji.image
-					&& let Some(atlas) = atlas
+				if ui.is_rect_visible(rect)
+					&& let PreviewImage::Emoji(cell) = emoji.image
+					&& let Some(image) =
+						crate::emoji::image_cell(ui.ctx(), &emoji.text, cell, PREVIEW_EMOJI_SIZE)
 				{
-					crate::emoji::image_cell(atlas, &emoji.text, cell, PREVIEW_EMOJI_SIZE)
-						.paint_at(ui, rect);
+					image.paint_at(ui, rect);
 				}
 				next += 1;
 			}
@@ -7347,7 +7338,7 @@ mod tests {
 	fn rtl_markdown_links_emoji_and_spoilers_keep_native_actions_and_concealment() {
 		let ctx = egui::Context::default();
 		crate::fonts::install(&ctx);
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let source = "مرحبا [رابط English تجريبي](https://example.com) plain_unlinked 🙂 <:synthetic:90001> ||SECRET_PRIVATE|| نهاية";
 		let parsed = Formatted::parse(source);
 		let opening = std::cell::RefCell::new(None);
@@ -7356,6 +7347,7 @@ mod tests {
 		let mut profile = crate::profiles::ProfileSession::default();
 		let snapshot = std::cell::RefCell::new(Vec::new());
 		let mut clock = 0.0;
+		let hidden = std::cell::Cell::new(true);
 		let mut frame = |events: Vec<egui::Event>| {
 			clock += 0.02;
 			ctx.run_ui(
@@ -7369,6 +7361,9 @@ mod tests {
 					..Default::default()
 				},
 				|ui| {
+					if hidden.get() {
+						ui.set_clip_rect(egui::Rect::NOTHING);
+					}
 					let mut surface = crate::select::Surface::new(ui, "rtl-markdown-actions");
 					parsed.show_search(
 						ui,
@@ -7387,7 +7382,15 @@ mod tests {
 				},
 			)
 		};
+		frame(vec![]).drop_without_applying_deltas();
+		assert_eq!(
+			crate::emoji::loaded_rows(&ctx),
+			0,
+			"a clipped emoji loads no art"
+		);
+		hidden.set(false);
 		let output = frame(vec![]);
+		assert_eq!(crate::emoji::loaded_rows(&ctx), 1);
 		assert!(
 			output.shapes.iter().any(|shape| matches!(&shape.shape,
 			egui::Shape::Text(text) if text.galley.text() == ":synthetic:")),

@@ -955,7 +955,7 @@ pub fn install(ctx: &Context) {
 }
 
 fn install_cjk(ctx: &Context, shared: &Mutex<Shared>) {
-	let mut data = FontData::from_owned(cjk());
+	let mut data = FontData::from_blob(cjk(), 0);
 	let mut shared = shared.lock().expect("font definitions");
 	data.index = cjk_index(crate::i18n::current());
 	add_fallback(&mut shared.definitions, "Noto Sans CJK", data);
@@ -1084,15 +1084,33 @@ std::thread_local! {
 	static CJK_DECODES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// Keeps this many bytes read from the source outside the heap, or `None` when it cannot.
+pub type Store = fn(&mut dyn std::io::Read, usize) -> Option<FontBytes>;
+type FontBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
+
+static STORE: std::sync::OnceLock<Store> = std::sync::OnceLock::new();
+
+/// Lets the app put the inflated CJK collection in a mapped file, so only the glyph data that is
+/// read stays in memory. Without one the whole collection lives on the heap.
+pub fn store_inflated_with(store: Store) {
+	let _ = STORE.set(store);
+}
+
 /// The bundled archive always inflates; a corrupt asset is a build defect, not a runtime path.
-fn cjk() -> Vec<u8> {
+fn cjk() -> FontBytes {
 	#[cfg(test)]
 	CJK_DECODES.with(|count| count.set(count.get() + 1));
+	let archive =
+		|| ruzstd::decoding::StreamingDecoder::new(CJK_ZSTD).expect("bundled CJK font archive");
+	if let Some(font) = STORE
+		.get()
+		.and_then(|store| store(&mut archive(), CJK_BYTES))
+	{
+		return font;
+	}
 	let mut font = Vec::with_capacity(CJK_BYTES);
-	ruzstd::decoding::FrameDecoder::new()
-		.decode_all_to_vec(CJK_ZSTD, &mut font)
-		.expect("bundled CJK font archive");
-	font
+	std::io::copy(&mut archive(), &mut font).expect("bundled CJK font archive");
+	Arc::new(font)
 }
 
 fn definitions(with_cjk: bool) -> FontDefinitions {
@@ -1124,7 +1142,7 @@ fn definitions(with_cjk: bool) -> FontDefinitions {
 	}
 	for (name, data) in with_cjk
 		.then(|| {
-			let mut data = FontData::from_owned(cjk());
+			let mut data = FontData::from_blob(cjk(), 0);
 			data.index = cjk_index(crate::i18n::current());
 			("Noto Sans CJK", data)
 		})
@@ -1307,7 +1325,7 @@ mod tests {
 		install(&ctx);
 		let custom_cjk = CustomFont {
 			name: "Synthetic CJK".into(),
-			data: FontData::from_owned(cjk()),
+			data: FontData::from_blob(cjk(), 0),
 		};
 		apply_custom(&ctx, Some(&custom_cjk));
 
@@ -1795,6 +1813,7 @@ mod tests {
 				<= 16 * 1024 * 1024
 		);
 		let collection = cjk();
+		let collection = (*collection).as_ref();
 		assert_eq!(collection.len(), CJK_BYTES);
 		for (language, index, glyph) in [
 			(crate::i18n::Language::Japanese, 0, 45132),
@@ -1802,12 +1821,12 @@ mod tests {
 			(crate::i18n::Language::ChineseTraditional, 3, 45134),
 		] {
 			assert_eq!(cjk_index(language), index);
-			let face = skrifa::FontRef::from_index(&collection, index).unwrap();
+			let face = skrifa::FontRef::from_index(collection, index).unwrap();
 			assert_eq!(face.charmap().map('骨'), Some(skrifa::GlyphId::new(glyph)));
 		}
 		let korean_index = cjk_index(crate::i18n::Language::Korean);
 		assert_eq!(korean_index, 1);
-		let korean_face = skrifa::FontRef::from_index(&collection, korean_index).unwrap();
+		let korean_face = skrifa::FontRef::from_index(collection, korean_index).unwrap();
 		for character in "한국어".chars() {
 			assert!(
 				korean_face
