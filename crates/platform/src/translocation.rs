@@ -15,19 +15,38 @@
 //! must not guess a path from string surgery.
 use std::path::{Path, PathBuf};
 
+/// Where a translocated bundle came from, and why not when it cannot be used.
+#[derive(Debug, PartialEq)]
+pub enum Original {
+	/// The validated original bundle to update in place.
+	Bundle(PathBuf),
+	/// The original sits on a mounted disk image, which cannot be replaced.
+	OnDiskImage,
+	/// No usable original: not translocated, unanswerable, or implausible.
+	Unavailable,
+}
+
 /// The original (non-translocated) bundle path for the translocated bundle
 /// `running`, when macOS reports where it was launched from.
 ///
-/// Returns `None` when `running` is not translocated, when the Security
-/// framework cannot answer, or when the answer is not a plausible bundle for
-/// the running executable: it must be named `<bundle>.app`, must not itself be
-/// translocated, and must contain the same `Contents/MacOS/<exe>` file. A path
-/// that fails these checks would make an updater replace the wrong thing, so
-/// it is rejected rather than trusted. `exe_name` is the running executable's
+/// A disk-image original is reported distinctly ([`Original::OnDiskImage`])
+/// so callers can give eject-and-drag guidance instead of generic recovery
+/// text. Every other unusable answer is [`Original::Unavailable`]: not
+/// translocated, unanswerable, or not a plausible bundle for the running
+/// executable (named `<bundle>.app`, not itself translocated, same
+/// `Contents/MacOS/<exe>` file). `exe_name` is the running executable's
 /// file name.
-pub fn original_bundle(running: &Path, exe_name: &std::ffi::OsStr) -> Option<PathBuf> {
-	let original = translocated_original(running)?;
-	validate_original(&original, exe_name)
+pub fn original_bundle(running: &Path, exe_name: &std::ffi::OsStr) -> Original {
+	let Some(original) = translocated_original(running) else {
+		return Original::Unavailable;
+	};
+	if on_disk_image(&original) {
+		return Original::OnDiskImage;
+	}
+	match validate_original(&original, exe_name) {
+		Some(path) => Original::Bundle(path),
+		None => Original::Unavailable,
+	}
 }
 
 /// Returns `Some(original)` only when `original` could be the bundle the
@@ -108,9 +127,8 @@ fn translocated_original(running: &Path) -> Option<PathBuf> {
 			return None;
 		}
 		// SAFETY: the returned URL follows the Create rule; CFRetained takes ownership.
-		let original = unsafe {
-			CFRetained::from_raw(std::ptr::NonNull::new(original.cast_mut() as *mut CFURL)?)
-		};
+		let original =
+			unsafe { CFRetained::from_raw(std::ptr::NonNull::new(original.cast_mut())?) };
 		original.to_file_path()
 	})();
 	// SAFETY: `library` came from dlopen above and is closed exactly once here.

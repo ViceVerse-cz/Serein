@@ -4205,6 +4205,12 @@ updates-update-settings-could-not-load-or-save-update-preferences-changes-may-no
 updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try = Serein 正在从磁盘镜像运行。请退出 Serein，在 Finder 中将 Serein.app 拖到“应用程序”文件夹，弹出镜像，然后从“应用程序”打开 Serein 再试一次。
 # Context: update_settings
 updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS 运行的是 Serein 的临时副本，而不是“应用程序”文件夹中的副本。请退出 Serein，然后在 Finder 中将原始的 Serein.app（在“下载”文件夹或下载解压的位置）拖到“应用程序”文件夹，如有提示请替换那里的副本，再从“应用程序”打开 Serein。在 Serein 运行期间移动应用，或用终端命令移动，都没有帮助。如果找不到原始应用，请从 Serein 发布页面下载一份新的副本，并将其拖到“应用程序”文件夹。
+# Context: update_settings
+updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again = 更新验证完成之前，已安装应用已发生更改。请重启 Serein 后重试。
+# Context: update_settings
+updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again = 更新安装之前，已安装应用已发生更改。请重启 Serein 后重试。
+# Context: update_settings
+updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again = 更新安装之前，已安装应用已发生更改，因此未替换任何内容。请重启 Serein 后重新下载更新。
 updates-update-settings-download-update = 下载更新
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = 在后台下载更新，准备好再重启。关闭此项后 Serein 仍会在启动与定期检查更新。

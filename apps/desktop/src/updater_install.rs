@@ -25,11 +25,19 @@ const WINDOWS_FILES: &[&str] = &[
 	"setup.ps1",
 ];
 
-/// Fluent keys for the macOS recovery instructions. Returned untranslated so
-/// the settings UI can resolve them in the language current at display time;
-/// the worker only prefixes them for storage.
+/// Fluent keys for macOS recovery and destination-change failures. Returned
+/// untranslated so the settings UI can resolve them in the language current
+/// at display time; the worker only prefixes them for storage. The refusal
+/// keys are produced on every platform (their marker is only written by the
+/// macOS helper; verification returns early elsewhere); the recovery keys
+/// above are macOS-only like the branch returning them.
+#[cfg(target_os = "macos")]
 pub(super) const DISK_IMAGE_KEY: &str = "updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try";
+#[cfg(target_os = "macos")]
 pub(super) const TRANSLOCATED_KEY: &str = "updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands";
+pub(super) const DEST_CHANGED_VERIFY_KEY: &str = "updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again";
+pub(super) const DEST_CHANGED_INSTALL_KEY: &str = "updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again";
+pub(super) const REFUSED_KEY: &str = "updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again";
 
 pub(super) fn flatpak_session() -> bool {
 	static FLATPAK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -170,10 +178,15 @@ fn install_macos(exe: PathBuf) -> Result<(PathBuf, PathBuf), String> {
 	{
 		let original = exe
 			.file_name()
-			.and_then(|name| platform::translocation::original_bundle(&running, name));
+			.map_or(platform::translocation::Original::Unavailable, |name| {
+				platform::translocation::original_bundle(&running, name)
+			});
 		let original = match original {
-			Some(original) if !platform::translocation::on_disk_image(&original) => original,
-			_ => {
+			platform::translocation::Original::Bundle(path) => path,
+			platform::translocation::Original::OnDiskImage => {
+				return Err(DISK_IMAGE_KEY.to_owned());
+			}
+			platform::translocation::Original::Unavailable => {
 				return Err(TRANSLOCATED_KEY.to_owned());
 			}
 		};
@@ -244,7 +257,7 @@ fn installation() -> Result<(PathBuf, PathBuf), String> {
 		{
 			return Err("Run Serein from an extracted release package to install updates; source builds cannot replace themselves.".into());
 		}
-		return Ok((root.clone(), root));
+		Ok((root.clone(), root))
 	}
 	#[cfg(not(any(target_os = "macos", windows)))]
 	{
@@ -330,10 +343,16 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 			);
 		}
 		if entry.path().join("refused").is_file() {
-			return Err(
-				"The installed application changed before the update could be installed, so nothing was replaced. Restart Serein and try downloading the update again."
-					.into(),
-			);
+			// Consume the refusal now: shutdown handed cleanup to the helper,
+			// which left the stage behind, and staging failure bypasses the
+			// download cleanup. Report once, then remove the backup-free stage
+			// so a retry can proceed; backup recovery below stays untouched.
+			let has_backup = entry.path().join("previous.app").exists()
+				|| entry.path().join("failed.app").exists();
+			if !has_backup {
+				cleanup(&entry.path());
+			}
+			return Err(REFUSED_KEY.to_owned());
 		}
 		let installed = entry.path().join("installed").is_file();
 		if !installed
@@ -870,16 +889,10 @@ fn verify_mac(
 	// fail-closed stop rather than a license to replace an unknown bundle.
 	let destination_id = signed_identity(destination)?;
 	if (destination_id.0, destination_id.1) != (anchor_id.0.clone(), anchor_id.1.clone()) {
-		return Err(
-			"The installed application changed before the update could be verified. Restart Serein and try again."
-				.into(),
-		);
+		return Err(DEST_CHANGED_VERIFY_KEY.to_owned());
 	}
 	if destination_id.2 != anchor_id.2 || destination_id.2.is_none() {
-		return Err(
-			"The installed application changed before the update could be verified. Restart Serein and try again."
-				.into(),
-		);
+		return Err(DEST_CHANGED_VERIFY_KEY.to_owned());
 	}
 	let status = Command::new("/usr/sbin/spctl")
 		.args(["--assess", "--type", "execute"])
@@ -938,10 +951,7 @@ pub(super) fn prepare_restart(
 			&installation.path,
 		)?;
 		if expected_hash.is_none() || verified_hash != expected_hash {
-			return Err(
-				"The installed application changed before the update could be installed. Restart Serein and try again."
-					.into(),
-			);
+			return Err(DEST_CHANGED_INSTALL_KEY.to_owned());
 		}
 		let expected_hash = expected_hash.expect("checked above");
 		let script = directory.join("install.sh");

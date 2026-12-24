@@ -4246,6 +4246,12 @@ updates-update-settings-could-not-load-or-save-update-preferences-changes-may-no
 updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try = Serein is running from a disk image. Quit Serein, drag Serein.app into Applications in Finder, eject the image, then open Serein from Applications and try again.
 # Context: update_settings
 updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS is running a temporary copy of Serein, not the copy in your Applications folder. Quit Serein, then in Finder drag the original Serein.app (in Downloads or wherever the download was unpacked) into Applications, replacing the copy there if asked, and open Serein from Applications. Moving the app while Serein is running, or with Terminal commands, does not help. If you can’t find the original app, download a fresh copy from the Serein releases page and drag that into Applications instead.
+# Context: update_settings
+updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again = The installed application changed before the update could be verified. Restart Serein and try again.
+# Context: update_settings
+updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again = The installed application changed before the update could be installed. Restart Serein and try again.
+# Context: update_settings
+updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again = The installed application changed before the update could be installed, so nothing was replaced. Restart Serein and try downloading the update again.
 updates-update-settings-download-update = Download update
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Download updates in the background. Restart when you are ready. Serein still checks at startup and periodically when this is off.
