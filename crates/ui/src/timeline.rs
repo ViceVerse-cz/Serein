@@ -6088,7 +6088,7 @@ impl TimelineView {
 								!message.unsupported && state.can_clear_embeds(message.channel, id);
 							if state.selected == Some(message.channel)
 								&& (!state.application_commands_cover(message.channel)
-									|| state.application_commands.retryable())
+									|| state.application_commands.stale)
 								&& !state.application_commands.loading
 							{
 								self.context_catalog_request = Some(message.channel);
