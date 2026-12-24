@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Serein contributors <serein@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 11:00:00 +0700
+Subject: [PATCH] Serein: lower glyph atlas budget and add trim helper
+
+Lower ATLAS_BUDGET_BYTES from 16 MiB to 6 MiB and add
+Fonts::trim_atlas_if_over (atlas clear) and
+Context::trim_font_atlas_if_over (wraps it and queues the replacement
+TextureId::default() delta in tex_manager) so hidden or minimized passes
+can reclaim oversized glyph atlas memory immediately.
+---
+ crates/egui/src/context.rs      | 21 +++++++++++++++++++++
+ crates/epaint/src/text/fonts.rs | 14 +++++++++++++-
+ 2 files changed, 34 insertions(+), 1 deletion(-)
+
+diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
+index 11b6a266..37d4104a 100644
+--- a/crates/egui/src/context.rs
++++ b/crates/egui/src/context.rs
+@@ -2946,6 +2946,27 @@ impl Context {
+         self.read(|ctx| Arc::clone(&ctx.tex_manager.0))
+     }
+ 
++    /// Shrink the shared font atlas back to its initial small allocation if it exceeds `max_bytes`,
++    /// queueing the texture replacement immediately so hidden/minimized passes also reclaim GPU VRAM.
++    pub fn trim_font_atlas_if_over(&self, max_bytes: usize) -> bool {
++        self.write(|ctx| {
++            let Some(fonts) = ctx.fonts.as_mut() else {
++                return false;
++            };
++            if fonts.trim_atlas_if_over(max_bytes) {
++                if let Some(font_image_delta) = fonts.font_image_delta() {
++                    ctx.tex_manager
++                        .0
++                        .write()
++                        .set(TextureId::default(), font_image_delta);
++                }
++                true
++            } else {
++                false
++            }
++        })
++    }
++
+     // ---------------------------------------------------------------------
+ 
+     /// Constrain the position of a window/area so it fits within the provided boundary.
+diff --git a/crates/epaint/src/text/fonts.rs b/crates/epaint/src/text/fonts.rs
+index 78a5a629..bede8348 100644
+--- a/crates/epaint/src/text/fonts.rs
++++ b/crates/epaint/src/text/fonts.rs
+@@ -104,7 +104,7 @@ pub struct Fonts {
+ /// The atlas otherwise only starts over when 80% of its rows are used. An atlas
+ /// `max_texture_side` wide (8192 on most GPUs) can then keep 256 MiB in RAM and as much
+ /// again on the GPU, mostly glyphs that a long-running app no longer shows.
+-const ATLAS_BUDGET_BYTES: usize = 16 * 1024 * 1024;
++const ATLAS_BUDGET_BYTES: usize = 6 * 1024 * 1024;
+ 
+ /// Text that needs more than the budget is rasterized again at most once per wait. The wait
+ /// doubles while that keeps happening, up to 8 times this, and returns here once a clear
+@@ -269,6 +269,18 @@ impl Fonts {
+         self.fonts.glyphs.take_delta()
+     }
+ 
++    /// Clear the glyph atlas if its image exceeds `max_bytes`, returning `true` if cleared.
++    pub fn trim_atlas_if_over(&mut self, max_bytes: usize) -> bool {
++        let [width, height] = self.fonts.glyphs.atlas().resolution();
++        if width * height * 4 > max_bytes {
++            self.fonts.glyphs.clear();
++            self.atlas_cleared();
++            true
++        } else {
++            false
++        }
++    }
++
+     #[inline]
+     pub fn options(&self) -> &TextOptions {
+         self.texture_atlas().options()
