@@ -80,6 +80,19 @@ struct Live {
 	/// waiting for the capture worker's more specific outcome.
 	stop_sent: bool,
 }
+impl Live {
+	/// Hide the inventory until the outgoing display can no longer capture the dialog.
+	fn protect_audio_inventory(&self, show_inventory: bool) -> bool {
+		if matches!(self.source, screen::SourceId::Window(_)) || self.worker.paused() {
+			return false;
+		}
+		if show_inventory {
+			self.worker.pause();
+		}
+		!self.worker.paused()
+	}
+}
+
 struct Closing {
 	context: Context,
 	started: Instant,
@@ -869,6 +882,9 @@ impl Screen {
 		if ui.screen.restarting {
 			ctx.request_repaint_after(Duration::from_millis(80));
 		}
+		ui.screen.capturing_display = self.live.as_ref().is_some_and(|live| {
+			live.protect_audio_inventory(ui.screen.open && ui.screen.list_audio_apps())
+		});
 		ui.screen.privacy_paused = self
 			.live
 			.as_ref()
@@ -1457,6 +1473,25 @@ mod tests {
 			call,
 			context,
 		)
+	}
+
+	#[test]
+	fn app_inventory_pauses_the_outgoing_display_before_preview() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let (_done, result) = mpsc::sync_channel(1);
+		let (mut desktop, _, _, _, _, _) = live_screen(&runtime, result);
+		let live = desktop.live.as_mut().unwrap();
+		live.source = screen::SourceId::Window(1);
+		assert!(!live.protect_audio_inventory(true));
+		assert!(!live.worker.paused());
+
+		live.source = screen::SourceId::Display(1);
+		assert!(live.protect_audio_inventory(false));
+		assert!(!live.protect_audio_inventory(true));
+		assert!(live.worker.paused());
+		assert!(!live.protect_audio_inventory(false));
 	}
 
 	#[test]

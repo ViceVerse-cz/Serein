@@ -38,6 +38,8 @@ struct ShareSelection {
 
 pub struct ScreenUi {
 	pub privacy_paused: bool,
+	/// The outgoing source can still capture this dialog.
+	pub capturing_display: bool,
 	pub staging: Option<Settings>,
 	pub private_preview: Option<egui::TextureHandle>,
 	pub context: Option<(u64, Id, u64)>,
@@ -76,6 +78,7 @@ impl Default for ScreenUi {
 		Self {
 			context: None,
 			privacy_paused: false,
+			capturing_display: false,
 			staging: None,
 			private_preview: None,
 			open: false,
@@ -370,6 +373,9 @@ impl ScreenUi {
 						{
 							ui.label(crate::i18n::translate("screen-audio-process-tree"));
 						}
+						if self.capturing_display {
+							return;
+						}
 						for app in &self.audio_apps {
 							if matches!(settings.audio_filter, AudioFilter::Apps(_))
 								&& settings.audio_filter.allows(app.id)
@@ -613,6 +619,12 @@ impl ScreenUi {
 		};
 		if cfg!(target_os = "windows") {
 			ui.label(translate("screen-audio-process-tree"));
+		}
+		// Apps mode can be selected after Desktop has already polled this frame.
+		if self.capturing_display {
+			ui.spinner();
+			ui.ctx().request_repaint();
+			return;
 		}
 		if self.audio_apps.is_empty() {
 			ui.label(translate("screen-audio-no-apps"));
