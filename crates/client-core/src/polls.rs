@@ -113,7 +113,7 @@ impl State {
 		})
 	}
 	/// The same poll, but only while the session can also read a page of its voters.
-	fn readable_poll_voters_source(&self, message: Id) -> Option<&Message> {
+	pub fn readable_poll_voters_source(&self, message: Id) -> Option<&Message> {
 		if self.auth != AuthState::Authenticated
 			|| !self.gateway_connected
 			|| self.freshness != Freshness::Fresh
