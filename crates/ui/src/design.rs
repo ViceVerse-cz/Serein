@@ -1124,7 +1124,9 @@ fn desktop_shows_through(ui: &egui::Ui) -> bool {
 	enabled && transparency > 0 && ui.layer_id() == egui::LayerId::background()
 }
 /// Give the main window's stock buttons, fields and separators the composer's [`glass`], so none
-/// stands out as a solid bar while the desktop shows through.
+/// stands out as a solid bar while the desktop shows through. The panel resize line shares the
+/// header rules' stroke: egui paints it from `noninteractive.bg_stroke` at idle and
+/// `hovered`/`active.fg_stroke` while dragging, none of which `palette().border` reaches.
 pub fn frost_controls(ui: &mut egui::Ui) {
 	if !desktop_shows_through(ui) {
 		return;
@@ -1136,6 +1138,8 @@ pub fn frost_controls(ui: &mut egui::Ui) {
 	visuals.widgets.inactive.bg_fill = fill;
 	visuals.widgets.inactive.weak_bg_fill = fill;
 	visuals.widgets.noninteractive.bg_stroke = edge;
+	visuals.widgets.hovered.fg_stroke = edge;
+	visuals.widgets.active.fg_stroke = edge;
 }
 pub fn palette_for(ctx: &egui::Context) -> Palette {
 	control_colors(ctx.theme() == egui::Theme::Dark, variant())
@@ -2724,6 +2728,18 @@ mod tests {
 				let visuals = ui.visuals();
 				assert_eq!(palette(ui).border.a() < 255, see_through);
 				assert_eq!(visuals.widgets.inactive.weak_bg_fill.a() < 255, see_through);
+				// The panel resize line reads these strokes, not `border`: idle is
+				// `noninteractive.bg_stroke`, hover/drag fade to `hovered`/`active.fg_stroke`.
+				for stroke in [
+					visuals.widgets.noninteractive.bg_stroke,
+					visuals.widgets.hovered.fg_stroke,
+					visuals.widgets.active.fg_stroke,
+				] {
+					assert_eq!(stroke.color.a() < 255, see_through, "{stroke:?}");
+					if see_through {
+						assert_eq!(stroke.color, hairline(ui).color);
+					}
+				}
 				egui::Area::new(egui::Id::unique("popup")).show(ui.ctx(), |ui| {
 					assert_eq!(palette(ui).border.a(), 255);
 					assert_eq!(ui.visuals().widgets.inactive.weak_bg_fill.a(), 255);
