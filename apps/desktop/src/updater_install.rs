@@ -28,14 +28,16 @@ const WINDOWS_FILES: &[&str] = &[
 /// Fluent keys for macOS recovery and destination-change failures. Returned
 /// untranslated so the settings UI can resolve them in the language current
 /// at display time; the worker only prefixes them for storage. The refusal
-/// keys are produced on every platform (their marker is only written by the
-/// macOS helper; verification returns early elsewhere); the recovery keys
-/// above are macOS-only like the branch returning them.
+/// keys: the verify/refusal keys are produced on every platform (the marker
+/// is only written by the macOS helper; verification returns early
+/// elsewhere), the install-change and recovery keys are macOS-only like the
+/// branches returning them.
 #[cfg(target_os = "macos")]
 pub(super) const DISK_IMAGE_KEY: &str = "updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try";
 #[cfg(target_os = "macos")]
 pub(super) const TRANSLOCATED_KEY: &str = "updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands";
 pub(super) const DEST_CHANGED_VERIFY_KEY: &str = "updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again";
+#[cfg(target_os = "macos")]
 pub(super) const DEST_CHANGED_INSTALL_KEY: &str = "updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again";
 pub(super) const REFUSED_KEY: &str = "updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again";
 
@@ -243,7 +245,7 @@ fn installation() -> Result<(PathBuf, PathBuf), String> {
 	};
 	#[cfg(target_os = "macos")]
 	{
-		return install_macos(exe);
+		install_macos(exe)
 	}
 	#[cfg(windows)]
 	{
