@@ -1884,6 +1884,8 @@ impl MessagingUi {
 			// Spelling settings and loaded dictionaries belong to the device; the worker
 			// loads them once and would not send them again.
 			spelling: std::mem::take(&mut self.spelling),
+			// The custom font belongs to the device and stays applied.
+			custom_font: std::mem::take(&mut self.custom_font),
 			..Self::default()
 		};
 		self.timeline.video.fullscreen_request = video_fullscreen_request;
@@ -6255,6 +6257,7 @@ impl MessagingUi {
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
 		design::sync_thin_dark_text(ui.ctx());
+		fonts::sync_light(ui.ctx());
 		rtl::scope(
 			ui.ctx(),
 			state.generation,

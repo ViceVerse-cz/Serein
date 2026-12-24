@@ -273,7 +273,8 @@ impl Desktop {
 		}
 		self.app_settings.apply(&mut self.messaging);
 		self.messaging.share_game_activity = self.game_activity.enabled;
-		ctx.memory_mut(|m| *m = egui::Memory::default());
+		ui::fonts::reset_memory(ctx);
+		ui::emoji::install(ctx);
 		ui::design::apply(ctx);
 		ctx.set_theme(self.appearance);
 		self.sync_system_theme(ctx);

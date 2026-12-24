@@ -129,6 +129,9 @@ browser with the image's public link; nothing is fetched by Serein or the plugin
 `thin_dark_text` (Preview) draws light text on dark surfaces from raw glyph coverage,
 without the default thickening of its edges, so it looks thinner. Light text on accent
 fills, such as white button labels, follows; light mode, fonts and text sizes do not change.
+`light_text` (Preview) draws regular text at font weight 300 instead of 400, in light and
+dark mode: the bundled Inter, variable fonts and installed families with a light face.
+Other fonts keep their regular face, and medium and semibold text does not change.
 
 Closing a result discards its pending app/draft proposal. It does not undo
 storage or appearance updates already accepted from that invocation. A panel's

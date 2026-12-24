@@ -6503,6 +6503,7 @@ extensions-ui-description-clear-urls = Elimina automáticamente elementos de seg
 extensions-ui-description-copy-emoji-markdown = Copia emojis del selector y las reacciones como texto con formato, como <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Busca imágenes con Google Lens, Bing, Yandex, TinEye o SauceNAO desde el menú contextual.
 extensions-ui-description-thinner-dark-text = Dibuja el texto claro sobre fondos oscuros sin engrosar sus bordes, más parecido a un navegador web.
+extensions-ui-description-light-text = Dibuja el texto normal con una variante más fina de la fuente, si la tiene, en modo claro y oscuro.
 extensions-ui-description-message-delete-protector = Mantiene en rojo los mensajes ya vistos en esta sesión tras su borrado. Se eliminan al desactivar o cerrar sesión.
 voice-settings-suppression-low = Baja
 voice-settings-suppression-high = Alta
