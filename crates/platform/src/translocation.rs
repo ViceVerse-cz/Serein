@@ -15,38 +15,19 @@
 //! must not guess a path from string surgery.
 use std::path::{Path, PathBuf};
 
-/// Where a translocated bundle came from, and why not when it cannot be used.
-#[derive(Debug, PartialEq)]
-pub enum Original {
-	/// The validated original bundle to update in place.
-	Bundle(PathBuf),
-	/// The original sits on a mounted disk image, which cannot be replaced.
-	OnDiskImage,
-	/// No usable original: not translocated, unanswerable, or implausible.
-	Unavailable,
-}
-
 /// The original (non-translocated) bundle path for the translocated bundle
 /// `running`, when macOS reports where it was launched from.
 ///
-/// A disk-image original is reported distinctly ([`Original::OnDiskImage`])
-/// so callers can give eject-and-drag guidance instead of generic recovery
-/// text. Every other unusable answer is [`Original::Unavailable`]: not
-/// translocated, unanswerable, or not a plausible bundle for the running
-/// executable (named `<bundle>.app`, not itself translocated, same
-/// `Contents/MacOS/<exe>` file). `exe_name` is the running executable's
-/// file name.
-pub fn original_bundle(running: &Path, exe_name: &std::ffi::OsStr) -> Original {
-	let Some(original) = translocated_original(running) else {
-		return Original::Unavailable;
-	};
-	if on_disk_image(&original) {
-		return Original::OnDiskImage;
-	}
-	match validate_original(&original, exe_name) {
-		Some(path) => Original::Bundle(path),
-		None => Original::Unavailable,
-	}
+/// Returns `None` when `running` is not translocated, when the Security
+/// framework cannot answer, or when the answer is not a plausible bundle for
+/// the running executable: it must be named `<bundle>.app`, must not itself be
+/// translocated or on a mounted disk image, and must contain the same
+/// `Contents/MacOS/<exe>` file. A path that fails these checks would make an
+/// updater replace the wrong thing, so it is rejected rather than trusted.
+/// `exe_name` is the running executable's file name.
+pub fn original_bundle(running: &Path, exe_name: &std::ffi::OsStr) -> Option<PathBuf> {
+	let original = translocated_original(running)?;
+	validate_original(&original, exe_name)
 }
 
 /// Returns `Some(original)` only when `original` could be the bundle the
@@ -170,14 +151,5 @@ mod tests {
 		std::fs::write(&translocated_exe, b"synthetic").unwrap();
 		assert_eq!(validate_original(&translocated, OsStr::new("serein")), None);
 		let _ = std::fs::remove_dir_all(&root);
-	}
-
-	#[test]
-	fn disk_image_detection_is_path_based() {
-		assert!(on_disk_image(Path::new("/Volumes/Serein/Serein.app")));
-		assert!(!on_disk_image(Path::new("/Applications/Serein.app")));
-		assert!(!on_disk_image(Path::new(
-			"/private/var/folders/AppTranslocation/x/Serein.app"
-		)));
 	}
 }

@@ -4175,16 +4175,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Güncelleme tercihleri ​​yüklenemedi veya kaydedilemedi. Değişiklikler yeniden başlatmadan sağ çıkamayabilir.
 # Context: update_settings
-# Context: update_settings
-updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try = Serein bir disk görüntüsünden çalışıyor. Serein’den çıkın, Finder’da Serein.app’i Uygulamalar’a sürükleyin, görüntüyü çıkarın, ardından Serein’i Uygulamalar’dan açıp tekrar deneyin.
-# Context: update_settings
 updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS, Uygulamalar klasöründeki kopya yerine Serein’in geçici bir kopyasını çalıştırıyor. Serein’den çıkın, ardından Finder’da özgün Serein.app’i (İndirilenler’de veya indirilenin açıldığı yerde) Uygulamalar’a sürükleyin; sorulursa oradaki kopyayı değiştirin ve Serein’i Uygulamalar’dan açın. Serein çalışırken uygulamayı taşımak ya da Terminal komutlarıyla taşımak işe yaramaz. Özgün uygulamayı bulamıyorsanız, Serein sürüm sayfasından yeni bir kopya indirip bunun yerine Uygulamalar’a sürükleyin.
 # Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again = Güncelleme doğrulanmadan önce yüklü uygulama değişti. Serein’i yeniden başlatıp tekrar deneyin.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again = Güncelleme yüklenmeden önce yüklü uygulama değişti. Serein’i yeniden başlatıp tekrar deneyin.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again = Güncelleme yüklenmeden önce yüklü uygulama değiştiği için hiçbir şey değiştirilmedi. Serein’i yeniden başlatıp güncellemeyi tekrar indirmeyi deneyin.
 updates-update-settings-download-update = Güncellemeyi indir
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Güncellemeleri arka planda indirin. Hazır olduğunuzda yeniden başlayın. Serein hala başlangıçta ve bu kapalı olduğunda periyodik olarak kontrol ediyor.

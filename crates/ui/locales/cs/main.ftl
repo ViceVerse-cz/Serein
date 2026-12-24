@@ -4195,16 +4195,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Nelze načíst nebo uložit předvolby aktualizace. Změny nemusí přežít restart.
 # Context: update_settings
-# Context: update_settings
-updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try = Serein běží z diskového obrazu. Ukončete Serein, přetáhněte ve Finderu Serein.app do složky Aplikace, vysuňte obraz a pak Serein otevřete ze složky Aplikace a zkuste to znovu.
-# Context: update_settings
 updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS spouští dočasnou kopii Sereinu, ne tu ve složce Aplikace. Ukončete Serein a pak ve Finderu přetáhněte původní Serein.app (ze složky Stažené položky nebo odkud byl archiv rozbalen) do složky Aplikace, přičemž případnou stávající kopii nahraďte, a otevřete Serein ze složky Aplikace. Přesunutí aplikace za běhu Sereinu nebo příkazy v Terminálu nepomůže. Pokud původní aplikaci nemůžete najít, stáhněte si čerstvou kopii ze stránky vydání Sereinu a přetáhněte ji do složky Aplikace.
 # Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again = Nainstalovaná aplikace se změnila dříve, než bylo možné aktualizaci ověřit. Restartujte Serein a zkuste to znovu.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again = Nainstalovaná aplikace se změnila dříve, než bylo možné aktualizaci nainstalovat. Restartujte Serein a zkuste to znovu.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again = Nainstalovaná aplikace se změnila dříve, než bylo možné aktualizaci nainstalovat, takže nebylo nic nahrazeno. Restartujte Serein a zkuste aktualizaci stáhnout znovu.
 updates-update-settings-download-update = Stáhnout aktualizaci
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Stahujte aktualizace na pozadí. Restartujte, až budete připraveni. Serein stále kontroluje při spuštění a pravidelně, když je vypnutý.

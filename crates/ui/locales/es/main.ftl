@@ -4181,16 +4181,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = No se pudieron cargar ni guardar las preferencias de actualización. Es posible que los cambios no sobrevivan al reinicio.
 # Context: update_settings
-# Context: update_settings
-updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try = Serein se está ejecutando desde una imagen de disco. Salga de Serein, arrastre Serein.app a Aplicaciones en Finder, expulse la imagen, abra Serein desde Aplicaciones y vuelva a intentarlo.
-# Context: update_settings
 updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS está ejecutando una copia temporal de Serein, no la copia de su carpeta Aplicaciones. Salga de Serein y, en Finder, arrastre la Serein.app original (en Descargas o donde se descomprimió la descarga) a Aplicaciones, reemplazando la copia que haya allí si se le pregunta, y abra Serein desde Aplicaciones. Mover la aplicación mientras Serein está en ejecución, o con comandos del Terminal, no sirve. Si no encuentra la aplicación original, descargue una copia nueva desde la página de versiones de Serein y arrástrela a Aplicaciones.
 # Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again = La aplicación instalada cambió antes de que la actualización pudiera verificarse. Reinicie Serein e inténtelo de nuevo.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again = La aplicación instalada cambió antes de que la actualización pudiera instalarse. Reinicie Serein e inténtelo de nuevo.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again = La aplicación instalada cambió antes de que la actualización pudiera instalarse, así que no se reemplazó nada. Reinicie Serein e intente descargar la actualización de nuevo.
 updates-update-settings-download-update = Descargar actualización
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Descarga actualizaciones en segundo plano. Reinicie cuando esté listo. Serein todavía verifica al inicio y periódicamente cuando está desactivado.

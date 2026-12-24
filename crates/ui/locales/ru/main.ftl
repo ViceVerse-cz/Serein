@@ -4213,16 +4213,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Не удалось загрузить или сохранить настройки обновлений. Изменения могут не сохраниться после перезапуска.
 # Context: update_settings
-# Context: update_settings
-updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try = Serein запущен с образа диска. Закройте Serein, перетащите Serein.app в папку «Программы» в Finder, извлеките образ, затем откройте Serein из папки «Программы» и попробуйте снова.
-# Context: update_settings
 updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS запускает временную копию Serein, а не копию в папке «Программы». Закройте Serein, затем в Finder перетащите оригинальный Serein.app (из папки «Загрузки» или из места, куда был распакован загруженный файл) в папку «Программы», заменив находящуюся там копию, если будет предложено, и откройте Serein из папки «Программы». Перемещение приложения во время работы Serein или командами Терминала не помогает. Если вы не можете найти оригинальное приложение, скачайте свежую копию со страницы релизов Serein и перетащите её в папку «Программы».
 # Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again = Установленное приложение изменилось до того, как обновление можно было проверить. Перезапустите Serein и попробуйте снова.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again = Установленное приложение изменилось до того, как обновление можно было установить. Перезапустите Serein и попробуйте снова.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again = Установленное приложение изменилось до того, как обновление можно было установить, поэтому ничего не было заменено. Перезапустите Serein и снова скачайте обновление.
 updates-update-settings-download-update = Скачать обновление
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Скачивать обновления в фоне и перезапускаться, когда вам удобно. Если выключено, Serein всё равно проверяет обновления при запуске и периодически.

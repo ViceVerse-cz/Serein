@@ -25,22 +25,6 @@ const WINDOWS_FILES: &[&str] = &[
 	"setup.ps1",
 ];
 
-/// Fluent keys for macOS recovery and destination-change failures. Returned
-/// untranslated so the settings UI can resolve them in the language current
-/// at display time; the worker only prefixes them for storage. The refusal
-/// keys: the verify/refusal keys are produced on every platform (the marker
-/// is only written by the macOS helper; verification returns early
-/// elsewhere), the install-change and recovery keys are macOS-only like the
-/// branches returning them.
-#[cfg(target_os = "macos")]
-pub(super) const DISK_IMAGE_KEY: &str = "updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try";
-#[cfg(target_os = "macos")]
-pub(super) const TRANSLOCATED_KEY: &str = "updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands";
-pub(super) const DEST_CHANGED_VERIFY_KEY: &str = "updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again";
-#[cfg(target_os = "macos")]
-pub(super) const DEST_CHANGED_INSTALL_KEY: &str = "updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again";
-pub(super) const REFUSED_KEY: &str = "updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again";
-
 pub(super) fn flatpak_session() -> bool {
 	static FLATPAK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 	*FLATPAK.get_or_init(|| {
@@ -154,7 +138,7 @@ fn verify_appimage(path: &Path) -> Result<(), String> {
 /// through the Security framework instead. A launch straight from a mounted
 /// disk image has no writable original to recover.
 #[cfg(target_os = "macos")]
-fn install_macos(exe: PathBuf) -> Result<(PathBuf, PathBuf), String> {
+fn install_macos(exe: PathBuf) -> Result<PathBuf, String> {
 	fn bundle_of(exe: &Path) -> Option<PathBuf> {
 		let app = exe.parent()?.parent()?.parent()?;
 		if exe.file_name().is_none_or(|name| name != "serein")
@@ -172,32 +156,28 @@ fn install_macos(exe: PathBuf) -> Result<(PathBuf, PathBuf), String> {
 		"Run the installed Serein.app to install updates; source builds cannot replace themselves.",
 	)?;
 	if platform::translocation::on_disk_image(&running) {
-		return Err(DISK_IMAGE_KEY.to_owned());
+		return Err(
+			"Move Serein to Applications or another writable folder before updating.".into(),
+		);
 	}
 	if running
 		.components()
 		.any(|c| c.as_os_str() == "AppTranslocation")
 	{
-		let original = exe
+		return match exe
 			.file_name()
-			.map_or(platform::translocation::Original::Unavailable, |name| {
-				platform::translocation::original_bundle(&running, name)
-			});
-		let original = match original {
-			platform::translocation::Original::Bundle(path) => path,
-			platform::translocation::Original::OnDiskImage => {
-				return Err(DISK_IMAGE_KEY.to_owned());
-			}
-			platform::translocation::Original::Unavailable => {
-				return Err(TRANSLOCATED_KEY.to_owned());
-			}
+			.and_then(|name| platform::translocation::original_bundle(&running, name))
+		{
+			Some(original) => Ok(original),
+			None => Err(ui::i18n::translate(
+				"updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands",
+			)),
 		};
-		// The running copy anchors publisher continuity; the recovered path is only a destination.
-		return Ok((original, running));
 	}
-	Ok((running.clone(), running))
+	Ok(running)
 }
-fn installation() -> Result<(PathBuf, PathBuf), String> {
+
+fn installation() -> Result<PathBuf, String> {
 	let exe = std::env::current_exe()
 		.and_then(fs::canonicalize)
 		.map_err(|_| "Cannot locate the installed application.".to_owned())?;
@@ -227,7 +207,7 @@ fn installation() -> Result<(PathBuf, PathBuf), String> {
 		let image = PathBuf::from(std::env::var_os("APPIMAGE").ok_or("Missing AppImage path.")?);
 		let image = fs::canonicalize(image).map_err(|_| "Cannot locate the installed AppImage.")?;
 		verify_appimage(&image)?;
-		return Ok((image.clone(), image));
+		return Ok(image);
 	}
 	// canonicalize returns extended Windows paths; PowerShell 5.1 expects ordinary drive/UNC paths.
 	#[cfg(windows)]
@@ -251,37 +231,23 @@ fn installation() -> Result<(PathBuf, PathBuf), String> {
 	{
 		let root = exe
 			.parent()
-			.ok_or("Cannot locate the installed application folder.")?
-			.to_owned();
+			.ok_or("Cannot locate the installed application folder.")?;
 		if exe.file_name().is_none_or(|name| name != "serein.exe")
 			|| !root.join("THIRD_PARTY_NOTICES.md").is_file()
 			|| !root.join("licenses").is_dir()
 		{
 			return Err("Run Serein from an extracted release package to install updates; source builds cannot replace themselves.".into());
 		}
-		Ok((root.clone(), root))
+		Ok(root.to_owned())
 	}
 	#[cfg(not(any(target_os = "macos", windows)))]
 	{
-		let _ = &exe;
 		Err("Use your package manager to update Serein on Linux.".into())
 	}
 }
 
-/// Where an update goes, and which bundle proves the publisher.
-///
-/// `path` is the bundle to replace. On a normal launch it is the running
-/// bundle; on a translocated launch it is the recovered original, and then
-/// `anchor` is the running (translocated) copy the user launched, so
-/// publisher verification never trusts whoever occupies `path` later.
-#[derive(Clone)]
-pub(super) struct StagedInstallation {
-	pub(super) path: PathBuf,
-	pub(super) anchor: PathBuf,
-}
-
 pub(super) fn create_stage() -> Result<Staged, String> {
-	let (installation, anchor) = installation()?;
+	let installation = installation()?;
 	let parent = if cfg!(any(target_os = "macos", target_os = "linux")) {
 		installation
 			.parent()
@@ -344,34 +310,6 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 					.into(),
 			);
 		}
-		if entry.path().join("refused").is_file() {
-			// A refusal belongs to the installation that recorded it. Another
-			// copy in this folder must neither consume it nor be blocked by it,
-			// so a different destination skips the stage entirely instead of
-			// falling through to the leftover cleanup below.
-			let recorded = fs::read(entry.path().join("expected-destination"))
-				.ok()
-				.filter(|bytes| !bytes.is_empty() && bytes.len() <= 4096);
-			let mine = recorded
-				.as_deref()
-				.is_some_and(|bytes| installation.as_os_str().as_encoded_bytes() == bytes);
-			if !mine {
-				continue;
-			}
-			// Consume the refusal now: shutdown handed cleanup to the helper,
-			// which left the stage behind, and staging failure bypasses the
-			// download cleanup. Report once, then remove the backup-free stage
-			// so a retry can proceed; stages with backups keep the recovery
-			// reporting below.
-			let has_backup = entry.path().join("previous.app").exists()
-				|| entry.path().join("previous").exists()
-				|| entry.path().join("failed.app").exists()
-				|| entry.path().join("previous.AppImage").exists();
-			if !has_backup {
-				cleanup(&entry.path());
-			}
-			return Err(REFUSED_KEY.to_owned());
-		}
 		let installed = entry.path().join("installed").is_file();
 		if !installed
 			&& (entry.path().join("previous.app").exists()
@@ -405,10 +343,7 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 		.map_err(|_| "Cannot mark update storage ownership.".to_owned())?;
 	Ok(Staged {
 		directory,
-		installation: StagedInstallation {
-			path: installation,
-			anchor,
-		},
+		installation,
 	})
 }
 fn process_alive(pid: u32) -> bool {
@@ -669,7 +604,7 @@ impl<R: Seek> Seek for MetadataReader<R> {
 
 pub(super) fn unpack(
 	directory: &Path,
-	installed: &StagedInstallation,
+	installed: &Path,
 	cancel: &AtomicBool,
 ) -> Result<(), String> {
 	if cfg!(target_os = "linux") {
@@ -709,7 +644,6 @@ pub(super) fn unpack(
 		return Err("The update archive contains too many files.".into());
 	}
 	let destination = directory.join("package");
-	let mut destination_hash: Option<String> = None;
 	fs::create_dir(&destination).map_err(|_| "Cannot create update staging storage.".to_owned())?;
 	let mut paths = HashSet::new();
 	let mut total = 0_u64;
@@ -827,37 +761,20 @@ pub(super) fn unpack(
 		{
 			return Err("The update does not contain Serein.app.".into());
 		}
-		destination_hash = verify_mac(
-			&destination.join("Serein.app"),
-			&installed.anchor,
-			&installed.path,
-		)?;
+		verify_mac(&destination.join("Serein.app"), installed)?;
 	} else if !destination.join("serein.exe").is_file()
 		|| !destination.join("licenses").is_dir()
 		|| !destination.join("THIRD_PARTY_NOTICES.md").is_file()
 	{
 		return Err("The update is missing its executable or bundled notices.".into());
 	}
-	if let Some(hash) = destination_hash {
-		fs::write(directory.join("expected-cdhash"), hash)
-			.map_err(|_| "Cannot record the verified destination.".to_owned())?;
-		fs::write(
-			directory.join("expected-destination"),
-			installed.path.as_os_str().as_encoded_bytes(),
-		)
-		.map_err(|_| "Cannot record the verified destination.".to_owned())?;
-	}
 	fs::remove_file(directory.join("package.zip"))
 		.map_err(|_| "Cannot clean the verified update archive.".to_owned())?;
 	Ok(())
 }
-fn verify_mac(
-	candidate: &Path,
-	anchor: &Path,
-	destination: &Path,
-) -> Result<Option<String>, String> {
+fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 	if !cfg!(target_os = "macos") {
-		return Ok(None);
+		return Ok(());
 	}
 	let status = Command::new("/usr/bin/codesign")
 		.args(["--verify", "--deep", "--strict"])
@@ -869,7 +786,7 @@ fn verify_mac(
 	if !status.success() {
 		return Err("The update's macOS signature is invalid.".into());
 	}
-	fn signed_identity(app: &Path) -> Result<(String, String, Option<String>), String> {
+	fn identity(app: &Path) -> Result<(String, String), String> {
 		let output = Command::new("/usr/bin/codesign")
 			.args(["-d", "--verbose=4"])
 			.arg(app)
@@ -888,34 +805,12 @@ fn verify_mac(
 			.lines()
 			.find_map(|line| line.strip_prefix("Identifier="))
 			.ok_or("The update has no bundle signing identifier.")?;
-		let cd_hash = text
-			.lines()
-			.find_map(|line| line.strip_prefix("CDHash="))
-			.filter(|hash| {
-				!hash.is_empty() && hash.len() <= 128 && hash.bytes().all(|b| b.is_ascii_hexdigit())
-			})
-			.map(str::to_owned);
-		Ok((team.into(), identifier.into(), cd_hash))
+		Ok((team.into(), identifier.into()))
 	}
-	// Publisher continuity is anchored to the bundle the user actually launched
-	// (the translocated copy when recovering), never to whatever currently
-	// occupies the destination path.
-	let anchor_id = signed_identity(anchor)?;
-	let new_id = signed_identity(candidate)?;
-	if (anchor_id.0.clone(), anchor_id.1.clone()) != (new_id.0.clone(), new_id.1.clone())
-		|| new_id.1 != "cz.viceverse.serein"
-	{
+	let old = identity(installed)?;
+	let new = identity(candidate)?;
+	if old != new || new.1 != "cz.viceverse.serein" {
 		return Err("The update was not signed by this Serein publisher.".into());
-	}
-	// The destination must still be the inspected bundle: same publisher and,
-	// when available, the same code hash recorded for it. A missing hash is a
-	// fail-closed stop rather than a license to replace an unknown bundle.
-	let destination_id = signed_identity(destination)?;
-	if (destination_id.0, destination_id.1) != (anchor_id.0.clone(), anchor_id.1.clone()) {
-		return Err(DEST_CHANGED_VERIFY_KEY.to_owned());
-	}
-	if destination_id.2 != anchor_id.2 || destination_id.2.is_none() {
-		return Err(DEST_CHANGED_VERIFY_KEY.to_owned());
 	}
 	let status = Command::new("/usr/sbin/spctl")
 		.args(["--assess", "--type", "execute"])
@@ -927,7 +822,7 @@ fn verify_mac(
 	if !status.success() {
 		return Err("macOS Gatekeeper did not accept the update.".into());
 	}
-	Ok(destination_id.2)
+	Ok(())
 }
 
 pub(super) struct Prepared {
@@ -942,7 +837,7 @@ impl Prepared {
 }
 pub(super) fn prepare_restart(
 	directory: &Path,
-	installation: &StagedInstallation,
+	installation: &Path,
 	version: Option<&str>,
 ) -> Result<Prepared, String> {
 	let mut nonce = [0_u8; 8];
@@ -959,34 +854,16 @@ pub(super) fn prepare_restart(
 	let _ = version;
 	#[cfg(target_os = "macos")]
 	let mut child = {
-		let expected_hash = fs::read_to_string(directory.join("expected-cdhash"))
-			.ok()
-			.and_then(|text| {
-				let text = text.trim();
-				(!text.is_empty()
-					&& text.len() <= 128
-					&& text.bytes().all(|b| b.is_ascii_hexdigit()))
-				.then(|| text.to_owned())
-			});
-		let verified_hash = verify_mac(
-			&directory.join("package/Serein.app"),
-			&installation.anchor,
-			&installation.path,
-		)?;
-		if expected_hash.is_none() || verified_hash != expected_hash {
-			return Err(DEST_CHANGED_INSTALL_KEY.to_owned());
-		}
-		let expected_hash = expected_hash.expect("checked above");
+		verify_mac(&directory.join("package/Serein.app"), installation)?;
 		let script = directory.join("install.sh");
 		fs::write(&script, MAC_HELPER)
 			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
 		Command::new("/bin/sh")
 			.arg(&script)
 			.arg(directory)
-			.arg(&installation.path)
+			.arg(installation)
 			.arg(std::process::id().to_string())
 			.arg(&marker)
-			.arg(&expected_hash)
 			.current_dir("/")
 			.stdin(Stdio::null())
 			.stdout(Stdio::null())
@@ -997,7 +874,7 @@ pub(super) fn prepare_restart(
 	#[cfg(target_os = "linux")]
 	let mut child = {
 		let _ = version;
-		if self::installation()?.0.as_path() != installation.path.as_path() {
+		if self::installation()?.as_path() != installation {
 			return Err("The installed AppImage moved; restart before updating.".into());
 		}
 		verify_appimage(&directory.join("package.AppImage"))?;
@@ -1008,7 +885,7 @@ pub(super) fn prepare_restart(
 			.env_remove("LD_PRELOAD")
 			.arg(&script)
 			.arg(directory)
-			.arg(&installation.path)
+			.arg(installation)
 			.arg(std::process::id().to_string())
 			.arg(&marker)
 			.current_dir("/")
@@ -1024,7 +901,7 @@ pub(super) fn prepare_restart(
 		fs::write(&script, WINDOWS_HELPER)
 			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
 		let plan = serde_json::json!({
-			"installation": installation.path,
+			"installation": installation,
 			"parent": std::process::id(),
 			"files": WINDOWS_FILES,
 			"marker": marker,
@@ -1088,7 +965,6 @@ stage=$1
 installed=$2
 parent=$3
 commit=$4
-expected=$5
 printf '%s\n' "$$" > "$stage/helper-ready"
 count=0
 while [ ! -f "$commit" ]; do
@@ -1104,14 +980,6 @@ while /bin/kill -0 "$parent" 2>/dev/null; do
   /bin/sleep 1
 done
 backup="$stage/previous.app"
-# Re-verify the destination is unchanged right before replacing it: codesign
-# prints "CDHash=<hex>" with -dvvvv. Any mismatch stops the update; the stage
-# marker is left in the stage for the next attempt's recovery reporting.
-current=$(/usr/bin/codesign -dvvvv "$installed" 2>&1 | /usr/bin/grep '^CDHash=' | /usr/bin/cut -d= -f2)
-if [ -z "$current" ] || [ "$current" != "$expected" ]; then
-  /bin/printf 'changed\n' > "$stage/refused"
-  exit 1
-fi
 if ! /bin/mv "$installed" "$backup"; then
   /usr/bin/open "$installed" || true
   exit 1

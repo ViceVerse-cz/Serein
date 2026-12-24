@@ -4240,16 +4240,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Không thể tải hoặc lưu tùy chọn cập nhật. Những thay đổi có thể không tồn tại khi khởi động lại.
 # Context: update_settings
-# Context: update_settings
-updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try = Serein đang chạy từ một ảnh đĩa. Thoát Serein, kéo Serein.app vào Ứng dụng trong Finder, tháo ảnh đĩa, sau đó mở Serein từ Ứng dụng và thử lại.
-# Context: update_settings
 updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS đang chạy một bản sao tạm thời của Serein, không phải bản sao trong thư mục Ứng dụng của bạn. Hãy thoát Serein, sau đó trong Finder kéo Serein.app gốc (trong Tải xuống hoặc nơi đã giải nén bản tải xuống) vào Ứng dụng, thay thế bản sao ở đó nếu được hỏi, rồi mở Serein từ Ứng dụng. Di chuyển ứng dụng trong khi Serein đang chạy, hoặc bằng lệnh Terminal, sẽ không có tác dụng. Nếu bạn không tìm thấy ứng dụng gốc, hãy tải một bản sao mới từ trang phát hành của Serein và kéo nó vào Ứng dụng thay thế.
 # Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-verified-restart-serein-and-try-again = Ứng dụng đã cài đặt đã thay đổi trước khi bản cập nhật có thể được xác minh. Hãy khởi động lại Serein và thử lại.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-restart-serein-and-try-again = Ứng dụng đã cài đặt đã thay đổi trước khi bản cập nhật có thể được cài đặt. Hãy khởi động lại Serein và thử lại.
-# Context: update_settings
-updates-update-settings-the-installed-application-changed-before-the-update-could-be-installed-so-nothing-was-replaced-restart-serein-and-try-downloading-the-update-again = Ứng dụng đã cài đặt đã thay đổi trước khi bản cập nhật có thể được cài đặt, nên không có gì bị thay thế. Hãy khởi động lại Serein và tải lại bản cập nhật.
 updates-update-settings-download-update = Tải xuống bản cập nhật
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Tải xuống các bản cập nhật trong nền. Khởi động lại khi bạn đã sẵn sàng. Serein vẫn kiểm tra khi khởi động và định kỳ khi tính năng này tắt.

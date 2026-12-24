@@ -63,23 +63,6 @@ impl Default for Updates {
 		}
 	}
 }
-/// Resolves a stored update status for display.
-///
-/// Recovery failures are stored as `Update failed: <fluent-key>` by the
-/// worker so they can be translated in the language current at display time
-/// when the user switches languages after the failure. Plain status text and
-/// unrecognized keys pass through unchanged.
-pub(super) fn display_status(status: &str) -> String {
-	let Some(key) = status.strip_prefix("Update failed: ") else {
-		return status.to_owned();
-	};
-	if key.starts_with("updates-update-settings-") {
-		format!("Update failed: {}", crate::i18n::translate_if_key(key))
-	} else {
-		status.to_owned()
-	}
-}
-
 impl MessagingUi {
 	/// Whether the account card grows an update row, which it does only while Serein's own
 	/// title bar is hidden: the title-bar button is the only other place the prompt appears.
@@ -161,7 +144,10 @@ impl MessagingUi {
 		});
 		response
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
-		let open = !dismiss && response.on_hover_text(display_status(&status)).clicked();
+		let open = !dismiss
+			&& response
+				.on_hover_text(crate::i18n::translate_if_key(&status))
+				.clicked();
 		if dismiss {
 			self.updates.banner_dismissed = Some(ready);
 		}
@@ -415,7 +401,7 @@ impl MessagingUi {
 						);
 						ui.add(
 							egui::Label::new(
-								egui::RichText::new(display_status(&self.updates.status))
+								egui::RichText::new(&self.updates.status)
 									.size(13.0)
 									.color(colors.muted),
 							)
