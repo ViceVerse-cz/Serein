@@ -3410,6 +3410,33 @@ impl Desktop {
 			self.diagnostics_save = None;
 		}
 	}
+	/// Sends the replacement close when a held close's preferences are durable
+	/// (or its flush budget is spent). Runs from `logic` too, so a minimized
+	/// window can finish closing without a UI pass.
+	fn complete_save_folder_close(&mut self, ctx: &egui::Context) {
+		if self.save_folder_close_pending
+			&& !self.downloads.has_saved_folder()
+			&& (self.app_settings.durable() || self.save_folder_close_attempts >= 3)
+		{
+			self.save_folder_close_pending = false;
+			if self.save_folder_close_attempts >= 3 && !self.app_settings.durable() {
+				self.save_folder_close_exhausted = true;
+			}
+			// Re-check the privacy gate: work accepted while this close waited
+			// must not ride the earlier approval past pending cleanup.
+			let cleanup_pending = self.forgetting || self.cache_clears.pending();
+			if cleanup_pending && !self.tray_window.system_close() {
+				self.close_after_cleanup = true;
+				self.close_approved = false;
+				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+			} else {
+				ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+			}
+		}
+		if self.save_folder_close_pending {
+			ctx.request_repaint();
+		}
+	}
 	fn save_app_preferences(&mut self) {
 		if self.fixture_only || self.state.demo {
 			return;
@@ -7078,18 +7105,21 @@ impl eframe::App for Desktop {
 			// race it and lose a folder saved while it was writing.
 			let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
 			while self.app_settings.state.saving && std::time::Instant::now() < deadline {
-				let outcome = self.cache.as_ref().and_then(|cache| {
-					cache
-						.receive
-						.recv_timeout(std::time::Duration::from_millis(50))
-						.ok()
-				});
-				match outcome {
-					Some((_, cache::Outcome::AppPreferencesSaved(result), _)) => {
+				let Some(cache) = self.cache.as_ref() else {
+					break;
+				};
+				let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+				match cache.receive.recv_timeout(remaining.min(
+					std::time::Duration::from_millis(50),
+				)) {
+					Ok((_, cache::Outcome::AppPreferencesSaved(result), _)) => {
 						self.app_settings.acknowledge_save(&result);
 					}
-					Some(_) => {}
-					None => break,
+					// A quiet interval is not a disconnection: keep waiting
+					// until the deadline, so a late ack still lands.
+					Ok(_) => {}
+					Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+					Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
 				}
 			}
 		}
@@ -7212,9 +7242,16 @@ impl eframe::App for Desktop {
 			&& !self.fixture_only
 			&& !self.state.demo
 			&& self.app_settings.uncommitted()
+			&& self.app_settings.retry_ready()
 		{
+			// Bounded by the retry counter's backoff, so a contended store
+			// cannot stall tray/session handling on every hidden pass.
 			self.app_settings.save_sync();
 		}
+		if let Some(delay) = self.app_settings.retry_delay() {
+			ctx.request_repaint_after(delay);
+		}
+		self.complete_save_folder_close(ctx);
 		// Here too, not only in `ui`: a timed status must end while the window is minimized or
 		// hidden, when eframe runs only `logic`.
 		self.sync_own_presence(ctx);
@@ -7919,19 +7956,7 @@ impl eframe::App for Desktop {
 				ctx.request_repaint();
 			}
 		}
-		if self.save_folder_close_pending
-			&& !self.downloads.has_saved_folder()
-			&& (self.app_settings.durable() || self.save_folder_close_attempts >= 3)
-		{
-			self.save_folder_close_pending = false;
-			if self.save_folder_close_attempts >= 3 && !self.app_settings.durable() {
-				self.save_folder_close_exhausted = true;
-			}
-			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-		}
-		if self.save_folder_close_pending {
-			ctx.request_repaint();
-		}
+		self.complete_save_folder_close(ctx);
 		self.poll_avatars(&ctx);
 		if let Some((scope, result)) = self.group_icon.poll(&self.state) {
 			self.messaging.accept_group_icon(&ctx, scope, result);

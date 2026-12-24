@@ -13,6 +13,9 @@ pub struct Settings {
 	/// it even when nothing else changed, without overwriting a newer edit.
 	pending: Option<AppPreferences>,
 	committed: Option<AppPreferences>,
+	/// Consecutive worker/sync write failures, driving `retry_after` backoff.
+	sync_failures: u32,
+	retry_after: Option<std::time::Instant>,
 }
 
 /// The rules as they may be persisted: valid ones only, in order, within the
@@ -48,6 +51,38 @@ impl Settings {
 		}
 		settings
 	}
+	/// The store already holds `current`: a revert to the committed snapshot
+	/// needs no write, so drop the stale dirty/failure state (and snapshot).
+	fn reconcile_committed(&mut self) {
+		if !self.state.saving
+			&& self.committed.is_some()
+			&& self.committed.as_ref() == Some(&self.current)
+		{
+			self.state.dirty = false;
+			self.state.failed = false;
+			if self.pending != self.committed {
+				self.pending = self.committed.clone();
+			}
+		}
+	}
+	/// Whether an automatic retry may run yet; a new snapshot bypasses this.
+	pub fn retry_ready(&self) -> bool {
+		self.retry_after
+			.is_none_or(|deadline| std::time::Instant::now() >= deadline)
+	}
+	/// How long until the next automatic retry is due, if one is scheduled.
+	pub fn retry_delay(&self) -> Option<std::time::Duration> {
+		self.retry_after
+			.map(|deadline| deadline.saturating_duration_since(std::time::Instant::now()))
+	}
+	fn note_sync_failure(&mut self) {
+		self.state.failed = true;
+		self.sync_failures = self.sync_failures.saturating_add(1);
+		let shift = self.sync_failures.saturating_sub(1).min(5);
+		self.retry_after = Some(
+			std::time::Instant::now() + std::time::Duration::from_millis(250 << shift),
+		);
+	}
 	pub fn save(&mut self, cache: Option<&crate::cache::Cache>, generation: u64) -> bool {
 		// Never replace an unread preference row with startup defaults after a read failure.
 		if !self.loaded {
@@ -62,9 +97,13 @@ impl Settings {
 			// `pending` keeps the exact handed-over snapshot until its result arrives.
 			self.current.save_folder = None;
 		}
-		// Nothing new to store: the pending snapshot is this one and either it is
-		// already committed or it waits for its retry below (`saving` is false then).
-		if self.pending.as_ref() == Some(&self.current) && self.committed == self.pending {
+		self.reconcile_committed();
+		if !self.state.dirty {
+			return false;
+		}
+		// Back off after failed writes; a newer snapshot retries immediately.
+		// Queue rejections never arm this, so a full queue still retries next frame.
+		if !self.retry_ready() && self.pending.as_ref() == Some(&self.current) {
 			return false;
 		}
 		let accepted = cache.is_some_and(|cache| {
@@ -96,12 +135,16 @@ impl Settings {
 			}
 			if self.current.is_valid() {
 				self.state.dirty = true;
+				self.sync_failures = 0;
+				self.retry_after = None;
 			}
 			return;
 		}
 		let previous = self.current.save_folder.replace(folder);
 		if self.current.is_valid() {
 			self.state.dirty = true;
+			self.sync_failures = 0;
+			self.retry_after = None;
 		} else {
 			self.current.save_folder = previous;
 		}
@@ -139,12 +182,15 @@ impl Settings {
 		match self.pending.clone() {
 			Some(pending) if result.is_ok() => {
 				self.committed = Some(pending.clone());
+				self.sync_failures = 0;
+				self.retry_after = None;
 				if self.current == pending {
 					self.state.dirty = false;
 				}
 			}
 			Some(_) => {
 				self.state.dirty = true;
+				self.note_sync_failure();
 			}
 			None => {}
 		}
@@ -156,15 +202,19 @@ impl Settings {
 		if self.state.saving {
 			return false;
 		}
-		if !self.loaded
-			|| self.pending.as_ref() == Some(&self.current) && self.committed == self.pending
-		{
+		if !self.loaded {
+			self.state.failed = true;
 			return false;
+		}
+		self.reconcile_committed();
+		if self.committed.as_ref() == Some(&self.current) {
+			return true;
 		}
 		if !self.current.is_valid() {
 			self.current.save_folder = None;
 		}
 		if !self.current.is_valid() {
+			self.note_sync_failure();
 			return false;
 		}
 		let stored = local_store::LocalStore::open_default()
@@ -175,6 +225,10 @@ impl Settings {
 			self.committed = self.pending.clone();
 			self.state.dirty = false;
 			self.state.failed = false;
+			self.sync_failures = 0;
+			self.retry_after = None;
+		} else {
+			self.note_sync_failure();
 		}
 		stored
 	}
@@ -254,6 +308,7 @@ impl Settings {
 			if value.is_valid() {
 				self.current = value;
 				self.state.dirty = true;
+				self.reconcile_committed();
 			}
 		}
 	}
@@ -1000,6 +1055,39 @@ mod tests {
 		assert!(!settings.uncommitted());
 		// Committed and unchanged: no further write is queued.
 		assert!(!settings.save(Some(&cache), 0));
+	}
+
+	#[test]
+	fn reverting_to_the_committed_snapshot_clears_dirty_and_backs_off_after_failure() {
+		use std::sync::mpsc;
+		let (send, _commands) = mpsc::sync_channel(16);
+		let (_events, receive) = mpsc::sync_channel(16);
+		let cache = crate::cache::Cache::for_test(send, receive);
+		let mut settings = Settings::from_preferences(Ok(AppPreferences::default()));
+		let mut ui = ui::MessagingUi::default();
+		settings.apply(&mut ui);
+
+		// A queue-rejected edit that is then reverted needs no write at all.
+		ui.notifications_enabled = !ui.notifications_enabled;
+		settings.observe(&ui);
+		assert!(settings.state.dirty);
+		ui.notifications_enabled = settings.current.notifications_enabled;
+		settings.observe(&ui);
+		assert!(!settings.state.dirty);
+		assert!(settings.durable());
+		assert!(!settings.save(Some(&cache), 0));
+
+		// A failed write parks the retry; a new edit bypasses the park.
+		ui.notifications_enabled = !ui.notifications_enabled;
+		settings.observe(&ui);
+		assert!(settings.save(Some(&cache), 0));
+		settings.acknowledge_save(&Err(local_store::StoreError::Unavailable));
+		assert!(settings.state.failed);
+		assert!(!settings.retry_ready());
+		assert!(!settings.save(Some(&cache), 0));
+		ui.notifications_enabled = !ui.notifications_enabled;
+		settings.observe(&ui);
+		assert!(settings.save(Some(&cache), 0));
 	}
 
 	#[test]
