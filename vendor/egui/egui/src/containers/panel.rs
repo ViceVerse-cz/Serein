@@ -227,6 +227,11 @@ pub struct Panel {
     resizable: bool,
     drag_to_open: bool,
     show_separator_line: bool,
+    /// Serein: explicit strokes for the resize line, from [`Self::resize_line_stroke`].
+    /// `(idle, interactive)`: `idle` paints only where the separator line is shown;
+    /// `interactive` paints while hovered/dragged. `None` keeps the stock
+    /// `visuals.widgets` strokes (see [`Ui::resize_line_stroke`]).
+    resize_line_stroke: Option<(Stroke, Stroke)>,
 
     /// _Outer_ size (including [`Frame`] margin & border):
     /// the width for a vertical panel, or the height for a horizontal panel.
@@ -313,6 +318,7 @@ impl Panel {
             resizable: true,
             drag_to_open: true,
             show_separator_line: true,
+            resize_line_stroke: None,
             default_outer_size,
             outer_size_range,
             slide_fraction: 1.0,
@@ -378,6 +384,28 @@ impl Panel {
     #[inline]
     pub fn show_separator_line(mut self, show_separator_line: bool) -> Self {
         self.show_separator_line = show_separator_line;
+        self
+    }
+
+    /// Stroke of the resize (draggable separator) line.
+    ///
+    /// `idle` is used only where the separator line itself is shown
+    /// ([`Self::show_separator_line`] and not mostly slid off), exactly like the stock
+    /// idle stroke; `interactive` is used while the line is hovered or dragged. Pass
+    /// the same stroke twice for one treatment in every state.
+    ///
+    /// Default: `None`, and the line follows `visuals.widgets` like upstream — idle is
+    /// `noninteractive.bg_stroke`, hover fades to `hovered.fg_stroke`, dragging uses
+    /// `active.fg_stroke`. Those hover/drag strokes are shared with ordinary controls
+    /// (their glyphs read `fg_stroke`), so an app that wants a fainter hover/drag line
+    /// without fading its icons sets its own strokes here instead of in the visuals.
+    /// A collapsed panel's grab handle has no idle line, so only `interactive` applies
+    /// there, and only while hovered or dragged.
+    ///
+    /// The line is 1pt wide by default; this only replaces its colour/alpha.
+    #[inline]
+    pub fn resize_line_stroke(mut self, idle: Stroke, interactive: Stroke) -> Self {
+        self.resize_line_stroke = Some((idle, interactive));
         self
     }
 
@@ -1012,8 +1040,20 @@ impl Panel {
         } else {
             Stroke::NONE
         };
-        let stroke =
-            parent_ui.resize_line_stroke(self.resize_id(parent_ui), resize_highlight, idle_stroke);
+        let stroke = match self.resize_line_stroke {
+            // Serein: caller-supplied strokes; see [`Self::resize_line_stroke`].
+            // Idle still honours `show_separator_line`/`slide_fraction`, like the stock
+            // `idle_stroke` above, so opting out of the separator (e.g. over a window
+            // background image) hides the line until hover/drag.
+            Some((_, interactive)) if resize_highlight != HighlightState::Idle => interactive,
+            Some((idle, _)) if show_separator_line && 0.01 < self.slide_fraction => idle,
+            Some(_) => Stroke::NONE,
+            None => parent_ui.resize_line_stroke(
+                self.resize_id(parent_ui),
+                resize_highlight,
+                idle_stroke,
+            ),
+        };
         if 0.0 < stroke.width {
             // Nudged inward, to keep the line inside the panel's own (shifted)
             // rect: `parent_ui`'s painter sits below the panels that come after
@@ -1155,9 +1195,22 @@ impl Panel {
         }
 
         // Invisible until hovered, so the handle doesn't read as a stray line at
-        // the edge of the screen.
-        let stroke =
-            ui.resize_line_stroke(resize_id, HighlightState::from(&response), Stroke::NONE);
+        // the edge of the screen. A caller stroke follows the same rule: the
+        // interactive stroke only, and only while hovered or dragged; the
+        // `show_separator_line` opt-out does not apply (there is no idle line
+        // to suppress, and the handle itself is invisible until hovered).
+        let stroke = match self.resize_line_stroke {
+            Some((_, interactive))
+                if matches!(
+                    HighlightState::from(&response),
+                    HighlightState::Hovered | HighlightState::Active
+                ) =>
+            {
+                interactive
+            }
+            Some(_) => Stroke::NONE,
+            None => ui.resize_line_stroke(resize_id, HighlightState::from(&response), Stroke::NONE),
+        };
         if 0.0 < stroke.width {
             // The collapsed panel occupies no space of its own, so the line has to
             // go _inside_ the area the following panels use — which means painting

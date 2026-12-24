@@ -57,6 +57,7 @@ were renumbered.
 | 0035 | Serein | `egui` | The default theme no longer pins `TextEdit` content to the top left, so single-line fields center their text, hint and cursor as `TextEdit` documents. |
 | 0036 | Serein | `egui`, `egui-winit` | Applies Firefox’s default GTK Wayland pixel gain (4×) and coasts on release using egui’s kinetic decay. winit 0.30 drops `axis_source`, so the adapter looks for a start phase or a switch from line to pixel deltas, and requires a stop phase to coast. |
 | 0037 | Serein | `egui-wgpu` | `WgpuSetupCreateNew::fallback` starts over with another setup when the first cannot draw the first window, described below. |
+| 0038 | Serein | `egui` | `Panel::resize_line_stroke` lets a panel paint its draggable separator with caller idle/interactive strokes, instead of the shared `visuals.widgets` hover/drag strokes. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -245,6 +246,22 @@ and adapters belong to their instance, so an app had to load all of them to keep
 device fails with the current one; `Painter` then replaces the instance and creates the surface
 again. Without a fallback, the default, nothing changes. Serein (`apps/desktop/src/gpu.rs`) uses it
 on Linux to try Vulkan, or the chosen API, before it loads the drivers of the others.
+
+## Serein patch: resize line stroke
+
+Patch 0038: a panel's draggable separator is painted from the shared `visuals.widgets` — idle
+from `noninteractive.bg_stroke`, hover fading to `hovered.fg_stroke`, dragging with
+`active.fg_stroke`. Those hover/drag strokes are also the glyph colour of ordinary hovered
+controls (Serein's inline add-reaction pill reads `fg_stroke` for its smile icon), so an app
+cannot fade the line on hover/drag through the visuals without fading its icons too.
+`Panel::resize_line_stroke(idle, interactive)` opts a panel into one caller stroke at idle
+(only where the separator line itself is shown) and one while hovered or dragged; a
+collapsed panel's grab handle shows only the interactive stroke, only while hovered or
+dragged. Unset panels keep the stock strokes. Serein
+(`crates/ui/src/design.rs::resize_line_edge`, wired in `lib.rs` and `interface_ui.rs`) paints
+its navigation splitter in the theme accent at reduced alpha once desktop transparency shows
+through, and `palette.border`/`palette.text_strong` when opaque — matching the sidebar/chat
+header rules at idle with visible drag feedback.
 
 ## Serein patch: Wayland image paste and clipboard fixes
 

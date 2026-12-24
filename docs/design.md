@@ -19,8 +19,8 @@ A process-wide `Variant` recolours the whole application on top of egui's light/
 
 | Preset | Surfaces |
 |---|---|
-| Serein | House neutral greys: dark (`#0e0e10` / `#141416` / `#18181b` / `#202023`) or light (`#e4e4e7` / `#f2f2f4` / white), following System/Light/Dark |
-| Eclipse | Deep black surfaces for OLED displays; plain white in light mode |
+| Serein | House neutral greys: dark (`#0e0e10` / `#141416` / `#18181b` / `#202023`) or light (`#e4e4e7` / `#f2f2f4` / `#fcfcfc`), following System/Light/Dark |
+| Eclipse | Deep black surfaces for OLED displays; light (`#f4f4f6` / `#f8f8fa` / `#fcfcfc`) |
 | Slate | Blue-grey surfaces: dark (`#1b1f2a` / `#262b38` / `#2c3140`) or light (`#d5dbe6` / `#e6eaf1` / `#f4f6fa`) |
 | Nightfall, Ember, Verdant, Afterglow | Gradient backdrop under translucent surfaces: a deep one under black coats, or a pastel one under white coats in light mode |
 
