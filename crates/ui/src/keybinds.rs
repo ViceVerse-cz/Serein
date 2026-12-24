@@ -507,8 +507,12 @@ fn row(
 			if design::text_action(ui, &crate::i18n::translate("keybinds-row-reset")).clicked() {
 				let default = Keybinds::default().chord(action).clone();
 				// Reset must not create a duplicate: an older profile can hold the default chord
-				// on another action (see settle_new_actions), leaving this row unassigned.
-				if let Some(other) = bindings.conflict(&default, Some(action), None) {
+				// on another action (see settle_new_actions), leaving this row unassigned. An
+				// empty default (an optional action) is the way to clear a row, so it never
+				// clashes — several rows can be unassigned at once.
+				if !default.key.is_empty()
+					&& let Some(other) = bindings.conflict(&default, Some(action), None)
+				{
 					show_conflict(ui, target, other);
 				} else {
 					*bindings.chord_mut(action) = default;

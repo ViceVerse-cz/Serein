@@ -64,13 +64,11 @@ impl Command {
 	fn from_tag(tag: isize) -> Option<Self> {
 		COMMANDS.get(usize::try_from(tag).ok()?).copied()
 	}
-	/// egui reads these shortcuts itself; a menu key equivalent would swallow the key. Settings
-	/// is here because its chord is the configured Open Settings binding, read in the view.
+	/// egui reads these shortcuts itself; a menu key equivalent would swallow the key.
 	fn typed_in_view(self) -> bool {
 		matches!(
 			self,
-			Self::Settings
-				| Self::Undo
+			Self::Undo
 				| Self::Redo
 				| Self::Cut
 				| Self::Copy
@@ -139,6 +137,12 @@ impl Target {
 		let state = self.ivars();
 		let app = NSApplication::sharedApplication(self.mtm());
 		if self.responder(command, item) {
+			return true;
+		}
+		if command == Command::Settings {
+			// No key equivalent (the configured Open Settings chord belongs to egui), so this
+			// only ever fires on a click — keep it enabled while the window is hidden, since
+			// choosing it is how the hidden window comes back.
 			return true;
 		}
 		if command.typed_in_view() {
