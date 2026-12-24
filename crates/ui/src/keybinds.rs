@@ -490,7 +490,7 @@ fn row(
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
 							.size(10.0)
-							.color(colors.accent),
+							.color(design::accent_text_on_raised(ui)),
 					);
 				}
 				side_needs_global_hint(ui, action, bindings.chord(action), bindings.global_enabled);
@@ -655,7 +655,7 @@ fn custom_row(
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
 							.size(10.0)
-							.color(colors.accent),
+							.color(design::accent_text_on_raised(ui)),
 					);
 				}
 				side_needs_global_hint(

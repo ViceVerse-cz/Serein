@@ -385,7 +385,10 @@ impl Panel {
         self
     }
 
-    /// Stroke of the resize (draggable separator) line, in every interaction state.
+    /// Stroke of the resize (draggable separator) line. When set, it is used while the
+    /// line is hovered or dragged, and at idle only where the separator line itself is
+    /// shown ([`Self::show_separator_line`] and not mostly slid off), exactly like the
+    /// stock idle stroke.
     ///
     /// Default: `None`, and the line follows `visuals.widgets` like upstream — idle is
     /// `noninteractive.bg_stroke`, hover fades to `hovered.fg_stroke`, dragging uses
@@ -1032,8 +1035,12 @@ impl Panel {
             Stroke::NONE
         };
         let stroke = match self.resize_line_stroke {
-            // Serein: caller-supplied stroke in every state; see [`Self::resize_line_stroke`].
-            Some(stroke) if 0.01 < self.slide_fraction => stroke,
+            // Serein: caller-supplied stroke while interacting; see [`Self::resize_line_stroke`].
+            // Idle still honours `show_separator_line`/`slide_fraction`, like the stock
+            // `idle_stroke` above, so opting out of the separator (e.g. over a window
+            // background image) hides the line until hover/drag.
+            Some(stroke) if resize_highlight != HighlightState::Idle => stroke,
+            Some(stroke) if show_separator_line && 0.01 < self.slide_fraction => stroke,
             Some(_) => Stroke::NONE,
             None => parent_ui.resize_line_stroke(
                 self.resize_id(parent_ui),
@@ -1184,7 +1191,7 @@ impl Panel {
         // Invisible until hovered, so the handle doesn't read as a stray line at
         // the edge of the screen.
         let stroke = match self.resize_line_stroke {
-            // Serein: caller-supplied stroke in every state; see [`Self::resize_line_stroke`].
+            // Serein: caller-supplied stroke; see [`Self::resize_line_stroke`].
             Some(stroke) => stroke,
             None => ui.resize_line_stroke(resize_id, HighlightState::from(&response), Stroke::NONE),
         };

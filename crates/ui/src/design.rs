@@ -1086,7 +1086,7 @@ fn customize(mut palette: Palette, primary: Option<[u8; 3]>) -> Palette {
 	palette
 }
 /// Whichever of a light or dark tint of `base` reads better against `background`.
-fn readable_tint(base: Color32, background: Color32) -> Color32 {
+pub(crate) fn readable_tint(base: Color32, background: Color32) -> Color32 {
 	let light = base.lerp_to_gamma(Color32::WHITE, 0.55);
 	let dark = base.lerp_to_gamma(Color32::BLACK, 0.45);
 	if contrast(light, background) >= contrast(dark, background) {
@@ -1094,6 +1094,14 @@ fn readable_tint(base: Color32, background: Color32) -> Color32 {
 	} else {
 		dark
 	}
+}
+/// `accent` as small text on `raised`: the accent itself is a fill (buttons, selection),
+/// and several presets' accents sit below 4.5:1 as 10pt labels on their own raised
+/// surface (the default accent is 4.43:1 on light `chat`, 3.82:1 on light `raised`).
+/// Tint it toward whichever of black/white reads better there, like mention text.
+pub fn accent_text_on_raised(ui: &egui::Ui) -> Color32 {
+	let p = palette(ui);
+	readable_tint(p.accent, p.raised)
 }
 pub(crate) fn theme_preview_palette(ui: &egui::Ui, theme: &extensions::Theme) -> Palette {
 	let base = builtin_colors(ui.visuals().dark_mode, variant());
@@ -1149,8 +1157,8 @@ pub fn frost_controls(ui: &mut egui::Ui) {
 /// strokes every hovered control also reads for its glyph, so they must stay at full
 /// strength. Paint the accent treatment here instead: the theme accent at reduced alpha
 /// over transparency, still faint but recognisably the line being dragged. Pass the result
-/// to egui's `Panel::resize_line_stroke`, which uses it in every state; unset panels keep
-/// the stock strokes.
+/// to egui's `Panel::resize_line_stroke`, which honours it while hovered/dragged and at
+/// idle only where the separator line is shown; unset panels keep the stock strokes.
 pub fn resize_line_edge(ui: &egui::Ui) -> Stroke {
 	let palette = palette(ui);
 	if desktop_shows_through(ui) {

@@ -57,7 +57,7 @@ were renumbered.
 | 0035 | Serein | `egui` | The default theme no longer pins `TextEdit` content to the top left, so single-line fields center their text, hint and cursor as `TextEdit` documents. |
 | 0036 | Serein | `egui`, `egui-winit` | Applies Firefox’s default GTK Wayland pixel gain (4×) and coasts on release using egui’s kinetic decay. winit 0.30 drops `axis_source`, so the adapter looks for a start phase or a switch from line to pixel deltas, and requires a stop phase to coast. |
 | 0037 | Serein | `egui-wgpu` | `WgpuSetupCreateNew::fallback` starts over with another setup when the first cannot draw the first window, described below. |
-| 0038 | Serein | `egui` | `Panel::resize_line_stroke` lets a panel paint its draggable separator with one caller stroke in every state, instead of the shared `visuals.widgets` hover/drag strokes. |
+| 0038 | Serein | `egui` | `Panel::resize_line_stroke` lets a panel paint its draggable separator with one caller stroke while hovered/dragged, instead of the shared `visuals.widgets` hover/drag strokes. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -254,7 +254,8 @@ from `noninteractive.bg_stroke`, hover fading to `hovered.fg_stroke`, dragging w
 `active.fg_stroke`. Those hover/drag strokes are also the glyph colour of ordinary hovered
 controls (Serein's inline add-reaction pill reads `fg_stroke` for its smile icon), so an app
 cannot fade the line on hover/drag through the visuals without fading its icons too.
-`Panel::resize_line_stroke(Stroke)` opts a panel into one caller stroke in every state (the
+`Panel::resize_line_stroke(Stroke)` opts a panel into one caller stroke while the line is
+hovered or dragged, and at idle only where the separator line itself is shown (the
 collapsed grab handle included), falling back to the stock strokes when unset. Serein
 (`crates/ui/src/design.rs::resize_line_edge`, wired in `lib.rs` and `interface_ui.rs`) paints
 its navigation splitter in the theme accent at reduced alpha once desktop transparency shows

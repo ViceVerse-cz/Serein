@@ -12,86 +12,49 @@ cannot fade the line on hover/drag through the visuals without
 fading its icons too.
 
 Panel::resize_line_stroke(Stroke) opts a panel into one caller stroke
-in every state (the collapsed grab handle included), falling back to
-the stock strokes when unset. Serein paints its navigation splitter
-in the theme accent at reduced alpha once desktop transparency
-shows through, and palette.border when opaque (matching the
-sidebar/chat header rules, which the stock idle stroke already
-matches only in opaque themes).
+while the line is hovered or dragged, and at idle only where the
+separator line itself is shown (show_separator_line and not mostly
+slid off), like the stock idle stroke. Unset panels keep the stock
+strokes. Serein paints its navigation splitter in the theme accent at
+reduced alpha once desktop transparency shows through, and
+palette.border when opaque (matching the sidebar/chat header rules,
+which the stock idle stroke already matches only in opaque themes).
 ---
-
 --- a/crates/egui/src/containers/panel.rs
 +++ b/crates/egui/src/containers/panel.rs
-@@ -227,6 +227,9 @@
-     resizable: bool,
-     drag_to_open: bool,
-     show_separator_line: bool,
-+    /// Serein: explicit stroke for the resize line, from [`Self::resize_line_stroke`].
-+    /// `None` keeps the stock `visuals.widgets` strokes (see [`Ui::resize_line_stroke`]).
-+    resize_line_stroke: Option<Stroke>,
- 
-     /// _Outer_ size (including [`Frame`] margin & border):
-     /// the width for a vertical panel, or the height for a horizontal panel.
-@@ -313,6 +316,7 @@
-             resizable: true,
-             drag_to_open: true,
-             show_separator_line: true,
-+            resize_line_stroke: None,
-             default_outer_size,
-             outer_size_range,
-             slide_fraction: 1.0,
-@@ -378,6 +382,21 @@
-     #[inline]
-     pub fn show_separator_line(mut self, show_separator_line: bool) -> Self {
-         self.show_separator_line = show_separator_line;
-+        self
-+    }
-+
-+    /// Stroke of the resize (draggable separator) line, in every interaction state.
-+    ///
-+    /// Default: `None`, and the line follows `visuals.widgets` like upstream — idle is
-+    /// `noninteractive.bg_stroke`, hover fades to `hovered.fg_stroke`, dragging uses
-+    /// `active.fg_stroke`. Those hover/drag strokes are shared with ordinary controls
-+    /// (their glyphs read `fg_stroke`), so an app that wants a fainter hover/drag line
-+    /// without fading its icons sets its own stroke here instead of in the visuals.
-+    ///
-+    /// The line is 1pt wide by default; this only replaces its colour/alpha.
-+    #[inline]
-+    pub fn resize_line_stroke(mut self, stroke: Stroke) -> Self {
-+        self.resize_line_stroke = Some(stroke);
+@@ -385,7 +385,10 @@
          self
      }
  
-@@ -1012,8 +1031,16 @@
-         } else {
+-    /// Stroke of the resize (draggable separator) line, in every interaction state.
++    /// Stroke of the resize (draggable separator) line. When set, it is used while the
++    /// line is hovered or dragged, and at idle only where the separator line itself is
++    /// shown ([`Self::show_separator_line`] and not mostly slid off), exactly like the
++    /// stock idle stroke.
+     ///
+     /// Default: `None`, and the line follows `visuals.widgets` like upstream — idle is
+     /// `noninteractive.bg_stroke`, hover fades to `hovered.fg_stroke`, dragging uses
+@@ -1032,8 +1035,12 @@
              Stroke::NONE
          };
--        let stroke =
--            parent_ui.resize_line_stroke(self.resize_id(parent_ui), resize_highlight, idle_stroke);
-+        let stroke = match self.resize_line_stroke {
-+            // Serein: caller-supplied stroke in every state; see [`Self::resize_line_stroke`].
-+            Some(stroke) if 0.01 < self.slide_fraction => stroke,
-+            Some(_) => Stroke::NONE,
-+            None => parent_ui.resize_line_stroke(
-+                self.resize_id(parent_ui),
-+                resize_highlight,
-+                idle_stroke,
-+            ),
-+        };
-         if 0.0 < stroke.width {
-             // Nudged inward, to keep the line inside the panel's own (shifted)
-             // rect: `parent_ui`'s painter sits below the panels that come after
-@@ -1156,8 +1183,11 @@
- 
+         let stroke = match self.resize_line_stroke {
+-            // Serein: caller-supplied stroke in every state; see [`Self::resize_line_stroke`].
+-            Some(stroke) if 0.01 < self.slide_fraction => stroke,
++            // Serein: caller-supplied stroke while interacting; see [`Self::resize_line_stroke`].
++            // Idle still honours `show_separator_line`/`slide_fraction`, like the stock
++            // `idle_stroke` above, so opting out of the separator (e.g. over a window
++            // background image) hides the line until hover/drag.
++            Some(stroke) if resize_highlight != HighlightState::Idle => stroke,
++            Some(stroke) if show_separator_line && 0.01 < self.slide_fraction => stroke,
+             Some(_) => Stroke::NONE,
+             None => parent_ui.resize_line_stroke(
+                 self.resize_id(parent_ui),
+@@ -1184,7 +1191,7 @@
          // Invisible until hovered, so the handle doesn't read as a stray line at
          // the edge of the screen.
--        let stroke =
--            ui.resize_line_stroke(resize_id, HighlightState::from(&response), Stroke::NONE);
-+        let stroke = match self.resize_line_stroke {
-+            // Serein: caller-supplied stroke in every state; see [`Self::resize_line_stroke`].
-+            Some(stroke) => stroke,
-+            None => ui.resize_line_stroke(resize_id, HighlightState::from(&response), Stroke::NONE),
-+        };
-         if 0.0 < stroke.width {
-             // The collapsed panel occupies no space of its own, so the line has to
-             // go _inside_ the area the following panels use — which means painting
+         let stroke = match self.resize_line_stroke {
+-            // Serein: caller-supplied stroke in every state; see [`Self::resize_line_stroke`].
++            // Serein: caller-supplied stroke; see [`Self::resize_line_stroke`].
+             Some(stroke) => stroke,
+             None => ui.resize_line_stroke(resize_id, HighlightState::from(&response), Stroke::NONE),
+         };
