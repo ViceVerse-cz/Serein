@@ -1155,10 +1155,12 @@ impl State {
 		{
 			self.voice.preview = None;
 		}
-		if let Some(channel) = self.voice.active.as_ref().map(|call| call.channel)
-			&& !self.has_voice_access(channel)
+		// A call waiting to rejoin a new Gateway session is judged once READY brings permissions.
+		if let Some(call) = &self.voice.active
+			&& (call.reconnecting.is_none() || self.gateway_connected)
+			&& !self.has_voice_access(call.channel)
 		{
-			self.end_voice_channel(channel);
+			self.end_voice_channel(call.channel);
 		}
 	}
 }

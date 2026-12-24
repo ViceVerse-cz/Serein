@@ -1020,8 +1020,9 @@ async fn run_inner(
 								   },
 								   13=>{
 									   let user=id(data,"user_id")?;mixer.remove(user);receivers.remove(user);if let Some(decoder)=decoder.as_ref(){remove_decoder(decoder,user);}
+									   // Own removal: only the Gateway can say whether it was deliberate.
+									   if user==credentials.user.0 {return Err(client_core::voice::CONNECTION_CLOSED);}
 									   if security.is_transport_only() {
-										   if user==credentials.user.0 {return Err(DISCONNECTED_BY_DISCORD);}
 										   continue;
 									   }
 									   let was_group_member=dave.is_group_member(user);
@@ -1144,9 +1145,10 @@ async fn run_inner(
 							   }
 						   },
 						   Message::Ping(data)=>send(&mut ws,Message::Pong(data)).await?,
-						   // Kicked, rate limited, or call terminated: Discord says not to reconnect.
-						   Message::Close(Some(frame)) if matches!(u16::from(frame.code),4014|4021|4022)=>return Err(DISCONNECTED_BY_DISCORD),
-						   Message::Close(_)=>return Err("Discord voice connection closed; rejoin the call"),
+						   // Rate limited or call terminated: Discord says not to reconnect. Any other
+						   // close, 4014 included, ends the call only if the Gateway removed this account.
+						   Message::Close(Some(frame)) if matches!(u16::from(frame.code),4021|4022)=>return Err(DISCONNECTED_BY_DISCORD),
+						   Message::Close(_)=>return Err(client_core::voice::CONNECTION_CLOSED),
 						   Message::Pong(_)=>{},
 						   _=>return Err("Unsupported voice websocket frame"),
 					   }
@@ -3781,7 +3783,11 @@ mod tests {
 					.await
 					.unwrap()
 					.unwrap(),
-				Err(DISCONNECTED_BY_DISCORD)
+				Err(if terminal_code == 4014 {
+					client_core::voice::CONNECTION_CLOSED
+				} else {
+					DISCONNECTED_BY_DISCORD
+				})
 			);
 			drop(control_tx);
 		} else {
@@ -4294,7 +4300,7 @@ mod tests {
 				.await
 				.unwrap()
 				.unwrap(),
-			Err(DISCONNECTED_BY_DISCORD)
+			Err(client_core::voice::CONNECTION_CLOSED)
 		);
 		server.await.unwrap();
 	}

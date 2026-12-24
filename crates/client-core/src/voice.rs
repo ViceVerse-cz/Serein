@@ -17,6 +17,10 @@ pub const MAX_WATCHED_STREAMS: usize = 2;
 pub const CALL_FULL: &str = "This call has too many participants";
 /// Why a join into a guild channel at its user limit is refused.
 pub const CHANNEL_FULL: &str = "This voice channel is full";
+/// Why joined media dropped when the voice server closed it. Discord also closes it (4014)
+/// when it replaces the server or ends the Gateway session, so only the Gateway can say the
+/// account was removed.
+pub const CONNECTION_CLOSED: &str = "Discord voice connection closed; rejoin the call";
 pub const MAX_DM_CALLS: usize = 64;
 pub const MAX_DM_CALL_BYTES: usize = MAX_DM_CALLS * size_of::<Id>();
 /// People in voice across every server, named members taking about 300 bytes each.
@@ -2170,6 +2174,22 @@ impl ClientState {
 		{
 			self.voice.active = None;
 			self.voice.pending_dm_streams.clear();
+		}
+	}
+	/// A fresh Gateway session dropped every voice state this account had. A call this device
+	/// joined stays and waits to be rejoined, as Discord's client does; anything else fails.
+	pub fn reset_voice_session(&mut self, reason: &'static str) {
+		let joined = self.voice.active.take_if(|call| {
+			call.phase != Phase::Failed
+				&& (call.connected_at.is_some() || call.reconnecting.is_some())
+		});
+		self.disconnect_voice(reason);
+		if let Some(mut call) = joined {
+			call.participants.clear();
+			let request = call.request;
+			let attempt = call.reconnecting.map_or(1, |(attempt, _)| attempt);
+			self.voice.active = Some(call);
+			self.reconnect_call(request, attempt, CONNECTION_CLOSED);
 		}
 	}
 	pub fn disconnect_voice(&mut self, reason: &'static str) {
