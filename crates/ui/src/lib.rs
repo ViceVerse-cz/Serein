@@ -89,6 +89,7 @@ mod memory;
 mod mentions;
 mod menu;
 mod message_menu;
+mod message_requests;
 mod messaging_permissions;
 mod motion;
 mod notification_settings;
@@ -188,6 +189,7 @@ mod server_stickers;
 mod server_tools;
 pub use server_tools::{ServerFile, ServerFileData};
 mod settings;
+mod settings_page;
 mod setup;
 mod shortcuts;
 mod skeleton;
@@ -212,6 +214,7 @@ pub mod updates;
 mod user_direct;
 mod user_menu;
 mod verification;
+pub use verification::webview_error;
 mod voice;
 use client_core::{Command, MAX_DRAFT_BYTES, NavStep, State};
 use egui::{RichText, TextEdit};
@@ -413,6 +416,7 @@ pub struct MessagingUi {
 	onboarding: onboarding::OnboardingUi,
 	pub extensions: ExtensionUi,
 	friends: friends::Friends,
+	requests: message_requests::Requests,
 	account_menu: account_menu::AccountMenu,
 	pub own_presence: model::OwnPresence,
 	/// When the custom status clears itself, in milliseconds since the Unix epoch. The
@@ -501,8 +505,6 @@ pub struct MessagingUi {
 	pub spoiler_media_style: model::SpoilerMediaStyle,
 	pub show_hidden_channels: bool,
 	pub text_sizes: model::TextSizes,
-	/// Folds the home list's message requests away; the device preference restores it.
-	pub message_requests_collapsed: bool,
 	/// Custom emoji that need Nitro stay out of `:` suggestions and are locked in pickers.
 	pub hide_nitro_emojis: bool,
 	/// Profile cosmetics shown on this device; hidden ones are not downloaded.
@@ -1887,6 +1889,8 @@ impl MessagingUi {
 			// Spelling settings and loaded dictionaries belong to the device; the worker
 			// loads them once and would not send them again.
 			spelling: std::mem::take(&mut self.spelling),
+			// The custom font belongs to the device and stays applied.
+			custom_font: std::mem::take(&mut self.custom_font),
 			..Self::default()
 		};
 		self.timeline.video.fullscreen_request = video_fullscreen_request;
@@ -2108,7 +2112,11 @@ impl MessagingUi {
 					.response
 					.rect
 					.right();
-				let right_inset = if design::WINDOW_CONTROLS_WIDTH > 0.0 {
+				// The GTK row's trailing 8 pt matches the back/forward buttons' 8 pt from
+				// the left edge, so this side needs no extra inset.
+				let right_inset = if design::WINDOW_CONTROLS_WIDTH > 0.0
+					|| (cfg!(target_os = "linux") && self.uses_custom_title_bar())
+				{
 					0.0
 				} else {
 					12.0
@@ -3009,10 +3017,12 @@ impl MessagingUi {
 		};
 		// Reserved under the name and under the list; filled once the list reports its scroll.
 		let mut backdrop = None;
+		// Home's search spans the list; a server's name lines up with the channel icons.
+		let inset: i8 = if self.guild.is_some() { 16 } else { 8 };
 		egui::Panel::top("sidebar-header")
 			.exact_size(HEADER)
 			.show_separator_line(false)
-			.frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 0)))
+			.frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(inset, 0)))
 			.show(ui, |ui| {
 				let rect = ui.max_rect();
 				backdrop = Some((
@@ -3020,7 +3030,7 @@ impl MessagingUi {
 						ui.painter().add(egui::Shape::Noop),
 						ui.painter().add(egui::Shape::Noop),
 					),
-					rect.expand2(egui::vec2(16.0, 0.0)),
+					rect.expand2(egui::vec2(f32::from(inset), 0.0)),
 				));
 				ui.horizontal_centered(|ui| {
 					if let Some(guild) = self.guild {
@@ -3037,21 +3047,10 @@ impl MessagingUi {
 						);
 						return;
 					}
-					ui.add(
-						egui::Label::new(
-							design::semibold(
-								ui,
-								title,
-								15.0 * f32::from(self.text_sizes.channels) / 100.0,
-							)
-							.color(colors.text_strong),
-						)
-						.truncate()
-						.selectable(false),
-					);
+					self.find_conversation(ui);
 				});
 				ui.painter().hline(
-					rect.x_range().expand(16.0),
+					rect.x_range().expand(f32::from(inset)),
 					rect.bottom(),
 					egui::Stroke::new(1.0, colors.border.gamma_multiply(rule)),
 				);
@@ -3065,196 +3064,6 @@ impl MessagingUi {
 				bottom: 0,
 			})
 			.show(ui, |ui| {
-				let ctx = ui.ctx().clone();
-				if self.guild.is_none() {
-					// Search and Friends share one row at the control height; Friends is the square beside it.
-					ui.horizontal(|ui| {
-						ui.spacing_mut().item_spacing.x = 6.0;
-						let side = ui.spacing().interact_size.y.max(30.0);
-						let find = ui
-							.add_enabled_ui(
-								!self.ime_active
-									&& !ctx
-										.input(|input| input.events.iter().any(ime_updates_text)),
-								|ui| {
-									// The label centres itself, so without vertical padding the
-									// button is exactly `side` tall, like the Friends square.
-									ui.spacing_mut().button_padding.y = 0.0;
-									ui.add_sized(
-										[(ui.available_width() - side - 6.0).max(60.0), side],
-										egui::Button::new(language.text("find-conversation"))
-											.truncate(),
-									)
-								},
-							)
-							.inner
-							.on_hover_text(language.text("find-conversation-tooltip"));
-						find.widget_info(|| {
-							egui::WidgetInfo::labeled(
-								egui::Role::Button,
-								ui.is_enabled(),
-								language.text("find-conversation"),
-							)
-						});
-						if find.clicked() {
-							self.switcher.open(&ctx);
-						}
-						let friends = state.selected.is_none();
-						let (rect, response) =
-							ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click());
-						let hovered = response.hovered() || response.has_focus();
-						if friends || hovered {
-							ui.painter().rect_filled(
-								rect,
-								ui.visuals().widgets.inactive.corner_radius,
-								if friends {
-									colors.selected
-								} else {
-									colors.hover
-								},
-							);
-						}
-						icons::paint(
-							ui.painter(),
-							icons::Icon::People,
-							rect.shrink(side * (7.0 / 30.0)),
-							if friends || hovered {
-								colors.text_strong
-							} else {
-								colors.muted
-							},
-						);
-						response.widget_info(|| {
-							egui::WidgetInfo::selected(
-								egui::Role::Button,
-								true,
-								friends,
-								language.text("friends"),
-							)
-						});
-						if response.on_hover_text(language.text("friends")).clicked() {
-							state.open_home();
-							self.guild = None;
-							self.search.open = false;
-						}
-					});
-					ui.add_space(8.0);
-				}
-				if let Some(guild) = self.guild
-					&& state
-						.guild(guild)
-						.is_some_and(|g| g.premium_progress_bar_enabled == Some(true))
-				{
-					let boosts = state
-						.guild(guild)
-						.and_then(|g| g.premium_subscription_count)
-						.unwrap_or(0);
-					let goal = model::Guild::BOOST_GOAL;
-					let done = boosts >= goal;
-					let count = crate::i18n::translate_args(
-						"boost-goal-count",
-						&[("boosts", &boosts.to_string()), ("goal", &goal.to_string())],
-					);
-					// Display only until the Server Boosts screen lands (#1556):
-					// Sense::hover so it never promises navigation it cannot do.
-					let (rect, response) = ui.allocate_exact_size(
-						egui::vec2(ui.available_width(), 26.0),
-						egui::Sense::hover(),
-					);
-					let painter = ui.painter();
-					let radius = 13.0;
-					painter.rect_filled(rect, radius, colors.hover);
-					if boosts > 0 {
-						let frac = (boosts as f32 / goal.max(1) as f32).clamp(0.0, 1.0);
-						let inner = rect.shrink(2.0);
-						let fill = egui::Rect::from_min_size(
-							inner.min,
-							egui::vec2(
-								(inner.width() * frac)
-									.max(inner.height())
-									.min(inner.width()),
-								inner.height(),
-							),
-						);
-						let pink = egui::Color32::from_rgb(0xff, 0x4c, 0xd2);
-						painter.rect_filled(fill, radius - 2.0, pink.gamma_multiply(0.35));
-					}
-					let label = if done {
-						crate::i18n::translate("boost-goal-complete")
-					} else {
-						crate::i18n::translate("boost-goal")
-					};
-					let font = egui::FontId::proportional(12.0);
-					let count_galley =
-						painter.layout_no_wrap(count.clone(), font.clone(), colors.text);
-					let chevron_w = 18.0;
-					let count_left = rect.right() - chevron_w - count_galley.size().x - 4.0;
-					let label_max = (count_left - rect.left() - 16.0).max(0.0);
-					let label_galley =
-						painter.layout_no_wrap(label.clone(), font.clone(), colors.text);
-					let shown_label = if label_galley.size().x > label_max {
-						// Reserve/measure: clip the label to the space left beside the
-						// count instead of painting over it at narrow widths. The
-						// ellipsis counts against the budget, and if even it alone
-						// does not fit, paint nothing.
-						let ellipsis_w = painter
-							.layout_no_wrap("…".to_owned(), font.clone(), colors.text)
-							.size()
-							.x;
-						if ellipsis_w > label_max {
-							String::new()
-						} else {
-							let mut shown = String::new();
-							for ch in label.chars() {
-								let candidate = format!("{shown}{ch}");
-								let w = painter
-									.layout_no_wrap(candidate.clone(), font.clone(), colors.text)
-									.size()
-									.x;
-								if w + ellipsis_w > label_max {
-									break;
-								}
-								shown = candidate;
-							}
-							format!("{shown}…")
-						}
-					} else {
-						label.clone()
-					};
-					let label_galley =
-						painter.layout_no_wrap(shown_label, font.clone(), colors.text);
-					painter.galley(
-						egui::pos2(
-							rect.left() + 8.0,
-							rect.center().y - label_galley.size().y / 2.0,
-						),
-						label_galley,
-						colors.text,
-					);
-					painter.galley(
-						egui::pos2(count_left, rect.center().y - count_galley.size().y / 2.0),
-						count_galley,
-						colors.text,
-					);
-					icons::paint(
-						painter,
-						icons::Icon::ChevronRight,
-						egui::Rect::from_min_size(
-							egui::pos2(rect.right() - 16.0, rect.center().y - 5.0),
-							egui::vec2(10.0, 10.0),
-						),
-						colors.text,
-					);
-					let accessible = format!("{label}, {count}");
-					response.widget_info(|| {
-						egui::WidgetInfo::labeled(
-							egui::Role::Label,
-							ui.is_enabled(),
-							accessible.clone(),
-						)
-					});
-					ui.add_space(8.0);
-				}
 				if !self.channel_preferences_status.is_empty() {
 					ui.colored_label(
 						design::palette(ui).warning,
@@ -3379,6 +3188,34 @@ impl MessagingUi {
 					egui::Shape::rect_filled(frame, 0, skeleton::fill(ui)),
 				),
 			}
+		}
+	}
+	/// Home's sidebar header: the button that opens the conversation switcher.
+	fn find_conversation(&mut self, ui: &mut egui::Ui) {
+		let language = self.language;
+		let ready =
+			!self.ime_active && !ui.input(|input| input.events.iter().any(ime_updates_text));
+		// The label centres itself, so without vertical padding the button keeps its height.
+		ui.spacing_mut().button_padding.y = 0.0;
+		let find = ui
+			.add_enabled_ui(ready, |ui| {
+				ui.add_sized(
+					[ui.available_width(), 32.0],
+					egui::Button::new(design::medium(ui, language.text("find-conversation"), 14.0))
+						.truncate(),
+				)
+			})
+			.inner
+			.on_hover_text(language.text("find-conversation-tooltip"));
+		find.widget_info(|| {
+			egui::WidgetInfo::labeled(
+				egui::Role::Button,
+				ui.is_enabled(),
+				language.text("find-conversation"),
+			)
+		});
+		if find.clicked() {
+			self.switcher.open(ui.ctx());
 		}
 	}
 	/// Account card; while in a call it grows upward with the call header and quick actions.
@@ -3859,9 +3696,19 @@ impl MessagingUi {
 				// Beside an open post the forum's header keeps only the forum's own tools.
 				let listing = self.split.pair().is_some_and(|pair| pair.forum);
 				if state.selected.is_some() && !selected_voice {
-					// A parent channel beside its thread has no room for the search field.
-					let narrow = self.split.pair().is_some();
-					if narrow {
+					if self.search.open && !self.search.pins() {
+						ui.allocate_ui_with_layout(
+							egui::vec2(
+								search::SEARCH_WIDTH
+									.min(ui.available_width() * 0.5)
+									.max(120.0),
+								28.0,
+							),
+							egui::Layout::left_to_right(egui::Align::Center),
+							|ui| self.search.header_input(ui, state, commands),
+						);
+					} else if self.split.pair().is_some() {
+						// A parent channel beside its thread has no room for the search pill.
 						if !listing
 							&& ui
 								.add_enabled_ui(state.can_search(), |ui| {
@@ -3874,20 +3721,12 @@ impl MessagingUi {
 								})
 								.inner
 								.clicked()
+							&& let Some(id) = state.selected
 						{
-							self.search.toggle(false);
+							// With the thread open, the parent has to be opened to be searched.
+							self.split.activate(id);
+							self.search.focus_conversation(id, state);
 						}
-					} else if self.search.open && !self.search.pins() {
-						ui.allocate_ui_with_layout(
-							egui::vec2(
-								search::SEARCH_WIDTH
-									.min(ui.available_width() * 0.5)
-									.max(120.0),
-								28.0,
-							),
-							egui::Layout::left_to_right(egui::Align::Center),
-							|ui| self.search.header_input(ui, state, commands),
-						);
 					} else {
 						// Search pill.
 						let (pill, response) = ui.allocate_exact_size(
@@ -4464,19 +4303,7 @@ impl MessagingUi {
 			.show(ui, |ui| {
 				ui.set_width(ui.available_width());
 				let button = |ui: &mut egui::Ui, label: String, fill, text| {
-					ui.add_enabled(
-						enabled,
-						egui::Button::new(
-							design::medium(ui, &label, 14.0)
-								.family(design::ink_family(ui, design::Weight::Medium, text, fill))
-								.color(text),
-						)
-						.fill(fill)
-						.stroke(egui::Stroke::NONE)
-						.corner_radius(6)
-						.min_size(egui::vec2(88.0, 32.0)),
-					)
-					.clicked()
+					message_requests::text_button(ui, &label, fill, text, enabled)
 				};
 				ui.horizontal(|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
@@ -4504,7 +4331,7 @@ impl MessagingUi {
 						if button(
 							ui,
 							language.text("message-request-ignore"),
-							colors.hover,
+							colors.selected,
 							colors.text_strong,
 						) {
 							self.user_action = Some(user_menu::Action::MessageRequest {
@@ -6434,6 +6261,8 @@ impl MessagingUi {
 		crate::text_menu::begin_frame(ui.ctx(), focused);
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
 		interface_tweaks::publish(ui.ctx(), &self.interface_tweaks);
+		design::sync_thin_dark_text(ui.ctx());
+		fonts::sync_light(ui.ctx());
 		rtl::scope(
 			ui.ctx(),
 			state.generation,
@@ -7024,7 +6853,15 @@ impl MessagingUi {
 		self.search.extension_actions = self.extensions.message_actions();
 		let search_open =
 			self.search.results_visible(state) && state.selected.is_some() && !selected_voice;
-		let split = if search_open {
+		// The header's search field needs the width the split would take.
+		let searching = self.search.open && !self.search.pins() && !selected_voice;
+		// A pair left over from another conversation is still brought up to date.
+		let split = if searching
+			&& self
+				.split
+				.pair()
+				.is_none_or(|pair| Some(pair.open) == state.selected)
+		{
 			None
 		} else {
 			self.sync_split(state, ui.available_width(), &mut commands)
@@ -7033,6 +6870,10 @@ impl MessagingUi {
 		let show_members = !selected_voice
 			&& !search_open
 			&& split.is_none()
+			// Nor does the member list take over from a split that search is hiding.
+			&& !(searching
+				&& self.split.pair().is_some()
+				&& ui.available_width() >= split::MIN_BODY)
 			&& state.selected.is_some()
 			&& if wide_members {
 				*self.members_preference(state)
@@ -7247,7 +7088,7 @@ impl MessagingUi {
 				if state.selected.is_none() && self.guild.is_none() {
 					self.call_bar(ui, state, &mut commands, None);
 					self.timeline.download.show_status(ui);
-					self.friends_page(ui, state, &mut commands);
+					self.home_view(ui, state, &mut commands);
 					return;
 				}
 				if let Some(page) = self.server_page(state) {
@@ -7477,6 +7318,8 @@ impl MessagingUi {
 				self.hide_chat_server_tags || self.cosmetics.hide_clan_tags;
 			self.timeline.spoiler_media_style = self.spoiler_media_style;
 			self.timeline.compact_messages = self.reading_preferences.compact_messages;
+			self.timeline.show_avatars_in_compact =
+				self.reading_preferences.show_avatars_in_compact;
 			self.timeline.username_display = self.username_display;
 			self.timeline.show_device_indicator = self.show_device_indicator;
 			self.timeline.double_click_reaction = self
@@ -7504,6 +7347,9 @@ impl MessagingUi {
 			self.timeline.alternatives = alternatives;
 			self.timeline.observe_shown = self.extensions.observes_shown_messages();
 			self.timeline.quick_reactions = Some(self.reaction_picker.quick_reactions(state));
+			// The timeline paints the inline add pill on hover; a message whose emoji
+			// picker is open keeps it up between passes (see `reactions::show`).
+			self.timeline.reaction_picker_open = self.reaction_picker.reaction_target();
 			let normal_style = (self.text_sizes.chat != 100).then(|| ui.style().clone());
 			if normal_style.is_some() {
 				let mut body = egui::TextStyle::Body.resolve(ui.style());
@@ -7563,7 +7409,7 @@ impl MessagingUi {
 						.inner_margin(composer_dock::MARGIN),
 				)
 				.show(ui, |ui| {
-					if state.message_request(channel) {
+					if message_requests::waiting(state, channel) {
 						self.message_request_bar(ui, state, channel);
 					}
 					self.composer(ui, state, channel, &ctx, commands);
@@ -7676,6 +7522,16 @@ impl MessagingUi {
 				}
 				if let Some(user) =
 					crate::reactions::show_users(ui.ctx(), state, &mut self.avatars, commands)
+				{
+					self.profile.open_full(user);
+				}
+				if let Some((message, answer)) = self.timeline.polls.voters.take()
+					&& let Some(command) = state.request_poll_voters(message, answer)
+				{
+					commands.push(command);
+				}
+				if let Some(user) =
+					crate::polls::show_voters(ui.ctx(), state, &mut self.avatars, commands)
 				{
 					self.profile.open_full(user);
 				}
@@ -8090,7 +7946,8 @@ impl MessagingUi {
 		if self.menu_role_change && !state.server_admin.pending {
 			self.menu_role_change = false;
 			if let Some(error) = state.server_admin.error {
-				self.toasts.push(design::Level::Error, error);
+				self.toasts
+					.push(design::Level::Error, crate::i18n::translate_if_key(error));
 			}
 			// Settings own the admin state while open; otherwise drop the reload fence.
 			if !self.server_settings.is_open() {
@@ -14649,7 +14506,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 		pending::show(
 			ui,
 			state.pending.last().unwrap(),
-			(false, 10, false, u64::MAX),
+			(false, 10, false, u64::MAX, false),
 			state,
 			(
 				&mut view.avatars,
@@ -14660,6 +14517,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 			),
 			view.pending_upload.as_ref(),
 			(&mut None, &mut None, &mut false),
+			&mut None,
 		);
 	});
 	assert!(!output.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text == "Restore to composer")), "sending artwork has no restore button");

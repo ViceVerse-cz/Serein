@@ -11,6 +11,8 @@ pub mod heic;
 pub mod hotkeys;
 pub mod idle;
 mod login_keyring;
+#[cfg(target_os = "linux")]
+pub mod mapped_file;
 pub mod media_timer;
 pub mod memory;
 pub mod notifications;
@@ -27,6 +29,7 @@ pub mod startup;
 pub mod system_theme;
 pub mod tray;
 pub mod video;
+pub mod vulkan_drivers;
 #[cfg(target_os = "macos")]
 pub mod window;
 pub mod window_effects;
@@ -46,6 +49,8 @@ use wry::{WebView, WebViewBuilder};
 mod login_linux;
 #[cfg(target_os = "linux")]
 pub use login_linux::LoginView;
+#[cfg(target_os = "linux")]
+mod webkit_linux;
 
 /// Logical height of the native header the desktop app draws above the login webview.
 pub const LOGIN_HEADER_HEIGHT: f32 = 56.0;
@@ -232,6 +237,7 @@ mod flatpak_locale_tests {
 			// Fresh processes avoid GLib's cached encoding. Only the explicitly display-backed
 			// regression initializes GTK; neither test constructs WebKit or authenticates.
 			if std::env::var_os("SEREIN_TEST_WEBKIT_INITIALIZE_GTK").is_some() {
+				super::webkit_linux::load().expect("installed WebKitGTK");
 				gtk4::init().expect("display-backed GTK initialization");
 			}
 			assert_eq!(gtk4::glib::charset().0, mode == "utf8");

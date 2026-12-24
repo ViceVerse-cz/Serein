@@ -11,19 +11,60 @@ pub(super) struct Settings {
 	query: String,
 	language_time_format: Option<(model::TimeFormat, Language)>,
 	pub(super) editor: crate::profile_edit::Editor,
-	pub(super) notifications: crate::notification_settings::Navigation,
+	/// Sections of the open page, for the sidebar.
+	outline: crate::settings_page::Outline,
 	pub(super) messaging_permissions: crate::messaging_permissions::Navigation,
 	pub(super) games: crate::registered_games::Page,
 }
 
+/// Keep the English aliases searchable independently of the active UI language.
+struct PageQuery {
+	language: Language,
+	english: String,
+	turkish: Option<String>,
+}
+
+impl PageQuery {
+	fn new(raw: &str, language: Language) -> Self {
+		Self {
+			language,
+			english: raw.to_lowercase(),
+			turkish: (language.resolved() == Language::Turkish).then(|| turkish_lowercase(raw)),
+		}
+	}
+
+	fn matches_local(&self, text: &str) -> bool {
+		match &self.turkish {
+			Some(query) => turkish_lowercase(text).contains(query),
+			None => text.to_lowercase().contains(&self.english),
+		}
+	}
+}
+
+fn turkish_lowercase(text: &str) -> String {
+	// Turkish has separate dotted and dotless I pairs; the dotted capital can be decomposed.
+	if text.contains(['I', 'İ']) {
+		text.replace("I\u{307}", "i")
+			.replace('I', "ı")
+			.replace('İ', "i")
+			.to_lowercase()
+	} else {
+		text.to_lowercase()
+	}
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Page {
+	/// The settings people change most, each a shortcut into its own page.
+	#[default]
+	Quick,
 	Account,
 	Profile,
 	General,
 	Network,
-	#[default]
 	Appearance,
+	/// Text size, density and motion.
+	Accessibility,
 	Chat,
 	MessagingPermissions,
 	Notifications,
@@ -40,59 +81,99 @@ enum Page {
 }
 impl Page {
 	/// Every page in sidebar order; the narrow-window page picker lists them the same way.
-	const ALL: [Self; 16] = [
+	const ALL: [Self; 18] = [
+		Self::Quick,
 		Self::Account,
 		Self::Profile,
-		Self::MessagingPermissions,
 		Self::Storage,
-		Self::Appearance,
-		Self::Chat,
+		Self::MessagingPermissions,
 		Self::Notifications,
 		Self::Voice,
-		Self::Keybinds,
-		Self::Activity,
+		Self::Appearance,
+		Self::Accessibility,
+		Self::Chat,
 		Self::LanguageTime,
+		Self::Activity,
 		Self::General,
+		Self::Keybinds,
 		Self::Network,
 		Self::Updates,
 		Self::Themes,
 		Self::Extensions,
 	];
-	/// Sidebar sections: account-level choices first, then how this app looks and behaves,
-	/// then community add-ons.
-	const SECTIONS: [(&'static str, &'static [Self]); 3] = [
+	/// Sidebar sections: the account first, then how conversations look and sound, then the app
+	/// itself, then community add-ons. Profile opens from the card above them, so it is listed
+	/// only as a search result.
+	const SECTIONS: [(Option<&'static str>, &'static [Self]); 4] = [
 		(
-			"section-user",
+			None,
 			&[
+				Self::Quick,
 				Self::Account,
 				Self::Profile,
-				Self::MessagingPermissions,
 				Self::Storage,
+				Self::MessagingPermissions,
+				Self::Notifications,
 			],
 		),
 		(
-			"section-app",
+			Some("section-experience"),
 			&[
-				Self::Appearance,
-				Self::Chat,
-				Self::Notifications,
 				Self::Voice,
-				Self::Keybinds,
-				Self::Activity,
+				Self::Appearance,
+				Self::Accessibility,
+				Self::Chat,
 				Self::LanguageTime,
-				Self::General,
-				Self::Network,
-				Self::Updates,
+				Self::Activity,
 			],
 		),
-		("section-customization", &[Self::Themes, Self::Extensions]),
+		(
+			Some("section-app"),
+			&[Self::General, Self::Keybinds, Self::Network, Self::Updates],
+		),
+		(
+			Some("section-customization"),
+			&[Self::Themes, Self::Extensions],
+		),
 	];
+	fn icon(self) -> icons::Icon {
+		use icons::Icon;
+		match self {
+			Self::Quick => Icon::Sparkle,
+			Self::Account => Icon::User,
+			Self::Profile => Icon::Pencil,
+			Self::Storage => Icon::Shield,
+			Self::MessagingPermissions => Icon::Envelope,
+			Self::Notifications => Icon::Bell,
+			Self::Voice => Icon::Microphone,
+			Self::Appearance => Icon::Palette,
+			Self::Accessibility => Icon::Accessibility,
+			Self::Chat => Icon::Bubble,
+			Self::LanguageTime => Icon::Translate,
+			Self::Activity => Icon::GameController,
+			Self::General => Icon::Monitor,
+			Self::Keybinds => Icon::Keyboard,
+			Self::Network => Icon::Globe,
+			Self::Updates => Icon::Download,
+			Self::Themes => Icon::Image,
+			Self::Extensions => Icon::Puzzle,
+		}
+	}
+	/// Pages that lay themselves out: an editor beside its preview, and the add-on galleries.
+	fn own_layout(self) -> bool {
+		matches!(self, Self::Profile | Self::Themes | Self::Extensions)
+	}
 	/// The pages that make sense before signing in: how the app looks and starts, its language
 	/// and its updates. Everything else needs an account or a session.
 	fn signed_out(self) -> bool {
 		matches!(
 			self,
-			Self::Appearance | Self::LanguageTime | Self::General | Self::Network | Self::Updates
+			Self::Appearance
+				| Self::Accessibility
+				| Self::LanguageTime
+				| Self::General
+				| Self::Network
+				| Self::Updates
 		)
 	}
 	/// Whether the page is offered: every page when signed in, the few above when not.
@@ -101,6 +182,8 @@ impl Page {
 	}
 	fn label_key(self) -> &'static str {
 		match self {
+			Self::Quick => "page-quick",
+			Self::Accessibility => "page-accessibility",
 			Self::Account => "page-account",
 			Self::Profile => "page-profile",
 			Self::General => "page-general",
@@ -124,6 +207,8 @@ impl Page {
 	}
 	fn description_key(self) -> &'static str {
 		match self {
+			Self::Quick => "description-quick",
+			Self::Accessibility => "description-accessibility",
 			Self::Account => "description-account",
 			Self::Profile => "description-profile",
 			Self::General => "description-general",
@@ -145,8 +230,12 @@ impl Page {
 	fn description(self, language: Language) -> String {
 		language.text(self.description_key())
 	}
-	fn matches(self, query: &str, language: Language) -> bool {
+	fn matches(self, query: &PageQuery) -> bool {
 		let keywords = match self {
+			Self::Quick => "quick settings common recommended popular basics",
+			Self::Accessibility => {
+				"accessibility text size font typography import ttf otf zoom scale density compact spacing motion animate animated gifs autoplay smooth scrolling reduce reset"
+			}
 			Self::Account => "my account profile logout",
 			Self::Profile => "profile edit display name about me bio pronouns color colour",
 			Self::General => {
@@ -156,10 +245,10 @@ impl Page {
 				"network bypass proxy socks socks5 socks5h http https authentication password goodbyedpi dpi sni fragmentation cloudflare warp doh dns environment system"
 			}
 			Self::Appearance => {
-				"appearance customization font typography import ttf otf primary accent hex window effects transparency blur gradient names cosmetics decorations theme dark light system mode zoom scale layout sidebar width people members member list reset colour color preset"
+				"appearance customization primary accent hex window effects transparency blur gradient names cosmetics decorations theme dark light system mode layout sidebar width people members member list reset colour color preset"
 			}
 			Self::Chat => {
-				"chat messages media reading animate animated gifs autoplay hide image links spoiler spoilers blur blurred reveal confirm confirmation external browser smooth scrolling scroll speed motion trackpad wheel hidden channels channel list reset emoji emojis nitro fake suggestions autocomplete locked emoticons chat box automatically convert timestamps clock times replace find unindent code blocks usernames device indicator authors"
+				"chat messages media reading hide image links spoiler spoilers blur blurred reveal confirm confirmation external browser scrolling scroll speed trackpad wheel hidden channels channel list reset emoji emojis nitro fake suggestions autocomplete locked emoticons chat box automatically convert timestamps clock times replace find unindent code blocks usernames device indicator authors"
 			}
 			Self::MessagingPermissions => {
 				"messaging permissions spam filters direct messages dm friend requests personalized connected games"
@@ -186,9 +275,15 @@ impl Page {
 			Self::Extensions => "extensions plugins shop store catalog import community tools",
 			Self::Themes => "themes shop store catalog import community appearance colors",
 		};
-		keywords.contains(query)
-			|| self.label(language).to_lowercase().contains(query)
-			|| self.description(language).to_lowercase().contains(query)
+		keywords.contains(&query.english)
+			|| query.matches_local(&self.label(query.language))
+			|| query.matches_local(&self.description(query.language))
+			|| (self == Self::Accessibility
+				&& query.matches_local(
+					&query
+						.language
+						.text("settings-search-accessibility-keywords"),
+				))
 	}
 }
 
@@ -320,6 +415,10 @@ impl MessagingUi {
 	}
 	/// Draws the settings modal over the sign-in screen while it is open.
 	pub fn show_sign_in_settings(&mut self, ctx: &egui::Context, state: &mut State) {
+		// Signing out clears the tweaks; this screen must drop the thin ramp and light face too.
+		crate::interface_tweaks::publish(ctx, &self.interface_tweaks);
+		design::sync_thin_dark_text(ctx);
+		crate::fonts::sync_light(ctx);
 		if !self.settings.open {
 			return;
 		}
@@ -397,6 +496,7 @@ impl MessagingUi {
 			return;
 		}
 		// A label wins; keywords still reach pages that were merged or renamed ("activity").
+		let query = PageQuery::new(page, Language::English);
 		if let Some(page) = Page::ALL
 			.into_iter()
 			.find(|candidate| {
@@ -408,7 +508,7 @@ impl MessagingUi {
 			.or_else(|| {
 				Page::ALL
 					.into_iter()
-					.find(|candidate| candidate.matches(page, Language::English))
+					.find(|candidate| candidate.matches(&query))
 			}) {
 			self.settings.page = page;
 		}
@@ -448,7 +548,7 @@ impl MessagingUi {
 				ui.set_height(height);
 				if wide {
 					egui::Panel::left("settings-navigation")
-						.exact_size(232.0)
+						.exact_size(248.0)
 						.resizable(false)
 						.frame(
 							egui::Frame::new()
@@ -470,10 +570,10 @@ impl MessagingUi {
 				}
 				egui::CentralPanel::default()
 					.frame(egui::Frame::new().inner_margin(egui::Margin {
-						left: if wide { 40 } else { 20 },
-						right: 20,
-						top: 24,
-						bottom: 24,
+						left: 24,
+						right: 16,
+						top: 12,
+						bottom: 0,
 					}))
 					.show(ui, |ui| {
 						let editing_theme =
@@ -483,27 +583,39 @@ impl MessagingUi {
 						} else {
 							self.settings.page.label(self.language)
 						};
-						let description = if editing_theme {
-							self.language.text("theme-maker-description")
-						} else {
-							self.settings.page.description(self.language)
-						};
-						ui.horizontal_top(|ui| {
-							ui.vertical(|ui| {
-								ui.spacing_mut().item_spacing.y = 2.0;
-								ui.label(
-									design::semibold(ui, &heading, 20.0).color(colors.text_strong),
-								);
-								ui.label(
-									RichText::new(&description).size(13.0).color(colors.muted),
-								);
-							});
-							ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-								if close_control(ui).clicked() {
-									self.settings.open = false;
-								}
-							});
+						ui.horizontal(|ui| {
+							ui.set_min_height(32.0);
+							ui.label(
+								design::semibold(ui, &heading, 16.0).color(colors.text_strong),
+							);
+							ui.with_layout(
+								egui::Layout::right_to_left(egui::Align::Center),
+								|ui| {
+									if icons::button(
+										ui,
+										icons::Icon::Close,
+										32.0,
+										&crate::i18n::translate(
+											"settings-close-control-close-settings-esc",
+										),
+									)
+									.clicked()
+									{
+										self.settings.open = false;
+									}
+								},
+							);
 						});
+						ui.add_space(12.0);
+						let (rule, _) = ui.allocate_exact_size(
+							egui::vec2(ui.available_width(), 1.0),
+							egui::Sense::hover(),
+						);
+						ui.painter().hline(
+							rule.x_range().expand(24.0),
+							rule.center().y,
+							egui::Stroke::new(1.0, colors.border),
+						);
 						if !wide {
 							ui.add_space(8.0);
 							self.settings_search(ui, signed_out);
@@ -511,12 +623,9 @@ impl MessagingUi {
 								.selected_text(self.settings.page.label(self.language))
 								.width(ui.available_width())
 								.show_ui(ui, |ui| {
+									let query = PageQuery::new(&self.settings.query, self.language);
 									for page in Page::ALL {
-										if page.offered(signed_out)
-											&& page.matches(
-												&self.settings.query.to_lowercase(),
-												self.language,
-											) {
+										if page.offered(signed_out) && page.matches(&query) {
 											ui.selectable_value(
 												&mut self.settings.page,
 												page,
@@ -526,7 +635,19 @@ impl MessagingUi {
 									}
 								});
 						}
-						ui.add_space(16.0);
+						ui.add_space(if self.settings.page.own_layout() {
+							16.0
+						} else {
+							4.0
+						});
+						// Stays in view while the sliders under it change what it shows.
+						if self.settings.page == Page::Accessibility {
+							column(ui, |ui| {
+								ui.add_space(12.0);
+								self.message_preview(ui, state);
+								ui.add_space(8.0);
+							});
+						}
 						if self.settings.page == Page::Themes && self.extensions.editing_theme() {
 							self.extensions.theme_editor_toolbar(ui);
 							ui.add_space(12.0);
@@ -546,17 +667,11 @@ impl MessagingUi {
 										self.settings.page as u8,
 									)),
 								);
-								let scroll_padding = if self.settings.page == Page::Profile {
-									8.0
-								} else {
-									0.0
-								};
-								ui.set_width((ui.available_width() - scroll_padding).min(720.0));
-								ui.spacing_mut().item_spacing.y = 12.0;
-								let query = self.settings.query.to_lowercase();
-								if !Page::ALL.into_iter().any(|p| {
-									p.offered(signed_out) && p.matches(&query, self.language)
-								}) {
+								let query = PageQuery::new(&self.settings.query, self.language);
+								if !Page::ALL
+									.into_iter()
+									.any(|p| p.offered(signed_out) && p.matches(&query))
+								{
 									ui.label(
 										design::semibold(
 											ui,
@@ -568,53 +683,38 @@ impl MessagingUi {
 									ui.weak(self.language.text("search-suggestion"));
 									return;
 								}
-								match self.settings.page {
-									Page::General => {
-										self.general_settings(ui, state.demo, signed_out)
-									}
-									Page::Network => self.network_settings(ui),
-									Page::LanguageTime => self.language_time_settings(ui),
-									Page::Account => self.account_page(ui, state),
-									Page::Profile => self.settings.editor.show(
-										ui,
-										state,
-										&mut self.avatars,
-										commands,
-									),
-									Page::Appearance => self.appearance_settings(ui, state.demo),
-									Page::Chat => self.chat_settings(ui, state.demo),
-									Page::MessagingPermissions => {
-										self.messaging_permissions_settings(ui, state, commands)
-									}
-									Page::Notifications => {
-										self.notification_settings(ui, state.demo)
-									}
-									Page::Activity => self.activity_settings(ui, state),
-									Page::Voice => self.voice_settings_content(
-										ui,
-										state.demo,
-										state.voice.active.is_some(),
-										false,
-									),
-									Page::Storage => self.storage_page(ui, state),
-									Page::Updates => self.update_settings(ui, state.demo),
-									Page::Keybinds => crate::keybinds::show(
-										ui,
-										&mut self.keybinds,
-										&mut self.keybind_capture,
-										self.global_keybind_status,
-									),
-									Page::Extensions | Page::Themes => {
+								if self.settings.page.own_layout() {
+									ui.set_width((ui.available_width() - 8.0).min(720.0));
+									ui.spacing_mut().item_spacing.y = 12.0;
+									if self.settings.page == Page::Profile {
+										self.settings.editor.show(
+											ui,
+											state,
+											&mut self.avatars,
+											commands,
+										);
+									} else {
 										self.extensions
 											.select_themes(self.settings.page == Page::Themes);
 										self.extensions.settings(ui, state);
 									}
+								} else {
+									column(ui, |ui| {
+										ui.add_space(20.0);
+										ui.spacing_mut().item_spacing.y = 12.0;
+										let mut outline =
+											std::mem::take(&mut self.settings.outline);
+										outline.show(ui, |ui| {
+											self.settings_content(ui, state, commands, signed_out);
+										});
+										self.settings.outline = outline;
+									});
 								}
 								if state.demo {
 									ui.add_space(20.0);
 									design::hint(ui, &self.language.text("offline-preview"));
 								}
-								ui.add_space(24.0);
+								ui.add_space(32.0);
 							});
 					});
 			});
@@ -634,74 +734,259 @@ impl MessagingUi {
 		}
 	}
 
+	fn settings_content(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		commands: &mut Vec<client_core::Command>,
+		signed_out: bool,
+	) {
+		let related: &[Page] = match self.settings.page {
+			Page::Quick => {
+				self.quick_settings(ui, state);
+				&[]
+			}
+			Page::General => {
+				self.general_settings(ui, state.demo, signed_out);
+				&[]
+			}
+			Page::Network => {
+				self.network_settings(ui);
+				&[Page::Updates]
+			}
+			Page::LanguageTime => {
+				self.language_time_settings(ui);
+				&[]
+			}
+			Page::Account => {
+				self.account_page(ui, state);
+				&[Page::Storage, Page::MessagingPermissions]
+			}
+			Page::Appearance => {
+				self.appearance_settings(ui, state.demo);
+				&[Page::Accessibility, Page::Themes]
+			}
+			Page::Accessibility => {
+				self.accessibility_settings(ui, state.demo);
+				&[Page::Appearance]
+			}
+			Page::Chat => {
+				self.chat_settings(ui, state.demo);
+				&[Page::Accessibility]
+			}
+			Page::MessagingPermissions => {
+				self.messaging_permissions_settings(ui, state, commands);
+				&[Page::Storage]
+			}
+			Page::Notifications => {
+				self.notification_settings(ui, state.demo);
+				&[Page::Voice]
+			}
+			Page::Activity => {
+				self.activity_settings(ui, state);
+				&[]
+			}
+			Page::Voice => {
+				self.voice_settings_content(ui, state.demo, state.voice.active.is_some(), false);
+				&[Page::Notifications]
+			}
+			Page::Storage => {
+				self.storage_page(ui, state);
+				&[Page::MessagingPermissions]
+			}
+			Page::Updates => {
+				self.update_settings(ui, state.demo);
+				&[]
+			}
+			Page::Keybinds => {
+				crate::keybinds::show(
+					ui,
+					&mut self.keybinds,
+					&mut self.keybind_capture,
+					self.global_keybind_status,
+				);
+				&[]
+			}
+			// These lay themselves out; see `Page::own_layout`.
+			Page::Profile | Page::Themes | Page::Extensions => &[],
+		};
+		let related: Vec<_> = related
+			.iter()
+			.copied()
+			.filter(|page| page.offered(signed_out))
+			.collect();
+		if !related.is_empty() {
+			ui.add_space(24.0);
+			ui.label(
+				design::medium(ui, crate::i18n::translate("settings-related"), 14.0)
+					.color(design::palette(ui).muted),
+			);
+			for page in related {
+				self.related_page(ui, page);
+			}
+		}
+	}
+
+	fn related_page(&mut self, ui: &mut egui::Ui, page: Page) {
+		if crate::settings_page::related(
+			ui,
+			page.icon(),
+			&page.label(self.language),
+			&page.description(self.language),
+		) {
+			self.open_page(page);
+		}
+	}
+
+	fn open_page(&mut self, page: Page) {
+		if self.settings.page != page {
+			self.settings.messaging_permissions.requested = false;
+			self.settings.outline = Default::default();
+			self.settings.page = page;
+		}
+	}
+
+	/// The handful of settings most people change, with a way into each full page.
+	fn quick_settings(&mut self, ui: &mut egui::Ui, state: &State) {
+		let mut value = self.reading_preferences;
+		design::group(ui, Page::Appearance.label_key(), |ui| {
+			theme_preference_cards(ui);
+			ui.add_space(4.0);
+			self.message_preview(ui, state);
+			ui.add_space(4.0);
+			design::slider_row(
+				ui,
+				"settings-text-size-chat",
+				None,
+				&mut self.text_sizes.chat,
+				model::TextSizes::RANGE,
+				"%",
+			);
+			design::card_divider(ui);
+			self.zoom_row(ui, &mut value);
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"reading-chat-reading-settings-compact-message-spacing",
+				Some("reading-chat-reading-settings-tighter-gaps-between-message-groups"),
+				&mut value.compact_messages,
+			);
+			design::card_divider(ui);
+			design::switch(
+				ui,
+				"reading-chat-reading-settings-animate-gifs",
+				Some("reading-chat-reading-settings-visible-chat-gifs-play-automatically"),
+				&mut value.animate_gifs,
+			);
+			self.related_page(ui, Page::Appearance);
+		});
+		self.reading_save_notice(ui, state.demo);
+		if value != self.reading_preferences {
+			self.apply_reading_preferences(ui.ctx(), value);
+		}
+		design::group(ui, Page::Voice.label_key(), |ui| {
+			ui.add_enabled_ui(!state.demo && self.voice_available, |ui| {
+				self.voice_audio_controls(ui);
+				design::card_divider(ui);
+				design::switch(
+					ui,
+					"voice-voice-processing-controls-push-to-talk",
+					Some(
+						"voice-voice-processing-controls-hold-your-configured-shortcut-when-you-want-to-speak",
+					),
+					&mut self.voice_push_to_talk,
+				);
+			});
+			self.related_page(ui, Page::Voice);
+		});
+		design::group(ui, Page::Notifications.label_key(), |ui| {
+			design::switch(
+				ui,
+				"notification-settings-notification-settings-enable-desktop-notifications",
+				None,
+				&mut self.notifications_enabled,
+			);
+			design::card_divider(ui);
+			design::slider_row(
+				ui,
+				"notification-settings-notification-settings-sound-volume",
+				None,
+				&mut self.notification_options.volume,
+				0..=100,
+				"%",
+			);
+			self.related_page(ui, Page::Notifications);
+		});
+		design::group(ui, Page::General.label_key(), |ui| {
+			self.startup_switches(ui);
+			self.related_page(ui, Page::General);
+		});
+	}
+
 	fn settings_navigation(&mut self, ui: &mut egui::Ui, state: &State, signed_out: bool) {
 		let colors = design::palette(ui);
 		let language = self.language;
+		if !signed_out && self.settings_profile_card(ui, state) {
+			self.open_page(Page::Profile);
+			self.settings.editor.open_scope(None);
+		}
+		self.settings_search(ui, signed_out);
+		ui.add_space(8.0);
 		egui::ScrollArea::vertical()
 			.id_salt("settings-navigation-scroll")
 			.auto_shrink([false, false])
 			.show(ui, |ui| {
 				ui.spacing_mut().item_spacing.y = 2.0;
-				self.settings_search(ui, signed_out);
-				ui.add_space(12.0);
-				let query = self.settings.query.to_lowercase();
+				let query = PageQuery::new(&self.settings.query, self.language);
+				let mut open = None;
+				let mut first = true;
 				for (heading, pages) in Page::SECTIONS {
 					let visible: Vec<Page> = pages
 						.iter()
 						.copied()
-						.filter(|page| page.offered(signed_out) && page.matches(&query, language))
+						.filter(|page| {
+							page.offered(signed_out)
+								&& page.matches(&query)
+								&& (*page != Page::Profile || !self.settings.query.is_empty())
+						})
 						.collect();
 					if visible.is_empty() {
 						continue;
 					}
-					ui.add_space(6.0);
-					ui.add(egui::Label::new(design::eyebrow(
-						ui,
-						language.text(heading),
-						colors.muted,
-					)));
-					ui.add_space(2.0);
+					if !std::mem::take(&mut first) {
+						ui.add_space(8.0);
+						ui.separator();
+						ui.add_space(8.0);
+					}
+					if let Some(heading) = heading {
+						ui.horizontal(|ui| {
+							ui.add_space(10.0);
+							ui.label(
+								design::medium(ui, language.text(heading), 13.0)
+									.color(colors.muted),
+							);
+						});
+						ui.add_space(2.0);
+					}
 					for page in visible {
-						if nav_item(ui, &page.label(language), self.settings.page == page).clicked()
-						{
-							if page == Page::MessagingPermissions && self.settings.page != page {
-								self.settings.messaging_permissions.requested = false;
+						let selected = self.settings.page == page;
+						let item = nav_icon_item(ui, &page.label(language), page.icon(), selected);
+						if item.clicked() {
+							open = Some(page);
+						}
+						if selected && !page.own_layout() {
+							outline_tree(ui, &mut self.settings.outline);
+							if std::mem::take(&mut self.settings.outline.reveal) {
+								ui.scroll_to_rect(
+									item.rect.with_max_y(ui.min_rect().bottom()),
+									None,
+								);
 							}
-							self.settings.page = page;
-						}
-						if page == Page::MessagingPermissions && self.settings.page == page {
-							ui.indent("messaging-permission-sections", |ui| {
-								for tab in crate::messaging_permissions::Tab::ALL {
-									if nav_item(
-										ui,
-										tab.label(),
-										self.settings.messaging_permissions.active == tab,
-									)
-									.clicked()
-									{
-										self.settings.messaging_permissions.jump = Some(tab);
-										self.settings.messaging_permissions.active = tab;
-									}
-								}
-							});
-						}
-						if page == Page::Notifications && self.settings.page == page {
-							ui.indent("notification-sections", |ui| {
-								for tab in crate::notification_settings::Tab::ALL {
-									if nav_item(
-										ui,
-										tab.label(),
-										self.settings.notifications.active == tab,
-									)
-									.clicked()
-									{
-										self.settings.notifications.jump = Some(tab);
-										self.settings.notifications.active = tab;
-									}
-								}
-							});
 						}
 					}
+				}
+				if let Some(page) = open {
+					self.open_page(page);
 				}
 				ui.add_space(8.0);
 				ui.separator();
@@ -724,35 +1009,92 @@ impl MessagingUi {
 	}
 
 	fn settings_search(&mut self, ui: &mut egui::Ui, signed_out: bool) {
-		let colors = design::palette(ui);
 		let language = self.language;
-		egui::Frame::new()
-			.fill(colors.raised)
-			.corner_radius(6)
-			.inner_margin(egui::Margin::symmetric(8, 4))
-			.show(ui, |ui| {
-				ui.horizontal(|ui| {
-					ui.spacing_mut().item_spacing.x = 6.0;
-					let response = ui.add(
-						egui::TextEdit::singleline(&mut self.settings.query)
-							.hint_text(language.text("search"))
-							.char_limit(64)
-							.frame(egui::Frame::NONE)
-							.desired_width(ui.available_width() - 24.0),
-					);
-					icons::inline(ui, icons::Icon::Search, 16.0, colors.muted);
-					if response.changed() {
-						let query = self.settings.query.to_lowercase();
-						if !self.settings.page.matches(&query, language)
-							&& let Some(page) = Page::ALL
-								.into_iter()
-								.find(|p| p.offered(signed_out) && p.matches(&query, language))
-						{
-							self.settings.page = page;
-						}
-					}
-				});
-			});
+		let width = ui.available_width();
+		let response = design::search_input(
+			ui,
+			&mut self.settings.query,
+			&language.text("search"),
+			width,
+		);
+		if response.changed() {
+			let query = PageQuery::new(&self.settings.query, self.language);
+			if !self.settings.page.matches(&query)
+				&& let Some(page) = Page::ALL
+					.into_iter()
+					.find(|p| p.offered(signed_out) && p.matches(&query))
+			{
+				self.open_page(page);
+			}
+		}
+	}
+
+	/// Who is signed in, and the way into their profile. Returns whether it was clicked.
+	fn settings_profile_card(&mut self, ui: &mut egui::Ui, state: &State) -> bool {
+		let Some(user) = &state.user else {
+			return false;
+		};
+		let colors = design::palette(ui);
+		let (rect, response) =
+			ui.allocate_exact_size(egui::vec2(ui.available_width(), 56.0), egui::Sense::click());
+		let label = crate::i18n::translate("settings-account-page-edit-profile");
+		response.widget_info(|| {
+			egui::WidgetInfo::labeled(
+				egui::Role::Button,
+				ui.is_enabled(),
+				format!("{}, {label}", user.name),
+			)
+		});
+		let selected = self.settings.page == Page::Profile;
+		let hot = response.hovered() || response.has_focus();
+		if selected || hot {
+			ui.painter().rect_filled(
+				rect,
+				8,
+				if selected {
+					colors.selected
+				} else {
+					colors.hover
+				},
+			);
+		}
+		let face = egui::Rect::from_center_size(
+			rect.left_center() + egui::vec2(28.0, 0.0),
+			egui::Vec2::splat(40.0),
+		);
+		self.avatars.show_quiet(
+			&mut ui.new_child(egui::UiBuilder::new().max_rect(face)),
+			user,
+			40.0,
+			state.demo,
+		);
+		let mut text = ui.new_child(
+			egui::UiBuilder::new()
+				.max_rect(egui::Rect::from_min_max(
+					egui::pos2(rect.left() + 58.0, rect.center().y - 19.0),
+					egui::pos2(rect.right() - 6.0, rect.bottom()),
+				))
+				.layout(egui::Layout::top_down(egui::Align::Min)),
+		);
+		text.spacing_mut().item_spacing = egui::vec2(6.0, 2.0);
+		text.add(
+			egui::Label::new(design::semibold(ui, &user.name, 15.0).color(colors.text_strong))
+				.truncate()
+				.selectable(false),
+		);
+		text.horizontal(|ui| {
+			let ink = if hot { colors.text } else { colors.muted };
+			ui.add(
+				egui::Label::new(RichText::new(&label).size(13.0).color(ink))
+					.truncate()
+					.selectable(false),
+			);
+			icons::inline(ui, icons::Icon::Pencil, 12.0, ink);
+		});
+		ui.add_space(8.0);
+		response
+			.on_hover_cursor(egui::CursorIcon::PointingHand)
+			.clicked()
 	}
 
 	fn settings_logout(&mut self, ui: &mut egui::Ui, demo: bool) {
@@ -1330,93 +1672,51 @@ impl MessagingUi {
 	}
 
 	fn appearance_settings(&mut self, ui: &mut egui::Ui, demo: bool) {
-		let colors = design::palette(ui);
-		ui.add_space(4.0);
-		ui.label(design::eyebrow(
-			ui,
-			crate::i18n::translate("settings-appearance-settings-theme"),
-			colors.muted,
-		));
-		theme_preference_cards(ui);
-		self.colour_preset_settings(ui);
-		self.custom_font.show(ui);
-		design::group(ui, "settings-text-sizes", |ui| {
-			for (index, (label, size)) in [
-				("settings-text-size-chat", &mut self.text_sizes.chat),
-				("settings-text-size-channels", &mut self.text_sizes.channels),
-				("settings-text-size-members", &mut self.text_sizes.members),
-			]
-			.into_iter()
-			.enumerate()
-			{
-				if index > 0 {
-					design::card_divider(ui);
-				}
-				design::slider_row(ui, label, None, size, model::TextSizes::RANGE, "%");
+		design::group(ui, "settings-appearance-settings-theme", |ui| {
+			theme_preference_cards(ui);
+			ui.add_space(8.0);
+			ui.label(
+				design::medium(
+					ui,
+					crate::i18n::translate("settings-colour-preset-settings-colour-preset"),
+					15.0,
+				)
+				.color(design::palette(ui).text_strong),
+			);
+			self.colour_presets(ui);
+			design::card_divider(ui);
+			self.primary_color_row(ui);
+		});
+		self.layout_settings(ui, demo);
+		design::group(ui, "settings-appearance-settings-window-effects", |ui| {
+			design::switch(
+				ui,
+				"settings-appearance-settings-transparency-blur",
+				Some(
+					"settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while",
+				),
+				&mut self.transparency_blur,
+			);
+			if self.transparency_blur {
+				design::card_divider(ui);
+				design::slider_row(
+					ui,
+					"settings-appearance-settings-transparency",
+					None,
+					&mut self.transparency,
+					0..=100,
+					"%",
+				);
+				ui.add_space(8.0);
+				design::blur_control(
+					ui,
+					"settings-appearance-settings-blur",
+					"settings-appearance-settings-the-system-applies-its-standard-blur-strength",
+					&mut self.blur,
+				);
 			}
 		});
-		design::group(
-			ui,
-			&crate::i18n::translate("settings-appearance-settings-accent"),
-			|ui| {
-				self.primary_color_row(ui);
-			},
-		);
-		design::group(
-			ui,
-			&crate::i18n::translate("settings-appearance-settings-window-effects"),
-			|ui| {
-				design::switch(
-					ui,
-					"settings-appearance-settings-transparency-blur",
-					Some(
-						"settings-appearance-settings-restart-serein-after-changing-this-themes-can-customize-effects-while",
-					),
-					&mut self.transparency_blur,
-				);
-				if self.transparency_blur {
-					design::card_divider(ui);
-					design::slider_row(
-						ui,
-						"settings-appearance-settings-transparency",
-						None,
-						&mut self.transparency,
-						0..=100,
-						"%",
-					);
-					ui.add_space(8.0);
-					design::blur_control(
-						ui,
-						"settings-appearance-settings-blur",
-						"settings-appearance-settings-the-system-applies-its-standard-blur-strength",
-						&mut self.blur,
-					);
-				}
-			},
-		);
-		design::group(ui, "settings-motion", |ui| {
-			design::row(
-				ui,
-				"settings-reduce-motion",
-				Some("settings-reduce-motion-description"),
-				|ui| {
-					if let Some(selected) = design::segmented(
-						ui,
-						&[
-							"settings-appearance-sync-with-system",
-							"settings-reduce-motion-on",
-							"settings-reduce-motion-off",
-						],
-						self.reduce_motion.index(),
-					) && let Some(choice) = model::ReduceMotion::from_index(selected)
-					{
-						self.reduce_motion = choice;
-					}
-				},
-			);
-		});
 		self.cosmetic_settings(ui);
-		self.layout_settings(ui, demo);
 	}
 
 	/// Primary colour picker with its reset; shared by Settings > Appearance and setup.
@@ -1459,7 +1759,6 @@ impl MessagingUi {
 	fn cosmetic_settings(&mut self, ui: &mut egui::Ui) {
 		design::group(ui, &crate::i18n::translate("settings-cosmetics"), |ui| {
 			cosmetic_switches(ui, &mut self.cosmetics, true);
-			design::card_divider(ui);
 			design::hint(
 				ui,
 				&crate::i18n::translate("settings-cosmetics-hidden-are-not-downloaded"),
@@ -1491,6 +1790,15 @@ impl MessagingUi {
 				Some("settings-unindent-code-blocks-description"),
 				&mut self.unindent_code_blocks,
 			);
+			design::card_divider(ui);
+			let mut suggest = !self.hide_nitro_emojis;
+			design::switch(
+				ui,
+				"settings-chat-settings-suggest-nitro-emojis",
+				Some("settings-chat-settings-suggest-nitro-emojis-description"),
+				&mut suggest,
+			);
+			self.hide_nitro_emojis = !suggest;
 		});
 		design::group(
 			ui,
@@ -1510,25 +1818,10 @@ impl MessagingUi {
 				);
 			},
 		);
-		design::group(
-			ui,
-			&crate::i18n::translate("settings-chat-settings-emoji"),
-			|ui| {
-				let mut suggest = !self.hide_nitro_emojis;
-				design::switch(
-					ui,
-					"settings-chat-settings-suggest-nitro-emojis",
-					Some("settings-chat-settings-suggest-nitro-emojis-description"),
-					&mut suggest,
-				);
-				self.hide_nitro_emojis = !suggest;
-			},
-		);
 		self.text_replace_settings(ui);
 	}
 
-	/// Literal find/replace rules for outgoing text, applied outside code in list order,
-	/// plus how message author rows show account usernames and devices.
+	/// Literal find/replace rules for outgoing text, applied outside code in list order.
 	fn text_replace_settings(&mut self, ui: &mut egui::Ui) {
 		design::group(ui, "settings-text-replace", |ui| {
 			design::switch(
@@ -1656,38 +1949,48 @@ impl MessagingUi {
 			}
 			design::hint(ui, "settings-text-replace-description");
 		});
-		design::group(ui, "settings-message-authors", |ui| {
-			design::row(
+	}
+
+	/// How message author rows show account usernames and devices.
+	pub(super) fn message_author_rows(&mut self, ui: &mut egui::Ui) {
+		let colors = design::palette(ui);
+		ui.vertical(|ui| {
+			ui.spacing_mut().item_spacing.y = 2.0;
+			let title = crate::i18n::translate("settings-username-display");
+			ui.label(design::medium(ui, title, 15.0).color(colors.text_strong));
+			let detail = crate::i18n::translate("settings-username-display-description");
+			ui.label(RichText::new(detail).size(13.0).color(colors.muted));
+			ui.add_space(8.0);
+			// Three choices do not fit beside the text without wrapping.
+			if let Some(selected) = design::segmented(
 				ui,
-				"settings-username-display",
-				Some("settings-username-display-description"),
-				|ui| {
-					if let Some(selected) = design::segmented(
-						ui,
-						&[
-							"settings-username-off",
-							"settings-username-beside",
-							"settings-username-replace",
-						],
-						self.username_display.index(),
-					) && let Some(mode) = model::UsernameDisplay::from_index(selected)
-					{
-						self.username_display = mode;
-					}
-				},
-			);
-			design::card_divider(ui);
-			design::switch(
-				ui,
-				"settings-show-device-indicator",
-				Some("settings-show-device-indicator-description"),
-				&mut self.show_device_indicator,
-			);
+				&[
+					"settings-username-off",
+					"settings-username-beside",
+					"settings-username-replace",
+				],
+				self.username_display.index(),
+			) && let Some(mode) = model::UsernameDisplay::from_index(selected)
+			{
+				self.username_display = mode;
+			}
 		});
+		design::card_divider(ui);
+		design::switch(
+			ui,
+			"settings-show-device-indicator",
+			Some("settings-show-device-indicator-description"),
+			&mut self.show_device_indicator,
+		);
 	}
 
 	/// Built-in presets plus enabled community themes, one swatch each.
 	pub(crate) fn colour_preset_settings(&mut self, ui: &mut egui::Ui) {
+		design::group(ui, "settings-colour-preset-settings-colour-preset", |ui| {
+			self.colour_presets(ui);
+		});
+	}
+	fn colour_presets(&mut self, ui: &mut egui::Ui) {
 		let current = design::variant();
 		let mut presets: Vec<_> = design::Variant::ALL
 			.into_iter()
@@ -1711,35 +2014,26 @@ impl MessagingUi {
 				design::theme_preview_palette(ui, entry.theme_preview.as_ref()?),
 			))
 		}));
-		design::group(
-			ui,
-			&crate::i18n::translate("settings-colour-preset-settings-colour-preset"),
-			|ui| {
-				ui.horizontal_wrapped(|ui| {
-					ui.spacing_mut().item_spacing = egui::vec2(12.0, 10.0);
-					for (variant, id, label, swatch) in presets {
-						let selected = if let Some(active) = &self.extensions.active_theme {
-							id.as_ref() == Some(active)
-						} else {
-							variant == Some(current)
-						};
-						let response = preset_swatch(ui, &label, &swatch, selected);
-						if response.on_hover_text(&label).clicked()
-							&& !selected
-							&& !self.extensions.busy
-						{
-							if let Some(variant) = variant {
-								design::set_variant(variant);
-								design::apply(ui.ctx());
-								self.theme_variant_changed = Some(variant);
-							}
-							self.extensions
-								.queue(ui.ctx(), crate::ExtensionRequest::SelectTheme { id });
-						}
+		ui.horizontal_wrapped(|ui| {
+			ui.spacing_mut().item_spacing = egui::vec2(12.0, 10.0);
+			for (variant, id, label, swatch) in presets {
+				let selected = if let Some(active) = &self.extensions.active_theme {
+					id.as_ref() == Some(active)
+				} else {
+					variant == Some(current)
+				};
+				let response = preset_swatch(ui, &label, &swatch, selected);
+				if response.on_hover_text(&label).clicked() && !selected && !self.extensions.busy {
+					if let Some(variant) = variant {
+						design::set_variant(variant);
+						design::apply(ui.ctx());
+						self.theme_variant_changed = Some(variant);
 					}
-				});
-			},
-		);
+					self.extensions
+						.queue(ui.ctx(), crate::ExtensionRequest::SelectTheme { id });
+				}
+			}
+		});
 	}
 
 	fn activity_settings(&mut self, ui: &mut egui::Ui, state: &State) {
@@ -1788,7 +2082,6 @@ impl MessagingUi {
 				}
 			});
 		});
-		ui.add_space(24.0);
 		self.registered_games_settings(ui, state.demo);
 	}
 
@@ -1900,6 +2193,7 @@ impl MessagingUi {
 				if index > 0 {
 					design::card_divider(ui);
 				}
+				let limit = u64::from(*value) * 1024 * 1024;
 				design::row(ui, title, Some(detail), |ui| {
 					preset_combo(ui, title, value, presets, |mib| cache_size_label(*mib));
 					ui.add_enabled_ui(!demo, |ui| {
@@ -1916,6 +2210,9 @@ impl MessagingUi {
 						}
 					});
 				});
+				if let Some(usage) = usage {
+					crate::settings_page::meter(ui, usage[partition as usize].bytes, limit);
+				}
 			}
 			design::card_divider(ui);
 			design::row(
@@ -1988,10 +2285,6 @@ fn account_row(ui: &mut egui::Ui, label: &str, value: &str) {
 }
 
 /// Sidebar entry in the settings modal; the selected page uses the strong surface and text.
-pub(super) fn nav_item(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
-	nav_entry(ui, label, None, selected)
-}
-/// [`nav_item`] with a leading icon.
 pub(super) fn nav_icon_item(
 	ui: &mut egui::Ui,
 	label: &str,
@@ -2280,10 +2573,19 @@ pub(crate) fn cosmetic_switches(
 		),
 	];
 	if details {
-		for (label, detail, value) in switches {
-			design::card_divider(ui);
-			design::switch(ui, label, Some(detail), value);
-		}
+		design::card_divider(ui);
+		crate::settings_page::more(
+			ui,
+			"cosmetics",
+			"settings-cosmetics-choose",
+			"settings-cosmetics-choose-description",
+			|ui| {
+				for (label, detail, value) in switches {
+					design::card_divider(ui);
+					design::switch(ui, label, Some(detail), value);
+				}
+			},
+		);
 	} else {
 		// Labels alone fit two to a row; each row is its own pair so a wrapped label keeps
 		// its neighbour level with it.
@@ -2305,13 +2607,14 @@ pub(crate) fn cosmetic_switches(
 }
 
 pub(crate) fn theme_preference_cards(ui: &mut egui::Ui) {
+	const TILE: f32 = 100.0;
 	let colors = design::palette(ui);
 	let current = ui.ctx().options(|options| options.theme_preference);
 	let mut chosen = None;
 	ui.horizontal(|ui| {
-		ui.spacing_mut().item_spacing.x = 10.0;
-		let width = ((ui.available_width() - 20.0) / 3.0).clamp(88.0, 240.0);
-		// Narrow cards (the signed-out appearance popup) cannot hold the long system label.
+		ui.spacing_mut().item_spacing.x = 12.0;
+		let width = ((ui.available_width() - 24.0) / 3.0).clamp(88.0, 240.0);
+		// Narrow tiles (the signed-out appearance popup) cannot hold the long system label.
 		for (preference, label) in [
 			(
 				egui::ThemePreference::Dark,
@@ -2323,7 +2626,7 @@ pub(crate) fn theme_preference_cards(ui: &mut egui::Ui) {
 			),
 			(
 				egui::ThemePreference::System,
-				if width < 140.0 {
+				if width < 170.0 {
 					"language-system"
 				} else {
 					"settings-appearance-sync-with-system"
@@ -2333,90 +2636,59 @@ pub(crate) fn theme_preference_cards(ui: &mut egui::Ui) {
 			let label = crate::i18n::translate_if_key(label);
 			let selected = current == preference;
 			let (rect, response) =
-				ui.allocate_exact_size(egui::vec2(width, 76.0), egui::Sense::click());
+				ui.allocate_exact_size(egui::vec2(width, TILE + 28.0), egui::Sense::click());
 			response.widget_info(|| {
 				egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, &label)
 			});
-			let painter = ui.painter();
-			painter.rect(
-				rect,
-				8,
-				if response.hovered() {
-					colors.hover
-				} else {
-					colors.raised
-				},
-				egui::Stroke::new(
-					if selected { 2.0 } else { 1.0 },
-					if selected {
-						colors.accent
-					} else {
-						colors.border
-					},
-				),
-				egui::StrokeKind::Inside,
-			);
-			let swatch = egui::Rect::from_min_size(
-				rect.min + egui::vec2(12.0, 12.0),
-				egui::vec2(52.0, 34.0),
-			);
+			let hot = response.hovered() || response.has_focus();
+			let tile = rect.with_max_y(rect.top() + TILE).shrink(3.0);
 			let variant = design::variant();
-			let (left, right) = match preference {
-				egui::ThemePreference::Dark => {
-					let p = design::control_colors(true, variant);
-					(p.sidebar.to_opaque(), p.chat.to_opaque())
-				}
-				egui::ThemePreference::Light => {
-					let p = design::control_colors(false, variant);
-					(p.sidebar.to_opaque(), p.chat.to_opaque())
-				}
-				egui::ThemePreference::System => (
-					design::control_colors(true, variant).chat,
-					design::control_colors(false, variant).chat,
-				),
+			let painter = ui.painter();
+			let half = |dark: bool, clip: egui::Rect| {
+				crate::settings_page::window(
+					&painter.with_clip_rect(clip.intersect(painter.clip_rect())),
+					tile,
+					&design::control_colors(dark, variant),
+					Default::default(),
+				);
 			};
-			painter.rect_filled(swatch, 6, right);
-			painter.rect_filled(
-				swatch.with_max_x(swatch.left() + swatch.width() * 0.42),
-				egui::CornerRadius {
-					nw: 6,
-					sw: 6,
-					ne: 0,
-					se: 0,
-				},
-				left,
-			);
+			match preference {
+				egui::ThemePreference::Dark => half(true, tile),
+				egui::ThemePreference::Light => half(false, tile),
+				egui::ThemePreference::System => {
+					half(true, tile.with_max_x(tile.center().x));
+					half(false, tile.with_min_x(tile.center().x));
+				}
+			}
 			painter.rect_stroke(
-				swatch,
-				6,
-				egui::Stroke::new(1.0, colors.border),
-				egui::StrokeKind::Inside,
-			);
-			let radio = egui::pos2(rect.right() - 20.0, rect.top() + 20.0);
-			painter.circle_stroke(
-				radio,
-				8.0,
-				egui::Stroke::new(
-					2.0,
-					if selected {
-						colors.accent
-					} else {
-						colors.muted
-					},
-				),
+				tile,
+				8,
+				if selected {
+					egui::Stroke::new(2.0, colors.accent)
+				} else {
+					egui::Stroke::new(1.0, if hot { colors.muted } else { colors.border })
+				},
+				egui::StrokeKind::Outside,
 			);
 			if selected {
-				painter.circle_filled(radio, 4.5, colors.accent);
+				let badge = tile.right_top() + egui::vec2(-4.0, 4.0);
+				painter.circle_filled(badge, 9.0, colors.accent);
+				icons::paint(
+					painter,
+					icons::Icon::Check,
+					egui::Rect::from_center_size(badge, egui::Vec2::splat(11.0)),
+					colors.accent_text,
+				);
 			}
 			painter.text(
-				egui::pos2(rect.left() + 12.0, rect.bottom() - 14.0),
-				egui::Align2::LEFT_CENTER,
+				egui::pos2(rect.center().x, rect.bottom() - 11.0),
+				egui::Align2::CENTER_CENTER,
 				&label,
-				egui::FontId::new(14.0, design::medium_family(ui.ctx())),
-				if selected {
+				egui::FontId::new(13.0, design::medium_family(ui.ctx())),
+				if selected || hot {
 					colors.text_strong
 				} else {
-					colors.text
+					colors.muted
 				},
 			);
 			if response.clicked() {
@@ -2426,6 +2698,122 @@ pub(crate) fn theme_preference_cards(ui: &mut egui::Ui) {
 	});
 	if let Some(preference) = chosen {
 		ui.ctx().set_theme(preference);
+	}
+}
+
+/// The centred column a settings page reads in.
+fn column<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+	let room = ui.available_width() - 8.0;
+	let width = room.min(crate::settings_page::COLUMN);
+	ui.horizontal_top(|ui| {
+		ui.spacing_mut().item_spacing.x = 0.0;
+		ui.add_space(((room - width) / 2.0).max(0.0));
+		ui.vertical(|ui| {
+			ui.set_width(width);
+			add(ui)
+		})
+		.inner
+	})
+	.inner
+}
+
+/// The open page's sections under its sidebar entry, joined by a rail that marks the current one.
+fn outline_tree(ui: &mut egui::Ui, outline: &mut crate::settings_page::Outline) {
+	const ROW: f32 = 28.0;
+	if outline.titles.len() < 2 {
+		return;
+	}
+	let colors = design::palette(ui);
+	let mut jump = None;
+	ui.scope(|ui| {
+		ui.spacing_mut().item_spacing.y = 0.0;
+		for (index, title) in outline.titles.iter().enumerate() {
+			let (rect, response) =
+				ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW), egui::Sense::click());
+			let selected = outline.active == index;
+			response.widget_info(|| {
+				egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, title)
+			});
+			let rail = rect.left() + 21.0;
+			ui.painter().vline(
+				rail,
+				rect.y_range(),
+				egui::Stroke::new(2.0, colors.selected),
+			);
+			if selected {
+				ui.painter().vline(
+					rail,
+					rect.y_range().shrink(5.0),
+					egui::Stroke::new(2.0, colors.text_strong),
+				);
+			}
+			let mut job = egui::text::LayoutJob::simple_singleline(
+				title.clone(),
+				egui::FontId::new(14.0, design::medium_family(ui.ctx())),
+				if selected || response.hovered() || response.has_focus() {
+					colors.text_strong
+				} else {
+					colors.muted
+				},
+			);
+			job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 48.0);
+			let galley = ui.painter().layout_job(job);
+			ui.painter().galley(
+				egui::pos2(rect.left() + 40.0, rect.center().y - galley.size().y / 2.0),
+				galley,
+				colors.muted,
+			);
+			if response.clicked() {
+				jump = Some(index);
+			}
+		}
+	});
+	ui.add_space(4.0);
+	if let Some(section) = jump {
+		outline.jump(section);
+	}
+}
+
+#[cfg(test)]
+mod search_tests {
+	use super::{Language, Page, PageQuery};
+
+	#[test]
+	fn accessibility_search_uses_local_terms_without_losing_english_aliases() {
+		for term in [
+			"czcionka",
+			"przewijanie",
+			"animacje",
+			"odstępy",
+			"otf",
+			"CZCIONKA",
+		] {
+			assert!(
+				Page::Accessibility.matches(&PageQuery::new(term, Language::Polish)),
+				"{term}"
+			);
+		}
+		assert!(!Page::Accessibility.matches(&PageQuery::new("czcionka", Language::English)));
+		assert!(!Page::Account.matches(&PageQuery::new("czcionka", Language::Polish)));
+	}
+
+	#[test]
+	fn turkish_accessibility_search_distinguishes_dotted_and_dotless_i() {
+		for term in [
+			"KAYDIRMA",
+			"kaydırma",
+			"YAZI TİPİ",
+			"YAZI TI\u{307}PI\u{307}",
+			"MOTION",
+		] {
+			assert!(
+				Page::Accessibility.matches(&PageQuery::new(term, Language::Turkish)),
+				"{term}"
+			);
+		}
+		assert!(Page::MessagingPermissions.matches(&PageQuery::new("izinleri", Language::Turkish)));
+		assert!(!Page::Accessibility.matches(&PageQuery::new("KAYDİRMA", Language::Turkish)));
+		assert!(!Page::Account.matches(&PageQuery::new("KAYDIRMA", Language::Turkish)));
 	}
 }
 

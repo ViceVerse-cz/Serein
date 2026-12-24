@@ -4,7 +4,6 @@ language-system = 系统
 language-group = 语言
 language-label = 显示语言
 language-description = 选择 Serein 的语言。Discord 内容不会翻译。
-section-user = 用户设置
 section-app = 应用程式设置
 section-customization = 个人化
 page-account = 我的账号
@@ -38,7 +37,6 @@ description-updates = 让这台设备的 Serein 保持最新。
 description-extensions = 管理社区扩展。
 description-themes = 选择社区主题。
 theme-maker = 主题制作
-theme-maker-description = 做出你的风格。可在对话中预览变更。
 search = 搜索
 no-settings-found = 找不到设置项
 search-suggestion = 试试：主题、通知、语音、缓存。
@@ -88,9 +86,10 @@ gpu-automatic-description = 让 Serein 自行选择能绘制此窗口的 GPU。
 gpu-high-performance-description = 有独立显示卡时就使用它。
 gpu-power-saving-description = 使用集成显卡以节省电力。
 direct-messages = 私信
-find-conversation = 寻找对话
+find-conversation = 查找或开始对话
 boost-goal = 加速目标
 boost-goal-count = { $boosts }/{ $goal } 次加速
+boost-goal-boosts = { $boosts } 次加速
 boost-goal-complete = 加速目标 🎉
 find-conversation-tooltip = 搜索已加载的对话（Ctrl/Cmd+K）
 friends = 朋友
@@ -104,7 +103,6 @@ hide-chat = 隐藏聊天
 show-chat = 显示聊天
 guild-folders-mentions-above = 跳转到上方的未读提及
 guild-folders-mentions-below = 跳转到下方的未读提及
-settings-text-sizes = 文字大小
 settings-text-size-chat = 聊天消息
 settings-text-size-channels = 频道列表
 settings-text-size-members = 成员列表
@@ -445,10 +443,8 @@ channel-list-heading-direct-messages = 私信
 channel-list-heading-favorites = 收藏
 # Context: key
 channel-list-heading-pinned = 置顶
-# Context: key
-channel-list-heading-message-requests = 消息请求
 # Context: label
-message-request-ignore-tooltip = 忽略请求
+message-requests-title = 消息请求
 # Context: label
 message-request-accept = 接受
 # Context: label
@@ -457,6 +453,32 @@ message-request-ignore = 忽略
 message-request-banner = 此人还不是你的好友。接受后对话将移至私信。
 # Context: label
 message-request-title = 消息请求
+# Context: label
+message-requests-tab-requests = 请求
+# Context: label
+message-requests-tab-spam = 垃圾信息
+# Context: label
+message-requests-pending = 待处理的请求
+# Context: label
+message-requests-accept = 接受私信
+# Context: label
+message-requests-none = 没有待处理的请求
+# Context: label
+message-requests-none-help = 你可能不认识的人发来的私信会显示在这里。
+# Context: label
+message-requests-no-spam = 没有垃圾信息
+# Context: label
+message-requests-no-spam-help = 被 Discord 标记为垃圾信息的请求会显示在这里。
+# Context: label
+message-requests-age-minutes = {$count} 分钟前
+# Context: label
+message-requests-age-hours = {$count} 小时前
+# Context: label
+message-requests-age-days = {$count} 天前
+# Context: label
+message-requests-age-month = 超过 30 天前
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } 个共同服务器
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -1152,8 +1174,6 @@ fonts-show-loading = 正在加载已安装的字体…
 fonts-show-no-match = 没有符合搜索的已安装字体。
 fonts-show-none-installed = 这台系统上找不到已安装的字体。
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 灵巧的棕色狐狸跃过懒惰的狗。0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = 这台设备已安装的字体，单一上限 32 MiB。会另存一份给 Serein 使用。代码仍用等宽字体。
 # Context: show
 fonts-show-typography = 文字排版
@@ -1674,8 +1694,6 @@ keybinds-row-reset = 重置
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = 启用全局快捷键
 # Context: show_voice
-keybinds-show-voice-global-availability = 全局可用性
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 焦点在其他应用程序时也能使用语音快捷键。关闭时，快捷键仅在 Serein 有焦点时生效。
 
 ## crates/ui/src/lib.rs
@@ -1907,14 +1925,6 @@ messaging-permissions-messaging-permissions-settings-try-again = 重试
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = 你的账号使用自订的游戏内私信设置。选择一个选项取代它。
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = 你的账号使用自订的垃圾消息过滤设置。选择一个选项取代它。
-# Context: label
-messaging-permissions-tab-connected-games = 已链接游戏
-# Context: label
-messaging-permissions-tab-direct-messages = 私信
-# Context: label
-messaging-permissions-tab-friend-requests = 朋友邀请
-# Context: label
-messaging-permissions-tab-spam = 垃圾消息过滤
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1932,21 +1942,15 @@ notification-settings-notification-settings-enable-unread-message-badge = 开启
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = 要设置单一频道或服务器的通知，请右键点击它并选择通知设置。
 # Context: notification_settings
-notification-settings-notification-settings-open = 开启
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = 预览音效
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = 按住说话：开始
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = 按住说话：结束
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 铃声、通话设备与麦克风处理。
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = 有未读消息时，应用程序图标会显示红点徽章。
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = 音效音量
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = 语音及视频
 # Context: label
 notification-settings-tab-badges = 徽章
 # Context: label
@@ -2019,6 +2023,12 @@ polls-card-end-confirm = 要为所有人结束这场投票？
 polls-card-end-now = 立即结束
 # Context: card
 polls-card-end-poll = 结束投票
+# Context: voters
+polls-voters-view = 查看投票者
+# Context: voters
+polls-voters-loading = 正在加载投票者…
+# Context: voters
+polls-voters-none = 还没有人投票给这个答案。
 # Context: creator
 polls-creator-title = 创建投票
 # Context: creator
@@ -2364,7 +2374,7 @@ reactions-show-users-reactions = 反应
 # Context: show_users
 reactions-show-users-retry = 重试
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 仅显示前 1,000 个反应。
+reactions-show-users-too-long = 此列表过长，无法显示所有人。
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2409,7 +2419,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 按下鼠标�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 紧凑消息
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁且不用头像，消息与分隔线间距更紧。
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁，消息与分隔线间距更紧。
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 在紧凑模式下显示头像
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 紧凑模式开启时，在用户名旁显示小号作者头像。
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。关闭后，将鼠标悬停在 GIF 上或打开它时才会播放。
 # Context: layout_settings
@@ -3707,8 +3721,6 @@ settings-chat-settings-channel-list = 频道列表
 settings-chat-settings-show-channels-you-cannot-currently-access = 显示你目前无法访问的频道。
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = 显示隐藏的频道
-# Context: chat_settings
-settings-chat-settings-emoji = 表情符号
 
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = 建议需要 Nitro 的表情符号
@@ -4928,7 +4940,6 @@ settings-text-replace-move-up = 上移规则
 settings-text-replace-move-down = 下移规则
 settings-text-replace-delete = 删除规则
 settings-text-replace-add = 添加替换
-settings-message-authors = 消息作者
 settings-motion = 动态效果
 settings-reduce-motion = 减少动态效果
 settings-reduce-motion-description = 菜单、对话框和面板会直接显示，不再缩放、滑动或淡入淡出。
@@ -5225,6 +5236,24 @@ badges-hide-levels = 隐藏等级
 badges-manage = 管理徽章
 page-language-time = 语言与时间
 description-language-time = 显示语言和时间格式。
+page-quick = 快速设置
+description-quick = 最常更改的设置，集中在一处。
+page-accessibility = 无障碍
+description-accessibility = 文字大小、密度、缩放和动态效果。
+settings-search-accessibility-keywords = 字体 字型 滚动 动画 间距 间隔
+section-experience = 体验
+settings-related = 相关设置
+settings-preview-first = 你的消息将以这种方式显示。
+settings-preview-second = 第二行用于展示间距。
+settings-preview-third = 这是一个链接：
+settings-accessibility-density = 显示密度
+settings-accessibility-reset = 重置无障碍设置
+settings-more-sounds = 再显示 {$count} 个声音
+settings-more-sounds-description = 静音、拒听、通话、摄像头和屏幕共享
+settings-cosmetics-choose = 选择要显示的内容
+settings-cosmetics-choose-description = 装饰、铭牌、特效、名称样式和服务器标签
+settings-voice-advanced = 高级语音设置
+settings-voice-advanced-description = 麦克风质量和通话切换
 time-format-group = 时间格式
 time-format-auto = 自动
 time-format-12-hour = 12 小时制
@@ -5758,6 +5787,7 @@ server-audit-log-not-provided = 未提供
 voice-stop-watching-this-stream = 停止观看此直播
 voice-connecting-to-stream = 正在连接直播…
 voice-screen-share-requirements = 屏幕共享需要已连接的通话、视频权限以及受支持的桌面系统。
+voice-screen-share-system-audio-failed = 系统音频已停止；视频将继续不带音频共享。请检查输出设备。
 markdown-unknown-game = 未知游戏（{ $id }）
 markdown-user-fallback = 用户 { $id }
 markdown-copy-code = 复制代码
@@ -6407,6 +6437,8 @@ extensions-ui-description-anonymise-file-names = 为附件分配随机文件名�
 extensions-ui-description-clear-urls = 自动移除发送的 URL 中的跟踪元素。适用于所有平台。
 extensions-ui-description-copy-emoji-markdown = 从表情选择器和回应中将表情复制为 <:blobcatcozy:1026533070955872337> 等格式的文本。
 extensions-ui-description-reverse-image-search = 通过右键菜单使用 Google Lens、Bing、Yandex、TinEye 或 SauceNAO 搜索图像。
+extensions-ui-description-thinner-dark-text = 绘制深色背景上的浅色文字时不加粗其边缘，更接近网页浏览器的效果。
+extensions-ui-description-light-text = 如果字体提供更细的字重，则在浅色和深色模式下用它绘制常规文字。
 extensions-ui-description-message-delete-protector = 本次会话中已查看的消息删除后仍以红色显示。禁用或退出登录时清除。
 voice-settings-suppression-low = 低
 voice-settings-suppression-high = 高
@@ -6512,6 +6544,7 @@ sign-in-status-connecting = 正在连接 Discord…
 sign-in-status-reconnecting = 正在重新连接 Discord…
 sign-in-status-waiting = 正在等待登录 Discord
 sign-in-status-crashed = 登录窗口意外关闭。请重试。
+sign-in-status-webkit = 打开此窗口需要 WebKitGTK 6.0。请安装后重试。
 sign-in-status-incomplete = 登录未完成。请重试。
 sign-in-status-expired = 你的会话已过期。请重新登录。
 sign-in-status-challenged = Discord 要求进行 Serein 无法完成的安全验证。请在官方客户端中完成验证。
@@ -6597,6 +6630,8 @@ server-boost-needs-two = 等级 2 解锁
 server-boost-needs-three = 等级 3 解锁
 server-boost-progress = 显示助力进度条
 server-boost-progress-detail = 进度条显示在频道列表中的服务器名称下方。
+server-boost-banner-picker-title = 选择服务器横幅
+server-boost-splash-picker-title = 选择邀请背景
 server-boost-banner = 服务器横幅背景
 server-boost-banner-detail = 显示在频道列表顶部。
 server-boost-banner-size = 至少 960×540，比例 16:9。PNG 或 JPEG。
@@ -6613,6 +6648,7 @@ server-boost-vanity-save = 设置链接
 server-soundboard-title = 音效板
 server-soundboard-subtitle = 上传音效，此服务器中的任何人都能在语音频道播放。
 server-soundboard-upload = 上传音效
+server-soundboard-picker-title = 选择音效
 server-soundboard-sounds = 音效
 server-soundboard-slots = 剩余 { $free }/{ $total } 个空位
 server-soundboard-empty = 没有音效
@@ -7021,3 +7057,15 @@ forum-settings-module-1-week = 1 周
 forum-settings-module-24-hours = 24 小时
 forum-settings-module-3-days = 3 天
 composer-placeholder-voice = 给 { $channel } 发消息
+server-file-picker-busy = 请先关闭上一个文件选择窗口。
+server-file-preparation-interrupted = 文件准备已中断。请重新选择文件。
+server-file-open-error = 无法打开所选文件。
+server-file-regular-required = 请选择普通文件。
+server-file-read-error = 无法读取所选文件。
+server-file-image-format = 请选择 PNG、JPEG、GIF 或 WebP 图像。
+server-file-image-decode-error = 图像格式不受支持或图像过大。
+server-file-image-prepare-error = 无法准备图像。
+server-file-manage-denied = 你已无权管理此服务器。
+server-guide-response-invalid = 服务器指南的响应无效。
+server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
+server-members-ban-partial-error = Discord 未能封禁部分所选成员。

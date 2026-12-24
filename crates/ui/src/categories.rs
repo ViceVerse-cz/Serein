@@ -21,13 +21,10 @@ fn sidebar_rank(channel: &Channel) -> (bool, i32, Id) {
 enum Slot {
 	Tree,
 	Roster(Shortcut),
-	/// A pending message request in the home list's collapsible requests section.
-	Request,
 }
 
 enum Row<'a> {
 	Heading(Heading),
-	Requests(usize, bool),
 	Category(&'a Channel, usize),
 	Channel(&'a Channel, Slot, bool),
 	Participant(&'a client_core::voice::RosterEntry),
@@ -36,7 +33,6 @@ enum Row<'a> {
 #[derive(Clone, Copy)]
 enum CachedRow {
 	Heading(Heading),
-	Requests(usize, bool),
 	Category(usize, usize),
 	Channel(usize, Slot, bool),
 	Participant(usize),
@@ -53,7 +49,6 @@ struct CacheKey {
 	show_hidden: bool,
 	hide_muted: bool,
 	relationships: u64,
-	requests_collapsed: bool,
 	/// Threads leave the list once their archive window passes, without any event.
 	minute: i64,
 }
@@ -252,7 +247,6 @@ fn rows<'a>(
 	roster: &Roster<'a>,
 	collapsed: &BTreeSet<Id>,
 	show_hidden: bool,
-	requests_collapsed: bool,
 ) -> Vec<Row<'a>> {
 	rows_at(
 		state,
@@ -260,7 +254,6 @@ fn rows<'a>(
 		roster,
 		collapsed,
 		show_hidden,
-		requests_collapsed,
 		ThreadRules {
 			now: now_ms(),
 			hide_muted: false,
@@ -288,7 +281,6 @@ fn rows_at<'a>(
 	roster: &Roster<'a>,
 	collapsed: &BTreeSet<Id>,
 	show_hidden: bool,
-	requests_collapsed: bool,
 	rules: ThreadRules,
 ) -> Vec<Row<'a>> {
 	let guild = scope.guild();
@@ -344,23 +336,6 @@ fn rows_at<'a>(
 			.sum::<usize>()
 	};
 	let mut rows = Vec::new();
-	if guild.is_none() {
-		let mut requests: Vec<_> = channels
-			.iter()
-			.filter(|c| c.guild.is_none() && state.message_request(c.id))
-			.collect();
-		if !requests.is_empty() {
-			requests.sort_unstable_by_key(|c| std::cmp::Reverse((state.channel_activity(c), c.id)));
-			rows.push(Row::Requests(requests.len(), requests_collapsed));
-			if !requests_collapsed {
-				rows.extend(
-					requests
-						.into_iter()
-						.map(|c| Row::Channel(c, Slot::Request, false)),
-				);
-			}
-		}
-	}
 	for section in roster.sections() {
 		rows.push(Row::Heading(section.heading));
 		for channel in &section.channels {
@@ -500,6 +475,8 @@ fn eyebrow_row(
 	ui: &mut egui::Ui,
 	label: &str,
 	row_height: f32,
+	// Home names its sections in plain words; a server's shelves match its categories.
+	caption: bool,
 	trailing: bool,
 ) -> (egui::Rect, bool) {
 	let label = crate::i18n::translate_if_key(label);
@@ -512,7 +489,12 @@ fn eyebrow_row(
 			// The row spans the list even though its contents are a short caption.
 			ui.set_width(ui.available_width());
 			ui.add_space(8.0);
-			ui.add(egui::Label::new(design::eyebrow(ui, label, colors.muted)).selectable(false));
+			let text = if caption {
+				design::medium(ui, &label, 14.0).color(colors.muted)
+			} else {
+				design::eyebrow(ui, label, colors.muted)
+			};
+			ui.add(egui::Label::new(text).selectable(false));
 			if trailing {
 				// Discord's New Message action sits at the right end of the DM list heading.
 				ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -534,8 +516,7 @@ fn eyebrow_row(
 fn shelf_row(rows: &[CachedRow], index: usize) -> bool {
 	match rows.get(index).copied() {
 		Some(CachedRow::Heading(heading)) => heading.shelf(),
-		Some(CachedRow::Requests(..)) => true,
-		Some(CachedRow::Channel(_, Slot::Roster(_) | Slot::Request, _)) => true,
+		Some(CachedRow::Channel(_, Slot::Roster(_), _)) => true,
 		Some(CachedRow::Participant(_)) => rows[..index]
 			.iter()
 			.rev()
@@ -663,7 +644,6 @@ impl MessagingUi {
 			show_hidden: self.show_hidden_channels,
 			hide_muted,
 			relationships: state.relationship_view(),
-			requests_collapsed: self.message_requests_collapsed,
 			minute: now / 60_000,
 		};
 		if self.channel_cache.key != Some(key) {
@@ -697,7 +677,6 @@ impl MessagingUi {
 				&roster,
 				&collapsed,
 				self.show_hidden_channels,
-				self.message_requests_collapsed,
 				ThreadRules { now, hide_muted },
 			);
 			if hide_muted {
@@ -785,7 +764,6 @@ impl MessagingUi {
 				.into_iter()
 				.map(|row| match row {
 					Row::Heading(heading) => CachedRow::Heading(heading),
-					Row::Requests(count, collapsed) => CachedRow::Requests(count, collapsed),
 					Row::Category(c, n) => CachedRow::Category(
 						state.channel_index(c.id).expect("current channel row"),
 						n,
@@ -822,9 +800,17 @@ impl MessagingUi {
 		let lead = self
 			.guild
 			.map_or_else(Vec::new, |guild| crate::community::lead_rows(state, guild));
+		let home = if dm_list {
+			self.home_rows(state)
+		} else {
+			Vec::new()
+		};
 		let mut opened_page = None;
-		let row_count =
-			self.channel_cache.rows.len() + usize::from(empty_dms) + banner_rows + lead.len();
+		let row_count = self.channel_cache.rows.len()
+			+ usize::from(empty_dms)
+			+ banner_rows
+			+ lead.len()
+			+ home.len();
 		let previous_spacing = ui.spacing().item_spacing.y;
 		ui.spacing_mut().item_spacing.y = 0.0;
 		let mut drop_rows = Vec::new();
@@ -888,6 +874,19 @@ impl MessagingUi {
 						continue;
 					}
 					let index = index - lead.len();
+					if let Some(page) = home.get(index).copied() {
+						self.home_row(ui, state, page, index, row_height);
+						if index + 1 == home.len() {
+							let y = ui.min_rect().bottom() + 0.5;
+							ui.painter().hline(
+								ui.max_rect().x_range(),
+								y,
+								egui::Stroke::new(1.0, colors.border),
+							);
+						}
+						continue;
+					}
+					let index = index - home.len();
 					let Some(row) = self.channel_cache.rows.get(index).copied() else {
 						ui.label(
 							RichText::new(language.text("no-conversations")).color(colors.muted),
@@ -925,46 +924,13 @@ impl MessagingUi {
 								ui,
 								&crate::i18n::translate_if_key(heading.key()),
 								row_height,
+								dm_list,
 								dm_list && heading == Heading::DirectMessages,
 							);
 							paint_shelf_rule(ui, rect, &self.channel_cache.rows, index);
 							if new_message {
 								self.new_message.open(state);
 							}
-						}
-						CachedRow::Requests(count, collapsed) => {
-							// A plugin may hide request counts: badge, tooltip and label alike.
-							let hidden = crate::interface_tweaks::on(
-								ui.ctx(),
-								extensions::InterfaceTweak::HiddenRequestCounts,
-							);
-							let response = category_header(
-								ui,
-								"message-requests",
-								&crate::i18n::translate(Heading::MessageRequests.key()),
-								(!hidden).then_some(count),
-								collapsed,
-								(row_height, 12.0 * text_scale),
-								false,
-							);
-							// The count stays visible while folded, so a hidden list still reports,
-							// unless a plugin hides request counts.
-							if !hidden {
-								crate::notifications::badge(
-									ui,
-									egui::pos2(
-										response.rect.right() - 16.0,
-										response.rect.bottom() - 13.0,
-									),
-									u32::try_from(count).unwrap_or(u32::MAX),
-									colors.sidebar,
-								);
-							}
-							if response.clicked() {
-								self.message_requests_collapsed = !collapsed;
-								self.channel_cache.key = None;
-							}
-							paint_shelf_rule(ui, response.rect, &self.channel_cache.rows, index);
 						}
 						CachedRow::Participant(entry) => {
 							let entry = &state.voice.roster[entry];
@@ -1224,13 +1190,8 @@ impl MessagingUi {
 								.map_or(if count > 0 { 34.0 } else { 0.0 }, |label| {
 									label.size().x + 12.0
 								});
-							let request = slot == Slot::Request;
 							let trailing = badge_width
-								+ if external.is_some() || request {
-									30.0
-								} else {
-									0.0
-								}
+								+ if external.is_some() { 30.0 } else { 0.0 }
 								+ channel_marks::trailing(access);
 							let content = egui::Rect::from_min_max(
 								egui::pos2(highlight.left() + 8.0, row.top()),
@@ -1495,30 +1456,6 @@ impl MessagingUi {
 									self.timeline.browser_opening = Some(url.clone());
 								}
 							}
-							if request {
-								let mut ignore = ui.new_child(
-									egui::UiBuilder::new()
-										.max_rect(egui::Rect::from_center_size(
-											row.right_center() - egui::vec2(18.0 + lane, 0.0),
-											egui::Vec2::splat(28.0),
-										))
-										.layout(egui::Layout::left_to_right(egui::Align::Center)),
-								);
-								if crate::icons::button(
-									&mut ignore,
-									crate::icons::Icon::Close,
-									28.0,
-									&language.text("message-request-ignore-tooltip"),
-								)
-								.clicked()
-								{
-									self.user_action =
-										Some(crate::user_menu::Action::MessageRequest {
-											channel: channel.id,
-											accept: false,
-										});
-								}
-							}
 							if let Some(label) = new_label {
 								let pos = row.right_center()
 									- egui::vec2(8.0 + lane + label.size().x, label.size().y * 0.5);
@@ -1530,11 +1467,7 @@ impl MessagingUi {
 									row.right_center()
 										- egui::vec2(
 											20.0 + lane
-												+ if external.is_some() || request {
-													30.0
-												} else {
-													0.0
-												},
+												+ if external.is_some() { 30.0 } else { 0.0 },
 											0.0,
 										),
 									count,
@@ -1743,7 +1676,6 @@ pub fn debug_thread_navigation_check(state: &mut State) {
 			&Roster::default(),
 			&BTreeSet::new(),
 			false,
-			false,
 		)
 		.into_iter()
 		.filter_map(|row| match row {
@@ -1867,7 +1799,7 @@ mod tests {
 						..Default::default()
 					},
 					|ui| {
-						let (rect, hit) = eyebrow_row(ui, "Direct Messages", 44.0, true);
+						let (rect, hit) = eyebrow_row(ui, "Direct Messages", 44.0, true, true);
 						clicked = hit;
 						assert!(
 							(rect.width() - WIDTH).abs() < 1.0,
@@ -2066,7 +1998,7 @@ mod tests {
 		};
 		for collapsed in [BTreeSet::new(), BTreeSet::from([Id(4)])] {
 			let roster = Roster::build(&state, &preferences, scope, false);
-			let output = rows(&state, scope, &roster, &collapsed, false, false);
+			let output = rows(&state, scope, &roster, &collapsed, false);
 			let found = ids(&output);
 			assert_eq!(found.iter().filter(|id| **id == Id(7)).count(), 1);
 			assert_eq!(found.iter().filter(|id| **id == Id(9)).count(), 1);
@@ -2187,7 +2119,6 @@ mod tests {
 				&Roster::default(),
 				&BTreeSet::new(),
 				show_hidden,
-				false,
 			)
 		};
 		assert!(list(false).is_empty());
@@ -2211,7 +2142,6 @@ mod tests {
 				&Roster::default(),
 				&BTreeSet::new(),
 				false,
-				false,
 			)
 			.is_empty()
 		);
@@ -2222,7 +2152,6 @@ mod tests {
 				&Roster::default(),
 				&BTreeSet::new(),
 				true,
-				false,
 			)
 			.len(),
 			2
@@ -2236,7 +2165,6 @@ mod tests {
 				&Roster::default(),
 				&BTreeSet::new(),
 				false,
-				false,
 			)
 			.is_empty()
 		);
@@ -2247,7 +2175,6 @@ mod tests {
 				&Roster::default(),
 				&BTreeSet::new(),
 				true,
-				false,
 			)
 			.len(),
 			1
@@ -2264,7 +2191,6 @@ mod tests {
 				&Roster::default(),
 				&BTreeSet::from([Id(4)]),
 				false,
-				false,
 			)
 			.as_slice(),
 			[Row::Category(_, 1)]
@@ -2278,7 +2204,7 @@ mod tests {
 		state.channels.retain(|c| c.guild.is_some());
 		let heading_last = |state: &State, preferences: &model::ChannelPreferences| {
 			let roster = Roster::build(state, preferences, Scope::Home, false);
-			let output = rows(state, Scope::Home, &roster, &BTreeSet::new(), false, false);
+			let output = rows(state, Scope::Home, &roster, &BTreeSet::new(), false);
 			matches!(output.last(), Some(Row::Heading(Heading::DirectMessages)))
 		};
 		assert!(heading_last(&state, &Default::default()), "no DMs at all");
@@ -2325,6 +2251,7 @@ mod tests {
 			let row = view.channel_cache.rows.iter().position(|row| {
 				matches!(row, CachedRow::Channel(index, Slot::Roster(Shortcut::Pinned), _) if state.channels[*index].id == id)
 			}).unwrap();
+			let row = row + view.home_rows(&state).len();
 			egui::pos2(scroll.center().x, scroll.top() + row as f32 * 44.0 + offset)
 		};
 		let source = position(Id(22), 24.0);
@@ -2426,7 +2353,6 @@ mod tests {
 				&Roster::default(),
 				&BTreeSet::new(),
 				true,
-				false,
 			)
 			.into_iter()
 			.filter_map(|row| match row {
@@ -2512,7 +2438,7 @@ mod tests {
 		assert!(!prefs.reorder_pinned(Id(30), Id(34), true));
 		assert!(prefs.reorder_pinned(Id(34), Id(32), false));
 		let roster = Roster::build(&state, &prefs, Scope::Home, true);
-		let ordered = rows(&state, Scope::Home, &roster, &BTreeSet::new(), true, false)
+		let ordered = rows(&state, Scope::Home, &roster, &BTreeSet::new(), true)
 			.into_iter()
 			.filter_map(|row| match row {
 				Row::Channel(channel, ..) => Some(channel.id.0),
@@ -2618,7 +2544,7 @@ mod tests {
 				.map(|r| match r {
 					Row::Channel(c, ..) | Row::Category(c, _) => c.id.0,
 					Row::Participant(entry) => entry.participant.user.0,
-					Row::Heading(..) | Row::Requests(..) => 0,
+					Row::Heading(..) => 0,
 				})
 				.collect::<Vec<_>>()
 		};
@@ -2629,7 +2555,6 @@ mod tests {
 				&Roster::default(),
 				&collapsed,
 				true,
-				false,
 			)
 		}
 		let layout = State {
@@ -2845,7 +2770,6 @@ mod tests {
 			Scope::Guild(Id(10)),
 			&Roster::default(),
 			&BTreeSet::new(),
-			false,
 			false,
 		);
 		assert!(

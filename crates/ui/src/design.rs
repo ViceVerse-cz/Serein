@@ -1400,6 +1400,23 @@ pub fn ink_family(ui: &egui::Ui, weight: Weight, text: Color32, surface: Color32
 
 /// Coverage ramp for light text on dark surfaces; [`apply`] gives it to dark mode.
 const DARK_RAMP: FontColorTransferFunction = FontColorTransferFunction::Gamma(0.5);
+/// Raw glyph coverage, closer to a browser's rendering; the `thin_dark_text` tweak selects it.
+const THIN_DARK_RAMP: FontColorTransferFunction = FontColorTransferFunction::Gamma(1.0);
+
+fn thin_dark_text(ctx: &egui::Context) -> bool {
+	crate::interface_tweaks::on(ctx, extensions::InterfaceTweak::ThinDarkText)
+}
+
+/// Restyles when the published `thin_dark_text` tweak no longer matches the dark style.
+pub(crate) fn sync_thin_dark_text(ctx: &egui::Context) {
+	let style = ctx.style_of(egui::Theme::Dark);
+	let thin = style.visuals.text_options.color_transfer_function == THIN_DARK_RAMP;
+	if thin != thin_dark_text(ctx) {
+		apply(ctx);
+		// This pass already started with the old ramp.
+		ctx.request_repaint();
+	}
+}
 
 /// Installs or drops the on-accent faces to match the active palette. [`crate::fonts::install`]
 /// runs this at the end of every pass, since an appearance or accent change does not always
@@ -1522,7 +1539,11 @@ pub fn apply(ctx: &egui::Context) {
 		style.visuals.text_options.font_hinting = false;
 		style.visuals.text_options.subpixel_binning = true;
 		style.visuals.text_options.color_transfer_function = if theme == egui::Theme::Dark {
-			DARK_RAMP
+			if thin_dark_text(ctx) {
+				THIN_DARK_RAMP
+			} else {
+				DARK_RAMP
+			}
 		} else {
 			FontColorTransferFunction::Off
 		};
@@ -1657,7 +1678,8 @@ pub fn window_drag(ui: &mut egui::Ui, rect: egui::Rect) {
 /// resize direction and cursor. On Windows the top-right caption area is
 /// excluded so corner clicks reach Close; the east handle starts below
 /// [`WINDOW_CAPTION_HEIGHT`], covering the tallest caption strip, and the
-/// north-east handle is empty. Linux's inset header bar buttons leave that corner free.
+/// north-east handle is empty. On Linux it is only the 8 pt strip right of Close,
+/// which ends 8 pt from the right edge, so diagonal resize survives there.
 pub(crate) fn resize_handles(
 	rect: egui::Rect,
 ) -> [(egui::Rect, egui::ResizeDirection, egui::CursorIcon); 8] {
@@ -1667,6 +1689,10 @@ pub(crate) fn resize_handles(
 	let corner = 12.0;
 	let (north_end, east_start) = if cfg!(target_os = "windows") {
 		(WINDOW_CONTROLS_WIDTH, WINDOW_CAPTION_HEIGHT)
+	} else if cfg!(target_os = "linux") {
+		// The GTK buttons' trailing 8 pt is the only strip right of Close, so the
+		// north handle ends there and the corner cell starts there.
+		(8.0, corner)
 	} else {
 		(corner, corner)
 	};
@@ -1709,7 +1735,12 @@ pub(crate) fn resize_handles(
 		),
 		(
 			if cfg!(target_os = "windows") {
+				// Windows caption buttons fill the corner.
 				egui::Rect::NOTHING
+			} else if cfg!(target_os = "linux") {
+				// Only the 8 pt strip right of Close (which ends 8 pt from the right
+				// edge), so diagonal resize survives without covering the button.
+				rect_at([r - 8.0, t], [r, t + corner])
 			} else {
 				rect_at([r - corner, t], [r, t + corner])
 			},
@@ -2944,7 +2975,7 @@ pub fn switch(
 	let text_width = (width - 64.0).max(80.0);
 	let title = ui.painter().layout(
 		label.to_owned(),
-		FontId::new(16.0, medium_family(ui.ctx())),
+		FontId::new(15.0, medium_family(ui.ctx())),
 		p.text_strong,
 		text_width,
 	);
@@ -3338,7 +3369,11 @@ pub fn list_height(ui: &egui::Ui, reserved: f32) -> f32 {
 }
 
 /// Rounded settings card that groups related rows on the raised surface.
+/// A settings page already separates its sections, so there the rows stand without a box.
 pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+	if crate::settings_page::active() {
+		return ui.scope(add).inner;
+	}
 	let p = palette(ui);
 	egui::Frame::new()
 		.fill(p.raised)
@@ -4101,12 +4136,10 @@ pub fn slider<T: egui::emath::Numeric>(
 	let hot = enabled && (response.hovered() || response.dragged() || response.has_focus());
 	let alpha = if enabled { 1.0 } else { 0.4 };
 	let painter = ui.painter();
-	painter.rect_filled(track, 3, p.border.gamma_multiply(alpha));
-	painter.rect_filled(
-		track.with_max_x(knob.x.max(track.left())),
-		3,
-		p.accent.gamma_multiply(alpha),
-	);
+	// The bar lines up with the text above it; the knob stops where it would stick out.
+	let bar = track.expand2(egui::vec2(9.0, 0.0));
+	painter.rect_filled(bar, 3, p.border.gamma_multiply(alpha));
+	painter.rect_filled(bar.with_max_x(knob.x), 3, p.accent.gamma_multiply(alpha));
 	if hot {
 		painter.circle_filled(knob, 13.0, p.accent.gamma_multiply(0.18));
 	}
@@ -4258,16 +4291,23 @@ pub fn slider_row<T: egui::emath::Numeric>(
 	let title = crate::i18n::translate_if_key(title);
 	let detail = detail.map(crate::i18n::translate_if_key);
 	let p = palette(ui);
-	ui.spacing_mut().item_spacing.y = 4.0;
-	ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
-	if let Some(detail) = detail {
-		ui.add(egui::Label::new(RichText::new(detail).size(13.0).color(p.muted)).wrap());
-	}
-	slider(ui, value, range, suffix)
+	ui.vertical(|ui| {
+		ui.spacing_mut().item_spacing.y = 4.0;
+		ui.add(egui::Label::new(medium(ui, &title, 15.0).color(p.text_strong)).wrap());
+		if let Some(detail) = detail {
+			ui.add(egui::Label::new(RichText::new(detail).size(13.0).color(p.muted)).wrap());
+		}
+		slider(ui, value, range, suffix)
+	})
+	.inner
 }
 
 /// Hairline between rows inside a [`card`], with the card's vertical rhythm.
 pub fn card_divider(ui: &mut egui::Ui) {
+	if crate::settings_page::active() {
+		ui.add_space(4.0);
+		return;
+	}
 	let p = palette(ui);
 	ui.add_space(6.0);
 	let (rect, _) =
@@ -4280,10 +4320,39 @@ pub fn card_divider(ui: &mut egui::Ui) {
 /// Card body with a group title above it, the way every settings page introduces a group.
 pub fn group<R>(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
 	let title = crate::i18n::translate_if_key(title);
-	let p = palette(ui);
-	ui.add_space(4.0);
-	ui.label(eyebrow(ui, title, p.muted));
+	if crate::settings_page::active() {
+		crate::settings_page::heading(ui, &title, |_| {});
+	} else {
+		let p = palette(ui);
+		ui.add_space(4.0);
+		ui.label(eyebrow(ui, title, p.muted));
+	}
 	card(ui, add)
+}
+/// [`group`] with a quiet reset beside its title. Returns whether the reset was clicked.
+pub fn group_with_reset(
+	ui: &mut egui::Ui,
+	title: &str,
+	reset: &str,
+	add: impl FnOnce(&mut egui::Ui),
+) -> bool {
+	let title = crate::i18n::translate_if_key(title);
+	let clicked = if crate::settings_page::active() {
+		crate::settings_page::heading(ui, &title, |ui| text_action(ui, reset).clicked())
+	} else {
+		let p = palette(ui);
+		ui.add_space(4.0);
+		ui.horizontal(|ui| {
+			ui.label(eyebrow(ui, title, p.muted));
+			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+				text_action(ui, reset).clicked()
+			})
+			.inner
+		})
+		.inner
+	};
+	card(ui, add);
+	clicked
 }
 
 /// Syntax colours for fenced code blocks: one dark and one light set, tuned to stay legible

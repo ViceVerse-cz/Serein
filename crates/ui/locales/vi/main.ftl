@@ -4,7 +4,6 @@ language-system = Hệ thống
 language-group = Ngôn ngữ
 language-label = Ngôn ngữ hiển thị
 language-description = Chọn ngôn ngữ của Serein. Nội dung Discord không được dịch.
-section-user = Cài đặt người dùng
 section-app = Cài đặt ứng dụng
 section-customization = Tùy chỉnh
 page-account = Tài khoản của tôi
@@ -38,7 +37,6 @@ description-updates = Luôn cập nhật Serein trên thiết bị này.
 description-extensions = Quản lý plugin cộng đồng.
 description-themes = Chọn một chủ đề cộng đồng.
 theme-maker = Tạo chủ đề giao diện
-theme-maker-description = Hãy biến nó thành của bạn. Xem trước những thay đổi trong cuộc trò chuyện của bạn.
 search = Tìm kiếm
 no-settings-found = Không tìm thấy cài đặt nào
 search-suggestion = Hãy thử chủ đề, thông báo, giọng nói hoặc bộ nhớ đệm.
@@ -88,9 +86,10 @@ gpu-automatic-description = Hãy để Serein chọn GPU có thể vẽ được
 gpu-high-performance-description = Sử dụng card đồ họa rời khi có sẵn.
 gpu-power-saving-description = Sử dụng đồ họa tích hợp để tiết kiệm pin.
 direct-messages = Tin nhắn trực tiếp
-find-conversation = Tìm cuộc trò chuyện
+find-conversation = Tìm hoặc bắt đầu cuộc trò chuyện
 boost-goal = Mục tiêu boost
 boost-goal-count = { $boosts }/{ $goal } boost
+boost-goal-boosts = { $boosts } boost
 boost-goal-complete = Mục tiêu boost 🎉
 find-conversation-tooltip = Tìm kiếm các cuộc hội thoại đã tải (Ctrl/Cmd+K)
 friends = Bạn bè
@@ -104,7 +103,6 @@ hide-chat = Ẩn trò chuyện
 show-chat = Hiển thị cuộc trò chuyện
 guild-folders-mentions-above = Chuyển đến lượt nhắc chưa đọc ở phía trên
 guild-folders-mentions-below = Chuyển đến lượt nhắc chưa đọc ở phía dưới
-settings-text-sizes = Cỡ chữ
 settings-text-size-chat = Tin nhắn trò chuyện
 settings-text-size-channels = Danh sách kênh
 settings-text-size-members = Danh sách thành viên
@@ -451,10 +449,8 @@ channel-list-heading-direct-messages = Tin nhắn trực tiếp
 channel-list-heading-favorites = Yêu thích
 # Context: key
 channel-list-heading-pinned = Đã ghim
-# Context: key
-channel-list-heading-message-requests = Yêu cầu tin nhắn
 # Context: label
-message-request-ignore-tooltip = Bỏ qua yêu cầu
+message-requests-title = Yêu cầu tin nhắn
 # Context: label
 message-request-accept = Chấp nhận
 # Context: label
@@ -463,6 +459,32 @@ message-request-ignore = Bỏ qua
 message-request-banner = Người này chưa phải là bạn của bạn. Chấp nhận chuyển cuộc trò chuyện vào tin nhắn trực tiếp của bạn.
 # Context: label
 message-request-title = Yêu cầu tin nhắn
+# Context: label
+message-requests-tab-requests = Yêu cầu
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Yêu cầu đang chờ
+# Context: label
+message-requests-accept = Chấp nhận tin nhắn
+# Context: label
+message-requests-none = Không có yêu cầu nào đang chờ
+# Context: label
+message-requests-none-help = Tin nhắn trực tiếp từ những người bạn có thể không quen sẽ hiện ở đây.
+# Context: label
+message-requests-no-spam = Không có spam
+# Context: label
+message-requests-no-spam-help = Các yêu cầu bị Discord đánh dấu là spam sẽ hiện ở đây.
+# Context: label
+message-requests-age-minutes = {$count} phút trước
+# Context: label
+message-requests-age-hours = {$count} giờ trước
+# Context: label
+message-requests-age-days = {$count} ngày trước
+# Context: label
+message-requests-age-month = hơn 30 ngày trước
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } máy chủ chung
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -1194,8 +1216,6 @@ fonts-show-loading = Đang tải phông chữ đã cài đặt…
 fonts-show-no-match = Không có phông chữ được cài đặt nào phù hợp với tìm kiếm của bạn.
 fonts-show-none-installed = Không tìm thấy phông chữ nào được cài đặt trên hệ thống này.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = Con cáo nâu nhanh nhẹn nhảy qua con chó lười. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Phông chữ được cài đặt trên thiết bị này, tối đa 32 MiB. Một bản sao được lưu cho Serein. Mã giữ phông chữ đơn cách của nó.
 # Context: show
 fonts-show-typography = kiểu chữ
@@ -1716,8 +1736,6 @@ keybinds-row-reset = Đặt lại
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Kích hoạt tổ hợp phím chung
 # Context: show_voice
-keybinds-show-voice-global-availability = Tính khả dụng toàn cầu
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Sử dụng phím tắt bằng giọng nói trong khi ứng dụng khác đang được tập trung. Khi tắt, các phím tắt chỉ hoạt động khi Serein đang tập trung.
 
 ## crates/ui/src/lib.rs
@@ -1957,14 +1975,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Thử lại
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Tài khoản của bạn sử dụng cài đặt DM tùy chỉnh trong trò chơi. Chọn một tùy chọn để thay thế nó.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Tài khoản của bạn sử dụng cài đặt bộ lọc thư rác tùy chỉnh. Chọn một tùy chọn để thay thế nó.
-# Context: label
-messaging-permissions-tab-connected-games = Trò chơi được kết nối
-# Context: label
-messaging-permissions-tab-direct-messages = Tin nhắn trực tiếp
-# Context: label
-messaging-permissions-tab-friend-requests = Lời mời kết bạn
-# Context: label
-messaging-permissions-tab-spam = Bộ lọc thư rác
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1982,21 +1992,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Bật 
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Đối với thông báo theo kênh hoặc từng máy chủ, hãy nhấp chuột phải vào kênh hoặc máy chủ đó và chọn Cài đặt thông báo.
 # Context: notification_settings
-notification-settings-notification-settings-open = Mở
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Xem trước âm thanh
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Nhấn để nói Kích hoạt
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Nhấn để nói chuyện Tắt kích hoạt
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Nhạc chuông, thiết bị gọi và xử lý micrô.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Hiển thị huy hiệu màu đỏ trên biểu tượng ứng dụng khi bạn có tin nhắn chưa đọc.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Âm lượng
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Thoại & Video
 # Context: label
 notification-settings-tab-badges = Huy hiệu
 # Context: label
@@ -2069,6 +2073,12 @@ polls-card-end-confirm = Kết thúc cuộc thăm dò ý kiến này cho tất c
 polls-card-end-now = Kết thúc ngay bây giờ
 # Context: card
 polls-card-end-poll = Kết thúc cuộc thăm dò ý kiến
+# Context: voters
+polls-voters-view = Xem người bình chọn
+# Context: voters
+polls-voters-loading = Đang tải người bình chọn…
+# Context: voters
+polls-voters-none = Chưa có ai bình chọn câu trả lời này.
 # Context: creator
 polls-creator-title = Tạo một cuộc thăm dò ý kiến
 # Context: creator
@@ -2405,7 +2415,7 @@ reactions-show-users-reactions = phản ứng
 # Context: show_users
 reactions-show-users-retry = Thử lại
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Hiển thị 1.000 phản ứng đầu tiên.
+reactions-show-users-too-long = Danh sách này quá dài nên không thể hiển thị tất cả mọi người.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2457,7 +2467,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Nhấn con l�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Tin nhắn nhỏ gọn
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn không có hình đại diện, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Hiển thị tên bên cạnh tin nhắn, với khoảng cách giữa tin nhắn và dải phân cách chặt chẽ hơn.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Hiển thị ảnh đại diện ở chế độ thu gọn
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Ảnh đại diện nhỏ của tác giả bên cạnh tên người dùng khi chế độ thu gọn bật.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF trò chuyện hiển thị tự động phát. Khi tắt, GIF sẽ phát khi bạn di chuột lên hoặc mở nó.
 # Context: layout_settings
@@ -3748,8 +3762,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Hiển thị 
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Hiển thị các kênh ẩn
 # Context: chat_settings
-settings-chat-settings-emoji = Biểu tượng cảm xúc
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Gợi ý các biểu tượng cảm xúc cần Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Cung cấp biểu tượng cảm xúc hoạt hình và biểu tượng cảm xúc của các máy chủ khác trong: đề xuất và bộ chọn không có Nitro. Khi tắt, chúng sẽ bị ẩn khỏi các đề xuất và bị khóa trong bộ chọn.
@@ -4968,7 +4980,6 @@ settings-text-replace-move-up = Chuyển quy tắc lên
 settings-text-replace-move-down = Chuyển quy tắc xuống
 settings-text-replace-delete = Xóa quy tắc
 settings-text-replace-add = Thêm thay thế
-settings-message-authors = Tác giả tin nhắn
 settings-motion = Chuyển động
 settings-reduce-motion = Giảm chuyển động
 settings-reduce-motion-description = Menu, hộp thoại và bảng hiện ra ngay, không phóng to, trượt hay mờ dần.
@@ -5264,6 +5275,24 @@ badges-hide-levels = Ẩn cấp độ
 badges-manage = Quản lý huy hiệu của bạn
 page-language-time = Ngôn ngữ & Thời gian
 description-language-time = Ngôn ngữ hiển thị và cách hiển thị thời gian.
+page-quick = Cài đặt nhanh
+description-quick = Những cài đặt hay thay đổi nhất, ở cùng một chỗ.
+page-accessibility = Trợ năng
+description-accessibility = Cỡ chữ, mật độ, thu phóng và chuyển động.
+settings-search-accessibility-keywords = phông chữ kiểu chữ cuộn hiệu ứng chuyển động hoạt ảnh khoảng cách
+section-experience = Trải nghiệm
+settings-related = Cài đặt liên quan
+settings-preview-first = Tin nhắn của bạn sẽ trông như thế này.
+settings-preview-second = Dòng thứ hai cho thấy khoảng cách.
+settings-preview-third = Và đây là một liên kết:
+settings-accessibility-density = Mật độ hiển thị
+settings-accessibility-reset = Đặt lại trợ năng
+settings-more-sounds = Hiện thêm {$count} âm thanh
+settings-more-sounds-description = Tắt mic, tắt tiếng, cuộc gọi, camera và chia sẻ màn hình
+settings-cosmetics-choose = Chọn nội dung hiển thị
+settings-cosmetics-choose-description = Trang trí, bảng tên, hiệu ứng, kiểu tên và thẻ máy chủ
+settings-voice-advanced = Cài đặt giọng nói nâng cao
+settings-voice-advanced-description = Chất lượng micrô và chuyển đổi cuộc gọi
 time-format-group = Định dạng thời gian
 time-format-auto = Tự động
 time-format-12-hour = 12 giờ
@@ -5805,6 +5834,7 @@ server-audit-log-not-provided = Không được cung cấp
 voice-stop-watching-this-stream = Dừng xem luồng này
 voice-connecting-to-stream = Đang kết nối với luồng…
 voice-screen-share-requirements = Chia sẻ màn hình cần một cuộc gọi đang kết nối và quyền video trên máy tính được hỗ trợ.
+voice-screen-share-system-audio-failed = Âm thanh hệ thống đã dừng; video sẽ tiếp tục chia sẻ không có âm thanh. Hãy kiểm tra thiết bị đầu ra.
 markdown-unknown-game = Trò chơi không xác định ({ $id })
 markdown-user-fallback = Người dùng { $id }
 markdown-copy-code = Sao chép mã
@@ -6455,6 +6485,8 @@ extensions-ui-description-anonymise-file-names = Đặt tên ngẫu nhiên cho t
 extensions-ui-description-clear-urls = Tự động xóa thành phần theo dõi khỏi URL bạn gửi. Có trên mọi nền tảng.
 extensions-ui-description-copy-emoji-markdown = Sao chép emoji từ bộ chọn và phản ứng dưới dạng văn bản có định dạng như <:blobcatcozy:1026533070955872337>.
 extensions-ui-description-reverse-image-search = Tìm hình ảnh bằng Google Lens, Bing, Yandex, TinEye hoặc SauceNAO từ menu chuột phải.
+extensions-ui-description-thinner-dark-text = Vẽ chữ sáng trên nền tối mà không làm dày viền chữ, gần với trình duyệt web hơn.
+extensions-ui-description-light-text = Vẽ văn bản thông thường bằng kiểu mảnh hơn của phông chữ nếu có, ở cả chế độ sáng và tối.
 extensions-ui-description-message-delete-protector = Hiển thị màu đỏ tin nhắn đã xem trong phiên này sau khi bị xóa. Xóa khi tắt hoặc đăng xuất.
 voice-settings-suppression-low = Thấp
 voice-settings-suppression-high = Cao
@@ -6560,6 +6592,7 @@ sign-in-status-connecting = Đang kết nối với Discord…
 sign-in-status-reconnecting = Đang kết nối lại với Discord…
 sign-in-status-waiting = Đang chờ đăng nhập vào Discord
 sign-in-status-crashed = Cửa sổ đăng nhập đã đóng đột ngột. Hãy thử lại.
+sign-in-status-webkit = Cần có WebKitGTK 6.0 để mở cửa sổ này. Hãy cài đặt rồi thử lại.
 sign-in-status-incomplete = Chưa hoàn tất đăng nhập. Hãy thử lại.
 sign-in-status-expired = Phiên của bạn đã hết hạn. Hãy đăng nhập lại.
 sign-in-status-challenged = Discord yêu cầu một bước kiểm tra bảo mật mà Serein không hỗ trợ. Hãy hoàn tất trong ứng dụng chính thức.
@@ -6645,6 +6678,8 @@ server-boost-needs-two = Mở khóa ở Cấp 2
 server-boost-needs-three = Mở khóa ở Cấp 3
 server-boost-progress = Hiện thanh tiến trình boost
 server-boost-progress-detail = Thanh này nằm dưới tên máy chủ trong danh sách kênh.
+server-boost-banner-picker-title = Chọn biểu ngữ máy chủ
+server-boost-splash-picker-title = Chọn nền lời mời
 server-boost-banner = Nền biểu ngữ máy chủ
 server-boost-banner-detail = Hiển thị ở đầu danh sách kênh.
 server-boost-banner-size = Tối thiểu 960×540, tỷ lệ 16:9. PNG hoặc JPEG.
@@ -6661,6 +6696,7 @@ server-boost-vanity-save = Đặt liên kết
 server-soundboard-title = Bảng âm thanh
 server-soundboard-subtitle = Tải lên âm thanh phản ứng mà mọi người trong máy chủ này có thể phát trong kênh thoại.
 server-soundboard-upload = Tải âm thanh lên
+server-soundboard-picker-title = Chọn âm thanh
 server-soundboard-sounds = Âm thanh
 server-soundboard-slots = Còn { $free }/{ $total } ô trống
 server-soundboard-empty = Chưa có âm thanh
@@ -7069,3 +7105,15 @@ forum-settings-module-1-week = 1 tuần
 forum-settings-module-24-hours = 24 giờ
 forum-settings-module-3-days = 3 ngày
 composer-placeholder-voice = Nhắn tin tới { $channel }
+server-file-picker-busy = Trước tiên, hãy đóng cửa sổ chọn tệp đang mở.
+server-file-preparation-interrupted = Việc chuẩn bị tệp đã bị gián đoạn. Hãy chọn lại tệp.
+server-file-open-error = Không thể mở tệp đã chọn.
+server-file-regular-required = Hãy chọn một tệp thông thường.
+server-file-read-error = Không thể đọc tệp đã chọn.
+server-file-image-format = Hãy chọn ảnh PNG, JPEG, GIF hoặc WebP.
+server-file-image-decode-error = Định dạng ảnh không được hỗ trợ hoặc ảnh quá lớn.
+server-file-image-prepare-error = Không thể chuẩn bị ảnh.
+server-file-manage-denied = Bạn không còn quyền quản lý máy chủ này.
+server-guide-response-invalid = Phản hồi về hướng dẫn máy chủ không hợp lệ.
+server-guide-queue-error = Không thể đưa yêu cầu về hướng dẫn máy chủ vào hàng đợi. Hãy thử lại.
+server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.

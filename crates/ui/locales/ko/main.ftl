@@ -4,7 +4,6 @@ language-system = 시스템 설정
 language-group = 언어
 language-label = 표시 언어
 language-description = Serein의 언어를 선택하세요. Discord 콘텐츠는 번역하지 않습니다.
-section-user = 사용자 설정
 section-app = 앱 설정
 section-customization = 사용자 지정
 page-account = 내 계정
@@ -38,7 +37,6 @@ description-updates = 이 기기의 Serein을 최신 상태로 유지하세요.
 description-extensions = 커뮤니티 플러그인을 관리합니다.
 description-themes = 커뮤니티 테마를 선택하세요.
 theme-maker = 테마 만들기
-theme-maker-description = 나만의 스타일로 꾸미세요. 대화에서 변경 사항을 미리 볼 수 있습니다.
 search = 검색
 no-settings-found = 설정을 찾을 수 없습니다
 search-suggestion = 테마, 알림, 음성, 캐시 등을 검색해 보세요.
@@ -88,9 +86,10 @@ gpu-automatic-description = Serein이 이 창을 표시할 GPU를 선택합니�
 gpu-high-performance-description = 사용 가능한 경우 외장 그래픽 카드를 사용합니다.
 gpu-power-saving-description = 내장 그래픽을 사용해 배터리를 절약합니다.
 direct-messages = 다이렉트 메시지
-find-conversation = 대화 찾기
+find-conversation = 대화 찾기 또는 시작하기
 boost-goal = 부스트 목표
 boost-goal-count = { $boosts }/{ $goal } 부스트
+boost-goal-boosts = { $boosts } 부스트
 boost-goal-complete = 부스트 목표 🎉
 find-conversation-tooltip = 불러온 대화 검색(Ctrl/Cmd+K)
 friends = 친구
@@ -104,7 +103,6 @@ hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
 guild-folders-mentions-above = 위쪽의 읽지 않은 멘션으로 이동
 guild-folders-mentions-below = 아래쪽의 읽지 않은 멘션으로 이동
-settings-text-sizes = 글자 크기
 settings-text-size-chat = 채팅 메시지
 settings-text-size-channels = 채널 목록
 settings-text-size-members = 멤버 목록
@@ -451,10 +449,8 @@ channel-list-heading-direct-messages = 다이렉트 메시지
 channel-list-heading-favorites = 즐겨찾기
 # Context: key
 channel-list-heading-pinned = 고정됨
-# Context: key
-channel-list-heading-message-requests = 메시지 요청
 # Context: label
-message-request-ignore-tooltip = 요청 무시
+message-requests-title = 메시지 요청
 # Context: label
 message-request-accept = 수락
 # Context: label
@@ -463,6 +459,32 @@ message-request-ignore = 무시
 message-request-banner = 아직 친구가 아닌 사용자입니다. 수락하면 대화가 다이렉트 메시지로 이동합니다.
 # Context: label
 message-request-title = 메시지 요청
+# Context: label
+message-requests-tab-requests = 요청
+# Context: label
+message-requests-tab-spam = 스팸
+# Context: label
+message-requests-pending = 대기 중인 요청
+# Context: label
+message-requests-accept = DM 수락
+# Context: label
+message-requests-none = 대기 중인 요청 없음
+# Context: label
+message-requests-none-help = 모르는 사람이 보낸 다이렉트 메시지가 여기에 표시됩니다.
+# Context: label
+message-requests-no-spam = 스팸 없음
+# Context: label
+message-requests-no-spam-help = Discord가 스팸으로 표시한 요청이 여기에 표시됩니다.
+# Context: label
+message-requests-age-minutes = {$count}분 전
+# Context: label
+message-requests-age-hours = {$count}시간 전
+# Context: label
+message-requests-age-days = {$count}일 전
+# Context: label
+message-requests-age-month = 30일 이상 전
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = 공통 서버 { $count }개
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -1116,8 +1138,6 @@ fonts-show-loading = 설치된 글꼴 불러오는 중…
 fonts-show-no-match = 검색과 일치하는 설치된 글꼴이 없습니다.
 fonts-show-none-installed = 이 시스템에서 설치된 글꼴을 찾을 수 없습니다.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 다람쥐 헌 쳇바퀴에 타고파. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = 이 기기에 설치된 글꼴(최대 32 MiB)입니다. Serein용 사본을 저장합니다. 코드에는 고정폭 글꼴을 유지합니다.
 # Context: show
 fonts-show-typography = 글꼴
@@ -1638,8 +1658,6 @@ keybinds-row-reset = 초기화
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = 전역 단축키 활성화
 # Context: show_voice
-keybinds-show-voice-global-availability = 전역 사용 가능 여부
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 다른 앱을 사용하는 중에도 음성 단축키를 사용합니다. 끄면 Serein이 활성화된 동안에만 단축키가 작동합니다.
 
 ## crates/ui/src/lib.rs
@@ -1873,14 +1891,6 @@ messaging-permissions-messaging-permissions-settings-try-again = 다시 시도
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = 이 계정에는 사용자 지정 게임 내 DM 설정이 있습니다. 대체할 옵션을 선택하세요.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = 이 계정에는 사용자 지정 스팸 필터 설정이 있습니다. 대체할 옵션을 선택하세요.
-# Context: label
-messaging-permissions-tab-connected-games = 연결된 게임
-# Context: label
-messaging-permissions-tab-direct-messages = 다이렉트 메시지
-# Context: label
-messaging-permissions-tab-friend-requests = 친구 요청
-# Context: label
-messaging-permissions-tab-spam = 스팸 필터
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1898,21 +1908,15 @@ notification-settings-notification-settings-enable-unread-message-badge = 읽지
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = 채널이나 서버별 알림은 채널 또는 서버를 오른쪽 클릭한 후 알림 설정을 선택하세요.
 # Context: notification_settings
-notification-settings-notification-settings-open = 열기
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = 알림음 미리 듣기
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = 눌러서 말하기 시작
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = 눌러서 말하기 종료
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 벨소리, 통화 장치, 마이크 처리를 설정합니다.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = 읽지 않은 메시지가 있으면 앱 아이콘에 빨간 배지를 표시합니다.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = 알림음 음량
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = 음성 및 비디오
 # Context: label
 notification-settings-tab-badges = 배지
 # Context: label
@@ -1985,6 +1989,12 @@ polls-card-end-confirm = 모든 사람에 대해 이 투표를 종료할까요?
 polls-card-end-now = 지금 종료
 # Context: card
 polls-card-end-poll = 투표 종료
+# Context: voters
+polls-voters-view = 투표한 사람 보기
+# Context: voters
+polls-voters-loading = 투표한 사람 불러오는 중…
+# Context: voters
+polls-voters-none = 이 답변에 투표한 사람이 없습니다.
 # Context: creator
 polls-creator-title = 투표 만들기
 # Context: creator
@@ -2321,7 +2331,7 @@ reactions-show-users-reactions = 반응
 # Context: show_users
 reactions-show-users-retry = 다시 시도
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 반응 1,000개까지 표시합니다.
+reactions-show-users-too-long = 목록이 너무 길어 모두 표시할 수 없습니다.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2363,7 +2373,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 마우스 휠
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 압축 모드에서 아바타 표시
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 압축 모드가 켜져 있을 때 사용자 이름 옆에 작은 작성자 아바타를 표시합니다.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다. 끄면 GIF에 마우스를 올리거나 열었을 때 재생됩니다.
 # Context: layout_settings
@@ -3645,8 +3659,6 @@ settings-chat-settings-show-channels-you-cannot-currently-access = 현재 접근
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = 숨겨진 채널 표시
 # Context: chat_settings
-settings-chat-settings-emoji = 이모지
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Nitro가 필요한 이모지 추천
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Nitro가 없어도 : 추천과 선택기에 움직이는 이모지 및 다른 서버의 이모지를 표시합니다. 끄면 추천에서 숨기고 선택기에 잠긴 상태로 표시합니다.
@@ -4849,7 +4861,6 @@ settings-text-replace-move-up = 규칙 위로 이동
 settings-text-replace-move-down = 규칙 아래로 이동
 settings-text-replace-delete = 규칙 삭제
 settings-text-replace-add = 바꾸기 추가
-settings-message-authors = 메시지 작성자
 settings-motion = 동작
 settings-reduce-motion = 동작 줄이기
 settings-reduce-motion-description = 메뉴, 대화 상자, 패널이 커지거나 미끄러지거나 서서히 나타나지 않고 바로 표시됩니다.
@@ -5138,6 +5149,24 @@ badges-hide-levels = 레벨 숨기기
 badges-manage = 배지 관리
 page-language-time = 언어 및 시간
 description-language-time = 표시 언어와 시간 표시 방식입니다.
+page-quick = 빠른 설정
+description-quick = 가장 자주 바꾸는 설정을 한곳에 모았습니다.
+page-accessibility = 접근성
+description-accessibility = 글자 크기, 밀도, 확대/축소 및 움직임.
+settings-search-accessibility-keywords = 글꼴 폰트 스크롤 애니메이션 간격 여백
+section-experience = 사용 환경
+settings-related = 관련 설정
+settings-preview-first = 메시지가 이렇게 표시됩니다.
+settings-preview-second = 두 번째 줄로 간격을 확인하세요.
+settings-preview-third = 링크는 이렇게 보입니다:
+settings-accessibility-density = 화면 밀도
+settings-accessibility-reset = 접근성 초기화
+settings-more-sounds = 소리 {$count}개 더 보기
+settings-more-sounds-description = 음소거, 헤드셋 음소거, 통화, 카메라 및 화면 공유
+settings-cosmetics-choose = 표시할 항목 선택
+settings-cosmetics-choose-description = 장식, 이름표, 효과, 이름 스타일 및 서버 태그
+settings-voice-advanced = 고급 음성 설정
+settings-voice-advanced-description = 마이크 품질 및 통화 전환
 time-format-group = 시간 형식
 time-format-auto = 자동
 time-format-12-hour = 12시간제
@@ -5769,6 +5798,7 @@ server-audit-log-not-provided = 제공되지 않음
 voice-stop-watching-this-stream = 이 방송 시청 중지
 voice-connecting-to-stream = 방송에 연결하는 중…
 voice-screen-share-requirements = 화면 공유에는 연결된 통화, 동영상 권한, 지원되는 데스크톱이 필요합니다.
+voice-screen-share-system-audio-failed = 시스템 오디오가 중지되었습니다. 비디오는 오디오 없이 계속 공유됩니다. 출력 장치를 확인하세요.
 markdown-unknown-game = 알 수 없는 게임 ({ $id })
 markdown-user-fallback = 사용자 { $id }
 markdown-copy-code = 코드 복사
@@ -6419,6 +6449,8 @@ extensions-ui-description-anonymise-file-names = 첨부 파일에 무작위 이�
 extensions-ui-description-clear-urls = 보내는 URL에서 추적 요소를 자동 제거합니다. 모든 플랫폼에서 사용할 수 있습니다.
 extensions-ui-description-copy-emoji-markdown = 이모지 선택기와 반응에서 이모지를 <:blobcatcozy:1026533070955872337> 같은 형식으로 복사합니다.
 extensions-ui-description-reverse-image-search = 우클릭 메뉴에서 Google Lens, Bing, Yandex, TinEye 또는 SauceNAO로 이미지를 검색합니다.
+extensions-ui-description-thinner-dark-text = 어두운 배경의 밝은 글자를 윤곽을 두껍게 하지 않고 그립니다. 웹 브라우저에 더 가깝습니다.
+extensions-ui-description-light-text = 글꼴에 더 가는 서체가 있으면 라이트 모드와 다크 모드에서 일반 텍스트를 그 서체로 그립니다.
 extensions-ui-description-message-delete-protector = 현재 세션에서 이미 본 메시지를 삭제 후에도 빨간색으로 표시합니다. 비활성화하거나 로그아웃하면 지워집니다.
 voice-settings-suppression-low = 낮음
 voice-settings-suppression-high = 높음
@@ -6524,6 +6556,7 @@ sign-in-status-connecting = Discord에 연결 중…
 sign-in-status-reconnecting = Discord에 다시 연결 중…
 sign-in-status-waiting = Discord 로그인 대기 중
 sign-in-status-crashed = 로그인 창이 예기치 않게 닫혔습니다. 다시 시도하세요.
+sign-in-status-webkit = 이 창을 열려면 WebKitGTK 6.0이 필요합니다. 설치한 후 다시 시도하세요.
 sign-in-status-incomplete = 로그인이 완료되지 않았습니다. 다시 시도하세요.
 sign-in-status-expired = 세션이 만료되었습니다. 다시 로그인하세요.
 sign-in-status-challenged = Discord에서 Serein이 처리할 수 없는 보안 확인을 요청했습니다. 공식 클라이언트에서 확인을 완료하세요.
@@ -6609,6 +6642,8 @@ server-boost-needs-two = 2레벨에서 잠금 해제
 server-boost-needs-three = 3레벨에서 잠금 해제
 server-boost-progress = 부스트 진행 막대 표시
 server-boost-progress-detail = 채널 목록의 서버 이름 아래에 막대가 표시됩니다.
+server-boost-banner-picker-title = 서버 배너 선택
+server-boost-splash-picker-title = 초대 배경 선택
 server-boost-banner = 서버 배너 배경
 server-boost-banner-detail = 채널 목록 상단에 표시됩니다.
 server-boost-banner-size = 960×540 이상, 16:9 비율. PNG 또는 JPEG.
@@ -6625,6 +6660,7 @@ server-boost-vanity-save = 링크 설정
 server-soundboard-title = 사운드보드
 server-soundboard-subtitle = 이 서버의 누구나 음성 채널에서 재생할 수 있는 사운드 반응을 업로드하세요.
 server-soundboard-upload = 사운드 업로드
+server-soundboard-picker-title = 사운드 선택
 server-soundboard-sounds = 사운드
 server-soundboard-slots = 남은 슬롯 { $free }/{ $total }개
 server-soundboard-empty = 사운드 없음
@@ -7033,3 +7069,15 @@ forum-settings-module-1-week = 1주
 forum-settings-module-24-hours = 24시간
 forum-settings-module-3-days = 3일
 composer-placeholder-voice = { $channel }에 메시지 보내기
+server-file-picker-busy = 먼저 이전 파일 선택 창을 닫으세요.
+server-file-preparation-interrupted = 파일 준비가 중단되었습니다. 파일을 다시 선택하세요.
+server-file-open-error = 선택한 파일을 열 수 없습니다.
+server-file-regular-required = 일반 파일을 선택하세요.
+server-file-read-error = 선택한 파일을 읽을 수 없습니다.
+server-file-image-format = PNG, JPEG, GIF 또는 WebP 이미지를 선택하세요.
+server-file-image-decode-error = 지원되지 않는 이미지 형식이거나 이미지가 너무 큽니다.
+server-file-image-prepare-error = 이미지를 준비할 수 없습니다.
+server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습니다.
+server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
+server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
+server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.

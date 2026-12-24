@@ -46,16 +46,17 @@ pub fn installed(
 	receive
 }
 
-/// Load the family's upright regular face as a standalone, validated font.
+/// Load the family's upright regular face, or its light one, as a standalone, validated font.
 pub fn load(
 	runtime: &tokio::runtime::Runtime,
 	ctx: &eframe::egui::Context,
 	family: String,
+	light: bool,
 ) -> mpsc::Receiver<Selected> {
 	let (send, receive) = mpsc::sync_channel(1);
 	let ctx = ctx.clone();
 	runtime.spawn(async move {
-		let result = tokio::task::spawn_blocking(move || read_family(family).map(Some))
+		let result = tokio::task::spawn_blocking(move || read_family(family, light).map(Some))
 			.await
 			.unwrap_or(Err("Font loading interrupted. Try again."));
 		let _ = send.send(result);
@@ -64,11 +65,12 @@ pub fn load(
 	receive
 }
 
-fn read_family(name: String) -> Result<CustomFont, &'static str> {
+fn read_family(name: String, light: bool) -> Result<CustomFont, &'static str> {
 	let mut collection = collection();
 	let family = collection
 		.family_by_name(&name)
 		.ok_or("This font is no longer installed.")?;
+	let target = if light { 300.0 } else { 400.0 };
 	let font = family
 		.fonts()
 		.iter()
@@ -76,7 +78,9 @@ fn read_family(name: String) -> Result<CustomFont, &'static str> {
 		.min_by_key(|font| {
 			(
 				(font.width().ratio() - 1.0).abs().to_bits(),
-				(font.weight().value() - 400.0).abs().to_bits(),
+				// Light means lighter than regular, even when 400 is closer to 300, as beside 100.
+				light && font.weight().value() >= 400.0,
+				(font.weight().value() - target).abs().to_bits(),
 			)
 		})
 		.or_else(|| family.default_font())

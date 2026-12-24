@@ -4781,7 +4781,7 @@ impl MessagingUi {
 		trigger.ctx.data_mut(|data| data.insert_temp(id, open));
 	}
 
-	fn voice_audio_controls(&mut self, ui: &mut egui::Ui) {
+	pub(super) fn voice_audio_controls(&mut self, ui: &mut egui::Ui) {
 		// Both settings surfaces use this path. Queue discovery once, without opening streams.
 		if ui.is_enabled() && self.voice_device_status.is_empty() {
 			self.voice_device_status = VOICE_DEVICES_LOOKING;
@@ -4820,6 +4820,7 @@ impl MessagingUi {
 			}
 		};
 		if ui.available_width() >= 480.0 {
+			ui.spacing_mut().item_spacing.x = 16.0;
 			ui.columns(2, |columns| {
 				device(&mut columns[0], true);
 				device(&mut columns[1], false);
@@ -5067,6 +5068,16 @@ impl MessagingUi {
 			"voice-voice-processing-controls-mute-and-deafen-always-take-priority",
 		));
 		design::card_divider(ui);
+		crate::settings_page::more(
+			ui,
+			"voice",
+			"settings-voice-advanced",
+			"settings-voice-advanced-description",
+			|ui| self.advanced_voice_controls(ui),
+		);
+	}
+
+	fn advanced_voice_controls(&mut self, ui: &mut egui::Ui) {
 		let mut confirm = !self.skip_call_switch_confirmation;
 		if design::switch(
 			ui,

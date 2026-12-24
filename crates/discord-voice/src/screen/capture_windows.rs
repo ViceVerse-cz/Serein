@@ -109,6 +109,9 @@ pub(crate) fn sources() -> Result<Vec<Source>, &'static str> {
 struct Flags {
 	frames: SyncSender<RawFrame>,
 	stop: Arc<AtomicBool>,
+	/// This session's audio cancellation: video closure stops audio too,
+	/// even though an audio failure alone never stops video.
+	audio_stop: Arc<AtomicBool>,
 	pending: Arc<AtomicBool>,
 	next_frame: Instant,
 	interval: Duration,
@@ -132,6 +135,7 @@ impl GraphicsCaptureApiHandler for Handler {
 		control: InternalCaptureControl,
 	) -> Result<(), Self::Error> {
 		if self.0.stop.load(Ordering::Acquire) {
+			self.0.audio_stop.store(true, Ordering::Release);
 			control.stop();
 			return Ok(());
 		}
@@ -150,30 +154,36 @@ impl GraphicsCaptureApiHandler for Handler {
 		self.0.next_frame = (self.0.next_frame + self.0.interval).max(now + self.0.interval / 2);
 		let (width, height) = (frame.width(), frame.height());
 		if width == 0 || height == 0 || width > MAX_SOURCE_WIDTH || height > MAX_SOURCE_HEIGHT {
+			self.0.audio_stop.store(true, Ordering::Release);
 			self.0.stop.store(true, Ordering::Release);
 			control.stop();
 			return Err("Captured picture exceeds the capture limit");
 		}
 		let Some(row_bytes) = (width as usize).checked_mul(4) else {
+			self.0.audio_stop.store(true, Ordering::Release);
 			self.0.stop.store(true, Ordering::Release);
 			control.stop();
 			return Err("Captured frame dimensions are invalid");
 		};
 		let mut buffer = frame.buffer().map_err(|_| {
+			self.0.audio_stop.store(true, Ordering::Release);
 			self.0.stop.store(true, Ordering::Release);
 			"Captured frame could not be read"
 		})?;
 		let stride = buffer.row_pitch() as usize;
 		let Some(source_len) = stride.checked_mul(height as usize) else {
+			self.0.audio_stop.store(true, Ordering::Release);
 			self.0.stop.store(true, Ordering::Release);
 			return Err("Captured frame stride is invalid");
 		};
 		if stride < row_bytes || source_len > MAX_SOURCE_BYTES {
+			self.0.audio_stop.store(true, Ordering::Release);
 			self.0.stop.store(true, Ordering::Release);
 			return Err("Captured frame stride exceeds the capture limit");
 		}
 		let source = buffer.as_raw_buffer();
 		if source.len() < source_len {
+			self.0.audio_stop.store(true, Ordering::Release);
 			self.0.stop.store(true, Ordering::Release);
 			return Err("Captured frame buffer is incomplete");
 		}
@@ -185,6 +195,7 @@ impl GraphicsCaptureApiHandler for Handler {
 		let (picture_width, picture_height) = shared_picture(settings, width, height);
 		let data = if (picture_width, picture_height) == (width, height) {
 			let Some(data_len) = row_bytes.checked_mul(height as usize) else {
+				self.0.audio_stop.store(true, Ordering::Release);
 				self.0.stop.store(true, Ordering::Release);
 				return Err("Captured frame dimensions are invalid");
 			};
@@ -203,6 +214,7 @@ impl GraphicsCaptureApiHandler for Handler {
 			match picture.scaled(picture_width, picture_height) {
 				Ok(data) => data,
 				Err(reason) => {
+					self.0.audio_stop.store(true, Ordering::Release);
 					self.0.stop.store(true, Ordering::Release);
 					control.stop();
 					return Err(reason);
@@ -226,6 +238,7 @@ impl GraphicsCaptureApiHandler for Handler {
 	}
 
 	fn on_closed(&mut self) -> Result<(), Self::Error> {
+		self.0.audio_stop.store(true, Ordering::Release);
 		self.0.stop.store(true, Ordering::Release);
 		Ok(())
 	}
@@ -239,6 +252,8 @@ enum Backend {
 pub(crate) struct Capture {
 	backend: Option<Backend>,
 	audio: Option<audio::Audio>,
+	/// Why shared audio stopped, if it did. Video keeps flowing without it, as on Linux.
+	audio_failure: Option<Cow<'static, str>>,
 }
 
 impl Capture {
@@ -257,6 +272,8 @@ impl Capture {
 		pending: Arc<AtomicBool>,
 		// The worker's cancellation: a stopped share gives up a pending consent wait.
 		cancel: Arc<AtomicBool>,
+		// Audio's own cancellation, separate from video's `stop`.
+		audio_stop: Arc<AtomicBool>,
 	) -> Result<Self, Cow<'static, str>> {
 		if settings.width == 0
 			|| settings.height == 0
@@ -282,7 +299,8 @@ impl Capture {
 					frames,
 					stop.clone(),
 					pending,
-					cancel,
+					cancel.clone(),
+					audio_stop.clone(),
 				)
 			}
 			SourceId::Window(id) => {
@@ -307,39 +325,43 @@ impl Capture {
 					frames,
 					stop.clone(),
 					pending,
-					cancel,
+					cancel.clone(),
+					audio_stop.clone(),
 				)
 			}
 			#[allow(unreachable_patterns)] // Portal may be absent from platform-scoped models.
 			_ => return Err("The desktop screen picker is available only on Linux".into()),
 		}?;
 		if let Some(send) = audio {
-			capture.audio = Some(audio::Audio::start(
+			match audio::Audio::start(
 				send,
-				stop,
+				audio_stop,
 				ready,
 				audio_active,
 				audio_epoch,
 				window_process,
 				settings.audio_filter,
-			)?);
+			) {
+				Ok(started) => capture.audio = Some(started),
+				// Sharing without audio still gives the viewer the picture, as on Linux.
+				Err(error) => capture.audio_failure = Some(error),
+			}
 		}
 		Ok(capture)
 	}
 
-	/// Whether system audio capture has failed or its worker has ended.
-	pub(crate) fn failed(&self) -> bool {
-		self.audio.as_ref().is_some_and(audio::Audio::failed)
-	}
-
-	/// The status text for a stopped audio capture, with the Windows error code when known.
-	pub(crate) fn failure(&self) -> Cow<'static, str> {
-		self.audio.as_ref().map_or(
-			Cow::Borrowed(
-				"System audio capture stopped; check your output device or share without audio",
-			),
-			audio::Audio::failure,
-		)
+	/// The stopped audio capture's reason, if audio was requested and failed. The video
+	/// capture itself is unaffected, so this never ends the share.
+	pub(crate) fn audio_failure(&mut self) -> Option<Cow<'static, str>> {
+		if let Some(worker) = &self.audio
+			&& worker.failed()
+		{
+			// Dropping the dead worker retires it; its reason is read before that.
+			let reason = worker.failure();
+			self.audio = None;
+			return Some(reason);
+		}
+		self.audio_failure.take()
 	}
 }
 
@@ -348,6 +370,9 @@ pub(in crate::screen) struct Session {
 	native: Capture,
 	frames: std::sync::mpsc::Receiver<RawFrame>,
 	stop: Arc<AtomicBool>,
+	/// Audio's own cancellation, kept apart from video's `stop`: an audio failure
+	/// retires audio without ending the picture.
+	audio_stop: Arc<AtomicBool>,
 	pending: Arc<AtomicBool>,
 	audio_active: Arc<AtomicBool>,
 	quality: tokio::sync::watch::Sender<CaptureSettings>,
@@ -364,6 +389,7 @@ impl Session {
 	) -> Result<Self, Cow<'static, str>> {
 		let (send, frames) = std::sync::mpsc::sync_channel(1);
 		let stop = Arc::new(AtomicBool::new(false));
+		let audio_stop = Arc::new(AtomicBool::new(false));
 		let pending = Arc::new(AtomicBool::new(false));
 		let audio_active = Arc::new(AtomicBool::new(active));
 		let (quality, capture_quality) = tokio::sync::watch::channel(settings);
@@ -378,25 +404,33 @@ impl Session {
 			audio_epoch,
 			pending.clone(),
 			cancel,
+			audio_stop.clone(),
 		)?;
 		Ok(Self {
 			native,
 			frames,
 			stop,
+			audio_stop,
 			pending,
 			audio_active,
 			quality,
 		})
 	}
 
+	/// The reason the video capture itself stopped, if it did. A stopped audio capture is
+	/// not a failure here: video continues without it, as on Linux.
 	pub(in crate::screen) fn failure(&self) -> Option<Cow<'static, str>> {
-		if self.native.failed() {
-			Some(self.native.failure())
-		} else if self.stop.load(Ordering::Acquire) {
+		if self.stop.load(Ordering::Acquire) {
 			Some("The selected screen or window stopped sharing".into())
 		} else {
 			None
 		}
+	}
+
+	/// The stopped audio capture's reason, reported once. The session drops its dead audio
+	/// worker, so video keeps flowing without shared audio.
+	pub(in crate::screen) fn audio_failure(&mut self) -> Option<Cow<'static, str>> {
+		self.native.audio_failure()
 	}
 
 	pub(in crate::screen) fn frame(
@@ -419,6 +453,7 @@ impl Session {
 
 impl Drop for Session {
 	fn drop(&mut self) {
+		self.audio_stop.store(true, Ordering::Release);
 		self.stop.store(true, Ordering::Release);
 	}
 }
@@ -479,6 +514,7 @@ fn start_display(
 	stop: Arc<AtomicBool>,
 	pending: Arc<AtomicBool>,
 	cancel: Arc<AtomicBool>,
+	audio_stop: Arc<AtomicBool>,
 ) -> Result<Capture, &'static str> {
 	let Some((width, height)) = monitor.dimensions() else {
 		return Err("Selected source dimensions are unavailable");
@@ -500,6 +536,7 @@ fn start_display(
 			stop.clone(),
 			pending.clone(),
 			&cancel,
+			audio_stop.clone(),
 		) {
 			Ok(capture) => {
 				if std::env::var_os("SEREIN_VOICE_DIAGNOSTICS").is_some_and(|value| value == "1") {
@@ -508,6 +545,7 @@ fn start_display(
 				return Ok(Capture {
 					backend: Some(Backend::Dxgi(capture)),
 					audio: None,
+					audio_failure: None,
 				});
 			}
 			Err(dxgi::StartError::Cancelled) => return Err("Screen sharing was cancelled"),
@@ -527,7 +565,9 @@ fn start_display(
 			}
 		}
 	}
-	start_item_checked(settings, quality, monitor, frames, stop, pending)
+	start_item_checked(
+		settings, quality, monitor, frames, stop, pending, audio_stop,
+	)
 }
 
 #[allow(clippy::too_many_arguments)] // One capture's stop, readiness, audio and cancellation flags.
@@ -539,6 +579,7 @@ fn start_item<T>(
 	stop: Arc<AtomicBool>,
 	pending: Arc<AtomicBool>,
 	cancel: Arc<AtomicBool>,
+	audio_stop: Arc<AtomicBool>,
 ) -> Result<Capture, &'static str>
 where
 	T: NativeSource,
@@ -555,7 +596,7 @@ where
 	// Windows 11 keeps a per-application consent; an application that never asks is denied and
 	// the Settings page lists no request. Asking here shows the system prompt once.
 	request_access(&cancel)?;
-	start_item_checked(settings, quality, item, frames, stop, pending)
+	start_item_checked(settings, quality, item, frames, stop, pending, audio_stop)
 }
 
 fn start_item_checked<T>(
@@ -565,6 +606,7 @@ fn start_item_checked<T>(
 	frames: SyncSender<RawFrame>,
 	stop: Arc<AtomicBool>,
 	pending: Arc<AtomicBool>,
+	audio_stop: Arc<AtomicBool>,
 ) -> Result<Capture, &'static str>
 where
 	T: NativeSource,
@@ -574,6 +616,7 @@ where
 	let flags = Flags {
 		frames,
 		stop,
+		audio_stop,
 		pending,
 		next_frame: Instant::now(),
 		interval: Duration::from_secs_f64(1.0 / f64::from(settings.fps)),
@@ -613,6 +656,7 @@ where
 	Ok(Capture {
 		backend: Some(Backend::GraphicsCapture(control)),
 		audio: None,
+		audio_failure: None,
 	})
 }
 

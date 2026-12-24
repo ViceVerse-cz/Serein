@@ -35,6 +35,11 @@ their renamed presets, so a stored preference survives the rename. `--demo --dem
 `--demo-light` open fixtures in a preset for screenshots; `--demo-accent=rrggbb` previews a custom
 primary colour.
 
+User settings (`settings.rs`, laid out by `settings_page.rs`) open on Quick Settings, the few options
+most people change. Every page is one centred column of titled sections separated by rules, not
+boxed cards; the sidebar lists the open page's sections and follows its scroll. Fold rarely changed
+options with `settings_page::more` and point to neighbouring pages with `settings_page::related`.
+
 While the desktop shows through the main window, its stock buttons, fields and separators use the
 composer's glass and hairline (`design::frost_controls`); menus and dialogs stay opaque.
 
@@ -58,7 +63,7 @@ window/menu radius, softer than the 4px/8px pair the layout started from.
 
 ## Typography
 
-Inter (Regular, Medium, SemiBold; SIL OFL 1.1) leads proportional text; egui's default faces and
+Inter (Regular, Medium, SemiBold, and Light for the `light_text` tweak; SIL OFL 1.1) leads proportional text; egui's default faces and
 the bundled Noto CJK/Arabic fallbacks follow in every family. egui has no synthetic bold, so
 `design::semibold`/`design::medium` select the heavier families for author names, headings,
 channel names and uppercase 12px eyebrows. Body is 15px, small 12px. Until `fonts::install`
@@ -284,6 +289,10 @@ and checkmarks, separate vote counts and percentages, and a compact vote/expiry
 footer. The card spans up to 472px including padding. Long answers wrap while
 their selection markers stay aligned; narrow result rows put tallies beneath the
 answer. Colors continue to resolve from the active Serein palette.
+
+Once results show, an answer row with votes opens the list of its voters. The footer's vote count
+opens the first answer that has votes, including before voting. The dialog is titled with the
+answer and lists accounts like the reaction dialog, without answer tabs.
 
 Open poll creation from Create a poll in the composer's `+` menu.
 The creation dialog uses uppercase field labels, inset question/answer fields,

@@ -9,8 +9,9 @@
 mod screen;
 #[cfg(target_os = "linux")]
 use screen::{
-	AudioChunk, EncodedFrame, MAX_AUDIO_SAMPLES, MAX_ENCODED_BYTES, MAX_RAW_BYTES, RawFrame,
-	Settings, Source, SourceId, encode_pixels, encoder, preview_frame,
+	AudioChunk, EncodedFrame, MAX_AUDIO_SAMPLES, MAX_ENCODED_BYTES, MAX_RAW_BYTES,
+	PendingAudioFailure, RawFrame, Settings, Source, SourceId, encode_pixels, encoder,
+	preview_frame, record_audio_failure,
 };
 #[cfg(target_os = "linux")]
 #[path = "../src/screen/audio_linux.rs"]

@@ -1,5 +1,19 @@
 # Local storage policy and audit
 
+## Inflated CJK font (December 23, 2026)
+
+On Linux, when no installed font covers CJK text on screen, the bundled Noto Sans CJK collection
+(19,484,784 bytes) inflates into one unnamed file in `/var/tmp` and is mapped read-only, so only
+the glyph data in use occupies memory. The file has no path, holds nothing but that font, and its
+space returns when Serein exits, however it exits. Without room there, the collection stays on the
+heap as before. Other systems keep the heap copy.
+
+## Poll voter lists (December 23, 2026)
+
+One open voter list is held in RAM, at most 1,000 accounts and 256 KiB, fetched in pages of 100.
+Closing the dialog, changing channel or session, deleting the poll message or losing history access
+drops it. Nothing is persisted, cached or polled.
+
 ## Update check cache (December 13, 2026)
 
 `update-cache.json` in the application data directory replays the last successful update check across restarts: the successful check time, the last attempt time, the producing build version, the channel it was fetched for, the offered package (if any), and the at most three release-log entries shown in Settings. It is device state, not a credential, and survives logout like the device file.
@@ -826,9 +840,8 @@ switch (enabled by default, including older saved preferences) are saved in the 
 SQLite singleton (16 KiB maximum), using the existing background worker. The GPU preference
 and graphics API are fixed enum values in this same device-local record. Unknown API
 keys from newer builds fall back to Automatic without rejecting the other settings. The Linux
-hide-window-decorations boolean is stored in this same record and defaults to false. The home
-list's collapsed message requests section is another boolean in this record; closing it persists
-until the owner reopens it. These survive restart/logout; demo controls never read or write them.
+hide-window-decorations boolean is stored in this same record and defaults to false.
+These survive restart/logout; demo controls never read or write them.
 Save failures remain visible.
 The optional voice profile preserves older records: an absent profile migrates the legacy
 suppression boolean to Custom with RNNoise/Off, AEC on, and no AGC/sensitivity gate.
@@ -966,7 +979,6 @@ The owner explicitly withdrew the no-storage policy on 2026-09-09. Local files, 
 | DM call panel height | Two bounded integers (voice-only and video, 0 = automatic) in the existing device-wide `app_preferences` singleton; no conversation or account identifier | Changed only by dragging the panel; retained across restart/logout; demo changes remain in memory |
 | Username display mode and device icons | Enum/boolean in the existing device-wide `app_preferences` singleton; defaults off | Retained across restart/logout; device kinds are derived only from presence `client_status` data already received, with nothing extra requested or stored |
 | Preload on hover | Boolean in the existing device-wide `app_preferences` singleton; defaults off (the official client sends no such requests); a value already saved is kept, and preferences saved before the setting existed read as off | Retained across restart/logout; off stops conversation, profile and GIF picker preloads; demo never preloads conversations or profiles |
-| Collapsed message requests | Boolean in the existing device-wide `app_preferences` singleton; defaults open, including older saved preferences | Retained across restart/logout; only the home list section folds, pending requests remain accessible from its header |
 | Show server list | Boolean `show_server_list` in the existing device-wide `app_preferences` singleton; defaults on, including older saved preferences | Retained across restart/logout; off hides the server icon column, and Toggle Server List or Reset layout shows it again; the column keeps its width and the saved sidebar width is not changed; demo changes remain in memory |
 | Steady refresh rate | Boolean in the existing device-wide `app_preferences` singleton; defaults off, including older saved preferences | Retained across restart/logout; applies immediately; demo changes remain in memory |
 | Steady refresh rate offer answered | Boolean in the existing device-wide `app_preferences` singleton; defaults unanswered, including older saved preferences | Retained across restart/logout; set by either answer to the one-time G-SYNC offer or by turning the setting on; unreadable preferences count as answered; demo changes remain in memory |
@@ -1114,12 +1126,12 @@ Pinned-message summaries share search's single session-only 25-item / 256 KiB re
 
 Uploads do not persist local source paths, signed staging targets or file bytes. Pending filename/size labels remain bounded session metadata; existing recovery drafts retain only composed text, so retrying an attachment requires selecting the source again. Files are opened for reading and checked for observable size/modification changes; this is not an immutable snapshot guarantee. Cancellation stops the local job, but bytes already uploaded to Discord staging may remain there without a created message; no remote cleanup or retention guarantee is claimed. Completed messages and their returned attachment metadata can enter the existing bounded history cache. The OS file picker may retain OS-managed recent-location history. No new application log or hidden upload recovery store is introduced.
 
-Twemoji artwork is public bundled data, not an account cache: one 5,225,108-byte PNG
-and a fixed 4,009-entry Unicode index are embedded in the executable. A startup worker
-decodes one 2,048×2,016 RGBA atlas (15.75 MiB); the GPU texture has the same pixel
-payload, with driver overhead additional. The decoder writes directly into the final
+Twemoji artwork is public bundled data, not an account cache: 63 lossless WebP rows
+(4,558,624 bytes) and a fixed 4,009-entry Unicode index are embedded in the executable. Drawing
+an emoji decodes its row of 64 into one 2,048×32 RGBA texture (256 KiB), so at most 15.75 MiB
+can be loaded, with driver overhead additional. The decoder writes directly into the final
 CPU pixel buffer and premultiplies alpha in place; decoder scratch and upload staging
-can add temporary storage. The context retains the single atlas until exit,
+can add temporary storage. A row that was not drawn for 60 seconds leaves at the next frame,
 including across logout; there are no emoji downloads, disk writes, or growing texture
 queues. Unknown sequences and explicit text-presentation selectors remain font text.
 
@@ -1552,10 +1564,11 @@ partial-frame and write deadlines are five seconds. Idle clients do not poll. At
 new client is admitted per five seconds; each client processes at most ten frames per second.
 A 16-item update queue carries validated RPC activities (at most 3,072 serialized bytes
 each). Eight clients retain one latest activity each. The gateway keeps current and last
-local lists of up to two rows, with linked Spotify handled separately. Clearing or disconnecting
-a source restores the next eligible source in its category.
+local lists of up to six rows (five games or apps and one listening row), with linked Spotify
+handled separately. Clearing or disconnecting a source removes its row and lets the next eligible
+source in.
 
-The UI report and local preview retain up to two rows, with a 4 KiB retained heap limit
+The UI report and local preview retain up to six rows, with a 4 KiB retained heap limit
 per validated preview row plus vector storage. Member rows, the account panel and profiles
 borrow the preview without copying it into remote presence caches. Local previews are
 session-only. Equal reports do not invalidate the timeline.

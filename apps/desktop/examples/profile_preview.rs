@@ -1294,7 +1294,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 		},
 		Box::new(move |cc| {
 			ui::fonts::install(&cc.egui_ctx);
-			let _ = ui::emoji::install(&cc.egui_ctx);
+			ui::emoji::install(&cc.egui_ctx);
 			ui::design::set_window_effects(transparency.is_some(), transparency.unwrap_or(0), 0);
 			ui::design::apply(&cc.egui_ctx);
 			cc.egui_ctx.set_theme(if light {

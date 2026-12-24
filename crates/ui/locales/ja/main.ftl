@@ -4,7 +4,6 @@ language-system = システム設定に従う
 language-group = 言語
 language-label = 表示言語
 language-description = Sereinの言語を選択してください。 Discord のコンテンツは翻訳されません。
-section-user = ユーザー設定
 section-app = アプリの設定
 section-customization = カスタマイズ
 page-account = マイアカウント
@@ -38,7 +37,6 @@ description-updates = このデバイスのSereinを最新の状態に保ちま�
 description-extensions = コミュニティプラグインを管理します。
 description-themes = コミュニティのテーマを選択します。
 theme-maker = テーマメーカー
-theme-maker-description = それをあなたのものにしてください。会話の変更をプレビューします。
 search = 検索
 no-settings-found = 設定が見つかりません
 search-suggestion = テーマ、通知、音声、キャッシュを試してください。
@@ -84,9 +82,10 @@ gpu-automatic-description = Serein にこのウィンドウを描画できる GP
 gpu-high-performance-description = 専用グラフィックス カードが利用可能な場合は、それを使用してください。
 gpu-power-saving-description = 内蔵グラフィックスを使用してバッテリーを節約します。
 direct-messages = ダイレクトメッセージ
-find-conversation = 会話を見つける
+find-conversation = 会話を検索または開始
 boost-goal = ブースト目標
 boost-goal-count = { $boosts }/{ $goal } ブースト
+boost-goal-boosts = { $boosts } ブースト
 boost-goal-complete = ブースト目標 🎉
 find-conversation-tooltip = ロードされた会話を検索 (Ctrl/Cmd+K)
 friends = フレンド
@@ -100,7 +99,6 @@ hide-chat = チャットを非表示にする
 show-chat = チャットを表示する
 guild-folders-mentions-above = 上の未読メンションに移動
 guild-folders-mentions-below = 下の未読メンションに移動
-settings-text-sizes = 文字サイズ
 settings-text-size-chat = チャットメッセージ
 settings-text-size-channels = チャンネル一覧
 settings-text-size-members = メンバー一覧
@@ -433,10 +431,8 @@ channel-list-heading-direct-messages = ダイレクトメッセージ
 channel-list-heading-favorites = お気に入り
 # Context: key
 channel-list-heading-pinned = 固定された
-# Context: key
-channel-list-heading-message-requests = メッセージリクエスト
 # Context: label
-message-request-ignore-tooltip = リクエストを無視
+message-requests-title = メッセージリクエスト
 # Context: label
 message-request-accept = 承認
 # Context: label
@@ -445,6 +441,32 @@ message-request-ignore = 無視
 message-request-banner = この人はまだフレンドではありません。承認するとダイレクトメッセージに移動します。
 # Context: label
 message-request-title = メッセージリクエスト
+# Context: label
+message-requests-tab-requests = リクエスト
+# Context: label
+message-requests-tab-spam = スパム
+# Context: label
+message-requests-pending = 保留中のリクエスト
+# Context: label
+message-requests-accept = DMを承認
+# Context: label
+message-requests-none = 保留中のリクエストはありません
+# Context: label
+message-requests-none-help = 知らない人からのダイレクトメッセージがここに表示されます。
+# Context: label
+message-requests-no-spam = スパムはありません
+# Context: label
+message-requests-no-spam-help = Discordがスパムと判定したリクエストがここに表示されます。
+# Context: label
+message-requests-age-minutes = {$count}分前
+# Context: label
+message-requests-age-hours = {$count}時間前
+# Context: label
+message-requests-age-days = {$count}日前
+# Context: label
+message-requests-age-month = 30日以上前
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = 共通のサーバー { $count } 件
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -1085,8 +1107,6 @@ fonts-show-interface-font = インターフェースフォント
 # Context: show
 fonts-show-reset = リセット
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 素早い茶色のキツネが怠惰な犬を飛び越えます。 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = TTF または OTF、最大 32 MiB。このデバイスに保存されます。コードは等幅フォントを維持します。
 # Context: show
 fonts-show-typography = タイポグラフィ
@@ -1601,8 +1621,6 @@ keybinds-row-reset = リセット
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = グローバルキーバインドを有効にする
 # Context: show_voice
-keybinds-show-voice-global-availability = グローバルな可用性
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 別のアプリがフォーカスされているときに音声ショートカットを使用します。オフの場合、ショートカットは Serein がフォーカスされている間のみ機能します。
 
 ## crates/ui/src/lib.rs
@@ -1834,14 +1852,6 @@ messaging-permissions-messaging-permissions-settings-try-again = もう一度や
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = あなたのアカウントはカスタムのゲーム内 DM 設定を使用しています。置き換えるオプションを選択します。
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = お使いのアカウントはカスタムのスパム フィルター設定を使用しています。置き換えるオプションを選択します。
-# Context: label
-messaging-permissions-tab-connected-games = コネクテッド ゲーム
-# Context: label
-messaging-permissions-tab-direct-messages = ダイレクトメッセージ
-# Context: label
-messaging-permissions-tab-friend-requests = フレンドリクエスト
-# Context: label
-messaging-permissions-tab-spam = スパムフィルター
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1859,21 +1869,15 @@ notification-settings-notification-settings-enable-unread-message-badge = 未読
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = チャネルごとまたはサーバーごとの通知の場合は、チャネルまたはサーバーを右クリックし、[通知設定] を選択します。
 # Context: notification_settings
-notification-settings-notification-settings-open = 開ける
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = サウンドのプレビュー
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = プッシュして話す：開始
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = プッシュして話す：終了
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 着信音、通話デバイス、マイクの処理。
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = 未読メッセージがある場合、アプリのアイコンに赤いバッジが表示されます。
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = 音量
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = 音声とビデオ
 # Context: label
 notification-settings-tab-badges = バッジ
 # Context: label
@@ -1946,6 +1950,12 @@ polls-card-end-confirm = この投票を全員に対して終了しますか？
 polls-card-end-now = 今すぐ終了
 # Context: card
 polls-card-end-poll = 投票を終了
+# Context: voters
+polls-voters-view = 投票者を表示
+# Context: voters
+polls-voters-loading = 投票者を読み込んでいます…
+# Context: voters
+polls-voters-none = この回答に投票した人はいません。
 # Context: creator
 polls-creator-title = 投票を作成
 # Context: creator
@@ -2282,7 +2292,7 @@ reactions-show-users-reactions = 反応
 # Context: show_users
 reactions-show-users-retry = リトライ
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 最初の 1,000 件のリアクションを表示します。
+reactions-show-users-too-long = このリストは長すぎるため、全員は表示できません。
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2319,6 +2329,10 @@ reading-chat-reading-settings-middle-click-scrolling-description = マウスホ�
 reading-chat-reading-settings-compact-message-spacing = メッセージの間隔を詰める
 # Context: chat_reading_settings
 reading-chat-reading-settings-tighter-gaps-between-message-groups = メッセージグループ間の間隔を狭めて、より多くのメッセージを表示します。
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = コンパクトモードでアバターを表示
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = コンパクトモードがオンのとき、ユーザー名の横に小さな作成者アバターを表示します。
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 表示されるチャット GIF は自動的に再生されます。オフの場合は、GIF にカーソルを合わせるか開いたときに再生されます。
 # Context: layout_settings
@@ -3581,8 +3595,6 @@ settings-chat-settings-channel-list = チャンネルリスト
 settings-chat-settings-show-channels-you-cannot-currently-access = 現在アクセスできないチャンネルを表示します。
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = 隠しチャンネルを表示する
-# Context: chat_settings
-settings-chat-settings-emoji = 絵文字
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Nitroが必要な絵文字を候補に表示
 # Context: chat_settings
@@ -4954,6 +4966,24 @@ badges-hide-levels = レベルを隠す
 badges-manage = バッジを管理
 page-language-time = 言語と時刻
 description-language-time = 表示言語と時刻の表示形式。
+page-quick = クイック設定
+description-quick = よく変更される設定をまとめました。
+page-accessibility = アクセシビリティ
+description-accessibility = 文字サイズ、表示密度、ズーム、動き。
+settings-search-accessibility-keywords = フォント 書体 スクロール アニメーション 間隔 余白
+section-experience = エクスペリエンス
+settings-related = 関連する設定
+settings-preview-first = メッセージはこのように表示されます。
+settings-preview-second = 2行目で行間を確認できます。
+settings-preview-third = リンクはこちら：
+settings-accessibility-density = 表示密度
+settings-accessibility-reset = アクセシビリティをリセット
+settings-more-sounds = さらに{$count}個のサウンドを表示
+settings-more-sounds-description = ミュート、スピーカーミュート、通話、カメラ、画面共有
+settings-cosmetics-choose = 表示するものを選ぶ
+settings-cosmetics-choose-description = デコレーション、ネームプレート、エフェクト、名前スタイル、サーバータグ
+settings-voice-advanced = 音声の詳細設定
+settings-voice-advanced-description = マイクの品質と通話の切り替え
 time-format-group = 時刻の形式
 time-format-auto = 自動
 time-format-12-hour = 12時間制
@@ -5364,6 +5394,7 @@ server-audit-log-not-provided = 未指定
 voice-stop-watching-this-stream = この配信の視聴をやめる
 voice-connecting-to-stream = 配信に接続中…
 voice-screen-share-requirements = 画面共有には、対応するデスクトップでの接続中の通話とビデオ権限が必要です。
+voice-screen-share-system-audio-failed = システムオーディオが停止しました。ビデオはオーディオなしで共有され続けます。出力デバイスをご確認ください。
 markdown-unknown-game = 不明なゲーム ({ $id })
 markdown-user-fallback = ユーザー { $id }
 markdown-copy-code = コードをコピー
@@ -6046,7 +6077,6 @@ settings-text-replace-move-up = ルールを上げる
 settings-text-replace-move-down = ルールを下げる
 settings-text-replace-delete = ルールを削除
 settings-text-replace-add = 置換を追加
-settings-message-authors = メッセージの作成者
 settings-motion = モーション
 settings-reduce-motion = アニメーションを減らす
 settings-reduce-motion-description = メニュー、ダイアログ、パネルを拡大・スライド・フェードなしですぐに表示します。
@@ -6379,6 +6409,8 @@ extensions-ui-description-anonymise-file-names = 添付ファイルにランダ�
 extensions-ui-description-clear-urls = 送信する URL から追跡要素を自動削除します。全プラットフォームで利用可能です。
 extensions-ui-description-copy-emoji-markdown = 絵文字ピッカーやリアクションから絵文字を <:blobcatcozy:1026533070955872337> のような形式でコピーします。
 extensions-ui-description-reverse-image-search = 右クリックメニューから Google Lens、Bing、Yandex、TinEye、SauceNAO で画像を検索します。
+extensions-ui-description-thinner-dark-text = 暗い背景上の明るい文字を、輪郭を太らせずに描画します。Webブラウザーの表示に近くなります。
+extensions-ui-description-light-text = フォントに細いウェイトがある場合、ライトモードとダークモードで通常のテキストをそのウェイトで描画します。
 extensions-ui-description-message-delete-protector = セッション中に閲覧済みのメッセージを削除後も赤色で表示します。無効化またはログアウトで消去されます。
 voice-settings-suppression-low = 低い
 voice-settings-suppression-high = 高い
@@ -6484,6 +6516,7 @@ sign-in-status-connecting = Discord に接続中…
 sign-in-status-reconnecting = Discord に再接続中…
 sign-in-status-waiting = Discord へのログインを待っています
 sign-in-status-crashed = ログインウィンドウが予期せず閉じました。もう一度お試しください。
+sign-in-status-webkit = このウィンドウを開くには WebKitGTK 6.0 が必要です。インストールしてから、もう一度お試しください。
 sign-in-status-incomplete = ログインが完了しませんでした。もう一度お試しください。
 sign-in-status-expired = セッションの有効期限が切れました。もう一度ログインしてください。
 sign-in-status-challenged = Discord から、Serein では対応できないセキュリティ確認を求められました。公式クライアントで確認を完了してください。
@@ -6569,6 +6602,8 @@ server-boost-needs-two = レベル2で解放
 server-boost-needs-three = レベル3で解放
 server-boost-progress = ブーストの進行状況バーを表示
 server-boost-progress-detail = バーはチャンネル一覧のサーバー名の下に表示されます。
+server-boost-banner-picker-title = サーバーバナーを選択
+server-boost-splash-picker-title = 招待の背景を選択
 server-boost-banner = サーバーバナーの背景
 server-boost-banner-detail = チャンネル一覧の上部に表示されます。
 server-boost-banner-size = 960×540以上、比率16:9。PNGまたはJPEG。
@@ -6585,6 +6620,7 @@ server-boost-vanity-save = リンクを設定
 server-soundboard-title = サウンドボード
 server-soundboard-subtitle = このサーバーの誰でもボイスチャンネルで再生できるサウンドリアクションをアップロードします。
 server-soundboard-upload = サウンドをアップロード
+server-soundboard-picker-title = サウンドを選択
 server-soundboard-sounds = サウンド
 server-soundboard-slots = 空きスロット { $free }/{ $total }
 server-soundboard-empty = サウンドはありません
@@ -6993,3 +7029,15 @@ forum-settings-module-1-week = 1週間
 forum-settings-module-24-hours = 24時間
 forum-settings-module-3-days = 3日間
 composer-placeholder-voice = { $channel }へメッセージを送信
+server-file-picker-busy = 先に前のファイル選択ダイアログを閉じてください。
+server-file-preparation-interrupted = ファイルの準備が中断されました。もう一度選択してください。
+server-file-open-error = 選択したファイルを開けませんでした。
+server-file-regular-required = 通常のファイルを選択してください。
+server-file-read-error = 選択したファイルを読み込めませんでした。
+server-file-image-format = PNG、JPEG、GIF、WebP のいずれかの画像を選択してください。
+server-file-image-decode-error = 画像形式がサポートされていないか、画像が大きすぎます。
+server-file-image-prepare-error = 画像を準備できませんでした。
+server-file-manage-denied = このサーバーを管理する権限がなくなりました。
+server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
+server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
+server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。

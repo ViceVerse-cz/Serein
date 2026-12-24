@@ -51,6 +51,10 @@ impl Split {
 	pub fn pair(&self) -> Option<Pair> {
 		self.pair
 	}
+	/// Makes `channel`'s column the open conversation at the end of this frame.
+	pub fn activate(&mut self, channel: Id) {
+		self.activate = Some((channel, false));
+	}
 	/// Leaves the split; the next thread opens beside its parent again.
 	pub fn close(&mut self) {
 		*self = Self::default();

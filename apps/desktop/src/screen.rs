@@ -79,6 +79,10 @@ struct Live {
 	/// StopStream was already queued as soon as the transport task finished, before
 	/// waiting for the capture worker's more specific outcome.
 	stop_sent: bool,
+	/// Shared audio stopped while video continued; warned once per audio
+	/// generation (a source change that restores audio re-arms the warning).
+	audio_warned_generation: u64,
+	audio_warned: bool,
 }
 impl Live {
 	/// Hide the inventory until the outgoing display can no longer capture the dialog.
@@ -689,6 +693,7 @@ impl Screen {
 							Ok(()) => {
 								live.replacement = Some(settings);
 								let old = std::mem::replace(&mut live.worker, preview.worker);
+								live.audio_warned = false;
 								self.preview_retiring = Some(old.shutdown());
 								ui.screen.preview = None;
 								queued = true;
@@ -739,6 +744,26 @@ impl Screen {
 				Some(Notice::Status(status)) => self.status = status.into(),
 				Some(Notice::Failed(error)) => failure = Some(error.into()),
 				None => {}
+			}
+			if live.worker.audio_generation() != live.audio_warned_generation {
+				live.audio_warned_generation = live.worker.audio_generation();
+				live.audio_warned = false;
+			}
+			if !live.audio_warned
+				&& let Some((generation, reason)) = live.worker.take_audio_failure()
+			{
+				// The failure carries its generation; adopt it so a later loss
+				// in the same generation does not warn twice.
+				live.audio_warned_generation = generation;
+				live.audio_warned = true;
+				note("system_audio_stopped", &reason);
+				// The toast is localized; the diagnostic line above keeps the native reason.
+				// Publish directly: a discovery warning may already occupy the
+				// deferred slot this poll, and must not be overwritten.
+				ui.toasts.push(
+					ui::design::Level::Warning,
+					ui::i18n::translate("voice-screen-share-system-audio-failed"),
+				);
 			}
 			if failure.is_none() && !live.worker.awaiting_adoption() {
 				failure = live.worker.result().map(|result| {
@@ -1003,6 +1028,8 @@ impl Screen {
 
 			task_finished_at: None,
 			stop_sent: false,
+			audio_warned_generation: 0,
+			audio_warned: false,
 		});
 		Ok(())
 	}
@@ -1461,6 +1488,8 @@ mod tests {
 
 			task_finished_at: None,
 			stop_sent: false,
+			audio_warned_generation: 0,
+			audio_warned: false,
 		};
 		(
 			Screen {

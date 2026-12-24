@@ -159,6 +159,12 @@ pub enum Icon {
 	Stage,
 	Boost,
 	Sync,
+	Envelope,
+	Palette,
+	Accessibility,
+	Keyboard,
+	Translate,
+	Monitor,
 	/// Tile with the letters ID, for copy-ID rows.
 	IdBadge,
 	/// Horizontally mirrored reply glyph from the shared atlas.
@@ -167,7 +173,7 @@ pub enum Icon {
 
 impl Icon {
 	/// Canonical atlas cells; Forward reuses the mirrored Reply cell.
-	pub const ALL: [Icon; 138] = [
+	pub const ALL: [Icon; 144] = [
 		Icon::ChevronDown,
 		Icon::ChevronRight,
 		Icon::Gear,
@@ -305,6 +311,12 @@ impl Icon {
 		Icon::Stage,
 		Icon::Boost,
 		Icon::Sync,
+		Icon::Envelope,
+		Icon::Palette,
+		Icon::Accessibility,
+		Icon::Keyboard,
+		Icon::Translate,
+		Icon::Monitor,
 		Icon::IdBadge,
 	];
 	/// Upstream icon name recorded in `index.tsv`.
@@ -444,6 +456,12 @@ impl Icon {
 			Icon::Bubble => "chat-teardrop",
 			Icon::BellSlash => "bell-slash",
 			Icon::Hand => "hand-palm",
+			Icon::Envelope => "envelope",
+			Icon::Palette => "palette",
+			Icon::Accessibility => "person-simple-circle",
+			Icon::Keyboard => "keyboard",
+			Icon::Translate => "translate",
+			Icon::Monitor => "monitor",
 			Icon::Stage => "microphone-stage",
 			Icon::Boost => "hexagon",
 			Icon::Sync => "arrows-clockwise",

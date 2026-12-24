@@ -24,6 +24,7 @@ pub mod interactions;
 pub mod invites;
 pub mod member_search;
 pub mod message_actions;
+pub mod message_requests;
 pub mod messaging_permissions;
 pub mod notifications;
 pub mod polls;
@@ -96,6 +97,7 @@ pub const SENDING_TOO_FAST: auth::Failure =
 
 pub enum Command {
 	Polls(polls::Request),
+	PollVoters(polls::VotersRequest),
 	StickerPacks,
 	Sticker(Id),
 	Interaction(interactions::Request),
@@ -231,6 +233,11 @@ pub enum Command {
 		guild: Id,
 		thread: Id,
 		needs_channel: bool,
+		request: u64,
+	},
+	/// The opening messages of pending message requests.
+	MessageRequestPreviews {
+		channels: Vec<Id>,
 		request: u64,
 	},
 	Gifs {
@@ -523,6 +530,7 @@ fn prepare_navigation(
 }
 pub enum Event {
 	Polls(polls::Event),
+	PollVoters(polls::VotersPage),
 	StickerEntitlement {
 		user: Id,
 		premium_type: Patch<u8>,
@@ -615,6 +623,11 @@ pub enum Event {
 		thread: Id,
 		request: u64,
 		result: Result<thread_previews::Loaded, auth::Failure>,
+	},
+	MessageRequestPreviews {
+		channels: Vec<Id>,
+		request: u64,
+		result: Result<Vec<Message>, auth::Failure>,
 	},
 	ForumSummaries {
 		request: u64,
@@ -842,6 +855,7 @@ pub struct NavigationIndex {
 	channel_stamp: std::cell::Cell<Option<(usize, usize)>>,
 	guilds: std::cell::RefCell<BTreeMap<Id, usize>>,
 	guild_stamp: std::cell::Cell<Option<(usize, usize)>>,
+	direct_recipients: std::cell::RefCell<presence::DirectRecipients>,
 }
 
 /// The largest file Discord accepts in a channel, and what sets it.
@@ -892,6 +906,7 @@ pub struct State {
 	pub archived_thread: Option<Id>,
 	pub thread_starter: thread_starter::Starter,
 	pub thread_previews: thread_previews::Previews,
+	pub message_requests: message_requests::Previews,
 	pub search: Option<search::SearchView>,
 	pub search_request: u64,
 	pub gifs: gifs::Gifs,
@@ -1177,6 +1192,7 @@ impl Default for State {
 			archived_thread: None,
 			thread_starter: Default::default(),
 			thread_previews: Default::default(),
+			message_requests: Default::default(),
 			search: None,
 			search_request: 0,
 			gifs: gifs::Gifs::default(),
@@ -1335,6 +1351,7 @@ impl State {
 		self.navigation_index.channel_stamp.set(None);
 		self.navigation_index.guild_stamp.set(None);
 		self.navigation_index.guilds.borrow_mut().clear();
+		self.navigation_index.direct_recipients.take();
 		self.navigation_index.bytes.set(None);
 	}
 
@@ -1582,6 +1599,12 @@ impl State {
 		}
 	}
 
+	/// Leaves every conversation; an open voter list belongs to the one being left.
+	fn deselect(&mut self) {
+		self.selected = None;
+		self.polls.voters = None;
+	}
+
 	fn record(&mut self, place: Place) {
 		self.reopening = None;
 		if self.trail.is_empty() && !matches!(place, Place::Home) {
@@ -1723,7 +1746,7 @@ impl State {
 		self.park_reply();
 		self.link_resolution.clear();
 		self.application_commands.clear();
-		self.selected = None;
+		self.deselect();
 		self.history_navigation.clear();
 		self.search_target = None;
 		self.restore_scroll = false;
@@ -1735,7 +1758,7 @@ impl State {
 		self.link_resolution.clear();
 		self.last_viewed_dm = None;
 		self.application_commands.clear();
-		self.selected = None;
+		self.deselect();
 		self.history_navigation.clear();
 		self.search_target = None;
 		self.restore_scroll = false;
@@ -1750,7 +1773,7 @@ impl State {
 		{
 			self.trail.drop_current();
 		}
-		self.selected = None;
+		self.deselect();
 		self.link_resolution.clear();
 		self.history_navigation.clear();
 		self.search_target = None;
@@ -1783,7 +1806,7 @@ impl State {
 				Place::Home => {
 					self.park_reply();
 					self.application_commands.clear();
-					self.selected = None;
+					self.deselect();
 					self.link_resolution.clear();
 					self.history_navigation.clear();
 					self.search_target = None;
@@ -2702,6 +2725,10 @@ impl State {
 			self.apply_thread_preview(thread, request, Err(auth::Failure::Capacity));
 			return;
 		}
+		if let Command::MessageRequestPreviews { channels, request } = command {
+			self.apply_message_request_previews(&channels, request, Err(auth::Failure::Capacity));
+			return;
+		}
 		if let Command::ForumSummaries { channels, request } = command {
 			self.apply_forum_summaries(
 				request,
@@ -2811,6 +2838,16 @@ impl State {
 			let _ = self.apply_read_state(read_state::Event::AllAck {
 				request,
 				acked: 0,
+				result: Err(auth::Failure::RateLimited),
+			});
+			return;
+		}
+		if let Command::PollVoters(request) = command {
+			let _ = self.apply_poll_voters(polls::VotersPage {
+				channel: request.channel,
+				message: request.message,
+				answer: request.answer,
+				request: request.request,
 				result: Err(auth::Failure::RateLimited),
 			});
 			return;
@@ -3283,6 +3320,7 @@ impl State {
 			self.clear_search();
 			self.search_target = None;
 		}
+		self.observe_thread_starter(&envelope.event);
 		// Search is a snapshot. A mutation can race an in-flight index response; invalidate
 		// its snippets instead of restoring deleted/edited text from an older index.
 		if matches!(&envelope.event,Event::Patch(p) if Some(p.channel)==self.selected)
@@ -3415,6 +3453,14 @@ impl State {
 				result,
 			} => {
 				self.apply_thread_preview(thread, request, result);
+				Ok(())
+			}
+			Event::MessageRequestPreviews {
+				channels,
+				request,
+				result,
+			} => {
+				self.apply_message_request_previews(&channels, request, result);
 				Ok(())
 			}
 			Event::ForumSummaries { request, results } => {
@@ -3556,6 +3602,7 @@ impl State {
 				Ok(())
 			}
 			Event::Polls(event) => self.apply_poll(event),
+			Event::PollVoters(page) => self.apply_poll_voters(page),
 			Event::Reactions(event) => self.apply_reactions(event),
 			Event::InviteChallenge { request, challenge } => {
 				self.apply_invite_challenge(request, *challenge);
@@ -4663,6 +4710,9 @@ impl State {
 				self.member_search = Default::default();
 				self.members = None;
 				self.timeline.clear();
+				// Missed edits and deletes are not replayed, and lost access must not keep
+				// the copy, so it is read again like the timeline.
+				self.reset_thread_starter();
 				self.freshness = Freshness::Stale;
 				self.cancel_history();
 				self.status = "";
@@ -4710,6 +4760,14 @@ impl State {
 			.is_some_and(|target| self.timeline.is_deleted(target))
 		{
 			self.reply = None;
+		}
+		if self
+			.polls
+			.voters
+			.as_ref()
+			.is_some_and(|voters| self.timeline.is_deleted(voters.message))
+		{
+			self.polls.voters = None;
 		}
 		if access_changed {
 			self.reconcile_permissions(previous_access);
@@ -5134,6 +5192,14 @@ impl Event {
 				Self::ThreadPreview { result, .. } => {
 					result.as_ref().map_or(0, thread_previews::Loaded::bytes)
 				}
+				Self::MessageRequestPreviews {
+					channels, result, ..
+				} => {
+					channels.capacity() * size_of::<Id>()
+						+ result
+							.as_ref()
+							.map_or(0, |messages| messages.iter().map(Message::bytes).sum())
+				}
 				Self::ForumSummaries { results, .. } => {
 					results.capacity()
 						* size_of::<(Id, Result<model::forum::Summary, auth::Failure>)>()
@@ -5188,6 +5254,10 @@ impl Event {
 				Self::Reactions(reactions::Event::Read { result, .. }) => {
 					result.as_ref().map_or(0, |r| model::reaction_bytes(r))
 				}
+				Self::PollVoters(page) => page.result.as_ref().map_or(0, |users| {
+					users.capacity() * size_of::<User>()
+						+ users.iter().map(User::heap_bytes).sum::<usize>()
+				}),
 				Self::GuildJoined(guild) => guild.bytes(),
 				Self::Invite { code, result } => {
 					code.capacity() + result.as_ref().map_or(0, |embed| embed.bytes())
@@ -5337,6 +5407,7 @@ impl Event {
 					| Command::MarkGuildRead { .. }
 					| Command::MarkAllRead { .. }
 					| Command::Reactions(_)
+					| Command::PollVoters(_)
 					| Command::Polls(polls::Request {
 						action: polls::Action::Vote(_) | polls::Action::End | polls::Action::Read,
 						..

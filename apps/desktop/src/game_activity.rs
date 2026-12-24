@@ -367,26 +367,35 @@ async fn bind_web() -> Option<TcpListener> {
 	None
 }
 
-/// Keep the newest RPC source per category. A listening client must not hide a
-/// scanned game, but an RPC game has richer information than process detection.
+/// Every connected game or app, newest first, then the scanned game and the newest listening
+/// client. RPC has richer information than process detection, so it leads and replaces a
+/// scanned duplicate. Two windows of one app are one row.
 fn selected_activities(
 	values: &[Option<(Instant, Activity)>; MAX_CLIENTS],
 	scanned: Option<&Activity>,
 ) -> Vec<Activity> {
-	let newest = |listening: bool| {
-		values
-			.iter()
-			.flatten()
-			.filter(|(_, activity)| (activity.kind == 2) == listening)
-			.max_by_key(|(at, _)| *at)
-			.map(|(_, activity)| activity)
-	};
-	newest(false)
-		.or(scanned)
+	let mut clients: Vec<_> = values.iter().flatten().collect();
+	clients.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+	let (listening, apps): (Vec<_>, Vec<_>) = clients
 		.into_iter()
-		.chain(newest(true))
-		.cloned()
-		.collect()
+		.map(|(_, activity)| activity)
+		.partition(|activity| activity.kind == 2);
+	let mut rows: Vec<Activity> = Vec::new();
+	for activity in apps.into_iter().chain(scanned) {
+		if rows.len() < client_core::presence::MAX_LOCAL_APPS
+			&& !rows.iter().any(|row| same_app(row, activity))
+		{
+			rows.push(activity.clone());
+		}
+	}
+	rows.extend(listening.first().copied().cloned());
+	rows
+}
+
+/// A game may connect under another application than the one Discord's list detects it by.
+fn same_app(a: &Activity, b: &Activity) -> bool {
+	(a.application_id.0 != 0 && a.application_id == b.application_id)
+		|| a.name.trim().to_lowercase() == b.name.trim().to_lowercase()
 }
 
 fn publish(
@@ -1527,7 +1536,7 @@ mod tests {
 			&egui::Context::default(),
 		);
 		assert_eq!(*activity.borrow(), vec![scanned.clone()]);
-		// A connected client knows more than a process name and always wins.
+		// A connected client knows more than a process name and leads.
 		let connected = rpc::ActivityFields {
 			details: Some("Ranked match".into()),
 			..Default::default()
@@ -1542,7 +1551,7 @@ mod tests {
 			&report,
 			&egui::Context::default(),
 		);
-		assert_eq!(*activity.borrow(), vec![connected.clone()]);
+		assert_eq!(*activity.borrow(), vec![connected.clone(), scanned.clone()]);
 		let music = rpc::ActivityFields {
 			kind: 2,
 			..Default::default()
@@ -1552,7 +1561,7 @@ mod tests {
 		values[1] = Some((Instant::now(), music.clone()));
 		assert_eq!(
 			selected_activities(&values, Some(&scanned)),
-			vec![connected, music.clone()]
+			vec![connected, scanned.clone(), music.clone()]
 		);
 		values[0] = None;
 		assert_eq!(
@@ -1589,7 +1598,7 @@ mod tests {
 				&report,
 				&egui::Context::default(),
 			);
-			assert_eq!(*activity.borrow(), vec![second]);
+			assert_eq!(*activity.borrow(), vec![second, first.clone()]);
 			values[1] = None;
 			publish(
 				&values,
@@ -1636,6 +1645,57 @@ mod tests {
 			assert!(activity.borrow().is_empty());
 			assert_eq!(*report.borrow(), Ok(Vec::new()));
 		}
+	}
+
+	#[test]
+	fn several_apps_merge_newest_first_without_duplicates() {
+		let app = |id: u64, name: &str, kind: u8| {
+			rpc::ActivityFields {
+				kind,
+				..Default::default()
+			}
+			.into_activity(Id(id), name.into())
+			.unwrap()
+		};
+		let now = Instant::now();
+		let names = |clients: &[Activity], scanned: Option<&Activity>| {
+			let mut values: [_; MAX_CLIENTS] = std::array::from_fn(|_| None);
+			for (slot, activity) in clients.iter().enumerate() {
+				let at = now + Duration::from_secs(slot as u64);
+				values[slot] = Some((at, activity.clone()));
+			}
+			selected_activities(&values, scanned)
+				.into_iter()
+				.map(|activity| activity.name)
+				.collect::<Vec<_>>()
+		};
+		// Two windows of one editor share an application; the newest one is kept.
+		let clients = [
+			app(1, "Editor, first window", 0),
+			app(2, "Old music", 2),
+			app(3, "Game", 0),
+			app(1, "Editor", 0),
+			app(4, "Music", 2),
+		];
+		let scanned = app(9, "Scanned game", 0);
+		assert_eq!(
+			names(&clients, Some(&scanned)),
+			["Editor", "Game", "Scanned game", "Music"]
+		);
+		// Detection may know a connected game by another application id.
+		for duplicate in [app(3, "Game (detected)", 0), app(9, "GAME", 0)] {
+			assert_eq!(
+				names(&clients, Some(&duplicate)),
+				["Editor", "Game", "Music"]
+			);
+		}
+		// The oldest apps and detection give way at the cap; listening keeps its own row.
+		let mut clients: Vec<_> = (1..=7).map(|id| app(id, &format!("App {id}"), 0)).collect();
+		clients.push(app(8, "Music", 2));
+		assert_eq!(
+			names(&clients, Some(&scanned)),
+			["App 7", "App 6", "App 5", "App 4", "App 3", "Music"]
+		);
 	}
 
 	#[tokio::test]

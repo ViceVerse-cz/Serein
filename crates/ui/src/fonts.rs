@@ -15,6 +15,8 @@ struct Shared {
 	definitions: FontDefinitions,
 	/// The ramp of the twin faces for text on accent fills; `None` publishes none.
 	on_accent: Option<egui::epaint::FontColorTransferFunction>,
+	/// Regular text at weight 300 instead of 400; the medium and semibold faces keep theirs.
+	light: bool,
 }
 
 #[derive(Clone)]
@@ -134,7 +136,7 @@ impl Settings {
 		if !std::mem::replace(&mut self.listed, true) {
 			self.request = Some(Action::List);
 		}
-		design::group(ui, &crate::i18n::translate("fonts-show-typography"), |ui| {
+		ui.scope(|ui| {
 			ui.add_enabled_ui(!self.busy, |ui| {
 				design::row(ui, "fonts-show-interface-font", None, |ui| {
 					if self.name.is_some()
@@ -150,9 +152,6 @@ impl Settings {
 				ui,
 				&crate::i18n::translate("fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this"),
 			);
-			ui.label(crate::i18n::translate(
-				"fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789",
-			));
 			if !self.status.is_empty() {
 				design::hint(ui, self.status);
 			}
@@ -364,6 +363,7 @@ pub fn revision(ctx: &Context) -> (usize, usize, u32) {
 		(
 			data.len(),
 			data.get(CUSTOM[0])
+				.or_else(|| data.get("Inter"))
 				.map_or(0, |font| Arc::as_ptr(font) as usize),
 			data.get("Noto Sans CJK").map_or(0, |font| font.index),
 		)
@@ -375,9 +375,10 @@ pub fn apply_custom(ctx: &Context, font: Option<&CustomFont>) {
 		ctx.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)));
 	let Some(shared) = shared else { return };
 	let mut shared = shared.lock().expect("font definitions");
+	let regular = if shared.light { 300.0 } else { 400.0 };
 	let definitions = &mut shared.definitions;
 	for (family, name, weight) in [
-		(FontFamily::Proportional, CUSTOM[0], 400.0),
+		(FontFamily::Proportional, CUSTOM[0], regular),
 		(
 			FontFamily::Name(crate::design::MEDIUM.into()),
 			CUSTOM[1],
@@ -412,6 +413,80 @@ pub fn apply_custom(ctx: &Context, font: Option<&CustomFont>) {
 	ctx.request_repaint();
 }
 
+/// Follows the published `light_text` tweak.
+pub(crate) fn sync_light(ctx: &Context) {
+	set_light(
+		ctx,
+		crate::interface_tweaks::on(ctx, extensions::InterfaceTweak::LightText),
+	);
+}
+
+/// Draws regular text at weight 300 when `light`: Inter and variable custom fonts switch here,
+/// while a static custom font needs its own light face loaded by the caller.
+fn set_light(ctx: &Context, light: bool) {
+	let shared =
+		ctx.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)));
+	let Some(shared) = shared else { return };
+	let mut shared = shared.lock().expect("font definitions");
+	if shared.light == light {
+		return;
+	}
+	shared.light = light;
+	let definitions = &mut shared.definitions;
+	definitions.font_data.insert(
+		"Inter".into(),
+		latin(if light { INTER_LIGHT } else { INTER }).into(),
+	);
+	// The medium entry always holds the chosen font's own bytes, so it restores the regular face
+	// after [`apply_light_face`] even when the family is no longer installed.
+	if let Some(font) = definitions.font_data.get(CUSTOM[1]) {
+		let mut data = font.as_ref().clone();
+		let weight = if light { 300.0 } else { 400.0 };
+		data.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", weight)]);
+		definitions.font_data.insert(CUSTOM[0].into(), data.into());
+	}
+	ctx.set_fonts(published(&shared));
+	ctx.request_repaint();
+}
+
+/// Clears egui's memory at the end of a session. The font definitions stay: the published fonts
+/// outlive the session, and later changes must still reach them. The light face goes with the
+/// account's plugins, also on screens that do not read the tweaks.
+pub fn reset_memory(ctx: &Context) {
+	let id = egui::Id::unique(DEFINITIONS_KEY);
+	ctx.memory_mut(|memory| {
+		let shared = memory.data.get_temp::<Arc<Mutex<Shared>>>(id);
+		*memory = egui::Memory::default();
+		if let Some(shared) = shared {
+			memory.data.insert_temp(id, shared);
+		}
+	});
+	set_light(ctx, false);
+}
+
+/// Draws only regular text with `font`, the light face of the applied custom font's family, for
+/// a caller that saw the `light_text` tweak on.
+/// Turning the tweak off or applying another custom font drops it.
+pub fn apply_light_face(ctx: &Context, font: &CustomFont) {
+	// The load may finish before the first frame that follows the tweak.
+	set_light(ctx, true);
+	let shared =
+		ctx.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)));
+	let Some(shared) = shared else { return };
+	let mut shared = shared.lock().expect("font definitions");
+	if !shared.definitions.font_data.contains_key(CUSTOM[0]) {
+		return;
+	}
+	let mut data = font.data.clone();
+	data.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", 300.0)]);
+	shared
+		.definitions
+		.font_data
+		.insert(CUSTOM[0].into(), data.into());
+	ctx.set_fonts(published(&shared));
+	ctx.request_repaint();
+}
+
 /// The regional faces share one collection, decoded off-thread on the first CJK text.
 /// Latin-only sessions never pay for the decode; language changes reuse the same bytes.
 const CJK_ZSTD: &[u8] = include_bytes!("../../../assets/fonts/NotoSansCJK-Regular.ttc.zst");
@@ -424,6 +499,7 @@ const MATH: &[u8] = include_bytes!("../../../assets/fonts/NotoSansMath-Regular.o
 /// paints Inter's `.notdef` (a stack of horizontal bars) wherever it appears.
 const SYMBOLS: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSymbols2-Regular.ttf");
 const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+const INTER_LIGHT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Light.ttf");
 const INTER_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/Inter-Medium.ttf");
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf");
 
@@ -766,6 +842,7 @@ pub fn install(ctx: &Context) {
 	let shared = Arc::new(Mutex::new(Shared {
 		definitions: definitions(false),
 		on_accent: None,
+		light: false,
 	}));
 	ctx.set_fonts(published(&shared.lock().expect("font definitions")));
 	ctx.on_end_pass(
@@ -878,7 +955,7 @@ pub fn install(ctx: &Context) {
 }
 
 fn install_cjk(ctx: &Context, shared: &Mutex<Shared>) {
-	let mut data = FontData::from_owned(cjk());
+	let mut data = FontData::from_blob(cjk(), 0);
 	let mut shared = shared.lock().expect("font definitions");
 	data.index = cjk_index(crate::i18n::current());
 	add_fallback(&mut shared.definitions, "Noto Sans CJK", data);
@@ -1007,15 +1084,33 @@ std::thread_local! {
 	static CJK_DECODES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// Keeps this many bytes read from the source outside the heap, or `None` when it cannot.
+pub type Store = fn(&mut dyn std::io::Read, usize) -> Option<FontBytes>;
+type FontBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
+
+static STORE: std::sync::OnceLock<Store> = std::sync::OnceLock::new();
+
+/// Lets the app put the inflated CJK collection in a mapped file, so only the glyph data that is
+/// read stays in memory. Without one the whole collection lives on the heap.
+pub fn store_inflated_with(store: Store) {
+	let _ = STORE.set(store);
+}
+
 /// The bundled archive always inflates; a corrupt asset is a build defect, not a runtime path.
-fn cjk() -> Vec<u8> {
+fn cjk() -> FontBytes {
 	#[cfg(test)]
 	CJK_DECODES.with(|count| count.set(count.get() + 1));
+	let archive =
+		|| ruzstd::decoding::StreamingDecoder::new(CJK_ZSTD).expect("bundled CJK font archive");
+	if let Some(font) = STORE
+		.get()
+		.and_then(|store| store(&mut archive(), CJK_BYTES))
+	{
+		return font;
+	}
 	let mut font = Vec::with_capacity(CJK_BYTES);
-	ruzstd::decoding::FrameDecoder::new()
-		.decode_all_to_vec(CJK_ZSTD, &mut font)
-		.expect("bundled CJK font archive");
-	font
+	std::io::copy(&mut archive(), &mut font).expect("bundled CJK font archive");
+	Arc::new(font)
 }
 
 fn definitions(with_cjk: bool) -> FontDefinitions {
@@ -1047,7 +1142,7 @@ fn definitions(with_cjk: bool) -> FontDefinitions {
 	}
 	for (name, data) in with_cjk
 		.then(|| {
-			let mut data = FontData::from_owned(cjk());
+			let mut data = FontData::from_blob(cjk(), 0);
 			data.index = cjk_index(crate::i18n::current());
 			("Noto Sans CJK", data)
 		})
@@ -1230,7 +1325,7 @@ mod tests {
 		install(&ctx);
 		let custom_cjk = CustomFont {
 			name: "Synthetic CJK".into(),
-			data: FontData::from_owned(cjk()),
+			data: FontData::from_blob(cjk(), 0),
 		};
 		apply_custom(&ctx, Some(&custom_cjk));
 
@@ -1526,6 +1621,55 @@ mod tests {
 	}
 
 	#[test]
+	fn light_text_reaches_inter_and_a_custom_font_applied_before_or_after() {
+		let ctx = Context::default();
+		install(&ctx);
+		let custom = CustomFont {
+			name: "Custom".into(),
+			data: FontData::from_static(INTER),
+		};
+		let state = |ctx: &Context| {
+			let shared = ctx
+				.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)))
+				.unwrap();
+			let shared = shared.lock().unwrap();
+			let data = &shared.definitions.font_data;
+			(
+				data["Inter"].bytes() == INTER_LIGHT,
+				data.get(CUSTOM[0]).map(|font| font.tweak.coords.clone()),
+			)
+		};
+		let weight = |value| Some(egui::epaint::text::VariationCoords::new([(b"wght", value)]));
+		set_light(&ctx, true);
+		apply_custom(&ctx, Some(&custom));
+		assert_eq!(state(&ctx), (true, weight(300.0)));
+		set_light(&ctx, false);
+		assert_eq!(state(&ctx), (false, weight(400.0)));
+		set_light(&ctx, true);
+		assert_eq!(state(&ctx), (true, weight(300.0)));
+		// A static family's light face replaces regular text only, and only while the tweak is on.
+		let light_faces = |ctx: &Context| {
+			let shared = ctx
+				.data(|data| data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY)))
+				.unwrap();
+			let shared = shared.lock().unwrap();
+			CUSTOM.map(|name| shared.definitions.font_data[name].bytes() == INTER_LIGHT)
+		};
+		let light_face = CustomFont {
+			name: "Custom".into(),
+			data: FontData::from_static(INTER_LIGHT),
+		};
+		apply_light_face(&ctx, &light_face);
+		assert_eq!(light_faces(&ctx), [true, false, false]);
+		// Signing out restores the regular faces without waiting for the tweak to be read.
+		reset_memory(&ctx);
+		assert_eq!(light_faces(&ctx), [false; 3]);
+		apply_light_face(&ctx, &light_face);
+		assert_eq!(state(&ctx), (true, weight(300.0)));
+		assert_eq!(light_faces(&ctx), [true, false, false]);
+	}
+
+	#[test]
 	fn on_accent_faces_take_the_other_ramp_and_lay_out_like_their_sources() {
 		use egui::{Color32, epaint::FontColorTransferFunction};
 		struct Restore(Option<[u8; 3]>);
@@ -1663,11 +1807,13 @@ mod tests {
 				+ MATH.len()
 				+ SYMBOLS.len()
 				+ INTER.len()
+				+ INTER_LIGHT.len()
 				+ INTER_MEDIUM.len()
 				+ INTER_SEMIBOLD.len()
 				<= 16 * 1024 * 1024
 		);
 		let collection = cjk();
+		let collection = (*collection).as_ref();
 		assert_eq!(collection.len(), CJK_BYTES);
 		for (language, index, glyph) in [
 			(crate::i18n::Language::Japanese, 0, 45132),
@@ -1675,12 +1821,12 @@ mod tests {
 			(crate::i18n::Language::ChineseTraditional, 3, 45134),
 		] {
 			assert_eq!(cjk_index(language), index);
-			let face = skrifa::FontRef::from_index(&collection, index).unwrap();
+			let face = skrifa::FontRef::from_index(collection, index).unwrap();
 			assert_eq!(face.charmap().map('骨'), Some(skrifa::GlyphId::new(glyph)));
 		}
 		let korean_index = cjk_index(crate::i18n::Language::Korean);
 		assert_eq!(korean_index, 1);
-		let korean_face = skrifa::FontRef::from_index(&collection, korean_index).unwrap();
+		let korean_face = skrifa::FontRef::from_index(collection, korean_index).unwrap();
 		for character in "한국어".chars() {
 			assert!(
 				korean_face

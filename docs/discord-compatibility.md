@@ -406,7 +406,11 @@ error and retain fields behind Edit again; retries require another explicit subm
 
 Application discovery uses the unofficial normal-account
 `GET /guilds/{guild}/application-command-index` route for guild conversations and
-`GET /channels/{channel}/application-command-index` for one-to-one bot/app DMs.
+`GET /channels/{channel}/application-command-index` for DMs and group DMs (bot DMs and
+regular DMs alike; only `PRIVATE_CHANNEL`-context commands are offered outside bot DMs,
+and guild-only commands stay excluded). As before, omitted `contexts` metadata is treated
+as allowed everywhere and `integration_types`/`USER_INSTALL` is not separately verified;
+Discord remains authoritative for private-channel eligibility.
 The [maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
 establishes these routes and their rate-limit sensitivity. The active conversation's
 catalog loads on demand and is reused until navigation, invalidation or explicit refresh;
@@ -415,7 +419,7 @@ the conversation catalog (deduplicated by command ID, filtered by context), and
 `GUILD_APPLICATION_COMMAND_INDEX_UPDATE` / `USER_APPLICATION_UPDATE` /
 `USER_APPLICATION_REMOVE` gateway events invalidate it. A `202` response means Discord
 is still building the index and is retried up to three times at five-second intervals.
-Ordinary/group-DM app discovery and Activities remain excluded.
+Activities remain excluded.
 
 Slash submissions use type `2` on the existing unofficial `POST /interactions` route,
 including the active Gateway session, nonce, received command ID/version and validated
@@ -1657,7 +1661,7 @@ The selected file is uploaded only after Send. Serein requests a staging target 
 
 Only `https://discord-attachments-uploads-prd.storage.googleapis.com` on effective port 443 is accepted. This exact origin was independently observed in the public `Content-Security-Policy` returned by unauthenticated `curl.exe --silent --head https://discord.com/app` on September 10. Userinfo, fragments and redirects are rejected; signed path/query values remain opaque, bounded and unlogged. A separate HTTP client sends neither Discord authorization nor cookies to storage. Test-only loopback origins are absent from shipped builds.
 
-The local ceiling is **up to ten nonempty regular files totaling at most 1,073,741,824 bytes (1 GiB)**, Discord's published Nitro maximum. Discord's [File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), updated September 30, 2026, states a 20 MB free limit, 50 MB Nitro Basic limit and 1 GB Nitro limit; server permissions, experiments and rejections remain authoritative. Composer guidance follows the effective limit: the account's `premium_type` from READY (20 MiB free, 50 MiB Classic/Basic, 1 GiB Nitro) raised by the channel's server Boost tier when higher (documented tier 2 = 50 MB and tier 3 = 100 MB for all members, from the sent `premium_tier`, never recomputed from `premium_subscription_count`, which also counts boosts allocated to additional perks). The tier/count/progress-bar fields are decoded from READY/GUILD_CREATE/GUILD_UPDATE and validated (tier 0..=3, count ≤ 1,000,000); when the owner enabled the progress bar (`premium_progress_bar_enabled`), the channel-list header shows the Boost Goal pill with the count and pink fill toward the goal. No wire field carries a goal target (verified 2026-12-21 in the documented guild object, discord-api-types, and the userdoccers guild reference), so the denominator mirrors Discord's client-computed 33 (Level 3's 14 plus the standalone perks) and is **unverified** — a goal-setting payload, if one exists, would replace it. Serein does not compress/rewrite files, so Discord may reject a selection below the local ceiling. Server Boosts screen, boost purchasing/allocation, and other level-gated perks are tracked in the umbrella/perks-parity issues (#1556, #1557); Channels & Roles in #1558.
+The local ceiling is **up to ten nonempty regular files totaling at most 1,073,741,824 bytes (1 GiB)**, Discord's published Nitro maximum. Discord's [File Attachments FAQ](https://support.discord.com/hc/en-us/articles/25444343291031-File-Attachments-FAQ), updated September 30, 2026, states a 20 MB free limit, 50 MB Nitro Basic limit and 1 GB Nitro limit; server permissions, experiments and rejections remain authoritative. Composer guidance follows the effective limit: the account's `premium_type` from READY (20 MiB free, 50 MiB Classic/Basic, 1 GiB Nitro) raised by the channel's server Boost tier when higher (documented tier 2 = 50 MB and tier 3 = 100 MB for all members, from the sent `premium_tier`, never recomputed from `premium_subscription_count`, which also counts boosts allocated to additional perks). The tier/count/progress-bar fields are decoded from READY/GUILD_CREATE/GUILD_UPDATE and validated (tier 0..=3, count ≤ 1,000,000); when the owner enabled the progress bar (`premium_progress_bar_enabled`), a Boost Goal pill leads the scrolling channel list under the server banner (before Server Guide/Channels & Roles, #1594) with the count and pink fill toward the goal; it has no chevron or click until the Server Boosts screen lands. No wire field carries a goal target (verified 2026-12-21 in the documented guild object, discord-api-types, and the userdoccers guild reference, and in docs.discord.food's guild/store/entitlement objects, which carry only `premium_progress_bar_enabled`/`_user_updated_at`, `premium_features`, and per-SKU powerup `boost_price`/`purchase_limit`), so the denominator mirrors Discord's client-computed 33 (Level 3's 14 plus the standalone perks) and is **unverified**; the 36-goal servers discord.food cannot map to any decoded guild field (plausibly the tierless/powerup catalog total), so a server already at/past 33 shows only its bare count under the completion label instead of a stale denominator — a goal-setting payload, if one exists, would replace all of this. Serein does not compress/rewrite files, so Discord may reject a selection below the local ceiling. Server Boosts screen, boost purchasing/allocation, and other level-gated perks are tracked in the umbrella/perks-parity issues (#1556, #1557); Channels & Roles in #1558.
 
 Application chunks are at most 64 KiB; negotiation and storage responses at most 64 KiB, signed URLs 4096 bytes, server upload names 1024 bytes, local paths 4096 encoded bytes and filenames 256 UTF-8 bytes. One upload job uses latest-value progress, not an expanding event queue. The PUT has a 300-second overall deadline, 10-second connection timeout and 30-second read timeout. Filesystem work stays outside rendering.
 
@@ -2226,13 +2230,16 @@ Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, d
 name/application ID, activity type, status display type (which of name/state/details the member
 list shows; values other than 0-2 are dropped), details/state, timestamps and registered
 large/small artwork.
-The newest non-listening RPC activity takes priority over process detection. The newest
-listening RPC activity (type 2) follows it, or appears alone when there is no game. Clearing
-either source leaves the other active. Local listening takes precedence over linked Spotify.
+Up to five games and apps are shared at once: connected non-listening RPC clients, newest
+first, then the detected game. Rows with the same application ID or name are merged, keeping the
+newest RPC client over its other windows and over detection. The newest listening RPC activity
+(type 2) follows them, or appears alone when there is no game. Clearing one source leaves the
+others active. Local listening takes precedence over linked Spotify.
 Custom Rich Presence still replaces detection. Settings and session confirmation track the
 first row. The account panel falls back to received activity in the selected guild. Compact
 rows use listening details as the track title when available, and show the game first when
-both are present. Desktop takes precedence over mobile for the online avatar badge. Secondary listening is omitted if the update exceeds 4 KiB. Simultaneous public
+both are present. Desktop takes precedence over mobile for the online avatar badge. If the update exceeds 4 KiB, listening is omitted first, then
+the last apps; the first row and custom status always remain. Simultaneous public
 display on Discord remains unverified.
 Other RPC commands return correlated errors without disconnecting games that subscribe to join
 events. Join/spectate actions, secrets, buttons, party actions and game-provided URLs are omitted.
@@ -2571,8 +2578,23 @@ flag `IS_SPAM` (`1 << 5`), come from the
 [docs.discord.food channel object](https://docs.discord.food/resources/channel#channel-object).
 READY, CHANNEL_CREATE, and CHANNEL_UPDATE fill the channel inbox sets.
 RELATIONSHIP_ADD, RELATIONSHIP_UPDATE, and RELATIONSHIP_REMOVE update the
-incoming friend-request spam set. This change does not add a Message Requests
-or Spam inbox.
+incoming friend-request spam set.
+
+### Message Requests page (December 22, 2026)
+
+Home lists Friends and Message Requests above the conversations. The page has a Requests and a
+Spam tab filled from the sets above, so opening it lists nothing new from the service. It then
+reads the opening messages with
+`GET /users/@me/message-requests/supplemental-data`, at most 25 channels per read, 100 previews
+and 512 KiB in RAM per session. A failed read waits a minute. Mutual servers come from the normal
+profile read, one visible person at a time under the shared profile preload limits. Nothing is
+marked read. Accept sends `PUT /channels/{id}/recipients/@me` with `consent_status: 2` and Ignore
+sends `DELETE /channels/{id}/recipients/@me`, for both tabs, and only after a click.
+
+All three routes are unofficial and come from
+[docs.discord.food message requests](https://docs.discord.food/resources/channel#get-supplemental-message-request-data).
+Repeating `channel_ids` for each channel is an assumption. Only synthetic tests cover these
+requests; no live account was used.
 
 Unread private conversations on the rail sort by latest known activity, newest first.
 An active DM call stays visible and pinned at the top. The rail keeps at most 15 rows
@@ -3147,10 +3169,18 @@ Poll content is limited to 8 KiB retained and 128 KiB wire, and one action may b
 
 Typed poll data is currently session-only; the local history database keeps its existing presence
 marker until ordinary history refresh. Forwarded/deleted/private-response polls are read-only.
-Voter-name browsing and a custom-server-emoji creation picker are not included in this fast slice.
+A custom-server-emoji creation picker is not included in this fast slice.
 Extension snapshots retain their existing unsupported poll contract. No live Discord account was
 used to verify normal-account interoperability. Use --demo --demo-polls for an offline preview
 and --demo --demo-check-polls for the focused synthetic debug check.
+
+Listing an answer's voters uses GET /channels/{channel}/polls/{message}/answers/{answer_id} with
+limit=100 and after. The route is documented for applications in the
+[official poll reference](https://docs.discord.com/developers/resources/poll#get-answer-voters);
+normal-account use is unofficial, following the
+[user API reference](https://docs.discord.food/resources/message#list-poll-answer-voters), and is
+not verified live. The reply is an object with a `users` array. A list needs history access, pages
+on request up to 1,000 accounts and 256 KiB, stays in session memory and does not update while open.
 
 Compact message display is a device-local layout: ordinary message rows show
 the time, then a clickable author, then the formatted body in its own column,

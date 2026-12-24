@@ -16,6 +16,7 @@ use screencapturekit::{
 	prelude::*,
 	stream::delegate_trait::SCStreamDelegateTrait,
 };
+use std::borrow::Cow;
 use std::sync::{
 	Arc,
 	atomic::{AtomicBool, Ordering},
@@ -529,9 +530,16 @@ pub(crate) struct Capture {
 	separate_sound: Option<SCStream>,
 	stream: SCStream,
 	_system_picker: PickerSession,
+	/// Why shared audio could not start, if it did. Video keeps flowing without it.
+	audio_failure: Option<Cow<'static, str>>,
 }
 
 impl Capture {
+	/// The stopped audio capture's reason, reported once. Video is unaffected.
+	pub(crate) fn audio_failure(&mut self) -> Option<Cow<'static, str>> {
+		self.audio_failure.take()
+	}
+
 	pub(crate) fn start(
 		settings: Settings,
 		frames: SyncSender<RawFrame>,
@@ -637,6 +645,7 @@ impl Capture {
 		{
 			return Err("Screen capture frame callback could not be registered");
 		}
+		let mut audio_failure = None;
 		if let Some(audio) = audio
 			&& separate_sound
 				.as_mut()
@@ -652,7 +661,10 @@ impl Capture {
 				)
 				.is_none()
 		{
-			return Err("System audio callback could not be registered");
+			// Sharing without audio still gives the viewer the picture, as on Linux.
+			audio_failure = Some(Cow::Borrowed(
+				"System audio callback could not be registered; share without audio",
+			));
 		}
 		if stop.load(Ordering::Acquire) {
 			return Err("Screen sharing cancelled");
@@ -670,6 +682,7 @@ impl Capture {
 			separate_sound,
 			stream,
 			_system_picker: system_picker,
+			audio_failure,
 		})
 	}
 }

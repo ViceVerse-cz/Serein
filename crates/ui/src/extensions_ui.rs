@@ -87,6 +87,14 @@ fn localized_description(entry: &ExtensionEntry) -> String {
 			"Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.",
 		) => "extensions-ui-description-reverse-image-search",
 		(
+			"thinner-dark-text",
+			"Draws light text on dark backgrounds without thickening its edges, closer to a web browser.",
+		) => "extensions-ui-description-thinner-dark-text",
+		(
+			"light-text",
+			"Draws regular text with a lighter face of the font when it has one, in light and dark mode.",
+		) => "extensions-ui-description-light-text",
+		(
 			"message-delete-protector",
 			"Keep messages already seen in this session visible in red after deletion. Cleared when disabled or signed out.",
 		) => "extensions-ui-description-message-delete-protector",

@@ -107,6 +107,30 @@ fn twelve_hour_locale(tag: &str) -> bool {
 	}
 }
 
+/// The resolved display language also honors "follow system".
+pub(crate) fn polish_dates() -> bool {
+	crate::i18n::current().resolved() == crate::i18n::Language::Polish
+}
+
+/// A standalone timeline or timestamp date. In Polish, a day takes a genitive month.
+pub(crate) fn named_date(date: time::Date, with_year: bool) -> String {
+	let (month_day, separator) = if polish_dates() {
+		let month = crate::i18n::translate_count(
+			"date-month-long",
+			usize::from(u8::from(date.month())),
+			&[],
+		);
+		(format!("{} {month}", date.day()), " ")
+	} else {
+		(format!("{} {}", date.month(), date.day()), ", ")
+	};
+	if with_year {
+		format!("{month_day}{separator}{}", date.year())
+	} else {
+		month_day
+	}
+}
+
 /// A time of day in the chosen clock style: `14:05` or `2:05 PM`.
 pub fn clock(at: time::OffsetDateTime) -> String {
 	clock_with(at, false)
@@ -200,7 +224,8 @@ fn format_discord_timestamp(
 				clock
 			}
 		),
-		b'D' => format!("{} {}, {}", date.month(), date.day(), date.year()),
+		b'D' => named_date(date, true),
+		b'F' if polish_dates() => format_full(at, twelve, order),
 		b'F' => format!(
 			"{}, {} {}, {} {clock}",
 			date.weekday(),
@@ -208,7 +233,8 @@ fn format_discord_timestamp(
 			date.day(),
 			date.year()
 		),
-		_ => format!("{} {}, {} {clock}", date.month(), date.day(), date.year()),
+		_ if polish_dates() => format!("{}, {clock}", named_date(date, true)),
+		_ => format!("{} {clock}", named_date(date, true)),
 	}
 }
 /// A message header's time as Discord writes it: just the time today, "Yesterday at 11:22", and
@@ -324,15 +350,19 @@ pub(crate) fn short_date(date: time::Date) -> String {
 
 /// Discord's calendar time: "Today at 2:05 PM", "Yesterday at 14:05", else "10/12/26, 5:37 PM".
 pub fn calendar(utc: time::OffsetDateTime) -> String {
-	let at = local(utc);
+	format_calendar(local(utc), now().date())
+}
+
+fn format_calendar(at: time::OffsetDateTime, today: time::Date) -> String {
 	let clock = clock(at);
-	let today = now().date();
 	if at.date() == today {
 		crate::i18n::translate_args("search-result-today-at", &[("time", &clock)])
 	} else if today.previous_day() == Some(at.date()) {
 		crate::i18n::translate_args("search-result-yesterday-at", &[("time", &clock)])
+	} else if polish_dates() {
+		format!("{}, {clock}", DateOrder::DayMonthYearDots.date(at.date()))
 	} else {
-		// Discord writes older times as "10/12/26, 5:37 PM".
+		// Keep the existing compact display for other languages.
 		let date = at.date();
 		format!(
 			"{}/{}/{:02}, {clock}",
@@ -611,6 +641,44 @@ mod tests {
 			);
 		}
 		assert_eq!(super::discord_timestamp(i64::MAX, b'f'), None);
+	}
+
+	#[test]
+	fn polish_dates_localize_message_and_search_displays() {
+		use crate::i18n::{Language, set_current};
+		let at = local_at("2023-11-14T22:13:00Z");
+		set_current(Language::Polish);
+		assert_eq!(super::named_date(at.date(), false), "14 listopada");
+		for (style, expected) in [
+			(b'D', "14 listopada 2023"),
+			(b'f', "14 listopada 2023, 22:13"),
+			(b'F', "Wtorek, 14 listopada 2023 o 22:13"),
+		] {
+			assert_eq!(
+				super::format_discord_timestamp(
+					at,
+					style,
+					super::DateOrder::DayMonthYearDots,
+					false
+				),
+				expected
+			);
+		}
+		assert_eq!(
+			super::format_discord_timestamp(at, b'f', super::DateOrder::DayMonthYearDots, true),
+			"14 listopada 2023, 10:13 PM"
+		);
+		// Explicit local days keep this independent of the test clock.
+		let today = local_at("2023-11-16T00:00:00Z").date();
+		assert_eq!(
+			super::format_calendar(at, today),
+			format!("14.11.2023, {}", super::clock(at))
+		);
+		set_current(Language::English);
+		assert_eq!(
+			super::format_calendar(at, today),
+			format!("11/14/23, {}", super::clock(at))
+		);
 	}
 
 	/// The long date names the weekday and month in the interface language, not in English, and
