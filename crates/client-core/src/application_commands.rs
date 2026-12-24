@@ -79,6 +79,13 @@ impl Catalog {
 		self.error = None;
 		self.partial = None;
 	}
+	/// Whether reopening a context menu should offer Refresh for this
+	/// catalog: it needs a reload (invalidated, failed, or partial) and is
+	/// not already loading. Shared by both context menus so they cannot
+	/// drift from core's preparation gate.
+	pub fn retryable(&self) -> bool {
+		!self.loading && (self.stale || self.error.is_some() || self.partial.is_some())
+	}
 }
 
 /// A one-to-one DM whose recipient is a bot/app. Only these DMs have a
