@@ -1557,10 +1557,11 @@ partial-frame and write deadlines are five seconds. Idle clients do not poll. At
 new client is admitted per five seconds; each client processes at most ten frames per second.
 A 16-item update queue carries validated RPC activities (at most 3,072 serialized bytes
 each). Eight clients retain one latest activity each. The gateway keeps current and last
-local lists of up to two rows, with linked Spotify handled separately. Clearing or disconnecting
-a source restores the next eligible source in its category.
+local lists of up to six rows (five games or apps and one listening row), with linked Spotify
+handled separately. Clearing or disconnecting a source removes its row and lets the next eligible
+source in.
 
-The UI report and local preview retain up to two rows, with a 4 KiB retained heap limit
+The UI report and local preview retain up to six rows, with a 4 KiB retained heap limit
 per validated preview row plus vector storage. Member rows, the account panel and profiles
 borrow the preview without copying it into remote presence caches. Local previews are
 session-only. Equal reports do not invalidate the timeline.

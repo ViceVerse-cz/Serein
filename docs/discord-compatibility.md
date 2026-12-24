@@ -2227,13 +2227,16 @@ Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, d
 name/application ID, activity type, status display type (which of name/state/details the member
 list shows; values other than 0-2 are dropped), details/state, timestamps and registered
 large/small artwork.
-The newest non-listening RPC activity takes priority over process detection. The newest
-listening RPC activity (type 2) follows it, or appears alone when there is no game. Clearing
-either source leaves the other active. Local listening takes precedence over linked Spotify.
+Up to five games and apps are shared at once: connected non-listening RPC clients, newest
+first, then the detected game. Rows with the same application ID or name are merged, keeping the
+newest RPC client over its other windows and over detection. The newest listening RPC activity
+(type 2) follows them, or appears alone when there is no game. Clearing one source leaves the
+others active. Local listening takes precedence over linked Spotify.
 Custom Rich Presence still replaces detection. Settings and session confirmation track the
 first row. The account panel falls back to received activity in the selected guild. Compact
 rows use listening details as the track title when available, and show the game first when
-both are present. Desktop takes precedence over mobile for the online avatar badge. Secondary listening is omitted if the update exceeds 4 KiB. Simultaneous public
+both are present. Desktop takes precedence over mobile for the online avatar badge. If the update exceeds 4 KiB, listening is omitted first, then
+the last apps; the first row and custom status always remain. Simultaneous public
 display on Discord remains unverified.
 Other RPC commands return correlated errors without disconnecting games that subscribe to join
 events. Join/spectate actions, secrets, buttons, party actions and game-provided URLs are omitted.
