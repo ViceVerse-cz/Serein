@@ -7889,7 +7889,8 @@ impl eframe::App for Desktop {
 						.stroke(egui::Stroke::new(1.0, p.border))
 						.inner_margin(egui::Margin {
 							left: 16,
-							right: if self.messaging.uses_custom_title_bar()
+							right: if (ui::design::WINDOW_CONTROLS_WIDTH > 0.0
+								|| self.messaging.uses_custom_title_bar())
 								&& !self.messaging.uses_native_title_bar()
 							{
 								0

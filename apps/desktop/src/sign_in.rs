@@ -488,9 +488,18 @@ impl Desktop {
 					.inner_margin(egui::Margin {
 						left: (16.0 + self.traffic_light_inset()) as i8,
 						right: if custom_controls { 0 } else { 16 },
-						// 6 pt keeps the 24 pt buttons below the 5 pt north resize handle;
-						// 0 put Close's top edge under it on the restoring screen.
-						top: if custom_controls { 6 } else { 16 },
+						// Linux: 6 pt keeps the 24 pt buttons below the 5 pt north resize
+						// handle (0 put Close's top edge under it here). Windows caption
+						// buttons stay flush to the top edge, as on the merge base.
+						top: if self.messaging.uses_custom_title_bar()
+							&& !self.messaging.uses_native_title_bar()
+						{
+							6
+						} else if custom_controls {
+							0
+						} else {
+							16
+						},
 						bottom: 0,
 					})
 					.show(ui, |ui| {
