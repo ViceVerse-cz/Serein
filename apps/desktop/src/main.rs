@@ -3449,8 +3449,7 @@ impl Desktop {
 			|| self.download_close_pending;
 		if hidden_or_closing && self.app_settings.uncommitted() {
 			if !self.app_settings.save_sync() {
-				self.save_folder_close_attempts =
-					self.save_folder_close_attempts.saturating_add(1);
+				self.save_folder_close_attempts = self.save_folder_close_attempts.saturating_add(1);
 			}
 			let saved = &self.app_settings.state;
 			if self.legacy_proxy_pending
@@ -3472,8 +3471,7 @@ impl Desktop {
 			&& self.app_settings.uncommitted()
 			&& !self.app_settings.save_sync()
 		{
-			self.save_folder_close_attempts =
-				self.save_folder_close_attempts.saturating_add(1);
+			self.save_folder_close_attempts = self.save_folder_close_attempts.saturating_add(1);
 		}
 		let saved = &self.app_settings.state;
 		if self.legacy_proxy_pending
@@ -7109,9 +7107,10 @@ impl eframe::App for Desktop {
 					break;
 				};
 				let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-				match cache.receive.recv_timeout(remaining.min(
-					std::time::Duration::from_millis(50),
-				)) {
+				match cache
+					.receive
+					.recv_timeout(remaining.min(std::time::Duration::from_millis(50)))
+				{
 					Ok((_, cache::Outcome::AppPreferencesSaved(result), _)) => {
 						self.app_settings.acknowledge_save(&result);
 					}

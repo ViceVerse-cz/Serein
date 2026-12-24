@@ -79,9 +79,8 @@ impl Settings {
 		self.state.failed = true;
 		self.sync_failures = self.sync_failures.saturating_add(1);
 		let shift = self.sync_failures.saturating_sub(1).min(5);
-		self.retry_after = Some(
-			std::time::Instant::now() + std::time::Duration::from_millis(250 << shift),
-		);
+		self.retry_after =
+			Some(std::time::Instant::now() + std::time::Duration::from_millis(250 << shift));
 	}
 	pub fn save(&mut self, cache: Option<&crate::cache::Cache>, generation: u64) -> bool {
 		// Never replace an unread preference row with startup defaults after a read failure.
@@ -128,8 +127,7 @@ impl Settings {
 		if self.current.save_folder.as_ref() == Some(&folder) {
 			// A repeat save to the same folder retries a write that never committed.
 			if self.committed.as_ref().is_some_and(|committed| {
-				committed.save_folder.as_ref() == Some(&folder)
-					&& committed == &self.current
+				committed.save_folder.as_ref() == Some(&folder) && committed == &self.current
 			}) {
 				return;
 			}
@@ -162,16 +160,12 @@ impl Settings {
 	/// Whether a write is in flight, edited since the last save, or handed over
 	/// but never acknowledged as stored.
 	pub fn awaiting_save(&self) -> bool {
-		self.loaded
-			&& (self.state.saving
-				|| self.state.dirty
-				|| self.pending != self.committed)
+		self.loaded && (self.state.saving || self.state.dirty || self.pending != self.committed)
 	}
 	pub fn uncommitted(&self) -> bool {
 		self.loaded
 			&& !self.state.saving
-			&& (self.state.dirty
-				|| self.pending.is_some() && self.committed != self.pending)
+			&& (self.state.dirty || self.pending.is_some() && self.committed != self.pending)
 	}
 	/// Records a storage outcome for the snapshot `Settings::save` last handed over.
 	/// Failure leaves that snapshot uncommitted and dirty, so a later save retries
@@ -1047,7 +1041,10 @@ mod tests {
 		settings.state.dirty = true;
 		settings.acknowledge_save(&Err(local_store::StoreError::Unavailable));
 		assert!(settings.state.dirty);
-		assert_eq!(settings.current.save_folder.as_deref(), Some("/mnt/pictures"));
+		assert_eq!(
+			settings.current.save_folder.as_deref(),
+			Some("/mnt/pictures")
+		);
 		assert!(settings.save(Some(&cache), 0));
 		settings.acknowledge_save(&Ok(()));
 		assert!(!settings.state.dirty);
