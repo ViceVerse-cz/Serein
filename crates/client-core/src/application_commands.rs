@@ -113,10 +113,6 @@ fn channel_index_for(channel: &model::Channel) -> bool {
 			&& (channel.recipients.is_empty() || application_channel_is_bot_dm(channel))
 }
 
-fn context_allowed(contexts: &Option<Vec<u8>>, channel: &model::Channel) -> bool {
-	context_allowed_command(contexts, channel, false)
-}
-
 fn context_allowed_command(
 	contexts: &Option<Vec<u8>>,
 	channel: &model::Channel,

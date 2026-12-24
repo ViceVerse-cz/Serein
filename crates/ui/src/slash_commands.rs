@@ -580,10 +580,13 @@ impl Menu {
 		let rows = self.items.len() + placeholders;
 		let height = if self.active.is_some() {
 			if self.autocomplete_open {
-				(HELP + (state.interactions.autocomplete.choices.len().min(6) as f32) * 28.0 + 8.0)
+				(HELP
+					+ footer_height
+					+ (state.interactions.autocomplete.choices.len().min(6) as f32) * 28.0
+					+ 8.0)
 					.clamp(HELP, 260.0)
 			} else {
-				HELP
+				HELP + footer_height
 			}
 		} else if flat {
 			(HEADING + (rows.clamp(1, 6) as f32) * ROW + 10.0 + footer_height).min(420.0)
@@ -641,7 +644,7 @@ impl Menu {
 					if self.autocomplete_open {
 						let list_rect = egui::Rect::from_min_max(
 							egui::pos2(rect.left() + 8.0, rect.top() + HELP),
-							rect.max - egui::vec2(8.0, 8.0),
+							rect.max - egui::vec2(8.0, 8.0 + footer_height),
 						);
 						let mut list = ui.new_child(egui::UiBuilder::new().max_rect(list_rect));
 						list.set_clip_rect(list_rect);
@@ -742,6 +745,9 @@ impl Menu {
 									Some((active.id, active.path.clone(), name, accepted));
 							}
 						}
+					}
+					if footer {
+						self.footer(ui, rect, state, channel);
 					}
 					return;
 				}
