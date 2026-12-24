@@ -436,21 +436,35 @@ impl MessagingUi {
 	}
 
 	pub(super) fn keybinds_shortcut(&mut self, ctx: &egui::Context) {
-		if !self.server_settings.is_open()
+		if self.shortcut_pressed(ctx, model::KeybindAction::ShowShortcuts) {
+			self.settings.open = true;
+			self.settings.page = Page::Keybinds;
+			self.settings.query.clear();
+		}
+	}
+
+	/// The Settings shortcuts (the shortcuts list and opening Settings itself). They work from the
+	/// composer and from anywhere in the window, but not over another dialog or while a recording
+	/// row owns the next key press.
+	pub(super) fn settings_shortcuts(&mut self, ctx: &egui::Context) {
+		if !self.settings.open && self.shortcut_pressed(ctx, model::KeybindAction::OpenSettings) {
+			self.open_settings();
+		}
+	}
+
+	fn shortcut_pressed(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
+		!self.server_settings.is_open()
 			&& !self.switcher.is_open()
+			&& self.keybind_capture.is_none()
 			&& !self.ime_active
 			&& !egui::Popup::is_any_open(ctx)
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none() || self.settings.open)
 			&& ctx.input(|input| input.focused && !input.events.iter().any(crate::ime_updates_text))
 			&& ctx.input_mut(|input| {
 				self.keybinds
-					.chords(model::KeybindAction::ShowShortcuts)
+					.chords(action)
 					.any(|chord| crate::keybinds::pressed(input, chord))
-			}) {
-			self.settings.open = true;
-			self.settings.page = Page::Keybinds;
-			self.settings.query.clear();
-		}
+			})
 	}
 
 	pub fn extension_settings_page(&self) -> Option<extensions::ExtensionKind> {

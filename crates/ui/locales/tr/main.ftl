@@ -6313,6 +6313,7 @@ notification-settings-sound-viewer-joined-stream = İzleyici yayına katıldı
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Klavye kısayolları listesini göster
+keybinds-action-open-settings = Ayarları aç
 keybinds-action-switch-conversation = Sohbeti değiştir
 keybinds-action-search-conversation = Geçerli sohbette ara
 keybinds-action-close-overlay = Ayarları veya iletişim kutusunu kapat

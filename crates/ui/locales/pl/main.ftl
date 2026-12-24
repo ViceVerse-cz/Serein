@@ -6463,6 +6463,7 @@ notification-settings-sound-viewer-joined-stream = Widz dołączył do transmisj
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Pokaż listę skrótów klawiszowych
+keybinds-action-open-settings = Otwórz ustawienia
 keybinds-action-switch-conversation = Przełącz rozmowę
 keybinds-action-search-conversation = Przeszukaj bieżącą rozmowę
 keybinds-action-close-overlay = Zamknij ustawienia lub okno dialogowe

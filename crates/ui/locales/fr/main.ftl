@@ -6411,6 +6411,7 @@ notification-settings-sound-viewer-joined-stream = Un spectateur a rejoint le st
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Afficher la liste des raccourcis clavier
+keybinds-action-open-settings = Ouvrir les paramètres
 keybinds-action-switch-conversation = Changer de conversation
 keybinds-action-search-conversation = Rechercher dans la conversation actuelle
 keybinds-action-close-overlay = Fermer les paramètres ou la boîte de dialogue

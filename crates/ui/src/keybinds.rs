@@ -13,6 +13,7 @@ pub(crate) enum CaptureTarget {
 fn localized_action(action: KeybindAction) -> String {
 	crate::i18n::translate(match action {
 		KeybindAction::ShowShortcuts => "keybinds-action-show-shortcuts",
+		KeybindAction::OpenSettings => "keybinds-action-open-settings",
 		KeybindAction::SwitchConversation => "keybinds-action-switch-conversation",
 		KeybindAction::SearchConversation => "keybinds-action-search-conversation",
 		KeybindAction::CloseOverlay => "keybinds-action-close-overlay",
@@ -67,6 +68,7 @@ fn action_labels_follow_locale_and_conflicts_use_the_same_label() {
 
 const NAVIGATION: &[KeybindAction] = &[
 	KeybindAction::ShowShortcuts,
+	KeybindAction::OpenSettings,
 	KeybindAction::SwitchConversation,
 	KeybindAction::SearchConversation,
 	KeybindAction::CloseOverlay,
@@ -1245,6 +1247,7 @@ mod tests {
 				crate::i18n::try_translate_args(
 					match action {
 						KeybindAction::ShowShortcuts => "keybinds-action-show-shortcuts",
+						KeybindAction::OpenSettings => "keybinds-action-open-settings",
 						KeybindAction::SwitchConversation => "keybinds-action-switch-conversation",
 						KeybindAction::SearchConversation => "keybinds-action-search-conversation",
 						KeybindAction::CloseOverlay => "keybinds-action-close-overlay",

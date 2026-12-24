@@ -6477,6 +6477,7 @@ notification-settings-sound-viewer-joined-stream = Viewer Joined Stream
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Show Keyboard Shortcuts List
+keybinds-action-open-settings = Open Settings
 keybinds-action-switch-conversation = Switch Conversation
 keybinds-action-search-conversation = Search Current Conversation
 keybinds-action-close-overlay = Close Settings or Dialog

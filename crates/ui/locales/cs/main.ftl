@@ -6448,6 +6448,7 @@ notification-settings-sound-viewer-joined-stream = Divák se připojil ke stream
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Zobrazit seznam klávesových zkratek
+keybinds-action-open-settings = Otevřít nastavení
 keybinds-action-switch-conversation = Přepnout konverzaci
 keybinds-action-search-conversation = Prohledat aktuální konverzaci
 keybinds-action-close-overlay = Zavřít nastavení nebo dialog
