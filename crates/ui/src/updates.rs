@@ -401,9 +401,11 @@ impl MessagingUi {
 						);
 						ui.add(
 							egui::Label::new(
-								egui::RichText::new(&self.updates.status)
-									.size(13.0)
-									.color(colors.muted),
+								egui::RichText::new(crate::i18n::translate_if_key(
+									&self.updates.status,
+								))
+								.size(13.0)
+								.color(colors.muted),
 							)
 							.truncate(),
 						);

@@ -4201,6 +4201,10 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = 無法載入或儲存更新偏好。重啟後變更可能不會保留。
 # Context: update_settings
+# Context: update_settings
+updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try = Serein 正在從磁碟映像執行。請結束 Serein，在 Finder 中將 Serein.app 拖到「應用程式」資料夾，推出映像，然後從「應用程式」開啟 Serein 再試一次。
+# Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS 執行的是 Serein 的暫存副本，而不是「應用程式」資料夾中的副本。請結束 Serein，然後在 Finder 中將原始的 Serein.app（在「下載」資料夾或下載解壓的位置）拖到「應用程式」資料夾，如有提示請更換那裡的副本，再從「應用程式」開啟 Serein。在 Serein 執行期間移動應用程式，或用終端機命令移動，都沒有幫助。
 updates-update-settings-download-update = 下載更新
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = 在背景下載更新，準備好再重啟。關閉時 Serein 仍會在啟動與定期檢查更新。

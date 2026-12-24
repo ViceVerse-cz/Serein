@@ -33,9 +33,10 @@ pub fn original_bundle(running: &Path, exe_name: &std::ffi::OsStr) -> Option<Pat
 /// Returns `Some(original)` only when `original` could be the bundle the
 /// running executable (`exe_name` inside `Contents/MacOS/`) was copied from.
 fn validate_original(original: &Path, exe_name: &std::ffi::OsStr) -> Option<PathBuf> {
-	if original
-		.components()
-		.any(|c| c.as_os_str() == "AppTranslocation")
+	if on_disk_image(original)
+		|| original
+			.components()
+			.any(|c| c.as_os_str() == "AppTranslocation")
 		|| !matches!(original.extension().and_then(|e| e.to_str()), Some(ext) if ext.eq_ignore_ascii_case("app"))
 		|| !original.join("Contents/MacOS").join(exe_name).is_file()
 	{
@@ -62,8 +63,8 @@ pub fn on_disk_image(running: &Path) -> bool {
 #[allow(unsafe_code)]
 fn translocated_original(running: &Path) -> Option<PathBuf> {
 	use objc2_core_foundation::{CFRetained, CFURL};
-	use std::ffi::{c_char, c_void, CString};
-	use std::ptr::null;
+	use std::ffi::{CString, c_char, c_void};
+	use std::ptr::null_mut;
 
 	type IsTranslocated =
 		unsafe extern "C-unwind" fn(*const CFURL, *mut bool, *mut std::ffi::c_void) -> bool;
@@ -99,10 +100,10 @@ fn translocated_original(running: &Path) -> Option<PathBuf> {
 		let is_translocated: IsTranslocated = unsafe { std::mem::transmute(is_ptr) };
 		let create_original: CreateOriginal = unsafe { std::mem::transmute(create_ptr) };
 		let mut translocated = false;
-		if !unsafe { is_translocated(&*url, &mut translocated, null()) } || !translocated {
+		if !unsafe { is_translocated(&*url, &mut translocated, null_mut()) } || !translocated {
 			return None;
 		}
-		let original = unsafe { create_original(&*url, null()) };
+		let original = unsafe { create_original(&*url, null_mut()) };
 		if original.is_null() {
 			return None;
 		}
@@ -146,6 +147,9 @@ mod tests {
 			None
 		);
 		let translocated = root.join("AppTranslocation/x/Serein.app");
+		let translocated_exe = translocated.join("Contents/MacOS/serein");
+		std::fs::create_dir_all(translocated_exe.parent().unwrap()).unwrap();
+		std::fs::write(&translocated_exe, b"synthetic").unwrap();
 		assert_eq!(validate_original(&translocated, OsStr::new("serein")), None);
 		let _ = std::fs::remove_dir_all(&root);
 	}

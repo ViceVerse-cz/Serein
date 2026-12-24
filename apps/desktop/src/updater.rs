@@ -63,7 +63,7 @@ struct Package {
 }
 struct Staged {
 	directory: PathBuf,
-	installation: PathBuf,
+	installation: install::StagedInstallation,
 }
 enum Outcome {
 	Checked(Option<Package>, Vec<ui::updates::LogEntry>),
