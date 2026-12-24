@@ -1475,7 +1475,7 @@ mod tests {
 	fn refused_replacement_reports_capture_error_without_ending_share() {
 		let (complete, done) = mpsc::sync_channel(1);
 		let worker = Worker::synthetic(done);
-		let reason = Cow::Owned(String::from("synthetic capture failure"));
+		let reason: Cow<'static, str> = Cow::Owned("synthetic capture failure".to_owned());
 		complete.send(Err(reason.clone())).unwrap();
 		worker.pause();
 
