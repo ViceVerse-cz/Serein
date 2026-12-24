@@ -411,9 +411,10 @@ Regular and group DMs have no channel index: Discord refuses that route there, s
 ask only for the account index below (only `PRIVATE_CHANNEL`-context commands are offered
 outside bot DMs, and guild-only commands stay excluded). A refused channel index in a
 bot DM likewise falls back to the account index instead of discarding it; that partial
-catalog stays usable, is marked stale, and carries the failure label so the picker
-offers Refresh. A one-to-one DM with unreadable recipient metadata is treated as
-unknown, not human, and still attempts the channel index. As before,
+catalog carries the failure separately, stays usable, and does not auto-refetch, so
+the picker offers Refresh without losing the commands that did load. A one-to-one DM
+with unreadable recipient metadata is treated as unknown, not human, and still attempts
+the channel index. As before,
 omitted `contexts` metadata is treated as allowed everywhere and
 `integration_types`/`USER_INSTALL` is not separately verified; Discord remains
 authoritative for private-channel eligibility.

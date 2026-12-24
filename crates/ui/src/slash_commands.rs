@@ -563,7 +563,9 @@ impl Menu {
 		// Discord parity: a bare "/" browses by application beside an icon rail; once the
 		// user types a name, one flat "commands matching" list with per-row icons takes over.
 		let flat = self.query.as_deref().is_some_and(|query| !query.is_empty());
-		let footer = self.error.is_some() || state.application_commands.error.is_some();
+		let footer = self.error.is_some()
+			|| state.application_commands.error.is_some()
+			|| state.application_commands.partial.is_some();
 		let footer_height = if footer { FOOTER } else { 0.0 };
 		// Application commands still loading lead the list as one group of placeholder rows.
 		let pending = state.application_commands.loading && self.filter != Filter::Builtins;
@@ -988,7 +990,11 @@ impl Menu {
 		);
 		body.set_clip_rect(footer_rect);
 		body.spacing_mut().item_spacing.x = 8.0;
-		let Some(hint) = self.error.or(state.application_commands.error) else {
+		let Some(hint) = self
+			.error
+			.or(state.application_commands.error)
+			.or(state.application_commands.partial)
+		else {
 			return;
 		};
 		if !state.application_commands.loading
@@ -1042,6 +1048,13 @@ impl Menu {
 				&& state.interactions.modal.is_none()
 				&& state.application_commands_cover(channel)
 				&& !state.application_commands.loading
+				// Mirror core's slash preparation gate: a partial catalog
+				// (one index answered) stays submittable with its warning and
+				// Refresh action intact, while an invalidated (`stale`) or
+				// failed catalog must be refreshed first. Without the
+				// `stale`/`error` checks the Send button would diverge from
+				// Enter, which goes through preparation.
+				&& !state.application_commands.stale
 				&& state.application_commands.error.is_none()
 				&& state.application_commands.commands.iter().any(|command| {
 					command.id == active.id
@@ -3256,6 +3269,22 @@ mod tests {
 			view.slash_commands.focus_argument = true;
 			frame(&mut view, &mut state, None);
 			assert!(view.slash_commands.can_submit(&state, channel));
+			// A partial catalog (one index answered, the other failed) stays
+			// submittable through Send, matching Enter/preparation, while an
+			// invalidated (`stale`) catalog must be refreshed first. The
+			// partial warning and its Refresh action live in the footer.
+			state.application_commands.partial = Some("Connection failed");
+			assert!(
+				view.slash_commands.can_submit(&state, channel),
+				"partial catalog commands stay submittable via Send"
+			);
+			state.application_commands.partial = None;
+			state.application_commands.stale = true;
+			assert!(
+				!view.slash_commands.can_submit(&state, channel),
+				"invalidated catalog must be refreshed before Send"
+			);
+			state.application_commands.stale = false;
 			assert!(
 				matches!(
 					frame(&mut view, &mut state, Some((egui::Key::Enter, false))).as_slice(),

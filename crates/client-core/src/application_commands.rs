@@ -46,6 +46,12 @@ pub struct Catalog {
 	pub stale: bool,
 	pub commands: Vec<schema::Command>,
 	pub error: Option<&'static str>,
+	/// One index answered and the other failed without ending the session.
+	/// Kept separate from `stale`/`error`: a partial catalog must not
+	/// auto-refetch on the next ordinary request (which would clear the
+	/// commands just received and loop), and its commands stay submittable.
+	/// Refresh and gateway invalidation still reload it.
+	pub partial: Option<&'static str>,
 }
 impl Catalog {
 	pub fn clear(&mut self) {
@@ -54,6 +60,7 @@ impl Catalog {
 		self.loading = false;
 		self.commands = Vec::new();
 		self.error = None;
+		self.partial = None;
 	}
 	/// Drop the index only when it belongs to another guild or conversation.
 	pub fn retain(&mut self, scope: Option<Id>) {
@@ -70,6 +77,7 @@ impl Catalog {
 		self.loading = false;
 		self.stale = true;
 		self.error = None;
+		self.partial = None;
 	}
 }
 
@@ -247,26 +255,28 @@ impl State {
 						+ (commands.capacity() - commands.len()) * size_of::<schema::Command>()
 						> schema::MAX_CATALOG_BYTES
 				{
+					self.application_commands.partial = None;
 					self.application_commands.error =
 						Some("Application command list is invalid or exceeds its limits");
 				} else {
 					self.application_commands.commands = commands;
+					self.application_commands.error = None;
 					// A partial catalog (one index answered, the other failed)
-					// keeps its commands usable but stays stale and carries the
-					// failure label, so the picker offers Refresh instead of
-					// presenting the fallback as a complete catalog.
-					if let Some(failure) = partial {
-						self.application_commands.stale = true;
-						self.application_commands.error = Some(failure.label());
+					// keeps its commands and stays put: `stale` would make the
+					// next ordinary request clear them and refetch in a loop,
+					// and `error` would block submission. The failure label
+					// rides in `partial` so the picker can hint and offer
+					// Refresh without hiding what did load.
+					self.application_commands.partial = partial.map(|failure| {
 						if failure.ends_session() {
 							self.fail(failure);
 						}
-					} else {
-						self.application_commands.error = None;
-					}
+						failure.label()
+					});
 				}
 			}
 			Err(failure) => {
+				self.application_commands.partial = None;
 				self.application_commands.error = Some(failure.label());
 				if failure.ends_session() {
 					self.fail(failure);
@@ -281,15 +291,19 @@ impl State {
 			|| catalog.loading
 			|| catalog.stale
 			|| catalog.error.is_some()
+			|| catalog.partial.is_some()
 	}
 	/// Slash preparation accepts a partial catalog: its commands are real and
-	/// Discord remains authoritative for submission. A catalog with no
-	/// commands at all still has to be refreshed first.
+	/// Discord remains authoritative for submission. An invalidated catalog
+	/// (`stale` from a gateway index change) is not partial: retained
+	/// commands must be refreshed first, exactly as before partials existed.
 	fn catalog_unusable_for_slash(&self, channel: Id) -> bool {
 		let catalog = &self.application_commands;
 		!self.application_commands_cover(channel)
 			|| catalog.loading
-			|| (catalog.commands.is_empty() && (catalog.stale || catalog.error.is_some()))
+			|| catalog.stale
+			|| catalog.error.is_some()
+			|| (catalog.commands.is_empty() && catalog.partial.is_some())
 	}
 	pub fn prepare_application_command(
 		&mut self,
@@ -822,9 +836,9 @@ mod tests {
 					"DM with unreadable recipients attempts the channel index"
 				);
 			}
-			// A partial catalog keeps its commands usable, stays stale, carries
-			// the failure label (so the picker offers Refresh), and does not
-			// block slash preparation.
+			// A partial catalog keeps its commands usable, does not auto-refetch,
+			// carries the failure label separately (so the picker offers
+			// Refresh), and does not block slash preparation.
 			{
 				let mut partial_state = bot_state();
 				let Some(Command::ApplicationCommands { request, .. }) =
@@ -840,13 +854,23 @@ mod tests {
 				);
 				assert_eq!(partial_state.application_commands.commands.len(), 1);
 				assert!(
-					partial_state.application_commands.stale,
-					"partial catalog stays stale"
+					!partial_state.application_commands.stale,
+					"partial catalog must not auto-refetch and loop"
 				);
 				assert_eq!(
-					partial_state.application_commands.error,
+					partial_state.application_commands.error, None,
+					"partial catalog must not block submission via error"
+				);
+				assert_eq!(
+					partial_state.application_commands.partial,
 					Some(CatalogFailure::Network.label()),
-					"partial catalog surfaces its failure"
+					"partial catalog surfaces its failure separately"
+				);
+				assert!(
+					partial_state
+						.request_application_commands(Id(2), false)
+						.is_none(),
+					"ordinary requests keep the partial catalog instead of refetching"
 				);
 				assert!(
 					partial_state

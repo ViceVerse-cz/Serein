@@ -176,12 +176,23 @@ impl DiscordApi {
 		};
 		// A skipped channel index is not a success. When the conversation
 		// index was not requested, the account index is the sole source: its
-		// failure must surface instead of caching an empty catalog that looks
-		// complete and hides the picker's Refresh action.
-		let conversation_answered = !channel_index || conversation_failure.is_none();
-		let partial = if conversation_answered && user_ok {
+		// failure is an error, never an empty catalog, so core keeps the
+		// failure visible instead of caching a complete-looking picker.
+		let partial = if !channel_index {
+			if !user_ok {
+				let failure = user_failure.expect("a failed source records its failure");
+				// The bare protocol label gives the picker nothing actionable;
+				// name the failed discovery when the refusal carried no stage.
+				return Err(if failure == Failure::Protocol {
+					Failure::ProtocolAt("Application commands are unavailable in this conversation")
+				} else {
+					failure
+				});
+			}
 			None
-		} else if conversation_answered {
+		} else if conversation_failure.is_none() && user_ok {
+			None
+		} else if conversation_failure.is_none() {
 			// Conversation answered, account failed: keep the conversation
 			// catalog, marked partial.
 			user_failure
@@ -820,9 +831,15 @@ mod tests {
 				"a dropped channel index is surfaced, not hidden"
 			);
 			// Account-only discovery that fails: error, not an empty catalog.
+			// The refusal carried no stage, so it is named for the picker.
 			let failed = api.application_commands(Id(21), None, false).await;
 			assert!(
-				matches!(failed, Err(Failure::Protocol)),
+				matches!(
+					failed,
+					Err(Failure::ProtocolAt(
+						"Application commands are unavailable in this conversation"
+					))
+				),
 				"sole-source failure surfaces: {failed:?}"
 			);
 			let seen = server.await.unwrap();
