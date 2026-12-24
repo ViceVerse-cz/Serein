@@ -16,8 +16,8 @@ use zeroize::Zeroizing;
 const SIGNAL_TIMEOUT: Duration = Duration::from_secs(30);
 const FIRST_PICTURE_TIMEOUT: Duration = Duration::from_secs(30);
 const WAITING_FOR_VIDEO: &str = "Stream secured · waiting for video";
-// Eight UHD YUV pictures plus the displayed picture fit without increasing the item bound.
-const DECODED_BUDGET: usize = 128 * 1024 * 1024;
+// Three UHD YUV pictures plus the displayed picture fit within the 48 MiB budget.
+const DECODED_BUDGET: usize = 48 * 1024 * 1024;
 
 /// Latest stream picture and whether the UI still has to upload it.
 type Slot = Option<(platform::video::Picture, bool)>;
@@ -1007,12 +1007,12 @@ mod tests {
 			));
 			assert!(queue.store(picture));
 		}
-		assert_eq!(queue.pending.len(), 8);
+		assert_eq!(queue.pending.len(), 4);
 		assert!(queue.bytes <= DECODED_BUDGET);
 		assert!(queue.latest.is_none());
-		assert_eq!(queue.advance(now), Some(now + Duration::from_millis(228)));
-		queue.advance(now + Duration::from_millis(260));
-		assert_eq!(queue.pending.len(), 5);
+		assert_eq!(queue.advance(now), Some(now + Duration::from_millis(292)));
+		queue.advance(now + Duration::from_millis(308));
+		assert_eq!(queue.pending.len(), 2);
 		assert!(queue.latest.as_ref().unwrap().1);
 		assert!(queue.bytes + queue.latest.as_ref().unwrap().0.data.capacity() <= DECODED_BUDGET);
 		drop(queue);
@@ -1027,7 +1027,7 @@ mod tests {
 			));
 			assert!(queue.store(picture));
 		}
-		assert_eq!(queue.pending.len(), 4);
+		assert_eq!(queue.pending.len(), 1);
 		assert!(queue.bytes <= DECODED_BUDGET);
 		queue.advance(now + Duration::from_secs(1));
 		assert!(queue.pending.is_empty());

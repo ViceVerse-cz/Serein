@@ -806,6 +806,7 @@ pub enum Event {
 	Resumed,
 	Resync,
 	Unavailable(Id),
+	GuildRemoved(Id),
 	PermissionsChanged,
 	Permissions(permissions::Event),
 }
@@ -1641,6 +1642,7 @@ impl State {
 		self.history_navigation.clear();
 		if self.shared_member_list_id(channel).is_none() {
 			self.members = None;
+			self.member_chunks.clear();
 		}
 		self.member_search = Default::default();
 		self.selected = Some(channel);
@@ -3642,6 +3644,10 @@ impl State {
 				}
 				Ok(())
 			}
+			Event::GuildRemoved(guild) => {
+				self.remove_server(guild);
+				Ok(())
+			}
 			Event::Invite { code, result } => {
 				self.apply_invite(code, result.map(|embed| *embed));
 				Ok(())
@@ -3987,6 +3993,9 @@ impl State {
 					self.read_state.forget(channel);
 					self.forget_direct_inbox(channel);
 					self.channels.retain(|c| c.id != channel);
+					if self.channels.capacity() > self.channels.len().saturating_mul(2).max(64) {
+						self.channels.shrink_to_fit();
+					}
 					self.prune_direct_presence();
 					if self.selected == Some(channel) {
 						self.invalidate_members();
@@ -4892,6 +4901,9 @@ impl State {
 			self.archived_thread = None;
 		}
 		self.channels.retain(|c| !removed.contains(&c.id));
+		if self.channels.capacity() > self.channels.len().saturating_mul(2).max(64) {
+			self.channels.shrink_to_fit();
+		}
 		self.parked_replies.forget_channels(removed);
 		self.permissions.forget_channels(removed);
 		for id in removed {
@@ -5044,6 +5056,7 @@ impl Event {
 				| Event::Resync
 				| Event::PermissionsChanged
 				| Event::Unavailable(_)
+				| Event::GuildRemoved(_)
 				| Event::ChannelCreated(_)
 				| Event::ChannelRestored(_)
 				| Event::ChannelChanged(_)

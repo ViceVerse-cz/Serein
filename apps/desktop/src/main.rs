@@ -1312,6 +1312,8 @@ struct Desktop {
 	token_open: bool,
 	/// Height the sign-in card took last frame, so a tall card stays fully reachable.
 	sign_in_height: f32,
+	hidden_since: Option<std::time::Instant>,
+	hidden_trimmed: bool,
 	#[cfg(feature = "demo")]
 	synthetic_id: u64,
 	token_input: Zeroizing<String>,
@@ -1369,6 +1371,18 @@ fn log_session_event(event: &Event) {
 	};
 	diagnostics::record(category, level, label);
 }
+fn removed_guild_channels(state: &State, event: &Event) -> Vec<model::Id> {
+	match event {
+		Event::GuildRemoved(guild) => state
+			.channels
+			.iter()
+			.filter(|c| c.guild == Some(*guild))
+			.map(|c| c.id)
+			.collect(),
+		_ => Vec::new(),
+	}
+}
+
 /// Check only navigation whose effective access can change with this event.
 fn access_candidates(state: &State, event: &Event) -> Vec<model::Id> {
 	use client_core::permissions::Event as Permission;
@@ -1419,7 +1433,8 @@ fn access_candidates(state: &State, event: &Event) -> Vec<model::Id> {
 			action: client_core::server_actions::Action::Leave(guild),
 			result: Ok(None),
 			..
-		}) => (Some(vec![*guild]), None),
+		})
+		| Event::GuildRemoved(guild) => (Some(vec![*guild]), None),
 		Event::ThreadsSync { guild, .. } => (Some(vec![*guild]), None),
 		_ => return Vec::new(),
 	};
@@ -3135,6 +3150,8 @@ impl Desktop {
 			about_open: sign_in_panels,
 			token_open: sign_in_panels,
 			sign_in_height: 0.0,
+			hidden_since: None,
+			hidden_trimmed: false,
 			#[cfg(feature = "demo")]
 			synthetic_id,
 			token_input: Zeroizing::new(String::new()),
@@ -6255,6 +6272,7 @@ impl Desktop {
 			};
 			let mut removed_channels = access_candidates(&self.state, &event.event);
 			removed_channels.retain(|id| self.state.can_read_history(*id));
+			let removed_guild_channels = removed_guild_channels(&self.state, &event.event);
 			let invalidate = wipes_history(&self.state, &event.event);
 			let history_changed = changes_active_history(&self.state, &event.event);
 			if history_changed {
@@ -6366,7 +6384,12 @@ impl Desktop {
 				self.delete_cached_ids(channel, ids);
 			}
 			removed_channels.retain(|id| !self.state.can_read_history(*id));
-			for channel in removed_channels.iter().copied().chain(deleted_shortcut) {
+			for channel in removed_channels
+				.iter()
+				.copied()
+				.chain(deleted_shortcut)
+				.chain(removed_guild_channels)
+			{
 				if self.state.channel(channel).is_none() {
 					self.messaging.channel_preferences_changed |=
 						self.messaging.channel_preferences.forget(channel);
@@ -7400,6 +7423,23 @@ impl eframe::App for Desktop {
 				ctx.request_repaint_after(at.saturating_duration_since(now));
 			}
 			self.reclaim_artwork_memory();
+			const HIDDEN_TRIM_DELAY: Duration = Duration::from_secs(5);
+			let since = *self.hidden_since.get_or_insert(now);
+			if !self.hidden_trimmed {
+				let elapsed = now.saturating_duration_since(since);
+				if elapsed >= HIDDEN_TRIM_DELAY {
+					self.state.clear_hidden_cached_history();
+					self.messaging.release_hidden_aggressive(ctx);
+					let _ = self.messaging.take_freed_memory_bytes();
+					platform::memory::release_hidden_memory();
+					self.hidden_trimmed = true;
+				} else {
+					ctx.request_repaint_after(HIDDEN_TRIM_DELAY.saturating_sub(elapsed));
+				}
+			}
+		} else {
+			self.hidden_since = None;
+			self.hidden_trimmed = false;
 		}
 		// The hide command lands after this frame, so the flag leads reported visibility.
 		// Occlusion can occur during macOS fullscreen transitions; it is not a request
@@ -9432,6 +9472,30 @@ mod tests {
 		assert_eq!(
 			messaging.own_presence.status,
 			model::PresenceStatus::Invisible
+		);
+	}
+
+	#[test]
+	fn removed_guild_channels_survive_prior_unavailable_guild() {
+		let mut state = test_support::demo_state();
+		let guild = state.guilds[0].id;
+		let expected: Vec<model::Id> = state
+			.channels
+			.iter()
+			.filter(|c| c.guild == Some(guild))
+			.map(|c| c.id)
+			.collect();
+		assert!(!expected.is_empty());
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::Permissions(client_core::permissions::Event::UnavailableGuild(guild)),
+		});
+		let mut readable = access_candidates(&state, &Event::GuildRemoved(guild));
+		readable.retain(|id| state.can_read_history(*id));
+		assert!(readable.is_empty());
+		assert_eq!(
+			removed_guild_channels(&state, &Event::GuildRemoved(guild)),
+			expected
 		);
 	}
 }

@@ -55,6 +55,7 @@ impl Changes {
 			}
 			Event::GuildJoined(_)
 			| Event::GuildChanged(_)
+			| Event::GuildRemoved(_)
 			| Event::ChannelCreated(_)
 			| Event::ChannelRestored(_)
 			| Event::ChannelChanged(_)

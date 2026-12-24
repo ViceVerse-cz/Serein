@@ -176,6 +176,13 @@ impl Timeline {
 	pub fn is_deleted(&self, id: Id) -> bool {
 		self.deleted.contains(&id)
 	}
+	pub fn has_preserved_deleted(&self) -> bool {
+		self.preserve_deleted_messages
+			&& self
+				.deleted
+				.iter()
+				.any(|id| self.messages.get(id).is_some_and(Option::is_some))
+	}
 	/// Drop a retained deleted payload while keeping the tombstone.
 	/// History cannot restore the body. A second call is a no-op.
 	pub fn discard_preserved(&mut self, id: Id) -> bool {
@@ -670,7 +677,10 @@ pub fn apply_patch(message: &mut Message, patch: &MessagePatch) {
 	match &patch.reactions {
 		Patch::Absent => {}
 		Patch::Null => message.reactions = Some(vec![]),
-		Patch::Value(r) => message.reactions = Some(r.clone()),
+		Patch::Value(r) => match &mut message.reactions {
+			Some(existing) => clone_compact_vec(existing, r),
+			None => message.reactions = Some(r.clone()),
+		},
 	}
 	match patch.flags {
 		Patch::Value(flags) => {

@@ -501,10 +501,30 @@ fn decoded() -> egui::ColorImage {
 	egui::ColorImage::from_rgba_unmultiplied(size, &image)
 }
 
+fn atlas_rows() -> f32 {
+	static ROWS: OnceLock<f32> = OnceLock::new();
+	*ROWS.get_or_init(|| {
+		use image::ImageDecoder as _;
+		let decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(ATLAS))
+			.expect("bundled icon atlas");
+		decoder.dimensions().1 as f32 / CELL
+	})
+}
+
 /// Upload the atlas for `ctx` during application creation, outside the render callback.
 pub fn install(ctx: &egui::Context) {
-	let _ = layer(ctx, 64);
-	let _ = layer(ctx, 32);
+	let id = egui::Id::unique(TEXTURE_KEY);
+	let cached = ctx.data(|data| {
+		data.get_temp::<AtlasLayers>(id).is_some_and(|layers| {
+			layers.cells.iter().any(|(c, _)| *c == 64) && layers.cells.iter().any(|(c, _)| *c == 32)
+		})
+	});
+	if cached {
+		return;
+	}
+	let source = decoded();
+	let _ = layer_with_source(ctx, 64, Some(&source));
+	let _ = layer_with_source(ctx, 32, Some(&source));
 }
 
 #[derive(Clone, Default)]
@@ -512,19 +532,29 @@ struct AtlasLayers {
 	cells: Vec<(u32, TextureHandle)>,
 }
 
-fn source_image() -> &'static ColorImage {
-	static SOURCE: OnceLock<ColorImage> = OnceLock::new();
-	SOURCE.get_or_init(decoded)
+fn layer(ctx: &egui::Context, cell: u32) -> TextureHandle {
+	layer_with_source(ctx, cell, None)
 }
 
-fn layer(ctx: &egui::Context, cell: u32) -> TextureHandle {
+fn layer_with_source(
+	ctx: &egui::Context,
+	cell: u32,
+	provided: Option<&ColorImage>,
+) -> TextureHandle {
 	let id = egui::Id::unique(TEXTURE_KEY);
 	if let Some(layers) = ctx.data(|data| data.get_temp::<AtlasLayers>(id))
 		&& let Some((_, texture)) = layers.cells.iter().find(|(stored, _)| *stored == cell)
 	{
 		return texture.clone();
 	}
-	let source = source_image();
+	let transient;
+	let source = match provided {
+		Some(source) => source,
+		None => {
+			transient = decoded();
+			&transient
+		}
+	};
 	let longest = source.resolution()[0].max(source.resolution()[1]) as u32;
 	let edge = (longest / CELL as u32) * cell;
 	let image = crate::resample::downscale(source, edge.max(1));
@@ -550,7 +580,7 @@ pub fn paint(painter: &egui::Painter, icon: Icon, rect: Rect, color: Color32) {
 	let index = icon.cell();
 	let col = (index % COLUMNS) as f32;
 	let row = (index / COLUMNS) as f32;
-	let rows = source_image().resolution()[1] as f32 / CELL;
+	let rows = atlas_rows();
 	let mut uv = Rect::from_min_max(
 		egui::pos2(col / COLUMNS as f32, row / rows),
 		egui::pos2((col + 1.0) / COLUMNS as f32, (row + 1.0) / rows),

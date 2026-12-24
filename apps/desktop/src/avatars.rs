@@ -26,7 +26,7 @@ const ANIMATION_CANVAS: u32 = 2048;
 // GIF decoding can hold a persistent canvas, a frame and a composited canvas.
 const ANIMATION_ALLOC: u64 = 3 * 2048 * 2048 * 4;
 const QUEUED: usize = 1024;
-const RESULT_BYTES: usize = 128 * 1024 * 1024;
+const RESULT_BYTES: usize = 68 * 1024 * 1024;
 fn is_animated_key(key: &str) -> bool {
 	key.starts_with("anim:")
 		|| Cosmetic::parse(key).is_some_and(Cosmetic::animated)
@@ -233,7 +233,7 @@ impl Cosmetic {
 			Self::Nameplate => (ui::EMBED_EDGE, 8 * 1024 * 1024, 0),
 			Self::EffectStill => (ui::EFFECT_EDGE, 8 * 1024 * 1024, 0),
 			Self::AnimatedNameplate => (ui::EMBED_EDGE, MAX_ANIMATED_ENCODED, 16 * 1024 * 1024),
-			Self::Effect => (ui::EFFECT_EDGE, MAX_ANIMATED_ENCODED, 64 * 1024 * 1024),
+			Self::Effect => (ui::EFFECT_EDGE, MAX_ANIMATED_ENCODED, 24 * 1024 * 1024),
 			Self::FrameLayer => (ui::FRAME_EDGE, 8 * 1024 * 1024, 0),
 		};
 		Budget {
@@ -1770,7 +1770,7 @@ fn job_urls(key: &str) -> Option<MediaUrls> {
 	}
 }
 
-const JOBS: usize = 8;
+const JOBS: usize = 4;
 // Blocking decoders outlive an aborted async waiter. Share admission across
 // worker/account replacements and retain each permit in the actual decoder.
 static DECODE_SLOTS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(JOBS)));
@@ -3178,8 +3178,39 @@ mod tests {
 		eprintln!(
 			"image_queue legacy={legacy} items={items} pixel_bytes={pixels} estimated_bytes={charged}"
 		);
-		assert_eq!(items, if legacy { 128 } else { 31 });
+		assert_eq!(
+			items,
+			if legacy {
+				128
+			} else {
+				RESULT_BYTES / queued_image(1024).bytes()
+			}
+		);
 		assert!(legacy || charged <= RESULT_BYTES);
+	}
+
+	#[tokio::test]
+	async fn decoded_result_budget_admits_full_viewer_still_and_animation() {
+		let (sender, mut receive) = result_channel(egui::Context::default());
+		assert!(sender.send(queued_image(4096)).await);
+		let still = receive.try_recv().unwrap();
+		assert!(still.error.is_none());
+		assert_eq!(still.image.as_ref().unwrap().resolution(), [4096, 4096]);
+		drop(still);
+		assert_eq!(sender.bytes.available_permits(), RESULT_BYTES);
+
+		let mut animation = queued_image(0);
+		animation.image = None;
+		animation.frames.push((
+			Duration::from_millis(100),
+			Arc::new(egui::ColorImage::filled([4096, 3072], egui::Color32::BLUE)),
+		));
+		assert!(sender.send(animation).await);
+		let received = receive.try_recv().unwrap();
+		assert!(received.error.is_none());
+		assert_eq!(received.frames.len(), 1);
+		drop(received);
+		assert_eq!(sender.bytes.available_permits(), RESULT_BYTES);
 	}
 
 	#[test]

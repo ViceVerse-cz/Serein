@@ -1115,8 +1115,13 @@ fn cjk() -> FontBytes {
 
 fn definitions(with_cjk: bool) -> FontDefinitions {
 	let mut definitions = FontDefinitions::default();
+	// Inter covers Latin text; strip Ubuntu-Light so it is not parsed or retained in RAM.
+	definitions.font_data.remove("Ubuntu-Light");
+	for list in definitions.families.values_mut() {
+		list.retain(|name| name != "Ubuntu-Light");
+	}
 	// Inter leads proportional text; two heavier faces provide Discord-style emphasis
-	// (egui has no synthetic bold). Each weight family falls back to egui's defaults.
+	// (egui has no synthetic bold). Each weight family falls back to egui's remaining defaults.
 	let weights = [
 		(FontFamily::Proportional, "Inter", INTER),
 		(
