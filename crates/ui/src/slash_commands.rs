@@ -2719,7 +2719,7 @@ mod tests {
 			permissions: Default::default(),
 			application_permissions: Default::default(),
 		};
-		state.apply_application_commands(channel, request, Ok(vec![app]));
+		state.apply_application_commands(channel, request, Ok((vec![app], None)));
 		state.drafts.insert(channel, "/user-info ".into());
 		let mut view = crate::MessagingUi::default();
 		view.slash_commands
@@ -3085,7 +3085,7 @@ mod tests {
 			denied.application_id = Id(989);
 			denied.name = "restricted".into();
 			denied.permissions.user = Some(false);
-			state.apply_application_commands(channel, request, Ok(vec![app, denied]));
+			state.apply_application_commands(channel, request, Ok((vec![app, denied], None)));
 			state.drafts.insert(channel, "/".into());
 			for _ in 0..3 {
 				frame(&mut view, &mut state, None);
