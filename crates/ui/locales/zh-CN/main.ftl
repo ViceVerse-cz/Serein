@@ -4214,7 +4214,7 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = 无法加载或保存更新偏好设置。重启后变更可能不会保留。
 # Context: update_settings
-updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS 运行的是 Serein 的临时副本，而不是“应用程序”文件夹中的副本。请退出 Serein，然后在 Finder 中将原始的 Serein.app（在“下载”文件夹或下载解压的位置）拖到“应用程序”文件夹，如有提示请替换那里的副本，再从“应用程序”打开 Serein。在 Serein 运行期间移动应用，或用终端命令移动，都没有帮助。如果找不到原始应用，请从 Serein 发布页面下载一份新的副本，并将其拖到“应用程序”文件夹。
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS 运行的是 Serein 的临时副本，而不是“应用程序”文件夹中的副本。请退出 Serein，然后在 Finder 中将 Serein.app 移到“应用程序”文件夹（如果它已经在“应用程序”中，请用 Finder 将其移出再移回，或从 Serein 发布页面下载一份新的副本）。不要用较旧的下载替换较新的安装。之后从“应用程序”打开 Serein。在 Serein 运行期间移动应用，或用终端命令移动，都没有帮助。
 # Context: update_settings
 updates-update-settings-download-update = 下载更新
 # Context: update_settings

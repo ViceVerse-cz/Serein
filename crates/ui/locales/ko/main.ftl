@@ -4142,7 +4142,7 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = 업데이트 설정을 불러오거나 저장하지 못했습니다. 다시 시작하면 변경 사항이 유지되지 않을 수 있습니다.
 # Context: update_settings
-updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS는 응용 프로그램 폴더의 복사본이 아닌 Serein의 임시 복사본을 실행 중입니다. Serein을 종료한 뒤 Finder에서 원래 Serein.app(다운로드 폴더나 다운로드 압축을 푼 위치)을 응용 프로그램 폴더로 드래그하고, 메시지가 나오면 기존 복사본을 교체한 다음, 응용 프로그램에서 Serein을 여세요. Serein이 실행 중일 때 앱을 이동하거나 터미널 명령으로 이동해도 도움이 되지 않습니다. 원래 앱을 찾을 수 없으면 Serein 릴리스 페이지에서 새 복사본을 다운로드하여 대신 응용 프로그램 폴더로 드래그하세요.
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS는 응용 프로그램 폴더의 복사본이 아닌 Serein의 임시 복사본을 실행 중입니다. Serein을 종료한 뒤 Finder에서 Serein.app을 응용 프로그램 폴더로 이동하세요(이미 응용 프로그램 폴더에 있다면 Finder에서 밖으로 옮겼다가 다시 넣거나, Serein 릴리스 페이지에서 새 복사본을 다운로드하세요). 더 새로운 설치를 오래된 다운로드로 교체하지 마세요. 그런 다음 응용 프로그램에서 Serein을 여세요. Serein이 실행 중일 때 앱을 이동하거나 터미널 명령으로 이동해도 도움이 되지 않습니다.
 # Context: update_settings
 updates-update-settings-download-update = 업데이트 다운로드
 # Context: update_settings
