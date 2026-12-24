@@ -1510,15 +1510,7 @@ impl MessagingUi {
 									row.right_center() - egui::vec2(18.0, 0.0),
 									egui::vec2(28.0, 28.0),
 								);
-								let close = ui.interact(
-									close_rect,
-									close_id,
-									if close_enabled {
-										egui::Sense::click()
-									} else {
-										egui::Sense::hover()
-									},
-								);
+								let close = ui.interact(close_rect, close_id, egui::Sense::click());
 								let label = language.text(if channel.kind == 3 {
 									"group-menu-menu-leave-group"
 								} else {
@@ -1553,11 +1545,12 @@ impl MessagingUi {
 										},
 									);
 								}
-								if close_enabled && close.on_hover_text(label).clicked() {
+								// A dimmed X still takes its click, so it never opens the chat.
+								if close.on_hover_text(label).clicked() {
 									close_clicked = true;
-									if channel.kind == 3 {
+									if close_enabled && channel.kind == 3 {
 										self.group_menu.open(state, channel, false);
-									} else {
+									} else if close_enabled {
 										self.user_action =
 											Some(crate::user_menu::Action::CloseDm(channel.id));
 									}
