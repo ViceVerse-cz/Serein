@@ -414,7 +414,10 @@ bot DM likewise falls back to the account index instead of discarding it; that p
 catalog carries the failure separately, stays usable, and does not auto-refetch, so
 the picker offers Refresh without losing the commands that did load. A one-to-one DM
 with unreadable recipient metadata is treated as unknown, not human, and still attempts
-the channel index. As before,
+the channel index; BOT_DM-context commands Discord returned from that channel index
+stay usable there, while account-index copies gain no such eligibility. Hovering a
+message never auto-retries a partial catalog; context menus offer Refresh instead.
+As before,
 omitted `contexts` metadata is treated as allowed everywhere and
 `integration_types`/`USER_INSTALL` is not separately verified; Discord remains
 authoritative for private-channel eligibility.

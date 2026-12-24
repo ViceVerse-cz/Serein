@@ -2731,6 +2731,7 @@ mod tests {
 			default_member_permissions: None,
 			permissions: Default::default(),
 			application_permissions: Default::default(),
+			from_channel: false,
 		};
 		state.apply_application_commands(channel, request, Ok((vec![app], None)));
 		state.drafts.insert(channel, "/user-info ".into());
@@ -2875,6 +2876,7 @@ mod tests {
 				default_member_permissions: None,
 				permissions: Default::default(),
 				application_permissions: Default::default(),
+				from_channel: false,
 			};
 		let mut state = test_support::demo_state();
 		let channel = state.selected.unwrap();
@@ -3087,6 +3089,7 @@ mod tests {
 				default_member_permissions: None,
 				permissions: Default::default(),
 				application_permissions: Default::default(),
+				from_channel: false,
 			};
 			let Some(Command::ApplicationCommands { request, .. }) =
 				state.request_application_commands(channel, true)

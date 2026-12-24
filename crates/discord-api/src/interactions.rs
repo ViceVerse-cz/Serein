@@ -214,6 +214,12 @@ impl DiscordApi {
 				failure
 			});
 		};
+		// Provenance: only conversation-index commands are marked
+		// `from_channel`, so core can admit BOT_DM commands in a DM whose
+		// recipient is unreadable without trusting account-index copies.
+		for command in &mut commands {
+			command.from_channel = true;
+		}
 		let mut ids: std::collections::BTreeSet<model::Id> =
 			commands.iter().map(|command| command.id).collect();
 		for command in user {

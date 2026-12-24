@@ -114,10 +114,27 @@ fn channel_index_for(channel: &model::Channel) -> bool {
 }
 
 fn context_allowed(contexts: &Option<Vec<u8>>, channel: &model::Channel) -> bool {
+	context_allowed_command(contexts, channel, false)
+}
+
+fn context_allowed_command(
+	contexts: &Option<Vec<u8>>,
+	channel: &model::Channel,
+	from_channel: bool,
+) -> bool {
 	contexts.as_ref().is_none_or(|contexts| {
 		contexts.iter().any(|context| match context {
 			0 => channel.guild.is_some(),
-			1 => application_channel_is_bot_dm(channel),
+			// BOT_DM: a readable bot recipient qualifies, as does a command
+			// Discord itself returned from this channel's index when the
+			// recipient metadata is unreadable (unknown, not human).
+			1 => {
+				application_channel_is_bot_dm(channel)
+					|| (from_channel
+						&& channel.guild.is_none()
+						&& channel.kind == 1
+						&& channel.recipients.is_empty())
+			}
 			2 => channel.guild.is_none() && !application_channel_is_bot_dm(channel),
 			_ => false,
 		})
@@ -134,7 +151,7 @@ impl State {
 			return false;
 		};
 		if command.guild_id.is_some() && command.guild_id != channel.guild
-			|| !context_allowed(&command.contexts, channel)
+			|| !context_allowed_command(&command.contexts, channel, command.from_channel)
 		{
 			return false;
 		}
@@ -254,7 +271,11 @@ impl State {
 				if let Some(info) = self.channel(channel) {
 					commands.retain(|command| {
 						command.guild_id.is_none_or(|id| Some(id) == guild)
-							&& context_allowed(&command.contexts, info)
+							&& context_allowed_command(
+								&command.contexts,
+								info,
+								command.from_channel,
+							)
 					});
 				}
 				if !schema::valid_catalog(&commands)
@@ -549,6 +570,7 @@ mod tests {
 			default_member_permissions: None,
 			permissions: Default::default(),
 			application_permissions: Default::default(),
+			from_channel: false,
 			contexts: Some(vec![1]),
 			integration_types: None,
 			options: vec![schema::CommandOption {
@@ -841,6 +863,21 @@ mod tests {
 						})
 					),
 					"DM with unreadable recipients attempts the channel index"
+				);
+				// BOT_DM commands Discord returned from that channel index stay
+				// usable there; account-index copies of the same context do not
+				// gain eligibility merely because the channel index was tried.
+				let mut channel_bot_dm = command.clone();
+				channel_bot_dm.contexts = Some(vec![1]);
+				channel_bot_dm.from_channel = true;
+				assert!(
+					unknown_dm.can_use_application_command(Id(2), &channel_bot_dm),
+					"channel-index BOT_DM command is usable in an unknown-recipient DM"
+				);
+				channel_bot_dm.from_channel = false;
+				assert!(
+					!unknown_dm.can_use_application_command(Id(2), &channel_bot_dm),
+					"account-index BOT_DM command stays out of an unknown-recipient DM"
 				);
 			}
 			// A partial catalog keeps its commands usable, does not auto-refetch,
