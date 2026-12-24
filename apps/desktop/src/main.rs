@@ -3429,6 +3429,10 @@ impl Desktop {
 				self.close_after_cleanup = true;
 				self.close_approved = false;
 				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+			} else if self.extensions.cleanup_pending() && !self.tray_window.system_close() {
+				self.extension_close_pending = true;
+				self.close_approved = false;
+				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
 			} else {
 				ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 			}
@@ -7129,6 +7133,31 @@ impl eframe::App for Desktop {
 		{
 			self.app_settings.save_sync();
 		}
+		if !self.fixture_only && !self.state.demo && self.app_settings.state.saving {
+			// The in-flight write outlived the first wait: give it one more
+			// bounded chance to land, then flush the newest folder if it acked.
+			let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+			while self.app_settings.state.saving && std::time::Instant::now() < deadline {
+				let Some(cache) = self.cache.as_ref() else {
+					break;
+				};
+				let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+				match cache
+					.receive
+					.recv_timeout(remaining.min(std::time::Duration::from_millis(50)))
+				{
+					Ok((_, cache::Outcome::AppPreferencesSaved(result), _)) => {
+						self.app_settings.acknowledge_save(&result);
+					}
+					Ok(_) => {}
+					Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+					Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+				}
+			}
+			if !self.app_settings.state.saving && self.app_settings.uncommitted() {
+				self.app_settings.save_sync();
+			}
+		}
 		diagnostics::record(
 			diagnostics::Category::App,
 			diagnostics::Level::Info,
@@ -7237,7 +7266,7 @@ impl eframe::App for Desktop {
 		if let Some(folder) = self.downloads.take_saved_folder() {
 			self.app_settings.remember_save_folder(folder);
 		}
-		if self.tray_window.hidden
+		if (self.tray_window.hidden || self.save_folder_close_pending)
 			&& !self.fixture_only
 			&& !self.state.demo
 			&& self.app_settings.uncommitted()
@@ -7245,10 +7274,32 @@ impl eframe::App for Desktop {
 		{
 			// Bounded by the retry counter's backoff, so a contended store
 			// cannot stall tray/session handling on every hidden pass.
-			self.app_settings.save_sync();
+			// Failed flushes count against the held close's budget here too.
+			if !self.app_settings.save_sync() && self.save_folder_close_pending {
+				self.save_folder_close_attempts = self.save_folder_close_attempts.saturating_add(1);
+			}
 		}
 		if let Some(delay) = self.app_settings.retry_delay() {
 			ctx.request_repaint_after(delay);
+		}
+		// Extension cleanup finishes without a UI pass, so a minimized close
+		// held for it completes here too.
+		if self.extension_close_pending && !self.extensions.cleanup_pending() {
+			self.extension_close_pending = false;
+			self.save_folder_close_exhausted = false;
+			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+		}
+		// The frame that polls a deletion can register cleanup after the
+		// preference gate approved this close; re-check before it proceeds.
+		if !self.save_folder_close_pending
+			&& self.save_folder_close_exhausted
+			&& (self.forgetting || self.cache_clears.pending())
+			&& !self.tray_window.system_close()
+		{
+			self.save_folder_close_exhausted = false;
+			self.close_after_cleanup = true;
+			self.close_approved = false;
+			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
 		}
 		self.complete_save_folder_close(ctx);
 		// Here too, not only in `ui`: a timed status must end while the window is minimized or
@@ -7955,7 +8006,7 @@ impl eframe::App for Desktop {
 				ctx.request_repaint();
 			}
 		}
-		self.complete_save_folder_close(ctx);
+		self.complete_save_folder_close(&ctx);
 		self.poll_avatars(&ctx);
 		if let Some((scope, result)) = self.group_icon.poll(&self.state) {
 			self.messaging.accept_group_icon(&ctx, scope, result);
@@ -8017,7 +8068,11 @@ impl eframe::App for Desktop {
 				self.uploads.cancel();
 			}
 		}
-		if self.close_after_cleanup && !self.forgetting && !self.cache_clears.pending() {
+		if self.close_after_cleanup
+			&& !self.forgetting
+			&& !self.cache_clears.pending()
+			&& !self.extensions.cleanup_pending()
+		{
 			self.close_after_cleanup = false;
 			self.close_approved = true;
 			self.uploads.cancel();

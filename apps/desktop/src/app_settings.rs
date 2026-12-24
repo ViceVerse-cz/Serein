@@ -60,6 +60,8 @@ impl Settings {
 		{
 			self.state.dirty = false;
 			self.state.failed = false;
+			self.sync_failures = 0;
+			self.retry_after = None;
 			if self.pending != self.committed {
 				self.pending = self.committed.clone();
 			}
@@ -1063,26 +1065,27 @@ mod tests {
 		let mut settings = Settings::from_preferences(Ok(AppPreferences::default()));
 		let mut ui = ui::MessagingUi::default();
 		settings.apply(&mut ui);
+		let notifications = ui.notifications_enabled;
 
 		// A queue-rejected edit that is then reverted needs no write at all.
-		ui.notifications_enabled = !ui.notifications_enabled;
+		ui.notifications_enabled = !notifications;
 		settings.observe(&ui);
 		assert!(settings.state.dirty);
-		ui.notifications_enabled = settings.current.notifications_enabled;
+		ui.notifications_enabled = notifications;
 		settings.observe(&ui);
 		assert!(!settings.state.dirty);
 		assert!(settings.durable());
 		assert!(!settings.save(Some(&cache), 0));
 
 		// A failed write parks the retry; a new edit bypasses the park.
-		ui.notifications_enabled = !ui.notifications_enabled;
+		ui.notifications_enabled = !notifications;
 		settings.observe(&ui);
 		assert!(settings.save(Some(&cache), 0));
 		settings.acknowledge_save(&Err(local_store::StoreError::Unavailable));
 		assert!(settings.state.failed);
 		assert!(!settings.retry_ready());
 		assert!(!settings.save(Some(&cache), 0));
-		ui.notifications_enabled = !ui.notifications_enabled;
+		ui.hide_nitro_emojis = !ui.hide_nitro_emojis;
 		settings.observe(&ui);
 		assert!(settings.save(Some(&cache), 0));
 	}
