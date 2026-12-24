@@ -135,7 +135,7 @@ impl MessagingUi {
 		let hot = response.hovered() || response.has_focus();
 		// The same gap before the scrollbar as conversation rows.
 		let mut row = rect.shrink2(vec2(0.0, 1.0));
-		row.max.x -= design::SEAM;
+		row.max.x -= design::SCROLL_GAP;
 		if active {
 			ui.painter().rect_filled(row, 8, colors.selected);
 		} else if hot {
@@ -158,7 +158,7 @@ impl MessagingUi {
 			ink,
 		);
 		let left = row.left() + 52.0;
-		let right = row.right() - if count > 0 { 22.0 } else { 8.0 };
+		let right = row.right() - if count > 0 { 26.0 } else { 8.0 };
 		let mut text = ui.new_child(
 			egui::UiBuilder::new()
 				.max_rect(egui::Rect::from_min_max(
@@ -175,7 +175,7 @@ impl MessagingUi {
 		if count > 0 {
 			crate::notifications::badge(
 				ui,
-				row.right_center() - vec2(12.0, 0.0),
+				row.right_center() - vec2(14.0, 0.0),
 				count,
 				if active {
 					colors.selected

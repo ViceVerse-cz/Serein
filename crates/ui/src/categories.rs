@@ -1087,9 +1087,9 @@ impl MessagingUi {
 									)
 								})
 								.inner;
-							// A seam-wide gap before the scrollbar, as Discord leaves.
+							// Stop just short of the scrollbar, as Discord does.
 							let row = rect.shrink2(egui::vec2(0.0, 1.0));
-							let row = row.with_max_x(row.right() - design::SEAM);
+							let row = row.with_max_x(row.right() - design::SCROLL_GAP);
 							if draggable && response.drag_started_by(egui::PointerButton::Primary) {
 								response.dnd_set_drag_payload(ChannelDrag(channel.id));
 							}

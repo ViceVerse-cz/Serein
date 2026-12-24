@@ -565,7 +565,7 @@ impl MessagingUi {
 			.inner;
 		// The same gap before the scrollbar as text channel rows.
 		let mut row = rect.shrink2(egui::vec2(0.0, 1.0));
-		row.max.x -= design::SEAM;
+		row.max.x -= design::SCROLL_GAP;
 		let hovered = viewable && (response.hovered() || response.has_focus());
 		if selected {
 			ui.painter().rect_filled(row, 8, colors.selected);
@@ -948,7 +948,7 @@ impl MessagingUi {
 				let hovered = row.contains_pointer() || row.has_focus();
 				// The same gap before the scrollbar as channel rows; hit testing keeps the width.
 				let mut body = rect;
-				body.max.x -= design::SEAM;
+				body.max.x -= design::SCROLL_GAP;
 				if hovered {
 					ui.painter().rect_filled(
 						body.shrink2(egui::vec2(0.0, 1.0)),
