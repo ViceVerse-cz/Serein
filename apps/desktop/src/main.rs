@@ -1175,14 +1175,6 @@ struct Desktop {
 	server_upload: server_upload::ServerUpload,
 	clipboard: Option<clipboard::Paste>,
 	download_close_pending: bool,
-	/// A close is waiting for the last save's folder to reach device preferences.
-	save_folder_close_pending: bool,
-	/// Failed synchronous flushes while that close waits; bounds the wait so a
-	/// permanently failing store cannot trap the window open over a folder hint.
-	save_folder_close_attempts: u8,
-	/// That bound was reached for the current close: let the replacement close
-	/// through instead of re-arming the same wait forever.
-	save_folder_close_exhausted: bool,
 	window: Arc<winit::window::Window>,
 	/// The recent-page request whose cached window was already asked for.
 	cached_history_request: Option<(model::Id, u64)>,
@@ -3017,9 +3009,6 @@ impl Desktop {
 			server_upload: server_upload::ServerUpload::default(),
 			clipboard: None,
 			download_close_pending: false,
-			save_folder_close_pending: false,
-			save_folder_close_attempts: 0,
-			save_folder_close_exhausted: false,
 			window_blur: transparency_available
 				.then(|| platform::window_effects::Blur::new(window.clone())),
 			window,
@@ -3410,87 +3399,15 @@ impl Desktop {
 			self.diagnostics_save = None;
 		}
 	}
-	/// The folder a new save dialog should open in: consume a just-completed
-	/// save's handoff first, so it never opens in a superseded folder.
-	fn save_folder_hint(&mut self) -> Option<String> {
-		if let Some(folder) = self.downloads.take_saved_folder() {
-			self.app_settings.remember_save_folder(folder);
-		} else {
-			self.downloads.poll();
-			if let Some(folder) = self.downloads.take_saved_folder() {
-				self.app_settings.remember_save_folder(folder);
-			}
-		}
-		self.app_settings.current.save_folder.clone()
-	}
-	/// Sends the replacement close when a held close's preferences are durable
-	/// (or its flush budget is spent). Runs from `logic` too, so a minimized
-	/// window can finish closing without a UI pass.
-	fn complete_save_folder_close(&mut self, ctx: &egui::Context) {
-		if self.save_folder_close_pending
-			&& !self.downloads.has_saved_folder()
-			&& (self.app_settings.durable() || self.save_folder_close_attempts >= 3)
-		{
-			self.save_folder_close_pending = false;
-			if self.save_folder_close_attempts >= 3 && !self.app_settings.durable() {
-				self.save_folder_close_exhausted = true;
-			}
-			// Re-check the privacy gate: work accepted while this close waited
-			// must not ride the earlier approval past pending cleanup.
-			let cleanup_pending = self.forgetting || self.cache_clears.pending();
-			if cleanup_pending && !self.tray_window.system_close() {
-				self.close_after_cleanup = true;
-				self.close_approved = false;
-				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-			} else if self.extensions.cleanup_pending() && !self.tray_window.system_close() {
-				self.extension_close_pending = true;
-				self.close_approved = false;
-				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-			} else {
-				ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-			}
-		}
-		if self.save_folder_close_pending {
-			ctx.request_repaint();
-		}
-	}
 	fn save_app_preferences(&mut self) {
 		if self.fixture_only || self.state.demo {
 			return;
 		}
 		self.app_settings.observe(&self.messaging);
-		// Hidden to the tray or closing: no later ui pass is owed, so a queued
-		// write could still be in flight at exit. Persist synchronously instead.
-		let hidden_or_closing = self.tray_window.hidden
-			|| self.save_folder_close_pending
-			|| self.download_close_pending;
-		if hidden_or_closing && self.app_settings.uncommitted() && self.app_settings.retry_ready() {
-			if !self.app_settings.save_sync() {
-				self.save_folder_close_attempts = self.save_folder_close_attempts.saturating_add(1);
-			}
-			let saved = &self.app_settings.state;
-			if self.legacy_proxy_pending
-				&& !saved.dirty
-				&& !saved.saving
-				&& !saved.failed
-				&& self.app_settings.current.network_bypass == self.messaging.network_bypass
-			{
-				self.legacy_proxy_pending = false;
-				network::remove_legacy_plugin();
-			}
-			return;
-		}
 		self.cache_pending += usize::from(
 			self.app_settings
 				.save(self.cache.as_ref(), self.state.generation),
 		);
-		if (self.save_folder_close_pending || self.download_close_pending)
-			&& self.app_settings.uncommitted()
-			&& self.app_settings.retry_ready()
-			&& !self.app_settings.save_sync()
-		{
-			self.save_folder_close_attempts = self.save_folder_close_attempts.saturating_add(1);
-		}
 		let saved = &self.app_settings.state;
 		if self.legacy_proxy_pending
 			&& !saved.dirty
@@ -5877,7 +5794,8 @@ impl Desktop {
 					continue;
 				}
 				cache::Outcome::AppPreferencesSaved(result) => {
-					self.app_settings.acknowledge_save(result);
+					self.app_settings.state.saving = false;
+					self.app_settings.state.failed = result.is_err();
 					continue;
 				}
 				cache::Outcome::MinimizeToTray(result) => {
@@ -7112,65 +7030,13 @@ impl eframe::App for Desktop {
 		}
 	}
 	fn on_exit(&mut self) {
-		// Last chance for a folder saved as the window closed: flush it before exit.
+		// Last chance for a folder saved as the window closed: no later frame
+		// queues preferences, so store the finished save's folder here.
 		if let Some(folder) = self.downloads.take_saved_folder() {
 			self.app_settings.remember_save_folder(folder);
 		}
-		if !self.fixture_only && !self.state.demo && self.app_settings.state.saving {
-			// Bounded wait for the in-flight snapshot so the flush below cannot
-			// race it and lose a folder saved while it was writing.
-			let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
-			while self.app_settings.state.saving && std::time::Instant::now() < deadline {
-				let Some(cache) = self.cache.as_ref() else {
-					break;
-				};
-				let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-				match cache
-					.receive
-					.recv_timeout(remaining.min(std::time::Duration::from_millis(50)))
-				{
-					Ok((_, cache::Outcome::AppPreferencesSaved(result), _)) => {
-						self.app_settings.acknowledge_save(&result);
-					}
-					// A quiet interval is not a disconnection: keep waiting
-					// until the deadline, so a late ack still lands.
-					Ok(_) => {}
-					Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-					Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-				}
-			}
-		}
-		if !self.fixture_only
-			&& !self.state.demo
-			&& !self.app_settings.state.saving
-			&& self.app_settings.uncommitted()
-		{
-			self.app_settings.save_sync();
-		}
-		if !self.fixture_only && !self.state.demo && self.app_settings.state.saving {
-			// The in-flight write outlived the first wait: give it one more
-			// bounded chance to land, then flush the newest folder if it acked.
-			let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
-			while self.app_settings.state.saving && std::time::Instant::now() < deadline {
-				let Some(cache) = self.cache.as_ref() else {
-					break;
-				};
-				let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-				match cache
-					.receive
-					.recv_timeout(remaining.min(std::time::Duration::from_millis(50)))
-				{
-					Ok((_, cache::Outcome::AppPreferencesSaved(result), _)) => {
-						self.app_settings.acknowledge_save(&result);
-					}
-					Ok(_) => {}
-					Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-					Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-				}
-			}
-			if !self.app_settings.state.saving && self.app_settings.uncommitted() {
-				self.app_settings.save_sync();
-			}
+		if !self.fixture_only && !self.state.demo {
+			self.app_settings.flush_on_exit();
 		}
 		diagnostics::record(
 			diagnostics::Category::App,
@@ -7275,76 +7141,6 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.sync_reading_zoom(ctx);
 		self.poll(ctx);
-		// Hidden windows run no ui pass, so drain a finished save's folder here too;
-		// the synchronous flush in `save_app_preferences` below persists it this pass.
-		if let Some(folder) = self.downloads.take_saved_folder() {
-			self.app_settings.remember_save_folder(folder);
-		}
-		if (self.tray_window.hidden
-			|| self.save_folder_close_pending
-			|| ctx.input(|input| input.viewport().minimized == Some(true)))
-			&& !self.fixture_only
-			&& !self.state.demo
-			&& self.app_settings.uncommitted()
-			&& self.app_settings.retry_ready()
-		{
-			// Bounded by the retry counter's backoff, so a contended store
-			// cannot stall tray/session handling on every hidden pass.
-			// Failed flushes count against the held close's budget here too.
-			if !self.app_settings.save_sync() && self.save_folder_close_pending {
-				self.save_folder_close_attempts = self.save_folder_close_attempts.saturating_add(1);
-			}
-		}
-		if let Some(delay) = self.app_settings.retry_delay()
-			&& (!delay.is_zero()
-				|| self.tray_window.hidden
-				|| self.save_folder_close_pending
-				|| ctx.input(|input| input.viewport().minimized == Some(true)))
-		{
-			ctx.request_repaint_after(delay);
-		}
-		// Extension cleanup finishes without a UI pass, so a minimized close
-		// held for it completes here too.
-		if self.extension_close_pending && !self.extensions.cleanup_pending() {
-			self.extension_close_pending = false;
-			if (self.forgetting || self.cache_clears.pending()) && !self.tray_window.system_close()
-			{
-				self.close_after_cleanup = true;
-				self.close_approved = false;
-				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-			} else {
-				ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-			}
-		}
-		// The frame that polls a deletion can register cleanup after the
-		// preference gate approved this close; re-check before it proceeds,
-		// for durable releases as well as exhausted ones.
-		if self.close_approved
-			&& !self.save_folder_close_pending
-			&& (self.save_folder_close_exhausted || self.app_settings.durable())
-			&& (self.forgetting || self.cache_clears.pending())
-			&& !self.tray_window.system_close()
-		{
-			self.close_after_cleanup = true;
-			self.close_approved = false;
-			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-		}
-		// A deferred close resumes from logic too, so a minimized window
-		// finishes once cleanup acknowledges, keeping every guard.
-		if self.close_after_cleanup
-			&& !self.forgetting
-			&& !self.cache_clears.pending()
-			&& !self.extensions.cleanup_pending()
-			&& !self.downloads.has_saved_folder()
-			&& (self.app_settings.durable() || self.save_folder_close_attempts >= 3)
-		{
-			self.close_after_cleanup = false;
-			self.close_approved = true;
-			self.save_folder_close_exhausted = false;
-			self.uploads.cancel();
-			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-		}
-		self.complete_save_folder_close(ctx);
 		// Here too, not only in `ui`: a timed status must end while the window is minimized or
 		// hidden, when eframe runs only `logic`.
 		self.sync_own_presence(ctx);
@@ -8019,10 +7815,6 @@ impl eframe::App for Desktop {
 		}
 		if close_requested {
 			self.downloads.cancel();
-			// A save the worker finished as the window closed still counts.
-			if let Some(folder) = self.downloads.take_saved_folder() {
-				self.app_settings.remember_save_folder(folder);
-			}
 		}
 		if close_requested && self.downloads.is_active() {
 			self.download_close_pending = true;
@@ -8032,24 +7824,6 @@ impl eframe::App for Desktop {
 			self.download_close_pending = false;
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 		}
-		// Hold a real close until a just-saved folder is owned by device preferences:
-		// drain it, let this frame's save queue it, then wait for that write.
-		if close_requested
-			&& !self.save_folder_close_pending
-			&& (self.downloads.has_saved_folder() || self.app_settings.awaiting_save())
-			&& !self.downloads.is_active()
-		{
-			if let Some(folder) = self.downloads.take_saved_folder() {
-				self.app_settings.remember_save_folder(folder);
-			}
-			if self.app_settings.awaiting_save() && !self.save_folder_close_exhausted {
-				self.save_folder_close_pending = true;
-				self.save_folder_close_attempts = 0;
-				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-				ctx.request_repaint();
-			}
-		}
-		self.complete_save_folder_close(&ctx);
 		self.poll_avatars(&ctx);
 		if let Some((scope, result)) = self.group_icon.poll(&self.state) {
 			self.messaging.accept_group_icon(&ctx, scope, result);
@@ -8111,11 +7885,7 @@ impl eframe::App for Desktop {
 				self.uploads.cancel();
 			}
 		}
-		if self.close_after_cleanup
-			&& !self.forgetting
-			&& !self.cache_clears.pending()
-			&& !self.extensions.cleanup_pending()
-		{
+		if self.close_after_cleanup && !self.forgetting && !self.cache_clears.pending() {
 			self.close_after_cleanup = false;
 			self.close_approved = true;
 			self.uploads.cancel();
@@ -8491,7 +8261,6 @@ impl eframe::App for Desktop {
 			if std::mem::take(&mut self.messaging.downloads().cancel_requested) {
 				self.downloads.cancel();
 			}
-			let folder = self.save_folder_hint();
 			if let Some((media, copy)) = self.messaging.downloads().embed_request.take()
 				&& !self.state.demo
 				&& !self.fixture_only
@@ -8501,7 +8270,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
-					folder.as_deref(),
+					self.app_settings.current.save_folder.as_deref(),
 				) {
 				self.state.status = error;
 			}
@@ -8522,7 +8291,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
-					folder.as_deref(),
+					self.app_settings.current.save_folder.as_deref(),
 				) {
 				self.state.status = error;
 			}
@@ -8831,9 +8600,6 @@ impl eframe::App for Desktop {
 		}
 		self.sync_customization(&ctx);
 		self.save_app_preferences();
-		if self.save_folder_close_pending {
-			ctx.request_repaint();
-		}
 		self.messaging.updates_save_failed = self.app_settings.state.failed;
 		self.save_reading_preferences(&ctx);
 		self.sync_own_presence(&ctx);

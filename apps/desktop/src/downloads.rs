@@ -62,10 +62,6 @@ pub struct Downloads {
 	/// Folder of the last completed save, until the application stores it.
 	saved_folder: Arc<Mutex<Option<String>>>,
 }
-fn saved_folder(slot: &Arc<Mutex<Option<String>>>) -> std::sync::MutexGuard<'_, Option<String>> {
-	slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 impl Downloads {
 	pub fn start(
 		&mut self,
@@ -169,7 +165,7 @@ impl Downloads {
 			done
 		});
 		let copy_cleanup_failed = self.copy_cleanup_failed.clone();
-		let folder_slot = self.saved_folder.clone();
+		let saved_folder = self.saved_folder.clone();
 		let cancelled = Arc::new(AtomicBool::new(false));
 		let wake_cancel = Arc::new(Notify::new());
 		let done = Arc::new(AtomicBool::new(false));
@@ -247,9 +243,10 @@ impl Downloads {
 						}
 					} else if cfg!(target_os = "linux")
 						&& let Some(folder) = path.parent().and_then(Path::to_str)
+						&& let Ok(mut saved) = saved_folder.lock()
 					{
 						// Windows and macOS dialogs reopen the last used folder themselves.
-						*saved_folder(&folder_slot) = Some(folder.to_owned());
+						*saved = Some(folder.to_owned());
 					}
 					Ok(())
 				});
@@ -309,10 +306,7 @@ impl Downloads {
 		&self.status
 	}
 	pub fn take_saved_folder(&self) -> Option<String> {
-		saved_folder(&self.saved_folder).take()
-	}
-	pub fn has_saved_folder(&self) -> bool {
-		saved_folder(&self.saved_folder).is_some()
+		self.saved_folder.lock().ok()?.take()
 	}
 	pub fn is_active(&self) -> bool {
 		self.job.is_some()
@@ -327,8 +321,6 @@ impl Downloads {
 		}
 	}
 	pub fn cancel(&mut self) {
-		// Drain a save that already finished so its folder is not lost to the cancel.
-		self.poll();
 		self.clipboard_owner.take();
 		if let Some(job) = &self.job {
 			job.cancelled.store(true, Ordering::Release);

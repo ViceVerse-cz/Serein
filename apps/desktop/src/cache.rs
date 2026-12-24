@@ -224,20 +224,6 @@ impl HistoryClears {
 	}
 }
 impl Cache {
-	/// Channel-backed cache for unit tests, mirroring the queue-full retry test's setup.
-	#[cfg(test)]
-	pub fn for_test(
-		send: SyncSender<(u64, Id, u64, Operation, Reservation)>,
-		receive: Receiver<(u64, Outcome, Reservation)>,
-	) -> Self {
-		Self {
-			send,
-			receive,
-			budget: Arc::new(Budget::default()),
-			history: Arc::new(HistorySafety::default()),
-		}
-	}
-
 	pub fn delete_messages(&self, generation: u64, account: Id, channel: Id, ids: Vec<Id>) -> bool {
 		let blocked = !self.history.allows(self.history.epoch());
 		self.history.invalidate();
@@ -926,9 +912,11 @@ mod tests {
 			.notifications_enabled;
 		for enabled in [!initial, initial] {
 			let mut store = Ok(LocalStore::open(&path).unwrap());
-			let mut settings = crate::app_settings::Settings::from_preferences(
-				store.as_ref().unwrap().app_preferences(),
-			);
+			let mut settings = crate::app_settings::Settings {
+				current: store.as_ref().unwrap().app_preferences().unwrap(),
+				loaded: true,
+				..Default::default()
+			};
 			let mut view = ui::MessagingUi::default();
 			settings.apply(&mut view);
 			view.notifications_enabled = enabled;
@@ -952,8 +940,10 @@ mod tests {
 			));
 			drop(store);
 			let reopened = LocalStore::open(&path).unwrap();
-			let restored =
-				crate::app_settings::Settings::from_preferences(reopened.app_preferences());
+			let restored = crate::app_settings::Settings {
+				current: reopened.app_preferences().unwrap(),
+				..Default::default()
+			};
 			let mut restarted_view = ui::MessagingUi::default();
 			restored.apply(&mut restarted_view);
 			assert_eq!(restarted_view.notifications_enabled, enabled);

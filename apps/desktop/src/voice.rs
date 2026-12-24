@@ -2554,7 +2554,10 @@ pub fn debug_mic_preview_check() {
 	view.preview_settings("voice");
 	let legacy: local_store::AppPreferences =
 		serde_json::from_str(r#"{"voice_noise_suppression":true}"#).unwrap();
-	let mut preferences = crate::app_settings::Settings::from_preferences(Ok(legacy));
+	let mut preferences = crate::app_settings::Settings {
+		current: legacy,
+		..Default::default()
+	};
 	preferences.apply(&mut view);
 	assert_eq!(
 		view.voice_processing.effective().suppression,

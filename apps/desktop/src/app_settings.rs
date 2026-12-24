@@ -8,14 +8,6 @@ pub struct Settings {
 	pub current: AppPreferences,
 	pub loaded: bool,
 	pub state: crate::toggle_setting::Settings,
-	/// Snapshot last handed to the storage worker, and what it last acknowledged.
-	/// A failed write keeps its value uncommitted here, so the next `save` retries
-	/// it even when nothing else changed, without overwriting a newer edit.
-	pending: Option<AppPreferences>,
-	committed: Option<AppPreferences>,
-	/// Consecutive worker/sync write failures, driving `retry_after` backoff.
-	sync_failures: u32,
-	retry_after: Option<std::time::Instant>,
 }
 
 /// The rules as they may be persisted: valid ones only, in order, within the
@@ -45,44 +37,7 @@ impl Settings {
 			..Self::default()
 		};
 		settings.state.failed = !settings.loaded;
-		if settings.loaded {
-			settings.pending = Some(settings.current.clone());
-			settings.committed = settings.pending.clone();
-		}
 		settings
-	}
-	/// The store already holds `current`: a revert to the committed snapshot
-	/// needs no write, so drop the stale dirty/failure state (and snapshot).
-	fn reconcile_committed(&mut self) {
-		if !self.state.saving
-			&& self.committed.is_some()
-			&& self.committed.as_ref() == Some(&self.current)
-		{
-			self.state.dirty = false;
-			self.state.failed = false;
-			self.sync_failures = 0;
-			self.retry_after = None;
-			if self.pending != self.committed {
-				self.pending = self.committed.clone();
-			}
-		}
-	}
-	/// Whether an automatic retry may run yet; a new snapshot bypasses this.
-	pub fn retry_ready(&self) -> bool {
-		self.retry_after
-			.is_none_or(|deadline| std::time::Instant::now() >= deadline)
-	}
-	/// How long until the next automatic retry is due, if one is scheduled.
-	pub fn retry_delay(&self) -> Option<std::time::Duration> {
-		self.retry_after
-			.map(|deadline| deadline.saturating_duration_since(std::time::Instant::now()))
-	}
-	fn note_sync_failure(&mut self) {
-		self.state.failed = true;
-		self.sync_failures = self.sync_failures.saturating_add(1);
-		let shift = self.sync_failures.saturating_sub(1).min(5);
-		self.retry_after =
-			Some(std::time::Instant::now() + std::time::Duration::from_millis(250 << shift));
 	}
 	pub fn save(&mut self, cache: Option<&crate::cache::Cache>, generation: u64) -> bool {
 		// Never replace an unread preference row with startup defaults after a read failure.
@@ -95,17 +50,7 @@ impl Settings {
 		}
 		if !self.current.is_valid() {
 			// Window geometry changes without `observe`; the remembered folder gives way to it too.
-			// `pending` keeps the exact handed-over snapshot until its result arrives.
 			self.current.save_folder = None;
-		}
-		self.reconcile_committed();
-		if !self.state.dirty {
-			return false;
-		}
-		// Back off after failed writes; a newer snapshot retries immediately.
-		// Queue rejections never arm this, so a full queue still retries next frame.
-		if !self.retry_ready() && self.pending.as_ref() == Some(&self.current) {
-			return false;
 		}
 		let accepted = cache.is_some_and(|cache| {
 			cache.queue(
@@ -114,9 +59,6 @@ impl Settings {
 				crate::cache::Operation::SaveAppPreferences(Box::new(self.current.clone())),
 			)
 		});
-		if accepted {
-			self.pending = Some(self.current.clone());
-		}
 		// A full cache queue must not turn a device preference into a session-only change.
 		self.state.dirty = !accepted;
 		self.state.saving = accepted;
@@ -127,106 +69,34 @@ impl Settings {
 	/// stored with it.
 	pub fn remember_save_folder(&mut self, folder: String) {
 		if self.current.save_folder.as_ref() == Some(&folder) {
-			// A repeat save to the same folder retries a write that never committed.
-			if self.committed.as_ref().is_some_and(|committed| {
-				committed.save_folder.as_ref() == Some(&folder) && committed == &self.current
-			}) {
-				return;
-			}
-			if self.current.is_valid() {
-				self.state.dirty = true;
-				self.sync_failures = 0;
-				self.retry_after = None;
-			}
 			return;
 		}
 		let previous = self.current.save_folder.replace(folder);
 		if self.current.is_valid() {
 			self.state.dirty = true;
-			self.sync_failures = 0;
-			self.retry_after = None;
 		} else {
 			self.current.save_folder = previous;
 		}
 	}
-	/// Whether the latest snapshot still needs a (re)try: edited since the last
-	/// save, or handed over but never acknowledged as stored.
-	/// Whether the handed-over snapshot is known to be stored and still current.
-	pub fn durable(&self) -> bool {
-		self.loaded
-			&& !self.state.saving
-			&& self.pending.is_some()
-			&& self.pending == self.committed
-			&& self.committed.as_ref() == Some(&self.current)
-	}
-	/// Whether a write is in flight, edited since the last save, or handed over
-	/// but never acknowledged as stored.
-	pub fn awaiting_save(&self) -> bool {
-		self.loaded && (self.state.saving || self.state.dirty || self.pending != self.committed)
-	}
-	pub fn uncommitted(&self) -> bool {
-		self.loaded
-			&& !self.state.saving
-			&& (self.state.dirty || self.pending.is_some() && self.committed != self.pending)
-	}
-	/// Records a storage outcome for the snapshot `Settings::save` last handed over.
-	/// Failure leaves that snapshot uncommitted and dirty, so a later save retries
-	/// it unless a newer edit has already superseded it.
-	pub fn acknowledge_save(&mut self, result: &Result<(), local_store::StoreError>) {
-		self.state.saving = false;
-		self.state.failed = result.is_err();
-		match self.pending.clone() {
-			Some(pending) if result.is_ok() => {
-				self.committed = Some(pending.clone());
-				self.sync_failures = 0;
-				self.retry_after = None;
-				if self.current == pending {
-					self.state.dirty = false;
-				}
-			}
-			Some(_) => {
-				self.state.dirty = true;
-				self.note_sync_failure();
-			}
-			None => {}
-		}
-	}
-	/// Writes the current preferences synchronously, for when no later frame will
-	/// run (window close / exit). Returns whether anything was stored.
-	pub fn save_sync(&mut self) -> bool {
-		// Never race the worker: its older snapshot may land after this write.
-		if self.state.saving {
-			return false;
-		}
-		if !self.loaded {
-			self.state.failed = true;
-			return false;
-		}
-		self.reconcile_committed();
-		if self.committed.as_ref() == Some(&self.current) {
-			return true;
+	/// Stores a pending preference row synchronously when no later frame will
+	/// queue it, as at exit. Skips a write already in flight so an older
+	/// snapshot cannot land after the newer one.
+	pub fn flush_on_exit(&mut self) {
+		if !self.loaded || self.state.saving || !self.state.dirty {
+			return;
 		}
 		if !self.current.is_valid() {
 			self.current.save_folder = None;
 		}
-		if !self.current.is_valid() {
-			self.note_sync_failure();
-			return false;
+		match local_store::LocalStore::open_default()
+			.and_then(|store| store.save_app_preferences(&self.current))
+		{
+			Ok(()) => {
+				self.state.dirty = false;
+				self.state.failed = false;
+			}
+			Err(_) => self.state.failed = true,
 		}
-		let stored = local_store::LocalStore::open_default()
-			.and_then(|store| store.save_app_preferences(&self.current.clone()))
-			.is_ok();
-		if stored {
-			self.pending = Some(self.current.clone());
-			self.committed = self.pending.clone();
-			self.state.dirty = false;
-			self.state.failed = false;
-			self.sync_failures = 0;
-			self.retry_after = None;
-		} else {
-			self.note_sync_failure();
-		}
-		stored
 	}
 	/// Marks changed, valid device preferences for asynchronous persistence.
 	pub fn observe(&mut self, ui: &ui::MessagingUi) {
@@ -297,14 +167,12 @@ impl Settings {
 			self.state.touched = true;
 			if !value.is_valid() {
 				// The remembered folder gives way to an edit that needs its space in the row.
-				// `pending` keeps the exact handed-over snapshot until its result arrives.
 				value.save_folder = None;
 			}
 			self.state.failed = !value.is_valid();
 			if value.is_valid() {
 				self.current = value;
 				self.state.dirty = true;
-				self.reconcile_committed();
 			}
 		}
 	}
@@ -1014,80 +882,6 @@ mod tests {
 		settings.save(None, 0);
 		assert!(settings.current.save_folder.is_none());
 		assert!(settings.current.is_valid());
-	}
-
-	#[test]
-	fn failed_save_stays_retryable_without_overwriting_newer_edits() {
-		use std::sync::mpsc;
-		let (send, _commands) = mpsc::sync_channel(16);
-		let (_events, receive) = mpsc::sync_channel(16);
-		let cache = crate::cache::Cache::for_test(send, receive);
-		let mut settings = Settings {
-			loaded: true,
-			..Default::default()
-		};
-		settings.remember_save_folder("/mnt/pictures".into());
-		assert!(settings.save(Some(&cache), 0));
-		settings.acknowledge_save(&Err(local_store::StoreError::Unavailable));
-		assert!(settings.state.dirty);
-		assert!(settings.state.failed);
-		assert!(settings.uncommitted());
-		// Re-saving to the same folder asks for the retry the failure needs.
-		settings.remember_save_folder("/mnt/pictures".into());
-		assert!(settings.state.dirty);
-		assert!(settings.save(Some(&cache), 0));
-
-		// A newer edit supersedes the failed snapshot; its late failure must not
-		// clear the newer edit or resurrect anything.
-		settings.current.notifications_enabled = !settings.current.notifications_enabled;
-		settings.state.dirty = true;
-		settings.acknowledge_save(&Err(local_store::StoreError::Unavailable));
-		assert!(settings.state.dirty);
-		assert_eq!(
-			settings.current.save_folder.as_deref(),
-			Some("/mnt/pictures")
-		);
-		assert!(settings.save(Some(&cache), 0));
-		settings.acknowledge_save(&Ok(()));
-		assert!(!settings.state.dirty);
-		assert!(!settings.state.failed);
-		assert!(!settings.uncommitted());
-		// Committed and unchanged: no further write is queued.
-		assert!(!settings.save(Some(&cache), 0));
-	}
-
-	#[test]
-	fn reverting_to_the_committed_snapshot_clears_dirty_and_backs_off_after_failure() {
-		use std::sync::mpsc;
-		let (send, _commands) = mpsc::sync_channel(16);
-		let (_events, receive) = mpsc::sync_channel(16);
-		let cache = crate::cache::Cache::for_test(send, receive);
-		let mut settings = Settings::from_preferences(Ok(AppPreferences::default()));
-		let mut ui = ui::MessagingUi::default();
-		settings.apply(&mut ui);
-		let notifications = ui.notifications_enabled;
-
-		// A queue-rejected edit that is then reverted needs no write at all.
-		ui.notifications_enabled = !notifications;
-		settings.observe(&ui);
-		assert!(settings.state.dirty);
-		ui.notifications_enabled = notifications;
-		settings.observe(&ui);
-		assert!(!settings.state.dirty);
-		assert!(settings.durable());
-		assert!(!settings.save(Some(&cache), 0));
-
-		// A failed write parks the retry; a new edit bypasses the park.
-		ui.notifications_enabled = !notifications;
-		settings.observe(&ui);
-		assert!(settings.save(Some(&cache), 0));
-		settings.acknowledge_save(&Err(local_store::StoreError::Unavailable));
-		assert!(settings.state.failed);
-		assert!(!settings.retry_ready());
-		assert!(!settings.save(Some(&cache), 0));
-		ui.hide_nitro_emojis = !ui.hide_nitro_emojis;
-		settings.observe(&ui);
-		assert!(settings.save(Some(&cache), 0));
 	}
 
 	#[test]
