@@ -6313,6 +6313,7 @@ notification-settings-sound-viewer-joined-stream = 視聴者が配信に参加
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = キーボードショートカット一覧を表示
+keybinds-action-open-settings = 設定を開く
 keybinds-action-switch-conversation = 会話を切り替える
 keybinds-action-search-conversation = 現在の会話を検索
 keybinds-action-close-overlay = 設定またはダイアログを閉じる

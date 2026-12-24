@@ -6341,6 +6341,7 @@ notification-settings-sound-viewer-joined-stream = 觀眾已加入直播
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = 顯示鍵盤快速鍵清單
+keybinds-action-open-settings = 開啟設定
 keybinds-action-switch-conversation = 切換對話
 keybinds-action-search-conversation = 搜尋目前的對話
 keybinds-action-close-overlay = 關閉設定或對話方塊

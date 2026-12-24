@@ -6435,6 +6435,7 @@ impl MessagingUi {
 			self.extensions.report_error(error);
 		}
 		self.keybinds_shortcut(&ctx);
+		self.settings_shortcuts(&ctx);
 		self.theme_preview_navigation(ui);
 		let settings_open =
 			self.settings.open || self.server_settings.is_open() || self.channel_menu.is_open();

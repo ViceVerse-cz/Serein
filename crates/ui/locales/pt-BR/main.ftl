@@ -6403,6 +6403,7 @@ notification-settings-sound-viewer-joined-stream = Um espectador entrou na trans
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Mostrar lista de atalhos do teclado
+keybinds-action-open-settings = Abrir configurações
 keybinds-action-switch-conversation = Alternar conversa
 keybinds-action-search-conversation = Pesquisar na conversa atual
 keybinds-action-close-overlay = Fechar configurações ou caixa de diálogo

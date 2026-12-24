@@ -6389,6 +6389,7 @@ notification-settings-sound-viewer-joined-stream = Người xem đã tham gia bu
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Hiển thị danh sách phím tắt
+keybinds-action-open-settings = Mở cài đặt
 keybinds-action-switch-conversation = Chuyển cuộc trò chuyện
 keybinds-action-search-conversation = Tìm kiếm trong cuộc trò chuyện hiện tại
 keybinds-action-close-overlay = Đóng cài đặt hoặc hộp thoại

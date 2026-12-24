@@ -6401,6 +6401,7 @@ notification-settings-sound-viewer-joined-stream = Zuschauer ist dem Stream beig
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Tastenkürzelliste anzeigen
+keybinds-action-open-settings = Einstellungen öffnen
 keybinds-action-switch-conversation = Unterhaltung wechseln
 keybinds-action-search-conversation = Aktuelle Unterhaltung durchsuchen
 keybinds-action-close-overlay = Einstellungen oder Dialog schließen

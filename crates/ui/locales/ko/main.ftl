@@ -6353,6 +6353,7 @@ notification-settings-sound-viewer-joined-stream = 시청자가 방송에 참여
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = 키보드 단축키 목록 표시
+keybinds-action-open-settings = 설정 열기
 keybinds-action-switch-conversation = 대화 전환
 keybinds-action-search-conversation = 현재 대화 검색
 keybinds-action-close-overlay = 설정 또는 대화 상자 닫기

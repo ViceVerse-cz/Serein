@@ -6406,6 +6406,7 @@ notification-settings-sound-viewer-joined-stream = Un espectador se unió a la t
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Mostrar la lista de atajos de teclado
+keybinds-action-open-settings = Abrir ajustes
 keybinds-action-switch-conversation = Cambiar de conversación
 keybinds-action-search-conversation = Buscar en la conversación actual
 keybinds-action-close-overlay = Cerrar ajustes o diálogo
