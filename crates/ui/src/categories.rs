@@ -1123,6 +1123,11 @@ impl MessagingUi {
 							} else {
 								row
 							};
+							// Discord leaves a seam-wide gap between the highlight and the scrollbar.
+							let highlight = egui::Rect::from_min_max(
+								highlight.min,
+								egui::pos2(highlight.right() - design::SEAM, highlight.bottom()),
+							);
 							if active {
 								ui.painter().rect_filled(highlight, 8, colors.selected);
 							} else if hovered {
@@ -1140,7 +1145,7 @@ impl MessagingUi {
 								self.avatars.paint_nameplate(
 									ui,
 									user,
-									row,
+									highlight,
 									8,
 									hovered,
 									access.muted(),
@@ -1190,12 +1195,31 @@ impl MessagingUi {
 								.map_or(if count > 0 { 34.0 } else { 0.0 }, |label| {
 									label.size().x + 12.0
 								});
+							let dm_close = dm_list && matches!(channel.kind, 1 | 3);
+							let close_enabled = if channel.kind == 3 {
+								(state.demo || state.gateway_connected)
+									&& !state.group_action_pending()
+									&& !state.user_action_pending()
+							} else {
+								crate::profiles::actions_enabled(state)
+							};
+							let close_id = ui.make_persistent_id(("dm-row-close", channel.id));
+							let close_focused = ui
+								.ctx()
+								.memory(|memory| memory.focused())
+								.is_some_and(|id| id == close_id);
+							let close_width = if dm_close && (hovered || close_focused) {
+								28.0
+							} else {
+								0.0
+							};
 							let trailing = badge_width
+								+ close_width
 								+ if external.is_some() { 30.0 } else { 0.0 }
 								+ channel_marks::trailing(access);
 							let content = egui::Rect::from_min_max(
 								egui::pos2(highlight.left() + 8.0, row.top()),
-								egui::pos2(row.right() - 8.0 - trailing, row.bottom()),
+								egui::pos2(highlight.right() - 8.0 - trailing, row.bottom()),
 							);
 							let mut inner = ui.new_child(
 								egui::UiBuilder::new()
@@ -1339,6 +1363,7 @@ impl MessagingUi {
 							let in_voice =
 								direct_user.is_some_and(|user| voice_users.contains(&user.id));
 							let mut tag_clicked = false;
+							let mut close_clicked = false;
 							let mut show_name = |ui: &mut egui::Ui| {
 								ui.allocate_ui_with_layout(
 									egui::vec2(ui.available_width(), 18.0_f32.max(name_size + 2.0)),
@@ -1440,7 +1465,8 @@ impl MessagingUi {
 								let mut open = ui.new_child(
 									egui::UiBuilder::new()
 										.max_rect(egui::Rect::from_center_size(
-											row.right_center() - egui::vec2(18.0 + lane, 0.0),
+											highlight.right_center()
+												- egui::vec2(18.0 + lane + close_width, 0.0),
 											egui::Vec2::splat(28.0),
 										))
 										.layout(egui::Layout::left_to_right(egui::Align::Center)),
@@ -1457,16 +1483,20 @@ impl MessagingUi {
 								}
 							}
 							if let Some(label) = new_label {
-								let pos = row.right_center()
-									- egui::vec2(8.0 + lane + label.size().x, label.size().y * 0.5);
+								let pos = highlight.right_center()
+									- egui::vec2(
+										8.0 + lane + close_width + label.size().x,
+										label.size().y * 0.5,
+									);
 								ui.painter().galley(pos, label, colors.muted);
 							}
 							if count > 0 {
 								crate::notifications::badge(
 									ui,
-									row.right_center()
+									highlight.right_center()
 										- egui::vec2(
 											20.0 + lane
+												+ close_width
 												+ if external.is_some() { 30.0 } else { 0.0 },
 											0.0,
 										),
@@ -1479,6 +1509,64 @@ impl MessagingUi {
 										colors.sidebar
 									},
 								);
+							}
+							if dm_close {
+								let close_rect = egui::Rect::from_center_size(
+									highlight.right_center() - egui::vec2(18.0, 0.0),
+									egui::vec2(28.0, 28.0),
+								);
+								let close = ui.interact(
+									close_rect,
+									close_id,
+									if close_enabled {
+										egui::Sense::click()
+									} else {
+										egui::Sense::hover()
+									},
+								);
+								let label = language.text(if channel.kind == 3 {
+									"group-menu-menu-leave-group"
+								} else {
+									"user-menu-contents-close-dm"
+								});
+								close.widget_info(|| {
+									egui::WidgetInfo::labeled(
+										egui::Role::Button,
+										close_enabled,
+										&label,
+									)
+								});
+								if hovered || close.hovered() || close.has_focus() {
+									if close.hovered() || close.has_focus() {
+										ui.painter().rect_filled(close_rect, 6, colors.hover);
+									}
+									crate::icons::paint(
+										ui.painter(),
+										crate::icons::Icon::Close,
+										egui::Rect::from_center_size(
+											close_rect.center(),
+											egui::Vec2::splat(crate::icons::button_glyph_size(
+												28.0,
+											)),
+										),
+										if !close_enabled {
+											colors.muted.gamma_multiply(0.5)
+										} else if close.hovered() || close.has_focus() {
+											colors.text_strong
+										} else {
+											colors.muted
+										},
+									);
+								}
+								if close_enabled && close.on_hover_text(label).clicked() {
+									close_clicked = true;
+									if channel.kind == 3 {
+										self.group_menu.open(state, channel, false);
+									} else {
+										self.user_action =
+											Some(crate::user_menu::Action::CloseDm(channel.id));
+									}
+								}
 							}
 							if let Some(glyph) = glyph {
 								channel_marks::paint(
@@ -1551,10 +1639,10 @@ impl MessagingUi {
 							if channel.guild.is_some() {
 								self.channel_menu.context(&response, state, channel, view);
 							}
-							if enabled {
+							if enabled && !close_clicked {
 								self.preload.conversation(&response, || Some(channel.id));
 							}
-							if enabled && response.clicked() && !tag_clicked {
+							if enabled && response.clicked() && !tag_clicked && !close_clicked {
 								selected = Some(channel.id);
 							}
 							if !enabled
@@ -1820,6 +1908,100 @@ mod tests {
 		assert!(
 			!click(egui::pos2(120.0, 22.0)),
 			"the caption itself is not a button"
+		);
+	}
+
+	#[test]
+	fn clicking_a_dm_rows_close_button_closes_it_without_selecting_it() {
+		const WIDTH: f32 = 280.0;
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let mut view = MessagingUi::default();
+		let mut state = test_support::demo_state();
+		let initial = state.selected;
+		let mut commands = Vec::new();
+		let mut selections = Vec::new();
+		let mut render = |events: Vec<egui::Event>| {
+			let output = ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(WIDTH, 900.0),
+					)),
+					events,
+					..Default::default()
+				},
+				|ui| {
+					selections.push(view.channel_list(ui, &mut state));
+					if let Some(action) = view.user_action.take()
+						&& let Some(command) = crate::user_menu::prepare(action, &mut state)
+					{
+						commands.push(command);
+					}
+				},
+			);
+			fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+				match shape {
+					egui::Shape::Text(text) => out.push((
+						text.galley.job.text.clone(),
+						text.galley.rect.translate(text.pos.to_vec2()),
+					)),
+					egui::Shape::Vec(children) => {
+						for shape in children {
+							walk(shape, out);
+						}
+					}
+					_ => {}
+				}
+			}
+			let mut text = vec![];
+			for clipped in &output.shapes {
+				walk(&clipped.shape, &mut text);
+			}
+			output.drop_without_applying_deltas();
+			text
+		};
+		render(vec![]);
+		let text = render(vec![]);
+		let name = text
+			.iter()
+			.find(|(label, _)| label == "Robin (synthetic)")
+			.map(|(_, rect)| *rect)
+			.expect("the demo DM row is painted");
+		let pos = egui::pos2(WIDTH - 26.0, name.center().y);
+		render(vec![egui::Event::PointerMoved(pos)]);
+		for pressed in [true, false] {
+			render(vec![egui::Event::PointerButton {
+				pos,
+				button: egui::PointerButton::Primary,
+				pressed,
+				modifiers: egui::Modifiers::NONE,
+			}]);
+		}
+		render(vec![]);
+		assert_eq!(
+			commands
+				.iter()
+				.filter(|command| matches!(
+					command,
+					client_core::Command::UserAction {
+						action: client_core::user_actions::Action::CloseDm(model::Id(22)),
+						..
+					}
+				))
+				.count(),
+			1,
+			"the X emits the DM close action once"
+		);
+		assert!(
+			selections
+				.iter()
+				.all(|selected| *selected != Some(model::Id(22))),
+			"the X must not also select the DM: {selections:?}"
+		);
+		assert_eq!(
+			state.selected, initial,
+			"closing leaves the open chat alone"
 		);
 	}
 
