@@ -9,7 +9,8 @@ pub enum Action {
 	Add(egui::Rect, egui::Id),
 }
 
-/// Width of the inline add-reaction pill, shared by [`show`] and [`estimated_height`].
+/// Width of the inline add-reaction pill, shared by [`show`] and [`estimated_height`]. The pill
+/// keeps this much space even while hidden, so showing it on hover never reflows the row.
 const ADD_WIDTH: f32 = 34.0;
 
 fn reacting_names<'a>(names: impl Iterator<Item = &'a str>, count: u32) -> String {
@@ -115,6 +116,9 @@ pub fn estimated_height(
 }
 
 #[allow(clippy::too_many_arguments)]
+// `add_visible`: the add-reaction pill is painted only while the message is hovered
+// or focused, or its emoji picker is open. Its space is reserved either way
+// (see [`ADD_WIDTH`]), so row heights and wrapping do not change when it appears.
 pub fn show(
 	ui: &mut egui::Ui,
 	reactions: Option<&[Reaction]>,
@@ -126,6 +130,7 @@ pub fn show(
 	details: Option<&client_core::reactions::ReactionUsers>,
 	can_react: impl Fn(&ReactionEmoji, bool) -> bool,
 	can_add: bool,
+	add_visible: bool,
 ) -> Option<Action> {
 	// Unknown cached counts are not a failure while history/reactions are loading.
 	// Allocate no placeholder row, so reaction-free messages do not jump in height.
@@ -288,10 +293,28 @@ pub fn show(
 			}
 		}
 		// Hidden, not disabled, when the reader cannot add: a greyed pill beside the
-		// live ones would read as a broken reaction.
+		// live ones would read as a broken reaction. Merely not hovered: the pill keeps
+		// its space but paints nothing, so the row does not jump when it appears.
 		if can_add && enabled && !writing && !refreshing {
 			let label = crate::i18n::translate("reactions-add-button-add-reaction");
-			let response = ui.add(inline_add_button());
+			// The pill keeps its stable per-message id, focus, and accessible name while
+			// its glyph is hidden. `egui::Button` fixes its own auto id, so the pill is
+			// allocated directly with `pill_id` (through the parent layout, so it still
+			// wraps with the other reactions) and painted by hand, like the quick
+			// reactions. Focus is scoped to this pill's id (not whichever widget is
+			// focused); resolving it from last pass draws the glyph a pass after tabbing
+			// onto it, so only the gain that first reveals a hidden pill requests the
+			// extra repaint.
+			let pill_id = ui.make_persistent_id(("add-reaction", message));
+			let focused = ui
+				.ctx()
+				.memory(|memory| memory.focused())
+				.is_some_and(|id| id == pill_id);
+			let response = inline_add_button(ui, pill_id, add_visible || focused);
+			debug_assert_eq!(response.id, pill_id);
+			if response.gained_focus() && !add_visible {
+				ui.ctx().request_repaint();
+			}
 			response.widget_info(|| {
 				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
 			});
@@ -304,20 +327,41 @@ pub fn show(
 	action
 }
 
-/// The inline add-reaction pill button (icon only; its label is the accessible name).
-fn inline_add_button() -> egui::Button<'static> {
-	// 18px matches the emoji images in the neighbouring pills; the colour follows
-	// the button's state (fallback_text_color) instead of a baked-in ink.
-	egui::Button::new(egui::Atom::paint(egui::Vec2::splat(18.0), |ui, args| {
-		crate::icons::paint(
-			ui.painter(),
-			crate::icons::Icon::Smile,
-			args.rect,
-			args.fallback_text_color,
-		);
-	}))
-	.min_size(egui::vec2(ADD_WIDTH, 26.0))
-	.corner_radius(6)
+/// The inline add-reaction pill (icon only; its label is the accessible name). Painted
+/// only while its row is hovered, its picker is open, or it holds keyboard focus; the reserved
+/// space stays either way (see [`ADD_WIDTH`]), so the row does not jump when it appears.
+///
+/// `egui::Button` always takes its own auto id, so the pill cannot carry a stable
+/// id through it. This allocates through the parent layout (so it still wraps with
+/// the other reactions) and interacts at `id`, then paints the same frame as a
+/// button, like the quick reactions do.
+fn inline_add_button(ui: &mut egui::Ui, id: egui::Id, shown: bool) -> egui::Response {
+	let size = egui::vec2(ADD_WIDTH, 26.0);
+	// Reserve space only; interacting at `id` once keeps a single focusable control,
+	// so Tab cannot land on a discarded invisible stop beside the real pill.
+	let (_, rect) = ui.allocate_space(size);
+	let response = ui.interact(rect, id, egui::Sense::click());
+	debug_assert_eq!(response.id, id);
+	if shown && ui.is_rect_visible(rect) {
+		let visuals = &ui.visuals().widgets;
+		// Fill, stroke, and glyph colour all come from the same interaction state,
+		// as they did through `egui::Button`'s atom visuals.
+		let state = if response.is_pointer_button_down_on() {
+			&visuals.active
+		} else if response.hovered() || response.has_focus() {
+			&visuals.hovered
+		} else {
+			&visuals.inactive
+		};
+		let icon_color = state.fg_stroke.color;
+		let (fill, stroke) = (state.weak_bg_fill, state.bg_stroke);
+		ui.painter().rect_filled(rect, 6, fill);
+		ui.painter()
+			.rect_stroke(rect, 6, stroke, egui::StrokeKind::Inside);
+		let glyph = egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0));
+		crate::icons::paint(ui.painter(), crate::icons::Icon::Smile, glyph, icon_color);
+	}
+	response
 }
 
 pub fn show_frozen(
@@ -707,6 +751,7 @@ mod tests {
 							toggle
 						},
 						false,
+						true,
 					);
 				});
 				assert!(output.platform_output.commands.is_empty());

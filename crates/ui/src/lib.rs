@@ -7337,6 +7337,9 @@ impl MessagingUi {
 			self.timeline.alternatives = alternatives;
 			self.timeline.observe_shown = self.extensions.observes_shown_messages();
 			self.timeline.quick_reactions = Some(self.reaction_picker.quick_reactions(state));
+			// The timeline paints the inline add pill on hover; a message whose emoji
+			// picker is open keeps it up between passes (see `reactions::show`).
+			self.timeline.reaction_picker_open = self.reaction_picker.reaction_target();
 			let normal_style = (self.text_sizes.chat != 100).then(|| ui.style().clone());
 			if normal_style.is_some() {
 				let mut body = egui::TextStyle::Body.resolve(ui.style());

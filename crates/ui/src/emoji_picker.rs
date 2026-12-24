@@ -618,6 +618,15 @@ impl Picker {
 		self.open
 	}
 
+	/// The message an open reaction popout targets, if any; the timeline keeps that
+	/// message's inline add-reaction pill painted while the popout is up.
+	pub(crate) fn reaction_target(&self) -> Option<Id> {
+		match self.reaction {
+			Some((Target::React(message), _, _)) if self.open => Some(message),
+			_ => None,
+		}
+	}
+
 	pub(crate) fn dismiss(&mut self, state: &mut State, commands: &mut Vec<Command>) {
 		if std::mem::take(&mut self.open) {
 			self.close_gifs(state, commands);
