@@ -314,19 +314,24 @@ pub fn show(
 /// button, like the quick reactions do.
 fn inline_add_button(ui: &mut egui::Ui, id: egui::Id, shown: bool) -> egui::Response {
 	let size = egui::vec2(ADD_WIDTH, 26.0);
-	let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+	// Reserve space only; interacting at `id` once keeps a single focusable control,
+	// so Tab cannot land on a discarded invisible stop beside the real pill.
+	let (_, rect) = ui.allocate_space(size);
 	let response = ui.interact(rect, id, egui::Sense::click());
 	debug_assert_eq!(response.id, id);
 	if shown && ui.is_rect_visible(rect) {
 		let visuals = &ui.visuals().widgets;
-		let icon_color = visuals.inactive.fg_stroke.color;
-		let (fill, stroke) = if response.is_pointer_button_down_on() {
-			(visuals.active.weak_bg_fill, visuals.active.bg_stroke)
+		// Fill, stroke, and glyph colour all come from the same interaction state,
+		// as they did through `egui::Button`'s atom visuals.
+		let state = if response.is_pointer_button_down_on() {
+			&visuals.active
 		} else if response.hovered() || response.has_focus() {
-			(visuals.hovered.weak_bg_fill, visuals.hovered.bg_stroke)
+			&visuals.hovered
 		} else {
-			(visuals.inactive.weak_bg_fill, visuals.inactive.bg_stroke)
+			&visuals.inactive
 		};
+		let icon_color = state.fg_stroke.color;
+		let (fill, stroke) = (state.weak_bg_fill, state.bg_stroke);
 		ui.painter().rect_filled(rect, 6, fill);
 		ui.painter()
 			.rect_stroke(rect, 6, stroke, egui::StrokeKind::Inside);
