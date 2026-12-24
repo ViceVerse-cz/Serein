@@ -4345,7 +4345,7 @@ fn card_view(
 						ui.set_width(ui.available_width());
 						ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
 						if view.is_some_and(|v| v.error.is_some())
-							|| data.is_some_and(|data| data.limited && !data.private)
+							|| data.is_some_and(|data| data.limited)
 						{
 							design::notice(
 								ui,
@@ -7047,8 +7047,9 @@ mod tests {
 				.iter()
 				.any(|text| text == "MEMBER SINCE" || text == "NOTE")
 		);
+		// Truncated identity text still warns on a private profile.
 		assert!(
-			!private
+			private
 				.iter()
 				.any(|text| text == "Unable to load parts of profile"),
 			"{private:?}"

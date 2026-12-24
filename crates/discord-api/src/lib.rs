@@ -2041,15 +2041,11 @@ impl DiscordApi {
 						Ok(profile) => profile,
 						// A guild-scoped read can fail for someone no longer in that server
 						// (or with no mutual server); the global card is still fetchable.
+						// Only a refused or unreadable answer: a block or outage must not send
+						// a second request.
 						Err(failure)
 							if guild.is_some()
-								&& matches!(
-									failure,
-									Failure::Forbidden
-										| Failure::Protocol
-										| Failure::ProtocolAt(_)
-										| Failure::Network
-								) =>
+								&& matches!(failure, Failure::Forbidden | Failure::Protocol) =>
 						{
 							match self.fetch_profile(user, None, with_mutuals).await {
 								Ok(profile) => profile,
