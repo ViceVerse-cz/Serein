@@ -1678,7 +1678,8 @@ pub fn window_drag(ui: &mut egui::Ui, rect: egui::Rect) {
 /// resize direction and cursor. On Windows the top-right caption area is
 /// excluded so corner clicks reach Close; the east handle starts below
 /// [`WINDOW_CAPTION_HEIGHT`], covering the tallest caption strip, and the
-/// north-east handle is empty. Linux's inset header bar buttons leave that corner free.
+/// north-east handle is empty. On Linux it is only the 8 pt strip right of Close,
+/// which ends 8 pt from the right edge, so diagonal resize survives there.
 pub(crate) fn resize_handles(
 	rect: egui::Rect,
 ) -> [(egui::Rect, egui::ResizeDirection, egui::CursorIcon); 8] {
@@ -1688,6 +1689,10 @@ pub(crate) fn resize_handles(
 	let corner = 12.0;
 	let (north_end, east_start) = if cfg!(target_os = "windows") {
 		(WINDOW_CONTROLS_WIDTH, WINDOW_CAPTION_HEIGHT)
+	} else if cfg!(target_os = "linux") {
+		// The GTK buttons' trailing 8 pt is the only strip right of Close, so the
+		// north handle ends there and the corner cell starts there.
+		(8.0, corner)
 	} else {
 		(corner, corner)
 	};
@@ -1730,7 +1735,12 @@ pub(crate) fn resize_handles(
 		),
 		(
 			if cfg!(target_os = "windows") {
+				// Windows caption buttons fill the corner.
 				egui::Rect::NOTHING
+			} else if cfg!(target_os = "linux") {
+				// Only the 8 pt strip right of Close (which ends 8 pt from the right
+				// edge), so diagonal resize survives without covering the button.
+				rect_at([r - 8.0, t], [r, t + corner])
 			} else {
 				rect_at([r - corner, t], [r, t + corner])
 			},
