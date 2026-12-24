@@ -42,6 +42,10 @@ impl Settings {
 			..Self::default()
 		};
 		settings.state.failed = !settings.loaded;
+		if settings.loaded {
+			settings.pending = Some(settings.current.clone());
+			settings.committed = settings.pending.clone();
+		}
 		settings
 	}
 	pub fn save(&mut self, cache: Option<&crate::cache::Cache>, generation: u64) -> bool {
@@ -55,10 +59,8 @@ impl Settings {
 		}
 		if !self.current.is_valid() {
 			// Window geometry changes without `observe`; the remembered folder gives way to it too.
+			// `pending` keeps the exact handed-over snapshot until its result arrives.
 			self.current.save_folder = None;
-			if let Some(pending) = &mut self.pending {
-				pending.save_folder = None;
-			}
 		}
 		// Nothing new to store: the pending snapshot is this one and either it is
 		// already committed or it waits for its retry below (`saving` is false then).
@@ -161,9 +163,6 @@ impl Settings {
 		}
 		if !self.current.is_valid() {
 			self.current.save_folder = None;
-			if let Some(pending) = &mut self.pending {
-				pending.save_folder = None;
-			}
 		}
 		if !self.current.is_valid() {
 			return false;
@@ -248,10 +247,8 @@ impl Settings {
 			self.state.touched = true;
 			if !value.is_valid() {
 				// The remembered folder gives way to an edit that needs its space in the row.
+				// `pending` keeps the exact handed-over snapshot until its result arrives.
 				value.save_folder = None;
-				if let Some(pending) = &mut self.pending {
-					pending.save_folder = None;
-				}
 			}
 			self.state.failed = !value.is_valid();
 			if value.is_valid() {

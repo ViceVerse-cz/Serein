@@ -1180,6 +1180,9 @@ struct Desktop {
 	/// Failed synchronous flushes while that close waits; bounds the wait so a
 	/// permanently failing store cannot trap the window open over a folder hint.
 	save_folder_close_attempts: u8,
+	/// That bound was reached for the current close: let the replacement close
+	/// through instead of re-arming the same wait forever.
+	save_folder_close_exhausted: bool,
 	window: Arc<winit::window::Window>,
 	/// The recent-page request whose cached window was already asked for.
 	cached_history_request: Option<(model::Id, u64)>,
@@ -3016,6 +3019,7 @@ impl Desktop {
 			download_close_pending: false,
 			save_folder_close_pending: false,
 			save_folder_close_attempts: 0,
+			save_folder_close_exhausted: false,
 			window_blur: transparency_available
 				.then(|| platform::window_effects::Blur::new(window.clone())),
 			window,
@@ -7069,6 +7073,26 @@ impl eframe::App for Desktop {
 		if let Some(folder) = self.downloads.take_saved_folder() {
 			self.app_settings.remember_save_folder(folder);
 		}
+		if !self.fixture_only && !self.state.demo && self.app_settings.state.saving {
+			// Bounded wait for the in-flight snapshot so the flush below cannot
+			// race it and lose a folder saved while it was writing.
+			let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+			while self.app_settings.state.saving && std::time::Instant::now() < deadline {
+				let outcome = self.cache.as_ref().and_then(|cache| {
+					cache
+						.receive
+						.recv_timeout(std::time::Duration::from_millis(50))
+						.ok()
+				});
+				match outcome {
+					Some((_, cache::Outcome::AppPreferencesSaved(result), _)) => {
+						self.app_settings.acknowledge_save(&result);
+					}
+					Some(_) => {}
+					None => break,
+				}
+			}
+		}
 		if !self.fixture_only
 			&& !self.state.demo
 			&& !self.app_settings.state.saving
@@ -7888,10 +7912,11 @@ impl eframe::App for Desktop {
 			if let Some(folder) = self.downloads.take_saved_folder() {
 				self.app_settings.remember_save_folder(folder);
 			}
-			if self.app_settings.awaiting_save() {
+			if self.app_settings.awaiting_save() && !self.save_folder_close_exhausted {
 				self.save_folder_close_pending = true;
 				self.save_folder_close_attempts = 0;
 				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+				ctx.request_repaint();
 			}
 		}
 		if self.save_folder_close_pending
@@ -7899,7 +7924,13 @@ impl eframe::App for Desktop {
 			&& (self.app_settings.durable() || self.save_folder_close_attempts >= 3)
 		{
 			self.save_folder_close_pending = false;
+			if self.save_folder_close_attempts >= 3 && !self.app_settings.durable() {
+				self.save_folder_close_exhausted = true;
+			}
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+		}
+		if self.save_folder_close_pending {
+			ctx.request_repaint();
 		}
 		self.poll_avatars(&ctx);
 		if let Some((scope, result)) = self.group_icon.poll(&self.state) {
@@ -8677,6 +8708,9 @@ impl eframe::App for Desktop {
 		}
 		self.sync_customization(&ctx);
 		self.save_app_preferences();
+		if self.save_folder_close_pending {
+			ctx.request_repaint();
+		}
 		self.messaging.updates_save_failed = self.app_settings.state.failed;
 		self.save_reading_preferences(&ctx);
 		self.sync_own_presence(&ctx);

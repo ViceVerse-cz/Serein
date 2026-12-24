@@ -169,7 +169,7 @@ impl Downloads {
 			done
 		});
 		let copy_cleanup_failed = self.copy_cleanup_failed.clone();
-		let saved_folder = self.saved_folder.clone();
+		let folder_slot = self.saved_folder.clone();
 		let cancelled = Arc::new(AtomicBool::new(false));
 		let wake_cancel = Arc::new(Notify::new());
 		let done = Arc::new(AtomicBool::new(false));
@@ -249,7 +249,7 @@ impl Downloads {
 						&& let Some(folder) = path.parent().and_then(Path::to_str)
 					{
 						// Windows and macOS dialogs reopen the last used folder themselves.
-						*saved_folder(&saved_folder) = Some(folder.to_owned());
+						*saved_folder(&folder_slot) = Some(folder.to_owned());
 					}
 					Ok(())
 				});

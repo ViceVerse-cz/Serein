@@ -926,11 +926,9 @@ mod tests {
 			.notifications_enabled;
 		for enabled in [!initial, initial] {
 			let mut store = Ok(LocalStore::open(&path).unwrap());
-			let mut settings = crate::app_settings::Settings {
-				current: store.as_ref().unwrap().app_preferences().unwrap(),
-				loaded: true,
-				..Default::default()
-			};
+			let mut settings = crate::app_settings::Settings::from_preferences(
+				store.as_ref().unwrap().app_preferences(),
+			);
 			let mut view = ui::MessagingUi::default();
 			settings.apply(&mut view);
 			view.notifications_enabled = enabled;
@@ -954,10 +952,8 @@ mod tests {
 			));
 			drop(store);
 			let reopened = LocalStore::open(&path).unwrap();
-			let restored = crate::app_settings::Settings {
-				current: reopened.app_preferences().unwrap(),
-				..Default::default()
-			};
+			let restored =
+				crate::app_settings::Settings::from_preferences(reopened.app_preferences());
 			let mut restarted_view = ui::MessagingUi::default();
 			restored.apply(&mut restarted_view);
 			assert_eq!(restarted_view.notifications_enabled, enabled);

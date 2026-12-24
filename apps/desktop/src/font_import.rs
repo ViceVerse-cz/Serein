@@ -135,11 +135,7 @@ pub fn debug_check() {
 	assert!(store.save_custom_font(Some(("", font.bytes()))).is_err());
 	assert_eq!(store.custom_font().unwrap().unwrap().0, font.name);
 	let mut view = ui::MessagingUi::default();
-	crate::app_settings::Settings {
-		current: store.app_preferences().unwrap(),
-		..Default::default()
-	}
-	.apply(&mut view);
+	crate::app_settings::Settings::from_preferences(store.app_preferences()).apply(&mut view);
 	assert!(view.hide_window_decorations);
 	store.save_custom_font(None).unwrap();
 	assert!(store.custom_font().unwrap().is_none());
