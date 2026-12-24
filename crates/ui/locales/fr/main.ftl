@@ -4210,6 +4210,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Impossible de charger ou d'enregistrer les préférences de mise à jour. Les modifications peuvent ne pas survivre au redémarrage.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS exécute une copie temporaire de Serein, et non la copie dans votre dossier Applications. Quittez Serein, puis, dans le Finder, faites glisser le Serein.app d’origine (dans Téléchargements ou à l’endroit où le téléchargement a été décompressé) vers Applications, en remplaçant la copie éventuelle si on vous le demande, et ouvrez Serein depuis Applications. Déplacer l’application pendant que Serein est en cours d’exécution, ou avec des commandes du Terminal, ne sert à rien. Si vous ne trouvez pas l’application d’origine, téléchargez une copie neuve depuis la page des versions de Serein et faites-la glisser dans Applications à la place.
+# Context: update_settings
 updates-update-settings-download-update = Télécharger la mise à jour
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Téléchargez les mises à jour en arrière-plan. Redémarrez lorsque vous êtes prêt. Serein vérifie toujours au démarrage et périodiquement lorsque cette option est désactivée.

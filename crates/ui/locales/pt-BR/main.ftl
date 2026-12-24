@@ -4198,6 +4198,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Não foi possível carregar ou salvar as preferências de atualização. As alterações podem não sobreviver à reinicialização.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = O macOS está executando uma cópia temporária do Serein, não a cópia na sua pasta Aplicativos. Saia do Serein e, no Finder, arraste o Serein.app original (em Downloads ou onde o download foi descompactado) para Aplicativos, substituindo a cópia existente se solicitado, e abra o Serein em Aplicativos. Mover o aplicativo enquanto o Serein está em execução, ou com comandos do Terminal, não ajuda. Se você não conseguir encontrar o aplicativo original, baixe uma cópia nova da página de versões do Serein e arraste-a para Aplicativos.
+# Context: update_settings
 updates-update-settings-download-update = Baixar atualização
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Baixe atualizações em segundo plano. Reinicie quando estiver pronto. Serein ainda verifica na inicialização e periodicamente quando está desligado.

@@ -4188,6 +4188,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Güncelleme tercihleri ​​yüklenemedi veya kaydedilemedi. Değişiklikler yeniden başlatmadan sağ çıkamayabilir.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS, Uygulamalar klasöründeki kopya yerine Serein’in geçici bir kopyasını çalıştırıyor. Serein’den çıkın, ardından Finder’da özgün Serein.app’i (İndirilenler’de veya indirilenin açıldığı yerde) Uygulamalar’a sürükleyin; sorulursa oradaki kopyayı değiştirin ve Serein’i Uygulamalar’dan açın. Serein çalışırken uygulamayı taşımak ya da Terminal komutlarıyla taşımak işe yaramaz. Özgün uygulamayı bulamıyorsanız, Serein sürüm sayfasından yeni bir kopya indirip bunun yerine Uygulamalar’a sürükleyin.
+# Context: update_settings
 updates-update-settings-download-update = Güncellemeyi indir
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Güncellemeleri arka planda indirin. Hazır olduğunuzda yeniden başlayın. Serein hala başlangıçta ve bu kapalı olduğunda periyodik olarak kontrol ediyor.

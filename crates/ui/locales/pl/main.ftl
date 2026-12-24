@@ -4100,6 +4100,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Nie udało się wczytać lub zapisać ustawień aktualizacji. Po ponownym uruchomieniu zmiany mogą zniknąć.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS uruchamia tymczasową kopię Serein, a nie kopię w folderze Aplikacje. Zamknij Serein, a następnie w Finderze przeciągnij oryginalną aplikację Serein.app (w folderze Pobrane lub tam, gdzie pobrany plik został rozpakowany) do folderu Aplikacje, zastępując tamtejszą kopię, jeśli pojawi się monit, i otwórz Serein z folderu Aplikacje. Przenoszenie aplikacji podczas działania Serein ani poleceniami Terminala nie pomaga. Jeśli nie możesz znaleźć oryginalnej aplikacji, pobierz świeżą kopię ze strony wydań Serein i przeciągnij ją do folderu Aplikacje.
+# Context: update_settings
 updates-update-settings-download-update = Pobierz aktualizację
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Pobieraj aktualizacje w tle. Uruchom aplikację ponownie w dogodnym momencie. Gdy ta opcja jest wyłączona, Serein nadal sprawdza aktualizacje przy uruchomieniu i w regularnych odstępach.

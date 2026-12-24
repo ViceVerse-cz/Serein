@@ -128,6 +128,55 @@ fn verify_appimage(path: &Path) -> Result<(), String> {
 	Ok(())
 }
 
+/// Locates the installed macOS bundle for `exe` (`<bundle>.app/Contents/MacOS/serein`).
+///
+/// A newly downloaded, quarantined app that was never moved by Finder is run by
+/// macOS from a read-only translocated copy, even when the user already dragged
+/// a bundle into Applications (Terminal moves do not count, and moving the
+/// bundle while this process runs does not move the running copy). Replacing
+/// the translocated copy would fail, so the original bundle is recovered
+/// through the Security framework instead. A launch straight from a mounted
+/// disk image has no writable original to recover.
+#[cfg(target_os = "macos")]
+fn install_macos(exe: PathBuf) -> Result<PathBuf, String> {
+	fn bundle_of(exe: &Path) -> Option<PathBuf> {
+		let app = exe.parent()?.parent()?.parent()?;
+		if exe.file_name().is_none_or(|name| name != "serein")
+			|| exe
+				.parent()
+				.and_then(Path::file_name)
+				.is_none_or(|name| name != "MacOS")
+			|| app.extension().is_none_or(|extension| extension != "app")
+		{
+			return None;
+		}
+		Some(app.to_owned())
+	}
+	let running = bundle_of(&exe).ok_or(
+		"Run the installed Serein.app to install updates; source builds cannot replace themselves.",
+	)?;
+	if platform::translocation::on_disk_image(&running) {
+		return Err(
+			"Move Serein to Applications or another writable folder before updating.".into(),
+		);
+	}
+	if running
+		.components()
+		.any(|c| c.as_os_str() == "AppTranslocation")
+	{
+		return match exe
+			.file_name()
+			.and_then(|name| platform::translocation::original_bundle(&running, name))
+		{
+			Some(original) => Ok(original),
+			None => Err(ui::i18n::translate(
+				"updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands",
+			)),
+		};
+	}
+	Ok(running)
+}
+
 fn installation() -> Result<PathBuf, String> {
 	let exe = std::env::current_exe()
 		.and_then(fs::canonicalize)
@@ -174,28 +223,12 @@ fn installation() -> Result<PathBuf, String> {
 			exe
 		}
 	};
-	if cfg!(target_os = "macos") {
-		let app = exe
-			.parent()
-			.and_then(Path::parent)
-			.and_then(Path::parent)
-			.ok_or("Run the installed Serein.app to install updates.")?;
-		if exe.file_name().is_none_or(|name| name != "serein")
-			|| exe
-				.parent()
-				.and_then(Path::file_name)
-				.is_none_or(|name| name != "MacOS")
-			|| app.extension().is_none_or(|extension| extension != "app")
-		{
-			return Err("Run the installed Serein.app to install updates; source builds cannot replace themselves.".into());
-		}
-		if app.starts_with("/Volumes") || app.to_string_lossy().contains("/AppTranslocation/") {
-			return Err(
-				"Move Serein to Applications or another writable folder before updating.".into(),
-			);
-		}
-		Ok(app.to_owned())
-	} else if cfg!(windows) {
+	#[cfg(target_os = "macos")]
+	{
+		install_macos(exe)
+	}
+	#[cfg(windows)]
+	{
 		let root = exe
 			.parent()
 			.ok_or("Cannot locate the installed application folder.")?;
@@ -206,7 +239,9 @@ fn installation() -> Result<PathBuf, String> {
 			return Err("Run Serein from an extracted release package to install updates; source builds cannot replace themselves.".into());
 		}
 		Ok(root.to_owned())
-	} else {
+	}
+	#[cfg(not(any(target_os = "macos", windows)))]
+	{
 		Err("Use your package manager to update Serein on Linux.".into())
 	}
 }
