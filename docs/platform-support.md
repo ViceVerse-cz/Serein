@@ -75,7 +75,9 @@ Metal or OpenGL); an installed driver and a presentable adapter are still requir
 The device-local choice is saved in SQLite and applies on the next launch. An explicit
 API is ranked before the GPU preference; when no adapter for it can present, selection
 falls back to the normal Automatic candidates and reports the fallback on stderr.
-Automatic retains the Windows DirectX 12 / OpenGL policy and other platform defaults.
+Automatic on Windows tries DirectX 12 alone first (avoiding unused OpenGL ICD contexts) and
+falls back to enumerating both DirectX 12 and OpenGL when DX12 offers no presentable hardware
+GPU (such as WARP-only hardware). Other platforms retain their defaults.
 `WGPU_BACKEND` takes precedence over the saved API and disables the picker for that
 launch. The current adapter/backend remains visible in settings, and bug reports include
 the requested API and whether an environment override is active. Driver initialization
@@ -84,9 +86,11 @@ crashes cannot be caught by this fallback; Windows Vulkan remains an explicit op
 Adapter selection prefers a real GPU over a software rasterizer whichever backend presents it.
 Windows offers WARP ("Microsoft Basic Render Driver") as its Direct3D adapter on hardware that
 predates DX12, and drawing the client on the CPU that way freezes a machine whose GPU still
-presents through OpenGL. Windows therefore enumerates DirectX 12 and OpenGL (Vulkan stays out
-for the reason above), so both candidates exist for that ranking, and the chosen adapter is
-still printed to stderr. When only a software rasterizer is left, the client logs that fact and
+presents through OpenGL. Windows therefore tries DirectX 12 alone first and falls back to
+enumerating both DirectX 12 and OpenGL (Vulkan stays out for the reason above) when DirectX 12
+exposes no presentable hardware GPU, so both candidates exist for that ranking on WARP-only
+machines without keeping OpenGL contexts alive beside a hardware DX12 GPU, and the chosen adapter
+is still printed to stderr. When only a software rasterizer is left, the client logs that fact and
 names the `WGPU_BACKEND=gl` override, which forces the OpenGL driver; when that software
 adapter is already an OpenGL one, it suggests installing the GPU driver instead.
 

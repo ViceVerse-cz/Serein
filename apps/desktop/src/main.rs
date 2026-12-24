@@ -1874,6 +1874,9 @@ impl Desktop {
 		);
 		let runtime = tokio::runtime::Builder::new_multi_thread()
 			.worker_threads(2)
+			.max_blocking_threads(8)
+			.thread_keep_alive(Duration::from_secs(3))
+			.thread_stack_size(1024 * 1024)
 			.enable_all()
 			.build()?;
 		// Configured before the worker's first read, so a plaintext login restores on launch.
