@@ -379,6 +379,8 @@ impl Updater {
 		runtime.spawn(async move {
 			let result = work(worker_cancel, worker_progress)
 				.await
+				// Recovery keys are stored verbatim after the prefix; the settings
+				// UI translates them at display time (see display_status).
 				.map_err(|error| format!("Update failed: {error}"));
 			if let Err(mpsc::SendError(result)) = sender.send(result) {
 				tokio::task::spawn_blocking(move || match result {

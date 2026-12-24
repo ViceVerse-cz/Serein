@@ -25,6 +25,12 @@ const WINDOWS_FILES: &[&str] = &[
 	"setup.ps1",
 ];
 
+/// Fluent keys for the macOS recovery instructions. Returned untranslated so
+/// the settings UI can resolve them in the language current at display time;
+/// the worker only prefixes them for storage.
+pub(super) const DISK_IMAGE_KEY: &str = "updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try";
+pub(super) const TRANSLOCATED_KEY: &str = "updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands";
+
 pub(super) fn flatpak_session() -> bool {
 	static FLATPAK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 	*FLATPAK.get_or_init(|| {
@@ -156,9 +162,7 @@ fn install_macos(exe: PathBuf) -> Result<(PathBuf, PathBuf), String> {
 		"Run the installed Serein.app to install updates; source builds cannot replace themselves.",
 	)?;
 	if platform::translocation::on_disk_image(&running) {
-		return Err(ui::i18n::translate(
-			"updates-update-settings-running-from-a-disk-image-quit-serein-drag-serein-app-into-applications-in-finder-eject-the-image-then-open-serein-from-applications-and-try",
-		));
+		return Err(DISK_IMAGE_KEY.to_owned());
 	}
 	if running
 		.components()
@@ -170,9 +174,7 @@ fn install_macos(exe: PathBuf) -> Result<(PathBuf, PathBuf), String> {
 		let original = match original {
 			Some(original) if !platform::translocation::on_disk_image(&original) => original,
 			_ => {
-				return Err(ui::i18n::translate(
-					"updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands",
-				));
+				return Err(TRANSLOCATED_KEY.to_owned());
 			}
 		};
 		// The running copy anchors publisher continuity; the recovered path is only a destination.
@@ -234,7 +236,8 @@ fn installation() -> Result<(PathBuf, PathBuf), String> {
 	{
 		let root = exe
 			.parent()
-			.ok_or("Cannot locate the installed application folder.")?;
+			.ok_or("Cannot locate the installed application folder.")?
+			.to_owned();
 		if exe.file_name().is_none_or(|name| name != "serein.exe")
 			|| !root.join("THIRD_PARTY_NOTICES.md").is_file()
 			|| !root.join("licenses").is_dir()
@@ -323,6 +326,12 @@ pub(super) fn create_stage() -> Result<Staged, String> {
 		if fs::read(entry.path().join("owner")).ok().as_deref() != Some(b"serein-updater-v1") {
 			return Err(
 				"An unrecognized directory occupies update storage; move it before trying again."
+					.into(),
+			);
+		}
+		if entry.path().join("refused").is_file() {
+			return Err(
+				"The installed application changed before the update could be installed, so nothing was replaced. Restart Serein and try downloading the update again."
 					.into(),
 			);
 		}
@@ -1064,10 +1073,10 @@ done
 backup="$stage/previous.app"
 # Re-verify the destination is unchanged right before replacing it: codesign
 # prints "CDHash=<hex>" with -dvvvv. Any mismatch stops the update; the stage
-# (and its backup) is left for the next attempt's recovery reporting.
+# marker is left in the stage for the next attempt's recovery reporting.
 current=$(/usr/bin/codesign -dvvvv "$installed" 2>&1 | /usr/bin/grep '^CDHash=' | /usr/bin/cut -d= -f2)
 if [ -z "$current" ] || [ "$current" != "$expected" ]; then
-  echo "installed application changed; refusing to replace it" >&2
+  /bin/printf 'changed\n' > "$stage/refused"
   exit 1
 fi
 if ! /bin/mv "$installed" "$backup"; then
