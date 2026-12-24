@@ -548,9 +548,11 @@ fn separate_audio(
 	stream
 		.add_output_handler(handler, SCStreamOutputType::Audio)
 		.ok_or("System audio callback could not be registered")?;
-	stream
-		.start_capture()
-		.map_err(|_| "System audio capture could not be started")?;
+	if stream.start_capture().is_err() {
+		// A timed-out native start may still complete.
+		let _ = stream.stop_capture();
+		return Err("System audio capture could not be started");
+	}
 	Ok(SeparateAudio { stream, failure })
 }
 
