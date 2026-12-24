@@ -618,11 +618,21 @@ pub fn decode_profile(
 		.items
 		.into_iter()
 		.chain(dto.guild_badges.items)
-		.map(|badge| ProfileBadge {
-			id: text(badge.id, 64, &mut limited),
-			description: text(badge.description, 256, &mut limited),
-			icon: badge.icon.filter(|icon| model::valid_badge_icon(icon)),
-			art: None,
+		// Only identity text warns; a trimmed badge or connection label does not.
+		.map(|badge| {
+			let id = text(badge.id, 64, &mut false);
+			// A badge with neither artwork nor description still needs a label.
+			let description = if badge.description.is_empty() {
+				id.clone()
+			} else {
+				text(badge.description, 256, &mut false)
+			};
+			ProfileBadge {
+				id,
+				description,
+				icon: badge.icon.filter(|icon| model::valid_badge_icon(icon)),
+				art: None,
+			}
 		})
 		.collect();
 	// The badge row keeps at most 16 by design; more is not a load failure.
@@ -724,9 +734,9 @@ pub fn decode_profile(
 			.items
 			.into_iter()
 			.map(|c| ProfileConnection {
-				kind: text(c.kind, 16, &mut limited),
-				id: text(c.id, 128, &mut limited),
-				name: text(c.name, 128, &mut limited),
+				kind: text(c.kind, 16, &mut false),
+				id: text(c.id, 128, &mut false),
+				name: text(c.name, 128, &mut false),
 				verified: c.verified,
 			})
 			.collect(),
@@ -736,7 +746,7 @@ pub fn decode_profile(
 			.into_iter()
 			.map(|g| ProfileGuild {
 				id: g.id,
-				nick: g.nick.map(|n| text(n, 128, &mut limited)),
+				nick: g.nick.map(|n| text(n, 128, &mut false)),
 			})
 			.collect(),
 		mutual_friends: dto
@@ -916,7 +926,7 @@ mod tests {
 		let profile = decode(&crowded, Some(Id(2)), false);
 		assert!(!profile.limited && !profile.edit_incomplete);
 		assert_eq!(profile.badges.len(), 16);
-		assert!(profile.badges[0].description.is_empty());
+		assert_eq!(profile.badges[0].description, "b");
 		assert_eq!(profile.connections.len(), 16);
 		assert_eq!(profile.guild.as_ref().unwrap().roles.len(), 512);
 		// Truncated editable text is the genuine incompleteness that still flags.

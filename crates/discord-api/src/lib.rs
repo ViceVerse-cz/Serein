@@ -2047,10 +2047,8 @@ impl DiscordApi {
 							if guild.is_some()
 								&& matches!(failure, Failure::Forbidden | Failure::Protocol) =>
 						{
-							match self.fetch_profile(user, None, with_mutuals).await {
-								Ok(profile) => profile,
-								Err(_) => return Err(failure),
-							}
+							// The fallback's own failure is the current, actionable one.
+							self.fetch_profile(user, None, with_mutuals).await?
 						}
 						Err(failure) => return Err(failure),
 					};
