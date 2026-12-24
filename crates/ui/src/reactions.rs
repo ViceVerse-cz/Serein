@@ -275,30 +275,27 @@ pub fn show(
 		if can_add && enabled && !writing && !refreshing {
 			let label = crate::i18n::translate("reactions-add-button-add-reaction");
 			// The pill keeps its stable per-message id, focus, and accessible name while
-			// its glyph is hidden. `egui::Button` has no id setter, so the id is pinned
-			// by scoping the button under an explicit `scope_id`; that makes the widget
-			// id exactly `pill_id`, which scopes the focus check to this pill (not
-			// whichever widget is focused). Resolving focus from last pass draws the
-			// glyph a pass after tabbing onto it, so only the gain that first reveals a
-			// hidden pill requests the extra repaint.
+			// its glyph is hidden. `egui::Button` fixes its own auto id, so the pill is
+			// allocated directly with `pill_id` (through the parent layout, so it still
+			// wraps with the other reactions) and painted by hand, like the quick
+			// reactions. Focus is scoped to this pill's id (not whichever widget is
+			// focused); resolving it from last pass draws the glyph a pass after tabbing
+			// onto it, so only the gain that first reveals a hidden pill requests the
+			// extra repaint.
 			let pill_id = ui.make_persistent_id(("add-reaction", message));
 			let focused = ui
 				.ctx()
 				.memory(|memory| memory.focused())
 				.is_some_and(|id| id == pill_id);
-			let response = ui
-				.scope_builder(egui::UiBuilder::new().scope_id(pill_id), |ui| {
-					let response = ui.add(inline_add_button(add_visible, focused));
-					if response.gained_focus() && !add_visible {
-						ui.ctx().request_repaint();
-					}
-					response.widget_info(|| {
-						egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
-					});
-					crate::icons::immediate_tooltip(response, &label)
-				})
-				.inner;
+			let response = inline_add_button(ui, pill_id, add_visible || focused);
 			debug_assert_eq!(response.id, pill_id);
+			if response.gained_focus() && !add_visible {
+				ui.ctx().request_repaint();
+			}
+			response.widget_info(|| {
+				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
+			});
+			let response = crate::icons::immediate_tooltip(response, &label);
 			if response.clicked() {
 				action = Some(Action::Add(response.rect, response.id));
 			}
@@ -307,34 +304,36 @@ pub fn show(
 	action
 }
 
-/// The inline add-reaction pill button (icon only; its label is the accessible name). Painted
+/// The inline add-reaction pill (icon only; its label is the accessible name). Painted
 /// only while its row is hovered, its picker is open, or it holds keyboard focus; the reserved
 /// space stays either way (see [`ADD_WIDTH`]), so the row does not jump when it appears.
-fn inline_add_button(visible: bool, focused: bool) -> egui::Button<'static> {
-	let shown = visible || focused;
-	// 18px matches the emoji images in the neighbouring pills; the colour follows
-	// the button's state (fallback_text_color) instead of a baked-in ink.
-	// The paint closure only receives the atom's rect and colour, so the caller
-	// resolves focus and pins the pill's stable id with an explicit `scope_id` (see `show`).
-	egui::Button::new(egui::Atom::paint(
-		egui::Vec2::splat(18.0),
-		move |ui, args| {
-			if shown {
-				crate::icons::paint(
-					ui.painter(),
-					crate::icons::Icon::Smile,
-					args.rect,
-					args.fallback_text_color,
-				);
-			}
-		},
-	))
-	.min_size(egui::vec2(ADD_WIDTH, 26.0))
-	.corner_radius(6)
-	// While hidden, drop the frame's fill and stroke (the margin stays, so the pill's
-	// size does not change) instead of leaving an empty box visible; when shown, the
-	// pill keeps its usual framed look.
-	.frame_when_inactive(shown)
+///
+/// `egui::Button` always takes its own auto id, so the pill cannot carry a stable
+/// id through it. This allocates through the parent layout (so it still wraps with
+/// the other reactions) and interacts at `id`, then paints the same frame as a
+/// button, like the quick reactions do.
+fn inline_add_button(ui: &mut egui::Ui, id: egui::Id, shown: bool) -> egui::Response {
+	let size = egui::vec2(ADD_WIDTH, 26.0);
+	let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+	let response = ui.interact(rect, id, egui::Sense::click());
+	debug_assert_eq!(response.id, id);
+	if shown && ui.is_rect_visible(rect) {
+		let visuals = &ui.visuals().widgets;
+		let icon_color = visuals.inactive.fg_stroke.color;
+		let (fill, stroke) = if response.is_pointer_button_down_on() {
+			(visuals.active.weak_bg_fill, visuals.active.bg_stroke)
+		} else if response.hovered() || response.has_focus() {
+			(visuals.hovered.weak_bg_fill, visuals.hovered.bg_stroke)
+		} else {
+			(visuals.inactive.weak_bg_fill, visuals.inactive.bg_stroke)
+		};
+		ui.painter().rect_filled(rect, 6, fill);
+		ui.painter()
+			.rect_stroke(rect, 6, stroke, egui::StrokeKind::Inside);
+		let glyph = egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0));
+		crate::icons::paint(ui.painter(), crate::icons::Icon::Smile, glyph, icon_color);
+	}
+	response
 }
 
 pub fn show_frozen(
