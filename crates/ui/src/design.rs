@@ -1124,9 +1124,10 @@ fn desktop_shows_through(ui: &egui::Ui) -> bool {
 	enabled && transparency > 0 && ui.layer_id() == egui::LayerId::background()
 }
 /// Give the main window's stock buttons, fields and separators the composer's [`glass`], so none
-/// stands out as a solid bar while the desktop shows through. The panel resize line shares the
-/// header rules' stroke: egui paints it from `noninteractive.bg_stroke` at idle and
-/// `hovered`/`active.fg_stroke` while dragging, none of which `palette().border` reaches.
+/// stands out as a solid bar while the desktop shows through. `hovered`/`active.fg_stroke` stay
+/// readable: every hovered control (the inline add-reaction pill included) paints its icon from
+/// them, so the panel resize line cannot borrow them. It takes [`resize_line_edge`] instead,
+/// which the navigation panel passes to egui's `Panel::resize_line_stroke`.
 pub fn frost_controls(ui: &mut egui::Ui) {
 	if !desktop_shows_through(ui) {
 		return;
@@ -1138,8 +1139,25 @@ pub fn frost_controls(ui: &mut egui::Ui) {
 	visuals.widgets.inactive.bg_fill = fill;
 	visuals.widgets.inactive.weak_bg_fill = fill;
 	visuals.widgets.noninteractive.bg_stroke = edge;
-	visuals.widgets.hovered.fg_stroke = edge;
-	visuals.widgets.active.fg_stroke = edge;
+}
+/// Stroke of the panel resize line (the draggable separator between columns).
+///
+/// Opaque themes match the sidebar/chat header rules: `palette.border` at idle. Once the
+/// desktop shows through, `palette.border` already collapses to a faint hairline and the
+/// stock idle stroke (`noninteractive.bg_stroke`, frosted by [`frost_controls`]) matches
+/// it, but egui fades hover toward `hovered.fg_stroke` and drags with `active.fg_stroke` —
+/// strokes every hovered control also reads for its glyph, so they must stay at full
+/// strength. Paint the accent treatment here instead: the theme accent at reduced alpha
+/// over transparency, still faint but recognisably the line being dragged. Pass the result
+/// to egui's `Panel::resize_line_stroke`, which uses it in every state; unset panels keep
+/// the stock strokes.
+pub fn resize_line_edge(ui: &egui::Ui) -> Stroke {
+	let palette = palette(ui);
+	if desktop_shows_through(ui) {
+		Stroke::new(1.0, palette.accent.gamma_multiply(0.55))
+	} else {
+		Stroke::new(1.0, palette.border)
+	}
 }
 pub fn palette_for(ctx: &egui::Context) -> Palette {
 	control_colors(ctx.theme() == egui::Theme::Dark, variant())
@@ -2728,17 +2746,20 @@ mod tests {
 				let visuals = ui.visuals();
 				assert_eq!(palette(ui).border.a() < 255, see_through);
 				assert_eq!(visuals.widgets.inactive.weak_bg_fill.a() < 255, see_through);
-				// The panel resize line reads these strokes, not `border`: idle is
-				// `noninteractive.bg_stroke`, hover/drag fade to `hovered`/`active.fg_stroke`.
-				for stroke in [
-					visuals.widgets.noninteractive.bg_stroke,
-					visuals.widgets.hovered.fg_stroke,
-					visuals.widgets.active.fg_stroke,
-				] {
-					assert_eq!(stroke.color.a() < 255, see_through, "{stroke:?}");
-					if see_through {
-						assert_eq!(stroke.color, hairline(ui).color);
-					}
+				// Only the idle resize stroke frosts. Hovered/dragged glyph strokes (the
+				// add-reaction pill reads them) stay opaque; the resize line itself
+				// takes the accent edge from `resize_line_edge` instead.
+				assert_eq!(
+					visuals.widgets.noninteractive.bg_stroke.color.a() < 255,
+					see_through
+				);
+				assert_eq!(visuals.widgets.hovered.fg_stroke.color.a(), 255);
+				assert_eq!(visuals.widgets.active.fg_stroke.color.a(), 255);
+				let line = resize_line_edge(ui);
+				if see_through {
+					assert_eq!(line.color, palette(ui).accent.gamma_multiply(0.55));
+				} else {
+					assert_eq!(line.color, palette(ui).border);
 				}
 				egui::Area::new(egui::Id::unique("popup")).show(ui.ctx(), |ui| {
 					assert_eq!(palette(ui).border.a(), 255);
