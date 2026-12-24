@@ -108,7 +108,7 @@ impl MessagingUi {
 		if let Some(window) = &interface.tree.window {
 			egui::Panel::left("plugin-interface")
 				.resizable(true)
-				.resize_line_stroke(design::resize_line_edge(ui))
+				.resize_line_stroke(design::resize_line_edge(ui).0, design::resize_line_edge(ui).1)
 				.show_separator_line(!design::has_window_background(ui))
 				.default_size(280.0)
 				.size_range(200.0..=480.0)
