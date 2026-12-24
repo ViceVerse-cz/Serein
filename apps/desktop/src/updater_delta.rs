@@ -236,7 +236,7 @@ pub(super) async fn download(
 	}
 	let parsed = Control::parse(&body, archive.size)?;
 	drop(body);
-	let source = stage.installation.clone();
+	let source = stage.installation.path.clone();
 	let path = stage.directory.join("package.zip");
 	let output = path.clone();
 	let scan_cancel = Arc::clone(cancel);

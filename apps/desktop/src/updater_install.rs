@@ -897,7 +897,7 @@ impl Prepared {
 }
 pub(super) fn prepare_restart(
 	directory: &Path,
-	installation: &Path,
+	installation: &StagedInstallation,
 	version: Option<&str>,
 ) -> Result<Prepared, String> {
 	let mut nonce = [0_u8; 8];
