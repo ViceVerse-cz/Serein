@@ -48,6 +48,10 @@ impl Settings {
 		if !self.state.dirty || self.state.saving {
 			return false;
 		}
+		if !self.current.is_valid() {
+			// Window geometry changes without `observe`; the remembered folder gives way to it too.
+			self.current.save_folder = None;
+		}
 		let accepted = cache.is_some_and(|cache| {
 			cache.queue(
 				generation,
@@ -61,10 +65,44 @@ impl Settings {
 		self.state.failed = !accepted;
 		accepted
 	}
+	/// Keeps the folder of the last saved attachment, unless the preferences could not be
+	/// stored with it.
+	pub fn remember_save_folder(&mut self, folder: String) {
+		if self.current.save_folder.as_ref() == Some(&folder) {
+			return;
+		}
+		let previous = self.current.save_folder.replace(folder);
+		if self.current.is_valid() {
+			self.state.dirty = true;
+		} else {
+			self.current.save_folder = previous;
+		}
+	}
+	/// Stores a pending preference row synchronously when no later frame will
+	/// queue it, as at exit. Skips a write already in flight so an older
+	/// snapshot cannot land after the newer one.
+	pub fn flush_on_exit(&mut self) {
+		if !self.loaded || self.state.saving || !self.state.dirty {
+			return;
+		}
+		if !self.current.is_valid() {
+			self.current.save_folder = None;
+		}
+		match local_store::LocalStore::open_default()
+			.and_then(|store| store.save_app_preferences(&self.current))
+		{
+			Ok(()) => {
+				self.state.dirty = false;
+				self.state.failed = false;
+			}
+			Err(_) => self.state.failed = true,
+		}
+	}
 	/// Marks changed, valid device preferences for asynchronous persistence.
 	pub fn observe(&mut self, ui: &ui::MessagingUi) {
-		let value = AppPreferences {
+		let mut value = AppPreferences {
 			window_geometry: self.current.window_geometry,
+			save_folder: self.current.save_folder.clone(),
 			language: ui.language.preference().map(str::to_owned),
 			notifications_enabled: ui.notifications_enabled,
 			auto_update: ui.updates.auto_update,
@@ -127,6 +165,10 @@ impl Settings {
 		};
 		if value != self.current {
 			self.state.touched = true;
+			if !value.is_valid() {
+				// The remembered folder gives way to an edit that needs its space in the row.
+				value.save_folder = None;
+			}
 			self.state.failed = !value.is_valid();
 			if value.is_valid() {
 				self.current = value;
@@ -799,6 +841,47 @@ mod tests {
 		settings.observe(&ui);
 		assert_eq!(settings.current.graphics_api, model::GraphicsApi::Vulkan);
 		assert!(settings.state.dirty);
+	}
+
+	#[test]
+	fn save_folder_survives_ui_changes_and_never_blocks_other_preferences() {
+		let mut settings = Settings {
+			loaded: true,
+			..Default::default()
+		};
+		settings.remember_save_folder("/mnt/pictures".into());
+		assert!(settings.state.dirty);
+		let mut ui = ui::MessagingUi::default();
+		settings.apply(&mut ui);
+		ui.notifications_enabled = !ui.notifications_enabled;
+		settings.observe(&ui);
+		let saved = Some("/mnt/pictures");
+		assert_eq!(settings.current.save_folder.as_deref(), saved);
+
+		settings.remember_save_folder("x".repeat(1025));
+		assert_eq!(settings.current.save_folder.as_deref(), saved);
+		assert!(settings.current.is_valid());
+
+		// Escaped control characters take six bytes each in the stored row.
+		let folder = "\u{1}".repeat(1000);
+		settings.remember_save_folder(folder.clone());
+		assert_eq!(settings.current.save_folder, Some(folder));
+		ui.extensions
+			.set_grouped((0..64).map(|id| format!("{id:0128}")).collect());
+		let mut crowded = settings.current.clone();
+		crowded.grouped_plugins = ui.extensions.grouped().iter().cloned().collect();
+		let row = serde_json::to_string(&crowded).unwrap().len();
+		assert!(row > local_store::MAX_APP_PREFERENCES_BYTES);
+		settings.observe(&ui);
+		assert_eq!(settings.current.grouped_plugins, crowded.grouped_plugins);
+		assert!(settings.current.save_folder.is_none());
+		assert!(!settings.state.failed);
+
+		// Window geometry can fill the row without passing `observe`.
+		settings.current = crowded;
+		settings.save(None, 0);
+		assert!(settings.current.save_folder.is_none());
+		assert!(settings.current.is_valid());
 	}
 
 	#[test]

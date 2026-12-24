@@ -5,7 +5,7 @@ use std::{
 	io::{Seek, SeekFrom, Write},
 	path::{Path, PathBuf},
 	sync::{
-		Arc,
+		Arc, Mutex,
 		atomic::{AtomicBool, Ordering},
 	},
 	time::{Duration, Instant},
@@ -59,6 +59,8 @@ pub struct Downloads {
 	clipboard_thread: Option<std::thread::JoinHandle<()>>,
 	clipboard_done: Arc<AtomicBool>,
 	copy_cleanup_failed: Arc<AtomicBool>,
+	/// Folder of the last completed save, until the application stores it.
+	saved_folder: Arc<Mutex<Option<String>>>,
 }
 impl Downloads {
 	pub fn start(
@@ -67,11 +69,12 @@ impl Downloads {
 		runtime: &tokio::runtime::Handle,
 		context: &eframe::egui::Context,
 		parent: Arc<winit::window::Window>,
+		folder: Option<&str>,
 	) -> Result<(), &'static str> {
 		let url = original_url(&attachment)
 			.ok_or("Attachment download unavailable")
 			.inspect_err(|&error| self.status = Status::Failed(error))?;
-		self.start_job(attachment, url, runtime, context, Some(parent))
+		self.start_job(attachment, url, runtime, context, Some(parent), folder)
 	}
 	pub fn start_copy(
 		&mut self,
@@ -86,7 +89,7 @@ impl Downloads {
 		let url = original_url(&attachment)
 			.ok_or("Attachment download unavailable")
 			.inspect_err(|&error| self.status = Status::Failed(error))?;
-		self.start_job(attachment, url, runtime, context, None)
+		self.start_job(attachment, url, runtime, context, None, None)
 	}
 	pub fn start_embed(
 		&mut self,
@@ -95,6 +98,7 @@ impl Downloads {
 		runtime: &tokio::runtime::Handle,
 		context: &eframe::egui::Context,
 		parent: Arc<winit::window::Window>,
+		folder: Option<&str>,
 	) -> Result<(), &'static str> {
 		let url = [media.proxy_url.as_deref(), media.url.as_deref()]
 			.into_iter()
@@ -118,7 +122,14 @@ impl Downloads {
 			duration_ms: None,
 			waveform: Vec::new(),
 		};
-		self.start_job(image, url, runtime, context, (!copy).then_some(parent))
+		self.start_job(
+			image,
+			url,
+			runtime,
+			context,
+			(!copy).then_some(parent),
+			folder,
+		)
 	}
 	fn start_job(
 		&mut self,
@@ -127,6 +138,7 @@ impl Downloads {
 		runtime: &tokio::runtime::Handle,
 		context: &eframe::egui::Context,
 		parent: Option<Arc<winit::window::Window>>,
+		folder: Option<&str>,
 	) -> Result<(), &'static str> {
 		self.poll();
 		if self.is_active() {
@@ -134,8 +146,9 @@ impl Downloads {
 		}
 		// Construct on the native UI thread; Cocoa reads its application/window here.
 		let copying = parent.is_none();
-		let dialog = parent
-			.map(|parent| platform::save::attachment_destination(parent, &attachment.filename));
+		let dialog = parent.map(|parent| {
+			platform::save::attachment_destination(parent, &attachment.filename, folder)
+		});
 		let (previous, owner) = if copying {
 			// ponytail: one retained copy; stage two only if failed-copy clipboard continuity is needed.
 			self.clipboard_owner.take();
@@ -152,6 +165,7 @@ impl Downloads {
 			done
 		});
 		let copy_cleanup_failed = self.copy_cleanup_failed.clone();
+		let saved_folder = self.saved_folder.clone();
 		let cancelled = Arc::new(AtomicBool::new(false));
 		let wake_cancel = Arc::new(Notify::new());
 		let done = Arc::new(AtomicBool::new(false));
@@ -227,6 +241,12 @@ impl Downloads {
 						if attachment.is_image() {
 							copied.take();
 						}
+					} else if cfg!(target_os = "linux")
+						&& let Some(folder) = path.parent().and_then(Path::to_str)
+						&& let Ok(mut saved) = saved_folder.lock()
+					{
+						// Windows and macOS dialogs reopen the last used folder themselves.
+						*saved = Some(folder.to_owned());
 					}
 					Ok(())
 				});
@@ -284,6 +304,9 @@ impl Downloads {
 			self.status = Status::Failed("Could not release clipboard temporary media");
 		}
 		&self.status
+	}
+	pub fn take_saved_folder(&self) -> Option<String> {
+		self.saved_folder.lock().ok()?.take()
 	}
 	pub fn is_active(&self) -> bool {
 		self.job.is_some()
@@ -863,6 +886,7 @@ mod tests {
 			clipboard_thread: None,
 			clipboard_done: Arc::new(AtomicBool::new(false)),
 			copy_cleanup_failed: Arc::new(AtomicBool::new(false)),
+			saved_folder: Default::default(),
 		};
 		downloads.cancel();
 		status.send_replace(Status::Copied);
