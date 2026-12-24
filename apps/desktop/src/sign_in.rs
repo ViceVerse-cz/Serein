@@ -488,7 +488,9 @@ impl Desktop {
 					.inner_margin(egui::Margin {
 						left: (16.0 + self.traffic_light_inset()) as i8,
 						right: if custom_controls { 0 } else { 16 },
-						top: if custom_controls { 0 } else { 16 },
+						// 6 pt keeps the 24 pt buttons below the 5 pt north resize handle;
+						// 0 put Close's top edge under it on the restoring screen.
+						top: if custom_controls { 6 } else { 16 },
 						bottom: 0,
 					})
 					.show(ui, |ui| {
