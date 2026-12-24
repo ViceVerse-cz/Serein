@@ -5834,6 +5834,7 @@ server-audit-log-not-provided = Không được cung cấp
 voice-stop-watching-this-stream = Dừng xem luồng này
 voice-connecting-to-stream = Đang kết nối với luồng…
 voice-screen-share-requirements = Chia sẻ màn hình cần một cuộc gọi đang kết nối và quyền video trên máy tính được hỗ trợ.
+voice-screen-share-system-audio-failed = Âm thanh hệ thống đã dừng; video sẽ tiếp tục chia sẻ không có âm thanh. Hãy kiểm tra thiết bị đầu ra.
 markdown-unknown-game = Trò chơi không xác định ({ $id })
 markdown-user-fallback = Người dùng { $id }
 markdown-copy-code = Sao chép mã

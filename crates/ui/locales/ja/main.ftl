@@ -5394,6 +5394,7 @@ server-audit-log-not-provided = 未指定
 voice-stop-watching-this-stream = この配信の視聴をやめる
 voice-connecting-to-stream = 配信に接続中…
 voice-screen-share-requirements = 画面共有には、対応するデスクトップでの接続中の通話とビデオ権限が必要です。
+voice-screen-share-system-audio-failed = システムオーディオが停止しました。ビデオはオーディオなしで共有され続けます。出力デバイスをご確認ください。
 markdown-unknown-game = 不明なゲーム ({ $id })
 markdown-user-fallback = ユーザー { $id }
 markdown-copy-code = コードをコピー

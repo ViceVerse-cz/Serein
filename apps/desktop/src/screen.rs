@@ -78,6 +78,10 @@ struct Live {
 	/// StopStream was already queued as soon as the transport task finished, before
 	/// waiting for the capture worker's more specific outcome.
 	stop_sent: bool,
+	/// Shared audio stopped while video continued; warned once per audio
+	/// generation (a source change that restores audio re-arms the warning).
+	audio_warned_generation: u64,
+	audio_warned: bool,
 }
 struct Closing {
 	context: Context,
@@ -581,7 +585,9 @@ impl Screen {
 							Ok(()) => ui.screen.finish_settings_change(Some(*settings)),
 							Err(error) => {
 								ui.screen.finish_settings_change(None);
-								self.toast = Some((ui::design::Level::Warning, error));
+								// Publish now: the audio warning below uses the same
+								// slot this poll, and must not overwrite the refusal.
+								ui.toasts.push(ui::design::Level::Warning, error);
 							}
 						}
 						live.change = None;
@@ -592,6 +598,26 @@ impl Screen {
 				Some(Notice::Status(status)) => self.status = status.into(),
 				Some(Notice::Failed(error)) => failure = Some(error.into()),
 				None => {}
+			}
+			if live.worker.audio_generation() != live.audio_warned_generation {
+				live.audio_warned_generation = live.worker.audio_generation();
+				live.audio_warned = false;
+			}
+			if !live.audio_warned
+				&& let Some((generation, reason)) = live.worker.take_audio_failure()
+			{
+				// The failure carries its generation; adopt it so a later loss
+				// in the same generation does not warn twice.
+				live.audio_warned_generation = generation;
+				live.audio_warned = true;
+				note("system_audio_stopped", &reason);
+				// The toast is localized; the diagnostic line above keeps the native reason.
+				// Publish directly: a discovery warning may already occupy the
+				// deferred slot this poll, and must not be overwritten.
+				ui.toasts.push(
+					ui::design::Level::Warning,
+					ui::i18n::translate("voice-screen-share-system-audio-failed"),
+				);
 			}
 			if failure.is_none() {
 				failure = live.worker.result().map(|result| {
@@ -813,6 +839,8 @@ impl Screen {
 			change: None,
 			task_finished_at: None,
 			stop_sent: false,
+			audio_warned_generation: 0,
+			audio_warned: false,
 		});
 		Ok(())
 	}
@@ -1199,6 +1227,8 @@ mod tests {
 			change: None,
 			task_finished_at: None,
 			stop_sent: false,
+			audio_warned_generation: 0,
+			audio_warned: false,
 		};
 		(
 			Screen {

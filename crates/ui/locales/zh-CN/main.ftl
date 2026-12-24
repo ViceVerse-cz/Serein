@@ -5787,6 +5787,7 @@ server-audit-log-not-provided = 未提供
 voice-stop-watching-this-stream = 停止观看此直播
 voice-connecting-to-stream = 正在连接直播…
 voice-screen-share-requirements = 屏幕共享需要已连接的通话、视频权限以及受支持的桌面系统。
+voice-screen-share-system-audio-failed = 系统音频已停止；视频将继续不带音频共享。请检查输出设备。
 markdown-unknown-game = 未知游戏（{ $id }）
 markdown-user-fallback = 用户 { $id }
 markdown-copy-code = 复制代码
