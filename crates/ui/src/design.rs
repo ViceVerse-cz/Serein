@@ -401,8 +401,8 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x1c1c20),
 		),
 		Variant::Eclipse => light_common(
-			rgb(0xfcfcfc),
-			rgb(0xfcfcfc),
+			rgb(0xf4f4f6),
+			rgb(0xf8f8fa),
 			rgb(0xfcfcfc),
 			rgb(0xf0f0f2),
 			rgb(0xefeff1),
