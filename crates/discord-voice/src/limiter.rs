@@ -56,8 +56,20 @@ const RELEASE: f32 = 0.0124;
 // Stricter ceiling (~-3.1 dBFS) and slower ~250 ms recovery when anti-earrape mode is enabled.
 const ANTI_EARRAPE_CEILING: f32 = 0.70;
 const ANTI_EARRAPE_RELEASE: f32 = 0.004;
-// Even with anti-earrape turned off, extreme spikes (> ~+6 dBFS) are pulled down to the stricter ceiling.
+// RMS ceiling (~-12 dBFS) for anti-earrape mode: tames sustained loud noise and compressed blasts
+// that stay under the peak ceiling.
+const ANTI_EARRAPE_RMS_CEILING: f32 = 0.25;
+// Square-wave / heavily clipped blast detector (peak / rms < 1.35 while loud; sine is 1.414, speech ~3–6).
+const SQUARE_WAVE_CREST: f32 = 1.35;
+const SQUARE_WAVE_RMS_FLOOR: f32 = 0.20;
+const SQUARE_WAVE_RMS_CEILING: f32 = 0.18;
+// Gentle ~8 kHz one-pole low-pass coefficient at 48 kHz to soften piercing square-wave harmonics
+// when anti-earrape mode is enabled.
+const ANTI_EARRAPE_LPF_ALPHA: f32 = 0.65;
+// Even with anti-earrape turned off, extreme peaks (> ~+6 dBFS) or extreme sustained RMS
+// (e.g. full-scale square waves) are pulled down to the stricter ceiling.
 const SAFETY_PEAK_TRIGGER: f32 = 2.0;
+const SAFETY_RMS_TRIGGER: f32 = 0.55;
 
 /// Lookahead peak limiter with one 1 ms block of delay. Gain is interpolated between block
 /// boundaries and every boundary already accounts for both neighbouring blocks, so no sample
@@ -65,14 +77,18 @@ const SAFETY_PEAK_TRIGGER: f32 = 2.0;
 pub(crate) struct Limiter {
 	delayed: [f32; BLOCK],
 	delayed_peak: f32,
+	delayed_rms: f32,
 	gain: f32,
+	lpf_state: f32,
 }
 impl Default for Limiter {
 	fn default() -> Self {
 		Self {
 			delayed: [0.0; BLOCK],
 			delayed_peak: 0.0,
+			delayed_rms: 0.0,
 			gain: 1.0,
+			lpf_state: 0.0,
 		}
 	}
 }
@@ -107,19 +123,43 @@ impl Limiter {
 		} else {
 			(CEILING, RELEASE)
 		};
-		let target = |peak: f32| {
-			if !anti_earrape && peak > SAFETY_PEAK_TRIGGER {
+		let target = |peak: f32, rms: f32| {
+			let peak_gain = if !anti_earrape && peak > SAFETY_PEAK_TRIGGER {
 				ANTI_EARRAPE_CEILING / peak
 			} else if peak > ceiling {
 				ceiling / peak
 			} else {
 				1.0
-			}
+			};
+			let rms_gain = if anti_earrape {
+				if rms > SQUARE_WAVE_RMS_FLOOR && peak / rms < SQUARE_WAVE_CREST {
+					(SQUARE_WAVE_RMS_CEILING / rms).min(1.0)
+				} else if rms > ANTI_EARRAPE_RMS_CEILING {
+					ANTI_EARRAPE_RMS_CEILING / rms
+				} else {
+					1.0
+				}
+			} else if rms > SAFETY_RMS_TRIGGER {
+				(ANTI_EARRAPE_RMS_CEILING / rms).min(1.0)
+			} else {
+				1.0
+			};
+			peak_gain.min(rms_gain)
 		};
 		let mut peaks = [0.0; BLOCKS + 1];
+		let mut rms_blocks = [0.0; BLOCKS + 1];
 		peaks[0] = self.delayed_peak;
-		for (peak, block) in peaks[1..].iter_mut().zip(frame.as_chunks::<BLOCK>().0) {
-			*peak = block.iter().fold(0.0, |peak: f32, s| peak.max(s.abs()));
+		rms_blocks[0] = self.delayed_rms;
+		for ((peak, rms), block) in peaks[1..]
+			.iter_mut()
+			.zip(rms_blocks[1..].iter_mut())
+			.zip(frame.as_chunks::<BLOCK>().0)
+		{
+			let (block_peak, sum_sq) = block
+				.iter()
+				.fold((0.0_f32, 0.0_f32), |(p, acc), s| (p.max(s.abs()), acc + s * s));
+			*peak = block_peak;
+			*rms = (sum_sq / BLOCK as f32).sqrt();
 		}
 		let input = *frame;
 		let mut start = self.gain;
@@ -131,21 +171,27 @@ impl Limiter {
 				&input[(block - 1) * BLOCK..block * BLOCK]
 			};
 			let end = (start + (1.0 - start) * release)
-				.min(target(peaks[block]))
-				.min(target(peaks[block + 1]));
+				.min(target(peaks[block], rms_blocks[block]))
+				.min(target(peaks[block + 1], rms_blocks[block + 1]));
 			for (index, (out, sample)) in frame[block * BLOCK..(block + 1) * BLOCK]
 				.iter_mut()
 				.zip(source)
 				.enumerate()
 			{
 				let gain = start + (end - start) * (index + 1) as f32 / BLOCK as f32;
-				*out = (sample * gain).clamp(-1.0, 1.0);
+				let mut value = sample * gain;
+				if anti_earrape {
+					self.lpf_state += ANTI_EARRAPE_LPF_ALPHA * (value - self.lpf_state);
+					value = self.lpf_state;
+				}
+				*out = value.clamp(-1.0, 1.0);
 			}
 			start = end;
 		}
 		self.gain = start;
 		self.delayed.copy_from_slice(&input[960 - BLOCK..]);
 		self.delayed_peak = peaks[BLOCKS];
+		self.delayed_rms = rms_blocks[BLOCKS];
 	}
 }
 
@@ -309,5 +355,18 @@ mod tests {
 				);
 			}
 		}
+	}
+
+	#[test]
+	fn anti_earrape_ducks_square_waves_below_rms_floor() {
+		let mut limiter = Limiter::default();
+		let mut last_rms = 1.0_f32;
+		for frame in 0..10 {
+			let mut output: Frame =
+				std::array::from_fn(|i| if (frame * 960 + i) % 24 < 12 { 0.69 } else { -0.69 });
+			limiter.apply(&mut output, true);
+			last_rms = (output.iter().map(|s| s * s).sum::<f32>() / output.len() as f32).sqrt();
+		}
+		assert!(last_rms <= SQUARE_WAVE_RMS_CEILING + 0.05, "rms={last_rms}");
 	}
 }
