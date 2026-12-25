@@ -4819,20 +4819,23 @@ impl TimelineView {
 												});
 											}
 											if message.forwarded {
-												ui.horizontal_top(|ui| {
+												ui.horizontal_wrapped(|ui| {
 													if hanging_indent > 0.0 {
 														ui.allocate_space(egui::vec2(
 															hanging_indent,
 															0.0,
 														));
 													}
-													ui.label(
-														RichText::new(crate::i18n::translate(
-															"timeline-show-with-scroll-forwarded",
-														))
-														.size(13.0)
-														.italics()
-														.color(colors.muted),
+													ui.add(
+														egui::Label::new(
+															RichText::new(crate::i18n::translate(
+																"timeline-show-with-scroll-forwarded",
+															))
+															.size(13.0)
+															.italics()
+															.color(colors.muted),
+														)
+														.wrap(),
 													);
 												});
 												ui.add_space(4.0);
@@ -4882,7 +4885,7 @@ impl TimelineView {
 												alternative.as_ref().filter(|view| view.show)
 											{
 												text_line = ui
-													.horizontal_top(|ui| {
+													.horizontal_wrapped(|ui| {
 														if hanging_indent > 0.0 {
 															ui.allocate_space(egui::vec2(
 																hanging_indent,
@@ -4914,14 +4917,14 @@ impl TimelineView {
 																Some(color);
 														}
 														if deleted && message.content.is_empty() {
-															ui.horizontal_top(|ui| {
+															ui.horizontal_wrapped(|ui| {
 																if hanging_indent > 0.0 {
 																	ui.allocate_space(egui::vec2(
 																		hanging_indent,
 																		0.0,
 																	));
 																}
-																ui.label(
+																ui.add(egui::Label::new(
 																	RichText::new(
 																		crate::i18n::translate(
 																			"timeline-show-with-scroll-deleted-message-had-no-text",
@@ -4932,7 +4935,7 @@ impl TimelineView {
 																		body_color
 																			.unwrap_or(colors.text),
 																	),
-																);
+																));
 															});
 														} else {
 															let source =

@@ -2101,8 +2101,12 @@ impl Formatted {
 							if !spacer_taken && first_row_spacer > 0.0 {
 								// Reserve the header's height: the wrapping flow's first
 								// row is empty here, so end_row alone would put the
-								// quote on the header line over the name.
-								ui.allocate_space(egui::vec2(0.0, line.unwrap_or(0.0)));
+								// quote on the header line over the name. `line` is the
+								// artwork height only; fall back to the body row height.
+								let height = line.unwrap_or_else(|| {
+									ui.text_style_height(&egui::TextStyle::Body)
+								});
+								ui.allocate_space(egui::vec2(0.0, height));
 								spacer_taken = true;
 							}
 							ui.end_row();
@@ -2400,7 +2404,9 @@ impl Formatted {
 						let block_indent = 0.0f32;
 						indent = 0.0;
 						if !spacer_taken && first_row_spacer > 0.0 {
-							ui.allocate_space(egui::vec2(0.0, line.unwrap_or(0.0)));
+							let height = line
+								.unwrap_or_else(|| ui.text_style_height(&egui::TextStyle::Body));
+							ui.allocate_space(egui::vec2(0.0, height));
 							spacer_taken = true;
 						}
 						ui.end_row();
