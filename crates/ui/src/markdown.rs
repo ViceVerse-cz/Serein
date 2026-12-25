@@ -1838,7 +1838,40 @@ impl Formatted {
 		surface: &mut crate::select::Surface,
 		card_surface: crate::design::MessageCardSurface,
 	) {
-		self.show_search(
+		self.show_references_indented(
+			ui,
+			opening,
+			users,
+			source,
+			profile,
+			references,
+			media,
+			surface,
+			card_surface,
+			0.0,
+		);
+	}
+	/// [`Self::show_references`] with a hanging indent for wrapped rows.
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn show_references_indented(
+		&self,
+		ui: &mut egui::Ui,
+		opening: &mut Option<String>,
+		users: &[model::User],
+		source: Option<&crate::mentions::MentionSource<'_>>,
+		profile: &mut crate::profiles::ProfileSession,
+		references: (
+			&[model::Channel],
+			&mut Option<Id>,
+			&[model::Guild],
+			&[model::permissions::Role],
+		),
+		media: (&mut crate::avatars::Avatars, bool, &mut u32),
+		surface: &mut crate::select::Surface,
+		card_surface: crate::design::MessageCardSurface,
+		wrap_indent: f32,
+	) {
+		self.show_search_indented(
 			ui,
 			opening,
 			users,
@@ -1849,6 +1882,7 @@ impl Formatted {
 			surface,
 			"",
 			card_surface,
+			wrap_indent,
 		);
 	}
 	#[allow(clippy::too_many_arguments)]
@@ -1870,6 +1904,42 @@ impl Formatted {
 		query: &str,
 		card_surface: crate::design::MessageCardSurface,
 	) {
+		self.show_search_indented(
+			ui,
+			opening,
+			users,
+			source,
+			profile,
+			references,
+			media,
+			surface,
+			query,
+			card_surface,
+			0.0,
+		);
+	}
+	/// [`Self::show_search`] with a hanging indent for wrapped rows, for a pending
+	/// compact row whose author header already sits on the body's first line.
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn show_search_indented(
+		&self,
+		ui: &mut egui::Ui,
+		opening: &mut Option<String>,
+		users: &[model::User],
+		source: Option<&crate::mentions::MentionSource<'_>>,
+		profile: &mut crate::profiles::ProfileSession,
+		references: (
+			&[model::Channel],
+			&mut Option<Id>,
+			&[model::Guild],
+			&[model::permissions::Role],
+		),
+		media: (&mut crate::avatars::Avatars, bool, &mut u32),
+		surface: &mut crate::select::Surface,
+		query: &str,
+		card_surface: crate::design::MessageCardSurface,
+		wrap_indent: f32,
+	) {
 		self.show_body(
 			ui,
 			opening,
@@ -1882,6 +1952,7 @@ impl Formatted {
 			query,
 			card_surface,
 			None,
+			wrap_indent,
 		);
 	}
 
@@ -1904,6 +1975,7 @@ impl Formatted {
 		query: &str,
 		card_surface: crate::design::MessageCardSurface,
 		edited: Option<EditMarker>,
+		wrap_indent: f32,
 	) {
 		let (channels, channel, guilds, roles) = references;
 		let (images, demo, revealed) = media;
@@ -1938,7 +2010,7 @@ impl Formatted {
 			line,
 			card_surface,
 		};
-		self.show_run(ui, &self.spans, &mut render, false, edited);
+		self.show_run(ui, &self.spans, &mut render, false, edited, wrap_indent);
 	}
 	/// One wrapped paragraph flow. `quoted` marks the nested run inside a quote rail, where
 	/// another rail would repeat the indent instead of ending it.
@@ -1949,8 +2021,12 @@ impl Formatted {
 		render: &mut Render<'_>,
 		quoted: bool,
 		edited: Option<EditMarker>,
+		indent: f32,
 	) {
 		let line = render.line;
+		// Only the first inline run of the flow sits beside a compact header, so only
+		// its wrapped rows fall back under it; later paragraphs start at the row edge.
+		let mut indent = indent;
 		ui.allocate_ui_with_layout(
 			egui::vec2(ui.available_width(), 0.0),
 			egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
@@ -1995,6 +2071,13 @@ impl Formatted {
 							};
 							// Keep the full block height before an emoji's zero-width reservation
 							// or a wrapped label can reset this horizontal flow's current row.
+							// Beside a compact header the quote drops below the name, like
+							// Discord, instead of starting on the header line.
+							if indent > 0.0 {
+								ui.end_row();
+								ui.add_space(indent);
+								indent = 0.0;
+							}
 							ui.end_row();
 							let colors = crate::design::palette(ui);
 							let width = ui.max_rect().width();
@@ -2017,6 +2100,7 @@ impl Formatted {
 												render,
 												true,
 												quote_marker,
+												0.0,
 											);
 										});
 									let rect = block.response.rect;
@@ -2268,6 +2352,13 @@ impl Formatted {
 						// Fenced code is a block element inside this wrapping horizontal flow.
 						// Explicit row boundaries make egui reserve its full painted height,
 						// rather than placing the following paragraph back on the same row.
+						// Beside a compact header the block drops below the name, like a quote,
+						// instead of starting on the header line under the header text.
+						if indent > 0.0 {
+							ui.end_row();
+							ui.add_space(indent);
+							indent = 0.0;
+						}
 						ui.end_row();
 						let code_rect = Self::show_code_block(
 							ui,
@@ -2366,6 +2457,7 @@ impl Formatted {
 								render.query,
 								render.line,
 								Some(asset),
+								indent,
 							)
 							.on_hover_text(url)
 						} else if let Some(pill) = &pill {
@@ -2393,9 +2485,11 @@ impl Formatted {
 								render.query,
 								render.line,
 								None,
+								indent,
 							)
 							.on_hover_text(url)
 						};
+						indent = 0.0;
 						response.widget_info(|| {
 							egui::WidgetInfo::labeled(
 								egui::Role::Link,
@@ -2420,7 +2514,9 @@ impl Formatted {
 							render.query,
 							render.line,
 							None,
+							indent,
 						);
+						indent = 0.0;
 					}
 					start += count;
 				}
@@ -3011,6 +3107,7 @@ impl Formatted {
 		query: &str,
 		line: Option<f32>,
 		shared: Option<model::ImageShare>,
+		indent: f32,
 	) -> egui::Response {
 		struct Inline {
 			text: String,
@@ -3057,6 +3154,21 @@ impl Formatted {
 		let mut inlines: Vec<Inline> = Vec::new();
 		// Label overwrites the first section's leading space with the wrap indentation.
 		job.append("", 0.0, Self::format(ui, &Style::default()));
+		if indent > 0.0 && bidi.is_none() && !right_aligned {
+			// A compact header already sits on this run's first row, so wrapped rows of
+			// the paragraph fall back under that header. Only the first run of the body
+			// carries this; later paragraphs have their own rows. A leading list marker
+			// section already sets its paragraph's indent, and that one wins. If the
+			// header leaves almost no room, drop the indent rather than squeezing the
+			// wrapped rows into a sliver: the first row already wrapped below the name
+			// via egui's own first-row indentation, so this only affects costhetics.
+			let usable = ui.available_width() - indent;
+			if usable > 24.0
+				&& let Some(first) = job.sections.first_mut()
+			{
+				first.wrap_indent = indent;
+			}
+		}
 		// A run that ends with blank lines (`\n\n` before the next paragraph) makes egui drop
 		// the row's leading indent: the whole run is then shaped from the row start and stops
 		// wrapping at the remaining width, which paints it over the run before it. Shape the
@@ -3956,6 +4068,7 @@ mod tests {
 							"",
 							crate::design::MessageCardSurface::Conversation,
 							Some(super::EditMarker(Some(0))),
+							0.0,
 						);
 						surface.finish(ui);
 					},

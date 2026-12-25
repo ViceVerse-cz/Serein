@@ -85,6 +85,7 @@ pub struct TimelineView {
 	pub(super) compact_messages: bool,
 	applied_compact_messages: bool,
 	pub(super) show_avatars_in_compact: bool,
+	applied_show_avatars_in_compact: bool,
 	/// Author rows may show the account username beside or instead of the display name.
 	pub(super) username_display: model::UsernameDisplay,
 	applied_username_display: model::UsernameDisplay,
@@ -399,7 +400,7 @@ fn placeholder_messages(
 				let factor = width_factor(index);
 				if compact {
 					let origin = rect.min + vec2(16.0, 9.0 + index as f32 * pitch);
-					let body_left = 16.0 + 44.0 + compact_author_width(width) + 8.0;
+					let body_left = 16.0 + 44.0 + 72.0 + 8.0;
 					bar(painter, fill, origin, vec2(36.0, 10.0));
 					bar(
 						painter,
@@ -516,12 +517,6 @@ pub(crate) const MESSAGE_LINE: f32 = 22.0;
 
 /// The small author avatar shown in compact rows when the reader opted in.
 pub(crate) const COMPACT_AVATAR_SIZE: f32 = 16.0;
-
-/// Width reserved for the compact author column; the body takes the rest beside it.
-/// Compact avatars live inside this width (see the row), so the body column does not move.
-pub(crate) fn compact_author_width(available: f32) -> f32 {
-	(available * 0.35).clamp(72.0, 150.0)
-}
 
 /// Width of the compact time column: the widest clock in the active format, rounded up so
 /// authors and media line up across every minute and 12/24-hour style.
@@ -3136,6 +3131,8 @@ impl TimelineView {
 			|| self.hide_blocked_messages != self.applied_hide_blocked_messages
 			|| self.hide_ignored_messages != self.applied_hide_ignored_messages
 			|| self.compact_messages != self.applied_compact_messages
+			|| (self.compact_messages
+				&& self.show_avatars_in_compact != self.applied_show_avatars_in_compact)
 			|| self.hide_server_tags != self.applied_hide_server_tags
 			|| self.username_display != self.applied_username_display
 			|| self.show_device_indicator != self.applied_show_device_indicator
@@ -3145,6 +3142,7 @@ impl TimelineView {
 		self.applied_hide_blocked_messages = self.hide_blocked_messages;
 		self.applied_hide_ignored_messages = self.hide_ignored_messages;
 		self.applied_compact_messages = self.compact_messages;
+		self.applied_show_avatars_in_compact = self.show_avatars_in_compact;
 		self.applied_hide_server_tags = self.hide_server_tags;
 		self.applied_spoiler_media_style = self.spoiler_media_style;
 		self.applied_username_display = self.username_display;
@@ -4336,6 +4334,10 @@ impl TimelineView {
 							let mut thread_card_rect = None;
 							// Compact rows put media under the text, from the time column's edge.
 							let mut media_origin = None;
+							// Width already sitting on the body's first row in a compact row (time +
+							// avatar + full untruncated author header). Wrapped body rows and block
+							// content (quotes, code) fall back under it, as in Discord web.
+							let mut hanging_indent = 0.0f32;
 							ui.horizontal_top(|ui| {
 								if system.is_some() {
 									let (gutter, _) = ui.allocate_exact_size(
@@ -4353,8 +4355,11 @@ impl TimelineView {
 										tint,
 									);
 								} else if self.compact_messages {
-									// Compact rows drop the avatar gutter: time, author, then
-									// the body in its own column so wrapped lines never run under the name.
+									// Compact rows flow like Discord web: time, optional avatar, the full
+									// author name (never truncated), then the body on the same line.
+									// There is no fixed author column: wrapped body rows fall back
+									// under the header (hanging_indent) instead of beside a column,
+									// and block content (quotes, code) drops below the name.
 									let body_spacing = ui.spacing().item_spacing.x;
 									ui.spacing_mut().item_spacing.x = 8.0;
 									// The time column is as wide as the widest clock, so authors
@@ -4380,17 +4385,17 @@ impl TimelineView {
 										},
 									);
 									let media_left = ui.next_widget_position().x;
-									let width = compact_author_width(ui.available_width());
+									let header_left = ui.next_widget_position().x;
+									let mut header_right = header_left;
 									compact_header(
 										ui,
-										width,
+										ui.available_width(),
 										egui::FontId::new(
 											15.5,
 											crate::design::medium_family(ui.ctx()),
 										),
-										self.show_avatars_in_compact,
+										false,
 										|ui| {
-											ui.set_max_width(width);
 											if self.show_avatars_in_compact {
 												let avatar = avatars.show(
 													ui,
@@ -4417,24 +4422,8 @@ impl TimelineView {
 												);
 												surface.keep(&avatar);
 											}
-											// The narrow name column keeps the tag only while
-											// the name still gets a readable share of it.
-											let tag_width = |tag: &model::ClanTag| {
-												crate::profiles::server_tag_width(ui, Some(tag))
-													+ ui.spacing().item_spacing.x
-											};
-											// The avatar and its gap come out of the name's share, not the column:
-											// compact_header advances by used width, so the body stays put either way.
-											let name_width = if self.show_avatars_in_compact {
-												width
-													- COMPACT_AVATAR_SIZE
-													- ui.spacing().item_spacing.x
-											} else {
-												width
-											};
-											let server_tag = server_tag
-												.filter(|tag| name_width - tag_width(tag) >= 48.0);
-											let trailing = server_tag.map_or(0.0, tag_width);
+											// The name is never truncated and needs no reserved
+											// share: whatever it takes, the body wraps below it.
 											let author = crate::name_styles::in_row(
 												name_hover == Some(message.id),
 												|| {
@@ -4453,7 +4442,7 @@ impl TimelineView {
 															colors.chat,
 														),
 														egui::Sense::click(),
-														trailing,
+														0.0,
 													)
 												},
 											)
@@ -4480,6 +4469,10 @@ impl TimelineView {
 												&message.author,
 											);
 											surface.keep(&author);
+											header_right = ui.next_widget_position().x;
+											if header_right < author.rect.right() {
+												header_right = author.rect.right();
+											}
 											if let Some(tag) = server_tag {
 												// This header is top-aligned; centre the chip on the name.
 												let tag_resp = ui
@@ -4500,16 +4493,20 @@ impl TimelineView {
 													.inner;
 												profile.guild_tag_click(&tag_resp, tag);
 												surface.keep(&tag_resp);
+												header_right =
+													header_right.max(tag_resp.rect.right());
 											}
+											header_right =
+												header_right.max(ui.next_widget_position().x);
 										},
 									);
-									// A forwarded body keeps its indent and rail.
-									media_origin = (!message.forwarded).then(|| {
-										egui::pos2(
+									if !message.forwarded {
+										hanging_indent = (header_right - media_left).max(0.0);
+										media_origin = Some(egui::pos2(
 											media_left,
 											ui.min_rect().bottom() + ui.spacing().item_spacing.y,
-										)
-									});
+										));
+									}
 									ui.spacing_mut().item_spacing.x = body_spacing;
 								} else if compact {
 									time_rect = Some(
@@ -4881,6 +4878,7 @@ impl TimelineView {
 																"",
 																crate::design::MessageCardSurface::Conversation,
 																edit_marker.take(),
+											hanging_indent,
 															);
 														}
 													})

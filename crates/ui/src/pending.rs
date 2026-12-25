@@ -96,6 +96,7 @@ pub fn show(
 			ui.spacing_mut().item_spacing = egui::vec2(16.0, 4.0);
 			// Like a confirmed compact row, uploads start under the time column.
 			let mut media_origin = None;
+			let mut hanging_indent = 0.0f32;
 			ui.horizontal_top(|ui| {
 				if irc {
 					// Match a compact timeline row: a time-wide slot, the author, then the body.
@@ -105,14 +106,14 @@ pub fn show(
 					let column = crate::timeline::compact_time_column(ui, colors.muted);
 					ui.allocate_exact_size(egui::vec2(column, line), egui::Sense::hover());
 					let media_left = ui.next_widget_position().x;
-					let width = crate::timeline::compact_author_width(ui.available_width());
+					let header_left = media_left;
+					let mut header_right = header_left;
 					crate::timeline::compact_header(
 						ui,
-						width,
+						ui.available_width(),
 						egui::FontId::new(15.5, design::medium_family(ui.ctx())),
-						show_avatars_in_compact,
+						false,
 						|ui| {
-							ui.set_max_width(width);
 							if show_avatars_in_compact && let Some(user) = &state.user {
 								let avatar = avatars
 									.show(
@@ -132,7 +133,7 @@ pub fn show(
 								);
 								profile.person_click(ui, &avatar, None, user);
 							}
-							ui.add(
+							let name_resp = ui.add(
 								egui::Label::new(
 									design::medium(
 										ui,
@@ -144,11 +145,12 @@ pub fn show(
 									)
 									.color(author),
 								)
-								.truncate()
 								.selectable(false),
 							);
+							header_right = header_right.max(name_resp.rect.right());
 						},
 					);
+					hanging_indent = (header_right - media_left).max(0.0);
 					media_origin = Some(egui::pos2(
 						media_left,
 						ui.min_rect().bottom() + ui.spacing().item_spacing.y,
@@ -246,7 +248,7 @@ pub fn show(
 										state,
 										channel: pending.channel,
 									};
-									formatted.show_references(
+									formatted.show_references_indented(
 										ui,
 										opening,
 										&crate::mentions::known_users(state, pending.channel),
@@ -261,6 +263,7 @@ pub fn show(
 										(avatars, state.demo, &mut revealed),
 										&mut surface,
 										crate::design::MessageCardSurface::Conversation,
+										if irc { hanging_indent } else { 0.0 },
 									);
 								})
 								.response
