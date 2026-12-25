@@ -75,6 +75,9 @@ const SAFETY_RMS_TRIGGER: f32 = 0.55;
 // Clamp decoded PCM before squaring or filtering so huge finite floats (e.g. 1e30 from a hostile
 // decoder) cannot overflow RMS to Inf or permanently poison the biquad state with NaN.
 const MAX_INPUT_SAMPLE: f32 = 4.0;
+// Maximum sample-to-sample step at 48 kHz in anti-earrape mode. Normal speech (< ~3 kHz at 0.3)
+// stays below ~0.12/sample, while instant polarity flips / Nyquist clicks are smoothed out.
+const MAX_SLEW_PER_SAMPLE: f32 = 0.25;
 
 /// Direct Form II Transposed biquad filter used for the ITU-R BS.1770 K-weighting sidechain.
 #[derive(Clone, Copy, Default)]
@@ -154,6 +157,7 @@ pub(crate) struct Limiter {
 	delayed_rms: f32,
 	gain: f32,
 	lpf_state: f32,
+	prev_out: f32,
 	k_weight: KWeighting,
 }
 impl Default for Limiter {
@@ -164,6 +168,7 @@ impl Default for Limiter {
 			delayed_rms: 0.0,
 			gain: 1.0,
 			lpf_state: 0.0,
+			prev_out: 0.0,
 			k_weight: KWeighting::default(),
 		}
 	}
@@ -230,13 +235,16 @@ impl Limiter {
 		rms_blocks[0] = self.delayed_rms;
 		if !anti_earrape {
 			self.k_weight.reset();
+			self.prev_out = 0.0;
 		} else if !self.lpf_state.is_finite()
+			|| !self.prev_out.is_finite()
 			|| !self.k_weight.shelf.z1.is_finite()
 			|| !self.k_weight.shelf.z2.is_finite()
 			|| !self.k_weight.highpass.z1.is_finite()
 			|| !self.k_weight.highpass.z2.is_finite()
 		{
 			self.lpf_state = 0.0;
+			self.prev_out = 0.0;
 			self.k_weight.reset();
 		}
 		for ((peak, rms), block) in peaks[1..]
@@ -283,6 +291,11 @@ impl Limiter {
 					value *= ANTI_EARRAPE_HEADROOM;
 					self.lpf_state += ANTI_EARRAPE_LPF_ALPHA * (value - self.lpf_state);
 					value = self.lpf_state;
+					let delta = value - self.prev_out;
+					if delta.abs() > MAX_SLEW_PER_SAMPLE {
+						value = self.prev_out + delta.signum() * MAX_SLEW_PER_SAMPLE;
+					}
+					self.prev_out = value;
 				}
 				*out = value.clamp(-1.0, 1.0);
 			}
@@ -509,5 +522,17 @@ mod tests {
 		let mut huge: Frame = [1e30_f32; 960];
 		overflow_lim.apply(&mut huge, true);
 		assert!(huge.iter().all(|s| s.is_finite() && s.abs() <= ANTI_EARRAPE_CEILING + 1e-6));
+	}
+
+	#[test]
+	fn slew_rate_limiter_tames_instant_polarity_flips() {
+		let mut lim = Limiter::default();
+		// Alternating full-scale polarity flips (24 kHz Nyquist click attack).
+		let mut frame: Frame = std::array::from_fn(|i| if i % 2 == 0 { 1.0 } else { -1.0 });
+		lim.apply(&mut frame, true);
+		for pair in frame.windows(2) {
+			let step = (pair[1] - pair[0]).abs();
+			assert!(step <= MAX_SLEW_PER_SAMPLE + 1e-5, "step={step}");
+		}
 	}
 }
