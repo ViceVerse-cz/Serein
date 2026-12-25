@@ -6296,7 +6296,7 @@ impl MessagingUi {
 				let mut share_clicked = false;
 				ui.horizontal(|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
-					let width = ((ui.available_width() - 3.0 * 8.0 - 24.0) / 3.0).max(24.0);
+					let width = ((ui.available_width() - 4.0 * 8.0 - 24.0) / 4.0).max(24.0);
 					camera_clicked = card_action(
 						ui,
 						width,
@@ -6388,6 +6388,28 @@ impl MessagingUi {
 						} else {
 							NoiseSuppression::default()
 						};
+					}
+					let anti_earrape = !self.voice_anti_earrape_disabled;
+					if card_action(
+						ui,
+						width,
+						if anti_earrape {
+							crate::icons::Icon::Shield
+						} else {
+							crate::icons::Icon::ShieldWarning
+						},
+						true,
+						anti_earrape,
+						if anti_earrape {
+							"voice-turn-off-anti-earrape"
+						} else {
+							"voice-turn-on-anti-earrape"
+						},
+						"voice-anti-earrape-detail",
+					)
+					.clicked()
+					{
+						self.voice_anti_earrape_disabled = !self.voice_anti_earrape_disabled;
 					}
 				});
 				if camera_clicked && let Some(command) = state.set_call_camera(!camera) {

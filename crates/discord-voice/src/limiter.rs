@@ -53,6 +53,9 @@ const BLOCKS: usize = 960 / BLOCK;
 const CEILING: f32 = 0.98;
 // About 80 ms to recover from a peak, short enough that speech after a shout is not ducked.
 const RELEASE: f32 = 0.0124;
+// Stricter ceiling (~-3.1 dBFS) and slower ~250 ms recovery when anti-earrape mode is enabled.
+const ANTI_EARRAPE_CEILING: f32 = 0.70;
+const ANTI_EARRAPE_RELEASE: f32 = 0.004;
 
 /// Lookahead peak limiter with one 1 ms block of delay. Gain is interpolated between block
 /// boundaries and every boundary already accounts for both neighbouring blocks, so no sample
@@ -91,13 +94,18 @@ impl Limiter {
 		self.reset();
 		Some(frame)
 	}
-	pub fn apply(&mut self, frame: &mut Frame) {
+	pub fn apply(&mut self, frame: &mut Frame, anti_earrape: bool) {
 		for sample in frame.iter_mut() {
 			if !sample.is_finite() {
 				*sample = 0.0;
 			}
 		}
-		let target = |peak: f32| if peak > CEILING { CEILING / peak } else { 1.0 };
+		let (ceiling, release) = if anti_earrape {
+			(ANTI_EARRAPE_CEILING, ANTI_EARRAPE_RELEASE)
+		} else {
+			(CEILING, RELEASE)
+		};
+		let target = |peak: f32| if peak > ceiling { ceiling / peak } else { 1.0 };
 		let mut peaks = [0.0; BLOCKS + 1];
 		peaks[0] = self.delayed_peak;
 		for (peak, block) in peaks[1..].iter_mut().zip(frame.as_chunks::<BLOCK>().0) {
@@ -112,7 +120,7 @@ impl Limiter {
 			} else {
 				&input[(block - 1) * BLOCK..block * BLOCK]
 			};
-			let end = (start + (1.0 - start) * RELEASE)
+			let end = (start + (1.0 - start) * release)
 				.min(target(peaks[block]))
 				.min(target(peaks[block + 1]));
 			for (index, (out, sample)) in frame[block * BLOCK..(block + 1) * BLOCK]
@@ -143,10 +151,16 @@ impl Output {
 	pub fn reset(&mut self) {
 		*self = Self::default();
 	}
-	/// Applies `volume` (0-200%) and limits the frame. With no frame, returns the faded tail.
-	/// Each frame records who owns its first millisecond, so playback can still discard a
-	/// rekeyed stream's samples without dropping call audio next to them.
-	pub fn process(&mut self, frame: Option<PlaybackFrame>, volume: u16) -> Option<PlaybackFrame> {
+	/// Applies `volume` (0-200%) and limits the frame. With `anti_earrape` enabled, applies a
+	/// stricter peak ceiling and slower recovery to tame sudden loud spikes. With no frame,
+	/// returns the faded tail. Each frame records who owns its first millisecond, so playback
+	/// can still discard a rekeyed stream's samples without dropping call audio next to them.
+	pub fn process(
+		&mut self,
+		frame: Option<PlaybackFrame>,
+		volume: u16,
+		anti_earrape: bool,
+	) -> Option<PlaybackFrame> {
 		let lead = std::mem::take(&mut self.delayed);
 		let Some(mut frame) = frame else {
 			self.gain.reset();
@@ -157,7 +171,7 @@ impl Output {
 		};
 		self.gain
 			.apply(&mut frame.samples, f32::from(volume.min(200)) / 100.0);
-		self.limiter.apply(&mut frame.samples);
+		self.limiter.apply(&mut frame.samples, anti_earrape);
 		self.delayed = match &frame.presentation {
 			Some(tag) if !frame.mixed => Lead::Stream(tag.clone()),
 			_ => Lead::Call,
@@ -193,7 +207,7 @@ mod tests {
 		for frame in 0..30 {
 			let mut output: Frame = std::array::from_fn(|i| source(frame * 960 + i));
 			output[7] = f32::NAN;
-			limiter.apply(&mut output);
+			limiter.apply(&mut output, false);
 			for (i, out) in output.iter().enumerate() {
 				assert!(out.abs() <= CEILING + 1e-6, "frame={frame} sample={i}");
 				let Some(n) = (frame * 960 + i).checked_sub(BLOCK) else {
@@ -221,7 +235,7 @@ mod tests {
 		assert!(limiter.finish().is_none());
 		limiter.reset();
 		let mut silent = [0.0; 960];
-		limiter.apply(&mut silent);
+		limiter.apply(&mut silent, false);
 		assert!(silent.iter().all(|s| *s == 0.0));
 	}
 
@@ -239,18 +253,35 @@ mod tests {
 			Lead::Same => panic!("transport frames name their first millisecond"),
 		};
 		let mut output = Output::default();
-		output.process(call(), 100);
+		output.process(call(), 100, false);
 		// A stream frame starts with the call's delayed millisecond, which must survive a rekey.
-		let first = output.process(Some(stream()), 100).unwrap();
+		let first = output.process(Some(stream()), 100, false).unwrap();
 		assert_eq!(owner(&first), None);
 		// The tail and a following call frame both start with stream audio; a rekey after
 		// they were produced must still reach them.
-		let tail = output.process(None, 100).unwrap();
-		output.process(Some(stream()), 100);
-		let next = output.process(call(), 100).unwrap();
+		let tail = output.process(None, 100, false).unwrap();
+		output.process(Some(stream()), 100, false);
+		let next = output.process(call(), 100, false).unwrap();
 		clock.reset();
 		assert_eq!(owner(&tail), Some(false));
 		assert_eq!(owner(&next), Some(false));
-		assert_eq!(owner(&output.process(None, 100).unwrap()), None);
+		assert_eq!(owner(&output.process(None, 100, false).unwrap()), None);
+	}
+
+	#[test]
+	fn anti_earrape_caps_loud_spikes_below_stricter_ceiling() {
+		let mut limiter = Limiter::default();
+		for frame in 0..10 {
+			let mut output: Frame = std::array::from_fn(|i| {
+				((frame * 960 + i) as f32 * 0.05).sin() * 4.0
+			});
+			limiter.apply(&mut output, true);
+			for (i, sample) in output.iter().enumerate() {
+				assert!(
+					sample.abs() <= ANTI_EARRAPE_CEILING + 1e-6,
+					"frame={frame} sample={i} value={sample}"
+				);
+			}
+		}
 	}
 }
