@@ -2023,6 +2023,9 @@ impl Formatted {
 		edited: Option<EditMarker>,
 		indent: f32,
 	) {
+		// `indent` is the compact header's first-row width only: the body
+		// was rebased to the row origin, so wrapped rows naturally start
+		// at that origin (weakly under avatar/name) with no wrap_indent.
 		let line = render.line;
 		// Only the first inline run of the flow sits beside a compact header, so only
 		// its wrapped rows fall back under it; later paragraphs start at the row edge.
@@ -2065,7 +2068,6 @@ impl Formatted {
 				// A formatted LTR paragraph is classified once, rather than rescanning
 				// its remaining suffix for every inline style or action.
 				let mut ltr_until = 0;
-				let mut paragraph_started = false;
 				while start < spans.len() {
 					// Discord's quote rail spans the whole block: a nested run keeps every
 					// wrapped line inside the indent, and the rail is painted around it.
@@ -2095,14 +2097,7 @@ impl Formatted {
 							// child offset from that edge instead of add_space before it.
 							// Narrow fallback like the inline path: if the offset would
 							// leave a sliver for rail+gap+text, drop it and start at the edge.
-							let block_indent = if ui.max_rect().width() - indent
-								> f32::from(QUOTE_RAIL) + f32::from(QUOTE_GAP) + 24.0
-							{
-								indent
-							} else {
-								0.0
-							};
-							indent = 0.0;
+							let block_indent = 0.0f32;
 							spacer_taken = true;
 							ui.end_row();
 							let colors = crate::design::palette(ui);
@@ -2164,10 +2159,6 @@ impl Formatted {
 							})
 							.count();
 						let paragraph = &spans[start..start + count];
-						if paragraph_started {
-							indent = 0.0;
-						}
-						paragraph_started = true;
 						if uses_rtl_layout(paragraph, *render.revealed) {
 							take_spacer(ui, &mut spacer_taken, first_row_spacer);
 							reserve(ui);
@@ -2400,8 +2391,9 @@ impl Formatted {
 						// instead of starting on the header line under the header text.
 						// end_row() resets the cursor to the row's left edge, so the indent
 						// is a child offset from that edge, not space added before it.
-						let block_indent = indent;
+						let block_indent = 0.0f32;
 						indent = 0.0;
+						spacer_taken = true;
 						ui.end_row();
 						let code_rect = if block_indent > 0.0 {
 							let top = ui.cursor().top();
@@ -3313,28 +3305,6 @@ impl Formatted {
 			}
 			if start < text.len() {
 				append_text(&mut job, &text[start..], format);
-			}
-		}
-		if indent > 0.0 && bidi.is_none() && !right_aligned {
-			// A compact header already sits on this run's first row, so wrapped rows of
-			// the paragraph fall back under that header. Only the first run of the body
-			// carries this; later paragraphs have their own rows. Apply it to the section
-			// containing the first character: the layouter takes a paragraph's indent
-			// from that section (an earlier empty section would be overwritten). A
-			// leading list-marker section already sets its paragraph's indent, and wins.
-			// If the header leaves almost no room, drop the indent rather than squeezing
-			// wrapped rows into a sliver; the first row already flowed below the name
-			// via egui's first-row indentation in the wrapping flow.
-			let usable = ui.available_width() - indent;
-			let first_text = job
-				.sections
-				.iter()
-				.position(|section| section.byte_range.end > section.byte_range.start);
-			if usable > 24.0
-				&& let Some(index) = first_text
-				&& job.sections[index].wrap_indent == 0.0
-			{
-				job.sections[index].wrap_indent = indent;
 			}
 		}
 		if !query.is_empty() {

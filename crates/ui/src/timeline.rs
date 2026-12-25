@@ -4519,8 +4519,8 @@ impl TimelineView {
 												header_right.max(ui.next_widget_position().x);
 										},
 									);
+									hanging_indent = (header_right - media_left).max(0.0);
 									if !message.forwarded {
-										hanging_indent = (header_right - media_left).max(0.0);
 										media_origin = Some(egui::pos2(
 											media_left,
 											ui.min_rect().bottom() + ui.spacing().item_spacing.y,
@@ -4788,7 +4788,14 @@ impl TimelineView {
 									}
 									// Retained wire flags also cover cached history; notification targeting stays session-only.
 									if message.flags & (1 << 12) != 0 {
-										crate::timestamp_picker::silent_indicator(ui);
+										if hanging_indent > 0.0 {
+											ui.horizontal_top(|ui| {
+												ui.allocate_space(egui::vec2(hanging_indent, 0.0));
+												crate::timestamp_picker::silent_indicator(ui);
+											});
+										} else {
+											crate::timestamp_picker::silent_indicator(ui);
+										}
 									}
 									let body = egui::Frame::NONE
 										.inner_margin(egui::Margin {
@@ -4797,21 +4804,37 @@ impl TimelineView {
 										})
 										.show(ui, |ui| {
 											if compact && let Some(view) = &alternative {
-												let switch = view.switch(ui);
-												surface.keep(&switch);
-												if switch.clicked() {
-													self.alternative_toggle = Some(id);
-												}
+												ui.horizontal_top(|ui| {
+													if hanging_indent > 0.0 {
+														ui.allocate_space(egui::vec2(
+															hanging_indent,
+															0.0,
+														));
+													}
+													let switch = view.switch(ui);
+													surface.keep(&switch);
+													if switch.clicked() {
+														self.alternative_toggle = Some(id);
+													}
+												});
 											}
 											if message.forwarded {
-												ui.label(
-													RichText::new(crate::i18n::translate(
-														"timeline-show-with-scroll-forwarded",
-													))
-													.size(13.0)
-													.italics()
-													.color(colors.muted),
-												);
+												ui.horizontal_top(|ui| {
+													if hanging_indent > 0.0 {
+														ui.allocate_space(egui::vec2(
+															hanging_indent,
+															0.0,
+														));
+													}
+													ui.label(
+														RichText::new(crate::i18n::translate(
+															"timeline-show-with-scroll-forwarded",
+														))
+														.size(13.0)
+														.italics()
+														.color(colors.muted),
+													);
+												});
 												ui.add_space(4.0);
 											}
 											let body_color = if deleted
@@ -4858,7 +4881,17 @@ impl TimelineView {
 											if let Some(view) =
 												alternative.as_ref().filter(|view| view.show)
 											{
-												text_line = view.paint(ui, &mut surface);
+												text_line = ui
+													.horizontal_top(|ui| {
+														if hanging_indent > 0.0 {
+															ui.allocate_space(egui::vec2(
+																hanging_indent,
+																0.0,
+															));
+														}
+														view.paint(ui, &mut surface)
+													})
+													.inner;
 											} else if !content_shown
 												&& linked_sticker.is_none()
 												&& crate::embeds::message_emoji(message).is_none()
@@ -4881,18 +4914,26 @@ impl TimelineView {
 																Some(color);
 														}
 														if deleted && message.content.is_empty() {
-															ui.label(
-																RichText::new(
-																	crate::i18n::translate(
-																		"timeline-show-with-scroll-deleted-message-had-no-text",
+															ui.horizontal_top(|ui| {
+																if hanging_indent > 0.0 {
+																	ui.allocate_space(egui::vec2(
+																		hanging_indent,
+																		0.0,
+																	));
+																}
+																ui.label(
+																	RichText::new(
+																		crate::i18n::translate(
+																			"timeline-show-with-scroll-deleted-message-had-no-text",
+																		),
+																	)
+																	.size(16.0)
+																	.color(
+																		body_color
+																			.unwrap_or(colors.text),
 																	),
-																)
-																.size(16.0)
-																.color(
-																	body_color
-																		.unwrap_or(colors.text),
-																),
-															);
+																);
+															});
 														} else {
 															let source =
 																crate::mentions::MentionSource {
@@ -8117,7 +8158,7 @@ mod tests {
 				"avatars {label}: first body line must start after the author: {rows:?} vs {author:?}"
 			);
 			assert!(
-				rows[1].left() < author.left() + 1.0 && rows[1].left() > author.left() - 32.0,
+				rows[1].left() <= author.left() + 0.5 && rows[1].left() >= author.left() - 32.0,
 				"avatars {label}: wrapped line must fall back under the header: {rows:?} vs {author:?}"
 			);
 		}

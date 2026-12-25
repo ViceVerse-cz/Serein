@@ -154,6 +154,11 @@ pub fn show(
 								crate::profiles::server_tag_width(ui, Some(tag))
 									+ ui.spacing().item_spacing.x
 							});
+							// Same 48px gate as the confirmed header, so the tag (and
+							// the indent it widens) does not vanish on confirmation.
+							let pending_tag = pending_tag
+								.filter(|_| ui.available_width() - tag_width_pending >= 48.0);
+							let tag_width_pending = pending_tag.map_or(0.0, |_| tag_width_pending);
 							let name_resp = match &state.user {
 								Some(user) => crate::account_badge::name(
 									ui,
