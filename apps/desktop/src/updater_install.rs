@@ -825,6 +825,53 @@ fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 	Ok(())
 }
 
+/// A translocated launch updates the recovered original, which can be newer than the
+/// running copy that the update was offered to.
+#[cfg(target_os = "macos")]
+fn refuse_downgrade(installed: &Path, version: &str) -> Result<(), String> {
+	let read = |key: &str| {
+		Command::new("/usr/libexec/PlistBuddy")
+			.arg("-c")
+			.arg(format!("Print :{key}"))
+			.arg(installed.join("Contents/Info.plist"))
+			.stderr(Stdio::null())
+			.output()
+			.ok()
+			.filter(|output| output.status.success())
+			.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+	};
+	let current = read("CFBundleShortVersionString")
+		.and_then(|version| semver::Version::parse(&version).ok())
+		.ok_or("Cannot read the installed application version.")?;
+	let offered = semver::Version::parse(version)
+		.map_err(|_| "The update has an invalid version.".to_owned())?;
+	// Release builds drop the nightly suffix from the short version and stamp
+	// `CFBundleVersion` with the run number that the nightly suffix ends with.
+	let offered_run = offered.pre.as_str().rsplit('.').next();
+	let offered_run = offered_run.and_then(|run| run.parse::<u64>().ok());
+	let installed_run = read("CFBundleVersion").and_then(|build| {
+		build
+			.split('.')
+			.next()
+			.and_then(|run| run.parse::<u64>().ok())
+	});
+	let older = match (offered.major, offered.minor, offered.patch).cmp(&(
+		current.major,
+		current.minor,
+		current.patch,
+	)) {
+		std::cmp::Ordering::Less => true,
+		std::cmp::Ordering::Greater => false,
+		std::cmp::Ordering::Equal => installed_run
+			.zip(offered_run)
+			.is_some_and(|(installed, offered)| installed > offered),
+	};
+	if older {
+		return Err("The Serein copy being replaced is newer than this update. Quit this copy and open the installed one.".into());
+	}
+	Ok(())
+}
+
 pub(super) struct Prepared {
 	pub(super) marker: PathBuf,
 	child: Child,
@@ -851,10 +898,9 @@ pub(super) fn prepare_restart(
 		Err(_) => return Err("Cannot reset the update handoff.".into()),
 	}
 	#[cfg(target_os = "macos")]
-	let _ = version;
-	#[cfg(target_os = "macos")]
 	let mut child = {
 		verify_mac(&directory.join("package/Serein.app"), installation)?;
+		refuse_downgrade(installation, version.ok_or("The update has no version.")?)?;
 		let script = directory.join("install.sh");
 		fs::write(&script, MAC_HELPER)
 			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
@@ -1194,5 +1240,45 @@ mod tests {
 	#[test]
 	fn guarded_zip_reader_and_archive_limits() {
 		super::debug_check().unwrap();
+	}
+
+	// The release workflow strips the nightly suffix from `CFBundleShortVersionString`
+	// and stamps `CFBundleVersion` as `<run number>.<attempt>`.
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn update_never_replaces_a_newer_installed_bundle() {
+		let root = std::env::temp_dir().join(format!("serein-downgrade-{}", std::process::id()));
+		let app = root.join("Serein.app");
+		std::fs::create_dir_all(app.join("Contents")).unwrap();
+		let check = |installed: &str, build: Option<&str>, offered: &str| {
+			let build = build.map_or_else(String::new, |build| {
+				format!("<key>CFBundleVersion</key><string>{build}</string>")
+			});
+			std::fs::write(
+				app.join("Contents/Info.plist"),
+				format!(
+					"<plist version=\"1.0\"><dict><key>CFBundleShortVersionString</key>\
+					<string>{installed}</string>{build}</dict></plist>"
+				),
+			)
+			.unwrap();
+			super::refuse_downgrade(&app, offered).is_ok()
+		};
+
+		assert!(!check("1.2.0", Some("150.1"), "1.1.0"));
+		assert!(!check("1.2.0", Some("150.1"), "1.1.0-nightly.20261224.160"));
+		assert!(!check("1.2.0", Some("150.1"), "1.2.0-nightly.20261224.143"));
+
+		assert!(check("1.2.0", Some("150.1"), "1.2.0"));
+		assert!(check("1.2.0", Some("150.1"), "1.3.0"));
+		assert!(check("1.2.0", Some("150.1"), "1.2.0-nightly.20261224.150"));
+		assert!(check("1.2.0", Some("150.1"), "1.2.0-nightly.20261225.151"));
+		assert!(check("1.2.0", Some("150.1"), "1.3.0-nightly.20261224.143"));
+		// Bundles without a build number can only be ordered by release version.
+		assert!(check("1.2.0", None, "1.2.0-nightly.20261224.143"));
+		std::fs::remove_file(app.join("Contents/Info.plist")).unwrap();
+		assert!(super::refuse_downgrade(&app, "9.0.0").is_err());
+
+		std::fs::remove_dir_all(root).unwrap();
 	}
 }
