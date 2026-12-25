@@ -2819,7 +2819,7 @@ Notification settings are device-local only: desktop alerts, message and ring
 sounds, and the unread badge. Per-channel and per-server mute preferences
 still come from the account through the existing Gateway user settings events.
 The taskbar, Dock and Linux tray badge exclude muted DMs and group DMs, guilds,
-categories, and channels using the existing mute expiry rules. Muting preserves
+categories, channels, and threads using the existing mute expiry rules. Muting preserves
 the in-app unread counts; unmuting includes them again. Windows and macOS cap the
 icon count at 99+; Linux shows the count in the tray menu, capped at 100, and
 displays a dot on supported tray panels. These indicators are
