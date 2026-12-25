@@ -628,9 +628,10 @@ impl Menu {
 					egui::StrokeKind::Inside,
 				);
 				if self.active.is_some() {
+					let help_height = HELP.min((rect.height() - footer_height).max(0.0));
 					let help_rect = egui::Rect::from_min_max(
 						rect.min,
-						egui::pos2(rect.right(), rect.top() + HELP),
+						egui::pos2(rect.right(), rect.top() + help_height),
 					);
 					let mut body = ui.new_child(
 						egui::UiBuilder::new()
@@ -640,6 +641,13 @@ impl Menu {
 					body.set_clip_rect(help_rect.shrink(1.0));
 					body.spacing_mut().item_spacing.x = 8.0;
 					self.help(&mut body, state, channel);
+					if self.autocomplete_open && rect.height() <= HELP + footer_height + 8.0 {
+						// Too short to show choices: clear queued key actions so
+						// hidden choices cannot accept later without a keypress.
+						self.autocomplete_open = false;
+						self.autocomplete_accept = false;
+						self.autocomplete_move = 0;
+					}
 					if self.autocomplete_open && rect.height() > HELP + footer_height + 8.0 {
 						let list_rect = egui::Rect::from_min_max(
 							egui::pos2(rect.left() + 8.0, rect.top() + HELP),
