@@ -4258,6 +4258,11 @@ updates-update-log-in-this-update = En esta actualización
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Las comprobaciones de actualización están deshabilitadas en las compilaciones de depuración.
 
+updates-helper-exited-with-code = El asistente de actualización se cerró antes de estar listo (código de salida { $code }). Serein permanecerá abierto.
+updates-helper-exited = El asistente de actualización se cerró antes de estar listo. Serein permanecerá abierto.
+updates-helper-did-not-start-within-seconds = El asistente de actualización no se inició en { $seconds } segundos. Serein permanecerá abierto.
+updates-helper-output = Salida del asistente: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = Agregar apodo de amigo

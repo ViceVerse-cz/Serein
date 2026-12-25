@@ -4160,6 +4160,11 @@ updates-update-log-in-this-update = W tej aktualizacji
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Sprawdzanie aktualizacji jest wyłączone w kompilacjach diagnostycznych.
 
+updates-helper-exited-with-code = Pomocnik aktualizacji zakończył działanie, zanim był gotowy (kod wyjścia { $code }). Serein pozostanie otwarty.
+updates-helper-exited = Pomocnik aktualizacji zakończył działanie, zanim był gotowy. Serein pozostanie otwarty.
+updates-helper-did-not-start-within-seconds = Pomocnik aktualizacji nie uruchomił się w ciągu { $seconds } sekund. Serein pozostanie otwarty.
+updates-helper-output = Wyjście pomocnika: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = Dodaj pseudonim znajomego

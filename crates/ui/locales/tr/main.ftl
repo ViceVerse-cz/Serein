@@ -4248,6 +4248,11 @@ updates-update-log-in-this-update = Bu güncellemede
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıklama yapılarında güncelleme kontrolleri devre dışı bırakılır.
 
+updates-helper-exited-with-code = Güncelleme yardımcısı hazır olmadan çıktı (çıkış kodu { $code }). Serein açık kalacak.
+updates-helper-exited = Güncelleme yardımcısı hazır olmadan çıktı. Serein açık kalacak.
+updates-helper-did-not-start-within-seconds = Güncelleme yardımcısı { $seconds } saniye içinde başlamadı. Serein açık kalacak.
+updates-helper-output = Yardımcı çıktısı: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = Arkadaş Takma Adını Ekle

@@ -4270,6 +4270,11 @@ updates-update-log-in-this-update = Dans cette mise à jour
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Les vérifications de mise à jour sont désactivées dans les versions de débogage.
 
+updates-helper-exited-with-code = L’assistant de mise à jour s’est fermé avant d’être prêt (code de sortie { $code }). Serein restera ouvert.
+updates-helper-exited = L’assistant de mise à jour s’est fermé avant d’être prêt. Serein restera ouvert.
+updates-helper-did-not-start-within-seconds = L’assistant de mise à jour ne s’est pas lancé sous { $seconds } secondes. Serein restera ouvert.
+updates-helper-output = Sortie de l’assistant : { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = Ajouter un pseudo d'ami

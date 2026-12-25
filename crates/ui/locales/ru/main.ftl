@@ -4295,6 +4295,11 @@ updates-update-log-in-this-update = В этом обновлении
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Проверки обновлений отключены в отладочных сборках.
 
+updates-helper-exited-with-code = Помощник обновления завершился до готовности (код выхода { $code }). Serein останется открытым.
+updates-helper-exited = Помощник обновления завершился до готовности. Serein останется открытым.
+updates-helper-did-not-start-within-seconds = Помощник обновления не запустился за { $seconds } секунд. Serein останется открытым.
+updates-helper-output = Вывод помощника: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = Добавить никнейм друга

@@ -4277,6 +4277,11 @@ updates-update-log-in-this-update = V této aktualizaci
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kontroly aktualizací jsou v ladicích sestaveních zakázány.
 
+updates-helper-exited-with-code = Pomocný program aktualizace skončil před připraveností (kód ukončení { $code }). Serein zůstane otevřený.
+updates-helper-exited = Pomocný program aktualizace skončil před připraveností. Serein zůstane otevřený.
+updates-helper-did-not-start-within-seconds = Pomocný program aktualizace se nespustil do { $seconds } sekund. Serein zůstane otevřený.
+updates-helper-output = Výstup pomocného programu: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = Přidat přezdívku přítele

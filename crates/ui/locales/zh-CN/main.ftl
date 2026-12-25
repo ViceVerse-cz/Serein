@@ -4274,6 +4274,11 @@ updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 调试版已禁用更新检查。
 
+updates-helper-exited-with-code = 更新助手在准备就绪前已退出（退出代码 { $code }）。Serein 将保持打开。
+updates-helper-exited = 更新助手在准备就绪前已退出。Serein 将保持打开。
+updates-helper-did-not-start-within-seconds = 更新助手未在 { $seconds } 秒内启动。Serein 将保持打开。
+updates-helper-output = 助手输出：{ $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = 添加好友昵称

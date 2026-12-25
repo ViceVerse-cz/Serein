@@ -4202,6 +4202,11 @@ updates-update-log-in-this-update = 이 업데이트
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 디버그 빌드에서는 업데이트 확인이 비활성화됩니다.
 
+updates-helper-exited-with-code = 업데이트 도우미가 준비되기 전에 종료되었습니다(종료 코드 { $code }). Serein은 열린 상태로 유지됩니다.
+updates-helper-exited = 업데이트 도우미가 준비되기 전에 종료되었습니다. Serein은 열린 상태로 유지됩니다.
+updates-helper-did-not-start-within-seconds = 업데이트 도우미가 { $seconds }초 이내에 시작되지 않았습니다. Serein은 열린 상태로 유지됩니다.
+updates-helper-output = 도우미 출력: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = 친구 별명 추가
