@@ -6137,6 +6137,12 @@ impl MessagingUi {
 			|| crate::i18n::translate("switcher-kind-direct-message"),
 			|c| c.name.clone(),
 		);
+		let guild_member_count = call
+			.guild
+			.and_then(|id| state.server_guide(id))
+			.and_then(|entry| entry.guide.as_ref())
+			.and_then(|guide| guide.profile.as_ref())
+			.and_then(|profile| profile.member_count);
 		let guild = call
 			.guild
 			.and_then(|id| state.guild(id))
@@ -6270,6 +6276,18 @@ impl MessagingUi {
 					});
 				});
 				call_failure(ui, error, colors.text_strong);
+				if guild_member_count.is_some_and(|count| count > 20_000) {
+					ui.add(
+						egui::Label::new(
+							RichText::new(crate::i18n::translate(
+								"voice-large-community-warning",
+							))
+							.size(12.0)
+							.color(colors.warning),
+						)
+						.wrap(),
+					);
+				}
 				if let Some((attempt, reason)) = reconnecting {
 					ui.add(
 						egui::Label::new(

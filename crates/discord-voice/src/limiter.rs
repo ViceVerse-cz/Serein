@@ -56,6 +56,8 @@ const RELEASE: f32 = 0.0124;
 // Stricter ceiling (~-3.1 dBFS) and slower ~250 ms recovery when anti-earrape mode is enabled.
 const ANTI_EARRAPE_CEILING: f32 = 0.70;
 const ANTI_EARRAPE_RELEASE: f32 = 0.004;
+// Even with anti-earrape turned off, extreme spikes (> ~+6 dBFS) are pulled down to the stricter ceiling.
+const SAFETY_PEAK_TRIGGER: f32 = 2.0;
 
 /// Lookahead peak limiter with one 1 ms block of delay. Gain is interpolated between block
 /// boundaries and every boundary already accounts for both neighbouring blocks, so no sample
@@ -105,7 +107,15 @@ impl Limiter {
 		} else {
 			(CEILING, RELEASE)
 		};
-		let target = |peak: f32| if peak > ceiling { ceiling / peak } else { 1.0 };
+		let target = |peak: f32| {
+			if !anti_earrape && peak > SAFETY_PEAK_TRIGGER {
+				ANTI_EARRAPE_CEILING / peak
+			} else if peak > ceiling {
+				ceiling / peak
+			} else {
+				1.0
+			}
+		};
 		let mut peaks = [0.0; BLOCKS + 1];
 		peaks[0] = self.delayed_peak;
 		for (peak, block) in peaks[1..].iter_mut().zip(frame.as_chunks::<BLOCK>().0) {
@@ -276,6 +286,22 @@ mod tests {
 				((frame * 960 + i) as f32 * 0.05).sin() * 4.0
 			});
 			limiter.apply(&mut output, true);
+			for (i, sample) in output.iter().enumerate() {
+				assert!(
+					sample.abs() <= ANTI_EARRAPE_CEILING + 1e-6,
+					"frame={frame} sample={i} value={sample}"
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn disabled_mode_still_catches_extreme_earrape_spikes() {
+		let mut limiter = Limiter::default();
+		for frame in 0..10 {
+			let mut output: Frame =
+				std::array::from_fn(|i| ((frame * 960 + i) as f32 * 0.05).sin() * 4.0);
+			limiter.apply(&mut output, false);
 			for (i, sample) in output.iter().enumerate() {
 				assert!(
 					sample.abs() <= ANTI_EARRAPE_CEILING + 1e-6,

@@ -5574,6 +5574,7 @@ voice-noise-suppression-unavailable = Noise suppression is unavailable in this b
 voice-turn-off-anti-earrape = Turn off anti-earrape mode
 voice-turn-on-anti-earrape = Turn on anti-earrape mode
 voice-anti-earrape-detail = Caps sudden loud spikes and sustained screaming bursts in voice playback.
+voice-large-community-warning = Large community (>20,000 members): joining voice carries a high risk of sudden loud audio.
 voice-fullscreen = Fullscreen
 voice-view-screen-share-fullscreen = View this screen share in fullscreen
 voice-exit-fullscreen = Exit fullscreen
