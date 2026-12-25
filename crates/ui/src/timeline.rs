@@ -4338,6 +4338,11 @@ impl TimelineView {
 							// avatar + full untruncated author header). Wrapped body rows and block
 							// content (quotes, code) fall back under it, as in Discord web.
 							let mut hanging_indent = 0.0f32;
+							// Left edge of the row's full-width span. The body is rebased here
+							// (not sized from space left after the header), so the header is
+							// first-row occupancy only: a long name pushes the first body line
+							// below it via egui's first-row indentation instead of starving it.
+							let mut body_origin: Option<egui::Pos2> = None;
 							ui.horizontal_top(|ui| {
 								if system.is_some() {
 									let (gutter, _) = ui.allocate_exact_size(
@@ -4385,6 +4390,8 @@ impl TimelineView {
 										},
 									);
 									let media_left = ui.next_widget_position().x;
+									body_origin =
+										Some(egui::pos2(media_left, ui.next_widget_position().y));
 									let header_left = ui.next_widget_position().x;
 									let mut header_right = header_left;
 									compact_header(
@@ -4422,8 +4429,17 @@ impl TimelineView {
 												);
 												surface.keep(&avatar);
 											}
-											// The name is never truncated and needs no reserved
-											// share: whatever it takes, the body wraps below it.
+											// Reserve the tag's width so a long name truncates before
+											// pushing the tag off the header; drop the tag when even a
+											// short name cannot share the row (non-compact rule).
+											let tag_reserve = server_tag.map_or(0.0, |tag| {
+												crate::profiles::server_tag_width(ui, Some(tag))
+													+ ui.spacing().item_spacing.x
+											});
+											let header_space = ui.available_width() - tag_reserve;
+											let server_tag =
+												server_tag.filter(|_| header_space >= 48.0);
+											let trailing = server_tag.map_or(0.0, |_| tag_reserve);
 											let author = crate::name_styles::in_row(
 												name_hover == Some(message.id),
 												|| {
@@ -4442,7 +4458,7 @@ impl TimelineView {
 															colors.chat,
 														),
 														egui::Sense::click(),
-														0.0,
+														trailing,
 													)
 												},
 											)
@@ -4533,7 +4549,29 @@ impl TimelineView {
 									profile.person_click(ui, &avatar, None, &message.author);
 									surface.keep(&avatar);
 								}
-								ui.vertical(|ui| {
+								// Rebase the body to the row origin when a compact header flowed
+								// inline: a child sized from space remaining after the header
+								// would starve a long name's body. The header is first-row
+								// occupancy (hanging_indent tells wrapped rows where to fall
+								// back); the body spans the full row width from media_left.
+								let body_scope = match body_origin {
+									Some(origin) => {
+										let rect = egui::Rect::from_min_max(
+											origin,
+											ui.max_rect().right_bottom(),
+										);
+										ui.new_child(
+											egui::UiBuilder::new()
+												.max_rect(rect)
+												.layout(egui::Layout::top_down(egui::Align::Min)),
+										)
+									}
+									None => ui.new_child(
+										egui::UiBuilder::new()
+											.layout(egui::Layout::top_down(egui::Align::Min)),
+									),
+								};
+								body_scope.scope(|ui| {
 									ui.set_width(ui.available_width());
 									let mut text_line = egui::Rect::NOTHING;
 									if !compact && system.is_none() {
@@ -5494,6 +5532,7 @@ impl TimelineView {
 									finish_compact_media(parent, below);
 								});
 							});
+							ui.advance_cursor_after_rect(body_scope.min_rect());
 							// Discord ties the starter's avatar to the thread card under it.
 							if let (Some(avatar), Some(card)) = (thread_gutter, thread_card_rect) {
 								thread_connector(ui, avatar, card, &colors);
@@ -7957,12 +7996,12 @@ mod tests {
 		);
 	}
 
-	/// Toggling compact avatars must not move the body column: here the name alone
-	/// fills the author column, so any width the avatar takes from the column (rather
-	/// than the name) would push the body right and could add a wrapped line.
+	/// Compact rows flow like Discord web: the body starts after the full author
+	/// header on the first line, wrapped rows fall back under the header, and
+	/// enabling the avatar shifts the first line right by avatar+gap only.
 	#[test]
-	fn compact_avatar_toggle_keeps_body_column_and_height() {
-		fn run(avatars: bool) -> (f32, Vec<egui::Rect>, f32) {
+	fn compact_avatar_toggle_flows_body_below_header() {
+		fn run(avatars: bool) -> (egui::Rect, Vec<egui::Rect>) {
 			let mut state = loading_unread_channel(false);
 			state.freshness = model::Freshness::Fresh;
 			state.history_pending = false;
@@ -8056,28 +8095,32 @@ mod tests {
 				"body must wrap to at least two lines: {:?}",
 				body.1
 			);
-			let height = view
-				.rows
+			let author = shapes
 				.iter()
-				.find(|(row_id, _)| *row_id == Id(id))
-				.unwrap_or_else(|| panic!("row measured"))
+				.find(|(text, ..)| text.contains("AlexandriaConstantinople"))
+				.unwrap_or_else(|| panic!("author rendered"))
 				.1;
-			(body.2[0].left(), body.2.clone(), height)
+			(author, body.2.clone())
 		}
-		let (off_left, off_rows, off_height) = run(false);
-		let (on_left, on_rows, on_height) = run(true);
+		let (off_author, off_rows) = run(false);
+		let (on_author, on_rows) = run(true);
+		for (author, rows, label) in [
+			(&off_author, &off_rows, "off"),
+			(&on_author, &on_rows, "on"),
+		] {
+			assert!(
+				rows[0].left() >= author.right() - 0.5,
+				"avatars {label}: first body line must start after the author: {rows:?} vs {author:?}"
+			);
+			assert!(
+				rows[1].left() < author.left() + 1.0 && rows[1].left() > author.left() - 32.0,
+				"avatars {label}: wrapped line must fall back under the header: {rows:?} vs {author:?}"
+			);
+		}
+		let shift = on_rows[0].left() - off_rows[0].left();
 		assert!(
-			(on_left - off_left).abs() < 0.5,
-			"body first line must start at the same x with avatars on ({on_left}) as off ({off_left})"
-		);
-		assert_eq!(
-			off_rows.len(),
-			on_rows.len(),
-			"wrapped body must keep the same line count with avatars on: {off_rows:?} vs {on_rows:?}"
-		);
-		assert!(
-			(on_height - off_height).abs() < 0.5,
-			"row height must not change with avatars on ({on_height}) as off ({off_height})"
+			(16.0..32.0).contains(&shift),
+			"enabling avatars must shift the first body line by avatar+gap only: {shift}"
 		);
 	}
 

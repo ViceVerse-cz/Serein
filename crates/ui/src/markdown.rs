@@ -2045,6 +2045,12 @@ impl Formatted {
 				};
 				let mut start = 0;
 				let mut edited = edited;
+				// First inline run sits beside a compact header that was rebased to the
+				// row origin: reserve that header's width on the first row so text
+				// starts after the name (and wraps below it on a long name via Label's
+				// first-row indentation). Quote/code branches end the row themselves
+				// and must not get this blank first row, so it is taken lazily.
+				let mut first_row_spacer = indent;
 				// A formatted LTR paragraph is classified once, rather than rescanning
 				// its remaining suffix for every inline style or action.
 				let mut ltr_until = 0;
@@ -2072,12 +2078,11 @@ impl Formatted {
 							// Keep the full block height before an emoji's zero-width reservation
 							// or a wrapped label can reset this horizontal flow's current row.
 							// Beside a compact header the quote drops below the name, like
-							// Discord, instead of starting on the header line.
-							if indent > 0.0 {
-								ui.end_row();
-								ui.add_space(indent);
-								indent = 0.0;
-							}
+							// Discord, instead of starting on the header line. end_row()
+							// resets the cursor to the row's left edge, so indent via a
+							// child offset from that edge instead of add_space before it.
+							let block_indent = indent;
+							indent = 0.0;
 							ui.end_row();
 							let colors = crate::design::palette(ui);
 							let width = ui.max_rect().width();
@@ -2088,7 +2093,11 @@ impl Formatted {
 									ui.set_width(width);
 									let block = egui::Frame::new()
 										.inner_margin(egui::Margin {
-											left: QUOTE_RAIL + QUOTE_GAP,
+											left: (i16::from(QUOTE_RAIL)
+												+ i16::from(QUOTE_GAP)
+												+ block_indent.round() as i16)
+												.clamp(0, i16::from(i8::MAX))
+												as i8,
 											right: 0,
 											top: 2,
 											bottom: 2,
@@ -2106,7 +2115,7 @@ impl Formatted {
 									let rect = block.response.rect;
 									ui.painter().rect_filled(
 										egui::Rect::from_min_size(
-											rect.left_top(),
+											egui::pos2(rect.left() + block_indent, rect.top()),
 											egui::vec2(f32::from(QUOTE_RAIL), rect.height()),
 										),
 										2.0,
@@ -2354,19 +2363,40 @@ impl Formatted {
 						// rather than placing the following paragraph back on the same row.
 						// Beside a compact header the block drops below the name, like a quote,
 						// instead of starting on the header line under the header text.
-						if indent > 0.0 {
-							ui.end_row();
-							ui.add_space(indent);
-							indent = 0.0;
-						}
+						// end_row() resets the cursor to the row's left edge, so the indent
+						// is a child offset from that edge, not space added before it.
+						let block_indent = indent;
+						indent = 0.0;
 						ui.end_row();
-						let code_rect = Self::show_code_block(
-							ui,
-							&self.blocks[usize::from(block)],
-							block,
-							render.surface,
-							render.card_surface,
-						);
+						let code_rect = if block_indent > 0.0 {
+							let top = ui.cursor().top();
+							let rect = egui::Rect::from_min_max(
+								egui::pos2(ui.max_rect().left() + block_indent, top),
+								ui.max_rect().right_bottom(),
+							);
+							let mut child = ui.new_child(
+								egui::UiBuilder::new()
+									.max_rect(rect)
+									.layout(egui::Layout::top_down(egui::Align::Min)),
+							);
+							let rect = Self::show_code_block(
+								&mut child,
+								&self.blocks[usize::from(block)],
+								block,
+								render.surface,
+								render.card_surface,
+							);
+							ui.advance_cursor_after_rect(child.min_rect());
+							rect
+						} else {
+							Self::show_code_block(
+								ui,
+								&self.blocks[usize::from(block)],
+								block,
+								render.surface,
+								render.card_surface,
+							)
+						};
 						ui.end_row();
 						render.surface.exclude(code_rect);
 						start += count;
@@ -2427,6 +2457,10 @@ impl Formatted {
 					} else {
 						spans
 					};
+					if first_row_spacer > 0.0 {
+						ui.allocate_space(egui::vec2(first_row_spacer, line.unwrap_or(0.0)));
+						first_row_spacer = 0.0;
+					}
 					reserve(ui);
 					if let Some(index) = target {
 						let url = &self.links[index];
@@ -3154,21 +3188,6 @@ impl Formatted {
 		let mut inlines: Vec<Inline> = Vec::new();
 		// Label overwrites the first section's leading space with the wrap indentation.
 		job.append("", 0.0, Self::format(ui, &Style::default()));
-		if indent > 0.0 && bidi.is_none() && !right_aligned {
-			// A compact header already sits on this run's first row, so wrapped rows of
-			// the paragraph fall back under that header. Only the first run of the body
-			// carries this; later paragraphs have their own rows. A leading list marker
-			// section already sets its paragraph's indent, and that one wins. If the
-			// header leaves almost no room, drop the indent rather than squeezing the
-			// wrapped rows into a sliver: the first row already wrapped below the name
-			// via egui's own first-row indentation, so this only affects costhetics.
-			let usable = ui.available_width() - indent;
-			if usable > 24.0
-				&& let Some(first) = job.sections.first_mut()
-			{
-				first.wrap_indent = indent;
-			}
-		}
 		// A run that ends with blank lines (`\n\n` before the next paragraph) makes egui drop
 		// the row's leading indent: the whole run is then shaped from the row start and stops
 		// wrapping at the remaining width, which paints it over the run before it. Shape the
@@ -3264,6 +3283,28 @@ impl Formatted {
 			}
 			if start < text.len() {
 				append_text(&mut job, &text[start..], format);
+			}
+		}
+		if indent > 0.0 && bidi.is_none() && !right_aligned {
+			// A compact header already sits on this run's first row, so wrapped rows of
+			// the paragraph fall back under that header. Only the first run of the body
+			// carries this; later paragraphs have their own rows. Apply it to the section
+			// containing the first character: the layouter takes a paragraph's indent
+			// from that section (an earlier empty section would be overwritten). A
+			// leading list-marker section already sets its paragraph's indent, and wins.
+			// If the header leaves almost no room, drop the indent rather than squeezing
+			// wrapped rows into a sliver; the first row already flowed below the name
+			// via egui's first-row indentation in the wrapping flow.
+			let usable = ui.available_width() - indent;
+			let first_text = job
+				.sections
+				.iter()
+				.position(|section| section.byte_range.end > section.byte_range.start);
+			if usable > 24.0
+				&& let Some(index) = first_text
+				&& job.sections[index].wrap_indent == 0.0
+			{
+				job.sections[index].wrap_indent = indent;
 			}
 		}
 		if !query.is_empty() {
