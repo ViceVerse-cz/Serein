@@ -1068,16 +1068,11 @@ impl Menu {
 		self.active.as_ref().is_some_and(|active| {
 			!state.interactions.busy()
 				&& state.interactions.modal.is_none()
-				&& state.application_commands_cover(channel)
-				&& !state.application_commands.loading
-				// Mirror core's slash preparation gate: a partial catalog
-				// (one index answered) stays submittable with its warning and
-				// Refresh action intact, while an invalidated (`stale`) or
-				// failed catalog must be refreshed first. Without the
-				// `stale`/`error` checks the Send button would diverge from
-				// Enter, which goes through preparation.
-				&& !state.application_commands.stale
-				&& state.application_commands.error.is_none()
+				// Same gate as core's slash preparation (Enter): a partial guild
+				// catalog, an invalidated (`stale`) catalog, a failed one or an
+				// uncovered/loading catalog needs Refresh first, while a partial
+				// DM account-index fallback stays submittable.
+				&& state.slash_catalog_ready(channel)
 				&& state.application_commands.commands.iter().any(|command| {
 					command.id == active.id
 						&& state.can_use_application_command(channel, command)
@@ -3294,15 +3289,24 @@ mod tests {
 			view.slash_commands.focus_argument = true;
 			frame(&mut view, &mut state, None);
 			assert!(view.slash_commands.can_submit(&state, channel));
-			// A partial catalog (one index answered, the other failed) stays
-			// submittable through Send, matching Enter/preparation, while an
-			// invalidated (`stale`) catalog must be refreshed first. The
-			// partial warning and its Refresh action live in the footer.
+			// A partial guild catalog is missing guild overrides, so Send must
+			// wait for Refresh (matching Enter/preparation); a DM partial has no
+			// guild overrides to miss and stays submittable. An invalidated
+			// (`stale`) catalog must be refreshed first everywhere.
 			state.application_commands.partial = Some("Connection failed");
 			assert!(
-				view.slash_commands.can_submit(&state, channel),
-				"partial catalog commands stay submittable via Send"
+				!view.slash_commands.can_submit(&state, channel),
+				"partial guild catalog must be refreshed before Send"
 			);
+			let (previous, scope) = (state.selected, state.application_commands.scope);
+			state.selected = Some(Id(22));
+			state.application_commands.scope = Some(Id(22));
+			assert!(
+				view.slash_commands.can_submit(&state, Id(22)),
+				"partial DM catalog stays submittable via Send"
+			);
+			state.selected = previous;
+			state.application_commands.scope = scope;
 			state.application_commands.partial = None;
 			state.application_commands.stale = true;
 			assert!(

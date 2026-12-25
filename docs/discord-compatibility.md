@@ -412,7 +412,11 @@ ask only for the account index below (only `PRIVATE_CHANNEL`-context commands ar
 outside bot DMs, and guild-only commands stay excluded). A refused channel index in a
 bot DM likewise falls back to the account index instead of discarding it; that partial
 catalog carries the failure separately, stays usable, and does not auto-refetch, so
-the picker offers Refresh without losing the commands that did load. A one-to-one DM
+the picker offers Refresh without losing the commands that did load. A partial catalog
+in a guild leaves either index missing, so guild-scoped definitions or permission
+overrides are unknown: its commands stay listed with the warning and Refresh, but slash
+submission, autocomplete and attachment staging wait for a clean refresh first. A partial
+catalog outside a guild (the DM fallback) stays submittable. A one-to-one DM
 with unreadable recipient metadata is treated as unknown, not human, and still attempts
 the channel index; BOT_DM-context commands Discord returned from that channel index
 stay usable there, while account-index copies gain no such eligibility. Hovering a
