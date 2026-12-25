@@ -7876,8 +7876,9 @@ mod tests {
 		);
 	}
 
-	/// Compact media sits below the header and wrapped text. Wrapped text keeps its own
-	/// column for the second line, and a text-only row does not reserve an empty media line.
+	/// Compact media sits below the header and wrapped text. Wrapped lines fall
+	/// back to the rebased body origin (under the header), and a text-only row
+	/// does not reserve an empty media line.
 	#[test]
 	fn compact_media_sits_below_header_and_wrapped_text() {
 		let mut state = loading_unread_channel(false);
@@ -8004,12 +8005,12 @@ mod tests {
 		);
 		let (first, second) = (&body.2[0], &body.2[1]);
 		assert!(
-			(second.left() - first.left()).abs() < 0.5,
-			"second line of text must keep the body column: {first:?} vs {second:?}"
+			second.left() < first.left(),
+			"second line must fall back toward the body origin, left of the first line: {first:?} vs {second:?}"
 		);
 		assert!(
-			second.left() > author.1.right(),
-			"second line of text must stay right of the author column: {second:?} vs {:?}",
+			second.left() < author.1.left() + 1.0,
+			"second line must sit weakly under the author header: {second:?} vs {:?}",
 			author.1
 		);
 		assert!(
