@@ -21,6 +21,8 @@ struct Speaker {
 	/// Playout ticks since this speaker last had audio.
 	idle: u16,
 	gain: crate::limiter::Ramp,
+	/// Per-speaker limiter so one loud/abusive user only ducks themselves, not the whole call.
+	limiter: crate::limiter::Limiter,
 }
 #[derive(Default)]
 pub(crate) struct Mixer {
@@ -83,6 +85,7 @@ impl Mixer {
 			activity: 0,
 			idle: 0,
 			gain: crate::limiter::Ramp::default(),
+			limiter: crate::limiter::Limiter::default(),
 		});
 		self.speakers.last_mut()
 	}
@@ -94,6 +97,7 @@ impl Mixer {
 			speaker.length = 0;
 			speaker.activity = 0;
 			speaker.gain.reset();
+			speaker.limiter.reset();
 		}
 	}
 	pub fn speaking(&self) -> impl Iterator<Item = u64> + '_ {
@@ -105,9 +109,13 @@ impl Mixer {
 	/// Mix one 20ms frame, preserving up to 120ms packets without bursting playback queues.
 	#[cfg(test)]
 	pub fn pop(&mut self) -> (Option<Frame>, bool) {
-		self.pop_with_volumes(&[])
+		self.pop_with_volumes(&[], false)
 	}
-	pub fn pop_with_volumes(&mut self, volumes: &[(u64, u16)]) -> (Option<Frame>, bool) {
+	pub fn pop_with_volumes(
+		&mut self,
+		volumes: &[(u64, u16)],
+		anti_earrape: bool,
+	) -> (Option<Frame>, bool) {
 		let mut output = [0.0; 960];
 		let mut active = false;
 		let mut heard = false;
@@ -119,6 +127,7 @@ impl Mixer {
 					.find(|(user, _)| *user == speaker.user)
 					.map_or(100, |(_, percent)| *percent),
 			);
+			let mut frame = [0.0; 960];
 			let mut energy = 0.0;
 			let mut filled = 0;
 			let mut decoded = 0;
@@ -154,21 +163,32 @@ impl Mixer {
 					heard |= !opus.is_empty() && opus != davey::OPUS_SILENCE_PACKET;
 				}
 				let count = (output.len() - filled).min(speaker.length - speaker.offset);
-				for (index, (mixed, sample)) in output[filled..filled + count]
+				for (index, (dst, sample)) in frame[filled..filled + count]
 					.iter_mut()
 					.zip(&speaker.pcm[speaker.offset..speaker.offset + count])
 					.enumerate()
 				{
 					if sample.is_finite() {
-						*mixed += sample * speaker.gain.at(gain, filled + index);
+						*dst = sample * speaker.gain.at(gain, filled + index);
 						energy += sample * sample;
 					}
 				}
 				speaker.offset += count;
 				filled += count;
-				active |= count != 0;
 			}
 			speaker.gain.finish(gain);
+			if filled > 0 {
+				speaker.limiter.apply(&mut frame, anti_earrape);
+				for (mixed, sample) in output.iter_mut().zip(frame) {
+					*mixed += sample;
+				}
+				active = true;
+			} else if let Some(tail) = speaker.limiter.finish() {
+				for (mixed, sample) in output.iter_mut().zip(tail) {
+					*mixed += sample;
+				}
+				active = true;
+			}
 			speaker.idle = if filled == 0 {
 				speaker.idle.saturating_add(1)
 			} else {
