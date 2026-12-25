@@ -2515,7 +2515,6 @@ impl Formatted {
 								render.query,
 								render.line,
 								Some(asset),
-								indent,
 							)
 							.on_hover_text(url)
 						} else if let Some(pill) = &pill {
@@ -2543,7 +2542,6 @@ impl Formatted {
 								render.query,
 								render.line,
 								None,
-								indent,
 							)
 							.on_hover_text(url)
 						};
@@ -2571,7 +2569,6 @@ impl Formatted {
 							render.query,
 							render.line,
 							None,
-							indent,
 						);
 					}
 					start += count;
@@ -3163,7 +3160,6 @@ impl Formatted {
 		query: &str,
 		line: Option<f32>,
 		shared: Option<model::ImageShare>,
-		indent: f32,
 	) -> egui::Response {
 		struct Inline {
 			text: String,
