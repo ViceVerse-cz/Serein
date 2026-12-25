@@ -66,10 +66,81 @@ const SQUARE_WAVE_RMS_CEILING: f32 = 0.18;
 // Gentle ~8 kHz one-pole low-pass coefficient at 48 kHz to soften piercing square-wave harmonics
 // when anti-earrape mode is enabled.
 const ANTI_EARRAPE_LPF_ALPHA: f32 = 0.65;
+// Subtle 10% headroom trim in anti-earrape mode so normal calls sit slightly safer below full scale.
+const ANTI_EARRAPE_HEADROOM: f32 = 0.90;
 // Even with anti-earrape turned off, extreme peaks (> ~+6 dBFS) or extreme sustained RMS
 // (e.g. full-scale square waves) are pulled down to the stricter ceiling.
 const SAFETY_PEAK_TRIGGER: f32 = 2.0;
 const SAFETY_RMS_TRIGGER: f32 = 0.55;
+
+/// Direct Form II Transposed biquad filter used for the ITU-R BS.1770 K-weighting sidechain.
+#[derive(Clone, Copy, Default)]
+struct Biquad {
+	b0: f32,
+	b1: f32,
+	b2: f32,
+	a1: f32,
+	a2: f32,
+	z1: f32,
+	z2: f32,
+}
+impl Biquad {
+	const fn new(b0: f32, b1: f32, b2: f32, a1: f32, a2: f32) -> Self {
+		Self {
+			b0,
+			b1,
+			b2,
+			a1,
+			a2,
+			z1: 0.0,
+			z2: 0.0,
+		}
+	}
+	#[inline]
+	fn process(&mut self, input: f32) -> f32 {
+		let output = self.b0 * input + self.z1;
+		self.z1 = self.b1 * input - self.a1 * output + self.z2;
+		self.z2 = self.b2 * input - self.a2 * output;
+		output
+	}
+	fn reset(&mut self) {
+		self.z1 = 0.0;
+		self.z2 = 0.0;
+	}
+}
+
+/// ITU-R BS.1770-4 K-weighting pre-filter at 48 kHz (sidechain only).
+/// Stage 1 boosts upper-mid/high frequencies (~+4 dB above 1.5 kHz) where the human ear is most
+/// sensitive; Stage 2 (RLB high-pass) rolls off low rumble so bass doesn't falsely trigger ducking.
+#[derive(Clone, Copy)]
+struct KWeighting {
+	shelf: Biquad,
+	highpass: Biquad,
+}
+impl Default for KWeighting {
+	fn default() -> Self {
+		Self {
+			shelf: Biquad::new(
+				1.535_124_9,
+				-2.691_696_2,
+				1.198_392_8,
+				-1.690_659_3,
+				0.732_480_8,
+			),
+			highpass: Biquad::new(1.0, -2.0, 1.0, -1.990_047_5, 0.990_072_25),
+		}
+	}
+}
+impl KWeighting {
+	#[inline]
+	fn process(&mut self, sample: f32) -> f32 {
+		self.highpass.process(self.shelf.process(sample))
+	}
+	fn reset(&mut self) {
+		self.shelf.reset();
+		self.highpass.reset();
+	}
+}
 
 /// Lookahead peak limiter with one 1 ms block of delay. Gain is interpolated between block
 /// boundaries and every boundary already accounts for both neighbouring blocks, so no sample
@@ -80,6 +151,7 @@ pub(crate) struct Limiter {
 	delayed_rms: f32,
 	gain: f32,
 	lpf_state: f32,
+	k_weight: KWeighting,
 }
 impl Default for Limiter {
 	fn default() -> Self {
@@ -89,6 +161,7 @@ impl Default for Limiter {
 			delayed_rms: 0.0,
 			gain: 1.0,
 			lpf_state: 0.0,
+			k_weight: KWeighting::default(),
 		}
 	}
 }
@@ -150,14 +223,22 @@ impl Limiter {
 		let mut rms_blocks = [0.0; BLOCKS + 1];
 		peaks[0] = self.delayed_peak;
 		rms_blocks[0] = self.delayed_rms;
+		if !anti_earrape {
+			self.k_weight.reset();
+		}
 		for ((peak, rms), block) in peaks[1..]
 			.iter_mut()
 			.zip(rms_blocks[1..].iter_mut())
 			.zip(frame.as_chunks::<BLOCK>().0)
 		{
-			let (block_peak, sum_sq) = block
-				.iter()
-				.fold((0.0_f32, 0.0_f32), |(p, acc), s| (p.max(s.abs()), acc + s * s));
+			let (block_peak, sum_sq) = block.iter().fold((0.0_f32, 0.0_f32), |(p, acc), s| {
+				let weighted = if anti_earrape {
+					self.k_weight.process(*s)
+				} else {
+					*s
+				};
+				(p.max(s.abs()), acc + weighted * weighted)
+			});
 			*peak = block_peak;
 			*rms = (sum_sq / BLOCK as f32).sqrt();
 		}
@@ -181,6 +262,7 @@ impl Limiter {
 				let gain = start + (end - start) * (index + 1) as f32 / BLOCK as f32;
 				let mut value = sample * gain;
 				if anti_earrape {
+					value *= ANTI_EARRAPE_HEADROOM;
 					self.lpf_state += ANTI_EARRAPE_LPF_ALPHA * (value - self.lpf_state);
 					value = self.lpf_state;
 				}
@@ -368,5 +450,29 @@ mod tests {
 			last_rms = (output.iter().map(|s| s * s).sum::<f32>() / output.len() as f32).sqrt();
 		}
 		assert!(last_rms <= SQUARE_WAVE_RMS_CEILING + 0.05, "rms={last_rms}");
+	}
+
+	#[test]
+	fn k_weighting_ducks_piercing_high_mid_tone_harder_than_low_tone() {
+		let measure = |freq_hz: f32| {
+			let mut limiter = Limiter::default();
+			let mut last_rms = 0.0_f32;
+			for frame in 0..10 {
+				let mut output: Frame = std::array::from_fn(|i| {
+					let t = (frame * 960 + i) as f32 / 48_000.0;
+					(2.0 * std::f32::consts::PI * freq_hz * t).sin() * 0.5
+				});
+				limiter.apply(&mut output, true);
+				last_rms =
+					(output.iter().map(|s| s * s).sum::<f32>() / output.len() as f32).sqrt();
+			}
+			last_rms
+		};
+		let low_rms = measure(200.0);
+		let screech_rms = measure(3_500.0);
+		assert!(
+			screech_rms < low_rms * 0.75,
+			"screech={screech_rms} low={low_rms}"
+		);
 	}
 }
