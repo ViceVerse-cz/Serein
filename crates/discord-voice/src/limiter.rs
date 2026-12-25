@@ -72,6 +72,9 @@ const ANTI_EARRAPE_HEADROOM: f32 = 0.90;
 // (e.g. full-scale square waves) are pulled down to the stricter ceiling.
 const SAFETY_PEAK_TRIGGER: f32 = 2.0;
 const SAFETY_RMS_TRIGGER: f32 = 0.55;
+// Clamp decoded PCM before squaring or filtering so huge finite floats (e.g. 1e30 from a hostile
+// decoder) cannot overflow RMS to Inf or permanently poison the biquad state with NaN.
+const MAX_INPUT_SAMPLE: f32 = 4.0;
 
 /// Direct Form II Transposed biquad filter used for the ITU-R BS.1770 K-weighting sidechain.
 #[derive(Clone, Copy, Default)]
@@ -189,6 +192,8 @@ impl Limiter {
 		for sample in frame.iter_mut() {
 			if !sample.is_finite() {
 				*sample = 0.0;
+			} else {
+				*sample = sample.clamp(-MAX_INPUT_SAMPLE, MAX_INPUT_SAMPLE);
 			}
 		}
 		let (ceiling, release) = if anti_earrape {
@@ -225,22 +230,35 @@ impl Limiter {
 		rms_blocks[0] = self.delayed_rms;
 		if !anti_earrape {
 			self.k_weight.reset();
+		} else if !self.lpf_state.is_finite()
+			|| !self.k_weight.shelf.z1.is_finite()
+			|| !self.k_weight.shelf.z2.is_finite()
+			|| !self.k_weight.highpass.z1.is_finite()
+			|| !self.k_weight.highpass.z2.is_finite()
+		{
+			self.lpf_state = 0.0;
+			self.k_weight.reset();
 		}
 		for ((peak, rms), block) in peaks[1..]
 			.iter_mut()
 			.zip(rms_blocks[1..].iter_mut())
 			.zip(frame.as_chunks::<BLOCK>().0)
 		{
-			let (block_peak, sum_sq) = block.iter().fold((0.0_f32, 0.0_f32), |(p, acc), s| {
-				let weighted = if anti_earrape {
-					self.k_weight.process(*s)
-				} else {
-					*s
-				};
-				(p.max(s.abs()), acc + weighted * weighted)
-			});
+			let (block_peak, raw_sq, weighted_sq) =
+				block.iter().fold((0.0_f32, 0.0_f32, 0.0_f32), |(p, r, w), s| {
+					let weighted = if anti_earrape {
+						self.k_weight.process(*s)
+					} else {
+						*s
+					};
+					(p.max(s.abs()), r + s * s, w + weighted * weighted)
+				});
 			*peak = block_peak;
-			*rms = (sum_sq / BLOCK as f32).sqrt();
+			let raw_rms = (raw_sq / BLOCK as f32).sqrt();
+			let weighted_rms = (weighted_sq / BLOCK as f32).sqrt();
+			// Use max(raw_rms, weighted_rms) so pure DC offsets / sub-bass rail locks
+			// (which BS.1770 high-pass attenuates) cannot bypass RMS/square-wave limiting.
+			*rms = raw_rms.max(weighted_rms);
 		}
 		let input = *frame;
 		let mut start = self.gain;
@@ -471,8 +489,25 @@ mod tests {
 		let low_rms = measure(200.0);
 		let screech_rms = measure(3_500.0);
 		assert!(
-			screech_rms < low_rms * 0.75,
+			screech_rms < low_rms * 0.80,
 			"screech={screech_rms} low={low_rms}"
 		);
+	}
+
+	#[test]
+	fn dc_offset_and_huge_finite_floats_are_contained() {
+		let mut dc_lim = Limiter::default();
+		let mut last_dc_rms = 1.0_f32;
+		for _ in 0..10 {
+			let mut dc: Frame = [1.0; 960];
+			dc_lim.apply(&mut dc, true);
+			last_dc_rms = (dc.iter().map(|s| s * s).sum::<f32>() / dc.len() as f32).sqrt();
+		}
+		assert!(last_dc_rms <= SQUARE_WAVE_RMS_CEILING + 0.05, "dc={last_dc_rms}");
+
+		let mut overflow_lim = Limiter::default();
+		let mut huge: Frame = [1e30_f32; 960];
+		overflow_lim.apply(&mut huge, true);
+		assert!(huge.iter().all(|s| s.is_finite() && s.abs() <= ANTI_EARRAPE_CEILING + 1e-6));
 	}
 }

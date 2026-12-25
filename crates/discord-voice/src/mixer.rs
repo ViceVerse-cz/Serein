@@ -8,6 +8,8 @@ pub(crate) const SOURCE_BUDGET_EXCEEDED: &str = "Voice source budget exceeded";
 const MAX_DECODERS: usize = 63;
 /// Playout ticks (200 ms) without audio before a speaker may lose the decoder to another.
 const IDLE_TICKS: u16 = 10;
+/// Consecutive malformed Opus decode failures before resetting a speaker's decoder state.
+const MAX_CONSECUTIVE_DECODE_ERRORS: u8 = 8;
 
 struct Speaker {
 	user: u64,
@@ -20,6 +22,8 @@ struct Speaker {
 	activity: u8,
 	/// Playout ticks since this speaker last had audio.
 	idle: u16,
+	/// Consecutive Opus decode failures for this speaker; reset on a valid decode.
+	decode_errors: u8,
 	gain: crate::limiter::Ramp,
 	/// Per-speaker limiter so one loud/abusive user only ducks themselves, not the whole call.
 	limiter: crate::limiter::Limiter,
@@ -84,6 +88,7 @@ impl Mixer {
 			length: 0,
 			activity: 0,
 			idle: 0,
+			decode_errors: 0,
 			gain: crate::limiter::Ramp::default(),
 			limiter: crate::limiter::Limiter::default(),
 		});
@@ -96,6 +101,7 @@ impl Mixer {
 			speaker.offset = 0;
 			speaker.length = 0;
 			speaker.activity = 0;
+			speaker.decode_errors = 0;
 			speaker.gain.reset();
 			speaker.limiter.reset();
 		}
@@ -151,12 +157,28 @@ impl Mixer {
 					} else {
 						speaker.pcm.len()
 					};
-					let Ok(length) =
-						speaker
-							.decoder
-							.decode_float(&opus, &mut speaker.pcm[..limit], false)
-					else {
-						continue;
+					let length = match speaker
+						.decoder
+						.decode_float(&opus, &mut speaker.pcm[..limit], false)
+					{
+						Ok(length) if length <= limit => {
+							speaker.decode_errors = 0;
+							length
+						}
+						_ => {
+							speaker.decode_errors = speaker.decode_errors.saturating_add(1);
+							if speaker.decode_errors >= MAX_CONSECUTIVE_DECODE_ERRORS {
+								speaker.decode_errors = 0;
+								speaker.pcm.fill(0.0);
+								speaker.offset = 0;
+								speaker.length = 0;
+								speaker.limiter.reset();
+								if let Ok(fresh) = Decoder::new(48_000, Channels::Mono) {
+									speaker.decoder = fresh;
+								}
+							}
+							continue;
+						}
 					};
 					speaker.offset = 0;
 					speaker.length = length;
