@@ -905,8 +905,7 @@ fn helper_log_tail(path: &Path) -> String {
 		return String::new();
 	}
 	let text = String::from_utf8_lossy(&bytes);
-	let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-	text
+	text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 #[cfg(any(windows, test))]
 fn helper_failure_message(code: Option<i32>, timeout_secs: Option<u64>, output: &str) -> String {
