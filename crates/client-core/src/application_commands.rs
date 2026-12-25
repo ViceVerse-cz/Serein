@@ -993,7 +993,9 @@ mod tests {
 				else {
 					panic!("guild refresh")
 				};
-				let mut guild_command = command.clone();
+				// Fresh command: the shared fixture was mutated by the permission
+				// assertions above (including a cleared member snapshot).
+				let mut guild_command = command();
 				guild_command.contexts = Some(vec![0]);
 				partial_state.apply_application_commands(
 					Id(2),
