@@ -79,7 +79,17 @@ impl Clipboard {
             match clipboard.load() {
                 Ok(text) => return Some(text),
                 // Smithay uses NotFound when no supported text MIME type is offered.
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    // Serein: arboard below accepts any `text/*`, so an image copied in Firefox,
+                    // offered with only `text/html` beside it, would paste as markup. A zero
+                    // limit stops at the first byte: only NotFound means no PNG is offered.
+                    if !matches!(
+                        clipboard.load_mime("image/png", 0),
+                        Err(err) if err.kind() == std::io::ErrorKind::NotFound
+                    ) {
+                        return None;
+                    }
+                }
                 Err(err) => {
                     // Not fatal: we fall back to arboard below.
                     log::debug!("smithay paste error: {err}");
