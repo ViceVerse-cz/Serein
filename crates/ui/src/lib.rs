@@ -14504,7 +14504,7 @@ pub fn debug_image_sharing(state: &mut State) -> (Vec<model::ImageShare>, String
 		pending::show(
 			ui,
 			state.pending.last().unwrap(),
-			(false, 10, false, u64::MAX, false),
+			(false, 10, false, u64::MAX, false, false),
 			state,
 			(
 				&mut view.avatars,

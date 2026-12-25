@@ -2061,7 +2061,7 @@ impl Formatted {
 				// starts after the name (and wraps below it on a long name via Label's
 				// first-row indentation). Quote/code branches end the row themselves
 				// and must not get this blank first row, so it is taken lazily.
-				let mut first_row_spacer = indent;
+				let first_row_spacer = indent;
 				// A formatted LTR paragraph is classified once, rather than rescanning
 				// its remaining suffix for every inline style or action.
 				let mut ltr_until = 0;
@@ -2099,7 +2099,7 @@ impl Formatted {
 							let colors = crate::design::palette(ui);
 							let max = ui.max_rect();
 							let rect = egui::Rect::from_min_max(
-								egui::pos2(max.left() + block_indent, max.top()),
+								egui::pos2(max.left() + block_indent, ui.cursor().top()),
 								max.right_bottom(),
 							);
 							let mut quote_ui = ui.new_child(
