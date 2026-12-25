@@ -2098,7 +2098,13 @@ impl Formatted {
 							// Narrow fallback like the inline path: if the offset would
 							// leave a sliver for rail+gap+text, drop it and start at the edge.
 							let block_indent = 0.0f32;
-							spacer_taken = true;
+							if !spacer_taken && first_row_spacer > 0.0 {
+								// Reserve the header's height: the wrapping flow's first
+								// row is empty here, so end_row alone would put the
+								// quote on the header line over the name.
+								ui.allocate_space(egui::vec2(0.0, line.unwrap_or(0.0)));
+								spacer_taken = true;
+							}
 							ui.end_row();
 							let colors = crate::design::palette(ui);
 							let max = ui.max_rect();
@@ -2393,7 +2399,10 @@ impl Formatted {
 						// is a child offset from that edge, not space added before it.
 						let block_indent = 0.0f32;
 						indent = 0.0;
-						spacer_taken = true;
+						if !spacer_taken && first_row_spacer > 0.0 {
+							ui.allocate_space(egui::vec2(0.0, line.unwrap_or(0.0)));
+							spacer_taken = true;
+						}
 						ui.end_row();
 						let code_rect = if block_indent > 0.0 {
 							let top = ui.cursor().top();
