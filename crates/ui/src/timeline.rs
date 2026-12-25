@@ -6149,8 +6149,7 @@ impl TimelineView {
 										.collect(),
 									catalog: (
 										state.application_commands.loading,
-										state.application_commands.stale
-											|| state.application_commands.error.is_some(),
+										state.application_commands.retryable(),
 									),
 								}
 							} else {
