@@ -1105,7 +1105,7 @@ pub(super) fn prepare_restart(
 				Some(status) => (status.code(), None),
 				None => (None, Some(HELPER_READY_TIMEOUT.as_secs())),
 			};
-			return Err(helper_failure_message(code, timeout_secs, &log_tail));
+			Err(helper_failure_message(code, timeout_secs, &log_tail))
 		}
 		#[cfg(not(windows))]
 		{
