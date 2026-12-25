@@ -49,8 +49,10 @@ pub struct Catalog {
 	/// One index answered and the other failed without ending the session.
 	/// Kept separate from `stale`/`error`: a partial catalog must not
 	/// auto-refetch on the next ordinary request (which would clear the
-	/// commands just received and loop), and its commands stay submittable.
-	/// Refresh and gateway invalidation still reload it.
+	/// commands just received and loop). Its commands stay submittable outside
+	/// guilds; in a guild the missing index may own permission overrides, so slash
+	/// preparation waits for a clean Refresh. Refresh and gateway invalidation
+	/// still reload it.
 	pub partial: Option<&'static str>,
 }
 impl Catalog {
@@ -317,17 +319,29 @@ impl State {
 			|| catalog.error.is_some()
 			|| catalog.partial.is_some()
 	}
-	/// Slash preparation accepts a partial catalog: its commands are real and
-	/// Discord remains authoritative for submission. An invalidated catalog
-	/// (`stale` from a gateway index change) is not partial: retained
-	/// commands must be refreshed first, exactly as before partials existed.
+	/// Slash preparation accepts a partial catalog only outside guilds: the
+	/// account index still supplies DM commands, and Discord remains
+	/// authoritative for submission. In a guild a partial leaves either index
+	/// missing, so guild-scoped commands or permission overrides are unknown;
+	/// treating that unknown as "no restriction" would send autocomplete and stage
+	/// attachments before Discord's final decision, which cannot undo them. A
+	/// partial guild catalog therefore needs a clean Refresh first. An invalidated
+	/// catalog (`stale` from a gateway index change) always needs Refresh.
 	fn catalog_unusable_for_slash(&self, channel: Id) -> bool {
 		let catalog = &self.application_commands;
 		!self.application_commands_cover(channel)
 			|| catalog.loading
 			|| catalog.stale
 			|| catalog.error.is_some()
-			|| (catalog.commands.is_empty() && catalog.partial.is_some())
+			|| (catalog.partial.is_some()
+				&& (catalog.commands.is_empty()
+					|| self.channel(channel).is_some_and(|c| c.guild.is_some())))
+	}
+	/// Whether slash preparation (and therefore the composer Send button) may
+	/// submit in this channel with the current catalog. Shared so the UI gate
+	/// cannot drift from core's preparation checks.
+	pub fn slash_catalog_ready(&self, channel: Id) -> bool {
+		!self.catalog_unusable_for_slash(channel)
 	}
 	pub fn prepare_application_command(
 		&mut self,
@@ -920,8 +934,122 @@ mod tests {
 							&[("count".into(), "2".into()), ("file".into(), String::new())]
 						)
 						.is_ok(),
-					"partial catalog commands stay usable"
+					"partial DM catalog commands stay usable"
 				);
+				// A guild partial leaves guild overrides and definitions unknown, so
+				// slash preparation must wait for a clean refresh instead of acting
+				// on missing permission evidence.
+				partial_state.user = Some(partial_state.channels[0].recipients[0].clone());
+				partial_state.channels[0].guild = Some(Id(10));
+				partial_state.channels[0].kind = 0;
+				partial_state.guilds.push(model::Guild {
+					banner: None,
+					default_message_notifications: None,
+					id: Id(10),
+					name: "Synthetic guild".into(),
+					icon: None,
+					emojis: None,
+					stickers: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
+				});
+				use model::permissions as p;
+				partial_state
+					.permissions
+					.replace(p::Snapshot {
+						guilds: vec![p::Guild {
+							id: Id(10),
+							owner: Some(Id(99)),
+							roles: Some(vec![p::Role {
+								id: Id(10),
+								bits: p::VIEW_CHANNEL
+									| p::USE_APPLICATION_COMMANDS
+									| p::SEND_MESSAGES,
+								name: "Synthetic role".into(),
+								color: 0,
+								secondary_color: None,
+								tertiary_color: None,
+								position: 0,
+								hoist: false,
+								managed: false,
+							}]),
+							member: Some(p::Member {
+								roles: vec![],
+								timeout_until: None,
+							}),
+						}],
+						channels: vec![p::Channel {
+							id: Id(2),
+							guild: Id(10),
+							overwrites: Some(vec![]),
+						}],
+					})
+					.unwrap();
+				partial_state.selected = Some(Id(2));
+				partial_state.interactions.reset();
+				let Some(Command::ApplicationCommands { request, .. }) =
+					partial_state.request_application_commands(Id(2), true)
+				else {
+					panic!("guild refresh")
+				};
+				let mut guild_command = command.clone();
+				guild_command.contexts = Some(vec![0]);
+				partial_state.apply_application_commands(
+					Id(2),
+					request,
+					Ok((vec![guild_command.clone()], Some(CatalogFailure::Network))),
+				);
+				assert_eq!(
+					partial_state.application_commands.partial,
+					Some(CatalogFailure::Network.label())
+				);
+				assert!(
+					matches!(
+						partial_state.prepare_application_command(
+							Id(4),
+							&["run".into()],
+							&[("count".into(), "2".into()), ("file".into(), String::new())]
+						),
+						Err("Refresh the application command list first")
+					),
+					"partial guild catalog must refresh before slash preparation"
+				);
+				assert!(
+					matches!(
+						partial_state.prepare_application_command_autocomplete(
+							Id(4),
+							&["run".into()],
+							&[("count".into(), "2".into())],
+							"count",
+							"2",
+						),
+						Err("Refresh the application command list first")
+					),
+					"partial guild catalog must refresh before autocomplete"
+				);
+				assert!(!partial_state.interactions.busy());
+				let Some(Command::ApplicationCommands { request, .. }) =
+					partial_state.request_application_commands(Id(2), true)
+				else {
+					panic!("clean guild refresh")
+				};
+				partial_state.apply_application_commands(
+					Id(2),
+					request,
+					Ok((vec![guild_command], None)),
+				);
+				assert!(
+					partial_state
+						.prepare_application_command(
+							Id(4),
+							&["run".into()],
+							&[("count".into(), "2".into()), ("file".into(), String::new())]
+						)
+						.is_ok(),
+					"clean guild catalog allows slash preparation"
+				);
+				partial_state.interactions.reset();
 			}
 		}
 		{
