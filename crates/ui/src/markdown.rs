@@ -2065,6 +2065,7 @@ impl Formatted {
 				// A formatted LTR paragraph is classified once, rather than rescanning
 				// its remaining suffix for every inline style or action.
 				let mut ltr_until = 0;
+				let mut paragraph_started = false;
 				while start < spans.len() {
 					// Discord's quote rail spans the whole block: a nested run keeps every
 					// wrapped line inside the indent, and the rail is painted around it.
@@ -2092,7 +2093,15 @@ impl Formatted {
 							// Discord, instead of starting on the header line. end_row()
 							// resets the cursor to the row's left edge, so indent via a
 							// child offset from that edge instead of add_space before it.
-							let block_indent = indent;
+							// Narrow fallback like the inline path: if the offset would
+							// leave a sliver for rail+gap+text, drop it and start at the edge.
+							let block_indent = if ui.max_rect().width() - indent
+								> f32::from(QUOTE_RAIL) + f32::from(QUOTE_GAP) + 24.0
+							{
+								indent
+							} else {
+								0.0
+							};
 							indent = 0.0;
 							spacer_taken = true;
 							ui.end_row();
@@ -2155,6 +2164,10 @@ impl Formatted {
 							})
 							.count();
 						let paragraph = &spans[start..start + count];
+						if paragraph_started {
+							indent = 0.0;
+						}
+						paragraph_started = true;
 						if uses_rtl_layout(paragraph, *render.revealed) {
 							take_spacer(ui, &mut spacer_taken, first_row_spacer);
 							reserve(ui);
@@ -2542,7 +2555,6 @@ impl Formatted {
 							)
 							.on_hover_text(url)
 						};
-						indent = 0.0;
 						response.widget_info(|| {
 							egui::WidgetInfo::labeled(
 								egui::Role::Link,
@@ -2569,7 +2581,6 @@ impl Formatted {
 							None,
 							indent,
 						);
-						indent = 0.0;
 					}
 					start += count;
 				}

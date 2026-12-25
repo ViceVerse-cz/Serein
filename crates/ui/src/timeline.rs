@@ -4390,12 +4390,11 @@ impl TimelineView {
 										},
 									);
 									let media_left = ui.next_widget_position().x;
-									if !message.forwarded {
-										body_origin = Some(egui::pos2(
-											media_left,
-											ui.next_widget_position().y,
-										));
-									}
+									// Forwarded rows also rebase (margin/rail preserved in the body
+									// frame): otherwise a long header starves the forwarded
+									// label/body in the remaining-width child.
+									body_origin =
+										Some(egui::pos2(media_left, ui.next_widget_position().y));
 									let header_left = ui.next_widget_position().x;
 									let mut header_right = header_left;
 									compact_header(
