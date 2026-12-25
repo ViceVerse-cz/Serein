@@ -477,7 +477,7 @@ fn layout_key(message: &Message) -> u64 {
 	message.author.name.hash(&mut key);
 	message.author.kind.hash(&mut key);
 	message.author.webhook.hash(&mut key);
-	// A tag widens the compact name column and so the body's wrap width.
+	// A tag widens the compact header and so the body's first-line width.
 	if let Some(tag) = &message.author.primary_guild {
 		tag.tag.hash(&mut key);
 		tag.badge.is_some().hash(&mut key);
@@ -534,8 +534,7 @@ pub(crate) fn compact_time_column(ui: &egui::Ui, color: egui::Color32) -> f32 {
 }
 
 /// Match the first body-text baseline, including custom fonts and reading text sizes.
-/// `filling` reserves the whole `width` instead of only what the header draws: the
-/// compact avatar row uses it so toggling avatars never moves the body column.
+/// `filling` reserves the whole `width` instead of only what the header draws.
 pub(crate) fn compact_header(
 	ui: &mut egui::Ui,
 	width: f32,
