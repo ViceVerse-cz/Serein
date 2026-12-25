@@ -291,7 +291,7 @@ mod tests {
 						speaker.offset = 0;
 						speaker.length = 960;
 					}
-					let frame = mixer.pop_with_volumes(&volumes).0.unwrap();
+					let frame = mixer.pop_with_volumes(&volumes, false).0.unwrap();
 					assert!((frame[959] - expected).abs() < 0.0001);
 					if ramp {
 						assert!(
