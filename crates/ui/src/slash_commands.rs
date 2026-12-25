@@ -632,16 +632,15 @@ impl Menu {
 						rect.min,
 						egui::pos2(rect.right(), rect.top() + HELP),
 					);
-					let _ = help_rect;
 					let mut body = ui.new_child(
 						egui::UiBuilder::new()
-							.max_rect(rect.shrink2(egui::vec2(14.0, 0.0)))
+							.max_rect(help_rect.shrink2(egui::vec2(14.0, 0.0)))
 							.layout(egui::Layout::left_to_right(egui::Align::Center)),
 					);
-					body.set_clip_rect(rect.shrink(1.0));
+					body.set_clip_rect(help_rect.shrink(1.0));
 					body.spacing_mut().item_spacing.x = 8.0;
 					self.help(&mut body, state, channel);
-					if self.autocomplete_open {
+					if self.autocomplete_open && rect.height() > HELP + footer_height + 8.0 {
 						let list_rect = egui::Rect::from_min_max(
 							egui::pos2(rect.left() + 8.0, rect.top() + HELP),
 							rect.max - egui::vec2(8.0, 8.0 + footer_height),
@@ -1015,11 +1014,20 @@ impl Menu {
 		{
 			self.retry = true;
 		}
+		let mut hover = command_error(hint);
+		if let Some(partial) = state
+			.application_commands
+			.partial
+			.filter(|partial| *partial != hint)
+		{
+			hover.push('\n');
+			hover.push_str(&command_error(partial));
+		}
 		let hint = command_error(hint);
 		body.add(
 			egui::Label::new(egui::RichText::new(&hint).size(12.0).color(colors.danger)).truncate(),
 		)
-		.on_hover_text(hint);
+		.on_hover_text(hover);
 	}
 	/// The active application's icon replaces the attach button, as in the official client.
 	pub fn composer_badge(&self, ui: &mut egui::Ui, state: &State, avatars: &mut Avatars) -> bool {
