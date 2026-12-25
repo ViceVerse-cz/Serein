@@ -4139,6 +4139,11 @@ updates-update-log-in-this-update = このアップデート
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッグ ビルドでは更新チェックが無効になります。
 
+updates-helper-exited-with-code = アップデートヘルパーが準備できる前に終了しました（終了コード { $code }）。Serein は開いたままになります。
+updates-helper-exited = アップデートヘルパーが準備できる前に終了しました。Serein は開いたままになります。
+updates-helper-did-not-start-within-seconds = アップデートヘルパーは { $seconds } 秒以内に開始しませんでした。Serein は開いたままになります。
+updates-helper-output = ヘルパーの出力：{ $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = フレンドのニックネームを追加

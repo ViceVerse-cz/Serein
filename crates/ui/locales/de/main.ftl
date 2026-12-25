@@ -4256,6 +4256,11 @@ updates-update-log-in-this-update = In diesem Update
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update-Prüfungen sind in Debug-Builds deaktiviert.
 
+updates-helper-exited-with-code = Der Update-Assistent wurde beendet, bevor er bereit war (Exit-Code { $code }). Serein bleibt geöffnet.
+updates-helper-exited = Der Update-Assistent wurde beendet, bevor er bereit war. Serein bleibt geöffnet.
+updates-helper-did-not-start-within-seconds = Der Update-Assistent wurde nicht innerhalb von { $seconds } Sekunden gestartet. Serein bleibt geöffnet.
+updates-helper-output = Assistentenausgabe: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = Freundes-Spitznamen hinzufügen

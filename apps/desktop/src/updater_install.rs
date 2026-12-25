@@ -835,7 +835,7 @@ fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 
 #[cfg(any(windows, test))]
 struct HelperLog {
-	state: std::sync::Mutex<(fs::File, usize)>,
+	state: std::sync::Mutex<(fs::File, Vec<u8>)>,
 }
 #[cfg(any(windows, test))]
 impl HelperLog {
@@ -847,17 +847,22 @@ impl HelperLog {
 			.open(path)
 			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
 		Ok(Arc::new(Self {
-			state: std::sync::Mutex::new((file, 0)),
+			state: std::sync::Mutex::new((file, Vec::new())),
 		}))
 	}
 	fn append(&self, bytes: &[u8]) {
 		let Ok(mut state) = self.state.lock() else {
 			return;
 		};
-		let remaining = MAX_HELPER_LOG.saturating_sub(state.1);
-		let bytes = &bytes[..bytes.len().min(remaining)];
-		if !bytes.is_empty() && state.0.write_all(bytes).is_ok() {
-			state.1 += bytes.len();
+		state.1.extend_from_slice(bytes);
+		if state.1.len() > MAX_HELPER_LOG {
+			state.1.drain(..state.1.len() - MAX_HELPER_LOG);
+		}
+		if state.0.seek(SeekFrom::Start(0)).is_ok() && state.0.write_all(&state.1).is_ok() {
+			let _ = state.0.set_len(state.1.len() as u64);
+		} else {
+			// A failed rewrite may have committed a prefix; resync the length to the bounded buffer.
+			let _ = state.0.set_len(state.1.len() as u64);
 		}
 	}
 }
@@ -899,15 +904,32 @@ fn helper_log_tail(path: &Path) -> String {
 	}
 	let text = String::from_utf8_lossy(&bytes);
 	let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-	if text.is_empty() {
-		String::new()
-	} else {
-		format!(" Helper output: {text}")
-	}
+	text
 }
 #[cfg(any(windows, test))]
-fn helper_failure_message(reason: &str, log_tail: &str) -> String {
-	format!("{reason} Serein will remain open.{log_tail}")
+fn helper_failure_message(code: Option<i32>, timeout_secs: Option<u64>, output: &str) -> String {
+	let mut message = match (code, timeout_secs) {
+		(Some(code), _) => {
+			let code = code.to_string();
+			ui::i18n::translate_args("updates-helper-exited-with-code", &[("code", &code)])
+		}
+		(None, Some(seconds)) => {
+			let seconds = seconds.to_string();
+			ui::i18n::translate_args(
+				"updates-helper-did-not-start-within-seconds",
+				&[("seconds", &seconds)],
+			)
+		}
+		(None, None) => ui::i18n::translate("updates-helper-exited"),
+	};
+	if !output.is_empty() {
+		message.push(' ');
+		message.push_str(&ui::i18n::translate_args(
+			"updates-helper-output",
+			&[("output", output)],
+		));
+	}
+	message
 }
 
 pub(super) struct Prepared {
@@ -930,6 +952,7 @@ pub(super) fn prepare_restart(
 	directory: &Path,
 	installation: &Path,
 	version: Option<&str>,
+	cancel: &AtomicBool,
 ) -> Result<Prepared, String> {
 	let mut nonce = [0_u8; 8];
 	getrandom::fill(&mut nonce)
@@ -1040,7 +1063,12 @@ pub(super) fn prepare_restart(
 	{
 		let deadline = std::time::Instant::now() + HELPER_READY_TIMEOUT;
 		let mut exited = None;
+		let mut cancelled = false;
 		loop {
+			if cancel.load(Ordering::Relaxed) {
+				cancelled = true;
+				break;
+			}
 			if let Ok(Some(status)) = child.try_wait() {
 				exited = Some(status);
 				break;
@@ -1066,23 +1094,17 @@ pub(super) fn prepare_restart(
 		for thread in log_threads {
 			let _ = thread.join();
 		}
+		if cancelled {
+			return Err("Update cancelled.".into());
+		}
 		#[cfg(windows)]
 		{
 			let log_tail = helper_log_tail(&directory.join("helper.log"));
-			let reason = match exited {
-				Some(status) => format!(
-					"The update helper exited before it was ready ({}).",
-					status.code().map_or_else(
-						|| "no exit code".to_owned(),
-						|code| format!("exit code {code}")
-					)
-				),
-				None => format!(
-					"The update helper did not start within {} seconds.",
-					HELPER_READY_TIMEOUT.as_secs()
-				),
+			let (code, timeout_secs) = match exited {
+				Some(status) => (status.code(), None),
+				None => (None, Some(HELPER_READY_TIMEOUT.as_secs())),
 			};
-			return Err(helper_failure_message(&reason, &log_tail));
+			return Err(helper_failure_message(code, timeout_secs, &log_tail));
 		}
 		#[cfg(not(windows))]
 		{
@@ -1146,11 +1168,12 @@ fi
 const LINUX_HELPER: &str = include_str!("updater_linux.sh");
 
 #[cfg(windows)]
-const WINDOWS_HELPER: &str = r#"[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'helper-ready'), [string]$PID)
+const WINDOWS_HELPER: &str = r#"[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $ErrorActionPreference = 'Stop'
 $stage = $PSScriptRoot
 $plan = Get-Content -LiteralPath (Join-Path $stage 'plan.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $installation = [string]$plan.installation
+[IO.File]::WriteAllText((Join-Path $stage 'helper-ready'), [string]$PID)
 while (!(Test-Path -LiteralPath $plan.marker)) {
   if (!(Get-Process -Id $plan.parent -ErrorAction SilentlyContinue)) {
     if (Test-Path -LiteralPath $plan.marker) { break }
@@ -1350,22 +1373,26 @@ mod tests {
 			std::fs::metadata(&path).unwrap().len() as usize,
 			super::MAX_HELPER_LOG
 		);
+		log.append(b" final error");
+		let tail = super::helper_log_tail(&path);
+		assert!(tail.ends_with("final error"));
 		drop(log);
 		std::fs::write(&path, format!("old {}\nline two\tend\n", "x".repeat(4096))).unwrap();
 		let tail = super::helper_log_tail(&path);
-		assert!(tail.starts_with(" Helper output: "));
 		assert!(tail.ends_with("x line two end"));
-		assert!(
-			tail.len()
-				<= " Helper output: ".len() + usize::try_from(super::MAX_HELPER_LOG_TAIL).unwrap()
-		);
-		let message = super::helper_failure_message(
-			"The update helper exited before it was ready (exit code 1).",
-			&tail,
-		);
+		assert!(tail.len() <= usize::try_from(super::MAX_HELPER_LOG_TAIL).unwrap());
+		let message = super::helper_failure_message(Some(1), None, &tail);
 		assert!(message.starts_with(
 			"The update helper exited before it was ready (exit code 1). Serein will remain open. Helper output: "
 		));
+		assert_eq!(
+			super::helper_failure_message(None, None, ""),
+			"The update helper exited before it was ready. Serein will remain open."
+		);
+		assert_eq!(
+			super::helper_failure_message(None, Some(60), ""),
+			"The update helper did not start within 60 seconds. Serein will remain open."
+		);
 		let _ = std::fs::remove_file(&path);
 	}
 }

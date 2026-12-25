@@ -298,7 +298,12 @@ impl Updater {
 						if cancel.load(Ordering::Relaxed) {
 							return Err("Update cancelled.".into());
 						}
-						install::prepare_restart(&directory, &installation, version.as_deref())
+						install::prepare_restart(
+							&directory,
+							&installation,
+							version.as_deref(),
+							&cancel,
+						)
 					})
 					.await
 					.map_err(|_| "Could not prepare the update restart.".to_owned())??;
