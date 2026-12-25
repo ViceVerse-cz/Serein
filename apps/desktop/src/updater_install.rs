@@ -12,6 +12,14 @@ use std::{
 };
 const MAX_FILES: usize = 8192;
 const MAX_UNPACKED: u64 = 1024 * 1024 * 1024;
+#[cfg(any(windows, test))]
+const MAX_HELPER_LOG: usize = 16 * 1024;
+#[cfg(any(windows, test))]
+const MAX_HELPER_LOG_TAIL: u64 = 1024;
+#[cfg(windows)]
+const HELPER_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+#[cfg(not(windows))]
+const HELPER_READY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 const WINDOWS_FILES: &[&str] = &[
 	"serein.exe",
 	"README.md",
@@ -825,14 +833,97 @@ fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 	Ok(())
 }
 
+#[cfg(any(windows, test))]
+struct HelperLog {
+	state: std::sync::Mutex<(fs::File, usize)>,
+}
+#[cfg(any(windows, test))]
+impl HelperLog {
+	fn create(path: &Path) -> Result<Arc<Self>, String> {
+		let file = fs::OpenOptions::new()
+			.write(true)
+			.create(true)
+			.truncate(true)
+			.open(path)
+			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
+		Ok(Arc::new(Self {
+			state: std::sync::Mutex::new((file, 0)),
+		}))
+	}
+	fn append(&self, bytes: &[u8]) {
+		let Ok(mut state) = self.state.lock() else {
+			return;
+		};
+		let remaining = MAX_HELPER_LOG.saturating_sub(state.1);
+		let bytes = &bytes[..bytes.len().min(remaining)];
+		if !bytes.is_empty() && state.0.write_all(bytes).is_ok() {
+			state.1 += bytes.len();
+		}
+	}
+}
+#[cfg(windows)]
+fn spawn_helper_log_reader<R: Read + Send + 'static>(
+	mut reader: R,
+	log: Arc<HelperLog>,
+) -> std::thread::JoinHandle<()> {
+	std::thread::spawn(move || {
+		let mut buffer = [0_u8; 4096];
+		loop {
+			match reader.read(&mut buffer) {
+				Ok(0) | Err(_) => break,
+				Ok(read) => log.append(&buffer[..read]),
+			}
+		}
+	})
+}
+#[cfg(any(windows, test))]
+fn helper_log_tail(path: &Path) -> String {
+	let Ok(mut file) = fs::File::open(path) else {
+		return String::new();
+	};
+	let length = file.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+	if length > MAX_HELPER_LOG_TAIL
+		&& file
+			.seek(SeekFrom::Start(length - MAX_HELPER_LOG_TAIL))
+			.is_err()
+	{
+		return String::new();
+	}
+	let mut bytes = Vec::new();
+	if file
+		.take(MAX_HELPER_LOG_TAIL)
+		.read_to_end(&mut bytes)
+		.is_err()
+	{
+		return String::new();
+	}
+	let text = String::from_utf8_lossy(&bytes);
+	let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+	if text.is_empty() {
+		String::new()
+	} else {
+		format!(" Helper output: {text}")
+	}
+}
+#[cfg(any(windows, test))]
+fn helper_failure_message(reason: &str, log_tail: &str) -> String {
+	format!("{reason} Serein will remain open.{log_tail}")
+}
+
 pub(super) struct Prepared {
 	pub(super) marker: PathBuf,
 	child: Child,
+	#[cfg(windows)]
+	log_threads: Vec<std::thread::JoinHandle<()>>,
 }
 impl Prepared {
 	pub(super) fn stop(mut self) {
 		let _ = self.child.kill();
 		let _ = self.child.wait();
+		#[cfg(windows)]
+		for thread in self.log_threads.drain(..) {
+			let _ = thread.join();
+		}
 	}
 }
 pub(super) fn prepare_restart(
@@ -896,6 +987,8 @@ pub(super) fn prepare_restart(
 			.map_err(|_| "Cannot start the update helper.")?
 	};
 	#[cfg(windows)]
+	let mut log_threads: Vec<std::thread::JoinHandle<()>> = Vec::new();
+	#[cfg(windows)]
 	let mut child = {
 		let script = directory.join("install.ps1");
 		fs::write(&script, WINDOWS_HELPER)
@@ -912,7 +1005,9 @@ pub(super) fn prepare_restart(
 			serde_json::to_vec(&plan).map_err(|_| "Cannot encode the update plan.".to_owned())?,
 		)
 		.map_err(|_| "Cannot save the update plan.".to_owned())?;
-		powershell()
+		let log = HelperLog::create(&directory.join("helper.log"))?;
+		let mut command = powershell();
+		command
 			.args([
 				"-NoProfile",
 				"-NonInteractive",
@@ -923,10 +1018,18 @@ pub(super) fn prepare_restart(
 			.arg(&script)
 			.current_dir(std::env::temp_dir())
 			.stdin(Stdio::null())
-			.stdout(Stdio::null())
-			.stderr(Stdio::null())
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped());
+		let mut child = command
 			.spawn()
-			.map_err(|_| "Cannot start the update helper.".to_owned())?
+			.map_err(|_| "Cannot start the update helper.".to_owned())?;
+		if let Some(stdout) = child.stdout.take() {
+			log_threads.push(spawn_helper_log_reader(stdout, Arc::clone(&log)));
+		}
+		if let Some(stderr) = child.stderr.take() {
+			log_threads.push(spawn_helper_log_reader(stderr, Arc::clone(&log)));
+		}
+		child
 	};
 	#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 	{
@@ -935,15 +1038,56 @@ pub(super) fn prepare_restart(
 	}
 	#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 	{
-		for _ in 0..200 {
+		let deadline = std::time::Instant::now() + HELPER_READY_TIMEOUT;
+		let mut exited = None;
+		loop {
+			if let Ok(Some(status)) = child.try_wait() {
+				exited = Some(status);
+				break;
+			}
 			if ready.is_file() {
-				return Ok(Prepared { marker, child });
+				return Ok(Prepared {
+					marker,
+					child,
+					#[cfg(windows)]
+					log_threads,
+				});
+			}
+			if std::time::Instant::now() >= deadline {
+				break;
 			}
 			std::thread::sleep(std::time::Duration::from_millis(10));
 		}
-		let _ = child.kill();
+		if exited.is_none() {
+			let _ = child.kill();
+		}
 		let _ = child.wait();
-		Err("The update helper did not start. Serein will remain open.".into())
+		#[cfg(windows)]
+		for thread in log_threads {
+			let _ = thread.join();
+		}
+		#[cfg(windows)]
+		{
+			let log_tail = helper_log_tail(&directory.join("helper.log"));
+			let reason = match exited {
+				Some(status) => format!(
+					"The update helper exited before it was ready ({}).",
+					status.code().map_or_else(
+						|| "no exit code".to_owned(),
+						|code| format!("exit code {code}")
+					)
+				),
+				None => format!(
+					"The update helper did not start within {} seconds.",
+					HELPER_READY_TIMEOUT.as_secs()
+				),
+			};
+			return Err(helper_failure_message(&reason, &log_tail));
+		}
+		#[cfg(not(windows))]
+		{
+			Err("The update helper did not start. Serein will remain open.".into())
+		}
 	}
 }
 
@@ -1002,11 +1146,11 @@ fi
 const LINUX_HELPER: &str = include_str!("updater_linux.sh");
 
 #[cfg(windows)]
-const WINDOWS_HELPER: &str = r#"$ErrorActionPreference = 'Stop'
+const WINDOWS_HELPER: &str = r#"[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'helper-ready'), [string]$PID)
+$ErrorActionPreference = 'Stop'
 $stage = $PSScriptRoot
 $plan = Get-Content -LiteralPath (Join-Path $stage 'plan.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $installation = [string]$plan.installation
-[IO.File]::WriteAllText((Join-Path $stage 'helper-ready'), [string]$PID)
 while (!(Test-Path -LiteralPath $plan.marker)) {
   if (!(Get-Process -Id $plan.parent -ErrorAction SilentlyContinue)) {
     if (Test-Path -LiteralPath $plan.marker) { break }
@@ -1194,5 +1338,34 @@ mod tests {
 	#[test]
 	fn guarded_zip_reader_and_archive_limits() {
 		super::debug_check().unwrap();
+	}
+
+	#[test]
+	fn windows_helper_log_is_bounded_and_its_tail_is_flattened() {
+		let path =
+			std::env::temp_dir().join(format!("serein-helper-log-test-{}.log", std::process::id()));
+		let log = super::HelperLog::create(&path).unwrap();
+		log.append(&vec![b'a'; super::MAX_HELPER_LOG + 1024]);
+		assert_eq!(
+			std::fs::metadata(&path).unwrap().len() as usize,
+			super::MAX_HELPER_LOG
+		);
+		drop(log);
+		std::fs::write(&path, format!("old {}\nline two\tend\n", "x".repeat(4096))).unwrap();
+		let tail = super::helper_log_tail(&path);
+		assert!(tail.starts_with(" Helper output: "));
+		assert!(tail.ends_with("x line two end"));
+		assert!(
+			tail.len()
+				<= " Helper output: ".len() + usize::try_from(super::MAX_HELPER_LOG_TAIL).unwrap()
+		);
+		let message = super::helper_failure_message(
+			"The update helper exited before it was ready (exit code 1).",
+			&tail,
+		);
+		assert!(message.starts_with(
+			"The update helper exited before it was ready (exit code 1). Serein will remain open. Helper output: "
+		));
+		let _ = std::fs::remove_file(&path);
 	}
 }
