@@ -854,15 +854,17 @@ impl HelperLog {
 		let Ok(mut state) = self.state.lock() else {
 			return;
 		};
-		state.1.extend_from_slice(bytes);
-		if state.1.len() > MAX_HELPER_LOG {
-			state.1.drain(..state.1.len() - MAX_HELPER_LOG);
+		let (file, buffer) = &mut *state;
+		buffer.extend_from_slice(bytes);
+		if buffer.len() > MAX_HELPER_LOG {
+			let excess = buffer.len() - MAX_HELPER_LOG;
+			buffer.drain(..excess);
 		}
-		if state.0.seek(SeekFrom::Start(0)).is_ok() && state.0.write_all(&state.1).is_ok() {
-			let _ = state.0.set_len(state.1.len() as u64);
+		if file.seek(SeekFrom::Start(0)).is_ok() && file.write_all(buffer).is_ok() {
+			let _ = file.set_len(buffer.len() as u64);
 		} else {
 			// A failed rewrite may have committed a prefix; resync the length to the bounded buffer.
-			let _ = state.0.set_len(state.1.len() as u64);
+			let _ = file.set_len(buffer.len() as u64);
 		}
 	}
 }
@@ -1365,6 +1367,7 @@ mod tests {
 
 	#[test]
 	fn windows_helper_log_is_bounded_and_its_tail_is_flattened() {
+		ui::i18n::set_current(ui::i18n::Language::English);
 		let path =
 			std::env::temp_dir().join(format!("serein-helper-log-test-{}.log", std::process::id()));
 		let log = super::HelperLog::create(&path).unwrap();
@@ -1383,7 +1386,7 @@ mod tests {
 		assert!(tail.len() <= usize::try_from(super::MAX_HELPER_LOG_TAIL).unwrap());
 		let message = super::helper_failure_message(Some(1), None, &tail);
 		assert!(message.starts_with(
-			"The update helper exited before it was ready (exit code 1). Serein will remain open. Helper output: "
+			"The update helper exited before it was ready (exit code \u{2068}1\u{2069}). Serein will remain open. Helper output: \u{2068}"
 		));
 		assert_eq!(
 			super::helper_failure_message(None, None, ""),
@@ -1391,7 +1394,7 @@ mod tests {
 		);
 		assert_eq!(
 			super::helper_failure_message(None, Some(60), ""),
-			"The update helper did not start within 60 seconds. Serein will remain open."
+			"The update helper did not start within \u{2068}60\u{2069} seconds. Serein will remain open."
 		);
 		let _ = std::fs::remove_file(&path);
 	}
