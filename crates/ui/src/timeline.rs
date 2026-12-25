@@ -4390,8 +4390,12 @@ impl TimelineView {
 										},
 									);
 									let media_left = ui.next_widget_position().x;
-									body_origin =
-										Some(egui::pos2(media_left, ui.next_widget_position().y));
+									if !message.forwarded {
+										body_origin = Some(egui::pos2(
+											media_left,
+											ui.next_widget_position().y,
+										));
+									}
 									let header_left = ui.next_widget_position().x;
 									let mut header_right = header_left;
 									compact_header(
@@ -4554,7 +4558,7 @@ impl TimelineView {
 								// would starve a long name's body. The header is first-row
 								// occupancy (hanging_indent tells wrapped rows where to fall
 								// back); the body spans the full row width from media_left.
-								let body_scope = match body_origin {
+								let mut body_scope = match body_origin {
 									Some(origin) => {
 										let rect = egui::Rect::from_min_max(
 											origin,
@@ -5531,8 +5535,8 @@ impl TimelineView {
 									fill_header_line(ui, compact, text_line);
 									finish_compact_media(parent, below);
 								});
+								ui.advance_cursor_after_rect(body_scope.min_rect());
 							});
-							ui.advance_cursor_after_rect(body_scope.min_rect());
 							// Discord ties the starter's avatar to the thread card under it.
 							if let (Some(avatar), Some(card)) = (thread_gutter, thread_card_rect) {
 								thread_connector(ui, avatar, card, &colors);
@@ -6342,6 +6346,7 @@ impl TimelineView {
 							self.compact_messages,
 							pending_order(&pending.nonce),
 							self.show_avatars_in_compact,
+							self.hide_server_tags,
 						),
 						state,
 						(

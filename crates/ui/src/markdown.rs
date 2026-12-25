@@ -2033,6 +2033,17 @@ impl Formatted {
 			|ui| {
 				ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
 				ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+				// Reserve the compact header's first-row width before the first
+				// content widget of any kind (text, mention, channel, spoiler,
+				// forwarded label handled by caller): without it those draw at
+				// the row origin under the author name.
+				let mut spacer_taken = false;
+				let take_spacer = |ui: &mut egui::Ui, taken: &mut bool, indent: f32| {
+					if !*taken && indent > 0.0 {
+						ui.allocate_space(egui::vec2(indent, 0.0));
+						*taken = true;
+					}
+				};
 				let reserve = |ui: &mut egui::Ui| {
 					// A zero-width allocation never intersects egui's current row, so egui
 					// restarts the row at the reservation's height. On a taller row (a heading)
@@ -2083,46 +2094,51 @@ impl Formatted {
 							// child offset from that edge instead of add_space before it.
 							let block_indent = indent;
 							indent = 0.0;
+							spacer_taken = true;
 							ui.end_row();
 							let colors = crate::design::palette(ui);
-							let width = ui.max_rect().width();
-							ui.allocate_ui_with_layout(
-								egui::vec2(width, 0.0),
-								egui::Layout::top_down(egui::Align::Min),
-								|ui| {
-									ui.set_width(width);
-									let block = egui::Frame::new()
-										.inner_margin(egui::Margin {
-											left: (i16::from(QUOTE_RAIL)
-												+ i16::from(QUOTE_GAP)
-												+ block_indent.round() as i16)
-												.clamp(0, i16::from(i8::MAX))
-												as i8,
-											right: 0,
-											top: 2,
-											bottom: 2,
-										})
-										.show(ui, |ui| {
-											self.show_run(
-												ui,
-												quoted_spans,
-												render,
-												true,
-												quote_marker,
-												0.0,
-											);
-										});
-									let rect = block.response.rect;
-									ui.painter().rect_filled(
-										egui::Rect::from_min_size(
-											egui::pos2(rect.left() + block_indent, rect.top()),
-											egui::vec2(f32::from(QUOTE_RAIL), rect.height()),
-										),
-										2.0,
-										colors.selected,
-									);
-								},
+							let max = ui.max_rect();
+							let rect = egui::Rect::from_min_max(
+								egui::pos2(max.left() + block_indent, max.top()),
+								max.right_bottom(),
 							);
+							let mut quote_ui = ui.new_child(
+								egui::UiBuilder::new()
+									.max_rect(rect)
+									.layout(egui::Layout::top_down(egui::Align::Min)),
+							);
+							{
+								let ui = &mut quote_ui;
+								let width = ui.available_width();
+								ui.set_width(width);
+								let block = egui::Frame::new()
+									.inner_margin(egui::Margin {
+										left: QUOTE_RAIL + QUOTE_GAP,
+										right: 0,
+										top: 2,
+										bottom: 2,
+									})
+									.show(ui, |ui| {
+										self.show_run(
+											ui,
+											quoted_spans,
+											render,
+											true,
+											quote_marker,
+											0.0,
+										);
+									});
+								let rect = block.response.rect;
+								ui.painter().rect_filled(
+									egui::Rect::from_min_size(
+										rect.left_top(),
+										egui::vec2(f32::from(QUOTE_RAIL), rect.height()),
+									),
+									2.0,
+									colors.selected,
+								);
+							}
+							ui.advance_cursor_after_rect(quote_ui.min_rect());
 							ui.end_row();
 						}
 						start += count;
@@ -2140,6 +2156,7 @@ impl Formatted {
 							.count();
 						let paragraph = &spans[start..start + count];
 						if uses_rtl_layout(paragraph, *render.revealed) {
+							take_spacer(ui, &mut spacer_taken, first_row_spacer);
 							reserve(ui);
 							self.show_rtl(ui, paragraph, render);
 							start += count;
@@ -2178,6 +2195,7 @@ impl Formatted {
 								.clamp(row * 0.5, ui.max_rect().width().max(row * 0.5)),
 							measured.y.max(row),
 						);
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						// Occupy the message's row height; the block itself is text height.
 						let (slot, response) = ui.allocate_exact_size(
 							egui::vec2(size.x, size.y.max(render.line.unwrap_or(0.0))),
@@ -2211,6 +2229,7 @@ impl Formatted {
 						continue;
 					}
 					if let Some(id) = spans[start].1.channel {
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						reserve(ui);
 						if let Some(pill) =
 							crate::channel_pill::Pill::channel(id, render.channels, render.source)
@@ -2251,6 +2270,7 @@ impl Formatted {
 						continue;
 					}
 					if let Some(id) = spans[start].1.game {
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						reserve(ui);
 						let catalog = render.source.map(|s| &s.state.game_mentions);
 						let label = game_label(catalog, id);
@@ -2277,6 +2297,7 @@ impl Formatted {
 						continue;
 					}
 					if let Some(id) = spans[start].1.mention {
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						reserve(ui);
 						let (color, background) = user_mention_colors(ui, render.source, id);
 						let user = crate::mentions::find_user(id, render.users, render.source);
@@ -2321,6 +2342,7 @@ impl Formatted {
 						continue;
 					}
 					if spans[start].1.role.is_some() || spans[start].1.mass_mention {
+						take_spacer(ui, &mut spacer_taken, first_row_spacer);
 						reserve(ui);
 						let style = spans[start].1;
 						let role = style
@@ -2457,10 +2479,7 @@ impl Formatted {
 					} else {
 						spans
 					};
-					if first_row_spacer > 0.0 {
-						ui.allocate_space(egui::vec2(first_row_spacer, line.unwrap_or(0.0)));
-						first_row_spacer = 0.0;
-					}
+					take_spacer(ui, &mut spacer_taken, first_row_spacer);
 					reserve(ui);
 					if let Some(index) = target {
 						let url = &self.links[index];

@@ -33,7 +33,14 @@ pub fn show(
 	pending: &Pending,
 	// Whether the row continues a group, the gap above a new group, and its selection order
 	// after every sent message.
-	(compact, gap, irc, item, show_avatars_in_compact): (bool, i8, bool, u64, bool),
+	(compact, gap, irc, item, show_avatars_in_compact, hide_server_tags): (
+		bool,
+		i8,
+		bool,
+		u64,
+		bool,
+		bool,
+	),
 	state: &State,
 	media: (
 		&mut crate::avatars::Avatars,
@@ -138,8 +145,11 @@ pub fn show(
 							// Draw the confirmed header's name/badge (and tag) so the pending
 							// row's hanging indent matches the confirmed row's: no shift on
 							// confirmation. With no user yet, fall back to the plain label.
-							let pending_tag =
-								state.user.as_ref().and_then(|u| u.primary_guild.as_deref());
+							let pending_tag = (!hide_server_tags)
+								.then(|| {
+									state.user.as_ref().and_then(|u| u.primary_guild.as_deref())
+								})
+								.flatten();
 							let tag_width_pending = pending_tag.map_or(0.0, |tag| {
 								crate::profiles::server_tag_width(ui, Some(tag))
 									+ ui.spacing().item_spacing.x
@@ -197,7 +207,7 @@ pub fn show(
 					});
 				}
 				// Rebase the body to the row origin for IRC rows (see timeline).
-				let body_scope = match body_origin {
+				let mut body_scope = match body_origin {
 					Some(origin) => {
 						let rect = egui::Rect::from_min_max(origin, ui.max_rect().right_bottom());
 						ui.new_child(
