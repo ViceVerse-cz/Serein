@@ -4165,6 +4165,27 @@ toasts-show-dismiss = Kapat
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = üstte
+# Host-owned updater status
+updates-not-checked = Henüz güncelleme denetlenmedi.
+updates-status-channel-not-checked = Bu kanalda henüz güncelleme denetlenmedi.
+updates-status-demo-available = Test önizlemesi: Serein 99.0.0 mevcut. Ağ isteği gönderilmedi.
+updates-status-demo-ready = Test önizlemesi: güncelleme yeniden başlatmaya hazır. Hiçbir dosya indirilmedi.
+updates-status-demo-restart = Test önizlemesi: yeniden başlatma simüle edildi. Kurulum değiştirilmedi.
+updates-status-preferences-required = Denetimi etkinleştirmek için güncelleme tercihlerini yükleyin veya güncelleme ayarlarını seçin.
+updates-status-downloaded = Güncelleme indirildi ve doğrulandı. Hazır olduğunuzda yeniden başlatın.
+updates-status-ready = Güncelleme hazır. Yüklemek ve yeniden başlatmak için Serein’i kapatın.
+updates-status-worker-stopped = Güncelleme işlemi durdu. Lütfen tekrar deneyin.
+updates-status-preparing = Yeniden başlatma hazırlanıyor…
+updates-status-downloading = Serein { $version } indiriliyor…
+updates-status-rate-limited = Güncelleme denetimleri arasında bir dakika bekleyin.
+updates-status-checking = Güncellemeler denetleniyor…
+updates-status-up-to-date = Serein bu kanalda güncel.
+updates-status-available-flatpak = Serein { $version } mevcut. `{ $command }` veya yazılım merkezinizle güncelleyin.
+updates-status-available-nix = Serein { $version } mevcut. Nix aracılığıyla güncelleyin.
+updates-status-available-command = Serein { $version } mevcut. Güncellemek için `{ $command }` komutunu çalıştırın.
+updates-status-available = Serein { $version } mevcut.
+updates-status-failed = Güncelleme başarısız oldu: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Güncellemek için yeniden başlatın
 # Context: shows_update_banner

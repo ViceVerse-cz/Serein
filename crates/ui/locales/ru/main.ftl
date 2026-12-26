@@ -4212,6 +4212,27 @@ toasts-show-dismiss = Закрыть
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = сверху
+# Host-owned updater status
+updates-not-checked = Проверка обновлений ещё не выполнялась.
+updates-status-channel-not-checked = Проверка обновлений в этом канале ещё не выполнялась.
+updates-status-demo-available = Тестовый предпросмотр: доступен Serein 99.0.0. Сетевой запрос не отправлялся.
+updates-status-demo-ready = Тестовый предпросмотр: обновление готово к перезапуску. Файлы не скачивались.
+updates-status-demo-restart = Тестовый предпросмотр: перезапуск имитирован. Установка не изменена.
+updates-status-preferences-required = Загрузите параметры обновления или выберите настройки, чтобы включить проверку.
+updates-status-downloaded = Обновление скачано и проверено. Перезапустите приложение, когда вам будет удобно.
+updates-status-ready = Обновление готово. Закройте Serein для установки и перезапуска.
+updates-status-worker-stopped = Процесс обновления остановился. Попробуйте снова.
+updates-status-preparing = Подготовка к перезапуску…
+updates-status-downloading = Загрузка Serein { $version }…
+updates-status-rate-limited = Подождите минуту между проверками обновлений.
+updates-status-checking = Проверка обновлений…
+updates-status-up-to-date = В этом канале установлена актуальная версия Serein.
+updates-status-available-flatpak = Доступен Serein { $version }. Обновите с помощью `{ $command }` или центра приложений.
+updates-status-available-nix = Доступен Serein { $version }. Обновите его через Nix.
+updates-status-available-command = Доступен Serein { $version }. Для обновления выполните `{ $command }`.
+updates-status-available = Доступен Serein { $version }.
+updates-status-failed = Не удалось обновить приложение: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Перезапустить для обновления
 # Context: shows_update_banner
