@@ -1839,8 +1839,8 @@ mod tests {
 			.drop_without_applying_deltas();
 		};
 		frame(&mut view, &mut state);
-		let key = view.channel_cache.key;
-		let rows = view.channel_cache.rows.as_ptr();
+		let mut key = view.channel_cache.key;
+		let mut rows = view.channel_cache.rows.as_ptr();
 		assert!(!view.channel_cache.rows.is_empty());
 		for id in 1_000_000..1_000_010 {
 			state.apply(client_core::Envelope {
@@ -1848,6 +1848,12 @@ mod tests {
 				event: client_core::Event::Message(test_support::message(id, selected)),
 			});
 			frame(&mut view, &mut state);
+			// The key holds the wall-clock minute: a new one rebuilds the rows by design.
+			if view.channel_cache.key.map(|k| k.minute) != key.map(|k| k.minute) {
+				key = view.channel_cache.key;
+				rows = view.channel_cache.rows.as_ptr();
+				continue;
+			}
 			assert!(view.channel_cache.key == key);
 			assert_eq!(view.channel_cache.rows.as_ptr(), rows);
 		}
@@ -1947,8 +1953,10 @@ mod tests {
 			Event::Message(test_support::message(1003, Id(7))),
 		);
 		frame(&mut view, &mut state);
+		// The minute is wall-clock time; only the session inputs must stay put.
+		let minute = key.map_or(0, |key| key.minute);
 		assert!(
-			view.channel_cache.key == key,
+			view.channel_cache.key.map(|now| CacheKey { minute, ..now }) == key,
 			"already-unread traffic keeps the row cache"
 		);
 		apply(
