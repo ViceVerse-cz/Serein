@@ -105,6 +105,8 @@ pub struct Updates {
 	pub download_requested: bool,
 	pub restart_requested: bool,
 	pub copied_diagnostics: Option<f64>,
+	/// Feedback for the copy button of the update status in the settings page.
+	pub copied_status: Option<f64>,
 	/// Feedback for the copy button of the diagnostic log's recent lines.
 	pub copied_log: Option<f64>,
 	pub copied_command: Option<f64>,
@@ -134,6 +136,7 @@ impl Default for Updates {
 			download_requested: false,
 			restart_requested: false,
 			copied_diagnostics: None,
+			copied_status: None,
 			copied_log: None,
 			copied_command: None,
 			banner_dismissed: None,
@@ -468,21 +471,50 @@ impl MessagingUi {
 					if self.updates.busy {
 						ui.add(egui::Spinner::new().size(16.0));
 					}
-					// Reserve the action's width before laying out the status beside it.
 					ui.vertical(|ui| {
 						ui.spacing_mut().item_spacing.y = 2.0;
 						ui.label(
 							design::semibold(ui, format!("Serein {}", self.build.version), 17.0)
 								.color(colors.text_strong),
 						);
-						ui.add(
-							egui::Label::new(
-								egui::RichText::new(self.updates.status.localized())
-									.size(13.0)
-									.color(colors.muted),
+						// The status can carry the helper's exit details and a long log tail,
+						// so it is truncated on screen but full on hover and copyable.
+						// Lay the button out first so the label truncates in the space
+						// left after the button instead of running underneath it.
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+							ui.spacing_mut().item_spacing.x = 8.0;
+							let status = self.updates.status.localized();
+							let copied = self
+								.updates
+								.copied_status
+								.is_some_and(|until| ui.input(|i| i.time) < until);
+							if design::button(
+								ui,
+								&crate::i18n::translate(if copied {
+									"updates-update-settings-copied"
+								} else {
+									"updates-update-settings-copy"
+								}),
+								design::ButtonKind::Outline,
 							)
-							.truncate(),
-						);
+							.clicked()
+							{
+								let now = ui.input(|i| i.time);
+								let until = now + 2.5;
+								self.updates.copied_status = Some(until);
+								ui.ctx()
+									.request_repaint_after(std::time::Duration::from_secs_f32(
+										(until - now).max(0.0),
+									));
+							}
+							ui.add(
+								egui::Label::new(
+									egui::RichText::new(&status).size(13.0).color(colors.muted),
+								)
+								.truncate(),
+							)
+							.on_hover_text(&status);
+						});
 					});
 				});
 			});
