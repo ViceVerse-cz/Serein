@@ -56,21 +56,20 @@ fn push_to_talk_held(ui: &ui::MessagingUi) -> bool {
 }
 
 /// Whether an eligible push-to-talk transmission lights the local speaking ring even in
-/// silence. `audio_ready` is the live call's acknowledged device readiness, or `state.demo`
-/// for the offline fixture (no transport): a device change keeps the call connected while
-/// replacement streams open, and the ring must stay off until capture actually resumes.
+/// silence. `microphone_ready` tracks the live microphone, or `state.demo` for the offline
+/// fixture. The call can stay connected while a replacement microphone opens.
 fn ptt_lights_local_ring(
 	state: &State,
 	call: &voice::Call,
 	ui: &ui::MessagingUi,
-	audio_ready: bool,
+	microphone_ready: bool,
 ) -> bool {
 	ui.voice_push_to_talk
 		&& ui.voice_ptt_active
 		&& matches!(call.phase, Phase::Connected | Phase::Waiting)
 		&& !microphone_muted(state, call, ui)
 		&& !ui.voice_microphone_unavailable
-		&& audio_ready
+		&& microphone_ready
 }
 
 fn negotiated_media(confirmed: bool, media_ready: bool) -> bool {
@@ -1456,6 +1455,10 @@ impl Voice {
 			let deafened = call.deafened || call.server_deafened;
 			let muted = microphone_muted(state, call, ui);
 			live.audio.set_controls(muted, deafened);
+			#[cfg(target_os = "linux")]
+			live.audio.set_microphone_paused(
+				call.muted || call.server_muted || deafened || call.stage_listen_only(),
+			);
 			live.audio.set_processing(ui.voice_processing.effective());
 			live.audio.set_input_enabled(state.can_speak(call.channel));
 			live.audio
@@ -1744,6 +1747,8 @@ impl Voice {
 			&& !call.server_deafened
 		{
 			let controls = *live.controls.borrow();
+			// In PTT mode the microphone readiness check below owns the local ring.
+			let hide_local_activity = controls.muted || ui.voice_push_to_talk;
 			ui.voice_speaking.extend(
 				live.speakers
 					.borrow()
@@ -1751,7 +1756,7 @@ impl Voice {
 					.copied()
 					.filter(|user| {
 						*user != 0
-							&& !(controls.muted
+							&& !(hide_local_activity
 								&& state.user.as_ref().is_some_and(|own| own.id.0 == *user))
 					})
 					.map(Id),
@@ -1769,12 +1774,9 @@ impl Voice {
 				state,
 				call,
 				ui,
-				// Ready audio for the live call; a device change keeps the call Connected
-				// while replacement streams open, so the ring stays off until capture
-				// resumes. Only the offline demo (no transport) is exempt. poll already
-				// retires a Live that does not match this call before reaching here.
+				// Playback can continue while the microphone is being replaced.
 				match &self.live {
-					Some(live) => live.audio.is_ready(),
+					Some(live) => live.audio.microphone_ready(),
 					None => state.demo,
 				},
 			)
@@ -2004,7 +2006,8 @@ impl Voice {
 			} else if let Some(error) = preview.camera.error() {
 				ui.camera_test_requested = false;
 				ui.camera_test_status = "";
-				ui.toasts.push(ui::design::Level::Error, error);
+				ui.toasts
+					.push(ui::design::Level::Error, ui::i18n::translate_if_key(error));
 			}
 		}
 		if !ui.camera_test_requested {
@@ -2161,7 +2164,9 @@ impl Voice {
 				ui.voice_camera_status = "";
 				ui.toasts.push(
 					ui::design::Level::Error,
-					error.unwrap_or("Camera stopped; reconnect securely before turning it on"),
+					ui::i18n::translate_if_key(
+						error.unwrap_or("Camera stopped; reconnect securely before turning it on"),
+					),
 				);
 				return state.set_call_camera(false);
 			}
@@ -2351,6 +2356,14 @@ impl Voice {
 			}
 		});
 		audio.set_controls(listen_only || ui.voice_push_to_talk, false);
+		#[cfg(target_os = "linux")]
+		audio.set_microphone_paused(state.voice.active.as_ref().is_none_or(|call| {
+			call.muted
+				|| call.server_muted
+				|| call.deafened
+				|| call.server_deafened
+				|| call.stage_listen_only()
+		}));
 		audio.set_input_enabled(input_enabled);
 		audio.set_processing(ui.voice_processing.effective());
 		audio.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);
@@ -3041,7 +3054,7 @@ mod tests {
 		assert!(permission_mutes_microphone(&state, Id(25), true, true));
 	}
 	#[test]
-	fn ptt_ring_requires_eligible_transmission_and_ready_audio() {
+	fn ptt_ring_requires_eligible_transmission_and_ready_microphone() {
 		use model::permissions as p;
 		let mut state = test_support::voice_demo_state();
 		let mut ui = ui::MessagingUi::default();
@@ -3149,8 +3162,8 @@ mod tests {
 		// The audio worker stays behind its ready=false gate: no device is enumerated or
 		// opened, so is_ready() is false throughout. The transport is a pending task and the
 		// speakers watch stands in for the audio-energy snapshot, so every case is offline
-		// and deterministic. The full gate matrix (including ready audio) is covered by
-		// ptt_ring_requires_eligible_transmission_and_ready_audio.
+		// and deterministic. The full gate matrix (including a ready microphone) is covered by
+		// ptt_ring_requires_eligible_transmission_and_ready_microphone.
 		let runtime = Runtime::new().unwrap();
 		let mut state = test_support::voice_demo_state();
 		state.demo = false;
@@ -3221,6 +3234,11 @@ mod tests {
 		snapshot[0] = own.0;
 		snapshot[1] = 2;
 		speaking_tx.send_replace(snapshot);
+		assert!(
+			!lit(&mut manager, &mut state, &mut ui),
+			"stale local PTT activity"
+		);
+		assert!(ui.voice_speaking.contains(&Id(2)), "remote unchanged");
 		ui.voice_push_to_talk = false;
 		assert!(lit(&mut manager, &mut state, &mut ui), "voice activity");
 		assert!(ui.voice_speaking.contains(&Id(2)), "remote unchanged");

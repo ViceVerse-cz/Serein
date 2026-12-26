@@ -366,31 +366,25 @@ fn device_file(path: &str) -> Result<File, &'static str> {
 
 pub(super) fn devices() -> Result<DeviceList, &'static str> {
 	let mut devices = Vec::new();
-	let mut denied = false;
-	// ponytail: probe the existing 64-node range; widen it if larger device fleets need it.
+	// Scanning settings must not open a physical camera. Only an explicit
+	// device choice uses the direct V4L2 path, validated again at capture time.
 	for index in 0..64 {
 		let path = format!("/dev/video{index}");
-		let capability = match device_file(&path).and_then(|file| capabilities(&file)) {
-			Ok(capability) => capability,
-			Err(error) => {
-				denied |= error == DENIED;
-				continue;
-			}
+		let Ok(name) = std::fs::read_to_string(format!("/sys/class/video4linux/video{index}/name"))
+		else {
+			continue;
 		};
-		let end = capability
-			.card
-			.iter()
-			.position(|byte| *byte == 0)
-			.unwrap_or(capability.card.len());
-		let name = String::from_utf8_lossy(&capability.card[..end]);
-		let label = format!("{name} ({path})");
+		if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_char_device()) {
+			continue;
+		}
+		let label = format!(
+			"{} (V4L2 {path})",
+			name.trim().chars().take(48).collect::<String>()
+		);
 		devices.push((path, label));
 		if devices.len() == 32 {
 			break;
 		}
-	}
-	if devices.is_empty() && denied {
-		return Err(DENIED);
 	}
 	Ok(devices)
 }
@@ -400,38 +394,20 @@ fn selected_index(device: &str) -> Option<u32> {
 	(index < 64 && device == format!("/dev/video{index}")).then_some(index)
 }
 
-fn open(shared: &Shared, selected: Option<&str>) -> Result<Option<Capture>, &'static str> {
-	let range = match selected {
-		Some(device) => {
-			let index = selected_index(device).ok_or("Invalid camera device selection")?;
-			index..index + 1
-		}
-		None => 0..64,
-	};
-	let mut error = "No camera is available in /dev/video0 through /dev/video63";
-	for index in range {
-		if shared.stopped.load(Ordering::Acquire) {
-			return Ok(None);
-		}
-		match device_file(&format!("/dev/video{index}"))
-			.and_then(|file| configure(file, shared.rate.fps()))
-		{
-			Ok(capture) => return Ok(Some(capture)),
-			Err(reason) if error != DENIED => error = reason,
-			Err(_) => {}
-		}
-	}
-	Err(error)
-}
-
 pub(super) fn run(
 	shared: &Shared,
 	device: Option<&str>,
 	emit: &mut dyn FnMut(Vec<u8>) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-	let Some(capture) = open(shared, device)? else {
+	if shared.stopped.load(Ordering::Acquire) {
 		return Ok(());
+	}
+	let Some(path) = device else {
+		// Cancellation or denial must never fall through to direct device access.
+		return super::portal::run(shared, emit);
 	};
+	selected_index(path).ok_or("Invalid camera device selection")?;
+	let capture = configure(device_file(path)?, shared.rate.fps())?;
 	let mut last_frame = Instant::now();
 	let mut gate = FrameGate::new(shared.rate);
 	while !shared.stopped.load(Ordering::Acquire) {

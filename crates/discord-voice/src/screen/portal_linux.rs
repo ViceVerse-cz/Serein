@@ -14,15 +14,15 @@ use zbus::{
 	zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value},
 };
 
-const DESTINATION: &str = "org.freedesktop.portal.Desktop";
-const DESKTOP: &str = "/org/freedesktop/portal/desktop";
+pub(crate) const DESTINATION: &str = "org.freedesktop.portal.Desktop";
+pub(crate) const DESKTOP: &str = "/org/freedesktop/portal/desktop";
 const SCREENCAST: &str = "org.freedesktop.portal.ScreenCast";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const SESSION: &str = "org.freedesktop.portal.Session";
 const UNAVAILABLE: &str = "Linux screen sharing requires a working ScreenCast desktop portal.";
 const INVALID: &str = "The screen-sharing portal returned an invalid response.";
-const CANCELLED: &str = "Screen sharing was cancelled.";
-const CALL_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const CANCELLED: &str = "Screen sharing was cancelled.";
+pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const PICKER_TIMEOUT: Duration = Duration::from_secs(180);
 const RESPONSE_BYTES: usize = 64 * 1024;
 
@@ -93,20 +93,7 @@ impl Portal {
 
 		// Pin the service's unique owner: a well-known sender match alone cannot authenticate
 		// an unsolicited unicast signal in zbus. Reading the property above activates the portal.
-		let dbus = proxy(
-			connection,
-			"org.freedesktop.DBus",
-			"/org/freedesktop/DBus",
-			"org.freedesktop.DBus",
-		)
-		.await?;
-		let owner: String = wait(
-			dbus.call("GetNameOwner", &(DESTINATION,)),
-			stop,
-			CALL_TIMEOUT,
-		)
-		.await?
-		.map_err(|_| UNAVAILABLE)?;
+		let owner = portal_owner(connection, stop).await?;
 		let portal = proxy(connection, &owner, DESKTOP, SCREENCAST).await?;
 		let sender = connection.unique_name().ok_or(UNAVAILABLE)?.as_str()[1..].replace('.', "_");
 		let session = OwnedObjectPath::try_from(format!(
@@ -249,7 +236,28 @@ impl Portal {
 	}
 }
 
-async fn proxy<'a>(
+pub(crate) async fn portal_owner(
+	connection: &Connection,
+	stop: &AtomicBool,
+) -> Result<String, &'static str> {
+	let dbus = proxy(
+		connection,
+		"org.freedesktop.DBus",
+		"/org/freedesktop/DBus",
+		"org.freedesktop.DBus",
+	)
+	.await?;
+	let owner: String = wait(
+		dbus.call("GetNameOwner", &(DESTINATION,)),
+		stop,
+		CALL_TIMEOUT,
+	)
+	.await?
+	.map_err(|_| UNAVAILABLE)?;
+	Ok(owner)
+}
+
+pub(crate) async fn proxy<'a>(
 	connection: &Connection,
 	destination: &'a str,
 	path: &'a str,
@@ -299,7 +307,7 @@ async fn signals(
 	.map_err(|_| UNAVAILABLE)
 }
 
-async fn request(
+pub(crate) async fn request(
 	connection: &Connection,
 	owner: &str,
 	sender: &str,
@@ -312,7 +320,13 @@ async fn request(
 	let mut responses = signals(connection, owner, &path, REQUEST, "Response", stop).await?;
 	let result = wait(
 		async {
-			let reply = call.await.map_err(|_| UNAVAILABLE)?;
+			let reply = call.await.map_err(|error| {
+				if access_denied(&error) {
+					CANCELLED
+				} else {
+					UNAVAILABLE
+				}
+			})?;
 			if reply.body().len() > RESPONSE_BYTES {
 				return Err(INVALID);
 			}
@@ -347,6 +361,11 @@ async fn request(
 	result
 }
 
+pub(crate) fn access_denied(error: &zbus::Error) -> bool {
+	matches!(error, zbus::Error::MethodError(name, _, _)
+		if name.as_str() == "org.freedesktop.portal.Error.NotAllowed")
+}
+
 async fn close_object(connection: &Connection, owner: &str, path: &str, interface: &str) {
 	let _ = tokio::time::timeout(
 		Duration::from_millis(500),
@@ -355,7 +374,7 @@ async fn close_object(connection: &Connection, owner: &str, path: &str, interfac
 	.await;
 }
 
-async fn wait<T>(
+pub(crate) async fn wait<T>(
 	future: impl Future<Output = T>,
 	stop: &AtomicBool,
 	timeout: Duration,
