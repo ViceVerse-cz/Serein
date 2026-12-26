@@ -23,6 +23,7 @@ static CHINESE_TRADITIONAL: LazyLock<LanguageIdentifier> =
 	LazyLock::new(|| "zh-TW".parse().unwrap());
 static CHINESE_SIMPLIFIED: LazyLock<LanguageIdentifier> =
 	LazyLock::new(|| "zh-CN".parse().unwrap());
+static THAI: LazyLock<LanguageIdentifier> = LazyLock::new(|| "th".parse().unwrap());
 static VIETNAMESE: LazyLock<LanguageIdentifier> = LazyLock::new(|| "vi".parse().unwrap());
 #[cfg(not(test))]
 static SYSTEM: LazyLock<Language> =
@@ -64,10 +65,11 @@ pub enum Language {
 	ChineseSimplified,
 	Korean,
 	Vietnamese,
+	Thai,
 }
 
 impl Language {
-	pub const ALL: [Self; 16] = [
+	pub const ALL: [Self; 17] = [
 		Self::System,
 		Self::English,
 		Self::Spanish,
@@ -84,6 +86,7 @@ impl Language {
 		Self::ChineseSimplified,
 		Self::Korean,
 		Self::Vietnamese,
+		Self::Thai,
 	];
 
 	pub fn from_preference(value: Option<&str>) -> Self {
@@ -103,6 +106,7 @@ impl Language {
 			Some("zh-TW") => Self::ChineseTraditional,
 			Some("zh-CN") => Self::ChineseSimplified,
 			Some("vi") | Some("vi-VN") => Self::Vietnamese,
+			Some("th") | Some("th-TH") => Self::Thai,
 			_ => Self::System,
 		}
 	}
@@ -125,6 +129,7 @@ impl Language {
 			Self::ChineseTraditional => Some("zh-TW"),
 			Self::ChineseSimplified => Some("zh-CN"),
 			Self::Vietnamese => Some("vi"),
+			Self::Thai => Some("th"),
 		}
 	}
 
@@ -177,6 +182,7 @@ impl Language {
 			Self::ChineseTraditional => "\u{7e41}\u{9ad4}\u{4e2d}\u{6587}".into(),
 			Self::ChineseSimplified => "\u{7b80}\u{4f53}\u{4e2d}\u{6587}".into(),
 			Self::Vietnamese => "Tiếng Việt".into(),
+			Self::Thai => "ภาษาไทย".into(),
 		}
 	}
 
@@ -203,6 +209,7 @@ impl Language {
 			Self::ChineseTraditional => include_str!("../locales/zh-TW/main.ftl"),
 			Self::ChineseSimplified => include_str!("../locales/zh-CN/main.ftl"),
 			Self::Vietnamese => include_str!("../locales/vi/main.ftl"),
+			Self::Thai => include_str!("../locales/th/main.ftl"),
 			_ => include_str!("../locales/en-US/main.ftl"),
 		}
 	}
@@ -293,6 +300,7 @@ impl Language {
 			Self::ChineseTraditional => &CHINESE_TRADITIONAL,
 			Self::ChineseSimplified => &CHINESE_SIMPLIFIED,
 			Self::Vietnamese => &VIETNAMESE,
+			Self::Thai => &THAI,
 			_ => &ENGLISH,
 		}
 	}
@@ -446,6 +454,7 @@ fn language_from_tag(tag: &str) -> Language {
 		"it" => Language::Italian,
 		"cs" => Language::Czech,
 		"vi" => Language::Vietnamese,
+		"th" => Language::Thai,
 		_ => Language::English,
 	}
 }
@@ -466,6 +475,9 @@ mod tests {
 		}
 		for tag in ["vi", "vi-VN", "vi_VN.UTF-8", "VI-vn"] {
 			assert_eq!(language_from_tag(tag), Language::Vietnamese);
+		}
+		for tag in ["th", "th-TH", "th_TH.UTF-8", "TH-th"] {
+			assert_eq!(language_from_tag(tag), Language::Thai);
 		}
 		assert_eq!(language_from_tag("unknown"), Language::English);
 		assert_eq!(language_from_tag("zh-TW"), Language::ChineseTraditional);
