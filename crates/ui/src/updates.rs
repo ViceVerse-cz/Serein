@@ -479,13 +479,34 @@ impl MessagingUi {
 						);
 						// The status can carry the helper's exit details and a long log tail,
 						// so it is truncated on screen but full on hover and copyable.
-						ui.horizontal(|ui| {
+						// Lay the button out first so the label truncates in the space
+						// left after the button instead of running underneath it.
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 							ui.spacing_mut().item_spacing.x = 8.0;
 							let status = self.updates.status.localized();
 							let copied = self
 								.updates
 								.copied_status
 								.is_some_and(|until| ui.input(|i| i.time) < until);
+							if design::button(
+								ui,
+								&crate::i18n::translate(if copied {
+									"updates-update-settings-copied"
+								} else {
+									"updates-update-settings-copy"
+								}),
+								design::ButtonKind::Outline,
+							)
+							.clicked()
+							{
+								let now = ui.input(|i| i.time);
+								let until = now + 2.5;
+								self.updates.copied_status = Some(until);
+								ui.ctx()
+									.request_repaint_after(std::time::Duration::from_secs_f32(
+										(until - now).max(0.0),
+									));
+							}
 							ui.add(
 								egui::Label::new(
 									egui::RichText::new(&status).size(13.0).color(colors.muted),
@@ -493,29 +514,6 @@ impl MessagingUi {
 								.truncate(),
 							)
 							.on_hover_text(&status);
-							ui.with_layout(
-								egui::Layout::right_to_left(egui::Align::Center),
-								|ui| {
-									if design::button(
-										ui,
-										&crate::i18n::translate(if copied {
-											"updates-update-settings-copied"
-										} else {
-											"updates-update-settings-copy"
-										}),
-										design::ButtonKind::Outline,
-									)
-									.clicked()
-									{
-										ui.ctx().copy_text(status);
-										self.updates.copied_status =
-											Some(ui.input(|i| i.time) + 2.5);
-										ui.ctx().request_repaint_after(
-											std::time::Duration::from_secs(3),
-										);
-									}
-								},
-							);
 						});
 					});
 				});
