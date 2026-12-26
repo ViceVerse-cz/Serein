@@ -82,7 +82,8 @@ def build(root, version):
                             "APPIMAGE_EXTRACT_AND_RUN": "1"})
         with candidate.open("rb") as stream:
             header = stream.read(20)
-        if (header[:6] != b"\x7fELF\x02\x01" or header[8:11] != b"AI\x02"
+        if (len(header) != 20 or header[:6] != b"\x7fELF\x02\x01"
+                or header[8:11] != b"AI\x02"
                 or struct.unpack("<H", header[18:20])[0] != e_machine):
             raise ValueError(f"Expected a Type 2 {label} AppImage")
         if candidate.stat().st_size > 512 * 1024 * 1024:
