@@ -261,8 +261,14 @@ pub fn show(
 					} else if pending.delivery == Delivery::Ambiguous {
 						ui.horizontal_wrapped(header);
 					}
-					let linked = crate::embeds::linked_sticker(&pending.content);
-					if let Some(emoji) = crate::embeds::linked_emoji(&pending.content) {
+					// Hidden linked media stays text here too, as it will once confirmed.
+					let link = (!crate::folded_media::hidden(
+						ui.ctx(),
+						crate::folded_media::Kind::LinkedMedia,
+					))
+					.then_some(pending.content.as_str());
+					let linked = link.and_then(crate::embeds::linked_sticker);
+					if let Some(emoji) = link.and_then(crate::embeds::linked_emoji) {
 						ui.scope(|ui| {
 							ui.set_opacity(if sending { 0.55 } else { 1.0 });
 							avatars.show_media(

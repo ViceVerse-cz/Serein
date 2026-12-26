@@ -2516,8 +2516,13 @@ impl Formatted {
 							)
 						});
 						let response = if let Some(asset) =
-							model::ImageShare::from_url(url).filter(|_| label != *url)
-						{
+							model::ImageShare::from_url(url).filter(|_| {
+								label != *url
+									&& !crate::folded_media::hidden(
+										ui.ctx(),
+										crate::folded_media::Kind::LinkedMedia,
+									)
+							}) {
 							Self::show_emoji(
 								&[(label.clone(), Style::default())],
 								ui,
