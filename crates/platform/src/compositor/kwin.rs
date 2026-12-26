@@ -35,6 +35,9 @@ struct Queued {
 pub struct KWin {
 	desired: mpsc::UnboundedSender<Queued>,
 	available: Arc<AtomicBool>,
+	/// The worker targets the app ID because a Flatpak's PID is namespaced. Such a target can
+	/// match another instance's window, so notification restores must not use it.
+	app_scoped: bool,
 }
 
 impl KWin {
@@ -51,17 +54,21 @@ impl KWin {
 		let mut dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
 		// A Flatpak's process IDs are namespaced, so match its Wayland app ID instead. Its
 		// per-app runtime directory is the only one KWin can read at the same path.
-		let target = match std::env::var("FLATPAK_ID") {
+		let (target, app_scoped) = match std::env::var("FLATPAK_ID") {
 			Ok(id) if valid_app_id(&id) => {
 				dir = dir.join("app").join(&id);
-				Target::App(id)
+				(Target::App(id), true)
 			}
-			_ => Target::Pid(std::process::id()),
+			_ => (Target::Pid(std::process::id()), false),
 		};
 		let (desired, changes) = mpsc::unbounded_channel();
 		let available = Arc::new(AtomicBool::new(false));
 		runtime.spawn(worker(changes, available.clone(), dir, target));
-		Some(Self { desired, available })
+		Some(Self {
+			desired,
+			available,
+			app_scoped,
+		})
 	}
 
 	/// False until KWin's scripting interface answered; callers then fall back to minimizing.
@@ -76,6 +83,14 @@ impl KWin {
 	/// Queues a state change that is dropped when `valid` no longer holds at execution time.
 	pub fn set_when(&self, state: State, valid: Valid) {
 		self.queue(state, valid, false);
+	}
+
+	/// Like [`Self::set_when`], but skips an app-wide target. A notification restore has no
+	/// handle on the originating window, so it must not touch another instance sharing the ID.
+	pub fn set_when_scoped(&self, state: State, valid: Valid) {
+		if !self.app_scoped {
+			self.set_when(state, valid);
+		}
 	}
 
 	fn queue(&self, state: State, valid: Valid, unconditional: bool) {
@@ -286,6 +301,28 @@ fn failed(valid: &Valid, error: impl std::fmt::Display) -> Restored {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn app_wide_targets_skip_notification_restores() {
+		let (send, mut receive) = mpsc::unbounded_channel();
+		let scoped = KWin {
+			desired: send.clone(),
+			available: Arc::new(AtomicBool::new(true)),
+			app_scoped: true,
+		};
+		scoped.set_when_scoped(State::Shown, Arc::new(|| true));
+		assert!(
+			receive.try_recv().is_err(),
+			"an app-wide target cannot scope a notification restore"
+		);
+
+		let precise = KWin {
+			app_scoped: false,
+			..scoped
+		};
+		precise.set_when_scoped(State::Shown, Arc::new(|| true));
+		assert!(receive.try_recv().is_ok());
+	}
 
 	#[test]
 	fn scripts_match_this_window_only() {

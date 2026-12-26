@@ -245,7 +245,7 @@ impl Hider {
 	pub fn show_when(&self, valid: Valid) {
 		match &self.backend {
 			Backend::Hyprland(hyprland) => hyprland.show_when(valid),
-			Backend::KWin(kwin) => kwin.set_when(kwin::State::Shown, valid),
+			Backend::KWin(kwin) => kwin.set_when_scoped(kwin::State::Shown, valid),
 			Backend::Niri(niri) => niri.show_when(valid),
 			Backend::Umbriel(umbriel) => umbriel.show_when(valid),
 		}
