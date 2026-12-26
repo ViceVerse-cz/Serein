@@ -1848,13 +1848,14 @@ mod tests {
 				event: client_core::Event::Message(test_support::message(id, selected)),
 			});
 			frame(&mut view, &mut state);
+			let minute = key.map_or(0, |key| key.minute);
+			assert!(view.channel_cache.key.map(|now| CacheKey { minute, ..now }) == key);
 			// The key holds the wall-clock minute: a new one rebuilds the rows by design.
-			if view.channel_cache.key.map(|k| k.minute) != key.map(|k| k.minute) {
+			if view.channel_cache.key != key {
 				key = view.channel_cache.key;
 				rows = view.channel_cache.rows.as_ptr();
 				continue;
 			}
-			assert!(view.channel_cache.key == key);
 			assert_eq!(view.channel_cache.rows.as_ptr(), rows);
 		}
 		// Account navigation may be changed directly by local helpers or fixtures.
