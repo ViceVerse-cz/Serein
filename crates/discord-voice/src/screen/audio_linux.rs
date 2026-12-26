@@ -2,6 +2,7 @@
 //! The ScreenCast portal remote grants video only; this uses the existing Pulse socket.
 #![allow(unsafe_code)] // Narrow, worker-owned PulseAudio C boundary and bounded niri socket connect.
 use super::{AudioChunk, MAX_AUDIO_SAMPLES};
+use client_core::screen::{AudioApp, AudioFilter};
 use libpulse_sys as pulse;
 use std::{
 	cell::Cell,
@@ -44,6 +45,7 @@ impl Worker {
 		ready: Arc<AtomicBool>,
 		epoch: Arc<AtomicU64>,
 		node: Option<u32>,
+		filter: AudioFilter,
 	) -> Result<Self, &'static str> {
 		let worker_stop = stop.clone();
 		let thread = std::thread::Builder::new()
@@ -53,8 +55,12 @@ impl Worker {
 				if worker_stop.load(Ordering::Acquire) || send.is_closed() {
 					return Ok(());
 				}
-				let scope = Scope::new(node)?;
-				run(send, &worker_stop, &ready, &epoch, scope)
+				let scope = Scope::new(if filter == AudioFilter::Source {
+					node
+				} else {
+					None
+				})?;
+				run(send, &worker_stop, &ready, &epoch, scope, filter)
 			})
 			.map_err(|_| UNAVAILABLE)?;
 		Ok(Self {
@@ -1165,14 +1171,36 @@ fn window_pid(windows: &serde_json::Value, id: u64) -> Option<u32> {
 		.filter(|pid| *pid > 1)
 }
 
-fn parent(pid: u32) -> Option<u32> {
+fn process_field<T: std::str::FromStr>(pid: u32, field: usize) -> Option<T> {
 	let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
 	// The command name may contain spaces and parentheses; fields resume after the last ')'.
 	stat.get(stat.rfind(')')? + 1..)?
 		.split_whitespace()
-		.nth(1)?
+		.nth(field - 3)?
 		.parse()
 		.ok()
+}
+
+fn parent(pid: u32) -> Option<u32> {
+	process_field(pid, 4)
+}
+
+fn audio_app(input: &Input) -> Option<AudioApp> {
+	// /proc stat field 22 is the start tick. Also bind the server-assigned
+	// Pulse client so a different client cannot reuse reported PID/name metadata.
+	audio_app_with_start(input, process_field(input.pid, 22))
+}
+
+fn audio_app_with_start(input: &Input, start: Option<u64>) -> Option<AudioApp> {
+	// Flatpak may hide the host process. In that case grant only this Pulse
+	// stream. Keep the two identity spaces disjoint even for equal numbers.
+	let identity = match start {
+		Some(0) => return None,
+		Some(ticks) => u128::from(ticks),
+		None => (1_u128 << 64) | u128::from(input.serial?),
+	};
+	let instance = (identity << 32) | u128::from(input.client);
+	AudioApp::new(input.pid, instance, input.binary.clone())
 }
 
 fn descends(mut pid: u32, ancestor: u32, parent: impl Fn(u32) -> Option<u32>) -> bool {
@@ -1188,12 +1216,45 @@ fn descends(mut pid: u32, ancestor: u32, parent: impl Fn(u32) -> Option<u32>) ->
 	false
 }
 
+fn prioritize_apps(filter: AudioFilter, apps: impl Iterator<Item = AudioApp>) -> Vec<AudioApp> {
+	let mut apps: Vec<_> = apps.collect();
+	if matches!(filter, AudioFilter::Apps(_)) {
+		apps.sort_by_key(|app| !filter.allows(app.id));
+	}
+	apps
+}
+
+pub(super) fn audio_apps(filter: AudioFilter) -> Result<Vec<AudioApp>, &'static str> {
+	let own = OwnApplication::current()?;
+	let mut native = Native::new()?;
+	let started = Instant::now();
+	let mut listing: Option<Enumeration> = None;
+	// Enumeration owns its own deadline, including the optional client fallback.
+	loop {
+		match native.poll(10)? {
+			pulse::PA_CONTEXT_READY if listing.is_some() || started.elapsed() < TIMEOUT => {}
+			_ if started.elapsed() >= TIMEOUT => break,
+			pulse::PA_CONTEXT_FAILED | pulse::PA_CONTEXT_TERMINATED => break,
+			_ => continue,
+		}
+		if let Some(request) = &mut listing {
+			if let Some(inputs) = request.take()? {
+				return Ok(prioritize_apps(filter, inputs.iter().filter_map(audio_app)));
+			}
+		} else {
+			listing = Some(Enumeration::start(&native, &own)?);
+		}
+	}
+	Err(UNAVAILABLE)
+}
+
 fn run(
 	send: tokio::sync::mpsc::Sender<AudioChunk>,
 	stop: &AtomicBool,
 	ready: &AtomicBool,
 	epoch: &AtomicU64,
 	scope: Scope,
+	filter: AudioFilter,
 ) -> Result<(), &'static str> {
 	let own = OwnApplication::current()?;
 	let mut metrics = crate::diagnostics::Metrics::new(crate::diagnostics::Scope::ScreenAudio);
@@ -1272,6 +1333,10 @@ fn run(
 		{
 			listing = None;
 			if ready.load(Ordering::Acquire) {
+				let mut inputs = inputs;
+				if matches!(filter, AudioFilter::Apps(_)) {
+					inputs.retain(|item| audio_app(item).is_some_and(|app| filter.allows(app.id)));
+				}
 				let inputs = admit(inputs, &excluded, &scope);
 				metrics.add(crate::diagnostics::Stage::CaptureRestart, Duration::ZERO);
 				metrics.capture(crate::diagnostics::Capture::Inputs, inputs.len() as u64);
@@ -1600,6 +1665,9 @@ pub(super) fn check_isolation() {
 			listing: Box::new(bounded),
 			started: Instant::now(),
 		};
+		enumeration.listing.clients_done = false;
+		assert!(enumeration.take().unwrap().is_none());
+		enumeration.started -= TIMEOUT + Duration::from_millis(1);
 		let inputs = enumeration.take().unwrap().unwrap();
 		assert_eq!(inputs.len(), 1);
 		assert_eq!(inputs[0].binary, "game");
@@ -1733,6 +1801,46 @@ pub(super) fn check_isolation() {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn recreated_selected_input_precedes_the_picker_limit() {
+		use super::{AudioApp, AudioFilter, prioritize_apps};
+		use client_core::screen::MAX_AUDIO_APPS;
+		let selected = MAX_AUDIO_APPS as u64 + 1;
+		let mut ids = [0; MAX_AUDIO_APPS];
+		ids[0] = selected;
+		let inputs = (1..=selected).map(|id| AudioApp {
+			id,
+			name: id.to_string(),
+		});
+		let apps = prioritize_apps(AudioFilter::Apps(ids), inputs);
+		assert_eq!(apps[0].id, selected);
+		assert_eq!(apps[1].id, 1);
+	}
+
+	use super::{Input, audio_app_with_start};
+
+	#[test]
+	fn hidden_host_process_needs_the_same_pulse_stream_and_client() {
+		let mut input = Input {
+			index: 3,
+			client: 4,
+			sink: 5,
+			pid: std::process::id() + 1,
+			binary: "game".into(),
+			serial: None,
+			monitor: None,
+		};
+		assert!(audio_app_with_start(&input, None).is_none());
+		input.serial = Some(7);
+		let grant = audio_app_with_start(&input, None).unwrap().id;
+		assert_ne!(grant, audio_app_with_start(&input, Some(7)).unwrap().id);
+		input.serial = Some(8);
+		assert_ne!(grant, audio_app_with_start(&input, None).unwrap().id);
+		input.serial = Some(7);
+		input.client += 1;
+		assert_ne!(grant, audio_app_with_start(&input, None).unwrap().id);
+	}
+
 	#[test]
 	fn application_isolation_and_bounded_stereo_mix() {
 		super::check_isolation();

@@ -34,6 +34,8 @@ mod reorder;
 /// One decoded remote picture in the decoder's native layout (NV12 or I420 on every
 /// current backend); the renderer converts colour.
 pub struct RemoteFrame<'a> {
+	/// Encoded video payload bytes submitted to this decoder session.
+	pub encoded_total: u64,
 	pub presentation: Option<crate::Presentation>,
 	pub user: u64,
 	pub picture: platform::video::Picture<&'a [u8]>,
@@ -82,6 +84,7 @@ pub(crate) struct DecoderCounters {
 	pub queue_ms: AtomicU64,
 	pub stale: AtomicU64,
 	pub decode_us: AtomicU64,
+	encoded_total: AtomicU64,
 }
 
 /// A cleartext Annex-B access unit handed to the decoder thread.
@@ -1036,6 +1039,7 @@ impl Backend {
 					counters.sizes.record(frame.width, frame.height);
 					counters.pictures.fetch_add(1, Ordering::Relaxed);
 					sink(RemoteFrame {
+						encoded_total: counters.encoded_total.load(Ordering::Relaxed),
 						presentation,
 						user,
 						// The sender's CVO turn is authoritative, as in libwebrtc. Live decoders
@@ -1247,6 +1251,8 @@ impl Worker {
 		if !lifetime.load(Ordering::Acquire) || frame.data.len() > MAX_FRAME_BYTES {
 			return;
 		}
+		// Preserve wire size across AV1 normalization. Count only the first submission.
+		let mut wire_bytes = Some(frame.data.len() as u64);
 		let user = frame.user;
 		let others = self
 			.participants
@@ -1352,7 +1358,12 @@ impl Worker {
 		let Some(result) = decode_when_ready(
 			queued + MAX_DECODE_AGE,
 			lifetime,
-			|| decoder.backend.decode_timed(&frame.data, scratch, serial),
+			|| {
+				if let Some(bytes) = wire_bytes.take() {
+					counters.encoded_total.fetch_add(bytes, Ordering::Relaxed);
+				}
+				decoder.backend.decode_timed(&frame.data, scratch, serial)
+			},
 			std::thread::sleep,
 		) else {
 			return;
@@ -1397,6 +1408,7 @@ impl Worker {
 			.unwrap_or((None, std::time::Duration::ZERO, frame.rotation));
 		record_decode_time(counters, elapsed);
 		(self.sink)(RemoteFrame {
+			encoded_total: counters.encoded_total.load(Ordering::Relaxed),
 			presentation,
 			user,
 			picture: platform::video::Picture {
@@ -1539,6 +1551,36 @@ mod tests {
 		assert_eq!(queue.counters.stale.load(Ordering::Relaxed), 0);
 		drop(queue);
 		worker.join().unwrap();
+	}
+
+	#[test]
+	fn rejected_predictions_do_not_inflate_received_bitrate() {
+		let mut worker = Worker {
+			sink: Arc::new(|_| panic!("rejected picture reached output")),
+			lost: Arc::default(),
+			counters: Arc::default(),
+			prefer_hardware: false,
+			participants: HashMap::new(),
+			serial: 0,
+			scratch: Vec::new(),
+		};
+		let lifetime = Arc::new(AtomicBool::new(true));
+		let input = || Encoded {
+			user: 7,
+			codec: Codec::H264,
+			keyframe: false,
+			rotation: 0,
+			data: vec![0, 0, 0, 1, 0x41],
+		};
+		// The stale frame breaks the prediction chain. Its fresh successor is also rejected.
+		worker.decode(
+			input(),
+			Instant::now() - MAX_DECODE_AGE * 2,
+			&lifetime,
+			None,
+		);
+		worker.decode(input(), Instant::now(), &lifetime, None);
+		assert_eq!(worker.counters.encoded_total.load(Ordering::Relaxed), 0);
 	}
 
 	#[test]

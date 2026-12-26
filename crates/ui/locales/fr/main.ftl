@@ -7077,6 +7077,34 @@ role-permissions-voice-messages = Envoyer des messages vocaux
 role-permissions-voice-messages-detail = Permet aux membres d'envoyer des messages vocaux.
 role-permissions-voice-status = Définir le statut du salon vocal
 role-permissions-voice-status-detail = Permet aux membres de créer et de changer le statut d'un salon vocal.
+
+watch-controls = Commandes du flux
+watch-rate = Fréquence d’affichage (ips)
+watch-stats = Statistiques du flux
+watch-dropped = Images perdues
+watch-fit = Ajuster à la fenêtre
+watch-detached = Ouvrir dans une autre fenêtre
+watch-floating = Incrustation vidéo
+watch-theater = Mode cinéma
+watch-fullscreen = Plein écran
+
+screen-audio-default = Par défaut
+screen-audio-apps = Applications choisies
+screen-audio-process-tree = Le son des processus enfants des applications sélectionnées est inclus, même s’ils démarrent plus tard.
+screen-audio-no-apps = Aucune application trouvée. Lancez la lecture et actualisez.
+screen-audio-select-all = Sélectionner toutes les applications de la liste
+screen-audio-share = Partager le son
+
+screen-private-preview = Aperçu privé
+screen-private-paused = Partage en pause
+screen-replacement-refused = La nouvelle source n’a pas pu être partagée. Le partage reste en pause.
+screen-private-resume = Reprendre
+screen-private-current = Partage en cours
+screen-private-silent = Sans son partagé
+screen-private-back = Retour
+screen-private-motion = Mouvement fluide
+screen-private-detail = Texte net
+
 active-threads-none = Il n’y a aucun fil actif sur ce serveur.
 channel-menu-context-move-to = Déplacer vers…
 channel-menu-context-no-category = Aucune catégorie

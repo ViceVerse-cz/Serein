@@ -7152,6 +7152,33 @@ role-permissions-voice-messages-detail = Allows members to send voice messages.
 role-permissions-voice-status = Set Voice Channel Status
 role-permissions-voice-status-detail = Allows members to create and change the status of a voice channel.
 
+watch-controls = Stream controls
+watch-rate = Display frame rate (fps)
+watch-stats = Stream statistics
+watch-dropped = Dropped frames
+watch-fit = Fit to window
+watch-detached = Open in separate window
+watch-floating = Picture in picture
+watch-theater = Theater mode
+watch-fullscreen = Fullscreen
+
+screen-audio-default = Default
+screen-audio-apps = Selected apps
+screen-audio-process-tree = Audio includes child processes of selected apps, even those started later.
+screen-audio-no-apps = No apps found. Start playback and refresh.
+screen-audio-select-all = Select all listed apps
+screen-audio-share = Share sound
+
+screen-private-preview = Private preview
+screen-private-paused = Sharing paused
+screen-replacement-refused = The new source could not be shared. Sharing is still paused.
+screen-private-resume = Resume
+screen-private-current = Still sharing
+screen-private-silent = No shared audio
+screen-private-back = Back
+screen-private-motion = Smooth motion
+screen-private-detail = Clear text
+
 active-threads-none = There are no active threads in this server.
 
 channel-menu-context-move-to = Move To…

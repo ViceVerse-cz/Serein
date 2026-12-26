@@ -32,10 +32,12 @@ impl Audio {
 		active: Arc<AtomicBool>,
 		audio_epoch: Arc<AtomicU64>,
 		window_process: Option<u32>,
+		filter: client_core::screen::AudioFilter,
 	) -> Result<Self, Cow<'static, str>> {
 		let failed = Arc::new(AtomicBool::new(false));
 		let code = Arc::new(AtomicI32::new(0));
 		let input = Samples {
+			filter,
 			send,
 			stop: stop.clone(),
 			ready,
@@ -122,6 +124,7 @@ impl Drop for Audio {
 mod native {
 	use super::*;
 	use crate::diagnostics::{Capture, Metrics, Scope, Stage};
+	use client_core::screen::AudioFilter;
 	use std::{
 		collections::{HashMap, HashSet, VecDeque},
 		mem::{ManuallyDrop, size_of},
@@ -135,7 +138,8 @@ mod native {
 	use windows::{
 		Win32::{
 			Foundation::{
-				E_ACCESSDENIED, E_FAIL, ERROR_NO_MORE_FILES, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+				E_ACCESSDENIED, E_FAIL, ERROR_NO_MORE_FILES, FILETIME, HANDLE, WAIT_OBJECT_0,
+				WAIT_TIMEOUT,
 			},
 			Media::Audio::*,
 			System::{
@@ -151,7 +155,7 @@ mod native {
 					TH32CS_SNAPPROCESS,
 				},
 				Threading::{
-					CreateEventW, OpenProcess, PROCESS_NAME_WIN32,
+					CreateEventW, GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32,
 					PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 					WaitForSingleObject,
 				},
@@ -259,11 +263,11 @@ mod native {
 			.into()
 	}
 
-	/// The executable file name of `pid`, for the opt-in diagnostics line only. Never a path.
-	fn image_name(pid: u32) -> String {
+	/// Use one handle for the executable and its creation time.
+	fn process_image(pid: u32) -> Option<(OwnedHandle, String)> {
 		let Ok(process) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
 		else {
-			return "unknown".into();
+			return None;
 		};
 		// The owned handle closes the process handle on every path.
 		let process = unsafe { OwnedHandle::from_raw_handle(process.0) };
@@ -278,10 +282,14 @@ mod native {
 			)
 		};
 		if read.is_err() {
-			return "unknown".into();
+			return None;
 		}
 		let path = String::from_utf16_lossy(&buffer[..length as usize]);
-		path.rsplit('\\').next().unwrap_or("unknown").to_owned()
+		Some((process, path.rsplit('\\').next()?.to_owned()))
+	}
+
+	fn image_name(pid: u32) -> String {
+		process_image(pid).map_or_else(|| "unknown".into(), |(_, name)| name)
 	}
 
 	/// Whether `pid` is the Windows audio engine, which hosts every application's audio
@@ -292,6 +300,9 @@ mod native {
 
 	/// Where capture buffers go and when a capture must stop.
 	trait Sink {
+		fn authorized(&self) -> bool {
+			true
+		}
 		/// Whether capture must end: the share stopped, failed or went away.
 		fn stopped(&self) -> bool;
 		/// The current encryption generation; audio is only accepted for the generation it was
@@ -447,7 +458,42 @@ mod native {
 		lineage(pid, parents).contains(&ancestor)
 	}
 
-	/// Picks the processes to capture. Include mode takes a process and all its children, so:
+	/// List each eligible session owner once, including independently selectable children.
+	fn eligible_sessions(sessions: &[u32], ours: u32, parents: &HashMap<u32, u32>) -> Vec<u32> {
+		let ours_lineage = lineage(ours, parents);
+		let mut eligible: Vec<_> = sessions
+			.iter()
+			.copied()
+			.filter(|&pid| {
+				pid != 0 && !ours_lineage.contains(&pid) && !within_tree(pid, ours, parents)
+			})
+			.collect();
+		eligible.sort_unstable();
+		eligible.dedup();
+		eligible
+	}
+
+	/// A granted application can keep playing through its children after its
+	/// own session expires. Never promote an excluded session to an ancestor.
+	fn app_candidates(
+		sessions: &[u32],
+		ours: u32,
+		parents: &HashMap<u32, u32>,
+		descendants: &HashSet<u32>,
+		mut allowed: impl FnMut(u32) -> bool,
+	) -> Vec<u32> {
+		let mut candidates = HashSet::new();
+		for pid in eligible_sessions(sessions, ours, parents) {
+			if !descendants.contains(&pid) {
+				candidates.extend(lineage(pid, parents));
+			}
+		}
+		let pids: Vec<_> = candidates.into_iter().collect();
+		let mut eligible = eligible_sessions(&pids, ours, parents);
+		eligible.retain(|pid| !descendants.contains(pid) && allowed(*pid));
+		eligible
+	}
+
 	/// Serein and its children are never captured; a process that Serein descends from is
 	/// skipped because its tree would carry Serein's playback; and a process inside another
 	/// selected tree is left to that tree's capture, which avoids mixing it twice.
@@ -457,16 +503,7 @@ mod native {
 	/// each appear inside the other are a loop and not a nesting, so both stay captured instead
 	/// of silently dropping each other.
 	fn select_roots(sessions: &[u32], ours: u32, parents: &HashMap<u32, u32>) -> Vec<u32> {
-		let ours_lineage = lineage(ours, parents);
-		let mut roots: Vec<u32> = sessions
-			.iter()
-			.copied()
-			.filter(|&pid| {
-				pid != 0 && !ours_lineage.contains(&pid) && !within_tree(pid, ours, parents)
-			})
-			.collect();
-		roots.sort_unstable();
-		roots.dedup();
+		let mut roots = eligible_sessions(sessions, ours, parents);
 		let all = roots.clone();
 		roots.retain(|&pid| {
 			!all.iter().any(|&other| {
@@ -518,6 +555,9 @@ mod native {
 	}
 
 	impl Sink for Lane {
+		fn authorized(&self) -> bool {
+			approved(self.input.filter, self.pid)
+		}
 		/// Whether this lane was retired or the whole share's audio stopped.
 		fn stopped(&self) -> bool {
 			self.retired.load(Ordering::Acquire) || self.input.stopped()
@@ -622,9 +662,15 @@ mod native {
 	) -> Result<()> {
 		// This dedicated thread initializes and releases all COM objects in one MTA.
 		unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
-		let result = if let Some(pid) = window_process.filter(|&pid| shareable_window(pid)) {
-			// A window share carries that application's audio and nothing else.
-			application_tree(input, started, pid)
+		let result = if matches!(input.filter, AudioFilter::Apps(_)) {
+			per_application(input, started)
+		} else if let Some(pid) = window_process.filter(|_| input.filter == AudioFilter::Source) {
+			if !shareable_window(pid) {
+				Err(E_ACCESSDENIED.into())
+			} else {
+				// A window share carries that application's audio and nothing else.
+				application_tree(input, started, pid)
+			}
 		} else if build_number() >= EXCLUDE_MIN_BUILD {
 			note_mode("exclude");
 			exclude_tree(input, started)
@@ -637,9 +683,9 @@ mod native {
 
 	/// Whether a window's process can be captured alone: it is neither Serein, nor something
 	/// Serein runs under, nor inside Serein, so its tree cannot carry Serein's own playback. When
-	/// the process list cannot be read this is false and the share captures other applications.
+	/// the process list cannot be read, fail closed.
 	/// Store apps' windows belong to ApplicationFrameHost, which plays nothing itself, so they
-	/// also capture other applications instead of sharing silence.
+	/// require the user to explicitly select another audio source.
 	fn shareable_window(pid: u32) -> bool {
 		if image_name(pid).eq_ignore_ascii_case("ApplicationFrameHost.exe") {
 			return false;
@@ -870,7 +916,7 @@ mod native {
 		let mut over_capacity: HashSet<u32> = HashSet::new();
 		let result = (|| -> Result<()> {
 			while !halt.load(Ordering::Acquire) && !input.stopped() {
-				let wanted = match applications(ours, &mut descendants) {
+				let wanted = match applications(ours, &mut descendants, input.filter, false) {
 					Ok(wanted) => {
 						errors = 0;
 						wanted
@@ -1133,7 +1179,12 @@ mod native {
 	/// started and what started it are left out, so its own playback is never captured. Not
 	/// learning the sessions or the process tree is an error: capturing without the tree
 	/// could pick up Serein's own audio.
-	fn applications(ours: u32, descendants: &mut HashSet<u32>) -> Result<HashMap<u32, bool>> {
+	fn applications(
+		ours: u32,
+		descendants: &mut HashSet<u32>,
+		filter: AudioFilter,
+		discovery: bool,
+	) -> Result<HashMap<u32, bool>> {
 		let mut sessions = render_sessions()?;
 		let parents = process_parents()?;
 		let mut engines: HashMap<u32, bool> = HashMap::new();
@@ -1142,7 +1193,27 @@ mod native {
 		track_descendants(ours, &parents, descendants);
 		sessions.retain(|&(pid, _)| !descendants.contains(&pid));
 		let pids: Vec<u32> = sessions.iter().map(|&(pid, _)| pid).collect();
-		Ok(select_roots(&pids, ours, &parents)
+		let granted = if matches!(filter, AudioFilter::Apps(ids) if ids.iter().any(|&id| id != 0)) {
+			app_candidates(&pids, ours, &parents, descendants, |pid| {
+				!*engines.entry(pid).or_insert_with(|| is_audio_engine(pid))
+					&& approved(filter, pid)
+			})
+		} else {
+			Vec::new()
+		};
+		let selected = if discovery {
+			// Keep children independently selectable, including previously granted roots.
+			let mut choices = eligible_sessions(&pids, ours, &parents);
+			choices.extend(granted);
+			choices.sort_unstable();
+			choices.dedup();
+			choices
+		} else if matches!(filter, AudioFilter::Apps(_)) {
+			select_roots(&granted, ours, &parents)
+		} else {
+			select_roots(&pids, ours, &parents)
+		};
+		Ok(selected
 			.into_iter()
 			.map(|root| {
 				// A tree is playing when any session inside it is.
@@ -1152,6 +1223,48 @@ mod native {
 				(root, playing)
 			})
 			.collect())
+	}
+
+	fn approved(filter: AudioFilter, pid: u32) -> bool {
+		!matches!(filter, AudioFilter::Apps(_))
+			|| app(pid).is_some_and(|item| filter.allows(item.id))
+	}
+
+	fn app(pid: u32) -> Option<client_core::screen::AudioApp> {
+		let (process, name) = process_image(pid)?;
+		let mut created = FILETIME::default();
+		// SAFETY: the owned process handle is live and each output has distinct storage.
+		unsafe {
+			GetProcessTimes(
+				HANDLE(process.as_raw_handle()),
+				&mut created,
+				&mut FILETIME::default(),
+				&mut FILETIME::default(),
+				&mut FILETIME::default(),
+			)
+		}
+		.ok()?;
+		let start = (u128::from(created.dwHighDateTime) << 32) | u128::from(created.dwLowDateTime);
+		client_core::screen::AudioApp::new(pid, start, name)
+	}
+
+	pub(super) fn audio_apps(
+		filter: client_core::screen::AudioFilter,
+	) -> Vec<client_core::screen::AudioApp> {
+		// Called on the dedicated source discovery thread.
+		if unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_err() {
+			return Vec::new();
+		}
+		let apps =
+			applications(std::process::id(), &mut HashSet::new(), filter, true).unwrap_or_default();
+		unsafe { CoUninitialize() };
+		let mut apps: Vec<_> = apps.into_iter().collect();
+		// A newly active parent must not evict a narrower grant at the picker limit.
+		apps.sort_by_cached_key(|&(pid, active)| (!approved(filter, pid), !active, pid));
+		apps.into_iter()
+			.filter_map(|(pid, _)| app(pid))
+			.take(client_core::screen::MAX_AUDIO_APPS)
+			.collect()
 	}
 
 	/// Process ids that own an audio session on any active output, each with whether that
@@ -1322,6 +1435,10 @@ mod native {
 		// Created before the client so it stays open until the client's COM references are released.
 		let event = unsafe { OwnedHandle::from_raw_handle(event.0) };
 		let client = activate(sink, pid, mode)?;
+		// Revalidate after asynchronous activation, before accepting any samples.
+		if !sink.authorized() {
+			return Err(E_ACCESSDENIED.into());
+		}
 		if sink.stopped() {
 			return Err(E_FAIL.into());
 		}
@@ -1470,6 +1587,7 @@ mod native {
 					Arc::new(AtomicBool::new(true)),
 					epoch.clone(),
 					None,
+					AudioFilter::System,
 				) else {
 					continue;
 				};
@@ -1529,10 +1647,25 @@ mod native {
 			let tree = parents(&[(10, 1), (11, 10), (3, 2), (2, 0), (4, 0), (1, 0)]);
 			// Serein, its child, and the launcher Serein descends from are all skipped.
 			assert_eq!(select_roots(&[10, 11, 1, 4, 0], 10, &tree), vec![4]);
+			// Refreshing the picker still offers the helper after the browser starts playing.
+			assert_eq!(eligible_sessions(&[3, 2, 3, 1, 11], 10, &tree), vec![2, 3]);
 			// A helper inside an already selected browser tree is not captured twice.
 			assert_eq!(select_roots(&[3, 2, 4], 10, &tree), vec![2, 4]);
 			// Without its parent selected, the helper is its own root.
 			assert_eq!(select_roots(&[3], 10, &tree), vec![3]);
+
+			// Only the helper still owns a session. Keep the granted browser lane active.
+			let excluded = HashSet::from([11]);
+			let granted = app_candidates(&[3], 10, &tree, &excluded, |pid| pid == 2);
+			assert_eq!(granted, vec![2]);
+			assert!(within_tree(3, granted[0], &tree));
+			assert_eq!(
+				app_candidates(&[2, 3, 11, 1], 10, &tree, &excluded, |pid| pid != 2),
+				vec![3]
+			);
+			assert!(
+				app_candidates(&[3], 10, &tree, &HashSet::from([2]), |pid| pid == 2).is_empty()
+			);
 		}
 
 		/// Stale parent ids can loop after id reuse. Unrelated applications in a loop must stay
@@ -1616,6 +1749,8 @@ mod native {
 /// The share's audio handoff: the stream sender plus the flags that gate and end capture.
 #[derive(Clone)]
 struct Samples {
+	#[cfg(target_os = "windows")]
+	filter: client_core::screen::AudioFilter,
 	send: Sender<AudioChunk>,
 	stop: Arc<AtomicBool>,
 	ready: Arc<AtomicBool>,
@@ -1681,6 +1816,13 @@ impl Samples {
 	}
 }
 
+#[cfg(target_os = "windows")]
+pub(super) fn audio_apps(
+	filter: client_core::screen::AudioFilter,
+) -> Vec<client_core::screen::AudioApp> {
+	native::audio_apps(filter)
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -1690,6 +1832,8 @@ mod tests {
 	fn loopback_samples_are_gated_sanitized_and_bounded() {
 		let (send, mut receive) = tokio::sync::mpsc::channel(1);
 		let samples = Samples {
+			#[cfg(target_os = "windows")]
+			filter: Default::default(),
 			send,
 			stop: Arc::new(AtomicBool::new(false)),
 			ready: Arc::new(AtomicBool::new(false)),

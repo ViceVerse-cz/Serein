@@ -7065,6 +7065,34 @@ role-permissions-voice-messages = Invia messaggi vocali
 role-permissions-voice-messages-detail = Consente ai membri di inviare messaggi vocali.
 role-permissions-voice-status = Imposta lo stato del canale vocale
 role-permissions-voice-status-detail = Consente ai membri di creare e cambiare lo stato di un canale vocale.
+
+watch-controls = Controlli della diretta
+watch-rate = Frequenza di visualizzazione (fps)
+watch-stats = Statistiche della diretta
+watch-dropped = Fotogrammi persi
+watch-fit = Adatta alla finestra
+watch-detached = Apri in una finestra separata
+watch-floating = Video in sovrimpressione
+watch-theater = Modalità cinema
+watch-fullscreen = Schermo intero
+
+screen-audio-default = Predefinito
+screen-audio-apps = App selezionate
+screen-audio-process-tree = È incluso anche l’audio dei processi figli delle app selezionate, anche se avviati in seguito.
+screen-audio-no-apps = Nessuna app trovata. Avvia la riproduzione e aggiorna.
+screen-audio-select-all = Seleziona tutte le app in elenco
+screen-audio-share = Condividi audio
+
+screen-private-preview = Anteprima privata
+screen-private-paused = Condivisione in pausa
+screen-replacement-refused = Impossibile condividere la nuova sorgente. La condivisione resta in pausa.
+screen-private-resume = Riprendi
+screen-private-current = Ancora in condivisione
+screen-private-silent = Nessun audio condiviso
+screen-private-back = Indietro
+screen-private-motion = Movimento fluido
+screen-private-detail = Testo nitido
+
 active-threads-none = Non ci sono thread attivi in questo server.
 channel-menu-context-move-to = Sposta in…
 channel-menu-context-no-category = Nessuna categoria

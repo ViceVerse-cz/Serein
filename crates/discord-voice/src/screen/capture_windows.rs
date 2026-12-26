@@ -28,6 +28,12 @@ mod audio;
 #[path = "capture_windows_dxgi.rs"]
 mod dxgi;
 
+pub(crate) fn audio_apps(
+	filter: client_core::screen::AudioFilter,
+) -> Vec<client_core::screen::AudioApp> {
+	audio::audio_apps(filter)
+}
+
 fn monitor_id(monitor: &Monitor) -> u64 {
 	u64::try_from(monitor.as_raw_hmonitor() as usize).unwrap_or(0)
 }
@@ -71,7 +77,10 @@ pub(crate) fn sources() -> Result<Vec<Source>, &'static str> {
 		let (Ok(width), Ok(height)) = (u32::try_from(width), u32::try_from(height)) else {
 			continue;
 		};
-		if title.trim().is_empty()
+		if !window
+			.process_id()
+			.is_ok_and(|pid| pid != std::process::id())
+			|| title.trim().is_empty()
 			|| width == 0
 			|| height == 0
 			|| width > MAX_SOURCE_WIDTH
@@ -300,7 +309,9 @@ impl Capture {
 					.into_iter()
 					.find(|window| window_id(window) == id)
 					.ok_or("Selected window is no longer available")?;
-				if audio.is_some() {
+				if audio.is_some()
+					&& settings.audio_filter == client_core::screen::AudioFilter::Source
+				{
 					window_process = Some(
 						window
 							.process_id()
@@ -329,6 +340,7 @@ impl Capture {
 				audio_active,
 				audio_epoch,
 				window_process,
+				settings.audio_filter,
 			) {
 				Ok(started) => capture.audio = Some(started),
 				// Sharing without audio still gives the viewer the picture, as on Linux.
@@ -761,6 +773,7 @@ mod tests {
 			height,
 			fps: 30,
 			cursor: true,
+			audio_filter: Default::default(),
 			audio: false,
 		}
 	}

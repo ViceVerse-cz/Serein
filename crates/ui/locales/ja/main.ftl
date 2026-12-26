@@ -6961,6 +6961,34 @@ role-permissions-voice-messages = ボイスメッセージを送信
 role-permissions-voice-messages-detail = メンバーがボイスメッセージを送信できるようにします。
 role-permissions-voice-status = ボイスチャンネルのステータスを設定
 role-permissions-voice-status-detail = メンバーがボイスチャンネルのステータスを作成、変更できるようにします。
+
+watch-controls = 配信コントロール
+watch-rate = 表示フレームレート（fps）
+watch-stats = 配信統計
+watch-dropped = ドロップフレーム数
+watch-fit = ウィンドウに合わせる
+watch-detached = 別のウィンドウで開く
+watch-floating = ピクチャー イン ピクチャー
+watch-theater = シアターモード
+watch-fullscreen = 全画面表示
+
+screen-audio-default = 既定
+screen-audio-apps = 選択したアプリ
+screen-audio-process-tree = 選択したアプリの子プロセスの音声も共有されます。後から起動した子プロセスも対象です。
+screen-audio-no-apps = アプリが見つかりません。再生を開始して更新してください。
+screen-audio-select-all = 一覧のアプリをすべて選択
+screen-audio-share = 音声を共有
+
+screen-private-preview = 自分だけのプレビュー
+screen-private-paused = 共有を一時停止中
+screen-replacement-refused = 新しいソースを共有できませんでした。共有は一時停止したままです。
+screen-private-resume = 再開
+screen-private-current = 現在共有中
+screen-private-silent = 音声共有なし
+screen-private-back = 戻る
+screen-private-motion = 滑らかな動き
+screen-private-detail = 鮮明な文字
+
 active-threads-none = このサーバーにアクティブなスレッドはありません。
 channel-menu-context-move-to = 移動先…
 channel-menu-context-no-category = カテゴリなし

@@ -355,6 +355,7 @@ pub(super) fn run(
 					ready.clone(),
 					audio_epoch,
 					node,
+					settings.audio_filter,
 				)
 			});
 			audio = match started {

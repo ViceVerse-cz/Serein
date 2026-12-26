@@ -6989,6 +6989,34 @@ role-permissions-voice-messages = 傳送語音訊息
 role-permissions-voice-messages-detail = 成員可以傳送語音訊息。
 role-permissions-voice-status = 設定語音頻道狀態
 role-permissions-voice-status-detail = 成員可以建立和變更語音頻道的狀態。
+
+watch-controls = 直播控制項
+watch-rate = 顯示影格速率（fps）
+watch-stats = 直播統計資料
+watch-dropped = 遺失影格數
+watch-fit = 符合視窗大小
+watch-detached = 在獨立視窗開啟
+watch-floating = 子母畫面
+watch-theater = 劇院模式
+watch-fullscreen = 全螢幕
+
+screen-audio-default = 預設
+screen-audio-apps = 所選應用程式
+screen-audio-process-tree = 也會分享所選應用程式的子處理程序音訊，包括稍後啟動的子處理程序。
+screen-audio-no-apps = 找不到應用程式。請開始播放並重新整理。
+screen-audio-select-all = 選取清單中的所有應用程式
+screen-audio-share = 分享聲音
+
+screen-private-preview = 私人預覽
+screen-private-paused = 分享已暫停
+screen-replacement-refused = 無法分享新來源。分享仍處於暫停狀態。
+screen-private-resume = 繼續分享
+screen-private-current = 仍在分享
+screen-private-silent = 不分享音訊
+screen-private-back = 返回
+screen-private-motion = 動作流暢
+screen-private-detail = 文字清晰
+
 active-threads-none = 此伺服器沒有活躍的討論串。
 channel-menu-context-move-to = 移動到…
 channel-menu-context-no-category = 無分類

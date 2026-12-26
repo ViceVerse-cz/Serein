@@ -780,7 +780,36 @@ Use two clients with headphones, enable audio on the sender, play another app an
 from the viewer: the app should be audible without the viewer's voice returning in the
 stream. Repeat while starting/stopping apps, changing outputs, rekeying and stopping sharing.
 
-On Windows, the gear on the active stream opens Stream Settings. Select a different display or window, resolution, or frame rate and apply the change on the existing stream. The previous source continues while the new capture opens. The switch waits for a video frame and a replacement encoder before committing, flushes queued system audio, and sends a keyframe while keeping the same RTC session and RTP clock. If capture or encoder setup fails, the stream keeps its previous source and settings. Discord interoperability for the live change still needs an owner-controlled call.
+## Previewing and changing a share
+
+See the [screen sharing report audit](screen-sharing-audit.md) for reproduction checks and platform limits.
+
+Choose a source, review the audio scope and select **Private preview**. No
+stream request goes out before confirmation. Smooth motion selects 720p at
+60 fps. Clear text selects the highest offered resolution at 30 fps. The
+individual resolution and frame rate controls can override either preset.
+
+Use the gear on the current share to preview a replacement. The current
+external window stays live when both captures can run together. For a desktop
+share, macOS system picker or Linux portal, Serein pauses the old capture first
+so the shared display cannot show the private preview. The sender
+stops sharing audio and sends black frames while the microphone retains
+its call settings. If black-frame encoding fails, the share stays paused
+without sending video. Viewers may still see the last delivered picture.
+Cancelling leaves that pause in effect. Resume opens the
+picker again. Confirm a new preview or stop sharing.
+
+On Windows, direct capture tests the replacement encoder on the first private
+frame before showing the preview. If startup fails, the current share keeps
+running. The test output is discarded. The stream menu also offers master
+mute and volume for all watched streams alongside the individual stream level,
+including in fullscreen.
+
+On macOS before 15.2, Serein uses the explicit source list to avoid a picker
+bridge lookup of unavailable filter properties. This path may require screen
+recording access. See [audio selection limits](platform-support.md#screen-share-audio)
+in the platform notes. Native switching and Discord behavior are
+unverified until tested on the relevant system in a controlled call.
 
 If no displayable picture arrives within 30 seconds of a watched stream first becoming secured, the viewer ends that watch and frees its slot for another attempt. Rekeying preserves the original deadline.
 

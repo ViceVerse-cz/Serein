@@ -1,4 +1,4 @@
-//! ScreenCaptureKit adapter. Frame access is the only unsafe operation.
+//! ScreenCaptureKit adapter. Native frame access and process identity queries use OS bindings.
 #![allow(unsafe_code)]
 
 use super::{
@@ -32,7 +32,10 @@ fn initialize() {
 }
 
 pub(crate) fn sources() -> Result<Vec<Source>, &'static str> {
-	if SCContentSharingPicker::is_available() {
+	// The pinned Swift bridge reads includedDisplays via KVC on older
+	// systems, where a missing key can raise an Objective-C exception (#1503).
+	// Use the existing explicit source list until all picker fields are public.
+	if objc2::available!(macos = 15.2) && SCContentSharingPicker::is_available() {
 		return Ok(vec![Source {
 			id: SourceId::SystemPicker,
 			name: "Choose with the macOS system picker".into(),
@@ -72,7 +75,11 @@ pub(crate) fn sources() -> Result<Vec<Source>, &'static str> {
 		let Some(title) = window.title.filter(|title| !title.trim().is_empty()) else {
 			continue;
 		};
-		if !window.is_on_screen
+		if window
+			.owning_app_index
+			.and_then(|index| snapshot.applications.get(index))
+			.is_none_or(|app| app.process_id as u32 == std::process::id())
+			|| !window.is_on_screen
 			|| window.window_layer != 0
 			|| !window.frame.size.width.is_finite()
 			|| !window.frame.size.height.is_finite()
@@ -395,6 +402,27 @@ impl SCStreamDelegateTrait for Delegate {
 	}
 }
 
+struct AudioDelegate(SyncSender<Option<i32>>);
+
+impl SCStreamDelegateTrait for AudioDelegate {
+	fn did_stop_with_error(&self, error: screencapturekit::error::SCError) {
+		let _ = self
+			.0
+			.try_send(error.stream_error_code().map(|code| code.as_raw()));
+	}
+}
+
+struct SeparateAudio {
+	stream: SCStream,
+	failure: mpsc::Receiver<Option<i32>>,
+}
+
+impl Drop for SeparateAudio {
+	fn drop(&mut self) {
+		let _ = self.stream.stop_capture();
+	}
+}
+
 struct PickerSession(bool);
 impl Drop for PickerSession {
 	fn drop(&mut self) {
@@ -404,7 +432,132 @@ impl Drop for PickerSession {
 	}
 }
 
+use client_core::screen::{AudioApp, AudioFilter};
+
+fn audio_app(pid: i32, name: String) -> Option<AudioApp> {
+	let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
+	let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+	// SAFETY: the kernel writes into a correctly sized, aligned BSD info buffer.
+	let read = unsafe {
+		libc::proc_pidinfo(
+			pid,
+			libc::PROC_PIDTBSDINFO,
+			0,
+			info.as_mut_ptr().cast(),
+			size,
+		)
+	};
+	if read != size {
+		return None;
+	}
+	// SAFETY: proc_pidinfo returned the complete structure.
+	let info = unsafe { info.assume_init() };
+	let start = u128::from(info.pbi_start_tvsec) * 1_000_000 + u128::from(info.pbi_start_tvusec);
+	AudioApp::new(pid.try_into().ok()?, start, name)
+}
+
+pub(crate) fn audio_apps(filter: AudioFilter) -> Vec<AudioApp> {
+	initialize();
+	let Ok(content) = SCShareableContent::get() else {
+		return Vec::new();
+	};
+	// Prefer visible applications over background helper processes in the bounded picker.
+	let mut visible = std::collections::HashSet::new();
+	for window in content.windows().into_iter().take(256) {
+		if window.window_layer() == 0
+			&& window.is_on_screen()
+			&& let Some(owner) = window.owning_application()
+		{
+			visible.insert(owner.process_id());
+		}
+	}
+	let mut apps = content.applications();
+	apps.sort_by_key(|app| !visible.contains(&app.process_id()));
+	picker_apps(
+		filter,
+		apps.into_iter()
+			.filter_map(|app| audio_app(app.process_id(), app.application_name())),
+	)
+}
+
+fn picker_apps(filter: AudioFilter, apps: impl Iterator<Item = AudioApp>) -> Vec<AudioApp> {
+	const LIMIT: usize = client_core::screen::MAX_AUDIO_APPS;
+	let mut selected = Vec::new();
+	let mut others = Vec::new();
+	for app in apps {
+		if filter.allows(app.id) {
+			selected.push(app);
+			if selected.len() == LIMIT {
+				break;
+			}
+		} else if others.len() < LIMIT {
+			others.push(app);
+		}
+	}
+	selected.extend(others.into_iter().take(LIMIT - selected.len()));
+	selected
+}
+
+// Use a second, audio-only stream. Filtering the picture's stream would
+// change the user's selected window or display along with the sound.
+fn separate_audio(
+	filter: AudioFilter,
+	handler: AudioHandler,
+) -> Result<SeparateAudio, &'static str> {
+	let content = SCShareableContent::get().map_err(|_| "Screen recording permission denied")?;
+	let display = content
+		.displays()
+		.into_iter()
+		.next()
+		.ok_or("Selected display is no longer available")?;
+	let audio_filter = match filter {
+		AudioFilter::System => SCContentFilter::create()
+			.with_display(&display)
+			.with_excluding_windows(&[])
+			.build(),
+		AudioFilter::Apps(_) => {
+			let apps = content.applications();
+			let allowed: Vec<_> = apps
+				.iter()
+				.filter(|app| {
+					audio_app(app.process_id(), app.application_name())
+						.is_some_and(|app| filter.allows(app.id))
+				})
+				.take(client_core::screen::MAX_AUDIO_APPS)
+				.collect();
+			if allowed.is_empty() {
+				return Err("System audio callback could not be registered");
+			}
+			SCContentFilter::create()
+				.with_display(&display)
+				.with_including_applications(&allowed, &[])
+				.build()
+		}
+		AudioFilter::Source => unreachable!("source audio uses the picture stream"),
+	};
+	let config = SCStreamConfiguration::new()
+		.with_width(2)
+		.with_height(2)
+		.with_fps(1)
+		.with_captures_audio(true)
+		.with_sample_rate(48_000)
+		.with_channel_count(2)
+		.with_excludes_current_process_audio(true);
+	let (send, failure) = mpsc::sync_channel(1);
+	let mut stream = SCStream::new_with_delegate(&audio_filter, &config, AudioDelegate(send));
+	stream
+		.add_output_handler(handler, SCStreamOutputType::Audio)
+		.ok_or("System audio callback could not be registered")?;
+	if stream.start_capture().is_err() {
+		// A timed-out native start may still complete.
+		let _ = stream.stop_capture();
+		return Err("System audio capture could not be started");
+	}
+	Ok(SeparateAudio { stream, failure })
+}
+
 pub(crate) struct Capture {
+	separate_sound: Option<SeparateAudio>,
 	stream: SCStream,
 	_system_picker: PickerSession,
 	/// Why shared audio could not start, if it did. Video keeps flowing without it.
@@ -414,6 +567,19 @@ pub(crate) struct Capture {
 impl Capture {
 	/// The stopped audio capture's reason, reported once. Video is unaffected.
 	pub(crate) fn audio_failure(&mut self) -> Option<Cow<'static, str>> {
+		if let Some(code) = self
+			.separate_sound
+			.as_ref()
+			.and_then(|sound| sound.failure.try_recv().ok())
+		{
+			self.separate_sound.take();
+			return Some(match code {
+				Some(code) => {
+					format!("System audio capture stopped (ScreenCaptureKit error {code})").into()
+				}
+				None => Cow::Borrowed("System audio capture stopped"),
+			});
+		}
 		self.audio_failure.take()
 	}
 
@@ -489,7 +655,7 @@ impl Capture {
 			.with_shows_cursor(settings.cursor)
 			.with_fps(settings.fps)
 			.with_queue_depth(3);
-		if audio.is_some() {
+		if audio.is_some() && settings.audio_filter == AudioFilter::Source {
 			// Serein's own playback is excluded so the call is not echoed into the stream.
 			config = config
 				.with_captures_audio(true)
@@ -517,20 +683,18 @@ impl Capture {
 			return Err("Screen capture frame callback could not be registered");
 		}
 		let mut audio_failure = None;
-		if let Some(audio) = audio
+		let mut handler = audio.map(|audio| AudioHandler {
+			audio,
+			stop: stop.clone(),
+			ready,
+			audio_epoch,
+		});
+		if settings.audio_filter == AudioFilter::Source
+			&& let Some(handler) = handler.take()
 			&& stream
-				.add_output_handler(
-					AudioHandler {
-						audio,
-						stop: stop.clone(),
-						ready,
-						audio_epoch,
-					},
-					SCStreamOutputType::Audio,
-				)
+				.add_output_handler(handler, SCStreamOutputType::Audio)
 				.is_none()
 		{
-			// Sharing without audio still gives the viewer the picture, as on Linux.
 			audio_failure = Some(Cow::Borrowed(
 				"System audio callback could not be registered; share without audio",
 			));
@@ -541,7 +705,15 @@ impl Capture {
 		stream
 			.start_capture()
 			.map_err(|_| "Screen capture could not be started")?;
+		let separate_sound = handler.and_then(|handler| {
+			separate_audio(settings.audio_filter, handler)
+				.map_err(|reason| {
+					audio_failure = Some(Cow::Borrowed(reason));
+				})
+				.ok()
+		});
 		Ok(Self {
+			separate_sound,
 			stream,
 			_system_picker: system_picker,
 			audio_failure,
@@ -551,13 +723,44 @@ impl Capture {
 
 impl Drop for Capture {
 	fn drop(&mut self) {
+		self.separate_sound.take();
 		let _ = self.stream.stop_capture();
 	}
 }
 
 #[cfg(test)]
 mod tests {
-	use super::{await_picker, content_pixels};
+	use super::{AudioApp, AudioFilter, await_picker, content_pixels, picker_apps};
+
+	#[test]
+	fn audio_stop_reports_the_first_error_without_cancelling_the_picture() {
+		use screencapturekit::{error::SCError, stream::delegate_trait::SCStreamDelegateTrait};
+		use std::sync::{Arc, atomic::Ordering};
+		let picture = super::Delegate(Arc::new(AtomicBool::new(false)));
+		let (send, failure) = mpsc::sync_channel(1);
+		let sound = super::AudioDelegate(send);
+		sound.did_stop_with_error(SCError::from_error_code(-3801));
+		sound.did_stop_with_error(SCError::from_error_code(-3802));
+		assert_eq!(failure.try_recv(), Ok(Some(-3801)));
+		assert!(failure.try_recv().is_err());
+		assert!(!picture.0.load(Ordering::Acquire));
+		picture.did_stop_with_error(SCError::from_error_code(-3802));
+		assert!(picture.0.load(Ordering::Acquire));
+	}
+
+	#[test]
+	fn selected_background_app_survives_visible_apps_filling_the_picker() {
+		let mut ids = [0; client_core::screen::MAX_AUDIO_APPS];
+		let last = ids.len() as u64 + 1;
+		ids[0] = last;
+		let apps = (1..=last).map(|id| AudioApp {
+			id,
+			name: id.to_string(),
+		});
+		let result = picker_apps(AudioFilter::Apps(ids), apps);
+		assert_eq!(result.len(), ids.len());
+		assert!(result.iter().any(|app| app.id == last));
+	}
 	use screencapturekit::cg::CGRect;
 	use std::sync::{atomic::AtomicBool, mpsc};
 	use std::time::{Duration, Instant};

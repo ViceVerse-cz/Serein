@@ -7001,6 +7001,34 @@ role-permissions-voice-messages = 음성 메시지 보내기
 role-permissions-voice-messages-detail = 멤버가 음성 메시지를 보낼 수 있습니다.
 role-permissions-voice-status = 음성 채널 상태 설정하기
 role-permissions-voice-status-detail = 멤버가 음성 채널의 상태를 만들고 변경할 수 있습니다.
+
+watch-controls = 방송 제어
+watch-rate = 표시 프레임 속도(fps)
+watch-stats = 방송 통계
+watch-dropped = 누락된 프레임
+watch-fit = 창에 맞추기
+watch-detached = 별도 창에서 열기
+watch-floating = 화면 속 화면
+watch-theater = 영화관 모드
+watch-fullscreen = 전체 화면
+
+screen-audio-default = 기본값
+screen-audio-apps = 선택한 앱
+screen-audio-process-tree = 선택한 앱의 하위 프로세스 소리도 공유됩니다. 나중에 시작되는 하위 프로세스도 포함됩니다.
+screen-audio-no-apps = 앱이 없습니다. 재생을 시작하고 새로 고치세요.
+screen-audio-select-all = 목록의 모든 앱 선택
+screen-audio-share = 소리 공유
+
+screen-private-preview = 비공개 미리보기
+screen-private-paused = 공유 일시 중지됨
+screen-replacement-refused = 새 소스를 공유할 수 없습니다. 공유는 일시 중지 상태로 유지됩니다.
+screen-private-resume = 다시 시작
+screen-private-current = 현재 공유 중
+screen-private-silent = 오디오 공유 안 함
+screen-private-back = 뒤로
+screen-private-motion = 부드러운 동작
+screen-private-detail = 선명한 텍스트
+
 active-threads-none = 이 서버에 활성 스레드가 없습니다.
 channel-menu-context-move-to = 다음으로 이동…
 channel-menu-context-no-category = 카테고리 없음

@@ -7120,6 +7120,34 @@ role-permissions-voice-messages = Posílat hlasové zprávy
 role-permissions-voice-messages-detail = Umožňuje členům posílat hlasové zprávy.
 role-permissions-voice-status = Nastavovat stav hlasového kanálu
 role-permissions-voice-status-detail = Umožňuje členům vytvořit a měnit stav hlasového kanálu.
+
+watch-controls = Ovládání přenosu
+watch-rate = Snímková frekvence zobrazení (fps)
+watch-stats = Statistiky přenosu
+watch-dropped = Vynechané snímky
+watch-fit = Přizpůsobit oknu
+watch-detached = Otevřít v samostatném okně
+watch-floating = Obraz v obraze
+watch-theater = Režim kina
+watch-fullscreen = Celá obrazovka
+
+screen-audio-default = Výchozí
+screen-audio-apps = Vybrané aplikace
+screen-audio-process-tree = Zvuk zahrnuje i podřízené procesy vybraných aplikací, včetně těch spuštěných později.
+screen-audio-no-apps = Žádné aplikace. Spusťte přehrávání a obnovte seznam.
+screen-audio-select-all = Vybrat všechny uvedené aplikace
+screen-audio-share = Sdílet zvuk
+
+screen-private-preview = Soukromý náhled
+screen-private-paused = Sdílení pozastaveno
+screen-replacement-refused = Nový zdroj se nepodařilo sdílet. Sdílení zůstává pozastavené.
+screen-private-resume = Pokračovat
+screen-private-current = Stále sdílíte
+screen-private-silent = Bez sdíleného zvuku
+screen-private-back = Zpět
+screen-private-motion = Plynulý pohyb
+screen-private-detail = Ostrý text
+
 active-threads-none = Na tomto serveru nejsou žádná aktivní vlákna.
 channel-menu-context-move-to = Přesunout do…
 channel-menu-context-no-category = Bez kategorie

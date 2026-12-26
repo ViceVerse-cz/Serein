@@ -137,8 +137,15 @@ async fn exchange(rekey_timeout: bool) {
 		fps: 30,
 		cursor: false,
 		audio: true,
+		audio_filter: Default::default(),
 	};
+	let state = Arc::<crate::screen::CaptureState>::default();
+	let (replace_tx, replacement) = tokio::sync::mpsc::channel(1);
+	let (resume_tx, resume_frames) = tokio::sync::mpsc::channel(1);
 	let video = Video {
+		prepared_audio: None,
+		state: state.clone(),
+		replacement,
 		settings,
 		max_bitrate: 1_000_000,
 		frames,
@@ -497,9 +504,69 @@ async fn exchange(rekey_timeout: bool) {
 			stream["max_resolution"],
 			json!({"type":"fixed","width":160,"height":120})
 		);
-		let (sequence, new_timestamp, _) = next_video().await;
+		let (sequence, new_timestamp, mut marker) = next_video().await;
 		assert_eq!(sequence, last_video.0.wrapping_add(1));
 		assert_eq!(new_timestamp, timestamp + 6000);
+		while !marker {
+			marker = next_video().await.2;
+		}
+
+		// The native producer closing on pause must not end the stream. Close
+		// the old audio path, then admit only a synthetic image until promotion.
+		state.paused.store(true, Ordering::Release);
+		ready.store(false, Ordering::Release);
+		drop(frames_tx);
+		let silence = message(&mut send_ws).await;
+		let silence: Value = serde_json::from_str(silence.to_text().unwrap()).unwrap();
+		assert_eq!(silence["op"], 5);
+		assert_eq!(silence["d"]["speaking"], 0);
+		let announcement = message(&mut send_ws).await;
+		let announcement: Value = serde_json::from_str(announcement.to_text().unwrap()).unwrap();
+		assert_eq!(announcement["op"], 12);
+		assert!(audio_tx.is_closed());
+		let (_, hidden, mut marker) = next_video().await;
+		assert!(hidden > new_timestamp);
+		while !marker {
+			marker = next_video().await.2;
+		}
+		let resumed = Arc::new(AtomicBool::new(false));
+		let next = Video {
+			prepared_audio: None,
+			state: Arc::default(),
+			replacement: tokio::sync::mpsc::channel(1).1,
+			settings: Settings {
+				audio: false,
+				..settings
+			},
+			max_bitrate: 1_000_000,
+			frames: resume_frames,
+			ready: resumed.clone(),
+			keyframe: Arc::new(AtomicBool::new(true)),
+			bitrate: Arc::new(std::sync::atomic::AtomicU32::new(1_000_000)),
+			audio: None,
+			audio_epoch: Arc::default(),
+		};
+		assert!(replace_tx.try_send((next, None)).is_ok());
+		let announcement = message(&mut send_ws).await;
+		let announcement: Value = serde_json::from_str(announcement.to_text().unwrap()).unwrap();
+		assert_eq!(announcement["op"], 12);
+		while !resumed.load(Ordering::Acquire) {
+			poll.tick().await;
+		}
+		assert!(!ready.load(Ordering::Acquire));
+		encoder.force_intra_frame();
+		let mut data = Vec::new();
+		encoder.encode(&picture).unwrap().write_vec(&mut data);
+		resume_tx
+			.send(EncodedFrame {
+				data,
+				timestamp: 0,
+				keyframe: true,
+				settings: None,
+			})
+			.await
+			.unwrap();
+		assert!(next_video().await.1 > hidden);
 	} else {
 		// Both have cleared their initial negotiation deadline. Keep acknowledging
 		// heartbeats, but withhold the sender's Execute and viewer's new Welcome.
@@ -627,8 +694,12 @@ async fn local_stage_stream_sender_and_viewer_deliver_audio_and_video_without_da
 			fps: 30,
 			cursor: false,
 			audio: true,
+			audio_filter: Default::default(),
 		};
 		let video = Video {
+			prepared_audio: None,
+			state: Arc::default(),
+			replacement: tokio::sync::mpsc::channel(1).1,
 			settings,
 			max_bitrate: 1_000_000,
 			frames,
