@@ -263,10 +263,14 @@ itself: interface wake-ups for unrelated settings cannot shorten it.
 On Linux the default voice input uses CPAL's PulseAudio backend, including
 PipeWire's PulseAudio service. If it is unavailable, the default microphone
 stays closed instead of falling back to ALSA. A user-selected ALSA input can
-still open hardware directly. Muting, deafening or becoming listen-only releases
-Linux capture on the worker while leaving playback open. Short push-to-talk
-and push-to-mute gates keep the shared stream warm. No microphone permission
-is inferred from the camera portal.
+still open hardware directly. Muting, deafening or becoming listen-only
+immediately gates microphone audio and queues the Linux capture stream for
+cleanup off the playback worker. A replacement microphone and call shutdown
+both wait for cleanup to finish. CPAL 0.18.2 joins its PulseAudio record timing
+thread during cleanup. If the service stays connected without replying to
+`GetRecordLatency`, the wait has no deadline and physical release can remain
+pending until a reply or disconnect. Short push-to-talk and push-to-mute gates
+keep the stream warm. No microphone permission is inferred from the camera portal.
 
 A capture stream is retired for recovery only by the device itself. A backend may stop delivering
 capture callbacks without the device being gone, so a gap in the callbacks never closes

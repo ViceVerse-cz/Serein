@@ -955,27 +955,17 @@ type SharedInputKey = (u64, u64);
 type InputDevice = (cpal::Device, Option<Arc<cpal::Host>>);
 type OpenedInput = (InputStream, rtrb::Consumer<Frame>, Option<String>);
 
-enum InputStream {
-	Direct(cpal::Stream),
-	#[cfg(target_os = "linux")]
-	Shared(DeferredInputDrop<cpal::Stream>),
-}
-impl InputStream {
-	fn stream(&self) -> &cpal::Stream {
-		match self {
-			Self::Direct(stream) => stream,
-			#[cfg(target_os = "linux")]
-			Self::Shared(stream) => stream.input.as_ref().expect("owned shared capture"),
-		}
-	}
-}
+#[cfg(target_os = "linux")]
+type InputStream = DeferredInputDrop<cpal::Stream>;
+#[cfg(not(target_os = "linux"))]
+type InputStream = cpal::Stream;
 
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct SharedInputJobs {
 	device: SharedInputDiscovery<InputDevice>,
 	default_device: SharedInputDiscovery<String>,
-	retirement: Option<SharedInputRetirement<cpal::Stream>>,
+	retirement: Option<InputRetirement<cpal::Stream>>,
 }
 
 #[cfg(target_os = "linux")]
@@ -986,33 +976,26 @@ impl SharedInputJobs {
 			.is_none_or(|worker| worker.ready.load(Ordering::Acquire))
 	}
 
-	fn retirement_for(
-		&mut self,
-		host: cpal::HostId,
-	) -> Result<Option<&SharedInputRetirement<cpal::Stream>>, &'static str> {
-		if host != cpal::HostId::PulseAudio {
-			return Ok(None);
+	fn retirement(&mut self) -> Result<&InputRetirement<cpal::Stream>, &'static str> {
+		match &mut self.retirement {
+			Some(worker) => Ok(worker),
+			slot @ None => Ok(slot.insert(
+				InputRetirement::new().map_err(|_| "Could not start microphone cleanup worker")?,
+			)),
 		}
-		if self.retirement.is_none() {
-			self.retirement = Some(
-				SharedInputRetirement::new()
-					.map_err(|_| "Could not start microphone cleanup worker")?,
-			);
-		}
-		Ok(self.retirement.as_ref())
 	}
 }
 
-/// A single shared capture can be active or retiring. Playback can keep running
-/// while CPAL joins native recording threads that are waiting on the server.
+/// One Linux capture can be active or retiring. Playback can keep running while
+/// CPAL joins a native recording thread that is waiting on a driver or server.
 #[cfg(target_os = "linux")]
-struct SharedInputRetirement<T> {
+struct InputRetirement<T> {
 	ready: Arc<AtomicBool>,
 	send: mpsc::SyncSender<T>,
 	worker: std::thread::JoinHandle<()>,
 }
 #[cfg(target_os = "linux")]
-impl<T: Send + 'static> SharedInputRetirement<T> {
+impl<T: Send + 'static> InputRetirement<T> {
 	fn new() -> std::io::Result<Self> {
 		let (send, receive) = mpsc::sync_channel::<T>(1);
 		let ready = Arc::new(AtomicBool::new(true));
@@ -1448,7 +1431,7 @@ fn open_input_stream(
 	let (input_write, input_read) = rtrb::RingBuffer::new(8);
 	let capture = Capture::new(input_config.sample_rate(), input_write);
 	#[cfg(target_os = "linux")]
-	let retirement = shared.retirement_for(_host.id())?;
+	let retirement = shared.retirement()?;
 	if !attempt.is_current(gate) {
 		return Ok(None);
 	}
@@ -1468,17 +1451,15 @@ fn open_input_stream(
 		_ => Err("Microphone sample format is not supported"),
 	}?;
 	#[cfg(target_os = "linux")]
-	let stream = match retirement {
-		Some(worker) => InputStream::Shared(worker.defer(stream)),
-		None => InputStream::Direct(stream),
-	};
-	#[cfg(not(target_os = "linux"))]
-	let stream = InputStream::Direct(stream);
+	let stream = retirement.defer(stream);
 	if !attempt.is_current(gate) {
 		return Ok(None);
 	}
-	stream
-		.stream()
+	#[cfg(target_os = "linux")]
+	let native = stream.input.as_ref().expect("owned Linux capture");
+	#[cfg(not(target_os = "linux"))]
+	let native = &stream;
+	native
 		.play()
 		.map_err(|_| "Could not start microphone; check system microphone permission")?;
 	Ok(Some((stream, input_read, input_id)))
@@ -2479,7 +2460,7 @@ mod tests {
 
 	#[cfg(target_os = "linux")]
 	#[test]
-	fn shared_microphone_retirement_does_not_wait_on_playback() {
+	fn linux_microphone_retirement_does_not_wait_on_playback() {
 		struct SlowDrop(mpsc::SyncSender<()>, mpsc::Receiver<()>);
 		impl Drop for SlowDrop {
 			fn drop(&mut self) {
@@ -2488,7 +2469,7 @@ mod tests {
 			}
 		}
 
-		let retirement = SharedInputRetirement::new().unwrap();
+		let retirement = InputRetirement::new().unwrap();
 		let (started, entered) = mpsc::sync_channel(1);
 		let (release, waiting) = mpsc::sync_channel(1);
 		let input = retirement.defer(SlowDrop(started, waiting));
@@ -2542,26 +2523,14 @@ mod tests {
 
 	#[cfg(target_os = "linux")]
 	#[test]
-	fn pulse_capture_uses_one_retirement_slot_and_alsa_stays_direct() {
+	fn linux_capture_uses_one_retirement_slot() {
 		let mut shared = SharedInputJobs::default();
-		assert!(shared.retirement_for(cpal::HostId::Alsa).unwrap().is_none());
-		assert!(shared.retirement.is_none());
-		let pulse = shared
-			.retirement_for(cpal::HostId::PulseAudio)
-			.unwrap()
-			.unwrap();
-		let readiness = pulse.ready.clone();
-		// Represent a prior capture whose native teardown has not finished.
+		assert!(shared.capture_available());
+		let readiness = shared.retirement().unwrap().ready.clone();
+		// A pending close blocks the next open even if the playback host changes.
 		readiness.store(false, Ordering::Release);
 		assert!(!shared.capture_available());
-		assert!(Arc::ptr_eq(
-			&shared
-				.retirement_for(cpal::HostId::PulseAudio)
-				.unwrap()
-				.unwrap()
-				.ready,
-			&readiness,
-		));
+		assert!(Arc::ptr_eq(&shared.retirement().unwrap().ready, &readiness));
 		assert!(!shared.capture_available());
 		readiness.store(true, Ordering::Release);
 		assert!(shared.capture_available());
