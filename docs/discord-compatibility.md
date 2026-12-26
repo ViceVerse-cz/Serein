@@ -312,9 +312,8 @@ changes save one URL using a fresh read and `required_data_version`. Failed,
 conflicting or unconfirmed writes are never automatically retried; Refresh from
 Discord restores synchronization. Existing local favorites remain a bounded
 fallback and are never uploaded in bulk. Previously loaded remote favorites that
-disappear on refresh are removed locally. The native list displays at most 100
-entries; writes preserve unseen entries rather than replacing the list with that
-projection.
+disappear on refresh are removed locally. The client accepts a complete favorites map of up to 4,000 entries and 1 MiB.
+These are local limits. Writes preserve unseen entries and unknown fields.
 
 The [primary FrecencyUserSettings schema](https://github.com/dolfies/discord-protos/blob/f5c06d6f5764a66302f7eede675fd703c31be08a/discord_protos/discord_users/v1/FrecencyUserSettings.proto)
 establishes the URL-keyed favorite map, source, format, dimensions and order.
