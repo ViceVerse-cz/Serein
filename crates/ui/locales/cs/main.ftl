@@ -4194,6 +4194,27 @@ toasts-show-dismiss = Zavřít
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = nahoře
+# Host-owned updater status
+updates-not-checked = Aktualizace zatím nebyly zkontrolovány.
+updates-status-channel-not-checked = Aktualizace v tomto kanálu zatím nebyly zkontrolovány.
+updates-status-demo-available = Zkušební náhled: Serein 99.0.0 je k dispozici. Nebyl odeslán žádný síťový požadavek.
+updates-status-demo-ready = Zkušební náhled: aktualizace je připravena k restartu. Nebyly staženy žádné soubory.
+updates-status-demo-restart = Zkušební náhled: restart byl simulován. Instalace se nezměnila.
+updates-status-preferences-required = Načtěte předvolby aktualizací nebo zvolte nastavení aktualizací, abyste povolili kontrolu.
+updates-status-downloaded = Aktualizace byla stažena a ověřena. Restartujte, až vám to bude vyhovovat.
+updates-status-ready = Aktualizace je připravena. Ukončete Serein a nainstalujte ji restartem.
+updates-status-worker-stopped = Proces aktualizace se zastavil. Zkuste to znovu.
+updates-status-preparing = Příprava na restart…
+updates-status-downloading = Stahování Sereinu { $version }…
+updates-status-rate-limited = Mezi kontrolami aktualizací počkejte jednu minutu.
+updates-status-checking = Kontrola aktualizací…
+updates-status-up-to-date = Serein je v tomto kanálu aktuální.
+updates-status-available-flatpak = Serein { $version } je k dispozici. Aktualizujte příkazem `{ $command }` nebo pomocí správce softwaru.
+updates-status-available-nix = Serein { $version } je k dispozici. Aktualizujte jej pomocí Nixu.
+updates-status-available-command = Serein { $version } je k dispozici. Aktualizujte příkazem `{ $command }`.
+updates-status-available = Serein { $version } je k dispozici.
+updates-status-failed = Aktualizace selhala: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Pro aktualizaci restartujte
 # Context: shows_update_banner

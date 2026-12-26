@@ -4191,6 +4191,27 @@ toasts-show-dismiss = 关闭
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = 最上层
+# Host-owned updater status
+updates-not-checked = 尚未检查更新。
+updates-status-channel-not-checked = 尚未检查此频道的更新。
+updates-status-demo-available = 测试预览：Serein 99.0.0 已可用。未发送网络请求。
+updates-status-demo-ready = 测试预览：更新已准备就绪，可以重启。未下载任何文件。
+updates-status-demo-restart = 测试预览：已模拟重启。安装未发生更改。
+updates-status-preferences-required = 请加载更新偏好设置或选择更新设置以启用检查。
+updates-status-downloaded = 更新已下载并验证。请在方便时重启。
+updates-status-ready = 更新已准备就绪。请关闭 Serein 以安装并重启。
+updates-status-worker-stopped = 更新进程已停止。请重试。
+updates-status-preparing = 正在准备重启…
+updates-status-downloading = 正在下载 Serein { $version }…
+updates-status-rate-limited = 请间隔一分钟再检查更新。
+updates-status-checking = 正在检查更新…
+updates-status-up-to-date = Serein 在此频道已是最新版本。
+updates-status-available-flatpak = Serein { $version } 已可用。请使用 `{ $command }` 或软件中心更新。
+updates-status-available-nix = Serein { $version } 已可用。请通过 Nix 更新。
+updates-status-available-command = Serein { $version } 已可用。请运行 `{ $command }` 更新。
+updates-status-available = Serein { $version } 已可用。
+updates-status-failed = 更新失败：{ $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = 重启以更新
 # Context: shows_update_banner

@@ -2201,9 +2201,7 @@ impl MessagingUi {
 									colors.accent,
 								);
 								if response
-									.on_hover_text(crate::i18n::translate_if_key(
-										&self.updates.status,
-									))
+									.on_hover_text(self.updates.status.localized())
 									.clicked()
 								{
 									self.open_update_settings();
