@@ -320,7 +320,13 @@ pub(crate) async fn request(
 	let mut responses = signals(connection, owner, &path, REQUEST, "Response", stop).await?;
 	let result = wait(
 		async {
-			let reply = call.await.map_err(|_| UNAVAILABLE)?;
+			let reply = call.await.map_err(|error| {
+				if access_denied(&error) {
+					CANCELLED
+				} else {
+					UNAVAILABLE
+				}
+			})?;
 			if reply.body().len() > RESPONSE_BYTES {
 				return Err(INVALID);
 			}
@@ -353,6 +359,11 @@ pub(crate) async fn request(
 		close_object(connection, owner, &path, REQUEST).await;
 	}
 	result
+}
+
+pub(crate) fn access_denied(error: &zbus::Error) -> bool {
+	matches!(error, zbus::Error::MethodError(name, _, _)
+		if name.as_str() == "org.freedesktop.portal.Error.NotAllowed")
 }
 
 async fn close_object(connection: &Connection, owner: &str, path: &str, interface: &str) {

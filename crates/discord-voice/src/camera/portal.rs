@@ -1,7 +1,8 @@
 //! The default Linux camera uses the desktop's restricted PipeWire remote.
 use super::{FrameGate, HEIGHT, Shared, WIDTH};
 use crate::screen::portal_linux::{
-	CALL_TIMEOUT, CANCELLED, DESKTOP, DESTINATION, portal_owner, proxy, request, wait,
+	CALL_TIMEOUT, CANCELLED, DESKTOP, DESTINATION, access_denied, portal_owner, proxy, request,
+	wait,
 };
 use gstreamer::{self as gst, prelude::*};
 use std::{
@@ -40,7 +41,7 @@ async fn access(stop: &AtomicBool) -> Result<(Connection, OwnedFd), &'static str
 		.map_err(|_| UNAVAILABLE)?
 		.map_err(|_| UNAVAILABLE)?;
 	if !present {
-		return Err(UNAVAILABLE);
+		return Err("voice-camera-not-found");
 	}
 	let owner = portal_owner(&connection, stop)
 		.await
@@ -77,7 +78,13 @@ async fn access(stop: &AtomicBool) -> Result<(Connection, OwnedFd), &'static str
 	)
 	.await
 	.map_err(|_| FAILED)?
-	.map_err(|_| FAILED)?;
+	.map_err(|error| {
+		if access_denied(&error) {
+			DENIED
+		} else {
+			FAILED
+		}
+	})?;
 	Ok((connection, remote))
 }
 
