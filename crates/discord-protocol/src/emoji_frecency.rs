@@ -4,7 +4,7 @@
 //! every other entry and field is kept byte for byte.
 use crate::{
 	DecodeError,
-	gif_favorites::{Decoded, MAX_ENTRIES, MAX_SUBTREE},
+	gif_favorites::Decoded,
 	guild_folders::{fields, message, varint, write_varint},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -14,6 +14,8 @@ pub const MAX_FREQUENT_EMOJI: usize = 32;
 pub const MAX_EMOJI_KEY: usize = 64;
 /// Newest use times kept per entry, as the score only weighs recent uses.
 pub const MAX_RECENT_USES: usize = 10;
+const MAX_ENTRIES: usize = 2048;
+pub(crate) const MAX_SUBTREE: usize = 512 * 1024;
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
