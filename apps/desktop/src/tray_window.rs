@@ -8,6 +8,9 @@ pub struct State {
 	/// minimize, not like hiding to the tray.
 	pub tray_minimized: bool,
 	exiting: bool,
+	/// The user asked to quit. Its first close must exit even while the restored window is
+	/// still reported hidden, or the re-show would need a second Quit.
+	quit_requested: bool,
 	close_after_show: bool,
 	/// The close came from the system (a session logout), so it must not stop at exit checks.
 	system_close: bool,
@@ -59,6 +62,7 @@ impl Default for State {
 			hidden: false,
 			tray_minimized: false,
 			exiting: false,
+			quit_requested: false,
 			close_after_show: false,
 			system_close: false,
 			hide_pending: false,
@@ -145,6 +149,7 @@ impl State {
 	}
 	pub fn quit(&mut self, ctx: &egui::Context) {
 		self.exiting = true;
+		self.quit_requested = true;
 		self.close_after_show = true;
 		self.show(ctx);
 	}
@@ -152,6 +157,7 @@ impl State {
 	#[allow(dead_code)]
 	pub fn cancel_quit(&mut self) {
 		self.exiting = false;
+		self.quit_requested = false;
 		self.close_after_show = false;
 		self.system_close = false;
 	}
@@ -267,6 +273,12 @@ impl State {
 				return;
 			}
 			if unseen || self.close_after_show {
+				// A quit already restored the window. Winit can still report the old hidden
+				// state for this close, so re-showing it would cancel the quit and wait for a
+				// second click; let the close through instead.
+				if self.quit_requested {
+					return;
+				}
 				self.close_after_show = true;
 				self.show(ctx);
 			} else {
@@ -419,6 +431,47 @@ mod tests {
 				"first={first} second={second}"
 			);
 		}
+	}
+
+	/// Regression: quitting from the tray while the window is hidden must exit on the first
+	/// close. The restore and the deferred close can reach the compositor before winit reports
+	/// the window visible, and re-showing that close would need a second Quit click.
+	#[test]
+	fn a_hidden_quit_exits_on_its_first_close() {
+		use super::{State, egui};
+		let ctx = egui::Context::default();
+		let mut state = State {
+			hidden: true,
+			focused: false,
+			compositor: None,
+			..State::default()
+		};
+		state.quit(&ctx);
+		let hidden = egui::RawInput {
+			focused: false,
+			..Default::default()
+		};
+		// The hidden window runs a logic-only pass before the restore lands.
+		let _ = ctx.run_logic(&hidden, |ctx| state.logic(ctx, true, true, Some(false)));
+		let mut close = egui::RawInput {
+			focused: false,
+			..Default::default()
+		};
+		close
+			.viewports
+			.get_mut(&egui::ViewportId::ROOT)
+			.unwrap()
+			.events
+			.push(egui::ViewportEvent::Close);
+		let output = ctx.run_logic(&close, |ctx| state.logic(ctx, true, true, Some(false)));
+		let cancelled = output
+			.viewport_commands
+			.get(&egui::ViewportId::ROOT)
+			.is_some_and(|cmds| cmds.contains(&egui::ViewportCommand::CancelClose));
+		assert!(
+			!cancelled,
+			"an explicit quit must not cancel its first close"
+		);
 	}
 
 	#[test]
