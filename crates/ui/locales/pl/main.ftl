@@ -4077,6 +4077,27 @@ toasts-show-dismiss = Zamknij
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = na wierzchu
+# Host-owned updater status
+updates-not-checked = Nie sprawdzono jeszcze dostępności aktualizacji.
+updates-status-channel-not-checked = Nie sprawdzono jeszcze dostępności aktualizacji na tym kanale.
+updates-status-demo-available = Podgląd testowy: dostępny jest Serein 99.0.0. Nie wysłano żądania sieciowego.
+updates-status-demo-ready = Podgląd testowy: aktualizacja jest gotowa do ponownego uruchomienia. Nie pobrano plików.
+updates-status-demo-restart = Podgląd testowy: zasymulowano ponowne uruchomienie. Nie zmieniono instalacji.
+updates-status-preferences-required = Wczytaj preferencje aktualizacji lub wybierz ustawienia aktualizacji, aby włączyć sprawdzanie.
+updates-status-downloaded = Aktualizacja została pobrana i zweryfikowana. Uruchom aplikację ponownie w dogodnym momencie.
+updates-status-ready = Aktualizacja jest gotowa. Zamknij Serein, aby ją zainstalować i ponownie uruchomić aplikację.
+updates-status-worker-stopped = Proces aktualizacji został zatrzymany. Spróbuj ponownie.
+updates-status-preparing = Przygotowywanie do ponownego uruchomienia…
+updates-status-downloading = Pobieranie Serein { $version }…
+updates-status-rate-limited = Odczekaj minutę przed ponownym sprawdzeniem aktualizacji.
+updates-status-checking = Sprawdzanie aktualizacji…
+updates-status-up-to-date = Masz aktualną wersję Serein na tym kanale.
+updates-status-available-flatpak = Dostępny jest Serein { $version }. Zaktualizuj aplikację poleceniem `{ $command }` lub w centrum oprogramowania.
+updates-status-available-nix = Dostępny jest Serein { $version }. Zaktualizuj aplikację za pomocą Nix.
+updates-status-available-command = Dostępny jest Serein { $version }. Aby zaktualizować aplikację, uruchom `{ $command }`.
+updates-status-available = Dostępny jest Serein { $version }.
+updates-status-failed = Aktualizacja nie powiodła się: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Uruchom ponownie, aby zaktualizować
 # Context: shows_update_banner

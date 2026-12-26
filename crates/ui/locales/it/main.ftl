@@ -4171,6 +4171,27 @@ toasts-show-dismiss = Ignora
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = in cima
+# Host-owned updater status
+updates-not-checked = Non è ancora stata effettuata la ricerca di aggiornamenti.
+updates-status-channel-not-checked = Non è ancora stata effettuata la ricerca di aggiornamenti su questo canale.
+updates-status-demo-available = Anteprima di prova: Serein 99.0.0 è disponibile. Non è stata inviata alcuna richiesta di rete.
+updates-status-demo-ready = Anteprima di prova: l’aggiornamento è pronto per il riavvio. Non è stato scaricato alcun file.
+updates-status-demo-restart = Anteprima di prova: arresto e riavvio simulati. L’installazione non è stata modificata.
+updates-status-preferences-required = Carica le preferenze di aggiornamento o scegli le impostazioni per attivare la ricerca.
+updates-status-downloaded = Aggiornamento scaricato e verificato. Riavvia quando vuoi.
+updates-status-ready = Aggiornamento pronto. Chiudi Serein per installarlo e riavviarlo.
+updates-status-worker-stopped = Il processo di aggiornamento si è interrotto. Riprova.
+updates-status-preparing = Preparazione al riavvio…
+updates-status-downloading = Download di Serein { $version }…
+updates-status-rate-limited = Attendi un minuto tra una ricerca di aggiornamenti e l’altra.
+updates-status-checking = Ricerca di aggiornamenti…
+updates-status-up-to-date = Serein è aggiornato su questo canale.
+updates-status-available-flatpak = Serein { $version } è disponibile. Aggiorna con `{ $command }` o tramite il centro software.
+updates-status-available-nix = Serein { $version } è disponibile. Aggiornalo tramite Nix.
+updates-status-available-command = Serein { $version } è disponibile. Esegui `{ $command }` per aggiornare.
+updates-status-available = Serein { $version } è disponibile.
+updates-status-failed = Aggiornamento non riuscito: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Riavvia per aggiornare
 # Context: shows_update_banner

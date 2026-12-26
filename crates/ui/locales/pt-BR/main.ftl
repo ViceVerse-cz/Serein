@@ -4175,6 +4175,27 @@ toasts-show-dismiss = Dispensar
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = no topo
+# Host-owned updater status
+updates-not-checked = Ainda não foi feita nenhuma verificação de atualizações.
+updates-status-channel-not-checked = Ainda não foi feita nenhuma verificação de atualizações neste canal.
+updates-status-demo-available = Prévia de teste: Serein 99.0.0 está disponível. Nenhuma solicitação de rede foi enviada.
+updates-status-demo-ready = Prévia de teste: atualização pronta para reiniciar. Nenhum arquivo foi baixado.
+updates-status-demo-restart = Prévia de teste: reinicialização simulada. Nenhuma instalação foi alterada.
+updates-status-preferences-required = Carregue as preferências de atualização ou escolha as configurações para habilitar a verificação.
+updates-status-downloaded = Atualização baixada e verificada. Reinicie quando quiser.
+updates-status-ready = Atualização pronta. Feche o Serein para instalar e reiniciar.
+updates-status-worker-stopped = O processo de atualização foi interrompido. Tente novamente.
+updates-status-preparing = Preparando a reinicialização…
+updates-status-downloading = Baixando Serein { $version }…
+updates-status-rate-limited = Aguarde um minuto entre verificações de atualizações.
+updates-status-checking = Verificando atualizações…
+updates-status-up-to-date = O Serein está atualizado neste canal.
+updates-status-available-flatpak = Serein { $version } está disponível. Atualize com `{ $command }` ou pela central de programas.
+updates-status-available-nix = Serein { $version } está disponível. Atualize pelo Nix.
+updates-status-available-command = Serein { $version } está disponível. Execute `{ $command }` para atualizar.
+updates-status-available = Serein { $version } está disponível.
+updates-status-failed = Falha na atualização: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Reinicie para atualizar
 # Context: shows_update_banner

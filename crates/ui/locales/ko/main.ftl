@@ -4119,6 +4119,27 @@ toasts-show-dismiss = 닫기
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = 맨 위
+# Host-owned updater status
+updates-not-checked = 아직 업데이트를 확인하지 않았습니다.
+updates-status-channel-not-checked = 이 채널에서는 아직 업데이트를 확인하지 않았습니다.
+updates-status-demo-available = 테스트 미리 보기: Serein 99.0.0을 사용할 수 있습니다. 네트워크 요청을 보내지 않았습니다.
+updates-status-demo-ready = 테스트 미리 보기: 업데이트를 위해 다시 시작할 준비가 되었습니다. 다운로드된 파일은 없습니다.
+updates-status-demo-restart = 테스트 미리 보기: 다시 시작을 시뮬레이션했습니다. 설치는 변경되지 않았습니다.
+updates-status-preferences-required = 업데이트 확인을 활성화하려면 업데이트 기본 설정을 불러오거나 설정을 선택하세요.
+updates-status-downloaded = 업데이트를 다운로드하고 검증했습니다. 준비되면 다시 시작하세요.
+updates-status-ready = 업데이트 준비가 완료되었습니다. 설치하고 다시 시작하려면 Serein을 종료하세요.
+updates-status-worker-stopped = 업데이트 작업이 중단되었습니다. 다시 시도하세요.
+updates-status-preparing = 다시 시작 준비 중…
+updates-status-downloading = Serein { $version } 다운로드 중…
+updates-status-rate-limited = 업데이트를 다시 확인하기 전에 1분 동안 기다리세요.
+updates-status-checking = 업데이트 확인 중…
+updates-status-up-to-date = 이 채널의 Serein은 최신 버전입니다.
+updates-status-available-flatpak = Serein { $version }을 사용할 수 있습니다. `{ $command }` 또는 소프트웨어 센터로 업데이트하세요.
+updates-status-available-nix = Serein { $version }을 사용할 수 있습니다. Nix를 통해 업데이트하세요.
+updates-status-available-command = Serein { $version }을 사용할 수 있습니다. `{ $command }`를 실행해 업데이트하세요.
+updates-status-available = Serein { $version }을 사용할 수 있습니다.
+updates-status-failed = 업데이트 실패: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = 다시 시작해 업데이트
 # Context: shows_update_banner
