@@ -636,6 +636,11 @@ impl Audio {
 					metrics.capture_event(CaptureEvent::CallEnded);
 				}
 				drop(streams);
+				// Playback has ended. Keep the call in retirement until native input closes.
+				#[cfg(target_os = "linux")]
+				if let Some(retirement) = shared_input.retirement.take() {
+					retirement.finish();
+				}
 				// The final attempt can fail without another loop pass, so drain once more
 				// before the report is flushed on drop.
 				if worker_gate.diagnostics {
@@ -940,6 +945,7 @@ struct SharedInputJobs {
 struct SharedInputRetirement<T> {
 	ready: Arc<AtomicBool>,
 	send: mpsc::SyncSender<T>,
+	worker: std::thread::JoinHandle<()>,
 }
 #[cfg(target_os = "linux")]
 impl<T: Send + 'static> SharedInputRetirement<T> {
@@ -947,7 +953,7 @@ impl<T: Send + 'static> SharedInputRetirement<T> {
 		let (send, receive) = mpsc::sync_channel::<T>(1);
 		let ready = Arc::new(AtomicBool::new(true));
 		let worker_ready = ready.clone();
-		std::thread::Builder::new()
+		let worker = std::thread::Builder::new()
 			.name("voice-input-retirement".into())
 			.spawn(move || {
 				while let Ok(input) = receive.recv() {
@@ -955,7 +961,16 @@ impl<T: Send + 'static> SharedInputRetirement<T> {
 					worker_ready.store(true, Ordering::Release);
 				}
 			})?;
-		Ok(Self { ready, send })
+		Ok(Self {
+			ready,
+			send,
+			worker,
+		})
+	}
+
+	fn finish(self) {
+		drop(self.send);
+		let _ = self.worker.join();
 	}
 
 	fn defer(&self, input: T) -> DeferredInputDrop<T> {
@@ -2405,7 +2420,18 @@ mod tests {
 		// The playback worker already regained control. A second shared
 		// capture must wait for the pending native teardown.
 		assert!(!retirement.ready.load(Ordering::Acquire));
+		let (finished, completion) = mpsc::sync_channel(1);
+		let shutdown = std::thread::spawn(move || {
+			retirement.finish();
+			finished.send(()).unwrap();
+		});
+		assert!(matches!(
+			completion.recv_timeout(Duration::from_millis(50)),
+			Err(mpsc::RecvTimeoutError::Timeout)
+		));
 		release.send(()).unwrap();
+		completion.recv_timeout(Duration::from_secs(2)).unwrap();
+		shutdown.join().unwrap();
 	}
 
 	#[cfg(target_os = "linux")]
