@@ -1541,9 +1541,12 @@ contribute to the bounded display string. One track is retained in replaceable w
 slots, with title/artist/album text capped at 128 characters each, a 22-character track ID,
 40-hex artwork ID and fixed timestamps. There is no playback history or new disk cache.
 The Spotify bearer is private, zeroizing session RAM (8 KiB maximum), never serialized to disk
-or diagnostics, and sent only to fixed `https://api.spotify.com/v1/me/player` with a sensitive
-header. Redirects, proxies and automatic HTTP retries are disabled. Invisible/session teardown
-drops the bearer; unlinking clears it on the next poll. The existing album-image cache applies.
+or diagnostics, and sent only to fixed `https://api.spotify.com/v1/me/player` endpoints with a
+sensitive header. Redirects, proxies and automatic HTTP retries are disabled. Invisible/session
+teardown drops the bearer; unlinking clears it on the next poll. The opt-in Listen Along/control
+setting is one device-local boolean in app preferences (off by default); a followed friend's
+22-character track ID and timestamps ride the existing bounded presence slots and add no new
+disk cache. The existing album-image cache applies.
 
 Sharing is off by default. The application-wide `game_activity` SQLite singleton stores
 one constrained boolean; disabling deletes the override. The independent additive table

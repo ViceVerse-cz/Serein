@@ -371,6 +371,23 @@ struct ProfileImage {
 
 pub const DEFAULT_IDLE_TIMEOUT_SECS: u32 = 10 * 60;
 
+/// A Spotify playback action picked on a profile card, handed to the host task which
+/// owns the bearer and the device calls. The host drains one per frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpotifyRequest {
+	ListenAlong {
+		user: Id,
+		sync_id: String,
+		started_at: Option<u64>,
+		ends_at: Option<u64>,
+	},
+	StopListenAlong,
+	Play,
+	Pause,
+	Next,
+	Previous,
+}
+
 #[derive(Default)]
 pub struct MessagingUi {
 	/// Interface tweaks switched on by enabled plugins.
@@ -383,6 +400,20 @@ pub struct MessagingUi {
 	pub language: i18n::Language,
 	forwarding: forwarding::ForwardDialog,
 	pub convert_emoticons: bool,
+	/// Opt-in Spotify Listen Along and playback controls; persisted device-locally.
+	pub spotify_listen_along: bool,
+	/// One Spotify action picked on a card, taken by the host each frame.
+	spotify_request: Option<SpotifyRequest>,
+	/// The friend whose Spotify track is being followed, once the host confirms it.
+	pub spotify_listening_user: Option<Id>,
+	/// The signed-in account's own playback snapshot for its transport row.
+	pub spotify_own_playing: Option<bool>,
+	pub spotify_own_title: Option<String>,
+	pub spotify_own_artist: Option<String>,
+	/// A Spotify control request is in flight; the card disables its buttons.
+	pub spotify_busy: bool,
+	/// Last Spotify notice sequence already shown as a toast.
+	pub spotify_notice_seen: u64,
 	/// Turn bare clock times in outgoing messages into Discord timestamp references.
 	pub send_time_timestamps: bool,
 	/// Literal find/replace rules for outgoing text, outside code, in order.
@@ -1208,6 +1239,30 @@ impl MessagingUi {
 	}
 	pub fn take_group_icon_request(&mut self) -> Option<(u64, Id, u64)> {
 		self.group_menu.icon_request.take()
+	}
+
+	pub fn take_spotify_request(&mut self) -> Option<SpotifyRequest> {
+		self.spotify_request.take()
+	}
+
+	/// Drops a Spotify click that was never handed to the host (e.g. made during
+	/// an outage), so it cannot replay as a playback action after a reconnect.
+	pub fn clear_spotify_request(&mut self) {
+		self.spotify_request = None;
+	}
+
+	pub(crate) fn spotify_controls(&self) -> profiles::SpotifyControls {
+		profiles::SpotifyControls {
+			// Effective availability, matching the worker: the saved opt-in and a
+			// visible (not Invisible) own presence. The saved opt-in is unchanged.
+			enabled: self.spotify_listen_along
+				&& self.own_presence.status != model::PresenceStatus::Invisible,
+			busy: self.spotify_busy,
+			listening: self.spotify_listening_user,
+			own_playing: self.spotify_own_playing,
+			own_title: self.spotify_own_title.clone(),
+			own_artist: self.spotify_own_artist.clone(),
+		}
 	}
 	pub fn accept_group_icon(
 		&mut self,
@@ -5925,6 +5980,7 @@ impl MessagingUi {
 					.inner_margin(egui::Margin::same(8)),
 			)
 			.show(ui, |ui| {
+				self.dm_profile.spotify = self.spotify_controls();
 				action = profiles::show_docked(
 					ui,
 					recipient,
@@ -6093,6 +6149,11 @@ impl MessagingUi {
 			}
 			profiles::Action::OpenDirect(user) => {
 				self.open_user_direct(state, user, user_direct::Intent::Message, commands);
+			}
+			other => {
+				if let Some(request) = other.spotify_request() {
+					self.spotify_request = Some(request);
+				}
 			}
 		}
 	}
@@ -8076,6 +8137,7 @@ impl MessagingUi {
 			// The viewer and server tag popout open over the card and closing them returns here.
 			self.profile.viewer_open =
 				self.profile_image.is_some() || self.profile.guild_tag_open();
+			self.profile.spotify = self.spotify_controls();
 			let action = profiles::show_with_session(
 				ui,
 				&user,

@@ -162,6 +162,7 @@ impl Settings {
 			network_bypass: ui.network_bypass.clone(),
 			grouped_plugins: ui.extensions.grouped().iter().cloned().collect(),
 			plugin_bar_left: ui.extensions.bar_left,
+			spotify_listen_along: ui.spotify_listen_along,
 		};
 		if value != self.current {
 			self.state.touched = true;
@@ -241,6 +242,7 @@ impl Settings {
 		ui.extensions
 			.set_grouped(value.grouped_plugins.iter().cloned().collect());
 		ui.extensions.bar_left = value.plugin_bar_left;
+		ui.spotify_listen_along = value.spotify_listen_along;
 		// Unreadable preferences fall back to defaults; never nag with setup on every launch.
 		ui.setup_pending = self.loaded && !value.setup_done;
 		ui::local_time::set_format(ui.time_format, ui.language);

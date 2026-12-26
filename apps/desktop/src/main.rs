@@ -1148,6 +1148,9 @@ struct Desktop {
 	messaging: ui::MessagingUi,
 	/// Last invite counter a local Rich Presence client published, so it opens exactly once.
 	rpc_invite_seen: u64,
+	/// The active Spotify follow and the guild its presence source came from
+	/// (`None`: direct presences), preserved for the follow's duration.
+	spotify_follow: Option<(model::Id, Option<model::Id>)>,
 	pointer: pointer::Pointer,
 	downloads: downloads::Downloads,
 	audio: audio::Audio,
@@ -1461,6 +1464,20 @@ fn user_action_notice(event: &Event) -> Option<(ui::design::Level, &'static str)
 		Err(failure) => (ui::design::Level::Error, failure.label()),
 	})
 }
+
+fn spotify_notice_text(notice: crate::spotify::Notice) -> (ui::design::Level, &'static str) {
+	use crate::spotify::Notice;
+	match notice {
+		Notice::Started => (ui::design::Level::Success, "spotify-notice-started"),
+		Notice::Stopped => (ui::design::Level::Success, "spotify-notice-stopped"),
+		Notice::PremiumRequired => (ui::design::Level::Error, "spotify-notice-premium-required"),
+		Notice::NoActiveDevice => (ui::design::Level::Error, "spotify-notice-no-active-device"),
+		Notice::Expired => (ui::design::Level::Error, "spotify-notice-expired"),
+		Notice::RateLimited => (ui::design::Level::Warning, "spotify-notice-rate-limited"),
+		Notice::Unavailable => (ui::design::Level::Error, "spotify-notice-unavailable"),
+		Notice::Failed => (ui::design::Level::Error, "spotify-notice-failed"),
+	}
+}
 fn queue_channel_preferences(
 	cache: Option<&cache::Cache>,
 	messaging: &mut ui::MessagingUi,
@@ -1704,6 +1721,16 @@ fn demo_members(
 	channel: model::Id,
 	request: u64,
 ) -> model::MemberList {
+	// The synthetic friend below shares a Spotify track near its start, so the
+	// Listen Along button renders in demo profiles. Offline fixture data only.
+	let now_ms = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.unwrap_or_default()
+		.as_millis();
+	let started_at = u64::try_from(now_ms)
+		.unwrap_or_default()
+		.saturating_sub(30_000);
+	let ends_at = started_at + 210_000;
 	let mut members = vec![
 		model::Member {
 			user: test_support::message(2, channel).author,
@@ -1730,18 +1757,16 @@ fn demo_members(
 			custom_status: Some("🌙 semifluent in synthetic data".into()),
 			clients: model::ClientPlatforms::default(),
 			activities: vec![model::RichActivity {
-				kind: 0,
-				name: "Stardew Valley".into(),
-				details: Some("Tending the synthetic farm".into()),
-				state: Some("Spring - Day 12".into()),
-				large_text: None,
-				image: Some(model::ActivityImage::Asset {
-					application: model::Id(9001),
-					asset: model::Id(9002),
-				}),
+				kind: 2,
+				name: "Spotify".into(),
+				details: Some("Synthetic Song".into()),
+				state: Some("Synthetic Artist".into()),
+				large_text: Some("Synthetic Album".into()),
+				image: None,
 				small_image: None,
-				ends_at: None,
-				started_at: None,
+				ends_at: Some(ends_at),
+				started_at: Some(started_at),
+				sync_id: Some("0uabcDEF1234567890ABCD".into()),
 			}],
 		},
 	];
@@ -2180,6 +2205,15 @@ impl Desktop {
 		}
 		messaging.minimize_to_tray = tray_setting.enabled;
 		app_settings.apply(&mut messaging);
+		#[cfg(feature = "demo")]
+		if demo {
+			// Synthetic fixture: the opt-in on with an own track playing, so the
+			// Listen Along button and transport row render offline. Never live data.
+			messaging.spotify_listen_along = true;
+			messaging.spotify_own_playing = Some(true);
+			messaging.spotify_own_title = Some("Synthetic Song".into());
+			messaging.spotify_own_artist = Some("Synthetic Artist".into());
+		}
 		let mut legacy_proxy_pending = false;
 		if !demo {
 			// The removed API Proxy plugin's saved route becomes the native setting once. Only
@@ -2978,6 +3012,7 @@ impl Desktop {
 			state,
 			messaging,
 			rpc_invite_seen: 0,
+			spotify_follow: None,
 			pointer: pointer::Pointer::default(),
 			downloads: downloads::Downloads::default(),
 			audio: audio::Audio::default(),
@@ -3938,6 +3973,99 @@ impl Desktop {
 			ctx.request_repaint();
 		}
 	}
+	/// Publishes the followed friend's latest observation (friend id + track or
+	/// stop) to the Spotify worker, bound to the source the follow started from.
+	/// Called from both `ui` and `logic`: Gateway events are applied in `logic`
+	/// while the window is minimized, and a friend's track change during that
+	/// interval must still reach the worker. When the preserved guild source's
+	/// member list is not loaded, the last observation is retained unchanged
+	/// (the follow's end-time wake still ends it).
+	fn sync_spotify_friend(&mut self) {
+		let Some(connection) = &self.connection else {
+			return;
+		};
+		let listening = connection.spotify_status.borrow().listening_user;
+		if self.spotify_follow.map(|(user, _)| user) != listening {
+			self.spotify_follow = listening.map(|friend| {
+				let guild = self
+					.state
+					.members
+					.as_ref()
+					.filter(|list| {
+						list.guild.is_some()
+							&& (self.state.demo || self.state.can_view(list.channel))
+					})
+					.filter(|list| {
+						list.slots.iter().flatten().any(
+							|slot| matches!(slot, model::MemberSlot::Person(m) if m.user.id == friend),
+						)
+					})
+					.and_then(|list| list.guild);
+				(friend, guild)
+			});
+		}
+		let Some((friend, guild)) = self.spotify_follow else {
+			connection.spotify_friend.send_if_modified(|current| {
+				if current.is_none() {
+					return false;
+				}
+				*current = None;
+				true
+			});
+			return;
+		};
+		let now_ms = std::time::SystemTime::now()
+			.duration_since(std::time::UNIX_EPOCH)
+			.unwrap_or_default()
+			.as_millis()
+			.min(u128::from(u64::MAX)) as u64;
+		// Same live-track selection the card offers: skip ended announcements
+		// so the worker never sees an already-ended track ahead of a live one.
+		let track_of = |activities: &[model::RichActivity]| {
+			activities.iter().find_map(|activity| {
+				discord_protocol::spotify::FriendTrack::from_activity(activity)
+					.filter(|track| track.position_ms(now_ms).is_some())
+			})
+		};
+		let observation = match guild {
+			Some(guild) => self
+				.state
+				.members
+				.as_ref()
+				.filter(|list| {
+					list.guild == Some(guild)
+						&& list.freshness != model::Freshness::Unavailable
+						&& (self.state.demo || self.state.can_view(list.channel))
+				})
+				.and_then(|list| {
+					list.slots.iter().flatten().find_map(|slot| match slot {
+						model::MemberSlot::Person(member) if member.user.id == friend => {
+							Some(track_of(&member.activities))
+						}
+						_ => None,
+					})
+				})
+				.map(|track| (friend, track)),
+			None => Some((
+				friend,
+				self.state
+					.presence_for(friend)
+					.and_then(|presence| track_of(&presence.activities)),
+			)),
+		};
+		let Some(observation) = observation else {
+			return;
+		};
+		let next = Some(observation);
+		connection.spotify_friend.send_if_modified(|current| {
+			if *current == next {
+				return false;
+			}
+			*current = next.clone();
+			true
+		});
+	}
+
 	/// Refreshes the local game activity and sharing state, queuing a cache save when the preference
 	/// changes. Demo mode substitutes a fixed preview activity; repaints only when visible state changes.
 	fn sync_game_activity(&mut self, ctx: &egui::Context) {
@@ -4047,6 +4175,60 @@ impl Desktop {
 				*enabled = self.game_activity.enabled;
 				true
 			});
+			connection.spotify_enabled.send_if_modified(|enabled| {
+				if *enabled == self.messaging.spotify_listen_along {
+					return false;
+				}
+				*enabled = self.messaging.spotify_listen_along;
+				true
+			});
+			{
+				let status = connection.spotify_status.borrow().clone();
+				if let Some((seq, notice)) = status.notice
+					&& seq != self.messaging.spotify_notice_seen
+				{
+					self.messaging.spotify_notice_seen = seq;
+					let (level, key) = spotify_notice_text(notice);
+					self.messaging.toasts.push(level, ui::i18n::translate(key));
+				}
+				self.messaging.spotify_listening_user = status.listening_user;
+				self.messaging.spotify_own_playing =
+					status.own_playing.as_ref().map(|own| own.playing);
+				self.messaging.spotify_own_title =
+					status.own_playing.as_ref().map(|own| own.title.clone());
+				self.messaging.spotify_own_artist =
+					status.own_playing.as_ref().map(|own| own.artist.clone());
+				self.messaging.spotify_busy = status.busy;
+			}
+			if let Some(request) = self.messaging.take_spotify_request() {
+				let command = match request {
+					ui::SpotifyRequest::ListenAlong {
+						user,
+						sync_id,
+						started_at,
+						ends_at,
+					} => crate::spotify::Command::ListenAlong {
+						user,
+						track: discord_protocol::spotify::FriendTrack {
+							sync_id,
+							started_at,
+							ends_at,
+						},
+					},
+					ui::SpotifyRequest::StopListenAlong => crate::spotify::Command::StopListenAlong,
+					ui::SpotifyRequest::Play => crate::spotify::Command::Play,
+					ui::SpotifyRequest::Pause => crate::spotify::Command::Pause,
+					ui::SpotifyRequest::Next => crate::spotify::Command::Next,
+					ui::SpotifyRequest::Previous => crate::spotify::Command::Previous,
+				};
+				match connection.spotify_commands.try_send(command) {
+					Ok(()) => {}
+					Err(_) => self.messaging.toasts.push(
+						ui::design::Level::Error,
+						ui::i18n::translate("spotify-notice-failed"),
+					),
+				}
+			}
 			// A local client may ask for an invite once; the dialog then waits for the user.
 			if let Some((count, code)) = connection.rpc_invite.borrow().clone()
 				&& self.rpc_invite_seen < count
@@ -4119,6 +4301,7 @@ impl Desktop {
 				}
 			}
 		}
+		self.sync_spotify_friend();
 		// Detected games join Added Games so a wrong detection can be hidden later.
 		let now_ms = std::time::SystemTime::now()
 			.duration_since(std::time::UNIX_EPOCH)
@@ -6520,6 +6703,13 @@ impl Desktop {
 			self.state.interrupt_gif_favorites();
 			self.state.interrupt_emoji_frecency();
 			self.connection = None;
+			self.messaging.spotify_notice_seen = 0;
+			self.messaging.spotify_listening_user = None;
+			self.messaging.spotify_own_playing = None;
+			self.messaging.spotify_own_title = None;
+			self.messaging.spotify_own_artist = None;
+			self.messaging.spotify_busy = false;
+			self.messaging.clear_spotify_request();
 			self.pending_save = None;
 			self.pending_account_save = None;
 			self.voice.stop();
@@ -7181,6 +7371,9 @@ impl eframe::App for Desktop {
 		);
 		self.messaging.sync_reading_zoom(ctx);
 		self.poll(ctx);
+		// Friend observations for an active follow must also flow while minimized:
+		// `poll` above applied the Gateway events they come from.
+		self.sync_spotify_friend();
 		// Here too, not only in `ui`: a timed status must end while the window is minimized or
 		// hidden, when eframe runs only `logic`.
 		self.sync_own_presence(ctx);

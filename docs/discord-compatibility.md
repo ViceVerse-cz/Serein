@@ -2958,7 +2958,7 @@ offline coverage; normal-account behavior remains unofficial and live-unverified
 
 Spotify cards use supplied album artwork, song title and artist, with a large Spotify
 logo when artwork is absent. Valid start/end timestamps drive a clamped, read-only
-elapsed/total progress bar. This does not control playback or implement Listen Along.
+elapsed/total progress bar. Opt-in playback control and Listen Along are described below.
 The unofficial `spotify:` image mapping follows
 [discord.py](https://github.com/Rapptz/discord.py/blob/master/discord/activity.py):
 only a 40-character hexadecimal image ID can resolve to `https://i.scdn.co/image/{id}`.
@@ -2974,13 +2974,35 @@ Spotify's [`GET /v1/me/player`](https://developer.spotify.com/documentation/web-
 The token route and outgoing activity fields follow
 [discord.py-self](https://github.com/dolfies/discord.py-self/blob/master/discord/connections.py).
 The linked token must grant `user-read-playback-state`; that scope and end-to-end publication
-remain live-unverified. No local Spotify IPC, playback control or extra Spotify login is used.
+remain live-unverified. No local Spotify IPC or extra Spotify login is used.
 Paused, private, local-file, ad, episode, unavailable or failed playback clears the activity;
 Invisible stops polling and clears publication. Spotify shares the existing rate-limited Gateway
 sender alongside games/custom status. The local profile previews Spotify when no game is active.
 Unlinking or disabling Spotify activity is detected on the next poll; service cooldowns apply.
 Track-end polls retain the previous activity while awaiting the next response, with a
 10–30 second request timeout instead of cancelling immediately at the old track deadline.
+With the device-local opt-in in Settings → Activity, Spotify cards also act. A friend's
+Spotify card offers Listen Along: Serein retains only the 22-character track ID and
+timestamps from their presence activity, starts the same track at the same offset on the
+signed-in account's Spotify device, and follows announced track changes while listening
+along (pausing when the friend stops). The signed-in account's own card gains play,
+pause, next and previous controls driven by the same session bearer. Unofficial:
+Discord's connection access-token endpoint has no documented playback scope, so control
+needs Spotify's documented `user-modify-playback-state` on an unofficial token; scope
+support, Premium enforcement and device routing remain live-unverified. Control uses
+Spotify's documented player endpoints — `PUT /v1/me/player/play` (track URI plus
+`position_ms`, or an empty body to resume), `PUT /v1/me/player/pause`,
+`POST /v1/me/player/next` and `POST /v1/me/player/previous` — on the fixed
+`https://api.spotify.com` origin. A request is issued only from an explicit click or an
+announced track change, at most one playback command is in flight in the worker, and
+401/403/404/429 answers map to fixed notices (expired access, Premium or permission
+required, no active device, rate limited) honoring Retry-After. The opt-in is off by
+default and gates only following and control: presence polling and publication run
+whenever the user is visible, with or without it. Disabling it (or going Invisible)
+ends any follow, pausing the device only while it still plays the followed track.
+A failed follow play retries with backoff at most twice before giving up, a bare
+429 without Retry-After falls back to a default cooldown, and the card disables
+its buttons while a request is in flight.
 The offline debug command is `cargo run --locked -p serein --features demo -- --demo --demo-check-spotify`.
 
 ### Outgoing message forwarding

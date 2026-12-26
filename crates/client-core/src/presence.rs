@@ -722,6 +722,7 @@ mod tests {
 			small_image: None,
 			ends_at: None,
 			started_at: None,
+			sync_id: None,
 		};
 		let mut state = state();
 		let revision = state.revision;
@@ -1471,6 +1472,7 @@ mod tests {
 			small_image: None,
 			ends_at: None,
 			started_at: None,
+			sync_id: None,
 		}
 	}
 

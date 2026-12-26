@@ -57,6 +57,11 @@ pub struct Connection {
 	pub registered_games: watch::Sender<Vec<model::registered_games::RegisteredGame>>,
 	pub running_game: watch::Receiver<Option<model::registered_games::RunningGame>>,
 	pub spotify_activity: watch::Receiver<Option<discord_protocol::spotify::Activity>>,
+	pub spotify_enabled: watch::Sender<bool>,
+	pub spotify_commands: mpsc::Sender<crate::spotify::Command>,
+	pub spotify_status: watch::Receiver<crate::spotify::Status>,
+	pub spotify_friend:
+		watch::Sender<Option<(model::Id, Option<discord_protocol::spotify::FriendTrack>)>>,
 	/// A local Rich Presence client asked the client to show an invite: counter and code.
 	pub rpc_invite: watch::Receiver<Option<(u64, String)>>,
 	pub activity_observation: watch::Receiver<discord_gateway::ActivityObservation>,
@@ -281,6 +286,11 @@ impl Connection {
 		let (running_send, running_game) = watch::channel(None);
 		let (spotify_send, spotify_activity) = watch::channel(None);
 		let spotify_receive = spotify_activity.clone();
+		let (spotify_enabled, spotify_enabled_receive) = watch::channel(false);
+		let (spotify_commands, spotify_command_receive) = mpsc::channel(16);
+		let (spotify_status_send, spotify_status) =
+			watch::channel(crate::spotify::Status::default());
+		let (spotify_friend, spotify_friend_receive) = watch::channel(None);
 		let (invite_send, rpc_invite) = watch::channel(None);
 		let (activity_observed, activity_observation) =
 			watch::channel(discord_gateway::ActivityObservation::Unconfirmed);
@@ -400,7 +410,7 @@ impl Connection {
 				}}));
 				let _spotify_task=AbortTask(tokio::spawn({let (identity,wake,api,presence)=(identity.clone(),wake.clone(),api.clone(),presence_receive.clone());async move {
 					let Some(user)=identified(identity).await else {return;};
-					crate::spotify::run(api,user.id,presence,spotify_send,wake).await
+					crate::spotify::run(api,user.id,presence,spotify_send,spotify_enabled_receive,spotify_command_receive,spotify_friend_receive,spotify_status_send,wake).await
 				}}));
 				let _idle_task=AbortTask(tokio::spawn(run_auto_idle(auto_idle_receive,afk,wake.clone(),platform::idle::system_idle)));
                 let (recipient_scope,mut recipient_scope_changed)=watch::channel(0u64);
@@ -1013,6 +1023,10 @@ impl Connection {
 			running_game,
 			custom_rich_presence,
 			spotify_activity,
+			spotify_enabled,
+			spotify_commands,
+			spotify_status,
+			spotify_friend,
 			rpc_invite,
 			activity_observation,
 			activity_sharing,

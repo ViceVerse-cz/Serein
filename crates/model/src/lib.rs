@@ -903,8 +903,10 @@ pub struct RichActivity {
 	pub small_image: Option<ActivityImage>,
 	/// Unix milliseconds, as supplied by the activity producer.
 	pub started_at: Option<u64>,
-	/// Activity end in Unix milliseconds; may be present without a start for a countdown.
 	pub ends_at: Option<u64>,
+	/// Spotify track ID a listening activity names, so another client can start the same
+	/// track. Retained only in the 22-character base62 shape; never a credential.
+	pub sync_id: Option<String>,
 }
 pub const MAX_ACTIVITY_TIMESTAMP: u64 = 9_007_199_254_740_991;
 impl RichActivity {
@@ -922,12 +924,16 @@ impl RichActivity {
 			&& self.ends_at.is_none_or(|end| {
 				end <= MAX_ACTIVITY_TIMESTAMP && self.started_at.is_none_or(|start| end > start)
 			})
+			&& self.sync_id.as_deref().is_none_or(|id| {
+				id.len() == 22 && id.bytes().all(|byte| byte.is_ascii_alphanumeric())
+			})
 	}
 	pub fn heap_bytes(&self) -> usize {
 		self.name.capacity()
 			+ self.details.as_ref().map_or(0, String::capacity)
 			+ self.state.as_ref().map_or(0, String::capacity)
 			+ self.large_text.as_ref().map_or(0, String::capacity)
+			+ self.sync_id.as_ref().map_or(0, String::capacity)
 			+ self.image.as_ref().map_or(0, ActivityImage::heap_bytes)
 			+ self
 				.small_image
@@ -1169,6 +1175,7 @@ mod presence_tests {
 			small_image: None,
 			ends_at: None,
 			started_at: None,
+			sync_id: None,
 		};
 		let mut presence = MemberPresence {
 			user: Id(2),

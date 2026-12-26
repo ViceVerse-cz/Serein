@@ -70,6 +70,7 @@ fn main() {
 						small_image: None,
 						started_at: None,
 						ends_at: None,
+						sync_id: None,
 					}]
 				} else {
 					vec![]

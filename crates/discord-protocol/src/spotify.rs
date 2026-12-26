@@ -73,6 +73,7 @@ impl Activity {
 			small_image: None,
 			started_at: self.timestamps.start,
 			ends_at: self.timestamps.end,
+			sync_id: Some(self.sync_id.clone()),
 		}
 	}
 }
@@ -209,4 +210,195 @@ pub fn decode_playback(
 	};
 	activity.validate()?;
 	Ok(Some(activity))
+}
+
+/// One friend's listening position, read from their retained presence activity. The
+/// track identity and timestamps are the only fields a Listen Along needs; they carry
+/// no credential and are never published.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FriendTrack {
+	pub sync_id: String,
+	pub started_at: Option<u64>,
+	pub ends_at: Option<u64>,
+}
+
+impl FriendTrack {
+	/// The track a Spotify listening activity names, if it names one in the retained
+	/// 22-character shape.
+	pub fn from_activity(activity: &RichActivity) -> Option<Self> {
+		if activity.kind != 2 || !activity.name.eq_ignore_ascii_case("Spotify") {
+			return None;
+		}
+		let sync_id = activity
+			.sync_id
+			.as_ref()
+			.filter(|id| spotify_id(id))?
+			.clone();
+		Some(Self {
+			sync_id,
+			started_at: activity.started_at,
+			ends_at: activity.ends_at,
+		})
+	}
+
+	/// Playback offset in milliseconds at `now_ms`; `None` once the announced track has
+	/// ended. A start in the future (clock skew) clamps to the beginning.
+	pub fn position_ms(&self, now_ms: u64) -> Option<u64> {
+		if self.ends_at.is_some_and(|end| now_ms >= end) {
+			return None;
+		}
+		Some(
+			self.started_at
+				.map_or(0, |start| now_ms.saturating_sub(start)),
+		)
+	}
+}
+
+/// The signed-in account's own playback, including while paused, for the local
+/// transport controls. Unlike the shared activity this never leaves the device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ControllerState {
+	pub is_playing: bool,
+	pub title: String,
+	pub artist: String,
+	/// The device's current track in the retained 22-character shape, when named.
+	pub sync_id: Option<String>,
+}
+
+/// Paused playback still yields a state; episodes, ads without an item and unnamed
+/// tracks yield none. Malformed or oversized responses are errors, never estimates.
+pub fn decode_controller(bytes: &[u8]) -> Result<Option<ControllerState>, DecodeError> {
+	if bytes.len() > MAX_PLAYBACK_BYTES {
+		return Err(DecodeError);
+	}
+	let playback: Playback<'_> = serde_json::from_slice(bytes).map_err(|_| DecodeError)?;
+	if playback.currently_playing_type != "track" {
+		return Ok(None);
+	}
+	let Some(item) = playback.item else {
+		return Ok(None);
+	};
+	let track: Track = serde_json::from_str(item.get()).map_err(|_| DecodeError)?;
+	if track.kind != "track" || track.artists.len() > 64 {
+		return Err(DecodeError);
+	}
+	let Some(title) = text(&track.name) else {
+		return Ok(None);
+	};
+	let artists = track
+		.artists
+		.iter()
+		.take(5)
+		.map(|a| a.name.replace(';', ""))
+		.collect::<Vec<_>>()
+		.join("; ");
+	Ok(Some(ControllerState {
+		is_playing: playback.is_playing,
+		title,
+		artist: text(&artists).unwrap_or_default(),
+		sync_id: track.id.filter(|id| spotify_id(id)),
+	}))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	const TRACK: &str = "0uabcDEF1234567890ABCD";
+
+	fn playback(is_playing: bool, item: &str) -> String {
+		format!(
+			r#"{{"is_playing":{is_playing},"progress_ms":1000,"currently_playing_type":"track","item":{item}}}"#
+		)
+	}
+
+	fn track(artists: &str) -> String {
+		format!(
+			r#"{{"id":"{TRACK}","name":"Song","duration_ms":200000,"is_local":false,"type":"track","artists":[{artists}],"album":{{"name":"Album","images":[]}}}}"#
+		)
+	}
+
+	#[test]
+	fn controller_state_covers_playing_and_paused_tracks() {
+		let item = track(r#"{"name":"One"},{"name":"Two"}"#);
+		assert_eq!(
+			decode_controller(playback(true, &item).as_bytes()).unwrap(),
+			Some(ControllerState {
+				is_playing: true,
+				title: "Song".into(),
+				artist: "One; Two".into(),
+				sync_id: Some(TRACK.into()),
+			})
+		);
+		assert!(
+			!decode_controller(playback(false, &item).as_bytes())
+				.unwrap()
+				.unwrap()
+				.is_playing
+		);
+	}
+
+	#[test]
+	fn controller_state_rejects_malformed_and_oversized_responses() {
+		assert!(decode_controller(b"{").is_err());
+		assert!(decode_controller(b"[]").is_err());
+		assert!(decode_controller(&vec![b'x'; MAX_PLAYBACK_BYTES + 1]).is_err());
+		let artists = (0..65)
+			.map(|_| r#"{"name":"A"}"#)
+			.collect::<Vec<_>>()
+			.join(",");
+		assert!(decode_controller(playback(true, &track(&artists)).as_bytes()).is_err());
+		let episode = playback(true, &track(r#"{"name":"One"}"#)).replace(
+			r#""currently_playing_type":"track""#,
+			r#""currently_playing_type":"episode""#,
+		);
+		assert_eq!(decode_controller(episode.as_bytes()).unwrap(), None);
+	}
+
+	#[test]
+	fn friend_track_position_clamps_skew_and_ends_at_the_announced_end() {
+		let track = FriendTrack {
+			sync_id: TRACK.into(),
+			started_at: Some(1_000),
+			ends_at: Some(5_000),
+		};
+		assert_eq!(track.position_ms(500), Some(0));
+		assert_eq!(track.position_ms(3_000), Some(2_000));
+		assert_eq!(track.position_ms(5_000), None);
+		assert_eq!(track.position_ms(6_000), None);
+		let open = FriendTrack {
+			sync_id: TRACK.into(),
+			started_at: None,
+			ends_at: None,
+		};
+		assert_eq!(open.position_ms(6_000), Some(0));
+	}
+
+	#[test]
+	fn friend_track_requires_a_named_spotify_track() {
+		let mut activity = RichActivity {
+			kind: 2,
+			name: "Spotify".into(),
+			details: Some("Song".into()),
+			state: None,
+			large_text: None,
+			image: None,
+			small_image: None,
+			started_at: Some(1_000),
+			ends_at: Some(5_000),
+			sync_id: Some(TRACK.into()),
+		};
+		assert_eq!(
+			FriendTrack::from_activity(&activity).unwrap().sync_id,
+			TRACK
+		);
+		activity.sync_id = None;
+		assert_eq!(FriendTrack::from_activity(&activity), None);
+		activity.sync_id = Some(TRACK.into());
+		activity.kind = 0;
+		assert_eq!(FriendTrack::from_activity(&activity), None);
+		activity.kind = 2;
+		activity.name = "Other".into();
+		assert_eq!(FriendTrack::from_activity(&activity), None);
+	}
 }
