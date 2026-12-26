@@ -2039,21 +2039,22 @@ impl DiscordApi {
 				with_mutuals,
 				cosmetics,
 			} => {
-				let mut path = format!(
-					"/users/{user}/profile?with_mutual_guilds={with_mutuals}&with_mutual_friends={with_mutuals}&with_mutual_friends_count=false"
-				);
-				if let Some(guild) = guild {
-					path.push_str(&format!("&guild_id={guild}"));
-				}
 				let result = async {
-					let bytes = self
-						.request_limited(Method::GET, &path, None, profile::MAX_PROFILE_WIRE)
-						.await?;
-					let mut profile = profile::decode_profile(&bytes, guild, with_mutuals)
-						.map_err(|_| Failure::Protocol)?;
-					if profile.user.id != user {
-						return Err(Failure::Protocol);
-					}
+					let mut profile = match self.fetch_profile(user, guild, with_mutuals).await {
+						Ok(profile) => profile,
+						// A guild-scoped read can fail for someone no longer in that server
+						// (or with no mutual server); the global card is still fetchable.
+						// Only a refused or unreadable answer: a block or outage must not send
+						// a second request.
+						Err(failure)
+							if guild.is_some()
+								&& matches!(failure, Failure::Forbidden | Failure::Protocol) =>
+						{
+							// The fallback's own failure is the current, actionable one.
+							self.fetch_profile(user, None, with_mutuals).await?
+						}
+						Err(failure) => return Err(failure),
+					};
 					// Optional names/artwork must not hold the entire profile behind slow reads
 					// or a shared service cooldown. Dropping these reads is safe: they never write.
 					let effect = profile.effect_sku.filter(|_| cosmetics.effects);
@@ -4377,6 +4378,68 @@ mod tests {
 		));
 		server.await.unwrap();
 		assert_eq!(api.requests.available_permits(), 4);
+	}
+	#[tokio::test]
+	async fn guild_scoped_profile_failure_falls_back_to_global_profile() {
+		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let mut api = DiscordApi::new(Arc::new(
+			SessionSecret::from_owner_input("SYNTHETIC_FALLBACK_TOKEN".into()).unwrap(),
+		))
+		.unwrap();
+		api.base = format!("http://{}", listener.local_addr().unwrap());
+		let server = tokio::spawn(async move {
+			let replies = [
+				(
+					"guild_id=2",
+					"403 Forbidden",
+					"{\"message\":\"Missing Permissions\",\"code\":50001}",
+				),
+				(
+					"guilds=true&with_mutual_friends=true&with_mutual_friends_count=false HTTP/1.1",
+					"200 OK",
+					"{\"user\":{\"id\":\"5\",\"username\":\"Synthetic\"},\"user_profile\":{\"bio\":\"About\"},\"mutual_guilds\":null,\"mutual_friends\":null}",
+				),
+				("GET /users/5/badges", "404 Not Found", "{\"code\":0}"),
+			];
+			for (needle, status, body) in replies {
+				let (mut stream, _) = listener.accept().await.unwrap();
+				let mut buffer = [0; 4096];
+				let n = stream.read(&mut buffer).await.unwrap();
+				let request = std::str::from_utf8(&buffer[..n]).unwrap();
+				assert!(request.contains(needle), "{request}");
+				stream
+					.write_all(
+						format!(
+							"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+							body.len()
+						)
+						.as_bytes(),
+					)
+					.await
+					.unwrap();
+			}
+		});
+		let event = api
+			.execute(Command::Profile {
+				user: model::Id(5),
+				guild: Some(model::Id(2)),
+				request: 3,
+				with_mutuals: true,
+				cosmetics: Default::default(),
+			})
+			.await;
+		let Event::Profile {
+			result: Ok(profile),
+			..
+		} = event
+		else {
+			panic!("global fallback profile expected");
+		};
+		assert_eq!(profile.user.id, model::Id(5));
+		assert!(profile.guild.is_none());
+		assert_eq!(profile.bio, "About");
+		assert!(!profile.limited && !profile.edit_incomplete);
+		server.await.unwrap();
 	}
 	#[tokio::test]
 	async fn explicit_dm_ring_and_decline_use_only_scoped_routes() {

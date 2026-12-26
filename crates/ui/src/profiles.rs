@@ -5455,6 +5455,7 @@ pub fn synthetic(user: &User, guild: Option<Id>) -> model::UserProfile {
         badge_catalog: Some(Box::new(crate::badges::synthetic_catalog())),
         private: false,
         limited: false,
+        edit_incomplete: false,
     }
 }
 
@@ -6981,6 +6982,7 @@ mod tests {
 		let painted = |private: bool| {
 			let mut data = synthetic(&user, None);
 			data.private = private;
+			data.limited = true;
 			let view = ProfileView {
 				user: user.id,
 				guild: None,
@@ -7045,9 +7047,22 @@ mod tests {
 				.iter()
 				.any(|text| text == "MEMBER SINCE" || text == "NOTE")
 		);
+		// Truncated identity text still warns on a private profile.
+		assert!(
+			private
+				.iter()
+				.any(|text| text == "Unable to load parts of profile"),
+			"{private:?}"
+		);
 		let public = painted(false);
 		assert!(!public.iter().any(|text| text == "Private Profile"));
 		assert!(public.iter().any(|text| text == "MEMBER SINCE"));
+		assert!(
+			public
+				.iter()
+				.any(|text| text == "Unable to load parts of profile"),
+			"{public:?}"
+		);
 	}
 
 	/// Checks that the hidden-profile-notes tweak leaves the note section out of profiles.

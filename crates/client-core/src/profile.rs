@@ -397,7 +397,7 @@ impl State {
 			&& !self.own_profile.reload_required
 			&& self.own_profile.generation == self.generation
 			&& self.own_profile.data.as_ref().is_some_and(|data| {
-				!data.limited
+				!data.edit_incomplete
 					&& self
 						.user
 						.as_ref()
@@ -534,9 +534,9 @@ impl State {
 					self.clear_profile();
 				}
 				self.own_profile.error = data
-					.limited
+					.edit_incomplete
 					.then_some("Full profile unavailable; editing is disabled");
-				self.own_profile.reload_required = data.limited;
+				self.own_profile.reload_required = data.edit_incomplete;
 				if let Some(server_data) = &mut self.own_server_profile.data
 					&& server_data.user.id == user
 				{
@@ -671,7 +671,7 @@ impl State {
 			&& self.own_server_profile.guild == Some(guild)
 			&& self.guilds.iter().any(|entry| entry.id == guild)
 			&& self.own_server_profile.data.as_ref().is_some_and(|data| {
-				!data.limited
+				!data.edit_incomplete
 					&& self
 						.user
 						.as_ref()
@@ -829,9 +829,9 @@ impl State {
 				self.refresh_own_server_member(user, guild, nick.as_deref());
 				self.invalidate_server_profile(user, guild);
 				self.own_server_profile.error = data
-					.limited
+					.edit_incomplete
 					.then_some("Full server profile unavailable; editing is disabled");
-				self.own_server_profile.reload_required = data.limited;
+				self.own_server_profile.reload_required = data.edit_incomplete;
 				self.own_server_profile.data = Some(*data);
 			}
 			result => {
@@ -1236,6 +1236,7 @@ mod tests {
 			badge_catalog: None,
 			private: false,
 			limited: false,
+			edit_incomplete: false,
 		})
 	}
 
@@ -1680,6 +1681,24 @@ mod tests {
 				},
 			});
 			assert!(state.own_profile.loading);
+			complete_own(&mut state, Ok(own_data("Before")));
+			assert!(state.can_save_own_profile());
+			// A warning-only profile still edits; missing editable fields do not.
+			let mut display_only = own_data("DisplayOnly");
+			display_only.limited = true;
+			state.load_own_profile();
+			complete_own(&mut state, Ok(display_only));
+			assert!(state.can_save_own_profile());
+			let mut incomplete = own_data("Incomplete");
+			incomplete.edit_incomplete = true;
+			state.load_own_profile();
+			complete_own(&mut state, Ok(incomplete));
+			assert!(
+				!state.can_save_own_profile()
+					&& state.own_profile.reload_required
+					&& state.own_profile.error.is_some()
+			);
+			state.load_own_profile();
 			complete_own(&mut state, Ok(own_data("Before")));
 			assert!(state.can_save_own_profile());
 			assert!(
@@ -2200,6 +2219,7 @@ mod tests {
 					badge_catalog: None,
 					private: false,
 					limited: false,
+					edit_incomplete: false,
 				})
 			}
 			let mut state = State {
@@ -2414,6 +2434,7 @@ mod tests {
 					badge_catalog: None,
 					private: false,
 					limited: false,
+					edit_incomplete: false,
 				})
 			};
 			let channel = |id| model::Channel {
