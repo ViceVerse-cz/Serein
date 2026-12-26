@@ -2008,7 +2008,8 @@ impl Voice {
 			} else if let Some(error) = preview.camera.error() {
 				ui.camera_test_requested = false;
 				ui.camera_test_status = "";
-				ui.toasts.push(ui::design::Level::Error, error);
+				ui.toasts
+					.push(ui::design::Level::Error, ui::i18n::translate_if_key(error));
 			}
 		}
 		if !ui.camera_test_requested {
@@ -2165,7 +2166,9 @@ impl Voice {
 				ui.voice_camera_status = "";
 				ui.toasts.push(
 					ui::design::Level::Error,
-					error.unwrap_or("Camera stopped; reconnect securely before turning it on"),
+					ui::i18n::translate_if_key(
+						error.unwrap_or("Camera stopped; reconnect securely before turning it on"),
+					),
 				);
 				return state.set_call_camera(false);
 			}

@@ -267,7 +267,7 @@ impl Audio {
 						metrics.capture_event(CaptureEvent::Revision);
 						streams = None;
 					}
-					if let Some((_, active)) = &streams
+					if let Some((_, active)) = &mut streams
 						&& Instant::now() >= next_default_check
 					{
 						next_default_check = Instant::now() + Duration::from_secs(1);
@@ -277,17 +277,20 @@ impl Audio {
 							streams = None;
 							continue;
 						}
+						if active.input_host.is_some() && active.default_input_changed(&current) {
+							active.close_microphone(&worker_gate);
+							next_input_retry = Instant::now();
+							metrics.capture_event(CaptureEvent::DefaultChanged);
+						}
 					}
 					#[cfg(target_os = "linux")]
 					if !worker_gate.wants_input() {
 						// Release capture even during a rekey. Never rebuild the
 						// speaker or count intentional silence as a device error.
 						if let Some((_, active)) = &mut streams
-							&& active._input.take().is_some()
+							&& active._input.is_some()
 						{
-							active.input_id = None;
-							active.input = rtrb::RingBuffer::new(8).1;
-							worker_gate.echo_reset.store(true, Ordering::Release);
+							active.close_microphone(&worker_gate);
 						}
 						next_input_retry = Instant::now();
 						rebuild_devices_for_input = false;
@@ -415,10 +418,8 @@ impl Audio {
 					}
 					if microphone_retired(&worker_gate, revision, active._input.is_some()) {
 						metrics.capture_event(CaptureEvent::MicrophoneError);
-						active._input = None;
-						active.input_id = None;
+						active.close_microphone(&worker_gate);
 						next_input_retry = Instant::now() + Duration::from_secs(2);
-						worker_gate.echo_reset.store(true, Ordering::Release);
 						emit(Ok(())); // Wake the UI for the recoverable microphone warning.
 					}
 					if active._input.is_none()
@@ -428,7 +429,11 @@ impl Audio {
 					{
 						next_input_retry = Instant::now() + Duration::from_secs(2);
 						let was_failed = microphone_failed(&worker_gate, revision);
-						let device = choose(&active.host, current.input.as_deref(), true).ok();
+						let device = active.retry_input_device(current.input.as_deref());
+						if device.as_ref().is_some_and(|(_, host)| host.is_some()) {
+							// A different backend does not need to reconfigure working ALSA playback.
+							rebuild_devices_for_input = false;
+						}
 						match microphone_retry(
 							device,
 							&mut rebuild_devices_for_input,
@@ -437,8 +442,9 @@ impl Audio {
 						) {
 							// The next iteration retires the pair for the new revision.
 							MicrophoneRetry::ReopenDevices => continue,
-							MicrophoneRetry::ReopenInput(input) => {
-								match active.try_reopen_input(&input, &worker_gate, revision) {
+							MicrophoneRetry::ReopenInput((input, host)) => {
+								match active.try_reopen_input(&input, host, &worker_gate, revision)
+								{
 									Some(healthy) => {
 										metrics.capture_event(CaptureEvent::Opened);
 										if healthy {
@@ -845,6 +851,8 @@ struct Streams {
 	// Reuse the connection that owns these streams for polling and microphone retries.
 	// A new PulseAudio host opens a server connection and reactor thread.
 	host: cpal::Host,
+	// Present when shared capture recovered independently of the playback host.
+	input_host: Option<cpal::Host>,
 	processing: Processing,
 	input_gate: crate::activity::InputGate,
 	input_callbacks: u64,
@@ -918,9 +926,37 @@ impl Streams {
 			settings.output.as_deref(),
 			self.output_id.as_deref(),
 			|| id(self.host.default_output_device()),
-		) || default_device_changed(settings.input.as_deref(), self.input_id.as_deref(), || {
-			id(self.host.default_input_device())
+		) || (self.input_host.is_none() && self.default_input_changed(settings))
+	}
+	fn default_input_changed(&self, settings: &Devices) -> bool {
+		let host = self.input_host.as_ref().unwrap_or(&self.host);
+		default_device_changed(settings.input.as_deref(), self.input_id.as_deref(), || {
+			host.default_input_device()?
+				.id()
+				.ok()
+				.map(|id| id.to_string())
 		})
+	}
+	fn retry_input_device(
+		&self,
+		selection: Option<&str>,
+	) -> Option<(cpal::Device, Option<cpal::Host>)> {
+		#[cfg(target_os = "linux")]
+		if self.host.id() == cpal::HostId::Alsa
+			&& selection.is_none_or(|id| selection_for_host(cpal::HostId::PulseAudio, id))
+		{
+			// Discover the shared service again after an ALSA fallback. Probe only
+			// on a capture retry, and never open ALSA capture for a default input.
+			let host = cpal::default_host();
+			if host.id() == cpal::HostId::Alsa {
+				return None;
+			}
+			let input = choose(&host, selection, true).ok()?;
+			return Some((input, Some(host)));
+		}
+		choose(&self.host, selection, true)
+			.ok()
+			.map(|input| (input, None))
 	}
 	fn open(
 		settings: &Devices,
@@ -1000,6 +1036,7 @@ impl Streams {
 			.map_err(|_| "Could not start speaker playback")?;
 		Ok(Self {
 			host,
+			input_host: None,
 			input_callbacks: gate.input_callbacks.load(Ordering::Acquire),
 			input_opened: Instant::now(),
 			_input: input_stream,
@@ -1013,19 +1050,33 @@ impl Streams {
 			input_id,
 		})
 	}
+	fn close_microphone(&mut self, gate: &Gate) {
+		self._input = None;
+		self.input_host = None;
+		self.input_id = None;
+		self.input = rtrb::RingBuffer::new(8).1;
+		gate.echo_reset.store(true, Ordering::Release);
+	}
 	/// Reopens the microphone alone. `None` means the stream did not open; `Some(healthy)`
 	/// means it did, and `healthy` is false when it already reported a fatal error.
 	fn try_reopen_input(
 		&mut self,
 		input: &cpal::Device,
+		input_host: Option<cpal::Host>,
 		gate: &Arc<Gate>,
 		revision: u64,
 	) -> Option<bool> {
 		match gate.reopen_input(revision, || {
-			open_input_stream(&self.host, input, gate, revision)
+			open_input_stream(
+				input_host.as_ref().unwrap_or(&self.host),
+				input,
+				gate,
+				revision,
+			)
 		}) {
 			Ok((stream, input_read, id)) => {
 				self._input = Some(stream);
+				self.input_host = input_host;
 				self.input = input_read;
 				self.input_id = id;
 				self.input_callbacks = gate.input_callbacks.load(Ordering::Acquire);
