@@ -77,6 +77,8 @@ pub struct Gate {
 	input_enabled: AtomicBool,
 	#[cfg(target_os = "linux")]
 	microphone_paused: AtomicBool,
+	#[cfg(target_os = "linux")]
+	shared_input_generation: AtomicU64,
 	input_gain: AtomicU16,
 	output_gain: AtomicU16,
 	echo_reset: AtomicBool,
@@ -109,6 +111,8 @@ impl Default for Gate {
 			input_enabled: AtomicBool::new(true),
 			#[cfg(target_os = "linux")]
 			microphone_paused: AtomicBool::new(false),
+			#[cfg(target_os = "linux")]
+			shared_input_generation: AtomicU64::new(0),
 			input_gain: AtomicU16::new(100),
 			output_gain: AtomicU16::new(100),
 			echo_reset: AtomicBool::new(false),
@@ -171,6 +175,13 @@ impl Gate {
 		}
 		self.input_retrying.store(false, Ordering::Release);
 		result
+	}
+	#[cfg(target_os = "linux")]
+	fn shared_input_key(&self, revision: u64) -> SharedInputKey {
+		(
+			revision,
+			self.shared_input_generation.load(Ordering::Acquire),
+		)
 	}
 	fn wants_input(&self) -> bool {
 		#[cfg(target_os = "linux")]
@@ -256,7 +267,7 @@ impl Audio {
 				let mut next_default_check = Instant::now();
 				let mut next_input_retry = Instant::now() + Duration::from_secs(2);
 				#[cfg(target_os = "linux")]
-				let mut shared_input = SharedInputDiscovery::default();
+				let mut shared_input = SharedInputJobs::default();
 				let mut rebuild_devices_for_input = false;
 				'audio: while !worker_gate.stopped.load(Ordering::Acquire) {
 					let revision = worker_gate.revision.load(Ordering::Acquire);
@@ -298,7 +309,13 @@ impl Audio {
 							streams = None;
 							continue;
 						}
-						if active.input_host.is_some() && active.default_input_changed(&current) {
+						#[cfg(target_os = "linux")]
+						if worker_gate.can_open_input(revision)
+							&& active.shared_default_changed(
+								&current,
+								&mut shared_input.default_device,
+								worker_gate.shared_input_key(revision),
+							) {
 							active.close_microphone(&worker_gate);
 							next_input_retry = Instant::now();
 							metrics.capture_event(CaptureEvent::DefaultChanged);
@@ -451,7 +468,7 @@ impl Audio {
 							#[cfg(target_os = "linux")]
 							&mut shared_input,
 							#[cfg(target_os = "linux")]
-							revision,
+							worker_gate.shared_input_key(revision),
 						)
 						&& worker_gate.can_open_input(revision)
 					{
@@ -470,8 +487,14 @@ impl Audio {
 							// The next iteration retires the pair for the new revision.
 							MicrophoneRetry::ReopenDevices => continue,
 							MicrophoneRetry::ReopenInput((input, host)) => {
-								match active.try_reopen_input(&input, host, &worker_gate, revision)
-								{
+								match active.try_reopen_input(
+									&input,
+									host,
+									&worker_gate,
+									revision,
+									#[cfg(target_os = "linux")]
+									shared_input.retirement.as_ref(),
+								) {
 									Ok(Some(healthy)) => {
 										metrics.capture_event(CaptureEvent::Opened);
 										if healthy {
@@ -680,6 +703,9 @@ impl Audio {
 	#[cfg(target_os = "linux")]
 	pub fn set_microphone_paused(&self, paused: bool) {
 		if self.gate.microphone_paused.swap(paused, Ordering::AcqRel) != paused {
+			self.gate
+				.shared_input_generation
+				.fetch_add(1, Ordering::AcqRel);
 			self.gate.capture_generation.fetch_add(1, Ordering::AcqRel);
 			self.gate.echo_reset.store(true, Ordering::Release);
 			self.thread.unpark();
@@ -879,14 +905,88 @@ fn microphone_retry<T>(
 	}
 }
 
-type InputDevice = (cpal::Device, Option<cpal::Host>);
-type OpenedInput = (cpal::Stream, rtrb::Consumer<Frame>, Option<String>);
+#[cfg(target_os = "linux")]
+type SharedInputKey = (u64, u64);
+
+type InputDevice = (cpal::Device, Option<Arc<cpal::Host>>);
+type OpenedInput = (InputStream, rtrb::Consumer<Frame>, Option<String>);
+
+enum InputStream {
+	Direct(cpal::Stream),
+	#[cfg(target_os = "linux")]
+	Shared(DeferredInputDrop<cpal::Stream>),
+}
+impl InputStream {
+	fn stream(&self) -> &cpal::Stream {
+		match self {
+			Self::Direct(stream) => stream,
+			#[cfg(target_os = "linux")]
+			Self::Shared(stream) => stream.input.as_ref().expect("owned shared capture"),
+		}
+	}
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct SharedInputJobs {
+	device: SharedInputDiscovery<InputDevice>,
+	default_device: SharedInputDiscovery<String>,
+	retirement: Option<SharedInputRetirement<cpal::Stream>>,
+}
+
+/// A single shared capture can be active or retiring. Playback can keep running
+/// while CPAL joins native recording threads that are waiting on the server.
+#[cfg(target_os = "linux")]
+struct SharedInputRetirement<T> {
+	ready: Arc<AtomicBool>,
+	send: mpsc::SyncSender<T>,
+}
+#[cfg(target_os = "linux")]
+impl<T: Send + 'static> SharedInputRetirement<T> {
+	fn new() -> std::io::Result<Self> {
+		let (send, receive) = mpsc::sync_channel::<T>(1);
+		let ready = Arc::new(AtomicBool::new(true));
+		let worker_ready = ready.clone();
+		std::thread::Builder::new()
+			.name("voice-input-retirement".into())
+			.spawn(move || {
+				while let Ok(input) = receive.recv() {
+					drop(input);
+					worker_ready.store(true, Ordering::Release);
+				}
+			})?;
+		Ok(Self { ready, send })
+	}
+
+	fn defer(&self, input: T) -> DeferredInputDrop<T> {
+		self.ready.store(false, Ordering::Release);
+		DeferredInputDrop {
+			input: Some(input),
+			send: self.send.clone(),
+		}
+	}
+}
+
+#[cfg(target_os = "linux")]
+struct DeferredInputDrop<T> {
+	input: Option<T>,
+	send: mpsc::SyncSender<T>,
+}
+#[cfg(target_os = "linux")]
+impl<T> Drop for DeferredInputDrop<T> {
+	fn drop(&mut self) {
+		// A new input cannot open while a previous one is active or retiring.
+		if let Some(input) = self.input.take() {
+			let _ = self.send.try_send(input);
+		}
+	}
+}
 
 /// One outstanding shared input lookup per audio worker. Keep the slot while muted
 /// or changing devices so a stalled backend cannot accumulate discovery jobs.
 #[cfg(target_os = "linux")]
 struct SharedInputDiscovery<T> {
-	pending: Option<(u64, mpsc::Receiver<Option<T>>)>,
+	pending: Option<(SharedInputKey, mpsc::Receiver<Option<T>>)>,
 }
 
 #[cfg(target_os = "linux")]
@@ -900,7 +1000,7 @@ impl<T> Default for SharedInputDiscovery<T> {
 impl<T: Send + 'static> SharedInputDiscovery<T> {
 	fn poll<F: FnOnce() -> Option<T> + Send + 'static>(
 		&mut self,
-		revision: u64,
+		key: SharedInputKey,
 		discover: impl FnOnce() -> F,
 	) -> Poll<Option<T>> {
 		if let Some((requested, receiver)) = &self.pending {
@@ -909,7 +1009,7 @@ impl<T: Send + 'static> SharedInputDiscovery<T> {
 				Err(mpsc::TryRecvError::Empty) => return Poll::Pending,
 				Err(mpsc::TryRecvError::Disconnected) => None,
 			};
-			let current = *requested == revision;
+			let current = *requested == key;
 			self.pending = None;
 			return if current {
 				Poll::Ready(result)
@@ -929,7 +1029,7 @@ impl<T: Send + 'static> SharedInputDiscovery<T> {
 		{
 			return Poll::Ready(None);
 		}
-		self.pending = Some((revision, receive));
+		self.pending = Some((key, receive));
 		Poll::Pending
 	}
 }
@@ -939,12 +1039,12 @@ struct Streams {
 	// A new PulseAudio host opens a server connection and reactor thread.
 	host: cpal::Host,
 	// Present when shared capture recovered independently of the playback host.
-	input_host: Option<cpal::Host>,
+	input_host: Option<Arc<cpal::Host>>,
 	processing: Processing,
 	input_gate: crate::activity::InputGate,
 	input_callbacks: u64,
 	input_opened: Instant,
-	_input: Option<cpal::Stream>,
+	_input: Option<InputStream>,
 	_output: cpal::Stream,
 	input: rtrb::Consumer<Frame>,
 	output: rtrb::Producer<crate::PlaybackFrame>,
@@ -1016,25 +1116,58 @@ impl Streams {
 		) || (self.input_host.is_none() && self.default_input_changed(settings))
 	}
 	fn default_input_changed(&self, settings: &Devices) -> bool {
-		let host = self.input_host.as_ref().unwrap_or(&self.host);
 		default_device_changed(settings.input.as_deref(), self.input_id.as_deref(), || {
-			host.default_input_device()?
+			self.host
+				.default_input_device()?
 				.id()
 				.ok()
 				.map(|id| id.to_string())
 		})
 	}
+
+	#[cfg(target_os = "linux")]
+	fn shared_default_changed(
+		&self,
+		settings: &Devices,
+		discovery: &mut SharedInputDiscovery<String>,
+		key: SharedInputKey,
+	) -> bool {
+		if let (Some(host), Some(opened)) = (&self.input_host, &self.input_id)
+			&& settings.input.is_none()
+			&& let Poll::Ready(Some(current)) = discovery.poll(key, || {
+				let host = host.clone();
+				move || {
+					host.default_input_device()?
+						.id()
+						.ok()
+						.map(|id| id.to_string())
+				}
+			}) {
+			current != *opened
+		} else {
+			false
+		}
+	}
 	fn retry_input_device(
 		&self,
 		selection: Option<&String>,
-		#[cfg(target_os = "linux")] shared: &mut SharedInputDiscovery<InputDevice>,
-		#[cfg(target_os = "linux")] revision: u64,
+		#[cfg(target_os = "linux")] shared: &mut SharedInputJobs,
+		#[cfg(target_os = "linux")] key: SharedInputKey,
 	) -> Poll<Option<InputDevice>> {
 		#[cfg(target_os = "linux")]
 		if self.host.id() == cpal::HostId::Alsa
 			&& selection.is_none_or(|id| selection_for_host(cpal::HostId::PulseAudio, id))
 		{
-			return shared.poll(revision, || {
+			if shared.retirement.is_none() {
+				shared.retirement = SharedInputRetirement::new().ok();
+			}
+			let Some(retirement) = &shared.retirement else {
+				return Poll::Ready(None);
+			};
+			if !retirement.ready.load(Ordering::Acquire) {
+				return Poll::Pending;
+			}
+			return shared.device.poll(key, || {
 				let selection = selection.cloned();
 				move || {
 					// Shared host connection and device discovery can block.
@@ -1043,7 +1176,7 @@ impl Streams {
 						return None;
 					}
 					let input = choose(&host, selection.as_deref(), true).ok()?;
-					Some((input, Some(host)))
+					Some((input, Some(Arc::new(host))))
 				}
 			});
 		}
@@ -1073,7 +1206,7 @@ impl Streams {
 				revision,
 				rebuild_devices,
 				|| choose(&host, settings.input.as_deref(), true),
-				|input| open_input_stream(&host, &input, &gate, revision),
+				|input| open_input_stream(&host, &input, &gate, revision, InputStream::Direct),
 			) {
 				Ok(Some((stream, read, id))) => {
 					*microphone_opened = true;
@@ -1147,6 +1280,10 @@ impl Streams {
 	}
 	fn close_microphone(&mut self, gate: &Gate) {
 		self._input = None;
+		#[cfg(target_os = "linux")]
+		if self.input_host.is_some() {
+			gate.shared_input_generation.fetch_add(1, Ordering::AcqRel);
+		}
 		self.input_host = None;
 		self.input_id = None;
 		self.input = rtrb::RingBuffer::new(8).1;
@@ -1156,16 +1293,28 @@ impl Streams {
 	fn try_reopen_input(
 		&mut self,
 		input: &cpal::Device,
-		input_host: Option<cpal::Host>,
+		input_host: Option<Arc<cpal::Host>>,
 		gate: &Arc<Gate>,
 		revision: u64,
+		#[cfg(target_os = "linux")] retirement: Option<&SharedInputRetirement<cpal::Stream>>,
 	) -> Result<Option<bool>, &'static str> {
 		let opened = gate.reopen_input(revision, || {
 			open_input_stream(
-				input_host.as_ref().unwrap_or(&self.host),
+				input_host.as_deref().unwrap_or(&self.host),
 				input,
 				gate,
 				revision,
+				|stream| {
+					#[cfg(target_os = "linux")]
+					if input_host.is_some() {
+						return InputStream::Shared(
+							retirement
+								.expect("shared capture owns a retirement worker")
+								.defer(stream),
+						);
+					}
+					InputStream::Direct(stream)
+				},
 			)
 		})?;
 		Ok(opened.map(|(stream, input_read, id)| {
@@ -1195,6 +1344,7 @@ fn open_input_stream(
 	input: &cpal::Device,
 	gate: &Arc<Gate>,
 	revision: u64,
+	wrap: impl FnOnce(cpal::Stream) -> InputStream,
 ) -> Result<Option<OpenedInput>, &'static str> {
 	#[cfg(target_os = "macos")]
 	permission_macos::authorize(gate, revision)?;
@@ -1231,10 +1381,12 @@ fn open_input_stream(
 		}
 		_ => Err("Microphone sample format is not supported"),
 	}?;
+	let stream = wrap(stream);
 	if !gate.can_open_input(revision) {
 		return Ok(None);
 	}
 	stream
+		.stream()
 		.play()
 		.map_err(|_| "Could not start microphone; check system microphone permission")?;
 	Ok(Some((stream, input_read, input_id)))
@@ -2205,18 +2357,18 @@ mod tests {
 		let (release, blocked) = mpsc::sync_channel(1);
 		let (started, began) = mpsc::sync_channel(1);
 		assert_eq!(
-			discovery.poll(1, || move || {
+			discovery.poll((1, 0), || move || {
 				started.send(()).unwrap();
 				blocked.recv().ok()
 			}),
 			Poll::Pending
 		);
 		began.recv_timeout(Duration::from_secs(2)).unwrap();
-		for revision in [1, 2, 2] {
+		for key in [(1, 0), (2, 0), (1, 1)] {
 			// While the backend is blocked, the worker can keep polling and
 			// a new device revision cannot enqueue another lookup.
 			assert_eq!(
-				discovery.poll(revision, || || panic!("duplicate discovery")),
+				discovery.poll(key, || || panic!("duplicate discovery")),
 				Poll::Pending
 			);
 		}
@@ -2227,10 +2379,33 @@ mod tests {
 		send.send(completed).unwrap();
 		discovery.pending = Some((revision, recv));
 		assert_eq!(
-			discovery.poll(2, || || panic!("consumes the stale result first")),
+			discovery.poll((1, 1), || || panic!("consumes the stale result first")),
 			Poll::Pending
 		);
 		assert!(discovery.pending.is_none());
+	}
+
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn shared_microphone_retirement_does_not_wait_on_playback() {
+		struct SlowDrop(mpsc::SyncSender<()>, mpsc::Receiver<()>);
+		impl Drop for SlowDrop {
+			fn drop(&mut self) {
+				self.0.send(()).unwrap();
+				let _ = self.1.recv();
+			}
+		}
+
+		let retirement = SharedInputRetirement::new().unwrap();
+		let (started, entered) = mpsc::sync_channel(1);
+		let (release, waiting) = mpsc::sync_channel(1);
+		let input = retirement.defer(SlowDrop(started, waiting));
+		drop(input);
+		entered.recv_timeout(Duration::from_secs(2)).unwrap();
+		// The playback worker already regained control. A second shared
+		// capture must wait for the pending native teardown.
+		assert!(!retirement.ready.load(Ordering::Acquire));
+		release.send(()).unwrap();
 	}
 
 	#[cfg(target_os = "linux")]

@@ -297,7 +297,7 @@ mod tests {
 		let sample = gst::Sample::builder().buffer(&buffer).caps(&caps).build();
 		let rgb = packed_rgb(&sample).unwrap();
 		assert_eq!(rgb.len(), RGB_ROW_BYTES * HEIGHT);
-		for (index, row) in rgb.chunks_exact(RGB_ROW_BYTES).enumerate() {
+		for (index, row) in rgb.as_chunks::<RGB_ROW_BYTES>().0.iter().enumerate() {
 			assert!(row.iter().all(|&value| value == (index % 131) as u8));
 		}
 	}
