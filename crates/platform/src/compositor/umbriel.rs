@@ -8,7 +8,10 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::Arc;
+use std::sync::mpsc::Sender;
+
+use super::{Restored, Valid};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -21,10 +24,9 @@ const REPLY_LIMIT: u64 = 4 * 1024 * 1024;
 #[derive(Clone, Debug)]
 pub struct Umbriel(Sender<Request>);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Request {
 	Hide,
-	Show,
+	Show { valid: Valid, unconditional: bool },
 }
 
 impl Umbriel {
@@ -53,12 +55,39 @@ impl Umbriel {
 			.spawn(move || {
 				let mut floated: HashSet<String> = HashSet::new();
 				while let Ok(first) = receive.recv() {
-					let result = match latest(first, &receive) {
-						Request::Hide => park(&socket, std::process::id(), &mut floated),
-						Request::Show => restore(&socket, std::process::id(), &mut floated),
-					};
-					if let Err(error) = result {
-						eprintln!("umbriel window hiding failed: {error}");
+					let mut batch = super::request_batch(
+						std::iter::once(first).chain(receive.try_iter()),
+						Request::valid,
+						Request::unconditional,
+					);
+					while let Some(request) = super::take_newest_valid(&mut batch, Request::valid) {
+						match request {
+							Request::Hide => {
+								if let Err(error) = park(&socket, std::process::id(), &mut floated)
+								{
+									eprintln!("umbriel window hiding failed: {error}");
+								}
+								break;
+							}
+							Request::Show {
+								valid,
+								unconditional,
+							} => match restore(&socket, std::process::id(), &mut floated, &valid) {
+								Ok(Restored::Done) => break,
+								Ok(Restored::Cancelled) => continue,
+								Ok(Restored::Failed(error)) => {
+									eprintln!("umbriel window hiding failed: {error}");
+									if unconditional {
+										break;
+									}
+									continue;
+								}
+								Err(error) => {
+									eprintln!("umbriel window hiding failed: {error}");
+									break;
+								}
+							},
+						}
 					}
 				}
 			})
@@ -72,15 +101,45 @@ impl Umbriel {
 	}
 
 	/// Brings this process's windows back, tiling again any window floated only to park it.
+	/// A direct tray action stays queued even when a batch is full.
 	pub fn show(&self) {
-		let _ = self.0.send(Request::Show);
+		let _ = self.0.send(Request::Show {
+			valid: Arc::new(|| true),
+			unconditional: true,
+		});
+	}
+
+	/// Like [`Self::show`], dropping the request when `valid` no longer holds at execution time.
+	pub fn show_when(&self, valid: Valid) {
+		let _ = self.0.send(Request::Show {
+			valid,
+			unconditional: false,
+		});
 	}
 }
 
 /// Requests that queued up while the worker was busy collapse to the newest one: only the
 /// final hidden or shown state matters.
-fn latest(first: Request, queue: &Receiver<Request>) -> Request {
-	queue.try_iter().last().unwrap_or(first)
+impl Request {
+	/// Hide is unconditional; a show is only wanted while its generation check holds.
+	fn valid(&self) -> bool {
+		match self {
+			Self::Hide => true,
+			Self::Show { valid, .. } => valid(),
+		}
+	}
+
+	/// Hide and a direct tray Show are unconditional; a notification restore is conditional.
+	fn unconditional(&self) -> bool {
+		matches!(
+			self,
+			Self::Hide
+				| Self::Show {
+					unconditional: true,
+					..
+				}
+		)
+	}
 }
 
 fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
@@ -90,6 +149,7 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 	}
 	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
 	floated.retain(|id| own_ids.contains(id.as_str()));
+	let mut sent = false;
 	for window in &own {
 		if !window.scratchpad.is_empty() || window.minimized {
 			continue;
@@ -98,6 +158,8 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 			let _ = act(
 				socket,
 				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
+				&mut sent,
+				None,
 			);
 			continue;
 		}
@@ -106,6 +168,8 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 		if act(
 			socket,
 			json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+			&mut sent,
+			None,
 		)
 		.is_ok()
 		{
@@ -113,38 +177,79 @@ fn park(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
 			let _ = act(
 				socket,
 				json!({ "cmd": "action", "action": "window-minimize", "window": window.id }),
+				&mut sent,
+				None,
 			);
 		}
 	}
 	Ok(())
 }
 
-fn restore(socket: &Path, pid: u32, floated: &mut HashSet<String>) -> Result<()> {
-	let own = own_windows(&windows(socket)?, pid);
-	if own.is_empty() {
-		return Err("umbriel reported no window for this process".into());
-	}
-	let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
-	floated.retain(|id| own_ids.contains(id.as_str()));
-	for window in &own {
-		act(
-			socket,
-			json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
-		)?;
-		// Focusing unminimizes; a window floated only to park tiles again if still floating.
-		if floated.contains(&window.id)
-			&& windows(socket)?.iter().any(|entry| {
-				entry["id"].as_str() == Some(window.id.as_str())
-					&& entry["floating"].as_bool() == Some(true)
-			}) {
-			let _ = act(
-				socket,
-				json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
-			);
-			floated.remove(&window.id);
+fn restore(
+	socket: &Path,
+	pid: u32,
+	floated: &mut HashSet<String>,
+	valid: &Valid,
+) -> Result<Restored> {
+	let mut changed = false;
+	let result = (|| -> Result<Restored> {
+		let own = own_windows(&windows(socket)?, pid);
+		if own.is_empty() {
+			return Err("umbriel reported no window for this process".into());
 		}
+		let own_ids: HashSet<&str> = own.iter().map(|window| window.id.as_str()).collect();
+		floated.retain(|id| own_ids.contains(id.as_str()));
+		for window in &own {
+			// A dismissal can land during the queries above; recheck before every window change.
+			if !valid() {
+				return Ok(if changed {
+					Restored::Done
+				} else {
+					Restored::Cancelled
+				});
+			}
+			act(
+				socket,
+				json!({ "cmd": "action", "action": "window-focus", "window": window.id }),
+				&mut changed,
+				Some(valid),
+			)?;
+			// Focusing unminimizes; a window floated only to park tiles again if still floating.
+			if floated.contains(&window.id) {
+				let floating = windows(socket)?.iter().any(|entry| {
+					entry["id"].as_str() == Some(window.id.as_str())
+						&& entry["floating"].as_bool() == Some(true)
+				});
+				if !floating {
+					// An earlier retile took effect; the marker has done its job.
+					floated.remove(&window.id);
+					continue;
+				}
+				if !valid() {
+					return Ok(Restored::Done);
+				}
+				// Keep the window marked floating unless the retile request actually went out,
+				// so a later restore can try again instead of leaving it floating for good.
+				if act(
+					socket,
+					json!({ "cmd": "action", "action": "window-toggle-floating", "window": window.id }),
+					&mut changed,
+					Some(valid),
+				)
+				.is_ok()
+				{
+					floated.remove(&window.id);
+				}
+			}
+		}
+		Ok(Restored::Done)
+	})();
+	match result {
+		Ok(restored) => Ok(restored),
+		Err(error) if changed => Err(error),
+		Err(_) if !valid() => Ok(Restored::Cancelled),
+		Err(error) => Ok(Restored::Failed(error.to_string())),
 	}
-	Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -195,20 +300,32 @@ fn own_windows(listed: &[Value], pid: u32) -> Vec<OwnWindow> {
 }
 
 fn windows(socket: &Path) -> Result<Vec<Value>> {
-	match request(socket, &json!({ "cmd": "windows" }))? {
+	let mut sent = false;
+	match request(socket, &json!({ "cmd": "windows" }), &mut sent, None)? {
 		Value::Array(items) => Ok(items),
 		_ => Err("malformed umbriel windows reply".into()),
 	}
 }
 
-fn act(socket: &Path, action: Value) -> Result<()> {
-	request(socket, &action).map(drop)
+fn act(socket: &Path, action: Value, sent: &mut bool, valid: Option<&Valid>) -> Result<()> {
+	request(socket, &action, sent, valid).map(drop)
 }
 
-fn request(socket: &Path, request: &Value) -> Result<Value> {
+fn request(
+	socket: &Path,
+	request: &Value,
+	sent: &mut bool,
+	valid: Option<&Valid>,
+) -> Result<Value> {
 	let mut stream = UnixStream::connect(socket)?;
 	stream.set_read_timeout(Some(TIMEOUT))?;
 	stream.set_write_timeout(Some(TIMEOUT))?;
+	// Last locally cancellable point: a dismissal during socket setup must not write.
+	if valid.is_some_and(|valid| !valid()) {
+		return Err("restore invalidated before sending".into());
+	}
+	// From here the request may reach the compositor, so an error is no longer known-unsent.
+	*sent = true;
 	stream.write_all(format!("{request}\n").as_bytes())?;
 	stream.flush()?;
 	let mut line = String::new();
@@ -282,6 +399,10 @@ mod tests {
 		server.join().unwrap()
 	}
 
+	fn always() -> Valid {
+		std::sync::Arc::new(|| true)
+	}
+
 	fn own(id: &str, floating: bool, minimized: bool, pad: &str, visible: bool) -> Value {
 		json!({
 			"id": id, "pid": 42, "parent": "", "floating": floating,
@@ -349,7 +470,7 @@ mod tests {
 			],
 		);
 		let mut floated = HashSet::from(["w1".to_owned()]);
-		restore(&path, 42, &mut floated).unwrap();
+		restore(&path, 42, &mut floated, &always()).unwrap();
 		let received = finish(&done, server);
 		std::fs::remove_file(path).unwrap();
 		assert_eq!(
@@ -364,5 +485,126 @@ mod tests {
 			floated.is_empty(),
 			"a retiled window leaves the floated set"
 		);
+	}
+
+	/// A dismissal during the window query must stop the restore before it focuses anything.
+	#[test]
+	fn restore_sends_no_action_when_invalidated() {
+		let (path, done, server) = serve(
+			"invalid-restore",
+			vec![json!({ "ok": [own("w1", true, true, "", false)] })],
+		);
+		let mut floated = HashSet::from(["w1".to_owned()]);
+		let invalid: Valid = std::sync::Arc::new(|| false);
+		assert_eq!(
+			restore(&path, 42, &mut floated, &invalid).unwrap(),
+			Restored::Cancelled,
+			"nothing changed, so an earlier Hide may still run"
+		);
+		let received = finish(&done, server);
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(
+			received.len(),
+			1,
+			"only the window list is read: {received:?}"
+		);
+	}
+
+	/// A socket that cannot be reached proves no request was sent, so a tray Hide may still run.
+	#[test]
+	fn a_connect_failure_is_known_unsent() {
+		let path = std::env::temp_dir().join(format!(
+			"serein-umbriel-missing-{}.sock",
+			std::process::id()
+		));
+		let _ = std::fs::remove_file(&path);
+		let mut sent = false;
+		assert!(request(&path, &json!({ "cmd": "windows" }), &mut sent, None).is_err());
+		assert!(!sent, "connect failed before any write");
+	}
+
+	/// A dismissal during socket setup must not write the stale action.
+	#[test]
+	fn an_invalidated_request_is_not_written_after_connecting() {
+		let path = std::env::temp_dir().join(format!(
+			"serein-umbriel-connected-{}.sock",
+			std::process::id()
+		));
+		let _ = std::fs::remove_file(&path);
+		let listener = UnixListener::bind(&path).unwrap();
+		let invalid: Valid = std::sync::Arc::new(|| false);
+		let mut sent = false;
+		assert!(
+			request(
+				&path,
+				&json!({ "cmd": "action" }),
+				&mut sent,
+				Some(&invalid)
+			)
+			.is_err()
+		);
+		assert!(!sent, "the invalidated action was not written");
+		drop(listener);
+		std::fs::remove_file(path).unwrap();
+	}
+
+	/// A retile that did not go out must leave the window marked floating for a later restore.
+	#[test]
+	fn a_failed_retile_keeps_the_window_marked_floating() {
+		let (path, done, server) = serve(
+			"failed-retile",
+			vec![
+				json!({ "ok": [own("w1", true, true, "", false)] }),
+				json!({ "ok": null }),
+				json!({ "ok": [own("w1", true, false, "", true)] }),
+				json!({ "err": "boom" }),
+			],
+		);
+		let mut floated = HashSet::from(["w1".to_owned()]);
+		restore(&path, 42, &mut floated, &always()).unwrap();
+		let received = finish(&done, server);
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(received.len(), 4);
+		assert!(
+			floated.contains("w1"),
+			"a retile that did not apply stays queued"
+		);
+	}
+
+	/// A marker left by a lost reply clears once the window is observed tiled.
+	#[test]
+	fn an_already_tiled_window_clears_the_floating_mark() {
+		let ok = json!({ "ok": null });
+		let (path, done, server) = serve(
+			"tiled-marker",
+			vec![
+				json!({ "ok": [own("w1", false, false, "", true)] }),
+				ok,
+				json!({ "ok": [own("w1", false, false, "", true)] }),
+			],
+		);
+		let mut floated = HashSet::from(["w1".to_owned()]);
+		restore(&path, 42, &mut floated, &always()).unwrap();
+		let received = finish(&done, server);
+		std::fs::remove_file(path).unwrap();
+		assert!(floated.is_empty(), "an already-tiled window is released");
+		assert_eq!(received.len(), 3);
+	}
+
+	/// A focus that may already have applied must stop the batch, not fall back to an older Hide.
+	#[test]
+	fn a_focus_error_after_sending_is_not_treated_as_no_change() {
+		let (path, done, server) = serve(
+			"ambiguous-focus",
+			vec![
+				json!({ "ok": [own("w1", true, true, "", false)] }),
+				json!({ "err": "boom" }),
+			],
+		);
+		let mut floated = HashSet::new();
+		assert!(restore(&path, 42, &mut floated, &always()).is_err());
+		let received = finish(&done, server);
+		std::fs::remove_file(path).unwrap();
+		assert_eq!(received.len(), 2);
 	}
 }

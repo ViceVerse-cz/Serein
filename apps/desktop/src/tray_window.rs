@@ -19,6 +19,9 @@ pub struct State {
 	/// minimized/occluded alone, so it never reports an unmapped window.
 	hide_pending: bool,
 	hide_wait: u8,
+	/// A parked window stays on a workspace the user can switch to (niri), or minimized
+	/// by Umbriel, so regaining focus there means it is on screen again.
+	parks_in_reach: bool,
 	/// Compositor IPC for Wayland sessions where winit cannot hide (Hyprland, KWin).
 	compositor: Option<platform::compositor::Hider>,
 	/// The compositor drops minimize requests (niri, Sway), so a Wayland window cannot leave
@@ -26,9 +29,9 @@ pub struct State {
 	minimize_ignored: bool,
 	/// Logout notice: a close while the session ends must exit, never hide to the tray.
 	session: Option<platform::session::Monitor>,
-	/// A parked window stays on a workspace the user can switch to (niri), or minimized
-	/// by Umbriel, so regaining focus there means it is on screen again.
-	parks_in_reach: bool,
+	/// Fixture launches bypass single-instance forwarding, so their notification click must
+	/// not use the app-wide KWin target and reveal a real instance's window.
+	fixture_only: bool,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
 }
@@ -63,10 +66,11 @@ impl Default for State {
 			system_close: false,
 			hide_pending: false,
 			hide_wait: 0,
+			parks_in_reach: false,
 			compositor: None,
 			minimize_ignored: platform::compositor::ignores_minimize(),
 			session: None,
-			parks_in_reach: false,
+			fixture_only: false,
 			focused: true,
 		}
 		.with_compositor(platform::compositor::Hider::detect())
@@ -80,6 +84,11 @@ impl State {
 			.is_some_and(platform::compositor::Hider::parks_in_reach);
 		self.compositor = compositor;
 		self
+	}
+	/// Fixture launches bypass single-instance forwarding; their notification clicks must not
+	/// use the app-wide KWin target.
+	pub fn set_fixture_only(&mut self, fixture: bool) {
+		self.fixture_only = fixture;
 	}
 	/// Follows the desktop session so logout can exit a window hidden to the tray. Needs a Tokio
 	/// runtime context.
@@ -98,26 +107,69 @@ impl State {
 			}
 		}
 	}
+	/// Restores the window for a notification click. `token` is the desktop's activation
+	/// token; GNOME's Wayland compositor needs it to unminimize and focus the surface,
+	/// where winit's own visibility, minimize and focus calls are no-ops. `valid` is
+	/// rechecked here and by every compositor backend before the final IPC, so a dismissed
+	/// or cleared click cannot raise the window later. Native restoration runs on the UI
+	/// thread in `show_notification`, so no display call here can block the lifecycle lock.
+	/// Discovery runs off the startup path, so a click before it lands falls back to the
+	/// compositor.
+	pub fn notification_restorer(
+		&self,
+		activation: std::sync::Arc<std::sync::OnceLock<Option<platform::activation::Activation>>>,
+	) -> impl Fn(Option<&str>, platform::compositor::Valid) + Send + Sync + 'static {
+		let compositor = self.compositor.clone();
+		let fixture = self.fixture_only;
+		move |token, valid| {
+			if !fixture && let Some(compositor) = &compositor {
+				compositor.show_when(std::sync::Arc::clone(&valid));
+			}
+			if valid()
+				&& let (Some(activation), Some(token)) =
+					(activation.get().and_then(Option::as_ref), token)
+			{
+				activation.activate(token);
+			}
+		}
+	}
 	/// Puts the window on screen for the user, focusing it where it is unless it is parked.
 	pub fn show(&mut self, ctx: &egui::Context) {
-		self.reveal(ctx, platform::compositor::Hider::show);
+		self.hidden = false;
+		self.tray_minimized = false;
+		self.show_with(ctx, platform::compositor::Hider::show);
 	}
 	/// Makes a window hidden to the tray visible without moving one the user placed elsewhere,
 	/// for when the tray can no longer bring it back.
 	pub fn restore(&mut self, ctx: &egui::Context) {
-		self.reveal(ctx, platform::compositor::Hider::unpark);
-	}
-	fn reveal(&mut self, ctx: &egui::Context, compositor_show: fn(&platform::compositor::Hider)) {
 		self.hidden = false;
 		self.tray_minimized = false;
+		self.show_with(ctx, platform::compositor::Hider::unpark);
+	}
+	/// Restores for a notification click. Native commands run on the UI thread; the
+	/// compositor request keeps the click's validity so a dismissal before its worker runs
+	/// still wins. Direct tray and UI restores use [`Self::show`] and stay unconditional.
+	/// Tray ownership stays until focus confirms the window is back, so a cancelled restore
+	/// cannot leave the window parked while the app believes it is visible. A fixture
+	/// launch must not restore through the app-wide KWin target.
+	pub fn show_notification(&mut self, ctx: &egui::Context, valid: platform::compositor::Valid) {
+		if self.fixture_only {
+			self.hide_pending = false;
+			reveal_commands(ctx);
+			return;
+		}
+		self.show_with(ctx, move |hider| hider.show_when(valid));
+	}
+	fn show_with(
+		&mut self,
+		ctx: &egui::Context,
+		compositor_show: impl FnOnce(&platform::compositor::Hider),
+	) {
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
 			compositor_show(compositor);
 		}
-		ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-		ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-		ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-		ctx.request_repaint();
+		reveal_commands(ctx);
 	}
 	/// Tray "minimize": hides through the compositor where minimization is ignored, otherwise
 	/// restores the window first so the minimize request lands on a mapped surface.
@@ -287,6 +339,14 @@ impl State {
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
 		}
 	}
+}
+
+/// Queues the viewport commands every reveal path sends, in addition to the compositor's own.
+fn reveal_commands(ctx: &egui::Context) {
+	ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+	ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+	ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+	ctx.request_repaint();
 }
 
 /// Usable compositor IPC; KWin answers asynchronously and may be denied by a sandbox.

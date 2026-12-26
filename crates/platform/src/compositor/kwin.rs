@@ -7,7 +7,9 @@ use std::sync::{
 	atomic::{AtomicBool, Ordering},
 };
 use std::time::Duration;
-use tokio::sync::watch;
+use tokio::sync::mpsc;
+
+use super::{Restored, Valid};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -20,11 +22,22 @@ pub enum State {
 	Minimized = 2,
 }
 
-/// Commands one background worker; the latest requested state wins.
+/// One queued state change. `unconditional` marks direct tray actions, which a full batch
+/// must not evict in favour of a conditionally-valid notification restore.
+struct Queued {
+	state: State,
+	valid: Valid,
+	unconditional: bool,
+}
+
+/// Commands one background worker; the newest still-wanted state wins.
 #[derive(Clone, Debug)]
 pub struct KWin {
-	desired: watch::Sender<State>,
+	desired: mpsc::UnboundedSender<Queued>,
 	available: Arc<AtomicBool>,
+	/// The worker targets the app ID because a Flatpak's PID is namespaced. Such a target can
+	/// match another instance's window, so notification restores must not use it.
+	app_scoped: bool,
 }
 
 impl KWin {
@@ -41,17 +54,21 @@ impl KWin {
 		let mut dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
 		// A Flatpak's process IDs are namespaced, so match its Wayland app ID instead. Its
 		// per-app runtime directory is the only one KWin can read at the same path.
-		let target = match std::env::var("FLATPAK_ID") {
+		let (target, app_scoped) = match std::env::var("FLATPAK_ID") {
 			Ok(id) if valid_app_id(&id) => {
 				dir = dir.join("app").join(&id);
-				Target::App(id)
+				(Target::App(id), true)
 			}
-			_ => Target::Pid(std::process::id()),
+			_ => (Target::Pid(std::process::id()), false),
 		};
-		let (desired, changes) = watch::channel(State::Shown);
+		let (desired, changes) = mpsc::unbounded_channel();
 		let available = Arc::new(AtomicBool::new(false));
 		runtime.spawn(worker(changes, available.clone(), dir, target));
-		Some(Self { desired, available })
+		Some(Self {
+			desired,
+			available,
+			app_scoped,
+		})
 	}
 
 	/// False until KWin's scripting interface answered; callers then fall back to minimizing.
@@ -60,7 +77,28 @@ impl KWin {
 	}
 
 	pub fn set(&self, state: State) {
-		self.desired.send_replace(state);
+		self.queue(state, Arc::new(|| true), true);
+	}
+
+	/// Queues a state change that is dropped when `valid` no longer holds at execution time.
+	pub fn set_when(&self, state: State, valid: Valid) {
+		self.queue(state, valid, false);
+	}
+
+	/// Like [`Self::set_when`], but skips an app-wide target. A notification restore has no
+	/// handle on the originating window, so it must not touch another instance sharing the ID.
+	pub fn set_when_scoped(&self, state: State, valid: Valid) {
+		if !self.app_scoped {
+			self.set_when(state, valid);
+		}
+	}
+
+	fn queue(&self, state: State, valid: Valid, unconditional: bool) {
+		let _ = self.desired.send(Queued {
+			state,
+			valid,
+			unconditional,
+		});
 	}
 }
 
@@ -116,7 +154,7 @@ for (const w of kwin6 ? workspace.windowList() : workspace.clientList()) {{
 }
 
 async fn worker(
-	mut changes: watch::Receiver<State>,
+	mut changes: mpsc::UnboundedReceiver<Queued>,
 	available: Arc<AtomicBool>,
 	dir: PathBuf,
 	target: Target,
@@ -150,13 +188,35 @@ async fn worker(
 		}
 	};
 	available.store(true, Ordering::Release);
-	while changes.changed().await.is_ok() {
-		let state = *changes.borrow_and_update();
-		let path = &paths[state as usize];
-		match tokio::time::timeout(TIMEOUT, run(&bus, &scripting, &name, path)).await {
-			Ok(Ok(())) => {}
-			Ok(Err(error)) => eprintln!("KWin window hiding failed: {error}"),
-			Err(_) => eprintln!("KWin window hiding failed: timed out"),
+	while let Some(first) = changes.recv().await {
+		let mut batch = super::request_batch(
+			std::iter::once(first).chain(std::iter::from_fn(|| changes.try_recv().ok())),
+			|queued| (queued.valid)(),
+			|queued| queued.unconditional,
+		);
+		while let Some(queued) = super::take_newest_valid(&mut batch, |queued| (queued.valid)()) {
+			let path = &paths[queued.state as usize];
+			match tokio::time::timeout(TIMEOUT, run(&bus, &scripting, &name, path, &queued.valid))
+				.await
+			{
+				Ok(Ok(Restored::Done)) => break,
+				Ok(Ok(Restored::Cancelled)) => continue,
+				Ok(Ok(Restored::Failed(error))) => {
+					eprintln!("KWin window hiding failed: {error}");
+					if queued.unconditional {
+						break;
+					}
+					continue;
+				}
+				Ok(Err(error)) => {
+					eprintln!("KWin window hiding failed: {error}");
+					break;
+				}
+				Err(_) => {
+					eprintln!("KWin window hiding failed: timed out");
+					break;
+				}
+			}
 		}
 	}
 	let _ = tokio::time::timeout(
@@ -174,30 +234,95 @@ async fn run(
 	scripting: &zbus::Proxy<'_>,
 	name: &str,
 	path: &Path,
-) -> Result<(), Error> {
+	valid: &Valid,
+) -> Result<Restored, Error> {
 	// KWin reads a script asynchronously after `run`, so the previous one is unloaded only now.
-	let _: bool = scripting.call("unloadScript", &(name,)).await?;
-	let path = path.to_str().ok_or("script path is not UTF-8")?;
-	let id: i32 = scripting.call("loadScript", &(path, name)).await?;
+	if let Err(error) = scripting.call::<_, _, bool>("unloadScript", &(name,)).await {
+		return Ok(failed(valid, error));
+	}
+	let Some(path) = path.to_str() else {
+		return Ok(failed(valid, "script path is not UTF-8"));
+	};
+	let id = match scripting
+		.call::<_, _, i32>("loadScript", &(path, name))
+		.await
+	{
+		Ok(id) => id,
+		Err(error) => return Ok(failed(valid, error)),
+	};
 	if id < 0 {
-		return Err("KWin rejected the script".into());
+		return Ok(failed(valid, "KWin rejected the script"));
 	}
 	// KWin 6 exports loaded scripts below /Scripting, KWin 5 at the root.
 	let mut last = None;
+	let mut dispatched = false;
 	for object in [format!("/Scripting/Script{id}"), format!("/{id}")] {
+		// `run` is the IPC that hides, restores or focuses the window; skip it after a dismissal.
+		if !valid() {
+			return if dispatched {
+				Err("KWin run outcome unknown after an earlier attempt".into())
+			} else {
+				Ok(Restored::Cancelled)
+			};
+		}
 		let script =
-			zbus::Proxy::new(bus, "org.kde.KWin", object.as_str(), "org.kde.kwin.Script").await?;
+			match zbus::Proxy::new(bus, "org.kde.KWin", object.as_str(), "org.kde.kwin.Script")
+				.await
+			{
+				Ok(script) => script,
+				// A proxy failure after an earlier `run` cannot prove the window was untouched.
+				Err(error) if dispatched => return Err(error.into()),
+				Err(error) => return Ok(failed(valid, error)),
+			};
 		match script.call::<_, _, ()>("run", &()).await {
-			Ok(()) => return Ok(()),
-			Err(error) => last = Some(error),
+			Ok(()) => return Ok(Restored::Done),
+			// The script may have run before the reply failed, so the result is unknown.
+			Err(error) => {
+				dispatched = true;
+				last = Some(error);
+			}
 		}
 	}
-	Err(last.map_or_else(|| "script not found".into(), Into::into))
+	Err(last
+		.map_or_else(|| "script not found".into(), |error| error.to_string())
+		.into())
+}
+
+/// A setup failure changed no window. It is cancellable when the click was already dismissed
+/// and otherwise still lets an earlier tray action run.
+fn failed(valid: &Valid, error: impl std::fmt::Display) -> Restored {
+	if valid() {
+		Restored::Failed(error.to_string())
+	} else {
+		Restored::Cancelled
+	}
 }
 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn app_wide_targets_skip_notification_restores() {
+		let (send, mut receive) = mpsc::unbounded_channel();
+		let scoped = KWin {
+			desired: send.clone(),
+			available: Arc::new(AtomicBool::new(true)),
+			app_scoped: true,
+		};
+		scoped.set_when_scoped(State::Shown, Arc::new(|| true));
+		assert!(
+			receive.try_recv().is_err(),
+			"an app-wide target cannot scope a notification restore"
+		);
+
+		let precise = KWin {
+			app_scoped: false,
+			..scoped
+		};
+		precise.set_when_scoped(State::Shown, Arc::new(|| true));
+		assert!(receive.try_recv().is_ok());
+	}
 
 	#[test]
 	fn scripts_match_this_window_only() {
