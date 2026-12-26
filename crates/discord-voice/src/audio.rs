@@ -427,6 +427,7 @@ impl Audio {
 						&& Instant::now() >= next_input_retry
 					{
 						next_input_retry = Instant::now() + Duration::from_secs(2);
+						let was_failed = microphone_failed(&worker_gate, revision);
 						let device = choose(&active.host, current.input.as_deref(), true).ok();
 						match microphone_retry(
 							device,
@@ -448,6 +449,9 @@ impl Audio {
 								}
 							}
 							MicrophoneRetry::Missing => {}
+						}
+						if !was_failed && microphone_failed(&worker_gate, revision) {
+							emit(Ok(())); // The first resume attempt can fail without a prior callback.
 						}
 					}
 					let reset = worker_gate.echo_reset.swap(false, Ordering::AcqRel);
@@ -830,6 +834,8 @@ fn microphone_retry<T>(
 		Some(device) => MicrophoneRetry::ReopenInput(device),
 		None => {
 			*rebuild_devices = true;
+			gate.input_failed_revision
+				.fetch_max(revision, Ordering::AcqRel);
 			MicrophoneRetry::Missing
 		}
 	}
@@ -2139,6 +2145,20 @@ mod tests {
 		let revision = audio.gate.revision.load(Ordering::Acquire);
 		assert!(audio.gate.acknowledge(revision));
 		let gate = &audio.gate;
+		#[cfg(target_os = "linux")]
+		{
+			audio.set_microphone_paused(true);
+			assert!(!audio.microphone_unavailable());
+			audio.set_microphone_paused(false);
+			let mut rebuild = false;
+			assert!(matches!(
+				microphone_retry::<()>(None, &mut rebuild, gate, revision),
+				MicrophoneRetry::Missing
+			));
+			assert!(audio.microphone_unavailable() && gate.playback() && !gate.capture());
+			gate.reopen_input(revision, || Ok(())).unwrap();
+			assert!(!audio.microphone_unavailable() && gate.capture());
+		}
 		assert!(
 			gate.reopen_input::<()>(revision, || Err("unavailable"))
 				.is_err()
