@@ -177,6 +177,17 @@ pub(crate) fn ready(ctx: &Context) -> bool {
 	ctx.plugin_opt::<Rows>().is_some()
 }
 
+/// Release loaded Twemoji row textures immediately (for example, while the window is hidden).
+pub fn release(ctx: &Context) {
+	let _ = ctx.with_plugin(|rows: &mut Rows| {
+		for slot in &mut rows.textures {
+			slot.take();
+		}
+		rows.budget = ROWS_PER_PASS;
+		rows.short = false;
+	});
+}
+
 pub(crate) fn inline_size(ui: &egui::Ui) -> f32 {
 	egui::TextStyle::Body.resolve(ui.style()).size * 1.6
 }
@@ -493,5 +504,10 @@ mod tests {
 		rows.texture(&ctx, 1, later).unwrap();
 		assert!(!rows.end_pass(later));
 		assert!(rows.textures[0].is_none() && rows.textures[1].is_some());
+		drop(rows);
+		release(&ctx);
+		assert_eq!(textures(), 0);
+		assert!(draw(0));
+		assert_eq!(textures(), 1);
 	}
 }

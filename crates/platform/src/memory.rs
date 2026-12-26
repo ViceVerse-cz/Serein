@@ -1,29 +1,56 @@
-//! glibc allocator settings for a long-running client that decodes media on many threads.
-//! Other platforms and C libraries keep their defaults.
+//! Allocator tuning and memory trimming for a long-running client that decodes media across
+//! background threads. Linux GNU tunes glibc arenas/thresholds; Windows compacts the process heap
+//! periodically and trims the working set when the window is minimized or hidden to the tray.
 
-/// How often freed arena memory is handed back while the client runs.
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
+/// How often freed heap memory is compacted or returned while the client runs.
+#[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "windows"))]
 const TRIM_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Wakes the background trim thread on demand (after playback or idle artwork eviction) so
-/// `malloc_trim(0)` never stalls the UI or media worker thread.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 type TrimSignal = (std::sync::Mutex<bool>, std::sync::Condvar);
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 static TRIM_SIGNAL: std::sync::OnceLock<std::sync::Arc<TrimSignal>> = std::sync::OnceLock::new();
 
-/// Applied once at startup, before worker threads exist. Each GStreamer streaming thread
-/// otherwise gets its own arena, and glibc's dynamic mmap threshold moves multi-megabyte
-/// video frames and decoded images into those arenas once one is freed; every arena then keeps
-/// tens of MB of freed frames resident. A fixed 256 KiB threshold maps video frames and medium
-/// decoded images/thumbnails separately, so freeing them returns the memory immediately, and
-/// four arenas bound what the remaining heaps can keep.
-///
-/// Smaller allocations still coalesce into free holes that glibc only returns from an arena's
-/// top, so a background thread trims periodically and when signalled after large evictions.
-/// Transparent huge pages are disabled for the process: with the kernel's `always` mode a single
-/// live chunk keeps its whole 2 MiB page resident.
+#[cfg(target_os = "windows")]
+#[derive(Default)]
+struct WinTrimRequest {
+	compact: bool,
+	trim_ws: bool,
+}
+
+#[cfg(target_os = "windows")]
+type WinTrimSignal = (std::sync::Mutex<WinTrimRequest>, std::sync::Condvar);
+
+#[cfg(target_os = "windows")]
+static WIN_TRIM_SIGNAL: std::sync::OnceLock<std::sync::Arc<WinTrimSignal>> =
+	std::sync::OnceLock::new();
+
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+fn win_trim(trim_working_set: bool) {
+	use std::ffi::c_void;
+	unsafe extern "system" {
+		fn GetProcessHeap() -> *mut c_void;
+		fn HeapCompact(heap: *mut c_void, flags: u32) -> usize;
+		fn GetCurrentProcess() -> *mut c_void;
+		fn SetProcessWorkingSetSize(process: *mut c_void, min: usize, max: usize) -> i32;
+	}
+	// SAFETY: GetProcessHeap returns the default process heap handle; HeapCompact with flags=0
+	// is thread-safe for the default synchronized process heap.
+	unsafe {
+		let heap = GetProcessHeap();
+		if !heap.is_null() {
+			HeapCompact(heap, 0);
+		}
+		if trim_working_set {
+			// Passing (SIZE_T)-1 for both bounds instructs Windows to trim unused resident pages.
+			SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+		}
+	}
+}
+
+/// Applied once at startup, before worker threads exist.
 #[allow(unsafe_code)]
 pub fn tune_allocator() {
 	#[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -67,6 +94,39 @@ pub fn tune_allocator() {
 			}
 		});
 	}
+	#[cfg(target_os = "windows")]
+	{
+		static INIT: std::sync::Once = std::sync::Once::new();
+		INIT.call_once(|| {
+			let signal = std::sync::Arc::new((
+				std::sync::Mutex::new(WinTrimRequest::default()),
+				std::sync::Condvar::new(),
+			));
+			let worker_signal = std::sync::Arc::clone(&signal);
+			if std::thread::Builder::new()
+				.name("serein-memory".into())
+				.spawn(move || {
+					let (lock, condvar) = &*worker_signal;
+					loop {
+						let requested = lock.lock().unwrap_or_else(|e| e.into_inner());
+						let (mut requested, _) = condvar
+							.wait_timeout_while(requested, TRIM_INTERVAL, |r| {
+								!r.compact && !r.trim_ws
+							})
+							.unwrap_or_else(|e| e.into_inner());
+						let trim_ws = requested.trim_ws;
+						requested.compact = false;
+						requested.trim_ws = false;
+						drop(requested);
+						win_trim(trim_ws);
+					}
+				})
+				.is_ok()
+			{
+				let _ = WIN_TRIM_SIGNAL.set(signal);
+			}
+		});
+	}
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -82,7 +142,7 @@ fn trim_now() {
 }
 
 /// Returns freed allocator memory to the system, such as once playback, a poster batch, or
-/// idle artwork eviction ends. Elsewhere this does nothing.
+/// idle artwork eviction ends.
 pub fn release_freed_memory() {
 	#[cfg(all(target_os = "linux", target_env = "gnu"))]
 	{
@@ -94,5 +154,49 @@ pub fn release_freed_memory() {
 		} else {
 			trim_now();
 		}
+	}
+	#[cfg(target_os = "windows")]
+	{
+		if let Some(signal) = WIN_TRIM_SIGNAL.get() {
+			let (lock, condvar) = &**signal;
+			let mut requested = lock.lock().unwrap_or_else(|e| e.into_inner());
+			requested.compact = true;
+			condvar.notify_one();
+		} else {
+			win_trim(false);
+		}
+	}
+}
+
+/// Aggressively compacts freed heap memory and trims the OS working set while the window is
+/// minimized or hidden to the tray.
+pub fn release_hidden_memory() {
+	#[cfg(target_os = "windows")]
+	{
+		if let Some(signal) = WIN_TRIM_SIGNAL.get() {
+			let (lock, condvar) = &**signal;
+			let mut requested = lock.lock().unwrap_or_else(|e| e.into_inner());
+			requested.compact = true;
+			requested.trim_ws = true;
+			condvar.notify_one();
+		} else {
+			win_trim(true);
+		}
+	}
+	#[cfg(not(target_os = "windows"))]
+	{
+		release_freed_memory();
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn memory_trim_helpers_run_without_panicking() {
+		tune_allocator();
+		release_freed_memory();
+		release_hidden_memory();
 	}
 }

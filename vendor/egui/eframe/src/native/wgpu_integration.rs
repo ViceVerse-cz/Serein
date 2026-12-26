@@ -705,7 +705,7 @@ impl WgpuWinitRunning<'_> {
         let mut frame_timer = crate::stopwatch::Stopwatch::new();
         frame_timer.start();
 
-        let (viewport_ui_cb, raw_input, is_visible, show_ui) = {
+        let (viewport_ui_cb, raw_input, is_visible, show_ui, window_hidden) = {
             profiling::scope!("Prepare");
             let mut shared_lock = shared.borrow_mut();
 
@@ -739,6 +739,8 @@ impl WgpuWinitRunning<'_> {
                 window,
                 egui_winit,
                 info,
+                actions_requested,
+                show_after_first_paint,
                 ..
             } = viewport;
 
@@ -749,26 +751,38 @@ impl WgpuWinitRunning<'_> {
             };
             egui_winit::update_viewport_info(info, &integration.egui_ctx, window, false);
 
+            let root_awaiting_first_show = integration.pending_first_show();
+            let awaiting_first_show = *show_after_first_paint
+                || (viewport_id == ViewportId::ROOT && root_awaiting_first_show);
+            let window_hidden = !awaiting_first_show
+                && super::winit_integration::is_invisible_or_minimized(window);
+
             // A hidden window is not painted, since nothing would be shown — unless someone
             // wants the pixels anyway, e.g. to screenshot an app that is in the background:
-            let is_visible = viewport.info.visible().unwrap_or(true)
-                || viewport
-                    .actions_requested
+            let is_visible = (!window_hidden && info.visible().unwrap_or(true))
+                || actions_requested
                     .iter()
                     .any(egui_winit::ActionRequested::wants_paint);
 
-            {
-                profiling::scope!("set_window");
-                pollster::block_on(painter.set_window(viewport_id, Some(Arc::clone(window))))?;
-            }
+            let window_arc = Arc::clone(window);
 
             let Some(egui_winit) = egui_winit.as_mut() else {
                 return Ok(EventResult::Wait);
             };
-            let mut raw_input = egui_winit.take_egui_input(window);
+            let mut raw_input = egui_winit.take_egui_input(&window_arc);
 
             let show_ui = mode == PassMode::Full
-                && (is_visible || is_viewport_or_descendant_visible(viewports, viewport_id));
+                && (is_visible
+                    || is_viewport_or_descendant_visible(
+                        viewports,
+                        viewport_id,
+                        root_awaiting_first_show,
+                    ));
+
+            if show_ui || painter.render_state().is_none() {
+                profiling::scope!("set_window");
+                pollster::block_on(painter.set_window(viewport_id, Some(window_arc)))?;
+            }
 
             integration.pre_update();
 
@@ -778,7 +792,7 @@ impl WgpuWinitRunning<'_> {
                 .map(|(id, viewport)| (*id, viewport.info.clone()))
                 .collect();
 
-            (viewport_ui_cb, raw_input, is_visible, show_ui)
+            (viewport_ui_cb, raw_input, is_visible, show_ui, window_hidden)
         };
 
         if !show_ui {
@@ -801,6 +815,10 @@ impl WgpuWinitRunning<'_> {
                 if !pending_deltas.is_empty() {
                     *kept_paint = None;
                     painter.update_textures_without_painting(pending_deltas);
+                }
+                if window_hidden && viewport_id == ViewportId::ROOT {
+                    *kept_paint = None;
+                    painter.drop_surface(viewport_id);
                 }
 
                 if let Some(viewport) = viewports.get_mut(&viewport_id) {
@@ -1395,17 +1413,28 @@ fn create_window(
 /// Immediate viewports are rendered inline while their parent's UI runs, so even
 /// if this viewport's window is occluded or minimized we must still run its UI to
 /// give any visible descendant a chance to be painted.
-fn is_viewport_or_descendant_visible(viewports: &Viewports, viewport_id: ViewportId) -> bool {
+fn is_viewport_or_descendant_visible(
+    viewports: &Viewports,
+    viewport_id: ViewportId,
+    root_awaiting_first_show: bool,
+) -> bool {
     let Some(viewport) = viewports.get(&viewport_id) else {
         return false;
     };
-    if viewport.info.visible().unwrap_or(true) {
+    let awaiting_first_show = viewport.show_after_first_paint
+        || (viewport_id == ViewportId::ROOT && root_awaiting_first_show);
+    let hidden = !awaiting_first_show
+        && viewport
+            .window
+            .as_deref()
+            .is_some_and(super::winit_integration::is_invisible_or_minimized);
+    if !hidden && viewport.info.visible().unwrap_or(true) {
         return true;
     }
     viewports.values().any(|child| {
         child.ids.parent == viewport_id
             && child.ids.this != viewport_id
-            && is_viewport_or_descendant_visible(viewports, child.ids.this)
+            && is_viewport_or_descendant_visible(viewports, child.ids.this, root_awaiting_first_show)
     })
 }
 

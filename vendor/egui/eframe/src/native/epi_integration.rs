@@ -660,6 +660,10 @@ impl EpiIntegration {
         self.frame.info.cpu_usage = Some(seconds);
     }
 
+    pub fn pending_first_show(&self) -> bool {
+        self.is_first_frame && self.show_root_after_first_frame
+    }
+
     pub fn post_rendering(&mut self, window: &winit::window::Window) {
         profiling::function_scope!();
         if core::mem::take(&mut self.is_first_frame) && self.show_root_after_first_frame {

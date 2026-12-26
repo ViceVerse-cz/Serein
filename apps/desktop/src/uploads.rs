@@ -64,9 +64,9 @@ static VIEW_READS: std::sync::LazyLock<tokio::sync::Semaphore> =
 	std::sync::LazyLock::new(|| tokio::sync::Semaphore::new(2));
 const SHARE_BYTES: usize = 8 * 1024 * 1024;
 /// Conversations left with staged files that keep them for the next visit.
-const PARKED_CONVERSATIONS: usize = 8;
+const PARKED_CONVERSATIONS: usize = 4;
 /// In-memory bytes (pasted data and thumbnails) all parked selections may keep together.
-const PARKED_BYTES: u64 = 64 * 1024 * 1024;
+const PARKED_BYTES: u64 = 16 * 1024 * 1024;
 const EMOJI_EDGE: u32 = model::ImageShare::EMOJI_EDGE;
 const STICKER_EDGE: u32 = 320;
 const ARTWORK_FRAMES: usize = 240;

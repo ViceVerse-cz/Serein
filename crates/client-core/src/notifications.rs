@@ -252,13 +252,26 @@ impl Event {
 #[derive(Default)]
 pub struct Preferences {
 	complete: bool,
+	forgotten: BTreeSet<Id>,
 	settings: BTreeMap<Option<Id>, Setting>,
 	dnd: Option<bool>,
 }
 impl Preferences {
+	pub(crate) fn forget_guild(&mut self, guild: Id) {
+		self.settings.remove(&Some(guild));
+		if self.forgotten.len() < MAX_NAV {
+			self.forgotten.insert(guild);
+		} else {
+			self.complete = false;
+			self.forgotten.clear();
+		}
+	}
 	/// Every stored row, plus whether they came from a complete snapshot.
 	pub(crate) fn export(&self) -> (Vec<Setting>, bool) {
-		(self.settings.values().cloned().collect(), self.complete)
+		(
+			self.settings.values().cloned().collect(),
+			self.complete && self.forgotten.is_empty(),
+		)
 	}
 	// Only the empty synthesized fallback is cloned; resident override vectors stay in place.
 	fn initial_guild_setting(&self, guild: Id) -> Setting {
@@ -283,9 +296,10 @@ impl Preferences {
 			flags: Some(0),
 			channel_flags: Vec::new(),
 		};
-		self.settings
-			.get(&guild)
-			.or_else(|| (self.complete && guild.is_some()).then_some(&DEFAULT_GUILD))
+		self.settings.get(&guild).or_else(|| {
+			(self.complete && guild.is_some_and(|id| !self.forgotten.contains(&id)))
+				.then_some(&DEFAULT_GUILD)
+		})
 	}
 }
 impl State {
@@ -337,6 +351,7 @@ impl State {
 	pub(crate) fn invalidate_startup_preferences(&mut self, settings: bool, sessions: bool) {
 		if settings {
 			self.notification_preferences.settings.clear();
+			self.notification_preferences.forgotten.clear();
 			self.notification_preferences.complete = false;
 		}
 		if sessions {
@@ -354,6 +369,7 @@ impl State {
 				> MAX_SETTINGS_BYTES
 		{
 			self.notification_preferences.settings.clear();
+			self.notification_preferences.forgotten.clear();
 			self.notification_preferences.complete = false;
 			self.startup_warnings.notifications = true;
 			self.read_state.activity.clear_notifications();
@@ -934,12 +950,16 @@ impl State {
 				self.observe_channel_list_settings(&entries);
 				if replace {
 					self.notification_preferences.settings.clear();
+					self.notification_preferences.forgotten.clear();
 					self.startup_warnings.notifications = false;
 					self.notification_preferences.complete = true;
 				}
 				for mut setting in entries {
 					setting.overrides_known = true;
 					setting.channel_flags.sort_unstable_by_key(|(id, _)| *id);
+					if let Some(guild) = setting.guild {
+						self.notification_preferences.forgotten.remove(&guild);
+					}
 					self.notification_preferences
 						.settings
 						.insert(setting.guild, setting);
@@ -2081,5 +2101,114 @@ mod tests {
 			.unwrap();
 		assert_eq!(state.mention_count(Id(20)), 2);
 		assert_eq!(state.unread(Id(20)), Some(true));
+	}
+
+	#[test]
+	fn removed_guild_fails_closed_until_fresh_settings_arrive() {
+		let mut state = notification_state();
+		state.guilds[0].default_message_notifications = Some(0);
+		state
+			.apply_notification_preferences(Event::Settings {
+				entries: vec![Setting {
+					guild: Some(Id(1)),
+					muted: Some(true),
+					level: Some(0),
+					..Default::default()
+				}],
+				replace: true,
+			})
+			.unwrap();
+		assert!(state.notification_preferences.export().1);
+		assert!(!state.notification_allowed_for(Id(20), false));
+
+		let guild = state.guilds[0].clone();
+		let channels = state.channels.clone();
+		let permissions = state.permissions.guilds.get(&Id(1)).cloned().unwrap();
+		let channel_perms = state.permissions.channels.get(&Id(20)).cloned().unwrap();
+
+		state.remove_server(Id(1));
+		assert!(!state.notification_preferences.export().1);
+		assert!(
+			state
+				.notification_preferences
+				.setting(Some(Id(1)))
+				.is_none()
+		);
+
+		// Rejoining without fresh settings must not fall back to unmuted defaults.
+		state.guilds.push(guild);
+		state.channels.extend(channels);
+		state.permissions.guilds.insert(Id(1), permissions);
+		state.permissions.channels.insert(Id(20), channel_perms);
+		state.permissions.clear_cache();
+		state.invalidate_navigation();
+		assert!(state.can_view(Id(20)));
+		assert!(
+			state
+				.notification_preferences
+				.setting(Some(Id(1)))
+				.is_none()
+		);
+		assert!(!state.notification_allowed_for(Id(20), false));
+
+		// Authoritative settings clear the forgotten marker and restore decisions.
+		state
+			.apply_notification_preferences(Event::Settings {
+				entries: vec![Setting {
+					guild: Some(Id(1)),
+					muted: Some(false),
+					level: Some(0),
+					..Default::default()
+				}],
+				replace: false,
+			})
+			.unwrap();
+		assert!(state.notification_preferences.export().1);
+		assert!(state.notification_allowed_for(Id(20), false));
+
+		// A guild omitted from a valid complete snapshot must also fail closed after removal.
+		let mut omitted = notification_state();
+		omitted.guilds[0].default_message_notifications = Some(0);
+		omitted
+			.apply_notification_preferences(Event::Settings {
+				entries: vec![],
+				replace: true,
+			})
+			.unwrap();
+		assert!(omitted.notification_preferences.export().1);
+		assert!(omitted.notification_allowed_for(Id(20), false));
+		let guild = omitted.guilds[0].clone();
+		let channels = omitted.channels.clone();
+		let permissions = omitted.permissions.guilds.get(&Id(1)).cloned().unwrap();
+		let channel_perms = omitted.permissions.channels.get(&Id(20)).cloned().unwrap();
+		omitted.remove_server(Id(1));
+		assert!(!omitted.notification_preferences.export().1);
+		omitted.guilds.push(guild);
+		omitted.channels.extend(channels);
+		omitted.permissions.guilds.insert(Id(1), permissions);
+		omitted.permissions.channels.insert(Id(20), channel_perms);
+		omitted.permissions.clear_cache();
+		omitted.invalidate_navigation();
+		assert!(omitted.can_view(Id(20)));
+		assert!(
+			omitted
+				.notification_preferences
+				.setting(Some(Id(1)))
+				.is_none()
+		);
+		assert!(!omitted.notification_allowed_for(Id(20), false));
+		omitted
+			.apply_notification_preferences(Event::Settings {
+				entries: vec![Setting {
+					guild: Some(Id(1)),
+					muted: Some(false),
+					level: Some(0),
+					..Default::default()
+				}],
+				replace: false,
+			})
+			.unwrap();
+		assert!(omitted.notification_preferences.export().1);
+		assert!(omitted.notification_allowed_for(Id(20), false));
 	}
 }

@@ -3,11 +3,11 @@
 use model::{Attachment, Id, Message};
 use std::collections::{HashMap, HashSet, VecDeque};
 
-/// Poster pixel budget: 8 MiB RGBA, about three dozen 320px posters. Oldest goes
+/// Poster pixel budget: 4 MiB RGBA, about a dozen 320px posters. Oldest goes
 /// first; evicted attachments may request again, cached ones never re-download.
-const POSTER_BUDGET: usize = 8 * 1024 * 1024;
+const POSTER_BUDGET: usize = 4 * 1024 * 1024;
 /// Poster count ceiling, so tiny clips cannot pile up textures under the byte budget.
-const POSTER_MAX: usize = 128;
+const POSTER_MAX: usize = 64;
 /// Remembered undecodable posters; past this the failures are forgotten and may retry.
 const POSTER_SEEN_MAX: usize = 1024;
 
@@ -380,6 +380,13 @@ impl VideoUi {
 			self.spoiler_posters.remove(id);
 			self.spoiler_blur_failed.remove(id);
 		}
+	}
+	pub(crate) fn clear_posters(&mut self) {
+		self.posters.clear();
+		self.poster_order.clear();
+		self.poster_bytes = 0;
+		self.poster_seen.clear();
+		self.spoiler_blur_failed.clear();
 	}
 	/// Marks one cached poster as recently used so repeat views keep it.
 	fn touch_poster(&mut self, id: &Id) {
@@ -1514,10 +1521,10 @@ mod tests {
 		show_spoiler(&mut video);
 		assert!(video.poster_queue.is_empty());
 		// Budget eviction drops the oldest texture and its retry guard together.
-		let big = vec![7; 1920 * 1080 * 4];
-		assert!(video.accept_poster(&ctx, Id(4), 1920, 1080, &big));
+		let big = vec![7; 1024 * 1000 * 4];
+		assert!(video.accept_poster(&ctx, Id(4), 1024, 1000, &big));
 		assert_eq!(video.posters.len(), 2);
-		assert!(video.accept_poster(&ctx, Id(5), 1920, 1080, &big));
+		assert!(video.accept_poster(&ctx, Id(5), 1024, 1000, &big));
 		assert_eq!(video.posters.len(), 1);
 		assert!(!video.posters.contains_key(&Id(3)));
 		assert!(!video.posters.contains_key(&Id(4)));

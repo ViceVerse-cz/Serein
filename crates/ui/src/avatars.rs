@@ -14,8 +14,8 @@ use std::{
 pub(crate) use media::{Quality, Surface, blur_for_spoiler};
 
 pub type GifFrames = Vec<(Duration, std::sync::Arc<ColorImage>)>;
-const ANIMATIONS: usize = 128;
-const ANIMATION_BYTES: usize = 128 * 1024 * 1024;
+const ANIMATIONS: usize = 48;
+const ANIMATION_BYTES: usize = 32 * 1024 * 1024;
 const ANIMATION_INTERVAL: Duration = Duration::from_millis(16);
 /// Decoded frames unplayed for this long are released; the still stays, and the frames are decoded
 /// again from the disk cache once the artwork would play. Off-screen GIFs and hover-only avatars
@@ -38,14 +38,14 @@ struct Animation {
 }
 
 // Emoji artwork has its own working set so media cannot evict it.
-const EMOJI_TEXTURES: usize = 1024;
-const EMOJI_TEXTURE_BYTES: usize = 16 * 1024 * 1024;
-const TEXTURES: usize = 512;
-const TEXTURE_BYTES: usize = 64 * 1024 * 1024;
-const IDLE_TEXTURES: Duration = Duration::from_secs(60);
+const EMOJI_TEXTURES: usize = 512;
+const EMOJI_TEXTURE_BYTES: usize = 8 * 1024 * 1024;
+const TEXTURES: usize = 256;
+const TEXTURE_BYTES: usize = 24 * 1024 * 1024;
+const IDLE_TEXTURES: Duration = Duration::from_secs(30);
 const SOURCE_EDGE: usize = 128;
-const SOURCE_BYTES: usize = 48 * 1024 * 1024;
-const FIT_BYTES: usize = 16 * 1024 * 1024;
+const SOURCE_BYTES: usize = 12 * 1024 * 1024;
+const FIT_BYTES: usize = 8 * 1024 * 1024;
 const FITS_PER_IMAGE: usize = 4;
 /// Longest edge for string-keyed artwork: stickers, picker previews, banners and activity art.
 pub const EMBED_EDGE: u32 = 512;
@@ -671,6 +671,31 @@ impl Avatars {
 			});
 		}
 		freed = freed.saturating_add(self.media.release_idle(now));
+		self.freed_bytes = self.freed_bytes.saturating_add(freed);
+	}
+	pub(super) fn release_all_hidden(&mut self) {
+		let mut freed = 0usize;
+		self.active_animations.clear();
+		self.next_paint_only = None;
+		for animation in self.animations.values() {
+			freed = freed.saturating_add(animation.bytes);
+		}
+		self.animations.clear();
+		self.textures.clear();
+		self.emoji_textures.clear();
+		freed = freed.saturating_add(self.bytes);
+		freed = freed.saturating_add(self.emoji_bytes);
+		self.bytes = 0;
+		self.emoji_bytes = 0;
+		self.sources.clear();
+		freed = freed.saturating_add(self.source_bytes);
+		self.source_bytes = 0;
+		self.fits.clear();
+		freed = freed.saturating_add(self.fit_bytes);
+		self.fit_bytes = 0;
+		self.wanted.clear();
+		freed = freed.saturating_add(self.media.release_all_hidden());
+		self.revision += 1;
 		self.freed_bytes = self.freed_bytes.saturating_add(freed);
 	}
 	pub(crate) fn sync_pass(&mut self, pass: u64) {
@@ -4333,7 +4358,7 @@ mod tests {
 				Some(ColorImage::filled([512, 512], egui::Color32::WHITE)),
 			);
 		}
-		assert_eq!(avatars.textures.len(), 64);
+		assert_eq!(avatars.textures.len(), TEXTURE_BYTES / (512 * 512 * 4));
 		assert_eq!(avatars.texture_id("emoji-9001"), Some(emoji_texture));
 		assert_eq!(avatars.emoji_bytes, 64 * 64 * 4);
 		avatars.take_requests();

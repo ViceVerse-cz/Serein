@@ -1832,6 +1832,14 @@ impl MessagingUi {
 		self.avatars.release_idle(now);
 		self.avatars.next_idle_release()
 	}
+	/// Drop non-essential cached GPU textures, decoded artwork frames, video posters, and
+	/// oversized glyph atlas allocations while the window stays minimized or hidden to the tray.
+	pub fn release_hidden_aggressive(&mut self, ctx: &egui::Context) {
+		self.avatars.release_all_hidden();
+		self.timeline.video.clear_posters();
+		crate::emoji::release(ctx);
+		ctx.trim_font_atlas_if_over(2 * 1024 * 1024);
+	}
 	pub fn accept_gif_animation(&mut self, key: String, frames: GifFrames) {
 		self.avatars.accept_animation(key, frames);
 	}
