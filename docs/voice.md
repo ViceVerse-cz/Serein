@@ -272,6 +272,14 @@ thread during cleanup. If the service stays connected without replying to
 pending until a reply or disconnect. Short push-to-talk and push-to-mute gates
 keep the stream warm. No microphone permission is inferred from the camera portal.
 
+Serein runs at most one shared microphone discovery and one default-source lookup
+at a time across calls and previews. Hanging up aborts the call transport and
+requests playback stop. Call shutdown signals completion only after its lookups
+and capture cleanup finish. CPAL 0.18.2 has no cancellation or response deadline
+for the source query, so another call can remain blocked until the server replies
+or disconnects. CPAL also bounds the wait to create a PulseAudio host to two
+seconds, but its internal authentication thread can outlive that timeout.
+
 A capture stream is retired for recovery only by the device itself. A backend may stop delivering
 capture callbacks without the device being gone, so a gap in the callbacks never closes
 the stream. Real loss arrives through the backend's error callback

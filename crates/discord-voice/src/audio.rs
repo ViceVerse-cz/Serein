@@ -652,11 +652,9 @@ impl Audio {
 					metrics.capture_event(CaptureEvent::CallEnded);
 				}
 				drop(streams);
-				// Playback has ended. Keep the call in retirement until native input closes.
+				// Playback has ended. Only now wait for Linux input work to retire.
 				#[cfg(target_os = "linux")]
-				if let Some(retirement) = shared_input.retirement.take() {
-					retirement.finish();
-				}
+				shared_input.finish();
 				// The final attempt can fail without another loop pass, so drain once more
 				// before the report is flushed on drop.
 				if worker_gate.diagnostics {
@@ -961,7 +959,6 @@ type InputStream = DeferredInputDrop<cpal::Stream>;
 type InputStream = cpal::Stream;
 
 #[cfg(target_os = "linux")]
-#[derive(Default)]
 struct SharedInputJobs {
 	device: SharedInputDiscovery<InputDevice>,
 	default_device: SharedInputDiscovery<String>,
@@ -969,7 +966,28 @@ struct SharedInputJobs {
 }
 
 #[cfg(target_os = "linux")]
+impl Default for SharedInputJobs {
+	fn default() -> Self {
+		static DEVICE_LOOKUP: AtomicBool = AtomicBool::new(false);
+		static DEFAULT_LOOKUP: AtomicBool = AtomicBool::new(false);
+		Self {
+			device: SharedInputDiscovery::new(&DEVICE_LOOKUP),
+			default_device: SharedInputDiscovery::new(&DEFAULT_LOOKUP),
+			retirement: None,
+		}
+	}
+}
+
+#[cfg(target_os = "linux")]
 impl SharedInputJobs {
+	fn finish(self) {
+		if let Some(retirement) = self.retirement {
+			retirement.finish();
+		}
+		self.device.finish();
+		self.default_device.finish();
+	}
+
 	fn capture_available(&self) -> bool {
 		self.retirement
 			.as_ref()
@@ -1044,34 +1062,57 @@ impl<T> Drop for DeferredInputDrop<T> {
 	}
 }
 
-/// One outstanding shared input lookup per audio worker. Keep the slot while muted
-/// or changing devices so a stalled backend cannot accumulate discovery jobs.
+/// Keep one lookup of this kind in flight across calls and previews.
 #[cfg(target_os = "linux")]
 struct SharedInputDiscovery<T> {
-	pending: Option<(SharedInputKey, mpsc::Receiver<Option<T>>)>,
+	busy: &'static AtomicBool,
+	pending: Option<DiscoveryJob<T>>,
 }
 
 #[cfg(target_os = "linux")]
-impl<T> Default for SharedInputDiscovery<T> {
-	fn default() -> Self {
-		Self { pending: None }
+struct DiscoveryJob<T> {
+	key: SharedInputKey,
+	result: mpsc::Receiver<Option<T>>,
+	worker: std::thread::JoinHandle<()>,
+}
+
+#[cfg(target_os = "linux")]
+struct DiscoveryPermit(&'static AtomicBool);
+
+#[cfg(target_os = "linux")]
+impl Drop for DiscoveryPermit {
+	fn drop(&mut self) {
+		self.0.store(false, Ordering::Release);
 	}
 }
 
 #[cfg(target_os = "linux")]
 impl<T: Send + 'static> SharedInputDiscovery<T> {
+	fn new(busy: &'static AtomicBool) -> Self {
+		Self {
+			busy,
+			pending: None,
+		}
+	}
+
+	fn finish(self) {
+		if let Some(job) = self.pending {
+			drop(job.result);
+			let _ = job.worker.join();
+		}
+	}
+
 	fn poll<F: FnOnce() -> Option<T> + Send + 'static>(
 		&mut self,
 		key: SharedInputKey,
 		discover: impl FnOnce() -> F,
 	) -> Poll<Option<T>> {
-		if let Some((requested, receiver)) = &self.pending {
-			let result = match receiver.try_recv() {
-				Ok(result) => result,
-				Err(mpsc::TryRecvError::Empty) => return Poll::Pending,
-				Err(mpsc::TryRecvError::Disconnected) => None,
-			};
-			let current = *requested == key;
+		if let Some(job) = &self.pending {
+			if !job.worker.is_finished() {
+				return Poll::Pending;
+			}
+			let current = job.key == key;
+			let result = job.result.try_recv().unwrap_or(None);
 			self.pending = None;
 			return if current {
 				Poll::Ready(result)
@@ -1079,19 +1120,31 @@ impl<T: Send + 'static> SharedInputDiscovery<T> {
 				Poll::Pending
 			};
 		}
-
-		let (send, receive) = mpsc::sync_channel(1);
-		let discover = discover();
-		if std::thread::Builder::new()
-			.name("voice-input-discovery".into())
-			.spawn(move || {
-				let _ = send.try_send(discover());
-			})
+		if self
+			.busy
+			.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
 			.is_err()
 		{
-			return Poll::Ready(None);
+			return Poll::Pending;
 		}
-		self.pending = Some((key, receive));
+
+		let permit = DiscoveryPermit(self.busy);
+		let (send, result) = mpsc::sync_channel(1);
+		let discover = discover();
+		let Ok(worker) = std::thread::Builder::new()
+			.name("voice-input-discovery".into())
+			.spawn(move || {
+				let _permit = permit;
+				let _ = send.try_send(discover());
+			})
+		else {
+			return Poll::Ready(None);
+		};
+		self.pending = Some(DiscoveryJob {
+			key,
+			result,
+			worker,
+		});
 		Poll::Pending
 	}
 }
@@ -2426,7 +2479,8 @@ mod tests {
 	#[cfg(target_os = "linux")]
 	#[test]
 	fn pending_shared_input_keeps_audio_worker_free_and_discards_stale_results() {
-		let mut discovery = SharedInputDiscovery::default();
+		static SLOT: AtomicBool = AtomicBool::new(false);
+		let mut discovery = SharedInputDiscovery::new(&SLOT);
 		let (release, blocked) = mpsc::sync_channel(1);
 		let (started, began) = mpsc::sync_channel(1);
 		assert_eq!(
@@ -2446,16 +2500,88 @@ mod tests {
 			);
 		}
 		release.send("old device").unwrap();
-		let (revision, recv) = discovery.pending.take().unwrap();
-		let completed = recv.recv_timeout(Duration::from_secs(2)).unwrap();
-		let (send, recv) = mpsc::sync_channel(1);
-		send.send(completed).unwrap();
-		discovery.pending = Some((revision, recv));
+		let deadline = Instant::now() + Duration::from_secs(2);
+		while !discovery.pending.as_ref().unwrap().worker.is_finished() {
+			assert!(Instant::now() < deadline, "discovery did not finish");
+			std::thread::yield_now();
+		}
 		assert_eq!(
 			discovery.poll((1, 1), || || panic!("consumes the stale result first")),
 			Poll::Pending
 		);
 		assert!(discovery.pending.is_none());
+	}
+
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn stalled_discovery_keeps_shutdown_pending_and_bounds_replacement_jobs() {
+		static DEVICE: AtomicBool = AtomicBool::new(false);
+		static DEFAULT: AtomicBool = AtomicBool::new(false);
+		let mut jobs = SharedInputJobs {
+			device: SharedInputDiscovery::new(&DEVICE),
+			default_device: SharedInputDiscovery::new(&DEFAULT),
+			retirement: None,
+		};
+		let (device_started, device_began) = mpsc::sync_channel(1);
+		let (default_started, default_began) = mpsc::sync_channel(1);
+		let (release_device, device_waiting) = mpsc::sync_channel::<()>(1);
+		let (release_default, default_waiting) = mpsc::sync_channel::<()>(1);
+		assert!(
+			jobs.device
+				.poll((1, 0), || move || {
+					device_started.send(()).unwrap();
+					let _ = device_waiting.recv();
+					None
+				})
+				.is_pending()
+		);
+		assert!(
+			jobs.default_device
+				.poll((1, 0), || move || {
+					default_started.send(()).unwrap();
+					let _ = default_waiting.recv();
+					None
+				})
+				.is_pending()
+		);
+		device_began.recv_timeout(Duration::from_secs(2)).unwrap();
+		default_began.recv_timeout(Duration::from_secs(2)).unwrap();
+
+		let (done, finished) = mpsc::sync_channel(1);
+		let shutdown = std::thread::spawn(move || {
+			jobs.finish();
+			done.send(()).unwrap();
+		});
+		for revision in 2..10 {
+			// An abandoned preview or a replacement trying to discover must not
+			// spawn extra native work while the previous call is still retiring.
+			let mut device = SharedInputDiscovery::<()>::new(&DEVICE);
+			let mut default = SharedInputDiscovery::<()>::new(&DEFAULT);
+			assert!(
+				device
+					.poll((revision, 0), || || panic!("duplicate device worker"))
+					.is_pending()
+			);
+			assert!(
+				default
+					.poll((revision, 0), || || panic!("duplicate default worker"))
+					.is_pending()
+			);
+			assert!(device.pending.is_none() && default.pending.is_none());
+		}
+		assert_eq!(
+			finished.recv_timeout(Duration::from_millis(50)),
+			Err(mpsc::RecvTimeoutError::Timeout)
+		);
+		release_device.send(()).unwrap();
+		assert_eq!(
+			finished.recv_timeout(Duration::from_millis(50)),
+			Err(mpsc::RecvTimeoutError::Timeout)
+		);
+		release_default.send(()).unwrap();
+		finished.recv_timeout(Duration::from_secs(2)).unwrap();
+		shutdown.join().unwrap();
+		assert!(!DEVICE.load(Ordering::Acquire) && !DEFAULT.load(Ordering::Acquire));
 	}
 
 	#[cfg(target_os = "linux")]
