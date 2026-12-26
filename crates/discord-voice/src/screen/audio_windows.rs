@@ -1448,6 +1448,53 @@ mod native {
 	mod tests {
 		use super::*;
 
+		/// Exercise real process loopback without joining a call or saving audio.
+		/// Silent native packets count here. This checks delivery, not audibility.
+		#[tokio::test]
+		#[ignore = "requires Windows build 20348+ and a process-loopback device"]
+		async fn display_loopback_delivers_packets_across_restarts() {
+			// The legacy per-application mixer can emit silence without any native packets.
+			assert!(
+				build_number() >= EXCLUDE_MIN_BUILD,
+				"this test requires exclude-tree loopback on Windows build {EXCLUDE_MIN_BUILD}+"
+			);
+
+			let mut successes = 0;
+			for _ in 0..20 {
+				let (send, mut receive) = tokio::sync::mpsc::channel(4);
+				let epoch = Arc::new(AtomicU64::new(1));
+				let Ok(_audio) = Audio::start(
+					send,
+					Arc::new(AtomicBool::new(false)),
+					Arc::new(AtomicBool::new(true)),
+					Arc::new(AtomicBool::new(true)),
+					epoch.clone(),
+					None,
+				) else {
+					continue;
+				};
+				let delivered = async {
+					for generation in [1, 2] {
+						epoch.store(generation, Ordering::Release);
+						loop {
+							let chunk = receive.recv().await?;
+							if chunk.epoch == generation && !chunk.samples.is_empty() {
+								break;
+							}
+						}
+					}
+					Some(())
+				};
+				if matches!(
+					tokio::time::timeout(Duration::from_secs(5), delivered).await,
+					Ok(Some(()))
+				) {
+					successes += 1;
+				}
+			}
+			assert_eq!(successes, 20, "expected audio before and after each rekey");
+		}
+
 		/// A parent map from `(process, parent)` pairs.
 		fn parents(links: &[(u32, u32)]) -> HashMap<u32, u32> {
 			links.iter().copied().collect()
@@ -1637,50 +1684,6 @@ impl Samples {
 #[cfg(test)]
 mod tests {
 	use super::*;
-
-	/// Exercise real process loopback without joining a call or saving audio.
-	/// Run explicitly on Windows with another application playing sound.
-	#[cfg(target_os = "windows")]
-	#[tokio::test]
-	#[ignore = "requires a Windows process-loopback device"]
-	async fn display_loopback_delivers_packets_across_restarts() {
-		use std::time::Duration;
-
-		let mut successes = 0;
-		for _ in 0..20 {
-			let (send, mut receive) = tokio::sync::mpsc::channel(4);
-			let epoch = Arc::new(AtomicU64::new(1));
-			let Ok(_audio) = Audio::start(
-				send,
-				Arc::new(AtomicBool::new(false)),
-				Arc::new(AtomicBool::new(true)),
-				Arc::new(AtomicBool::new(true)),
-				epoch.clone(),
-				None,
-			) else {
-				continue;
-			};
-			let delivered = async {
-				for generation in [1, 2] {
-					epoch.store(generation, Ordering::Release);
-					loop {
-						let chunk = receive.recv().await?;
-						if chunk.epoch == generation && !chunk.samples.is_empty() {
-							break;
-						}
-					}
-				}
-				Some(())
-			};
-			if matches!(
-				tokio::time::timeout(Duration::from_secs(5), delivered).await,
-				Ok(Some(()))
-			) {
-				successes += 1;
-			}
-		}
-		assert_eq!(successes, 20, "expected audio before and after each rekey");
-	}
 
 	/// Samples are dropped until ready, sanitized, and bounded in size.
 	#[test]
