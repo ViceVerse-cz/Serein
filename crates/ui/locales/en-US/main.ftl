@@ -4259,6 +4259,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Could not load or save update preferences. Changes may not survive restart.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS is running a temporary copy of Serein, not the copy in your Applications folder. Quit Serein, then use Finder to move the original Serein.app (in Downloads or wherever the download was unpacked) into Applications, or move it out and back with Finder if it is already in Applications; you can also download a fresh copy from the Serein releases page and move it into Applications. Do not replace a newer installation with an older download. Open Serein from Applications afterwards. Moving the app while Serein is running, or with Terminal commands, does not help.
+# Context: update_settings
 updates-update-settings-download-update = Download update
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Download updates in the background. Restart when you are ready. Serein still checks at startup and periodically when this is off.
@@ -4316,6 +4318,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = In this update
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update checks are disabled in debug builds.
+
+updates-helper-exited-with-code = The update helper exited before it was ready (exit code { $code }). Serein will remain open.
+updates-helper-exited = The update helper exited before it was ready. Serein will remain open.
+updates-helper-did-not-start-within-seconds = The update helper did not start within { $seconds } seconds. Serein will remain open.
+updates-helper-output = Helper output: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6475,6 +6482,7 @@ notification-settings-sound-viewer-joined-stream = Viewer Joined Stream
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Show Keyboard Shortcuts List
+keybinds-action-open-settings = Open Settings
 keybinds-action-switch-conversation = Switch Conversation
 keybinds-action-search-conversation = Search Current Conversation
 keybinds-action-close-overlay = Close Settings or Dialog

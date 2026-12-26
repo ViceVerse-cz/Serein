@@ -187,13 +187,18 @@ fn rows(
 		let (loading, retry) = offer.catalog;
 		crate::user_menu::catalog_status(ui, message.channel, loading, retry);
 	} else {
+		// Context preparation requires a clean catalog: a partial,
+		// invalidated, or failed one stays visible but unpickable, with
+		// Refresh below it (same rule as the user menu).
+		let (loading, retry) = offer.catalog;
 		menu::apps(
 			ui,
 			Item::key("timeline-message-actions-apps").icon(Icon::Apps),
 			&offer.commands,
-			true,
+			!loading && !retry,
 			&mut |picked| command = Some(Choice::Command(picked.id)),
 		);
+		crate::user_menu::catalog_status(ui, message.channel, loading, retry);
 	}
 	row(
 		ui,

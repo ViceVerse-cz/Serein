@@ -4214,6 +4214,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = 无法加载或保存更新偏好设置。重启后变更可能不会保留。
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS 运行的是 Serein 的临时副本，而不是“应用程序”文件夹中的副本。请退出 Serein，然后在 Finder 中将原始的 Serein.app（在“下载”文件夹或下载解压的位置）移到“应用程序”文件夹；如果它已经在“应用程序”中，请用 Finder 将其移出再移回。也可以从 Serein 发布页面下载一份新的副本并将其移到“应用程序”文件夹。不要用较旧的下载替换较新的安装。之后从“应用程序”打开 Serein。在 Serein 运行期间移动应用，或用终端命令移动，都没有帮助。
+# Context: update_settings
 updates-update-settings-download-update = 下载更新
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = 在后台下载更新，准备好再重启。关闭此项后 Serein 仍会在启动与定期检查更新。
@@ -4271,6 +4273,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 调试版已禁用更新检查。
+
+updates-helper-exited-with-code = 更新助手在准备就绪前已退出（退出代码 { $code }）。Serein 将保持打开。
+updates-helper-exited = 更新助手在准备就绪前已退出。Serein 将保持打开。
+updates-helper-did-not-start-within-seconds = 更新助手未在 { $seconds } 秒内启动。Serein 将保持打开。
+updates-helper-output = 助手输出：{ $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6339,6 +6346,7 @@ notification-settings-sound-viewer-joined-stream = 观众已加入直播
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = 显示键盘快捷键列表
+keybinds-action-open-settings = 打开设置
 keybinds-action-switch-conversation = 切换会话
 keybinds-action-search-conversation = 搜索当前会话
 keybinds-action-close-overlay = 关闭设置或对话框

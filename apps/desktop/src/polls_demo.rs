@@ -2,6 +2,7 @@
 use client_core::{
 	Command, Event, State,
 	polls::{Action, Request, VotersPage, VotersRequest, now_ms},
+	reactions::REACTION_USER_PAGE,
 };
 use model::{
 	Id,
@@ -46,8 +47,10 @@ pub fn voters(state: &State, request: VotersRequest) -> Event {
 		.get(request.message)
 		.and_then(|message| message.poll.as_ref())
 		.and_then(|poll| poll.answers.iter().find(|a| a.id == request.answer))
-		.map_or(0, |answer| answer.votes.min(100));
-	let users = (1..=u64::from(votes))
+		.map_or(0, |answer| answer.votes);
+	let after = request.after.map_or(0, |id| id.0);
+	let users = (after.saturating_add(1)..=u64::from(votes))
+		.take(REACTION_USER_PAGE)
 		.map(|n| {
 			let mut user = test_support::message(n, request.channel).author;
 			user.id = Id(n);

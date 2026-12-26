@@ -4079,6 +4079,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = 更新設定をロードまたは保存できませんでした。変更は再起動後に存続しない可能性があります。
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS は「アプリケーション」フォルダー内のコピーではなく、Serein の一時コピーを実行しています。Serein を終了し、Finder で元の Serein.app（ダウンロードフォルダー内、またはダウンロードを展開した場所）を「アプリケーション」フォルダーに移動してください。すでに「アプリケーション」にある場合は、Finder でいったん外に出してから戻してください。また、Serein のリリースページから新しいコピーをダウンロードして「アプリケーション」フォルダーに移動することもできます。新しいインストールを古いダウンロードで置き換えないでください。その後、「アプリケーション」から Serein を開いてください。Serein の実行中にアプリを移動したり、ターミナルコマンドで移動したりしても効果はありません。
+# Context: update_settings
 updates-update-settings-download-update = アップデートをダウンロード
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = バックグラウンドでアップデートをダウンロードします。準備ができたら再起動します。 Serein は起動時と、これがオフの場合でも定期的にチェックします。
@@ -4136,6 +4138,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = このアップデート
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッグ ビルドでは更新チェックが無効になります。
+
+updates-helper-exited-with-code = アップデートヘルパーが準備できる前に終了しました（終了コード { $code }）。Serein は開いたままになります。
+updates-helper-exited = アップデートヘルパーが準備できる前に終了しました。Serein は開いたままになります。
+updates-helper-did-not-start-within-seconds = アップデートヘルパーは { $seconds } 秒以内に開始しませんでした。Serein は開いたままになります。
+updates-helper-output = ヘルパーの出力：{ $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6311,6 +6318,7 @@ notification-settings-sound-viewer-joined-stream = 視聴者が配信に参加
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = キーボードショートカット一覧を表示
+keybinds-action-open-settings = 設定を開く
 keybinds-action-switch-conversation = 会話を切り替える
 keybinds-action-search-conversation = 現在の会話を検索
 keybinds-action-close-overlay = 設定またはダイアログを閉じる

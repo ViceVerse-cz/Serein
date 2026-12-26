@@ -4217,6 +4217,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Nelze načíst nebo uložit předvolby aktualizace. Změny nemusí přežít restart.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS spouští dočasnou kopii Sereinu, ne tu ve složce Aplikace. Ukončete Serein a pak ve Finderu přesuňte původní Serein.app (ze složky Stažené položky nebo odkud byl archiv rozbalen) do složky Aplikace, případně ji ve Finderu přeneste ven a zpět, pokud už ve složce Aplikace je; můžete si také stáhnout čerstvou kopii ze stránky vydání Sereinu a přesunout ji do složky Aplikace. Novější instalaci nenahrazujte starším staženým souborem. Poté otevřete Serein ze složky Aplikace. Přesunutí aplikace za běhu Sereinu nebo příkazy v Terminálu nepomůže.
+# Context: update_settings
 updates-update-settings-download-update = Stáhnout aktualizaci
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Stahujte aktualizace na pozadí. Restartujte, až budete připraveni. Serein stále kontroluje při spuštění a pravidelně, když je vypnutý.
@@ -4274,6 +4276,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = V této aktualizaci
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kontroly aktualizací jsou v ladicích sestaveních zakázány.
+
+updates-helper-exited-with-code = Pomocný program aktualizace skončil před připraveností (kód ukončení { $code }). Serein zůstane otevřený.
+updates-helper-exited = Pomocný program aktualizace skončil před připraveností. Serein zůstane otevřený.
+updates-helper-did-not-start-within-seconds = Pomocný program aktualizace se nespustil do { $seconds } sekund. Serein zůstane otevřený.
+updates-helper-output = Výstup pomocného programu: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6446,6 +6453,7 @@ notification-settings-sound-viewer-joined-stream = Divák se připojil ke stream
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Zobrazit seznam klávesových zkratek
+keybinds-action-open-settings = Otevřít nastavení
 keybinds-action-switch-conversation = Přepnout konverzaci
 keybinds-action-search-conversation = Prohledat aktuální konverzaci
 keybinds-action-close-overlay = Zavřít nastavení nebo dialog

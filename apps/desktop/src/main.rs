@@ -4484,10 +4484,11 @@ impl Desktop {
 					channel,
 					guild,
 					request,
+					..
 				} => Event::ApplicationCommands {
 					channel,
 					request,
-					result: Ok(slash_demo::catalog(guild)),
+					result: Ok((slash_demo::catalog(guild), None)),
 				},
 				Command::Interaction(request) => {
 					if matches!(
@@ -7084,6 +7085,14 @@ impl eframe::App for Desktop {
 		}
 	}
 	fn on_exit(&mut self) {
+		// Last chance for a folder saved as the window closed: no later frame
+		// queues preferences, so store the finished save's folder here.
+		if let Some(folder) = self.downloads.take_saved_folder() {
+			self.app_settings.remember_save_folder(folder);
+		}
+		if !self.fixture_only && !self.state.demo {
+			self.app_settings.flush_on_exit();
+		}
 		diagnostics::record(
 			diagnostics::Category::App,
 			diagnostics::Level::Info,
@@ -7846,6 +7855,10 @@ impl eframe::App for Desktop {
 			}
 			downloads::Status::Failed(error) => (*error).into(),
 		};
+		// After the poll, so a save it reports as finished has already left its folder.
+		if let Some(folder) = self.downloads.take_saved_folder() {
+			self.app_settings.remember_save_folder(folder);
+		}
 		self.messaging.downloads().active = self.downloads.is_active();
 		self.messaging.downloads().status = download_status;
 		if close_requested && self.extensions.cleanup_pending() {
@@ -8313,6 +8326,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
+					self.app_settings.current.save_folder.as_deref(),
 				) {
 				self.state.status = error;
 			}
@@ -8333,6 +8347,7 @@ impl eframe::App for Desktop {
 					self.runtime.handle(),
 					&ctx,
 					self.window.clone(),
+					self.app_settings.current.save_folder.as_deref(),
 				) {
 				self.state.status = error;
 			}

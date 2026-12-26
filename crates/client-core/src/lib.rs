@@ -104,6 +104,9 @@ pub enum Command {
 	ApplicationCommands {
 		channel: Id,
 		guild: Option<Id>,
+		/// Whether a guild/channel index exists for this conversation (guild or
+		/// bot DM). Regular and group DMs fetch only the account index.
+		channel_index: bool,
 		request: u64,
 	},
 	MemberSearch(member_search::Request),
@@ -548,7 +551,15 @@ pub enum Event {
 	ApplicationCommands {
 		channel: Id,
 		request: u64,
-		result: Result<Vec<model::application_commands::Command>, auth::Failure>,
+		/// Commands plus an optional partial-failure: one index answered, the
+		/// other failed without ending the session.
+		result: Result<
+			(
+				Vec<model::application_commands::Command>,
+				Option<auth::Failure>,
+			),
+			auth::Failure,
+		>,
 	},
 	ApplicationCommandsChanged {
 		guild: Option<Id>,
@@ -5060,15 +5071,18 @@ impl Event {
 		size_of::<Self>()
 			+ match self {
 				Self::Interaction(event) => event.bytes(),
-				Self::ApplicationCommands { result, .. } => result.as_ref().map_or(0, |commands| {
-					commands.capacity() * size_of::<model::application_commands::Command>()
-						+ commands
-							.iter()
-							.map(|command| {
-								command.bytes() - size_of::<model::application_commands::Command>()
-							})
-							.sum::<usize>()
-				}),
+				Self::ApplicationCommands { result, .. } => {
+					result.as_ref().map_or(0, |(commands, _)| {
+						commands.capacity() * size_of::<model::application_commands::Command>()
+							+ commands
+								.iter()
+								.map(|command| {
+									command.bytes()
+										- size_of::<model::application_commands::Command>()
+								})
+								.sum::<usize>()
+					})
+				}
 				Self::Startup(startup) => startup.bytes(),
 				Self::MessagingPermissions { result, .. } => result
 					.as_ref()

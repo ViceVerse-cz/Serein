@@ -4253,6 +4253,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Không thể tải hoặc lưu tùy chọn cập nhật. Những thay đổi có thể không tồn tại khi khởi động lại.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS đang chạy một bản sao tạm thời của Serein, không phải bản sao trong thư mục Ứng dụng của bạn. Hãy thoát Serein, sau đó trong Finder chuyển Serein.app gốc (trong Tải xuống hoặc nơi đã giải nén bản tải xuống) vào Ứng dụng, hoặc chuyển nó ra ngoài rồi vào lại bằng Finder nếu nó đã ở trong Ứng dụng; bạn cũng có thể tải một bản sao mới từ trang phát hành của Serein và chuyển nó vào Ứng dụng. Không thay thế bản cài đặt mới hơn bằng bản tải xuống cũ hơn. Sau đó mở Serein từ Ứng dụng. Di chuyển ứng dụng trong khi Serein đang chạy, hoặc bằng lệnh Terminal, sẽ không có tác dụng.
+# Context: update_settings
 updates-update-settings-download-update = Tải xuống bản cập nhật
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Tải xuống các bản cập nhật trong nền. Khởi động lại khi bạn đã sẵn sàng. Serein vẫn kiểm tra khi khởi động và định kỳ khi tính năng này tắt.
@@ -4310,6 +4312,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = Trong bản cập nhật này
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kiểm tra cập nhật bị vô hiệu hóa trong bản dựng gỡ lỗi.
+
+updates-helper-exited-with-code = Trình trợ giúp cập nhật đã thoát trước khi sẵn sàng (mã thoát { $code }). Serein sẽ vẫn mở.
+updates-helper-exited = Trình trợ giúp cập nhật đã thoát trước khi sẵn sàng. Serein sẽ vẫn mở.
+updates-helper-did-not-start-within-seconds = Trình trợ giúp cập nhật không khởi động trong { $seconds } giây. Serein sẽ vẫn mở.
+updates-helper-output = Đầu ra của trình trợ giúp: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6387,6 +6394,7 @@ notification-settings-sound-viewer-joined-stream = Người xem đã tham gia bu
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Hiển thị danh sách phím tắt
+keybinds-action-open-settings = Mở cài đặt
 keybinds-action-switch-conversation = Chuyển cuộc trò chuyện
 keybinds-action-search-conversation = Tìm kiếm trong cuộc trò chuyện hiện tại
 keybinds-action-close-overlay = Đóng cài đặt hoặc hộp thoại

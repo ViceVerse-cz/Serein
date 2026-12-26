@@ -4210,6 +4210,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Impossible de charger ou d'enregistrer les préférences de mise à jour. Les modifications peuvent ne pas survivre au redémarrage.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS exécute une copie temporaire de Serein, et non la copie dans votre dossier Applications. Quittez Serein, puis déplacez le Serein.app d’origine (dans Téléchargements ou à l’endroit où le téléchargement a été décompressé) dans Applications avec le Finder, ou déplacez-le hors du dossier puis de nouveau dedans avec le Finder s’il s’y trouve déjà ; vous pouvez aussi télécharger une copie neuve depuis la page des versions de Serein et la déplacer dans Applications. Ne remplacez pas une installation plus récente par un téléchargement plus ancien. Ouvrez ensuite Serein depuis Applications. Déplacer l’application pendant que Serein est en cours d’exécution, ou avec des commandes du Terminal, ne sert à rien.
+# Context: update_settings
 updates-update-settings-download-update = Télécharger la mise à jour
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Téléchargez les mises à jour en arrière-plan. Redémarrez lorsque vous êtes prêt. Serein vérifie toujours au démarrage et périodiquement lorsque cette option est désactivée.
@@ -4267,6 +4269,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = Dans cette mise à jour
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Les vérifications de mise à jour sont désactivées dans les versions de débogage.
+
+updates-helper-exited-with-code = L’assistant de mise à jour s’est fermé avant d’être prêt (code de sortie { $code }). Serein restera ouvert.
+updates-helper-exited = L’assistant de mise à jour s’est fermé avant d’être prêt. Serein restera ouvert.
+updates-helper-did-not-start-within-seconds = L’assistant de mise à jour ne s’est pas lancé sous { $seconds } secondes. Serein restera ouvert.
+updates-helper-output = Sortie de l’assistant : { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6409,6 +6416,7 @@ notification-settings-sound-viewer-joined-stream = Un spectateur a rejoint le st
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Afficher la liste des raccourcis clavier
+keybinds-action-open-settings = Ouvrir les paramètres
 keybinds-action-switch-conversation = Changer de conversation
 keybinds-action-search-conversation = Rechercher dans la conversation actuelle
 keybinds-action-close-overlay = Fermer les paramètres ou la boîte de dialogue

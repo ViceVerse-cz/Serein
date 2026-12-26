@@ -525,6 +525,8 @@ pub(crate) struct UserList<'a> {
 	/// A cap stopped the list before everyone was shown.
 	pub limited: bool,
 	pub error: Option<&'static str>,
+	/// Whether another page can be asked for now. If not, its button is disabled and says why.
+	pub can_page: bool,
 	/// Placeholder rows while the first page is on its way.
 	pub first_page: usize,
 	pub loading_key: &'static str,
@@ -570,32 +572,30 @@ pub(crate) fn user_list(
 		crate::dialog::hint(ui, "reactions-show-users-too-long");
 	} else if let Some(error) = list.error {
 		crate::dialog::notice(ui, crate::dialog::Level::Warning, error);
-		if crate::dialog::action(
-			ui,
-			"reactions-show-users-retry",
-			crate::dialog::Action::Neutral,
-		)
-		.clicked()
-		{
-			more = true;
-		}
+		more = page_button(ui, "reactions-show-users-retry", list.can_page);
 	} else if !list.exhausted {
 		if list.loading {
 			// A first page shows its placeholder rows above instead.
 			if !list.users.is_empty() {
 				pending_reactors(ui, list.loading_key, 2);
 			}
-		} else if crate::dialog::action(
-			ui,
-			"reactions-show-users-load-more",
-			crate::dialog::Action::Neutral,
-		)
-		.clicked()
-		{
-			more = true;
+		} else {
+			more = page_button(ui, "reactions-show-users-load-more", list.can_page);
 		}
 	}
 	more
+}
+
+/// Asks for a page of an account list. Returns whether it was clicked.
+fn page_button(ui: &mut egui::Ui, label: &str, enabled: bool) -> bool {
+	ui.add_enabled_ui(enabled, |ui| {
+		crate::dialog::action(ui, label, crate::dialog::Action::Neutral)
+			.on_disabled_hover_text(crate::i18n::translate(
+				"timeline-show-with-scroll-wait-for-readable-current-message-history",
+			))
+			.clicked()
+	})
+	.inner
 }
 
 pub fn show_users(
@@ -668,6 +668,7 @@ pub fn show_users(
 					exhausted: details.exhausted,
 					limited: details.limited,
 					error: details.error,
+					can_page: true,
 					first_page,
 					loading_key: "reactions-show-users-loading-reactions",
 					empty_key: "reactions-show-users-nobody-currently-has-this-reaction",

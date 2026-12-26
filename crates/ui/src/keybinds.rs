@@ -13,6 +13,7 @@ pub(crate) enum CaptureTarget {
 fn localized_action(action: KeybindAction) -> String {
 	crate::i18n::translate(match action {
 		KeybindAction::ShowShortcuts => "keybinds-action-show-shortcuts",
+		KeybindAction::OpenSettings => "keybinds-action-open-settings",
 		KeybindAction::SwitchConversation => "keybinds-action-switch-conversation",
 		KeybindAction::SearchConversation => "keybinds-action-search-conversation",
 		KeybindAction::CloseOverlay => "keybinds-action-close-overlay",
@@ -67,6 +68,7 @@ fn action_labels_follow_locale_and_conflicts_use_the_same_label() {
 
 const NAVIGATION: &[KeybindAction] = &[
 	KeybindAction::ShowShortcuts,
+	KeybindAction::OpenSettings,
 	KeybindAction::SwitchConversation,
 	KeybindAction::SearchConversation,
 	KeybindAction::CloseOverlay,
@@ -490,7 +492,7 @@ fn row(
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
 							.size(10.0)
-							.color(colors.accent),
+							.color(design::accent_text_on_raised(ui)),
 					);
 				}
 				side_needs_global_hint(ui, action, bindings.chord(action), bindings.global_enabled);
@@ -503,13 +505,24 @@ fn row(
 		);
 		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 			if design::text_action(ui, &crate::i18n::translate("keybinds-row-reset")).clicked() {
-				*bindings.chord_mut(action) = Keybinds::default().chord(action).clone();
-				if *capturing == Some(target) {
-					*capturing = None;
+				let default = Keybinds::default().chord(action).clone();
+				// Reset must not create a duplicate: an older profile can hold the default chord
+				// on another action (see settle_new_actions), leaving this row unassigned. An
+				// empty default (an optional action) is the way to clear a row, so it never
+				// clashes — several rows can be unassigned at once.
+				if !default.key.is_empty()
+					&& let Some(other) = bindings.conflict(&default, Some(action), None)
+				{
+					show_conflict(ui, target, other);
+				} else {
+					*bindings.chord_mut(action) = default;
+					if *capturing == Some(target) {
+						*capturing = None;
+					}
+					ui.data_mut(|data| {
+						data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
+					});
 				}
-				ui.data_mut(|data| {
-					data.remove_temp::<ConflictNotices>(egui::Id::unique("keybind_conflict"));
-				});
 			}
 			if shortcut_button(ui, bindings.chord(action), active, blink_factor).clicked() {
 				*capturing = Some(target);
@@ -655,7 +668,7 @@ fn custom_row(
 					ui.label(
 						RichText::new(crate::i18n::translate("keybinds-row-global"))
 							.size(10.0)
-							.color(colors.accent),
+							.color(design::accent_text_on_raised(ui)),
 					);
 				}
 				side_needs_global_hint(
@@ -1245,6 +1258,7 @@ mod tests {
 				crate::i18n::try_translate_args(
 					match action {
 						KeybindAction::ShowShortcuts => "keybinds-action-show-shortcuts",
+						KeybindAction::OpenSettings => "keybinds-action-open-settings",
 						KeybindAction::SwitchConversation => "keybinds-action-switch-conversation",
 						KeybindAction::SearchConversation => "keybinds-action-search-conversation",
 						KeybindAction::CloseOverlay => "keybinds-action-close-overlay",

@@ -436,21 +436,57 @@ impl MessagingUi {
 	}
 
 	pub(super) fn keybinds_shortcut(&mut self, ctx: &egui::Context) {
-		if !self.server_settings.is_open()
+		if self.shortcut_pressed(ctx, model::KeybindAction::ShowShortcuts) {
+			self.settings.open = true;
+			self.settings.page = Page::Keybinds;
+			self.settings.query.clear();
+		}
+	}
+
+	/// The Settings shortcuts (the shortcuts list and opening Settings itself). They work from the
+	/// composer and from anywhere in the window, but not over another dialog or while a recording
+	/// row owns the next key press.
+	pub(super) fn settings_shortcuts(&mut self, ctx: &egui::Context) {
+		if !self.settings.open && self.shortcut_pressed(ctx, model::KeybindAction::OpenSettings) {
+			self.open_settings();
+		}
+	}
+
+	fn shortcut_pressed(&mut self, ctx: &egui::Context, action: model::KeybindAction) -> bool {
+		// Open Settings matches exactly, so e.g. F6 cannot swallow Shift+F6 bound elsewhere;
+		// the pre-existing shortcuts-list chord keeps its looser matching.
+		let exact = action == model::KeybindAction::OpenSettings;
+		// Text entry only suppresses plain chords; an F-key or Ctrl/Cmd/Alt chord keeps working,
+		// so rebinding Open Settings to e.g. J cannot steal that letter from the composer.
+		let typing = ctx.egui_wants_keyboard_input()
+			|| ctx.input(|input| {
+				input
+					.events
+					.iter()
+					.any(|event| matches!(event, egui::Event::Text(_) | egui::Event::Paste(_)))
+			});
+		let chords: Vec<model::KeyChord> = self
+			.keybinds
+			.chords(action)
+			.filter(|chord| !typing || crate::keybinds::works_while_typing(chord))
+			.cloned()
+			.collect();
+		!self.server_settings.is_open()
 			&& !self.switcher.is_open()
+			&& self.keybind_capture.is_none()
 			&& !self.ime_active
 			&& !egui::Popup::is_any_open(ctx)
 			&& ctx.memory(|memory| memory.top_modal_layer().is_none() || self.settings.open)
 			&& ctx.input(|input| input.focused && !input.events.iter().any(crate::ime_updates_text))
 			&& ctx.input_mut(|input| {
-				self.keybinds
-					.chords(model::KeybindAction::ShowShortcuts)
-					.any(|chord| crate::keybinds::pressed(input, chord))
-			}) {
-			self.settings.open = true;
-			self.settings.page = Page::Keybinds;
-			self.settings.query.clear();
-		}
+				chords.iter().any(|chord| {
+					if exact {
+						crate::keybinds::pressed_exact(input, chord)
+					} else {
+						crate::keybinds::pressed(input, chord)
+					}
+				})
+			})
 	}
 
 	pub fn extension_settings_page(&self) -> Option<extensions::ExtensionKind> {

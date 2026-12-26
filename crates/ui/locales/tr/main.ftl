@@ -4188,6 +4188,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Güncelleme tercihleri ​​yüklenemedi veya kaydedilemedi. Değişiklikler yeniden başlatmadan sağ çıkamayabilir.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS, Uygulamalar klasöründeki kopya yerine Serein’in geçici bir kopyasını çalıştırıyor. Serein’den çıkın, ardından Finder’da özgün Serein.app’i (İndirilenler’de veya indirilenin açıldığı yerde) Uygulamalar’a taşıyın; zaten Uygulamalar’daysa dışarı ve tekrar içeri taşıyın. Ayrıca Serein sürüm sayfasından yeni bir kopya indirip Uygulamalar’a taşıyabilirsiniz. Yeni bir kurulumu daha eski bir indirmeyle değiştirmeyin. Sonrasında Serein’i Uygulamalar’dan açın. Serein çalışırken uygulamayı taşımak ya da Terminal komutlarıyla taşımak işe yaramaz.
+# Context: update_settings
 updates-update-settings-download-update = Güncellemeyi indir
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Güncellemeleri arka planda indirin. Hazır olduğunuzda yeniden başlayın. Serein hala başlangıçta ve bu kapalı olduğunda periyodik olarak kontrol ediyor.
@@ -4245,6 +4247,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = Bu güncellemede
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Hata ayıklama yapılarında güncelleme kontrolleri devre dışı bırakılır.
+
+updates-helper-exited-with-code = Güncelleme yardımcısı hazır olmadan çıktı (çıkış kodu { $code }). Serein açık kalacak.
+updates-helper-exited = Güncelleme yardımcısı hazır olmadan çıktı. Serein açık kalacak.
+updates-helper-did-not-start-within-seconds = Güncelleme yardımcısı { $seconds } saniye içinde başlamadı. Serein açık kalacak.
+updates-helper-output = Yardımcı çıktısı: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6311,6 +6318,7 @@ notification-settings-sound-viewer-joined-stream = İzleyici yayına katıldı
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Klavye kısayolları listesini göster
+keybinds-action-open-settings = Ayarları aç
 keybinds-action-switch-conversation = Sohbeti değiştir
 keybinds-action-search-conversation = Geçerli sohbette ara
 keybinds-action-close-overlay = Ayarları veya iletişim kutusunu kapat

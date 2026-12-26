@@ -406,11 +406,25 @@ error and retain fields behind Edit again; retries require another explicit subm
 
 Application discovery uses the unofficial normal-account
 `GET /guilds/{guild}/application-command-index` route for guild conversations and
-`GET /channels/{channel}/application-command-index` for DMs and group DMs (bot DMs and
-regular DMs alike; only `PRIVATE_CHANNEL`-context commands are offered outside bot DMs,
-and guild-only commands stay excluded). As before, omitted `contexts` metadata is treated
-as allowed everywhere and `integration_types`/`USER_INSTALL` is not separately verified;
-Discord remains authoritative for private-channel eligibility.
+`GET /channels/{channel}/application-command-index` only for one-to-one bot/app DMs.
+Regular and group DMs have no channel index: Discord refuses that route there, so they
+ask only for the account index below (only `PRIVATE_CHANNEL`-context commands are offered
+outside bot DMs, and guild-only commands stay excluded). A refused channel index in a
+bot DM likewise falls back to the account index instead of discarding it; that partial
+catalog carries the failure separately, stays usable, and does not auto-refetch, so
+the picker offers Refresh without losing the commands that did load. A partial catalog
+in a guild leaves either index missing, so guild-scoped definitions or permission
+overrides are unknown: its commands stay listed with the warning and Refresh, but slash
+submission, autocomplete and attachment staging wait for a clean refresh first. A partial
+catalog outside a guild (the DM fallback) stays submittable. A one-to-one DM
+with unreadable recipient metadata is treated as unknown, not human, and still attempts
+the channel index; BOT_DM-context commands Discord returned from that channel index
+stay usable there, while account-index copies gain no such eligibility. Hovering a
+message never auto-retries a partial catalog; context menus offer Refresh instead.
+As before,
+omitted `contexts` metadata is treated as allowed everywhere and
+`integration_types`/`USER_INSTALL` is not separately verified; Discord remains
+authoritative for private-channel eligibility.
 The [maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
 establishes these routes and their rate-limit sensitivity. The active conversation's
 catalog loads on demand and is reused until navigation, invalidation or explicit refresh;
@@ -2822,7 +2836,7 @@ Notification settings are device-local only: desktop alerts, message and ring
 sounds, and the unread badge. Per-channel and per-server mute preferences
 still come from the account through the existing Gateway user settings events.
 The taskbar, Dock and Linux tray badge exclude muted DMs and group DMs, guilds,
-categories, and channels using the existing mute expiry rules. Muting preserves
+categories, channels, and threads using the existing mute expiry rules. Muting preserves
 the in-app unread counts; unmuting includes them again. Windows and macOS cap the
 icon count at 99+; Linux shows the count in the tray menu, capped at 100, and
 displays a dot on supported tray panels. These indicators are

@@ -4198,6 +4198,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = No se pudieron cargar ni guardar las preferencias de actualización. Es posible que los cambios no sobrevivan al reinicio.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS está ejecutando una copia temporal de Serein, no la copia de su carpeta Aplicaciones. Salga de Serein y, en Finder, mueva la Serein.app original (en Descargas o donde se descomprimió la descarga) a Aplicaciones, o muévala fuera y de vuelta con Finder si ya está en Aplicaciones; también puede descargar una copia nueva desde la página de versiones de Serein y moverla a Aplicaciones. No reemplace una instalación más reciente con una descarga más antigua. Después abra Serein desde Aplicaciones. Mover la aplicación mientras Serein está en ejecución, o con comandos del Terminal, no sirve.
+# Context: update_settings
 updates-update-settings-download-update = Descargar actualización
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Descarga actualizaciones en segundo plano. Reinicie cuando esté listo. Serein todavía verifica al inicio y periódicamente cuando está desactivado.
@@ -4255,6 +4257,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = En esta actualización
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Las comprobaciones de actualización están deshabilitadas en las compilaciones de depuración.
+
+updates-helper-exited-with-code = El asistente de actualización se cerró antes de estar listo (código de salida { $code }). Serein permanecerá abierto.
+updates-helper-exited = El asistente de actualización se cerró antes de estar listo. Serein permanecerá abierto.
+updates-helper-did-not-start-within-seconds = El asistente de actualización no se inició en { $seconds } segundos. Serein permanecerá abierto.
+updates-helper-output = Salida del asistente: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6404,6 +6411,7 @@ notification-settings-sound-viewer-joined-stream = Un espectador se unió a la t
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Mostrar la lista de atajos de teclado
+keybinds-action-open-settings = Abrir ajustes
 keybinds-action-switch-conversation = Cambiar de conversación
 keybinds-action-search-conversation = Buscar en la conversación actual
 keybinds-action-close-overlay = Cerrar ajustes o diálogo

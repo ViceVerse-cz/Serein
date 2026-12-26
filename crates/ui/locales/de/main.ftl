@@ -4196,6 +4196,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Update-Einstellungen konnten nicht geladen oder gespeichert werden. Änderungen überstehen den Neustart möglicherweise nicht.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS führt eine temporäre Kopie von Serein aus, nicht die Kopie in Ihrem Ordner „Programme“. Beenden Sie Serein und verschieben Sie dann im Finder die ursprüngliche Serein.app (in „Downloads“ oder dort, wo das Archiv entpackt wurde) in „Programme“; wenn sie bereits in „Programme“ liegt, verschieben Sie sie im Finder heraus und wieder zurück. Alternativ können Sie eine frische Kopie von der Serein-Releases-Seite herunterladen und in „Programme“ verschieben. Ersetzen Sie eine neuere Installation nicht durch einen älteren Download. Öffnen Sie Serein danach aus „Programme“. Ein Verschieben bei laufendem Serein oder mit Terminal-Befehlen hilft nicht.
+# Context: update_settings
 updates-update-settings-download-update = Update herunterladen
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Updates im Hintergrund herunterladen. Starte Serein neu, wenn es für dich passt. Ist die Funktion aus, sucht Serein trotzdem beim Start und in regelmäßigen Abständen nach Updates.
@@ -4253,6 +4255,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = In diesem Update
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update-Prüfungen sind in Debug-Builds deaktiviert.
+
+updates-helper-exited-with-code = Der Update-Assistent wurde beendet, bevor er bereit war (Exit-Code { $code }). Serein bleibt geöffnet.
+updates-helper-exited = Der Update-Assistent wurde beendet, bevor er bereit war. Serein bleibt geöffnet.
+updates-helper-did-not-start-within-seconds = Der Update-Assistent wurde nicht innerhalb von { $seconds } Sekunden gestartet. Serein bleibt geöffnet.
+updates-helper-output = Assistentenausgabe: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6399,6 +6406,7 @@ notification-settings-sound-viewer-joined-stream = Zuschauer ist dem Stream beig
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Tastenkürzelliste anzeigen
+keybinds-action-open-settings = Einstellungen öffnen
 keybinds-action-switch-conversation = Unterhaltung wechseln
 keybinds-action-search-conversation = Aktuelle Unterhaltung durchsuchen
 keybinds-action-close-overlay = Einstellungen oder Dialog schließen

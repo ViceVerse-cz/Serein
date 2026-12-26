@@ -66,7 +66,7 @@ pub enum Variant {
 	/// The house palette: neutral grey surfaces, following the light/dark preference.
 	#[default]
 	Standard = 0,
-	/// Deep black surfaces for OLED displays; plain white in light mode.
+	/// Deep black surfaces for OLED displays; near-white in light mode.
 	Eclipse = 1,
 	/// Blue-grey surfaces.
 	Slate = 2,
@@ -385,7 +385,7 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 		Variant::Standard => light_common(
 			rgb(0xe4e4e7),
 			rgb(0xf2f2f4),
-			Color32::WHITE,
+			rgb(0xfcfcfc),
 			rgb(0xebebee),
 			rgb(0xe8e8eb),
 			rgb(0xdadade),
@@ -401,9 +401,9 @@ pub fn builtin_colors(dark: bool, variant: Variant) -> Palette {
 			rgb(0x1c1c20),
 		),
 		Variant::Eclipse => light_common(
-			Color32::WHITE,
-			rgb(0xfafafb),
-			rgb(0xfafafb),
+			rgb(0xf4f4f6),
+			rgb(0xf8f8fa),
+			rgb(0xfcfcfc),
 			rgb(0xf0f0f2),
 			rgb(0xefeff1),
 			rgb(0xe2e2e6),
@@ -1086,7 +1086,7 @@ fn customize(mut palette: Palette, primary: Option<[u8; 3]>) -> Palette {
 	palette
 }
 /// Whichever of a light or dark tint of `base` reads better against `background`.
-fn readable_tint(base: Color32, background: Color32) -> Color32 {
+pub(crate) fn readable_tint(base: Color32, background: Color32) -> Color32 {
 	let light = base.lerp_to_gamma(Color32::WHITE, 0.55);
 	let dark = base.lerp_to_gamma(Color32::BLACK, 0.45);
 	if contrast(light, background) >= contrast(dark, background) {
@@ -1094,6 +1094,20 @@ fn readable_tint(base: Color32, background: Color32) -> Color32 {
 	} else {
 		dark
 	}
+}
+/// `accent` as small text: the accent itself is a fill (buttons, selection), and several
+/// presets' accents sit below 4.5:1 as 10pt labels on their own surfaces (the default
+/// accent is 4.43:1 on light `chat`, 3.82:1 on light `raised`). Tint it toward whichever
+/// of black/white reads better on the surface actually painted: settings pages drop the
+/// raised card, so their rows sit on `chat`; everywhere else on `raised`.
+pub fn accent_text_on_raised(ui: &egui::Ui) -> Color32 {
+	let p = palette(ui);
+	let surface = if crate::settings_page::active() {
+		p.chat
+	} else {
+		p.raised
+	};
+	readable_tint(p.accent, surface)
 }
 pub(crate) fn theme_preview_palette(ui: &egui::Ui, theme: &extensions::Theme) -> Palette {
 	let base = builtin_colors(ui.visuals().dark_mode, variant());
@@ -1124,7 +1138,10 @@ fn desktop_shows_through(ui: &egui::Ui) -> bool {
 	enabled && transparency > 0 && ui.layer_id() == egui::LayerId::background()
 }
 /// Give the main window's stock buttons, fields and separators the composer's [`glass`], so none
-/// stands out as a solid bar while the desktop shows through.
+/// stands out as a solid bar while the desktop shows through. `hovered`/`active.fg_stroke` stay
+/// readable: every hovered control (the inline add-reaction pill included) paints its icon from
+/// them, so the panel resize line cannot borrow them. It takes [`resize_line_edge`] instead,
+/// which the navigation panel passes to egui's `Panel::resize_line_stroke`.
 pub fn frost_controls(ui: &mut egui::Ui) {
 	if !desktop_shows_through(ui) {
 		return;
@@ -1136,6 +1153,32 @@ pub fn frost_controls(ui: &mut egui::Ui) {
 	visuals.widgets.inactive.bg_fill = fill;
 	visuals.widgets.inactive.weak_bg_fill = fill;
 	visuals.widgets.noninteractive.bg_stroke = edge;
+}
+/// Strokes of the panel resize line (the draggable separator between columns): idle,
+/// then hover/drag.
+///
+/// Opaque themes match the sidebar/chat header rules at idle (`palette.border`) and
+/// keep visible hover/drag feedback (`palette.text_strong`, the stock active stroke).
+/// Once the desktop shows through, `palette.border` already collapses to a faint
+/// hairline and the stock idle stroke (`noninteractive.bg_stroke`, frosted by
+/// [`frost_controls`]) matches it, but egui fades hover toward `hovered.fg_stroke` and
+/// drags with `active.fg_stroke` — strokes every hovered control also reads for its
+/// glyph, so they must stay at full strength. Paint the accent treatment here instead:
+/// the theme accent at reduced alpha over transparency, faint in every state but
+/// recognisably the line being dragged. Pass the pair to egui's
+/// `Panel::resize_line_stroke`, which honours the idle stroke only where the separator
+/// line is shown; unset panels keep the stock strokes.
+pub fn resize_line_edge(ui: &egui::Ui) -> (Stroke, Stroke) {
+	let palette = palette(ui);
+	if desktop_shows_through(ui) {
+		let edge = Stroke::new(1.0, palette.accent.gamma_multiply(0.55));
+		(edge, edge)
+	} else {
+		(
+			Stroke::new(1.0, palette.border),
+			Stroke::new(1.0, palette.text_strong),
+		)
+	}
 }
 pub fn palette_for(ctx: &egui::Context) -> Palette {
 	control_colors(ctx.theme() == egui::Theme::Dark, variant())
@@ -2724,6 +2767,23 @@ mod tests {
 				let visuals = ui.visuals();
 				assert_eq!(palette(ui).border.a() < 255, see_through);
 				assert_eq!(visuals.widgets.inactive.weak_bg_fill.a() < 255, see_through);
+				// Only the idle resize stroke frosts. Hovered/dragged glyph strokes (the
+				// add-reaction pill reads them) stay opaque; the resize line itself
+				// takes the accent edge from `resize_line_edge` instead.
+				assert_eq!(
+					visuals.widgets.noninteractive.bg_stroke.color.a() < 255,
+					see_through
+				);
+				assert_eq!(visuals.widgets.hovered.fg_stroke.color.a(), 255);
+				assert_eq!(visuals.widgets.active.fg_stroke.color.a(), 255);
+				let (idle_line, hot_line) = resize_line_edge(ui);
+				if see_through {
+					assert_eq!(idle_line.color, palette(ui).accent.gamma_multiply(0.55));
+					assert_eq!(hot_line.color, palette(ui).accent.gamma_multiply(0.55));
+				} else {
+					assert_eq!(idle_line.color, palette(ui).border);
+					assert_eq!(hot_line.color, palette(ui).text_strong);
+				}
 				egui::Area::new(egui::Id::unique("popup")).show(ui.ctx(), |ui| {
 					assert_eq!(palette(ui).border.a(), 255);
 					assert_eq!(ui.visuals().widgets.inactive.weak_bg_fill.a(), 255);

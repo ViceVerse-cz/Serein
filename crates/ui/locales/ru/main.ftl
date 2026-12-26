@@ -4235,6 +4235,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Не удалось загрузить или сохранить настройки обновлений. Изменения могут не сохраниться после перезапуска.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS запускает временную копию Serein, а не копию в папке «Программы». Закройте Serein, затем в Finder переместите оригинальный Serein.app (из папки «Загрузки» или из места, куда был распакован загруженный файл) в папку «Программы» или переместите его наружу и обратно, если он уже в «Программах»; также можно скачать свежую копию со страницы релизов Serein и переместить её в папку «Программы». Не заменяйте более новую установку более старой загрузкой. После этого откройте Serein из папки «Программы». Перемещение приложения во время работы Serein или командами Терминала не помогает.
+# Context: update_settings
 updates-update-settings-download-update = Скачать обновление
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Скачивать обновления в фоне и перезапускаться, когда вам удобно. Если выключено, Serein всё равно проверяет обновления при запуске и периодически.
@@ -4292,6 +4294,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = В этом обновлении
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Проверки обновлений отключены в отладочных сборках.
+
+updates-helper-exited-with-code = Помощник обновления завершился до готовности (код выхода { $code }). Serein останется открытым.
+updates-helper-exited = Помощник обновления завершился до готовности. Serein останется открытым.
+updates-helper-did-not-start-within-seconds = Помощник обновления не запустился за { $seconds } секунд. Serein останется открытым.
+updates-helper-output = Вывод помощника: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -6473,6 +6480,7 @@ notification-settings-sound-viewer-joined-stream = Зритель присоед
 
 # Keyboard shortcut action labels and help
 keybinds-action-show-shortcuts = Показать список сочетаний клавиш
+keybinds-action-open-settings = Открыть настройки
 keybinds-action-switch-conversation = Переключить беседу
 keybinds-action-search-conversation = Поиск в текущей беседе
 keybinds-action-close-overlay = Закрыть настройки или диалог
