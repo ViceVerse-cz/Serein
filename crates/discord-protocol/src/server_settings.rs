@@ -3,7 +3,9 @@
 use crate::DecodeError;
 use model::{
 	Id, Patch,
-	server_settings::{ACTIVITY_DISABLED, ACTIVITY_ENABLED, Edit, Settings, Trait},
+	server_settings::{
+		ACTIVITY_DISABLED, ACTIVITY_ENABLED, AGE_RESTRICTED, Edit, Settings, TOGGLES, Trait,
+	},
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -23,6 +25,22 @@ struct Guild {
 	verification_level: u8,
 	#[serde(default)]
 	explicit_content_filter: u8,
+	#[serde(default)]
+	mfa_level: u8,
+	#[serde(default)]
+	premium_tier: u8,
+	premium_subscription_count: Option<u32>,
+	#[serde(default)]
+	premium_progress_bar_enabled: bool,
+	banner: Option<String>,
+	splash: Option<String>,
+	#[serde(default)]
+	nsfw_level: u8,
+	owner_configured_content_level: Option<u8>,
+	rules_channel_id: Option<Id>,
+	public_updates_channel_id: Option<Id>,
+	safety_alerts_channel_id: Option<Id>,
+	preferred_locale: Option<String>,
 }
 #[derive(Deserialize)]
 struct Profile {
@@ -34,6 +52,11 @@ struct Profile {
 	traits: Vec<ProfileTrait>,
 	online_count: Option<u64>,
 	member_count: Option<u64>,
+	visibility: Option<u8>,
+	tag: Option<String>,
+	badge: Option<u8>,
+	badge_color_primary: Option<String>,
+	badge_color_secondary: Option<String>,
 }
 #[derive(Deserialize)]
 struct ProfileTrait {
@@ -66,16 +89,9 @@ pub fn decode_settings(
 	}) {
 		return Err(DecodeError);
 	}
-	let banner_color = profile
-		.brand_color_primary
-		.map(|color| {
-			let hex = color.strip_prefix('#').ok_or(DecodeError)?;
-			if hex.len() != 6 {
-				return Err(DecodeError);
-			}
-			u32::from_str_radix(hex, 16).map_err(|_| DecodeError)
-		})
-		.transpose()?;
+	let banner_color = color(profile.brand_color_primary)?;
+	let tag_primary = color(profile.badge_color_primary)?;
+	let tag_secondary = color(profile.badge_color_secondary)?;
 	let enabled = metadata
 		.features
 		.iter()
@@ -118,11 +134,42 @@ pub fn decode_settings(
 		verification_level: metadata.verification_level,
 		explicit_content_filter: metadata.explicit_content_filter,
 		features: metadata.features,
+		moderator_mfa: metadata.mfa_level > 0,
+		boost_tier: metadata.premium_tier,
+		boosts: metadata.premium_subscription_count.unwrap_or(0),
+		progress_bar: metadata.premium_progress_bar_enabled,
+		banner: metadata.banner,
+		splash: metadata.splash,
+		content_level: metadata
+			.owner_configured_content_level
+			.unwrap_or(metadata.nsfw_level)
+			.min(AGE_RESTRICTED),
+		rules_channel_id: metadata.rules_channel_id,
+		updates_channel_id: metadata.public_updates_channel_id,
+		safety_channel_id: metadata.safety_alerts_channel_id,
+		locale: metadata.preferred_locale.unwrap_or_else(|| "en-US".into()),
+		visibility: profile.visibility,
+		tag: profile.tag.unwrap_or_default(),
+		tag_badge: profile.badge.unwrap_or(0),
+		tag_primary,
+		tag_secondary,
 	};
 	if !settings.valid() {
 		return Err(DecodeError);
 	}
 	Ok(settings)
+}
+
+fn color(value: Option<String>) -> Result<Option<u32>, DecodeError> {
+	value
+		.map(|color| {
+			let hex = color.strip_prefix('#').ok_or(DecodeError)?;
+			if hex.len() != 6 {
+				return Err(DecodeError);
+			}
+			u32::from_str_radix(hex, 16).map_err(|_| DecodeError)
+		})
+		.transpose()
 }
 
 /// Both bodies are partial. Unknown guild flags and features come from a fresh GET.
@@ -177,18 +224,77 @@ pub fn encode_edit(edit: &Edit, latest: &Settings) -> Result<(Value, Value), Dec
 	if let Some(value) = edit.explicit_content_filter {
 		guild.insert("explicit_content_filter".into(), json!(value));
 	}
-	if let Some(value) = edit.activity_feed {
+	for (key, value) in [
+		("badge_color_primary", edit.tag_primary),
+		("badge_color_secondary", edit.tag_secondary),
+	] {
+		if let Some(color) = value {
+			profile.insert(key.into(), json!(format!("#{color:06x}")));
+		}
+	}
+	if let Some(value) = edit.visibility {
+		profile.insert("visibility".into(), json!(value));
+	}
+	if let Some(value) = &edit.tag {
+		profile.insert("tag".into(), json!(value));
+	}
+	if let Some(value) = edit.tag_badge {
+		profile.insert("badge".into(), json!(value));
+	}
+	insert_id(&mut guild, "rules_channel_id", &edit.rules_channel_id);
+	insert_id(
+		&mut guild,
+		"public_updates_channel_id",
+		&edit.updates_channel_id,
+	);
+	insert_id(
+		&mut guild,
+		"safety_alerts_channel_id",
+		&edit.safety_channel_id,
+	);
+	for (key, art) in [("banner", &edit.banner), ("splash", &edit.splash)] {
+		match art {
+			Patch::Value(uri) => {
+				guild.insert(key.into(), json!(uri));
+			}
+			Patch::Null => {
+				guild.insert(key.into(), Value::Null);
+			}
+			Patch::Absent => {}
+		}
+	}
+	if let Some(value) = edit.progress_bar {
+		guild.insert("premium_progress_bar_enabled".into(), json!(value));
+	}
+	if let Some(value) = edit.content_level {
+		guild.insert("owner_configured_content_level".into(), json!(value));
+	}
+	if let Some(value) = &edit.locale {
+		guild.insert("preferred_locale".into(), json!(value));
+	}
+	if edit.activity_feed.is_some() || !edit.features.is_empty() {
 		let mut features: Vec<&str> = latest
 			.features
 			.iter()
 			.map(String::as_str)
-			.filter(|value| *value != ACTIVITY_ENABLED && *value != ACTIVITY_DISABLED)
+			.filter(|value| {
+				!(edit.activity_feed.is_some()
+					&& (*value == ACTIVITY_ENABLED || *value == ACTIVITY_DISABLED))
+					&& !edit.features.iter().any(|(changed, _)| changed == value)
+			})
 			.collect();
-		features.push(if value {
-			ACTIVITY_ENABLED
-		} else {
-			ACTIVITY_DISABLED
-		});
+		if let Some(value) = edit.activity_feed {
+			features.push(if value {
+				ACTIVITY_ENABLED
+			} else {
+				ACTIVITY_DISABLED
+			});
+		}
+		features.extend(
+			TOGGLES
+				.into_iter()
+				.filter(|feature| edit.features.contains(&(*feature, true))),
+		);
 		guild.insert("features".into(), json!(features));
 	}
 	Ok((Value::Object(profile), Value::Object(guild)))
@@ -244,11 +350,24 @@ mod tests {
 
 		let mut plain = settings.clone();
 		plain.features.clear();
+		draft.features.clear();
 		let (_, guild) = encode_edit(&Edit::between(&plain, &draft), &plain).unwrap();
 		assert_eq!(
 			guild,
 			json!({"verification_level": 1, "explicit_content_filter": 1})
 		);
+		// Turning Community on brings its required levels along and touches no other feature.
+		let mut plain = plain.clone();
+		plain.features = vec!["SOUNDBOARD".into()];
+		let mut draft = plain.clone();
+		draft.set(model::server_settings::COMMUNITY, true);
+		draft.verification_level = 0;
+		assert!(encode_edit(&Edit::between(&plain, &draft), &plain).is_err());
+		draft.enable_community();
+		let (_, guild) = encode_edit(&Edit::between(&plain, &draft), &plain).unwrap();
+		assert_eq!(guild["features"], json!(["SOUNDBOARD", "COMMUNITY"]));
+		assert_eq!(guild["rules_channel_id"], json!("1"));
+
 		draft.verification_level = 5;
 		assert!(!Edit::between(&plain, &draft).valid());
 	}

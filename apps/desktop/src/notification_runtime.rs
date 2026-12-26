@@ -125,7 +125,7 @@ impl Runtime {
 		self.sounds.stop();
 		self.ptt_sounds.stop();
 		self.ring = None;
-		if self.badge.is_some_and(|count| count > 0) {
+		if platform::badge::supported() && self.badge.is_some_and(|count| count > 0) {
 			let _ = platform::badge::set(window, 0);
 		}
 		self.badge = None;
@@ -144,7 +144,8 @@ impl Runtime {
 		let live = !fixture && !state.demo && state.auth == AuthState::Authenticated;
 		let audible = live && ui.own_presence.status != PresenceStatus::DoNotDisturb;
 		let options = ui.notification_options;
-		let badges = platform::badge::supported() && options.unread_badge;
+		let badges =
+			(cfg!(target_os = "linux") || platform::badge::supported()) && options.unread_badge;
 		if options != self.options || (self.was_audible && !audible) {
 			self.sounds.stop();
 			self.ptt_sounds.stop();
@@ -183,8 +184,10 @@ impl Runtime {
 			} else {
 				0
 			};
-			if platform::badge::supported() && self.badge != Some(pings) {
-				self.badge_status = platform::badge::set(window, pings).err().unwrap_or("");
+			if self.badge != Some(pings) {
+				if platform::badge::supported() {
+					self.badge_status = platform::badge::set(window, pings).err().unwrap_or("");
+				}
 				self.badge = Some(pings);
 			}
 			// A lapsing timed mute changes the count without any other activity.

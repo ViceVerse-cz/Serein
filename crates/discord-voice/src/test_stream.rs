@@ -598,7 +598,9 @@ async fn connect_transport_only(
 	assert_eq!(selected["op"], 1);
 	event(&mut ws, json!({"op":11,"d":{"user_ids":["200"]}})).await;
 	event(&mut ws, json!({"op":13,"d":{"user_id":"200"}})).await;
-	let audience: Vec<String> = (1..=80).map(|id| id.to_string()).collect();
+	let audience: Vec<String> = (1..=crate::crypto::MAX_MEMBERS + 16)
+		.map(|id| id.to_string())
+		.collect();
 	event(&mut ws, json!({"op":11,"d":{"user_ids":audience}})).await;
 	event(
 		&mut ws,
@@ -888,7 +890,7 @@ async fn non_stage_stream_still_rejects_dave_version_zero() {
 #[tokio::test]
 async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_self_disconnect() {
 	let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-	// 1. Pre-Op-4 >64 participant overflow must still fail closed when Op 4 selects DAVE v1.
+	// 1. Pre-Op-4 participant overflow must still fail closed when Op 4 selects DAVE v1.
 	{
 		let url = format!("ws://{}", listener.local_addr().unwrap());
 		let viewer = tokio::spawn(async move {
@@ -923,7 +925,7 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 		probe[72..].copy_from_slice(&client.port().to_be_bytes());
 		udp.send_to(&probe, client).await.unwrap();
 		let _selected = message(&mut ws).await;
-		let audience: Vec<String> = (1..=80).map(|id| id.to_string()).collect();
+		let audience: Vec<String> = (1..=crate::crypto::MAX_MEMBERS + 16).map(|id| id.to_string()).collect();
 		event(&mut ws, json!({"op":11,"d":{"user_ids":audience}})).await;
 		event(&mut ws, json!({"op":11,"d":{"user_ids":["99"]}})).await;
 		event(

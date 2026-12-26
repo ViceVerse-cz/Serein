@@ -108,6 +108,10 @@ impl MessagingUi {
 		if let Some(window) = &interface.tree.window {
 			egui::Panel::left("plugin-interface")
 				.resizable(true)
+				.resize_line_stroke(
+					design::resize_line_edge(ui).0,
+					design::resize_line_edge(ui).1,
+				)
 				.show_separator_line(!design::has_window_background(ui))
 				.default_size(280.0)
 				.size_range(200.0..=480.0)
@@ -167,6 +171,12 @@ impl MessagingUi {
 						// harmless default and keeps the Friends page.
 						InterfacePage::Friends | InterfacePage::Tree => {
 							self.friends_page(ui, state, commands)
+						}
+						InterfacePage::Messages
+							if self.requests.page
+								== crate::message_requests::HomePage::Requests =>
+						{
+							self.message_requests_page(ui, state, commands);
 						}
 						InterfacePage::Messages => self.interface_dm_list(ui, state, commands),
 					},
@@ -408,6 +418,7 @@ impl MessagingUi {
 			self.interface_page = InterfacePage::Tree;
 			return;
 		}
+		self.requests.page = Default::default();
 		state.open_home();
 		self.guild = None;
 		// Home deselected the plugin's chat, so its window reopens it once the page closes.
@@ -424,7 +435,8 @@ impl MessagingUi {
 		if !icons::toggle(ui, icons::Icon::Threads, 32.0, on, &label).clicked() {
 			return;
 		}
-		if on && state.selected.is_some() {
+		if on && (state.selected.is_some() || self.requests.page != Default::default()) {
+			self.requests.page = Default::default();
 			state.open_home();
 			self.guild = None;
 			self.interface_chat = None;
@@ -433,6 +445,7 @@ impl MessagingUi {
 		if on {
 			self.interface_page = InterfacePage::Tree;
 		} else {
+			self.requests.page = Default::default();
 			state.open_home();
 			self.guild = None;
 			self.interface_chat = None;
@@ -531,6 +544,9 @@ impl MessagingUi {
 					name: item.label.clone(),
 					icon: None,
 					banner: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				};
 				&unknown
 			}
@@ -852,6 +868,7 @@ mod tests {
 			message_count: None,
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			tags: None,
 			owner: None,
@@ -877,6 +894,9 @@ mod tests {
 					name: "Voice club".into(),
 					icon: None,
 					banner: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 				}],
 				channels: vec![channel(20, 0, "plans-and-notes"), channel(30, 2, "Lobby")],
 			},
@@ -1865,7 +1885,7 @@ mod tests {
 		assert_eq!(state.selected, Some(Id(30)), "the link opens the channel");
 		let (texts, _) = client.frame(&mut state, vec![]);
 		let voice_chat =
-			crate::i18n::translate_args("composer-placeholder-channel", &[("channel", "Lobby")]);
+			crate::i18n::translate_args("composer-placeholder-voice", &[("channel", "Lobby")]);
 		assert!(shown(&texts, &voice_chat), "its text shows: {texts:?}");
 		state.demo = true;
 		// A direct message opened there stays while the plugin restates the same window.

@@ -311,7 +311,8 @@ impl CallCues {
 			self.pending_initial_remote = suppress_local_join && !suppress_membership;
 		}
 		let cue = local_join.then_some(Sound::UserJoin);
-		if !gateway_connected {
+		// Someone always comes and goes in a crowd, so a call past the tracked size is quiet.
+		if !gateway_connected || participants.len() > voice::MAX_PARTICIPANTS {
 			self.peers = None;
 			return cue;
 		}
@@ -1982,7 +1983,7 @@ impl Voice {
 		ui.camera_test_available =
 			!state.demo && ui.voice_available && discord_voice::camera::SUPPORTED && !in_call;
 		ui.camera_test_blocked = if in_call {
-			"The preview is off during a call. Turn on your camera in the call to see it here."
+			"voice-camera-preview-blocked"
 		} else {
 			""
 		};
@@ -1998,7 +1999,7 @@ impl Voice {
 				ui.camera_test_status = "";
 				ui.toasts.push(
 					ui::design::Level::Info,
-					"Camera settings changed. Click Preview camera to use them.",
+					ui::i18n::translate("voice-camera-settings-changed"),
 				);
 			} else if let Some(error) = preview.camera.error() {
 				ui.camera_test_requested = false;
@@ -2036,7 +2037,7 @@ impl Voice {
 						device: ui.voice_camera_device.clone(),
 						picture,
 					});
-					ui.camera_test_status = "Opening camera…";
+					ui.camera_test_status = "voice-camera-opening";
 				}
 				Err(error) => {
 					ui.camera_test_requested = false;
@@ -2058,7 +2059,7 @@ impl Voice {
 				ui.camera_test_texture =
 					Some(ctx.load_texture("settings-camera", image, egui::TextureOptions::LINEAR));
 			}
-			ui.camera_test_status = "Local camera preview · not shared";
+			ui.camera_test_status = "voice-camera-local-preview";
 		}
 	}
 
@@ -2076,16 +2077,16 @@ impl Voice {
 				.name("camera-devices".into())
 				.spawn(move || {
 					let result = std::panic::catch_unwind(discord_voice::camera::devices)
-						.unwrap_or(Err("Camera device discovery failed"));
+						.unwrap_or(Err("voice-camera-discovery-failed"));
 					let _ = send.send(result);
 					wake.request_repaint();
 				}) {
 				Ok(_) => {
 					self.camera_scan = Some(receive);
 					ui.voice_camera_devices_loading = true;
-					ui.voice_camera_device_status = "Looking for cameras…";
+					ui.voice_camera_device_status = "voice-camera-looking";
 				}
-				Err(_) => ui.voice_camera_device_status = "Could not start camera device discovery",
+				Err(_) => ui.voice_camera_device_status = "voice-camera-discovery-start-failed",
 			}
 		}
 		if let Some(scan) = &self.camera_scan {
@@ -2095,9 +2096,9 @@ impl Voice {
 						Ok(devices) => {
 							ui.voice_cameras = devices;
 							if ui.voice_cameras.is_empty() {
-								"No cameras found. Check the camera connection or virtual camera installation, then refresh."
+								"voice-camera-not-found"
 							} else {
-								"Cameras loaded"
+								"voice-camera-loaded"
 							}
 						}
 						Err(error) => error,
@@ -2106,7 +2107,7 @@ impl Voice {
 					ui.voice_camera_devices_loading = false;
 				}
 				Err(mpsc::TryRecvError::Disconnected) => {
-					ui.voice_camera_device_status = "Camera device discovery stopped";
+					ui.voice_camera_device_status = "voice-camera-discovery-stopped";
 					ui.voice_camera_devices_loading = false;
 					self.camera_scan = None;
 				}
@@ -2736,6 +2737,20 @@ pub fn debug_call_cues_check() {
 		None
 	);
 	// Stage suppresses local and membership cues, including an early answer.
+	// Muting moves a person to the end of the list, which in a crowd is past the tracked size.
+	let mut crowd: Vec<_> = (100..350)
+		.map(|user| voice::Participant {
+			user: Id(user),
+			..peer
+		})
+		.collect();
+	let mut crowded = CallCues::default();
+	assert_eq!(
+		crowded.poll(true, true, owner.user, &crowd),
+		Some(Sound::UserJoin)
+	);
+	crowd.rotate_left(1);
+	assert_eq!(crowded.poll(true, true, owner.user, &crowd), None);
 	let mut stage = CallCues::default();
 	assert_eq!(
 		stage.poll_with_policy(true, true, owner.user, &[owner], true, true),
@@ -4331,6 +4346,7 @@ mod tests {
 		state.channels.push(model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(38),
 			guild: Some(Id(10)),
@@ -4431,6 +4447,7 @@ mod tests {
 		state.channels.push(model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(38),
 			guild: Some(Id(10)),

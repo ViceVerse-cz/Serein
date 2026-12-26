@@ -1443,9 +1443,9 @@ pub async fn run_with_activity(
 	subscriptions: watch::Receiver<Option<MemberSubscription>>,
 	controls: mpsc::Receiver<client_core::voice::Command>,
 	activity: (
-		watch::Receiver<Option<discord_protocol::rpc::Activity>>,
+		watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 		watch::Receiver<model::OwnPresence>,
-		watch::Receiver<[Option<client_core::member_search::Request>; 2]>,
+		watch::Receiver<client_core::member_search::Queries>,
 		watch::Receiver<Option<discord_protocol::spotify::Activity>>,
 		watch::Receiver<bool>,
 	),
@@ -1481,9 +1481,9 @@ pub async fn run_with_activity_recovery(
 	controls: mpsc::Receiver<client_core::voice::Command>,
 	reconnect: Arc<Notify>,
 	activity: (
-		watch::Receiver<Option<discord_protocol::rpc::Activity>>,
+		watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 		watch::Receiver<model::OwnPresence>,
-		watch::Receiver<[Option<client_core::member_search::Request>; 2]>,
+		watch::Receiver<client_core::member_search::Queries>,
 		watch::Receiver<Option<discord_protocol::spotify::Activity>>,
 		watch::Receiver<bool>,
 	),
@@ -1514,8 +1514,8 @@ pub async fn run_with_activity_recovery(
 }
 struct ActivityInput<'a> {
 	spotify: watch::Receiver<Option<discord_protocol::spotify::Activity>>,
-	member_queries: watch::Receiver<[Option<client_core::member_search::Request>; 2]>,
-	receiver: watch::Receiver<Option<discord_protocol::rpc::Activity>>,
+	member_queries: watch::Receiver<client_core::member_search::Queries>,
+	receiver: watch::Receiver<Vec<discord_protocol::rpc::Activity>>,
 	own_presence: watch::Receiver<model::OwnPresence>,
 	afk: watch::Receiver<bool>,
 	observe: &'a (dyn Fn(ActivityObservation) -> Result<(), Failure> + Sync),
@@ -1562,7 +1562,7 @@ async fn run_recoverable(
 	let activity_enabled = activity.is_some();
 	let ignore_observation = |_| Ok(());
 	let mut activity = activity.unwrap_or_else(|| ActivityInput {
-		receiver: watch::channel(None).1,
+		receiver: watch::channel(Vec::new()).1,
 		spotify: watch::channel(None).1,
 		member_queries: watch::channel(Default::default()).1,
 		own_presence: watch::channel(model::OwnPresence::default()).1,
@@ -2258,6 +2258,7 @@ async fn run_session(
 										if ready.session_id.len() > 2048 { return Err(Failure::CapacityAt("Gateway session ID exceeds 2 KiB; connection stopped")); }
 										state.url = Some(validated_url(&ready.resume_gateway_url).map_err(|f|f.protocol_at("Gateway login: resume address rejected"))?);
 										state.session = Some(Zeroizing::new(std::mem::take(&mut ready.session_id)));
+										let resources = channel_events::resources(ready.guilds.iter().flat_map(|guild| &guild.channels));
 										let friends = ready.relationships.as_ref().map(|s| s.friends(&ready.users)).transpose().map_err(|_| Failure::ProtocolAt("Invalid friend metadata"))?;
 										let requests = ready.relationships.as_ref().map(|s| s.requests(&ready.users)).transpose().map_err(|_| Failure::ProtocolAt("Invalid friend request metadata"))?;
 										let restricted = ready.relationships.as_ref().map(|s| s.restricted(&ready.users)).transpose().map_err(|_| Failure::ProtocolAt("Invalid blocked or ignored user metadata"))?;
@@ -2336,6 +2337,7 @@ async fn run_session(
 										was_ready = true;
 										*established = true;
 										emit(Event::Onboarding(client_core::onboarding::Event::Gates { snapshot: true, gates }))?;
+										if let Some(resources) = resources { emit(resources)?; }
 										emit(Event::Onboarding(client_core::onboarding::Event::Account(account_gate)))?;
 
 										let nicknames = ready.relationships.as_ref().map(|s| s.nicknames());
@@ -2575,7 +2577,7 @@ async fn run_session(
 									"CHANNEL_DELETE" => { let c: ChannelDto = decode(packet.d.get().as_bytes()).map_err(|_| Failure::Protocol)?; inbox.forget(c.id); calls.invalidate(c.id); emit(Event::Unavailable(c.id))?; }
 									"CHANNEL_CREATE" => {
 										let permissions=owner_id.map(|owner|channel_events::permission_metadata(packet.d.get().as_bytes(),owner)).transpose()?.flatten();
-										let (event, request, spam)=channel_events::create(packet.d.get().as_bytes(),&mut inbox)?;
+										let (event, request, spam, resource)=channel_events::create(packet.d.get().as_bytes(),&mut inbox)?;
 										match &event {
 											Event::ChannelCreated(c) => {
 												channel_events::admit_call(c,&known_guilds,&mut calls);
@@ -2585,6 +2587,7 @@ async fn run_session(
 											_=>{}
 										}
 										emit(event)?;
+										if let Some(resource) = resource { emit(resource)?; }
 										if let Some(channel) = request {
 											emit(Event::UserAction(client_core::user_actions::Event::MessageRequest { channel, pending: true }))?;
 										}
@@ -2600,6 +2603,7 @@ async fn run_session(
 										if let Event::Unavailable(id)=&update.event {calls.invalidate(*id);}
 										if let Event::ChannelChanged(patch)=&update.event && let model::Patch::Value(kind)=patch.kind && !matches!(kind,1..=3 | 13) {calls.invalidate(patch.id);}
 										emit(update.event)?;
+										if let Some(resource) = update.resource { emit(Event::Onboarding(client_core::onboarding::Event::Resources(vec![resource])))?; }
 										if let Some((channel, pending)) = update.message_request {
 											emit(Event::UserAction(client_core::user_actions::Event::MessageRequest { channel, pending }))?;
 										}
@@ -2631,12 +2635,13 @@ async fn run_session(
 											let name = guild.properties.as_ref().and_then(|p| match &p.name { model::Patch::Value(name) => Some(name), _ => None }).unwrap_or(&guild.name).chars().take(128).collect();
 											let icon = guild.properties.as_ref().and_then(|p| match &p.icon { model::Patch::Value(icon) => Some(icon.clone()), _ => None }).or_else(|| guild.icon.clone()).filter(|h| model::valid_avatar_hash(h));
 											let banner = guild.properties.as_ref().and_then(|p| match &p.banner { model::Patch::Value(banner) => Some(banner.clone()), _ => None }).or_else(|| guild.banner.clone()).filter(|h| model::valid_avatar_hash(h));
-											emit(Event::GuildJoined(model::Guild { banner, default_message_notifications: guild.default_notification_level(), id: guild.id, name, icon, stickers: None, emojis: None }))?;
+											emit(Event::GuildJoined(model::Guild { banner, default_message_notifications: guild.default_notification_level(), id: guild.id, name, icon, stickers: None, emojis: None, premium_tier: guild.resolved_premium_tier(), premium_subscription_count: guild.resolved_premium_subscription_count(), premium_progress_bar_enabled: guild.resolved_premium_progress_bar_enabled() }))?;
 										}
-									emit(Event::GuildChanged(model::GuildPatch { banner: model::Patch::Absent, id: guild.id, name: model::Patch::Absent, icon: model::Patch::Absent, default_message_notifications: guild.default_notification_patch() }))?;
+									emit(Event::GuildChanged(model::GuildPatch { banner: model::Patch::Absent, id: guild.id, name: model::Patch::Absent, icon: model::Patch::Absent, default_message_notifications: guild.default_notification_patch(), premium_tier: guild.premium_tier_patch(), premium_subscription_count: guild.premium_subscription_count_patch(), premium_progress_bar_enabled: guild.premium_progress_bar_enabled_patch() }))?;
 
 										if let Some(permissions)=permissions {emit(Event::Permissions(client_core::permissions::Event::Snapshot(permissions)))?;}
 										if let Some(gate)=owner_id.and_then(|owner|onboarding::guild(packet.d.get().as_bytes(),owner)) {emit(Event::Onboarding(client_core::onboarding::Event::Gates { snapshot: false, gates: vec![gate] }))?;}
+										if let Some(resources)=channel_events::resources(guild.channels.iter()) {emit(resources)?;}
 										let hidden:std::collections::BTreeSet<_>=guild.channels.iter().filter(|c|c.is_obfuscated()).map(|c|c.id).collect();
 										for mut channel in std::mem::take(&mut guild.channels) {
 											channel.guild_id = Some(guild.id);
@@ -3141,7 +3146,7 @@ mod tests {
 	            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 	            let endpoint = format!("ws://{}/", listener.local_addr().unwrap());
 	            let game = |name: &str| discord_protocol::rpc::ActivityFields::default().into_activity(Id(42), name.into()).unwrap();
-	            let (activity, receiver) = watch::channel(Some(game("osu!")));
+	            let (activity, receiver) = watch::channel(vec![game("osu!")]);
 				let (own_presence, presence_receiver) = watch::channel(model::OwnPresence {
 					status: model::PresenceStatus::DoNotDisturb, custom_status: "Synthetic focus".into(), expires_at_ms: None, status_expires_at_ms: None,
 				});
@@ -3204,12 +3209,12 @@ mod tests {
 	                                    }]})).await;
 	                                    observed.wait_for(|value| *value == expected).await.unwrap();
 	                                }
-	                                activity.send(Some(game("Skipped intermediate"))).unwrap();
+	                                activity.send(vec![game("Skipped intermediate")]).unwrap();
 									own_presence.send_replace(model::OwnPresence {status:model::PresenceStatus::DoNotDisturb,custom_status:"On a break".into(),expires_at_ms:None,status_expires_at_ms:None});
-	                                activity.send(Some(game("Minecraft"))).unwrap();
+	                                activity.send(vec![game("Minecraft")]).unwrap();
 	                                observed.wait_for(|value| *value == ActivityObservation::Unconfirmed).await.unwrap();
 	                            }
-	                            Some(_) if connection == 1 => activity.send(None).unwrap(),
+	                            Some(_) if connection == 1 => activity.send(Vec::new()).unwrap(),
 	                            Some(_) => {
 	                                send(&mut socket, json!({"op":0,"t":"SESSIONS_REPLACE","s":3,"d":[{
 	                                    "session_id":"all","status":"online","activities":[{"type":0,"application_id":"42"}]

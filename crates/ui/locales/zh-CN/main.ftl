@@ -4,7 +4,6 @@ language-system = 系统
 language-group = 语言
 language-label = 显示语言
 language-description = 选择 Serein 的语言。Discord 内容不会翻译。
-section-user = 用户设置
 section-app = 应用程式设置
 section-customization = 个人化
 page-account = 我的账号
@@ -38,7 +37,6 @@ description-updates = 让这台设备的 Serein 保持最新。
 description-extensions = 管理社区扩展。
 description-themes = 选择社区主题。
 theme-maker = 主题制作
-theme-maker-description = 做出你的风格。可在对话中预览变更。
 search = 搜索
 no-settings-found = 找不到设置项
 search-suggestion = 试试：主题、通知、语音、缓存。
@@ -66,6 +64,7 @@ general-menu-bar-description = 关闭窗口后 Serein 留在菜单栏。要结�
 general-linux-tray-description = 关闭后 Serein 继续执行。可用系统托盘显示、最小化或结束。
 general-windows-tray-description = 关闭窗口后 Serein 留在通知区域。要结束请从菜单中选离开。
 general-tray-unavailable = 此平台没有系统托盘可用。
+general-tray-host-lost = 系统托盘宿主已丢失。StatusNotifier 宿主启动后图标会恢复。
 general-graphics = 图形
 general-render-with = 渲染方式
 general-graphics-api = 图形 API
@@ -87,7 +86,11 @@ gpu-automatic-description = 让 Serein 自行选择能绘制此窗口的 GPU。
 gpu-high-performance-description = 有独立显示卡时就使用它。
 gpu-power-saving-description = 使用集成显卡以节省电力。
 direct-messages = 私信
-find-conversation = 寻找对话
+find-conversation = 查找或开始对话
+boost-goal = 加速目标
+boost-goal-count = { $boosts }/{ $goal } 次加速
+boost-goal-boosts = { $boosts } 次加速
+boost-goal-complete = 加速目标 🎉
 find-conversation-tooltip = 搜索已加载的对话（Ctrl/Cmd+K）
 friends = 朋友
 members = 成员
@@ -100,7 +103,6 @@ hide-chat = 隐藏聊天
 show-chat = 显示聊天
 guild-folders-mentions-above = 跳转到上方的未读提及
 guild-folders-mentions-below = 跳转到下方的未读提及
-settings-text-sizes = 文字大小
 settings-text-size-chat = 聊天消息
 settings-text-size-channels = 频道列表
 settings-text-size-members = 成员列表
@@ -190,8 +192,6 @@ friends-more = 更多
 account-badge-app = APP
 # Context: name
 account-badge-app-description = 应用程式生成的消息
-# Context: name
-account-badge-bot = BOT
 # Context: name
 account-badge-bot-description = 机器人账号
 # Context: name
@@ -443,10 +443,8 @@ channel-list-heading-direct-messages = 私信
 channel-list-heading-favorites = 收藏
 # Context: key
 channel-list-heading-pinned = 置顶
-# Context: key
-channel-list-heading-message-requests = 消息请求
 # Context: label
-message-request-ignore-tooltip = 忽略请求
+message-requests-title = 消息请求
 # Context: label
 message-request-accept = 接受
 # Context: label
@@ -455,6 +453,32 @@ message-request-ignore = 忽略
 message-request-banner = 此人还不是你的好友。接受后对话将移至私信。
 # Context: label
 message-request-title = 消息请求
+# Context: label
+message-requests-tab-requests = 请求
+# Context: label
+message-requests-tab-spam = 垃圾信息
+# Context: label
+message-requests-pending = 待处理的请求
+# Context: label
+message-requests-accept = 接受私信
+# Context: label
+message-requests-none = 没有待处理的请求
+# Context: label
+message-requests-none-help = 你可能不认识的人发来的私信会显示在这里。
+# Context: label
+message-requests-no-spam = 没有垃圾信息
+# Context: label
+message-requests-no-spam-help = 被 Discord 标记为垃圾信息的请求会显示在这里。
+# Context: label
+message-requests-age-minutes = {$count} 分钟前
+# Context: label
+message-requests-age-hours = {$count} 小时前
+# Context: label
+message-requests-age-days = {$count} 天前
+# Context: label
+message-requests-age-month = 超过 30 天前
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = { $count } 个共同服务器
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -462,7 +486,6 @@ channel-menu-context-add-to-favorites = 加入收藏
 channel-menu-context-remove-from-channel-list = 从频道列表中移除
 channel-menu-context-add-to-channel-list = 添加到频道列表
 channel-browser-title = 浏览频道
-channel-browser-subtitle = 选择要在频道列表中显示的频道。
 channel-browser-show-all-channels = 显示所有频道
 channel-browser-search = 搜索频道
 channel-browser-follow-category = 关注类别
@@ -481,7 +504,6 @@ channel-menu-context-edit-category = 编辑分类
 # Context: context
 channel-menu-context-edit-channel = 编辑频道
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = 收藏会保存在这台设备上。
 # Context: context
 channel-menu-context-invite-to-channel = 邀请进入频道
 # Context: context
@@ -597,7 +619,6 @@ channel-permissions-add-allows-emoji-from-other-servers = 可使用其他服务�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = 成员可以新增表情反应。
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = 成员可以变更频道权限。
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = 成员可以建立、编辑及删除 Webhook。
 # Context: add
@@ -605,7 +626,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = 成�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = 成员可以删除他人的消息。
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = 成员可以编辑频道设置并删除频道。
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = 成员可以邀请他人加入此服务器。
 # Context: add
@@ -635,7 +655,6 @@ channel-permissions-add-allows-members-to-start-public-threads = 成员可以建
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = 成员可以上传文件与媒体。
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = 成员可以检视这些频道。
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = 可以提及所有人或整个身份组。
 # Context: add
@@ -727,19 +746,22 @@ channel-permissions-show-private-channel = 私人频道
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = 你要有「管理频道」与「管理权限」才能变更这些设置。
 # Context: targets
-channel-permissions-targets-add-member = 新增成员
 # Context: targets
-channel-permissions-targets-add-role-or-member = + 新增身份组或成员
+channel-permissions-targets-add-role-or-member = 新增身份组或成员
 # Context: targets
 channel-permissions-targets-member = 成员
 # Context: targets
-channel-permissions-targets-member-id = 成员 ID
 # Context: targets
-channel-permissions-targets-role = 身份组
 # Context: targets
-channel-permissions-targets-roles-members = 身份组 / 成员
+channel-permissions-targets-roles-members = 身份组/成员
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = 搜索身份组或已加载的成员
+channel-access-title = 谁可以访问此频道？
+channel-access-category = 谁可以访问此分类？
+channel-access-add = 添加成员或身份组
+channel-access-remove = 移除直接访问权限
+channel-access-inherited = 移除直接访问权限后，成员仍可能通过身份组访问。仅显示已加载的成员。
+channel-access-unavailable = 无法查找成员。你仍可输入成员 ID。
+channel-access-search = 搜索身份组或成员
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -1152,8 +1174,6 @@ fonts-show-loading = 正在加载已安装的字体…
 fonts-show-no-match = 没有符合搜索的已安装字体。
 fonts-show-none-installed = 这台系统上找不到已安装的字体。
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 灵巧的棕色狐狸跃过懒惰的狗。0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = 这台设备已安装的字体，单一上限 32 MiB。会另存一份给 Serein 使用。代码仍用等宽字体。
 # Context: show
 fonts-show-typography = 文字排版
@@ -1480,11 +1500,9 @@ group-menu-menu-leave-group = 退出群组
 # Context: menu
 group-menu-menu-mute-conversation = 静音对话
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = 静音通知，直到你取消静音这个对话。
 # Context: menu
 group-menu-menu-pin-dm = 置顶私信
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = 置顶的私信会保存在这台设备上。
 # Context: menu
 group-menu-menu-unmute-conversation = 取消静音对话
 # Context: menu
@@ -1676,8 +1694,6 @@ keybinds-row-reset = 重置
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = 启用全局快捷键
 # Context: show_voice
-keybinds-show-voice-global-availability = 全局可用性
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 焦点在其他应用程序时也能使用语音快捷键。关闭时，快捷键仅在 Serein 有焦点时生效。
 
 ## crates/ui/src/lib.rs
@@ -1797,11 +1813,45 @@ main-ui-loading-discord-com = 正在加载 discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = 登录 Discord
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] 星期日
+        [1] 星期一
+        [2] 星期二
+        [3] 星期三
+        [4] 星期四
+        [5] 星期五
+       *[6] 星期六
+    }
+date-month-long =
+    { $count ->
+        [1] 1月
+        [2] 2月
+        [3] 3月
+        [4] 4月
+        [5] 5月
+        [6] 6月
+        [7] 7月
+        [8] 8月
+        [9] 9月
+        [10] 10月
+        [11] 11月
+       *[12] 12月
+    }
+date-full-month-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
+date-full-day-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
+date-full-year-first = { $year }年{ $month }{ $day }日{ $weekday } { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = 取消
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = 要打开外部链接吗？
+markdown-confirm-external-link-never-ask = 不再询问
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = 在浏览器中开启
 # Context: confirm_external_link
@@ -1828,7 +1878,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ 选择 · Tab/Enter 插入 ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = 复制消息
+message-menu-copy = 复制文字
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1875,14 +1925,6 @@ messaging-permissions-messaging-permissions-settings-try-again = 重试
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = 你的账号使用自订的游戏内私信设置。选择一个选项取代它。
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = 你的账号使用自订的垃圾消息过滤设置。选择一个选项取代它。
-# Context: label
-messaging-permissions-tab-connected-games = 已链接游戏
-# Context: label
-messaging-permissions-tab-direct-messages = 私信
-# Context: label
-messaging-permissions-tab-friend-requests = 朋友邀请
-# Context: label
-messaging-permissions-tab-spam = 垃圾消息过滤
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1900,21 +1942,15 @@ notification-settings-notification-settings-enable-unread-message-badge = 开启
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = 要设置单一频道或服务器的通知，请右键点击它并选择通知设置。
 # Context: notification_settings
-notification-settings-notification-settings-open = 开启
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = 预览音效
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = 按住说话：开始
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = 按住说话：结束
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 铃声、通话设备与麦克风处理。
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = 有未读消息时，应用程序图标会显示红点徽章。
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = 音效音量
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = 语音及视频
 # Context: label
 notification-settings-tab-badges = 徽章
 # Context: label
@@ -1987,6 +2023,12 @@ polls-card-end-confirm = 要为所有人结束这场投票？
 polls-card-end-now = 立即结束
 # Context: card
 polls-card-end-poll = 结束投票
+# Context: voters
+polls-voters-view = 查看投票者
+# Context: voters
+polls-voters-loading = 正在加载投票者…
+# Context: voters
+polls-voters-none = 还没有人投票给这个答案。
 # Context: creator
 polls-creator-title = 创建投票
 # Context: creator
@@ -2030,7 +2072,6 @@ polls-duration-hours = { $hours } 小时
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = 加入最爱
 # Context: context
 post-menu-context-close-post = 关闭贴文
 # Context: context
@@ -2050,7 +2091,6 @@ post-menu-context-edit-tags = 编辑标签
 # Context: context
 post-menu-context-edit-thread = 编辑帖子
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = 最爱会保存在这个设备上。
 # Context: context
 post-menu-context-follow-post = 追踪贴文
 # Context: context
@@ -2082,7 +2122,6 @@ post-menu-context-pin-post = 置顶贴文
 # Context: context
 post-menu-context-pin-thread = 置顶帖子
 # Context: context
-post-menu-context-remove-from-favorites = 移出最爱
 # Context: context
 post-menu-context-retry = 重试
 # Context: context
@@ -2225,26 +2264,17 @@ profiles-activity-verb-streaming = 正在直播
 # Context: activity_verb
 profiles-activity-verb-watching = 正在看
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = 新增朋友昵称
 # Context: more_menu
-profiles-more-menu-add-note = 新增笔记
 # Context: more_menu
-profiles-more-menu-block = 屏蔽
 profiles-view-full-profile = 查看完整个人资料
 
 profiles-copy-username = 复制用户名
-
-profiles-username-unavailable = 打开此个人资料以加载用户名
 
 profiles-ignore = 忽略
 
 profiles-unignore = 取消忽略
 
-profiles-ignore-hint = 使用 Discord 的“忽略”设置而非屏蔽。对方不会收到通知。
-
 profiles-report-user-profile = 举报个人资料
-
-profiles-report-hint = 在浏览器打开 Discord 的支持表单，并复制对方的用户 ID
 
 profiles-show-activity = 活动
 
@@ -2261,20 +2291,15 @@ profiles-show-note-only-you = 仅自己可见
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = 复制 Webhook ID
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = 编辑朋友昵称
 profiles-more-menu-edit-main-profile = 编辑主个人资料
 # Context: more_menu
 profiles-more-menu-mute = 静音
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 静音这个私信的通知，直到你取消静音。
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = 目前没有与这个用户的私信。
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 朋友昵称仅开放给已确认的朋友。
 # Context: more_menu
 profiles-more-menu-remove-friend = 移除朋友
 # Context: more_menu
-profiles-more-menu-unblock = 解除屏蔽
 # Context: more_menu
 profiles-more-menu-unmute = 取消静音
 # Context: role_chips
@@ -2349,7 +2374,7 @@ reactions-show-users-reactions = 反应
 # Context: show_users
 reactions-show-users-retry = 重试
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 仅显示前 1,000 个反应。
+reactions-show-users-too-long = 此列表过长，无法显示所有人。
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2394,7 +2419,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 按下鼠标�
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 紧凑消息
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁且不用头像，消息与分隔线间距更紧。
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 名称显示在消息旁，消息与分隔线间距更紧。
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 在紧凑模式下显示头像
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 紧凑模式开启时，在用户名旁显示小号作者头像。
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 画面中可见的 GIF 会自动播放。关闭后，将鼠标悬停在 GIF 上或打开它时才会播放。
 # Context: layout_settings
@@ -2693,7 +2722,6 @@ server-admin-dialog-emoji-name = 表情符号名称
 # Context: dialog
 server-admin-dialog-inactive-for = 不活跃时长
 # Context: dialog
-server-admin-dialog-kick-member = 移出成员
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = 留空则使用其用户名。
 # Context: dialog
@@ -2771,19 +2799,15 @@ server-admin-join-method-unknown = 未知
 # Context: join_method
 server-admin-join-method-vanity-url = 自定义 URL
 # Context: member_card
-server-admin-member-card-invite = 邀请
 # Context: member_card
 server-admin-member-card-join-method = 加入方式
 # Context: member_card
 server-admin-member-card-joined-discord = 已加入 Discord
 # Context: member_card
-server-admin-member-card-member-actions = 成员操作
 # Context: member_card
-server-admin-member-card-member-details = 成员详情
 # Context: member_card
 server-admin-member-card-member-since = 加入时间
 # Context: member_menu
-server-admin-member-menu-block = 屏蔽
 # Context: member_menu
 server-admin-member-menu-change-nickname = 更改昵称
 # Context: member_menu
@@ -2795,13 +2819,9 @@ server-admin-member-menu-message = 私信
 # Context: member_menu
 server-admin-member-menu-profile = 个人资料
 # Context: member_menu
-server-admin-member-menu-roles = 身份组
 # Context: member_menu
-server-admin-member-menu-unblock = 解除屏蔽
 # Context: members
-server-admin-members-first-page = 第一页
 # Context: members
-server-admin-members-joined-in-the-last-7-days = 最近 7 天加入
 # Context: members
 server-admin-members-member-actions = 成员操作
 # Context: members
@@ -2809,11 +2829,9 @@ server-admin-members-newest-discord-accounts = 最新创建的 Discord 账号
 # Context: members
 server-admin-members-newest-members = 最新加入的成员
 # Context: members
-server-admin-members-next-page = 下一页
 # Context: members
 server-admin-members-no-members-match-this-search = 没有匹配此搜索的成员。
 # Context: members
-server-admin-members-of = ／
 # Context: members
 server-admin-members-oldest-discord-accounts = 最旧的 Discord 账号
 # Context: members
@@ -3278,23 +3296,17 @@ server-roles-display-sample-message = 消息示例
 # Context: display
 server-roles-display-second-gradient-color = 第二个渐变颜色
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = 拥有这个身份组的成员看起来会像这样。
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = 上传 256 KiB 以下的图片，或选择一个 Unicode 表情符号。建议至少 64×64 像素。
 # Context: editor
-server-roles-editor-back-to-roles = ← 返回身份组
 # Context: editor
-server-roles-editor-choose-role = 选择身份组
 # Context: editor
-server-roles-editor-delete-role = 删除身份组
 # Context: editor
 server-roles-editor-display = 显示
 # Context: editor
-server-roles-editor-edit-role = 编辑身份组
 # Context: editor
 server-roles-editor-permissions = 权限
 # Context: editor
-server-roles-editor-role-actions = 身份组操作
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = 这个身份组高于你的最高身份组，为只读。
 # Context: editor
@@ -3308,11 +3320,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
 server-roles-list-delete-role = 删除身份组
 server-roles-list-copy-role-id = 复制身份组 ID
 # Context: list
-server-roles-list-edit-role = 编辑身份组
 # Context: list
 server-roles-list-edit-role-2 = 编辑身份组
 # Context: list
-server-roles-list-members = 成员
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = 成员会使用此列表中最高身份组的颜色。拖拽身份组可调整顺序。
 # Context: list
@@ -3324,7 +3334,6 @@ server-roles-list-role-actions = 身份组操作
 # Context: list
 server-roles-list-roles = 身份组
 # Context: list
-server-roles-list-roles-2 = 身份组
 # Context: list
 server-roles-list-search-roles = 搜索身份组
 # Context: list
@@ -3346,11 +3355,8 @@ server-roles-members-remove = 移除
 # Context: members
 server-roles-members-search-members = 搜索成员
 # Context: members
-server-roles-members-showing = 显示中
 # Context: navigation
-server-roles-navigation-back = ←  返回
 # Context: navigation
-server-roles-navigation-create-role = 创建身份组
 # Context: permissions
 server-roles-permissions-search-permissions = 搜索权限
 # Context: save_bar
@@ -3582,6 +3588,8 @@ settings-account-page-edit-profile = 编辑个人资料
 # Context: account_page
 settings-account-page-email-password-and-security = 电子邮件、密码及安全
 # Context: account_page
+settings-account-page-managed-in-discord = 在 Discord 中管理
+# Context: account_page
 settings-account-page-offline-preview-synthetic-account = 离线预览 · 模拟账号
 # Context: account_page
 settings-account-page-removes-the-saved-login-and-clears-this-account-s-local = 会移除已保存的登录，并清掉这个账号的本地缓存与草稿。
@@ -3713,8 +3721,6 @@ settings-chat-settings-channel-list = 频道列表
 settings-chat-settings-show-channels-you-cannot-currently-access = 显示你目前无法访问的频道。
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = 显示隐藏的频道
-# Context: chat_settings
-settings-chat-settings-emoji = 表情符号
 
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = 建议需要 Nitro 的表情符号
@@ -4081,9 +4087,9 @@ timeline-message-actions-copy-message-id = 复制消息 ID
 timeline-message-actions-copy-message-link = 复制消息链接
 
 # Context: message_actions
-timeline-message-actions-create-thread = 创建帖子…
+timeline-message-actions-create-thread = 创建帖子
 # Context: message_actions
-timeline-message-actions-delete-message = 删除消息…
+timeline-message-actions-delete-message = 删除消息
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = 移除所有嵌入内容
 # Context: message_actions
@@ -4208,6 +4214,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = 无法加载或保存更新偏好设置。重启后变更可能不会保留。
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS 运行的是 Serein 的临时副本，而不是“应用程序”文件夹中的副本。请退出 Serein，然后在 Finder 中将原始的 Serein.app（在“下载”文件夹或下载解压的位置）移到“应用程序”文件夹；如果它已经在“应用程序”中，请用 Finder 将其移出再移回。也可以从 Serein 发布页面下载一份新的副本并将其移到“应用程序”文件夹。不要用较旧的下载替换较新的安装。之后从“应用程序”打开 Serein。在 Serein 运行期间移动应用，或用终端命令移动，都没有帮助。
+# Context: update_settings
 updates-update-settings-download-update = 下载更新
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = 在后台下载更新，准备好再重启。关闭此项后 Serein 仍会在启动与定期检查更新。
@@ -4266,10 +4274,16 @@ updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 调试版已禁用更新检查。
 
+updates-helper-exited-with-code = 更新助手在准备就绪前已退出（退出代码 { $code }）。Serein 将保持打开。
+updates-helper-exited = 更新助手在准备就绪前已退出。Serein 将保持打开。
+updates-helper-did-not-start-within-seconds = 更新助手未在 { $seconds } 秒内启动。Serein 将保持打开。
+updates-helper-output = 助手输出：{ $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = 添加好友昵称
 # Context: contents
+user-menu-contents-add-note-subtext = 仅自己可见
 user-menu-contents-add-note = 添加备注
 # Context: contents
 user-menu-contents-block = 屏蔽
@@ -4283,19 +4297,14 @@ user-menu-contents-mention = 提及
 # Context: contents
 user-menu-contents-mute-conversation = 静音聊天
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = 静音此私信的通知，直到你取消静音。
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = 你与此用户没有已打开的私信。
 # Context: contents
 user-menu-contents-pin-dm = 置顶私信
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = 置顶的私信会保存在此设备上。
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 私人昵称仅限已相互确认的好友。
 # Context: contents
 user-menu-contents-profile = 个人资料
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = 从此聊天列表移除此聊天，消息会保留。
 # Context: contents
 user-menu-contents-roles = 身份组
 # Context: contents
@@ -4391,7 +4400,7 @@ voice-frame-open-voice = 打开语音
 # Context: labels
 voice-labels-choose-camera = 选择摄像头
 # Context: live_badge
-voice-live-badge-live = LIVE
+voice-live-badge-live = 直播中
 # Context: live_badge
 voice-live-badge-live-2 = 直播中
 # Context: live_badge
@@ -4483,13 +4492,11 @@ voice-voice-participant-menu-mute = 静音
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = 重置音量
 voice-server-mute = 服务器静音
-voice-server-unmute = 取消服务器静音
 voice-move-to = 移动到
 voice-disconnect-member = 断开连接
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = 只在你这台设备上让这个人安静，不影响其他人。
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = 取消静音
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = 用户音量
 # Context: voice_participant
@@ -4680,6 +4687,7 @@ server-notifications-default-unknown = 服务器默认值不可用
 server-notifications-all = 所有消息
 server-notifications-mentions = 仅提及
 server-notifications-nothing = 不通知
+server-notifications-muted = 已静音
 server-notifications-mute = 服务器静音
 server-notifications-everyone = 不通知 @everyone 与 @here
 server-notifications-roles = 不通知身份组提及
@@ -4716,10 +4724,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = 欢迎来到 { $server }
-# Context: show
-onboarding-show-subtitle = 回答几个问题并同意规则，就能开始聊天。
-# Context: show
 onboarding-show-try-again = 再试一次
 # Context: show
 onboarding-show-close = 关闭
@@ -4729,8 +4733,6 @@ onboarding-show-please-wait = 请稍候…
 onboarding-show-finish = 完成
 # Context: show
 onboarding-show-not-now = 稍后再说
-# Context: show
-onboarding-show-this-server = 这个服务器
 # Context: body
 onboarding-body-submitted = 已提交申请。审核人员通过后你就能聊天。
 # Context: body
@@ -4739,18 +4741,12 @@ onboarding-body-rejected = 这个服务器拒绝了申请。
 onboarding-body-loading = 正在加载服务器新手引导…
 # Context: body
 onboarding-body-all-set = 都完成了，这里没有待完成的项目。
-# Context: prompt
-onboarding-prompt-pick-one = 请选一个
-# Context: prompt
-onboarding-prompt-pick-any = 可多选
 # Context: rules
 onboarding-rules-heading = 服务器规则
 # Context: rules
 onboarding-rules-review = 聊天前，审核人员会先检查这些回答。
 # Context: field
 onboarding-field-unsupported = 这个服务器有个问题 Serein 还无法显示。请到 Discord 应用程序完成加入。
-# Context: field
-onboarding-field-agree = 我已阅读并同意规则
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4799,6 +4795,7 @@ public-upload-host-x0at = 上限 1 GB · 保留 3 到 100 天，越小保留越�
 public-upload-host-catbox = 上限 200 MB（GIF 20 MB） · 两年未访问可能被移除
 public-upload-host-litterbox = 上限 1 GB · 暂存型，72 小时后删除
 public-upload-over-limit = { $size } · 超过你的 Discord 上传上限 { $limit }
+public-upload-over-limit-server = { $size } · 超过此服务器的上传上限 { $limit }
 public-upload-uploading = 上传至 { $host } · { $sent }／{ $total }
 public-upload-privacy = 拿到链接的人都能打开这个文件。内容原封不动（含元数据）上传到 Discord 之外，Serein 之后无法删除。
 public-upload-review = 尚未发送任何东西。把链接加入草稿或复制后，自行发送。
@@ -4826,6 +4823,7 @@ public-upload-error-busy = 请等当前的附件操作完成
 public-upload-retry = 再试一次
 public-upload-error-unavailable = 这个空间无法连接或暂时不受理上传。请改用其他空间再试。
 public-upload-oversized = 你的方案无法发送超过 { $limit } 的文件。请移除，或改分享链接。
+public-upload-oversized-server = 此服务器的助力等级最多允许 { $limit } 的文件。请移除更大的文件，或改为分享链接。
 public-upload-error-conversation = 请先回到原对话，重新检查文件后再公开上传
 public-upload-error-selection = 选择已更改；请重新检查文件后再公开上传
 public-upload-error-missing = 请重新选择文件后再公开上传
@@ -4904,7 +4902,6 @@ server-audit-log-header-subtitle = 这个服务器中审核与设置更改的记
 
 server-audit-log-empty-detail = 请换一个用户或操作，或重新加载以检查新事件。
 
-server-members-header-subtitle = 查看、搜索并管理这个服务器的成员。
 
 server-members-show-in-channel-list = 在频道列表中显示成员
 
@@ -4950,7 +4947,11 @@ settings-text-replace-move-up = 上移规则
 settings-text-replace-move-down = 下移规则
 settings-text-replace-delete = 删除规则
 settings-text-replace-add = 添加替换
-settings-message-authors = 消息作者
+settings-motion = 动态效果
+settings-reduce-motion = 减少动态效果
+settings-reduce-motion-description = 菜单、对话框和面板会直接显示，不再缩放、滑动或淡入淡出。
+settings-reduce-motion-on = 开
+settings-reduce-motion-off = 关
 settings-username-display = 作者行中的用户名
 settings-username-display-description = 在消息标题中，在显示名称旁边或代替显示名称显示账户用户名。
 settings-username-off = 关闭
@@ -5242,6 +5243,24 @@ badges-hide-levels = 隐藏等级
 badges-manage = 管理徽章
 page-language-time = 语言与时间
 description-language-time = 显示语言和时间格式。
+page-quick = 快速设置
+description-quick = 最常更改的设置，集中在一处。
+page-accessibility = 无障碍
+description-accessibility = 文字大小、密度、缩放和动态效果。
+settings-search-accessibility-keywords = 字体 字型 滚动 动画 间距 间隔
+section-experience = 体验
+settings-related = 相关设置
+settings-preview-first = 你的消息将以这种方式显示。
+settings-preview-second = 第二行用于展示间距。
+settings-preview-third = 这是一个链接：
+settings-accessibility-density = 显示密度
+settings-accessibility-reset = 重置无障碍设置
+settings-more-sounds = 再显示 {$count} 个声音
+settings-more-sounds-description = 静音、拒听、通话、摄像头和屏幕共享
+settings-cosmetics-choose = 选择要显示的内容
+settings-cosmetics-choose-description = 装饰、铭牌、特效、名称样式和服务器标签
+settings-voice-advanced = 高级语音设置
+settings-voice-advanced-description = 麦克风质量和通话切换
 time-format-group = 时间格式
 time-format-auto = 自动
 time-format-12-hour = 12 小时制
@@ -5503,6 +5522,729 @@ timeline-folded-messages-show = 显示消息
 # Context: folded_messages
 timeline-folded-messages-hide = 隐藏消息
 
+voice-stream-preview = 直播预览
+voice-streaming-now = 正在直播
+voice-preview-hidden-or-unavailable = 预览已隐藏或不可用
+voice-you-re-streaming = 你正在直播
+voice-watch-stream = 观看直播
+voice-already-streaming-here = 你已在此频道直播
+voice-already-watching-stream = 你已在观看此直播
+voice-join-before-watching = 观看前请先加入此语音频道
+voice-stop-watching = 停止观看
+voice-stop-watching-before-another = 请先停止观看当前直播再打开另一个
+voice-watched-streams-audio = 所观看直播的音频
+voice-screen-share-you-are-watching = 你正在观看的屏幕共享
+voice-click-to-return-to-grid = 点击或按 Esc 返回网格
+voice-click-to-enlarge = 点击放大
+voice-your-screen = 你的屏幕
+voice-participant = 参与者
+voice-stop-receiving-screen-share = 停止接收此屏幕共享
+voice-user-screen = { $name } 的屏幕
+voice-view-channel = 查看语音频道
+voice-channel-occupancy = { $people } / { $limit } 人
+voice-channel-connected = 已连接
+voice-screen-local-preview = 你的屏幕 · 本地预览
+voice-demo-notice = 模拟参与者 · 麦克风和扬声器已关闭。
+voice-user-speaking = { $name } · 正在说话
+voice-deafened-by-server = 已被服务器关掉扬声器
+voice-muted-by-server = 已被服务器静音
+voice-speaking-unavailable-can-listen = 此频道无法发言。你仍可收听。
+voice-push-to-talk-required = 在此发言需要使用按键说话。请在语音设置中开启。
+voice-switch-call-selected-channel = 所选频道
+voice-switch-call-title = 切换通话？
+voice-switch-call-message = 你已在另一个通话中。离开该通话并加入 { $name }？
+voice-switch-call-confirm = 切换通话
+voice-switch-call-cancel = 留在通话中
+voice-answer-call = 接听通话
+voice-start-voice-call = 开始语音通话
+voice-join-audio-hint = 加入音频。通话加密后麦克风才会开启。
+voice-join-to-listen-hint = 加入以收听。此频道无法发言。
+voice-turn-on-microphone = 打开麦克风
+voice-turn-off-microphone = 关闭麦克风
+voice-voice-settings = 语音设置
+voice-microphone-and-speaker-settings = 麦克风和扬声器设置
+voice-turn-off-camera = 关闭摄像头
+voice-turn-on-camera = 打开摄像头
+voice-stop-sharing-camera = 停止共享摄像头
+voice-camera-off-in-preview = 离线预览中摄像头处于关闭状态
+voice-camera-unavailable-platform = 此平台不支持摄像头采集
+voice-camera-requires-h264 = 摄像头需要语音服务器支持 H264
+voice-camera-unavailable-permissions = 当前频道权限下无法使用摄像头
+voice-share-selected-camera = 在此通话中共享所选摄像头
+voice-choose-a-camera = 选择摄像头
+voice-more-options = 更多选项
+voice-more-call-options = 更多通话选项
+voice-hide-participants = 隐藏参与者
+voice-show-participants = 显示参与者
+voice-hide-participants-detail = 隐藏放大视频下方的参与者栏
+voice-show-participants-detail = 在放大视频下方显示其他参与者
+voice-stop-sharing = 停止共享
+voice-answer = 接听
+voice-stop-streaming = 停止直播
+voice-panel-preview = 语音预览
+voice-panel-call-failed = 通话失败
+voice-panel-connected = 语音已连接
+voice-panel-connecting = 正在连接…
+voice-switch-to-this-channel = 切换到此语音频道
+voice-stop-sharing-your-screen = 停止共享屏幕
+voice-share-a-screen-or-window = 共享屏幕或窗口
+voice-turn-off-noise-suppression = 关闭噪音抑制
+voice-turn-on-noise-suppression = 开启噪音抑制
+voice-noise-suppression-detail = 噪音抑制会在本地减少键盘声、呼吸声和风扇声。
+voice-noise-suppression-unavailable = 此版本或预览中无法使用噪音抑制。
+voice-fullscreen = 全屏
+voice-view-screen-share-fullscreen = 全屏查看此屏幕共享
+voice-exit-fullscreen = 退出全屏
+voice-exit-fullscreen-esc = 退出全屏（Esc）
+search-filter-from-help = 由任一所选用户发送
+search-filter-in = 位于
+search-filter-in-help = 在任一所选频道中发送
+search-filter-has = 包含
+search-filter-has-help = 包含任一所选数据类型
+search-filter-mentions = 提及
+search-filter-mentions-help = 提及任一所选用户
+search-filter-author-type = 作者类型
+search-filter-author-type-help = 由任一所选作者类型发送
+search-filter-pinned-help = 消息是否已置顶
+keybinds-section-navigation = 导航
+keybinds-section-messages = 消息
+keybinds-section-formatting = 文本格式
+keybinds-section-development = 开发
+keybinds-section-voice = 语音
+keybinds-press-keys = 按下按键…
+channel-menu-create-text = 文字
+channel-menu-create-text-detail = 发送消息、图片和文件。
+channel-menu-create-voice-detail = 一起闲逛聊天。
+channel-menu-create-announcement = 公告
+channel-menu-create-announcement-detail = 分享动态。需要社区服务器。
+channel-menu-create-forum-detail = 将讨论整理为独立文章。
+join-server-join-server-button = 加入服务器
+join-server-check-invite = 检查邀请
+join-server-create-title = 创建你的服务器
+join-server-create-subtitle = 服务器是你和朋友们相聚的地方。创建一个，开始聊天吧。
+join-server-audience-title = 介绍一下你的服务器
+join-server-audience-subtitle = 你的新服务器是给几个朋友用，还是面向更大的社区？
+join-server-customize-title = 自定义你的服务器
+join-server-customize-subtitle = 为新服务器设置名称和图标。之后可以随时更改。
+join-server-skip-question = 跳过此问题
+messaging-permissions-game-friend-dms = 允许游戏好友发送私信和邀请
+messaging-permissions-game-dms-all = 显示所有私信
+server-invites-column-inviter = 邀请人
+server-invites-column-code = 邀请码
+server-invites-column-uses = 使用次数
+server-invites-column-expires = 过期时间
+server-invites-unknown-inviter = 未知邀请人
+server-invites-expired = 已过期
+server-invite-settings-title = 邀请链接设置
+server-invite-title = 邀请好友加入 { $name }
+server-invite-creating-link = 正在创建邀请链接…
+server-invite-create-link-to-share = 创建分享链接
+server-invite-creating = 正在创建…
+server-invite-create-link = 创建链接
+server-roles-role-icon = 身份组图标
+server-roles-discard-title = 放弃身份组更改？
+server-roles-discard-message = 对此身份组未保存的更改将会丢失。
+server-roles-delete-this-role = 此身份组
+server-roles-delete-title = 删除身份组？
+server-roles-delete-message = 成员将失去 { $name } 授予的所有权限。此操作无法撤销。
+server-roles-role-style = 身份组样式
+server-roles-style-solid = 纯色
+server-roles-style-gradient = 渐变
+server-roles-style-holographic = 全息
+server-roles-role-color = 身份组颜色
+server-settings-discard-message = 你对此服务器的更改将会丢失。
+server-settings-wait-for-save = 请等待当前保存完成后再关闭。
+server-integrations-remove-title = 移除集成？
+server-integrations-delete-webhook-title = 删除 Webhook？
+server-integrations-remove-message = 移除 { $name } 也会从此服务器移除其机器人及其拥有的所有 Webhook。
+server-integrations-delete-webhook-message = { $name } 将停止投递消息。已关注的频道也将停止向此服务器发送帖子。
+server-stickers-edit-title = 编辑贴纸
+server-stickers-edit-subtitle = 更新贴纸的名称、描述和相关表情符号。
+server-stickers-delete-title = 删除贴纸？
+server-stickers-delete-message = 移除 { $name } 后无法撤销。
+server-admin-rename-emoji-title = 重命名表情符号
+server-admin-rename-emoji-subtitle = 名称只能使用字母、数字和下划线。
+server-admin-delete-emoji-title = 删除表情符号？
+server-admin-delete-emoji-subtitle = 移除 :{ $name }: 后无法撤销。
+server-admin-prune-title = 清理成员
+server-admin-prune-subtitle = 移除没有额外身份组的不活跃成员。
+window-maximize = 最大化
+extensions-ui-create-theme = 创建主题
+extensions-ui-import-package = 导入软件包…
+extensions-ui-install-theme = 安装主题
+extensions-ui-use-theme = 使用主题
+extensions-ui-edit-theme = 编辑主题
+extensions-ui-preview-not-loaded = 预览未加载
+extensions-ui-preview-unavailable = 预览不可用
+archives-kind-public = 公开
+archives-kind-joined-private = 已加入的私密
+archives-kind-private = 私密
+typing-verb = 正在输入…
+typing-someone = 有人正在输入…
+typing-people = { $count } 人正在输入…
+typing-and = 和
+typing-and-others = 及其他 { $count } 人
+notifications-friend-requests = { $count } 个好友请求
+notifications-message-requests = { $count } 个消息请求
+embeds-open-video = 打开视频…
+forum-settings-select-emoji = 选择表情符号
+attachments-gallery-previous = 上一个（←）
+attachments-gallery-next = 下一个（→）
+search-jump = 跳转
+pending-sending-message = 正在发送消息…
+slash-builtin-gif = 搜索动图。
+slash-builtin-me = 以强调样式显示文本。
+slash-builtin-msg = 给用户发消息。
+slash-builtin-shrug = 在消息末尾添加耸肩表情。
+slash-builtin-spoiler = 用剧透标记包裹文本。
+slash-builtin-sticker = 搜索你的贴纸。
+slash-builtin-tableflip = 在消息末尾添加掀桌表情。
+slash-builtin-unflip = 把桌子摆回去。
+slash-commands-built-in = 内置
+slash-commands-all-commands = 所有命令
+slash-commands-waiting-for-application = 正在等待应用…
+slash-commands-unavailable-arguments-kept = 此命令不可用。你的参数已保留。
+slash-commands-optional-detail = { $detail } · 可选
+slash-commands-no-commands-match = 没有匹配的命令
+avatars-group-label = 群组 { $name }
+avatars-server-label = 服务器 { $name }
+avatars-view-profile = 查看 { $name } 的个人资料
+channel-permissions-role-fallback = 身份组 { $id }
+channel-permissions-member-fallback = 成员 { $id }
+markdown-code-block-label = 代码块：{ $code }
+markdown-code-block-label-language = 代码块（{ $language }）：{ $code }
+markdown-emoji-details = 显示表情符号详情：{ $name }
+mentions-role-label = @{ $name }，身份组
+mentions-emoji-from-server = 来自 { $server } 的 { $name }
+timeline-earlier-message-view-original = 较早的消息 · 查看原文
+timeline-unsupported-message-type = 不支持的消息类型 { $kind } · 预览不可用
+timeline-poll-preview-unavailable = 投票 · 预览不可用
+timeline-sticker-preview-unavailable = 贴纸 · 预览不可用
+timeline-components-preview-unavailable = 组件 · 预览不可用
+keybinds-unassigned = 未分配
+local-time-a-few-seconds = 几秒
+local-time-a-minute = 1 分钟
+local-time-an-hour = 1 小时
+local-time-hours = { $count } 小时
+local-time-a-day = 1 天
+local-time-a-month = 1 个月
+local-time-months = { $count } 个月
+local-time-a-year = 1 年
+local-time-years = { $count } 年
+local-time-in = { $amount }后
+local-time-ago = { $amount }前
+server-admin-error-emoji-preparing = 请等待当前表情符号图片完成准备或上传。
+server-admin-error-finish-uploads = 请先完成当前上传。每次最多选择 10 张图片。
+server-admin-error-unsaved-navigation = 打开对话前，请保存或放弃对服务器设置的更改。
+server-admin-error-emoji-limits = 所选图片超出了表情符号上传限制。
+server-admin-error-emoji-upload = 无法上传此表情符号。请检查其名称、可用栏位和你的权限。
+server-admin-prune-members-removed = 将移除 { $count } 名成员。
+server-roles-error-move = 无法移动此身份组。请重新加载身份组并检查你的权限。
+server-roles-error-save = 无法保存此身份组。请检查名称、权限和你的身份组层级。
+server-roles-error-members = 无法加载身份组成员。请重新加载或更改搜索后重试。
+server-roles-manage-members-count = 管理成员（{ $count }）
+server-settings-error-icon-too-large = 准备好的图标过大。
+server-settings-error-invalid-profile = 请使用 2–100 个字符的服务器名称、最多 300 个字符的描述，以及不含控制字符的有效特征。
+server-settings-error-save = 无法保存这些更改。请检查所选频道、重新连接或重新加载服务器设置后重试。
+slash-commands-error-free-draft-space = 选择命令前，请先在草稿中腾出一些空间。
+slash-commands-matching = 匹配 /{ $query } 的命令
+channel-menu-preferences-full = 已保存的频道偏好已满。请移除一个收藏或置顶，或展开一个分类。
+channel-menu-updating-settings = 正在更新频道设置…
+channel-menu-action-not-started = 无法启动频道操作。
+server-integrations-error-update = 无法更新集成。请检查你的权限和连接，然后重新加载。
+server-integrations-webhook-count = { $count } 个 Webhook
+server-integrations-unknown-channel = 未知频道
+group-menu-error-icon-too-large = 群组图标超出大小限制
+join-server-error-icon-too-large = 准备好的图标过大
+server-stickers-error-too-large = 准备好的贴纸超过 512 KB
+components-button-fallback = 按钮
+embeds-soundcloud-track = SoundCloud 曲目
+guild-folders-server-folder = 服务器文件夹
+profiles-activity-artwork = { $name } 动态图片
+profiles-activity-remaining = 剩余 { $time }
+profiles-game-fallback = 游戏 { $id }
+profiles-activity-badge = 动态徽章
+profiles-server-tag-badge = 服务器标签徽章
+composer-game-icon = 游戏
+screen-source-kind-screen = 屏幕
+screen-source-kind-system-dialog = 系统权限对话框
+search-filters-error-choose-user = 请从建议中选择用户。
+search-filters-error-choose-channel = 请从建议中选择频道。
+search-filters-error-date = 请以 YYYY-MM-DD 格式输入 2015 年 1 月 1 日之后的日期。
+stickers-from-source = 来自 { $source }
+stickers-add-sticker = 添加贴纸
+stickers-recently-used = 最近使用
+switcher-friend = 好友
+server-audit-log-unknown-time = 未知时间
+server-audit-log-yesterday = 昨天
+server-audit-log-date-at-time = { $date } { $time }
+server-audit-log-reason = 原因：{ $reason }
+server-audit-log-with-code = 邀请码 { $code }
+server-audit-log-for-channel = 用于频道 #{ $channel }
+server-audit-log-unlimited-uses = 不限使用次数
+server-audit-log-limited-uses = 最多使用 { $count } 次
+server-audit-log-never-expires = 永不过期
+server-audit-log-expires-days = { $count } 天后过期
+server-audit-log-expires-hours = { $count } 小时后过期
+server-audit-log-expires-seconds = { $count } 秒后过期
+server-audit-log-temporary-membership-on = 开启临时成员资格
+server-audit-log-temporary-membership-off = 关闭临时成员资格
+server-audit-log-removed = 已移除 { $field }：{ $value }
+server-audit-log-not-provided = 未提供
+voice-stop-watching-this-stream = 停止观看此直播
+voice-connecting-to-stream = 正在连接直播…
+voice-screen-share-requirements = 屏幕共享需要已连接的通话、视频权限以及受支持的桌面系统。
+voice-screen-share-system-audio-failed = 系统音频已停止；视频将继续不带音频共享。请检查输出设备。
+markdown-unknown-game = 未知游戏（{ $id }）
+markdown-user-fallback = 用户 { $id }
+markdown-copy-code = 复制代码
+mentions-unknown-channel = 未知频道（{ $id }）
+pending-uploading-file = 正在上传 { $name }
+pending-uploading-files = 正在上传 { $count } 个文件
+pending-preparing-upload-size = 正在准备上传 · { $size }
+pending-preparing-upload = 正在准备上传…
+timeline-new-messages-divider = 新消息
+timeline-message-label = { $name } 的消息。按 Tab 执行操作。
+timeline-message-label-mentioned = { $name } 的消息。提及了你。按 Tab 执行操作。
+extensions-capability-rich-presence = 在开启动态分享时发布自定义动态
+extensions-capability-image-sharing = 启用明确选择表情符号和贴纸图片作为附件
+extensions-capability-appearance = 自定义应用颜色、字体和控件样式
+extensions-capability-message-events = 读取当前对话中的实时消息事件和文本
+extensions-capability-selected-message = 读取我为某项操作选择的消息
+extensions-capability-context-menus = 向用户、频道、服务器和身份组菜单添加操作
+extensions-capability-interface-tweaks = 更改界面部分区域的外观或行为
+extensions-capability-interface-ui = 用插件自己的行列表替换主面板
+extensions-capability-start-screen = 在此设备登录前，用插件的图片和文字替换启动页的标志和文字
+extensions-capability-local-messages = 在当前对话中显示私密消息预览
+extensions-capability-background-effects = 无需每次询问即可更改我的通知和静音设置
+extensions-capability-message-alternatives = 显示可切换回原文的替代文本；结合消息事件时，读取当前对话中进入视野的文本
+extensions-capability-composer = 读取我的草稿并提议文本修改
+extensions-capability-composer-status = 读取草稿变化并在输入框旁显示简短状态文本
+extensions-capability-storage = 为此账号存储最多 1 MiB 本地数据
+extensions-capability-app-context = 读取我的账号和当前对话详情
+extensions-capability-account-profile = 读取我已加载的个人资料，包括简介和代词
+extensions-capability-guild-directory = 读取我已加载的服务器名称和 ID
+extensions-capability-channel-details = 读取当前频道的元数据、收件人和权限
+extensions-capability-data-events = 接收单独授权的账号和对话数据的变化
+extensions-capability-message-content = 读取已加载的嵌入文本、贴纸和消息引用元数据
+extensions-capability-forum-data = 读取已加载的论坛和帖子摘要
+extensions-capability-conversation-activity = 读取当前正在输入的用户和已加载的置顶消息；观察反应
+extensions-capability-channel-metadata = 读取已加载的频道主题、分类、帖子详情和权限
+extensions-capability-member-details = 读取已加载的服务器成员、身份组和服务器个人资料
+extensions-capability-channel-directory = 读取已加载且可读的对话列表
+extensions-capability-message-details = 读取已加载消息的回复、提及、附件元数据和反应
+extensions-capability-relationships = 读取我已加载的好友、请求、已屏蔽和已忽略用户
+extensions-capability-timeline = 读取当前对话中已加载的消息
+extensions-capability-members = 读取当前对话中已加载的成员
+extensions-capability-presence = 读取已加载的用户在线状态
+extensions-capability-voice-state = 读取通话状态及我能看到的语音频道中的成员，包括名称、静音、关掉扬声器和发言状态
+extensions-capability-read-state = 读取当前对话中的未读和提及计数
+extensions-capability-local-settings = 读取本地阅读设置并提议更改以供批准
+extensions-capability-notification-settings = 读取本地声音和通知设置并提议更改以供批准
+extensions-capability-message-send = 提议发送消息以供批准
+extensions-capability-message-manage = 提议编辑、删除或置顶消息以供批准
+extensions-capability-reactions-control = 提议添加或移除我的反应以供批准
+extensions-capability-read-state-control = 提议将对话标为已读或未读以供批准
+extensions-capability-threads-control = 提议创建和管理帖子或论坛文章以供批准
+extensions-capability-channel-control = 提议更改频道、分类、群组对话和静音以供批准
+extensions-capability-server-control = 提议更改服务器设置、邀请、表情符号和成员资格以供批准
+extensions-capability-role-control = 提议更改服务器身份组以供批准
+extensions-capability-moderation-control = 提议成员身份组、昵称、踢出和清理操作以供批准
+extensions-capability-media-control = 提议更改摄像头、屏幕共享和本地媒体设备以供批准
+extensions-capability-action-feedback = 获知已确认的应用操作是否被 Serein 接受
+extensions-capability-data-queries = 请求并读取有限的搜索、置顶、帖子、成员、个人资料和 GIF 结果
+extensions-capability-messaging-settings = 读取并提议更改账号消息隐私设置以供批准
+extensions-capability-guild-folders = 读取并提议更改服务器文件夹以供批准
+extensions-capability-relationship-control = 提议更改好友、屏蔽、昵称和备注以供批准
+extensions-capability-account-control = 读取自己的在线状态和动态分享偏好；提议账号更改以供批准
+extensions-capability-audio-settings = 读取音频偏好；提议更改音频设置及参与者和直播音量以供批准
+extensions-capability-voice-connect = 提议加入、呼叫或拒绝通话以供批准
+extensions-capability-camera-control = 提议开启或关闭我的摄像头以供批准
+extensions-capability-navigation = 提议打开对话、个人资料、搜索和应用视图
+extensions-capability-local-notices = 提议本地提示以供批准
+extensions-capability-clipboard-write = 提议剪贴板文本以供批准
+extensions-capability-voice-control = 提议通话静音/关掉扬声器、离开或观看直播以供批准
+extensions-capability-app-events = 启用时接收应用生命周期和导航事件
+extensions-capability-deleted-messages = 启用时在会话内存中保留已加载的已删除消息
+extensions-capability-external-navigation = 提议在浏览器中打开外部 HTTPS 链接以供批准
+extension-app-on = 开
+extension-app-off = 关
+extension-app-none = 无
+extension-app-request-message-search =
+    在当前对话中搜索：
+    { $query }
+extension-app-request-pins = 加载当前对话中的置顶消息
+extension-app-request-member-search =
+    在频道 { $channel } 中搜索成员：
+    { $query }
+extension-app-request-profile = 加载用户 { $user } 的个人资料
+extension-app-request-gif-results = 加载 { $query } 的 GIF 结果
+extension-app-request-gif-categories = 加载 GIF 分类
+extension-app-set-messaging-settings = 更改账号消息隐私设置
+extension-app-set-guild-folders = 替换账号的服务器文件夹布局
+extension-app-open-join-server = 打开邀请 { $invite } 的加入服务器流程
+extension-app-send-server-invite = 向好友 { $user } 发送服务器 { $server } 的邀请
+extension-app-open-group-editor = 打开频道 { $channel } 的群组对话设置
+extension-app-open-external-link =
+    在浏览器中打开此外部链接：
+    { $url }
+extension-app-send-message =
+    向频道 { $channel } 发送消息：
+    { $content }
+extension-app-send-reply =
+    回复频道 { $channel } 中的消息 { $message }（提及作者：{ $mention }）：
+    { $content }
+extension-app-send-sticker = 向频道 { $channel } 发送贴纸 { $sticker }
+extension-app-forward-message =
+    将频道 { $channel } 中的消息 { $message } 转发至：{ $targets }
+    备注：{ $note }
+extension-app-edit-message =
+    将频道 { $channel } 中的消息 { $message } 替换为：
+    { $content }
+extension-app-delete-message = 永久删除频道 { $channel } 中的消息 { $message }。此操作无法撤销。
+extension-app-add-reaction = 在频道 { $channel } 的消息 { $message } 上添加你的反应 { $emoji }
+extension-app-remove-reaction = 移除你在频道 { $channel } 的消息 { $message } 上的反应 { $emoji }
+extension-app-pin-message = 置顶频道 { $channel } 中的消息 { $message }
+extension-app-unpin-message = 取消置顶频道 { $channel } 中的消息 { $message }
+extension-app-mark-read = 将频道 { $channel } 标为已读至消息 { $message }
+extension-app-mark-unread = 从消息 { $message } 起将频道 { $channel } 标为未读
+extension-app-mark-channel-read = 将频道 { $channel } 标为已读
+extension-app-mark-server-read = 将服务器 { $server } 标为已读
+extension-app-jump-to-unread = 打开当前对话的未读消息
+extension-app-create-thread =
+    在频道 { $channel } 中创建帖子：
+    { $name }
+    首条消息：{ $starter }
+extension-app-create-forum-post =
+    在频道 { $channel } 中发布文章：
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = 归档帖子 { $thread }
+extension-app-unarchive-thread = 取消归档帖子 { $thread }
+extension-app-lock-thread = 锁定帖子 { $thread }
+extension-app-unlock-thread = 解锁帖子 { $thread }
+extension-app-follow-thread = 关注帖子 { $thread }
+extension-app-unfollow-thread = 取消关注帖子 { $thread }
+extension-app-pin-forum-post = 置顶论坛文章 { $thread }
+extension-app-unpin-forum-post = 取消置顶论坛文章 { $thread }
+extension-app-rename-thread =
+    重命名帖子 { $thread }：
+    { $name }
+extension-app-open-friend-dm = 打开与好友 { $user } 的私信
+extension-app-set-friend-nickname =
+    为好友 { $user } 设置昵称（留空则清除）：
+    { $text }
+extension-app-set-user-note =
+    替换你对用户 { $user } 的备注（留空则清除）：
+    { $text }
+extension-app-add-friend =
+    向以下用户发送好友请求：
+    { $username }
+extension-app-remove-friend = 将用户 { $user } 从好友中移除
+extension-app-accept-friend-request = 接受用户 { $user } 的好友请求
+extension-app-reject-friend-request = 拒绝用户 { $user } 的好友请求
+extension-app-block-user = 屏蔽用户 { $user }
+extension-app-unblock-user = 取消屏蔽用户 { $user }
+extension-app-enable-activity-sharing = 开启分享检测到的游戏动态
+extension-app-disable-activity-sharing = 关闭分享检测到的游戏动态
+extension-app-change-profile = 更改你的 Discord 个人资料：
+extension-app-bio = 简介（留空则清除）
+extension-app-pronouns = 代词（留空则清除）
+extension-app-accent-color = 强调色
+extension-app-clear-display-name = 清除显示名称
+extension-app-clear-accent-color = 清除强调色
+extension-app-change-status = 更改你的状态：
+extension-app-custom-status = 自定义状态（留空则清除）
+extension-app-clear-after = 清除时间（秒，0 表示永不）
+extension-app-change-audio-settings = 更改设备音频设置：
+extension-app-input-gain = 输入增益（%）
+extension-app-output-gain = 输出增益（%）
+extension-app-automatic-gain = 自动增益
+extension-app-microphone-sensitivity = 麦克风灵敏度（dBFS）
+extension-app-microphone-always-open = 麦克风灵敏度：始终开启
+extension-app-change-participant-audio = 更改参与者 { $user } 的本地音频：
+extension-app-volume = 音量（%）
+extension-app-locally-muted = 本地静音
+extension-app-change-stream-audio = 更改屏幕共享的本地音频：
+extension-app-muted = 已静音
+extension-app-watch-stream = 观看参与者 { $user } 的当前直播
+extension-app-stop-watching = 停止观看当前直播
+extension-app-decline-call = 拒绝频道 { $channel } 中的来电
+extension-app-join-voice =
+    加入频道 { $channel } 的语音
+    呼叫收件人：{ $ring }
+    麦克风静音：{ $muted }
+    关掉扬声器：{ $deafened }
+    以未静音的麦克风加入可能会传输你的音频。切换通话还需要原生切换确认。
+extension-app-enable-camera = 在当前通话中开启摄像头。你的视频将与通话参与者共享。
+extension-app-disable-camera = 在当前通话中关闭摄像头
+extension-app-open-attachment-picker = 打开系统文件选择器，在频道 { $channel } 中附加文件
+extension-app-unchanged = 未更改
+extension-app-select-audio-devices =
+    选择本地音频设备
+    麦克风：{ $input }
+    扬声器：{ $output }
+extension-app-refresh-media-devices = 刷新本地麦克风、扬声器和摄像头
+extension-app-select-camera = 选择本地摄像头：{ $device }
+extension-app-system-default = 系统默认
+extension-app-open-screen-share-picker = 为当前通话打开原生屏幕共享选择器
+extension-app-stop-screen-share = 在当前通话中停止共享屏幕
+extension-app-channel-mute-off = 取消频道 { $channel } 的静音
+extension-app-channel-mute-forever = 永久静音频道 { $channel }
+extension-app-channel-mute-seconds = 将频道 { $channel } 静音 { $seconds } 秒
+extension-app-channel-notifications = 为频道 { $channel } 设置通知级别 { $level }
+extension-app-hide-muted-channels = 隐藏服务器 { $server } 中已静音的频道
+extension-app-show-muted-channels = 显示服务器 { $server } 中已静音的频道
+extension-app-notify-all = 所有消息均通知
+extension-app-notify-mentions = 仅在被提及时通知
+extension-app-notify-nothing = 不通知
+extension-app-notify-default = 使用服务器默认通知
+extension-app-mute = 静音
+extension-app-unmute = 取消静音
+extension-app-suppress-everyone = 不通知 @everyone 与 @here
+extension-app-allow-everyone = 允许 @everyone 和 @here
+extension-app-suppress-roles = 不通知身份组提及
+extension-app-allow-roles = 允许身份组提及
+extension-app-server-notifications = 在服务器 { $server } 中：{ $changes }
+extension-app-create-channel =
+    在服务器 { $server } 中创建{ $kind }频道：
+    { $name }
+extension-app-create-category =
+    在服务器 { $server } 中创建分类：
+    { $name }
+extension-app-duplicate-channel =
+    复制频道 { $channel } 为：
+    { $name }
+extension-app-edit-channel =
+    编辑频道 { $channel }：
+    名称：{ $name }
+    主题：{ $topic }
+extension-app-delete-channel = 永久删除频道 { $channel }。此操作无法撤销。
+extension-app-move-channel = 将频道 { $channel } 移至 { $parent } 下的位置 { $position }
+extension-app-automatic = 自动
+extension-app-create-server-invite =
+    为服务器 { $server } 创建邀请
+    频道：{ $channel }
+    过期时间：{ $seconds } 秒后
+    最多使用次数：{ $uses }
+    临时成员资格：{ $temporary }
+extension-app-leave-server = 离开服务器 { $server }。它将从你的账号中移除。
+extension-app-update-server-settings = 更改服务器 { $server } 的设置
+extension-app-create-role = 在服务器 { $server } 中创建身份组：{ $name }
+extension-app-new-role = 新身份组
+extension-app-edit-role = 编辑服务器 { $server } 中的身份组 { $role }
+extension-app-delete-role = 从服务器 { $server } 永久删除身份组 { $role }。此操作无法撤销。
+extension-app-move-role = 将服务器 { $server } 中的身份组 { $role } 移至位置 { $position }
+extension-app-assign-member-role = 在服务器 { $server } 中为成员 { $user } 分配身份组 { $role }
+extension-app-remove-member-role = 在服务器 { $server } 中移除成员 { $user } 的身份组 { $role }
+extension-app-set-member-nickname =
+    设置成员 { $user } 在服务器 { $server } 中的昵称：
+    { $nickname }
+extension-app-kick-member = 将成员 { $user } 踢出服务器 { $server }。对方将立即失去访问权限。
+extension-app-prune-members = 清理服务器 { $server } 中 { $days } 天未活跃的成员
+extension-app-preview-prune-members = 预览清理服务器 { $server } 中 { $days } 天未活跃的成员
+extension-app-show-member-list = 在服务器 { $server } 中显示成员列表
+extension-app-hide-member-list = 在服务器 { $server } 中隐藏成员列表
+extension-app-rename-emoji = 将服务器 { $server } 中的表情符号 { $emoji } 重命名为 { $name }
+extension-app-delete-emoji = 从服务器 { $server } 永久删除表情符号 { $emoji }。此操作无法撤销。
+extension-app-leave-group = 离开群组对话 { $channel }
+extension-app-rename-group =
+    重命名群组对话 { $channel }：
+    { $name }
+extension-app-close-dm = 关闭私信对话 { $channel }
+extension-app-mute-conversation = 静音对话 { $channel }
+extension-app-unmute-conversation = 取消静音对话 { $channel }
+extension-app-navigate = 打开频道 { $channel }
+extension-app-home = 打开好友 / 主页
+extension-app-open-profile = 打开用户 { $user } 的个人资料
+extension-app-jump-to-message = 打开频道 { $channel } 中的消息 { $message }
+extension-app-search =
+    在此对话中搜索：
+    { $query }
+extension-app-notice =
+    显示此本地提示：
+    { $text }
+extension-app-copy-text =
+    将剪贴板文本替换为：
+    { $text }
+extension-app-set-voice = 将当前通话设为{ $muted }并{ $deafened }
+extension-app-muted-state = 静音
+extension-app-unmuted-state = 取消静音
+extension-app-deafened-state = 关掉扬声器
+extension-app-undeafened-state = 开启扬声器
+extension-app-leave-voice = 离开当前语音通话
+extension-app-change-local-settings = 更改本地阅读设置：
+extension-app-show-members = 显示成员
+extension-app-hide-media-links = 隐藏媒体链接
+extension-app-scroll-speed = 滚动速度
+extension-app-change-notification-settings = 更改本地通知设置：
+extension-app-sound-volume = 音效音量
+extension-app-sound-new-message = 新消息音效
+extension-app-sound-current-channel = 当前频道音效
+extension-app-sound-incoming-ring = 来电铃声
+extension-app-sound-outgoing-ring = 去电铃声
+extension-app-sound-disable = 关闭音效
+extension-app-sound-unread-badge = 未读徽章
+extension-app-sound-mute = 静音音效
+extension-app-sound-unmute = 取消静音音效
+extension-app-sound-deafen = 关掉扬声器音效
+extension-app-sound-undeafen = 开启扬声器音效
+extension-app-sound-camera-on = 开启摄像头音效
+extension-app-sound-screen-share = 屏幕共享音效
+extension-app-sound-user-join = 用户加入音效
+extension-app-sound-user-leave = 用户离开音效
+extension-app-apply-delete-message = 应用：删除消息
+extension-app-apply-send-message = 应用：发送消息
+extension-app-apply-join-call = 应用：加入通话
+extension-app-apply-enable-camera = 应用：开启摄像头
+extension-app-apply-open-external-link = 应用：打开外部链接
+extension-app-apply-confirm-action = 应用：确认操作
+extension-app-apply-copy-text = 应用：复制文本
+extension-app-apply-show-notice = 应用：显示提示
+extension-app-apply-change-call-audio = 应用：更改通话音频
+extension-app-apply-leave-call = 应用：离开通话
+extension-app-apply-change-settings = 应用：更改设置
+extension-app-apply-change-notifications = 应用：更改通知
+extension-app-apply-search = 应用：搜索
+extension-app-apply-open-view = 应用：打开视图
+extension-app-open-view-friends = 打开好友 / 主页
+extension-app-open-view-search = 打开对话搜索
+extension-app-open-view-pins = 打开置顶消息
+extension-app-open-view-members = 打开对话成员
+extension-app-open-view-threads = 打开帖子
+extension-app-open-view-settings = 打开常规设置
+extension-app-open-view-account = 打开账号设置
+extension-app-open-view-profile-settings = 打开个人资料设置
+extension-app-open-view-appearance = 打开外观设置
+extension-app-open-view-messaging-permissions = 打开消息权限设置
+extension-app-open-view-notifications = 打开通知设置
+extension-app-open-view-activity = 打开动态设置
+extension-app-open-view-extensions = 打开扩展设置
+extension-app-open-view-themes = 打开主题设置
+extension-app-open-view-voice-settings = 打开语音设置
+extension-app-open-view-keybinds = 打开快捷键设置
+extension-app-open-view-storage = 打开数据与隐私设置
+extension-app-open-view-updates = 打开更新设置
+extension-app-background-change-failed = 来自 { $plugin } 的后台更改未能应用：{ $error }
+extensions-ui-menu-action-discarded = 由于账号已更改，菜单操作已被丢弃。
+extensions-ui-background-changes-dropped = 来自 { $id } 的后台更改已被丢弃：等待中的更改过多
+extensions-ui-result-discarded = 由于对话或草稿已更改，结果已被丢弃。
+extensions-ui-busy = 扩展正忙。请在当前操作完成后重试。
+extensions-ui-disable = 禁用
+extensions-ui-extension-tool = 扩展工具
+extensions-ui-rich-presence-subtitle = 创建你的动态，预览后在准备好时应用。
+extensions-ui-draft-changed = 草稿已更改，或提议超出了草稿限制。
+extension-error-invalid-identifier = 无效的 ID
+extension-error-this-action-is-no-longer-available-refresh-the = 此操作已不可用；请刷新应用数据
+extension-error-the-friend-is-unavailable-or-server-settings-need = 该好友不可用，或服务器设置需要处理
+extension-error-opening-this-direct-conversation-is-no-longer-available = 已无法打开此私信对话
+extension-error-this-user-is-not-available-in-the-current = 此用户在当前会话中不可用
+extension-error-invalid-presence-status = 无效的在线状态
+extension-error-system-clock-is-unavailable = 系统时钟不可用
+extension-error-system-clock-is-out-of-range = 系统时钟超出范围
+extension-error-expiry-is-out-of-range = 过期时间超出范围
+extension-error-invalid-presence-preferences = 无效的在线状态偏好
+extension-error-invalid-microphone-profile = 无效的麦克风配置
+extension-error-invalid-suppression-mode = 无效的抑制模式
+extension-error-invalid-microphone-processing-settings = 无效的麦克风处理设置
+extension-error-there-is-no-active-voice-call = 没有进行中的语音通话
+extension-error-this-remote-participant-is-no-longer-in-the = 该参与者已不在通话中
+extension-error-the-local-participant-mute-limit-has-been-reached = 已达到本地静音参与者的上限
+extension-error-there-is-no-watched-stream = 当前没有观看的直播
+extension-error-the-selected-conversation-is-no-longer-available = 所选对话已不可用
+extension-error-the-microphone-is-no-longer-available = 麦克风已不可用
+extension-error-the-speaker-device-is-no-longer-available = 扬声器设备已不可用
+extension-error-the-camera-is-no-longer-available = 摄像头已不可用
+extension-error-screen-sharing-is-unavailable-in-the-current-call = 当前通话中无法共享屏幕
+extension-error-there-is-no-active-screen-share = 没有进行中的屏幕共享
+extension-error-this-stream-is-no-longer-available = 此直播已不可用
+extension-error-this-incoming-call-is-no-longer-available = 此来电已不可用
+extension-error-the-selected-conversation-changed-or-is-no-longer = 所选对话已更改或已无法访问
+extension-error-invalid-custom-emoji-name = 无效的自定义表情符号名称
+extension-error-invalid-reaction-emoji = 无效的反应表情符号
+extension-error-invalid-pin-cursor = 无效的置顶游标
+extension-error-the-pin-cursor-changed-request-the-current-page = 置顶游标已更改；请重新请求当前页
+extension-error-invalid-archive-cursor = 无效的归档游标
+extension-error-this-user-is-not-known-in-the-current = 当前会话中没有此用户的信息
+extension-error-profile-is-unavailable = 个人资料不可用
+extension-error-gif-search-is-unavailable = GIF 搜索不可用
+extension-error-messaging-settings-are-unavailable = 消息设置不可用
+extension-error-server-folders-are-unavailable = 服务器文件夹不可用
+extension-error-the-server-folder-layout-changed-run-the-extension = 服务器文件夹布局已更改；请重新运行扩展
+extension-error-server-administration-is-unavailable-with-the-current-permissions = 当前权限下无法管理服务器
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = 无法发送，或超出了输入限额
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = 无法回复，或超出了输入限额
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = 此贴纸在当前对话中不可用
+extension-error-this-conversation-is-no-longer-accessible = 已无法访问此对话
+extension-error-marking-this-message-unread-is-unavailable = 无法将此消息标为未读
+extension-error-unread-navigation-is-unavailable = 未读导航不可用
+extension-error-this-action-is-unavailable-with-the-current-permissions = 在当前权限、数据或待处理操作下无法执行此操作
+extension-error-invalid-permission-allow-mask = 无效的允许权限掩码
+extension-error-invalid-permission-deny-mask = 无效的拒绝权限掩码
+extension-error-the-server-has-no-accessible-channel = 该服务器没有可访问的频道
+extension-error-the-server-has-no-manageable-channel = 该服务器没有可管理的频道
+extension-error-invalid-channel-kind = 无效的频道类型
+extension-error-the-server-has-no-channel-where-invites-can = 该服务器没有可创建邀请的频道
+extension-error-invalid-permission-mask = 无效的权限掩码
+extension-error-incomplete-role-patch = 身份组更改不完整
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = 在当前权限、已加载数据或待处理操作下无法执行此操作
+extension-error-load-this-server-s-settings-before-changing-them = 更改前请先加载此服务器的设置
+extension-error-unsupported-app-action = 不支持的应用操作
+extension-error-background-changes-are-not-granted-for-this-action = 此操作未获得后台更改授权
+extension-error-the-extension-is-no-longer-enabled = 扩展已不再启用
+extension-error-the-account-or-conversation-changed-run-the-extension = 账号或对话已更改；请重新运行扩展。
+extension-error-the-watched-stream-changed-run-the-extension-again = 观看的直播已更改；请重新运行扩展。
+extension-error-the-call-changed-run-the-extension-again = 通话已更改；请重新运行扩展。
+extension-error-invalid-channel-identifier = 无效的频道 ID
+extension-error-camera-capture-is-unavailable = 摄像头采集不可用
+extension-error-no-active-call = 没有进行中的通话
+extension-error-camera-controls-are-unavailable = 摄像头控制不可用
+extension-error-the-external-url-is-invalid = 外部链接无效
+extension-error-finish-editing-server-settings-first = 请先完成服务器设置的编辑
+extension-error-search-is-unavailable-while-disconnected = 断开连接时无法搜索
+extension-error-pinned-messages-are-unavailable = 置顶消息不可用
+extension-error-choose-a-conversation-first = 请先选择一个对话
+extension-error-threads-are-unavailable-in-this-conversation = 此对话中无法使用帖子
+extension-error-invalid-user-identifier = 无效的用户 ID
+extension-error-this-search-is-unavailable-or-invalid = 此搜索不可用或无效
+extension-error-speaking-is-unavailable-in-this-call = 此通话中无法发言
+extension-error-call-controls-are-unavailable = 通话控制不可用
+extension-error-this-channel-is-not-readable-in-the-current = 当前会话中无法读取此频道
+extension-error-invalid-message-identifier = 无效的消息 ID
+extension-error-the-voice-call-changed-or-its-controls-are = 语音通话已更改或其控制不可用；请重新运行扩展。
+app-leave-account-title = 离开此账号？
+app-leave-session-title = 离开此会话？
+app-leave-account-message = 已保存的文本草稿在切换后保留；所选文件需要重新选择。此账号仍保留在切换器中。
+app-leave-session-message = 登出会移除本地账号数据，包括已保存的文本草稿；所选文件需要重新选择。
+app-leave-confirm = 放弃并继续
+app-leave-cancel = 继续工作
+app-leave-note-theme-changes = 未保存的主题更改将被放弃。
+app-leave-note-forgetting = 请等待已保存登录信息移除完成。
+app-leave-note-extension-cleanup = 正在关闭前移除扩展数据。
+app-leave-note-cache-cleanup = 缓存历史记录清理尚未完成；现在关闭可能会在磁盘上留下已删除的消息。
+sign-in-forget-title = 忘记 { $name }？
+sign-in-forget-signed-in-message = 这是你当前登录的账号：你将被登出，并且其在此设备上保存的登录信息、缓存历史记录和草稿将被移除。
+sign-in-forget-message = 此设备上保存的登录信息、缓存历史记录和草稿将被移除。Discord 账号本身不受影响；你可以随时重新登录。
+sign-in-forget-confirm = 忘记账号
+sign-in-forget-cancel = 保留
+extension-app-request-public-archives = 加载频道 { $channel } 的公开归档帖子
+extension-app-request-private-archives = 加载频道 { $channel } 的私密归档帖子
+extension-app-request-joined-private-archives = 加载频道 { $channel } 中你已加入的私密归档帖子
+extension-app-open-server-emoji = 打开服务器 { $server } 的表情符号设置页
+extension-app-open-server-members = 打开服务器 { $server } 的成员设置页
+extension-app-open-server-roles = 打开服务器 { $server } 的身份组设置页
+extension-app-open-server-invites = 打开服务器 { $server } 的邀请设置页
+extension-app-open-server-audit-log = 打开服务器 { $server } 的审核日志设置页
+extension-app-create-text-channel =
+    在服务器 { $server } 中创建文字频道：
+    { $name }
+extension-app-create-voice-channel =
+    在服务器 { $server } 中创建语音频道：
+    { $name }
+extension-app-create-forum-channel =
+    在服务器 { $server } 中创建论坛频道：
+    { $name }
 ## crates/ui/src/voice.rs (stage)
 # Context: stage
 stage-live-badge = 直播中
@@ -5567,7 +6309,7 @@ guild-tag-loading = 正在加载服务器信息…
 guild-tag-open-server = 打开服务器
 guild-tag-retry = 重试
 guild-tag-online = { $count } 人在线
-member-total-count = { $count } 名成员
+folder-server-count = { $count } 个服务器
 guild-tag-members = 成员：{ $count }
 guild-tag-close = 关闭服务器信息
 guild-tag-click-hint = 点击查看服务器信息
@@ -5578,3 +6320,733 @@ guild-tag-error-capacity = 服务器信息请求或响应超出了安全容量�
 guild-tag-error-forbidden = 权限不足。
 guild-tag-error-rate-limited = 请求过于频繁，请稍后再试。
 guild-tag-error-network = 连接失败。
+
+# Native system tray menu
+tray-show = 显示 Serein
+tray-minimize = 最小化 Serein
+tray-mute = 将麦克风静音
+tray-deafen = 将音频静音
+tray-restart = 重启 Serein
+tray-unread = 未读提及和私信：{ $count }
+tray-in-voice = 语音频道：{ $channel }
+
+notification-settings-sound-new-message = 新消息
+notification-settings-sound-current-channel = 当前阅读频道中的新消息
+notification-settings-sound-incoming-ring = 来电
+notification-settings-sound-outgoing-ring = 去电
+notification-settings-sound-microphone-muted = 麦克风已静音
+notification-settings-sound-microphone-unmuted = 麦克风已取消静音
+notification-settings-sound-deafen = 声音和麦克风已静音
+notification-settings-sound-undeafen = 声音和麦克风已取消静音
+notification-settings-sound-camera-on = 摄像头已开启
+notification-settings-sound-screen-share-started = 屏幕共享已开始
+notification-settings-sound-call-joined = 已加入通话
+notification-settings-sound-user-left-call = 用户已离开通话
+notification-settings-sound-viewer-joined-stream = 观众已加入直播
+
+# Keyboard shortcut action labels and help
+keybinds-action-show-shortcuts = 显示键盘快捷键列表
+keybinds-action-open-settings = 打开设置
+keybinds-action-switch-conversation = 切换会话
+keybinds-action-search-conversation = 搜索当前会话
+keybinds-action-close-overlay = 关闭设置或对话框
+keybinds-action-navigate-back = 后退
+keybinds-action-navigate-forward = 前进
+keybinds-action-previous-channel = 上一个频道
+keybinds-action-next-channel = 下一个频道
+keybinds-action-previous-unread-channel = 上一个未读频道
+keybinds-action-next-unread-channel = 下一个未读频道
+keybinds-action-previous-server = 上一个服务器
+keybinds-action-next-server = 下一个服务器
+keybinds-action-toggle-server-list = 显示或隐藏服务器列表
+keybinds-action-mark-channel-read = 将频道标记为已读
+keybinds-action-open-emoji-picker = 打开表情选择器
+keybinds-action-open-gif-picker = 打开 GIF 选择器
+keybinds-action-open-sticker-picker = 打开贴纸选择器
+keybinds-action-insert-new-line = 插入新行
+keybinds-action-edit-last-message = 编辑上一条可编辑的消息
+keybinds-action-bold = 粗体
+keybinds-action-italic = 斜体
+keybinds-action-underline = 下划线
+keybinds-action-strikethrough = 删除线
+keybinds-action-inline-code = 行内代码
+keybinds-action-code-block = 代码块
+keybinds-action-push-to-mute = 按键静音
+keybinds-action-toggle-mute = 切换麦克风静音
+keybinds-action-toggle-deafen = 切换声音和麦克风静音
+keybinds-action-copy-issue-diagnostics = 复制诊断信息
+keybinds-section-navigation-description = 无需鼠标即可在 Serein 中导航。
+keybinds-section-chat = 聊天
+keybinds-section-chat-description = 在当前打开的会话中执行操作。
+keybinds-section-messages-description = 输入框快捷键仅在输入时生效。
+keybinds-section-formatting-description = 在输入框中应用或移除格式。
+keybinds-section-development-description = 复制构建和环境信息以报告问题。
+keybinds-section-voice-description = 在通话期间控制麦克风和传入音频。
+keybinds-release-delay = 按键说话释放延迟
+keybinds-release-delay-description = 松开按键后继续短暂传输，避免截断词语的末尾。
+keybinds-conflict = 已绑定到 { $name }。
+keybinds-status-no-global-voice = 未设置全局语音快捷键。Serein 窗口获得焦点时这些快捷键可用。
+
+# Runtime settings localization
+messaging-permissions-spam-all = 过滤所有垃圾消息
+messaging-permissions-spam-non-friends = 过滤非好友的消息
+messaging-permissions-spam-recommended = 推荐
+messaging-permissions-spam-off = 不过滤垃圾消息
+messaging-permissions-allow-other-member-dms = 允许其他服务器成员发送私信
+messaging-permissions-filter-unknown-members = 过滤可能不认识的服务器成员的消息
+messaging-permissions-filter-unknown-members-description = 将可能不认识的人发来的消息移到消息请求中。
+messaging-permissions-friend-everyone = 所有人
+messaging-permissions-friend-friends-of-friends = 好友的好友
+messaging-permissions-friend-server-members-description = 仅限同时允许私信的服务器。
+messaging-permissions-personalized-messages = 显示个性化消息
+messaging-permissions-personalized-messages-description = 显示收到的好友请求中的个性化消息。接受请求后，消息仍会出现在私信中。
+messaging-permissions-game-friend-dms-description = 已连接游戏的好友即使在游戏未运行时也能发送私信和游戏邀请。
+messaging-permissions-game-dms-same-game = 仅显示同样玩该游戏的人的私信
+messaging-permissions-game-dms-off = 不显示私信
+voice-settings-stop-preview = 停止预览
+voice-settings-preview-camera = 预览摄像头
+voice-settings-profile-isolation = 人声隔离
+voice-settings-profile-isolation-description = 为语音自动抑制噪声、消除回声并调节增益。
+voice-settings-profile-studio = 录音室
+voice-settings-profile-studio-description = 开启麦克风，不使用噪声抑制、回声消除或自动增益。
+voice-settings-profile-custom = 自定义
+voice-settings-profile-custom-description = 选择噪声抑制、灵敏度和处理方式。
+voice-settings-suppression-fallback = RNNoise 已启用：设备负载过高，无法使用 DeepFilterNet。
+voice-settings-input-level = 输入电平：{ $level } dBFS
+voice-settings-suppression-auto-description = 使用 DeepFilterNet，设备负载过高时使用 RNNoise。
+voice-settings-suppression-moderate = 中等
+voice-settings-suppression-very-high = 非常高
+voice-settings-microphone-quality = 麦克风质量
+voice-settings-microphone-quality-description = 通话中他人接收到的麦克风声音。立即生效。
+voice-settings-quality-channel = Discord 标准
+voice-settings-quality-channel-description = 使用频道比特率（服务器未提高时为 64 kb/s），支持丢包恢复。与 Discord 一样，适合 Wi-Fi 或移动网络。
+voice-settings-quality-maximum = 最高
+voice-settings-quality-maximum-description = 510 kb/s 立体声，说话时上传约 0.5 Mb/s，无丢包恢复。适合稳定有线连接下的音乐或乐器。
+voice-camera-preview-blocked = 通话期间预览已关闭。请在通话中开启摄像头以在此查看。
+voice-camera-settings-changed = 摄像头设置已更改。点击预览摄像头以使用新设置。
+voice-camera-opening = 正在打开摄像头…
+voice-camera-local-preview = 本地摄像头预览 · 未共享
+voice-camera-looking = 正在查找摄像头…
+voice-camera-discovery-start-failed = 无法启动摄像头查找
+voice-camera-not-found = 未找到摄像头。检查连接或虚拟摄像头安装，然后刷新。
+voice-camera-loaded = 摄像头列表已加载
+voice-camera-discovery-stopped = 摄像头查找已停止
+voice-camera-discovery-failed = 摄像头查找失败
+keybinds-status-ready = 全局语音快捷键已启用。
+keybinds-status-disabled = 全局快捷键已关闭。Serein 窗口获得焦点时可用。
+keybinds-status-wayland-pending = 请在桌面对话框中批准全局语音快捷键。
+keybinds-status-wayland-unavailable = 全局语音快捷键被拒绝或 GlobalShortcuts 门户不可用；Serein 窗口获得焦点时仍可用。
+keybinds-status-unavailable = 此系统不支持全局语音快捷键；Serein 窗口获得焦点时仍可用。
+keybinds-status-invalid = 一个或多个语音快捷键无法全局注册；Serein 窗口获得焦点时仍可用。
+keybinds-status-modifier-required = 添加 Ctrl、Alt、Shift 或 Command 以使用全局语音快捷键；Serein 窗口获得焦点时仍可用。
+keybinds-status-input-monitoring = 在系统设置 > 隐私与安全性 > 输入监控中允许 Serein，以便在其他应用中使用单键语音快捷键。
+extensions-ui-add-tool = 为会话添加新工具。
+extensions-ui-description-anonymise-file-names = 为附件分配随机文件名，不发送原始文件名。适用于所有平台。
+extensions-ui-description-clear-urls = 自动移除发送的 URL 中的跟踪元素。适用于所有平台。
+extensions-ui-description-copy-emoji-markdown = 从表情选择器和回应中将表情复制为 <:blobcatcozy:1026533070955872337> 等格式的文本。
+extensions-ui-description-reverse-image-search = 通过右键菜单使用 Google Lens、Bing、Yandex、TinEye 或 SauceNAO 搜索图像。
+extensions-ui-description-thinner-dark-text = 绘制深色背景上的浅色文字时不加粗其边缘，更接近网页浏览器的效果。
+extensions-ui-description-light-text = 如果字体提供更细的字重，则在浅色和深色模式下用它绘制常规文字。
+extensions-ui-description-message-delete-protector = 本次会话中已查看的消息删除后仍以红色显示。禁用或退出登录时清除。
+voice-settings-suppression-low = 低
+voice-settings-suppression-high = 高
+
+## Theme editor runtime labels
+
+theme-editor-runtime-save-name = 保存前请填写主题名称和作者名称。
+theme-editor-runtime-save-license = 保存前请填写许可证和版本。
+theme-editor-runtime-save-manifest = 检查许可证、版本和可选的来源 URL。
+theme-editor-runtime-save-color = 修正突出显示的颜色值。
+theme-editor-runtime-save-opacity = 将图像和区域不透明度保持在 0% 至 100%。
+theme-editor-runtime-save-gradient = 修正突出显示的渐变值。
+theme-editor-runtime-save-settings = 保存前检查其余主题设置。
+theme-editor-runtime-placeholder-name = 我的主题
+theme-editor-runtime-placeholder-author = 你的名字
+theme-editor-runtime-image-fit = 图像适配
+theme-editor-runtime-start-color = 起始颜色
+theme-editor-runtime-end-color = 结束颜色
+theme-editor-runtime-body-text = 正文
+theme-editor-runtime-headings = 标题
+theme-editor-runtime-buttons = 按钮
+theme-editor-runtime-icons = 图标
+theme-editor-runtime-small-text = 小号文本
+theme-editor-runtime-code = 代码
+theme-editor-runtime-control-height = 控件高度
+theme-editor-runtime-item-spacing = 项目间距
+theme-editor-runtime-button-padding = 按钮内边距
+theme-editor-runtime-control-corners = 控件圆角
+theme-editor-runtime-window-corners = 窗口圆角
+theme-editor-runtime-menu-corners = 菜单圆角
+theme-editor-runtime-discard-title = 放弃未保存的主题？
+theme-editor-runtime-discard-description = 你的更改尚未保存。
+theme-editor-runtime-top = 顶部
+theme-editor-runtime-header = 标题栏
+theme-editor-runtime-window-background = 窗口背景
+theme-editor-runtime-sidebar = 侧边栏
+theme-editor-runtime-message-area = 消息区域
+theme-editor-runtime-cards = 卡片和消息输入框
+theme-editor-runtime-hover = 悬停
+theme-editor-runtime-selection = 选中
+theme-editor-runtime-borders = 边框
+theme-editor-runtime-secondary-text = 辅助文本
+theme-editor-runtime-accent-text = 强调色上的文本
+theme-editor-runtime-success = 成功
+theme-editor-runtime-warning = 警告
+theme-editor-runtime-danger = 错误与危险
+theme-editor-runtime-mention-background = 提及背景
+theme-editor-runtime-mention-text = 提及文本
+theme-editor-runtime-accent-description = 按钮、选中和突出显示
+theme-editor-runtime-text-description = 消息和普通标签
+theme-editor-runtime-muted-description = 时间戳和辅助文本
+theme-editor-runtime-sidebar-description = 频道、会话和成员列表
+theme-editor-runtime-message-description = 消息后方的背景
+theme-editor-runtime-horizontal = 水平
+theme-editor-runtime-vertical = 垂直
+
+## Rich presence runtime labels
+
+rich-presence-runtime-profile-preview = 个人资料预览
+rich-presence-runtime-artwork-placeholder = 应用后加载图片。草稿预览使用占位图。
+rich-presence-runtime-empty-title = 你的活动将显示在这里
+rich-presence-runtime-empty-description = 输入应用 ID 和活动名称，然后选择预览。
+rich-presence-runtime-sharing-off = 活动分享已关闭。请在设置 > 已注册游戏中启用以发布活动。
+rich-presence-runtime-demo = 离线演示。不发布任何内容。
+rich-presence-runtime-offline = 离线。保存的活动将等待连接。
+rich-presence-runtime-sharing-hint = 在设置 > 已注册游戏中启用活动分享。隐身状态会隐藏你的活动。
+rich-presence-runtime-party = 队伍：{ $current } / { $max }
+rich-presence-runtime-timer-elapsed = 从开始时计时；应用更改会保留计时器。
+rich-presence-runtime-timer-local-day = 计时器从当地午夜开始。
+
+## Local storage progress
+
+settings-storage-status-loading-appearance = 正在加载本地外观设置…
+settings-storage-status-saving = 正在保存本地更改…
+settings-storage-status-saved = 本地更改已保存
+settings-storage-status-waiting-clear = 正在等待清除缓存的历史记录；历史记录缓存已暂时停用
+settings-storage-status-cleared = 历史记录缓存已清除；已保存的草稿保留
+settings-storage-status-cleared-disabled = 请求的历史记录清理已完成；发生存储故障后，历史记录缓存将停用至重启
+settings-storage-status-drafts-restored = 已恢复保存的草稿；重新发送恢复的文本前，请检查会话
+
+slash-commands-permission-channel = 你没有在此频道使用此命令的权限。
+slash-commands-unavailable-here = 此对话中无法使用应用命令
+slash-commands-finish-interaction = 请先完成当前的应用交互
+slash-commands-refresh-first = 请先刷新应用命令列表
+slash-commands-no-longer-available = 此命令已不可用
+slash-commands-permission-here = 你没有在此处使用此命令的权限
+slash-commands-enter-channel-id = 请输入频道 ID
+slash-commands-accessible-channel = 请选择你有权访问且符合指定类型的频道
+slash-commands-start-failed = 无法开始与应用交互
+
+voice-join-already-here = 你已在此通话中。
+voice-join-permissions = 根据当前权限信息，无法加入此频道。
+voice-join-preview = 离线预览中无法通话，也不会访问麦克风。
+voice-join-session = 当前会话无法使用语音通话。
+voice-join-reconnect = 请先重新连接 Discord 再拨打电话。
+voice-join-wait = 正在等待上一次通话断开连接。
+voice-join-limit = 此通话的参与者过多
+voice-join-full = 此语音频道已满
+voice-join-unavailable = 已无法加入此通话
+voice-join-another = 你正在进行另一场通话
+
+sign-in-status-connecting = 正在连接 Discord…
+sign-in-status-reconnecting = 正在重新连接 Discord…
+sign-in-status-waiting = 正在等待登录 Discord
+sign-in-status-crashed = 登录窗口意外关闭。请重试。
+sign-in-status-webkit = 打开此窗口需要 WebKitGTK 6.0。请安装后重试。
+sign-in-status-incomplete = 登录未完成。请重试。
+sign-in-status-expired = 你的会话已过期。请重新登录。
+sign-in-status-challenged = Discord 要求进行 Serein 无法完成的安全验证。请在官方客户端中完成验证。
+sign-in-status-forbidden = 权限不足
+sign-in-status-restricted = 你的 Discord 账号需要处理。请在官方客户端中查看。
+sign-in-status-blocked = Discord 已阻止此请求。请在官方客户端中查看。
+sign-in-status-network = 连接失败
+sign-in-status-ambiguous = 无法确认操作是否成功。请先在官方客户端中查看，再重试。
+sign-in-status-protocol = Discord 返回了 Serein 无法读取的响应。
+sign-in-status-capacity = 数据量过大，无法安全处理。连接已中止。
+sign-in-status-invalid = 此用户会话无效。
+sign-in-status-removing = 正在移除已保存的登录信息…
+sign-in-status-store-unreachable = 无法访问凭据存储。登录信息可能仍保留在其中。
+sign-in-status-reading = 正在读取该账号已保存的登录信息…
+sign-in-status-read-failed = 无法读取已保存的登录信息。请重新登录。
+sign-in-status-account-removed = 已从此设备移除保存的账号
+sign-in-status-missing = 该账号没有已保存的登录信息。请重新登录以更新信息。
+sign-in-status-switch-failed = 无法保存此账号以供切换。请重新登录后重试。
+sign-in-status-stored = 登录信息已保存到系统凭据存储中
+sign-in-status-file = 未找到系统密钥环。登录信息已保存到 Serein 数据文件夹中的私有文件里。
+sign-in-status-save-failed = 无法保存登录信息。下次需要重新登录。
+sign-in-status-removed = 已移除保存的登录信息
+sign-in-status-remove-failed = 无法从系统凭据存储中移除已保存的登录信息。
+sign-in-status-saved-invalid = 已保存的登录信息已失效。请重新登录。
+sign-in-status-store-timeout = 凭据存储未响应。请重新登录。
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = 取消
+server-tools-loading = 加载中…
+server-tools-reload = 重试
+server-settings-app-directory = 应用目录
+
+server-profile-visibility = 可见性
+server-profile-private = 私密资料
+server-profile-private-detail = 只有服务器成员可以查看资料内容。其他人需要邀请才能看到。
+
+server-tag-title = 服务器标签
+server-tag-subtitle = 创建一个标签，让成员佩戴在名字旁边代表这个服务器。
+server-tag-locked = 服务器标签需通过助力解锁。所需助力次数由 Discord 决定。
+server-tag-name = 标签
+server-tag-name-detail = 2 到 4 个字母或数字。
+server-tag-reapply = 更改标签后，每位成员都需要重新佩戴。
+server-tag-badge = 徽章
+server-tag-badge-detail = 仅更换徽章时，成员仍会保留标签。Discord 使用自己的图案，这里仅为示意。
+server-tag-badge-sword = 剑
+server-tag-badge-water-drop = 水滴
+server-tag-badge-skull = 骷髅
+server-tag-badge-toadstool = 毒蘑菇
+server-tag-badge-moon = 月亮
+server-tag-badge-lightning = 闪电
+server-tag-badge-leaf = 叶子
+server-tag-badge-heart = 爱心
+server-tag-badge-fire = 火焰
+server-tag-badge-compass = 指南针
+server-tag-badge-crosshairs = 准星
+server-tag-badge-flower = 花朵
+server-tag-badge-force = 原力
+server-tag-badge-gem = 宝石
+server-tag-badge-lava = 熔岩
+server-tag-badge-psychic = 超能力
+server-tag-badge-smoke = 烟雾
+server-tag-badge-snow = 雪花
+server-tag-badge-sound = 声音
+server-tag-badge-sun = 太阳
+server-tag-badge-wind = 风
+server-tag-colors = 徽章颜色
+server-tag-color-primary = 主要颜色
+server-tag-color-secondary = 次要颜色
+server-tag-preview = 预览
+server-tag-preview-message = 标签在聊天中的显示效果。
+server-tag-private = 此服务器的资料为私密状态，服务器外的人点击标签时看不到详细信息。
+
+server-boost-title = 助力福利
+server-boost-subtitle = 设置成员为此服务器助力后解锁的福利。
+server-boost-count = { $count ->
+   *[other] { $count } 次助力
+}
+server-boost-level = 等级 { $level }
+server-boost-level-none = 无等级
+server-boost-have = 已助力 { $have }/{ $need } 次
+server-boost-needs-one = 等级 1 解锁
+server-boost-needs-two = 等级 2 解锁
+server-boost-needs-three = 等级 3 解锁
+server-boost-progress = 显示助力进度条
+server-boost-progress-detail = 进度条显示在频道列表中的服务器名称下方。
+server-boost-banner-picker-title = 选择服务器横幅
+server-boost-splash-picker-title = 选择邀请背景
+server-boost-banner = 服务器横幅背景
+server-boost-banner-detail = 显示在频道列表顶部。
+server-boost-banner-size = 至少 960×540，比例 16:9。PNG 或 JPEG。
+server-boost-splash = 服务器邀请背景
+server-boost-splash-detail = 有人打开此服务器的邀请链接时显示。
+server-boost-splash-size = 至少 1920×1080，比例 16:9。PNG 或 JPEG。
+server-boost-choose = 上传背景
+server-boost-remove = 移除
+server-boost-error-size = 这张图片太大，无法使用。请选择较小的图片。
+server-boost-vanity = 自定义邀请链接
+server-boost-vanity-detail = 为服务器设置一个好记的地址。任何拿到链接的人都能加入，请选择可以公开给所有人看的频道。
+server-boost-vanity-save = 设置链接
+
+server-soundboard-title = 音效板
+server-soundboard-subtitle = 上传音效，此服务器中的任何人都能在语音频道播放。
+server-soundboard-upload = 上传音效
+server-soundboard-picker-title = 选择音效
+server-soundboard-sounds = 音效
+server-soundboard-slots = 剩余 { $free }/{ $total } 个空位
+server-soundboard-empty = 没有音效
+server-soundboard-empty-detail = 上传一个音效，让气氛热闹起来。
+server-soundboard-play = 播放音效
+server-soundboard-stop = 停止音效
+server-soundboard-by = 由 { $name } 上传 · { $volume }
+server-soundboard-edit = 编辑音效
+server-soundboard-delete = 删除音效
+server-soundboard-delete-message = 要为此服务器中的所有人删除“{ $name }”吗？此操作无法撤销。
+server-soundboard-name = 表情符号和名称
+server-soundboard-name-detail = 2 到 32 个字符。表情符号为可选项。
+server-soundboard-volume = 音量
+server-soundboard-save = 保存音效
+server-soundboard-error-size = 音效最大 512 KB，最长 5.2 秒。
+server-soundboard-error-format = 请选择 MP3 或 OGG 文件。
+
+server-access-title = 访问权限
+server-access-subtitle = 决定他人如何加入此服务器，以及加入前需要同意什么。
+server-access-join = 大家可以如何加入？
+server-access-join-detail = 仅对新成员生效。
+server-access-invite = 仅限邀请
+server-access-invite-detail = 他人可凭邀请加入。
+server-access-apply = 申请加入
+server-access-apply-detail = 他人提交申请，由管理员审批。
+server-access-discoverable = 可被发现
+server-access-discoverable-detail = 任何人都能在服务器发现中找到并加入此服务器。
+server-access-discoverable-note = 服务器发现要求社区服务器符合 Discord 的条件。请在 Discord 中更改。
+server-access-age = 年龄限制服务器
+server-access-age-detail = 成员必须确认已达到规定年龄才能查看此服务器。未成年成员无法打开。
+server-access-rules = 服务器规则
+server-access-rules-detail = 新成员必须同意规则后才能发言或添加反应。
+server-access-enter-rule = 编写一条规则
+server-access-add-rule = 添加规则
+server-access-remove-rule = 移除规则
+server-access-needs-rule = 每条规则都必须有内容，且至少需要一条规则。
+server-access-examples = 规则示例
+server-access-example-civil = 文明礼貌，互相尊重
+server-access-example-civil-text = 尊重每一个人。不容忍骚扰、人肉围攻、性别歧视、种族歧视和仇恨言论。
+server-access-example-spam = 禁止刷屏和自我推广
+server-access-example-spam-text = 未经工作人员许可，禁止刷屏和自我推广，例如服务器邀请和广告。包括直接给其他成员发私信。
+server-access-example-nsfw = 禁止年龄限制或淫秽内容
+server-access-example-nsfw-text = 禁止年龄限制或淫秽内容，包括含裸露、性行为、极端暴力或其他令人不适内容的文字、图片和链接。
+server-access-example-safe = 共同维护安全
+server-access-example-safe-text = 如果你看到违反规则或让你感到不安全的内容，请告诉工作人员。我们希望这里是一个友好的空间。
+
+server-safety-moderators = 管理员与成员
+server-safety-mfa = 要求管理员启用双重验证
+server-safety-mfa-detail = 管理员需启用后才能移出、封禁或禁言成员以及删除消息。请先为自己的账号开启。
+server-safety-mfa-owner = 只有服务器所有者可以更改此项。
+server-safety-prune = 只有管理员权限可以清理成员
+server-safety-prune-detail = 否则，任何能移出成员并管理服务器的人都可以移除不活跃成员。
+server-safety-members = 在频道列表中显示成员
+server-safety-members-detail = 管理员会在频道上方看到“成员”页面。
+server-safety-members-community = 社区服务器中始终开启。
+server-safety-alerts = 活动提醒
+server-safety-alerts-detail = 当 Discord 发现此服务器有异常活动时通知你。
+server-safety-channel = 安全通知频道
+server-safety-channel-detail = Discord 会在此发布有关此服务器的安全通知。请选择私密频道。
+server-safety-channel-none = 不设频道
+server-safety-activity = 异常活动提醒
+server-safety-activity-detail = Discord 会监测炸群式加入和大量骚扰私信。
+server-safety-activity-needs-channel = 请先选择安全通知频道。
+
+server-bans-title = 封禁
+server-bans-subtitle = 封禁针对账号及其 IP 地址。他人可以用代理绕过 IP 封禁，而手机验证会让绕过变得非常困难。
+server-bans-search = 搜索
+server-bans-search-hint = 按用户 ID 或用户名搜索
+server-bans-no-reason = 未提供原因
+server-bans-revoke = 解除封禁
+server-bans-revoke-title = 要解除此封禁吗？
+server-bans-revoke-message = { $name } 将可以重新加入服务器。
+server-bans-more = 显示更多
+server-bans-empty = 没有封禁
+server-bans-empty-detail = 你还没有封禁过任何人。如有必要，别犹豫。
+server-bans-no-match = 没有匹配的封禁
+server-bans-no-match-detail = 请尝试完整用户名或用户 ID。
+
+server-automod-title = AutoMod
+server-automod-subtitle = 让 Discord 在任何人看到之前拦截不当消息。
+server-automod-set-up = 设置
+server-automod-create = 创建
+server-automod-edit = 编辑规则
+server-automod-delete = 删除规则
+server-automod-delete-message = 要删除规则“{ $name }”吗？AutoMod 将立即停止执行它。
+server-automod-other = 其他规则
+server-automod-foreign = 请在 Discord 中编辑此规则。
+server-automod-kind-mentions = 屏蔽提及刷屏
+server-automod-kind-mentions-detail = 拦截提及过多身份组和用户的消息。
+server-automod-kind-spam = 屏蔽疑似垃圾消息
+server-automod-kind-spam-detail = 拦截 Discord 垃圾过滤器识别出的文字。
+server-automod-kind-presets = 屏蔽常见违规词
+server-automod-kind-presets-detail = 使用 Discord 自带的脏话、蔑称和色情内容词表。
+server-automod-kind-words = 屏蔽自定义词语
+server-automod-kind-words-detail = 用自己的词语和模式编写最多六个过滤器。
+server-automod-kind-profile = 屏蔽个人资料名称中的词语
+server-automod-kind-profile-detail = 限制用户名或昵称含有指定词语的成员。
+server-automod-response-block = 屏蔽消息
+server-automod-response-alert = 发送提醒
+server-automod-response-timeout = 禁言成员
+server-automod-response-quarantine = 阻止互动
+server-automod-enabled = 规则已启用
+server-automod-name = 规则名称
+server-automod-words = 选择词语
+server-automod-keywords = 词语和短语
+server-automod-keywords-detail = 用逗号或换行分隔。使用 * 进行部分匹配：cat* 可匹配 category，*cat 可匹配 bobcat。
+server-automod-patterns = 正则表达式
+server-automod-patterns-detail = 高级：每行一个 Rust 风格的表达式。
+server-automod-allowed = 允许的词语
+server-automod-allowed-detail = 永远不会触发此规则的例外词语。
+server-automod-language = 选择要屏蔽的内容
+server-automod-preset-profanity = 严重脏话
+server-automod-preset-profanity-detail = 咒骂和粗口。
+server-automod-preset-slurs = 侮辱和蔑称
+server-automod-preset-slurs-detail = 人身侮辱以及可能构成仇恨言论的词语。
+server-automod-preset-sexual = 色情内容
+server-automod-preset-sexual-detail = 露骨的性词语和行为。
+server-automod-limits = 设置上限
+server-automod-mentions = 每条消息的不同提及数
+server-automod-mentions-detail = 身份组和用户提及数超过此值的消息会被拦截。
+server-automod-raid = 提及轰炸防护
+server-automod-raid-detail = 发现突发的大量提及，并暂停一段时间。
+server-automod-response = 选择处理方式
+server-automod-block = 屏蔽消息
+server-automod-block-detail = 消息不会发出，并会告知成员原因。
+server-automod-block-message = 给成员的自定义说明（可选）
+server-automod-quarantine = 阻止成员互动
+server-automod-quarantine-detail = 成员在更改名称前无法发言、添加反应或加入语音。
+server-automod-alert = 发送提醒
+server-automod-alert-detail = 管理员可在此频道看到消息及其发送者。
+server-automod-alert-none = 不提醒
+server-automod-timeout = 禁言该成员
+server-automod-timeout-detail = 在此时长内对方无法发言或添加反应。
+server-automod-timeout-permission = 需要“暂停成员”权限才能使用此项。
+server-automod-timeout-none = 不禁言
+server-automod-time-minute = 1 分钟
+server-automod-time-five-minutes = 5 分钟
+server-automod-time-ten-minutes = 10 分钟
+server-automod-time-hour = 1 小时
+server-automod-time-day = 1 天
+server-automod-time-week = 1 周
+server-automod-exempt = 允许例外
+server-automod-exempt-detail = 可管理服务器的成员始终豁免。
+server-automod-exempt-roles = 豁免身份组
+server-automod-exempt-channels = 豁免频道
+server-automod-exempt-add = 添加…
+server-automod-exempt-remove = 移除此例外
+server-automod-incomplete = 请为规则命名，并设置匹配内容和至少一种处理方式。
+server-automod-save = 保存规则
+
+server-widget-title = 服务器小组件
+server-widget-subtitle = 在你自己的网站上显示在线成员。看到小组件的人也能查看服务器资料。
+server-widget-enable = 启用服务器小组件
+server-widget-enable-detail = 对小组件的更改会立即生效。
+server-widget-channel = 邀请频道
+server-widget-channel-detail = 小组件的加入按钮会前往此处。
+server-widget-no-invite = 无邀请
+server-widget-json = JSON API
+
+server-community-title = 社区
+server-community-subtitle = 管理 Discord 为此社区服务器使用的频道和语言。
+server-community-enable = 启用社区
+server-community-enable-title = 这个服务器是社区吗？
+server-community-enable-subtitle = 将其转为社区服务器，获得更多管理和发展工具。
+server-community-grow = 发展你的社区
+server-community-grow-detail = 申请加入服务器发现，让新朋友找到你，并查看服务器的运营情况。
+server-community-engage = 保持成员活跃
+server-community-engage-detail = 通过新成员引导欢迎大家，并在公告和论坛频道发帖。
+server-community-updates = 及时了解动态
+server-community-updates-detail = Discord 会向社区管理员发送功能资讯。
+server-community-setup = 完成基本设置
+server-community-setup-detail = 社区服务器需要一个放规则的频道和一个接收 Discord 更新的频道。
+server-community-rules-channel = 规则或准则频道
+server-community-rules-channel-detail = 成员查看服务器规则的地方。
+server-community-updates-channel = 社区更新频道
+server-community-updates-channel-detail = Discord 会在此发布给管理员的通知。建议使用工作人员私密频道。
+server-community-create-channel = 帮我创建一个
+server-community-changes = 将发生的更改
+server-community-changes-detail = Discord 要求启用这些设置以保障大型服务器的安全。
+server-community-change-verification = 成员需验证电子邮件后才能发言。
+server-community-change-filter = 扫描所有成员的媒体内容是否含露骨内容。
+server-community-change-notifications = 默认通知改为仅 @提及。
+server-community-review-everyone = 同时请在“身份组”中检查 @everyone 身份组，移除其管理权限。
+server-community-agree = 我同意并理解
+server-community-agree-detail = 服务器必须遵守 Discord 社区守则，该守则可能会不时更新。
+server-community-guidelines = 阅读社区守则
+server-community-save-to-finish = 保存更改即可完成社区服务器的转换。
+server-community-language = 主要语言
+server-community-language-detail = 用于服务器发现，以及 Discord 发给此服务器的消息。
+server-community-disable = 停用社区
+server-community-disable-detail = 公告频道、新成员引导及其他社区功能将停止运作。
+server-community-disabling-note = 保存更改以关闭社区，或重置以保留。
+
+server-template-title = 服务器模板
+server-template-subtitle = 分享链接，让任何人都能按此服务器的结构创建新服务器。
+server-template-copies = 模板会复制
+server-template-copies-channels = 频道和频道主题
+server-template-copies-roles = 身份组和权限
+server-template-copies-settings = 服务器默认设置
+server-template-skips = 模板不会复制
+server-template-skips-messages = 消息或其他内容
+server-template-skips-members = 成员或机器人
+server-template-skips-perks = 服务器图标、助力或其他福利
+server-template-name = 模板标题
+server-template-name-hint = 例如：学校社团或画师社区
+server-template-description = 模板描述
+server-template-description-hint = 大家会用这个服务器做什么？
+server-template-generate = 生成模板
+server-template-save = 保存模板
+server-template-link = 模板链接
+server-template-uses = { $count ->
+   *[other] 已使用 { $count } 次
+}
+server-template-copy = 复制
+server-template-copied = 已复制
+server-template-sync = 与服务器同步
+server-template-dirty = 自上次同步模板后，服务器已有变化。
+server-template-synced = 模板与服务器一致。
+server-template-sync-action = 同步模板
+server-template-delete = 删除模板
+server-template-delete-message = 该链接将对所有人失效。此操作无法撤销。
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = 服务器指南
+server-guide-get-started = 开始使用
+server-guide-progress = { $done }/{ $total }
+server-guide-read-rules = 阅读规则
+server-guide-resources = 资源
+server-guide-invite = 邀请
+server-guide-established = 创建于 { $date }
+server-guide-empty = 此服务器尚未设置指南。
+channels-roles-title = 频道和身份组
+channels-roles-customize = 自定义
+channels-roles-questions = 自定义问题
+channels-roles-questions-hint = 回答问题即可访问更多频道和身份组。
+channels-roles-new-options = 新选项
+channels-roles-new = 新
+channels-roles-choose-all = 选择所有适用项。
+channels-roles-none = 此服务器没有需要回答的问题。
+channels-roles-tip-title = 选择你的频道
+channels-roles-tip-body = 自定义频道列表，只看你关心的内容。
+channels-roles-active = { $ago }活跃
+channels-roles-no-match = 没有符合搜索的频道。
+onboarding-step = 第 { $current } 个问题，共 { $total } 个
+onboarding-required = 必填
+onboarding-back = 返回
+onboarding-next = 下一步
+onboarding-skip = 跳过
+onboarding-common = 与 { $count } 人有共同点
+onboarding-roles = 你将获得以下身份组：{ $roles }。
+onboarding-list-and = { $first }和{ $last }
+onboarding-last-step = 最后一步
+onboarding-read-rules = 阅读并同意服务器规则
+onboarding-agree-note = 点击“{ $button }”即表示你已阅读并同意服务器规则。
+server-members-applying = 正在更改成员：{ $done } / { $total }
+server-members-ban = 封禁成员
+server-members-ban-detail = 封禁解除前，他们无法重新加入。
+server-members-ban-title = 封禁 { $count } 名成员？
+server-members-clear-selection = 清除选择
+server-members-copy-ids = 复制用户 ID
+server-members-edit-roles = 编辑身份组
+server-members-filter-by = 按{ $column }筛选
+server-members-kick = 移出成员
+server-members-kick-title = 移出 { $count } 名成员？
+server-members-of-total = / 共 { $count } 名成员
+server-members-select = 选择 { $name }
+server-members-select-page = 选择本页所有人
+server-members-selected = 已选择 { $count } 名成员
+server-members-signal-unusual-account = 异常账号活动
+server-members-stop = 停止
+server-members-within-day = 过去 24 小时
+server-members-within-hour = 过去 1 小时
+server-members-within-three-months = 过去 3 个月
+server-members-within-two-weeks = 过去 14 天
+server-members-within-week = 过去 7 天
+server-roles-display-level-2 = 等级 2
+server-roles-display-magical = 让身份组更有魔力
+server-roles-display-magical-detail = 通过助力解锁新的身份组样式。
+server-roles-display-unlock-boosting = 通过助力解锁
+server-roles-list-manage-members = 管理成员
+server-roles-list-no-match = 未找到身份组
+server-roles-list-no-match-detail = 换个名称试试。
+server-roles-list-view-role = 查看身份组
+server-roles-members-none = 还没有成员拥有此身份组
+server-roles-members-none-detail = 添加成员，让他们获得此身份组的权限。
+role-permissions-activities = 使用活动
+role-permissions-activities-detail = 成员可以在此服务器中发起活动。
+role-permissions-app-commands = 使用应用命令
+role-permissions-app-commands-detail = 成员可以使用斜杠命令和菜单中的应用操作。
+role-permissions-apps = 应用权限
+role-permissions-audit-log = 查看审核日志
+role-permissions-audit-log-detail = 成员可以查看谁在此服务器中更改了什么。
+role-permissions-ban = 封禁成员
+role-permissions-ban-detail = 成员可以封禁他人并删除其消息记录。
+role-permissions-change-nickname-detail = 成员可以更改自己在此服务器中的名称。
+role-permissions-create-events = 创建事件
+role-permissions-create-events-detail = 成员可以创建事件，并编辑或取消自己的事件。
+role-permissions-create-expressions-detail = 成员可以添加表情、贴纸和音效，并编辑或移除自己添加的内容。
+role-permissions-events = 事件权限
+role-permissions-external-apps = 使用外部应用
+role-permissions-external-apps-detail = 成员添加到账号的应用可以在此公开回复。关闭后，只有他们自己能看到回复。
+role-permissions-external-sounds = 使用外部音效
+role-permissions-external-sounds-detail = 成员可以播放其他服务器的音效。
+role-permissions-insights = 查看服务器统计
+role-permissions-insights-detail = 成员可以查看增长和参与度统计。
+role-permissions-kick-detail = 成员可以将他人移出此服务器。对方可凭新邀请重新加入。
+role-permissions-manage-channels-detail = 成员可以创建、编辑和删除频道。
+role-permissions-manage-events = 管理事件
+role-permissions-manage-events-detail = 成员可以编辑和取消任何人的事件。
+role-permissions-manage-expressions-detail = 成员可以编辑和移除任何人的表情、贴纸和音效。
+role-permissions-manage-nicknames-detail = 成员可以更改他人的昵称。
+role-permissions-manage-roles-detail = 成员可以创建、编辑和删除低于自己最高身份组的身份组，并更改频道权限。
+role-permissions-manage-server-detail = 成员可以更改服务器名称和设置、查看所有邀请并添加应用。
+role-permissions-no-match = 未找到权限
+role-permissions-no-match-detail = 换个词试试。
+role-permissions-polls = 发起投票
+role-permissions-polls-detail = 成员可以发起投票。
+role-permissions-priority-speaker = 优先发言
+role-permissions-priority-speaker-detail = 成员的声音更容易被听到：他们说话时，其他人的音量会降低。
+role-permissions-request-to-speak = 请求发言
+role-permissions-request-to-speak-detail = 成员可以在讲堂频道中请求发言。
+role-permissions-slowmode = 绕过慢速模式
+role-permissions-slowmode-detail = 成员发送消息时无需等待慢速模式。
+role-permissions-soundboard = 使用音效板
+role-permissions-soundboard-detail = 成员可以播放此服务器音效板中的音效。
+role-permissions-stage = 讲堂频道权限
+role-permissions-timeout-detail = 成员可以在一段时间内禁止他人聊天、添加反应和发言。
+role-permissions-view-channels-detail = 成员可以查看私密频道以外的频道。
+role-permissions-voice-messages = 发送语音消息
+role-permissions-voice-messages-detail = 成员可以发送语音消息。
+role-permissions-voice-status = 设置语音频道状态
+role-permissions-voice-status-detail = 成员可以创建和更改语音频道的状态。
+active-threads-none = 此服务器没有活跃的帖子。
+channel-menu-context-move-to = 移动到…
+channel-menu-context-no-category = 无分类
+composer-placeholder-thread = 在“{ $channel }”中发送消息
+message-menu-add-reaction = 添加反应
+message-menu-speak = 朗读消息
+post-bar-follow = 关注
+post-bar-following = 已关注
+post-bar-react = 对帖子作出反应
+role-picker-none = 没有匹配的身份组。
+role-picker-search = 搜索身份组
+server-menu-active-threads = 活跃帖子
+server-menu-copy-info = 复制服务器信息
+server-menu-copy-name = 复制服务器名称
+server-menu-edit-server-profile = 编辑服务器个人资料
+split-close-chat = 关闭
+split-more = 更多选项
+split-open-full-view = 以完整视图打开
+timeline-voice-intro-start = 这里是 { $channel } 频道的开始。
+timeline-voice-intro-title = 欢迎来到 { $channel }！
+user-menu-contents-invite-to-server = 邀请至服务器
+channel-invites-subtitle = 打开此频道的邀请链接。
+channel-menu-overview-bitrate = 比特率
+channel-menu-overview-bitrate-detail = 超过 64 kbps 可能会给网速较慢的人带来问题。
+channel-menu-overview-hide-after-detail = 新帖子在这段时间没有活动后，将不再显示在频道列表中。
+channel-menu-overview-user-limit = 用户限制
+channel-menu-overview-user-limit-detail = 限制可以加入此语音频道的人数。拥有“移动成员”权限的成员不受限制，并且可以将其他人移入。
+channel-menu-overview-user-limit-none = 无限制
+channel-menu-overview-video-auto = 自动
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = 视频画质
+channel-permissions-help = 需要权限方面的帮助？
+channel-permissions-manage-channel = 管理频道
+channel-permissions-manage-channel-detail = 允许成员更改此频道的名称、描述和文字设置，也可以删除此频道。
+channel-permissions-manage-permissions-detail = 允许成员更改此频道的权限。
+channel-permissions-manage-webhooks-detail = 允许成员在此频道中创建、编辑或删除 Webhook，Webhook 可以发布来自其他应用或网站的消息。
+channel-permissions-not-synced = 权限未与分类同步：{ $category }
+channel-permissions-subtitle = 使用权限来设置谁可以在此频道中做什么。
+channel-permissions-subtitle-category = 使用权限来设置谁可以在此分类中做什么。
+channel-permissions-sync-now = 立即同步
+channel-permissions-synced = 权限已与分类同步：{ $category }
+channel-permissions-title = 频道权限
+channel-permissions-title-category = 分类权限
+channel-permissions-view-channel = 查看频道
+channel-permissions-view-channel-detail = 默认允许成员查看此频道。对 @everyone 禁用后，此频道将变为私密频道。
+forum-settings-module-1-week = 1 周
+forum-settings-module-24-hours = 24 小时
+forum-settings-module-3-days = 3 天
+composer-placeholder-voice = 给 { $channel } 发消息
+server-file-picker-busy = 请先关闭上一个文件选择窗口。
+server-file-preparation-interrupted = 文件准备已中断。请重新选择文件。
+server-file-open-error = 无法打开所选文件。
+server-file-regular-required = 请选择普通文件。
+server-file-read-error = 无法读取所选文件。
+server-file-image-format = 请选择 PNG、JPEG、GIF 或 WebP 图像。
+server-file-image-decode-error = 图像格式不受支持或图像过大。
+server-file-image-prepare-error = 无法准备图像。
+server-file-manage-denied = 你已无权管理此服务器。
+server-guide-response-invalid = 服务器指南的响应无效。
+server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
+server-members-ban-partial-error = Discord 未能封禁部分所选成员。

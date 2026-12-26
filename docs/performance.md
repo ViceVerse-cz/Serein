@@ -16,6 +16,82 @@ Scenario: browsing channels while joined in a voice channel and streaming screen
 | **CPU: 22.8% total** | **CPU: 8.1% total** |
 | <img src="screenshots/perf-discord-cpu.png" alt="Discord CPU Usage" width="450" /> | <img src="screenshots/perf-serein-cpu.png" alt="Serein CPU Usage" width="450" /> |
 
+## Lighter Linux process and large accounts — December 23, 2026
+
+Compared `b5e50059` with this change on Fedora Asahi Remix 44 (kernel 7.2.12, 16 KiB pages), Apple
+M1, 16 GiB RAM, Mesa 26.3.2 (Honeykrisp Vulkan), Rust 1.100.1, the locked dependencies and the
+release profile. The memory runs are offline `--features demo` builds in a headless labwc session
+at 1280×720, one process at a time: RSS, PSS, USS and peak RSS after 6 seconds, then CPU time
+over the next 5 seconds. Medians of three runs each.
+
+| Scenario | Metric | Baseline | After | Delta |
+| --- | --- | ---: | ---: | ---: |
+| `--demo` | RSS | 141.5 MiB | 72.7 MiB | −68.8 MiB (−49%) |
+| `--demo` | PSS | 119.6 MiB | 66.6 MiB | −52.9 MiB (−44%) |
+| `--demo` | USS | 100.6 MiB | 63.2 MiB | −37.4 MiB (−37%) |
+| `--demo` | Peak RSS | 156.4 MiB | 73.6 MiB | −82.8 MiB (−53%) |
+| `--demo --demo-chat` | RSS | 140.3 MiB | 71.6 MiB | −68.7 MiB (−49%) |
+| `--demo --demo-chat` | PSS | 118.9 MiB | 65.7 MiB | −53.2 MiB (−45%) |
+| `--demo --demo-call` | RSS | 142.5 MiB | 74.1 MiB | −68.4 MiB (−48%) |
+| `--demo --demo-call` | PSS | 121.0 MiB | 68.1 MiB | −53.0 MiB (−44%) |
+| `--demo`, Japanese interface | PSS | 155.7 MiB | 86.5 MiB | −69.2 MiB (−44%) |
+| `--demo`, Japanese interface | Peak RSS | 190.0 MiB | 95.0 MiB | −95.0 MiB (−50%) |
+| `--demo` | CPU, first 6 s | 0.51 s | 0.44 s | within run-to-run spread |
+| `--demo --demo-chat` | CPU, first 6 s | 0.86 s | 0.73 s | −0.13 s |
+| `--demo --demo-call` | CPU over 5 s | 0.6% | 0.6% | unchanged |
+
+PSS and USS depend on what else is running: here the compositor itself had LLVM and Gallium loaded,
+so the baseline shared them. In an earlier session, where the baseline shared almost nothing, its
+`--demo` used 136.1 MiB PSS and 133.5 MiB USS, against 69.9 and 69.2 MiB after.
+
+GPU textures counted by `SEREIN_MEMORY_DIAGNOSTICS=1` in `--demo --demo-chat` fell from 20.0 MiB to
+4.3 MiB. Screenshots of `--demo`, `--demo --demo-chat` and the Japanese run were pixel-identical.
+
+Where the memory went, from per-file PSS of the baseline in that earlier session: LLVM 24 MiB,
+WebKitGTK, GTK and what they load about 27 MiB, Gallium 5 MiB and unused Vulkan drivers 3 MiB.
+
+- GTK and WebKitGTK are mapped by the first login or verification window
+  (`crates/platform/src/webkit_linux.rs`). After a login they stay, so a session that began with one
+  keeps that part of the cost until the next start.
+- Vulkan is tried alone before OpenGL, and the Vulkan loader skips Mesa drivers without hardware.
+  Forced onto OpenGL, the process used about 110 MiB PSS in the earlier session. AMD computers still
+  map LLVM where the distribution links it into RADV; that case, Intel, NVIDIA and multi-GPU
+  computers are unmeasured.
+- Twemoji art is decoded in rows of 64 emoji when one is drawn, instead of a 15.75 MiB texture. A
+  row takes about 2 ms here, so a pass decodes at most two and the next passes the rest.
+- The 19 MiB CJK collection, inflated when no installed font covers the text, is a mapped file. The
+  Japanese run has no such system font.
+
+Baseline and result for an account in 100 servers with 200 channels each and 300 direct messages
+come from `crates/ui/tests/large_account.rs`, the median of 200 offline interface passes in a
+release build pinned to one performance core. "Messages" applies one background server message before
+every pass.
+
+| Interface pass | Baseline | After |
+| --- | ---: | ---: |
+| Server channel, nothing new | 0.56 ms | 0.47 ms |
+| Server channel, messages | 5.81 ms | 0.52 ms |
+| Direct message, nothing new | 1.82 ms | 0.52 ms |
+| Direct message, messages | 7.15 ms | 0.57 ms |
+
+A message used to recount the badges of every channel, and each direct-message row used to scan
+every channel for its presence. Now only the servers that received messages are recounted, with a
+full pass at least every 10 seconds of activity for timed mutes, and the recipients are indexed
+until the channel list changes.
+
+`cargo replay` (one warm-up, 40 alternating runs pinned to one performance core) reduced its 100,000
+events in a median 102.0 ms before and 102.1 ms after, and `--wide-channels` its 10,000 in 104.7 and
+104.8 ms: unchanged. The fastest runs took 80.3 and 80.8 ms, and 84.2 and 84.0 ms.
+
+| Package on this computer | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 104,805,312 B | 104,193,216 B | −612,096 B |
+| Installed files (`cargo xtask package --format dir`) | 110,226,431 B | 109,614,337 B | −612,094 B |
+| The same tree, tar and `zstd -19` | 60,323,924 B | 59,735,493 B | −588,431 B |
+
+These are synthetic workloads on one computer. Live accounts, x86-64, other GPUs, and Windows and
+macOS memory are unmeasured; those two share the emoji and large-account changes only.
+
 ## Reused Windows screen color-conversion workers — December 2, 2026
 
 At Source quality and 120 fps, each picture has an 8.33 ms frame interval. The screen
@@ -1953,6 +2029,39 @@ Native capture/interaction remains unavailable (the native helper reports a
 missing pipe). Moving a real window between monitors, native CPU/memory, startup
 and frame latency were not measured. These package measurements and synthetic
 tests do not establish native multi-monitor or live Discord behavior.
+
+## Linux tray unread badge — December 21, 2026
+
+[Before](pr-evidence/linux-tray-unread/before.png) and
+[after](pr-evidence/linux-tray-unread/after.png) compare `680ef252` with the
+unread-badge change. A temporary `tray-debug --demo` fixture ran each revision's
+Linux tray adapter with three synthetic unreads in an isolated Plasma 6.8.4
+session. Spectacle captured the same 1024×640 virtual screen at 1× scale. Each
+image is the same Serein-only crop, enlarged 4× for readability.
+
+The fixture ran on Linux x86-64 (CachyOS, Core i9-9900K, 32 GiB RAM, RTX 3070,
+KWin OpenGL ES). After two seconds of warmup, `/proc` measured CPU time and
+resident memory (RSS) at one-second intervals over five seconds, once per
+revision. The measurements count only the debug tray fixture, excluding the
+compositor, panel, and full Serein app.
+
+| Idle fixture metric | Baseline | Badge | Delta |
+| --- | ---: | ---: | ---: |
+| CPU, one-core share | Below timer resolution | Below timer resolution | Not measurable |
+| Peak / final RSS | 10,416 KiB | 10,508 KiB | +92 KiB (0.9%) |
+
+This single short sample does not establish a performance difference. There
+was no live account, GNOME/Flatpak capture, or full-client runtime measurement.
+
+Both revisions passed `cargo xtask package --format arch` in the same x86-64
+Paru chroot, using Rust 1.100.1, the lockfile, release flags without demo, and
+the standard voice-enabled package. Installed bytes come from `.PKGINFO`.
+
+| Arch release metric | Baseline | Badge | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 113,307,872 B | 113,309,536 B | +1,664 B (0.0015%) |
+| Installed package | 118,728,987 B | 118,730,651 B | +1,664 B (0.0014%) |
+| Compressed `.pkg.tar.zst` | 64,924,716 B | 64,933,679 B | +8,963 B (0.014%) |
 ## Watched-stream recovery — October 8, 2026
 
 Standard Windows x64 voice-enabled packages (`cargo xtask package`, no demo feature,

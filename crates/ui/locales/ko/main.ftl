@@ -4,7 +4,6 @@ language-system = 시스템 설정
 language-group = 언어
 language-label = 표시 언어
 language-description = Serein의 언어를 선택하세요. Discord 콘텐츠는 번역하지 않습니다.
-section-user = 사용자 설정
 section-app = 앱 설정
 section-customization = 사용자 지정
 page-account = 내 계정
@@ -38,7 +37,6 @@ description-updates = 이 기기의 Serein을 최신 상태로 유지하세요.
 description-extensions = 커뮤니티 플러그인을 관리합니다.
 description-themes = 커뮤니티 테마를 선택하세요.
 theme-maker = 테마 만들기
-theme-maker-description = 나만의 스타일로 꾸미세요. 대화에서 변경 사항을 미리 볼 수 있습니다.
 search = 검색
 no-settings-found = 설정을 찾을 수 없습니다
 search-suggestion = 테마, 알림, 음성, 캐시 등을 검색해 보세요.
@@ -66,6 +64,7 @@ general-menu-bar-description = 창을 닫아도 Serein이 메뉴 막대에 남�
 general-linux-tray-description = 창을 닫아도 Serein은 계속 실행됩니다. 트레이에서 표시, 최소화, 종료할 수 있습니다.
 general-windows-tray-description = 창을 닫아도 Serein이 알림 영역에 남습니다. 완전히 종료하려면 메뉴에서 종료를 선택하세요.
 general-tray-unavailable = 이 플랫폼에서는 트레이를 사용할 수 없습니다.
+general-tray-host-lost = 트레이 호스트가 사라졌습니다. StatusNotifier 호스트가 시작되면 아이콘이 다시 표시됩니다.
 general-graphics = 그래픽
 general-render-with = 렌더링 장치
 general-graphics-api = 그래픽 API
@@ -87,7 +86,11 @@ gpu-automatic-description = Serein이 이 창을 표시할 GPU를 선택합니�
 gpu-high-performance-description = 사용 가능한 경우 외장 그래픽 카드를 사용합니다.
 gpu-power-saving-description = 내장 그래픽을 사용해 배터리를 절약합니다.
 direct-messages = 다이렉트 메시지
-find-conversation = 대화 찾기
+find-conversation = 대화 찾기 또는 시작하기
+boost-goal = 부스트 목표
+boost-goal-count = { $boosts }/{ $goal } 부스트
+boost-goal-boosts = { $boosts } 부스트
+boost-goal-complete = 부스트 목표 🎉
 find-conversation-tooltip = 불러온 대화 검색(Ctrl/Cmd+K)
 friends = 친구
 members = 멤버
@@ -100,7 +103,6 @@ hide-chat = 채팅 숨기기
 show-chat = 채팅 표시
 guild-folders-mentions-above = 위쪽의 읽지 않은 멘션으로 이동
 guild-folders-mentions-below = 아래쪽의 읽지 않은 멘션으로 이동
-settings-text-sizes = 글자 크기
 settings-text-size-chat = 채팅 메시지
 settings-text-size-channels = 채널 목록
 settings-text-size-members = 멤버 목록
@@ -190,8 +192,6 @@ friends-more = 더 보기
 account-badge-app = 앱
 # Context: name
 account-badge-app-description = 앱에서 생성한 메시지
-# Context: name
-account-badge-bot = 봇
 # Context: name
 account-badge-bot-description = 봇 계정
 # Context: name
@@ -449,10 +449,8 @@ channel-list-heading-direct-messages = 다이렉트 메시지
 channel-list-heading-favorites = 즐겨찾기
 # Context: key
 channel-list-heading-pinned = 고정됨
-# Context: key
-channel-list-heading-message-requests = 메시지 요청
 # Context: label
-message-request-ignore-tooltip = 요청 무시
+message-requests-title = 메시지 요청
 # Context: label
 message-request-accept = 수락
 # Context: label
@@ -461,6 +459,32 @@ message-request-ignore = 무시
 message-request-banner = 아직 친구가 아닌 사용자입니다. 수락하면 대화가 다이렉트 메시지로 이동합니다.
 # Context: label
 message-request-title = 메시지 요청
+# Context: label
+message-requests-tab-requests = 요청
+# Context: label
+message-requests-tab-spam = 스팸
+# Context: label
+message-requests-pending = 대기 중인 요청
+# Context: label
+message-requests-accept = DM 수락
+# Context: label
+message-requests-none = 대기 중인 요청 없음
+# Context: label
+message-requests-none-help = 모르는 사람이 보낸 다이렉트 메시지가 여기에 표시됩니다.
+# Context: label
+message-requests-no-spam = 스팸 없음
+# Context: label
+message-requests-no-spam-help = Discord가 스팸으로 표시한 요청이 여기에 표시됩니다.
+# Context: label
+message-requests-age-minutes = {$count}분 전
+# Context: label
+message-requests-age-hours = {$count}시간 전
+# Context: label
+message-requests-age-days = {$count}일 전
+# Context: label
+message-requests-age-month = 30일 이상 전
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers = 공통 서버 { $count }개
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -468,7 +492,6 @@ channel-menu-context-add-to-favorites = 즐겨찾기에 추가
 channel-menu-context-remove-from-channel-list = 채널 목록에서 제거
 channel-menu-context-add-to-channel-list = 채널 목록에 추가
 channel-browser-title = 채널 둘러보기
-channel-browser-subtitle = 채널 목록에 표시할 채널을 선택하세요.
 channel-browser-show-all-channels = 모든 채널 보기
 channel-browser-search = 채널 검색
 channel-browser-follow-category = 카테고리 팔로우
@@ -487,7 +510,6 @@ channel-menu-context-edit-category = 카테고리 편집
 # Context: context
 channel-menu-context-edit-channel = 채널 편집
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = 즐겨찾기는 이 기기에 저장됩니다.
 # Context: context
 channel-menu-context-invite-to-channel = 채널에 초대
 # Context: context
@@ -603,7 +625,6 @@ channel-permissions-add-allows-emoji-from-other-servers = 다른 서버의 이�
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = 멤버가 새 이모지 반응을 추가할 수 있습니다.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = 멤버가 채널 권한을 변경할 수 있습니다.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = 멤버가 웹후크를 만들고 편집하고 삭제할 수 있습니다.
 # Context: add
@@ -611,7 +632,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = 멤�
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = 멤버가 다른 멤버의 메시지를 삭제할 수 있습니다.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = 멤버가 채널 설정을 편집하고 채널을 삭제할 수 있습니다.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = 멤버가 이 서버에 사람들을 초대할 수 있습니다.
 # Context: add
@@ -641,7 +661,6 @@ channel-permissions-add-allows-members-to-start-public-threads = 멤버가 공�
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = 멤버가 파일과 미디어를 업로드할 수 있습니다.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = 멤버가 이 채널을 볼 수 있습니다.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = 모든 멤버나 특정 역할 전체에 알리는 멘션을 사용할 수 있습니다.
 # Context: add
@@ -733,19 +752,22 @@ channel-permissions-show-private-channel = 비공개 채널
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = 이 설정을 변경하려면 채널 관리하기 및 권한 관리하기 권한이 필요합니다.
 # Context: targets
-channel-permissions-targets-add-member = 멤버 추가
 # Context: targets
-channel-permissions-targets-add-role-or-member = + 역할 또는 멤버 추가
+channel-permissions-targets-add-role-or-member = 역할 또는 멤버 추가
 # Context: targets
 channel-permissions-targets-member = 멤버
 # Context: targets
-channel-permissions-targets-member-id = 멤버 ID
 # Context: targets
-channel-permissions-targets-role = 역할
 # Context: targets
 channel-permissions-targets-roles-members = 역할/멤버
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = 역할 또는 불러온 멤버 검색
+channel-access-title = 이 채널에 누가 접근할 수 있나요?
+channel-access-category = 이 카테고리에 누가 접근할 수 있나요?
+channel-access-add = 멤버 또는 역할 추가
+channel-access-remove = 직접 부여한 접근 권한 삭제
+channel-access-inherited = 직접 접근 권한을 삭제해도 역할을 통해 접근할 수 있습니다. 불러온 멤버만 표시됩니다.
+channel-access-unavailable = 멤버를 검색할 수 없습니다. 멤버 ID를 입력할 수 있습니다.
+channel-access-search = 역할 또는 멤버 검색
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -1116,8 +1138,6 @@ fonts-show-loading = 설치된 글꼴 불러오는 중…
 fonts-show-no-match = 검색과 일치하는 설치된 글꼴이 없습니다.
 fonts-show-none-installed = 이 시스템에서 설치된 글꼴을 찾을 수 없습니다.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = 다람쥐 헌 쳇바퀴에 타고파. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = 이 기기에 설치된 글꼴(최대 32 MiB)입니다. Serein용 사본을 저장합니다. 코드에는 고정폭 글꼴을 유지합니다.
 # Context: show
 fonts-show-typography = 글꼴
@@ -1444,11 +1464,9 @@ group-menu-menu-leave-group = 그룹 나가기
 # Context: menu
 group-menu-menu-mute-conversation = 대화 알림 끄기
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = 이 대화의 알림을 다시 켤 때까지 알리지 않습니다.
 # Context: menu
 group-menu-menu-pin-dm = DM 고정
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = 고정된 다이렉트 메시지는 이 기기에 저장됩니다.
 # Context: menu
 group-menu-menu-unmute-conversation = 대화 알림 켜기
 # Context: menu
@@ -1640,8 +1658,6 @@ keybinds-row-reset = 초기화
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = 전역 단축키 활성화
 # Context: show_voice
-keybinds-show-voice-global-availability = 전역 사용 가능 여부
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = 다른 앱을 사용하는 중에도 음성 단축키를 사용합니다. 끄면 Serein이 활성화된 동안에만 단축키가 작동합니다.
 
 ## crates/ui/src/lib.rs
@@ -1761,11 +1777,45 @@ main-ui-loading-discord-com = discord.com 불러오는 중…
 # Context: ui
 main-ui-sign-in-to-discord = Discord에 로그인
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] 일요일
+        [1] 월요일
+        [2] 화요일
+        [3] 수요일
+        [4] 목요일
+        [5] 금요일
+       *[6] 토요일
+    }
+date-month-long =
+    { $count ->
+        [1] 1월
+        [2] 2월
+        [3] 3월
+        [4] 4월
+        [5] 5월
+        [6] 6월
+        [7] 7월
+        [8] 8월
+        [9] 9월
+        [10] 10월
+        [11] 11월
+       *[12] 12월
+    }
+date-full-month-first = { $year }년 { $month } { $day }일 { $weekday } { $time }
+date-full-day-first = { $year }년 { $month } { $day }일 { $weekday } { $time }
+date-full-year-first = { $year }년 { $month } { $day }일 { $weekday } { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = 취소
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = 외부 링크를 열까요?
+markdown-confirm-external-link-never-ask = 다시 묻지 않기
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = 브라우저에서 열기
 # Context: confirm_external_link
@@ -1794,7 +1844,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ 선택 · Tab/Enter 삽입 ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = 메시지 복사
+message-menu-copy = 텍스트 복사하기
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1841,14 +1891,6 @@ messaging-permissions-messaging-permissions-settings-try-again = 다시 시도
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = 이 계정에는 사용자 지정 게임 내 DM 설정이 있습니다. 대체할 옵션을 선택하세요.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = 이 계정에는 사용자 지정 스팸 필터 설정이 있습니다. 대체할 옵션을 선택하세요.
-# Context: label
-messaging-permissions-tab-connected-games = 연결된 게임
-# Context: label
-messaging-permissions-tab-direct-messages = 다이렉트 메시지
-# Context: label
-messaging-permissions-tab-friend-requests = 친구 요청
-# Context: label
-messaging-permissions-tab-spam = 스팸 필터
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1866,21 +1908,15 @@ notification-settings-notification-settings-enable-unread-message-badge = 읽지
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = 채널이나 서버별 알림은 채널 또는 서버를 오른쪽 클릭한 후 알림 설정을 선택하세요.
 # Context: notification_settings
-notification-settings-notification-settings-open = 열기
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = 알림음 미리 듣기
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = 눌러서 말하기 시작
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = 눌러서 말하기 종료
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = 벨소리, 통화 장치, 마이크 처리를 설정합니다.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = 읽지 않은 메시지가 있으면 앱 아이콘에 빨간 배지를 표시합니다.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = 알림음 음량
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = 음성 및 비디오
 # Context: label
 notification-settings-tab-badges = 배지
 # Context: label
@@ -1953,6 +1989,12 @@ polls-card-end-confirm = 모든 사람에 대해 이 투표를 종료할까요?
 polls-card-end-now = 지금 종료
 # Context: card
 polls-card-end-poll = 투표 종료
+# Context: voters
+polls-voters-view = 투표한 사람 보기
+# Context: voters
+polls-voters-loading = 투표한 사람 불러오는 중…
+# Context: voters
+polls-voters-none = 이 답변에 투표한 사람이 없습니다.
 # Context: creator
 polls-creator-title = 투표 만들기
 # Context: creator
@@ -1996,7 +2038,6 @@ polls-duration-hours = { $hours }시간
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = 즐겨찾기에 추가
 # Context: context
 post-menu-context-close-post = 게시물 닫기
 # Context: context
@@ -2016,7 +2057,6 @@ post-menu-context-edit-tags = 태그 편집
 # Context: context
 post-menu-context-edit-thread = 스레드 편집
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = 즐겨찾기는 이 기기에 저장됩니다.
 # Context: context
 post-menu-context-follow-post = 게시물 팔로우
 # Context: context
@@ -2048,7 +2088,6 @@ post-menu-context-pin-post = 게시물 고정
 # Context: context
 post-menu-context-pin-thread = 스레드 고정
 # Context: context
-post-menu-context-remove-from-favorites = 즐겨찾기에서 제거
 # Context: context
 post-menu-context-retry = 다시 시도
 # Context: context
@@ -2192,19 +2231,13 @@ profiles-activity-verb-streaming = 방송 중
 # Context: activity_verb
 profiles-activity-verb-watching = 보는 중
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = 친구 별명 추가
 # Context: more_menu
-profiles-more-menu-add-note = 메모 추가
 # Context: more_menu
-profiles-more-menu-block = 차단
 profiles-view-full-profile = 전체 프로필 보기
 profiles-copy-username = 사용자명 복사
-profiles-username-unavailable = 사용자명을 불러오려면 프로필을 여세요
 profiles-ignore = 무시
 profiles-unignore = 무시 해제
-profiles-ignore-hint = 차단하지 않고 Discord의 무시 설정을 사용합니다. 상대방에게 알리지 않습니다.
 profiles-report-user-profile = 사용자 프로필 신고
-profiles-report-hint = 브라우저에서 Discord 지원 양식을 열고 사용자 ID를 복사합니다
 profiles-show-activity = 활동
 profiles-show-connections = 연결된 계정
 profiles-show-friends-since = 친구가 된 날짜
@@ -2214,21 +2247,16 @@ profiles-show-note-only-you = 나에게만 표시
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = 웹후크 ID 복사
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = 친구 별명 편집
 # Context: more_menu
 profiles-more-menu-edit-main-profile = 기본 프로필 편집
 # Context: more_menu
 profiles-more-menu-mute = 알림 끄기
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = 다시 켤 때까지 이 다이렉트 메시지의 알림을 끕니다.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = 이 사용자와 열린 다이렉트 메시지가 없습니다.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = 확인된 친구에게만 개인 별명을 지정할 수 있습니다.
 # Context: more_menu
 profiles-more-menu-remove-friend = 친구 삭제
 # Context: more_menu
-profiles-more-menu-unblock = 차단 해제
 # Context: more_menu
 profiles-more-menu-unmute = 알림 켜기
 # Context: role_chips
@@ -2303,7 +2331,7 @@ reactions-show-users-reactions = 반응
 # Context: show_users
 reactions-show-users-retry = 다시 시도
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = 반응 1,000개까지 표시합니다.
+reactions-show-users-too-long = 목록이 너무 길어 모두 표시할 수 없습니다.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2345,7 +2373,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = 마우스 휠
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = 간결한 메시지
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = 아바타 없이 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = 메시지 옆에 이름을 표시하고 메시지와 구분선 간격을 줄입니다.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = 압축 모드에서 아바타 표시
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = 압축 모드가 켜져 있을 때 사용자 이름 옆에 작은 작성자 아바타를 표시합니다.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = 화면에 보이는 채팅 GIF를 자동으로 재생합니다. 끄면 GIF에 마우스를 올리거나 열었을 때 재생됩니다.
 # Context: layout_settings
@@ -2628,7 +2660,6 @@ server-admin-dialog-emoji-name = 이모지 이름
 # Context: dialog
 server-admin-dialog-inactive-for = 비활성 기간
 # Context: dialog
-server-admin-dialog-kick-member = 멤버 추방
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = 비워 두면 상대방의 사용자명을 사용합니다.
 # Context: dialog
@@ -2706,19 +2737,15 @@ server-admin-join-method-unknown = 알 수 없음
 # Context: join_method
 server-admin-join-method-vanity-url = 사용자 지정 URL
 # Context: member_card
-server-admin-member-card-invite = 초대
 # Context: member_card
 server-admin-member-card-join-method = 가입 방법
 # Context: member_card
 server-admin-member-card-joined-discord = Discord 가입일
 # Context: member_card
-server-admin-member-card-member-actions = 멤버 작업
 # Context: member_card
-server-admin-member-card-member-details = 멤버 상세 정보
 # Context: member_card
 server-admin-member-card-member-since = 가입 날짜
 # Context: member_menu
-server-admin-member-menu-block = 차단
 # Context: member_menu
 server-admin-member-menu-change-nickname = 별명 변경
 # Context: member_menu
@@ -2730,13 +2757,9 @@ server-admin-member-menu-message = 메시지
 # Context: member_menu
 server-admin-member-menu-profile = 프로필
 # Context: member_menu
-server-admin-member-menu-roles = 역할
 # Context: member_menu
-server-admin-member-menu-unblock = 차단 해제
 # Context: members
-server-admin-members-first-page = 첫 페이지
 # Context: members
-server-admin-members-joined-in-the-last-7-days = 최근 7일 내 가입
 # Context: members
 server-admin-members-member-actions = 멤버 작업
 # Context: members
@@ -2744,11 +2767,9 @@ server-admin-members-newest-discord-accounts = 최신 Discord 계정순
 # Context: members
 server-admin-members-newest-members = 최근 가입순
 # Context: members
-server-admin-members-next-page = 다음 페이지
 # Context: members
 server-admin-members-no-members-match-this-search = 검색과 일치하는 멤버가 없습니다.
 # Context: members
-server-admin-members-of = /
 # Context: members
 server-admin-members-oldest-discord-accounts = 오래된 Discord 계정순
 # Context: members
@@ -3213,23 +3234,17 @@ server-roles-display-sample-message = 예시 메시지
 # Context: display
 server-roles-display-second-gradient-color = 두 번째 그라데이션 색상
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = 이 역할을 가진 멤버는 이렇게 표시됩니다.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = 256 KiB 미만의 이미지를 업로드하거나 유니코드 이모지를 선택하세요. 64×64 픽셀 이상을 권장합니다.
 # Context: editor
-server-roles-editor-back-to-roles = ← 역할로 돌아가기
 # Context: editor
-server-roles-editor-choose-role = 역할 선택
 # Context: editor
-server-roles-editor-delete-role = 역할 삭제
 # Context: editor
 server-roles-editor-display = 표시
 # Context: editor
-server-roles-editor-edit-role = 역할 편집
 # Context: editor
 server-roles-editor-permissions = 권한
 # Context: editor
-server-roles-editor-role-actions = 역할 작업
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = 내 최상위 역할보다 높은 역할이므로 읽기 전용입니다.
 # Context: editor
@@ -3242,11 +3257,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = �
 server-roles-list-delete-role = 역할 삭제
 server-roles-list-copy-role-id = 역할 ID 복사
 # Context: list
-server-roles-list-edit-role = 역할 편집
 # Context: list
 server-roles-list-edit-role-2 = 역할 편집
 # Context: list
-server-roles-list-members = 멤버
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = 이 목록에서 보유한 가장 높은 역할의 색상이 적용됩니다. 역할을 끌어 순서를 바꾸세요.
 # Context: list
@@ -3258,7 +3271,6 @@ server-roles-list-role-actions = 역할 작업
 # Context: list
 server-roles-list-roles = 역할
 # Context: list
-server-roles-list-roles-2 = 역할
 # Context: list
 server-roles-list-search-roles = 역할 검색
 # Context: list
@@ -3280,11 +3292,8 @@ server-roles-members-remove = 제거
 # Context: members
 server-roles-members-search-members = 멤버 검색
 # Context: members
-server-roles-members-showing = 표시 중
 # Context: navigation
-server-roles-navigation-back = ← 뒤로
 # Context: navigation
-server-roles-navigation-create-role = 역할 만들기
 # Context: permissions
 server-roles-permissions-search-permissions = 권한 검색
 # Context: save_bar
@@ -3516,6 +3525,8 @@ settings-account-page-edit-profile = 프로필 편집
 # Context: account_page
 settings-account-page-email-password-and-security = 이메일, 비밀번호 및 보안
 # Context: account_page
+settings-account-page-managed-in-discord = Discord에서 관리
+# Context: account_page
 settings-account-page-offline-preview-synthetic-account = 오프라인 미리보기 · 테스트 계정
 # Context: account_page
 settings-account-page-removes-the-saved-login-and-clears-this-account-s-local = 저장된 로그인을 제거하고 이 계정의 로컬 캐시와 임시 메시지를 지웁니다.
@@ -3647,8 +3658,6 @@ settings-chat-settings-channel-list = 채널 목록
 settings-chat-settings-show-channels-you-cannot-currently-access = 현재 접근할 수 없는 채널을 표시합니다.
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = 숨겨진 채널 표시
-# Context: chat_settings
-settings-chat-settings-emoji = 이모지
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Nitro가 필요한 이모지 추천
 # Context: chat_settings
@@ -4009,9 +4018,9 @@ timeline-message-actions-copy-message-id = 메시지 ID 복사
 # Context: message_actions
 timeline-message-actions-copy-message-link = 메시지 링크 복사
 # Context: message_actions
-timeline-message-actions-create-thread = 스레드 만들기…
+timeline-message-actions-create-thread = 스레드 만들기
 # Context: message_actions
-timeline-message-actions-delete-message = 메시지 삭제…
+timeline-message-actions-delete-message = 메시지 삭제
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = 모든 임베드 제거
 # Context: message_actions
@@ -4133,6 +4142,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = 업데이트 설정을 불러오거나 저장하지 못했습니다. 다시 시작하면 변경 사항이 유지되지 않을 수 있습니다.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS는 응용 프로그램 폴더의 복사본이 아닌 Serein의 임시 복사본을 실행 중입니다. Serein을 종료한 뒤 Finder에서 원래 Serein.app(다운로드 폴더나 다운로드 압축을 푼 위치)을 응용 프로그램 폴더로 이동하거나, 이미 응용 프로그램 폴더에 있다면 Finder에서 밖으로 옮겼다가 다시 넣으세요. Serein 릴리스 페이지에서 새 복사본을 다운로드해 응용 프로그램 폴더로 이동할 수도 있습니다. 더 새로운 설치를 오래된 다운로드로 교체하지 마세요. 그런 다음 응용 프로그램에서 Serein을 여세요. Serein이 실행 중일 때 앱을 이동하거나 터미널 명령으로 이동해도 도움이 되지 않습니다.
+# Context: update_settings
 updates-update-settings-download-update = 업데이트 다운로드
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = 백그라운드에서 업데이트를 다운로드합니다. 준비되면 다시 시작하세요. 이 설정을 꺼도 시작 시와 일정 간격으로 업데이트를 확인합니다.
@@ -4191,10 +4202,16 @@ updates-update-log-in-this-update = 이 업데이트
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 디버그 빌드에서는 업데이트 확인이 비활성화됩니다.
 
+updates-helper-exited-with-code = 업데이트 도우미가 준비되기 전에 종료되었습니다(종료 코드 { $code }). Serein은 열린 상태로 유지됩니다.
+updates-helper-exited = 업데이트 도우미가 준비되기 전에 종료되었습니다. Serein은 열린 상태로 유지됩니다.
+updates-helper-did-not-start-within-seconds = 업데이트 도우미가 { $seconds }초 이내에 시작되지 않았습니다. Serein은 열린 상태로 유지됩니다.
+updates-helper-output = 도우미 출력: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = 친구 별명 추가
 # Context: contents
+user-menu-contents-add-note-subtext = 나에게만 표시
 user-menu-contents-add-note = 메모 추가
 # Context: contents
 user-menu-contents-block = 차단
@@ -4208,19 +4225,14 @@ user-menu-contents-mention = 멘션
 # Context: contents
 user-menu-contents-mute-conversation = 대화 알림 끄기
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = 다시 켤 때까지 이 다이렉트 메시지의 알림을 끕니다.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = 이 사용자와 열린 다이렉트 메시지가 없습니다.
 # Context: contents
 user-menu-contents-pin-dm = DM 고정
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = 고정된 다이렉트 메시지는 이 기기에 저장됩니다.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = 확인된 친구에게만 개인 별명을 지정할 수 있습니다.
 # Context: contents
 user-menu-contents-profile = 프로필
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = DM 목록에서 이 대화를 제거합니다. 메시지는 유지됩니다.
 # Context: contents
 user-menu-contents-roles = 역할
 # Context: contents
@@ -4409,13 +4421,11 @@ voice-voice-participant-menu-mute = 음소거
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = 음량 초기화
 voice-server-mute = 서버에서 음소거
-voice-server-unmute = 서버 음소거 해제
 voice-move-to = 이동 대상
 voice-disconnect-member = 연결 해제
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = 이 기기에서만 이 사람의 소리를 끕니다. 다른 사람에게는 영향을 주지 않습니다.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = 음소거 해제
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = 사용자 음량
 # Context: voice_participant
@@ -4606,6 +4616,7 @@ server-notifications-default-unknown = 서버 기본값을 사용할 수 없습�
 server-notifications-all = 모든 메시지
 server-notifications-mentions = 멘션만
 server-notifications-nothing = 알림 없음
+server-notifications-muted = 음소거됨
 server-notifications-mute = 서버 알림 끄기
 server-notifications-everyone = @everyone 및 @here 알림 끄기
 server-notifications-roles = 역할 멘션 알림 끄기
@@ -4636,10 +4647,6 @@ timeline-unread-banner-new-since-more = { $time } 이후 새 메시지 { $count 
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = { $server }에 오신 것을 환영합니다
-# Context: show
-onboarding-show-subtitle = 몇 가지 질문에 답하고 규칙에 동의하면 채팅을 시작할 수 있습니다.
-# Context: show
 onboarding-show-try-again = 다시 시도
 # Context: show
 onboarding-show-close = 닫기
@@ -4649,8 +4656,6 @@ onboarding-show-please-wait = 잠시 기다려 주세요…
 onboarding-show-finish = 완료
 # Context: show
 onboarding-show-not-now = 나중에
-# Context: show
-onboarding-show-this-server = 이 서버
 # Context: body
 onboarding-body-submitted = 신청서를 제출했습니다. 관리자가 검토하며, 승인되면 채팅할 수 있습니다.
 # Context: body
@@ -4659,18 +4664,12 @@ onboarding-body-rejected = 이 서버에서 신청을 거절했습니다.
 onboarding-body-loading = 서버 온보딩 불러오는 중…
 # Context: body
 onboarding-body-all-set = 준비가 끝났습니다. 여기서 더 완료할 항목이 없습니다.
-# Context: prompt
-onboarding-prompt-pick-one = 하나 선택
-# Context: prompt
-onboarding-prompt-pick-any = 해당하는 항목 모두 선택
 # Context: rules
 onboarding-rules-heading = 서버 규칙
 # Context: rules
 onboarding-rules-review = 채팅하기 전에 관리자가 답변을 검토합니다.
 # Context: field
 onboarding-field-unsupported = Serein이 아직 표시할 수 없는 질문이 있습니다. Discord 앱에서 참가를 완료하세요.
-# Context: field
-onboarding-field-agree = 규칙을 읽었으며 동의합니다
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4719,6 +4718,7 @@ public-upload-host-x0at = 최대 1 GB · 3~100일 보관, 작은 파일일수록
 public-upload-host-catbox = 최대 200 MB(GIF 20 MB) · 2년간 접근하지 않으면 제거될 수 있음
 public-upload-host-litterbox = 최대 1 GB · 임시 보관, 72시간 후 삭제
 public-upload-over-limit = { $size } · Discord 업로드 한도 { $limit } 초과
+public-upload-over-limit-server = { $size } · 이 서버의 업로드 한도 { $limit } 초과
 public-upload-uploading = { $host }에 업로드 중 · { $total } 중 { $sent }
 public-upload-privacy = 링크가 있는 누구나 파일을 열 수 있습니다. 메타데이터를 포함한 원본 그대로 Discord 외부에 업로드되며, Serein에서 나중에 삭제할 수 없습니다.
 public-upload-review = 아직 아무것도 전송하지 않았습니다. 링크를 작성 중인 메시지에 추가하거나 복사한 후 직접 보내세요.
@@ -4746,6 +4746,7 @@ public-upload-error-busy = 현재 첨부 파일 작업이 끝날 때까지 기�
 public-upload-retry = 다시 시도
 public-upload-error-unavailable = 지금은 이 호스팅 서비스가 중단되었거나 업로드를 받지 않습니다. 다른 서비스를 사용해 보세요.
 public-upload-oversized = 이 요금제에서는 { $limit }를 넘는 파일을 보낼 수 없습니다. 제거하거나 대신 링크로 공유하세요.
+public-upload-oversized-server = 이 서버의 부스트 레벨에서는 파일을 { $limit }까지 보낼 수 있습니다. 더 큰 파일은 제거하거나 대신 링크로 공유하세요.
 public-upload-error-conversation = 공개 업로드 전에 원래 대화로 돌아가 파일을 다시 확인하세요
 public-upload-error-selection = 선택 사항이 변경되었습니다. 공개 업로드 전에 파일을 다시 확인하세요
 public-upload-error-missing = 공개 업로드 전에 파일을 다시 선택하세요
@@ -4825,7 +4826,6 @@ server-audit-log-header-subtitle = 이 서버의 관리 작업 및 설정 변경
 
 server-audit-log-empty-detail = 다른 사용자나 작업을 선택하거나 새로고침해 새 이벤트를 확인하세요.
 
-server-members-header-subtitle = 이 서버의 멤버를 보고 검색하고 관리하세요.
 
 server-members-show-in-channel-list = 채널 목록에 멤버 표시
 
@@ -4868,7 +4868,11 @@ settings-text-replace-move-up = 규칙 위로 이동
 settings-text-replace-move-down = 규칙 아래로 이동
 settings-text-replace-delete = 규칙 삭제
 settings-text-replace-add = 바꾸기 추가
-settings-message-authors = 메시지 작성자
+settings-motion = 동작
+settings-reduce-motion = 동작 줄이기
+settings-reduce-motion-description = 메뉴, 대화 상자, 패널이 커지거나 미끄러지거나 서서히 나타나지 않고 바로 표시됩니다.
+settings-reduce-motion-on = 켜기
+settings-reduce-motion-off = 끄기
 settings-username-display = 작성자 행에 사용자 이름 표시
 settings-username-display-description = 메시지 헤더에서 표시 이름 옆이나 그 대신 계정 사용자 이름을 표시합니다.
 settings-username-off = 끔
@@ -5152,6 +5156,24 @@ badges-hide-levels = 레벨 숨기기
 badges-manage = 배지 관리
 page-language-time = 언어 및 시간
 description-language-time = 표시 언어와 시간 표시 방식입니다.
+page-quick = 빠른 설정
+description-quick = 가장 자주 바꾸는 설정을 한곳에 모았습니다.
+page-accessibility = 접근성
+description-accessibility = 글자 크기, 밀도, 확대/축소 및 움직임.
+settings-search-accessibility-keywords = 글꼴 폰트 스크롤 애니메이션 간격 여백
+section-experience = 사용 환경
+settings-related = 관련 설정
+settings-preview-first = 메시지가 이렇게 표시됩니다.
+settings-preview-second = 두 번째 줄로 간격을 확인하세요.
+settings-preview-third = 링크는 이렇게 보입니다:
+settings-accessibility-density = 화면 밀도
+settings-accessibility-reset = 접근성 초기화
+settings-more-sounds = 소리 {$count}개 더 보기
+settings-more-sounds-description = 음소거, 헤드셋 음소거, 통화, 카메라 및 화면 공유
+settings-cosmetics-choose = 표시할 항목 선택
+settings-cosmetics-choose-description = 장식, 이름표, 효과, 이름 스타일 및 서버 태그
+settings-voice-advanced = 고급 음성 설정
+settings-voice-advanced-description = 마이크 품질 및 통화 전환
 time-format-group = 시간 형식
 time-format-auto = 자동
 time-format-12-hour = 12시간제
@@ -5427,6 +5449,191 @@ group-add-subtitle = 이 그룹에 추가할 친구를 선택하세요.
 group-add-full = 이 그룹은 최대 인원인 10명에 도달했습니다.
 group-add-confirm = 친구 추가
 
+# Interface labels formerly hardcoded in Rust.
+voice-stream-preview = 스트림 미리보기
+voice-streaming-now = 지금 방송 중
+voice-preview-hidden-or-unavailable = 미리보기가 숨겨졌거나 사용할 수 없음
+voice-you-re-streaming = 방송 중입니다
+voice-watch-stream = 방송 보기
+voice-already-streaming-here = 이미 이 채널에서 방송 중입니다
+voice-already-watching-stream = 이미 이 방송을 보고 있습니다
+voice-join-before-watching = 시청하려면 먼저 이 음성 채널에 참여하세요
+voice-stop-watching = 시청 중지
+voice-stop-watching-before-another = 다른 방송을 열기 전에 시청 중인 방송을 중지하세요
+voice-watched-streams-audio = 시청 중인 방송의 오디오
+voice-screen-share-you-are-watching = 시청 중인 화면 공유
+voice-click-to-return-to-grid = 클릭하거나 Esc를 눌러 격자로 돌아가기
+voice-click-to-enlarge = 클릭하여 확대
+voice-your-screen = 내 화면
+voice-participant = 참가자
+voice-stop-receiving-screen-share = 이 화면 공유 수신 중지
+voice-user-screen = { $name }님의 화면
+voice-view-channel = 음성 채널 보기
+voice-channel-occupancy = { $limit }명 중 { $people }명
+voice-channel-connected = 연결됨
+voice-screen-local-preview = 내 화면 · 로컬 미리보기
+voice-demo-notice = 가상 참가자 · 마이크와 스피커가 꺼져 있습니다.
+voice-user-speaking = { $name } · 말하는 중
+voice-deafened-by-server = 서버에서 소리를 껐습니다
+voice-muted-by-server = 서버에서 마이크를 껐습니다
+voice-speaking-unavailable-can-listen = 이 채널에서는 말할 수 없습니다. 듣기는 가능합니다.
+voice-push-to-talk-required = 여기서 말하려면 눌러서 말하기가 필요합니다. 음성 설정에서 켜세요.
+voice-switch-call-selected-channel = 선택한 채널
+voice-switch-call-title = 통화를 전환할까요?
+voice-switch-call-message = 이미 다른 통화 중입니다. 나가고 { $name }에 참여할까요?
+voice-switch-call-confirm = 통화 전환
+voice-switch-call-cancel = 통화 유지
+voice-answer-call = 전화 받기
+voice-start-voice-call = 음성 통화 시작
+voice-join-audio-hint = 오디오에 참여합니다. 통화가 보호된 후 마이크가 켜집니다.
+voice-join-to-listen-hint = 참여해서 듣기. 이 채널에서는 말할 수 없습니다.
+voice-turn-on-microphone = 마이크 켜기
+voice-turn-off-microphone = 마이크 끄기
+voice-voice-settings = 음성 설정
+voice-microphone-and-speaker-settings = 마이크 및 스피커 설정
+voice-turn-off-camera = 카메라 끄기
+voice-turn-on-camera = 카메라 켜기
+voice-stop-sharing-camera = 카메라 공유 중지
+voice-camera-off-in-preview = 오프라인 미리보기에서는 카메라가 꺼져 있습니다
+voice-camera-unavailable-platform = 이 플랫폼에서는 카메라 캡처를 사용할 수 없습니다
+voice-camera-requires-h264 = 카메라를 사용하려면 음성 서버의 H264 지원이 필요합니다
+voice-camera-unavailable-permissions = 현재 채널 권한으로는 카메라를 사용할 수 없습니다
+voice-share-selected-camera = 선택한 카메라를 이 통화에 공유
+voice-choose-a-camera = 카메라 선택
+voice-more-options = 추가 옵션
+voice-more-call-options = 추가 통화 옵션
+voice-hide-participants = 참가자 숨기기
+voice-show-participants = 참가자 표시
+voice-hide-participants-detail = 확대된 영상 아래의 참가자 줄 숨기기
+voice-show-participants-detail = 확대된 영상 아래에 다른 참가자 표시
+voice-stop-sharing = 공유 중지
+voice-answer = 받기
+voice-stop-streaming = 방송 중지
+voice-panel-preview = 음성 미리보기
+voice-panel-call-failed = 통화 실패
+voice-panel-connected = 음성 연결됨
+voice-panel-connecting = 연결 중…
+voice-switch-to-this-channel = 이 음성 채널로 전환
+voice-stop-sharing-your-screen = 화면 공유 중지
+voice-share-a-screen-or-window = 화면 또는 창 공유
+voice-turn-off-noise-suppression = 소음 억제 끄기
+voice-turn-on-noise-suppression = 소음 억제 켜기
+voice-noise-suppression-detail = 소음 억제는 키보드, 숨소리, 팬 소음을 로컬에서 줄입니다.
+voice-noise-suppression-unavailable = 이 빌드나 미리보기에서는 소음 억제를 사용할 수 없습니다.
+voice-fullscreen = 전체 화면
+voice-view-screen-share-fullscreen = 이 화면 공유를 전체 화면으로 보기
+voice-exit-fullscreen = 전체 화면 종료
+voice-exit-fullscreen-esc = 전체 화면 종료 (Esc)
+search-filter-from-help = 선택한 사용자 중 누군가가 보냄
+search-filter-in = 채널
+search-filter-in-help = 선택한 채널 중 하나에서 보냄
+search-filter-has = 포함
+search-filter-has-help = 선택한 데이터 유형 중 하나를 포함
+search-filter-mentions = 멘션
+search-filter-mentions-help = 선택한 사용자 중 누군가를 멘션함
+search-filter-author-type = 작성자 유형
+search-filter-author-type-help = 선택한 작성자 유형 중 하나가 보냄
+search-filter-pinned-help = 메시지가 고정되었는지 여부
+keybinds-section-navigation = 탐색
+keybinds-section-messages = 메시지
+keybinds-section-formatting = 텍스트 서식
+keybinds-section-development = 개발
+keybinds-section-voice = 음성
+keybinds-press-keys = 키를 누르세요…
+channel-menu-create-text = 텍스트
+channel-menu-create-text-detail = 메시지, 이미지, 파일을 보냅니다.
+channel-menu-create-voice-detail = 함께 모여 대화합니다.
+channel-menu-create-announcement = 공지
+channel-menu-create-announcement-detail = 소식을 공유합니다. 커뮤니티 서버가 필요합니다.
+channel-menu-create-forum-detail = 토론을 개별 게시물로 정리합니다.
+join-server-join-server-button = 서버 참여
+join-server-check-invite = 초대 확인
+join-server-create-title = 서버 만들기
+join-server-create-subtitle = 서버는 친구들과 어울리는 공간입니다. 서버를 만들고 대화를 시작하세요.
+join-server-audience-title = 서버에 대해 더 알려 주세요
+join-server-audience-subtitle = 새 서버는 몇몇 친구를 위한 곳인가요, 더 큰 커뮤니티를 위한 곳인가요?
+join-server-customize-title = 서버 꾸미기
+join-server-customize-subtitle = 새 서버의 이름과 아이콘을 정하세요. 나중에 바꿀 수 있습니다.
+join-server-skip-question = 이 질문 건너뛰기
+messaging-permissions-game-friend-dms = 게임 친구의 DM 및 초대 허용
+messaging-permissions-game-dms-all = 모든 DM 표시
+server-invites-column-inviter = 초대한 사람
+server-invites-column-code = 초대 코드
+server-invites-column-uses = 사용 횟수
+server-invites-column-expires = 만료
+server-invites-unknown-inviter = 알 수 없는 초대자
+server-invites-expired = 만료됨
+server-invite-settings-title = 초대 링크 설정
+server-invite-title = { $name }에 친구 초대
+server-invite-creating-link = 초대 링크 만드는 중…
+server-invite-create-link-to-share = 공유할 링크 만들기
+server-invite-creating = 만드는 중…
+server-invite-create-link = 링크 만들기
+server-roles-role-icon = 역할 아이콘
+server-roles-discard-title = 역할 변경 사항을 버릴까요?
+server-roles-discard-message = 이 역할의 저장하지 않은 변경 사항이 사라집니다.
+server-roles-delete-this-role = 이 역할
+server-roles-delete-title = 역할을 삭제할까요?
+server-roles-delete-message = 멤버는 { $name } 역할이 부여한 모든 권한을 잃습니다. 되돌릴 수 없습니다.
+server-roles-role-style = 역할 스타일
+server-roles-style-solid = 단색
+server-roles-style-gradient = 그라데이션
+server-roles-style-holographic = 홀로그램
+server-roles-role-color = 역할 색상
+server-settings-discard-message = 이 서버의 변경 사항이 사라집니다.
+server-settings-wait-for-save = 닫기 전에 현재 저장이 끝날 때까지 기다리세요.
+server-integrations-remove-title = 연동을 제거할까요?
+server-integrations-delete-webhook-title = 웹후크를 삭제할까요?
+server-integrations-remove-message = { $name }을(를) 제거하면 해당 봇과 소유한 모든 웹후크도 이 서버에서 제거됩니다.
+server-integrations-delete-webhook-message = { $name }은(는) 더 이상 메시지를 전달하지 않습니다. 팔로우한 채널도 이 서버로 게시물을 보내지 않습니다.
+server-stickers-edit-title = 스티커 편집
+server-stickers-edit-subtitle = 스티커 이름, 설명, 관련 이모지를 수정합니다.
+server-stickers-delete-title = 스티커를 삭제할까요?
+server-stickers-delete-message = { $name } 삭제는 되돌릴 수 없습니다.
+server-admin-rename-emoji-title = 이모지 이름 바꾸기
+server-admin-rename-emoji-subtitle = 이름에는 문자, 숫자, 밑줄을 사용할 수 있습니다.
+server-admin-delete-emoji-title = 이모지를 삭제할까요?
+server-admin-delete-emoji-subtitle = :{ $name }: 삭제는 되돌릴 수 없습니다.
+server-admin-prune-title = 멤버 정리
+server-admin-prune-subtitle = 추가 역할이 없는 비활성 멤버를 제거합니다.
+window-maximize = 최대화
+extensions-ui-create-theme = 테마 만들기
+extensions-ui-import-package = 패키지 가져오기…
+extensions-ui-install-theme = 테마 설치
+extensions-ui-use-theme = 테마 사용
+extensions-ui-edit-theme = 테마 편집
+extensions-ui-preview-not-loaded = 미리보기가 로드되지 않음
+extensions-ui-preview-unavailable = 미리보기를 사용할 수 없음
+archives-kind-public = 공개
+archives-kind-joined-private = 참여한 비공개
+archives-kind-private = 비공개
+typing-verb = {" "}입력 중…
+typing-someone = 누군가 입력 중…
+typing-people = { $count }명이 입력 중…
+typing-and = ,{" "}
+typing-and-others = {" "}외 { $count }명
+notifications-friend-requests = 친구 요청 { $count }개
+notifications-message-requests = 메시지 요청 { $count }개
+embeds-open-video = 동영상 열기…
+forum-settings-select-emoji = 이모지 선택
+attachments-gallery-previous = 이전 (←)
+attachments-gallery-next = 다음 (→)
+search-jump = 이동
+pending-sending-message = 메시지 보내는 중…
+slash-builtin-gif = 움직이는 GIF를 검색합니다.
+slash-builtin-me = 텍스트를 강조해서 표시합니다.
+slash-builtin-msg = 사용자에게 메시지를 보냅니다.
+slash-builtin-shrug = 메시지에 으쓱 이모티콘을 덧붙입니다.
+slash-builtin-spoiler = 텍스트를 스포일러로 감쌉니다.
+slash-builtin-sticker = 내 스티커를 검색합니다.
+slash-builtin-tableflip = 메시지에 상 뒤집기 이모티콘을 덧붙입니다.
+slash-builtin-unflip = 상을 다시 놓습니다.
+slash-commands-built-in = 기본 제공
+slash-commands-all-commands = 모든 명령어
+slash-commands-waiting-for-application = 애플리케이션을 기다리는 중…
+slash-commands-unavailable-arguments-kept = 이 명령어를 사용할 수 없습니다. 입력한 인수는 유지됩니다.
+slash-commands-optional-detail = { $detail } · 선택 사항
+slash-commands-no-commands-match = 일치하는 명령어 없음
 ## Settings > Network
 network-mode-group = 연결
 network-mode-label = 경로
@@ -5510,6 +5717,545 @@ timeline-folded-ignored-messages = 무시한 메시지 { $count }개
 timeline-folded-messages-show = 메시지 보기
 # Context: folded_messages
 timeline-folded-messages-hide = 메시지 숨기기
+avatars-group-label = 그룹 { $name }
+avatars-server-label = 서버 { $name }
+avatars-view-profile = { $name }님의 프로필 보기
+channel-permissions-role-fallback = 역할 { $id }
+channel-permissions-member-fallback = 멤버 { $id }
+markdown-code-block-label = 코드 블록: { $code }
+markdown-code-block-label-language = 코드 블록({ $language }): { $code }
+markdown-emoji-details = 이모지 세부 정보 보기: { $name }
+mentions-role-label = @{ $name }, 역할
+mentions-emoji-from-server = { $server }의 { $name }
+timeline-earlier-message-view-original = 이전 메시지 · 원본 보기
+timeline-unsupported-message-type = 지원되지 않는 메시지 유형 { $kind } · 미리 보기를 사용할 수 없음
+timeline-poll-preview-unavailable = 투표 · 미리 보기를 사용할 수 없음
+timeline-sticker-preview-unavailable = 스티커 · 미리 보기를 사용할 수 없음
+timeline-components-preview-unavailable = 구성 요소 · 미리 보기를 사용할 수 없음
+keybinds-unassigned = 미지정
+local-time-a-few-seconds = 몇 초
+local-time-a-minute = 1분
+local-time-an-hour = 1시간
+local-time-hours = { $count }시간
+local-time-a-day = 1일
+local-time-a-month = 1개월
+local-time-months = { $count }개월
+local-time-a-year = 1년
+local-time-years = { $count }년
+local-time-in = { $amount } 후
+local-time-ago = { $amount } 전
+server-admin-error-emoji-preparing = 현재 이모지 이미지의 준비나 업로드가 끝날 때까지 기다리세요.
+server-admin-error-finish-uploads = 먼저 현재 업로드를 끝내세요. 한 번에 최대 10개의 이미지를 선택할 수 있습니다.
+server-admin-error-unsaved-navigation = 대화를 열기 전에 서버 설정 변경 사항을 저장하거나 취소하세요.
+server-admin-error-emoji-limits = 선택한 이미지가 이모지 업로드 한도를 초과합니다.
+server-admin-error-emoji-upload = 이 이모지를 업로드할 수 없습니다. 이름, 남은 슬롯, 권한을 확인하세요.
+server-admin-prune-members-removed = 멤버 { $count }명이 제거됩니다.
+server-roles-error-move = 이 역할을 이동할 수 없습니다. 역할을 다시 불러오고 권한을 확인하세요.
+server-roles-error-save = 이 역할을 저장할 수 없습니다. 이름, 권한, 역할 계층을 확인하세요.
+server-roles-error-members = 역할 멤버를 불러올 수 없습니다. 다시 불러오거나 검색어를 바꿔 다시 시도하세요.
+server-roles-manage-members-count = 멤버 관리 ({ $count })
+server-settings-error-icon-too-large = 준비된 아이콘이 너무 큽니다.
+server-settings-error-invalid-profile = 서버 이름은 2–100자, 설명은 최대 300자로 하고, 특성에는 제어 문자를 넣지 마세요.
+server-settings-error-save = 변경 사항을 저장할 수 없습니다. 선택한 채널을 확인하거나, 다시 연결하거나, 서버 설정을 다시 불러온 뒤 다시 시도하세요.
+slash-commands-error-free-draft-space = 명령을 선택하기 전에 초안 공간을 확보하세요.
+slash-commands-matching = /{ $query }와 일치하는 명령
+channel-menu-preferences-full = 저장된 채널 설정이 가득 찼습니다. 즐겨찾기나 고정을 해제하거나 카테고리를 펼치세요.
+channel-menu-updating-settings = 채널 설정을 업데이트하는 중…
+channel-menu-action-not-started = 채널 작업을 시작할 수 없습니다.
+server-integrations-error-update = 연동을 업데이트할 수 없습니다. 권한과 연결을 확인한 뒤 다시 불러오세요.
+server-integrations-webhook-count = 웹후크 { $count }개
+server-integrations-unknown-channel = 알 수 없는 채널
+group-menu-error-icon-too-large = 그룹 아이콘이 크기 제한을 초과합니다
+join-server-error-icon-too-large = 준비된 아이콘이 너무 큽니다
+server-stickers-error-too-large = 준비된 스티커가 512KB를 초과합니다
+components-button-fallback = 버튼
+embeds-soundcloud-track = SoundCloud 트랙
+guild-folders-server-folder = 서버 폴더
+profiles-activity-artwork = { $name } 활동 아트워크
+profiles-activity-remaining = { $time } 남음
+profiles-game-fallback = 게임 { $id }
+profiles-activity-badge = 활동 배지
+profiles-server-tag-badge = 서버 태그 배지
+composer-game-icon = 게임
+screen-source-kind-screen = 화면
+screen-source-kind-system-dialog = 시스템 권한 대화 상자
+search-filters-error-choose-user = 추천 목록에서 사용자를 선택하세요.
+search-filters-error-choose-channel = 추천 목록에서 채널을 선택하세요.
+search-filters-error-date = 날짜는 2015년 1월 1일 이후로 YYYY-MM-DD 형식으로 입력하세요.
+stickers-from-source = { $source }에서 제공
+stickers-add-sticker = 스티커 추가
+stickers-recently-used = 최근 사용
+switcher-friend = 친구
+server-audit-log-unknown-time = 알 수 없는 시간
+server-audit-log-yesterday = 어제
+server-audit-log-date-at-time = { $date } { $time }
+server-audit-log-reason = 사유: { $reason }
+server-audit-log-with-code = 코드 { $code }
+server-audit-log-for-channel = 채널 #{ $channel }용
+server-audit-log-unlimited-uses = 사용 횟수 무제한
+server-audit-log-limited-uses = 최대 { $count }회 사용
+server-audit-log-never-expires = 만료되지 않음
+server-audit-log-expires-days = { $count }일 후 만료
+server-audit-log-expires-hours = { $count }시간 후 만료
+server-audit-log-expires-seconds = { $count }초 후 만료
+server-audit-log-temporary-membership-on = 임시 멤버십 켬
+server-audit-log-temporary-membership-off = 임시 멤버십 끔
+server-audit-log-removed = { $field } 제거됨: { $value }
+server-audit-log-not-provided = 제공되지 않음
+voice-stop-watching-this-stream = 이 방송 시청 중지
+voice-connecting-to-stream = 방송에 연결하는 중…
+voice-screen-share-requirements = 화면 공유에는 연결된 통화, 동영상 권한, 지원되는 데스크톱이 필요합니다.
+voice-screen-share-system-audio-failed = 시스템 오디오가 중지되었습니다. 비디오는 오디오 없이 계속 공유됩니다. 출력 장치를 확인하세요.
+markdown-unknown-game = 알 수 없는 게임 ({ $id })
+markdown-user-fallback = 사용자 { $id }
+markdown-copy-code = 코드 복사
+mentions-unknown-channel = 알 수 없는 채널 ({ $id })
+pending-uploading-file = { $name } 업로드 중
+pending-uploading-files = 파일 { $count }개 업로드 중
+pending-preparing-upload-size = 업로드 준비 중 · { $size }
+pending-preparing-upload = 업로드 준비 중…
+timeline-new-messages-divider = 새 메시지
+timeline-message-label = { $name }님의 메시지. Tab 키로 작업을 엽니다.
+timeline-message-label-mentioned = { $name }님의 메시지. 나를 멘션했습니다. Tab 키로 작업을 엽니다.
+extensions-capability-rich-presence = 활동 공유가 켜져 있을 때 사용자 지정 활동 게시
+extensions-capability-image-sharing = 이모지와 스티커 이미지를 첨부 파일로 직접 선택하도록 허용
+extensions-capability-appearance = 앱 색상, 글꼴, 컨트롤 스타일 사용자 지정
+extensions-capability-message-events = 열려 있는 대화의 실시간 메시지 이벤트와 텍스트 읽기
+extensions-capability-selected-message = 내가 작업용으로 선택한 메시지 읽기
+extensions-capability-context-menus = 사용자, 채널, 서버, 역할 메뉴에 작업 추가
+extensions-capability-interface-tweaks = 인터페이스 일부의 모양이나 동작 변경
+extensions-capability-interface-ui = 기본 창을 플러그인 자체의 행 목록으로 교체
+extensions-capability-start-screen = 로그인 전 이 기기의 시작 화면 로고와 텍스트를 플러그인의 이미지와 텍스트로 교체
+extensions-capability-local-messages = 현재 대화에 비공개 메시지 미리 보기 표시
+extensions-capability-background-effects = 매번 묻지 않고 내 알림 및 음소거 설정 변경
+extensions-capability-message-alternatives = 원래대로 돌리는 스위치와 함께 대체 텍스트 표시. 메시지 이벤트 권한이 있으면 열린 대화에 표시되는 텍스트 읽기
+extensions-capability-composer = 내 초안을 읽고 텍스트 변경 제안
+extensions-capability-composer-status = 초안 변경 사항을 읽고 입력창 옆에 짧은 상태 텍스트 표시
+extensions-capability-storage = 이 계정에 대해 최대 1MiB의 로컬 데이터 저장
+extensions-capability-app-context = 내 계정과 현재 대화의 세부 정보 읽기
+extensions-capability-account-profile = 자기소개와 대명사를 포함해 불러온 내 프로필 읽기
+extensions-capability-guild-directory = 불러온 내 서버의 이름과 ID 읽기
+extensions-capability-channel-details = 현재 채널의 메타데이터, 수신자, 권한 읽기
+extensions-capability-data-events = 별도로 허용한 계정 및 대화 데이터의 변경 사항 받기
+extensions-capability-message-content = 불러온 임베드 텍스트, 스티커, 메시지 참조 메타데이터 읽기
+extensions-capability-forum-data = 불러온 포럼 및 스레드 요약 읽기
+extensions-capability-conversation-activity = 현재 입력 중인 사용자와 불러온 고정 메시지 읽기, 반응 관찰
+extensions-capability-channel-metadata = 불러온 채널 주제, 카테고리, 스레드 세부 정보, 권한 읽기
+extensions-capability-member-details = 불러온 서버 멤버, 역할, 서버 프로필 읽기
+extensions-capability-channel-directory = 불러온 읽기 가능한 대화 목록 읽기
+extensions-capability-message-details = 불러온 메시지의 답장, 멘션, 첨부 파일 메타데이터, 반응 읽기
+extensions-capability-relationships = 불러온 내 친구, 요청, 차단 및 무시한 사용자 읽기
+extensions-capability-timeline = 열려 있는 대화에서 불러온 메시지 읽기
+extensions-capability-members = 열려 있는 대화에서 불러온 멤버 읽기
+extensions-capability-presence = 불러온 사용자 상태 읽기
+extensions-capability-voice-state = 통화 상태와 내가 볼 수 있는 음성 채널의 사람들(이름, 음소거, 헤드셋 음소거, 말하는 중) 읽기
+extensions-capability-read-state = 열려 있는 대화의 읽지 않은 메시지 및 멘션 수 읽기
+extensions-capability-local-settings = 로컬 읽기 설정을 읽고 승인용 변경 제안
+extensions-capability-notification-settings = 로컬 소리 및 알림 설정을 읽고 승인용 변경 제안
+extensions-capability-message-send = 승인용 메시지 전송 제안
+extensions-capability-message-manage = 승인용 메시지 수정, 삭제, 고정 제안
+extensions-capability-reactions-control = 승인용 내 반응 추가 또는 제거 제안
+extensions-capability-read-state-control = 승인용 대화 읽음 또는 읽지 않음 표시 제안
+extensions-capability-threads-control = 승인용 스레드 또는 포럼 게시물 생성 및 관리 제안
+extensions-capability-channel-control = 승인용 채널, 카테고리, 그룹 대화, 음소거 변경 제안
+extensions-capability-server-control = 승인용 서버 설정, 초대, 이모지, 멤버십 변경 제안
+extensions-capability-role-control = 승인용 서버 역할 변경 제안
+extensions-capability-moderation-control = 승인용 멤버 역할, 닉네임, 추방, 정리 작업 제안
+extensions-capability-media-control = 승인용 카메라, 화면 공유, 로컬 미디어 장치 변경 제안
+extensions-capability-action-feedback = 확인된 앱 작업을 Serein이 수락했는지 받기
+extensions-capability-data-queries = 제한된 검색, 고정, 스레드, 멤버, 프로필, GIF 결과 요청 및 읽기
+extensions-capability-messaging-settings = 계정 메시지 개인정보 설정을 읽고 승인용 변경 제안
+extensions-capability-guild-folders = 서버 폴더를 읽고 승인용 변경 제안
+extensions-capability-relationship-control = 승인용 친구, 차단, 닉네임, 메모 변경 제안
+extensions-capability-account-control = 내 상태와 활동 공유 설정을 읽고 승인용 계정 변경 제안
+extensions-capability-audio-settings = 오디오 설정을 읽고 승인용 오디오 설정, 참가자 및 방송 음량 변경 제안
+extensions-capability-voice-connect = 승인용 통화 참여, 호출, 거절 제안
+extensions-capability-camera-control = 승인용 내 카메라 켜기 또는 끄기 제안
+extensions-capability-navigation = 대화, 프로필, 검색, 앱 화면 열기 제안
+extensions-capability-local-notices = 승인용 로컬 알림 제안
+extensions-capability-clipboard-write = 승인용 클립보드 텍스트 제안
+extensions-capability-voice-control = 승인용 통화 음소거/헤드셋 음소거, 나가기, 방송 시청 제안
+extensions-capability-app-events = 켜져 있는 동안 앱 수명 주기 및 탐색 이벤트 받기
+extensions-capability-deleted-messages = 켜져 있는 동안 불러온 삭제된 메시지를 세션 메모리에 보관
+extensions-capability-external-navigation = 승인용 외부 HTTPS 링크를 브라우저에서 열기 제안
+extension-app-on = 켬
+extension-app-off = 끔
+extension-app-none = 없음
+extension-app-request-message-search =
+    현재 대화에서 검색:
+    { $query }
+extension-app-request-pins = 현재 대화의 고정 메시지 불러오기
+extension-app-request-member-search =
+    채널 { $channel }에서 멤버 검색:
+    { $query }
+extension-app-request-profile = 사용자 { $user }의 프로필 불러오기
+extension-app-request-gif-results = { $query }에 대한 GIF 결과 불러오기
+extension-app-request-gif-categories = GIF 카테고리 불러오기
+extension-app-set-messaging-settings = 계정 메시지 개인정보 설정 변경
+extension-app-set-guild-folders = 계정의 서버 폴더 구성 교체
+extension-app-open-join-server = 초대 { $invite }로 서버 참가 화면 열기
+extension-app-send-server-invite = 친구 { $user }에게 서버 { $server } 초대 보내기
+extension-app-open-group-editor = 채널 { $channel }의 그룹 대화 설정 열기
+extension-app-open-external-link =
+    브라우저에서 이 외부 URL 열기:
+    { $url }
+extension-app-send-message =
+    채널 { $channel }에 메시지 보내기:
+    { $content }
+extension-app-send-reply =
+    채널 { $channel }의 메시지 { $message }에 답장(작성자 멘션: { $mention }):
+    { $content }
+extension-app-send-sticker = 채널 { $channel }에 스티커 { $sticker } 보내기
+extension-app-forward-message =
+    채널 { $channel }의 메시지 { $message }를 다음으로 전달: { $targets }
+    메모: { $note }
+extension-app-edit-message =
+    채널 { $channel }의 메시지 { $message }를 다음으로 바꾸기:
+    { $content }
+extension-app-delete-message = 채널 { $channel }의 메시지 { $message }를 영구 삭제합니다. 되돌릴 수 없습니다.
+extension-app-add-reaction = 채널 { $channel }의 메시지 { $message }에 내 반응 { $emoji } 추가
+extension-app-remove-reaction = 채널 { $channel }의 메시지 { $message }에서 내 반응 { $emoji } 제거
+extension-app-pin-message = 채널 { $channel }의 메시지 { $message } 고정
+extension-app-unpin-message = 채널 { $channel }의 메시지 { $message } 고정 해제
+extension-app-mark-read = 채널 { $channel }을 메시지 { $message }까지 읽음으로 표시
+extension-app-mark-unread = 채널 { $channel }을 메시지 { $message }부터 읽지 않음으로 표시
+extension-app-mark-channel-read = 채널 { $channel } 읽음으로 표시
+extension-app-mark-server-read = 서버 { $server } 읽음으로 표시
+extension-app-jump-to-unread = 현재 대화의 읽지 않은 메시지 열기
+extension-app-create-thread =
+    채널 { $channel }에 스레드 만들기:
+    { $name }
+    시작 메시지: { $starter }
+extension-app-create-forum-post =
+    채널 { $channel }에 게시물 게시:
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = 스레드 { $thread } 보관
+extension-app-unarchive-thread = 스레드 { $thread } 보관 해제
+extension-app-lock-thread = 스레드 { $thread } 잠그기
+extension-app-unlock-thread = 스레드 { $thread } 잠금 해제
+extension-app-follow-thread = 스레드 { $thread } 팔로우
+extension-app-unfollow-thread = 스레드 { $thread } 팔로우 해제
+extension-app-pin-forum-post = 포럼 게시물 { $thread } 고정
+extension-app-unpin-forum-post = 포럼 게시물 { $thread } 고정 해제
+extension-app-rename-thread =
+    스레드 { $thread } 이름 변경:
+    { $name }
+extension-app-open-friend-dm = 친구 { $user }와의 다이렉트 메시지 열기
+extension-app-set-friend-nickname =
+    친구 { $user }의 닉네임 설정(비워 두면 지워짐):
+    { $text }
+extension-app-set-user-note =
+    사용자 { $user }에 대한 내 메모 교체(비워 두면 지워짐):
+    { $text }
+extension-app-add-friend =
+    다음 사용자에게 친구 요청 보내기:
+    { $username }
+extension-app-remove-friend = 사용자 { $user }를 친구에서 삭제
+extension-app-accept-friend-request = 사용자 { $user }의 친구 요청 수락
+extension-app-reject-friend-request = 사용자 { $user }의 친구 요청 거절
+extension-app-block-user = 사용자 { $user } 차단
+extension-app-unblock-user = 사용자 { $user } 차단 해제
+extension-app-enable-activity-sharing = 감지된 게임 활동 공유 켜기
+extension-app-disable-activity-sharing = 감지된 게임 활동 공유 끄기
+extension-app-change-profile = Discord 프로필 변경:
+extension-app-bio = 자기소개(비워 두면 지워짐)
+extension-app-pronouns = 대명사(비워 두면 지워짐)
+extension-app-accent-color = 강조 색상
+extension-app-clear-display-name = 표시 이름 지우기
+extension-app-clear-accent-color = 강조 색상 지우기
+extension-app-change-status = 상태 변경:
+extension-app-custom-status = 사용자 지정 상태(비워 두면 지워짐)
+extension-app-clear-after = 다음 시간(초) 후 지우기(0은 지우지 않음)
+extension-app-change-audio-settings = 기기 오디오 설정 변경:
+extension-app-input-gain = 입력 게인(%)
+extension-app-output-gain = 출력 게인(%)
+extension-app-automatic-gain = 자동 게인
+extension-app-microphone-sensitivity = 마이크 감도(dBFS)
+extension-app-microphone-always-open = 마이크 감도: 항상 켜짐
+extension-app-change-participant-audio = 참가자 { $user }의 로컬 오디오 변경:
+extension-app-volume = 음량(%)
+extension-app-locally-muted = 로컬 음소거
+extension-app-change-stream-audio = 로컬 화면 공유 오디오 변경:
+extension-app-muted = 음소거
+extension-app-watch-stream = 참가자 { $user }의 현재 방송 시청
+extension-app-stop-watching = 현재 방송 시청 중지
+extension-app-decline-call = 채널 { $channel }의 수신 통화 거절
+extension-app-join-voice =
+    채널 { $channel }의 음성에 참여
+    수신자 호출: { $ring }
+    마이크 음소거: { $muted }
+    헤드셋 음소거: { $deafened }
+    마이크가 켜진 상태로 참여하면 내 오디오가 전송될 수 있습니다. 통화를 전환하려면 앱의 전환 확인도 필요합니다.
+extension-app-enable-camera = 현재 통화에서 카메라를 켭니다. 내 영상이 통화 참가자에게 공유됩니다.
+extension-app-disable-camera = 현재 통화에서 카메라 끄기
+extension-app-open-attachment-picker = 채널 { $channel }에 파일을 첨부하도록 시스템 파일 선택기 열기
+extension-app-unchanged = 변경 없음
+extension-app-select-audio-devices =
+    로컬 오디오 장치 선택
+    마이크: { $input }
+    스피커: { $output }
+extension-app-refresh-media-devices = 로컬 마이크, 스피커, 카메라 새로 고침
+extension-app-select-camera = 로컬 카메라 선택: { $device }
+extension-app-system-default = 시스템 기본값
+extension-app-open-screen-share-picker = 현재 통화의 화면 공유 선택기 열기
+extension-app-stop-screen-share = 현재 통화에서 화면 공유 중지
+extension-app-channel-mute-off = 채널 { $channel } 음소거 끄기
+extension-app-channel-mute-forever = 채널 { $channel }을 영구 음소거
+extension-app-channel-mute-seconds = 채널 { $channel }을 { $seconds }초 동안 음소거
+extension-app-channel-notifications = 채널 { $channel }의 알림 수준을 { $level }(으)로 설정
+extension-app-hide-muted-channels = 서버 { $server }에서 음소거된 채널 숨기기
+extension-app-show-muted-channels = 서버 { $server }에서 음소거된 채널 표시
+extension-app-notify-all = 모든 메시지 알림
+extension-app-notify-mentions = 멘션만 알림
+extension-app-notify-nothing = 알림 없음
+extension-app-notify-default = 서버 기본 알림 사용
+extension-app-mute = 음소거
+extension-app-unmute = 음소거 해제
+extension-app-suppress-everyone = @everyone 및 @here 숨기기
+extension-app-allow-everyone = @everyone 및 @here 허용
+extension-app-suppress-roles = 역할 멘션 숨기기
+extension-app-allow-roles = 역할 멘션 허용
+extension-app-server-notifications = 서버 { $server }: { $changes }
+extension-app-create-channel =
+    서버 { $server }에 { $kind } 채널 만들기:
+    { $name }
+extension-app-create-category =
+    서버 { $server }에 카테고리 만들기:
+    { $name }
+extension-app-duplicate-channel =
+    채널 { $channel }을 다음 이름으로 복제:
+    { $name }
+extension-app-edit-channel =
+    채널 { $channel } 편집:
+    이름: { $name }
+    주제: { $topic }
+extension-app-delete-channel = 채널 { $channel }을 영구 삭제합니다. 되돌릴 수 없습니다.
+extension-app-move-channel = 채널 { $channel }을 상위 { $parent }의 위치 { $position }(으)로 이동
+extension-app-automatic = 자동
+extension-app-create-server-invite =
+    서버 { $server } 초대 만들기
+    채널: { $channel }
+    만료: { $seconds }초 후
+    최대 사용 횟수: { $uses }
+    임시 멤버십: { $temporary }
+extension-app-leave-server = 서버 { $server }에서 나갑니다. 계정에서 서버가 제거됩니다.
+extension-app-update-server-settings = 서버 { $server }의 설정 변경
+extension-app-create-role = 서버 { $server }에 역할 만들기: { $name }
+extension-app-new-role = 새 역할
+extension-app-edit-role = 서버 { $server }의 역할 { $role } 편집
+extension-app-delete-role = 서버 { $server }에서 역할 { $role }을 영구 삭제합니다. 되돌릴 수 없습니다.
+extension-app-move-role = 서버 { $server }의 역할 { $role }을 위치 { $position }(으)로 이동
+extension-app-assign-member-role = 서버 { $server }의 멤버 { $user }에게 역할 { $role } 부여
+extension-app-remove-member-role = 서버 { $server }의 멤버 { $user }에게서 역할 { $role } 제거
+extension-app-set-member-nickname =
+    서버 { $server }에서 멤버 { $user }의 닉네임 설정:
+    { $nickname }
+extension-app-kick-member = 서버 { $server }에서 멤버 { $user }를 추방합니다. 즉시 접근 권한을 잃습니다.
+extension-app-prune-members = 서버 { $server }에서 { $days }일 동안 활동하지 않은 멤버 정리
+extension-app-preview-prune-members = 서버 { $server }에서 { $days }일 동안 활동하지 않은 멤버 정리 미리 보기
+extension-app-show-member-list = 서버 { $server }에서 멤버 목록 표시
+extension-app-hide-member-list = 서버 { $server }에서 멤버 목록 숨기기
+extension-app-rename-emoji = 서버 { $server }의 이모지 { $emoji } 이름을 { $name }(으)로 변경
+extension-app-delete-emoji = 서버 { $server }에서 이모지 { $emoji }를 영구 삭제합니다. 되돌릴 수 없습니다.
+extension-app-leave-group = 그룹 대화 { $channel }에서 나가기
+extension-app-rename-group =
+    그룹 대화 { $channel } 이름 변경:
+    { $name }
+extension-app-close-dm = 다이렉트 대화 { $channel } 닫기
+extension-app-mute-conversation = 대화 { $channel } 음소거
+extension-app-unmute-conversation = 대화 { $channel } 음소거 해제
+extension-app-navigate = 채널 { $channel } 열기
+extension-app-home = 친구 / 홈 열기
+extension-app-open-profile = 사용자 { $user }의 프로필 열기
+extension-app-jump-to-message = 채널 { $channel }의 메시지 { $message } 열기
+extension-app-search =
+    이 대화에서 검색:
+    { $query }
+extension-app-notice =
+    이 로컬 알림 표시:
+    { $text }
+extension-app-copy-text =
+    클립보드 텍스트를 다음으로 바꾸기:
+    { $text }
+extension-app-set-voice = 현재 통화를 { $muted }, { $deafened } 상태로 설정
+extension-app-muted-state = 마이크 음소거
+extension-app-unmuted-state = 마이크 켬
+extension-app-deafened-state = 헤드셋 음소거
+extension-app-undeafened-state = 헤드셋 켬
+extension-app-leave-voice = 현재 음성 통화 나가기
+extension-app-change-local-settings = 로컬 읽기 설정 변경:
+extension-app-show-members = 멤버 표시
+extension-app-hide-media-links = 미디어 링크 숨기기
+extension-app-scroll-speed = 스크롤 속도
+extension-app-change-notification-settings = 로컬 알림 설정 변경:
+extension-app-sound-volume = 소리 음량
+extension-app-sound-new-message = 새 메시지 소리
+extension-app-sound-current-channel = 현재 채널 소리
+extension-app-sound-incoming-ring = 수신 벨소리
+extension-app-sound-outgoing-ring = 발신 벨소리
+extension-app-sound-disable = 소리 끄기
+extension-app-sound-unread-badge = 읽지 않음 배지
+extension-app-sound-mute = 음소거 소리
+extension-app-sound-unmute = 음소거 해제 소리
+extension-app-sound-deafen = 헤드셋 음소거 소리
+extension-app-sound-undeafen = 헤드셋 음소거 해제 소리
+extension-app-sound-camera-on = 카메라 켜기 소리
+extension-app-sound-screen-share = 화면 공유 소리
+extension-app-sound-user-join = 사용자 참여 소리
+extension-app-sound-user-leave = 사용자 퇴장 소리
+extension-app-apply-delete-message = 적용: 메시지 삭제
+extension-app-apply-send-message = 적용: 메시지 보내기
+extension-app-apply-join-call = 적용: 통화 참여
+extension-app-apply-enable-camera = 적용: 카메라 켜기
+extension-app-apply-open-external-link = 적용: 외부 링크 열기
+extension-app-apply-confirm-action = 적용: 작업 확인
+extension-app-apply-copy-text = 적용: 텍스트 복사
+extension-app-apply-show-notice = 적용: 알림 표시
+extension-app-apply-change-call-audio = 적용: 통화 오디오 변경
+extension-app-apply-leave-call = 적용: 통화 나가기
+extension-app-apply-change-settings = 적용: 설정 변경
+extension-app-apply-change-notifications = 적용: 알림 변경
+extension-app-apply-search = 적용: 검색
+extension-app-apply-open-view = 적용: 화면 열기
+extension-app-open-view-friends = 친구 / 홈 열기
+extension-app-open-view-search = 대화 검색 열기
+extension-app-open-view-pins = 고정 메시지 열기
+extension-app-open-view-members = 대화 멤버 열기
+extension-app-open-view-threads = 스레드 열기
+extension-app-open-view-settings = 일반 설정 열기
+extension-app-open-view-account = 계정 설정 열기
+extension-app-open-view-profile-settings = 프로필 설정 열기
+extension-app-open-view-appearance = 모양 설정 열기
+extension-app-open-view-messaging-permissions = 메시지 권한 설정 열기
+extension-app-open-view-notifications = 알림 설정 열기
+extension-app-open-view-activity = 활동 설정 열기
+extension-app-open-view-extensions = 확장 프로그램 설정 열기
+extension-app-open-view-themes = 테마 설정 열기
+extension-app-open-view-voice-settings = 음성 설정 열기
+extension-app-open-view-keybinds = 키보드 단축키 설정 열기
+extension-app-open-view-storage = 데이터 및 개인정보 설정 열기
+extension-app-open-view-updates = 업데이트 설정 열기
+extension-app-background-change-failed = { $plugin }의 백그라운드 변경이 적용되지 않았습니다: { $error }
+extensions-ui-menu-action-discarded = 계정이 바뀌어 메뉴 작업이 취소되었습니다.
+extensions-ui-background-changes-dropped = { $id }의 백그라운드 변경이 삭제되었습니다: 대기 중인 변경이 너무 많습니다
+extensions-ui-result-discarded = 대화나 초안이 바뀌어 결과가 취소되었습니다.
+extensions-ui-busy = 확장 프로그램이 사용 중입니다. 현재 작업이 끝난 뒤 다시 시도하세요.
+extensions-ui-disable = 비활성화
+extensions-ui-extension-tool = 확장 프로그램 도구
+extensions-ui-rich-presence-subtitle = 활동을 만들고 미리 본 뒤 준비되면 적용하세요.
+extensions-ui-draft-changed = 초안이 바뀌었거나 제안이 초안 한도를 초과합니다.
+extension-error-invalid-identifier = 잘못된 ID
+extension-error-this-action-is-no-longer-available-refresh-the = 이 작업은 더 이상 사용할 수 없습니다. 앱 데이터를 새로 고치세요
+extension-error-the-friend-is-unavailable-or-server-settings-need = 친구를 사용할 수 없거나 서버 설정을 확인해야 합니다
+extension-error-opening-this-direct-conversation-is-no-longer-available = 이 다이렉트 대화를 더 이상 열 수 없습니다
+extension-error-this-user-is-not-available-in-the-current = 현재 세션에서 이 사용자를 사용할 수 없습니다
+extension-error-invalid-presence-status = 잘못된 상태
+extension-error-system-clock-is-unavailable = 시스템 시계를 사용할 수 없습니다
+extension-error-system-clock-is-out-of-range = 시스템 시계가 범위를 벗어났습니다
+extension-error-expiry-is-out-of-range = 만료 시간이 범위를 벗어났습니다
+extension-error-invalid-presence-preferences = 잘못된 상태 설정
+extension-error-invalid-microphone-profile = 잘못된 마이크 프로필
+extension-error-invalid-suppression-mode = 잘못된 소음 억제 모드
+extension-error-invalid-microphone-processing-settings = 잘못된 마이크 처리 설정
+extension-error-there-is-no-active-voice-call = 진행 중인 음성 통화가 없습니다
+extension-error-this-remote-participant-is-no-longer-in-the = 이 참가자는 더 이상 통화에 없습니다
+extension-error-the-local-participant-mute-limit-has-been-reached = 로컬 참가자 음소거 한도에 도달했습니다
+extension-error-there-is-no-watched-stream = 시청 중인 방송이 없습니다
+extension-error-the-selected-conversation-is-no-longer-available = 선택한 대화를 더 이상 사용할 수 없습니다
+extension-error-the-microphone-is-no-longer-available = 마이크를 더 이상 사용할 수 없습니다
+extension-error-the-speaker-device-is-no-longer-available = 스피커 장치를 더 이상 사용할 수 없습니다
+extension-error-the-camera-is-no-longer-available = 카메라를 더 이상 사용할 수 없습니다
+extension-error-screen-sharing-is-unavailable-in-the-current-call = 현재 통화에서는 화면 공유를 사용할 수 없습니다
+extension-error-there-is-no-active-screen-share = 진행 중인 화면 공유가 없습니다
+extension-error-this-stream-is-no-longer-available = 이 방송을 더 이상 사용할 수 없습니다
+extension-error-this-incoming-call-is-no-longer-available = 이 수신 통화를 더 이상 사용할 수 없습니다
+extension-error-the-selected-conversation-changed-or-is-no-longer = 선택한 대화가 바뀌었거나 더 이상 접근할 수 없습니다
+extension-error-invalid-custom-emoji-name = 잘못된 사용자 지정 이모지 이름
+extension-error-invalid-reaction-emoji = 잘못된 반응 이모지
+extension-error-invalid-pin-cursor = 잘못된 고정 커서
+extension-error-the-pin-cursor-changed-request-the-current-page = 고정 커서가 바뀌었습니다. 현재 페이지를 다시 요청하세요
+extension-error-invalid-archive-cursor = 잘못된 보관 커서
+extension-error-this-user-is-not-known-in-the-current = 현재 세션에서 알 수 없는 사용자입니다
+extension-error-profile-is-unavailable = 프로필을 사용할 수 없습니다
+extension-error-gif-search-is-unavailable = GIF 검색을 사용할 수 없습니다
+extension-error-messaging-settings-are-unavailable = 메시지 설정을 사용할 수 없습니다
+extension-error-server-folders-are-unavailable = 서버 폴더를 사용할 수 없습니다
+extension-error-the-server-folder-layout-changed-run-the-extension = 서버 폴더 구성이 바뀌었습니다. 확장 프로그램을 다시 실행하세요
+extension-error-server-administration-is-unavailable-with-the-current-permissions = 현재 권한으로는 서버를 관리할 수 없습니다
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = 보낼 수 없거나 입력 한도를 초과합니다
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = 답장할 수 없거나 입력 한도를 초과합니다
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = 현재 대화에서 이 스티커를 사용할 수 없습니다
+extension-error-this-conversation-is-no-longer-accessible = 이 대화에 더 이상 접근할 수 없습니다
+extension-error-marking-this-message-unread-is-unavailable = 이 메시지를 읽지 않음으로 표시할 수 없습니다
+extension-error-unread-navigation-is-unavailable = 읽지 않은 메시지로 이동할 수 없습니다
+extension-error-this-action-is-unavailable-with-the-current-permissions = 현재 권한, 데이터 또는 진행 중인 작업 때문에 이 작업을 사용할 수 없습니다
+extension-error-invalid-permission-allow-mask = 잘못된 허용 권한 마스크
+extension-error-invalid-permission-deny-mask = 잘못된 거부 권한 마스크
+extension-error-the-server-has-no-accessible-channel = 서버에 접근 가능한 채널이 없습니다
+extension-error-the-server-has-no-manageable-channel = 서버에 관리할 수 있는 채널이 없습니다
+extension-error-invalid-channel-kind = 잘못된 채널 유형
+extension-error-the-server-has-no-channel-where-invites-can = 서버에 초대를 만들 수 있는 채널이 없습니다
+extension-error-invalid-permission-mask = 잘못된 권한 마스크
+extension-error-incomplete-role-patch = 불완전한 역할 변경
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = 현재 권한, 불러온 데이터 또는 진행 중인 작업 때문에 이 작업을 사용할 수 없습니다
+extension-error-load-this-server-s-settings-before-changing-them = 변경하기 전에 이 서버의 설정을 불러오세요
+extension-error-unsupported-app-action = 지원되지 않는 앱 작업
+extension-error-background-changes-are-not-granted-for-this-action = 이 작업에는 백그라운드 변경 권한이 없습니다
+extension-error-the-extension-is-no-longer-enabled = 확장 프로그램이 더 이상 켜져 있지 않습니다
+extension-error-the-account-or-conversation-changed-run-the-extension = 계정이나 대화가 바뀌었습니다. 확장 프로그램을 다시 실행하세요.
+extension-error-the-watched-stream-changed-run-the-extension-again = 시청 중인 방송이 바뀌었습니다. 확장 프로그램을 다시 실행하세요.
+extension-error-the-call-changed-run-the-extension-again = 통화가 바뀌었습니다. 확장 프로그램을 다시 실행하세요.
+extension-error-invalid-channel-identifier = 잘못된 채널 ID
+extension-error-camera-capture-is-unavailable = 카메라 캡처를 사용할 수 없습니다
+extension-error-no-active-call = 진행 중인 통화가 없습니다
+extension-error-camera-controls-are-unavailable = 카메라 컨트롤을 사용할 수 없습니다
+extension-error-the-external-url-is-invalid = 외부 URL이 잘못되었습니다
+extension-error-finish-editing-server-settings-first = 먼저 서버 설정 편집을 끝내세요
+extension-error-search-is-unavailable-while-disconnected = 연결이 끊긴 동안에는 검색할 수 없습니다
+extension-error-pinned-messages-are-unavailable = 고정 메시지를 사용할 수 없습니다
+extension-error-choose-a-conversation-first = 먼저 대화를 선택하세요
+extension-error-threads-are-unavailable-in-this-conversation = 이 대화에서는 스레드를 사용할 수 없습니다
+extension-error-invalid-user-identifier = 잘못된 사용자 ID
+extension-error-this-search-is-unavailable-or-invalid = 이 검색은 사용할 수 없거나 잘못되었습니다
+extension-error-speaking-is-unavailable-in-this-call = 이 통화에서는 말할 수 없습니다
+extension-error-call-controls-are-unavailable = 통화 컨트롤을 사용할 수 없습니다
+extension-error-this-channel-is-not-readable-in-the-current = 현재 세션에서 이 채널을 읽을 수 없습니다
+extension-error-invalid-message-identifier = 잘못된 메시지 ID
+extension-error-the-voice-call-changed-or-its-controls-are = 음성 통화가 바뀌었거나 컨트롤을 사용할 수 없습니다. 확장 프로그램을 다시 실행하세요.
+app-leave-account-title = 이 계정에서 나갈까요?
+app-leave-session-title = 이 세션을 종료할까요?
+app-leave-account-message = 저장된 텍스트 초안은 전환 후에도 유지되지만, 선택한 파일은 다시 선택해야 합니다. 이 계정은 계정 전환 목록에 남습니다.
+app-leave-session-message = 로그아웃하면 저장된 텍스트 초안을 포함한 로컬 계정 데이터가 삭제되며, 선택한 파일은 다시 선택해야 합니다.
+app-leave-confirm = 버리고 계속
+app-leave-cancel = 계속 작업
+app-leave-note-theme-changes = 저장하지 않은 테마 변경 사항은 삭제됩니다.
+app-leave-note-forgetting = 저장된 로그인 삭제가 끝날 때까지 기다리세요.
+app-leave-note-extension-cleanup = 닫기 전에 확장 프로그램 데이터를 삭제하는 중입니다.
+app-leave-note-cache-cleanup = 캐시된 기록 정리가 대기 중입니다. 지금 닫으면 삭제된 메시지가 디스크에 남을 수 있습니다.
+sign-in-forget-title = { $name }을(를) 삭제할까요?
+sign-in-forget-signed-in-message = 현재 로그인한 계정입니다. 로그아웃되며, 이 기기에 저장된 로그인 정보, 캐시된 기록, 초안이 삭제됩니다.
+sign-in-forget-message = 이 기기에 저장된 로그인 정보, 캐시된 기록, 초안이 삭제됩니다. Discord 계정 자체는 그대로이며 언제든 다시 로그인할 수 있습니다.
+sign-in-forget-confirm = 계정 삭제
+sign-in-forget-cancel = 유지
+extension-app-request-public-archives = 채널 { $channel }의 공개 보관 스레드 불러오기
+extension-app-request-private-archives = 채널 { $channel }의 비공개 보관 스레드 불러오기
+extension-app-request-joined-private-archives = 채널 { $channel }에서 참여한 비공개 보관 스레드 불러오기
+extension-app-open-server-emoji = 서버 { $server }의 이모지 설정 페이지 열기
+extension-app-open-server-members = 서버 { $server }의 멤버 설정 페이지 열기
+extension-app-open-server-roles = 서버 { $server }의 역할 설정 페이지 열기
+extension-app-open-server-invites = 서버 { $server }의 초대 설정 페이지 열기
+extension-app-open-server-audit-log = 서버 { $server }의 감사 로그 페이지 열기
+extension-app-create-text-channel =
+    서버 { $server }에 텍스트 채널 만들기:
+    { $name }
+extension-app-create-voice-channel =
+    서버 { $server }에 음성 채널 만들기:
+    { $name }
+extension-app-create-forum-channel =
+    서버 { $server }에 포럼 채널 만들기:
+    { $name }
 
 ## crates/ui/src/voice.rs (stage)
 # Context: stage
@@ -5575,7 +6321,7 @@ guild-tag-loading = 서버 정보 불러오는 중…
 guild-tag-open-server = 서버 열기
 guild-tag-retry = 다시 시도
 guild-tag-online = { $count }명 온라인
-member-total-count = 멤버 { $count }명
+folder-server-count = 서버 { $count }개
 guild-tag-members = 멤버: { $count }
 guild-tag-close = 서버 정보 닫기
 guild-tag-click-hint = 클릭하여 서버 정보 보기
@@ -5586,3 +6332,733 @@ guild-tag-error-capacity = 서버 정보 요청 또는 응답이 안전 용량�
 guild-tag-error-forbidden = 권한이 거부되었습니다.
 guild-tag-error-rate-limited = 요청 제한에 도달했습니다. 잠시 후 다시 시도해 주세요.
 guild-tag-error-network = 연결에 실패했습니다.
+
+# Native system tray menu
+tray-show = Serein 표시
+tray-minimize = Serein 최소화
+tray-mute = 마이크 음소거
+tray-deafen = 소리 끄기
+tray-restart = Serein 다시 시작
+tray-unread = 읽지 않은 멘션 및 다이렉트 메시지: { $count }
+tray-in-voice = 음성 채널: { $channel }
+
+notification-settings-sound-new-message = 새 메시지
+notification-settings-sound-current-channel = 현재 읽고 있는 채널의 새 메시지
+notification-settings-sound-incoming-ring = 수신 통화
+notification-settings-sound-outgoing-ring = 발신 통화
+notification-settings-sound-microphone-muted = 마이크 음소거
+notification-settings-sound-microphone-unmuted = 마이크 음소거 해제
+notification-settings-sound-deafen = 소리 및 마이크 음소거
+notification-settings-sound-undeafen = 소리 및 마이크 음소거 해제
+notification-settings-sound-camera-on = 카메라 켜짐
+notification-settings-sound-screen-share-started = 화면 공유 시작
+notification-settings-sound-call-joined = 통화 참여
+notification-settings-sound-user-left-call = 사용자가 통화에서 나감
+notification-settings-sound-viewer-joined-stream = 시청자가 방송에 참여함
+
+# Keyboard shortcut action labels and help
+keybinds-action-show-shortcuts = 키보드 단축키 목록 표시
+keybinds-action-open-settings = 설정 열기
+keybinds-action-switch-conversation = 대화 전환
+keybinds-action-search-conversation = 현재 대화 검색
+keybinds-action-close-overlay = 설정 또는 대화 상자 닫기
+keybinds-action-navigate-back = 뒤로 이동
+keybinds-action-navigate-forward = 앞으로 이동
+keybinds-action-previous-channel = 이전 채널
+keybinds-action-next-channel = 다음 채널
+keybinds-action-previous-unread-channel = 이전 읽지 않은 채널
+keybinds-action-next-unread-channel = 다음 읽지 않은 채널
+keybinds-action-previous-server = 이전 서버
+keybinds-action-next-server = 다음 서버
+keybinds-action-toggle-server-list = 서버 목록 표시 전환
+keybinds-action-mark-channel-read = 채널을 읽음으로 표시
+keybinds-action-open-emoji-picker = 이모지 선택기 열기
+keybinds-action-open-gif-picker = GIF 선택기 열기
+keybinds-action-open-sticker-picker = 스티커 선택기 열기
+keybinds-action-insert-new-line = 새 줄 삽입
+keybinds-action-edit-last-message = 마지막으로 편집 가능한 메시지 편집
+keybinds-action-bold = 굵게
+keybinds-action-italic = 기울임꼴
+keybinds-action-underline = 밑줄
+keybinds-action-strikethrough = 취소선
+keybinds-action-inline-code = 인라인 코드
+keybinds-action-code-block = 코드 블록
+keybinds-action-push-to-mute = 누르고 음소거
+keybinds-action-toggle-mute = 마이크 음소거 전환
+keybinds-action-toggle-deafen = 소리 및 마이크 음소거 전환
+keybinds-action-copy-issue-diagnostics = 진단 정보 복사
+keybinds-section-navigation-description = 마우스를 사용하지 않고 Serein을 탐색합니다.
+keybinds-section-chat = 채팅
+keybinds-section-chat-description = 열려 있는 대화에서 작업합니다.
+keybinds-section-messages-description = 입력란 단축키는 메시지를 작성할 때만 활성화됩니다.
+keybinds-section-formatting-description = 입력란에서 서식을 적용하거나 제거합니다.
+keybinds-section-development-description = 문제 신고를 위한 빌드 및 환경 정보를 복사합니다.
+keybinds-section-voice-description = 통화 중 마이크와 수신 음성을 제어합니다.
+keybinds-release-delay = 누르고 말하기 해제 지연
+keybinds-release-delay-description = 키를 놓은 뒤에도 잠시 송신을 계속하여 단어 끝부분이 잘리지 않도록 합니다.
+keybinds-conflict = 이미 { $name }에 지정되어 있습니다.
+keybinds-status-no-global-voice = 전역으로 설정된 음성 단축키가 없습니다. Serein 창이 활성화되어 있을 때 작동합니다.
+
+# Runtime settings localization
+messaging-permissions-spam-all = 모든 스팸 필터링
+messaging-permissions-spam-non-friends = 친구가 아닌 사람의 메시지 필터링
+messaging-permissions-spam-recommended = 권장
+messaging-permissions-spam-off = 스팸 필터링 안 함
+messaging-permissions-allow-other-member-dms = 다른 서버 멤버의 DM 허용
+messaging-permissions-filter-unknown-members = 모르는 서버 멤버의 메시지 필터링
+messaging-permissions-filter-unknown-members-description = 모르는 사람의 메시지를 메시지 요청으로 이동합니다.
+messaging-permissions-friend-everyone = 모두
+messaging-permissions-friend-friends-of-friends = 친구의 친구
+messaging-permissions-friend-server-members-description = 다이렉트 메시지를 허용한 서버에서만 가능합니다.
+messaging-permissions-personalized-messages = 개인화된 메시지 표시
+messaging-permissions-personalized-messages-description = 받은 친구 요청의 개인화된 메시지를 표시합니다. 요청을 수락하면 메시지는 DM에 남습니다.
+messaging-permissions-game-friend-dms-description = 연결된 게임의 친구가 게임이 실행 중이 아니어도 DM과 플레이 초대를 보낼 수 있습니다.
+messaging-permissions-game-dms-same-game = 같은 게임을 플레이하는 사람의 DM만 표시
+messaging-permissions-game-dms-off = DM 표시 안 함
+voice-settings-stop-preview = 미리 보기 중지
+voice-settings-preview-camera = 카메라 미리 보기
+voice-settings-profile-isolation = 음성 격리
+voice-settings-profile-isolation-description = 음성을 위한 자동 소음 억제, 에코 제거 및 자동 게인 조절.
+voice-settings-profile-studio = 스튜디오
+voice-settings-profile-studio-description = 소음 억제, 에코 제거 또는 자동 게인 조절 없이 마이크 사용.
+voice-settings-profile-custom = 사용자 지정
+voice-settings-profile-custom-description = 소음 억제, 감도 및 처리를 선택합니다.
+voice-settings-suppression-fallback = RNNoise가 활성화되었습니다. 기기 부하가 높아 DeepFilterNet을 사용할 수 없습니다.
+voice-settings-input-level = 입력 레벨: { $level } dBFS
+voice-settings-suppression-auto-description = DeepFilterNet을 사용하며 기기 부하가 높을 때 RNNoise를 사용합니다.
+voice-settings-suppression-moderate = 보통
+voice-settings-suppression-very-high = 매우 높음
+voice-settings-microphone-quality = 마이크 품질
+voice-settings-microphone-quality-description = 통화 중 상대에게 전달되는 마이크 음질입니다. 즉시 적용됩니다.
+voice-settings-quality-channel = Discord 표준
+voice-settings-quality-channel-description = 채널 비트레이트(서버에서 높이지 않았다면 64 kb/s), 손실 패킷 복구 지원. Discord와 같으며 Wi-Fi 및 모바일 연결에 적합합니다.
+voice-settings-quality-maximum = 최대
+voice-settings-quality-maximum-description = 510 kb/s 스테레오, 발화 중 업로드 약 0.5 Mb/s, 손실 복구 없음. 안정적인 유선 연결에서 음악 및 악기에 적합합니다.
+voice-camera-preview-blocked = 통화 중에는 미리 보기가 꺼집니다. 통화에서 카메라를 켜면 여기에 표시됩니다.
+voice-camera-settings-changed = 카메라 설정이 변경되었습니다. 카메라 미리 보기를 눌러 적용하세요.
+voice-camera-opening = 카메라 여는 중…
+voice-camera-local-preview = 로컬 카메라 미리 보기 · 공유 안 함
+voice-camera-looking = 카메라 검색 중…
+voice-camera-discovery-start-failed = 카메라 검색을 시작하지 못했습니다
+voice-camera-not-found = 카메라를 찾지 못했습니다. 연결 또는 가상 카메라 설치를 확인한 후 새로 고치세요.
+voice-camera-loaded = 카메라 목록을 불러왔습니다
+voice-camera-discovery-stopped = 카메라 검색이 중지되었습니다
+voice-camera-discovery-failed = 카메라 검색 실패
+keybinds-status-ready = 전역 음성 단축키가 활성화되었습니다.
+keybinds-status-disabled = 전역 단축키가 꺼져 있습니다. Serein 창이 활성화되면 작동합니다.
+keybinds-status-wayland-pending = 데스크톱 대화 상자에서 전역 음성 단축키를 승인하세요.
+keybinds-status-wayland-unavailable = 전역 단축키가 거부되었거나 GlobalShortcuts 포털을 사용할 수 없습니다. Serein 창이 활성화되면 작동합니다.
+keybinds-status-unavailable = 이 시스템에서 전역 음성 단축키를 사용할 수 없습니다. Serein 창이 활성화되면 작동합니다.
+keybinds-status-invalid = 일부 음성 단축키를 전역 등록할 수 없습니다. Serein 창이 활성화되면 작동합니다.
+keybinds-status-modifier-required = 전역 음성 단축키에 Ctrl, Alt, Shift 또는 Command를 추가하세요. Serein 창이 활성화되면 작동합니다.
+keybinds-status-input-monitoring = 다른 앱에서 단일 키를 사용하려면 시스템 설정 > 개인정보 보호 및 보안 > 입력 모니터링에서 Serein을 허용하세요.
+extensions-ui-add-tool = 대화에 새 도구를 추가하세요.
+extensions-ui-description-anonymise-file-names = 첨부 파일에 무작위 이름을 지정해 원래 파일 이름을 보내지 않습니다. 모든 플랫폼에서 사용할 수 있습니다.
+extensions-ui-description-clear-urls = 보내는 URL에서 추적 요소를 자동 제거합니다. 모든 플랫폼에서 사용할 수 있습니다.
+extensions-ui-description-copy-emoji-markdown = 이모지 선택기와 반응에서 이모지를 <:blobcatcozy:1026533070955872337> 같은 형식으로 복사합니다.
+extensions-ui-description-reverse-image-search = 우클릭 메뉴에서 Google Lens, Bing, Yandex, TinEye 또는 SauceNAO로 이미지를 검색합니다.
+extensions-ui-description-thinner-dark-text = 어두운 배경의 밝은 글자를 윤곽을 두껍게 하지 않고 그립니다. 웹 브라우저에 더 가깝습니다.
+extensions-ui-description-light-text = 글꼴에 더 가는 서체가 있으면 라이트 모드와 다크 모드에서 일반 텍스트를 그 서체로 그립니다.
+extensions-ui-description-message-delete-protector = 현재 세션에서 이미 본 메시지를 삭제 후에도 빨간색으로 표시합니다. 비활성화하거나 로그아웃하면 지워집니다.
+voice-settings-suppression-low = 낮음
+voice-settings-suppression-high = 높음
+
+## Theme editor runtime labels
+
+theme-editor-runtime-save-name = 저장하기 전에 테마 이름과 작성자 이름을 입력하세요.
+theme-editor-runtime-save-license = 저장하기 전에 라이선스와 버전을 입력하세요.
+theme-editor-runtime-save-manifest = 라이선스, 버전 및 선택 사항인 소스 URL을 확인하세요.
+theme-editor-runtime-save-color = 강조 표시된 색상 값을 수정하세요.
+theme-editor-runtime-save-opacity = 이미지와 영역의 불투명도를 0%에서 100% 사이로 유지하세요.
+theme-editor-runtime-save-gradient = 강조 표시된 그라데이션 값을 수정하세요.
+theme-editor-runtime-save-settings = 저장하기 전에 나머지 테마 설정을 확인하세요.
+theme-editor-runtime-placeholder-name = 내 테마
+theme-editor-runtime-placeholder-author = 내 이름
+theme-editor-runtime-image-fit = 이미지 맞춤
+theme-editor-runtime-start-color = 시작 색상
+theme-editor-runtime-end-color = 끝 색상
+theme-editor-runtime-body-text = 본문
+theme-editor-runtime-headings = 제목
+theme-editor-runtime-buttons = 버튼
+theme-editor-runtime-icons = 아이콘
+theme-editor-runtime-small-text = 작은 텍스트
+theme-editor-runtime-code = 코드
+theme-editor-runtime-control-height = 컨트롤 높이
+theme-editor-runtime-item-spacing = 항목 간격
+theme-editor-runtime-button-padding = 버튼 안쪽 여백
+theme-editor-runtime-control-corners = 컨트롤 모서리
+theme-editor-runtime-window-corners = 창 모서리
+theme-editor-runtime-menu-corners = 메뉴 모서리
+theme-editor-runtime-discard-title = 저장하지 않은 테마를 버릴까요?
+theme-editor-runtime-discard-description = 변경 사항이 저장되지 않았습니다.
+theme-editor-runtime-top = 상단
+theme-editor-runtime-header = 헤더
+theme-editor-runtime-window-background = 창 배경
+theme-editor-runtime-sidebar = 사이드바
+theme-editor-runtime-message-area = 메시지 영역
+theme-editor-runtime-cards = 카드 및 메시지 입력
+theme-editor-runtime-hover = 마우스 오버
+theme-editor-runtime-selection = 선택
+theme-editor-runtime-borders = 테두리
+theme-editor-runtime-secondary-text = 보조 텍스트
+theme-editor-runtime-accent-text = 강조색 위 텍스트
+theme-editor-runtime-success = 성공
+theme-editor-runtime-warning = 경고
+theme-editor-runtime-danger = 오류 및 위험
+theme-editor-runtime-mention-background = 멘션 배경
+theme-editor-runtime-mention-text = 멘션 텍스트
+theme-editor-runtime-accent-description = 버튼, 선택 및 강조 표시
+theme-editor-runtime-text-description = 메시지 및 일반 레이블
+theme-editor-runtime-muted-description = 시간 표시와 보조 텍스트
+theme-editor-runtime-sidebar-description = 채널, 대화 및 멤버 목록
+theme-editor-runtime-message-description = 메시지 뒤 배경
+theme-editor-runtime-horizontal = 가로
+theme-editor-runtime-vertical = 세로
+
+## Rich presence runtime labels
+
+rich-presence-runtime-profile-preview = 프로필 미리 보기
+rich-presence-runtime-artwork-placeholder = 적용하면 이미지가 로드됩니다. 이 초안 미리 보기에는 대체 이미지가 표시됩니다.
+rich-presence-runtime-empty-title = 여기에 활동이 표시됩니다
+rich-presence-runtime-empty-description = 애플리케이션 ID와 활동 이름을 입력하고 미리 보기를 선택하세요.
+rich-presence-runtime-sharing-off = 활동 공유가 꺼져 있습니다. 설정 > 등록된 게임에서 활성화하여 활동을 게시하세요.
+rich-presence-runtime-demo = 오프라인 데모입니다. 게시되지 않습니다.
+rich-presence-runtime-offline = 오프라인입니다. 저장된 활동은 연결을 기다립니다.
+rich-presence-runtime-sharing-hint = 설정 > 등록된 게임에서 활동 공유를 활성화하세요. 오프라인 표시 상태에서는 활동이 숨겨집니다.
+rich-presence-runtime-party = 파티: { $current } / { $max }
+rich-presence-runtime-timer-elapsed = 시작 후 경과 시간입니다. 변경을 적용해도 타이머가 유지됩니다.
+rich-presence-runtime-timer-local-day = 타이머는 현지 자정부터 시작합니다.
+
+## Local storage progress
+
+settings-storage-status-loading-appearance = 로컬 테마 설정을 불러오는 중…
+settings-storage-status-saving = 로컬 변경 사항을 저장하는 중…
+settings-storage-status-saved = 로컬 변경 사항 저장됨
+settings-storage-status-waiting-clear = 캐시된 기록 삭제 대기 중. 기록 캐시가 일시적으로 비활성화되었습니다
+settings-storage-status-cleared = 캐시된 기록을 삭제했습니다. 저장된 초안은 유지됩니다
+settings-storage-status-cleared-disabled = 요청한 기록 삭제가 완료되었습니다. 저장소 오류로 인해 다시 시작할 때까지 기록 캐시가 비활성화됩니다
+settings-storage-status-drafts-restored = 저장된 초안을 복원했습니다. 복원된 텍스트를 다시 보내기 전에 대화를 확인하세요
+
+slash-commands-permission-channel = 이 채널에서 이 명령어를 사용할 권한이 없습니다.
+slash-commands-unavailable-here = 이 대화에서는 앱 명령어를 사용할 수 없습니다
+slash-commands-finish-interaction = 먼저 진행 중인 앱 상호작용을 완료하세요
+slash-commands-refresh-first = 먼저 앱 명령어 목록을 새로 고치세요
+slash-commands-no-longer-available = 이 명령어는 더 이상 사용할 수 없습니다
+slash-commands-permission-here = 여기에서 이 명령어를 사용할 권한이 없습니다
+slash-commands-enter-channel-id = 채널 ID를 입력하세요
+slash-commands-accessible-channel = 요청한 유형의 채널 중 접근할 수 있는 채널을 선택하세요
+slash-commands-start-failed = 앱과의 상호작용을 시작할 수 없습니다
+
+voice-join-already-here = 이미 이 통화에 참여하고 있습니다.
+voice-join-permissions = 현재 권한 정보로는 이 채널에 참여할 수 없습니다.
+voice-join-preview = 오프라인 미리보기에서는 통화할 수 없습니다. 마이크에 접근하지 않습니다.
+voice-join-session = 이 세션에서는 음성 통화를 사용할 수 없습니다.
+voice-join-reconnect = 통화하기 전에 Discord에 다시 연결하세요.
+voice-join-wait = 이전 통화의 연결이 끊어지기를 기다리고 있습니다.
+voice-join-limit = 이 통화에 참여자가 너무 많습니다
+voice-join-full = 이 음성 채널은 정원이 찼습니다
+voice-join-unavailable = 이 통화에 더 이상 참여할 수 없습니다
+voice-join-another = 이미 다른 통화에 참여하고 있습니다
+
+sign-in-status-connecting = Discord에 연결 중…
+sign-in-status-reconnecting = Discord에 다시 연결 중…
+sign-in-status-waiting = Discord 로그인 대기 중
+sign-in-status-crashed = 로그인 창이 예기치 않게 닫혔습니다. 다시 시도하세요.
+sign-in-status-webkit = 이 창을 열려면 WebKitGTK 6.0이 필요합니다. 설치한 후 다시 시도하세요.
+sign-in-status-incomplete = 로그인이 완료되지 않았습니다. 다시 시도하세요.
+sign-in-status-expired = 세션이 만료되었습니다. 다시 로그인하세요.
+sign-in-status-challenged = Discord에서 Serein이 처리할 수 없는 보안 확인을 요청했습니다. 공식 클라이언트에서 확인을 완료하세요.
+sign-in-status-forbidden = 권한이 없습니다
+sign-in-status-restricted = Discord 계정에 조치가 필요합니다. 공식 클라이언트에서 확인하세요.
+sign-in-status-blocked = Discord에서 이 요청을 차단했습니다. 공식 클라이언트에서 확인하세요.
+sign-in-status-network = 연결 실패
+sign-in-status-ambiguous = 작업이 성공했는지 확인할 수 없습니다. 다시 시도하기 전에 공식 클라이언트에서 확인하세요.
+sign-in-status-protocol = Discord에서 Serein이 읽을 수 없는 응답을 보냈습니다.
+sign-in-status-capacity = 데이터가 너무 많아 안전하게 처리할 수 없습니다. 연결을 종료했습니다.
+sign-in-status-invalid = 유효한 사용자 세션이 아닙니다.
+sign-in-status-removing = 저장된 로그인 정보 삭제 중…
+sign-in-status-store-unreachable = 자격 증명 저장소에 접근할 수 없습니다. 로그인 정보가 남아 있을 수 있습니다.
+sign-in-status-reading = 해당 계정의 저장된 로그인 정보 읽는 중…
+sign-in-status-read-failed = 저장된 로그인 정보를 읽을 수 없습니다. 다시 로그인하세요.
+sign-in-status-account-removed = 이 기기에서 저장된 계정을 삭제했습니다
+sign-in-status-missing = 해당 계정에 저장된 로그인 정보가 없습니다. 다시 로그인하여 갱신하세요.
+sign-in-status-switch-failed = 전환할 계정을 저장할 수 없습니다. 다시 로그인하여 재시도하세요.
+sign-in-status-stored = 시스템 자격 증명 저장소에 로그인 정보를 저장했습니다
+sign-in-status-file = 시스템 키 모음을 찾을 수 없습니다. 로그인 정보는 Serein 데이터 폴더의 비공개 파일에 저장됩니다.
+sign-in-status-save-failed = 로그인 정보를 저장할 수 없습니다. 다음에 다시 로그인해야 합니다.
+sign-in-status-removed = 저장된 로그인 정보를 삭제했습니다
+sign-in-status-remove-failed = 시스템 자격 증명 저장소에서 저장된 로그인 정보를 삭제할 수 없습니다.
+sign-in-status-saved-invalid = 저장된 로그인 정보가 더 이상 유효하지 않습니다. 다시 로그인하세요.
+sign-in-status-store-timeout = 자격 증명 저장소가 응답하지 않았습니다. 다시 로그인하세요.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = 취소
+server-tools-loading = 불러오는 중…
+server-tools-reload = 다시 시도
+server-settings-app-directory = 앱 디렉터리
+
+server-profile-visibility = 공개 범위
+server-profile-private = 비공개 프로필
+server-profile-private-detail = 서버 멤버만 프로필 내용을 볼 수 있습니다. 그 외의 사람은 초대를 받아야 볼 수 있습니다.
+
+server-tag-title = 서버 태그
+server-tag-subtitle = 멤버가 이름 옆에 달아 이 서버를 나타낼 수 있는 태그를 만드세요.
+server-tag-locked = 서버 태그는 부스트로 잠금 해제됩니다. 필요한 부스트 수는 Discord가 정합니다.
+server-tag-name = 태그
+server-tag-name-detail = 2~4자의 글자 또는 숫자.
+server-tag-reapply = 태그를 바꾸면 모든 멤버가 다시 달아야 합니다.
+server-tag-badge = 배지
+server-tag-badge-detail = 배지만 바꾸면 멤버의 태그는 유지됩니다. 실제 그림은 Discord가 그리며, 여기 보이는 것은 대체 이미지입니다.
+server-tag-badge-sword = 검
+server-tag-badge-water-drop = 물방울
+server-tag-badge-skull = 해골
+server-tag-badge-toadstool = 버섯
+server-tag-badge-moon = 달
+server-tag-badge-lightning = 번개
+server-tag-badge-leaf = 나뭇잎
+server-tag-badge-heart = 하트
+server-tag-badge-fire = 불꽃
+server-tag-badge-compass = 나침반
+server-tag-badge-crosshairs = 조준선
+server-tag-badge-flower = 꽃
+server-tag-badge-force = 포스
+server-tag-badge-gem = 보석
+server-tag-badge-lava = 용암
+server-tag-badge-psychic = 초능력
+server-tag-badge-smoke = 연기
+server-tag-badge-snow = 눈
+server-tag-badge-sound = 소리
+server-tag-badge-sun = 태양
+server-tag-badge-wind = 바람
+server-tag-colors = 배지 색상
+server-tag-color-primary = 기본 색상
+server-tag-color-secondary = 보조 색상
+server-tag-preview = 미리보기
+server-tag-preview-message = 채팅에서 태그는 이렇게 보입니다.
+server-tag-private = 이 서버의 프로필은 비공개이므로, 서버 외부의 사람이 태그를 클릭해도 세부 정보를 볼 수 없습니다.
+
+server-boost-title = 부스트 혜택
+server-boost-subtitle = 멤버가 이 서버를 부스트해 잠금 해제하는 혜택을 설정하세요.
+server-boost-count = { $count ->
+   *[other] 부스트 { $count }개
+}
+server-boost-level = { $level }레벨
+server-boost-level-none = 레벨 없음
+server-boost-have = 부스트 { $have }/{ $need }개
+server-boost-needs-one = 1레벨에서 잠금 해제
+server-boost-needs-two = 2레벨에서 잠금 해제
+server-boost-needs-three = 3레벨에서 잠금 해제
+server-boost-progress = 부스트 진행 막대 표시
+server-boost-progress-detail = 채널 목록의 서버 이름 아래에 막대가 표시됩니다.
+server-boost-banner-picker-title = 서버 배너 선택
+server-boost-splash-picker-title = 초대 배경 선택
+server-boost-banner = 서버 배너 배경
+server-boost-banner-detail = 채널 목록 상단에 표시됩니다.
+server-boost-banner-size = 960×540 이상, 16:9 비율. PNG 또는 JPEG.
+server-boost-splash = 서버 초대 배경
+server-boost-splash-detail = 이 서버의 초대 링크를 열면 표시됩니다.
+server-boost-splash-size = 1920×1080 이상, 16:9 비율. PNG 또는 JPEG.
+server-boost-choose = 배경 업로드
+server-boost-remove = 제거
+server-boost-error-size = 이미지가 너무 커서 사용할 수 없습니다. 더 작은 이미지를 선택하세요.
+server-boost-vanity = 맞춤 초대 링크
+server-boost-vanity-detail = 서버에 기억하기 쉬운 주소를 지정하세요. 링크가 있으면 누구나 참가할 수 있으므로 모두가 봐도 되는 채널을 선택하세요.
+server-boost-vanity-save = 링크 설정
+
+server-soundboard-title = 사운드보드
+server-soundboard-subtitle = 이 서버의 누구나 음성 채널에서 재생할 수 있는 사운드 반응을 업로드하세요.
+server-soundboard-upload = 사운드 업로드
+server-soundboard-picker-title = 사운드 선택
+server-soundboard-sounds = 사운드
+server-soundboard-slots = 남은 슬롯 { $free }/{ $total }개
+server-soundboard-empty = 사운드 없음
+server-soundboard-empty-detail = 사운드를 업로드해 분위기를 띄워 보세요.
+server-soundboard-play = 사운드 재생
+server-soundboard-stop = 사운드 정지
+server-soundboard-by = 업로드: { $name } · { $volume }
+server-soundboard-edit = 사운드 편집
+server-soundboard-delete = 사운드 삭제
+server-soundboard-delete-message = 이 서버의 모두에게서 ‘{ $name }’ 사운드를 삭제할까요? 되돌릴 수 없습니다.
+server-soundboard-name = 이모지 및 이름
+server-soundboard-name-detail = 2~32자. 이모지는 선택 사항입니다.
+server-soundboard-volume = 음량
+server-soundboard-save = 사운드 저장
+server-soundboard-error-size = 사운드는 최대 512 KB, 길이 5.2초까지 가능합니다.
+server-soundboard-error-format = MP3 또는 OGG 파일을 선택하세요.
+
+server-access-title = 접근
+server-access-subtitle = 사람들이 이 서버에 참가하는 방법과 먼저 동의해야 할 내용을 정하세요.
+server-access-join = 참가 방법
+server-access-join-detail = 새 멤버에게만 적용됩니다.
+server-access-invite = 초대 전용
+server-access-invite-detail = 초대를 받은 사람이 참가할 수 있습니다.
+server-access-apply = 참가 신청
+server-access-apply-detail = 신청서를 보내면 관리자가 승인합니다.
+server-access-discoverable = 탐색 가능
+server-access-discoverable-detail = 누구나 서버 탐색에서 서버를 찾아 참가할 수 있습니다.
+server-access-discoverable-note = 서버 탐색에는 Discord 요건을 충족하는 커뮤니티 서버가 필요합니다. 변경은 Discord에서 하세요.
+server-access-age = 연령 제한 서버
+server-access-age-detail = 이 서버를 보려면 나이가 충분한지 확인해야 합니다. 미성년 멤버는 열 수 없습니다.
+server-access-rules = 서버 규칙
+server-access-rules-detail = 새 멤버는 규칙에 동의해야 대화하거나 반응할 수 있습니다.
+server-access-enter-rule = 규칙 작성
+server-access-add-rule = 규칙 추가
+server-access-remove-rule = 규칙 제거
+server-access-needs-rule = 모든 규칙에 내용이 있어야 하며, 규칙이 하나 이상 필요합니다.
+server-access-examples = 규칙 예시
+server-access-example-civil = 예의와 존중 지키기
+server-access-example-civil-text = 모두를 존중해 주세요. 괴롭힘, 마녀사냥, 성차별, 인종차별, 혐오 발언은 허용되지 않습니다.
+server-access-example-spam = 스팸 및 자기 홍보 금지
+server-access-example-spam-text = 스태프의 허락 없이 서버 초대나 광고 같은 스팸 또는 자기 홍보를 하지 마세요. 다른 멤버에게 직접 메시지를 보내는 것도 포함됩니다.
+server-access-example-nsfw = 연령 제한 또는 음란한 콘텐츠 금지
+server-access-example-nsfw-text = 연령 제한 또는 음란한 콘텐츠는 금지됩니다. 노출, 성행위, 극단적인 폭력, 그 밖의 불쾌한 내용이 담긴 글, 이미지, 링크가 해당합니다.
+server-access-example-safe = 안전한 서버 만들기
+server-access-example-safe-text = 규칙에 어긋나거나 불안하게 하는 것을 보면 스태프에게 알려 주세요. 모두가 환영받는 서버가 되기를 바랍니다.
+
+server-safety-moderators = 관리자 및 멤버
+server-safety-mfa = 관리자에게 2단계 인증 요구
+server-safety-mfa-detail = 관리자가 멤버를 추방, 차단, 타임아웃하거나 메시지를 삭제하려면 2단계 인증이 필요합니다. 먼저 본인 계정에서 활성화하세요.
+server-safety-mfa-owner = 서버 소유자만 변경할 수 있습니다.
+server-safety-prune = 관리자만 멤버 정리 가능
+server-safety-prune-detail = 끄면 멤버를 추방하고 서버를 관리할 수 있는 누구나 비활성 멤버를 내보낼 수 있습니다.
+server-safety-members = 채널 목록에 멤버 표시
+server-safety-members-detail = 관리자에게 채널 위에 멤버 페이지가 표시됩니다.
+server-safety-members-community = 커뮤니티 서버에서는 항상 켜져 있습니다.
+server-safety-alerts = 활동 알림
+server-safety-alerts-detail = Discord가 이 서버에서 비정상적인 활동을 감지하면 알려 드립니다.
+server-safety-channel = 안전 알림 채널
+server-safety-channel-detail = Discord가 이 서버의 안전 공지를 여기에 게시합니다. 비공개 채널을 선택하세요.
+server-safety-channel-none = 채널 없음
+server-safety-activity = 비정상 활동 알림
+server-safety-activity-detail = Discord가 참가 레이드와 원치 않는 다이렉트 메시지 급증을 감시합니다.
+server-safety-activity-needs-channel = 먼저 안전 알림 채널을 선택하세요.
+
+server-bans-title = 차단
+server-bans-subtitle = 차단은 계정과 해당 IP 주소에 적용됩니다. IP 차단은 프록시로 우회할 수 있지만, 전화 인증을 사용하면 매우 어려워집니다.
+server-bans-search = 검색
+server-bans-search-hint = 사용자 ID 또는 사용자명으로 검색
+server-bans-no-reason = 사유 없음
+server-bans-revoke = 차단 해제
+server-bans-revoke-title = 이 차단을 해제할까요?
+server-bans-revoke-message = { $name } 님이 서버에 다시 참가할 수 있게 됩니다.
+server-bans-more = 더 보기
+server-bans-empty = 차단 없음
+server-bans-empty-detail = 아직 아무도 차단하지 않았습니다. 필요할 때는 주저하지 마세요.
+server-bans-no-match = 일치하는 차단 없음
+server-bans-no-match-detail = 전체 사용자명이나 사용자 ID로 검색해 보세요.
+
+server-automod-title = AutoMod
+server-automod-subtitle = 원치 않는 메시지를 누가 보기 전에 Discord가 걸러 냅니다.
+server-automod-set-up = 설정
+server-automod-create = 만들기
+server-automod-edit = 규칙 편집
+server-automod-delete = 규칙 삭제
+server-automod-delete-message = ‘{ $name }’ 규칙을 삭제할까요? AutoMod가 바로 적용을 중단합니다.
+server-automod-other = 기타 규칙
+server-automod-foreign = 이 규칙은 Discord에서 편집하세요.
+server-automod-kind-mentions = 멘션 스팸 차단
+server-automod-kind-mentions-detail = 역할과 사용자를 너무 많이 멘션하는 메시지를 막습니다.
+server-automod-kind-spam = 스팸 의심 메시지 차단
+server-automod-kind-spam-detail = Discord 스팸 필터가 인식한 글을 막습니다.
+server-automod-kind-presets = 자주 신고되는 단어 차단
+server-automod-kind-presets-detail = 비속어, 혐오 표현, 성적 콘텐츠에 관한 Discord 목록을 사용합니다.
+server-automod-kind-words = 사용자 지정 단어 차단
+server-automod-kind-words-detail = 직접 정한 단어와 패턴으로 필터를 최대 6개 만드세요.
+server-automod-kind-profile = 프로필 이름의 단어 차단
+server-automod-kind-profile-detail = 사용자명이나 별명에 지정한 단어가 있는 멤버를 보류합니다.
+server-automod-response-block = 메시지 차단
+server-automod-response-alert = 경고 보내기
+server-automod-response-timeout = 멤버 타임아웃
+server-automod-response-quarantine = 상호작용 차단
+server-automod-enabled = 규칙 활성화
+server-automod-name = 규칙 이름
+server-automod-words = 단어 선택
+server-automod-keywords = 단어 및 문구
+server-automod-keywords-detail = 쉼표나 줄바꿈으로 구분하세요. 부분 일치에는 *를 사용합니다. cat*은 category를, *cat은 bobcat을 찾습니다.
+server-automod-patterns = Regex 패턴
+server-automod-patterns-detail = 고급: 한 줄에 Rust 형식 패턴을 하나씩 입력하세요.
+server-automod-allowed = 허용 단어
+server-automod-allowed-detail = 이 규칙에 걸리지 않는 예외입니다.
+server-automod-language = 차단할 항목 선택
+server-automod-preset-profanity = 심한 비속어
+server-automod-preset-profanity-detail = 욕설과 저주.
+server-automod-preset-slurs = 모욕 및 비방
+server-automod-preset-slurs-detail = 인신공격과 혐오 발언이 될 수 있는 단어.
+server-automod-preset-sexual = 성적 콘텐츠
+server-automod-preset-sexual-detail = 노골적인 성적 단어와 행위.
+server-automod-limits = 한도 설정
+server-automod-mentions = 메시지당 고유 멘션 수
+server-automod-mentions-detail = 역할 및 사용자 멘션이 이 수를 넘는 메시지를 감지합니다.
+server-automod-raid = 멘션 레이드 보호
+server-automod-raid-detail = 갑작스러운 멘션 급증을 감지해 잠시 중단시킵니다.
+server-automod-response = 대응 선택
+server-automod-block = 메시지 차단
+server-automod-block-detail = 메시지는 게시되지 않으며 멤버에게 이유를 알립니다.
+server-automod-block-message = 멤버에게 보여줄 설명(선택 사항)
+server-automod-quarantine = 멤버 상호작용 차단
+server-automod-quarantine-detail = 이름을 바꿀 때까지 멤버가 대화, 반응, 음성 참가를 할 수 없습니다.
+server-automod-alert = 경고 보내기
+server-automod-alert-detail = 관리자가 이 채널에서 메시지와 보낸 사람을 확인합니다.
+server-automod-alert-none = 경고 없음
+server-automod-timeout = 멤버 타임아웃하기
+server-automod-timeout-detail = 이 시간 동안 대화하거나 반응할 수 없습니다.
+server-automod-timeout-permission = 이 기능을 사용하려면 ‘멤버 타임아웃하기’ 권한이 필요합니다.
+server-automod-timeout-none = 타임아웃 없음
+server-automod-time-minute = 1분
+server-automod-time-five-minutes = 5분
+server-automod-time-ten-minutes = 10분
+server-automod-time-hour = 1시간
+server-automod-time-day = 1일
+server-automod-time-week = 1주
+server-automod-exempt = 예외 허용
+server-automod-exempt-detail = 서버를 관리할 수 있는 멤버는 항상 제외됩니다.
+server-automod-exempt-roles = 제외 역할
+server-automod-exempt-channels = 제외 채널
+server-automod-exempt-add = 추가…
+server-automod-exempt-remove = 이 예외 제거
+server-automod-incomplete = 규칙 이름, 감지할 대상, 대응을 하나 이상 지정하세요.
+server-automod-save = 규칙 저장
+
+server-widget-title = 서버 위젯
+server-widget-subtitle = 내 웹사이트에 접속 중인 사람을 표시하세요. 위젯을 보는 누구나 서버 프로필도 볼 수 있습니다.
+server-widget-enable = 서버 위젯 활성화
+server-widget-enable-detail = 위젯 변경 사항은 바로 적용됩니다.
+server-widget-channel = 초대 채널
+server-widget-channel-detail = 위젯의 참가 버튼이 이 채널로 연결됩니다.
+server-widget-no-invite = 초대 없음
+server-widget-json = JSON API
+
+server-community-title = 커뮤니티
+server-community-subtitle = Discord가 이 커뮤니티 서버에 사용하는 채널과 언어를 관리하세요.
+server-community-enable = 커뮤니티 활성화
+server-community-enable-title = 커뮤니티 서버인가요?
+server-community-enable-subtitle = 커뮤니티 서버로 전환하면 관리와 성장에 필요한 도구를 더 많이 사용할 수 있습니다.
+server-community-grow = 커뮤니티 키우기
+server-community-grow-detail = 서버 탐색을 신청해 새로운 사람들이 찾을 수 있게 하고, 서버 현황을 확인하세요.
+server-community-engage = 멤버 참여 유지하기
+server-community-engage-detail = 온보딩으로 사람들을 환영하고 공지 채널과 포럼 채널에 게시하세요.
+server-community-updates = 최신 소식 받기
+server-community-updates-detail = Discord가 커뮤니티 관리자를 위한 기능 소식을 보내 드립니다.
+server-community-setup = 기본 설정하기
+server-community-setup-detail = 커뮤니티 서버에는 규칙을 둘 곳과 Discord의 업데이트를 받을 곳이 필요합니다.
+server-community-rules-channel = 규칙 또는 가이드라인 채널
+server-community-rules-channel-detail = 멤버가 서버 규칙을 읽는 곳입니다.
+server-community-updates-channel = 커뮤니티 업데이트 채널
+server-community-updates-channel-detail = Discord가 관리자용 공지를 여기에 게시합니다. 비공개 스태프 채널이 가장 좋습니다.
+server-community-create-channel = 대신 만들어 주기
+server-community-changes = 변경되는 사항
+server-community-changes-detail = Discord는 대규모 서버의 안전을 위해 다음 설정을 요구합니다.
+server-community-change-verification = 멤버가 대화하려면 인증된 이메일이 필요합니다.
+server-community-change-filter = 모든 멤버의 미디어에 유해한 콘텐츠가 있는지 검사합니다.
+server-community-change-notifications = 기본 알림이 멘션만으로 바뀝니다.
+server-community-review-everyone = 역할에서 @everyone 역할도 확인하고 관리 권한을 제거하세요.
+server-community-agree = 이해했으며 동의합니다
+server-community-agree-detail = 서버는 Discord 커뮤니티 가이드라인을 따라야 하며, 가이드라인은 변경될 수 있습니다.
+server-community-guidelines = 커뮤니티 가이드라인 읽기
+server-community-save-to-finish = 변경 사항을 저장하면 커뮤니티 서버 전환이 완료됩니다.
+server-community-language = 기본 언어
+server-community-language-detail = 서버 탐색과 Discord가 이 서버에 보내는 메시지에 사용됩니다.
+server-community-disable = 커뮤니티 비활성화
+server-community-disable-detail = 공지 채널, 온보딩 및 기타 커뮤니티 기능이 작동하지 않게 됩니다.
+server-community-disabling-note = 커뮤니티를 끄려면 변경 사항을 저장하고, 유지하려면 초기화하세요.
+
+server-template-title = 서버 템플릿
+server-template-subtitle = 누구나 이 서버의 구조로 새 서버를 만들 수 있는 링크를 공유하세요.
+server-template-copies = 템플릿에 복사되는 항목
+server-template-copies-channels = 채널 및 채널 주제
+server-template-copies-roles = 역할 및 권한
+server-template-copies-settings = 기본 서버 설정
+server-template-skips = 복사되지 않는 항목
+server-template-skips-messages = 메시지 또는 기타 콘텐츠
+server-template-skips-members = 멤버 또는 봇
+server-template-skips-perks = 서버 아이콘, 부스트 또는 기타 혜택
+server-template-name = 템플릿 제목
+server-template-name-hint = 예: 학교 동아리, 아티스트 커뮤니티
+server-template-description = 템플릿 설명
+server-template-description-hint = 사람들이 이 서버를 어디에 사용할까요?
+server-template-generate = 템플릿 생성
+server-template-save = 템플릿 저장
+server-template-link = 템플릿 링크
+server-template-uses = { $count ->
+   *[other] { $count }회 사용됨
+}
+server-template-copy = 복사
+server-template-copied = 복사됨
+server-template-sync = 서버와 동기화
+server-template-dirty = 템플릿을 마지막으로 동기화한 후 서버가 변경되었습니다.
+server-template-synced = 템플릿이 서버와 일치합니다.
+server-template-sync-action = 템플릿 동기화
+server-template-delete = 템플릿 삭제
+server-template-delete-message = 누구도 링크를 사용할 수 없게 됩니다. 되돌릴 수 없습니다.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = 서버 가이드
+server-guide-get-started = 시작하기
+server-guide-progress = { $total }개 중 { $done }개
+server-guide-read-rules = 규칙 읽기
+server-guide-resources = 자료
+server-guide-invite = 초대
+server-guide-established = { $date } 개설
+server-guide-empty = 이 서버는 아직 가이드를 설정하지 않았어요.
+channels-roles-title = 채널 및 역할
+channels-roles-customize = 맞춤 설정
+channels-roles-questions = 맞춤 설정 질문
+channels-roles-questions-hint = 질문에 답하면 더 많은 채널과 역할을 이용할 수 있어요.
+channels-roles-new-options = 새로운 선택지
+channels-roles-new = 신규
+channels-roles-choose-all = 해당하는 항목을 모두 선택하세요.
+channels-roles-none = 이 서버에는 답할 질문이 없어요.
+channels-roles-tip-title = 채널 선택하기
+channels-roles-tip-body = 관심 있는 것만 보이도록 채널 목록을 맞춤 설정하세요.
+channels-roles-active = { $ago } 활동
+channels-roles-no-match = 검색과 일치하는 채널이 없어요.
+onboarding-step = 질문 { $current }/{ $total }
+onboarding-required = 필수
+onboarding-back = 뒤로
+onboarding-next = 다음
+onboarding-skip = 건너뛰기
+onboarding-common = 공통점이 있는 사람 { $count }명
+onboarding-roles = 받게 될 역할: { $roles }
+onboarding-list-and = { $first } 및 { $last }
+onboarding-last-step = 마지막 단계
+onboarding-read-rules = 서버 규칙 읽고 동의하기
+onboarding-agree-note = “{ $button }”을(를) 클릭하면 서버 규칙을 읽고 동의한 것으로 간주돼요.
+server-members-applying = 멤버 변경 중: { $total }명 중 { $done }명
+server-members-ban = 멤버 차단하기
+server-members-ban-detail = 차단을 해제하기 전에는 다시 참가할 수 없어요.
+server-members-ban-title = 멤버 { $count }명을 차단할까요?
+server-members-clear-selection = 선택 해제
+server-members-copy-ids = 사용자 ID 복사하기
+server-members-edit-roles = 역할 편집하기
+server-members-filter-by = { $column }(으)로 필터링
+server-members-kick = 멤버 추방하기
+server-members-kick-title = 멤버 { $count }명을 추방할까요?
+server-members-of-total = / 총 { $count }명
+server-members-select = { $name } 선택
+server-members-select-page = 이 페이지의 모든 멤버 선택
+server-members-selected = 멤버 { $count }명 선택됨
+server-members-signal-unusual-account = 비정상적인 계정 활동
+server-members-stop = 중지
+server-members-within-day = 최근 24시간
+server-members-within-hour = 최근 1시간
+server-members-within-three-months = 최근 3개월
+server-members-within-two-weeks = 최근 14일
+server-members-within-week = 최근 7일
+server-roles-display-level-2 = 레벨 2
+server-roles-display-magical = 역할에 마법을 더해 보세요
+server-roles-display-magical-detail = 부스트로 새로운 역할 스타일을 사용할 수 있어요.
+server-roles-display-unlock-boosting = 부스트로 잠금 해제
+server-roles-list-manage-members = 멤버 관리하기
+server-roles-list-no-match = 역할을 찾을 수 없어요
+server-roles-list-no-match-detail = 다른 이름으로 검색해 보세요.
+server-roles-list-view-role = 역할 보기
+server-roles-members-none = 아직 이 역할을 가진 멤버가 없어요
+server-roles-members-none-detail = 멤버를 추가하면 이 역할의 권한을 갖게 돼요.
+role-permissions-activities = 활동 사용하기
+role-permissions-activities-detail = 멤버가 이 서버에서 활동을 시작할 수 있습니다.
+role-permissions-app-commands = 앱 명령어 사용하기
+role-permissions-app-commands-detail = 멤버가 슬래시 명령어와 메뉴의 앱 동작을 사용할 수 있습니다.
+role-permissions-apps = 앱 권한
+role-permissions-audit-log = 감사 로그 보기
+role-permissions-audit-log-detail = 멤버가 이 서버에서 누가 무엇을 변경했는지 볼 수 있습니다.
+role-permissions-ban = 멤버 차단하기
+role-permissions-ban-detail = 멤버가 다른 사람을 차단하고 메시지 기록을 삭제할 수 있습니다.
+role-permissions-change-nickname-detail = 멤버가 이 서버에서 자신의 이름을 변경할 수 있습니다.
+role-permissions-create-events = 이벤트 만들기
+role-permissions-create-events-detail = 멤버가 이벤트를 만들고 자신의 이벤트를 편집하거나 취소할 수 있습니다.
+role-permissions-create-expressions-detail = 멤버가 이모지, 스티커, 소리를 추가하고 자신이 추가한 항목을 편집하거나 제거할 수 있습니다.
+role-permissions-events = 이벤트 권한
+role-permissions-external-apps = 외부 앱 사용하기
+role-permissions-external-apps-detail = 멤버가 계정에 추가한 앱이 여기에서 모두에게 보이는 답장을 보낼 수 있습니다. 끄면 본인에게만 보입니다.
+role-permissions-external-sounds = 외부 소리 사용하기
+role-permissions-external-sounds-detail = 멤버가 다른 서버의 소리를 재생할 수 있습니다.
+role-permissions-insights = 서버 통계 보기
+role-permissions-insights-detail = 멤버가 성장 및 참여 통계를 볼 수 있습니다.
+role-permissions-kick-detail = 멤버가 다른 사람을 서버에서 추방할 수 있습니다. 새 초대로 다시 참가할 수 있습니다.
+role-permissions-manage-channels-detail = 멤버가 채널을 만들고 편집하고 삭제할 수 있습니다.
+role-permissions-manage-events = 이벤트 관리하기
+role-permissions-manage-events-detail = 멤버가 모든 이벤트를 편집하고 취소할 수 있습니다.
+role-permissions-manage-expressions-detail = 멤버가 모든 이모지, 스티커, 소리를 편집하고 제거할 수 있습니다.
+role-permissions-manage-nicknames-detail = 멤버가 다른 사람의 별명을 변경할 수 있습니다.
+role-permissions-manage-roles-detail = 멤버가 자신의 가장 높은 역할보다 낮은 역할을 만들고 편집하고 삭제하며, 채널 권한을 변경할 수 있습니다.
+role-permissions-manage-server-detail = 멤버가 서버 이름과 설정을 변경하고, 모든 초대를 보고, 앱을 추가할 수 있습니다.
+role-permissions-no-match = 권한을 찾을 수 없어요
+role-permissions-no-match-detail = 다른 단어로 검색해 보세요.
+role-permissions-polls = 투표 만들기
+role-permissions-polls-detail = 멤버가 투표를 만들 수 있습니다.
+role-permissions-priority-speaker = 우선 발언권
+role-permissions-priority-speaker-detail = 멤버의 목소리가 더 잘 들립니다. 말하는 동안 다른 사람의 소리가 작아집니다.
+role-permissions-request-to-speak = 발언권 요청하기
+role-permissions-request-to-speak-detail = 멤버가 스테이지 채널에서 발언권을 요청할 수 있습니다.
+role-permissions-slowmode = 슬로우 모드 우회하기
+role-permissions-slowmode-detail = 멤버가 슬로우 모드를 기다리지 않고 메시지를 보낼 수 있습니다.
+role-permissions-soundboard = 사운드보드 사용하기
+role-permissions-soundboard-detail = 멤버가 이 서버의 사운드보드 소리를 재생할 수 있습니다.
+role-permissions-stage = 스테이지 채널 권한
+role-permissions-timeout-detail = 멤버가 다른 사람의 채팅, 반응, 발언을 일정 시간 막을 수 있습니다.
+role-permissions-view-channels-detail = 멤버가 비공개 채널을 제외한 채널을 볼 수 있습니다.
+role-permissions-voice-messages = 음성 메시지 보내기
+role-permissions-voice-messages-detail = 멤버가 음성 메시지를 보낼 수 있습니다.
+role-permissions-voice-status = 음성 채널 상태 설정하기
+role-permissions-voice-status-detail = 멤버가 음성 채널의 상태를 만들고 변경할 수 있습니다.
+active-threads-none = 이 서버에 활성 스레드가 없습니다.
+channel-menu-context-move-to = 다음으로 이동…
+channel-menu-context-no-category = 카테고리 없음
+composer-placeholder-thread = "{ $channel }"에 메시지 보내기
+message-menu-add-reaction = 반응 추가하기
+message-menu-speak = 메시지 읽어주기
+post-bar-follow = 팔로우
+post-bar-following = 팔로우 중
+post-bar-react = 게시물에 반응하기
+role-picker-none = 일치하는 역할이 없습니다.
+role-picker-search = 역할 검색
+server-menu-active-threads = 활성 스레드
+server-menu-copy-info = 서버 정보 복사
+server-menu-copy-name = 서버 이름 복사
+server-menu-edit-server-profile = 서버별 프로필 편집
+split-close-chat = 닫기
+split-more = 추가 옵션
+split-open-full-view = 전체 보기로 열기
+timeline-voice-intro-start = { $channel } 채널의 시작이에요.
+timeline-voice-intro-title = { $channel }에 오신 것을 환영합니다!
+user-menu-contents-invite-to-server = 서버에 초대하기
+channel-invites-subtitle = 이 채널을 여는 초대 링크입니다.
+channel-menu-overview-bitrate = 비트레이트
+channel-menu-overview-bitrate-detail = 64kbps를 넘기면 연결이 느린 사람에게 문제가 생길 수 있습니다.
+channel-menu-overview-hide-after-detail = 이 시간 동안 활동이 없는 새 스레드는 채널 목록에 표시되지 않습니다.
+channel-menu-overview-user-limit = 사용자 제한
+channel-menu-overview-user-limit-detail = 이 음성 채널에 참여할 수 있는 인원을 제한합니다. 멤버 이동 권한이 있는 멤버는 제한을 무시하고 다른 사람을 옮길 수 있습니다.
+channel-menu-overview-user-limit-none = 제한 없음
+channel-menu-overview-video-auto = 자동
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = 영상 품질
+channel-permissions-help = 권한 설정에 도움이 필요하신가요?
+channel-permissions-manage-channel = 채널 관리하기
+channel-permissions-manage-channel-detail = 멤버가 이 채널의 이름, 설명, 텍스트 설정을 바꿀 수 있습니다. 채널을 삭제할 수도 있습니다.
+channel-permissions-manage-permissions-detail = 멤버가 이 채널의 권한을 바꿀 수 있습니다.
+channel-permissions-manage-webhooks-detail = 멤버가 이 채널에서 웹후크를 만들고, 편집하고, 삭제할 수 있습니다. 웹후크는 다른 앱이나 사이트의 메시지를 게시할 수 있습니다.
+channel-permissions-not-synced = 카테고리와 권한이 동기화되지 않음: { $category }
+channel-permissions-subtitle = 권한을 사용해 이 채널에서 누가 무엇을 할 수 있는지 정하세요.
+channel-permissions-subtitle-category = 권한을 사용해 이 카테고리에서 누가 무엇을 할 수 있는지 정하세요.
+channel-permissions-sync-now = 지금 동기화
+channel-permissions-synced = 카테고리와 권한이 동기화됨: { $category }
+channel-permissions-title = 채널 권한
+channel-permissions-title-category = 카테고리 권한
+channel-permissions-view-channel = 채널 보기
+channel-permissions-view-channel-detail = 멤버가 기본적으로 이 채널을 볼 수 있습니다. @everyone에 대해 끄면 이 채널은 비공개가 됩니다.
+forum-settings-module-1-week = 1주
+forum-settings-module-24-hours = 24시간
+forum-settings-module-3-days = 3일
+composer-placeholder-voice = { $channel }에 메시지 보내기
+server-file-picker-busy = 먼저 이전 파일 선택 창을 닫으세요.
+server-file-preparation-interrupted = 파일 준비가 중단되었습니다. 파일을 다시 선택하세요.
+server-file-open-error = 선택한 파일을 열 수 없습니다.
+server-file-regular-required = 일반 파일을 선택하세요.
+server-file-read-error = 선택한 파일을 읽을 수 없습니다.
+server-file-image-format = PNG, JPEG, GIF 또는 WebP 이미지를 선택하세요.
+server-file-image-decode-error = 지원되지 않는 이미지 형식이거나 이미지가 너무 큽니다.
+server-file-image-prepare-error = 이미지를 준비할 수 없습니다.
+server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습니다.
+server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
+server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
+server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.

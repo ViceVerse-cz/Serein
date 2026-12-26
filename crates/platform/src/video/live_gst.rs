@@ -14,9 +14,26 @@ use std::sync::{
 /// Probe decoder capabilities before advertising HEVC or AV1. Never advertise a codec just
 /// because its parser exists; decodebin also needs an installed ranked decoder.
 pub fn supports_h265() -> bool {
-	supports_codec("h265parse", "video/x-h265")
+	static SUPPORTED: AtomicBool = AtomicBool::new(false);
+	supports_codec(&SUPPORTED, || probe_codec("h265parse", "video/x-h265"))
 }
-fn supports_codec(parser: &str, media: &str) -> bool {
+fn supports_av1() -> bool {
+	static SUPPORTED: AtomicBool = AtomicBool::new(false);
+	supports_codec(&SUPPORTED, || probe_codec("av1parse", "video/x-av1"))
+}
+/// Opening a hardware decoder can outlast a live frame's decode deadline, so a success is
+/// remembered until restart. A failure is probed again and may recover.
+fn supports_codec(supported: &AtomicBool, probe: impl FnOnce() -> bool) -> bool {
+	if supported.load(Ordering::Relaxed) {
+		return true;
+	}
+	let available = probe();
+	if available {
+		supported.store(true, Ordering::Relaxed);
+	}
+	available
+}
+fn probe_codec(parser: &str, media: &str) -> bool {
 	if gst::init().is_err() || gst::ElementFactory::find(parser).is_none() {
 		return false;
 	}
@@ -72,7 +89,7 @@ impl H264Decoder {
 		Self::new_codec(sink, "video/x-h265", "h265parse", "byte-stream", "au")
 	}
 	pub fn new_av1_timed(sink: super::TimedLiveSink) -> Result<Self, &'static str> {
-		if !supports_codec("av1parse", "video/x-av1") {
+		if !supports_av1() {
 			return Err(UNSUPPORTED);
 		}
 		Self::new_codec(sink, "video/x-av1", "av1parse", "obu-stream", "tu")
@@ -317,6 +334,23 @@ mod tests {
 				MAX_QUEUED_UNITS * length as u64
 			);
 		}
+	}
+
+	#[test]
+	fn only_a_successful_codec_probe_is_remembered() {
+		let supported = AtomicBool::new(false);
+		let mut calls = 0;
+		let mut check = |result| {
+			supports_codec(&supported, || {
+				calls += 1;
+				result
+			})
+		};
+		assert!(!check(false));
+		assert!(!check(false));
+		assert!(check(true));
+		assert!(check(false));
+		assert_eq!(calls, 3);
 	}
 
 	#[test]

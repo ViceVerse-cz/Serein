@@ -97,6 +97,9 @@ mod tests {
 				id: Id(2),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 			}],
 			..Default::default()

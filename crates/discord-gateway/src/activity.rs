@@ -6,10 +6,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
-/// One replaceable game, linked Spotify playback, custom status, and last attempted values.
+/// Local game, app and listening activities, linked Spotify playback, custom status, and last attempted values.
 /// Five seconds between attempts is stricter than the documented 5 updates/20 seconds.
 pub(super) struct Pending {
-	current: Option<Activity>,
+	current: Vec<Activity>,
 	spotify: Option<discord_protocol::spotify::Activity>,
 	sent_spotify: Option<Option<discord_protocol::spotify::Activity>>,
 	own_presence: OwnPresence,
@@ -18,14 +18,14 @@ pub(super) struct Pending {
 	afk: bool,
 	afk_since: Option<u64>,
 	sent_afk: Option<bool>,
-	sent: Option<Option<Activity>>,
+	sent: Option<Vec<Activity>>,
 	next_send: Instant,
 	pub observation: Observation,
 }
 impl Default for Pending {
 	fn default() -> Self {
 		Self {
-			current: None,
+			current: Vec::new(),
 			spotify: None,
 			sent_spotify: None,
 			own_presence: OwnPresence::default(),
@@ -76,12 +76,15 @@ impl Pending {
 		}
 		serde_json::json!({"since":self.idle_since,"activities":[],"status":status.wire(),"afk":false})
 	}
-	pub fn update(&mut self, activity: &Option<Activity>) -> Result<(), Failure> {
-		if let Some(activity) = activity {
+	pub fn update(&mut self, activity: &[Activity]) -> Result<(), Failure> {
+		if !client_core::presence::local_order_valid(activity.iter().map(|row| row.kind)) {
+			return Err(Failure::Protocol);
+		}
+		for activity in activity {
 			activity.validate().map_err(|_| Failure::Protocol)?;
 		}
-		if self.current != *activity {
-			self.current = activity.clone();
+		if self.current != activity {
+			activity.clone_into(&mut self.current);
 			self.observation = Observation::Unconfirmed;
 		}
 		Ok(())
@@ -114,7 +117,7 @@ impl Pending {
 		}
 		self.observation = self
 			.current
-			.as_ref()
+			.first()
 			.map_or(Observation::Unconfirmed, |current| {
 				activity_sessions::observe(bytes, session, current)
 					.unwrap_or(Observation::Unconfirmed)
@@ -138,24 +141,27 @@ impl Pending {
 				.iter()
 				.map(|activity| serde_json::json!(activity))
 				.collect();
-			if let Some(spotify) = &self.spotify {
+			if let Some(spotify) = &self.spotify
+				&& !self.current.iter().any(|item| item.kind == 2)
+			{
 				activities.push(serde_json::json!(spotify));
 			}
+			let primary = usize::from(!self.current.is_empty());
+			let mut secondary = activities.len() - primary;
 			if !self.own_presence.custom_status.is_empty() {
 				activities.push(
 					serde_json::json!({"name":"Custom Status","type":4,"state":self.own_presence.custom_status}),
 				);
 			}
 			payload["activities"] = serde_json::json!(activities);
-			// Keep the requested game/custom presence and status inside Discord's 4-KiB event
-			// budget. Linked listening is secondary when their combined payload is too large.
-			if serde_json::json!({"op":3,"d":&payload}).to_string().len() > 4096
-				&& self.spotify.is_some()
+			// Drop listening first, then the last apps, preserving the primary row and custom status.
+			while secondary > 0 && serde_json::json!({"op":3,"d":&payload}).to_string().len() > 4096
 			{
+				secondary -= 1;
 				payload["activities"]
 					.as_array_mut()
 					.expect("activity array")
-					.retain(|activity| activity.get("sync_id").is_none());
+					.remove(primary + secondary);
 			}
 		}
 		if self.sent.as_ref() != Some(&self.current)
@@ -235,7 +241,7 @@ pub fn debug_spotify_check() {
 	let game = discord_protocol::rpc::ActivityFields::default()
 		.into_activity(model::Id(42), "Synthetic game".into())
 		.unwrap();
-	pending.update(&Some(game)).unwrap();
+	pending.update(&[game]).unwrap();
 	let mut presence = OwnPresence {
 		custom_status: "Synthetic status".into(),
 		..Default::default()
@@ -304,6 +310,111 @@ mod tests {
 	}
 
 	#[test]
+	fn local_music_survives_game_clear_and_yields_to_packet_budget() {
+		let mut pending = Pending::default();
+		let mut music = game("Music");
+		music.kind = 2;
+		music.application_id = Id(43);
+		let mut playing = game("Game");
+		let now = Instant::now();
+		let packet = |pending: &mut Pending, seconds| {
+			let message = pending.packet(now + Duration::from_secs(seconds)).unwrap();
+			let text = message.to_text().unwrap();
+			assert!(text.len() <= 4096);
+			serde_json::from_str::<serde_json::Value>(text).unwrap()["d"]["activities"].clone()
+		};
+		pending.update(&[playing.clone(), music.clone()]).unwrap();
+		let rows = packet(&mut pending, 0);
+		assert_eq!(rows[0]["type"], 0);
+		assert_eq!(rows[1]["type"], 2);
+		pending.update(std::slice::from_ref(&music)).unwrap();
+		assert_eq!(packet(&mut pending, 5), serde_json::json!([music]));
+		for row in [&mut playing, &mut music] {
+			row.assets = Some(Assets {
+				large_image: Some("a".repeat(1000)),
+				small_image: Some("b".repeat(1000)),
+				..Default::default()
+			});
+		}
+		pending.update(&[playing.clone(), music]).unwrap();
+		assert_eq!(packet(&mut pending, 10), serde_json::json!([playing]));
+	}
+
+	#[test]
+	fn several_apps_stay_ordered_bounded_and_drop_from_the_end() {
+		let app = |id: u64, artwork: usize| {
+			let mut app = game(&format!("App {id}"));
+			app.application_id = Id(id);
+			app.assets = Some(Assets {
+				large_image: Some("a".repeat(artwork)),
+				..Default::default()
+			});
+			app
+		};
+		let mut music = app(50, 3);
+		music.kind = 2;
+		let mut pending = Pending::default();
+		pending
+			.update_presence(&OwnPresence {
+				custom_status: "Busy".into(),
+				..Default::default()
+			})
+			.unwrap();
+		let now = Instant::now();
+		let names = |pending: &mut Pending, seconds| {
+			let message = pending.packet(now + Duration::from_secs(seconds)).unwrap();
+			let text = message.to_text().unwrap();
+			assert!(text.len() <= 4096);
+			serde_json::from_str::<serde_json::Value>(text).unwrap()["d"]["activities"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.map(|row| row["name"].as_str().unwrap().to_owned())
+				.collect::<Vec<_>>()
+		};
+		let mut rows: Vec<_> = (1..=5).map(|id| app(id, 3)).collect();
+		rows.push(music.clone());
+		pending.update(&rows).unwrap();
+		assert_eq!(
+			names(&mut pending, 0),
+			[
+				"App 1",
+				"App 2",
+				"App 3",
+				"App 4",
+				"App 5",
+				"App 50",
+				"Custom Status"
+			]
+		);
+		// A change to a secondary row alone is published, and unconfirms the shared list.
+		pending.observation = Observation::ServerListed;
+		rows[1].details = Some("Next map".into());
+		pending.update(&rows).unwrap();
+		assert_eq!(pending.observation, Observation::Unconfirmed);
+		assert!(pending.deadline().is_some());
+		// Too many apps, a second listening row, or an app after it never reach the wire.
+		let apps: Vec<_> = (1..=6).map(|id| app(id, 3)).collect();
+		assert_eq!(pending.update(&apps), Err(Failure::Protocol));
+		for invalid in [[music.clone(), music.clone()], [music.clone(), app(1, 3)]] {
+			assert_eq!(pending.update(&invalid), Err(Failure::Protocol));
+		}
+		pending
+			.update(&[
+				app(1, 1000),
+				app(2, 1000),
+				app(3, 1000),
+				app(4, 1000),
+				music,
+			])
+			.unwrap();
+		assert_eq!(
+			names(&mut pending, 5),
+			["App 1", "App 2", "App 3", "Custom Status"]
+		);
+	}
+
+	#[test]
 	fn combined_custom_activity_keeps_gateway_payload_within_four_kib() {
 		let mut pending = Pending::default();
 		let mut custom = game("Synthetic");
@@ -314,7 +425,7 @@ mod tests {
 			small_image: Some("b".repeat(1000)),
 			..Default::default()
 		});
-		pending.update(&Some(custom)).unwrap();
+		pending.update(&[custom]).unwrap();
 		let wire = serde_json::json!({
             "is_playing":true,"device":{"is_private_session":false},"progress_ms":1000,
             "currently_playing_type":"track","item":{"id":"0123456789abcdefghijkl","type":"track","is_local":false,
@@ -348,7 +459,7 @@ mod tests {
 			status_expires_at_ms: None,
 		};
 		pending.update_presence(&own).unwrap();
-		pending.update(&Some(game("osu!"))).unwrap();
+		pending.update(&[game("osu!")]).unwrap();
 		let first = packet(pending.packet(now).unwrap());
 		assert_eq!(first["d"]["status"], "idle");
 		assert!(first["d"]["since"].as_u64().is_some_and(|since| since > 0));
@@ -357,7 +468,7 @@ mod tests {
 			first["d"]["activities"][1],
 			serde_json::json!({"type":4,"name":"Custom Status","state":"Taking a break"})
 		);
-		pending.update(&Some(game("Minecraft"))).unwrap();
+		pending.update(&[game("Minecraft")]).unwrap();
 		let next = packet(pending.packet(now + Duration::from_secs(5)).unwrap());
 		assert_eq!(first["d"]["since"], next["d"]["since"]);
 		own.status = PresenceStatus::Invisible;
@@ -390,7 +501,7 @@ mod tests {
 		assert_eq!(cleared["d"]["activities"][0]["name"], "Minecraft");
 		own.custom_status = "Still here".into();
 		pending.update_presence(&own).unwrap();
-		pending.update(&None).unwrap();
+		pending.update(&[]).unwrap();
 		let custom_only = packet(pending.packet(now + Duration::from_secs(30)).unwrap());
 		assert_eq!(
 			custom_only["d"]["activities"],
@@ -407,7 +518,7 @@ mod tests {
 		assert!(afk["d"]["since"].as_u64().is_some_and(|since| since > 0));
 		pending.update_afk(true);
 		assert!(pending.deadline().is_none());
-		pending.update(&Some(game("osu!"))).unwrap();
+		pending.update(&[game("osu!")]).unwrap();
 		let again = packet(pending.packet(now + Duration::from_secs(45)).unwrap());
 		assert_eq!(afk["d"]["since"], again["d"]["since"]);
 		pending.update_afk(false);
@@ -426,7 +537,7 @@ mod tests {
 	fn server_observations_do_not_confirm_unsent_changed_or_cleared_games() {
 		let mut pending = Pending::default();
 		let listed = br#"[{"session_id":"all","activities":[{"application_id":"42","type":0}]}]"#;
-		pending.update(&Some(game("osu!"))).unwrap();
+		pending.update(&[game("osu!")]).unwrap();
 		pending.observe(listed, "own");
 		assert_eq!(pending.observation, Observation::Unconfirmed);
 		pending.packet(Instant::now()).unwrap();
@@ -434,10 +545,10 @@ mod tests {
 		assert_eq!(pending.observation, Observation::ServerListed);
 		let mut changed = game("osu!");
 		changed.details = Some("Next map".into());
-		pending.update(&Some(changed)).unwrap();
+		pending.update(&[changed]).unwrap();
 		pending.observe(listed, "own");
 		assert_eq!(pending.observation, Observation::Unconfirmed);
-		pending.update(&None).unwrap();
+		pending.update(&[]).unwrap();
 		pending.observe(listed, "own");
 		assert_eq!(pending.observation, Observation::Unconfirmed);
 	}
@@ -461,7 +572,7 @@ mod tests {
 				..Default::default()
 			})
 			.unwrap();
-		pending.update(&Some(added)).unwrap();
+		pending.update(&[added]).unwrap();
 		let sent: serde_json::Value =
 			serde_json::from_str(pending.packet(Instant::now()).unwrap().to_text().unwrap())
 				.unwrap();
@@ -493,7 +604,7 @@ mod tests {
 		let packet = |frame: Message| -> serde_json::Value {
 			serde_json::from_str(frame.to_text().unwrap()).unwrap()
 		};
-		pending.update(&Some(game("osu!"))).unwrap();
+		pending.update(&[game("osu!")]).unwrap();
 		assert_eq!(
 			packet(pending.packet(now).unwrap()),
 			serde_json::json!({"op":3,"d":{
@@ -503,8 +614,8 @@ mod tests {
 			}})
 		);
 		assert!(pending.deadline().is_none());
-		pending.update(&Some(game("Intermediate"))).unwrap();
-		pending.update(&None).unwrap();
+		pending.update(&[game("Intermediate")]).unwrap();
+		pending.update(&[]).unwrap();
 		assert!(pending.packet(now + Duration::from_millis(4999)).is_none());
 		assert_eq!(
 			packet(pending.packet(now + Duration::from_secs(5)).unwrap())["d"]["activities"],
@@ -526,17 +637,17 @@ mod tests {
 		] {
 			let mut activity = game("Valid");
 			activity.name = name;
-			assert_eq!(pending.update(&Some(activity)), Err(Failure::Protocol));
+			assert_eq!(pending.update(&[activity]), Err(Failure::Protocol));
 		}
-		pending.update(&Some(game(&"é".repeat(64)))).unwrap();
+		pending.update(&[game(&"é".repeat(64))]).unwrap();
 		assert!(pending.packet(now + Duration::from_secs(14)).is_none());
 		assert!(pending.packet(now + Duration::from_secs(15)).is_some());
 		assert!(pending.deadline().is_none());
 		let mut changed = game(&"é".repeat(64));
 		changed.details = Some("Next match".into());
-		pending.update(&Some(changed.clone())).unwrap();
+		pending.update(std::slice::from_ref(&changed)).unwrap();
 		changed.state = Some("x".repeat(129));
-		assert_eq!(pending.update(&Some(changed)), Err(Failure::Protocol));
+		assert_eq!(pending.update(&[changed]), Err(Failure::Protocol));
 		assert_eq!(
 			packet(pending.packet(now + Duration::from_secs(20)).unwrap())["d"]["activities"][0]["details"],
 			"Next match"

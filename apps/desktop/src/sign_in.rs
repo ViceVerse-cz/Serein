@@ -16,6 +16,57 @@ const CARD_PADDING: f32 = 32.0;
 /// card's padding.
 const SIGN_IN_WIDE: f32 = 684.0 + CARD_PADDING * 2.0;
 
+/// The sign-in banner compares raw status values and diagnostics copy them verbatim.
+/// Translate only known local labels, after filtering and deduplication.
+fn sign_in_text(language: ui::i18n::Language, status: &str) -> String {
+	let key = match status {
+		"Reconnecting…" => "reconnecting",
+		"Connecting to Discord…" => "sign-in-status-connecting",
+		"Reconnecting to Discord…" => "sign-in-status-reconnecting",
+		"Waiting for Discord login" => "sign-in-status-waiting",
+		"The login window closed unexpectedly. Try again." => "sign-in-status-crashed",
+		client_core::auth::WEBKIT_MISSING => "sign-in-status-webkit",
+		"Login did not finish. Try again." => "sign-in-status-incomplete",
+		s if s == Failure::RateLimited.label() => "guild-tag-error-rate-limited",
+		s if s == Failure::Expired.label() => "sign-in-status-expired",
+		s if s == Failure::Challenged.label() => "sign-in-status-challenged",
+		s if s == Failure::Forbidden.label() => "sign-in-status-forbidden",
+		s if s == Failure::AccountRestricted.label() => "sign-in-status-restricted",
+		s if s == Failure::ServiceBlocked.label() => "sign-in-status-blocked",
+		s if s == Failure::Network.label() => "sign-in-status-network",
+		s if s == Failure::Ambiguous.label() => "sign-in-status-ambiguous",
+		s if s == Failure::Protocol.label() => "sign-in-status-protocol",
+		s if s == Failure::Capacity.label() => "sign-in-status-capacity",
+		s if s == Failure::InvalidCredential.label() => "sign-in-status-invalid",
+		"Removing saved login…" => "sign-in-status-removing",
+		"Could not reach the credential store. The saved login may remain." => {
+			"sign-in-status-store-unreachable"
+		}
+		"Reading the saved login for that account…" => "sign-in-status-reading",
+		"Could not read the saved login. Sign in again." => "sign-in-status-read-failed",
+		"Saved account removed from this device" => "sign-in-status-account-removed",
+		"No saved login for that account. Sign in again to refresh it." => "sign-in-status-missing",
+		"Could not save this account for switching. Sign in again to retry." => {
+			"sign-in-status-switch-failed"
+		}
+		"Login saved in the OS credential store" => "sign-in-status-stored",
+		"No OS keyring found. The login is saved in a private file in Serein's data folder." => {
+			"sign-in-status-file"
+		}
+		"Could not save the login. You will need to sign in again next time." => {
+			"sign-in-status-save-failed"
+		}
+		"Saved login removed" => "sign-in-status-removed",
+		"Could not remove the saved login from the OS credential store." => {
+			"sign-in-status-remove-failed"
+		}
+		"The saved login is no longer valid. Sign in again." => "sign-in-status-saved-invalid",
+		"The credential store did not respond. Sign in again." => "sign-in-status-store-timeout",
+		_ => return status.to_owned(),
+	};
+	language.text(key)
+}
+
 impl Desktop {
 	pub(super) fn connect(&mut self, secret: SessionSecret, save: bool, ctx: &egui::Context) {
 		if self.presence_load_pending {
@@ -222,8 +273,8 @@ impl Desktop {
 		}
 		self.app_settings.apply(&mut self.messaging);
 		self.messaging.share_game_activity = self.game_activity.enabled;
-		ctx.memory_mut(|m| *m = egui::Memory::default());
-		let _ = ui::emoji::install(ctx);
+		ui::fonts::reset_memory(ctx);
+		ui::emoji::install(ctx);
 		ui::design::apply(ctx);
 		ctx.set_theme(self.appearance);
 		self.sync_system_theme(ctx);
@@ -430,13 +481,26 @@ impl Desktop {
 				if !self.messaging.uses_native_title_bar() {
 					ui::design::window_drag(ui, ui.max_rect());
 				}
-				let custom_windows_controls = ui::design::WINDOW_CONTROLS_WIDTH > 0.0
+				let custom_controls = ((ui::design::WINDOW_CONTROLS_WIDTH > 0.0
+					&& !self.messaging.uses_native_title_bar())
+					|| self.messaging.uses_custom_title_bar())
 					&& !self.messaging.uses_native_title_bar();
 				egui::Frame::NONE
 					.inner_margin(egui::Margin {
 						left: (16.0 + self.traffic_light_inset()) as i8,
-						right: if custom_windows_controls { 0 } else { 16 },
-						top: if custom_windows_controls { 0 } else { 16 },
+						right: if custom_controls { 0 } else { 16 },
+						// Linux: 6 pt keeps the 24 pt buttons below the 5 pt north resize
+						// handle (0 put Close's top edge under it here). Windows caption
+						// buttons stay flush to the top edge, as on the merge base.
+						top: if self.messaging.uses_custom_title_bar()
+							&& !self.messaging.uses_native_title_bar()
+						{
+							6
+						} else if custom_controls {
+							0
+						} else {
+							16
+						},
 						bottom: 0,
 					})
 					.show(ui, |ui| {
@@ -841,16 +905,16 @@ impl Desktop {
 			.is_some_and(|user| user.id == account);
 		let confirm = ui::dialog::Confirm::new(
 			"forget-account",
-			format!("Forget {label}?"),
+			ui::i18n::translate_args("sign-in-forget-title", &[("name", &label)]),
 			if signed_in {
-				"This is the account you are signed in with: you will be logged out, and its saved login, cached history and drafts on this device are removed."
+				"sign-in-forget-signed-in-message"
 			} else {
-				"Its saved login, cached history and drafts on this device are removed. The Discord account itself is untouched; you can sign in again any time."
+				"sign-in-forget-message"
 			},
 		)
 		.danger()
-		.confirm_label("Forget account")
-		.cancel_label("Keep");
+		.confirm_label("sign-in-forget-confirm")
+		.cancel_label("sign-in-forget-cancel");
 		match confirm.show(ctx) {
 			Some(ui::dialog::Choice::Confirmed) => {
 				self.confirming_forget = None;
@@ -935,6 +999,7 @@ impl Desktop {
 		}
 		// What the owner is waiting on or what went wrong comes first; a saved-login line follows
 		// unless it only repeats it.
+		let language = self.messaging.language;
 		let headline = (attention || connecting)
 			.then_some(self.state.status)
 			.filter(|status| *status != "Disconnected");
@@ -979,7 +1044,9 @@ impl Desktop {
 						if let Some(headline) = headline {
 							ui.add(
 								egui::Label::new(
-									egui::RichText::new(headline).size(13.0).color(color),
+									egui::RichText::new(sign_in_text(language, headline))
+										.size(13.0)
+										.color(color),
 								)
 								.wrap(),
 							);
@@ -995,7 +1062,9 @@ impl Desktop {
 							};
 							ui.add(
 								egui::Label::new(
-									egui::RichText::new(detail).size(size).color(tint),
+									egui::RichText::new(sign_in_text(language, detail))
+										.size(size)
+										.color(tint),
 								)
 								.wrap(),
 							);
@@ -1004,9 +1073,11 @@ impl Desktop {
 						{
 							ui.add(
 								egui::Label::new(
-									egui::RichText::new(self.cache_status)
-										.size(12.0)
-										.color(p.muted),
+									egui::RichText::new(ui::i18n::translate_if_key(
+										self.cache_status,
+									))
+									.size(12.0)
+									.color(p.muted),
 								)
 								.wrap(),
 							);
@@ -1264,4 +1335,25 @@ fn app_mark(ui: &mut egui::Ui, size: f32) {
 		mark.shrink(size * 0.24),
 		p.accent_text,
 	);
+}
+
+#[test]
+fn sign_in_status_localizes_known_labels_and_preserves_diagnostics() {
+	use ui::i18n::Language;
+
+	let saved = credentials::loaded_status(&Err(platform::CredentialError::Invalid));
+	for raw in [
+		Failure::Expired.label(),
+		saved,
+		"Connecting to Discord…",
+		client_core::auth::WEBKIT_MISSING,
+	] {
+		assert_eq!(sign_in_text(Language::English, raw), raw);
+		let polish = sign_in_text(Language::Polish, raw);
+		assert_ne!(polish, raw);
+		assert!(!polish.is_empty() && !polish.contains("Unknown localization key"));
+	}
+	// A diagnostic stage can look like a real catalog key. It is still literal.
+	let stage = Failure::ProtocolAt("page-general").label();
+	assert_eq!(sign_in_text(Language::Polish, stage), stage);
 }

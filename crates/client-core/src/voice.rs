@@ -6,18 +6,26 @@ use crate::{
 };
 use model::{Id, Member};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+/// Most people in a direct-message call.
 pub const MAX_PARTICIPANTS: usize = 64;
-pub const MAX_STAGE_PARTICIPANTS: usize = 512;
+/// People listed for the joined server call. Discord sets no such limit, so a larger call
+/// connects and is heard as usual and only this list is cut.
+pub const MAX_GUILD_PARTICIPANTS: usize = 512;
 pub const MAX_WATCHED_STREAMS: usize = 2;
-/// Why a join into a room already holding [`MAX_PARTICIPANTS`] people is refused.
-pub const CALL_FULL: &str = "Voice channel exceeds the 64 participant limit";
+/// Why a direct-message call already holding [`MAX_PARTICIPANTS`] people is refused, or a
+/// server call with more people than its encryption group may hold.
+pub const CALL_FULL: &str = "This call has too many participants";
 /// Why a join into a guild channel at its user limit is refused.
 pub const CHANNEL_FULL: &str = "This voice channel is full";
 pub const MAX_DM_CALLS: usize = 64;
 pub const MAX_DM_CALL_BYTES: usize = MAX_DM_CALLS * size_of::<Id>();
-pub const MAX_ROSTER: usize = 4096;
-pub const MAX_ROSTER_BYTES: usize = 1024 * 1024;
-use std::fmt;
+/// People in voice across every server, named members taking about 300 bytes each.
+pub const MAX_ROSTER: usize = 16_384;
+pub const MAX_ROSTER_BYTES: usize = 6 * 1024 * 1024;
+use std::{
+	collections::{HashMap, HashSet},
+	fmt,
+};
 use zeroize::Zeroizing;
 
 pub struct Secret(Zeroizing<String>);
@@ -705,12 +713,15 @@ impl ClientState {
 			&& self.gateway_connected
 			&& self.has_voice_access(channel)
 	}
-	/// Why `channel` has no room for this account, if it is full: the most people a call can
-	/// hold, or a guild channel's user limit, which members allowed to move others bypass.
+	/// Why `channel` has no room for this account, if it is full: the most people a
+	/// direct-message call can hold, or a guild channel's user limit, which members allowed to
+	/// move others bypass.
 	pub fn call_full(&self, channel: Id) -> Option<&'static str> {
 		let own = self.user.as_ref().map(|user| user.id);
 		let (count, present) = match self.channel(channel) {
+			// A server channel has only the limit its settings give it.
 			Some(c) if c.guild.is_some() => {
+				c.user_limit?;
 				let mut users = self
 					.voice
 					.roster
@@ -720,12 +731,11 @@ impl ClientState {
 				let count = users.clone().count();
 				(count, users.any(|user| Some(user) == own))
 			}
-			Some(_) => (self.voice.dm_participants(channel).len(), false),
-			None => (0, false),
+			_ => {
+				return (self.voice.dm_participants(channel).len() >= MAX_PARTICIPANTS)
+					.then_some(CALL_FULL);
+			}
 		};
-		if !self.is_stage_channel(channel) && count >= MAX_PARTICIPANTS {
-			return Some(CALL_FULL);
-		}
 		let limit = self.channel(channel).and_then(|c| c.user_limit)?;
 		// Being in the channel already, from another device, takes no extra place, even when a
 		// moderator moved people in past the limit or it was lowered.
@@ -1135,14 +1145,12 @@ impl ClientState {
 						self.voice.own_stage_participant = None;
 					}
 				}
-				for entry in participants {
-					if guild.is_some_and(|guild| entry.guild != guild) {
-						continue;
-					}
-					if !self.update_roster(entry) {
-						break;
-					}
-				}
+				self.update_roster(
+					participants
+						.into_iter()
+						.filter(|entry| guild.is_none_or(|guild| entry.guild == guild))
+						.collect(),
+				);
 				if self.voice.preview.as_ref().is_some_and(|preview| {
 					!self.voice.roster.iter().any(|entry| {
 						entry.guild == preview.guild
@@ -1347,14 +1355,13 @@ impl ClientState {
 					{
 						self.voice.own_stage_participant = None;
 					}
-					if let Some(channel) = channel
-						&& !self.update_roster(RosterEntry {
+					if let Some(channel) = channel {
+						self.update_roster(vec![RosterEntry {
 							guild,
 							channel,
 							participant,
 							member: member.map(|member| *member).or(previous),
-						}) {
-						return;
+						}]);
 					}
 				}
 				if guild.is_none() {
@@ -1472,7 +1479,9 @@ impl ClientState {
 				if channel != Some(call.channel) || !streaming {
 					call.unwatch(user);
 				}
-				if stage && call.guild.is_some() {
+				if call.guild.is_some()
+					&& (stage || call.participants.len() >= MAX_GUILD_PARTICIPANTS)
+				{
 					let call_channel = call.channel;
 					let participants = self.collect_guild_participants(call_channel);
 					if let Some(call) = &mut self.voice.active
@@ -1482,12 +1491,9 @@ impl ClientState {
 					}
 				} else {
 					call.participants.retain(|p| p.user != user);
-					if channel == Some(call.channel) {
-						if call.participants.len() >= MAX_PARTICIPANTS {
-							self.disconnect_voice("Voice channel exceeds the 64 participant limit");
-							self.status = "Voice channel exceeds the 64 participant limit";
-							return;
-						}
+					if channel == Some(call.channel)
+						&& (call.guild.is_some() || call.participants.len() < MAX_PARTICIPANTS)
+					{
 						call.participants.push(Participant {
 							streaming,
 							..participant
@@ -1919,16 +1925,22 @@ impl ClientState {
 		self.voice.stage_instances.push(inst);
 	}
 	fn collect_guild_participants(&self, channel: Id) -> Vec<Participant> {
+		let own = self.user.as_ref().map(|u| u.id);
 		if !self.is_stage_channel(channel) {
-			return self
+			let mut out: Vec<_> = self
 				.voice
 				.roster
 				.iter()
 				.filter(|r| r.channel == channel)
 				.map(|r| r.participant)
 				.collect();
+			if out.len() > MAX_GUILD_PARTICIPANTS {
+				// Keep this account and everyone with something to watch.
+				out.sort_by_key(|p| (Some(p.user) != own, !(p.streaming || p.video)));
+				out.truncate(MAX_GUILD_PARTICIPANTS);
+			}
+			return out;
 		}
-		let own = self.user.as_ref().map(|u| u.id);
 		let mut own_entry = None;
 		let mut speakers = Vec::new();
 		let mut requests = Vec::new();
@@ -1952,20 +1964,22 @@ impl ClientState {
 				.filter(|&(_, ch, p)| ch == channel && Some(p.user) == own)
 				.map(|(_, _, p)| p);
 		}
-		let mut out = Vec::with_capacity(MAX_STAGE_PARTICIPANTS);
+		let mut out = Vec::with_capacity(MAX_GUILD_PARTICIPANTS);
 		for p in own_entry
 			.into_iter()
 			.chain(speakers)
 			.chain(requests)
 			.chain(audience)
-			.take(MAX_STAGE_PARTICIPANTS)
+			.take(MAX_GUILD_PARTICIPANTS)
 		{
 			out.push(p);
 		}
 		out
 	}
-	fn stage_roster_eviction_rank(
+	/// How soon a roster entry gives way when the roster is full; higher goes first.
+	fn roster_eviction_rank(
 		entry: &RosterEntry,
+		stage: bool,
 		own: Option<Id>,
 		active_channel: Option<Id>,
 	) -> u8 {
@@ -1973,7 +1987,7 @@ impl ClientState {
 			return 0;
 		}
 		let active = active_channel == Some(entry.channel);
-		if entry.participant.stage_speaker() {
+		if !stage || entry.participant.stage_speaker() {
 			if active { 1 } else { 3 }
 		} else if entry.participant.request_to_speak {
 			if active { 2 } else { 4 }
@@ -1983,72 +1997,88 @@ impl ClientState {
 			6
 		}
 	}
-	fn update_roster(&mut self, entry: RosterEntry) -> bool {
-		if !self
-			.channels
-			.iter()
-			.any(|c| c.id == entry.channel && c.guild == Some(entry.guild) && c.is_guild_voice())
-		{
-			return true;
+	/// Adds or replaces people in voice. The roster only lists people, so past its bounds the
+	/// least important entries are left out and calls continue.
+	fn update_roster(&mut self, mut entries: Vec<RosterEntry>) {
+		// The server and Stage flag of each voice channel met, `None` for any other channel.
+		let mut rooms = HashMap::new();
+		let mut seen = HashSet::with_capacity(entries.len());
+		entries.retain(|entry| {
+			self.voice_room(&mut rooms, entry.channel)
+				.is_some_and(|(guild, _)| guild == entry.guild)
+				&& seen.insert((entry.guild, entry.participant.user))
+		});
+		if entries.is_empty() {
+			return;
 		}
 		self.voice
 			.roster
-			.retain(|r| r.guild != entry.guild || r.participant.user != entry.participant.user);
-		let incoming_stage = self.is_stage_channel(entry.channel);
+			.retain(|r| !seen.contains(&(r.guild, r.participant.user)));
 		let own = self.user.as_ref().map(|u| u.id);
-		if own == Some(entry.participant.user) {
-			if incoming_stage {
-				self.voice.own_stage_participant =
-					Some((entry.guild, entry.channel, entry.participant));
-			} else if self
-				.voice
-				.own_stage_participant
-				.is_some_and(|(g, _, _)| g == entry.guild)
-			{
-				self.voice.own_stage_participant = None;
-			}
-		}
 		let active_channel = self.voice.active.as_ref().map(|call| call.channel);
-		let incoming_rank = if incoming_stage {
-			Self::stage_roster_eviction_rank(&entry, own, active_channel)
-		} else {
-			0
-		};
 		let mut roster_bytes: usize = self.voice.roster.iter().map(RosterEntry::bytes).sum();
-		while self.voice.roster.len() >= MAX_ROSTER
-			|| roster_bytes + entry.bytes() > MAX_ROSTER_BYTES
-		{
-			// Evict the lowest-priority Stage entry (strictly lower priority than incoming;
-			// regular voice entries may evict any non-own Stage entry to avoid dropping calls).
-			let victim = self
-				.voice
-				.roster
-				.iter()
-				.enumerate()
-				.filter_map(|(idx, existing)| {
-					if !self.is_stage_channel(existing.channel) {
-						return None;
-					}
-					let rank = Self::stage_roster_eviction_rank(existing, own, active_channel);
-					(rank > incoming_rank).then_some((idx, rank))
-				})
-				.max_by_key(|&(_, rank)| rank)
-				.map(|(idx, _)| idx);
-			if let Some(idx) = victim {
-				let removed = self.voice.roster.remove(idx);
-				roster_bytes = roster_bytes.saturating_sub(removed.bytes());
-			} else if incoming_stage {
-				// Large Stages can exceed MAX_ROSTER occupants; omit lower-priority additions
-				// instead of disconnecting the active call while preserving memory bounds.
-				return true;
-			} else {
-				self.disconnect_voice("Voice roster exceeds safe capacity; reconnect to refresh");
-				self.status = "Voice roster exceeds safe capacity; reconnect to refresh";
-				return false;
+		// Entries this easily given up have nothing left to replace.
+		let mut settled = u8::MAX;
+		'entries: for entry in entries {
+			let stage = self
+				.voice_room(&mut rooms, entry.channel)
+				.is_some_and(|(_, stage)| stage);
+			if own == Some(entry.participant.user) {
+				if stage {
+					self.voice.own_stage_participant =
+						Some((entry.guild, entry.channel, entry.participant));
+				} else if self
+					.voice
+					.own_stage_participant
+					.is_some_and(|(g, _, _)| g == entry.guild)
+				{
+					self.voice.own_stage_participant = None;
+				}
 			}
+			let bytes = entry.bytes();
+			if bytes > MAX_ROSTER_BYTES {
+				continue;
+			}
+			let rank = Self::roster_eviction_rank(&entry, stage, own, active_channel);
+			while self.voice.roster.len() >= MAX_ROSTER || roster_bytes + bytes > MAX_ROSTER_BYTES {
+				if rank >= settled {
+					continue 'entries;
+				}
+				let victim = self
+					.voice
+					.roster
+					.iter()
+					.enumerate()
+					.map(|(index, existing)| {
+						let stage = self
+							.voice_room(&mut rooms, existing.channel)
+							.is_some_and(|(_, stage)| stage);
+						let rank = Self::roster_eviction_rank(existing, stage, own, active_channel);
+						(index, rank)
+					})
+					.max_by_key(|&(_, rank)| rank)
+					.filter(|&(_, victim)| victim > rank);
+				let Some((index, _)) = victim else {
+					settled = rank;
+					continue 'entries;
+				};
+				roster_bytes -= self.voice.roster.remove(index).bytes();
+			}
+			roster_bytes += bytes;
+			self.voice.roster.push(entry);
 		}
-		self.voice.roster.push(entry);
-		true
+	}
+	/// A guild voice channel's server and whether it is a Stage, remembered in `rooms`.
+	fn voice_room(
+		&self,
+		rooms: &mut HashMap<Id, Option<(Id, bool)>>,
+		channel: Id,
+	) -> Option<(Id, bool)> {
+		*rooms.entry(channel).or_insert_with(|| {
+			self.channel(channel)
+				.filter(|c| c.is_guild_voice())
+				.and_then(|c| Some((c.guild?, c.is_stage())))
+		})
 	}
 	fn refresh_voice_participants(&mut self) {
 		if let Some(call) = &self.voice.active
@@ -2077,13 +2107,9 @@ impl ClientState {
 				}
 			}
 			call.retain_live_watches();
-			let too_many_participants = !stage && call.participants.len() > MAX_PARTICIPANTS;
 			if bump_invite {
 				self.voice.stage_invite_generation =
 					self.voice.stage_invite_generation.wrapping_add(1);
-			}
-			if too_many_participants {
-				self.disconnect_voice("Voice channel exceeds the 64 participant limit");
 			}
 		}
 	}
@@ -2201,12 +2227,16 @@ mod tests {
 				id: Id(10),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 				stickers: None,
 			}],
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: Some(Id(10)),
@@ -2427,6 +2457,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: Some(64_000),
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: Some(Id(10)),
@@ -2448,6 +2479,7 @@ mod tests {
 			CoreEvent::ChannelChanged(model::ChannelPatch {
 				user_limit: model::Patch::Absent,
 				bitrate,
+				topic: model::Patch::Absent,
 				slowmode: model::Patch::Absent,
 				id: Id(20),
 				name: model::Patch::Absent,
@@ -2498,6 +2530,9 @@ mod tests {
 					id: Id(10),
 					name: "Synthetic".into(),
 					icon: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 					emojis: None,
 				}],
 				channels: [20, 21]
@@ -2505,6 +2540,7 @@ mod tests {
 					.map(|id| Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: Some(Id(10)),
@@ -2676,17 +2712,43 @@ mod tests {
 				participants: vec![oversized],
 			});
 			assert!(state.voice.roster.is_empty());
-			assert!(state.status.contains("capacity"));
+			// A busy channel without a user limit of its own takes any number of people.
 			state.apply_voice(Event::Snapshot {
 				guild: None,
 				partial: false,
-				participants: (1..=MAX_PARTICIPANTS as u64)
-					.map(|user| entry(user, 20))
-					.collect(),
+				participants: (100..350).map(|user| entry(user, 20)).collect(),
 			});
 			state.leave_call();
 			state.gateway_connected = true;
-			assert!(state.start_call(Id(20), false).is_none());
+			assert!(state.start_call(Id(20), false).is_some());
+			let joined = |state: &ClientState| {
+				let call = state.voice.active.as_ref().unwrap();
+				assert_ne!(call.phase, Phase::Failed);
+				call.participants.len()
+			};
+			assert_eq!(joined(&state), 250);
+			// Past the list's own bound the call goes on, and nobody more is listed.
+			for user in 350..=100 + MAX_GUILD_PARTICIPANTS as u64 {
+				state.apply_voice(Event::State {
+					guild: Some(Id(10)),
+					channel: Some(Id(20)),
+					user: Id(user),
+					request: None,
+					session: None,
+					negotiation_revision: None,
+					member: None,
+					muted: false,
+					deafened: false,
+					server_muted: false,
+					server_deafened: false,
+					video: false,
+					streaming: false,
+					suppressed: false,
+					request_to_speak: false,
+				});
+			}
+			assert_eq!(joined(&state), MAX_GUILD_PARTICIPANTS);
+			state.leave_call();
 			state.apply(Envelope {
 				generation: state.generation,
 				event: CoreEvent::Unavailable(Id(20)),
@@ -2790,6 +2852,9 @@ mod tests {
 					id: Id(10),
 					name: "Synthetic".into(),
 					icon: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 					emojis: None,
 				}],
 				channels: [20, 21]
@@ -2797,6 +2862,7 @@ mod tests {
 					.map(|id| Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: Some(Id(10)),
@@ -2974,6 +3040,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(2),
@@ -3273,6 +3340,7 @@ mod tests {
 				channels: vec![Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(2),
@@ -3740,6 +3808,7 @@ mod tests {
 		state.channels.push(Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(38),
 			guild: Some(Id(10)),
@@ -4026,6 +4095,7 @@ mod tests {
 				name: "late-stage".into(),
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				parent_id: None,
@@ -4073,7 +4143,7 @@ mod tests {
 		});
 		assert!(state.start_call(Id(38), false).is_some());
 		let call = state.voice.active.as_ref().unwrap();
-		assert_eq!(call.participants.len(), MAX_STAGE_PARTICIPANTS);
+		assert_eq!(call.participants.len(), MAX_GUILD_PARTICIPANTS);
 		assert_eq!(
 			call.participants.iter().filter(|p| !p.suppressed).count(),
 			5,
@@ -4105,7 +4175,7 @@ mod tests {
 		});
 		let call = state.voice.active.as_ref().unwrap();
 		assert_ne!(call.phase, Phase::Failed);
-		assert_eq!(call.participants.len(), MAX_STAGE_PARTICIPANTS);
+		assert_eq!(call.participants.len(), MAX_GUILD_PARTICIPANTS);
 		assert!(
 			call.participants
 				.iter()
@@ -4174,7 +4244,7 @@ mod tests {
 		});
 		assert!(crowded.start_call(Id(38), false).is_some());
 		let call = crowded.voice.active.as_ref().unwrap();
-		assert_eq!(call.participants.len(), MAX_STAGE_PARTICIPANTS);
+		assert_eq!(call.participants.len(), MAX_GUILD_PARTICIPANTS);
 		assert!(
 			call.participants.iter().any(|p| p.user == Id(1)),
 			"local account must reserve a slot ahead of 512 remote speakers"
@@ -4200,7 +4270,7 @@ mod tests {
 			});
 		}
 		let call = crowded.voice.active.as_ref().unwrap();
-		assert_eq!(call.participants.len(), MAX_STAGE_PARTICIPANTS);
+		assert_eq!(call.participants.len(), MAX_GUILD_PARTICIPANTS);
 		assert!(
 			call.participants
 				.iter()
@@ -4208,7 +4278,7 @@ mod tests {
 			"waiting hand-raiser must fill slot when speakers drop to audience"
 		);
 
-		// Filling the shared MAX_ROSTER (4096) with Stage audience members must keep the active
+		// Filling the shared MAX_ROSTER with Stage audience members must keep the active
 		// call alive and within bounds instead of disconnecting voice.
 		let mut giant = stage_state(p::VIEW_CHANNEL | p::CONNECT);
 		let Some(crate::Command::Voice(Command::Join {
@@ -4239,7 +4309,28 @@ mod tests {
 			suppressed: true,
 			request_to_speak: false,
 		});
-		for i in 0..(MAX_ROSTER as u64 + 10) {
+		let audience = |i: u64| RosterEntry {
+			guild: Id(10),
+			channel: Id(38),
+			participant: Participant {
+				user: Id(10_000 + i),
+				muted: false,
+				deafened: false,
+				server_muted: false,
+				server_deafened: false,
+				video: false,
+				streaming: false,
+				suppressed: true,
+				request_to_speak: false,
+			},
+			member: None,
+		};
+		giant.apply_voice(Event::Snapshot {
+			partial: true,
+			guild: Some(Id(10)),
+			participants: (0..MAX_ROSTER as u64).map(audience).collect(),
+		});
+		for i in MAX_ROSTER as u64..MAX_ROSTER as u64 + 10 {
 			giant.apply_voice(Event::State {
 				guild: Some(Id(10)),
 				member: None,

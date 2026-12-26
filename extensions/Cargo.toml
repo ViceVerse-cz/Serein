@@ -13,6 +13,8 @@ members = [
 	"plugins/copy-emoji-markdown",
 	"plugins/anonymise-file-names",
 	"plugins/reverse-image-search",
+	"plugins/thinner-dark-text",
+	"plugins/light-text",
 ]
 resolver = "3"
 

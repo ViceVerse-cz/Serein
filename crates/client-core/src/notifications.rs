@@ -391,6 +391,9 @@ impl State {
 			.notification_preferences
 			.setting(Some(guild))
 			.is_some_and(|setting| setting.muted() == Some(true))
+			|| self
+				.thread_member(channel.id)
+				.is_some_and(|member| member.muted_at(Self::permission_time() * 1_000))
 		{
 			return true;
 		}
@@ -601,6 +604,11 @@ impl State {
 					.into_iter()
 					.chain(s.channel_mute_until.iter().map(|(_, until)| *until))
 			})
+			.chain(self.thread_info.values().filter_map(|info| {
+				// Thread mutes end in milliseconds; round up so the mute has lapsed by then.
+				let member = info.member.filter(|member| member.muted)?;
+				Some(member.mute_end?.div_euclid(1_000) + 1)
+			}))
 			.filter(|until| *until > now)
 			.min()
 			.map(|until| std::time::Duration::from_secs(until.abs_diff(now)))
@@ -804,6 +812,7 @@ impl State {
 		}
 		if setting.muted() == Some(true)
 			|| (channel.guild.is_some() && setting.muted() != Some(false))
+			|| self.muted_for_guild_rail(channel)
 		{
 			return false;
 		}
@@ -818,7 +827,14 @@ impl State {
 				None => Some(0),
 			};
 		}
-		for id in [channel.parent_id, Some(channel.id)].into_iter().flatten() {
+		// Threads follow the category above their channel, as the channel itself does.
+		let category = channel
+			.parent_id
+			.and_then(|parent| self.channel(parent)?.parent_id);
+		for id in [category, channel.parent_id, Some(channel.id)]
+			.into_iter()
+			.flatten()
+		{
 			if let Some((_, muted, override_level)) =
 				setting.channels.iter().find(|(c, ..)| *c == id)
 			{
@@ -1126,6 +1142,7 @@ impl State {
 			&& self.user_blocked(message.author.id) != Some(true)
 			&& self.user_ignored(message.author.id) != Some(true)
 			&& self.notification_allowed_for(message.channel, mention);
+		let mut evicted = Vec::new();
 		{
 			let activity = &mut self.read_state.activity;
 			// ponytail: retain 4096 observed messages; counts become a lower bound after eviction.
@@ -1142,6 +1159,7 @@ impl State {
 					if counts.0 == 0 {
 						activity.observed_counts.remove(&channel);
 					}
+					evicted.push((channel, mention));
 				}
 			}
 			activity.observed.push_back((
@@ -1154,6 +1172,12 @@ impl State {
 			let counts = activity.observed_counts.entry(message.channel).or_default();
 			counts.0 += 1;
 			counts.1 += u32::from(mention);
+		}
+		// Rail badges count server mentions and unread direct messages, whichever channel this is.
+		if evicted.into_iter().any(|(channel, mention)| {
+			mention || self.channel(channel).is_none_or(|c| c.guild.is_none())
+		}) {
+			self.refresh_rail();
 		}
 		if !allowed {
 			return;
@@ -1241,12 +1265,16 @@ mod tests {
 				name: "Synthetic".into(),
 				icon: None,
 				emojis: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			channels: [20, 21]
 				.into_iter()
 				.map(|id| Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: Some(Id(1)),
@@ -1351,6 +1379,48 @@ mod tests {
 			.apply_notification_preferences(Event::Presence(Some(false)))
 			.unwrap();
 		state
+	}
+	#[test]
+	fn thread_alerts_follow_thread_and_category_settings() {
+		let mut state = notification_state();
+		let mut category = state.channels[0].clone();
+		category.id = Id(19);
+		category.kind = 4;
+		let mut thread = state.channels[0].clone();
+		thread.id = Id(30);
+		thread.kind = 11;
+		thread.parent_id = Some(Id(20));
+		state.channels[0].parent_id = Some(Id(19));
+		state.channels.extend([category, thread.clone()]);
+		state.invalidate_navigation();
+		assert!(state.notification_allowed(Id(30)));
+
+		let later = (State::permission_time() + 60) * 1_000;
+		for (mute_end, muted) in [(None, true), (Some(later), true), (Some(1), false)] {
+			state.thread_info.entry(Id(30)).or_default().member = Some(model::threads::Member {
+				joined: 1,
+				muted: true,
+				mute_end,
+			});
+			assert_eq!(state.notification_allowed(Id(30)), !muted);
+			assert_eq!(state.muted_for_guild_rail(&thread), muted);
+			assert_eq!(state.next_mute_expiry().is_some(), mute_end == Some(later));
+		}
+
+		// Category mute, then category level "nothing".
+		for category in [
+			(Id(19), Some(true), Some(3)),
+			(Id(19), Some(false), Some(2)),
+		] {
+			state
+				.notification_preferences
+				.settings
+				.get_mut(&Some(Id(1)))
+				.unwrap()
+				.channels = vec![category];
+			assert!(!state.notification_allowed(Id(20)));
+			assert!(!state.notification_allowed(Id(30)));
+		}
 	}
 	#[test]
 	fn confirmed_dm_mute_and_block_suppress_notifications() {

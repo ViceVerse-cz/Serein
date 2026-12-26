@@ -1,0 +1,76 @@
+name: Workflow lint
+on:
+  # Runs only when workflow files change; every other PR ignores this.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/**"
+  workflow_dispatch:
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  lint:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # actionlint cannot parse the runner's nonstandard `- parallel:` groups,
+      # so ci.yml is normalized in place with the groups inlined as sequential
+      # steps (the committed file is untouched; this is a throwaway checkout).
+      # Linting in place keeps repository context, so actionlint resolves local
+      # reusable-workflow calls, and default discovery covers .yml and .yaml.
+      - name: Normalize ci.yml parallel groups
+        run: |
+          awk '
+            function ind(line,    s) { s = line; sub(/[^ ].*/, "", s); return length(s) }
+            BEGIN { inblock = 0; inscalar = 0 }
+            {
+              if (inscalar) {
+                if ($0 ~ /^[[:space:]]*$/) { print (inblock ? substr($0, 5) : $0); next }
+                if (ind($0) > scalar_indent) { print (inblock ? substr($0, 5) : $0); next }
+                inscalar = 0
+              }
+            }
+            /^[[:space:]]*[^[:space:]#][^:]*:[[:space:]]*[|>]([+-]?[0-9]*|[0-9]*[+-]?)[[:space:]]*(#.*)?$/ {
+              scalar_indent = ind($0); inscalar = 1; if (inblock && scalar_indent <= indent) inblock = 0; print (inblock ? substr($0, 5) : $0); next
+            }
+            /^[[:space:]]*- parallel:[[:space:]]*(#.*)?$/ { indent = ind($0); inblock = 1; next }
+            {
+              if (inblock) {
+                if ($0 ~ /^[[:space:]]*(#.*)?$/) { print; next }
+                if (ind($0) <= indent) inblock = 0
+              }
+              if (inblock) { print substr($0, 5); next }
+              print
+            }
+          ' .github/workflows/ci.yml > "$RUNNER_TEMP/ci.yml"
+          cp "$RUNNER_TEMP/ci.yml" .github/workflows/ci.yml
+          if awk '
+            function ind(line,    s) { s = line; sub(/[^ ].*/, "", s); return length(s) }
+            BEGIN { inscalar = 0 }
+            {
+              if (inscalar) {
+                if ($0 ~ /^[[:space:]]*$/) next
+                if (ind($0) > scalar_indent) next
+                inscalar = 0
+              }
+            }
+            /^[[:space:]]*[^[:space:]#][^:]*:[[:space:]]*[|>]([+-]?[0-9]*|[0-9]*[+-]?)[[:space:]]*(#.*)?$/ {
+              scalar_indent = ind($0); inscalar = 1; next
+            }
+            /^[[:space:]]*-[[:space:]]*parallel:[[:space:]]*(#.*)?$/ { found = 1 }
+            END { exit(found ? 1 : 0) }
+          ' .github/workflows/ci.yml; then :; else echo "error: parallel groups survived normalization"; exit 1; fi
+      - name: actionlint
+        uses: raven-actions/actionlint@v2
+        with:
+          pyflakes: false
+      - name: yamllint
+        run: |
+          pip install yamllint==1.38.0
+          yamllint -d relaxed .github/workflows/

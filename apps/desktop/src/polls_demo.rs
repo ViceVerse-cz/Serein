@@ -1,7 +1,8 @@
 //! Offline poll action exercise; never sends Discord requests.
 use client_core::{
 	Command, Event, State,
-	polls::{Action, Request, now_ms},
+	polls::{Action, Request, VotersPage, VotersRequest, now_ms},
+	reactions::REACTION_USER_PAGE,
 };
 use model::{
 	Id,
@@ -38,6 +39,32 @@ fn draft() -> Create {
 		duration: 24,
 		multiselect: false,
 	}
+}
+/// One invented account per counted vote, so the voter dialog has rows offline.
+pub fn voters(state: &State, request: VotersRequest) -> Event {
+	let votes = state
+		.timeline
+		.get(request.message)
+		.and_then(|message| message.poll.as_ref())
+		.and_then(|poll| poll.answers.iter().find(|a| a.id == request.answer))
+		.map_or(0, |answer| answer.votes);
+	let after = request.after.map_or(0, |id| id.0);
+	let users = (after.saturating_add(1)..=u64::from(votes))
+		.take(REACTION_USER_PAGE)
+		.map(|n| {
+			let mut user = test_support::message(n, request.channel).author;
+			user.id = Id(n);
+			user.name = format!("Synthetic voter {n}");
+			user
+		})
+		.collect();
+	Event::PollVoters(VotersPage {
+		channel: request.channel,
+		message: request.message,
+		answer: request.answer,
+		request: request.request,
+		result: Ok(users),
+	})
 }
 pub fn respond(state: &State, request: Request, synthetic_id: &mut u64) -> Event {
 	let result = match request.action {

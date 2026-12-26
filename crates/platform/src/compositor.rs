@@ -94,6 +94,7 @@ struct Hyprland(std::sync::mpsc::Sender<HyprRequest>);
 enum HyprRequest {
 	Hide,
 	Show { valid: Valid, unconditional: bool },
+	Unpark { valid: Valid },
 }
 
 #[cfg(target_os = "linux")]
@@ -102,7 +103,7 @@ impl HyprRequest {
 	fn valid(&self) -> bool {
 		match self {
 			Self::Hide => true,
-			Self::Show { valid, .. } => valid(),
+			Self::Show { valid, .. } | Self::Unpark { valid } => valid(),
 		}
 	}
 
@@ -142,6 +143,12 @@ impl Hyprland {
 		self.show_with(valid, false);
 	}
 
+	fn unpark(&self) {
+		let _ = self.0.send(HyprRequest::Unpark {
+			valid: Arc::new(|| true),
+		});
+	}
+
 	fn show_with(&self, valid: Valid, unconditional: bool) {
 		let _ = self.0.send(HyprRequest::Show {
 			valid,
@@ -162,6 +169,7 @@ impl Hider {
 	pub fn hide(&self) {}
 	pub fn show(&self) {}
 	pub fn show_when(&self, _: Valid) {}
+	pub fn unpark(&self) {}
 	pub fn minimize(&self) -> bool {
 		false
 	}
@@ -229,8 +237,10 @@ impl Hider {
 		}
 	}
 
-	/// Brings this process's windows back to the workspace the user is looking at. This is a
-	/// direct tray or UI action, so a queued batch must not evict it for a conditional restore.
+	/// Brings this process's windows on screen. A parked window moves to the workspace the
+	/// user is looking at; any other window is focused where the user put it, which opens its
+	/// special workspace. This is a direct tray or UI action, so a queued batch must not evict
+	/// it for a conditional restore.
 	pub fn show(&self) {
 		match &self.backend {
 			Backend::Hyprland(hyprland) => hyprland.show(),
@@ -250,6 +260,71 @@ impl Hider {
 			Backend::Umbriel(umbriel) => umbriel.show_when(valid),
 		}
 	}
+
+	/// Brings back only windows this process parked, without focusing them. On Hyprland a
+	/// window the user placed elsewhere stays where it is.
+	pub fn unpark(&self) {
+		match &self.backend {
+			Backend::Hyprland(hyprland) => hyprland.unpark(),
+			Backend::KWin(kwin) => kwin.set(kwin::State::Shown),
+			Backend::Niri(niri) => niri.show(),
+			Backend::Umbriel(umbriel) => umbriel.show(),
+		}
+	}
+}
+
+/// Whether a window of this process sits on [`WORKSPACE`]. `None` means the request was
+/// cancelled before the query could dispatch.
+#[cfg(target_os = "linux")]
+fn parked(
+	socket: &std::path::Path,
+	valid: &Valid,
+) -> Result<Option<bool>, Box<dyn std::error::Error>> {
+	let mut queried = false;
+	if !valid() {
+		return Ok(None);
+	}
+	let clients = request(socket, "j/clients", None, &mut queried)?;
+	if !valid() {
+		return Ok(None);
+	}
+	parked_in(&clients, std::process::id()).map(Some)
+}
+
+/// Whether `clients`, Hyprland's `j/clients` reply, has a window of `pid` on [`WORKSPACE`].
+#[cfg(target_os = "linux")]
+fn parked_in(clients: &[u8], pid: u32) -> Result<bool, Box<dyn std::error::Error>> {
+	let clients: Vec<serde_json::Value> = serde_json::from_slice(clients)?;
+	Ok(clients.iter().any(|client| {
+		client.get("pid").and_then(serde_json::Value::as_u64) == Some(u64::from(pid))
+			&& client
+				.pointer("/workspace/name")
+				.and_then(serde_json::Value::as_str)
+				== Some(WORKSPACE)
+	}))
+}
+
+/// Focuses this process's window on its own workspace, switching to it or opening it.
+#[cfg(target_os = "linux")]
+fn focus_window(
+	socket: &std::path::Path,
+	valid: &Valid,
+	sent: &mut bool,
+) -> Result<Restored, Box<dyn std::error::Error>> {
+	let pid = std::process::id();
+	for command in [
+		format!("dispatch focuswindow pid:{pid}"),
+		format!("dispatch hl.dsp.focus({{ window = \"pid:{pid}\" }})"),
+	] {
+		let reply = request(socket, &command, Some(valid), sent)?;
+		if !valid() {
+			return Ok(Restored::Cancelled);
+		}
+		if reply.trim_ascii() == b"ok" {
+			return Ok(Restored::Done);
+		}
+	}
+	Err("Hyprland rejected window focus".into())
 }
 
 /// The running Wayland compositor has no minimized state and ignores `xdg_toplevel.set_minimized`:
@@ -305,7 +380,7 @@ fn worker(receive: std::sync::mpsc::Receiver<HyprRequest>, socket: std::path::Pa
 				HyprRequest::Show {
 					valid,
 					unconditional,
-				} => match show(&socket, &valid) {
+				} => match restore(&socket, &valid, false) {
 					Ok(Restored::Done) => break,
 					Ok(Restored::Cancelled) => continue,
 					Ok(Restored::Failed(error)) => {
@@ -313,6 +388,18 @@ fn worker(receive: std::sync::mpsc::Receiver<HyprRequest>, socket: std::path::Pa
 						if unconditional {
 							break;
 						}
+						continue;
+					}
+					Err(error) => {
+						eprintln!("Hyprland window hiding failed: {error}");
+						break;
+					}
+				},
+				HyprRequest::Unpark { valid } => match restore(&socket, &valid, true) {
+					Ok(Restored::Done) => break,
+					Ok(Restored::Cancelled) => continue,
+					Ok(Restored::Failed(error)) => {
+						eprintln!("Hyprland window hiding failed: {error}");
 						continue;
 					}
 					Err(error) => {
@@ -337,10 +424,26 @@ fn park(socket: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
 	Ok(())
 }
 
+/// Shows this process's windows. A parked window moves to the workspace the user is looking
+/// at, following it so it gains focus; `untouched` instead leaves a window the user placed
+/// elsewhere exactly where it is and focuses it there.
 #[cfg(target_os = "linux")]
-fn show(socket: &std::path::Path, valid: &Valid) -> Result<Restored, Box<dyn std::error::Error>> {
+fn restore(
+	socket: &std::path::Path,
+	valid: &Valid,
+	untouched: bool,
+) -> Result<Restored, Box<dyn std::error::Error>> {
 	let mut sent = false;
 	let result = (|| -> Result<Restored, Box<dyn std::error::Error>> {
+		match parked(socket, valid) {
+			Ok(None) => return Ok(Restored::Cancelled),
+			Ok(Some(true)) => {}
+			Ok(Some(false)) if untouched => return Ok(Restored::Done),
+			Ok(Some(false)) => return focus_window(socket, valid, &mut sent),
+			// Without a client list the window cannot be classified; moving it to the active
+			// workspace is how Hyprland's own front ends recover.
+			Err(_) => {}
+		}
 		let mut queried = false;
 		let active = request(socket, "j/activeworkspace", None, &mut queried)?;
 		let active: serde_json::Value = serde_json::from_slice(&active)?;
@@ -360,7 +463,7 @@ fn show(socket: &std::path::Path, valid: &Valid) -> Result<Restored, Box<dyn std
 			socket,
 			workspace,
 			id.as_deref(),
-			true,
+			!untouched,
 			&mut sent,
 			Some(valid),
 		)
@@ -455,6 +558,71 @@ mod tests {
 
 	fn always() -> Valid {
 		Arc::new(|| true)
+	}
+
+	#[test]
+	fn only_a_window_on_the_tray_workspace_counts_as_parked() {
+		let clients = |pid: u32, workspace: &str| {
+			format!(
+				r#"[{{"pid":1,"workspace":{{"name":"{WORKSPACE}"}}}},{{"pid":{pid},"workspace":{{"id":-98,"name":"{workspace}"}}}}]"#
+			)
+		};
+		assert!(parked_in(clients(7, WORKSPACE).as_bytes(), 7).unwrap());
+		assert!(!parked_in(clients(7, "special:discord").as_bytes(), 7).unwrap());
+		assert!(!parked_in(clients(7, "3").as_bytes(), 7).unwrap());
+		assert!(!parked_in(b"[]", 7).unwrap());
+		assert!(parked_in(b"not json", 7).is_err());
+	}
+
+	#[test]
+	fn focus_falls_back_to_lua_dispatch() {
+		for (index, reject) in [false, true].into_iter().enumerate() {
+			let pid = std::process::id();
+			let path = std::env::temp_dir().join(format!("serein-focus-{pid}-{index}.sock"));
+			let listener = UnixListener::bind(&path).unwrap();
+			let server = std::thread::spawn(move || {
+				let mut commands = vec![format!("dispatch focuswindow pid:{pid}")];
+				if reject {
+					commands.push(format!(
+						"dispatch hl.dsp.focus({{ window = \"pid:{pid}\" }})"
+					));
+				}
+				for (i, command) in commands.iter().enumerate() {
+					let (mut stream, _) = listener.accept().unwrap();
+					stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+					let mut received = vec![0; command.len()];
+					stream.read_exact(&mut received).unwrap();
+					assert_eq!(received, command.as_bytes());
+					stream
+						.write_all(if reject && i == 0 {
+							b"invalid dispatcher"
+						} else {
+							b"ok"
+						})
+						.unwrap();
+				}
+			});
+			let mut sent = false;
+			let result = focus_window(&path, &always(), &mut sent);
+			server.join().unwrap();
+			std::fs::remove_file(path).unwrap();
+			result.unwrap();
+		}
+	}
+
+	/// A dismissed click must not focus the window, either by dispatch or by a move.
+	#[test]
+	fn invalid_restore_sends_no_focus() {
+		let path = std::env::temp_dir().join(format!("serein-nofocus-{}.sock", std::process::id()));
+		let _ = std::fs::remove_file(&path);
+		let listener = UnixListener::bind(&path).unwrap();
+		listener.set_nonblocking(true).unwrap();
+		let invalid: Valid = Arc::new(|| false);
+		let mut sent = false;
+		let result = focus_window(&path, &invalid, &mut sent);
+		std::fs::remove_file(&path).unwrap();
+		assert_eq!(result.unwrap(), Restored::Cancelled);
+		assert!(!sent, "the click was dismissed before any dispatch");
 	}
 
 	#[test]

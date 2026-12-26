@@ -68,6 +68,45 @@ pub const REACTION_USER_PAGE: usize = 100;
 pub const MAX_REACTION_USERS: usize = 1_000;
 pub const MAX_REACTION_USER_BYTES: usize = 256 * 1024;
 
+/// What is left to ask for after a page of accounts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PageEnd {
+	More,
+	Everyone,
+	/// The item or byte cap stopped the list; there may be more accounts.
+	Limit,
+}
+
+/// Appends a page of accounts, skipping known ones, within the item and byte caps.
+pub(crate) fn merge_user_page(
+	users: &mut Vec<User>,
+	bytes: &mut usize,
+	page: Vec<User>,
+) -> PageEnd {
+	let full_page = page.len() == REACTION_USER_PAGE;
+	for user in page {
+		if !users.iter().any(|known| known.id == user.id) {
+			let size = std::mem::size_of::<User>() + user.heap_bytes();
+			if users.len() >= MAX_REACTION_USERS
+				|| bytes.saturating_add(size) > MAX_REACTION_USER_BYTES
+			{
+				return PageEnd::Limit;
+			}
+			*bytes += size;
+			// Grow one slot at a time: spare capacity would escape the byte budget.
+			users.reserve_exact(1);
+			users.push(user);
+		}
+	}
+	if !full_page {
+		PageEnd::Everyone
+	} else if users.len() >= MAX_REACTION_USERS {
+		PageEnd::Limit
+	} else {
+		PageEnd::More
+	}
+}
+
 pub struct ReactionUsers {
 	pub channel: Id,
 	pub message: Id,
@@ -75,6 +114,8 @@ pub struct ReactionUsers {
 	pub users: Vec<User>,
 	pub loading: bool,
 	pub exhausted: bool,
+	/// The list stopped at the item or byte cap rather than at its last account.
+	pub limited: bool,
 	pub open: bool,
 	pub error: Option<&'static str>,
 	bytes: usize,
@@ -161,6 +202,7 @@ impl State {
 			users: Vec::new(),
 			loading: true,
 			exhausted: false,
+			limited: false,
 			open,
 			error: None,
 			bytes: 0,
@@ -654,25 +696,13 @@ impl State {
 						if users.len() > REACTION_USER_PAGE
 							|| users.iter().any(|user| user.id.0 == 0)
 						{
-							return Err("Invalid reaction users");
+							// Returning an error here would clear the conversation's history.
+							details.error = Some(Failure::Protocol.label());
+							return Ok(());
 						}
-						let full_page = users.len() == REACTION_USER_PAGE;
-						for user in users {
-							if details.users.len() >= MAX_REACTION_USERS {
-								break;
-							}
-							if !details.users.iter().any(|known| known.id == user.id) {
-								let bytes = std::mem::size_of::<User>() + user.heap_bytes();
-								if details.bytes.saturating_add(bytes) > MAX_REACTION_USER_BYTES {
-									details.exhausted = true;
-									break;
-								}
-								details.bytes += bytes;
-								details.users.push(user);
-							}
-						}
-						details.exhausted |=
-							!full_page || details.users.len() >= MAX_REACTION_USERS;
+						let end = merge_user_page(&mut details.users, &mut details.bytes, users);
+						details.exhausted |= end != PageEnd::More;
+						details.limited |= end == PageEnd::Limit;
 					}
 					Err(failure) => {
 						details.error = Some(failure.label());
@@ -756,6 +786,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,
@@ -815,16 +846,90 @@ mod tests {
 			.apply_reactions(Event::Users {
 				channel,
 				message: id,
-				emoji,
+				emoji: emoji.clone(),
 				request,
 				result: Ok(vec![user(100), user(101)]),
 			})
 			.unwrap();
 		let details = state.reactions.users.as_ref().unwrap();
 		assert_eq!(details.users.len(), 101);
-		assert!(details.exhausted && details.open);
+		assert!(details.exhausted && details.open && !details.limited);
 		state.close_reaction_users();
 		assert!(state.reactions.users.is_none());
+		// A list the byte budget cuts short says so.
+		let Some(crate::Command::Reactions(Command::Users { request, .. })) =
+			state.request_reaction_users(id, emoji.clone(), true)
+		else {
+			panic!()
+		};
+		let large = |id| User {
+			username: Some("x".repeat(100 * 1024).into()),
+			..user(id)
+		};
+		state
+			.apply_reactions(Event::Users {
+				channel,
+				message: id,
+				emoji,
+				request,
+				result: Ok((1..=3).map(large).collect()),
+			})
+			.unwrap();
+		assert!(state.reactions.users.as_ref().unwrap().limited);
+	}
+
+	#[test]
+	fn a_malformed_reaction_user_page_fails_only_its_own_list() {
+		let message = crate::tests::message(10);
+		let (channel, id) = (message.channel, message.id);
+		let emoji = ReactionEmoji {
+			id: None,
+			name: Some("x".into()),
+		};
+		let user = |id| User {
+			id: Id(id),
+			..message.author.clone()
+		};
+		for users in [(1..=101).map(user).collect::<Vec<_>>(), vec![user(0)]] {
+			let mut state = State {
+				selected: Some(channel),
+				gateway_connected: true,
+				auth: AuthState::Authenticated,
+				freshness: Freshness::Fresh,
+				..State::default()
+			};
+			state
+				.timeline
+				.insert(message.clone(), false, false)
+				.unwrap();
+			state.reactions.users = Some(ReactionUsers {
+				channel,
+				message: id,
+				emoji: emoji.clone(),
+				users: vec![],
+				loading: true,
+				exhausted: false,
+				limited: false,
+				open: true,
+				error: None,
+				bytes: 0,
+				request: 1,
+			});
+			state.apply(crate::Envelope {
+				generation: state.generation,
+				event: crate::Event::Reactions(Event::Users {
+					channel,
+					message: id,
+					emoji: emoji.clone(),
+					request: 1,
+					result: Ok(users),
+				}),
+			});
+			assert!(state.timeline.get(id).is_some());
+			assert_eq!(state.freshness, Freshness::Fresh);
+			let details = state.reactions.users.as_ref().unwrap();
+			assert!(details.error.is_some() && details.users.is_empty() && !details.loading);
+		}
 	}
 
 	#[test]
@@ -848,6 +953,7 @@ mod tests {
 				channels: vec![Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: channel,
 					guild: None,
@@ -1117,6 +1223,7 @@ mod tests {
 				channels: vec![Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: channel,
 					guild: None,
@@ -1407,11 +1514,15 @@ mod tests {
 				id: Id(1),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 			}],
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: Some(Id(1)),

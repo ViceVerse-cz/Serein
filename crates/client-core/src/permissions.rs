@@ -693,7 +693,11 @@ impl State {
 					0
 				},
 			)
-			.map(|permissions| permissions & bits == bits)
+			.and_then(|permissions| {
+				let granted = permissions & bits == bits;
+				// An unknown owner may hold an owner bypass, so a denial is not proven.
+				(granted || guild.owner.is_some()).then_some(granted)
+			})
 	}
 	pub(crate) fn permission_time() -> i64 {
 		std::time::SystemTime::now()
@@ -1126,6 +1130,7 @@ impl State {
 			self.clear_search();
 			self.clear_archives();
 			self.timeline.clear();
+			self.reset_thread_starter();
 			self.reply = None;
 			self.reactions.reset();
 			self.invalidate_members();

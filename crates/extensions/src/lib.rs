@@ -226,6 +226,12 @@ pub enum InterfaceTweak {
 	/// Image context menus gain "Search image with" entries that open a reverse image search
 	/// for the image's public link in the browser.
 	ReverseImageSearch,
+	/// Light text on dark surfaces is drawn from raw glyph coverage, without the default
+	/// thickening of its edges; light mode is unchanged.
+	ThinDarkText,
+	/// Regular text uses font weight 300 instead of 400 where the interface font has a lighter
+	/// face; medium and semibold text is unchanged.
+	LightText,
 }
 
 impl InterfaceTweak {
@@ -254,6 +260,8 @@ impl InterfaceTweak {
 		Self::AnonymousUploadNames,
 		Self::CopyEmojiMarkup,
 		Self::ReverseImageSearch,
+		Self::ThinDarkText,
+		Self::LightText,
 	];
 }
 

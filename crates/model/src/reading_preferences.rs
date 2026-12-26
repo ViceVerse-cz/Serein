@@ -48,6 +48,8 @@ pub struct ReadingPreferences {
 	pub show_members_dms: bool,
 	/// Tighter gaps between message groups.
 	pub compact_messages: bool,
+	/// Small author avatars beside usernames in compact mode.
+	pub show_avatars_in_compact: bool,
 	/// Explicit opt-in; double-clicks do not react by default.
 	pub double_click_reaction_enabled: bool,
 	/// Stable index into DOUBLE_CLICK_REACTIONS, independent of emoji usage rankings.
@@ -69,6 +71,7 @@ impl Default for ReadingPreferences {
 			show_members: true,
 			show_members_dms: true,
 			compact_messages: false,
+			show_avatars_in_compact: false,
 			double_click_reaction_enabled: false,
 			double_click_reaction: 0,
 			animate_gifs: true,
@@ -118,6 +121,7 @@ mod tests {
 						show_members,
 						show_members_dms: show_members,
 						compact_messages: false,
+						show_avatars_in_compact: false,
 						double_click_reaction_enabled: false,
 						double_click_reaction: 0,
 						animate_gifs: false,

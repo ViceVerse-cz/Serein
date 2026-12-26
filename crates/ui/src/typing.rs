@@ -86,17 +86,13 @@ fn segments(state: &State, channel: Id, now: Instant) -> Option<Vec<(String, Opt
 	if count == 0 {
 		return None;
 	}
-	let verb = if count == 1 {
-		" is typing…"
-	} else {
-		" are typing…"
-	};
+	let verb = crate::i18n::translate_count("typing-verb", count, &[]);
 	if names.is_empty() {
 		return Some(vec![(
 			if count == 1 {
-				"Someone is typing…".into()
+				crate::i18n::translate("typing-someone")
 			} else {
-				format!("{count} people are typing…")
+				crate::i18n::translate_count("typing-people", count, &[])
 			},
 			None,
 		)]);
@@ -107,7 +103,11 @@ fn segments(state: &State, channel: Id, now: Instant) -> Option<Vec<(String, Opt
 	for (index, (name, user)) in names.into_iter().enumerate() {
 		if index > 0 {
 			out.push((
-				if index == last_index { " and " } else { ", " }.into(),
+				if index == last_index {
+					crate::i18n::translate("typing-and")
+				} else {
+					", ".into()
+				},
 				None,
 			));
 		}
@@ -115,11 +115,11 @@ fn segments(state: &State, channel: Id, now: Instant) -> Option<Vec<(String, Opt
 	}
 	if others > 0 {
 		out.push((
-			format!(" and {others} other{}", if others == 1 { "" } else { "s" }),
+			crate::i18n::translate_count("typing-and-others", others, &[]),
 			None,
 		));
 	}
-	out.push((verb.into(), None));
+	out.push((verb, None));
 	Some(out)
 }
 
@@ -267,6 +267,7 @@ mod tests {
 			channels: vec![Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: None,
@@ -364,6 +365,9 @@ mod tests {
 			stickers: None,
 			emojis: None,
 			icon: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		let user = state.channels[0].recipients[0].clone();
 		let id = user.id;
@@ -497,7 +501,10 @@ mod tests {
 				now,
 			);
 		}
-		let text = label(&state, Id(10), now).unwrap();
+		// Fluent isolates the count with invisible bidi marks; compare the visible text.
+		let text = label(&state, Id(10), now)
+			.unwrap()
+			.replace(['\u{2068}', '\u{2069}'], "");
 		assert!(text.starts_with("Alex, Robin, Long name"));
 		assert!(text.ends_with("and 5 others are typing…"));
 		assert!(!text.contains('\n'));
@@ -721,6 +728,7 @@ mod tests {
 		state.channels.push(Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: channel,
 			guild: Some(Id(50)),

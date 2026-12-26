@@ -26,6 +26,7 @@ fn ready(state: &mut State) {
 				.map(|id| Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,

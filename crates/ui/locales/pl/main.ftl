@@ -4,7 +4,6 @@ language-system = System
 language-group = Język
 language-label = Język interfejsu
 language-description = Wybierz język interfejsu Serein. Treści z Discorda nie są tłumaczone.
-section-user = Ustawienia użytkownika
 section-app = Ustawienia aplikacji
 section-customization = Personalizacja
 page-account = Moje konto
@@ -13,7 +12,7 @@ page-general = Ogólne
 page-network = Sieć
 page-appearance = Wygląd
 page-chat = Czat
-page-messaging-permissions = Uprawnienia wiadomości
+page-messaging-permissions = Kontakt i wiadomości
 page-notifications = Powiadomienia
 page-registered-games = Zarejestrowane gry
 page-voice = Głos i wideo
@@ -38,13 +37,12 @@ description-updates = Aktualizuj Serein na tym urządzeniu.
 description-extensions = Zarządzaj wtyczkami społeczności.
 description-themes = Wybierz motyw utworzony przez społeczność.
 theme-maker = Kreator motywów
-theme-maker-description = Stwórz własny motyw i zobacz zmiany w swoich rozmowach.
 search = Szukaj
 no-settings-found = Nie znaleziono ustawień
 search-suggestion = Spróbuj wyszukać: motyw, powiadomienia, głos lub pamięć podręczna.
 exit-preview = Wyjdź z podglądu
 log-out = Wyloguj się
-unofficial = Nieoficjalna aplikacja · bez poparcia Discorda
+unofficial = Nieoficjalna aplikacja · niezatwierdzona przez Discorda
 offline-preview = Podgląd offline · zmiany pozostają w tej sesji i nigdy nie są wysyłane.
 general-startup = Uruchamianie
 general-open-at-startup = Uruchamiaj Serein przy starcie systemu
@@ -65,6 +63,7 @@ general-menu-bar-description = Po zamknięciu okna Serein nadal działa na pasku
 general-linux-tray-description = Po zamknięciu okna Serein nadal działa. W zasobniku możesz pokazać lub zminimalizować okno albo zamknąć aplikację.
 general-windows-tray-description = Po zamknięciu okna Serein pozostaje w obszarze powiadomień. Aby zakończyć działanie aplikacji, wybierz odpowiednią opcję w jej menu.
 general-tray-unavailable = Zasobnik systemowy jest niedostępny na tej platformie.
+general-tray-host-lost = Utracono hosta zasobnika systemowego. Ikona wróci po uruchomieniu hosta StatusNotifier.
 general-graphics = Grafika
 general-render-with = Renderuj za pomocą
 general-gpu-restart = Zmiana zadziała po ponownym uruchomieniu Serein.
@@ -83,7 +82,15 @@ gpu-automatic-description = Serein wybierze układ graficzny, który może wyśw
 gpu-high-performance-description = Używaj dedykowanej karty graficznej, jeśli jest dostępna.
 gpu-power-saving-description = Użyj zintegrowanej grafiki, aby oszczędzać baterię.
 direct-messages = Wiadomości prywatne
-find-conversation = Znajdź rozmowę
+find-conversation = Znajdź lub rozpocznij rozmowę
+boost-goal = Cel boostów
+boost-goal-count = { $boosts }/{ $goal } boostów
+boost-goal-boosts = { $count ->
+    [one] { $count } boost
+    [few] { $count } boosty
+   *[many] { $count } boostów
+}
+boost-goal-complete = Cel boostów 🎉
 find-conversation-tooltip = Szukaj we wczytanych rozmowach (Ctrl/Cmd+K)
 friends = Znajomi
 members = Członkowie
@@ -96,7 +103,6 @@ hide-chat = Ukryj czat
 show-chat = Pokaż czat
 guild-folders-mentions-above = Przejdź do nieprzeczytanych wzmianek powyżej
 guild-folders-mentions-below = Przejdź do nieprzeczytanych wzmianek poniżej
-settings-text-sizes = Rozmiar tekstu
 settings-text-size-chat = Wiadomości na czacie
 settings-text-size-channels = Lista kanałów
 settings-text-size-members = Lista członków
@@ -143,7 +149,7 @@ friends-send-request = Wyślij zaproszenie do znajomych
 friends-reconnect = Połącz się ponownie przed wysłaniem zaproszenia do znajomych.
 friends-notes-unsupported = Własne wiadomości w zaproszeniach do znajomych są jeszcze niedostępne.
 friends-other-places = Gdzie jeszcze poznawać ludzi
-friends-discover-description = Nie masz nazwy użytkownika? Odkryj publiczne społeczności na Discordzie.
+friends-discover-description = Nie znasz nazwy użytkownika? Odkryj publiczne społeczności na Discordzie.
 friends-explore-servers = Odkryj publiczne serwery ↗
 friends-incoming = Otrzymane
 friends-outgoing = Wysłane
@@ -172,7 +178,7 @@ friends-none-yet = Nie masz jeszcze znajomych.
 friends-none-online = Żaden ze znajomych nie jest teraz online.
 friends-blocked-help = Tutaj pojawiają się osoby, które blokujesz lub ignorujesz.
 friends-add-help = Na karcie „Dodaj znajomego” wpisz nazwę użytkownika, aby go dodać.
-friends-ignored = Ignorowanie
+friends-ignored = Ignorowany
 friends-blocked = Zablokowany
 friends-presence-unavailable = Status niedostępny
 friends-message = Napisz wiadomość
@@ -186,8 +192,6 @@ friends-more = Więcej
 account-badge-app = APLIKACJA
 # Context: name
 account-badge-app-description = Wiadomość wygenerowana przez aplikację
-# Context: name
-account-badge-bot = BOT
 # Context: name
 account-badge-bot-description = Konto bota
 # Context: name
@@ -210,9 +214,9 @@ account-menu-account-menu-shown-next-to-your-name-across-discord = Ten status po
 # Context: account_switcher
 account-menu-account-switcher-add-an-account = Dodaj konto
 # Context: account_switcher_row
-account-menu-account-switcher-row-forget = Zapomnij
+account-menu-account-switcher-row-forget = Usuń z urządzenia
 # Context: account_switcher_row
-account-menu-account-switcher-row-forget-this-account-on-this-device = Zapomnij to konto na tym urządzeniu
+account-menu-account-switcher-row-forget-this-account-on-this-device = Usuń zapisane konto z tego urządzenia
 # Context: account_switcher_row
 account-menu-account-switcher-row-switch-to = Przełącz na
 # Context: account_switcher
@@ -238,7 +242,7 @@ account-menu-custom-status-editor-status-text = Treść statusu
 # Context: custom_status_editor
 account-menu-custom-status-editor-use-up-to-128-characters-without-control-characters = Użyj maksymalnie 128 znaków bez znaków kontrolnych.
 # Context: custom_status_editor
-account-menu-custom-status-editor-what-s-on-your-mind = Co masz na myśli?
+account-menu-custom-status-editor-what-s-on-your-mind = O czym myślisz?
 # Context: account_custom_status_row
 account-menu-custom-status-set = Ustaw niestandardowy status
 # Context: label
@@ -276,7 +280,7 @@ account-menu-presence-until-tomorrow = Do jutra o { $time }
 # Context: presence_menu
 account-menu-presence-until-date = Do { $date } o { $time }
 # Context: account_status_row
-account-menu-status-invisible = Niewidzialny
+account-menu-status-invisible = Niewidoczny
 
 ## crates/ui/src/archives.rs
 # Context: show
@@ -430,10 +434,8 @@ channel-list-heading-direct-messages = Wiadomości prywatne
 channel-list-heading-favorites = Ulubione
 # Context: key
 channel-list-heading-pinned = Przypięte
-# Context: key
-channel-list-heading-message-requests = Prośby o wiadomość
 # Context: label
-message-request-ignore-tooltip = Zignoruj prośbę
+message-requests-title = Prośby o wiadomości
 # Context: label
 message-request-accept = Zaakceptuj
 # Context: label
@@ -442,6 +444,41 @@ message-request-ignore = Zignoruj
 message-request-banner = Ta osoba nie jest jeszcze Twoim znajomym. Zaakceptuj prośbę, aby przenieść rozmowę do wiadomości prywatnych.
 # Context: label
 message-request-title = Prośba o wiadomość
+# Context: label
+message-requests-tab-requests = Prośby
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Oczekujące prośby
+# Context: label
+message-requests-accept = Zaakceptuj prośbę
+# Context: label
+message-requests-none = Brak oczekujących próśb
+# Context: label
+message-requests-none-help = Tutaj pojawią się wiadomości prywatne od osób, których możesz nie znać.
+# Context: label
+message-requests-no-spam = Brak spamu
+# Context: label
+message-requests-no-spam-help = Tutaj pojawią się prośby oznaczone przez Discord jako spam.
+# Context: label
+message-requests-age-minutes = {$count} min temu
+# Context: label
+message-requests-age-hours = {$count} godz. temu
+# Context: label
+message-requests-age-days =
+    { $count ->
+        [one] { $count } dzień temu
+       *[other] { $count } dni temu
+    }
+# Context: label
+message-requests-age-month = ponad 30 dni temu
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } wspólny serwer
+        [few] { $count } wspólne serwery
+       *[other] { $count } wspólnych serwerów
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -449,7 +486,6 @@ channel-menu-context-add-to-favorites = Dodaj do ulubionych
 channel-menu-context-remove-from-channel-list = Usuń z listy kanałów
 channel-menu-context-add-to-channel-list = Dodaj do listy kanałów
 channel-browser-title = Przeglądaj kanały
-channel-browser-subtitle = Wybierz kanały, które mają się pojawiać na Twojej liście kanałów.
 channel-browser-show-all-channels = Pokaż wszystkie kanały
 channel-browser-search = Szukaj kanałów
 channel-browser-follow-category = Obserwuj kategorię
@@ -468,7 +504,6 @@ channel-menu-context-edit-category = Edytuj kategorię
 # Context: context
 channel-menu-context-edit-channel = Edytuj kanał
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Ulubione są zapisane na tym urządzeniu.
 # Context: context
 channel-menu-context-invite-to-channel = Zaproś do kanału
 # Context: context
@@ -584,7 +619,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Zezwala na emoji z inn
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Umożliwia członkom dodawanie nowych reakcji emoji.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Umożliwia członkom zmianę uprawnień kanału.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Umożliwia członkom tworzenie, edytowanie i usuwanie webhooków.
 # Context: add
@@ -592,7 +626,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Pozw
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Umożliwia członkom usuwanie wiadomości innych osób.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Umożliwia członkom edytowanie ustawień kanału i usuwanie kanałów.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Umożliwia członkom zapraszanie ludzi na ten serwer.
 # Context: add
@@ -622,7 +655,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Umożliwia czł
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Umożliwia członkom przesyłanie plików i multimediów.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Umożliwia członkom wyświetlanie tych kanałów.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Zezwala na wzmianki powiadamiające wszystkich lub wszystkie osoby z daną rolą.
 # Context: add
@@ -692,7 +724,7 @@ channel-permissions-add-use-external-emoji = Używaj zewnętrznych emoji
 # Context: add
 channel-permissions-add-use-external-stickers = Używaj zewnętrznych naklejek
 # Context: add
-channel-permissions-add-use-voice-activity = Używaj aktywności głosowej
+channel-permissions-add-use-voice-activity = Używaj wykrywania aktywności głosowej
 # Context: add
 channel-permissions-add-video = Wideo
 # Context: add
@@ -714,19 +746,22 @@ channel-permissions-show-private-channel = Kanał prywatny
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = Aby zmienić te ustawienia, potrzebujesz uprawnień „Zarządzaj kanałami” i „Zarządzaj uprawnieniami”.
 # Context: targets
-channel-permissions-targets-add-member = Dodaj członka
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Dodaj rolę lub członka
+channel-permissions-targets-add-role-or-member = Dodaj rolę lub członka
 # Context: targets
 channel-permissions-targets-member = Członek
 # Context: targets
-channel-permissions-targets-member-id = Identyfikator członka
 # Context: targets
-channel-permissions-targets-role = Rola
 # Context: targets
-channel-permissions-targets-roles-members = ROLE/CZŁONKOWIE
+channel-permissions-targets-roles-members = Role/członkowie
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Szukaj ról lub członków widocznych na liście
+channel-access-title = Kto ma dostęp do tego kanału?
+channel-access-category = Kto ma dostęp do tej kategorii?
+channel-access-add = Dodaj członków lub role
+channel-access-remove = Usuń bezpośredni dostęp
+channel-access-inherited = Po odebraniu bezpośredniego dostępu role mogą nadal zapewniać dostęp. Wyświetlani są tylko wczytani członkowie.
+channel-access-unavailable = Nie udało się wyszukać członków. Możesz podać ID członka.
+channel-access-search = Szukaj ról lub członków
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -802,9 +837,9 @@ contact-editor-show-this-user-is-no-longer-a-confirmed-friend = Ten użytkownik 
 
 ## crates/ui/src/design.rs
 # Context: account_row_with_remove
-design-account-row-with-remove-forget = Zapomnij
+design-account-row-with-remove-forget = Usuń z urządzenia
 # Context: account_row_with_remove
-design-account-row-with-remove-forget-this-account-on-this-device = Zapomnij to konto na tym urządzeniu
+design-account-row-with-remove-forget-this-account-on-this-device = Usuń zapisane konto z tego urządzenia
 # Context: color_edit
 design-color-edit-hex-color-rrggbb-click-to-type-or-paste = Kolor szesnastkowy: #RRGGBB. Kliknij, aby wpisać lub wkleić.
 # Context: save_bar
@@ -976,9 +1011,9 @@ extensions-ui-card-body-open-tool = Otwórz narzędzie
 # Context: card_body
 extensions-ui-card-body-ungrouped = Pokaż pozycje bez grupowania
 # Context: card_body
-extensions-ui-card-body-ungrouped-hint = Umieść pozycje tej wtyczki bezpośrednio w menu, pasku wiadomości i pasku pisania zamiast pod jej nazwą w Extensions lub Tools.
+extensions-ui-card-body-ungrouped-hint = Umieść pozycje tej wtyczki bezpośrednio w menu, na pasku narzędzi wiadomości i na pasku pola wiadomości zamiast pod jej nazwą w sekcji „Rozszerzenia” lub „Narzędzia”.
 # Context: settings
-extensions-ui-plugin-bar-left = Przyciski wtyczek po lewej
+extensions-ui-plugin-bar-left = Przyciski wtyczek po lewej stronie pola wiadomości
 # Context: card_body
 extensions-ui-card-body-plugin = Wtyczka
 # Context: card_body
@@ -1086,8 +1121,6 @@ fonts-show-inter-default = Inter (domyślna)
 fonts-show-interface-font = Czcionka interfejsu
 # Context: show
 fonts-show-reset = Przywróć domyślne
-# Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = The quick brown fox jumps over the lazy dog. 0123456789
 # Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Czcionki zainstalowane na tym urządzeniu, do 32 MiB. Serein zapisuje ich kopię. Kod nadal używa czcionki o stałej szerokości znaków.
 # Context: show
@@ -1225,9 +1258,9 @@ forum-settings-show-match-all = Wszystkie wybrane tagi
 # Context: show
 forum-settings-show-match-some = Dowolny wybrany tag
 # Context: show
-forum-settings-show-members-will-be-limited-to-one-message-per-this-interval = W nowych postach członkowie mogą wysyłać jedną wiadomość na wybrany przedział czasu. Limit nie dotyczy osób z uprawnieniem do omijania trybu powolnego.
+forum-settings-show-members-will-be-limited-to-one-message-per-this-interval = W nowych postach członkowie mogą wysyłać jedną wiadomość w podanym odstępie czasu. Limit nie dotyczy osób z uprawnieniem do omijania trybu powolnego.
 # Context: show
-forum-settings-show-members-will-be-restricted-to-creating-one-post-per-this = Członkowie mogą publikować jeden post na wybrany przedział czasu. Limit nie dotyczy osób z uprawnieniem do omijania trybu powolnego.
+forum-settings-show-members-will-be-restricted-to-creating-one-post-per-this = Członkowie mogą publikować jeden post w podanym odstępie czasu. Limit nie dotyczy osób z uprawnieniem do omijania trybu powolnego.
 # Context: show
 forum-settings-show-messages = Wiadomości
 # Context: show
@@ -1415,11 +1448,9 @@ group-menu-menu-leave-group = Opuść grupę
 # Context: menu
 group-menu-menu-mute-conversation = Wycisz rozmowę
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Wycisz powiadomienia, dopóki nie wyłączysz wyciszenia tej rozmowy.
 # Context: menu
 group-menu-menu-pin-dm = Przypnij rozmowę
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Przypięte rozmowy prywatne są zapisywane na tym urządzeniu.
 # Context: menu
 group-menu-menu-unmute-conversation = Wyłącz wyciszenie rozmowy
 # Context: menu
@@ -1605,8 +1636,6 @@ keybinds-row-reset = Przywróć domyślny
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Włącz globalne skróty klawiszowe
 # Context: show_voice
-keybinds-show-voice-global-availability = Skróty globalne
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Używaj skrótów głosowych także wtedy, gdy aktywna jest inna aplikacja. Po wyłączeniu opcji skróty działają tylko w aktywnym oknie Serein.
 
 ## crates/ui/src/lib.rs
@@ -1726,11 +1755,45 @@ main-ui-loading-discord-com = Ładowanie discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Zaloguj się do Discorda
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Niedziela
+        [1] Poniedziałek
+        [2] Wtorek
+        [3] Środa
+        [4] Czwartek
+        [5] Piątek
+       *[6] Sobota
+    }
+date-month-long =
+    { $count ->
+        [1] stycznia
+        [2] lutego
+        [3] marca
+        [4] kwietnia
+        [5] maja
+        [6] czerwca
+        [7] lipca
+        [8] sierpnia
+        [9] września
+        [10] października
+        [11] listopada
+       *[12] grudnia
+    }
+date-full-month-first = { $weekday }, { $day } { $month } { $year } o { $time }
+date-full-day-first = { $weekday }, { $day } { $month } { $year } o { $time }
+date-full-year-first = { $weekday }, { $day } { $month } { $year } o { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Anuluj
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Otworzyć link zewnętrzny?
+markdown-confirm-external-link-never-ask = Nie pytaj ponownie
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Otwórz w przeglądarce
 # Context: confirm_external_link
@@ -1757,7 +1820,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ wybierz · Tab/Enter wstaw ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Skopiuj wiadomość
+message-menu-copy = Kopiuj tekst
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1804,14 +1867,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Spróbuj ponown
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Twoje konto korzysta z niestandardowego ustawienia wiadomości prywatnych w grach. Wybierz opcję, aby je zastąpić.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Twoje konto korzysta z niestandardowego ustawienia filtra spamu. Wybierz opcję, aby je zastąpić.
-# Context: label
-messaging-permissions-tab-connected-games = Połączone gry
-# Context: label
-messaging-permissions-tab-direct-messages = Wiadomości prywatne
-# Context: label
-messaging-permissions-tab-friend-requests = Zaproszenia do znajomych
-# Context: label
-messaging-permissions-tab-spam = Filtry spamu
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1825,11 +1880,9 @@ notification-settings-notification-settings-disables-notification-sounds-your-in
 # Context: notification_settings
 notification-settings-notification-settings-enable-desktop-notifications = Włącz powiadomienia na pulpicie
 # Context: notification_settings
-notification-settings-notification-settings-enable-unread-message-badge = Włącz plakietkę nieprzeczytanych
+notification-settings-notification-settings-enable-unread-message-badge = Włącz plakietkę nieprzeczytanych wiadomości
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = Aby zmienić powiadomienia dla danego kanału lub serwera, kliknij ten kanał lub serwer prawym przyciskiem myszy i wybierz „Ustawienia powiadomień”.
-# Context: notification_settings
-notification-settings-notification-settings-open = Otwórz
 # Context: notification_settings
 notification-settings-notification-settings-preview-sound = Odtwórz dźwięk
 # Context: notification_settings
@@ -1837,13 +1890,9 @@ notification-settings-notification-settings-push-to-talk-activate = Naciśnij i 
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Naciśnij i mów: wyłączenie
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Dzwonki, urządzenia do rozmów i przetwarzanie sygnału mikrofonu.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Pokazuje czerwoną plakietkę na ikonie aplikacji, gdy masz nieprzeczytane wiadomości.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Głośność dźwięku
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Głos i wideo
 # Context: label
 notification-settings-tab-badges = Plakietki
 # Context: label
@@ -1916,6 +1965,12 @@ polls-card-end-confirm = Zakończyć tę ankietę dla wszystkich?
 polls-card-end-now = Zakończ teraz
 # Context: card
 polls-card-end-poll = Zakończ ankietę
+# Context: voters
+polls-voters-view = Zobacz głosujących
+# Context: voters
+polls-voters-loading = Ładowanie głosujących…
+# Context: voters
+polls-voters-none = Nikt nie zagłosował na tę odpowiedź.
 # Context: creator
 polls-creator-title = Utwórz ankietę
 # Context: creator
@@ -1959,7 +2014,6 @@ polls-duration-hours = Godziny: { $hours }
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Dodaj do ulubionych
 # Context: context
 post-menu-context-close-post = Zamknij post
 # Context: context
@@ -1979,7 +2033,6 @@ post-menu-context-edit-tags = Edytuj tagi
 # Context: context
 post-menu-context-edit-thread = Edytuj wątek
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Ulubione są zapisane na tym urządzeniu.
 # Context: context
 post-menu-context-follow-post = Obserwuj post
 # Context: context
@@ -2011,7 +2064,6 @@ post-menu-context-pin-post = Przypnij post
 # Context: context
 post-menu-context-pin-thread = Przypnij wątek
 # Context: context
-post-menu-context-remove-from-favorites = Usuń z ulubionych
 # Context: context
 post-menu-context-retry = Spróbuj ponownie
 # Context: context
@@ -2154,19 +2206,13 @@ profiles-activity-verb-streaming = Transmisja:
 # Context: activity_verb
 profiles-activity-verb-watching = Oglądanie:
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Dodaj pseudonim znajomego
 # Context: more_menu
-profiles-more-menu-add-note = Dodaj notatkę
 # Context: more_menu
-profiles-more-menu-block = Zablokuj
 profiles-view-full-profile = Wyświetl pełny profil
 profiles-copy-username = Kopiuj nazwę użytkownika
-profiles-username-unavailable = Otwórz profil, aby wczytać nazwę użytkownika
 profiles-ignore = Ignoruj
 profiles-unignore = Przestań ignorować
-profiles-ignore-hint = Włącza ignorowanie na Discordzie bez blokowania. Użytkownik nie otrzyma powiadomienia.
 profiles-report-user-profile = Zgłoś profil użytkownika
-profiles-report-hint = Otwiera formularz pomocy Discorda w przeglądarce i kopiuje ID użytkownika
 profiles-show-activity = AKTYWNOŚĆ
 profiles-show-connections = POWIĄZANE KONTA
 profiles-show-friends-since = ZNAJOMI OD
@@ -2176,20 +2222,15 @@ profiles-show-note-only-you = Widoczna tylko dla Ciebie
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Skopiuj identyfikator webhooka
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Edytuj pseudonim znajomego
 profiles-more-menu-edit-main-profile = Edytuj profil główny
 # Context: more_menu
 profiles-more-menu-mute = Wycisz
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Wycisz powiadomienia z tej rozmowy prywatnej do czasu wyłączenia wyciszenia.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = Nie masz otwartej rozmowy prywatnej z tym użytkownikiem.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Prywatne pseudonimy są dostępne dla osób z listy znajomych.
 # Context: more_menu
 profiles-more-menu-remove-friend = Usuń znajomego
 # Context: more_menu
-profiles-more-menu-unblock = Odblokuj
 # Context: more_menu
 profiles-more-menu-unmute = Wyłącz wyciszenie
 # Context: role_chips
@@ -2263,7 +2304,7 @@ reactions-show-users-reactions = Reakcje
 # Context: show_users
 reactions-show-users-retry = Spróbuj ponownie
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Wyświetlanie pierwszych 1000 reakcji.
+reactions-show-users-too-long = Ta lista jest zbyt długa, aby pokazać wszystkich.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2295,11 +2336,15 @@ reading-chat-reading-settings-smooth-scrolling = Płynne przewijanie
 # Context: chat_reading_settings
 reading-chat-reading-settings-middle-click-scrolling = Przewijanie środkowym przyciskiem
 # Context: chat_reading_settings
-reading-chat-reading-settings-middle-click-scrolling-description = Wciśnij kółko myszy i przesuwaj wskaźnik, aby przewijać. Gdy wyłączone, w Linuksie środkowy przycisk wkleja zaznaczony tekst, chyba że używa go jakiś skrót.
+reading-chat-reading-settings-middle-click-scrolling-description = Wciśnij kółko myszy i przesuwaj wskaźnik, aby przewijać. Po wyłączeniu tej opcji środkowy przycisk w Linuksie wkleja zaznaczony tekst, chyba że jest przypisany do skrótu.
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Zwięzły widok wiadomości
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Wyświetlaj nazwy obok wiadomości bez awatarów i ogranicz odstępy między wiadomościami oraz separatorami.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Wyświetlaj nazwy obok wiadomości i ogranicz odstępy między wiadomościami oraz separatorami.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Pokazuj awatary w trybie kompaktowym
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Małe awatary autorów obok nazw użytkowników, gdy tryb kompaktowy jest włączony.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = GIF-y widoczne na czacie odtwarzają się automatycznie. Po wyłączeniu GIF odtwarza się, gdy najedziesz na niego kursorem lub go otworzysz.
 # Context: layout_settings
@@ -2561,7 +2606,6 @@ server-admin-dialog-emoji-name = Nazwa emoji
 # Context: dialog
 server-admin-dialog-inactive-for = Czas nieaktywności
 # Context: dialog
-server-admin-dialog-kick-member = Wyrzuć członka
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Pozostaw puste, aby użyć nazwy użytkownika.
 # Context: dialog
@@ -2639,19 +2683,15 @@ server-admin-join-method-unknown = Nieznany
 # Context: join_method
 server-admin-join-method-vanity-url = Niestandardowy link z zaproszeniem
 # Context: member_card
-server-admin-member-card-invite = Zaproszenie
 # Context: member_card
 server-admin-member-card-join-method = Sposób dołączenia
 # Context: member_card
 server-admin-member-card-joined-discord = Dołączył do Discorda
 # Context: member_card
-server-admin-member-card-member-actions = Opcje członka
 # Context: member_card
-server-admin-member-card-member-details = Dane członka
 # Context: member_card
 server-admin-member-card-member-since = Członek od
 # Context: member_menu
-server-admin-member-menu-block = Zablokuj
 # Context: member_menu
 server-admin-member-menu-change-nickname = Zmień pseudonim
 # Context: member_menu
@@ -2663,13 +2703,9 @@ server-admin-member-menu-message = Napisz wiadomość
 # Context: member_menu
 server-admin-member-menu-profile = Profil
 # Context: member_menu
-server-admin-member-menu-roles = Role
 # Context: member_menu
-server-admin-member-menu-unblock = Odblokuj
 # Context: members
-server-admin-members-first-page = Pierwsza strona
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Dołączył w ciągu ostatnich 7 dni
 # Context: members
 server-admin-members-member-actions = Opcje członka
 # Context: members
@@ -2677,11 +2713,9 @@ server-admin-members-newest-discord-accounts = Najnowsze konta Discord
 # Context: members
 server-admin-members-newest-members = Najnowsi członkowie
 # Context: members
-server-admin-members-next-page = Następna strona
 # Context: members
 server-admin-members-no-members-match-this-search = Brak członków pasujących do wyszukiwania.
 # Context: members
-server-admin-members-of = z
 # Context: members
 server-admin-members-oldest-discord-accounts = Najstarsze konta Discord
 # Context: members
@@ -2709,7 +2743,7 @@ server-admin-signals-rejoined = Dołączył ponownie
 # Context: signals
 server-admin-signals-server-tag-flagged = Zgłoszony tag serwera
 # Context: signals
-server-admin-signals-timed-out = Na przerwie
+server-admin-signals-timed-out = Na przerwie moderacyjnej
 # Context: signals
 server-admin-signals-unusual-dm-activity = Nietypowa aktywność w PW
 # Context: signals
@@ -2809,13 +2843,13 @@ server-audit-log-action-text-pruned-members = Usunięto nieaktywnych członków
 # Context: action_text
 server-audit-log-action-text-quarantined-member-with-automod = AutoMod objął członka kwarantanną
 # Context: action_text
-server-audit-log-action-text-timed-out-member-with-automod = AutoMod nałożył przerwę na członka
+server-audit-log-action-text-timed-out-member-with-automod = AutoMod wysłał członka na przerwę
 # Context: action_text
 server-audit-log-action-text-unbanned-member = Odbanowano członka
 # Context: action_text
 server-audit-log-action-text-unpinned-message = Odpięto wiadomość
 # Context: action_text
-server-audit-log-action-text-updated-application-command-permissions = Zaktualizowano uprawnienia komend aplikacji
+server-audit-log-action-text-updated-application-command-permissions = Zaktualizowano uprawnienia poleceń aplikacji
 # Context: action_text
 server-audit-log-action-text-updated-automod-rule = Zaktualizowano regułę funkcji AutoMod
 # Context: action_text
@@ -3146,23 +3180,17 @@ server-roles-display-sample-message = Przykładowa wiadomość
 # Context: display
 server-roles-display-second-gradient-color = Drugi kolor gradientu
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = Tak wyświetlają się członkowie z tą rolą.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Prześlij obraz o rozmiarze mniejszym niż 256 KiB lub wybierz emoji Unicode. Zalecamy rozdzielczość co najmniej 64×64 pikseli.
 # Context: editor
-server-roles-editor-back-to-roles = ← Wróć do listy ról
 # Context: editor
-server-roles-editor-choose-role = Wybierz rolę
 # Context: editor
-server-roles-editor-delete-role = Usuń rolę
 # Context: editor
 server-roles-editor-display = Wygląd
 # Context: editor
-server-roles-editor-edit-role = EDYTUJ ROLĘ
 # Context: editor
 server-roles-editor-permissions = Uprawnienia
 # Context: editor
-server-roles-editor-role-actions = Opcje roli
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = Ta rola znajduje się w hierarchii wyżej niż Twoja najwyższa rola. Możesz ją tylko wyświetlić.
 # Context: editor
@@ -3176,11 +3204,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = D
 server-roles-list-delete-role = Usuń rolę
 server-roles-list-copy-role-id = Skopiuj identyfikator roli
 # Context: list
-server-roles-list-edit-role = Edytuj rolę
 # Context: list
 server-roles-list-edit-role-2 = Edytuj rolę
 # Context: list
-server-roles-list-members = CZŁONKOWIE
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Każdy członek ma kolor swojej najwyższej roli z tej listy. Przeciągnij role, aby zmienić ich kolejność.
 # Context: list
@@ -3192,7 +3218,6 @@ server-roles-list-role-actions = Opcje roli
 # Context: list
 server-roles-list-roles = Role
 # Context: list
-server-roles-list-roles-2 = ROLE
 # Context: list
 server-roles-list-search-roles = Wyszukaj role
 # Context: list
@@ -3214,11 +3239,8 @@ server-roles-members-remove = Usuń
 # Context: members
 server-roles-members-search-members = Wyszukaj członków
 # Context: members
-server-roles-members-showing = Liczba wyświetlonych:
 # Context: navigation
-server-roles-navigation-back = ← POWRÓT
 # Context: navigation
-server-roles-navigation-create-role = Utwórz rolę
 # Context: permissions
 server-roles-permissions-search-permissions = Szukaj uprawnień
 # Context: save_bar
@@ -3450,6 +3472,8 @@ settings-account-page-edit-profile = Edytuj profil
 # Context: account_page
 settings-account-page-email-password-and-security = E-mail, hasło i bezpieczeństwo
 # Context: account_page
+settings-account-page-managed-in-discord = Zarządzane w Discordzie
+# Context: account_page
 settings-account-page-offline-preview-synthetic-account = Podgląd offline · konto demonstracyjne
 # Context: account_page
 settings-account-page-removes-the-saved-login-and-clears-this-account-s-local = Usuwa zapisane dane logowania oraz czyści lokalną pamięć podręczną i szkice tego konta.
@@ -3582,15 +3606,13 @@ settings-chat-settings-show-channels-you-cannot-currently-access = Pokaż kanał
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Pokaż ukryte kanały
 # Context: chat_settings
-settings-chat-settings-emoji = Emoji
-# Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Proponuj emoji wymagające Nitro
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis-description = Bez Nitro pokazuj animowane emoji i emoji z innych serwerów w podpowiedziach po dwukropku oraz w panelu emoji. Po wyłączeniu opcji znikną z podpowiedzi, a w panelu będą zablokowane.
 # Context: close_control
 settings-close-control-close-settings-esc = Zamknij ustawienia (Esc)
 # Context: colour_preset_settings
-settings-colour-preset-settings-colour-preset = Gotowy kolor
+settings-colour-preset-settings-colour-preset = Gotowe kolory
 # Context: colour_preset_settings
 # Context: storage_page
 settings-storage-page-clear-cache = Wyczyść pamięć podręczną
@@ -3657,7 +3679,7 @@ settings-image-cache-days =
 
 ## crates/ui/src/slash_commands.rs
 # Context: argument
-slash-commands-argument-attachment-arguments-are-not-supported-yet = Załączniki w parametrach komend nie są jeszcze obsługiwane.
+slash-commands-argument-attachment-arguments-are-not-supported-yet = Załączniki w parametrach poleceń nie są jeszcze obsługiwane.
 slash-commands-argument-choose-files = Wybierz pliki
 slash-commands-argument-file-optional = Opcjonalne
 slash-commands-argument-remove-file = Usuń plik
@@ -3677,13 +3699,13 @@ slash-commands-argument-true = Tak
 # Context: argument
 slash-commands-argument-unavailable = Niedostępne
 # Context: composer
-slash-commands-composer-choose-a-different-command = wybierz inną komendę
+slash-commands-composer-choose-a-different-command = wybierz inne polecenie
 # Context: composer
-slash-commands-composer-command-unavailable-your-arguments-are-kept = Komenda niedostępna. Wprowadzone parametry zostaną zachowane.
+slash-commands-composer-command-unavailable-your-arguments-are-kept = Polecenie niedostępne. Wprowadzone parametry zostaną zachowane.
 # Context: footer
-slash-commands-footer-refresh-application-commands = Odśwież komendy aplikacji
+slash-commands-footer-refresh-application-commands = Odśwież polecenia aplikacji
 # Context: list
-slash-commands-list-loading-application-commands = Wczytywanie komend aplikacji…
+slash-commands-list-loading-application-commands = Wczytywanie poleceń aplikacji…
 
 ## crates/ui/src/stickers.rs
 # Context: message
@@ -3949,9 +3971,9 @@ timeline-message-actions-copy-message-id = Skopiuj identyfikator wiadomości
 # Context: message_actions
 timeline-message-actions-copy-message-link = Skopiuj link do wiadomości
 # Context: message_actions
-timeline-message-actions-create-thread = Utwórz wątek…
+timeline-message-actions-create-thread = Utwórz wątek
 # Context: message_actions
-timeline-message-actions-delete-message = Usuń wiadomość…
+timeline-message-actions-delete-message = Usuń wiadomość
 # Context: message_actions
 timeline-message-actions-remove-all-embeds = Usuń wszystkie osadzone treści
 # Context: message_actions
@@ -3973,7 +3995,7 @@ extensions-ui-menu-group-conversation = Rozmowa
 # Context: message_actions
 timeline-message-actions-forward = Przekaż
 # Context: message_actions
-timeline-message-actions-mark-read-through-here = Oznacz jako przeczytane dotąd
+timeline-message-actions-mark-read-through-here = Oznacz wiadomości do tego miejsca jako przeczytane
 # Context: message_actions
 timeline-message-actions-mark-unread = Oznacz jako nieprzeczytane
 # Context: message_actions
@@ -4078,6 +4100,8 @@ updates-update-settings-copy-system-and-client-environment-details-formatted-for
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Nie udało się wczytać lub zapisać ustawień aktualizacji. Po ponownym uruchomieniu zmiany mogą zniknąć.
 # Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS uruchamia tymczasową kopię Serein, a nie kopię w folderze Aplikacje. Zamknij Serein, a następnie w Finderze przenieś oryginalną aplikację Serein.app (z folderu Pobrane lub tam, gdzie pobrany plik został rozpakowany) do folderu Aplikacje albo przenieś ją poza folder i z powrotem, jeśli już jest w folderze Aplikacje; możesz też pobrać świeżą kopię ze strony wydań Serein i przenieść ją do folderu Aplikacje. Nie zastępuj nowszej instalacji starszym pobraniem. Następnie otwórz Serein z folderu Aplikacje. Przenoszenie aplikacji podczas działania Serein ani poleceniami Terminala nie pomaga.
+# Context: update_settings
 updates-update-settings-download-update = Pobierz aktualizację
 # Context: update_settings
 updates-update-settings-download-updates-in-the-background-restart-when-you-are-ready = Pobieraj aktualizacje w tle. Uruchom aplikację ponownie w dogodnym momencie. Gdy ta opcja jest wyłączona, Serein nadal sprawdza aktualizacje przy uruchomieniu i w regularnych odstępach.
@@ -4136,10 +4160,16 @@ updates-update-log-in-this-update = W tej aktualizacji
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Sprawdzanie aktualizacji jest wyłączone w kompilacjach diagnostycznych.
 
+updates-helper-exited-with-code = Pomocnik aktualizacji zakończył działanie, zanim był gotowy (kod wyjścia { $code }). Serein pozostanie otwarty.
+updates-helper-exited = Pomocnik aktualizacji zakończył działanie, zanim był gotowy. Serein pozostanie otwarty.
+updates-helper-did-not-start-within-seconds = Pomocnik aktualizacji nie uruchomił się w ciągu { $seconds } sekund. Serein pozostanie otwarty.
+updates-helper-output = Wyjście pomocnika: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = Dodaj pseudonim znajomego
 # Context: contents
+user-menu-contents-add-note-subtext = Widoczna tylko dla Ciebie
 user-menu-contents-add-note = Dodaj notatkę
 # Context: contents
 user-menu-contents-block = Zablokuj
@@ -4149,23 +4179,18 @@ user-menu-contents-remove-from-group = Usuń z grupy
 # Context: contents
 user-menu-contents-edit-friend-nickname = Edytuj pseudonim znajomego
 # Context: contents
-user-menu-contents-mention = Wspomnij
+user-menu-contents-mention = Dodaj wzmiankę
 # Context: contents
 user-menu-contents-mute-conversation = Wycisz rozmowę
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Wycisz powiadomienia z tej rozmowy prywatnej do czasu wyłączenia wyciszenia.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = Nie masz otwartej rozmowy prywatnej z tym użytkownikiem.
 # Context: contents
 user-menu-contents-pin-dm = Przypnij rozmowę
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Przypięte rozmowy prywatne są zapisywane na tym urządzeniu.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Prywatne pseudonimy są dostępne dla osób z listy znajomych.
 # Context: contents
 user-menu-contents-profile = Profil
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Usuń tę rozmowę z listy wiadomości prywatnych. Wiadomości zostaną zachowane.
 # Context: contents
 user-menu-contents-roles = Role
 # Context: contents
@@ -4197,7 +4222,7 @@ verification-show-verification-required = Wymagana weryfikacja
 # Context: show
 verification-show-verify = Zweryfikuj
 # Context: show
-verification-show-safer-in-the-official-discord-app = Bezpieczniej przejść tę weryfikację w oficjalnej aplikacji Discord. Jeśli przejdziesz ją w Serein, Discord może poprosić o potwierdzenie numeru telefonu na nowszych kontach.
+verification-show-safer-in-the-official-discord-app = Bezpieczniej przejść tę weryfikację w oficjalnej aplikacji Discord. Po weryfikacji w Serein Discord może wymagać potwierdzenia numeru telefonu w przypadku nowszych kont.
 # Context: show
 verification-show-open-discord = Otwórz Discorda
 
@@ -4243,7 +4268,7 @@ voice-call-controls-leaving-is-unavailable-in-the-offline-preview = Nie można o
 # Context: call_failure
 voice-call-failure-copy-failure-reason = Skopiuj przyczynę błędu
 # Context: camera_settings_content
-voice-camera-settings-content-camera-capture-is-unavailable-on-this-platform = Pobieranie obrazu z kamery jest niedostępne na tej platformie.
+voice-camera-settings-content-camera-capture-is-unavailable-on-this-platform = Przechwytywanie obrazu z kamery jest niedostępne na tej platformie.
 # Context: camera_settings_content
 voice-camera-settings-content-camera-device = Kamera
 # Context: camera_settings_content
@@ -4347,7 +4372,6 @@ voice-voice-participant-menu-reset-volume = Zresetuj głośność
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Wycisz tę osobę tylko na tym urządzeniu. Pozostali uczestnicy zachowają własne ustawienia odsłuchu.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Wyłącz wyciszenie
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = Głośność użytkownika
 # Context: voice_participant
@@ -4451,7 +4475,7 @@ switcher-kind-server = Serwer
 switcher-kind-group-direct-message = Grupowa rozmowa prywatna
 switcher-footer-choose = Wybierz
 switcher-footer-open = Otwórz
-settings-appearance-sync-with-system = Synchronizuj z systemem
+settings-appearance-sync-with-system = Zgodnie z systemem
 timeline-channel-welcome-title = Witaj w kanale #{ $channel }
 timeline-thread-activity-no-replies = Brak odpowiedzi
 timeline-thread-activity-one-message = 1 wiadomość
@@ -4460,8 +4484,8 @@ timeline-thread-activity-thread = Wątek
 timeline-thread-activity-last-active = { $count } · Ostatnia aktywność: { $time }
 timeline-open-thread = Otwórz wątek „{ $thread }”
 timeline-threads = Wątki
-timeline-command-used = · użycie komendy:
-timeline-command-a-command = nieznana
+timeline-command-used = · użycie polecenia:
+timeline-command-a-command = nieznane polecenie
 timeline-deleted-message-actions-for = Opcje usuniętej wiadomości użytkownika { $user }
 timeline-message-actions-for = Opcje wiadomości użytkownika { $user }
 emoji-picker-popup-gifs = GIF-y
@@ -4506,7 +4530,7 @@ server-roles-permissions-create-expressions = Tworzenie emoji, naklejek i dźwi�
 server-roles-permissions-manage-expressions = Zarządzanie emoji, naklejkami i dźwiękami
 server-roles-permissions-manage-nicknames = Zarządzanie pseudonimami
 server-roles-permissions-kick-members = Wyrzucanie członków
-server-roles-permissions-timeout-members = Nakładanie przerwy na członków
+server-roles-permissions-timeout-members = Wysyłanie członków na przerwę
 server-roles-permissions-administrator = Administrator
 server-roles-permissions-administrator-detail = Przyznaje wszystkie uprawnienia i pomija nadpisania uprawnień kanałów. Przyznawaj to uprawnienie tylko zaufanym osobom.
 pending-status-sending = Wysyłanie…
@@ -4560,10 +4584,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Witamy · { $server }
-# Context: show
-onboarding-show-subtitle = Odpowiedz na kilka pytań i zaakceptuj zasady, aby zacząć rozmawiać.
-# Context: show
 onboarding-show-try-again = Spróbuj ponownie
 # Context: show
 onboarding-show-close = Zamknij
@@ -4573,8 +4593,6 @@ onboarding-show-please-wait = Poczekaj…
 onboarding-show-finish = Zakończ
 # Context: show
 onboarding-show-not-now = Nie teraz
-# Context: show
-onboarding-show-this-server = ten serwer
 # Context: body
 onboarding-body-submitted = Wysłano wniosek o dołączenie. Moderator go sprawdzi. Możesz zacząć pisać po zatwierdzeniu wniosku.
 # Context: body
@@ -4583,18 +4601,12 @@ onboarding-body-rejected = Wniosek o dołączenie do tego serwera został odrzuc
 onboarding-body-loading = Wczytywanie kroków dołączenia do serwera…
 # Context: body
 onboarding-body-all-set = Wszystko gotowe. Nie ma tu już nic do uzupełnienia.
-# Context: prompt
-onboarding-prompt-pick-one = Wybierz jedną opcję
-# Context: prompt
-onboarding-prompt-pick-any = Wybierz wszystkie pasujące opcje
 # Context: rules
 onboarding-rules-heading = Zasady serwera
 # Context: rules
 onboarding-rules-review = Moderator sprawdzi odpowiedzi, zanim zaczniesz pisać.
 # Context: field
 onboarding-field-unsupported = Ten serwer zadaje pytanie, którego Serein nie potrafi jeszcze wyświetlić. Dokończ dołączanie w aplikacji Discord.
-# Context: field
-onboarding-field-agree = Przeczytałem(-am) i akceptuję zasady
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4606,15 +4618,15 @@ lib-composer-onboarding-complete = Dokończ dołączanie
 # Context: composer
 lib-composer-no-permission = Nie masz uprawnień do wysyłania wiadomości na tym kanale.
 # Context: composer
-lib-composer-timed-out = Masz przerwę i do jej końca nie możesz wysyłać wiadomości na tym serwerze.
+lib-composer-timed-out = Masz nałożoną przerwę i do jej zakończenia nie możesz wysyłać wiadomości na tym serwerze.
 # Context: composer
-lib-composer-verify-phone = Aby wysyłać wiadomości na tym serwerze, musisz mieć zweryfikowany telefon na koncie Discord.
+lib-composer-verify-phone = Aby wysyłać wiadomości na tym serwerze, musisz mieć zweryfikowany numer telefonu na koncie Discord.
 # Context: composer
 lib-composer-verify-email = Aby wysyłać wiadomości na tym serwerze, musisz zweryfikować swój e-mail.
 # Context: composer
-lib-composer-account-age = Aby wysyłać wiadomości na tym serwerze, twoje konto musi być zarejestrowane na Discordzie od co najmniej { $minutes } minut.
+lib-composer-account-age = Aby wysyłać wiadomości na tym serwerze, Twoje konto musi być zarejestrowane na Discordzie od co najmniej { $minutes } min.
 # Context: composer
-lib-composer-member-age = Aby wysyłać wiadomości na tym serwerze, musisz być członkiem od co najmniej { $minutes } minut.
+lib-composer-member-age = Aby wysyłać wiadomości na tym serwerze, musisz być członkiem od co najmniej { $minutes } min.
 profiles-message-placeholder = Napisz do @{ $user }
 profiles-message-send = Wyślij wiadomość
 profiles-message-open-chat = Otwórz czat
@@ -4703,7 +4715,6 @@ server-audit-log-header-subtitle = Rejestr działań moderacyjnych i zmian ustaw
 
 server-audit-log-empty-detail = Wybierz innego użytkownika lub działanie albo odśwież dziennik, aby sprawdzić nowe zdarzenia.
 
-server-members-header-subtitle = Przeglądaj listę członków, wyszukuj ich i zarządzaj nimi.
 
 server-members-show-in-channel-list = Pokaż członków na liście kanałów
 
@@ -4808,7 +4819,7 @@ system-message-added = { $actor } dodał(a) { $target } do rozmowy.
 # Context: system_message
 system-message-left = { $actor } opuścił(a) rozmowę.
 # Context: system_message
-system-message-removed = { $actor } usunął(-ęła) { $target } z rozmowy.
+system-message-removed = Osoba { $actor } usunęła { $target } z rozmowy.
 # Context: system_message
 system-message-call = Rozmowę rozpoczęła osoba { $actor }.
 # Context: system_message
@@ -4878,9 +4889,9 @@ system-message-poll-result = Wyniki ankiety.
 # Context: system_message
 system-message-stream-hd = Jakość transmisji na HD zmieniła osoba { $actor }.
 # Context: system_message
-system-message-report-deleted = { $actor } usunął(-ęła) zgłoszoną wiadomość.
+system-message-report-deleted = Osoba { $actor } usunęła zgłoszoną wiadomość.
 # Context: system_message
-system-message-timed-out = { $actor } nałożył(a) przerwę na { $target }.
+system-message-timed-out = Osoba { $actor } nałożyła przerwę na { $target }.
 # Context: system_message
 system-message-kicked = { $actor } wyrzucił(a) { $target }.
 # Context: system_message
@@ -4888,7 +4899,7 @@ system-message-banned = { $actor } zbanował(a) { $target }.
 # Context: system_message
 system-message-report-resolved = { $actor } rozpatrzył(a) zgłoszenie.
 # Context: system_message
-system-message-voice-hangout = { $actor } rozpoczął(-ęła) spotkanie głosowe.
+system-message-voice-hangout = Osoba { $actor } rozpoczęła spotkanie głosowe.
 # Context: system_message
 system-message-friend-accepted = Twoje zaproszenie do znajomych zaakceptowała osoba { $actor }.
 
@@ -4998,6 +5009,24 @@ badges-hide-levels = Ukryj poziomy
 badges-manage = Zarządzaj odznakami
 page-language-time = Język i czas
 description-language-time = Język interfejsu i sposób wyświetlania godziny.
+page-quick = Szybkie ustawienia
+description-quick = Najczęściej zmieniane ustawienia w jednym miejscu.
+page-accessibility = Dostępność
+description-accessibility = Rozmiar tekstu, gęstość, powiększenie i ruch.
+settings-search-accessibility-keywords = czcionka czcionki krój pisma przewijanie animacje odstępy
+section-experience = Wrażenia
+settings-related = Powiązane ustawienia
+settings-preview-first = Tak będą wyglądać twoje wiadomości.
+settings-preview-second = Drugi wiersz pokazuje odstępy.
+settings-preview-third = A tutaj jest link:
+settings-accessibility-density = Gęstość widoku
+settings-accessibility-reset = Przywróć domyślne ustawienia dostępności
+settings-more-sounds = Pokaż więcej dźwięków ({$count})
+settings-more-sounds-description = Wyciszenie, wyłączenie dźwięku, połączenia, kamera i udostępnianie ekranu
+settings-cosmetics-choose = Wybierz, co pokazywać
+settings-cosmetics-choose-description = Dekoracje, plakietki, efekty, style nazw i tagi serwerów
+settings-voice-advanced = Zaawansowane ustawienia głosu
+settings-voice-advanced-description = Jakość mikrofonu i przełączanie się między połączeniami
 time-format-group = Format godziny
 time-format-auto = Automatycznie
 time-format-12-hour = 12-godzinny
@@ -5033,7 +5062,7 @@ moderation-menu-kick = Wyrzuć { $name }
 # Context: moderation
 moderation-menu-ban = Zbanuj { $name }
 # Context: moderation
-moderation-timeout-detail = Do końca przerwy ta osoba nie może wysyłać wiadomości, reagować ani dołączać do kanałów głosowych.
+moderation-timeout-detail = Do końca przerwy ta osoba nie może wysyłać wiadomości, dodawać reakcji ani dołączać do kanałów głosowych.
 # Context: moderation
 moderation-kick-detail = Ta osoba może dołączyć ponownie z nowym zaproszeniem.
 # Context: moderation
@@ -5041,7 +5070,7 @@ moderation-ban-detail = Ta osoba nie dołączy ponownie, dopóki ban nie zostani
 # Context: moderation
 moderation-duration-60-seconds = 60 sekund
 # Context: moderation
-moderation-remove-timeout = Zdejmij przerwę
+moderation-remove-timeout = Zakończ przerwę
 # Context: moderation
 moderation-delete-history = Usuń historię wiadomości
 # Context: moderation
@@ -5053,7 +5082,7 @@ moderation-delete-day = Ostatnie 24 godziny
 # Context: moderation
 moderation-delete-week = Ostatnie 7 dni
 # Context: moderation
-moderation-confirm-timeout = Nałóż przerwę
+moderation-confirm-timeout = Rozpocznij przerwę
 # Context: moderation
 moderation-confirm-ban = Zbanuj
 
@@ -5076,7 +5105,7 @@ network-mode-system-description = Używa zmiennych środowiskowych HTTP_PROXY, H
 network-mode-auto = Automatycznie
 network-mode-auto-description = Przy uruchomieniu próbuje połączenia bezpośredniego, potem omijania DPI, a na końcu już działającego proxy Cloudflare WARP.
 network-mode-dpi = Omijanie DPI
-network-mode-dpi-description = Dzieli TLS ClientHello i rozwiązuje nazwy przez HTTPS, tylko w Sereinie. Nie wymaga sterowników ani uprawnień administratora.
+network-mode-dpi-description = Dzieli komunikat TLS ClientHello i rozwiązuje nazwy domen przez HTTPS wyłącznie w aplikacji Serein. Nie wymaga sterowników ani uprawnień administratora.
 network-mode-warp = Cloudflare WARP
 network-mode-warp-description = Używa lokalnego trybu proxy WARP. Przełącz WARP w tryb proxy samodzielnie; Serein nigdy go nie zmienia.
 network-mode-custom = Własne proxy
@@ -5089,10 +5118,10 @@ network-probe-checking = Sprawdzanie, jak połączyć się z Discordem…
 network-probe-direct = Połączono bezpośrednio.
 network-probe-dpi = Połączono z omijaniem DPI (fragmenty po { $size } B).
 network-probe-warp = Połączono przez Cloudflare WARP.
-network-probe-failed = Sprawdzenie nie dotarło do Discorda żadną trasą. Serein zachowuje dotychczasową trasę, a jeśli jej nie było — Bezpośrednio.
+network-probe-failed = Nie udało się dotrzeć do Discorda żadną trasą. Serein pozostaje przy dotychczasowej trasie, a jeśli jej nie było, wybiera tryb bezpośredni.
 network-dpi-group = Omijanie DPI
 network-dpi-split = Dziel TLS ClientHello
-network-dpi-split-description = Wysyła pierwszy handshake TLS w dwóch rekordach i segmentach TCP. Może to ominąć niektóre filtry SNI, ale nie ukrywa nazwy serwera.
+network-dpi-split-description = Wysyła początkowy komunikat negocjacji TLS w dwóch rekordach i segmentach TCP. Może to ominąć niektóre filtry SNI, ale nie ukrywa nazwy serwera.
 network-dpi-chunk = Rozmiar pierwszego fragmentu
 network-dpi-chunk-description = Liczba bajtów w pierwszym fragmencie, od 1 do 64. U większości dostawców działa 2 B.
 network-doh-enabled = DNS przez HTTPS
@@ -5110,7 +5139,7 @@ network-auth-save = Zapisz dane logowania
 network-auth-remove = Usuń dane logowania
 network-auth-plain-http = Proxy http:// otrzymuje hasło bez szyfrowania. Użyj https://, aby je zaszyfrować.
 network-auth-apply-first = Zastosuj adres proxy przed zapisaniem danych logowania.
-network-auth-ready = Dane logowania są zapisane w systemowym magazynie poświadczeń.
+network-auth-ready = Dane uwierzytelniające zapisano w systemowym magazynie poświadczeń.
 network-auth-store-unavailable = Systemowy magazyn poświadczeń jest niedostępny. Żądania przez proxy są wstrzymane, dopóki magazyn nie zacznie działać lub nie usuniesz danych logowania.
 network-auth-store-failed = Nie udało się zaktualizować systemowego magazynu poświadczeń. Żądania przez proxy są wstrzymane; spróbuj ponownie.
 network-auth-demo = Tryb demonstracyjny nie odczytuje ani nie zapisuje danych logowania.
@@ -5118,7 +5147,7 @@ network-auth-busy = Poczekaj na zakończenie bieżącej zmiany danych logowania.
 network-auth-invalid = Użyj nazwy użytkownika o długości od 1 do 256 bajtów bez dwukropka i hasła do 1024 bajtów, bez znaków sterujących. SOCKS5 dopuszcza maksymalnie 255 bajtów dla każdego z nich i wymaga hasła.
 network-apply = Zastosuj
 network-revert = Cofnij zmiany
-network-isolation-note = Z tej trasy korzystają tylko własne połączenia Sereina. Inne aplikacje i systemowe ustawienia sieci nie są zmieniane. Dźwięk i obraz rozmów nadal korzystają z bezpośredniego UDP.
+network-isolation-note = Z tej trasy korzystają wyłącznie połączenia aplikacji Serein. Ustawienia innych aplikacji ani systemowe ustawienia sieci nie są zmieniane. Dźwięk i obraz rozmów nadal są przesyłane bezpośrednio przez UDP.
 network-error-too-long = Adres jest za długi.
 network-error-chunk = Rozmiar fragmentu musi wynosić od 1 do 64 bajtów.
 network-error-proxy-missing = Wprowadź adres proxy.
@@ -5128,7 +5157,7 @@ network-error-proxy-port = Port musi mieć wartość od 1 do 65535.
 network-error-doh = Adres serwera DNS przez HTTPS musi zaczynać się od https://.
 network-error-saved = Zapisane ustawienia sieci są nieprawidłowe. Żądania do Discorda są wstrzymane, dopóki nie zastosujesz nowych ustawień.
 network-error-relay = Serein nie mógł uruchomić lokalnego przekaźnika proxy i ponawia próby. Do tego czasu żądania do Discorda kończą się błędem; wybierz Bezpośrednio, aby łączyć się bez niego.
-network-captcha-unavailable = Trasa sieciowa nie jest jeszcze gotowa, więc strona weryfikacji nie została otwarta. Sprawdź ustawienia Sieć i spróbuj ponownie.
+network-captcha-unavailable = Trasa sieciowa nie jest jeszcze gotowa, więc strona weryfikacji nie została otwarta. Sprawdź ustawienia w sekcji „Sieć” i spróbuj ponownie.
 general-graphics-api = API grafiki
 general-graphics-api-description = Zmiana zacznie obowiązywać po ponownym uruchomieniu Serein. Jeśli wybrany interfejs API nie może wyświetlić tego okna, zostanie użyty tryb automatyczny.
 general-graphics-api-env-override = Zmienna WGPU_BACKEND określa interfejs API dla bieżącego uruchomienia. Usuń tę zmienną środowiskową, aby korzystać z tego ustawienia.
@@ -5192,12 +5221,12 @@ invites-show-no-one-in-voice = Obecnie nikt nie jest na kanale głosowym
 invites-show-in-voice = Na kanale głosowym: { $count }
 invites-show-members-see-voice = Tylko członkowie serwera mogą zobaczyć uczestników kanału głosowego
 invites-show-established = Utworzono { $date }
-reading-chat-reading-settings-blur-spoiler-media = Rozmywaj multimedia ze spoilerem
+reading-chat-reading-settings-blur-spoiler-media = Rozmywaj multimedia oznaczone jako spoiler
 reading-chat-reading-settings-blur-spoiler-media-description = Pokazuj obrazy i filmy oznaczone jako spoiler jako rozmyte podglądy zamiast przycisku odkrywania.
 reading-chat-reading-settings-hide-blocked-messages = Ukrywaj wiadomości zablokowanych użytkowników
 reading-chat-reading-settings-hide-blocked-messages-description = Domyślnie wiadomości zablokowanych osób są zwinięte w wiersz „Zablokowane wiadomości”. Włącz, aby całkowicie usunąć te wiersze na tym urządzeniu. Wiadomości pozostaną na Discordzie i zachowają oznaczenia przeczytania.
 reading-chat-reading-settings-hide-ignored-messages = Ukrywaj również wiadomości ignorowanych użytkowników
-reading-chat-reading-settings-hide-ignored-messages-description = Całkowicie usuwaj także wiadomości ignorowanych osób zamiast zwijać je w wiersz „Zignorowane wiadomości”. Nie ukrywaj ani nie zwijaj wiadomości, jeśli stan relacji z autorem jest nieznany.
+reading-chat-reading-settings-hide-ignored-messages-description = Całkowicie ukrywaj także wiadomości ignorowanych osób zamiast zwijać je w wiersz „Zignorowane wiadomości”. Nie ukrywaj ani nie zwijaj wiadomości, jeśli stan relacji z autorem jest nieznany.
 reading-chat-reading-settings-show-server-tags = Wyświetlaj tagi serwerów na czacie
 reading-chat-reading-settings-show-server-tags-description = Pokazuj obok nazwy autora tag serwera wybrany w jego profilu.
 
@@ -5247,7 +5276,6 @@ voice-connection-average-ping = Średni ping: { $value }
 voice-connection-last-ping = Ostatni ping: { $value }
 voice-connection-ping-description = Czas przesłania sygnału do serwera sygnalizacji głosowej i z powrotem.
 voice-server-mute = Wycisz na serwerze
-voice-server-unmute = Wyłącz wyciszenie na serwerze
 voice-move-to = Przenieś do kanału
 voice-disconnect-member = Rozłącz
 server-notifications-title = Ustawienia powiadomień
@@ -5258,6 +5286,7 @@ server-notifications-default-unknown = Domyślne ustawienia serwera są niedost�
 server-notifications-all = Wszystkie wiadomości
 server-notifications-mentions = Tylko wzmianki
 server-notifications-nothing = Nic
+server-notifications-muted = Wyciszone
 server-notifications-mute = Wycisz serwer
 server-notifications-everyone = Ignoruj wzmianki @everyone i @here
 server-notifications-roles = Ignoruj wzmianki o rolach
@@ -5275,6 +5304,7 @@ public-upload-host-x0at = Do 1 GB · przechowywanie od 3 do 100 dni, dłużej w 
 public-upload-host-catbox = Do 200 MB (GIF-y do 20 MB) · plik może zostać usunięty po dwóch latach bez dostępu do niego
 public-upload-host-litterbox = Do 1 GB · plik tymczasowy, usuwany po 72 godzinach
 public-upload-over-limit = { $size } · powyżej Twojego limitu przesyłania na Discordzie ({ $limit })
+public-upload-over-limit-server = { $size } · powyżej limitu przesyłania tego serwera ({ $limit })
 public-upload-uploading = Przesyłanie do { $host } · { $sent } z { $total }
 public-upload-privacy = Każda osoba posiadająca link może otworzyć ten plik. Plik jest przesyłany poza Discordem bez zmian, wraz z metadanymi. Serein nie może go później usunąć.
 public-upload-review = Nie wysłano jeszcze żadnej wiadomości. Dodaj link do szkicu lub go skopiuj, a następnie wyślij samodzielnie.
@@ -5303,6 +5333,7 @@ public-upload-error-busy = Poczekaj na zakończenie bieżącej operacji na zał�
 public-upload-retry = Spróbuj ponownie
 public-upload-error-unavailable = Ta usługa hostingowa jest obecnie niedostępna lub nie przyjmuje plików. Spróbuj użyć innej usługi.
 public-upload-oversized = Twój plan nie pozwala na wysyłanie plików większych niż { $limit }. Usuń je lub udostępnij jako link.
+public-upload-oversized-server = Poziom boostów tego serwera pozwala na pliki do { $limit }. Usuń większe pliki lub udostępnij je jako link.
 public-upload-error-conversation = Wróć do pierwotnej rozmowy i ponownie sprawdź plik przed jego publicznym udostępnieniem
 public-upload-error-selection = Zmieniono wybór. Ponownie sprawdź plik przed jego publicznym udostępnieniem.
 public-upload-error-missing = Wybierz plik ponownie przed jego publicznym udostępnieniem
@@ -5314,16 +5345,16 @@ settings-chat-box = Pole wiadomości
 settings-convert-emoticons = Automatycznie zamieniaj emotikony w wiadomościach na emoji
 settings-convert-emoticons-description = Zamieniaj samodzielne emotikony, np. :) na 🙂, podczas wysyłania lub edytowania wiadomości. Kod i linki pozostają bez zmian.
 settings-send-timestamps = Zamieniaj godziny na znaczniki czasu przy wysyłaniu
-settings-send-timestamps-description = Sama godzina, np. 14:30 lub 2:30pm, zamienia się w znacznik czasu Discorda dla jej następnego wystąpienia w twojej strefie czasowej. Godziny w kodzie, linkach i istniejących znacznikach pozostają bez zmian.
+settings-send-timestamps-description = Sama godzina, np. 14:30 lub 2:30pm, zamienia się w znacznik czasu Discorda dla jej następnego wystąpienia w Twojej strefie czasowej. Godziny w kodzie, linkach i istniejących znacznikach pozostają bez zmian.
 composer-replacements-too-large = Zamiany sprawiłyby, że wiadomość byłaby za duża, więc ich nie zastosowano.
 composer-rewrite-too-long = Przepisany tekst przekracza limit { $limit } znaków, więc oryginalny tekst pozostał bez zmian.
 composer-replacements-removed-all-text = Zamiany usunęły cały tekst wiadomości, więc oryginalny tekst pozostał bez zmian.
 settings-text-replace-budget = Zamiany są ograniczone do 2048 bajtów łącznie; ostatnia zmiana nie została zachowana.
 settings-text-replace-control-chars = Reguły nie mogą zawierać znaków kontrolnych, takich jak tabulator; ostatnia zmiana nie została zachowana.
 settings-unindent-code-blocks = Usuwaj wspólne wcięcie z bloków kodu przy wysyłaniu
-settings-unindent-code-blocks-description = Bloki kodu ograniczone znakami tracą wcięcie wspólne dla wszystkich niepustych wierszy, dzięki czemu wklejony kod zaczyna się przy lewej krawędzi. Względne wcięcie wewnątrz bloku zostaje zachowane.
+settings-unindent-code-blocks-description = Usuwa wspólne wcięcie wszystkich niepustych wierszy w blokach kodu ograniczonych znacznikami, dzięki czemu wklejony kod zaczyna się przy lewej krawędzi. Względne wcięcia wewnątrz bloku pozostają zachowane.
 settings-text-replace = Zamiany tekstu
-settings-text-replace-description = Reguły działają po kolei na wychodzących wiadomościach, poza kodem. Dopasowanie jest dosłownym tekstem, nigdy wzorcem. Maksymalnie 32 reguły.
+settings-text-replace-description = Reguły działają po kolei na wysyłanych wiadomościach, poza kodem. Dopasowanie jest dosłowne, bez użycia wzorców. Maksymalnie 32 reguły.
 settings-text-replace-on-edits = Stosuj zamiany podczas edycji
 settings-text-replace-on-edits-description = Uruchamiaj także te reguły na edytowanych wiadomościach, nie tylko nowych.
 settings-text-replace-empty = Nie dodano jeszcze zamian. Dodaj jedną, aby przepisywać wysyłany tekst.
@@ -5334,17 +5365,21 @@ settings-text-replace-move-up = Przenieś regułę w górę
 settings-text-replace-move-down = Przenieś regułę w dół
 settings-text-replace-delete = Usuń regułę
 settings-text-replace-add = Dodaj zamianę
-settings-message-authors = Autorzy wiadomości
+settings-motion = Ruch
+settings-reduce-motion = Ogranicz ruch
+settings-reduce-motion-description = Menu, okna dialogowe i panele pojawiają się od razu, bez powiększania, przesuwania i przenikania.
+settings-reduce-motion-on = Wł.
+settings-reduce-motion-off = Wył.
 settings-username-display = Nazwa użytkownika w nagłówkach
 settings-username-display-description = Pokazuj nazwę użytkownika konta obok nazwy wyświetlanej lub zamiast niej w nagłówkach wiadomości.
 settings-username-off = Wyłączone
 settings-username-beside = Obok nazwy
 settings-username-replace = Zamiast nazwy
 settings-show-device-indicator = Pokaż ikony urządzeń
-settings-show-device-indicator-description = Pokazuj ikony pulpitu, telefonu, sieci lub VR obok nazw na listach członków, w wiadomościach bezpośrednich i nagłówkach, na podstawie już odebranej obecności.
+settings-show-device-indicator-description = Pokazuj ikony komputera, telefonu, przeglądarki lub gogli VR obok nazw na listach członków, w rozmowach prywatnych i nagłówkach wiadomości, na podstawie odebranych danych o statusie użytkowników.
 platform-desktop = Komputer
 platform-mobile = Telefon
-platform-web = Sieć
+platform-web = Przeglądarka
 platform-vr = Gogle VR
 settings-preload-on-hover = Wczytuj po najechaniu
 settings-preload-on-hover-description = Wczytuj rozmowę, profil lub panel GIF-ów po najechaniu kursorem, aby otworzyć je bez czekania. Wstępne wczytywanie korzysta z tych samych żądań co otwieranie, najwyżej 12 na minutę dla każdego typu.
@@ -5371,7 +5406,7 @@ settings-cosmetics-clan-tags = Tagi serwerów
 settings-cosmetics-clan-tags-description = Tagi serwerów wyświetlane obok nazw użytkowników w profilach, na listach członków i w wiadomościach.
 typing-badge-typing = Pisze…
 setup-appearance-title = Dostosuj wygląd
-setup-appearance-body = Wybrany tryb i kolory są stosowane natychmiast
+setup-appearance-body = Zmiany trybu i kolorów są stosowane natychmiast
 setup-window-title = Przezroczystość okna
 setup-window-body = Pokaż pulpit przez panele Serein
 setup-window-transparency-description = Gdy efekt jest włączony, motywy mogą dostosowywać jego wygląd.
@@ -5515,6 +5550,817 @@ timeline-folded-messages-hide =
        *[other] Ukryj wiadomości
     }
 
+voice-stream-preview = Podgląd transmisji
+voice-streaming-now = Transmisja na żywo
+voice-preview-hidden-or-unavailable = Podgląd ukryty lub niedostępny
+voice-you-re-streaming = Prowadzisz transmisję
+voice-watch-stream = Oglądaj transmisję
+voice-already-streaming-here = Już prowadzisz transmisję na tym kanale
+voice-already-watching-stream = Już oglądasz tę transmisję
+voice-join-before-watching = Dołącz do tego kanału głosowego przed oglądaniem
+voice-stop-watching = Przestań oglądać
+voice-stop-watching-before-another = Przestań oglądać transmisję, zanim otworzysz kolejną
+voice-watched-streams-audio = Dźwięk oglądanych transmisji
+voice-screen-share-you-are-watching = Udostępniany ekran, który oglądasz
+voice-click-to-return-to-grid = Kliknij lub naciśnij Escape, aby wrócić do siatki
+voice-click-to-enlarge = Kliknij, aby powiększyć
+voice-your-screen = Twój ekran
+voice-participant = Uczestnik
+voice-stop-receiving-screen-share = Przestań odbierać ten udostępniany ekran
+voice-user-screen = Ekran użytkownika { $name }
+voice-view-channel = Pokaż kanał głosowy
+voice-channel-occupancy = Osoby: { $people } z { $limit }
+voice-channel-connected = Połączono
+voice-screen-local-preview = Twój ekran · podgląd lokalny
+voice-demo-notice = Przykładowi uczestnicy · mikrofon i głośniki są wyłączone.
+voice-user-speaking = { $name } · Mówi
+voice-deafened-by-server = Wyciszone słuchawki przez serwer
+voice-muted-by-server = Wyciszony przez serwer
+voice-speaking-unavailable-can-listen = Mówienie na tym kanale jest niedostępne. Nadal możesz słuchać.
+voice-push-to-talk-required = Aby tu mówić, wymagane jest naciśnij, aby mówić. Włącz to w ustawieniach głosu.
+voice-switch-call-selected-channel = wybranego kanału
+voice-switch-call-title = Zmienić rozmowę?
+voice-switch-call-message = Jesteś już w innej rozmowie. Opuścić ją i dołączyć do { $name }?
+voice-switch-call-confirm = Zmień rozmowę
+voice-switch-call-cancel = Zostań w rozmowie
+voice-answer-call = Odbierz połączenie
+voice-start-voice-call = Rozpocznij rozmowę głosową
+voice-join-audio-hint = Dołącz do audio. Mikrofon włączy się po zabezpieczeniu rozmowy.
+voice-join-to-listen-hint = Dołącz, aby słuchać. Mówienie na tym kanale jest niedostępne.
+voice-turn-on-microphone = Włącz mikrofon
+voice-turn-off-microphone = Wyłącz mikrofon
+voice-voice-settings = Ustawienia głosu
+voice-microphone-and-speaker-settings = Ustawienia mikrofonu i głośników
+voice-turn-off-camera = Wyłącz kamerę
+voice-turn-on-camera = Włącz kamerę
+voice-stop-sharing-camera = Przestań udostępniać kamerę
+voice-camera-off-in-preview = Kamera jest wyłączona w podglądzie offline
+voice-camera-unavailable-platform = Przechwytywanie kamery jest niedostępne na tej platformie
+voice-camera-requires-h264 = Kamera wymaga obsługi H264 przez serwer głosowy
+voice-camera-unavailable-permissions = Kamera jest niedostępna przy obecnych uprawnieniach kanału
+voice-share-selected-camera = Udostępnij wybraną kamerę w tej rozmowie
+voice-choose-a-camera = Wybierz kamerę
+voice-more-options = Więcej opcji
+voice-more-call-options = Więcej opcji rozmowy
+voice-hide-participants = Ukryj uczestników
+voice-show-participants = Pokaż uczestników
+voice-hide-participants-detail = Ukryj pasek uczestników pod powiększonym wideo
+voice-show-participants-detail = Pokaż pozostałych uczestników pod powiększonym wideo
+voice-stop-sharing = Zatrzymaj udostępnianie
+voice-answer = Odbierz
+voice-stop-streaming = Zatrzymaj transmisję
+voice-panel-preview = Podgląd głosu
+voice-panel-call-failed = Rozmowa nie powiodła się
+voice-panel-connected = Połączono z głosem
+voice-panel-connecting = Łączenie…
+voice-switch-to-this-channel = Przełącz na ten kanał głosowy
+voice-stop-sharing-your-screen = Przestań udostępniać ekran
+voice-share-a-screen-or-window = Udostępnij ekran lub okno
+voice-turn-off-noise-suppression = Wyłącz tłumienie szumów
+voice-turn-on-noise-suppression = Włącz tłumienie szumów
+voice-noise-suppression-detail = Tłumienie szumów lokalnie ogranicza dźwięki klawiatury, oddechu i wentylatorów.
+voice-noise-suppression-unavailable = Tłumienie szumów jest niedostępne w tej kompilacji lub podglądzie.
+voice-fullscreen = Pełny ekran
+voice-view-screen-share-fullscreen = Wyświetl ten udostępniany ekran na pełnym ekranie
+voice-exit-fullscreen = Zamknij pełny ekran
+voice-exit-fullscreen-esc = Zamknij pełny ekran (Esc)
+search-filter-from-help = Wysłane przez dowolnego z wybranych użytkowników
+search-filter-in = W
+search-filter-in-help = Wysłane na dowolnym z wybranych kanałów
+search-filter-has = Zawiera
+search-filter-has-help = Zawiera dowolny z wybranych typów danych
+search-filter-mentions = Wzmianki
+search-filter-mentions-help = Wspomina dowolnego z wybranych użytkowników
+search-filter-author-type = Typ autora
+search-filter-author-type-help = Wysłane przez dowolny z wybranych typów autora
+search-filter-pinned-help = Czy wiadomość jest przypięta
+keybinds-section-navigation = Nawigacja
+keybinds-section-messages = Wiadomości
+keybinds-section-formatting = Formatowanie tekstu
+keybinds-section-development = Dla deweloperów
+keybinds-section-voice = Głos
+keybinds-press-keys = Naciśnij klawisze…
+channel-menu-create-text = Tekstowy
+channel-menu-create-text-detail = Wysyłaj wiadomości, obrazy i pliki.
+channel-menu-create-voice-detail = Spędzajcie razem czas i rozmawiajcie.
+channel-menu-create-announcement = Ogłoszenia
+channel-menu-create-announcement-detail = Udostępniaj aktualności. Wymaga serwera społeczności.
+channel-menu-create-forum-detail = Porządkuj dyskusje w osobnych postach.
+join-server-join-server-button = Dołącz do serwera
+join-server-check-invite = Sprawdź zaproszenie
+join-server-create-title = Utwórz swój serwer
+join-server-create-subtitle = Twój serwer to miejsce, gdzie spędzasz czas ze znajomymi. Stwórz własny i zacznij rozmawiać.
+join-server-audience-title = Opowiedz nam więcej o swoim serwerze
+join-server-audience-subtitle = Czy twój nowy serwer jest dla kilku znajomych, czy dla większej społeczności?
+join-server-customize-title = Dostosuj swój serwer
+join-server-customize-subtitle = Nadaj nowemu serwerowi nazwę i ikonę. Możesz je później zmienić.
+join-server-skip-question = Pomiń to pytanie
+messaging-permissions-game-friend-dms = Zezwalaj znajomym z gier na wysyłanie wiadomości prywatnych i zaproszeń
+messaging-permissions-game-dms-all = Pokazuj wszystkie wiadomości prywatne
+server-invites-column-inviter = Zapraszający
+server-invites-column-code = Kod zaproszenia
+server-invites-column-uses = Użycia
+server-invites-column-expires = Wygasa
+server-invites-unknown-inviter = Nieznany zapraszający
+server-invites-expired = Wygasło
+server-invite-settings-title = Ustawienia linku z zaproszeniem
+server-invite-title = Zaproś znajomych na { $name }
+server-invite-creating-link = Tworzenie linku z zaproszeniem…
+server-invite-create-link-to-share = Utwórz link do udostępnienia
+server-invite-creating = Tworzenie…
+server-invite-create-link = Utwórz link
+server-roles-role-icon = Ikona roli
+server-roles-discard-title = Odrzucić zmiany roli?
+server-roles-discard-message = Niezapisane zmiany tej roli zostaną utracone.
+server-roles-delete-this-role = ta rola
+server-roles-delete-title = Usunąć rolę?
+server-roles-delete-message = Członkowie stracą wszystkie uprawnienia nadawane przez { $name }. Tego nie można cofnąć.
+server-roles-role-style = Styl roli
+server-roles-style-solid = Jednolity
+server-roles-style-gradient = Gradient
+server-roles-style-holographic = Holograficzny
+server-roles-role-color = Kolor roli
+server-settings-discard-message = Twoje zmiany na tym serwerze zostaną utracone.
+server-settings-wait-for-save = Poczekaj, aż bieżące zapisywanie się zakończy, zanim zamkniesz.
+server-integrations-remove-title = Usunąć integrację?
+server-integrations-delete-webhook-title = Usunąć webhook?
+server-integrations-remove-message = Usunięcie { $name } usuwa z tego serwera także jej bota i wszystkie należące do niej webhooki.
+server-integrations-delete-webhook-message = { $name } przestanie dostarczać wiadomości. Obserwowany kanał również przestanie wysyłać posty na ten serwer.
+server-stickers-edit-title = Edytuj naklejkę
+server-stickers-edit-subtitle = Zaktualizuj nazwę, opis i powiązane emoji naklejki.
+server-stickers-delete-title = Usunąć naklejkę?
+server-stickers-delete-message = Usunięcia { $name } nie można cofnąć.
+server-admin-rename-emoji-title = Zmień nazwę emoji
+server-admin-rename-emoji-subtitle = Nazwy mogą zawierać litery, cyfry i podkreślenia.
+server-admin-delete-emoji-title = Usunąć emoji?
+server-admin-delete-emoji-subtitle = Usunięcia :{ $name }: nie można cofnąć.
+server-admin-prune-title = Usuń nieaktywnych członków
+server-admin-prune-subtitle = Usuwa nieaktywnych członków, którzy nie mają dodatkowych ról.
+window-maximize = Maksymalizuj
+extensions-ui-create-theme = Utwórz motyw
+extensions-ui-import-package = Importuj pakiet…
+extensions-ui-install-theme = Zainstaluj motyw
+extensions-ui-use-theme = Użyj motywu
+extensions-ui-edit-theme = Edytuj motyw
+extensions-ui-preview-not-loaded = Podgląd nie został wczytany
+extensions-ui-preview-unavailable = Podgląd niedostępny
+archives-kind-public = Publiczne
+archives-kind-joined-private = Prywatne, do których dołączono
+archives-kind-private = Prywatne
+typing-verb =
+    { $count ->
+        [one] {" "}pisze…
+       *[other] {" "}piszą…
+    }
+typing-someone = Ktoś pisze…
+typing-people =
+    { $count ->
+        [one] { $count } osoba pisze…
+        [few] { $count } osoby piszą…
+        [many] { $count } osób pisze…
+       *[other] { $count } osoby piszą…
+    }
+typing-and = {" "}i{" "}
+typing-and-others =
+    { $count ->
+        [one] {" "}i { $count } inna osoba
+        [few] {" "}i { $count } inne osoby
+        [many] {" "}i { $count } innych osób
+       *[other] {" "}i { $count } innej osoby
+    }
+notifications-friend-requests =
+    { $count ->
+        [one] { $count } zaproszenie do znajomych
+        [few] { $count } zaproszenia do znajomych
+        [many] { $count } zaproszeń do znajomych
+       *[other] { $count } zaproszenia do znajomych
+    }
+notifications-message-requests =
+    { $count ->
+        [one] { $count } prośba o wiadomość
+        [few] { $count } prośby o wiadomość
+        [many] { $count } próśb o wiadomość
+       *[other] { $count } prośby o wiadomość
+    }
+embeds-open-video = Otwórz wideo…
+forum-settings-select-emoji = Wybierz emoji
+attachments-gallery-previous = Poprzedni (←)
+attachments-gallery-next = Następny (→)
+search-jump = Przejdź
+pending-sending-message = Wysyłanie wiadomości…
+slash-builtin-gif = Wyszukaj animowane GIF-y.
+slash-builtin-me = Wyświetl tekst z wyróżnieniem.
+slash-builtin-msg = Napisz do użytkownika.
+slash-builtin-shrug = Dodaj wzruszenie ramion do wiadomości.
+slash-builtin-spoiler = Otocz tekst znacznikami spoilera.
+slash-builtin-sticker = Przeszukaj swoje naklejki.
+slash-builtin-tableflip = Dodaj przewrócony stół do wiadomości.
+slash-builtin-unflip = Postaw stół z powrotem.
+slash-commands-built-in = Wbudowane
+slash-commands-all-commands = Wszystkie polecenia
+slash-commands-waiting-for-application = Oczekiwanie na aplikację…
+slash-commands-unavailable-arguments-kept = To polecenie jest niedostępne. Twoje argumenty zostały zachowane.
+slash-commands-optional-detail = { $detail } · Opcjonalne
+slash-commands-no-commands-match = Brak pasujących poleceń
+avatars-group-label = Grupa { $name }
+avatars-server-label = Serwer { $name }
+avatars-view-profile = Wyświetl profil { $name }
+channel-permissions-role-fallback = Rola { $id }
+channel-permissions-member-fallback = Członek { $id }
+markdown-code-block-label = Blok kodu: { $code }
+markdown-code-block-label-language = Blok kodu ({ $language }): { $code }
+markdown-emoji-details = Pokaż szczegóły emoji: { $name }
+mentions-role-label = @{ $name }, rola
+mentions-emoji-from-server = { $name } z { $server }
+timeline-earlier-message-view-original = Wcześniejsza wiadomość · Zobacz oryginał
+timeline-unsupported-message-type = Nieobsługiwany typ wiadomości { $kind } · Podgląd niedostępny
+timeline-poll-preview-unavailable = Ankieta · Podgląd niedostępny
+timeline-sticker-preview-unavailable = Naklejka · Podgląd niedostępny
+timeline-components-preview-unavailable = Komponenty · Podgląd niedostępny
+keybinds-unassigned = Nieprzypisany
+local-time-a-few-seconds = kilka sekund
+local-time-a-minute = minutę
+local-time-an-hour = godzinę
+local-time-hours =
+    { $count ->
+        [one] { $count } godzinę
+        [few] { $count } godziny
+        [many] { $count } godzin
+       *[other] { $count } godziny
+    }
+local-time-a-day = dzień
+local-time-a-month = miesiąc
+local-time-months =
+    { $count ->
+        [one] { $count } miesiąc
+        [few] { $count } miesiące
+        [many] { $count } miesięcy
+       *[other] { $count } miesiąca
+    }
+local-time-a-year = rok
+local-time-years =
+    { $count ->
+        [one] { $count } rok
+        [few] { $count } lata
+        [many] { $count } lat
+       *[other] { $count } roku
+    }
+local-time-in = za { $amount }
+local-time-ago = { $amount } temu
+server-admin-error-emoji-preparing = Poczekaj, aż bieżące obrazy emoji zostaną przygotowane lub przesłane.
+server-admin-error-finish-uploads = Najpierw dokończ bieżące przesyłanie. Wybierz maksymalnie 10 obrazów naraz.
+server-admin-error-unsaved-navigation = Zapisz lub odrzuć zmiany ustawień serwera przed otwarciem rozmowy.
+server-admin-error-emoji-limits = Wybrane obrazy przekraczają limity przesyłania emoji.
+server-admin-error-emoji-upload = Nie można przesłać tego emoji. Sprawdź jego nazwę, dostępne miejsca i swoje uprawnienia.
+server-admin-prune-members-removed =
+    { $count ->
+        [one] Usunięty zostałby { $count } członek.
+        [few] Usunięci zostaliby { $count } członkowie.
+        [many] Usuniętych zostałoby { $count } członków.
+       *[other] Usuniętych zostałoby { $count } członka.
+    }
+server-roles-error-move = Nie można przenieść tej roli. Wczytaj role ponownie i sprawdź swoje uprawnienia.
+server-roles-error-save = Nie udało się zapisać tej roli. Sprawdź nazwę, uprawnienia i hierarchię ról.
+server-roles-error-members = Nie udało się wczytać członków roli. Odśwież lub zmień wyszukiwanie, aby spróbować ponownie.
+server-roles-manage-members-count = Zarządzaj członkami ({ $count })
+server-settings-error-icon-too-large = Przygotowana ikona jest za duża.
+server-settings-error-invalid-profile = Użyj nazwy serwera o długości 2–100 znaków, opisu do 300 znaków i prawidłowych cech bez znaków sterujących.
+server-settings-error-save = Nie udało się zapisać tych zmian. Sprawdź wybrane kanały, połącz się ponownie lub wczytaj ponownie ustawienia serwera i spróbuj jeszcze raz.
+slash-commands-error-free-draft-space = Zwolnij trochę miejsca w szkicu, zanim wybierzesz polecenie.
+slash-commands-matching = Polecenia pasujące do /{ $query }
+channel-menu-preferences-full = Zapisane preferencje kanałów są pełne. Usuń ulubiony lub przypięty kanał albo rozwiń kategorię.
+channel-menu-updating-settings = Aktualizowanie ustawień kanału…
+channel-menu-action-not-started = Nie udało się rozpocząć działania na kanale.
+server-integrations-error-update = Nie udało się zaktualizować integracji. Sprawdź uprawnienia i połączenie, a następnie odśwież.
+server-integrations-webhook-count =
+    { $count ->
+        [one] { $count } webhook
+        [few] { $count } webhooki
+        [many] { $count } webhooków
+       *[other] { $count } webhooka
+    }
+server-integrations-unknown-channel = Nieznany kanał
+group-menu-error-icon-too-large = Ikona grupy przekracza limit rozmiaru
+join-server-error-icon-too-large = Przygotowana ikona jest za duża
+server-stickers-error-too-large = Przygotowana naklejka przekracza 512 KB
+components-button-fallback = Przycisk
+embeds-soundcloud-track = Utwór SoundCloud
+guild-folders-server-folder = Folder serwerów
+profiles-activity-artwork = Grafika aktywności { $name }
+profiles-activity-remaining = Pozostało { $time }
+profiles-game-fallback = Gra { $id }
+profiles-activity-badge = Odznaka aktywności
+profiles-server-tag-badge = Odznaka tagu serwera
+composer-game-icon = Gra
+screen-source-kind-screen = Ekran
+screen-source-kind-system-dialog = Systemowe okno uprawnień
+search-filters-error-choose-user = Wybierz użytkownika z podpowiedzi.
+search-filters-error-choose-channel = Wybierz kanał z podpowiedzi.
+search-filters-error-date = Wpisz daty w formacie RRRR-MM-DD, późniejsze niż 1 stycznia 2015.
+stickers-from-source = z { $source }
+stickers-add-sticker = Dodaj naklejkę
+stickers-recently-used = Ostatnio używane
+switcher-friend = Znajomy
+server-audit-log-unknown-time = Nieznany czas
+server-audit-log-yesterday = Wczoraj
+server-audit-log-date-at-time = { $date } o { $time }
+server-audit-log-reason = Powód: { $reason }
+server-audit-log-with-code = Z kodem { $code }
+server-audit-log-for-channel = Dla kanału #{ $channel }
+server-audit-log-unlimited-uses = Z nieograniczoną liczbą użyć
+server-audit-log-limited-uses =
+    { $count ->
+        [one] Z limitem { $count } użycia
+        [few] Z limitem { $count } użyć
+        [many] Z limitem { $count } użyć
+       *[other] Z limitem { $count } użycia
+    }
+server-audit-log-never-expires = Które nigdy nie wygasa
+server-audit-log-expires-days =
+    { $count ->
+        [one] Które wygasa po { $count } dniu
+        [few] Które wygasa po { $count } dniach
+        [many] Które wygasa po { $count } dniach
+       *[other] Które wygasa po { $count } dnia
+    }
+server-audit-log-expires-hours =
+    { $count ->
+        [one] Które wygasa po { $count } godzinie
+        [few] Które wygasa po { $count } godzinach
+        [many] Które wygasa po { $count } godzinach
+       *[other] Które wygasa po { $count } godziny
+    }
+server-audit-log-expires-seconds =
+    { $count ->
+        [one] Które wygasa po { $count } sekundzie
+        [few] Które wygasa po { $count } sekundach
+        [many] Które wygasa po { $count } sekundach
+       *[other] Które wygasa po { $count } sekundy
+    }
+server-audit-log-temporary-membership-on = Z włączonym członkostwem tymczasowym
+server-audit-log-temporary-membership-off = Z wyłączonym członkostwem tymczasowym
+server-audit-log-removed = Usunięto { $field }: { $value }
+server-audit-log-not-provided = Nie podano
+voice-stop-watching-this-stream = Przestań oglądać tę transmisję
+voice-connecting-to-stream = Łączenie z transmisją…
+voice-screen-share-requirements = Udostępnianie ekranu wymaga połączonej rozmowy i uprawnienia do wideo na obsługiwanym komputerze.
+voice-screen-share-system-audio-failed = Dźwięk systemowy zatrzymał się; wideo będzie nadal udostępniane bez dźwięku. Sprawdź urządzenie wyjściowe.
+markdown-unknown-game = Nieznana gra ({ $id })
+markdown-user-fallback = Użytkownik { $id }
+markdown-copy-code = Kopiuj kod
+mentions-unknown-channel = Nieznany kanał ({ $id })
+pending-uploading-file = Przesyłanie { $name }
+pending-uploading-files =
+    { $count ->
+        [one] Przesyłanie { $count } pliku
+        [few] Przesyłanie { $count } plików
+        [many] Przesyłanie { $count } plików
+       *[other] Przesyłanie { $count } pliku
+    }
+pending-preparing-upload-size = Przygotowywanie przesyłania · { $size }
+pending-preparing-upload = Przygotowywanie przesyłania…
+timeline-new-messages-divider = Nowe wiadomości
+timeline-message-label = Wiadomość od { $name }. Tab, aby wybrać działania.
+timeline-message-label-mentioned = Wiadomość od { $name }. Wspomina cię. Tab, aby wybrać działania.
+extensions-capability-rich-presence = Publikowanie własnej aktywności, gdy udostępnianie aktywności jest włączone
+extensions-capability-image-sharing = Włączenie jawnego wyboru obrazów emoji i naklejek jako załączników
+extensions-capability-appearance = Dostosowywanie kolorów, typografii i stylu kontrolek aplikacji
+extensions-capability-message-events = Odczyt zdarzeń wiadomości na żywo i tekstu w aktywnej rozmowie
+extensions-capability-selected-message = Odczyt wiadomości, którą wybiorę dla działania
+extensions-capability-context-menus = Dodawanie działań do menu użytkowników, kanałów, serwerów i ról
+extensions-capability-interface-tweaks = Zmiana wyglądu lub działania części interfejsu
+extensions-capability-interface-ui = Zastąpienie głównych paneli własną listą wierszy wtyczki
+extensions-capability-start-screen = Zastąpienie logo i tekstu ekranu startowego obrazami i tekstem wtyczki na tym urządzeniu przed zalogowaniem
+extensions-capability-local-messages = Wyświetlanie prywatnego podglądu wiadomości w bieżącej rozmowie
+extensions-capability-background-effects = Zmiana moich ustawień powiadomień i wyciszenia bez pytania za każdym razem
+extensions-capability-message-alternatives = Wyświetlanie alternatywnego tekstu z możliwością powrotu; ze zdarzeniami wiadomości — odczyt tekstu pojawiającego się w otwartej rozmowie
+extensions-capability-composer = Odczyt mojego szkicu i proponowanie zmian tekstu
+extensions-capability-composer-status = Odczyt zmian szkicu i wyświetlanie krótkiego tekstu stanu obok edytora
+extensions-capability-storage = Przechowywanie do 1 MiB danych lokalnych dla tego konta
+extensions-capability-app-context = Odczyt szczegółów mojego konta i bieżącej rozmowy
+extensions-capability-account-profile = Odczyt mojego wczytanego profilu, w tym opisu i zaimków
+extensions-capability-guild-directory = Odczyt nazw i identyfikatorów moich wczytanych serwerów
+extensions-capability-channel-details = Odczyt metadanych, odbiorców i uprawnień bieżącego kanału
+extensions-capability-data-events = Odbieranie zmian osobno przyznanych danych konta i rozmów
+extensions-capability-message-content = Odczyt wczytanego tekstu osadzeń, naklejek i metadanych odwołań do wiadomości
+extensions-capability-forum-data = Odczyt wczytanych podsumowań forów i wątków
+extensions-capability-conversation-activity = Odczyt osób, które piszą, i wczytanych przypięć; obserwowanie reakcji
+extensions-capability-channel-metadata = Odczyt wczytanych tematów kanałów, kategorii, szczegółów wątków i uprawnień
+extensions-capability-member-details = Odczyt wczytanych członków serwera, ról i profili serwerowych
+extensions-capability-channel-directory = Odczyt listy wczytanych, czytelnych rozmów
+extensions-capability-message-details = Odczyt wczytanych odpowiedzi, wzmianek, metadanych załączników i reakcji
+extensions-capability-relationships = Odczyt moich wczytanych znajomych, zaproszeń oraz zablokowanych i ignorowanych użytkowników
+extensions-capability-timeline = Odczyt wczytanych wiadomości w aktywnej rozmowie
+extensions-capability-members = Odczyt wczytanych członków aktywnej rozmowy
+extensions-capability-presence = Odczyt wczytanego statusu obecności użytkowników
+extensions-capability-voice-state = Odczyt stanu rozmowy i osób na widocznych kanałach głosowych, z nazwami, wyciszeniem, wyciszeniem słuchawek i mówieniem
+extensions-capability-read-state = Odczyt liczników nieprzeczytanych i wzmianek w aktywnej rozmowie
+extensions-capability-local-settings = Odczyt lokalnych ustawień czytania i proponowanie zmian do zatwierdzenia
+extensions-capability-notification-settings = Odczyt lokalnych ustawień dźwięków i powiadomień oraz proponowanie zmian do zatwierdzenia
+extensions-capability-message-send = Proponowanie wysłania wiadomości do zatwierdzenia
+extensions-capability-message-manage = Proponowanie edycji, usunięcia lub przypięcia wiadomości do zatwierdzenia
+extensions-capability-reactions-control = Proponowanie dodania lub usunięcia moich reakcji do zatwierdzenia
+extensions-capability-read-state-control = Proponowanie oznaczania rozmów jako przeczytane lub nieprzeczytane do zatwierdzenia
+extensions-capability-threads-control = Proponowanie tworzenia i zarządzania wątkami lub postami na forum do zatwierdzenia
+extensions-capability-channel-control = Proponowanie zmian kanałów, kategorii, rozmów grupowych i wyciszenia do zatwierdzenia
+extensions-capability-server-control = Proponowanie zmian ustawień serwera, zaproszeń, emoji i członkostwa do zatwierdzenia
+extensions-capability-role-control = Proponowanie zmian ról serwera do zatwierdzenia
+extensions-capability-moderation-control = Proponowanie działań dotyczących ról, pseudonimów, wyrzucania i usuwania nieaktywnych członków do zatwierdzenia
+extensions-capability-media-control = Proponowanie zmian kamery, udostępniania ekranu i lokalnych urządzeń multimedialnych do zatwierdzenia
+extensions-capability-action-feedback = Informacja, czy potwierdzone działanie aplikacji zostało przyjęte przez Serein
+extensions-capability-data-queries = Żądanie i odczyt ograniczonych wyników wyszukiwania, przypięć, wątków, członków, profili i GIF-ów
+extensions-capability-messaging-settings = Odczyt i proponowanie zmian prywatności wiadomości konta do zatwierdzenia
+extensions-capability-guild-folders = Odczyt i proponowanie zmian folderów serwerów do zatwierdzenia
+extensions-capability-relationship-control = Proponowanie zmian znajomych, blokad, pseudonimów i notatek do zatwierdzenia
+extensions-capability-account-control = Odczyt własnych preferencji obecności i udostępniania aktywności; proponowanie zmian konta do zatwierdzenia
+extensions-capability-audio-settings = Odczyt preferencji audio; proponowanie zmian ustawień audio oraz głośności uczestników i transmisji do zatwierdzenia
+extensions-capability-voice-connect = Proponowanie dołączania, dzwonienia lub odrzucania połączeń do zatwierdzenia
+extensions-capability-camera-control = Proponowanie włączenia lub wyłączenia mojej kamery do zatwierdzenia
+extensions-capability-navigation = Proponowanie otwierania rozmów, profili, wyszukiwania i widoków aplikacji
+extensions-capability-local-notices = Proponowanie lokalnych powiadomień do zatwierdzenia
+extensions-capability-clipboard-write = Proponowanie tekstu do schowka do zatwierdzenia
+extensions-capability-voice-control = Proponowanie wyciszenia mikrofonu lub słuchawek, opuszczenia rozmowy lub oglądania transmisji do zatwierdzenia
+extensions-capability-app-events = Odbieranie zdarzeń cyklu życia i nawigacji aplikacji, gdy włączone
+extensions-capability-deleted-messages = Przechowywanie wczytanych usuniętych wiadomości w pamięci sesji, gdy włączone
+extensions-capability-external-navigation = Proponowanie otwarcia zewnętrznego linku HTTPS w przeglądarce do zatwierdzenia
+extension-app-on = włączone
+extension-app-off = wyłączone
+extension-app-none = brak
+extension-app-request-message-search =
+    Przeszukaj bieżącą rozmowę pod kątem:
+    { $query }
+extension-app-request-pins = Wczytaj przypięte wiadomości w bieżącej rozmowie
+extension-app-request-member-search =
+    Wyszukaj członków na kanale { $channel }:
+    { $query }
+extension-app-request-profile = Wczytaj profil użytkownika { $user }
+extension-app-request-gif-results = Wczytaj wyniki GIF dla { $query }
+extension-app-request-gif-categories = Wczytaj kategorie GIF
+extension-app-set-messaging-settings = Zmień ustawienia prywatności wiadomości konta
+extension-app-set-guild-folders = Zastąp układ folderów serwerów konta
+extension-app-open-join-server = Otwórz dołączanie do serwera dla zaproszenia { $invite }
+extension-app-send-server-invite = Wyślij zaproszenie na serwer { $server } do znajomego { $user }
+extension-app-open-group-editor = Otwórz ustawienia rozmowy grupowej dla kanału { $channel }
+extension-app-open-external-link =
+    Otwórz ten zewnętrzny adres URL w przeglądarce:
+    { $url }
+extension-app-send-message =
+    Wyślij wiadomość na kanał { $channel }:
+    { $content }
+extension-app-send-reply =
+    Odpowiedz na wiadomość { $message } na kanale { $channel } (wspomnij autora: { $mention }):
+    { $content }
+extension-app-send-sticker = Wyślij naklejkę { $sticker } na kanał { $channel }
+extension-app-forward-message =
+    Przekaż wiadomość { $message } z kanału { $channel } do: { $targets }
+    Notatka: { $note }
+extension-app-edit-message =
+    Zastąp wiadomość { $message } na kanale { $channel } treścią:
+    { $content }
+extension-app-delete-message = Trwale usuń wiadomość { $message } na kanale { $channel }. Tego nie można cofnąć.
+extension-app-add-reaction = Dodaj swoją reakcję { $emoji } do wiadomości { $message } na kanale { $channel }
+extension-app-remove-reaction = Usuń swoją reakcję { $emoji } z wiadomości { $message } na kanale { $channel }
+extension-app-pin-message = Przypnij wiadomość { $message } na kanale { $channel }
+extension-app-unpin-message = Odepnij wiadomość { $message } na kanale { $channel }
+extension-app-mark-read = Oznacz kanał { $channel } jako przeczytany do wiadomości { $message }
+extension-app-mark-unread = Oznacz kanał { $channel } jako nieprzeczytany od wiadomości { $message }
+extension-app-mark-channel-read = Oznacz kanał { $channel } jako przeczytany
+extension-app-mark-server-read = Oznacz serwer { $server } jako przeczytany
+extension-app-jump-to-unread = Otwórz nieprzeczytane wiadomości bieżącej rozmowy
+extension-app-create-thread =
+    Utwórz wątek na kanale { $channel }:
+    { $name }
+    Wiadomość początkowa: { $starter }
+extension-app-create-forum-post =
+    Opublikuj post na kanale { $channel }:
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = Zarchiwizuj wątek { $thread }
+extension-app-unarchive-thread = Przywróć wątek { $thread } z archiwum
+extension-app-lock-thread = Zablokuj wątek { $thread }
+extension-app-unlock-thread = Odblokuj wątek { $thread }
+extension-app-follow-thread = Obserwuj wątek { $thread }
+extension-app-unfollow-thread = Przestań obserwować wątek { $thread }
+extension-app-pin-forum-post = Przypnij post na forum { $thread }
+extension-app-unpin-forum-post = Odepnij post na forum { $thread }
+extension-app-rename-thread =
+    Zmień nazwę wątku { $thread }:
+    { $name }
+extension-app-open-friend-dm = Otwórz wiadomości prywatne ze znajomym { $user }
+extension-app-set-friend-nickname =
+    Ustaw pseudonim znajomego { $user } (puste usuwa):
+    { $text }
+extension-app-set-user-note =
+    Zastąp swoją notatkę o użytkowniku { $user } (puste usuwa):
+    { $text }
+extension-app-add-friend =
+    Wyślij zaproszenie do znajomych do:
+    { $username }
+extension-app-remove-friend = Usuń użytkownika { $user } ze znajomych
+extension-app-accept-friend-request = Zaakceptuj zaproszenie do znajomych od użytkownika { $user }
+extension-app-reject-friend-request = Odrzuć zaproszenie do znajomych od użytkownika { $user }
+extension-app-block-user = Zablokuj użytkownika { $user }
+extension-app-unblock-user = Odblokuj użytkownika { $user }
+extension-app-enable-activity-sharing = Włącz udostępnianie wykrytej aktywności w grach
+extension-app-disable-activity-sharing = Wyłącz udostępnianie wykrytej aktywności w grach
+extension-app-change-profile = Zmień swój profil Discord:
+extension-app-bio = Opis (puste usuwa)
+extension-app-pronouns = Zaimki (puste usuwa)
+extension-app-accent-color = Kolor akcentu
+extension-app-clear-display-name = Wyczyść wyświetlaną nazwę
+extension-app-clear-accent-color = Wyczyść kolor akcentu
+extension-app-change-status = Zmień swój status:
+extension-app-custom-status = Własny status (puste usuwa)
+extension-app-clear-after = Wyczyść po sekundach (0 oznacza nigdy)
+extension-app-change-audio-settings = Zmień ustawienia audio urządzenia:
+extension-app-input-gain = Wzmocnienie wejścia (%)
+extension-app-output-gain = Wzmocnienie wyjścia (%)
+extension-app-automatic-gain = Automatyczne wzmocnienie
+extension-app-microphone-sensitivity = Czułość mikrofonu (dBFS)
+extension-app-microphone-always-open = Czułość mikrofonu: zawsze otwarty
+extension-app-change-participant-audio = Zmień lokalny dźwięk uczestnika { $user }:
+extension-app-volume = Głośność (%)
+extension-app-locally-muted = Wyciszony lokalnie
+extension-app-change-stream-audio = Zmień lokalny dźwięk udostępnianego ekranu:
+extension-app-muted = Wyciszony
+extension-app-watch-stream = Oglądaj bieżącą transmisję uczestnika { $user }
+extension-app-stop-watching = Przestań oglądać bieżącą transmisję
+extension-app-decline-call = Odrzuć połączenie przychodzące na kanale { $channel }
+extension-app-join-voice =
+    Dołącz do głosu na kanale { $channel }
+    Zadzwoń do odbiorców: { $ring }
+    Mikrofon wyciszony: { $muted }
+    Słuchawki wyciszone: { $deafened }
+    Dołączenie z włączonym mikrofonem może przesyłać twój dźwięk. Zmiana rozmowy wymaga też natywnego potwierdzenia zmiany.
+extension-app-enable-camera = Włącz kamerę w bieżącej rozmowie. Twoje wideo zostanie udostępnione uczestnikom.
+extension-app-disable-camera = Wyłącz kamerę w bieżącej rozmowie
+extension-app-open-attachment-picker = Otwórz systemowy wybór plików, aby dołączyć pliki na kanale { $channel }
+extension-app-unchanged = bez zmian
+extension-app-select-audio-devices =
+    Wybierz lokalne urządzenia audio
+    Mikrofon: { $input }
+    Głośniki: { $output }
+extension-app-refresh-media-devices = Odśwież lokalne mikrofony, głośniki i kamery
+extension-app-select-camera = Wybierz lokalną kamerę: { $device }
+extension-app-system-default = domyślne systemowe
+extension-app-open-screen-share-picker = Otwórz natywny wybór udostępniania ekranu dla bieżącej rozmowy
+extension-app-stop-screen-share = Przestań udostępniać ekran w bieżącej rozmowie
+extension-app-channel-mute-off = Wyłącz wyciszenie kanału { $channel }
+extension-app-channel-mute-forever = Wycisz kanał { $channel } na zawsze
+extension-app-channel-mute-seconds = Wycisz kanał { $channel } na { $seconds } s
+extension-app-channel-notifications = Ustaw poziom powiadomień { $level } dla kanału { $channel }
+extension-app-hide-muted-channels = Ukryj wyciszone kanały na serwerze { $server }
+extension-app-show-muted-channels = Pokaż wyciszone kanały na serwerze { $server }
+extension-app-notify-all = powiadamiaj o wszystkich wiadomościach
+extension-app-notify-mentions = powiadamiaj tylko o wzmiankach
+extension-app-notify-nothing = nie powiadamiaj o niczym
+extension-app-notify-default = używaj domyślnych powiadomień serwera
+extension-app-mute = wycisz
+extension-app-unmute = wyłącz wyciszenie
+extension-app-suppress-everyone = pomijaj @everyone i @here
+extension-app-allow-everyone = zezwalaj na @everyone i @here
+extension-app-suppress-roles = pomijaj wzmianki ról
+extension-app-allow-roles = zezwalaj na wzmianki ról
+extension-app-server-notifications = Na serwerze { $server }: { $changes }
+extension-app-create-channel =
+    Utwórz kanał typu { $kind } na serwerze { $server }:
+    { $name }
+extension-app-create-category =
+    Utwórz kategorię na serwerze { $server }:
+    { $name }
+extension-app-duplicate-channel =
+    Zduplikuj kanał { $channel } jako:
+    { $name }
+extension-app-edit-channel =
+    Edytuj kanał { $channel }:
+    Nazwa: { $name }
+    Temat: { $topic }
+extension-app-delete-channel = Trwale usuń kanał { $channel }. Tego nie można cofnąć.
+extension-app-move-channel = Przenieś kanał { $channel } do { $parent } na pozycję { $position }
+extension-app-automatic = automatycznie
+extension-app-create-server-invite =
+    Utwórz zaproszenie na serwer { $server }
+    Kanał: { $channel }
+    Wygasa po: { $seconds } s
+    Maksymalna liczba użyć: { $uses }
+    Członkostwo tymczasowe: { $temporary }
+extension-app-leave-server = Opuść serwer { $server }. Zostanie on usunięty z twojego konta.
+extension-app-update-server-settings = Zmień ustawienia serwera { $server }
+extension-app-create-role = Utwórz rolę na serwerze { $server }: { $name }
+extension-app-new-role = nowa rola
+extension-app-edit-role = Edytuj rolę { $role } na serwerze { $server }
+extension-app-delete-role = Trwale usuń rolę { $role } z serwera { $server }. Tego nie można cofnąć.
+extension-app-move-role = Przenieś rolę { $role } na serwerze { $server } na pozycję { $position }
+extension-app-assign-member-role = Przypisz rolę { $role } członkowi { $user } na serwerze { $server }
+extension-app-remove-member-role = Odbierz rolę { $role } członkowi { $user } na serwerze { $server }
+extension-app-set-member-nickname =
+    Ustaw pseudonim członka { $user } na serwerze { $server }:
+    { $nickname }
+extension-app-kick-member = Wyrzuć członka { $user } z serwera { $server }. Natychmiast straci dostęp.
+extension-app-prune-members = Usuń członków nieaktywnych od { $days } dni na serwerze { $server }
+extension-app-preview-prune-members = Podgląd usuwania członków nieaktywnych od { $days } dni na serwerze { $server }
+extension-app-show-member-list = Pokaż listę członków na serwerze { $server }
+extension-app-hide-member-list = Ukryj listę członków na serwerze { $server }
+extension-app-rename-emoji = Zmień nazwę emoji { $emoji } na serwerze { $server } na { $name }
+extension-app-delete-emoji = Trwale usuń emoji { $emoji } z serwera { $server }. Tego nie można cofnąć.
+extension-app-leave-group = Opuść rozmowę grupową { $channel }
+extension-app-rename-group =
+    Zmień nazwę rozmowy grupowej { $channel }:
+    { $name }
+extension-app-close-dm = Zamknij rozmowę prywatną { $channel }
+extension-app-mute-conversation = Wycisz rozmowę { $channel }
+extension-app-unmute-conversation = Wyłącz wyciszenie rozmowy { $channel }
+extension-app-navigate = Otwórz kanał { $channel }
+extension-app-home = Otwórz Znajomi / Strona główna
+extension-app-open-profile = Otwórz profil użytkownika { $user }
+extension-app-jump-to-message = Otwórz wiadomość { $message } na kanale { $channel }
+extension-app-search =
+    Przeszukaj tę rozmowę pod kątem:
+    { $query }
+extension-app-notice =
+    Pokaż to lokalne powiadomienie:
+    { $text }
+extension-app-copy-text =
+    Zastąp tekst w schowku treścią:
+    { $text }
+extension-app-set-voice = Ustaw bieżącą rozmowę: { $muted } i { $deafened }
+extension-app-muted-state = mikrofon wyciszony
+extension-app-unmuted-state = mikrofon włączony
+extension-app-deafened-state = słuchawki wyciszone
+extension-app-undeafened-state = słuchawki włączone
+extension-app-leave-voice = Opuść bieżącą rozmowę głosową
+extension-app-change-local-settings = Zmień lokalne ustawienia czytania:
+extension-app-show-members = Pokaż członków
+extension-app-hide-media-links = Ukryj linki do multimediów
+extension-app-scroll-speed = Szybkość przewijania
+extension-app-change-notification-settings = Zmień lokalne ustawienia powiadomień:
+extension-app-sound-volume = Głośność dźwięków
+extension-app-sound-new-message = Dźwięk nowej wiadomości
+extension-app-sound-current-channel = Dźwięk bieżącego kanału
+extension-app-sound-incoming-ring = Dzwonek przychodzący
+extension-app-sound-outgoing-ring = Dzwonek wychodzący
+extension-app-sound-disable = Wyłącz dźwięki
+extension-app-sound-unread-badge = Plakietka nieprzeczytanych
+extension-app-sound-mute = Dźwięk wyciszenia
+extension-app-sound-unmute = Dźwięk wyłączenia wyciszenia
+extension-app-sound-deafen = Dźwięk wyciszenia słuchawek
+extension-app-sound-undeafen = Dźwięk włączenia słuchawek
+extension-app-sound-camera-on = Dźwięk włączenia kamery
+extension-app-sound-screen-share = Dźwięk udostępniania ekranu
+extension-app-sound-user-join = Dźwięk dołączenia użytkownika
+extension-app-sound-user-leave = Dźwięk wyjścia użytkownika
+extension-app-apply-delete-message = Zastosuj: Usuń wiadomość
+extension-app-apply-send-message = Zastosuj: Wyślij wiadomość
+extension-app-apply-join-call = Zastosuj: Dołącz do rozmowy
+extension-app-apply-enable-camera = Zastosuj: Włącz kamerę
+extension-app-apply-open-external-link = Zastosuj: Otwórz link zewnętrzny
+extension-app-apply-confirm-action = Zastosuj: Potwierdź działanie
+extension-app-apply-copy-text = Zastosuj: Kopiuj tekst
+extension-app-apply-show-notice = Zastosuj: Pokaż powiadomienie
+extension-app-apply-change-call-audio = Zastosuj: Zmień dźwięk rozmowy
+extension-app-apply-leave-call = Zastosuj: Opuść rozmowę
+extension-app-apply-change-settings = Zastosuj: Zmień ustawienia
+extension-app-apply-change-notifications = Zastosuj: Zmień powiadomienia
+extension-app-apply-search = Zastosuj: Szukaj
+extension-app-apply-open-view = Zastosuj: Otwórz widok
+extension-app-open-view-friends = Otwórz Znajomi / Strona główna
+extension-app-open-view-search = Otwórz wyszukiwanie w rozmowie
+extension-app-open-view-pins = Otwórz przypięte wiadomości
+extension-app-open-view-members = Otwórz członków rozmowy
+extension-app-open-view-threads = Otwórz wątki
+extension-app-open-view-settings = Otwórz ustawienia ogólne
+extension-app-open-view-account = Otwórz ustawienia konta
+extension-app-open-view-profile-settings = Otwórz ustawienia profilu
+extension-app-open-view-appearance = Otwórz ustawienia wyglądu
+extension-app-open-view-messaging-permissions = Otwórz ustawienia uprawnień wiadomości
+extension-app-open-view-notifications = Otwórz ustawienia powiadomień
+extension-app-open-view-activity = Otwórz ustawienia aktywności
+extension-app-open-view-extensions = Otwórz ustawienia rozszerzeń
+extension-app-open-view-themes = Otwórz ustawienia motywów
+extension-app-open-view-voice-settings = Otwórz ustawienia głosu
+extension-app-open-view-keybinds = Otwórz ustawienia skrótów klawiszowych
+extension-app-open-view-storage = Otwórz ustawienia danych i prywatności
+extension-app-open-view-updates = Otwórz ustawienia aktualizacji
+extension-app-background-change-failed = Zmiana w tle od { $plugin } nie została zastosowana: { $error }
+extensions-ui-menu-action-discarded = Działanie menu odrzucone, ponieważ konto się zmieniło.
+extensions-ui-background-changes-dropped = Zmiany w tle od { $id } zostały odrzucone: za dużo oczekujących
+extensions-ui-result-discarded = Wynik odrzucony, ponieważ rozmowa lub szkic się zmieniły.
+extensions-ui-busy = Rozszerzenia są zajęte. Spróbuj ponownie po zakończeniu bieżącego działania.
+extensions-ui-disable = Wyłącz
+extensions-ui-extension-tool = Narzędzie rozszerzenia
+extensions-ui-rich-presence-subtitle = Utwórz aktywność, obejrzyj podgląd i zastosuj, gdy będziesz gotowy.
+extensions-ui-draft-changed = Szkic się zmienił lub propozycja przekracza limit szkicu.
+extension-error-invalid-identifier = Nieprawidłowy identyfikator
+extension-error-this-action-is-no-longer-available-refresh-the = To działanie nie jest już dostępne; odśwież dane aplikacji
+extension-error-the-friend-is-unavailable-or-server-settings-need = Znajomy jest niedostępny lub ustawienia serwera wymagają uwagi
+extension-error-opening-this-direct-conversation-is-no-longer-available = Otwarcie tej rozmowy prywatnej nie jest już możliwe
+extension-error-this-user-is-not-available-in-the-current = Ten użytkownik jest niedostępny w bieżącej sesji
+extension-error-invalid-presence-status = Nieprawidłowy status obecności
+extension-error-system-clock-is-unavailable = Zegar systemowy jest niedostępny
+extension-error-system-clock-is-out-of-range = Zegar systemowy jest poza zakresem
+extension-error-expiry-is-out-of-range = Czas wygaśnięcia jest poza zakresem
+extension-error-invalid-presence-preferences = Nieprawidłowe preferencje obecności
+extension-error-invalid-microphone-profile = Nieprawidłowy profil mikrofonu
+extension-error-invalid-suppression-mode = Nieprawidłowy tryb tłumienia
+extension-error-invalid-microphone-processing-settings = Nieprawidłowe ustawienia przetwarzania mikrofonu
+extension-error-there-is-no-active-voice-call = Brak aktywnej rozmowy głosowej
+extension-error-this-remote-participant-is-no-longer-in-the = Ten uczestnik nie jest już w rozmowie
+extension-error-the-local-participant-mute-limit-has-been-reached = Osiągnięto limit lokalnie wyciszonych uczestników
+extension-error-there-is-no-watched-stream = Nie oglądasz żadnej transmisji
+extension-error-the-selected-conversation-is-no-longer-available = Wybrana rozmowa nie jest już dostępna
+extension-error-the-microphone-is-no-longer-available = Mikrofon nie jest już dostępny
+extension-error-the-speaker-device-is-no-longer-available = Urządzenie głośnikowe nie jest już dostępne
+extension-error-the-camera-is-no-longer-available = Kamera nie jest już dostępna
+extension-error-screen-sharing-is-unavailable-in-the-current-call = Udostępnianie ekranu jest niedostępne w bieżącej rozmowie
+extension-error-there-is-no-active-screen-share = Brak aktywnego udostępniania ekranu
+extension-error-this-stream-is-no-longer-available = Ta transmisja nie jest już dostępna
+extension-error-this-incoming-call-is-no-longer-available = To połączenie przychodzące nie jest już dostępne
+extension-error-the-selected-conversation-changed-or-is-no-longer = Wybrana rozmowa się zmieniła lub nie jest już dostępna
+extension-error-invalid-custom-emoji-name = Nieprawidłowa nazwa niestandardowego emoji
+extension-error-invalid-reaction-emoji = Nieprawidłowe emoji reakcji
+extension-error-invalid-pin-cursor = Nieprawidłowy kursor przypięć
+extension-error-the-pin-cursor-changed-request-the-current-page = Kursor przypięć się zmienił; poproś ponownie o bieżącą stronę
+extension-error-invalid-archive-cursor = Nieprawidłowy kursor archiwum
+extension-error-this-user-is-not-known-in-the-current = Ten użytkownik jest nieznany w bieżącej sesji
+extension-error-profile-is-unavailable = Profil jest niedostępny
+extension-error-gif-search-is-unavailable = Wyszukiwanie GIF-ów jest niedostępne
+extension-error-messaging-settings-are-unavailable = Ustawienia wiadomości są niedostępne
+extension-error-server-folders-are-unavailable = Foldery serwerów są niedostępne
+extension-error-the-server-folder-layout-changed-run-the-extension = Układ folderów serwerów się zmienił; uruchom rozszerzenie ponownie
+extension-error-server-administration-is-unavailable-with-the-current-permissions = Administrowanie serwerem jest niedostępne przy obecnych uprawnieniach
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = Wysyłanie jest niedostępne lub przekracza limit danych wejściowych
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = Odpowiadanie jest niedostępne lub przekracza limit danych wejściowych
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = Ta naklejka jest niedostępna w bieżącej rozmowie
+extension-error-this-conversation-is-no-longer-accessible = Ta rozmowa nie jest już dostępna
+extension-error-marking-this-message-unread-is-unavailable = Nie można oznaczyć tej wiadomości jako nieprzeczytanej
+extension-error-unread-navigation-is-unavailable = Nawigacja po nieprzeczytanych jest niedostępna
+extension-error-this-action-is-unavailable-with-the-current-permissions = To działanie jest niedostępne przy obecnych uprawnieniach, danych lub oczekującej operacji
+extension-error-invalid-permission-allow-mask = Nieprawidłowa maska dozwolonych uprawnień
+extension-error-invalid-permission-deny-mask = Nieprawidłowa maska zabronionych uprawnień
+extension-error-the-server-has-no-accessible-channel = Serwer nie ma dostępnego kanału
+extension-error-the-server-has-no-manageable-channel = Serwer nie ma kanału, którym można zarządzać
+extension-error-invalid-channel-kind = Nieprawidłowy typ kanału
+extension-error-the-server-has-no-channel-where-invites-can = Serwer nie ma kanału, na którym można tworzyć zaproszenia
+extension-error-invalid-permission-mask = Nieprawidłowa maska uprawnień
+extension-error-incomplete-role-patch = Niepełna zmiana roli
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = To działanie jest niedostępne przy obecnych uprawnieniach, wczytanych danych lub oczekującej operacji
+extension-error-load-this-server-s-settings-before-changing-them = Wczytaj ustawienia tego serwera przed ich zmianą
+extension-error-unsupported-app-action = Nieobsługiwane działanie aplikacji
+extension-error-background-changes-are-not-granted-for-this-action = Zmiany w tle nie są przyznane dla tego działania
+extension-error-the-extension-is-no-longer-enabled = Rozszerzenie nie jest już włączone
+extension-error-the-account-or-conversation-changed-run-the-extension = Konto lub rozmowa się zmieniły; uruchom rozszerzenie ponownie.
+extension-error-the-watched-stream-changed-run-the-extension-again = Oglądana transmisja się zmieniła; uruchom rozszerzenie ponownie.
+extension-error-the-call-changed-run-the-extension-again = Rozmowa się zmieniła; uruchom rozszerzenie ponownie.
+extension-error-invalid-channel-identifier = Nieprawidłowy identyfikator kanału
+extension-error-camera-capture-is-unavailable = Przechwytywanie kamery jest niedostępne
+extension-error-no-active-call = Brak aktywnej rozmowy
+extension-error-camera-controls-are-unavailable = Sterowanie kamerą jest niedostępne
+extension-error-the-external-url-is-invalid = Zewnętrzny adres URL jest nieprawidłowy
+extension-error-finish-editing-server-settings-first = Najpierw dokończ edycję ustawień serwera
+extension-error-search-is-unavailable-while-disconnected = Wyszukiwanie jest niedostępne bez połączenia
+extension-error-pinned-messages-are-unavailable = Przypięte wiadomości są niedostępne
+extension-error-choose-a-conversation-first = Najpierw wybierz rozmowę
+extension-error-threads-are-unavailable-in-this-conversation = Wątki są niedostępne w tej rozmowie
+extension-error-invalid-user-identifier = Nieprawidłowy identyfikator użytkownika
+extension-error-this-search-is-unavailable-or-invalid = To wyszukiwanie jest niedostępne lub nieprawidłowe
+extension-error-speaking-is-unavailable-in-this-call = Mówienie w tej rozmowie jest niedostępne
+extension-error-call-controls-are-unavailable = Sterowanie rozmową jest niedostępne
+extension-error-this-channel-is-not-readable-in-the-current = Tego kanału nie można odczytać w bieżącej sesji
+extension-error-invalid-message-identifier = Nieprawidłowy identyfikator wiadomości
+extension-error-the-voice-call-changed-or-its-controls-are = Rozmowa głosowa się zmieniła lub jej sterowanie jest niedostępne; uruchom rozszerzenie ponownie.
+app-leave-account-title = Opuścić to konto?
+app-leave-session-title = Opuścić tę sesję?
+app-leave-account-message = Zapisane szkice tekstu przetrwają przełączenie; wybrane pliki trzeba wybrać ponownie. To konto pozostanie w przełączniku.
+app-leave-session-message = Wylogowanie usuwa lokalne dane konta, w tym zapisane szkice tekstu; wybrane pliki trzeba wybrać ponownie.
+app-leave-confirm = Odrzuć i kontynuuj
+app-leave-cancel = Pracuj dalej
+app-leave-note-theme-changes = Niezapisane zmiany motywu zostaną odrzucone.
+app-leave-note-forgetting = Poczekaj na zakończenie usuwania zapisanego logowania.
+app-leave-note-extension-cleanup = Usuwanie danych rozszerzeń przed zamknięciem.
+app-leave-note-cache-cleanup = Czyszczenie historii w pamięci podręcznej oczekuje; zamknięcie teraz może pozostawić usunięte wiadomości na dysku.
+sign-in-forget-title = Zapomnieć { $name }?
+sign-in-forget-signed-in-message = To konto, na którym jesteś zalogowany: zostaniesz wylogowany, a jego zapisane logowanie, historia w pamięci podręcznej i szkice na tym urządzeniu zostaną usunięte.
+sign-in-forget-message = Zapisane logowanie, historia w pamięci podręcznej i szkice na tym urządzeniu zostaną usunięte. Samo konto Discord pozostaje nietknięte; możesz zalogować się ponownie w dowolnej chwili.
+sign-in-forget-confirm = Zapomnij konto
+sign-in-forget-cancel = Zachowaj
+extension-app-request-public-archives = Wczytaj publiczne zarchiwizowane wątki kanału { $channel }
+extension-app-request-private-archives = Wczytaj prywatne zarchiwizowane wątki kanału { $channel }
+extension-app-request-joined-private-archives = Wczytaj prywatne zarchiwizowane wątki, do których dołączono, na kanale { $channel }
+extension-app-open-server-emoji = Otwórz stronę ustawień Emoji serwera { $server }
+extension-app-open-server-members = Otwórz stronę ustawień Członkowie serwera { $server }
+extension-app-open-server-roles = Otwórz stronę ustawień Role serwera { $server }
+extension-app-open-server-invites = Otwórz stronę ustawień Zaproszenia serwera { $server }
+extension-app-open-server-audit-log = Otwórz stronę ustawień Dziennik zdarzeń serwera { $server }
+extension-app-create-text-channel =
+    Utwórz kanał tekstowy na serwerze { $server }:
+    { $name }
+extension-app-create-voice-channel =
+    Utwórz kanał głosowy na serwerze { $server }:
+    { $name }
+extension-app-create-forum-channel =
+    Utwórz kanał forum na serwerze { $server }:
+    { $name }
 ## crates/ui/src/voice.rs (stage)
 # Context: stage
 stage-live-badge = NA ŻYWO
@@ -5579,20 +6425,787 @@ guild-tag-loading = Wczytywanie informacji o serwerze…
 guild-tag-open-server = Otwórz serwer
 guild-tag-retry = Ponów
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } członek
-        [few] { $count } członkowie
-        [many] { $count } członków
-       *[other] { $count } członków
+        [one] { $count } serwer
+        [few] { $count } serwery
+        [many] { $count } serwerów
+       *[other] { $count } serwera
     }
 guild-tag-members = Członkowie: { $count }
 guild-tag-close = Zamknij informacje o serwerze
 guild-tag-click-hint = Kliknij, aby zobaczyć informacje o serwerze
 guild-tag-error-unavailable = Informacje o serwerze są niedostępne dla tego tagu.
-guild-tag-error-disconnected = Informacje o serwerze są niedostępne w trybie rozłączonym.
+guild-tag-error-disconnected = Informacje o serwerze są niedostępne bez połączenia.
 guild-tag-error-invalid = Odpowiedź z informacjami o serwerze jest nieprawidłowa lub zbyt duża.
 guild-tag-error-capacity = Żądanie lub odpowiedź z informacjami o serwerze przekroczyły bezpieczny limit.
 guild-tag-error-forbidden = Brak uprawnień.
 guild-tag-error-rate-limited = Przekroczono limit żądań. Poczekaj chwilę i spróbuj ponownie.
 guild-tag-error-network = Połączenie nie powiodło się.
+
+# Native system tray menu
+tray-show = Pokaż Serein
+tray-minimize = Zminimalizuj Serein
+tray-mute = Wycisz mikrofon
+tray-deafen = Wycisz dźwięk
+tray-restart = Uruchom ponownie Serein
+tray-unread = Nieprzeczytane wzmianki i wiadomości prywatne: { $count }
+tray-in-voice = Kanał głosowy: { $channel }
+
+notification-settings-sound-new-message = Nowa wiadomość
+notification-settings-sound-current-channel = Nowa wiadomość na aktualnie czytanym kanale
+notification-settings-sound-incoming-ring = Połączenie przychodzące
+notification-settings-sound-outgoing-ring = Połączenie wychodzące
+notification-settings-sound-microphone-muted = Wyciszenie mikrofonu
+notification-settings-sound-microphone-unmuted = Wyłączenie wyciszenia mikrofonu
+notification-settings-sound-deafen = Wyciszenie dźwięku i mikrofonu
+notification-settings-sound-undeafen = Przywrócenie dźwięku i mikrofonu
+notification-settings-sound-camera-on = Włączenie kamery
+notification-settings-sound-screen-share-started = Rozpoczęcie udostępniania ekranu
+notification-settings-sound-call-joined = Dołączenie do rozmowy
+notification-settings-sound-user-left-call = Użytkownik opuścił rozmowę
+notification-settings-sound-viewer-joined-stream = Widz dołączył do transmisji
+
+# Keyboard shortcut action labels and help
+keybinds-action-show-shortcuts = Pokaż listę skrótów klawiszowych
+keybinds-action-open-settings = Otwórz ustawienia
+keybinds-action-switch-conversation = Przełącz rozmowę
+keybinds-action-search-conversation = Przeszukaj bieżącą rozmowę
+keybinds-action-close-overlay = Zamknij ustawienia lub okno dialogowe
+keybinds-action-navigate-back = Wstecz
+keybinds-action-navigate-forward = Dalej
+keybinds-action-previous-channel = Poprzedni kanał
+keybinds-action-next-channel = Następny kanał
+keybinds-action-previous-unread-channel = Poprzedni nieprzeczytany kanał
+keybinds-action-next-unread-channel = Następny nieprzeczytany kanał
+keybinds-action-previous-server = Poprzedni serwer
+keybinds-action-next-server = Następny serwer
+keybinds-action-toggle-server-list = Pokaż lub ukryj listę serwerów
+keybinds-action-mark-channel-read = Oznacz kanał jako przeczytany
+keybinds-action-open-emoji-picker = Otwórz wybór emoji
+keybinds-action-open-gif-picker = Otwórz wybór GIF-ów
+keybinds-action-open-sticker-picker = Otwórz wybór naklejek
+keybinds-action-insert-new-line = Wstaw nowy wiersz
+keybinds-action-edit-last-message = Edytuj ostatnią możliwą do edycji wiadomość
+keybinds-action-bold = Pogrubienie
+keybinds-action-italic = Kursywa
+keybinds-action-underline = Podkreślenie
+keybinds-action-strikethrough = Przekreślenie
+keybinds-action-inline-code = Kod w tekście
+keybinds-action-code-block = Blok kodu
+keybinds-action-push-to-mute = Naciśnij, aby wyciszyć
+keybinds-action-toggle-mute = Włącz lub wyłącz wyciszenie mikrofonu
+keybinds-action-toggle-deafen = Włącz lub wyłącz wyciszenie dźwięku i mikrofonu
+keybinds-action-copy-issue-diagnostics = Kopiuj dane diagnostyczne
+keybinds-section-navigation-description = Poruszaj się po Serein bez używania myszy.
+keybinds-section-chat = Czat
+keybinds-section-chat-description = Wykonuj czynności w otwartej rozmowie.
+keybinds-section-messages-description = Skróty pola wiadomości działają tylko podczas pisania.
+keybinds-section-formatting-description = Stosuj lub usuwaj formatowanie w polu wiadomości.
+keybinds-section-development-description = Skopiuj informacje o kompilacji i środowisku na potrzeby zgłoszenia błędu.
+keybinds-section-voice-description = Steruj mikrofonem i dźwiękiem przychodzącym podczas rozmowy.
+keybinds-release-delay = Opóźnienie zakończenia nadawania
+keybinds-release-delay-description = Kontynuuj nadawanie przez chwilę po zwolnieniu klawisza, aby nie ucinać końcówek słów.
+keybinds-conflict = Skrót jest już przypisany do czynności: { $name }.
+keybinds-status-no-global-voice = Żaden skrót głosowy nie działa globalnie. Skróty działają, gdy okno Serein jest aktywne.
+
+# Runtime settings localization
+messaging-permissions-spam-all = Filtruj cały spam
+messaging-permissions-spam-non-friends = Filtruj wiadomości od osób spoza znajomych
+messaging-permissions-spam-recommended = Zalecane
+messaging-permissions-spam-off = Nie filtruj spamu
+messaging-permissions-allow-other-member-dms = Zezwalaj na wiadomości prywatne od innych członków serwera
+messaging-permissions-filter-unknown-members = Filtruj wiadomości od nieznanych członków serwera
+messaging-permissions-filter-unknown-members-description = Przenoś wiadomości od osób, których możesz nie znać, do próśb o wiadomość.
+messaging-permissions-friend-everyone = Wszyscy
+messaging-permissions-friend-friends-of-friends = Znajomi znajomych
+messaging-permissions-friend-server-members-description = Tylko z serwerów, na których zezwalasz także na wiadomości prywatne.
+messaging-permissions-personalized-messages = Pokazuj spersonalizowane wiadomości
+messaging-permissions-personalized-messages-description = Pokazuj spersonalizowane wiadomości w zaproszeniach do znajomych. Po zaakceptowaniu zaproszenia wiadomość pozostanie w wiadomościach prywatnych.
+messaging-permissions-game-friend-dms-description = Pozwól znajomym z połączonych gier wysyłać wiadomości prywatne i zapraszać Cię do gry, nawet gdy gra nie jest uruchomiona.
+messaging-permissions-game-dms-same-game = Pokazuj tylko wiadomości od osób, które również grają w tę grę
+messaging-permissions-game-dms-off = Nie pokazuj wiadomości prywatnych
+voice-settings-stop-preview = Zatrzymaj podgląd
+voice-settings-preview-camera = Podgląd kamery
+voice-settings-profile-isolation = Izolacja głosu
+voice-settings-profile-isolation-description = Automatyczna redukcja szumów, eliminacja echa i automatyczna regulacja wzmocnienia mowy.
+voice-settings-profile-studio = Studio
+voice-settings-profile-studio-description = Otwarty mikrofon bez redukcji szumów, eliminacji echa i automatycznej regulacji wzmocnienia.
+voice-settings-profile-custom = Niestandardowy
+voice-settings-profile-custom-description = Wybierz redukcję szumów, czułość i przetwarzanie dźwięku.
+voice-settings-suppression-fallback = RNNoise jest aktywny: urządzenie jest zbyt obciążone, aby używać DeepFilterNet.
+voice-settings-input-level = Poziom wejściowy: { $level } dBFS
+voice-settings-suppression-auto-description = Używa DeepFilterNet, a przy zbyt dużym obciążeniu urządzenia — RNNoise.
+voice-settings-suppression-moderate = Umiarkowana
+voice-settings-suppression-very-high = Bardzo wysoka
+voice-settings-microphone-quality = Jakość mikrofonu
+voice-settings-microphone-quality-description = Dźwięk z mikrofonu odbierany przez innych podczas rozmów. Zmiany obowiązują natychmiast.
+voice-settings-quality-channel = Standard Discorda
+voice-settings-quality-channel-description = Przepływność kanału (64 kb/s, chyba że podniesiono ją na serwerze), z odzyskiwaniem utraconych pakietów. Jak w aplikacji Discord; najlepsza dla Wi-Fi i sieci komórkowych.
+voice-settings-quality-maximum = Maksymalna
+voice-settings-quality-maximum-description = Stereo 510 kb/s, około 0,5 Mb/s wysyłania podczas mówienia, bez odzyskiwania utraconych pakietów. Do muzyki i instrumentów przy stabilnym połączeniu przewodowym.
+voice-camera-preview-blocked = Podgląd jest wyłączony podczas rozmowy. Włącz kamerę w rozmowie, aby zobaczyć ją tutaj.
+voice-camera-settings-changed = Zmieniono ustawienia kamery. Kliknij „Podgląd kamery”, aby ich użyć.
+voice-camera-opening = Otwieranie kamery…
+voice-camera-local-preview = Lokalny podgląd kamery · nieudostępniany
+voice-camera-looking = Wyszukiwanie kamer…
+voice-camera-discovery-start-failed = Nie udało się rozpocząć wyszukiwania kamer
+voice-camera-not-found = Nie znaleziono kamer. Sprawdź połączenie kamery lub instalację kamery wirtualnej, a następnie odśwież.
+voice-camera-loaded = Wczytano listę kamer
+voice-camera-discovery-stopped = Wyszukiwanie kamer zostało przerwane
+voice-camera-discovery-failed = Wyszukiwanie kamer nie powiodło się
+keybinds-status-ready = Globalne skróty głosowe są włączone.
+keybinds-status-disabled = Globalne skróty są wyłączone. Skróty działają, gdy okno Serein jest aktywne.
+keybinds-status-wayland-pending = Zatwierdź globalne skróty głosowe w oknie dialogowym środowiska graficznego.
+keybinds-status-wayland-unavailable = Odmówiono dostępu do globalnych skrótów głosowych lub portal GlobalShortcuts jest niedostępny; skróty nadal działają w aktywnym oknie Serein.
+keybinds-status-unavailable = Globalne skróty głosowe są niedostępne w tym systemie; działają w aktywnym oknie Serein.
+keybinds-status-invalid = Nie można zarejestrować globalnie co najmniej jednego skrótu głosowego; nadal działa on w aktywnym oknie Serein.
+keybinds-status-modifier-required = Dodaj Ctrl, Alt, Shift lub Command, aby używać skrótu globalnie. Nadal działa on w aktywnym oknie Serein.
+keybinds-status-input-monitoring = Zezwól Serein na monitorowanie wprowadzania danych w Ustawieniach systemowych > Prywatność i ochrona > Monitorowanie wprowadzania, aby używać pojedynczych klawiszy w innych aplikacjach.
+extensions-ui-add-tool = Dodaj nowe narzędzie do swoich rozmów.
+extensions-ui-description-anonymise-file-names = Nadaje załączanym plikom losowe nazwy, aby nie wysyłać oryginalnych nazw. Dostępne na wszystkich platformach.
+extensions-ui-description-clear-urls = Automatycznie usuwa elementy śledzące z wysyłanych adresów URL. Dostępne na wszystkich platformach.
+extensions-ui-description-copy-emoji-markdown = Kopiuj emoji z panelu wyboru i reakcji jako sformatowany tekst, np. <:blobcatcozy:1026533070955872337>.
+extensions-ui-description-reverse-image-search = Wyszukuj obrazy w Google Lens, Bing, Yandex, TinEye lub SauceNAO z menu kontekstowego.
+extensions-ui-description-thinner-dark-text = Rysuje jasny tekst na ciemnym tle bez pogrubiania krawędzi, bliżej przeglądarki internetowej.
+extensions-ui-description-light-text = Rysuje zwykły tekst cieńszą odmianą czcionki, jeśli ją ma, w trybie jasnym i ciemnym.
+extensions-ui-description-message-delete-protector = Wyświetla na czerwono usunięte wiadomości widziane w bieżącej sesji. Czyści je po wyłączeniu lub wylogowaniu.
+voice-settings-suppression-low = Niska
+voice-settings-suppression-high = Wysoka
+
+## Theme editor runtime labels
+
+theme-editor-runtime-save-name = Przed zapisaniem podaj nazwę motywu i autora.
+theme-editor-runtime-save-license = Przed zapisaniem podaj licencję i wersję.
+theme-editor-runtime-save-manifest = Sprawdź licencję, wersję i opcjonalny adres źródłowy.
+theme-editor-runtime-save-color = Popraw wyróżnioną wartość koloru.
+theme-editor-runtime-save-opacity = Ustaw krycie obrazu i sekcji w zakresie od 0% do 100%.
+theme-editor-runtime-save-gradient = Popraw wyróżnioną wartość gradientu.
+theme-editor-runtime-save-settings = Przed zapisaniem sprawdź pozostałe ustawienia motywu.
+theme-editor-runtime-placeholder-name = Mój motyw
+theme-editor-runtime-placeholder-author = Twoje imię lub pseudonim
+theme-editor-runtime-image-fit = Dopasowanie obrazu
+theme-editor-runtime-start-color = Kolor początkowy
+theme-editor-runtime-end-color = Kolor końcowy
+theme-editor-runtime-body-text = Tekst główny
+theme-editor-runtime-headings = Nagłówki
+theme-editor-runtime-buttons = Przyciski
+theme-editor-runtime-icons = Ikony
+theme-editor-runtime-small-text = Mały tekst
+theme-editor-runtime-code = Kod
+theme-editor-runtime-control-height = Wysokość elementów sterujących
+theme-editor-runtime-item-spacing = Odstępy między elementami
+theme-editor-runtime-button-padding = Wewnętrzne odstępy przycisków
+theme-editor-runtime-control-corners = Narożniki elementów sterujących
+theme-editor-runtime-window-corners = Narożniki okna
+theme-editor-runtime-menu-corners = Narożniki menu
+theme-editor-runtime-discard-title = Odrzucić niezapisany motyw?
+theme-editor-runtime-discard-description = Zmiany nie zostały zapisane.
+theme-editor-runtime-top = Góra
+theme-editor-runtime-header = Nagłówek
+theme-editor-runtime-window-background = Tło okna
+theme-editor-runtime-sidebar = Panel boczny
+theme-editor-runtime-message-area = Obszar wiadomości
+theme-editor-runtime-cards = Karty i pole wiadomości
+theme-editor-runtime-hover = Najechanie kursorem
+theme-editor-runtime-selection = Zaznaczenie
+theme-editor-runtime-borders = Obramowania
+theme-editor-runtime-secondary-text = Tekst pomocniczy
+theme-editor-runtime-accent-text = Tekst na kolorze akcentu
+theme-editor-runtime-success = Powodzenie
+theme-editor-runtime-warning = Ostrzeżenie
+theme-editor-runtime-danger = Błąd i zagrożenie
+theme-editor-runtime-mention-background = Tło wzmianki
+theme-editor-runtime-mention-text = Tekst wzmianki
+theme-editor-runtime-accent-description = Przyciski, zaznaczenia i wyróżnienia
+theme-editor-runtime-text-description = Wiadomości i zwykłe etykiety
+theme-editor-runtime-muted-description = Znaczniki czasu i tekst pomocniczy
+theme-editor-runtime-sidebar-description = Listy kanałów, rozmów i członków
+theme-editor-runtime-message-description = Tło za Twoimi wiadomościami
+theme-editor-runtime-horizontal = Poziomo
+theme-editor-runtime-vertical = Pionowo
+
+## Rich presence runtime labels
+
+rich-presence-runtime-profile-preview = PODGLĄD PROFILU
+rich-presence-runtime-artwork-placeholder = Grafika zostanie wczytana po zastosowaniu zmian. Podgląd szkicu używa obrazów zastępczych.
+rich-presence-runtime-empty-title = Tutaj pojawi się Twoja aktywność
+rich-presence-runtime-empty-description = Wpisz identyfikator aplikacji i nazwę aktywności, a następnie wybierz Podgląd.
+rich-presence-runtime-sharing-off = Udostępnianie aktywności jest wyłączone. Włącz je w Ustawienia > Zarejestrowane gry, aby publikować aktywność.
+rich-presence-runtime-demo = Tryb demonstracyjny offline. Nic nie jest publikowane.
+rich-presence-runtime-offline = Tryb offline. Zapisana aktywność oczekuje na połączenie.
+rich-presence-runtime-sharing-hint = Włącz udostępnianie aktywności w Ustawienia > Zarejestrowane gry. Status niewidoczny ukrywa aktywność.
+rich-presence-runtime-party = Grupa: { $current } / { $max }
+rich-presence-runtime-timer-elapsed = Czas od rozpoczęcia. Zastosowanie zmian nie resetuje licznika.
+rich-presence-runtime-timer-local-day = Licznik zaczyna od lokalnej północy.
+
+## Local storage progress
+
+settings-storage-status-loading-appearance = Wczytywanie lokalnych ustawień wyglądu…
+settings-storage-status-saving = Zapisywanie zmian lokalnych…
+settings-storage-status-saved = Zapisano zmiany lokalne
+settings-storage-status-waiting-clear = Oczekiwanie na wyczyszczenie historii w pamięci podręcznej; pamięć historii jest tymczasowo wyłączona
+settings-storage-status-cleared = Wyczyszczono historię w pamięci podręcznej. Zachowano zapisane szkice.
+settings-storage-status-cleared-disabled = Zakończono żądane czyszczenie historii. Z powodu błędu zapisu pamięć podręczna historii pozostanie wyłączona do ponownego uruchomienia.
+settings-storage-status-drafts-restored = Przywrócono zapisane szkice. Sprawdź rozmowę przed ponownym wysłaniem odzyskanego tekstu.
+
+slash-commands-permission-channel = Nie masz uprawnień do wykonania tego polecenia na tym kanale.
+slash-commands-unavailable-here = Polecenia aplikacji są niedostępne w tej rozmowie
+slash-commands-finish-interaction = Najpierw zakończ bieżącą interakcję z aplikacją
+slash-commands-refresh-first = Najpierw odśwież listę poleceń aplikacji
+slash-commands-no-longer-available = To polecenie nie jest już dostępne
+slash-commands-permission-here = Nie masz uprawnień do wykonania tego polecenia w tym miejscu
+slash-commands-enter-channel-id = Wpisz identyfikator kanału
+slash-commands-accessible-channel = Wybierz kanał wymaganego typu, do którego masz dostęp
+slash-commands-start-failed = Nie udało się rozpocząć interakcji z aplikacją
+
+voice-join-already-here = Już uczestniczysz w tej rozmowie.
+voice-join-permissions = Dostępne informacje o uprawnieniach nie pozwalają na dołączenie do tego kanału.
+voice-join-preview = Rozmowy są niedostępne w podglądzie offline. Aplikacja nie korzysta z mikrofonu.
+voice-join-session = Rozmowy głosowe są niedostępne w tej sesji.
+voice-join-reconnect = Przed rozpoczęciem rozmowy połącz się ponownie z Discordem.
+voice-join-wait = Oczekiwanie na zakończenie poprzedniej rozmowy.
+voice-join-limit = To połączenie ma zbyt wielu uczestników
+voice-join-full = Ten kanał głosowy jest pełny
+voice-join-unavailable = Nie można już dołączyć do tej rozmowy
+voice-join-another = Już uczestniczysz w innej rozmowie
+
+sign-in-status-connecting = Łączenie z Discordem…
+sign-in-status-reconnecting = Ponowne łączenie z Discordem…
+sign-in-status-waiting = Oczekiwanie na zalogowanie do Discorda
+sign-in-status-crashed = Okno logowania nieoczekiwanie się zamknęło. Spróbuj ponownie.
+sign-in-status-webkit = Do otwarcia tego okna potrzebny jest WebKitGTK 6.0. Zainstaluj go i spróbuj ponownie.
+sign-in-status-incomplete = Nie ukończono logowania. Spróbuj ponownie.
+sign-in-status-expired = Sesja wygasła. Zaloguj się ponownie.
+sign-in-status-challenged = Discord wymaga weryfikacji zabezpieczeń, której Serein nie obsługuje. Dokończ ją w oficjalnej aplikacji Discord.
+sign-in-status-forbidden = Odmowa dostępu
+sign-in-status-restricted = Twoje konto Discord wymaga uwagi. Sprawdź szczegóły w oficjalnej aplikacji.
+sign-in-status-blocked = Discord zablokował to żądanie. Sprawdź szczegóły w oficjalnej aplikacji.
+sign-in-status-network = Nie udało się połączyć
+sign-in-status-ambiguous = Nie udało się potwierdzić wykonania operacji. Zanim spróbujesz ponownie, sprawdź wynik w oficjalnej aplikacji.
+sign-in-status-protocol = Serein nie może odczytać odpowiedzi Discorda.
+sign-in-status-capacity = Za dużo danych do bezpiecznego przetworzenia. Połączenie przerwano.
+sign-in-status-invalid = Sesja użytkownika jest nieprawidłowa.
+sign-in-status-removing = Usuwanie zapisanych danych logowania…
+sign-in-status-store-unreachable = Nie udało się połączyć z magazynem poświadczeń. Dane logowania mogły pozostać zapisane.
+sign-in-status-reading = Odczytywanie zapisanych danych logowania do tego konta…
+sign-in-status-read-failed = Nie udało się odczytać zapisanych danych logowania. Zaloguj się ponownie.
+sign-in-status-account-removed = Usunięto zapisane konto z tego urządzenia
+sign-in-status-missing = Brak zapisanych danych logowania do tego konta. Zaloguj się ponownie, aby je odświeżyć.
+sign-in-status-switch-failed = Nie udało się zapisać konta do szybkiego przełączania. Spróbuj zalogować się ponownie.
+sign-in-status-stored = Dane logowania zapisano w systemowym magazynie poświadczeń
+sign-in-status-file = Nie znaleziono systemowego magazynu kluczy. Dane logowania zapisano w prywatnym pliku w katalogu danych aplikacji Serein.
+sign-in-status-save-failed = Nie udało się zapisać danych logowania. Następnym razem trzeba będzie zalogować się ponownie.
+sign-in-status-removed = Usunięto zapisane dane logowania
+sign-in-status-remove-failed = Nie udało się usunąć danych logowania z systemowego magazynu poświadczeń.
+sign-in-status-saved-invalid = Zapisane dane logowania straciły ważność. Zaloguj się ponownie.
+sign-in-status-store-timeout = Magazyn poświadczeń nie odpowiada. Zaloguj się ponownie.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = Anuluj
+server-tools-loading = Wczytywanie…
+server-tools-reload = Spróbuj ponownie
+server-settings-app-directory = Katalog aplikacji
+
+server-profile-visibility = Widoczność
+server-profile-private = Profil prywatny
+server-profile-private-detail = Zawartość profilu widzą tylko członkowie serwera. Pozostali potrzebują zaproszenia, aby ją zobaczyć.
+
+server-tag-title = Tag serwera
+server-tag-subtitle = Utwórz tag, który członkowie mogą nosić obok nazwy, aby reprezentować ten serwer.
+server-tag-locked = Tagi serwera odblokowuje się boostami. Discord decyduje, ile ich potrzebuje ten serwer.
+server-tag-name = Tag
+server-tag-name-detail = Od dwóch do czterech liter lub cyfr.
+server-tag-reapply = Po zmianie tagu każdy członek musi założyć go ponownie.
+server-tag-badge = Odznaka
+server-tag-badge-detail = Gdy zmienia się tylko odznaka, członkowie zachowują tag. Discord rysuje własne grafiki; te są zastępcze.
+server-tag-badge-sword = Miecz
+server-tag-badge-water-drop = Kropla wody
+server-tag-badge-skull = Czaszka
+server-tag-badge-toadstool = Muchomor
+server-tag-badge-moon = Księżyc
+server-tag-badge-lightning = Błyskawica
+server-tag-badge-leaf = Liść
+server-tag-badge-heart = Serce
+server-tag-badge-fire = Ogień
+server-tag-badge-compass = Kompas
+server-tag-badge-crosshairs = Celownik
+server-tag-badge-flower = Kwiat
+server-tag-badge-force = Moc
+server-tag-badge-gem = Klejnot
+server-tag-badge-lava = Lawa
+server-tag-badge-psychic = Psychika
+server-tag-badge-smoke = Dym
+server-tag-badge-snow = Śnieg
+server-tag-badge-sound = Dźwięk
+server-tag-badge-sun = Słońce
+server-tag-badge-wind = Wiatr
+server-tag-colors = Kolor odznaki
+server-tag-color-primary = Kolor główny
+server-tag-color-secondary = Kolor dodatkowy
+server-tag-preview = Podgląd
+server-tag-preview-message = Tak tag wygląda na czacie.
+server-tag-private = Profil tego serwera jest prywatny, więc osoby spoza serwera nie zobaczą jego szczegółów po kliknięciu tagu.
+
+server-boost-title = Korzyści z boostów
+server-boost-subtitle = Skonfiguruj korzyści, które członkowie odblokowują, boostując ten serwer.
+server-boost-count = { $count ->
+    [one] { $count } boost
+    [few] { $count } boosty
+   *[many] { $count } boostów
+}
+server-boost-level = Poziom { $level }
+server-boost-level-none = Brak poziomu
+server-boost-have = { $have } z { $need } boostów
+server-boost-needs-one = Odblokowuje się na poziomie 1
+server-boost-needs-two = Odblokowuje się na poziomie 2
+server-boost-needs-three = Odblokowuje się na poziomie 3
+server-boost-progress = Pokazuj pasek postępu boostów
+server-boost-progress-detail = Pasek pojawia się pod nazwą serwera na liście kanałów.
+server-boost-banner-picker-title = Wybierz baner serwera
+server-boost-splash-picker-title = Wybierz tło zaproszenia
+server-boost-banner = Tło baneru serwera
+server-boost-banner-detail = Wyświetlane na górze listy kanałów.
+server-boost-banner-size = Co najmniej 960×540, w proporcji 16:9. PNG lub JPEG.
+server-boost-splash = Tło zaproszenia na serwer
+server-boost-splash-detail = Wyświetlane, gdy ktoś otworzy link z zaproszeniem na ten serwer.
+server-boost-splash-size = Co najmniej 1920×1080, w proporcji 16:9. PNG lub JPEG.
+server-boost-choose = Prześlij tło
+server-boost-remove = Usuń
+server-boost-error-size = Ten obraz jest za duży. Wybierz mniejszy.
+server-boost-vanity = Własny link z zaproszeniem
+server-boost-vanity-detail = Nadaj serwerowi łatwy do zapamiętania adres. Każdy, kto ma link, może dołączyć, więc wybierz kanał widoczny dla wszystkich.
+server-boost-vanity-save = Ustaw link
+
+server-soundboard-title = Panel dźwięków
+server-soundboard-subtitle = Prześlij reakcje dźwiękowe, które każdy na tym serwerze może odtwarzać na kanałach głosowych.
+server-soundboard-upload = Prześlij dźwięk
+server-soundboard-picker-title = Wybierz dźwięk
+server-soundboard-sounds = Dźwięki
+server-soundboard-slots = Wolne miejsca: { $free } z { $total }
+server-soundboard-empty = Brak dźwięków
+server-soundboard-empty-detail = Rozkręć imprezę, przesyłając dźwięk.
+server-soundboard-play = Odtwórz dźwięk
+server-soundboard-stop = Zatrzymaj dźwięk
+server-soundboard-by = Przesłane przez: { $name } · { $volume }
+server-soundboard-edit = Edytuj dźwięk
+server-soundboard-delete = Usuń dźwięk
+server-soundboard-delete-message = Usunąć „{ $name }” dla wszystkich na tym serwerze? Tej czynności nie można cofnąć.
+server-soundboard-name = Emoji i nazwa
+server-soundboard-name-detail = Od 2 do 32 znaków. Emoji jest opcjonalne.
+server-soundboard-volume = Głośność
+server-soundboard-save = Zapisz dźwięk
+server-soundboard-error-size = Dźwięki mogą mieć do 512 KB i 5,2 sekundy.
+server-soundboard-error-format = Wybierz plik MP3 lub OGG.
+
+server-access-title = Dostęp
+server-access-subtitle = Zdecyduj, jak można dostać się na ten serwer i na co trzeba się najpierw zgodzić.
+server-access-join = Jak można dołączyć?
+server-access-join-detail = Dotyczy tylko nowych członków.
+server-access-invite = Tylko z zaproszeniem
+server-access-invite-detail = Można dołączyć dzięki zaproszeniu.
+server-access-apply = Na wniosek
+server-access-apply-detail = Chętni wysyłają zgłoszenie, które zatwierdzają moderatorzy.
+server-access-discoverable = Publiczny
+server-access-discoverable-detail = Każdy może znaleźć serwer w Odkrywaniu i dołączyć.
+server-access-discoverable-note = Odkrywanie wymaga serwera społeczności spełniającego wymagania Discorda. Zmień to w Discordzie.
+server-access-age = Serwer z ograniczeniem wiekowym
+server-access-age-detail = Trzeba potwierdzić odpowiedni wiek, aby zobaczyć ten serwer. Niepełnoletni członkowie go nie otworzą.
+server-access-rules = Zasady serwera
+server-access-rules-detail = Nowi członkowie muszą zaakceptować zasady, zanim zaczną pisać i reagować.
+server-access-enter-rule = Napisz zasadę
+server-access-add-rule = Dodaj zasadę
+server-access-remove-rule = Usuń zasadę
+server-access-needs-rule = Każda zasada musi mieć treść i wymagana jest co najmniej jedna.
+server-access-examples = Przykładowe zasady
+server-access-example-civil = Bądź uprzejmy i okazuj szacunek
+server-access-example-civil-text = Traktuj wszystkich z szacunkiem. Nękanie, nagonki, seksizm, rasizm i mowa nienawiści nie są tolerowane.
+server-access-example-spam = Zakaz spamu i autopromocji
+server-access-example-spam-text = Zakaz spamu i autopromocji, takich jak zaproszenia na serwery i reklamy, bez zgody obsługi. Dotyczy to też wiadomości wysyłanych bezpośrednio do członków.
+server-access-example-nsfw = Zakaz treści dla dorosłych i obscenicznych
+server-access-example-nsfw-text = Zakaz treści dla dorosłych i obscenicznych. Obejmuje to tekst, obrazy i linki z nagością, seksem, skrajną przemocą lub innymi niepokojącymi materiałami.
+server-access-example-safe = Pomóż dbać o bezpieczeństwo
+server-access-example-safe-text = Jeśli widzisz coś niezgodnego z zasadami lub coś, przez co nie czujesz się bezpiecznie, powiedz obsłudze. Chcemy, aby każdy czuł się tu mile widziany.
+
+server-safety-moderators = Moderatorzy i członkowie
+server-safety-mfa = Wymagaj od moderatorów weryfikacji dwuetapowej
+server-safety-mfa-detail = Moderatorzy potrzebują jej, aby wyrzucać, banować i wysyłać członków na przerwę oraz usuwać wiadomości. Najpierw włącz ją na własnym koncie.
+server-safety-mfa-owner = Może to zmienić tylko właściciel serwera.
+server-safety-prune = Tylko administratorzy mogą usuwać nieaktywnych
+server-safety-prune-detail = W przeciwnym razie nieaktywnych członków może usunąć każdy, kto może wyrzucać członków i zarządzać serwerem.
+server-safety-members = Pokazuj członków na liście kanałów
+server-safety-members-detail = Moderatorzy zobaczą stronę Członkowie nad kanałami.
+server-safety-members-community = Na serwerach społeczności zawsze włączone.
+server-safety-alerts = Alerty o aktywności
+server-safety-alerts-detail = Otrzymuj powiadomienia, gdy Discord zauważy nietypową aktywność na tym serwerze.
+server-safety-channel = Kanał powiadomień o bezpieczeństwie
+server-safety-channel-detail = Discord publikuje tu komunikaty o bezpieczeństwie tego serwera. Wybierz kanał prywatny.
+server-safety-channel-none = Brak kanału
+server-safety-activity = Alarmuj o nietypowej aktywności
+server-safety-activity-detail = Discord wypatruje rajdów i fal niechcianych wiadomości prywatnych.
+server-safety-activity-needs-channel = Najpierw wybierz kanał powiadomień o bezpieczeństwie.
+
+server-bans-title = Bany
+server-bans-subtitle = Ban obejmuje konto i jego adres IP. Bana na IP można obejść przez proxy, ale weryfikacja telefoniczna bardzo to utrudnia.
+server-bans-search = Szukaj
+server-bans-search-hint = Szukaj po identyfikatorze lub nazwie użytkownika
+server-bans-no-reason = Nie podano powodu
+server-bans-revoke = Zdejmij bana
+server-bans-revoke-title = Zdjąć tego bana?
+server-bans-revoke-message = Użytkownik { $name } będzie mógł ponownie dołączyć do serwera.
+server-bans-more = Pokaż więcej
+server-bans-empty = Brak banów
+server-bans-empty-detail = Nikt nie ma od Ciebie bana. Jeśli kiedyś będzie trzeba, nie wahaj się.
+server-bans-no-match = Brak pasujących banów
+server-bans-no-match-detail = Spróbuj pełnej nazwy użytkownika lub identyfikatora.
+
+server-automod-title = AutoMod
+server-automod-subtitle = Pozwól Discordowi wyłapywać niechciane wiadomości, zanim ktokolwiek je zobaczy.
+server-automod-set-up = Skonfiguruj
+server-automod-create = Utwórz
+server-automod-edit = Edytuj regułę
+server-automod-delete = Usuń regułę
+server-automod-delete-message = Usunąć regułę „{ $name }”? AutoMod natychmiast przestanie ją egzekwować.
+server-automod-other = Inne reguły
+server-automod-foreign = Edytuj tę regułę w Discordzie.
+server-automod-kind-mentions = Blokuj spam wzmiankami
+server-automod-kind-mentions-detail = Zatrzymuj wiadomości ze zbyt wieloma wzmiankami ról i użytkowników.
+server-automod-kind-spam = Blokuj podejrzany spam
+server-automod-kind-spam-detail = Zatrzymuj tekst rozpoznany przez filtr antyspamowy Discorda.
+server-automod-kind-presets = Blokuj często zgłaszane słowa
+server-automod-kind-presets-detail = Korzystaj z list Discorda obejmujących wulgaryzmy, obelgi i treści seksualne.
+server-automod-kind-words = Blokuj własne słowa
+server-automod-kind-words-detail = Utwórz do sześciu filtrów z własnymi słowami i wzorcami.
+server-automod-kind-profile = Blokuj słowa w nazwach profili
+server-automod-kind-profile-detail = Wstrzymuj członków, których nazwa użytkownika lub pseudonim zawiera Twoje słowa.
+server-automod-response-block = Zablokuj wiadomość
+server-automod-response-alert = Wyślij alert
+server-automod-response-timeout = Wyślij na przerwę
+server-automod-response-quarantine = Zablokuj interakcje
+server-automod-enabled = Reguła jest aktywna
+server-automod-name = Nazwa reguły
+server-automod-words = Wybierz słowa
+server-automod-keywords = Słowa i frazy
+server-automod-keywords-detail = Oddzielaj je przecinkami lub nowymi wierszami. Aby dopasować część słowa, użyj gwiazdki (*): kot* pasuje do słowa „kotwica”, a *kot do słowa „łoskot”.
+server-automod-patterns = Wyrażenia regularne
+server-automod-patterns-detail = Zaawansowane: jeden wzorzec w stylu Rusta w wierszu.
+server-automod-allowed = Dozwolone słowa
+server-automod-allowed-detail = Wyjątki, które nigdy nie uruchamiają tej reguły.
+server-automod-language = Wybierz, co blokować
+server-automod-preset-profanity = Ostre wulgaryzmy
+server-automod-preset-profanity-detail = Przekleństwa i bluzgi.
+server-automod-preset-slurs = Obelgi i wyzwiska
+server-automod-preset-slurs-detail = Osobiste obelgi i słowa mogące być mową nienawiści.
+server-automod-preset-sexual = Treści seksualne
+server-automod-preset-sexual-detail = Słowa i zachowania o jednoznacznie seksualnym charakterze.
+server-automod-limits = Ustaw limit
+server-automod-mentions = Unikalne wzmianki na wiadomość
+server-automod-mentions-detail = Wyłapywane są wiadomości z większą liczbą wzmianek ról i użytkowników.
+server-automod-raid = Ochrona przed rajdami wzmianek
+server-automod-raid-detail = Wyłapuj nagłe fale wzmianek i wstrzymuj je na pewien czas.
+server-automod-response = Wybierz reakcję
+server-automod-block = Zablokuj wiadomość
+server-automod-block-detail = Wiadomość nie zostanie opublikowana, a członek dowie się dlaczego.
+server-automod-block-message = Własne wyjaśnienie dla członka (opcjonalne)
+server-automod-quarantine = Zablokuj interakcje członka
+server-automod-quarantine-detail = Członek nie może pisać, reagować ani dołączać do kanałów głosowych, dopóki nie zmieni nazwy.
+server-automod-alert = Wyślij alert
+server-automod-alert-detail = Moderatorzy zobaczą na tym kanale wiadomość i jej autora.
+server-automod-alert-none = Bez alertu
+server-automod-timeout = Wyślij członka na przerwę
+server-automod-timeout-detail = Przez ten czas nie może pisać ani reagować.
+server-automod-timeout-permission = Potrzebujesz uprawnienia do wysyłania członków na przerwę.
+server-automod-timeout-none = Bez przerwy
+server-automod-time-minute = 1 minuta
+server-automod-time-five-minutes = 5 minut
+server-automod-time-ten-minutes = 10 minut
+server-automod-time-hour = 1 godzina
+server-automod-time-day = 1 dzień
+server-automod-time-week = 1 tydzień
+server-automod-exempt = Zezwól na wyjątki
+server-automod-exempt-detail = Ta reguła nigdy nie dotyczy osób z uprawnieniem do zarządzania serwerem.
+server-automod-exempt-roles = Role nieobjęte regułą
+server-automod-exempt-channels = Kanały nieobjęte regułą
+server-automod-exempt-add = Dodaj…
+server-automod-exempt-remove = Usuń ten wyjątek
+server-automod-incomplete = Podaj nazwę reguły, coś do wykrywania i co najmniej jedną reakcję.
+server-automod-save = Zapisz regułę
+
+server-widget-title = Widżet serwera
+server-widget-subtitle = Pokaż na swojej stronie, kto jest online. Każdy, kto widzi widżet, może też zobaczyć profil serwera.
+server-widget-enable = Włącz widżet serwera
+server-widget-enable-detail = Zmiany w widżecie działają od razu.
+server-widget-channel = Kanał zaproszenia
+server-widget-channel-detail = Tu prowadzi przycisk dołączania w widżecie.
+server-widget-no-invite = Bez zaproszenia
+server-widget-json = JSON API
+
+server-community-title = Społeczność
+server-community-subtitle = Zarządzaj kanałami i językiem, których Discord używa dla tego serwera społeczności.
+server-community-enable = Włącz Społeczność
+server-community-enable-title = Czy ten serwer to społeczność?
+server-community-enable-subtitle = Zmień go w serwer społeczności, aby zyskać więcej narzędzi do moderacji i rozwoju.
+server-community-grow = Rozwijaj swoją społeczność
+server-community-grow-detail = Zgłoś serwer do Odkrywania, aby nowe osoby mogły Cię znaleźć, i sprawdzaj, jak sobie radzi.
+server-community-engage = Angażuj członków
+server-community-engage-detail = Witaj nowych dzięki wdrażaniu i publikuj na kanałach ogłoszeń i forach.
+server-community-updates = Bądź na bieżąco
+server-community-updates-detail = Discord wysyła moderatorom społeczności nowości o funkcjach.
+server-community-setup = Skonfiguruj podstawy
+server-community-setup-detail = Serwery społeczności potrzebują miejsca na zasady i miejsca na aktualizacje od Discorda.
+server-community-rules-channel = Kanał z zasadami lub wytycznymi
+server-community-rules-channel-detail = Tu członkowie mogą przeczytać zasady serwera.
+server-community-updates-channel = Kanał aktualizacji społeczności
+server-community-updates-channel-detail = Discord publikuje tu komunikaty dla moderatorów. Najlepiej sprawdza się prywatny kanał obsługi.
+server-community-create-channel = Utwórz za mnie
+server-community-changes = Co się zmieni
+server-community-changes-detail = Discord wymaga tych ustawień, aby większe serwery były bezpieczne.
+server-community-change-verification = Członkowie muszą mieć zweryfikowany e-mail, aby pisać.
+server-community-change-filter = Multimedia wszystkich członków są skanowane pod kątem nieodpowiednich treści.
+server-community-change-notifications = Domyślnie powiadomienia będą dotyczyć tylko wzmianek.
+server-community-review-everyone = Sprawdź też rolę @everyone w sekcji Role i odbierz jej uprawnienia moderacyjne.
+server-community-agree = Rozumiem i akceptuję
+server-community-agree-detail = Serwer musi przestrzegać Wytycznych dla społeczności Discorda, które mogą się z czasem zmieniać.
+server-community-guidelines = Przeczytaj Wytyczne dla społeczności
+server-community-save-to-finish = Zapisz zmiany, aby dokończyć przekształcanie w serwer społeczności.
+server-community-language = Język główny
+server-community-language-detail = Używany w Odkrywaniu i w wiadomościach, które Discord wysyła na ten serwer.
+server-community-disable = Wyłącz Społeczność
+server-community-disable-detail = Kanały ogłoszeń, wdrażanie i inne funkcje Społeczności przestaną działać.
+server-community-disabling-note = Zapisz zmiany, aby wyłączyć Społeczność, lub zresetuj, aby ją zachować.
+
+server-template-title = Szablon serwera
+server-template-subtitle = Udostępnij link, dzięki któremu każdy utworzy nowy serwer o takiej samej strukturze.
+server-template-copies = Szablon kopiuje
+server-template-copies-channels = Kanały i ich tematy
+server-template-copies-roles = Role i uprawnienia
+server-template-copies-settings = Domyślne ustawienia serwera
+server-template-skips = Szablon nie kopiuje
+server-template-skips-messages = Wiadomości ani innych treści
+server-template-skips-members = Członków ani botów
+server-template-skips-perks = Ikony serwera, boostów ani innych korzyści
+server-template-name = Tytuł szablonu
+server-template-name-hint = Na przykład: Klub szkolny lub Społeczność artystów
+server-template-description = Opis szablonu
+server-template-description-hint = Do czego będzie służyć ten serwer?
+server-template-generate = Wygeneruj szablon
+server-template-save = Zapisz szablon
+server-template-link = Link do szablonu
+server-template-uses = { $count ->
+    [one] Użyto { $count } raz
+    [few] Użyto { $count } razy
+   *[many] Użyto { $count } razy
+}
+server-template-copy = Kopiuj
+server-template-copied = Skopiowano
+server-template-sync = Synchronizuj z serwerem
+server-template-dirty = Serwer zmienił się od ostatniej synchronizacji szablonu.
+server-template-synced = Szablon jest zgodny z serwerem.
+server-template-sync-action = Synchronizuj szablon
+server-template-delete = Usuń szablon
+server-template-delete-message = Link przestanie działać dla wszystkich. Tej czynności nie można cofnąć.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Przewodnik po serwerze
+server-guide-get-started = Pierwsze kroki
+server-guide-progress = { $done } z { $total }
+server-guide-read-rules = Przeczytaj zasady
+server-guide-resources = Materiały
+server-guide-invite = Zaproś
+server-guide-established = Założono { $date }
+server-guide-empty = Ten serwer nie ma jeszcze skonfigurowanego przewodnika.
+channels-roles-title = Kanały i role
+channels-roles-customize = Dostosuj
+channels-roles-questions = Pytania o preferencje
+channels-roles-questions-hint = Odpowiedz na pytania, aby uzyskać dostęp do kolejnych kanałów i ról.
+channels-roles-new-options = Nowe opcje
+channels-roles-new = Nowe
+channels-roles-choose-all = Wybierz wszystkie pasujące odpowiedzi.
+channels-roles-none = Ten serwer nie ma pytań, na które można odpowiedzieć.
+channels-roles-tip-title = Wybierz swoje kanały
+channels-roles-tip-body = Dostosuj listę kanałów, aby widzieć tylko to, co cię interesuje.
+channels-roles-active = Aktywność { $ago }
+channels-roles-no-match = Żaden kanał nie pasuje do wyszukiwania.
+onboarding-step = Pytanie { $current } z { $total }
+onboarding-required = Wymagane
+onboarding-back = Wstecz
+onboarding-next = Dalej
+onboarding-skip = Pomiń
+onboarding-common =
+    +{ $count } { $count ->
+        [one] osoba
+        [few] osoby
+       *[other] osób
+    } z tą samą odpowiedzią
+onboarding-roles =
+    { $count ->
+        [one] Otrzymasz rolę: { $roles }.
+       *[other] Otrzymasz role: { $roles }.
+    }
+onboarding-list-and = { $first } i { $last }
+onboarding-last-step = Ostatni krok
+onboarding-read-rules = Przeczytaj i zaakceptuj zasady serwera
+onboarding-agree-note = Klikając „{ $button }”, potwierdzasz, że znasz i akceptujesz zasady serwera.
+server-members-applying = Wprowadzanie zmian: { $done } z { $total }
+server-members-ban = Zbanuj członków
+server-members-ban-detail = Nie dołączą ponownie, dopóki ban nie zostanie zdjęty.
+server-members-ban-title =
+    { $count ->
+        [one] Zbanować { $count } członka?
+        [few] Zbanować { $count } członków?
+        [many] Zbanować { $count } członków?
+       *[other] Zbanować { $count } członka?
+    }
+server-members-clear-selection = Wyczyść zaznaczenie
+server-members-copy-ids = Kopiuj ID użytkowników
+server-members-edit-roles = Edytuj role
+server-members-filter-by = Filtruj: { $column }
+server-members-kick = Wyrzuć członków
+server-members-kick-title =
+    { $count ->
+        [one] Wyrzucić { $count } członka?
+        [few] Wyrzucić { $count } członków?
+        [many] Wyrzucić { $count } członków?
+       *[other] Wyrzucić { $count } członka?
+    }
+server-members-of-total =
+    { $count ->
+        [one] z { $count } członka
+        [few] z { $count } członków
+        [many] z { $count } członków
+       *[other] z { $count } członka
+    }
+server-members-select = Zaznacz: { $name }
+server-members-select-page = Zaznacz wszystkich na tej stronie
+server-members-selected =
+    { $count ->
+        [one] Zaznaczono { $count } członka
+        [few] Zaznaczono { $count } członków
+        [many] Zaznaczono { $count } członków
+       *[other] Zaznaczono { $count } członka
+    }
+server-members-signal-unusual-account = Nietypowa aktywność konta
+server-members-stop = Zatrzymaj
+server-members-within-day = Ostatnie 24 godziny
+server-members-within-hour = Ostatnia godzina
+server-members-within-three-months = Ostatnie 3 miesiące
+server-members-within-two-weeks = Ostatnie 14 dni
+server-members-within-week = Ostatnie 7 dni
+server-roles-display-level-2 = POZ. 2
+server-roles-display-magical = Dodaj rolom magii
+server-roles-display-magical-detail = Ulepszenia odblokowują nowe style ról.
+server-roles-display-unlock-boosting = Odblokuj ulepszeniami
+server-roles-list-manage-members = Zarządzaj członkami
+server-roles-list-no-match = Nie znaleziono ról
+server-roles-list-no-match-detail = Spróbuj innej nazwy.
+server-roles-list-view-role = Zobacz rolę
+server-roles-members-none = Nikt jeszcze nie ma tej roli
+server-roles-members-none-detail = Dodaj członków, aby nadać im uprawnienia tej roli.
+role-permissions-activities = Używanie aktywności
+role-permissions-activities-detail = Umożliwia członkom rozpoczynanie aktywności na tym serwerze.
+role-permissions-app-commands = Używanie poleceń aplikacji
+role-permissions-app-commands-detail = Umożliwia członkom używanie poleceń z ukośnikiem i działań aplikacji w menu.
+role-permissions-apps = Uprawnienia aplikacji
+role-permissions-audit-log = Wyświetlanie dziennika zdarzeń
+role-permissions-audit-log-detail = Umożliwia członkom sprawdzanie, kto co zmienił na tym serwerze.
+role-permissions-ban = Banowanie członków
+role-permissions-ban-detail = Umożliwia członkom banowanie innych i usuwanie historii ich wiadomości.
+role-permissions-change-nickname-detail = Umożliwia członkom zmianę własnej nazwy na tym serwerze.
+role-permissions-create-events = Tworzenie wydarzeń
+role-permissions-create-events-detail = Umożliwia członkom tworzenie wydarzeń oraz edytowanie i odwoływanie własnych.
+role-permissions-create-expressions-detail = Umożliwia członkom dodawanie emoji, naklejek i dźwięków oraz edytowanie i usuwanie własnych.
+role-permissions-events = Uprawnienia wydarzeń
+role-permissions-external-apps = Używanie zewnętrznych aplikacji
+role-permissions-external-apps-detail = Aplikacje dodane przez członków do ich kont mogą tu publikować odpowiedzi widoczne dla wszystkich. Po wyłączeniu tej opcji odpowiedź widzi tylko osoba, która wywołała aplikację.
+role-permissions-external-sounds = Używanie zewnętrznych dźwięków
+role-permissions-external-sounds-detail = Umożliwia członkom odtwarzanie dźwięków z innych serwerów.
+role-permissions-insights = Wyświetlanie statystyk serwera
+role-permissions-insights-detail = Umożliwia członkom przeglądanie statystyk rozwoju i zaangażowania.
+role-permissions-kick-detail = Umożliwia członkom wyrzucanie innych z serwera. Mogą oni wrócić z nowym zaproszeniem.
+role-permissions-manage-channels-detail = Umożliwia członkom tworzenie, edytowanie i usuwanie kanałów.
+role-permissions-manage-events = Zarządzanie wydarzeniami
+role-permissions-manage-events-detail = Umożliwia członkom edytowanie i odwoływanie wszystkich wydarzeń.
+role-permissions-manage-expressions-detail = Umożliwia członkom edytowanie i usuwanie wszystkich emoji, naklejek i dźwięków.
+role-permissions-manage-nicknames-detail = Umożliwia członkom zmianę pseudonimów innych osób.
+role-permissions-manage-roles-detail = Umożliwia członkom tworzenie, edytowanie i usuwanie ról poniżej ich najwyższej roli oraz zmianę uprawnień kanałów.
+role-permissions-manage-server-detail = Umożliwia członkom zmianę nazwy i ustawień serwera, przeglądanie wszystkich zaproszeń i dodawanie aplikacji.
+role-permissions-no-match = Nie znaleziono uprawnień
+role-permissions-no-match-detail = Spróbuj innego słowa.
+role-permissions-polls = Tworzenie ankiet
+role-permissions-polls-detail = Umożliwia członkom tworzenie ankiet.
+role-permissions-priority-speaker = Priorytetowy rozmówca
+role-permissions-priority-speaker-detail = Członków lepiej słychać: gdy mówią, inni są ściszani.
+role-permissions-request-to-speak = Prośba o głos
+role-permissions-request-to-speak-detail = Umożliwia członkom proszenie o głos na kanałach scenicznych.
+role-permissions-slowmode = Omijanie trybu powolnego
+role-permissions-slowmode-detail = Pozwala członkom wysyłać kolejne wiadomości bez przerwy wymaganej w trybie powolnym.
+role-permissions-soundboard = Używanie panelu dźwięków
+role-permissions-soundboard-detail = Umożliwia członkom odtwarzanie dźwięków z panelu tego serwera.
+role-permissions-stage = Uprawnienia kanałów scenicznych
+role-permissions-timeout-detail = Umożliwia członkom czasowe zablokowanie innym pisania, reagowania i mówienia.
+role-permissions-view-channels-detail = Umożliwia członkom przeglądanie kanałów oprócz prywatnych.
+role-permissions-voice-messages = Wysyłanie wiadomości głosowych
+role-permissions-voice-messages-detail = Umożliwia członkom wysyłanie wiadomości głosowych.
+role-permissions-voice-status = Ustawianie statusu kanału głosowego
+role-permissions-voice-status-detail = Umożliwia członkom tworzenie i zmianę statusu kanału głosowego.
+active-threads-none = Na tym serwerze nie ma aktywnych wątków.
+channel-menu-context-move-to = Przenieś do…
+channel-menu-context-no-category = Bez kategorii
+composer-placeholder-thread = Wyślij wiadomość w „{ $channel }”
+message-menu-add-reaction = Dodaj reakcję
+message-menu-speak = Przeczytaj wiadomość na głos
+post-bar-follow = Obserwuj
+post-bar-following = Obserwujesz
+post-bar-react = Zareaguj na post
+role-picker-none = Żadna rola nie pasuje.
+role-picker-search = Szukaj ról
+server-menu-active-threads = Aktywne wątki
+server-menu-copy-info = Kopiuj informacje o serwerze
+server-menu-copy-name = Kopiuj nazwę serwera
+server-menu-edit-server-profile = Edytuj profil na serwerze
+split-close-chat = Zamknij
+split-more = Więcej opcji
+split-open-full-view = Otwórz w pełnym widoku
+timeline-voice-intro-start = To początek kanału { $channel }.
+timeline-voice-intro-title = Witaj na kanale { $channel }!
+user-menu-contents-invite-to-server = Zaproś na serwer
+channel-invites-subtitle = Linki z zaproszeniami, które otwierają ten kanał.
+channel-menu-overview-bitrate = Przepływność
+channel-menu-overview-bitrate-detail = Wartość powyżej 64 kb/s może sprawiać kłopoty osobom z wolnym łączem.
+channel-menu-overview-hide-after-detail = Nowe wątki znikają z listy kanałów po takim czasie bez aktywności.
+channel-menu-overview-user-limit = Limit użytkowników
+channel-menu-overview-user-limit-detail = Ogranicza liczbę osób, które mogą dołączyć do tego kanału głosowego. Członkowie z uprawnieniem do przenoszenia członków omijają limit i mogą przenosić na kanał inne osoby.
+channel-menu-overview-user-limit-none = Bez limitu
+channel-menu-overview-video-auto = Automatyczna
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Jakość wideo
+channel-permissions-help = Potrzebujesz pomocy z uprawnieniami?
+channel-permissions-manage-channel = Zarządzaj kanałem
+channel-permissions-manage-channel-detail = Pozwala członkom zmieniać nazwę, opis i ustawienia tekstowe tego kanału. Mogą też usunąć kanał.
+channel-permissions-manage-permissions-detail = Pozwala członkom zmieniać uprawnienia tego kanału.
+channel-permissions-manage-webhooks-detail = Pozwala członkom tworzyć, edytować i usuwać na tym kanale webhooki, które mogą publikować wiadomości z innych aplikacji lub stron.
+channel-permissions-not-synced = Uprawnienia niezsynchronizowane z kategorią: { $category }
+channel-permissions-subtitle = Za pomocą uprawnień określ, kto i co może robić na tym kanale.
+channel-permissions-subtitle-category = Za pomocą uprawnień określ, kto i co może robić w tej kategorii.
+channel-permissions-sync-now = Synchronizuj teraz
+channel-permissions-synced = Uprawnienia zsynchronizowane z kategorią: { $category }
+channel-permissions-title = Uprawnienia kanału
+channel-permissions-title-category = Uprawnienia kategorii
+channel-permissions-view-channel = Wyświetl kanał
+channel-permissions-view-channel-detail = Domyślnie pozwala członkom widzieć ten kanał. Wyłączenie tego dla @everyone sprawi, że kanał będzie prywatny.
+forum-settings-module-1-week = 1 tydzień
+forum-settings-module-24-hours = 24 godziny
+forum-settings-module-3-days = 3 dni
+composer-placeholder-voice = Wiadomość na { $channel }
+server-file-picker-busy = Najpierw zamknij poprzednie okno wyboru pliku.
+server-file-preparation-interrupted = Przerwano przygotowywanie pliku. Wybierz go ponownie.
+server-file-open-error = Nie udało się otworzyć wybranego pliku.
+server-file-regular-required = Wybierz zwykły plik.
+server-file-read-error = Nie udało się odczytać wybranego pliku.
+server-file-image-format = Wybierz obraz w formacie PNG, JPEG, GIF lub WebP.
+server-file-image-decode-error = Format obrazu nie jest obsługiwany lub obraz jest za duży.
+server-file-image-prepare-error = Nie udało się przygotować obrazu.
+server-file-manage-denied = Nie masz już uprawnień do zarządzania tym serwerem.
+server-guide-response-invalid = Nieprawidłowa odpowiedź dotycząca przewodnika po serwerze.
+server-guide-queue-error = Nie udało się dodać żądania dotyczącego przewodnika po serwerze do kolejki. Spróbuj ponownie.
+server-members-ban-partial-error = Nie udało się zbanować części wybranych członków na Discordzie.

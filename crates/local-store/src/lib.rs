@@ -92,6 +92,10 @@ pub const MAX_APP_PREFERENCES_BYTES: usize = 16384;
 #[serde(default)]
 pub struct AppPreferences {
 	pub window_geometry: Option<WindowGeometry>,
+	/// Folder of the last saved attachment, where the next save dialog opens. Linux only:
+	/// desktop portals start in the home folder unless the application names one.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	pub save_folder: Option<String>,
 	/// `None` follows the operating-system locale; otherwise this is a bounded BCP 47 tag.
 	pub language: Option<String>,
 	pub notifications_enabled: bool,
@@ -120,8 +124,6 @@ pub struct AppPreferences {
 	pub auto_idle: bool,
 	/// Hide the in-app title strip. macOS and Windows then show the system title bar.
 	pub hide_title_bar: bool,
-	/// Keep the home list's message requests section collapsed after a restart.
-	pub message_requests_collapsed: bool,
 	pub hide_window_decorations: bool,
 	/// Linux: replace the system title bar with Serein's own GTK 4 style header bar.
 	/// On by default, including for saved preferences from before the setting existed.
@@ -205,11 +207,16 @@ pub struct AppPreferences {
 	/// Show desktop/mobile/web/VR device icons beside names in member lists, the DM
 	/// list and message authors. Off unless opted in.
 	pub show_device_indicator: bool,
+	/// Whether menus, dialogs and panels move; follows the system unless chosen.
+	pub reduce_motion: model::ReduceMotion,
+	/// Dragged height of a direct call, voice-only and with video; 0 fits it to the window.
+	pub dm_call_heights: [u16; 2],
 }
 impl Default for AppPreferences {
 	fn default() -> Self {
 		Self {
 			window_geometry: None,
+			save_folder: None,
 			language: None,
 			notifications_enabled: true,
 			auto_update: false,
@@ -226,7 +233,6 @@ impl Default for AppPreferences {
 			preload_on_hover: false,
 			auto_idle: true,
 			hide_title_bar: false,
-			message_requests_collapsed: false,
 			hide_window_decorations: false,
 			custom_title_bar: true,
 			show_server_list: true,
@@ -267,6 +273,8 @@ impl Default for AppPreferences {
 			unindent_code_blocks: false,
 			username_display: model::UsernameDisplay::Off,
 			show_device_indicator: false,
+			reduce_motion: model::ReduceMotion::System,
+			dm_call_heights: [0; 2],
 		}
 	}
 }
@@ -316,7 +324,7 @@ impl AppPreferences {
 			// pauses Discord requests, without discarding every other preference.
 			&& self.network_bypass.proxy_url.len() <= model::network_bypass::MAX_URL_LEN
 			&& self.network_bypass.doh_url.len() <= model::network_bypass::MAX_URL_LEN
-			&& [&self.voice_input, &self.voice_output]
+			&& [&self.save_folder, &self.voice_input, &self.voice_output]
 				.into_iter()
 				.all(|value| value.as_ref().is_none_or(|value| value.len() <= 1024))
 	}
@@ -806,6 +814,12 @@ impl LocalStore {
 			// Saved settings predate the choice and keep this platform's default.
 			transaction.execute_batch(&format!("ALTER TABLE reading_preferences ADD COLUMN middle_click_autoscroll INTEGER NOT NULL DEFAULT {} CHECK(typeof(middle_click_autoscroll)='integer' AND middle_click_autoscroll IN (0,1));", u8::from(ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT)))?;
 		}
+		let has_show_avatars_in_compact: bool = transaction.query_row(
+			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('reading_preferences') WHERE name='show_avatars_in_compact')", [], |row| row.get(0),
+		)?;
+		if !has_show_avatars_in_compact {
+			transaction.execute_batch("ALTER TABLE reading_preferences ADD COLUMN show_avatars_in_compact INTEGER NOT NULL DEFAULT 0 CHECK(typeof(show_avatars_in_compact)='integer' AND show_avatars_in_compact IN (0,1));")?;
+		}
 		let has_author_roles: bool = transaction.query_row(
 			"SELECT EXISTS(SELECT 1 FROM pragma_table_info('messages') WHERE name='author_roles')",
 			[],
@@ -962,7 +976,7 @@ impl LocalStore {
 		let stored = self
 			.0
 			.query_row(
-				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll FROM reading_preferences WHERE singleton=1",
+				"SELECT zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll,show_avatars_in_compact FROM reading_preferences WHERE singleton=1",
 				[],
 				|row| {
 					Ok(match (
@@ -979,6 +993,7 @@ impl LocalStore {
 						row.get_ref(10)?,
 						row.get_ref(11)?,
 						row.get_ref(12)?,
+						row.get_ref(13)?,
 					) {
 						(
 							ValueRef::Integer(zoom @ 50..=150),
@@ -994,6 +1009,7 @@ impl LocalStore {
 							ValueRef::Integer(double_click_reaction @ 0..=5),
 							ValueRef::Integer(double_click_enabled @ 0..=1),
 							ValueRef::Integer(middle_click_autoscroll @ 0..=1),
+							ValueRef::Integer(show_avatars_in_compact @ 0..=1),
 						) => Some(ReadingPreferences {
 							zoom_percent: zoom as u16,
 							sidebar_width: width as u16,
@@ -1008,6 +1024,7 @@ impl LocalStore {
 							smooth_scrolling: smooth_scrolling == 1,
 							scroll_speed_percent: scroll_speed_percent as u16,
 							middle_click_autoscroll: middle_click_autoscroll == 1,
+							show_avatars_in_compact: show_avatars_in_compact == 1,
 						}),
 						_ => None,
 					})
@@ -1029,10 +1046,10 @@ impl LocalStore {
 			self.0
 				.execute("DELETE FROM reading_preferences WHERE singleton=1", [])?;
 		} else {
-			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll)
-				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(singleton) DO UPDATE SET
-				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled,middle_click_autoscroll=excluded.middle_click_autoscroll",
-				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled, preferences.middle_click_autoscroll])?;
+			self.0.execute("INSERT INTO reading_preferences(singleton,zoom_percent,sidebar_width,show_members,animate_gifs,hide_media_links,confirm_external_links,smooth_scrolling,scroll_speed_percent,show_members_dms,compact_messages,double_click_reaction,double_click_reaction_enabled,middle_click_autoscroll,show_avatars_in_compact)
+				VALUES(1,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14) ON CONFLICT(singleton) DO UPDATE SET
+				zoom_percent=excluded.zoom_percent,sidebar_width=excluded.sidebar_width,show_members=excluded.show_members,animate_gifs=excluded.animate_gifs,hide_media_links=excluded.hide_media_links,confirm_external_links=excluded.confirm_external_links,smooth_scrolling=excluded.smooth_scrolling,scroll_speed_percent=excluded.scroll_speed_percent,show_members_dms=excluded.show_members_dms,compact_messages=excluded.compact_messages,double_click_reaction=excluded.double_click_reaction,double_click_reaction_enabled=excluded.double_click_reaction_enabled,middle_click_autoscroll=excluded.middle_click_autoscroll,show_avatars_in_compact=excluded.show_avatars_in_compact",
+				params![preferences.zoom_percent, preferences.sidebar_width, preferences.show_members, preferences.animate_gifs, preferences.hide_media_links, preferences.confirm_external_links, preferences.smooth_scrolling, preferences.scroll_speed_percent, preferences.show_members_dms, preferences.compact_messages, preferences.double_click_reaction, preferences.double_click_reaction_enabled, preferences.middle_click_autoscroll, preferences.show_avatars_in_compact])?;
 		}
 		Ok(())
 	}
@@ -2502,30 +2519,6 @@ mod tests {
 	}
 
 	#[test]
-	fn collapsed_message_requests_defaults_open_and_persists_across_reopens() {
-		let legacy: AppPreferences = serde_json::from_str("{}").unwrap();
-		assert!(!legacy.message_requests_collapsed);
-		let root =
-			std::env::temp_dir().join(format!("serein-message-requests-{}", std::process::id()));
-		std::fs::create_dir(&root).unwrap();
-		let path = root.join("preferences.sqlite3");
-		for collapsed in [true, false] {
-			{
-				let store = LocalStore::open(&path).unwrap();
-				let mut preferences = store.app_preferences().unwrap();
-				assert_eq!(preferences.message_requests_collapsed, !collapsed);
-				preferences.message_requests_collapsed = collapsed;
-				store.save_app_preferences(&preferences).unwrap();
-			}
-			let store = LocalStore::open(&path).unwrap();
-			assert_eq!(
-				store.app_preferences().unwrap().message_requests_collapsed,
-				collapsed
-			);
-		}
-		std::fs::remove_dir_all(root).unwrap();
-	}
-	#[test]
 	fn app_preferences_round_trip_and_reject_invalid_replacement() {
 		let store = LocalStore::initialize(Connection::open_in_memory().unwrap()).unwrap();
 		assert_eq!(store.app_preferences().unwrap(), AppPreferences::default());
@@ -2648,6 +2641,7 @@ mod tests {
 			},
 			steady_refresh_rate: true,
 			steady_refresh_prompted: true,
+			dm_call_heights: [260, 540],
 			grouped_plugins: vec!["synthetic-words".into()],
 			plugin_bar_left: true,
 			..Default::default()
@@ -2818,6 +2812,8 @@ mod tests {
 				"unindent_code_blocks",
 				"username_display",
 				"show_device_indicator",
+				"reduce_motion",
+				"dm_call_heights",
 			] {
 				value.as_object_mut().unwrap().remove(field);
 			}
@@ -2949,6 +2945,7 @@ mod tests {
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
 			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+			show_avatars_in_compact: false,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3308,6 +3305,7 @@ mod tests {
 			smooth_scrolling: true,
 			scroll_speed_percent: 100,
 			middle_click_autoscroll: !ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+			show_avatars_in_compact: false,
 			hide_media_links: true,
 			confirm_external_links: true,
 		};
@@ -3346,6 +3344,7 @@ mod tests {
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
 				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+				show_avatars_in_compact: false,
 				hide_media_links: true,
 				confirm_external_links: true,
 			},
@@ -3548,6 +3547,7 @@ mod tests {
 			double_click_reaction: 0,
 			scroll_speed_percent: 140,
 			middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+			show_avatars_in_compact: false,
 		};
 		store.save_reading_preferences(preferences).unwrap();
 		let sql: String = store
@@ -3621,6 +3621,7 @@ mod tests {
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
 					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+					show_avatars_in_compact: true,
 					hide_media_links: true,
 					confirm_external_links: true,
 				};
@@ -3651,6 +3652,7 @@ mod tests {
 					smooth_scrolling: true,
 					scroll_speed_percent: 100,
 					middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+					show_avatars_in_compact: false,
 					hide_media_links: true,
 					confirm_external_links: true,
 				}),
@@ -3672,6 +3674,7 @@ mod tests {
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
 				middle_click_autoscroll: ReadingPreferences::MIDDLE_CLICK_AUTOSCROLL_DEFAULT,
+				show_avatars_in_compact: false,
 				hide_media_links: true,
 				confirm_external_links: true,
 			}),

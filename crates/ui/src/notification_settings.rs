@@ -2,14 +2,6 @@
 use crate::{MessagingUi, design};
 use model::notification_preferences::Sound;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum Tab {
-	#[default]
-	Overview,
-	Sounds,
-	Badges,
-}
-
 impl MessagingUi {
 	/// The account's idle timeout in seconds, or the default until it has been read.
 	pub fn idle_timeout(&self) -> u32 {
@@ -47,6 +39,14 @@ mod tests {
 				_ => {}
 			}
 		}
+		/// The speaker button right before a sound's name.
+		fn preview(labels: &[(String, egui::Rect)], label: &str) -> egui::Pos2 {
+			let (_, rect) = labels
+				.iter()
+				.find(|(text, _)| text == label)
+				.unwrap_or_else(|| panic!("missing sound {label}"));
+			rect.left_center() - egui::vec2(20.0, 0.0)
+		}
 		for (width, dark) in [(320.0, true), (900.0, false)] {
 			let ctx = egui::Context::default();
 			ctx.set_visuals(if dark {
@@ -82,6 +82,27 @@ mod tests {
 				labels
 			};
 			let labels = render(&mut view, vec![]);
+			let folded = labels
+				.iter()
+				.find(|(text, _)| text.ends_with("more sounds"))
+				.expect("call sounds start folded")
+				.1
+				.center();
+			for pressed in [true, false] {
+				render(
+					&mut view,
+					vec![
+						egui::Event::PointerMoved(folded),
+						egui::Event::PointerButton {
+							pos: folded,
+							button: egui::PointerButton::Primary,
+							pressed,
+							modifiers: egui::Modifiers::NONE,
+						},
+					],
+				);
+			}
+			let labels = render(&mut view, vec![]);
 			for label in [
 				"Overview",
 				"Sounds",
@@ -113,13 +134,7 @@ mod tests {
 				("Push to Talk Deactivate", Sound::PttStop),
 				("Viewer Joined Stream", Sound::ViewerJoin),
 			] {
-				let point = labels
-					.iter()
-					.skip_while(|(text, _)| text != label)
-					.find(|(text, _)| text == "Preview Sound")
-					.unwrap_or_else(|| panic!("missing preview for {label}"))
-					.1
-					.center();
+				let point = preview(&labels, label);
 				for pressed in [true, false] {
 					render(
 						&mut view,
@@ -137,12 +152,7 @@ mod tests {
 				assert_eq!(view.notification_preview.take(), Some(sound));
 			}
 			let labels = render(&mut view, vec![]);
-			let point = labels
-				.iter()
-				.find(|(text, _)| text == "Preview Sound")
-				.unwrap()
-				.1
-				.center();
+			let point = preview(&labels, "New Message");
 			for pressed in [true, false] {
 				render(
 					&mut view,
@@ -161,55 +171,9 @@ mod tests {
 		}
 	}
 }
-impl Tab {
-	pub const ALL: [Self; 3] = [Self::Overview, Self::Sounds, Self::Badges];
-	pub fn label(self) -> &'static str {
-		match self {
-			Self::Overview => "notification-settings-tab-overview",
-			Self::Sounds => "notification-settings-tab-sounds",
-			Self::Badges => "notification-settings-tab-badges",
-		}
-	}
-}
-#[derive(Default)]
-pub(super) struct Navigation {
-	pub active: Tab,
-	pub jump: Option<Tab>,
-}
-impl Navigation {
-	fn heading(&mut self, ui: &mut egui::Ui, tab: Tab) {
-		if tab != Tab::Overview {
-			ui.add_space(12.0);
-		}
-		let heading = ui.label(design::eyebrow(ui, tab.label(), design::palette(ui).muted));
-		if heading.rect.top() <= ui.clip_rect().top() + 28.0 {
-			self.active = tab;
-		}
-		if self.jump == Some(tab) {
-			ui.scroll_to_rect(heading.rect.expand(8.0), Some(egui::Align::Min));
-			self.jump = None;
-		}
-	}
-}
 impl MessagingUi {
 	pub(super) fn notification_settings(&mut self, ui: &mut egui::Ui, demo: bool) {
-		if ui.available_width() < 500.0 {
-			ui.horizontal_wrapped(|ui| {
-				for tab in Tab::ALL {
-					if ui
-						.selectable_label(
-							self.settings.notifications.active == tab,
-							crate::i18n::translate_if_key(tab.label()),
-						)
-						.clicked()
-					{
-						self.settings.notifications.jump = Some(tab);
-					}
-				}
-			});
-		}
-		self.settings.notifications.heading(ui, Tab::Overview);
-		design::card(ui, |ui| {
+		design::group(ui, "notification-settings-tab-overview", |ui| {
 			design::switch(
 				ui,
 				"notification-settings-notification-settings-enable-desktop-notifications",
@@ -250,8 +214,7 @@ impl MessagingUi {
 				}
 			}
 		});
-		self.settings.notifications.heading(ui, Tab::Sounds);
-		design::card(ui, |ui| {
+		design::group(ui, "notification-settings-tab-sounds", |ui| {
 			design::slider_row(
 				ui,
 				"notification-settings-notification-settings-sound-volume",
@@ -274,32 +237,32 @@ impl MessagingUi {
 			design::card_divider(ui);
 			let sounds = vec![
 				(
-					"New Message",
+					"notification-settings-sound-new-message",
 					&mut self.notification_options.new_message,
 					Sound::Message,
 				),
 				(
-					"New Message in the channel I'm currently reading",
+					"notification-settings-sound-current-channel",
 					&mut self.notification_options.current_channel,
 					Sound::CurrentChannel,
 				),
 				(
-					"Incoming Ring",
+					"notification-settings-sound-incoming-ring",
 					&mut self.notification_options.incoming_ring,
 					Sound::IncomingRing,
 				),
 				(
-					"Outgoing Ring",
+					"notification-settings-sound-outgoing-ring",
 					&mut self.notification_options.outgoing_ring,
 					Sound::OutgoingRing,
 				),
 				(
-					"Microphone Muted",
+					"notification-settings-sound-microphone-muted",
 					&mut self.notification_options.mute,
 					Sound::Mute,
 				),
 				(
-					"Microphone Unmuted",
+					"notification-settings-sound-microphone-unmuted",
 					&mut self.notification_options.unmute,
 					Sound::Unmute,
 				),
@@ -314,86 +277,91 @@ impl MessagingUi {
 					Sound::PttStop,
 				),
 				(
-					"Deafen",
+					"notification-settings-sound-deafen",
 					&mut self.notification_options.deafen,
 					Sound::Deafen,
 				),
 				(
-					"Undeafen",
+					"notification-settings-sound-undeafen",
 					&mut self.notification_options.undeafen,
 					Sound::Undeafen,
 				),
 				(
-					"Camera On",
+					"notification-settings-sound-camera-on",
 					&mut self.notification_options.camera_on,
 					Sound::CameraOn,
 				),
 				(
-					"Screen Share Started",
+					"notification-settings-sound-screen-share-started",
 					&mut self.notification_options.screen_share_on,
 					Sound::ScreenShareOn,
 				),
 				(
-					"Call Joined",
+					"notification-settings-sound-call-joined",
 					&mut self.notification_options.user_join,
 					Sound::UserJoin,
 				),
 				(
-					"User Left Call",
+					"notification-settings-sound-user-left-call",
 					&mut self.notification_options.user_leave,
 					Sound::UserLeave,
 				),
 				(
-					"Viewer Joined Stream",
+					"notification-settings-sound-viewer-joined-stream",
 					&mut self.notification_options.viewer_join,
 					Sound::ViewerJoin,
 				),
 			];
-			for (index, (label, value, sound)) in sounds.into_iter().enumerate() {
-				if index > 0 {
-					design::card_divider(ui);
-				}
-				design::switch(ui, label, None, value);
-				if design::text_action(
-					ui,
-					&crate::i18n::translate(
+			let preview = &mut self.notification_preview;
+			let mut sound_row = |ui: &mut egui::Ui, (label, value, sound): (&str, &mut bool, _)| {
+				ui.horizontal(|ui| {
+					ui.spacing_mut().item_spacing.x = 8.0;
+					if crate::icons::button(
+						ui,
+						crate::icons::Icon::Speaker,
+						28.0,
 						"notification-settings-notification-settings-preview-sound",
-					),
-				)
-				.clicked()
-				{
-					self.notification_preview = Some(sound);
+					)
+					.clicked()
+					{
+						*preview = Some(sound);
+					}
+					ui.vertical(|ui| design::switch(ui, label, None, value));
+				});
+			};
+			// Messages and rings are what people silence; the call cues stay folded.
+			let mut sounds = sounds.into_iter();
+			ui.scope(|ui| {
+				for sound in sounds.by_ref().take(3) {
+					sound_row(ui, sound);
 				}
-			}
+			});
+			let title = crate::i18n::translate_args(
+				"settings-more-sounds",
+				&[("count", &sounds.len().to_string())],
+			);
+			crate::settings_page::more(
+				ui,
+				"sounds",
+				&title,
+				"settings-more-sounds-description",
+				|ui| {
+					for sound in sounds {
+						sound_row(ui, sound);
+					}
+				},
+			);
 			if !self.notification_sound_status.is_empty() {
 				design::card_divider(ui);
 				design::notice(ui, design::Level::Warning, self.notification_sound_status);
 			}
 		});
-		ui.add_space(4.0);
-		design::card(ui, |ui| {
-			if design::row(
-				ui,
-				"notification-settings-notification-settings-voice-video",
-				Some(
-					"notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing",
-				),
-				|ui| {
-					design::button(
-						ui,
-						&crate::i18n::translate("notification-settings-notification-settings-open"),
-						design::ButtonKind::Outline,
-					)
-				},
-			)
-			.clicked()
-			{
-				self.open_voice_settings();
-			}
-		});
-		self.settings.notifications.heading(ui, Tab::Badges);
-		design::card(ui, |ui| {
-			let supported = cfg!(any(target_os = "windows", target_os = "macos"));
+		design::group(ui, "notification-settings-tab-badges", |ui| {
+			let supported = cfg!(any(
+				target_os = "windows",
+				target_os = "macos",
+				target_os = "linux"
+			));
 			ui.add_enabled_ui(supported, |ui| {
 				design::switch(
 					ui,

@@ -4,7 +4,6 @@ language-system = System
 language-group = Language
 language-label = Display language
 language-description = Choose Serein's language. Discord content is never translated.
-section-user = User settings
 section-app = App settings
 section-customization = Customization
 page-account = My Account
@@ -38,7 +37,6 @@ description-updates = Keep Serein up to date on this device.
 description-extensions = Manage community plugins.
 description-themes = Choose a community theme.
 theme-maker = Theme maker
-theme-maker-description = Make it yours. Preview changes in your conversations.
 search = Search
 no-settings-found = No settings found
 search-suggestion = Try theme, notifications, voice, or cache.
@@ -66,6 +64,7 @@ general-menu-bar-description = Closing the window keeps Serein in the menu bar. 
 general-linux-tray-description = Closing keeps Serein running. Use the tray to show, minimize or quit.
 general-windows-tray-description = Closing the window keeps Serein in the notification area. Quit from its menu to exit.
 general-tray-unavailable = The tray is unavailable on this platform.
+general-tray-host-lost = Tray host lost. The icon returns when a StatusNotifier host starts.
 general-graphics = Graphics
 general-render-with = Render with
 general-graphics-api = Graphics API
@@ -87,7 +86,11 @@ gpu-automatic-description = Let Serein choose the GPU that can draw this window.
 gpu-high-performance-description = Use the discrete graphics card when one is available.
 gpu-power-saving-description = Use integrated graphics to save battery.
 direct-messages = Direct Messages
-find-conversation = Find conversation
+find-conversation = Find or start a conversation
+boost-goal = Boost Goal
+boost-goal-count = { $boosts }/{ $goal } Boosts
+boost-goal-boosts = { $boosts } Boosts
+boost-goal-complete = Boost Goal 🎉
 find-conversation-tooltip = Search loaded conversations (Ctrl/Cmd+K)
 friends = Friends
 members = Members
@@ -100,7 +103,6 @@ hide-chat = Hide chat
 show-chat = Show chat
 guild-folders-mentions-above = Jump to unread mentions above
 guild-folders-mentions-below = Jump to unread mentions below
-settings-text-sizes = Text size
 settings-text-size-chat = Chat messages
 settings-text-size-channels = Channel list
 settings-text-size-members = Member list
@@ -190,8 +192,6 @@ friends-more = More
 account-badge-app = APP
 # Context: name
 account-badge-app-description = Application-generated message
-# Context: name
-account-badge-bot = BOT
 # Context: name
 account-badge-bot-description = Bot account
 # Context: name
@@ -449,10 +449,8 @@ channel-list-heading-direct-messages = Direct Messages
 channel-list-heading-favorites = Favorites
 # Context: key
 channel-list-heading-pinned = Pinned
-# Context: key
-channel-list-heading-message-requests = Message Requests
 # Context: label
-message-request-ignore-tooltip = Ignore request
+message-requests-title = Message Requests
 # Context: label
 message-request-accept = Accept
 # Context: label
@@ -461,6 +459,36 @@ message-request-ignore = Ignore
 message-request-banner = This person isn't your friend yet. Accept to move the conversation into your direct messages.
 # Context: label
 message-request-title = Message request
+# Context: label
+message-requests-tab-requests = Requests
+# Context: label
+message-requests-tab-spam = Spam
+# Context: label
+message-requests-pending = Pending Requests
+# Context: label
+message-requests-accept = Accept DM
+# Context: label
+message-requests-none = No pending requests
+# Context: label
+message-requests-none-help = Direct messages from people you may not know show up here.
+# Context: label
+message-requests-no-spam = No spam
+# Context: label
+message-requests-no-spam-help = Requests that Discord marks as spam show up here.
+# Context: label
+message-requests-age-minutes = {$count}m ago
+# Context: label
+message-requests-age-hours = {$count}h ago
+# Context: label
+message-requests-age-days = {$count}d ago
+# Context: label
+message-requests-age-month = >30d ago
+# Count of servers shared with the sender of a message request.
+message-requests-mutual-servers =
+    { $count ->
+        [one] { $count } Mutual Server
+       *[other] { $count } Mutual Servers
+    }
 
 ## crates/ui/src/channel_menu.rs
 # Context: context
@@ -468,7 +496,6 @@ channel-menu-context-add-to-favorites = Add To Favorites
 channel-menu-context-remove-from-channel-list = Remove from Channel List
 channel-menu-context-add-to-channel-list = Add to Channel List
 channel-browser-title = Browse Channels
-channel-browser-subtitle = Choose which channels appear in your channel list.
 channel-browser-show-all-channels = Show All Channels
 channel-browser-search = Search channels
 channel-browser-follow-category = Follow category
@@ -487,7 +514,6 @@ channel-menu-context-edit-category = Edit Category
 # Context: context
 channel-menu-context-edit-channel = Edit Channel
 # Context: context
-channel-menu-context-favorites-are-saved-on-this-device = Favorites are saved on this device.
 # Context: context
 channel-menu-context-invite-to-channel = Invite to Channel
 # Context: context
@@ -603,7 +629,6 @@ channel-permissions-add-allows-emoji-from-other-servers = Allows emoji from othe
 # Context: add
 channel-permissions-add-allows-members-to-add-new-emoji-reactions = Allows members to add new emoji reactions.
 # Context: add
-channel-permissions-add-allows-members-to-change-channel-permissions = Allows members to change channel permissions.
 # Context: add
 channel-permissions-add-allows-members-to-create-edit-and-delete-webhooks = Allows members to create, edit, and delete webhooks.
 # Context: add
@@ -611,7 +636,6 @@ channel-permissions-add-allows-members-to-deafen-others-in-voice-channels = Allo
 # Context: add
 channel-permissions-add-allows-members-to-delete-others-messages = Allows members to delete others' messages.
 # Context: add
-channel-permissions-add-allows-members-to-edit-channel-settings-and-delete-channels = Allows members to edit channel settings and delete channels.
 # Context: add
 channel-permissions-add-allows-members-to-invite-people-to-this-server = Allows members to invite people to this server.
 # Context: add
@@ -641,7 +665,6 @@ channel-permissions-add-allows-members-to-start-public-threads = Allows members 
 # Context: add
 channel-permissions-add-allows-members-to-upload-files-and-media = Allows members to upload files and media.
 # Context: add
-channel-permissions-add-allows-members-to-view-these-channels = Allows members to view these channels.
 # Context: add
 channel-permissions-add-allows-mentions-that-notify-everyone-or-entire-roles = Allows mentions that notify everyone or entire roles.
 # Context: add
@@ -733,19 +756,22 @@ channel-permissions-show-private-channel = Private Channel
 # Context: show
 channel-permissions-show-you-need-manage-channels-and-manage-permissions-to-change-these = You need Manage Channels and Manage Permissions to change these settings.
 # Context: targets
-channel-permissions-targets-add-member = Add Member
 # Context: targets
-channel-permissions-targets-add-role-or-member = + Add role or member
+channel-permissions-targets-add-role-or-member = Add role or member
 # Context: targets
 channel-permissions-targets-member = Member
 # Context: targets
-channel-permissions-targets-member-id = Member ID
 # Context: targets
-channel-permissions-targets-role = Role
 # Context: targets
-channel-permissions-targets-roles-members = ROLES/MEMBERS
+channel-permissions-targets-roles-members = Roles/Members
 # Context: targets
-channel-permissions-targets-search-roles-or-loaded-members = Search roles or loaded members
+channel-access-title = Who can access this channel?
+channel-access-category = Who can access this category?
+channel-access-add = Add members or roles
+channel-access-remove = Remove direct access
+channel-access-inherited = Removing direct access may leave access through roles. Only loaded members are shown.
+channel-access-unavailable = Couldn’t look up members. You can still use a member ID.
+channel-access-search = Search roles or members
 
 ## crates/ui/src/components.rs
 # Context: dialogs
@@ -1194,8 +1220,6 @@ fonts-show-loading = Loading installed fonts…
 fonts-show-no-match = No installed font matches your search.
 fonts-show-none-installed = No installed fonts were found on this system.
 # Context: show
-fonts-show-the-quick-brown-fox-jumps-over-the-lazy-dog-0123456789 = The quick brown fox jumps over the lazy dog. 0123456789
-# Context: show
 fonts-show-ttf-or-otf-up-to-32-mib-saved-on-this = Fonts installed on this device, up to 32 MiB. A copy is saved for Serein. Code keeps its monospace font.
 # Context: show
 fonts-show-typography = Typography
@@ -1522,11 +1546,9 @@ group-menu-menu-leave-group = Leave Group
 # Context: menu
 group-menu-menu-mute-conversation = Mute Conversation
 # Context: menu
-group-menu-menu-mute-notifications-until-you-unmute-this-conversation = Mute notifications until you unmute this conversation.
 # Context: menu
 group-menu-menu-pin-dm = Pin DM
 # Context: menu
-group-menu-menu-pinned-direct-messages-are-saved-on-this-device = Pinned direct messages are saved on this device.
 # Context: menu
 group-menu-menu-unmute-conversation = Unmute Conversation
 # Context: menu
@@ -1718,8 +1740,6 @@ keybinds-row-reset = Reset
 # Context: show_voice
 keybinds-show-voice-enable-global-keybinds = Enable global keybinds
 # Context: show_voice
-keybinds-show-voice-global-availability = Global availability
-# Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Use voice shortcuts while another app is focused. When off, shortcuts only work while Serein is focused.
 
 ## crates/ui/src/lib.rs
@@ -1839,11 +1859,45 @@ main-ui-loading-discord-com = Loading discord.com…
 # Context: ui
 main-ui-sign-in-to-discord = Sign in to Discord
 
+## crates/ui/src/local_time.rs
+# The full date shown when hovering a message time. The weekday is numbered from Sunday = 0.
+# Each language owns its word order and connector words, and the month form that fits
+# inside a full date (for example the Russian genitive).
+date-weekday-long =
+    { $count ->
+        [0] Sunday
+        [1] Monday
+        [2] Tuesday
+        [3] Wednesday
+        [4] Thursday
+        [5] Friday
+       *[6] Saturday
+    }
+date-month-long =
+    { $count ->
+        [1] January
+        [2] February
+        [3] March
+        [4] April
+        [5] May
+        [6] June
+        [7] July
+        [8] August
+        [9] September
+        [10] October
+        [11] November
+       *[12] December
+    }
+date-full-month-first = { $weekday }, { $month } { $day }, { $year } at { $time }
+date-full-day-first = { $weekday }, { $day } { $month } { $year } at { $time }
+date-full-year-first = { $weekday }, { $year } { $month } { $day } at { $time }
+
 ## crates/ui/src/markdown.rs
 # Context: confirm_external_link
 markdown-confirm-external-link-cancel = Cancel
 # Context: confirm_external_link
 markdown-confirm-external-link-open-external-link = Open external link?
+markdown-confirm-external-link-never-ask = Don't ask again
 # Context: confirm_external_link
 markdown-confirm-external-link-open-in-browser = Open in Browser
 # Context: confirm_external_link
@@ -1872,7 +1926,7 @@ mentions-show-choose-tab-enter-insert-esc = ↑↓ choose · Tab/Enter insert ·
 
 ## crates/ui/src/timeline.rs
 # Context: message_actions
-message-menu-copy = Copy message
+message-menu-copy = Copy Text
 
 ## crates/ui/src/messaging_permissions.rs
 # Context: heading
@@ -1919,14 +1973,6 @@ messaging-permissions-messaging-permissions-settings-try-again = Try again
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-in-game-dm-setting-select = Your account uses a custom in-game DM setting. Select an option to replace it.
 # Context: messaging_permissions_settings
 messaging-permissions-messaging-permissions-settings-your-account-uses-a-custom-spam-filter-setting-select-an = Your account uses a custom spam filter setting. Select an option to replace it.
-# Context: label
-messaging-permissions-tab-connected-games = Connected Games
-# Context: label
-messaging-permissions-tab-direct-messages = Direct Messages
-# Context: label
-messaging-permissions-tab-friend-requests = Friend Requests
-# Context: label
-messaging-permissions-tab-spam = Spam Filters
 
 ## crates/ui/src/notification_settings.rs
 # Context: notification_settings
@@ -1944,21 +1990,15 @@ notification-settings-notification-settings-enable-unread-message-badge = Enable
 # Context: notification_settings
 notification-settings-notification-settings-for-per-channel-or-per-server-notifications-right-click-the = For per-channel or per-server notifications, right-click the channel or server and select Notification Settings.
 # Context: notification_settings
-notification-settings-notification-settings-open = Open
-# Context: notification_settings
 notification-settings-notification-settings-preview-sound = Preview Sound
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-activate = Push to Talk Activate
 # Context: notification_settings
 notification-settings-notification-settings-push-to-talk-deactivate = Push to Talk Deactivate
 # Context: notification_settings
-notification-settings-notification-settings-ringtones-call-devices-and-microphone-processing = Ringtones, call devices and microphone processing.
-# Context: notification_settings
 notification-settings-notification-settings-shows-a-red-badge-on-the-app-icon-when-you = Shows a red badge on the app icon when you have unread messages.
 # Context: notification_settings
 notification-settings-notification-settings-sound-volume = Sound Volume
-# Context: notification_settings
-notification-settings-notification-settings-voice-video = Voice & Video
 # Context: label
 notification-settings-tab-badges = Badges
 # Context: label
@@ -2031,6 +2071,12 @@ polls-card-end-confirm = End this poll for everyone?
 polls-card-end-now = End now
 # Context: card
 polls-card-end-poll = End Poll
+# Context: voters
+polls-voters-view = View voters
+# Context: voters
+polls-voters-loading = Loading voters…
+# Context: voters
+polls-voters-none = Nobody has voted for this answer.
 # Context: creator
 polls-creator-title = Create a Poll
 # Context: creator
@@ -2074,7 +2120,6 @@ polls-duration-hours = { $hours } hours
 
 ## crates/ui/src/post_menu.rs
 # Context: context
-post-menu-context-add-to-favorites = Add To Favorites
 # Context: context
 post-menu-context-close-post = Close Post
 # Context: context
@@ -2094,7 +2139,6 @@ post-menu-context-edit-tags = Edit Tags
 # Context: context
 post-menu-context-edit-thread = Edit Thread
 # Context: context
-post-menu-context-favorites-are-saved-on-this-device = Favorites are saved on this device.
 # Context: context
 post-menu-context-follow-post = Follow Post
 # Context: context
@@ -2126,7 +2170,6 @@ post-menu-context-pin-post = Pin Post
 # Context: context
 post-menu-context-pin-thread = Pin Thread
 # Context: context
-post-menu-context-remove-from-favorites = Remove From Favorites
 # Context: context
 post-menu-context-retry = Retry
 # Context: context
@@ -2270,19 +2313,13 @@ profiles-activity-verb-streaming = Streaming
 # Context: activity_verb
 profiles-activity-verb-watching = Watching
 # Context: more_menu
-profiles-more-menu-add-friend-nickname = Add Friend Nickname
 # Context: more_menu
-profiles-more-menu-add-note = Add Note
 # Context: more_menu
-profiles-more-menu-block = Block
 profiles-view-full-profile = View Full Profile
 profiles-copy-username = Copy Username
-profiles-username-unavailable = Open this profile to load the username
 profiles-ignore = Ignore
 profiles-unignore = Unignore
-profiles-ignore-hint = Uses Discord's Ignore setting without blocking. They are not notified.
 profiles-report-user-profile = Report User Profile
-profiles-report-hint = Opens Discord's support form in your browser and copies the user ID for it
 profiles-show-activity = ACTIVITY
 profiles-show-connections = CONNECTIONS
 profiles-show-friends-since = FRIENDS SINCE
@@ -2292,21 +2329,16 @@ profiles-show-note-only-you = Only visible to you
 # Context: more_menu
 profiles-more-menu-copy-webhook-id = Copy webhook ID
 # Context: more_menu
-profiles-more-menu-edit-friend-nickname = Edit Friend Nickname
 # Context: more_menu
 profiles-more-menu-edit-main-profile = Edit main profile
 # Context: more_menu
 profiles-more-menu-mute = Mute
 # Context: more_menu
-profiles-more-menu-mute-this-direct-message-s-notifications-until-you-unmute-it = Mute this direct message's notifications until you unmute it.
 # Context: more_menu
-profiles-more-menu-no-open-direct-message-with-this-user = No open direct message with this user.
 # Context: more_menu
-profiles-more-menu-private-nicknames-are-available-for-confirmed-friends = Private nicknames are available for confirmed friends.
 # Context: more_menu
 profiles-more-menu-remove-friend = Remove Friend
 # Context: more_menu
-profiles-more-menu-unblock = Unblock
 # Context: more_menu
 profiles-more-menu-unmute = Unmute
 # Context: role_chips
@@ -2381,7 +2413,7 @@ reactions-show-users-reactions = Reactions
 # Context: show_users
 reactions-show-users-retry = Retry
 # Context: show_users
-reactions-show-users-showing-the-first-1-000-reactions = Showing the first 1,000 reactions.
+reactions-show-users-too-long = This list is too long to show everyone.
 
 ## crates/ui/src/reading.rs
 # Context: chat_reading_settings
@@ -2433,7 +2465,11 @@ reading-chat-reading-settings-middle-click-scrolling-description = Press the mou
 # Context: chat_reading_settings
 reading-chat-reading-settings-compact-message-spacing = Compact messages
 # Context: chat_reading_settings
-reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages without avatars, with tighter message and divider spacing.
+reading-chat-reading-settings-tighter-gaps-between-message-groups = Show names beside messages, with tighter message and divider spacing.
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode = Show avatars in compact mode
+# Context: chat_reading_settings
+reading-chat-reading-settings-show-avatars-in-compact-mode-description = Small author avatars beside usernames while Compact messages is on.
 # Context: chat_reading_settings
 reading-chat-reading-settings-visible-chat-gifs-play-automatically = Visible chat GIFs play automatically. When off, a GIF plays while you hover over it or open it.
 # Context: layout_settings
@@ -2732,7 +2768,6 @@ server-admin-dialog-emoji-name = Emoji name
 # Context: dialog
 server-admin-dialog-inactive-for = Inactive for
 # Context: dialog
-server-admin-dialog-kick-member = Kick Member
 # Context: dialog
 server-admin-dialog-leave-blank-to-use-their-username = Leave blank to use their username.
 # Context: dialog
@@ -2810,19 +2845,15 @@ server-admin-join-method-unknown = Unknown
 # Context: join_method
 server-admin-join-method-vanity-url = Vanity URL
 # Context: member_card
-server-admin-member-card-invite = Invite
 # Context: member_card
 server-admin-member-card-join-method = Join method
 # Context: member_card
 server-admin-member-card-joined-discord = Joined Discord
 # Context: member_card
-server-admin-member-card-member-actions = Member actions
 # Context: member_card
-server-admin-member-card-member-details = Member details
 # Context: member_card
 server-admin-member-card-member-since = Member since
 # Context: member_menu
-server-admin-member-menu-block = Block
 # Context: member_menu
 server-admin-member-menu-change-nickname = Change Nickname
 # Context: member_menu
@@ -2834,13 +2865,9 @@ server-admin-member-menu-message = Message
 # Context: member_menu
 server-admin-member-menu-profile = Profile
 # Context: member_menu
-server-admin-member-menu-roles = Roles
 # Context: member_menu
-server-admin-member-menu-unblock = Unblock
 # Context: members
-server-admin-members-first-page = First page
 # Context: members
-server-admin-members-joined-in-the-last-7-days = Joined in the last 7 days
 # Context: members
 server-admin-members-member-actions = Member actions
 # Context: members
@@ -2848,11 +2875,9 @@ server-admin-members-newest-discord-accounts = Newest Discord accounts
 # Context: members
 server-admin-members-newest-members = Newest members
 # Context: members
-server-admin-members-next-page = Next page
 # Context: members
 server-admin-members-no-members-match-this-search = No members match this search.
 # Context: members
-server-admin-members-of = of
 # Context: members
 server-admin-members-oldest-discord-accounts = Oldest Discord accounts
 # Context: members
@@ -3264,7 +3289,7 @@ server-menu-header-reconnect-to-manage-this-server = Reconnect to manage this se
 # Context: header
 server-menu-header-server-menu = Server menu
 # Context: leave_item
-server-menu-leave-item-leave-server = Leave server
+server-menu-leave-item-leave-server = Leave Server
 server-menu-copy-id-item-copy-server-id = Copy Server ID
 # Context: read_item
 server-menu-read-item-mark-as-read = Mark As Read
@@ -3317,23 +3342,17 @@ server-roles-display-sample-message = Sample message
 # Context: display
 server-roles-display-second-gradient-color = Second gradient color
 # Context: display
-server-roles-display-this-is-how-members-with-this-role-appear = This is how members with this role appear.
 # Context: display
 server-roles-display-upload-an-image-under-256-kib-or-choose-a-unicode = Upload an image under 256 KiB or choose a Unicode emoji. We recommend at least 64×64 pixels.
 # Context: editor
-server-roles-editor-back-to-roles = ← Back to Roles
 # Context: editor
-server-roles-editor-choose-role = Choose role
 # Context: editor
-server-roles-editor-delete-role = Delete Role
 # Context: editor
 server-roles-editor-display = Display
 # Context: editor
-server-roles-editor-edit-role = EDIT ROLE
 # Context: editor
 server-roles-editor-permissions = Permissions
 # Context: editor
-server-roles-editor-role-actions = Role actions
 # Context: editor
 server-roles-editor-this-role-is-above-your-highest-role-and-is-read = This role is above your highest role and is read-only.
 # Context: editor
@@ -3347,11 +3366,9 @@ server-roles-list-default-permissions-everyone-applies-to-all-server-members = D
 server-roles-list-delete-role = Delete Role
 server-roles-list-copy-role-id = Copy Role ID
 # Context: list
-server-roles-list-edit-role = Edit role
 # Context: list
 server-roles-list-edit-role-2 = Edit Role
 # Context: list
-server-roles-list-members = MEMBERS
 # Context: list
 server-roles-list-members-use-the-color-of-the-highest-role-they-have = Members use the color of the highest role they have on this list. Drag roles to reorder them.
 # Context: list
@@ -3363,7 +3380,6 @@ server-roles-list-role-actions = Role actions
 # Context: list
 server-roles-list-roles = Roles
 # Context: list
-server-roles-list-roles-2 = ROLES
 # Context: list
 server-roles-list-search-roles = Search Roles
 # Context: list
@@ -3385,11 +3401,8 @@ server-roles-members-remove = Remove
 # Context: members
 server-roles-members-search-members = Search members
 # Context: members
-server-roles-members-showing = Showing
 # Context: navigation
-server-roles-navigation-back = ←  BACK
 # Context: navigation
-server-roles-navigation-create-role = Create Role
 # Context: permissions
 server-roles-permissions-search-permissions = Search permissions
 # Context: save_bar
@@ -3621,6 +3634,8 @@ settings-account-page-edit-profile = Edit profile
 # Context: account_page
 settings-account-page-email-password-and-security = Email, password and security
 # Context: account_page
+settings-account-page-managed-in-discord = Managed in Discord
+# Context: account_page
 settings-account-page-offline-preview-synthetic-account = Offline preview · synthetic account
 # Context: account_page
 settings-account-page-removes-the-saved-login-and-clears-this-account-s-local = Removes the saved login and clears this account's local cache and drafts.
@@ -3752,8 +3767,6 @@ settings-chat-settings-channel-list = Channel list
 settings-chat-settings-show-channels-you-cannot-currently-access = Show channels you cannot currently access.
 # Context: chat_settings
 settings-chat-settings-show-hidden-channels = Show hidden channels
-# Context: chat_settings
-settings-chat-settings-emoji = Emoji
 # Context: chat_settings
 settings-chat-settings-suggest-nitro-emojis = Suggest emojis that need Nitro
 # Context: chat_settings
@@ -4118,11 +4131,11 @@ timeline-message-actions-copy-message-id = Copy Message ID
 # Context: message_actions
 timeline-message-actions-copy-message-link = Copy Message Link
 # Context: message_actions
-timeline-message-actions-create-thread = Create Thread…
+timeline-message-actions-create-thread = Create Thread
 # Context: message_actions
-timeline-message-actions-delete-message = Delete message…
+timeline-message-actions-delete-message = Delete Message
 # Context: message_actions
-timeline-message-actions-remove-all-embeds = Remove all embeds
+timeline-message-actions-remove-all-embeds = Remove All Embeds
 # Context: message_actions
 timeline-message-actions-remove-embeds-title = Are you sure?
 # Context: message_actions
@@ -4132,7 +4145,7 @@ timeline-message-actions-remove-embeds-shift-note = Hold Shift when clearing emb
 # Context: message_actions
 timeline-message-actions-remove-embeds-unavailable = Removing embeds is unavailable.
 # Context: message_actions
-timeline-message-actions-edit-message = Edit message
+timeline-message-actions-edit-message = Edit Message
 # Context: message_actions
 timeline-message-actions-extensions = Extensions
 # Context: menu
@@ -4142,18 +4155,18 @@ extensions-ui-menu-group-conversation = Conversation
 # Context: message_actions
 timeline-message-actions-forward = Forward
 # Context: message_actions
-timeline-message-actions-mark-read-through-here = Mark read through here
+timeline-message-actions-mark-read-through-here = Mark Read Through Here
 # Context: message_actions
 timeline-message-actions-mark-unread = Mark Unread
 # Context: message_actions
-timeline-message-actions-pin-message = Pin message
+timeline-message-actions-pin-message = Pin Message
 # Context: message_actions
 timeline-message-actions-reply = Reply
 timeline-message-actions-translate = Translate (opens browser)
 # Context: message_actions
-timeline-message-actions-unpin-message = Unpin message
+timeline-message-actions-unpin-message = Unpin Message
 # Context: message_actions
-timeline-message-actions-view-reactions = View reactions
+timeline-message-actions-view-reactions = View Reactions
 # Context: present_control
 timeline-present-control-jump-to-present = Jump to present
 # Context: present_control
@@ -4207,7 +4220,7 @@ timeline-show-with-scroll-view-original-message = View original message
 timeline-show-with-scroll-wait-for-readable-current-message-history = Wait for readable, current message history
 # Context: show_with_scroll
 timeline-show-with-scroll-you-cannot-view-this-conversation = You cannot view this conversation.
-# Context: starter_row
+# Context: starter_rule
 timeline-starter-row-thread-started-from-this-message = Thread started from this message
 # Context: unread_banner
 timeline-unread-banner-unread-messages = Unread messages
@@ -4245,6 +4258,8 @@ updates-update-settings-copy-command = Copy command
 updates-update-settings-copy-system-and-client-environment-details-formatted-for-github-issue = Copy system and client environment details formatted for GitHub issue reports.
 # Context: update_settings
 updates-update-settings-could-not-load-or-save-update-preferences-changes-may-not = Could not load or save update preferences. Changes may not survive restart.
+# Context: update_settings
+updates-update-settings-macos-is-running-a-temporary-copy-of-serein-not-the-copy-in-your-applications-folder-quit-serein-then-in-finder-drag-the-original-serein-app-in-downloads-or-wherever-the-download-was-unpacked-into-applications-replacing-the-copy-there-if-asked-and-open-serein-from-applications-moving-the-app-while-serein-is-running-or-with-terminal-commands = macOS is running a temporary copy of Serein, not the copy in your Applications folder. Quit Serein, then use Finder to move the original Serein.app (in Downloads or wherever the download was unpacked) into Applications, or move it out and back with Finder if it is already in Applications; you can also download a fresh copy from the Serein releases page and move it into Applications. Do not replace a newer installation with an older download. Open Serein from Applications afterwards. Moving the app while Serein is running, or with Terminal commands, does not help.
 # Context: update_settings
 updates-update-settings-download-update = Download update
 # Context: update_settings
@@ -4304,10 +4319,16 @@ updates-update-log-in-this-update = In this update
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update checks are disabled in debug builds.
 
+updates-helper-exited-with-code = The update helper exited before it was ready (exit code { $code }). Serein will remain open.
+updates-helper-exited = The update helper exited before it was ready. Serein will remain open.
+updates-helper-did-not-start-within-seconds = The update helper did not start within { $seconds } seconds. Serein will remain open.
+updates-helper-output = Helper output: { $output }
+
 ## crates/ui/src/user_menu.rs
 # Context: contents
 user-menu-contents-add-friend-nickname = Add Friend Nickname
 # Context: contents
+user-menu-contents-add-note-subtext = Only visible to you
 user-menu-contents-add-note = Add Note
 # Context: contents
 user-menu-contents-block = Block
@@ -4321,19 +4342,14 @@ user-menu-contents-mention = Mention
 # Context: contents
 user-menu-contents-mute-conversation = Mute Conversation
 # Context: contents
-user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it = Mute this direct message's notifications until you unmute it.
 # Context: contents
-user-menu-contents-no-open-direct-message-with-this-user = No open direct message with this user.
 # Context: contents
 user-menu-contents-pin-dm = Pin DM
 # Context: contents
-user-menu-contents-pinned-direct-messages-are-saved-on-this-device = Pinned direct messages are saved on this device.
 # Context: contents
-user-menu-contents-private-nicknames-are-available-for-confirmed-friends = Private nicknames are available for confirmed friends.
 # Context: contents
 user-menu-contents-profile = Profile
 # Context: contents
-user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept = Remove this conversation from your DM list. Messages are kept.
 # Context: contents
 user-menu-contents-roles = Roles
 # Context: contents
@@ -4522,13 +4538,11 @@ voice-voice-participant-menu-mute = Mute
 # Context: voice_participant_menu
 voice-voice-participant-menu-reset-volume = Reset volume
 voice-server-mute = Server mute
-voice-server-unmute = Server unmute
 voice-move-to = Move to
 voice-disconnect-member = Disconnect
 # Context: voice_participant_menu
 voice-voice-participant-menu-silence-this-person-on-this-device-only-nobody-else-is = Silence this person on this device only. Nobody else is affected.
 # Context: voice_participant_menu
-voice-voice-participant-menu-unmute = Unmute
 # Context: voice_participant_menu
 voice-voice-participant-menu-user-volume = User volume
 # Context: voice_participant
@@ -4719,6 +4733,7 @@ server-notifications-default-unknown = Server default is unavailable
 server-notifications-all = All messages
 server-notifications-mentions = Only mentions
 server-notifications-nothing = Nothing
+server-notifications-muted = Muted
 server-notifications-mute = Mute server
 server-notifications-everyone = Suppress @everyone and @here
 server-notifications-roles = Suppress role mentions
@@ -4767,10 +4782,6 @@ timeline-unread-banner-new-since-more =
 
 ## crates/ui/src/onboarding.rs
 # Context: show
-onboarding-show-title = Welcome to { $server }
-# Context: show
-onboarding-show-subtitle = Answer a few questions and accept the rules to start chatting.
-# Context: show
 onboarding-show-try-again = Try Again
 # Context: show
 onboarding-show-close = Close
@@ -4780,8 +4791,6 @@ onboarding-show-please-wait = Please wait…
 onboarding-show-finish = Finish
 # Context: show
 onboarding-show-not-now = Not Now
-# Context: show
-onboarding-show-this-server = this server
 # Context: body
 onboarding-body-submitted = Application submitted. A moderator will review it; you can chat once it is approved.
 # Context: body
@@ -4790,18 +4799,12 @@ onboarding-body-rejected = This server declined the application.
 onboarding-body-loading = Loading server onboarding…
 # Context: body
 onboarding-body-all-set = You're all set. Nothing is left to complete here.
-# Context: prompt
-onboarding-prompt-pick-one = Pick one
-# Context: prompt
-onboarding-prompt-pick-any = Pick any that apply
 # Context: rules
 onboarding-rules-heading = Server rules
 # Context: rules
 onboarding-rules-review = A moderator reviews these answers before you can chat.
 # Context: field
 onboarding-field-unsupported = This server asks a question Serein can't show yet. Finish joining in the Discord app.
-# Context: field
-onboarding-field-agree = I have read and agree to the rules
 
 ## crates/ui/src/lib.rs
 # Context: composer
@@ -4850,6 +4853,7 @@ public-upload-host-x0at = Up to 1 GB · kept 3 to 100 days, longer for smaller f
 public-upload-host-catbox = Up to 200 MB (GIF 20 MB) · may be removed after two years without access
 public-upload-host-litterbox = Up to 1 GB · temporary, deleted after 72 hours
 public-upload-over-limit = { $size } · over your { $limit } Discord upload limit
+public-upload-over-limit-server = { $size } · over this server’s { $limit } upload limit
 public-upload-uploading = Uploading to { $host } · { $sent } of { $total }
 public-upload-privacy = Anyone with the link can open this file. It is uploaded unchanged, metadata included, outside Discord, and Serein cannot delete it later.
 public-upload-review = Nothing is sent yet. Add the link to your draft or copy it, then send it yourself.
@@ -4877,6 +4881,7 @@ public-upload-error-busy = Wait for the current attachment operation to finish
 public-upload-retry = Try again
 public-upload-error-unavailable = This host is down or not accepting uploads right now. Try again with another host.
 public-upload-oversized = Files over { $limit } can’t be sent on your plan. Remove them or share a link instead.
+public-upload-oversized-server = This server’s boost level allows files up to { $limit }. Remove larger files or share a link instead.
 public-upload-error-conversation = Return to the original conversation and review the file again before uploading publicly
 public-upload-error-selection = Selection changed; review the file again before uploading publicly
 public-upload-error-missing = Select the file again before uploading publicly
@@ -4956,7 +4961,6 @@ server-audit-log-header-subtitle = A record of moderation and settings changes i
 
 server-audit-log-empty-detail = Try a different user or action, or reload to check for new events.
 
-server-members-header-subtitle = View, search and manage the people in this server.
 
 server-members-show-in-channel-list = Show members in channel list
 
@@ -4999,7 +5003,11 @@ settings-text-replace-move-up = Move rule up
 settings-text-replace-move-down = Move rule down
 settings-text-replace-delete = Delete rule
 settings-text-replace-add = Add replacement
-settings-message-authors = Message authors
+settings-motion = Motion
+settings-reduce-motion = Reduce motion
+settings-reduce-motion-description = Menus, dialogs and panels appear at once instead of growing, sliding and fading.
+settings-reduce-motion-on = On
+settings-reduce-motion-off = Off
 settings-username-display = Username in author rows
 settings-username-display-description = Show the account username beside the display name, or in its place, in message headers.
 settings-username-off = Off
@@ -5294,6 +5302,24 @@ badges-hide-levels = Hide levels
 badges-manage = Manage your badges
 page-language-time = Language & Time
 description-language-time = Display language and how times are shown.
+page-quick = Quick Settings
+description-quick = The settings people change most, in one place.
+page-accessibility = Accessibility
+description-accessibility = Text size, density, zoom and motion.
+settings-search-accessibility-keywords = typeface fonts scrolling animations spacing
+section-experience = Experience
+settings-related = Related settings
+settings-preview-first = This is how your messages will look.
+settings-preview-second = A second line shows the spacing.
+settings-preview-third = And here is a link:
+settings-accessibility-density = Visual density
+settings-accessibility-reset = Reset accessibility
+settings-more-sounds = Show {$count} more sounds
+settings-more-sounds-description = Mute, deafen, calls, camera and screen sharing
+settings-cosmetics-choose = Choose what to show
+settings-cosmetics-choose-description = Decorations, nameplates, effects, name styles and server tags
+settings-voice-advanced = Advanced voice settings
+settings-voice-advanced-description = Microphone quality and switching between calls
 time-format-group = Time format
 time-format-auto = Auto
 time-format-12-hour = 12-hour
@@ -5479,6 +5505,211 @@ group-add-subtitle = Choose a friend to add to this group.
 group-add-full = This group has reached the 10-person limit.
 group-add-confirm = Add Friend
 
+# Interface labels formerly hardcoded in Rust.
+voice-stream-preview = Stream preview
+voice-streaming-now = Streaming Now
+voice-preview-hidden-or-unavailable = Preview hidden or unavailable
+voice-you-re-streaming = You're streaming
+voice-watch-stream = Watch Stream
+voice-already-streaming-here = You are already streaming in this channel
+voice-already-watching-stream = Already watching this stream
+voice-join-before-watching = Join this voice channel before watching
+voice-stop-watching = Stop watching
+voice-stop-watching-before-another = Stop watching a stream before opening another
+voice-watched-streams-audio = Audio for watched streams
+voice-screen-share-you-are-watching = Screen share you are watching
+voice-click-to-return-to-grid = Click or press Escape to return to the grid
+voice-click-to-enlarge = Click to enlarge
+voice-your-screen = Your screen
+voice-participant = Participant
+voice-stop-receiving-screen-share = Stop receiving this screen share
+voice-user-screen = { $name }'s screen
+voice-view-channel = View voice channel
+voice-channel-occupancy = { $people } of { $limit } people
+voice-channel-connected = Connected
+voice-screen-local-preview = Your screen · local preview
+voice-demo-notice = Synthetic participants · microphone and speakers are off.
+voice-user-speaking = { $name } · Speaking
+voice-deafened-by-server = Deafened by the server
+voice-muted-by-server = Muted by the server
+voice-speaking-unavailable-can-listen = Speaking is unavailable in this channel. You can still listen.
+voice-push-to-talk-required = Push-to-talk is required to speak here. Enable it in Voice settings.
+voice-switch-call-selected-channel = the selected channel
+voice-switch-call-title = Switch calls?
+voice-switch-call-message = You are already in another call. Leave it and join { $name }?
+voice-switch-call-confirm = Switch call
+voice-switch-call-cancel = Stay in call
+voice-answer-call = Answer call
+voice-start-voice-call = Start voice call
+voice-join-audio-hint = Join audio. Your microphone starts after the call is secured.
+voice-join-to-listen-hint = Join to listen. Speaking is unavailable in this channel.
+voice-turn-on-microphone = Turn on microphone
+voice-turn-off-microphone = Turn off microphone
+voice-voice-settings = Voice settings
+voice-microphone-and-speaker-settings = Microphone and speaker settings
+voice-turn-off-camera = Turn off camera
+voice-turn-on-camera = Turn on camera
+voice-stop-sharing-camera = Stop sharing your camera
+voice-camera-off-in-preview = Camera is off in the offline preview
+voice-camera-unavailable-platform = Camera capture is unavailable on this platform
+voice-camera-requires-h264 = Camera requires H264 support from the voice server
+voice-camera-unavailable-permissions = Camera is unavailable with current channel permissions
+voice-share-selected-camera = Share your selected camera with this call
+voice-choose-a-camera = Choose a camera
+voice-more-options = More options
+voice-more-call-options = More call options
+voice-hide-participants = Hide participants
+voice-show-participants = Show participants
+voice-hide-participants-detail = Hide the participant strip under the enlarged video
+voice-show-participants-detail = Show the other participants under the enlarged video
+voice-stop-sharing = Stop sharing
+voice-answer = Answer
+voice-stop-streaming = Stop streaming
+voice-panel-preview = Voice preview
+voice-panel-call-failed = Call failed
+voice-panel-connected = Voice Connected
+voice-panel-connecting = Connecting…
+voice-switch-to-this-channel = Switch to this voice channel
+voice-stop-sharing-your-screen = Stop sharing your screen
+voice-share-a-screen-or-window = Share a screen or window
+voice-turn-off-noise-suppression = Turn off noise suppression
+voice-turn-on-noise-suppression = Turn on noise suppression
+voice-noise-suppression-detail = Noise suppression reduces keyboard noise, breathing and fans locally.
+voice-noise-suppression-unavailable = Noise suppression is unavailable in this build or preview.
+voice-fullscreen = Fullscreen
+voice-view-screen-share-fullscreen = View this screen share in fullscreen
+voice-exit-fullscreen = Exit fullscreen
+voice-exit-fullscreen-esc = Exit fullscreen (Esc)
+search-filter-from-help = Sent by any of the selected users
+search-filter-in = In
+search-filter-in-help = Sent in any of the selected channels
+search-filter-has = Has
+search-filter-has-help = Includes any of the selected types of data
+search-filter-mentions = Mentions
+search-filter-mentions-help = Mentions any of the selected users
+search-filter-author-type = Author Type
+search-filter-author-type-help = Sent by any of the selected types of author
+search-filter-pinned-help = If the message is pinned or not
+keybinds-section-navigation = Navigation
+keybinds-section-messages = Messages
+keybinds-section-formatting = Text Formatting
+keybinds-section-development = Development
+keybinds-section-voice = Voice
+keybinds-press-keys = Press keys…
+channel-menu-create-text = Text
+channel-menu-create-text-detail = Send messages, images, and files.
+channel-menu-create-voice-detail = Hang out and talk together.
+channel-menu-create-announcement = Announcement
+channel-menu-create-announcement-detail = Share updates. Requires a Community server.
+channel-menu-create-forum-detail = Organize discussions into separate posts.
+join-server-join-server-button = Join Server
+join-server-check-invite = Check Invite
+join-server-create-title = Create Your Server
+join-server-create-subtitle = Your server is where you and your friends hang out. Make yours and start talking.
+join-server-audience-title = Tell Us More About Your Server
+join-server-audience-subtitle = Is your new server for a few friends or a larger community?
+join-server-customize-title = Customize Your Server
+join-server-customize-subtitle = Give your new server a name and icon. You can change them later.
+join-server-skip-question = Skip this question
+messaging-permissions-game-friend-dms = Allow friends from games to send direct messages and invites
+messaging-permissions-game-dms-all = Show all DMs
+server-invites-column-inviter = Inviter
+server-invites-column-code = Invite Code
+server-invites-column-uses = Uses
+server-invites-column-expires = Expires
+server-invites-unknown-inviter = Unknown inviter
+server-invites-expired = Expired
+server-invite-settings-title = Invite Link Settings
+server-invite-title = Invite friends to { $name }
+server-invite-creating-link = Creating invite link…
+server-invite-create-link-to-share = Create a link to share
+server-invite-creating = Creating…
+server-invite-create-link = Create link
+server-roles-role-icon = Role icon
+server-roles-discard-title = Discard role changes?
+server-roles-discard-message = Your unsaved changes to this role will be lost.
+server-roles-delete-this-role = this role
+server-roles-delete-title = Delete role?
+server-roles-delete-message = Members will lose every permission { $name } grants. This cannot be undone.
+server-roles-role-style = Role Style
+server-roles-style-solid = Solid
+server-roles-style-gradient = Gradient
+server-roles-style-holographic = Holographic
+server-roles-role-color = Role color
+server-settings-discard-message = Your changes to this server will be lost.
+server-settings-wait-for-save = Wait for the current save to finish before closing.
+server-integrations-remove-title = Remove integration?
+server-integrations-delete-webhook-title = Delete webhook?
+server-integrations-remove-message = Removing { $name } also removes its bot and every webhook it owns from this server.
+server-integrations-delete-webhook-message = { $name } will stop delivering messages. A followed channel will also stop sending posts to this server.
+server-stickers-edit-title = Edit sticker
+server-stickers-edit-subtitle = Update the sticker name, description and related emoji.
+server-stickers-delete-title = Delete sticker?
+server-stickers-delete-message = Removing { $name } cannot be undone.
+server-admin-rename-emoji-title = Rename emoji
+server-admin-rename-emoji-subtitle = Names use letters, numbers and underscores.
+server-admin-delete-emoji-title = Delete emoji?
+server-admin-delete-emoji-subtitle = Removing :{ $name }: cannot be undone.
+server-admin-prune-title = Prune members
+server-admin-prune-subtitle = Removes inactive members who hold no additional roles.
+window-maximize = Maximize
+extensions-ui-create-theme = Create theme
+extensions-ui-import-package = Import package…
+extensions-ui-install-theme = Install theme
+extensions-ui-use-theme = Use theme
+extensions-ui-edit-theme = Edit theme
+extensions-ui-preview-not-loaded = Preview not loaded
+extensions-ui-preview-unavailable = Preview unavailable
+archives-kind-public = Public
+archives-kind-joined-private = Joined private
+archives-kind-private = Private
+typing-verb =
+    { $count ->
+        [one] {" "}is typing…
+       *[other] {" "}are typing…
+    }
+typing-someone = Someone is typing…
+typing-people =
+    { $count ->
+        [one] { $count } person is typing…
+       *[other] { $count } people are typing…
+    }
+typing-and = {" "}and{" "}
+typing-and-others =
+    { $count ->
+        [one] {" "}and { $count } other
+       *[other] {" "}and { $count } others
+    }
+notifications-friend-requests =
+    { $count ->
+        [one] { $count } friend request
+       *[other] { $count } friend requests
+    }
+notifications-message-requests =
+    { $count ->
+        [one] { $count } message request
+       *[other] { $count } message requests
+    }
+embeds-open-video = Open video…
+forum-settings-select-emoji = Select emoji
+attachments-gallery-previous = Previous (←)
+attachments-gallery-next = Next (→)
+search-jump = Jump
+pending-sending-message = Sending message…
+slash-builtin-gif = Search animated GIFs.
+slash-builtin-me = Display text with emphasis.
+slash-builtin-msg = Message a user.
+slash-builtin-shrug = Append a shrug to your message.
+slash-builtin-spoiler = Wrap text in spoiler markers.
+slash-builtin-sticker = Search your stickers.
+slash-builtin-tableflip = Append a table flip to your message.
+slash-builtin-unflip = Put the table back.
+slash-commands-built-in = Built-In
+slash-commands-all-commands = All commands
+slash-commands-waiting-for-application = Waiting for the application…
+slash-commands-unavailable-arguments-kept = This command is unavailable. Your arguments are kept.
+slash-commands-optional-detail = { $detail } · Optional
+slash-commands-no-commands-match = No commands match
 ## Settings > Network
 network-mode-group = Connection
 network-mode-label = Route
@@ -5566,6 +5797,585 @@ timeline-folded-messages-hide =
         [one] Hide message
        *[other] Hide messages
     }
+avatars-group-label = Group { $name }
+avatars-server-label = Server { $name }
+avatars-view-profile = View profile for { $name }
+channel-permissions-role-fallback = Role { $id }
+channel-permissions-member-fallback = Member { $id }
+markdown-code-block-label = Code block: { $code }
+markdown-code-block-label-language = Code block ({ $language }): { $code }
+markdown-emoji-details = Show emoji details: { $name }
+mentions-role-label = @{ $name }, role
+mentions-emoji-from-server = { $name } from { $server }
+timeline-earlier-message-view-original = Earlier message · View original
+timeline-unsupported-message-type = Unsupported message type { $kind } · Preview unavailable
+timeline-poll-preview-unavailable = Poll · Preview unavailable
+timeline-sticker-preview-unavailable = Sticker · Preview unavailable
+timeline-components-preview-unavailable = Components · Preview unavailable
+keybinds-unassigned = Unassigned
+local-time-a-few-seconds = a few seconds
+local-time-a-minute = a minute
+local-time-an-hour = an hour
+local-time-hours =
+    { $count ->
+        [one] { $count } hour
+       *[other] { $count } hours
+    }
+local-time-a-day = a day
+local-time-a-month = a month
+local-time-months =
+    { $count ->
+        [one] { $count } month
+       *[other] { $count } months
+    }
+local-time-a-year = a year
+local-time-years =
+    { $count ->
+        [one] { $count } year
+       *[other] { $count } years
+    }
+local-time-in = in { $amount }
+local-time-ago = { $amount } ago
+server-admin-error-emoji-preparing = Wait for the current emoji images to finish preparing or uploading.
+server-admin-error-finish-uploads = Finish the current uploads first. Choose up to 10 images at a time.
+server-admin-error-unsaved-navigation = Save or discard your server settings changes before opening the conversation.
+server-admin-error-emoji-limits = The selected images exceed the emoji upload limits.
+server-admin-error-emoji-upload = This emoji cannot be uploaded. Check its name, available slots, and your permissions.
+server-admin-prune-members-removed =
+    { $count ->
+        [one] { $count } member would be removed.
+       *[other] { $count } members would be removed.
+    }
+server-roles-error-move = This role cannot be moved. Reload the roles and check your permissions.
+server-roles-error-save = Could not save this role. Check the name, permissions, and your role hierarchy.
+server-roles-error-members = Role members could not be loaded. Reload or change the search to try again.
+server-roles-manage-members-count = Manage Members ({ $count })
+server-settings-error-icon-too-large = The prepared icon is too large.
+server-settings-error-invalid-profile = Use a server name of 2–100 characters, a description of up to 300 characters, and valid traits without control characters.
+server-settings-error-save = Could not save these changes. Check the selected channels, reconnect, or reload the server settings and try again.
+slash-commands-error-free-draft-space = Free some draft space before choosing a command.
+slash-commands-matching = Commands matching /{ $query }
+channel-menu-preferences-full = Saved channel preferences are full. Remove a favorite or pin, or expand a category.
+channel-menu-updating-settings = Updating channel settings…
+channel-menu-action-not-started = The channel action could not be started.
+server-integrations-error-update = Could not update integrations. Check your permissions and connection, then reload.
+server-integrations-webhook-count =
+    { $count ->
+        [one] { $count } webhook
+       *[other] { $count } webhooks
+    }
+server-integrations-unknown-channel = Unknown channel
+group-menu-error-icon-too-large = Group icon exceeds the size limit
+join-server-error-icon-too-large = Prepared icon is too large
+server-stickers-error-too-large = Prepared sticker exceeds 512 KB
+components-button-fallback = Button
+embeds-soundcloud-track = SoundCloud track
+guild-folders-server-folder = Server folder
+profiles-activity-artwork = { $name } activity artwork
+profiles-activity-remaining = { $time } remaining
+profiles-game-fallback = Game { $id }
+profiles-activity-badge = Activity badge
+profiles-server-tag-badge = Server tag badge
+composer-game-icon = Game
+screen-source-kind-screen = Screen
+screen-source-kind-system-dialog = System permission dialog
+search-filters-error-choose-user = Choose a user from the suggestions.
+search-filters-error-choose-channel = Choose a channel from the suggestions.
+search-filters-error-date = Enter dates as YYYY-MM-DD, after January 1, 2015.
+stickers-from-source = from { $source }
+stickers-add-sticker = Add Sticker
+stickers-recently-used = Recently Used
+switcher-friend = Friend
+server-audit-log-unknown-time = Unknown time
+server-audit-log-yesterday = Yesterday
+server-audit-log-date-at-time = { $date } at { $time }
+server-audit-log-reason = Reason: { $reason }
+server-audit-log-with-code = With code { $code }
+server-audit-log-for-channel = For channel #{ $channel }
+server-audit-log-unlimited-uses = With unlimited uses
+server-audit-log-limited-uses =
+    { $count ->
+        [one] With a limit of { $count } use
+       *[other] With a limit of { $count } uses
+    }
+server-audit-log-never-expires = Which never expires
+server-audit-log-expires-days =
+    { $count ->
+        [one] Which expires after { $count } day
+       *[other] Which expires after { $count } days
+    }
+server-audit-log-expires-hours =
+    { $count ->
+        [one] Which expires after { $count } hour
+       *[other] Which expires after { $count } hours
+    }
+server-audit-log-expires-seconds =
+    { $count ->
+        [one] Which expires after { $count } second
+       *[other] Which expires after { $count } seconds
+    }
+server-audit-log-temporary-membership-on = With temporary membership on
+server-audit-log-temporary-membership-off = With temporary membership off
+server-audit-log-removed = Removed { $field }: { $value }
+server-audit-log-not-provided = Not provided
+voice-stop-watching-this-stream = Stop watching this stream
+voice-connecting-to-stream = Connecting to the stream…
+voice-screen-share-requirements = Screen sharing requires a connected call and video permission on a supported desktop.
+voice-screen-share-system-audio-failed = System audio stopped; video will keep sharing without audio. Check your output device.
+markdown-unknown-game = Unknown game ({ $id })
+markdown-user-fallback = User { $id }
+markdown-copy-code = Copy code
+mentions-unknown-channel = Unknown channel ({ $id })
+pending-uploading-file = Uploading { $name }
+pending-uploading-files =
+    { $count ->
+        [one] Uploading { $count } file
+       *[other] Uploading { $count } files
+    }
+pending-preparing-upload-size = Preparing upload · { $size }
+pending-preparing-upload = Preparing upload…
+timeline-new-messages-divider = New messages
+timeline-message-label = Message by { $name }. Tab for actions.
+timeline-message-label-mentioned = Message by { $name }. Mentions you. Tab for actions.
+extensions-capability-rich-presence = Publish custom activity while activity sharing is enabled
+extensions-capability-image-sharing = Enable explicit emoji and sticker image attachment selection
+extensions-capability-appearance = Customize app colors, typography and control styling
+extensions-capability-message-events = Read live message events and text in the active conversation
+extensions-capability-selected-message = Read the message I choose for an action
+extensions-capability-context-menus = Add actions to user, channel, server and role menus
+extensions-capability-interface-tweaks = Change how parts of the interface look or behave
+extensions-capability-interface-ui = Replace the main panes with the plugin's own list of rows
+extensions-capability-start-screen = Replace the start screen's logo and text with the plugin's images and text, on this device before sign-in
+extensions-capability-local-messages = Show a private message preview in the current conversation
+extensions-capability-background-effects = Change my notification and mute settings without asking each time
+extensions-capability-message-alternatives = Show alternative text with a switch back; with message events, read text coming into view in the open conversation
+extensions-capability-composer = Read my draft and propose text changes
+extensions-capability-composer-status = Read draft changes and display short status text beside the composer
+extensions-capability-storage = Store up to 1 MiB of local data for this account
+extensions-capability-app-context = Read my account and current conversation details
+extensions-capability-account-profile = Read my loaded profile, including biography and pronouns
+extensions-capability-guild-directory = Read my loaded server names and identifiers
+extensions-capability-channel-details = Read current channel metadata, recipients and permissions
+extensions-capability-data-events = Receive changes to separately granted account and conversation data
+extensions-capability-message-content = Read loaded embed text, stickers and message reference metadata
+extensions-capability-forum-data = Read loaded forum and thread summaries
+extensions-capability-conversation-activity = Read current typing users and loaded pins; observe reactions
+extensions-capability-channel-metadata = Read loaded channel topics, categories, thread details and permissions
+extensions-capability-member-details = Read loaded server members, roles and server profiles
+extensions-capability-channel-directory = Read the list of loaded, readable conversations
+extensions-capability-message-details = Read loaded message replies, mentions, attachment metadata and reactions
+extensions-capability-relationships = Read my loaded friends, requests, blocked and ignored users
+extensions-capability-timeline = Read loaded messages in the active conversation
+extensions-capability-members = Read loaded members of the active conversation
+extensions-capability-presence = Read loaded user presence status
+extensions-capability-voice-state = Read call state and the people in voice channels I can see, with names, mute, deafen and speaking
+extensions-capability-read-state = Read unread and mention counts in the active conversation
+extensions-capability-local-settings = Read local reading settings and propose changes for approval
+extensions-capability-notification-settings = Read local sound and notification settings and propose changes for approval
+extensions-capability-message-send = Propose sending messages for approval
+extensions-capability-message-manage = Propose editing, deleting or pinning messages for approval
+extensions-capability-reactions-control = Propose adding or removing my reactions for approval
+extensions-capability-read-state-control = Propose marking conversations read or unread for approval
+extensions-capability-threads-control = Propose creating and managing threads or forum posts for approval
+extensions-capability-channel-control = Propose channel, category, group conversation and mute changes for approval
+extensions-capability-server-control = Propose server settings, invites, emoji and membership changes for approval
+extensions-capability-role-control = Propose server role changes for approval
+extensions-capability-moderation-control = Propose member role, nickname, kick and prune actions for approval
+extensions-capability-media-control = Propose camera, screen-share and local media-device changes for approval
+extensions-capability-action-feedback = Receive whether a confirmed app action was accepted by Serein
+extensions-capability-data-queries = Request and read bounded search, pin, thread, member, profile and GIF results
+extensions-capability-messaging-settings = Read and propose account messaging privacy changes for approval
+extensions-capability-guild-folders = Read and propose server-folder changes for approval
+extensions-capability-relationship-control = Propose friend, block, nickname and note changes for approval
+extensions-capability-account-control = Read own presence and activity-sharing preferences; propose account changes for approval
+extensions-capability-audio-settings = Read audio preferences; propose audio settings, participant and stream volume changes for approval
+extensions-capability-voice-connect = Propose joining, ringing or declining calls for approval
+extensions-capability-camera-control = Propose enabling or disabling my camera for approval
+extensions-capability-navigation = Propose opening conversations, profiles, search and app views
+extensions-capability-local-notices = Propose local notices for approval
+extensions-capability-clipboard-write = Propose clipboard text for approval
+extensions-capability-voice-control = Propose call mute/deafen, leaving or watching a stream for approval
+extensions-capability-app-events = Receive app lifecycle and navigation events while enabled
+extensions-capability-deleted-messages = Keep loaded deleted messages in session memory while enabled
+extensions-capability-external-navigation = Propose opening an external HTTPS link in the browser for approval
+extension-app-on = on
+extension-app-off = off
+extension-app-none = none
+extension-app-request-message-search =
+    Search the current conversation for:
+    { $query }
+extension-app-request-pins = Load pinned messages in the current conversation
+extension-app-request-member-search =
+    Search members in channel { $channel } for:
+    { $query }
+extension-app-request-profile = Load the profile for user { $user }
+extension-app-request-gif-results = Load GIF results for { $query }
+extension-app-request-gif-categories = Load GIF categories
+extension-app-set-messaging-settings = Change account messaging privacy settings
+extension-app-set-guild-folders = Replace the account's server-folder layout
+extension-app-open-join-server = Open the join-server flow for invite { $invite }
+extension-app-send-server-invite = Send an invite to server { $server } to friend { $user }
+extension-app-open-group-editor = Open group conversation settings for channel { $channel }
+extension-app-open-external-link =
+    Open this external URL in the browser:
+    { $url }
+extension-app-send-message =
+    Send a message to channel { $channel }:
+    { $content }
+extension-app-send-reply =
+    Reply to message { $message } in channel { $channel } (mention author: { $mention }):
+    { $content }
+extension-app-send-sticker = Send sticker { $sticker } to channel { $channel }
+extension-app-forward-message =
+    Forward message { $message } from channel { $channel } to: { $targets }
+    Note: { $note }
+extension-app-edit-message =
+    Replace message { $message } in channel { $channel } with:
+    { $content }
+extension-app-delete-message = Permanently delete message { $message } in channel { $channel }. This cannot be undone.
+extension-app-add-reaction = Add your reaction { $emoji } on message { $message } in channel { $channel }
+extension-app-remove-reaction = Remove your reaction { $emoji } on message { $message } in channel { $channel }
+extension-app-pin-message = Pin message { $message } in channel { $channel }
+extension-app-unpin-message = Unpin message { $message } in channel { $channel }
+extension-app-mark-read = Mark channel { $channel } read through message { $message }
+extension-app-mark-unread = Mark channel { $channel } unread from message { $message }
+extension-app-mark-channel-read = Mark channel { $channel } read
+extension-app-mark-server-read = Mark server { $server } read
+extension-app-jump-to-unread = Open the current conversation's unread messages
+extension-app-create-thread =
+    Create thread in channel { $channel }:
+    { $name }
+    Starter message: { $starter }
+extension-app-create-forum-post =
+    Publish post in channel { $channel }:
+    { $title }
+    { "" }
+    { $content }
+extension-app-archive-thread = Archive thread { $thread }
+extension-app-unarchive-thread = Unarchive thread { $thread }
+extension-app-lock-thread = Lock thread { $thread }
+extension-app-unlock-thread = Unlock thread { $thread }
+extension-app-follow-thread = Follow thread { $thread }
+extension-app-unfollow-thread = Unfollow thread { $thread }
+extension-app-pin-forum-post = Pin forum post { $thread }
+extension-app-unpin-forum-post = Unpin forum post { $thread }
+extension-app-rename-thread =
+    Rename thread { $thread }:
+    { $name }
+extension-app-open-friend-dm = Open direct messages with friend { $user }
+extension-app-set-friend-nickname =
+    Set nickname for friend { $user } (empty clears it):
+    { $text }
+extension-app-set-user-note =
+    Replace your note for user { $user } (empty clears it):
+    { $text }
+extension-app-add-friend =
+    Send a friend request to:
+    { $username }
+extension-app-remove-friend = Remove user { $user } from your friends
+extension-app-accept-friend-request = Accept friend request from user { $user }
+extension-app-reject-friend-request = Reject friend request from user { $user }
+extension-app-block-user = Block user { $user }
+extension-app-unblock-user = Unblock user { $user }
+extension-app-enable-activity-sharing = Enable sharing detected game activity
+extension-app-disable-activity-sharing = Disable sharing detected game activity
+extension-app-change-profile = Change your Discord profile:
+extension-app-bio = Bio (empty clears it)
+extension-app-pronouns = Pronouns (empty clears them)
+extension-app-accent-color = Accent color
+extension-app-clear-display-name = Clear display name
+extension-app-clear-accent-color = Clear accent color
+extension-app-change-status = Change your status:
+extension-app-custom-status = Custom status (empty clears it)
+extension-app-clear-after = Clear after seconds (0 means never)
+extension-app-change-audio-settings = Change device audio settings:
+extension-app-input-gain = Input gain (%)
+extension-app-output-gain = Output gain (%)
+extension-app-automatic-gain = Automatic gain
+extension-app-microphone-sensitivity = Microphone sensitivity (dBFS)
+extension-app-microphone-always-open = Microphone sensitivity: always open
+extension-app-change-participant-audio = Change local audio for participant { $user }:
+extension-app-volume = Volume (%)
+extension-app-locally-muted = Locally muted
+extension-app-change-stream-audio = Change local screen-share audio:
+extension-app-muted = Muted
+extension-app-watch-stream = Watch the current stream from participant { $user }
+extension-app-stop-watching = Stop watching the current stream
+extension-app-decline-call = Decline the incoming call in channel { $channel }
+extension-app-join-voice =
+    Join voice in channel { $channel }
+    Ring recipients: { $ring }
+    Microphone muted: { $muted }
+    Deafened: { $deafened }
+    Joining with an unmuted microphone can transmit your audio. Switching calls also requires the native switch confirmation.
+extension-app-enable-camera = Enable your camera in the current call. Your video will be shared with call participants.
+extension-app-disable-camera = Disable your camera in the current call
+extension-app-open-attachment-picker = Open the system file picker to attach files in channel { $channel }
+extension-app-unchanged = unchanged
+extension-app-select-audio-devices =
+    Select local audio devices
+    Microphone: { $input }
+    Speakers: { $output }
+extension-app-refresh-media-devices = Refresh local microphones, speakers and cameras
+extension-app-select-camera = Select local camera: { $device }
+extension-app-system-default = system default
+extension-app-open-screen-share-picker = Open the native screen-share picker for the current call
+extension-app-stop-screen-share = Stop sharing your screen in the current call
+extension-app-channel-mute-off = Change mute for channel { $channel } to off
+extension-app-channel-mute-forever = Change mute for channel { $channel } to forever
+extension-app-channel-mute-seconds = Change mute for channel { $channel } to { $seconds } seconds
+extension-app-channel-notifications = Set notification level { $level } for channel { $channel }
+extension-app-hide-muted-channels = Hide muted channels in server { $server }
+extension-app-show-muted-channels = Show muted channels in server { $server }
+extension-app-notify-all = notify for all messages
+extension-app-notify-mentions = notify only for mentions
+extension-app-notify-nothing = notify for nothing
+extension-app-notify-default = use the server's default notifications
+extension-app-mute = mute
+extension-app-unmute = unmute
+extension-app-suppress-everyone = suppress @everyone and @here
+extension-app-allow-everyone = allow @everyone and @here
+extension-app-suppress-roles = suppress role mentions
+extension-app-allow-roles = allow role mentions
+extension-app-server-notifications = In server { $server }: { $changes }
+extension-app-create-channel =
+    Create { $kind } channel in server { $server }:
+    { $name }
+extension-app-create-category =
+    Create category in server { $server }:
+    { $name }
+extension-app-duplicate-channel =
+    Duplicate channel { $channel } as:
+    { $name }
+extension-app-edit-channel =
+    Edit channel { $channel }:
+    Name: { $name }
+    Topic: { $topic }
+extension-app-delete-channel = Permanently delete channel { $channel }. This cannot be undone.
+extension-app-move-channel = Move channel { $channel } to parent { $parent } at position { $position }
+extension-app-automatic = automatic
+extension-app-create-server-invite =
+    Create invite for server { $server }
+    Channel: { $channel }
+    Expires after: { $seconds } seconds
+    Maximum uses: { $uses }
+    Temporary membership: { $temporary }
+extension-app-leave-server = Leave server { $server }. This removes it from your account.
+extension-app-update-server-settings = Change settings for server { $server }
+extension-app-create-role = Create role in server { $server }: { $name }
+extension-app-new-role = new role
+extension-app-edit-role = Edit role { $role } in server { $server }
+extension-app-delete-role = Permanently delete role { $role } from server { $server }. This cannot be undone.
+extension-app-move-role = Move role { $role } in server { $server } to position { $position }
+extension-app-assign-member-role = Assign role { $role } to member { $user } in server { $server }
+extension-app-remove-member-role = Remove role { $role } from member { $user } in server { $server }
+extension-app-set-member-nickname =
+    Set member { $user }'s nickname in server { $server }:
+    { $nickname }
+extension-app-kick-member = Kick member { $user } from server { $server }. They will lose access immediately.
+extension-app-prune-members = Prune members inactive for { $days } days in server { $server }
+extension-app-preview-prune-members = Preview pruning members inactive for { $days } days in server { $server }
+extension-app-show-member-list = Show the member list in server { $server }
+extension-app-hide-member-list = Hide the member list in server { $server }
+extension-app-rename-emoji = Rename emoji { $emoji } in server { $server } to { $name }
+extension-app-delete-emoji = Permanently delete emoji { $emoji } from server { $server }. This cannot be undone.
+extension-app-leave-group = Leave group conversation { $channel }
+extension-app-rename-group =
+    Rename group conversation { $channel }:
+    { $name }
+extension-app-close-dm = Close direct conversation { $channel }
+extension-app-mute-conversation = Mute conversation { $channel }
+extension-app-unmute-conversation = Unmute conversation { $channel }
+extension-app-navigate = Open channel { $channel }
+extension-app-home = Open Friends / Home
+extension-app-open-profile = Open profile for user { $user }
+extension-app-jump-to-message = Open message { $message } in channel { $channel }
+extension-app-search =
+    Search this conversation for:
+    { $query }
+extension-app-notice =
+    Show this local notice:
+    { $text }
+extension-app-copy-text =
+    Replace clipboard text with:
+    { $text }
+extension-app-set-voice = Set the current call to { $muted } and { $deafened }
+extension-app-muted-state = muted
+extension-app-unmuted-state = unmuted
+extension-app-deafened-state = deafened
+extension-app-undeafened-state = undeafened
+extension-app-leave-voice = Leave the current voice call
+extension-app-change-local-settings = Change local reading settings:
+extension-app-show-members = Show members
+extension-app-hide-media-links = Hide media links
+extension-app-scroll-speed = Scroll speed
+extension-app-change-notification-settings = Change local notification settings:
+extension-app-sound-volume = Sound volume
+extension-app-sound-new-message = New message sound
+extension-app-sound-current-channel = Current channel sound
+extension-app-sound-incoming-ring = Incoming ring
+extension-app-sound-outgoing-ring = Outgoing ring
+extension-app-sound-disable = Disable sounds
+extension-app-sound-unread-badge = Unread badge
+extension-app-sound-mute = Mute sound
+extension-app-sound-unmute = Unmute sound
+extension-app-sound-deafen = Deafen sound
+extension-app-sound-undeafen = Undeafen sound
+extension-app-sound-camera-on = Camera on sound
+extension-app-sound-screen-share = Screen share sound
+extension-app-sound-user-join = User join sound
+extension-app-sound-user-leave = User leave sound
+extension-app-apply-delete-message = Apply: Delete message
+extension-app-apply-send-message = Apply: Send message
+extension-app-apply-join-call = Apply: Join call
+extension-app-apply-enable-camera = Apply: Enable camera
+extension-app-apply-open-external-link = Apply: Open external link
+extension-app-apply-confirm-action = Apply: Confirm action
+extension-app-apply-copy-text = Apply: Copy text
+extension-app-apply-show-notice = Apply: Show notice
+extension-app-apply-change-call-audio = Apply: Change call audio
+extension-app-apply-leave-call = Apply: Leave call
+extension-app-apply-change-settings = Apply: Change settings
+extension-app-apply-change-notifications = Apply: Change notifications
+extension-app-apply-search = Apply: Search
+extension-app-apply-open-view = Apply: Open view
+extension-app-open-view-friends = Open Friends / Home
+extension-app-open-view-search = Open conversation search
+extension-app-open-view-pins = Open pinned messages
+extension-app-open-view-members = Open conversation members
+extension-app-open-view-threads = Open threads
+extension-app-open-view-settings = Open general settings
+extension-app-open-view-account = Open account settings
+extension-app-open-view-profile-settings = Open profile settings
+extension-app-open-view-appearance = Open appearance settings
+extension-app-open-view-messaging-permissions = Open messaging permission settings
+extension-app-open-view-notifications = Open notification settings
+extension-app-open-view-activity = Open activity settings
+extension-app-open-view-extensions = Open extensions settings
+extension-app-open-view-themes = Open theme settings
+extension-app-open-view-voice-settings = Open voice settings
+extension-app-open-view-keybinds = Open keyboard shortcut settings
+extension-app-open-view-storage = Open data and privacy settings
+extension-app-open-view-updates = Open update settings
+extension-app-background-change-failed = A background change from { $plugin } was not applied: { $error }
+extensions-ui-menu-action-discarded = Menu action discarded because the account changed.
+extensions-ui-background-changes-dropped = Background changes from { $id } were dropped: too many are waiting
+extensions-ui-result-discarded = Result discarded because the conversation or draft changed.
+extensions-ui-busy = Extensions are busy. Try again after the current action finishes.
+extensions-ui-disable = Disable
+extensions-ui-extension-tool = Extension tool
+extensions-ui-rich-presence-subtitle = Create your activity, preview it, then apply when ready.
+extensions-ui-draft-changed = The draft changed or the proposal exceeds the draft limit.
+extension-error-invalid-identifier = Invalid identifier
+extension-error-this-action-is-no-longer-available-refresh-the = This action is no longer available; refresh the app data
+extension-error-the-friend-is-unavailable-or-server-settings-need = The friend is unavailable or server settings need attention
+extension-error-opening-this-direct-conversation-is-no-longer-available = Opening this direct conversation is no longer available
+extension-error-this-user-is-not-available-in-the-current = This user is not available in the current session
+extension-error-invalid-presence-status = Invalid presence status
+extension-error-system-clock-is-unavailable = System clock is unavailable
+extension-error-system-clock-is-out-of-range = System clock is out of range
+extension-error-expiry-is-out-of-range = Expiry is out of range
+extension-error-invalid-presence-preferences = Invalid presence preferences
+extension-error-invalid-microphone-profile = Invalid microphone profile
+extension-error-invalid-suppression-mode = Invalid suppression mode
+extension-error-invalid-microphone-processing-settings = Invalid microphone processing settings
+extension-error-there-is-no-active-voice-call = There is no active voice call
+extension-error-this-remote-participant-is-no-longer-in-the = This remote participant is no longer in the call
+extension-error-the-local-participant-mute-limit-has-been-reached = The local participant mute limit has been reached
+extension-error-there-is-no-watched-stream = There is no watched stream
+extension-error-the-selected-conversation-is-no-longer-available = The selected conversation is no longer available
+extension-error-the-microphone-is-no-longer-available = The microphone is no longer available
+extension-error-the-speaker-device-is-no-longer-available = The speaker device is no longer available
+extension-error-the-camera-is-no-longer-available = The camera is no longer available
+extension-error-screen-sharing-is-unavailable-in-the-current-call = Screen sharing is unavailable in the current call
+extension-error-there-is-no-active-screen-share = There is no active screen share
+extension-error-this-stream-is-no-longer-available = This stream is no longer available
+extension-error-this-incoming-call-is-no-longer-available = This incoming call is no longer available
+extension-error-the-selected-conversation-changed-or-is-no-longer = The selected conversation changed or is no longer accessible
+extension-error-invalid-custom-emoji-name = Invalid custom emoji name
+extension-error-invalid-reaction-emoji = Invalid reaction emoji
+extension-error-invalid-pin-cursor = Invalid pin cursor
+extension-error-the-pin-cursor-changed-request-the-current-page = The pin cursor changed; request the current page again
+extension-error-invalid-archive-cursor = Invalid archive cursor
+extension-error-this-user-is-not-known-in-the-current = This user is not known in the current session
+extension-error-profile-is-unavailable = Profile is unavailable
+extension-error-gif-search-is-unavailable = GIF search is unavailable
+extension-error-messaging-settings-are-unavailable = Messaging settings are unavailable
+extension-error-server-folders-are-unavailable = Server folders are unavailable
+extension-error-the-server-folder-layout-changed-run-the-extension = The server folder layout changed; run the extension again
+extension-error-server-administration-is-unavailable-with-the-current-permissions = Server administration is unavailable with the current permissions
+extension-error-sending-is-unavailable-or-exceeds-the-input-budget = Sending is unavailable or exceeds the input budget
+extension-error-replying-is-unavailable-or-exceeds-the-input-budget = Replying is unavailable or exceeds the input budget
+extension-error-this-sticker-is-unavailable-in-the-current-conversation = This sticker is unavailable in the current conversation
+extension-error-this-conversation-is-no-longer-accessible = This conversation is no longer accessible
+extension-error-marking-this-message-unread-is-unavailable = Marking this message unread is unavailable
+extension-error-unread-navigation-is-unavailable = Unread navigation is unavailable
+extension-error-this-action-is-unavailable-with-the-current-permissions = This action is unavailable with the current permissions, data or pending operation
+extension-error-invalid-permission-allow-mask = Invalid permission allow mask
+extension-error-invalid-permission-deny-mask = Invalid permission deny mask
+extension-error-the-server-has-no-accessible-channel = The server has no accessible channel
+extension-error-the-server-has-no-manageable-channel = The server has no manageable channel
+extension-error-invalid-channel-kind = Invalid channel kind
+extension-error-the-server-has-no-channel-where-invites-can = The server has no channel where invites can be created
+extension-error-invalid-permission-mask = Invalid permission mask
+extension-error-incomplete-role-patch = Incomplete role patch
+extension-error-this-action-is-unavailable-with-the-current-permissions-loaded-data-or-pending-operation = This action is unavailable with the current permissions, loaded data or pending operation
+extension-error-load-this-server-s-settings-before-changing-them = Load this server's settings before changing them
+extension-error-unsupported-app-action = Unsupported app action
+extension-error-background-changes-are-not-granted-for-this-action = Background changes are not granted for this action
+extension-error-the-extension-is-no-longer-enabled = The extension is no longer enabled
+extension-error-the-account-or-conversation-changed-run-the-extension = The account or conversation changed; run the extension again.
+extension-error-the-watched-stream-changed-run-the-extension-again = The watched stream changed; run the extension again.
+extension-error-the-call-changed-run-the-extension-again = The call changed; run the extension again.
+extension-error-invalid-channel-identifier = Invalid channel identifier
+extension-error-camera-capture-is-unavailable = Camera capture is unavailable
+extension-error-no-active-call = No active call
+extension-error-camera-controls-are-unavailable = Camera controls are unavailable
+extension-error-the-external-url-is-invalid = The external URL is invalid
+extension-error-finish-editing-server-settings-first = Finish editing server settings first
+extension-error-search-is-unavailable-while-disconnected = Search is unavailable while disconnected
+extension-error-pinned-messages-are-unavailable = Pinned messages are unavailable
+extension-error-choose-a-conversation-first = Choose a conversation first
+extension-error-threads-are-unavailable-in-this-conversation = Threads are unavailable in this conversation
+extension-error-invalid-user-identifier = Invalid user identifier
+extension-error-this-search-is-unavailable-or-invalid = This search is unavailable or invalid
+extension-error-speaking-is-unavailable-in-this-call = Speaking is unavailable in this call
+extension-error-call-controls-are-unavailable = Call controls are unavailable
+extension-error-this-channel-is-not-readable-in-the-current = This channel is not readable in the current session
+extension-error-invalid-message-identifier = Invalid message identifier
+extension-error-the-voice-call-changed-or-its-controls-are = The voice call changed or its controls are unavailable; run the extension again.
+app-leave-account-title = Leave this account?
+app-leave-session-title = Leave this session?
+app-leave-account-message = Saved text drafts survive the switch; selected files must be reselected. This account stays in the switcher.
+app-leave-session-message = Logging out removes local account data, including saved text drafts; selected files must be reselected.
+app-leave-confirm = Discard and Continue
+app-leave-cancel = Keep Working
+app-leave-note-theme-changes = Unsaved theme changes will be discarded.
+app-leave-note-forgetting = Wait for saved-login removal to finish.
+app-leave-note-extension-cleanup = Removing extension data before closing.
+app-leave-note-cache-cleanup = Cached history cleanup is pending; closing now may leave deleted messages on disk.
+sign-in-forget-title = Forget { $name }?
+sign-in-forget-signed-in-message = This is the account you are signed in with: you will be logged out, and its saved login, cached history and drafts on this device are removed.
+sign-in-forget-message = Its saved login, cached history and drafts on this device are removed. The Discord account itself is untouched; you can sign in again any time.
+sign-in-forget-confirm = Forget account
+sign-in-forget-cancel = Keep
+extension-app-request-public-archives = Load public archived threads for channel { $channel }
+extension-app-request-private-archives = Load private archived threads for channel { $channel }
+extension-app-request-joined-private-archives = Load joined private archived threads for channel { $channel }
+extension-app-open-server-emoji = Open the Emoji settings page for server { $server }
+extension-app-open-server-members = Open the Members settings page for server { $server }
+extension-app-open-server-roles = Open the Roles settings page for server { $server }
+extension-app-open-server-invites = Open the Invites settings page for server { $server }
+extension-app-open-server-audit-log = Open the Audit Log settings page for server { $server }
+extension-app-create-text-channel =
+    Create text channel in server { $server }:
+    { $name }
+extension-app-create-voice-channel =
+    Create voice channel in server { $server }:
+    { $name }
+extension-app-create-forum-channel =
+    Create forum channel in server { $server }:
+    { $name }
 
 ## crates/ui/src/voice.rs (stage)
 # Context: stage
@@ -5631,10 +6441,10 @@ guild-tag-loading = Loading server info…
 guild-tag-open-server = Open server
 guild-tag-retry = Retry
 guild-tag-online = { $count } online
-member-total-count =
+folder-server-count =
     { $count ->
-        [one] { $count } member
-       *[other] { $count } members
+        [one] { $count } server
+       *[other] { $count } servers
     }
 guild-tag-members = Members: { $count }
 guild-tag-close = Close server info
@@ -5646,3 +6456,780 @@ guild-tag-error-capacity = Server info request or response exceeded safe capacit
 guild-tag-error-forbidden = Permission denied.
 guild-tag-error-rate-limited = Rate limited. Wait a moment and try again.
 guild-tag-error-network = Connection failed.
+
+# Native system tray menu
+tray-show = Show Serein
+tray-minimize = Minimize Serein
+tray-mute = Mute
+tray-deafen = Deafen
+tray-restart = Restart Serein
+tray-unread = Unread mentions and DMs: { $count }
+tray-in-voice = In voice: { $channel }
+
+notification-settings-sound-new-message = New Message
+notification-settings-sound-current-channel = New Message in the channel I'm currently reading
+notification-settings-sound-incoming-ring = Incoming Ring
+notification-settings-sound-outgoing-ring = Outgoing Ring
+notification-settings-sound-microphone-muted = Microphone Muted
+notification-settings-sound-microphone-unmuted = Microphone Unmuted
+notification-settings-sound-deafen = Deafen
+notification-settings-sound-undeafen = Undeafen
+notification-settings-sound-camera-on = Camera On
+notification-settings-sound-screen-share-started = Screen Share Started
+notification-settings-sound-call-joined = Call Joined
+notification-settings-sound-user-left-call = User Left Call
+notification-settings-sound-viewer-joined-stream = Viewer Joined Stream
+
+# Keyboard shortcut action labels and help
+keybinds-action-show-shortcuts = Show Keyboard Shortcuts List
+keybinds-action-open-settings = Open Settings
+keybinds-action-switch-conversation = Switch Conversation
+keybinds-action-search-conversation = Search Current Conversation
+keybinds-action-close-overlay = Close Settings or Dialog
+keybinds-action-navigate-back = Navigate Back
+keybinds-action-navigate-forward = Navigate Forward
+keybinds-action-previous-channel = Previous Channel
+keybinds-action-next-channel = Next Channel
+keybinds-action-previous-unread-channel = Previous Unread Channel
+keybinds-action-next-unread-channel = Next Unread Channel
+keybinds-action-previous-server = Previous Server
+keybinds-action-next-server = Next Server
+keybinds-action-toggle-server-list = Toggle Server List
+keybinds-action-mark-channel-read = Mark Channel as Read
+keybinds-action-open-emoji-picker = Open Emoji Picker
+keybinds-action-open-gif-picker = Open GIF Picker
+keybinds-action-open-sticker-picker = Open Sticker Picker
+keybinds-action-insert-new-line = Insert New Line
+keybinds-action-edit-last-message = Edit Last Editable Message
+keybinds-action-bold = Bold
+keybinds-action-italic = Italic
+keybinds-action-underline = Underline
+keybinds-action-strikethrough = Strikethrough
+keybinds-action-inline-code = Inline Code
+keybinds-action-code-block = Code Block
+keybinds-action-push-to-mute = Push to Mute
+keybinds-action-toggle-mute = Toggle Mute
+keybinds-action-toggle-deafen = Toggle Deafen
+keybinds-action-copy-issue-diagnostics = Copy Issue Diagnostics
+keybinds-section-navigation-description = Move around Serein without reaching for the mouse.
+keybinds-section-chat = Chat
+keybinds-section-chat-description = Act on the open conversation.
+keybinds-section-messages-description = Composer shortcuts are only active while you are writing.
+keybinds-section-formatting-description = Apply or remove formatting in the composer.
+keybinds-section-development-description = Copy build and environment information for an issue report.
+keybinds-section-voice-description = Control your microphone and incoming audio during a connected call.
+keybinds-release-delay = Push to Talk Release Delay
+keybinds-release-delay-description = Keep transmitting briefly after you let go, so the end of a word is not cut off.
+keybinds-conflict = Already bound to { $name }.
+keybinds-status-no-global-voice = No voice keybinds are set to work globally. They work while Serein is focused.
+
+# Runtime settings localization
+messaging-permissions-spam-all = Filter all spam
+messaging-permissions-spam-non-friends = Filter messages from non-friends
+messaging-permissions-spam-recommended = Recommended
+messaging-permissions-spam-off = Don't filter spam
+messaging-permissions-allow-other-member-dms = Allow DMs from other server members
+messaging-permissions-filter-unknown-members = Filter messages from server members I may not know
+messaging-permissions-filter-unknown-members-description = Move messages from people you may not know into Message Requests.
+messaging-permissions-friend-everyone = Everyone
+messaging-permissions-friend-friends-of-friends = Friends of friends
+messaging-permissions-friend-server-members-description = Only from servers where you also allow Direct Messages.
+messaging-permissions-personalized-messages = Show personalized messages
+messaging-permissions-personalized-messages-description = Show personalized messages on incoming friend requests. If you accept, the message will still appear in your DMs.
+messaging-permissions-game-friend-dms-description = Let friends from connected games send DMs and invite you to play, even when the game isn't open.
+messaging-permissions-game-dms-same-game = Show only DMs from people who also play the game
+messaging-permissions-game-dms-off = Don't show DMs
+voice-settings-stop-preview = Stop preview
+voice-settings-preview-camera = Preview camera
+voice-settings-profile-isolation = Voice Isolation
+voice-settings-profile-isolation-description = Automatic noise suppression, echo cancellation and automatic gain for speech.
+voice-settings-profile-studio = Studio
+voice-settings-profile-studio-description = Open microphone without suppression, echo cancellation or automatic gain.
+voice-settings-profile-custom = Custom
+voice-settings-profile-custom-description = Choose your noise suppression, sensitivity and processing.
+voice-settings-suppression-fallback = RNNoise is active: this device is too busy for DeepFilterNet.
+voice-settings-input-level = Input level: { $level } dBFS
+voice-settings-suppression-auto-description = Uses DeepFilterNet, and RNNoise when this device is too busy for it.
+voice-settings-suppression-moderate = Moderate
+voice-settings-suppression-very-high = Very high
+voice-settings-microphone-quality = Microphone quality
+voice-settings-microphone-quality-description = What others receive from your microphone in calls. Applies at once.
+voice-settings-quality-channel = Discord standard
+voice-settings-quality-channel-description = The channel's bitrate (64 kb/s unless the server raised it), with recovery from lost packets. Like the Discord app; best on Wi-Fi or mobile connections.
+voice-settings-quality-maximum = Maximum
+voice-settings-quality-maximum-description = Stereo at 510 kb/s, about 0.5 Mb/s upload while you talk, without loss recovery. For music or instruments on a stable wired connection.
+voice-camera-preview-blocked = The preview is off during a call. Turn on your camera in the call to see it here.
+voice-camera-settings-changed = Camera settings changed. Click Preview camera to use them.
+voice-camera-opening = Opening camera…
+voice-camera-local-preview = Local camera preview · not shared
+voice-camera-looking = Looking for cameras…
+voice-camera-discovery-start-failed = Could not start camera device discovery
+voice-camera-not-found = No cameras found. Check the camera connection or virtual camera installation, then refresh.
+voice-camera-loaded = Cameras loaded
+voice-camera-discovery-stopped = Camera device discovery stopped
+voice-camera-discovery-failed = Camera device discovery failed
+keybinds-status-ready = Global voice keybinds are enabled.
+keybinds-status-disabled = Global keybinds are off. Shortcuts work while Serein is focused.
+keybinds-status-wayland-pending = Approve the global voice keybinds in your desktop's dialog.
+keybinds-status-wayland-unavailable = Global voice keybinds were denied or the desktop GlobalShortcuts portal is unavailable; they still work while Serein is focused.
+keybinds-status-unavailable = Global voice keybinds are unavailable on this system; they work while Serein is focused.
+keybinds-status-invalid = One or more voice bindings cannot be registered globally; they still work while Serein is focused.
+keybinds-status-modifier-required = Add Ctrl, Alt, Shift, or Command to use a voice binding globally; it still works while Serein is focused.
+keybinds-status-input-monitoring = Allow Serein in System Settings > Privacy & Security > Input Monitoring to use single-key voice bindings in other apps.
+extensions-ui-add-tool = Add a new tool to your conversations.
+extensions-ui-description-anonymise-file-names = Gives files you attach a random name so the original file name is never sent. Available on all platforms.
+extensions-ui-description-clear-urls = Automatically removes tracking elements from URLs you send. Available on all platforms.
+extensions-ui-description-copy-emoji-markdown = Copy emojis as formatted strings like <:blobcatcozy:1026533070955872337> from the emoji picker and reactions.
+extensions-ui-description-reverse-image-search = Search any image with Google Lens, Bing, Yandex, TinEye or SauceNAO from its right-click menu.
+extensions-ui-description-thinner-dark-text = Draws light text on dark backgrounds without thickening its edges, closer to a web browser.
+extensions-ui-description-light-text = Draws regular text with a lighter face of the font when it has one, in light and dark mode.
+extensions-ui-description-message-delete-protector = Keep messages already seen in this session visible in red after deletion. Cleared when disabled or signed out.
+voice-settings-suppression-low = Low
+voice-settings-suppression-high = High
+
+## Theme editor runtime labels
+
+theme-editor-runtime-save-name = Add a theme name and creator name before saving.
+theme-editor-runtime-save-license = Add a license and version before saving.
+theme-editor-runtime-save-manifest = Check the license, version, and optional source URL.
+theme-editor-runtime-save-color = Correct the highlighted color value.
+theme-editor-runtime-save-opacity = Keep image and section opacity between 0% and 100%.
+theme-editor-runtime-save-gradient = Correct the highlighted gradient value.
+theme-editor-runtime-save-settings = Check the remaining theme settings before saving.
+theme-editor-runtime-placeholder-name = My theme
+theme-editor-runtime-placeholder-author = Your name
+theme-editor-runtime-image-fit = Image fit
+theme-editor-runtime-start-color = Start color
+theme-editor-runtime-end-color = End color
+theme-editor-runtime-body-text = Body text
+theme-editor-runtime-headings = Headings
+theme-editor-runtime-buttons = Buttons
+theme-editor-runtime-icons = Icons
+theme-editor-runtime-small-text = Small text
+theme-editor-runtime-code = Code
+theme-editor-runtime-control-height = Control height
+theme-editor-runtime-item-spacing = Item spacing
+theme-editor-runtime-button-padding = Button padding
+theme-editor-runtime-control-corners = Control corners
+theme-editor-runtime-window-corners = Window corners
+theme-editor-runtime-menu-corners = Menu corners
+theme-editor-runtime-discard-title = Discard unsaved theme?
+theme-editor-runtime-discard-description = Your changes have not been saved.
+theme-editor-runtime-top = Top
+theme-editor-runtime-header = Header
+theme-editor-runtime-window-background = Window background
+theme-editor-runtime-sidebar = Sidebar
+theme-editor-runtime-message-area = Message area
+theme-editor-runtime-cards = Cards & message input
+theme-editor-runtime-hover = Hover
+theme-editor-runtime-selection = Selection
+theme-editor-runtime-borders = Borders
+theme-editor-runtime-secondary-text = Secondary text
+theme-editor-runtime-accent-text = Text on accent
+theme-editor-runtime-success = Success
+theme-editor-runtime-warning = Warning
+theme-editor-runtime-danger = Error & danger
+theme-editor-runtime-mention-background = Mention background
+theme-editor-runtime-mention-text = Mention text
+theme-editor-runtime-accent-description = Buttons, selection and highlights
+theme-editor-runtime-text-description = Messages and regular labels
+theme-editor-runtime-muted-description = Timestamps and supporting text
+theme-editor-runtime-sidebar-description = Channel, conversation and member lists
+theme-editor-runtime-message-description = Background behind your messages
+theme-editor-runtime-horizontal = Horizontal
+theme-editor-runtime-vertical = Vertical
+
+## Rich presence runtime labels
+
+rich-presence-runtime-profile-preview = PROFILE PREVIEW
+rich-presence-runtime-artwork-placeholder = Artwork resolves when applied. This draft preview uses placeholders.
+rich-presence-runtime-empty-title = Your activity goes here
+rich-presence-runtime-empty-description = Enter an application ID and activity name, then choose Preview.
+rich-presence-runtime-sharing-off = Activity sharing is off. Enable it in Settings > Registered Games to publish your presence.
+rich-presence-runtime-demo = Offline demo. Nothing is published.
+rich-presence-runtime-offline = Offline. Your saved activity will wait for a connection.
+rich-presence-runtime-sharing-hint = Enable activity sharing in Settings > Registered Games. Invisible hides your activity.
+rich-presence-runtime-party = Party: { $current } / { $max }
+rich-presence-runtime-timer-elapsed = Elapsed since starting; applying edits keeps the timer.
+rich-presence-runtime-timer-local-day = Timer starts at local midnight.
+
+## Local storage progress
+
+settings-storage-status-loading-appearance = Loading local appearance…
+settings-storage-status-saving = Saving local changes…
+settings-storage-status-saved = Local changes saved
+settings-storage-status-waiting-clear = Waiting to clear cached history; cached history temporarily disabled
+settings-storage-status-cleared = Cached history cleared; saved drafts preserved
+settings-storage-status-cleared-disabled = Requested history cleanup completed; history cache remains disabled until restart after a storage failure
+settings-storage-status-drafts-restored = Saved drafts restored; check the conversation before resending recovered text
+
+slash-commands-permission-channel = You don't have permission to use this command in this channel.
+slash-commands-unavailable-here = Application commands are unavailable in this conversation
+slash-commands-finish-interaction = Finish the current application interaction first
+slash-commands-refresh-first = Refresh the application command list first
+slash-commands-no-longer-available = This command is no longer available
+slash-commands-permission-here = You don't have permission to use this command here
+slash-commands-enter-channel-id = Enter a channel identifier
+slash-commands-accessible-channel = Choose an accessible channel of the requested type
+slash-commands-start-failed = Application interaction could not be started
+
+voice-join-already-here = You are already in this call.
+voice-join-permissions = Joining this channel is unavailable with current permission information.
+voice-join-preview = Calls are unavailable in the offline preview. No microphone is accessed.
+voice-join-session = Voice is unavailable in this session.
+voice-join-reconnect = Reconnect to Discord before calling.
+voice-join-wait = Waiting for the previous call to disconnect.
+voice-join-limit = This call has too many participants
+voice-join-full = This voice channel is full
+voice-join-unavailable = Joining this call is no longer available
+voice-join-another = You are already in another call
+
+sign-in-status-connecting = Connecting to Discord…
+sign-in-status-reconnecting = Reconnecting to Discord…
+sign-in-status-waiting = Waiting for Discord login
+sign-in-status-crashed = The login window closed unexpectedly. Try again.
+sign-in-status-webkit = WebKitGTK 6.0 is needed to open this window. Install it and try again.
+sign-in-status-incomplete = Login did not finish. Try again.
+sign-in-status-expired = Your session expired. Sign in again.
+sign-in-status-challenged = Discord asked for a security check Serein cannot complete. Finish it in the official client.
+sign-in-status-forbidden = Permission denied
+sign-in-status-restricted = Discord needs attention on your account. Check the official client.
+sign-in-status-blocked = Discord blocked this request. Check the official client.
+sign-in-status-network = Connection failed
+sign-in-status-ambiguous = Could not confirm that it went through. Check the official client before retrying.
+sign-in-status-protocol = Discord sent a response Serein cannot read.
+sign-in-status-capacity = Too much data to handle safely. Connection stopped.
+sign-in-status-invalid = That is not a valid user session.
+sign-in-status-removing = Removing saved login…
+sign-in-status-store-unreachable = Could not reach the credential store. The saved login may remain.
+sign-in-status-reading = Reading the saved login for that account…
+sign-in-status-read-failed = Could not read the saved login. Sign in again.
+sign-in-status-account-removed = Saved account removed from this device
+sign-in-status-missing = No saved login for that account. Sign in again to refresh it.
+sign-in-status-switch-failed = Could not save this account for switching. Sign in again to retry.
+sign-in-status-stored = Login saved in the OS credential store
+sign-in-status-file = No OS keyring found. The login is saved in a private file in Serein's data folder.
+sign-in-status-save-failed = Could not save the login. You will need to sign in again next time.
+sign-in-status-removed = Saved login removed
+sign-in-status-remove-failed = Could not remove the saved login from the OS credential store.
+sign-in-status-saved-invalid = The saved login is no longer valid. Sign in again.
+sign-in-status-store-timeout = The credential store did not respond. Sign in again.
+
+# Server settings: tag, boosts, access, moderation, community and template pages
+server-tools-cancel = Cancel
+server-tools-loading = Loading…
+server-tools-reload = Try again
+server-settings-app-directory = App Directory
+
+server-profile-visibility = Visibility
+server-profile-private = Private profile
+server-profile-private-detail = Only server members can view profile content. Everyone else needs an invite to see it.
+
+server-tag-title = Server Tag
+server-tag-subtitle = Create a tag members can wear next to their name to represent this server.
+server-tag-locked = Server Tags unlock with boosts. Discord decides how many this server needs.
+server-tag-name = Tag
+server-tag-name-detail = Two to four letters or numbers.
+server-tag-reapply = Changing the tag means every member has to put it on again.
+server-tag-badge = Badge
+server-tag-badge-detail = Members keep the tag when only the badge changes. Discord draws its own artwork; these are stand-ins.
+server-tag-badge-sword = Sword
+server-tag-badge-water-drop = Water drop
+server-tag-badge-skull = Skull
+server-tag-badge-toadstool = Toadstool
+server-tag-badge-moon = Moon
+server-tag-badge-lightning = Lightning
+server-tag-badge-leaf = Leaf
+server-tag-badge-heart = Heart
+server-tag-badge-fire = Fire
+server-tag-badge-compass = Compass
+server-tag-badge-crosshairs = Crosshairs
+server-tag-badge-flower = Flower
+server-tag-badge-force = Force
+server-tag-badge-gem = Gem
+server-tag-badge-lava = Lava
+server-tag-badge-psychic = Psychic
+server-tag-badge-smoke = Smoke
+server-tag-badge-snow = Snow
+server-tag-badge-sound = Sound
+server-tag-badge-sun = Sun
+server-tag-badge-wind = Wind
+server-tag-colors = Badge color
+server-tag-color-primary = Primary color
+server-tag-color-secondary = Secondary color
+server-tag-preview = Preview
+server-tag-preview-message = This is how the tag looks in chat.
+server-tag-private = This server's profile is private, so people outside the server won't see its details when they click the tag.
+
+server-boost-title = Boost Perks
+server-boost-subtitle = Set up the perks your members unlock by boosting this server.
+server-boost-count = { $count ->
+    [one] { $count } boost
+   *[other] { $count } boosts
+}
+server-boost-level = Level { $level }
+server-boost-level-none = No level
+server-boost-have = { $have } of { $need } boosts
+server-boost-needs-one = Unlocks at Level 1
+server-boost-needs-two = Unlocks at Level 2
+server-boost-needs-three = Unlocks at Level 3
+server-boost-progress = Show boost progress bar
+server-boost-progress-detail = The bar appears under the server name in the channel list.
+server-boost-banner-picker-title = Choose server banner
+server-boost-splash-picker-title = Choose invite background
+server-boost-banner = Server banner background
+server-boost-banner-detail = Shown at the top of the channel list.
+server-boost-banner-size = At least 960×540, in a 16:9 ratio. PNG or JPEG.
+server-boost-splash = Server invite background
+server-boost-splash-detail = Shown when someone opens an invite link to this server.
+server-boost-splash-size = At least 1920×1080, in a 16:9 ratio. PNG or JPEG.
+server-boost-choose = Upload background
+server-boost-remove = Remove
+server-boost-error-size = This image is too large to use. Choose a smaller one.
+server-boost-vanity = Custom invite link
+server-boost-vanity-detail = Give the server an address that is easy to remember. Anyone with the link can join, so pick a channel everyone may see.
+server-boost-vanity-save = Set link
+
+server-soundboard-title = Soundboard
+server-soundboard-subtitle = Upload sound reactions that anyone in this server can play in voice channels.
+server-soundboard-upload = Upload sound
+server-soundboard-picker-title = Choose a sound
+server-soundboard-sounds = Sounds
+server-soundboard-slots = { $free } of { $total } slots free
+server-soundboard-empty = No sounds
+server-soundboard-empty-detail = Get the party started by uploading a sound.
+server-soundboard-play = Play sound
+server-soundboard-stop = Stop sound
+server-soundboard-by = Uploaded by { $name } · { $volume }
+server-soundboard-edit = Edit sound
+server-soundboard-delete = Delete sound
+server-soundboard-delete-message = Delete “{ $name }” for everyone in this server? This can't be undone.
+server-soundboard-name = Emoji and name
+server-soundboard-name-detail = 2 to 32 characters. The emoji is optional.
+server-soundboard-volume = Volume
+server-soundboard-save = Save sound
+server-soundboard-error-size = Sounds can be up to 512 KB and 5.2 seconds long.
+server-soundboard-error-format = Choose an MP3 or OGG file.
+
+server-access-title = Access
+server-access-subtitle = Decide how people get into this server and what they agree to first.
+server-access-join = How can people join?
+server-access-join-detail = This applies to new members only.
+server-access-invite = Invite only
+server-access-invite-detail = People can join with an invite.
+server-access-apply = Apply to join
+server-access-apply-detail = People send an application that moderators approve.
+server-access-discoverable = Discoverable
+server-access-discoverable-detail = Anyone can find and join the server in Discovery.
+server-access-discoverable-note = Discovery needs a Community server that meets Discord's requirements. Change it in Discord.
+server-access-age = Age-restricted server
+server-access-age-detail = People must confirm they are old enough to view this server. It can't be opened by underage members.
+server-access-rules = Server rules
+server-access-rules-detail = New members must agree to the rules before they can talk or react.
+server-access-enter-rule = Write a rule
+server-access-add-rule = Add rule
+server-access-remove-rule = Remove rule
+server-access-needs-rule = Every rule needs text, and at least one rule is required.
+server-access-examples = Example rules
+server-access-example-civil = Be civil and respectful
+server-access-example-civil-text = Treat everyone with respect. Harassment, witch hunting, sexism, racism and hate speech are not tolerated.
+server-access-example-spam = No spam or self-promotion
+server-access-example-spam-text = No spam or self-promotion, such as server invites and advertisements, without permission from staff. This includes messaging other members directly.
+server-access-example-nsfw = No age-restricted or obscene content
+server-access-example-nsfw-text = No age-restricted or obscene content. This covers text, images and links with nudity, sex, extreme violence or other disturbing material.
+server-access-example-safe = Help keep things safe
+server-access-example-safe-text = If you see something against the rules or something that makes you feel unsafe, tell staff. We want this server to be a welcoming space.
+
+server-safety-moderators = Moderators and members
+server-safety-mfa = Require two-factor authentication for moderators
+server-safety-mfa-detail = Moderators need it to kick, ban or time out members and to delete messages. Turn it on for your own account first.
+server-safety-mfa-owner = Only the server owner can change this.
+server-safety-prune = Only administrators can prune members
+server-safety-prune-detail = Otherwise, anyone who can kick members and manage the server may remove inactive members.
+server-safety-members = Show members in the channel list
+server-safety-members-detail = Moderators get a Members page above the channels.
+server-safety-members-community = Always on in Community servers.
+server-safety-alerts = Activity alerts
+server-safety-alerts-detail = Get told when Discord notices unusual activity in this server.
+server-safety-channel = Safety notifications channel
+server-safety-channel-detail = Discord posts safety notices about this server here. Pick a private channel.
+server-safety-channel-none = No channel
+server-safety-activity = Alert on unusual activity
+server-safety-activity-detail = Discord watches for join raids and waves of unwanted direct messages.
+server-safety-activity-needs-channel = Choose a safety notifications channel first.
+
+server-bans-title = Bans
+server-bans-subtitle = Bans apply to an account and its IP address. Someone can get around an IP ban with a proxy, and phone verification makes that very hard.
+server-bans-search = Search
+server-bans-search-hint = Search by user ID or username
+server-bans-no-reason = No reason given
+server-bans-revoke = Revoke ban
+server-bans-revoke-title = Revoke this ban?
+server-bans-revoke-message = { $name } will be able to join the server again.
+server-bans-more = Show more
+server-bans-empty = No bans
+server-bans-empty-detail = You haven't banned anybody. If you ever have to, do not hesitate.
+server-bans-no-match = No matching bans
+server-bans-no-match-detail = Try the full username or the user ID.
+
+server-automod-title = AutoMod
+server-automod-subtitle = Let Discord catch unwanted messages before anyone sees them.
+server-automod-set-up = Set up
+server-automod-create = Create
+server-automod-edit = Edit rule
+server-automod-delete = Delete rule
+server-automod-delete-message = Delete the rule “{ $name }”? AutoMod stops enforcing it right away.
+server-automod-other = Other rules
+server-automod-foreign = Edit this rule in Discord.
+server-automod-kind-mentions = Block mention spam
+server-automod-kind-mentions-detail = Stop messages that mention too many roles and users.
+server-automod-kind-spam = Block suspected spam
+server-automod-kind-spam-detail = Stop text that Discord's spam filter recognizes.
+server-automod-kind-presets = Block commonly flagged words
+server-automod-kind-presets-detail = Use Discord's own lists of profanity, slurs and sexual content.
+server-automod-kind-words = Block custom words
+server-automod-kind-words-detail = Write up to six filters with your own words and patterns.
+server-automod-kind-profile = Block words in profile names
+server-automod-kind-profile-detail = Hold members whose username or nickname contains your words.
+server-automod-response-block = Block message
+server-automod-response-alert = Send alert
+server-automod-response-timeout = Time out member
+server-automod-response-quarantine = Block interactions
+server-automod-enabled = Rule is active
+server-automod-name = Rule name
+server-automod-words = Choose your words
+server-automod-keywords = Words and phrases
+server-automod-keywords-detail = Separate them with commas or new lines. Use * for partial matches: cat* finds category, *cat finds bobcat.
+server-automod-patterns = Regex patterns
+server-automod-patterns-detail = Advanced: one Rust-style pattern per line.
+server-automod-allowed = Allowed words
+server-automod-allowed-detail = Exceptions that never trigger this rule.
+server-automod-language = Choose what to block
+server-automod-preset-profanity = Severe profanity
+server-automod-preset-profanity-detail = Swearing and cursing.
+server-automod-preset-slurs = Insults and slurs
+server-automod-preset-slurs-detail = Personal insults and words that may be hate speech.
+server-automod-preset-sexual = Sexual content
+server-automod-preset-sexual-detail = Sexually explicit words and behavior.
+server-automod-limits = Set the limit
+server-automod-mentions = Unique mentions per message
+server-automod-mentions-detail = Messages with more role and user mentions than this are caught.
+server-automod-raid = Mention raid protection
+server-automod-raid-detail = Catch sudden waves of mentions and pause them for a while.
+server-automod-response = Choose a response
+server-automod-block = Block the message
+server-automod-block-detail = It is never posted, and the member is told why.
+server-automod-block-message = Custom explanation for the member (optional)
+server-automod-quarantine = Block member interactions
+server-automod-quarantine-detail = The member can't talk, react or join voice until they change their name.
+server-automod-alert = Send an alert
+server-automod-alert-detail = Moderators see the message and who sent it in this channel.
+server-automod-alert-none = No alert
+server-automod-timeout = Time out the member
+server-automod-timeout-detail = They can't talk or react for this long.
+server-automod-timeout-permission = You need the Time Out Members permission to use this.
+server-automod-timeout-none = No timeout
+server-automod-time-minute = 1 minute
+server-automod-time-five-minutes = 5 minutes
+server-automod-time-ten-minutes = 10 minutes
+server-automod-time-hour = 1 hour
+server-automod-time-day = 1 day
+server-automod-time-week = 1 week
+server-automod-exempt = Allow exceptions
+server-automod-exempt-detail = Members who can manage the server are always exempt.
+server-automod-exempt-roles = Exempt roles
+server-automod-exempt-channels = Exempt channels
+server-automod-exempt-add = Add…
+server-automod-exempt-remove = Remove this exception
+server-automod-incomplete = Give the rule a name, something to match and at least one response.
+server-automod-save = Save rule
+
+server-widget-title = Server widget
+server-widget-subtitle = Show who's online on your own website. Anyone who sees the widget can also view the server profile.
+server-widget-enable = Enable server widget
+server-widget-enable-detail = Changes to the widget take effect right away.
+server-widget-channel = Invite channel
+server-widget-channel-detail = The widget's join button leads here.
+server-widget-no-invite = No invite
+server-widget-json = JSON API
+
+server-community-title = Community
+server-community-subtitle = Manage the channels and language Discord uses for this Community server.
+server-community-enable = Enable Community
+server-community-enable-title = Is this server a community?
+server-community-enable-subtitle = Turn it into a Community server to get more tools for moderating and growing it.
+server-community-grow = Grow your community
+server-community-grow-detail = Apply for Discovery so new people can find you, and see how the server is doing.
+server-community-engage = Keep members engaged
+server-community-engage-detail = Welcome people with onboarding and post in announcement and forum channels.
+server-community-updates = Stay informed
+server-community-updates-detail = Discord sends news about features for community moderators.
+server-community-setup = Set up the basics
+server-community-setup-detail = Community servers need a place for their rules and one for updates from Discord.
+server-community-rules-channel = Rules or guidelines channel
+server-community-rules-channel-detail = Where members can read the server's rules.
+server-community-updates-channel = Community updates channel
+server-community-updates-channel-detail = Discord posts notices for moderators here. A private staff channel works best.
+server-community-create-channel = Create one for me
+server-community-changes = What will change
+server-community-changes-detail = Discord requires these settings to keep larger servers safe.
+server-community-change-verification = Members need a verified email before they can talk.
+server-community-change-filter = Media from every member is scanned for explicit content.
+server-community-change-notifications = Default notifications switch to mentions only.
+server-community-review-everyone = Check the @everyone role in Roles too, and remove moderation permissions from it.
+server-community-agree = I agree and understand
+server-community-agree-detail = The server must follow Discord's Community Guidelines, which can change over time.
+server-community-guidelines = Read the Community Guidelines
+server-community-save-to-finish = Save your changes to finish turning this into a Community server.
+server-community-language = Primary language
+server-community-language-detail = Used in Discovery and for messages Discord sends to this server.
+server-community-disable = Disable Community
+server-community-disable-detail = Announcement channels, onboarding and other Community features stop working.
+server-community-disabling-note = Save your changes to turn Community off, or reset to keep it.
+
+server-template-title = Server Template
+server-template-subtitle = Share a link that lets anyone create a new server with this one's structure.
+server-template-copies = Templates copy
+server-template-copies-channels = Channels and channel topics
+server-template-copies-roles = Roles and permissions
+server-template-copies-settings = Default server settings
+server-template-skips = Templates don't copy
+server-template-skips-messages = Messages or other content
+server-template-skips-members = Members or bots
+server-template-skips-perks = The server icon, boosts or other perks
+server-template-name = Template title
+server-template-name-hint = For example: School club or Artist community
+server-template-description = Template description
+server-template-description-hint = What will people use this server for?
+server-template-generate = Generate template
+server-template-save = Save template
+server-template-link = Template link
+server-template-uses = { $count ->
+    [one] Used { $count } time
+   *[other] Used { $count } times
+}
+server-template-copy = Copy
+server-template-copied = Copied
+server-template-sync = Sync with the server
+server-template-dirty = The server has changed since the template was last synced.
+server-template-synced = The template matches the server.
+server-template-sync-action = Sync template
+server-template-delete = Delete template
+server-template-delete-message = The link stops working for everyone. This can't be undone.
+
+# Server Guide, Channels & Roles and onboarding pages
+server-guide-title = Server Guide
+server-guide-get-started = Get Started
+server-guide-progress = { $done } of { $total }
+server-guide-read-rules = Read the rules
+server-guide-resources = Resources
+server-guide-invite = Invite
+server-guide-established = Est. { $date }
+server-guide-empty = This server hasn't set up its guide yet.
+channels-roles-title = Channels & Roles
+channels-roles-customize = Customize
+channels-roles-questions = Customization Questions
+channels-roles-questions-hint = Answer questions to get access to more channels and roles.
+channels-roles-new-options = New Options
+channels-roles-new = New
+channels-roles-choose-all = Choose all that apply.
+channels-roles-none = This server has no questions to answer.
+channels-roles-tip-title = Choose Your Channels
+channels-roles-tip-body = Customize what's on your channel list, so you see just the stuff you care about.
+channels-roles-active = Active { $ago }
+channels-roles-no-match = No channels match your search.
+onboarding-step = Question { $current } of { $total }
+onboarding-required = Required
+onboarding-back = Back
+onboarding-next = Next
+onboarding-skip = Skip
+onboarding-common =
+    +{ $count } { $count ->
+        [one] person
+       *[other] people
+    } in common
+onboarding-roles =
+    You will receive the { $roles } { $count ->
+        [one] role
+       *[other] roles
+    }.
+onboarding-list-and = { $first } and { $last }
+onboarding-last-step = One last step
+onboarding-read-rules = Read & Agree to Server Rules
+onboarding-agree-note = By clicking “{ $button }”, you have read and agreed to the server rules.
+server-members-applying = Changing members: { $done } of { $total }
+server-members-ban = Ban Members
+server-members-ban-detail = They can't rejoin until you lift their ban.
+server-members-ban-title =
+    { $count ->
+        [one] Ban { $count } member?
+       *[other] Ban { $count } members?
+    }
+server-members-clear-selection = Clear Selection
+server-members-copy-ids = Copy User IDs
+server-members-edit-roles = Edit Roles
+server-members-filter-by = Filter by { $column }
+server-members-kick = Kick Members
+server-members-kick-title =
+    { $count ->
+        [one] Kick { $count } member?
+       *[other] Kick { $count } members?
+    }
+server-members-of-total =
+    { $count ->
+        [one] of { $count } member
+       *[other] of { $count } members
+    }
+server-members-select = Select { $name }
+server-members-select-page = Select everyone on this page
+server-members-selected =
+    { $count ->
+        [one] { $count } member selected
+       *[other] { $count } members selected
+    }
+server-members-signal-unusual-account = Unusual account activity
+server-members-stop = Stop
+server-members-within-day = Last 24 hours
+server-members-within-hour = Last hour
+server-members-within-three-months = Last 3 months
+server-members-within-two-weeks = Last 14 days
+server-members-within-week = Last 7 days
+server-roles-display-level-2 = LVL 2
+server-roles-display-magical = Make certain roles magical
+server-roles-display-magical-detail = Unlock new role styles with Boosting.
+server-roles-display-unlock-boosting = Unlock with Boosting
+server-roles-list-manage-members = Manage Members
+server-roles-list-no-match = No roles found
+server-roles-list-no-match-detail = Try a different name.
+server-roles-list-view-role = View Role
+server-roles-members-none = No members have this role yet
+server-roles-members-none-detail = Add members to give them this role's permissions.
+role-permissions-activities = Use Activities
+role-permissions-activities-detail = Allows members to start activities in this server.
+role-permissions-app-commands = Use App Commands
+role-permissions-app-commands-detail = Allows members to use slash commands and app actions in menus.
+role-permissions-apps = Apps Permissions
+role-permissions-audit-log = View Audit Log
+role-permissions-audit-log-detail = Allows members to see who changed what in this server.
+role-permissions-ban = Ban Members
+role-permissions-ban-detail = Allows members to ban others from this server and delete their message history.
+role-permissions-change-nickname-detail = Allows members to change their own name in this server.
+role-permissions-create-events = Create Events
+role-permissions-create-events-detail = Allows members to create events, and edit or cancel their own.
+role-permissions-create-expressions-detail = Allows members to add emoji, stickers and sounds, and edit or remove their own.
+role-permissions-events = Events Permissions
+role-permissions-external-apps = Use External Apps
+role-permissions-external-apps-detail = Lets apps members added to their account post visible replies here. When off, only they see the replies.
+role-permissions-external-sounds = Use External Sounds
+role-permissions-external-sounds-detail = Allows members to play soundboard sounds from other servers.
+role-permissions-insights = View Server Insights
+role-permissions-insights-detail = Allows members to see growth and engagement statistics.
+role-permissions-kick-detail = Allows members to remove others from this server. They can rejoin with a new invite.
+role-permissions-manage-channels-detail = Allows members to create, edit and delete channels.
+role-permissions-manage-events = Manage Events
+role-permissions-manage-events-detail = Allows members to edit and cancel anyone's events.
+role-permissions-manage-expressions-detail = Allows members to edit and remove anyone's emoji, stickers and sounds.
+role-permissions-manage-nicknames-detail = Allows members to change other people's nicknames.
+role-permissions-manage-roles-detail = Allows members to create, edit and delete roles below their highest role, and to change channel permissions.
+role-permissions-manage-server-detail = Allows members to change the server's name and settings, see all invites and add apps.
+role-permissions-no-match = No permissions found
+role-permissions-no-match-detail = Try a different word.
+role-permissions-polls = Create Polls
+role-permissions-polls-detail = Allows members to create polls.
+role-permissions-priority-speaker = Priority Speaker
+role-permissions-priority-speaker-detail = Allows members to be heard more easily: while they talk, others are lowered.
+role-permissions-request-to-speak = Request to Speak
+role-permissions-request-to-speak-detail = Allows members to ask to speak in Stage channels.
+role-permissions-slowmode = Bypass Slowmode
+role-permissions-slowmode-detail = Allows members to send messages without waiting for slowmode.
+role-permissions-soundboard = Use Soundboard
+role-permissions-soundboard-detail = Allows members to play sounds from this server's soundboard.
+role-permissions-stage = Stage Channel Permissions
+role-permissions-timeout-detail = Allows members to stop others from chatting, reacting and talking for a while.
+role-permissions-view-channels-detail = Allows members to see channels, except private ones.
+role-permissions-voice-messages = Send Voice Messages
+role-permissions-voice-messages-detail = Allows members to send voice messages.
+role-permissions-voice-status = Set Voice Channel Status
+role-permissions-voice-status-detail = Allows members to create and change the status of a voice channel.
+
+active-threads-none = There are no active threads in this server.
+
+channel-menu-context-move-to = Move To…
+
+channel-menu-context-no-category = No Category
+
+composer-placeholder-thread = Send a message in "{ $channel }"
+
+message-menu-add-reaction = Add Reaction
+
+message-menu-speak = Speak Message
+
+post-bar-follow = Follow
+
+post-bar-following = Following
+
+post-bar-react = React to Post
+
+role-picker-none = No roles match.
+
+role-picker-search = Search roles
+
+server-menu-active-threads = Active Threads
+
+server-menu-copy-info = Copy Server Info
+
+server-menu-copy-name = Copy Server Name
+
+server-menu-edit-server-profile = Edit Per-Server Profile
+
+split-close-chat = Close
+
+split-more = More options
+
+split-open-full-view = Open in Full View
+
+timeline-voice-intro-start = This is the start of the { $channel } channel.
+
+timeline-voice-intro-title = Welcome to { $channel }!
+
+user-menu-contents-invite-to-server = Invite to Server
+channel-invites-subtitle = Invite links that open this channel.
+channel-menu-overview-bitrate = Bitrate
+channel-menu-overview-bitrate-detail = Going above 64 kbps may cause trouble for people on slow connections.
+channel-menu-overview-hide-after-detail = New threads stop showing in the channel list after this long without activity.
+channel-menu-overview-user-limit = User limit
+channel-menu-overview-user-limit-detail = Limits how many people can join this voice channel. Members with the Move Members permission ignore the limit and can move others in.
+channel-menu-overview-user-limit-none = No limit
+channel-menu-overview-video-auto = Auto
+channel-menu-overview-video-full = 720p
+channel-menu-overview-video-quality = Video quality
+channel-permissions-help = Need help with permissions?
+channel-permissions-manage-channel = Manage Channel
+channel-permissions-manage-channel-detail = Allows members to change this channel’s name, description, and text settings. They can also delete the channel.
+channel-permissions-manage-permissions-detail = Allows members to change this channel’s permissions.
+channel-permissions-manage-webhooks-detail = Allows members to create, edit, or delete webhooks in this channel, which can post messages from other apps or sites.
+channel-permissions-not-synced = Permissions not synced with category: { $category }
+channel-permissions-subtitle = Use permissions to customize who can do what in this channel.
+channel-permissions-subtitle-category = Use permissions to customize who can do what in this category.
+channel-permissions-sync-now = Sync Now
+channel-permissions-synced = Permissions synced with category: { $category }
+channel-permissions-title = Channel Permissions
+channel-permissions-title-category = Category Permissions
+channel-permissions-view-channel = View Channel
+channel-permissions-view-channel-detail = Allows members to view this channel by default. Disabling this for @everyone will make this channel private.
+forum-settings-module-1-week = 1 week
+forum-settings-module-24-hours = 24 hours
+forum-settings-module-3-days = 3 days
+composer-placeholder-voice = Message { $channel }
+server-file-picker-busy = Close the previous file picker first
+server-file-preparation-interrupted = File preparation interrupted; choose it again
+server-file-open-error = Could not open the chosen file
+server-file-regular-required = Choose a regular file
+server-file-read-error = Could not read the chosen file
+server-file-image-format = Choose a PNG, JPEG, GIF or WebP image
+server-file-image-decode-error = Image is unsupported or too large
+server-file-image-prepare-error = Could not prepare the image
+server-file-manage-denied = You can no longer manage this server
+server-guide-response-invalid = Server guide response was invalid
+server-guide-queue-error = Server guide was not queued; try again
+server-members-ban-partial-error = Discord could not ban some of these members

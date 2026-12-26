@@ -483,6 +483,9 @@ mod join_tests {
 						name: "Synthetic".into(),
 						icon: None,
 						emojis: None,
+						premium_tier: None,
+						premium_subscription_count: None,
+						premium_progress_bar_enabled: None,
 					}),
 				});
 			}
@@ -501,6 +504,7 @@ mod join_tests {
 			channels: vec![model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: group_id,
 				guild: None,
@@ -535,6 +539,7 @@ mod join_tests {
 				model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: group_id,
 					guild: None,
@@ -553,6 +558,7 @@ mod join_tests {
 				model::Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: other_id,
 					guild: None,
