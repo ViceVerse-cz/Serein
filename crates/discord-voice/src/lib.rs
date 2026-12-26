@@ -58,6 +58,8 @@ pub struct Controls {
 	pub stream_volume: u16,
 	/// Speaker volume percentage (0–200) for call and stream audio, applied before the limiter.
 	pub output_volume: u16,
+	/// Stricter peak limiting with slower recovery to protect against sudden loud audio spikes.
+	pub anti_earrape: bool,
 	/// Microphone encoding; may change during the call.
 	pub microphone: model::voice_settings::MicrophoneQuality,
 	/// The call channel's bitrate in bits per second; None for DMs or when unknown.
@@ -75,6 +77,7 @@ impl Default for Controls {
 			user_volumes: [(0, 100); 64],
 			stream_volume: 100,
 			output_volume: 100,
+			anti_earrape: true,
 			microphone: Default::default(),
 			channel_bitrate: None,
 		}
