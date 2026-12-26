@@ -951,16 +951,13 @@ struct InputAttempt {
 }
 impl InputAttempt {
 	fn is_current(self, gate: &Gate) -> bool {
-		if !gate.can_open_input(self.revision) {
-			return false;
-		}
 		#[cfg(target_os = "linux")]
 		{
-			self.key == gate.shared_input_key(self.revision)
+			gate.can_open_input(self.revision) && self.key == gate.shared_input_key(self.revision)
 		}
 		#[cfg(not(target_os = "linux"))]
 		{
-			true
+			gate.can_open_input(self.revision)
 		}
 	}
 }
