@@ -563,7 +563,9 @@ impl MessagingUi {
 				)
 			})
 			.inner;
-		let row = rect.shrink2(egui::vec2(0.0, 1.0));
+		// The same gap before the scrollbar as text channel rows.
+		let mut row = rect.shrink2(egui::vec2(0.0, 1.0));
+		row.max.x -= design::SCROLL_GAP;
 		let hovered = viewable && (response.hovered() || response.has_focus());
 		if selected {
 			ui.painter().rect_filled(row, 8, colors.selected);
@@ -944,9 +946,12 @@ impl MessagingUi {
 				}
 				row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
 				let hovered = row.contains_pointer() || row.has_focus();
+				// The same gap before the scrollbar as channel rows; hit testing keeps the width.
+				let mut body = rect;
+				body.max.x -= design::SCROLL_GAP;
 				if hovered {
 					ui.painter().rect_filled(
-						rect.shrink2(egui::vec2(0.0, 1.0)),
+						body.shrink2(egui::vec2(0.0, 1.0)),
 						8,
 						crate::design::row_highlight(ui, colors.hover, 1.0),
 					);
@@ -956,9 +961,8 @@ impl MessagingUi {
 				} else {
 					colors.muted
 				};
-				// Keep the avatar and LIVE pill clear of the row's rounded hover edge while
-				// the row itself still spans the full width for hit testing.
-				let content = rect.shrink2(egui::vec2(8.0, 0.0));
+				// Keep the avatar and LIVE pill clear of the row's rounded hover edge.
+				let content = body.shrink2(egui::vec2(8.0, 0.0));
 				let mut inner = ui.new_child(
 					egui::UiBuilder::new()
 						.max_rect(content)

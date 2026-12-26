@@ -133,7 +133,9 @@ impl MessagingUi {
 			)
 		});
 		let hot = response.hovered() || response.has_focus();
-		let row = rect.shrink2(vec2(0.0, 1.0));
+		// The same gap before the scrollbar as conversation rows.
+		let mut row = rect.shrink2(vec2(0.0, 1.0));
+		row.max.x -= design::SCROLL_GAP;
 		if active {
 			ui.painter().rect_filled(row, 8, colors.selected);
 		} else if hot {
