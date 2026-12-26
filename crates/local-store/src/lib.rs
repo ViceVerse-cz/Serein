@@ -462,12 +462,66 @@ impl<'de> serde::Deserialize<'de> for CachedEmbeds {
 		deserializer.deserialize_seq(Visitor)
 	}
 }
+/// Creates `path` owner-only when it is missing, or tightens an existing file to
+/// owner-only. Any failure is reported: opening a database this user cannot
+/// restrict would leave private history readable by its owner without warning.
+#[cfg(unix)]
+fn restrict_database_file(path: &Path) -> Result<()> {
+	use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+	match std::fs::OpenOptions::new()
+		.write(true)
+		.create_new(true)
+		.mode(0o600)
+		.open(path)
+	{
+		Ok(_file) => Ok(()),
+		Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+			std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+				.map_err(|_| StoreError::Unavailable)
+		}
+		Err(_) => Err(StoreError::Unavailable),
+	}
+}
+
+/// Tightens `path` to owner-only when it exists; a missing file (a sidecar SQLite
+/// has not created yet) is not an error.
+#[cfg(unix)]
+fn tighten_existing_file(path: &Path) -> Result<()> {
+	use std::os::unix::fs::PermissionsExt;
+	if path.exists() {
+		std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+			.map_err(|_| StoreError::Unavailable)?;
+	}
+	Ok(())
+}
+
 impl LocalStore {
 	/// Opens the SQLite store beneath the selected application-data root.
 	pub fn open_default() -> Result<Self> {
 		let root = data_dir()?;
 		create_data_dir(&root)?;
-		Self::open(&root.join("client.sqlite3"))
+		let path = root.join("client.sqlite3");
+		// The database also holds the startup snapshot and history: on Unix its
+		// files are created owner-only before SQLite opens them (never at the
+		// umask-derived mode), pre-existing files are tightened first, and any
+		// permission failure aborts the open instead of being discarded. The data
+		// directory keeps its existing create-private/preserve-existing policy.
+		#[cfg(unix)]
+		let files = ["", "-wal", "-shm"].map(|suffix| {
+			let mut candidate = path.as_os_str().to_owned();
+			candidate.push(suffix);
+			PathBuf::from(candidate)
+		});
+		#[cfg(unix)]
+		for file in &files {
+			restrict_database_file(file)?;
+		}
+		let store = Self::open(&path)?;
+		#[cfg(unix)]
+		for file in &files {
+			tighten_existing_file(file)?;
+		}
+		Ok(store)
 	}
 	pub fn open(path: &Path) -> Result<Self> {
 		Self::initialize(Connection::open(path)?)
@@ -1728,6 +1782,16 @@ impl LocalStore {
 			.optional()?;
 		Ok(data)
 	}
+	/// Drops the account's encoded startup snapshot, if one was saved. Used to discard a
+	/// copy that no longer decodes or validates, or that does not belong to the account
+	/// it was loaded for.
+	pub fn delete_startup(&mut self, account: Id) -> Result<()> {
+		self.0.execute(
+			"DELETE FROM startup_snapshots WHERE account=?1",
+			[account.to_string()],
+		)?;
+		Ok(())
+	}
 	pub fn clear_history(&mut self, account: Id) -> Result<()> {
 		let transaction = self.0.transaction()?;
 		// Navigation names are history too: drop the startup copy with the messages.
@@ -2014,6 +2078,47 @@ mod tests {
 		std::fs::remove_dir(root).unwrap();
 	}
 
+	#[cfg(unix)]
+	#[test]
+	fn database_files_are_created_owner_only_and_tightened() {
+		use std::os::unix::fs::PermissionsExt;
+		let root = std::env::temp_dir().join(format!(
+			"serein-db-permissions-{}-{}",
+			std::process::id(),
+			std::time::SystemTime::now()
+				.duration_since(std::time::UNIX_EPOCH)
+				.unwrap()
+				.as_nanos()
+		));
+		std::fs::create_dir(&root).unwrap();
+		let file = root.join("client.sqlite3");
+		super::restrict_database_file(&file).unwrap();
+		assert_eq!(
+			std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+			0o600
+		);
+		std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+		super::restrict_database_file(&file).unwrap();
+		assert_eq!(
+			std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+			0o600
+		);
+		// A path that cannot be prepared (missing parent) surfaces the failure
+		// instead of being silently skipped.
+		assert!(
+			super::restrict_database_file(&root.join("missing").join("client.sqlite3")).is_err()
+		);
+		// A dangling symlink exercises the set_permissions failure path:
+		// creation reports AlreadyExists, then chmod follows the link to a
+		// missing target and fails, which must surface rather than be ignored.
+		let dangling = root.join("dangling.sqlite3");
+		std::os::unix::fs::symlink("missing-target", &dangling).unwrap();
+		assert!(super::restrict_database_file(&dangling).is_err());
+		std::fs::remove_file(&dangling).unwrap();
+		std::fs::remove_file(&file).unwrap();
+		std::fs::remove_dir(root).unwrap();
+	}
+
 	#[cfg(not(feature = "development-data"))]
 	#[test]
 	fn changed_rows_preserve_retained_data_and_rollback_invalid_updates() {
@@ -2282,6 +2387,15 @@ mod tests {
 		assert_eq!(store.load_startup(Id(3)).unwrap(), None);
 		store.save_startup(Id(1), b"one").unwrap();
 		store.save_startup(Id(2), b"two").unwrap();
+		// Explicit discard removes only that account's copy and tolerates a missing row.
+		store.delete_startup(Id(1)).unwrap();
+		assert_eq!(store.load_startup(Id(1)).unwrap(), None);
+		assert_eq!(
+			store.load_startup(Id(2)).unwrap().as_deref(),
+			Some(&b"two"[..])
+		);
+		store.delete_startup(Id(1)).unwrap();
+		store.save_startup(Id(1), b"one").unwrap();
 		store.clear_history(Id(1)).unwrap();
 		assert_eq!(store.load_startup(Id(1)).unwrap(), None);
 		store.forget_account(Id(2)).unwrap();

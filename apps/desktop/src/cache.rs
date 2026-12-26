@@ -525,31 +525,51 @@ fn execute(
 			});
 		}
 		Operation::LoadStartup => {
-			// Best effort: a missing, damaged or foreign copy only means a normal start.
-			return Outcome::Startup(
-				store
-					.as_ref()
+			// Best effort: a missing copy only means a normal start. A copy that is
+			// present but damaged, in an older format, or for another account is
+			// discarded so it is not retried on every launch.
+			let mut loaded = None;
+			if history.allows(epoch)
+				&& let Ok(store) = store
+				&& let Ok(Some(data)) = store.load_startup(account)
+			{
+				loaded = serde_json::from_slice::<client_core::startup_cache::StartupCache>(&data)
 					.ok()
-					.filter(|_| history.allows(epoch))
-					.and_then(|store| store.load_startup(account).ok().flatten())
-					.and_then(|data| {
-						serde_json::from_slice::<client_core::startup_cache::StartupCache>(&data)
-							.ok()
-					})
-					.and_then(|cache| cache.prepare(account))
-					.map(Box::new),
-			);
+					.and_then(|cache| cache.prepare(account));
+				if loaded.is_none() {
+					let _ = store.delete_startup(account);
+				}
+			}
+			return Outcome::Startup(loaded.map(Box::new));
 		}
 		Operation::SaveStartup(cache) => {
-			if let Ok(store) = store
-				&& history.allows(epoch)
-				&& cache.account() == account
-				&& let Ok(data) = serde_json::to_vec(cache.as_ref())
-				&& data.len() <= local_store::MAX_STARTUP_BYTES
-			{
-				let _ = store.save_startup(account, &data);
+			// History cleanup in progress drops the save quietly; every other failure
+			// (oversized encoding, store error) is reported instead of looking saved.
+			if !history.allows(epoch) {
+				return Outcome::Saved;
 			}
-			return Outcome::Saved;
+			let saved = (|| -> Result<(), StoreError> {
+				if cache.account() != account {
+					return Err(StoreError::Capacity);
+				}
+				let data = serde_json::to_vec(cache.as_ref()).map_err(|_| StoreError::Capacity)?;
+				if data.len() > client_core::startup_cache::MAX_ENCODED_BYTES {
+					return Err(StoreError::Capacity);
+				}
+				store
+					.as_mut()
+					.map_err(|error| *error)?
+					.save_startup(account, &data)
+			})();
+			return match saved {
+				Ok(()) => Outcome::Saved,
+				Err(error) => Outcome::Failed {
+					error,
+					message: "Could not save the startup snapshot",
+					draft_restore: false,
+					history_cleanup: false,
+				},
+			};
 		}
 		Operation::LoadReadingPreferences => {
 			return Outcome::ReadingPreferences(match store {
@@ -1275,6 +1295,54 @@ mod tests {
 				.unwrap()
 				.len(),
 			2
+		);
+	}
+
+	#[test]
+	fn unusable_startup_copies_are_discarded_and_valid_ones_kept() {
+		let mut store = Ok(LocalStore::open(std::path::Path::new(":memory:")).unwrap());
+		let safety = HistorySafety::default();
+		let mut live = test_support::demo_state();
+		live.demo = false;
+		live.auth = client_core::auth::AuthState::Authenticated;
+		live.gateway_connected = true;
+		let snapshot = live.startup_cache().expect("synthetic snapshot");
+		let account = snapshot.account();
+		let valid = serde_json::to_vec(&snapshot).unwrap();
+		let other = Id(account.0 + 1000);
+		let load = |store: &mut Result<LocalStore, StoreError>, owner: Id| {
+			execute(store, &safety, owner, 0, Operation::LoadStartup)
+		};
+		// Garbage and truncated copies are refused and deleted, not retried.
+		for damaged in [
+			b"not json at all".to_vec(),
+			valid[..valid.len() / 2].to_vec(),
+		] {
+			store
+				.as_mut()
+				.unwrap()
+				.save_startup(account, &damaged)
+				.unwrap();
+			assert!(matches!(load(&mut store, account), Outcome::Startup(None)));
+			assert_eq!(store.as_ref().unwrap().load_startup(account).unwrap(), None);
+		}
+		// A valid copy stored under another account's key is refused there too.
+		store.as_mut().unwrap().save_startup(other, &valid).unwrap();
+		assert!(matches!(load(&mut store, other), Outcome::Startup(None)));
+		assert_eq!(store.as_ref().unwrap().load_startup(other).unwrap(), None);
+		// Its own account still gets the kept copy after the same saves.
+		store
+			.as_mut()
+			.unwrap()
+			.save_startup(account, &valid)
+			.unwrap();
+		assert!(matches!(
+			load(&mut store, account),
+			Outcome::Startup(Some(_))
+		));
+		assert_eq!(
+			store.as_ref().unwrap().load_startup(account).unwrap(),
+			Some(valid)
 		);
 	}
 

@@ -1771,6 +1771,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = 合成数据 · 无�
 main-restoring-checking-your-saved-login = 正在检查已保存的登录信息
 # Context: restoring
 main-restoring-connecting-to-discord = 正在连接 Discord
+# Context: startup_snapshot
+startup-snapshot-saved-view = 正在显示您上次保存的视图
+startup-snapshot-sending-paused = 在 Discord 连接之前发送已暂停；您的草稿已保留
 # Context: restoring_screen
 main-restoring-screen-serein = Serein
 # Context: restoring_screen

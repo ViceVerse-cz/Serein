@@ -178,7 +178,7 @@ impl Desktop {
 	/// Queues the account's current navigation for its next start, and the next periodic save.
 	pub(super) fn save_startup_snapshot(&mut self) {
 		self.startup_save_due = None;
-		if self.fixture_only || self.state.demo {
+		if self.fixture_only || self.state.demo || self.startup_save_suppressed {
 			return;
 		}
 		let Some(snapshot) = self.state.startup_cache() else {

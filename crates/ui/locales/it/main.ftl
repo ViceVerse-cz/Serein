@@ -1764,6 +1764,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = Dati sintetici · nes
 main-restoring-checking-your-saved-login = Controllo del login salvato
 # Context: restoring
 main-restoring-connecting-to-discord = Connessione a Discord
+# Context: startup_snapshot
+startup-snapshot-saved-view = Visualizzazione dell'ultima vista salvata
+startup-snapshot-sending-paused = L'invio è in pausa finché Discord non si connette; la bozza è conservata
 # Context: restoring_screen
 main-restoring-screen-serein = Sereno
 # Context: restoring_screen

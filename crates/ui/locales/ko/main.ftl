@@ -1735,6 +1735,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = 테스트 데이터 �
 main-restoring-checking-your-saved-login = 저장된 로그인 확인 중
 # Context: restoring
 main-restoring-connecting-to-discord = Discord에 연결 중
+# Context: startup_snapshot
+startup-snapshot-saved-view = 저장된 마지막 보기를 표시 중입니다
+startup-snapshot-sending-paused = Discord에 연결될 때까지 전송이 일시 중지되며 초안은 유지됩니다
 # Context: restoring_screen
 main-restoring-screen-serein = Serein
 # Context: restoring_screen

@@ -1798,6 +1798,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = Синтетичес�
 main-restoring-checking-your-saved-login = Проверка сохранённого входа
 # Context: restoring
 main-restoring-connecting-to-discord = Подключение к Discord
+# Context: startup_snapshot
+startup-snapshot-saved-view = Показывается ваш последний сохранённый вид
+startup-snapshot-sending-paused = Отправка приостановлена до подключения к Discord; черновик сохранён
 # Context: restoring_screen
 main-restoring-screen-serein = Serein
 # Context: restoring_screen

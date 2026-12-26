@@ -1765,6 +1765,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = Sentetik veriler · a
 main-restoring-checking-your-saved-login = Kayıtlı giriş bilgileriniz kontrol ediliyor
 # Context: restoring
 main-restoring-connecting-to-discord = Discord'a bağlanma
+# Context: startup_snapshot
+startup-snapshot-saved-view = Kaydedilmiş son görünümünüz gösteriliyor
+startup-snapshot-sending-paused = Discord bağlanana kadar gönderme duraklatıldı; taslağınız korunur
 # Context: restoring_screen
 main-restoring-screen-serein = Serin
 # Context: restoring_screen

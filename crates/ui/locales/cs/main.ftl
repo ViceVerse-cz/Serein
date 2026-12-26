@@ -1783,6 +1783,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = Syntetická data · �
 main-restoring-checking-your-saved-login = Kontrola uložených přihlašovacích údajů
 # Context: restoring
 main-restoring-connecting-to-discord = Připojování k Discordu
+# Context: startup_snapshot
+startup-snapshot-saved-view = Zobrazuje se váš poslední uložený pohled
+startup-snapshot-sending-paused = Odesílání je pozastaveno, dokud se Discord nepřipojí; rozepsaná zpráva zůstane zachována
 # Context: restoring_screen
 main-restoring-screen-serein = Serein
 # Context: restoring_screen

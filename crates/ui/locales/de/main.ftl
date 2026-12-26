@@ -1768,6 +1768,9 @@ lib-title-bar-synthetic-data-no-network-or-local-storage = Synthetische Daten ·
 main-restoring-checking-your-saved-login = Gespeicherte Anmeldung wird geprüft…
 # Context: restoring
 main-restoring-connecting-to-discord = Verbindung zu Discord herstellen
+# Context: startup_snapshot
+startup-snapshot-saved-view = Letzte gespeicherte Ansicht wird angezeigt
+startup-snapshot-sending-paused = Senden ist pausiert, bis Discord verbunden ist; dein Entwurf bleibt erhalten
 # Context: restoring_screen
 main-restoring-screen-serein = Serein
 # Context: restoring_screen

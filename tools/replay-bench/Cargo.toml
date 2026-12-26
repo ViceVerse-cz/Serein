@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 client-core.workspace = true
 model.workspace = true
+serde_json.workspace = true
 test-support.workspace = true
 
 [lints]
