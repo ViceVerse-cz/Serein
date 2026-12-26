@@ -44,8 +44,10 @@ pub(super) fn flatpak_session() -> bool {
 pub(super) fn appimage_session() -> bool {
 	static APPIMAGE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 	*APPIMAGE.get_or_init(|| {
-		cfg!(all(target_os = "linux", target_arch = "x86_64"))
-			&& std::env::var_os("APPIMAGE").is_some_and(|p| Path::new(&p).is_absolute())
+		cfg!(all(
+			target_os = "linux",
+			any(target_arch = "x86_64", target_arch = "aarch64")
+		)) && std::env::var_os("APPIMAGE").is_some_and(|p| Path::new(&p).is_absolute())
 			&& std::env::var_os("APPDIR").is_some_and(|p| Path::new(&p).is_absolute())
 	})
 }
