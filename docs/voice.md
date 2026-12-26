@@ -307,7 +307,9 @@ when no call is active; late updates cannot repopulate an inaccessible channel.
 
 For both Go Live sending and viewing, UDP discovery retries on the same socket
 at most once per second while waiting for a reply. The handshake retains its
-eight-second discovery deadline.
+eight-second discovery deadline. Calls and streams ignore unrelated datagrams,
+malformed replies and replies for another SSRC while waiting. Ignoring a packet
+neither selects a transport nor extends the deadline.
 
 ## Stream lag and viewer timeouts (October 3, 2026)
 

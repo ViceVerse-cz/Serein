@@ -50,6 +50,13 @@ async fn connect(
 	let (length, client) = udp.recv_from(&mut probe).await.unwrap();
 	assert_eq!(length, 74);
 	if drop_first_probe {
+		// A valid-looking reply for an older SSRC must never select this transport.
+		let mut stale = probe;
+		stale[..4].copy_from_slice(&[0, 2, 0, 70]);
+		stale[7] ^= 1;
+		stale[8..17].copy_from_slice(b"127.0.0.1");
+		stale[72..].copy_from_slice(&client.port().to_be_bytes());
+		udp.send_to(&stale, client).await.unwrap();
 		let first_probe = probe;
 		let (retry_len, retry_client) = udp.recv_from(&mut probe).await.unwrap();
 		assert_eq!(retry_len, first_probe.len());
