@@ -260,7 +260,15 @@ reports a failure, so a device that is briefly invalidated — a headset reconne
 monitor waking — no longer ends the call. The retry window is measured on the worker
 itself: interface wake-ups for unrelated settings cannot shorten it.
 
-A capture stream is retired only by the device itself. A backend may stop delivering
+On Linux the default voice input uses CPAL's PulseAudio backend, including
+PipeWire's PulseAudio service. If it is unavailable, the default microphone
+stays closed instead of falling back to ALSA. A user-selected ALSA input can
+still open hardware directly. Muting, deafening or becoming listen-only releases
+Linux capture on the worker while leaving playback open. Short push-to-talk
+and push-to-mute gates keep the shared stream warm. No microphone permission
+is inferred from the camera portal.
+
+A capture stream is retired for recovery only by the device itself. A backend may stop delivering
 capture callbacks without the device being gone, so a gap in the callbacks never closes
 the stream. Real loss arrives through the backend's error callback
 (`DeviceNotAvailable`, `StreamInvalidated`), which still reopens the device. Measured on
@@ -912,8 +920,8 @@ datagrams, counted before RTX restoration, in `video_rtp_bytes/bps`.
 Windows, macOS and Linux expose a camera picker in Voice & Video settings and beside both call
 camera controls. Discovery runs on a worker without starting capture. macOS uses AVFoundation device
 discovery and resolves the Sonoma external and Continuity Camera types only when present. On Ventura
-it falls back to the legacy external camera type. Linux queries up to 64 V4L2 nodes without
-configuring or streaming them. Up to
+it falls back to the legacy external camera type. Linux reads sysfs labels and node metadata for up to 64 V4L2 entries
+without opening them. A direct device can still fail capability checks at start. Up to
 32 device IDs (4 KiB each) and names (256 bytes each) are retained. The selected
 ID is session-local. Refresh discovers added/removed devices; a missing selected
 device is reported rather than silently opening another camera. Changing selection
@@ -941,14 +949,17 @@ upstream decoder allocations remain separate from those application limits.
 Default selection falls back to DirectShow when Media Foundation lists no devices.
 Allow desktop camera access in Windows
 Settings > Privacy & security > Camera; Windows N may require the Media Feature
-Pack. Linux tries `/dev/video0` through `/dev/video63` and uses the first accessible
-progressive, single-plane YUYV/MJPEG streaming camera at or below 1280×720.
-Linux fits nonmatching frames into 1280×720 with black bars; temporary RGB
-allocations are bounded by one 2,764,800-byte native image, one 2,764,800-byte
-fitted image and one 2,764,800-byte output image. The session or sandbox
-must already permit access to its device node; this implementation does not request
-camera access through a desktop portal or change device permissions. Cameras
-with no supported mode within the input ceiling are rejected before streaming.
+Pack. On Linux the default camera requests [Camera portal access](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Camera.html)
+after a camera-on or preview gesture. The desktop may remember permission.
+GStreamer's PipeWire source uses the returned restricted connection and one
+queued RGB frame. A denied, cancelled or unavailable portal never opens a
+device node. The desktop needs a PipeWire camera, the Camera portal and the
+GStreamer PipeWire, conversion and app plugins.
+
+Explicitly selecting a V4L2 path uses direct capture and can occupy that
+device exclusively. It requires permission to the selected node and supports
+progressive single-plane YUYV/MJPEG. Both paths limit input to 1280×720 and
+fit the picture to a 1280×720 RGB frame. The portal path accepts raw video only.
 The device-free format-selection check is
 `cargo run --locked -p discord-voice --example camera_format`; native negotiation
 and performance still require owner-operated hardware validation.

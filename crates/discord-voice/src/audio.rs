@@ -72,6 +72,8 @@ pub struct Gate {
 	/// Bumped when the speaker gate changes; only playback drops queued audio.
 	playback_generation: AtomicU64,
 	input_enabled: AtomicBool,
+	#[cfg(target_os = "linux")]
+	microphone_paused: AtomicBool,
 	input_gain: AtomicU16,
 	output_gain: AtomicU16,
 	echo_reset: AtomicBool,
@@ -102,6 +104,8 @@ impl Default for Gate {
 			capture_generation: AtomicU64::new(0),
 			playback_generation: AtomicU64::new(0),
 			input_enabled: AtomicBool::new(true),
+			#[cfg(target_os = "linux")]
+			microphone_paused: AtomicBool::new(false),
 			input_gain: AtomicU16::new(100),
 			output_gain: AtomicU16::new(100),
 			echo_reset: AtomicBool::new(false),
@@ -149,10 +153,17 @@ impl Gate {
 		self.input_retrying.store(false, Ordering::Release);
 		result
 	}
+	fn wants_input(&self) -> bool {
+		#[cfg(target_os = "linux")]
+		if self.microphone_paused.load(Ordering::Acquire) {
+			return false;
+		}
+		self.input_enabled.load(Ordering::Acquire)
+	}
 	fn capture(&self) -> bool {
 		self.is_ready()
 			&& self.processing_ready.load(Ordering::Acquire)
-			&& self.input_enabled.load(Ordering::Acquire)
+			&& self.wants_input()
 			&& self.input_failed_revision.load(Ordering::Acquire)
 				!= self.revision.load(Ordering::Acquire)
 			&& !self.muted.load(Ordering::Acquire)
@@ -266,6 +277,20 @@ impl Audio {
 							streams = None;
 							continue;
 						}
+					}
+					#[cfg(target_os = "linux")]
+					if !worker_gate.wants_input() {
+						// Release capture even during a rekey. Never rebuild the
+						// speaker or count intentional silence as a device error.
+						if let Some((_, active)) = &mut streams
+							&& active._input.take().is_some()
+						{
+							active.input_id = None;
+							active.input = rtrb::RingBuffer::new(8).1;
+							worker_gate.echo_reset.store(true, Ordering::Release);
+						}
+						next_input_retry = Instant::now();
+						rebuild_devices_for_input = false;
 					}
 					if !worker_gate.ready.load(Ordering::Acquire) {
 						// An established stream can stay open across a brief MLS rekey.
@@ -397,7 +422,7 @@ impl Audio {
 						emit(Ok(())); // Wake the UI for the recoverable microphone warning.
 					}
 					if active._input.is_none()
-						&& worker_gate.input_enabled.load(Ordering::Acquire)
+						&& worker_gate.wants_input()
 						&& worker_gate.ready.load(Ordering::Acquire)
 						&& Instant::now() >= next_input_retry
 					{
@@ -612,6 +637,16 @@ impl Audio {
 		}
 		self.thread.unpark();
 	}
+	/// Release Linux capture while persistently muted. Push-to-talk is a
+	/// per-frame gate and must not renegotiate Bluetooth profiles on keypress.
+	#[cfg(target_os = "linux")]
+	pub fn set_microphone_paused(&self, paused: bool) {
+		if self.gate.microphone_paused.swap(paused, Ordering::AcqRel) != paused {
+			self.gate.capture_generation.fetch_add(1, Ordering::AcqRel);
+			self.gate.echo_reset.store(true, Ordering::Release);
+			self.thread.unpark();
+		}
+	}
 	/// Permission-driven microphone availability, independent of mute and push-to-talk.
 	pub fn set_input_enabled(&self, enabled: bool) {
 		if self.gate.input_enabled.swap(enabled, Ordering::AcqRel) != enabled {
@@ -628,7 +663,7 @@ impl Audio {
 		self.gate.suppression_fell_back.load(Ordering::Relaxed)
 	}
 	pub fn microphone_unavailable(&self) -> bool {
-		self.gate.input_enabled.load(Ordering::Acquire)
+		self.gate.wants_input()
 			&& (self.gate.input_retrying.load(Ordering::Acquire)
 				|| self.gate.input_failed_revision.load(Ordering::Acquire)
 					== self.gate.revision.load(Ordering::Acquire))
@@ -895,7 +930,7 @@ impl Streams {
 			return Err("Call changed before audio devices could open");
 		}
 		let host = cpal::default_host();
-		let (input_stream, input_read, input_id) = if gate.input_enabled.load(Ordering::Acquire) {
+		let (input_stream, input_read, input_id) = if gate.wants_input() {
 			match open_microphone(
 				&gate,
 				revision,
@@ -1058,6 +1093,12 @@ fn selection_for_host(host: cpal::HostId, selection: &str) -> bool {
 }
 
 fn choose(host: &cpal::Host, id: Option<&str>, input: bool) -> Result<cpal::Device, &'static str> {
+	#[cfg(target_os = "linux")]
+	if input && id.is_none() && host.id() == cpal::HostId::Alsa {
+		// A temporarily missing PulseAudio/PipeWire service must not turn a
+		// default shared capture into direct hardware access.
+		return Err("Selected microphone is unavailable");
+	}
 	if let Some(id) = id {
 		if selection_for_host(host.id(), id) {
 			let id = id.parse().map_err(|_| "Invalid audio device selection")?;
@@ -1818,6 +1859,16 @@ mod tests {
 		assert!(!audio.is_ready() && !audio.gate.capture());
 		assert!(audio.gate.acknowledge(next));
 		assert!(audio.gate.capture() && audio.gate.playback());
+		#[cfg(target_os = "linux")]
+		{
+			audio.set_microphone_paused(true);
+			assert!(!audio.gate.wants_input() && !audio.gate.capture());
+			assert!(audio.gate.playback());
+			audio.set_controls(true, false);
+			audio.set_microphone_paused(false);
+			assert!(audio.gate.wants_input() && !audio.gate.capture());
+			assert_eq!(audio.gate.revision.load(Ordering::Acquire), next);
+		}
 	}
 
 	#[test]

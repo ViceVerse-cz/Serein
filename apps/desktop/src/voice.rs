@@ -1456,6 +1456,10 @@ impl Voice {
 			let deafened = call.deafened || call.server_deafened;
 			let muted = microphone_muted(state, call, ui);
 			live.audio.set_controls(muted, deafened);
+			#[cfg(target_os = "linux")]
+			live.audio.set_microphone_paused(
+				call.muted || call.server_muted || deafened || call.stage_listen_only(),
+			);
 			live.audio.set_processing(ui.voice_processing.effective());
 			live.audio.set_input_enabled(state.can_speak(call.channel));
 			live.audio
@@ -2351,6 +2355,14 @@ impl Voice {
 			}
 		});
 		audio.set_controls(listen_only || ui.voice_push_to_talk, false);
+		#[cfg(target_os = "linux")]
+		audio.set_microphone_paused(state.voice.active.as_ref().is_none_or(|call| {
+			call.muted
+				|| call.server_muted
+				|| call.deafened
+				|| call.server_deafened
+				|| call.stage_listen_only()
+		}));
 		audio.set_input_enabled(input_enabled);
 		audio.set_processing(ui.voice_processing.effective());
 		audio.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);

@@ -308,15 +308,15 @@ Apple Color Emoji was visually checked with a synthetic moon status on September
 ## Camera capture (September 12, 2026)
 
 Outgoing in-call capture uses AVFoundation on macOS, Media Foundation and DirectShow on Windows,
-and V4L2 on Linux. The existing camera button becomes available after the voice
+and the Camera portal with PipeWire or explicit V4L2 on Linux. The existing camera button becomes available after the voice
 server negotiates H264; capture starts only after an explicit click in a connected
 call. All adapters send 640×480 video at a selectable 15 or 30 encoded frames/s. Native capture now
 selects the closest supported dimensions/rate within a 1280×720 input ceiling
 (DirectShow preserves its existing 1920×1080 fallback) and
 converts to the existing encoder size; hardware negotiation remains unverified.
-Windows needs desktop camera permission; Linux needs an accessible streaming
-`/dev/videoN` node supporting progressive YUYV or MJPEG. Linux portal-only camera
-access is not implemented. All three platforms have a device picker in settings and call controls,
+Windows needs desktop camera permission. Linux uses the Camera portal and
+GStreamer PipeWire by default. Selecting a direct `/dev/videoN` device requires
+node access and progressive YUYV or MJPEG. All three platforms have a device picker in settings and call controls,
 including DirectShow virtual cameras on Windows, AVFoundation discovery on macOS,
 and single-plane streaming V4L2 devices on Linux. Settings also provide an explicit
 local camera preview outside calls. Physical selection/preview remains unverified.
