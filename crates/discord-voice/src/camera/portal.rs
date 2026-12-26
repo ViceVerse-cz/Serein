@@ -5,6 +5,7 @@ use crate::screen::portal_linux::{
 	wait,
 };
 use gstreamer::{self as gst, prelude::*};
+use gstreamer_video::{self as video, VideoFrameExt};
 use std::{
 	collections::HashMap,
 	os::fd::AsRawFd,
@@ -23,6 +24,9 @@ const CAMERA: &str = "org.freedesktop.portal.Camera";
 const UNAVAILABLE: &str = "voice-camera-portal-unavailable";
 const FAILED: &str = "voice-camera-pipewire-failed";
 const DENIED: &str = "voice-camera-portal-denied";
+const RGB_ROW_BYTES: usize = WIDTH * 3;
+// Leave room for native padding and plane offsets, with a fixed cap on the mapped sample.
+const MAX_RGB_SAMPLE_BYTES: usize = 2 * RGB_ROW_BYTES * HEIGHT;
 
 async fn access(stop: &AtomicBool) -> Result<(Connection, OwnedFd), &'static str> {
 	let builder = zbus::connection::Builder::session()
@@ -194,22 +198,50 @@ fn capture(
 		if !gate.admit(last) {
 			continue;
 		}
-		let bytes = sample
-			.buffer()
-			.ok_or(FAILED)?
-			.map_readable()
-			.map_err(|_| FAILED)?;
-		if bytes.len() != WIDTH * HEIGHT * 3 {
-			return Err(FAILED);
-		}
-		let rgb = bytes.to_vec();
-		drop(bytes);
+		let rgb = packed_rgb(&sample)?;
 		drop(sample);
 		if !shared.stopped.load(Ordering::Acquire) {
 			emit(rgb)?;
 		}
 	}
 	Ok(())
+}
+
+fn packed_rgb(sample: &gst::Sample) -> Result<Vec<u8>, &'static str> {
+	let info = video::VideoInfo::from_caps(sample.caps().ok_or(FAILED)?).map_err(|_| FAILED)?;
+	if info.format() != video::VideoFormat::Rgb
+		|| info.width() as usize != WIDTH
+		|| info.height() as usize != HEIGHT
+	{
+		return Err(FAILED);
+	}
+	let buffer = sample.buffer().ok_or(FAILED)?;
+	if buffer.size() > MAX_RGB_SAMPLE_BYTES {
+		return Err(FAILED);
+	}
+	let frame =
+		video::VideoFrameRef::from_buffer_ref_readable(buffer, &info).map_err(|_| FAILED)?;
+	let stride = usize::try_from(frame.plane_stride()[0]).map_err(|_| FAILED)?;
+	// plane_data exposes the whole plane including trailing row padding.
+	if frame.width() as usize != WIDTH
+		|| frame.height() as usize != HEIGHT
+		|| stride < RGB_ROW_BYTES
+		|| stride
+			.checked_mul(HEIGHT)
+			.and_then(|size| frame.plane_offset()[0].checked_add(size))
+			.is_none_or(|end| end > buffer.size())
+	{
+		return Err(FAILED);
+	}
+	let data = frame.plane_data(0).map_err(|_| FAILED)?;
+	let mut rgb = Vec::with_capacity(RGB_ROW_BYTES * HEIGHT);
+	for row in data.chunks_exact(stride).take(HEIGHT) {
+		rgb.extend_from_slice(&row[..RGB_ROW_BYTES]);
+	}
+	if rgb.len() != RGB_ROW_BYTES * HEIGHT {
+		return Err(FAILED);
+	}
+	Ok(rgb)
 }
 
 #[cfg(test)]
@@ -236,6 +268,38 @@ mod tests {
 		.unwrap();
 		assert!(failed.load(Ordering::Acquire));
 		assert!(!bus.have_pending());
+	}
+
+	#[test]
+	fn portal_rgb_copies_visible_rows_from_a_padded_plane() {
+		gst::init().unwrap();
+		let info = video::VideoInfo::builder(video::VideoFormat::Rgb, WIDTH as u32, HEIGHT as u32)
+			.build()
+			.unwrap();
+		let caps = info.to_caps().unwrap();
+		let offset = 32;
+		let stride = RGB_ROW_BYTES + 64;
+		let mut bytes = vec![0xcc; offset + stride * HEIGHT];
+		for (index, row) in bytes[offset..].chunks_exact_mut(stride).enumerate() {
+			row[..RGB_ROW_BYTES].fill((index % 131) as u8);
+		}
+		let mut buffer = gst::Buffer::from_mut_slice(bytes);
+		video::VideoMeta::add_full(
+			buffer.get_mut().unwrap(),
+			video::VideoFrameFlags::empty(),
+			video::VideoFormat::Rgb,
+			WIDTH as u32,
+			HEIGHT as u32,
+			&[offset],
+			&[stride as i32],
+		)
+		.unwrap();
+		let sample = gst::Sample::builder().buffer(&buffer).caps(&caps).build();
+		let rgb = packed_rgb(&sample).unwrap();
+		assert_eq!(rgb.len(), RGB_ROW_BYTES * HEIGHT);
+		for (index, row) in rgb.chunks_exact(RGB_ROW_BYTES).enumerate() {
+			assert!(row.iter().all(|&value| value == (index % 131) as u8));
+		}
 	}
 
 	#[test]
