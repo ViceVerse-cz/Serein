@@ -319,7 +319,7 @@ pub fn show(
 			let response = inline_add_button(ui, pill_id, add_visible || focused, busy);
 			#[cfg(test)]
 			ui.ctx().data_mut(|data| {
-				data.insert_temp(egui::Id::new(("test-add-reaction", message)), response.rect)
+				data.insert_temp(egui::Id::unique("test-add-reaction-pill"), response.rect)
 			});
 			debug_assert_eq!(response.id, pill_id);
 			if response.gained_focus() && !add_visible {
@@ -816,9 +816,8 @@ mod tests {
 		let mut avatars = crate::avatars::Avatars::default();
 		let mut run = |input: egui::RawInput, writing: bool| {
 			let mut action = None;
-			let mut pill_rect = None;
 			ctx.data_mut(|data| {
-				data.remove::<egui::Rect>(egui::Id::new(("test-add-reaction", model::Id(1))))
+				data.remove::<egui::Rect>(egui::Id::unique("test-add-reaction-pill"))
 			});
 			let mut output = ctx.run_ui(input, |ui| {
 				action = show(
@@ -834,9 +833,9 @@ mod tests {
 					true,
 					true,
 				);
-				pill_rect = ctx.data(|data| {
-					data.get_temp::<egui::Rect>(egui::Id::new(("test-add-reaction", model::Id(1))))
-				});
+			});
+			let pill_rect = ctx.data(|data| {
+				data.get_temp::<egui::Rect>(egui::Id::unique("test-add-reaction-pill"))
 			});
 			output.textures_delta.clear();
 			(output, action, pill_rect)
@@ -863,14 +862,26 @@ mod tests {
 			],
 			..Default::default()
 		};
-		// The idle pill is a live click target.
+		// The idle pill is a live click target and paints its glyph at full strength.
 		let (_, action, _) = run(press(true), false);
 		assert!(action.is_none(), "press alone does not open the picker");
-		let (_, action, _) = run(press(false), false);
+		let (idle, action, _) = run(press(false), false);
 		assert!(
 			matches!(action, Some(Action::Add(..))),
 			"idle pill still opens the picker: {action:?}"
 		);
+		let glyph_color = |output: &egui::FullOutput| {
+			output
+				.shapes
+				.iter()
+				.find_map(|clipped| match &clipped.shape {
+					egui::Shape::Mesh(mesh) if mesh.calc_bounds().intersects(pill) => {
+						mesh.vertices.first().map(|vertex| vertex.color)
+					}
+					_ => None,
+				})
+		};
+		let idle_color = glyph_color(&idle).expect("idle pill paints its glyph");
 		// While the write is in flight the pill stays allocated and inert: a click
 		// on it emits nothing, and its rect does not move.
 		let (output, action, pill_rect) = run(press(true), true);
@@ -883,12 +894,13 @@ mod tests {
 			egui::Shape::Rect(shape) => shape.rect.intersects(pill),
 			_ => false,
 		});
-		let painted_glyph = output.shapes.iter().any(|clipped| match &clipped.shape {
-			egui::Shape::Mesh(mesh) => mesh.calc_bounds().intersects(pill),
-			_ => false,
-		});
+		let busy_color = glyph_color(&output).expect("busy pill paints its glyph");
 		assert!(painted_rect, "busy pill paints its frame");
-		assert!(painted_glyph, "busy pill paints its dimmed glyph");
+		assert_eq!(
+			busy_color,
+			idle_color.gamma_multiply(0.4),
+			"busy pill dims its glyph"
+		);
 		let (_, action, pill_rect) = run(press(false), true);
 		assert!(
 			action.is_none(),
