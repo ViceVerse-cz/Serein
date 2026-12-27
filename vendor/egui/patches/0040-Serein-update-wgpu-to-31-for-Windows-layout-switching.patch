@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fammed-20 <43026522+Fammed-20@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 03:33:11 +0300
+Subject: [PATCH 40/40] Serein: update wgpu to 31 for Windows layout switching
+
+Pick up gfx-rs/wgpu#10505 so the WGL helper processes window messages.
+Only wait on a screenshot submission when the queue returns an index.
+---
+ Cargo.toml                                | 2 +-
+ crates/eframe/src/web/web_painter_wgpu.rs | 1 +
+ crates/egui-wgpu/src/capture.rs           | 1 +
+ crates/egui-wgpu/src/renderer.rs          | 3 ++-
+ crates/egui-wgpu/src/winit.rs             | 4 +++-
+ 5 files changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 77211562..5780d749 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -169,7 +169,7 @@ web-sys = "0.3.103"
+ web-time = "1.1" # Timekeeping for native and web
+ webbrowser = "1.2.4" # 1.2.2 fixes RUSTSEC-2026-0257 (`BROWSER` argument injection)
+ # `wgpu` is held at 30.0.0 in `Cargo.lock`: 30.0.1 needs wasm-bindgen-futures 0.4.77, which would force a wasm-bindgen bump
+-wgpu = { version = "30.0", default-features = false, features = ["std"] }
++wgpu = { version = "31.0", default-features = false, features = ["std"] }
+ windows = "0.62.2" # The version `wgpu-hal` uses
+ windows-sys = "0.61.2"
+ winit = { version = "0.30.13", default-features = false }
+diff --git a/crates/eframe/src/web/web_painter_wgpu.rs b/crates/eframe/src/web/web_painter_wgpu.rs
+index 4f6586d1..0fd64c49 100644
+--- a/crates/eframe/src/web/web_painter_wgpu.rs
++++ b/crates/eframe/src/web/web_painter_wgpu.rs
+@@ -67,6 +67,7 @@ impl WebPainterWgpu {
+                     format: depth_stencil_format,
+                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                     view_formats: &[depth_stencil_format],
++                    texture_binding_view_dimension: None,
+                 })
+                 .create_view(&wgpu::TextureViewDescriptor::default())
+         })
+diff --git a/crates/egui-wgpu/src/capture.rs b/crates/egui-wgpu/src/capture.rs
+index 9a1958f7..15352e88 100644
+--- a/crates/egui-wgpu/src/capture.rs
++++ b/crates/egui-wgpu/src/capture.rs
+@@ -82,6 +82,7 @@ impl CaptureState {
+                 | wgpu::TextureUsages::TEXTURE_BINDING
+                 | wgpu::TextureUsages::COPY_SRC,
+             view_formats: &[],
++            texture_binding_view_dimension: None,
+         });
+
+         let padding = BufferPadding::new(size.width);
+diff --git a/crates/egui-wgpu/src/renderer.rs b/crates/egui-wgpu/src/renderer.rs
+index a45c4533..1dd49a23 100644
+--- a/crates/egui-wgpu/src/renderer.rs
++++ b/crates/egui-wgpu/src/renderer.rs
+@@ -440,7 +440,7 @@ impl Renderer {
+
+                 fragment: Some(wgpu::FragmentState {
+                     module: &module,
+-                    entry_point: Some(if output_color_format.is_srgb() {
++                    entry_point: Some(if output_color_format.has_srgb_suffix() {
+                         log::warn!("Detected a linear (sRGBA aware) framebuffer {output_color_format:?}. egui prefers Rgba8Unorm or Bgra8Unorm");
+                         "fs_main_linear_framebuffer"
+                     } else {
+@@ -794,6 +794,7 @@ impl Renderer {
+                     format: wgpu::TextureFormat::Rgba8Unorm,
+                     usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                     view_formats: &[wgpu::TextureFormat::Rgba8Unorm],
++                    texture_binding_view_dimension: None,
+                 })
+             };
+             let origin = wgpu::Origin3d::ZERO;
+diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
+index 8b402953..1370f00c 100644
+--- a/crates/egui-wgpu/src/winit.rs
++++ b/crates/egui-wgpu/src/winit.rs
+@@ -768,6 +768,7 @@ impl Painter {
+                         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                             | wgpu::TextureUsages::TEXTURE_BINDING,
+                         view_formats: &[depth_format],
++                        texture_binding_view_dimension: None,
+                     })
+                     .create_view(&wgpu::TextureViewDescriptor::default()),
+             );
+@@ -795,6 +796,7 @@ impl Painter {
+                         format: texture_format,
+                         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                         view_formats: &[texture_format],
++                        texture_binding_view_dimension: None,
+                     })
+                     .create_view(&wgpu::TextureViewDescriptor::default()),
+             );
+@@ -1275,7 +1277,7 @@ impl Painter {
+
+         cfg_select! {
+             not(target_arch = "wasm32") => {
+-                if reads_back_capture {
++                if reads_back_capture && let Some(submission) = submission {
+                     if self.readback_waiter.is_none() {
+                         match ReadbackWaiter::new(render_state.device.clone()) {
+                             Ok(waiter) => self.readback_waiter = Some(waiter),
