@@ -848,6 +848,7 @@ dialog-module-this-cannot-be-undone = これを元に戻すことはできませ
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 追加の埋め込みコンテンツはサポートされていません
 embeds-gallery-of = の
 # Context: gallery
 embeds-gallery-open-embed-image = 埋め込み画像を開く

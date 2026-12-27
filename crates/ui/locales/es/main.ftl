@@ -863,6 +863,7 @@ dialog-module-this-cannot-be-undone = Esto no se puede deshacer.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = No se admite contenido insertado adicional
 embeds-gallery-of = de
 # Context: gallery
 embeds-gallery-open-embed-image = Abrir imagen para insertar
@@ -5737,8 +5738,8 @@ mentions-role-label = @{ $name }, rol
 mentions-emoji-from-server = { $name } de { $server }
 timeline-earlier-message-view-original = Mensaje anterior · Ver original
 timeline-unavailable-content = No hay vista previa de este mensaje.
-hub-start = Ha comenzado una nueva competición.
-hub-winner = { $actor } ganó la competición · { $score }
+hub-start = Ha comenzado una nueva competición de clasificación.
+hub-winner = { $actor } ganó la competición de clasificación · { $score }
 hub-change = { $actor } le arrebató el primer puesto a { $target } en la clasificación · { $score }
 hub-lead = { $actor } ocupa el primer puesto en la clasificación · { $score }
 hub-song = Nueva canción más escuchada · { $value }

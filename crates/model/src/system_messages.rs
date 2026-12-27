@@ -462,7 +462,7 @@ pub(super) fn describe(
 	Some(SystemMessage {
 		score,
 		segments: fill(&pattern, &args),
-		content_shown: key.ends_with("-value") || message.kind == 69,
+		content_shown: key.ends_with("-value"),
 		key,
 		args,
 	})

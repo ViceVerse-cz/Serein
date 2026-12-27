@@ -860,6 +860,7 @@ dialog-module-this-cannot-be-undone = 這無法還原。
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 不支援其他嵌入內容
 embeds-gallery-of = ／
 # Context: gallery
 embeds-gallery-open-embed-image = 開啟嵌入圖片
@@ -5720,8 +5721,8 @@ hub-start = 新一輪排行榜競賽已開始。
 hub-winner = { $actor }贏得了排行榜競賽 · { $score }
 hub-change = { $actor }超越{ $target }，登上排行榜首位 · { $score }
 hub-lead = { $actor }登上了排行榜首位 · { $score }
-hub-song = 新任熱門歌曲 · { $value }
-hub-artist = 新任熱門藝人 · { $value }
+hub-song = 新登頂歌曲 · { $value }
+hub-artist = 新登頂藝人 · { $value }
 hub-listener = { $actor }成為收聽最多的使用者。
 hub-time = 遊戲時間 { $hours } 小時 { $minutes } 分鐘
 hub-days = 遊戲天數 · { $count }

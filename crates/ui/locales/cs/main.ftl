@@ -875,6 +875,7 @@ dialog-module-this-cannot-be-undone = Toto nelze vrátit zpět.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Další vložený obsah není podporován
 embeds-gallery-of = z
 # Context: gallery
 embeds-gallery-open-embed-image = Otevřít vložený obrázek

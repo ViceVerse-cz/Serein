@@ -869,6 +869,7 @@ dialog-module-this-cannot-be-undone = Это действие нельзя от�
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Дополнительное содержимое встраивания не поддерживается
 embeds-gallery-of = из
 # Context: gallery
 embeds-gallery-open-embed-image = Открыть изображение из встраивания

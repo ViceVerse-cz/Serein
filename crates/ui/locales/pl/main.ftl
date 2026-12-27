@@ -860,6 +860,7 @@ dialog-module-this-cannot-be-undone = Tego nie można cofnąć.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Część osadzonej treści jest nieobsługiwana
 embeds-gallery-of = z
 # Context: gallery
 embeds-gallery-open-embed-image = Otwórz osadzony obraz

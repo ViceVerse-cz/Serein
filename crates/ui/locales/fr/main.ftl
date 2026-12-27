@@ -863,6 +863,7 @@ dialog-module-this-cannot-be-undone = Cela ne peut pas être annulé.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Le contenu intégré supplémentaire n'est pas pris en charge
 embeds-gallery-of = de
 # Context: gallery
 embeds-gallery-open-embed-image = Ouvrir l'image intégrée
@@ -5746,8 +5747,8 @@ mentions-role-label = @{ $name }, rôle
 mentions-emoji-from-server = { $name } de { $server }
 timeline-earlier-message-view-original = Message antérieur · Voir l'original
 timeline-unavailable-content = Aucun aperçu disponible pour ce message.
-hub-start = Une nouvelle compétition a commencé.
-hub-winner = { $actor } remporte la compétition · { $score }
+hub-start = Une nouvelle compétition de classement a commencé.
+hub-winner = { $actor } remporte la compétition de classement · { $score }
 hub-change = { $actor } prend la première place du classement à { $target } · { $score }
 hub-lead = { $actor } prend la tête du classement · { $score }
 hub-song = Nouveau titre le plus écouté · { $value }

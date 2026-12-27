@@ -866,6 +866,7 @@ dialog-module-this-cannot-be-undone = 이 작업은 되돌릴 수 없습니다.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 추가 임베드 콘텐츠는 지원하지 않습니다
 embeds-gallery-of = /
 # Context: gallery
 embeds-gallery-open-embed-image = 임베드 이미지 열기

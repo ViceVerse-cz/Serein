@@ -870,6 +870,7 @@ dialog-module-this-cannot-be-undone = This cannot be undone.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Additional embed content is not supported
 embeds-gallery-of = of
 # Context: gallery
 embeds-gallery-open-embed-image = Open embed image

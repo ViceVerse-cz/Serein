@@ -866,6 +866,7 @@ dialog-module-this-cannot-be-undone = Điều này không thể hoàn tác đư�
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Nội dung nhúng bổ sung không được hỗ trợ
 embeds-gallery-of = của
 # Context: gallery
 embeds-gallery-open-embed-image = Mở hình ảnh nhúng

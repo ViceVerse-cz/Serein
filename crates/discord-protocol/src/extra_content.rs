@@ -119,6 +119,8 @@ mod tests {
 				.into_model()
 		};
 		let mut row = decode_row(body);
+		row.content = "Additional context".into();
+		assert!(row.display_text().ends_with("\nAdditional context"));
 		assert_eq!(
 			row.extra_content.hub.as_deref(),
 			Some(&model::HubEvent::LeadChanged(

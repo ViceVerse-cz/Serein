@@ -860,6 +860,7 @@ dialog-module-this-cannot-be-undone = Bu geri alınamaz.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Ek yerleştirme içeriği desteklenmiyor
 embeds-gallery-of = ile ilgili
 # Context: gallery
 embeds-gallery-open-embed-image = Yerleştirilmiş resmi aç

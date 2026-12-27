@@ -6862,8 +6862,7 @@ impl TimelineView {
 			let allowed = !state.timeline.is_deleted(*message)
 				&& row_message(state, self.starter_row, *message).is_some_and(|source| {
 					!source.embeds_suppressed
-						&& !(self.hidden_blocked
-							&& state.user_blocked(source.author.id) == Some(true))
+						&& message_visible(state, source, hide_blocked, hide_ignored)
 						&& Revealed::fingerprint(source) == *fingerprint
 						&& (!crate::embeds::has_embed_spoilers(source)
 							|| self
@@ -6904,8 +6903,7 @@ impl TimelineView {
 						.find(|message| message.id == message_id)
 				})
 				.or_else(|| shown_starter(state, self.starter_row, message_id))
-				// A viewer closes with its row when the tweak hides a blocked author.
-				.filter(|m| !(self.hidden_blocked && state.user_blocked(m.author.id) == Some(true)))
+				.filter(|m| message_visible(state, m, hide_blocked, hide_ignored))
 				.filter(|m| {
 					if let Some(identity) = self.component_viewing {
 						identity
@@ -7661,11 +7659,15 @@ mod tests {
 
 	#[test]
 	fn embed_lightbox_reuses_viewer_and_closes_when_source_is_hidden_or_changed() {
-		for reason in [0, 1, 2] {
+		for reason in [0, 1, 2, 3] {
 			let mut state = loading_unread_channel(false);
 			state.freshness = model::Freshness::Fresh;
 			state.history_pending = false;
 			let mut message = text_message(20);
+			if reason == 3 {
+				message.kind = 69;
+				message.extra_content.hub = Some(Box::new(model::HubEvent::Listener(Id(701))));
+			}
 			let media = model::EmbedMedia {
 				url: Some("https://cdn.discordapp.com/attachments/1/2/synthetic.png".into()),
 				width: 100,
@@ -7721,6 +7723,24 @@ mod tests {
 				view.embed_viewing.is_some() && view.viewing.is_none(),
 				"an embed replaces the ordinary attachment viewer"
 			);
+			if reason == 3 {
+				view.hide_blocked_messages = true;
+				apply_event(
+					&mut state,
+					client_core::Event::UserAction(
+						client_core::user_actions::Event::Relationship {
+							user: Id(701),
+							blocked: true,
+						},
+					),
+				);
+				banner_frame(&ctx, &mut view, &mut state, vec![], false);
+				assert!(view.embed_viewing.is_none());
+				view.pending_viewer = Some((message.id, Id(10)));
+				banner_frame(&ctx, &mut view, &mut state, vec![], false);
+				assert!(view.viewing.is_none());
+				continue;
+			}
 			if reason == 1 {
 				message.embeds_suppressed = true;
 			} else {

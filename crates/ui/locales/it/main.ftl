@@ -859,6 +859,7 @@ dialog-module-this-cannot-be-undone = Questa operazione non può essere annullat
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Il contenuto incorporato aggiuntivo non è supportato
 embeds-gallery-of = Di
 # Context: gallery
 embeds-gallery-open-embed-image = Apri l'immagine incorporata

@@ -863,6 +863,7 @@ dialog-module-this-cannot-be-undone = Isto não pode ser desfeito.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Conteúdo incorporado adicional não é compatível
 embeds-gallery-of = de
 # Context: gallery
 embeds-gallery-open-embed-image = Abrir imagem incorporada
@@ -5734,8 +5735,8 @@ mentions-role-label = @{ $name }, cargo
 mentions-emoji-from-server = { $name } de { $server }
 timeline-earlier-message-view-original = Mensagem anterior · Ver original
 timeline-unavailable-content = Não é possível visualizar esta mensagem.
-hub-start = Uma nova competição começou.
-hub-winner = { $actor } venceu a competição · { $score }
+hub-start = Uma nova competição do ranking começou.
+hub-winner = { $actor } venceu a competição do ranking · { $score }
 hub-change = { $actor } tomou o primeiro lugar de { $target } no ranking · { $score }
 hub-lead = { $actor } assumiu o primeiro lugar no ranking · { $score }
 hub-song = Nova música mais ouvida · { $value }

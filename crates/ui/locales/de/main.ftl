@@ -863,6 +863,7 @@ dialog-module-this-cannot-be-undone = Dies kann nicht rückgängig gemacht werde
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Zusätzliche eingebettete Inhalte werden nicht unterstützt
 embeds-gallery-of = von
 # Context: gallery
 embeds-gallery-open-embed-image = Vorschaubild öffnen
@@ -5736,7 +5737,7 @@ hub-start = Ein neuer Ranglistenwettbewerb hat begonnen.
 hub-winner = { $actor } gewinnt den Ranglistenwettbewerb · { $score }
 hub-change = { $actor } verdrängt { $target } vom ersten Platz der Rangliste · { $score }
 hub-lead = { $actor } übernimmt die Führung in der Rangliste · { $score }
-hub-song = Neuer Lieblingssong · { $value }
+hub-song = Neuer Top-Song · { $value }
 hub-artist = Neuer Top-Act · { $value }
 hub-listener = { $actor } hört jetzt am meisten Musik.
 hub-time = { $hours } Std. { $minutes } Min. Spielzeit

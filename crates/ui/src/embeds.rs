@@ -1120,6 +1120,7 @@ pub fn show(
 				&& embed.author.is_none()
 				&& embed.provider.is_none()
 				&& embed.footer.is_none()
+				&& embed.timestamp.is_none()
 				&& source_url.is_none()
 			{
 				index += count;
