@@ -1553,6 +1553,8 @@ impl Voice {
 						});
 					}
 					Notice::Progress(phase) => {
+						ui.voice_preview_requested = false;
+						self.monitor_request = None;
 						live.waiting_for_peer = false;
 						live.media_ready = false;
 						ui.voice_privacy_code = None;

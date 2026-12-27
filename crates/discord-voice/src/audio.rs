@@ -221,18 +221,23 @@ impl Gate {
 					(generation & 1 == 1).then(|| generation.wrapping_add(1))
 				});
 	}
-	fn monitor_epoch(&self) -> Option<monitor::Epoch> {
+	fn monitor_request_epoch(&self) -> Option<monitor::Epoch> {
 		let generation = self.monitor_generation.load(Ordering::Acquire);
 		let capture_generation = self.capture_generation.load(Ordering::Acquire);
 		let revision = self.revision.load(Ordering::Acquire);
 		(generation & 1 == 1
 			&& self.capture()
 			&& self.playback()
-			&& !self.echo_reset.load(Ordering::Acquire)
 			&& generation == self.monitor_generation.load(Ordering::Acquire)
 			&& capture_generation == self.capture_generation.load(Ordering::Acquire)
 			&& revision == self.revision.load(Ordering::Acquire))
 		.then_some(monitor::Epoch(generation, capture_generation, revision))
+	}
+	fn monitor_epoch(&self) -> Option<monitor::Epoch> {
+		if self.echo_reset.load(Ordering::Acquire) {
+			return None;
+		}
+		self.monitor_request_epoch()
 	}
 	fn playback(&self) -> bool {
 		self.is_ready()
@@ -705,7 +710,8 @@ impl Audio {
 					{
 						let frame = PreparedPlayback::new([0.0; 960].into(), Some(local));
 						drops += u64::from(active.output.push(frame).is_err());
-						active.last_output = Instant::now();
+						active.last_output = (active.last_output + Duration::from_millis(20))
+							.max(Instant::now() - Duration::from_millis(20));
 					}
 					if worker_gate.diagnostics {
 						metrics.device_playback(
@@ -787,7 +793,7 @@ impl Audio {
 	/// Opt-in monitoring of the currently active capture, with no second device stream.
 	pub fn monitor_request(&self) -> Option<(u64, u64, u64)> {
 		self.gate
-			.monitor_epoch()
+			.monitor_request_epoch()
 			.map(|epoch| (epoch.0, epoch.1, epoch.2))
 	}
 	pub fn set_monitor(&self, enabled: bool) {
@@ -2019,9 +2025,13 @@ impl Playback {
 	}
 	#[cfg(test)]
 	fn pull(&mut self, at: Option<Instant>) -> f32 {
-		self.pull_prepared(at).remote
+		self.pull_prepared(at, None).remote
 	}
-	fn pull_prepared(&mut self, at: Option<Instant>) -> PlaybackSample {
+	fn pull_prepared(
+		&mut self,
+		at: Option<Instant>,
+		epoch: Option<monitor::Epoch>,
+	) -> PlaybackSample {
 		if self.index == 960 {
 			self.frame = [0.0; 960];
 			self.prepared = None;
@@ -2047,6 +2057,11 @@ impl Playback {
 				};
 				if stale && lead_stale {
 					self.gaps[1] += 1;
+					if let Some(mut local) = monitor.filter(|local| Some(local.epoch) == epoch) {
+						local.mixed = local.local;
+						self.prepared = Some(local);
+						break;
+					}
 					continue;
 				}
 				if let Some(at) = at {
@@ -2097,7 +2112,7 @@ impl Playback {
 	fn sample_at(&mut self, at: Option<Instant>, epoch: Option<monitor::Epoch>) -> f32 {
 		while self.phase >= 1.0 {
 			self.previous = self.next;
-			self.next = self.pull_prepared(at);
+			self.next = self.pull_prepared(at, epoch);
 			self.phase -= 1.0;
 		}
 		let previous = self.previous.select(epoch);
@@ -2624,7 +2639,12 @@ mod tests {
 		audio.set_controls(false, false);
 		audio.gate.echo_reset.store(false, Ordering::Release);
 		audio.set_monitor(true);
-		assert!(audio.monitor_request().is_some());
+		let request = audio.monitor_request().unwrap();
+		audio.gate.echo_reset.store(true, Ordering::Release);
+		assert_eq!(audio.monitor_request(), Some(request));
+		assert!(audio.gate.monitor_epoch().is_none());
+		audio.gate.echo_reset.store(false, Ordering::Release);
+		assert_eq!(audio.monitor_request(), Some(request));
 		audio.set_ready(false);
 		audio.set_ready(true);
 		audio.gate.echo_reset.store(false, Ordering::Release);
