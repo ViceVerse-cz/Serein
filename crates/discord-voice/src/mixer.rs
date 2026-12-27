@@ -9,6 +9,8 @@ const MAX_DECODERS: usize = 63;
 /// Playout ticks (200 ms) without audio before a speaker may lose the decoder to another.
 const IDLE_TICKS: u16 = 10;
 /// Consecutive malformed Opus decode failures before resetting a speaker's decoder state.
+/// Resetting the counter before `Decoder::new` intentionally throttles retries to once per
+/// 8 failed packets so a failure under resource pressure does not spin allocations per packet.
 const MAX_CONSECUTIVE_DECODE_ERRORS: u8 = 8;
 
 struct Speaker {
@@ -157,29 +159,30 @@ impl Mixer {
 					} else {
 						speaker.pcm.len()
 					};
-					let length = match speaker
-						.decoder
-						.decode_float(&opus, &mut speaker.pcm[..limit], false)
-					{
-						Ok(length) if length <= limit => {
-							speaker.decode_errors = 0;
-							length
-						}
-						_ => {
-							speaker.decode_errors = speaker.decode_errors.saturating_add(1);
-							if speaker.decode_errors >= MAX_CONSECUTIVE_DECODE_ERRORS {
+					let length =
+						match speaker
+							.decoder
+							.decode_float(&opus, &mut speaker.pcm[..limit], false)
+						{
+							Ok(length) if length <= limit => {
 								speaker.decode_errors = 0;
-								speaker.pcm.fill(0.0);
-								speaker.offset = 0;
-								speaker.length = 0;
-								speaker.limiter.reset();
-								if let Ok(fresh) = Decoder::new(48_000, Channels::Mono) {
-									speaker.decoder = fresh;
-								}
+								length
 							}
-							continue;
-						}
-					};
+							_ => {
+								speaker.decode_errors = speaker.decode_errors.saturating_add(1);
+								if speaker.decode_errors >= MAX_CONSECUTIVE_DECODE_ERRORS {
+									speaker.decode_errors = 0;
+									speaker.pcm.fill(0.0);
+									speaker.offset = 0;
+									speaker.length = 0;
+									speaker.limiter.reset();
+									if let Ok(fresh) = Decoder::new(48_000, Channels::Mono) {
+										speaker.decoder = fresh;
+									}
+								}
+								continue;
+							}
+						};
 					speaker.offset = 0;
 					speaker.length = length;
 					heard |= !opus.is_empty() && opus != davey::OPUS_SILENCE_PACKET;
@@ -200,16 +203,24 @@ impl Mixer {
 			}
 			speaker.gain.finish(gain);
 			if filled > 0 {
-				speaker.limiter.apply(&mut frame, anti_earrape);
+				if anti_earrape {
+					speaker.limiter.apply(&mut frame, true);
+				} else {
+					speaker.limiter.track_bypass(&frame);
+				}
 				for (mixed, sample) in output.iter_mut().zip(frame) {
 					*mixed += sample;
 				}
 				active = true;
-			} else if let Some(tail) = speaker.limiter.finish() {
-				for (mixed, sample) in output.iter_mut().zip(tail) {
-					*mixed += sample;
+			} else if anti_earrape {
+				if let Some(tail) = speaker.limiter.finish(true) {
+					for (mixed, sample) in output.iter_mut().zip(tail) {
+						*mixed += sample;
+					}
+					active = true;
 				}
-				active = true;
+			} else {
+				speaker.limiter.reset();
 			}
 			speaker.idle = if filled == 0 {
 				speaker.idle.saturating_add(1)
@@ -432,5 +443,54 @@ mod tests {
 				}
 			}
 		}
+	}
+
+	#[test]
+	fn anti_earrape_isolates_loud_speaker_without_ducking_quiet_speaker() {
+		let mut together = Mixer::default();
+		let mut quiet_only = Mixer::default();
+		let mut loud_only = Mixer::default();
+		for (user, ssrc) in [(1, 11), (2, 22)] {
+			together.announce(user, ssrc).unwrap();
+			together.speaker(ssrc).unwrap();
+		}
+		quiet_only.announce(1, 11).unwrap();
+		quiet_only.speaker(11).unwrap();
+		loud_only.announce(2, 22).unwrap();
+		loud_only.speaker(22).unwrap();
+
+		let mut diff_max = 0.0_f32;
+		for tick in 0..8 {
+			for (i, sample) in together.speakers[0].pcm[..960].iter_mut().enumerate() {
+				let v = ((tick * 960 + i) as f32 * 0.03).sin() * 0.2;
+				*sample = v;
+				quiet_only.speakers[0].pcm[i] = v;
+			}
+			for (i, sample) in together.speakers[1].pcm[..960].iter_mut().enumerate() {
+				let v = if (tick * 960 + i) % 24 < 12 {
+					1.0
+				} else {
+					-1.0
+				};
+				*sample = v;
+				loud_only.speakers[0].pcm[i] = v;
+			}
+			for speaker in together
+				.speakers
+				.iter_mut()
+				.chain(quiet_only.speakers.iter_mut())
+				.chain(loud_only.speakers.iter_mut())
+			{
+				speaker.offset = 0;
+				speaker.length = 960;
+			}
+			let mixed = together.pop_with_volumes(&[], true).0.unwrap();
+			let quiet = quiet_only.pop_with_volumes(&[], true).0.unwrap();
+			let loud = loud_only.pop_with_volumes(&[], true).0.unwrap();
+			for i in 0..960 {
+				diff_max = diff_max.max((mixed[i] - (quiet[i] + loud[i])).abs());
+			}
+		}
+		assert!(diff_max < 1e-5, "per-speaker isolation drifted: {diff_max}");
 	}
 }

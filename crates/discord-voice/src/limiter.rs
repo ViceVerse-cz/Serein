@@ -155,9 +155,11 @@ pub(crate) struct Limiter {
 	delayed: [f32; BLOCK],
 	delayed_peak: f32,
 	delayed_rms: f32,
+	delayed_is_square: bool,
 	gain: f32,
 	lpf_state: f32,
 	prev_out: f32,
+	last_anti_earrape: bool,
 	k_weight: KWeighting,
 }
 impl Default for Limiter {
@@ -166,9 +168,11 @@ impl Default for Limiter {
 			delayed: [0.0; BLOCK],
 			delayed_peak: 0.0,
 			delayed_rms: 0.0,
+			delayed_is_square: false,
 			gain: 1.0,
 			lpf_state: 0.0,
 			prev_out: 0.0,
+			last_anti_earrape: false,
 			k_weight: KWeighting::default(),
 		}
 	}
@@ -177,18 +181,64 @@ impl Limiter {
 	pub fn reset(&mut self) {
 		*self = Self::default();
 	}
+	/// Records the last emitted sample while bypassed so enabling protection later starts
+	/// smoothly from the actual waveform level without a step discontinuity.
+	pub fn track_bypass(&mut self, frame: &Frame) {
+		self.reset();
+		if let Some(&last) = frame.last()
+			&& last.is_finite()
+		{
+			let clamped = last.clamp(-1.0, 1.0);
+			self.lpf_state = clamped;
+			self.prev_out = clamped;
+		}
+	}
+	#[inline]
+	fn shape_sample(&mut self, mut value: f32, anti_earrape: bool) -> f32 {
+		if anti_earrape {
+			value *= ANTI_EARRAPE_HEADROOM;
+			self.lpf_state += ANTI_EARRAPE_LPF_ALPHA * (value - self.lpf_state);
+			value = self.lpf_state;
+			let delta = value - self.prev_out;
+			if delta.abs() > MAX_SLEW_PER_SAMPLE {
+				value = self.prev_out + delta.signum() * MAX_SLEW_PER_SAMPLE;
+			}
+			self.prev_out = value;
+			value.clamp(-1.0, 1.0)
+		} else {
+			let clamped = value.clamp(-1.0, 1.0);
+			self.lpf_state = clamped;
+			self.prev_out = clamped;
+			clamped
+		}
+	}
 	/// Ends playback after the last frame: the 1 ms still delayed fades out instead of
-	/// being dropped mid-waveform.
-	pub fn finish(&mut self) -> Option<Frame> {
-		if self.delayed_peak == 0.0 {
+	/// being dropped mid-waveform, keeping enabled filtering and slew limiting active.
+	pub fn finish(&mut self, anti_earrape: bool) -> Option<Frame> {
+		let has_filter_tail =
+			anti_earrape && (self.lpf_state.abs() > 1e-6 || self.prev_out.abs() > 1e-6);
+		if self.delayed_peak == 0.0 && !has_filter_tail {
 			self.reset();
 			return None;
 		}
+		if !self.lpf_state.is_finite() || !self.prev_out.is_finite() {
+			self.lpf_state = 0.0;
+			self.prev_out = 0.0;
+		}
 		let mut frame = [0.0; 960];
-		let start = self.gain;
+		let mut start = self.gain;
+		if anti_earrape && !self.last_anti_earrape && self.delayed_peak > ANTI_EARRAPE_CEILING {
+			start = start.min(ANTI_EARRAPE_CEILING / self.delayed_peak);
+		}
 		for (index, (out, sample)) in frame.iter_mut().zip(self.delayed).enumerate() {
 			let gain = start * (1.0 - (index + 1) as f32 / BLOCK as f32);
-			*out = (sample * gain).clamp(-1.0, 1.0);
+			*out = self.shape_sample(sample * gain, anti_earrape);
+		}
+		if anti_earrape {
+			// Drain residual LPF and slew-rate state smoothly to zero inside the tail frame.
+			for out in &mut frame[BLOCK..2 * BLOCK] {
+				*out = self.shape_sample(0.0, true);
+			}
 		}
 		self.reset();
 		Some(frame)
@@ -206,7 +256,7 @@ impl Limiter {
 		} else {
 			(CEILING, RELEASE)
 		};
-		let target = |peak: f32, rms: f32| {
+		let target = |peak: f32, rms: f32, is_square: bool| {
 			let peak_gain = if !anti_earrape && peak > SAFETY_PEAK_TRIGGER {
 				ANTI_EARRAPE_CEILING / peak
 			} else if peak > ceiling {
@@ -215,7 +265,7 @@ impl Limiter {
 				1.0
 			};
 			let rms_gain = if anti_earrape {
-				if rms > SQUARE_WAVE_RMS_FLOOR && peak / rms < SQUARE_WAVE_CREST {
+				if rms > SQUARE_WAVE_RMS_FLOOR && is_square {
 					(SQUARE_WAVE_RMS_CEILING / rms).min(1.0)
 				} else if rms > ANTI_EARRAPE_RMS_CEILING {
 					ANTI_EARRAPE_RMS_CEILING / rms
@@ -235,7 +285,6 @@ impl Limiter {
 		rms_blocks[0] = self.delayed_rms;
 		if !anti_earrape {
 			self.k_weight.reset();
-			self.prev_out = 0.0;
 		} else if !self.lpf_state.is_finite()
 			|| !self.prev_out.is_finite()
 			|| !self.k_weight.shelf.z1.is_finite()
@@ -247,57 +296,73 @@ impl Limiter {
 			self.prev_out = 0.0;
 			self.k_weight.reset();
 		}
+		// Evaluate crest factor across the whole 20 ms frame (raw unweighted samples) so low
+		// voice fundamentals (100–250 Hz, which look flat over 1 ms) never false-trigger the
+		// square-wave detector, while true square waves and DC offsets still trigger cleanly.
+		let mut frame_peak = 0.0_f32;
+		let mut frame_raw_sq = 0.0_f32;
 		for ((peak, rms), block) in peaks[1..]
 			.iter_mut()
 			.zip(rms_blocks[1..].iter_mut())
 			.zip(frame.as_chunks::<BLOCK>().0)
 		{
 			let (block_peak, raw_sq, weighted_sq) =
-				block.iter().fold((0.0_f32, 0.0_f32, 0.0_f32), |(p, r, w), s| {
-					let weighted = if anti_earrape {
-						self.k_weight.process(*s)
-					} else {
-						*s
-					};
-					(p.max(s.abs()), r + s * s, w + weighted * weighted)
-				});
+				block
+					.iter()
+					.fold((0.0_f32, 0.0_f32, 0.0_f32), |(p, r, w), s| {
+						let weighted = if anti_earrape {
+							self.k_weight.process(*s)
+						} else {
+							*s
+						};
+						(p.max(s.abs()), r + s * s, w + weighted * weighted)
+					});
 			*peak = block_peak;
+			frame_peak = frame_peak.max(block_peak);
+			frame_raw_sq += raw_sq;
 			let raw_rms = (raw_sq / BLOCK as f32).sqrt();
 			let weighted_rms = (weighted_sq / BLOCK as f32).sqrt();
 			// Use max(raw_rms, weighted_rms) so pure DC offsets / sub-bass rail locks
 			// (which BS.1770 high-pass attenuates) cannot bypass RMS/square-wave limiting.
 			*rms = raw_rms.max(weighted_rms);
 		}
+		let frame_raw_rms = (frame_raw_sq / frame.len() as f32).sqrt();
+		let frame_is_square =
+			frame_raw_rms > SQUARE_WAVE_RMS_FLOOR && frame_peak / frame_raw_rms < SQUARE_WAVE_CREST;
 		let input = *frame;
+		let delayed = self.delayed;
 		let mut start = self.gain;
+		if anti_earrape && !self.last_anti_earrape {
+			// Revalidate the delayed block's starting gain when switching to the stricter mode.
+			start = start.min(target(peaks[0], rms_blocks[0], self.delayed_is_square));
+		}
+		self.last_anti_earrape = anti_earrape;
 		for block in 0..BLOCKS {
 			// Output block `block` is input block `block - 1`, i.e. the delayed one for block 0.
 			let source = if block == 0 {
-				&self.delayed[..]
+				&delayed[..]
 			} else {
 				&input[(block - 1) * BLOCK..block * BLOCK]
 			};
+			let is_square_curr = if block == 0 {
+				self.delayed_is_square
+			} else {
+				frame_is_square
+			};
 			let end = (start + (1.0 - start) * release)
-				.min(target(peaks[block], rms_blocks[block]))
-				.min(target(peaks[block + 1], rms_blocks[block + 1]));
+				.min(target(peaks[block], rms_blocks[block], is_square_curr))
+				.min(target(
+					peaks[block + 1],
+					rms_blocks[block + 1],
+					frame_is_square,
+				));
 			for (index, (out, sample)) in frame[block * BLOCK..(block + 1) * BLOCK]
 				.iter_mut()
 				.zip(source)
 				.enumerate()
 			{
 				let gain = start + (end - start) * (index + 1) as f32 / BLOCK as f32;
-				let mut value = sample * gain;
-				if anti_earrape {
-					value *= ANTI_EARRAPE_HEADROOM;
-					self.lpf_state += ANTI_EARRAPE_LPF_ALPHA * (value - self.lpf_state);
-					value = self.lpf_state;
-					let delta = value - self.prev_out;
-					if delta.abs() > MAX_SLEW_PER_SAMPLE {
-						value = self.prev_out + delta.signum() * MAX_SLEW_PER_SAMPLE;
-					}
-					self.prev_out = value;
-				}
-				*out = value.clamp(-1.0, 1.0);
+				*out = self.shape_sample(sample * gain, anti_earrape);
 			}
 			start = end;
 		}
@@ -305,6 +370,84 @@ impl Limiter {
 		self.delayed.copy_from_slice(&input[960 - BLOCK..]);
 		self.delayed_peak = peaks[BLOCKS];
 		self.delayed_rms = rms_blocks[BLOCKS];
+		self.delayed_is_square = frame_is_square;
+	}
+	/// Final-mix peak backstop for `Output::process`. Avoids double-filtering, shared RMS
+	/// ducking across isolated sources, and waveform state carryover past the 1 ms `Lead`
+	/// block, while still bounding boosted output peaks (and extreme blasts when off).
+	pub fn apply_peak_backstop(&mut self, frame: &mut Frame, anti_earrape: bool) {
+		for sample in frame.iter_mut() {
+			if !sample.is_finite() {
+				*sample = 0.0;
+			} else {
+				*sample = sample.clamp(-MAX_INPUT_SAMPLE, MAX_INPUT_SAMPLE);
+			}
+		}
+		let ceiling = if anti_earrape {
+			ANTI_EARRAPE_CEILING
+		} else {
+			CEILING
+		};
+		let target = |peak: f32, raw_rms: f32| {
+			let peak_gain = if !anti_earrape && peak > SAFETY_PEAK_TRIGGER {
+				ANTI_EARRAPE_CEILING / peak
+			} else if peak > ceiling {
+				ceiling / peak
+			} else {
+				1.0
+			};
+			let rms_gain = if !anti_earrape && raw_rms > SAFETY_RMS_TRIGGER {
+				(ANTI_EARRAPE_RMS_CEILING / raw_rms).min(1.0)
+			} else {
+				1.0
+			};
+			peak_gain.min(rms_gain)
+		};
+		let mut peaks = [0.0; BLOCKS + 1];
+		let mut raw_rms_blocks = [0.0; BLOCKS + 1];
+		peaks[0] = self.delayed_peak;
+		raw_rms_blocks[0] = self.delayed_rms;
+		for ((peak, raw), block) in peaks[1..]
+			.iter_mut()
+			.zip(raw_rms_blocks[1..].iter_mut())
+			.zip(frame.as_chunks::<BLOCK>().0)
+		{
+			let (block_peak, raw_sq) = block
+				.iter()
+				.fold((0.0_f32, 0.0_f32), |(p, r), s| (p.max(s.abs()), r + s * s));
+			*peak = block_peak;
+			*raw = (raw_sq / BLOCK as f32).sqrt();
+		}
+		let input = *frame;
+		let mut start = self.gain;
+		if anti_earrape && !self.last_anti_earrape {
+			start = start.min(target(peaks[0], raw_rms_blocks[0]));
+		}
+		self.last_anti_earrape = anti_earrape;
+		for block in 0..BLOCKS {
+			let source = if block == 0 {
+				&self.delayed[..]
+			} else {
+				&input[(block - 1) * BLOCK..block * BLOCK]
+			};
+			let end = (start + (1.0 - start) * RELEASE)
+				.min(target(peaks[block], raw_rms_blocks[block]))
+				.min(target(peaks[block + 1], raw_rms_blocks[block + 1]));
+			for (index, (out, sample)) in frame[block * BLOCK..(block + 1) * BLOCK]
+				.iter_mut()
+				.zip(source)
+				.enumerate()
+			{
+				let gain = start + (end - start) * (index + 1) as f32 / BLOCK as f32;
+				*out = (sample * gain).clamp(-1.0, 1.0);
+			}
+			start = end;
+		}
+		self.gain = start;
+		self.delayed.copy_from_slice(&input[960 - BLOCK..]);
+		self.delayed_peak = peaks[BLOCKS];
+		self.delayed_rms = raw_rms_blocks[BLOCKS];
+		self.delayed_is_square = false;
 	}
 }
 
@@ -320,10 +463,10 @@ impl Output {
 	pub fn reset(&mut self) {
 		*self = Self::default();
 	}
-	/// Applies `volume` (0-200%) and limits the frame. With `anti_earrape` enabled, applies a
-	/// stricter peak ceiling and slower recovery to tame sudden loud spikes. With no frame,
-	/// returns the faded tail. Each frame records who owns its first millisecond, so playback
-	/// can still discard a rekeyed stream's samples without dropping call audio next to them.
+	/// Applies `volume` (0-200%) and runs the peak backstop on the mixed frame. Source-level
+	/// anti-earrape filtering runs per speaker/stream before mixing so overlapping voices do
+	/// not duck each other or carry filter residue past the 1 ms `Lead` boundary. With no
+	/// frame, returns the faded tail.
 	pub fn process(
 		&mut self,
 		frame: Option<PlaybackFrame>,
@@ -333,14 +476,15 @@ impl Output {
 		let lead = std::mem::take(&mut self.delayed);
 		let Some(mut frame) = frame else {
 			self.gain.reset();
-			return self.limiter.finish().map(|samples| PlaybackFrame {
+			return self.limiter.finish(false).map(|samples| PlaybackFrame {
 				lead,
 				..PlaybackFrame::from(samples)
 			});
 		};
 		self.gain
 			.apply(&mut frame.samples, f32::from(volume.min(200)) / 100.0);
-		self.limiter.apply(&mut frame.samples, anti_earrape);
+		self.limiter
+			.apply_peak_backstop(&mut frame.samples, anti_earrape);
 		self.delayed = match &frame.presentation {
 			Some(tag) if !frame.mixed => Lead::Stream(tag.clone()),
 			_ => Lead::Call,
@@ -398,10 +542,10 @@ mod tests {
 		}
 		assert!(limiter.gain > 0.9, "gain did not recover: {}", limiter.gain);
 		// The delayed millisecond fades out when playback ends instead of being cut.
-		let tail = limiter.finish().expect("speech was still delayed");
+		let tail = limiter.finish(false).expect("speech was still delayed");
 		assert!(tail[0].abs() > 0.0 && tail[47] == 0.0 && tail[48..].iter().all(|s| *s == 0.0));
 		assert!(tail.iter().all(|s| s.abs() <= CEILING));
-		assert!(limiter.finish().is_none());
+		assert!(limiter.finish(false).is_none());
 		limiter.reset();
 		let mut silent = [0.0; 960];
 		limiter.apply(&mut silent, false);
@@ -441,9 +585,8 @@ mod tests {
 	fn anti_earrape_caps_loud_spikes_below_stricter_ceiling() {
 		let mut limiter = Limiter::default();
 		for frame in 0..10 {
-			let mut output: Frame = std::array::from_fn(|i| {
-				((frame * 960 + i) as f32 * 0.05).sin() * 4.0
-			});
+			let mut output: Frame =
+				std::array::from_fn(|i| ((frame * 960 + i) as f32 * 0.05).sin() * 4.0);
 			limiter.apply(&mut output, true);
 			for (i, sample) in output.iter().enumerate() {
 				assert!(
@@ -475,8 +618,13 @@ mod tests {
 		let mut limiter = Limiter::default();
 		let mut last_rms = 1.0_f32;
 		for frame in 0..10 {
-			let mut output: Frame =
-				std::array::from_fn(|i| if (frame * 960 + i) % 24 < 12 { 0.69 } else { -0.69 });
+			let mut output: Frame = std::array::from_fn(|i| {
+				if (frame * 960 + i) % 24 < 12 {
+					0.69
+				} else {
+					-0.69
+				}
+			});
 			limiter.apply(&mut output, true);
 			last_rms = (output.iter().map(|s| s * s).sum::<f32>() / output.len() as f32).sqrt();
 		}
@@ -494,8 +642,7 @@ mod tests {
 					(2.0 * std::f32::consts::PI * freq_hz * t).sin() * 0.5
 				});
 				limiter.apply(&mut output, true);
-				last_rms =
-					(output.iter().map(|s| s * s).sum::<f32>() / output.len() as f32).sqrt();
+				last_rms = (output.iter().map(|s| s * s).sum::<f32>() / output.len() as f32).sqrt();
 			}
 			last_rms
 		};
@@ -516,12 +663,18 @@ mod tests {
 			dc_lim.apply(&mut dc, true);
 			last_dc_rms = (dc.iter().map(|s| s * s).sum::<f32>() / dc.len() as f32).sqrt();
 		}
-		assert!(last_dc_rms <= SQUARE_WAVE_RMS_CEILING + 0.05, "dc={last_dc_rms}");
+		assert!(
+			last_dc_rms <= SQUARE_WAVE_RMS_CEILING + 0.05,
+			"dc={last_dc_rms}"
+		);
 
 		let mut overflow_lim = Limiter::default();
 		let mut huge: Frame = [1e30_f32; 960];
 		overflow_lim.apply(&mut huge, true);
-		assert!(huge.iter().all(|s| s.is_finite() && s.abs() <= ANTI_EARRAPE_CEILING + 1e-6));
+		assert!(
+			huge.iter()
+				.all(|s| s.is_finite() && s.abs() <= ANTI_EARRAPE_CEILING + 1e-6)
+		);
 	}
 
 	#[test]
@@ -533,6 +686,84 @@ mod tests {
 		for pair in frame.windows(2) {
 			let step = (pair[1] - pair[0]).abs();
 			assert!(step <= MAX_SLEW_PER_SAMPLE + 1e-5, "step={step}");
+		}
+	}
+
+	#[test]
+	fn toggling_protection_on_revalidates_delayed_gain_and_stays_continuous() {
+		let mut lim = Limiter::default();
+		// Disabled frame ending with samples 912..924 at 0.9 (RMS 0.45, below disabled triggers).
+		let mut disabled = [0.0; 960];
+		disabled[912..924].fill(0.9);
+		disabled[911] = 0.4;
+		lim.apply(&mut disabled, false);
+		let last_disabled = disabled[959];
+
+		// Enabling protection must not overshoot 0.70 or jump from 0.0 at the boundary.
+		let mut enabled = [0.0; 960];
+		lim.apply(&mut enabled, true);
+		assert!(
+			(enabled[0] - last_disabled).abs() <= MAX_SLEW_PER_SAMPLE + 1e-5,
+			"boundary step: last={last_disabled} first={}",
+			enabled[0]
+		);
+		for (i, sample) in enabled.iter().enumerate() {
+			assert!(
+				sample.abs() <= ANTI_EARRAPE_CEILING + 1e-6,
+				"sample={i} value={sample}"
+			);
+		}
+	}
+
+	#[test]
+	fn enabled_finish_smooths_and_slew_limits_sparse_impulse_tail() {
+		let mut lim = Limiter::default();
+		let mut frame = [0.0; 960];
+		// Sparse impulse in the final delayed block.
+		frame[912] = 0.7;
+		lim.apply(&mut frame, true);
+		let tail = lim.finish(true).expect("delayed tail present");
+		assert!(
+			tail[0].abs() <= MAX_SLEW_PER_SAMPLE + 1e-5,
+			"tail[0]={}",
+			tail[0]
+		);
+		for pair in tail.windows(2) {
+			let step = (pair[1] - pair[0]).abs();
+			assert!(step <= MAX_SLEW_PER_SAMPLE + 1e-5, "step={step}");
+		}
+		assert!(tail[2 * BLOCK - 1].abs() < 1e-4);
+	}
+
+	#[test]
+	fn output_backstop_bounds_boosted_volume_without_shared_rms_ducking() {
+		let mut output = Output::default();
+		// Moderate multi-speaker sum (peak 0.55, RMS 0.39 > 0.25) must NOT be RMS-ducked at
+		// Output when anti-earrape is on (sources are already protected individually).
+		let mut steady_peak = 0.0_f32;
+		for f in 0..5 {
+			let frame = PlaybackFrame::from(std::array::from_fn(|i| {
+				((f * 960 + i) as f32 * 0.03).sin() * 0.55
+			}));
+			let out = output.process(Some(frame), 100, true).unwrap();
+			if f == 4 {
+				steady_peak = out.samples.iter().fold(0.0_f32, |p, s| p.max(s.abs()));
+			}
+		}
+		assert!((steady_peak - 0.55).abs() < 0.01, "peak={steady_peak}");
+
+		// Boosting speaker volume to 200% must still stay within the 0.70 peak ceiling.
+		for f in 0..5 {
+			let frame = PlaybackFrame::from(std::array::from_fn(|i| {
+				((f * 960 + i) as f32 * 0.03).sin() * 0.55
+			}));
+			let out = output.process(Some(frame), 200, true).unwrap();
+			for sample in out.samples {
+				assert!(
+					sample.abs() <= ANTI_EARRAPE_CEILING + 1e-6,
+					"sample={sample}"
+				);
+			}
 		}
 	}
 }

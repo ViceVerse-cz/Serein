@@ -87,6 +87,11 @@ pub struct LocalStore(Connection);
 /// app_preferences table check mirrors this bound.
 pub const MAX_APP_PREFERENCES_BYTES: usize = 16384;
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_true(value: &bool) -> bool {
+	*value
+}
+
 /// Device-local controls, bounded independently of account caches.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -147,7 +152,9 @@ pub struct AppPreferences {
 	pub confirm_call_switch: bool,
 	pub voice_muted: bool,
 	pub voice_deafened: bool,
-	/// Stricter output peak limiter with slower recovery, enabled by default.
+	/// Stricter per-source playback protection, enabled by default.
+	/// Omitted when at its default `true` so existing preference rows keep their full byte budget.
+	#[serde(skip_serializing_if = "is_true")]
 	pub voice_anti_earrape: bool,
 	pub voice_input: Option<String>,
 	pub voice_output: Option<String>,

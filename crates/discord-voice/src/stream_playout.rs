@@ -14,19 +14,20 @@ impl Bridges {
 		sources: &'a Sources,
 		volume: u16,
 		stalled: bool,
+		anti_earrape: bool,
 	) -> impl Iterator<Item = PlaybackFrame> + 'a {
 		self.0
 			.iter_mut()
 			.zip(sources)
 			.filter_map(move |(playout, source)| {
-				playout.next(source.as_ref()?, volume, true, stalled)
+				playout.next(source.as_ref()?, volume, true, stalled, anti_earrape)
 			})
 	}
 
 	pub fn clear(&mut self, sources: &Sources) {
 		for (playout, source) in self.0.iter_mut().zip(sources) {
 			if let Some(source) = source {
-				let _ = playout.next(source, 0, false, false);
+				let _ = playout.next(source, 0, false, false, false);
 			}
 		}
 	}
@@ -47,6 +48,10 @@ pub(crate) struct Playout {
 	started: bool,
 	stats: [u64; 2],
 	gain: crate::limiter::Ramp,
+	/// Source-local anti-earrape limiter for this watched stream so loud streams do not duck
+	/// unrelated call speakers via shared RMS limiting.
+	limiter: crate::limiter::Limiter,
+	last_presentation: Option<crate::Presentation>,
 }
 impl Playout {
 	pub fn take_stats(&mut self) -> [u64; 2] {
@@ -58,6 +63,7 @@ impl Playout {
 		volume: u16,
 		enabled: bool,
 		stalled: bool,
+		anti_earrape: bool,
 	) -> Option<PlaybackFrame> {
 		// Both channels are bounded to eight 20 ms frames. Start with 40 ms of
 		// headroom so independently scheduled transport ticks can catch up without
@@ -77,11 +83,23 @@ impl Playout {
 		if !enabled || stalled || muted {
 			self.pending.clear();
 			self.started = false;
+			self.limiter.reset();
+			self.last_presentation = None;
 			// After a fade to zero, keep the gain there so raising the volume fades in.
 			if !muted {
 				self.gain.reset();
 			}
 			return None;
+		}
+		// Reset source-local filter state immediately if the previous stream retired so no
+		// waveform residue can cross into a replacement stream.
+		if self
+			.last_presentation
+			.as_ref()
+			.is_some_and(|tag| !tag.is_current())
+		{
+			self.limiter.reset();
+			self.last_presentation = None;
 		}
 		// A queued stream may have been stopped, switched or rekeyed since arrival.
 		self.pending.retain(|frame| {
@@ -97,6 +115,8 @@ impl Playout {
 			self.stats[1] += u64::from(self.started);
 			self.started = false;
 			self.gain.reset();
+			self.limiter.reset();
+			self.last_presentation = None;
 			return None;
 		};
 		self.started = true;
@@ -107,6 +127,12 @@ impl Playout {
 		}
 		self.gain
 			.apply(&mut frame.samples, crate::limiter::gain(volume));
+		if anti_earrape {
+			self.limiter.apply(&mut frame.samples, true);
+		} else {
+			self.limiter.track_bypass(&frame.samples);
+		}
+		self.last_presentation = frame.presentation.clone();
 		Some(frame)
 	}
 }
@@ -130,28 +156,40 @@ mod tests {
 			.unwrap();
 		}
 		assert_eq!(
-			playout.next(&receive, 100, true, false).unwrap().samples[0],
+			playout
+				.next(&receive, 100, true, false, false)
+				.unwrap()
+				.samples[0],
 			0.8
 		);
 		clock.reset();
-		assert!(playout.next(&receive, 100, true, false).is_none());
+		assert!(playout.next(&receive, 100, true, false, false).is_none());
 		for _ in 0..3 {
 			send.send([0.2; 960].into()).unwrap();
 		}
 		assert_eq!(
-			playout.next(&receive, 100, true, false).unwrap().samples[0],
+			playout
+				.next(&receive, 100, true, false, false)
+				.unwrap()
+				.samples[0],
 			0.2
 		);
 		// Muting a playing stream fades it across one frame before it stops, and
 		// unmuting fades it back in.
-		let fade = playout.next(&receive, 0, true, false).unwrap().samples;
+		let fade = playout
+			.next(&receive, 0, true, false, false)
+			.unwrap()
+			.samples;
 		assert!(fade[0] > 0.19 && fade[959] == 0.0);
 		send.send([0.2; 960].into()).unwrap();
-		assert!(playout.next(&receive, 0, true, false).is_none());
+		assert!(playout.next(&receive, 0, true, false, false).is_none());
 		for _ in 0..3 {
 			send.send([0.2; 960].into()).unwrap();
 		}
-		let back = playout.next(&receive, 100, true, false).unwrap().samples;
+		let back = playout
+			.next(&receive, 100, true, false, false)
+			.unwrap()
+			.samples;
 		assert!(back[0] < 0.01 && back[959] == 0.2);
 	}
 	#[test]
@@ -166,7 +204,7 @@ mod tests {
 					send.send(([n as f32 / 100.0; 960]).into()).unwrap();
 				}
 			}
-			let frame = playout.next(&receive, 100, true, false);
+			let frame = playout.next(&receive, 100, true, false, false);
 			if let Some(frame) = frame {
 				assert_eq!((frame.samples[0] * 100.0).round() as u32, expected);
 				expected += 1;
@@ -174,10 +212,41 @@ mod tests {
 				assert!(tick < 2, "a sub-stall scheduling burst interrupted PCM");
 			}
 		}
-		assert!(playout.next(&receive, 0, false, false).is_none());
+		assert!(playout.next(&receive, 0, false, false, false).is_none());
 		assert!(playout.pending.is_empty());
 		send.send([0.2; 960].into()).unwrap();
-		assert!(playout.next(&receive, 100, true, true).is_none());
+		assert!(playout.next(&receive, 100, true, true, false).is_none());
 		assert!(playout.pending.is_empty());
+	}
+	#[test]
+	fn anti_earrape_protects_loud_stream_and_resets_state_on_rekey() {
+		let clock = std::sync::Arc::new(crate::presentation::Clock::default());
+		let (send, receive) = std::sync::mpsc::sync_channel(8);
+		let mut playout = Playout::default();
+		let square: [f32; 960] = std::array::from_fn(|i| if i % 24 < 12 { 1.0 } else { -1.0 });
+		for _ in 0..4 {
+			send.send(PlaybackFrame {
+				samples: square,
+				presentation: Some(clock.stamp(std::time::Instant::now())),
+				mixed: false,
+				second_presentation: None,
+				lead: crate::presentation::Lead::Same,
+			})
+			.unwrap();
+		}
+		let first = playout.next(&receive, 100, true, false, true).unwrap();
+		let second = playout.next(&receive, 100, true, false, true).unwrap();
+		assert!(first.samples.iter().all(|s| s.abs() <= 0.70 + 1e-6));
+		let rms = (second.samples.iter().map(|s| s * s).sum::<f32>() / 960.0).sqrt();
+		assert!(rms <= 0.23, "loud stream was not ducked: rms={rms}");
+
+		// Retiring the stream must clear the source limiter so zero residue enters the next stream.
+		clock.reset();
+		assert!(playout.next(&receive, 100, true, false, true).is_none());
+		for _ in 0..3 {
+			send.send([0.0; 960].into()).unwrap();
+		}
+		let silence = playout.next(&receive, 100, true, false, true).unwrap();
+		assert!(silence.samples.iter().all(|s| *s == 0.0));
 	}
 }

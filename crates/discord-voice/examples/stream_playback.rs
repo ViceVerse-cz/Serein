@@ -44,23 +44,33 @@ pub(crate) fn main() {
 	// Discord's perceptual curve: 50% is -25 dB and 200% is +6 dB.
 	for (volume, expected) in [(50, 0.1 * 0.056_234), (200, 0.2 * 1.995_262)] {
 		// The first queued frame starts at its volume; a change then glides across one frame.
-		let samples = audio.next(&receive, volume, true, false).unwrap().samples;
+		let samples = audio
+			.next(&receive, volume, true, false, false)
+			.unwrap()
+			.samples;
 		assert!((samples[959] - expected).abs() < 1e-5);
 	}
 	for _ in 0..6 {
-		assert!(audio.next(&receive, 100, true, false).is_some());
+		assert!(audio.next(&receive, 100, true, false, false).is_some());
 	}
-	assert!(audio.next(&receive, 100, true, false).is_none());
+	assert!(audio.next(&receive, 100, true, false, false).is_none());
 	for (volume, enabled, stalled) in [(0, true, false), (100, false, false), (100, true, true)] {
 		send.try_send([0.5; 960].into()).unwrap();
-		assert!(audio.next(&receive, volume, enabled, stalled).is_none());
-		assert!(audio.next(&receive, 100, true, false).is_none());
+		assert!(
+			audio
+				.next(&receive, volume, enabled, stalled, false)
+				.is_none()
+		);
+		assert!(audio.next(&receive, 100, true, false, false).is_none());
 	}
 	for _ in 0..3 {
 		send.try_send([f32::NAN; 960].into()).unwrap();
 	}
 	assert_eq!(
-		audio.next(&receive, 100, true, false).unwrap().samples,
+		audio
+			.next(&receive, 100, true, false, false)
+			.unwrap()
+			.samples,
 		[0.0; 960]
 	);
 
