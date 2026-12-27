@@ -1871,10 +1871,13 @@ explicit toggles only, so the desktop session writes or removes the host's
 no host filesystem access is requested. Because the portal has no state query,
 Serein atomically persists a bounded `disabled`, `enabled` or `enabled-minimized`
 marker (at most 18 bytes, `0600`) in `$XDG_CONFIG_HOME/serein/autostart-portal`
-(or `~/.config/serein/autostart-portal`)
-so startup can be read without opening a permission dialog on launch. Denied or
-timed-out portal responses leave that mirror unchanged. Demo mode keeps startup
-changes in memory; OS login-item restrictions remain authoritative.
+(or `~/.config/serein/autostart-portal`) so startup can be read without opening a
+permission dialog on launch, and checks the host entry's `X-XDP-Autostart` marker
+to detect when a native installation has taken over the shared entry. Denied or
+timed-out portal responses leave that mirror unchanged; if the host change
+confirmed but the mirror write fails, Settings reports the partial change and
+advises turning startup off to revoke it. Demo mode keeps startup changes in
+memory; OS login-item restrictions remain authoritative.
 
 
 ### Per-participant voice volume

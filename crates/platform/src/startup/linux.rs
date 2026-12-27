@@ -200,10 +200,12 @@ pub fn save(settings: Settings) -> Result<(), &'static str> {
 /// Background portal creates and removes that entry for us using the exported
 /// desktop file ID, rewriting `commandline` to `flatpak run --command=serein …`.
 /// The portal has no state query and shows a permission dialog when enabling,
-/// so `load()` reads our own bounded mirror and only `save()` calls the portal.
+/// so `load()` reads the host entry's ownership marker and our bounded local
+/// mirror; only `save()` calls the portal.
 mod flatpak {
 	use super::{MAX_BYTES, Settings, WRITE_ERROR};
 	use ashpd::desktop::background::Background;
+	use gtk4::glib::KeyFile;
 	use std::{
 		ffi::OsStr,
 		fs::{self, File, OpenOptions},
@@ -223,12 +225,13 @@ mod flatpak {
 	const INVALID_STATE: &str =
 		"The Serein Flatpak startup setting does not match this application.";
 	const DENIED: &str = "Automatic startup was denied by the desktop session.";
+	const MIRROR_ERROR: &str = "Startup was changed, but this build could not save its setting. Turn startup off to revoke it.";
 
-	fn state_path_from(
+	fn config_dir_from(
 		xdg_config_home: Option<&OsStr>,
 		home: Option<&OsStr>,
 	) -> Result<PathBuf, &'static str> {
-		let config = xdg_config_home
+		xdg_config_home
 			.filter(|value| !value.is_empty())
 			.map(PathBuf::from)
 			.filter(|path| path.is_absolute())
@@ -238,15 +241,22 @@ mod flatpak {
 					.filter(|path| path.is_absolute())
 					.map(|home| home.join(".config"))
 			})
-			.ok_or(READ_ERROR)?;
-		Ok(config.join("serein").join("autostart-portal"))
+			.ok_or(READ_ERROR)
 	}
 
-	fn state_path() -> Result<PathBuf, &'static str> {
-		state_path_from(
+	fn config_dir() -> Result<PathBuf, &'static str> {
+		config_dir_from(
 			std::env::var_os("XDG_CONFIG_HOME").as_deref(),
 			std::env::var_os("HOME").as_deref(),
 		)
+	}
+
+	fn state_path_from(config_dir: &Path) -> PathBuf {
+		config_dir.join("serein").join("autostart-portal")
+	}
+
+	fn entry_path(config_dir: &Path) -> PathBuf {
+		config_dir.join("autostart").join(super::ENTRY_NAME)
 	}
 
 	fn load_from(path: &Path) -> Result<Settings, &'static str> {
@@ -275,8 +285,41 @@ mod flatpak {
 		}
 	}
 
+	/// The portal writes `X-XDP-Autostart` into the host's desktop entry;
+	/// xdg-desktop-portal removes it (or unlinks the entry) when disabled.
+	/// Native Serein never writes that marker, so a takeover is visible.
+	fn portal_registered(entry: &Path) -> Result<bool, &'static str> {
+		let mut data = String::new();
+		match File::open(entry) {
+			Ok(file) => {
+				file.take(MAX_BYTES + 1)
+					.read_to_string(&mut data)
+					.map_err(|_| READ_ERROR)?;
+			}
+			Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+			Err(_) => return Err(READ_ERROR),
+		}
+		if data.len() as u64 > MAX_BYTES {
+			return Err(INVALID_STATE);
+		}
+		let keyfile = KeyFile::new();
+		keyfile
+			.load_from_data(&data, gtk4::glib::KeyFileFlags::NONE)
+			.map_err(|_| INVALID_STATE)?;
+		Ok(keyfile
+			.string("Desktop Entry", "X-XDP-Autostart")
+			.is_ok_and(|owner| owner == std::env::var("FLATPAK_ID").as_deref().unwrap_or("")))
+	}
+
 	pub(super) fn load() -> Result<Settings, &'static str> {
-		load_from(&state_path()?)
+		let config = config_dir()?;
+		let settings = load_from(&state_path_from(&config))?;
+		if settings.enabled && !portal_registered(&entry_path(&config))? {
+			// Another build took over the shared desktop entry; do not claim it is ours.
+			write_state(&state_path_from(&config), DISABLED).map_err(|_| MIRROR_ERROR)?;
+			return Ok(Settings::default());
+		}
+		Ok(settings)
 	}
 
 	fn write_state(path: &Path, content: &[u8]) -> Result<(), &'static str> {
@@ -302,13 +345,13 @@ mod flatpak {
 		result.map_err(|_| WRITE_ERROR)
 	}
 
-	pub(super) fn save(settings: Settings) -> Result<(), &'static str> {
-		let path = state_path()?;
+	/// Sends one `RequestBackground` call and requires both the portal's
+	/// response and the requested autostart state to match.
+	fn request(handle: &tokio::runtime::Handle, settings: Settings) -> Result<(), &'static str> {
 		let mut command = vec![COMMAND.to_owned(), "--autostart".to_owned()];
 		if settings.minimized {
 			command.push("--start-minimized".to_owned());
 		}
-		let handle = tokio::runtime::Handle::try_current().map_err(|_| WRITE_ERROR)?;
 		// `send()` subscribes to Response before calling RequestBackground and
 		// awaits the portal's answer; only an explicit toggle may show the prompt.
 		let future = async {
@@ -321,32 +364,49 @@ mod flatpak {
 					Vec::new()
 				})
 				.send()
-				.await
-				.and_then(|request| request.response())
+				.await?
+				.response()
 		};
 		let response = handle
 			.block_on(tokio::time::timeout(PORTAL_TIMEOUT, future))
-			.map_err(|_| DENIED)?;
+			.map_err(|_| DENIED)??;
 		if response.auto_start() != settings.enabled || !response.run_in_background() {
 			return Err(DENIED);
 		}
+		Ok(())
+	}
+
+	pub(super) fn save(settings: Settings) -> Result<(), &'static str> {
+		let config = config_dir()?;
+		let path = state_path_from(&config);
+		let entry = entry_path(&config);
+		let handle = tokio::runtime::Handle::try_current().map_err(|_| WRITE_ERROR)?;
+		request(&handle, settings)?;
 		let content = match (settings.enabled, settings.minimized) {
 			(false, _) => DISABLED,
 			(true, false) => ENABLED,
 			(true, true) => ENABLED_MINIMIZED,
 		};
-		write_state(&path, content)
+		write_state(&path, content).map_err(|_| MIRROR_ERROR)?;
+		// Another build may have written the shared entry concurrently; reconcile.
+		if settings.enabled && !portal_registered(&entry)? {
+			request(&handle, Settings::default())?;
+			write_state(&path, DISABLED).map_err(|_| MIRROR_ERROR)?;
+			Err(INVALID_STATE)
+		} else {
+			Ok(())
+		}
 	}
 
 	#[cfg(test)]
 	mod tests {
 		use super::*;
+		use std::os::unix::fs::PermissionsExt;
 
 		#[test]
 		fn portal_state_round_trip_and_bounds() {
 			let dir = tempfile::tempdir().unwrap();
-			let path = state_path_from(Some(dir.path().as_os_str()), Some(OsStr::new("/ignored")))
-				.unwrap();
+			let path = state_path_from(dir.path());
 			for settings in [
 				Settings::default(),
 				Settings {
@@ -368,13 +428,51 @@ mod flatpak {
 				assert_eq!(load_from(&path), Ok(settings));
 			}
 			assert!(
-				state_path_from(Some(OsStr::new("relative")), Some(OsStr::new("relative")))
+				config_dir_from(Some(OsStr::new("relative")), Some(OsStr::new("relative")))
 					.is_err()
 			);
 			write_state(&path, &vec![b'x'; MAX_BYTES as usize + 1]).unwrap();
 			assert!(load_from(&path).is_err());
 			write_state(&path, b"unknown\n").unwrap();
 			assert!(load_from(&path).is_err());
+		}
+
+		#[test]
+		fn portal_registration_marker_distinguishes_native_and_portal_entries() {
+			let dir = tempfile::tempdir().unwrap();
+			let autostart = dir.path().join("autostart");
+			fs::create_dir_all(&autostart).unwrap();
+			let entry = autostart.join(super::super::ENTRY_NAME);
+			assert!(!portal_registered(&entry).unwrap());
+			fs::write(
+				&entry,
+				"[Desktop Entry]\nType=Application\nName=Serein\nExec=\"/opt/serein\" --autostart\n",
+			)
+			.unwrap();
+			assert!(!portal_registered(&entry).unwrap());
+			fs::write(
+				&entry,
+				"[Desktop Entry]\nType=Application\nName=Serein\nX-XDP-Autostart=cz.viceverse.serein\nExec=flatpak run --command=serein cz.viceverse.serein --autostart\n",
+			)
+			.unwrap();
+			assert_eq!(
+				portal_registered(&entry),
+				Ok(std::env::var("FLATPAK_ID").as_deref().unwrap_or("") == "cz.viceverse.serein")
+			);
+		}
+
+		#[test]
+		fn unwritable_mirror_reports_partial_change() {
+			let dir = tempfile::tempdir().unwrap();
+			let serein = dir.path().join("serein");
+			fs::create_dir_all(&serein).unwrap();
+			let path = state_path_from(dir.path());
+			fs::write(&path, DISABLED).unwrap();
+			fs::set_permissions(&serein, fs::Permissions::from_mode(0o500)).unwrap();
+			if write_state(&path, ENABLED).is_ok() {
+				return; // Running as root bypasses directory permissions.
+			}
+			assert_eq!(load_from(&path), Ok(Settings::default()));
 		}
 	}
 }
