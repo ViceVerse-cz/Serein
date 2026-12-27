@@ -5578,6 +5578,7 @@ voice-turn-on-noise-suppression = Bật khử tiếng ồn
 voice-noise-suppression-detail = Khử tiếng ồn giảm tiếng bàn phím, hơi thở và quạt ngay trên máy.
 voice-noise-suppression-unavailable = Khử tiếng ồn không khả dụng trong bản dựng hoặc bản xem trước này.
 voice-fullscreen = Toàn màn hình
+voice-view-fullscreen = Xem video ở chế độ toàn màn hình
 voice-view-screen-share-fullscreen = Xem màn hình chia sẻ này ở chế độ toàn màn hình
 voice-exit-fullscreen = Thoát toàn màn hình
 voice-exit-fullscreen-esc = Thoát toàn màn hình (Esc)

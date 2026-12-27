@@ -5556,6 +5556,7 @@ voice-turn-on-noise-suppression = Включить шумоподавление
 voice-noise-suppression-detail = Шумоподавление локально убирает шум клавиатуры, дыхания и вентиляторов.
 voice-noise-suppression-unavailable = Шумоподавление недоступно в этой сборке или в превью.
 voice-fullscreen = Во весь экран
+voice-view-fullscreen = Открыть видео во весь экран
 voice-view-screen-share-fullscreen = Открыть трансляцию экрана во весь экран
 voice-exit-fullscreen = Выйти из полноэкранного режима
 voice-exit-fullscreen-esc = Выйти из полноэкранного режима (Esc)

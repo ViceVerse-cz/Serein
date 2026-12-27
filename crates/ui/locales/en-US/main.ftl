@@ -5598,6 +5598,7 @@ voice-turn-on-noise-suppression = Turn on noise suppression
 voice-noise-suppression-detail = Noise suppression reduces keyboard noise, breathing and fans locally.
 voice-noise-suppression-unavailable = Noise suppression is unavailable in this build or preview.
 voice-fullscreen = Fullscreen
+voice-view-fullscreen = View video in fullscreen
 voice-view-screen-share-fullscreen = View this screen share in fullscreen
 voice-exit-fullscreen = Exit fullscreen
 voice-exit-fullscreen-esc = Exit fullscreen (Esc)

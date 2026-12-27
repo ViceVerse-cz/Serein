@@ -5642,6 +5642,7 @@ voice-turn-on-noise-suppression = Zapnout potlačení šumu
 voice-noise-suppression-detail = Potlačení šumu lokálně omezuje zvuky klávesnice, dýchání a ventilátorů.
 voice-noise-suppression-unavailable = Potlačení šumu není v tomto sestavení nebo náhledu dostupné.
 voice-fullscreen = Celá obrazovka
+voice-view-fullscreen = Zobrazit video na celé obrazovce
 voice-view-screen-share-fullscreen = Zobrazit tuto sdílenou obrazovku na celé obrazovce
 voice-exit-fullscreen = Ukončit celou obrazovku
 voice-exit-fullscreen-esc = Ukončit celou obrazovku (Esc)

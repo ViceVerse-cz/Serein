@@ -5608,6 +5608,7 @@ voice-turn-on-noise-suppression = Attiva la soppressione del rumore
 voice-noise-suppression-detail = La soppressione del rumore riduce localmente il rumore della tastiera, del respiro e delle ventole.
 voice-noise-suppression-unavailable = La soppressione del rumore non è disponibile in questa build o anteprima.
 voice-fullscreen = Schermo intero
+voice-view-fullscreen = Guarda il video a schermo intero
 voice-view-screen-share-fullscreen = Guarda questa condivisione schermo a schermo intero
 voice-exit-fullscreen = Esci da schermo intero
 voice-exit-fullscreen-esc = Esci da schermo intero (Esc)

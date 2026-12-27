@@ -5150,6 +5150,7 @@ voice-turn-on-noise-suppression = ノイズ抑制をオンにする
 voice-noise-suppression-detail = ノイズ抑制は、キーボードの音、呼吸音、ファンの音をローカルで軽減します。
 voice-noise-suppression-unavailable = このビルドまたはプレビューではノイズ抑制を使用できません。
 voice-fullscreen = 全画面
+voice-view-fullscreen = ビデオを全画面で表示する
 voice-view-screen-share-fullscreen = この画面共有を全画面で表示する
 voice-exit-fullscreen = 全画面を終了
 voice-exit-fullscreen-esc = 全画面を終了 (Esc)

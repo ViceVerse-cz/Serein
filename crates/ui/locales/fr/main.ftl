@@ -5624,6 +5624,7 @@ voice-turn-on-noise-suppression = Activer la suppression du bruit
 voice-noise-suppression-detail = La suppression du bruit réduit localement les bruits de clavier, de respiration et de ventilateur.
 voice-noise-suppression-unavailable = La suppression du bruit n'est pas disponible dans cette version ou cet aperçu.
 voice-fullscreen = Plein écran
+voice-view-fullscreen = Afficher la vidéo en plein écran
 voice-view-screen-share-fullscreen = Afficher ce partage d'écran en plein écran
 voice-exit-fullscreen = Quitter le plein écran
 voice-exit-fullscreen-esc = Quitter le plein écran (Échap)

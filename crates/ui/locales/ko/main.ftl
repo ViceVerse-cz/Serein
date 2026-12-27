@@ -5542,6 +5542,7 @@ voice-turn-on-noise-suppression = 소음 억제 켜기
 voice-noise-suppression-detail = 소음 억제는 키보드, 숨소리, 팬 소음을 로컬에서 줄입니다.
 voice-noise-suppression-unavailable = 이 빌드나 미리보기에서는 소음 억제를 사용할 수 없습니다.
 voice-fullscreen = 전체 화면
+voice-view-fullscreen = 영상을 전체 화면으로 보기
 voice-view-screen-share-fullscreen = 이 화면 공유를 전체 화면으로 보기
 voice-exit-fullscreen = 전체 화면 종료
 voice-exit-fullscreen-esc = 전체 화면 종료 (Esc)
