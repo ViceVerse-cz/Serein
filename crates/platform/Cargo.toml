@@ -80,7 +80,7 @@ objc2-core-video = { version = "=0.3.2", default-features = false, features = ["
 objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std", "CFBase", "CFArray", "CFDictionary", "CFNumber", "CFString", "CFURL"] }
 # Decoded video surfaces become textures of the renderer's Metal device without a copy.
 # wgpu and objc2-metal are the versions eframe's renderer already uses.
-wgpu = { version = "=30.0.1", default-features = false, features = ["std", "metal"] }
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "metal"] }
 objc2-metal = { version = "=0.3.2", default-features = false, features = ["std", "objc2-io-surface", "MTLAllocation", "MTLDevice", "MTLPixelFormat", "MTLResource", "MTLTexture"] }
 objc2-io-surface = { version = "=0.3.2", default-features = false, features = ["std", "objc2", "objc2-core-foundation", "IOSurfaceRef"] }
 

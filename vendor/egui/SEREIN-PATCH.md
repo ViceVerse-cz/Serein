@@ -58,6 +58,7 @@ were renumbered.
 | 0036 | Serein | `egui`, `egui-winit` | Applies Firefox’s default GTK Wayland pixel gain (4×) and coasts on release using egui’s kinetic decay. winit 0.30 drops `axis_source`, so the adapter looks for a start phase or a switch from line to pixel deltas, and requires a stop phase to coast. |
 | 0037 | Serein | `egui-wgpu` | `WgpuSetupCreateNew::fallback` starts over with another setup when the first cannot draw the first window, described below. |
 | 0038 | Serein | `egui` | `Panel::resize_line_stroke` lets a panel paint its draggable separator with caller idle/interactive strokes, instead of the shared `visuals.widgets` hover/drag strokes. |
+| 0039 | Serein | `eframe`, `egui-wgpu` | Update to wgpu 31 so the Windows OpenGL helper processes window messages during keyboard layout changes. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -262,6 +263,12 @@ dragged. Unset panels keep the stock strokes. Serein
 its navigation splitter in the theme accent at reduced alpha once desktop transparency shows
 through, and `palette.border`/`palette.text_strong` when opaque — matching the sidebar/chat
 header rules at idle with visible drag feedback.
+
+Patch 0039: Windows enumerates OpenGL even when DirectX 12 wins adapter selection.
+The hidden WGL window can receive synchronous input language messages. Its thread now
+dispatches them while it waits for shutdown ([wgpu #10505](https://github.com/gfx-rs/wgpu/pull/10505)).
+The migration keeps the default texture view dimensions and only waits for screenshot
+readback when the queue returns a submission index.
 
 ## Serein patch: Wayland image paste and clipboard fixes
 
