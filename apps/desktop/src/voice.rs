@@ -1463,6 +1463,7 @@ impl Voice {
 			let user_volumes = ui.voice_user_volumes();
 			let stream_volume = ui.voice_stream_volume();
 			let output_volume = ui.voice_gain.output_percent;
+			let anti_earrape = !ui.voice_anti_earrape_disabled;
 			let activity_threshold_db = ui
 				.voice_processing
 				.effective()
@@ -1479,6 +1480,7 @@ impl Voice {
 					&& control.user_volumes == user_volumes
 					&& control.stream_volume == stream_volume
 					&& control.output_volume == output_volume
+					&& control.anti_earrape == anti_earrape
 					&& control.activity_threshold_db == activity_threshold_db
 					&& control.push_to_talk == push_to_talk
 					&& control.microphone == microphone
@@ -1491,6 +1493,7 @@ impl Voice {
 					control.user_volumes = user_volumes;
 					control.stream_volume = stream_volume;
 					control.output_volume = output_volume;
+					control.anti_earrape = anti_earrape;
 					control.activity_threshold_db = activity_threshold_db;
 					control.push_to_talk = push_to_talk;
 					control.microphone = microphone;
@@ -2334,6 +2337,7 @@ impl Voice {
 			user_volumes: ui.voice_user_volumes(),
 			stream_volume: ui.voice_stream_volume(),
 			output_volume: ui.voice_gain.output_percent,
+			anti_earrape: !ui.voice_anti_earrape_disabled,
 			microphone: ui.voice_microphone_quality,
 			// Set from the call's channel on the next control update, before media flows.
 			channel_bitrate: None,

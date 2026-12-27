@@ -825,10 +825,10 @@ async fn run_inner(
 					   if enabled && !control.deafened {
 						   if stalled {mixer.clear();output.reset();}
 						   let start = metrics.start();
-						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
+						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes,control.anti_earrape);
 		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
-		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume);
+		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume,control.anti_earrape);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}

@@ -147,6 +147,8 @@ pub struct AppPreferences {
 	pub confirm_call_switch: bool,
 	pub voice_muted: bool,
 	pub voice_deafened: bool,
+	/// Stricter output peak limiter with slower recovery, enabled by default.
+	pub voice_anti_earrape: bool,
 	pub voice_input: Option<String>,
 	pub voice_output: Option<String>,
 	pub input_percent: u16,
@@ -247,6 +249,7 @@ impl Default for AppPreferences {
 			confirm_call_switch: true,
 			voice_muted: false,
 			voice_deafened: false,
+			voice_anti_earrape: true,
 			voice_input: None,
 			voice_output: None,
 			input_percent: 100,

@@ -6137,6 +6137,12 @@ impl MessagingUi {
 			|| crate::i18n::translate("switcher-kind-direct-message"),
 			|c| c.name.clone(),
 		);
+		let guild_member_count = call
+			.guild
+			.and_then(|id| state.server_guide(id))
+			.and_then(|entry| entry.guide.as_ref())
+			.and_then(|guide| guide.profile.as_ref())
+			.and_then(|profile| profile.member_count);
 		let guild = call
 			.guild
 			.and_then(|id| state.guild(id))
@@ -6270,6 +6276,18 @@ impl MessagingUi {
 					});
 				});
 				call_failure(ui, error, colors.text_strong);
+				if guild_member_count.is_some_and(|count| count > 20_000) {
+					ui.add(
+						egui::Label::new(
+							RichText::new(crate::i18n::translate(
+								"voice-large-community-warning",
+							))
+							.size(12.0)
+							.color(colors.warning),
+						)
+						.wrap(),
+					);
+				}
 				if let Some((attempt, reason)) = reconnecting {
 					ui.add(
 						egui::Label::new(
@@ -6296,7 +6314,7 @@ impl MessagingUi {
 				let mut share_clicked = false;
 				ui.horizontal(|ui| {
 					ui.spacing_mut().item_spacing.x = 8.0;
-					let width = ((ui.available_width() - 3.0 * 8.0 - 24.0) / 3.0).max(24.0);
+					let width = ((ui.available_width() - 4.0 * 8.0 - 24.0) / 4.0).max(24.0);
 					camera_clicked = card_action(
 						ui,
 						width,
@@ -6388,6 +6406,28 @@ impl MessagingUi {
 						} else {
 							NoiseSuppression::default()
 						};
+					}
+					let anti_earrape = !self.voice_anti_earrape_disabled;
+					if card_action(
+						ui,
+						width,
+						if anti_earrape {
+							crate::icons::Icon::Shield
+						} else {
+							crate::icons::Icon::ShieldWarning
+						},
+						true,
+						anti_earrape,
+						if anti_earrape {
+							"voice-turn-off-anti-earrape"
+						} else {
+							"voice-turn-on-anti-earrape"
+						},
+						"voice-anti-earrape-detail",
+					)
+					.clicked()
+					{
+						self.voice_anti_earrape_disabled = !self.voice_anti_earrape_disabled;
 					}
 				});
 				if camera_clicked && let Some(command) = state.set_call_camera(!camera) {

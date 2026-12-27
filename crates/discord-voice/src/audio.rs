@@ -510,7 +510,7 @@ impl Audio {
 										f32::from(worker_gate.output_gain.load(Ordering::Relaxed))
 											/ 100.0;
 									preview_gain.apply(&mut heard, gain);
-									preview_limiter.apply(&mut heard);
+									preview_limiter.apply(&mut heard, false);
 									drops += u64::from(active.output.push(heard.into()).is_err());
 								} else if audible {
 									drops += u64::from(capture.try_send(frame).is_err());

@@ -744,6 +744,8 @@ pub struct MessagingUi {
 	/// Device-local voice intent, retained between calls and restarts.
 	pub voice_muted: bool,
 	pub voice_deafened: bool,
+	/// Inverse of the saved anti-earrape setting, so a default-constructed view keeps it on.
+	pub voice_anti_earrape_disabled: bool,
 	pub voice_processing: model::voice_settings::VoiceProcessing,
 	pub voice_microphone_quality: model::voice_settings::MicrophoneQuality,
 	pub voice_preview_requested: bool,

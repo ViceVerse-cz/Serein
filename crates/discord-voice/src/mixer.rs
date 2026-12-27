@@ -8,6 +8,8 @@ pub(crate) const SOURCE_BUDGET_EXCEEDED: &str = "Voice source budget exceeded";
 const MAX_DECODERS: usize = 63;
 /// Playout ticks (200 ms) without audio before a speaker may lose the decoder to another.
 const IDLE_TICKS: u16 = 10;
+/// Consecutive malformed Opus decode failures before resetting a speaker's decoder state.
+const MAX_CONSECUTIVE_DECODE_ERRORS: u8 = 8;
 
 struct Speaker {
 	user: u64,
@@ -20,7 +22,11 @@ struct Speaker {
 	activity: u8,
 	/// Playout ticks since this speaker last had audio.
 	idle: u16,
+	/// Consecutive Opus decode failures for this speaker; reset on a valid decode.
+	decode_errors: u8,
 	gain: crate::limiter::Ramp,
+	/// Per-speaker limiter so one loud/abusive user only ducks themselves, not the whole call.
+	limiter: crate::limiter::Limiter,
 }
 #[derive(Default)]
 pub(crate) struct Mixer {
@@ -82,7 +88,9 @@ impl Mixer {
 			length: 0,
 			activity: 0,
 			idle: 0,
+			decode_errors: 0,
 			gain: crate::limiter::Ramp::default(),
+			limiter: crate::limiter::Limiter::default(),
 		});
 		self.speakers.last_mut()
 	}
@@ -93,7 +101,9 @@ impl Mixer {
 			speaker.offset = 0;
 			speaker.length = 0;
 			speaker.activity = 0;
+			speaker.decode_errors = 0;
 			speaker.gain.reset();
+			speaker.limiter.reset();
 		}
 	}
 	pub fn speaking(&self) -> impl Iterator<Item = u64> + '_ {
@@ -105,9 +115,13 @@ impl Mixer {
 	/// Mix one 20ms frame, preserving up to 120ms packets without bursting playback queues.
 	#[cfg(test)]
 	pub fn pop(&mut self) -> (Option<Frame>, bool) {
-		self.pop_with_volumes(&[])
+		self.pop_with_volumes(&[], false)
 	}
-	pub fn pop_with_volumes(&mut self, volumes: &[(u64, u16)]) -> (Option<Frame>, bool) {
+	pub fn pop_with_volumes(
+		&mut self,
+		volumes: &[(u64, u16)],
+		anti_earrape: bool,
+	) -> (Option<Frame>, bool) {
 		let mut output = [0.0; 960];
 		let mut active = false;
 		let mut heard = false;
@@ -119,6 +133,7 @@ impl Mixer {
 					.find(|(user, _)| *user == speaker.user)
 					.map_or(100, |(_, percent)| *percent),
 			);
+			let mut frame = [0.0; 960];
 			let mut energy = 0.0;
 			let mut filled = 0;
 			let mut decoded = 0;
@@ -142,33 +157,60 @@ impl Mixer {
 					} else {
 						speaker.pcm.len()
 					};
-					let Ok(length) =
-						speaker
-							.decoder
-							.decode_float(&opus, &mut speaker.pcm[..limit], false)
-					else {
-						continue;
+					let length = match speaker
+						.decoder
+						.decode_float(&opus, &mut speaker.pcm[..limit], false)
+					{
+						Ok(length) if length <= limit => {
+							speaker.decode_errors = 0;
+							length
+						}
+						_ => {
+							speaker.decode_errors = speaker.decode_errors.saturating_add(1);
+							if speaker.decode_errors >= MAX_CONSECUTIVE_DECODE_ERRORS {
+								speaker.decode_errors = 0;
+								speaker.pcm.fill(0.0);
+								speaker.offset = 0;
+								speaker.length = 0;
+								speaker.limiter.reset();
+								if let Ok(fresh) = Decoder::new(48_000, Channels::Mono) {
+									speaker.decoder = fresh;
+								}
+							}
+							continue;
+						}
 					};
 					speaker.offset = 0;
 					speaker.length = length;
 					heard |= !opus.is_empty() && opus != davey::OPUS_SILENCE_PACKET;
 				}
 				let count = (output.len() - filled).min(speaker.length - speaker.offset);
-				for (index, (mixed, sample)) in output[filled..filled + count]
+				for (index, (dst, sample)) in frame[filled..filled + count]
 					.iter_mut()
 					.zip(&speaker.pcm[speaker.offset..speaker.offset + count])
 					.enumerate()
 				{
 					if sample.is_finite() {
-						*mixed += sample * speaker.gain.at(gain, filled + index);
+						*dst = sample * speaker.gain.at(gain, filled + index);
 						energy += sample * sample;
 					}
 				}
 				speaker.offset += count;
 				filled += count;
-				active |= count != 0;
 			}
 			speaker.gain.finish(gain);
+			if filled > 0 {
+				speaker.limiter.apply(&mut frame, anti_earrape);
+				for (mixed, sample) in output.iter_mut().zip(frame) {
+					*mixed += sample;
+				}
+				active = true;
+			} else if let Some(tail) = speaker.limiter.finish() {
+				for (mixed, sample) in output.iter_mut().zip(tail) {
+					*mixed += sample;
+				}
+				active = true;
+			}
 			speaker.idle = if filled == 0 {
 				speaker.idle.saturating_add(1)
 			} else {
@@ -271,7 +313,7 @@ mod tests {
 						speaker.offset = 0;
 						speaker.length = 960;
 					}
-					let frame = mixer.pop_with_volumes(&volumes).0.unwrap();
+					let frame = mixer.pop_with_volumes(&volumes, false).0.unwrap();
 					assert!((frame[959] - expected).abs() < 0.0001);
 					if ramp {
 						assert!(
