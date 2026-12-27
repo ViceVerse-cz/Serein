@@ -1853,6 +1853,34 @@ No account data, credentials or separate preference is stored. The entry runs on
 at the next graphical login; it has no KeepAlive or immediate launch. Demo mode
 keeps startup changes in memory. OS login-item restrictions remain authoritative.
 
+### Opt-in Linux startup
+
+Outside Flatpak sandboxes, the existing startup worker writes only
+`$XDG_CONFIG_HOME/autostart/cz.viceverse.serein.desktop` (defaulting to
+`~/.config/autostart/cz.viceverse.serein.desktop`), at most 16 KiB, with an
+escaped absolute executable path (`$APPIMAGE` when set, otherwise
+`current_exe()`) and fixed `--autostart` / `--start-minimized` flags. Reads are
+bounded to 16 KiB; unknown or moved entries report an error. Enabling atomically
+replaces this file using a private sibling temporary file (`0600`); disabling
+removes only that file. No account data, credentials, or separate preference is
+stored.
+
+Flatpak builds call `org.freedesktop.portal.Background.RequestBackground` on
+explicit toggles only, so the desktop session writes or removes the host's
+`cz.viceverse.serein.desktop` autostart entry with a `flatpak run` commandline;
+no host filesystem access is requested. Because the portal has no state query,
+Serein atomically persists a bounded `disabled`, `enabled` or `enabled-minimized`
+marker (at most 18 bytes, `0600`) in `$XDG_CONFIG_HOME/serein/autostart-portal`
+(or `~/.config/serein/autostart-portal`) so startup can be read without opening a
+permission dialog on launch. The portal has no sandbox-accessible state query,
+so external revocation or a native build taking over the shared desktop entry
+can leave the mirror stale; disabling from Settings always calls the portal to
+remove the entry. Denied or timed-out portal responses leave that mirror
+unchanged; if the host change confirmed but the mirror write fails, Settings
+reports the partial change and advises turning startup off to revoke it. Demo
+mode keeps startup changes in memory; OS login-item restrictions remain
+authoritative.
+
 
 ### Per-participant voice volume
 
