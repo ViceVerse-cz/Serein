@@ -41,6 +41,8 @@ pub use presentation::{PlaybackFrame, Presentation};
 pub type Frame = [f32; 960];
 #[derive(Clone, Copy)]
 pub struct Controls {
+	/// Local-only monitor opt-in generation; zero disables silent device ticks.
+	pub monitor_generation: u64,
 	pub muted: bool,
 	/// Speaking detection threshold for the local ring and the outgoing notification;
 	/// independent of received participants.
@@ -66,6 +68,7 @@ pub struct Controls {
 impl Default for Controls {
 	fn default() -> Self {
 		Self {
+			monitor_generation: 0,
 			muted: false,
 			activity_threshold_db: -45,
 			push_to_talk: false,

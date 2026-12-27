@@ -1475,6 +1475,7 @@ impl Voice {
 				Some((request, ui.voice_stream_volume().saturating_mul(gain) / 100))
 			});
 			let output_volume = ui.voice_gain.output_percent;
+			let monitor_generation = live.audio.monitor_request().map_or(0, |request| request.0);
 			let activity_threshold_db = ui
 				.voice_processing
 				.effective()
@@ -1491,6 +1492,7 @@ impl Voice {
 					&& control.user_volumes == user_volumes
 					&& control.stream_gains == stream_gains
 					&& control.output_volume == output_volume
+					&& control.monitor_generation == monitor_generation
 					&& control.activity_threshold_db == activity_threshold_db
 					&& control.push_to_talk == push_to_talk
 					&& control.microphone == microphone
@@ -1503,6 +1505,7 @@ impl Voice {
 					control.user_volumes = user_volumes;
 					control.stream_gains = stream_gains;
 					control.output_volume = output_volume;
+					control.monitor_generation = monitor_generation;
 					control.activity_threshold_db = activity_threshold_db;
 					control.push_to_talk = push_to_talk;
 					control.microphone = microphone;
@@ -2396,6 +2399,7 @@ impl Voice {
 			},
 		)?;
 		let (controls, control_receive) = watch::channel(Controls {
+			monitor_generation: 0,
 			activity_threshold_db: ui
 				.voice_processing
 				.effective()

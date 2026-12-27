@@ -688,30 +688,27 @@ impl Audio {
 							break;
 						};
 						if worker_gate.playback() {
-							let local = active.monitor.take(worker_gate.monitor_epoch());
+							let epoch = worker_gate.monitor_epoch();
+							if frame
+								.monitor_tick
+								.is_some_and(|generation| epoch.is_none_or(|e| e.0 != generation))
+							{
+								continue;
+							}
+							let local = active.monitor.take(epoch);
+							if frame.monitor_tick.is_some() && local.is_none() {
+								continue;
+							}
 							drops += u64::from(
 								active
 									.output
 									.push(PreparedPlayback::new(frame, local))
 									.is_err(),
 							);
-							active.last_output = Instant::now();
 						}
 					}
-					// The transport sends no remote frame during silence. Supply local-only
-					// PCM at the same 20 ms cadence, without opening another device.
-					// Preserve up to three ready 20ms blocks for larger device callbacks.
-					let epoch = worker_gate.monitor_epoch();
-					if epoch.is_none() {
+					if worker_gate.monitor_epoch().is_none() {
 						let _ = active.monitor.take(None);
-					} else if active.last_output.elapsed() >= Duration::from_millis(20)
-						&& active.output.slots() >= 6
-						&& let Some(local) = active.monitor.take(epoch)
-					{
-						let frame = PreparedPlayback::new([0.0; 960].into(), Some(local));
-						drops += u64::from(active.output.push(frame).is_err());
-						active.last_output = (active.last_output + Duration::from_millis(20))
-							.max(Instant::now() - Duration::from_millis(20));
 					}
 					if worker_gate.diagnostics {
 						metrics.device_playback(
@@ -1284,7 +1281,6 @@ struct Streams {
 	input: rtrb::Consumer<Frame>,
 	output: rtrb::Producer<PreparedPlayback>,
 	monitor: monitor::Pending,
-	last_output: Instant,
 	reference: rtrb::Consumer<Frame>,
 	/// Devices actually opened, so a changed system default can be followed.
 	output_id: Option<String>,
@@ -1518,7 +1514,6 @@ impl Streams {
 			input: input_read,
 			output: output_write,
 			monitor: monitor::Pending::new(),
-			last_output: Instant::now(),
 			reference: reference_read,
 			processing: VoiceProcessing::from_legacy(false).effective(),
 			input_gate: crate::activity::InputGate::default(),
@@ -1926,6 +1921,7 @@ impl PlaybackSample {
 	}
 }
 struct Playback {
+	local_only: bool,
 	prepared: Option<monitor::Prepared>,
 	media_generation: u64,
 	gaps: [u64; 2],
@@ -1995,6 +1991,7 @@ impl Playback {
 		reference: rtrb::Producer<Frame>,
 	) -> Self {
 		Self {
+			local_only: false,
 			prepared: None,
 			media_generation: 0,
 			gaps: [0; 2],
@@ -2021,6 +2018,7 @@ impl Playback {
 		self.previous = PlaybackSample::default();
 		self.next = PlaybackSample::default();
 		self.prepared = None;
+		self.local_only = false;
 		self.phase = 1.0;
 	}
 	#[cfg(test)]
@@ -2032,7 +2030,16 @@ impl Playback {
 		at: Option<Instant>,
 		epoch: Option<monitor::Epoch>,
 	) -> PlaybackSample {
+		if self.local_only
+			&& self
+				.prepared
+				.as_ref()
+				.is_none_or(|local| Some(local.epoch) != epoch)
+		{
+			self.index = 960;
+		}
 		if self.index == 960 {
+			self.local_only = false;
 			self.frame = [0.0; 960];
 			self.prepared = None;
 			for _ in 0..8 {
@@ -2044,6 +2051,13 @@ impl Playback {
 					self.gaps[0] += 1;
 					break;
 				};
+				if frame.monitor_tick.is_some()
+					&& monitor
+						.as_ref()
+						.is_none_or(|local| Some(local.epoch) != epoch)
+				{
+					continue;
+				}
 				let stale = !frame.mixed
 					&& frame
 						.presentation
@@ -2072,6 +2086,7 @@ impl Playback {
 						tag.played(at);
 					}
 				}
+				self.local_only = frame.monitor_tick.is_some();
 				self.frame = frame.samples;
 				self.prepared = monitor;
 				let block = crate::limiter::BLOCK;
@@ -2675,7 +2690,7 @@ mod tests {
 		for _ in 0..2 {
 			queue
 				.push(PreparedPlayback::new(
-					[0.0; 960].into(),
+					crate::PlaybackFrame::monitor_tick(epoch.0),
 					Some(monitor::Packet {
 						epoch,
 						samples: [0.5; 960],
@@ -2690,6 +2705,55 @@ mod tests {
 		assert!(output[1..].iter().all(|sample| *sample == 0.5));
 	}
 
+	#[test]
+	fn monitor_timeline_reuses_each_transport_tick_without_inserting_remote_gaps() {
+		let mut remote = 0;
+		let mut local_only = 0;
+		for tick in 0..250 {
+			let speech = (tick % 5 != 0).then(|| crate::PlaybackFrame::from([0.25; 960]));
+			let slot = crate::PlaybackFrame::playback_slot(speech, 1).unwrap();
+			if slot.monitor_tick.is_some() {
+				local_only += 1;
+			} else {
+				assert_eq!(slot.samples, [0.25; 960]);
+				remote += 1;
+			}
+		}
+		assert_eq!((remote, local_only), (200, 50));
+		assert!(crate::PlaybackFrame::playback_slot(None, 0).is_none());
+	}
+	#[test]
+	fn stopped_monitor_skips_queued_silent_ticks_and_preserves_remote_pcm() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		assert!(
+			audio
+				.gate
+				.acknowledge(audio.gate.revision.load(Ordering::Acquire))
+		);
+		audio.set_monitor(true);
+		let epoch = audio.gate.monitor_epoch().unwrap();
+		let (mut queue, read) = rtrb::RingBuffer::new(8);
+		for _ in 0..2 {
+			queue
+				.push(PreparedPlayback::new(
+					crate::PlaybackFrame::monitor_tick(epoch.0),
+					Some(monitor::Packet {
+						epoch,
+						samples: [0.5; 960],
+					}),
+				))
+				.unwrap();
+		}
+		queue.push([0.25; 960].into()).unwrap();
+		let mut playback = Playback::new(48_000, read, rtrb::RingBuffer::new(8).0);
+		let mut output = [0.0; 2];
+		playback.render(&mut output, 1, &audio.gate);
+		assert_eq!(output, [0.0, 0.5]);
+		audio.set_monitor(false);
+		playback.render(&mut output, 1, &audio.gate);
+		assert_eq!(output, [0.0, 0.25]);
+	}
 	#[test]
 	fn runtime_gain_updates_preserve_gates_and_discard_buffered_audio() {
 		let audio = audio_without_devices();
@@ -3185,6 +3249,7 @@ mod tests {
 			presentation: Some(clock.stamp(now)),
 			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
+			monitor_tick: None,
 			watch_request: 0,
 			mixed: false,
 		};
@@ -3215,6 +3280,7 @@ mod tests {
 		let stream = || crate::PlaybackFrame {
 			samples: [0.3; 960],
 			presentation: Some(clock.stamp(now)),
+			monitor_tick: None,
 			watch_request: 0,
 			mixed: false,
 			extra_presentations: Default::default(),
@@ -3285,6 +3351,7 @@ mod tests {
 		let (mut send, receive) = rtrb::RingBuffer::new(8);
 		send.push(
 			crate::PlaybackFrame {
+				monitor_tick: None,
 				watch_request: 0,
 				mixed: false,
 				extra_presentations: Default::default(),
@@ -3308,6 +3375,7 @@ mod tests {
 		clock.reset();
 		send.push(
 			crate::PlaybackFrame {
+				monitor_tick: None,
 				watch_request: 0,
 				mixed: false,
 				extra_presentations: Default::default(),

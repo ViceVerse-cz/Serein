@@ -832,9 +832,17 @@ async fn run_inner(
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
 		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
+						   // Emit exactly one device slot per transport tick: remote PCM, or an
+						   // explicitly tagged local-only slot when there is no remote frame.
+						   let frame = crate::PlaybackFrame::playback_slot(frame, control.monitor_generation);
 						   if let Some(frame)=frame {drops = u64::from(playback.try_send(frame).is_err());}
 						   if !heard && remote_audio {heard=true;emit(Status::RemoteAudio).map_err(|_|"Call interface closed")?;}
-					   } else {mixer.clear();output.reset();stream_playout.clear(&stream_audio);}
+					   } else {
+						   mixer.clear();output.reset();stream_playout.clear(&stream_audio);
+						   if waiting && !control.deafened && control.monitor_generation != 0 {
+							   drops = u64::from(playback.try_send(crate::PlaybackFrame::monitor_tick(control.monitor_generation)).is_err());
+						   }
+						   }
 					   let [bridge_drops,bridge_underruns]=stream_playout.take_stats();
 					   metrics.stream_audio([0,0,0,0,0,0,0,0,bridge_drops,bridge_underruns]);
 					   metrics.poll(false, drops, stalled, 0);
