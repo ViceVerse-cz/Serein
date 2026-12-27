@@ -4317,6 +4317,8 @@ voice-microphone-preview-controls-input-level = Poziom wejściowy
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-in-call-unavailable = Odsłuch wymaga połączonej rozmowy i dostępnego, niewyciszonego mikrofonu.
 # Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Odtwarzanie dźwięku z mikrofonu przez wybrane głośniki.
+# Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Test mikrofonu
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-start-testing = Rozpocznij test

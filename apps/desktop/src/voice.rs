@@ -491,6 +491,7 @@ pub struct Voice {
 	camera_test: Option<CameraTest>,
 	mic_preview: Option<MicPreview>,
 	monitor_call: Option<(u64, Id, u64)>,
+	monitor_request: Option<(u64, u64, u64)>,
 	screen: crate::screen::Screen,
 	watches: [crate::watch::Watch; voice::MAX_WATCHED_STREAMS],
 	camera: Option<discord_voice::camera::Camera>,
@@ -1514,6 +1515,9 @@ impl Voice {
 					input: ui.voice_input.clone(),
 					output: ui.voice_output.clone(),
 				};
+				ui.voice_preview_requested = false;
+				self.monitor_request = None;
+				live.audio.set_monitor(false);
 				live.audio.set_devices(devices.clone());
 				live.devices = devices;
 				live.device_deadline = None;
@@ -1903,6 +1907,7 @@ impl Voice {
 		});
 		// A request belongs to the observed call, never to a later call or a new standalone preview.
 		if self.monitor_call != call_key || !allowed || (in_call && self.mic_preview.is_some()) {
+			self.monitor_request = None;
 			ui.voice_preview_requested = false;
 			ui.voice_preview_status = "";
 		}
@@ -1926,11 +1931,26 @@ impl Voice {
 				ui.voice_preview_requested = false;
 			}
 			if let Some(live) = &self.live {
-				live.audio
-					.set_monitor(available && ui.voice_preview_requested);
+				if !ui.voice_preview_requested {
+					live.audio.set_monitor(false);
+					self.monitor_request = None;
+				} else if let Some(request) = self.monitor_request {
+					if live.audio.monitor_request() != Some(request) {
+						live.audio.set_monitor(false);
+						self.monitor_request = None;
+						ui.voice_preview_requested = false;
+					}
+				} else {
+					live.audio.set_monitor(true);
+					self.monitor_request = live.audio.monitor_request();
+					if self.monitor_request.is_none() {
+						live.audio.set_monitor(false);
+						ui.voice_preview_requested = false;
+					}
+				}
 			}
 			ui.voice_preview_status = if ui.voice_preview_requested {
-				"Playing your microphone through the selected speakers."
+				"voice-microphone-preview-controls-playing"
 			} else {
 				""
 			};

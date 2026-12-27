@@ -4361,6 +4361,8 @@ voice-microphone-preview-controls-input-level = 입력 레벨
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-in-call-unavailable = 모니터링하려면 연결된 통화와 음소거되지 않은 사용 가능한 마이크가 필요합니다.
 # Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = 선택한 스피커로 마이크 소리를 재생 중입니다.
+# Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = 마이크 테스트
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-start-testing = 테스트 시작

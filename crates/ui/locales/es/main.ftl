@@ -4417,6 +4417,8 @@ voice-microphone-preview-controls-input-level = Nivel de entrada
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-in-call-unavailable = La monitorización requiere una llamada conectada y un micrófono disponible sin silenciar.
 # Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Reproduciendo tu micrófono por los altavoces seleccionados.
+# Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Prueba de micrófono
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-start-testing = Empezar a probar

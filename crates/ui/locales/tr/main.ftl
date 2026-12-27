@@ -4407,6 +4407,8 @@ voice-microphone-preview-controls-input-level = Giriş seviyesi
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-in-call-unavailable = Dinleme için bağlı bir arama ve kullanılabilir, sesi kapatılmamış bir mikrofon gerekir.
 # Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Mikrofonunuz seçili hoparlörlerden çalınıyor.
+# Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Mikrofon testi
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-start-testing = Teste başlayın

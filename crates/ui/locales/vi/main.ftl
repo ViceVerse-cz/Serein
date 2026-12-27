@@ -4472,6 +4472,8 @@ voice-microphone-preview-controls-input-level = Mức đầu vào
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-in-call-unavailable = Giám sát cần cuộc gọi đã kết nối và micrô khả dụng, không bị tắt tiếng.
 # Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Đang phát âm thanh micrô qua loa đã chọn.
+# Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Kiểm tra micro
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-start-testing = Bắt đầu thử nghiệm

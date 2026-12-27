@@ -4433,6 +4433,8 @@ voice-microphone-preview-controls-input-level = 輸入音量
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-in-call-unavailable = 監聽需要已連線的通話與未靜音的可用麥克風。
 # Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = 正在透過選取的喇叭播放麥克風聲音。
+# Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = 麥克風測試
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-start-testing = 開始測試

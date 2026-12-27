@@ -4454,6 +4454,8 @@ voice-microphone-preview-controls-input-level = Уровень входного 
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-in-call-unavailable = Для прослушивания необходим активный звонок и доступный, не отключённый микрофон.
 # Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Воспроизведение звука микрофона через выбранные динамики.
+# Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Тест микрофона
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-start-testing = Начать проверку

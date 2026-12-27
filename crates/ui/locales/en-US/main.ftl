@@ -4478,6 +4478,8 @@ voice-microphone-preview-controls-input-level = Input level
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-in-call-unavailable = Monitoring requires a connected call with an available, unmuted microphone.
 # Context: microphone_preview_controls
+voice-microphone-preview-controls-playing = Playing your microphone through the selected speakers.
+# Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Microphone test
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-start-testing = Start testing
