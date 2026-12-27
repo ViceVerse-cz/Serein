@@ -1,0 +1,1231 @@
+//! Routes Serein's own connections through a device-local proxy or a userspace DPI bypass
+//! (TLS ClientHello fragmentation and DNS-over-HTTPS). Nothing outside the process changes:
+//! no drivers, system proxy, VPN or WARP mode.
+//!
+//! One published [`Snapshot`] is the only route source. Every client reads it when built, and
+//! long-lived pools rebuild through [`RoutedClient`] once its generation moves.
+use futures_util::StreamExt;
+pub use model::network_bypass::Probe;
+use model::network_bypass::{NetworkBypass, NetworkBypassMode, ProxyEndpoint, ProxyScheme};
+use std::{
+	collections::BTreeMap,
+	net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+	sync::{Arc, LazyLock, Mutex},
+	time::{Duration, Instant},
+};
+use tokio::{
+	io::{AsyncReadExt, AsyncWriteExt},
+	net::{TcpListener, TcpStream},
+	runtime::Handle,
+	sync::{Semaphore, watch},
+};
+use zeroize::Zeroizing;
+
+const MAX_CONCURRENT_TUNNELS: usize = 256;
+const MAX_PENDING_REQUESTS: usize = 32;
+const MAX_REQUEST_HEADER_BYTES: usize = 8192;
+const MAX_TLS_HELLO_BYTES: usize = 16384;
+const MAX_DNS_CACHE_ENTRIES: usize = 256;
+const MAX_DNS_RESPONSE_BYTES: usize = 4096;
+const MAX_PROBE_BYTES: usize = 4096;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const DOH_TIMEOUT: Duration = Duration::from_secs(5);
+const RELAY_USER: &str = "serein";
+const PROBE_URL: &str = "https://discord.com/api/v10/gateway";
+/// Cloudflare WARP's default local proxy listener.
+const WARP_ADDR: (Ipv4Addr, u16) = (Ipv4Addr::LOCALHOST, 40000);
+
+/// Proxy credentials; never logged or shown.
+#[derive(Clone)]
+pub struct Credentials {
+	pub username: Arc<Zeroizing<String>>,
+	pub password: Arc<Zeroizing<String>>,
+}
+impl PartialEq for Credentials {
+	fn eq(&self, other: &Self) -> bool {
+		self.username.as_str() == other.username.as_str()
+			&& self.password.as_str() == other.password.as_str()
+	}
+}
+impl Eq for Credentials {}
+impl std::fmt::Debug for Credentials {
+	fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+		f.write_str("Credentials([redacted])")
+	}
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Route {
+	/// Direct connections; environment proxy variables are ignored.
+	Direct,
+	/// Environment proxy variables (HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, NO_PROXY).
+	System,
+	/// An HTTP(S) proxy: an upstream proxy or the loopback relay with its session token.
+	Proxy {
+		url: String,
+		credentials: Option<Credentials>,
+	},
+	/// The selected route cannot run (invalid saved settings, relay failure, settings not yet
+	/// applied). Connections fail instead of going direct.
+	Unavailable,
+}
+impl Route {
+	/// HTTP and HTTPS proxies are dialed by the HTTP clients themselves; SOCKS needs the relay.
+	pub fn upstream(endpoint: &ProxyEndpoint, credentials: Option<Credentials>) -> Option<Self> {
+		matches!(endpoint.scheme, ProxyScheme::Http | ProxyScheme::Https).then(|| Self::Proxy {
+			url: endpoint.url.clone(),
+			credentials,
+		})
+	}
+}
+
+pub struct Snapshot {
+	/// Changes with every published route; pooled clients compare it.
+	pub generation: u64,
+	pub route: Route,
+	/// False while the route waits for credentials or an Auto check. Discord REST waits rather
+	/// than connecting without them.
+	pub ready: bool,
+}
+
+fn published() -> &'static watch::Sender<Arc<Snapshot>> {
+	static PUBLISHED: LazyLock<watch::Sender<Arc<Snapshot>>> = LazyLock::new(|| {
+		watch::channel(Arc::new(Snapshot {
+			generation: 0,
+			route: Route::Direct,
+			ready: true,
+		}))
+		.0
+	});
+	&PUBLISHED
+}
+
+pub fn current() -> Arc<Snapshot> {
+	published().borrow().clone()
+}
+
+pub fn subscribe() -> watch::Receiver<Arc<Snapshot>> {
+	published().subscribe()
+}
+
+/// Replaces the route for new connections. Clients already built keep theirs until rebuilt.
+pub fn publish(route: Route, ready: bool) {
+	published().send_if_modified(|current| {
+		if current.route == route && current.ready == ready {
+			return false;
+		}
+		*current = Arc::new(Snapshot {
+			generation: current.generation + 1,
+			route,
+			ready,
+		});
+		true
+	});
+}
+
+/// Moves the generation without changing the route, so pooled clients drop connections made
+/// before the relay behind an unchanged route was reconfigured.
+pub fn renew() {
+	published().send_modify(|current| {
+		*current = Arc::new(Snapshot {
+			generation: current.generation + 1,
+			route: current.route.clone(),
+			ready: current.ready,
+		});
+	});
+}
+
+/// Applies `route` to a client builder. Call after any emulation, which resets proxy options.
+pub fn apply_route(builder: wreq::ClientBuilder, route: &Route) -> wreq::ClientBuilder {
+	match route {
+		Route::Direct => builder.no_proxy(),
+		Route::System => builder,
+		Route::Proxy { url, credentials } => {
+			let proxy = wreq::Proxy::all(url.as_str()).map(|proxy| match credentials {
+				Some(credentials) => {
+					proxy.basic_auth(credentials.username.as_str(), credentials.password.as_str())
+				}
+				None => proxy,
+			});
+			match proxy {
+				Ok(proxy) => builder.no_proxy().proxy(proxy),
+				Err(_) => closed(builder),
+			}
+		}
+		Route::Unavailable => closed(builder),
+	}
+}
+
+/// Sends every connection to a closed loopback port, so it fails rather than going direct.
+fn closed(builder: wreq::ClientBuilder) -> wreq::ClientBuilder {
+	match wreq::Proxy::all("http://127.0.0.1:1") {
+		Ok(proxy) => builder.no_proxy().proxy(proxy),
+		Err(_) => builder.no_proxy(),
+	}
+}
+
+/// Applies the currently published route.
+pub fn apply_to_builder(builder: wreq::ClientBuilder) -> wreq::ClientBuilder {
+	apply_route(builder, &current().route)
+}
+
+/// A pooled client that is rebuilt for new requests after the route changes; requests in
+/// flight finish on the client they started with.
+#[derive(Default)]
+pub struct RoutedClient {
+	built: Option<(u64, wreq::Client)>,
+}
+impl RoutedClient {
+	pub fn get<E>(
+		&mut self,
+		build: impl FnOnce(&Route) -> Result<wreq::Client, E>,
+	) -> Result<wreq::Client, E> {
+		self.get_for(&current(), build)
+	}
+	/// Builds for `snapshot`, e.g. the ready one a caller waited for.
+	pub fn get_for<E>(
+		&mut self,
+		snapshot: &Snapshot,
+		build: impl FnOnce(&Route) -> Result<wreq::Client, E>,
+	) -> Result<wreq::Client, E> {
+		if let Some((generation, client)) = &self.built
+			&& *generation == snapshot.generation
+		{
+			return Ok(client.clone());
+		}
+		self.built = None;
+		let client = build(&snapshot.route)?;
+		self.built = Some((snapshot.generation, client.clone()));
+		Ok(client)
+	}
+}
+
+/// What the relay dials for each tunnel.
+struct Upstream {
+	settings: NetworkBypass,
+	/// SOCKS proxy for CloudflareWarp or CustomProxy; None dials the target directly.
+	socks: Option<ProxyEndpoint>,
+	credentials: Option<Credentials>,
+}
+impl Upstream {
+	fn new(settings: &NetworkBypass, credentials: Option<Credentials>) -> Self {
+		let socks = settings.proxy_endpoint().ok().flatten().filter(|endpoint| {
+			matches!(endpoint.scheme, ProxyScheme::Socks5 | ProxyScheme::Socks5h)
+		});
+		Self {
+			settings: settings.clone(),
+			socks,
+			credentials,
+		}
+	}
+}
+
+type DnsCache = Mutex<BTreeMap<String, CachedDns>>;
+
+/// Loopback HTTP CONNECT relay for SOCKS proxies and the DPI bypass. Only callers holding the
+/// per-process token can use it, so other local programs cannot borrow Serein's route or its
+/// proxy credentials.
+pub struct Relay {
+	port: u16,
+	token: Arc<Zeroizing<String>>,
+	upstream: watch::Sender<Arc<Upstream>>,
+	task: tokio::task::JoinHandle<()>,
+}
+
+impl Relay {
+	pub fn start(
+		runtime: &Handle,
+		settings: &NetworkBypass,
+		credentials: Option<Credentials>,
+	) -> std::io::Result<Self> {
+		let mut secret = [0u8; 24];
+		getrandom::fill(&mut secret)
+			.map_err(|_| std::io::Error::other("randomness unavailable"))?;
+		let token: String = secret.iter().map(|byte| format!("{byte:02x}")).collect();
+		secret.fill(0);
+		let expected = Arc::new(Zeroizing::new(format!(
+			"Basic {}",
+			base64_encode(format!("{RELAY_USER}:{token}").as_bytes())
+		)));
+		let std_listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+		std_listener.set_nonblocking(true)?;
+		let port = std_listener.local_addr()?.port();
+		let _guard = runtime.enter();
+		let listener = TcpListener::from_std(std_listener)?;
+		let (upstream, receiver) = watch::channel(Arc::new(Upstream::new(settings, credentials)));
+		let doh_client = wreq::Client::builder()
+			.no_proxy()
+			.redirect(wreq::redirect::Policy::none())
+			.timeout(DOH_TIMEOUT)
+			.connect_timeout(DOH_TIMEOUT)
+			.build()
+			.ok();
+		let task = runtime.spawn(accept_loop(
+			listener,
+			receiver,
+			expected,
+			Arc::new(Resolver {
+				client: doh_client,
+				cache: Mutex::new(BTreeMap::new()),
+			}),
+			Arc::new(Semaphore::new(MAX_CONCURRENT_TUNNELS)),
+		));
+		Ok(Self {
+			port,
+			token: Arc::new(Zeroizing::new(token)),
+			upstream,
+			task,
+		})
+	}
+
+	/// New tunnels use these settings; open tunnels keep their upstream.
+	pub fn set_upstream(&self, settings: &NetworkBypass, credentials: Option<Credentials>) {
+		self.upstream
+			.send_replace(Arc::new(Upstream::new(settings, credentials)));
+	}
+
+	/// The route that sends clients through this relay.
+	pub fn route(&self) -> Route {
+		Route::Proxy {
+			url: format!("http://127.0.0.1:{}", self.port),
+			credentials: Some(Credentials {
+				username: Arc::new(Zeroizing::new(RELAY_USER.to_owned())),
+				password: self.token.clone(),
+			}),
+		}
+	}
+}
+
+impl Drop for Relay {
+	fn drop(&mut self) {
+		self.task.abort();
+	}
+}
+
+pub struct ProbeHandle {
+	task: tokio::task::JoinHandle<()>,
+	pub status: watch::Receiver<Probe>,
+}
+impl Drop for ProbeHandle {
+	fn drop(&mut self) {
+		self.task.abort();
+	}
+}
+
+/// Checks Direct, then DPI bypass profiles, then an already running WARP proxy. Each trial uses
+/// its own client and relay, so ordinary traffic never runs on an unverified route.
+pub fn start_probe(runtime: &Handle, wake: impl Fn() + Send + 'static) -> ProbeHandle {
+	let (sender, status) = watch::channel(Probe::Checking);
+	let task = runtime.spawn(async move {
+		sender.send_replace(probe_routes().await);
+		wake();
+	});
+	ProbeHandle { task, status }
+}
+
+async fn probe_routes() -> Probe {
+	if reaches_discord(&Route::Direct, Duration::from_secs(3)).await {
+		return Probe::Direct;
+	}
+	let runtime = Handle::current();
+	for (chunk, doh, doh_url) in [
+		(2, true, ""),
+		(1, true, ""),
+		(4, true, "https://1.0.0.1/dns-query"),
+		(2, false, ""),
+	] {
+		let settings = NetworkBypass {
+			mode: NetworkBypassMode::DpiBypass,
+			dpi_split_sni: true,
+			dpi_chunk_size: chunk,
+			doh_enabled: doh,
+			doh_url: doh_url.to_owned(),
+			..NetworkBypass::default()
+		};
+		let Ok(relay) = Relay::start(&runtime, &settings, None) else {
+			return Probe::Failed;
+		};
+		if reaches_discord(&relay.route(), Duration::from_secs(4)).await {
+			return Probe::Dpi(settings);
+		}
+	}
+	// Serein never switches WARP's mode: that would move every other app off the tunnel.
+	let warp_listening =
+		tokio::time::timeout(Duration::from_millis(400), TcpStream::connect(WARP_ADDR))
+			.await
+			.is_ok_and(|connected| connected.is_ok());
+	if warp_listening
+		&& let Some(settings) = Probe::Warp.settings()
+		&& let Ok(relay) = Relay::start(&runtime, &settings, None)
+		&& reaches_discord(&relay.route(), Duration::from_secs(5)).await
+	{
+		return Probe::Warp;
+	}
+	Probe::Failed
+}
+
+/// True only for Discord's Gateway document: block pages can answer with any status.
+async fn reaches_discord(route: &Route, timeout: Duration) -> bool {
+	let Ok(client) = apply_route(
+		wreq::Client::builder().emulation(crate::fingerprint::emulation()),
+		route,
+	)
+	.redirect(wreq::redirect::Policy::none())
+	.timeout(timeout)
+	.connect_timeout(timeout)
+	.build() else {
+		return false;
+	};
+	let check = async {
+		let response = client.get(PROBE_URL).send().await.ok()?;
+		if response.status() != wreq::StatusCode::OK {
+			return None;
+		}
+		let body = read_bounded(response, MAX_PROBE_BYTES).await?;
+		// The Gateway document names a `wss://` URL with a host; a page that merely mentions
+		// one fails.
+		let document = serde_json::from_slice::<serde_json::Value>(&body).ok()?;
+		let url = url::Url::parse(document.get("url")?.as_str()?).ok()?;
+		Some(url.scheme() == "wss" && url.host_str().is_some_and(|host| !host.is_empty()))
+	};
+	tokio::time::timeout(timeout, check)
+		.await
+		.ok()
+		.flatten()
+		.unwrap_or(false)
+}
+
+/// Reads a body, stopping before it crosses `limit` bytes.
+async fn read_bounded(response: wreq::Response, limit: usize) -> Option<Vec<u8>> {
+	if response
+		.content_length()
+		.is_some_and(|len| len > limit as u64)
+	{
+		return None;
+	}
+	let mut body = Vec::new();
+	let mut stream = std::pin::pin!(response.bytes_stream());
+	while let Some(chunk) = stream.next().await {
+		let chunk = chunk.ok()?;
+		if body.len() + chunk.len() > limit {
+			return None;
+		}
+		body.extend_from_slice(&chunk);
+	}
+	Some(body)
+}
+
+#[derive(Clone)]
+struct CachedDns {
+	addrs: Vec<IpAddr>,
+	expires_at: Instant,
+}
+
+struct Resolver {
+	client: Option<wreq::Client>,
+	/// Keyed by resolver URL and host, so a changed endpoint never reuses another's answers.
+	cache: DnsCache,
+}
+
+async fn accept_loop(
+	listener: TcpListener,
+	upstream: watch::Receiver<Arc<Upstream>>,
+	expected: Arc<Zeroizing<String>>,
+	resolver: Arc<Resolver>,
+	tunnels: Arc<Semaphore>,
+) {
+	// Unauthenticated callers get their own small budget, so they cannot crowd out tunnels.
+	let admission = Arc::new(Semaphore::new(MAX_PENDING_REQUESTS));
+	loop {
+		let stream = match listener.accept().await {
+			Ok((stream, _)) => stream,
+			// Usually a full descriptor table or an aborted handshake: back off and keep the
+			// published port listening.
+			Err(_) => {
+				tokio::time::sleep(Duration::from_millis(100)).await;
+				continue;
+			}
+		};
+		let Ok(pending) = admission.clone().try_acquire_owned() else {
+			drop(stream);
+			continue;
+		};
+		let upstream = upstream.clone();
+		let expected = expected.clone();
+		let resolver = resolver.clone();
+		let tunnels = tunnels.clone();
+		tokio::spawn(async move {
+			let _ = stream.set_nodelay(true);
+			let _ = handle_client(stream, &expected, &upstream, &resolver, &tunnels, pending).await;
+		});
+	}
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum RequestError {
+	Unauthorized,
+	Invalid,
+}
+
+/// Parses one CONNECT request head. The relay token must match before anything is dialed.
+/// Plain HTTP forwarding is refused: Serein's traffic is HTTPS and WSS, and forwarding would
+/// have to strip the token from every request on a reused connection.
+fn parse_request(buf: &[u8], expected: &str) -> Result<(String, u16), RequestError> {
+	let header_end = buf
+		.windows(4)
+		.position(|window| window == b"\r\n\r\n")
+		.ok_or(RequestError::Invalid)?;
+	let head = std::str::from_utf8(&buf[..header_end]).map_err(|_| RequestError::Invalid)?;
+	let mut lines = head.split("\r\n");
+	let first_line = lines.next().ok_or(RequestError::Invalid)?;
+	let authorized = lines.any(|line| {
+		line.split_once(':').is_some_and(|(name, value)| {
+			name.eq_ignore_ascii_case("proxy-authorization")
+				&& constant_time_eq(value.trim().as_bytes(), expected.as_bytes())
+		})
+	});
+	if !authorized {
+		return Err(RequestError::Unauthorized);
+	}
+	let mut parts = first_line.split_whitespace();
+	let method = parts.next().ok_or(RequestError::Invalid)?;
+	let target = parts.next().ok_or(RequestError::Invalid)?;
+	parts.next().ok_or(RequestError::Invalid)?;
+	if !method.eq_ignore_ascii_case("CONNECT") {
+		return Err(RequestError::Invalid);
+	}
+	parse_host_port(target, 443).map_err(|_| RequestError::Invalid)
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+	a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+async fn read_request_head(client: &mut TcpStream) -> Result<Vec<u8>, &'static str> {
+	let mut buf = Vec::with_capacity(512);
+	let mut tmp = [0u8; 1024];
+	let read = async {
+		loop {
+			if let Some(end) = buf.windows(4).position(|window| window == b"\r\n\r\n") {
+				return if end + 4 <= MAX_REQUEST_HEADER_BYTES {
+					Ok(())
+				} else {
+					Err("Proxy request header too large")
+				};
+			}
+			if buf.len() >= MAX_REQUEST_HEADER_BYTES {
+				return Err("Proxy request header too large");
+			}
+			let n = client
+				.read(&mut tmp)
+				.await
+				.map_err(|_| "Proxy read failed")?;
+			if n == 0 {
+				return Err("Client closed before request");
+			}
+			buf.extend_from_slice(&tmp[..n]);
+		}
+	};
+	tokio::time::timeout(CONNECT_TIMEOUT, read)
+		.await
+		.map_err(|_| "Proxy request timed out")??;
+	Ok(buf)
+}
+
+fn parse_host_port(authority: &str, default_port: u16) -> Result<(String, u16), &'static str> {
+	if authority.is_empty()
+		|| authority.len() > 260
+		|| authority
+			.bytes()
+			.any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
+	{
+		return Err("Invalid CONNECT target");
+	}
+	if let Some(rest) = authority.strip_prefix('[') {
+		let (ip, after) = rest.split_once(']').ok_or("Invalid IPv6 authority")?;
+		let port = match after.strip_prefix(':') {
+			Some(p) => p.parse::<u16>().map_err(|_| "Invalid port")?,
+			None if after.is_empty() => default_port,
+			None => return Err("Invalid IPv6 authority"),
+		};
+		if port == 0 {
+			return Err("Invalid port");
+		}
+		return Ok((ip.to_owned(), port));
+	}
+	match authority.rsplit_once(':') {
+		Some((host, port_str)) if !host.is_empty() => {
+			let port = port_str.parse::<u16>().map_err(|_| "Invalid port")?;
+			if port == 0 {
+				return Err("Invalid port");
+			}
+			Ok((host.to_owned(), port))
+		}
+		_ => Ok((authority.to_owned(), default_port)),
+	}
+}
+
+async fn handle_client(
+	mut client: TcpStream,
+	expected: &str,
+	upstream: &watch::Receiver<Arc<Upstream>>,
+	resolver: &Resolver,
+	tunnels: &Arc<Semaphore>,
+	pending: tokio::sync::OwnedSemaphorePermit,
+) -> Result<(), &'static str> {
+	let request = read_request_head(&mut client)
+		.await
+		.map(|head| parse_request(&head, expected));
+	drop(pending);
+	let (host, port) = match request {
+		Ok(Ok(target)) => target,
+		Ok(Err(RequestError::Unauthorized)) => {
+			let _ = client
+				.write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"serein\"\r\nContent-Length: 0\r\n\r\n")
+				.await;
+			return Err("Relay token rejected");
+		}
+		Ok(Err(RequestError::Invalid)) | Err(_) => {
+			let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+			return Err("Invalid proxy request");
+		}
+	};
+	let Ok(_tunnel) = tunnels.clone().try_acquire_owned() else {
+		let _ = client
+			.write_all(b"HTTP/1.1 503 Service Unavailable\r\n\r\n")
+			.await;
+		return Err("Too many tunnels");
+	};
+	// Read after authentication, so the tunnel uses the settings current when it was asked for.
+	let upstream = upstream.borrow().clone();
+	let mut remote = match connect_upstream(&host, port, &upstream, resolver).await {
+		Ok(stream) => stream,
+		Err(err) => {
+			let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n").await;
+			return Err(err);
+		}
+	};
+	let _ = remote.set_nodelay(true);
+	client
+		.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+		.await
+		.map_err(|_| "Client handshake write failed")?;
+	if upstream.settings.mode == NetworkBypassMode::DpiBypass && upstream.settings.dpi_split_sni {
+		relay_with_dpi_split(&mut client, &mut remote, upstream.settings.dpi_chunk_size).await?;
+	}
+	let _ = tokio::io::copy_bidirectional(&mut client, &mut remote).await;
+	Ok(())
+}
+
+async fn connect_upstream(
+	host: &str,
+	port: u16,
+	upstream: &Upstream,
+	resolver: &Resolver,
+) -> Result<TcpStream, &'static str> {
+	if let Some(socks) = &upstream.socks {
+		return tokio::time::timeout(
+			CONNECT_TIMEOUT,
+			connect_socks5(socks, host, port, upstream.credentials.as_ref()),
+		)
+		.await
+		.map_err(|_| "SOCKS5 handshake timed out")?;
+	}
+	if matches!(
+		upstream.settings.mode,
+		NetworkBypassMode::CloudflareWarp | NetworkBypassMode::CustomProxy
+	) {
+		// A proxy mode without a usable SOCKS endpoint must not fall back to direct dialing.
+		return Err("Proxy unavailable");
+	}
+	let doh = (upstream.settings.mode == NetworkBypassMode::DpiBypass
+		&& upstream.settings.doh_enabled)
+		.then(|| upstream.settings.effective_doh_url());
+	let addrs = resolve_host_addrs(host, doh, resolver).await?;
+	connect_any(&addrs, port).await
+}
+
+async fn connect_any(addrs: &[IpAddr], port: u16) -> Result<TcpStream, &'static str> {
+	// Alternate families with a short per-address wait, so a silently dropped family does
+	// not use up the whole deadline before the other is tried.
+	let (v6, v4): (Vec<IpAddr>, Vec<IpAddr>) = addrs.iter().partition(|ip| ip.is_ipv6());
+	let mut ordered = Vec::with_capacity(addrs.len());
+	for index in 0..v4.len().max(v6.len()) {
+		ordered.extend(v4.get(index));
+		ordered.extend(v6.get(index));
+	}
+	let each = if ordered.len() > 1 {
+		Duration::from_secs(3)
+	} else {
+		CONNECT_TIMEOUT
+	};
+	for ip in ordered {
+		if let Ok(Ok(stream)) =
+			tokio::time::timeout(each, TcpStream::connect(SocketAddr::new(ip, port))).await
+		{
+			return Ok(stream);
+		}
+	}
+	Err("TCP connection failed")
+}
+
+/// Reads the first TLS record from `client` and sends it as two valid handshake records in
+/// separate TCP segments, so first-packet SNI inspection cannot read the hostname.
+async fn relay_with_dpi_split(
+	client: &mut TcpStream,
+	upstream: &mut TcpStream,
+	chunk_size: u8,
+) -> Result<(), &'static str> {
+	let mut first = Vec::with_capacity(2048);
+	let mut tmp = [0u8; 4096];
+	let read = async {
+		// The record header can arrive split across reads; its length bounds the rest.
+		loop {
+			let target = if first.len() >= 5 {
+				if first[0] != 0x16 {
+					return Ok(());
+				}
+				5 + usize::from(u16::from_be_bytes([first[3], first[4]]))
+			} else {
+				5
+			};
+			if first.len() >= target || target > MAX_TLS_HELLO_BYTES {
+				return Ok(());
+			}
+			let n = client
+				.read(&mut tmp)
+				.await
+				.map_err(|_| "ClientHello read failed")?;
+			if n == 0 {
+				return if first.is_empty() {
+					Err("Client closed before ClientHello")
+				} else {
+					Ok(())
+				};
+			}
+			first.extend_from_slice(&tmp[..n]);
+		}
+	};
+	tokio::time::timeout(CONNECT_TIMEOUT, read)
+		.await
+		.map_err(|_| "ClientHello read timed out")??;
+	if let Some((part1, part2)) = split_tls_client_hello(&first, usize::from(chunk_size)) {
+		upstream
+			.write_all(&part1)
+			.await
+			.map_err(|_| "Upstream fragment write failed")?;
+		upstream
+			.flush()
+			.await
+			.map_err(|_| "Upstream fragment flush failed")?;
+		// A short pause lets the OS emit the first fragment in its own TCP segment.
+		tokio::time::sleep(Duration::from_millis(1)).await;
+		upstream
+			.write_all(&part2)
+			.await
+			.map_err(|_| "Upstream fragment write failed")?;
+	} else {
+		upstream
+			.write_all(&first)
+			.await
+			.map_err(|_| "Upstream write failed")?;
+	}
+	upstream.flush().await.map_err(|_| "Upstream flush failed")
+}
+
+/// Splits a TLS Handshake `ClientHello` record into two valid TLSPlaintext records of type `0x16`.
+/// Per RFC 5246 §6.2.1 and RFC 8446 §5.1, Handshake messages may span multiple TLS records.
+pub fn split_tls_client_hello(buf: &[u8], chunk_size: usize) -> Option<(Vec<u8>, Vec<u8>)> {
+	if buf.len() < 7 || buf[0] != 0x16 || buf[1] != 0x03 || buf[2] > 0x04 {
+		return None;
+	}
+	let rec_len = u16::from_be_bytes([buf[3], buf[4]]) as usize;
+	if rec_len < 2 || buf.len() < 5 + rec_len || buf[5] != 0x01 {
+		return None;
+	}
+	let payload = &buf[5..5 + rec_len];
+	let trailing = &buf[5 + rec_len..];
+	let split_at = chunk_size.clamp(1, rec_len - 1);
+
+	let (head, tail) = payload.split_at(split_at);
+	let mut part1 = Vec::with_capacity(5 + head.len());
+	part1.extend_from_slice(&[0x16, buf[1], buf[2]]);
+	part1.extend_from_slice(&(head.len() as u16).to_be_bytes());
+	part1.extend_from_slice(head);
+
+	let mut part2 = Vec::with_capacity(5 + tail.len() + trailing.len());
+	part2.extend_from_slice(&[0x16, buf[1], buf[2]]);
+	part2.extend_from_slice(&(tail.len() as u16).to_be_bytes());
+	part2.extend_from_slice(tail);
+	part2.extend_from_slice(trailing);
+
+	Some((part1, part2))
+}
+
+/// RFC 1928 CONNECT with optional RFC 1929 authentication. `socks5` resolves the target
+/// locally; `socks5h` lets the proxy resolve it. The caller bounds the whole handshake.
+async fn connect_socks5(
+	proxy: &ProxyEndpoint,
+	target_host: &str,
+	target_port: u16,
+	credentials: Option<&Credentials>,
+) -> Result<TcpStream, &'static str> {
+	let proxy_host = proxy.host.trim_start_matches('[').trim_end_matches(']');
+	let mut stream = TcpStream::connect((proxy_host, proxy.port))
+		.await
+		.map_err(|_| "SOCKS5 proxy connection failed")?;
+	let _ = stream.set_nodelay(true);
+	let greeting: &[u8] = if credentials.is_some() {
+		&[0x05, 0x02, 0x00, 0x02]
+	} else {
+		&[0x05, 0x01, 0x00]
+	};
+	stream
+		.write_all(greeting)
+		.await
+		.map_err(|_| "SOCKS5 greeting failed")?;
+	let mut method_reply = [0u8; 2];
+	stream
+		.read_exact(&mut method_reply)
+		.await
+		.map_err(|_| "SOCKS5 greeting failed")?;
+	if method_reply[0] != 0x05 {
+		return Err("Invalid SOCKS5 version");
+	}
+	match method_reply[1] {
+		0x00 => {}
+		0x02 => {
+			let credentials = credentials.ok_or("SOCKS5 proxy requires authentication")?;
+			let user = credentials.username.as_bytes();
+			let pass = credentials.password.as_bytes();
+			if user.is_empty() || user.len() > 255 || pass.len() > 255 {
+				return Err("SOCKS5 credentials exceed protocol bounds");
+			}
+			let mut auth = Zeroizing::new(Vec::with_capacity(3 + user.len() + pass.len()));
+			auth.push(0x01);
+			auth.push(user.len() as u8);
+			auth.extend_from_slice(user);
+			auth.push(pass.len() as u8);
+			auth.extend_from_slice(pass);
+			stream
+				.write_all(&auth)
+				.await
+				.map_err(|_| "SOCKS5 auth write failed")?;
+			let mut reply = [0u8; 2];
+			stream
+				.read_exact(&mut reply)
+				.await
+				.map_err(|_| "SOCKS5 auth read failed")?;
+			if reply[1] != 0x00 {
+				return Err("SOCKS5 authentication rejected");
+			}
+		}
+		_ => return Err("SOCKS5 authentication method rejected"),
+	}
+	let mut request = Vec::with_capacity(22 + target_host.len());
+	request.extend_from_slice(&[0x05, 0x01, 0x00]);
+	let target_ip = match target_host.parse::<IpAddr>() {
+		Ok(ip) => Some(ip),
+		Err(_) if proxy.scheme == ProxyScheme::Socks5 => {
+			let addrs = tokio::net::lookup_host((target_host, target_port))
+				.await
+				.map_err(|_| "DNS lookup failed")?;
+			Some(
+				addrs
+					.map(|addr| addr.ip())
+					.next()
+					.ok_or("DNS returned no addresses")?,
+			)
+		}
+		Err(_) => None,
+	};
+	match target_ip {
+		Some(IpAddr::V4(v4)) => {
+			request.push(0x01);
+			request.extend_from_slice(&v4.octets());
+		}
+		Some(IpAddr::V6(v6)) => {
+			request.push(0x04);
+			request.extend_from_slice(&v6.octets());
+		}
+		None => {
+			let bytes = target_host.as_bytes();
+			if bytes.is_empty() || bytes.len() > 255 {
+				return Err("Target hostname too long for SOCKS5");
+			}
+			request.push(0x03);
+			request.push(bytes.len() as u8);
+			request.extend_from_slice(bytes);
+		}
+	}
+	request.extend_from_slice(&target_port.to_be_bytes());
+	stream
+		.write_all(&request)
+		.await
+		.map_err(|_| "SOCKS5 CONNECT write failed")?;
+	let mut head = [0u8; 4];
+	stream
+		.read_exact(&mut head)
+		.await
+		.map_err(|_| "SOCKS5 CONNECT read failed")?;
+	if head[0] != 0x05 || head[1] != 0x00 {
+		return Err("SOCKS5 CONNECT rejected");
+	}
+	let tail = match head[3] {
+		0x01 => 6,
+		0x04 => 18,
+		0x03 => {
+			let mut len = [0u8; 1];
+			stream
+				.read_exact(&mut len)
+				.await
+				.map_err(|_| "SOCKS5 reply truncated")?;
+			usize::from(len[0]) + 2
+		}
+		_ => return Err("Unsupported SOCKS5 address type"),
+	};
+	let mut bound = [0u8; 257];
+	stream
+		.read_exact(&mut bound[..tail])
+		.await
+		.map_err(|_| "SOCKS5 reply truncated")?;
+	Ok(stream)
+}
+
+fn base64_encode(input: &[u8]) -> String {
+	const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+	for chunk in input.chunks(3) {
+		let b0 = chunk[0];
+		let b1 = *chunk.get(1).unwrap_or(&0);
+		let b2 = *chunk.get(2).unwrap_or(&0);
+		let n = (u32::from(b0) << 16) | (u32::from(b1) << 8) | u32::from(b2);
+		out.push(TABLE[((n >> 18) & 63) as usize] as char);
+		out.push(TABLE[((n >> 12) & 63) as usize] as char);
+		out.push(if chunk.len() > 1 {
+			TABLE[((n >> 6) & 63) as usize] as char
+		} else {
+			'='
+		});
+		out.push(if chunk.len() > 2 {
+			TABLE[(n & 63) as usize] as char
+		} else {
+			'='
+		});
+	}
+	out
+}
+
+/// Resolves through DoH when `doh` names a resolver, otherwise through the system resolver.
+/// A failed DoH lookup fails the connection: falling back would ask the DNS it replaces.
+async fn resolve_host_addrs(
+	host: &str,
+	doh: Option<&str>,
+	resolver: &Resolver,
+) -> Result<Vec<IpAddr>, &'static str> {
+	if let Ok(ip) = host.parse::<IpAddr>() {
+		return Ok(vec![ip]);
+	}
+	let host = host.to_ascii_lowercase();
+	let Some(doh_url) = doh else {
+		let addrs: Vec<IpAddr> = tokio::net::lookup_host((host.as_str(), 443))
+			.await
+			.map_err(|_| "DNS lookup failed")?
+			.map(|addr| addr.ip())
+			.collect();
+		return if addrs.is_empty() {
+			Err("DNS returned no addresses")
+		} else {
+			Ok(addrs)
+		};
+	};
+	let client = resolver.client.as_ref().ok_or("DoH unavailable")?;
+	let key = format!("{doh_url}\n{host}");
+	if let Ok(cache) = resolver.cache.lock()
+		&& let Some(entry) = cache.get(&key)
+		&& entry.expires_at > Instant::now()
+	{
+		return Ok(entry.addrs.clone());
+	}
+	// Both families, so an unreachable IPv4 answer still leaves IPv6 to try. TTLs count from
+	// before either query, so no answer outlives its own.
+	let asked = Instant::now();
+	let (v4, v6) = tokio::join!(
+		query_doh(client, doh_url, &host, 1),
+		query_doh(client, doh_url, &host, 28)
+	);
+	let mut addrs = Vec::new();
+	let mut ttl = 300;
+	for (found, found_ttl) in [v4, v6].into_iter().flatten() {
+		addrs.extend(found);
+		ttl = ttl.min(found_ttl);
+	}
+	if addrs.is_empty() {
+		return Err("DoH lookup failed");
+	}
+	if ttl > 0
+		&& let Ok(mut cache) = resolver.cache.lock()
+	{
+		if cache.len() >= MAX_DNS_CACHE_ENTRIES {
+			let now = Instant::now();
+			cache.retain(|_, entry| entry.expires_at > now);
+			if cache.len() >= MAX_DNS_CACHE_ENTRIES
+				&& let Some(first) = cache.keys().next().cloned()
+			{
+				cache.remove(&first);
+			}
+		}
+		cache.insert(
+			key,
+			CachedDns {
+				addrs: addrs.clone(),
+				expires_at: asked + Duration::from_secs(u64::from(ttl)),
+			},
+		);
+	}
+	Ok(addrs)
+}
+
+async fn query_doh(
+	client: &wreq::Client,
+	doh_url: &str,
+	host: &str,
+	qtype: u16,
+) -> Result<(Vec<IpAddr>, u32), &'static str> {
+	let query = encode_dns_query(host, qtype, 0x4242)?;
+	let response = client
+		.post(doh_url)
+		.header("content-type", "application/dns-message")
+		.header("accept", "application/dns-message")
+		.body(query)
+		.send()
+		.await
+		.map_err(|_| "DoH request failed")?;
+	if !response.status().is_success() {
+		return Err("DoH server returned error");
+	}
+	let bytes = read_bounded(response, MAX_DNS_RESPONSE_BYTES)
+		.await
+		.ok_or("DoH response too large")?;
+	decode_dns_response(&bytes, 0x4242).ok_or("Invalid DoH DNS response")
+}
+
+/// Builds an RFC 1035 / RFC 8484 DNS query packet for `host` (`qtype`: 1 = A, 28 = AAAA).
+pub fn encode_dns_query(host: &str, qtype: u16, id: u16) -> Result<Vec<u8>, &'static str> {
+	let host = host.trim_end_matches('.');
+	if host.is_empty() || host.len() > 253 {
+		return Err("Invalid DNS hostname");
+	}
+	let mut packet = Vec::with_capacity(18 + host.len());
+	packet.extend_from_slice(&id.to_be_bytes());
+	packet.extend_from_slice(&[0x01, 0x00]); // Standard query, recursion desired
+	packet.extend_from_slice(&1u16.to_be_bytes()); // QDCOUNT = 1
+	packet.extend_from_slice(&[0u8; 6]); // ANCOUNT, NSCOUNT, ARCOUNT = 0
+	for label in host.split('.') {
+		let bytes = label.as_bytes();
+		if bytes.is_empty() || bytes.len() > 63 {
+			return Err("Invalid DNS label");
+		}
+		packet.push(bytes.len() as u8);
+		packet.extend_from_slice(bytes);
+	}
+	packet.push(0); // Root label
+	packet.extend_from_slice(&qtype.to_be_bytes());
+	packet.extend_from_slice(&1u16.to_be_bytes()); // QCLASS = IN
+	Ok(packet)
+}
+
+/// Parses an RFC 1035 DNS response packet, returning `(addrs, min_ttl_secs)`.
+pub fn decode_dns_response(packet: &[u8], expected_id: u16) -> Option<(Vec<IpAddr>, u32)> {
+	if packet.len() < 12 {
+		return None;
+	}
+	let id = u16::from_be_bytes([packet[0], packet[1]]);
+	if id != expected_id || (packet[2] & 0x80) == 0 || (packet[3] & 0x0F) != 0 {
+		return None;
+	}
+	let qdcount = u16::from_be_bytes([packet[4], packet[5]]);
+	let ancount = u16::from_be_bytes([packet[6], packet[7]]);
+	let mut pos = 12;
+	for _ in 0..qdcount {
+		pos = skip_dns_name(packet, pos)?;
+		pos = pos.checked_add(4)?;
+		if pos > packet.len() {
+			return None;
+		}
+	}
+	let mut addrs = Vec::new();
+	let mut min_ttl = 300u32;
+	for _ in 0..ancount {
+		pos = skip_dns_name(packet, pos)?;
+		if pos + 10 > packet.len() {
+			return None;
+		}
+		let rtype = u16::from_be_bytes([packet[pos], packet[pos + 1]]);
+		let rclass = u16::from_be_bytes([packet[pos + 2], packet[pos + 3]]);
+		let ttl = u32::from_be_bytes([
+			packet[pos + 4],
+			packet[pos + 5],
+			packet[pos + 6],
+			packet[pos + 7],
+		]);
+		let rdlength = u16::from_be_bytes([packet[pos + 8], packet[pos + 9]]) as usize;
+		pos += 10;
+		if pos + rdlength > packet.len() {
+			return None;
+		}
+		if rclass == 1 {
+			match (rtype, rdlength) {
+				(1, 4) => {
+					let ip = Ipv4Addr::new(
+						packet[pos],
+						packet[pos + 1],
+						packet[pos + 2],
+						packet[pos + 3],
+					);
+					addrs.push(IpAddr::V4(ip));
+					min_ttl = min_ttl.min(ttl.min(300));
+				}
+				(28, 16) => {
+					let mut octets = [0u8; 16];
+					octets.copy_from_slice(&packet[pos..pos + 16]);
+					addrs.push(IpAddr::V6(Ipv6Addr::from(octets)));
+					min_ttl = min_ttl.min(ttl.min(300));
+				}
+				_ => {}
+			}
+		}
+		pos += rdlength;
+	}
+	Some((addrs, min_ttl))
+}
+
+fn skip_dns_name(packet: &[u8], mut pos: usize) -> Option<usize> {
+	for _ in 0..128 {
+		let len = *packet.get(pos)?;
+		if len == 0 {
+			return Some(pos + 1);
+		}
+		if (len & 0xC0) == 0xC0 {
+			packet.get(pos + 1)?;
+			return Some(pos + 2);
+		}
+		if len > 63 {
+			return None;
+		}
+		pos = pos.checked_add(1 + usize::from(len))?;
+		if pos > packet.len() {
+			return None;
+		}
+	}
+	None
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn splits_tls_client_hello_into_two_valid_handshake_records() {
+		let mut hello = vec![0x16, 0x03, 0x01, 0x00, 0x10, 0x01];
+		hello.extend_from_slice(&[0xAA; 15]);
+		let (p1, p2) = split_tls_client_hello(&hello, 2).expect("valid ClientHello splits");
+		assert_eq!(&p1[..5], &[0x16, 0x03, 0x01, 0x00, 0x02]);
+		assert_eq!(&p1[5..], &[0x01, 0xAA]);
+		assert_eq!(&p2[..5], &[0x16, 0x03, 0x01, 0x00, 0x0E]);
+		assert_eq!(&p2[5..], &[0xAA; 14]);
+		assert!(
+			split_tls_client_hello(&[0x16, 0x03, 0x03, 0x00, 0x05, 0x02, 1, 2, 3, 4], 2).is_none()
+		);
+	}
+
+	#[test]
+	fn decodes_dns_answers_and_rejects_truncated_packets() {
+		let query = encode_dns_query("discord.com", 1, 0x1234).unwrap();
+		let mut response = query.clone();
+		response[2] = 0x81;
+		response[3] = 0x80;
+		response[7] = 1; // ANCOUNT = 1
+		// Compressed name pointer to offset 12, A record, IN class, TTL 120, IP 162.159.135.232
+		response.extend_from_slice(&[
+			0xC0, 0x0C, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x04, 162, 159, 135,
+			232,
+		]);
+		let (addrs, ttl) = decode_dns_response(&response, 0x1234).unwrap();
+		assert_eq!(addrs, vec![IpAddr::V4(Ipv4Addr::new(162, 159, 135, 232))]);
+		assert_eq!(ttl, 120);
+		for cut in 12..response.len() {
+			assert!(
+				decode_dns_response(&response[..cut], 0x1234).is_none(),
+				"{cut}"
+			);
+		}
+	}
+
+	#[test]
+	fn relay_requires_its_token_and_only_tunnels() {
+		let expected = format!("Basic {}", base64_encode(b"serein:token"));
+		let connect = format!(
+			"CONNECT discord.com:443 HTTP/1.1\r\nHost: discord.com:443\r\nProxy-Authorization: {expected}\r\n\r\n"
+		);
+		assert_eq!(
+			parse_request(connect.as_bytes(), &expected),
+			Ok(("discord.com".into(), 443))
+		);
+		for head in [
+			"CONNECT discord.com:443 HTTP/1.1\r\nHost: discord.com:443\r\n\r\n".to_owned(),
+			connect.replace(
+				&expected,
+				&format!("Basic {}", base64_encode(b"serein:other")),
+			),
+			format!("CONNECT discord.com:443 HTTP/1.1\r\nProxy-Authorization: {expected}x\r\n\r\n"),
+		] {
+			assert_eq!(
+				parse_request(head.as_bytes(), &expected),
+				Err(RequestError::Unauthorized)
+			);
+		}
+		// Plain HTTP would forward the token to the origin on a reused connection.
+		let plain = format!(
+			"GET http://example.test/a HTTP/1.1\r\nHost: example.test\r\nProxy-Authorization: {expected}\r\n\r\n"
+		);
+		assert_eq!(
+			parse_request(plain.as_bytes(), &expected),
+			Err(RequestError::Invalid)
+		);
+	}
+
+	#[tokio::test]
+	async fn stalled_socks_reply_releases_the_tunnel() {
+		// A proxy that accepts the greeting and CONNECT header, then never sends the address.
+		let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+		let port = listener.local_addr().unwrap().port();
+		tokio::spawn(async move {
+			let (mut peer, _) = listener.accept().await.unwrap();
+			let mut buf = [0u8; 64];
+			let _ = peer.read(&mut buf).await;
+			peer.write_all(&[0x05, 0x00]).await.unwrap();
+			let _ = peer.read(&mut buf).await;
+			peer.write_all(&[0x05, 0x00, 0x00, 0x01]).await.unwrap();
+			tokio::time::sleep(Duration::from_secs(3600)).await;
+		});
+		let settings = NetworkBypass {
+			mode: NetworkBypassMode::CustomProxy,
+			proxy_url: format!("socks5h://127.0.0.1:{port}"),
+			..NetworkBypass::default()
+		};
+		let resolver = Resolver {
+			client: None,
+			cache: Mutex::new(BTreeMap::new()),
+		};
+		tokio::time::pause();
+		let result = connect_upstream(
+			"discord.com",
+			443,
+			&Upstream::new(&settings, None),
+			&resolver,
+		)
+		.await;
+		assert_eq!(result.err(), Some("SOCKS5 handshake timed out"));
+	}
+}

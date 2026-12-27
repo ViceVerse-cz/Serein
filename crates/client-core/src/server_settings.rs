@@ -5,7 +5,7 @@ use crate::{
 };
 use model::{
 	Id, Patch, permissions,
-	server_settings::{Edit, Settings},
+	server_settings::{COMMUNITY, CREATE_CHANNEL, Edit, Settings},
 };
 
 pub struct Event {
@@ -131,9 +131,16 @@ impl State {
 		}
 		for (patch, voice) in [
 			(&edit.system_channel_id, false),
+			(&edit.rules_channel_id, false),
+			(&edit.updates_channel_id, false),
+			(&edit.safety_channel_id, false),
 			(&edit.afk_channel_id, true),
 		] {
 			if let Patch::Value(id) = patch
+				&& !(*id == CREATE_CHANNEL
+					&& edit.features.contains(&(COMMUNITY, true))
+					&& (std::ptr::eq(patch, &edit.rules_channel_id)
+						|| std::ptr::eq(patch, &edit.updates_channel_id)))
 				&& (!self.can_view(*id)
 					|| !self.channel(*id).is_some_and(|channel| {
 						channel.guild == Some(guild)

@@ -104,6 +104,9 @@ pub enum Operation {
 	},
 	ClearHistory,
 	Forget,
+	/// Reads the account's startup snapshot and prepares it on the worker thread.
+	LoadStartup,
+	SaveStartup(Box<client_core::startup_cache::StartupCache>),
 }
 #[allow(clippy::large_enum_variant)]
 pub enum Outcome {
@@ -138,6 +141,8 @@ pub enum Outcome {
 		start: bool,
 		epoch: u64,
 	},
+	/// A validated startup snapshot of the requested account, when one was saved.
+	Startup(Option<Box<client_core::startup_cache::CachedStartup>>),
 	Saved,
 	HistoryCleared,
 	Failed {
@@ -258,7 +263,7 @@ impl Cache {
 				content.capacity()
 			}
 			Operation::SaveGifFavorites(favorites) => {
-				if favorites.len() > 100 {
+				if favorites.len() > model::MAX_GIF_FAVORITES {
 					return false;
 				}
 				favorites.iter().map(model::Gif::bytes).sum::<usize>()
@@ -290,6 +295,13 @@ impl Cache {
 				}
 				account.heap_bytes()
 			}
+			Operation::SaveStartup(cache) => {
+				let bytes = cache.bytes();
+				if bytes > client_core::startup_cache::MAX_BYTES {
+					return false;
+				}
+				bytes
+			}
 			_ => 0,
 		};
 		let ids = match &operation {
@@ -320,6 +332,8 @@ impl Cache {
 			Operation::LoadChannel { .. }
 				| Operation::SaveChannel { .. }
 				| Operation::SaveChanges { .. }
+				| Operation::LoadStartup
+				| Operation::SaveStartup(_)
 		) && !self.history.allows(epoch)
 		{
 			return false;
@@ -355,6 +369,7 @@ impl Cache {
 						font.bytes().len() + font.name.capacity()
 					}
 					Outcome::Channel { messages, .. } => message_bytes(messages),
+					Outcome::Startup(Some(startup)) => startup.bytes(),
 					Outcome::Drafts(drafts) => drafts.values().map(String::capacity).sum(),
 					Outcome::GifFavorites(favorites) => {
 						favorites.iter().map(model::Gif::bytes).sum::<usize>()
@@ -365,7 +380,8 @@ impl Cache {
 							accounts
 								.iter()
 								.map(model::SavedAccount::heap_bytes)
-								.sum::<usize>() + accounts.capacity() * size_of::<model::SavedAccount>()
+								.sum::<usize>()
+								+ accounts.capacity() * size_of::<model::SavedAccount>()
 						}) + pruned.capacity() * size_of::<Id>()
 					}
 					_ => 0,
@@ -508,6 +524,33 @@ fn execute(
 				Err(error) => Err(*error),
 			});
 		}
+		Operation::LoadStartup => {
+			// Best effort: a missing, damaged or foreign copy only means a normal start.
+			return Outcome::Startup(
+				store
+					.as_ref()
+					.ok()
+					.filter(|_| history.allows(epoch))
+					.and_then(|store| store.load_startup(account).ok().flatten())
+					.and_then(|data| {
+						serde_json::from_slice::<client_core::startup_cache::StartupCache>(&data)
+							.ok()
+					})
+					.and_then(|cache| cache.prepare(account))
+					.map(Box::new),
+			);
+		}
+		Operation::SaveStartup(cache) => {
+			if let Ok(store) = store
+				&& history.allows(epoch)
+				&& cache.account() == account
+				&& let Ok(data) = serde_json::to_vec(cache.as_ref())
+				&& data.len() <= local_store::MAX_STARTUP_BYTES
+			{
+				let _ = store.save_startup(account, &data);
+			}
+			return Outcome::Saved;
+		}
 		Operation::LoadReadingPreferences => {
 			return Outcome::ReadingPreferences(match store {
 				Ok(store) => store.reading_preferences(),
@@ -578,7 +621,9 @@ fn execute(
 		| Operation::LoadMinimizeToTray
 		| Operation::SaveMinimizeToTray(_)
 		| Operation::LoadAccountPresences
-		| Operation::SaveAccountPresence(_) => unreachable!(),
+		| Operation::SaveAccountPresence(_)
+		| Operation::LoadStartup
+		| Operation::SaveStartup(_) => unreachable!(),
 	};
 	let result = match store {
 		Ok(store) => match operation {
@@ -597,7 +642,9 @@ fn execute(
 			| Operation::LoadMinimizeToTray
 			| Operation::SaveMinimizeToTray(_)
 			| Operation::LoadAccountPresences
-			| Operation::SaveAccountPresence(_) => {
+			| Operation::SaveAccountPresence(_)
+			| Operation::LoadStartup
+			| Operation::SaveStartup(_) => {
 				unreachable!()
 			}
 			Operation::LoadAppearance => store
@@ -810,6 +857,7 @@ mod tests {
 			pinned: vec![Id(20)],
 			collapsed_categories: vec![Id(21)],
 			last_channels: vec![(Id(22), Id(23))],
+			last_open: Some((None, Id(24))),
 		};
 		store
 			.as_ref()
@@ -1003,11 +1051,13 @@ mod tests {
 				show_members: false,
 				show_members_dms: false,
 				compact_messages: false,
+				show_avatars_in_compact: false,
 				double_click_reaction_enabled: false,
 				double_click_reaction: 0,
 				animate_gifs: false,
 				smooth_scrolling: true,
 				scroll_speed_percent: 100,
+				middle_click_autoscroll: true,
 				hide_media_links: true,
 				confirm_external_links: true,
 			};
@@ -1143,6 +1193,8 @@ mod tests {
 			freshness: model::Freshness::Fresh,
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,
@@ -1156,6 +1208,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..Default::default()
 		};

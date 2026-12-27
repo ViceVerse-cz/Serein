@@ -64,8 +64,62 @@ fn taps(source: usize, count: usize, step: usize) -> Vec<Tap> {
 		.collect()
 }
 
+/// Shares the conversion across at most four threads, including the encoder worker.
+pub(crate) struct Workers {
+	bands: usize,
+	#[cfg(target_os = "windows")]
+	pool: Option<rayon::ThreadPool>,
+}
+
+impl Workers {
+	pub(crate) fn new() -> Self {
+		let bands = std::thread::available_parallelism()
+			.map_or(1, |count| count.get())
+			.clamp(1, 4);
+		Self {
+			bands,
+			#[cfg(target_os = "windows")]
+			pool: (bands > 1)
+				.then(|| {
+					rayon::ThreadPoolBuilder::new()
+						.num_threads(bands - 1)
+						.thread_name(|index| format!("screen-color-{index}"))
+						.build()
+						.ok()
+				})
+				.flatten(),
+		}
+	}
+
+	fn run(&self, mut jobs: Vec<impl FnOnce() + Send>) {
+		let local = jobs.pop();
+		#[cfg(target_os = "windows")]
+		if let Some(pool) = &self.pool {
+			// Run the last band on the encoder and join every reader/writer before unmapping.
+			pool.in_place_scope(|scope| {
+				for job in jobs {
+					scope.spawn(move |_| job());
+				}
+				if let Some(job) = local {
+					job();
+				}
+			});
+			return;
+		}
+		std::thread::scope(|scope| {
+			for job in jobs {
+				scope.spawn(job);
+			}
+			if let Some(job) = local {
+				job();
+			}
+		});
+	}
+}
+
 /// Fit `frame` into `width`x`height` 4:2:0 `output` (exactly `width * height * 3 / 2` bytes).
 pub(crate) fn bgra_to_yuv420(
+	workers: &Workers,
 	frame: &RawFrame,
 	width: usize,
 	height: usize,
@@ -98,57 +152,47 @@ pub(crate) fn bgra_to_yuv420(
 	});
 	let scaling = scaling.as_ref();
 
-	let (luma, chroma_planes) = output.split_at_mut(width * height);
-	let bands = std::thread::available_parallelism()
-		.map_or(1, |count| count.get())
-		.clamp(1, 4)
-		.min(height / 64)
-		.max(1);
+	let (mut luma, chroma_planes) = output.split_at_mut(width * height);
+	let bands = workers.bands.min(height / 64).max(1);
 	// Even row counts keep every chroma row inside one band.
 	let band_rows = height.div_ceil(bands).next_multiple_of(2);
 	let (mut u, mut v): (&mut [u8], &mut [u8]) = match chroma {
 		Chroma::Interleaved => (chroma_planes, &mut []),
 		Chroma::Planar => chroma_planes.split_at_mut(width * height / 4),
 	};
-	std::thread::scope(|scope| {
-		let mut luma = luma;
-		let mut first = 0;
-		while first < height {
-			let count = band_rows.min(height - first);
-			let (band_luma, rest) = luma.split_at_mut(count * width);
-			luma = rest;
-			let chroma_bytes = count / 2 * width / 2;
-			let band_chroma = match chroma {
-				Chroma::Interleaved => {
-					let (band, rest) = std::mem::take(&mut u).split_at_mut(chroma_bytes * 2);
-					u = rest;
-					Out::Interleaved(band)
-				}
-				Chroma::Planar => {
-					let (band_u, rest_u) = std::mem::take(&mut u).split_at_mut(chroma_bytes);
-					let (band_v, rest_v) = std::mem::take(&mut v).split_at_mut(chroma_bytes);
-					(u, v) = (rest_u, rest_v);
-					Out::Planar(band_u, band_v)
-				}
-			};
-			let band = Band {
-				width,
-				first,
-				luma: band_luma,
-				chroma: band_chroma,
-			};
-			let job = move || match scaling {
-				Some((columns, rows)) => band.run_scaled(&frame.data, columns, rows),
-				None => band.run_unscaled(frame),
-			};
-			if first + count >= height {
-				job();
-			} else {
-				scope.spawn(job);
+	let mut jobs = Vec::with_capacity(bands);
+	let mut first = 0;
+	while first < height {
+		let count = band_rows.min(height - first);
+		let (band_luma, rest) = luma.split_at_mut(count * width);
+		luma = rest;
+		let chroma_bytes = count / 2 * width / 2;
+		let band_chroma = match chroma {
+			Chroma::Interleaved => {
+				let (band, rest) = std::mem::take(&mut u).split_at_mut(chroma_bytes * 2);
+				u = rest;
+				Out::Interleaved(band)
 			}
-			first += count;
-		}
-	});
+			Chroma::Planar => {
+				let (band_u, rest_u) = std::mem::take(&mut u).split_at_mut(chroma_bytes);
+				let (band_v, rest_v) = std::mem::take(&mut v).split_at_mut(chroma_bytes);
+				(u, v) = (rest_u, rest_v);
+				Out::Planar(band_u, band_v)
+			}
+		};
+		let band = Band {
+			width,
+			first,
+			luma: band_luma,
+			chroma: band_chroma,
+		};
+		jobs.push(move || match scaling {
+			Some((columns, rows)) => band.run_scaled(&frame.data, columns, rows),
+			None => band.run_unscaled(frame),
+		});
+		first += count;
+	}
+	workers.run(jobs);
 	Ok(())
 }
 
@@ -428,12 +472,13 @@ mod tests {
 
 	#[test]
 	fn scales_letterboxes_and_matches_bt601_limited_range() {
+		let workers = Workers::new();
 		// Padded 4:3 red source into 16:9: red picture with black pillars, both layouts.
 		let frame = solid(64, 48, 64 * 4 + 12, [0, 0, 255, 255]);
 		for chroma in [Chroma::Interleaved, Chroma::Planar] {
 			let (width, height) = (128, 72);
 			let mut out = vec![0; width * height * 3 / 2];
-			bgra_to_yuv420(&frame, width, height, chroma, &mut out).unwrap();
+			bgra_to_yuv420(&workers, &frame, width, height, chroma, &mut out).unwrap();
 			let (y, uv) = out.split_at(width * height);
 			assert_eq!(y[36 * width + 64], 82);
 			assert_eq!(y[36 * width], 16);
@@ -452,17 +497,18 @@ mod tests {
 		let mut frame = solid(4, 2, 16, [0, 0, 0, 255]);
 		frame.data[4..8].copy_from_slice(&[255, 255, 255, 255]);
 		let mut out = vec![0; 12];
-		bgra_to_yuv420(&frame, 4, 2, Chroma::Planar, &mut out).unwrap();
+		bgra_to_yuv420(&workers, &frame, 4, 2, Chroma::Planar, &mut out).unwrap();
 		assert_eq!(&out[..4], &[16, 235, 16, 16]);
-		assert!(bgra_to_yuv420(&frame, 3, 2, Chroma::Planar, &mut out).is_err());
-		assert!(bgra_to_yuv420(&frame, 4, 2, Chroma::Planar, &mut out[..11]).is_err());
+		assert!(bgra_to_yuv420(&workers, &frame, 3, 2, Chroma::Planar, &mut out).is_err());
+		assert!(bgra_to_yuv420(&workers, &frame, 4, 2, Chroma::Planar, &mut out[..11]).is_err());
 		// A size whose byte count overflows is rejected instead of wrapping to the buffer's.
 		let huge = 1 << (usize::BITS - 1);
-		assert!(bgra_to_yuv420(&frame, huge, 2, Chroma::Planar, &mut []).is_err());
+		assert!(bgra_to_yuv420(&workers, &frame, huge, 2, Chroma::Planar, &mut []).is_err());
 	}
 
 	#[test]
 	fn banded_conversion_matches_scalar_sampling_with_padded_rows() {
+		let workers = Workers::new();
 		let (width, height) = (320, 180);
 		for (source_width, source_height, scaled_width, layout) in [
 			(320, 180, 320, Chroma::Planar),
@@ -479,7 +525,7 @@ mod tests {
 				*byte = (index * 31 % 251) as u8;
 			}
 			let mut banded = vec![0; width * height * 3 / 2];
-			bgra_to_yuv420(&frame, width, height, layout, &mut banded).unwrap();
+			bgra_to_yuv420(&workers, &frame, width, height, layout, &mut banded).unwrap();
 			let columns = Axis::new(source_width as usize, scaled_width, width, 4);
 			let rows = Axis::new(source_height as usize, height, height, frame.stride);
 			let mut single = vec![0; width * height * 3 / 2];

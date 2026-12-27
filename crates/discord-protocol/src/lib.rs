@@ -33,10 +33,12 @@ pub mod rpc;
 pub mod search;
 pub mod server_admin;
 pub mod server_audit_log;
+pub mod server_guide;
 pub mod server_integrations;
 pub mod server_invites;
 pub mod server_roles;
 pub mod server_settings;
+pub mod server_tools;
 pub mod settings_update;
 pub mod spotify;
 pub mod stickers;
@@ -121,6 +123,12 @@ pub struct UserDto {
 	pub collectibles: collectibles::CollectiblesField,
 	#[serde(default)]
 	pub display_name_styles: collectibles::NameStyleField,
+	/// Only the signed-in account's own payloads (READY, USER_UPDATE) carry these.
+	#[serde(default)]
+	pub verified: Option<bool>,
+	/// Presence only; the number itself is never retained.
+	#[serde(default)]
+	pub phone: Patch<serde::de::IgnoredAny>,
 }
 #[derive(Clone, Deserialize)]
 pub struct PrimaryGuildDto {
@@ -147,6 +155,17 @@ impl PrimaryGuildDto {
 	}
 }
 impl UserDto {
+	/// The account checks server verification levels require of the signed-in user.
+	pub fn account_gate(&self) -> model::onboarding::AccountGate {
+		model::onboarding::AccountGate {
+			email_verified: self.verified,
+			phone: match self.phone {
+				Patch::Absent => None,
+				Patch::Null => Some(false),
+				Patch::Value(_) => Some(true),
+			},
+		}
+	}
 	pub fn into_model(self) -> User {
 		let primary_guild = self
 			.primary_guild
@@ -207,6 +226,9 @@ pub struct ChannelDto {
 	/// An unreadable recipient is dropped without losing the conversation.
 	#[serde(default, deserialize_with = "lossy::recipients")]
 	pub recipients: Vec<UserDto>,
+	/// Group DM owner or thread creator; absent for other channel kinds.
+	#[serde(default)]
+	pub owner_id: Option<Id>,
 	/// READY's deduplicated form of `recipients`: IDs into its top-level `users`.
 	#[serde(default, deserialize_with = "lossy::recipient_ids")]
 	pub recipient_ids: Vec<Id>,
@@ -217,6 +239,12 @@ pub struct ChannelDto {
 	/// Zero means unlimited.
 	#[serde(default, deserialize_with = "lossy::null_default")]
 	pub user_limit: u32,
+	/// Voice and stage channels only; zero means unknown.
+	#[serde(default, deserialize_with = "lossy::null_default")]
+	pub bitrate: u32,
+	/// Description of text and announcement channels; forums use it for post guidelines.
+	#[serde(default)]
+	pub topic: Option<String>,
 	/// Slowmode seconds; zero means off.
 	#[serde(default, deserialize_with = "lossy::null_default")]
 	pub rate_limit_per_user: u32,
@@ -243,9 +271,18 @@ pub struct ChannelDto {
 	pub thread_metadata: Option<threads::ThreadMetadata>,
 }
 const CHANNEL_FLAG_SPAM: u64 = 1 << 5;
+/// Server Guide resources, which Discord keeps out of the channel list (unofficial flag).
+const CHANNEL_FLAG_RESOURCE: u64 = 1 << 7;
+/// A server's "space", an activity surface with its own page in Discord's client. It arrives as
+/// a channel but Discord never lists it as one (unofficial, observed 2026-12-22).
+pub(crate) const CHANNEL_SPACE: u8 = 20;
 impl ChannelDto {
+	/// A channel this account must not see: a hidden placeholder or a server's space.
 	pub fn is_obfuscated(&self) -> bool {
-		self.flags & (1 << 17) != 0
+		self.flags & (1 << 17) != 0 || self.kind == CHANNEL_SPACE
+	}
+	pub fn is_resource(&self) -> bool {
+		self.flags & CHANNEL_FLAG_RESOURCE != 0
 	}
 
 	fn spam_folder(&self) -> bool {
@@ -312,17 +349,33 @@ impl ChannelDto {
 			),
 			kind: self.kind,
 			recipients,
+			owner: self.owner_id,
 			member_list_id: None,
 			message_count: self.message_count,
 			user_limit: user_limit(self.user_limit),
+			bitrate: bitrate(self.bitrate),
+			topic: self
+				.topic
+				.filter(|_| matches!(self.kind, 0 | 5))
+				.and_then(channel_topic),
 			slowmode: slowmode(self.rate_limit_per_user),
 		}
 	}
+}
+/// Channel descriptions hold at most 1024 characters; blank ones count as unset.
+fn channel_topic(topic: String) -> Option<String> {
+	let topic: String = topic.trim().chars().take(1024).collect();
+	(!topic.is_empty()).then_some(topic)
 }
 /// [Documented](https://docs.discord.com/developers/resources/channel#channel-object) voice
 /// limits stay within 0..=10000; zero and anything unrepresentable mean unlimited.
 fn user_limit(limit: u32) -> Option<u16> {
 	u16::try_from(limit).ok().filter(|limit| *limit > 0)
+}
+/// [Documented](https://docs.discord.com/developers/resources/channel#channel-object) voice
+/// bitrates are at least 8000 bits per second; zero means the service sent none.
+fn bitrate(bits: u32) -> Option<u32> {
+	(bits > 0).then_some(bits)
 }
 /// [Documented](https://docs.discord.com/developers/resources/channel#channel-object) slowmode
 /// stays within 0..=21600 seconds; anything beyond is held to that ceiling.
@@ -345,6 +398,8 @@ pub struct ChannelPatchDto {
 	#[serde(rename = "type", default)]
 	pub kind: Patch<u8>,
 	#[serde(default)]
+	pub owner_id: Patch<Id>,
+	#[serde(default)]
 	pub permission_overwrites: Patch<Vec<Overwrite>>,
 	#[serde(default)]
 	pub flags: Patch<u64>,
@@ -352,6 +407,10 @@ pub struct ChannelPatchDto {
 	pub message_count: Patch<u32>,
 	#[serde(default)]
 	pub user_limit: Patch<u32>,
+	#[serde(default)]
+	pub bitrate: Patch<u32>,
+	#[serde(default)]
+	pub topic: Patch<String>,
 	#[serde(default)]
 	pub rate_limit_per_user: Patch<u32>,
 	#[serde(default)]
@@ -374,6 +433,15 @@ pub struct ChannelPatchDto {
 impl ChannelPatchDto {
 	pub fn is_obfuscated(&self) -> bool {
 		matches!(self.flags, Patch::Value(flags) if flags & (1 << 17) != 0)
+			|| matches!(self.kind, Patch::Value(CHANNEL_SPACE))
+	}
+	/// Whether this is a Server Guide resource; `None` when the update did not say.
+	pub fn resource(&self) -> Option<bool> {
+		match self.flags {
+			Patch::Value(flags) => Some(flags & CHANNEL_FLAG_RESOURCE != 0),
+			Patch::Null => Some(false),
+			Patch::Absent => None,
+		}
 	}
 
 	fn spam_folder(&self) -> Option<bool> {
@@ -431,6 +499,13 @@ impl ChannelPatchDto {
 	}
 
 	pub fn into_model(self) -> model::ChannelPatch {
+		let topic = match self.topic {
+			Patch::Value(topic) if matches!(self.kind, Patch::Value(0 | 5) | Patch::Absent) => {
+				channel_topic(topic).map_or(Patch::Null, Patch::Value)
+			}
+			Patch::Value(_) | Patch::Null => Patch::Null,
+			Patch::Absent => Patch::Absent,
+		};
 		model::ChannelPatch {
 			icon: match self.icon {
 				Patch::Value(hash) if model::valid_avatar_hash(&hash) => Patch::Value(hash),
@@ -442,6 +517,7 @@ impl ChannelPatchDto {
 			name: self.name,
 			parent_id: self.parent_id,
 			position: self.position,
+			owner: self.owner_id,
 			tags: forum::patched_tags(
 				self.kind.clone(),
 				self.available_tags,
@@ -461,6 +537,12 @@ impl ChannelPatchDto {
 				Patch::Null => Patch::Null,
 				Patch::Absent => Patch::Absent,
 			},
+			bitrate: match self.bitrate {
+				Patch::Value(bits) => bitrate(bits).map_or(Patch::Null, Patch::Value),
+				Patch::Null => Patch::Null,
+				Patch::Absent => Patch::Absent,
+			},
+			topic,
 			slowmode: match self.rate_limit_per_user {
 				Patch::Value(seconds) => Patch::Value(slowmode(seconds)),
 				Patch::Null => Patch::Value(0),
@@ -472,6 +554,56 @@ impl ChannelPatchDto {
 #[cfg(test)]
 mod channel_tests {
 	use super::*;
+	#[test]
+	fn text_channel_topics_are_bounded_and_patched() {
+		let read = |text: &[u8]| decode::<ChannelDto>(text).unwrap().into_model().topic;
+		assert_eq!(
+			read(br#"{"id":"3","type":0,"topic":" logs "}"#).as_deref(),
+			Some("logs")
+		);
+		assert_eq!(read(br#"{"id":"3","type":0,"topic":"  "}"#), None);
+		assert_eq!(read(br#"{"id":"3","type":0,"topic":null}"#), None);
+		assert_eq!(read(br#"{"id":"3","type":15,"topic":"Post rules"}"#), None);
+		let long = format!(r#"{{"id":"3","type":5,"topic":"{}"}}"#, "é".repeat(4096));
+		assert_eq!(read(long.as_bytes()).unwrap().chars().count(), 1024);
+		let patch = |text: &[u8]| decode::<ChannelPatchDto>(text).unwrap().into_model().topic;
+		assert!(matches!(patch(br#"{"id":"3","topic":"new"}"#), Patch::Value(t) if t == "new"));
+		assert!(matches!(patch(br#"{"id":"3","topic":""}"#), Patch::Null));
+		assert!(matches!(patch(br#"{"id":"3","name":"x"}"#), Patch::Absent));
+	}
+	#[test]
+	fn voice_bitrate_is_read_and_patched() {
+		let voice = decode::<ChannelDto>(br#"{"id":"3","type":2,"bitrate":96000}"#)
+			.unwrap()
+			.into_model();
+		assert_eq!(voice.bitrate, Some(96_000));
+		for text in [
+			&br#"{"id":"3","type":0}"#[..],
+			br#"{"id":"3","type":2,"bitrate":null}"#,
+			br#"{"id":"3","type":2,"bitrate":0}"#,
+		] {
+			assert_eq!(
+				decode::<ChannelDto>(text).unwrap().into_model().bitrate,
+				None
+			);
+		}
+		let patch = |json: &[u8]| {
+			decode::<ChannelPatchDto>(json)
+				.unwrap()
+				.into_model()
+				.bitrate
+		};
+		assert!(matches!(patch(br#"{"id":"3"}"#), Patch::Absent));
+		assert!(matches!(
+			patch(br#"{"id":"3","bitrate":null}"#),
+			Patch::Null
+		));
+		assert!(matches!(patch(br#"{"id":"3","bitrate":0}"#), Patch::Null));
+		assert!(matches!(
+			patch(br#"{"id":"3","bitrate":128000}"#),
+			Patch::Value(128_000)
+		));
+	}
 	#[test]
 	fn group_icon_hash_and_patches_keep_absent_null_and_value_distinct() {
 		{
@@ -544,6 +676,7 @@ mod channel_tests {
             "resume_gateway_url":"wss://gateway.discord.gg", "private_channels":[{"id":"8","type":1}],
             "guilds":[{"id":"1","name":"Synthetic","channels":[
                 {"id":"2","type":0,"flags":131072,"name":"not-a-placeholder"},
+                {"id":"20","type":20,"name":"server-hub"},
                 {"id":"7","type":4,"flags":131072,"name":"hidden category"},
                 {"id":"5","type":0,"parent_id":"7","name":"___hidden___"}
             ],"threads":[
@@ -587,6 +720,18 @@ pub struct GuildDto {
 	pub icon: Option<String>,
 	#[serde(default)]
 	pub banner: Option<String>,
+	/// Documented `premium_tier` (Server Boost level 0..=3), validated on conversion.
+	/// Presence is retained (`Patch`): explicit `null` clears a stored tier on the
+	/// `GUILD_CREATE` path, absent/malformed keeps it. Malformed or out-of-type
+	/// values decode as `Absent` instead of rejecting the guild.
+	#[serde(default, deserialize_with = "lossy::bounded_u8_flat")]
+	pub premium_tier: Patch<u8>,
+	/// Documented `premium_subscription_count`, validated on conversion.
+	#[serde(default, deserialize_with = "lossy::bounded_u32_flat")]
+	pub premium_subscription_count: Patch<u32>,
+	/// Documented `premium_progress_bar_enabled`.
+	#[serde(default, deserialize_with = "lossy::lenient_bool_flat")]
+	pub premium_progress_bar_enabled: Patch<bool>,
 	#[serde(default)]
 	pub name: String,
 	#[serde(default)]
@@ -599,6 +744,8 @@ pub struct GuildDto {
 	pub voice_states: Vec<VoiceStateDto>,
 	#[serde(default)]
 	pub members: Vec<VoiceMemberDto>,
+	#[serde(default)]
+	pub stage_instances: Vec<StageInstanceDto>,
 }
 impl GuildDto {
 	pub fn default_notification_level(&self) -> Option<u8> {
@@ -622,6 +769,74 @@ impl GuildDto {
 			other => other,
 		}
 	}
+	/// Resolved `premium_tier`: a nested `properties` value wins, `null` clears the
+	/// outer field, absent/malformed keeps it. Nested out-of-range values resolve
+	/// to `Null` (clear); flat out-of-range values resolve to `Absent` (keep) so a
+	/// briefly malformed flat update cannot erase a known-good stored tier.
+	/// Explicit flat `null` resolves to `Null` (clear).
+	pub fn premium_tier_patch(&self) -> Patch<u8> {
+		match self.properties.as_ref().map(|p| &p.premium_tier) {
+			Some(Patch::Value(tier)) if *tier <= 3 => Patch::Value(*tier),
+			Some(Patch::Value(_)) | Some(Patch::Null) => Patch::Null,
+			_ => match self.premium_tier {
+				Patch::Value(tier) if tier <= 3 => Patch::Value(tier),
+				Patch::Null => Patch::Null,
+				_ => Patch::Absent,
+			},
+		}
+	}
+	pub fn resolved_premium_tier(&self) -> Option<u8> {
+		match self.premium_tier_patch() {
+			Patch::Value(tier) => Some(tier),
+			Patch::Absent | Patch::Null => None,
+		}
+	}
+	/// Resolved `premium_subscription_count`, bounded like `premium_tier`: nested
+	/// out-of-range clears (`Null`), flat out-of-range keeps (`Absent`).
+	pub fn premium_subscription_count_patch(&self) -> Patch<u32> {
+		match self
+			.properties
+			.as_ref()
+			.map(|p| &p.premium_subscription_count)
+		{
+			Some(Patch::Value(count)) if *count <= 1_000_000 => Patch::Value(*count),
+			Some(Patch::Value(_)) | Some(Patch::Null) => Patch::Null,
+			_ => match self.premium_subscription_count {
+				Patch::Value(count) if count <= 1_000_000 => Patch::Value(count),
+				Patch::Null => Patch::Null,
+				_ => Patch::Absent,
+			},
+		}
+	}
+	pub fn resolved_premium_subscription_count(&self) -> Option<u32> {
+		match self.premium_subscription_count_patch() {
+			Patch::Value(count) => Some(count),
+			Patch::Absent | Patch::Null => None,
+		}
+	}
+	/// Resolved `premium_progress_bar_enabled` patch (nested wins, `null` clears;
+	/// flat explicit `null` clears, absent/malformed keeps).
+	pub fn premium_progress_bar_enabled_patch(&self) -> Patch<bool> {
+		match self
+			.properties
+			.as_ref()
+			.map(|p| &p.premium_progress_bar_enabled)
+		{
+			Some(Patch::Value(enabled)) => Patch::Value(*enabled),
+			Some(Patch::Null) => Patch::Null,
+			_ => match self.premium_progress_bar_enabled {
+				Patch::Value(enabled) => Patch::Value(enabled),
+				Patch::Null => Patch::Null,
+				Patch::Absent => Patch::Absent,
+			},
+		}
+	}
+	pub fn resolved_premium_progress_bar_enabled(&self) -> Option<bool> {
+		match self.premium_progress_bar_enabled_patch() {
+			Patch::Value(enabled) => Some(enabled),
+			Patch::Absent | Patch::Null => None,
+		}
+	}
 }
 #[derive(Deserialize)]
 pub struct GuildProperties {
@@ -633,12 +848,94 @@ pub struct GuildProperties {
 	pub icon: Patch<String>,
 	#[serde(default)]
 	pub banner: Patch<String>,
+	#[serde(default, deserialize_with = "lossy::bounded_u8_patch")]
+	pub premium_tier: Patch<u8>,
+	#[serde(default, deserialize_with = "lossy::bounded_u32_patch")]
+	pub premium_subscription_count: Patch<u32>,
+	#[serde(default, deserialize_with = "lossy::lenient_bool_patch")]
+	pub premium_progress_bar_enabled: Patch<bool>,
 }
-#[derive(Deserialize)]
 pub struct GuildPatchDto {
 	pub id: Id,
-	#[serde(flatten)]
 	pub properties: GuildProperties,
+}
+/// Flat `GUILD_UPDATE` boost patch over a raw member: valid in-range → `Value`,
+/// explicit `null` → `Null` (clear), anything malformed, out-of-range, or
+/// overflowing (e.g. `1e400`, which cannot survive `serde_json::Value` buffering)
+/// → `Absent` (keep the stored guild). Distinct from the nested `properties`
+/// patch decoders, where malformed also clears (`Null`).
+fn flat_boost_tier(value: Option<&RawValue>) -> Patch<u8> {
+	flat_boost_uint::<u8>(value, 3)
+}
+fn flat_boost_count(value: Option<&RawValue>) -> Patch<u32> {
+	flat_boost_uint::<u32>(value, 1_000_000)
+}
+fn flat_boost_uint<T>(value: Option<&RawValue>, max: T) -> Patch<T>
+where
+	T: serde::de::DeserializeOwned + PartialOrd + Copy,
+{
+	match value {
+		None => Patch::Absent,
+		Some(wire) if wire.get() == "null" => Patch::Null,
+		Some(wire) => match serde_json::from_str::<T>(wire.get()) {
+			Ok(v) if v <= max => Patch::Value(v),
+			_ => Patch::Absent,
+		},
+	}
+}
+fn flat_boost_bar(value: Option<&RawValue>) -> Patch<bool> {
+	match value {
+		None => Patch::Absent,
+		Some(wire) if wire.get() == "null" => Patch::Null,
+		Some(wire) => serde_json::from_str::<bool>(wire.get()).map_or(Patch::Absent, Patch::Value),
+	}
+}
+impl<'de> serde::Deserialize<'de> for GuildPatchDto {
+	fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+	where
+		D: serde::Deserializer<'de>,
+	{
+		// No `#[serde(flatten)]`: members are buffered as raw JSON so an
+		// overflowing literal (`1e400`) degrades per-field instead of rejecting
+		// the whole patch, and malformed flat values can map to `Absent` (keep)
+		// while an explicit `null` maps to `Null` (clear). Flattened buffering
+		// also cannot serve the `RawValue` decoders on `GuildProperties`.
+		let map = std::collections::BTreeMap::<String, Box<RawValue>>::deserialize(deserializer)?;
+		let id = map
+			.get("id")
+			.and_then(|v| serde_json::from_str::<Id>(v.get()).ok())
+			.ok_or_else(|| serde::de::Error::custom("GUILD_UPDATE without a guild id"))?;
+		let field = |name: &str| map.get(name).map(|v| &**v);
+		let text = |name: &str| match field(name) {
+			None => Patch::Absent,
+			Some(wire) if wire.get() == "null" => Patch::Null,
+			Some(wire) => {
+				serde_json::from_str::<String>(wire.get()).map_or(Patch::Absent, Patch::Value)
+			}
+		};
+		let properties = GuildProperties {
+			default_message_notifications: match field("default_message_notifications") {
+				None => Patch::Absent,
+				Some(wire) if wire.get() == "null" => Patch::Null,
+				Some(wire) => {
+					serde_json::from_str::<u8>(wire.get()).map_or(Patch::Absent, |level| {
+						if level <= 1 {
+							Patch::Value(level)
+						} else {
+							Patch::Null
+						}
+					})
+				}
+			},
+			name: text("name"),
+			icon: text("icon"),
+			banner: text("banner"),
+			premium_tier: flat_boost_tier(field("premium_tier")),
+			premium_subscription_count: flat_boost_count(field("premium_subscription_count")),
+			premium_progress_bar_enabled: flat_boost_bar(field("premium_progress_bar_enabled")),
+		};
+		Ok(Self { id, properties })
+	}
 }
 impl GuildPatchDto {
 	pub fn into_model(self) -> model::GuildPatch {
@@ -648,6 +945,11 @@ impl GuildPatchDto {
 			name: self.properties.name,
 			icon: self.properties.icon,
 			banner: self.properties.banner,
+			// Flat decoding already mapped malformed/out-of-range to Absent and
+			// explicit null to Null; valid values pass through unchanged.
+			premium_tier: self.properties.premium_tier,
+			premium_subscription_count: self.properties.premium_subscription_count,
+			premium_progress_bar_enabled: self.properties.premium_progress_bar_enabled,
 		}
 	}
 }
@@ -755,6 +1057,23 @@ impl Ready {
 						Patch::Null => g.banner = None,
 						Patch::Absent => {}
 					}
+					match properties.premium_tier {
+						Patch::Value(tier) => g.premium_tier = Patch::Value(tier),
+						Patch::Null => g.premium_tier = Patch::Null,
+						Patch::Absent => {}
+					}
+					match properties.premium_subscription_count {
+						Patch::Value(count) => g.premium_subscription_count = Patch::Value(count),
+						Patch::Null => g.premium_subscription_count = Patch::Null,
+						Patch::Absent => {}
+					}
+					match properties.premium_progress_bar_enabled {
+						Patch::Value(enabled) => {
+							g.premium_progress_bar_enabled = Patch::Value(enabled)
+						}
+						Patch::Null => g.premium_progress_bar_enabled = Patch::Null,
+						Patch::Absent => {}
+					}
 				}
 				let everyone = g
 					.roles
@@ -803,6 +1122,18 @@ impl Ready {
 					}
 				}
 				Guild {
+					premium_tier: match g.premium_tier {
+						Patch::Value(tier) if tier <= 3 => Some(tier),
+						_ => None,
+					},
+					premium_subscription_count: match g.premium_subscription_count {
+						Patch::Value(count) if count <= 1_000_000 => Some(count),
+						_ => None,
+					},
+					premium_progress_bar_enabled: match g.premium_progress_bar_enabled {
+						Patch::Value(enabled) => Some(enabled),
+						_ => None,
+					},
 					default_message_notifications: match g.default_message_notifications {
 						Patch::Value(level) if level <= 1 => Some(level),
 						_ => None,
@@ -1394,7 +1725,7 @@ mod tests {
 			};
 			assert_eq!(label(&wire), None, "Names are not account metadata");
 			wire["author"]["bot"] = serde_json::json!(true);
-			assert_eq!(label(&wire), Some("BOT"));
+			assert_eq!(label(&wire), Some("APP"));
 			wire["author"]["public_flags"] = serde_json::json!(1 << 16);
 			assert_eq!(label(&wire), Some("APP"));
 			wire["author"]["public_flags"] = serde_json::json!(0);
@@ -1414,7 +1745,7 @@ mod tests {
 			);
 			let user: UserDto =
 				decode(br#"{"id":"3","username":"Synthetic member","bot":true}"#).unwrap();
-			assert_eq!(user.into_model().account_label(), Some("BOT"));
+			assert_eq!(user.into_model().account_label(), Some("APP"));
 		}
 	}
 	#[test]
@@ -2194,10 +2525,13 @@ mod member_tests {
 
 	#[test]
 	fn avatars_recipients_and_permission_scoped_list_ids() {
-		let mut nested: Ready = decode(br#"{"user":{"id":"1","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg","guilds":[{"id":"2","properties":{"name":"Nested","icon":"0123456789abcdef0123456789abcdef"}},{"id":"3","name":"Flat fallback","icon":"0123456789abcdef0123456789abcdef","properties":{"icon":null}}]}"#).unwrap();
+		let mut nested: Ready = decode(br#"{"user":{"id":"1","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg","guilds":[{"id":"2","properties":{"name":"Nested","icon":"0123456789abcdef0123456789abcdef","premium_tier":3,"premium_subscription_count":18,"premium_progress_bar_enabled":true}},{"id":"3","name":"Flat fallback","icon":"0123456789abcdef0123456789abcdef","properties":{"icon":null}}]}"#).unwrap();
 		let (nested_guilds, _) = nested.navigation().unwrap();
 		assert_eq!(nested_guilds[0].name, "Nested");
 		assert!(nested_guilds[0].icon_key().is_some());
+		assert_eq!(nested_guilds[0].premium_tier, Some(3));
+		assert_eq!(nested_guilds[0].premium_subscription_count, Some(18));
+		assert_eq!(nested_guilds[0].premium_progress_bar_enabled, Some(true));
 		assert_eq!(nested_guilds[1].name, "Flat fallback");
 		assert!(nested_guilds[1].icon.is_none());
 		let patch = decode::<GuildPatchDto>(br#"{"id":"2","icon":null}"#)
@@ -2210,6 +2544,40 @@ mod member_tests {
 			.into_model();
 		assert_eq!(patch.name, Patch::Value("Renamed".into()));
 		assert_eq!(patch.icon, Patch::Absent);
+		// GUILD_CREATE resolution: nested boost fields win, `null` clears the outer
+		// field, absent keeps it, and out-of-range values resolve to unknown.
+		let created: GuildDto = decode(
+			br#"{"id":"4","premium_tier":1,"premium_subscription_count":2,"premium_progress_bar_enabled":false,"properties":{"premium_tier":3,"premium_subscription_count":18,"premium_progress_bar_enabled":true}}"#,
+		)
+		.unwrap();
+		assert_eq!(created.resolved_premium_tier(), Some(3));
+		assert_eq!(created.resolved_premium_subscription_count(), Some(18));
+		assert_eq!(created.resolved_premium_progress_bar_enabled(), Some(true));
+		assert_eq!(created.premium_tier_patch(), Patch::Value(3));
+		assert_eq!(created.premium_subscription_count_patch(), Patch::Value(18));
+		assert_eq!(
+			created.premium_progress_bar_enabled_patch(),
+			Patch::Value(true)
+		);
+		let cleared: GuildDto = decode(
+			br#"{"id":"5","premium_tier":2,"premium_subscription_count":9,"premium_progress_bar_enabled":true,"properties":{"premium_tier":null,"premium_subscription_count":null,"premium_progress_bar_enabled":null}}"#,
+		)
+		.unwrap();
+		assert_eq!(cleared.resolved_premium_tier(), None);
+		assert_eq!(cleared.premium_tier_patch(), Patch::Null);
+		assert_eq!(cleared.premium_subscription_count_patch(), Patch::Null);
+		assert_eq!(cleared.premium_progress_bar_enabled_patch(), Patch::Null);
+		let flat: GuildDto =
+			decode(br#"{"id":"6","premium_tier":2,"premium_subscription_count":9}"#).unwrap();
+		assert_eq!(flat.resolved_premium_tier(), Some(2));
+		assert_eq!(flat.premium_progress_bar_enabled_patch(), Patch::Absent);
+		let invalid: GuildDto = decode(
+			br#"{"id":"7","premium_tier":9,"premium_subscription_count":2000000,"properties":{"premium_tier":9}}"#,
+		)
+		.unwrap();
+		assert_eq!(invalid.resolved_premium_tier(), None);
+		assert_eq!(invalid.premium_tier_patch(), Patch::Null);
+		assert_eq!(invalid.resolved_premium_subscription_count(), None);
 		let mut ready: Ready = decode(br#"{"user":{"id":"1","username":"Synthetic"},"session_id":"synthetic","resume_gateway_url":"wss://gateway.discord.gg","guilds":[{"id":"2","name":"Server","icon":"a_0123456789abcdef0123456789abcdef"},{"id":"3","name":"Missing icon","icon":"../../invalid"}]}"#).unwrap();
 		let (guilds, _) = ready.navigation().unwrap();
 		assert_eq!(
@@ -2300,6 +2668,22 @@ mod member_tests {
 			channel.recipients[0].avatar_key(),
 			"2-a_0123456789abcdef0123456789abcdef"
 		);
+		assert_eq!(channel.owner, None);
+		let owned: ChannelDto = decode(br#"{"id":"2","type":3,"owner_id":"7"}"#).unwrap();
+		assert_eq!(owned.into_model().owner, Some(Id(7)));
+		let patch = decode::<ChannelPatchDto>(br#"{"id":"2","owner_id":"7"}"#)
+			.unwrap()
+			.into_model();
+		assert_eq!(patch.owner, Patch::Value(Id(7)));
+		let patch = decode::<ChannelPatchDto>(br#"{"id":"2","owner_id":null}"#)
+			.unwrap()
+			.into_model();
+		assert_eq!(patch.owner, Patch::Null);
+		let patch = decode::<ChannelPatchDto>(br#"{"id":"2"}"#)
+			.unwrap()
+			.into_model();
+		assert_eq!(patch.owner, Patch::Absent);
+		assert!(decode::<ChannelPatchDto>(br#"{"id":"2","owner_id":"invalid"}"#).is_err());
 	}
 }
 
@@ -2356,6 +2740,8 @@ pub struct VoiceStateDto {
 	pub self_video: bool,
 	#[serde(default, deserialize_with = "lossy::null_default")]
 	pub self_stream: bool,
+	#[serde(default)]
+	pub request_to_speak_timestamp: Option<String>,
 	#[serde(default)]
 	pub member: Option<VoiceMemberDto>,
 }
@@ -2422,4 +2808,177 @@ pub struct PassiveVoiceUpdate {
 	pub removed_voice_states: Vec<Id>,
 	#[serde(default)]
 	pub updated_members: Vec<VoiceMemberDto>,
+}
+
+const fn default_stage_privacy() -> u8 {
+	model::STAGE_PRIVACY_GUILD_ONLY
+}
+
+fn null_default_stage_privacy<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+	Option::<u8>::deserialize(d).map(|value| value.unwrap_or(model::STAGE_PRIVACY_GUILD_ONLY))
+}
+
+#[derive(Deserialize)]
+pub struct StageInstanceDto {
+	pub id: Id,
+	pub guild_id: Id,
+	pub channel_id: Id,
+	#[serde(default, deserialize_with = "lossy::null_default")]
+	pub topic: String,
+	#[serde(
+		default = "default_stage_privacy",
+		deserialize_with = "null_default_stage_privacy"
+	)]
+	pub privacy_level: u8,
+}
+
+impl StageInstanceDto {
+	pub fn into_model(self) -> Option<model::StageInstance> {
+		let instance = model::StageInstance {
+			id: self.id,
+			guild_id: self.guild_id,
+			channel_id: self.channel_id,
+			topic: self.topic.trim().to_owned(),
+			privacy_level: self.privacy_level,
+		};
+		instance.valid().then_some(instance)
+	}
+}
+
+#[derive(Deserialize)]
+pub struct StageInstanceDeleteDto {
+	pub guild_id: Id,
+	pub channel_id: Id,
+}
+
+pub fn decode_stage_instance(bytes: &[u8]) -> Result<model::StageInstance, DecodeError> {
+	if bytes.len() > 4096 {
+		return Err(DecodeError);
+	}
+	let dto: StageInstanceDto = serde_json::from_slice(bytes).map_err(|_| DecodeError)?;
+	dto.into_model().ok_or(DecodeError)
+}
+
+pub fn stage_self_voice_state_body(
+	channel: Id,
+	suppress: Option<bool>,
+	request_to_speak: Option<bool>,
+	now_millis: i64,
+) -> Result<serde_json::Value, DecodeError> {
+	let mut map = serde_json::Map::new();
+	map.insert(
+		"channel_id".to_owned(),
+		serde_json::Value::String(channel.to_string()),
+	);
+	if let Some(suppress) = suppress {
+		map.insert("suppress".to_owned(), serde_json::Value::Bool(suppress));
+	}
+	match request_to_speak {
+		Some(true) => {
+			let nanos = i128::from(now_millis)
+				.checked_mul(1_000_000)
+				.ok_or(DecodeError)?;
+			let stamp = time::OffsetDateTime::from_unix_timestamp_nanos(nanos)
+				.ok()
+				.and_then(|dt| {
+					dt.format(&time::format_description::well_known::Rfc3339)
+						.ok()
+				})
+				.ok_or(DecodeError)?;
+			map.insert(
+				"request_to_speak_timestamp".to_owned(),
+				serde_json::Value::String(stamp),
+			);
+		}
+		Some(false) => {
+			map.insert(
+				"request_to_speak_timestamp".to_owned(),
+				serde_json::Value::Null,
+			);
+		}
+		None => {}
+	}
+	Ok(serde_json::Value::Object(map))
+}
+
+#[cfg(test)]
+mod stage_tests {
+	use super::*;
+
+	#[test]
+	fn stage_instance_and_voice_state_decode_with_strict_bounds() {
+		let ok = decode_stage_instance(
+			br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"  Town Hall Q&A  ","privacy_level":2}"#,
+		)
+		.unwrap();
+		assert_eq!(ok.id, Id(9));
+		assert_eq!(ok.guild_id, Id(10));
+		assert_eq!(ok.channel_id, Id(38));
+		assert_eq!(ok.topic, "Town Hall Q&A");
+		assert_eq!(ok.privacy_level, 2);
+
+		// Explicit null privacy_level falls back to guild-only (2), matching omitted field.
+		let null_privacy = decode_stage_instance(
+			br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"Town Hall","privacy_level":null}"#,
+		)
+		.unwrap();
+		assert_eq!(null_privacy.privacy_level, model::STAGE_PRIVACY_GUILD_ONLY);
+
+		// Empty, oversized, control-character, zero-id, and >4096-byte inputs are rejected.
+		assert!(
+			decode_stage_instance(br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"   "}"#)
+				.is_err()
+		);
+		let long_topic = "x".repeat(model::MAX_STAGE_TOPIC_CHARS + 1);
+		assert!(
+			decode_stage_instance(
+				format!(r#"{{"id":"9","guild_id":"10","channel_id":"38","topic":"{long_topic}"}}"#)
+					.as_bytes()
+			)
+			.is_err()
+		);
+		assert!(
+			decode_stage_instance(
+				br#"{"id":"9","guild_id":"10","channel_id":"38","topic":"bad\ntopic"}"#
+			)
+			.is_err()
+		);
+		assert!(
+			decode_stage_instance(br#"{"id":"0","guild_id":"10","channel_id":"38","topic":"ok"}"#)
+				.is_err()
+		);
+		let oversized = vec![b' '; 4097];
+		assert!(decode_stage_instance(&oversized).is_err());
+
+		let vs_null: VoiceStateDto = decode(
+			br#"{"guild_id":"10","channel_id":"38","user_id":"2","suppress":true,"request_to_speak_timestamp":null}"#,
+		)
+		.unwrap();
+		assert!(vs_null.suppress);
+		assert!(vs_null.request_to_speak_timestamp.is_none());
+
+		let vs_raised: VoiceStateDto = decode(
+			br#"{"guild_id":"10","channel_id":"38","user_id":"2","suppress":true,"request_to_speak_timestamp":"2026-12-05T00:00:00.000Z"}"#,
+		)
+		.unwrap();
+		assert!(vs_raised.suppress);
+		assert_eq!(
+			vs_raised.request_to_speak_timestamp.as_deref(),
+			Some("2026-12-05T00:00:00.000Z")
+		);
+
+		assert_eq!(
+			stage_self_voice_state_body(Id(38), Some(false), None, 1_700_000_000_000).unwrap(),
+			serde_json::json!({"channel_id": "38", "suppress": false})
+		);
+		assert_eq!(
+			stage_self_voice_state_body(Id(38), None, Some(true), 1_700_000_000_000).unwrap(),
+			serde_json::json!({"channel_id": "38", "request_to_speak_timestamp": "2023-11-14T22:13:20Z"})
+		);
+		assert_eq!(
+			stage_self_voice_state_body(Id(38), None, Some(false), 1_700_000_000_000).unwrap(),
+			serde_json::json!({"channel_id": "38", "request_to_speak_timestamp": null})
+		);
+		assert!(stage_self_voice_state_body(Id(38), None, Some(true), i64::MAX).is_err());
+	}
 }

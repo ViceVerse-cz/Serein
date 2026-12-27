@@ -124,7 +124,7 @@ pub(crate) fn capture(output: PathBuf) -> eframe::Result {
 		options,
 		Box::new(move |cc| {
 			ui::fonts::install(&cc.egui_ctx);
-			let _ = ui::emoji::install(&cc.egui_ctx);
+			ui::emoji::install(&cc.egui_ctx);
 			ui::design::apply(&cc.egui_ctx);
 			cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
 			cc.egui_ctx.set_pixels_per_point(1.0);
@@ -230,7 +230,8 @@ impl eframe::App for EvidenceApp {
 					.map_err(|error| error.to_string())?;
 				if std::fs::metadata(&output)
 					.map_err(|error| error.to_string())?
-					.len() > 2 * 1024 * 1024
+					.len()
+					> 2 * 1024 * 1024
 				{
 					return Err("Screenshot exceeds the 2 MiB evidence limit".into());
 				}

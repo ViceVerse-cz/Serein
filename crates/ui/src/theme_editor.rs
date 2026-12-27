@@ -260,7 +260,7 @@ impl ThemeEditor {
 		if manifest.name.trim().is_empty() || manifest.author.trim().is_empty() {
 			return (
 				EditorTab::Basics,
-				"Add a theme name and creator name before saving.",
+				"theme-editor-runtime-save-name",
 				None,
 				false,
 			);
@@ -268,7 +268,7 @@ impl ThemeEditor {
 		if manifest.license.trim().is_empty() || manifest.version.trim().is_empty() {
 			return (
 				EditorTab::Advanced,
-				"Add a license and version before saving.",
+				"theme-editor-runtime-save-license",
 				None,
 				false,
 			);
@@ -276,7 +276,7 @@ impl ThemeEditor {
 		if manifest.validate().is_err() {
 			return (
 				EditorTab::Advanced,
-				"Check the license, version, and optional source URL.",
+				"theme-editor-runtime-save-manifest",
 				None,
 				false,
 			);
@@ -296,7 +296,7 @@ impl ThemeEditor {
 						} else {
 							EditorTab::Advanced
 						},
-						"Correct the highlighted color value.",
+						"theme-editor-runtime-save-color",
 						Some(dark),
 						!basic,
 					);
@@ -318,7 +318,7 @@ impl ThemeEditor {
 				}) {
 					return (
 						EditorTab::Background,
-						"Keep image and section opacity between 0% and 100%.",
+						"theme-editor-runtime-save-opacity",
 						Some(dark),
 						false,
 					);
@@ -330,7 +330,7 @@ impl ThemeEditor {
 				}) {
 					return (
 						EditorTab::Advanced,
-						"Correct the highlighted gradient value.",
+						"theme-editor-runtime-save-gradient",
 						Some(dark),
 						false,
 					);
@@ -339,7 +339,7 @@ impl ThemeEditor {
 		}
 		(
 			EditorTab::Advanced,
-			"Check the remaining theme settings before saving.",
+			"theme-editor-runtime-save-settings",
 			None,
 			false,
 		)
@@ -485,7 +485,7 @@ impl ThemeEditor {
 							"theme-editor-show-theme-name",
 							&mut manifest.name,
 							32,
-							"My theme",
+							"theme-editor-runtime-placeholder-name",
 						);
 						if show_errors && manifest.name.trim().is_empty() {
 							design::notice(
@@ -499,7 +499,7 @@ impl ThemeEditor {
 							"theme-editor-show-created-by",
 							&mut manifest.author,
 							32,
-							"Your name",
+							"theme-editor-runtime-placeholder-author",
 						);
 						if show_errors && manifest.author.trim().is_empty() {
 							design::notice(
@@ -576,7 +576,7 @@ impl ThemeEditor {
 								.changed();
 							}
 						}
-						changed |= row(ui, "Image fit", |ui| {
+						changed |= row(ui, "theme-editor-runtime-image-fit", |ui| {
 							let mut changed = false;
 							crate::design::Select::from_id_salt("image-fit")
 								.selected_text(crate::i18n::translate_if_key(
@@ -754,9 +754,9 @@ impl ThemeEditor {
 										changed |= row(
 											ui,
 											if index == 0 {
-												"Start color"
+												"theme-editor-runtime-start-color"
 											} else {
-												"End color"
+												"theme-editor-runtime-end-color"
 											},
 											|ui| color_input(ui, stop),
 										);
@@ -860,32 +860,86 @@ impl ThemeEditor {
 								);
 								let style = &mut theme.style;
 								for (label, value, default, min, max) in [
-									("Body text", &mut style.body_size, 15, 10, 28),
-									("Headings", &mut style.heading_size, 20, 12, 40),
-									("Buttons", &mut style.button_size, 14, 10, 28),
-									("Icons", &mut style.icon_size, 20, 16, 24),
-									("Small text", &mut style.small_size, 12, 10, 28),
-									("Code", &mut style.monospace_size, 14, 10, 28),
-									("Control height", &mut style.control_height, 32, 24, 56),
+									(
+										"theme-editor-runtime-body-text",
+										&mut style.body_size,
+										15,
+										10,
+										28,
+									),
+									(
+										"theme-editor-runtime-headings",
+										&mut style.heading_size,
+										20,
+										12,
+										40,
+									),
+									(
+										"theme-editor-runtime-buttons",
+										&mut style.button_size,
+										14,
+										10,
+										28,
+									),
+									(
+										"theme-editor-runtime-icons",
+										&mut style.icon_size,
+										20,
+										16,
+										24,
+									),
+									(
+										"theme-editor-runtime-small-text",
+										&mut style.small_size,
+										12,
+										10,
+										28,
+									),
+									(
+										"theme-editor-runtime-code",
+										&mut style.monospace_size,
+										14,
+										10,
+										28,
+									),
+									(
+										"theme-editor-runtime-control-height",
+										&mut style.control_height,
+										32,
+										24,
+										56,
+									),
 								] {
 									changed |= metric(ui, label, value, default, min..=max);
 								}
 								changed |= pair_metric(
 									ui,
-									"Item spacing",
+									"theme-editor-runtime-item-spacing",
 									&mut style.item_spacing,
 									[8, 8],
 								);
 								changed |= pair_metric(
 									ui,
-									"Button padding",
+									"theme-editor-runtime-button-padding",
 									&mut style.button_padding,
 									[12, 6],
 								);
 								for (label, value, default) in [
-									("Control corners", &mut style.widget_radius, 8),
-									("Window corners", &mut style.window_radius, 12),
-									("Menu corners", &mut style.menu_radius, 12),
+									(
+										"theme-editor-runtime-control-corners",
+										&mut style.widget_radius,
+										8,
+									),
+									(
+										"theme-editor-runtime-window-corners",
+										&mut style.window_radius,
+										12,
+									),
+									(
+										"theme-editor-runtime-menu-corners",
+										&mut style.menu_radius,
+										12,
+									),
 								] {
 									changed |= metric(ui, label, value, default, 0..=24);
 								}
@@ -921,7 +975,7 @@ impl ThemeEditor {
 							"theme-editor-show-source-url",
 							&mut manifest.source,
 							512,
-							"Optional",
+							"slash-commands-argument-file-optional",
 						);
 						if self.show_errors
 							&& !manifest.source.is_empty()
@@ -1005,11 +1059,11 @@ impl ThemeEditor {
 		if self.discard {
 			match dialog::Confirm::new(
 				"discard-theme-draft",
-				"Discard unsaved theme?",
-				"Your changes have not been saved.",
+				"theme-editor-runtime-discard-title",
+				"theme-editor-runtime-discard-description",
 			)
-			.confirm_label("Discard changes")
-			.cancel_label("Keep editing")
+			.confirm_label("channel-menu-discard-confirm")
+			.cancel_label("channel-menu-discard-keep")
 			.danger()
 			.show(ui.ctx())
 			{
@@ -1384,36 +1438,46 @@ fn section_diagram(
 		)
 	};
 	let regions = [
-		(ImageRegion::TopBars, area(0.0, 0.0, 1.0, 0.11), "Top", 0_u8),
-		(ImageRegion::ServerList, area(0.0, 0.11, 0.09, 0.89), "S", 0),
+		(
+			ImageRegion::TopBars,
+			area(0.0, 0.0, 1.0, 0.11),
+			"theme-editor-runtime-top",
+			0_u8,
+		),
+		(
+			ImageRegion::ServerList,
+			area(0.0, 0.11, 0.09, 0.89),
+			"theme-editor-label-server-list",
+			0,
+		),
 		(
 			ImageRegion::PeopleChannels,
 			area(0.09, 0.11, 0.23, 0.89),
-			"People",
+			"theme-editor-label-people-channels",
 			0,
 		),
 		(
 			ImageRegion::TopBars,
 			area(0.32, 0.11, 0.46, 0.11),
-			"Header",
+			"theme-editor-runtime-header",
 			1,
 		),
 		(
 			ImageRegion::MessageList,
 			area(0.32, 0.22, 0.46, 0.63),
-			"Messages",
+			"keybinds-section-messages",
 			0,
 		),
 		(
 			ImageRegion::MemberList,
 			area(0.78, 0.11, 0.22, 0.89),
-			"Members",
+			"members",
 			0,
 		),
 		(
 			ImageRegion::InputArea,
 			area(0.32, 0.85, 0.46, 0.15),
-			"Input",
+			"voice-voice-settings-popup-input",
 			0,
 		),
 	];
@@ -1468,19 +1532,16 @@ fn section_diagram(
 		);
 		if region_rect.width() >= 16.0 {
 			let font = egui::FontId::proportional((rect.width() / 38.0).clamp(10.0, 13.0));
-			let label = if region_rect.width() < 60.0 {
-				match region {
-					ImageRegion::TopBars => "T",
-					ImageRegion::ServerList => "S",
-					ImageRegion::PeopleChannels => "P",
-					ImageRegion::MessageList => "M",
-					ImageRegion::MemberList => "M",
-					ImageRegion::InputArea => "I",
-				}
+			let label = crate::i18n::translate_if_key(short_label);
+			let label = if region_rect.width() < 60.0 || region == ImageRegion::ServerList {
+				label.chars().next().unwrap_or(' ').to_string()
 			} else {
-				short_label
+				label
 			};
-			let galley = painter.layout_no_wrap(label.into(), font, colors.text_strong);
+			let mut job = egui::text::LayoutJob::simple_singleline(label, font, colors.text_strong);
+			job.wrap =
+				egui::text::TextWrapping::truncate_at_width((region_rect.width() - 6.0).max(1.0));
+			let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
 			let label_rect = egui::Rect::from_center_size(
 				region_rect.center(),
 				galley.size() + egui::vec2(6.0, 4.0),
@@ -1544,7 +1605,6 @@ fn color_input(ui: &mut egui::Ui, value: &mut String) -> bool {
 						design::input(
 							ui,
 							egui::TextEdit::singleline(value)
-								.align(egui::Align2::LEFT_CENTER)
 								.char_limit(9)
 								.font(egui::FontId::proportional(14.0)),
 						)
@@ -1572,24 +1632,24 @@ fn color_input(ui: &mut egui::Ui, value: &mut String) -> bool {
 }
 fn color_label(key: &str) -> &str {
 	match key {
-		"base" => "Window background",
-		"sidebar" => "Sidebar",
-		"chat" => "Message area",
-		"raised" => "Cards & message input",
-		"hover" => "Hover",
-		"selected" => "Selection",
-		"border" => "Borders",
-		"text_strong" => "Headings",
-		"text" => "Body text",
-		"muted" => "Secondary text",
-		"link" => "Links",
-		"accent" => "Accent",
-		"accent_text" => "Text on accent",
-		"positive" => "Success",
-		"warning" => "Warning",
-		"danger" => "Error & danger",
-		"mention_bg" => "Mention background",
-		"mention_text" => "Mention text",
+		"base" => "theme-editor-runtime-window-background",
+		"sidebar" => "theme-editor-runtime-sidebar",
+		"chat" => "theme-editor-runtime-message-area",
+		"raised" => "theme-editor-runtime-cards",
+		"hover" => "theme-editor-runtime-hover",
+		"selected" => "theme-editor-runtime-selection",
+		"border" => "theme-editor-runtime-borders",
+		"text_strong" => "theme-editor-runtime-headings",
+		"text" => "theme-editor-runtime-body-text",
+		"muted" => "theme-editor-runtime-secondary-text",
+		"link" => "reading-chat-reading-settings-links",
+		"accent" => "settings-appearance-settings-accent",
+		"accent_text" => "theme-editor-runtime-accent-text",
+		"positive" => "theme-editor-runtime-success",
+		"warning" => "theme-editor-runtime-warning",
+		"danger" => "theme-editor-runtime-danger",
+		"mention_bg" => "theme-editor-runtime-mention-background",
+		"mention_text" => "theme-editor-runtime-mention-text",
 		_ => key,
 	}
 }
@@ -1675,7 +1735,6 @@ fn text_field(
 		let changed = design::input(
 			ui,
 			egui::TextEdit::singleline(value)
-				.align(egui::Align2::LEFT_CENTER)
 				.char_limit(limit)
 				.font(egui::FontId::proportional(15.0))
 				.hint_text(hint),
@@ -1694,11 +1753,11 @@ fn color_override(
 	fallback: egui::Color32,
 ) -> bool {
 	let description = match key {
-		"accent" => Some("Buttons, selection and highlights"),
-		"text" => Some("Messages and regular labels"),
-		"muted" => Some("Timestamps and supporting text"),
-		"sidebar" => Some("Channel, conversation and member lists"),
-		"chat" => Some("Background behind your messages"),
+		"accent" => Some("theme-editor-runtime-accent-description"),
+		"text" => Some("theme-editor-runtime-text-description"),
+		"muted" => Some("theme-editor-runtime-muted-description"),
+		"sidebar" => Some("theme-editor-runtime-sidebar-description"),
+		"chat" => Some("theme-editor-runtime-message-description"),
 		_ => None,
 	};
 	let changed = settings_row(ui, color_label(key), description, |ui| {
@@ -1796,9 +1855,13 @@ fn pair_metric(
 		}
 		let mut edited = false;
 		for (index, n) in pair.iter_mut().enumerate() {
-			let axis = if index == 0 { "Horizontal" } else { "Vertical" };
+			let axis = if index == 0 {
+				"theme-editor-runtime-horizontal"
+			} else {
+				"theme-editor-runtime-vertical"
+			};
 			ui.label(
-				egui::RichText::new(axis)
+				egui::RichText::new(crate::i18n::translate_if_key(axis))
 					.size(12.0)
 					.color(design::palette(ui).muted),
 			);

@@ -63,13 +63,18 @@ impl CaptchaView {
 		proxy: Option<&Proxy>,
 		wake: impl Fn() + Send + Sync + 'static,
 	) -> Result<Self, &'static str> {
+		crate::webkit_linux::load().map_err(|error| {
+			eprintln!("Linux verification: WebKitGTK 6.0 is unavailable: {error}");
+			client_core::auth::WEBKIT_MISSING
+		})?;
 		gtk4::init().map_err(|_| "Linux verification window unavailable.")?;
 		crate::ensure_webkit_locale()?;
 		crate::ensure_gtk_application_id();
 		let (capability, captcha_script, html) = page(challenge, dark)?;
 		let script = include_str!("captcha-linux-bridge.js")
 			.replace("__SEREIN_CAPTCHA_CAPABILITY__", &capability)
-			+ "\n" + &captcha_script;
+			+ "\n"
+			+ &captcha_script;
 		// WebKit evaluates in the main frame; bound the string before copying into Rust.
 		let take_script = format!(
 			"(() => {{ if (window !== window.top || location.href !== '{PAGE}') return null; const take = window['__serein_captcha_take_{}']; if (typeof take !== 'function') return null; const value = take(); return typeof value === 'string' && value.length <= 8270 && /^[\\x21-\\x7e]+$/.test(value) ? value : null; }})()",

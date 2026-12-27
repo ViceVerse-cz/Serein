@@ -260,6 +260,8 @@ pub fn members(bytes: &[u8], guild: Id, metadata: GuildMetadata) -> Result<Membe
 	}
 	Ok(result)
 }
+/// 2015-01-01, the first moment of Discord's ID clock.
+const DISCORD_EPOCH: i64 = 1_420_070_400_000;
 pub fn query(query: &Query, now_millis: i64) -> Result<Value, DecodeError> {
 	if !query.valid() {
 		return Err(DecodeError);
@@ -272,8 +274,40 @@ pub fn query(query: &Query, now_millis: i64) -> Result<Value, DecodeError> {
 			json!({"usernames":{"or_query":[query.search.trim()]}})
 		};
 	}
-	if query.recent {
-		value["and_query"] = json!({"guild_joined_at":{"range":{"gte":now_millis.saturating_sub(7 * 86400 * 1000)}}});
+	let since = |seconds: u32| now_millis.saturating_sub(i64::from(seconds) * 1000);
+	let mut all = serde_json::Map::new();
+	if let Some(seconds) = query.joined_within {
+		all.insert(
+			"guild_joined_at".into(),
+			json!({"range":{"gte":since(seconds)}}),
+		);
+	}
+	if let Some(seconds) = query.created_within {
+		// The first ID an account created at that moment could have.
+		let first = u64::try_from(since(seconds).saturating_sub(DISCORD_EPOCH)).unwrap_or(0) << 22;
+		all.insert("user_id".into(), json!({"range":{"gte":Id(first.max(1))}}));
+	}
+	if let Some(source) = query.source {
+		all.insert("join_source_type".into(), json!({"or_query":[source]}));
+	}
+	if let Some(signal) = query.signal {
+		let filter = match signal {
+			m::Signal::UnusualDms => {
+				json!({"unusual_dm_activity_until":{"range":{"gte":now_millis}}})
+			}
+			m::Signal::Timeout => {
+				json!({"communication_disabled_until":{"range":{"gte":now_millis}}})
+			}
+			m::Signal::UnusualAccount => json!({"unusual_account_activity":true}),
+			m::Signal::QuarantinedName => json!({"automod_quarantined_username":true}),
+		};
+		all.insert("safety_signals".into(), filter);
+	}
+	if !query.roles.is_empty() {
+		all.insert("role_ids".into(), json!({"and_query":query.roles}));
+	}
+	if !all.is_empty() {
+		value["and_query"] = Value::Object(all);
 	}
 	if let Some(cursor) = query.after {
 		value["after"] = json!({"user_id":cursor.user,"guild_joined_at":cursor.joined_at});
@@ -393,6 +427,26 @@ fn valid_sticker_png(bytes: &[u8]) -> bool {
 	}
 	false
 }
+/// Who a bulk ban removed and how many it could not.
+pub fn banned(bytes: &[u8], asked: &[Id]) -> Result<(Vec<Id>, usize), DecodeError> {
+	#[derive(Deserialize)]
+	struct Banned {
+		banned_users: List<Id, { m::MAX_BULK_BAN }>,
+		#[serde(default)]
+		failed_users: List<Id, { m::MAX_BULK_BAN }>,
+	}
+	let result: Banned = crate::decode(bytes)?;
+	if result
+		.banned_users
+		.0
+		.iter()
+		.chain(&result.failed_users.0)
+		.any(|user| !asked.contains(user))
+	{
+		return Err(DecodeError);
+	}
+	Ok((result.banned_users.0, result.failed_users.0.len()))
+}
 pub fn pruned(bytes: &[u8]) -> Result<Option<u64>, DecodeError> {
 	#[derive(Deserialize)]
 	struct Response {
@@ -486,5 +540,57 @@ mod sticker_tests {
 			"application/json",
 			br#"{"w":320,"h":320,"fr":60,"ip":0,"op":301}"#
 		));
+	}
+}
+
+#[cfg(test)]
+mod member_search_tests {
+	use super::*;
+
+	#[test]
+	fn member_filters_combine_with_the_search() {
+		let now = 1_700_000_000_000;
+		let body = query(
+			&Query {
+				search: "river".into(),
+				joined_within: Some(3600),
+				created_within: Some(86_400),
+				source: Some(5),
+				signal: Some(m::Signal::Timeout),
+				roles: vec![Id(7), Id(8)],
+				..Query::default()
+			},
+			now,
+		)
+		.unwrap();
+		assert_eq!(
+			body["or_query"],
+			json!({"usernames":{"or_query":["river"]}})
+		);
+		assert_eq!(
+			body["and_query"],
+			json!({
+				"guild_joined_at":{"range":{"gte":1_699_996_400_000_i64}},
+				"user_id":{"range":{"gte":((1_699_913_600_000_u64 - 1_420_070_400_000) << 22).to_string()}},
+				"join_source_type":{"or_query":[5]},
+				"safety_signals":{"communication_disabled_until":{"range":{"gte":now}}},
+				"role_ids":{"and_query":["7","8"]},
+			})
+		);
+		assert_eq!(
+			query(&Query::default(), now).unwrap(),
+			json!({"limit":m::PAGE_SIZE,"sort":1})
+		);
+	}
+
+	#[test]
+	fn bulk_ban_answers_only_cover_the_requested_members() {
+		let asked = [Id(5), Id(6)];
+		assert_eq!(
+			banned(br#"{"banned_users":["5"],"failed_users":["6"]}"#, &asked).unwrap(),
+			(vec![Id(5)], 1)
+		);
+		assert!(banned(br#"{"banned_users":["7"],"failed_users":[]}"#, &asked).is_err());
+		assert!(banned(br#"{"failed_users":["5"]}"#, &asked).is_err());
 	}
 }

@@ -149,7 +149,6 @@ impl MessagingUi {
 					let input = design::input(
 						ui,
 						egui::TextEdit::singleline(&mut self.friends.username)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(language.text("friends-enter-username"))
 							.char_limit(33),
 					);
@@ -453,7 +452,8 @@ impl MessagingUi {
 									)
 							});
 						if header_tab(ui, &title, count, self.friends.tab == tab, tab == Tab::Add)
-							.clicked() && self.friends.tab != tab
+							.clicked()
+							&& self.friends.tab != tab
 						{
 							self.friends.tab = tab;
 							self.friends.query.clear();
@@ -618,10 +618,8 @@ impl MessagingUi {
 									.then(|| {
 										state.channels.iter().find(|c| {
 											c.guild.is_none()
-												&& c.kind == 1 && c
-												.recipients
-												.iter()
-												.any(|u| u.id == user.id)
+												&& c.kind == 1
+												&& c.recipients.iter().any(|u| u.id == user.id)
 										})
 									})
 									.flatten();
@@ -781,8 +779,8 @@ impl MessagingUi {
 									&language.text("friends-more"),
 									colors.text_strong,
 								);
-								egui::Popup::menu(&more).show(|ui| {
-									user_menu::contents(
+								crate::menu::dropdown_end(&more, |ui| {
+									user_menu::contents_inner(
 										ui,
 										state,
 										user,
@@ -885,7 +883,7 @@ fn round_action(ui: &mut egui::Ui, icon: Icon, label: &str, tint: Color32) -> eg
 		if hot {
 			design::mix(colors.base, colors.text, 0.08)
 		} else {
-			colors.base
+			design::glass(ui, colors.base).0
 		},
 	);
 	if response.has_focus() {
@@ -912,7 +910,7 @@ fn round_action(ui: &mut egui::Ui, icon: Icon, label: &str, tint: Color32) -> eg
 }
 
 /// Pill tab in the friends header; `accent` is the filled Add Friend call to action.
-fn header_tab(
+pub(super) fn header_tab(
 	ui: &mut egui::Ui,
 	title: &str,
 	count: Option<usize>,
@@ -1006,14 +1004,13 @@ fn header_tab(
 fn search(ui: &mut egui::Ui, query: &mut String, id: egui::Id, hint: &str) -> egui::Response {
 	let colors = design::palette(ui);
 	let frame = egui::Frame::new()
-		.fill(colors.base)
+		.fill(design::glass(ui, colors.base).0)
 		.corner_radius(8)
 		.inner_margin(egui::Margin::symmetric(12, 6))
 		.show(ui, |ui| {
 			ui.horizontal(|ui| {
 				let edit = ui.add(
 					egui::TextEdit::singleline(query)
-						.align(egui::Align2::LEFT_CENTER)
 						.id(id)
 						.hint_text(hint)
 						.char_limit(128)

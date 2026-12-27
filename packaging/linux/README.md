@@ -1,18 +1,18 @@
 # Linux packages
 
-Release builds target native packages for Ubuntu 26.04 (`apt`, x86_64 and ARM64), Fedora 43/44 (`dnf`),
+Release builds target native packages for Ubuntu 26.04 (`apt`, x86_64 and ARM64), Fedora 44/45 (`dnf`),
 openSUSE Tumbleweed (`zypper`) and Arch (`pacman`), plus a
 [Flatpak bundle](../flatpak/README.md) for distributions with a compatible Flatpak runtime.
-The [AppImage](../appimage/README.md) supports in-app updates on Linux x86_64 with
-the documented host GTK4/WebKit6 runtime; its release build targets Ubuntu 24.04
-for glibc 2.39 compatibility.
+The [AppImage](../appimage/README.md) supports in-app updates on Linux x86_64
+and ARM64 with the documented host GTK4/WebKit6 runtime; its release builds
+target Ubuntu 24.04 for glibc 2.39 compatibility.
 Download the file labelled for your distribution from
 [Releases](https://github.com/ViceVerse-cz/Serein/releases), then use its actual filename:
 
 ```sh
 sudo apt install ./serein-*.deb                     # Ubuntu 26.04
-sudo dnf install ./serein-*.fc43.*.rpm              # Fedora 43
 sudo dnf install ./serein-*.fc44.*.rpm              # Fedora 44
+sudo dnf install ./serein-*.fc45.*.rpm              # Fedora 45
 sudo zypper install ./serein-*.suse.*.rpm           # openSUSE Tumbleweed
 sudo pacman -U ./serein-*.pkg.tar.zst               # Arch
 flatpak install --user ./serein-*.flatpak           # Flatpak bundle
@@ -55,8 +55,9 @@ inside its matching distribution container, as an unprivileged user. CI currentl
 targets x86_64 for every distribution and additionally ARM64 for Ubuntu 26.04,
 on a native `ubuntu-24.04-arm` runner with an Ubuntu 26.04 container. Both builds
 include voice. Download the Ubuntu asset ending in `_arm64.deb` for ARM64;
-`_amd64.deb` is for x86_64. Other Linux ARM architectures and ARM AppImage/Flatpak
-are not built by this workflow. Native ARM desktop behavior remains unverified.
+`_amd64.deb` is for x86_64. The AppImage is also built for ARM64 on an
+`ubuntu-24.04-arm` runner; other Linux ARM architectures and ARM Flatpak are
+not built by this workflow. Native ARM desktop behavior remains unverified.
 
 ```sh
 cargo xtask package --format deb    # Debian/Ubuntu; also the default Linux format
@@ -105,7 +106,7 @@ archives or a promise of compatibility with older distributions.
 
 Install the native source-build dependencies in `docs/platform-support.md`, plus
 `python3 dpkg-dev desktop-file-utils`. The packager uses Python's standard library,
-`dpkg-shlibdeps`, `dpkg-deb`, `desktop-file-validate`, and `ldd`. It needs no root
+`dpkg-shlibdeps`, `dpkg-deb`, `desktop-file-validate`, `readelf`, and `ldd`. It needs no root
 privileges. It creates a fresh temporary staging tree on the native Linux
 filesystem, normalizes file permissions and desktop-file line endings, and copies
 only current license paths from the staged release output. Repository documentation
@@ -130,8 +131,8 @@ in the storage policy.
 
 Dependencies are derived from the actual ELF using the host distribution's
 installed shared-library symbols metadata. Missing libraries or dependency
-metadata fail packaging. Explicit dependencies additionally cover dynamically
-loaded Vulkan/EGL, X11/Wayland libraries and the D-Bus/desktop-portal services that
+metadata fail packaging. Explicit dependencies additionally cover GTK/WebKitGTK, which
+Serein loads only when a login or verification window opens, dynamically loaded Vulkan/EGL, X11/Wayland libraries and the D-Bus/desktop-portal services that
 ELF inspection cannot discover. A working graphical session, graphics driver,
 portal backend are still necessary for the corresponding features. Keyrings and
 desktop-specific portal backends are only suggested, so installing the package
@@ -139,8 +140,8 @@ never pulls in a desktop environment; the desktop already provides them. Without
 any Secret Service provider, saved logins fall back to a private file. The GStreamer
 good plugin set is required; base and libav remain recommended for inline attachment
 video loaded at run time through `decodebin`; without the needed codecs the player
-reports an unsupported format. GTK/WebKit
-and voice library requirements come from the built executable. The
+reports an unsupported format. Voice library requirements come from the built executable,
+and packaging fails if that links GTK/WebKitGTK again. The
 resulting version constraints target the build distribution; inspect `Depends`
 with `dpkg-deb --field <package.deb> Depends` before distributing elsewhere.
 
@@ -161,3 +162,29 @@ a Serein build.
 
 Tool contracts: [dpkg-shlibdeps](https://manpages.debian.org/trixie/dpkg-dev/dpkg-shlibdeps.1.en.html)
 and [dpkg-deb](https://manpages.debian.org/trixie/dpkg/dpkg-deb.1.en.html).
+
+## Gentoo (overlay source or binary)
+
+Gentoo users can install Serein from the [vitaly-zdanevich-overlay](https://github.com/vitaly-zdanevich/gentoo-overlay) overlay. It provides a source ebuild ([net-im/serein](https://github.com/vitaly-zdanevich/gentoo-overlay/tree/main/net-im/serein)) and a prebuilt amd64 ebuild ([net-im/serein-bin](https://github.com/vitaly-zdanevich/gentoo-overlay/tree/main/net-im/serein-bin)).
+
+```sh
+sudo emerge --ask app-eselect/eselect-repository
+sudo eselect repository add vitaly-zdanevich-overlay git https://github.com/vitaly-zdanevich/gentoo-overlay.git
+sudo emaint sync -r vitaly-zdanevich-overlay
+sudo mkdir -p /etc/portage/package.accept_keywords
+echo 'net-im/serein ~amd64' | sudo tee /etc/portage/package.accept_keywords/serein
+sudo emerge --ask net-im/serein
+```
+
+If `/etc/portage/package.accept_keywords` already exists as a regular file, skip the `mkdir` and `tee .../package.accept_keywords/serein` lines above and append the keyword to that file instead. The first (sudo) read adds a trailing newline only if the file lacks one, so the keyword does not land on a trailing comment line; if the read fails, the block stops instead of appending blindly:
+
+```sh
+(
+  if ! last=$(sudo tail -c 1 /etc/portage/package.accept_keywords); then echo "Cannot read /etc/portage/package.accept_keywords; fix its permissions and retry." >&2; exit 1; fi
+  if [ -n "$last" ]; then echo | sudo tee -a /etc/portage/package.accept_keywords; fi
+  echo 'net-im/serein ~amd64' | sudo tee -a /etc/portage/package.accept_keywords
+  sudo emerge --ask net-im/serein
+)
+```
+
+Use `net-im/serein-bin` in the keyword file and emerge command to install the prebuilt binary instead. The source ebuild requires Rust 1.100 or newer. The binary ebuild targets amd64 systems with glibc 2.43 or newer. The two ebuilds install the same files, so choose one.

@@ -1,6 +1,6 @@
 use crate::{DiscordApi, Failure};
 use discord_protocol::{UserDto, profile};
-use model::{Id, ProfileEdit, UserProfile};
+use model::{Id, ProfileEdit, ServerProfileEdit, UserProfile};
 use wreq::Method;
 
 impl DiscordApi {
@@ -101,6 +101,97 @@ impl DiscordApi {
 		{
 			return Err(Failure::ProtocolAt(
 				"Profile changes were not confirmed; reload before retrying",
+			));
+		}
+		Ok(Box::new(saved))
+	}
+
+	pub(super) async fn edit_server_profile(
+		&self,
+		user: Id,
+		guild: Id,
+		changes: Option<ServerProfileEdit>,
+	) -> Result<Box<UserProfile>, Failure> {
+		if user.0 == 0 || guild.0 == 0 {
+			return Err(Failure::Protocol);
+		}
+		let mut ack_avatar = None;
+		if let Some(changes) = &changes {
+			if !changes.valid() {
+				return Err(Failure::Protocol);
+			}
+			if changes.has_member_changes() {
+				let body =
+					profile::encode_server_member_edit(changes).map_err(|_| Failure::Protocol)?;
+				let bytes = self
+					.request_limited(
+						Method::PATCH,
+						&format!("/guilds/{guild}/members/@me"),
+						Some(body),
+						profile::MAX_PROFILE_WIRE,
+					)
+					.await?;
+				ack_avatar = profile::decode_server_member_ack(&bytes, user).map_err(|_| {
+					Failure::ProtocolAt(
+						"Server profile save could not be confirmed; reload before retrying",
+					)
+				})?;
+			}
+			if changes.has_profile_changes() {
+				let body =
+					profile::encode_server_profile_edit(changes).map_err(|_| Failure::Protocol)?;
+				let bytes = self
+					.request_limited(
+						Method::PATCH,
+						&format!("/guilds/{guild}/profile/@me"),
+						Some(body),
+						profile::MAX_PROFILE_WIRE,
+					)
+					.await?;
+				profile::decode_server_profile_ack(&bytes, guild).map_err(|_| {
+					Failure::ProtocolAt(
+						"Server profile save could not be confirmed; reload before retrying",
+					)
+				})?;
+			}
+		}
+		let path = format!(
+			"/users/{user}/profile?with_mutual_guilds=false&with_mutual_friends=false&with_mutual_friends_count=false&guild_id={guild}"
+		);
+		let bytes = self
+			.request_limited(Method::GET, &path, None, profile::MAX_PROFILE_WIRE)
+			.await?;
+		let saved =
+			profile::decode_profile(&bytes, Some(guild), false).map_err(|_| Failure::Protocol)?;
+		let Some(saved_guild) = &saved.guild else {
+			return Err(Failure::ProtocolAt(
+				"Full server profile is unavailable; reload before editing",
+			));
+		};
+		if saved.user.id != user || saved.limited || saved_guild.guild != guild {
+			return Err(Failure::ProtocolAt(
+				"Full server profile is unavailable; reload before editing",
+			));
+		}
+		if let Some(changes) = changes
+			&& (changes
+				.nick
+				.as_ref()
+				.is_some_and(|nick| *nick != saved_guild.nick)
+				|| changes
+					.bio
+					.as_ref()
+					.is_some_and(|bio| *bio != saved_guild.bio)
+				|| changes
+					.pronouns
+					.as_ref()
+					.is_some_and(|pronouns| *pronouns != saved_guild.pronouns)
+				|| changes.avatar.as_ref().is_some_and(|avatar| match avatar {
+					Some(_) => saved_guild.avatar.is_none() || saved_guild.avatar != ack_avatar,
+					None => saved_guild.avatar.is_some(),
+				})) {
+			return Err(Failure::ProtocolAt(
+				"Server profile changes were not confirmed; reload before retrying",
 			));
 		}
 		Ok(Box::new(saved))
@@ -320,6 +411,168 @@ mod tests {
 					.is_err(),
 				"invalid edits and retry attempts must not reach the transport"
 			);
+		})
+		.await
+		.unwrap();
+	}
+
+	#[tokio::test]
+	async fn server_profile_edits_send_only_changed_routes_and_confirm_readback() {
+		const SERVER_GET: &str = "GET /users/1/profile?with_mutual_guilds=false&with_mutual_friends=false&with_mutual_friends_count=false&guild_id=10";
+		const MEMBER_PATCH: &str = "PATCH /guilds/10/members/@me";
+		const PROFILE_PATCH: &str = "PATCH /guilds/10/profile/@me";
+		tokio::time::timeout(Duration::from_secs(10), async {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let mut api = DiscordApi::new(Arc::new(
+				SessionSecret::from_owner_input("SYNTHETIC_SERVER_PROFILE_EDIT_TOKEN".into())
+					.unwrap(),
+			))
+			.unwrap();
+			api.base = format!("http://{}", listener.local_addr().unwrap());
+
+			let edit = ServerProfileEdit {
+				nick: Some(Some("Server Nick".into())),
+				bio: Some("Server bio".into()),
+				pronouns: Some("they/them".into()),
+				avatar: Some(None),
+			};
+			let saved_body = json!({
+				"user": {"id":"1","username":"synthetic","global_name":"Display","avatar":null,"discriminator":"0"},
+				"user_profile": {"bio":"Global","pronouns":"","accent_color":null},
+				"guild_member": {"roles":[],"nick":"Server Nick","avatar":null},
+				"guild_member_profile": {"guild_id":"10","bio":"Server bio","pronouns":"they/them"},
+				"mutual_guilds": null,
+				"mutual_friends": null
+			})
+			.to_string();
+			let server = async {
+				respond(
+					&listener,
+					MEMBER_PATCH,
+					Some(json!({"nick":"Server Nick","avatar":null})),
+					200,
+					&format!(r#"{{"user":{USER},"nick":"Server Nick","roles":[]}}"#),
+				)
+				.await;
+				respond(
+					&listener,
+					PROFILE_PATCH,
+					Some(json!({"bio":"Server bio","pronouns":"they/them"})),
+					200,
+					r#"{"guild_id":"10","bio":"Server bio","pronouns":"they/them"}"#,
+				)
+				.await;
+				respond(&listener, SERVER_GET, None, 200, &saved_body).await;
+			};
+			let (event, ()) = tokio::join!(
+				api.execute(Command::EditServerProfile {
+					user: Id(1),
+					guild: Id(10),
+					request: 7,
+					changes: Some(edit),
+				}),
+				server
+			);
+			let Event::ServerProfileEdited {
+				user,
+				guild,
+				request,
+				result,
+			} = event
+			else {
+				panic!("wrong event");
+			};
+			assert_eq!((user, guild, request), (Id(1), Id(10), 7));
+			let profile = result.unwrap();
+			let guild_profile = profile.guild.as_ref().unwrap();
+			assert_eq!(guild_profile.nick.as_deref(), Some("Server Nick"));
+			assert_eq!(guild_profile.bio, "Server bio");
+			assert_eq!(guild_profile.pronouns, "they/them");
+
+			// Readback mismatch is flagged instead of silently succeeding.
+			let only_nick = ServerProfileEdit {
+				nick: Some(Some("Expected".into())),
+				..Default::default()
+			};
+			let server = async {
+				respond(
+					&listener,
+					MEMBER_PATCH,
+					Some(json!({"nick":"Expected"})),
+					200,
+					&format!(r#"{{"user":{USER},"nick":"Expected","roles":[]}}"#),
+				)
+				.await;
+				respond(&listener, SERVER_GET, None, 200, &saved_body).await;
+			};
+			let (result, ()) = tokio::join!(
+				api.edit_server_profile(Id(1), Id(10), Some(only_nick)),
+				server
+			);
+			assert!(matches!(result, Err(Failure::ProtocolAt(_))));
+
+			// Acknowledged server avatar hash must match the readback profile.
+			let new_avatar = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+			let old_avatar = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+			let avatar_edit = ServerProfileEdit {
+				avatar: Some(Some("data:image/png;base64,iVBORw0KGgo=".into())),
+				..Default::default()
+			};
+			let matching_body = json!({
+				"user": {"id":"1","username":"synthetic","global_name":"Display","avatar":null,"discriminator":"0"},
+				"user_profile": {"bio":"Global","pronouns":"","accent_color":null},
+				"guild_member": {"roles":[],"nick":"Server Nick","avatar":new_avatar},
+				"guild_member_profile": {"guild_id":"10","bio":"Server bio","pronouns":"they/them"},
+				"mutual_guilds": null,
+				"mutual_friends": null
+			})
+			.to_string();
+			let stale_body = json!({
+				"user": {"id":"1","username":"synthetic","global_name":"Display","avatar":null,"discriminator":"0"},
+				"user_profile": {"bio":"Global","pronouns":"","accent_color":null},
+				"guild_member": {"roles":[],"nick":"Server Nick","avatar":old_avatar},
+				"guild_member_profile": {"guild_id":"10","bio":"Server bio","pronouns":"they/them"},
+				"mutual_guilds": null,
+				"mutual_friends": null
+			})
+			.to_string();
+			let server = async {
+				respond(
+					&listener,
+					MEMBER_PATCH,
+					Some(json!({"avatar":"data:image/png;base64,iVBORw0KGgo="})),
+					200,
+					&format!(r#"{{"user":{USER},"avatar":"{new_avatar}","roles":[]}}"#),
+				)
+				.await;
+				respond(&listener, SERVER_GET, None, 200, &matching_body).await;
+				respond(
+					&listener,
+					MEMBER_PATCH,
+					Some(json!({"avatar":"data:image/png;base64,iVBORw0KGgo="})),
+					200,
+					&format!(r#"{{"user":{USER},"avatar":"{new_avatar}","roles":[]}}"#),
+				)
+				.await;
+				respond(&listener, SERVER_GET, None, 200, &stale_body).await;
+			};
+			let ((ok_res, err_res), ()) = tokio::join!(
+				async {
+					let first = api
+						.edit_server_profile(Id(1), Id(10), Some(avatar_edit.clone()))
+						.await;
+					let second = api
+						.edit_server_profile(Id(1), Id(10), Some(avatar_edit))
+						.await;
+					(first, second)
+				},
+				server
+			);
+			assert_eq!(
+				ok_res.unwrap().guild.as_ref().and_then(|g| g.avatar.as_deref()),
+				Some(new_avatar)
+			);
+			assert!(matches!(err_res, Err(Failure::ProtocolAt(_))));
 		})
 		.await
 		.unwrap();

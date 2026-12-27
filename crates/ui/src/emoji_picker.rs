@@ -272,59 +272,94 @@ fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
 }
 
 /// Retain indices only; cap search results independently of the joined-server count.
-fn custom_matches(state: &State, server: Option<Id>, query: &str) -> Vec<(usize, usize)> {
+/// Servers are visited current-first, then in guild order (the picker rail order);
+/// matches within a server keep emoji-id order.
+fn custom_matches(
+	state: &State,
+	server: Option<Id>,
+	current: Option<Id>,
+	query: &str,
+) -> Vec<(usize, usize)> {
 	let query = query.trim().to_lowercase();
-	let mut matching: Vec<_> = state
+	let mut matching: Vec<(usize, usize)> = Vec::new();
+	let ordered = state
 		.guilds
 		.iter()
 		.enumerate()
-		.filter(|(_, guild)| !query.is_empty() || server == Some(guild.id))
-		.flat_map(|(guild_index, guild)| {
-			let query = &query;
-			let source_matches = !query.is_empty() && contains_ignore_case(&guild.name, query);
-			guild
-				.emojis
+		.filter(|(_, guild)| Some(guild.id) == current)
+		.chain(
+			state
+				.guilds
 				.iter()
-				.flatten()
 				.enumerate()
-				.filter_map(move |(emoji_index, emoji)| {
-					(source_matches || query.is_empty() || contains_ignore_case(&emoji.name, query))
-						.then_some((guild_index, emoji_index))
-				})
-		})
-		.take(CUSTOM_LIMIT)
-		.collect();
-	matching.sort_unstable_by_key(|&(guild, emoji)| {
-		let guild = &state.guilds[guild];
-		(
-			guild.id,
-			guild.emojis.as_ref().expect("matched catalog")[emoji].id,
-		)
-	});
+				.filter(|(_, guild)| Some(guild.id) != current),
+		);
+	for (guild_index, guild) in ordered {
+		if query.is_empty() && server != Some(guild.id) {
+			continue;
+		}
+		let source_matches = !query.is_empty() && contains_ignore_case(&guild.name, &query);
+		let mut guild_matches: Vec<_> = guild
+			.emojis
+			.iter()
+			.flatten()
+			.enumerate()
+			.filter_map(|(emoji_index, emoji)| {
+				(source_matches || query.is_empty() || contains_ignore_case(&emoji.name, &query))
+					.then_some((guild_index, emoji_index))
+			})
+			.collect();
+		guild_matches.sort_unstable_by_key(|&(_, emoji)| {
+			guild.emojis.as_ref().expect("matched catalog")[emoji].id
+		});
+		matching.extend(guild_matches);
+		if matching.len() >= CUSTOM_LIMIT {
+			matching.truncate(CUSTOM_LIMIT);
+			break;
+		}
+	}
 	matching
+}
+
+/// Cache identity for `CustomMatches`; `current` is included so switching
+/// conversations re-orders results for the new current server.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CacheKey {
+	generation: u64,
+	catalog: u64,
+	user: Option<Id>,
+	server: Option<Id>,
+	current: Option<Id>,
 }
 
 #[derive(Default)]
 struct CustomMatches {
-	key: Option<(u64, u64, Option<Id>, Option<Id>)>,
+	key: Option<CacheKey>,
 	query: Box<str>,
 	// At most CUSTOM_LIMIT index pairs (16 KiB on 64-bit), with no catalog clones/references.
 	entries: Box<[(usize, usize)]>,
 }
 
 impl CustomMatches {
-	fn update(&mut self, state: &State, server: Option<Id>, query: &str) -> bool {
-		let key = (
-			state.generation,
-			state.catalog_revision(),
-			state.user.as_ref().map(|user| user.id),
+	fn update(
+		&mut self,
+		state: &State,
+		server: Option<Id>,
+		current: Option<Id>,
+		query: &str,
+	) -> bool {
+		let key = CacheKey {
+			generation: state.generation,
+			catalog: state.catalog_revision(),
+			user: state.user.as_ref().map(|user| user.id),
 			server,
-		);
+			current,
+		};
 		if self.key == Some(key) && self.query.as_ref() == query {
 			return false;
 		}
 		// Catalog/name/membership changes invalidate these indices; messages do not.
-		self.entries = custom_matches(state, server, query).into_boxed_slice();
+		self.entries = custom_matches(state, server, current, query).into_boxed_slice();
 		// The UI admits 64 Unicode scalars. Oversized internal queries are never retained.
 		self.key = (query.len() <= 64 * 4).then_some(key);
 		self.query = if self.key.is_some() {
@@ -420,6 +455,8 @@ pub(crate) struct Picker {
 	/// Device preference: resting on the GIF button loads the picker home before it opens.
 	pub preload: bool,
 	stickers: crate::stickers::Browser,
+	/// Server whose sticker settings "Add Sticker" asked for.
+	pub add_sticker: Option<Id>,
 	reaction: Option<(Target, egui::Rect, egui::Id)>,
 	// ponytail: session-only usage; persist if cross-launch favorites are needed.
 	frequent: Vec<(Used, u32)>,
@@ -449,6 +486,7 @@ impl Default for Picker {
 			hide_nitro_emojis: false,
 			preload: false,
 			stickers: crate::stickers::Browser::default(),
+			add_sticker: None,
 			reaction: None,
 			frequent: Vec::with_capacity(32),
 			open: false,
@@ -529,7 +567,6 @@ impl Picker {
 				if ui
 					.add(
 						egui::TextEdit::singleline(&mut self.query)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(crate::i18n::translate(
 								"emoji-picker-unicode-button-with-search-emoji",
 							))
@@ -579,6 +616,15 @@ impl Picker {
 
 	pub(crate) fn is_open(&self) -> bool {
 		self.open
+	}
+
+	/// The message an open reaction popout targets, if any; the timeline keeps that
+	/// message's inline add-reaction pill painted while the popout is up.
+	pub(crate) fn reaction_target(&self) -> Option<Id> {
+		match self.reaction {
+			Some((Target::React(message), _, _)) if self.open => Some(message),
+			_ => None,
+		}
 	}
 
 	pub(crate) fn dismiss(&mut self, state: &mut State, commands: &mut Vec<Command>) {
@@ -753,10 +799,20 @@ impl Picker {
 			self.open = false;
 			return;
 		}
-		let trigger = ui.interact(anchor, trigger_id, egui::Sense::hover());
-		// The real trigger is the hover-toolbar button, which is not registered while the
-		// popout covers the message row. Keep a node for the id focus is returned to, or
-		// AccessKit's tree validation panics on a focused id missing from the node list.
+		// Reuse the trigger's live registration when it is still rendered (the inline
+		// add-reaction pill stays up while the popout is open); re-registering it at the
+		// saved anchor would snap its hit area, and the popout anchor, back to where the
+		// row was when the pill was clicked after a scroll.
+		let trigger = ui
+			.ctx()
+			.read_response(trigger_id)
+			.filter(|live| live.rect.is_positive() && live.rect.is_finite())
+			.unwrap_or_else(|| {
+				// The real trigger is the hover-toolbar button, which is not registered while the
+				// popout covers the message row. Keep a node for the id focus is returned to, or
+				// AccessKit's tree validation panics on a focused id missing from the node list.
+				ui.interact(anchor, trigger_id, egui::Sense::hover())
+			});
 		trigger.widget_info(|| {
 			egui::WidgetInfo::labeled(
 				egui::Role::Button,
@@ -765,7 +821,7 @@ impl Picker {
 			)
 		});
 		if let Some(Pick::React(message, emoji)) =
-			self.popup(ui, state, channel, avatars, commands, &trigger, None)
+			self.popup(ui, state, channel, avatars, commands, &trigger, None, None)
 			&& let Some(command) = state.prepare_reaction(message, emoji)
 		{
 			commands.push(command);
@@ -811,7 +867,16 @@ impl Picker {
 		}
 		// The emoji tab never requests GIFs or stickers, so no command can be produced.
 		let mut commands = Vec::new();
-		match self.popup(ui, state, channel, avatars, &mut commands, trigger, None) {
+		match self.popup(
+			ui,
+			state,
+			channel,
+			avatars,
+			&mut commands,
+			trigger,
+			None,
+			None,
+		) {
 			Some(Pick::Choose(emoji)) => Some(emoji),
 			_ => None,
 		}
@@ -854,7 +919,7 @@ impl Picker {
 
 	/// The most used Unicode reactions first, this session's then the account's, filled with
 	/// the hover bar defaults.
-	pub(crate) fn quick_reactions(&self, state: &State) -> [&'static str; 3] {
+	pub(crate) fn quick_reactions(&self, state: &State) -> [&'static str; crate::reactions::QUICK] {
 		let mut quick = crate::reactions::QUICK_DEFAULTS;
 		let mut filled = 0;
 		let synced = state
@@ -873,7 +938,7 @@ impl Picker {
 			.chain(synced)
 			.map(|index| standard()[index].0);
 		for text in unicode {
-			if filled == 3 {
+			if filled == quick.len() {
 				break;
 			}
 			if !quick[..filled].contains(&text) {
@@ -882,7 +947,7 @@ impl Picker {
 			}
 		}
 		for text in crate::reactions::QUICK_DEFAULTS {
-			if filled == 3 {
+			if filled == quick.len() {
 				break;
 			}
 			if !quick[..filled].contains(&text) {
@@ -1057,6 +1122,13 @@ impl Picker {
 			self.open && self.tab == Tab::Emoji,
 			&crate::i18n::translate("emoji-picker-show-insert-an-emoji"),
 		);
+		let sticker_trigger = crate::icons::toggle(
+			ui,
+			crate::icons::Icon::Sticker,
+			28.0,
+			self.open && self.tab == Tab::Stickers,
+			&crate::i18n::translate("emoji-picker-show-send-a-sticker"),
+		);
 		let gif_trigger = crate::icons::toggle(
 			ui,
 			crate::icons::Icon::Gif,
@@ -1064,7 +1136,11 @@ impl Picker {
 			self.open && self.tab == Tab::Gifs,
 			&crate::i18n::translate("emoji-picker-show-send-a-gif"),
 		);
-		for (response, tab) in [(&trigger, Tab::Emoji), (&gif_trigger, Tab::Gifs)] {
+		for (response, tab) in [
+			(&trigger, Tab::Emoji),
+			(&sticker_trigger, Tab::Stickers),
+			(&gif_trigger, Tab::Gifs),
+		] {
 			if response.clicked() {
 				if self.open && self.tab == tab {
 					self.open = false;
@@ -1096,6 +1172,7 @@ impl Picker {
 			commands,
 			&trigger,
 			Some(&gif_trigger),
+			Some(&sticker_trigger),
 		)
 	}
 
@@ -1109,6 +1186,7 @@ impl Picker {
 		commands: &mut Vec<Command>,
 		trigger: &egui::Response,
 		gif_trigger: Option<&egui::Response>,
+		sticker_trigger: Option<&egui::Response>,
 	) -> Option<Pick> {
 		if ui.is_enabled()
 			&& ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
@@ -1223,9 +1301,9 @@ impl Picker {
 						let (rect, _) =
 							ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
 						ui.style_mut().interaction.selectable_labels = false;
-						const TABS: f32 = 40.0;
-						const SEARCH: f32 = 54.0;
-						const FOOTER: f32 = 48.0;
+						const TABS: f32 = 52.0;
+						const SEARCH: f32 = 48.0;
+						const FOOTER: f32 = 52.0;
 						const RAIL: f32 = 48.0;
 						let tabs_rect =
 							egui::Rect::from_min_size(rect.min, egui::vec2(width, TABS));
@@ -1245,7 +1323,7 @@ impl Picker {
 							body_rect.min,
 							egui::pos2(body_rect.left() + RAIL, body_rect.bottom()),
 						);
-						let grid_rect = if gifs_tab || stickers_tab {
+						let grid_rect = if gifs_tab {
 							body_rect
 						} else {
 							egui::Rect::from_min_max(
@@ -1260,7 +1338,7 @@ impl Picker {
 								.max_rect(tabs_rect.shrink2(egui::vec2(16.0, 0.0)))
 								.layout(egui::Layout::left_to_right(egui::Align::Center)),
 							|ui| {
-								ui.spacing_mut().item_spacing.x = 20.0;
+								ui.spacing_mut().item_spacing.x = 6.0;
 								let family = crate::design::semibold_family(ui.ctx());
 								for (tab, label) in [
 									(Tab::Gifs, "emoji-picker-popup-gifs"),
@@ -1278,34 +1356,28 @@ impl Picker {
 										egui::Color32::PLACEHOLDER,
 									);
 									let (tab_rect, response) = ui.allocate_exact_size(
-										egui::vec2(galley.size().x, TABS),
+										egui::vec2(galley.size().x + 24.0, 30.0),
 										egui::Sense::click(),
 									);
-									let color = if active {
+									let hot = response.hovered() || response.has_focus();
+									let color = if active || hot {
 										colors.text_strong
-									} else if response.hovered() || response.has_focus() {
-										colors.text
 									} else {
-										colors.muted
+										colors.text
 									};
-									let pos = egui::pos2(
-										tab_rect.left(),
-										tab_rect.center().y - galley.size().y / 2.0,
-									);
-									ui.painter().galley(pos, galley, color);
-									if active {
+									if active || hot {
 										ui.painter().rect_filled(
-											egui::Rect::from_min_max(
-												egui::pos2(
-													tab_rect.left(),
-													tab_rect.bottom() - 2.0,
-												),
-												egui::pos2(tab_rect.right(), tab_rect.bottom()),
-											),
-											1,
-											colors.accent,
+											tab_rect,
+											8,
+											if active {
+												colors.selected
+											} else {
+												colors.hover
+											},
 										);
 									}
+									let pos = tab_rect.center() - galley.size() * 0.5;
+									ui.painter().galley(pos, galley, color);
 									response.widget_info(|| {
 										egui::WidgetInfo::selected(
 											egui::Role::Button,
@@ -1323,7 +1395,7 @@ impl Picker {
 						);
 						ui.painter().hline(
 							rect.x_range(),
-							tabs_rect.bottom(),
+							search_rect.bottom(),
 							egui::Stroke::new(1.0, colors.border),
 						);
 
@@ -1333,7 +1405,10 @@ impl Picker {
 								|| !self.gif_query.trim().is_empty());
 						ui.scope_builder(
 							egui::UiBuilder::new()
-								.max_rect(search_rect.shrink2(egui::vec2(16.0, 12.0)))
+								.max_rect(egui::Rect::from_min_max(
+									search_rect.min + egui::vec2(16.0, 0.0),
+									search_rect.max - egui::vec2(16.0, 14.0),
+								))
 								.layout(egui::Layout::left_to_right(egui::Align::Center)),
 							|ui| {
 								ui.spacing_mut().item_spacing.x = 8.0;
@@ -1354,16 +1429,15 @@ impl Picker {
 									self.focus = true;
 								}
 								let remove = clearable == Some(true);
-								egui::Frame::new()
-									.fill(colors.raised)
-									.corner_radius(6)
-									.stroke(egui::Stroke::new(1.0, colors.border))
+								let field = egui::Frame::new()
+									.fill(colors.base)
+									.corner_radius(8)
 									.inner_margin(egui::Margin::symmetric(10, 0))
 									.show(ui, |ui| {
 										ui.set_width(
 											ui.available_width() - if remove { 38.0 } else { 0.0 },
 										);
-										ui.set_height(30.0);
+										ui.set_height(34.0);
 										ui.horizontal_centered(|ui| {
 											ui.spacing_mut().item_spacing.x = 8.0;
 											crate::icons::inline(
@@ -1411,9 +1485,10 @@ impl Picker {
 											if self.focus && clicking {
 												ui.ctx().request_repaint();
 											} else if self.focus
-												&& !ui.is_sizing_pass() && ui.ctx().memory(
-												|memory| memory.allows_interaction(ui.layer_id()),
-											) {
+												&& !ui.is_sizing_pass()
+												&& ui.ctx().memory(|memory| {
+													memory.allows_interaction(ui.layer_id())
+												}) {
 												ui.memory_mut(|memory| {
 													memory.request_focus(search_id)
 												});
@@ -1424,8 +1499,7 @@ impl Picker {
 													.id(search_id)
 													.char_limit(64)
 													.frame(egui::Frame::NONE)
-													.min_size(egui::vec2(0.0, 30.0))
-													.align(egui::Align2::LEFT_CENTER)
+													.min_size(egui::vec2(0.0, 34.0))
 													.hint_text(crate::i18n::translate_if_key(hint))
 													.desired_width(ui.available_width()),
 											);
@@ -1442,8 +1516,20 @@ impl Picker {
 													self.filter();
 												}
 											}
-										});
+											search.has_focus()
+										})
+										.inner
 									});
+								ui.painter().rect_stroke(
+									field.response.rect,
+									8,
+									if field.inner {
+										egui::Stroke::new(2.0, colors.accent)
+									} else {
+										egui::Stroke::new(1.0, colors.border)
+									},
+									egui::StrokeKind::Inside,
+								);
 								if remove
 									&& crate::icons::button(
 										ui,
@@ -1459,35 +1545,62 @@ impl Picker {
 						);
 
 						if stickers_tab {
-							ui.scope_builder(
-								egui::UiBuilder::new()
-									.max_rect(grid_rect.shrink(8.0))
-									.layout(egui::Layout::top_down(egui::Align::Min)),
-								|ui| {
-									if let Some(error) = state.stickers.error {
-										ui.label(error);
+							ui.painter().rect_filled(rail_rect, 0, colors.base);
+							let mut body = grid_rect;
+							body.min.x += 12.0;
+							body.max.x -= 4.0;
+							body.min.y += 4.0;
+							if let Some(error) = state.stickers.error {
+								let row = body.with_max_y(body.top() + 32.0);
+								body.min.y = row.bottom() + 4.0;
+								ui.scope_builder(
+									egui::UiBuilder::new()
+										.max_rect(row)
+										.layout(egui::Layout::right_to_left(egui::Align::Center)),
+									|ui| {
 										if ui
 											.button(crate::i18n::translate(
 												"emoji-picker-popup-retry-sticker-packs",
 											))
-											.clicked() && let Some(command) =
-											state.request_sticker_packs()
+											.clicked()
+											&& let Some(command) = state.request_sticker_packs()
 										{
 											commands.push(command);
 										}
-									}
-									let image_mode = self.images();
-									if let Some(sticker) = self.stickers.show(
-										ui,
-										state,
-										avatars,
-										&mut hovered_sticker,
-										image_mode,
-									) {
-										selected = Some(self.pick_sticker(state, sticker));
-									}
-								},
-							);
+										ui.with_layout(
+											egui::Layout::left_to_right(egui::Align::Center),
+											|ui| {
+												ui.add(
+													egui::Label::new(
+														egui::RichText::new(error)
+															.color(colors.muted),
+													)
+													.truncate(),
+												);
+											},
+										);
+									},
+								);
+							}
+							let image_mode = self.images();
+							match self.stickers.show(
+								ui,
+								rail_rect,
+								body,
+								state,
+								current_server.map(|index| state.guilds[index].id),
+								avatars,
+								&mut hovered_sticker,
+								image_mode,
+							) {
+								Some(crate::stickers::Choice::Send(sticker)) => {
+									selected = Some(self.pick_sticker(state, sticker));
+								}
+								Some(crate::stickers::Choice::Add(guild)) => {
+									self.add_sticker = Some(guild);
+								}
+								None => {}
+							}
 						} else if gifs_tab {
 							gif_action = self.gif_body(
 								ui,
@@ -1553,8 +1666,8 @@ impl Picker {
 															);
 														if ui.is_rect_visible(tab) {
 															if active
-																|| response.hovered() || response
-																.has_focus()
+																|| response.hovered()
+																|| response.has_focus()
 															{
 																ui.painter().rect_filled(
 																	tab,
@@ -1676,6 +1789,7 @@ impl Picker {
 														)
 													})
 													.inner;
+												crate::emoji::copy_markup_menu(&response, &text);
 												let response = if enabled {
 													response
 												} else {
@@ -1730,8 +1844,14 @@ impl Picker {
 									ui.add_space(6.0);
 									let columns = ((ui.available_width() - 12.0) / CELL)
 										.floor()
-										.clamp(1.0, 12.0) as usize;
-									self.custom.update(state, self.server, &self.query);
+										.clamp(1.0, 12.0)
+										as usize;
+									self.custom.update(
+										state,
+										self.server,
+										current_server.map(|index| state.guilds[index].id),
+										&self.query,
+									);
 									let custom = &self.custom;
 									let unicode = if searching || self.server.is_none() {
 										self.matches.as_slice()
@@ -1867,6 +1987,9 @@ impl Picker {
 																	},
 																)
 																.inner;
+															crate::emoji::copy_markup_menu(
+																&response, &text,
+															);
 															let response = if !enabled {
 																response.on_hover_text(
 																	unavailable.unwrap_or_else(
@@ -1926,36 +2049,63 @@ impl Picker {
 							|ui| {
 								ui.spacing_mut().item_spacing.x = 12.0;
 								if stickers_tab {
-									if let Some((sticker, source)) = &hovered_sticker {
+									if let Some(on) = &hovered_sticker {
 										avatars.sticker_image(
 											ui,
-											sticker,
-											egui::Vec2::splat(32.0),
+											&on.sticker,
+											egui::Vec2::splat(36.0),
 											demo,
 										);
-										ui.vertical(|ui| {
-											ui.add(
-												egui::Label::new(crate::design::semibold(
-													ui,
-													&sticker.name,
-													15.0,
-												))
-												.truncate(),
+										let guild = on.guild.and_then(|id| state.guild(id));
+										let room = if guild.is_some() { 40.0 } else { 0.0 };
+										ui.allocate_ui_with_layout(
+											egui::vec2(ui.available_width() - room, 36.0),
+											egui::Layout::top_down(egui::Align::Min),
+											|ui| {
+												ui.set_width(ui.available_width());
+												ui.spacing_mut().item_spacing.y = 0.0;
+												ui.add(
+													egui::Label::new(
+														crate::design::semibold(
+															ui,
+															&on.sticker.name,
+															15.0,
+														)
+														.color(colors.text_strong),
+													)
+													.truncate(),
+												);
+												ui.add(
+													egui::Label::new(
+														egui::RichText::new(on.caption())
+															.size(12.0)
+															.color(colors.muted),
+													)
+													.truncate(),
+												);
+											},
+										);
+										if let Some(guild) = guild {
+											let icon = egui::Rect::from_center_size(
+												footer_rect.right_center() - egui::vec2(32.0, 0.0),
+												egui::Vec2::splat(32.0),
 											);
-											ui.add(
-												egui::Label::new(
-													egui::RichText::new(source)
-														.small()
-														.color(colors.muted),
-												)
-												.truncate(),
-											);
-										});
+											avatars.paint_guild(ui, guild, icon, demo, 10);
+										}
 									} else {
+										crate::icons::inline(
+											ui,
+											crate::icons::Icon::Sticker,
+											28.0,
+											colors.muted,
+										);
 										ui.add(
-											egui::Label::new(crate::i18n::translate(
-												"emoji-picker-popup-hover-a-sticker-to-preview-it",
-											))
+											egui::Label::new(
+												egui::RichText::new(crate::i18n::translate(
+													"emoji-picker-popup-hover-a-sticker-to-preview-it",
+												))
+												.color(colors.muted),
+											)
 											.truncate(),
 										);
 									}
@@ -2084,12 +2234,13 @@ impl Picker {
 					!area.response.rect.contains(pos)
 						&& !trigger.rect.contains(pos)
 						&& gif_trigger.is_none_or(|trigger| !trigger.rect.contains(pos))
+						&& sticker_trigger.is_none_or(|trigger| !trigger.rect.contains(pos))
 				})
 		});
 		// Shift keeps the popout open for another emoji or reaction, like Discord.
 		let keep = matches!(selected, Some(Pick::Insert(_) | Pick::React(..)))
 			&& ui.input(|i| i.modifiers.shift);
-		self.open = !clicked_outside && (selected.is_none() || keep);
+		self.open = !clicked_outside && self.add_sticker.is_none() && (selected.is_none() || keep);
 		if !self.open {
 			self.close_gifs(state, commands);
 		}
@@ -2326,8 +2477,8 @@ impl Picker {
 	}
 }
 
-const WIDTH: f32 = 424.0;
-const HEIGHT: f32 = 476.0;
+const WIDTH: f32 = 464.0;
+const HEIGHT: f32 = 492.0;
 const TILE_GAP: f32 = 8.0;
 const TILE_HEIGHT: f32 = 92.0;
 /// Category tiles shown while trending loads, a typical category count.
@@ -2480,15 +2631,12 @@ fn gif_home(
 	let trending = state.gifs.view.as_ref().filter(|view| view.query.is_none());
 	let page = trending.and_then(|view| view.page.as_ref());
 	let categories: &[model::GifCategory] = page.map_or(&[], |page| &page.categories);
-	let favorite_art = state
+	let favorite_gif = state
 		.gifs
 		.favorites
 		.iter()
-		.find(|gif| model::valid_gif_preview(&gif.preview))
-		.and_then(|gif| avatars.gif_texture(ui.ctx(), gif, demo));
-	let trending_art = page
-		.and_then(|page| page.gifs.first())
-		.and_then(|gif| avatars.gif_texture(ui.ctx(), gif, demo));
+		.find(|gif| model::valid_gif_preview(&gif.preview));
+	let trending_gif = page.and_then(|page| page.gifs.first());
 	let mut chosen = None;
 	let mut retry = false;
 	let failed = trending
@@ -2507,6 +2655,10 @@ fn gif_home(
 		.show(ui, |ui| {
 			let width = ui.available_width();
 			let column = (width - TILE_GAP) / 2.0;
+			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
+			let load_rect = ui
+				.clip_rect()
+				.expand2(egui::vec2(0.0, TILE_HEIGHT + TILE_GAP));
 			let (area, _) = ui.allocate_exact_size(egui::vec2(width, total), egui::Sense::hover());
 			let cell = |index: usize| {
 				let (col, row) = (index % 2, index / 2);
@@ -2518,6 +2670,12 @@ fn gif_home(
 					egui::vec2(column, TILE_HEIGHT),
 				)
 			};
+			let mut art = |ui: &egui::Ui, gif: Option<&model::Gif>, rect| {
+				let hovered = ui.rect_contains_pointer(rect);
+				gif.and_then(|gif| avatars.gif_texture(ui.ctx(), gif, hovered, demo))
+			};
+			let favorite_art = art(ui, favorite_gif, cell(0));
+			let trending_art = art(ui, trending_gif, cell(1));
 			if tile(
 				ui,
 				cell(0),
@@ -2546,12 +2704,18 @@ fn gif_home(
 			}
 			for (index, category) in categories.iter().enumerate() {
 				let rect = cell(index + 2);
-				// Only visible tiles fetch artwork; the rest stay flat until scrolled into view.
-				let art = category
-					.preview
-					.as_deref()
-					.filter(|_| ui.is_rect_visible(rect))
-					.and_then(|preview| avatars.preview_texture(ui.ctx(), preview, demo));
+				// Overscan tiles warm their artwork without advancing playback.
+				let art = category.preview.as_deref().and_then(|preview| {
+					if !rect.intersects(load_rect) {
+						None
+					} else if ui.is_rect_visible(rect) {
+						let hovered = ui.rect_contains_pointer(rect);
+						avatars.preview_texture(ui.ctx(), preview, hovered, demo)
+					} else {
+						avatars.warm_preview(preview, demo);
+						None
+					}
+				});
 				if tile(ui, rect, &category.name, None, art, index + 2, colors).clicked() {
 					chosen = Some(GifSection::Category(category.name.clone()));
 				}
@@ -2605,7 +2769,7 @@ fn gif_home(
 	chosen.map(Ok)
 }
 
-/// Two-column masonry of static previews; the star toggles a favorite, a click sends.
+/// Two-column masonry of previews; the star toggles a favorite, a click sends.
 #[allow(clippy::too_many_arguments)]
 fn gif_grid(
 	ui: &mut egui::Ui,
@@ -2624,6 +2788,8 @@ fn gif_grid(
 		.show(ui, |ui| {
 			let width = ui.available_width();
 			let column = (width - TILE_GAP) / 2.0;
+			// Prefetch artwork one row ahead of the viewport so scrolling stays smooth.
+			let load_rect = ui.clip_rect().expand2(egui::vec2(0.0, 320.0));
 			let mut heights = [0.0f32; 2];
 			let mut placed = Vec::with_capacity(gifs.len());
 			for gif in gifs {
@@ -2643,7 +2809,12 @@ fn gif_grid(
 					),
 					egui::vec2(column, height),
 				);
+				if !rect.intersects(load_rect) {
+					continue;
+				}
+				// Overscan tiles load ahead without playing until they scroll into view.
 				if !ui.is_rect_visible(rect) {
+					avatars.warm_gif(ui.ctx(), gif, demo);
 					continue;
 				}
 				let id = ui.scope_id().with(("gif", &gif.url));
@@ -2668,7 +2839,8 @@ fn gif_grid(
 					|| star.hovered()
 					|| response.has_focus()
 					|| star.has_focus();
-				match avatars.gif_texture(ui.ctx(), gif, demo) {
+				let over = ui.rect_contains_pointer(rect);
+				match avatars.gif_texture(ui.ctx(), gif, over, demo) {
 					Some(texture) => paint_cover(ui, rect, texture, 8),
 					// Clips and Discord-hosted favorites keep the tile placeholder until painted.
 					None if !model::valid_gif_preview(&gif.preview)
@@ -2941,7 +3113,7 @@ mod tests {
 			Some("party")
 		);
 		let ctx = egui::Context::default();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		let channel = state.selected.unwrap();
 		let titled = model::Gif {
@@ -3196,6 +3368,83 @@ mod tests {
 	}
 
 	#[test]
+	fn only_the_hovered_gif_plays_while_animate_gifs_is_off() {
+		let ctx = egui::Context::default();
+		let state = test_support::demo_state();
+		let mut avatars = Avatars::default();
+		let gifs = [
+			"https://static.klipy.com/synthetic/result.gif",
+			"https://media.tenor.com/synthetic/result.gif",
+			"https://media.tenor.com/synthetic/favorite.mp4",
+		]
+		.map(|preview| model::Gif {
+			id: preview.into(),
+			title: String::new(),
+			url: preview.into(),
+			preview: preview.into(),
+			width: 300,
+			height: 200,
+		});
+		let frame = |avatars: &mut Avatars, at: egui::Pos2, focused: bool| {
+			ctx.run_ui(
+				egui::RawInput {
+					screen_rect: Some(egui::Rect::from_min_size(
+						egui::Pos2::ZERO,
+						egui::vec2(400.0, 400.0),
+					)),
+					focused,
+					events: vec![egui::Event::PointerMoved(at)],
+					..Default::default()
+				},
+				|ui| {
+					// Paint-only passes, so playback is visible as an active animation.
+					avatars.begin_pass(ui.ctx().cumulative_pass_nr(), true);
+					let colors = crate::design::palette(ui);
+					gif_grid(
+						ui, "results", &gifs, &state, avatars, &colors, false, &mut None,
+					);
+				},
+			)
+			.drop_without_applying_deltas();
+			avatars.take_requests()
+		};
+		let image = |color| egui::ColorImage::filled([3, 2], color);
+		let away = egui::pos2(390.0, 390.0);
+		let stills = frame(&mut avatars, away, true);
+		assert_eq!(stills.len(), gifs.len());
+		for key in stills {
+			assert!(!avatars.wants_animation(&key), "{key}");
+			avatars.accept(&ctx, key, Some(image(egui::Color32::GREEN)));
+		}
+		// The two columns' first tiles, then the clip below the first one.
+		for (gif, at) in gifs.iter().zip([
+			egui::pos2(98.0, 65.0),
+			egui::pos2(300.0, 65.0),
+			egui::pos2(98.0, 200.0),
+		]) {
+			assert!(frame(&mut avatars, at, false).is_empty(), "unfocused");
+			let mut requests = frame(&mut avatars, at, true);
+			let key = requests.pop().expect("the hovered GIF loads its frames");
+			assert!(requests.is_empty() && key.contains(&gif.preview), "{key}");
+			assert!(avatars.wants_animation(&key));
+			avatars.accept(&ctx, key.clone(), Some(image(egui::Color32::RED)));
+			let second = std::time::Duration::from_secs(1);
+			avatars.accept_animation(
+				key,
+				[egui::Color32::RED, egui::Color32::BLUE]
+					.map(|color| (second, std::sync::Arc::new(image(color))))
+					.into(),
+			);
+			for _ in 0..2 {
+				assert!(frame(&mut avatars, at, true).is_empty());
+			}
+			assert!(avatars.has_active_animations(), "{} plays", gif.preview);
+			frame(&mut avatars, away, true);
+			assert!(!avatars.has_active_animations(), "{} stops", gif.preview);
+		}
+	}
+
+	#[test]
 	fn gif_favorite_loading_is_single_flight_and_video_placeholders_never_request_media() {
 		let ctx = egui::Context::default();
 		let mut state = test_support::demo_state();
@@ -3241,8 +3490,34 @@ mod tests {
 		assert!(avatars.take_requests().is_empty());
 		assert!(!state.toggle_gif_favorite(&video));
 		assert!(state.is_gif_favorite(&video));
-		assert!(avatars.gif_texture(&ctx, &video, false).is_none());
+		assert!(avatars.gif_texture(&ctx, &video, true, false).is_none());
 		assert!(avatars.take_requests().is_empty());
+	}
+
+	#[test]
+	fn custom_search_puts_current_server_first_then_guild_order() {
+		let mut state = test_support::demo_state();
+		let base = state.guilds[0].clone();
+		let template = base.emojis.as_ref().unwrap()[0].clone();
+		let guild_with = |id: u64, emoji_id: u64, name: &str| {
+			let mut guild = base.clone();
+			guild.id = Id(id);
+			guild.name = name.into();
+			guild.emojis = Some(vec![model::CustomEmoji {
+				id: Id(emoji_id),
+				name: "needle_emoji".into(),
+				..template.clone()
+			}]);
+			guild
+		};
+		// Snowflake order would be Gamma(50), Alpha(100), Beta(900); guild order is Alpha, Beta, Gamma.
+		state.guilds = vec![
+			guild_with(100, 20, "Alpha"),
+			guild_with(900, 10, "Beta"),
+			guild_with(50, 30, "Gamma"),
+		];
+		let matches = custom_matches(&state, None, Some(Id(900)), "needle");
+		assert_eq!(matches, vec![(1, 0), (0, 0), (2, 0)]);
 	}
 
 	#[test]
@@ -3257,10 +3532,10 @@ mod tests {
 		let mut state = test_support::demo_state();
 		let guild = state.guilds[0].id;
 		let mut cache = CustomMatches::default();
-		assert!(cache.update(&state, Some(guild), ""));
+		assert!(cache.update(&state, Some(guild), None, ""));
 		assert_eq!(cache.len(), state.guilds[0].emojis.as_ref().unwrap().len());
 		let allocation = cache.entries.as_ptr();
-		assert!(!cache.update(&state, Some(guild), ""));
+		assert!(!cache.update(&state, Some(guild), None, ""));
 		assert_eq!(cache.entries.as_ptr(), allocation);
 		let channel = state.selected.unwrap();
 		for id in 1_000_000..1_000_010 {
@@ -3268,15 +3543,15 @@ mod tests {
 				&mut state,
 				Event::Message(test_support::message(id, channel)),
 			);
-			assert!(!cache.update(&state, Some(guild), ""));
+			assert!(!cache.update(&state, Some(guild), None, ""));
 			assert_eq!(cache.entries.as_ptr(), allocation);
 		}
 		// Direct fixture/local mutations still invalidate the domain caches.
 		state.revision += 1;
-		assert!(cache.update(&state, Some(guild), ""));
-		assert!(cache.update(&state, None, ""));
+		assert!(cache.update(&state, Some(guild), None, ""));
+		assert!(cache.update(&state, None, None, ""));
 		assert_eq!(cache.len(), 0);
-		assert!(cache.update(&state, None, "  NEEDLE  "));
+		assert!(cache.update(&state, None, None, "  NEEDLE  "));
 		assert_eq!(cache.len(), 0);
 		apply(
 			&mut state,
@@ -3286,9 +3561,12 @@ mod tests {
 				id: guild,
 				name: model::Patch::Value("Needle server".into()),
 				icon: model::Patch::Absent,
+				premium_tier: model::Patch::Absent,
+				premium_subscription_count: model::Patch::Absent,
+				premium_progress_bar_enabled: model::Patch::Absent,
 			}),
 		);
-		assert!(cache.update(&state, None, "  NEEDLE  "));
+		assert!(cache.update(&state, None, None, "  NEEDLE  "));
 		assert!(
 			cache.len() > 0,
 			"renaming a guild must invalidate cached misses"
@@ -3307,11 +3585,11 @@ mod tests {
 				emojis: vec![other, emoji.clone()],
 			},
 		);
-		assert!(cache.update(&state, None, "  NEEDLE  "));
+		assert!(cache.update(&state, None, None, "  NEEDLE  "));
 		assert_eq!(cache.len(), 2);
 		assert_eq!(cache.get(&state, 0).unwrap().1, &emoji);
 		assert_eq!(cache.get(&state, 1).unwrap().1.id, Id(100));
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.len(), 2);
 		apply(
 			&mut state,
@@ -3320,14 +3598,14 @@ mod tests {
 				emojis: vec![],
 			},
 		);
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.len(), 0, "removed emoji must not remain selectable");
 		let mut joined = state.guilds[0].clone();
 		joined.id = Id(555);
 		joined.stickers = None;
 		joined.emojis = Some(vec![emoji.clone()]);
 		apply(&mut state, Event::GuildJoined(joined));
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.get(&state, 0).unwrap().0.id, Id(555));
 		let mut guilds = state.guilds.clone();
 		guilds.reverse();
@@ -3344,7 +3622,7 @@ mod tests {
 			},
 		);
 		assert_eq!(state.generation, generation);
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.get(&state, 0).unwrap().0.id, Id(555));
 		assert_eq!(cache.get(&state, 0).unwrap().1, &emoji);
 		state.apply(Envelope {
@@ -3354,14 +3632,14 @@ mod tests {
 				emojis: vec![],
 			},
 		});
-		assert!(!cache.update(&state, None, "brand_new"));
+		assert!(!cache.update(&state, None, None, "brand_new"));
 		// Independent account/session identities must invalidate even if revisions coincide.
 		state.user.as_mut().unwrap().id = Id(777);
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		state.generation += 1;
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		state.logout();
-		assert!(cache.update(&state, None, "brand_new"));
+		assert!(cache.update(&state, None, None, "brand_new"));
 		assert_eq!(cache.len(), 0);
 
 		{
@@ -3382,7 +3660,7 @@ mod tests {
 			second.id = Id(guild.id.0 + 1);
 			state.guilds = vec![guild, second];
 			let mut cache = CustomMatches::default();
-			cache.update(&state, None, "emoji");
+			cache.update(&state, None, None, "emoji");
 			assert_eq!(cache.len(), CUSTOM_LIMIT);
 			assert_eq!(
 				std::mem::size_of_val(cache.entries.as_ref()),
@@ -3394,10 +3672,10 @@ mod tests {
 				Id(CUSTOM_LIMIT as u64)
 			);
 			let query = "😀".repeat(64);
-			assert!(cache.update(&state, None, &query));
+			assert!(cache.update(&state, None, None, &query));
 			assert_eq!(cache.query.len(), 256);
-			assert!(!cache.update(&state, None, &query));
-			assert!(cache.update(&state, None, &"😀".repeat(65)));
+			assert!(!cache.update(&state, None, None, &query));
+			assert!(cache.update(&state, None, None, &"😀".repeat(65)));
 			assert!(cache.query.is_empty());
 			assert!(cache.key.is_none());
 		}
@@ -3413,7 +3691,7 @@ mod tests {
 		};
 		let guild = state.guilds[0].id;
 		let mut matches = CustomMatches::default();
-		matches.update(&state, Some(guild), "serein_party");
+		matches.update(&state, Some(guild), None, "serein_party");
 		let (source, custom) = matches.get(&state, 0).unwrap();
 		let emoji = model::ReactionEmoji {
 			id: Some(custom.id),
@@ -3451,7 +3729,7 @@ mod tests {
 		};
 		let guild = state.guilds[0].id;
 		let mut matches = CustomMatches::default();
-		matches.update(&state, Some(guild), "serein_party");
+		matches.update(&state, Some(guild), None, "serein_party");
 		let (source, custom) = matches.get(&state, 0).unwrap();
 		assert!(custom.animated);
 		let emoji = model::ReactionEmoji {
@@ -3489,7 +3767,7 @@ mod tests {
 		assert!(picker.can_pick(&state, &emoji, None));
 		assert!(matches!(
 			picker.pick(&state, emoji.clone(), "<a:wave:999>".into()),
-			Pick::Insert(text) if text == "[wave](https://cdn.discordapp.com/emojis/999.gif?size=64)"
+			Pick::Insert(text) if text == "[wave](https://cdn.discordapp.com/emojis/999.gif?size=48)"
 		));
 		picker.reaction = Some((
 			Target::React(Id(500)),
@@ -3521,13 +3799,13 @@ mod tests {
 		};
 		assert!(matches!(
 			picker.pick(&state, local.clone(), "<a:serein_party:9002>".into()),
-			Pick::Insert(text) if text.contains("https://cdn.discordapp.com/emojis/9002.gif?size=64")
+			Pick::Insert(text) if text.contains("https://cdn.discordapp.com/emojis/9002.gif?size=48")
 		));
 		state.selected = Some(Id(22));
 		picker.channel = state.selected;
 		assert!(matches!(
 			picker.pick(&state, local.clone(), "<a:serein_party:9002>".into()),
-			Pick::Insert(text) if text.contains("https://cdn.discordapp.com/emojis/9002.gif?size=64")
+			Pick::Insert(text) if text.contains("https://cdn.discordapp.com/emojis/9002.gif?size=48")
 		));
 		state.premium_type = 2;
 		assert!(matches!(
@@ -3557,7 +3835,7 @@ mod tests {
 	#[test]
 	fn reaction_search_keyboard_selection_permissions_and_session_reset() {
 		let ctx = egui::Context::default();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		// The emoji tab's frecency settings read is not under test here.
 		state.gifs.sync_attempted = true;
@@ -3679,7 +3957,7 @@ mod tests {
 		// node list, so every frame must keep the focused widget registered as a node.
 		let ctx = egui::Context::default();
 		ctx.enable_accesskit();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		state.gifs.sync_attempted = true;
 		let message = Id(500);
@@ -3759,7 +4037,7 @@ mod tests {
 	#[test]
 	fn sticker_picker_search_keyboard_send_preserves_draft_and_resets_session() {
 		let ctx = egui::Context::default();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		test_support::seed_stickers(&mut state);
 		let channel = state.selected.unwrap();
@@ -3840,7 +4118,7 @@ mod tests {
 	#[test]
 	fn gif_search_keeps_focus_when_the_back_button_appears() {
 		let ctx = egui::Context::default();
-		crate::emoji::install(&ctx).unwrap();
+		crate::emoji::install(&ctx);
 		let mut state = test_support::demo_state();
 		let channel = state.selected.unwrap();
 		let mut picker = Picker {
@@ -4046,6 +4324,9 @@ mod tests {
 				id: Id(1),
 				name: "Synthetic server".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: Some(
 					(1..=1000)
 						.map(|id| model::CustomEmoji {
@@ -4061,6 +4342,8 @@ mod tests {
 			}],
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(2),
 				guild: None,
@@ -4074,16 +4357,17 @@ mod tests {
 				message_count: None,
 				icon: None,
 				last_message: None,
+				owner: None,
 			}],
 			..State::default()
 		};
 		let mut custom = CustomMatches::default();
-		custom.update(&state, None, "");
+		custom.update(&state, None, None, "");
 		assert_eq!(custom.len(), 0);
-		custom.update(&state, None, "SYNTHETIC SERVER");
+		custom.update(&state, None, None, "SYNTHETIC SERVER");
 		assert_eq!(custom.len(), CUSTOM_LIMIT);
 		assert_eq!(custom.get(&state, 0).unwrap().1.id, Id(1));
-		custom.update(&state, None, "emoji_999");
+		custom.update(&state, None, None, "emoji_999");
 		assert_eq!(custom.get(&state, 0).unwrap().1.id, Id(999));
 		let mut picker = Picker {
 			open: true,

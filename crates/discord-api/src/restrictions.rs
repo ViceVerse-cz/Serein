@@ -301,15 +301,21 @@ mod tests {
 	}
 
 	#[tokio::test]
-	async fn malformed_scoped_429_stops_unrelated_reads_too() {
+	async fn malformed_scoped_429_still_holds_its_route_without_ending_the_session() {
 		let (api, served) = serve_status(&[r#"{"code":40003}"#], "429 Too Many Requests").await;
 		assert_eq!(
 			api.open_dm(model::Id(7), None, None).await.err(),
-			Some(Failure::ServiceBlocked)
+			Some(Failure::ProtocolAt(OPENING_TOO_FAST))
 		);
-		assert_eq!(
-			api.request(Method::GET, "/users/@me", None).await,
-			Err(Failure::ServiceBlocked)
+		assert!(!api.stopped());
+		// The unreadable penalty still holds every request for the malformed-429 minute.
+		assert!(*api.cooldown.lock().await > Instant::now() + Duration::from_secs(30));
+		assert!(
+			api.restrictions
+				.lock()
+				.unwrap()
+				.check(&Method::POST, OPEN_DM, Instant::now())
+				.is_err()
 		);
 		assert_eq!(served.load(Ordering::SeqCst), 1);
 	}

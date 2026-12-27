@@ -48,6 +48,23 @@ pub enum InterfaceTweak {
 	/// Primary-clicking the composer attachment button chooses files; right-click and keyboard
 	/// activation open its menu.
 	DirectUploadButton,
+	/// Links in messages you send lose known tracking parameters (such as `utm_*`, `fbclid`
+	/// or `si`) just before sending; the rest of the text is unchanged.
+	CleanOutgoingLinks,
+	/// Files you attach are renamed to a random name that keeps the extension.
+	AnonymousUploadNames,
+	/// Emoji picker cells and reaction chips gain a context-menu entry that copies the emoji
+	/// as message markup, such as `<:name:id>` for a custom emoji.
+	CopyEmojiMarkup,
+	/// Image context menus gain "Search image with" entries that open a reverse image search
+	/// for the image's public link in the browser.
+	ReverseImageSearch,
+	/// Light text on dark surfaces is drawn from raw glyph coverage, without the default
+	/// thickening of its edges; light mode is unchanged.
+	ThinDarkText,
+	/// Regular text uses font weight 300 instead of 400 where the interface font has a lighter
+	/// face; medium and semibold text is unchanged.
+	LightText,
 }
 
 /// Activation or panel output that sets the plugin's interface tweaks, preserving `Output`

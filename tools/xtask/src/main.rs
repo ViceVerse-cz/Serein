@@ -314,11 +314,13 @@ fn package() -> Result<(), String> {
 		root.join(exe)
 	};
 	if cfg!(windows) {
-		std::fs::copy(
-			"packaging/windows/install-notifications.ps1",
-			root.join("install-notifications.ps1"),
-		)
-		.map_err(|e| e.to_string())?;
+		for file in ["install-notifications.ps1", "setup.ps1"] {
+			std::fs::copy(
+				PathBuf::from("packaging/windows").join(file),
+				root.join(file),
+			)
+			.map_err(|e| e.to_string())?;
+		}
 	}
 	let source = std::env::var_os("CARGO_TARGET_DIR")
 		.map_or_else(|| PathBuf::from("target"), PathBuf::from)

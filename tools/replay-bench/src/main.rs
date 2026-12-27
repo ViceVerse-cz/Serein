@@ -98,6 +98,8 @@ fn navigation(conversations: u64, padding: u64) {
 		.map(Id)
 		.map(|id| model::Channel {
 			user_limit: None,
+			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id,
 			guild: None,
@@ -111,6 +113,7 @@ fn navigation(conversations: u64, padding: u64) {
 			tags: None,
 			message_count: None,
 			icon: None,
+			owner: None,
 		})
 		.collect();
 	state.invalidate_navigation();
@@ -202,6 +205,8 @@ fn hover_navigation() {
 	state.channels = (100..140)
 		.map(|id| model::Channel {
 			user_limit: None,
+			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: None,
@@ -215,6 +220,7 @@ fn hover_navigation() {
 			tags: None,
 			message_count: None,
 			icon: None,
+			owner: None,
 		})
 		.collect();
 	state.invalidate_navigation();

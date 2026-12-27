@@ -142,7 +142,13 @@ impl Audio {
 		context: &eframe::egui::Context,
 		demo: bool,
 	) -> Result<(), &'static str> {
-		let (url, expected, soundcloud) = if origin == ui::AudioOrigin::Embed {
+		let (url, expected, soundcloud) = if origin == ui::AudioOrigin::Sound {
+			// Only the ID is taken from the caller; its first range reports the size.
+			let id = attachment.id;
+			let url = format!("https://cdn.discordapp.com/soundboard-sounds/{id}");
+			let url = url.parse().map_err(|_| "Audio link unavailable")?;
+			((!demo).then_some(url), None, None)
+		} else if origin == ui::AudioOrigin::Embed {
 			if demo {
 				(None, None, None)
 			} else if let Some(track) = attachment
@@ -369,8 +375,7 @@ async fn fetch(
 	if expected == 0 || expected > MAX_FIXTURE_BYTES {
 		return Err(TOO_LARGE);
 	}
-	let client = wreq::Client::builder()
-		.no_proxy()
+	let client = client_core::fingerprint::client_builder()
 		.redirect(wreq::redirect::Policy::none())
 		.timeout(Duration::from_secs(60))
 		.build()
@@ -967,7 +972,7 @@ fn check_large_attachment_admission() {
 			}
 		}
 	}
-	for size in [0, 100 * 1024 * 1024 + 1] {
+	for size in [0, 1024 * 1024 * 1024 + 1] {
 		attachment.size = size;
 		assert!(
 			audio

@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
+// NSFilenamesPboardType is deprecated in favor of file-URL pasteboard types, but file drops here are read as path plists; keep the legacy type until that reading is migrated and tested on macOS.
+#![allow(deprecated)]
+
 use std::{ffi::CStr, path::PathBuf};
 
 use objc2::{
@@ -37,7 +40,7 @@ pub(crate) fn dragging_entered(
 	drag_info: &ProtocolObject<dyn NSDraggingInfo>,
 ) -> NSDragOperation {
 	let paths = unsafe { collect_paths(drag_info) };
-	let dl: NSPoint = unsafe { drag_info.draggingLocation() };
+	let dl: NSPoint = drag_info.draggingLocation();
 	let frame: NSRect = this.frame();
 	let position = (dl.x as i32, (frame.size.height - dl.y) as i32);
 
@@ -54,7 +57,7 @@ pub(crate) fn dragging_updated(
 	this: &WryWebView,
 	drag_info: &ProtocolObject<dyn NSDraggingInfo>,
 ) -> NSDragOperation {
-	let dl: NSPoint = unsafe { drag_info.draggingLocation() };
+	let dl: NSPoint = drag_info.draggingLocation();
 	let frame: NSRect = this.frame();
 	let position = (dl.x as i32, (frame.size.height - dl.y) as i32);
 
@@ -82,7 +85,7 @@ pub(crate) fn perform_drag_operation(
 	drag_info: &ProtocolObject<dyn NSDraggingInfo>,
 ) -> Bool {
 	let paths = unsafe { collect_paths(drag_info) };
-	let dl: NSPoint = unsafe { drag_info.draggingLocation() };
+	let dl: NSPoint = drag_info.draggingLocation();
 	let frame: NSRect = this.frame();
 	let position = (dl.x as i32, (frame.size.height - dl.y) as i32);
 

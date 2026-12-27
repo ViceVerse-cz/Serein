@@ -199,7 +199,8 @@ fn optional_modal_select_can_clear_a_default_and_submit() {
 	preview
 		.state
 		.apply_interaction(interactions::Event::Modal {
-			nonce: request.nonce,
+			nonce: Some(request.nonce.clone()),
+			id: None,
 			modal: Box::new(interactions::Modal {
 				id: Id(456),
 				application_id: Id(123),

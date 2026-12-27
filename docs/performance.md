@@ -1,5 +1,225 @@
 # Performance findings
 
+## Headline comparison: Serein vs official Discord
+
+Scenario: browsing channels while joined in a voice channel and streaming screen at 60 FPS on macOS.
+
+| Metric | Official Discord client (Electron) | Serein (native Rust + egui/wgpu) | Advantage |
+|---|:---:|:---:|:---:|
+| **Memory (RAM)** | **1,178.4 MB** *(across 7 helper processes)* | **129.7 MB** *(single unified process)* | **~9× less memory (-89%)** |
+| **CPU usage** | **22.8%** *(renderer + helper processes)* | **8.1%** | **~2.8× lower CPU (-64%)** |
+
+| Official Discord (Electron) | Serein (Native Rust) |
+| :---: | :---: |
+| **RAM: ~1,178.4 MB across 7 processes** | **RAM: 129.7 MB single process** |
+| <img src="screenshots/perf-discord-ram.png" alt="Discord RAM Usage" width="450" /> | <img src="screenshots/perf-serein-ram.png" alt="Serein RAM Usage" width="450" /> |
+| **CPU: 22.8% total** | **CPU: 8.1% total** |
+| <img src="screenshots/perf-discord-cpu.png" alt="Discord CPU Usage" width="450" /> | <img src="screenshots/perf-serein-cpu.png" alt="Serein CPU Usage" width="450" /> |
+
+## Lighter Linux process and large accounts — December 23, 2026
+
+Compared `b5e50059` with this change on Fedora Asahi Remix 44 (kernel 7.2.12, 16 KiB pages), Apple
+M1, 16 GiB RAM, Mesa 26.3.2 (Honeykrisp Vulkan), Rust 1.100.1, the locked dependencies and the
+release profile. The memory runs are offline `--features demo` builds in a headless labwc session
+at 1280×720, one process at a time: RSS, PSS, USS and peak RSS after 6 seconds, then CPU time
+over the next 5 seconds. Medians of three runs each.
+
+| Scenario | Metric | Baseline | After | Delta |
+| --- | --- | ---: | ---: | ---: |
+| `--demo` | RSS | 141.5 MiB | 72.7 MiB | −68.8 MiB (−49%) |
+| `--demo` | PSS | 119.6 MiB | 66.6 MiB | −52.9 MiB (−44%) |
+| `--demo` | USS | 100.6 MiB | 63.2 MiB | −37.4 MiB (−37%) |
+| `--demo` | Peak RSS | 156.4 MiB | 73.6 MiB | −82.8 MiB (−53%) |
+| `--demo --demo-chat` | RSS | 140.3 MiB | 71.6 MiB | −68.7 MiB (−49%) |
+| `--demo --demo-chat` | PSS | 118.9 MiB | 65.7 MiB | −53.2 MiB (−45%) |
+| `--demo --demo-call` | RSS | 142.5 MiB | 74.1 MiB | −68.4 MiB (−48%) |
+| `--demo --demo-call` | PSS | 121.0 MiB | 68.1 MiB | −53.0 MiB (−44%) |
+| `--demo`, Japanese interface | PSS | 155.7 MiB | 86.5 MiB | −69.2 MiB (−44%) |
+| `--demo`, Japanese interface | Peak RSS | 190.0 MiB | 95.0 MiB | −95.0 MiB (−50%) |
+| `--demo` | CPU, first 6 s | 0.51 s | 0.44 s | within run-to-run spread |
+| `--demo --demo-chat` | CPU, first 6 s | 0.86 s | 0.73 s | −0.13 s |
+| `--demo --demo-call` | CPU over 5 s | 0.6% | 0.6% | unchanged |
+
+PSS and USS depend on what else is running: here the compositor itself had LLVM and Gallium loaded,
+so the baseline shared them. In an earlier session, where the baseline shared almost nothing, its
+`--demo` used 136.1 MiB PSS and 133.5 MiB USS, against 69.9 and 69.2 MiB after.
+
+GPU textures counted by `SEREIN_MEMORY_DIAGNOSTICS=1` in `--demo --demo-chat` fell from 20.0 MiB to
+4.3 MiB. Screenshots of `--demo`, `--demo --demo-chat` and the Japanese run were pixel-identical.
+
+Where the memory went, from per-file PSS of the baseline in that earlier session: LLVM 24 MiB,
+WebKitGTK, GTK and what they load about 27 MiB, Gallium 5 MiB and unused Vulkan drivers 3 MiB.
+
+- GTK and WebKitGTK are mapped by the first login or verification window
+  (`crates/platform/src/webkit_linux.rs`). After a login they stay, so a session that began with one
+  keeps that part of the cost until the next start.
+- Vulkan is tried alone before OpenGL, and the Vulkan loader skips Mesa drivers without hardware.
+  Forced onto OpenGL, the process used about 110 MiB PSS in the earlier session. AMD computers still
+  map LLVM where the distribution links it into RADV; that case, Intel, NVIDIA and multi-GPU
+  computers are unmeasured.
+- Twemoji art is decoded in rows of 64 emoji when one is drawn, instead of a 15.75 MiB texture. A
+  row takes about 2 ms here, so a pass decodes at most two and the next passes the rest.
+- The 19 MiB CJK collection, inflated when no installed font covers the text, is a mapped file. The
+  Japanese run has no such system font.
+
+Baseline and result for an account in 100 servers with 200 channels each and 300 direct messages
+come from `crates/ui/tests/large_account.rs`, the median of 200 offline interface passes in a
+release build pinned to one performance core. "Messages" applies one background server message before
+every pass.
+
+| Interface pass | Baseline | After |
+| --- | ---: | ---: |
+| Server channel, nothing new | 0.56 ms | 0.47 ms |
+| Server channel, messages | 5.81 ms | 0.52 ms |
+| Direct message, nothing new | 1.82 ms | 0.52 ms |
+| Direct message, messages | 7.15 ms | 0.57 ms |
+
+A message used to recount the badges of every channel, and each direct-message row used to scan
+every channel for its presence. Now only the servers that received messages are recounted, with a
+full pass at least every 10 seconds of activity for timed mutes, and the recipients are indexed
+until the channel list changes.
+
+`cargo replay` (one warm-up, 40 alternating runs pinned to one performance core) reduced its 100,000
+events in a median 102.0 ms before and 102.1 ms after, and `--wide-channels` its 10,000 in 104.7 and
+104.8 ms: unchanged. The fastest runs took 80.3 and 80.8 ms, and 84.2 and 84.0 ms.
+
+| Package on this computer | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 104,805,312 B | 104,193,216 B | −612,096 B |
+| Installed files (`cargo xtask package --format dir`) | 110,226,431 B | 109,614,337 B | −612,094 B |
+| The same tree, tar and `zstd -19` | 60,323,924 B | 59,735,493 B | −588,431 B |
+
+These are synthetic workloads on one computer. Live accounts, x86-64, other GPUs, and Windows and
+macOS memory are unmeasured; those two share the emoji and large-account changes only.
+
+## Reused Windows screen color-conversion workers — December 2, 2026
+
+At Source quality and 120 fps, each picture has an 8.33 ms frame interval. The screen
+encoder previously started and joined scoped OS threads for the BGRA conversion of each
+picture. The Windows path now keeps up to three workers per active screen encoder and
+converts the last band on the encoder thread.
+
+A local release-mode probe drove `ScreenEncoder::encode` at 120 fps with synthetic
+2560×1440 BGRA pictures and the NVIDIA H.264 Media Foundation transform. The input was
+a fixed RGB gradient with a moving stripe, the encoder used Serein's regular bitrate
+target, and the media timer guard was held for the run. Each variant ran three times
+in alternating order, with 24 warm-up and 240 measured pictures per run. Timings cover
+BGRA-to-NV12 conversion and hardware encode. The machine was a Windows 11 x64 build
+26300 system with a Ryzen 7 9800X3D, 32 GiB RAM and an RTX 5080. Both variants used Rust
+1.100.1, the pinned lockfile, and the same release profile overrides (ThinLTO, 16
+codegen units). The comparison started from `59925a0f` with the same local stream
+recovery changes in both variants.
+
+To reproduce the workload, initialize the BGRA lanes at `(x, y)` with `x / 8`, `y / 5`,
+`(x / 8) ^ (y / 5)` (truncated to bytes), and `255`. Before encoding frame `i`, fill the
+72-pixel strip starting at `(13 * i + y) % (width - 72)` in each row `40..760` with the
+byte `i`. Submit frames on an absolute `i / 120` second schedule, force the first IDR,
+and record wall-clock time immediately around `ScreenEncoder::encode`.
+
+| Metric | Baseline | Reused workers | Delta |
+| --- | ---: | ---: | ---: |
+| Median run p50, conversion and encode | 6.438 ms | 6.128 ms | −0.310 ms |
+| Median run p95, conversion and encode | 7.555 ms | 7.190 ms | −0.365 ms |
+| Median run p99, conversion and encode | 7.698 ms | 7.594 ms | −0.104 ms |
+| Windows executable | 122,648,064 B | 122,668,544 B | +20,480 B |
+| Portable payload (regular files) | 127,748,033 B | 127,768,513 B | +20,480 B |
+| Portable ZIP (.NET optimal compression) | 70,395,444 B | 70,411,218 B | +15,774 B |
+
+All three paired runs stayed within the frame interval on both variants. An earlier baseline
+run had 15 of 240 pictures over the interval. These measurements cover the encoding worker.
+Capture, network delivery, receiver presentation, CPU use and RSS were unmeasured. The
+reporter confirmed that the local build removed the visible stutter in their live stream.
+
+## Shared emoji and sticker artwork — December 16, 2026
+
+Compared the PR parent `563203da` with the artwork and draft recovery changes on
+macOS 15.8.1, Apple M1, 8 GiB RAM, Rust 1.100.1 and the locked dependencies.
+Both native builds used the same local `apple-metal` compatibility override for
+the older SDK. No live account, network artwork or voice session was used.
+
+| Metric | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Emoji PNG resize, µs | 91.72 | 134.54 | +42.82 (+46.7%) |
+| Two-frame APNG to GIF, µs | 658.38 | 1,334.54 | +676.16 (+102.7%) |
+| Lottie first frame to PNG, µs | 110.36 | 314.32 | +203.96 (+184.8%) |
+| Two frames of retained RGBA pixels, bytes | 102,400 | 409,600 | +307,200 (+300%) |
+| Synthetic reducer, 100,000 events, ms | 91.50 | 91.05 | −0.45 (−0.5%) |
+| Voice-enabled release executable, bytes | 102,285,704 | 102,306,008 | +20,304 (+0.02%) |
+
+For the worker timings a temporary Rust harness compiled both revisions of
+`compact_artwork` and `render_lottie` together with their constants and helpers
+(`rustc -O -Clto=fat -Ccodegen-units=1` and the release dependencies).
+Use the 320×160 red PNG and green/blue APNG from
+`artwork_uploads_are_resized_without_dropping_animation` and the 320×320 ellipse
+from `lottie_sticker_renders_to_a_bounded_cached_png`. Prepare inputs once, time
+50 calls per batch with `Instant`, pass each output through `black_box`, and
+check dimensions outside the timer. Alternate the order of the two revisions
+per pair. Discard one warmup pair and take the median of five batch means.
+Observed ranges in µs were 91.6–92.3 vs 134.4–135.1 for PNG, 635–659 vs
+1,320–1,345 for GIF and 110–111 vs 313–315 for Lottie.
+
+The larger outputs cost more worker time. PNG grew from 48×24 to 128×64,
+GIF from 160×80 to 320×160 and Lottie from 160² to 320². The RGBA row is
+width × height × four bytes × two GIF frames before encoding. The 64 MiB
+frame budget can reject longer animations sooner at higher resolution.
+These fixtures exclude downloading, cache hits and UI rendering. A single
+eligible compact link skips upload conversion.
+
+Built with `cargo replay` on each revision, then ran each binary once to warm up
+and five times to measure. Both retained 500 records and an estimated
+431,992–432,477 timeline bytes. Timing ranges overlap (90.70–92.46 vs
+90.62–93.83 ms), so the difference is inconclusive.
+
+`cargo xtask package` built both release executables with voice and no default
+features. Both warned that `rust-objcopy` could not load `libLLVM.dylib` during
+stripping. Sizes are the local binaries before signing. Neither installed nor
+compressed package size was available because the Command Line Tools lacked
+Xcode's `actool` for icon compilation.
+
+## Message text selection exposed to macOS accessibility — November 30, 2026
+
+Compared `cafeac16` with the change on macOS 27.2.1, Apple M2 Pro (10 cores), 16 GiB RAM,
+using the pinned Rust 1.99.1 and `Cargo.lock`, each revision from its own worktree.
+
+Both standard voice-enabled packages were built with `cargo xtask package` (Xcode 27.2) and
+passed `codesign --verify --strict`. Package sizes sum regular files; the ZIP uses
+`ditto -c -k --sequesterRsrc` on `dist`. Every packaged file has the same size in both revisions.
+
+| Package metric | Baseline | After | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 87,812,160 B | 87,812,160 B | 0 B |
+| Installed application bundle | 94,052,787 B | 94,052,787 B | 0 B |
+| Full package payload | 94,125,296 B | 94,125,296 B | 0 B |
+| ZIP archive | 61,455,868 B | 61,455,535 B | −333 B (−0.001%) |
+
+Process samples used release `--no-default-features --features demo` builds of both revisions (wgpu
+on Metal, a 1120 × 760 window on a 2560 × 1440 165 Hz display at 1× scale, empty `SEREIN_DATA_DIR`).
+Each run launched `--demo`, waited 20 s, scrolled `#getting-started` up 10 lines, waited 5 s,
+drag-selected "short synthetic" in "A short synthetic message." with a foreground Cua Driver drag,
+waited 10 s, then sampled 30 s idle. `ps` sampled RSS and cumulative CPU time at 1 s intervals
+(68–70 samples per run, 27–28 in the idle window), plus `footprint` at the end of each run.
+AccessKit-on runs first set `AXManualAccessibility` and walked the AX tree with a Swift probe, and
+walked it again after the selection; only the change reported `AXSelectedText`. Three runs per
+revision and mode, alternating order. No child processes were started.
+
+| Process metric (3 runs each) | Baseline | After |
+| --- | ---: | ---: |
+| Idle CPU, AccessKit off | 1.27–1.45% | 0.03–1.43% |
+| Idle CPU, AccessKit on | 0.00–1.39% | 1.36–1.46% |
+| CPU time, scroll to idle, AccessKit off | 1.00–1.13 s | 0.96–1.44 s |
+| CPU time, probe, scroll, select and probe, AccessKit on | 1.24–1.31 s | 1.24–1.34 s |
+| Settled RSS (idle median), AccessKit off | 128.2–128.4 MiB | 127.2–127.7 MiB |
+| Settled RSS (idle median), AccessKit on | 143.7–161.2 MiB | 143.3–144.2 MiB |
+| Peak RSS, AccessKit off | 146.4–146.9 MiB | 145.5–147.9 MiB |
+| Peak RSS, AccessKit on | 145.4–161.4 MiB | 147.5–158.7 MiB |
+| `phys_footprint` at end / peak, AccessKit off | 69–71 / 96–97 MB | 66–71 / 95–101 MB |
+| `phys_footprint` at end / peak, AccessKit on | 74–77 / 95–101 MB | 73–75 / 97–104 MB |
+
+The idle ranges overlap; there is no measurable difference. Idle CPU is the composer caret
+repainting while the window keeps key focus. In one baseline AccessKit-on run and one
+after AccessKit-off run the window was not key after the drag, so nothing repainted (about 0%);
+the baseline run also settled 17 MiB higher. Frame time and startup latency were not measured.
+
 ## Conversation navigation, timeline layout, and screen conversion — November 27, 2026
 
 Compared with `e5fe9f0b` on macOS 15.8.3 (24H241), Apple M2, 16 GiB RAM, using the
@@ -488,12 +708,14 @@ live validator; inline attachment playback retains its 1080p bound. No sender pr
 encoded access-unit limit, packet repair bound, timing rule or dependency changes.
 
 Each watched stream retains at most eight pending decoded pictures and 128 MiB including the
-latest picture, allocated on demand. With two streams the decoded UI queues are bounded to
-256 MiB in total. Eight packed UHD YUV pictures plus the latest one per stream
+latest picture, allocated on demand. With four streams the decoded UI queues are bounded to
+512 MiB in total. Eight packed UHD YUV pictures plus the latest one per stream
 fit; ordinary 720p/1080p use does not allocate the ceiling. Regression coverage exercises
 UHD YUV presentation/item pressure, RGBA byte pressure, HEVC crop/padding rejection and
 GStreamer sample copying before allocation. These are component bounds, excluding
 native decoder reference pictures, GPU textures and other application allocations.
+The four-stream limit is a calculated bound. No before-and-after runtime measurements
+for four streams or screenshots of the viewer controls are available.
 
 Eight-second synthetic `testsrc2` workloads pass through production clock, stream audio,
 playout and native GStreamer decoding on Linux. Each includes a temporary +200 ms RTP
@@ -1608,7 +1830,7 @@ The same change set also avoids work that was not benchmarked, so no speedup is 
 permission decisions are no longer discarded when an event leaves the guild and channel records
 equal or when an unrelated channel is removed, notification/read-state lookups use the indexed
 channel map instead of a linear scan, and the composer thumbnail reads at most 64 MiB (the decode
-allocation limit) instead of up to the 500 MB upload limit plus a second copy.
+allocation limit) instead of up to the 1 GB upload limit plus a second copy.
 
 Standard no-default-features macOS packages built from both revisions: executable 68,509,584 B in
 both, installed app 74,547,919 B in both, `ditto` ZIP 48,179,547 vs 48,179,867 B (+320 B).
@@ -1809,6 +2031,39 @@ Native capture/interaction remains unavailable (the native helper reports a
 missing pipe). Moving a real window between monitors, native CPU/memory, startup
 and frame latency were not measured. These package measurements and synthetic
 tests do not establish native multi-monitor or live Discord behavior.
+
+## Linux tray unread badge — December 21, 2026
+
+[Before](pr-evidence/linux-tray-unread/before.png) and
+[after](pr-evidence/linux-tray-unread/after.png) compare `680ef252` with the
+unread-badge change. A temporary `tray-debug --demo` fixture ran each revision's
+Linux tray adapter with three synthetic unreads in an isolated Plasma 6.8.4
+session. Spectacle captured the same 1024×640 virtual screen at 1× scale. Each
+image is the same Serein-only crop, enlarged 4× for readability.
+
+The fixture ran on Linux x86-64 (CachyOS, Core i9-9900K, 32 GiB RAM, RTX 3070,
+KWin OpenGL ES). After two seconds of warmup, `/proc` measured CPU time and
+resident memory (RSS) at one-second intervals over five seconds, once per
+revision. The measurements count only the debug tray fixture, excluding the
+compositor, panel, and full Serein app.
+
+| Idle fixture metric | Baseline | Badge | Delta |
+| --- | ---: | ---: | ---: |
+| CPU, one-core share | Below timer resolution | Below timer resolution | Not measurable |
+| Peak / final RSS | 10,416 KiB | 10,508 KiB | +92 KiB (0.9%) |
+
+This single short sample does not establish a performance difference. There
+was no live account, GNOME/Flatpak capture, or full-client runtime measurement.
+
+Both revisions passed `cargo xtask package --format arch` in the same x86-64
+Paru chroot, using Rust 1.100.1, the lockfile, release flags without demo, and
+the standard voice-enabled package. Installed bytes come from `.PKGINFO`.
+
+| Arch release metric | Baseline | Badge | Delta |
+| --- | ---: | ---: | ---: |
+| Executable | 113,307,872 B | 113,309,536 B | +1,664 B (0.0015%) |
+| Installed package | 118,728,987 B | 118,730,651 B | +1,664 B (0.0014%) |
+| Compressed `.pkg.tar.zst` | 64,924,716 B | 64,933,679 B | +8,963 B (0.014%) |
 ## Watched-stream recovery — October 8, 2026
 
 Standard Windows x64 voice-enabled packages (`cargo xtask package`, no demo feature,
@@ -2305,3 +2560,31 @@ seek latency while a track or a proxied audio file streams, and other platforms.
 in use for other work when the change was rebased onto `main`, so an idle sample there would
 not have been comparable, and the earlier samples were taken against a different base with one
 card fewer in the scene.
+
+## Link-embed video player — December 6, 2026
+
+A video link embed with a proxied MP4/MOV/M4V/WebM/MKV file now draws the inline player, which
+decodes one first-frame poster while the stage is visible, instead of a preview image and a
+browser link. Baseline `c69fd445` (`main` `76df5f69` plus the synthetic embed fixture) and a local
+build of the feature commit (`12a27f9b`, not pushed; the pushed commit only drops playback in
+search results, which this scene does not show), Rust 1.100.1, Windows 11 on a Ryzen 5 7600X with
+32 GB RAM, release builds with `--features demo`, thin LTO and 16 codegen units.
+`--demo --demo-video` shows the attachment and the embed, idle, nothing playing. After a 20 s
+warmup, 20 s of process CPU time sampled once a second, alternating builds three times.
+Percentages are of one core; memory is the process working set, settled being the mean of the
+last five samples. Other builds were running on the host during the samples.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| Idle process CPU | 0.31 / 0.15 / 0.08% | 0.31 / 0.23 / 0.00% |
+| Peak working set | 237.7 / 232.9 / 239.7 MiB | 247.6 / 249.2 / 248.9 MiB |
+| Settled working set | 217.9 / 215.0 / 220.6 MiB | 219.7 / 218.2 / 219.3 MiB |
+
+Idle CPU is within noise. Peak memory is 9–16 MiB higher, in line with the embed's stage decoding
+a first-frame poster at startup as the attachment's stage already does; settled memory differs by
+−1 to +3 MiB. The demo plays the bundled fixture, so Discord's media proxy and a real embed video
+were not measured.
+
+`cargo xtask package` of the same revision (shipped fat-LTO profile, no demo): `serein.exe`
+114,535,424 bytes and the `dist` folder 119,635,393 bytes (66,392,801 bytes as a deflate zip).
+`main` was not packaged for comparison.

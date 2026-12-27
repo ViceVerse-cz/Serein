@@ -116,6 +116,7 @@ impl State {
 			p.delivery = Delivery::Rejected;
 			self.status =
 				"Discord requires verification for this message; retry it after the current check";
+			p.reason = Some(self.status);
 		}
 	}
 	/// Builds the one explicit resend that carries the user's solution.
@@ -172,6 +173,7 @@ impl State {
 			.find(|p| p.nonce == pending.nonce && p.delivery == Delivery::Sending)
 		{
 			p.delivery = Delivery::Rejected;
+			p.reason = Some(status);
 		}
 		self.status = status;
 	}
@@ -189,6 +191,8 @@ mod tests {
 		crate::State {
 			channels: vec![model::Channel {
 				user_limit: None,
+				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: model::Id(1),
 				guild: None,
@@ -202,6 +206,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			selected: Some(model::Id(1)),
 			auth: AuthState::Authenticated,

@@ -1,7 +1,7 @@
 //! Embedded application translations. Discord content and protocol locale stay untouched.
 use fluent_templates::{
 	FluentBundle, LanguageIdentifier,
-	fluent_bundle::{FluentArgs, FluentResource},
+	fluent_bundle::{FluentArgs, FluentResource, FluentValue, types::FluentNumberStyle},
 };
 #[cfg(not(test))]
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -137,12 +137,12 @@ impl Language {
 		self.lookup(key, None)
 	}
 
-	fn text_with_args(self, key: &str, values: &[(&'static str, &str)]) -> String {
+	pub fn text_with_args(self, key: &str, values: &[(&'static str, &str)]) -> String {
 		self.text_with_count(key, None, values)
 	}
 
 	/// `$count` is passed as a number, so catalogs can select their plural forms on it.
-	fn text_with_count(
+	pub fn text_with_count(
 		self,
 		key: &str,
 		count: Option<usize>,
@@ -212,6 +212,18 @@ impl Language {
 		let resource = FluentResource::try_new(language.source().to_owned())
 			.unwrap_or_else(|(_, errors)| panic!("invalid Fluent catalog: {errors:?}"));
 		let mut bundle = FluentBundle::new_concurrent(vec![language.identifier().clone()]);
+		bundle.set_formatter(Some(match language {
+			Self::German
+			| Self::Spanish
+			| Self::Italian
+			| Self::PortugueseBrazil
+			| Self::Turkish
+			| Self::Vietnamese => |value, _| format_grouped_number(value, '.'),
+			Self::French | Self::Czech | Self::Polish | Self::Russian => {
+				|value, _| format_grouped_number(value, '\u{00a0}')
+			}
+			_ => |value, _| format_grouped_number(value, ','),
+		}));
 		bundle
 			.add_resource(resource)
 			.unwrap_or_else(|errors| panic!("invalid Fluent messages: {errors:?}"));
@@ -362,6 +374,40 @@ pub(crate) fn current() -> Language {
 		.unwrap_or_default()
 }
 
+fn format_grouped_number(value: &FluentValue<'_>, separator: char) -> Option<String> {
+	let FluentValue::Number(number) = value else {
+		return None;
+	};
+	if !number.options.use_grouping
+		|| number.options.style != FluentNumberStyle::Decimal
+		|| !number.value.is_finite()
+		|| number.value.fract() != 0.0
+		|| number.options.minimum_fraction_digits.is_some()
+		|| number.options.minimum_integer_digits.is_some()
+	{
+		return None;
+	}
+	let raw = number.as_string();
+	let (sign, digits) = raw
+		.strip_prefix('-')
+		.map_or(("", raw.as_ref()), |rest| ("-", rest));
+	if digits.len() < 4 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+		return None;
+	}
+	let mut out = String::with_capacity(sign.len() + digits.len() + (digits.len() - 1) / 3);
+	out.push_str(sign);
+	let head = match digits.len() % 3 {
+		0 => 3,
+		rem => rem,
+	};
+	out.push_str(&digits[..head]);
+	for chunk in digits.as_bytes()[head..].chunks(3) {
+		out.push(separator);
+		out.push_str(std::str::from_utf8(chunk).expect("ASCII digits"));
+	}
+	Some(out)
+}
+
 fn language_from_tag(tag: &str) -> Language {
 	// Chinese uses script/region subtags; other languages keep primary-subtag matching.
 	let normalized = tag
@@ -459,7 +505,7 @@ mod tests {
 			assert_eq!(Language::from_preference(language.preference()), language);
 		}
 		assert_eq!(Language::Czech.text("page-general"), "Obecné");
-		assert_eq!(Language::Japanese.text("page-general"), "一般的な");
+		assert_eq!(Language::Japanese.text("page-general"), "一般");
 		assert_eq!(Language::ChineseTraditional.text("page-general"), "一般");
 		assert_eq!(Language::ChineseSimplified.text("page-general"), "一般");
 		assert_eq!(
@@ -467,15 +513,12 @@ mod tests {
 			"語音及視訊"
 		);
 		assert_eq!(Language::ChineseSimplified.text("page-voice"), "语音及视频");
-		assert_eq!(
-			Language::Czech.text("message-menu-copy"),
-			"Kopírovat zprávu"
-		);
+		assert_eq!(Language::Czech.text("message-menu-copy"), "Kopírovat text");
 		assert_eq!(
 			Language::Czech.text("voice-device-default"),
 			"Výchozí nastavení systému"
 		);
-		assert_eq!(Language::English.text("message-menu-copy"), "Copy message");
+		assert_eq!(Language::English.text("message-menu-copy"), "Copy Text");
 		assert!(Language::English.try_text("Copy message").is_none());
 		assert_eq!(
 			Language::English.text_with_args(
@@ -484,6 +527,20 @@ mod tests {
 			),
 			"Delete \u{2068}General\u{2069}? Its channels will remain in the server. This cannot be undone."
 		);
+	}
+
+	#[test]
+	fn localized_tray_menu_formats_polish_dynamic_labels() {
+		let language = Language::Polish;
+		assert_eq!(language.text("tray-show"), "Pokaż Serein");
+		for count in [1, 2, 5, 22] {
+			let text = language.text_with_count("tray-unread", Some(count), &[]);
+			assert!(text.starts_with("Nieprzeczytane wzmianki i wiadomości prywatne:"));
+			assert!(text.contains(&count.to_string()));
+		}
+		let text = language.text_with_args("tray-in-voice", &[("channel", "Kanał_ą&")]);
+		assert!(text.starts_with("Kanał głosowy:"));
+		assert!(text.contains("Kanał_ą&"));
 	}
 
 	#[test]
@@ -559,7 +616,7 @@ mod tests {
 	}
 
 	#[test]
-	fn complete_catalogs_format_every_english_message_without_fallback() {
+	fn every_catalog_formats_every_english_message_without_fallback() {
 		let english = Language::English.source();
 		let mut args = FluentArgs::new();
 		for variable in english.split('$').skip(1) {
@@ -569,7 +626,10 @@ mod tests {
 				.unwrap();
 			args.set(name, "test");
 		}
-		for language in [Language::Vietnamese, Language::Korean, Language::Russian] {
+		for language in Language::ALL
+			.into_iter()
+			.filter(|language| !matches!(language, Language::System | Language::English))
+		{
 			let catalog = language.load();
 			for count in [0, 1, 2, 5, 100] {
 				args.set("count", count);
@@ -593,6 +653,10 @@ mod tests {
 					"timeline-unread-banner-new-since-more",
 					"settings-idle-after-minutes",
 				] {
+					// French spells "minute(s)" exactly like English.
+					if (language, key) == (Language::French, "settings-idle-after-minutes") {
+						continue;
+					}
 					assert_ne!(
 						Language::lookup_in_bundle(&catalog.bundle, key, Some(&args)),
 						Language::English.lookup(key, Some(&args)),
@@ -604,14 +668,11 @@ mod tests {
 	}
 
 	#[test]
-	fn missing_keys_fall_back_to_english() {
-		set_current(Language::German);
-		assert_eq!(translate("settings-chat-box"), "Chatfenster");
-		assert_eq!(
-			translate("settings-storage-page-your-privacy"),
-			"Ihre Privatsphäre"
-		);
-		assert_eq!(translate("embeds-poll-result-no-votes"), "No one voted");
+	fn russian_typing_verb_is_singular_only_for_one_typist() {
+		set_current(Language::Russian);
+		// CLDR `one` also covers 21 and 31, which are groups that need the plural verb.
+		assert_eq!(translate_count("typing-verb", 1, &[]), " печатает…");
+		assert_eq!(translate_count("typing-verb", 21, &[]), " печатают…");
 	}
 
 	#[test]
@@ -631,5 +692,39 @@ mod tests {
 				Some(Language::Czech)
 			);
 		});
+	}
+
+	#[test]
+	fn formats_grouped_counts_per_locale_while_preserving_plural_selection() {
+		assert!(
+			Language::English
+				.text_with_count("guild-tag-online", Some(999), &[])
+				.contains("999")
+		);
+		for (language, expected_small, expected_large) in [
+			// One representative per grouping-separator class (comma, dot, NBSP);
+			// locales sharing an arm are not pinned individually — the arm
+			// assignment in Language::load is the source of truth.
+			(Language::English, "1,240", "1,234,567"),
+			(Language::German, "1.240", "1.234.567"),
+			(Language::French, "1\u{00a0}240", "1\u{00a0}234\u{00a0}567"),
+		] {
+			let online = language.text_with_count("guild-tag-online", Some(1_240), &[]);
+			assert!(
+				online.contains(expected_small),
+				"{language:?} expected {expected_small:?} in {online:?}"
+			);
+			let members = language.text_with_count("guild-tag-members", Some(1_234_567), &[]);
+			assert!(
+				members.contains(expected_large),
+				"{language:?} expected {expected_large:?} in {members:?}"
+			);
+		}
+		let one =
+			Language::English.text_with_count("timeline-folded-blocked-messages", Some(1), &[]);
+		let many =
+			Language::English.text_with_count("timeline-folded-blocked-messages", Some(1_240), &[]);
+		assert!(one.contains("Blocked Message") && !one.contains("Messages"));
+		assert!(many.contains("1,240") && many.contains("Blocked Messages"));
 	}
 }

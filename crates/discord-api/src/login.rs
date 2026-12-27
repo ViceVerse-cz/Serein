@@ -174,7 +174,6 @@ struct Answer {
 }
 
 pub struct LoginApi {
-	client: Client,
 	proxy: Mutex<ProxyState>,
 	/// Discord's pre-login fingerprint, asked for once per sign-in screen. `Some(None)` after
 	/// an attempt that got none, so a failure is not asked for again on every request.
@@ -183,16 +182,10 @@ pub struct LoginApi {
 	base: String,
 }
 impl LoginApi {
-	/// None waits for extension configuration, as authenticated REST does.
-	pub fn new(
-		receiver: tokio::sync::watch::Receiver<Option<proxy::ApiProxy>>,
-	) -> Result<Self, Failure> {
+	/// Waits for Serein's network route, as authenticated REST does.
+	pub fn new() -> Result<Self, Failure> {
 		Ok(Self {
-			client: api_client(&proxy::ApiProxy::Direct)?,
-			proxy: Mutex::new(ProxyState {
-				receiver,
-				cached: None,
-			}),
+			proxy: Mutex::new(ProxyState::new()),
 			fingerprint: Mutex::new(None),
 			#[cfg(test)]
 			base: API_ORIGIN.into(),
@@ -205,8 +198,8 @@ impl LoginApi {
 		return self.base.as_str();
 	}
 	async fn client(&self) -> Result<Client, LoginError> {
-		// A proxy extension that never reports a route must not leave the form waiting.
-		let route = async { self.proxy.lock().await.client(&self.client).await };
+		// A route that never becomes ready must not leave the form waiting.
+		let route = async { self.proxy.lock().await.client().await };
 		tokio::time::timeout(ROUTE_WAIT, route)
 			.await
 			.map_err(|_| LoginError::NoRoute)?
@@ -222,9 +215,8 @@ impl LoginApi {
 			return known.clone();
 		}
 		// The page itself loads first, and names the web build these requests report.
-		let route = self.proxy.lock().await.receiver.borrow().clone();
-		if let Some(route) = route {
-			crate::read_build_number(&route).await;
+		if self.proxy.lock().await.ready() {
+			crate::read_build_number().await;
 		}
 		#[derive(serde::Deserialize)]
 		struct Experiments {

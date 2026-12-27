@@ -82,6 +82,10 @@ impl LoginView {
 		parent: Arc<winit::window::Window>,
 		wake: impl Fn() + Send + Sync + 'static,
 	) -> Result<Self, Failure> {
+		crate::webkit_linux::load().map_err(|error| {
+			eprintln!("Linux login: WebKitGTK 6.0 is unavailable: {error}");
+			Failure::ProtocolAt(client_core::auth::WEBKIT_MISSING)
+		})?;
 		gtk4::init().map_err(|_| Failure::ProtocolAt("Linux login window unavailable"))?;
 		crate::ensure_webkit_locale().map_err(Failure::ProtocolAt)?;
 		crate::ensure_gtk_application_id();
@@ -430,7 +434,8 @@ fn discord_api_uri(value: &str) -> bool {
 				return false;
 			};
 			!version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit())
-		}) && segments.next().is_some()
+		})
+		&& segments.next().is_some()
 }
 
 #[cfg(test)]

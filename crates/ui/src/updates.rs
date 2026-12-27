@@ -11,10 +11,89 @@ pub struct LogEntry {
 	pub sections: Vec<(String, Vec<String>)>,
 }
 
+/// Host-owned update status, kept semantic so changing the UI language also changes
+/// an already displayed status. Worker diagnostics remain data, not translation keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum UpdateStatus {
+	#[default]
+	NotChecked,
+	ChannelNotChecked,
+	DemoAvailable,
+	DemoReady,
+	DemoRestart,
+	DebugDisabled,
+	PreferencesRequired,
+	Downloaded,
+	Ready,
+	WorkerStopped,
+	Preparing,
+	RateLimited,
+	Checking,
+	UpToDate,
+	Downloading(String),
+	AvailableFlatpak(String),
+	AvailableNix(String),
+	AvailableCommand {
+		version: String,
+		command: String,
+	},
+	Available(String),
+	Failed(String),
+}
+
+impl UpdateStatus {
+	pub fn localized(&self) -> String {
+		use crate::i18n::{translate, translate_args};
+		let key = match self {
+			Self::NotChecked => "updates-not-checked",
+			Self::ChannelNotChecked => "updates-status-channel-not-checked",
+			Self::DemoAvailable => "updates-status-demo-available",
+			Self::DemoReady => "updates-status-demo-ready",
+			Self::DemoRestart => "updates-status-demo-restart",
+			Self::DebugDisabled => {
+				"updates-update-settings-update-checks-are-disabled-in-debug-builds"
+			}
+			Self::PreferencesRequired => "updates-status-preferences-required",
+			Self::Downloaded => "updates-status-downloaded",
+			Self::Ready => "updates-status-ready",
+			Self::WorkerStopped => "updates-status-worker-stopped",
+			Self::Preparing => "updates-status-preparing",
+			Self::RateLimited => "updates-status-rate-limited",
+			Self::Checking => "updates-status-checking",
+			Self::UpToDate => "updates-status-up-to-date",
+			Self::Downloading(version) => {
+				return translate_args("updates-status-downloading", &[("version", version)]);
+			}
+			Self::AvailableFlatpak(version) => {
+				return translate_args(
+					"updates-status-available-flatpak",
+					&[("version", version), ("command", "flatpak update")],
+				);
+			}
+			Self::AvailableNix(version) => {
+				return translate_args("updates-status-available-nix", &[("version", version)]);
+			}
+			Self::AvailableCommand { version, command } => {
+				return translate_args(
+					"updates-status-available-command",
+					&[("version", version), ("command", command)],
+				);
+			}
+			Self::Available(version) => {
+				return translate_args("updates-status-available", &[("version", version)]);
+			}
+			Self::Failed(detail) => {
+				return translate_args("updates-status-failed", &[("detail", detail)]);
+			}
+		};
+		translate(key)
+	}
+}
+
 pub struct Updates {
 	pub auto_update: bool,
 	pub nightly: bool,
-	pub status: String,
+	pub status: UpdateStatus,
 	pub busy: bool,
 	pub available: bool,
 	pub ready: bool,
@@ -26,6 +105,8 @@ pub struct Updates {
 	pub download_requested: bool,
 	pub restart_requested: bool,
 	pub copied_diagnostics: Option<f64>,
+	/// Feedback for the copy button of the update status in the settings page.
+	pub copied_status: Option<f64>,
 	/// Feedback for the copy button of the diagnostic log's recent lines.
 	pub copied_log: Option<f64>,
 	pub copied_command: Option<f64>,
@@ -33,13 +114,17 @@ pub struct Updates {
 	pub banner_dismissed: Option<bool>,
 	/// Recent releases on the selected channel, newest first.
 	pub log: Vec<LogEntry>,
+	/// Expanded-entry choice for the log: outer None = no choice yet (the
+	/// newest entry expands), Some(None) = all collapsed by the visitor,
+	/// Some(Some(version)) = that version is expanded.
+	pub log_expanded: Option<Option<String>>,
 }
 impl Default for Updates {
 	fn default() -> Self {
 		Self {
 			auto_update: false,
 			nightly: true,
-			status: "Updates have not been checked yet.".into(),
+			status: UpdateStatus::default(),
 			busy: false,
 			available: false,
 			ready: false,
@@ -51,10 +136,12 @@ impl Default for Updates {
 			download_requested: false,
 			restart_requested: false,
 			copied_diagnostics: None,
+			copied_status: None,
 			copied_log: None,
 			copied_command: None,
 			banner_dismissed: None,
 			log: Vec::new(),
+			log_expanded: None,
 		}
 	}
 }
@@ -95,7 +182,7 @@ impl MessagingUi {
 			)
 		};
 		let label = crate::i18n::translate_if_key(label);
-		let status = self.updates.status.clone();
+		let status = self.updates.status.localized();
 		// Reserve the row and interact with it *before* the dismiss button below is added, so
 		// that button (registered after, "updates-shows-update-banner-on-top") keeps first claim on an overlapping click.
 		let (rect, response) =
@@ -139,10 +226,7 @@ impl MessagingUi {
 		});
 		response
 			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
-		let open = !dismiss
-			&& response
-				.on_hover_text(crate::i18n::translate_if_key(&status))
-				.clicked();
+		let open = !dismiss && response.on_hover_text(status).clicked();
 		if dismiss {
 			self.updates.banner_dismissed = Some(ready);
 		}
@@ -153,13 +237,33 @@ impl MessagingUi {
 
 	/// Gateway-recovery notice stacked into the account card, styled like the update banner but
 	/// tinted with the warning colour. The whole row requests an immediate reconnect.
-	pub(super) fn reconnecting_banner(&mut self, ui: &mut egui::Ui, first: bool) {
+	/// `connecting`: the saved navigation is shown while the first connection is still being
+	/// made, which a reconnect request cannot speed up, so the row is a plain status.
+	pub(super) fn reconnecting_banner(&mut self, ui: &mut egui::Ui, first: bool, connecting: bool) {
 		let colors = design::palette(ui);
-		let label = crate::i18n::translate("reconnecting");
+		let label = if connecting {
+			format!(
+				"{}…",
+				crate::i18n::translate("main-restoring-connecting-to-discord")
+			)
+		} else {
+			crate::i18n::translate("reconnecting")
+		};
 		let action = crate::i18n::translate("reconnect-now");
-		let (rect, response) =
-			ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), egui::Sense::click());
-		let hovered = response.hovered() || response.has_focus();
+		let tint = if connecting {
+			colors.muted
+		} else {
+			colors.warning
+		};
+		let (rect, response) = ui.allocate_exact_size(
+			egui::vec2(ui.available_width(), 32.0),
+			if connecting {
+				egui::Sense::hover()
+			} else {
+				egui::Sense::click()
+			},
+		);
+		let hovered = !connecting && (response.hovered() || response.has_focus());
 		let top = if first { 8 } else { 0 };
 		ui.painter().rect_filled(
 			rect,
@@ -169,9 +273,7 @@ impl MessagingUi {
 				sw: 0,
 				se: 0,
 			},
-			colors
-				.warning
-				.gamma_multiply(if hovered { 0.18 } else { 0.12 }),
+			tint.gamma_multiply(if hovered { 0.18 } else { 0.12 }),
 		);
 		let mut content = ui.new_child(
 			egui::UiBuilder::new()
@@ -181,12 +283,18 @@ impl MessagingUi {
 		let ui = &mut content;
 		ui.spacing_mut().item_spacing.x = 8.0;
 		let (mark, _) = ui.allocate_exact_size(egui::vec2(15.0, 15.0), egui::Sense::hover());
-		icons::paint(ui.painter(), icons::Icon::Reload, mark, colors.warning);
+		icons::paint(ui.painter(), icons::Icon::Reload, mark, tint);
 		ui.add(
-			egui::Label::new(design::medium(ui, &label, 12.0).color(colors.warning))
+			egui::Label::new(design::medium(ui, &label, 12.0).color(tint))
 				.truncate()
 				.selectable(false),
 		);
+		if connecting {
+			response.widget_info(|| {
+				egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), &label)
+			});
+			return;
+		}
 		ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 			let color = if hovered {
 				colors.warning
@@ -363,21 +471,51 @@ impl MessagingUi {
 					if self.updates.busy {
 						ui.add(egui::Spinner::new().size(16.0));
 					}
-					// Reserve the action's width before laying out the status beside it.
 					ui.vertical(|ui| {
 						ui.spacing_mut().item_spacing.y = 2.0;
 						ui.label(
 							design::semibold(ui, format!("Serein {}", self.build.version), 17.0)
 								.color(colors.text_strong),
 						);
-						ui.add(
-							egui::Label::new(
-								egui::RichText::new(&self.updates.status)
-									.size(13.0)
-									.color(colors.muted),
+						// The status can carry the helper's exit details and a long log tail,
+						// so it is truncated on screen but full on hover and copyable.
+						// Lay the button out first so the label truncates in the space
+						// left after the button instead of running underneath it.
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+							ui.spacing_mut().item_spacing.x = 8.0;
+							let status = self.updates.status.localized();
+							let copied = self
+								.updates
+								.copied_status
+								.is_some_and(|until| ui.input(|i| i.time) < until);
+							if design::button(
+								ui,
+								&crate::i18n::translate(if copied {
+									"updates-update-settings-copied"
+								} else {
+									"updates-update-settings-copy"
+								}),
+								design::ButtonKind::Outline,
 							)
-							.truncate(),
-						);
+							.clicked()
+							{
+								let now = ui.input(|i| i.time);
+								ui.ctx().copy_text(status.clone());
+								let until = now + 2.5;
+								self.updates.copied_status = Some(until);
+								ui.ctx()
+									.request_repaint_after(std::time::Duration::from_secs_f64(
+										(until - now).max(0.0),
+									));
+							}
+							ui.add(
+								egui::Label::new(
+									egui::RichText::new(&status).size(13.0).color(colors.muted),
+								)
+								.truncate(),
+							)
+							.on_hover_text(&status);
+						});
 					});
 				});
 			});
@@ -400,8 +538,8 @@ impl MessagingUi {
 					),
 				);
 			}
+			self.update_log(ui);
 		});
-		self.update_log(ui);
 		design::group(
 			ui,
 			&crate::i18n::translate("updates-update-settings-preferences"),
@@ -663,55 +801,169 @@ fn log_level_label(level: diagnostics::Level) -> String {
 	})
 }
 
+/// Resolves the expanded log entry from the stored choice: no choice yet
+/// expands the newest entry, an explicit collapse expands nothing, and a
+/// stale choice falls back to the newest entry.
+fn expanded_log_entry<'a>(log: &'a [LogEntry], choice: &Option<Option<String>>) -> Option<&'a str> {
+	match choice {
+		Some(Some(version)) => log
+			.iter()
+			.find(|entry| &entry.version == version)
+			.or_else(|| log.first())
+			.map(|entry| entry.version.as_str()),
+		Some(None) => None,
+		None => log.first().map(|entry| entry.version.as_str()),
+	}
+}
+
 impl MessagingUi {
-	/// What changed between the running build and the newest release; hidden when up to date.
-	fn update_log(&self, ui: &mut egui::Ui) {
+	/// Recent releases on the channel with their notes, rendered inside the
+	/// updater card under its header. Entries form an accordion: the newest
+	/// (or the visitor's last choice) is expanded and expanding another entry
+	/// collapses the rest. The running build's entry is titled by its
+	/// relationship to this installation instead of repeating its version,
+	/// which the card header already shows.
+	fn update_log(&mut self, ui: &mut egui::Ui) {
 		if self.updates.log.is_empty() {
+			self.updates.log_expanded = None;
 			return;
 		}
+		let expanded =
+			expanded_log_entry(&self.updates.log, &self.updates.log_expanded).map(str::to_owned);
+		self.updates.log_expanded = Some(expanded.clone());
+		let mut requested: Option<Option<String>> = None;
 		let colors = design::palette(ui);
-		design::group(ui, &crate::i18n::translate("updates-update-log"), |ui| {
-			for (index, entry) in self.updates.log.iter().enumerate() {
-				if index > 0 {
-					design::card_divider(ui);
-				}
-				let title = format!("Serein {}", entry.version);
-				egui::CollapsingHeader::new(
-					design::semibold(ui, &title, 14.0).color(colors.text_strong),
-				)
-				.id_salt(("update-log", &entry.version))
-				.default_open(index == 0)
-				.show(ui, |ui| {
-					if !entry.date.is_empty() {
-						ui.label(
-							egui::RichText::new(&entry.date)
-								.size(12.0)
-								.color(colors.muted),
-						);
-					}
-					for (heading, items) in &entry.sections {
-						if !heading.is_empty() {
-							ui.add_space(4.0);
-							ui.label(design::semibold(ui, heading, 13.0).color(colors.text_strong));
-						}
-						for item in items {
-							ui.horizontal_top(|ui| {
-								ui.label(egui::RichText::new("•").size(13.0).color(colors.muted));
-								ui.add(
-									egui::Label::new(egui::RichText::new(item).size(13.0)).wrap(),
-								);
-							});
-						}
-					}
-				});
+		design::card_divider(ui);
+		for (index, entry) in self.updates.log.iter().enumerate() {
+			if index > 0 {
+				design::card_divider(ui);
 			}
-		});
+			let open = expanded.as_deref() == Some(entry.version.as_str());
+			let title = if entry.version == self.build.version {
+				crate::i18n::translate("updates-update-log-in-this-update")
+			} else {
+				format!("Serein {}", entry.version)
+			};
+			let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
+				ui.ctx(),
+				ui.make_persistent_id(("update-log", &entry.version)),
+				open,
+			);
+			state.set_open(open);
+			let mut toggle = false;
+			let mut header = state.show_header(ui, |ui| {
+				toggle |= ui
+					.add(
+						egui::Label::new(
+							design::semibold(ui, title, 14.0).color(colors.text_strong),
+						)
+						.sense(egui::Sense::click()),
+					)
+					.clicked();
+			});
+			if toggle {
+				header.toggle();
+			}
+			if header.is_open() != open {
+				requested = Some(header.is_open().then(|| entry.version.clone()));
+			}
+			header.body(|ui| {
+				if !entry.date.is_empty() {
+					ui.label(
+						egui::RichText::new(&entry.date)
+							.size(12.0)
+							.color(colors.muted),
+					);
+				}
+				for (heading, items) in &entry.sections {
+					if !heading.is_empty() {
+						ui.add_space(4.0);
+						ui.label(design::semibold(ui, heading, 13.0).color(colors.text_strong));
+					}
+					for item in items {
+						ui.horizontal_top(|ui| {
+							ui.label(
+								egui::RichText::new("\u{2022}")
+									.size(13.0)
+									.color(colors.muted),
+							);
+							ui.add(egui::Label::new(egui::RichText::new(item).size(13.0)).wrap());
+						});
+					}
+				}
+			});
+		}
+		if let Some(requested) = requested {
+			self.updates.log_expanded = Some(requested);
+		}
 	}
 }
 
 #[cfg(test)]
 mod tests {
-	use crate::{MessagingUi, State};
+	use super::UpdateStatus;
+	use crate::{MessagingUi, State, i18n, updates::LogEntry};
+
+	#[test]
+	fn existing_update_statuses_follow_language_changes_and_preserve_arguments() {
+		let version = "99.1.0-nightly.123.1";
+		let command = "sudo dnf upgrade serein";
+		let detail = "diagnostic { $version }: updates-not-checked";
+		let cases = [
+			(UpdateStatus::NotChecked, vec![]),
+			(UpdateStatus::ChannelNotChecked, vec![]),
+			(UpdateStatus::DemoAvailable, vec!["99.0.0"]),
+			(UpdateStatus::DemoReady, vec![]),
+			(UpdateStatus::DemoRestart, vec![]),
+			(UpdateStatus::DebugDisabled, vec![]),
+			(UpdateStatus::PreferencesRequired, vec![]),
+			(UpdateStatus::Downloaded, vec![]),
+			(UpdateStatus::Ready, vec![]),
+			(UpdateStatus::WorkerStopped, vec![]),
+			(UpdateStatus::Preparing, vec![]),
+			(UpdateStatus::RateLimited, vec![]),
+			(UpdateStatus::Checking, vec![]),
+			(UpdateStatus::UpToDate, vec![]),
+			(UpdateStatus::Downloading(version.into()), vec![version]),
+			(
+				UpdateStatus::AvailableFlatpak(version.into()),
+				vec![version, "flatpak update"],
+			),
+			(
+				UpdateStatus::AvailableNix(version.into()),
+				vec![version, "Nix"],
+			),
+			(
+				UpdateStatus::AvailableCommand {
+					version: version.into(),
+					command: command.into(),
+				},
+				vec![version, command],
+			),
+			(UpdateStatus::Available(version.into()), vec![version]),
+			(UpdateStatus::Failed(detail.into()), vec![detail]),
+		];
+		for (status, arguments) in cases {
+			i18n::set_current(i18n::Language::English);
+			let english = status.localized();
+			assert!(!english.starts_with("Unknown localization key:"));
+			for language in i18n::Language::ALL
+				.into_iter()
+				.filter(|l| !matches!(*l, i18n::Language::System | i18n::Language::English))
+			{
+				i18n::set_current(language);
+				let localized = status.localized();
+				assert_ne!(localized, english, "{language:?}: {status:?}");
+				assert!(!localized.trim().is_empty());
+				assert!(!localized.starts_with("Unknown localization key:"));
+				for arg in &arguments {
+					assert!(localized.contains(*arg), "{language:?}: {localized}");
+				}
+			}
+			i18n::set_current(i18n::Language::English);
+			assert_eq!(status.localized(), english);
+		}
+	}
 
 	/// Rectangles of the banner's text and icon shapes, in paint order.
 	fn scan(
@@ -827,6 +1079,75 @@ mod tests {
 		assert!(
 			text.iter()
 				.any(|(label, rect)| label == "Restart to update" && rect.top() > 100.0)
+		);
+	}
+
+	#[test]
+	fn expanding_a_log_entry_collapses_the_others_and_can_close_all() {
+		let ctx = egui::Context::default();
+		crate::fonts::install(&ctx);
+		crate::design::apply(&ctx);
+		let mut state = test_support::demo_state();
+		let mut view = MessagingUi {
+			hide_title_bar: true,
+			..Default::default()
+		};
+		view.updates.log = ["3.0.0", "2.0.0", "1.0.0"]
+			.into_iter()
+			.map(|version| LogEntry {
+				version: version.into(),
+				sections: vec![("Features".into(), vec![format!("notes for {version}")])],
+				..Default::default()
+			})
+			.collect();
+		view.open_update_settings();
+		let (text, _) = scan(&ctx, &mut view, &mut state);
+		assert!(
+			text.iter().any(|(label, _)| label == "notes for 3.0.0"),
+			"newest entry starts expanded"
+		);
+		assert!(!text.iter().any(|(label, _)| label == "notes for 2.0.0"));
+		let second = text
+			.iter()
+			.find(|(label, _)| label == "Serein 2.0.0")
+			.map(|(_, rect)| rect.center())
+			.expect("second entry title");
+		let click = |ctx: &egui::Context, view: &mut MessagingUi, state: &mut State, pos| {
+			for pressed in [true, false] {
+				let output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(egui::Rect::from_min_size(
+							egui::Pos2::ZERO,
+							egui::vec2(1200.0, 760.0),
+						)),
+						focused: true,
+						events: vec![
+							egui::Event::PointerMoved(pos),
+							egui::Event::PointerButton {
+								pos,
+								button: egui::PointerButton::Primary,
+								pressed,
+								modifiers: egui::Modifiers::NONE,
+							},
+						],
+						..Default::default()
+					},
+					|ui| {
+						view.show(ui, state);
+					},
+				);
+				output.drop_without_applying_deltas();
+			}
+		};
+		click(&ctx, &mut view, &mut state, second);
+		assert_eq!(view.updates.log_expanded, Some(Some("2.0.0".into())));
+		click(&ctx, &mut view, &mut state, second);
+		assert_eq!(view.updates.log_expanded, Some(None));
+		scan(&ctx, &mut view, &mut state);
+		assert_eq!(
+			view.updates.log_expanded,
+			Some(None),
+			"a closed accordion stays closed on later frames"
 		);
 	}
 }

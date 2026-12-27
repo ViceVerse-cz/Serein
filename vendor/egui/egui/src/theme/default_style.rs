@@ -1,4 +1,4 @@
-use emath::{Align2, Vec2};
+use emath::Vec2;
 use epaint::{Color32, Margin};
 
 use crate::{
@@ -160,7 +160,9 @@ impl StyleProvider<TextEditStyle> for DefaultStyle {
                 min_size: Vec2::new(0.0, style.spacing.interact_size.y),
                 gap: style.spacing.icon_spacing,
                 text_style: text,
-                align2: Some(Align2::LEFT_TOP),
+                // Serein: leave the alignment to the text edit, which centers a single line and
+                // keeps several lines at the top.
+                align2: None,
                 ..Default::default()
             },
             hint_text_color: style.visuals.weak_text_color(),

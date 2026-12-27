@@ -175,10 +175,12 @@ pub fn encode_patch(current: &Settings, enabled: bool) -> Result<String, DecodeE
 	Ok(STANDARD.encode(patch))
 }
 
-/// Status and custom status from the same settings field activity sharing already preserves.
+/// Status, custom status and the timed-status expiry (`status_expires_at_ms`, field 4) from the
+/// same settings field activity sharing already preserves.
 pub fn account_presence(settings: &Settings) -> Result<model::OwnPresence, DecodeError> {
 	let mut status = None;
 	let mut custom = None;
+	let mut status_expires = None;
 	for field in fields(&settings.status_wire)? {
 		match field.number {
 			1 => {
@@ -198,6 +200,12 @@ pub fn account_presence(settings: &Settings) -> Result<model::OwnPresence, Decod
 				}
 				custom = Some(custom_status(field.message()?)?);
 			}
+			4 => {
+				if status_expires.is_some() {
+					return Err(DecodeError);
+				}
+				status_expires = Some(field.fixed64()?);
+			}
 			_ => {}
 		}
 	}
@@ -209,6 +217,7 @@ pub fn account_presence(settings: &Settings) -> Result<model::OwnPresence, Decod
 		status: status.unwrap_or_default(),
 		custom_status,
 		expires_at_ms,
+		status_expires_at_ms: status_expires.filter(|value| *value != 0),
 	};
 	if !presence.custom_status.is_empty() && !presence.valid() {
 		return Err(DecodeError);
@@ -216,7 +225,7 @@ pub fn account_presence(settings: &Settings) -> Result<model::OwnPresence, Decod
 	Ok(presence)
 }
 
-/// Replace status and custom status. Game sharing and unknown status fields stay.
+/// Replace status, its expiry and custom status. Game sharing and unknown status fields stay.
 pub fn encode_account_presence(
 	current: &Settings,
 	presence: &model::OwnPresence,
@@ -228,17 +237,10 @@ pub fn encode_account_presence(
 	let mut previous_custom: Option<Vec<u8>> = None;
 	let mut previous_text = String::new();
 	let mut previous_expires = None;
-	let mut previous_status = String::new();
-	let mut status_expiry: Option<Vec<u8>> = None;
 	for field in fields(&current.status_wire)? {
 		match field.number {
-			1 => previous_status = string_value(field.message()?)?,
-			4 => {
-				if status_expiry.is_some() {
-					return Err(DecodeError);
-				}
-				status_expiry = Some(field.raw.to_vec());
-			}
+			// Replaced below; a status change must not leave the old expiry behind.
+			1 | 4 => {}
 			2 => {
 				if previous_custom.is_some() {
 					return Err(DecodeError);
@@ -252,10 +254,8 @@ pub fn encode_account_presence(
 		}
 	}
 	string_field(1, presence.status.wire(), &mut status);
-	if previous_status == presence.status.wire()
-		&& let Some(raw) = status_expiry
-	{
-		status.extend_from_slice(&raw);
+	if let Some(expires) = presence.status_expires_at_ms {
+		fixed64_field(4, expires, &mut status);
 	}
 	let text_same = previous_text == presence.custom_status;
 	let expires_same = previous_expires == presence.expires_at_ms;
@@ -371,10 +371,12 @@ mod tests {
 			),
 			(model::PresenceStatus::DoNotDisturb, "Busy", None)
 		);
+		assert_eq!(parsed.status_expires_at_ms, None);
 		let edited = model::OwnPresence {
 			status: model::PresenceStatus::Idle,
 			custom_status: "Away".into(),
 			expires_at_ms: Some(1_700_000_000_000),
+			status_expires_at_ms: None,
 		};
 		let patch = STANDARD
 			.decode(encode_account_presence(&current, &edited).unwrap())
@@ -384,6 +386,72 @@ mod tests {
 		let saved = decode_response(&response(&roundtrip)).unwrap();
 		assert!(!saved.enabled);
 		assert_eq!(account_presence(&saved).unwrap(), edited);
+		// Timed Do Not Disturb writes one fixed64 field 4; a later edit replaces or drops it.
+		let status_fields = |patch: &[u8]| {
+			let root = fields(patch).unwrap();
+			fields(root[0].message().unwrap())
+				.unwrap()
+				.into_iter()
+				.filter(|field| field.number == 4)
+				.map(|field| field.fixed64().unwrap())
+				.collect::<Vec<_>>()
+		};
+		let timed = model::OwnPresence {
+			status: model::PresenceStatus::DoNotDisturb,
+			status_expires_at_ms: Some(1_700_000_900_000),
+			..edited.clone()
+		};
+		let patch = STANDARD
+			.decode(encode_account_presence(&saved, &timed).unwrap())
+			.unwrap();
+		assert_eq!(status_fields(&patch), [1_700_000_900_000]);
+		let mut timed_wire = vec![10, 2, 24, 7];
+		timed_wire.extend_from_slice(&patch);
+		let timed_saved = decode_response(&response(&timed_wire)).unwrap();
+		assert_eq!(account_presence(&timed_saved).unwrap(), timed);
+		let later = model::OwnPresence {
+			status_expires_at_ms: Some(1_700_003_600_000),
+			..timed.clone()
+		};
+		let patch = STANDARD
+			.decode(encode_account_presence(&timed_saved, &later).unwrap())
+			.unwrap();
+		assert_eq!(status_fields(&patch), [1_700_003_600_000]);
+		let online = model::OwnPresence {
+			status: model::PresenceStatus::Online,
+			status_expires_at_ms: None,
+			..timed.clone()
+		};
+		let patch = STANDARD
+			.decode(encode_account_presence(&timed_saved, &online).unwrap())
+			.unwrap();
+		assert!(status_fields(&patch).is_empty());
+		let with_field_four = |extra: &[u8]| {
+			let mut status = vec![10, 5, 10, 3, b'd', b'n', b'd'];
+			status.extend_from_slice(extra);
+			let mut wire = vec![10, 2, 24, 7];
+			message(11, &status, &mut wire);
+			decode_response(&response(&wire)).unwrap()
+		};
+		let mut four = Vec::new();
+		fixed64_field(4, 5, &mut four);
+		let mut zero = Vec::new();
+		fixed64_field(4, 0, &mut zero);
+		assert_eq!(
+			account_presence(&with_field_four(&four))
+				.unwrap()
+				.status_expires_at_ms,
+			Some(5)
+		);
+		assert_eq!(
+			account_presence(&with_field_four(&zero))
+				.unwrap()
+				.status_expires_at_ms,
+			None
+		);
+		// Duplicate field 4 and a varint where fixed64 is required both fail the read.
+		assert!(account_presence(&with_field_four(&[four.clone(), four].concat())).is_err());
+		assert!(account_presence(&with_field_four(&[32, 5])).is_err());
 		let patch = STANDARD
 			.decode(encode_patch(&current, true).unwrap())
 			.unwrap();

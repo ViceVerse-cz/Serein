@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Serein contributors <serein@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 12:00:00 +0100
+Subject: [PATCH] Serein: start over with a fallback wgpu setup
+
+An instance loads the drivers of every backend it was asked for. On
+Linux the OpenGL backend alone maps Mesa's Gallium and LLVM, tens of
+megabytes that an app drawing with Vulkan never uses. Leaving it out
+loses the fallback, because surfaces and adapters belong to their
+instance. WgpuSetupCreateNew::fallback lets the app ask for one backend
+first; when that fails for the first window, Painter creates the
+instance and surface again with the fallback.
+---
+ 3 files changed, 58 insertions(+), 2 deletions(-)
+
+diff --git a/crates/egui-wgpu/src/lib.rs b/crates/egui-wgpu/src/lib.rs
+--- a/crates/egui-wgpu/src/lib.rs
++++ b/crates/egui-wgpu/src/lib.rs
+@@ -238,6 +238,7 @@
+                 power_preference,
+                 native_adapter_selector: _native_adapter_selector,
+                 device_descriptor,
++                fallback: _,
+             }) => {
+                 let adapter = {
+                     #[cfg(target_arch = "wasm32")]
+diff --git a/crates/egui-wgpu/src/setup.rs b/crates/egui-wgpu/src/setup.rs
+--- a/crates/egui-wgpu/src/setup.rs
++++ b/crates/egui-wgpu/src/setup.rs
+@@ -205,6 +205,15 @@
+     /// Configuration passed on device request, given an adapter
+     pub device_descriptor:
+         Arc<dyn Fn(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> + Send + Sync>,
++
++    /// Makes the setup to start over with when this one can't draw the first window.
++    ///
++    /// Every backend of an instance loads its drivers, so an app can ask for the backend it
++    /// expects here and keep the others for the devices that need them.
++    /// It uses [`Self::display_handle`] unless it has its own.
++    ///
++    /// This only has an effect on [`crate::winit::Painter`]. Defaults to `None`.
++    pub fallback: Option<Arc<dyn Fn() -> Self + Send + Sync>>,
+ }
+ 
+ impl WgpuSetupCreateNew {
+@@ -275,6 +284,8 @@
+                     ..Default::default()
+                 }
+             }),
++
++            fallback: None,
+         }
+     }
+ }
+@@ -294,6 +305,7 @@
+             power_preference: self.power_preference,
+             native_adapter_selector: self.native_adapter_selector.clone(),
+             device_descriptor: Arc::clone(&self.device_descriptor),
++            fallback: self.fallback.clone(),
+         }
+     }
+ }
+@@ -306,6 +318,7 @@
+             power_preference,
+             native_adapter_selector,
+             device_descriptor: _,
++            fallback,
+         } = self;
+         f.debug_struct("WgpuSetupCreateNew")
+             .field("instance_descriptor", instance_descriptor)
+@@ -315,6 +328,7 @@
+                 "native_adapter_selector",
+                 &native_adapter_selector.is_some(),
+             )
++            .field("fallback", &fallback.is_some())
+             .finish_non_exhaustive()
+     }
+ }
+diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
+--- a/crates/egui-wgpu/src/winit.rs
++++ b/crates/egui-wgpu/src/winit.rs
+@@ -555,6 +555,47 @@
+ 
+     /// Creates a surface for `window` and adds it as the surface of `viewport_id`.
+     ///
++    /// If the first one fails, it starts over with [`crate::WgpuSetupCreateNew::fallback`].
++    async fn add_window_surface(
++        &mut self,
++        viewport_id: ViewportId,
++        window: &winit::window::Window,
++        create_normal_surface: impl Fn(
++            &wgpu::Instance,
++        ) -> Result<wgpu::Surface<'static>, crate::WgpuError>,
++    ) -> Result<(), crate::WgpuError> {
++        loop {
++            let result = self
++                .try_add_window_surface(viewport_id, window, &create_normal_surface)
++                .await;
++            let Err(err) = result else {
++                return Ok(());
++            };
++            // Later surfaces must work with the adapter the first one picked.
++            if self.render_state.is_some() || !self.use_fallback_setup().await {
++                return Err(err);
++            }
++            log::info!("Trying the fallback wgpu setup: {err}");
++        }
++    }
++
++    /// Replaces the setup and its instance with the fallback, if there is one.
++    async fn use_fallback_setup(&mut self) -> bool {
++        let crate::WgpuSetup::CreateNew(current) = &self.config.wgpu_setup else {
++            return false;
++        };
++        let Some(fallback) = &current.fallback else {
++            return false;
++        };
++        let mut next = fallback();
++        if next.display_handle.is_none() {
++            next.display_handle.clone_from(&current.display_handle);
++        }
++        self.config.wgpu_setup = next.into();
++        self.instance = self.config.wgpu_setup.new_instance().await;
++        true
++    }
++
+     /// It presents above the child windows if the config asks for it. If no adapter can render
+     /// to that surface, it uses `create_normal_surface` instead.
+     // `TopmostVisual` is uninhabited without the Windows feature, so its `Some` arm is unreachable.
+@@ -562,11 +603,11 @@
+         not(all(target_os = "windows", feature = "windows-present-above-child-windows")),
+         allow(unreachable_code)
+     )]
+-    async fn add_window_surface(
++    async fn try_add_window_surface(
+         &mut self,
+         viewport_id: ViewportId,
+         window: &winit::window::Window,
+-        create_normal_surface: impl FnOnce(
++        create_normal_surface: impl Fn(
+             &wgpu::Instance,
+         ) -> Result<wgpu::Surface<'static>, crate::WgpuError>,
+     ) -> Result<(), crate::WgpuError> {

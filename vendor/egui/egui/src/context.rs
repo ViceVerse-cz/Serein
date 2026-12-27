@@ -513,7 +513,13 @@ impl ContextImpl {
 
         self.memory.begin_pass(&new_raw_input, &all_viewport_ids);
 
-        if self.os == OperatingSystem::Mac {
+        if self.os == OperatingSystem::Mac
+            && self
+                .memory
+                .options
+                .input_options
+                .ctrl_click_is_secondary_on_mac
+        {
             viewport
                 .input
                 .pointer
@@ -594,6 +600,7 @@ impl ContextImpl {
             viewport.this_pass.accesskit_state = Some(AccessKitPassState {
                 nodes,
                 parent_map: IdMap::default(),
+                focus_fallback: None,
             });
         }
 
@@ -3237,9 +3244,18 @@ impl ContextImpl {
             if let Some(state) = state {
                 let root_id = crate::accesskit_root_id().accesskit_id();
                 // A widget can have focus without a node, e.g. if it requested focus while invisible.
+                // The fallback is skipped if its node has no role (a selection band that the
+                // app labels through another widget).
+                let fallback = state.focus_fallback.filter(|id| {
+                    state
+                        .nodes
+                        .get(id)
+                        .is_some_and(|node| node.role() != accesskit::Role::Unknown)
+                });
                 let focus_id = self
                     .memory
                     .focused()
+                    .or(fallback)
                     .filter(|id| state.nodes.contains_key(id))
                     .map_or(root_id, |id| id.accesskit_id());
                 // The `(id, node)` pairs of the coming `accesskit::TreeUpdate`:
@@ -3900,7 +3916,6 @@ impl Context {
 
         crate::Grid::new("egui-inspection-grid")
             .num_columns(2)
-            .striped(true)
             .show(ui, |ui| {
                 ui.label("Total ui frames:");
                 ui.monospace(ui.ctx().cumulative_frame_nr().to_string());
@@ -4049,9 +4064,8 @@ impl Context {
                 .show(ui, |ui| {
                     ui.style_mut().override_text_style = Some(TextStyle::Monospace);
                     Grid::new("textures")
-                        .striped(true)
                         .num_columns(4)
-                        .spacing(vec2(16.0, 2.0))
+                        .cell_margin([8, 2])
                         .min_row_height(max_preview_size.y)
                         .show(ui, |ui| {
                             for (&texture_id, meta) in textures {
@@ -4126,20 +4140,17 @@ impl Context {
             crate::CollapsingHeader::new(heading)
                 .default_open(true)
                 .show(ui, |ui| {
-                    Grid::new("loaders")
-                        .striped(true)
-                        .num_columns(2)
-                        .show(ui, |ui| {
-                            ui.label("ID");
-                            ui.label("Size");
-                            ui.end_row();
+                    Grid::new("loaders").num_columns(2).show(ui, |ui| {
+                        ui.label("ID");
+                        ui.label("Size");
+                        ui.end_row();
 
-                            for loader in loaders {
-                                ui.label(&loader.id);
-                                ui.label(format!("{:.3} MB", loader.byte_size as f64 * 1e-6));
-                                ui.end_row();
-                            }
-                        });
+                        for loader in loaders {
+                            ui.label(&loader.id);
+                            ui.label(format!("{:.3} MB", loader.byte_size as f64 * 1e-6));
+                            ui.end_row();
+                        }
+                    });
                 });
         }
 
@@ -4277,7 +4288,25 @@ impl Context {
         })
     }
 
-    pub(crate) fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
+    /// Report the widget with this id as the AccessKit focus for this pass if no widget has
+    /// keyboard focus. Keyboard focus is unchanged.
+    ///
+    /// Assistive tools such as macOS text services read the selected text of the focused
+    /// element, so a label selection is reported here when nothing else is focused.
+    pub fn set_accesskit_focus_fallback(&self, id: Id) {
+        self.write(|ctx| {
+            if let Some(state) = ctx.viewport().this_pass.accesskit_state.as_mut() {
+                state.focus_fallback = Some(id);
+            }
+        });
+    }
+
+    /// Make `parent_id` the AccessKit parent of the node with this id.
+    ///
+    /// A widget's own [`Ui::interact`](crate::Ui::interact) does this; call it to create the
+    /// node with [`Self::accesskit_node_builder`] before the widget is shown, so the node takes
+    /// its place among its siblings in reading order.
+    pub fn register_accesskit_parent(&self, id: Id, parent_id: Id) {
         self.write(|ctx| {
             if let Some(state) = ctx.viewport().this_pass.accesskit_state.as_mut() {
                 state.parent_map.insert(id, parent_id);

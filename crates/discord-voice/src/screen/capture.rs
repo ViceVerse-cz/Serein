@@ -43,8 +43,10 @@ mod imp;
 #[path = "capture_windows.rs"]
 mod imp;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(crate) use imp::{Capture, sources};
+#[cfg(target_os = "macos")]
+pub(crate) use imp::{Capture, audio_apps, sources};
+#[cfg(target_os = "windows")]
+pub(super) use imp::{Session, audio_apps, sources};
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub(crate) fn sources() -> Result<Vec<Source>, &'static str> {

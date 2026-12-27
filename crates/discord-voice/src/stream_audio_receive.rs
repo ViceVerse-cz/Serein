@@ -4,6 +4,8 @@ use crate::{Frame, stream_sync::Sync, video_receive::MAX_SOURCES};
 use opus2::{Channels, Decoder};
 use std::time::Instant;
 
+pub(crate) const SOURCE_BUDGET_EXCEEDED: &str = "Stream audio source budget exceeded";
+
 // 320 ms at the shortest legal 2.5 ms packetization: enough for the
 // 240 ms adaptive target plus scheduling/reorder headroom. Bytes remain bounded.
 const PACKETS: usize = 128;
@@ -271,7 +273,7 @@ impl Audio {
 		}
 		self.remove(user);
 		if self.sources.len() == MAX_SOURCES {
-			return Err("Stream audio source budget exceeded");
+			return Err(SOURCE_BUDGET_EXCEEDED);
 		}
 		self.sources.push(Source {
 			stats: [0; 8],
@@ -346,8 +348,10 @@ impl Audio {
 			.iter_mut()
 			.for_each(|sample| *sample = sample.clamp(-1.0, 1.0));
 		heard.then_some(crate::PlaybackFrame {
+			watch_request: 0,
 			mixed: false,
-			second_presentation: None,
+			extra_presentations: Default::default(),
+			lead: crate::presentation::Lead::Same,
 			samples: output,
 			presentation,
 		})
@@ -501,7 +505,8 @@ mod tests {
 					now,
 				);
 				if let Some(frame) = audio.pop(&mut sync, now)
-					&& n >= 250 && frame.iter().any(|sample| sample.abs() > 0.001)
+					&& n >= 250
+					&& frame.iter().any(|sample| sample.abs() > 0.001)
 				{
 					audible += 1;
 				}
@@ -569,7 +574,8 @@ mod tests {
 					}
 					peak_target = peak_target.max(sync.target(70));
 					if let Some(frame) = audio.pop(&mut sync, now)
-						&& tick >= 8950 && frame.iter().any(|value| value.abs() > 0.001)
+						&& tick >= 8950
+						&& frame.iter().any(|value| value.abs() > 0.001)
 					{
 						audible += 1;
 					}

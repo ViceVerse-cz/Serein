@@ -12,10 +12,10 @@ Squashed from https://github.com/emilk/egui/pull/8705 at 76c31c71c4ba (demo snap
  create mode 100644 crates/egui/tests/area_sizing.rs
 
 diff --git a/crates/egui/src/ui.rs b/crates/egui/src/ui.rs
-index 52d648e13..b6ccad2cc 100644
+index 63714ed39..7a6c9805b 100644
 --- a/crates/egui/src/ui.rs
 +++ b/crates/egui/src/ui.rs
-@@ -1790,8 +1790,16 @@ impl Ui {
+@@ -1791,8 +1791,16 @@ impl Ui {
          //
          // Make sure we keep the same main direction since it changes e.g. how text is wrapped:
          let layout = Layout::centered_and_justified(self.layout().main_dir());

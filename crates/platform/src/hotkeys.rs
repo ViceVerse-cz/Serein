@@ -7,18 +7,18 @@ use model::{KeyChord, KeybindAction, Keybinds, keybinds::is_mouse_button};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
-const READY: &str = "Global voice keybinds are enabled.";
-const DISABLED: &str = "Global keybinds are off. Shortcuts work while Serein is focused.";
+const READY: &str = "keybinds-status-ready";
+const DISABLED: &str = "keybinds-status-disabled";
+const NO_GLOBAL: &str = "keybinds-status-no-global-voice";
 #[cfg(target_os = "linux")]
-const WAYLAND_PENDING: &str = "Approve the global voice keybinds in your desktop's dialog.";
+const WAYLAND_PENDING: &str = "keybinds-status-wayland-pending";
 #[cfg(target_os = "linux")]
-const WAYLAND_UNAVAILABLE: &str = "Global voice keybinds were denied or the desktop GlobalShortcuts portal is unavailable; they still work while Serein is focused.";
-const UNAVAILABLE: &str =
-	"Global voice keybinds are unavailable on this system; they work while Serein is focused.";
-const INVALID: &str = "One or more voice bindings cannot be registered globally; they still work while Serein is focused.";
-const MODIFIER_REQUIRED: &str = "Add Ctrl, Alt, Shift, or Command to use a voice binding globally; it still works while Serein is focused.";
+const WAYLAND_UNAVAILABLE: &str = "keybinds-status-wayland-unavailable";
+const UNAVAILABLE: &str = "keybinds-status-unavailable";
+const INVALID: &str = "keybinds-status-invalid";
+const MODIFIER_REQUIRED: &str = "keybinds-status-modifier-required";
 #[cfg(target_os = "macos")]
-const INPUT_MONITORING: &str = "Allow Serein in System Settings > Privacy & Security > Input Monitoring to use single-key voice bindings in other apps.";
+const INPUT_MONITORING: &str = "keybinds-status-input-monitoring";
 
 static NATIVE_INPUTS: Mutex<Vec<Weak<NativeInput>>> = Mutex::new(Vec::new());
 
@@ -217,12 +217,16 @@ impl Hotkeys {
 		}
 	}
 
-	/// Focus and call state for the key poller: keyboard keys stay with focused input while
-	/// Serein is focused, and polling slows down outside a call.
-	pub fn set_activity(&mut self, focused: bool, in_call: bool) {
+	/// Focus, text entry and call state for the key poller: keyboard keys stay with focused
+	/// input while Serein is focused, a key typed into a text field never holds push-to-talk,
+	/// and polling slows down outside a call.
+	pub fn set_activity(&mut self, focused: bool, typing: bool, in_call: bool) {
 		self.poll_flags
 			.focused
 			.store(focused, std::sync::atomic::Ordering::Relaxed);
+		self.poll_flags
+			.typing
+			.store(typing, std::sync::atomic::Ordering::Relaxed);
 		let joined = !self
 			.poll_flags
 			.in_call
@@ -251,7 +255,7 @@ impl Hotkeys {
 				})
 				.flat_map(|action| {
 					keybinds
-						.chords(action)
+						.global_chords(action)
 						.cloned()
 						.map(move |chord| (action, chord))
 				})
@@ -280,8 +284,10 @@ impl Hotkeys {
 			return;
 		};
 
+		// With nothing to register there is no portal session to open. The abort above already
+		// ended any earlier one.
 		#[cfg(target_os = "linux")]
-		if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+		if !next.is_empty() && std::env::var_os("WAYLAND_DISPLAY").is_some() {
 			let pending = self.portal_pending.clone();
 			let registered = self.portal_registered.clone();
 			let chords = self.portal_chords.clone();
@@ -389,7 +395,25 @@ impl Hotkeys {
 					)
 				});
 		}
-		self.poller = poll::Poller::start(polled, self.native.clone(), self.poll_flags.clone());
+		// A registered chord can still end a polled hold of another action, so the poller
+		// must see it.
+		let shadows = self
+			.registered
+			.iter()
+			.filter(|(_, action, chord)| {
+				poll::supported(&chord.key)
+					&& polled
+						.iter()
+						.any(|(other, polled)| other != action && polled.key == chord.key)
+			})
+			.map(|(_, action, chord)| (*action, chord.clone()))
+			.collect();
+		self.poller = poll::Poller::start(
+			polled,
+			shadows,
+			self.native.clone(),
+			self.poll_flags.clone(),
+		);
 	}
 
 	fn unregister_all(&mut self) {
@@ -428,15 +452,13 @@ impl Hotkeys {
 			return true;
 		}
 		#[cfg(target_os = "linux")]
-		if self
+		return self
 			.portal_chords
 			.lock()
 			.expect("portal chords poisoned")
 			.iter()
-			.any(|(registered, current)| *registered == action && current == chord)
-		{
-			return true;
-		}
+			.any(|(registered, current)| *registered == action && current == chord);
+		#[cfg(not(target_os = "linux"))]
 		false
 	}
 
@@ -474,18 +496,14 @@ impl Hotkeys {
 		native
 	}
 
+	/// Fluent key for the current global shortcut status, resolved by the UI.
 	pub fn status(&self) -> &'static str {
-		if self.bindings.is_none() {
-			return DISABLED;
+		if let Some(status) = configured_status(self.bindings.as_deref()) {
+			return status;
 		}
 		#[cfg(target_os = "linux")]
 		if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-			return match self.portal_status.load(Ordering::Relaxed) {
-				1 => WAYLAND_PENDING,
-				2 => READY,
-				4 => MODIFIER_REQUIRED,
-				_ => WAYLAND_UNAVAILABLE,
-			};
+			return wayland_status(self.portal_status.load(Ordering::Relaxed));
 		}
 		#[cfg(target_os = "macos")]
 		if self.listen_access == Some(false) {
@@ -507,6 +525,27 @@ impl Drop for Hotkeys {
 			.lock()
 			.expect("native hotkey targets poisoned")
 			.retain(|current| !current.ptr_eq(&native));
+	}
+}
+
+/// The status to show for the chords chosen for global use, or `None` to use the platform status.
+fn configured_status(bindings: Option<&[(KeybindAction, KeyChord)]>) -> Option<&'static str> {
+	match bindings {
+		None => Some(DISABLED),
+		Some([]) => Some(NO_GLOBAL),
+		Some(_) => None,
+	}
+}
+
+/// The text for a portal status code. Only 3, or an unknown code, means the portal failed.
+#[cfg(target_os = "linux")]
+fn wayland_status(code: u8) -> &'static str {
+	match code {
+		1 => WAYLAND_PENDING,
+		2 => READY,
+		4 => MODIFIER_REQUIRED,
+		5 => INVALID,
+		_ => WAYLAND_UNAVAILABLE,
 	}
 }
 
@@ -571,8 +610,10 @@ async fn portal(
 			&& !is_mouse_button(&chord.key)
 			&& !is_standalone_global_key(&chord.key)
 	});
+	// The portal takes none of the bindings, such as the default push-to-talk V. That is not a
+	// portal failure, so no session is opened and the status names the bindings instead.
 	if shortcuts.is_empty() {
-		status.store(if modifier_required { 4 } else { 3 }, Ordering::Relaxed);
+		status.store(if modifier_required { 4 } else { 5 }, Ordering::Relaxed);
 		wake();
 		return Ok(true);
 	}
@@ -777,18 +818,30 @@ fn is_standalone_global_key(name: &str) -> bool {
 		"PageDown"
 			| "PageUp"
 			| "Insert"
-			| "F1" | "F2"
-			| "F3" | "F4"
-			| "F5" | "F6"
-			| "F7" | "F8"
-			| "F9" | "F10"
-			| "F11" | "F12"
-			| "F13" | "F14"
-			| "F15" | "F16"
-			| "F17" | "F18"
-			| "F19" | "F20"
-			| "F21" | "F22"
-			| "F23" | "F24"
+			| "F1"
+			| "F2"
+			| "F3"
+			| "F4"
+			| "F5"
+			| "F6"
+			| "F7"
+			| "F8"
+			| "F9"
+			| "F10"
+			| "F11"
+			| "F12"
+			| "F13"
+			| "F14"
+			| "F15"
+			| "F16"
+			| "F17"
+			| "F18"
+			| "F19"
+			| "F20"
+			| "F21"
+			| "F22"
+			| "F23"
+			| "F24"
 	)
 }
 
@@ -918,6 +971,30 @@ mod tests {
 	use super::*;
 	use std::sync::atomic::{AtomicBool, Ordering};
 
+	/// The default push-to-talk V has no portal trigger, so nothing reaches the portal.
+	#[cfg(target_os = "linux")]
+	#[test]
+	fn bindings_the_portal_cannot_take_are_not_reported_as_a_portal_failure() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.expect("runtime");
+		let status = Arc::new(AtomicU8::new(1));
+		let result = runtime.block_on(portal(
+			vec![(KeybindAction::PushToTalk, KeyChord::default())],
+			Arc::new(AtomicU8::new(0)),
+			Arc::new(AtomicU8::new(0)),
+			Arc::new(Mutex::new(Vec::new())),
+			(
+				Arc::new(std::sync::atomic::AtomicU64::new(0)),
+				Arc::new(std::sync::atomic::AtomicU64::new(0)),
+			),
+			status.clone(),
+			Arc::new(|| {}),
+		));
+		assert!(matches!(result, Ok(true)));
+		assert_eq!(wayland_status(status.load(Ordering::Relaxed)), INVALID);
+	}
+
 	#[cfg(target_os = "linux")]
 	#[test]
 	fn portal_triggers_use_xkb_keysyms() {
@@ -1011,6 +1088,28 @@ mod tests {
 		assert!(native_hotkey(&KeyChord::new("F24", 0)).is_some());
 		// Mouse buttons have no native hotkey code.
 		assert!(native_hotkey(&KeyChord::new("MouseExtra1", 0)).is_none());
+	}
+
+	#[test]
+	fn no_global_chords_is_reported_instead_of_the_platform_status() {
+		assert_eq!(configured_status(Some(&[])), Some(NO_GLOBAL));
+	}
+
+	#[test]
+	fn global_keybinds_off_is_reported_as_disabled() {
+		assert_eq!(configured_status(None), Some(DISABLED));
+	}
+
+	/// Default binds keep mute and deafen in the app, so nothing is registered globally.
+	#[cfg(windows)]
+	#[test]
+	fn default_binds_report_no_global_keybinds() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.expect("runtime");
+		let mut hotkeys = Hotkeys::new(|| {});
+		hotkeys.sync(&Keybinds::default(), false, &runtime);
+		assert_eq!(hotkeys.status(), NO_GLOBAL);
 	}
 
 	#[test]

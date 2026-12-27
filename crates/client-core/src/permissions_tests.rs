@@ -195,6 +195,9 @@ fn large_startup() -> crate::Startup {
 			name: "Synthetic large account".into(),
 			icon: None,
 			emojis: Some(vec![]),
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		let mut setting = crate::notifications::Setting {
 			guild: Some(Id(guild)),
@@ -229,6 +232,231 @@ fn large_startup() -> crate::Startup {
 		replace: true,
 	});
 	startup
+}
+
+#[test]
+fn saved_startup_shows_disconnected_until_the_live_ready_replaces_it() {
+	use crate::{auth::AuthState, startup_cache::StartupCache, user_actions::Event as Social};
+	let friend = User {
+		id: Id(40),
+		name: "Synthetic friend".into(),
+		..user()
+	};
+	let second = User {
+		id: Id(42),
+		..friend.clone()
+	};
+	let account = || {
+		let mut direct = channel(4000, 1, None);
+		direct.guild = None;
+		direct.recipients = vec![friend.clone()];
+		direct.last_message = Some(Id(4002));
+		let mut request = direct.clone();
+		request.id = Id(4100);
+		request.recipients[0].id = Id(41);
+		let mut startup = large_startup();
+		startup.channels.extend([direct, request]);
+		let crate::read_state::Event::Snapshot {
+			entries: Some(reads),
+			..
+		} = &mut startup.read_state
+		else {
+			unreachable!()
+		};
+		reads[0].2 = 3;
+		reads.push((Id(4000), Some(Id(4001)), 1));
+		Event::Startup(Box::new(startup.prepare().unwrap()))
+	};
+	let presence = |user, status: &str| {
+		Event::DirectPresence(vec![crate::presence::Update {
+			user: Id(user),
+			avatar: Patch::Absent,
+			status: Patch::Value(status.into()),
+			custom_status: Patch::Absent,
+			activities: Patch::Absent,
+			clients: Patch::Absent,
+		}])
+	};
+	let status = |state: &State, user| state.presence_for(Id(user)).and_then(|p| p.status.clone());
+	let mut live = State::default();
+	apply(&mut live, account());
+	for change in [
+		Social::Relationships(Some(vec![])),
+		Social::Friends(Some(vec![
+			(friend.clone(), "synthetic_friend".into()),
+			(second.clone(), "synthetic_second".into()),
+		])),
+		Social::MessageRequests(Some(vec![Id(4100)])),
+	] {
+		apply(&mut live, Event::UserAction(change));
+	}
+	live.guild_folders = Some(model::guild_folders::Settings {
+		folders: vec![model::guild_folders::Folder {
+			id: Some(7),
+			guild_ids: vec![Id(299), Id(100)],
+			..Default::default()
+		}],
+		version: 1,
+	});
+	apply(&mut live, presence(40, "idle"));
+	apply(&mut live, presence(42, "online"));
+	let encoded = serde_json::to_vec(&live.startup_cache().unwrap()).unwrap();
+	let decode = || serde_json::from_slice::<StartupCache>(&encoded).unwrap();
+	// A copy is only ever shown for the account its saved login names.
+	assert!(decode().prepare(Id(77)).is_none());
+	let connecting = || {
+		let mut state = State {
+			auth: AuthState::Authenticating,
+			..State::default()
+		};
+		state.apply_cached_startup(decode().prepare(user().id).unwrap());
+		state
+	};
+	let mut state = connecting();
+	assert_eq!(state.auth, AuthState::Authenticated);
+	assert!(state.cached_startup && !state.gateway_connected);
+	assert_eq!((state.guilds.len(), state.channels.len()), (200, 20_002));
+	// Everything the rail, home and DM list show matches the session it was saved from.
+	assert_eq!(state.mention_count(Id(100_000)), 3);
+	assert_eq!(state.unread_directs(None), live.unread_directs(None));
+	assert_eq!(state.unread_directs(None), [Id(4000)]);
+	assert!(state.message_request(Id(4100)) && live.message_request(Id(4100)));
+	assert_eq!(state.home_request_count(), live.home_request_count());
+	assert!(state.friend(Id(40)).is_some());
+	assert_eq!(state.guild_folders, live.guild_folders);
+	assert!(state.folders_stale, "folders are read again once connected");
+	assert_eq!(status(&state, 40).as_deref(), Some("idle"));
+	for item in state.channels.iter().step_by(997) {
+		assert!(state.can_view(item.id));
+		assert_eq!(state.read_marker(item.id), live.read_marker(item.id));
+		assert_eq!(state.mention_count(item.id), live.mention_count(item.id));
+		assert_eq!(
+			state.lights_guild_rail(item, 0),
+			live.lights_guild_rail(item, 0)
+		);
+		if let Some(guild) = item.guild {
+			let (saved, current) = (
+				state.server_notification_settings(guild),
+				live.server_notification_settings(guild),
+			);
+			assert_eq!((saved.level, saved.muted), (current.level, current.muted));
+			assert_eq!(saved.level, Some(0));
+		}
+	}
+	// A copy is never saved again as if READY had confirmed it, nor shown over a session.
+	assert!(state.startup_cache().is_none());
+	live.apply_cached_startup(decode().prepare(user().id).unwrap());
+	assert!(!live.cached_startup && live.gateway_connected);
+	// The live READY keeps what it is about to deliver again on screen, so nothing flashes
+	// empty: lists until its own events replace them, statuses until confirmed or settled.
+	apply(&mut state, account());
+	assert!(!state.cached_startup && state.gateway_connected);
+	assert!(state.friend(Id(40)).is_some() && state.message_request(Id(4100)));
+	assert_eq!(status(&state, 42).as_deref(), Some("online"));
+	let friends = vec![(friend.clone(), "synthetic_friend".into())];
+	apply(
+		&mut state,
+		Event::UserAction(Social::Friends(Some(friends))),
+	);
+	apply(
+		&mut state,
+		Event::UserAction(Social::MessageRequests(Some(vec![]))),
+	);
+	assert!(state.friend(Id(42)).is_none() && !state.message_request(Id(4100)));
+	apply(&mut state, presence(40, "dnd"));
+	assert_eq!(status(&state, 40).as_deref(), Some("dnd"));
+	apply(&mut state, Event::PresenceBootstrapped);
+	assert_eq!(status(&state, 40).as_deref(), Some("dnd"));
+	assert!(state.direct_presences.iter().all(|p| p.user != Id(42)));
+	assert!(state.startup_cache().is_some());
+	// READY for another account replaces the copy instead of being rejected as a switch.
+	let mut state = connecting();
+	let mut other = large_startup();
+	other.user.id = Id(77);
+	apply(
+		&mut state,
+		Event::Startup(Box::new(other.prepare().unwrap())),
+	);
+	assert_eq!(state.auth, AuthState::Authenticated);
+	assert_eq!(state.user.as_ref().map(|user| user.id), Some(Id(77)));
+	assert!(!state.cached_startup);
+}
+
+#[test]
+fn the_last_open_conversation_reopens_and_falls_back_when_ready_lost_it() {
+	use crate::{auth::AuthState, startup_cache::StartupCache};
+	let (guild, open, first) = (Id(150), Id(150_007), Id(150_000));
+	type Change<'a> = &'a dyn Fn(&mut crate::Startup);
+	let ready = |change: Change| {
+		let mut startup = large_startup();
+		change(&mut startup);
+		Event::Startup(Box::new(startup.prepare().unwrap()))
+	};
+	let mut live = State::default();
+	apply(&mut live, ready(&|_| {}));
+	let encoded = serde_json::to_vec(&live.startup_cache().unwrap()).unwrap();
+	let restarted = |channel| {
+		let mut state = State {
+			auth: AuthState::Authenticating,
+			..State::default()
+		};
+		let copy = serde_json::from_slice::<StartupCache>(&encoded).unwrap();
+		state.apply_cached_startup(copy.prepare(user().id).unwrap());
+		state.seed_last_open(Some((Some(guild), channel)));
+		let command = state.reopen_last();
+		(state, command)
+	};
+	let deleted = |startup: &mut crate::Startup| {
+		startup.channels.retain(|channel| channel.id != open);
+		startup.permissions.channels.retain(|c| c.id != open);
+	};
+	let hidden = |startup: &mut crate::Startup| {
+		let channel = startup
+			.permissions
+			.channels
+			.iter_mut()
+			.find(|channel| channel.id == open)
+			.unwrap();
+		channel.overwrites = Some(vec![p::Overwrite {
+			id: guild,
+			kind: 0,
+			allow: 0,
+			deny: p::VIEW_CHANNEL,
+		}]);
+	};
+	let left = |startup: &mut crate::Startup| {
+		startup.guilds.retain(|item| item.id != guild);
+		startup.channels.retain(|item| item.guild != Some(guild));
+		startup.permissions.guilds.retain(|item| item.id != guild);
+		startup
+			.permissions
+			.channels
+			.retain(|item| item.guild != guild);
+	};
+	let cases: [(Change, Option<Id>); 4] = [
+		(&|_| {}, Some(open)),
+		(&deleted, Some(first)),
+		(&hidden, Some(first)),
+		(&left, None),
+	];
+	for (change, expected) in cases {
+		let (mut state, command) = restarted(open);
+		assert!(matches!(command, Some(Command::History { channel, .. }) if channel == open));
+		apply(&mut state, ready(change));
+		state.reopen_last();
+		assert_eq!((state.selected, state.status), (expected, ""));
+	}
+	// A conversation newer than the copy waits for READY instead of falling back early.
+	let (mut state, command) = restarted(Id(150_500));
+	assert!(command.is_none() && state.selected.is_none());
+	apply(&mut state, ready(&|_| {}));
+	state.reopen_last();
+	assert_eq!(state.selected, Some(first));
+	// Anywhere the user went meanwhile wins.
+	let (mut state, _) = restarted(open);
+	state.open_home();
+	apply(&mut state, ready(&|_| {}));
+	assert!(state.reopen_last().is_none() && state.selected.is_none());
 }
 
 #[test]
@@ -409,6 +637,8 @@ fn user() -> User {
 fn channel(id: u64, kind: u8, parent: Option<Id>) -> Channel {
 	Channel {
 		user_limit: None,
+		bitrate: None,
+		topic: None,
 		slowmode: 0,
 		id: Id(id),
 		guild: Some(Id(10)),
@@ -422,6 +652,7 @@ fn channel(id: u64, kind: u8, parent: Option<Id>) -> Channel {
 		member_list_id: None,
 		tags: None,
 		message_count: None,
+		owner: None,
 	}
 }
 fn message(id: u64, channel: Id) -> Message {
@@ -572,6 +803,9 @@ fn state() -> State {
 				name: "Synthetic guild".into(),
 				icon: None,
 				emojis: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			channels: vec![
 				channel(20, 0, None),
@@ -608,6 +842,9 @@ fn cross_server_emoji_checks_destination_and_known_source_roles() {
 		id: Id(40),
 		name: "Emoji source".into(),
 		icon: None,
+		premium_tier: None,
+		premium_subscription_count: None,
+		premium_progress_bar_enabled: None,
 		emojis: Some(vec![emoji.clone()]),
 	});
 	state.channels.push(Channel {
@@ -773,6 +1010,9 @@ fn new_custom_reactions_require_eligibility_but_existing_and_removal_stay_separa
 		id: Id(40),
 		name: "Emoji source".into(),
 		icon: None,
+		premium_tier: None,
+		premium_subscription_count: None,
+		premium_progress_bar_enabled: None,
 		emojis: Some(vec![model::CustomEmoji {
 			id: Id(400),
 			name: "party".into(),
@@ -1349,6 +1589,8 @@ fn deleting_an_unassigned_role_prunes_its_overwrites_and_invalidates_cached_deci
 						guild: Id(10),
 						patch: ChannelPatch {
 							user_limit: Patch::Absent,
+							bitrate: Patch::Absent,
+							topic: Patch::Absent,
 							slowmode: Patch::Absent,
 							icon: model::Patch::Absent,
 							id: Id(30),
@@ -1359,6 +1601,7 @@ fn deleting_an_unassigned_role_prunes_its_overwrites_and_invalidates_cached_deci
 							name: Patch::Absent,
 							position: Patch::Absent,
 							last_message: Patch::Absent,
+							owner: model::Patch::Absent,
 						},
 					},
 					1 => Event::ChannelCreated(replacement),
@@ -1443,6 +1686,16 @@ fn malformed_snapshots_are_atomic_and_rejected_permission_events_fail_closed() {
 		state.timeline.is_empty(),
 		"Explicit unknown metadata invalidates a cached allow"
 	);
+	// An unknown owner may hold the owner bypass, so a role-derived denial is unproven,
+	// while a role-derived grant still reports Some(true).
+	{
+		let mut unknown_owner = snapshot();
+		unknown_owner.guilds[0].owner = None;
+		permission(&mut state, PermissionEvent::Snapshot(unknown_owner));
+		assert_eq!(state.permission(Id(20), p::VIEW_CHANNEL), Some(true));
+		assert_eq!(state.permission(Id(21), p::VIEW_CHANNEL), None);
+		permission(&mut state, PermissionEvent::Snapshot(snapshot()));
+	}
 	permission(&mut state, PermissionEvent::Snapshot(snapshot()));
 	assert!(state.can_view(Id(20)));
 	permission(&mut state, PermissionEvent::Snapshot(oversized));
@@ -1725,18 +1978,17 @@ fn history_freshness_does_not_disable_authorized_sending() {
 fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 	let mut state = state();
 	let original = state.timeline.get(Id(100)).unwrap().content.clone();
-	let Some(Command::Edit { request, .. }) =
+	let Some(edit @ Command::Edit { .. }) =
 		state.prepare_edit(Id(20), Id(100), "Local edit".into())
 	else {
 		panic!()
 	};
 	assert_eq!(state.timeline.get(Id(100)).unwrap().content, "Local edit");
-	state.apply_edit_result(
-		Id(20),
-		Id(100),
-		request,
-		Err(crate::auth::Failure::Forbidden),
-	);
+	// A full write queue turns the edit away: it rolls back without ending the session (#1297).
+	let auth = state.auth;
+	apply(&mut state, Event::Rejected(Box::new(edit)));
+	assert_eq!(state.auth, auth);
+	assert!(state.gateway_connected);
 	assert_eq!(state.timeline.get(Id(100)).unwrap().content, original);
 	assert_eq!(
 		state.message_actions.failed_edits.pop().unwrap().2,
@@ -1802,6 +2054,53 @@ fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 		state.timeline.get(Id(100)).unwrap().content,
 		"Newer server edit"
 	);
+	// A rewritten submission reopens with the raw editor text, not the payload.
+	assert_eq!(state.message_actions.failed_edits.pop().unwrap().2, "Retry");
+	let Some(Command::Edit { request, .. }) = state.prepare_edit(Id(20), Id(100), "cat!".into())
+	else {
+		panic!()
+	};
+	state
+		.message_actions
+		.remember_edit_draft(Id(20), Id(100), "cat".into());
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	assert_eq!(
+		state.timeline.get(Id(100)).unwrap().content,
+		"Newer server edit"
+	);
+	assert_eq!(state.message_actions.failed_edits.pop().unwrap().2, "cat");
+	// Empty edits are refused without attachments, allowed with them.
+	assert!(state.prepare_edit(Id(20), Id(100), String::new()).is_none());
+	let mut attached = state.timeline.get(Id(100)).unwrap().clone();
+	attached.attachments = vec![model::Attachment {
+		id: Id(900),
+		filename: "notes.txt".into(),
+		description: None,
+		content_type: Some("text/plain".into()),
+		size: 1,
+		media: Default::default(),
+		spoiler: false,
+		duration_ms: None,
+		waveform: Vec::new(),
+	}];
+	state.timeline.insert(attached, false, false).unwrap();
+	let Some(Command::Edit { request, .. }) = state.prepare_edit(Id(20), Id(100), String::new())
+	else {
+		panic!()
+	};
+	assert_eq!(state.timeline.get(Id(100)).unwrap().content, "");
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	assert_eq!(state.message_actions.failed_edits.pop().unwrap().2, "");
 	let old = state.optimistic_pin(Id(20), Id(100), true).unwrap();
 	state.cancel_message_actions();
 	let new = state.optimistic_pin(Id(20), Id(100), true).unwrap();
@@ -1822,6 +2121,176 @@ fn optimistic_edits_and_pins_roll_back_without_overwriting_newer_content() {
 		Err(crate::auth::Failure::Forbidden),
 	);
 	assert!(!state.is_pinned(Id(20), Id(100)));
+}
+
+#[test]
+fn clear_embeds_are_optimistic_and_roll_back_without_a_failed_edit() {
+	let mut state = state();
+	let embed = model::Embed {
+		title: Some("A link".into()),
+		..Default::default()
+	};
+	let mut own = state.timeline.get(Id(100)).unwrap().clone();
+	own.embeds = vec![embed.clone()];
+	own.flags = model::HAS_THREAD;
+	apply(&mut state, Event::Message(own));
+	assert!(state.can_clear_embeds(Id(20), Id(100)));
+	let Some(Command::ClearEmbeds { request, flags, .. }) =
+		state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	// Previously set bits are echoed alongside SUPPRESS_EMBEDS.
+	assert_eq!(flags, model::HAS_THREAD | (1 << 2));
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+	assert!(state.prepare_clear_embeds(Id(20), Id(100)).is_none());
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert_eq!(message.embeds.len(), 1);
+		assert!(!message.embeds_suppressed);
+	}
+	assert!(state.message_actions.failed_edits.is_empty());
+	assert!(!state.message_actions.edit_pending(Id(20), Id(100)));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	let mut updated = state.timeline.get(Id(100)).unwrap().clone();
+	updated.embeds = vec![];
+	updated.embeds_suppressed = true;
+	updated.edited_at = Some(2);
+	updated.edited = true;
+	state.apply_edit_result(Id(20), Id(100), request, Ok(updated));
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+	assert!(state.message_actions.failed_edits.is_empty());
+	assert!(!state.message_actions.edit_pending(Id(20), Id(100)));
+	let mut other = message(101, Id(20));
+	other.author.id = Id(3);
+	other.embeds = vec![embed.clone()];
+	apply(&mut state, Event::Message(other));
+	assert!(!state.can_clear_embeds(Id(20), Id(101)));
+	apply(&mut state, Event::Message(message(102, Id(20))));
+	assert!(!state.can_clear_embeds(Id(20), Id(102)));
+	let mut suppressed = message(103, Id(20));
+	suppressed.embeds = vec![embed.clone()];
+	suppressed.embeds_suppressed = true;
+	apply(&mut state, Event::Message(suppressed));
+	assert!(!state.can_clear_embeds(Id(20), Id(103)));
+	let mut components_v2 = message(104, Id(20));
+	components_v2.embeds = vec![embed];
+	components_v2.flags |= 1 << 15;
+	apply(&mut state, Event::Message(components_v2));
+	assert!(!state.can_clear_embeds(Id(20), Id(104)));
+}
+
+#[test]
+fn clear_embeds_seen_via_gateway_survives_a_late_error() {
+	let mut state = state();
+	let embed = model::Embed {
+		title: Some("A link".into()),
+		..Default::default()
+	};
+	let mut own = state.timeline.get(Id(100)).unwrap().clone();
+	own.embeds = vec![embed.clone()];
+	apply(&mut state, Event::Message(own));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	// The gateway update lands before the REST result reports an ambiguous
+	// failure: the clear is server-observed, so the late error must not
+	// resurrect the embeds.
+	let mut updated = state.timeline.get(Id(100)).unwrap().clone();
+	updated.embeds = vec![];
+	updated.embeds_suppressed = true;
+	updated.edited = true;
+	updated.edited_at = Some(2);
+	apply(&mut state, Event::Message(updated));
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Ambiguous),
+	);
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+	assert_eq!(
+		state.status,
+		"Embed removal could not be confirmed; reload this conversation"
+	);
+	assert!(state.message_actions.failed_edits.is_empty());
+	assert!(!state.message_actions.edit_pending(Id(20), Id(100)));
+	// The same holds when the gateway update arrives as a patch.
+	let mut restored = state.timeline.get(Id(100)).unwrap().clone();
+	restored.embeds = vec![embed];
+	restored.embeds_suppressed = false;
+	apply(&mut state, Event::Message(restored));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	apply(
+		&mut state,
+		Event::Patch(crate::message_actions::embeds_patch(
+			Id(20),
+			Id(100),
+			vec![],
+			true,
+		)),
+	);
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Ambiguous),
+	);
+	{
+		let message = state.timeline.get(Id(100)).unwrap();
+		assert!(message.embeds.is_empty() && message.embeds_suppressed);
+	}
+}
+
+#[test]
+fn clear_embeds_failure_without_rollback_does_not_claim_restoration() {
+	let mut state = state();
+	let embed = model::Embed {
+		title: Some("A link".into()),
+		..Default::default()
+	};
+	let mut own = state.timeline.get(Id(100)).unwrap().clone();
+	own.embeds = vec![embed];
+	apply(&mut state, Event::Message(own));
+	let Some(Command::ClearEmbeds { request, .. }) = state.prepare_clear_embeds(Id(20), Id(100))
+	else {
+		panic!()
+	};
+	// Navigating away before the result lands skips the selected-channel
+	// rollback, so the status must not claim the embeds were restored.
+	state.select(Id(30));
+	state.apply_edit_result(
+		Id(20),
+		Id(100),
+		request,
+		Err(crate::auth::Failure::Forbidden),
+	);
+	assert_eq!(
+		state.status,
+		"Could not remove embeds; reload this conversation"
+	);
 }
 
 #[test]
@@ -1883,4 +2352,88 @@ fn thread_members_load_without_parent_list_and_reject_retired_replies() {
 			.is_none_or(|list| list.freshness != Freshness::Fresh)
 	);
 	assert!(state.request_members().is_none());
+}
+
+#[test]
+fn server_verification_level_holds_the_composer_only_on_known_requirements() {
+	use crate::onboarding::{ComposeBlock, Event as Onboarding};
+	use model::onboarding::{AccountGate, BYPASSES_VERIFICATION, GuildGate, MemberGate};
+	let mut state = state();
+	let now = State::permission_time();
+	let gate = |level, joined_at, flags| {
+		Event::Onboarding(Onboarding::Gates {
+			snapshot: false,
+			gates: vec![GuildGate {
+				guild: Id(10),
+				features: None,
+				look: None,
+				level: Some(level),
+				member: Some(MemberGate {
+					pending: false,
+					flags,
+					joined_at,
+				}),
+			}],
+		})
+	};
+	assert!(state.can_compose(Id(22)));
+	apply(&mut state, gate(3, None, 0));
+	assert!(
+		state.can_compose(Id(22)),
+		"an unknown join time never blocks"
+	);
+	apply(&mut state, gate(3, Some(now - 60), 0));
+	// A later member update without a join time keeps the known one.
+	apply(&mut state, gate(3, None, 0));
+	assert!(!state.can_compose(Id(22)));
+	assert_eq!(
+		state.compose_block(Id(22)),
+		Some(ComposeBlock::MemberAge { until: now + 540 })
+	);
+	apply(
+		&mut state,
+		Event::Onboarding(Onboarding::Account(AccountGate {
+			email_verified: Some(false),
+			phone: Some(true),
+		})),
+	);
+	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
+	// The highest level asks for a phone instead of an email.
+	apply(&mut state, gate(4, None, 0));
+	assert!(matches!(
+		state.compose_block(Id(22)),
+		Some(ComposeBlock::MemberAge { .. })
+	));
+	apply(&mut state, gate(2, None, 0));
+	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
+	// So does the documented bypass flag, without any role.
+	apply(&mut state, gate(2, None, BYPASSES_VERIFICATION));
+	assert_eq!(state.compose_block(Id(22)), None);
+	assert!(state.can_compose(Id(22)));
+	apply(&mut state, gate(2, None, 0));
+	assert_eq!(state.compose_block(Id(22)), Some(ComposeBlock::Email));
+	// Any role bypasses the verification level.
+	permission(
+		&mut state,
+		PermissionEvent::Member {
+			guild: Id(10),
+			roles: Patch::Value(vec![Id(11)]),
+			timeout_until: Patch::Absent,
+		},
+	);
+	assert_eq!(state.compose_block(Id(22)), None);
+	assert!(state.can_compose(Id(22)));
+	permission(
+		&mut state,
+		PermissionEvent::Member {
+			guild: Id(10),
+			roles: Patch::Absent,
+			timeout_until: Patch::Value(now + 60),
+		},
+	);
+	assert!(!state.can_compose(Id(22)));
+	assert_eq!(
+		state.compose_block(Id(22)),
+		Some(ComposeBlock::Timeout { until: now + 60 })
+	);
 }

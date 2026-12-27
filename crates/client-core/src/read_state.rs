@@ -117,6 +117,15 @@ impl ReadState {
 	pub(crate) fn known(&self) -> bool {
 		self.known
 	}
+	/// Every read row: the channel and its acknowledged message.
+	pub(crate) fn rows(&self) -> impl Iterator<Item = (Id, Option<Id>)> + '_ {
+		self.entries
+			.iter()
+			.map(|(channel, (message, _))| (*channel, *message))
+	}
+	pub(crate) fn version(&self) -> Option<u64> {
+		self.version
+	}
 	/// The service's acknowledged message for a channel that has a read row.
 	pub(crate) fn row(&self, channel: Id) -> Option<Option<Id>> {
 		self.entries.get(&channel).map(|(id, _)| *id)
@@ -174,7 +183,8 @@ impl ReadState {
 }
 impl State {
 	pub fn read_marker(&self, channel: Id) -> Option<Option<Id>> {
-		if !self.gateway_connected
+		// A saved startup copy shows its last known reads; acknowledgements still wait for READY.
+		if !(self.gateway_connected || self.cached_startup)
 			|| !self.can_view(channel)
 			|| !self
 				.channel(channel)
@@ -194,7 +204,7 @@ impl State {
 	}
 	/// Shared unread visibility for sidebar rows and notification badges.
 	pub fn channel_unread(&self, channel: &model::Channel) -> Option<bool> {
-		if !self.gateway_connected
+		if !(self.gateway_connected || self.cached_startup)
 			|| !self.can_view(channel.id)
 			|| !(channel.supports_text() || matches!(channel.kind, 15 | 16))
 		{
@@ -283,6 +293,33 @@ impl State {
 			return None;
 		}
 		Some(self.open_after_window(after))
+	}
+	pub fn can_jump_start(&self) -> bool {
+		self.auth == AuthState::Authenticated
+			&& self.gateway_connected
+			&& self.freshness == Freshness::Fresh
+			&& !self.history_pending
+			&& self
+				.selected
+				.is_some_and(|channel| self.can_read_history(channel))
+	}
+	/// Scroll to the top when the start is already loaded, or request the oldest page.
+	/// A thread without replies is loaded at its start too: only its starter sits there.
+	/// Zero is only a pagination cursor: the service returns messages after it, oldest first.
+	pub fn open_start(&mut self) -> Option<crate::Command> {
+		if !self.can_jump_start() {
+			return None;
+		}
+		if self.older_exhausted && !self.timeline.older_evicted() {
+			self.start_jump = true;
+			self.revision += 1;
+			return None;
+		}
+		let command = self.open_after_window(Id(0));
+		if let crate::Command::History { request, .. } = &command {
+			self.start_request = Some(*request);
+		}
+		Some(command)
 	}
 	/// The message the service counts as the selected channel's latest while the loaded page
 	/// is the live edge: the newest page, without targeted browsing or a page in flight.
@@ -1104,6 +1141,8 @@ mod navigation_tests {
 			selected: Some(Id(1)),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(1),
 				guild: None,
@@ -1117,6 +1156,7 @@ mod navigation_tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..Default::default()
 		};
@@ -1956,6 +1996,39 @@ mod navigation_tests {
 				older: false,
 			},
 		);
+	}
+	#[test]
+	fn open_start_loads_the_oldest_page_or_scrolls_to_a_loaded_start() {
+		let mut state = state(None);
+		let revision = state.revision;
+		// The newest page only: the first message is not loaded, so ask for the oldest page.
+		assert!(
+			matches!(state.open_start(),Some(Command::History {before:None,after:Some(after),..}) if after.0==0)
+		);
+		assert!(state.history_targeted && state.history_pending && state.revision > revision);
+		assert!(state.open_start().is_none(), "one request at a time");
+		page(&mut state, (1..=50).map(message).collect());
+		assert!(std::mem::take(&mut state.start_jump) && state.search_target.is_none());
+		assert!(state.older_exhausted && !state.can_load_older());
+		assert!(matches!(
+			state.newer_history(),
+			Some(Command::History {
+				after: Some(Id(50)),
+				..
+			})
+		));
+		page(&mut state, (51..=100).map(message).collect());
+		assert!(!state.start_jump, "a newer page is not a start jump");
+		// The start stays loaded through newer pages, so jumping back needs no request.
+		let revision = state.revision;
+		assert!(state.open_start().is_none());
+		assert!(state.start_jump);
+		assert!(state.revision > revision && !state.history_pending);
+
+		state.gateway_connected = false;
+		state.start_jump = false;
+		assert!(!state.can_jump_start() && state.open_start().is_none());
+		assert!(!state.start_jump);
 	}
 	/// Verify SendResult reconciles own read state without briefly showing the DM channel as unread.
 	#[test]

@@ -70,6 +70,7 @@ fn media(value: Option<MediaDto>, limited: &mut bool) -> Option<EmbedMedia> {
 		width: m.width,
 		height: m.height,
 		placeholder: crate::attachments::placeholder(m.placeholder, m.placeholder_version),
+		animated: false,
 	})
 }
 fn icon(original: Option<String>, proxy: Option<String>, limited: &mut bool) -> Option<EmbedMedia> {

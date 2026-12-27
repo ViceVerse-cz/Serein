@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Serein contributors <serein@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 14:44:24 +0100
+Subject: [PATCH] Serein: allow the unreachable topmost visual arms without the
+ Windows feature
+
+TopmostVisual is core::convert::Infallible unless the target is Windows with
+windows-present-above-child-windows, so newer rustc warns that Some(topmost_visual)
+is unreachable in create_surface and add_window_surface.
+---
+ crates/egui-wgpu/src/winit.rs | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
+index d3ce156c8..d1f29a03a 100644
+--- a/crates/egui-wgpu/src/winit.rs
++++ b/crates/egui-wgpu/src/winit.rs
+@@ -424,6 +424,11 @@ impl Painter {
+ 
+     /// Creates the surface of `window`, and the visual it presents into if it presents above
+     /// the child windows.
++    // `TopmostVisual` is uninhabited without the Windows feature, so its `Some` arm is unreachable.
++    #[cfg_attr(
++        not(all(target_os = "windows", feature = "windows-present-above-child-windows")),
++        allow(unreachable_code)
++    )]
+     fn create_surface(
+         &self,
+         window: Arc<winit::window::Window>,
+@@ -552,6 +557,11 @@ impl Painter {
+     ///
+     /// It presents above the child windows if the config asks for it. If no adapter can render
+     /// to that surface, it uses `create_normal_surface` instead.
++    // `TopmostVisual` is uninhabited without the Windows feature, so its `Some` arm is unreachable.
++    #[cfg_attr(
++        not(all(target_os = "windows", feature = "windows-present-above-child-windows")),
++        allow(unreachable_code)
++    )]
+     async fn add_window_surface(
+         &mut self,
+         viewport_id: ViewportId,

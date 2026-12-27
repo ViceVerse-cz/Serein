@@ -68,6 +68,45 @@ pub const REACTION_USER_PAGE: usize = 100;
 pub const MAX_REACTION_USERS: usize = 1_000;
 pub const MAX_REACTION_USER_BYTES: usize = 256 * 1024;
 
+/// What is left to ask for after a page of accounts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PageEnd {
+	More,
+	Everyone,
+	/// The item or byte cap stopped the list; there may be more accounts.
+	Limit,
+}
+
+/// Appends a page of accounts, skipping known ones, within the item and byte caps.
+pub(crate) fn merge_user_page(
+	users: &mut Vec<User>,
+	bytes: &mut usize,
+	page: Vec<User>,
+) -> PageEnd {
+	let full_page = page.len() == REACTION_USER_PAGE;
+	for user in page {
+		if !users.iter().any(|known| known.id == user.id) {
+			let size = std::mem::size_of::<User>() + user.heap_bytes();
+			if users.len() >= MAX_REACTION_USERS
+				|| bytes.saturating_add(size) > MAX_REACTION_USER_BYTES
+			{
+				return PageEnd::Limit;
+			}
+			*bytes += size;
+			// Grow one slot at a time: spare capacity would escape the byte budget.
+			users.reserve_exact(1);
+			users.push(user);
+		}
+	}
+	if !full_page {
+		PageEnd::Everyone
+	} else if users.len() >= MAX_REACTION_USERS {
+		PageEnd::Limit
+	} else {
+		PageEnd::More
+	}
+}
+
 pub struct ReactionUsers {
 	pub channel: Id,
 	pub message: Id,
@@ -75,6 +114,8 @@ pub struct ReactionUsers {
 	pub users: Vec<User>,
 	pub loading: bool,
 	pub exhausted: bool,
+	/// The list stopped at the item or byte cap rather than at its last account.
+	pub limited: bool,
 	pub open: bool,
 	pub error: Option<&'static str>,
 	bytes: usize,
@@ -161,6 +202,7 @@ impl State {
 			users: Vec::new(),
 			loading: true,
 			exhausted: false,
+			limited: false,
 			open,
 			error: None,
 			bytes: 0,
@@ -193,6 +235,78 @@ impl State {
 	}
 	pub fn close_reaction_users(&mut self) {
 		self.reactions.users = None;
+	}
+	/// Whether clicking a post card's reaction toggles the account's own one now. The card
+	/// shows only a reaction someone already added, so only a timeout blocks adding to it.
+	pub fn can_toggle_post_reaction(&self, post: &model::Channel) -> bool {
+		self.post_reaction(post).is_some_and(|reaction| {
+			self.auth == AuthState::Authenticated
+				&& self.gateway_connected
+				&& self.posts.reaction_write.is_none()
+				&& self.can_read_history(post.id)
+				&& reaction.emoji.valid()
+				&& reaction.emoji.name.is_some()
+				&& (reaction.me || !self.timed_out(post.id))
+		})
+	}
+	/// Toggles the account's reaction on a post's starter message from its card, showing the
+	/// change at once and restoring the card if Discord rejects it.
+	pub fn toggle_post_reaction(&mut self, post: Id) -> Option<crate::Command> {
+		let channel = self.channel(post)?;
+		if !self.can_toggle_post_reaction(channel) {
+			return None;
+		}
+		let emoji = self.post_reaction(channel)?.emoji.clone();
+		let starter = self.posts.previews.get_mut(&post)?;
+		let before = starter.reactions.clone();
+		let reaction = starter
+			.reactions
+			.iter_mut()
+			.find(|r| r.emoji.same(&emoji))?;
+		let add = !reaction.me;
+		reaction.count = if add {
+			reaction.count.checked_add(1)?
+		} else {
+			reaction.count.saturating_sub(1)
+		};
+		reaction.me = add;
+		starter.reactions.retain(|r| r.count > 0);
+		self.reactions.sequence = self.reactions.sequence.wrapping_add(1);
+		let request = self.reactions.sequence;
+		self.posts.reaction_write = Some((post, request, before));
+		self.revision += 1;
+		Some(crate::Command::Reactions(Command::Set {
+			channel: post,
+			message: post,
+			emoji,
+			add,
+			request,
+		}))
+	}
+	/// A post's starter message shares the post's ID; its card follows live reactions too.
+	fn update_post_reactions(
+		&mut self,
+		channel: Id,
+		message: Id,
+		update: impl Fn(&mut Vec<Reaction>) -> Result<(), &'static str>,
+	) {
+		if channel != message {
+			return;
+		}
+		let Some(starter) = self.posts.previews.get_mut(&message) else {
+			return;
+		};
+		let mut values = starter.reactions.clone();
+		if update(&mut values).is_err() {
+			return;
+		}
+		starter.reactions = values;
+		if let Some((post, _, before)) = &mut self.posts.reaction_write
+			&& *post == message
+		{
+			let _ = update(before);
+		}
+		self.revision += 1;
 	}
 	fn update_reactions(
 		&mut self,
@@ -412,9 +526,10 @@ impl State {
 					return Err("Invalid reaction delta");
 				}
 				let own = self.user.as_ref().is_some_and(|me| me.id == user);
-				self.update_reactions(channel, message, |values| {
-					apply_delta(values, &emoji, own, add, burst)
-				})?;
+				let update =
+					|values: &mut Vec<Reaction>| apply_delta(values, &emoji, own, add, burst);
+				self.update_post_reactions(channel, message, update);
+				self.update_reactions(channel, message, update)?;
 			}
 			Event::Cleared {
 				channel,
@@ -424,10 +539,12 @@ impl State {
 				if emoji.as_ref().is_some_and(|e| !e.valid()) {
 					return Err("Invalid reaction emoji");
 				}
-				self.update_reactions(channel, message, |values| {
+				let update = |values: &mut Vec<Reaction>| {
 					values.retain(|r| emoji.as_ref().is_some_and(|e| !r.emoji.same(e)));
 					Ok(())
-				})?;
+				};
+				self.update_post_reactions(channel, message, update);
+				self.update_reactions(channel, message, update)?;
 			}
 			Event::Changed { channel, message } => {
 				if self.selected == Some(channel)
@@ -506,6 +623,24 @@ impl State {
 				request,
 				result,
 			} => {
+				if channel == message
+					&& let Some((post, _, before)) = self
+						.posts
+						.reaction_write
+						.take_if(|(post, pending, _)| *post == message && *pending == request)
+				{
+					if let Err(failure) = result {
+						if let Some(starter) = self.posts.previews.get_mut(&post) {
+							starter.reactions = before;
+						}
+						self.revision += 1;
+						self.status = failure.label();
+						if failure.ends_session() {
+							self.fail(failure);
+						}
+					}
+					return Ok(());
+				}
 				if self.selected != Some(channel)
 					|| self.reactions.writing != Some((message, request))
 				{
@@ -561,25 +696,13 @@ impl State {
 						if users.len() > REACTION_USER_PAGE
 							|| users.iter().any(|user| user.id.0 == 0)
 						{
-							return Err("Invalid reaction users");
+							// Returning an error here would clear the conversation's history.
+							details.error = Some(Failure::Protocol.label());
+							return Ok(());
 						}
-						let full_page = users.len() == REACTION_USER_PAGE;
-						for user in users {
-							if details.users.len() >= MAX_REACTION_USERS {
-								break;
-							}
-							if !details.users.iter().any(|known| known.id == user.id) {
-								let bytes = std::mem::size_of::<User>() + user.heap_bytes();
-								if details.bytes.saturating_add(bytes) > MAX_REACTION_USER_BYTES {
-									details.exhausted = true;
-									break;
-								}
-								details.bytes += bytes;
-								details.users.push(user);
-							}
-						}
-						details.exhausted |=
-							!full_page || details.users.len() >= MAX_REACTION_USERS;
+						let end = merge_user_page(&mut details.users, &mut details.bytes, users);
+						details.exhausted |= end != PageEnd::More;
+						details.limited |= end == PageEnd::Limit;
 					}
 					Err(failure) => {
 						details.error = Some(failure.label());
@@ -662,6 +785,8 @@ mod tests {
 			user: Some(message.author.clone()),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: channel,
 				guild: None,
@@ -675,6 +800,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			gateway_connected: true,
 			auth: AuthState::Authenticated,
@@ -720,16 +846,90 @@ mod tests {
 			.apply_reactions(Event::Users {
 				channel,
 				message: id,
-				emoji,
+				emoji: emoji.clone(),
 				request,
 				result: Ok(vec![user(100), user(101)]),
 			})
 			.unwrap();
 		let details = state.reactions.users.as_ref().unwrap();
 		assert_eq!(details.users.len(), 101);
-		assert!(details.exhausted && details.open);
+		assert!(details.exhausted && details.open && !details.limited);
 		state.close_reaction_users();
 		assert!(state.reactions.users.is_none());
+		// A list the byte budget cuts short says so.
+		let Some(crate::Command::Reactions(Command::Users { request, .. })) =
+			state.request_reaction_users(id, emoji.clone(), true)
+		else {
+			panic!()
+		};
+		let large = |id| User {
+			username: Some("x".repeat(100 * 1024).into()),
+			..user(id)
+		};
+		state
+			.apply_reactions(Event::Users {
+				channel,
+				message: id,
+				emoji,
+				request,
+				result: Ok((1..=3).map(large).collect()),
+			})
+			.unwrap();
+		assert!(state.reactions.users.as_ref().unwrap().limited);
+	}
+
+	#[test]
+	fn a_malformed_reaction_user_page_fails_only_its_own_list() {
+		let message = crate::tests::message(10);
+		let (channel, id) = (message.channel, message.id);
+		let emoji = ReactionEmoji {
+			id: None,
+			name: Some("x".into()),
+		};
+		let user = |id| User {
+			id: Id(id),
+			..message.author.clone()
+		};
+		for users in [(1..=101).map(user).collect::<Vec<_>>(), vec![user(0)]] {
+			let mut state = State {
+				selected: Some(channel),
+				gateway_connected: true,
+				auth: AuthState::Authenticated,
+				freshness: Freshness::Fresh,
+				..State::default()
+			};
+			state
+				.timeline
+				.insert(message.clone(), false, false)
+				.unwrap();
+			state.reactions.users = Some(ReactionUsers {
+				channel,
+				message: id,
+				emoji: emoji.clone(),
+				users: vec![],
+				loading: true,
+				exhausted: false,
+				limited: false,
+				open: true,
+				error: None,
+				bytes: 0,
+				request: 1,
+			});
+			state.apply(crate::Envelope {
+				generation: state.generation,
+				event: crate::Event::Reactions(Event::Users {
+					channel,
+					message: id,
+					emoji: emoji.clone(),
+					request: 1,
+					result: Ok(users),
+				}),
+			});
+			assert!(state.timeline.get(id).is_some());
+			assert_eq!(state.freshness, Freshness::Fresh);
+			let details = state.reactions.users.as_ref().unwrap();
+			assert!(details.error.is_some() && details.users.is_empty() && !details.loading);
+		}
 	}
 
 	#[test]
@@ -752,6 +952,8 @@ mod tests {
 				user: Some(message.author.clone()),
 				channels: vec![Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: channel,
 					guild: None,
@@ -765,6 +967,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}],
 				gateway_connected: true,
 				auth: AuthState::Authenticated,
@@ -1019,6 +1222,8 @@ mod tests {
 				user: Some(message.author.clone()),
 				channels: vec![Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: channel,
 					guild: None,
@@ -1032,6 +1237,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}],
 				gateway_connected: true,
 				auth: AuthState::Authenticated,
@@ -1308,10 +1514,15 @@ mod tests {
 				id: Id(1),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 			}],
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(10),
 				guild: Some(Id(1)),
@@ -1325,6 +1536,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..State::default()
 		};

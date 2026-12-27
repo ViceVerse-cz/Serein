@@ -43,11 +43,12 @@ impl Attachment {
 				["mov", "mp4", "webm", "mkv", "avi", "m4v"]
 					.iter()
 					.any(|kind| extension.eq_ignore_ascii_case(kind))
-			}) || self.content_type.as_deref().is_some_and(|kind| {
-			let kind = kind.split(';').next().unwrap_or(kind).trim();
-			kind.get(..6)
-				.is_some_and(|prefix| prefix.eq_ignore_ascii_case("video/"))
-		})
+			})
+			|| self.content_type.as_deref().is_some_and(|kind| {
+				let kind = kind.split(';').next().unwrap_or(kind).trim();
+				kind.get(..6)
+					.is_some_and(|prefix| prefix.eq_ignore_ascii_case("video/"))
+			})
 	}
 	pub fn is_voice_message(&self) -> bool {
 		self.filename
@@ -108,9 +109,12 @@ impl Attachment {
 			matches!(
 				kind.to_ascii_lowercase().as_str(),
 				"image/png"
-					| "image/jpeg" | "image/webp"
-					| "image/gif" | "image/avif"
-					| "image/heic" | "image/heif"
+					| "image/jpeg"
+					| "image/webp"
+					| "image/gif"
+					| "image/avif"
+					| "image/heic"
+					| "image/heif"
 			)
 		} else {
 			self.filename

@@ -512,7 +512,9 @@ pub use self::{
     hit_test::WidgetHits,
     id::{Id, IdMap, IdSet},
     id_salt::{AsIdSalt, IdSalt, IdSaltMap, IdSaltSet},
-    input_state::{InputOptions, InputState, MultiTouchInfo, PointerState, SurrenderFocusOn},
+    input_state::{
+        InputOptions, InputState, MultiTouchInfo, PointerState, ScrollAnchor, SurrenderFocusOn,
+    },
     interaction::InteractionSnapshot,
     layers::{LayerId, Order},
     layout::Layout,
@@ -523,8 +525,8 @@ pub use self::{
     response::{InnerResponse, Response},
     sense::Sense,
     style::{
-        CodeVisuals, DelayedHighlight, FadeOut, FontSelection, Spacing, Style, TableStyle,
-        TextStyle, Visuals,
+        CodeVisuals, DelayedHighlight, FadeOut, FontSelection, GridStyle, Spacing, Style,
+        TableStyle, TextStyle, Visuals,
     },
     text::{Galley, TextFormat},
     ui::Ui,

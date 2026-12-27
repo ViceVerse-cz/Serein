@@ -107,6 +107,30 @@ fn twelve_hour_locale(tag: &str) -> bool {
 	}
 }
 
+/// The resolved display language also honors "follow system".
+pub(crate) fn polish_dates() -> bool {
+	crate::i18n::current().resolved() == crate::i18n::Language::Polish
+}
+
+/// A standalone timeline or timestamp date. In Polish, a day takes a genitive month.
+pub(crate) fn named_date(date: time::Date, with_year: bool) -> String {
+	let (month_day, separator) = if polish_dates() {
+		let month = crate::i18n::translate_count(
+			"date-month-long",
+			usize::from(u8::from(date.month())),
+			&[],
+		);
+		(format!("{} {month}", date.day()), " ")
+	} else {
+		(format!("{} {}", date.month(), date.day()), ", ")
+	};
+	if with_year {
+		format!("{month_day}{separator}{}", date.year())
+	} else {
+		month_day
+	}
+}
+
 /// A time of day in the chosen clock style: `14:05` or `2:05 PM`.
 pub fn clock(at: time::OffsetDateTime) -> String {
 	clock_with(at, false)
@@ -200,7 +224,8 @@ fn format_discord_timestamp(
 				clock
 			}
 		),
-		b'D' => format!("{} {}, {}", date.month(), date.day(), date.year()),
+		b'D' => named_date(date, true),
+		b'F' if polish_dates() => format_full(at, twelve, order),
 		b'F' => format!(
 			"{}, {} {}, {} {clock}",
 			date.weekday(),
@@ -208,7 +233,8 @@ fn format_discord_timestamp(
 			date.day(),
 			date.year()
 		),
-		_ => format!("{} {}, {} {clock}", date.month(), date.day(), date.year()),
+		_ if polish_dates() => format!("{}, {clock}", named_date(date, true)),
+		_ => format!("{} {clock}", named_date(date, true)),
 	}
 }
 /// A message header's time as Discord writes it: just the time today, "Yesterday at 11:22", and
@@ -239,9 +265,42 @@ fn format_header(
 	}
 }
 
-/// The full date shown when hovering a message time: "Monday, April 14, 2025 at 11:22 AM",
-/// "Monday, 14 April 2025 at 11:22" where the locale writes the day first, or
-/// "Monday, 2025 April 14 at 11:22" where it writes the year first.
+/// When a timed status ends, for the line under its row: "Until 14:05" today, "Until tomorrow at
+/// 14:05", or "Until 14/04/2025 at 14:05" later. `None` for a deadline on a past day.
+pub fn until(utc: time::OffsetDateTime) -> Option<String> {
+	format_until(
+		local(utc),
+		now().date(),
+		TWELVE_HOUR.load(Ordering::Relaxed),
+		DateOrder::current(),
+	)
+}
+
+/// [`until`] against an explicit local `today`, so day boundaries are testable.
+fn format_until(
+	at: time::OffsetDateTime,
+	today: time::Date,
+	twelve: bool,
+	order: DateOrder,
+) -> Option<String> {
+	let clock = format_clock(at, false, twelve);
+	Some(match (at.date() - today).whole_days() {
+		..0 => return None,
+		0 => crate::i18n::translate_args("account-menu-presence-until", &[("time", &clock)]),
+		1 => {
+			crate::i18n::translate_args("account-menu-presence-until-tomorrow", &[("time", &clock)])
+		}
+		_ => crate::i18n::translate_args(
+			"account-menu-presence-until-date",
+			&[("date", &order.date(at.date())), ("time", &clock)],
+		),
+	})
+}
+
+/// The full date shown when hovering a message time, in the interface language: "Monday, April
+/// 14, 2025 at 11:22 AM" in English, with the month first, the day first
+/// ("Monday, 14 April 2025 at 11:22") or the year first ("Monday, 2025 April 14 at 11:22")
+/// as the locale writes dates. Each catalog owns the names and the word order.
 pub fn full(utc: time::OffsetDateTime) -> String {
 	format_full(
 		local(utc),
@@ -252,30 +311,30 @@ pub fn full(utc: time::OffsetDateTime) -> String {
 
 fn format_full(at: time::OffsetDateTime, twelve: bool, order: DateOrder) -> String {
 	let date = at.date();
-	let clock = format_clock(at, false, twelve);
-	match order {
-		DateOrder::MonthDayYear => format!(
-			"{}, {} {}, {} at {clock}",
-			date.weekday(),
-			date.month(),
-			date.day(),
-			date.year()
-		),
-		DateOrder::YearMonthDay | DateOrder::YearMonthDayDashes => format!(
-			"{}, {} {} {} at {clock}",
-			date.weekday(),
-			date.year(),
-			date.month(),
-			date.day()
-		),
-		DateOrder::DayMonthYear | DateOrder::DayMonthYearDots => format!(
-			"{}, {} {} {} at {clock}",
-			date.weekday(),
-			date.day(),
-			date.month(),
-			date.year()
-		),
-	}
+	let weekday = usize::from(date.weekday().number_days_from_sunday());
+	let weekday = crate::i18n::translate_count("date-weekday-long", weekday, &[]);
+	let month =
+		crate::i18n::translate_count("date-month-long", usize::from(u8::from(date.month())), &[]);
+	let key = match order {
+		DateOrder::MonthDayYear => "date-full-month-first",
+		DateOrder::YearMonthDay | DateOrder::YearMonthDayDashes => "date-full-year-first",
+		DateOrder::DayMonthYear | DateOrder::DayMonthYearDots => "date-full-day-first",
+	};
+	// `$count` is the day, so a catalog can choose an ordinal such as the French "1er".
+	let text = crate::i18n::translate_count(
+		key,
+		usize::from(date.day()),
+		&[
+			("weekday", &weekday),
+			("month", &month),
+			("day", &date.day().to_string()),
+			("year", &date.year().to_string()),
+			("time", &format_clock(at, false, twelve)),
+		],
+	);
+	// Every argument is a number or a name from our own catalog, so the bidi isolation marks
+	// Fluent puts around them only clutter a tooltip.
+	text.replace(['\u{2068}', '\u{2069}'], "")
 }
 
 /// Compact date without converting a search boundary to a different day.
@@ -291,15 +350,19 @@ pub(crate) fn short_date(date: time::Date) -> String {
 
 /// Discord's calendar time: "Today at 2:05 PM", "Yesterday at 14:05", else "10/12/26, 5:37 PM".
 pub fn calendar(utc: time::OffsetDateTime) -> String {
-	let at = local(utc);
+	format_calendar(local(utc), now().date())
+}
+
+fn format_calendar(at: time::OffsetDateTime, today: time::Date) -> String {
 	let clock = clock(at);
-	let today = now().date();
 	if at.date() == today {
 		crate::i18n::translate_args("search-result-today-at", &[("time", &clock)])
 	} else if today.previous_day() == Some(at.date()) {
 		crate::i18n::translate_args("search-result-yesterday-at", &[("time", &clock)])
+	} else if polish_dates() {
+		format!("{}, {clock}", DateOrder::DayMonthYearDots.date(at.date()))
 	} else {
-		// Discord writes older times as "10/12/26, 5:37 PM".
+		// Keep the existing compact display for other languages.
 		let date = at.date();
 		format!(
 			"{}/{}/{:02}, {clock}",
@@ -325,32 +388,32 @@ fn relative(delta: time::Duration) -> String {
 	let months = (days + 15) / 30;
 	let years = (days + 182) / 365;
 	let amount = if seconds < 45 {
-		"a few seconds".to_owned()
+		crate::i18n::translate("local-time-a-few-seconds")
 	} else if seconds < 90 {
-		"a minute".to_owned()
+		crate::i18n::translate("local-time-a-minute")
 	} else if minutes < 45 {
-		format!("{minutes} minutes")
+		crate::i18n::translate_count("settings-idle-after-minutes", minutes as usize, &[])
 	} else if minutes < 90 {
-		"an hour".to_owned()
+		crate::i18n::translate("local-time-an-hour")
 	} else if hours < 22 {
-		format!("{hours} hours")
+		crate::i18n::translate_count("local-time-hours", hours as usize, &[])
 	} else if hours < 36 {
-		"a day".to_owned()
+		crate::i18n::translate("local-time-a-day")
 	} else if days < 26 {
-		format!("{days} days")
+		crate::i18n::translate_count("settings-image-cache-days", days as usize, &[])
 	} else if days < 46 {
-		"a month".to_owned()
+		crate::i18n::translate("local-time-a-month")
 	} else if days < 320 {
-		format!("{months} months")
+		crate::i18n::translate_count("local-time-months", months as usize, &[])
 	} else if days < 548 {
-		"a year".to_owned()
+		crate::i18n::translate("local-time-a-year")
 	} else {
-		format!("{years} years")
+		crate::i18n::translate_count("local-time-years", years as usize, &[])
 	};
 	if ahead {
-		format!("in {amount}")
+		crate::i18n::translate_args("local-time-in", &[("amount", &amount)])
 	} else {
-		format!("{amount} ago")
+		crate::i18n::translate_args("local-time-ago", &[("amount", &amount)])
 	}
 }
 
@@ -578,5 +641,140 @@ mod tests {
 			);
 		}
 		assert_eq!(super::discord_timestamp(i64::MAX, b'f'), None);
+	}
+
+	#[test]
+	fn polish_dates_localize_message_and_search_displays() {
+		use crate::i18n::{Language, set_current};
+		let at = local_at("2023-11-14T22:13:00Z");
+		set_current(Language::Polish);
+		assert_eq!(super::named_date(at.date(), false), "14 listopada");
+		for (style, expected) in [
+			(b'D', "14 listopada 2023"),
+			(b'f', "14 listopada 2023, 22:13"),
+			(b'F', "Wtorek, 14 listopada 2023 o 22:13"),
+		] {
+			assert_eq!(
+				super::format_discord_timestamp(
+					at,
+					style,
+					super::DateOrder::DayMonthYearDots,
+					false
+				),
+				expected
+			);
+		}
+		assert_eq!(
+			super::format_discord_timestamp(at, b'f', super::DateOrder::DayMonthYearDots, true),
+			"14 listopada 2023, 10:13 PM"
+		);
+		// Explicit local days keep this independent of the test clock.
+		let today = local_at("2023-11-16T00:00:00Z").date();
+		assert_eq!(
+			super::format_calendar(at, today),
+			format!("14.11.2023, {}", super::clock(at))
+		);
+		set_current(Language::English);
+		assert_eq!(
+			super::format_calendar(at, today),
+			format!("11/14/23, {}", super::clock(at))
+		);
+	}
+
+	/// The long date names the weekday and month in the interface language, not in English, and
+	/// leaves the connector to the catalog, for every date order.
+	#[test]
+	fn full_date_uses_the_names_of_the_current_language() {
+		use crate::i18n::Language;
+		let at = local_at("2026-01-17T15:21:00Z");
+		let english = [
+			time::Weekday::Saturday.to_string(),
+			time::Month::January.to_string(),
+			" at ".to_owned(),
+		];
+		for language in Language::ALL
+			.into_iter()
+			.filter(|language| !matches!(language, Language::System | Language::English))
+		{
+			crate::i18n::set_current(language);
+			for order in [
+				super::DateOrder::MonthDayYear,
+				super::DateOrder::DayMonthYear,
+				super::DateOrder::YearMonthDay,
+			] {
+				let text = super::format_full(at, false, order);
+				assert!(
+					text.contains("15:21") && text.contains("2026"),
+					"{language:?}: {text}"
+				);
+				assert!(
+					!text.contains("Unknown localization key"),
+					"{language:?}: {text}"
+				);
+				for word in &english {
+					assert!(
+						!text.contains(word.as_str()),
+						"{language:?} {order:?}: {text}"
+					);
+				}
+			}
+		}
+		crate::i18n::set_current(Language::English);
+	}
+
+	/// Today and tomorrow name the day with a full phrase of their own, so a language can place
+	/// "at" and the word for tomorrow where it needs them instead of gluing words to a clock.
+	#[test]
+	fn until_tomorrow_uses_its_own_phrase_in_the_current_language() {
+		crate::i18n::set_current(crate::i18n::Language::Spanish);
+		let today = time::Date::from_calendar_date(2026, time::Month::October, 14).unwrap();
+		let text = super::format_until(
+			local_at("2026-10-15T14:05:00+02:00"),
+			today,
+			false,
+			super::DateOrder::DayMonthYear,
+		)
+		.unwrap();
+		// A missing key formats as "Unknown localization key", which must not pass for the phrase.
+		assert!(text.contains("14:05"), "{text}");
+		assert!(!text.contains("Unknown localization key"), "{text}");
+		assert_eq!(
+			text,
+			crate::i18n::translate_args(
+				"account-menu-presence-until-tomorrow",
+				&[("time", "14:05")]
+			)
+		);
+	}
+
+	/// A timer past tomorrow still says when it ends, with the locale's date.
+	#[test]
+	fn until_three_days_out_names_the_date() {
+		let today = time::Date::from_calendar_date(2026, time::Month::October, 14).unwrap();
+		let order = super::DateOrder::DayMonthYear;
+		let due = time::Date::from_calendar_date(2026, time::Month::October, 17).unwrap();
+		let text = plain(
+			super::format_until(local_at("2026-10-17T14:05:00+02:00"), today, false, order)
+				.expect("a date"),
+		);
+		assert!(text.contains(&order.date(due)), "{text}");
+		assert!(text.contains("14:05"), "{text}");
+	}
+
+	#[test]
+	fn until_today_shows_just_the_time() {
+		let today = time::Date::from_calendar_date(2026, time::Month::October, 14).unwrap();
+		assert_eq!(
+			super::format_until(
+				local_at("2026-10-14T14:05:00+02:00"),
+				today,
+				false,
+				super::DateOrder::DayMonthYear
+			),
+			Some(crate::i18n::translate_args(
+				"account-menu-presence-until",
+				&[("time", "14:05")]
+			))
+		);
 	}
 }

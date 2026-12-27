@@ -150,6 +150,10 @@ impl Rate {
 			self.estimate = Some(self.estimate.map_or(estimate, |old| old.min(estimate)));
 		}
 	}
+	pub fn set_maximum(&mut self, maximum: u32) {
+		self.maximum = maximum;
+		self.target = self.target.min(maximum);
+	}
 	pub fn tick(&mut self, now: Instant) -> Option<u32> {
 		if now.duration_since(self.at) < Duration::from_secs(1) {
 			return None;
@@ -505,8 +509,8 @@ mod tests {
 		committed.extend(commit);
 		let mut welcomed = vec![0, 5];
 		welcomed.extend(welcome);
-		assert_eq!(alice.group_changed(29, &committed).unwrap(), 5);
-		assert_eq!(bob.group_changed(30, &welcomed).unwrap(), 5);
+		assert_eq!(alice.group_changed(29, &committed).unwrap(), Some(5));
+		assert_eq!(bob.group_changed(30, &welcomed).unwrap(), Some(5));
 		alice.execute(5).unwrap();
 		bob.execute(5).unwrap();
 

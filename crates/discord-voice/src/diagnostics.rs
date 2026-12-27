@@ -153,6 +153,52 @@ pub(crate) enum Video {
 }
 const VIDEO_SLOTS: usize = Video::CameraSendDrops as usize + 1;
 
+/// Why a capture stream started or stopped. Every transition has exactly one slot, so a
+/// blinking Windows microphone indicator can be traced from one report line instead of a
+/// guess about which timer fired.
+#[derive(Clone, Copy)]
+pub(crate) enum CaptureEvent {
+	/// A stream pair opened.
+	Opened,
+	/// The call ended and the worker dropped its streams.
+	CallEnded,
+	/// The call revision advanced: device selection, readiness or permission changed.
+	Revision,
+	/// The system default device changed and the pair was rebuilt.
+	DefaultChanged,
+	/// A device reported a fatal error and the pair was rebuilt.
+	DeviceError,
+	/// The microphone alone was retired after a fatal error.
+	MicrophoneError,
+	/// A pair or microphone-only attempt failed.
+	OpenFailed,
+	/// A failed pair attempt had already opened the microphone and dropped it again.
+	MicrophoneDiscarded,
+}
+const CAPTURE_SLOTS: usize = CaptureEvent::MicrophoneDiscarded as usize + 1;
+
+/// Fatal capture errors by backend kind, so the report names what the device said rather
+/// than only that something failed.
+#[derive(Clone, Copy)]
+pub(crate) enum CaptureError {
+	DeviceNotAvailable,
+	StreamInvalidated,
+	DeviceBusy,
+	Other,
+}
+pub(crate) const CAPTURE_ERROR_SLOTS: usize = CaptureError::Other as usize + 1;
+
+impl CaptureError {
+	pub(crate) fn from_kind(kind: cpal::ErrorKind) -> Self {
+		match kind {
+			cpal::ErrorKind::DeviceNotAvailable => Self::DeviceNotAvailable,
+			cpal::ErrorKind::StreamInvalidated => Self::StreamInvalidated,
+			cpal::ErrorKind::DeviceBusy => Self::DeviceBusy,
+			_ => Self::Other,
+		}
+	}
+}
+
 /// Opt-in only; media callbacks do no additional atomic work when diagnostics are off.
 pub(crate) fn enabled() -> bool {
 	static ENABLED: OnceLock<bool> = OnceLock::new();
@@ -363,6 +409,9 @@ struct Report {
 	/// Application-audio capture (Linux): inputs allowed, captures started, applications
 	/// excluded after a failure, and mixed 20 ms chunks handed to the stream.
 	capture: [u64; 6],
+	/// Capture-stream transitions by reason, and the backend kinds behind device errors.
+	capture_events: [u64; CAPTURE_SLOTS],
+	capture_errors: [u64; CAPTURE_ERROR_SLOTS],
 	// Each stage: calls, total elapsed microseconds, maximum elapsed microseconds.
 	stages: [[u64; 3]; 11],
 	wakes: u64,
@@ -426,6 +475,8 @@ impl Metrics {
 				device_playback: [0; 2],
 				signal: [0; SIGNAL_SLOTS],
 				capture: [0; 6],
+				capture_events: [0; CAPTURE_SLOTS],
+				capture_errors: [0; CAPTURE_ERROR_SLOTS],
 				stages: [[0; 3]; 11],
 				wakes: 0,
 				resets: 0,
@@ -443,6 +494,29 @@ impl Metrics {
 			return;
 		}
 		for (slot, value) in self.report.device_playback.iter_mut().zip(values) {
+			*slot = slot.saturating_add(value);
+		}
+	}
+
+	/// One capture-stream transition. The reason is an enum, so no device name or path
+	/// enters the reporter queue.
+	pub fn capture_event(&mut self, event: CaptureEvent) {
+		self.capture_events(event, 1);
+	}
+
+	pub fn capture_events(&mut self, event: CaptureEvent, count: u64) {
+		if self.send.is_none() || count == 0 {
+			return;
+		}
+		let slot = &mut self.report.capture_events[event as usize];
+		*slot = slot.saturating_add(count);
+	}
+
+	pub fn capture_errors(&mut self, values: [u64; CAPTURE_ERROR_SLOTS]) {
+		if self.send.is_none() {
+			return;
+		}
+		for (slot, value) in self.report.capture_errors.iter_mut().zip(values) {
 			*slot = slot.saturating_add(value);
 		}
 	}
@@ -542,6 +616,15 @@ impl Metrics {
 		self.report.drops = self.report.drops.saturating_add(drops);
 		self.report.stalls = self.report.stalls.saturating_add(u64::from(stalled));
 		self.report.noise_frames = self.report.noise_frames.saturating_add(noise_frames);
+		self.publish();
+	}
+
+	/// Publishes a due report without counting a worker iteration, so a recovery wait that
+	/// skips the normal path still keeps the five-second interval.
+	pub fn publish(&mut self) {
+		if self.send.is_none() {
+			return;
+		}
 		if self.since.elapsed() >= Duration::from_secs(5) {
 			self.flush();
 		}
@@ -599,6 +682,8 @@ impl Metrics {
 		self.report.device_playback = [0; 2];
 		self.report.signal = [0; SIGNAL_SLOTS];
 		self.report.capture = [0; 6];
+		self.report.capture_events = [0; CAPTURE_SLOTS];
+		self.report.capture_errors = [0; CAPTURE_ERROR_SLOTS];
 	}
 }
 
@@ -735,6 +820,24 @@ fn write_report(report: Report, bytes: &mut usize, writer: &mut impl Write) -> b
 			" video: packets={packets} rtx={rtx} open_failed={open_failed} not_ready={not_ready} unknown_ssrc={unknown_ssrc} incomplete={incomplete} complete={complete} decrypt_failed={decrypt_failed} gated={gated} queue_full={queue_full} keyframes={keyframes} keyframes_without_params={keyframes_without_params} pli_sent={pli_sent} awaiting_ticks={awaiting_ticks} decoder_errors={decoder_errors} pictures={pictures} picture_gap_ms={picture_gap_ms} stall_ticks={stall_ticks} decode_queue_ms={decode_queue_ms} stale_frames={stale_frames} encoded_bytes={encoded_bytes} encoded_bps={encoded_bps} receiver_reports_sent={receiver_reports_sent} nacks_sent={nacks_sent} repaired_packets={repaired_packets} playout_late={playout_late} playout_resets={playout_resets} playout_drops={playout_drops} playout_depth={playout_depth} padding_packets={padding_packets} av_audio_reports={av_audio_reports} av_video_reports={av_video_reports} av_video_synced={av_video_synced} av_offset_ms={av_offset_ms} av_device_offset_ms={av_device_offset_ms} playout_rewinds={playout_rewinds} playout_source_changes={playout_source_changes} playout_expired={playout_expired} playout_pressure={playout_pressure} playout_ahead={playout_ahead} av_timeline_rebases={av_timeline_rebases} h264_frames={h264_frames} h265_frames={h265_frames} h264_packets={h264_packets} h265_packets={h265_packets} payload_rejected={payload_rejected} codec_switches={codec_switches} session_h264={session_h264} session_h265={session_h265}"
 		));
 	}
+	if report.capture_events.iter().any(|count| *count != 0)
+		|| report.capture_errors.iter().any(|count| *count != 0)
+	{
+		let [
+			opened,
+			call_ended,
+			revision,
+			default_changed,
+			device_error,
+			microphone_error,
+			open_failed,
+			microphone_discarded,
+		] = report.capture_events;
+		let [not_available, invalidated, busy, other] = report.capture_errors;
+		line.push_str(&format!(
+			" capture: opened={opened} call_ended={call_ended} revision={revision} default_changed={default_changed} device_error={device_error} microphone_error={microphone_error} open_failed={open_failed} microphone_discarded={microphone_discarded} capture_errors: not_available={not_available} invalidated={invalidated} busy={busy} other={other}"
+		));
+	}
 	if report.device_playback.iter().any(|value| *value != 0) {
 		let [empty_frames, stale_frames] = report.device_playback;
 		line.push_str(&format!(
@@ -807,6 +910,54 @@ fn write_report(report: Report, bytes: &mut usize, writer: &mut impl Write) -> b
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	fn audio_report() -> Report {
+		Report {
+			scope: Scope::Audio,
+			encoder_counts: [0; 2],
+			decoder_counts: [0; 2],
+			at_ms: 0,
+			window_ms: 5_000,
+			video: [0; VIDEO_SLOTS],
+			video_sizes: VideoSizes::default(),
+			stream_audio: [0; 10],
+			device_playback: [0; 2],
+			signal: [0; SIGNAL_SLOTS],
+			capture: [0; 6],
+			capture_events: [0; CAPTURE_SLOTS],
+			capture_errors: [0; CAPTURE_ERROR_SLOTS],
+			stages: [[0; 3]; 11],
+			wakes: 0,
+			resets: 0,
+			drops: 0,
+			stalls: 0,
+			noise_frames: 0,
+			stream_ticks: [0; 8],
+			queued_audio: 0,
+		}
+	}
+
+	fn render(report: Report) -> String {
+		let mut bytes = MAX_REPORT_BYTES;
+		let mut line = Vec::new();
+		assert!(write_report(report, &mut bytes, &mut line));
+		String::from_utf8(line).unwrap()
+	}
+
+	#[test]
+	fn a_capture_close_names_its_reason_in_the_report() {
+		let mut report = audio_report();
+		report.capture_events[CaptureEvent::MicrophoneError as usize] = 3;
+		report.capture_events[CaptureEvent::MicrophoneDiscarded as usize] = 2;
+		report.capture_errors[CaptureError::StreamInvalidated as usize] = 3;
+		let line = render(report);
+		assert!(line.contains("microphone_error=3"), "{line}");
+		assert!(line.contains("microphone_discarded=2"), "{line}");
+		assert!(line.contains("invalidated=3"), "{line}");
+		// A window without capture transitions stays short.
+		assert!(!render(audio_report()).contains("capture:"), "quiet window");
+	}
+
 	#[test]
 	fn uhd_dimensions_survive_packing_and_pixel_count_range_selection() {
 		let sizes = VideoSizeCounters {

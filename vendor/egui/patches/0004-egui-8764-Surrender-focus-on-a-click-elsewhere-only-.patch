@@ -12,10 +12,10 @@ Squashed from https://github.com/emilk/egui/pull/8764 at 6eb460a2a6d5.
  create mode 100644 tests/egui_tests/tests/test_text_edit_click_away.rs
 
 diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
-index 20ad29d95..cb86e8428 100644
+index 95f3aa52e..cfca8590e 100644
 --- a/crates/egui/src/context.rs
 +++ b/crates/egui/src/context.rs
-@@ -1571,6 +1571,12 @@ impl Context {
+@@ -1584,6 +1584,12 @@ impl Context {
          #[allow(clippy::allow_attributes, clippy::let_and_return)]
          let res = self.get_response(w);
  
@@ -28,7 +28,7 @@ index 20ad29d95..cb86e8428 100644
          #[cfg(debug_assertions)]
          if res.contains_pointer() {
              let plugins = self.read(|ctx| ctx.plugins.ordered_plugins());
-@@ -1729,6 +1735,23 @@ impl Context {
+@@ -1742,6 +1748,23 @@ impl Context {
          })
      }
  
@@ -52,7 +52,7 @@ index 20ad29d95..cb86e8428 100644
      /// Do all interaction for an existing widget, without (re-)registering it.
      pub(crate) fn get_response(&self, widget_rect: WidgetRect) -> Response {
          use response::Flags;
-@@ -1823,14 +1846,9 @@ impl Context {
+@@ -1836,14 +1859,9 @@ impl Context {
              }
  
              let clicked = Some(id) == viewport.interact_widgets.clicked;
@@ -68,7 +68,7 @@ index 20ad29d95..cb86e8428 100644
                      PointerEvent::Released { click, .. } => {
                          if enabled && sense.senses_click() && clicked && click.is_some() {
                              res.flags.set(Flags::CLICKED, true);
-@@ -1859,17 +1877,6 @@ impl Context {
+@@ -1872,17 +1890,6 @@ impl Context {
                  // We don't hover widgets while interacting with *other* widgets:
                  res.flags.set(Flags::HOVERED, false);
              }

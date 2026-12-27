@@ -255,16 +255,22 @@ impl Row {
 				self.month = month_start(month + Duration::days(32));
 			}
 		});
+		let (start, weeks) = calendar_weeks(month);
 		ui.horizontal(|ui| {
-			for weekday in 0..7 {
-				let label = translate_count("search-date-weekday", weekday, &[]);
+			let mut weekday = start.weekday();
+			for _ in 0..7 {
+				let label = translate_count(
+					"search-date-weekday",
+					usize::from(weekday.number_days_from_sunday()),
+					&[],
+				);
+				weekday = weekday.next();
 				ui.add_sized(
 					[cell_width, 22.0],
 					egui::Label::new(egui::RichText::new(label).size(11.0).color(colors.muted)),
 				);
 			}
 		});
-		let (start, weeks) = calendar_weeks(month);
 		let mut selected = None;
 		for week in 0..i64::from(weeks) {
 			ui.horizontal(|ui| {
@@ -332,7 +338,11 @@ fn month_start(date: Date) -> Date {
 }
 
 fn calendar_weeks(month: Date) -> (Date, u8) {
-	let leading_days = month.weekday().number_days_from_sunday();
+	let leading_days = if crate::local_time::polish_dates() {
+		month.weekday().number_days_from_monday()
+	} else {
+		month.weekday().number_days_from_sunday()
+	};
 	let start = month - Duration::days(i64::from(leading_days));
 	let weeks = (leading_days + month.month().length(month.year())).div_ceil(7);
 	(start, weeks)
@@ -453,5 +463,17 @@ mod tests {
 			assert_eq!(start.weekday(), time::Weekday::Sunday);
 			assert_eq!(actual_weeks, weeks);
 		}
+		crate::i18n::set_current(crate::i18n::Language::Polish);
+		for (month, first, weeks) in [
+			("2026-02-01", "2026-01-26", 5),
+			("2026-03-01", "2026-02-23", 6),
+			("2027-02-01", "2027-02-01", 4),
+		] {
+			assert_eq!(
+				super::calendar_weeks(super::parse_date(month).unwrap()),
+				(super::parse_date(first).unwrap(), weeks),
+			);
+		}
+		crate::i18n::set_current(crate::i18n::Language::English);
 	}
 }

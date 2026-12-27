@@ -2,7 +2,7 @@
 //! service's archive metadata. Unofficial: shapes follow Discord's Gateway thread objects.
 
 /// The current account's membership of one thread.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Member {
 	/// When the account joined, in Unix milliseconds; orders the channel-list rows.
 	pub joined: i64,
@@ -17,7 +17,7 @@ impl Member {
 }
 
 /// Archive metadata of an active thread.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Meta {
 	/// Inactivity in minutes after which the service archives the thread.
 	pub auto_archive_minutes: u32,
@@ -36,7 +36,7 @@ pub struct Change {
 }
 
 /// What a thread row needs, as last reported.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Info {
 	pub member: Option<Member>,
 	pub meta: Option<Meta>,

@@ -92,7 +92,12 @@ impl Toasts {
 			if remaining <= 0.0 {
 				continue;
 			}
-			let appear = ((now - *toast.shown.get_or_insert(now)) / APPEAR).clamp(0.0, 1.0);
+			let shown = *toast.shown.get_or_insert(now);
+			let appear = if crate::motion::reduced(ctx) {
+				1.0
+			} else {
+				((now - shown) / APPEAR).clamp(0.0, 1.0)
+			};
 			appearing |= appear < 1.0;
 			// Ease out: quick start, soft landing.
 			let appear = 1.0 - (1.0 - appear as f32).powi(3);

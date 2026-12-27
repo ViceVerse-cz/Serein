@@ -12,7 +12,7 @@ pub enum AudioState {
 	Failed(&'static str),
 }
 pub enum AudioCommand {
-	Play(Attachment),
+	Play(Box<Attachment>),
 	Pause(bool),
 	Seek(f64),
 	Volume(f32),
@@ -26,6 +26,8 @@ pub enum AudioOrigin {
 	Attachment,
 	/// A SoundCloud track named by a link embed, streamed from SoundCloud.
 	Embed,
+	/// A server's soundboard sound, addressed by its ID alone.
+	Sound,
 }
 pub struct AudioUi {
 	pub active: Option<(Id, Id, Attachment)>,
@@ -80,9 +82,41 @@ impl AudioUi {
 				self.state = AudioState::Loading;
 				self.position = 0.0;
 				self.duration = 0.0;
-				AudioCommand::Play(attachment.clone())
+				AudioCommand::Play(Box::new(attachment.clone()))
 			}
 		});
+	}
+	/// Plays a soundboard sound from the start, or stops it while it plays.
+	pub fn toggle_sound(&mut self, guild: Id, sound: Id) {
+		if self.sound_playing(guild, sound) {
+			self.stop();
+			return;
+		}
+		let attachment = Attachment {
+			id: sound,
+			filename: "sound.ogg".into(),
+			description: None,
+			content_type: None,
+			size: 0,
+			media: model::EmbedMedia::default(),
+			spoiler: false,
+			duration_ms: None,
+			waveform: Vec::new(),
+		};
+		self.active = Some((guild, sound, attachment.clone()));
+		self.origin = AudioOrigin::Sound;
+		self.state = AudioState::Loading;
+		self.position = 0.0;
+		self.duration = 0.0;
+		self.command = Some(AudioCommand::Play(Box::new(attachment)));
+	}
+	pub fn sound_playing(&self, guild: Id, sound: Id) -> bool {
+		self.origin == AudioOrigin::Sound
+			&& matches!(self.state, AudioState::Playing | AudioState::Loading)
+			&& self
+				.active
+				.as_ref()
+				.is_some_and(|(channel, id, _)| *channel == guild && *id == sound)
 	}
 	/// Whether this player holds `attachment` from `origin`.
 	pub fn holds(&self, message: &Message, attachment: &Attachment, origin: AudioOrigin) -> bool {
@@ -519,7 +553,7 @@ mod tests {
 			for key in [egui::Key::Tab, egui::Key::Enter] {
 				frame(&mut audio, Some(key));
 			}
-			assert!(matches!(audio.command.take(), Some(AudioCommand::Play(a)) if a == *file));
+			assert!(matches!(audio.command.take(), Some(AudioCommand::Play(a)) if *a == *file));
 			assert!(audio.seen);
 			audio.state = AudioState::Playing;
 			audio.duration = 12.0;

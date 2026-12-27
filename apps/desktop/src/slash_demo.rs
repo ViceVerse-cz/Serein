@@ -86,7 +86,7 @@ pub fn preview() -> State {
 		event: Event::ApplicationCommands {
 			channel,
 			request,
-			result: Ok(catalog(guild)),
+			result: Ok((catalog(guild), None)),
 		},
 	});
 	state.drafts.insert(channel, "/".into());
@@ -121,7 +121,8 @@ pub fn respond(state: &mut State, request: interactions::Request) {
 	state.apply(Envelope {
 		generation: state.generation,
 		event: Event::Interaction(interactions::Event::Success {
-			nonce: request.nonce,
+			nonce: Some(request.nonce.clone()),
+			id: None,
 		}),
 	});
 	state.apply(Envelope {

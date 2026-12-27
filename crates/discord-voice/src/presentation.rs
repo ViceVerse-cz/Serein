@@ -130,11 +130,28 @@ impl Presentation {
 /// while mixed with the call, queued to the device and resampled for its output rate.
 #[derive(Clone, Debug)]
 pub struct PlaybackFrame {
+	/// Watch instance that owns these samples before call mixing.
+	pub(crate) watch_request: u64,
 	pub samples: crate::Frame,
 	pub presentation: Option<Presentation>,
-	pub(crate) second_presentation: Option<Presentation>,
+	pub(crate) extra_presentations:
+		[Option<Presentation>; client_core::voice::MAX_WATCHED_STREAMS - 1],
 	// Stream invalidation must not discard any other audio already mixed in.
 	pub(crate) mixed: bool,
+	pub(crate) lead: Lead,
+}
+
+/// Who owns a frame's first millisecond. The transport limiter delays audio by one
+/// block, so that block comes from the previous frame and may belong to another source.
+#[derive(Clone, Debug, Default)]
+pub(crate) enum Lead {
+	/// The same source as the rest of the frame.
+	#[default]
+	Same,
+	/// Call audio, or streams mixed with it, which a rekey never discards.
+	Call,
+	/// One stream on its own, discarded once this tag is no longer current.
+	Stream(Presentation),
 }
 impl PlaybackFrame {
 	pub(crate) fn mix(
@@ -153,7 +170,13 @@ impl PlaybackFrame {
 					*out += sample;
 				}
 				if frame.presentation.is_some() {
-					frame.second_presentation = stream.presentation;
+					if let Some(tag) = frame
+						.extra_presentations
+						.iter_mut()
+						.find(|tag| tag.is_none())
+					{
+						*tag = stream.presentation;
+					}
 				} else {
 					frame.presentation = stream.presentation;
 				}
@@ -162,12 +185,7 @@ impl PlaybackFrame {
 				mixed = Some(stream);
 			}
 		}
-		if let Some(frame) = mixed.as_mut().filter(|frame| frame.mixed) {
-			frame
-				.samples
-				.iter_mut()
-				.for_each(|sample| *sample = sample.clamp(-1.0, 1.0));
-		}
+		// Sums may exceed full scale; the transport limiter bounds them before playback.
 		mixed
 	}
 }
@@ -176,8 +194,10 @@ impl From<crate::Frame> for PlaybackFrame {
 		Self {
 			samples,
 			presentation: None,
-			second_presentation: None,
+			extra_presentations: Default::default(),
+			watch_request: 0,
 			mixed: false,
+			lead: Lead::Same,
 		}
 	}
 }

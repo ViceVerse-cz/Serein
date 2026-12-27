@@ -26,12 +26,14 @@ pub struct ChannelPreferences {
 	pub collapsed_categories: Vec<Id>,
 	/// Last opened channel per server, oldest first; bounded separately from the lists above.
 	pub last_channels: Vec<(Id, Id)>,
+	/// Conversation open when the app was last used, with its server; none on Friends.
+	pub last_open: Option<(Option<Id>, Id)>,
 }
 
 impl ChannelPreferences {
 	pub const MAX_ENTRIES: usize = 256;
 	pub const MAX_JSON_BYTES: usize = 8192;
-	/// Keeps the worst case (256 list IDs plus these pairs of 20-digit IDs) under the JSON cap.
+	/// Keeps the worst case (256 list IDs, these pairs and `last_open`, all 20-digit) under the JSON cap.
 	pub const MAX_LAST_CHANNELS: usize = 32;
 
 	pub fn is_valid(&self) -> bool {
@@ -47,6 +49,9 @@ impl ChannelPreferences {
 				.saturating_add(self.pinned.capacity())
 				.saturating_add(self.collapsed_categories.capacity())
 				<= Self::MAX_ENTRIES * 3
+			&& self
+				.last_open
+				.is_none_or(|(guild, channel)| guild != Some(Id(0)) && channel.0 != 0)
 			&& self.last_channels.capacity() <= Self::MAX_LAST_CHANNELS * 2
 			&& self
 				.last_channels
@@ -54,16 +59,18 @@ impl ChannelPreferences {
 				.enumerate()
 				.all(|(index, (guild, channel))| {
 					guild.0 != 0
-						&& channel.0 != 0 && !self.last_channels[..index]
-						.iter()
-						.any(|(id, _)| id == guild)
-				}) && [&self.favorites, &self.pinned, &self.collapsed_categories]
-			.into_iter()
-			.all(|ids| {
-				ids.iter()
-					.enumerate()
-					.all(|(index, id)| id.0 != 0 && !ids[..index].contains(id))
-			})
+						&& channel.0 != 0
+						&& !self.last_channels[..index]
+							.iter()
+							.any(|(id, _)| id == guild)
+				})
+			&& [&self.favorites, &self.pinned, &self.collapsed_categories]
+				.into_iter()
+				.all(|ids| {
+					ids.iter()
+						.enumerate()
+						.all(|(index, id)| id.0 != 0 && !ids[..index].contains(id))
+				})
 	}
 
 	fn list(&self, kind: Shortcut) -> &Vec<Id> {

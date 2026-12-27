@@ -351,6 +351,9 @@ fn server_card(
 						id: guild,
 						name: title.to_owned(),
 						icon: preview.guild_icon.clone(),
+						premium_tier: None,
+						premium_subscription_count: None,
+						premium_progress_bar_enabled: None,
 					};
 					images.paint_guild(ui, &guild, icon, demo, 18);
 				}

@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="760" viewBox="0 0 1220 760" role="img" aria-label="Channels and Roles screen wireframe with external annotations">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0b429"/></marker>
+  </defs>
+  <style>
+    .bg{fill:#17181c}.mock{fill:#313338;stroke:#4e5058}.card{fill:#2b2d31}
+    .txt{fill:#f2f3f5;font:600 19px system-ui,sans-serif}.h{fill:#f2f3f5;font:600 15px system-ui,sans-serif}
+    .row{fill:#dbdee1;font:13px system-ui,sans-serif}.mut{fill:#b5bac1;font:12px system-ui,sans-serif}
+    .acc{fill:#00a8fc;font:600 14px system-ui,sans-serif}.chip{fill:#1e1f22}
+    .on{fill:none;stroke:#5865f2}.chk{fill:#5865f2}
+    .note-t{fill:#f0b429;font:600 13px system-ui,sans-serif}.note{fill:#dbdee1;font:12px system-ui,sans-serif}
+    .title{fill:#f2f3f5;font:600 20px system-ui,sans-serif}
+  </style>
+  <rect class="bg" width="1220" height="760"/>
+  <text class="title" x="24" y="34">Channels &amp; Roles (member view) - annotated wireframe</text>
+  <text class="note" x="24" y="56">Redacted reconstruction from owner screenshots (2026-12-21). All names generic. Mock shows Customize; Browse is described outside the frame.</text>
+
+  <!-- MOCK -->
+  <g>
+    <rect class="mock" x="40" y="80" width="620" height="420" rx="10"/>
+    <text class="txt" x="64" y="116">Channels &amp; Roles</text>
+    <text class="acc" x="64" y="152">Customize</text>
+    <rect x="64" y="160" width="76" height="3" fill="#00a8fc"/>
+    <text class="row" x="156" y="152">Browse Channels</text>
+    <rect class="chip" x="278" y="138" width="30" height="19" rx="9"/><text class="row" x="285" y="152" font-size="11">36</text>
+    <line x1="64" y1="168" x2="452" y2="168" stroke="#3f4147"/>
+    <text class="h" x="64" y="198">Customization Questions</text>
+    <text class="mut" x="64" y="216">Answer questions to get access to more channels and roles.</text>
+    <rect class="card" x="64" y="230" width="388" height="132" rx="10"/>
+    <text class="h" x="82" y="256">Are you here for... <tspan fill="#f04747">*</tspan></text>
+    <rect class="on" x="82" y="268" width="170" height="42" rx="8"/><circle cx="252" cy="268" r="7" fill="#5865f2"/><text fill="#fff" x="249" y="272" font-size="9">v</text>
+    <text class="row" x="92" y="286" font-size="12">Topic Chat</text>
+    <text class="mut" x="92" y="302" font-size="10">Topic support / questions</text>
+    <rect x="264" y="268" width="170" height="42" rx="8" fill="none" stroke="#3f4147"/>
+    <text class="row" x="274" y="286" font-size="12">Project X</text>
+    <text class="mut" x="274" y="302" font-size="10">Project X support / questions</text>
+    <text class="mut" x="82" y="340">Choose all that apply.</text>
+    <rect class="card" x="64" y="376" width="388" height="100" rx="10"/>
+    <text class="h" x="82" y="402">Get notified for...</text>
+    <rect class="on" x="82" y="414" width="170" height="36" rx="8"/><circle cx="252" cy="414" r="7" fill="#5865f2"/><text fill="#fff" x="249" y="418" font-size="9">v</text>
+    <text class="row" x="92" y="430" font-size="12">Stable Releases</text>
+    <rect x="264" y="414" width="170" height="36" rx="8" fill="none" stroke="#3f4147"/>
+    <text class="row" x="274" y="430" font-size="12">Nightly Updates</text>
+    <rect class="card" x="468" y="190" width="172" height="286" rx="10"/>
+    <text class="h" x="484" y="216">My Profile</text>
+    <text class="mut" x="484" y="234" font-size="11">This is how you'll look to others.</text>
+    <circle cx="512" cy="270" r="22" fill="#5865f2"/><text fill="#fff" x="503" y="275" font-size="12">you</text>
+    <text class="txt" x="484" y="322" font-size="15">display name</text>
+    <text class="mut" x="484" y="348">Roles</text>
+    <rect class="chip" x="484" y="358" width="150" height="22" rx="11"/><text class="row" x="492" y="373" font-size="11">Topic-Announcements</text>
+    <rect class="chip" x="484" y="386" width="150" height="22" rx="11"/><text class="row" x="492" y="401" font-size="11">Stable Releases</text>
+  </g>
+
+  <!-- RIGHT ANNOTATIONS -->
+  <g stroke="#f0b429" stroke-width="1.6" fill="none">
+    <line x1="716" y1="150" x2="664" y2="150" marker-end="url(#arr)"/>
+    <line x1="716" y1="260" x2="644" y2="260" marker-end="url(#arr)"/>
+    <polyline points="716,352 660,352 660,500 456,500" marker-end="url(#arr)"/>
+    <line x1="716" y1="430" x2="456" y2="430" marker-end="url(#arr)"/>
+  </g>
+  <g>
+    <text class="note-t" x="724" y="146">1. Tabs + badge</text>
+    <text class="note" x="724" y="164">Customize (this mock) | Browse Channels.</text>
+    <text class="note" x="724" y="180">Badge 36 = browsable channel count.</text>
+
+    <text class="note-t" x="724" y="222">2. My Profile preview (live)</text>
+    <text class="note" x="724" y="240">Avatar + name + resulting Roles list.</text>
+    <text class="note" x="724" y="256">Updates as answers change.</text>
+
+    <text class="note-t" x="724" y="292">3. Question cards</text>
+    <text class="note" x="724" y="310">* = required. Blue outline + check =</text>
+    <text class="note" x="724" y="326">selected. Multi-select here; single</text>
+    <text class="note" x="724" y="342">otherwise. Answers grant channels+roles.</text>
+
+    <text class="note-t" x="724" y="374">4. Second question (notifications)</text>
+    <text class="note" x="724" y="392">Role-only answers (ping roles),</text>
+    <text class="note" x="724" y="408">same card pattern, no channels.</text>
+
+    <text class="note-t" x="724" y="440">5. Browse Channels (other tab, not mocked)</text>
+    <text class="note" x="724" y="458">Search box; channels grouped by category;</text>
+    <text class="note" x="724" y="474">per-channel checkboxes; Follow Category</text>
+    <text class="note" x="724" y="490">toggle; last-active + topic per row;</text>
+    <text class="note" x="724" y="506">View button on hover/unread rows.</text>
+    <text class="note" x="724" y="522">Covers accessible unassigned channels.</text>
+  </g>
+
+  <!-- BOTTOM NOTES -->
+  <g>
+    <text class="note-t" x="40" y="548">Join-time vs later questions</text>
+    <text class="note" x="40" y="566">"Ask before join" runs in join flow; others live only here. Either can be revised later.</text>
+    <text class="note-t" x="40" y="596">Admin setup is a separate phase (Server Settings &gt; Onboarding)</text>
+    <text class="note" x="40" y="614">Pick 7+ default channels (5+ where @everyone can view + send) to publish. Build questions,</text>
+    <text class="note" x="40" y="630">map answers to channels/roles, review unassigned, preview, enable. Needs Manage Server</text>
+    <text class="note" x="40" y="646">+ Manage Roles (or Administrator). Writes need payload audit - supervised slice.</text>
+    <text class="note-t" x="724" y="566">Serein today vs this screen</text>
+    <text class="note" x="724" y="584">Join-flow exists; no member tab, no admin page,</text>
+    <text class="note" x="724" y="600">default channels not read separately.</text>
+    <text class="note" x="724" y="616">Phased plan + wire notes: issue #1558.</text>
+  </g>
+</svg>
