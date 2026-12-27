@@ -995,10 +995,10 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 			}
 			Event::Text(_) if range.start >= implicit_reference_end => {
 				if let Some(previous) = text.last_mut()
-					&& previous.end == range.start
+					&& previous.range.end == range.start
 					&& previous.context == label_depth
 				{
-					previous.end = range.end;
+					previous.range.end = range.end;
 				} else {
 					text.push(TextRange {
 						range,

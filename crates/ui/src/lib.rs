@@ -7197,13 +7197,14 @@ impl MessagingUi {
 						self.shortcuts_available(state),
 					);
 					let mut toggle_spoiler = None;
+					let mut remove = None;
 					let mut staged = forum::Staged {
 						files: &files,
 						spoilers: &self.attachment_spoilers,
 						toggle_spoiler: &mut toggle_spoiler,
 						textures: &textures,
 						choose: &mut self.attach_requested,
-						remove: &mut self.remove_attachment_index,
+						remove: &mut remove,
 						clear: &mut self.remove_attachment_requested,
 						busy: self.upload_busy,
 					};
@@ -7216,6 +7217,13 @@ impl MessagingUi {
 						(&mut self.scroll, &mut staged, &mut self.avatars),
 						(&mut self.channel_menu, view, &mut self.profile),
 					);
+					if let Some(index) = remove {
+						self.remove_attachment_index = Some((
+							state.selected.unwrap_or(Id(0)),
+							index,
+							self.attachment_keys.get(index).copied().unwrap_or(0),
+						));
+					}
 					if let Some(index) = toggle_spoiler {
 						self.toggle_attachment_spoiler(index, files.len());
 					}
