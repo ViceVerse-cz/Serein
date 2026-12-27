@@ -13501,6 +13501,7 @@ mod composer_tests {
 		view.focus_prev_frame = Some(composer);
 		let channel = state.selected.unwrap_or(Id(0));
 		// Keyless fixtures still queue a removal; the desktop validates it against the tray.
+		escape(&mut view, &mut state);
 		assert_eq!(view.remove_attachment_index, Some((channel, 1, 0)));
 		view.remove_attachment_index = None;
 		view.attachment_keys = vec![11, 22];
