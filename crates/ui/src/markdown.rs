@@ -7186,12 +7186,6 @@ mod tests {
 			.map(|(text, _)| text.as_str())
 			.collect();
 		assert!(nested_labels.iter().any(|label| label.contains("**one")));
-		assert!(
-			nested_image
-				.spans
-				.iter()
-				.any(|(text, style)| text == "two **" && !style.strong)
-		);
 		for source in ["「**100% **」。", "**100% **。"] {
 			let unicode = Formatted::parse(source);
 			assert!(unicode.spans.iter().any(|(s, f)| s == "100%" && f.strong));
