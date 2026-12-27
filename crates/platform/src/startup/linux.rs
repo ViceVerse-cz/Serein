@@ -134,7 +134,7 @@ fn load_at(path: &Path, executable: &Path) -> Result<Settings, &'static str> {
 	if data.len() as u64 > MAX_BYTES {
 		return Err(INVALID_ENTRY);
 	}
-	for minimized in [false, true] {
+	for minimized in [true, false] {
 		if data == entry(executable, minimized)? {
 			return Ok(Settings {
 				enabled: true,
@@ -180,7 +180,7 @@ fn save_at(path: &Path, executable: Option<&Path>, settings: Settings) -> Result
 
 pub fn load() -> Result<Settings, &'static str> {
 	if is_flatpak() {
-		return Err("Automatic startup is unavailable in sandboxed builds.");
+		return flatpak::load();
 	}
 	let path = entry_path()?;
 	let executable = executable_path()?;
@@ -189,11 +189,193 @@ pub fn load() -> Result<Settings, &'static str> {
 
 pub fn save(settings: Settings) -> Result<(), &'static str> {
 	if is_flatpak() {
-		return Err("Automatic startup is unavailable in sandboxed builds.");
+		return flatpak::save(settings);
 	}
 	let path = entry_path()?;
 	let executable = settings.enabled.then(executable_path).transpose()?;
 	save_at(&path, executable.as_deref(), settings)
+}
+
+/// Flatpak sandboxes cannot write the host XDG autostart directory. The XDG
+/// Background portal creates and removes that entry for us using the exported
+/// desktop file ID, rewriting `commandline` to `flatpak run --command=serein …`.
+/// The portal has no state query and shows a permission dialog when enabling,
+/// so `load()` reads our own bounded mirror and only `save()` calls the portal.
+mod flatpak {
+	use super::{MAX_BYTES, Settings, WRITE_ERROR};
+	use ashpd::desktop::background::Background;
+	use std::{
+		ffi::OsStr,
+		fs::{self, File, OpenOptions},
+		io::{Read, Write},
+		os::unix::fs::OpenOptionsExt,
+		path::{Path, PathBuf},
+		time::Duration,
+	};
+
+	const COMMAND: &str = "serein";
+	const REASON: &str = "Open Serein when you sign in.";
+	const PORTAL_TIMEOUT: Duration = Duration::from_secs(10);
+	const DISABLED: &[u8] = b"disabled\n";
+	const ENABLED: &[u8] = b"enabled\n";
+	const ENABLED_MINIMIZED: &[u8] = b"enabled-minimized\n";
+	const READ_ERROR: &str = "Could not read the Flatpak startup setting.";
+	const INVALID_STATE: &str =
+		"The Serein Flatpak startup setting does not match this application.";
+	const DENIED: &str = "Automatic startup was denied by the desktop session.";
+
+	fn state_path_from(
+		xdg_config_home: Option<&OsStr>,
+		home: Option<&OsStr>,
+	) -> Result<PathBuf, &'static str> {
+		let config = xdg_config_home
+			.filter(|value| !value.is_empty())
+			.map(PathBuf::from)
+			.filter(|path| path.is_absolute())
+			.or_else(|| {
+				home.filter(|value| !value.is_empty())
+					.map(PathBuf::from)
+					.filter(|path| path.is_absolute())
+					.map(|home| home.join(".config"))
+			})
+			.ok_or(READ_ERROR)?;
+		Ok(config.join("serein").join("autostart-portal"))
+	}
+
+	fn state_path() -> Result<PathBuf, &'static str> {
+		state_path_from(
+			std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+			std::env::var_os("HOME").as_deref(),
+		)
+	}
+
+	fn load_from(path: &Path) -> Result<Settings, &'static str> {
+		let file = match File::open(path) {
+			Ok(file) => file,
+			Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+				return Ok(Settings::default());
+			}
+			Err(_) => return Err(READ_ERROR),
+		};
+		let mut data = Vec::new();
+		file.take(MAX_BYTES + 1)
+			.read_to_end(&mut data)
+			.map_err(|_| READ_ERROR)?;
+		match data.as_slice() {
+			b"" | DISABLED => Ok(Settings::default()),
+			ENABLED => Ok(Settings {
+				enabled: true,
+				minimized: false,
+			}),
+			ENABLED_MINIMIZED => Ok(Settings {
+				enabled: true,
+				minimized: true,
+			}),
+			_ => Err(INVALID_STATE),
+		}
+	}
+
+	pub(super) fn load() -> Result<Settings, &'static str> {
+		load_from(&state_path()?)
+	}
+
+	fn write_state(path: &Path, content: &[u8]) -> Result<(), &'static str> {
+		if let Some(parent) = path.parent() {
+			fs::create_dir_all(parent).map_err(|_| WRITE_ERROR)?;
+		}
+		let mut nonce = [0_u8; 8];
+		getrandom::fill(&mut nonce).map_err(|_| WRITE_ERROR)?;
+		let temporary = path.with_extension(format!("{:016x}.tmp", u64::from_le_bytes(nonce)));
+		let mut file = OpenOptions::new()
+			.write(true)
+			.create_new(true)
+			.mode(0o600)
+			.open(&temporary)
+			.map_err(|_| WRITE_ERROR)?;
+		let result = file
+			.write_all(content)
+			.and_then(|()| file.sync_all())
+			.and_then(|()| fs::rename(&temporary, path));
+		if result.is_err() {
+			let _ = fs::remove_file(&temporary);
+		}
+		result.map_err(|_| WRITE_ERROR)
+	}
+
+	pub(super) fn save(settings: Settings) -> Result<(), &'static str> {
+		let path = state_path()?;
+		let mut command = vec![COMMAND.to_owned(), "--autostart".to_owned()];
+		if settings.minimized {
+			command.push("--start-minimized".to_owned());
+		}
+		let handle = tokio::runtime::Handle::try_current().map_err(|_| WRITE_ERROR)?;
+		let response = tokio::time::timeout(PORTAL_TIMEOUT, async {
+			// `send()` subscribes to Response before calling RequestBackground and
+			// awaits the portal's answer; only an explicit toggle may show the prompt.
+			Background::request()
+				.reason(REASON)
+				.auto_start(settings.enabled)
+				.command(if settings.enabled {
+					command
+				} else {
+					Vec::new()
+				})
+				.send()
+				.await
+				.and_then(|request| request.response())
+		})
+		.block_on(&handle)
+		.map_err(|_| DENIED)?;
+		if response.auto_start() != settings.enabled || !response.run_in_background() {
+			return Err(DENIED);
+		}
+		let content = match (settings.enabled, settings.minimized) {
+			(false, _) => DISABLED,
+			(true, false) => ENABLED,
+			(true, true) => ENABLED_MINIMIZED,
+		};
+		write_state(&path, content)
+	}
+
+	#[cfg(test)]
+	mod tests {
+		use super::*;
+
+		#[test]
+		fn portal_state_round_trip_and_bounds() {
+			let dir = tempfile::tempdir().unwrap();
+			let path = state_path_from(Some(dir.path().as_os_str()), Some(OsStr::new("/ignored")))
+				.unwrap();
+			for settings in [
+				Settings::default(),
+				Settings {
+					enabled: true,
+					minimized: true,
+				},
+				Settings {
+					enabled: true,
+					minimized: false,
+				},
+				Settings::default(),
+			] {
+				let content = match (settings.enabled, settings.minimized) {
+					(false, _) => DISABLED,
+					(true, false) => ENABLED,
+					(true, true) => ENABLED_MINIMIZED,
+				};
+				write_state(&path, content).unwrap();
+				assert_eq!(load_from(&path), Ok(settings));
+			}
+			assert!(
+				state_path_from(Some(OsStr::new("relative")), Some(OsStr::new("relative")))
+					.is_err()
+			);
+			write_state(&path, &vec![b'x'; MAX_BYTES as usize + 1]).unwrap();
+			assert!(load_from(&path).is_err());
+			write_state(&path, b"unknown\n").unwrap();
+			assert!(load_from(&path).is_err());
+		}
+	}
 }
 
 #[cfg(test)]

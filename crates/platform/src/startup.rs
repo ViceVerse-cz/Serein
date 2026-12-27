@@ -1,5 +1,6 @@
-//! Explicit opt-in launch at desktop sign-in. The OS entry is the only saved setting.
-//! Call from a worker; demo mode must keep changes in memory instead.
+//! Explicit opt-in launch at desktop sign-in. The OS entry is the only saved setting on
+//! Windows, macOS and native Linux; Flatpak sandboxes additionally mirror the portal's
+//! non-queryable state locally. Call from a worker; demo mode keeps changes in memory.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
@@ -15,7 +16,7 @@ pub use linux::{load, save};
 pub fn available() -> bool {
 	#[cfg(target_os = "linux")]
 	{
-		!linux::is_flatpak()
+		true
 	}
 	#[cfg(not(target_os = "linux"))]
 	{

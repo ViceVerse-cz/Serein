@@ -460,13 +460,16 @@ work checks. macOS registers a per-user `~/Library/LaunchAgents/cz.viceverse.ser
 for the next graphical login, with the same launch flags. Turning it off removes only
 that file. It does not launch a second client when enabled or restart after Quit.
 Re-enable startup after moving the executable; disable it before uninstalling. macOS
-Login Items settings can independently block launch. Native Linux builds (excluding
-Flatpak sandboxes) register a per-user XDG autostart desktop entry at
+Login Items settings can independently block launch. Native Linux builds
+register a per-user XDG autostart desktop entry at
 `$XDG_CONFIG_HOME/autostart/cz.viceverse.serein.desktop` (falling back to
 `~/.config/autostart/cz.viceverse.serein.desktop`), resolving `$APPIMAGE` when
 running from an AppImage, with the same `--autostart` and `--start-minimized` flags.
-Turning it off removes only that file. Flatpak builds leave built-in startup
-unavailable; ordinary launches without `--start-minimized` remain visible.
+Turning it off removes only that file. Flatpak builds use the XDG Background portal
+to create and remove the host's `cz.viceverse.serein.desktop` entry with
+`flatpak run --command=serein cz.viceverse.serein --autostart` and optional
+`--start-minimized`; the desktop session may ask for background permission on the
+first opt-in. Ordinary launches without `--start-minimized` remain visible.
 Native macOS and Linux sign-out/sign-in remain unverified in a live login session.
 Offline tests cover isolated registry writes/removal, launch flags and settings
 interaction; an actual Windows sign-out/sign-in has not been exercised.

@@ -1863,7 +1863,18 @@ escaped absolute executable path (`$APPIMAGE` when set, otherwise
 bounded to 16 KiB; unknown or moved entries report an error. Enabling atomically
 replaces this file using a private sibling temporary file (`0600`); disabling
 removes only that file. No account data, credentials, or separate preference is
-stored. Demo mode keeps startup changes in memory.
+stored.
+
+Flatpak builds call `org.freedesktop.portal.Background.RequestBackground` on
+explicit toggles only, so the desktop session writes or removes the host's
+`cz.viceverse.serein.desktop` autostart entry with a `flatpak run` commandline;
+no host filesystem access is requested. Because the portal has no state query,
+Serein atomically persists a bounded `disabled`, `enabled` or `enabled-minimized`
+marker (at most 18 bytes, `0600`) in `$XDG_CONFIG_HOME/serein/autostart-portal`
+(or `~/.config/serein/autostart-portal`)
+so startup can be read without opening a permission dialog on launch. Denied or
+timed-out portal responses leave that mirror unchanged. Demo mode keeps startup
+changes in memory; OS login-item restrictions remain authoritative.
 
 
 ### Per-participant voice volume
