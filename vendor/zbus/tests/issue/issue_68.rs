@@ -31,6 +31,7 @@ async fn issue_68_async() {
         .build(&())
         .unwrap();
     let serial = msg.primary_header().serial_num();
+    let sender = client_conn.unique_name().unwrap();
     client_conn.send(&msg).await.unwrap();
 
     zbus::fdo::DBusProxy::new(&conn)
@@ -43,8 +44,9 @@ async fn issue_68_async() {
     while let Some(m) = stream.next().await {
         let msg = m.unwrap();
 
-        if msg.primary_header().serial_num() == serial {
-            break;
+        if msg.primary_header().serial_num() == serial && msg.header().sender() == Some(sender) {
+            return;
         }
     }
+    panic!("Message stream ended before the client Ping arrived");
 }

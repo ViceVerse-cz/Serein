@@ -19,6 +19,8 @@ fn main() {
     interface = "org.freedesktop.systemd1.Manager"
 )]
 trait Systemd1Manager {
+    fn subscribe(&self) -> zbus::Result<()>;
+
     // Defines signature for D-Bus signal named `JobNew`
     #[zbus(signal)]
     fn job_new(&self, id: u32, job: OwnedObjectPath, unit: String) -> zbus::Result<()>;
@@ -31,6 +33,7 @@ async fn watch_systemd_jobs() -> zbus::Result<()> {
     let systemd_proxy = Systemd1ManagerProxy::new(&connection).await?;
     // Method `receive_job_new` is generated from `job_new` signal
     let mut new_jobs_stream = systemd_proxy.receive_job_new().await?;
+    systemd_proxy.subscribe().await?;
 
     println!("Monitoring started systemd services or jobs...");
 
