@@ -130,9 +130,12 @@ impl Presentation {
 /// while mixed with the call, queued to the device and resampled for its output rate.
 #[derive(Clone, Debug)]
 pub struct PlaybackFrame {
+	/// Watch instance that owns these samples before call mixing.
+	pub(crate) watch_request: u64,
 	pub samples: crate::Frame,
 	pub presentation: Option<Presentation>,
-	pub(crate) second_presentation: Option<Presentation>,
+	pub(crate) extra_presentations:
+		[Option<Presentation>; client_core::voice::MAX_WATCHED_STREAMS - 1],
 	// Stream invalidation must not discard any other audio already mixed in.
 	pub(crate) mixed: bool,
 	pub(crate) lead: Lead,
@@ -167,7 +170,13 @@ impl PlaybackFrame {
 					*out += sample;
 				}
 				if frame.presentation.is_some() {
-					frame.second_presentation = stream.presentation;
+					if let Some(tag) = frame
+						.extra_presentations
+						.iter_mut()
+						.find(|tag| tag.is_none())
+					{
+						*tag = stream.presentation;
+					}
 				} else {
 					frame.presentation = stream.presentation;
 				}
@@ -185,7 +194,8 @@ impl From<crate::Frame> for PlaybackFrame {
 		Self {
 			samples,
 			presentation: None,
-			second_presentation: None,
+			extra_presentations: Default::default(),
+			watch_request: 0,
 			mixed: false,
 			lead: Lead::Same,
 		}
