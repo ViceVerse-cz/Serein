@@ -174,7 +174,7 @@ pub trait App {
 
     /// Keep the window parked if restoring a Wayland root fails.
     #[cfg(target_os = "linux")]
-    fn wayland_restore_failed(&mut self) {}
+    fn wayland_restore_failed(&mut self, _ctx: &egui::Context) {}
 
     /// Unmap after the final present, before the next logic-only pass.
     #[cfg(target_os = "linux")]

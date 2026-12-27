@@ -530,12 +530,16 @@ impl WinitApp for WgpuWinitApp<'_> {
                     if parked {
                         if let Err(err) = running.restore_wayland_root(event_loop) {
                             log::warn!("Cannot restore Wayland window: {err}");
-                            running.app.wayland_restore_failed();
+                            running
+                                .app
+                                .wayland_restore_failed(&running.integration.egui_ctx);
+                        } else {
+                            running.integration.egui_ctx.request_repaint();
                         }
                     } else {
                         running.app.unmap_wayland_root();
+                        running.integration.egui_ctx.request_repaint();
                     }
-                    running.integration.egui_ctx.request_repaint();
                 }
                 return Ok(result);
             }
@@ -694,11 +698,11 @@ impl WgpuWinitRunning<'_> {
             .with_fullscreen(old.fullscreen().is_some());
         if !old.is_maximized() && old.fullscreen().is_none() {
             let size = old.inner_size().to_logical::<f32>(old.scale_factor());
-            let normal = egui::vec2(size.width, size.height) / egui_ctx.zoom_factor();
+            let normal = egui::vec2(size.width, size.height);
             viewport.normal_inner_size = Some(normal);
-            builder.inner_size = Some(normal);
+            builder.inner_size = Some(normal / egui_ctx.zoom_factor());
         } else if let Some(normal) = viewport.normal_inner_size {
-            builder.inner_size = Some(normal);
+            builder.inner_size = Some(normal / egui_ctx.zoom_factor());
         }
         let window = Arc::new(egui_winit::create_window(egui_ctx, event_loop, &builder)?);
         // Create the new surface before retiring the old one so failure is recoverable.
@@ -1318,10 +1322,7 @@ impl WgpuWinitRunning<'_> {
                         && window.fullscreen().is_none()
                     {
                         let size = window.inner_size().to_logical::<f32>(window.scale_factor());
-                        viewport.normal_inner_size = Some(
-                            egui::vec2(size.width, size.height)
-                                / integration.egui_ctx.zoom_factor(),
-                        );
+                        viewport.normal_inner_size = Some(egui::vec2(size.width, size.height));
                     }
                     repaint_asap = true;
                 }

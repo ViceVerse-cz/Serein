@@ -6958,8 +6958,8 @@ impl eframe::App for Desktop {
 		self.window = window;
 	}
 	#[cfg(target_os = "linux")]
-	fn wayland_restore_failed(&mut self) {
-		self.tray_window.hidden = true;
+	fn wayland_restore_failed(&mut self, ctx: &egui::Context) {
+		self.tray_window.restore_failed(ctx);
 	}
 	#[cfg(target_os = "linux")]
 	fn unmap_wayland_root(&mut self) {

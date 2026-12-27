@@ -1,17 +1,17 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Qyzom <Qyzom@users.noreply.github.com>
-Date: Sun, 27 Dec 2026 12:28:49 +0700
+Date: Sun, 27 Dec 2026 12:47:19 +0700
 Subject: [PATCH] Serein: park the Wayland root between close and tray
  activation
 
 ---
  crates/eframe/src/epi.rs                     |  18 +++
- crates/eframe/src/native/wgpu_integration.rs | 120 ++++++++++++++++++-
+ crates/eframe/src/native/wgpu_integration.rs | 121 ++++++++++++++++++-
  crates/egui-wgpu/src/winit.rs                |  13 ++
- 3 files changed, 150 insertions(+), 1 deletion(-)
+ 3 files changed, 151 insertions(+), 1 deletion(-)
 
 diff --git a/crates/eframe/src/epi.rs b/crates/eframe/src/epi.rs
-index 5c06e4c..fe21d53 100644
+index 5c06e4c..c645c4e 100644
 --- a/crates/eframe/src/epi.rs
 +++ b/crates/eframe/src/epi.rs
 @@ -162,6 +162,24 @@ impl CreationContext<'_> {
@@ -30,7 +30,7 @@ index 5c06e4c..fe21d53 100644
 +
 +    /// Keep the window parked if restoring a Wayland root fails.
 +    #[cfg(target_os = "linux")]
-+    fn wayland_restore_failed(&mut self) {}
++    fn wayland_restore_failed(&mut self, _ctx: &egui::Context) {}
 +
 +    /// Unmap after the final present, before the next logic-only pass.
 +    #[cfg(target_os = "linux")]
@@ -40,7 +40,7 @@ index 5c06e4c..fe21d53 100644
      /// and additionally also called when the UI is hidden, but [`egui::Context::request_repaint`] was called.
      ///
 diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
-index ab0e471..0bb1473 100644
+index ab0e471..36c031b 100644
 --- a/crates/eframe/src/native/wgpu_integration.rs
 +++ b/crates/eframe/src/native/wgpu_integration.rs
 @@ -136,6 +136,10 @@ pub struct Viewport {
@@ -63,7 +63,7 @@ index ab0e471..0bb1473 100644
              },
          );
  
-@@ -507,6 +513,32 @@ impl WinitApp for WgpuWinitApp<'_> {
+@@ -507,6 +513,36 @@ impl WinitApp for WgpuWinitApp<'_> {
          self.initialized_all_windows(event_loop);
  
          if let Some(running) = &mut self.running {
@@ -84,19 +84,23 @@ index ab0e471..0bb1473 100644
 +                    if parked {
 +                        if let Err(err) = running.restore_wayland_root(event_loop) {
 +                            log::warn!("Cannot restore Wayland window: {err}");
-+                            running.app.wayland_restore_failed();
++                            running
++                                .app
++                                .wayland_restore_failed(&running.integration.egui_ctx);
++                        } else {
++                            running.integration.egui_ctx.request_repaint();
 +                        }
 +                    } else {
 +                        running.app.unmap_wayland_root();
++                        running.integration.egui_ctx.request_repaint();
 +                    }
-+                    running.integration.egui_ctx.request_repaint();
 +                }
 +                return Ok(result);
 +            }
              running.run_ui_and_paint(window_id, event_loop, mode)
          } else {
              Ok(EventResult::Wait)
-@@ -635,6 +667,75 @@ impl WinitApp for WgpuWinitApp<'_> {
+@@ -635,6 +671,75 @@ impl WinitApp for WgpuWinitApp<'_> {
  }
  
  impl WgpuWinitRunning<'_> {
@@ -127,11 +131,11 @@ index ab0e471..0bb1473 100644
 +            .with_fullscreen(old.fullscreen().is_some());
 +        if !old.is_maximized() && old.fullscreen().is_none() {
 +            let size = old.inner_size().to_logical::<f32>(old.scale_factor());
-+            let normal = egui::vec2(size.width, size.height) / egui_ctx.zoom_factor();
++            let normal = egui::vec2(size.width, size.height);
 +            viewport.normal_inner_size = Some(normal);
-+            builder.inner_size = Some(normal);
++            builder.inner_size = Some(normal / egui_ctx.zoom_factor());
 +        } else if let Some(normal) = viewport.normal_inner_size {
-+            builder.inner_size = Some(normal);
++            builder.inner_size = Some(normal / egui_ctx.zoom_factor());
 +        }
 +        let window = Arc::new(egui_winit::create_window(egui_ctx, event_loop, &builder)?);
 +        // Create the new surface before retiring the old one so failure is recoverable.
@@ -172,7 +176,7 @@ index ab0e471..0bb1473 100644
      /// Saves the application state
      fn save(&mut self) {
          let shared = self.shared.borrow();
-@@ -794,7 +895,9 @@ impl WgpuWinitRunning<'_> {
+@@ -794,7 +899,9 @@ impl WgpuWinitRunning<'_> {
                  } = integration.update_logic_only(app.as_mut(), raw_input);
  
                  let mut shared_mut = shared.borrow_mut();
@@ -183,7 +187,7 @@ index ab0e471..0bb1473 100644
  
                  // Logic can replace or release textures even while no surface is being drawn.
                  pending_deltas.append(integration.egui_ctx.tex_manager().write().take_delta());
-@@ -1207,6 +1310,19 @@ impl WgpuWinitRunning<'_> {
+@@ -1207,6 +1314,16 @@ impl WgpuWinitRunning<'_> {
                          shared.painter.on_window_resize_state_change(id, true);
                      }
                      shared.painter.on_window_resized(id, width, height);
@@ -195,15 +199,12 @@ index ab0e471..0bb1473 100644
 +                        && window.fullscreen().is_none()
 +                    {
 +                        let size = window.inner_size().to_logical::<f32>(window.scale_factor());
-+                        viewport.normal_inner_size = Some(
-+                            egui::vec2(size.width, size.height)
-+                                / integration.egui_ctx.zoom_factor(),
-+                        );
++                        viewport.normal_inner_size = Some(egui::vec2(size.width, size.height));
 +                    }
                      repaint_asap = true;
                  }
              }
-@@ -1659,6 +1775,8 @@ fn initialize_or_update_viewport<'a>(
+@@ -1659,6 +1776,8 @@ fn initialize_or_update_viewport<'a>(
                  egui_winit: None,
                  pending_delta: Default::default(),
                  show_after_first_paint: false,

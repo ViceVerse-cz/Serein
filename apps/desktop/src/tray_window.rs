@@ -28,6 +28,8 @@ pub struct State {
 	/// The compositor drops minimize requests (niri, Sway), so a Wayland window cannot leave
 	/// the screen and closing must exit instead of hiding to the tray.
 	minimize_ignored: bool,
+	/// Next automatic retry deadline after an unmapped Wayland restore failure.
+	restore_retry_after: Option<std::time::Instant>,
 	/// Logout notice: a close while the session ends must exit, never hide to the tray.
 	session: Option<platform::session::Monitor>,
 	/// A parked window stays on a workspace the user can switch to (niri), or minimized
@@ -71,6 +73,7 @@ impl Default for State {
 			hide_wait: 0,
 			compositor: None,
 			minimize_ignored: platform::compositor::ignores_minimize(),
+			restore_retry_after: None,
 			session: None,
 			parks_in_reach: false,
 			focused: true,
@@ -118,6 +121,7 @@ impl State {
 		self.minimize_after_show = false;
 		self.tray_minimized = false;
 		self.hide_pending = false;
+		self.restore_retry_after = None;
 		if let Some(compositor) = &self.compositor {
 			compositor_show(compositor);
 		}
@@ -167,6 +171,17 @@ impl State {
 		self.close_after_show = false;
 		self.system_close = false;
 	}
+	/// Keeps the window parked with a throttled retry when recreating a Wayland root fails.
+	#[cfg(target_os = "linux")]
+	#[allow(dead_code)]
+	pub fn restore_failed(&mut self, ctx: &egui::Context) {
+		const RETRY_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
+		self.hidden = true;
+		self.minimize_after_show = false;
+		self.cancel_quit();
+		self.restore_retry_after = Some(std::time::Instant::now() + RETRY_DELAY);
+		ctx.request_repaint_after(RETRY_DELAY);
+	}
 	pub fn system_close(&self) -> bool {
 		self.system_close
 	}
@@ -191,7 +206,14 @@ impl State {
 		}
 		let was_hidden = self.hidden;
 		if self.hidden && !tray_available {
-			self.restore(ctx);
+			let now = std::time::Instant::now();
+			if let Some(until) = self.restore_retry_after
+				&& now < until
+			{
+				ctx.request_repaint_after(until.saturating_duration_since(now));
+			} else {
+				self.restore(ctx);
+			}
 		}
 		let ending = self
 			.session
@@ -475,6 +497,29 @@ mod tests {
 				.values()
 				.flatten()
 				.any(|c| *c == egui::ViewportCommand::CancelClose)
+		);
+
+		// Failed restore keeps the window parked with throttled automatic retries, clears pending
+		// quit so a later Show doesn't exit, and still lets explicit Show retry immediately.
+		state.exiting = false;
+		state.hidden = true;
+		let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+			state.quit(ctx);
+			state.restore_failed(ctx);
+			state.logic(ctx, false, false, None);
+		});
+		assert!(state.hidden);
+		let ui_out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+			state.show(ctx);
+			state.ui(ctx);
+		});
+		assert!(!state.hidden);
+		assert!(
+			!ui_out
+				.viewport_commands
+				.values()
+				.flatten()
+				.any(|c| *c == egui::ViewportCommand::Close)
 		);
 	}
 
