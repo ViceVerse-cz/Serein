@@ -434,6 +434,10 @@ longer renders into a minimized surface. Tray Minimize keeps the taskbar entry. 
 installs match the process ID; Flatpak matches its app ID and writes scripts to its
 shared per-app runtime directory. If KWin scripting is unreachable, Close falls back
 to minimizing. KDE Plasma behavior is not yet verified on a live session.
+On GNOME Wayland, Close with an available tray detaches the surface buffer after
+the last frame. Serein continues running logic without painting. Show creates a
+fresh toplevel on the same display and reuses the running app and GPU device.
+GNOME chooses its placement. Ordinary Minimize keeps the window in the task switcher.
 Other Wayland compositors receive minimize/restore requests and may require their
 own window controls. Native Wayland remains the default on Wayland sessions, with no
 application-level XWayland fallback or backend override.

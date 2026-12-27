@@ -1619,7 +1619,8 @@ The tray uses Flatpak's `org.kde.StatusNotifierWatcher` talk permission, not bla
 session-bus access. It does not publish Discord account or channel IDs, presence or secrets.
 
 Close keeps the process running only with an available tray. X11 supports hiding;
-native Wayland receives a compositor-controlled minimize request and is not falsely
+GNOME Wayland unmaps the window and recreates the toplevel on Show, without new
+permissions or persisted state. The Wayland fallback receives a minimize request and is not falsely
 marked hidden. niri and Sway (detected by `NIRI_SOCKET`/`SWAYSOCK`) ignore that request,
 so Close there follows the ordinary exit checks and the custom title bar omits Minimize.
 Show and Quit restore first; Quit defers to a UI pass so existing

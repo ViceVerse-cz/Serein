@@ -9,6 +9,8 @@ mod macos;
 #[cfg(target_os = "linux")]
 mod wayland;
 #[cfg(target_os = "linux")]
+pub use wayland::unmap;
+#[cfg(target_os = "linux")]
 mod x11;
 
 /// Whether Windows visual styles are on. With them off (the classic look) native windows are

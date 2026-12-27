@@ -507,6 +507,29 @@ impl WinitApp for WgpuWinitApp<'_> {
         self.initialized_all_windows(event_loop);
 
         if let Some(running) = &mut self.running {
+            #[cfg(target_os = "linux")]
+            if running
+                .integration
+                .frame
+                .winit_window()
+                .is_some_and(|w| w.id() == window_id)
+            {
+                // Wayland maps on first present. Even paint-only requests (video) must
+                // not attach a buffer while parked. Tray events still reach App::logic.
+                let parked = running.app.park_wayland_root();
+                let mode = if parked { PassMode::LogicOnly } else { mode };
+                let result = running.run_ui_and_paint(window_id, event_loop, mode)?;
+                if !running.integration.should_close() && parked != running.app.park_wayland_root()
+                {
+                    if parked {
+                        running.restore_wayland_root(event_loop)?;
+                    } else {
+                        running.app.unmap_wayland_root();
+                    }
+                    running.integration.egui_ctx.request_repaint();
+                }
+                return Ok(result);
+            }
             running.run_ui_and_paint(window_id, event_loop, mode)
         } else {
             Ok(EventResult::Wait)
@@ -635,6 +658,71 @@ impl WinitApp for WgpuWinitApp<'_> {
 }
 
 impl WgpuWinitRunning<'_> {
+    /// First paint requires a new configure after unmapping. Let winit negotiate
+    /// it on a fresh toplevel. Keep the device, textures and app alive.
+    #[cfg(target_os = "linux")]
+    fn restore_wayland_root(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        let SharedState {
+            viewports,
+            viewport_from_window,
+            painter,
+            egui_ctx,
+            focused_viewport,
+            resized_viewport,
+            clipboard_shortcuts,
+            #[cfg(feature = "accesskit")]
+            event_loop_proxy,
+        } = &mut *self.shared.borrow_mut();
+        let id = ViewportId::ROOT;
+        let viewport = viewports.get_mut(&id).expect("running root viewport");
+        let old = viewport.window.as_ref().expect("mapped root window");
+        let mut builder = viewport
+            .builder
+            .clone()
+            .with_title(old.title())
+            .with_decorations(old.is_decorated())
+            .with_maximized(old.is_maximized())
+            .with_fullscreen(old.fullscreen().is_some());
+        if !old.is_maximized() && old.fullscreen().is_none() {
+            let size = old.inner_size().to_logical::<f32>(old.scale_factor());
+            builder.inner_size = Some(egui::vec2(size.width, size.height) / egui_ctx.zoom_factor());
+        }
+        let window = Arc::new(egui_winit::create_window(egui_ctx, event_loop, &builder)?);
+        // Create the new surface before retiring the old one so failure is recoverable.
+        pollster::block_on(painter.replace_window(id, window.clone()))?;
+        let mut input = egui_winit::State::new(
+            egui_ctx.clone(),
+            id,
+            event_loop,
+            Some(window.scale_factor() as f32),
+            event_loop.system_theme(),
+            painter.max_texture_side(),
+        );
+        input.set_clipboard_shortcuts(*clipboard_shortcuts);
+        #[cfg(feature = "accesskit")]
+        input.init_accesskit(event_loop, &window, event_loop_proxy.clone());
+        viewport_from_window.remove(&old.id());
+        viewport_from_window.insert(window.id(), id);
+        if *focused_viewport == Some(id) {
+            *focused_viewport = None;
+        }
+        if *resized_viewport == Some(id) {
+            *resized_viewport = None;
+        }
+        self.kept_paint = None;
+        viewport.info = ViewportInfo::default();
+        egui_winit::update_viewport_info(&mut viewport.info, egui_ctx, &window, true);
+        viewport.egui_winit = Some(input);
+        viewport.window = Some(window.clone());
+        let frame = &mut self.integration.frame;
+        frame.raw_window_handle = window.window_handle().map(|h| h.as_raw());
+        frame.raw_display_handle = window.display_handle().map(|h| h.as_raw());
+        frame.embedded_views = crate::EmbeddedViews::new(frame.raw_window_handle.clone());
+        frame.window = Some(window.clone());
+        self.app.wayland_root_replaced(window);
+        Ok(())
+    }
+
     /// Saves the application state
     fn save(&mut self) {
         let shared = self.shared.borrow();

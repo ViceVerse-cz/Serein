@@ -13,6 +13,41 @@ use winit::raw_window_handle::{
 	HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle,
 };
 
+/// Borrow winit's connection and surface. The caller keeps the window alive
+/// until the guest connection and all its proxies have been dropped.
+fn borrowed_surface(window: &winit::window::Window) -> Option<(Connection, wl_surface::WlSurface)> {
+	let RawDisplayHandle::Wayland(display) = window.display_handle().ok()?.as_raw() else {
+		return None;
+	};
+	let RawWindowHandle::Wayland(handle) = window.window_handle().ok()?.as_raw() else {
+		return None;
+	};
+	// SAFETY: the window outlives both borrowed proxies and the guest connection.
+	let backend = unsafe {
+		wayland_backend::sys::client::Backend::from_foreign_display(display.display.as_ptr().cast())
+	};
+	let connection = Connection::from_backend(backend);
+	// SAFETY: winit owns this live wl_surface for the duration of this call.
+	let id = unsafe {
+		wayland_backend::sys::client::ObjectId::from_ptr(
+			wl_surface::WlSurface::interface(),
+			handle.surface.as_ptr().cast(),
+		)
+	}
+	.ok()?;
+	let surface = wl_surface::WlSurface::from_id(&connection, id).ok()?;
+	Some((connection, surface))
+}
+
+/// Detach the root buffer after the last present. The caller must retire this
+/// toplevel instead of presenting to it again without a fresh xdg configure.
+pub fn unmap(window: &winit::window::Window) -> Option<()> {
+	let (_connection, surface) = borrowed_surface(window)?;
+	surface.attach(None, 0, 0);
+	surface.commit();
+	Some(())
+}
+
 pub(super) struct Blur {
 	effect: Option<ExtBackgroundEffectSurfaceV1>,
 	state: State,
@@ -33,20 +68,8 @@ struct State {
 
 impl Blur {
 	pub(super) fn new(window: &winit::window::Window) -> Option<Self> {
-		let RawDisplayHandle::Wayland(display) = window.display_handle().ok()?.as_raw() else {
-			return None;
-		};
-		let RawWindowHandle::Wayland(handle) = window.window_handle().ok()?.as_raw() else {
-			return None;
-		};
-		// SAFETY: the parent Blur retains the winit window until this guest connection and
-		// its proxies are dropped. We neither disconnect the display nor own its surface.
-		let backend = unsafe {
-			wayland_backend::sys::client::Backend::from_foreign_display(
-				display.display.as_ptr().cast(),
-			)
-		};
-		let connection = Connection::from_backend(backend);
+		// The parent Blur retains the window until the guest connection is dropped.
+		let (connection, surface) = borrowed_surface(window)?;
 		let queue = connection.new_event_queue();
 		let mut blur = Self {
 			effect: None,
@@ -66,15 +89,6 @@ impl Blur {
 		blur.state.manager.as_ref()?;
 		blur.state.compositor.as_ref()?;
 		blur.queue.roundtrip(&mut blur.state).ok()?;
-		// SAFETY: same live borrowed wl_surface, used only to attach our extension.
-		let id = unsafe {
-			wayland_backend::sys::client::ObjectId::from_ptr(
-				wl_surface::WlSurface::interface(),
-				handle.surface.as_ptr().cast(),
-			)
-		}
-		.ok()?;
-		let surface = wl_surface::WlSurface::from_id(&blur.connection, id).ok()?;
 		blur.effect = Some(blur.state.manager.as_ref()?.get_background_effect(
 			&surface,
 			&blur.queue.handle(),

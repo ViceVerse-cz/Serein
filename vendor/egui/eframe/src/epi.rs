@@ -162,6 +162,20 @@ impl CreationContext<'_> {
 
 /// Implement this trait to write apps that can be compiled for both web/wasm and desktop/native using [`eframe`](https://github.com/emilk/egui/tree/main/crates/eframe).
 pub trait App {
+    /// Opt in to parking the Wayland root without presenting a buffer (wgpu only).
+    #[cfg(target_os = "linux")]
+    fn park_wayland_root(&self) -> bool {
+        false
+    }
+
+    /// Release any references to the previous native window before the next tick.
+    #[cfg(target_os = "linux")]
+    fn wayland_root_replaced(&mut self, _window: std::sync::Arc<winit::window::Window>) {}
+
+    /// Unmap after the final present, before the next logic-only pass.
+    #[cfg(target_os = "linux")]
+    fn unmap_wayland_root(&mut self) {}
+
     /// Called once before each call to [`Self::ui`],
     /// and additionally also called when the UI is hidden, but [`egui::Context::request_repaint`] was called.
     ///

@@ -3,6 +3,10 @@ use super::egui;
 
 pub struct State {
 	pub hidden: bool,
+	/// GNOME Wayland can detach the root buffer and recreate the window on Show.
+	pub park_unmapped: bool,
+	/// A hidden Wayland window must present once before Mutter can minimize it.
+	minimize_after_show: bool,
 	/// The tray's Minimize action parked this window through compositor IPC where
 	/// minimization does not exist (Hyprland). Media treats it like a taskbar
 	/// minimize, not like hiding to the tray.
@@ -57,6 +61,8 @@ impl Default for State {
 	fn default() -> Self {
 		Self {
 			hidden: false,
+			park_unmapped: false,
+			minimize_after_show: false,
 			tray_minimized: false,
 			exiting: false,
 			close_after_show: false,
@@ -109,6 +115,7 @@ impl State {
 	}
 	fn reveal(&mut self, ctx: &egui::Context, compositor_show: fn(&platform::compositor::Hider)) {
 		self.hidden = false;
+		self.minimize_after_show = false;
 		self.tray_minimized = false;
 		self.hide_pending = false;
 		if let Some(compositor) = &self.compositor {
@@ -133,8 +140,13 @@ impl State {
 			ctx.request_repaint();
 			return;
 		}
+		let unmap = self.park_unmapped && self.hidden;
 		self.show(ctx);
-		ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+		if unmap {
+			self.minimize_after_show = true;
+		} else {
+			ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+		}
 	}
 	/// macOS Cmd+W: hides the window without the close path, so it never exits the app.
 	#[cfg(target_os = "macos")]
@@ -245,6 +257,8 @@ impl State {
 			if let Some(compositor) = usable(&self.compositor) {
 				self.hidden = true;
 				compositor.hide();
+			} else if self.park_unmapped && !can_hide {
+				self.hidden = true;
 			} else {
 				self.hide_pending = true;
 				self.hide_wait = 0;
@@ -285,6 +299,8 @@ impl State {
 	pub fn ui(&mut self, ctx: &egui::Context) {
 		if std::mem::take(&mut self.close_after_show) {
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+		} else if std::mem::take(&mut self.minimize_after_show) {
+			ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
 		}
 	}
 }
@@ -419,6 +435,47 @@ mod tests {
 				"first={first} second={second}"
 			);
 		}
+	}
+
+	#[test]
+	fn unmapped_close_restores_on_show_or_host_loss_without_minimizing() {
+		use super::{State, egui};
+		let ctx = egui::Context::default();
+		let mut state = State {
+			compositor: None,
+			minimize_ignored: false,
+			park_unmapped: true,
+			..State::default()
+		};
+		let mut close = egui::RawInput::default();
+		close
+			.viewports
+			.get_mut(&egui::ViewportId::ROOT)
+			.unwrap()
+			.events
+			.push(egui::ViewportEvent::Close);
+		for host in [true, false] {
+			let output = ctx.run_logic(&close, |ctx| state.logic(ctx, true, false, None));
+			let commands = &output.viewport_commands[&egui::ViewportId::ROOT];
+			assert!(commands.contains(&egui::ViewportCommand::CancelClose));
+			assert!(!commands.contains(&egui::ViewportCommand::Minimized(true)));
+			assert!(state.hidden);
+			let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+				if host {
+					state.show(ctx);
+				}
+				state.logic(ctx, host, false, None);
+			});
+			assert!(!state.hidden);
+		}
+		let result = ctx.run_logic(&close, |ctx| state.logic(ctx, false, false, None));
+		assert!(
+			!result
+				.viewport_commands
+				.values()
+				.flatten()
+				.any(|c| *c == egui::ViewportCommand::CancelClose)
+		);
 	}
 
 	#[test]
