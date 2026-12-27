@@ -960,6 +960,22 @@ struct TextRange {
 	context: Option<usize>,
 }
 
+/// CommonMark punctuation includes Unicode punctuation (P* categories), not just ASCII.
+fn is_punctuation(c: char) -> bool {
+	use unicode_general_category::GeneralCategory;
+	c.is_ascii_punctuation()
+		|| matches!(
+			unicode_general_category::get_general_category(c),
+			GeneralCategory::ConnectorPunctuation
+				| GeneralCategory::DashPunctuation
+				| GeneralCategory::OpenPunctuation
+				| GeneralCategory::ClosePunctuation
+				| GeneralCategory::InitialPunctuation
+				| GeneralCategory::FinalPunctuation
+				| GeneralCategory::OtherPunctuation
+		)
+}
+
 /// Move trailing horizontal whitespace outside a Discord bold span before CommonMark parses it.
 fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 	if !input.contains(" **") && !input.contains("\t**") {
@@ -975,7 +991,7 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 	// Link labels emit text events, while URLs, reference definitions and code do not.
 	let mut text: Vec<TextRange> = Vec::new();
 	let mut implicit_reference_end = 0;
-	let mut label_end = None;
+	let mut label_stack: Vec<usize> = Vec::new();
 	for (count, (event, range)) in Parser::new_ext(&protected, Options::ENABLE_STRIKETHROUGH)
 		.into_offset_iter()
 		.enumerate()
@@ -985,17 +1001,17 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		}
 		match event {
 			Event::Start(Tag::Link { link_type, .. } | Tag::Image { link_type, .. }) => {
-				label_end = Some(range.end);
+				label_stack.push(range.end);
 				if matches!(link_type, LinkType::Shortcut | LinkType::Collapsed) {
 					// In shorthand references the label doubles as the lookup key.
 					implicit_reference_end = implicit_reference_end.max(range.end);
 				}
 			}
 			Event::End(TagEnd::Link | TagEnd::Image) => {
-				label_end = None;
+				label_stack.pop();
 			}
 			Event::Text(_) if range.start >= implicit_reference_end => {
-				let context = label_end;
+				let context = label_stack.last().copied();
 				if let Some(previous) = text.last_mut()
 					&& previous.range.end == range.start
 					&& previous.context == context
@@ -1036,7 +1052,7 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 				let content: &str = &input[start..at];
 				if !content.contains('\n')
 					&& (before.is_some_and(|c| !c.is_whitespace())
-						|| after.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation()))
+						|| after.is_none_or(|c| c.is_whitespace() || is_punctuation(c)))
 				{
 					let trimmed = content.trim_end_matches([' ', '\t']);
 					if !trimmed.is_empty() && trimmed.len() < content.len() {
@@ -1052,7 +1068,7 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 				}
 			}
 		}
-		if before.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation())
+		if before.is_none_or(|c| c.is_whitespace() || is_punctuation(c))
 			&& after.is_some_and(|c| !c.is_whitespace())
 		{
 			opener = Some((at + 2, context));
@@ -7155,6 +7171,17 @@ mod tests {
 			.map(|(text, _)| text.as_str())
 			.collect();
 		assert_eq!(labels, ["**one", "two **"]);
+		let nested_image =
+			Formatted::parse("[![pic](https://img.test) **one](https://a.test) two **");
+		let nested_labels: Vec<&str> = nested_image
+			.spans
+			.iter()
+			.filter(|(_, style)| style.link.is_some())
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(nested_labels.iter().any(|label| label.contains("**one")));
+		let unicode = Formatted::parse("「**100% **」。");
+		assert!(unicode.spans.iter().any(|(s, f)| s == "100%" && f.strong));
 		for reference in ["[**100% **]", "[**100% **][]"] {
 			let parsed =
 				Formatted::parse(&format!("{reference}\n\n[**100% **]: https://example.com"));

@@ -10989,7 +10989,7 @@ mod composer_tests {
 		frame(&mut view, &mut state, vec![]);
 		view.search.open = true;
 		view.preview_attachment("synthetic.png", 1024, None);
-		view.attachment_view_file = Some(("synthetic.png".into(), 1024, None));
+		view.attachment_view_file = Some(("synthetic.png".into(), 1024, Some(1)));
 		view.attachment_view_scope = Some((state.generation, state.selected));
 		view.attachment_view_open = Some(0);
 		for _ in 0..3 {
@@ -13502,8 +13502,9 @@ mod composer_tests {
 		view.composer_escape_frame = Some(composer);
 		view.focus_prev_frame = Some(composer);
 		escape(&mut view, &mut state);
-		assert_eq!(view.remove_attachment_index, None);
 		let channel = state.selected.unwrap_or(Id(0));
+		assert_eq!(view.remove_attachment_index, Some((channel, 1, 0)));
+		view.remove_attachment_index = None;
 		view.attachment_keys = vec![11, 22];
 		escape(&mut view, &mut state);
 		assert_eq!(view.remove_attachment_index, Some((channel, 1, 22)));

@@ -3070,7 +3070,7 @@ mod tests {
 			net::TcpListener,
 		};
 		// Loopback tests must not depend on another test publishing a network route.
-		let previous_route = client_core::network_bypass::current().route;
+		let previous_route = client_core::network_bypass::current().route.clone();
 		client_core::network_bypass::publish(client_core::network_bypass::Route::Direct, true);
 		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let mut api = DiscordApi::new(Arc::new(

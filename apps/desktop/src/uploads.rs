@@ -1261,8 +1261,7 @@ impl Uploads {
 		}
 
 		// Synthetic fixtures can stage files directly in the tray, with or without keys.
-		if !tray.attachment_keys.is_empty()
-			&& tray.attachment_keys.get(index).copied() != Some(key)
+		if !tray.attachment_keys.is_empty() && tray.attachment_keys.get(index).copied() != Some(key)
 		{
 			return;
 		}
