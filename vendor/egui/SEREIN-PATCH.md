@@ -58,6 +58,7 @@ were renumbered.
 | 0036 | Serein | `egui`, `egui-winit` | Applies Firefox’s default GTK Wayland pixel gain (4×) and coasts on release using egui’s kinetic decay. winit 0.30 drops `axis_source`, so the adapter looks for a start phase or a switch from line to pixel deltas, and requires a stop phase to coast. |
 | 0037 | Serein | `egui-wgpu` | `WgpuSetupCreateNew::fallback` starts over with another setup when the first cannot draw the first window, described below. |
 | 0038 | Serein | `egui` | `Panel::resize_line_stroke` lets a panel paint its draggable separator with caller idle/interactive strokes, instead of the shared `visuals.widgets` hover/drag strokes. |
+| 0039 | Serein | `egui-winit` | A copied image offered beside only `text/html` pastes as the image, described under image paste below. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -276,6 +277,11 @@ text beside `image/png`. When the pasted text is one absolute path or `file://` 
 current OS, paste also sends `Event::PasteImage` if the clipboard holds an image, so Serein's
 composer attaches the screenshot instead of the path. Other text never triggers an image read,
 so rich copies that carry a bitmap (spreadsheet cells) still paste as text.
+
+Patch 0039: Firefox offers a copied image as `image/png` beside `text/html`, with no plain text.
+The arboard text fallback accepts any `text/*` type and returned the markup, so on Wayland it is
+skipped when the focused surface is offered `image/png`. Markup without an image still pastes as
+text.
 
 ## Serein patch: coverage ramp per face
 
