@@ -700,12 +700,12 @@ impl Audio {
 					}
 					// The transport sends no remote frame during silence. Supply local-only
 					// PCM at the same 20 ms cadence, without opening another device.
-					// Only enqueue when the remote playback queue is empty.
+					// Preserve up to three ready 20ms blocks for larger device callbacks.
 					let epoch = worker_gate.monitor_epoch();
 					if epoch.is_none() {
 						let _ = active.monitor.take(None);
 					} else if active.last_output.elapsed() >= Duration::from_millis(20)
-						&& active.output.slots() == 8
+						&& active.output.slots() >= 6
 						&& let Some(local) = active.monitor.take(epoch)
 					{
 						let frame = PreparedPlayback::new([0.0; 960].into(), Some(local));
@@ -2658,6 +2658,36 @@ mod tests {
 		let revision = audio.gate.revision.load(Ordering::Acquire);
 		assert!(audio.gate.acknowledge(revision));
 		assert!(audio.monitor_request().is_none());
+	}
+
+	#[test]
+	fn monitor_prepared_blocks_cover_a_two_frame_device_callback() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		assert!(
+			audio
+				.gate
+				.acknowledge(audio.gate.revision.load(Ordering::Acquire))
+		);
+		audio.set_monitor(true);
+		let epoch = audio.gate.monitor_epoch().unwrap();
+		let (mut queue, read) = rtrb::RingBuffer::new(8);
+		for _ in 0..2 {
+			queue
+				.push(PreparedPlayback::new(
+					[0.0; 960].into(),
+					Some(monitor::Packet {
+						epoch,
+						samples: [0.5; 960],
+					}),
+				))
+				.unwrap();
+		}
+		let mut playback = Playback::new(48_000, read, rtrb::RingBuffer::new(8).0);
+		let mut output = [0.0; 1920];
+		playback.render(&mut output, 1, &audio.gate);
+		assert_eq!(output[0], 0.0);
+		assert!(output[1..].iter().all(|sample| *sample == 0.5));
 	}
 
 	#[test]
