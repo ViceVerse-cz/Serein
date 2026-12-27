@@ -702,7 +702,12 @@ impl Audio {
 								continue;
 							}
 							let local = active.monitor.take(epoch);
-							if frame.monitor_tick.is_some() && local.is_none() {
+							// Leave room in the device ring for remote speech even if
+							// the current monitor epoch is canceled before the callback.
+							if frame.monitor_tick.is_some()
+								&& (local.is_none()
+									|| !monitor_slot_available(active.output.slots()))
+							{
 								continue;
 							}
 							drops += u64::from(
@@ -1892,6 +1897,11 @@ impl Capture {
 		self.previous = Some(sample);
 	}
 }
+// Remote PCM can use the final slots reserved from synthetic monitor blocks.
+fn monitor_slot_available(free: usize) -> bool {
+	free > 2
+}
+
 #[derive(Debug)]
 struct PreparedPlayback {
 	remote: crate::PlaybackFrame,
@@ -2713,21 +2723,51 @@ mod tests {
 	}
 
 	#[test]
-	fn monitor_timeline_reuses_each_transport_tick_without_inserting_remote_gaps() {
-		let mut remote = 0;
-		let mut local_only = 0;
-		for tick in 0..250 {
-			let speech = (tick % 5 != 0).then(|| crate::PlaybackFrame::from([0.25; 960]));
-			let slot = crate::PlaybackFrame::playback_slot(speech, 1).unwrap();
-			if slot.monitor_tick.is_some() {
-				local_only += 1;
-			} else {
-				assert_eq!(slot.samples, [0.25; 960]);
-				remote += 1;
+	fn canceled_device_backlog_leaves_room_for_remote_speech() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		assert!(
+			audio
+				.gate
+				.acknowledge(audio.gate.revision.load(Ordering::Acquire))
+		);
+		audio.set_monitor(true);
+		let epoch = audio.gate.monitor_epoch().unwrap();
+		let (mut queue, read) = rtrb::RingBuffer::new(8);
+		let (transport, playback_queue) = crate::playback_channel();
+		for _ in 0..8 {
+			transport
+				.try_send(crate::PlaybackFrame::monitor_tick(epoch.0))
+				.unwrap();
+		}
+		while let Ok(frame) = playback_queue.try_recv() {
+			if monitor_slot_available(queue.slots()) {
+				queue
+					.push(PreparedPlayback::new(
+						frame,
+						Some(monitor::Packet {
+							epoch,
+							samples: [0.5; 960],
+						}),
+					))
+					.unwrap();
 			}
 		}
-		assert_eq!((remote, local_only), (200, 50));
-		assert!(crate::PlaybackFrame::playback_slot(None, 0).is_none());
+		audio.set_monitor(false);
+		for gain in [0.25, 0.75] {
+			transport
+				.try_send(crate::PlaybackFrame::from([gain; 960]))
+				.unwrap();
+		}
+		while let Ok(frame) = playback_queue.try_recv() {
+			queue.push(PreparedPlayback::from(frame)).unwrap();
+		}
+		let mut playback = Playback::new(48_000, read, rtrb::RingBuffer::new(8).0);
+		let mut output = [0.0; 1920];
+		playback.render(&mut output, 1, &audio.gate);
+		assert_eq!(output[0], 0.0);
+		assert!(output[1..961].iter().all(|v| *v == 0.25));
+		assert!(output[961..].iter().all(|v| *v == 0.75));
 	}
 	#[test]
 	fn stopped_monitor_skips_queued_silent_ticks_and_preserves_remote_pcm() {
