@@ -619,7 +619,7 @@ pub struct MessagingUi {
 	reply_author: Option<(Id, String)>,
 	pub attachment: Option<(String, u64)>,
 	pub attachment_files: Vec<(String, u64)>,
-	pub remove_attachment_index: Option<usize>,
+	pub remove_attachment_index: Option<(Id, usize, u64)>,
 	/// Downscaled pixels per selected file (`None` for non-images), produced off the render thread.
 	pub attachment_previews: Vec<Option<std::sync::Arc<egui::ColorImage>>>,
 	/// GPU copies of `attachment_previews`, keyed by the pixel buffer they were uploaded from.
@@ -1492,6 +1492,7 @@ impl MessagingUi {
 			});
 			self.attachment = None;
 			self.attachment_files.clear();
+			self.attachment_keys.clear();
 			self.attachment_spoilers.clear();
 			self.attachment_previews.clear();
 			self.attachment_textures.clear();
@@ -5761,7 +5762,11 @@ impl MessagingUi {
 									.inner
 								{
 									attachments::PendingAction::Remove => {
-										self.remove_attachment_index = Some(index);
+										self.remove_attachment_index = Some((
+											state.selected.unwrap_or(Id(0)),
+											index,
+											self.attachment_keys.get(index).copied().unwrap_or(0),
+										));
 										self.attachment_view_open = None;
 										self.attachment_view_scope = None;
 									}
@@ -7193,13 +7198,14 @@ impl MessagingUi {
 						self.shortcuts_available(state),
 					);
 					let mut toggle_spoiler = None;
+					let mut remove = None;
 					let mut staged = forum::Staged {
 						files: &files,
 						spoilers: &self.attachment_spoilers,
 						toggle_spoiler: &mut toggle_spoiler,
 						textures: &textures,
 						choose: &mut self.attach_requested,
-						remove: &mut self.remove_attachment_index,
+						remove: &mut remove,
 						clear: &mut self.remove_attachment_requested,
 						busy: self.upload_busy,
 					};
@@ -7212,6 +7218,13 @@ impl MessagingUi {
 						(&mut self.scroll, &mut staged, &mut self.avatars),
 						(&mut self.channel_menu, view, &mut self.profile),
 					);
+					if let Some(index) = remove {
+						self.remove_attachment_index = Some((
+							state.selected.unwrap_or(Id(0)),
+							index,
+							self.attachment_keys.get(index).copied().unwrap_or(0),
+						));
+					}
 					if let Some(index) = toggle_spoiler {
 						self.toggle_attachment_spoiler(index, files.len());
 					}
@@ -7297,6 +7310,21 @@ impl MessagingUi {
 			return;
 		}
 		if !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+			return;
+		}
+		if let Some(composer) = self.composer_escape_frame
+			&& !self.upload_busy
+			&& self.remove_attachment_index.is_none()
+			&& let Some(index) = self
+				.attachment_files
+				.len()
+				.checked_sub(1)
+				.or_else(|| self.attachment.as_ref().map(|_| 0))
+		{
+			let key = self.attachment_keys.get(index).copied().unwrap_or(0);
+			self.remove_attachment_index = Some((state.selected.unwrap_or(Id(0)), index, key));
+			ctx.memory_mut(|memory| memory.request_focus(composer));
+			ctx.request_repaint();
 			return;
 		}
 		// The acknowledgement goes out next frame through the banner's own hand-off.
@@ -13444,6 +13472,42 @@ mod composer_tests {
 			ctx.memory(|memory| memory.focused().is_none()),
 			"the retained profile keeps focus instead of the destination composer"
 		);
+	}
+
+	#[test]
+	fn escape_removes_the_last_staged_attachment_and_keeps_the_draft() {
+		let ctx = egui::Context::default();
+		let mut state = edit_state();
+		let mut view = MessagingUi {
+			conversation_shown: state.selected,
+			attachment_files: vec![("first.txt".into(), 1), ("second.txt".into(), 2)],
+			..Default::default()
+		};
+		let draft = state.drafts.clone();
+		let escape = |view: &mut MessagingUi, state: &mut State| {
+			ctx.run_ui(
+				egui::RawInput {
+					events: vec![edit_key(egui::Key::Escape)],
+					..Default::default()
+				},
+				|_| view.escape_to_present(&ctx, state, false),
+			)
+			.drop_without_applying_deltas();
+		};
+		escape(&mut view, &mut state);
+		assert_eq!(view.remove_attachment_index, None);
+		let composer = egui::Id::unique("test-composer");
+		view.composer_escape_frame = Some(composer);
+		view.focus_prev_frame = Some(composer);
+		let channel = state.selected.unwrap_or(Id(0));
+		// Keyless fixtures still queue a removal; the desktop validates it against the tray.
+		escape(&mut view, &mut state);
+		assert_eq!(view.remove_attachment_index, Some((channel, 1, 0)));
+		view.remove_attachment_index = None;
+		view.attachment_keys = vec![11, 22];
+		escape(&mut view, &mut state);
+		assert_eq!(view.remove_attachment_index, Some((channel, 1, 22)));
+		assert_eq!(state.drafts, draft);
 	}
 
 	#[test]
