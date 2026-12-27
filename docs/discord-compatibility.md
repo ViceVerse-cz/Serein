@@ -2242,7 +2242,7 @@ Discord client may win the game's connection. Games without IPC integration rema
 Supported: v1 handshake/READY, SET_ACTIVITY, null or omitted clear, PING/PONG, disconnect cleanup,
 name/application ID, activity type, status display type (which of name/state/details the member
 list shows; values other than 0-2 are dropped), details/state, timestamps and registered
-large/small artwork.
+large/small artwork. Text fields are limited to 128 characters, as Discord's are.
 Up to five games and apps are shared at once: connected non-listening RPC clients, newest
 first, then the detected game. Rows with the same application ID or name are merged, keeping the
 newest RPC client over its other windows and over detection. The newest listening RPC activity
