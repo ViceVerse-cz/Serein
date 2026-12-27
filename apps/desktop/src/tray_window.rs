@@ -600,7 +600,7 @@ mod tests {
 	#[test]
 	fn second_close_quits_when_wayland_reports_no_state() {
 		use super::{State, egui};
-		let mut pass = |state: &mut State, ctx: &egui::Context, focused: bool, close: bool| {
+		let pass = |state: &mut State, ctx: &egui::Context, focused: bool, close: bool| {
 			let mut input = egui::RawInput {
 				focused,
 				..Default::default()
