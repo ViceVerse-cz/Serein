@@ -4476,7 +4476,7 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Input level
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Leave the call to test your microphone locally.
+voice-microphone-preview-controls-in-call-unavailable = Monitoring requires a connected call with an available, unmuted microphone.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Microphone test
 # Context: microphone_preview_controls

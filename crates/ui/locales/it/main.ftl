@@ -4411,7 +4411,7 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Livello di ingresso
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Abbandona la chiamata per testare il microfono localmente.
+voice-microphone-preview-controls-in-call-unavailable = Il monitoraggio richiede una chiamata connessa e un microfono disponibile non silenziato.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Prova del microfono
 # Context: microphone_preview_controls

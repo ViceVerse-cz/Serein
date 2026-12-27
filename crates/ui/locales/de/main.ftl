@@ -4413,7 +4413,7 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Eingangspegel
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Verlasse den Anruf, um dein Mikrofon lokal zu testen.
+voice-microphone-preview-controls-in-call-unavailable = Zum Mithören sind ein verbundener Anruf und ein verfügbares, nicht stummgeschaltetes Mikrofon nötig.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Mikrofontest
 # Context: microphone_preview_controls

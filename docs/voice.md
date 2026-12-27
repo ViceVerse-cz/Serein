@@ -1413,7 +1413,11 @@ input meter and local playback through the selected speaker. Use headphones to a
 The preview shares native device selection, microphone gain, speaker volume and the
 selected processing profile with calls. It opens no Discord transport and records nothing. Opening settings
 alone never opens streams. Leaving the voice settings page, joining a call, logout and exit
-stop the preview. Testing is disabled during calls and in offline demo mode.
+stop the preview. During a connected call, Start testing explicitly monitors the already
+processed, permitted microphone through the existing speaker stream. It does not create a
+second capture stream, change outgoing frames, or interrupt remote playback. Closing settings,
+muting, deafening, losing the microphone, or changing calls stops monitoring; it does not
+resume automatically. Testing remains disabled in offline demo mode.
 The existing eight-frame rings bound loopback PCM; meter state is one atomic value and is not
 persisted. The meter is measured before the sensitivity gate; playback follows the gate.
 `cargo run --locked -p serein --features demo -- --demo --demo-check-mic-preview`

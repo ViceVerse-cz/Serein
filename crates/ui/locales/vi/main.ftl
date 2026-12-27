@@ -4470,7 +4470,7 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Mức đầu vào
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Rời khỏi cuộc gọi để kiểm tra micrô của bạn cục bộ.
+voice-microphone-preview-controls-in-call-unavailable = Giám sát cần cuộc gọi đã kết nối và micrô khả dụng, không bị tắt tiếng.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Kiểm tra micro
 # Context: microphone_preview_controls

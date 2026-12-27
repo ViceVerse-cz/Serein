@@ -4405,7 +4405,7 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = Giriş seviyesi
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = Mikrofonunuzu yerel olarak test etmek için aramadan çıkın.
+voice-microphone-preview-controls-in-call-unavailable = Dinleme için bağlı bir arama ve kullanılabilir, sesi kapatılmamış bir mikrofon gerekir.
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = Mikrofon testi
 # Context: microphone_preview_controls

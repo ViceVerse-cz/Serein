@@ -3,6 +3,7 @@
 use crate::Frame;
 use crate::diagnostics::{CaptureError, CaptureEvent, Metrics, Scope, Stage};
 mod echo;
+mod monitor;
 use model::voice_settings::{NoiseSuppression, Processing, VoiceProcessing};
 #[cfg(target_os = "macos")]
 mod permission_macos;
@@ -85,6 +86,8 @@ pub struct Gate {
 	output_gain: AtomicU16,
 	echo_reset: AtomicBool,
 	preview_level: AtomicU16,
+	// Odd epochs are enabled; each toggle invalidates previously queued sidetone.
+	monitor_generation: AtomicU64,
 	processing_ready: AtomicBool,
 	/// Automatic noise suppression moved from DeepFilterNet to RNNoise.
 	suppression_fell_back: AtomicBool,
@@ -120,6 +123,7 @@ impl Default for Gate {
 			output_gain: AtomicU16::new(100),
 			echo_reset: AtomicBool::new(false),
 			preview_level: AtomicU16::new(0),
+			monitor_generation: AtomicU64::new(0),
 			processing_ready: AtomicBool::new(true),
 			suppression_fell_back: AtomicBool::new(false),
 			diagnostics: crate::diagnostics::enabled(),
@@ -209,6 +213,19 @@ impl Gate {
 				!= self.revision.load(Ordering::Acquire)
 			&& !self.muted.load(Ordering::Acquire)
 			&& !self.stopped.load(Ordering::Acquire)
+	}
+	fn monitor_epoch(&self) -> Option<monitor::Epoch> {
+		let generation = self.monitor_generation.load(Ordering::Acquire);
+		let capture_generation = self.capture_generation.load(Ordering::Acquire);
+		let revision = self.revision.load(Ordering::Acquire);
+		(generation & 1 == 1
+			&& self.capture()
+			&& self.playback()
+			&& !self.echo_reset.load(Ordering::Acquire)
+			&& generation == self.monitor_generation.load(Ordering::Acquire)
+			&& capture_generation == self.capture_generation.load(Ordering::Acquire)
+			&& revision == self.revision.load(Ordering::Acquire))
+		.then_some(monitor::Epoch(generation, capture_generation, revision))
 	}
 	fn playback(&self) -> bool {
 		self.is_ready()
@@ -586,6 +603,7 @@ impl Audio {
 						}
 					}
 					for _ in 0..8 {
+						let monitor_epoch = worker_gate.monitor_epoch();
 						let Ok(mut frame) = active.input.pop() else {
 							break;
 						};
@@ -624,8 +642,26 @@ impl Audio {
 									preview_gain.apply(&mut heard, gain);
 									preview_limiter.apply(&mut heard);
 									drops += u64::from(active.output.push(heard.into()).is_err());
-								} else if audible {
-									drops += u64::from(capture.try_send(frame).is_err());
+								} else {
+									if let Some(epoch) = monitor_epoch
+										&& worker_gate.monitor_epoch() == Some(epoch)
+									{
+										let mut heard = frame;
+										let gain = f32::from(
+											worker_gate.output_gain.load(Ordering::Relaxed),
+										) / 100.0;
+										for sample in &mut heard {
+											*sample = amplify(*sample, gain);
+										}
+										// A local copy only; never submit it to the capture channel.
+										let _ = active.monitor.push(monitor::Packet {
+											epoch,
+											samples: heard,
+										});
+									}
+									if audible {
+										drops += u64::from(capture.try_send(frame).is_err());
+									}
 								}
 							}
 						}
@@ -714,8 +750,24 @@ impl Audio {
 		});
 		self.thread.unpark();
 	}
+	/// Opt-in monitoring of the currently active capture, with no second device stream.
+	pub fn set_monitor(&self, enabled: bool) {
+		if self
+			.gate
+			.monitor_generation
+			.fetch_update(Ordering::AcqRel, Ordering::Acquire, |generation| {
+				((generation & 1 == 1) != enabled).then(|| generation.wrapping_add(1))
+			})
+			.is_ok()
+		{
+			self.thread.unpark();
+		}
+	}
 	pub fn set_ready(&self, ready: bool) {
 		let established = self.gate.is_ready();
+		if !ready {
+			self.set_monitor(false);
+		}
 		if self.gate.ready.swap(ready, Ordering::AcqRel) && !ready {
 			self.gate.capture_generation.fetch_add(1, Ordering::AcqRel);
 			self.gate.playback_generation.fetch_add(1, Ordering::AcqRel);
@@ -1178,6 +1230,7 @@ struct Streams {
 	_output: cpal::Stream,
 	input: rtrb::Consumer<Frame>,
 	output: rtrb::Producer<crate::PlaybackFrame>,
+	monitor: rtrb::Producer<monitor::Packet>,
 	reference: rtrb::Consumer<Frame>,
 	/// Devices actually opened, so a changed system default can be followed.
 	output_id: Option<String>,
@@ -1376,7 +1429,12 @@ impl Streams {
 		};
 		let (output_write, output_read) = rtrb::RingBuffer::new(8);
 		let (reference_write, reference_read) = rtrb::RingBuffer::new(8);
-		let render = Playback::new(output_config.sample_rate(), output_read, reference_write);
+		let (monitor_write, monitor_read) = rtrb::RingBuffer::new(8);
+		let mut render = Playback::new(output_config.sample_rate(), output_read, reference_write);
+		render.monitor = Some(monitor::Monitor::new(
+			output_config.sample_rate(),
+			monitor_read,
+		));
 		let output_stream = match output_config.sample_format() {
 			cpal::SampleFormat::F32 => {
 				output_stream::<f32>(&output, &stream_config, render, gate.clone(), revision)
@@ -1410,6 +1468,7 @@ impl Streams {
 			_output: output_stream,
 			input: input_read,
 			output: output_write,
+			monitor: monitor_write,
 			reference: reference_read,
 			processing: VoiceProcessing::from_legacy(false).effective(),
 			input_gate: crate::activity::InputGate::default(),
@@ -1776,6 +1835,7 @@ impl Capture {
 	}
 }
 struct Playback {
+	monitor: Option<monitor::Monitor>,
 	media_generation: u64,
 	gaps: [u64; 2],
 	input: rtrb::Consumer<crate::PlaybackFrame>,
@@ -1810,6 +1870,10 @@ impl Playback {
 			self.media_generation = generation;
 			self.reset();
 		}
+		let monitor_epoch = gate.monitor_epoch();
+		if let Some(monitor) = &mut self.monitor {
+			monitor.set_epoch(monitor_epoch);
+		}
 		if !gate.playback() {
 			self.reset();
 			data.fill(T::from_sample(0.0));
@@ -1820,7 +1884,14 @@ impl Playback {
 			// Speaker volume and limiting happen before frames reach this callback.
 			for (n, frame) in data.chunks_mut(channels).enumerate() {
 				let at = at + Duration::from_secs_f64(n as f64 / f64::from(self.rate));
-				let sample = self.sample_at(Some(at));
+				let remote = self.sample_at(Some(at));
+				let sample = if let Some(monitor) = &mut self.monitor
+					&& monitor_epoch.is_some()
+				{
+					monitor::mix(remote, monitor.sample())
+				} else {
+					remote
+				};
 				frame.fill(T::from_sample(sample));
 				// Reference actual output, including gain, underrun silence and resampling.
 				self.reference.sample(sample);
@@ -1843,6 +1914,7 @@ impl Playback {
 		reference: rtrb::Producer<Frame>,
 	) -> Self {
 		Self {
+			monitor: None,
 			media_generation: 0,
 			gaps: [0; 2],
 			input,
@@ -2415,6 +2487,40 @@ mod tests {
 			playback.render(&mut rendered, 1, &audio.gate);
 			assert_eq!(rendered, [0.0; 960]);
 		}
+	}
+
+	#[test]
+	fn in_call_monitor_mixes_locally_and_stop_preserves_remote_playback() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		let revision = audio.gate.revision.load(Ordering::Acquire);
+		assert!(audio.gate.acknowledge(revision));
+		let (mut remote, receive) = rtrb::RingBuffer::new(8);
+		let (mut local, monitor_receive) = rtrb::RingBuffer::new(8);
+		let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
+		playback.monitor = Some(monitor::Monitor::new(48_000, monitor_receive));
+		audio.set_monitor(true);
+		let epoch = audio.gate.monitor_epoch().unwrap();
+		remote.push([0.25; 960].into()).unwrap();
+		local
+			.push(monitor::Packet {
+				epoch,
+				samples: [0.5; 960],
+			})
+			.ok()
+			.unwrap();
+		let mut rendered = [0.0; 2];
+		playback.render(&mut rendered, 1, &audio.gate);
+		assert_eq!(rendered, [0.0, 0.625]);
+		audio.set_monitor(false);
+		playback.render(&mut rendered, 1, &audio.gate);
+		assert_eq!(rendered, [0.25; 2]);
+		// Muting gates capture and local feedback but not the remote lane.
+		audio.set_monitor(true);
+		audio.set_controls(true, false);
+		assert!(audio.gate.monitor_epoch().is_none());
+		playback.render(&mut rendered, 1, &audio.gate);
+		assert_eq!(rendered, [0.25; 2]);
 	}
 
 	#[test]

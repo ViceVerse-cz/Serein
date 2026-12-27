@@ -4294,7 +4294,7 @@ voice-microphone-preview-controls-hear-yourself-through-your-selected-speakers-u
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-input-level = 入力レベル
 # Context: microphone_preview_controls
-voice-microphone-preview-controls-leave-the-call-to-test-your-microphone-locally = 通話を終了してマイクをローカルでテストします。
+voice-microphone-preview-controls-in-call-unavailable = モニタリングには接続中の通話と、ミュートされていない使用可能なマイクが必要です。
 # Context: microphone_preview_controls
 voice-microphone-preview-controls-microphone-test = マイクテスト
 # Context: microphone_preview_controls

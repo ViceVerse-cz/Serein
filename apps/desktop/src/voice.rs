@@ -490,6 +490,7 @@ struct Rejoin {
 pub struct Voice {
 	camera_test: Option<CameraTest>,
 	mic_preview: Option<MicPreview>,
+	monitor_call: Option<(u64, Id, u64)>,
 	screen: crate::screen::Screen,
 	watches: [crate::watch::Watch; voice::MAX_WATCHED_STREAMS],
 	camera: Option<discord_voice::camera::Camera>,
@@ -1888,15 +1889,52 @@ impl Voice {
 		None
 	}
 	fn poll_mic_preview(&mut self, state: &State, ui: &mut ui::MessagingUi, ctx: &egui::Context) {
-		if state.demo
-			|| !ui.voice_available
-			|| !ui.voice_settings_open()
-			|| state.voice.active.is_some()
+		let allowed = !state.demo && ui.voice_available && ui.voice_settings_open();
+		let in_call = state.voice.active.is_some()
 			|| self.pending.is_some()
 			|| self.live.is_some()
-		{
+			|| self.retiring.is_some();
+		let call_key = self.live.as_ref().and_then(|live| {
+			let call = state.voice.active.as_ref()?;
+			(live.generation == state.generation
+				&& live.channel == call.channel
+				&& live.request == call.request)
+				.then_some((live.generation, live.channel, live.request))
+		});
+		// A request belongs to the observed call, never to a later call or a new standalone preview.
+		if self.monitor_call != call_key || !allowed || (in_call && self.mic_preview.is_some()) {
 			ui.voice_preview_requested = false;
 			ui.voice_preview_status = "";
+		}
+		self.monitor_call = call_key;
+		ui.voice_call_preview_available = false;
+		if in_call {
+			self.mic_preview = None;
+			let available = allowed
+				&& call_key.is_some()
+				&& self.live.as_ref().is_some_and(|live| {
+					state.voice.active.as_ref().is_some_and(|call| {
+						matches!(call.phase, Phase::Connected | Phase::Waiting)
+							&& call.reconnecting.is_none()
+							&& live.negotiation.is_none()
+							&& !microphone_muted(state, call, ui)
+							&& live.audio.microphone_ready()
+					})
+				});
+			ui.voice_call_preview_available = available;
+			if !available {
+				ui.voice_preview_requested = false;
+			}
+			if let Some(live) = &self.live {
+				live.audio
+					.set_monitor(available && ui.voice_preview_requested);
+			}
+			ui.voice_preview_status = if ui.voice_preview_requested {
+				"Playing your microphone through the selected speakers."
+			} else {
+				""
+			};
+			return;
 		}
 		if !ui.voice_preview_requested {
 			if self.mic_preview.is_some() {
