@@ -255,6 +255,9 @@ impl Capture {
 			appsink name=preview sync=false async=false max-buffers=1 drop=true enable-last-sample=false wait-on-eos=false",
 			settings.fps, settings.fps
 		);
+		if diagnostics_enabled() {
+			eprintln!("[Serein voice screen] pipeline: {description}");
+		}
 		let bin = gst::parse::bin_from_description(&description, true).map_err(|_| UNAVAILABLE)?;
 		let pipeline = gst::Pipeline::new();
 		// pipewiresrc's clock never advances on some portals (xdg-desktop-portal-hyprland),
@@ -267,6 +270,7 @@ impl Capture {
 			let failed = failed.clone();
 			let changed = changed.clone();
 			move |_, message| {
+				log_bus_message(message);
 				if matches!(
 					message.view(),
 					gst::MessageView::Error(_) | gst::MessageView::Eos(_)
@@ -274,7 +278,8 @@ impl Capture {
 					failed.store(true, Ordering::Release);
 					changed.notify_one();
 				}
-				// Do not retain bus messages or expose native error text/source names.
+				// Do not retain bus messages; native text is only printed by the
+				// diagnostics logger below.
 				gst::BusSyncReply::Drop
 			}
 		});
@@ -416,6 +421,43 @@ impl Capture {
 		(width > 0 && height > 0).then_some((width, height))
 	}
 }
+/// Log bus errors, warnings and EOS when diagnostics are enabled. The sync
+/// handler still drops every message, so native text is never retained or
+/// exposed to the UI; it is printed only for `SEREIN_VOICE_DIAGNOSTICS=1`.
+fn diagnostics_enabled() -> bool {
+	std::env::var_os("SEREIN_VOICE_DIAGNOSTICS").is_some_and(|value| value == "1")
+}
+
+fn log_bus_message(message: &gst::Message) {
+	if !diagnostics_enabled() {
+		return;
+	}
+	let source = message
+		.src()
+		.map(|src| src.property::<String>("name"))
+		.unwrap_or_else(|| "unknown".to_owned());
+	match message.view() {
+		gst::MessageView::Error(error) => eprintln!(
+			"[Serein voice screen] {source} error: {} ({})",
+			error.error(),
+			error
+				.debug()
+				.map(|debug| debug.to_string())
+				.unwrap_or_default(),
+		),
+		gst::MessageView::Warning(warning) => eprintln!(
+			"[Serein voice screen] {source} warning: {} ({})",
+			warning.error(),
+			warning
+				.debug()
+				.map(|debug| debug.to_string())
+				.unwrap_or_default(),
+		),
+		gst::MessageView::Eos(_) => eprintln!("[Serein voice screen] {source} eos"),
+		_ => {}
+	}
+}
+
 fn sink(bin: &gst::Bin, name: &str) -> Result<app::AppSink, &'static str> {
 	bin.by_name(name)
 		.and_then(|element| element.downcast().ok())
