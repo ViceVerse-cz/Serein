@@ -115,7 +115,12 @@ impl Playout {
 			self.stats[1] += u64::from(self.started);
 			self.started = false;
 			self.gain.reset();
-			let presentation = self.last_presentation.take();
+			// Advance the tail timestamp by one 20 ms frame while preserving clock/generation so
+			// playback feedback stays aligned with the audio timeline instead of adding +20 ms drift.
+			let presentation = self.last_presentation.take().map(|mut tag| {
+				tag.at += std::time::Duration::from_millis(20);
+				tag
+			});
 			let tail = if anti_earrape || self.limiter.was_protected() {
 				self.limiter.finish(true)
 			} else {
@@ -262,28 +267,38 @@ mod tests {
 		let clock = std::sync::Arc::new(crate::presentation::Clock::default());
 		let (send, receive) = std::sync::mpsc::sync_channel(8);
 		let mut playout = Playout::default();
-		for _ in 0..3 {
+		let base = std::time::Instant::now();
+		for idx in 0..3u64 {
 			send.send(PlaybackFrame {
 				samples: [0.3; 960],
-				presentation: Some(clock.stamp(std::time::Instant::now())),
+				presentation: Some(clock.stamp(base + std::time::Duration::from_millis(idx * 20))),
 				mixed: false,
 				second_presentation: None,
 				lead: crate::presentation::Lead::Same,
 			})
 			.unwrap();
 		}
+		let mut last_frame = None;
 		for _ in 0..3 {
-			assert!(playout.next(&receive, 100, true, false, true).is_some());
+			last_frame = Some(playout.next(&receive, 100, true, false, true).unwrap());
 		}
+		let last_tag = last_frame.unwrap().presentation.unwrap();
+		let played_at = base + std::time::Duration::from_millis(40);
+		last_tag.played(played_at);
 		// Queue is now empty (ordinary underrun, stream not retired): drain the buffered tail.
 		let tail = playout
 			.next(&receive, 100, true, false, true)
 			.expect("buffered tail should drain on underrun");
-		assert!(
-			tail.presentation
-				.as_ref()
-				.is_some_and(crate::Presentation::is_current)
+		let tail_tag = tail.presentation.expect("tail preserves presentation tag");
+		assert!(tail_tag.is_current());
+		assert_eq!(
+			tail_tag.at,
+			last_tag.at + std::time::Duration::from_millis(20)
 		);
+		// Playing the tail 20 ms later must not shift the settled clock deadline.
+		let tail_played_at = played_at + std::time::Duration::from_millis(20);
+		tail_tag.played(tail_played_at);
+		assert_eq!(tail_tag.deadline(tail_played_at), tail_tag.at);
 		assert!(tail.samples[0].abs() > 0.0);
 		assert!(tail.samples[2 * crate::limiter::BLOCK - 1].abs() < 1e-4);
 		assert!(playout.next(&receive, 100, true, false, true).is_none());

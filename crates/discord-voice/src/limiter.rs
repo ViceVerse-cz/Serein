@@ -396,7 +396,7 @@ impl Limiter {
 	}
 	/// Final-mix peak backstop for `Output::process`. Avoids double-filtering, shared RMS
 	/// ducking across isolated sources, and waveform state carryover past the 1 ms `Lead`
-	/// block, while still bounding boosted output peaks (and extreme blasts when off).
+	/// block, while still bounding boosted output peaks (and extreme peak spikes when off).
 	pub fn apply_peak_backstop(&mut self, frame: &mut Frame, anti_earrape: bool) {
 		for sample in frame.iter_mut() {
 			if !sample.is_finite() {
@@ -410,40 +410,24 @@ impl Limiter {
 		} else {
 			CEILING
 		};
-		let target = |peak: f32, raw_rms: f32| {
-			let peak_gain = if !anti_earrape && peak > SAFETY_PEAK_TRIGGER {
+		let target = |peak: f32| {
+			if !anti_earrape && peak > SAFETY_PEAK_TRIGGER {
 				ANTI_EARRAPE_CEILING / peak
 			} else if peak > ceiling {
 				ceiling / peak
 			} else {
 				1.0
-			};
-			let rms_gain = if !anti_earrape && raw_rms > SAFETY_RMS_TRIGGER {
-				(ANTI_EARRAPE_RMS_CEILING / raw_rms).min(1.0)
-			} else {
-				1.0
-			};
-			peak_gain.min(rms_gain)
+			}
 		};
 		let mut peaks = [0.0; BLOCKS + 1];
-		let mut raw_rms_blocks = [0.0; BLOCKS + 1];
 		peaks[0] = self.delayed_peak;
-		raw_rms_blocks[0] = self.delayed_rms;
-		for ((peak, raw), block) in peaks[1..]
-			.iter_mut()
-			.zip(raw_rms_blocks[1..].iter_mut())
-			.zip(frame.as_chunks::<BLOCK>().0)
-		{
-			let (block_peak, raw_sq) = block
-				.iter()
-				.fold((0.0_f32, 0.0_f32), |(p, r), s| (p.max(s.abs()), r + s * s));
-			*peak = block_peak;
-			*raw = (raw_sq / BLOCK as f32).sqrt();
+		for (peak, block) in peaks[1..].iter_mut().zip(frame.as_chunks::<BLOCK>().0) {
+			*peak = block.iter().fold(0.0_f32, |p, s| p.max(s.abs()));
 		}
 		let input = *frame;
 		let mut start = self.gain;
 		if anti_earrape && !self.last_anti_earrape {
-			start = start.min(target(peaks[0], raw_rms_blocks[0]));
+			start = start.min(target(peaks[0]));
 		}
 		self.last_anti_earrape = anti_earrape;
 		for block in 0..BLOCKS {
@@ -453,8 +437,8 @@ impl Limiter {
 				&input[(block - 1) * BLOCK..block * BLOCK]
 			};
 			let end = (start + (1.0 - start) * RELEASE)
-				.min(target(peaks[block], raw_rms_blocks[block]))
-				.min(target(peaks[block + 1], raw_rms_blocks[block + 1]));
+				.min(target(peaks[block]))
+				.min(target(peaks[block + 1]));
 			for (index, (out, sample)) in frame[block * BLOCK..(block + 1) * BLOCK]
 				.iter_mut()
 				.zip(source)
@@ -468,7 +452,7 @@ impl Limiter {
 		self.gain = start;
 		self.delayed.copy_from_slice(&input[960 - BLOCK..]);
 		self.delayed_peak = peaks[BLOCKS];
-		self.delayed_rms = raw_rms_blocks[BLOCKS];
+		self.delayed_rms = 0.0;
 		self.delayed_is_square = false;
 	}
 }
