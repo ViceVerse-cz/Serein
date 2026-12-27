@@ -1,20 +1,20 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Qyzom <Qyzom@users.noreply.github.com>
-Date: Sun, 27 Dec 2026 10:56:11 +0700
+Date: Sun, 27 Dec 2026 12:28:49 +0700
 Subject: [PATCH] Serein: park the Wayland root between close and tray
  activation
 
 ---
- crates/eframe/src/epi.rs                     | 14 ++++
- crates/eframe/src/native/wgpu_integration.rs | 88 ++++++++++++++++++++
- crates/egui-wgpu/src/winit.rs                | 13 +++
- 3 files changed, 115 insertions(+)
+ crates/eframe/src/epi.rs                     |  18 +++
+ crates/eframe/src/native/wgpu_integration.rs | 120 ++++++++++++++++++-
+ crates/egui-wgpu/src/winit.rs                |  13 ++
+ 3 files changed, 150 insertions(+), 1 deletion(-)
 
 diff --git a/crates/eframe/src/epi.rs b/crates/eframe/src/epi.rs
-index 5c06e4c..96a9bcb 100644
+index 5c06e4c..fe21d53 100644
 --- a/crates/eframe/src/epi.rs
 +++ b/crates/eframe/src/epi.rs
-@@ -162,6 +162,20 @@ impl CreationContext<'_> {
+@@ -162,6 +162,24 @@ impl CreationContext<'_> {
  
  /// Implement this trait to write apps that can be compiled for both web/wasm and desktop/native using [`eframe`](https://github.com/emilk/egui/tree/main/crates/eframe).
  pub trait App {
@@ -28,6 +28,10 @@ index 5c06e4c..96a9bcb 100644
 +    #[cfg(target_os = "linux")]
 +    fn wayland_root_replaced(&mut self, _window: std::sync::Arc<winit::window::Window>) {}
 +
++    /// Keep the window parked if restoring a Wayland root fails.
++    #[cfg(target_os = "linux")]
++    fn wayland_restore_failed(&mut self) {}
++
 +    /// Unmap after the final present, before the next logic-only pass.
 +    #[cfg(target_os = "linux")]
 +    fn unmap_wayland_root(&mut self) {}
@@ -36,10 +40,30 @@ index 5c06e4c..96a9bcb 100644
      /// and additionally also called when the UI is hidden, but [`egui::Context::request_repaint`] was called.
      ///
 diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
-index ab0e471..533d65d 100644
+index ab0e471..0bb1473 100644
 --- a/crates/eframe/src/native/wgpu_integration.rs
 +++ b/crates/eframe/src/native/wgpu_integration.rs
-@@ -507,6 +507,29 @@ impl WinitApp for WgpuWinitApp<'_> {
+@@ -136,6 +136,10 @@ pub struct Viewport {
+ 
+     /// Child windows start hidden, and are shown once they have painted their first frame.
+     show_after_first_paint: bool,
++
++    /// Most recent non-maximized logical size for restoring a parked Wayland root.
++    #[cfg(target_os = "linux")]
++    normal_inner_size: Option<egui::Vec2>,
+ }
+ 
+ impl Drop for Viewport {
+@@ -416,6 +420,8 @@ impl<'app> WgpuWinitApp<'app> {
+                 egui_winit: Some(egui_winit),
+                 pending_delta: Default::default(),
+                 show_after_first_paint: false,
++                #[cfg(target_os = "linux")]
++                normal_inner_size: None,
+             },
+         );
+ 
+@@ -507,6 +513,32 @@ impl WinitApp for WgpuWinitApp<'_> {
          self.initialized_all_windows(event_loop);
  
          if let Some(running) = &mut self.running {
@@ -58,7 +82,10 @@ index ab0e471..533d65d 100644
 +                if !running.integration.should_close() && parked != running.app.park_wayland_root()
 +                {
 +                    if parked {
-+                        running.restore_wayland_root(event_loop)?;
++                        if let Err(err) = running.restore_wayland_root(event_loop) {
++                            log::warn!("Cannot restore Wayland window: {err}");
++                            running.app.wayland_restore_failed();
++                        }
 +                    } else {
 +                        running.app.unmap_wayland_root();
 +                    }
@@ -69,7 +96,7 @@ index ab0e471..533d65d 100644
              running.run_ui_and_paint(window_id, event_loop, mode)
          } else {
              Ok(EventResult::Wait)
-@@ -635,6 +658,71 @@ impl WinitApp for WgpuWinitApp<'_> {
+@@ -635,6 +667,75 @@ impl WinitApp for WgpuWinitApp<'_> {
  }
  
  impl WgpuWinitRunning<'_> {
@@ -100,7 +127,11 @@ index ab0e471..533d65d 100644
 +            .with_fullscreen(old.fullscreen().is_some());
 +        if !old.is_maximized() && old.fullscreen().is_none() {
 +            let size = old.inner_size().to_logical::<f32>(old.scale_factor());
-+            builder.inner_size = Some(egui::vec2(size.width, size.height) / egui_ctx.zoom_factor());
++            let normal = egui::vec2(size.width, size.height) / egui_ctx.zoom_factor();
++            viewport.normal_inner_size = Some(normal);
++            builder.inner_size = Some(normal);
++        } else if let Some(normal) = viewport.normal_inner_size {
++            builder.inner_size = Some(normal);
 +        }
 +        let window = Arc::new(egui_winit::create_window(egui_ctx, event_loop, &builder)?);
 +        // Create the new surface before retiring the old one so failure is recoverable.
@@ -141,6 +172,46 @@ index ab0e471..533d65d 100644
      /// Saves the application state
      fn save(&mut self) {
          let shared = self.shared.borrow();
+@@ -794,7 +895,9 @@ impl WgpuWinitRunning<'_> {
+                 } = integration.update_logic_only(app.as_mut(), raw_input);
+ 
+                 let mut shared_mut = shared.borrow_mut();
+-                let SharedState { viewports, painter, .. } = &mut *shared_mut;
++                let SharedState {
++                    viewports, painter, ..
++                } = &mut *shared_mut;
+ 
+                 // Logic can replace or release textures even while no surface is being drawn.
+                 pending_deltas.append(integration.egui_ctx.tex_manager().write().take_delta());
+@@ -1207,6 +1310,19 @@ impl WgpuWinitRunning<'_> {
+                         shared.painter.on_window_resize_state_change(id, true);
+                     }
+                     shared.painter.on_window_resized(id, width, height);
++                    #[cfg(target_os = "linux")]
++                    if id == ViewportId::ROOT
++                        && let Some(viewport) = shared.viewports.get_mut(&id)
++                        && let Some(window) = &viewport.window
++                        && !window.is_maximized()
++                        && window.fullscreen().is_none()
++                    {
++                        let size = window.inner_size().to_logical::<f32>(window.scale_factor());
++                        viewport.normal_inner_size = Some(
++                            egui::vec2(size.width, size.height)
++                                / integration.egui_ctx.zoom_factor(),
++                        );
++                    }
+                     repaint_asap = true;
+                 }
+             }
+@@ -1659,6 +1775,8 @@ fn initialize_or_update_viewport<'a>(
+                 egui_winit: None,
+                 pending_delta: Default::default(),
+                 show_after_first_paint: false,
++                #[cfg(target_os = "linux")]
++                normal_inner_size: None,
+             })
+         }
+ 
 diff --git a/crates/egui-wgpu/src/winit.rs b/crates/egui-wgpu/src/winit.rs
 index 8b40295..0ae2985 100644
 --- a/crates/egui-wgpu/src/winit.rs

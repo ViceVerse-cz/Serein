@@ -136,6 +136,10 @@ pub struct Viewport {
 
     /// Child windows start hidden, and are shown once they have painted their first frame.
     show_after_first_paint: bool,
+
+    /// Most recent non-maximized logical size for restoring a parked Wayland root.
+    #[cfg(target_os = "linux")]
+    normal_inner_size: Option<egui::Vec2>,
 }
 
 impl Drop for Viewport {
@@ -416,6 +420,8 @@ impl<'app> WgpuWinitApp<'app> {
                 egui_winit: Some(egui_winit),
                 pending_delta: Default::default(),
                 show_after_first_paint: false,
+                #[cfg(target_os = "linux")]
+                normal_inner_size: None,
             },
         );
 
@@ -522,7 +528,10 @@ impl WinitApp for WgpuWinitApp<'_> {
                 if !running.integration.should_close() && parked != running.app.park_wayland_root()
                 {
                     if parked {
-                        running.restore_wayland_root(event_loop)?;
+                        if let Err(err) = running.restore_wayland_root(event_loop) {
+                            log::warn!("Cannot restore Wayland window: {err}");
+                            running.app.wayland_restore_failed();
+                        }
                     } else {
                         running.app.unmap_wayland_root();
                     }
@@ -685,7 +694,11 @@ impl WgpuWinitRunning<'_> {
             .with_fullscreen(old.fullscreen().is_some());
         if !old.is_maximized() && old.fullscreen().is_none() {
             let size = old.inner_size().to_logical::<f32>(old.scale_factor());
-            builder.inner_size = Some(egui::vec2(size.width, size.height) / egui_ctx.zoom_factor());
+            let normal = egui::vec2(size.width, size.height) / egui_ctx.zoom_factor();
+            viewport.normal_inner_size = Some(normal);
+            builder.inner_size = Some(normal);
+        } else if let Some(normal) = viewport.normal_inner_size {
+            builder.inner_size = Some(normal);
         }
         let window = Arc::new(egui_winit::create_window(egui_ctx, event_loop, &builder)?);
         // Create the new surface before retiring the old one so failure is recoverable.
@@ -882,7 +895,9 @@ impl WgpuWinitRunning<'_> {
                 } = integration.update_logic_only(app.as_mut(), raw_input);
 
                 let mut shared_mut = shared.borrow_mut();
-                let SharedState { viewports, painter, .. } = &mut *shared_mut;
+                let SharedState {
+                    viewports, painter, ..
+                } = &mut *shared_mut;
 
                 // Logic can replace or release textures even while no surface is being drawn.
                 pending_deltas.append(integration.egui_ctx.tex_manager().write().take_delta());
@@ -1295,6 +1310,19 @@ impl WgpuWinitRunning<'_> {
                         shared.painter.on_window_resize_state_change(id, true);
                     }
                     shared.painter.on_window_resized(id, width, height);
+                    #[cfg(target_os = "linux")]
+                    if id == ViewportId::ROOT
+                        && let Some(viewport) = shared.viewports.get_mut(&id)
+                        && let Some(window) = &viewport.window
+                        && !window.is_maximized()
+                        && window.fullscreen().is_none()
+                    {
+                        let size = window.inner_size().to_logical::<f32>(window.scale_factor());
+                        viewport.normal_inner_size = Some(
+                            egui::vec2(size.width, size.height)
+                                / integration.egui_ctx.zoom_factor(),
+                        );
+                    }
                     repaint_asap = true;
                 }
             }
@@ -1747,6 +1775,8 @@ fn initialize_or_update_viewport<'a>(
                 egui_winit: None,
                 pending_delta: Default::default(),
                 show_after_first_paint: false,
+                #[cfg(target_os = "linux")]
+                normal_inner_size: None,
             })
         }
 

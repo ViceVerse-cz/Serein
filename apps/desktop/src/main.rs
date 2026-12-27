@@ -6952,7 +6952,14 @@ impl eframe::App for Desktop {
 			.transparency_available
 			.then(|| platform::window_effects::Blur::new(window.clone()));
 		window.set_transparent(self.window_transparent);
+		self.window_minimum = None;
+		self.monitor_geometry = None;
+		self.plugin_size.reset_applied();
 		self.window = window;
+	}
+	#[cfg(target_os = "linux")]
+	fn wayland_restore_failed(&mut self) {
+		self.tray_window.hidden = true;
 	}
 	#[cfg(target_os = "linux")]
 	fn unmap_wayland_root(&mut self) {

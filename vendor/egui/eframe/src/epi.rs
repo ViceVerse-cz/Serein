@@ -172,6 +172,10 @@ pub trait App {
     #[cfg(target_os = "linux")]
     fn wayland_root_replaced(&mut self, _window: std::sync::Arc<winit::window::Window>) {}
 
+    /// Keep the window parked if restoring a Wayland root fails.
+    #[cfg(target_os = "linux")]
+    fn wayland_restore_failed(&mut self) {}
+
     /// Unmap after the final present, before the next logic-only pass.
     #[cfg(target_os = "linux")]
     fn unmap_wayland_root(&mut self) {}
