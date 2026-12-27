@@ -159,6 +159,8 @@ pub fn show(
 			return;
 		};
 		if writing || refreshing {
+			// Existing reaction buttons are disabled, while the add pill keeps its
+			// own stable focus target and is dimmed explicitly below.
 			ui.visuals_mut().disabled_alpha = 1.0;
 		}
 		let copy_markup =
@@ -298,7 +300,7 @@ pub fn show(
 		// an existing reaction must not make the add control vanish until the write
 		// settles (#1612). Merely not hovered: the pill keeps its space but paints
 		// nothing, so the row does not jump when it appears.
-		if can_add && enabled {
+		if enabled && can_add {
 			let label = crate::i18n::translate("reactions-add-button-add-reaction");
 			// The pill keeps its stable per-message id, focus, and accessible name while
 			// its glyph is hidden. `egui::Button` fixes its own auto id, so the pill is
@@ -313,14 +315,18 @@ pub fn show(
 				.ctx()
 				.memory(|memory| memory.focused())
 				.is_some_and(|id| id == pill_id);
-			let response =
-				inline_add_button(ui, pill_id, add_visible || focused, writing || refreshing);
+			let busy = writing || refreshing;
+			let response = inline_add_button(ui, pill_id, add_visible || focused, busy);
+			#[cfg(test)]
+			ui.ctx().data_mut(|data| {
+				data.insert_temp(egui::Id::new(("test-add-reaction", message)), response.rect)
+			});
 			debug_assert_eq!(response.id, pill_id);
 			if response.gained_focus() && !add_visible {
 				ui.ctx().request_repaint();
 			}
 			response.widget_info(|| {
-				egui::WidgetInfo::labeled(egui::Role::Button, response.enabled(), &label)
+				egui::WidgetInfo::labeled(egui::Role::Button, !busy && response.enabled(), &label)
 			});
 			let response = crate::icons::immediate_tooltip(response, &label);
 			if response.clicked() {
@@ -347,9 +353,9 @@ fn inline_add_button(ui: &mut egui::Ui, id: egui::Id, shown: bool, busy: bool) -
 	// While a reaction write is in flight the pill is painted but inert: it keeps
 	// its focus/id and accessible name, but takes no clicks and no hover frame.
 	let sense = if busy {
-		eggi::Sense::focusable_noninteractive()
+		egui::Sense::focusable_noninteractive()
 	} else {
-		eggi::Sense::click()
+		egui::Sense::click()
 	};
 	let response = ui.interact(rect, id, sense);
 	debug_assert_eq!(response.id, id);
@@ -373,10 +379,9 @@ fn inline_add_button(ui: &mut egui::Ui, id: egui::Id, shown: bool, busy: bool) -
 			&visuals.inactive
 		};
 		let icon_color = if busy {
-			state
-				.fg_stroke
-				.color
-				.gamma_multiply(ui.visuals().disabled_alpha())
+			// `show` dims neighboring buttons by overriding disabled_alpha, so use
+			// the intended busy factor directly for this hand-painted control.
+			state.fg_stroke.color.gamma_multiply(0.4)
 		} else {
 			state.fg_stroke.color
 		};
@@ -384,7 +389,7 @@ fn inline_add_button(ui: &mut egui::Ui, id: egui::Id, shown: bool, busy: bool) -
 		ui.painter().rect_filled(rect, 6, fill);
 		ui.painter()
 			.rect_stroke(rect, 6, stroke, egui::StrokeKind::Inside);
-		let glyph = eggi::Rect::from_center_size(rect.center(), eggi::vec2(18.0, 18.0));
+		let glyph = egui::Rect::from_center_size(rect.center(), egui::vec2(18.0, 18.0));
 		crate::icons::paint(ui.painter(), crate::icons::Icon::Smile, glyph, icon_color);
 	}
 	response
@@ -809,9 +814,12 @@ mod tests {
 		crate::emoji::install(&ctx);
 		let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 200.0));
 		let mut avatars = crate::avatars::Avatars::default();
-		let mut action = None;
-		let mut pill_rect = None;
 		let mut run = |input: egui::RawInput, writing: bool| {
+			let mut action = None;
+			let mut pill_rect = None;
+			ctx.data_mut(|data| {
+				data.remove::<egui::Rect>(egui::Id::new(("test-add-reaction", model::Id(1))))
+			});
 			let mut output = ctx.run_ui(input, |ui| {
 				action = show(
 					ui,
@@ -826,16 +834,15 @@ mod tests {
 					true,
 					true,
 				);
-				pill_rect = ctx
-					.read_response(ui.make_persistent_id(("add-reaction", model::Id(1))))
-					.map(|r| r.rect);
+				pill_rect = ctx.data(|data| {
+					data.get_temp::<egui::Rect>(egui::Id::new(("test-add-reaction", model::Id(1))))
+				});
 			});
 			output.textures_delta.clear();
-			output
+			(output, action, pill_rect)
 		};
-		// Settle the layout so the pill's rect is known.
-		run(
-			eggi::RawInput {
+		let (_, _, pill_rect) = run(
+			egui::RawInput {
 				screen_rect: Some(screen),
 				..Default::default()
 			},
@@ -846,33 +853,43 @@ mod tests {
 		let press = |pressed: bool| egui::RawInput {
 			screen_rect: Some(screen),
 			events: vec![
-				eggi::Event::PointerMoved(center),
-				eggi::Event::PointerButton {
+				egui::Event::PointerMoved(center),
+				egui::Event::PointerButton {
 					pos: center,
-					button: eggi::PointerButton::Primary,
+					button: egui::PointerButton::Primary,
 					pressed,
-					modifiers: eggi::Modifiers::NONE,
+					modifiers: egui::Modifiers::NONE,
 				},
 			],
 			..Default::default()
 		};
 		// The idle pill is a live click target.
-		run(press(true), false);
+		let (_, action, _) = run(press(true), false);
 		assert!(action.is_none(), "press alone does not open the picker");
-		run(press(false), false);
+		let (_, action, _) = run(press(false), false);
 		assert!(
 			matches!(action, Some(Action::Add(..))),
 			"idle pill still opens the picker: {action:?}"
 		);
 		// While the write is in flight the pill stays allocated and inert: a click
 		// on it emits nothing, and its rect does not move.
-		run(press(true), true);
+		let (output, action, pill_rect) = run(press(true), true);
 		assert!(
 			action.is_none(),
 			"the in-flight pill takes no press: {action:?}"
 		);
 		assert_eq!(pill_rect, Some(pill), "the pill keeps its place while busy");
-		run(press(false), true);
+		let painted_rect = output.shapes.iter().any(|clipped| match &clipped.shape {
+			egui::Shape::Rect(shape) => shape.rect.intersects(pill),
+			_ => false,
+		});
+		let painted_glyph = output.shapes.iter().any(|clipped| match &clipped.shape {
+			egui::Shape::Mesh(mesh) => mesh.calc_bounds().intersects(pill),
+			_ => false,
+		});
+		assert!(painted_rect, "busy pill paints its frame");
+		assert!(painted_glyph, "busy pill paints its dimmed glyph");
+		let (_, action, pill_rect) = run(press(false), true);
 		assert!(
 			action.is_none(),
 			"the in-flight pill takes no click: {action:?}"
@@ -880,7 +897,7 @@ mod tests {
 		assert_eq!(pill_rect, Some(pill), "the pill keeps its place while busy");
 		// Once the write settles the same click works again.
 		run(press(true), false);
-		run(press(false), false);
+		let (_, action, _) = run(press(false), false);
 		assert!(
 			matches!(action, Some(Action::Add(..))),
 			"the pill is live again after the write settles: {action:?}"

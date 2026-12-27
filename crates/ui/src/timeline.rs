@@ -604,19 +604,15 @@ pub(crate) fn group_gap(compact_messages: bool) -> i8 {
 }
 
 fn reserved_chrome(ui: &egui::Ui, state: &State, message: &Message, width: f32) -> f32 {
-	// Mirror `reactions::show`'s add-pill visibility exactly, or an unmeasured row
-	// estimates a wrapped pill that is not being drawn. A write in flight keeps the
-	// pill allocated (painted inert, #1612), so `busy` no longer drops its space;
-	// `refreshing` still does, matching `show`'s disabled row while history loads.
+	// Match the rendered strip, including its retained preview and inert add pill
+	// while a write or refresh is pending.
 	let show_add = state.gateway_connected
 		&& state.freshness == model::Freshness::Fresh
 		&& state.can_read_history(message.channel)
-		&& state.can_react(message.id, None, true)
-		&& !(state.history_pending && state.history_before.is_none())
-		&& !state.reactions.invalidated(message.id);
+		&& state.can_react(message.id, None, true);
 	let reactions = crate::reactions::estimated_height(
 		ui,
-		message.reactions.as_deref(),
+		state.reactions.display(message),
 		(width - 88.0).max(40.0),
 		show_add,
 	);
