@@ -224,10 +224,12 @@ impl MessagingUi {
 					translate("watch-dropped")
 				));
 			}
-			// Keep the stats inside the same safe video area as the stream menu so
-			// they sit below the menu instead of overlapping it.
+			// Keep the stats inside the safe drawing area and below the stream menu,
+			// while anchoring and wrapping them from the fitted video area.
 			let safe_content = content.intersect(ui.ctx().content_rect());
-			let painter = ui.painter().with_clip_rect(safe_content);
+			let painter = ui
+				.painter()
+				.with_clip_rect(rect.intersect(ui.ctx().content_rect()));
 			let galley = painter.layout(
 				stats,
 				egui::FontId::monospace(12.),
