@@ -798,7 +798,6 @@ components-show-component-reveal-spoiler-media = Spoiler-Medien enthüllen
 # Context: show_component
 components-show-component-submit-selection = Auswahl absenden
 # Context: show_component
-components-show-component-unsupported-component-type = Nicht unterstützter Komponententyp
 # Context: show_media
 components-show-media-open-media = Offene Medien
 # Context: show_media
@@ -874,7 +873,6 @@ embeds-image-preview-image-actions = Bildaktionen
 # Context: link
 embeds-link-open-link = Link öffnen…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Zusätzliche eingebettete Inhalte werden nicht unterstützt
 embeds-poll-result-winning-answer = Gewinnende Antwort
 embeds-poll-result-tie = Es gab keinen Gewinner
 embeds-poll-result-no-votes = Niemand hat abgestimmt
@@ -5733,10 +5731,38 @@ markdown-emoji-details = Emoji-Details anzeigen: { $name }
 mentions-role-label = @{ $name }, Rolle
 mentions-emoji-from-server = { $name } von { $server }
 timeline-earlier-message-view-original = Frühere Nachricht · Original ansehen
-timeline-unsupported-message-type = Nicht unterstützter Nachrichtentyp { $kind } · Vorschau nicht verfügbar
-timeline-poll-preview-unavailable = Umfrage · Vorschau nicht verfügbar
-timeline-sticker-preview-unavailable = Sticker · Vorschau nicht verfügbar
-timeline-components-preview-unavailable = Komponenten · Vorschau nicht verfügbar
+timeline-unavailable-content = Für diese Nachricht ist keine Vorschau verfügbar.
+hub-start = Ein neuer Ranglistenwettbewerb hat begonnen.
+hub-winner = { $actor } gewinnt den Ranglistenwettbewerb · { $score }
+hub-change = { $actor } verdrängt { $target } vom ersten Platz der Rangliste · { $score }
+hub-lead = { $actor } übernimmt die Führung in der Rangliste · { $score }
+hub-song = Neuer Lieblingssong · { $value }
+hub-artist = Neuer Top-Act · { $value }
+hub-listener = { $actor } hört jetzt am meisten Musik.
+hub-time = { $hours } Std. { $minutes } { $minutes }in. Spielzeit
+hub-days = Spieltage · { $count }
+hub-games = Verschiedene Spiele · { $count }
+timeline-preview-integration-added = Integration hinzugefügt
+timeline-preview-integration-removed = Integration entfernt
+timeline-preview-referral = Nitro-Empfehlung
+timeline-preview-prompt = Gesprächsanstoß
+timeline-preview-gift = Geschenk
+timeline-preview-stats = Spielstatistiken
+timeline-preview-voice-invite = Einladung zum Sprachchat
+timeline-preview-changelog = Versionshinweise
+timeline-preview-nitro = Nitro-Benachrichtigung
+timeline-preview-lobby = Kanal mit Lobby verknüpft
+timeline-preview-gift-prompt = Geschenkvorschlag
+timeline-preview-in-game = Nachrichten im Spiel
+timeline-preview-join-accepted = Beitrittsanfrage angenommen
+timeline-preview-join-declined = Beitrittsanfrage abgelehnt
+timeline-preview-join-withdrawn = Beitrittsanfrage zurückgezogen
+timeline-preview-wallpaper-set = Chat-Hintergrund festgelegt
+timeline-preview-wallpaper-removed = Chat-Hintergrund entfernt
+timeline-preview-emoji-added = Emoji hinzugefügt
+timeline-preview-premium-invite = Einladung zur Premiumgruppe
+timeline-preview-media-mention = Medienerwähnung
+timeline-preview-hub = Neuigkeiten im Server-Hub
 keybinds-unassigned = Nicht zugewiesen
 local-time-a-few-seconds = ein paar Sekunden
 local-time-a-minute = einer Minute

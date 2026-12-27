@@ -794,7 +794,6 @@ components-show-component-reveal-spoiler-media = Rivela i media spoiler
 # Context: show_component
 components-show-component-submit-selection = Invia la selezione
 # Context: show_component
-components-show-component-unsupported-component-type = Tipo di componente non supportato
 # Context: show_media
 components-show-media-open-media = Supporti aperti
 # Context: show_media
@@ -870,7 +869,6 @@ embeds-image-preview-image-actions = Azioni di immagine
 # Context: link
 embeds-link-open-link = Apri collegamento...
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Il contenuto incorporato aggiuntivo non è supportato
 embeds-poll-result-winning-answer = Risposta vincente
 embeds-poll-result-tie = Nessun vincitore
 embeds-poll-result-no-votes = Nessuno ha votato
@@ -5731,10 +5729,38 @@ markdown-emoji-details = Mostra dettagli emoji: { $name }
 mentions-role-label = @{ $name }, ruolo
 mentions-emoji-from-server = { $name } da { $server }
 timeline-earlier-message-view-original = Messaggio precedente · Visualizza originale
-timeline-unsupported-message-type = Tipo di messaggio non supportato { $kind } · Anteprima non disponibile
-timeline-poll-preview-unavailable = Sondaggio · Anteprima non disponibile
-timeline-sticker-preview-unavailable = Sticker · Anteprima non disponibile
-timeline-components-preview-unavailable = Componenti · Anteprima non disponibile
+timeline-unavailable-content = Anteprima del messaggio non disponibile.
+hub-start = È iniziata una nuova competizione.
+hub-winner = { $actor } ha vinto la competizione · { $score }
+hub-change = { $actor } ha superato { $target } al primo posto in classifica · { $score }
+hub-lead = { $actor } è al primo posto in classifica · { $score }
+hub-song = Nuovo brano più ascoltato · { $value }
+hub-artist = Nuovo artista più ascoltato · { $value }
+hub-listener = Ora { $actor } ascolta più musica di tutti.
+hub-time = { $hours } h { $minutes } min di gioco
+hub-days = Giorni di gioco · { $count }
+hub-games = Giochi diversi · { $count }
+timeline-preview-integration-added = Integrazione aggiunta
+timeline-preview-integration-removed = Integrazione rimossa
+timeline-preview-referral = Invito a Nitro
+timeline-preview-prompt = Spunto di conversazione
+timeline-preview-gift = Regalo
+timeline-preview-stats = Statistiche di gioco
+timeline-preview-voice-invite = Invito alla chat vocale
+timeline-preview-changelog = Note di rilascio
+timeline-preview-nitro = Notifica di Nitro
+timeline-preview-lobby = Canale collegato a una lobby
+timeline-preview-gift-prompt = Idea regalo
+timeline-preview-in-game = Messaggi in gioco
+timeline-preview-join-accepted = Richiesta di accesso accettata
+timeline-preview-join-declined = Richiesta di accesso rifiutata
+timeline-preview-join-withdrawn = Richiesta di accesso ritirata
+timeline-preview-wallpaper-set = Sfondo della chat impostato
+timeline-preview-wallpaper-removed = Sfondo della chat rimosso
+timeline-preview-emoji-added = Emoji aggiunta
+timeline-preview-premium-invite = Invito al gruppo premium
+timeline-preview-media-mention = Menzione multimediale
+timeline-preview-hub = Novità del server
 keybinds-unassigned = Non assegnato
 local-time-a-few-seconds = pochi secondi
 local-time-a-minute = un minuto

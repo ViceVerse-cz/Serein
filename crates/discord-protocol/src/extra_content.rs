@@ -32,6 +32,73 @@ impl<'de> Deserialize<'de> for Object {
 	}
 }
 
+// Unofficial Discord Web GUILD_SPACE_MESSAGE, modules 518782, 523154 and
+// 825476 in Discord-Datamining/current.js. Unknown widgets degrade independently.
+#[derive(Default)]
+pub struct GuildSpace(pub Option<Box<model::HubEvent>>);
+#[derive(Deserialize)]
+struct Space {
+	leaderboard: Option<Leaderboard>,
+	music: Option<Music>,
+}
+#[derive(Deserialize)]
+struct Leaderboard {
+	event: u8,
+	stat: u8,
+	user_id: model::Id,
+	secondary_user_id: Option<model::Id>,
+	value: u64,
+	secondary_value: Option<u64>,
+}
+#[derive(Deserialize)]
+struct Music {
+	event: u8,
+	user_id: Option<model::Id>,
+	track_title: Option<String>,
+	artist_name: Option<String>,
+}
+impl Space {
+	fn event(self) -> Option<model::HubEvent> {
+		use model::{HubEvent, Score};
+		if let Some(m) = self.music {
+			return match m.event {
+				1 => Some(HubEvent::Song(m.track_title?)),
+				2 => Some(HubEvent::Artist(m.artist_name?)),
+				3 => Some(HubEvent::Listener(m.user_id?)),
+				_ => None,
+			};
+		}
+		let l = self.leaderboard?;
+		let score = match l.stat {
+			1 => Score::Minutes(l.secondary_value.filter(|v| *v > 0).unwrap_or(l.value) / 60_000),
+			2 => Score::Days(l.value),
+			3 => Score::Games(l.value),
+			_ => return None,
+		};
+		match l.event {
+			1 => Some(HubEvent::Winner(l.user_id, score)),
+			2 => Some(HubEvent::Started),
+			3 => Some(HubEvent::LeadChanged(l.user_id, l.secondary_user_id, score)),
+			_ => None,
+		}
+	}
+}
+impl<'de> Deserialize<'de> for GuildSpace {
+	fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+		let raw = Box::<serde_json::value::RawValue>::deserialize(d)?;
+		if raw.get().len() > 8192 {
+			return Ok(Self::default());
+		}
+		Ok(Self(
+			serde_json::from_str::<Space>(raw.get())
+				.ok()
+				.and_then(Space::event)
+				.filter(model::HubEvent::valid)
+				.map(Box::new),
+		))
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use crate::{MessageDto, PatchDto, decode};
@@ -41,6 +108,89 @@ mod tests {
 		format!(
 			r#"{{"id":"1","channel_id":"2","author":{{"id":"3","username":"Synthetic"}}{fields}}}"#
 		)
+	}
+
+	#[test]
+	fn hub_scores_use_participant_ids_and_milliseconds_and_clear_on_update() {
+		let body = r#", "type":69,"guild_space_data":{"leaderboard":{"event":3,"stat":1,"user_id":"5","secondary_user_id":"4","value":23,"secondary_value":83400000}},"mentions":[{"id":"4","username":"Old"},{"id":"5","username":"New"}]"#;
+		let decode_row = |fields: &str| {
+			decode::<MessageDto>(wire(fields).as_bytes())
+				.unwrap()
+				.into_model()
+		};
+		let mut row = decode_row(body);
+		assert_eq!(
+			row.extra_content.hub.as_deref(),
+			Some(&model::HubEvent::LeadChanged(
+				model::Id(5),
+				Some(model::Id(4)),
+				model::Score::Minutes(1390)
+			))
+		);
+		use model::{HubEvent, Id, Score};
+		for (event, stat, expected) in [
+			(1, 2, HubEvent::Winner(Id(5), Score::Days(23))),
+			(2, 1, HubEvent::Started),
+			(
+				3,
+				3,
+				HubEvent::LeadChanged(Id(5), Some(Id(4)), Score::Games(23)),
+			),
+		] {
+			let fields = body
+				.replace(r#""event":3"#, &format!(r#""event":{event}"#))
+				.replace(r#""stat":1"#, &format!(r#""stat":{stat}"#));
+			assert_eq!(
+				decode_row(&fields).extra_content.hub.as_deref(),
+				Some(&expected)
+			);
+		}
+		let users: Vec<_> = row
+			.system_message()
+			.unwrap()
+			.segments
+			.into_iter()
+			.filter_map(|s| s.user.map(|u| u.id))
+			.collect();
+		assert_eq!(users, [model::Id(5), model::Id(4)]);
+		for bad in [
+			body.replace("69", "0"),
+			body.replace("\"stat\":1", "\"stat\":99"),
+			body.replace("83400000", "-1"),
+		] {
+			assert!(decode_row(&bad).extra_content.hub.is_none());
+		}
+		let update = |fields: &str| {
+			decode::<PatchDto>(wire(fields).as_bytes())
+				.unwrap()
+				.into_model()
+				.extra_content
+		};
+		let oversized = body.replace(
+			r#""event":3"#,
+			&format!(r#""event":3,"extra":"{}""#, "a".repeat(8192)),
+		);
+		update(&oversized).apply(&mut row.extra_content);
+		assert!(row.system_message().is_none());
+		update(body).apply(&mut row.extra_content);
+		update("").apply(&mut row.extra_content);
+		assert!(row.system_message().is_some());
+		update(r#", "guild_space_data":null"#).apply(&mut row.extra_content);
+		assert!(row.system_message().is_none());
+	}
+	#[test]
+	fn unfamiliar_poll_layout_keeps_only_valid_previews() {
+		let body = r#", "poll":{"question":{"text":"Pick"},"layout_type":9,"allow_multiselect":false,"answers":[{"answer_id":1,"poll_media":{"text":"A"}},{"answer_id":2,"poll_media":{"text":"B"}}]}"#;
+		let poll = |fields: &str| {
+			decode::<MessageDto>(wire(fields).as_bytes())
+				.unwrap()
+				.into_model()
+				.poll
+		};
+		let preview = poll(body).unwrap();
+		assert_eq!(preview.layout, 9);
+		assert_eq!(preview.answers[1].media.text, "B");
+		assert!(poll(&body.replace("\"answer_id\":2", "\"answer_id\":1")).is_none());
 	}
 
 	#[test]

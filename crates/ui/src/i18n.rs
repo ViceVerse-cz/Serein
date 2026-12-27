@@ -571,6 +571,11 @@ mod tests {
 		let mut message = test_support::message(1, model::Id(2));
 		message.author.name = "m.artin".into();
 		message.content.clear();
+		message.extra_content.hub = Some(Box::new(model::HubEvent::LeadChanged(
+			message.author.id,
+			None,
+			model::Score::Minutes(1390),
+		)));
 		let english = (0..=u8::MAX)
 			.filter_map(|kind| {
 				message.kind = kind;

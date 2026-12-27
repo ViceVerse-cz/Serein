@@ -810,7 +810,6 @@ components-show-component-reveal-spoiler-media = Odhalte spoilerová média
 # Context: show_component
 components-show-component-submit-selection = Odeslat výběr
 # Context: show_component
-components-show-component-unsupported-component-type = Nepodporovaný typ součásti
 # Context: show_media
 components-show-media-open-media = Otevřete médium
 # Context: show_media
@@ -886,7 +885,6 @@ embeds-image-preview-image-actions = Akce s obrázky
 # Context: link
 embeds-link-open-link = Otevřít odkaz…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Další vložený obsah není podporován
 # Context: poll_result
 embeds-poll-result-winning-answer = Vítězná odpověď
 # Context: poll_result
@@ -5769,10 +5767,38 @@ markdown-emoji-details = Zobrazit podrobnosti emoji: { $name }
 mentions-role-label = @{ $name }, role
 mentions-emoji-from-server = { $name } ze serveru { $server }
 timeline-earlier-message-view-original = Dřívější zpráva · Zobrazit originál
-timeline-unsupported-message-type = Nepodporovaný typ zprávy { $kind } · Náhled není dostupný
-timeline-poll-preview-unavailable = Anketa · Náhled není dostupný
-timeline-sticker-preview-unavailable = Nálepka · Náhled není dostupný
-timeline-components-preview-unavailable = Komponenty · Náhled není dostupný
+timeline-unavailable-content = Náhled zprávy není dostupný.
+hub-start = Začala nová soutěž v žebříčku.
+hub-winner = První místo v soutěži získává { $actor } · { $score }
+hub-change = { $actor } přebírá první místo v žebříčku po { $target } · { $score }
+hub-lead = První místo v žebříčku získává { $actor } · { $score }
+hub-song = Nová nejoblíbenější skladba · { $value }
+hub-artist = Nový nejoblíbenější interpret · { $value }
+hub-listener = Nejvíc teď poslouchá { $actor }.
+hub-time = { $hours } h { $minutes } min hraní
+hub-days = Odehrané dny · { $count }
+hub-games = Různé hry · { $count }
+timeline-preview-integration-added = Integrace přidána
+timeline-preview-integration-removed = Integrace odebrána
+timeline-preview-referral = Doporučení Nitra
+timeline-preview-prompt = Podnět ke konverzaci
+timeline-preview-gift = Dárek
+timeline-preview-stats = Herní statistiky
+timeline-preview-voice-invite = Pozvánka k hlasovému chatu
+timeline-preview-changelog = Poznámky k vydání
+timeline-preview-nitro = Oznámení Nitra
+timeline-preview-lobby = Kanál propojen s lobby
+timeline-preview-gift-prompt = Tip na dárek
+timeline-preview-in-game = Zprávy ve hře
+timeline-preview-join-accepted = Žádost o vstup přijata
+timeline-preview-join-declined = Žádost o vstup zamítnuta
+timeline-preview-join-withdrawn = Žádost o vstup stažena
+timeline-preview-wallpaper-set = Pozadí chatu nastaveno
+timeline-preview-wallpaper-removed = Pozadí chatu odstraněno
+timeline-preview-emoji-added = Emoji přidáno
+timeline-preview-premium-invite = Pozvánka do prémiové skupiny
+timeline-preview-media-mention = Zmínka v médiích
+timeline-preview-hub = Aktualizace centra serveru
 keybinds-unassigned = Nepřiřazeno
 local-time-a-few-seconds = několik sekund
 local-time-a-minute = minutu

@@ -804,7 +804,6 @@ components-show-component-reveal-spoiler-media = Показать медиа п�
 # Context: show_component
 components-show-component-submit-selection = Отправить выбор
 # Context: show_component
-components-show-component-unsupported-component-type = Неподдерживаемый тип компонента
 # Context: show_media
 components-show-media-open-media = Открыть медиа
 # Context: show_media
@@ -880,7 +879,6 @@ embeds-image-preview-image-actions = Действия с изображение�
 # Context: link
 embeds-link-open-link = Открыть ссылку…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Дополнительное содержимое встраивания не поддерживается
 embeds-poll-result-winning-answer = Победивший ответ
 embeds-poll-result-tie = Победителя нет
 embeds-poll-result-no-votes = Никто не проголосовал
@@ -5784,10 +5782,38 @@ markdown-emoji-details = Подробнее об эмодзи: { $name }
 mentions-role-label = @{ $name }, роль
 mentions-emoji-from-server = { $name } с сервера { $server }
 timeline-earlier-message-view-original = Предыдущее сообщение · Открыть оригинал
-timeline-unsupported-message-type = Неподдерживаемый тип сообщения { $kind } · Предпросмотр недоступен
-timeline-poll-preview-unavailable = Опрос · Предпросмотр недоступен
-timeline-sticker-preview-unavailable = Стикер · Предпросмотр недоступен
-timeline-components-preview-unavailable = Компоненты · Предпросмотр недоступен
+timeline-unavailable-content = Предпросмотр сообщения недоступен.
+hub-start = Началось новое соревнование.
+hub-winner = Победитель соревнования — { $actor } · { $score }
+hub-change = { $actor } обходит { $target } и занимает первое место в рейтинге · { $score }
+hub-lead = { $actor } занимает первое место в рейтинге · { $score }
+hub-song = Новая самая популярная песня · { $value }
+hub-artist = Новый самый популярный исполнитель · { $value }
+hub-listener = Теперь больше всех слушает музыку { $actor }.
+hub-time = Время игры — { $hours } ч { $minutes } мин
+hub-days = Дней в игре · { $count }
+hub-games = Разных игр · { $count }
+timeline-preview-integration-added = Интеграция добавлена
+timeline-preview-integration-removed = Интеграция удалена
+timeline-preview-referral = Приглашение в Nitro
+timeline-preview-prompt = Тема для беседы
+timeline-preview-gift = Подарок
+timeline-preview-stats = Игровая статистика
+timeline-preview-voice-invite = Приглашение в голосовой чат
+timeline-preview-changelog = Описание обновления
+timeline-preview-nitro = Уведомление Nitro
+timeline-preview-lobby = Канал связан с лобби
+timeline-preview-gift-prompt = Идея подарка
+timeline-preview-in-game = Сообщения в игре
+timeline-preview-join-accepted = Заявка на вступление одобрена
+timeline-preview-join-declined = Заявка на вступление отклонена
+timeline-preview-join-withdrawn = Заявка на вступление отозвана
+timeline-preview-wallpaper-set = Обои чата установлены
+timeline-preview-wallpaper-removed = Обои чата удалены
+timeline-preview-emoji-added = Эмодзи добавлен
+timeline-preview-premium-invite = Приглашение в премиум-группу
+timeline-preview-media-mention = Упоминание в медиа
+timeline-preview-hub = Новости сервера
 keybinds-unassigned = Не назначено
 local-time-a-few-seconds = несколько секунд
 local-time-a-minute = минуту

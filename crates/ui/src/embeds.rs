@@ -1058,9 +1058,10 @@ pub fn show(
 	card_surface: crate::design::MessageCardSurface,
 	body_revealed: Option<u32>,
 	linked_sticker: Option<model::Id>,
-) -> (Option<Gif>, Option<egui::Rect>) {
+) -> (Option<Gif>, Option<egui::Rect>, bool) {
+	let mut incomplete = false;
 	if message.embeds_suppressed {
-		return (None, None);
+		return (None, None, false);
 	}
 	if matches!(
 		card_surface,
@@ -1080,7 +1081,7 @@ pub fn show(
 				);
 			})
 			.response;
-		return (None, Some(response.rect));
+		return (None, Some(response.rect), false);
 	}
 	let source = crate::mentions::MentionSource {
 		state,
@@ -1102,6 +1103,29 @@ pub fn show(
 			continue;
 		}
 		let source_url = source_fallback(message, embed, cache, body_revealed.is_some());
+		if !matches!(
+			embed.kind.as_str(),
+			"rich" | "article" | "link" | "image" | "video" | "gifv"
+		) && soundcloud_track(embed)
+			.or_else(|| audio_link(embed))
+			.is_none()
+		{
+			incomplete = true;
+			if embed.title.is_none()
+				&& embed.description.is_none()
+				&& embed.fields.is_empty()
+				&& embed.image.is_none()
+				&& embed.thumbnail.is_none()
+				&& embed.video.is_none()
+				&& embed.author.is_none()
+				&& embed.provider.is_none()
+				&& embed.footer.is_none()
+				&& source_url.is_none()
+			{
+				index += count;
+				continue;
+			}
+		}
 		ui.push_id(("embed", index), |ui| {
 			if count > 1 && inline_image(embed).is_some() {
 				gallery(ui, group, images, message.id, download, demo);
@@ -1520,16 +1544,6 @@ pub fn show(
 									"embeds-show-embed-display-limited",
 								));
 							}
-							// An audio card is supported once it holds a playable file.
-							if !matches!(
-								embed.kind.as_str(),
-								"rich" | "article" | "link" | "image" | "video" | "gifv"
-							) && track.is_none()
-							{
-								ui.small(crate::i18n::translate(
-									"embeds-show-additional-embed-content-is-not-supported",
-								));
-							}
 						});
 				});
 			if first_card_rect.is_none() {
@@ -1546,7 +1560,7 @@ pub fn show(
 		});
 		index += count;
 	}
-	(favorite_action, first_card_rect)
+	(favorite_action, first_card_rect, incomplete)
 }
 pub fn estimated_height(
 	message: &Message,

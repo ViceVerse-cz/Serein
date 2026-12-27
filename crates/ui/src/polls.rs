@@ -60,6 +60,16 @@ impl Cards {
 				ui.label(
 					crate::design::semibold(ui, &poll.question, 18.0).color(colors.text_strong),
 				);
+				if poll.layout != 1 {
+					for a in &poll.answers {
+						let label = a.media.emoji.as_ref().map_or_else(
+							|| a.media.text.clone(),
+							|emoji| format!("{} {}", emoji.label(), a.media.text),
+						);
+						ui.label(format!("• {label}"));
+					}
+					return;
+				}
 				ui.label(
 					RichText::new(translate(if ended {
 						"polls-card-ended"

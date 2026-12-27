@@ -6517,7 +6517,9 @@ impl MessagingUi {
 			&mut self.timeline.browser_opening,
 			self.reading_preferences.confirm_external_links,
 			truncated,
+			false,
 		);
+		self.timeline.confirm_preview(&ctx, state);
 		if !truncated || self.timeline.browser_opening.is_none() {
 			self.timeline.truncated_translation = None;
 		}

@@ -783,7 +783,6 @@ components-show-component-reveal-spoiler-media = ネタバレメディ​​ア�
 # Context: show_component
 components-show-component-submit-selection = 選択内容を送信
 # Context: show_component
-components-show-component-unsupported-component-type = サポートされていないコンポーネントの種類
 # Context: show_media
 components-show-media-open-media = オープンメディア
 # Context: show_media
@@ -859,7 +858,6 @@ embeds-image-preview-image-actions = 画像アクション
 # Context: link
 embeds-link-open-link = リンクを開く…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 追加の埋め込みコンテンツはサポートされていません
 # Context: show
 embeds-show-embed-display-limited = 埋め込み表示制限あり
 # Context: show
@@ -5324,10 +5322,38 @@ markdown-emoji-details = 絵文字の詳細を表示: { $name }
 mentions-role-label = @{ $name }、役割
 mentions-emoji-from-server = { $server } の { $name }
 timeline-earlier-message-view-original = 以前のメッセージ · 元のメッセージを表示
-timeline-unsupported-message-type = 未対応のメッセージの種類 { $kind } · プレビューは利用できません
-timeline-poll-preview-unavailable = 投票 · プレビューは利用できません
-timeline-sticker-preview-unavailable = ステッカー · プレビューは利用できません
-timeline-components-preview-unavailable = コンポーネント · プレビューは利用できません
+timeline-unavailable-content = このメッセージはプレビューできません。
+hub-start = 新しいランキング大会が始まりました。
+hub-winner = { $actor }がランキング大会で優勝しました · { $score }
+hub-change = { $actor }が{ $target }を抜いてランキング1位になりました · { $score }
+hub-lead = { $actor }がランキング1位になりました · { $score }
+hub-song = 新しい人気曲 · { $value }
+hub-artist = 新しい人気アーティスト · { $value }
+hub-listener = { $actor }がトップリスナーになりました。
+hub-time = プレイ時間 { $hours }時間{ $minutes }分
+hub-days = プレイ日数 · { $count }
+hub-games = ゲームの種類 · { $count }
+timeline-preview-integration-added = 連携を追加しました
+timeline-preview-integration-removed = 連携を削除しました
+timeline-preview-referral = Nitro の紹介
+timeline-preview-prompt = 会話のきっかけ
+timeline-preview-gift = ギフト
+timeline-preview-stats = ゲームの統計
+timeline-preview-voice-invite = ボイスチャットへの招待
+timeline-preview-changelog = リリースノート
+timeline-preview-nitro = Nitro の通知
+timeline-preview-lobby = チャンネルをロビーにリンクしました
+timeline-preview-gift-prompt = ギフトの提案
+timeline-preview-in-game = ゲーム内メッセージ
+timeline-preview-join-accepted = 参加申請が承認されました
+timeline-preview-join-declined = 参加申請が拒否されました
+timeline-preview-join-withdrawn = 参加申請が取り下げられました
+timeline-preview-wallpaper-set = チャットの壁紙を設定しました
+timeline-preview-wallpaper-removed = チャットの壁紙を削除しました
+timeline-preview-emoji-added = 絵文字を追加しました
+timeline-preview-premium-invite = プレミアムグループへの招待
+timeline-preview-media-mention = メディアでのメンション
+timeline-preview-hub = サーバーハブの更新
 keybinds-unassigned = 未割り当て
 local-time-a-few-seconds = 数秒
 local-time-a-minute = 1 分

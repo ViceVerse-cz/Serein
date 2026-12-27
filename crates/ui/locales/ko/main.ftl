@@ -801,7 +801,6 @@ components-show-component-reveal-spoiler-media = 스포일러 미디어 표시
 # Context: show_component
 components-show-component-submit-selection = 선택 사항 제출
 # Context: show_component
-components-show-component-unsupported-component-type = 지원하지 않는 구성 요소 유형
 # Context: show_media
 components-show-media-open-media = 미디어 열기
 # Context: show_media
@@ -877,7 +876,6 @@ embeds-image-preview-image-actions = 이미지 작업
 # Context: link
 embeds-link-open-link = 링크 열기…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 추가 임베드 콘텐츠는 지원하지 않습니다
 # Context: poll_result
 embeds-poll-result-winning-answer = 최다 득표 답변
 # Context: poll_result
@@ -5728,10 +5726,38 @@ markdown-emoji-details = 이모지 세부 정보 보기: { $name }
 mentions-role-label = @{ $name }, 역할
 mentions-emoji-from-server = { $server }의 { $name }
 timeline-earlier-message-view-original = 이전 메시지 · 원본 보기
-timeline-unsupported-message-type = 지원되지 않는 메시지 유형 { $kind } · 미리 보기를 사용할 수 없음
-timeline-poll-preview-unavailable = 투표 · 미리 보기를 사용할 수 없음
-timeline-sticker-preview-unavailable = 스티커 · 미리 보기를 사용할 수 없음
-timeline-components-preview-unavailable = 구성 요소 · 미리 보기를 사용할 수 없음
+timeline-unavailable-content = 이 메시지는 미리 볼 수 없어요.
+hub-start = 새 순위 경쟁이 시작됐어요.
+hub-winner = { $actor } 님이 순위 경쟁에서 우승했어요 · { $score }
+hub-change = { $actor } 님이 { $target } 님을 제치고 순위표 1위에 올랐어요 · { $score }
+hub-lead = { $actor } 님이 순위표 1위에 올랐어요 · { $score }
+hub-song = 새 인기곡 · { $value }
+hub-artist = 새 인기 아티스트 · { $value }
+hub-listener = { $actor } 님이 가장 많이 들은 사람이 됐어요.
+hub-time = 게임 시간 { $hours }시간 { $minutes }분
+hub-days = 플레이한 일수 · { $count }
+hub-games = 서로 다른 게임 수 · { $count }
+timeline-preview-integration-added = 연동 추가됨
+timeline-preview-integration-removed = 연동 삭제됨
+timeline-preview-referral = Nitro 추천
+timeline-preview-prompt = 대화 주제
+timeline-preview-gift = 선물
+timeline-preview-stats = 게임 통계
+timeline-preview-voice-invite = 음성 채팅 초대
+timeline-preview-changelog = 출시 정보
+timeline-preview-nitro = Nitro 알림
+timeline-preview-lobby = 채널을 로비에 연결함
+timeline-preview-gift-prompt = 선물 추천
+timeline-preview-in-game = 게임 내 메시지
+timeline-preview-join-accepted = 가입 요청 승인됨
+timeline-preview-join-declined = 가입 요청 거절됨
+timeline-preview-join-withdrawn = 가입 요청 취소됨
+timeline-preview-wallpaper-set = 채팅 배경 설정됨
+timeline-preview-wallpaper-removed = 채팅 배경 삭제됨
+timeline-preview-emoji-added = 이모지 추가됨
+timeline-preview-premium-invite = 프리미엄 그룹 초대
+timeline-preview-media-mention = 미디어 멘션
+timeline-preview-hub = 서버 허브 소식
 keybinds-unassigned = 미지정
 local-time-a-few-seconds = 몇 초
 local-time-a-minute = 1분
