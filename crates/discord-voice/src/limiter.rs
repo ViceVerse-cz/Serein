@@ -200,12 +200,10 @@ impl Limiter {
 			for (index, (sample, old_in)) in frame[..BLOCK].iter_mut().zip(delayed).enumerate() {
 				let t = (index + 1) as f32 / BLOCK as f32;
 				let old = self.shape_sample(old_in * start, true);
-				let new = if sample.is_finite() {
-					sample.clamp(-1.0, 1.0)
-				} else {
-					0.0
-				};
-				*sample = (old * (1.0 - t) + new * t).clamp(-1.0, 1.0);
+				let new = if sample.is_finite() { *sample } else { 0.0 };
+				// Leave boosted samples unclipped here so Output's peak backstop limits
+				// the whole frame smoothly instead of creating a hard-clip step at sample BLOCK.
+				*sample = old * (1.0 - t) + new * t;
 			}
 		}
 		self.reset();
@@ -823,5 +821,14 @@ mod tests {
 		let mut settled = expected;
 		lim.bypass(&mut settled);
 		assert_eq!(settled, expected);
+
+		// Boosted bypass transitions do not hard-clip the first BLOCK samples to [-1, 1].
+		let mut boosted_lim = Limiter::default();
+		let mut protected = [0.5; 960];
+		boosted_lim.apply(&mut protected, true);
+		let mut boosted = [1.8; 960];
+		boosted_lim.bypass(&mut boosted);
+		assert!((boosted[BLOCK - 1] - 1.8).abs() < 1e-5);
+		assert!((boosted[BLOCK] - boosted[BLOCK - 1]).abs() < 1e-5);
 	}
 }
