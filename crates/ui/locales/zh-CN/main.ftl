@@ -5614,6 +5614,7 @@ voice-turn-on-noise-suppression = 开启噪音抑制
 voice-noise-suppression-detail = 噪音抑制会在本地减少键盘声、呼吸声和风扇声。
 voice-noise-suppression-unavailable = 此版本或预览中无法使用噪音抑制。
 voice-fullscreen = 全屏
+voice-view-fullscreen = 全屏查看视频
 voice-view-screen-share-fullscreen = 全屏查看此屏幕共享
 voice-exit-fullscreen = 退出全屏
 voice-exit-fullscreen-esc = 退出全屏（Esc）

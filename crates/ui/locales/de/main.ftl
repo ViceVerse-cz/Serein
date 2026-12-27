@@ -5610,6 +5610,7 @@ voice-turn-on-noise-suppression = Rauschunterdrückung einschalten
 voice-noise-suppression-detail = Die Rauschunterdrückung reduziert Tastaturgeräusche, Atmen und Lüfter lokal.
 voice-noise-suppression-unavailable = Rauschunterdrückung ist in diesem Build oder dieser Vorschau nicht verfügbar.
 voice-fullscreen = Vollbild
+voice-view-fullscreen = Video im Vollbild ansehen
 voice-view-screen-share-fullscreen = Diese Bildschirmübertragung im Vollbild ansehen
 voice-exit-fullscreen = Vollbild verlassen
 voice-exit-fullscreen-esc = Vollbild verlassen (Esc)

@@ -3251,9 +3251,10 @@ impl MessagingUi {
 			})
 			.unwrap_or(rect);
 		if !compact {
+			let badge = content.intersect(ui.ctx().content_rect());
 			name_badge(
 				ui,
-				content,
+				badge,
 				&crate::i18n::translate("voice-your-screen"),
 				None,
 				self.badge_opacity(),
@@ -3358,7 +3359,9 @@ impl MessagingUi {
 			);
 		}
 		// Fullscreen has no call bar, so it keeps its own small audio and stop actions.
-		self.stream_menu_button(ui, rect, streamer);
+		// Keep the menu control inside the safe area while the video itself is viewport-sized.
+		let menu_rect = if overlay { content } else { rect };
+		self.stream_menu_button(ui, menu_rect, streamer);
 		if overlay {
 			self.stream_overlay_controls(ui, content, streamer);
 		}
@@ -7045,7 +7048,7 @@ fn fullscreen_control(ui: &mut egui::Ui, color: egui::Color32) -> egui::Response
 			crate::i18n::translate("voice-fullscreen"),
 		)
 	});
-	response.on_hover_text(crate::i18n::translate("voice-view-screen-share-fullscreen"))
+	response.on_hover_text(crate::i18n::translate("voice-view-fullscreen"))
 }
 
 /// Circular filled action (answer/decline) used by the incoming-call banner.

@@ -5612,6 +5612,7 @@ voice-turn-on-noise-suppression = Ativar supressão de ruído
 voice-noise-suppression-detail = A supressão de ruído reduz localmente o barulho do teclado, da respiração e de ventiladores.
 voice-noise-suppression-unavailable = A supressão de ruído não está disponível nesta versão ou prévia.
 voice-fullscreen = Tela cheia
+voice-view-fullscreen = Ver vídeo em tela cheia
 voice-view-screen-share-fullscreen = Ver este compartilhamento de tela em tela cheia
 voice-exit-fullscreen = Sair da tela cheia
 voice-exit-fullscreen-esc = Sair da tela cheia (Esc)
