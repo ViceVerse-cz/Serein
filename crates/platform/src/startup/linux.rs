@@ -46,6 +46,22 @@ fn entry_path() -> Result<PathBuf, &'static str> {
 	)
 }
 
+fn resolve_wrapped_launcher(exe: PathBuf) -> PathBuf {
+	// Nix wrapGAppsHook4 / makeWrapper moves `bin/serein` to `bin/.serein-wrapped`.
+	if let (Some(parent), Some(name)) = (exe.parent(), exe.file_name().and_then(OsStr::to_str))
+		&& let Some(unwrapped) = name
+			.strip_prefix('.')
+			.and_then(|rest| rest.strip_suffix("-wrapped"))
+		&& !unwrapped.is_empty()
+	{
+		let candidate = parent.join(unwrapped);
+		if candidate.is_file() {
+			return candidate;
+		}
+	}
+	exe
+}
+
 fn executable_path() -> Result<PathBuf, &'static str> {
 	if let Some(appimage) = std::env::var_os("APPIMAGE")
 		.filter(|value| !value.is_empty())
@@ -54,17 +70,23 @@ fn executable_path() -> Result<PathBuf, &'static str> {
 	{
 		return Ok(appimage);
 	}
-	std::env::current_exe().map_err(|_| PATH_ERROR)
+	let exe = std::env::current_exe().map_err(|_| PATH_ERROR)?;
+	Ok(resolve_wrapped_launcher(exe))
 }
 
 fn escape_desktop_exec_arg(arg: &str) -> String {
-	let mut out = String::with_capacity(arg.len() + 4);
+	// Desktop Entry Exec values undergo two unescaping passes:
+	// 1. Desktop Entry string value unescaping (\s, \n, \t, \r, \\)
+	// 2. Quoted Exec argument unescaping (\\, \", \`, \$) plus %% for literal %.
+	let mut out = String::with_capacity(arg.len() + 8);
 	for ch in arg.chars() {
 		match ch {
-			'\\' | '"' | '`' | '$' => {
-				out.push('\\');
+			'\\' => out.push_str(r"\\\\"),
+			'"' | '`' | '$' => {
+				out.push_str(r"\\");
 				out.push(ch);
 			}
+			'%' => out.push_str("%%"),
 			_ => out.push(ch),
 		}
 	}
@@ -178,13 +200,92 @@ pub fn save(settings: Settings) -> Result<(), &'static str> {
 mod tests {
 	use super::*;
 
+	/// Parses a Desktop Entry `Exec=` line using the freedesktop Desktop Entry Specification:
+	/// first desktop string unescaping, then quoted-argument splitting and `%%` expansion.
+	fn parse_desktop_exec(content: &str) -> Result<Vec<String>, &'static str> {
+		let raw = content
+			.lines()
+			.find_map(|line| line.strip_prefix("Exec="))
+			.ok_or("missing Exec=")?;
+		// Pass 1: Desktop Entry string unescape
+		let mut unescaped = String::with_capacity(raw.len());
+		let mut chars = raw.chars();
+		while let Some(ch) = chars.next() {
+			if ch == '\\' {
+				match chars.next() {
+					Some('s') => unescaped.push(' '),
+					Some('n') => unescaped.push('\n'),
+					Some('t') => unescaped.push('\t'),
+					Some('r') => unescaped.push('\r'),
+					Some('\\') => unescaped.push('\\'),
+					_ => return Err("invalid desktop string escape"),
+				}
+			} else {
+				unescaped.push(ch);
+			}
+		}
+		// Pass 2: Exec argument quoting + field code check
+		let mut args = Vec::new();
+		let mut cur = String::new();
+		let mut in_quotes = false;
+		let mut token_started = false;
+		let mut it = unescaped.chars().peekable();
+		while let Some(ch) = it.next() {
+			if in_quotes {
+				match ch {
+					'"' => in_quotes = false,
+					'\\' => match it.next() {
+						Some(esc @ ('"' | '`' | '$' | '\\')) => cur.push(esc),
+						_ => return Err("invalid quoted Exec escape"),
+					},
+					'%' => match it.next() {
+						Some('%') => cur.push('%'),
+						_ => return Err("unhandled Exec field code"),
+					},
+					other => cur.push(other),
+				}
+			} else {
+				match ch {
+					' ' | '\t' => {
+						if token_started {
+							args.push(std::mem::take(&mut cur));
+							token_started = false;
+						}
+					}
+					'"' => {
+						in_quotes = true;
+						token_started = true;
+					}
+					'%' => match it.next() {
+						Some('%') => {
+							cur.push('%');
+							token_started = true;
+						}
+						_ => return Err("unhandled Exec field code"),
+					},
+					other => {
+						cur.push(other);
+						token_started = true;
+					}
+				}
+			}
+		}
+		if in_quotes {
+			return Err("unterminated quote in Exec");
+		}
+		if token_started {
+			args.push(cur);
+		}
+		Ok(args)
+	}
+
 	#[test]
 	fn desktop_entry_round_trip_escaping_and_removal() {
 		let dir = tempfile::tempdir().unwrap();
 		let desktop_path =
 			entry_path_from(Some(dir.path().as_os_str()), Some(OsStr::new("/ignored"))).unwrap();
 		assert_eq!(desktop_path, dir.path().join("autostart").join(ENTRY_NAME));
-		let executable = Path::new("/opt/My Apps/Serein $1\"\\test/serein");
+		let executable = Path::new("/opt/My Apps/100%full/Serein $1\"`\\\\test/serein");
 		assert_eq!(load_at(&desktop_path, executable), Ok(Settings::default()));
 		save_at(&desktop_path, None, Settings::default()).unwrap();
 
@@ -199,10 +300,15 @@ mod tests {
 			)
 			.unwrap();
 			let content = fs::read_to_string(&desktop_path).unwrap();
-			assert!(
-				content.contains(r#"Exec="/opt/My Apps/Serein \$1\"\\test/serein" --autostart"#)
-			);
-			assert_eq!(content.contains("--start-minimized"), minimized);
+			let parsed = parse_desktop_exec(&content).unwrap();
+			let mut expected = vec![
+				executable.to_str().unwrap().to_string(),
+				"--autostart".into(),
+			];
+			if minimized {
+				expected.push("--start-minimized".into());
+			}
+			assert_eq!(parsed, expected);
 			assert_eq!(
 				load_at(&desktop_path, executable),
 				Ok(Settings {
@@ -219,6 +325,20 @@ mod tests {
 		save_at(&desktop_path, None, Settings::default()).unwrap();
 		assert!(!desktop_path.exists());
 		assert_eq!(load_at(&desktop_path, executable), Ok(Settings::default()));
+	}
+
+	#[test]
+	fn wrapped_nix_binary_resolves_to_sibling_launcher() {
+		let dir = tempfile::tempdir().unwrap();
+		let bin_dir = dir.path().join("bin");
+		fs::create_dir_all(&bin_dir).unwrap();
+		let wrapped = bin_dir.join(".serein-wrapped");
+		let wrapper = bin_dir.join("serein");
+		fs::write(&wrapped, b"").unwrap();
+		fs::write(&wrapper, b"").unwrap();
+		assert_eq!(resolve_wrapped_launcher(wrapped), wrapper);
+		let plain = bin_dir.join("other");
+		assert_eq!(resolve_wrapped_launcher(plain.clone()), plain);
 	}
 
 	#[test]
