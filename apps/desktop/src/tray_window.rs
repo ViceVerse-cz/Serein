@@ -35,6 +35,11 @@ pub struct State {
 	parks_in_reach: bool,
 	/// Window focus in the previous pass, to notice it coming back.
 	focused: bool,
+	/// A close parked the window by minimize on a session that reports neither
+	/// visibility nor minimization (GNOME Wayland), so the park could not be
+	/// confirmed. The next close is the Dash Quit, not another X: the window
+	/// is already out of sight.
+	parked_unconfirmed: bool,
 }
 
 /// Frames a winit hide gets to take effect before it counts as failed.
@@ -73,6 +78,7 @@ impl Default for State {
 			session: None,
 			parks_in_reach: false,
 			focused: true,
+			parked_unconfirmed: false,
 		}
 		.with_compositor(platform::compositor::Hider::detect())
 	}
@@ -116,6 +122,7 @@ impl State {
 		self.hidden = false;
 		self.tray_minimized = false;
 		self.hide_pending = false;
+		self.parked_unconfirmed = false;
 		if let Some(compositor) = &self.compositor {
 			compositor_show(compositor);
 		}
@@ -189,6 +196,11 @@ impl State {
 			self.hidden = false;
 			self.tray_minimized = false;
 		}
+		if regained {
+			// Back on screen: a close is an X again, not the Dash Quit for a park
+			// the session never confirmed.
+			self.parked_unconfirmed = false;
+		}
 		let was_hidden = self.hidden;
 		if self.hidden && !tray_available {
 			self.restore(ctx);
@@ -246,12 +258,20 @@ impl State {
 			}
 		}
 		if !close {
+			// A quit already asked for a close after showing. A minimized window
+			// may only run logic passes, and winit ignores unminimizing on
+			// Wayland, so do not wait for `ui()` to send it.
+			if std::mem::take(&mut self.close_after_show) {
+				ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+			}
 			return false;
 		}
 		// A minimized window has no title-bar close for the user to click, so a close from the
 		// Dock or taskbar is an explicit Quit. Let it reach the desktop's cleanup checks instead
-		// of parking the window again, which left the app running after Dock > Quit.
-		if minimized == Some(true) && !self.exiting && !ending {
+		// of parking the window again, which left the app running after Dock > Quit. Wayland
+		// reports neither visibility nor minimization, so a park the session never confirmed
+		// stands in for the minimized state: the second close is the Quit.
+		if (minimized == Some(true) || self.parked_unconfirmed) && !self.exiting && !ending {
 			self.exiting = true;
 			self.quit_requested = true;
 		}
@@ -270,6 +290,9 @@ impl State {
 			} else {
 				self.hide_pending = true;
 				self.hide_wait = 0;
+				// `can_hide` is false exactly where the session reports no native
+				// state, so this minimize cannot be confirmed; remember it.
+				self.parked_unconfirmed = !can_hide;
 				ctx.send_viewport_cmd(if can_hide {
 					egui::ViewportCommand::Visible(false)
 				} else {
@@ -311,6 +334,8 @@ impl State {
 		});
 		false
 	}
+	/// Fallback for a quit asked during a rendered pass; `logic()` sends the
+	/// deferred close first wherever a logic pass runs.
 	pub fn ui(&mut self, ctx: &egui::Context) {
 		if std::mem::take(&mut self.close_after_show) {
 			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -567,5 +592,109 @@ mod tests {
 				"only a compositor that minimizes may keep the window open in the tray"
 			);
 		}
+	}
+
+	/// Regression: GNOME Wayland reports neither visibility nor minimization, so the
+	/// first close only parks (unconfirmed) and the Dash Quit is the second close.
+	/// Regaining focus makes the next close an X again.
+	#[test]
+	fn second_close_quits_when_wayland_reports_no_state() {
+		use super::{State, egui};
+		let mut pass = |state: &mut State, ctx: &egui::Context, focused: bool, close: bool| {
+			let mut input = egui::RawInput {
+				focused,
+				..Default::default()
+			};
+			if close {
+				input
+					.viewports
+					.get_mut(&egui::ViewportId::ROOT)
+					.unwrap()
+					.events
+					.push(egui::ViewportEvent::Close);
+			}
+			let mut allowed = false;
+			let output = ctx.run_logic(&input, |ctx| {
+				allowed = state.logic(ctx, true, false, None, None);
+			});
+			let cancelled = output
+				.viewport_commands
+				.get(&egui::ViewportId::ROOT)
+				.is_some_and(|cmds| cmds.contains(&egui::ViewportCommand::CancelClose));
+			(allowed, cancelled)
+		};
+		let ctx = egui::Context::default();
+		let mut state = State {
+			compositor: None,
+			minimize_ignored: false,
+			focused: true,
+			..State::default()
+		};
+		assert_eq!(pass(&mut state, &ctx, false, true), (false, true));
+		assert!(state.parked_unconfirmed, "the park is remembered");
+		// A non-close pass clears the pending hide but not the park.
+		assert_eq!(pass(&mut state, &ctx, false, false), (false, false));
+		assert_eq!(pass(&mut state, &ctx, false, true), (true, false));
+		assert!(state.exiting, "the second close is the Dash Quit");
+		// Regaining focus resets it: the next close parks again.
+		state.cancel_quit();
+		assert_eq!(pass(&mut state, &ctx, false, false), (false, false));
+		assert_eq!(pass(&mut state, &ctx, true, false), (false, false));
+		assert!(!state.parked_unconfirmed);
+		assert_eq!(pass(&mut state, &ctx, true, true), (false, true));
+	}
+
+	/// Regression: Restart and tray Quit go through `quit()` then a deferred
+	/// close. On GNOME Wayland the window is minimized and `ui()` may not run,
+	/// so `logic()` itself must send the close.
+	#[test]
+	fn quit_sends_close_from_logic_without_ui() {
+		use super::{State, egui};
+		let ctx = egui::Context::default();
+		let mut state = State {
+			compositor: None,
+			parked_unconfirmed: true,
+			focused: false,
+			..State::default()
+		};
+		state.quit(&ctx);
+		let output = ctx.run_logic(
+			&egui::RawInput {
+				focused: false,
+				..Default::default()
+			},
+			|ctx| {
+				assert!(!state.logic(ctx, true, false, None, None));
+			},
+		);
+		assert!(
+			output
+				.viewport_commands
+				.get(&egui::ViewportId::ROOT)
+				.is_some_and(|cmds| cmds.contains(&egui::ViewportCommand::Close)),
+			"logic sends the deferred close without a ui pass"
+		);
+		// The close it raised is then allowed through, not re-parked.
+		let mut close = egui::RawInput {
+			focused: false,
+			..Default::default()
+		};
+		close
+			.viewports
+			.get_mut(&egui::ViewportId::ROOT)
+			.unwrap()
+			.events
+			.push(egui::ViewportEvent::Close);
+		let mut allowed = false;
+		let output = ctx.run_logic(&close, |ctx| {
+			allowed = state.logic(ctx, true, false, None, None);
+		});
+		assert!(allowed, "the quit close reaches the exit checks");
+		assert!(
+			output
+				.viewport_commands
+				.get(&egui::ViewportId::ROOT)
+				.is_none_or(|cmds| !cmds.contains(&egui::ViewportCommand::CancelClose))
+		);
 	}
 }
