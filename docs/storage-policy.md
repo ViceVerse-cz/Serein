@@ -1853,6 +1853,18 @@ No account data, credentials or separate preference is stored. The entry runs on
 at the next graphical login; it has no KeepAlive or immediate launch. Demo mode
 keeps startup changes in memory. OS login-item restrictions remain authoritative.
 
+### Opt-in Linux startup
+
+Outside Flatpak sandboxes, the existing startup worker writes only
+`$XDG_CONFIG_HOME/autostart/cz.viceverse.serein.desktop` (defaulting to
+`~/.config/autostart/cz.viceverse.serein.desktop`), at most 16 KiB, with an
+escaped absolute executable path (`$APPIMAGE` when set, otherwise
+`current_exe()`) and fixed `--autostart` / `--start-minimized` flags. Reads are
+bounded to 16 KiB; unknown or moved entries report an error. Enabling atomically
+replaces this file using a private sibling temporary file (`0600`); disabling
+removes only that file. No account data, credentials, or separate preference is
+stored. Demo mode keeps startup changes in memory.
+
 
 ### Per-participant voice volume
 

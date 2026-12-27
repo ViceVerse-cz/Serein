@@ -1,4 +1,4 @@
-//! Explicit opt-in launch at Windows or macOS sign-in. The OS entry is the only saved setting.
+//! Explicit opt-in launch at desktop sign-in. The OS entry is the only saved setting.
 //! Call from a worker; demo mode must keep changes in memory instead.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -7,8 +7,20 @@ pub struct Settings {
 	pub minimized: bool,
 }
 
-pub const fn available() -> bool {
-	cfg!(any(target_os = "windows", target_os = "macos"))
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{load, save};
+
+pub fn available() -> bool {
+	#[cfg(target_os = "linux")]
+	{
+		!linux::is_flatpak()
+	}
+	#[cfg(not(target_os = "linux"))]
+	{
+		cfg!(any(target_os = "windows", target_os = "macos"))
+	}
 }
 
 #[cfg(target_os = "windows")]
@@ -19,14 +31,14 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::{load, save};
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 pub fn load() -> Result<Settings, &'static str> {
-	Err("Automatic startup is currently available on Windows and macOS only.")
+	Err("Automatic startup is not supported on this platform.")
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
 pub fn save(_settings: Settings) -> Result<(), &'static str> {
-	Err("Automatic startup is currently available on Windows and macOS only.")
+	Err("Automatic startup is not supported on this platform.")
 }
 
 #[cfg(target_os = "windows")]
