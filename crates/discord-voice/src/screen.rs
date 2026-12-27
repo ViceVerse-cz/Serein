@@ -23,7 +23,7 @@ mod gstreamer;
 mod linux;
 #[cfg(target_os = "linux")]
 #[path = "screen/portal_linux.rs"]
-mod portal_linux;
+pub(crate) mod portal_linux;
 
 use openh264::{
 	OpenH264API,
