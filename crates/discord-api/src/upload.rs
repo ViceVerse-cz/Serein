@@ -20,6 +20,12 @@ pub const MAX_FILES: usize = 10;
 pub const MAX_TOTAL_BYTES: u64 = MAX_BYTES;
 const CHUNK_BYTES: usize = 64 * 1024;
 const MAX_RESPONSE: usize = 64 * 1024;
+/// Longest an upload may go without handing the connection a single new byte.
+const STALL: Duration = Duration::from_secs(60);
+/// Longest storage may take to answer once it has been given the last byte. It reports the
+/// outcome only after the whole body, and the socket buffers hold some of it until then.
+const STORAGE_REPLY: Duration = Duration::from_secs(120);
+const STORAGE_REPLY_BODY: Duration = Duration::from_secs(30);
 const CANCELLED: &str = "Upload cancelled; no message was sent";
 const CHANGED: &str = "Selected file changed or disappeared; select it again";
 const UNVERIFIED: &str = "Verification expired; retry the message";
@@ -723,9 +729,10 @@ impl DiscordApi {
 				)
 				.redirect(wreq::redirect::Policy::none())
 				.retry(wreq::retry::Policy::never())
+				// No total or read deadline: the storage target answers only after the whole
+				// body, so a fixed one ends every healthy upload that outlasts it. `stalled`
+				// ends an upload that stops moving instead.
 				.connect_timeout(Duration::from_secs(10))
-				.read_timeout(Duration::from_secs(30))
-				.timeout(Duration::from_secs(300))
 				.pool_max_idle_per_host(1)
 				.pool_idle_timeout(Duration::from_secs(30))
 				.build()
@@ -755,15 +762,21 @@ impl DiscordApi {
 				Ok(Some((bytes, (file, sent))))
 			}
 		});
-		let response = client
+		let sending = client
 			.put(url.as_str())
 			// Unofficial: the web client labels every stored file as opaque bytes.
 			.header(wreq::header::CONTENT_TYPE, "application/octet-stream")
 			.header(wreq::header::CONTENT_LENGTH, total)
 			.body(wreq::Body::wrap_stream(stream))
-			.send()
-			.await
-			.map_err(|_| Failure::ProtocolAt("File upload failed; no message was sent"))?;
+			.send();
+		let response = tokio::select! {
+			biased;
+			response = sending => response
+				.map_err(|_| Failure::ProtocolAt("File upload failed; no message was sent"))?,
+			() = stalled(progress.subscribe(), completed + total) => {
+				return Err(Failure::ProtocolAt("File upload stalled; no message was sent"));
+			}
+		};
 		if !response.status().is_success() {
 			return Err(Failure::ProtocolAt(
 				"File upload rejected; no message was sent",
@@ -786,16 +799,22 @@ impl DiscordApi {
 		}
 		let mut received = 0;
 		let mut body = std::pin::pin!(response.bytes_stream());
-		while let Some(chunk) = futures_util::StreamExt::next(&mut body)
-			.await
-			.transpose()
-			.map_err(|_| Failure::Network)?
-		{
-			received += chunk.len();
-			if received > MAX_RESPONSE {
-				return Err(Failure::ProtocolAt("Upload response exceeded its limit"));
+		let drain = async {
+			while let Some(chunk) = futures_util::StreamExt::next(&mut body)
+				.await
+				.transpose()
+				.map_err(|_| Failure::Network)?
+			{
+				received += chunk.len();
+				if received > MAX_RESPONSE {
+					return Err(Failure::ProtocolAt("Upload response exceeded its limit"));
+				}
 			}
-		}
+			Ok(())
+		};
+		tokio::time::timeout(STORAGE_REPLY_BODY, drain)
+			.await
+			.map_err(|_| Failure::Network)??;
 		source.validate().await?;
 		if let Some(original) = original
 			&& !source.matches(
@@ -874,6 +893,24 @@ fn mime_type(filename: &str) -> Option<&'static str> {
 		"csv" => "text/csv",
 		_ => return None,
 	})
+}
+
+/// Completes only when an upload has stopped making progress. A healthy upload on a slow link
+/// takes minutes, so liveness is bytes handed to the connection, never elapsed time. Once every
+/// byte is out, storage gets `STORAGE_REPLY` to answer.
+async fn stalled(mut progress: watch::Receiver<Status>, all_sent: u64) {
+	loop {
+		let limit = match *progress.borrow_and_update() {
+			Status::Uploading { sent, .. } if sent >= all_sent => STORAGE_REPLY,
+			_ => STALL,
+		};
+		match tokio::time::timeout(limit, progress.changed()).await {
+			Err(_) => return,
+			Ok(Ok(())) => {}
+			// The sender is gone: the send is being abandoned elsewhere.
+			Ok(Err(_)) => std::future::pending().await,
+		}
+	}
 }
 
 async fn cancelled(cancel: &mut watch::Receiver<bool>) {
@@ -1277,6 +1314,80 @@ mod tests {
 			.await
 			.unwrap();
 		}
+	}
+
+	/// A healthy upload on a slow link takes minutes, so liveness is bytes moving, never elapsed
+	/// time. No sockets: a paused clock jumps ahead whenever the runtime waits on real I/O.
+	#[tokio::test(start_paused = true)]
+	async fn the_stall_watch_follows_progress_not_elapsed_time() {
+		let idle = |seconds| tokio::time::sleep(Duration::from_secs(seconds));
+		let uploading = |sent| Status::Uploading { sent, total: 100 };
+		let (progress, status) = watch::channel(uploading(0));
+		let watch = stalled(status, 100);
+		tokio::pin!(watch);
+		// Four minutes of steady progress, longer than both limits the upload used to have.
+		for sent in 1..=24 {
+			tokio::select! {
+				biased;
+				() = &mut watch => panic!("a moving upload was called stalled"),
+				() = idle(10) => {}
+			}
+			progress.send_replace(uploading(sent * 4));
+		}
+		// With every byte out, storage may take longer than a stall to answer, but not forever.
+		progress.send_replace(uploading(100));
+		tokio::select! {
+			biased;
+			() = &mut watch => panic!("storage was not given time to answer"),
+			() = idle(STALL.as_secs() + 1) => {}
+		}
+		tokio::time::timeout(STORAGE_REPLY, &mut watch)
+			.await
+			.expect("an unanswered upload must end");
+		// Before the last byte, silence for one stall ends it.
+		let (_progress, status) = watch::channel(uploading(40));
+		tokio::time::timeout(STALL + Duration::from_secs(1), stalled(status, 100))
+			.await
+			.expect("a stopped upload must end");
+	}
+
+	/// Dropping the fixed timeouts must not let a dead connection hang the composer forever.
+	#[tokio::test(start_paused = true)]
+	async fn an_upload_that_stops_moving_fails_instead_of_hanging() {
+		let fixture = Fixture::new(&vec![b'x'; 24 * 1024 * 1024]).await;
+		let source = Source::inspect(fixture.0.clone()).await.unwrap();
+		let api_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let storage = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let mut api = api();
+		api.base = format!("http://{}", api_listener.local_addr().unwrap());
+		api.upload_origin = Some(storage.local_addr().unwrap());
+		let target = format!("http://{}/signed", storage.local_addr().unwrap());
+		let server = tokio::spawn(async move {
+			let (mut socket, _) = api_listener.accept().await.unwrap();
+			request(&mut socket).await;
+			respond(&mut socket, "200 OK", &serde_json::json!({"attachments":[{"upload_url":target,"upload_filename":"synthetic/file"}]}).to_string()).await;
+			// Accept the connection and never read it again: the buffers fill and the send stalls.
+			let held = storage.accept().await.unwrap();
+			tokio::time::sleep(Duration::from_secs(3600)).await;
+			drop(held);
+			assert!(
+				tokio::time::timeout(Duration::from_millis(50), api_listener.accept())
+					.await
+					.is_err(),
+				"no message may be created for a file that never arrived"
+			);
+		});
+		let (progress, status) = watch::channel(Status::Preparing);
+		let (_cancel, cancelled) = watch::channel(false);
+		let event = api
+			.upload_messages(command(), vec![source], progress, cancelled, None)
+			.await;
+		assert!(matches!(event, Event::SendResult { result: Err(_), .. }));
+		assert_eq!(
+			*status.borrow(),
+			Status::Failed("File upload stalled; no message was sent")
+		);
+		server.abort();
 	}
 
 	#[tokio::test]
