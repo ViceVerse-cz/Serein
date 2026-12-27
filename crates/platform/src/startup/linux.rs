@@ -319,7 +319,7 @@ mod flatpak {
 		// `send()` subscribes to Response before calling RequestBackground and
 		// awaits the portal's answer; only an explicit toggle may show the prompt.
 		let future = async {
-			Background::request()
+			let request = Background::request()
 				.reason(REASON)
 				.auto_start(settings.enabled)
 				.command(if settings.enabled {
@@ -328,12 +328,13 @@ mod flatpak {
 					Vec::new()
 				})
 				.send()
-				.await?
-				.response()
+				.await
+				.map_err(|_| DENIED)?;
+			request.response().map_err(|_| DENIED)
 		};
 		let response = handle
 			.block_on(tokio::time::timeout(PORTAL_TIMEOUT, future))
-			.map_err(|_| DENIED)??;
+			.map_err(|_| DENIED)?;
 		if response.auto_start() != settings.enabled || !response.run_in_background() {
 			return Err(DENIED);
 		}
