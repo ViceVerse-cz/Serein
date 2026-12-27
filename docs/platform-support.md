@@ -154,8 +154,9 @@ Linux packaging uses the target distribution's native tools: `dpkg-dev` for Debi
 `desktop-file-utils`. See [Linux packaging](../packaging/linux/README.md) for build
 dependencies, installation commands and supported distribution versions.
 
-`cargo xtask package --format appimage` creates a Linux x86_64 Type 2 AppImage
-including voice. A separate Ubuntu 24.04 (glibc 2.39) release job publishes it
+`cargo xtask package --format appimage` creates a Linux Type 2 AppImage for
+the host architecture (x86_64 or AArch64) including voice. Separate Ubuntu 24.04
+(glibc 2.39) release jobs publish the x86_64 and ARM64 images
 alongside the native packages and release checksums. It uses host GTK4/WebKitGTK 6.0,
 audio and graphics libraries, rather than bundling a separate browser runtime. See
 [AppImage setup and builds](../packaging/appimage/README.md) for installation
@@ -502,7 +503,7 @@ live release upgrade or of Windows native installation behavior.
 
 In-app installation requires an extracted Windows release or an installed,
 writable macOS `.app` outside a mounted disk image, or a running
-x86-64 AppImage in a writable directory on a filesystem supporting hard links.
+x86-64 or AArch64 AppImage in a writable directory on a filesystem supporting hard links.
 A newly downloaded, quarantined macOS app that was never moved by Finder runs
 from a read-only translocated copy (`.../AppTranslocation/...`) even when a
 copy already sits in Applications: Terminal moves do not count as moving, and
