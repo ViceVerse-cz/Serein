@@ -7190,7 +7190,7 @@ mod tests {
 			nested_image
 				.spans
 				.iter()
-				.any(|(text, style)| text == "two **" && style.link.is_none())
+				.any(|(text, style)| text == "two **" && !style.strong)
 		);
 		for source in ["「**100% **」。", "**100% **。"] {
 			let unicode = Formatted::parse(source);
