@@ -1,4 +1,5 @@
-//! Shared window-close routing for all tray adapters. Exit checks remain in the desktop's rendered UI.
+//! Shared window-close routing for all tray adapters. The desktop's exit checks run in both its
+//! logic and ui passes, because a minimized or hidden window may only run logic.
 use super::egui;
 
 pub struct State {
@@ -166,13 +167,18 @@ impl State {
 	}
 	/// `native_visible` is winit's `Window::is_visible()`: `None` where the backend
 	/// cannot report it (Wayland), which is the same platforms `can_hide` is false on.
+	/// `native_minimized` comes from winit because macOS does not refresh egui's viewport
+	/// minimized flag after startup.
+	/// Routes this pass's close, if any. Returns whether it should reach the desktop's exit
+	/// checks; a close it parks in the tray has already been cancelled.
 	pub fn logic(
 		&mut self,
 		ctx: &egui::Context,
 		tray_available: bool,
 		can_hide: bool,
 		native_visible: Option<bool>,
-	) {
+		native_minimized: Option<bool>,
+	) -> bool {
 		// Raw focus: a hidden window runs logic passes only, which leave the ui input as it was.
 		let focused = ctx.input(|input| input.raw.focused);
 		let was_focused = std::mem::replace(&mut self.focused, focused);
@@ -208,6 +214,9 @@ impl State {
 				input.viewport().minimized,
 			)
 		});
+		let minimized = minimized
+			.filter(|minimized| *minimized)
+			.or(native_minimized);
 		if self.hide_pending {
 			match hide_outcome(self.hide_wait, native_visible, minimized) {
 				HideOutcome::Hidden => {
@@ -237,7 +246,14 @@ impl State {
 			}
 		}
 		if !close {
-			return;
+			return false;
+		}
+		// A minimized window has no title-bar close for the user to click, so a close from the
+		// Dock or taskbar is an explicit Quit. Let it reach the desktop's cleanup checks instead
+		// of parking the window again, which left the app running after Dock > Quit.
+		if minimized == Some(true) && !self.exiting && !ending {
+			self.exiting = true;
+			self.quit_requested = true;
 		}
 		let unseen = was_hidden || native_visible == Some(false);
 		// Wayland cannot confirm a minimize, so a compositor known to drop it would keep the
@@ -270,19 +286,19 @@ impl State {
 			// A hidden window runs only logic passes, and KWin does not show it again while the
 			// session ends, so let this close through instead of waiting for a ui pass.
 			if self.system_close {
-				return;
+				return true;
 			}
 			if unseen || self.close_after_show {
 				// A quit already restored the window. Winit can still report the old hidden
 				// state for this close, so re-showing it would cancel the quit and wait for a
 				// second click; let the close through instead.
 				if self.quit_requested {
-					return;
+					return true;
 				}
 				self.close_after_show = true;
 				self.show(ctx);
 			} else {
-				return;
+				return true;
 			}
 		}
 		ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -293,6 +309,7 @@ impl State {
 					.retain(|event| *event != egui::ViewportEvent::Close);
 			}
 		});
+		false
 	}
 	pub fn ui(&mut self, ctx: &egui::Context) {
 		if std::mem::take(&mut self.close_after_show) {
@@ -383,7 +400,9 @@ mod tests {
 				.unwrap()
 				.events
 				.push(egui::ViewportEvent::Close);
-			let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, None));
+			let _ = ctx.run_logic(&input, |ctx| {
+				state.logic(ctx, true, false, None, None);
+			});
 			assert_eq!(state.system_close(), !regained);
 			assert_eq!(state.hidden, !regained);
 		}
@@ -420,7 +439,9 @@ mod tests {
 						.events
 						.push(egui::ViewportEvent::Close);
 				}
-				let _ = ctx.run_logic(&input, |ctx| state.logic(ctx, true, false, None));
+				let _ = ctx.run_logic(&input, |ctx| {
+					state.logic(ctx, true, false, None, None);
+				});
 			};
 			pass(first, false);
 			pass(second, true);
@@ -452,7 +473,9 @@ mod tests {
 			..Default::default()
 		};
 		// The hidden window runs a logic-only pass before the restore lands.
-		let _ = ctx.run_logic(&hidden, |ctx| state.logic(ctx, true, true, Some(false)));
+		let _ = ctx.run_logic(&hidden, |ctx| {
+			state.logic(ctx, true, true, Some(false), None);
+		});
 		let mut close = egui::RawInput {
 			focused: false,
 			..Default::default()
@@ -463,7 +486,9 @@ mod tests {
 			.unwrap()
 			.events
 			.push(egui::ViewportEvent::Close);
-		let output = ctx.run_logic(&close, |ctx| state.logic(ctx, true, true, Some(false)));
+		let output = ctx.run_logic(&close, |ctx| {
+			state.logic(ctx, true, true, Some(false), None);
+		});
 		let cancelled = output
 			.viewport_commands
 			.get(&egui::ViewportId::ROOT)
@@ -472,6 +497,44 @@ mod tests {
 			!cancelled,
 			"an explicit quit must not cancel its first close"
 		);
+	}
+
+	/// Regression: minimizing and then choosing Quit from the Dock or taskbar arrives as a
+	/// close while the window is minimized. That is the user quitting, not another X on a
+	/// visible window, so it must reach the desktop's cleanup checks instead of re-parking.
+	#[test]
+	fn close_while_minimized_quits_instead_of_parking() {
+		use super::{State, egui};
+		for (reported, native) in [(false, false), (true, false), (false, true)] {
+			let minimized = reported || native;
+			let ctx = egui::Context::default();
+			let mut state = State {
+				compositor: None,
+				focused: false,
+				..State::default()
+			};
+			let mut input = egui::RawInput::default();
+			let viewport = input.viewports.get_mut(&egui::ViewportId::ROOT).unwrap();
+			viewport.minimized = Some(reported);
+			viewport.events.push(egui::ViewportEvent::Close);
+			let mut allowed = false;
+			let output = ctx.run_logic(&input, |ctx| {
+				allowed = state.logic(ctx, true, true, Some(true), Some(native));
+			});
+			let cancelled = output
+				.viewport_commands
+				.get(&egui::ViewportId::ROOT)
+				.is_some_and(|cmds| cmds.contains(&egui::ViewportCommand::CancelClose));
+			assert_eq!(
+				allowed, minimized,
+				"only the minimized close is an explicit quit"
+			);
+			assert_eq!(
+				cancelled, !minimized,
+				"a visible close still parks in the tray"
+			);
+			assert_eq!(state.exiting, minimized);
+		}
 	}
 
 	#[test]
@@ -492,7 +555,9 @@ mod tests {
 				..State::default()
 			};
 			// Wayland: winit can neither hide the window nor report its visibility.
-			let output = ctx.run_logic(&close, |ctx| state.logic(ctx, true, false, None));
+			let output = ctx.run_logic(&close, |ctx| {
+				state.logic(ctx, true, false, None, None);
+			});
 			let cancelled = output
 				.viewport_commands
 				.get(&egui::ViewportId::ROOT)

@@ -3577,6 +3577,50 @@ impl Desktop {
 		}
 		self.messaging.reading_status = self.reading.status();
 	}
+	/// Runs close checks on every pass that may exit. A minimized or hidden window runs only
+	/// `logic`, so leaving these to the rendered `ui` pass would let Dock Quit skip pending
+	/// extension, download, saved-login and cache cleanup.
+	fn close_gates(&mut self, ctx: &egui::Context, close_requested: bool) {
+		if close_requested && self.extensions.cleanup_pending() {
+			self.extension_close_pending = true;
+			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+		}
+		if self.extension_close_pending && !self.extensions.cleanup_pending() {
+			self.extension_close_pending = false;
+			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+		}
+		if close_requested {
+			self.downloads.cancel();
+			self.downloads.poll();
+		} else if self.download_close_pending {
+			self.downloads.poll();
+		}
+		if close_requested && self.downloads.is_active() {
+			self.download_close_pending = true;
+			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+		}
+		if self.download_close_pending && !self.downloads.is_active() {
+			self.download_close_pending = false;
+			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+		}
+		// Quitting never asks: drafts are saved as they are typed and unfinished uploads are
+		// dropped. Only removals that protect logged-out or deleted data hold the window open.
+		if close_requested && !self.close_approved && !self.tray_window.system_close() {
+			if self.forgetting || self.cache_clears.pending() {
+				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+				self.close_after_cleanup = true;
+			} else {
+				self.close_approved = true;
+				self.uploads.cancel();
+			}
+		}
+		if self.close_after_cleanup && !self.forgetting && !self.cache_clears.pending() {
+			self.close_after_cleanup = false;
+			self.close_approved = true;
+			self.uploads.cancel();
+			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+		}
+	}
 	fn request_app_restart(&mut self, ctx: &egui::Context) {
 		if !self.fixture_only && !self.state.demo {
 			self.restart_on_exit = true;
@@ -7409,12 +7453,14 @@ impl eframe::App for Desktop {
 			self.tray_window.quit(ctx);
 		}
 		let window_visible = self.window.is_visible();
-		self.tray_window.logic(
+		let close_allowed = self.tray_window.logic(
 			ctx,
 			self.background_available(),
 			window_visible.is_some(),
 			window_visible,
+			self.window.is_minimized(),
 		);
+		self.close_gates(ctx, close_allowed);
 		if self.tray_window.hidden
 			|| window_visible == Some(false)
 			|| ctx.input(|input| input.viewport().visible() == Some(false))
@@ -7854,25 +7900,7 @@ impl eframe::App for Desktop {
 		}
 		self.messaging.downloads().active = self.downloads.is_active();
 		self.messaging.downloads().status = download_status;
-		if close_requested && self.extensions.cleanup_pending() {
-			self.extension_close_pending = true;
-			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-		}
-		if self.extension_close_pending && !self.extensions.cleanup_pending() {
-			self.extension_close_pending = false;
-			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-		}
-		if close_requested {
-			self.downloads.cancel();
-		}
-		if close_requested && self.downloads.is_active() {
-			self.download_close_pending = true;
-			ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-		}
-		if self.download_close_pending && !self.downloads.is_active() {
-			self.download_close_pending = false;
-			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-		}
+		self.close_gates(&ctx, close_requested);
 		self.poll_avatars(&ctx);
 		if let Some((scope, result)) = self.group_icon.poll(&self.state) {
 			self.messaging.accept_group_icon(&ctx, scope, result);
@@ -7923,23 +7951,6 @@ impl eframe::App for Desktop {
 			self.messaging.accept_server_file(&ctx, scope, kind, result);
 		}
 		self.messaging.voice_available = true;
-		// Quitting never asks: drafts are saved as they are typed and unfinished uploads are
-		// dropped. Only removals that protect logged-out or deleted data hold the window open.
-		if close_requested && !self.close_approved && !self.tray_window.system_close() {
-			if self.forgetting || self.cache_clears.pending() {
-				ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-				self.close_after_cleanup = true;
-			} else {
-				self.close_approved = true;
-				self.uploads.cancel();
-			}
-		}
-		if self.close_after_cleanup && !self.forgetting && !self.cache_clears.pending() {
-			self.close_after_cleanup = false;
-			self.close_approved = true;
-			self.uploads.cancel();
-			ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-		}
 		// The window size the interface layout shown this frame asks for.
 		let mut interface_size = None;
 		if self.login.is_some() {

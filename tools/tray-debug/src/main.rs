@@ -321,7 +321,7 @@ fn check_window() {
 		.push(egui::ViewportEvent::Close);
 	for available in [false, true] {
 		let _ = ctx.run_logic(&close, |ctx| {
-			state.logic(ctx, available, true, Some(true));
+			state.logic(ctx, available, true, Some(true), Some(false));
 			assert!(ctx.input(|i| i.viewport().close_requested()));
 		});
 	}
@@ -330,7 +330,7 @@ fn check_window() {
 		// Each case starts from a mapped window.
 		state.show(&ctx);
 		let output = ctx.run_logic(&close, |ctx| {
-			state.logic(ctx, true, can_hide, Some(true));
+			state.logic(ctx, true, can_hide, Some(true), Some(false));
 			assert!(!ctx.input(|i| i.viewport().close_requested()));
 			assert!(
 				!state.hidden,
@@ -354,7 +354,7 @@ fn check_window() {
 				.minimized = Some(true);
 		}
 		let output = ctx.run_logic(&confirmed, |ctx| {
-			state.logic(ctx, true, can_hide, can_hide.then_some(false));
+			state.logic(ctx, true, can_hide, can_hide.then_some(false), Some(false));
 		});
 		assert!(
 			state.hidden,
@@ -371,7 +371,7 @@ fn check_window() {
 	// Nobody can close the hidden window, so this close is the session ending: exit, unconfirmed,
 	// within the logic pass, since a hidden window gets no ui pass to send a later close.
 	let output = ctx.run_logic(&close, |ctx| {
-		state.logic(ctx, true, true, Some(false));
+		state.logic(ctx, true, true, Some(false), Some(false));
 		assert!(ctx.input(|i| i.viewport().close_requested()));
 	});
 	assert!(
@@ -385,19 +385,21 @@ fn check_window() {
 	state.show(&ctx);
 	state.cancel_quit();
 	assert!(!state.system_close());
-	let _ = ctx.run_logic(&close, |ctx| state.logic(ctx, true, true, Some(true)));
+	let _ = ctx.run_logic(&close, |ctx| {
+		state.logic(ctx, true, true, Some(true), Some(false));
+	});
 	let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
-		state.logic(ctx, true, true, Some(false))
+		state.logic(ctx, true, true, Some(false), Some(false));
 	});
 	assert!(state.hidden);
 	let output = ctx.run_logic(&egui::RawInput::default(), |ctx| {
-		state.logic(ctx, false, true, Some(true))
+		state.logic(ctx, false, true, Some(true), Some(false));
 	});
 	assert!(!state.hidden);
 	assert!(output.viewport_commands[&ViewportId::ROOT].contains(&Cmd::Visible(true)));
 	let output = ctx.run_logic(&close, |ctx| {
 		state.quit(ctx);
-		state.logic(ctx, true, true, Some(true));
+		state.logic(ctx, true, true, Some(true), Some(false));
 	});
 	assert!(!output.viewport_commands[&ViewportId::ROOT].contains(&Cmd::Close));
 	let mut output = ctx.run_ui(egui::RawInput::default(), |ui| state.ui(ui.ctx()));
@@ -408,13 +410,15 @@ fn check_window() {
 			.contains(&Cmd::Close)
 	);
 	let _ = ctx.run_logic(&close, |ctx| {
-		state.logic(ctx, true, true, Some(true));
+		state.logic(ctx, true, true, Some(true), Some(false));
 		assert!(ctx.input(|i| i.viewport().close_requested()));
 	});
 	state.cancel_quit();
-	let _ = ctx.run_logic(&close, |ctx| state.logic(ctx, true, true, Some(true)));
+	let _ = ctx.run_logic(&close, |ctx| {
+		state.logic(ctx, true, true, Some(true), Some(false));
+	});
 	let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
-		state.logic(ctx, true, true, Some(false))
+		state.logic(ctx, true, true, Some(false), Some(false));
 	});
 	assert!(state.hidden);
 
@@ -422,11 +426,13 @@ fn check_window() {
 	// confirmation budget runs out the app closes, through a close request the desktop's
 	// own exit checks still see and can cancel.
 	state.show(&ctx);
-	let _ = ctx.run_logic(&close, |ctx| state.logic(ctx, true, true, Some(true)));
+	let _ = ctx.run_logic(&close, |ctx| {
+		state.logic(ctx, true, true, Some(true), Some(false));
+	});
 	let mut closed = false;
 	for _ in 0..10 {
 		let output = ctx.run_logic(&egui::RawInput::default(), |ctx| {
-			state.logic(ctx, true, true, Some(true))
+			state.logic(ctx, true, true, Some(true), Some(false));
 		});
 		if output
 			.viewport_commands
@@ -450,11 +456,13 @@ fn check_window() {
 	// the previous tray behavior and never closes the app.
 	state.cancel_quit();
 	state.show(&ctx);
-	let _ = ctx.run_logic(&close, |ctx| state.logic(ctx, true, false, None));
+	let _ = ctx.run_logic(&close, |ctx| {
+		state.logic(ctx, true, false, None, None);
+	});
 	let mut wayland_closed = false;
 	for _ in 0..10 {
 		let output = ctx.run_logic(&egui::RawInput::default(), |ctx| {
-			state.logic(ctx, true, false, None);
+			state.logic(ctx, true, false, None, None);
 		});
 		wayland_closed |= output
 			.viewport_commands

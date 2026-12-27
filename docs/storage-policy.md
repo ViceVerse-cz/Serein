@@ -1622,8 +1622,9 @@ Close keeps the process running only with an available tray. X11 supports hiding
 native Wayland receives a compositor-controlled minimize request and is not falsely
 marked hidden. niri and Sway (detected by `NIRI_SOCKET`/`SWAYSOCK`) ignore that request,
 so Close there follows the ordinary exit checks and the custom title bar omits Minimize.
-Show and Quit restore first; Quit defers to a UI pass so existing
-unsaved-work and cleanup checks can run. Cancelling Quit restores close-to-tray behavior.
+Show and Quit restore first; Quit runs the existing unsaved-work and cleanup checks in the
+pass that handles the close, so a minimized or hidden window can finish them without a rendered
+UI pass. Cancelling Quit restores close-to-tray behavior.
 
 While local game sharing is enabled, one cancellable account-settings operation reads
 Discord's actual sharing preference. A one-slot request channel permits an explicit
