@@ -35,23 +35,12 @@ fn niri_desktop(desktop: &str) -> bool {
 		.any(|name| name.eq_ignore_ascii_case("niri"))
 }
 
-fn now_millis() -> u64 {
-	SystemTime::now()
-		.duration_since(SystemTime::UNIX_EPOCH)
-		.map_or(0, |duration| duration.as_millis() as u64)
-}
-
-fn source_age_ms(last: u64) -> u64 {
-	if last == 0 {
-		u64::MAX
-	} else {
-		now_millis().saturating_sub(last)
-	}
-}
-
-/// Count picture arrivals at the source so the worker can distinguish a source
-/// stall from ordinary transport backpressure, which still delivers pictures.
-fn watch_source_frames(source: &gst::Element) -> Arc<AtomicU64> {
+/// Count picture arrivals at the source using a monotonic clock so wall-clock
+/// changes cannot delay or fake a stall. pipewiresrc's keepalive is a copy of
+/// the last buffer with a refreshed PTS and no marker, so it also refreshes
+/// this tick; that keeps a genuinely idle desktop alive. The retry budget below
+/// requires successful encoder output, and stream errors take the failure path.
+fn watch_source_frames(source: &gst::Element, origin: Instant) -> Arc<AtomicU64> {
 	let last = Arc::new(AtomicU64::new(0));
 	let Some(pad) = source.static_pad("src") else {
 		return last;
@@ -59,11 +48,19 @@ fn watch_source_frames(source: &gst::Element) -> Arc<AtomicU64> {
 	let probe_last = last.clone();
 	pad.add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
 		if info.buffer().is_some() {
-			probe_last.store(now_millis(), Ordering::Release);
+			probe_last.store(origin.elapsed().as_millis() as u64, Ordering::Release);
 		}
 		gst::PadProbeReturn::Ok
 	});
 	last
+}
+
+fn source_age_ms(origin: Instant, last_tick: u64) -> u64 {
+	if last_tick == 0 {
+		u64::MAX
+	} else {
+		origin.elapsed().as_millis().saturating_sub(last_tick)
+	}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,8 +69,8 @@ enum StreamRecovery {
 	NextMode,
 }
 
-fn stream_recovery(had_frames: bool, portal_open: bool, retries: u32) -> StreamRecovery {
-	if had_frames && portal_open && retries < MAX_STREAM_RETRIES {
+fn stream_recovery(had_output: bool, portal_open: bool, retries: u32) -> StreamRecovery {
+	if had_output && portal_open && retries < MAX_STREAM_RETRIES {
 		StreamRecovery::RetrySameMode
 	} else {
 		StreamRecovery::NextMode
@@ -83,6 +80,32 @@ fn stream_recovery(had_frames: bool, portal_open: bool, retries: u32) -> StreamR
 fn retry_backoff(attempts: u32) -> Duration {
 	const BASE_MS: u64 = 250;
 	Duration::from_millis(BASE_MS << attempts.min(4))
+}
+
+/// Restart the healthy window on the first sent frame and reset the retry budget
+/// only after a continuous 15s of successful sends. Same-mode reopens clear the
+/// window but keep the budget, so repeated reopens cannot postpone fallback.
+fn note_healthy_send(
+	retries: &mut u32,
+	healthy_since: &mut Option<Instant>,
+	now: Instant,
+	mode: Mode,
+) {
+	match healthy_since {
+		Some(since) if since.elapsed() >= STALL_HEALTHY => {
+			let attempts = *retries;
+			if attempts > 0 {
+				note(
+					"capture_recovered",
+					&format!("{} attempts={attempts}", mode.label()),
+				);
+			}
+			*retries = 0;
+			*healthy_since = Some(now);
+		}
+		Some(_) => {}
+		None => *healthy_since = Some(now),
+	}
 }
 
 /// Niri 26.04 leaves SPA header PTS at zero, which GstBaseSrc preserves (plus
@@ -169,7 +192,7 @@ use std::{
 		Arc, Mutex,
 		atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
 	},
-	time::{Duration, Instant, SystemTime},
+	time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -443,11 +466,13 @@ pub(super) fn run(
 			let mut noted_capture = false;
 			let mut current_mode: Option<Mode> = None;
 			let mut stream_retries = 0;
+			let mut healthy_since: Option<Instant> = None;
 			while let Some(&mode) = modes.get(mode_index) {
 				mode_index += 1;
 				if current_mode != Some(mode) {
 					current_mode = Some(mode);
 					stream_retries = 0;
+					healthy_since = None;
 				}
 				if direct && mode.shares_gl_frames() {
 					continue;
@@ -490,7 +515,8 @@ pub(super) fn run(
 				} else {
 					x11_source(settings.cursor, region)?
 				};
-				let source_frames = watch_source_frames(&source);
+				let source_origin = Instant::now();
+				let source_frames = watch_source_frames(&source, source_origin);
 				let probe = source.clone();
 				let capacity = send.clone();
 				keyframe.store(true, Ordering::Release);
@@ -536,7 +562,7 @@ pub(super) fn run(
 				let mut visible = true;
 				let mut first_preview = Some(Instant::now());
 				let mut resized: Option<((u32, u32), Instant)> = None;
-				let attempt_started = Instant::now();
+				let mut attempt_output = false;
 				let mut retry: Option<Duration> = None;
 				loop {
 					if stop.load(Ordering::Acquire) || send.is_closed() {
@@ -597,7 +623,9 @@ pub(super) fn run(
 								// Reopen the same mode at the stream's size, with a fresh
 								// PipeWire remote and the approved portal.
 								settings = fitted;
-								stream_retries = 0;
+								// Preserve the retry budget; the healthy window restarts
+								// with the new pipeline.
+								healthy_since = None;
 								mode_index -= 1;
 								break;
 							}
@@ -606,12 +634,15 @@ pub(super) fn run(
 						resized = None;
 					}
 					let source_last = source_frames.load(Ordering::Acquire);
-					let source_age = source_age_ms(source_last);
+					let source_age = source_age_ms(source_origin, source_last);
 					let source_alive =
 						source_last > 0 && source_age < STALL_TIMEOUT.as_millis() as u64;
 					if failed {
 						let portal_open = !portal.as_mut().is_some_and(Portal::is_closed);
-						match stream_recovery(source_last > 0, portal_open, stream_retries) {
+						// The retry budget survives this failure; only the healthy
+						// window restarts once the new attempt sends frames.
+						healthy_since = None;
+						match stream_recovery(attempt_output, portal_open, stream_retries) {
 							StreamRecovery::RetrySameMode => {
 								stream_retries += 1;
 								note(
@@ -625,7 +656,7 @@ pub(super) fn run(
 								break;
 							}
 							StreamRecovery::NextMode => {
-								if source_last > 0 {
+								if attempt_output {
 									note(
 										"mode_failed",
 										&format!(
@@ -636,7 +667,7 @@ pub(super) fn run(
 								} else {
 									note(
 										"capture_start_failed",
-										&format!("{} source_frames=0", mode.label()),
+										&format!("{} encoder_output=0", mode.label()),
 									);
 								}
 								break;
@@ -648,7 +679,8 @@ pub(super) fn run(
 					// backpressure still delivers source pictures and is not a stall.
 					if source_last > 0 && !source_alive {
 						let portal_open = !portal.as_mut().is_some_and(Portal::is_closed);
-						match stream_recovery(true, portal_open, stream_retries) {
+						healthy_since = None;
+						match stream_recovery(attempt_output, portal_open, stream_retries) {
 							StreamRecovery::RetrySameMode => {
 								stream_retries += 1;
 								note(
@@ -673,15 +705,6 @@ pub(super) fn run(
 							}
 						}
 					}
-					if source_alive && attempt_started.elapsed() >= STALL_HEALTHY {
-						if stream_retries > 0 {
-							note(
-								"capture_recovered",
-								&format!("{} attempts={stream_retries}", mode.label()),
-							);
-						}
-						stream_retries = 0;
-					}
 					let target = bitrate
 						.load(Ordering::Acquire)
 						.clamp(250_000, settings.bit_rate());
@@ -695,7 +718,8 @@ pub(super) fn run(
 							// cannot change rate while playing: reopen the same mode with a
 							// fresh PipeWire remote, keeping the approved portal.
 							if !mode.software_encoder() {
-								stream_retries = 0;
+								// Preserve the retry budget across the reopen.
+								healthy_since = None;
 								mode_index -= 1;
 								break;
 							}
@@ -828,6 +852,13 @@ pub(super) fn run(
 								{
 									waiting_keyframe = false;
 									*started = Instant::now();
+									attempt_output = true;
+									note_healthy_send(
+										&mut stream_retries,
+										&mut healthy_since,
+										Instant::now(),
+										mode,
+									);
 									let active = if audio_stopped {
 										"Screen sharing · system audio stopped"
 									} else {
@@ -886,8 +917,24 @@ pub(super) fn run(
 				drop(pipeline);
 				drop(remote);
 				if let Some(delay) = retry {
-					tokio::time::sleep(delay).await;
-					mode_index -= 1;
+					let mut remaining = delay;
+					while remaining > Duration::ZERO {
+						if stop.load(Ordering::Acquire)
+							|| send.is_closed()
+							|| portal.as_mut().is_some_and(Portal::is_closed)
+						{
+							break;
+						}
+						let slice = remaining.min(Duration::from_millis(100));
+						tokio::time::sleep(slice).await;
+						remaining -= slice;
+					}
+					if !stop.load(Ordering::Acquire)
+						&& !send.is_closed()
+						&& !portal.as_mut().is_some_and(Portal::is_closed)
+					{
+						mode_index -= 1;
+					}
 				}
 			}
 			note(
@@ -945,8 +992,8 @@ mod tests {
 			stream_recovery(true, true, MAX_STREAM_RETRIES),
 			StreamRecovery::NextMode
 		);
-		// Startup failures (no picture yet) and closed portals fall through instead
-		// of repeatedly rebuilding a mode that cannot negotiate.
+		// Startup failures (no encoder output yet) and closed portals fall
+		// through instead of repeatedly rebuilding a mode that cannot negotiate.
 		assert_eq!(stream_recovery(false, true, 0), StreamRecovery::NextMode);
 		assert_eq!(stream_recovery(true, false, 0), StreamRecovery::NextMode);
 	}
