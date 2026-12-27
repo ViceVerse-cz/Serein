@@ -224,14 +224,17 @@ impl MessagingUi {
 					translate("watch-dropped")
 				));
 			}
-			let painter = ui.painter().with_clip_rect(rect);
+			// Keep the stats inside the same safe video area as the stream menu so
+			// they sit below the menu instead of overlapping it.
+			let safe_content = content.intersect(ui.ctx().content_rect());
+			let painter = ui.painter().with_clip_rect(safe_content);
 			let galley = painter.layout(
 				stats,
 				egui::FontId::monospace(12.),
 				Color32::WHITE,
-				(rect.width() - 24.).max(1.),
+				(safe_content.width() - 24.).max(1.),
 			);
-			let pos = rect.left_top() + egui::vec2(12., 48.);
+			let pos = safe_content.left_top() + egui::vec2(12., 48.);
 			painter.rect_filled(
 				Rect::from_min_size(pos, galley.size()).expand(4.),
 				4,
