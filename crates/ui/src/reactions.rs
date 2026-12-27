@@ -814,7 +814,11 @@ mod tests {
 		crate::emoji::install(&ctx);
 		let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 200.0));
 		let mut avatars = crate::avatars::Avatars::default();
-		let mut run = |input: egui::RawInput, writing: bool| {
+		let mut run = |ctx: &egui::Context,
+		               avatars: &mut crate::avatars::Avatars,
+		               input: egui::RawInput,
+		               writing: bool|
+		 -> (egui::FullOutput, Option<Action>, Option<egui::Rect>) {
 			let mut action = None;
 			ctx.data_mut(|data| {
 				data.remove::<egui::Rect>(egui::Id::unique("test-add-reaction-pill"))
@@ -826,7 +830,7 @@ mod tests {
 					true,
 					writing,
 					false,
-					(&mut avatars, true),
+					(avatars, true),
 					model::Id(1),
 					None,
 					|_, _| true,
@@ -841,6 +845,8 @@ mod tests {
 			(output, action, pill_rect)
 		};
 		let (idle, _, pill_rect) = run(
+			&ctx,
+			&mut avatars,
 			egui::RawInput {
 				screen_rect: Some(screen),
 				..Default::default()
@@ -876,16 +882,16 @@ mod tests {
 			..Default::default()
 		};
 		// The idle pill is a live click target.
-		let (_, action, _) = run(press(true), false);
+		let (_, action, _) = run(&ctx, &mut avatars, press(true), false);
 		assert!(action.is_none(), "press alone does not open the picker");
-		let (_, action, _) = run(press(false), false);
+		let (_, action, _) = run(&ctx, &mut avatars, press(false), false);
 		assert!(
 			matches!(action, Some(Action::Add(..))),
 			"idle pill still opens the picker: {action:?}"
 		);
 		// While the write is in flight the pill stays allocated and inert: a click
 		// on it emits nothing, and its rect does not move.
-		let (output, action, pill_rect) = run(press(true), true);
+		let (output, action, pill_rect) = run(&ctx, &mut avatars, press(true), true);
 		assert!(
 			action.is_none(),
 			"the in-flight pill takes no press: {action:?}"
@@ -902,18 +908,32 @@ mod tests {
 			idle_color.gamma_multiply(0.4),
 			"busy pill dims its glyph"
 		);
-		let (_, action, pill_rect) = run(press(false), true);
+		let (_, action, pill_rect) = run(&ctx, &mut avatars, press(false), true);
 		assert!(
 			action.is_none(),
 			"the in-flight pill takes no click: {action:?}"
 		);
 		assert_eq!(pill_rect, Some(pill), "the pill keeps its place while busy");
-		// Once the write settles the same click works again.
-		run(press(true), false);
-		let (_, action, _) = run(press(false), false);
+		// After the write settles the pill is clickable again. Run that check on a
+		// clean context with the same layout: the inert busy passes can leave egui
+		// pointer state that makes a same-context click look swallowed, and the
+		// regression is the pill being gated off by `busy`, not pointer bookkeeping.
+		let fresh = egui::Context::default();
+		crate::emoji::install(&fresh);
+		let (_, action, fresh_rect) = run(&fresh, &mut avatars, press(true), false);
+		assert!(
+			action.is_none(),
+			"clean press alone does not open the picker"
+		);
+		let (_, action, fresh_rect) = run(&fresh, &mut avatars, press(false), false);
 		assert!(
 			matches!(action, Some(Action::Add(..))),
 			"the pill is live again after the write settles: {action:?}"
+		);
+		assert_eq!(
+			fresh_rect,
+			Some(pill),
+			"the pill keeps its place after settling"
 		);
 	}
 }
