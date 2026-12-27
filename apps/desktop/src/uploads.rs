@@ -1241,12 +1241,7 @@ impl Uploads {
 		tray: &mut ui::MessagingUi,
 		demo: bool,
 	) {
-		if self.selection().is_some()
-			|| !demo
-				&& !(tray.attachment_keys.is_empty()
-					&& tray.attachment_files.len() == tray.attachment_previews.len()
-					&& tray.attachment_files.len() == tray.attachment_spoilers.len())
-		{
+		if self.selection().is_some() || !demo {
 			if self
 				.selected
 				.get(index)
@@ -1489,6 +1484,8 @@ mod tests {
 		tray.attachment_keys = vec![10, 20];
 		tray.attachment_previews = vec![Some(Arc::new(preview.clone())), None];
 		tray.attachment_spoilers = vec![true, false];
+		uploads.remove_from_tray(1, 99, &mut tray, true);
+		assert_eq!(tray.attachment_files.len(), 2);
 		uploads.remove_from_tray(1, 20, &mut tray, true);
 		assert_eq!(tray.attachment_files, [("first.png".into(), 1)]);
 		assert_eq!(tray.attachment, tray.attachment_files.first().cloned());

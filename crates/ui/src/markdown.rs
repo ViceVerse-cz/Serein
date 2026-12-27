@@ -992,6 +992,7 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 	let mut text: Vec<TextRange> = Vec::new();
 	let mut implicit_reference_end = 0;
 	let mut label_stack: Vec<usize> = Vec::new();
+	let mut fenced = false;
 	for (count, (event, range)) in Parser::new_ext(&protected, Options::ENABLE_STRIKETHROUGH)
 		.into_offset_iter()
 		.enumerate()
@@ -1010,7 +1011,9 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 			Event::End(TagEnd::Link | TagEnd::Image) => {
 				label_stack.pop();
 			}
-			Event::Text(_) if range.start >= implicit_reference_end => {
+			Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => fenced = true,
+			Event::End(TagEnd::CodeBlock) => fenced = false,
+			Event::Text(_) if !fenced && range.start >= implicit_reference_end => {
 				let context = label_stack.last().copied();
 				if let Some(previous) = text.last_mut()
 					&& previous.range.end == range.start
@@ -1047,25 +1050,28 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		let Some(context) = context else {
 			continue;
 		};
-		if let Some((start, opener_context)) = opener.take() {
-			if context == opener_context {
-				let content: &str = &input[start..at];
-				if !content.contains('\n')
-					&& (before.is_some_and(|c| !c.is_whitespace())
-						|| after.is_none_or(|c| c.is_whitespace() || is_punctuation(c)))
-				{
-					let trimmed = content.trim_end_matches([' ', '\t']);
-					if !trimmed.is_empty() && trimmed.len() < content.len() {
-						output.push_str(&input[copied..start + trimmed.len()]);
-						if escaped(input, start + trimmed.len()) {
-							output.push('\\');
-						}
-						output.push_str("**");
-						output.push_str(&content[trimmed.len()..]);
-						copied = at + 2;
+		if let Some((start, opener_context)) = opener.take()
+			&& context == opener_context
+		{
+			let content: &str = &input[start..at];
+			if !content.contains(['\n', '\r'])
+				&& (before.is_some_and(|c| !c.is_whitespace())
+					|| after.is_none_or(|c| c.is_whitespace() || is_punctuation(c)))
+			{
+				let trimmed = content.trim_end_matches([' ', '\t']);
+				let mut ends = trimmed.chars().rev();
+				let joins_run =
+					ends.next() == Some('*') && ends.next().is_none_or(char::is_whitespace);
+				if !trimmed.is_empty() && trimmed.len() < content.len() && !joins_run {
+					output.push_str(&input[copied..start + trimmed.len()]);
+					if escaped(input, start + trimmed.len()) {
+						output.push('\\');
 					}
-					continue;
+					output.push_str("**");
+					output.push_str(&content[trimmed.len()..]);
+					copied = at + 2;
 				}
+				continue;
 			}
 		}
 		if before.is_none_or(|c| c.is_whitespace() || is_punctuation(c))
@@ -7180,8 +7186,42 @@ mod tests {
 			.map(|(text, _)| text.as_str())
 			.collect();
 		assert!(nested_labels.iter().any(|label| label.contains("**one")));
-		let unicode = Formatted::parse("「**100% **」。");
-		assert!(unicode.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		assert!(
+			nested_image
+				.spans
+				.iter()
+				.any(|(text, style)| text == "two **" && style.link.is_none())
+		);
+		for source in ["「**100% **」。", "**100% **。"] {
+			let unicode = Formatted::parse(source);
+			assert!(unicode.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		}
+		let fenced = Formatted::parse("~~~\n**100% **\n~~~");
+		assert_eq!(fenced.blocks.len(), 1);
+		assert_eq!(fenced.blocks[0].code, "**100% **");
+		let carriage = Formatted::parse("**one\r\rtwo **");
+		assert!(carriage.spans.iter().all(|(_, style)| !style.strong));
+		let carriage_text: String = carriage
+			.spans
+			.iter()
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(carriage_text.contains("two **"));
+		let standalone = Formatted::parse("**a * **");
+		assert!(standalone.spans.iter().all(|(_, style)| !style.strong));
+		let standalone_text: String = standalone
+			.spans
+			.iter()
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(standalone_text.contains("**a * **"));
+		let nested_emphasis = Formatted::parse("**a *b* **");
+		assert!(
+			nested_emphasis
+				.spans
+				.iter()
+				.any(|(text, style)| text == "b" && style.strong && style.italic)
+		);
 		for reference in ["[**100% **]", "[**100% **][]"] {
 			let parsed =
 				Formatted::parse(&format!("{reference}\n\n[**100% **]: https://example.com"));
