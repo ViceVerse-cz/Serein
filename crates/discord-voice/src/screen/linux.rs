@@ -25,6 +25,30 @@ fn niri_desktop(desktop: &str) -> bool {
 		.any(|name| name.eq_ignore_ascii_case("niri"))
 }
 
+fn drm_cards() -> impl Iterator<Item = std::fs::DirEntry> {
+	std::fs::read_dir("/sys/class/drm")
+		.into_iter()
+		.flatten()
+		.flatten()
+		.filter(|entry| {
+			let name = entry.file_name();
+			let name = name.to_string_lossy();
+			// `card0` is a device; `card0-DP-1` is a connector.
+			name.starts_with("card") && !name.contains('-')
+		})
+}
+
+static AMD_GPU: OnceLock<bool> = OnceLock::new();
+
+pub(super) fn amd_gpu() -> bool {
+	*AMD_GPU.get_or_init(|| {
+		drm_cards().any(|entry| {
+			std::fs::read_to_string(entry.path().join("device/vendor"))
+				.is_ok_and(|vendor| vendor.trim() == "0x1002")
+		})
+	})
+}
+
 /// Niri 26.04 leaves SPA header PTS at zero, which GstBaseSrc preserves (plus
 /// its startup offset) even with do-timestamp=true. Both videorate branches then
 /// discard subsequent pictures. Timestamp at arrival, before either branch.
@@ -61,16 +85,7 @@ fn note(event: &str, value: &str) {
 fn gpu() -> Gpu {
 	let mut va = false;
 	let mut nvidia = false;
-	let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
-		return Gpu::Other;
-	};
-	for entry in entries.flatten() {
-		let name = entry.file_name();
-		let name = name.to_string_lossy();
-		// `card0` is a device; `card0-DP-1` is a connector.
-		if !name.starts_with("card") || name.contains('-') {
-			continue;
-		}
+	for entry in drm_cards() {
 		let Ok(vendor) = std::fs::read_to_string(entry.path().join("device/vendor")) else {
 			continue;
 		};
@@ -106,7 +121,7 @@ use std::{
 	borrow::Cow,
 	os::fd::AsRawFd,
 	sync::{
-		Arc, Mutex,
+		Arc, Mutex, OnceLock,
 		atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
 	},
 	time::{Duration, Instant},
