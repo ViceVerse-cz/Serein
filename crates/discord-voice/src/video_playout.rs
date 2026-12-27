@@ -37,6 +37,17 @@ pub(crate) struct Playout {
 	lead: std::time::Duration,
 }
 impl Playout {
+	/// Drop queued pictures whose source is no longer announced for their user,
+	/// keeping pictures from sources that remain announced.
+	pub fn retain_announced(&mut self, keep: impl Fn(u32, u64) -> bool) {
+		self.queue
+			.retain(|pending| keep(pending.source, pending.frame.user));
+		self.bytes = self
+			.queue
+			.iter()
+			.map(|pending| pending.frame.data.capacity())
+			.sum();
+	}
 	/// A codec change retires only the affected viewer's pending pictures.
 	pub fn remove(&mut self, user: u64) {
 		if self
@@ -182,9 +193,34 @@ mod tests {
 				user: 7,
 				data: vec![1],
 				keyframe: true,
+				rotation: 0,
 			},
 			source: 70,
 		}
+	}
+	#[test]
+	fn retain_announced_drops_only_retired_sources() {
+		let now = Instant::now();
+		let mut retired = frame(0);
+		retired.source = 700;
+		let mut kept = frame(3000);
+		kept.source = 710;
+		kept.frame.data = vec![2];
+		let mut queue = Playout::default();
+		queue.push_at(retired, now, None).unwrap();
+		queue.push_at(kept, now, None).unwrap();
+		// The second push retired the first source's picture (source change), so
+		// retaining only the retired source leaves the queue empty.
+		queue.retain_announced(|ssrc, user| ssrc == 700 && user == 7);
+		assert!(queue.pop_timed(now).unwrap().is_none());
+		let mut queue = Playout::default();
+		let mut kept = frame(3000);
+		kept.source = 710;
+		kept.frame.data = vec![2];
+		queue.push_at(kept, now, None).unwrap();
+		queue.retain_announced(|ssrc, user| ssrc == 710 && user == 7);
+		let (frame, _) = queue.pop_timed(now).unwrap().unwrap();
+		assert_eq!(frame.data, [2]);
 	}
 	#[test]
 	fn decode_starts_before_presentation_without_reordering_reference_pictures() {

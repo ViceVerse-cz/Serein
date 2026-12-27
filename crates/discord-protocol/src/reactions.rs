@@ -289,7 +289,8 @@ impl<'de> Deserialize<'de> for CustomEmojiList {
 				while let Some(item) = seq.next_element::<model::CustomEmoji>()? {
 					bytes += item.heap_bytes();
 					if items.len() >= model::MAX_GUILD_EMOJIS
-						|| !item.valid() || !ids.insert(item.id)
+						|| !item.valid()
+						|| !ids.insert(item.id)
 					{
 						return Err(serde::de::Error::custom("Invalid guild emoji catalog"));
 					}

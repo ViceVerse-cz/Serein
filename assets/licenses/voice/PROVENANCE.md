@@ -12,7 +12,7 @@ runtime or macOS development use of these bindings.
 
 Collected September 10, 2026. Except for the separately identified canonical MPL text below, files are unmodified source license/notices, copied from the exact resolved crates.io releases or fetched from the commit recorded in the release's `.cargo_vcs_info.json`. Registry source links identify the shipped source archive; SHA-256 values below verify the copied text. All files are flat for distribution staging.
 
-Davey 0.1.4 and OpenMLS 0.8.1 omit their root license files from their registry archives. Their MIT texts were retrieved from the pinned upstream commits linked below (Davey package path `davey`, OpenMLS package path `openmls`). `libopus_sys` 0.3.3 bundles the codec under `opus/`; the registry archive is authoritative because its VCS metadata records a dirty working tree. Both its binding licenses and the bundled codec's COPYING and LICENSE_PLEASE_READ.txt are retained, including the upstream IETF patent-statement references.
+Davey 0.2.1 (vendored at upstream git `fbe6acf`; see `vendor/davey/SEREIN-PATCH.md`) and OpenMLS 0.8.1 omit their root license files from their registry archives. Their MIT texts were retrieved from the pinned upstream commits linked below (Davey package path `davey`, OpenMLS package path `openmls`). `libopus_sys` 0.3.3 bundles the codec under `opus/`; the registry archive is authoritative because its VCS metadata records a dirty working tree. Both its binding licenses and the bundled codec's COPYING and LICENSE_PLEASE_READ.txt are retained, including the upstream IETF patent-statement references.
 
 This directory covers newly added direct voice libraries and the bundled codec/binding notices. It is **not** a complete transitive dependency license bundle, legal opinion, patent review or platform redistribution sign-off. The full per-artifact release review remains outstanding as described in THIRD_PARTY_NOTICES.md.
 
@@ -29,7 +29,7 @@ This directory covers newly added direct voice libraries and the bundled codec/b
 | libopus_sys-LICENSE-old.txt | [source](https://docs.rs/crate/libopus_sys/0.3.3/source/LICENSE-old) | `a6c8bb45880edc99bb13feb04d69fb2f0f73b565dfe209affa60414d2aa4c1a7` |
 | libopus_sys-opus-COPYING.txt | [source](https://docs.rs/crate/libopus_sys/0.3.3/source/opus/COPYING) | `01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551` |
 | libopus_sys-opus-LICENSE_PLEASE_READ.txt | [source](https://docs.rs/crate/libopus_sys/0.3.3/source/opus/LICENSE_PLEASE_READ.txt) | `7efb4989e0cd1b256229bdf2f09300c5d14e35db0e7476bfb87fac243498273d` |
-| davey-LICENSE.txt | [source](https://raw.githubusercontent.com/Snazzah/davey/a1e2e741bea06bc3b7167a5c3792844b8975993c/LICENSE) | `90760006b6e6c76a67476de39bee25e42e584679eac5d608765355d5d54e8afa` |
+| davey-LICENSE.txt | [source](https://raw.githubusercontent.com/Snazzah/davey/fbe6acf48e2a5becdb4156c743f5502d2225509b/LICENSE) | `90760006b6e6c76a67476de39bee25e42e584679eac5d608765355d5d54e8afa` |
 | openmls-LICENSE.txt | [source](https://raw.githubusercontent.com/openmls/openmls/47dbedecad0c1fd8eb5368d582250ebfcc1e1ce6/LICENSE) | `43e5e3c4b5cca67f9ea912f7e1929702a848aa765d3b3e14f25d3838a5a5565d` |
 | hpke-rs-LICENSE-MPL-2.0.txt | [canonical Mozilla text](https://www.mozilla.org/media/MPL/2.0/index.txt) | `3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04` |
 
@@ -39,7 +39,7 @@ manifest-only patch; its original archive checksum remains recorded below and in
 
 - chacha20poly1305 0.10.1: `10cd79432192d1c0f4e1a0fef9527696cc039165d729fb41b3f4f4f354c2dc35`
 - cpal 0.18.2: `6f02e8d0327b42d3e2e4ab2119af397344eb9fc54a34bf0ddeaa1277af8681f1`
-- davey 0.1.4: `25028cc2ec8cd43138ca0d2c71d7f6019196238ebd6edea11dd35276fa85b860`
+- davey 0.2.1: vendored from upstream git `fbe6acf48e2a5becdb4156c743f5502d2225509b` (no crates.io archive; local `vendor/davey` patch, see `vendor/davey/SEREIN-PATCH.md`)
 - libopus_sys 0.3.3: `b81c32f233fb2507347a93f97b9919493be9db7ec2249ce2c3ed0c89ad8edf60`
 - openmls 0.8.1: `dcb512bfe6a55777518853ea535c6241f069cb0e8984678c117151d2a1e7e903`
 - opus2 0.4.0: `49521e33fbf825d2abc8d696506c278cb8469d0c6cc05d3785bef5c5f7ee957b`

@@ -6,17 +6,26 @@ use crate::{
 };
 use model::{Id, Member};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+/// Most people in a direct-message call.
 pub const MAX_PARTICIPANTS: usize = 64;
-pub const MAX_WATCHED_STREAMS: usize = 2;
-/// Why a join into a room already holding [`MAX_PARTICIPANTS`] people is refused.
-pub const CALL_FULL: &str = "Voice channel exceeds the 64 participant limit";
+/// People listed for the joined server call. Discord sets no such limit, so a larger call
+/// connects and is heard as usual and only this list is cut.
+pub const MAX_GUILD_PARTICIPANTS: usize = 512;
+pub const MAX_WATCHED_STREAMS: usize = 4;
+/// Why a direct-message call already holding [`MAX_PARTICIPANTS`] people is refused, or a
+/// server call with more people than its encryption group may hold.
+pub const CALL_FULL: &str = "This call has too many participants";
 /// Why a join into a guild channel at its user limit is refused.
 pub const CHANNEL_FULL: &str = "This voice channel is full";
 pub const MAX_DM_CALLS: usize = 64;
 pub const MAX_DM_CALL_BYTES: usize = MAX_DM_CALLS * size_of::<Id>();
-pub const MAX_ROSTER: usize = 4096;
-pub const MAX_ROSTER_BYTES: usize = 1024 * 1024;
-use std::fmt;
+/// People in voice across every server, named members taking about 300 bytes each.
+pub const MAX_ROSTER: usize = 16_384;
+pub const MAX_ROSTER_BYTES: usize = 6 * 1024 * 1024;
+use std::{
+	collections::{HashMap, HashSet},
+	fmt,
+};
 use zeroize::Zeroizing;
 
 pub struct Secret(Zeroizing<String>);
@@ -43,6 +52,9 @@ impl fmt::Debug for Secret {
 pub struct VoiceConnection {
 	pub channel: Id,
 	pub guild: Option<Id>,
+	/// Guild Stage channels allow transport-only encryption when Discord negotiates
+	/// `dave_protocol_version: 0`; non-Stage calls still require DAVE v1.
+	pub stage: bool,
 	pub user: Id,
 	/// Expected peer for a one-to-one DM; groups use the authenticated voice roster.
 	pub peer: Option<Id>,
@@ -90,6 +102,20 @@ pub struct Participant {
 	/// Go Live screen share announced: `self_stream`, or a private call's stream key. Viewing
 	/// still needs an explicit watch.
 	pub streaming: bool,
+	/// Stage listener state: true while in the audience (`suppress`).
+	pub suppressed: bool,
+	/// Stage hand-raise or pending moderator invite (`request_to_speak_timestamp` present).
+	pub request_to_speak: bool,
+}
+impl Participant {
+	/// Confirmed Stage speaker (unsuppressed with no pending invitation timestamp).
+	pub fn stage_speaker(&self) -> bool {
+		!self.suppressed && !self.request_to_speak
+	}
+	/// Pending moderator invitation to speak (`suppress = false` with `request_to_speak_timestamp`).
+	pub fn stage_invited(&self) -> bool {
+		!self.suppressed && self.request_to_speak
+	}
 }
 #[derive(Clone)]
 pub struct RosterEntry {
@@ -140,6 +166,10 @@ pub struct Call {
 	/// Automatic rejoin after joined media dropped: the attempt (1-based) and why it dropped.
 	/// Cleared once the replacement session connects.
 	pub reconnecting: Option<(u8, &'static str)>,
+	/// Stage listener state for this call: true while suppressed in the Stage audience.
+	pub suppressed: bool,
+	/// Whether this account currently has its hand raised in the Stage audience.
+	pub request_to_speak: bool,
 }
 impl Call {
 	pub fn watches(&self, streamer: Id) -> bool {
@@ -179,6 +209,21 @@ impl Call {
 	pub fn self_muted(&self) -> bool {
 		self.muted || self.deafened
 	}
+
+	/// Confirmed Stage speaker (or any non-Stage call, where both Stage flags stay false).
+	pub fn stage_speaker(&self) -> bool {
+		!self.suppressed && !self.request_to_speak
+	}
+
+	/// Pending moderator invitation to speak in a Stage channel; stays listen-only until accepted.
+	pub fn stage_invited(&self) -> bool {
+		!self.suppressed && self.request_to_speak
+	}
+
+	/// Listen-only Stage state (audience or pending invitation): blocks mic, camera and share.
+	pub fn stage_listen_only(&self) -> bool {
+		self.suppressed || self.request_to_speak
+	}
 }
 /// Applies one local mute (`deafen == false`) or deafen toggle to the latest `(muted, deafened)`.
 ///
@@ -207,6 +252,8 @@ pub struct State {
 	pub(crate) dm_calls: Vec<Id>,
 	/// Last reported members of each known DM call, so answering or joining shows them at once.
 	pub(crate) dm_participants: Vec<(Id, Vec<Participant>)>,
+	/// Streams announced in the active private call before their participants arrived.
+	pending_dm_streams: Vec<Id>,
 	/// Service-confirmed ringing, at most 64 calls with 64 recipient IDs each.
 	pub(crate) dm_ringing: Vec<(Id, Vec<Id>)>,
 	pub ring_error: Option<(Id, u64, &'static str)>,
@@ -216,8 +263,33 @@ pub struct State {
 	/// for obfuscated channels), so the usual view and connect checks do not end that call.
 	placed: Option<(Id, u64)>,
 	sequence: u64,
+	/// Active live Stage instances keyed by channel (`MAX_STAGE_INSTANCES` / `MAX_STAGE_INSTANCES_BYTES`).
+	pub stage_instances: Vec<model::StageInstance>,
+	pub stage_pending: bool,
+	pub stage_request: u64,
+	/// Increments each time the active call enters a pending Stage speaker invitation so UI
+	/// controls can distinguish a replaced invitation from the one pressed earlier.
+	pub stage_invite_generation: u64,
+	/// Latest local Stage participant state retained outside the shared roster so server-side
+	/// suppression/invite updates still apply when `MAX_ROSTER` or `MAX_ROSTER_BYTES` is full.
+	pub(crate) own_stage_participant: Option<(Id, Id, Participant)>,
+	pub(crate) stage_ending: Option<(Id, Id)>,
+	pub(crate) stage_write_target: Option<Id>,
+	pub(crate) stage_write_superseded: bool,
+	pub stage_error: Option<&'static str>,
 }
 impl State {
+	pub fn stage_instance(&self, channel: Id) -> Option<&model::StageInstance> {
+		self.stage_instances
+			.iter()
+			.find(|inst| inst.channel_id == channel)
+	}
+	pub(crate) fn stage_instance_bytes(&self) -> usize {
+		self.stage_instances
+			.iter()
+			.map(model::StageInstance::bytes)
+			.sum()
+	}
 	/// Bounded, retained private-call membership across conversations.
 	pub fn dm_call_participants(&self) -> impl Iterator<Item = (Id, &[Participant])> {
 		self.dm_participants
@@ -322,6 +394,52 @@ pub enum Command {
 		channel: Id,
 	},
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StageCommand {
+	SelfVoiceState {
+		guild: Id,
+		channel: Id,
+		request: u64,
+		suppress: Option<bool>,
+		request_to_speak: Option<bool>,
+	},
+	ModerateSpeaker {
+		guild: Id,
+		channel: Id,
+		user: Id,
+		request: u64,
+		suppress: bool,
+	},
+	Start {
+		guild: Id,
+		channel: Id,
+		request: u64,
+		topic: String,
+	},
+	UpdateTopic {
+		guild: Id,
+		channel: Id,
+		request: u64,
+		topic: String,
+	},
+	End {
+		guild: Id,
+		channel: Id,
+		request: u64,
+	},
+}
+impl StageCommand {
+	pub fn request(&self) -> u64 {
+		match self {
+			Self::SelfVoiceState { request, .. }
+			| Self::ModerateSpeaker { request, .. }
+			| Self::Start { request, .. }
+			| Self::UpdateTopic { request, .. }
+			| Self::End { request, .. } => *request,
+		}
+	}
+}
 pub enum Event {
 	/// Gateway accepted the current local transport candidate, scoped to its attempt.
 	SessionConfirmed {
@@ -393,6 +511,21 @@ pub enum Event {
 		deafened: bool,
 		video: bool,
 		streaming: bool,
+		suppressed: bool,
+		request_to_speak: bool,
+	},
+	StageSnapshot {
+		guild: Option<Id>,
+		instances: Vec<model::StageInstance>,
+	},
+	StageUpsert(model::StageInstance),
+	StageDelete {
+		guild: Id,
+		channel: Id,
+	},
+	StageActionResult {
+		request: u64,
+		result: Result<Option<model::StageInstance>, Failure>,
 	},
 	Server {
 		request: u64,
@@ -464,6 +597,18 @@ impl Event {
 					+ endpoint.as_ref().map_or(0, String::capacity)
 			}
 			Self::Stream { event, .. } | Self::Watch { event, .. } => event.bytes(),
+			Self::StageSnapshot { instances, .. } => {
+				instances.capacity() * size_of::<model::StageInstance>()
+					+ instances
+						.iter()
+						.map(model::StageInstance::bytes)
+						.sum::<usize>()
+			}
+			Self::StageUpsert(inst) => inst.bytes(),
+			Self::StageActionResult {
+				result: Ok(Some(inst)),
+				..
+			} => inst.bytes(),
 			_ => 0,
 		}
 	}
@@ -476,6 +621,9 @@ impl ClientState {
 		user: Id,
 	) -> Option<crate::Command> {
 		self.voice.sequence = self.voice.sequence.wrapping_add(1);
+		if self.voice.sequence == 0 {
+			self.voice.sequence = 1;
+		}
 		let request = self.voice.sequence;
 		let allowed = !self.demo
 			&& self.auth == AuthState::Authenticated
@@ -565,12 +713,15 @@ impl ClientState {
 			&& self.gateway_connected
 			&& self.has_voice_access(channel)
 	}
-	/// Why `channel` has no room for this account, if it is full: the most people a call can
-	/// hold, or a guild channel's user limit, which members allowed to move others bypass.
+	/// Why `channel` has no room for this account, if it is full: the most people a
+	/// direct-message call can hold, or a guild channel's user limit, which members allowed to
+	/// move others bypass.
 	pub fn call_full(&self, channel: Id) -> Option<&'static str> {
 		let own = self.user.as_ref().map(|user| user.id);
 		let (count, present) = match self.channel(channel) {
+			// A server channel has only the limit its settings give it.
 			Some(c) if c.guild.is_some() => {
+				c.user_limit?;
 				let mut users = self
 					.voice
 					.roster
@@ -580,12 +731,11 @@ impl ClientState {
 				let count = users.clone().count();
 				(count, users.any(|user| Some(user) == own))
 			}
-			Some(_) => (self.voice.dm_participants(channel).len(), false),
-			None => (0, false),
+			_ => {
+				return (self.voice.dm_participants(channel).len() >= MAX_PARTICIPANTS)
+					.then_some(CALL_FULL);
+			}
 		};
-		if count >= MAX_PARTICIPANTS {
-			return Some(CALL_FULL);
-		}
 		let limit = self.channel(channel).and_then(|c| c.user_limit)?;
 		// Being in the channel already, from another device, takes no extra place, even when a
 		// moderator moved people in past the limit or it was lowered.
@@ -615,7 +765,7 @@ impl ClientState {
 		) == Some(true)
 			&& self.channels.iter().any(|c| {
 				c.id == channel
-					&& ((c.guild.is_some() && c.kind == 2)
+					&& ((c.guild.is_some() && c.is_guild_voice())
 						|| (c.guild.is_none()
 							&& ((c.kind == 1 && c.recipients.len() == 1)
 								|| (c.kind == 3 && c.recipients.len() < MAX_PARTICIPANTS))))
@@ -645,6 +795,10 @@ impl ClientState {
 			&& self.auth == AuthState::Authenticated
 			&& self.has_voice_access(channel)
 			&& self.permission(channel, model::permissions::STREAM) == Some(true)
+			&& (!self.is_stage_channel(channel)
+				|| self.voice.active.as_ref().is_some_and(|call| {
+					call.channel == channel && call.phase != Phase::Failed && call.stage_speaker()
+				}))
 	}
 	pub fn start_call(&mut self, channel: Id, ring: bool) -> Option<crate::Command> {
 		self.start_call_with_mute(channel, ring, false, false)
@@ -687,12 +841,7 @@ impl ClientState {
 		}
 		let ring = ring && guild.is_none() && !self.voice.has_dm_call(channel);
 		let participants: Vec<_> = if guild.is_some() {
-			self.voice
-				.roster
-				.iter()
-				.filter(|r| r.channel == channel)
-				.map(|r| r.participant)
-				.collect()
+			self.collect_guild_participants(channel)
 		} else {
 			self.voice.dm_participants(channel).to_vec()
 		};
@@ -701,14 +850,24 @@ impl ClientState {
 			.find(|p| self.user.as_ref().is_some_and(|u| u.id == p.user));
 		let server_muted = own.is_some_and(|p| p.server_muted);
 		let server_deafened = own.is_some_and(|p| p.server_deafened);
-		let muted = muted || !self.can_speak(channel);
+		let stage = self.is_stage_channel(channel);
+		let suppressed = stage && own.is_none_or(|p| p.suppressed);
+		let request_to_speak = stage && own.is_some_and(|p| p.request_to_speak);
+		let muted = muted || (!stage && !self.can_speak(channel));
 		self.voice.sequence = self.voice.sequence.wrapping_add(1);
+		if self.voice.sequence == 0 {
+			self.voice.sequence = 1;
+		}
 		let request = self.voice.sequence;
 		self.voice.outgoing = ring.then_some((channel, request, false));
 		self.voice.ring_error = None;
 		// A join puts this account back in the channel; an older departure must not outlive it.
 		self.voice.departed = None;
 		self.voice.abandoned = None;
+		if !suppressed && request_to_speak {
+			self.voice.stage_invite_generation = self.voice.stage_invite_generation.wrapping_add(1);
+		}
+		self.voice.pending_dm_streams.clear();
 		self.voice.active = Some(Call {
 			channel,
 			guild,
@@ -725,6 +884,8 @@ impl ClientState {
 			participants,
 			error: None,
 			reconnecting: None,
+			suppressed,
+			request_to_speak,
 		});
 		if self.voice.incoming == Some(channel) {
 			self.voice.incoming = None;
@@ -761,8 +922,12 @@ impl ClientState {
 		{
 			return None;
 		}
-		let muted = call.muted || !self.can_speak(call.channel);
+		let stage = self.is_stage_channel(call.channel);
+		let muted = call.muted || (!stage && !self.can_speak(call.channel));
 		self.voice.sequence = self.voice.sequence.wrapping_add(1);
+		if self.voice.sequence == 0 {
+			self.voice.sequence = 1;
+		}
 		let request = self.voice.sequence;
 		// The join puts this account back in the channel, so an earlier departure record must not
 		// let a later rejoin skip the leave that makes its join a real one.
@@ -781,6 +946,7 @@ impl ClientState {
 	pub fn leave_call(&mut self) -> Option<crate::Command> {
 		self.voice.outgoing = None;
 		let call = self.voice.active.take()?;
+		self.voice.pending_dm_streams.clear();
 		self.voice.ring_error = None;
 		self.voice.departed = None;
 		Some(crate::Command::Voice(Command::Leave {
@@ -821,7 +987,8 @@ impl ClientState {
 		if !self.demo && !self.can_call(channel) {
 			return None;
 		}
-		let muted = muted || (!self.demo && !self.can_speak(channel));
+		let stage = self.is_stage_channel(channel);
+		let muted = muted || (!stage && !self.demo && !self.can_speak(channel));
 		let call = self.voice.active.as_mut()?;
 		if call.phase == Phase::Failed {
 			return None;
@@ -906,6 +1073,7 @@ impl ClientState {
 				{
 					self.voice.ring_error = None;
 					self.voice.active = None;
+					self.voice.pending_dm_streams.clear();
 					self.voice.outgoing = None;
 					self.voice.departed = Some((channel, request));
 					self.status = "This device's call session was replaced";
@@ -919,14 +1087,9 @@ impl ClientState {
 				channel,
 				request,
 			} => {
-				let participants = self
-					.voice
-					.roster
-					.iter()
-					.filter(|entry| entry.channel == channel)
-					.map(|entry| entry.participant)
-					.take(MAX_PARTICIPANTS)
-					.collect();
+				let own = self.user.as_ref().map(|u| u.id);
+				let channel_kind = self.channel(channel).map(model::Channel::is_stage);
+				let participants = self.collect_guild_participants(channel);
 				if let Some(call) = &mut self.voice.active
 					&& call.channel == from
 					&& call.request == request
@@ -936,9 +1099,32 @@ impl ClientState {
 					call.channel = channel;
 					self.voice.placed = Some((channel, request));
 					call.channel_started_at = None;
-					// Video belongs to the channel left behind; the microphone choice stays.
+					// Video belongs to the channel left behind; the microphone choice stays
+					// unless the new channel starts this account in the Stage audience.
 					call.camera = false;
 					call.watching = [None; MAX_WATCHED_STREAMS];
+					let was_invited = call.stage_invited();
+					match channel_kind {
+						Some(true) => {
+							let own_participant = participants.iter().find(|p| Some(p.user) == own);
+							call.suppressed = own_participant.is_none_or(|p| p.suppressed);
+							call.request_to_speak =
+								own_participant.is_some_and(|p| p.request_to_speak);
+						}
+						// Keep input blocked until destination channel metadata arrives.
+						None => {
+							call.suppressed = true;
+							call.request_to_speak = false;
+						}
+						Some(false) => {
+							call.suppressed = false;
+							call.request_to_speak = false;
+						}
+					}
+					if call.stage_invited() && (!was_invited || from != channel) {
+						self.voice.stage_invite_generation =
+							self.voice.stage_invite_generation.wrapping_add(1);
+					}
 					call.participants = participants;
 				}
 			}
@@ -951,15 +1137,20 @@ impl ClientState {
 					self.voice
 						.roster
 						.retain(|r| Some(r.guild) != guild && guild.is_some());
-				}
-				for entry in participants {
-					if guild.is_some_and(|guild| entry.guild != guild) {
-						continue;
+					if self
+						.voice
+						.own_stage_participant
+						.is_some_and(|(g, _, _)| guild.is_none() || Some(g) == guild)
+					{
+						self.voice.own_stage_participant = None;
 					}
-					if !self.update_roster(entry) {
-						break;
-					}
 				}
+				self.update_roster(
+					participants
+						.into_iter()
+						.filter(|entry| guild.is_none_or(|guild| entry.guild == guild))
+						.collect(),
+				);
 				if self.voice.preview.as_ref().is_some_and(|preview| {
 					!self.voice.roster.iter().any(|entry| {
 						entry.guild == preview.guild
@@ -1074,6 +1265,18 @@ impl ClientState {
 					if let Some(call) = &mut self.voice.active
 						&& call.channel == channel
 					{
+						for participant in &mut participants {
+							participant.streaming |=
+								self.voice.pending_dm_streams.contains(&participant.user)
+									|| call.participants.iter().any(|previous| {
+										previous.user == participant.user && previous.streaming
+									});
+						}
+						self.voice.pending_dm_streams.retain(|user| {
+							!participants
+								.iter()
+								.any(|participant| participant.user == *user)
+						});
 						if self.user.as_ref().is_some_and(|own| {
 							participants
 								.iter()
@@ -1119,9 +1322,11 @@ impl ClientState {
 				deafened,
 				video,
 				streaming,
+				suppressed,
+				request_to_speak,
 				..
 			} => {
-				let participant = Participant {
+				let mut participant = Participant {
 					user,
 					muted,
 					deafened,
@@ -1129,6 +1334,8 @@ impl ClientState {
 					server_deafened,
 					video,
 					streaming,
+					suppressed,
+					request_to_speak,
 				};
 				if let Some(guild) = guild {
 					let previous = self
@@ -1140,13 +1347,21 @@ impl ClientState {
 					self.voice
 						.roster
 						.retain(|r| r.guild != guild || r.participant.user != user);
+					if self.user.as_ref().is_some_and(|own| own.id == user)
+						&& self
+							.voice
+							.own_stage_participant
+							.is_some_and(|(g, _, _)| g == guild)
+					{
+						self.voice.own_stage_participant = None;
+					}
 					if let Some(channel) = channel {
-						self.update_roster(RosterEntry {
+						self.update_roster(vec![RosterEntry {
 							guild,
 							channel,
 							participant,
 							member: member.map(|member| *member).or(previous),
-						});
+						}]);
 					}
 				}
 				if guild.is_none() {
@@ -1168,10 +1383,14 @@ impl ClientState {
 								.find(|participant| participant.user == user)
 						})
 						.is_some_and(|participant| participant.streaming);
-					let participant = Participant {
-						streaming: participant.streaming || known_streaming,
-						..participant
-					};
+					let pending_stream =
+						self.voice.active.as_ref().is_some_and(|call| {
+							call.guild.is_none() && channel == Some(call.channel)
+						}) && self.voice.pending_dm_streams.contains(&user);
+					self.voice
+						.pending_dm_streams
+						.retain(|pending| *pending != user);
+					participant.streaming |= known_streaming || pending_stream;
 					// DM voice states arrive whether or not this device has joined; keep the
 					// known call membership current so a later join shows everyone.
 					for (id, participants) in &mut self.voice.dm_participants {
@@ -1199,15 +1418,23 @@ impl ClientState {
 				}) {
 					self.voice.preview = None;
 				}
+				let call_channel = self.voice.active.as_ref().map(|call| call.channel);
+				let call_channel_kind = call_channel
+					.and_then(|ch| self.channel(ch))
+					.map(model::Channel::is_stage);
+				let stage = call_channel_kind == Some(true);
+				let known_non_stage = call_channel_kind == Some(false);
+				let own_id = self.user.as_ref().map(|u| u.id);
 				let Some(call) = &mut self.voice.active else {
 					return;
 				};
-				if self.user.as_ref().is_some_and(|u| u.id == user) {
+				if own_id == Some(user) {
 					if request != Some(call.request) {
 						return;
 					}
 					if channel != Some(call.channel) || guild != call.guild {
 						self.voice.outgoing = None;
+						self.voice.pending_dm_streams.clear();
 						if call.phase != Phase::Failed {
 							self.voice.active = None;
 						}
@@ -1217,35 +1444,61 @@ impl ClientState {
 				if guild != call.guild {
 					return;
 				}
-				if self.user.as_ref().is_some_and(|u| u.id == user) {
+				if own_id == Some(user) {
+					let was_invited = call.stage_invited();
 					call.server_muted = server_muted;
 					call.server_deafened = server_deafened;
+					if known_non_stage {
+						call.suppressed = false;
+						call.request_to_speak = false;
+					} else {
+						// Preserve own Stage flags both for known Stage channels and while
+						// destination channel metadata has not arrived yet.
+						call.suppressed = suppressed;
+						call.request_to_speak = request_to_speak;
+						if call.stage_listen_only() {
+							call.camera = false;
+						}
+					}
+					if !was_invited && call.stage_invited() {
+						self.voice.stage_invite_generation =
+							self.voice.stage_invite_generation.wrapping_add(1);
+					}
 				}
 				let previous_streaming = call
 					.participants
 					.iter()
 					.find(|participant| participant.user == user)
 					.is_some_and(|participant| participant.streaming);
-				call.participants.retain(|p| p.user != user);
 				// Private calls carry no `self_stream`; keep what their stream key announced.
 				let streaming =
 					participant.streaming || (call.guild.is_none() && previous_streaming);
-				if channel == Some(call.channel) {
-					if self.user.as_ref().is_some_and(|own| own.id != user) {
-						self.voice.outgoing = None;
-					}
-					if call.participants.len() >= MAX_PARTICIPANTS {
-						self.disconnect_voice("Voice channel exceeds the 64 participant limit");
-						self.status = "Voice channel exceeds the 64 participant limit";
-						return;
-					}
-					call.participants.push(Participant {
-						streaming,
-						..participant
-					});
+				if channel == Some(call.channel) && own_id.is_some_and(|own| own != user) {
+					self.voice.outgoing = None;
 				}
 				if channel != Some(call.channel) || !streaming {
 					call.unwatch(user);
+				}
+				if call.guild.is_some()
+					&& (stage || call.participants.len() >= MAX_GUILD_PARTICIPANTS)
+				{
+					let call_channel = call.channel;
+					let participants = self.collect_guild_participants(call_channel);
+					if let Some(call) = &mut self.voice.active
+						&& call.channel == call_channel
+					{
+						call.participants = participants;
+					}
+				} else {
+					call.participants.retain(|p| p.user != user);
+					if channel == Some(call.channel)
+						&& (call.guild.is_some() || call.participants.len() < MAX_PARTICIPANTS)
+					{
+						call.participants.push(Participant {
+							streaming,
+							..participant
+						});
+					}
 				}
 			}
 			Event::ParticipantStream {
@@ -1254,8 +1507,11 @@ impl ClientState {
 				streaming,
 			} => {
 				// A stream key is the only live signal a private call gives for its participants.
+				let known_member = self.dm_call_participant(channel, user);
 				if let Some(call) = &mut self.voice.active
 					&& call.channel == channel
+					&& call.guild.is_none()
+					&& call.phase != Phase::Failed
 				{
 					if let Some(participant) = call
 						.participants
@@ -1263,8 +1519,17 @@ impl ClientState {
 						.find(|participant| participant.user == user)
 					{
 						participant.streaming = streaming;
+					} else if streaming
+						&& known_member
+						&& self.voice.pending_dm_streams.len() < MAX_PARTICIPANTS
+						&& !self.voice.pending_dm_streams.contains(&user)
+					{
+						self.voice.pending_dm_streams.push(user);
 					}
 					if !streaming {
+						self.voice
+							.pending_dm_streams
+							.retain(|pending| *pending != user);
 						call.unwatch(user);
 					}
 				}
@@ -1298,6 +1563,9 @@ impl ClientState {
 					if matches!(phase, Phase::Connected | Phase::Failed) {
 						self.voice.outgoing = None;
 					}
+					if phase == Phase::Failed {
+						self.voice.pending_dm_streams.clear();
+					}
 					if matches!(phase, Phase::Connected | Phase::Waiting)
 						&& call.connected_at.is_none()
 					{
@@ -1327,12 +1595,82 @@ impl ClientState {
 					&& call.request == request
 				{
 					self.voice.outgoing = None;
+					self.voice.pending_dm_streams.clear();
 					call.phase = Phase::Failed;
 					call.camera = false;
 					call.watching = [None; MAX_WATCHED_STREAMS];
 					call.reconnecting = None;
 					call.error.get_or_insert(message);
 					call.participants.clear();
+				}
+			}
+			Event::StageSnapshot { guild, instances } => {
+				if self.voice.stage_pending
+					&& let Some(target) = self.voice.stage_write_target
+					&& (guild.is_none() || self.channel(target).and_then(|c| c.guild) == guild)
+				{
+					self.voice.stage_write_superseded = true;
+				}
+				match guild {
+					Some(guild) => self
+						.voice
+						.stage_instances
+						.retain(|inst| inst.guild_id != guild),
+					None => self.voice.stage_instances.clear(),
+				}
+				for inst in instances {
+					if guild.is_some_and(|g| inst.guild_id != g) {
+						continue;
+					}
+					self.upsert_stage_instance(inst);
+				}
+			}
+			Event::StageUpsert(inst) => {
+				if self.voice.stage_pending
+					&& self.voice.stage_write_target == Some(inst.channel_id)
+				{
+					self.voice.stage_write_superseded = true;
+				}
+				self.upsert_stage_instance(inst);
+			}
+			Event::StageDelete { guild, channel } => {
+				if self.voice.stage_pending && self.voice.stage_write_target == Some(channel) {
+					self.voice.stage_write_superseded = true;
+				}
+				self.voice
+					.stage_instances
+					.retain(|inst| inst.guild_id != guild || inst.channel_id != channel);
+			}
+			Event::StageActionResult { request, result } => {
+				if request != self.voice.stage_request {
+					return;
+				}
+				self.voice.stage_pending = false;
+				let ending = self.voice.stage_ending.take();
+				let superseded = std::mem::take(&mut self.voice.stage_write_superseded);
+				self.voice.stage_write_target = None;
+				match result {
+					Ok(Some(inst)) => {
+						self.voice.stage_error = None;
+						if !superseded {
+							self.upsert_stage_instance(inst);
+						}
+					}
+					Ok(None) => {
+						self.voice.stage_error = None;
+						if let Some((channel, inst_id)) = ending {
+							self.voice
+								.stage_instances
+								.retain(|inst| inst.channel_id != channel || inst.id != inst_id);
+						}
+					}
+					Err(failure) => {
+						if failure.ends_session() && failure != Failure::Capacity {
+							self.fail(failure);
+							return;
+						}
+						self.voice.stage_error = Some(failure.label());
+					}
 				}
 			}
 			Event::SessionConfirmed { .. }
@@ -1342,56 +1680,436 @@ impl ClientState {
 			| Event::Watch { .. } => {} // The desktop consumes negotiation material; core never retains it.
 		}
 	}
-	fn update_roster(&mut self, entry: RosterEntry) -> bool {
-		if !self
-			.channels
-			.iter()
-			.any(|c| c.id == entry.channel && c.guild == Some(entry.guild) && c.kind == 2)
+	pub fn is_stage_channel(&self, channel: Id) -> bool {
+		self.channel(channel).is_some_and(model::Channel::is_stage)
+	}
+	pub fn is_stage_moderator(&self, channel: Id) -> bool {
+		self.is_stage_channel(channel)
+			&& self.permission(
+				channel,
+				model::permissions::VIEW_CHANNEL
+					| model::permissions::MANAGE_CHANNELS
+					| model::permissions::MUTE_MEMBERS
+					| model::permissions::MOVE_MEMBERS,
+			) == Some(true)
+	}
+	pub fn can_manage_stage_speakers(&self, channel: Id) -> bool {
+		self.is_stage_channel(channel)
+			&& self.permission(
+				channel,
+				model::permissions::VIEW_CHANNEL | model::permissions::MUTE_MEMBERS,
+			) == Some(true)
+	}
+	pub fn can_request_to_speak(&self, channel: Id) -> bool {
+		self.is_stage_channel(channel)
+			&& self.permission(
+				channel,
+				model::permissions::VIEW_CHANNEL | model::permissions::REQUEST_TO_SPEAK,
+			) == Some(true)
+	}
+	fn next_stage_request(&mut self) -> Option<u64> {
+		if (!self.demo && (self.auth != AuthState::Authenticated || !self.gateway_connected))
+			|| self.voice.stage_pending
 		{
-			return true;
+			return None;
+		}
+		self.voice.sequence = self.voice.sequence.wrapping_add(1);
+		if self.voice.sequence == 0 {
+			self.voice.sequence = 1;
+		}
+		let request = self.voice.sequence;
+		self.voice.stage_pending = true;
+		self.voice.stage_request = request;
+		self.voice.stage_ending = None;
+		self.voice.stage_write_target = None;
+		self.voice.stage_write_superseded = false;
+		self.voice.stage_error = None;
+		Some(request)
+	}
+	pub fn request_to_speak(&mut self, channel: Id, raise: bool) -> Option<crate::Command> {
+		let call = self.voice.active.as_ref()?;
+		let guild = call.guild?;
+		if call.channel != channel
+			|| !matches!(call.phase, Phase::Connected | Phase::Waiting)
+			|| !self.is_stage_channel(channel)
+		{
+			return None;
+		}
+		if raise {
+			if !call.suppressed || call.request_to_speak || !self.can_request_to_speak(channel) {
+				return None;
+			}
+		} else if !call.suppressed || !call.request_to_speak {
+			return None;
+		}
+		let request = self.next_stage_request()?;
+		Some(crate::Command::Stage(StageCommand::SelfVoiceState {
+			guild,
+			channel,
+			request,
+			suppress: None,
+			request_to_speak: Some(raise),
+		}))
+	}
+	/// Accept a moderator's pending invitation to speak on Stage by clearing the invite
+	/// timestamp while already unsuppressed (avoids sending `suppress: false`, which Discord
+	/// documents as requiring `MUTE_MEMBERS`). Live server behavior remains unverified.
+	pub fn accept_stage_invite(&mut self, channel: Id) -> Option<crate::Command> {
+		let call = self.voice.active.as_ref()?;
+		let guild = call.guild?;
+		if call.channel != channel
+			|| !matches!(call.phase, Phase::Connected | Phase::Waiting)
+			|| !self.is_stage_channel(channel)
+			|| !self.can_view(channel)
+			|| !call.stage_invited()
+		{
+			return None;
+		}
+		let request = self.next_stage_request()?;
+		Some(crate::Command::Stage(StageCommand::SelfVoiceState {
+			guild,
+			channel,
+			request,
+			suppress: None,
+			request_to_speak: Some(false),
+		}))
+	}
+	/// Decline a moderator's pending invitation to speak and stay in the Stage audience.
+	pub fn decline_stage_invite(&mut self, channel: Id) -> Option<crate::Command> {
+		let call = self.voice.active.as_ref()?;
+		let guild = call.guild?;
+		if call.channel != channel
+			|| !matches!(call.phase, Phase::Connected | Phase::Waiting)
+			|| !self.is_stage_channel(channel)
+			|| !self.can_view(channel)
+			|| !call.stage_invited()
+		{
+			return None;
+		}
+		let request = self.next_stage_request()?;
+		Some(crate::Command::Stage(StageCommand::SelfVoiceState {
+			guild,
+			channel,
+			request,
+			suppress: Some(true),
+			request_to_speak: None,
+		}))
+	}
+	pub fn set_self_stage_suppressed(
+		&mut self,
+		channel: Id,
+		suppress: bool,
+	) -> Option<crate::Command> {
+		let call = self.voice.active.as_ref()?;
+		let guild = call.guild?;
+		if call.channel != channel
+			|| !matches!(call.phase, Phase::Connected | Phase::Waiting)
+			|| !self.is_stage_channel(channel)
+			|| (suppress && !call.stage_speaker())
+			|| (!suppress && (!call.suppressed || !self.can_manage_stage_speakers(channel)))
+		{
+			return None;
+		}
+		let request = self.next_stage_request()?;
+		Some(crate::Command::Stage(StageCommand::SelfVoiceState {
+			guild,
+			channel,
+			request,
+			suppress: Some(suppress),
+			request_to_speak: None,
+		}))
+	}
+	pub fn moderate_stage_speaker(
+		&mut self,
+		guild: Id,
+		channel: Id,
+		user: Id,
+		suppress: bool,
+	) -> Option<crate::Command> {
+		if !self.can_manage_stage_speakers(channel)
+			|| self
+				.channel(channel)
+				.is_none_or(|c| c.guild != Some(guild) || !c.is_stage())
+			|| !self.user.as_ref().is_some_and(|own| own.id != user)
+			|| !self.voice.roster.iter().any(|entry| {
+				entry.guild == guild
+					&& entry.channel == channel
+					&& entry.participant.user == user
+					&& (entry.participant.suppressed != suppress
+						|| (suppress && entry.participant.request_to_speak))
+			}) {
+			return None;
+		}
+		let request = self.next_stage_request()?;
+		Some(crate::Command::Stage(StageCommand::ModerateSpeaker {
+			guild,
+			channel,
+			user,
+			request,
+			suppress,
+		}))
+	}
+	pub fn start_stage(&mut self, channel: Id, topic: String) -> Option<crate::Command> {
+		if !self.is_stage_moderator(channel) || self.voice.stage_instance(channel).is_some() {
+			return None;
+		}
+		let guild = self.channel(channel)?.guild?;
+		let topic = topic.trim().to_owned();
+		if !model::valid_stage_topic(&topic) {
+			return None;
+		}
+		let request = self.next_stage_request()?;
+		self.voice.stage_write_target = Some(channel);
+		Some(crate::Command::Stage(StageCommand::Start {
+			guild,
+			channel,
+			request,
+			topic,
+		}))
+	}
+	pub fn update_stage_topic(&mut self, channel: Id, topic: String) -> Option<crate::Command> {
+		if !self.is_stage_moderator(channel) || self.voice.stage_instance(channel).is_none() {
+			return None;
+		}
+		let guild = self.channel(channel)?.guild?;
+		let topic = topic.trim().to_owned();
+		if !model::valid_stage_topic(&topic) {
+			return None;
+		}
+		let request = self.next_stage_request()?;
+		self.voice.stage_write_target = Some(channel);
+		Some(crate::Command::Stage(StageCommand::UpdateTopic {
+			guild,
+			channel,
+			request,
+			topic,
+		}))
+	}
+	pub fn end_stage(&mut self, channel: Id) -> Option<crate::Command> {
+		if !self.is_stage_moderator(channel) {
+			return None;
+		}
+		let inst_id = self.voice.stage_instance(channel)?.id;
+		let guild = self.channel(channel)?.guild?;
+		let request = self.next_stage_request()?;
+		self.voice.stage_ending = Some((channel, inst_id));
+		Some(crate::Command::Stage(StageCommand::End {
+			guild,
+			channel,
+			request,
+		}))
+	}
+	fn upsert_stage_instance(&mut self, inst: model::StageInstance) {
+		if !inst.valid()
+			|| !self
+				.channel(inst.channel_id)
+				.is_some_and(|c| c.guild == Some(inst.guild_id) && c.is_stage())
+		{
+			return;
+		}
+		self.voice
+			.stage_instances
+			.retain(|existing| existing.channel_id != inst.channel_id);
+		let active = self.voice.active.as_ref().map(|call| call.channel);
+		while self.voice.stage_instances.len() >= model::MAX_STAGE_INSTANCES
+			|| self.voice.stage_instance_bytes() + inst.bytes() > model::MAX_STAGE_INSTANCES_BYTES
+		{
+			let index = self
+				.voice
+				.stage_instances
+				.iter()
+				.position(|existing| Some(existing.channel_id) != active)
+				.unwrap_or(0);
+			self.voice.stage_instances.remove(index);
+		}
+		self.voice.stage_instances.push(inst);
+	}
+	fn collect_guild_participants(&self, channel: Id) -> Vec<Participant> {
+		let own = self.user.as_ref().map(|u| u.id);
+		if !self.is_stage_channel(channel) {
+			let mut out: Vec<_> = self
+				.voice
+				.roster
+				.iter()
+				.filter(|r| r.channel == channel)
+				.map(|r| r.participant)
+				.collect();
+			if out.len() > MAX_GUILD_PARTICIPANTS {
+				// Keep this account and everyone with something to watch.
+				out.sort_by_key(|p| (Some(p.user) != own, !(p.streaming || p.video)));
+				out.truncate(MAX_GUILD_PARTICIPANTS);
+			}
+			return out;
+		}
+		let mut own_entry = None;
+		let mut speakers = Vec::new();
+		let mut requests = Vec::new();
+		let mut audience = Vec::new();
+		for r in self.voice.roster.iter().filter(|r| r.channel == channel) {
+			let p = r.participant;
+			if Some(p.user) == own {
+				own_entry = Some(p);
+			} else if p.stage_speaker() {
+				speakers.push(p);
+			} else if p.request_to_speak {
+				requests.push(p);
+			} else {
+				audience.push(p);
+			}
+		}
+		if own_entry.is_none() {
+			own_entry = self
+				.voice
+				.own_stage_participant
+				.filter(|&(_, ch, p)| ch == channel && Some(p.user) == own)
+				.map(|(_, _, p)| p);
+		}
+		let mut out = Vec::with_capacity(MAX_GUILD_PARTICIPANTS);
+		for p in own_entry
+			.into_iter()
+			.chain(speakers)
+			.chain(requests)
+			.chain(audience)
+			.take(MAX_GUILD_PARTICIPANTS)
+		{
+			out.push(p);
+		}
+		out
+	}
+	/// How soon a roster entry gives way when the roster is full; higher goes first.
+	fn roster_eviction_rank(
+		entry: &RosterEntry,
+		stage: bool,
+		own: Option<Id>,
+		active_channel: Option<Id>,
+	) -> u8 {
+		if Some(entry.participant.user) == own {
+			return 0;
+		}
+		let active = active_channel == Some(entry.channel);
+		if !stage || entry.participant.stage_speaker() {
+			if active { 1 } else { 3 }
+		} else if entry.participant.request_to_speak {
+			if active { 2 } else { 4 }
+		} else if active {
+			5
+		} else {
+			6
+		}
+	}
+	/// Adds or replaces people in voice. The roster only lists people, so past its bounds the
+	/// least important entries are left out and calls continue.
+	fn update_roster(&mut self, mut entries: Vec<RosterEntry>) {
+		// The server and Stage flag of each voice channel met, `None` for any other channel.
+		let mut rooms = HashMap::new();
+		let mut seen = HashSet::with_capacity(entries.len());
+		entries.retain(|entry| {
+			self.voice_room(&mut rooms, entry.channel)
+				.is_some_and(|(guild, _)| guild == entry.guild)
+				&& seen.insert((entry.guild, entry.participant.user))
+		});
+		if entries.is_empty() {
+			return;
 		}
 		self.voice
 			.roster
-			.retain(|r| r.guild != entry.guild || r.participant.user != entry.participant.user);
-		if self.voice.roster.len() >= MAX_ROSTER
-			|| self
-				.voice
-				.roster
-				.iter()
-				.map(RosterEntry::bytes)
-				.sum::<usize>()
-				+ entry.bytes()
-				> MAX_ROSTER_BYTES
-		{
-			self.disconnect_voice("Voice roster exceeds safe capacity; reconnect to refresh");
-			self.status = "Voice roster exceeds safe capacity; reconnect to refresh";
-			return false;
+			.retain(|r| !seen.contains(&(r.guild, r.participant.user)));
+		let own = self.user.as_ref().map(|u| u.id);
+		let active_channel = self.voice.active.as_ref().map(|call| call.channel);
+		let mut roster_bytes: usize = self.voice.roster.iter().map(RosterEntry::bytes).sum();
+		// Entries this easily given up have nothing left to replace.
+		let mut settled = u8::MAX;
+		'entries: for entry in entries {
+			let stage = self
+				.voice_room(&mut rooms, entry.channel)
+				.is_some_and(|(_, stage)| stage);
+			if own == Some(entry.participant.user) {
+				if stage {
+					self.voice.own_stage_participant =
+						Some((entry.guild, entry.channel, entry.participant));
+				} else if self
+					.voice
+					.own_stage_participant
+					.is_some_and(|(g, _, _)| g == entry.guild)
+				{
+					self.voice.own_stage_participant = None;
+				}
+			}
+			let bytes = entry.bytes();
+			if bytes > MAX_ROSTER_BYTES {
+				continue;
+			}
+			let rank = Self::roster_eviction_rank(&entry, stage, own, active_channel);
+			while self.voice.roster.len() >= MAX_ROSTER || roster_bytes + bytes > MAX_ROSTER_BYTES {
+				if rank >= settled {
+					continue 'entries;
+				}
+				let victim = self
+					.voice
+					.roster
+					.iter()
+					.enumerate()
+					.map(|(index, existing)| {
+						let stage = self
+							.voice_room(&mut rooms, existing.channel)
+							.is_some_and(|(_, stage)| stage);
+						let rank = Self::roster_eviction_rank(existing, stage, own, active_channel);
+						(index, rank)
+					})
+					.max_by_key(|&(_, rank)| rank)
+					.filter(|&(_, victim)| victim > rank);
+				let Some((index, _)) = victim else {
+					settled = rank;
+					continue 'entries;
+				};
+				roster_bytes -= self.voice.roster.remove(index).bytes();
+			}
+			roster_bytes += bytes;
+			self.voice.roster.push(entry);
 		}
-		self.voice.roster.push(entry);
-		true
+	}
+	/// A guild voice channel's server and whether it is a Stage, remembered in `rooms`.
+	fn voice_room(
+		&self,
+		rooms: &mut HashMap<Id, Option<(Id, bool)>>,
+		channel: Id,
+	) -> Option<(Id, bool)> {
+		*rooms.entry(channel).or_insert_with(|| {
+			self.channel(channel)
+				.filter(|c| c.is_guild_voice())
+				.and_then(|c| Some((c.guild?, c.is_stage())))
+		})
 	}
 	fn refresh_voice_participants(&mut self) {
-		if let Some(call) = &mut self.voice.active
+		if let Some(call) = &self.voice.active
 			&& call.guild.is_some()
 		{
-			call.participants = self
-				.voice
-				.roster
-				.iter()
-				.filter(|r| r.channel == call.channel)
-				.map(|r| r.participant)
-				.collect();
-			if let Some(own) = call
-				.participants
-				.iter()
-				.find(|p| self.user.as_ref().is_some_and(|u| u.id == p.user))
-			{
+			let channel = call.channel;
+			let stage = self.is_stage_channel(channel);
+			let participants = self.collect_guild_participants(channel);
+			let own_id = self.user.as_ref().map(|u| u.id);
+			let call = self.voice.active.as_mut().expect("active call checked");
+			call.participants = participants;
+			let mut bump_invite = false;
+			if let Some(own) = call.participants.iter().find(|p| Some(p.user) == own_id) {
+				let was_invited = call.stage_invited();
 				call.server_muted = own.server_muted;
 				call.server_deafened = own.server_deafened;
+				if stage {
+					call.suppressed = own.suppressed;
+					call.request_to_speak = own.request_to_speak;
+					if call.stage_listen_only() {
+						call.camera = false;
+					}
+				}
+				if !was_invited && call.stage_invited() {
+					bump_invite = true;
+				}
 			}
 			call.retain_live_watches();
-			if call.participants.len() > MAX_PARTICIPANTS {
-				self.disconnect_voice("Voice channel exceeds the 64 participant limit");
+			if bump_invite {
+				self.voice.stage_invite_generation =
+					self.voice.stage_invite_generation.wrapping_add(1);
 			}
 		}
 	}
@@ -1425,6 +2143,16 @@ impl ClientState {
 		self.voice.roster.retain(|r| r.channel != channel);
 		if self
 			.voice
+			.own_stage_participant
+			.is_some_and(|(_, ch, _)| ch == channel)
+		{
+			self.voice.own_stage_participant = None;
+		}
+		self.voice
+			.stage_instances
+			.retain(|inst| inst.channel_id != channel);
+		if self
+			.voice
 			.preview
 			.as_ref()
 			.is_some_and(|preview| preview.channel == channel)
@@ -1441,15 +2169,25 @@ impl ClientState {
 			.is_some_and(|c| c.channel == channel && c.phase != Phase::Failed)
 		{
 			self.voice.active = None;
+			self.voice.pending_dm_streams.clear();
 		}
 	}
 	pub fn disconnect_voice(&mut self, reason: &'static str) {
 		self.voice.outgoing = None;
 		self.voice.dm_calls.clear();
 		self.voice.dm_participants.clear();
+		self.voice.pending_dm_streams.clear();
 		self.voice.dm_ringing.clear();
 		self.voice.ring_error = None;
 		self.voice.roster.clear();
+		self.voice.own_stage_participant = None;
+		self.voice.stage_instances.clear();
+		self.voice.stage_pending = false;
+		self.voice.stage_request = 0;
+		self.voice.stage_ending = None;
+		self.voice.stage_write_target = None;
+		self.voice.stage_write_superseded = false;
+		self.voice.stage_error = None;
 		self.voice.preview = None;
 		self.voice.incoming = None;
 		if let Some(call) = &mut self.voice.active {
@@ -1489,11 +2227,16 @@ mod tests {
 				id: Id(10),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 				stickers: None,
 			}],
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(20),
 				guild: Some(Id(10)),
@@ -1507,6 +2250,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			voice: State {
 				roster: vec![RosterEntry {
@@ -1520,6 +2264,8 @@ mod tests {
 						server_deafened: false,
 						video: false,
 						streaming: true,
+						suppressed: false,
+						request_to_speak: false,
 					},
 					member: None,
 				}],
@@ -1706,6 +2452,61 @@ mod tests {
 	}
 
 	#[test]
+	fn channel_updates_change_and_clear_the_voice_bitrate() {
+		let mut state = ClientState {
+			channels: vec![Channel {
+				user_limit: None,
+				bitrate: Some(64_000),
+				topic: None,
+				slowmode: 0,
+				id: Id(20),
+				guild: Some(Id(10)),
+				kind: 2,
+				name: "Room".into(),
+				last_message: None,
+				parent_id: None,
+				position: 0,
+				recipients: vec![],
+				icon: None,
+				member_list_id: None,
+				tags: None,
+				message_count: None,
+				owner: None,
+			}],
+			..ClientState::default()
+		};
+		let patch = |bitrate| {
+			CoreEvent::ChannelChanged(model::ChannelPatch {
+				user_limit: model::Patch::Absent,
+				bitrate,
+				topic: model::Patch::Absent,
+				slowmode: model::Patch::Absent,
+				id: Id(20),
+				name: model::Patch::Absent,
+				icon: model::Patch::Absent,
+				last_message: model::Patch::Absent,
+				parent_id: model::Patch::Absent,
+				position: model::Patch::Absent,
+				kind: model::Patch::Absent,
+				message_count: model::Patch::Absent,
+				tags: model::Patch::Absent,
+				owner: model::Patch::Absent,
+			})
+		};
+		for (update, expected) in [
+			(model::Patch::Value(96_000), Some(96_000)),
+			(model::Patch::Absent, Some(96_000)),
+			(model::Patch::Null, None),
+		] {
+			state.apply(Envelope {
+				generation: state.generation,
+				event: patch(update),
+			});
+			assert_eq!(state.channel(Id(20)).unwrap().bitrate, expected);
+		}
+	}
+
+	#[test]
 	fn guild_roster_moves_mutes_limits_and_selection_never_join_implicitly() {
 		{
 			let mut state = ClientState {
@@ -1729,12 +2530,17 @@ mod tests {
 					id: Id(10),
 					name: "Synthetic".into(),
 					icon: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 					emojis: None,
 				}],
 				channels: [20, 21]
 					.into_iter()
 					.map(|id| Channel {
 						user_limit: None,
+						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: Some(Id(10)),
@@ -1748,6 +2554,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					})
 					.collect(),
 				..ClientState::default()
@@ -1764,6 +2571,8 @@ mod tests {
 					server_deafened: false,
 					video: false,
 					streaming: false,
+					suppressed: false,
+					request_to_speak: false,
 				},
 				member: None,
 			};
@@ -1802,7 +2611,8 @@ mod tests {
 			let unix_seconds = SystemTime::now()
 				.duration_since(UNIX_EPOCH)
 				.unwrap()
-				.as_secs() - 3663;
+				.as_secs()
+				- 3663;
 			state.apply_voice(Event::ChannelStarted {
 				guild: Id(10),
 				channel: Id(20),
@@ -1817,7 +2627,8 @@ mod tests {
 					.channel_started_at
 					.unwrap()
 					.elapsed()
-					.as_secs() >= 3663
+					.as_secs()
+					>= 3663
 			);
 			state.apply_voice(Event::Progress {
 				channel: Id(20),
@@ -1849,6 +2660,8 @@ mod tests {
 				server_deafened: true,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			});
 			assert!(state.voice.active.as_ref().unwrap().participants.is_empty());
 			assert_eq!(
@@ -1899,17 +2712,43 @@ mod tests {
 				participants: vec![oversized],
 			});
 			assert!(state.voice.roster.is_empty());
-			assert!(state.status.contains("capacity"));
+			// A busy channel without a user limit of its own takes any number of people.
 			state.apply_voice(Event::Snapshot {
 				guild: None,
 				partial: false,
-				participants: (1..=MAX_PARTICIPANTS as u64)
-					.map(|user| entry(user, 20))
-					.collect(),
+				participants: (100..350).map(|user| entry(user, 20)).collect(),
 			});
 			state.leave_call();
 			state.gateway_connected = true;
-			assert!(state.start_call(Id(20), false).is_none());
+			assert!(state.start_call(Id(20), false).is_some());
+			let joined = |state: &ClientState| {
+				let call = state.voice.active.as_ref().unwrap();
+				assert_ne!(call.phase, Phase::Failed);
+				call.participants.len()
+			};
+			assert_eq!(joined(&state), 250);
+			// Past the list's own bound the call goes on, and nobody more is listed.
+			for user in 350..=100 + MAX_GUILD_PARTICIPANTS as u64 {
+				state.apply_voice(Event::State {
+					guild: Some(Id(10)),
+					channel: Some(Id(20)),
+					user: Id(user),
+					request: None,
+					session: None,
+					negotiation_revision: None,
+					member: None,
+					muted: false,
+					deafened: false,
+					server_muted: false,
+					server_deafened: false,
+					video: false,
+					streaming: false,
+					suppressed: false,
+					request_to_speak: false,
+				});
+			}
+			assert_eq!(joined(&state), MAX_GUILD_PARTICIPANTS);
+			state.leave_call();
 			state.apply(Envelope {
 				generation: state.generation,
 				event: CoreEvent::Unavailable(Id(20)),
@@ -2013,12 +2852,17 @@ mod tests {
 					id: Id(10),
 					name: "Synthetic".into(),
 					icon: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
 					emojis: None,
 				}],
 				channels: [20, 21]
 					.into_iter()
 					.map(|id| Channel {
 						user_limit: None,
+						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: Id(id),
 						guild: Some(Id(10)),
@@ -2032,6 +2876,7 @@ mod tests {
 						member_list_id: None,
 						tags: None,
 						message_count: None,
+						owner: None,
 					})
 					.collect(),
 				..ClientState::default()
@@ -2079,6 +2924,8 @@ mod tests {
 					server_deafened: false,
 					video: false,
 					streaming: false,
+					suppressed: false,
+					request_to_speak: false,
 				},
 				member: None,
 			};
@@ -2127,6 +2974,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			});
 			assert_eq!(state.voice.roster.len(), 2);
 			assert!(
@@ -2190,6 +3039,8 @@ mod tests {
 			}),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				last_message: None,
 				id: Id(2),
@@ -2213,6 +3064,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..ClientState::default()
 		}
@@ -2312,6 +3164,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			});
 		assert!(state.ring_recipient(Id(2), request, Id(3), false).is_none());
 		state.voice.active.as_mut().unwrap().guild = Some(Id(10));
@@ -2485,6 +3339,8 @@ mod tests {
 				}),
 				channels: vec![Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(2),
@@ -2508,6 +3364,7 @@ mod tests {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				}],
 				..ClientState::default()
 			};
@@ -2519,6 +3376,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			};
 			// CALL_CREATE arrives before this device joins; the caller must not be forgotten.
 			state.apply_voice(Event::Call {
@@ -2547,6 +3406,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			});
 			let call = state.voice.active.as_ref().unwrap();
 			assert!(call.participants.is_empty());
@@ -2567,6 +3428,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			});
 			assert!(state.start_call(Id(2), false).is_some());
 			let seeded = &state.voice.active.as_ref().unwrap().participants;
@@ -2688,6 +3551,8 @@ mod tests {
 						deafened: false,
 						video: false,
 						streaming: false,
+						suppressed: false,
+						request_to_speak: false,
 					}),
 					"peer-call" => state.apply_voice(Event::Call {
 						channel: Id(2),
@@ -2700,6 +3565,8 @@ mod tests {
 							server_deafened: false,
 							video: false,
 							streaming: false,
+							suppressed: false,
+							request_to_speak: false,
 						}]),
 						unavailable: false,
 					}),
@@ -2719,12 +3586,12 @@ mod tests {
 	}
 
 	#[test]
-	fn two_watches_are_bounded_and_a_departure_releases_only_its_slot() {
+	fn four_watches_are_bounded_and_a_departure_releases_only_its_slot() {
 		let mut state = dm_state();
 		state.start_call(Id(2), false).unwrap();
 		let call = state.voice.active.as_mut().unwrap();
 		call.phase = Phase::Connected;
-		call.participants = [1, 3, 4, 5]
+		call.participants = [1, 3, 4, 5, 6, 7]
 			.into_iter()
 			.map(|user| Participant {
 				user: Id(user),
@@ -2734,6 +3601,8 @@ mod tests {
 				server_deafened: false,
 				video: false,
 				streaming: true,
+				suppressed: false,
+				request_to_speak: false,
 			})
 			.collect();
 
@@ -2741,6 +3610,8 @@ mod tests {
 		assert_eq!(state.watch_stream(Id(3)), Some(()));
 		assert_eq!(state.watch_stream(Id(3)), None);
 		assert_eq!(state.watch_stream(Id(4)), Some(()));
+		assert_eq!(state.watch_stream(Id(6)), Some(()));
+		assert_eq!(state.watch_stream(Id(7)), Some(()));
 		assert_eq!(state.watch_stream(Id(5)), None);
 		state.apply_voice(Event::ParticipantStream {
 			channel: Id(2),
@@ -2750,13 +3621,72 @@ mod tests {
 		assert_eq!(state.watch_stream(Id(5)), Some(()));
 		assert_eq!(
 			state.voice.active.as_ref().unwrap().watching,
-			[Some(Id(5)), Some(Id(4))]
+			[Some(Id(5)), Some(Id(4)), Some(Id(6)), Some(Id(7))]
 		);
 		state.stop_watching(Id(5));
 		assert_eq!(
 			state.voice.active.as_ref().unwrap().watching,
-			[None, Some(Id(4))]
+			[None, Some(Id(4)), Some(Id(6)), Some(Id(7))]
 		);
+	}
+
+	#[test]
+	fn a_private_stream_announced_before_the_roster_can_be_watched() {
+		for (snapshot, stopped) in [(true, false), (false, false), (true, true)] {
+			let mut state = dm_state();
+			state.start_call(Id(2), false).unwrap();
+			state.voice.active.as_mut().unwrap().phase = Phase::Connected;
+			state.apply_voice(Event::ParticipantStream {
+				channel: Id(2),
+				user: Id(3),
+				streaming: true,
+			});
+			if stopped {
+				state.apply_voice(Event::ParticipantStream {
+					channel: Id(2),
+					user: Id(3),
+					streaming: false,
+				});
+			}
+			let peer = Participant {
+				user: Id(3),
+				muted: false,
+				deafened: false,
+				server_muted: false,
+				server_deafened: false,
+				video: false,
+				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
+			};
+			state.apply_voice(if snapshot {
+				Event::Call {
+					channel: Id(2),
+					ringing: None,
+					participants: Some(vec![peer]),
+					unavailable: false,
+				}
+			} else {
+				Event::State {
+					guild: None,
+					member: None,
+					server_muted: false,
+					server_deafened: false,
+					request: None,
+					channel: Some(Id(2)),
+					user: Id(3),
+					session: None,
+					negotiation_revision: None,
+					muted: false,
+					deafened: false,
+					video: false,
+					streaming: false,
+					suppressed: false,
+					request_to_speak: false,
+				}
+			});
+			assert_eq!(state.watch_stream(Id(3)), (!stopped).then_some(()));
+		}
 	}
 
 	#[test]
@@ -2771,6 +3701,8 @@ mod tests {
 			server_deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		};
 		let call = state.voice.active.as_mut().unwrap();
 		call.participants = vec![peer];
@@ -2798,6 +3730,8 @@ mod tests {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		let call = state.voice.active.as_ref().unwrap();
 		assert!(
@@ -2868,5 +3802,804 @@ mod tests {
 				.any(|participant| participant.user == Id(3) && participant.streaming),
 			"a rejoined call keeps the retained stream"
 		);
+	}
+
+	fn stage_state(allow_bits: u128) -> ClientState {
+		let mut state = stream_preview_state();
+		state.voice.roster.clear();
+		state.channels.push(Channel {
+			user_limit: None,
+			bitrate: None,
+			topic: None,
+			slowmode: 0,
+			id: Id(38),
+			guild: Some(Id(10)),
+			kind: 13,
+			name: "town-hall".into(),
+			last_message: None,
+			parent_id: None,
+			position: 1,
+			recipients: vec![],
+			icon: None,
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+			owner: None,
+		});
+		state
+			.permissions
+			.replace(model::permissions::Snapshot {
+				guilds: vec![model::permissions::Guild {
+					id: Id(10),
+					owner: Some(Id(999)),
+					roles: Some(vec![model::permissions::Role {
+						name: String::new(),
+						color: 0,
+						secondary_color: None,
+						tertiary_color: None,
+						position: 0,
+						hoist: false,
+						managed: false,
+						id: Id(10),
+						bits: allow_bits,
+					}]),
+					member: Some(model::permissions::Member {
+						roles: vec![],
+						timeout_until: None,
+					}),
+				}],
+				channels: vec![
+					model::permissions::Channel {
+						id: Id(20),
+						guild: Id(10),
+						overwrites: Some(vec![]),
+					},
+					model::permissions::Channel {
+						id: Id(38),
+						guild: Id(10),
+						overwrites: Some(vec![]),
+					},
+				],
+			})
+			.unwrap();
+		state
+	}
+
+	#[test]
+	fn stage_suppression_blocks_media_and_clears_camera_when_moved_to_audience() {
+		use model::permissions as p;
+		let mut state = stage_state(p::VIEW_CHANNEL | p::CONNECT | p::STREAM | p::REQUEST_TO_SPEAK);
+		assert!(state.can_call(Id(38)));
+		assert!(state.can_request_to_speak(Id(38)));
+
+		// Joining a Stage starts suppressed without clobbering the user's mute preference;
+		// camera, stream and speak are all denied while suppressed.
+		let Some(crate::Command::Voice(Command::Join { request, .. })) =
+			state.start_call(Id(38), false)
+		else {
+			panic!("expected stage join");
+		};
+		let call = state.voice.active.as_ref().unwrap();
+		assert!(call.suppressed);
+		assert!(!call.muted);
+		assert!(!state.can_speak(Id(38)));
+		assert!(!state.can_camera(Id(38)));
+		assert!(!state.can_stream(Id(38)));
+		assert!(state.set_call_camera(true).is_none());
+
+		state.apply_voice(Event::Progress {
+			channel: Id(38),
+			request,
+			phase: Phase::Connected,
+		});
+		// Raising and lowering hand while suppressed builds StageCommand::SelfVoiceState.
+		assert!(state.request_to_speak(Id(38), true).is_some());
+		let raise_req = state.voice.stage_request;
+		state.apply_voice(Event::StageActionResult {
+			request: raise_req,
+			result: Ok(None),
+		});
+		// Non-moderator cannot unsuppress self.
+		assert!(state.set_self_stage_suppressed(Id(38), false).is_none());
+
+		// Pending speaker invitation (`suppressed = false`, `request_to_speak = true`) stays
+		// listen-only until the user accepts; non-moderator can accept or decline.
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(request),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: false,
+			request_to_speak: true,
+		});
+		assert!(state.voice.active.as_ref().unwrap().stage_invited());
+		let first_invite_gen = state.voice.stage_invite_generation;
+		assert!(first_invite_gen >= 1);
+		// Withdrawing and re-issuing an invitation increments stage_invite_generation so held
+		// presses from the prior invite cannot accept or decline the replacement.
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(request),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: true,
+			request_to_speak: false,
+		});
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(request),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: false,
+			request_to_speak: true,
+		});
+		assert_eq!(state.voice.stage_invite_generation, first_invite_gen + 1);
+		assert!(!state.can_speak(Id(38)));
+		assert!(!state.can_camera(Id(38)));
+		assert!(!state.can_stream(Id(38)));
+		let Some(crate::Command::Stage(StageCommand::SelfVoiceState {
+			request: accept_req,
+			suppress: None,
+			request_to_speak: Some(false),
+			..
+		})) = state.accept_stage_invite(Id(38))
+		else {
+			panic!("expected accept_stage_invite command");
+		};
+		state.apply_voice(Event::StageActionResult {
+			request: accept_req,
+			result: Ok(None),
+		});
+		assert!(state.decline_stage_invite(Id(38)).is_some());
+		let decline_req = state.voice.stage_request;
+		state.apply_voice(Event::StageActionResult {
+			request: decline_req,
+			result: Ok(None),
+		});
+
+		// Revoking VIEW_CHANNEL blocks invite acceptance and decline while keeping the call
+		// leaveable.
+		let mut hidden_invite = stage_state(p::CONNECT);
+		hidden_invite.voice.active = Some(Call {
+			channel: Id(38),
+			guild: Some(Id(10)),
+			connected_at: None,
+			channel_started_at: None,
+			server_muted: false,
+			server_deafened: false,
+			request: 1,
+			phase: Phase::Connected,
+			muted: false,
+			deafened: false,
+			participants: Vec::new(),
+			camera: false,
+			watching: [None; MAX_WATCHED_STREAMS],
+			error: None,
+			reconnecting: None,
+			suppressed: false,
+			request_to_speak: true,
+		});
+		assert!(hidden_invite.voice.active.as_ref().unwrap().stage_invited());
+		assert!(!hidden_invite.can_view(Id(38)));
+		assert!(hidden_invite.accept_stage_invite(Id(38)).is_none());
+		assert!(hidden_invite.decline_stage_invite(Id(38)).is_none());
+		assert!(hidden_invite.leave_call().is_some());
+
+		// Confirmed speaker (`suppressed = false`, `request_to_speak = false`): speaking, camera
+		// and stream become allowed, and the user's unmuted preference stays in sync.
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(request),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
+		});
+		assert!(!state.voice.active.as_ref().unwrap().muted);
+		assert!(state.can_speak(Id(38)));
+		assert!(state.can_camera(Id(38)));
+		assert!(state.can_stream(Id(38)));
+		assert!(state.set_call_camera(true).is_some());
+		assert!(state.voice.active.as_ref().unwrap().camera);
+
+		// Moderator moves user back to audience (`suppressed = true`): camera clears, mute choice stays.
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(request),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: true,
+			request_to_speak: false,
+		});
+		let call = state.voice.active.as_ref().unwrap();
+		assert!(call.suppressed);
+		assert!(!call.muted);
+		assert!(!call.camera);
+		assert!(!state.can_speak(Id(38)));
+		assert!(!state.can_camera(Id(38)));
+
+		// Moving into an unknown Stage channel before its channel metadata arrives keeps
+		// suppression active when the Stage channel metadata later arrives.
+		state.apply_voice(Event::Moved {
+			from: Id(38),
+			channel: Id(39),
+			request,
+		});
+		assert!(state.voice.active.as_ref().unwrap().suppressed);
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(request),
+			channel: Some(Id(39)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: true,
+			request_to_speak: false,
+		});
+		state.apply(Envelope {
+			generation: state.generation,
+			event: CoreEvent::ChannelCreated(Channel {
+				id: Id(39),
+				guild: Some(Id(10)),
+				kind: 13,
+				name: "late-stage".into(),
+				user_limit: None,
+				bitrate: None,
+				topic: None,
+				slowmode: 0,
+				last_message: None,
+				parent_id: None,
+				position: 2,
+				recipients: vec![],
+				icon: None,
+				member_list_id: None,
+				tags: None,
+				message_count: None,
+				owner: None,
+			}),
+		});
+		assert!(state.voice.active.as_ref().unwrap().suppressed);
+		assert!(!state.can_speak(Id(39)));
+	}
+
+	#[test]
+	fn stage_participants_allow_over_64_and_cap_at_512_keeping_speakers() {
+		use model::permissions as p;
+		let mut state = stage_state(p::VIEW_CHANNEL | p::CONNECT);
+		let mut entries = Vec::new();
+		for i in 0..600u64 {
+			entries.push(RosterEntry {
+				guild: Id(10),
+				channel: Id(38),
+				participant: Participant {
+					user: Id(1000 + i),
+					muted: true,
+					deafened: false,
+					server_muted: false,
+					server_deafened: false,
+					video: false,
+					streaming: false,
+					// Put speakers after 550 audience members to verify tier prioritization.
+					suppressed: i < 595,
+					request_to_speak: i == 550,
+				},
+				member: None,
+			});
+		}
+		state.apply_voice(Event::Snapshot {
+			partial: false,
+			guild: Some(Id(10)),
+			participants: entries,
+		});
+		assert!(state.start_call(Id(38), false).is_some());
+		let call = state.voice.active.as_ref().unwrap();
+		assert_eq!(call.participants.len(), MAX_GUILD_PARTICIPANTS);
+		assert_eq!(
+			call.participants.iter().filter(|p| !p.suppressed).count(),
+			5,
+			"all speakers must be retained past audience cap"
+		);
+		assert!(
+			call.participants
+				.iter()
+				.any(|p| p.user == Id(1550) && p.request_to_speak)
+		);
+
+		// Another speaker arriving via Event::State evicts a plain audience member without dropping.
+		state.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: None,
+			channel: Some(Id(38)),
+			user: Id(9001),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
+		});
+		let call = state.voice.active.as_ref().unwrap();
+		assert_ne!(call.phase, Phase::Failed);
+		assert_eq!(call.participants.len(), MAX_GUILD_PARTICIPANTS);
+		assert!(
+			call.participants
+				.iter()
+				.any(|p| p.user == Id(9001) && !p.suppressed)
+		);
+
+		// 512 remote speakers listed ahead of local account + a waiting hand-raiser:
+		// local account keeps a reserved slot, and demoting a speaker admits the hand-raiser.
+		let mut crowded = stage_state(p::VIEW_CHANNEL | p::CONNECT);
+		let mut full_speakers = Vec::new();
+		for i in 0..512u64 {
+			full_speakers.push(RosterEntry {
+				guild: Id(10),
+				channel: Id(38),
+				participant: Participant {
+					user: Id(2000 + i),
+					muted: false,
+					deafened: false,
+					server_muted: false,
+					server_deafened: false,
+					video: false,
+					streaming: false,
+					suppressed: false,
+					request_to_speak: false,
+				},
+				member: None,
+			});
+		}
+		// Add a waiting hand-raiser and the local audience member after all 512 speakers.
+		full_speakers.push(RosterEntry {
+			guild: Id(10),
+			channel: Id(38),
+			participant: Participant {
+				user: Id(8888),
+				muted: false,
+				deafened: false,
+				server_muted: false,
+				server_deafened: false,
+				video: false,
+				streaming: false,
+				suppressed: true,
+				request_to_speak: true,
+			},
+			member: None,
+		});
+		full_speakers.push(RosterEntry {
+			guild: Id(10),
+			channel: Id(38),
+			participant: Participant {
+				user: Id(1),
+				muted: false,
+				deafened: false,
+				server_muted: false,
+				server_deafened: false,
+				video: false,
+				streaming: false,
+				suppressed: true,
+				request_to_speak: false,
+			},
+			member: None,
+		});
+		crowded.apply_voice(Event::Snapshot {
+			partial: false,
+			guild: Some(Id(10)),
+			participants: full_speakers,
+		});
+		assert!(crowded.start_call(Id(38), false).is_some());
+		let call = crowded.voice.active.as_ref().unwrap();
+		assert_eq!(call.participants.len(), MAX_GUILD_PARTICIPANTS);
+		assert!(
+			call.participants.iter().any(|p| p.user == Id(1)),
+			"local account must reserve a slot ahead of 512 remote speakers"
+		);
+		// Demote two remote speakers to audience; waiting hand-raiser Id(8888) fills the freed slot.
+		for user in [Id(2000), Id(2001)] {
+			crowded.apply_voice(Event::State {
+				guild: Some(Id(10)),
+				member: None,
+				server_muted: false,
+				server_deafened: false,
+				request: None,
+				channel: Some(Id(38)),
+				user,
+				session: None,
+				negotiation_revision: None,
+				muted: false,
+				deafened: false,
+				video: false,
+				streaming: false,
+				suppressed: true,
+				request_to_speak: false,
+			});
+		}
+		let call = crowded.voice.active.as_ref().unwrap();
+		assert_eq!(call.participants.len(), MAX_GUILD_PARTICIPANTS);
+		assert!(
+			call.participants
+				.iter()
+				.any(|p| p.user == Id(8888) && p.request_to_speak),
+			"waiting hand-raiser must fill slot when speakers drop to audience"
+		);
+
+		// Filling the shared MAX_ROSTER with Stage audience members must keep the active
+		// call alive and within bounds instead of disconnecting voice.
+		let mut giant = stage_state(p::VIEW_CHANNEL | p::CONNECT);
+		let Some(crate::Command::Voice(Command::Join {
+			request: giant_req, ..
+		})) = giant.start_call(Id(38), false)
+		else {
+			panic!("expected stage join");
+		};
+		giant.apply_voice(Event::Progress {
+			channel: Id(38),
+			request: giant_req,
+			phase: Phase::Connected,
+		});
+		giant.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(giant_req),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: true,
+			request_to_speak: false,
+		});
+		let audience = |i: u64| RosterEntry {
+			guild: Id(10),
+			channel: Id(38),
+			participant: Participant {
+				user: Id(10_000 + i),
+				muted: false,
+				deafened: false,
+				server_muted: false,
+				server_deafened: false,
+				video: false,
+				streaming: false,
+				suppressed: true,
+				request_to_speak: false,
+			},
+			member: None,
+		};
+		giant.apply_voice(Event::Snapshot {
+			partial: true,
+			guild: Some(Id(10)),
+			participants: (0..MAX_ROSTER as u64).map(audience).collect(),
+		});
+		for i in MAX_ROSTER as u64..MAX_ROSTER as u64 + 10 {
+			giant.apply_voice(Event::State {
+				guild: Some(Id(10)),
+				member: None,
+				server_muted: false,
+				server_deafened: false,
+				request: None,
+				channel: Some(Id(38)),
+				user: Id(10_000 + i),
+				session: None,
+				negotiation_revision: None,
+				muted: false,
+				deafened: false,
+				video: false,
+				streaming: false,
+				suppressed: true,
+				request_to_speak: false,
+			});
+		}
+		assert_eq!(giant.voice.roster.len(), MAX_ROSTER);
+		assert_eq!(giant.voice.active.as_ref().unwrap().phase, Phase::Connected);
+		assert!(
+			giant
+				.voice
+				.roster
+				.iter()
+				.any(|r| r.participant.user == Id(1))
+		);
+
+		// Even when the shared roster is completely full of non-Stage regular voice entries
+		// (so zero Stage victims exist), local Stage suppression/invite snapshots must still
+		// update the active call without disconnecting or exceeding MAX_ROSTER.
+		let mut full_regular = stage_state(p::VIEW_CHANNEL | p::CONNECT | p::STREAM);
+		let Some(crate::Command::Voice(Command::Join {
+			request: full_req, ..
+		})) = full_regular.start_call(Id(38), false)
+		else {
+			panic!("expected stage join");
+		};
+		full_regular.apply_voice(Event::Progress {
+			channel: Id(38),
+			request: full_req,
+			phase: Phase::Connected,
+		});
+		full_regular.apply_voice(Event::State {
+			guild: Some(Id(10)),
+			member: None,
+			server_muted: false,
+			server_deafened: false,
+			request: Some(full_req),
+			channel: Some(Id(38)),
+			user: Id(1),
+			session: None,
+			negotiation_revision: None,
+			muted: false,
+			deafened: false,
+			video: false,
+			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
+		});
+		assert!(full_regular.set_call_camera(true).is_some());
+		assert!(full_regular.voice.active.as_ref().unwrap().stage_speaker());
+		assert!(full_regular.can_stream(Id(38)));
+		full_regular.voice.roster.clear();
+		for i in 0..MAX_ROSTER as u64 {
+			full_regular.voice.roster.push(RosterEntry {
+				guild: Id(10),
+				channel: Id(37),
+				participant: Participant {
+					user: Id(50_000 + i),
+					muted: false,
+					deafened: false,
+					server_muted: false,
+					server_deafened: false,
+					video: false,
+					streaming: false,
+					suppressed: false,
+					request_to_speak: false,
+				},
+				member: None,
+			});
+		}
+		full_regular.apply_voice(Event::Snapshot {
+			partial: true,
+			guild: Some(Id(10)),
+			participants: vec![RosterEntry {
+				guild: Id(10),
+				channel: Id(38),
+				participant: Participant {
+					user: Id(1),
+					muted: false,
+					deafened: false,
+					server_muted: false,
+					server_deafened: false,
+					video: false,
+					streaming: false,
+					suppressed: true,
+					request_to_speak: false,
+				},
+				member: None,
+			}],
+		});
+		assert_eq!(full_regular.voice.roster.len(), MAX_ROSTER);
+		let active = full_regular.voice.active.as_ref().unwrap();
+		assert_eq!(active.phase, Phase::Connected);
+		assert!(active.suppressed);
+		assert!(!active.stage_speaker());
+		assert!(!active.camera);
+		assert!(!full_regular.can_stream(Id(38)));
+
+		let prev_invite_gen = full_regular.voice.stage_invite_generation;
+		full_regular.apply_voice(Event::Snapshot {
+			partial: true,
+			guild: Some(Id(10)),
+			participants: vec![RosterEntry {
+				guild: Id(10),
+				channel: Id(38),
+				participant: Participant {
+					user: Id(1),
+					muted: false,
+					deafened: false,
+					server_muted: false,
+					server_deafened: false,
+					video: false,
+					streaming: false,
+					suppressed: false,
+					request_to_speak: true,
+				},
+				member: None,
+			}],
+		});
+		assert_eq!(full_regular.voice.roster.len(), MAX_ROSTER);
+		assert!(full_regular.voice.active.as_ref().unwrap().stage_invited());
+		assert_eq!(
+			full_regular.voice.stage_invite_generation,
+			prev_invite_gen + 1
+		);
+	}
+
+	#[test]
+	fn stage_moderator_and_instance_lifecycle_are_gated_and_bounded() {
+		use model::permissions as p;
+		let mut non_mod = stage_state(p::VIEW_CHANNEL | p::CONNECT | p::MUTE_MEMBERS);
+		assert!(non_mod.can_manage_stage_speakers(Id(38)));
+		assert!(!non_mod.is_stage_moderator(Id(38)));
+		assert!(non_mod.start_stage(Id(38), "Q&A".into()).is_none());
+
+		let mut state = stage_state(
+			p::VIEW_CHANNEL | p::CONNECT | p::MANAGE_CHANNELS | p::MUTE_MEMBERS | p::MOVE_MEMBERS,
+		);
+		assert!(state.is_stage_moderator(Id(38)));
+		assert!(state.start_stage(Id(38), "   ".into()).is_none());
+		let Some(crate::Command::Stage(StageCommand::Start { request, topic, .. })) =
+			state.start_stage(Id(38), " Town Hall ".into())
+		else {
+			panic!("expected Start Stage command");
+		};
+		assert_eq!(topic, "Town Hall");
+		assert!(state.voice.stage_pending);
+		assert!(state.start_stage(Id(38), "Second".into()).is_none());
+
+		let inst = model::StageInstance {
+			id: Id(500),
+			guild_id: Id(10),
+			channel_id: Id(38),
+			topic: "Town Hall".into(),
+			privacy_level: model::STAGE_PRIVACY_GUILD_ONLY,
+		};
+		state.apply_voice(Event::StageActionResult {
+			request,
+			result: Ok(Some(inst.clone())),
+		});
+		assert!(!state.voice.stage_pending);
+		assert_eq!(state.voice.stage_instance(Id(38)), Some(&inst));
+
+		// A late StageActionResult after disconnect_voice must be ignored and not overwrite fresh state.
+		let Some(crate::Command::Stage(StageCommand::UpdateTopic {
+			request: stale_req, ..
+		})) = state.update_stage_topic(Id(38), "Old Edit".into())
+		else {
+			panic!("expected UpdateTopic command");
+		};
+		state.disconnect_voice("disconnected");
+		assert_eq!(state.voice.stage_request, 0);
+		let fresh = model::StageInstance {
+			id: Id(501),
+			topic: "Fresh Topic".into(),
+			..inst.clone()
+		};
+		state.apply_voice(Event::StageUpsert(fresh.clone()));
+		state.apply_voice(Event::StageActionResult {
+			request: stale_req,
+			result: Ok(Some(model::StageInstance {
+				topic: "Stale Topic".into(),
+				..inst.clone()
+			})),
+		});
+		assert_eq!(state.voice.stage_instance(Id(38)), Some(&fresh));
+
+		// A newer Gateway topic update arriving while UpdateTopic is in flight supersedes the
+		// older REST response, and a pending End bound to an old instance ID preserves a new one.
+		let Some(crate::Command::Stage(StageCommand::UpdateTopic {
+			request: edit_req, ..
+		})) = state.update_stage_topic(Id(38), "My Edit".into())
+		else {
+			panic!("expected UpdateTopic command");
+		};
+		let gw_newer = model::StageInstance {
+			id: Id(501),
+			topic: "Gateway Newer Topic".into(),
+			..inst.clone()
+		};
+		state.apply_voice(Event::StageUpsert(gw_newer.clone()));
+		state.apply_voice(Event::StageActionResult {
+			request: edit_req,
+			result: Ok(Some(model::StageInstance {
+				id: Id(501),
+				topic: "My Edit".into(),
+				..inst.clone()
+			})),
+		});
+		assert!(!state.voice.stage_pending);
+		assert_eq!(state.voice.stage_instance(Id(38)), Some(&gw_newer));
+
+		let Some(crate::Command::Stage(StageCommand::End {
+			request: end_req, ..
+		})) = state.end_stage(Id(38))
+		else {
+			panic!("expected End command");
+		};
+		let replacement = model::StageInstance {
+			id: Id(502),
+			topic: "Replacement Stage".into(),
+			..inst.clone()
+		};
+		state.apply_voice(Event::StageDelete {
+			guild: Id(10),
+			channel: Id(38),
+		});
+		state.apply_voice(Event::StageUpsert(replacement.clone()));
+		state.apply_voice(Event::StageActionResult {
+			request: end_req,
+			result: Ok(None),
+		});
+		assert_eq!(state.voice.stage_instance(Id(38)), Some(&replacement));
+
+		state.apply_voice(Event::StageDelete {
+			guild: Id(10),
+			channel: Id(38),
+		});
+		assert!(state.voice.stage_instance(Id(38)).is_none());
+
+		// Snapshot ignores invalid or non-stage channels and stays bounded.
+		state.apply_voice(Event::StageSnapshot {
+			guild: Some(Id(10)),
+			instances: vec![
+				model::StageInstance {
+					channel_id: Id(20), // regular voice channel
+					..inst.clone()
+				},
+				model::StageInstance {
+					topic: "x".repeat(model::MAX_STAGE_TOPIC_CHARS + 1),
+					..inst.clone()
+				},
+				inst,
+			],
+		});
+		assert_eq!(state.voice.stage_instances.len(), 1);
 	}
 }

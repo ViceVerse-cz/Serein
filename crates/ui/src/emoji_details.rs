@@ -169,13 +169,12 @@ pub(crate) fn show(
 				});
 			});
 		});
-	response.context_menu(|ui| {
-		if ui
-			.button(crate::i18n::translate("emoji-details-show-copy-emoji"))
-			.clicked()
+	crate::menu::show(egui::Popup::context_menu(response), |ui| {
+		if crate::menu::Item::key("emoji-details-show-copy-emoji")
+			.icon(crate::icons::Icon::Copy)
+			.pick(ui)
 		{
 			ui.ctx().copy_text(text.to_owned());
-			ui.close();
 		}
 	});
 }

@@ -86,6 +86,12 @@ impl<'de> Deserialize<'de> for PollDto {
 	}
 }
 
+/// One page of an answer's voters.
+#[derive(Deserialize)]
+pub struct Voters {
+	pub users: Vec<crate::UserDto>,
+}
+
 #[derive(Deserialize)]
 pub struct Vote {
 	pub channel_id: model::Id,

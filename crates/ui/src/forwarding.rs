@@ -82,7 +82,6 @@ impl ForwardDialog {
 				let input = design::input(
 					ui,
 					egui::TextEdit::singleline(&mut self.query)
-						.align(egui::Align2::LEFT_CENTER)
 						.hint_text(crate::i18n::translate("forwarding-show-search"))
 						.char_limit(256)
 						.desired_width(f32::INFINITY),
@@ -229,7 +228,6 @@ impl ForwardDialog {
 					design::input(
 						ui,
 						egui::TextEdit::singleline(&mut self.note)
-							.align(egui::Align2::LEFT_CENTER)
 							.hint_text(crate::i18n::translate(
 								"forwarding-show-add-an-optional-message",
 							))
@@ -383,7 +381,8 @@ pub(super) fn origin(
 			let trailing = time
 				.as_deref()
 				.map_or(0.0, |time| width("•") + width(time) + 2.0 * gap)
-				+ 12.0 + gap;
+				+ 12.0
+				+ gap;
 			ui.scope(|ui| {
 				ui.set_max_width((ui.available_width() - trailing).max(0.0));
 				ui.add(text(name).truncate());

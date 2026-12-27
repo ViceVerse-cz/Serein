@@ -18,7 +18,8 @@ pub(crate) fn icon(channel: &Channel, channels: &[Channel]) -> Icon {
 	match channel.kind {
 		1 => Icon::Profile,
 		3 => Icon::People,
-		2 | 13 => Icon::Speaker,
+		2 => Icon::Speaker,
+		13 => Icon::Stage,
 		5 => Icon::Megaphone,
 		15 | 16 => Icon::Threads,
 		10..=12 if forum_parent(channel, channels).is_some() => Icon::Forum,
@@ -167,7 +168,7 @@ impl<'a> Pill<'a> {
 	/// Localized semantic equivalent of the leading icon, also used by reply previews.
 	pub fn prefix(&self) -> String {
 		let key = match self.icon {
-			Icon::Hash | Icon::Megaphone | Icon::Speaker => return "#".into(),
+			Icon::Hash | Icon::Megaphone | Icon::Speaker | Icon::Stage => return "#".into(),
 			Icon::Thread => "channel-pill-thread",
 			Icon::Threads => "channel-pill-forum",
 			Icon::Forum => "channel-pill-post",
@@ -414,12 +415,13 @@ fn interact_rows(
 	if let Some((surface, text)) = copy
 		&& let Some(first) = hits.first()
 	{
-		surface.run(
+		surface.named_run(
 			ui,
 			first,
 			first.rect.min,
 			selection_galley(ui, text, first.rect.size()),
 			vec![],
+			crate::select::Name::Unnamed,
 		);
 		for hit in &hits {
 			surface.through(hit);

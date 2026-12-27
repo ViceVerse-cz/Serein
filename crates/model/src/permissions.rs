@@ -1,8 +1,20 @@
 //! Discord's explicit role/overwrite calculation. Action prerequisites remain with callers.
 //! Reference: https://docs.discord.com/developers/topics/permissions
 use crate::Id;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const CREATE_INSTANT_INVITE: u128 = 1;
+pub const PRIORITY_SPEAKER: u128 = 1 << 8;
+pub const VIEW_GUILD_INSIGHTS: u128 = 1 << 19;
+pub const MANAGE_EVENTS: u128 = 1 << 33;
+pub const USE_EMBEDDED_ACTIVITIES: u128 = 1 << 39;
+pub const USE_SOUNDBOARD: u128 = 1 << 42;
+pub const CREATE_EVENTS: u128 = 1 << 44;
+pub const USE_EXTERNAL_SOUNDS: u128 = 1 << 45;
+pub const SEND_VOICE_MESSAGES: u128 = 1 << 46;
+pub const SET_VOICE_CHANNEL_STATUS: u128 = 1 << 48;
+pub const USE_EXTERNAL_APPS: u128 = 1 << 50;
 pub const SEND_POLLS: u128 = 1 << 49;
 pub const ADMINISTRATOR: u128 = 1 << 3;
 pub const KICK_MEMBERS: u128 = 1 << 1;
@@ -34,6 +46,7 @@ pub const MOVE_MEMBERS: u128 = 1 << 24;
 pub const USE_VAD: u128 = 1 << 25;
 pub const MANAGE_WEBHOOKS: u128 = 1 << 29;
 pub const MANAGE_ROLES: u128 = 1 << 28;
+pub const REQUEST_TO_SPEAK: u128 = 1 << 32;
 pub const MANAGE_THREADS: u128 = 1 << 34;
 pub const CREATE_PUBLIC_THREADS: u128 = 1 << 35;
 pub const CREATE_PRIVATE_THREADS: u128 = 1 << 36;
@@ -47,7 +60,7 @@ pub const MAX_ROLES: usize = 512;
 pub const MAX_MEMBER_ROLES: usize = 512;
 pub const MAX_OVERWRITES: usize = 1000;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Role {
 	pub id: Id,
 	pub bits: u128,
@@ -79,7 +92,7 @@ impl Role {
 		size_of::<Self>() + self.name.capacity()
 	}
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Overwrite {
 	pub id: Id,
 	pub kind: u8,
@@ -165,27 +178,27 @@ fn murmur3(bytes: &[u8]) -> u32 {
 	hash ^ (hash >> 16)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Member {
 	pub roles: Vec<Id>,
 	/// UTC Unix seconds; None represents an explicitly absent timeout.
 	pub timeout_until: Option<i64>,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Guild {
 	pub id: Id,
 	pub owner: Option<Id>,
 	pub roles: Option<Vec<Role>>,
 	pub member: Option<Member>,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Channel {
 	pub id: Id,
 	pub guild: Id,
 	/// None is unknown metadata; Some(empty) is a known channel with no overwrites.
 	pub overwrites: Option<Vec<Overwrite>>,
 }
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
 	pub guilds: Vec<Guild>,
 	pub channels: Vec<Channel>,
@@ -202,10 +215,11 @@ impl Guild {
 			+ self.roles.as_ref().map_or(0, |roles| {
 				roles.capacity() * size_of::<Role>()
 					+ roles.iter().map(|role| role.name.capacity()).sum::<usize>()
-			}) + self
-			.member
-			.as_ref()
-			.map_or(0, |member| member.bytes() - size_of::<Member>())
+			})
+			+ self
+				.member
+				.as_ref()
+				.map_or(0, |member| member.bytes() - size_of::<Member>())
 	}
 }
 impl Channel {
@@ -228,8 +242,11 @@ impl Snapshot {
 }
 
 /// Compute explicit bits, or None when the available metadata cannot establish them.
-/// Owners and administrators bypass overwrites and timeouts. No implicit action mask
-/// (such as SEND_MESSAGES versus SEND_MESSAGES_IN_THREADS) is applied here.
+/// A known owner or administrator bypasses overwrites and timeouts; an unknown owner
+/// does not block the role calculation (owner identity is often absent from READY for
+/// large guilds, and Discord remains authoritative for the actual owner bypass). No
+/// implicit action mask (such as SEND_MESSAGES versus SEND_MESSAGES_IN_THREADS) is
+/// applied here.
 pub fn effective(
 	guild: &Guild,
 	user: Id,
@@ -264,8 +281,6 @@ pub fn effective(
 	if bits & ADMINISTRATOR != 0 {
 		return Some(u128::MAX);
 	}
-	// Without the owner identity a non-administrator may still be the owner.
-	guild.owner?;
 	let overwrites = overwrites?;
 	if overwrites.len() > MAX_OVERWRITES {
 		return None;
@@ -362,7 +377,8 @@ mod tests {
 					id: Id(1),
 					bits: VIEW_CHANNEL
 						| READ_MESSAGE_HISTORY
-						| SEND_MESSAGES | ATTACH_FILES
+						| SEND_MESSAGES
+						| ATTACH_FILES
 						| (1 << 100),
 				},
 				Role {
@@ -427,7 +443,8 @@ mod tests {
 		let expected = VIEW_CHANNEL
 			| READ_MESSAGE_HISTORY
 			| ATTACH_FILES
-			| SPEAK | ADD_REACTIONS
+			| SPEAK
+			| ADD_REACTIONS
 			| SEND_MESSAGES_IN_THREADS
 			| (1 << 100);
 		assert_eq!(
@@ -484,11 +501,15 @@ mod tests {
 		let valid = guild();
 		assert!(effective(&valid, Id(7), Some(&[]), 0).is_some());
 		assert_eq!(effective(&valid, Id(7), None, 0), None);
+		// An unknown owner must not make otherwise complete role/member/overwrite metadata
+		// unusable: regular members in large guilds often arrive without owner_id.
+		let mut unknown_owner = valid.clone();
+		unknown_owner.owner = None;
+		assert_eq!(
+			effective(&unknown_owner, Id(7), Some(&[]), 0),
+			effective(&valid, Id(7), Some(&[]), 0)
+		);
 		for invalid in [
-			Guild {
-				owner: None,
-				..valid.clone()
-			},
 			Guild {
 				roles: None,
 				..valid.clone()

@@ -12,15 +12,26 @@ impl Bridges {
 	pub fn frames<'a>(
 		&'a mut self,
 		sources: &'a Sources,
-		volume: u16,
+		volumes: [Option<(u64, u16)>; MAX_WATCHED_STREAMS],
 		stalled: bool,
 	) -> impl Iterator<Item = PlaybackFrame> + 'a {
-		self.0
-			.iter_mut()
-			.zip(sources)
-			.filter_map(move |(playout, source)| {
-				playout.next(source.as_ref()?, volume, true, stalled)
-			})
+		self.0.iter_mut().zip(sources).zip(volumes).filter_map(
+			move |((playout, source), volume)| {
+				let (owner, gain) = volume.unzip();
+				if playout.owner != owner {
+					playout.pending.clear();
+					playout.started = false;
+					playout.gain.reset();
+					playout.owner = owner;
+				}
+				playout.next(
+					source.as_ref()?,
+					gain.unwrap_or(0),
+					owner.is_some(),
+					stalled,
+				)
+			},
+		)
 	}
 
 	pub fn clear(&mut self, sources: &Sources) {
@@ -43,9 +54,11 @@ impl Bridges {
 
 #[derive(Default)]
 pub(crate) struct Playout {
+	owner: Option<u64>,
 	pending: VecDeque<PlaybackFrame>,
 	started: bool,
 	stats: [u64; 2],
+	gain: crate::limiter::Ramp,
 }
 impl Playout {
 	pub fn take_stats(&mut self) -> [u64; 2] {
@@ -64,15 +77,28 @@ impl Playout {
 		// this bridge delay when video follows audio. Real stalls still flush.
 		for _ in 0..8 {
 			let Ok(frame) = source.try_recv() else { break };
+			if self
+				.owner
+				.is_some_and(|request| request != frame.watch_request)
+			{
+				continue;
+			}
 			if self.pending.len() == 8 {
 				self.pending.pop_front();
 				self.stats[0] += 1;
 			}
 			self.pending.push_back(frame);
 		}
-		if !enabled || stalled || volume == 0 {
+		// Turning the volume to zero fades the playing frame out first; the next tick
+		// flushes. Disabled or stalled playback flushes at once.
+		let muted = volume == 0 && self.gain.is_silent();
+		if !enabled || stalled || muted {
 			self.pending.clear();
 			self.started = false;
+			// After a fade to zero, keep the gain there so raising the volume fades in.
+			if !muted {
+				self.gain.reset();
+			}
 			return None;
 		}
 		// A queued stream may have been stopped, switched or rekeyed since arrival.
@@ -88,17 +114,17 @@ impl Playout {
 		let Some(mut frame) = self.pending.pop_front() else {
 			self.stats[1] += u64::from(self.started);
 			self.started = false;
+			self.gain.reset();
 			return None;
 		};
 		self.started = true;
-		let gain = f32::from(volume.min(200)) / 100.0;
 		for sample in &mut frame.samples {
-			*sample = if sample.is_finite() {
-				(*sample * gain).clamp(-1.0, 1.0)
-			} else {
-				0.0
-			};
+			if !sample.is_finite() {
+				*sample = 0.0;
+			}
 		}
+		self.gain
+			.apply(&mut frame.samples, crate::limiter::gain(volume));
 		Some(frame)
 	}
 }
@@ -106,6 +132,37 @@ impl Playout {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn slot_reuse_cannot_unmute_a_retiring_watch() {
+		let (send, receive) = std::sync::mpsc::sync_channel(8);
+		let mut sources = std::array::from_fn(|_| None);
+		sources[0] = Some(receive);
+		let mut bridges = Bridges::default();
+		let mut gains = [None; MAX_WATCHED_STREAMS];
+		let queue = |watch_request, sample| {
+			for _ in 0..3 {
+				send.send(PlaybackFrame {
+					watch_request,
+					..PlaybackFrame::from([sample; 960])
+				})
+				.unwrap();
+			}
+		};
+		gains[0] = Some((7, 0));
+		queue(7, 0.8);
+		assert!(bridges.frames(&sources, gains, false).next().is_none());
+		gains[0] = Some((8, 100));
+		queue(7, 0.8);
+		queue(8, 0.2);
+		assert_eq!(
+			bridges
+				.frames(&sources, gains, false)
+				.next()
+				.unwrap()
+				.samples[0],
+			0.2
+		);
+	}
 	#[test]
 	fn retired_stream_frames_do_not_delay_or_mix_with_the_replacement() {
 		let clock = std::sync::Arc::new(crate::presentation::Clock::default());
@@ -115,8 +172,10 @@ mod tests {
 			send.send(PlaybackFrame {
 				samples: [0.8; 960],
 				presentation: Some(clock.stamp(std::time::Instant::now())),
+				watch_request: 0,
 				mixed: false,
-				second_presentation: None,
+				extra_presentations: Default::default(),
+				lead: crate::presentation::Lead::Same,
 			})
 			.unwrap();
 		}
@@ -133,6 +192,17 @@ mod tests {
 			playout.next(&receive, 100, true, false).unwrap().samples[0],
 			0.2
 		);
+		// Muting a playing stream fades it across one frame before it stops, and
+		// unmuting fades it back in.
+		let fade = playout.next(&receive, 0, true, false).unwrap().samples;
+		assert!(fade[0] > 0.19 && fade[959] == 0.0);
+		send.send([0.2; 960].into()).unwrap();
+		assert!(playout.next(&receive, 0, true, false).is_none());
+		for _ in 0..3 {
+			send.send([0.2; 960].into()).unwrap();
+		}
+		let back = playout.next(&receive, 100, true, false).unwrap().samples;
+		assert!(back[0] < 0.01 && back[959] == 0.2);
 	}
 	#[test]
 	fn scheduler_bursts_preserve_sample_order_and_a_continuous_output_cadence() {

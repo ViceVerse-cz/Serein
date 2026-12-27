@@ -368,7 +368,7 @@ fn dots(ui: &mut egui::Ui, step: usize) {
 			ui.ctx().animate_value_with_time(
 				egui::Id::unique(("setup-dot", index)),
 				if index == step { 20.0 } else { 6.0 },
-				0.18,
+				crate::motion::time(ui.ctx(), 0.18),
 			)
 		})
 		.collect();

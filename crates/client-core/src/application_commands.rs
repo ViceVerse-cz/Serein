@@ -43,8 +43,17 @@ pub struct Catalog {
 	pub scope: Option<Id>,
 	pub request: u64,
 	pub loading: bool,
+	pub stale: bool,
 	pub commands: Vec<schema::Command>,
 	pub error: Option<&'static str>,
+	/// One index answered and the other failed without ending the session.
+	/// Kept separate from `stale`/`error`: a partial catalog must not
+	/// auto-refetch on the next ordinary request (which would clear the
+	/// commands just received and loop). Its commands stay submittable outside
+	/// guilds; in a guild the missing index may own permission overrides, so slash
+	/// preparation waits for a clean Refresh. Refresh and gateway invalidation
+	/// still reload it.
+	pub partial: Option<&'static str>,
 }
 impl Catalog {
 	pub fn clear(&mut self) {
@@ -53,6 +62,7 @@ impl Catalog {
 		self.loading = false;
 		self.commands = Vec::new();
 		self.error = None;
+		self.partial = None;
 	}
 	/// Drop the index only when it belongs to another guild or conversation.
 	pub fn retain(&mut self, scope: Option<Id>) {
@@ -60,23 +70,86 @@ impl Catalog {
 			self.clear();
 		}
 	}
+	/// Drop an in-flight or loaded catalog after a gateway index update.
+	pub(crate) fn invalidate(&mut self) {
+		if self.scope.is_none() {
+			return;
+		}
+		self.request = self.request.wrapping_add(1);
+		self.loading = false;
+		self.stale = true;
+		self.error = None;
+		self.partial = None;
+	}
+	/// Whether reopening a context menu should offer Refresh for this
+	/// catalog: it needs a reload (invalidated, failed, or partial) and is
+	/// not already loading. Shared by both context menus so they cannot
+	/// drift from core's preparation gate.
+	pub fn retryable(&self) -> bool {
+		!self.loading && (self.stale || self.error.is_some() || self.partial.is_some())
+	}
+}
+
+/// A one-to-one DM whose recipient is a bot/app. Only these DMs have a
+/// channel application-command index; a regular or group DM does not.
+pub(crate) fn application_channel_is_bot_dm(channel: &model::Channel) -> bool {
+	channel.guild.is_none()
+		&& channel.kind == 1
+		&& channel.recipients.iter().any(|recipient| {
+			matches!(
+				recipient.kind,
+				model::AccountKind::Bot | model::AccountKind::App | model::AccountKind::VerifiedBot
+			)
+		})
+}
+
+/// Whether a channel index should be attempted for this conversation.
+/// Guilds and bot DMs have one. A one-to-one DM whose recipient metadata is
+/// missing or unreadable (READY drops an unreadable recipient while keeping
+/// the channel) is unknown, not human: attempt the channel index and let
+/// the transport fall back to the account index if Discord refuses it.
+/// Confirmed human DMs and group DMs skip it.
+fn channel_index_for(channel: &model::Channel) -> bool {
+	channel.guild.is_some()
+		|| channel.kind == 1
+			&& (channel.recipients.is_empty() || application_channel_is_bot_dm(channel))
+}
+
+fn context_allowed_command(
+	contexts: &Option<Vec<u8>>,
+	channel: &model::Channel,
+	from_channel: bool,
+) -> bool {
+	contexts.as_ref().is_none_or(|contexts| {
+		contexts.iter().any(|context| match context {
+			0 => channel.guild.is_some(),
+			// BOT_DM: a readable bot recipient qualifies, as does a command
+			// Discord itself returned from this channel's index when the
+			// recipient metadata is unreadable (unknown, not human).
+			1 => {
+				application_channel_is_bot_dm(channel)
+					|| (from_channel
+						&& channel.guild.is_none()
+						&& channel.kind == 1
+						&& channel.recipients.is_empty())
+			}
+			2 => channel.guild.is_none() && !application_channel_is_bot_dm(channel),
+			_ => false,
+		})
+	})
 }
 
 impl State {
 	/// Shared by command discovery and submission; Discord remains authoritative.
 	pub fn can_use_application_command(&self, channel: Id, command: &schema::Command) -> bool {
-		if command.kind != 1 || !self.can_request_application_commands(channel) {
+		if !matches!(command.kind, 1..=3) || !self.can_request_application_commands(channel) {
 			return false;
 		}
 		let Some(channel) = self.channel(channel) else {
 			return false;
 		};
-		let context = u8::from(channel.guild.is_none());
 		if command.guild_id.is_some() && command.guild_id != channel.guild
-			|| command
-				.contexts
-				.as_ref()
-				.is_some_and(|contexts| !contexts.contains(&context))
+			|| !context_allowed_command(&command.contexts, channel, command.from_channel)
 		{
 			return false;
 		}
@@ -127,14 +200,9 @@ impl State {
 						self.permission(channel, model::permissions::USE_APPLICATION_COMMANDS)
 							== Some(true)
 					} else {
-						c.kind == 1
-							&& c.recipients.iter().any(|u| {
-								matches!(
-									u.kind,
-									model::AccountKind::Bot
-										| model::AccountKind::App | model::AccountKind::VerifiedBot
-								)
-							})
+						// User-installed apps also run in DMs/group DMs with people
+						// (PRIVATE_CHANNEL); the per-command context check decides.
+						matches!(c.kind, 1 | 3)
 					}
 			})
 	}
@@ -152,18 +220,27 @@ impl State {
 			return None;
 		}
 		let catalog = &self.application_commands;
-		if self.application_commands_cover(channel) && (catalog.loading || !refresh) {
+		if self.application_commands_cover(channel)
+			&& (catalog.loading || (!refresh && !catalog.stale))
+		{
 			return None;
 		}
-		let guild = self.channel(channel)?.guild;
+		let info = self.channel(channel)?;
+		let guild = info.guild;
+		// The channel index exists only for guilds and one-to-one bot/app DMs.
+		// A regular or group DM asks only for the account index, whose
+		// PRIVATE_CHANNEL commands are the ones usable there.
+		let channel_index = channel_index_for(info);
 		let scope = self.application_command_scope(channel);
 		let catalog = &mut self.application_commands;
 		catalog.clear();
 		catalog.scope = scope;
 		catalog.loading = true;
+		catalog.stale = false;
 		Some(Command::ApplicationCommands {
 			channel,
 			guild,
+			channel_index,
 			request: catalog.request,
 		})
 	}
@@ -171,7 +248,7 @@ impl State {
 		&mut self,
 		channel: Id,
 		request: u64,
-		result: Result<Vec<schema::Command>, Failure>,
+		result: Result<(Vec<schema::Command>, Option<Failure>), Failure>,
 	) {
 		// The reply may land after a switch to a sibling channel; the guild index still applies.
 		if self.auth != AuthState::Authenticated
@@ -182,29 +259,50 @@ impl State {
 			return;
 		}
 		self.application_commands.loading = false;
+		self.application_commands.stale = false;
 		match result {
-			Ok(commands) => {
+			Ok((mut commands, partial)) => {
 				let guild = self.channel(channel).and_then(|c| c.guild);
-				let context = if guild.is_some() { 0 } else { 1 };
+				// Keep only commands usable in this conversation; a command scoped to another
+				// context (e.g. a user-installed PRIVATE_CHANNEL command in a bot DM) must not
+				// reject the whole merged catalog.
+				if let Some(info) = self.channel(channel) {
+					commands.retain(|command| {
+						command.guild_id.is_none_or(|id| Some(id) == guild)
+							&& context_allowed_command(
+								&command.contexts,
+								info,
+								command.from_channel,
+							)
+					});
+				}
 				if !schema::valid_catalog(&commands)
 					|| schema::catalog_bytes(&commands)
 						+ (commands.capacity() - commands.len()) * size_of::<schema::Command>()
 						> schema::MAX_CATALOG_BYTES
-					|| commands.iter().any(|command| {
-						command.guild_id.is_some() && command.guild_id != guild
-							|| command
-								.contexts
-								.as_ref()
-								.is_some_and(|contexts| !contexts.contains(&context))
-					}) {
+				{
+					self.application_commands.partial = None;
 					self.application_commands.error =
 						Some("Application command list is invalid or exceeds its limits");
 				} else {
 					self.application_commands.commands = commands;
 					self.application_commands.error = None;
+					// A partial catalog (one index answered, the other failed)
+					// keeps its commands and stays put: `stale` would make the
+					// next ordinary request clear them and refetch in a loop,
+					// and `error` would block submission. The failure label
+					// rides in `partial` so the picker can hint and offer
+					// Refresh without hiding what did load.
+					self.application_commands.partial = partial.map(|failure| {
+						if failure.ends_session() {
+							self.fail(failure);
+						}
+						failure.label()
+					});
 				}
 			}
 			Err(failure) => {
+				self.application_commands.partial = None;
 				self.application_commands.error = Some(failure.label());
 				if failure.ends_session() {
 					self.fail(failure);
@@ -212,6 +310,38 @@ impl State {
 			}
 		}
 		self.revision = self.revision.wrapping_add(1);
+	}
+	fn catalog_unusable(&self, channel: Id) -> bool {
+		let catalog = &self.application_commands;
+		!self.application_commands_cover(channel)
+			|| catalog.loading
+			|| catalog.stale
+			|| catalog.error.is_some()
+			|| catalog.partial.is_some()
+	}
+	/// Slash preparation accepts a partial catalog only outside guilds: the
+	/// account index still supplies DM commands, and Discord remains
+	/// authoritative for submission. In a guild a partial leaves either index
+	/// missing, so guild-scoped commands or permission overrides are unknown;
+	/// treating that unknown as "no restriction" would send autocomplete and stage
+	/// attachments before Discord's final decision, which cannot undo them. A
+	/// partial guild catalog therefore needs a clean Refresh first. An invalidated
+	/// catalog (`stale` from a gateway index change) always needs Refresh.
+	fn catalog_unusable_for_slash(&self, channel: Id) -> bool {
+		let catalog = &self.application_commands;
+		!self.application_commands_cover(channel)
+			|| catalog.loading
+			|| catalog.stale
+			|| catalog.error.is_some()
+			|| (catalog.partial.is_some()
+				&& (catalog.commands.is_empty()
+					|| self.channel(channel).is_some_and(|c| c.guild.is_some())))
+	}
+	/// Whether slash preparation (and therefore the composer Send button) may
+	/// submit in this channel with the current catalog. Shared so the UI gate
+	/// cannot drift from core's preparation checks.
+	pub fn slash_catalog_ready(&self, channel: Id) -> bool {
+		!self.catalog_unusable_for_slash(channel)
 	}
 	pub fn prepare_application_command(
 		&mut self,
@@ -227,7 +357,7 @@ impl State {
 			return Err("Finish the current application interaction first");
 		}
 		let catalog = &self.application_commands;
-		if !self.application_commands_cover(channel) || catalog.loading || catalog.error.is_some() {
+		if self.catalog_unusable_for_slash(channel) {
 			return Err("Refresh the application command list first");
 		}
 		let command = catalog
@@ -269,6 +399,126 @@ impl State {
 		)
 		.ok_or("Application interaction could not be started")
 	}
+	/// Prepare a type 4 autocomplete interaction for one focused option.
+	pub fn prepare_application_command_autocomplete(
+		&mut self,
+		command_id: Id,
+		path: &[String],
+		values: &[(String, String)],
+		focused: &str,
+		focused_value: &str,
+	) -> Result<Command, &'static str> {
+		let channel = self.selected.ok_or("Choose a conversation first")?;
+		if !self.can_request_application_commands(channel) || !self.interactions_allowed() {
+			return Err("Application commands are unavailable in this conversation");
+		}
+		if self.interactions.busy() || self.interactions.modal.is_some() {
+			return Err("Finish the current application interaction first");
+		}
+		let catalog = &self.application_commands;
+		if self.catalog_unusable_for_slash(channel) {
+			return Err("Refresh the application command list first");
+		}
+		let command = catalog
+			.commands
+			.iter()
+			.find(|c| c.id == command_id && c.kind == 1)
+			.ok_or("This command is no longer available")?;
+		if !self.can_use_application_command(channel, command) {
+			return Err("You don't have permission to use this command here");
+		}
+		let mut input: Vec<(String, String)> = values
+			.iter()
+			.filter(|(name, _)| name != focused)
+			.cloned()
+			.collect();
+		input.push((focused.to_owned(), focused_value.to_owned()));
+		let options = command.autocomplete_options(path, &input, focused)?;
+		let data = interactions::Data::Autocomplete {
+			command: Box::new(command.clone()),
+			options,
+		};
+		self.begin_autocomplete(
+			command.application_id,
+			command.id,
+			path.to_vec(),
+			focused.to_owned(),
+			data,
+		)
+		.ok_or("Autocomplete could not be started")
+	}
+	/// Prepare a user or message context-menu command interaction in `channel`.
+	pub fn prepare_context_command_in(
+		&mut self,
+		channel: Id,
+		command_id: Id,
+		target_id: Id,
+	) -> Result<Command, &'static str> {
+		if self.interactions.busy() || self.interactions.modal.is_some() {
+			return Err("Finish the current application interaction first");
+		}
+		if !self.can_request_application_commands(channel) || !self.interactions_allowed() {
+			return Err("Application commands are unavailable in this conversation");
+		}
+		let catalog = &self.application_commands;
+		if self.catalog_unusable(channel) {
+			return Err("Refresh the application command list first");
+		}
+		let command = catalog
+			.commands
+			.iter()
+			.find(|c| c.id == command_id && matches!(c.kind, 2 | 3))
+			.ok_or("This command is no longer available")?;
+		if !self.can_use_application_command(channel, command) {
+			return Err("You don't have permission to use this command here");
+		}
+		if target_id.0 == 0 {
+			return Err("Choose a target first");
+		}
+		if command.kind == 3
+			&& !self
+				.timeline
+				.get(target_id)
+				.is_some_and(|message| message.channel == channel)
+		{
+			return Err("That message is no longer available");
+		}
+		let application = command.application_id;
+		self.begin_interaction_in(
+			channel,
+			application,
+			None,
+			0,
+			interactions::Data::ContextCommand {
+				command: Box::new(command.clone()),
+				target_id,
+			},
+		)
+		.ok_or("Application interaction could not be started")
+	}
+	pub fn prepare_context_command(
+		&mut self,
+		command_id: Id,
+		target_id: Id,
+	) -> Result<Command, &'static str> {
+		let channel = self.selected.ok_or("Choose a conversation first")?;
+		if self.interactions.busy() || self.interactions.modal.is_some() {
+			return Err("Finish the current application interaction first");
+		}
+		self.prepare_context_command_in(channel, command_id, target_id)
+	}
+	/// Drop the current catalog when a guild or user application index changes.
+	pub fn invalidate_application_commands(&mut self, guild: Option<Id>, application: Option<Id>) {
+		if let Some(guild) = guild {
+			if self.application_commands.scope == Some(guild) {
+				self.application_commands.invalidate();
+				self.revision = self.revision.wrapping_add(1);
+			}
+		} else if application.is_some() && self.application_commands.scope.is_some() {
+			self.application_commands.invalidate();
+			self.revision = self.revision.wrapping_add(1);
+		}
+	}
 }
 
 #[cfg(test)]
@@ -295,6 +545,8 @@ mod tests {
 			selected: Some(Id(2)),
 			channels: vec![Channel {
 				user_limit: None,
+				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(2),
 				guild: None,
@@ -308,6 +560,7 @@ mod tests {
 				member_list_id: None,
 				tags: None,
 				message_count: None,
+				owner: None,
 			}],
 			..State::default()
 		}
@@ -321,11 +574,13 @@ mod tests {
 			kind: 1,
 			name: "sample".into(),
 			description: "Synthetic command".into(),
+			raw: String::new(),
 			application_name: "Synthetic app".into(),
 			application_icon: None,
 			default_member_permissions: None,
 			permissions: Default::default(),
 			application_permissions: Default::default(),
+			from_channel: false,
 			contexts: Some(vec![1]),
 			integration_types: None,
 			options: vec![schema::CommandOption {
@@ -373,6 +628,9 @@ mod tests {
 				icon: None,
 				emojis: None,
 				stickers: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			});
 			let role = |id, bits| p::Role {
 				id: Id(id),
@@ -419,7 +677,8 @@ mod tests {
 						10,
 						p::VIEW_CHANNEL
 							| p::USE_APPLICATION_COMMANDS
-							| p::SEND_MESSAGES | p::SEND_MESSAGES_IN_THREADS,
+							| p::SEND_MESSAGES
+							| p::SEND_MESSAGES_IN_THREADS,
 					),
 				})
 				.unwrap();
@@ -549,6 +808,251 @@ mod tests {
 				dm.can_use_application_command(Id(2), &command),
 				"guild restrictions do not restrict a supported bot DM"
 			);
+			let mut dm = bot_state();
+			assert!(
+				matches!(
+					dm.request_application_commands(Id(2), false),
+					Some(Command::ApplicationCommands {
+						channel_index: true,
+						guild: None,
+						..
+					})
+				),
+				"bot DM asks for its channel index"
+			);
+			// Regular (human) DMs and group DMs can request the catalog too; only
+			// PRIVATE_CHANNEL commands are usable there (context check decides).
+			// They have no channel index of their own: the request must target
+			// only the account index, or Discord refuses the channel route and
+			// the whole catalog fails to load.
+			for kind in [1u8, 3] {
+				let mut human_dm = bot_state();
+				human_dm.channels[0].kind = kind;
+				human_dm.channels[0].recipients[0].kind = AccountKind::Human;
+				assert!(
+					human_dm.can_request_application_commands(Id(2)),
+					"human DM kind {kind} may request user-installed commands"
+				);
+				assert!(
+					matches!(
+						human_dm.request_application_commands(Id(2), false),
+						Some(Command::ApplicationCommands {
+							channel_index: false,
+							guild: None,
+							..
+						})
+					),
+					"human DM kind {kind} asks only for the account index"
+				);
+				let mut private_only = command.clone();
+				private_only.contexts = Some(vec![2]);
+				assert!(
+					human_dm.can_use_application_command(Id(2), &private_only),
+					"PRIVATE_CHANNEL command is usable in a human DM"
+				);
+				let mut bot_dm_only = command.clone();
+				bot_dm_only.contexts = Some(vec![1]);
+				assert!(
+					!human_dm.can_use_application_command(Id(2), &bot_dm_only),
+					"BOT_DM-only command stays out of a human DM"
+				);
+			}
+			// A one-to-one DM whose recipient metadata is missing is unknown,
+			// not human: it must still attempt the channel index (the transport
+			// falls back to the account index if Discord refuses it).
+			{
+				let mut unknown_dm = bot_state();
+				unknown_dm.channels[0].recipients.clear();
+				assert!(
+					matches!(
+						unknown_dm.request_application_commands(Id(2), false),
+						Some(Command::ApplicationCommands {
+							channel_index: true,
+							guild: None,
+							..
+						})
+					),
+					"DM with unreadable recipients attempts the channel index"
+				);
+				// BOT_DM commands Discord returned from that channel index stay
+				// usable there; account-index copies of the same context do not
+				// gain eligibility merely because the channel index was tried.
+				let mut channel_bot_dm = command.clone();
+				channel_bot_dm.contexts = Some(vec![1]);
+				channel_bot_dm.from_channel = true;
+				assert!(
+					unknown_dm.can_use_application_command(Id(2), &channel_bot_dm),
+					"channel-index BOT_DM command is usable in an unknown-recipient DM"
+				);
+				channel_bot_dm.from_channel = false;
+				assert!(
+					!unknown_dm.can_use_application_command(Id(2), &channel_bot_dm),
+					"account-index BOT_DM command stays out of an unknown-recipient DM"
+				);
+			}
+			// A partial catalog keeps its commands usable, does not auto-refetch,
+			// carries the failure label separately (so the picker offers
+			// Refresh), and does not block slash preparation.
+			{
+				let mut partial_state = bot_state();
+				let Some(Command::ApplicationCommands { request, .. }) =
+					partial_state.request_application_commands(Id(2), false)
+				else {
+					panic!()
+				};
+				use crate::auth::Failure as CatalogFailure;
+				partial_state.apply_application_commands(
+					Id(2),
+					request,
+					Ok((vec![command.clone()], Some(CatalogFailure::Network))),
+				);
+				assert_eq!(partial_state.application_commands.commands.len(), 1);
+				assert!(
+					!partial_state.application_commands.stale,
+					"partial catalog must not auto-refetch and loop"
+				);
+				assert_eq!(
+					partial_state.application_commands.error, None,
+					"partial catalog must not block submission via error"
+				);
+				assert_eq!(
+					partial_state.application_commands.partial,
+					Some(CatalogFailure::Network.label()),
+					"partial catalog surfaces its failure separately"
+				);
+				assert!(
+					partial_state
+						.request_application_commands(Id(2), false)
+						.is_none(),
+					"ordinary requests keep the partial catalog instead of refetching"
+				);
+				assert!(
+					partial_state
+						.prepare_application_command(
+							Id(4),
+							&["run".into()],
+							&[("count".into(), "2".into()), ("file".into(), String::new())]
+						)
+						.is_ok(),
+					"partial DM catalog commands stay usable"
+				);
+				// A guild partial leaves guild overrides and definitions unknown, so
+				// slash preparation must wait for a clean refresh instead of acting
+				// on missing permission evidence.
+				partial_state.user = Some(partial_state.channels[0].recipients[0].clone());
+				partial_state.channels[0].guild = Some(Id(10));
+				partial_state.channels[0].kind = 0;
+				partial_state.guilds.push(model::Guild {
+					banner: None,
+					default_message_notifications: None,
+					id: Id(10),
+					name: "Synthetic guild".into(),
+					icon: None,
+					emojis: None,
+					stickers: None,
+					premium_tier: None,
+					premium_subscription_count: None,
+					premium_progress_bar_enabled: None,
+				});
+				use model::permissions as p;
+				partial_state
+					.permissions
+					.replace(p::Snapshot {
+						guilds: vec![p::Guild {
+							id: Id(10),
+							owner: Some(Id(99)),
+							roles: Some(vec![p::Role {
+								id: Id(10),
+								bits: p::VIEW_CHANNEL
+									| p::USE_APPLICATION_COMMANDS
+									| p::SEND_MESSAGES,
+								name: "Synthetic role".into(),
+								color: 0,
+								secondary_color: None,
+								tertiary_color: None,
+								position: 0,
+								hoist: false,
+								managed: false,
+							}]),
+							member: Some(p::Member {
+								roles: vec![],
+								timeout_until: None,
+							}),
+						}],
+						channels: vec![p::Channel {
+							id: Id(2),
+							guild: Id(10),
+							overwrites: Some(vec![]),
+						}],
+					})
+					.unwrap();
+				partial_state.selected = Some(Id(2));
+				partial_state.interactions.reset();
+				let Some(Command::ApplicationCommands { request, .. }) =
+					partial_state.request_application_commands(Id(2), true)
+				else {
+					panic!("guild refresh")
+				};
+				// Fresh command: the shared fixture was mutated by the permission
+				// assertions above (including a cleared member snapshot).
+				let mut guild_command = self::command();
+				guild_command.contexts = Some(vec![0]);
+				partial_state.apply_application_commands(
+					Id(2),
+					request,
+					Ok((vec![guild_command.clone()], Some(CatalogFailure::Network))),
+				);
+				assert_eq!(
+					partial_state.application_commands.partial,
+					Some(CatalogFailure::Network.label())
+				);
+				assert!(
+					matches!(
+						partial_state.prepare_application_command(
+							Id(4),
+							&["run".into()],
+							&[("count".into(), "2".into()), ("file".into(), String::new())]
+						),
+						Err("Refresh the application command list first")
+					),
+					"partial guild catalog must refresh before slash preparation"
+				);
+				assert!(
+					matches!(
+						partial_state.prepare_application_command_autocomplete(
+							Id(4),
+							&["run".into()],
+							&[("count".into(), "2".into())],
+							"count",
+							"2",
+						),
+						Err("Refresh the application command list first")
+					),
+					"partial guild catalog must refresh before autocomplete"
+				);
+				assert!(!partial_state.interactions.busy());
+				let Some(Command::ApplicationCommands { request, .. }) =
+					partial_state.request_application_commands(Id(2), true)
+				else {
+					panic!("clean guild refresh")
+				};
+				partial_state.apply_application_commands(
+					Id(2),
+					request,
+					Ok((vec![guild_command], None)),
+				);
+				assert!(
+					partial_state
+						.prepare_application_command(
+							Id(4),
+							&["run".into()],
+							&[("count".into(), "2".into()), ("file".into(), String::new())]
+						)
+						.is_ok(),
+					"clean guild catalog allows slash preparation"
+				);
+				partial_state.interactions.reset();
+			}
 		}
 		{
 			let mut state = bot_state();
@@ -564,7 +1068,7 @@ mod tests {
 					event: Event::ApplicationCommands {
 						channel,
 						request,
-						result: Ok(commands),
+						result: Ok((commands, None)),
 					},
 				})
 			};
@@ -597,6 +1101,7 @@ mod tests {
 						name: "text".into(),
 						value: Some(schema::Value::String(String::new())),
 						options: Vec::new(),
+						focused: false,
 					}],
 				}
 				.valid()
@@ -672,6 +1177,9 @@ mod tests {
 			icon: None,
 			emojis: None,
 			stickers: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 		use model::permissions as p;
 		state
@@ -732,7 +1240,7 @@ mod tests {
 		let mut command = command();
 		command.contexts = None;
 		command.guild_id = Some(Id(10));
-		state.apply_application_commands(Id(2), request, Ok(vec![command]));
+		state.apply_application_commands(Id(2), request, Ok((vec![command], None)));
 		assert_eq!(state.application_commands.commands.len(), 1);
 		assert!(state.application_commands_cover(Id(3)));
 		assert!(

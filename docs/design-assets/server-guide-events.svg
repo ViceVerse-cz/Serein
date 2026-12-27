@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760" role="img" aria-label="Server Guide and Events wireframe">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0b429"/></marker></defs>
+  <style>
+    .bg{fill:#17181c}.mock{fill:#313338;stroke:#4e5058}.card{fill:#2b2d31}.side{fill:#1e1f22}.head{fill:#2b2d31}
+    .txt{fill:#f2f3f5;font:600 17px system-ui,sans-serif}.h{fill:#f2f3f5;font:600 15px system-ui,sans-serif}
+    .row{fill:#dbdee1;font:13px system-ui,sans-serif}.mut{fill:#b5bac1;font:12px system-ui,sans-serif}
+    .dim{fill:#949ba4;font:13px system-ui,sans-serif}.pill{fill:#2b2d31}.pink{fill:#ff4cd2;opacity:.35}
+    .note-t{fill:#f0b429;font:600 13px system-ui,sans-serif}.note{fill:#dbdee1;font:12px system-ui,sans-serif}
+    .title{fill:#f2f3f5;font:600 20px system-ui,sans-serif}.x{fill:#dbdee1;font:16px system-ui,sans-serif}
+    .acc{fill:#00a8fc}.btn{fill:#2b2d31;stroke:#3f4147}
+  </style>
+  <rect class="bg" width="1400" height="760"/>
+  <text class="title" x="24" y="34">Server Guide + Events (screenshots 9-10) - annotated wireframe</text>
+  <text class="note" x="24" y="56">Redacted reconstruction. Real server name, stats, resource titles/links replaced with generic placeholders. Guide is a neighbouring header-stack surface - context for #1558, not boosted-perk scope.</text>
+
+  <!-- Shot 9: guide page -->
+  <g>
+    <rect class="mock" x="40" y="84" width="720" height="400" rx="10"/>
+    <rect class="side" x="40" y="84" width="200" height="52"/>
+    <rect class="head" x="40" y="84" width="200" height="52"/>
+    <circle cx="60" cy="110" r="9" fill="#5865f2"/><text class="txt" x="76" y="115" font-size="13">Example Server</text>
+    <rect class="pill" x="52" y="148" width="166" height="24" rx="12"/><rect class="pink" x="54" y="150" width="80" height="20" rx="10"/>
+    <text class="row" x="60" y="164" font-size="11" font-weight="600">Boost Goal</text><text class="row" x="150" y="164" font-size="11">18/33 &gt;</text>
+    <text class="row" x="56" y="202">Server Guide</text>
+    <text class="dim" x="56" y="228">1 Event</text>
+    <text class="dim" x="56" y="254">Channels &amp; Roles</text>
+    <text class="mut" x="56" y="290">Pinned Channels</text>
+    <text class="dim" x="56" y="316">announcements</text>
+    <text class="dim" x="56" y="342"># discussion</text>
+    <text class="dim" x="56" y="368"># showcase</text>
+    <rect class="side" x="240" y="84" width="520" height="52"/>
+    <text class="txt" x="256" y="116" font-size="14">Server Guide</text>
+    <rect class="card" x="256" y="152" width="330" height="92" rx="8"/>
+    <circle cx="300" cy="198" r="24" fill="#5865f2"/><text class="txt" x="252" y="262" font-size="16">Example Server</text>
+    <text class="h" x="256" y="330">Resources</text>
+    <rect class="card" x="256" y="344" width="330" height="58" rx="8"/>
+    <text class="row" x="272" y="368" font-weight="600" font-size="13">How To Join Example Channels</text>
+    <text class="mut" x="272" y="388" font-size="11">Joining steps with external links...</text>
+    <rect class="card" x="256" y="412" width="330" height="58" rx="8"/>
+    <text class="row" x="272" y="436" font-weight="600" font-size="13">Example Links</text>
+    <text class="mut" x="272" y="456" font-size="11">https://example.invalid/page</text>
+    <rect class="card" x="604" y="152" width="140" height="140" rx="8"/>
+    <circle cx="632" cy="210" r="20" fill="#5865f2"/>
+    <text class="row" x="624" y="258" font-size="12" font-weight="600">Example Server</text>
+    <text class="mut" x="624" y="276" font-size="11">members online / total</text>
+    <text class="mut" x="624" y="292" font-size="11">Est. year</text>
+  </g>
+
+  <!-- Shot 10: event dialog -->
+  <g>
+    <rect class="mock" x="800" y="84" width="560" height="400" rx="10"/>
+    <rect x="880" y="120" width="400" height="320" rx="12" fill="#2b2d31" stroke="#4e5058"/>
+    <text class="x" x="1245" y="146">x</text>
+    <text class="txt" x="905" y="150" font-size="15">1 Event</text>
+    <text class="row" x="915" y="186" font-size="13">Thu Dec 24, 3:00 AM</text>
+    <text class="mut" x="915" y="204" font-size="11">Repeats every Thursday</text>
+    <text class="txt" x="915" y="238" font-size="17">LIVE</text>
+    <text class="acc" x="915" y="278" font-size="13">example.invalid/live</text>
+    <rect class="btn" x="1080" y="262" width="70" height="28" rx="6"/><text class="row" x="1092" y="280" font-size="11">Copy Link</text>
+    <rect class="btn" x="1160" y="262" width="86" height="28" rx="6"/><text class="row" x="1178" y="280" font-size="11">Interested</text>
+    <text class="h" x="915" y="324" font-size="13">Events in series</text>
+    <text class="row" x="915" y="352" font-size="12">Thu Dec 24, 3:00 AM</text>
+    <text class="row" x="915" y="378" font-size="12">Thu Dec 31, 3:00 AM</text>
+    <text class="row" x="915" y="404" font-size="12">Thu Jan 7, 3:00 AM</text>
+    <text class="row" x="915" y="430" font-size="12">Thu Jan 14, 3:00 AM</text>
+    <text class="mut" x="1190" y="186" font-size="11">345 interested</text>
+  </g>
+
+  <g stroke="#f0b429" stroke-width="1.6" fill="none">
+    <line x1="400" y1="520" x2="400" y2="488" marker-end="url(#arr)"/>
+    <line x1="1080" y1="520" x2="1080" y2="444" marker-end="url(#arr)"/>
+  </g>
+  <g>
+    <text class="note-t" x="40" y="540">Shot 9 - Server Guide page</text>
+    <text class="note" x="40" y="558">Banner header, server icon, name, Invite button (in real client).</text>
+    <text class="note" x="40" y="574">Resources cards (title + body + links), member-count card at right.</text>
+    <text class="note" x="40" y="590">Sidebar stack here: Boost Goal pill, Guide (active), Events, Channels &amp; Roles, channels.</text>
+    <text class="note-t" x="800" y="540">Shot 10 - Event detail dialog</text>
+    <text class="note" x="800" y="558">Recurring event: next occurrence, repeat rule, location link,</text>
+    <text class="note" x="800" y="574">Copy Link + Interested actions, attendee count, series list below.</text>
+  </g>
+  <g>
+    <text class="note-t" x="24" y="646">Coverage note</text>
+    <text class="note" x="24" y="664">These two shots explain the header stack around the Boost Goal pill. Server Guide/Events rendering is separate from boost plumbing;</text>
+    <text class="note" x="24" y="680">filed as context in #1558 (Channels &amp; Roles neighbourhood) - no Guide/Events implementation in this PR.</text>
+    <text class="note" x="24" y="696">Redactions: server identity, member counts, resource titles/links, stream URL, dates generalized (weekday pattern kept).</text>
+  </g>
+</svg>

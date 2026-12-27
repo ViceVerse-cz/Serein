@@ -72,8 +72,7 @@ pub(super) fn source(
 	let mut raw = if let Some(url) = &request.url {
 		Raw {
 			input: Input::Http {
-				client: wreq::Client::builder()
-					.no_proxy()
+				client: client_core::fingerprint::client_builder()
 					.redirect(wreq::redirect::Policy::none())
 					.timeout(Duration::from_secs(15))
 					.build()
@@ -465,7 +464,8 @@ impl Read for Raw {
 						.is_ok_and(|downloads| downloads.get(*generation, next).is_some())
 				};
 				if ahead.is_none()
-					&& next < total && offset + count >= cache.len() / 2
+					&& next < total
+					&& offset + count >= cache.len() / 2
 					&& !downloaded()
 				{
 					let count = (*block * 2).min(MAX_BLOCK).min(total - next);

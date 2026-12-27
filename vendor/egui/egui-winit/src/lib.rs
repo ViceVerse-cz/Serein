@@ -28,6 +28,8 @@ pub mod clipboard;
 #[cfg(not(target_arch = "wasm32"))]
 mod dropped_file;
 mod safe_area;
+#[cfg(target_os = "linux")]
+mod wayland_scroll;
 mod window_settings;
 
 pub use window_settings::{WindowGeometry, WindowSettings};
@@ -159,7 +161,10 @@ pub struct State {
 
     // TODO(emilk): remove once we are on a winit with https://github.com/rust-windowing/winit/pull/4732
     #[cfg(target_os = "macos")]
-    scroll_momentum_monitor: Option<macos_scroll_momentum::ScrollMomentumMonitor>,
+    scroll_source_monitor: Option<macos_scroll_momentum::ScrollSourceMonitor>,
+
+    #[cfg(target_os = "linux")]
+    wayland_scroll: Option<wayland_scroll::WaylandScroll>,
 
     /// Used by [`State::try_on_ime_processed_keyboard_input`] to track key
     /// release events that should be filtered out. See comments in that method
@@ -220,7 +225,16 @@ impl State {
             ime_cursor_rect_px: None,
             old_ime_purpose: egui::IMEPurpose::Normal,
             #[cfg(target_os = "macos")]
-            scroll_momentum_monitor: macos_scroll_momentum::ScrollMomentumMonitor::install(),
+            scroll_source_monitor: macos_scroll_momentum::ScrollSourceMonitor::install(),
+            #[cfg(target_os = "linux")]
+            wayland_scroll: matches!(
+                display_target
+                    .display_handle()
+                    .ok()
+                    .map(|handle| handle.as_raw()),
+                Some(raw_window_handle::RawDisplayHandle::Wayland(_))
+            )
+            .then(wayland_scroll::WaylandScroll::default),
             #[cfg(target_os = "windows")]
             pressed_processed_physical_keys: HashSet::new(),
         };
@@ -342,7 +356,19 @@ impl State {
     pub fn take_egui_input(&mut self, window: &Window) -> egui::RawInput {
         profiling::function_scope!();
 
-        self.egui_input.time = Some(self.start_time.elapsed().as_secs_f64());
+        let time = self.start_time.elapsed().as_secs_f64();
+        self.egui_input.time = Some(time);
+
+        #[cfg(target_os = "linux")]
+        if let Some(scroll) = &mut self.wayland_scroll
+            && scroll.is_coasting()
+        {
+            let style = self.egui_ctx.global_style().spacing.scroll.kinetic;
+            scroll.step(time, style, &mut self.egui_input.events);
+            if scroll.is_coasting() {
+                self.egui_ctx.request_repaint_of(self.viewport_id);
+            }
+        }
 
         // On Windows, a minimized window will have 0 width and height.
         // See: https://github.com/rust-windowing/winit/issues/208
@@ -383,6 +409,13 @@ impl State {
         }
 
         use winit::event::WindowEvent;
+
+        #[cfg(target_os = "linux")]
+        if let Some(scroll) = &mut self.wayland_scroll
+            && let Some(keep_gesture) = wayland_scroll::keep_gesture_on_interrupt(event)
+        {
+            scroll.interrupt(keep_gesture);
+        }
 
         #[cfg(target_os = "ios")]
         match &event {
@@ -1103,26 +1136,41 @@ impl State {
             let phase = to_egui_touch_phase(phase);
             let modifiers = self.modifiers;
 
-            // winit doesn't tell us what is driving the scroll, and collapses the macOS
-            // momentum phase into the regular `TouchPhase`, so we detect that ourselves.
+            #[cfg(target_os = "linux")]
+            if let Some(scroll) = &mut self.wayland_scroll {
+                scroll.on_scroll(
+                    self.start_time.elapsed().as_secs_f64(),
+                    unit,
+                    delta,
+                    phase,
+                    modifiers,
+                    &mut self.egui_input.events,
+                );
+                return;
+            }
+
+            // winit doesn't tell us what is driving the scroll, collapses the macOS
+            // momentum phase into the regular `TouchPhase`, and reports a phase-less wheel
+            // event as `TouchPhase::Moved`, so we detect that ourselves from the `NSEvent`.
+            // Precise deltas alone don't mean a trackpad: a mouse with smooth scrolling
+            // (e.g. Logitech Options+) sends them too, but without a gesture phase.
             // TODO(emilk): use `WindowEvent::MouseWheel::source` once we are on a winit
             // with https://github.com/rust-windowing/winit/pull/4732
             let source = cfg_select! {
                 target_os = "macos" => {
-                    if self
-                        .scroll_momentum_monitor
+                    match self
+                        .scroll_source_monitor
                         .as_ref()
-                        .is_some_and(|monitor| monitor.latest_scroll_event_is_momentum())
+                        .map(|monitor| monitor.latest_scroll_source())
                     {
-                        egui::MouseWheelSource::Momentum
-                    } else {
-                        // On macOS, only trackpads (and the Magic Mouse) report precise deltas:
-                        match unit {
+                        Some(source) if source != egui::MouseWheelSource::Unknown => source,
+                        // No monitor (not on the main thread): guess from the unit.
+                        _ => match unit {
                             egui::MouseWheelUnit::Point => egui::MouseWheelSource::Trackpad,
                             egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
                                 egui::MouseWheelSource::Wheel
                             }
-                        }
+                        },
                     }
                 }
                 _ => egui::MouseWheelSource::Unknown,
@@ -2322,9 +2370,11 @@ fn to_winit_ime_purpose(purpose: egui::IMEPurpose) -> winit::window::ImePurpose 
     }
 }
 
-/// Build and intitlaize a window.
+/// Build and initialize a window.
 ///
-/// Wrapper around `create_winit_window_builder` and `apply_viewport_builder_to_window`.
+/// This creates [`winit::window::WindowAttributes`] from the [`ViewportBuilder`],
+/// creates the window, and applies the remaining viewport settings with
+/// [`apply_viewport_builder_to_window`].
 ///
 /// # Errors
 /// Possible causes of error include denied permission, incompatible system, and lack of memory.
@@ -2633,7 +2683,8 @@ fn to_winit_icon(icon: &egui::IconData) -> Option<winit::window::Icon> {
     }
 }
 
-/// Applies what `create_winit_window_builder` couldn't
+/// Applies the viewport settings that could not be included in the initial
+/// [`winit::window::WindowAttributes`].
 pub fn apply_viewport_builder_to_window(
     egui_ctx: &egui::Context,
     window: &Window,
@@ -2646,7 +2697,7 @@ pub fn apply_viewport_builder_to_window(
     }
 
     {
-        // In `create_winit_window_builder` we didn't know
+        // Before creating the window we didn't know
         // on what monitor the window would appear, so we didn't know
         // how to translate egui ui point to native physical pixels.
         // Now we do know:

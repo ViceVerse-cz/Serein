@@ -1,0 +1,60 @@
+--- a/vendor/davey/src/cryptor/decryptor.rs
++++ b/vendor/davey/src/cryptor/decryptor.rs
+@@ -192,6 +192,18 @@
+   }
+ 
++  #[allow(dead_code)]
+   pub fn transition_to_key_ratchet(&mut self, ratchet: HashRatchet) {
++    self.transition_to_key_ratchet_deferred_expiry(ratchet, false);
++  }
++
++  /// Installs the new ratchet without starting the old managers' expiry;
++  /// [Self::expire_superseded_key_ratchets] at execute time starts the
++  /// old keys' overlap window while keeping the executed epoch usable.
++  pub fn transition_to_key_ratchet_deferred_expiry(
++    &mut self,
++    ratchet: HashRatchet,
++    defer_expiry: bool,
++  ) {
+     trace!("Transitioning to new key ratchet");
+ 
+     // Remove expired cryptor managers first so a re-install of an expired key
+@@ -210,10 +222,15 @@
+       return;
+     }
+ 
+-    self.update_cryptor_manager_expiry(RATCHET_EXPIRY);
++    if !defer_expiry {
++      self.update_cryptor_manager_expiry(RATCHET_EXPIRY);
++    }
+     self
+       .cryptor_managers
+       .push_back(CipherManager::new(self.clock.clone(), ratchet));
++    if defer_expiry {
++      // Already-installed managers keep their previous (later or no) expiry.
++    }
+   }
+ 
+   /// Equivalent to `TransitionToKeyRatchet(nullptr)`.
+@@ -221,6 +238,21 @@
+     trace!("Expiring key ratchets");
+     self.cleanup_expired_cryptor_managers();
+     self.update_cryptor_manager_expiry(RATCHET_EXPIRY);
++  }
++
++  /// Starts expiry only on superseded managers (every installed manager
++  /// except the newest, i.e. the executed epoch's). The current epoch's
++  /// manager stays unexpired; peers still sending with the old key get
++  /// the overlap window, and fresh frames on the new key keep working
++  /// after it closes.
++  pub fn expire_superseded_key_ratchets(&mut self) {
++    trace!("Expiring superseded key ratchets");
++    self.cleanup_expired_cryptor_managers();
++    let keep_from = self.cryptor_managers.len().saturating_sub(1);
++    let expiry = self.clock.elapsed() + RATCHET_EXPIRY;
++    for cryptor_manager in self.cryptor_managers.iter_mut().take(keep_from) {
++      cryptor_manager.update_expiry(expiry);
++    }
+   }
+ 
+   pub fn transition_to_passthrough_mode(&mut self, mode: bool, transition_expiry: usize) {

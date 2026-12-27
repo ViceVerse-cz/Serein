@@ -273,9 +273,8 @@ impl<'de> Deserialize<'de> for Activities {
 						// ponytail: match display names; retain application identity if same-name games need separating.
 						if let Some(existing) = rich.iter_mut().find(|existing| {
 							activity.kind == 0
-								&& existing.kind == 0 && existing
-								.name
-								.eq_ignore_ascii_case(&activity.name)
+								&& existing.kind == 0
+								&& existing.name.eq_ignore_ascii_case(&activity.name)
 						}) {
 							if richness(&activity) > richness(existing) {
 								*existing = activity;

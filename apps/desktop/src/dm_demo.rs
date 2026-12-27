@@ -64,6 +64,8 @@ pub fn channel(state: &State, user: Id) -> Result<Channel, Failure> {
 		.cloned()
 		.unwrap_or_else(|| Channel {
 			user_limit: None,
+			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(100_000 + user.0),
 			guild: None,
@@ -77,6 +79,7 @@ pub fn channel(state: &State, user: Id) -> Result<Channel, Failure> {
 			member_list_id: None,
 			tags: None,
 			message_count: None,
+			owner: None,
 		}))
 }
 
@@ -88,6 +91,8 @@ pub fn group(state: &State, recipients: &[Id], request: u64) -> Result<Channel, 
 		.collect::<Result<Vec<_>, _>>()?;
 	Ok(Channel {
 		user_limit: None,
+		bitrate: None,
+		topic: None,
 		slowmode: 0,
 		id: Id(200_000 + request),
 		guild: None,
@@ -101,6 +106,7 @@ pub fn group(state: &State, recipients: &[Id], request: u64) -> Result<Channel, 
 		member_list_id: None,
 		tags: None,
 		message_count: None,
+		owner: state.user.as_ref().map(|user| user.id),
 	})
 }
 

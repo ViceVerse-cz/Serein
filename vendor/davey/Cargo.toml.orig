@@ -1,9 +1,8 @@
 [package]
 name = "davey"
-version = "0.1.4"
+version = "0.2.1"
 description = "A Rust implementation of Discord Audio & Video End-to-End Encryption (DAVE) Protocol"
 license = "MIT"
-homepage = "https://github.com/Snazzah/davey"
 repository = "https://github.com/Snazzah/davey"
 authors = ["Snazzah <me@snazzah.com>"]
 keywords = ["MLS", "Encryption", "E2EE", "Discord", "DAVE"]
@@ -13,31 +12,35 @@ edition = "2024"
 openmls = { features = ["js"], version = "0.8.1" }
 openmls_basic_credential = "0.5.0"
 openmls_rust_crypto = "0.5.1"
+openmls_traits = "0.5.0"
 tracing = "0.1.41"
+memchr = "2"
 thiserror = "2.0.12"
 # Crypto utils
 p256 = { version = "0.13" }
 rand = "0.8"
 sha2 = { version = "0.10" }
 hmac = { version = "0.12" }
+zeroize = { version = "1.8" }
 scrypt = { version = "0.11.0", default-features = false }
 num-derive = "0.4.2"
 num-traits = "0.2.19"
 # aes-gcm
+aws-lc-sys = { version = "0.47", optional = true }
 aead = { version = "0.5", default-features = false }
-aes = { version = "0.8" }
+aes = { version = "0.8", features = ["zeroize"] }
 cipher = { version = "0.4" }
 ctr = { version = "0.9" }
-ghash = { version = "0.5", default-features = false }
+ghash = { version = "0.5", default-features = false, features = ["zeroize"] }
 subtle = { version = "2", default-features = false }
-hex-literal = { version = "0.3" }
 # NAPI
 napi-derive = { version = "3", optional = true }
 napi = { version = "3", optional = true }
 # PyO3
-pyo3 = { version = "0.25.0", optional = true }
+pyo3 = { version = "0.29.3", optional = true }
 
 [features]
 default = []
+aws-lc = ["dep:aws-lc-sys"]
 napi = ["dep:napi", "dep:napi-derive"]
 pyo3 = ["dep:pyo3"]

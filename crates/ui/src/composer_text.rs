@@ -82,6 +82,42 @@ pub(super) fn paste_link_on_selection(
 	}
 }
 
+/// Takes a middle-click paste that the composer owns and `TextEdit` would cut at `char_limit`,
+/// so the caller can handle it like Ctrl+V. Text that fits stays for the edit to insert where
+/// the click landed; CRLF is normalized to LF either way, so CRs do not eat the limit.
+pub(super) fn take_oversized_middle_paste(
+	ctx: &egui::Context,
+	id: egui::Id,
+	draft: &str,
+	char_limit: usize,
+	attach_oversized: bool,
+) -> Option<String> {
+	// The edit takes the paste only when it is the enabled widget under the pointer, so a
+	// popup over the composer keeps it.
+	let response = ctx.read_response(id)?;
+	if !(response.enabled() && response.contains_pointer()) {
+		return None;
+	}
+	let room = char_limit.saturating_sub(draft.chars().count());
+	ctx.input_mut(|input| {
+		let (index, text) = input
+			.events
+			.iter_mut()
+			.enumerate()
+			.find_map(|(index, event)| match event {
+				egui::Event::MiddleClickPaste { text, .. } => Some((index, text)),
+				_ => None,
+			})?;
+		*text = text.replace("\r\n", "\n");
+		if text.chars().count() <= room || !attach_oversized {
+			return None;
+		}
+		let text = std::mem::take(text);
+		input.events.remove(index);
+		Some(text)
+	})
+}
+
 struct Inline {
 	source: Range<usize>,
 	projected: usize,
@@ -89,6 +125,8 @@ struct Inline {
 	label: Option<Arc<egui::Galley>>,
 	background: Color32,
 	image: Option<Image<'static>>,
+	/// Twemoji cell, resolved when painted: its texture can be released between frames.
+	emoji: Option<usize>,
 	asset: Option<model::ImageShare>,
 	icon: Option<crate::icons::Icon>,
 	game_icon: Option<String>,
@@ -224,6 +262,8 @@ impl Layout {
 		let mut key = DefaultHasher::new();
 		text.hash(&mut key);
 		games.revision.hash(&mut key);
+		// Unknown game mentions render a translated fallback, so a language switch rebuilds them.
+		(crate::i18n::current() as u8).hash(&mut key);
 		width.to_bits().hash(&mut key);
 		crate::fonts::revision(ui.ctx()).hash(&mut key);
 		// An atlas reset moves every glyph, so a galley from before it samples the wrong pixels.
@@ -246,7 +286,8 @@ impl Layout {
 			(START
 				.get_or_init(std::time::Instant::now)
 				.elapsed()
-				.as_secs() / 60)
+				.as_secs()
+				/ 60)
 				.hash(&mut key);
 		}
 		for user in users {
@@ -291,12 +332,16 @@ impl Layout {
 			let mut label = None;
 			let mut background = colors.accent.gamma_multiply(0.12);
 			let mut image = None;
+			let mut cell = None;
 			let mut asset = None;
 			let mut icon = None;
 			let mut game_icon = None;
 			let mut artwork = false;
 			let length = if let Some((id, len)) = model::game_mention_prefix(tail) {
-				label = Some((games.label(id), colors.mention_text));
+				label = Some((
+					crate::markdown::game_label(Some(games), id),
+					colors.mention_text,
+				));
 				background = colors.mention_bg;
 				icon = Some(crate::icons::Icon::GameController);
 				game_icon = games.find(id).map(model::GameMention::icon_key);
@@ -366,8 +411,8 @@ impl Layout {
 				len
 			} else {
 				let grapheme = tail.graphemes(true).next().expect("nonempty tail");
-				image = emoji::image(ui.ctx(), grapheme, size);
-				artwork = image.is_some() || emoji::lookup(grapheme).is_some();
+				cell = emoji::lookup(grapheme);
+				artwork = cell.is_some();
 				grapheme.len()
 			};
 			let label = label.map(|(text, color)| {
@@ -393,6 +438,7 @@ impl Layout {
 					label,
 					background,
 					image,
+					emoji: cell,
 					asset,
 					icon,
 					game_icon,
@@ -493,7 +539,13 @@ impl Layout {
 						);
 						let mut child = ui.new_child(egui::UiBuilder::new().max_rect(icon_rect));
 						child.set_clip_rect(clip);
-						avatars.show_icon(&mut child, Some(key.clone()), size, self.demo, "Game");
+						avatars.show_icon(
+							&mut child,
+							Some(key.clone()),
+							size,
+							self.demo,
+							&crate::i18n::translate("composer-game-icon"),
+						);
 					} else {
 						crate::icons::paint(
 							&painter,
@@ -517,7 +569,10 @@ impl Layout {
 					label.clone(),
 					Color32::PLACEHOLDER,
 				);
-			} else if let Some(image) = &inline.image {
+			} else if let Some(image) = match inline.emoji {
+				Some(cell) => emoji::image_cell(ui.ctx(), "", cell, emoji::inline_size(ui)),
+				None => inline.image.clone(),
+			} {
 				let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
 				child.set_clip_rect(clip);
 				image.paint_at(
@@ -924,6 +979,25 @@ impl Layout {
 				.is_some_and(|(_, galley)| galley.job.text == text)
 	}
 
+	/// The bottom-left screen point of the displayed visual-order caret, for anchoring a
+	/// keyboard-opened menu. `None` unless a visual-order draft currently owns the layout.
+	pub fn bidi_caret_anchor(
+		&self,
+		output: &egui::text_edit::TextEditOutput,
+	) -> Option<egui::Pos2> {
+		let bidi = self.bidi.as_ref()?;
+		if self
+			.cache
+			.as_ref()
+			.is_none_or(|(_, galley)| galley.job.text != output.galley.job.text)
+		{
+			return None;
+		}
+		let range = output.cursor_range?;
+		let (row, x) = bidi.caret(range.primary.index.0)?;
+		Some(egui::pos2(x, row.bottom()) + output.galley_pos.to_vec2())
+	}
+
 	/// Map the pointer to logical characters for a right-to-left draft. egui hit-tests its
 	/// galley assuming glyphs grow left to right, which picks the wrong char once rows reorder.
 	pub fn bidi_pointer(
@@ -1200,9 +1274,10 @@ mod tests {
 		);
 	}
 
-	/// An unchanged draft reuses its galley until the glyph atlas starts over.
+	/// An unchanged draft reuses its galley until the glyph atlas starts over or the language
+	/// changes, since unknown game mentions render a translated fallback.
 	#[test]
-	fn unchanged_draft_is_laid_out_again_after_an_atlas_reset() {
+	fn unchanged_draft_is_laid_out_again_after_an_atlas_reset_or_language_switch() {
 		let ctx = egui::Context::default();
 		crate::fonts::install(&ctx);
 		let mut avatars = Avatars::default();
@@ -1212,7 +1287,8 @@ mod tests {
 			ctx.run_ui(Default::default(), |ui| {
 				galley = Some(layout.galley(
 					ui,
-					"draft",
+					// An unknown game mention renders the translated fallback.
+					"draft <@$7>",
 					300.0,
 					&[],
 					&[],
@@ -1231,7 +1307,12 @@ mod tests {
 		ctx.global_style_mut(|style| {
 			style.visuals.text_options.font_hinting = !style.visuals.text_options.font_hinting;
 		});
-		assert!(!Arc::ptr_eq(&first, &draft()));
+		let reset = draft();
+		assert!(!Arc::ptr_eq(&first, &reset));
+		crate::i18n::set_current(crate::i18n::Language::Russian);
+		let switched = draft();
+		crate::i18n::set_current(crate::i18n::Language::English);
+		assert!(!Arc::ptr_eq(&reset, &switched));
 	}
 
 	/// A double-click selects the whole Arabic word, and the release frames keep it.

@@ -84,7 +84,7 @@ index 9a0b260dc..40907cc72 100644
          viewport_from_window.insert(window.id(), ViewportId::ROOT);
  
 diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
-index fc357506a..330627148 100644
+index 4852a862f..d3b21b9ea 100644
 --- a/crates/egui-winit/src/lib.rs
 +++ b/crates/egui-winit/src/lib.rs
 @@ -2182,18 +2182,7 @@ fn process_viewport_command(
@@ -107,7 +107,7 @@ index fc357506a..330627148 100644
          ViewportCommand::ContentProtected(v) => window.set_content_protected(v),
          ViewportCommand::CursorPosition(pos) => {
              if let Err(err) = window.set_cursor_position(PhysicalPosition::new(
-@@ -2264,6 +2253,7 @@ pub fn create_window(
+@@ -2266,6 +2255,7 @@ pub fn create_window(
      );
  
      let window = event_loop.create_window(window_attributes)?;
@@ -115,7 +115,7 @@ index fc357506a..330627148 100644
      apply_viewport_builder_to_window(egui_ctx, &window, viewport_builder);
      Ok(window)
  }
-@@ -2385,6 +2375,14 @@ pub fn create_winit_window_attributes(
+@@ -2387,6 +2377,14 @@ pub fn create_winit_window_attributes(
          })
          .with_active(active.unwrap_or(true));
  
@@ -130,7 +130,7 @@ index fc357506a..330627148 100644
      // Here and below: we create `LogicalSize` / `LogicalPosition` taking
      // zoom factor into account. We don't have a good way to get physical size here,
      // and trying to do it anyway leads to weird bugs on Wayland, see:
-@@ -2650,6 +2648,37 @@ fn set_maximized_while_hidden(window: &winit::window::Window) {
+@@ -2653,6 +2651,37 @@ fn set_maximized_while_hidden(window: &winit::window::Window) {
      }
  }
  

@@ -3,14 +3,17 @@
 use crate::{
 	Command, State,
 	auth::{AuthState, Failure},
+	server_guide,
 };
 use model::{
 	Id,
 	onboarding::{
-		COMPLETED_ONBOARDING, Features, Form, GuildGate, MemberGate, Outcome, Submission,
+		AccountGate, BYPASSES_VERIFICATION, COMPLETED_ONBOARDING, Features, Form, GuildGate,
+		MemberGate, Outcome, Submission,
 	},
+	server_guide::Look,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub enum Action {
 	Load {
@@ -21,6 +24,17 @@ pub enum Action {
 		form: Box<Form>,
 		submission: Box<Submission>,
 	},
+	/// Server Guide and Channels & Roles; answered with [`Event::Guide`].
+	Guide(server_guide::Action),
+}
+impl Action {
+	pub fn write(&self) -> bool {
+		match self {
+			Self::Load { .. } => false,
+			Self::Submit { .. } => true,
+			Self::Guide(action) => action.write(),
+		}
+	}
 }
 pub enum Event {
 	/// Gateway observations; a snapshot replaces every known gate.
@@ -28,6 +42,8 @@ pub enum Event {
 		snapshot: bool,
 		gates: Vec<GuildGate>,
 	},
+	/// READY and USER_UPDATE: unknown parts keep their old value.
+	Account(AccountGate),
 	Loaded {
 		guild: Id,
 		request: u64,
@@ -38,25 +54,40 @@ pub enum Event {
 		request: u64,
 		result: Result<Outcome, Failure>,
 	},
+	/// Channels that are (or stopped being) Server Guide resources; a gate snapshot forgets all.
+	Resources(Vec<(Id, bool)>),
+	Guide {
+		guild: Id,
+		request: u64,
+		result: Result<server_guide::Outcome, Failure>,
+	},
 }
 impl Event {
 	pub fn bytes(&self) -> usize {
 		match self {
 			Self::Gates { gates, .. } => gates.capacity() * size_of::<GuildGate>(),
 			Self::Loaded { result, .. } => result.as_ref().map_or(0, |form| form.bytes()),
-			Self::Submitted { .. } => 0,
+			Self::Resources(channels) => channels.capacity() * size_of::<(Id, bool)>(),
+			Self::Guide { result, .. } => result.as_ref().map_or(0, |o| o.bytes()),
+			Self::Account(_) | Self::Submitted { .. } => 0,
 		}
 	}
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gate {
 	pub features: Features,
+	/// Discord's `verification_level`; 0 when none or unknown.
+	pub level: u8,
 	pub member: Option<MemberGate>,
+	pub look: Look,
 }
 impl Gate {
 	fn relevant(&self) -> bool {
 		self.features.verification
 			|| self.features.onboarding
+			|| self.features.community
+			|| self.features.members
+			|| self.level > 0
 			|| self.member.is_some_and(|m| m.pending)
 	}
 }
@@ -76,14 +107,75 @@ pub struct Flow {
 pub struct Onboarding {
 	pub gates: BTreeMap<Id, Gate>,
 	pub flow: Option<Flow>,
+	pub account: AccountGate,
+	/// Server Guide resource channels, which the channel list leaves out.
+	pub resources: BTreeSet<Id>,
 	/// A server joined in this session whose gate is still being discovered.
 	watch: Option<Id>,
 	sequence: u64,
 }
 
+/// Why Discord holds this account back from talking in a server, beyond channel permissions.
+/// Deadlines are UTC Unix seconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComposeBlock {
+	Timeout { until: i64 },
+	Phone,
+	Email,
+	AccountAge { until: i64 },
+	MemberAge { until: i64 },
+}
+impl ComposeBlock {
+	pub const ACCOUNT_AGE_MINUTES: i64 = 5;
+	pub const MEMBER_AGE_MINUTES: i64 = 10;
+	/// Seconds left on a timed hold; None when it has no deadline or has ended.
+	pub fn remaining(self) -> Option<i64> {
+		match self {
+			Self::Timeout { until } | Self::AccountAge { until } | Self::MemberAge { until } => {
+				Some(until.saturating_sub(State::permission_time()))
+			}
+			Self::Phone | Self::Email => None,
+		}
+		.filter(|seconds| *seconds > 0)
+	}
+}
+
 impl State {
 	fn gate(&self, guild: Id) -> Option<&Gate> {
 		self.onboarding.gates.get(&guild)
+	}
+	/// Discord's server verification level (unofficial client behaviour): the owner, members
+	/// with any role and members a moderator flagged with `BYPASSES_VERIFICATION` bypass it. Only known facts block; unknown ones never do.
+	pub(crate) fn verification_block(&self, guild: Id, now: i64) -> Option<ComposeBlock> {
+		let gate = self.gate(guild).filter(|g| g.level > 0)?;
+		// A moderator's documented bypass flag lifts the level even without a role.
+		if gate
+			.member
+			.is_some_and(|member| member.flags & BYPASSES_VERIFICATION != 0)
+		{
+			return None;
+		}
+		let user = self.user.as_ref()?.id;
+		let permissions = self.permissions.guilds.get(&guild)?;
+		let member = permissions.member.as_ref()?;
+		if permissions.owner == Some(user) || !member.roles.is_empty() {
+			return None;
+		}
+		let account = self.onboarding.account;
+		if gate.level >= 4 {
+			if account.phone == Some(false) {
+				return Some(ComposeBlock::Phone);
+			}
+		} else if account.email_verified == Some(false) {
+			return Some(ComposeBlock::Email);
+		}
+		let created = model::threads::snowflake_ms(user).div_euclid(1000);
+		let until = created + ComposeBlock::ACCOUNT_AGE_MINUTES * 60;
+		if gate.level >= 2 && now < until {
+			return Some(ComposeBlock::AccountAge { until });
+		}
+		let until = gate.member?.joined_at? + ComposeBlock::MEMBER_AGE_MINUTES * 60;
+		(gate.level >= 3 && now < until).then_some(ComposeBlock::MemberAge { until })
 	}
 	/// Discord still holds this member behind the server rules; they can read but not talk.
 	pub fn verification_pending(&self, guild: Id) -> bool {
@@ -126,7 +218,7 @@ impl State {
 			request: self.onboarding.sequence,
 		});
 	}
-	fn online(&self) -> bool {
+	pub(crate) fn online(&self) -> bool {
 		self.demo || (self.auth == AuthState::Authenticated && self.gateway_connected)
 	}
 	/// Issues the one form load the open dialog still needs.
@@ -229,6 +321,7 @@ impl State {
 		})
 	}
 	pub(crate) fn cancel_onboarding(&mut self) {
+		self.server_guide.cancel();
 		if let Some(flow) = &mut self.onboarding.flow
 			&& (flow.loading || flow.submitting)
 		{
@@ -244,6 +337,7 @@ impl State {
 		}
 	}
 	pub(crate) fn reset_onboarding(&mut self) {
+		self.server_guide.reset();
 		self.onboarding = Onboarding {
 			sequence: self.onboarding.sequence.wrapping_add(1),
 			..Onboarding::default()
@@ -287,6 +381,15 @@ impl State {
 			self.onboarding.watch = None;
 		}
 	}
+	/// A server's own answer about its Members page, ahead of the gateway update.
+	pub(crate) fn set_members_page(&mut self, guild: Id, listed: bool) {
+		let gates = &mut self.onboarding.gates;
+		if listed && (gates.len() < crate::MAX_NAV || gates.contains_key(&guild)) {
+			gates.entry(guild).or_default().features.members = true;
+		} else if let Some(gate) = gates.get_mut(&guild) {
+			gate.features.members = false;
+		}
+	}
 	pub(crate) fn apply_onboarding(&mut self, event: Event) -> Result<(), &'static str> {
 		match event {
 			Event::Gates { snapshot, gates } => {
@@ -295,13 +398,23 @@ impl State {
 				}
 				if snapshot {
 					self.onboarding.gates.clear();
+					self.onboarding.resources.clear();
 				}
 				for update in gates {
 					let gate = self.onboarding.gates.entry(update.guild).or_default();
 					if let Some(features) = update.features {
 						gate.features = features;
 					}
-					if let Some(member) = update.member {
+					if let Some(look) = update.look {
+						gate.look = look;
+					}
+					if let Some(level) = update.level {
+						gate.level = level;
+					}
+					if let Some(mut member) = update.member {
+						member.joined_at = member
+							.joined_at
+							.or(gate.member.and_then(|old| old.joined_at));
 						gate.member = Some(member);
 					}
 					if !gate.relevant() {
@@ -312,6 +425,26 @@ impl State {
 					return Err("Onboarding gates exceed capacity");
 				}
 				self.reconcile_onboarding();
+			}
+			Event::Resources(channels) => {
+				let resources = &mut self.onboarding.resources;
+				for (channel, resource) in channels {
+					if !resource {
+						resources.remove(&channel);
+					} else if resources.len() < crate::MAX_NAV {
+						resources.insert(channel);
+					}
+				}
+			}
+			Event::Guide {
+				guild,
+				request,
+				result,
+			} => self.apply_server_guide(guild, request, result),
+			Event::Account(update) => {
+				let account = &mut self.onboarding.account;
+				account.email_verified = update.email_verified.or(account.email_verified);
+				account.phone = update.phone.or(account.phone);
 			}
 			Event::Loaded {
 				guild,
@@ -448,11 +581,14 @@ mod tests {
 					guild,
 					features: Some(Features {
 						verification: true,
-						onboarding: false,
+						..Default::default()
 					}),
+					level: None,
+					look: None,
 					member: Some(MemberGate {
 						pending: true,
 						flags: 0,
+						joined_at: None,
 					}),
 				}],
 			})
@@ -507,12 +643,15 @@ mod tests {
 				gates: vec![GuildGate {
 					guild: Id(10),
 					features: Some(Features {
-						verification: false,
 						onboarding: true,
+						..Default::default()
 					}),
+					level: None,
+					look: None,
 					member: Some(MemberGate {
 						pending: false,
 						flags: COMPLETED_ONBOARDING,
+						joined_at: None,
 					}),
 				}],
 			})

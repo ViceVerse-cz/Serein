@@ -27,6 +27,16 @@ struct Run {
 	mapping: Option<Arc<crate::rtl::Layout>>,
 	artwork: Vec<Artwork>,
 	highlights: Vec<Rect>,
+	name: Name,
+}
+
+/// Whether a run's band is the accessible label for its text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Name {
+	/// The band is a label reading the galley's text: the same text its text runs hold.
+	Galley,
+	/// The caller's own widget already names this text (a channel pill's button).
+	Unnamed,
 }
 
 struct Hole {
@@ -125,6 +135,20 @@ impl Surface {
 		galley: Arc<Galley>,
 		artwork: Vec<Artwork>,
 	) {
+		self.named_run(ui, response, galley_pos, galley, artwork, Name::Galley);
+	}
+
+	/// [`Self::run`] with an explicit [`Name`]. A named band is the accessible label: it holds
+	/// the text runs and selection, so the caller must not label the same text again.
+	pub fn named_run(
+		&mut self,
+		ui: &mut egui::Ui,
+		response: &Response,
+		galley_pos: Pos2,
+		galley: Arc<Galley>,
+		artwork: Vec<Artwork>,
+		name: Name,
+	) {
 		let band = self.base.with(self.runs.len());
 		let painted =
 			!artwork.is_empty() && galley.rows.iter().all(|row| row.visuals.mesh.is_empty());
@@ -138,6 +162,8 @@ impl Surface {
 		for art in &artwork {
 			paint_artwork(ui, art);
 		}
+		// Label the band now, so it reads in layout order among the inline widgets around it.
+		describe(ui, band, response.rect, name, &galley.job.text);
 		self.runs.push(Run {
 			band,
 			galley_pos,
@@ -148,6 +174,7 @@ impl Surface {
 			mapping: None,
 			artwork: Vec::new(),
 			highlights: Vec::new(),
+			name,
 		});
 	}
 
@@ -181,6 +208,8 @@ impl Surface {
 			mapping: Some(layout),
 			artwork,
 			highlights,
+			// The caller labels the paragraph; its band carries no text runs to select.
+			name: Name::Unnamed,
 		});
 	}
 
@@ -247,7 +276,9 @@ impl Surface {
 		});
 		let over_reserved =
 			pointer.is_some_and(|pos| self.holes.iter().any(|hole| hole.rect.contains(pos)));
-		let menu_open = Popup::is_any_open(ui.ctx());
+		// A right-click on the selection asks it to copy on the same pass, so text still answers
+		// on the pass that menu opens.
+		let menu_open = Popup::is_any_open(ui.ctx()) && !open_menu(ui.ctx());
 		let holes: Vec<Rect> = self.holes.iter().map(|hole| hole.rect).collect();
 		// Count runs and embeds whether shown or not, so each keeps its order out of view.
 		let mut order = self.order;
@@ -298,6 +329,7 @@ impl Surface {
 						run.rect,
 						mapped::Source::Native(run.galley.clone()),
 					);
+					bound(ui, run.band, run.rect, run.name);
 					let color = if run.painted {
 						Color32::TRANSPARENT
 					} else {
@@ -372,6 +404,7 @@ impl Surface {
 			} else {
 				ui.visuals().text_color()
 			};
+			bound(ui, run.band, run.rect, run.name);
 			mapped::native(ui, &response, run.galley_pos, run.galley, color, order);
 		}
 		for embed in &embeds[embedded..] {
@@ -402,6 +435,8 @@ struct Pointer {
 	/// tell whether the active selection belongs to the item it was opened on.
 	selection_start: Option<egui::Pos2>,
 	selection_secondary: bool,
+	/// The latest pass showed selected text, not just the empty selection a click leaves.
+	text_shown: bool,
 	#[cfg(target_os = "macos")]
 	control_primary: bool,
 }
@@ -415,7 +450,8 @@ fn normalize_control_click(input: &mut RawInput, control_primary: &mut bool) {
 			pressed,
 			modifiers,
 			..
-		} = event && *button == PointerButton::Primary
+		} = event
+			&& *button == PointerButton::Primary
 		{
 			if *pressed {
 				*control_primary = modifiers.ctrl;
@@ -527,12 +563,18 @@ impl egui::Plugin for Pointer {
 	}
 
 	fn output_hook(&mut self, ctx: &egui::Context, output: &mut FullOutput) {
+		// A menu's Copy row reads the chat selection from here once the menu is open, because
+		// pressing the row clears the selection and an open menu stops chat text registering it.
+		// A focused draft with selected text reports that selection instead, so skip it then.
+		let drafting = selecting_draft(ctx);
 		if let Some(text) = output
 			.platform_output
 			.commands
 			.iter()
+			.rev()
 			.find_map(|command| match command {
 				egui::OutputCommand::CopyText(text) => Some(text),
+				egui::OutputCommand::TextSelectionSettled(text) if !drafting => Some(text),
 				_ => None,
 			}) {
 			self.cached = if text.len() <= mapped::COPY_BYTES {
@@ -551,6 +593,11 @@ impl egui::Plugin for Pointer {
 				.retain(|command| !matches!(command, egui::OutputCommand::CopyText(_)));
 		}
 		self.silent = false;
+		self.text_shown = ctx
+			.plugin::<LabelSelectionState>()
+			.lock()
+			.selection_rect()
+			.is_positive();
 		if output.platform_output.cursor_icon == CursorIcon::Text && !hovering_edit(ctx) {
 			output.platform_output.cursor_icon = CursorIcon::Default;
 		}
@@ -584,6 +631,15 @@ pub(crate) fn show_menu(ctx: &egui::Context) {
 			ui.close();
 		}
 	});
+}
+
+/// A focused text field has text selected.
+fn selecting_draft(ctx: &egui::Context) -> bool {
+	ctx.memory(|memory| memory.focused()).is_some_and(|id| {
+		egui::text_edit::TextEditState::load(ctx, id)
+			.and_then(|state| state.cursor.char_range())
+			.is_some_and(|range| !range.is_empty())
+	})
 }
 
 fn hovering_edit(ctx: &egui::Context) -> bool {
@@ -663,6 +719,29 @@ pub fn has_selection_in(ctx: &egui::Context, rect: Rect) -> bool {
 			.is_some_and(|start| rect.contains(start))
 }
 
+/// Whether the popup `menu` shows its selection Copy row, for a selection the caller `offered`
+/// that has text in it. Call it before showing the popup: it decides while the menu is closed,
+/// so also on the pass it opens, and keeps that answer while it stays open. Pressing any row
+/// clears the selection, and a Copy row vanishing mid-click would move the next row under the
+/// pointer (#1366).
+pub(crate) fn menu_copy(ctx: &egui::Context, menu: Id, offered: bool) -> bool {
+	// All menus share one kept answer. It is the latest menu's and stays while that menu is open.
+	let key = Id::unique("menu-selection-copy");
+	let kept = ctx.data(|data| data.get_temp::<(Id, bool)>(key));
+	if Popup::is_id_open(ctx, menu) {
+		return kept == Some((menu, true));
+	}
+	let shown = offered
+		&& (ctx
+			.plugin_opt::<Pointer>()
+			.is_some_and(|plugin| plugin.lock().text_shown)
+			|| ctx.plugin_or_default::<mapped::Selection>().lock().active());
+	if !kept.is_some_and(|(open, _)| Popup::is_id_open(ctx, open)) {
+		ctx.data_mut(|data| data.insert_temp(key, (menu, shown)));
+	}
+	shown
+}
+
 /// Wheel-like scroll for this frame, positive upwards, while a selection that began in `area`
 /// is dragged past its top or bottom edge, so the drag reaches rows out of view.
 pub fn edge_scroll(ui: &egui::Ui, area: Rect) -> f32 {
@@ -709,6 +788,43 @@ pub fn request_copy(ctx: &egui::Context) {
 	if !text.is_empty() {
 		ctx.copy_text(text);
 	}
+}
+
+/// Make a band an accessible label where its text is laid out, so the label reads in order
+/// with the inline widgets around it. macOS answers `AXSelectedText` only for a label (or
+/// document) node with text-run children, which `mapped::native` adds to this same node.
+fn describe(ui: &egui::Ui, band: Id, rect: Rect, name: Name, text: &str) {
+	if name == Name::Unnamed || text.is_empty() {
+		return;
+	}
+	// `finish` registers the band's widget later; its node belongs to this `Ui` already.
+	ui.ctx().register_accesskit_parent(band, ui.unique_id());
+	ui.ctx().accesskit_node_builder(band, |node| {
+		node.set_role(egui::accesskit::Role::Label);
+		node.set_value(text);
+		if !ui.is_enabled() {
+			node.set_disabled();
+		}
+	});
+	bound(ui, band, rect, name);
+}
+
+/// Set a labelled band's node bounds to `rect`. `describe` bounds it by the galley rect at
+/// layout time; `finish` calls this again with `run.rect`, which `tile` has since stretched over
+/// the band's rows. egui leaves these bounds alone: `band_sense` is not focusable, so showing
+/// the band's widget never fills its node.
+fn bound(ui: &egui::Ui, band: Id, rect: Rect, name: Name) {
+	if name == Name::Unnamed {
+		return;
+	}
+	ui.ctx().accesskit_node_builder(band, |node| {
+		node.set_bounds(egui::accesskit::Rect {
+			x0: rect.min.x.into(),
+			y0: rect.min.y.into(),
+			x1: rect.max.x.into(),
+			y1: rect.max.y.into(),
+		});
+	});
 }
 
 pub(crate) fn band_sense() -> Sense {
@@ -939,6 +1055,7 @@ fn blank_run(ui: &egui::Ui, base: egui::Id, block: Rect) -> Run {
 		mapping: None,
 		artwork: Vec::new(),
 		highlights: Vec::new(),
+		name: Name::Unnamed,
 	}
 }
 
@@ -1057,6 +1174,255 @@ mod tests {
 				modifiers: Default::default(),
 			},
 		]
+	}
+
+	/// A menu's selection Copy row copies chat text, which an open menu stops registering, and a
+	/// menu reopened after Escape cleared the selection has no Copy row (#1366). Text selected
+	/// with Ctrl+A offers it too, and menus keep one answer between them, not one per row.
+	#[test]
+	fn menu_copy_takes_the_settled_selection_and_forgets_a_closed_menu() {
+		let ctx = egui::Context::default();
+		install(&ctx);
+		let positions = std::cell::Cell::new((Pos2::ZERO, Pos2::ZERO));
+		let copy_at = std::cell::Cell::new(None);
+		let open = std::cell::Cell::new(false);
+		let text = "ordinary Latin selection";
+		let menu = Id::unique("selection-copy-menu");
+		let mut render = |ui: &mut egui::Ui| {
+			// Search draws a result's menu before its text, as here.
+			let copy = super::menu_copy(ui.ctx(), menu, has_selection(ui.ctx()));
+			copy_at.set(None);
+			Popup::new(
+				menu,
+				ui.ctx().clone(),
+				PopupAnchor::Position(Pos2::new(20.0, 100.0)),
+				LayerId::new(Order::Foreground, menu),
+			)
+			// Search opens its menu on the pass of the right-click, before drawing its text.
+			.open_memory(
+				(open.take() || super::open_menu(ui.ctx()))
+					.then_some(egui::SetOpenCommand::Bool(true)),
+			)
+			.kind(egui::PopupKind::Menu)
+			.show(|ui| {
+				if copy {
+					let row = ui.button("Copy");
+					copy_at.set(Some(row.rect.center()));
+					if row.clicked() {
+						request_copy(ui.ctx());
+						ui.close();
+					}
+				}
+				let _ = ui.button("Other");
+			});
+			// A later row without the selection must not change the open menu's answer.
+			super::menu_copy(ui.ctx(), Id::unique("later-row"), false);
+			let mut surface = Surface::new(ui, "menu-copy");
+			let (pos, galley, response) = egui::Label::new(text).selectable(false).layout_in_ui(ui);
+			positions.set((
+				pos + egui::vec2(0.1, galley.size().y / 2.0),
+				pos + egui::vec2(galley.size().x + 1.0, galley.size().y / 2.0),
+			));
+			surface.run(ui, &response, pos, galley, Vec::new());
+			surface.finish(ui);
+		};
+		let mut frame = |events: Vec<Event>| {
+			let output = ctx.run_ui(input(events), &mut render);
+			let copied: Vec<String> = output
+				.platform_output
+				.commands
+				.iter()
+				.filter_map(|command| match command {
+					egui::OutputCommand::CopyText(text) => Some(text.clone()),
+					_ => None,
+				})
+				.collect();
+			output.drop_without_applying_deltas();
+			copied
+		};
+		frame(Vec::new());
+		let (from, to) = positions.get();
+		let drag = [
+			press(from, true),
+			vec![Event::PointerMoved(to)],
+			press(to, false),
+		];
+		for events in drag.clone() {
+			frame(events);
+		}
+		// A right-click on the selection clears the cached text and asks the selection to copy
+		// it again on the same pass.
+		let middle = from + (to - from) / 2.0;
+		for pressed in [true, false] {
+			frame(vec![
+				Event::PointerMoved(middle),
+				Event::PointerButton {
+					pos: middle,
+					button: PointerButton::Secondary,
+					pressed,
+					modifiers: Default::default(),
+				},
+			]);
+		}
+		frame(Vec::new());
+		let copy = copy_at.get().expect("selected text offers Copy");
+		let copied: Vec<String> = [true, false]
+			.into_iter()
+			.flat_map(|pressed| frame(press(copy, pressed)))
+			.collect();
+		assert_eq!(copied, [text], "an open menu stops chat text registering");
+		frame(Vec::new());
+
+		for events in drag {
+			frame(events);
+		}
+		open.set(true);
+		frame(Vec::new());
+		frame(Vec::new());
+		assert!(copy_at.get().is_some());
+		frame(vec![Event::Key {
+			key: egui::Key::Escape,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: Default::default(),
+		}]);
+		assert!(!has_selection(&ctx) && !Popup::is_id_open(&ctx, menu));
+		// Reopened on the very next pass.
+		open.set(true);
+		frame(Vec::new());
+		frame(Vec::new());
+		assert!(copy_at.get().is_none(), "no Copy row without a selection");
+		frame(vec![Event::Key {
+			key: egui::Key::Escape,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: Default::default(),
+		}]);
+
+		// Ctrl+A turns a click's empty selection into selected text; a menu opened on the next
+		// pass offers Copy.
+		for pressed in [true, false] {
+			frame(press(from, pressed));
+		}
+		frame(vec![Event::Key {
+			key: egui::Key::A,
+			physical_key: None,
+			pressed: true,
+			repeat: false,
+			modifiers: egui::Modifiers::COMMAND,
+		}]);
+		open.set(true);
+		frame(Vec::new());
+		frame(Vec::new());
+		assert!(copy_at.get().is_some(), "Ctrl+A selected text offers Copy");
+		let entries = ctx.data(|data| data.len());
+		for row in 0..64 {
+			super::menu_copy(&ctx, Id::unique(("row", row)), true);
+		}
+		assert_eq!(
+			ctx.data(|data| data.len()),
+			entries,
+			"no answer kept per row"
+		);
+	}
+
+	/// macOS text services read `AXSelectedText` only from the focused label node that holds
+	/// the text runs: an unlabeled band hid every message selection from them.
+	#[test]
+	fn selected_run_is_the_focused_accessible_label() {
+		let root = egui::accesskit_root_id().accesskit_id();
+		for name in [Name::Galley, Name::Unnamed] {
+			let ctx = egui::Context::default();
+			install(&ctx);
+			ctx.enable_accesskit();
+			let ends = std::cell::Cell::new((Pos2::ZERO, Pos2::ZERO));
+			let band = std::cell::Cell::new(Id::NULL);
+			let mention = std::cell::Cell::new(Id::NULL);
+			let next = std::cell::Cell::new(Id::NULL);
+			let text = "accessible selection";
+			let mut render = |ui: &mut egui::Ui| {
+				let mut surface = Surface::new(ui, "accessible");
+				band.set(surface.base.with(0));
+				next.set(surface.base.with(1));
+				let (pos, galley, response) =
+					egui::Label::new(text).selectable(false).layout_in_ui(ui);
+				let middle = galley.size().y / 2.0;
+				ends.set((
+					pos + egui::vec2(0.1, middle),
+					pos + egui::vec2(galley.size().x + 1.0, middle),
+				));
+				surface.named_run(ui, &response, pos, galley, Vec::new(), name);
+				// An inline mention laid out after the text, before the next run.
+				mention.set(ui.button("@mention").id);
+				let (pos, galley, response) = egui::Label::new("after the mention")
+					.selectable(false)
+					.layout_in_ui(ui);
+				surface.named_run(ui, &response, pos, galley, Vec::new(), name);
+				surface.finish(ui);
+			};
+			ctx.run_ui(input(Vec::new()), &mut render)
+				.drop_without_applying_deltas();
+			let (from, to) = ends.get();
+			let escape = vec![Event::Key {
+				key: egui::Key::Escape,
+				physical_key: None,
+				pressed: true,
+				repeat: false,
+				modifiers: Default::default(),
+			}];
+			let mut updates = Vec::new();
+			for events in [
+				press(from, true),
+				vec![Event::PointerMoved(to)],
+				press(to, false),
+				vec![],
+				escape,
+			] {
+				let mut output = ctx.run_ui(input(events), &mut render);
+				updates.push(output.platform_output.accesskit_update.take());
+				output.drop_without_applying_deltas();
+			}
+			let cleared = updates.pop().flatten().expect("AccessKit is enabled");
+			let update = updates.pop().flatten().expect("AccessKit is enabled");
+			let id = band.get().accesskit_id();
+			assert_eq!(cleared.focus, root, "clearing the selection returns focus");
+			if name == Name::Unnamed {
+				// A pill's band has no role: focusing it would report an unlabeled element.
+				assert_eq!(update.focus, root);
+				continue;
+			}
+			let (_, node) = update
+				.nodes
+				.iter()
+				.find(|(node, _)| *node == id)
+				.expect("the band has a node");
+			assert_eq!(node.role(), egui::accesskit::Role::Label);
+			assert_eq!(node.value(), Some(text));
+			// Screen readers read children in order: each run's label sits where it was laid
+			// out, around the inline mention, not after it.
+			let order = [id, mention.get().accesskit_id(), next.get().accesskit_id()];
+			let siblings = update
+				.nodes
+				.iter()
+				.map(|(_, node)| node.children())
+				.find(|children| children.contains(&id))
+				.expect("the band has a parent");
+			let positions: Vec<_> = order
+				.iter()
+				.map(|id| siblings.iter().position(|child| child == id))
+				.collect();
+			assert!(
+				positions.is_sorted() && positions.iter().all(Option::is_some),
+				"reading order {positions:?}"
+			);
+			assert!(node.text_selection().is_some() && !node.children().is_empty());
+			assert_eq!(
+				update.focus, id,
+				"with no keyboard focus, the selection is focused"
+			);
+		}
 	}
 
 	#[cfg(target_os = "macos")]

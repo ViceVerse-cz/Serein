@@ -13,7 +13,7 @@ case "$ID:${VERSION_ID:-rolling}" in
       libwayland-dev libx11-dev libxi-dev libxrandr-dev libxcursor-dev libvulkan-dev \
       libasound2-dev libpulse-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
     ;;
-  fedora:43|fedora:44)
+  fedora:44|fedora:45)
     dnf install -y --setopt=install_weak_deps=False gcc gcc-c++ make cmake clang-devel pkgconf-pkg-config curl ca-certificates \
       git tar gzip xz python3 coreutils shadow-utils rpm-build cpio desktop-file-utils file \
       gtk4-devel webkitgtk6.0-devel fontconfig-devel libxkbcommon-devel \

@@ -125,6 +125,8 @@ fn main() {
 		120.0
 	);
 	let mut view = ui::MessagingUi::default();
+	// Linux defaults middle-click to paste; this check drives autoscroll.
+	view.reading_preferences.middle_click_autoscroll = true;
 	let mut number = 0;
 	let middle = std::cell::Cell::new(ui::scroll::Middle::default());
 	let repaint_delay = std::cell::Cell::new(std::time::Duration::ZERO);
@@ -344,7 +346,9 @@ fn main() {
 		delta: egui::vec2(0.0, 40.0),
 		modifiers: egui::Modifiers::NONE,
 		phase: egui::TouchPhase::Move,
-		source: egui::MouseWheelSource::Unknown,
+		// A wheel's point delta is applied at once (egui patch 0031), so any later motion
+		// would be autoscroll, not the tick's own easing.
+		source: egui::MouseWheelSource::Wheel,
 	}]);
 	let after_wheel = frame(vec![]);
 	for _ in 0..30 {

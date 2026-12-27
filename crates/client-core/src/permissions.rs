@@ -177,17 +177,18 @@ impl Permissions {
 							&& roles.iter().all(|role| {
 								role.name.chars().count() <= 100 && role.colors().valid()
 							})
-					}) && g
-					.member
-					.as_ref()
-					.is_none_or(|member| member.roles.len() <= 512)
-			}) && self.channels.values().all(|c| {
-			c.id.0 != 0
-				&& c.guild.0 != 0
-				&& c.overwrites
-					.as_ref()
-					.is_none_or(|overwrites| overwrites.len() <= 1000)
-		})
+					})
+					&& g.member
+						.as_ref()
+						.is_none_or(|member| member.roles.len() <= 512)
+			})
+			&& self.channels.values().all(|c| {
+				c.id.0 != 0
+					&& c.guild.0 != 0
+					&& c.overwrites
+						.as_ref()
+						.is_none_or(|overwrites| overwrites.len() <= 1000)
+			})
 	}
 	pub fn replace(&mut self, snapshot: p::Snapshot) -> Result<(), &'static str> {
 		let mut next = Self::default();
@@ -692,7 +693,11 @@ impl State {
 					0
 				},
 			)
-			.map(|permissions| permissions & bits == bits)
+			.and_then(|permissions| {
+				let granted = permissions & bits == bits;
+				// An unknown owner may hold an owner bypass, so a denial is not proven.
+				(granted || guild.owner.is_some()).then_some(granted)
+			})
 	}
 	pub(crate) fn permission_time() -> i64 {
 		std::time::SystemTime::now()
@@ -774,10 +779,29 @@ impl State {
 					p::SEND_MESSAGES
 				};
 				self.permission(channel, p::VIEW_CHANNEL | send) == Some(true)
-					&& !c
-						.guild
-						.is_some_and(|guild| self.verification_pending(guild))
+					&& !c.guild.is_some_and(|guild| {
+						self.verification_pending(guild)
+							|| self
+								.verification_block(guild, Self::permission_time())
+								.is_some()
+					})
 			})
+	}
+	/// The specific reason a visible text channel's composer is unavailable, when known.
+	pub fn compose_block(&self, channel: Id) -> Option<crate::onboarding::ComposeBlock> {
+		let guild = self.channel(channel).filter(|c| c.supports_text())?.guild?;
+		let now = Self::permission_time();
+		if self.timed_out(channel) {
+			let until = self
+				.permissions
+				.guilds
+				.get(&guild)?
+				.member
+				.as_ref()?
+				.timeout_until?;
+			return Some(crate::onboarding::ComposeBlock::Timeout { until });
+		}
+		self.verification_block(guild, now)
 	}
 
 	pub fn can_attach(&self, channel: Id) -> bool {
@@ -786,6 +810,15 @@ impl State {
 			&& self.permission(channel, p::ATTACH_FILES) == Some(true)
 	}
 	pub fn can_speak(&self, channel: Id) -> bool {
+		if self.is_stage_channel(channel) {
+			return self.has_voice_access(channel)
+				&& self.voice.active.as_ref().is_some_and(|call| {
+					call.channel == channel
+						&& call.phase != crate::voice::Phase::Failed
+						&& call.stage_speaker()
+						&& !call.server_muted
+				});
+		}
 		// A call Discord moved here needs neither VIEW_CHANNEL nor CONNECT to keep talking.
 		let bits = if self.placed_in(channel) {
 			p::SPEAK
@@ -921,7 +954,7 @@ impl State {
 		(!add || existing || self.permission(channel, p::ADD_REACTIONS) == Some(true))
 			&& (!add || !self.timed_out(channel))
 	}
-	fn timed_out(&self, channel: Id) -> bool {
+	pub(crate) fn timed_out(&self, channel: Id) -> bool {
 		self.channel(channel)
 			.and_then(|c| c.guild)
 			.and_then(|guild| self.permissions.guilds.get(&guild))
@@ -946,6 +979,14 @@ impl State {
 						.user
 						.as_ref()
 						.is_some_and(|user| user.id == message.author.id)
+			})
+	}
+	pub fn can_clear_embeds(&self, channel: Id, message: Id) -> bool {
+		self.can_edit(channel, message)
+			&& self.timeline.get(message).is_some_and(|message| {
+				!message.embeds.is_empty()
+					&& !message.embeds_suppressed
+					&& message.flags & (1 << 15) == 0
 			})
 	}
 	pub fn can_delete(&self, channel: Id, message: Id) -> bool {
@@ -1028,8 +1069,13 @@ impl State {
 		})
 	}
 	pub fn prepare_edit(&mut self, channel: Id, message: Id, content: String) -> Option<Command> {
+		// Empty text is an edit only when attachments remain.
+		let attachments_remain = self
+			.timeline
+			.get(message)
+			.is_some_and(|message| message.channel == channel && !message.attachments.is_empty());
 		if !self.can_edit(channel, message)
-			|| content.trim().is_empty()
+			|| (content.trim().is_empty() && !attachments_remain)
 			|| content.chars().count() > self.content_limit()
 		{
 			self.status = "This message cannot be edited with the current access";
@@ -1041,6 +1087,23 @@ impl State {
 			channel,
 			message,
 			content,
+			allow_empty: attachments_remain,
+		})
+	}
+	pub fn prepare_clear_embeds(&mut self, channel: Id, message: Id) -> Option<Command> {
+		if !self.can_clear_embeds(channel, message) {
+			self.status = "This message's embeds cannot be removed with the current access";
+			return None;
+		}
+		// Edit Message requires including every previously set flag bit alongside
+		// the new one, so a bare SUPPRESS_EMBEDS would clear bits like HAS_THREAD.
+		let flags = self.timeline.get(message).map_or(0, |m| m.flags) | (1 << 2);
+		let request = self.optimistic_clear_embeds(channel, message)?;
+		Some(Command::ClearEmbeds {
+			request,
+			channel,
+			message,
+			flags,
 		})
 	}
 	pub fn prepare_delete(&mut self, channel: Id, message: Id) -> Option<Command> {
@@ -1067,6 +1130,7 @@ impl State {
 			self.clear_search();
 			self.clear_archives();
 			self.timeline.clear();
+			self.reset_thread_starter();
 			self.reply = None;
 			self.reactions.reset();
 			self.invalidate_members();
@@ -1127,7 +1191,8 @@ mod tests {
 		let decide = |now| {
 			store
 				.effective(Id(2), &guild, Id(3), Some(&[]), now)
-				.unwrap() & p::SEND_MESSAGES
+				.unwrap()
+				& p::SEND_MESSAGES
 				!= 0
 		};
 		assert!(!decide(90));

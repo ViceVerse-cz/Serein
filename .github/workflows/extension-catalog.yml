@@ -45,7 +45,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # main may have moved on; the pin stays valid because it names this run's commit.
-          for attempt in 1 2 3; do
+          for _attempt in 1 2 3; do
             git fetch --depth=1 origin main
             git checkout --quiet --force -B pin FETCH_HEAD
             cp "$RUNNER_TEMP/catalog.json" extensions/catalog.json

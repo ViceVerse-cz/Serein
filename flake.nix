@@ -27,7 +27,10 @@
                 system,
                 ...
             }: {
-                packages.serein = pkgs.callPackage ./packaging/nix/package.nix {};
+                # nixpkgs still defaults to Rust 1.99; build with 1.100 to match rust-version.
+                packages.serein = pkgs.callPackage ./packaging/nix/package.nix {
+                    rustPlatform = pkgs.rustPackages_1_100.rustPlatform;
+                };
                 packages.default = config.packages.serein;
 
                 devShells.default = pkgs.mkShell {

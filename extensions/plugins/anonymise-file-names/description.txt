@@ -1,0 +1,1 @@
+Gives files you attach a random name so the original file name is never sent. Available on all platforms.

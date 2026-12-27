@@ -92,6 +92,7 @@ pub enum Icon {
 	ArrowUp,
 	Check,
 	Gif,
+	Sticker,
 	Star,
 	StarFill,
 	Fire,
@@ -130,13 +131,49 @@ pub enum Icon {
 	Cut,
 	Paste,
 	SelectAll,
+	Eye,
+	Gavel,
+	Shield,
+	User,
+	MoreVertical,
+	/// Drag handle of a row that can be reordered.
+	Grip,
+	Bookmark,
+	Clock,
+	Apps,
+	MarkUnread,
+	Flag,
+	Info,
+	Insights,
+	CalendarPlus,
+	FolderPlus,
+	AddRound,
+	Leave,
+	LockOpen,
+	Puzzle,
+	Bubble,
+	BellSlash,
+	/// A raised hand: a request to speak on a stage.
+	Hand,
+	/// A stage channel.
+	Stage,
+	Boost,
+	Sync,
+	Envelope,
+	Palette,
+	Accessibility,
+	Keyboard,
+	Translate,
+	Monitor,
+	/// Tile with the letters ID, for copy-ID rows.
+	IdBadge,
 	/// Horizontally mirrored reply glyph from the shared atlas.
 	Forward,
 }
 
 impl Icon {
 	/// Canonical atlas cells; Forward reuses the mirrored Reply cell.
-	pub const ALL: [Icon; 111] = [
+	pub const ALL: [Icon; 144] = [
 		Icon::ChevronDown,
 		Icon::ChevronRight,
 		Icon::Gear,
@@ -211,6 +248,7 @@ impl Icon {
 		Icon::ArrowUp,
 		Icon::Check,
 		Icon::Gif,
+		Icon::Sticker,
 		Icon::Star,
 		Icon::StarFill,
 		Icon::Fire,
@@ -248,6 +286,38 @@ impl Icon {
 		Icon::Cut,
 		Icon::Paste,
 		Icon::SelectAll,
+		Icon::Eye,
+		Icon::Gavel,
+		Icon::Shield,
+		Icon::User,
+		Icon::MoreVertical,
+		Icon::Grip,
+		Icon::Bookmark,
+		Icon::Clock,
+		Icon::Apps,
+		Icon::MarkUnread,
+		Icon::Flag,
+		Icon::Info,
+		Icon::Insights,
+		Icon::CalendarPlus,
+		Icon::FolderPlus,
+		Icon::AddRound,
+		Icon::Leave,
+		Icon::LockOpen,
+		Icon::Puzzle,
+		Icon::Bubble,
+		Icon::BellSlash,
+		Icon::Hand,
+		Icon::Stage,
+		Icon::Boost,
+		Icon::Sync,
+		Icon::Envelope,
+		Icon::Palette,
+		Icon::Accessibility,
+		Icon::Keyboard,
+		Icon::Translate,
+		Icon::Monitor,
+		Icon::IdBadge,
 	];
 	/// Upstream icon name recorded in `index.tsv`.
 	fn asset(self) -> &'static str {
@@ -329,6 +399,7 @@ impl Icon {
 			Icon::ArrowUp => "arrow-up",
 			Icon::Check => "check",
 			Icon::Gif => "gif",
+			Icon::Sticker => "sticker",
 			Icon::Star => "star",
 			Icon::StarFill => "star-fill",
 			Icon::Fire => "fire",
@@ -363,6 +434,38 @@ impl Icon {
 			Icon::Cut => "scissors",
 			Icon::Paste => "clipboard-text",
 			Icon::SelectAll => "selection-all",
+			Icon::Eye => "eye",
+			Icon::Gavel => "gavel",
+			Icon::Shield => "shield",
+			Icon::User => "user",
+			Icon::MoreVertical => "dots-three-vertical",
+			Icon::Grip => "dots-six-vertical",
+			Icon::Bookmark => "bookmark-simple",
+			Icon::Clock => "clock",
+			Icon::Apps => "shapes",
+			Icon::MarkUnread => "chat-teardrop-dots",
+			Icon::Flag => "flag",
+			Icon::Info => "info",
+			Icon::Insights => "chart-line-up",
+			Icon::CalendarPlus => "calendar-plus",
+			Icon::FolderPlus => "folder-plus",
+			Icon::AddRound => "plus-circle-outline",
+			Icon::Leave => "sign-out",
+			Icon::LockOpen => "lock-open",
+			Icon::Puzzle => "puzzle-piece",
+			Icon::Bubble => "chat-teardrop",
+			Icon::BellSlash => "bell-slash",
+			Icon::Hand => "hand-palm",
+			Icon::Envelope => "envelope",
+			Icon::Palette => "palette",
+			Icon::Accessibility => "person-simple-circle",
+			Icon::Keyboard => "keyboard",
+			Icon::Translate => "translate",
+			Icon::Monitor => "monitor",
+			Icon::Stage => "microphone-stage",
+			Icon::Boost => "hexagon",
+			Icon::Sync => "arrows-clockwise",
+			Icon::IdBadge => "id-badge",
 		}
 	}
 	fn cell(self) -> usize {
@@ -424,11 +527,7 @@ fn layer(ctx: &egui::Context, cell: u32) -> TextureHandle {
 	let source = source_image();
 	let longest = source.resolution()[0].max(source.resolution()[1]) as u32;
 	let edge = (longest / CELL as u32) * cell;
-	let image = crate::resample::downscale_filter(
-		source,
-		edge.max(1),
-		image::imageops::FilterType::Triangle,
-	);
+	let image = crate::resample::downscale(source, edge.max(1));
 	let texture = ctx.load_texture("Phosphor Icons 2.1.1", image, egui::TextureOptions::LINEAR);
 	ctx.data_mut(|data| {
 		let mut layers = data.get_temp::<AtlasLayers>(id).unwrap_or_default();
@@ -474,7 +573,8 @@ pub fn channel(kind: u8) -> Icon {
 	match kind {
 		1 => Icon::Profile,
 		3 => Icon::People,
-		2 | 13 => Icon::Speaker,
+		2 => Icon::Speaker,
+		13 => Icon::Stage,
 		5 => Icon::Megaphone,
 		10..=12 => Icon::Threads,
 		15 | 16 => Icon::Forum,

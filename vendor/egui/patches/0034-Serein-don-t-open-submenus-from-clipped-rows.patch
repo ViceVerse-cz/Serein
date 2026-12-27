@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Serein <serein@localhost>
+Date: Tue, 22 Dec 2026 05:51:35 +0700
+Subject: [PATCH 34/34] Serein: don't open submenus from clipped rows
+
+SubMenu::show hover-tested the button's unclipped rect, so in a
+height-bounded scrollable menu a row scrolled out of view could still
+open its submenu when the pointer crossed the area it occupies.
+Test the clipped interact rect instead.
+---
+ crates/egui/src/containers/menu.rs | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/crates/egui/src/containers/menu.rs b/crates/egui/src/containers/menu.rs
+index fcaaa050f..55096583d 100644
+--- a/crates/egui/src/containers/menu.rs
++++ b/crates/egui/src/containers/menu.rs
+@@ -634,8 +634,10 @@ impl SubMenu {
+ 
+         // We expand the button rect so there is no empty space where no menu is shown
+         // TODO(lucasmerlin): Instead, maybe make item_spacing.y 0.0?
++        // Serein: use the clipped interact rect so a submenu row scrolled out
++        // of view in a height-bounded menu does not open on hover.
+         let button_rect = button_response
+-            .rect
++            .interact_rect
+             .expand2(ui.style().spacing.item_spacing / 2.0);
+ 
+         // In theory some other widget could cover the button and this check would still pass

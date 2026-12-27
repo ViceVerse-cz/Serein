@@ -179,7 +179,7 @@ impl VerificationUi {
 				}
 				if let Some(error) = self.error {
 					ui.add_space(12.0);
-					dialog::notice(ui, dialog::Level::Error, error);
+					dialog::notice(ui, dialog::Level::Error, &webview_error(error));
 				}
 				ui.add_space(16.0);
 			});
@@ -200,6 +200,15 @@ impl VerificationUi {
 			state.cancel_verification(verification);
 			*self = Self::default();
 		}
+	}
+}
+
+/// A login or verification window error, translated when it is one the person can act on.
+pub fn webview_error(error: &str) -> String {
+	if error == client_core::auth::WEBKIT_MISSING {
+		crate::i18n::translate("sign-in-status-webkit")
+	} else {
+		error.to_owned()
 	}
 }
 

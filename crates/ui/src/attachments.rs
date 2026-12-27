@@ -205,6 +205,35 @@ pub(crate) fn spoiler_cover(ui: &egui::Ui, rect: Rect) {
 	);
 }
 
+/// Paints the classic Discord-style dark scrim and centered "SPOILER" pill over blurred media.
+pub(crate) fn paint_spoiler_overlay(ui: &egui::Ui, rect: Rect, radius: u8, hovered: bool) {
+	let scrim = if hovered {
+		egui::Color32::from_black_alpha(64)
+	} else {
+		egui::Color32::from_black_alpha(96)
+	};
+	let painter = ui.painter().with_clip_rect(rect);
+	painter.rect_filled(rect, radius, scrim);
+
+	let label = crate::i18n::translate("attachments-spoiler-label").to_uppercase();
+	let font = egui::FontId::new(12.5, design::semibold_family(ui.ctx()));
+	let galley = painter.layout_no_wrap(label, font, egui::Color32::WHITE);
+	let pad = egui::vec2(14.0, 6.0);
+	let pill_size = (galley.size() + pad * 2.0).min(rect.size());
+	let pill_rect = Rect::from_center_size(rect.center(), pill_size);
+	let pill_fill = if hovered {
+		egui::Color32::from_black_alpha(220)
+	} else {
+		egui::Color32::from_black_alpha(185)
+	};
+	painter.rect_filled(pill_rect, pill_size.y * 0.5, pill_fill);
+	painter.galley(
+		pill_rect.center() - galley.size() * 0.5,
+		galley,
+		egui::Color32::WHITE,
+	);
+}
+
 /// Card for a file that will be uploaded with the next message.
 pub fn pending_card(
 	ui: &mut egui::Ui,
@@ -494,6 +523,7 @@ pub fn show(
 		demo,
 		surface,
 		card_surface,
+		None,
 	);
 }
 
@@ -511,6 +541,7 @@ pub(crate) fn show_subset(
 	demo: bool,
 	surface: &mut crate::select::Surface,
 	card_surface: design::MessageCardSurface,
+	mut spoiler_reveals: Option<&mut Vec<Id>>,
 ) {
 	for group in attachments.chunk_by(|a, b| a.is_image() == b.is_image()) {
 		if group[0].is_image() {
@@ -521,6 +552,33 @@ pub(crate) fn show_subset(
 					ui.horizontal_top(|ui| {
 						for attachment in row {
 							ui.push_id(("attachment", attachment.id), |ui| {
+								let concealed =
+									spoiler_reveals.as_deref().is_some_and(|revealed| {
+										crate::embeds::attachment_spoiler(attachment)
+											&& !revealed.contains(&attachment.id)
+									});
+								if concealed {
+									let response = images.show_spoiler_media(
+										ui,
+										&attachment.media,
+										artwork_size(attachment, size),
+										demo,
+										if columns == 3 {
+											Surface::Banner
+										} else {
+											Surface::Inline
+										},
+									);
+									surface.keep(&response);
+									if response.clicked()
+										&& let Some(revealed) = spoiler_reveals.as_deref_mut()
+										&& !revealed.contains(&attachment.id)
+										&& revealed.len() < model::MAX_ATTACHMENTS
+									{
+										revealed.push(attachment.id);
+									}
+									return;
+								}
 								let image = images
 									.show_media(
 										ui,
@@ -599,9 +657,33 @@ pub(crate) fn show_subset(
 			for attachment in group {
 				ui.push_id(("attachment", attachment.id), |ui| {
 					if attachment.is_video() {
-						let response = video.show(ui, message, attachment, download, opening, demo);
-						surface.keep(&response);
-						media_context_menu(&response, attachment, download, opening, demo);
+						let concealed = spoiler_reveals.as_deref().is_some_and(|revealed| {
+							crate::embeds::attachment_spoiler(attachment)
+								&& !revealed.contains(&attachment.id)
+						});
+						if concealed {
+							let response = video.show_spoiler(ui, attachment);
+							surface.keep(&response);
+							if response.clicked()
+								&& let Some(revealed) = spoiler_reveals.as_deref_mut()
+								&& !revealed.contains(&attachment.id)
+								&& revealed.len() < model::MAX_ATTACHMENTS
+							{
+								revealed.push(attachment.id);
+							}
+						} else {
+							let response = video.show(
+								ui,
+								message,
+								attachment,
+								crate::video::VideoOrigin::Attachment,
+								download,
+								opening,
+								demo,
+							);
+							surface.keep(&response);
+							media_context_menu(&response, attachment, download, opening, demo);
+						}
 					} else if attachment.is_audio() {
 						let response = audio.show(
 							ui,
@@ -611,9 +693,23 @@ pub(crate) fn show_subset(
 						);
 						surface.keep(&response);
 						if attachment.is_voice_message() {
-							response.context_menu(|ui| {
-								download_button(ui, attachment, download, demo);
-								open_original(ui, attachment, opening);
+							crate::menu::show(egui::Popup::context_menu(&response), |ui| {
+								use crate::menu::Item;
+								if Item::key("attachments-download-button-download")
+									.icon(Icon::Download)
+									.enabled(!demo && !download.busy())
+									.pick(ui)
+								{
+									download.request = Some(attachment.clone());
+								}
+								if let Some(target) =
+									attachment.media.url.as_deref().and_then(external_url)
+									&& Item::key("attachments-open-original-open-original")
+										.icon(Icon::External)
+										.pick(ui)
+								{
+									*opening = Some(target);
+								}
 							});
 						} else {
 							ui.horizontal_wrapped(|ui| {
@@ -634,6 +730,40 @@ pub(crate) fn show_subset(
 		}
 	}
 }
+
+pub(crate) const EMOJI_DISPLAY_EDGE: f32 = 48.0;
+pub(crate) const STICKER_DISPLAY_EDGE: f32 = 160.0;
+
+/// A single embeddable share can use Discord's media proxy directly. Keep
+/// APNG conversion, Lottie previews and multi-image galleries on the upload path.
+pub(crate) fn compact_artwork_link(draft: &str) -> Option<String> {
+	let draft = draft.trim();
+	let (asset, name, bytes) = model::ImageShare::markdown_prefix(draft)?;
+	if bytes != draft.len() {
+		return None;
+	}
+	let url = match asset {
+		model::ImageShare::Emoji { .. } => asset.url()?,
+		// Only new drafts identify static PNGs. The upload worker inspects
+		// unmarked PNGs for animation before deciding whether to convert to GIF.
+		model::ImageShare::Sticker { id, format_type: 1 }
+			if draft.ends_with("?animated=false)") =>
+		{
+			format!("https://media.discordapp.net/stickers/{id}.png?size={STICKER_DISPLAY_EDGE}")
+		}
+		model::ImageShare::Sticker { id, format_type: 4 } => {
+			format!("https://media.discordapp.net/stickers/{id}.gif?size={STICKER_DISPLAY_EDGE}")
+		}
+		_ => return None,
+	};
+	let query = url::form_urlencoded::Serializer::new(String::new())
+		.append_pair("lossless", "true")
+		.append_pair("name", &name)
+		.finish();
+	let (label, _) = draft.rsplit_once("](")?;
+	Some(format!("{label}]({url}&{query})"))
+}
+
 // Shared with height estimation so compact artwork does not leave a gallery-sized gap.
 pub(crate) fn artwork_edge(filename: &str) -> Option<f32> {
 	let (stem, extension) = filename.rsplit_once('.')?;
@@ -641,9 +771,9 @@ pub(crate) fn artwork_edge(filename: &str) -> Option<f32> {
 		return None;
 	}
 	let (id, edge) = if let Some(id) = stem.strip_prefix("emoji-") {
-		(id, 48.0_f32)
+		(id, EMOJI_DISPLAY_EDGE)
 	} else {
-		(stem.strip_prefix("sticker-")?, 160.0_f32)
+		(stem.strip_prefix("sticker-")?, STICKER_DISPLAY_EDGE)
 	};
 	(!id.is_empty()
 		&& id.bytes().all(|b| b.is_ascii_digit())
@@ -701,6 +831,7 @@ fn open_original(
 #[derive(Default)]
 pub struct DownloadUi {
 	pub(crate) gif_favorites: Vec<String>,
+	pub(crate) gif_favorites_revision: u64,
 	pub(crate) gif_favorite_request: Option<model::Gif>,
 	pub request: Option<Attachment>,
 	pub copy_request: Option<Attachment>,
@@ -759,12 +890,17 @@ fn media_menu(
 	demo: bool,
 ) -> Option<bool> {
 	if !video && response.has_focus() {
-		response.ctx.layer_painter(response.layer_id).rect_stroke(
-			response.rect,
-			5,
-			Stroke::new(2.0, design::palette_for(&response.ctx).accent),
-			StrokeKind::Inside,
-		);
+		// A layer painter clips to the whole window, so keep the ring to the visible part.
+		response
+			.ctx
+			.layer_painter(response.layer_id)
+			.with_clip_rect(response.interact_rect)
+			.rect_stroke(
+				response.rect,
+				5,
+				Stroke::new(2.0, design::palette_for(&response.ctx).accent),
+				StrokeKind::Inside,
+			);
 	}
 	let mut popup = crate::user_menu::popup(response, response.id.with("media-menu"));
 	// Drag-only video sliders do not set secondary_clicked, but still belong to the media.
@@ -774,45 +910,36 @@ fn media_menu(
 			.at_pointer_fixed();
 	}
 	let mut action = None;
-	popup.show(|ui| {
+	crate::menu::show(popup, |ui| {
+		use crate::menu::Item;
 		let idle = !demo && !download.busy();
 		let actions = if video {
 			[
-				(
-					true,
-					crate::i18n::translate("attachments-media-menu-copy-video"),
-				),
+				(true, "attachments-media-menu-copy-video", Icon::Copy),
 				(
 					false,
-					crate::i18n::translate("attachments-media-menu-save-video-as"),
+					"attachments-media-menu-save-video-as",
+					Icon::Download,
 				),
 			]
 		} else {
 			[
-				(
-					true,
-					crate::i18n::translate("attachments-media-menu-copy-image"),
-				),
+				(true, "attachments-media-menu-copy-image", Icon::Copy),
 				(
 					false,
-					crate::i18n::translate("attachments-media-menu-save-image-as"),
+					"attachments-media-menu-save-image-as",
+					Icon::Download,
 				),
 			]
 		};
-		for (copy, label) in actions {
+		for (copy, label, icon) in actions {
 			if ui
-				.add_enabled(idle, egui::Button::new(label))
-				.on_disabled_hover_text(crate::i18n::translate_if_key(
-					&(if demo {
-						crate::i18n::translate(
-							"attachments-media-menu-unavailable-for-synthetic-attachments",
-						)
-					} else {
-						crate::i18n::translate(
-							"attachments-media-menu-a-media-transfer-is-already-active",
-						)
-					}),
-				))
+				.add(Item::key(label).icon(icon).enabled(idle))
+				.on_disabled_hover_text(crate::i18n::translate(if demo {
+					"attachments-media-menu-unavailable-for-synthetic-attachments"
+				} else {
+					"attachments-media-menu-a-media-transfer-is-already-active"
+				}))
 				.clicked()
 			{
 				action = Some(copy);
@@ -821,25 +948,68 @@ fn media_menu(
 		}
 		if let Some(url) = url.and_then(external_url) {
 			if video
-				&& ui
-					.button(crate::i18n::translate(
-						"attachments-media-menu-open-original",
-					))
-					.clicked()
+				&& Item::key("attachments-media-menu-open-original")
+					.icon(Icon::External)
+					.pick(ui)
 			{
 				*opening = Some(url.clone());
-				ui.close();
 			}
-			if ui
-				.button(crate::i18n::translate("attachments-media-menu-copy-link"))
-				.clicked()
+			if Item::key("attachments-media-menu-copy-link")
+				.icon(Icon::Link)
+				.pick(ui)
 			{
-				ui.ctx().copy_text(url);
-				ui.close();
+				ui.ctx().copy_text(url.clone());
+			}
+			if !video
+				&& crate::interface_tweaks::on(
+					ui.ctx(),
+					extensions::InterfaceTweak::ReverseImageSearch,
+				) {
+				crate::menu::Item::key("attachments-search-image-with")
+					.icon(Icon::Search)
+					.submenu(ui, |ui| {
+						for (name, search) in IMAGE_SEARCH {
+							if crate::menu::Item::new(*name).pick(ui) {
+								ui.ctx().open_url(egui::OpenUrl::new_tab(format!(
+									"{search}{}",
+									query_component(&url)
+								)));
+							}
+						}
+					});
 			}
 		}
 	});
 	action
+}
+
+/// Reverse image search sites for the `reverse_image_search` tweak: a name and the search
+/// address the image's percent-encoded public link is appended to.
+const IMAGE_SEARCH: &[(&str, &str)] = &[
+	("Google Lens", "https://lens.google.com/uploadbyurl?url="),
+	(
+		"Bing",
+		"https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:",
+	),
+	(
+		"Yandex",
+		"https://yandex.com/images/search?rpt=imageview&url=",
+	),
+	("TinEye", "https://tineye.com/search?url="),
+	("SauceNAO", "https://saucenao.com/search.php?url="),
+];
+
+/// `value` percent-encoded for a query string: everything but RFC 3986 unreserved bytes.
+fn query_component(value: &str) -> String {
+	let mut encoded = String::with_capacity(value.len() * 3);
+	for byte in value.bytes() {
+		if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+			encoded.push(char::from(byte));
+		} else {
+			encoded.push_str(&format!("%{byte:02X}"));
+		}
+	}
+	encoded
 }
 impl DownloadUi {
 	pub(crate) fn view_embed(&mut self, message: Id, media: &model::EmbedMedia) {
@@ -891,7 +1061,7 @@ fn download_button(
 			)),
 		)
 		.on_hover_text(crate::i18n::translate(
-			"attachments-download-button-choose-where-to-save-this-file-up-to-100-mib",
+			"attachments-download-button-choose-where-to-save-this-file-up-to-1-gib",
 		))
 		.on_disabled_hover_text(crate::i18n::translate_if_key(if demo {
 			"attachments-download-button-downloads-are-disabled-for-synthetic-attachments"
@@ -922,6 +1092,8 @@ pub(crate) fn glass_button(
 	diameter: f32,
 	label: &str,
 ) -> egui::Response {
+	let label = crate::i18n::translate_if_key(label);
+	let label = label.as_str();
 	let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(diameter), Sense::click());
 	let enabled = ui.is_enabled();
 	let hot = enabled && (response.hovered() || response.has_focus());
@@ -947,6 +1119,77 @@ pub(crate) fn glass_button(
 		},
 	);
 	response.on_hover_text(label)
+}
+
+/// The media viewer's look for an image already decoded in memory, such as an extension's
+/// catalog preview: the dimmed full-window stage, the image fitted to it, a caption and the
+/// close control. Returns `false` once Close, Escape or a click beside the image dismisses it.
+pub(crate) fn texture_viewer(
+	ctx: &egui::Context,
+	texture: &egui::TextureHandle,
+	title: &str,
+	detail: &str,
+) -> bool {
+	let size = ctx.content_rect().size().max(egui::vec2(1.0, 1.0));
+	let modal = egui::Id::unique("texture-viewer");
+	let mut close = false;
+	let overlay = egui::Modal::new(modal)
+		.area(egui::Modal::default_area(modal).anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO))
+		.backdrop_color(Color32::from_black_alpha(236))
+		.frame(egui::Frame::NONE)
+		.show(ctx, |ui| {
+			ui.set_min_size(size);
+			ui.set_max_size(size);
+			*ui.visuals_mut() = egui::Visuals::dark();
+			let (full, backdrop) = ui.allocate_exact_size(size, Sense::click());
+			const TOP: f32 = 56.0;
+			let stage = Rect::from_min_max(
+				full.min + egui::vec2(24.0, TOP),
+				full.max - egui::vec2(24.0, 60.0),
+			)
+			.intersect(full);
+			let source = texture.resolution_vec2().max(egui::vec2(1.0, 1.0));
+			let scale = (stage.width() / source.x)
+				.min(stage.height() / source.y)
+				.max(0.0);
+			let shown = Rect::from_center_size(stage.center(), source * scale);
+			let image = ui.interact(shown, modal.with("image"), Sense::click());
+			egui::Image::new(texture)
+				.corner_radius(4)
+				.paint_at(ui, shown);
+			image.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, title));
+			let caption = ui.painter().layout_no_wrap(
+				format!("{title}  ·  {detail}"),
+				egui::FontId::proportional(13.0),
+				Color32::from_gray(210),
+			);
+			ui.painter().galley(
+				egui::pos2(
+					full.center().x - caption.size().x / 2.0,
+					full.max.y - 30.0 - caption.size().y / 2.0,
+				),
+				caption,
+				Color32::from_gray(210),
+			);
+			let bar = Rect::from_min_size(full.min, egui::vec2(full.width(), TOP));
+			ui.scope_builder(
+				egui::UiBuilder::new()
+					.max_rect(bar.shrink2(egui::vec2(16.0, 8.0)))
+					.layout(egui::Layout::right_to_left(egui::Align::Center)),
+				|ui| {
+					let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), Sense::hover());
+					toolbar_surface(ui, rect);
+					close = ui
+						.scope_builder(egui::UiBuilder::new().max_rect(rect.shrink(4.0)), |ui| {
+							toolbar_button(ui, Icon::Close, "Close (Esc)")
+						})
+						.inner
+						.clicked();
+				},
+			);
+			backdrop.clicked() && !image.clicked()
+		});
+	!(close || overlay.inner || overlay.should_close())
 }
 
 /// Dark rounded surface behind the viewer's toolbar group and its separate close control.
@@ -983,17 +1226,6 @@ fn toolbar_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> egui::Response 
 	response.on_hover_text(label)
 }
 
-fn toolbar_menu_item(ui: &mut egui::Ui, icon: Icon, key: &str) -> egui::Response {
-	ui.add(
-		egui::Button::new((
-			icons::atom(icon, 18.0, Color32::from_gray(220)),
-			crate::i18n::translate(key),
-		))
-		.frame_when_inactive(false)
-		.min_size(egui::vec2(ui.available_width(), 32.0)),
-	)
-}
-
 fn quality_pill(ui: &egui::Ui, stage: Rect, quality: Quality) {
 	let id = egui::Id::unique("attachment-viewer-quality");
 	let state = match quality {
@@ -1004,7 +1236,9 @@ fn quality_pill(ui: &egui::Ui, stage: Rect, quality: Quality) {
 			Some(("Full quality unavailable", false))
 		}
 	};
-	let opacity = ui.ctx().animate_bool_with_time(id, state.is_some(), 0.15);
+	let opacity =
+		ui.ctx()
+			.animate_bool_with_time(id, state.is_some(), crate::motion::time(ui.ctx(), 0.15));
 	match state {
 		Some(state) => ui.data_mut(|data| {
 			data.insert_temp(id, state);
@@ -1529,55 +1763,37 @@ pub fn viewer(
 								Icon::More,
 								&crate::i18n::translate("attachments-viewer-more"),
 							);
-							egui::Popup::menu(&more).show(|ui| {
-								ui.set_min_width(200.0);
+							crate::menu::dropdown_end(&more, |ui| {
+								use crate::menu::{self, Item};
 								if let Some(target) = &link
-									&& toolbar_menu_item(
-										ui,
-										Icon::Link,
-										"attachments-viewer-copy-media-link",
-									)
-									.clicked()
+									&& Item::key("attachments-viewer-copy-media-link")
+										.icon(Icon::Link)
+										.pick(ui)
 								{
 									ui.ctx().copy_text(target.clone());
 								}
-								ui.menu_button(
-									crate::i18n::translate("attachments-viewer-view-details"),
-									|ui| {
-										ui.set_min_width(200.0);
+								Item::key("attachments-viewer-view-details")
+									.icon(Icon::Info)
+									.submenu(ui, |ui| {
 										for (key, value) in [
 											("attachments-viewer-filename", &attachment.filename),
 											("attachments-viewer-size", &details),
 										] {
-											if value.is_empty() {
-												continue;
+											if !value.is_empty() {
+												let row = Item::key(key).subtext(Some(value));
+												if row.pick(ui) {
+													ui.ctx().copy_text(value.clone());
+												}
 											}
-											ui.add(
-												egui::Label::new(design::semibold(
-													ui,
-													crate::i18n::translate(key),
-													14.0,
-												))
-												.selectable(false),
-											);
-											ui.label(
-												RichText::new(value)
-													.size(13.0)
-													.color(Color32::from_gray(170)),
-											);
-											ui.add_space(4.0);
 										}
-									},
-								);
-								if attachment.id != Id(0)
-									&& toolbar_menu_item(
+									});
+								if attachment.id != Id(0) {
+									menu::separator(ui);
+									crate::user_menu::copy_id_item(
 										ui,
-										Icon::Copy,
 										"attachments-viewer-copy-attachment-id",
-									)
-									.clicked()
-								{
-									ui.ctx().copy_text(attachment.id.to_string());
+										attachment.id,
+									);
 								}
 							});
 						},
@@ -1591,13 +1807,13 @@ pub fn viewer(
 						true,
 						egui::pos2(full.left() + side / 2.0, stage.center().y),
 						Icon::CaretLeft,
-						"Previous (←)",
+						"attachments-gallery-previous",
 					),
 					(
 						false,
 						egui::pos2(full.right() - side / 2.0, stage.center().y),
 						Icon::ChevronRight,
-						"Next (→)",
+						"attachments-gallery-next",
 					),
 				] {
 					ui.scope_builder(

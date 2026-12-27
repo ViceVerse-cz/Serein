@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="820" viewBox="0 0 1220 820" role="img" aria-label="Server Boosts screen wireframe with external annotations">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0b429"/></marker>
+  </defs>
+  <style>
+    .bg{fill:#17181c}.mock{fill:#313338;stroke:#4e5058}.card{fill:#2b2d31}.card-on{fill:#2b2d31;stroke:#23a55a}
+    .txt{fill:#f2f3f5;font:600 17px system-ui,sans-serif}.h{fill:#f2f3f5;font:600 15px system-ui,sans-serif}
+    .row{fill:#dbdee1;font:12.5px system-ui,sans-serif}.mut{fill:#b5bac1;font:12px system-ui,sans-serif}
+    .pink{fill:#ff4cd2;font-weight:600}.ok{fill:#23a55a;font:600 12px system-ui,sans-serif}
+    .btn{fill:#5865f2}.btxt{fill:#fff;font:600 13px system-ui,sans-serif}
+    .note-t{fill:#f0b429;font:600 13px system-ui,sans-serif}.note{fill:#dbdee1;font:12px system-ui,sans-serif}
+    .title{fill:#f2f3f5;font:600 20px system-ui,sans-serif}.warn{fill:#f0b429;font:600 12px system-ui,sans-serif}
+  </style>
+  <rect class="bg" width="1220" height="820"/>
+  <text class="title" x="24" y="34">Server Boosts screen - annotated wireframe (display-only plan)</text>
+  <text class="note" x="24" y="56">Redacted reconstruction from owner screenshots (2026-12-21). Thresholds follow Discord's FAQ (2 / 7 / 14, cumulative). Annotations outside the mock.</text>
+  <text class="warn" x="24" y="76">Warning: screenshot cards appear to show an unallocated 2 / 5 / 7 display - re-verify vs FAQ totals before implementing.</text>
+
+  <!-- MOCK -->
+  <g>
+    <rect class="mock" x="120" y="96" width="980" height="380" rx="10"/>
+    <text class="txt" x="140" y="128">Server Boosts</text>
+    <rect class="btn" x="960" y="108" width="100" height="32" rx="6"/><text class="btxt" x="982" y="129">Boost</text>
+    <text class="h" x="140" y="158">Levels</text>
+    <text class="mut" x="140" y="176">Your server will automatically level up once it has enough available Boosts.</text>
+
+    <rect class="card-on" x="140" y="192" width="220" height="190" rx="10"/>
+    <circle cx="162" cy="214" r="12" fill="#ff4cd2"/><rect x="174" y="210" width="160" height="7" rx="3" fill="#ff4cd2"/>
+    <text class="h" x="156" y="248">Level 1</text>
+    <text class="row" x="156" y="270">100 Emoji Slots (+50)</text>
+    <text class="row" x="156" y="290">24 Soundboard (+16)</text>
+    <text class="row" x="156" y="310">15 Stickers (+10)</text>
+    <text class="row" x="156" y="330">Animated Server Icon</text>
+    <text class="row" x="156" y="350">128 kbps audio quality</text>
+    <text class="pink" x="156" y="372">2 Boosts</text><text class="ok" x="280" y="372">Enabled</text>
+
+    <rect class="card" x="376" y="192" width="220" height="190" rx="10"/>
+    <circle cx="398" cy="214" r="12" fill="#4e5058"/><rect x="410" y="210" width="160" height="7" rx="3" fill="#3f4147"/>
+    <text class="h" x="392" y="248">Level 2</text>
+    <text class="row" x="392" y="270">HD Streaming, 1080p60</text>
+    <text class="row" x="392" y="290">50MB File Uploads</text>
+    <text class="row" x="392" y="310">Custom Role Icons</text>
+    <text class="row" x="392" y="330">Server Banner</text>
+    <text class="row" x="392" y="350">256 kbps, Stage cap 150</text>
+    <text class="pink" x="392" y="372">7 Boosts</text>
+
+    <rect class="card" x="612" y="192" width="220" height="190" rx="10"/>
+    <circle cx="634" cy="214" r="12" fill="#4e5058"/><rect x="646" y="210" width="160" height="7" rx="3" fill="#3f4147"/>
+    <text class="h" x="628" y="248">Level 3</text>
+    <text class="row" x="628" y="270">Custom Invite Link</text>
+    <text class="row" x="628" y="290">100MB File Uploads</text>
+    <text class="row" x="628" y="310">Animated Server Banner</text>
+    <text class="row" x="628" y="330">384 kbps audio quality</text>
+    <text class="row" x="628" y="350">Stage 300 +30/boost over 14</text>
+    <text class="pink" x="628" y="372">14 Boosts</text>
+
+    <rect class="card" x="848" y="192" width="232" height="190" rx="10"/>
+    <text class="h" x="864" y="218" font-size="13">How do Boosts work?</text>
+    <text class="h" x="864" y="248" font-size="13">Become a Server Booster</text>
+    <text class="mut" x="864" y="266" font-size="11">Boosting unlocks perks for</text>
+    <text class="mut" x="864" y="282" font-size="11">you and everyone here.</text>
+    <rect class="btn" x="864" y="294" width="200" height="28" rx="6"/><text class="btxt" x="906" y="313" font-size="12">Boost This Server</text>
+    <text class="h" x="864" y="348" font-size="13">Recent Activity</text>
+    <text class="row" x="864" y="366" font-size="11">someone gave 1 boost - Yesterday</text>
+
+    <text class="h" x="140" y="414">Additional Perks</text>
+    <rect class="card" x="140" y="426" width="220" height="40" rx="8"/>
+    <text class="row" x="156" y="444" font-size="12">Server Tag</text><text class="pink" x="156" y="460" font-size="11">3 Boosts</text>
+    <rect class="card" x="376" y="426" width="220" height="40" rx="8"/>
+    <text class="row" x="392" y="444" font-size="12">Badge Packs (needs Tag)</text><text class="pink" x="392" y="460" font-size="11">2+ Boosts</text>
+    <rect class="card-on" x="612" y="426" width="220" height="40" rx="8"/>
+    <text class="row" x="628" y="444" font-size="12">Enhanced Role Styles</text><text class="pink" x="628" y="460" font-size="11">3 Boosts</text><text class="ok" x="720" y="460">Enabled</text>
+  </g>
+
+  <!-- BOTTOM ANNOTATIONS: narrow columns, no overlap -->
+  <g stroke="#f0b429" stroke-width="1.6" fill="none">
+    <line x1="250" y1="512" x2="250" y2="386" marker-end="url(#arr)"/>
+    <line x1="486" y1="512" x2="486" y2="386" marker-end="url(#arr)"/>
+    <line x1="722" y1="512" x2="722" y2="386" marker-end="url(#arr)"/>
+    <line x1="964" y1="512" x2="964" y2="386" marker-end="url(#arr)"/>
+  </g>
+  <g>
+    <text class="note-t" x="140" y="532">1. Level 1 - 2 boosts</text>
+    <text class="note" x="140" y="550">Emoji 100, stickers 15,</text>
+    <text class="note" x="140" y="566">soundboard 24. 128 kbps.</text>
+    <text class="note" x="140" y="582">720p60 Go Live, animated</text>
+    <text class="note" x="140" y="598">icon, custom invite banner.</text>
+
+    <text class="note-t" x="376" y="532">2. Level 2 - 7 boosts</text>
+    <text class="note" x="376" y="550">Includes Level 1.</text>
+    <text class="note" x="376" y="566">150 / 30 / 36 slots, 256 kbps,</text>
+    <text class="note" x="376" y="582">1080p60. 50 MB uploads for</text>
+    <text class="note" x="376" y="598">all members (this PR).</text>
+
+    <text class="note-t" x="612" y="532">3. Level 3 - 14 boosts</text>
+    <text class="note" x="612" y="550">Includes Levels 1+2.</text>
+    <text class="note" x="612" y="566">250 / 60 / 48 slots, 384 kbps.</text>
+    <text class="note" x="612" y="582">100 MB uploads (this PR).</text>
+    <text class="note" x="612" y="598">Invite link, animated banner.</text>
+
+    <text class="note-t" x="848" y="532">4. Right rail</text>
+    <text class="note" x="848" y="550">Explainer, become-a-booster,</text>
+    <text class="note" x="848" y="566">recent boost activity list.</text>
+    <text class="note" x="848" y="582">Show activity only if wire</text>
+    <text class="note" x="848" y="598">provides it; no buy action.</text>
+  </g>
+
+  <g>
+    <text class="note-t" x="24" y="648">5. Additional Perks row - separate allocation, no level required</text>
+    <text class="note" x="24" y="666">Server Tag (3), Enhanced Role Styles (3), Badge Packs (2+). Boosts spent here do NOT count toward levels.</text>
+    <text class="note" x="24" y="684">Disabled immediately if boosts removed (unlike levels' 72h grace). Larger File Uploads 250 MB experiment: audit in #1557.</text>
+    <text class="note-t" x="24" y="712">Serein boundary</text>
+    <text class="note" x="24" y="730">Display only: level, count, perks, enabled state. No purchasing, no allocating boosts.</text>
+    <text class="note" x="24" y="748">This PR ships plumbing + upload bands + goal pill. This screen is a later supervised slice (#1556).</text>
+    <text class="note" x="24" y="766">Other level-gated perks (slots, bitrate, stage, streaming, tags): parity audit #1557.</text>
+  </g>
+</svg>

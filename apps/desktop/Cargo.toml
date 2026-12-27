@@ -75,6 +75,7 @@ egui-winit.workspace = true
 find-msvc-tools = "=0.1.12"
 
 [dev-dependencies]
+discord-voice = { workspace = true, features = ["test-support"] }
 test-support.workspace = true
 
 [[example]]

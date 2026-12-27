@@ -118,9 +118,9 @@ impl ForumSettingsUi {
 					.as_ref()
 					.map(|emoji| (emoji.id, emoji.name.clone()));
 				let label = if current.is_some() {
-					"Change emoji"
+					"polls-creator-change-emoji"
 				} else {
-					"Select emoji"
+					"forum-settings-select-emoji"
 				};
 				ui.horizontal(|ui| {
 					if let Some((id, name)) = &current {
@@ -250,11 +250,7 @@ impl ForumSettingsUi {
 				"forum-settings-show-new-posts-stop-showing-in-the-channel-list-after-this",
 			)),
 		);
-		let hide_after: Vec<(u32, &str)> = HIDE_AFTER
-			.into_iter()
-			.zip(["1 Hour", "24 Hours", "3 Days", "1 Week"])
-			.collect();
-		select(ui, "forum-hide-after", &mut forum.hide_after, &hide_after);
+		hide_after(ui, "forum-hide-after", &mut forum.hide_after);
 	}
 
 	fn tags(
@@ -392,7 +388,6 @@ impl ForumSettingsUi {
 			dialog::input(
 				ui,
 				egui::TextEdit::singleline(&mut draft.tag.name)
-					.align(egui::Align2::LEFT_CENTER)
 					.hint_text(crate::i18n::translate("forum-settings-tag-editor-question"))
 					.char_limit(TAG_NAME_LIMIT),
 			)
@@ -406,9 +401,9 @@ impl ForumSettingsUi {
 					images,
 					"tag-emoji",
 					if draft.tag.emoji_id.is_some() || draft.tag.emoji_name.is_some() {
-						"Change emoji"
+						"polls-creator-change-emoji"
 					} else {
-						"Select emoji"
+						"forum-settings-select-emoji"
 					},
 				) {
 					draft.tag.emoji_id = choice.0;
@@ -516,12 +511,13 @@ impl ForumSettingsUi {
 			.collect();
 		let mut picked = None;
 		egui::Popup::menu(&button)
+			.frame(crate::menu::frame(ui.ctx()))
+			.gap(6.0)
 			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 			.show(|ui| {
 				ui.set_width(CELL * COLUMNS as f32 + 24.0);
 				ui.add(
 					egui::TextEdit::singleline(&mut self.query)
-						.align(egui::Align2::LEFT_CENTER)
 						.hint_text(crate::i18n::translate(
 							"forum-settings-chooser-search-emoji",
 						))
@@ -663,6 +659,20 @@ pub(crate) fn slowmode(ui: &mut egui::Ui, salt: &str, seconds: &mut u32) {
 				ui.selectable_value(seconds, step, crate::i18n::translate_if_key(text));
 			}
 		});
+}
+
+/// The "Hide After Inactivity" dropdown of forum and text channels.
+pub(crate) fn hide_after(ui: &mut egui::Ui, salt: &str, minutes: &mut u32) {
+	let options: Vec<(u32, &str)> = HIDE_AFTER
+		.into_iter()
+		.zip([
+			"forum-settings-module-1-hour",
+			"forum-settings-module-24-hours",
+			"forum-settings-module-3-days",
+			"forum-settings-module-1-week",
+		])
+		.collect();
+	select(ui, salt, minutes, &options);
 }
 
 fn select<T: Copy + PartialEq>(

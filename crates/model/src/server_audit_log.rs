@@ -75,14 +75,16 @@ impl Entry {
 			&& self.user_id.is_none_or(|id| id.0 != 0)
 			&& self.target_id.as_ref().is_none_or(|id| {
 				!id.is_empty() && id.len() <= 128 && !id.chars().any(char::is_control)
-			}) && self
-			.reason
-			.as_ref()
-			.is_none_or(|reason| reason.len() <= 2048 && reason.chars().count() <= 512)
+			})
+			&& self
+				.reason
+				.as_ref()
+				.is_none_or(|reason| reason.len() <= 2048 && reason.chars().count() <= 512)
 			&& self.changes.len() <= MAX_CHANGES
 			&& self.changes.iter().all(|change| {
 				key_valid(&change.key) && patch_valid(&change.old) && patch_valid(&change.new)
-			}) && self.options.len() <= 16
+			})
+			&& self.options.len() <= 16
 			&& self
 				.options
 				.iter()

@@ -2,17 +2,20 @@
 //! explicit click; frames are decoded off the render thread and never written to disk.
 use crate::gpu_video::Wake;
 use client_core::{Command, Event, State, screen, voice};
+use diagnostics::{Category, Level};
 use discord_voice::{Identity, Status};
 use eframe::egui;
 use model::Id;
 use std::{
-	sync::{Arc, Mutex},
+	sync::{Arc, Mutex, OnceLock},
 	time::{Duration, Instant},
 };
 use tokio::{runtime::Runtime, sync::watch, task::JoinHandle};
 use zeroize::Zeroizing;
 
 const SIGNAL_TIMEOUT: Duration = Duration::from_secs(30);
+const FIRST_PICTURE_TIMEOUT: Duration = Duration::from_secs(30);
+const WAITING_FOR_VIDEO: &str = "Stream secured · waiting for video";
 // Eight UHD YUV pictures plus the displayed picture fit without increasing the item bound.
 const DECODED_BUDGET: usize = 128 * 1024 * 1024;
 
@@ -44,11 +47,67 @@ fn store_frame(slot: &mut Slot, frame: discord_voice::RemoteFrame<'_>) -> bool {
 // skipped here: the H.264 decoder has already consumed their reference state.
 #[derive(Default)]
 struct Scheduled {
+	limit: Option<u32>,
+	last_frame: Option<Instant>,
+	sample: Option<(Instant, u64)>,
+	last_received: Option<Instant>,
+	accepted: u32,
+	dropped: u64,
+	metrics: (u32, u64),
 	latest: Slot,
 	pending: std::collections::VecDeque<(platform::video::Picture, discord_voice::Presentation)>,
 	bytes: usize,
 }
 impl Scheduled {
+	/// Rate-limit decoded pictures only. Dropping interdependent encoded frames
+	/// would corrupt the decoder until the next keyframe.
+	fn receive(&mut self, frame: discord_voice::RemoteFrame<'_>, now: Instant) -> bool {
+		// Keep a one-fps sample across display expiry, but restart after a stall.
+		if self
+			.last_received
+			.is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_secs(2))
+		{
+			self.metrics = (0, 0);
+			self.sample = None;
+			self.accepted = 0;
+		}
+		self.last_received = Some(now);
+		let (start, bytes) = *self.sample.get_or_insert((now, frame.encoded_total));
+		let elapsed = now.saturating_duration_since(start);
+		if elapsed >= Duration::from_secs(1) {
+			self.metrics = (
+				(self.accepted as f64 / elapsed.as_secs_f64()).round() as u32,
+				(frame.encoded_total.saturating_sub(bytes) as f64 * 8.0 / elapsed.as_secs_f64())
+					.round() as u64,
+			);
+			self.sample = Some((now, frame.encoded_total));
+			self.accepted = 0;
+		}
+		if let (Some(limit), Some(last)) = (self.limit, self.last_frame)
+			&& (limit == 0
+				|| now.saturating_duration_since(last) + Duration::from_millis(2)
+					< Duration::from_secs_f64(1.0 / f64::from(limit)))
+		{
+			self.dropped += 1;
+			return false;
+		}
+		if !self.store(frame) {
+			self.dropped += 1;
+			return false;
+		}
+		self.accepted += 1;
+		self.last_frame = Some(now);
+		true
+	}
+	fn rates(&self, now: Instant) -> (u32, u64, u64) {
+		if self
+			.last_received
+			.is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_secs(1))
+		{
+			return (0, 0, self.dropped);
+		}
+		(self.metrics.0, self.metrics.1, self.dropped)
+	}
 	fn store(&mut self, frame: discord_voice::RemoteFrame<'_>) -> bool {
 		let Some(presentation) = frame.presentation.clone() else {
 			return store_frame(&mut self.latest, frame);
@@ -72,16 +131,18 @@ impl Scheduled {
 		let required = data.capacity().max(length);
 		while self.pending.len() >= 8
 			|| self.bytes
-				+ required + self
-				.latest
-				.as_ref()
-				.map_or(0, |(picture, _)| picture.data.capacity())
+				+ required
+				+ self
+					.latest
+					.as_ref()
+					.map_or(0, |(picture, _)| picture.data.capacity())
 				> DECODED_BUDGET
 		{
 			let Some((old, _)) = self.pending.pop_front() else {
 				return false;
 			};
 			self.bytes -= old.data.capacity();
+			self.dropped += 1;
 		}
 		data.clear();
 		data.reserve_exact(length);
@@ -109,6 +170,9 @@ impl Scheduled {
 			let (picture, stamp) = self.pending.pop_front().expect("front exists");
 			self.bytes -= picture.data.capacity();
 			if stamp.is_current() {
+				if matches!(self.latest, Some((_, true))) {
+					self.dropped += 1;
+				}
 				self.latest = Some((picture, true));
 			}
 		}
@@ -128,6 +192,7 @@ struct Pending {
 	context: Context,
 	user: Id,
 	peer: Option<Id>,
+	stage: bool,
 	session: Zeroizing<String>,
 	identity: Arc<Identity>,
 	audio: Option<std::sync::mpsc::SyncSender<discord_voice::PlaybackFrame>>,
@@ -140,10 +205,45 @@ enum Notice {
 	Status(&'static str),
 	Failed(&'static str),
 }
+#[derive(Default)]
+struct WatchUpdate {
+	notice: Option<Notice>,
+	// Keep the first Ready timestamp even when an intermediate notice is overwritten.
+	first_secured_at: Option<Instant>,
+}
+impl WatchUpdate {
+	fn update_status(
+		&mut self,
+		event: Status,
+		stage: bool,
+		now: Instant,
+	) -> Result<bool, &'static str> {
+		let status = match event {
+			Status::Connecting => "Connecting to the stream…",
+			Status::Discovering => "Checking the stream network…",
+			Status::TransportReady | Status::Securing => "Securing the stream…",
+			Status::WaitingForPeer => "Waiting for the streamer…",
+			Status::Ready { privacy_code } => {
+				if !stage && privacy_code.is_none() {
+					return Err("Discord did not negotiate encrypted stream media");
+				}
+				self.first_secured_at.get_or_insert(now);
+				diagnostics::record(Category::Voice, Level::Debug, "stream_watch_secured");
+				WAITING_FOR_VIDEO
+			}
+			Status::RemoteAudio
+			| Status::Speaking(_)
+			| Status::CameraAvailable(_)
+			| Status::Latency(_) => return Ok(false),
+		};
+		self.notice = Some(Notice::Status(status));
+		Ok(true)
+	}
+}
 struct Live {
 	context: Context,
 	task: JoinHandle<()>,
-	events: watch::Receiver<Option<Notice>>,
+	events: watch::Receiver<WatchUpdate>,
 	frames: Arc<Mutex<Scheduled>>,
 	wake: Wake,
 }
@@ -159,7 +259,7 @@ fn sink(frames: Arc<Mutex<Scheduled>>, streamer: u64, wake: Wake) -> discord_voi
 		let due = frames
 			.lock()
 			.ok()
-			.and_then(|mut slot| slot.store(frame).then(|| slot.due(now)));
+			.and_then(|mut slot| slot.receive(frame, now).then(|| slot.due(now)));
 		match due {
 			Some(Some(deadline)) => wake.picture_after(deadline.saturating_duration_since(now)),
 			Some(None) => wake.picture(),
@@ -241,6 +341,11 @@ impl Watch {
 		}
 		// Logout stops polling, so release the GPU picture here; disposal waits a frame.
 		self.texture = Default::default();
+	}
+	pub fn request_for(&self, user: Id) -> Option<u64> {
+		self.context()
+			.filter(|c| c.streamer == user)
+			.map(|c| c.stream_request)
 	}
 	fn context(&self) -> Option<Context> {
 		self.pending
@@ -331,9 +436,11 @@ impl Watch {
 			))
 		});
 		let current = self.context();
+		let limit = wanted.and_then(|(_, _, _, id)| ui.stream_fps_limit(id));
 		let view = &mut ui.voice_streams[slot];
 		let streamer = wanted.map(|(_, _, _, streamer)| streamer);
 		if view.streamer != streamer {
+			ui.stream_metrics[slot] = Default::default();
 			*view = ui::WatchedStream {
 				streamer,
 				..Default::default()
@@ -362,6 +469,16 @@ impl Watch {
 			}
 		}
 		if let Some((level, message)) = self.ended.take() {
+			diagnostics::record_fields(
+				Category::Voice,
+				if level == ui::design::Level::Info {
+					Level::Info
+				} else {
+					Level::Warn
+				},
+				"stream_watch_ended",
+				&[("reason", message.into())],
+			);
 			let context = self.context();
 			self.stop();
 			self.status = message;
@@ -432,6 +549,7 @@ impl Watch {
 				context,
 				user: call.user,
 				peer: call.peer,
+				stage: call.stage,
 				session: Zeroizing::new(call.session.to_owned()),
 				identity: call.identity.clone(),
 				audio,
@@ -440,6 +558,7 @@ impl Watch {
 				started: Instant::now(),
 			});
 			self.status = "Requesting the stream…";
+			diagnostics::record(Category::Voice, Level::Debug, "stream_watch_requested");
 			command = Some(Command::Voice(voice::Command::WatchStream {
 				channel,
 				request,
@@ -469,31 +588,56 @@ impl Watch {
 			}
 		}
 		if let Some(live) = &mut self.live {
-			match *live.events.borrow_and_update() {
-				Some(Notice::Status(status)) => self.status = status,
-				Some(Notice::Failed(error)) => {
-					self.ended = Some((ui::design::Level::Warning, error));
+			if live.events.has_changed().unwrap_or(true) {
+				match live.events.borrow_and_update().notice {
+					Some(Notice::Status(status)) => {
+						self.status = status;
+					}
+					Some(Notice::Failed(error)) => {
+						self.ended = Some((ui::design::Level::Warning, error));
+					}
+					None => {}
 				}
-				None => {}
 			}
 			if live.task.is_finished() && self.ended.is_none() {
 				self.ended = Some((ui::design::Level::Warning, "The stream connection ended"));
 			}
 			// Uploading copies the planes into GPU staging, so it runs under the slot lock
 			// and the decoder keeps refilling the same allocation.
-			if let Ok(mut slot) = live.frames.try_lock() {
+			if let Ok(mut queue) = live.frames.try_lock() {
+				queue.limit = limit;
 				let now = Instant::now();
-				if let Some(deadline) = slot.advance(now) {
+				if let Some(deadline) = queue.advance(now) {
 					live.wake
 						.picture_after(deadline.saturating_duration_since(now));
 				}
-				if let Some((picture, fresh)) = slot.latest.as_mut()
+				ui.stream_metrics[slot] = queue.rates(now);
+				if let Some((picture, fresh)) = queue.latest.as_mut()
 					&& std::mem::take(fresh)
 					&& let Some(texture) =
 						self.texture.upload(ctx, "remote-stream", picture.borrow())
 				{
+					if view.texture.is_none() {
+						diagnostics::record(Category::Voice, Level::Debug, "stream_first_picture");
+					}
 					view.texture = Some(texture);
 					self.status = "Watching the stream";
+				}
+			}
+			let first_secured_at = live.events.borrow().first_secured_at;
+			if view.texture.is_none()
+				&& self.ended.is_none()
+				&& let Some(first_secured_at) = first_secured_at
+			{
+				let remaining = FIRST_PICTURE_TIMEOUT.saturating_sub(first_secured_at.elapsed());
+				if remaining.is_zero() {
+					self.ended = Some((
+						ui::design::Level::Warning,
+						"No video arrived from the stream. Try watching again.",
+					));
+					ctx.request_repaint();
+				} else {
+					ctx.request_repaint_after(remaining);
 				}
 			}
 		} else {
@@ -513,11 +657,13 @@ impl Watch {
 		let (token, endpoint) = pending.server.take().ok_or("Missing stream server")?;
 		let session = voice::Secret::new(pending.session.to_string())
 			.map_err(|_| "Invalid stream voice session")?;
+		let stage = pending.stage && pending.peer.is_none();
 		let credentials = voice::VoiceConnection {
 			channel: rtc_channel,
 			guild: Some(rtc_server),
 			user: pending.user,
 			peer: pending.peer,
+			stage,
 			session,
 			token,
 			endpoint,
@@ -526,34 +672,40 @@ impl Watch {
 		let frames = Arc::new(Mutex::new(Scheduled::default()));
 		let pictures = Wake::new(ctx, self.presenter.clone());
 		let sink = sink(frames.clone(), pending.context.streamer.0, pictures.clone());
-		let (send, events) = watch::channel(None);
+		let (send, events) = watch::channel(WatchUpdate::default());
 		let wake = ctx.clone();
 		let identity = pending.identity;
 		let audio = pending.audio;
 		let task = runtime.spawn(async move {
 			let (status_send, status_wake) = (send.clone(), wake.clone());
+			let status_failure = Arc::new(OnceLock::new());
+			let transport_failure = status_failure.clone();
 			let result =
 				discord_voice::watch_stream(credentials, identity, sink, audio, move |event| {
-					let status = match event {
-						Status::Connecting => "Connecting to the stream…",
-						Status::Discovering => "Checking the stream network…",
-						Status::TransportReady | Status::Securing => "Securing the stream…",
-						Status::WaitingForPeer => "Waiting for the streamer…",
-						Status::Ready { .. } => "Stream secured · waiting for video",
-						Status::RemoteAudio
-						| Status::Speaking(_)
-						| Status::CameraAvailable(_)
-						| Status::Latency(_) => {
-							return Ok(());
+					let now = Instant::now();
+					let mut rejected = None;
+					let changed = status_send.send_if_modified(|update| {
+						match update.update_status(event, stage, now) {
+							Ok(changed) => changed,
+							Err(error) => {
+								rejected = Some(error);
+								false
+							}
 						}
-					};
-					status_send.send_replace(Some(Notice::Status(status)));
-					status_wake.request_repaint();
+					});
+					if let Some(error) = rejected {
+						let _ = status_failure.set(error);
+						return Err(());
+					}
+					if changed {
+						status_wake.request_repaint();
+					}
 					Ok(())
 				})
 				.await;
 			if let Err(error) = result {
-				send.send_replace(Some(Notice::Failed(error)));
+				let error = transport_failure.get().copied().unwrap_or(error);
+				send.send_modify(|updates| updates.notice = Some(Notice::Failed(error)));
 			}
 			wake.request_repaint();
 		});
@@ -580,7 +732,8 @@ impl Watch {
 			let (width, height) = (SIZE.0 as usize, SIZE.1 as usize);
 			let mut data = vec![128_u8; width * height * 3 / 2];
 			let mut ticks = tokio::time::interval(Duration::from_micros(16_667));
-			let mut frame = 0_usize;
+			let mut frame = (user as usize).wrapping_mul(35);
+			ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 			loop {
 				ticks.tick().await;
 				frame = frame.wrapping_add(1);
@@ -592,6 +745,7 @@ impl Watch {
 					}
 				}
 				sink(discord_voice::RemoteFrame {
+					encoded_total: 0,
 					presentation: Some(discord_voice::Presentation::new(
 						Instant::now() + Duration::from_millis(80),
 					)),
@@ -611,7 +765,7 @@ impl Watch {
 		self.live = Some(Live {
 			context,
 			task,
-			events: watch::channel(None).1,
+			events: watch::channel(WatchUpdate::default()).1,
 			frames,
 			wake,
 		});
@@ -651,6 +805,7 @@ mod tests {
 			request,
 			user: Id(1),
 			peer: None,
+			stage: false,
 			session: "synthetic-session",
 			identity: Identity::generate(),
 		};
@@ -691,7 +846,7 @@ mod tests {
 		assert!(watches[1].pending.is_some());
 		assert_eq!(
 			state.voice.active.as_ref().unwrap().watching,
-			[None, Some(Id(3))]
+			[None, Some(Id(3)), None, None]
 		);
 	}
 
@@ -716,7 +871,7 @@ mod tests {
 		let ctx = egui::Context::default();
 		for failed in [false, true] {
 			state.voice.active.as_mut().unwrap().watching[0] = Some(context.streamer);
-			let (_send, events) = watch::channel(None);
+			let (_send, events) = watch::channel(WatchUpdate::default());
 			let mut watch = Watch {
 				pending: None,
 				live: Some(Live {
@@ -763,8 +918,72 @@ mod tests {
 		}
 	}
 
+	#[test]
+	fn secured_watch_times_out_even_when_the_ui_misses_ready() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let mut state = test_support::voice_demo_state();
+		state.demo = false;
+		state.watch_stream(Id(3)).unwrap();
+		let call = state.voice.active.as_ref().unwrap();
+		let context = Context {
+			generation: state.generation,
+			channel: call.channel,
+			request: call.request,
+			stream_request: 2,
+			streamer: Id(3),
+		};
+		let mut ui = ui::MessagingUi::default();
+		let ctx = egui::Context::default();
+		let (send, events) = watch::channel(WatchUpdate::default());
+		let mut watch = Watch::default();
+		watch.live = Some(Live {
+			context,
+			task: runtime.spawn(std::future::pending()),
+			events,
+			frames: Arc::new(Mutex::new(Scheduled::default())),
+			wake: Wake::new(&ctx, None),
+		});
+		let now = Instant::now();
+		let first = now - FIRST_PICTURE_TIMEOUT;
+		for at in [first, now] {
+			send.send_if_modified(|update| {
+				update
+					.update_status(
+						Status::Ready {
+							privacy_code: Some("".into()),
+						},
+						false,
+						at,
+					)
+					.unwrap()
+			});
+			send.send_if_modified(|update| {
+				update.update_status(Status::Securing, false, at).unwrap()
+			});
+		}
+		assert_eq!(send.borrow().first_secured_at, Some(first));
+		assert!(
+			watch
+				.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None)
+				.is_none()
+		);
+		assert_eq!(watch.status, "Securing the stream…");
+		assert!(matches!(
+			watch.poll(&runtime, &mut state, &mut ui, &ctx, 0, None, None),
+			Some(Command::Voice(voice::Command::StopWatching {
+				stream_request: 2,
+				..
+			}))
+		));
+		assert!(state.voice.active.as_ref().unwrap().watching[0].is_none());
+		assert!(state.watch_stream(Id(3)).is_some());
+	}
+
 	fn frame(width: u32, height: u32, data: &[u8]) -> discord_voice::RemoteFrame<'_> {
 		discord_voice::RemoteFrame {
+			encoded_total: 0,
 			presentation: None,
 			user: 7,
 			picture: platform::video::Picture {
@@ -780,6 +999,43 @@ mod tests {
 
 	fn i420(width: u32, height: u32, value: u8) -> Vec<u8> {
 		vec![value; platform::video::Layout::I420.len(width, height).unwrap()]
+	}
+
+	#[test]
+	fn hidden_stream_skips_uploads_then_recovers_without_resetting_clock() {
+		let mut queue = Scheduled::default();
+		let pixels = i420(2, 2, 9);
+		let now = Instant::now();
+		assert!(queue.receive(frame(2, 2, &pixels), now));
+		queue.limit = Some(0);
+		assert!(!queue.receive(frame(2, 2, &pixels), now + Duration::from_millis(100)));
+		queue.limit = Some(15);
+		assert!(queue.receive(frame(2, 2, &pixels), now + Duration::from_millis(200)));
+		assert!(!queue.receive(frame(2, 2, &pixels), now + Duration::from_millis(216)));
+		queue.limit = None;
+		let mut next = frame(2, 2, &pixels);
+		next.encoded_total = 1000;
+		assert!(queue.receive(next, now + Duration::from_secs(1)));
+		assert_eq!(queue.rates(now + Duration::from_millis(1999)), (2, 8000, 2));
+		assert_eq!(queue.rates(now + Duration::from_secs(2)), (0, 0, 2));
+		for ms in [4000, 4500, 5000] {
+			let mut resumed = frame(2, 2, &pixels);
+			resumed.encoded_total = ms * 2;
+			assert!(queue.receive(resumed, now + Duration::from_millis(ms)));
+		}
+		assert_eq!(queue.rates(now + Duration::from_secs(5)), (2, 16000, 2));
+		// No poll during the gap. The first frame starts a fresh window.
+		let later = now + Duration::from_secs(8);
+		let mut resumed = frame(2, 2, &pixels);
+		resumed.encoded_total = 12000;
+		assert!(queue.receive(resumed, later));
+		assert_eq!(queue.rates(later), (0, 0, 2));
+		let sparse = later + Duration::from_secs(1);
+		assert_eq!(queue.rates(sparse), (0, 0, 2));
+		let mut next = frame(2, 2, &pixels);
+		next.encoded_total = 13000;
+		assert!(queue.receive(next, sparse));
+		assert_eq!(queue.rates(sparse), (1, 8000, 2));
 	}
 
 	#[test]
@@ -864,7 +1120,9 @@ mod tests {
 		assert!(queue.bytes <= DECODED_BUDGET);
 		assert!(queue.latest.is_none());
 		assert_eq!(queue.advance(now), Some(now + Duration::from_millis(228)));
+		let before = queue.rates(now).2;
 		queue.advance(now + Duration::from_millis(260));
+		assert_eq!(queue.rates(now + Duration::from_millis(260)).2, before + 2);
 		assert_eq!(queue.pending.len(), 5);
 		assert!(queue.latest.as_ref().unwrap().1);
 		assert!(queue.bytes + queue.latest.as_ref().unwrap().0.data.capacity() <= DECODED_BUDGET);
@@ -886,5 +1144,72 @@ mod tests {
 		assert!(queue.pending.is_empty());
 		assert_eq!(queue.bytes, 0);
 		assert!(queue.latest.as_ref().unwrap().1);
+	}
+
+	#[test]
+	fn stage_watch_propagates_stage_flag_and_accepts_transport_only_ready() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let mut state = test_support::voice_demo_state();
+		state.demo = false;
+		state.channels.push(model::Channel {
+			user_limit: None,
+			bitrate: None,
+			topic: None,
+			slowmode: 0,
+			id: Id(38),
+			guild: Some(Id(10)),
+			kind: 13,
+			name: "town-hall".into(),
+			last_message: None,
+			parent_id: None,
+			position: 2,
+			recipients: vec![],
+			icon: None,
+			member_list_id: None,
+			tags: None,
+			message_count: None,
+			owner: None,
+		});
+		state.invalidate_navigation();
+		let active = state.voice.active.as_mut().unwrap();
+		active.channel = Id(38);
+		let request = active.request;
+		state.watch_stream(Id(3)).unwrap();
+		let call = crate::screen::Call {
+			generation: state.generation,
+			channel: Id(38),
+			request,
+			user: Id(1),
+			peer: None,
+			stage: state.is_stage_channel(Id(38)),
+			session: "synthetic-session",
+			identity: Identity::generate(),
+		};
+		let mut ui = ui::MessagingUi::default();
+		let ctx = egui::Context::default();
+		let mut watch = Watch::default();
+		assert!(matches!(
+			watch.poll(&runtime, &mut state, &mut ui, &ctx, 0, Some(&call), None),
+			Some(Command::Voice(voice::Command::WatchStream { .. }))
+		));
+		assert!(watch.pending.as_ref().unwrap().stage);
+		let now = Instant::now();
+		let mut update = WatchUpdate::default();
+		assert_eq!(
+			update.update_status(Status::Ready { privacy_code: None }, false, now),
+			Err("Discord did not negotiate encrypted stream media")
+		);
+		assert_eq!(update.first_secured_at, None);
+		assert_eq!(
+			update.update_status(Status::Ready { privacy_code: None }, true, now),
+			Ok(true)
+		);
+		assert_eq!(update.first_secured_at, Some(now));
+		assert!(matches!(
+			update.notice,
+			Some(Notice::Status(WAITING_FOR_VIDEO))
+		));
 	}
 }

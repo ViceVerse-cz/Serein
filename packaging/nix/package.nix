@@ -140,8 +140,9 @@ in
                 swiftPackages.stdlib
             ];
 
-        # winit loads these libraries dynamically; retain them in the runtime RPATH.
-        runtimeDependencies = lib.optionals isLinux (graphicsDeps ++ windowingDeps);
+        # winit loads these libraries dynamically, and the login window WebKitGTK; retain
+        # them in the runtime RPATH.
+        runtimeDependencies = lib.optionals isLinux (graphicsDeps ++ windowingDeps ++ [webkitgtk_6_0]);
 
         dontUseSwiftpmBuild = true;
         dontUseSwiftpmCheck = true;

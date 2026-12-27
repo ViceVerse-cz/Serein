@@ -90,6 +90,7 @@ impl Harness {
 					&mut self.state,
 					Id(10),
 					"Synthetic server",
+					15.0,
 					false,
 				);
 				self.view.server_menu.show(

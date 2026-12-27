@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1100" viewBox="0 0 1400 1100" role="img" aria-label="Channels and Roles Customize and Browse full wireframe">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0b429"/></marker></defs>
+  <style>
+    .bg{fill:#17181c}.mock{fill:#313338;stroke:#4e5058}.card{fill:#2b2d31}.side{fill:#1e1f22}.head{fill:#2b2d31}
+    .txt{fill:#f2f3f5;font:600 16px system-ui,sans-serif}.h{fill:#f2f3f5;font:600 15px system-ui,sans-serif}
+    .row{fill:#dbdee1;font:13px system-ui,sans-serif}.mut{fill:#b5bac1;font:12px system-ui,sans-serif}
+    .dim{fill:#949ba4;font:13px system-ui,sans-serif}.pill{fill:#2b2d31}.pink{fill:#ff4cd2;opacity:.35}
+    .acc{fill:#00a8fc;font:600 14px system-ui,sans-serif}.chip{fill:#1e1f22}.on{fill:none;stroke:#5865f2}.chk{fill:#5865f2}
+    .note-t{fill:#f0b429;font:600 13px system-ui,sans-serif}.note{fill:#dbdee1;font:12px system-ui,sans-serif}
+    .title{fill:#f2f3f5;font:600 20px system-ui,sans-serif}.acc2{fill:#00a8fc}
+  </style>
+  <rect class="bg" width="1400" height="1100"/>
+  <text class="title" x="24" y="34">Channels &amp; Roles full member view (screenshots 11-12) - annotated wireframe</text>
+  <text class="note" x="24" y="56">Redacted reconstruction. Top mock = Customize tab (shot 11). Bottom mock = Browse Channels tab (shot 12). All names generic.</text>
+
+  <!-- SHOT 11: Customize with sidebar -->
+  <g>
+    <rect class="mock" x="40" y="76" width="900" height="470" rx="10"/>
+    <rect class="side" x="40" y="76" width="210" height="52"/>
+    <rect class="head" x="40" y="76" width="210" height="52"/>
+    <circle cx="60" cy="102" r="9" fill="#5865f2"/><text class="txt" x="76" y="107" font-size="13">Example Server</text>
+    <rect class="pill" x="52" y="140" width="166" height="24" rx="12"/><rect class="pink" x="54" y="142" width="80" height="20" rx="10"/>
+    <text class="row" x="60" y="156" font-size="11" font-weight="600">Boost Goal</text><text class="row" x="150" y="156" font-size="11">18/33 &gt;</text>
+    <text class="dim" x="56" y="194">Server Guide</text>
+    <text class="dim" x="56" y="220">1 Event</text>
+    <rect x="50" y="232" width="186" height="28" rx="6" fill="#2b2d31"/><text class="row" x="62" y="250" font-weight="600">Channels &amp; Roles</text>
+    <text class="mut" x="56" y="288">Pinned Channels</text>
+    <text class="dim" x="56" y="314"># discussion</text>
+    <text class="dim" x="56" y="340"># general</text>
+    <text class="txt" x="280" y="108" font-size="15">Channels &amp; Roles</text>
+    <text class="acc" x="280" y="146">Customize</text>
+    <text class="row" x="370" y="146">Browse Channels</text>
+    <rect class="chip" x="492" y="132" width="30" height="19" rx="9"/><text class="row" x="499" y="146" font-size="11">36</text>
+    <line x1="280" y1="158" x2="720" y2="158" stroke="#3f4147"/>
+    <text class="h" x="280" y="192">Customization Questions</text>
+    <text class="mut" x="280" y="210">Answer questions to get access to more channels and roles.</text>
+    <rect class="card" x="280" y="224" width="440" height="170" rx="10"/>
+    <text class="h" x="298" y="252">Are you here for... <tspan fill="#f04747">*</tspan></text>
+    <rect class="on" x="298" y="266" width="190" height="48" rx="8"/><circle cx="488" cy="266" r="8" fill="#5865f2"/><text fill="#fff" x="485" y="270" font-size="9">v</text>
+    <text class="row" x="310" y="288" font-size="12">Topic Chat</text><text class="mut" x="310" y="304" font-size="10">Topic support / questions / feedback</text>
+    <rect x="500" y="266" width="190" height="48" rx="8" fill="none" stroke="#3f4147"/>
+    <text class="row" x="512" y="288" font-size="12">Project X</text><text class="mut" x="512" y="304" font-size="10">Project X support / questions</text>
+    <rect class="on" x="298" y="324" width="190" height="48" rx="8"/><circle cx="488" cy="324" r="8" fill="#5865f2"/><text fill="#fff" x="485" y="328" font-size="9">v</text>
+    <text class="row" x="310" y="346" font-size="12">Project Y</text><text class="mut" x="310" y="362" font-size="10">Project Y support / questions</text>
+    <text class="mut" x="298" y="388">Choose all that apply.</text>
+    <rect class="card" x="280" y="408" width="440" height="120" rx="10"/>
+    <text class="h" x="298" y="434">Get notified for...</text>
+    <rect class="on" x="298" y="446" width="190" height="40" rx="8"/><circle cx="488" cy="446" r="8" fill="#5865f2"/><text fill="#fff" x="485" y="450" font-size="9">v</text>
+    <text class="row" x="310" y="464" font-size="12">Stable Releases</text>
+    <rect x="500" y="446" width="190" height="40" rx="8" fill="none" stroke="#3f4147"/>
+    <text class="row" x="512" y="464" font-size="12">Nightly Updates</text>
+    <!-- My Profile -->
+    <rect class="card" x="736" y="192" width="188" height="336" rx="10"/>
+    <text class="h" x="752" y="218">My Profile</text>
+    <text class="mut" x="752" y="236" font-size="11">This is how you'll look to others.</text>
+    <circle cx="782" cy="272" r="22" fill="#5865f2"/><text fill="#fff" x="773" y="277" font-size="12">you</text>
+    <text class="txt" x="752" y="324" font-size="14">display name</text>
+    <text class="mut" x="752" y="350">Roles</text>
+    <rect class="chip" x="752" y="360" width="156" height="22" rx="11"/><text class="row" x="760" y="375" font-size="11">Topic-Announcements</text>
+    <rect class="chip" x="752" y="388" width="156" height="22" rx="11"/><text class="row" x="760" y="403" font-size="11">Stable Releases</text>
+  </g>
+
+  <!-- SHOT 12: Browse -->
+  <g>
+    <rect class="mock" x="40" y="580" width="900" height="470" rx="10"/>
+    <text class="txt" x="64" y="614" font-size="15">Channels &amp; Roles</text>
+    <text class="row" x="280" y="642">Customize</text>
+    <text class="acc2" x="370" y="642" font-weight="600">Browse Channels</text>
+    <rect x="370" y="650" width="120" height="3" fill="#00a8fc"/>
+    <rect class="chip" x="540" y="628" width="30" height="19" rx="9"/><text class="row" x="547" y="642" font-size="11">36</text>
+    <rect x="64" y="662" width="420" height="32" rx="6" fill="none" stroke="#3f4147"/>
+    <text class="mut" x="78" y="682">Search Channels</text>
+    <text class="h" x="64" y="726">Uncategorized</text>
+    <rect class="card" x="64" y="738" width="640" height="92" rx="8"/>
+    <text class="row" x="82" y="766">rules</text><text class="mut" x="82" y="784" font-size="11">Active 4 years ago</text>
+    <rect class="chk" x="664" y="754" width="18" height="18" rx="4"/><text fill="#fff" x="668" y="768" font-size="11">v</text>
+    <text class="row" x="82" y="806">announcements</text><text class="mut" x="82" y="824" font-size="11">Active 6 hours ago</text>
+    <rect class="chk" x="664" y="792" width="18" height="18" rx="4"/><text fill="#fff" x="668" y="806" font-size="11">v</text>
+    <text class="h" x="64" y="862">Example Category</text>
+    <text class="row" x="540" y="862" font-size="12">Follow Category</text>
+    <circle cx="680" cy="856" r="11" fill="#5865f2"/><text fill="#fff" x="676" y="860" font-size="11">on</text>
+    <rect class="card" x="64" y="874" width="640" height="92" rx="8"/>
+    <text class="row" x="82" y="902">project-announcements</text><text class="mut" x="82" y="920" font-size="11">Active 2 hours ago - Releases and updates...</text>
+    <rect class="chk" x="664" y="888" width="18" height="18" rx="4"/><text fill="#fff" x="668" y="902" font-size="11">v</text>
+    <text class="row" x="82" y="942">project-discussion</text><text class="mut" x="82" y="960" font-size="11">Active an hour ago</text>
+    <rect class="chk" x="664" y="928" width="18" height="18" rx="4"/><text fill="#fff" x="668" y="942" font-size="11">v</text>
+    <rect class="btn" x="596" y="888" width="52" height="24" rx="6" fill="#2b2d31" stroke="#3f4147"/><text class="row" x="608" y="904" font-size="11">View</text>
+  </g>
+
+  <!-- annotations right column -->
+  <g>
+    <text class="note-t" x="970" y="120">Shot 11 annotations</text>
+    <text class="note" x="970" y="140">Sidebar: pill, Guide, Events,</text>
+    <text class="note" x="970" y="156">Channels &amp; Roles (active), pins.</text>
+    <text class="note" x="970" y="182">Customize: required * multi-select,</text>
+    <text class="note" x="970" y="198">selected = blue outline + check.</text>
+    <text class="note" x="970" y="224">My Profile rail updates Roles live.</text>
+    <text class="note-t" x="970" y="620">Shot 12 annotations</text>
+    <text class="note" x="970" y="640">Browse: search, category groups,</text>
+    <text class="note" x="970" y="656">per-channel checkboxes, Follow</text>
+    <text class="note" x="970" y="672">Category toggle, View on hover.</text>
+    <text class="note" x="970" y="698">Rows show last-active + topic.</text>
+    <text class="note" x="970" y="724">Unassigned-but-accessible channels</text>
+    <text class="note" x="970" y="740">are discoverable here.</text>
+  </g>
+  <g>
+    <text class="note-t" x="24" y="1078">Admin setup (not in shots): Server Settings &gt; Onboarding - defaults 7+/5+, questions mapping, preview, enable. Supervised phase in #1558.</text>
+  </g>
+</svg>

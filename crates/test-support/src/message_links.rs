@@ -54,6 +54,9 @@ pub fn message_links_demo_state() -> State {
 		emojis: None,
 		stickers: None,
 		default_message_notifications: None,
+		premium_tier: None,
+		premium_subscription_count: None,
+		premium_progress_bar_enabled: None,
 	});
 	for (id, guild, name) in [
 		(31, 30, "project-updates"),

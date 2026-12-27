@@ -136,10 +136,11 @@ impl Snapshot {
 			+ self.integrations.as_ref().map_or(0, |items| {
 				items.iter().map(Integration::bytes).sum::<usize>()
 					+ items.capacity().saturating_sub(items.len()) * size_of::<Integration>()
-			}) + self.webhooks.as_ref().map_or(0, |items| {
-			items.iter().map(Webhook::bytes).sum::<usize>()
-				+ items.capacity().saturating_sub(items.len()) * size_of::<Webhook>()
-		})
+			})
+			+ self.webhooks.as_ref().map_or(0, |items| {
+				items.iter().map(Webhook::bytes).sum::<usize>()
+					+ items.capacity().saturating_sub(items.len()) * size_of::<Webhook>()
+			})
 	}
 	pub fn valid(&self) -> bool {
 		let mut integrations = std::collections::BTreeSet::new();
@@ -154,17 +155,18 @@ impl Snapshot {
 					&& items
 						.iter()
 						.all(|item| item.valid() && integrations.insert(item.id))
-			}) && self.webhooks.as_ref().is_none_or(|items| {
-			items.len() <= MAX_WEBHOOKS
-				&& items.iter().all(|item| {
-					item.valid()
-						&& item.guild == self.guild
-						&& self
-							.channel
-							.is_none_or(|channel| item.channel == Some(channel))
-						&& webhooks.insert(item.id)
-				})
-		})
+			})
+			&& self.webhooks.as_ref().is_none_or(|items| {
+				items.len() <= MAX_WEBHOOKS
+					&& items.iter().all(|item| {
+						item.valid()
+							&& item.guild == self.guild
+							&& self
+								.channel
+								.is_none_or(|channel| item.channel == Some(channel))
+							&& webhooks.insert(item.id)
+					})
+			})
 	}
 }
 #[derive(Clone, Debug, PartialEq, Eq)]

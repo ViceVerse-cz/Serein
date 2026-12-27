@@ -36,11 +36,13 @@ pub fn preview() -> client_core::State {
 pub fn respond(request: client_core::interactions::Request) -> Event {
 	let event = if matches!(request.data, Data::Modal { .. }) {
 		client_core::interactions::Event::Success {
-			nonce: request.nonce,
+			nonce: Some(request.nonce.clone()),
+			id: None,
 		}
 	} else {
 		client_core::interactions::Event::Modal {
-			nonce: request.nonce,
+			nonce: Some(request.nonce.clone()),
+			id: None,
 			modal: Box::new(Modal {
 				id: Id(99002),
 				application_id: Id(99000),
@@ -177,7 +179,8 @@ pub fn check() {
 	state.apply(Envelope {
 		generation: state.generation,
 		event: Event::Interaction(client_core::interactions::Event::Modal {
-			nonce,
+			nonce: Some(nonce),
+			id: None,
 			modal: Box::new(Modal {
 				id: Id(99002),
 				application_id: Id(99000),
@@ -203,7 +206,8 @@ pub fn check() {
 	state.apply(Envelope {
 		generation: state.generation,
 		event: Event::Interaction(client_core::interactions::Event::Success {
-			nonce: submit.nonce,
+			nonce: Some(submit.nonce),
+			id: None,
 		}),
 	});
 	assert!(state.interactions.modal.is_none());

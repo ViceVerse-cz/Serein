@@ -1,20 +1,22 @@
 # Linux AppImage
 
-Download `serein-<version>-Linux-X64.AppImage` from
+Download `serein-<version>-Linux-X64.AppImage` (x86_64) or
+`serein-<version>-Linux-ARM64.AppImage` (AArch64/ARM64) from
 [Releases](https://github.com/ViceVerse-cz/Serein/releases), keep it in a writable
 directory, and make it executable:
 
 ```sh
-chmod +x ./serein-<version>-Linux-X64.AppImage
+chmod +x ./serein-<version>-Linux-X64.AppImage   # or -Linux-ARM64.AppImage on AArch64
 ./serein-<version>-Linux-X64.AppImage
 ```
 
-The x86_64 image contains Serein including voice, its desktop entry, icon and
+Each image contains Serein including voice, its desktop entry, icon and
 application licenses. It uses **host runtime libraries**, including GTK4 and
 WebKitGTK 6.0; it is not a self-contained distribution of those libraries. Release
-builds use Ubuntu 24.04 (glibc 2.39), so systems with an older glibc or incompatible
-native library versions are not supported by this artifact. Use the distribution
-packages or Flatpak where their supported runtime is a better match.
+builds use Ubuntu 24.04 (glibc 2.39) on the matching architecture, so systems
+with an older glibc or incompatible native library versions are not supported
+by this artifact. Use the distribution packages or Flatpak where their
+supported runtime is a better match.
 
 On Ubuntu 24.04, install the runtime dependencies once:
 
@@ -68,7 +70,7 @@ update support.
 
 ## Build and pipeline
 
-On the Ubuntu 24.04 x86_64 build host, first install the existing
+On an Ubuntu 24.04 build host of the target architecture (x86_64 or aarch64), first install the existing
 [native build dependencies](../linux/README.md), then:
 
 ```sh
@@ -77,11 +79,11 @@ bash packaging/appimage/install-tools.sh
 cargo xtask package --format appimage
 ```
 
-The installer downloads [appimagetool 1.9.1](https://github.com/AppImage/appimagetool/releases/tag/1.9.1)
+The installer downloads the host-architecture [appimagetool 1.9.1](https://github.com/AppImage/appimagetool/releases/tag/1.9.1)
 and [Type 2 runtime 20251108](https://github.com/AppImage/type2-runtime/releases/tag/20251108),
 verifying each against its pinned SHA-256 before use. The packager reuses the native
 payload allowlist, rejects unresolved host libraries, verifies the output's Type 2
-x86_64 header, and extracts it to compare packaged file contents and executable
+header for the host architecture, and extracts it to compare packaged file contents and executable
 permissions. It never starts Serein or opens a session. Packages over the updater's
 512 MiB limit fail the build. Runtime sources and build instructions are available
 at the pinned runtime release; its license and third-party notices are included.
@@ -93,8 +95,9 @@ supplied to appimagetool with `--runtime-file`. These references preserve upstre
 source/relink information; this fast pass does not certify redistribution license
 coverage. License review remains in the dedicated license CI workflow.
 
-The Ubuntu 24.04 job in `linux-packages.yml` builds the AppImage separately from
-the Ubuntu 26.04 `.deb`, then uploads the image and its `.zsync` sidecar. Both are
+The Ubuntu 24.04 jobs in `linux-packages.yml` build the AppImage separately from
+the Ubuntu 26.04 `.deb`, one on an x86_64 runner and one on an `ubuntu-24.04-arm`
+runner, then upload each image and its `.zsync` sidecar. Both are
 included in release checksums. The packager verifies the embedded update information
 and requires a nonempty sidecar. Local artifacts use the workspace version; CI sets
 `SEREIN_RELEASE_TAG=v<version>` so both artifacts use their final published names

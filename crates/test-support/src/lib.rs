@@ -2,7 +2,51 @@
 use client_core::{Envelope, Event, State};
 use model::*;
 mod message_links;
+mod message_requests;
 pub use message_links::{load_message_link_page, message_links_demo_state};
+pub use message_requests::message_requests_demo_state;
+/// Synthetic server tag summary for `--demo` and offline UI previews.
+pub fn guild_tag_profile(guild: Id, known: Option<&Guild>) -> GuildTagProfile {
+	let (name, tag, description, traits) = if let Some(known) = known {
+		(
+			known.name.clone(),
+			Some("SRN".into()),
+			"Native Rust desktop client community with synthetic demo data.".into(),
+			vec![
+				server_settings::Trait {
+					label: "Rust".into(),
+					emoji: Some("🦀".into()),
+				},
+				server_settings::Trait {
+					label: "Design".into(),
+					emoji: Some("🎨".into()),
+				},
+			],
+		)
+	} else {
+		(
+			format!("Synthetic Tag Server {guild}"),
+			Some("SPDY".into()),
+			"Public server tag fixture shown when clicking a guild tag.".into(),
+			vec![server_settings::Trait {
+				label: "Community".into(),
+				emoji: Some("✨".into()),
+			}],
+		)
+	};
+	GuildTagProfile {
+		guild,
+		name,
+		icon: known.and_then(|g| g.icon.clone()),
+		brand_color: Some(0x5865F2),
+		description,
+		tag,
+		badge: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
+		member_count: Some(1_240),
+		online_count: Some(318),
+		traits,
+	}
+}
 /// Synthetic Tenor-shaped results. Previews under `/synthetic/` are painted locally; no request.
 pub fn gif_page(query: Option<&str>) -> model::GifPage {
 	const TITLES: [&str; 12] = [
@@ -361,10 +405,15 @@ pub fn demo_state() -> State {
 				icon: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
 				id: Id(10),
 				name: "Synthetic workspace".into(),
+				premium_tier: Some(1),
+				premium_subscription_count: Some(7),
+				premium_progress_bar_enabled: Some(true),
 			}],
 			channels: vec![
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(20),
@@ -378,9 +427,12 @@ pub fn demo_state() -> State {
 					member_list_id: Some("everyone".into()),
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(21),
@@ -394,9 +446,12 @@ pub fn demo_state() -> State {
 					member_list_id: Some("everyone".into()),
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(22),
@@ -410,9 +465,12 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(23),
@@ -426,9 +484,12 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(40),
 					guild: None,
@@ -452,9 +513,12 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(43),
 					guild: None,
@@ -478,9 +542,12 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(29),
 					guild: None,
@@ -507,9 +574,12 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: Some(Id(2)),
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(24),
@@ -523,9 +593,12 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(25),
@@ -539,9 +612,12 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(26),
 					guild: Some(Id(10)),
@@ -555,9 +631,12 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: Some(Box::new(forum_tags())),
 					message_count: None,
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(27),
 					guild: Some(Id(10)),
@@ -574,9 +653,12 @@ pub fn demo_state() -> State {
 						..Default::default()
 					})),
 					message_count: Some(10),
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(41),
 					guild: Some(Id(10)),
@@ -593,9 +675,12 @@ pub fn demo_state() -> State {
 						..Default::default()
 					})),
 					message_count: Some(0),
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(42),
 					guild: Some(Id(10)),
@@ -612,9 +697,12 @@ pub fn demo_state() -> State {
 						..Default::default()
 					})),
 					message_count: Some(6),
+					owner: None,
 				},
 				Channel {
 					user_limit: None,
+					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(28),
 					guild: Some(Id(10)),
@@ -628,6 +716,7 @@ pub fn demo_state() -> State {
 					member_list_id: None,
 					tags: None,
 					message_count: Some(4),
+					owner: None,
 				},
 			],
 		},
@@ -808,6 +897,8 @@ pub fn voice_demo_state() -> State {
 	// A full two-person room shows the user-limit pill and refuses joins.
 	state.channels.push(Channel {
 		user_limit: Some(2),
+		bitrate: None,
+		topic: None,
 		slowmode: 0,
 		id: Id(37),
 		guild: Some(Id(10)),
@@ -821,6 +912,7 @@ pub fn voice_demo_state() -> State {
 		tags: None,
 		message_count: None,
 		last_message: None,
+		owner: None,
 	});
 	// The new room carries the server's synthetic permissions like the fixture's other rooms.
 	state
@@ -846,6 +938,8 @@ pub fn voice_demo_state() -> State {
 			server_deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		},
 		member: Some(Member {
 			roles: vec![],
@@ -892,10 +986,62 @@ pub fn voice_demo_state() -> State {
 			.collect(),
 		error: None,
 		reconnecting: None,
+		suppressed: false,
+		request_to_speak: false,
 	});
 	state.select(Id(25));
 	load_page(&mut state, None);
 	state.status = "Offline voice fixture · no microphone or network access";
+	state
+}
+/// Synthetic live Stage with five speakers, two raised hands and a full audience. Never live
+/// audio. `speaker` puts the own user on the stage instead of among the listeners.
+pub fn stage_demo_state(speaker: bool) -> State {
+	let mut state = voice_demo_state();
+	let stage = Id(25);
+	let channel = state.channels.iter_mut().find(|c| c.id == stage).unwrap();
+	channel.kind = 13;
+	channel.name = "Town hall".into();
+	state.invalidate_navigation();
+	let template = state.voice.roster[0].clone();
+	let names = [
+		"Robin", "Fern", "Ash", "Wren", "Juniper", "Marlow", "Sable", "Indigo", "Hazel", "Rowan",
+		"Pike", "Lark", "Moss", "Quill", "Tansy", "Birch", "Cove", "Ember", "Flint", "Gale",
+	];
+	state.voice.roster = (1..=58_u64)
+		.map(|id| {
+			let mut entry = template.clone();
+			entry.channel = stage;
+			entry.participant.user = Id(id);
+			// Speakers 2 to 6, then two raised hands, then listeners.
+			entry.participant.suppressed = if id == 1 { !speaker } else { id > 6 };
+			entry.participant.request_to_speak = matches!(id, 7 | 8);
+			entry.participant.muted = matches!(id, 3 | 5);
+			let user = &mut entry.member.as_mut().unwrap().user;
+			user.id = Id(id);
+			if id > 1 {
+				user.name = names[id as usize % names.len()].into();
+			}
+			entry
+		})
+		.collect();
+	let participants = state
+		.voice
+		.roster
+		.iter()
+		.map(|entry| entry.participant)
+		.collect();
+	let call = state.voice.active.as_mut().unwrap();
+	call.participants = participants;
+	call.suppressed = !speaker;
+	state.voice.stage_instances = vec![model::StageInstance {
+		id: Id(9300),
+		guild_id: Id(10),
+		channel_id: stage,
+		topic: "What we are building next".into(),
+		privacy_level: model::STAGE_PRIVACY_GUILD_ONLY,
+	}];
+	state.status = "Offline Stage fixture · no microphone or network access";
 	state
 }
 /// Synthetic direct-message call: two participants, connected for a while. Never live audio.
@@ -913,6 +1059,8 @@ pub fn call_demo_state() -> State {
 		server_deafened: false,
 		video: false,
 		streaming: false,
+		suppressed: false,
+		request_to_speak: false,
 	};
 	state.voice.active = Some(Call {
 		camera: false,
@@ -930,6 +1078,8 @@ pub fn call_demo_state() -> State {
 		participants: vec![participant(1, false), participant(2, true)],
 		error: None,
 		reconnecting: None,
+		suppressed: false,
+		request_to_speak: false,
 	});
 	state.status = "Offline call fixture · no microphone or network access";
 	state
@@ -1040,6 +1190,8 @@ pub fn seed_access_marks(state: &mut State) {
 	const ACCESS: Id = Id(60);
 	let channel = |id, kind, parent, position, name: &str| Channel {
 		user_limit: None,
+		bitrate: None,
+		topic: None,
 		slowmode: 0,
 		last_message: None,
 		id: Id(id),
@@ -1053,10 +1205,14 @@ pub fn seed_access_marks(state: &mut State) {
 		member_list_id: None,
 		tags: None,
 		message_count: None,
+		owner: None,
 	};
 	state.channels.extend([
 		channel(60, 4, None, 2, "ACCESS"),
-		channel(61, 0, Some(ACCESS), 0, "staff-notes"),
+		model::Channel {
+			topic: Some("Planning notes and handovers for the people who run this server".into()),
+			..channel(61, 0, Some(ACCESS), 0, "staff-notes")
+		},
 		channel(62, 0, Some(ACCESS), 1, "secret"),
 		channel(63, 2, Some(ACCESS), 2, "locked-hangout"),
 		channel(64, 2, Some(ACCESS), 3, "vault"),
@@ -1146,6 +1302,9 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 			id: Id(id),
 			name: name.into(),
 			icon: Some(hash.into()),
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 	}
 	state.guild_folders = Some(model::guild_folders::Settings {
@@ -1165,6 +1324,18 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 		],
 		version: 0,
 	});
+}
+
+/// Normal message with a heading, strong text, and a list item long enough to wrap.
+pub fn message_markdown_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(605, Id(20));
+	post.content = "## Welcome to the offline preview 💖\n\n- A native chat preview with **bold text**, emoji, and links.\n- This longer bullet wraps onto a second line at the default demo width so the alignment of its continuation can be compared with the first line."
+		.into();
+	state.timeline.insert(post, false, false).unwrap();
+	state
 }
 
 /// An offline webhook-style embed with a wrapped title and formatted description.
@@ -1194,6 +1365,84 @@ pub fn embed_spacing_demo_state() -> State {
 		..Default::default()
 	}];
 	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
+pub fn forum_overview_demo_state() -> State {
+	let mut state = demo_state();
+	let forum = Id(26);
+	let _ = state.select(forum);
+	state.posts.parent = Some(forum);
+	state.posts.fetched = true;
+	state.gateway_connected = true;
+	let posts = [Id(27), Id(41), Id(42)];
+	let auth = std::mem::replace(&mut state.auth, client_core::auth::AuthState::Authenticated);
+	state.demo = false;
+	let request = state.request_post_summaries(posts.to_vec());
+	state.demo = true;
+	state.auth = auth;
+	if let Some(client_core::Command::ForumSummaries { request, .. }) = request {
+		state.apply_forum_summaries(
+			request,
+			posts
+				.into_iter()
+				.map(|channel| {
+					let id = state
+						.channel(channel)
+						.and_then(|post| post.last_message)
+						.unwrap_or(channel);
+					(channel, Ok(model::forum::Summary {
+				messages: vec![id],
+				latest: Some(model::forum::Latest {
+					id, channel, user: model::User {
+						kind: Default::default(),
+						webhook: false,
+						id: Id(2),
+						name: "Robin (synthetic)".into(),
+						username: None,
+						avatar: None,
+						discriminator: 0,
+						primary_guild: None,
+						cosmetics: None,
+					}, author: "Robin (synthetic)".into(),
+					roles: vec![], webhook: false,
+					excerpt: "An offline preview with a custom emoji <:preview:9002> and a ✨.".into(),
+				}),
+				complete: true,
+			}))
+				})
+				.collect(),
+		);
+	}
+	state
+}
+
+pub fn edited_messages_demo_state() -> State {
+	let mut state = demo_state();
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut post = message(605, Id(20));
+	post.content = "I updated the **offline preview**.".into();
+	post.edited = true;
+	post.edited_at = Some(1_796_134_800_000_000_000);
+	state.timeline.insert(post, false, false).unwrap();
+	state
+}
+
+/// A synthetic thread starter and neighboring messages for native thread-card screenshots.
+pub fn thread_card_demo_state() -> State {
+	let mut state = demo_state();
+	let parent = Id(20);
+	let thread = Id(28);
+	state.timeline.clear();
+	state.older_exhausted = true;
+	let mut starter = message(thread.0, parent);
+	starter.flags = model::HAS_THREAD;
+	starter.content = "Share a little about yourself in the introductions thread.".into();
+	state.timeline.insert(starter, false, false).unwrap();
+	let mut next = message(thread.0 + 1, parent);
+	next.content = "Welcome to the demo server!".into();
+	state.timeline.insert(next, false, false).unwrap();
 	state
 }
 
@@ -1353,6 +1602,8 @@ pub fn permission_snapshot(state: &State) -> model::permissions::Snapshot {
 		| p::CONNECT
 		| p::SPEAK
 		| p::USE_VAD
+		| p::REQUEST_TO_SPEAK
+		| p::CHANGE_NICKNAME
 		| p::MANAGE_THREADS
 		| p::CREATE_PUBLIC_THREADS
 		| p::MANAGE_CHANNELS;
@@ -1416,6 +1667,12 @@ pub fn system_demo_state() -> State {
 		(65, ""),
 		(18, "Introductions thread"),
 		(222, ""),
+		(7, ""),
+		(7, ""),
+		(7, ""),
+		(8, ""),
+		(8, ""),
+		(11, ""),
 	]
 	.into_iter()
 	.enumerate()
@@ -1470,7 +1727,8 @@ pub fn code_demo_state() -> State {
 	state
 }
 
-/// Offline video attachment. Desktop substitutes its generated MOV fixture only in --demo.
+/// Offline video attachment and video link embed. Desktop substitutes its generated MOV
+/// fixture for both only in --demo.
 pub fn video_demo_state() -> State {
 	let mut state = chat_demo_state();
 	state.timeline.clear();
@@ -1493,6 +1751,29 @@ pub fn video_demo_state() -> State {
 			height: 180,
 			..Default::default()
 		},
+	}];
+	state.timeline.insert(message, false, false).unwrap();
+	let mut message = self::message(602, Id(20));
+	message.content = "https://video.example/synthetic/clip".into();
+	message.attachments.clear();
+	message.embeds = vec![Embed {
+		kind: "video".into(),
+		title: Some("Synthetic link with a video".into()),
+		url: Some("https://video.example/synthetic/clip".into()),
+		provider: Some(EmbedAuthor {
+			name: "Video Example (synthetic)".into(),
+			..Default::default()
+		}),
+		video: Some(EmbedMedia {
+			url: Some("https://media.video.example/synthetic/clip.mp4".into()),
+			proxy_url: Some(
+				"https://images-ext-1.discordapp.net/external/synthetic-video-proxy-hash/https/media.video.example/synthetic/clip.mp4".into(),
+			),
+			width: 320,
+			height: 180,
+			..Default::default()
+		}),
+		..Default::default()
 	}];
 	state.timeline.insert(message, false, false).unwrap();
 	state.revision += 1;
@@ -1678,7 +1959,7 @@ pub fn friends_demo_state() -> State {
 	state
 }
 
-/// Original offline sticker catalog and one received message, used only by the sticker preview.
+/// Original offline sticker catalog with native and link-only messages for the sticker preview.
 pub fn seed_stickers(state: &mut State) {
 	let sticker = |id, name: &str, guild_id, pack_id| model::Sticker {
 		id: Id(id),
@@ -1720,6 +2001,14 @@ pub fn seed_stickers(state: &mut State) {
 		state.apply(Envelope {
 			generation: state.generation,
 			event: Event::Message(message),
+		});
+		let mut linked = self::message(502, channel);
+		linked.content = "[Hello](https://media.discordapp.net/stickers/9202.png?size=160&lossless=true&name=Hello)".into();
+		linked.embeds.clear();
+		linked.attachments.clear();
+		state.apply(Envelope {
+			generation: state.generation,
+			event: Event::Message(linked),
 		});
 	}
 }

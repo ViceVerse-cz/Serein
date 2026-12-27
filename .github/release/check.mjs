@@ -6,6 +6,7 @@ import { load } from 'js-yaml';
 import { analyzeCommits } from '@semantic-release/commit-analyzer';
 import { generateNotes } from '@semantic-release/release-notes-generator';
 import getLastRelease from './node_modules/semantic-release/lib/get-last-release.js';
+import { updateCask } from './cask.mjs';
 import { generateReleaseNotes } from './notes.mjs';
 
 const logger = { log() {} };
@@ -52,9 +53,41 @@ const nightlyNotes = await generateReleaseNotes('nightly', { preset: 'convention
 assert(nightlyNotes.includes('category and channel permission settings'));
 assert(!nightlyNotes.includes('notification sounds'));
 
+// The tap's Apple Silicon-only cask becomes a per-architecture cask on its next publish.
+const armOnlyCask = `cask "serein" do
+  version "1.0.0-nightly.1"
+  sha256 "${'a'.repeat(64)}"
+
+  url "https://github.com/ViceVerse-cz/Serein/releases/download/v#{version}/serein-v#{version}-macOS-ARM64.zip"
+  name "Serein"
+
+  depends_on arch: :arm64
+  depends_on macos: :sonoma
+
+  app "Serein.app"
+end
+`;
+const digest = arch => (arch === 'ARM64' ? 'b' : 'c').repeat(64);
+const cask = updateCask(armOnlyCask, '1.0.0-nightly.2', digest);
+assert.match(cask, /^  arch arm: "ARM64", intel: "X64"$/m);
+assert.match(cask, /^  version "1\.0\.0-nightly\.2"$/m);
+assert.match(cask, new RegExp(`^  sha256 arm: +"${'b'.repeat(64)}",\n +intel: +"${'c'.repeat(64)}"$`, 'm'));
+assert.match(cask, /serein-v#\{version\}-macOS-#\{arch\}\.zip"$/m);
+assert(!cask.includes('depends_on arch') && cask.includes('depends_on macos: :sonoma'));
+assert.equal(updateCask(cask, '1.0.0-nightly.2', digest), cask);
+
 const workflow = load(readFileSync('.github/workflows/release.yml', 'utf8'));
 assert.deepEqual(Object.keys(workflow.on), ['schedule', 'workflow_dispatch']);
 assert(workflow.jobs.build.strategy.matrix.os.includes('windows-11-arm'));
+assert(workflow.jobs.build.strategy.matrix.os.includes('macos-latest'));
+// GitHub's x64 macOS image; macos-13 was retired and left the job queued with no runner.
+assert(workflow.jobs.build.strategy.matrix.os.includes('macos-26-intel'));
+const macRuns = workflow.jobs.build.steps
+  .filter(step => step.if === "runner.os == 'macOS'")
+  .map(step => step.run ?? '').join('\n');
+// Shipped updaters resolve serein-<tag>-macOS-<arch>.zip by name, so dropping the
+// archive strands every installed Mac on its version with no in-app recovery.
+assert(macRuns.includes('$ASSET.zip'), 'Mac builds must keep the .zip auto-update asset');
 for (const job of Object.values(workflow.jobs)) {
   for (const step of job.steps ?? []) {
     if (step.run && step.shell !== 'pwsh') execFileSync('bash', ['-n'], { input: step.run });

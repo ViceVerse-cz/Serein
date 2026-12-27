@@ -80,7 +80,7 @@ impl Instance {
 			wake();
 		};
 		#[cfg(target_os = "windows")]
-		if let Some(event) = self.event.take() {
+		if let Some(event) = self.event.as_mut() {
 			event.listen(request);
 		}
 		#[cfg(target_os = "linux")]
@@ -103,6 +103,8 @@ impl Instance {
 	/// Gives up the claim when shutdown begins. A shutdown that then hangs, such as a media
 	/// driver's exit handler, would otherwise keep accepting and swallowing later launches.
 	pub fn release(&mut self) {
+		#[cfg(target_os = "windows")]
+		drop(self.event.take());
 		#[cfg(target_os = "linux")]
 		if let Some(socket) = self.socket.take() {
 			socket.remove();
@@ -113,6 +115,13 @@ impl Instance {
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 mod win {
+	use std::{
+		sync::{
+			Arc,
+			atomic::{AtomicBool, Ordering},
+		},
+		thread::JoinHandle,
+	};
 	use windows::{
 		Win32::{
 			Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, WAIT_OBJECT_0},
@@ -126,9 +135,23 @@ mod win {
 	};
 
 	/// A named auto-reset event in this logon session; it disappears with its last handle.
-	pub struct Event(HANDLE);
+	pub struct Event {
+		handle: Arc<EventHandle>,
+		stopping: Arc<AtomicBool>,
+		listener: Option<JoinHandle<()>>,
+	}
+
+	struct EventHandle(HANDLE);
 	// SAFETY: kernel event handles may be waited on and closed from any thread.
-	unsafe impl Send for Event {}
+	unsafe impl Send for EventHandle {}
+	unsafe impl Sync for EventHandle {}
+
+	impl Drop for EventHandle {
+		fn drop(&mut self) {
+			// SAFETY: this is the last owner of the handle.
+			let _ = unsafe { CloseHandle(self.0) };
+		}
+	}
 
 	fn name() -> HSTRING {
 		HSTRING::from(format!("Local\\{}.show", super::NAME))
@@ -136,19 +159,26 @@ mod win {
 
 	/// `None` when another instance owns the event and was signalled.
 	pub fn claim() -> Option<Option<Event>> {
-		let name = name();
+		claim_named(&name())
+	}
+
+	fn claim_named(name: &HSTRING) -> Option<Option<Event>> {
 		// SAFETY: the name outlives the call; default security keeps the event per-session.
-		let Ok(handle) = (unsafe { CreateEventW(None, false, false, &name) }) else {
+		let Ok(handle) = (unsafe { CreateEventW(None, false, false, name) }) else {
 			return Some(None);
 		};
 		// SAFETY: read immediately after the CreateEventW call that set it.
 		if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
-			return Some(Some(Event(handle)));
+			return Some(Some(Event {
+				handle: Arc::new(EventHandle(handle)),
+				stopping: Arc::new(AtomicBool::new(false)),
+				listener: None,
+			}));
 		}
 		// SAFETY: closes only the duplicate handle opened above.
 		let _ = unsafe { CloseHandle(handle) };
 		// SAFETY: the name outlives the call and the returned handle is closed below.
-		let Ok(existing) = (unsafe { OpenEventW(EVENT_MODIFY_STATE, false, &name) }) else {
+		let Ok(existing) = (unsafe { OpenEventW(EVENT_MODIFY_STATE, false, name) }) else {
 			return Some(None);
 		};
 		// SAFETY: this launch was started by the user, so it may lend foreground rights to the
@@ -162,19 +192,52 @@ mod win {
 	}
 
 	impl Event {
-		fn wait(&self) -> bool {
-			// SAFETY: the handle stays open for the process lifetime of the waiting thread.
-			unsafe { WaitForSingleObject(self.0, INFINITE) == WAIT_OBJECT_0 }
-		}
-		pub fn listen(self, request: impl Fn() + Send + 'static) {
-			let _ = std::thread::Builder::new()
+		pub fn listen(&mut self, request: impl Fn() + Send + 'static) {
+			if self.listener.is_some() {
+				return;
+			}
+			let handle = self.handle.clone();
+			let stopping = self.stopping.clone();
+			self.listener = std::thread::Builder::new()
 				.name("serein-instance".into())
 				.spawn(move || {
-					while self.wait() {
+					// SAFETY: the listener owns a reference to the handle throughout the wait.
+					while unsafe { WaitForSingleObject(handle.raw(), INFINITE) } == WAIT_OBJECT_0
+						&& !stopping.load(Ordering::Acquire)
+					{
 						request();
 					}
-				});
+				})
+				.ok();
 		}
+	}
+
+	impl EventHandle {
+		fn raw(&self) -> HANDLE {
+			self.0
+		}
+	}
+
+	impl Drop for Event {
+		fn drop(&mut self) {
+			if let Some(listener) = self.listener.take() {
+				self.stopping.store(true, Ordering::Release);
+				// SAFETY: the guard still owns the event while waking the listener.
+				let _ = unsafe { SetEvent(self.handle.raw()) };
+				let _ = listener.join();
+			}
+		}
+	}
+
+	#[cfg(test)]
+	#[test]
+	fn releasing_the_listener_allows_an_immediate_claim() {
+		let name = HSTRING::from(format!("Local\\serein-restart-test-{}", std::process::id()));
+		let mut event = claim_named(&name).flatten().expect("first claim");
+		event.listen(|| {});
+		assert!(claim_named(&name).is_none());
+		drop(event);
+		assert!(claim_named(&name).flatten().is_some());
 	}
 }
 

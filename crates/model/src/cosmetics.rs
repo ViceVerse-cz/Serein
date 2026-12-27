@@ -389,7 +389,8 @@ impl ProfileEffect {
 					&& layer.duration_ms <= 120_000
 					&& layer.start_ms <= 120_000
 					&& layer.loop_delay_ms <= 120_000
-			}) && self.layers.windows(2).all(|pair| pair[0].z <= pair[1].z)
+			})
+			&& self.layers.windows(2).all(|pair| pair[0].z <= pair[1].z)
 	}
 }
 
