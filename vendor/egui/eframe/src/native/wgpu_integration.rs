@@ -405,6 +405,9 @@ impl<'app> WgpuWinitApp<'app> {
         let mut viewport_from_window = HashMap::default();
         viewport_from_window.insert(window.id(), ViewportId::ROOT);
 
+        #[cfg(target_os = "linux")]
+        let initial_normal_inner_size = builder.inner_size.map(|s| s * egui_ctx.zoom_factor());
+
         let mut viewports = Viewports::default();
         viewports.insert(
             ViewportId::ROOT,
@@ -421,7 +424,7 @@ impl<'app> WgpuWinitApp<'app> {
                 pending_delta: Default::default(),
                 show_after_first_paint: false,
                 #[cfg(target_os = "linux")]
-                normal_inner_size: None,
+                normal_inner_size: initial_normal_inner_size,
             },
         );
 

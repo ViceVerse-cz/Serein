@@ -1,14 +1,14 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Qyzom <Qyzom@users.noreply.github.com>
-Date: Sun, 27 Dec 2026 12:47:19 +0700
+Date: Sun, 27 Dec 2026 13:13:39 +0700
 Subject: [PATCH] Serein: park the Wayland root between close and tray
  activation
 
 ---
  crates/eframe/src/epi.rs                     |  18 +++
- crates/eframe/src/native/wgpu_integration.rs | 121 ++++++++++++++++++-
+ crates/eframe/src/native/wgpu_integration.rs | 124 ++++++++++++++++++-
  crates/egui-wgpu/src/winit.rs                |  13 ++
- 3 files changed, 151 insertions(+), 1 deletion(-)
+ 3 files changed, 154 insertions(+), 1 deletion(-)
 
 diff --git a/crates/eframe/src/epi.rs b/crates/eframe/src/epi.rs
 index 5c06e4c..c645c4e 100644
@@ -40,7 +40,7 @@ index 5c06e4c..c645c4e 100644
      /// and additionally also called when the UI is hidden, but [`egui::Context::request_repaint`] was called.
      ///
 diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
-index ab0e471..36c031b 100644
+index ab0e471..11a8f51 100644
 --- a/crates/eframe/src/native/wgpu_integration.rs
 +++ b/crates/eframe/src/native/wgpu_integration.rs
 @@ -136,6 +136,10 @@ pub struct Viewport {
@@ -54,16 +54,26 @@ index ab0e471..36c031b 100644
  }
  
  impl Drop for Viewport {
-@@ -416,6 +420,8 @@ impl<'app> WgpuWinitApp<'app> {
+@@ -401,6 +405,9 @@ impl<'app> WgpuWinitApp<'app> {
+         let mut viewport_from_window = HashMap::default();
+         viewport_from_window.insert(window.id(), ViewportId::ROOT);
+ 
++        #[cfg(target_os = "linux")]
++        let initial_normal_inner_size = builder.inner_size.map(|s| s * egui_ctx.zoom_factor());
++
+         let mut viewports = Viewports::default();
+         viewports.insert(
+             ViewportId::ROOT,
+@@ -416,6 +423,8 @@ impl<'app> WgpuWinitApp<'app> {
                  egui_winit: Some(egui_winit),
                  pending_delta: Default::default(),
                  show_after_first_paint: false,
 +                #[cfg(target_os = "linux")]
-+                normal_inner_size: None,
++                normal_inner_size: initial_normal_inner_size,
              },
          );
  
-@@ -507,6 +513,36 @@ impl WinitApp for WgpuWinitApp<'_> {
+@@ -507,6 +516,36 @@ impl WinitApp for WgpuWinitApp<'_> {
          self.initialized_all_windows(event_loop);
  
          if let Some(running) = &mut self.running {
@@ -100,7 +110,7 @@ index ab0e471..36c031b 100644
              running.run_ui_and_paint(window_id, event_loop, mode)
          } else {
              Ok(EventResult::Wait)
-@@ -635,6 +671,75 @@ impl WinitApp for WgpuWinitApp<'_> {
+@@ -635,6 +674,75 @@ impl WinitApp for WgpuWinitApp<'_> {
  }
  
  impl WgpuWinitRunning<'_> {
@@ -176,7 +186,7 @@ index ab0e471..36c031b 100644
      /// Saves the application state
      fn save(&mut self) {
          let shared = self.shared.borrow();
-@@ -794,7 +899,9 @@ impl WgpuWinitRunning<'_> {
+@@ -794,7 +902,9 @@ impl WgpuWinitRunning<'_> {
                  } = integration.update_logic_only(app.as_mut(), raw_input);
  
                  let mut shared_mut = shared.borrow_mut();
@@ -187,7 +197,7 @@ index ab0e471..36c031b 100644
  
                  // Logic can replace or release textures even while no surface is being drawn.
                  pending_deltas.append(integration.egui_ctx.tex_manager().write().take_delta());
-@@ -1207,6 +1314,16 @@ impl WgpuWinitRunning<'_> {
+@@ -1207,6 +1317,16 @@ impl WgpuWinitRunning<'_> {
                          shared.painter.on_window_resize_state_change(id, true);
                      }
                      shared.painter.on_window_resized(id, width, height);
@@ -204,7 +214,7 @@ index ab0e471..36c031b 100644
                      repaint_asap = true;
                  }
              }
-@@ -1659,6 +1776,8 @@ fn initialize_or_update_viewport<'a>(
+@@ -1659,6 +1779,8 @@ fn initialize_or_update_viewport<'a>(
                  egui_winit: None,
                  pending_delta: Default::default(),
                  show_after_first_paint: false,

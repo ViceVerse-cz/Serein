@@ -501,26 +501,29 @@ mod tests {
 
 		// Failed restore keeps the window parked with throttled automatic retries, clears pending
 		// quit so a later Show doesn't exit, and still lets explicit Show retry immediately.
-		state.exiting = false;
-		state.hidden = true;
-		let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
-			state.quit(ctx);
-			state.restore_failed(ctx);
-			state.logic(ctx, false, false, None);
-		});
-		assert!(state.hidden);
-		let ui_out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
-			state.show(ctx);
-			state.ui(ctx);
-		});
-		assert!(!state.hidden);
-		assert!(
-			!ui_out
-				.viewport_commands
-				.values()
-				.flatten()
-				.any(|c| *c == egui::ViewportCommand::Close)
-		);
+		#[cfg(target_os = "linux")]
+		{
+			state.exiting = false;
+			state.hidden = true;
+			let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+				state.quit(ctx);
+				state.restore_failed(ctx);
+				state.logic(ctx, false, false, None);
+			});
+			assert!(state.hidden);
+			let ui_out = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+				state.show(ctx);
+				state.ui(ctx);
+			});
+			assert!(!state.hidden);
+			assert!(
+				!ui_out
+					.viewport_commands
+					.values()
+					.flatten()
+					.any(|c| *c == egui::ViewportCommand::Close)
+			);
+		}
 	}
 
 	#[test]

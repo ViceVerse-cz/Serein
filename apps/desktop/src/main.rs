@@ -6959,6 +6959,7 @@ impl eframe::App for Desktop {
 	}
 	#[cfg(target_os = "linux")]
 	fn wayland_restore_failed(&mut self, ctx: &egui::Context) {
+		self.restart_on_exit = false;
 		self.tray_window.restore_failed(ctx);
 	}
 	#[cfg(target_os = "linux")]
