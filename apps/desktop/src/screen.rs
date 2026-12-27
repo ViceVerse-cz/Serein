@@ -4,7 +4,10 @@ use client_core::{
 	screen::{self, Settings},
 	voice,
 };
-use discord_voice::{Identity, Status, screen::Worker};
+use discord_voice::{
+	Identity, Status,
+	screen::{Video, Worker},
+};
 use eframe::egui;
 use model::Id;
 use std::{
@@ -64,14 +67,12 @@ enum Notice {
 	Failed(&'static str),
 }
 struct Live {
+	replacement: Option<Settings>,
+	source: screen::SourceId,
 	context: Context,
 	worker: Worker,
 	task: JoinHandle<()>,
 	events: watch::Receiver<Option<Notice>>,
-	change: Option<(
-		Settings,
-		mpsc::Receiver<discord_voice::screen::ChangeResult>,
-	)>,
 	/// When the transport task was first seen finished while the capture worker's
 	/// own outcome had not been reported yet.
 	task_finished_at: Option<Instant>,
@@ -83,6 +84,19 @@ struct Live {
 	audio_warned_generation: u64,
 	audio_warned: bool,
 }
+impl Live {
+	/// Hide the inventory until the outgoing display can no longer capture the dialog.
+	fn protect_audio_inventory(&self, show_inventory: bool) -> bool {
+		if matches!(self.source, screen::SourceId::Window(_)) || self.worker.paused() {
+			return false;
+		}
+		if show_inventory {
+			self.worker.pause();
+		}
+		!self.worker.paused()
+	}
+}
+
 struct Closing {
 	context: Context,
 	started: Instant,
@@ -90,6 +104,10 @@ struct Closing {
 	/// The stop never reached Discord, as when signaling was down; it is sent again once the
 	/// Gateway is back, since only Discord's stream deletion ends the LIVE state.
 	unsent: bool,
+}
+struct SourceList {
+	sources: Vec<screen::Source>,
+	audio_apps: Option<Vec<screen::AudioApp>>,
 }
 /// A capture outcome still awaited after Discord deleted an early-stopped share.
 struct RetiringReport {
@@ -99,13 +117,23 @@ struct RetiringReport {
 	named: bool,
 }
 struct SourceScan {
+	filter: Option<screen::AudioFilter>,
 	generation: u64,
 	context: Option<(u64, Id, u64)>,
-	receive: mpsc::Receiver<Result<Vec<screen::Source>, &'static str>>,
+	receive: mpsc::Receiver<Result<SourceList, &'static str>>,
+}
+
+struct Preview {
+	context: (u64, Id, u64),
+	worker: Worker,
+	video: Video,
+	shown: bool,
 }
 
 #[derive(Default)]
 pub(super) struct Screen {
+	preview: Option<Preview>,
+	preview_retiring: Option<mpsc::Receiver<Result<(), Cow<'static, str>>>>,
 	pending: Option<Pending>,
 	live: Option<Live>,
 	closing: Option<Closing>,
@@ -125,7 +153,13 @@ pub(super) struct Screen {
 	share_cued: bool,
 }
 impl Screen {
+	fn discard_preview(&mut self) {
+		if let Some(preview) = self.preview.take() {
+			self.preview_retiring = Some(preview.worker.shutdown());
+		}
+	}
 	pub fn stop(&mut self) {
+		self.discard_preview();
 		self.pending = None;
 		self.command = None;
 		self.closing = None;
@@ -217,6 +251,7 @@ impl Screen {
 
 	/// Retires the live share, asks Discord to stop the stream, and shows `message`.
 	fn close(&mut self, context: Context, message: impl Into<Cow<'static, str>>) {
+		self.discard_preview();
 		self.pending = None;
 		let already_stopping =
 			self.closing.is_some() || self.live.as_ref().is_some_and(|live| live.stop_sent);
@@ -288,6 +323,7 @@ impl Screen {
 				pending.server = Some((token, endpoint));
 			}
 			screen::Event::Deleted { reason } => {
+				self.discard_preview();
 				self.pending = None;
 				let finished = self.live.as_ref().and_then(|live| live.task_finished_at);
 				self.retire_live();
@@ -342,7 +378,7 @@ impl Screen {
 			ui.toasts.push(ui::design::Level::Error, error);
 		}
 		if state.demo {
-			if self.context().is_some() || self.live.is_some() {
+			if self.context().is_some() || self.live.is_some() || self.preview.is_some() {
 				self.stop();
 			}
 			ui.screen.refresh_requested = false;
@@ -372,15 +408,21 @@ impl Screen {
 			if !state.demo && self.source_scan.is_none() && ui.screen.supported {
 				let (send, receive) = mpsc::sync_channel(1);
 				let wake = ctx.clone();
+				let filter = ui.screen.selected_audio_apps();
 				self.status = "Looking for screens and windows…".into();
 				match std::thread::Builder::new()
 					.name("screen-sources".into())
 					.spawn(move || {
-						let _ = send.send(discord_voice::screen::sources());
+						let _ =
+							send.send(discord_voice::screen::sources().map(|sources| SourceList {
+								sources,
+								audio_apps: filter.map(discord_voice::screen::audio_apps),
+							}));
 						wake.request_repaint();
 					}) {
 					Ok(_) => {
 						self.source_scan = Some(SourceScan {
+							filter,
 							generation: state.generation,
 							context: ui.screen.context,
 							receive,
@@ -400,7 +442,8 @@ impl Screen {
 				Ok(_)
 					if !ui.screen.open
 						|| scan.generation != state.generation
-						|| scan.context != ui.screen.context =>
+						|| scan.context != ui.screen.context
+						|| scan.filter != ui.screen.selected_audio_apps() =>
 				{
 					self.source_scan = None;
 					if ui.screen.open {
@@ -408,7 +451,13 @@ impl Screen {
 						ctx.request_repaint();
 					}
 				}
-				Ok(Ok(sources)) => {
+				Ok(Ok(SourceList {
+					sources,
+					audio_apps,
+				})) => {
+					if let Some(apps) = audio_apps {
+						ui.screen.audio_apps = apps;
+					}
 					ui.screen.sources = sources;
 					ui.screen.selected = ui
 						.screen
@@ -466,8 +515,116 @@ impl Screen {
 			self.fail("Screen-share permission was removed; stopping sharing");
 		}
 
+		if self
+			.preview_retiring
+			.as_ref()
+			.is_some_and(|rx| !matches!(rx.try_recv(), Err(mpsc::TryRecvError::Empty)))
+		{
+			self.preview_retiring = None;
+		}
+		let window_visible =
+			ctx.input(|input| input.focused && !input.viewport().minimized.unwrap_or(false));
+		if let Some(preview) = &mut self.preview {
+			let visible = ui.screen.open && window_visible;
+			preview.worker.set_preview_visible(visible);
+			let valid = Some(preview.context) == call_context
+				&& ui.screen.context == call_context
+				&& state.has_stream_access(preview.context.1)
+				&& (self.pending.is_some()
+					|| (ui.screen.staging == Some(preview.video.settings)
+						&& (ui.screen.open || ui.screen.request.is_some())));
+			if !valid {
+				self.discard_preview();
+			} else if let Some(result) = preview.worker.result() {
+				let reason = result
+					.err()
+					.unwrap_or(Cow::Borrowed("Screen capture stopped"));
+				// A failed replacement must not restart an exposed display behind
+				// the user's back. Restore the last selection for explicit Resume.
+				if preview.shown && self.live.as_ref().is_some_and(|live| live.worker.paused()) {
+					ui.screen.finish_settings_change(None);
+					ui.screen.open = false;
+				}
+				self.preview = None;
+				if self.pending.is_some() {
+					self.fail(reason);
+				} else {
+					self.toast = Some((ui::design::Level::Warning, reason));
+				}
+			} else if visible && let Some(frame) = preview.worker.take_preview() {
+				// Never render a private frame on a display that is still being sent.
+				if !preview.shown
+					&& let Some(live) = &self.live
+					&& !matches!(live.source, screen::SourceId::Window(_))
+					&& !live.worker.paused()
+				{
+					live.worker.pause();
+					ui.screen.preview = None;
+				}
+				let image = egui::ColorImage::from_rgba_unmultiplied(
+					[frame.width() as usize, frame.height() as usize],
+					frame.as_raw(),
+				);
+				if let Some(texture) = &mut ui.screen.private_preview {
+					texture.set(image, egui::TextureOptions::LINEAR);
+				} else {
+					ui.screen.private_preview = Some(ctx.load_texture(
+						"private-preview",
+						image,
+						egui::TextureOptions::LINEAR,
+					));
+				}
+				preview.shown = true;
+			}
+		}
 		if let Some(request) = ui.screen.request.take() {
 			match request {
+				ui::screen::Request::Preview(settings) => {
+					if let Some(context) = call_context
+						&& Some(context) == ui.screen.context
+						&& settings.valid()
+						&& ui.screen.open
+						&& self.preview.is_none()
+						&& self.preview_retiring.is_none()
+						&& self.retiring.is_none()
+						&& self.pending.is_none()
+						&& self.closing.is_none()
+						&& state.has_stream_access(context.1)
+						&& (self.live.is_some() || state.can_stream(context.1))
+					{
+						// Native pickers can appear on the shared display immediately.
+						// Windows direct capture can prepare behind a spinner instead.
+						if let Some(live) = &self.live
+							&& (matches!(
+								settings.source,
+								screen::SourceId::SystemPicker | screen::SourceId::Portal
+							) || (!cfg!(target_os = "windows")
+								&& !matches!(live.source, screen::SourceId::Window(_))))
+						{
+							live.worker.pause();
+							ui.screen.preview = None;
+						}
+						let wake = ctx.clone();
+						match Worker::start(settings, self.live.is_some(), move || {
+							wake.request_repaint()
+						}) {
+							Ok((worker, video)) => {
+								self.preview = Some(Preview {
+									context,
+									worker,
+									video,
+									shown: false,
+								});
+								ui.screen.staging = Some(settings);
+								ui.screen.private_preview = None;
+							}
+							Err(error) => {
+								self.toast = Some((ui::design::Level::Warning, error.into()))
+							}
+						}
+						ctx.request_repaint();
+					}
+				}
 				ui::screen::Request::Start(settings) => {
 					let requested = ui.screen.context;
 					let valid = settings
@@ -490,7 +647,10 @@ impl Screen {
 					if self.context().is_some() || self.retiring.is_some() {
 						self.status = "Previous screen share is still closing".into();
 						self.toast = Some((ui::design::Level::Warning, self.status.clone()));
-					} else if let Some(call) = valid {
+					} else if let Some(call) = valid
+						&& self.preview.as_ref().is_some_and(|p| {
+							p.shown && p.video.settings == settings && Some(p.context) == requested
+						}) {
 						self.sequence = self.sequence.wrapping_add(1).max(1);
 						let context = Context {
 							generation: call.generation,
@@ -522,24 +682,29 @@ impl Screen {
 					}
 				}
 				ui::screen::Request::Reconfigure(settings) => {
+					let mut queued = false;
 					if let Some(live) = &mut self.live
-						&& ui.screen.context == call_context
-						&& live.worker.captured()
-						&& live.change.is_none()
+						&& let Some(preview) = self.preview.take()
+						&& Some(preview.context) == call_context
+						&& preview.shown
+						&& preview.video.settings == settings
 					{
-						match live.worker.reconfigure(settings) {
-							Ok(result) => live.change = Some((settings, result)),
+						match live.worker.replace_with(preview.video) {
+							Ok(()) => {
+								live.replacement = Some(settings);
+								let old = std::mem::replace(&mut live.worker, preview.worker);
+								live.audio_warned = false;
+								self.preview_retiring = Some(old.shutdown());
+								ui.screen.preview = None;
+								queued = true;
+							}
 							Err(error) => {
-								ui.screen.finish_settings_change(None);
-								self.toast = Some((ui::design::Level::Warning, error.into()));
+								self.toast = Some((ui::design::Level::Warning, error.into()))
 							}
 						}
-					} else {
+					}
+					if !queued {
 						ui.screen.finish_settings_change(None);
-						self.toast = Some((
-							ui::design::Level::Warning,
-							"Could not apply stream settings; the share is unchanged".into(),
-						));
 					}
 				}
 				ui::screen::Request::Stop => {
@@ -575,25 +740,6 @@ impl Screen {
 
 		let mut failure: Option<Cow<'static, str>> = None;
 		if let Some(live) = &mut self.live {
-			if let Some((settings, result)) = &live.change {
-				match result.try_recv() {
-					Err(mpsc::TryRecvError::Empty) => {}
-					result => {
-						match result.unwrap_or_else(|_| {
-							Err("Screen share stopped before applying settings".into())
-						}) {
-							Ok(()) => ui.screen.finish_settings_change(Some(*settings)),
-							Err(error) => {
-								ui.screen.finish_settings_change(None);
-								// Publish now: the audio warning below uses the same
-								// slot this poll, and must not overwrite the refusal.
-								ui.toasts.push(ui::design::Level::Warning, error);
-							}
-						}
-						live.change = None;
-					}
-				}
-			}
 			match *live.events.borrow_and_update() {
 				Some(Notice::Status(status)) => self.status = status.into(),
 				Some(Notice::Failed(error)) => failure = Some(error.into()),
@@ -619,12 +765,31 @@ impl Screen {
 					ui::i18n::translate("voice-screen-share-system-audio-failed"),
 				);
 			}
-			if failure.is_none() {
+			if failure.is_none() && !live.worker.awaiting_adoption() {
 				failure = live.worker.result().map(|result| {
 					result
 						.err()
 						.unwrap_or(Cow::Borrowed("Screen capture stopped"))
 				});
+			}
+			if let Some(settings) = live.replacement {
+				if failure.is_some() || live.task.is_finished() {
+					live.replacement = None;
+					ui.screen.finish_settings_change(None);
+				} else if live.worker.awaiting_adoption() {
+					ctx.request_repaint_after(Duration::from_millis(50));
+				} else if live.worker.paused() {
+					live.replacement = None;
+					ui.screen.finish_settings_change(None);
+					let warning = live.worker.take_replacement_error().unwrap_or_else(|| {
+						ui::i18n::translate("screen-replacement-refused").into()
+					});
+					ui.toasts.push(ui::design::Level::Warning, warning);
+				} else {
+					live.source = settings.source;
+					live.replacement = None;
+					ui.screen.finish_settings_change(Some(settings));
+				}
 			}
 			if live.task.is_finished() && failure.is_none() {
 				// Retire the Discord share immediately; the ended transport must not wait
@@ -686,8 +851,7 @@ impl Screen {
 		}
 		if let Some(live) = &self.live {
 			let on_channel = state.selected == Some(live.context.channel);
-			let shown = on_channel
-				&& ctx.input(|input| input.focused && !input.viewport().minimized.unwrap_or(false));
+			let shown = on_channel && window_visible;
 			live.worker.set_preview_visible(shown);
 			ui.screen.preview_paused = !shown;
 			if !shown {
@@ -743,7 +907,21 @@ impl Screen {
 		// Retiring only blocks new shares; after Discord confirms deletion the old
 		// share must no longer present as active.
 		ui.screen.busy = self.pending.is_some() || self.live.is_some() || self.closing.is_some();
-		ui.screen.restarting = self.retiring.is_some();
+		ui.screen.restarting = self.retiring.is_some() || self.preview_retiring.is_some();
+		if ui.screen.restarting {
+			ctx.request_repaint_after(Duration::from_millis(80));
+		}
+		ui.screen.capturing_display = self.live.as_ref().is_some_and(|live| {
+			live.protect_audio_inventory(ui.screen.open && ui.screen.list_audio_apps())
+		});
+		ui.screen.privacy_paused = self
+			.live
+			.as_ref()
+			.is_some_and(|live| live.worker.paused() || live.replacement.is_some());
+		if self.preview.is_none() || !ui.screen.open {
+			ui.screen.staging = None;
+			ui.screen.private_preview = None;
+		}
 		if let Some((level, message)) = self.toast.take() {
 			ui.toasts.push(level, message);
 		}
@@ -785,8 +963,21 @@ impl Screen {
 			endpoint,
 			request: pending.context.stream_request,
 		};
-		let wake = ctx.clone();
-		let (worker, video) = Worker::start(pending.settings, move || wake.request_repaint())?;
+		let preview = self
+			.preview
+			.take()
+			.filter(|p| {
+				p.shown
+					&& p.video.settings == pending.settings
+					&& p.context
+						== (
+							pending.context.generation,
+							pending.context.channel,
+							pending.context.request,
+						)
+			})
+			.ok_or("Screen capture stopped")?;
+		let (worker, video) = (preview.worker, preview.video);
 		let (send, events) = watch::channel(None);
 		let wake = ctx.clone();
 		let identity = pending.identity;
@@ -832,11 +1023,13 @@ impl Screen {
 		});
 		self.status = "Connecting screen-share transport…".into();
 		self.live = Some(Live {
+			replacement: None,
+			source: pending.settings.source,
 			context: pending.context,
 			worker,
 			task,
 			events,
-			change: None,
+
 			task_finished_at: None,
 			stop_sent: false,
 			audio_warned_generation: 0,
@@ -851,7 +1044,7 @@ mod tests {
 	use super::*;
 
 	#[test]
-	fn waiting_dm_and_guild_calls_can_request_sharing_without_opening_capture() {
+	fn waiting_dm_and_guild_calls_must_confirm_the_exact_preview() {
 		let runtime = tokio::runtime::Builder::new_current_thread()
 			.enable_all()
 			.build()
@@ -882,6 +1075,7 @@ mod tests {
 				fps: 30,
 				cursor: true,
 				audio: false,
+				audio_filter: Default::default(),
 			}));
 			let call = Call {
 				generation: state.generation,
@@ -894,6 +1088,21 @@ mod tests {
 				identity: Identity::generate(),
 			};
 			let mut screen = Screen::default();
+			stage_preview(&mut screen, &mut ui);
+			let settings = ui.screen.staging.unwrap();
+			// A stale confirmation must not request signaling for a different source.
+			ui.screen.request = Some(ui::screen::Request::Start(Settings {
+				source: screen::SourceId::Display(2),
+				..settings
+			}));
+			assert!(
+				screen
+					.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()))
+					.is_none()
+			);
+			assert!(screen.pending.is_none());
+			ui.screen.request = Some(ui::screen::Request::Start(settings));
+			stage_preview(&mut screen, &mut ui);
 			assert!(matches!(
 				screen.poll(&runtime, &state, &mut ui, &ctx, Some(call)),
 				Some(Command::Voice(voice::Command::StartStream { .. }))
@@ -927,6 +1136,19 @@ mod tests {
 		}
 	}
 
+	fn stage_preview(screen: &mut Screen, ui: &mut ui::MessagingUi) {
+		let Some(ui::screen::Request::Start(settings)) = &ui.screen.request else {
+			panic!()
+		};
+		let (worker, video) = Worker::synthetic_preview(*settings);
+		ui.screen.staging = Some(*settings);
+		screen.preview = Some(Preview {
+			context: ui.screen.context.unwrap(),
+			worker,
+			video,
+			shown: true,
+		});
+	}
 	fn pending(context: Context, settings: Settings) -> Pending {
 		Pending {
 			context,
@@ -943,6 +1165,43 @@ mod tests {
 			)),
 			started: Instant::now(),
 		}
+	}
+
+	#[test]
+	fn changed_audio_filter_discards_completed_scan_and_requests_refresh() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let mut state = test_support::demo_state();
+		state.demo = false;
+		let mut ui = ui::MessagingUi::default();
+		ui.screen.open = true;
+		ui.screen.audio_apps.push(screen::AudioApp {
+			id: 2,
+			name: "Cached app".into(),
+		});
+		let (send, receive) = mpsc::sync_channel(1);
+		send.send(Ok(SourceList {
+			sources: Vec::new(),
+			audio_apps: Some(Vec::new()),
+		}))
+		.unwrap();
+		let mut ids = [0; screen::MAX_AUDIO_APPS];
+		ids[0] = 1;
+		let mut desktop = Screen {
+			source_scan: Some(SourceScan {
+				filter: Some(screen::AudioFilter::Apps(ids)),
+				generation: state.generation,
+				context: ui.screen.context,
+				receive,
+			}),
+			..Default::default()
+		};
+
+		desktop.poll(&runtime, &state, &mut ui, &egui::Context::default(), None);
+		assert_eq!(ui.screen.audio_apps[0].id, 2);
+		assert!(ui.screen.refresh_requested);
+		assert!(desktop.source_scan.is_none());
 	}
 
 	#[test]
@@ -980,6 +1239,7 @@ mod tests {
 					fps: 30,
 					cursor: true,
 					audio: false,
+					audio_filter: Default::default(),
 				},
 			)),
 			..Screen::default()
@@ -1027,6 +1287,7 @@ mod tests {
 						fps: 30,
 						cursor: true,
 						audio: false,
+						audio_filter: Default::default(),
 					},
 				)
 			}),
@@ -1152,6 +1413,7 @@ mod tests {
 			fps: 30,
 			cursor: true,
 			audio: false,
+			audio_filter: Default::default(),
 		}));
 		let call = Call {
 			generation: state.generation,
@@ -1164,6 +1426,7 @@ mod tests {
 			identity: Identity::generate(),
 		};
 		let mut screen = Screen::default();
+		stage_preview(&mut screen, &mut ui);
 		assert!(matches!(
 			screen.poll(&runtime, &state, &mut ui, &ctx, Some(call)),
 			Some(Command::Voice(voice::Command::StartStream { .. }))
@@ -1220,11 +1483,13 @@ mod tests {
 		let mut task = runtime.spawn(async {});
 		runtime.block_on(async { (&mut task).await.unwrap() });
 		let live = Live {
+			replacement: None,
+			source: screen::SourceId::Display(1),
 			context,
 			worker: Worker::synthetic(result),
 			task,
 			events,
-			change: None,
+
 			task_finished_at: None,
 			stop_sent: false,
 			audio_warned_generation: 0,
@@ -1241,6 +1506,78 @@ mod tests {
 			call,
 			context,
 		)
+	}
+
+	#[test]
+	fn app_inventory_pauses_the_outgoing_display_before_preview() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let (_done, result) = mpsc::sync_channel(1);
+		let (mut desktop, _, _, _, _, _) = live_screen(&runtime, result);
+		let live = desktop.live.as_mut().unwrap();
+		live.source = screen::SourceId::Window(1);
+		assert!(!live.protect_audio_inventory(true));
+		assert!(!live.worker.paused());
+
+		live.source = screen::SourceId::Display(1);
+		assert!(live.protect_audio_inventory(false));
+		assert!(!live.protect_audio_inventory(true));
+		assert!(live.worker.paused());
+		assert!(!live.protect_audio_inventory(false));
+	}
+
+	#[test]
+	fn private_display_preview_pauses_before_presentation_and_stays_paused_on_cancel() {
+		let runtime = tokio::runtime::Builder::new_current_thread()
+			.build()
+			.unwrap();
+		let (_done, result) = mpsc::sync_channel(1);
+		let (mut desktop, state, mut ui, ctx, call, _) = live_screen(&runtime, result);
+		desktop.live.as_mut().unwrap().task = runtime.spawn(std::future::pending());
+		let settings = Settings {
+			source: screen::SourceId::Display(2),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+			audio_filter: Default::default(),
+		};
+		ui.screen.open = true;
+		ui.screen.staging = Some(settings);
+		// A failed encoder probe must leave the display running and allow a retry.
+		let (failed, result) = mpsc::sync_channel(1);
+		failed.send(Err("Encoder unavailable".into())).unwrap();
+		let (_, video) = Worker::synthetic_preview(settings);
+		desktop.preview = Some(Preview {
+			context: ui.screen.context.unwrap(),
+			worker: Worker::synthetic(result),
+			video,
+			shown: false,
+		});
+		desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()));
+		assert!(desktop.preview.is_none());
+		assert!(!desktop.live.as_ref().unwrap().worker.paused());
+		assert!(ui.screen.private_preview.is_none());
+
+		ui.screen.staging = Some(settings);
+		let (worker, video) = Worker::synthetic_preview(settings);
+		desktop.preview = Some(Preview {
+			context: ui.screen.context.unwrap(),
+			worker,
+			video,
+			shown: false,
+		});
+		ctx.input_mut(|input| input.focused = false);
+		desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()));
+		assert!(ui.screen.private_preview.is_none() && !ui.screen.privacy_paused);
+		ctx.input_mut(|input| input.focused = true);
+		desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call.clone()));
+		assert!(ui.screen.private_preview.is_some() && ui.screen.privacy_paused);
+		ui.screen.open = false;
+		desktop.poll(&runtime, &state, &mut ui, &ctx, Some(call));
+		assert!(ui.screen.private_preview.is_none() && ui.screen.privacy_paused);
 	}
 
 	#[test]
@@ -1295,6 +1632,7 @@ mod tests {
 			fps: 30,
 			cursor: true,
 			audio: false,
+			audio_filter: Default::default(),
 		}));
 		assert!(
 			desktop

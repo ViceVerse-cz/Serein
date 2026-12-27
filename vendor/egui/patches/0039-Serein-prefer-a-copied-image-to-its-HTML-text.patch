@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Serein contributors <serein@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:00:00 +0000
+Subject: [PATCH] Serein: prefer a copied image to its HTML text
+
+Firefox offers a copied image as image/* beside text/html, without any
+plain text. Smithay reports no text for that, but the arboard fallback
+accepts any text/* type, so paste received the markup and never read the
+image. Skip that fallback when the selection offers image/png. Markup
+without an image still pastes as text.
+---
+ crates/egui-winit/src/clipboard.rs | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/crates/egui-winit/src/clipboard.rs b/crates/egui-winit/src/clipboard.rs
+index dcafb45..4d19665 100644
+--- a/crates/egui-winit/src/clipboard.rs
++++ b/crates/egui-winit/src/clipboard.rs
+@@ -79,7 +79,17 @@ impl Clipboard {
+             match clipboard.load() {
+                 Ok(text) => return Some(text),
+                 // Smithay uses NotFound when no supported text MIME type is offered.
+-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
++                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
++                    // Serein: arboard below accepts any `text/*`, so an image copied in Firefox,
++                    // offered with only `text/html` beside it, would paste as markup. A zero
++                    // limit stops at the first byte: only NotFound means no PNG is offered.
++                    if !matches!(
++                        clipboard.load_mime("image/png", 0),
++                        Err(err) if err.kind() == std::io::ErrorKind::NotFound
++                    ) {
++                        return None;
++                    }
++                }
+                 Err(err) => {
+                     // Not fatal: we fall back to arboard below.
+                     log::debug!("smithay paste error: {err}");

@@ -953,6 +953,141 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 	}
 }
 
+/// Text that can carry bold normalization, tagged with its enclosing link/image label.
+struct TextRange {
+	range: std::ops::Range<usize>,
+	/// Start of the enclosing link/image label, or `None` for prose.
+	context: Option<usize>,
+}
+
+/// CommonMark punctuation includes Unicode punctuation (P* categories), not just ASCII.
+fn is_punctuation(c: char) -> bool {
+	use unicode_general_category::GeneralCategory;
+	c.is_ascii_punctuation()
+		|| matches!(
+			unicode_general_category::get_general_category(c),
+			GeneralCategory::ConnectorPunctuation
+				| GeneralCategory::DashPunctuation
+				| GeneralCategory::OpenPunctuation
+				| GeneralCategory::ClosePunctuation
+				| GeneralCategory::InitialPunctuation
+				| GeneralCategory::FinalPunctuation
+				| GeneralCategory::OtherPunctuation
+		)
+}
+
+/// Move trailing horizontal whitespace outside a Discord bold span before CommonMark parses it.
+fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
+	if !input.contains(" **") && !input.contains("\t**") {
+		return input.into();
+	}
+	let mut delimiters = input.match_indices("**");
+	let Some(first) = delimiters.next() else {
+		return input.into();
+	};
+	let Some(protected) = protect_url_markup(input) else {
+		return input.into();
+	};
+	// Link labels emit text events, while URLs, reference definitions and code do not.
+	let mut text: Vec<TextRange> = Vec::new();
+	let mut implicit_reference_end = 0;
+	let mut label_stack: Vec<usize> = Vec::new();
+	let mut fenced = false;
+	for (count, (event, range)) in Parser::new_ext(&protected, Options::ENABLE_STRIKETHROUGH)
+		.into_offset_iter()
+		.enumerate()
+	{
+		if count >= MAX_EVENTS {
+			return input.into();
+		}
+		match event {
+			Event::Start(Tag::Link { link_type, .. } | Tag::Image { link_type, .. }) => {
+				label_stack.push(range.end);
+				if matches!(link_type, LinkType::Shortcut | LinkType::Collapsed) {
+					// In shorthand references the label doubles as the lookup key.
+					implicit_reference_end = implicit_reference_end.max(range.end);
+				}
+			}
+			Event::End(TagEnd::Link | TagEnd::Image) => {
+				label_stack.pop();
+			}
+			Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_))) => fenced = true,
+			Event::End(TagEnd::CodeBlock) => fenced = false,
+			Event::Text(_) if !fenced && range.start >= implicit_reference_end => {
+				let context = label_stack.last().copied();
+				if let Some(previous) = text.last_mut()
+					&& previous.range.end == range.start
+					&& previous.context == context
+				{
+					previous.range.end = range.end;
+				} else {
+					text.push(TextRange { range, context });
+				}
+			}
+			_ => {}
+		}
+	}
+	let mut text = text.into_iter().peekable();
+	let mut opener = None;
+	let mut copied = 0;
+	let mut output = String::new();
+	for (at, _) in std::iter::once(first).chain(delimiters) {
+		let before = input[..at].chars().next_back();
+		let after = input[at + 2..].chars().next();
+		if before == Some('*') || after == Some('*') || escaped(input, at) {
+			continue;
+		}
+		while text.peek().is_some_and(|entry| entry.range.end <= at) {
+			text.next();
+		}
+		let context = text
+			.peek()
+			.filter(|entry| entry.range.contains(&at) && at + 2 <= entry.range.end)
+			.map(|entry| entry.context);
+		if context.is_none() || &protected[at..at + 2] != "**" {
+			continue;
+		}
+		let Some(context) = context else {
+			continue;
+		};
+		if let Some((start, opener_context)) = opener.take()
+			&& context == opener_context
+		{
+			let content: &str = &input[start..at];
+			if !content.contains(['\n', '\r'])
+				&& (before.is_some_and(|c| !c.is_whitespace())
+					|| after.is_none_or(|c| c.is_whitespace() || is_punctuation(c)))
+			{
+				let trimmed = content.trim_end_matches([' ', '\t']);
+				let mut ends = trimmed.chars().rev();
+				let joins_run =
+					ends.next() == Some('*') && ends.next().is_none_or(char::is_whitespace);
+				if !trimmed.is_empty() && trimmed.len() < content.len() && !joins_run {
+					output.push_str(&input[copied..start + trimmed.len()]);
+					if escaped(input, start + trimmed.len()) {
+						output.push('\\');
+					}
+					output.push_str("**");
+					output.push_str(&content[trimmed.len()..]);
+					copied = at + 2;
+				}
+				continue;
+			}
+		}
+		if before.is_none_or(|c| c.is_whitespace() || is_punctuation(c))
+			&& after.is_some_and(|c| !c.is_whitespace())
+		{
+			opener = Some((at + 2, context));
+		}
+	}
+	if copied == 0 {
+		input.into()
+	} else {
+		output.push_str(&input[copied..]);
+		output.into()
+	}
+}
+
 /// Everything one message body needs while its spans are laid out, so a quote can lay out its
 /// own nested run without repeating the argument list.
 #[derive(Clone, Copy)]
@@ -1122,6 +1257,7 @@ impl Formatted {
 		// the closing fence on its own line. Only inserted newlines differ from the source.
 		let normalized = normalize_fences(&source[..end]);
 		let normalized = escape_bare_quotes(&normalized);
+		let normalized = normalize_bold_whitespace(&normalized);
 		let input: &str = &normalized;
 		let mut output = Self {
 			spans: Vec::new(),
@@ -7016,6 +7152,75 @@ mod tests {
 	}
 	#[test]
 	fn bounded_formatting_and_inert_external_content() {
+		let spaced = Formatted::parse("**100% ** and `**code **`");
+		assert!(spaced.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		assert!(spaced.spans.iter().any(|(s, f)| s == "**code **" && f.code));
+		let label = Formatted::parse("[**100% **](https://example.com)");
+		assert!(label.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		assert_eq!(label.links, ["https://example.com/"]);
+		let url = Formatted::parse("https://example.com/**path **");
+		assert_eq!(url.links, ["https://example.com/**path"]);
+		let escaped_close = Formatted::parse(r"**a\ **");
+		let strong: String = escaped_close
+			.spans
+			.iter()
+			.filter(|(_, style)| style.strong)
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert_eq!(strong, "a\\");
+		let cross_label = Formatted::parse("[**one](https://a.test) [two **](https://b.test)");
+		assert_eq!(cross_label.links, ["https://a.test/", "https://b.test/"]);
+		let labels: Vec<&str> = cross_label
+			.spans
+			.iter()
+			.filter(|(_, style)| style.link.is_some())
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert_eq!(labels, ["**one", "two **"]);
+		let nested_image =
+			Formatted::parse("[![pic](https://img.test) **one](https://a.test) two **");
+		let nested_labels: Vec<&str> = nested_image
+			.spans
+			.iter()
+			.filter(|(_, style)| style.link.is_some())
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(nested_labels.iter().any(|label| label.contains("**one")));
+		for source in ["「**100% **」。", "**100% **。"] {
+			let unicode = Formatted::parse(source);
+			assert!(unicode.spans.iter().any(|(s, f)| s == "100%" && f.strong));
+		}
+		let fenced = Formatted::parse("~~~\n**100% **\n~~~");
+		assert_eq!(fenced.blocks.len(), 1);
+		assert_eq!(fenced.blocks[0].code, "**100% **");
+		let carriage = Formatted::parse("**one\r\rtwo **");
+		assert!(carriage.spans.iter().all(|(_, style)| !style.strong));
+		let carriage_text: String = carriage
+			.spans
+			.iter()
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(carriage_text.contains("two **"));
+		let standalone = Formatted::parse("**a * **");
+		assert!(standalone.spans.iter().all(|(_, style)| !style.strong));
+		let standalone_text: String = standalone
+			.spans
+			.iter()
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(standalone_text.contains("**a * **"));
+		let nested_emphasis = Formatted::parse("**a *b* **");
+		assert!(
+			nested_emphasis
+				.spans
+				.iter()
+				.any(|(text, style)| text == "b" && style.strong && style.italic)
+		);
+		for reference in ["[**100% **]", "[**100% **][]"] {
+			let parsed =
+				Formatted::parse(&format!("{reference}\n\n[**100% **]: https://example.com"));
+			assert_eq!(parsed.links, ["https://example.com/"]);
+		}
 		let parsed = Formatted::parse(
 			"**strong** *em* ~~gone~~ `code`\n> quote\n\n[site](https://example.com/a) ![alt](https://example.com/image) <script>inert</script>",
 		);

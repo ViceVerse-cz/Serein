@@ -44,8 +44,10 @@ pub(super) fn flatpak_session() -> bool {
 pub(super) fn appimage_session() -> bool {
 	static APPIMAGE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 	*APPIMAGE.get_or_init(|| {
-		cfg!(all(target_os = "linux", target_arch = "x86_64"))
-			&& std::env::var_os("APPIMAGE").is_some_and(|p| Path::new(&p).is_absolute())
+		cfg!(all(
+			target_os = "linux",
+			any(target_arch = "x86_64", target_arch = "aarch64")
+		)) && std::env::var_os("APPIMAGE").is_some_and(|p| Path::new(&p).is_absolute())
 			&& std::env::var_os("APPDIR").is_some_and(|p| Path::new(&p).is_absolute())
 	})
 }
@@ -113,11 +115,17 @@ pub(super) fn linux_package_manager_update_command() -> Option<&'static str> {
 }
 
 fn appimage_header(header: &[u8]) -> bool {
+	// ELF e_machine for the running architecture: 62 = x86-64, 183 = AArch64.
+	let machine: [u8; 2] = if cfg!(target_arch = "aarch64") {
+		[183, 0]
+	} else {
+		[62, 0]
+	};
 	header.len() >= 20
 		&& header[..7] == *b"\x7fELF\x02\x01\x01"
 		&& header[8..11] == *b"AI\x02"
 		&& matches!(u16::from_le_bytes([header[16], header[17]]), 2 | 3)
-		&& header[18..20] == [62, 0]
+		&& header[18..20] == machine
 }
 
 fn verify_appimage(path: &Path) -> Result<(), String> {
@@ -131,7 +139,7 @@ fn verify_appimage(path: &Path) -> Result<(), String> {
 		|| file.read_exact(&mut header).is_err()
 		|| !appimage_header(&header)
 	{
-		return Err("The update is not a supported x86-64 Type 2 AppImage.".into());
+		return Err("The update is not a supported Type 2 AppImage.".into());
 	}
 	Ok(())
 }
@@ -1243,11 +1251,19 @@ pub(super) fn debug_check() -> Result<(), String> {
 	header[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
 	header[8..11].copy_from_slice(b"AI\x02");
 	header[16] = 2;
-	header[18] = 62;
+	header[18] = if cfg!(target_arch = "aarch64") {
+		183
+	} else {
+		62
+	};
 	if !appimage_header(&header) || appimage_header(&header[..19]) {
 		return Err("AppImage header validation failed.".into());
 	}
-	header[18] = 183;
+	header[18] = if cfg!(target_arch = "aarch64") {
+		62
+	} else {
+		183
+	};
 	if appimage_header(&header) {
 		return Err("Wrong AppImage architecture accepted.".into());
 	}

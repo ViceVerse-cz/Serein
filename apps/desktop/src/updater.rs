@@ -775,8 +775,16 @@ fn release_version(tag: &str) -> Option<semver::Version> {
 	semver::Version::parse(tag.strip_prefix('v')?).ok()
 }
 fn asset_name(tag: &str) -> Option<String> {
-	if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-		return install::appimage_session().then(|| format!("serein-{tag}-Linux-X64.AppImage"));
+	if cfg!(all(
+		target_os = "linux",
+		any(target_arch = "x86_64", target_arch = "aarch64")
+	)) {
+		let arch = if cfg!(target_arch = "aarch64") {
+			"ARM64"
+		} else {
+			"X64"
+		};
+		return install::appimage_session().then(|| format!("serein-{tag}-Linux-{arch}.AppImage"));
 	}
 	let os = if cfg!(target_os = "macos") {
 		"macOS"

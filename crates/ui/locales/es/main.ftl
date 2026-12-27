@@ -16,7 +16,7 @@ page-messaging-permissions = Permisos de mensajería
 page-notifications = Notificaciones
 page-registered-games = Juegos registrados
 page-voice = Voz y vídeo
-page-keybinds = combinaciones de teclas
+page-keybinds = Atajos de teclado
 page-storage = Datos y privacidad
 page-updates = Actualizaciones
 page-extensions = Extensiones
@@ -49,7 +49,7 @@ general-open-at-startup = Abra Serein cuando se inicie su computadora
 general-open-at-startup-description = Serein inicia sesión y se conecta en segundo plano.
 general-start-minimized = Empezar minimizado
 general-start-minimized-description = Comience en segundo plano, fuera de su camino.
-general-startup-unavailable = El inicio automático está disponible en Windows y macOS.
+general-startup-unavailable = El inicio automático está disponible en Windows, macOS y Linux.
 general-window = Ventana
 general-hide-decorations = Sin barra de título
 general-hide-decorations-description = Para gestores de ventanas en mosaico: elimina todas las barras de título y bordes, incluida la propia de Serein. Mueve, cambia el tamaño o cierra Serein con tu gestor de ventanas.
@@ -1685,11 +1685,11 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Atajos personalizados
 # Context: row
 keybinds-row-global = GLOBAL
-keybinds-side-modifier-needs-global = Activa «Habilitar combinaciones de teclas globales» para usar esta tecla.
+keybinds-side-modifier-needs-global = Activa «Habilitar atajos de teclado globales» para usar esta tecla.
 # Context: row
 keybinds-row-reset = Reiniciar
 # Context: show_voice
-keybinds-show-voice-enable-global-keybinds = Habilitar combinaciones de teclas globales
+keybinds-show-voice-enable-global-keybinds = Habilitar atajos de teclado globales
 # Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Utilice atajos de voz mientras otra aplicación está enfocada. Cuando están desactivados, los atajos solo funcionan mientras Serein está enfocado.
 
@@ -5615,6 +5615,7 @@ voice-turn-on-noise-suppression = Activar supresión de ruido
 voice-noise-suppression-detail = La supresión de ruido reduce localmente el ruido del teclado, la respiración y los ventiladores.
 voice-noise-suppression-unavailable = La supresión de ruido no está disponible en esta versión o vista previa.
 voice-fullscreen = Pantalla completa
+voice-view-fullscreen = Ver video en pantalla completa
 voice-view-screen-share-fullscreen = Ver esta pantalla compartida a pantalla completa
 voice-exit-fullscreen = Salir de pantalla completa
 voice-exit-fullscreen-esc = Salir de pantalla completa (Esc)
@@ -6518,6 +6519,9 @@ voice-camera-not-found = No se encontraron cámaras. Comprueba la conexión o in
 voice-camera-loaded = Cámaras cargadas
 voice-camera-discovery-stopped = Se detuvo la búsqueda de cámaras
 voice-camera-discovery-failed = Falló la búsqueda de cámaras
+voice-camera-portal-unavailable = La cámara predeterminada requiere el portal de cámara del escritorio y PipeWire.
+voice-camera-pipewire-failed = No se pudo iniciar la cámara mediante PipeWire.
+voice-camera-portal-denied = Se denegó o canceló el acceso a la cámara.
 keybinds-status-ready = Los atajos de voz globales están activados.
 keybinds-status-disabled = Los atajos globales están desactivados. Funcionan cuando Serein tiene el foco.
 keybinds-status-wayland-pending = Aprueba los atajos de voz globales en el diálogo del escritorio.
@@ -7093,6 +7097,34 @@ role-permissions-voice-messages = Enviar mensajes de voz
 role-permissions-voice-messages-detail = Permite a los miembros enviar mensajes de voz.
 role-permissions-voice-status = Definir el estado del canal de voz
 role-permissions-voice-status-detail = Permite a los miembros crear y cambiar el estado de un canal de voz.
+
+watch-controls = Controles de la transmisión
+watch-rate = Frecuencia de visualización (fps)
+watch-stats = Estadísticas de la transmisión
+watch-dropped = Fotogramas perdidos
+watch-fit = Ajustar a la ventana
+watch-detached = Abrir en otra ventana
+watch-floating = Imagen en imagen
+watch-theater = Modo cine
+watch-fullscreen = Pantalla completa
+
+screen-audio-default = Predeterminado
+screen-audio-apps = Aplicaciones seleccionadas
+screen-audio-process-tree = Se incluye el audio de los procesos secundarios de las aplicaciones seleccionadas, incluso si se inician más tarde.
+screen-audio-no-apps = No se encontraron aplicaciones. Inicie la reproducción y actualice la lista.
+screen-audio-select-all = Seleccionar todas las aplicaciones de la lista
+screen-audio-share = Compartir sonido
+
+screen-private-preview = Vista previa privada
+screen-private-paused = Transmisión en pausa
+screen-replacement-refused = No se pudo compartir la nueva fuente. La transmisión sigue en pausa.
+screen-private-resume = Reanudar
+screen-private-current = Se sigue compartiendo
+screen-private-silent = Sin audio compartido
+screen-private-back = Atrás
+screen-private-motion = Movimiento fluido
+screen-private-detail = Texto nítido
+
 active-threads-none = No hay hilos activos en este servidor.
 channel-menu-context-move-to = Mover a…
 channel-menu-context-no-category = Sin categoría

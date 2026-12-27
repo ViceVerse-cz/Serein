@@ -13,12 +13,22 @@ on:
         type: string
         default: development
   workflow_dispatch:
+    inputs:
+      only:
+        description: Jobs to run (appimage skips native distro packages and Flatpak while iterating on the AppImage)
+        type: choice
+        options: [all, appimage]
+        default: all
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   native:
+    # Skipped only for workflow_dispatch with only=appimage; push and
+    # workflow_call (release) have no such input and always run it.
+    if: inputs.only != 'appimage'
     strategy:
       fail-fast: false
       matrix:
@@ -119,8 +129,16 @@ jobs:
           retention-days: 14
 
   appimage:
-    runs-on: ubuntu-latest
-    container: ubuntu:24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            container: ubuntu:24.04
+          - runner: ubuntu-24.04-arm
+            container: ubuntu:24.04
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7.0.1
@@ -155,19 +173,21 @@ jobs:
       - name: Collect AppImage
         run: |
           mkdir release-assets
-          set -- dist/serein-*-Linux-X64.AppImage
+          set -- dist/serein-*-Linux-*.AppImage
           test "$#" -eq 1
           test -f "$1"
           test -s "$1.zsync"
           cp "$1" "$1.zsync" release-assets/
       - uses: actions/upload-artifact@v7.0.1
         with:
-          name: serein-linux-appimage
+          name: serein-linux-appimage-${{ runner.arch }}
           path: release-assets/*
           if-no-files-found: error
           retention-days: 14
 
   flatpak:
+    # Same gate as native: AppImage-only iteration skips Flatpak.
+    if: inputs.only != 'appimage'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

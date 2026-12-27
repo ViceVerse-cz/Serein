@@ -154,8 +154,9 @@ Linux packaging uses the target distribution's native tools: `dpkg-dev` for Debi
 `desktop-file-utils`. See [Linux packaging](../packaging/linux/README.md) for build
 dependencies, installation commands and supported distribution versions.
 
-`cargo xtask package --format appimage` creates a Linux x86_64 Type 2 AppImage
-including voice. A separate Ubuntu 24.04 (glibc 2.39) release job publishes it
+`cargo xtask package --format appimage` creates a Linux Type 2 AppImage for
+the host architecture (x86_64 or AArch64) including voice. Separate Ubuntu 24.04
+(glibc 2.39) release jobs publish the x86_64 and ARM64 images
 alongside the native packages and release checksums. It uses host GTK4/WebKitGTK 6.0,
 audio and graphics libraries, rather than bundling a separate browser runtime. See
 [AppImage setup and builds](../packaging/appimage/README.md) for installation
@@ -308,15 +309,15 @@ Apple Color Emoji was visually checked with a synthetic moon status on September
 ## Camera capture (September 12, 2026)
 
 Outgoing in-call capture uses AVFoundation on macOS, Media Foundation and DirectShow on Windows,
-and V4L2 on Linux. The existing camera button becomes available after the voice
+and the Camera portal with PipeWire or explicit V4L2 on Linux. The existing camera button becomes available after the voice
 server negotiates H264; capture starts only after an explicit click in a connected
 call. All adapters send 640×480 video at a selectable 15 or 30 encoded frames/s. Native capture now
 selects the closest supported dimensions/rate within a 1280×720 input ceiling
 (DirectShow preserves its existing 1920×1080 fallback) and
 converts to the existing encoder size; hardware negotiation remains unverified.
-Windows needs desktop camera permission; Linux needs an accessible streaming
-`/dev/videoN` node supporting progressive YUYV or MJPEG. Linux portal-only camera
-access is not implemented. All three platforms have a device picker in settings and call controls,
+Windows needs desktop camera permission. Linux uses the Camera portal and
+GStreamer PipeWire by default. Selecting a direct `/dev/videoN` device requires
+node access and progressive YUYV or MJPEG. All three platforms have a device picker in settings and call controls,
 including DirectShow virtual cameras on Windows, AVFoundation discovery on macOS,
 and single-plane streaming V4L2 devices on Linux. Settings also provide an explicit
 local camera preview outside calls. Physical selection/preview remains unverified.
@@ -459,10 +460,17 @@ work checks. macOS registers a per-user `~/Library/LaunchAgents/cz.viceverse.ser
 for the next graphical login, with the same launch flags. Turning it off removes only
 that file. It does not launch a second client when enabled or restart after Quit.
 Re-enable startup after moving the executable; disable it before uninstalling. macOS
-Login Items settings can independently block launch. Built-in Linux autostart remains
-unavailable; desktop-session entries can launch `serein --start-minimized`, while ordinary
-launches without the flag remain visible.
-Native macOS sign-out/sign-in remains unverified.
+Login Items settings can independently block launch. Native Linux builds
+register a per-user XDG autostart desktop entry at
+`$XDG_CONFIG_HOME/autostart/cz.viceverse.serein.desktop` (falling back to
+`~/.config/autostart/cz.viceverse.serein.desktop`), resolving `$APPIMAGE` when
+running from an AppImage, with the same `--autostart` and `--start-minimized` flags.
+Turning it off removes only that file. Flatpak builds use the XDG Background portal
+to create and remove the host's `cz.viceverse.serein.desktop` entry with
+`flatpak run --command=serein cz.viceverse.serein --autostart` and optional
+`--start-minimized`; the desktop session may ask for background permission on the
+first opt-in. Ordinary launches without `--start-minimized` remain visible.
+Native macOS and Linux sign-out/sign-in remain unverified in a live login session.
 Offline tests cover isolated registry writes/removal, launch flags and settings
 interaction; an actual Windows sign-out/sign-in has not been exercised.
 
@@ -502,7 +510,7 @@ live release upgrade or of Windows native installation behavior.
 
 In-app installation requires an extracted Windows release or an installed,
 writable macOS `.app` outside a mounted disk image, or a running
-x86-64 AppImage in a writable directory on a filesystem supporting hard links.
+x86-64 or AArch64 AppImage in a writable directory on a filesystem supporting hard links.
 A newly downloaded, quarantined macOS app that was never moved by Finder runs
 from a read-only translocated copy (`.../AppTranslocation/...`) even when a
 copy already sits in Applications: Terminal moves do not count as moving, and
@@ -568,15 +576,37 @@ builds only that element from the matching gst-plugins-good release into
 backend offers no ScreenCast and the direct source is the only working path. Keep the
 pinned release in step with the runtime's GStreamer minor version when it changes.
 
+## Screen share audio
+
 Optional Linux stream audio uses native `libpulse` per-application monitoring on
 PulseAudio or PipeWire's PulseAudio server. Source builds need the libpulse development
 package (`libpulse-dev`, `pulseaudio-libs-devel`, `libpulse-devel` or Arch's `libpulse`).
 The existing Flatpak PulseAudio socket permission covers this access; the ScreenCast
 portal's PipeWire remote grants video only. Windows uses native process loopback: one
 exclude-Serein capture on build 20348+ (Windows 11 / Server 2022), and per-application
-captures on older Windows 10 builds. Both exclude Serein's playback. Sharing a window captures
-only that window's application, as Discord does; sharing a screen captures other applications. There is no whole-output fallback. Hardware
-exclusion and receiving sound in an official client remain unverified.
+captures on older Windows 10 builds. Both exclude Serein's playback. In the default
+Windows mode a window requests its own process tree. If isolation fails, Serein does
+not switch to system audio. Display capture can include other applications.
+
+Shared audio starts off. Selecting apps explicitly lists up to 16 applications in
+memory. Check individual entries, or select all listed apps and uncheck the ones to
+exclude. Grants include the process ID, reported name and process start time.
+Windows includes future children of each selected process. Linux also checks
+the Pulse client ID. If the start time is unreadable, as can happen under
+Flatpak, Serein requires a Pulse stream serial instead. This identifies a
+stream without verifying process lifetime. A new stream needs fresh approval.
+
+On Linux, Source audio follows the portal selection and waits for niri to
+identify a window when required. With a non-niri portal, selecting a window
+limits the picture, but Source audio can include other eligible applications.
+Choosing System or selected apps explicitly
+sets audio scope independently of the shared picture. On macOS, Source uses
+the picture filter. System uses a separate display-wide audio stream even
+for a window share. Selected apps use a separate inclusion filter. Both
+exclude Serein’s own playback. macOS may require
+screen recording access to list applications even when the system picker can
+share a window without it. Native isolation and playback in an official client
+remain unverified.
 
 ## High-resolution video attachments
 

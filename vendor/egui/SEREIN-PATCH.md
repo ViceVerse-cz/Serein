@@ -58,6 +58,8 @@ were renumbered.
 | 0036 | Serein | `egui`, `egui-winit` | Applies Firefox’s default GTK Wayland pixel gain (4×) and coasts on release using egui’s kinetic decay. winit 0.30 drops `axis_source`, so the adapter looks for a start phase or a switch from line to pixel deltas, and requires a stop phase to coast. |
 | 0037 | Serein | `egui-wgpu` | `WgpuSetupCreateNew::fallback` starts over with another setup when the first cannot draw the first window, described below. |
 | 0038 | Serein | `egui` | `Panel::resize_line_stroke` lets a panel paint its draggable separator with caller idle/interactive strokes, instead of the shared `visuals.widgets` hover/drag strokes. |
+| 0039 | Serein | `egui-winit` | A copied image offered beside only `text/html` pastes as the image, described under image paste below. |
+| 0040 | Serein | `eframe`, `egui-wgpu` | Update to wgpu 31 so the Windows OpenGL helper processes window messages during keyboard layout changes. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -259,9 +261,14 @@ cannot fade the line on hover/drag through the visuals without fading its icons 
 collapsed panel's grab handle shows only the interactive stroke, only while hovered or
 dragged. Unset panels keep the stock strokes. Serein
 (`crates/ui/src/design.rs::resize_line_edge`, wired in `lib.rs` and `interface_ui.rs`) paints
-its navigation splitter in the theme accent at reduced alpha once desktop transparency shows
-through, and `palette.border`/`palette.text_strong` when opaque — matching the sidebar/chat
-header rules at idle with visible drag feedback.
+no idle separator on its navigation splitter and shows white at 10% opacity in dark mode or
+black at 10% in light mode at its right edge while hovered or dragged, in every theme.
+
+Patch 0040: Windows enumerates OpenGL even when DirectX 12 wins adapter selection.
+The hidden WGL window can receive synchronous input language messages. Its thread now
+dispatches them while it waits for shutdown ([wgpu #10505](https://github.com/gfx-rs/wgpu/pull/10505)).
+The migration keeps the default texture view dimensions and only waits for screenshot
+readback when the queue returns a submission index.
 
 ## Serein patch: Wayland image paste and clipboard fixes
 
@@ -276,6 +283,11 @@ text beside `image/png`. When the pasted text is one absolute path or `file://` 
 current OS, paste also sends `Event::PasteImage` if the clipboard holds an image, so Serein's
 composer attaches the screenshot instead of the path. Other text never triggers an image read,
 so rich copies that carry a bitmap (spreadsheet cells) still paste as text.
+
+Patch 0039: Firefox offers a copied image as `image/png` beside `text/html`, with no plain text.
+The arboard text fallback accepts any `text/*` type and returned the markup, so on Wayland it is
+skipped when the focused surface is offered `image/png`. Markup without an image still pastes as
+text.
 
 ## Serein patch: coverage ramp per face
 

@@ -1154,31 +1154,22 @@ pub fn frost_controls(ui: &mut egui::Ui) {
 	visuals.widgets.inactive.weak_bg_fill = fill;
 	visuals.widgets.noninteractive.bg_stroke = edge;
 }
-/// Strokes of the panel resize line (the draggable separator between columns): idle,
-/// then hover/drag.
+/// Strokes of the panel resize line (the draggable separator between columns): no line at
+/// idle, then a faint overlay at the column's edge while hovered or dragged.
 ///
-/// Opaque themes match the sidebar/chat header rules at idle (`palette.border`) and
-/// keep visible hover/drag feedback (`palette.text_strong`, the stock active stroke).
-/// Once the desktop shows through, `palette.border` already collapses to a faint
-/// hairline and the stock idle stroke (`noninteractive.bg_stroke`, frosted by
-/// [`frost_controls`]) matches it, but egui fades hover toward `hovered.fg_stroke` and
-/// drags with `active.fg_stroke` — strokes every hovered control also reads for its
-/// glyph, so they must stay at full strength. Paint the accent treatment here instead:
-/// the theme accent at reduced alpha over transparency, faint in every state but
-/// recognisably the line being dragged. Pass the pair to egui's
+/// There is no idle separator: the navigation panel opts out with
+/// `show_separator_line(false)`, so columns meet edge to edge. Hover/drag instead paints
+/// white at 10% opacity in dark mode and black at 10% in light mode, in every theme
+/// (opaque, see-through or over a window image). Pass the pair to egui's
 /// `Panel::resize_line_stroke`, which honours the idle stroke only where the separator
 /// line is shown; unset panels keep the stock strokes.
 pub fn resize_line_edge(ui: &egui::Ui) -> (Stroke, Stroke) {
-	let palette = palette(ui);
-	if desktop_shows_through(ui) {
-		let edge = Stroke::new(1.0, palette.accent.gamma_multiply(0.55));
-		(edge, edge)
+	let overlay = if ui.visuals().dark_mode {
+		Color32::from_white_alpha(26)
 	} else {
-		(
-			Stroke::new(1.0, palette.border),
-			Stroke::new(1.0, palette.text_strong),
-		)
-	}
+		Color32::from_black_alpha(26)
+	};
+	(Stroke::NONE, Stroke::new(1.0, overlay))
 }
 pub fn palette_for(ctx: &egui::Context) -> Palette {
 	control_colors(ctx.theme() == egui::Theme::Dark, variant())
@@ -2769,7 +2760,7 @@ mod tests {
 				assert_eq!(visuals.widgets.inactive.weak_bg_fill.a() < 255, see_through);
 				// Only the idle resize stroke frosts. Hovered/dragged glyph strokes (the
 				// add-reaction pill reads them) stay opaque; the resize line itself
-				// takes the accent edge from `resize_line_edge` instead.
+				// takes the faint overlay from `resize_line_edge` instead.
 				assert_eq!(
 					visuals.widgets.noninteractive.bg_stroke.color.a() < 255,
 					see_through
@@ -2777,13 +2768,14 @@ mod tests {
 				assert_eq!(visuals.widgets.hovered.fg_stroke.color.a(), 255);
 				assert_eq!(visuals.widgets.active.fg_stroke.color.a(), 255);
 				let (idle_line, hot_line) = resize_line_edge(ui);
-				if see_through {
-					assert_eq!(idle_line.color, palette(ui).accent.gamma_multiply(0.55));
-					assert_eq!(hot_line.color, palette(ui).accent.gamma_multiply(0.55));
+				// No idle separator in any theme; hover/drag is the dark/light overlay.
+				assert_eq!(idle_line, Stroke::NONE);
+				let overlay = if ui.visuals().dark_mode {
+					Color32::from_white_alpha(26)
 				} else {
-					assert_eq!(idle_line.color, palette(ui).border);
-					assert_eq!(hot_line.color, palette(ui).text_strong);
-				}
+					Color32::from_black_alpha(26)
+				};
+				assert_eq!(hot_line, Stroke::new(1.0, overlay));
 				egui::Area::new(egui::Id::unique("popup")).show(ui.ctx(), |ui| {
 					assert_eq!(palette(ui).border.a(), 255);
 					assert_eq!(ui.visuals().widgets.inactive.weak_bg_fill.a(), 255);
