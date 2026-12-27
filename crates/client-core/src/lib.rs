@@ -6601,6 +6601,16 @@ mod tests {
 			}),
 		);
 		assert_eq!(state.timeline.get(id).unwrap().content, original_content);
+		assert!(state.timeline.get(id).unwrap().reactions.is_none());
+		assert!(
+			state
+				.reactions
+				.display(state.timeline.get(id).unwrap())
+				.is_some()
+		);
+		assert!(state.can_react(id, None, true));
+		assert!(!state.can_react(id, Some(&emoji), true));
+		assert!(state.prepare_reaction(id, emoji.clone()).is_none());
 		let Command::Reactions(R::Read { request, .. }) = state.next_reaction_read().unwrap()
 		else {
 			panic!()
