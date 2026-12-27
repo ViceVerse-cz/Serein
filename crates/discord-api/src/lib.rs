@@ -3069,6 +3069,9 @@ mod tests {
 			io::{AsyncReadExt, AsyncWriteExt},
 			net::TcpListener,
 		};
+		// Loopback tests must not depend on another test publishing a network route.
+		let previous_route = client_core::network_bypass::current().route;
+		client_core::network_bypass::publish(client_core::network_bypass::Route::Direct, true);
 		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let mut api = DiscordApi::new(Arc::new(
 			SessionSecret::from_owner_input("SYNTHETIC_TYPING_TOKEN".into()).unwrap(),
@@ -3106,6 +3109,7 @@ mod tests {
 		.unwrap();
 		assert!(matches!(event, Event::TypingSent(Ok(()))));
 		server.await.unwrap();
+		client_core::network_bypass::publish(previous_route, true);
 	}
 	#[tokio::test]
 	async fn preloads_give_way_to_clicks_instead_of_waiting() {

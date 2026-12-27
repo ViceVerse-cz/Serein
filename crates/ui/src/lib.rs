@@ -619,7 +619,7 @@ pub struct MessagingUi {
 	reply_author: Option<(Id, String)>,
 	pub attachment: Option<(String, u64)>,
 	pub attachment_files: Vec<(String, u64)>,
-	pub remove_attachment_index: Option<usize>,
+	pub remove_attachment_index: Option<(Id, usize, u64)>,
 	/// Downscaled pixels per selected file (`None` for non-images), produced off the render thread.
 	pub attachment_previews: Vec<Option<std::sync::Arc<egui::ColorImage>>>,
 	/// GPU copies of `attachment_previews`, keyed by the pixel buffer they were uploaded from.
@@ -5761,7 +5761,11 @@ impl MessagingUi {
 									.inner
 								{
 									attachments::PendingAction::Remove => {
-										self.remove_attachment_index = Some(index);
+										self.remove_attachment_index = Some((
+											state.selected.unwrap_or(Id(0)),
+											index,
+											self.attachment_keys.get(index).copied().unwrap_or(0),
+										));
 										self.attachment_view_open = None;
 										self.attachment_view_scope = None;
 									}
@@ -7299,7 +7303,7 @@ impl MessagingUi {
 		if !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
 			return;
 		}
-		if self.composer_escape_frame.is_some()
+		if let Some(composer) = self.composer_escape_frame
 			&& !self.upload_busy
 			&& self.remove_attachment_index.is_none()
 			&& let Some(index) = self
@@ -7308,7 +7312,9 @@ impl MessagingUi {
 				.checked_sub(1)
 				.or_else(|| self.attachment.as_ref().map(|_| 0))
 		{
-			self.remove_attachment_index = Some(index);
+			let key = self.attachment_keys.get(index).copied().unwrap_or(0);
+			self.remove_attachment_index = Some((state.selected.unwrap_or(Id(0)), index, key));
+			ctx.memory_mut(|memory| memory.request_focus(composer));
 			ctx.request_repaint();
 			return;
 		}
@@ -13485,7 +13491,11 @@ mod composer_tests {
 		view.composer_escape_frame = Some(composer);
 		view.focus_prev_frame = Some(composer);
 		escape(&mut view, &mut state);
-		assert_eq!(view.remove_attachment_index, Some(1));
+		assert_eq!(view.remove_attachment_index, None);
+		let channel = state.selected.unwrap_or(Id(0));
+		view.attachment_keys = vec![11, 22];
+		escape(&mut view, &mut state);
+		assert_eq!(view.remove_attachment_index, Some((channel, 1, 22)));
 		assert_eq!(state.drafts, draft);
 	}
 

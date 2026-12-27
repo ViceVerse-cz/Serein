@@ -1234,9 +1234,21 @@ impl Uploads {
 		tray.attachment_spoilers = self.spoilers();
 	}
 
-	pub fn remove_from_tray(&mut self, index: usize, tray: &mut ui::MessagingUi, demo: bool) {
+	pub fn remove_from_tray(
+		&mut self,
+		index: usize,
+		key: u64,
+		tray: &mut ui::MessagingUi,
+		demo: bool,
+	) {
 		if !demo || self.selection().is_some() || !tray.attachment_keys.is_empty() {
-			self.remove_at(index);
+			if self
+				.selected
+				.get(index)
+				.is_some_and(|chosen| chosen.key == key)
+			{
+				self.remove_at(index);
+			}
 			if demo {
 				self.sync_tray(tray);
 			}
@@ -1244,17 +1256,17 @@ impl Uploads {
 		}
 
 		// Synthetic fixtures can stage files directly in the tray.
-		if index < tray.attachment_files.len() {
-			tray.attachment_files.remove(index);
-		} else if index != 0 || !tray.attachment_files.is_empty() {
-			return;
-		}
-		tray.attachment = tray.attachment_files.first().cloned();
-		if index < tray.attachment_previews.len() {
-			tray.attachment_previews.remove(index);
-		}
-		if index < tray.attachment_spoilers.len() {
-			tray.attachment_spoilers.remove(index);
+		if tray.attachment_keys.get(index).copied() == Some(key) {
+			if index < tray.attachment_files.len() {
+				tray.attachment_files.remove(index);
+			}
+			tray.attachment = tray.attachment_files.first().cloned();
+			if index < tray.attachment_previews.len() {
+				tray.attachment_previews.remove(index);
+			}
+			if index < tray.attachment_spoilers.len() {
+				tray.attachment_spoilers.remove(index);
+			}
 		}
 	}
 
@@ -1450,29 +1462,30 @@ mod tests {
 			Source::image_bytes("emoji-1.png".into(), vec![1]).unwrap(),
 			Some(preview.clone()),
 		);
-		uploads.push(Source::pasted_text("second".into()).unwrap(), None);
+		let second = uploads.push(Source::pasted_text("second".into()).unwrap(), None);
 		uploads.set_spoiler(key, true);
 		uploads.sync_tray(&mut tray);
-		uploads.remove_from_tray(1, &mut tray, true);
+		uploads.remove_from_tray(1, second, &mut tray, true);
 		assert_eq!(tray.attachment_files, [("emoji-1.png".into(), 1)]);
 		assert_eq!(tray.attachment, tray.attachment_files.first().cloned());
 		assert_eq!(tray.attachment_keys, [key]);
 		assert_eq!(tray.attachment_previews[0].as_deref(), Some(&preview));
 		assert_eq!(tray.attachment_spoilers, [true]);
-		uploads.remove_from_tray(0, &mut tray, true);
+		uploads.remove_from_tray(0, key, &mut tray, true);
 		assert!(tray.attachment.is_none() && tray.attachment_keys.is_empty());
 
 		tray.attachment_files = vec![("first.png".into(), 1), ("second.txt".into(), 2)];
 		tray.attachment = tray.attachment_files.first().cloned();
+		tray.attachment_keys = vec![10, 20];
 		tray.attachment_previews = vec![Some(Arc::new(preview.clone())), None];
 		tray.attachment_spoilers = vec![true, false];
-		uploads.remove_from_tray(1, &mut tray, true);
+		uploads.remove_from_tray(1, 20, &mut tray, true);
 		assert_eq!(tray.attachment_files, [("first.png".into(), 1)]);
 		assert_eq!(tray.attachment, tray.attachment_files.first().cloned());
 		assert_eq!(tray.attachment_previews.len(), 1);
 		assert_eq!(tray.attachment_previews[0].as_deref(), Some(&preview));
 		assert_eq!(tray.attachment_spoilers, [true]);
-		uploads.remove_from_tray(0, &mut tray, true);
+		uploads.remove_from_tray(0, 10, &mut tray, true);
 		assert!(tray.attachment.is_none() && tray.attachment_files.is_empty());
 		assert!(tray.attachment_previews.is_empty() && tray.attachment_spoilers.is_empty());
 	}

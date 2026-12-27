@@ -8230,9 +8230,15 @@ impl eframe::App for Desktop {
 			for (key, spoiler) in std::mem::take(&mut self.messaging.attachment_spoiler_requests) {
 				self.uploads.set_spoiler(key, spoiler);
 			}
-			if let Some(index) = self.messaging.remove_attachment_index.take() {
-				self.uploads
-					.remove_from_tray(index, &mut self.messaging, self.state.demo);
+			if let Some(index) = self.messaging.remove_attachment_index.take()
+				&& index.0 == self.state.selected
+			{
+				self.uploads.remove_from_tray(
+					index.1,
+					index.2,
+					&mut self.messaging,
+					self.state.demo,
+				);
 			}
 			if std::mem::take(&mut self.messaging.remove_attachment_requested) {
 				// Discarding a draft drops its files; a send from another channel keeps running.

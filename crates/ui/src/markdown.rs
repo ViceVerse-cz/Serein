@@ -953,6 +953,12 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 	}
 }
 
+/// Text that can carry bold normalization, tagged with its link/image-label nesting depth.
+struct TextRange {
+	range: std::ops::Range<usize>,
+	context: usize,
+}
+
 /// Move trailing horizontal whitespace outside a Discord bold span before CommonMark parses it.
 fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 	if !input.contains(" **") && !input.contains("\t**") {
@@ -966,8 +972,9 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		return input.into();
 	};
 	// Link labels emit text events, while URLs, reference definitions and code do not.
-	let mut text: Vec<std::ops::Range<usize>> = Vec::new();
+	let mut text: Vec<TextRange> = Vec::new();
 	let mut implicit_reference_end = 0;
+	let mut label_depth = 0usize;
 	for (count, (event, range)) in Parser::new_ext(&protected, Options::ENABLE_STRIKETHROUGH)
 		.into_offset_iter()
 		.enumerate()
@@ -975,29 +982,31 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		if count >= MAX_EVENTS {
 			return input.into();
 		}
-		if matches!(
-			event,
-			Event::Start(
-				Tag::Link {
-					link_type: LinkType::Shortcut | LinkType::Collapsed,
-					..
-				} | Tag::Image {
-					link_type: LinkType::Shortcut | LinkType::Collapsed,
-					..
+		match event {
+			Event::Start(Tag::Link { link_type, .. } | Tag::Image { link_type, .. }) => {
+				label_depth += 1;
+				if matches!(link_type, LinkType::Shortcut | LinkType::Collapsed) {
+					// In shorthand references the label doubles as the lookup key.
+					implicit_reference_end = implicit_reference_end.max(range.end);
 				}
-			)
-		) {
-			// In shorthand references the label doubles as the lookup key.
-			implicit_reference_end = implicit_reference_end.max(range.end);
-		}
-		if matches!(event, Event::Text(_)) && range.start >= implicit_reference_end {
-			if let Some(previous) = text.last_mut()
-				&& previous.end == range.start
-			{
-				previous.end = range.end;
-			} else {
-				text.push(range);
 			}
+			Event::End(TagEnd::Link | TagEnd::Image) => {
+				label_depth = label_depth.saturating_sub(1);
+			}
+			Event::Text(_) if range.start >= implicit_reference_end => {
+				if let Some(previous) = text.last_mut()
+					&& previous.end == range.start
+					&& previous.context == label_depth
+				{
+					previous.end = range.end;
+				} else {
+					text.push(TextRange {
+						range,
+						context: label_depth,
+					});
+				}
+			}
+			_ => {}
 		}
 	}
 	let mut text = text.into_iter().peekable();
@@ -1010,39 +1019,41 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		if before == Some('*') || after == Some('*') || escaped(input, at) {
 			continue;
 		}
-		while text.peek().is_some_and(|range| range.end <= at) {
+		while text.peek().is_some_and(|entry| entry.range.end <= at) {
 			text.next();
 		}
-		if !text
+		let context = text
 			.peek()
-			.is_some_and(|range| range.contains(&at) && at + 2 <= range.end)
-			|| &protected[at..at + 2] != "**"
-		{
+			.filter(|entry| entry.range.contains(&at) && at + 2 <= entry.range.end)
+			.map(|entry| entry.context);
+		if context.is_none() || &protected[at..at + 2] != "**" {
 			continue;
 		}
-		if let Some(start) = opener.take() {
-			let content: &str = &input[start..at];
-			if !content.contains('\n')
-				&& (before.is_some_and(|c| !c.is_whitespace())
-					|| after.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation()))
-			{
-				let trimmed = content.trim_end_matches([' ', '\t']);
-				if !trimmed.is_empty() && trimmed.len() < content.len() {
-					output.push_str(&input[copied..start + trimmed.len()]);
-					if escaped(input, start + trimmed.len()) {
-						output.push('\\');
+		if let Some((start, opener_context)) = opener.take() {
+			if context == Some(opener_context) {
+				let content: &str = &input[start..at];
+				if !content.contains('\n')
+					&& (before.is_some_and(|c| !c.is_whitespace())
+						|| after.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation()))
+				{
+					let trimmed = content.trim_end_matches([' ', '\t']);
+					if !trimmed.is_empty() && trimmed.len() < content.len() {
+						output.push_str(&input[copied..start + trimmed.len()]);
+						if escaped(input, start + trimmed.len()) {
+							output.push('\\');
+						}
+						output.push_str("**");
+						output.push_str(&content[trimmed.len()..]);
+						copied = at + 2;
 					}
-					output.push_str("**");
-					output.push_str(&content[trimmed.len()..]);
-					copied = at + 2;
+					continue;
 				}
-				continue;
 			}
 		}
 		if before.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation())
 			&& after.is_some_and(|c| !c.is_whitespace())
 		{
-			opener = Some(at + 2);
+			opener = Some((at + 2, context.unwrap()));
 		}
 	}
 	if copied == 0 {
@@ -7133,6 +7144,9 @@ mod tests {
 			.map(|(text, _)| text.as_str())
 			.collect();
 		assert_eq!(strong, "a\\");
+		let cross_label = Formatted::parse("[**one](https://a.test) [two **](https://b.test)");
+		assert_eq!(cross_label.links, ["https://a.test/", "https://b.test/"]);
+		assert_eq!(cross_label.links.len(), 2);
 		for reference in ["[**100% **]", "[**100% **][]"] {
 			let parsed =
 				Formatted::parse(&format!("{reference}\n\n[**100% **]: https://example.com"));
