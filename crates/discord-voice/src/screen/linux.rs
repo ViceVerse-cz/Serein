@@ -59,7 +59,7 @@ fn source_age_ms(origin: Instant, last_tick: u64) -> u64 {
 	if last_tick == 0 {
 		u64::MAX
 	} else {
-		origin.elapsed().as_millis().saturating_sub(last_tick)
+		(origin.elapsed().as_millis() as u64).saturating_sub(last_tick)
 	}
 }
 
@@ -88,9 +88,21 @@ fn retry_backoff(attempts: u32) -> Duration {
 fn note_healthy_send(
 	retries: &mut u32,
 	healthy_since: &mut Option<Instant>,
+	last_send: &mut Option<Instant>,
 	now: Instant,
 	mode: Mode,
 ) {
+	let gapped = healthy_since
+		.zip(*last_send)
+		.is_none_or(|(_, last)| now.duration_since(last) >= STALL_TIMEOUT);
+	if gapped {
+		// A pause in sends restarts the healthy window without resetting the
+		// retry budget; only continuous healthy streaming earns a reset.
+		*healthy_since = Some(now);
+		*last_send = Some(now);
+		return;
+	}
+	*last_send = Some(now);
 	match healthy_since {
 		Some(since) if since.elapsed() >= STALL_HEALTHY => {
 			let attempts = *retries;
@@ -467,12 +479,14 @@ pub(super) fn run(
 			let mut current_mode: Option<Mode> = None;
 			let mut stream_retries = 0;
 			let mut healthy_since: Option<Instant> = None;
+			let mut last_send: Option<Instant> = None;
 			while let Some(&mode) = modes.get(mode_index) {
 				mode_index += 1;
 				if current_mode != Some(mode) {
 					current_mode = Some(mode);
 					stream_retries = 0;
 					healthy_since = None;
+					last_send = None;
 				}
 				if direct && mode.shares_gl_frames() {
 					continue;
@@ -856,6 +870,7 @@ pub(super) fn run(
 									note_healthy_send(
 										&mut stream_retries,
 										&mut healthy_since,
+										&mut last_send,
 										Instant::now(),
 										mode,
 									);
@@ -929,12 +944,13 @@ pub(super) fn run(
 						tokio::time::sleep(slice).await;
 						remaining -= slice;
 					}
-					if !stop.load(Ordering::Acquire)
-						&& !send.is_closed()
-						&& !portal.as_mut().is_some_and(Portal::is_closed)
-					{
-						mode_index -= 1;
+					if stop.load(Ordering::Acquire) || send.is_closed() {
+						return Ok(());
 					}
+					if portal.as_mut().is_some_and(Portal::is_closed) {
+						return Err("The desktop stopped screen sharing");
+					}
+					mode_index -= 1;
 				}
 			}
 			note(
