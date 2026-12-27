@@ -9,6 +9,7 @@ mod jitter;
 mod limiter;
 mod microphone;
 mod mixer;
+mod playback_queue;
 mod presentation;
 pub mod screen;
 mod stream_audio_receive;
@@ -36,6 +37,7 @@ pub use transport::{DISCONNECTED_BY_DISCORD, run, run_stream, run_with_identity,
 pub use video_receive::{RemoteFrame, VideoSink};
 pub mod camera_video;
 
+pub use playback_queue::{PlaybackReceiver, PlaybackSender, playback_channel};
 pub use presentation::{PlaybackFrame, Presentation};
 
 pub type Frame = [f32; 960];

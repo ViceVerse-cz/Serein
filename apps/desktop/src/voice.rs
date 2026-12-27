@@ -2370,7 +2370,7 @@ impl Voice {
 			receivers[index] = Some(receive);
 			send
 		});
-		let (playback, playback_receive) = mpsc::sync_channel(8);
+		let (playback, playback_receive) = discord_voice::playback_channel();
 		let (send, events) = mpsc::sync_channel(8);
 		let failure = Arc::new(OnceLock::new());
 		let audio_failure = failure.clone();
@@ -3247,7 +3247,7 @@ mod tests {
 		let generation = state.generation;
 		let request = state.voice.active.as_ref().unwrap().request;
 		let (capture, _captured) = mpsc::sync_channel(8);
-		let (_playback, playback) = mpsc::sync_channel(8);
+		let (_playback, playback) = discord_voice::playback_channel();
 		let audio = Audio::start(Devices::default(), capture, playback, |_| {}).unwrap();
 		let task = runtime.spawn(std::future::pending::<()>());
 		let (controls, _control_events) = watch::channel(Controls::default());
@@ -3905,7 +3905,7 @@ mod tests {
 		));
 		pending.negotiation_revision = Some(2);
 		let (capture, _captured) = mpsc::sync_channel(8);
-		let (_playback, playback) = mpsc::sync_channel(8);
+		let (_playback, playback) = discord_voice::playback_channel();
 		let (device_event, device_events) = mpsc::sync_channel(1);
 		let audio = Audio::start(Devices::default(), capture, playback, move |event| {
 			let _ = device_event.try_send(event);
@@ -4016,7 +4016,7 @@ mod tests {
 	/// An established call whose media is already running, with no transport behind it.
 	fn established_live(runtime: &Runtime, pending: Pending, request: u64) -> Live {
 		let (capture, _) = mpsc::sync_channel(8);
-		let (_, playback) = mpsc::sync_channel(8);
+		let (_, playback) = discord_voice::playback_channel();
 		let audio = Audio::start(Devices::default(), capture, playback, |_| {}).unwrap();
 		let (controls, _) = watch::channel(Controls::default());
 		let (_, events) = mpsc::sync_channel(8);

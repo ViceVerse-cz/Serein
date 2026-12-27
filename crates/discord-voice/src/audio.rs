@@ -256,7 +256,7 @@ impl Audio {
 	pub fn start(
 		settings: Devices,
 		capture: mpsc::SyncSender<Frame>,
-		playback: mpsc::Receiver<crate::PlaybackFrame>,
+		playback: crate::PlaybackReceiver,
 		emit: impl Fn(Result<(), &'static str>) + Send + 'static,
 	) -> Result<Self, &'static str> {
 		Self::start_inner(settings, capture, playback, emit, false)
@@ -267,7 +267,7 @@ impl Audio {
 		emit: impl Fn(Result<(), &'static str>) + Send + 'static,
 	) -> Result<Self, &'static str> {
 		let (capture, _) = mpsc::sync_channel(1);
-		let (_, playback) = mpsc::sync_channel(1);
+		let (_, playback) = crate::playback_channel();
 		Self::start_inner(settings, capture, playback, emit, true)
 	}
 	pub fn preview_level_db(&self) -> f32 {
@@ -279,7 +279,7 @@ impl Audio {
 	fn start_inner(
 		settings: Devices,
 		capture: mpsc::SyncSender<Frame>,
-		playback: mpsc::Receiver<crate::PlaybackFrame>,
+		playback: crate::PlaybackReceiver,
 		emit: impl Fn(Result<(), &'static str>) + Send + 'static,
 		preview: bool,
 	) -> Result<Self, &'static str> {
@@ -684,6 +684,12 @@ impl Audio {
 						}
 					}
 					for _ in 0..8 {
+						// Keep remote PCM in the priority-aware worker queue until
+						// the device ring has space. Canceled local ticks must
+						// not cause the worker to drop remote speech.
+						if worker_gate.playback() && active.output.slots() == 0 {
+							break;
+						}
 						let Ok(frame) = playback.try_recv() else {
 							break;
 						};
@@ -2073,6 +2079,7 @@ impl Playback {
 					self.gaps[1] += 1;
 					if let Some(mut local) = monitor.filter(|local| Some(local.epoch) == epoch) {
 						local.mixed = local.local;
+						self.local_only = true;
 						self.prepared = Some(local);
 						break;
 					}
@@ -2734,10 +2741,16 @@ mod tests {
 		audio.set_monitor(true);
 		let epoch = audio.gate.monitor_epoch().unwrap();
 		let (mut queue, read) = rtrb::RingBuffer::new(8);
-		for _ in 0..2 {
+		let clock = Arc::new(crate::presentation::Clock::default());
+		let stale_stream = crate::PlaybackFrame {
+			presentation: Some(clock.stamp(Instant::now())),
+			..crate::PlaybackFrame::from([0.75; 960])
+		};
+		clock.reset();
+		for frame in [stale_stream, crate::PlaybackFrame::monitor_tick(epoch.0)] {
 			queue
 				.push(PreparedPlayback::new(
-					crate::PlaybackFrame::monitor_tick(epoch.0),
+					frame,
 					Some(monitor::Packet {
 						epoch,
 						samples: [0.5; 960],
