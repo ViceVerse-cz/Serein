@@ -206,13 +206,13 @@ impl Mixer {
 				if anti_earrape {
 					speaker.limiter.apply(&mut frame, true);
 				} else {
-					speaker.limiter.track_bypass(&frame);
+					speaker.limiter.bypass(&mut frame);
 				}
 				for (mixed, sample) in output.iter_mut().zip(frame) {
 					*mixed += sample;
 				}
 				active = true;
-			} else if anti_earrape {
+			} else if anti_earrape || speaker.limiter.was_protected() {
 				if let Some(tail) = speaker.limiter.finish(true) {
 					for (mixed, sample) in output.iter_mut().zip(tail) {
 						*mixed += sample;

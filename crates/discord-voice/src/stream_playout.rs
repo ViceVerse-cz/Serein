@@ -115,9 +115,17 @@ impl Playout {
 			self.stats[1] += u64::from(self.started);
 			self.started = false;
 			self.gain.reset();
-			self.limiter.reset();
-			self.last_presentation = None;
-			return None;
+			let presentation = self.last_presentation.take();
+			let tail = if anti_earrape || self.limiter.was_protected() {
+				self.limiter.finish(true)
+			} else {
+				self.limiter.reset();
+				None
+			};
+			return tail.map(|samples| PlaybackFrame {
+				presentation,
+				..PlaybackFrame::from(samples)
+			});
 		};
 		self.started = true;
 		for sample in &mut frame.samples {
@@ -130,7 +138,7 @@ impl Playout {
 		if anti_earrape {
 			self.limiter.apply(&mut frame.samples, true);
 		} else {
-			self.limiter.track_bypass(&frame.samples);
+			self.limiter.bypass(&mut frame.samples);
 		}
 		self.last_presentation = frame.presentation.clone();
 		Some(frame)
@@ -248,5 +256,36 @@ mod tests {
 		}
 		let silence = playout.next(&receive, 100, true, false, true).unwrap();
 		assert!(silence.samples.iter().all(|s| *s == 0.0));
+	}
+	#[test]
+	fn anti_earrape_drains_tail_on_stream_underrun() {
+		let clock = std::sync::Arc::new(crate::presentation::Clock::default());
+		let (send, receive) = std::sync::mpsc::sync_channel(8);
+		let mut playout = Playout::default();
+		for _ in 0..3 {
+			send.send(PlaybackFrame {
+				samples: [0.3; 960],
+				presentation: Some(clock.stamp(std::time::Instant::now())),
+				mixed: false,
+				second_presentation: None,
+				lead: crate::presentation::Lead::Same,
+			})
+			.unwrap();
+		}
+		for _ in 0..3 {
+			assert!(playout.next(&receive, 100, true, false, true).is_some());
+		}
+		// Queue is now empty (ordinary underrun, stream not retired): drain the buffered tail.
+		let tail = playout
+			.next(&receive, 100, true, false, true)
+			.expect("buffered tail should drain on underrun");
+		assert!(
+			tail.presentation
+				.as_ref()
+				.is_some_and(crate::Presentation::is_current)
+		);
+		assert!(tail.samples[0].abs() > 0.0);
+		assert!(tail.samples[2 * crate::limiter::BLOCK - 1].abs() < 1e-4);
+		assert!(playout.next(&receive, 100, true, false, true).is_none());
 	}
 }

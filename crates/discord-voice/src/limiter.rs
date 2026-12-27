@@ -181,9 +181,33 @@ impl Limiter {
 	pub fn reset(&mut self) {
 		*self = Self::default();
 	}
-	/// Records the last emitted sample while bypassed so enabling protection later starts
-	/// smoothly from the actual waveform level without a step discontinuity.
-	pub fn track_bypass(&mut self, frame: &Frame) {
+	/// True when the limiter holds buffered state from enabled protection mode.
+	pub fn was_protected(&self) -> bool {
+		self.last_anti_earrape
+	}
+	/// Zero-delay bypass path for disabled protection mode. If protection was active on the
+	/// previous frame, crossfades across `BLOCK` samples from the retained delayed output into
+	/// the zero-delay input to avoid a phase-jump click, then stays bit-exact zero-delay.
+	/// Always tracks the last emitted sample so re-enabling protection starts continuously.
+	pub fn bypass(&mut self, frame: &mut Frame) {
+		if self.last_anti_earrape {
+			let delayed = self.delayed;
+			let start = self.gain;
+			if !self.lpf_state.is_finite() || !self.prev_out.is_finite() {
+				self.lpf_state = 0.0;
+				self.prev_out = 0.0;
+			}
+			for (index, (sample, old_in)) in frame[..BLOCK].iter_mut().zip(delayed).enumerate() {
+				let t = (index + 1) as f32 / BLOCK as f32;
+				let old = self.shape_sample(old_in * start, true);
+				let new = if sample.is_finite() {
+					sample.clamp(-1.0, 1.0)
+				} else {
+					0.0
+				};
+				*sample = (old * (1.0 - t) + new * t).clamp(-1.0, 1.0);
+			}
+		}
 		self.reset();
 		if let Some(&last) = frame.last()
 			&& last.is_finite()
@@ -765,5 +789,39 @@ mod tests {
 				);
 			}
 		}
+	}
+
+	#[test]
+	fn bypass_crossfades_from_delayed_protected_output_without_phase_click() {
+		let mut lim = Limiter::default();
+		// 500 Hz sine phased so sample 911 is at positive peak (+0.2).
+		let phase =
+			std::f32::consts::FRAC_PI_2 - 2.0 * std::f32::consts::PI * 500.0 * 911.0 / 48_000.0;
+		let sample_at = |n: usize| {
+			(2.0 * std::f32::consts::PI * 500.0 * n as f32 / 48_000.0 + phase).sin() * 0.2
+		};
+		let mut first: Frame = std::array::from_fn(sample_at);
+		lim.apply(&mut first, true);
+		let last_enabled = first[959];
+
+		// Switching to bypass crossfades cleanly instead of jumping directly to sample 960.
+		let mut transition: Frame = std::array::from_fn(|i| sample_at(960 + i));
+		lim.bypass(&mut transition);
+		assert!(
+			(transition[0] - last_enabled).abs() < 0.05,
+			"boundary click: last={last_enabled} first={}",
+			transition[0]
+		);
+		assert!(
+			transition
+				.windows(2)
+				.all(|pair| (pair[1] - pair[0]).abs() < 0.05)
+		);
+
+		// Once settled in bypass, frames pass through bit-exact with zero delay.
+		let expected: Frame = std::array::from_fn(|i| sample_at(1920 + i));
+		let mut settled = expected;
+		lim.bypass(&mut settled);
+		assert_eq!(settled, expected);
 	}
 }
