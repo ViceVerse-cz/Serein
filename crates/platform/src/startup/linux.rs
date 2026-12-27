@@ -200,8 +200,10 @@ pub fn save(settings: Settings) -> Result<(), &'static str> {
 /// Background portal creates and removes that entry for us using the exported
 /// desktop file ID, rewriting `commandline` to `flatpak run --command=serein …`.
 /// The portal has no autostart state query and shows a permission dialog when
-/// enabling, so `load()` reads our bounded local mirror plus the portal's own
-/// permission store over D-Bus; only `save()` calls the portal.
+/// enabling, so `load()` reads our bounded local mirror and only `save()` calls
+/// the portal. Revoking permission in the desktop session or replacing this
+/// installation with a native build can leave the mirror stale; disabling here
+/// always calls the portal to remove the shared entry.
 mod flatpak {
 	use super::{MAX_BYTES, Settings, WRITE_ERROR};
 	use ashpd::desktop::background::Background;
@@ -225,16 +227,6 @@ mod flatpak {
 		"The Serein Flatpak startup setting does not match this application.";
 	const DENIED: &str = "Automatic startup was denied by the desktop session.";
 	const MIRROR_ERROR: &str = "Startup was changed, but this build could not save its setting. Turn startup off to revoke it.";
-
-	#[zbus::proxy(
-		interface = "org.freedesktop.impl.portal.PermissionStore",
-		default_service = "org.freedesktop.portal.Desktop",
-		default_path = "/org/freedesktop/portal/desktop"
-	)]
-	trait PermissionStore {
-		#[zbus(name = "GetPermission")]
-		fn get_permission(&self, table: &str, id: &str, app: &str) -> zbus::Result<Vec<String>>;
-	}
 
 	fn config_dir_from(
 		xdg_config_home: Option<&OsStr>,
@@ -290,41 +282,8 @@ mod flatpak {
 		}
 	}
 
-	/// The portal grants its "background" permission only when a background
-	/// request succeeds; a user revoking it in GNOME/KDE Settings clears it.
-	/// This reads the portal's permission store over D-Bus, not the host file,
-	/// so it works inside the Flatpak sandbox without host filesystem access.
-	fn portal_permission(handle: &tokio::runtime::Handle) -> Result<bool, &'static str> {
-		let app_id = std::env::var("FLATPAK_ID").map_err(|_| READ_ERROR)?;
-		let future = async {
-			let connection = ashpd::zbus::connection::Builder::session()?
-				.max_queued(8)
-				.build()
-				.await?;
-			let proxy = PermissionStoreProxy::new(&connection).await?;
-			proxy
-				.get_permission("background", "background", &app_id)
-				.await
-		};
-		handle
-			.block_on(tokio::time::timeout(PORTAL_TIMEOUT, future))
-			.map_err(|_| DENIED)?
-			.map(|permissions| permissions.iter().any(|entry| entry == "yes"))
-			.map_err(|_| READ_ERROR)
-	}
-
 	pub(super) fn load() -> Result<Settings, &'static str> {
-		let settings = load_from(&state_path_from(&config_dir()?))?;
-		if settings.enabled {
-			let handle = tokio::runtime::Handle::try_current().map_err(|_| READ_ERROR)?;
-			if !portal_permission(&handle)? {
-				// Permission was revoked or another build took over the registration.
-				write_state(&state_path_from(&config_dir()?), DISABLED)
-					.map_err(|_| MIRROR_ERROR)?;
-				return Ok(Settings::default());
-			}
-		}
-		Ok(settings)
+		load_from(&state_path_from(&config_dir()?))
 	}
 
 	fn write_state(path: &Path, content: &[u8]) -> Result<(), &'static str> {
