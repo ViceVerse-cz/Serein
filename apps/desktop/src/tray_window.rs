@@ -104,7 +104,6 @@ impl State {
 			}
 		}
 	}
-<<<<<<< HEAD
 	/// Restores the window for a notification click. `token` is the desktop's activation
 	/// token; GNOME's Wayland compositor needs it to unminimize and focus the surface,
 	/// where winit's own visibility, minimize and focus calls are no-ops. `valid` is
@@ -130,9 +129,7 @@ impl State {
 			}
 		}
 	}
-=======
 	/// Puts the window on screen for the user, focusing it where it is unless it is parked.
->>>>>>> origin/main
 	pub fn show(&mut self, ctx: &egui::Context) {
 		self.reveal(ctx, platform::compositor::Hider::show);
 	}
@@ -144,7 +141,7 @@ impl State {
 	fn reveal(&mut self, ctx: &egui::Context, compositor_show: fn(&platform::compositor::Hider)) {
 		self.hidden = false;
 		self.tray_minimized = false;
-		self.show_with(ctx, None);
+		self.show_with(ctx, None, compositor_show);
 	}
 	/// Restores for a notification click. Native commands run on the UI thread; the
 	/// compositor request keeps the click's validity so a dismissal before its worker runs
@@ -152,23 +149,23 @@ impl State {
 	/// Tray ownership stays until focus confirms the window is back, so a cancelled restore
 	/// cannot leave the window parked while the app believes it is visible.
 	pub fn show_notification(&mut self, ctx: &egui::Context, valid: platform::compositor::Valid) {
-		self.show_with(ctx, Some(valid));
+		self.show_with(ctx, Some(valid), platform::compositor::Hider::show);
 	}
-	fn show_with(&mut self, ctx: &egui::Context, valid: Option<platform::compositor::Valid>) {
+	fn show_with(
+		&mut self,
+		ctx: &egui::Context,
+		valid: Option<platform::compositor::Valid>,
+		compositor_show: fn(&platform::compositor::Hider),
+	) {
 		self.hide_pending = false;
-<<<<<<< HEAD
 		self.hide_requested = false;
 		if let Some(compositor) = &self.compositor
 			&& !(self.fixture_only && valid.is_some())
 		{
 			match valid {
 				Some(valid) => compositor.show_when(valid),
-				None => compositor.show(),
+				None => compositor_show(compositor),
 			}
-=======
-		if let Some(compositor) = &self.compositor {
-			compositor_show(compositor);
->>>>>>> origin/main
 		}
 		ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
 		ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));

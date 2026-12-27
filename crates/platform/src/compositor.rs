@@ -88,7 +88,10 @@ enum Backend {
 
 #[cfg(target_os = "linux")]
 #[derive(Clone, Debug)]
-struct Hyprland(std::sync::mpsc::Sender<HyprRequest>);
+struct Hyprland {
+	send: std::sync::mpsc::Sender<HyprRequest>,
+	socket: std::path::PathBuf,
+}
 
 #[cfg(target_os = "linux")]
 enum HyprRequest {
@@ -123,19 +126,16 @@ impl Hyprland {
 	fn detect(socket: std::path::PathBuf) -> Option<Self> {
 		let (send, receive) = std::sync::mpsc::channel();
 		// Local socket traffic stays off the render thread; a stalled compositor must not stall the UI.
+		let worker_socket = socket.clone();
 		std::thread::Builder::new()
 			.name("hyprland-hider".into())
-			.spawn(move || worker(receive, socket))
+			.spawn(move || worker(receive, worker_socket))
 			.ok()?;
-		Some(Self(send))
+		Some(Self { send, socket })
 	}
 
 	fn hide(&self) {
-		let _ = self.0.send(HyprRequest::Hide);
-	}
-
-	fn show(&self) {
-		self.show_with(Arc::new(|| true), true);
+		let _ = self.send.send(HyprRequest::Hide);
 	}
 
 	fn show_when(&self, valid: Valid) {
@@ -143,7 +143,7 @@ impl Hyprland {
 	}
 
 	fn show_with(&self, valid: Valid, unconditional: bool) {
-		let _ = self.0.send(HyprRequest::Show {
+		let _ = self.send.send(HyprRequest::Show {
 			valid,
 			unconditional,
 		});
@@ -161,11 +161,8 @@ impl Hider {
 	}
 	pub fn hide(&self) {}
 	pub fn show(&self) {}
-<<<<<<< HEAD
 	pub fn show_when(&self, _: Valid) {}
-=======
 	pub fn unpark(&self) {}
->>>>>>> origin/main
 	pub fn minimize(&self) -> bool {
 		false
 	}
@@ -233,16 +230,20 @@ impl Hider {
 		}
 	}
 
-<<<<<<< HEAD
-	/// Brings this process's windows back to the workspace the user is looking at. This is a
-	/// direct tray or UI action, so a queued batch must not evict it for a conditional restore.
+	/// Brings this process's windows on screen. On Hyprland a parked window moves to the
+	/// workspace the user is looking at, and any other window is focused where the user put
+	/// it, which opens its special workspace.
 	pub fn show(&self) {
-		match &self.backend {
-			Backend::Hyprland(hyprland) => hyprland.show(),
-			Backend::KWin(kwin) => kwin.set(kwin::State::Shown),
-			Backend::Niri(niri) => niri.show(),
-			Backend::Umbriel(umbriel) => umbriel.show(),
-		}
+		let socket = match &self.backend {
+			Backend::Hyprland(hyprland) => hyprland.socket.clone(),
+			Backend::KWin(kwin) => return kwin.set(kwin::State::Shown),
+			Backend::Niri(niri) => return niri.show(),
+			Backend::Umbriel(umbriel) => return umbriel.show(),
+		};
+		run(&socket, move |socket| match parked(socket) {
+			Ok(false) => focus_window(socket),
+			_ => move_to_active(socket),
+		});
 	}
 
 	/// Like [`Self::show`], but drops the request when `valid` no longer holds. Notification
@@ -250,45 +251,48 @@ impl Hider {
 	pub fn show_when(&self, valid: Valid) {
 		match &self.backend {
 			Backend::Hyprland(hyprland) => hyprland.show_when(valid),
-			Backend::KWin(kwin) => kwin.set_when(kwin::State::Shown, valid),
+			Backend::KWin(kwin) => kwin.set_when_scoped(kwin::State::Shown, valid),
 			Backend::Niri(niri) => niri.show_when(valid),
 			Backend::Umbriel(umbriel) => umbriel.show_when(valid),
 		}
-=======
-	/// Brings this process's windows on screen. On Hyprland a parked window moves to the
-	/// workspace the user is looking at, and any other window is focused where the user put
-	/// it, which opens its special workspace.
-	pub fn show(&self) {
-		let socket = match &self.backend {
-			Backend::Hyprland(socket) => socket,
-			Backend::KWin(kwin) => return kwin.set(kwin::State::Shown),
-			Backend::Niri(niri) => return niri.show(),
-			Backend::Umbriel(umbriel) => return umbriel.show(),
-		};
-		run(socket, move |socket| match parked(socket) {
-			Ok(false) => focus_window(socket),
-			_ => move_to_active(socket),
-		});
->>>>>>> origin/main
 	}
 
 	/// Brings back only windows this process parked, without focusing them. On Hyprland a
 	/// window the user placed elsewhere stays where it is.
 	pub fn unpark(&self) {
-		let Backend::Hyprland(socket) = &self.backend else {
+		let Backend::Hyprland(hyprland) = &self.backend else {
 			return self.show();
 		};
-		run(socket, move |socket| match parked(socket) {
+		let socket = hyprland.socket.clone();
+		run(&socket, move |socket| match parked(socket) {
 			Ok(false) => Ok(()),
 			_ => move_to_active(socket),
 		});
 	}
 }
 
+#[cfg(target_os = "linux")]
+fn run(
+	socket: &std::path::Path,
+	command: impl FnOnce(&std::path::Path) -> Result<(), Box<dyn std::error::Error>> + Send + 'static,
+) {
+	let socket = socket.to_owned();
+	// Local socket traffic stays off the render thread; a stalled compositor must not stall the UI.
+	std::thread::spawn(move || {
+		if let Err(error) = command(&socket) {
+			eprintln!("Hyprland window hiding failed: {error}");
+		}
+	});
+}
+
 /// Whether a window of this process sits on [`WORKSPACE`].
 #[cfg(target_os = "linux")]
 fn parked(socket: &std::path::Path) -> Result<bool, Box<dyn std::error::Error>> {
-	parked_in(&request(socket, "j/clients")?, std::process::id())
+	let mut sent = false;
+	parked_in(
+		&request(socket, "j/clients", None, &mut sent)?,
+		std::process::id(),
+	)
 }
 
 /// Whether `clients`, Hyprland's `j/clients` reply, has a window of `pid` on [`WORKSPACE`].
@@ -307,7 +311,8 @@ fn parked_in(clients: &[u8], pid: u32) -> Result<bool, Box<dyn std::error::Error
 /// Moves this process's windows to the workspace the user is looking at.
 #[cfg(target_os = "linux")]
 fn move_to_active(socket: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-	let active = request(socket, "j/activeworkspace")?;
+	let mut queried = false;
+	let active = request(socket, "j/activeworkspace", None, &mut queried)?;
 	let active: serde_json::Value = serde_json::from_slice(&active)?;
 	let id = active
 		.get("id")
@@ -318,18 +323,20 @@ fn move_to_active(socket: &std::path::Path) -> Result<(), Box<dyn std::error::Er
 		.and_then(|value| value.as_str())
 		.or(id.as_deref())
 		.ok_or("active workspace has no address or id")?;
-	move_window(socket, workspace, id.as_deref())
+	let mut sent = false;
+	move_window(socket, workspace, id.as_deref(), true, &mut sent, None).map(|_| ())
 }
 
 /// Focuses this process's window on its own workspace, switching to it or opening it.
 #[cfg(target_os = "linux")]
 fn focus_window(socket: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
 	let pid = std::process::id();
+	let mut sent = false;
 	for command in [
 		format!("dispatch focuswindow pid:{pid}"),
 		format!("dispatch hl.dsp.focus({{ window = \"pid:{pid}\" }})"),
 	] {
-		if request(socket, &command)?.trim_ascii() == b"ok" {
+		if request(socket, &command, None, &mut sent)?.trim_ascii() == b"ok" {
 			return Ok(());
 		}
 	}
