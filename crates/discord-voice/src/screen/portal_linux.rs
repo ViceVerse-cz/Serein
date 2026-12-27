@@ -52,8 +52,7 @@ impl Portal {
 		// This connection belongs to this capture only. Disconnecting also revokes the session
 		// when a portal request fails before its session handle can be returned.
 		let builder = zbus::connection::Builder::session()
-			.map_err(|_| UNAVAILABLE)?
-			.max_queued(2)
+			.max_queued(std::num::NonZeroUsize::new(2).unwrap())
 			.method_timeout(CALL_TIMEOUT);
 		let connection = wait(builder.build(), stop, CALL_TIMEOUT)
 			.await?
@@ -266,11 +265,8 @@ pub(crate) async fn proxy<'a>(
 	// No property cache or background PropertiesChanged queue is needed for one capture.
 	zbus::proxy::Builder::new(connection)
 		.destination(destination)
-		.map_err(|_| INVALID)?
 		.path(path)
-		.map_err(|_| INVALID)?
 		.interface(interface)
-		.map_err(|_| INVALID)?
 		.cache_properties(CacheProperties::No)
 		.build()
 		.await
@@ -288,18 +284,19 @@ async fn signals(
 	let rule = MatchRule::builder()
 		.msg_type(zbus::message::Type::Signal)
 		.sender(owner)
-		.map_err(|_| INVALID)?
 		.path(path)
-		.map_err(|_| INVALID)?
 		.interface(interface)
-		.map_err(|_| INVALID)?
 		.member(member)
-		.map_err(|_| INVALID)?
-		.build();
+		.build()
+		.map_err(|_| INVALID)?;
 	// One response per request/session. zbus additionally caps each wire message at 128 MiB;
 	// only a <=64 KiB body is admitted to our decoded portal state.
 	wait(
-		MessageStream::for_match_rule(rule, connection, Some(1)),
+		MessageStream::for_match_rule(
+			rule,
+			connection,
+			Some(std::num::NonZeroUsize::new(1).unwrap()),
+		),
 		stop,
 		CALL_TIMEOUT,
 	)

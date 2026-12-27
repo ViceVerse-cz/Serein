@@ -104,8 +104,8 @@ mod linux {
 		let (registered, mut registration) = watch::channel(String::new());
 		let lose_during_registration = Arc::new(AtomicBool::new(false));
 		let refuse_items = Arc::new(AtomicBool::new(false));
-		let host = zbus::connection::Builder::session()?
-			.name("org.kde.StatusNotifierWatcher")?
+		let host = zbus::connection::Builder::session()
+			.name("org.kde.StatusNotifierWatcher")
 			.serve_at(
 				"/StatusNotifierWatcher",
 				Watcher(
@@ -113,7 +113,7 @@ mod linux {
 					lose_during_registration.clone(),
 					refuse_items.clone(),
 				),
-			)?
+			)
 			.build()
 			.await?;
 		// A call row ahead of the actions enables Disconnect and shifts every menu id.
@@ -137,9 +137,9 @@ mod linux {
 		println!("PASS: registration");
 		let service = registration.borrow_and_update().clone();
 		let item: zbus::Proxy<'_> = zbus::proxy::Builder::new(&bus)
-			.destination(service.as_str())?
-			.path("/StatusNotifierItem")?
-			.interface("org.kde.StatusNotifierItem")?
+			.destination(service.as_str())
+			.path("/StatusNotifierItem")
+			.interface("org.kde.StatusNotifierItem")
 			.cache_properties(zbus::proxy::CacheProperties::No)
 			.build()
 			.await?;

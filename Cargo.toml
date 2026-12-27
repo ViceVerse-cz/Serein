@@ -240,6 +240,12 @@ gpu-allocator = { path = "vendor/gpu-allocator" }
 hpke-rs = { path = "vendor/hpke-rs" }
 # Native DAVE does not need OpenMLS browser timers; see vendor/davey/SEREIN-PATCH.md.
 davey = { path = "vendor/davey" }
+# zbus 6/secret-service 6 keyring store; upstream 2.0.0 is not on crates.io yet.
+zbus-secret-service-keyring-store = { path = "vendor/zbus-secret-service-keyring-store" }
+# zbus 6 ports of the accessibility stack's zbus 5 crates (see their SEREIN-PATCH.md).
+accesskit_unix = { path = "vendor/accesskit-unix" }
+atspi-common = { path = "vendor/atspi-common" }
+atspi-proxies = { path = "vendor/atspi-proxies" }
 
 # Linux login uses GTK4/WebKit6; exclude obsolete GTK3 declarations from the lockfile.
 wry = { path = "vendor/wry" }

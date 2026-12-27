@@ -30,8 +30,7 @@ const MAX_RGB_SAMPLE_BYTES: usize = 2 * RGB_ROW_BYTES * HEIGHT;
 
 async fn access(stop: &AtomicBool) -> Result<(Connection, OwnedFd), &'static str> {
 	let builder = zbus::connection::Builder::session()
-		.map_err(|_| UNAVAILABLE)?
-		.max_queued(2)
+		.max_queued(std::num::NonZeroUsize::new(2).unwrap())
 		.method_timeout(CALL_TIMEOUT);
 	let connection = wait(builder.build(), stop, CALL_TIMEOUT)
 		.await

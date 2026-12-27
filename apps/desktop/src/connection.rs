@@ -118,7 +118,10 @@ async fn run_auto_idle(
 	mut enabled: watch::Receiver<Option<Duration>>,
 	afk: watch::Sender<bool>,
 	wake: egui::Context,
-	sample_idle: impl Fn() -> Option<Duration> + Clone + Send + 'static,
+	sample_idle: impl Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<Duration>> + Send>>
+		+ Clone
+		+ Send
+		+ 'static,
 ) {
 	let mut tick = tokio::time::interval(IDLE_POLL);
 	// One query at a time: a stuck OS query must not pile up blocking threads.
@@ -135,7 +138,7 @@ async fn run_auto_idle(
 		let timeout = *enabled.borrow();
 		let idle = if timeout.is_some() {
 			let pending =
-				query.get_or_insert_with(|| tokio::task::spawn_blocking(sample_idle.clone()));
+				query.get_or_insert_with(|| tokio::task::spawn(sample_idle()));
 			// Turning the setting off still clears afk while a query is stuck.
 			tokio::select! {
 				result = pending => {
@@ -402,7 +405,7 @@ impl Connection {
 					let Some(user)=identified(identity).await else {return;};
 					crate::spotify::run(api,user.id,presence,spotify_send,wake).await
 				}}));
-				let _idle_task=AbortTask(tokio::spawn(run_auto_idle(auto_idle_receive,afk,wake.clone(),platform::idle::system_idle)));
+				let _idle_task=AbortTask(tokio::spawn(run_auto_idle(auto_idle_receive,afk,wake.clone(),move || Box::pin(platform::idle::system_idle()))));
                 let (recipient_scope,mut recipient_scope_changed)=watch::channel(0u64);
                 let recipient_call=Arc::new(Mutex::new(RecipientCalls::default()));
                 let gateway_recipient_call=recipient_call.clone();

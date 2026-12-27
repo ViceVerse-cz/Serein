@@ -116,8 +116,8 @@ async fn follow(publish: &impl Fn(bool)) -> bool {
 	use tokio::time::timeout;
 	const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 	let Ok(Ok(settings)) = timeout(TIMEOUT, async {
-		let connection = ashpd::zbus::connection::Builder::session()?
-			.max_queued(8)
+		let connection = ashpd::zbus::connection::Builder::session()
+			.max_queued(std::num::NonZeroUsize::new(8).unwrap())
 			.build()
 			.await?;
 		Settings::with_connection(connection).await

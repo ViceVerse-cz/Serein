@@ -29,21 +29,21 @@ image = { version = "=0.25.10", default-features = false, features = ["png"] }
 
 # notifications.rs builds its notify-rust Notification off Windows and in tests everywhere (cfg(any(not(windows), test))), so Windows normal builds must not link it unused while Windows tests still need it.
 [target.'cfg(not(target_os = "windows"))'.dependencies]
-notify-rust = { version = "=4.18.0", features = ["preview-macos-un"] }
+notify-rust = { version = "=4.19.0", features = ["preview-macos-un"] }
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
-notify-rust = { version = "=4.18.0", features = ["preview-macos-un"] }
+notify-rust = { version = "=4.19.0", features = ["preview-macos-un"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-backend = { version = "=0.3.17", features = ["client_system", "dlopen"] }
 wayland-client = "=0.31.15"
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 x11-dl = "=2.21.0"
-ksni = "=0.3.6"
-zbus = { version = "=5.19.0", default-features = false, features = ["tokio", "blocking-api"] }
+ksni = "=0.4.0"
+zbus = { version = "=6.9.0", default-features = false, features = ["tokio"] }
 # Owned directly so a missing Secret Service can be retried after activating KWallet.
 zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }
-ashpd = { version = "=0.13.13", default-features = false, features = ["tokio", "background", "global_shortcuts", "inhibit", "settings"] }
+ashpd = { version = "=0.14.3", default-features = false, features = ["tokio", "background", "global_shortcuts", "inhibit", "settings"] }
 futures-util.workspace = true
 gtk4 = { version = "=0.11.5", features = ["v4_10"] }
 webkit6 = "=0.6.1"

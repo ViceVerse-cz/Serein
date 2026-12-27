@@ -477,26 +477,34 @@ fn secret_service_absence() -> CredentialError {
 			Ok(_) => {}
 		}
 	}
-	let Ok(connection) = zbus::blocking::Connection::session() else {
-		return CredentialError::Unavailable;
-	};
-	let Ok(bus) = zbus::blocking::fdo::DBusProxy::new(&connection) else {
-		return CredentialError::Unavailable;
-	};
-	let Ok(activatable) = bus.list_activatable_names() else {
-		return CredentialError::Unavailable;
-	};
-	let present = STORES.into_iter().any(|store| {
-		activatable.iter().any(|name| name.as_str() == store)
-			|| bus
-				.name_has_owner(WellKnownName::from_static_str_unchecked(store).into())
-				.unwrap_or(true)
-	});
-	if present {
-		CredentialError::Unavailable
-	} else {
-		CredentialError::NoStore
-	}
+	zbus::block_on(async {
+		let Ok(connection) = zbus::Connection::session().await else {
+			return CredentialError::Unavailable;
+		};
+		let Ok(bus) = zbus::fdo::DBusProxy::new(&connection).await else {
+			return CredentialError::Unavailable;
+		};
+		let Ok(activatable) = bus.list_activatable_names().await else {
+			return CredentialError::Unavailable;
+		};
+		let mut present = false;
+		for store in STORES {
+			let found = activatable.iter().any(|name| name.as_str() == store)
+				|| bus
+					.name_has_owner(WellKnownName::from_static_str_unchecked(store).into())
+					.await
+					.unwrap_or(true);
+			if found {
+				present = true;
+				break;
+			}
+		}
+		if present {
+			CredentialError::Unavailable
+		} else {
+			CredentialError::NoStore
+		}
+	})
 }
 #[cfg(target_os = "linux")]
 #[allow(unsafe_code)]
@@ -512,29 +520,36 @@ fn effective_uid() -> u32 {
 /// wallet daemon itself, then wait briefly for it to claim the Secret Service name.
 #[cfg(target_os = "linux")]
 fn activate_kwallet() {
-	use zbus::names::WellKnownName;
-	let Ok(connection) = zbus::blocking::Connection::session() else {
-		return;
-	};
-	let Ok(bus) = zbus::blocking::fdo::DBusProxy::new(&connection) else {
-		return;
-	};
-	let started = ["org.kde.kwalletd6", "org.kde.kwalletd5"]
-		.into_iter()
-		.any(|daemon| {
-			bus.start_service_by_name(WellKnownName::from_static_str_unchecked(daemon), 0)
+	zbus::block_on(async {
+		use zbus::names::WellKnownName;
+		let Ok(connection) = zbus::Connection::session().await else {
+			return;
+		};
+		let Ok(bus) = zbus::fdo::DBusProxy::new(&connection).await else {
+			return;
+		};
+		let mut started = false;
+		for daemon in ["org.kde.kwalletd6", "org.kde.kwalletd5"] {
+			if bus
+				.start_service_by_name(WellKnownName::from_static_str_unchecked(daemon), 0)
+				.await
 				.is_ok()
-		});
-	if !started {
-		return;
-	}
-	let secrets = WellKnownName::from_static_str_unchecked("org.freedesktop.secrets");
-	for _ in 0..20 {
-		if bus.name_has_owner(secrets.clone().into()).unwrap_or(false) {
+			{
+				started = true;
+				break;
+			}
+		}
+		if !started {
 			return;
 		}
-		std::thread::sleep(std::time::Duration::from_millis(100));
-	}
+		let secrets = WellKnownName::from_static_str_unchecked("org.freedesktop.secrets");
+		for _ in 0..20 {
+			if bus.name_has_owner(secrets.clone().into()).await.unwrap_or(false) {
+				return;
+			}
+			std::thread::sleep(std::time::Duration::from_millis(100));
+		}
+	});
 }
 fn load_entry(name: &str) -> Result<Option<SessionSecret>, CredentialError> {
 	match entry(name)?.get_password() {
