@@ -1258,7 +1258,7 @@ impl Uploads {
 		}
 	}
 
-	fn remove_at(&mut self, index: usize) {
+	pub fn remove_at(&mut self, index: usize) {
 		if !self.busy_apart_from_transfer() && index < self.selected.len() {
 			let removed = self.selected.remove(index);
 			self.previewing.retain(|(key, _)| *key != removed.key);
