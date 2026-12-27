@@ -840,7 +840,7 @@ mod tests {
 			output.textures_delta.clear();
 			(output, action, pill_rect)
 		};
-		let (_, _, pill_rect) = run(
+		let (idle, _, pill_rect) = run(
 			egui::RawInput {
 				screen_rect: Some(screen),
 				..Default::default()
@@ -848,6 +848,19 @@ mod tests {
 			false,
 		);
 		let pill = pill_rect.expect("the add pill is allocated while idle");
+		let glyph_color = |output: &egui::FullOutput| {
+			output
+				.shapes
+				.iter()
+				.find_map(|clipped| match &clipped.shape {
+					egui::Shape::Mesh(mesh) if mesh.calc_bounds().intersects(pill) => {
+						mesh.vertices.first().map(|vertex| vertex.color)
+					}
+					_ => None,
+				})
+		};
+		// Captured with the pointer away from the pill: inactive fg, not hovered.
+		let idle_color = glyph_color(&idle).expect("idle pill paints its glyph");
 		let center = pill.center();
 		let press = |pressed: bool| egui::RawInput {
 			screen_rect: Some(screen),
@@ -862,26 +875,14 @@ mod tests {
 			],
 			..Default::default()
 		};
-		// The idle pill is a live click target and paints its glyph at full strength.
+		// The idle pill is a live click target.
 		let (_, action, _) = run(press(true), false);
 		assert!(action.is_none(), "press alone does not open the picker");
-		let (idle, action, _) = run(press(false), false);
+		let (_, action, _) = run(press(false), false);
 		assert!(
 			matches!(action, Some(Action::Add(..))),
 			"idle pill still opens the picker: {action:?}"
 		);
-		let glyph_color = |output: &egui::FullOutput| {
-			output
-				.shapes
-				.iter()
-				.find_map(|clipped| match &clipped.shape {
-					egui::Shape::Mesh(mesh) if mesh.calc_bounds().intersects(pill) => {
-						mesh.vertices.first().map(|vertex| vertex.color)
-					}
-					_ => None,
-				})
-		};
-		let idle_color = glyph_color(&idle).expect("idle pill paints its glyph");
 		// While the write is in flight the pill stays allocated and inert: a click
 		// on it emits nothing, and its rect does not move.
 		let (output, action, pill_rect) = run(press(true), true);
