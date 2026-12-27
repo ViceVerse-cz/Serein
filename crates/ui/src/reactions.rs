@@ -914,24 +914,32 @@ mod tests {
 			"the in-flight pill takes no click: {action:?}"
 		);
 		assert_eq!(pill_rect, Some(pill), "the pill keeps its place while busy");
-		// After the write settles the pill is clickable again. Run that check on a
-		// clean context with the same layout: the inert busy passes can leave egui
-		// pointer state that makes a same-context click look swallowed, and the
-		// regression is the pill being gated off by `busy`, not pointer bookkeeping.
-		let fresh = egui::Context::default();
-		crate::emoji::install(&fresh);
-		let (_, action, fresh_rect) = run(&fresh, &mut avatars, press(true), false);
+		// After the write settles the pill is clickable again. Render an idle frame
+		// first so the press follows a pass that recorded the pill (egui hit-tests
+		// previous-pass widgets), then send the press and release. This keeps the
+		// check on the same widget that was inert, not a freshly allocated one.
+		let (_, action, idle_rect) = run(
+			&ctx,
+			&mut avatars,
+			egui::RawInput {
+				screen_rect: Some(screen),
+				..Default::default()
+			},
+			false,
+		);
+		assert!(action.is_none(), "idle frame does nothing: {action:?}");
+		let (_, action, _) = run(&ctx, &mut avatars, press(true), false);
 		assert!(
 			action.is_none(),
-			"clean press alone does not open the picker"
+			"press after settling does not open the picker: {action:?}"
 		);
-		let (_, action, fresh_rect) = run(&fresh, &mut avatars, press(false), false);
+		let (_, action, _) = run(&ctx, &mut avatars, press(false), false);
 		assert!(
 			matches!(action, Some(Action::Add(..))),
 			"the pill is live again after the write settles: {action:?}"
 		);
 		assert_eq!(
-			fresh_rect,
+			idle_rect,
 			Some(pill),
 			"the pill keeps its place after settling"
 		);
