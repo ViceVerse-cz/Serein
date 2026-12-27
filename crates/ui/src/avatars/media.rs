@@ -19,11 +19,11 @@ pub const MAX_FRAMES: usize = 240;
 const SIZING: [&str; 7] = [
 	"width", "height", "size", "format", "quality", "animated", "fit",
 ];
-const INLINE_STILL_BYTES: usize = 96 * 1024 * 1024;
-const INLINE_STILLS: usize = 384;
-const INLINE_FRAME_BYTES: usize = 128 * 1024 * 1024;
-const INLINE_ANIMATIONS: usize = 96;
-const VIEWER_BYTES: usize = 128 * 1024 * 1024;
+const INLINE_STILL_BYTES: usize = 32 * 1024 * 1024;
+const INLINE_STILLS: usize = 192;
+const INLINE_FRAME_BYTES: usize = 32 * 1024 * 1024;
+const INLINE_ANIMATIONS: usize = 32;
+const VIEWER_BYTES: usize = 48 * 1024 * 1024;
 const SLOTS: usize = 2048;
 const CANONICAL: usize = 4096;
 const HELD: usize = 4;
@@ -33,7 +33,7 @@ const CROWDED_RETRY: Duration = Duration::from_secs(30);
 const DIM: f32 = 48.0;
 const SPOILER_BLUR_EDGE: usize = 24;
 // Keep recent scroll-back cheap without retaining a day's inline image textures.
-const IDLE_TEXTURES: Duration = Duration::from_secs(60);
+const IDLE_TEXTURES: Duration = Duration::from_secs(30);
 
 /// Downscales an image to a tiny bounded grid and runs two separable box-blur passes so
 /// GPU bilinear filtering presents a smooth, unrecognizable blurred spoiler preview.
@@ -211,8 +211,8 @@ impl Lane {
 	/// Decoded frame budget for one animation in this lane.
 	pub const fn frame_bytes(self) -> usize {
 		match self {
-			Self::Inline => 40 * 1024 * 1024,
-			Self::Viewer => 96 * 1024 * 1024,
+			Self::Inline => 16 * 1024 * 1024,
+			Self::Viewer => 48 * 1024 * 1024,
 		}
 	}
 }
@@ -1036,6 +1036,18 @@ impl MediaLibrary {
 				}
 				true
 			});
+		}
+		freed
+	}
+	pub(super) fn release_all_hidden(&mut self) -> usize {
+		let mut freed = 0usize;
+		self.active_animations.clear();
+		self.returned.clear();
+		for slot in self.slots.values_mut() {
+			for held in slot.held.drain(..) {
+				freed = freed.saturating_add(held.bytes());
+			}
+			slot.blurred = None;
 		}
 		freed
 	}

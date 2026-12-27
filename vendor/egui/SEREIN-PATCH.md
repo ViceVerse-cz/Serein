@@ -41,13 +41,13 @@ were renumbered.
 | 0019 | Serein | `epaint`, `egui_system_font_provider` | Emoji-presentation clusters (🆕, or ♾ with U+FE0F) use a face that draws them in color instead of an earlier text font's plain glyph, and the system font provider asks for the emoji font first. Text presentation is unchanged. Fixes #913. |
 | 0020 | [#8698](https://github.com/emilk/egui/pull/8698) | `epaint`, `egui` | Right-to-left runs get one glyph per char instead of `2n - 1`, so editor cursors stay inside the text (End then Ctrl+ArrowLeft in Arabic text no longer overflows). Merged with 0007's direction override, and ported to harfrust 0.15's in-place `Buffer`, which the PR head predates. |
 | 0021 | Serein | `epaint` | Laying out a multi-paragraph job one paragraph at a time keeps an empty first section, which carries `Label`'s wrap indentation, so text continuing a line after an inline widget (a heading after a channel chip) is no longer painted over that line. |
-| 0022 | Serein | `epaint` | The glyph atlas starts over once it outgrows 16 MiB, described below. |
+| 0022 | Serein | `epaint` | The glyph atlas starts over once it outgrows 16 MiB, described below (lowered to 6 MiB with explicit trim in 0039). |
 | 0023 | Serein | `egui` | Opt-in `SelectionOrder` keeps a label selection whose ends scroll out of a virtualized list, described below. |
 | 0024 | Serein | egui | Exposes an explicit TextEdit undo checkpoint for the message composer. |
 | 0025 | Serein | `eframe`, `egui-wgpu` | Paint-only frames: the root viewport's last pass is presented again without running the ui, described below. |
 | 0026 | Serein | `egui-winit` | A pasted lone file path also sends the image copied beside it, described under image paste below. |
 | 0027 | Serein | `epaint`, `egui` | `FontTweak::color_transfer_function` gives one face its own coverage ramp, described below. The font tweak UI hunk moved to `style/text_style.rs` (#8977). |
-| 0028 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden. |
+| 0028 | Serein | `eframe`, `egui-wgpu`, `egui-winit` | Bounds deferred native input and applies managed texture updates and frees while hidden (extended for Windows hidden-to-tray and swapchain drop in 0041). |
 | 0029 | Serein | `egui` | With no widget focused, the label holding a text selection is reported as AccessKit focus, and `Context::register_accesskit_parent` is public; described below. |
 | 0030 | [#8881](https://github.com/emilk/egui/pull/8881) | `egui`, `egui-winit` | On macOS a smooth-scrolling mouse (no gesture phase) is a `Wheel`, not a `Trackpad`: no rubber-banding, no second easing, and one `Line` event scrolls at most a page. |
 | 0031 | Serein | `egui` | `InputState::scroll_anchor` scrolls the innermost `ScrollArea` at a point (or the one it names), wherever the pointer is; a press in a margin finds the closest area on its layer within 64 points. Serein's middle-click autoscroll drives any scroll area through it. |
@@ -58,6 +58,9 @@ were renumbered.
 | 0036 | Serein | `egui`, `egui-winit` | Applies Firefox’s default GTK Wayland pixel gain (4×) and coasts on release using egui’s kinetic decay. winit 0.30 drops `axis_source`, so the adapter looks for a start phase or a switch from line to pixel deltas, and requires a stop phase to coast. |
 | 0037 | Serein | `egui-wgpu` | `WgpuSetupCreateNew::fallback` starts over with another setup when the first cannot draw the first window, described below. |
 | 0038 | Serein | `egui` | `Panel::resize_line_stroke` lets a panel paint its draggable separator with caller idle/interactive strokes, instead of the shared `visuals.widgets` hover/drag strokes. |
+| 0039 | Serein | `epaint`, `egui` | Lowers the glyph atlas byte budget from 16 MiB to 6 MiB and adds `Fonts::trim_atlas_if_over` / `Context::trim_font_atlas_if_over`, described below. |
+| 0040 | Serein | `egui-wgpu` | Drops unselected `available_adapters` in `RenderState::create` right after device creation so unused GPUs/WARP do not stay resident, described below. |
+| 0041 | Serein | `eframe`, `egui-wgpu` | Treats invisible/minimized windows as hidden after first show (`EpiIntegration::pending_first_show`), drops the root swapchain via `Painter::drop_surface`, and skips zero-sized texture deltas in `update_textures_without_painting`, described below. |
 
 ## Serein patch: RTL shaping metadata
 
@@ -80,11 +83,16 @@ Upstream starts the shared glyph atlas over only when 80% of its rows are used. 
 `max_texture_side` (8192 with egui-wgpu's limits), so it could hold 256 MiB in RAM plus the same
 texture on the GPU before that, mostly glyphs from text no longer shown. An installed Serein had
 grown it to 8192×512 (16 MiB each side) after 23 hours. `Fonts::begin_pass` now also starts it
-over past 16 MiB, at most once per 600 passes since the previous clear. Text that outgrows the
+over past 6 MiB (lowered from 16 MiB by patch 0039), at most once per 600 passes since the previous clear. Text that outgrows the
 budget again within that wait doubles the next wait (up to 4,800 passes) instead of being
 rasterized again every few passes; a clear that holds for a whole wait restores 600. The wait
 counts passes, not time: an app that stops painting keeps its atlas until it paints again,
-and a session painting once a second may keep an oversized atlas for up to 80 minutes. Clears bump
+and a session painting once a second may keep an oversized atlas for up to 80 minutes. Patch 0039
+also adds `Fonts::trim_atlas_if_over(max_bytes)` and `Context::trim_font_atlas_if_over(max_bytes)`:
+when `width * height * 4 > max_bytes`, `Fonts::trim_atlas_if_over` clears the atlas immediately,
+and `Context::trim_font_atlas_if_over` wraps it and queues the replacement `TextureId::default()`
+delta in `tex_manager` so hidden or minimized passes can reclaim GPU VRAM without waiting for the
+next paint. Clears bump
 `layout_generation` and empty the galley caches like the existing reset, so caches outside egui
 that keep galleys must key on `layout_generation` (Serein's composer and RTL caches do).
 
@@ -194,10 +202,17 @@ treated the same. Hovered files describe the latest drag state. The
 winit input adapter combines consecutive raw mouse deltas, including when the app skips
 motion-only repaints.
 
-A window counts as hidden when it reports itself minimized or occluded. The hidden path was
-designed and measured on macOS. winit reports no occlusion on Windows, so a Windows window
-hidden to the tray with `ViewportCommand::Visible(false)` but not minimized can still take
-full passes.
+A window skips painting when it reports itself minimized or occluded (`ViewportInfo::visible()`)
+or invisible (`is_invisible_or_minimized`). Patch 0041 checks `is_invisible_or_minimized(window)` in
+both `WgpuWinitRunning::run_ui_and_paint` and `is_viewport_or_descendant_visible`, bypassed while
+`show_after_first_paint` or `EpiIntegration::pending_first_show()` is true so the initial hidden
+root window still paints its first frame before `post_rendering` shows it. When `window_hidden`
+is true (invisible or minimized after first show) once `render_state` exists, `Painter::set_window`
+is skipped, the root viewport's swapchain and depth/MSAA views are released via
+`Painter::drop_surface(viewport_id)` (which polls the device with `wgpu::PollType::Poll`), and
+`update_textures_without_painting` skips `0×0` texture deltas. Occlusion alone skips painting
+without releasing the swapchain. The swapchain is recreated lazily when the window becomes visible
+again.
 
 The wgpu backend applies texture updates and frees during logic-only passes without presenting
 a frame. If a paint attempt cannot acquire a surface texture, it still submits queued writes and
@@ -245,7 +260,8 @@ and adapters belong to their instance, so an app had to load all of them to keep
 `WgpuSetupCreateNew::fallback` makes the setup to use when the first window's surface, adapter or
 device fails with the current one; `Painter` then replaces the instance and creates the surface
 again. Without a fallback, the default, nothing changes. Serein (`apps/desktop/src/gpu.rs`) uses it
-on Linux to try Vulkan, or the chosen API, before it loads the drivers of the others.
+on Linux and Windows to try Vulkan or DirectX 12, or the chosen API, before it loads the drivers
+of the others.
 
 ## Serein patch: resize line stroke
 
@@ -290,6 +306,13 @@ family whose faces share their source's bytes and differ only in that ramp, and 
 text on accent fills in the twin (`design::ink_family`), so labels do not move. Color glyphs
 still skip the transfer, and `egui`'s debug font tweak UI leaves the new field at its default.
 Layout, shaping and atlas budgeting are unchanged.
+
+## Serein patch: drop unselected wgpu adapters
+
+Patch 0040: on non-wasm targets, `RenderState::create` drops `available_adapters` right after
+`Renderer::new` and stores `available_adapters: Vec::new()`, preserving the struct layout while
+releasing unused secondary GPU, WARP, and fallback adapter handles instead of keeping them
+resident for the process lifetime.
 
 ## Updating
 

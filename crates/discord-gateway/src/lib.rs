@@ -2678,6 +2678,10 @@ async fn run_session(
 										emit(Event::GuildStickers { guild: guild.id, stickers: Vec::new() })?;
 										emit(Event::GuildEmojis { guild: guild.id, emojis: Vec::new() })?;
 										emit(Event::Permissions(client_core::permissions::Event::UnavailableGuild(guild.id)))?;
+										if guild.unavailable != Some(true) {
+											known_guilds.remove(&guild.id);
+											emit(Event::GuildRemoved(guild.id))?;
+										}
 									}
 									"GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" => {
 										let (guild,role)=permissions::role(packet.d.get().as_bytes()).map_err(|_|Failure::Protocol)?;
@@ -3409,7 +3413,7 @@ mod tests {
                     (29,"GUILD_UPDATE",json!({"id":"2","owner_id":"7"})),
                     (30,"PASSIVE_UPDATE_V2",json!({"guild_id":"2","updated_members":[{"user":{"id":"1","username":"Synthetic"},"roles":[],"communication_disabled_until":null}]})),
                     (31,"READY_SUPPLEMENTAL",json!({"guilds":[{"id":"2"}],"merged_members":[[{"user_id":"1","roles":[]}]]})),
-                    (32,"GUILD_DELETE",json!({"id":"2"})),
+                    (32,"GUILD_DELETE",json!({"id":"2","unavailable":true})),
                     (33,"GUILD_CREATE",json!({"id":"2","owner_id":"7","roles":[{"id":"2","permissions":"68608"}],"members":[{"user":{"id":"1","username":"Synthetic"},"roles":[]}],"channels":[{"id":"4","type":0,"name":"Synthetic channel","position":0,"parent_id":null,"last_message_id":"9","permission_overwrites":[]}]})),
                 ] {send(&mut socket,json!({"op":0,"t":name,"s":sequence,"d":data})).await;}
                 // A stale replay must neither change counts nor regress the heartbeat cursor.
@@ -3516,6 +3520,85 @@ mod tests {
             assert_eq!(reaction_changes.load(std::sync::atomic::Ordering::Relaxed),4);
             assert_eq!(thread_events.load(std::sync::atomic::Ordering::Relaxed),8);
         }).await.unwrap();
+	}
+
+	#[tokio::test]
+	async fn guild_delete_without_unavailable_removes_guild_and_channels() {
+		timeout(Duration::from_secs(15), async {
+			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+			let endpoint = format!("ws://{}/", listener.local_addr().unwrap());
+			let (client_finished, terminal_observed) = tokio::sync::oneshot::channel();
+			let server = async {
+				let (stream, _) = listener.accept().await.unwrap();
+				let mut socket = accept_async(stream).await.unwrap();
+				send(
+					&mut socket,
+					json!({"op":10,"d":{"heartbeat_interval":60000}}),
+				)
+				.await;
+				assert_eq!(packet(&mut socket).await["op"], 2);
+				let mut initial = ready(1, "synthetic-session");
+				initial["d"]["guilds"] = json!([{
+					"id": "2",
+					"name": "Temp guild",
+					"roles": [{"id": "2", "permissions": "68608"}],
+					"channels": [{
+						"id": "4",
+						"type": 0,
+						"name": "general",
+						"position": 0,
+						"parent_id": null,
+						"last_message_id": null,
+						"permission_overwrites": []
+					}]
+				}]);
+				initial["d"]["merged_members"] = json!([[{"user_id": "1", "roles": []}]]);
+				send(&mut socket, initial).await;
+				send(
+					&mut socket,
+					json!({"op": 0, "t": "GUILD_DELETE", "s": 2, "d": {"id": "2"}}),
+				)
+				.await;
+				acknowledge(&mut socket, 2).await;
+				socket
+					.send(Frame::Close(Some(CloseFrame {
+						code: CloseCode::from(4004),
+						reason: "done".into(),
+					})))
+					.await
+					.unwrap();
+				terminal_observed.await.unwrap();
+			};
+			let state = std::sync::Mutex::new(client_core::State::default());
+			let client = run_inner(
+				Arc::new(
+					SessionSecret::from_owner_input("synthetic-owner-session".into()).unwrap(),
+				),
+				"wss://gateway.discord.gg/".into(),
+				watch::channel(None).1,
+				mpsc::channel(1).1,
+				None,
+				|event| {
+					let mut state = state.lock().unwrap();
+					let generation = state.generation;
+					state.apply(client_core::Envelope { generation, event });
+					Ok(())
+				},
+				Some(&endpoint),
+			);
+			let client = async {
+				let result = client.await;
+				let _ = client_finished.send(());
+				result
+			};
+			let (result, ()) = tokio::join!(client, server);
+			assert_eq!(result, Err(Failure::Expired));
+			let state = state.into_inner().unwrap();
+			assert!(state.guilds.is_empty());
+			assert!(state.channels.is_empty());
+		})
+		.await
+		.unwrap();
 	}
 
 	#[tokio::test]

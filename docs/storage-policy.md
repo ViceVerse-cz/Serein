@@ -156,8 +156,8 @@ enqueue timestamp, and expire in that queue after two seconds. None of this is p
 Leaving a conversation keeps its unsent reply target and staged files in session RAM for
 the next visit. Parked reply targets are message IDs only, at most 64, keyed by session
 generation and channel; one is restored only while the conversation still accepts messages
-and its target is not known to be deleted. Parked attachments keep at most 8 conversations
-and 64 MiB of in-memory pasted bytes and thumbnails together; chosen files hold only their
+and its target is not known to be deleted. Parked attachments keep at most 4 conversations
+and 16 MiB of in-memory pasted bytes and thumbnails together; chosen files hold only their
 inspected metadata. The oldest conversation's files are removed first, and a selection
 larger than the whole budget is removed when leaving, each with an error notice. Files
 return only to the generation and channel they were staged in. Disconnect, a session
@@ -305,17 +305,17 @@ Existing frame/audio byte limits, encryption gates and capture cleanup still app
 
 ## Image decoder lifetime and stream frame reuse (October 2, 2026)
 
-Each image worker still admits eight loads. Blocking image decoders now share
-eight process-wide slots across worker/account replacement. A slot belongs to
+Each image worker still admits four loads. Blocking image decoders now share
+four process-wide slots across worker/account replacement. A slot belongs to
 the actual blocking closure until it finishes, even if its async waiter is
 aborted. Waiting admission is cancellable and releases its captured input.
 This includes Lottie, still, animation and native thumbnail decoding; it does
 not change download concurrency, decoder byte budgets or the result queue.
 Encoded input, completed results, UI textures and driver memory remain additional.
-Eight slots are an admission ceiling, not a whole-process RAM limit.
+Four slots are an admission ceiling, not a whole-process RAM limit.
 Each load reads its own cached file on a blocking thread, so a large stored clip no longer
 holds up dispatch; the worker loop still owns writes, pruning, clears and size accounting. The
-download client keeps up to eight idle connections per host, one per concurrent load.
+download client keeps up to four idle connections per host, one per concurrent load.
 
 Screen watching keeps one reused copy of the latest native picture (NV12/I420,
 at most 3,110,400 bytes at 1080p). The UI uploads it to the GPU under the slot lock, so
@@ -1050,16 +1050,16 @@ until completion; capacity defers new requests rather than evicting pending work
 Failed entries expire five seconds after failure, permitting an on-demand retry.
 
 Current image limits include the GIF and larger-viewer features added after September 10.
-One coordinator owns disk access while up to eight credential-free download/decode jobs overlap.
+One coordinator owns disk access while up to four credential-free download/decode jobs overlap.
 The request channel and coordinator backlog each hold at most 1,024 keys; viewer keys run before inline keys.
 Ordinary encoded bodies are capped at 2 MiB. Animation bodies are capped at 16 MiB.
 A still message picture accepts at most 32 MiB encoded.
-Eight overlapping downloads can hold one body each, separately from decoder memory.
+Four overlapping downloads can hold one body each, separately from decoder memory.
 The completed encoded source is released before waiting to deliver its decoded result.
-Decoded results have a shared 128-item / 128 MiB allocation budget, including pixel-vector
+Decoded results have a shared 128-item / 68 MiB allocation budget, including pixel-vector
 capacity, frame/key metadata and the result being consumed by the UI. Final results wait for
 capacity and remain cancellable; optional first-frame previews are skipped when either bound
-is full. Pending results schedule another UI frame after a partial drain. The eight active
+is full. Pending results schedule another UI frame after a partial drain. The four active
 or completed jobs and one coordinator result waiting for admission are additional working
 sets, not part of that queue ceiling; this is not a whole-process memory cap.
 Avatar/icon decoding accepts at most 512 KiB encoded, 256×256 source, 1 MiB decoder
@@ -1067,11 +1067,11 @@ allocations and 128×128 output. An avatar drawn above 128 physical pixels (a pr
 allocations and a 512-pixel output edge. A still message picture allows an 8192 canvas and 128 MiB of decoder allocations.
 The size ladder is 32, 64, 128, 256, 368, 512, 720, 1024, 1440, 2048, 2880, and 4096.
 The requested rung is never longer than the file.
-Inline stills keep 384 images and 96 MiB.
-Inline animations keep 96 clips and 128 MiB.
-One inline clip keeps 240 frames and 40 MiB.
-The viewer lane keeps 128 MiB and drops those pixels on the first frame the viewer is not painted.
-One viewer clip keeps 240 frames and 96 MiB.
+Inline stills keep 192 images and 32 MiB.
+Inline animations keep 32 clips and 32 MiB.
+One inline clip keeps 240 frames and 16 MiB.
+The viewer lane has a 48 MiB soft limit (preserving the current rendition even when it exceeds `VIEWER_BYTES`, such as a 4096×4096 RGBA still at 64 MiB) and drops those pixels on the first frame the viewer is not painted.
+One viewer clip keeps 240 frames and 48 MiB.
 An animation that exceeds 600 frames or 3 seconds of decoding stays on its first frame.
 A gifv clip the platform decoder rejects is not retried; the embed shows its GIF or poster.
 GIF, WebP, and ISO-BMFF clips share that frame budget.
@@ -2094,10 +2094,10 @@ state. Windows keeps at most four owned 32×32 icons and one fixed 128-code-unit
 tooltip descriptor. Background voice/tray logic runs once per event tick; active
 calls request a 50 ms repaint. These ticks neither open audio devices nor create
 new network payloads.
-Bundled scalable emoji retain the existing 1,024-item / 16 MiB emoji texture LRU.
+Bundled scalable emoji retain the existing 512-item / 8 MiB emoji texture LRU.
 Their local-only request keys select 64, 128 or 256-pixel renditions. Each SVG has
-a 64 KiB decompression/window limit and shares the media worker’s eight decode
-permits, 1,024-item bounded requests and 128-item / 128 MiB result queue. No runtime
+a 64 KiB decompression/window limit and shares the media worker’s four decode
+permits, 1,024-item bounded requests and 128-item / 68 MiB result queue. No runtime
 network or disk cache is used for this bundled artwork, including in offline demo.
 
 ## Plugin start screen (preview)

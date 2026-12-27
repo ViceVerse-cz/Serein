@@ -290,6 +290,11 @@ impl RenderState {
 
         let renderer = Renderer::new(&device, target_format, options);
 
+        // Drop unselected adapters now so unused GPU devices (e.g. secondary GPU / WARP / WGL)
+        // do not stay alive for the rest of the process lifetime.
+        #[cfg(not(target_arch = "wasm32"))]
+        drop(available_adapters);
+
         // On wasm, depending on feature flags, wgpu objects may or may not implement sync.
         // It doesn't make sense to switch to Rc for that special usecase, so simply disable the lint.
         #[allow(clippy::allow_attributes, clippy::arc_with_non_send_sync)] // For wasm
@@ -297,7 +302,7 @@ impl RenderState {
             instance,
             adapter,
             #[cfg(not(target_arch = "wasm32"))]
-            available_adapters,
+            available_adapters: Vec::new(),
             device,
             queue,
             target_format,

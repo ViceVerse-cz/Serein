@@ -104,7 +104,7 @@ pub struct Fonts {
 /// The atlas otherwise only starts over when 80% of its rows are used. An atlas
 /// `max_texture_side` wide (8192 on most GPUs) can then keep 256 MiB in RAM and as much
 /// again on the GPU, mostly glyphs that a long-running app no longer shows.
-const ATLAS_BUDGET_BYTES: usize = 16 * 1024 * 1024;
+const ATLAS_BUDGET_BYTES: usize = 6 * 1024 * 1024;
 
 /// Text that needs more than the budget is rasterized again at most once per wait. The wait
 /// doubles while that keeps happening, up to 8 times this, and returns here once a clear
@@ -267,6 +267,18 @@ impl Fonts {
     /// Call at the end of each frame (before painting) to get the change to the font texture since last call.
     pub fn font_image_delta(&mut self) -> Option<crate::ImageDelta> {
         self.fonts.glyphs.take_delta()
+    }
+
+    /// Clear the glyph atlas if its image exceeds `max_bytes`, returning `true` if cleared.
+    pub fn trim_atlas_if_over(&mut self, max_bytes: usize) -> bool {
+        let [width, height] = self.fonts.glyphs.atlas().resolution();
+        if width * height * 4 > max_bytes {
+            self.fonts.glyphs.clear();
+            self.atlas_cleared();
+            true
+        } else {
+            false
+        }
     }
 
     #[inline]

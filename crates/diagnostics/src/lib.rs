@@ -16,7 +16,7 @@ use std::{
 	path::{Path, PathBuf},
 	sync::{
 		Condvar, Mutex, MutexGuard, OnceLock,
-		atomic::{AtomicU8, Ordering},
+		atomic::{AtomicBool, AtomicU8, Ordering},
 	},
 	time::{Duration, Instant},
 };
@@ -221,6 +221,16 @@ fn executable_directory() -> Option<PathBuf> {
 /// still needs its evidence; the caller can then name the file that ended up in use.
 pub fn install(level: Level, directory: PathBuf) {
 	let sink = sink();
+	if level == Level::Off && !sink.writer_started.load(Ordering::Acquire) {
+		sink.level.store(Level::Off.code(), Ordering::Relaxed);
+		let mut shared = sink.lock();
+		shared.destination = shared.destination.wrapping_add(1);
+		shared.install = None;
+		shared.directory = None;
+		shared.status = InstallStatus::Ready;
+		return;
+	}
+	ensure_writer(sink);
 	sink.configure(level, directory);
 	set_level(level);
 	sink.wake.notify_all();
@@ -438,6 +448,9 @@ fn reparse(meta: &std::fs::Metadata) -> bool {
 /// Applies a level chosen in Settings; it takes effect for the next record.
 pub fn set_level(level: Level) {
 	let sink = sink();
+	if level != Level::Off {
+		ensure_writer(sink);
+	}
 	let previous = Level::from_code(sink.level.swap(level.code(), Ordering::Relaxed));
 	if previous != level {
 		record_fields(
@@ -504,18 +517,21 @@ pub fn record_fields(
 	if !sink.enabled(level) {
 		return;
 	}
+	ensure_writer(sink);
 	sink.push(format_line(&clock(), category, level, label, fields));
 }
 
 fn sink() -> &'static Sink {
 	static SINK: OnceLock<&'static Sink> = OnceLock::new();
-	SINK.get_or_init(|| {
-		let sink: &'static Sink = Box::leak(Box::new(Sink::new()));
+	SINK.get_or_init(|| Box::leak(Box::new(Sink::new())))
+}
+
+fn ensure_writer(sink: &'static Sink) {
+	if !sink.writer_started.swap(true, Ordering::AcqRel) {
 		let _ = std::thread::Builder::new()
 			.name("serein-log".into())
 			.spawn(move || writer(sink));
-		sink
-	})
+	}
 }
 
 /// The one writer: it parks until lines arrive and is the only thread that opens the file. It
@@ -578,6 +594,7 @@ struct Shared {
 
 struct Sink {
 	level: AtomicU8,
+	writer_started: AtomicBool,
 	shared: Mutex<Shared>,
 	wake: Condvar,
 }
@@ -594,6 +611,7 @@ impl Sink {
 	fn new() -> Self {
 		Self {
 			level: AtomicU8::new(Level::Off.code()),
+			writer_started: AtomicBool::new(false),
 			shared: Mutex::new(Shared {
 				queue: VecDeque::new(),
 				queue_bytes: 0,

@@ -2946,6 +2946,27 @@ impl Context {
         self.read(|ctx| Arc::clone(&ctx.tex_manager.0))
     }
 
+    /// Shrink the shared font atlas back to its initial small allocation if it exceeds `max_bytes`,
+    /// queueing the texture replacement immediately so hidden/minimized passes also reclaim GPU VRAM.
+    pub fn trim_font_atlas_if_over(&self, max_bytes: usize) -> bool {
+        self.write(|ctx| {
+            let Some(fonts) = ctx.fonts.as_mut() else {
+                return false;
+            };
+            if fonts.trim_atlas_if_over(max_bytes) {
+                if let Some(font_image_delta) = fonts.font_image_delta() {
+                    ctx.tex_manager
+                        .0
+                        .write()
+                        .set(TextureId::default(), font_image_delta);
+                }
+                true
+            } else {
+                false
+            }
+        })
+    }
+
     // ---------------------------------------------------------------------
 
     /// Constrain the position of a window/area so it fits within the provided boundary.

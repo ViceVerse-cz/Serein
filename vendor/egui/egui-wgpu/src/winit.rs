@@ -855,6 +855,22 @@ impl Painter {
         }
     }
 
+    /// Releases the swapchain surface and per-viewport target attachments for a hidden viewport.
+    /// [`Self::set_window`] recreates them lazily when the viewport becomes visible again.
+    pub fn drop_surface(&mut self, viewport_id: ViewportId) {
+        let removed = self.surfaces.remove(&viewport_id).is_some();
+        self.depth_texture_view.remove(&viewport_id);
+        self.msaa_texture_view.remove(&viewport_id);
+        if self.buffers_of.is_some_and(|(id, _, _)| id == viewport_id) {
+            self.buffers_of = None;
+        }
+        if removed {
+            if let Some(render_state) = &self.render_state {
+                let _ = render_state.device.poll(wgpu::PollType::Poll);
+            }
+        }
+    }
+
     /// Apply texture changes while the window has no frame to paint.
     pub fn update_textures_without_painting(&self, delta: &mut epaint::textures::TexturesDelta) {
         let Some(render_state) = &self.render_state else {
@@ -874,6 +890,9 @@ impl Painter {
         #[expect(clippy::iter_over_hash_type)]
         for (id, image_deltas) in delta.set.drain() {
             for image_delta in image_deltas {
+                if image_delta.image.width() == 0 || image_delta.image.height() == 0 {
+                    continue;
+                }
                 renderer.update_texture(
                     &render_state.device,
                     &render_state.queue,

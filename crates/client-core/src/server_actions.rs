@@ -561,7 +561,7 @@ impl State {
 		self.status = status;
 		Ok(())
 	}
-	fn remove_server(&mut self, guild: Id) {
+	pub(crate) fn remove_server(&mut self, guild: Id) {
 		let removed = self
 			.channels
 			.iter()
@@ -573,6 +573,11 @@ impl State {
 			self.arrived_home();
 		}
 		self.guilds.retain(|g| g.id != guild);
+		if self.guilds.capacity() > self.guilds.len().saturating_mul(2).max(16) {
+			self.guilds.shrink_to_fit();
+		}
+		self.last_viewed_channels.retain(|(g, _)| *g != guild);
+		self.notification_preferences.forget_guild(guild);
 		self.permissions.guilds.remove(&guild);
 		self.permissions.clear_cache();
 		self.invalidate_navigation();

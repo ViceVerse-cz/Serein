@@ -10,15 +10,15 @@ use std::{
 	time::{Duration, Instant},
 };
 
-const MAX_WINDOWS: usize = 8; // The shared row/byte budget below evicts sooner for long windows.
-/// Hover preloads may hold only a few windows, so a sweep cannot push out visited conversations.
-const MAX_SPECULATIVE: usize = 3;
+const MAX_WINDOWS: usize = 4; // The shared row/byte budget below evicts sooner for long windows.
+/// Hover preloads may hold only one window, so a sweep cannot push out visited conversations.
+const MAX_SPECULATIVE: usize = 1;
 /// ponytail: trusting an untouched window assumes the gateway delivered every edit, deletion and
 /// reaction for the channel since it was parked (unverified for very large guilds). The age cap
 /// bounds that risk; a per-channel server revision would allow longer trust.
 const TRUST_AGE: Duration = Duration::from_secs(5 * 60);
-const MAX_ROWS: usize = 1500 - 25; // Reserve the one bounded search/pins page.
-const MAX_BYTES: usize = 16 * 1024 * 1024 - 66 * 1024; // Page plus query/view metadata.
+const MAX_ROWS: usize = 1025 - 25; // Reserve the one bounded search/pins page.
+const MAX_BYTES: usize = 8 * 1024 * 1024 - 66 * 1024; // Page plus query/view metadata.
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Identity {
@@ -120,7 +120,28 @@ impl State {
 
 	/// Drop dormant previews when disk history is cleared; preserve the visible conversation.
 	pub fn clear_cached_history(&mut self) {
+		for entry in &self.resident.entries {
+			self.preload.conversations.forget(entry.identity.id);
+		}
 		self.resident = Windows::default();
+	}
+	/// Drop dormant previews while hidden without discarding nonrecoverable deleted
+	/// messages retained by Message Delete Protector.
+	pub fn clear_hidden_cached_history(&mut self) {
+		let mut kept = VecDeque::new();
+		for entry in std::mem::take(&mut self.resident.entries) {
+			if entry.timeline.has_preserved_deleted() {
+				kept.push_back(entry);
+			} else {
+				self.preload.conversations.forget(entry.identity.id);
+			}
+		}
+		if kept.is_empty() {
+			self.resident = Windows::default();
+		} else {
+			kept.shrink_to_fit();
+			self.resident.entries = kept;
+		}
 	}
 	/// Updates or clears `user`'s cached author nickname across dormant windows in `guild`.
 	pub(crate) fn refresh_resident_author_nick(&mut self, guild: Id, user: Id, nick: Option<&str>) {
@@ -1052,5 +1073,38 @@ mod tests {
 		assert_eq!(state.freshness, Freshness::Fresh);
 		assert_eq!(state.resident_window_count(), 0);
 		assert!(!state.channels.iter().any(|channel| channel.id == Id(2)));
+	}
+
+	#[test]
+	fn hidden_trim_preserves_deleted_messages_and_forgets_dropped_preloads() {
+		let mut state = state();
+		state.set_preserve_deleted_messages(true);
+		load(&mut state, 1);
+		load(&mut state, 2);
+		apply(
+			&mut state,
+			Event::Delete {
+				channel: Id(1),
+				id: Id(1001),
+			},
+		);
+		load(&mut state, 3);
+		assert_eq!(state.resident_window_count(), 2);
+
+		let now = Instant::now();
+		state.preload_conversation(None, Some(Id(2)), now);
+		assert!(state.preload_conversation(None, Some(Id(2)), now).is_none());
+
+		state.clear_hidden_cached_history();
+		assert_eq!(state.resident_window_count(), 1);
+		assert!(state.resident_timeline(Id(1)).is_some());
+		assert!(state.resident_timeline(Id(2)).is_none());
+		assert!(
+			state.preload_conversation(None, Some(Id(2)), now).is_some(),
+			"dropped channel preload attempt must be forgotten"
+		);
+
+		assert!(state.select(Id(1)).is_none());
+		assert!(state.timeline.get_display(Id(1001)).is_some());
 	}
 }

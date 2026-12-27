@@ -14,9 +14,9 @@ use model::{GpuPreference, GraphicsApi};
 
 /// Apply rendering preferences while preserving eframe's device requirements.
 ///
-/// On Linux every backend of an instance maps its drivers, and the OpenGL one alone brings Mesa's
-/// Gallium and LLVM. Start with the backend that normally wins and load the others only when it
-/// cannot draw the window well.
+/// On Linux and Windows every backend of an instance maps its drivers (Mesa's Gallium/LLVM or a
+/// Windows OpenGL ICD). Start with the backend that normally wins and load the others only when
+/// it cannot draw the window with a suitable hardware GPU.
 pub fn setup(
 	preference: GpuPreference,
 	api: GraphicsApi,
@@ -37,11 +37,16 @@ pub fn setup(
 		let adapter = best(preference, None, adapters, surface)
 			.ok_or_else(|| format!("no {first:?} adapter can draw this window"))?;
 		let info = adapter.get_info();
+		let gpus = if first == wgpu::Backend::Dx12 {
+			1
+		} else {
+			platform::vulkan_drivers::gpu_count()
+		};
 		if !settles(
 			&info,
 			prefer_integrated(preference),
 			api != GraphicsApi::Automatic,
-			platform::vulkan_drivers::gpu_count(),
+			gpus,
 		) {
 			return Err(format!("{} may not be the best adapter", describe(&info)));
 		}
@@ -61,10 +66,15 @@ fn first_backend(
 	environment: Option<wgpu::Backends>,
 	candidates: wgpu::Backends,
 ) -> Option<wgpu::Backend> {
-	if !cfg!(target_os = "linux") || environment.is_some() {
+	if !cfg!(any(target_os = "linux", target_os = "windows")) || environment.is_some() {
 		return None;
 	}
-	let first = backend(api).unwrap_or(wgpu::Backend::Vulkan);
+	let default_backend = if cfg!(target_os = "windows") {
+		wgpu::Backend::Dx12
+	} else {
+		wgpu::Backend::Vulkan
+	};
+	let first = backend(api).unwrap_or(default_backend);
 	(candidates.contains(first.into()) && candidates != first.into()).then_some(first)
 }
 
@@ -171,11 +181,20 @@ fn selection_rank(
 	)
 }
 
+/// Caps the DX12 shader-visible CBV/SRV/UAV descriptor heap; egui needs far fewer than 1M slots.
+const DX12_MAX_NON_SAMPLER_BINDINGS: u32 = 16_384;
+
 fn configure_memory(backend: wgpu::Backend, descriptor: &mut wgpu::DeviceDescriptor<'_>) {
 	if matches!(backend, wgpu::Backend::Dx12 | wgpu::Backend::Vulkan) {
 		// Smaller allocation blocks, not a cap on texture sizes or total memory.
 		// On integrated GPUs Vulkan device memory is backed directly by system RAM.
 		descriptor.memory_hints = wgpu::MemoryHints::MemoryUsage;
+	}
+	if backend == wgpu::Backend::Dx12 {
+		descriptor.required_limits.max_non_sampler_bindings = descriptor
+			.required_limits
+			.max_non_sampler_bindings
+			.min(DX12_MAX_NON_SAMPLER_BINDINGS);
 	}
 }
 
@@ -216,9 +235,12 @@ fn prefer_integrated(preference: GpuPreference) -> bool {
 	match preference {
 		GpuPreference::PowerSaving => true,
 		GpuPreference::HighPerformance => false,
-		// The diagnostic override only applies when the person did not choose explicitly.
-		GpuPreference::Automatic => wgpu::PowerPreference::from_env()
-			.is_some_and(|preference| preference == wgpu::PowerPreference::LowPower),
+		// On Windows laptops, prefer the integrated GPU for a 2D chat client unless overridden.
+		GpuPreference::Automatic => match wgpu::PowerPreference::from_env() {
+			Some(wgpu::PowerPreference::LowPower) => true,
+			Some(wgpu::PowerPreference::HighPerformance) => false,
+			_ => cfg!(target_os = "windows"),
+		},
 	}
 }
 
@@ -353,6 +375,17 @@ mod tests {
 			);
 			assert_eq!(first(GraphicsApi::OpenGl, None), Some(wgpu::Backend::Gl));
 		}
+		if cfg!(target_os = "windows") {
+			let win_candidates = wgpu::Backends::DX12 | wgpu::Backends::GL;
+			assert_eq!(
+				first_backend(GraphicsApi::Automatic, None, win_candidates),
+				Some(wgpu::Backend::Dx12)
+			);
+			assert_eq!(
+				first_backend(GraphicsApi::OpenGl, None, win_candidates),
+				Some(wgpu::Backend::Gl)
+			);
+		}
 		assert_eq!(first(GraphicsApi::Automatic, Some(candidates)), None);
 
 		let discrete = info(wgpu::DeviceType::DiscreteGpu, wgpu::Backend::Vulkan);
@@ -387,7 +420,15 @@ mod tests {
 			configure_memory(backend, &mut descriptor);
 			assert_eq!(descriptor.label, inherited.label);
 			assert_eq!(descriptor.required_features, inherited.required_features);
-			assert_eq!(descriptor.required_limits, inherited.required_limits);
+			if backend == wgpu::Backend::Dx12 {
+				let expected_limits = wgpu::Limits {
+					max_non_sampler_bindings: DX12_MAX_NON_SAMPLER_BINDINGS,
+					..inherited.required_limits.clone()
+				};
+				assert_eq!(descriptor.required_limits, expected_limits);
+			} else {
+				assert_eq!(descriptor.required_limits, inherited.required_limits);
+			}
 			if matches!(backend, wgpu::Backend::Dx12 | wgpu::Backend::Vulkan) {
 				assert!(matches!(
 					descriptor.memory_hints,
