@@ -8231,7 +8231,7 @@ impl eframe::App for Desktop {
 				self.uploads.set_spoiler(key, spoiler);
 			}
 			if let Some(index) = self.messaging.remove_attachment_index.take()
-				&& index.0 == self.state.selected
+				&& Some(index.0) == self.state.selected
 			{
 				self.uploads.remove_from_tray(
 					index.1,

@@ -1241,7 +1241,12 @@ impl Uploads {
 		tray: &mut ui::MessagingUi,
 		demo: bool,
 	) {
-		if !demo || self.selection().is_some() || !tray.attachment_keys.is_empty() {
+		if self.selection().is_some()
+			|| !demo
+				&& !(tray.attachment_keys.is_empty()
+					&& tray.attachment_files.len() == tray.attachment_previews.len()
+					&& tray.attachment_files.len() == tray.attachment_spoilers.len())
+		{
 			if self
 				.selected
 				.get(index)
@@ -1255,18 +1260,24 @@ impl Uploads {
 			return;
 		}
 
-		// Synthetic fixtures can stage files directly in the tray.
-		if tray.attachment_keys.get(index).copied() == Some(key) {
-			if index < tray.attachment_files.len() {
-				tray.attachment_files.remove(index);
-			}
-			tray.attachment = tray.attachment_files.first().cloned();
-			if index < tray.attachment_previews.len() {
-				tray.attachment_previews.remove(index);
-			}
-			if index < tray.attachment_spoilers.len() {
-				tray.attachment_spoilers.remove(index);
-			}
+		// Synthetic fixtures can stage files directly in the tray, with or without keys.
+		if !tray.attachment_keys.is_empty()
+			&& tray.attachment_keys.get(index).copied() != Some(key)
+		{
+			return;
+		}
+		if index < tray.attachment_files.len() {
+			tray.attachment_files.remove(index);
+		}
+		if !tray.attachment_keys.is_empty() && index < tray.attachment_keys.len() {
+			tray.attachment_keys.remove(index);
+		}
+		tray.attachment = tray.attachment_files.first().cloned();
+		if index < tray.attachment_previews.len() {
+			tray.attachment_previews.remove(index);
+		}
+		if index < tray.attachment_spoilers.len() {
+			tray.attachment_spoilers.remove(index);
 		}
 	}
 

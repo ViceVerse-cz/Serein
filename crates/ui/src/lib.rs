@@ -1324,6 +1324,8 @@ impl MessagingUi {
 			self.attachment = Some((filename.to_owned(), bytes));
 		}
 		self.attachment_files.push((filename.to_owned(), bytes));
+		let key = self.attachment_keys.last().copied().unwrap_or(0) + 1;
+		self.attachment_keys.push(key);
 		self.attachment_spoilers
 			.push(filename.starts_with("SPOILER_"));
 		self.attachment_previews
@@ -1492,6 +1494,7 @@ impl MessagingUi {
 			});
 			self.attachment = None;
 			self.attachment_files.clear();
+			self.attachment_keys.clear();
 			self.attachment_spoilers.clear();
 			self.attachment_previews.clear();
 			self.attachment_textures.clear();

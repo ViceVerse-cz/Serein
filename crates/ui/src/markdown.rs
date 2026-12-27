@@ -953,10 +953,11 @@ fn escape_bare_quotes(input: &str) -> std::borrow::Cow<'_, str> {
 	}
 }
 
-/// Text that can carry bold normalization, tagged with its link/image-label nesting depth.
+/// Text that can carry bold normalization, tagged with its enclosing link/image label.
 struct TextRange {
 	range: std::ops::Range<usize>,
-	context: usize,
+	/// Start of the enclosing link/image label, or `None` for prose.
+	context: Option<usize>,
 }
 
 /// Move trailing horizontal whitespace outside a Discord bold span before CommonMark parses it.
@@ -974,7 +975,7 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 	// Link labels emit text events, while URLs, reference definitions and code do not.
 	let mut text: Vec<TextRange> = Vec::new();
 	let mut implicit_reference_end = 0;
-	let mut label_depth = 0usize;
+	let mut label_end = None;
 	for (count, (event, range)) in Parser::new_ext(&protected, Options::ENABLE_STRIKETHROUGH)
 		.into_offset_iter()
 		.enumerate()
@@ -984,26 +985,24 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		}
 		match event {
 			Event::Start(Tag::Link { link_type, .. } | Tag::Image { link_type, .. }) => {
-				label_depth += 1;
+				label_end = Some(range.end);
 				if matches!(link_type, LinkType::Shortcut | LinkType::Collapsed) {
 					// In shorthand references the label doubles as the lookup key.
 					implicit_reference_end = implicit_reference_end.max(range.end);
 				}
 			}
 			Event::End(TagEnd::Link | TagEnd::Image) => {
-				label_depth = label_depth.saturating_sub(1);
+				label_end = None;
 			}
 			Event::Text(_) if range.start >= implicit_reference_end => {
+				let context = label_end;
 				if let Some(previous) = text.last_mut()
 					&& previous.range.end == range.start
-					&& previous.context == label_depth
+					&& previous.context == context
 				{
 					previous.range.end = range.end;
 				} else {
-					text.push(TextRange {
-						range,
-						context: label_depth,
-					});
+					text.push(TextRange { range, context });
 				}
 			}
 			_ => {}
@@ -1029,8 +1028,11 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		if context.is_none() || &protected[at..at + 2] != "**" {
 			continue;
 		}
+		let Some(context) = context else {
+			continue;
+		};
 		if let Some((start, opener_context)) = opener.take() {
-			if context == Some(opener_context) {
+			if context == opener_context {
 				let content: &str = &input[start..at];
 				if !content.contains('\n')
 					&& (before.is_some_and(|c| !c.is_whitespace())
@@ -1053,7 +1055,7 @@ fn normalize_bold_whitespace(input: &str) -> std::borrow::Cow<'_, str> {
 		if before.is_none_or(|c| c.is_whitespace() || c.is_ascii_punctuation())
 			&& after.is_some_and(|c| !c.is_whitespace())
 		{
-			opener = Some((at + 2, context.unwrap()));
+			opener = Some((at + 2, context));
 		}
 	}
 	if copied == 0 {
@@ -7146,7 +7148,13 @@ mod tests {
 		assert_eq!(strong, "a\\");
 		let cross_label = Formatted::parse("[**one](https://a.test) [two **](https://b.test)");
 		assert_eq!(cross_label.links, ["https://a.test/", "https://b.test/"]);
-		assert_eq!(cross_label.links.len(), 2);
+		let labels: Vec<&str> = cross_label
+			.spans
+			.iter()
+			.filter(|(_, style)| style.link.is_some())
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert_eq!(labels, ["**one", "two **"]);
 		for reference in ["[**100% **]", "[**100% **][]"] {
 			let parsed =
 				Formatted::parse(&format!("{reference}\n\n[**100% **]: https://example.com"));
