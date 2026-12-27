@@ -309,9 +309,9 @@ mod flatpak {
 			command.push("--start-minimized".to_owned());
 		}
 		let handle = tokio::runtime::Handle::try_current().map_err(|_| WRITE_ERROR)?;
-		let response = tokio::time::timeout(PORTAL_TIMEOUT, async {
-			// `send()` subscribes to Response before calling RequestBackground and
-			// awaits the portal's answer; only an explicit toggle may show the prompt.
+		// `send()` subscribes to Response before calling RequestBackground and
+		// awaits the portal's answer; only an explicit toggle may show the prompt.
+		let future = async {
 			Background::request()
 				.reason(REASON)
 				.auto_start(settings.enabled)
@@ -323,9 +323,10 @@ mod flatpak {
 				.send()
 				.await
 				.and_then(|request| request.response())
-		})
-		.block_on(&handle)
-		.map_err(|_| DENIED)?;
+		};
+		let response = handle
+			.block_on(tokio::time::timeout(PORTAL_TIMEOUT, future))
+			.map_err(|_| DENIED)?;
 		if response.auto_start() != settings.enabled || !response.run_in_background() {
 			return Err(DENIED);
 		}
