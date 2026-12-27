@@ -500,10 +500,11 @@ impl MessagingUi {
 							.clicked()
 							{
 								let now = ui.input(|i| i.time);
+								ui.ctx().copy_text(status.clone());
 								let until = now + 2.5;
 								self.updates.copied_status = Some(until);
 								ui.ctx()
-									.request_repaint_after(std::time::Duration::from_secs_f32(
+									.request_repaint_after(std::time::Duration::from_secs_f64(
 										(until - now).max(0.0),
 									));
 							}
