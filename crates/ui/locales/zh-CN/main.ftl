@@ -6453,6 +6453,9 @@ voice-camera-not-found = 未找到摄像头。检查连接或虚拟摄像头安�
 voice-camera-loaded = 摄像头列表已加载
 voice-camera-discovery-stopped = 摄像头查找已停止
 voice-camera-discovery-failed = 摄像头查找失败
+voice-camera-portal-unavailable = 使用默认摄像头需要桌面摄像头门户和 PipeWire。
+voice-camera-pipewire-failed = 无法通过 PipeWire 启动摄像头。
+voice-camera-portal-denied = 摄像头访问请求已被拒绝或取消。
 keybinds-status-ready = 全局语音快捷键已启用。
 keybinds-status-disabled = 全局快捷键已关闭。Serein 窗口获得焦点时可用。
 keybinds-status-wayland-pending = 请在桌面对话框中批准全局语音快捷键。
@@ -7010,6 +7013,34 @@ role-permissions-voice-messages = 发送语音消息
 role-permissions-voice-messages-detail = 成员可以发送语音消息。
 role-permissions-voice-status = 设置语音频道状态
 role-permissions-voice-status-detail = 成员可以创建和更改语音频道的状态。
+
+watch-controls = 直播控制
+watch-rate = 显示帧率（fps）
+watch-stats = 直播统计
+watch-dropped = 丢帧数
+watch-fit = 适应窗口
+watch-detached = 在独立窗口中打开
+watch-floating = 画中画
+watch-theater = 影院模式
+watch-fullscreen = 全屏
+
+screen-audio-default = 默认
+screen-audio-apps = 所选应用
+screen-audio-process-tree = 还会共享所选应用的子进程音频，包括之后启动的子进程。
+screen-audio-no-apps = 未找到应用。请开始播放并刷新。
+screen-audio-select-all = 选择列表中的所有应用
+screen-audio-share = 共享声音
+
+screen-private-preview = 私密预览
+screen-private-paused = 共享已暂停
+screen-replacement-refused = 无法共享新来源。共享仍处于暂停状态。
+screen-private-resume = 继续共享
+screen-private-current = 仍在共享
+screen-private-silent = 不共享音频
+screen-private-back = 返回
+screen-private-motion = 动作流畅
+screen-private-detail = 文字清晰
+
 active-threads-none = 此服务器没有活跃的帖子。
 channel-menu-context-move-to = 移动到…
 channel-menu-context-no-category = 无分类

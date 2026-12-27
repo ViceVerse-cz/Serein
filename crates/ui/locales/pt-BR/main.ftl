@@ -6515,6 +6515,9 @@ voice-camera-not-found = Nenhuma câmera encontrada. Verifique a conexão ou ins
 voice-camera-loaded = Câmeras carregadas
 voice-camera-discovery-stopped = Busca de câmeras interrompida
 voice-camera-discovery-failed = Falha na busca de câmeras
+voice-camera-portal-unavailable = A câmera padrão requer o portal de câmera do ambiente de trabalho e o PipeWire.
+voice-camera-pipewire-failed = Não foi possível iniciar a câmera pelo PipeWire.
+voice-camera-portal-denied = O acesso à câmera foi negado ou cancelado.
 keybinds-status-ready = Atalhos de voz globais ativados.
 keybinds-status-disabled = Atalhos globais desativados. Funcionam quando o Serein está em foco.
 keybinds-status-wayland-pending = Aprove os atalhos globais de voz na caixa de diálogo do desktop.
@@ -7090,6 +7093,34 @@ role-permissions-voice-messages = Enviar mensagens de voz
 role-permissions-voice-messages-detail = Permite que os membros enviem mensagens de voz.
 role-permissions-voice-status = Definir o status do canal de voz
 role-permissions-voice-status-detail = Permite que os membros criem e mudem o status de um canal de voz.
+
+watch-controls = Controles da transmissão
+watch-rate = Taxa de exibição (fps)
+watch-stats = Estatísticas da transmissão
+watch-dropped = Quadros perdidos
+watch-fit = Ajustar à janela
+watch-detached = Abrir em janela separada
+watch-floating = Imagem em imagem
+watch-theater = Modo cinema
+watch-fullscreen = Tela cheia
+
+screen-audio-default = Padrão
+screen-audio-apps = Apps selecionados
+screen-audio-process-tree = O áudio inclui os processos filhos dos aplicativos selecionados, mesmo os iniciados depois.
+screen-audio-no-apps = Nenhum app encontrado. Inicie a reprodução e atualize.
+screen-audio-select-all = Selecionar todos os apps da lista
+screen-audio-share = Compartilhar som
+
+screen-private-preview = Prévia privada
+screen-private-paused = Compartilhamento pausado
+screen-replacement-refused = Não foi possível compartilhar a nova fonte. O compartilhamento continua pausado.
+screen-private-resume = Retomar
+screen-private-current = Ainda compartilhando
+screen-private-silent = Sem áudio compartilhado
+screen-private-back = Voltar
+screen-private-motion = Movimento suave
+screen-private-detail = Texto nítido
+
 active-threads-none = Não há tópicos ativos neste servidor.
 channel-menu-context-move-to = Mover para…
 channel-menu-context-no-category = Sem categoria

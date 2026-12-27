@@ -6465,6 +6465,9 @@ voice-camera-not-found = 카메라를 찾지 못했습니다. 연결 또는 가�
 voice-camera-loaded = 카메라 목록을 불러왔습니다
 voice-camera-discovery-stopped = 카메라 검색이 중지되었습니다
 voice-camera-discovery-failed = 카메라 검색 실패
+voice-camera-portal-unavailable = 기본 카메라를 사용하려면 데스크톱 카메라 포털과 PipeWire가 필요합니다.
+voice-camera-pipewire-failed = PipeWire를 통해 카메라를 시작하지 못했습니다.
+voice-camera-portal-denied = 카메라 액세스가 거부되었거나 취소되었습니다.
 keybinds-status-ready = 전역 음성 단축키가 활성화되었습니다.
 keybinds-status-disabled = 전역 단축키가 꺼져 있습니다. Serein 창이 활성화되면 작동합니다.
 keybinds-status-wayland-pending = 데스크톱 대화 상자에서 전역 음성 단축키를 승인하세요.
@@ -7022,6 +7025,34 @@ role-permissions-voice-messages = 음성 메시지 보내기
 role-permissions-voice-messages-detail = 멤버가 음성 메시지를 보낼 수 있습니다.
 role-permissions-voice-status = 음성 채널 상태 설정하기
 role-permissions-voice-status-detail = 멤버가 음성 채널의 상태를 만들고 변경할 수 있습니다.
+
+watch-controls = 방송 제어
+watch-rate = 표시 프레임 속도(fps)
+watch-stats = 방송 통계
+watch-dropped = 누락된 프레임
+watch-fit = 창에 맞추기
+watch-detached = 별도 창에서 열기
+watch-floating = 화면 속 화면
+watch-theater = 영화관 모드
+watch-fullscreen = 전체 화면
+
+screen-audio-default = 기본값
+screen-audio-apps = 선택한 앱
+screen-audio-process-tree = 선택한 앱의 하위 프로세스 소리도 공유됩니다. 나중에 시작되는 하위 프로세스도 포함됩니다.
+screen-audio-no-apps = 앱이 없습니다. 재생을 시작하고 새로 고치세요.
+screen-audio-select-all = 목록의 모든 앱 선택
+screen-audio-share = 소리 공유
+
+screen-private-preview = 비공개 미리보기
+screen-private-paused = 공유 일시 중지됨
+screen-replacement-refused = 새 소스를 공유할 수 없습니다. 공유는 일시 중지 상태로 유지됩니다.
+screen-private-resume = 다시 시작
+screen-private-current = 현재 공유 중
+screen-private-silent = 오디오 공유 안 함
+screen-private-back = 뒤로
+screen-private-motion = 부드러운 동작
+screen-private-detail = 선명한 텍스트
+
 active-threads-none = 이 서버에 활성 스레드가 없습니다.
 channel-menu-context-move-to = 다음으로 이동…
 channel-menu-context-no-category = 카테고리 없음

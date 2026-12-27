@@ -6501,6 +6501,9 @@ voice-camera-not-found = Không tìm thấy camera. Kiểm tra kết nối hoặ
 voice-camera-loaded = Đã tải danh sách camera
 voice-camera-discovery-stopped = Đã dừng tìm camera
 voice-camera-discovery-failed = Tìm camera thất bại
+voice-camera-portal-unavailable = Để dùng camera mặc định, cần có cổng truy cập camera của môi trường máy tính để bàn và PipeWire.
+voice-camera-pipewire-failed = Không thể khởi động camera qua PipeWire.
+voice-camera-portal-denied = Quyền truy cập camera đã bị từ chối hoặc yêu cầu đã bị hủy.
 keybinds-status-ready = Đã bật phím tắt giọng nói toàn cục.
 keybinds-status-disabled = Đã tắt phím tắt toàn cục. Chúng hoạt động khi cửa sổ Serein có tiêu điểm.
 keybinds-status-wayland-pending = Phê duyệt phím tắt giọng nói toàn cục trong hộp thoại desktop.
@@ -7058,6 +7061,34 @@ role-permissions-voice-messages = Gửi tin nhắn thoại
 role-permissions-voice-messages-detail = Cho phép thành viên gửi tin nhắn thoại.
 role-permissions-voice-status = Đặt trạng thái kênh thoại
 role-permissions-voice-status-detail = Cho phép thành viên tạo và thay đổi trạng thái của kênh thoại.
+
+watch-controls = Điều khiển luồng phát
+watch-rate = Tốc độ khung hình hiển thị (fps)
+watch-stats = Thống kê luồng phát
+watch-dropped = Khung hình bị mất
+watch-fit = Vừa với cửa sổ
+watch-detached = Mở trong cửa sổ riêng
+watch-floating = Hình trong hình
+watch-theater = Chế độ rạp phim
+watch-fullscreen = Toàn màn hình
+
+screen-audio-default = Mặc định
+screen-audio-apps = Ứng dụng đã chọn
+screen-audio-process-tree = Âm thanh bao gồm cả các tiến trình con của ứng dụng đã chọn, kể cả những tiến trình khởi chạy sau.
+screen-audio-no-apps = Không tìm thấy ứng dụng. Hãy phát âm thanh rồi làm mới.
+screen-audio-select-all = Chọn tất cả ứng dụng trong danh sách
+screen-audio-share = Chia sẻ âm thanh
+
+screen-private-preview = Xem trước riêng tư
+screen-private-paused = Đã tạm dừng chia sẻ
+screen-replacement-refused = Không thể chia sẻ nguồn mới. Phiên chia sẻ vẫn đang tạm dừng.
+screen-private-resume = Tiếp tục
+screen-private-current = Vẫn đang chia sẻ
+screen-private-silent = Không chia sẻ âm thanh
+screen-private-back = Quay lại
+screen-private-motion = Chuyển động mượt
+screen-private-detail = Chữ rõ nét
+
 active-threads-none = Máy chủ này không có chủ đề nào đang hoạt động.
 channel-menu-context-move-to = Chuyển đến…
 channel-menu-context-no-category = Không có danh mục

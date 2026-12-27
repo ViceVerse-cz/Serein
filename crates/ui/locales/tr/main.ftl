@@ -6425,6 +6425,9 @@ voice-camera-not-found = Kamera bulunamadı. Bağlantıyı veya sanal kamera kur
 voice-camera-loaded = Kameralar yüklendi
 voice-camera-discovery-stopped = Kamera araması durdu
 voice-camera-discovery-failed = Kamera araması başarısız
+voice-camera-portal-unavailable = Varsayılan kamerayı kullanmak için masaüstü kamera portalı ve PipeWire gerekir.
+voice-camera-pipewire-failed = Kamera PipeWire üzerinden başlatılamadı.
+voice-camera-portal-denied = Kameraya erişim reddedildi veya iptal edildi.
 keybinds-status-ready = Genel ses kısayolları etkin.
 keybinds-status-disabled = Genel kısayollar kapalı. Serein odaktayken çalışırlar.
 keybinds-status-wayland-pending = Masaüstü iletişim kutusunda genel ses kısayollarını onayla.
@@ -7000,6 +7003,34 @@ role-permissions-voice-messages = Sesli mesaj gönder
 role-permissions-voice-messages-detail = Üyelerin sesli mesaj göndermesine izin verir.
 role-permissions-voice-status = Ses kanalı durumunu ayarla
 role-permissions-voice-status-detail = Üyelerin bir ses kanalının durumunu oluşturmasına ve değiştirmesine izin verir.
+
+watch-controls = Yayın kontrolleri
+watch-rate = Görüntü kare hızı (fps)
+watch-stats = Yayın istatistikleri
+watch-dropped = Atlanan kareler
+watch-fit = Pencereye sığdırın
+watch-detached = Ayrı pencerede açın
+watch-floating = Resim içinde resim
+watch-theater = Sinema modu
+watch-fullscreen = Tam ekran
+
+screen-audio-default = Varsayılan
+screen-audio-apps = Seçili uygulamalar
+screen-audio-process-tree = Seçilen uygulamaların daha sonra başlatılanlar da dahil olmak üzere alt süreçlerinin sesleri de paylaşılır.
+screen-audio-no-apps = Uygulama bulunamadı. Ses çalmaya başlayıp yenileyin.
+screen-audio-select-all = Listedeki tüm uygulamaları seçin
+screen-audio-share = Sesi paylaşın
+
+screen-private-preview = Özel önizleme
+screen-private-paused = Paylaşım duraklatıldı
+screen-replacement-refused = Yeni kaynak paylaşılamadı. Paylaşım duraklatılmış durumda.
+screen-private-resume = Sürdürün
+screen-private-current = Paylaşım devam ediyor
+screen-private-silent = Ses paylaşılmıyor
+screen-private-back = Geri
+screen-private-motion = Akıcı hareket
+screen-private-detail = Net metin
+
 active-threads-none = Bu sunucuda aktif konu yok.
 channel-menu-context-move-to = Şuraya taşı…
 channel-menu-context-no-category = Kategori yok

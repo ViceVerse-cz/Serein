@@ -3,9 +3,9 @@
 Release builds target native packages for Ubuntu 26.04 (`apt`, x86_64 and ARM64), Fedora 44/45 (`dnf`),
 openSUSE Tumbleweed (`zypper`) and Arch (`pacman`), plus a
 [Flatpak bundle](../flatpak/README.md) for distributions with a compatible Flatpak runtime.
-The [AppImage](../appimage/README.md) supports in-app updates on Linux x86_64 with
-the documented host GTK4/WebKit6 runtime; its release build targets Ubuntu 24.04
-for glibc 2.39 compatibility.
+The [AppImage](../appimage/README.md) supports in-app updates on Linux x86_64
+and ARM64 with the documented host GTK4/WebKit6 runtime; its release builds
+target Ubuntu 24.04 for glibc 2.39 compatibility.
 Download the file labelled for your distribution from
 [Releases](https://github.com/ViceVerse-cz/Serein/releases), then use its actual filename:
 
@@ -55,8 +55,9 @@ inside its matching distribution container, as an unprivileged user. CI currentl
 targets x86_64 for every distribution and additionally ARM64 for Ubuntu 26.04,
 on a native `ubuntu-24.04-arm` runner with an Ubuntu 26.04 container. Both builds
 include voice. Download the Ubuntu asset ending in `_arm64.deb` for ARM64;
-`_amd64.deb` is for x86_64. Other Linux ARM architectures and ARM AppImage/Flatpak
-are not built by this workflow. Native ARM desktop behavior remains unverified.
+`_amd64.deb` is for x86_64. The AppImage is also built for ARM64 on an
+`ubuntu-24.04-arm` runner; other Linux ARM architectures and ARM Flatpak are
+not built by this workflow. Native ARM desktop behavior remains unverified.
 
 ```sh
 cargo xtask package --format deb    # Debian/Ubuntu; also the default Linux format

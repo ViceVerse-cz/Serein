@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Fammed-20 <43026522+Fammed-20@users.noreply.github.com>
 Date: Sun, 27 Dec 2026 03:33:11 +0300
-Subject: [PATCH 39/39] Serein: update wgpu to 31 for Windows layout switching
+Subject: [PATCH 40/40] Serein: update wgpu to 31 for Windows layout switching
 
 Pick up gfx-rs/wgpu#10505 so the WGL helper processes window messages.
 Only wait on a screenshot submission when the queue returns an index.
