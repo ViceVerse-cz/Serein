@@ -1,5 +1,5 @@
 //! Server rules screening (member verification) and onboarding questions for the current user.
-use crate::Id;
+use crate::{Id, ReactionEmoji, server_guide::Look};
 
 /// Guild member flag set once the member finished onboarding.
 pub const COMPLETED_ONBOARDING: u64 = 1 << 1;
@@ -10,6 +10,8 @@ pub const MAX_RULES: usize = 16;
 pub const MAX_CHOICES: usize = 8;
 pub const MAX_PROMPTS: usize = 50;
 pub const MAX_OPTIONS: usize = 50;
+/// Roles or channels one answer may grant.
+pub const MAX_GRANTS: usize = 100;
 pub const MAX_TEXT: usize = 1000;
 pub const MAX_SHORT_TEXT: usize = 150;
 
@@ -18,6 +20,15 @@ pub const MAX_SHORT_TEXT: usize = 150;
 pub struct Features {
 	pub verification: bool,
 	pub onboarding: bool,
+	/// Community servers have the Channels & Roles and Server Guide pages.
+	pub community: bool,
+	pub guide: bool,
+	/// The server has questions members can answer again later.
+	pub prompts: bool,
+	pub verified: bool,
+	pub partnered: bool,
+	/// Lists the Members page above the channels of a server that is not a community.
+	pub members: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MemberGate {
@@ -40,6 +51,7 @@ pub struct GuildGate {
 	/// Discord's `verification_level`: 0 none … 4 verified phone.
 	pub level: Option<u8>,
 	pub member: Option<MemberGate>,
+	pub look: Option<Look>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,8 +85,12 @@ pub struct PromptOption {
 	pub id: Id,
 	pub title: String,
 	pub description: Option<String>,
-	/// Unicode emoji or a custom emoji name.
-	pub emoji: Option<String>,
+	pub emoji: Option<ReactionEmoji>,
+	/// Roles and channels this answer grants.
+	pub roles: Vec<Id>,
+	pub channels: Vec<Id>,
+	/// Members who already hold this answer's role; unknown when Discord sent no counts.
+	pub members: Option<u64>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prompt {
@@ -82,11 +98,14 @@ pub struct Prompt {
 	pub title: String,
 	pub single_select: bool,
 	pub required: bool,
+	/// Asked while joining; other questions wait in Channels & Roles.
+	pub joining: bool,
+	/// This account has not seen the question yet.
+	pub fresh: bool,
 	pub options: Vec<PromptOption>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Onboarding {
-	/// Only prompts shown during onboarding; customization-only prompts are dropped.
 	pub prompts: Vec<Prompt>,
 	/// Option IDs the member already chose.
 	pub responses: Vec<Id>,
@@ -169,6 +188,77 @@ impl Verification {
 	}
 }
 impl Onboarding {
+	/// Only the questions asked while joining, with the answers that belong to them.
+	pub fn joining(mut self) -> Option<Self> {
+		self.prompts.retain(|p| p.joining);
+		self.keep_known_responses();
+		(!self.prompts.is_empty()).then_some(self)
+	}
+	/// Drops answers whose option no longer exists; Discord keeps reporting them.
+	pub fn keep_known_responses(&mut self) {
+		let prompts = &self.prompts;
+		self.responses.retain(|id| {
+			prompts
+				.iter()
+				.any(|p| p.options.iter().any(|o| o.id == *id))
+		});
+	}
+	pub fn valid(&self) -> bool {
+		self.prompts.len() <= MAX_PROMPTS
+			&& self.prompts.iter().all(|p| {
+				p.options.len() <= MAX_OPTIONS
+					&& p.options
+						.iter()
+						.all(|o| o.roles.len() <= MAX_GRANTS && o.channels.len() <= MAX_GRANTS)
+			})
+	}
+	pub fn bytes(&self) -> usize {
+		size_of::<Self>()
+			+ self.responses.len() * size_of::<Id>()
+			+ self
+				.prompts
+				.iter()
+				.map(|p| {
+					size_of::<Prompt>()
+						+ p.title.len()
+						+ p.options
+							.iter()
+							.map(|option| {
+								size_of::<PromptOption>()
+									+ option.title.len()
+									+ opt_bytes(&option.description)
+									+ option.emoji.as_ref().map_or(0, |e| opt_bytes(&e.name))
+									+ (option.roles.capacity() + option.channels.capacity())
+										* size_of::<Id>()
+							})
+							.sum::<usize>()
+				})
+				.sum::<usize>()
+	}
+	/// Picks or clears an answer. A question keeps its required last answer, and a
+	/// single-choice question replaces the old one. Returns whether `chosen` changed.
+	pub fn toggle(&self, prompt: Id, option: Id, chosen: &mut Vec<Id>) -> bool {
+		let Some(prompt) = self
+			.prompts
+			.iter()
+			.find(|p| p.id == prompt && p.options.iter().any(|o| o.id == option))
+		else {
+			return false;
+		};
+		let ours = |id: &Id| prompt.options.iter().any(|o| o.id == *id);
+		if let Some(at) = chosen.iter().position(|id| *id == option) {
+			if prompt.required && chosen.iter().filter(|id| ours(id)).count() == 1 {
+				return false;
+			}
+			chosen.remove(at);
+		} else {
+			if prompt.single_select {
+				chosen.retain(|id| !ours(id));
+			}
+			chosen.push(option);
+		}
+		true
+	}
 	pub fn complete(&self, chosen: &[Id]) -> bool {
 		self.prompts.iter().all(|prompt| {
 			let picked = prompt
@@ -194,10 +284,7 @@ impl Form {
 				&& v.fields
 					.iter()
 					.all(|f| f.rules.len() <= MAX_RULES && f.choices.len() <= MAX_CHOICES)
-		}) && self.onboarding.as_ref().is_none_or(|o| {
-			o.prompts.len() <= MAX_PROMPTS
-				&& o.prompts.iter().all(|p| p.options.len() <= MAX_OPTIONS)
-		})
+		}) && self.onboarding.as_ref().is_none_or(Onboarding::valid)
 	}
 	pub fn bytes(&self) -> usize {
 		size_of::<Self>()
@@ -221,26 +308,7 @@ impl Form {
 						})
 						.sum::<usize>()
 			})
-			+ self.onboarding.as_ref().map_or(0, |o| {
-				size_of::<Onboarding>()
-					+ o.responses.len() * size_of::<Id>()
-					+ o.prompts
-						.iter()
-						.map(|p| {
-							size_of::<Prompt>()
-								+ p.title.len()
-								+ p.options
-									.iter()
-									.map(|option| {
-										size_of::<PromptOption>()
-											+ option.title.len()
-											+ opt_bytes(&option.description)
-											+ opt_bytes(&option.emoji)
-									})
-									.sum::<usize>()
-						})
-						.sum::<usize>()
-			})
+			+ self.onboarding.as_ref().map_or(0, Onboarding::bytes)
 	}
 }
 
@@ -297,6 +365,9 @@ mod tests {
 			title: "Option".into(),
 			description: None,
 			emoji: None,
+			roles: Vec::new(),
+			channels: Vec::new(),
+			members: None,
 		};
 		let onboarding = Onboarding {
 			prompts: vec![Prompt {
@@ -304,6 +375,8 @@ mod tests {
 				title: "Pick".into(),
 				single_select: true,
 				required: true,
+				joining: true,
+				fresh: false,
 				options: vec![option(10), option(11)],
 			}],
 			responses: Vec::new(),
@@ -312,5 +385,9 @@ mod tests {
 		assert!(onboarding.complete(&[Id(10)]));
 		assert!(!onboarding.complete(&[Id(10), Id(11)]));
 		assert!(!onboarding.complete(&[Id(99)]));
+		let mut chosen = vec![Id(10)];
+		assert!(!onboarding.toggle(Id(1), Id(10), &mut chosen));
+		assert!(onboarding.toggle(Id(1), Id(11), &mut chosen));
+		assert_eq!(chosen, [Id(11)]);
 	}
 }

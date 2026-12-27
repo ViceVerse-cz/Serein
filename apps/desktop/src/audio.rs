@@ -142,7 +142,13 @@ impl Audio {
 		context: &eframe::egui::Context,
 		demo: bool,
 	) -> Result<(), &'static str> {
-		let (url, expected, soundcloud) = if origin == ui::AudioOrigin::Embed {
+		let (url, expected, soundcloud) = if origin == ui::AudioOrigin::Sound {
+			// Only the ID is taken from the caller; its first range reports the size.
+			let id = attachment.id;
+			let url = format!("https://cdn.discordapp.com/soundboard-sounds/{id}");
+			let url = url.parse().map_err(|_| "Audio link unavailable")?;
+			((!demo).then_some(url), None, None)
+		} else if origin == ui::AudioOrigin::Embed {
 			if demo {
 				(None, None, None)
 			} else if let Some(track) = attachment

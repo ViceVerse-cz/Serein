@@ -4,6 +4,17 @@ use crate::Id;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const CREATE_INSTANT_INVITE: u128 = 1;
+pub const PRIORITY_SPEAKER: u128 = 1 << 8;
+pub const VIEW_GUILD_INSIGHTS: u128 = 1 << 19;
+pub const MANAGE_EVENTS: u128 = 1 << 33;
+pub const USE_EMBEDDED_ACTIVITIES: u128 = 1 << 39;
+pub const USE_SOUNDBOARD: u128 = 1 << 42;
+pub const CREATE_EVENTS: u128 = 1 << 44;
+pub const USE_EXTERNAL_SOUNDS: u128 = 1 << 45;
+pub const SEND_VOICE_MESSAGES: u128 = 1 << 46;
+pub const SET_VOICE_CHANNEL_STATUS: u128 = 1 << 48;
+pub const USE_EXTERNAL_APPS: u128 = 1 << 50;
 pub const SEND_POLLS: u128 = 1 << 49;
 pub const ADMINISTRATOR: u128 = 1 << 3;
 pub const KICK_MEMBERS: u128 = 1 << 1;
@@ -231,8 +242,11 @@ impl Snapshot {
 }
 
 /// Compute explicit bits, or None when the available metadata cannot establish them.
-/// Owners and administrators bypass overwrites and timeouts. No implicit action mask
-/// (such as SEND_MESSAGES versus SEND_MESSAGES_IN_THREADS) is applied here.
+/// A known owner or administrator bypasses overwrites and timeouts; an unknown owner
+/// does not block the role calculation (owner identity is often absent from READY for
+/// large guilds, and Discord remains authoritative for the actual owner bypass). No
+/// implicit action mask (such as SEND_MESSAGES versus SEND_MESSAGES_IN_THREADS) is
+/// applied here.
 pub fn effective(
 	guild: &Guild,
 	user: Id,
@@ -267,8 +281,6 @@ pub fn effective(
 	if bits & ADMINISTRATOR != 0 {
 		return Some(u128::MAX);
 	}
-	// Without the owner identity a non-administrator may still be the owner.
-	guild.owner?;
 	let overwrites = overwrites?;
 	if overwrites.len() > MAX_OVERWRITES {
 		return None;
@@ -489,11 +501,15 @@ mod tests {
 		let valid = guild();
 		assert!(effective(&valid, Id(7), Some(&[]), 0).is_some());
 		assert_eq!(effective(&valid, Id(7), None, 0), None);
+		// An unknown owner must not make otherwise complete role/member/overwrite metadata
+		// unusable: regular members in large guilds often arrive without owner_id.
+		let mut unknown_owner = valid.clone();
+		unknown_owner.owner = None;
+		assert_eq!(
+			effective(&unknown_owner, Id(7), Some(&[]), 0),
+			effective(&valid, Id(7), Some(&[]), 0)
+		);
 		for invalid in [
-			Guild {
-				owner: None,
-				..valid.clone()
-			},
 			Guild {
 				roles: None,
 				..valid.clone()

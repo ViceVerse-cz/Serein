@@ -1,4 +1,8 @@
 //! Explicit, scoped emoji and member administration. One request is retained at a time.
+use std::collections::BTreeSet;
+
+/// Most members with an unconfirmed nickname write retained at once.
+pub const MAX_NICKNAME_UNCERTAIN: usize = 32;
 use crate::{
 	Command, State,
 	auth::{AuthState, Failure},
@@ -20,6 +24,7 @@ pub struct View {
 	pub audit_log: Option<model::server_audit_log::Page>,
 	pub audit_query: Option<model::server_audit_log::Query>,
 	pub audit_limit_reached: bool,
+	pub tools: model::server_tools::Loaded,
 	pub integrations: Option<model::server_integrations::Snapshot>,
 	pub invites: Option<model::server_invites::Snapshot>,
 	pub roles: Option<model::server_roles::Catalog>,
@@ -33,6 +38,9 @@ pub struct View {
 	pub pending: bool,
 	pub saving: bool,
 	pub error: Option<&'static str>,
+	/// Members whose nickname write outcome is unknown, until a fresh member read reconciles
+	/// it. Survives resets so reopening the editor cannot silently repeat the write blind.
+	pub nickname_uncertain: BTreeSet<(Id, Id)>,
 	pub revision: u64,
 	pub pruned: Option<u64>,
 	pub needs_refresh: bool,
@@ -41,6 +49,11 @@ pub struct View {
 	sequence: u64,
 	action: Option<Action>,
 	prune_days: Option<u8>,
+	/// A nickname write was cancelled after dispatch; its outcome may already have applied,
+	/// so the uncertainty must survive resets that clear the settings data.
+	cancelled_nickname: bool,
+	/// A nickname result was reported unconfirmed and not yet consumed by the editor.
+	unconfirmed_nickname: bool,
 }
 impl View {
 	pub(crate) fn revoke_audit_access(&mut self) {
@@ -83,14 +96,89 @@ impl View {
 		}
 	}
 	pub(crate) fn reset(&mut self) {
+		let cancelled_nickname = self.cancelled_nickname;
+		let unconfirmed_nickname = self.unconfirmed_nickname;
+		let nickname_uncertain = self.nickname_uncertain.clone();
 		*self = Self {
 			sequence: self.sequence.wrapping_add(1),
 			revision: self.revision.wrapping_add(1),
+			cancelled_nickname,
+			unconfirmed_nickname,
+			nickname_uncertain,
 			..Self::default()
 		};
 	}
+	/// A nickname change was sent and has not been answered yet, was submitted and then
+	/// cancelled, or was reported unconfirmed and not yet consumed: in all cases the editor
+	/// must see an unconfirmed result, not a success.
+	pub(crate) fn nickname_in_flight(&self) -> bool {
+		self.cancelled_nickname
+			|| self.unconfirmed_nickname
+			|| self.pending && matches!(self.action, Some(Action::SetNickname { .. }))
+	}
+	/// Record an unconfirmed nickname write in the bounded set. Returns false when the set
+	/// is full and the member is not already tracked; callers must then refuse further writes.
+	pub(crate) fn mark_nickname_uncertain(&mut self, guild: Id, user: Id) -> bool {
+		if self.nickname_uncertain.contains(&(guild, user)) {
+			return true;
+		}
+		if self.nickname_uncertain.len() >= MAX_NICKNAME_UNCERTAIN {
+			return false;
+		}
+		self.nickname_uncertain.insert((guild, user));
+		true
+	}
+	/// Whether a fresh write to this member must wait for reconciliation.
+	pub fn nickname_write_blocked(&self, guild: Id, user: Id) -> bool {
+		self.nickname_uncertain.contains(&(guild, user))
+			|| self.nickname_uncertain.len() >= MAX_NICKNAME_UNCERTAIN
+	}
+	/// Clear one member after a fresh read reconciled their nickname.
+	pub(crate) fn reconcile_nickname(&mut self, guild: Id, user: Id) {
+		self.nickname_uncertain.remove(&(guild, user));
+	}
+	/// Mark the editor-consumed unconfirmed result as handled, so later resets do not
+	/// resurrect its error. The per-member block in `nickname_uncertain` is separate and
+	/// stays until a fresh read for that member.
+	pub fn consume_unconfirmed_nickname(&mut self) {
+		self.unconfirmed_nickname = false;
+		self.cancelled_nickname = false;
+	}
+	/// Leave a failed, unconfirmed nickname result behind after the settings data is cleared.
+	pub(crate) fn preserve_cancelled_nickname(&mut self) {
+		if self.cancelled_nickname || self.unconfirmed_nickname {
+			self.error = Some("Could not confirm the nickname change; reload and check");
+			self.needs_refresh = true;
+		}
+	}
 }
 impl State {
+	/// Record an unconfirmed nickname write on `State`: only author lookups issued from
+	/// now on may reconcile it, and any already in flight for this guild are retired
+	/// (their results may predate the save; the next visibility pass reissues them).
+	pub(crate) fn mark_nickname_uncertain(&mut self, guild: Id, user: Id) -> bool {
+		self.nickname_reconcile_after = self.member_search_nonce;
+		for view in &mut self.member_search {
+			if view
+				.request
+				.as_ref()
+				.is_some_and(|request| request.guild == guild && !view.finished)
+			{
+				view.request = None;
+			}
+		}
+		self.server_admin.mark_nickname_uncertain(guild, user)
+	}
+	/// The pending nickname target, if the in-flight admin request is one.
+	pub(crate) fn pending_nickname_target(&self) -> Option<(Id, Id)> {
+		if self.server_admin.pending
+			&& let Some(guild) = self.server_admin.guild
+			&& let Some(Action::SetNickname { user, .. }) = &self.server_admin.action
+		{
+			return Some((guild, *user));
+		}
+		None
+	}
 	pub fn can_moderate_voice(
 		&self,
 		guild: Id,
@@ -179,6 +267,56 @@ impl State {
 				.permissions
 				.effective(guild, metadata, user.id, Some(&[]), Self::permission_time())
 				.is_some_and(|value| value & bits == bits)
+	}
+	pub fn can_open_ban_settings(&self, guild: Id) -> bool {
+		self.guild_permission(guild, p::BAN_MEMBERS)
+	}
+	/// A custom sound is yours to change if you uploaded it, or with the manage permission.
+	pub fn can_edit_guild_sound(&self, guild: Id, id: Id) -> bool {
+		self.server_admin.guild == Some(guild)
+			&& self
+				.server_admin
+				.tools
+				.sounds
+				.as_ref()
+				.and_then(|sounds| sounds.iter().find(|sound| sound.id == id))
+				.is_some_and(|sound| {
+					self.guild_permission(guild, p::MANAGE_GUILD_EXPRESSIONS)
+						|| (self.guild_permission(guild, p::CREATE_GUILD_EXPRESSIONS)
+							&& sound
+								.uploader
+								.as_ref()
+								.zip(self.user.as_ref())
+								.is_some_and(|(uploader, user)| uploader.id == user.id))
+				})
+	}
+	/// Whether the page an answer belongs to is still open to this account.
+	fn server_tool_page_allowed(&self, guild: Id, action: &model::server_tools::Action) -> bool {
+		if action.sound() {
+			self.can_open_emoji_settings(guild)
+		} else if action.ban() {
+			self.can_open_ban_settings(guild)
+		} else {
+			self.can_manage_guild(guild)
+		}
+	}
+	fn server_tool_allowed(&self, guild: Id, action: &model::server_tools::Action) -> bool {
+		use model::server_tools::Action as Tool;
+		self.server_tool_page_allowed(guild, action)
+			&& match action {
+				Tool::CreateSound { .. } => {
+					self.guild_permission(guild, p::CREATE_GUILD_EXPRESSIONS)
+				}
+				Tool::EditSound { id, .. } | Tool::DeleteSound(id) => {
+					self.can_edit_guild_sound(guild, *id)
+				}
+				// Discord rejects a timeout action from someone who may not time members out.
+				Tool::SaveRule(rule) => {
+					rule.timeout.is_none() || self.guild_permission(guild, p::MODERATE_MEMBERS)
+				}
+				Tool::SetModeratorMfa(_) => self.owns_guild(guild),
+				_ => true,
+			}
 	}
 	pub fn can_open_emoji_settings(&self, guild: Id) -> bool {
 		self.guild_permission(guild, p::MANAGE_GUILD_EXPRESSIONS)
@@ -330,6 +468,16 @@ impl State {
 				.map(|own| own.roles.as_slice());
 		}
 		self.live_member_roles(guild, self.selected?, user)
+			.or_else(|| self.voice_member_roles(guild, user))
+	}
+	/// Roles of a voice participant whose member row is loaded in the roster.
+	fn voice_member_roles(&self, guild: Id, user: Id) -> Option<&[Id]> {
+		self.voice
+			.roster
+			.iter()
+			.find(|entry| entry.guild == guild && entry.participant.user == user)
+			.and_then(|entry| entry.member.as_ref())
+			.map(|member| member.roles.as_slice())
 	}
 	/// Roles you may toggle on a live member, highest first, paired with whether they hold it.
 	pub fn member_menu_roles(&self, guild: Id, user: Id) -> Vec<(&p::Role, bool)> {
@@ -369,12 +517,17 @@ impl State {
 	pub fn can_kick_guild_member(&self, guild: Id, user: Id) -> bool {
 		self.can_moderate_member(guild, user, p::KICK_MEMBERS)
 	}
-	/// Holds Kick, Ban or Moderate Members. Context-menu moderation uses the administration
-	/// state with these alone, so access cleanup must not treat it as settings-only.
+	/// Holds Kick, Ban, Moderate Members or Manage Nicknames. Context-menu moderation uses the
+	/// administration state with these alone, so access cleanup must not treat it as settings-only.
 	pub(crate) fn can_moderate_guild(&self, guild: Id) -> bool {
-		[p::KICK_MEMBERS, p::BAN_MEMBERS, p::MODERATE_MEMBERS]
-			.into_iter()
-			.any(|permission| self.guild_permission(guild, permission))
+		[
+			p::KICK_MEMBERS,
+			p::BAN_MEMBERS,
+			p::MODERATE_MEMBERS,
+			p::MANAGE_NICKNAMES,
+		]
+		.into_iter()
+		.any(|permission| self.guild_permission(guild, permission))
 	}
 	/// Discord does not time out administrators, whatever their rank.
 	fn can_timeout_guild_member(&self, guild: Id, user: Id) -> bool {
@@ -393,8 +546,11 @@ impl State {
 		if self.user.as_ref().is_some_and(|own| own.id == user) {
 			self.guild_permission(guild, p::CHANGE_NICKNAME)
 		} else {
+			// Roster members count too, so the member context menu works without Server Settings.
 			self.guild_permission(guild, p::MANAGE_NICKNAMES)
-				&& self.above_admin_member(guild, user)
+				&& self
+					.loaded_member_roles(guild, user)
+					.is_some_and(|roles| self.outranks_member(guild, user, roles))
 		}
 	}
 	pub fn can_edit_member_role(&self, guild: Id, user: Id, role: Id) -> bool {
@@ -448,9 +604,19 @@ impl State {
 				.as_ref()
 				.is_some_and(|page| page.show_in_channel_list.is_some())
 	}
-	pub fn server_members_shortcut(&self, guild: Id) -> bool {
+	/// Discord lists the Members page above the channels of community servers, and of others
+	/// that turned it on, for people who manage the server.
+	pub fn lists_members_page(&self, guild: Id) -> bool {
 		self.can_open_member_settings(guild)
-			&& self.server_members_shortcuts.get(&guild) == Some(&true)
+			&& self
+				.onboarding
+				.gates
+				.get(&guild)
+				.is_some_and(|gate| gate.features.community || gate.features.members)
+	}
+	/// Bans one member, or several in one request.
+	pub fn can_ban_guild_member(&self, guild: Id, user: Id) -> bool {
+		self.can_moderate_member(guild, user, p::BAN_MEMBERS)
 	}
 	pub fn server_admin_action_allowed(&self, guild: Id, action: &Action) -> bool {
 		if !action.valid() {
@@ -466,6 +632,7 @@ impl State {
 			Action::Roles(action) => self.role_action_allowed(guild, action),
 			Action::Invites(action) => self.invite_action_allowed(guild, action),
 			Action::Integrations(action) => self.integration_action_allowed(guild, action),
+			Action::Tools(action) => self.server_tool_allowed(guild, action),
 			Action::LoadEmojis => self.can_open_emoji_settings(guild),
 			Action::CreateEmoji { .. } => self.can_create_guild_emoji(guild),
 			Action::RenameEmoji { id, .. } | Action::DeleteEmoji { id } => {
@@ -478,9 +645,21 @@ impl State {
 			}
 			Action::LoadMembers(_) => self.can_open_member_settings(guild),
 			Action::SetRole { user, role, .. } => self.can_edit_member_role(guild, *user, *role),
-			Action::SetNickname { user, .. } => self.can_edit_guild_nickname(guild, *user),
+			Action::SetNickname { user, .. } => {
+				// An earlier unconfirmed write to this member blocks a blind repeat until a
+				// fresh member read reconciles it (handled in `apply_server_admin` and
+				// `searched_members`).
+				self.can_edit_guild_nickname(guild, *user)
+					&& !self.server_admin.nickname_write_blocked(guild, *user)
+			}
 			Action::Kick { user } => self.can_kick_guild_member(guild, *user),
-			Action::Ban { user, .. } => self.can_moderate_member(guild, *user, p::BAN_MEMBERS),
+			Action::Ban { user, .. } => self.can_ban_guild_member(guild, *user),
+			Action::BanMany { users, .. } => {
+				self.can_open_member_settings(guild)
+					&& users
+						.iter()
+						.all(|user| self.can_ban_guild_member(guild, *user))
+			}
 			Action::Timeout { user, .. } => self.can_timeout_guild_member(guild, *user),
 			Action::Prune { days, execute } => {
 				self.can_prune_guild(guild)
@@ -496,7 +675,10 @@ impl State {
 			Action::Roles(action) => action.normalize(),
 			Action::Invites(action) => action.normalize(),
 			Action::Integrations(action) => action.normalize(),
-			Action::LoadMembers(query) => query.search.shrink_to_fit(),
+			Action::LoadMembers(query) => {
+				query.search.shrink_to_fit();
+				query.roles.shrink_to_fit();
+			}
 			Action::SetNickname { nick, .. } => nick.shrink_to_fit(),
 			Action::CreateEmoji { name, image } => {
 				name.shrink_to_fit();
@@ -543,6 +725,9 @@ impl State {
 		if self.server_admin.guild != Some(guild) {
 			self.server_admin.reset();
 		}
+		// A new request supersedes any earlier cancellation: its own result will be reported.
+		self.server_admin.cancelled_nickname = false;
+		self.server_admin.unconfirmed_nickname = false;
 		if let Action::AuditLog(query) = &action {
 			if query.before.is_none() {
 				self.server_admin.audit_log = None;
@@ -577,6 +762,8 @@ impl State {
 		) = &mut retained
 		{
 			edit.icon = model::Patch::Absent;
+		} else if let Action::Tools(action) = &mut retained {
+			action.drop_payload();
 		}
 		self.server_admin.action = Some(retained);
 		Some(Command::ServerAdmin {
@@ -636,6 +823,16 @@ impl State {
 			} else {
 				"Server administration disconnected; reload to continue"
 			});
+			if self.server_admin.saving
+				&& matches!(self.server_admin.action, Some(Action::SetNickname { .. }))
+			{
+				self.server_admin.cancelled_nickname = true;
+				if let (Some(guild), Some(Action::SetNickname { user, .. })) =
+					(self.server_admin.guild, &self.server_admin.action)
+				{
+					self.mark_nickname_uncertain(guild, *user);
+				}
+			}
 			self.server_admin.pending = false;
 			self.server_admin.saving = false;
 			self.server_admin.action = None;
@@ -659,6 +856,8 @@ impl State {
 				!self.can_open_audit_log_settings(event.guild)
 			} else if let Action::Integrations(action) = action {
 				!self.integration_action_allowed(event.guild, action)
+			} else if let Action::Tools(action) = action {
+				!self.server_tool_page_allowed(event.guild, action)
 			} else if matches!(action, Action::Invites(_)) {
 				!self.can_open_invite_settings(event.guild)
 			} else if matches!(action, Action::Roles(_)) {
@@ -678,6 +877,9 @@ impl State {
 					}
 					_ => false,
 				}
+			} else if matches!(action, Action::SetNickname { .. }) {
+				// Checked below: resetting here would show the editor a result with no error.
+				false
 			} else if let Some(permission) = moderation_permission(action) {
 				!self.guild_permission(event.guild, permission)
 			} else {
@@ -685,6 +887,29 @@ impl State {
 			}
 		}) {
 			self.server_admin.reset();
+			return Ok(());
+		}
+		// A session-ending failure takes precedence over the nickname revalidation below,
+		// which would otherwise mask an expired or restricted session as a routine failure.
+		let nickname_target = match &action {
+			Some(Action::SetNickname { user, .. }) => Some(*user),
+			_ => None,
+		};
+		let can_confirm_nickname =
+			nickname_target.is_some_and(|user| self.can_edit_guild_nickname(event.guild, user));
+		let nickname_unconfirmed = nickname_target.is_some()
+			&& !can_confirm_nickname
+			&& !matches!(event.result, Err(failure) if failure.ends_session());
+		if nickname_unconfirmed {
+			// The request was sent and may have applied, so never report it as done: the member
+			// may have left the list, or the permissions or roles may have changed meanwhile.
+			if let Some(user) = nickname_target {
+				self.mark_nickname_uncertain(event.guild, user);
+				self.server_admin.unconfirmed_nickname = true;
+			}
+			self.server_admin.error =
+				Some("Could not confirm the nickname change; reload and check");
+			self.server_admin.needs_refresh = true;
 			return Ok(());
 		}
 		let result = match event.result {
@@ -732,7 +957,7 @@ impl State {
 		if matches!(action, Some(Action::Roles(_)))
 			&& self.server_admin.requested_permission_revision
 				!= self.server_admin.permission_revision
-			&& !matches!(&result, Outcome::Roles(model::server_roles::Result::Catalog { catalog, .. }) if self.roles_catalog_matches_permissions(catalog))
+			&& !matches!(&result, Outcome::Roles(model::server_roles::Result::Catalog { catalog, .. }) if self.roles_catalog_matches_permissions(catalog, matches!(action, Some(Action::Roles(model::server_roles::Action::Move { .. })))))
 		{
 			self.server_admin.error =
 				Some("Server roles or permissions changed; reload before continuing");
@@ -762,6 +987,7 @@ impl State {
 				})),
 				Outcome::WebhookUrl(url),
 			) => url.guild == event.guild && url.webhook == *webhook && url.channel == *channel,
+			(Some(Action::Tools(action)), Outcome::Tools(result)) => result.answers(action),
 			(Some(Action::AuditLog(query)), Outcome::AuditLog(page)) => {
 				page.guild == event.guild && page.matches_query(query)
 			}
@@ -816,6 +1042,9 @@ impl State {
 			(Some(Action::Kick { user } | Action::Ban { user, .. }), Outcome::Kicked(id)) => {
 				user == id
 			}
+			(Some(Action::BanMany { users, .. }), Outcome::Banned { users: banned, .. }) => {
+				banned.iter().all(|user| users.contains(user))
+			}
 			(Some(action), Outcome::Stickers(page)) if action.sticker() => {
 				page.items
 					.iter()
@@ -866,6 +1095,16 @@ impl State {
 				}
 			}
 			Outcome::Invites(snapshot) => self.server_admin.invites = Some(snapshot),
+			Outcome::Tools(result) => {
+				if let model::server_tools::Result::ModeratorMfa(required) = result
+					&& let Some(settings) = &mut self.server_settings.snapshot
+					&& settings.guild == event.guild
+				{
+					settings.moderator_mfa = required;
+					self.server_settings.revision = self.server_settings.revision.wrapping_add(1);
+				}
+				self.server_admin.tools.accept(result);
+			}
 			Outcome::Roles(result) => match result {
 				model::server_roles::Result::Catalog { catalog, selected } => {
 					self.apply_roles_catalog(catalog, selected)
@@ -896,18 +1135,26 @@ impl State {
 				self.server_admin.stickers = Some(page);
 			}
 			Outcome::Members(page) => {
-				if let Some(enabled) = page.show_in_channel_list {
-					if self.server_members_shortcuts.len() < 4000
-						|| self.server_members_shortcuts.contains_key(&event.guild)
-					{
-						self.server_members_shortcuts.insert(event.guild, enabled);
-					}
-				} else {
-					self.server_members_shortcuts.remove(&event.guild);
+				// A freshly loaded page containing an uncertain member reconciles that write.
+				for row in &page.items {
+					self.server_admin
+						.reconcile_nickname(event.guild, row.user.id);
 				}
+				self.set_members_page(event.guild, page.show_in_channel_list == Some(true));
 				self.server_admin.members = Some(page);
 			}
 			Outcome::Member(mut member) => {
+				self.server_admin
+					.reconcile_nickname(event.guild, member.user.id);
+				if let Some(Action::SetNickname { user, .. }) = &action
+					&& member.user.id == *user
+				{
+					// Show the confirmed nickname wherever the member is already on screen, even
+					// when Server Settings' member page is not loaded.
+					let nick = member.nick.clone();
+					self.refresh_own_server_member(*user, event.guild, nick.as_deref());
+					self.invalidate_server_profile(*user, event.guild);
+				}
 				if matches!(action, Some(Action::SetRole { .. }))
 					&& self
 						.user
@@ -1025,6 +1272,15 @@ impl State {
 					page.total = page.total.saturating_sub(1);
 				}
 			}
+			Outcome::Banned { users, failed } => {
+				if let Some(page) = &mut self.server_admin.members {
+					page.items.retain(|row| !users.contains(&row.user.id));
+					page.total = page.total.saturating_sub(users.len() as u64);
+				}
+				if failed > 0 {
+					self.server_admin.error = Some("server-members-ban-partial-error");
+				}
+			}
 			Outcome::Pruned(count) => {
 				self.server_admin.pruned = count;
 				self.server_admin.prune_days = match &action {
@@ -1039,11 +1295,7 @@ impl State {
 				if let Some(page) = &mut self.server_admin.members {
 					page.show_in_channel_list = Some(enabled);
 				}
-				if self.server_members_shortcuts.len() < 4000
-					|| self.server_members_shortcuts.contains_key(&event.guild)
-				{
-					self.server_members_shortcuts.insert(event.guild, enabled);
-				}
+				self.set_members_page(event.guild, enabled);
 			}
 		}
 		if matches!(
@@ -1069,7 +1321,7 @@ impl State {
 fn moderation_permission(action: &Action) -> Option<u128> {
 	match action {
 		Action::Kick { .. } => Some(p::KICK_MEMBERS),
-		Action::Ban { .. } => Some(p::BAN_MEMBERS),
+		Action::Ban { .. } | Action::BanMany { .. } => Some(p::BAN_MEMBERS),
 		Action::Timeout { .. } => Some(p::MODERATE_MEMBERS),
 		_ => None,
 	}
@@ -1121,6 +1373,9 @@ mod invite_tests {
 				id: Id(2),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 			}],
 			..Default::default()
@@ -1298,6 +1553,9 @@ mod sticker_tests {
 				id: Id(2),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 				emojis: None,
 				stickers: None,
 			}],
@@ -1509,6 +1767,14 @@ mod moderation_tests {
 			[false, true, false],
 			"each action needs its own permission"
 		);
+		let many = |users: &[u64]| Action::BanMany {
+			users: users.iter().map(|id| Id(*id)).collect(),
+			delete_seconds: 0,
+		};
+		let manager = moderator(p::BAN_MEMBERS | p::MANAGE_GUILD);
+		assert!(manager.server_admin_action_allowed(Id(2), &many(&[5, 7])));
+		assert!(!manager.server_admin_action_allowed(Id(2), &many(&[5, 6])));
+		assert!(!moderator(p::BAN_MEMBERS).server_admin_action_allowed(Id(2), &many(&[5])));
 		for action in [
 			Action::Ban {
 				user: Id(5),

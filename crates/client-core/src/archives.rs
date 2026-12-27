@@ -200,21 +200,24 @@ impl State {
 	/// Active (non-archived) threads known to the session under `parent`, newest activity first.
 	/// Only the gateway-synced thread list is used; nothing is fetched.
 	pub fn active_threads(&self, parent: Id) -> Vec<&Channel> {
+		self.sorted_threads(|c| c.parent_id == Some(parent))
+	}
+
+	/// Every active thread and forum post of a server the reader may view, as
+	/// [`State::active_threads`] lists them for one channel.
+	pub fn guild_active_threads(&self, guild: Id) -> Vec<&Channel> {
+		self.sorted_threads(|c| c.guild == Some(guild) && self.can_view(c.id))
+	}
+
+	fn sorted_threads(&self, wanted: impl Fn(&Channel) -> bool) -> Vec<&Channel> {
 		let mut threads: Vec<&Channel> = self
 			.channels
 			.iter()
 			.filter(|c| {
-				c.parent_id == Some(parent)
-					&& matches!(c.kind, 10..=12)
-					&& Some(c.id) != self.archived_thread
+				matches!(c.kind, 10..=12) && Some(c.id) != self.archived_thread && wanted(c)
 			})
 			.collect();
-		threads.sort_by(|a, b| {
-			b.last_message
-				.unwrap_or(b.id)
-				.cmp(&a.last_message.unwrap_or(a.id))
-				.then(b.id.cmp(&a.id))
-		});
+		threads.sort_by_key(|c| std::cmp::Reverse((c.last_message.unwrap_or(c.id), c.id)));
 		threads
 	}
 
@@ -283,6 +286,7 @@ mod tests {
 		Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(id),
 			guild: Some(Id(1)),
@@ -370,6 +374,9 @@ mod tests {
 				id: Id(1),
 				name: "Synthetic".into(),
 				icon: None,
+				premium_tier: None,
+				premium_subscription_count: None,
+				premium_progress_bar_enabled: None,
 			}],
 			channels: vec![channel(10, None, 0), channel(20, None, 15)],
 			..State::default()
@@ -578,6 +585,7 @@ mod tests {
 							patch: model::ChannelPatch {
 								user_limit: model::Patch::Absent,
 								bitrate: model::Patch::Absent,
+								topic: model::Patch::Absent,
 								slowmode: model::Patch::Absent,
 								icon: model::Patch::Absent,
 								id: Id(id),

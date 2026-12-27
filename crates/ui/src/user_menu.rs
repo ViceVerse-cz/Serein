@@ -1,5 +1,9 @@
 //! Shared user actions; rendering only records intent, dispatched after borrowed rows finish.
-use crate::shortcuts::{Intent, ShortcutView};
+use crate::{
+	icons::Icon,
+	menu::{self, Item},
+	shortcuts::{Intent, ShortcutView},
+};
 use client_core::{Command, State};
 use model::{Shortcut, User};
 
@@ -71,6 +75,16 @@ pub enum Action {
 		command: model::Id,
 		target: model::Id,
 	},
+	/// Opens the server nickname editor for another member of `guild`.
+	ChangeNickname {
+		guild: model::Id,
+		user: User,
+	},
+	/// Opens `guild`'s invite dialog with this friend looked up.
+	InviteToServer {
+		guild: model::Id,
+		user: User,
+	},
 	/// Opens the timeout, kick or ban confirmation for a server member.
 	Moderate {
 		guild: model::Id,
@@ -93,6 +107,8 @@ pub(super) fn prepare(action: Action, state: &mut State) -> Option<Command> {
 		| Action::Message(_)
 		| Action::StartCall(_)
 		| Action::RemoveFriend(_)
+		| Action::ChangeNickname { .. }
+		| Action::InviteToServer { .. }
 		| Action::Moderate { .. } => None,
 		Action::ContextCommand {
 			channel,
@@ -156,6 +172,10 @@ pub(super) fn popup(response: &egui::Response, id: egui::Id) -> egui::Popup<'_> 
 	} else {
 		egui::Popup::context_menu(response)
 	}
+	// Default to the shared menu frame so every menu opened through here
+	// (user, channel, post, group, media/embed) shares the server menu's
+	// chat-surface background; callers may still override with `.frame`.
+	.frame(crate::menu::frame(&response.ctx))
 	.id(id);
 	if keyboard {
 		popup = popup
@@ -223,15 +243,28 @@ pub(super) fn contents(
 	action: &mut Option<Action>,
 	view: Option<ShortcutView<'_>>,
 ) {
-	let colors = crate::design::palette(ui);
-	ui.set_min_width(200.0);
-	ui.spacing_mut().button_padding = egui::vec2(8.0, 6.0);
+	crate::menu::scroll(ui, |ui| {
+		contents_inner(ui, state, user, place, profile, action, view);
+	});
+}
+
+pub(super) fn contents_inner(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	place: Place,
+	profile: &mut crate::profiles::ProfileSession,
+	action: &mut Option<Action>,
+	view: Option<ShortcutView<'_>>,
+) {
+	let channel = place.channel(state).and_then(|id| state.channel(id));
+	let guild = channel.and_then(|channel| channel.guild);
+	let own = state.user.as_ref().is_some_and(|own| own.id == user.id);
 	let mut targets = Vec::new();
 	if !user.webhook {
-		let channel = place.channel(state).and_then(|id| state.channel(id));
 		targets.push(extensions::MenuTarget::User {
 			user_id: user.id.to_string(),
-			guild_id: channel.and_then(|c| c.guild).map(|g| g.to_string()),
+			guild_id: guild.map(|g| g.to_string()),
 			channel_id: channel.map(|c| c.id.to_string()),
 		});
 		if let Place::Conversation(_) = place
@@ -244,389 +277,400 @@ pub(super) fn contents(
 		}
 		crate::extensions_ui::context_menu_targets(ui, &targets);
 	}
-	if ui
-		.button(crate::i18n::translate("user-menu-contents-profile"))
-		.clicked()
-	{
+	if Item::key("user-menu-contents-profile").pick(ui) {
 		profile.command_open(user.clone());
-		ui.close();
 	}
-	if !user.webhook
-		&& ui
-			.button(crate::i18n::translate("profiles-view-full-profile"))
-			.clicked()
-	{
-		profile.open_full(user.clone());
-		ui.close();
-	}
-	if !user.webhook
-		&& state.selected.is_some_and(|id| {
-			state
-				.channel(id)
-				.is_some_and(|channel| channel.supports_text())
-		})
-		&& ui
-			.button(crate::i18n::translate("user-menu-contents-mention"))
-			.clicked()
-	{
-		*action = Some(Action::Mention(user.clone()));
-		ui.close();
-	}
-	if !user.webhook
-		&& let Some(channel) = place.channel(state)
-		&& channel == state.selected.unwrap_or(model::Id(0))
-	{
-		let catalog = &state.application_commands;
-		let apps: Vec<_> = catalog
-			.commands
-			.iter()
-			.filter(|command| {
-				command.kind == 2 && state.can_use_application_command(channel, command)
-			})
-			.collect();
-		if apps.is_empty() {
-			if catalog.loading {
-				ui.separator();
-				ui.small(crate::i18n::translate(
-					"slash-commands-list-loading-application-commands",
-				));
-			} else if catalog.error.is_some() || catalog.stale {
-				ui.separator();
-				if ui
-					.button(crate::i18n::translate(
-						"slash-commands-footer-refresh-application-commands",
-					))
-					.clicked()
-				{
-					ui.ctx().data_mut(|data| {
-						data.insert_temp(
-							egui::Id::unique("context-catalog-request"),
-							Some(channel),
-						);
-					});
-					ui.close();
-				}
-			}
-		} else {
-			ui.separator();
-			ui.label(crate::i18n::translate("user-menu-contents-apps"));
-			for command in apps {
-				if ui
-					.add_enabled(
-						!state.interactions.busy() && state.interactions.modal.is_none(),
-						egui::Button::new(format!(
-							"{} · {}",
-							command.application_name, command.name
-						)),
-					)
-					.clicked()
-				{
-					*action = Some(Action::ContextCommand {
-						channel,
-						command: command.id,
-						target: user.id,
-					});
-					ui.close();
-				}
-			}
-		}
-	}
-	if !user.webhook {
-		crate::profiles::copy_username_button(ui, state, user);
-		if let Some(guild) = state
-			.selected
-			.and_then(|id| state.channel(id).and_then(|channel| channel.guild))
-		{
-			roles_menu(ui, state, guild, user.id, action);
-		}
-	}
-	if user.webhook || state.user.as_ref().is_some_and(|own| own.id == user.id) {
-		// A webhook's id is not a user id, so only the own account gets the copy row.
-		if !user.webhook {
-			ui.separator();
-			copy_ids(ui, state, user, place);
-		}
+	if user.webhook {
 		return;
 	}
-	let dm = state
-		.channels
-		.iter()
-		.find(|c| c.guild.is_none() && c.kind == 1 && c.recipients.iter().any(|u| u.id == user.id));
-	let enabled = !state.user_action_pending()
-		&& (state.demo
-			|| (state.gateway_connected
-				&& state.auth == client_core::auth::AuthState::Authenticated));
-	let reachable = user.id.0 != 0
-		&& state.user.as_ref().is_some_and(|own| own.id != user.id)
-		&& state.user_blocked(user.id) == Some(false);
-	if ui
-		.add_enabled(
-			state.can_open_user_dm(user),
-			egui::Button::new(crate::i18n::translate("friends-message")),
-		)
-		.clicked()
-	{
-		*action = Some(Action::Message(user.clone()));
-		ui.close();
+	if Item::key("profiles-view-full-profile").pick(ui) {
+		profile.open_full(user.clone());
 	}
-	if ui
-		.add_enabled(
-			state.can_open_user_dm(user)
-				&& enabled
-				&& !state.demo
-				&& voice_available(ui)
-				&& state
-					.voice
-					.active
-					.as_ref()
-					.is_none_or(|call| dm.is_none_or(|channel| call.channel != channel.id))
-				&& dm.is_none_or(|channel| state.can_call(channel.id)),
-			egui::Button::new(crate::i18n::translate("user-menu-contents-start-a-call")),
-		)
-		.clicked()
+	if state
+		.selected
+		.and_then(|id| state.channel(id))
+		.is_some_and(|channel| channel.supports_text())
+		&& Item::key("user-menu-contents-mention").pick(ui)
+	{
+		*action = Some(Action::Mention(user.clone()));
+	}
+	let enabled = crate::profiles::actions_enabled(state);
+	if !own {
+		contact_items(ui, state, user, enabled, action);
+	}
+	menu::separator(ui);
+	if let Some(guild) = guild {
+		nickname_item(ui, state, guild, user, action);
+	}
+	if !own {
+		relationship_items(ui, state, user, channel, enabled, action);
+	}
+	menu::separator(ui);
+	// The row's own server: a DM or friends row never edits members of the selected server.
+	if let Some(guild) = guild {
+		roles_menu(ui, state, guild, user.id, action);
+	}
+	apps_menu(ui, state, user, place, action);
+	if !own {
+		menu::separator(ui);
+		dm_items(ui, state, user, enabled, view, action);
+		if let Some(guild) = guild {
+			menu::separator(ui);
+			moderation_items(ui, state, guild, user, action);
+		}
+	}
+	crate::extensions_ui::context_menu_bottom(ui, &targets);
+	menu::separator(ui);
+	crate::profiles::copy_username_button(ui, state, user);
+	copy_ids(ui, state, user, place);
+}
+
+/// Message, call and note rows for another person.
+fn contact_items(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	enabled: bool,
+	action: &mut Option<Action>,
+) {
+	let reachable = state.can_open_user_dm(user);
+	if Item::key("friends-message").enabled(reachable).pick(ui) {
+		*action = Some(Action::Message(user.clone()));
+	}
+	let dm = direct(state, user.id);
+	let callable = reachable
+		&& enabled
+		&& !state.demo
+		&& voice_available(ui)
+		&& state
+			.voice
+			.active
+			.as_ref()
+			.is_none_or(|call| dm.is_none_or(|channel| call.channel != channel.id))
+		&& dm.is_none_or(|channel| state.can_call(channel.id));
+	if Item::key("user-menu-contents-start-a-call")
+		.enabled(callable)
+		.pick(ui)
 	{
 		*action = Some(Action::StartCall(user.clone()));
-		ui.close();
 	}
-	if user.kind == model::AccountKind::Human && state.friend(user.id).is_none() {
+	if note_item(ui, enabled) {
+		*action = Some(Action::Note(user.clone()));
+	}
+	if state.friend(user.id).is_some() && friend_nickname_item(ui, state, user, enabled) {
+		*action = Some(Action::Nickname(user.clone()));
+	}
+}
+
+/// The note row, shared with the profile card's menu.
+pub(crate) fn note_item(ui: &mut egui::Ui, enabled: bool) -> bool {
+	Item::key("user-menu-contents-add-note")
+		.subtext(Some(crate::i18n::translate(
+			"user-menu-contents-add-note-subtext",
+		)))
+		.enabled(enabled)
+		.pick(ui)
+}
+
+/// The private friend nickname row, shared with the profile card's menu.
+pub(crate) fn friend_nickname_item(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	enabled: bool,
+) -> bool {
+	Item::key(if state.friend_nickname(user.id).is_some() {
+		"user-menu-contents-edit-friend-nickname"
+	} else {
+		"user-menu-contents-add-friend-nickname"
+	})
+	.enabled(enabled)
+	.pick(ui)
+}
+
+fn direct(state: &State, user: model::Id) -> Option<&model::Channel> {
+	state
+		.channels
+		.iter()
+		.find(|c| c.guild.is_none() && c.kind == 1 && c.recipients.iter().any(|u| u.id == user))
+}
+
+/// Friendship, server invites, ignoring, blocking and reporting.
+fn relationship_items(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	channel: Option<&model::Channel>,
+	enabled: bool,
+	action: &mut Option<Action>,
+) {
+	let friend = state.friend(user.id).is_some();
+	if friend {
+		invite_menu(ui, state, user, enabled, action);
+	}
+	if user.kind == model::AccountKind::Human && !friend {
 		let request = state
 			.pending_friends()
 			.find(|(person, _, _)| person.id == user.id);
-		let (label, friend_action) = if let Some((_, _, incoming)) = request {
-			if *incoming {
-				(
-					"profiles-friend-action-accept",
-					Some(Action::AcceptFriend(user.id)),
-				)
-			} else {
-				("profiles-friend-action-sent", None)
+		let (label, friend_action) = match request {
+			Some((_, _, true)) => (
+				"profiles-friend-action-accept",
+				Some(Action::AcceptFriend(user.id)),
+			),
+			Some(_) => ("profiles-friend-action-sent", None),
+			None if !state.friends_known() || !state.friend_requests_known() => {
+				("profiles-friend-action-loading", None)
 			}
-		} else if !state.friends_known() || !state.friend_requests_known() {
-			("profiles-friend-action-loading", None)
-		} else {
-			("friends-add", Some(Action::AddFriend(user.clone())))
+			None => ("friends-add", Some(Action::AddFriend(user.clone()))),
 		};
-		if ui
-			.add_enabled(
-				enabled
-					&& reachable
-					&& state.friends_known()
-					&& state.friend_requests_known()
-					&& friend_action.is_some(),
-				egui::Button::new(crate::i18n::translate(label)),
-			)
-			.clicked()
+		let reachable = user.id.0 != 0 && state.user_blocked(user.id) == Some(false);
+		let known = state.friends_known() && state.friend_requests_known();
+		if Item::key(label)
+			.enabled(enabled && reachable && known && friend_action.is_some())
+			.pick(ui)
 		{
 			*action = friend_action;
-			ui.close();
 		}
 	}
-	ui.separator();
-	if ui
-		.add_enabled(
-			enabled,
-			egui::Button::new(crate::i18n::translate("user-menu-contents-add-note")),
-		)
-		.clicked()
-	{
-		*action = Some(Action::Note(user.clone()));
-		ui.close();
-	}
-	if ui
-		.add_enabled(
-			enabled && state.friends().any(|friend| friend.id == user.id),
-			egui::Button::new(crate::i18n::translate_if_key(
-				&(if state.friend_nickname(user.id).is_some() {
-					crate::i18n::translate("user-menu-contents-edit-friend-nickname")
-				} else {
-					crate::i18n::translate("user-menu-contents-add-friend-nickname")
-				}),
-			)),
-		)
-		.on_disabled_hover_text(crate::i18n::translate(
-			"user-menu-contents-private-nicknames-are-available-for-confirmed-friends",
-		))
-		.clicked()
-	{
-		*action = Some(Action::Nickname(user.clone()));
-		ui.close();
-	}
-	ui.separator();
-	if let Some(dm) = dm {
-		if let Some(view) = view {
-			let pinned = view.contains(Shortcut::Pinned, dm.id);
-			if ui
-				.add_enabled(
-					view.available(),
-					egui::Button::new(crate::i18n::translate_if_key(
-						&(if pinned {
-							crate::i18n::translate("user-menu-contents-unpin-dm")
-						} else {
-							crate::i18n::translate("user-menu-contents-pin-dm")
-						}),
-					)),
-				)
-				.on_hover_text(crate::i18n::translate(
-					"user-menu-contents-pinned-direct-messages-are-saved-on-this-device",
-				))
-				.clicked()
-			{
-				*action = Some(Action::Shortcut(view.toggle(Shortcut::Pinned, dm.id)));
-				ui.close();
-			}
-		}
-		let muted = state.dm_muted(dm.id) == Some(true);
-		if ui
-			.add_enabled(
-				enabled,
-				egui::Button::new(crate::i18n::translate_if_key(
-					&(if muted {
-						crate::i18n::translate("user-menu-contents-unmute-conversation")
-					} else {
-						crate::i18n::translate("user-menu-contents-mute-conversation")
-					}),
-				)),
-			)
-			.on_hover_text(crate::i18n::translate(
-				"user-menu-contents-mute-this-direct-message-s-notifications-until-you-unmute-it",
-			))
-			.clicked()
-		{
-			*action = Some(Action::Mute {
-				channel: dm.id,
-				muted: !muted,
-			});
-			ui.close();
-		}
-		if ui
-			.add_enabled(
-				enabled,
-				egui::Button::new(crate::i18n::translate("user-menu-contents-close-dm")),
-			)
-			.on_hover_text(crate::i18n::translate(
-				"user-menu-contents-remove-this-conversation-from-your-dm-list-messages-are-kept",
-			))
-			.clicked()
-		{
-			*action = Some(Action::CloseDm(dm.id));
-			ui.close();
-		}
-	} else {
-		ui.add_enabled(
-			false,
-			egui::Button::new(crate::i18n::translate(
-				"user-menu-contents-mute-conversation",
-			)),
-		)
-		.on_disabled_hover_text(crate::i18n::translate(
-			"user-menu-contents-no-open-direct-message-with-this-user",
-		));
-	}
-	if state.friend(user.id).is_some()
-		&& ui
-			.add_enabled(
-				enabled,
-				egui::Button::new(crate::i18n::translate("profiles-more-menu-remove-friend")),
-			)
-			.clicked()
+	if friend
+		&& Item::key("profiles-more-menu-remove-friend")
+			.enabled(enabled)
+			.pick(ui)
 	{
 		*action = Some(Action::RemoveFriend(user.clone()));
-		ui.close();
 	}
-	crate::extensions_ui::context_menu_bottom(ui, &targets);
-	ui.separator();
-	if let Some(ignore) = crate::profiles::ignore_button(ui, state, user, enabled) {
-		*action = Some(ignore);
+	if let Some(picked) = safety_items(ui, state, user, enabled) {
+		*action = Some(picked);
 	}
-	let blocked = state.user_blocked(user.id) == Some(true);
-	if ui
-		.add_enabled(
-			enabled,
-			egui::Button::new(
-				egui::RichText::new(crate::i18n::translate_if_key(if blocked {
-					"user-menu-contents-unblock"
-				} else {
-					"user-menu-contents-block"
-				}))
-				.color(colors.danger),
-			),
-		)
-		.clicked()
-	{
-		*action = Some(Action::Block {
-			user: user.id,
-			blocked: !blocked,
-		});
-		ui.close();
-	}
-	crate::profiles::report_button(ui, user);
 	// A member of the open group; Discord decides whether this account may remove them.
-	if let Some(group) = place
-		.channel(state)
-		.filter(|id| state.selected == Some(*id))
-		.and_then(|id| state.channel(id))
-		.filter(|group| {
-			group.guild.is_none()
-				&& group.kind == 3
-				&& group.recipients.iter().any(|member| member.id == user.id)
-		})
-		&& ui
-			.add_enabled(
-				enabled && !state.group_action_pending(),
-				egui::Button::new(
-					egui::RichText::new(crate::i18n::translate(
-						"user-menu-contents-remove-from-group",
-					))
-					.color(colors.danger),
-				),
-			)
-			.clicked()
+	if let Some(group) = channel.filter(|group| {
+		state.selected == Some(group.id)
+			&& group.guild.is_none()
+			&& group.kind == 3
+			&& group.recipients.iter().any(|member| member.id == user.id)
+	}) && Item::key("user-menu-contents-remove-from-group")
+		.danger()
+		.enabled(enabled && !state.group_action_pending())
+		.pick(ui)
 	{
 		*action = Some(Action::RemoveFromGroup {
 			channel: group.id,
 			user: user.id,
 		});
+	}
+}
+
+/// Ignore, block and report, shared by every menu about another person.
+pub(crate) fn safety_items(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	enabled: bool,
+) -> Option<Action> {
+	let mut picked = crate::profiles::ignore_button(ui, state, user, enabled);
+	let blocked = state.user_blocked(user.id) == Some(true);
+	if Item::key(if blocked {
+		"user-menu-contents-unblock"
+	} else {
+		"user-menu-contents-block"
+	})
+	.danger()
+	.enabled(enabled)
+	.pick(ui)
+	{
+		picked = Some(Action::Block {
+			user: user.id,
+			blocked: !blocked,
+		});
+	}
+	crate::profiles::report_button(ui, user);
+	picked
+}
+
+/// Servers this account may invite a friend to; choosing one opens its invite dialog on them.
+fn invite_menu(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	enabled: bool,
+	action: &mut Option<Action>,
+) {
+	let servers: Vec<_> = state
+		.guilds
+		.iter()
+		.filter(|guild| state.invite_channel(guild.id).is_some())
+		.collect();
+	if servers.is_empty() {
+		return;
+	}
+	Item::key("user-menu-contents-invite-to-server")
+		.enabled(enabled && !state.server_action_pending() && !state.server_invite_pending())
+		.submenu(ui, |ui| {
+			for guild in servers {
+				let row = Item::new(&guild.name);
+				if ui.push_id(guild.id, |ui| row.pick(ui)).inner {
+					*action = Some(Action::InviteToServer {
+						guild: guild.id,
+						user: user.clone(),
+					});
+				}
+			}
+		});
+}
+
+/// Pin, mute and close for the direct message with this person, when one is open.
+fn dm_items(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	enabled: bool,
+	view: Option<ShortcutView<'_>>,
+	action: &mut Option<Action>,
+) {
+	let Some(dm) = direct(state, user.id) else {
+		return;
+	};
+	if let Some(view) = view
+		&& Item::key(if view.contains(Shortcut::Pinned, dm.id) {
+			"user-menu-contents-unpin-dm"
+		} else {
+			"user-menu-contents-pin-dm"
+		})
+		.enabled(view.available())
+		.pick(ui)
+	{
+		*action = Some(Action::Shortcut(view.toggle(Shortcut::Pinned, dm.id)));
+	}
+	let muted = state.dm_muted(dm.id) == Some(true);
+	if Item::key(if muted {
+		"user-menu-contents-unmute-conversation"
+	} else {
+		"user-menu-contents-mute-conversation"
+	})
+	.enabled(enabled)
+	.pick(ui)
+	{
+		*action = Some(Action::Mute {
+			channel: dm.id,
+			muted: !muted,
+		});
+	}
+	if Item::key("user-menu-contents-close-dm")
+		.enabled(enabled)
+		.pick(ui)
+	{
+		*action = Some(Action::CloseDm(dm.id));
+	}
+}
+
+/// Context commands of the open conversation's apps, or their loading and retry rows.
+fn apps_menu(
+	ui: &mut egui::Ui,
+	state: &State,
+	user: &User,
+	place: Place,
+	action: &mut Option<Action>,
+) {
+	let Some(channel) = place
+		.channel(state)
+		.filter(|channel| state.selected == Some(*channel))
+	else {
+		return;
+	};
+	let catalog = &state.application_commands;
+	let commands: Vec<_> = catalog
+		.commands
+		.iter()
+		.filter(|command| command.kind == 2 && state.can_use_application_command(channel, command))
+		.cloned()
+		.collect();
+	if commands.is_empty() {
+		catalog_status(ui, channel, catalog.loading, catalog.retryable());
+		return;
+	}
+	// Context preparation requires a clean catalog: a partial, invalidated,
+	// or failed one stays visible but unpickable, with Refresh below it.
+	let clean = !catalog.retryable() && !catalog.loading;
+	let mut picked = None;
+	menu::apps(
+		ui,
+		Item::key("user-menu-contents-apps"),
+		&commands,
+		clean && !state.interactions.busy() && state.interactions.modal.is_none(),
+		&mut |command| picked = Some(command.id),
+	);
+	if !clean {
+		catalog_status(ui, channel, catalog.loading, catalog.retryable());
+	}
+	if let Some(command) = picked {
+		*action = Some(Action::ContextCommand {
+			channel,
+			command,
+			target: user.id,
+		});
 		ui.close();
 	}
-	// The row's own server: a DM or friends row never moderates in the selected server.
-	if let Some(guild) = place
-		.channel(state)
-		.and_then(|id| state.channel(id).and_then(|channel| channel.guild))
-	{
-		moderation_menu(ui, state, guild, user, action);
+}
+
+/// What replaces the Apps submenu while `channel`'s command catalog loads or needs a retry.
+pub(crate) fn catalog_status(ui: &mut egui::Ui, channel: model::Id, loading: bool, retry: bool) {
+	if loading {
+		menu::note(
+			ui,
+			crate::i18n::translate("slash-commands-list-loading-application-commands"),
+		);
+	} else if retry && Item::key("slash-commands-footer-refresh-application-commands").pick(ui) {
+		ui.data_mut(|data| {
+			data.insert_temp(egui::Id::unique("context-catalog-request"), Some(channel));
+		});
 	}
-	ui.separator();
-	copy_ids(ui, state, user, place);
 }
 
 /// Copies the user's ID and, on a one-to-one DM row, that DM's own channel ID.
 fn copy_ids(ui: &mut egui::Ui, state: &State, user: &User, place: Place) {
-	if ui
-		.button(crate::i18n::translate(
-			"server-admin-member-menu-copy-user-id",
-		))
-		.clicked()
-	{
-		ui.ctx().copy_text(user.id.to_string());
-		ui.close();
-	}
+	copy_id_item(ui, "server-admin-member-menu-copy-user-id", user.id);
 	if let Place::Conversation(id) = place
 		&& state
 			.channel(id)
 			.is_some_and(|channel| channel.guild.is_none() && channel.kind == 1)
-		&& ui
-			.button(crate::i18n::translate(
-				"channel-menu-context-copy-channel-id",
-			))
-			.clicked()
 	{
-		ui.ctx().copy_text(id.to_string());
-		ui.close();
+		copy_id_item(ui, "channel-menu-context-copy-channel-id", id);
 	}
 }
 
-/// Timeout, kick and ban for a member of the selected server whom you may moderate.
-fn moderation_menu(
+/// The closing row of every menu about something with an ID.
+pub(crate) fn copy_id_item(ui: &mut egui::Ui, label: &str, id: model::Id) {
+	if Item::key(label).icon(Icon::IdBadge).pick(ui) {
+		ui.ctx().copy_text(id.to_string());
+	}
+}
+
+/// Change another member's server nickname; needs Manage Nicknames and a member you outrank.
+/// Your own nickname stays in the profile editor.
+pub(crate) fn nickname_item(
+	ui: &mut egui::Ui,
+	state: &State,
+	guild: model::Id,
+	user: &User,
+	action: &mut Option<Action>,
+) {
+	let request = model::server_admin::Action::SetNickname {
+		user: user.id,
+		nick: String::new(),
+	};
+	if state.user.as_ref().is_some_and(|own| own.id != user.id)
+		&& state.server_admin_action_allowed(guild, &request)
+		&& Item::key("server-admin-member-menu-change-nickname").pick(ui)
+	{
+		*action = Some(Action::ChangeNickname {
+			guild,
+			user: user.clone(),
+		});
+	}
+}
+
+/// Timeout, kick and ban for a member of `guild` whom you may moderate.
+pub(crate) fn moderation_items(
 	ui: &mut egui::Ui,
 	state: &State,
 	guild: model::Id,
@@ -634,27 +678,20 @@ fn moderation_menu(
 	action: &mut Option<Action>,
 ) {
 	use crate::moderation::Kind;
-	let kinds: Vec<_> = [Kind::Timeout, Kind::Kick, Kind::Ban]
-		.into_iter()
-		.filter(|kind| state.server_admin_action_allowed(guild, &kind.action(user.id, 0)))
-		.collect();
-	if kinds.is_empty() {
-		return;
-	}
-	let danger = crate::design::palette(ui).danger;
-	ui.separator();
-	for kind in kinds {
-		let label = crate::i18n::translate_args(kind.menu_key(), &[("name", &user.name)]);
-		if ui
-			.button(egui::RichText::new(label).color(danger))
-			.clicked()
+	for kind in [Kind::Timeout, Kind::Kick, Kind::Ban] {
+		if state.server_admin_action_allowed(guild, &kind.action(user.id, 0))
+			&& Item::new(crate::i18n::translate_args(
+				kind.menu_key(),
+				&[("name", &user.name)],
+			))
+			.danger()
+			.pick(ui)
 		{
 			*action = Some(Action::Moderate {
 				guild,
 				user: user.clone(),
 				kind,
 			});
-			ui.close();
 		}
 	}
 }
@@ -667,62 +704,33 @@ fn roles_menu(
 	user: model::Id,
 	action: &mut Option<Action>,
 ) {
-	if state.member_menu_roles(guild, user).is_empty() {
+	let roles = state.member_menu_roles(guild, user);
+	if roles.is_empty() {
 		return;
 	}
-	// Stays open while roles are toggled so several can be assigned in one go.
-	egui::containers::menu::SubMenuButton::new(crate::i18n::translate("user-menu-contents-roles"))
-		.config(
-			egui::containers::menu::MenuConfig::find(ui)
-				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
-		)
-		.ui(ui, |ui| {
-			if let Some(picked) = role_checkboxes(ui, state, guild, user) {
-				*action = Some(picked);
+	Item::key("user-menu-contents-roles")
+		.keep_open()
+		.submenu(ui, |ui| {
+			if let Some((role, assigned)) =
+				crate::role_picker::show(ui, roles.into_iter(), roles_editable(state))
+			{
+				*action = Some(Action::SetRole {
+					guild,
+					user,
+					role,
+					assigned,
+				});
 			}
 		});
 }
 
-/// One checkbox per role the viewer may toggle on the member; returns the toggle picked
-/// this frame. Shared by the user menu and the profile card's add-role chip.
-pub(crate) fn role_checkboxes(
-	ui: &mut egui::Ui,
-	state: &State,
-	guild: model::Id,
-	user: model::Id,
-) -> Option<Action> {
-	let enabled = !state.server_admin.pending
+/// Whether a member's role may be written right now; one write is in flight at a time.
+pub(crate) fn roles_editable(state: &State) -> bool {
+	!state.server_admin.pending
 		&& !state.server_settings.saving
 		&& (state.demo
 			|| (state.gateway_connected
-				&& state.auth == client_core::auth::AuthState::Authenticated));
-	let text = crate::design::palette(ui).text;
-	let mut picked = None;
-	ui.set_min_width(180.0);
-	let background = ui.visuals().window_fill;
-	egui::ScrollArea::vertical()
-		.max_height(320.0)
-		.show(ui, |ui| {
-			for (role, assigned) in state.member_menu_roles(guild, user) {
-				let mut checked = assigned;
-				let mut name = egui::RichText::new(&role.name);
-				if role.color != 0 {
-					name = name.color(crate::design::role_name_color(role.color, background, text));
-				}
-				if ui
-					.add_enabled(enabled, egui::Checkbox::new(&mut checked, name))
-					.clicked()
-				{
-					picked = Some(Action::SetRole {
-						guild,
-						user,
-						role: role.id,
-						assigned: !assigned,
-					});
-				}
-			}
-		});
-	picked
+				&& state.auth == client_core::auth::AuthState::Authenticated))
 }
 
 #[cfg(test)]
@@ -762,7 +770,7 @@ mod tests {
 		let mut response = None;
 		let mut output = ctx.run_ui(
 			egui::RawInput {
-				screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(320.0, 420.0))),
+				screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(320.0, 900.0))),
 				events,
 				..Default::default()
 			},
@@ -1131,7 +1139,7 @@ mod tests {
 					egui::RawInput {
 						screen_rect: Some(Rect::from_min_size(
 							Pos2::ZERO,
-							egui::vec2(1000.0, 700.0),
+							egui::vec2(1000.0, 900.0),
 						)),
 						events,
 						..Default::default()

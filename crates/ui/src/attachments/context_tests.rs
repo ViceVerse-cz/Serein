@@ -241,3 +241,82 @@ fn media_menus_open_from_keyboard() {
 		assert_eq!(download.copy_request, Some(attachment));
 	}
 }
+
+#[test]
+fn media_focus_ring_stays_inside_the_clip() {
+	let attachment = attachment(false);
+	let ctx = egui::Context::default();
+	let mut message = test_support::message(1, Id(2));
+	message.attachments.push(attachment);
+	let mut images = Avatars::default();
+	let mut viewing = None;
+	let mut opening = None;
+	let mut download = DownloadUi::default();
+	let mut audio = crate::audio::AudioUi::default();
+	let mut video = crate::video::VideoUi::default();
+	let mut strip = Rect::NOTHING;
+	let mut frame = |events| {
+		ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(Rect::from_min_size(
+					egui::Pos2::ZERO,
+					egui::vec2(1000.0, 700.0),
+				)),
+				events,
+				..Default::default()
+			},
+			|ui| {
+				// Only the top of the image is visible, like a row scrolled under the header.
+				strip = Rect::from_min_size(ui.cursor().min, egui::vec2(1000.0, 40.0));
+				ui.scope(|ui| {
+					ui.set_clip_rect(strip);
+					show(
+						ui,
+						&message,
+						&mut images,
+						&mut viewing,
+						&mut opening,
+						&mut download,
+						&mut audio,
+						&mut video,
+						false,
+						&mut crate::select::Surface::new(ui, "attachment-test"),
+						crate::design::MessageCardSurface::Conversation,
+					);
+				});
+			},
+		)
+	};
+	frame(vec![]).drop_without_applying_deltas();
+	frame(vec![]).drop_without_applying_deltas();
+	frame(vec![egui::Event::Key {
+		key: egui::Key::Tab,
+		physical_key: None,
+		pressed: true,
+		repeat: false,
+		modifiers: egui::Modifiers::NONE,
+	}])
+	.drop_without_applying_deltas();
+	let output = frame(vec![]);
+	let ring = egui::Stroke::new(2.0, design::palette_for(&ctx).accent);
+	let rings: Vec<_> = output
+		.shapes
+		.iter()
+		.filter_map(|clipped| match &clipped.shape {
+			egui::Shape::Rect(rect) if rect.stroke == ring => Some((clipped.clip_rect, rect.rect)),
+			_ => None,
+		})
+		.collect();
+	output.drop_without_applying_deltas();
+	assert!(!rings.is_empty(), "the focused image drew no focus ring");
+	assert!(
+		rings.iter().any(|(_, rect)| rect.max.y > strip.max.y),
+		"the image should extend below the clip"
+	);
+	for (clip, _) in rings {
+		assert!(
+			strip.contains_rect(clip),
+			"focus ring clip {clip:?} leaks outside {strip:?}"
+		);
+	}
+}

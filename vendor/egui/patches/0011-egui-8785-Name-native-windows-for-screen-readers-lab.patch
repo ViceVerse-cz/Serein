@@ -11,10 +11,10 @@ Squashed from https://github.com/emilk/egui/pull/8785 at d4b803b8ff96.
  2 files changed, 28 insertions(+)
 
 diff --git a/crates/egui/src/context.rs b/crates/egui/src/context.rs
-index cb86e8428..d78f7fea5 100644
+index cfca8590e..14025be1e 100644
 --- a/crates/egui/src/context.rs
 +++ b/crates/egui/src/context.rs
-@@ -577,6 +577,11 @@ impl ContextImpl {
+@@ -590,6 +590,11 @@ impl ContextImpl {
              let mut root_node = accesskit::Node::new(accesskit::Role::Window);
              let pixels_per_point = viewport.input.pixels_per_point();
              root_node.set_transform(accesskit::Affine::scale(pixels_per_point.into()));

@@ -12,9 +12,17 @@ pub(super) const RAIL_AVATAR: f32 = 42.0;
 /// Inset from the rail edge; centres a tile in the column.
 const RAIL_MARGIN: i8 = ((RAIL_WIDTH - RAIL_TILE) / 2.0) as i8;
 
+/// Longest a badge of a server without new messages can lag a timed mute that ran out.
+const BADGE_REFRESH_MS: i64 = 10_000;
+
 #[derive(Default)]
 pub(super) struct RailCache {
 	key: Option<(u64, u64, bool, Option<Id>)>,
+	/// Position in the state's log of servers that received messages.
+	log: u64,
+	/// Unix milliseconds of the last pass over every server.
+	scanned: i64,
+	voice_key: Option<(u64, u64)>,
 	// Fixed-size records only: at most MAX_NAV * size_of::<(Id, (bool, u32))>() bytes
 	// for badges, 15 * size_of::<Id>() bytes for direct-message rows and at most
 	// voice::MAX_ROSTER * size_of::<Id>() bytes for servers with someone in voice.
@@ -23,6 +31,8 @@ pub(super) struct RailCache {
 	voice_guilds: Box<[Id]>,
 }
 impl RailCache {
+	/// Reads the badges again: every server's after most changes, but only the servers that
+	/// received messages when nothing else changed, so chatter in a large account stays cheap.
 	pub(super) fn sync(&mut self, state: &State) -> bool {
 		let call = direct_call(state);
 		let key = (
@@ -31,46 +41,94 @@ impl RailCache {
 			state.gateway_connected,
 			call,
 		);
-		if self.key == Some(key) {
+		let log = state.rail_log();
+		let same = self.key == Some(key);
+		let voice_key = Some((state.rail_revision(), state.rail_voice_revision()));
+		if same && self.log == log && self.voice_key == voice_key {
 			return false;
 		}
-		let mut badges = std::collections::BTreeMap::<Id, (bool, u32)>::new();
+		if !same || self.voice_key != voice_key {
+			// Hidden-channel participants stay off the rail like their sidebar rows.
+			let mut voice: Vec<Id> = state
+				.voice
+				.roster
+				.iter()
+				.filter(|r| state.can_view(r.channel))
+				.map(|r| r.guild)
+				.collect();
+			voice.sort_unstable();
+			voice.dedup();
+			self.voice_guilds = voice.into_boxed_slice();
+			self.voice_key = voice_key;
+		}
 		let now = std::time::SystemTime::now()
 			.duration_since(std::time::UNIX_EPOCH)
 			.map_or(0, |elapsed| elapsed.as_millis() as i64);
-		for channel in state.channels.iter().take(client_core::MAX_NAV) {
-			if let Some(guild) = channel.guild {
-				let entry = badges.entry(guild).or_default();
-				entry.0 |= state.lights_guild_rail(channel, now);
-				entry.1 = entry.1.saturating_add(state.mention_count(channel.id));
-			}
+		let recent = (0..BADGE_REFRESH_MS).contains(&(now - self.scanned));
+		if same && recent && self.log == log {
+			return true;
 		}
-		self.guild_badges = badges.into_iter().collect();
-		// Voice states advance the rail revision, so this runs per roster change, not per frame.
-		// Hidden-channel participants stay off the rail like their sidebar rows.
-		let mut voice: Vec<Id> = state
-			.voice
-			.roster
-			.iter()
-			.filter(|r| state.can_view(r.channel))
-			.map(|r| r.guild)
-			.collect();
-		voice.sort_unstable();
-		voice.dedup();
-		self.voice_guilds = voice.into_boxed_slice();
-		self.direct = state.unread_directs(call).into_boxed_slice();
+		if same
+			&& recent
+			&& let Some(guilds) = state.rail_guilds_since(self.log)
+			&& guilds
+				.iter()
+				.all(|guild| self.badge_index(*guild).is_some())
+		{
+			let badges = read_badges(state, now, &guilds);
+			for (guild, badge) in guilds.into_iter().zip(badges) {
+				if let Some(index) = self.badge_index(guild) {
+					self.guild_badges[index].1 = badge;
+				}
+			}
+		} else {
+			let mut guilds: Vec<Id> = state
+				.channels
+				.iter()
+				.take(client_core::MAX_NAV)
+				.filter_map(|channel| channel.guild)
+				.collect();
+			guilds.sort_unstable();
+			guilds.dedup();
+			let badges = read_badges(state, now, &guilds);
+			self.guild_badges = guilds.into_iter().zip(badges).collect();
+			self.direct = state.unread_directs(call).into_boxed_slice();
+			self.scanned = now;
+		}
+		self.log = log;
 		self.key = Some(key);
 		true
 	}
-	pub(super) fn guild_badge(&self, guild: Id) -> (bool, u32) {
+	fn badge_index(&self, guild: Id) -> Option<usize> {
 		self.guild_badges
 			.binary_search_by_key(&guild, |(id, _)| *id)
+			.ok()
+	}
+	pub(super) fn guild_badge(&self, guild: Id) -> (bool, u32) {
+		self.badge_index(guild)
 			.map(|index| self.guild_badges[index].1)
 			.unwrap_or_default()
 	}
 	pub(super) fn guild_voice(&self, guild: Id) -> bool {
 		self.voice_guilds.binary_search(&guild).is_ok()
 	}
+}
+/// Unread mark and mention count of each of the sorted `guilds`.
+fn read_badges(state: &State, now: i64, guilds: &[Id]) -> Vec<(bool, u32)> {
+	let mut badges = vec![(false, 0_u32); guilds.len()];
+	for channel in state.channels.iter().take(client_core::MAX_NAV) {
+		let Some(index) = channel
+			.guild
+			.and_then(|guild| guilds.binary_search(&guild).ok())
+		else {
+			continue;
+		};
+		let badge = &mut badges[index];
+		// One unread channel lights the server, so the rest only add their mentions.
+		badge.0 = badge.0 || state.lights_guild_rail(channel, now);
+		badge.1 = badge.1.saturating_add(state.mention_count(channel.id));
+	}
+	badges
 }
 fn direct_call(state: &State) -> Option<Id> {
 	state
@@ -82,20 +140,20 @@ fn direct_call(state: &State) -> Option<Id> {
 }
 
 fn home_request_label(friends: u32, messages: u32) -> String {
-	let mut parts = vec!["Direct Messages".to_owned()];
+	let mut parts = vec![crate::i18n::translate("direct-messages")];
 	if friends > 0 {
-		parts.push(if friends == 1 {
-			"1 friend request".into()
-		} else {
-			format!("{friends} friend requests")
-		});
+		parts.push(crate::i18n::translate_count(
+			"notifications-friend-requests",
+			friends as usize,
+			&[],
+		));
 	}
 	if messages > 0 {
-		parts.push(if messages == 1 {
-			"1 message request".into()
-		} else {
-			format!("{messages} message requests")
-		});
+		parts.push(crate::i18n::translate_count(
+			"notifications-message-requests",
+			messages as usize,
+			&[],
+		));
 	}
 	parts.join(" · ")
 }
@@ -275,7 +333,7 @@ impl MessagingUi {
 			if hovered {
 				colors.accent
 			} else {
-				colors.raised
+				design::glass(ui, colors.raised).0
 			},
 		);
 		crate::icons::paint(
@@ -342,8 +400,7 @@ impl MessagingUi {
 		let label = crate::i18n::translate("direct-messages");
 		response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.clone()));
 		let response = response.on_hover_text(&label);
-		response.context_menu(|ui| {
-			ui.set_width(232.0);
+		crate::menu::show(egui::Popup::context_menu(&response), |ui| {
 			self.server_menu.all_read_item(ui, state);
 		});
 		if response.clicked() {
@@ -400,7 +457,9 @@ impl MessagingUi {
 				ui.painter().rect_filled(
 					rect,
 					radius,
-					colors.raised.lerp_to_gamma(colors.accent, lit),
+					design::glass(ui, colors.raised)
+						.0
+						.lerp_to_gamma(colors.accent, lit),
 				);
 				crate::icons::paint(
 					ui.painter(),
@@ -430,8 +489,7 @@ impl MessagingUi {
 					egui::WidgetInfo::selected(egui::Role::Button, true, home, label.clone())
 				});
 				design::rail_name(&response, &label);
-				response.context_menu(|ui| {
-					ui.set_width(232.0);
+				crate::menu::show(egui::Popup::context_menu(&response), |ui| {
 					self.server_menu.all_read_item(ui, state);
 				});
 				if response.clicked() {
@@ -539,7 +597,7 @@ impl MessagingUi {
 						ui.painter().rect_filled(
 							egui::Rect::from_center_size(line.center(), egui::vec2(27.0, 2.0)),
 							1,
-							colors.raised,
+							design::glass(ui, colors.raised).0,
 						);
 						self.server_folders(ui, state, commands);
 						self.add_server_tile(ui, state, RAIL_TILE);
@@ -775,7 +833,7 @@ mod tests {
 		assert!(tab(&drawn(&mut state, false)), "Pending shows its count");
 		assert!(!tab(&drawn(&mut state, true)), "Pending hides its count");
 		// The message-request group in the conversation list keeps its count off as well.
-		let heading = crate::i18n::translate("channel-list-heading-message-requests");
+		let heading = crate::i18n::translate("message-requests-title");
 		let group = |texts: &[(String, egui::Rect)]| {
 			let row = texts
 				.iter()
@@ -794,6 +852,48 @@ mod tests {
 			!group(&drawn(&mut state, true)),
 			"request group hides its count"
 		);
+	}
+
+	/// Badges read only for the servers that received messages match a pass over every server.
+	#[test]
+	fn rail_cache_catches_up_on_messages_like_a_full_pass() {
+		let mut state = test_support::notification_demo_state();
+		let me = state.user.clone().unwrap();
+		let channels: Vec<Id> = state
+			.channels
+			.iter()
+			.filter(|channel| !matches!(channel.kind, 2 | 4))
+			.map(|channel| channel.id)
+			.collect();
+		let mut cache = RailCache::default();
+		cache.sync(&state);
+		let mut changed = false;
+		for round in 0..3 {
+			for (index, channel) in channels.iter().enumerate() {
+				let id = (2_000_000_000_000 + (round * 100 + index) as u64) << 22;
+				let mut message = test_support::message(id, *channel);
+				if (index + round) % 2 == 0 {
+					message.mentions = vec![me.clone()];
+				}
+				apply(&mut state, Event::Message(message));
+				// Skipping a pass now and then leaves several servers to catch up on.
+				if index % 3 != 0 {
+					let before = cache.guild_badges.clone();
+					cache.sync(&state);
+					changed |= before != cache.guild_badges;
+					let mut full = RailCache::default();
+					full.sync(&state);
+					assert_eq!(cache.guild_badges, full.guild_badges);
+					assert_eq!(cache.direct, full.direct);
+				}
+			}
+		}
+		assert!(changed, "the messages must reach the badges");
+		// Voice activity alone must not hold back the periodic pass that ends timed mutes.
+		cache.scanned = 0;
+		cache.voice_key = None;
+		cache.sync(&state);
+		assert_ne!(cache.scanned, 0);
 	}
 
 	#[test]
@@ -820,6 +920,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(44),
 				guild: None,
@@ -852,6 +953,7 @@ mod tests {
 			Event::ChannelCreated(model::Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(45),
 				guild: None,

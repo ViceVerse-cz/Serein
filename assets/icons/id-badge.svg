@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="#fff">
+  <title>Copy ID</title>
+  <desc>Rounded tile with the letters ID knocked out. Repository artwork, sized to the Phosphor 256-unit grid.</desc>
+  <defs>
+    <mask id="id-badge-knockout" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+      <rect width="256" height="256" fill="#fff"/>
+      <g fill="none" stroke="#000" stroke-width="21" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M82 88 V168"/>
+        <path d="M122 88 V168 H138 A40 40 0 0 0 138 88 Z"/>
+      </g>
+    </mask>
+  </defs>
+  <rect mask="url(#id-badge-knockout)" x="24" y="24" width="208" height="208" rx="38"/>
+</svg>

@@ -20,7 +20,7 @@ const TIMEOUTS: [(u32, &str); 7] = [
 	(0, "moderation-remove-timeout"),
 ];
 /// Seconds of the member's recent messages that a ban deletes.
-const HISTORY: [(u32, &str); 4] = [
+pub(crate) const HISTORY: [(u32, &str); 4] = [
 	(0, "moderation-delete-none"),
 	(3600, "moderation-delete-hour"),
 	(86_400, "moderation-delete-day"),

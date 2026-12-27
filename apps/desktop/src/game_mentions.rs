@@ -117,7 +117,7 @@ mod tests {
 		loader.sync(&mut state, &runtime, &ctx, true);
 		assert!(state.game_mentions.status == Status::Ready);
 		assert_eq!(state.game_mentions.games().len(), 10);
-		assert!(state.local_game_activity.is_none());
+		assert!(state.local_activities.is_empty());
 		assert!(loader.pending.is_none());
 		let revision = state.game_mentions.revision;
 		loader.sync(&mut state, &runtime, &ctx, true);

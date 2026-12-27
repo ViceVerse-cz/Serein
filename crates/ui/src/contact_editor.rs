@@ -118,7 +118,6 @@ impl ContactEditor {
 					ui.add_enabled_ui(!busy, |ui| {
 						let edit = if self.nickname {
 							egui::TextEdit::singleline(&mut self.draft)
-								.align(egui::Align2::LEFT_CENTER)
 						} else {
 							egui::TextEdit::multiline(&mut self.draft).desired_rows(5)
 						};

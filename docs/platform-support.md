@@ -1,5 +1,19 @@
 # Platform support and packaging
 
+## Speak Message
+
+The message menu can read a message aloud with the system's own speech program: `/usr/bin/say` on
+macOS and Speech Dispatcher's `spd-say` on Linux. The text goes over a pipe, at most 16 KiB, one
+message at a time, and never leaves the computer. Windows and systems without `spd-say` (Flatpak
+sandboxes included) do not show the action.
+
+## Reduced motion
+
+Settings › Appearance › Motion follows the system by default: Reduce motion on macOS, Animation
+effects on Windows, and on Linux the Settings portal's `reduced-motion` key, followed live. Portals
+without that key answer once through GNOME's `enable-animations`; other desktops need the setting
+switched on by hand.
+
 ## Window size and placement
 
 Normal window size is saved in logical pixels in the existing device-local SQLite
@@ -42,7 +56,18 @@ Windows defaults to DirectX 12 to avoid reported startup access violations in In
 Vulkan driver (`igvk64.dll`). The existing `WGPU_BACKEND` environment override remains
 available (for example, `dx12` or `vulkan`). Affected users confirmed that forcing
 DX12 launches successfully; the new default still needs native Windows validation.
-macOS and Linux retain their existing backend defaults.
+macOS retains its existing backend default.
+
+Linux tries one graphics API alone first: Vulkan, or the API chosen in settings. The drivers of the
+others are loaded only when that one offers no real GPU that can present, or when the computer has
+several GPUs and the best one found is not of the preferred kind, because a card with only an
+OpenGL driver could then rank higher. Serein then starts over with every backend and the usual
+ranking. `WGPU_BACKEND` skips the first attempt and the driver filter below. Before Vulkan starts, glibc builds also tell its
+loader (1.3.234 or newer, `VK_LOADER_DRIVERS_DISABLE`) to skip Mesa drivers for GPUs the kernel
+does not list under `/sys/class/drm`, and the software rasterizer when there is a GPU. An unknown
+or virtual GPU, or any driver variable that is already set, turns that off, and drivers that are
+not Mesa's are never skipped. The variable is removed once a device exists or the second attempt
+starts, so programs opened from Serein do not inherit it. Checked on Asahi (Honeykrisp) only.
 
 General → Graphics now offers a **Graphics API** picker alongside the GPU preference.
 It lists Automatic and the APIs compiled for the current platform (Vulkan, DirectX 12,
@@ -129,8 +154,9 @@ Linux packaging uses the target distribution's native tools: `dpkg-dev` for Debi
 `desktop-file-utils`. See [Linux packaging](../packaging/linux/README.md) for build
 dependencies, installation commands and supported distribution versions.
 
-`cargo xtask package --format appimage` creates a Linux x86_64 Type 2 AppImage
-including voice. A separate Ubuntu 24.04 (glibc 2.39) release job publishes it
+`cargo xtask package --format appimage` creates a Linux Type 2 AppImage for
+the host architecture (x86_64 or AArch64) including voice. Separate Ubuntu 24.04
+(glibc 2.39) release jobs publish the x86_64 and ARM64 images
 alongside the native packages and release checksums. It uses host GTK4/WebKitGTK 6.0,
 audio and graphics libraries, rather than bundling a separate browser runtime. See
 [AppImage setup and builds](../packaging/appimage/README.md) for installation
@@ -140,9 +166,9 @@ the initial fast local pass.
 
 `cargo xtask package` builds the locked default release configuration. macOS gets `dist/Serein.app`; Windows gets an executable plus license files; Debian/Ubuntu Linux additionally produces a `.deb` with desktop integration and dependency metadata. On macOS, packaging replaces the executable through a fresh sibling file and rename, then seals the completed bundle with `codesign --force --sign -` and runs `codesign --verify --strict`. This is a **local ad-hoc signature**, with no signing identity, Developer ID certificate, or notarization. It verifies the staged bundle's integrity and does not certify Gatekeeper acceptance or a trusted publisher. The distinction between signature validity and trust is described in [Apple's code-signing guidance](https://developer.apple.com/library/archive/technotes/tn2206/_index.html).
 
-Windows/Linux local staging artifacts remain unsigned. These are not certified installers. Use `ditto -c -k --keepParent dist/Serein.app dist/Serein-macos.zip` on macOS; normal archive tools may package Windows staging output. Do not modify bundle resources after sealing; rerun packaging when source documentation changes. Linux additionally supports `--format rpm`, `--format arch` and `--format dir`; release jobs target Ubuntu 26.04 (x86_64 and ARM64), Fedora 43/44, openSUSE Tumbleweed and Arch independently. Fedora 43 packaging was added in a local fast pass; its build and installation remain unverified until Linux CI and desktop validation. [Flatpak](../packaging/flatpak/README.md) builds offline against GNOME SDK 51 with the pinned Rust compiler and locked vendored sources. Its sandbox currently excludes direct V4L2 camera access, and host game IPC needs the documented socket link; desktop login/keyring/audio still need Linux runtime validation. [Signed repository preparation](../packaging/repositories/README.md) supports apt, dnf/zypper and pacman, but requires configured signing credentials and an HTTPS host; preparing artifacts does not publish repositories. Windows installer/signing and release reproducibility remain open work.
+Windows/Linux local staging artifacts remain unsigned. These are not certified installers. Use `ditto -c -k --keepParent dist/Serein.app dist/Serein-macos.zip` on macOS; normal archive tools may package Windows staging output. Do not modify bundle resources after sealing; rerun packaging when source documentation changes. Linux additionally supports `--format rpm`, `--format arch` and `--format dir`; release jobs target Ubuntu 26.04 (x86_64 and ARM64), Fedora 44/45, openSUSE Tumbleweed and Arch independently. Fedora 45 replaced 43 in a local fast pass: its build and runtime dependencies resolve in a `fedora:45` container, but its package build and installation remain unverified until Linux CI and desktop validation. [Flatpak](../packaging/flatpak/README.md) builds offline against GNOME SDK 51 with the pinned Rust compiler and locked vendored sources. Its sandbox currently excludes direct V4L2 camera access, and host game IPC needs the documented socket link; desktop login/keyring/audio still need Linux runtime validation. [Signed repository preparation](../packaging/repositories/README.md) supports apt, dnf/zypper and pacman, but requires configured signing credentials and an HTTPS host; preparing artifacts does not publish repositories. Windows installer/signing and release reproducibility remain open work.
 
-The webview lives only during login: WKWebView on macOS, WebView2 on Windows, GTK/WebKitGTK on Linux. Linux uses a separate GTK authentication window and pumps it only while login is active. Voice is built in. Audio devices open only for explicit playback, device testing, or a call reaching required encrypted readiness. Popup-dependent authentication and third-party embedded challenges may not work; do not claim all Discord login methods without live tests.
+The webview lives only during login: WKWebView on macOS, WebView2 on Windows, GTK/WebKitGTK on Linux. Linux uses a separate GTK authentication window and pumps it only while login is active; on x86-64 and ARM64 it maps GTK and WebKitGTK when the first login or verification window opens and keeps them until exit. A missing WebKitGTK then fails that window with a message instead of preventing Serein from starting. Voice is built in. Audio devices open only for explicit playback, device testing, or a call reaching required encrypted readiness. Popup-dependent authentication and third-party embedded challenges may not work; do not claim all Discord login methods without live tests.
 
 ## Linux notifications
 
@@ -291,15 +317,15 @@ Apple Color Emoji was visually checked with a synthetic moon status on September
 ## Camera capture (September 12, 2026)
 
 Outgoing in-call capture uses AVFoundation on macOS, Media Foundation and DirectShow on Windows,
-and V4L2 on Linux. The existing camera button becomes available after the voice
+and the Camera portal with PipeWire or explicit V4L2 on Linux. The existing camera button becomes available after the voice
 server negotiates H264; capture starts only after an explicit click in a connected
 call. All adapters send 640×480 video at a selectable 15 or 30 encoded frames/s. Native capture now
 selects the closest supported dimensions/rate within a 1280×720 input ceiling
 (DirectShow preserves its existing 1920×1080 fallback) and
 converts to the existing encoder size; hardware negotiation remains unverified.
-Windows needs desktop camera permission; Linux needs an accessible streaming
-`/dev/videoN` node supporting progressive YUYV or MJPEG. Linux portal-only camera
-access is not implemented. All three platforms have a device picker in settings and call controls,
+Windows needs desktop camera permission. Linux uses the Camera portal and
+GStreamer PipeWire by default. Selecting a direct `/dev/videoN` device requires
+node access and progressive YUYV or MJPEG. All three platforms have a device picker in settings and call controls,
 including DirectShow virtual cameras on Windows, AVFoundation discovery on macOS,
 and single-plane streaming V4L2 devices on Linux. Settings also provide an explicit
 local camera preview outside calls. Physical selection/preview remains unverified.
@@ -326,7 +352,10 @@ On Windows and Linux, Serein keeps its tray icon while running, independently of
 on-by-default minimize-to-tray preference. The preference controls window Close:
 when enabled and registration is available, Close hides the window; otherwise
 Close follows ordinary exit checks. Turning the preference off or losing the
-tray host restores a hidden window. Normal taskbar/Dock minimizing is unchanged.
+tray host restores a hidden window. On Linux a host that returns within five
+seconds, as when a panel restarts, keeps the icon and the window where they are.
+After a longer loss the window stays shown, and the icon returns with the next host.
+Normal taskbar/Dock minimizing is unchanged.
 On native Wayland under Sway, which has no minimize and no hiding IPC Serein uses, Close
 exits through the same checks instead and the custom title bar has no Minimize button. niri
 has no minimize either, so the button stays hidden there, but Close parks the window on the
@@ -379,15 +408,22 @@ one icon appears.
 Linux uses ksni StatusNotifierItem with Show, Minimize and Quit. A StatusNotifier
 host is required. Packaged runs advertise a symbolic icon that GNOME and Plasma
 recolor for the panel; unpackaged or pixmap-only trays tint the fallback pixmap
-from the desktop color-scheme preference (`SystemTheme`). Registration failures
-remain visible independently of the Close preference; toggling that preference
-retries registration while healthy icons stay
-registered. Demo setting changes are session-only.
+from the desktop color-scheme preference (`SystemTheme`). With **Enable Unread
+Message Badge** on, the tray menu shows the unread count for mentions and
+direct messages. Plasma and other hosts that draw StatusNotifier overlays show
+a red dot over the themed icon. On GNOME, AppIndicator uses a separate attention
+icon with the dot; a custom AppIndicator icon can override it. The dot clears
+when the count reaches zero or the badge setting is turned off.
+Registration failures remain visible independently of the Close preference;
+toggling that preference retries registration while healthy icons stay registered.
+Demo setting changes are session-only.
 
 **Hyprland / native Wayland:** winit cannot hide, unhide, focus or unminimize a native
 Wayland window. On Hyprland, Close and tray Minimize instead park Serein on
 `special:serein-tray` through the compositor socket; Show moves it to the active
-workspace. This first uses `movetoworkspacesilent` with the numeric workspace `id`
+workspace. A window the user moved elsewhere stays there: Show focuses it in place,
+which opens its special workspace, and losing the tray host leaves it alone. Moving
+first uses `movetoworkspacesilent` with the numeric workspace `id`
 for restoration or the named special workspace for hiding. A compositor rejection
 falls back to `hl.dsp.window.move` with `follow = false`, preserving the workspace
 `address` when supplied, otherwise its numeric `id`. Transport failures are not
@@ -414,9 +450,9 @@ cancelling Quit restores close-to-tray behavior.
 
 Offline lifecycle check: `cargo run --locked -p tray-debug`. On Linux, use
 `dbus-run-session -- cargo run --locked -p tray-debug` to additionally exercise
-registration, missing/lost host, icon activation and all three menu actions on a private
-synthetic bus. These checks do not establish compositor behavior. This refresh was
-prepared on macOS; NixOS/Hyprland and Flatpak desktop validation remain pending.
+registration, missing/lost host, icon activation, unread dot updates and menu actions
+on a private synthetic bus. These checks do not establish compositor behavior.
+NixOS/Hyprland and Flatpak desktop validation remain pending.
 
 ## Opt-in automatic startup
 
@@ -432,10 +468,17 @@ work checks. macOS registers a per-user `~/Library/LaunchAgents/cz.viceverse.ser
 for the next graphical login, with the same launch flags. Turning it off removes only
 that file. It does not launch a second client when enabled or restart after Quit.
 Re-enable startup after moving the executable; disable it before uninstalling. macOS
-Login Items settings can independently block launch. Built-in Linux autostart remains
-unavailable; desktop-session entries can launch `serein --start-minimized`, while ordinary
-launches without the flag remain visible.
-Native macOS sign-out/sign-in remains unverified.
+Login Items settings can independently block launch. Native Linux builds
+register a per-user XDG autostart desktop entry at
+`$XDG_CONFIG_HOME/autostart/cz.viceverse.serein.desktop` (falling back to
+`~/.config/autostart/cz.viceverse.serein.desktop`), resolving `$APPIMAGE` when
+running from an AppImage, with the same `--autostart` and `--start-minimized` flags.
+Turning it off removes only that file. Flatpak builds use the XDG Background portal
+to create and remove the host's `cz.viceverse.serein.desktop` entry with
+`flatpak run --command=serein cz.viceverse.serein --autostart` and optional
+`--start-minimized`; the desktop session may ask for background permission on the
+first opt-in. Ordinary launches without `--start-minimized` remain visible.
+Native macOS and Linux sign-out/sign-in remain unverified in a live login session.
 Offline tests cover isolated registry writes/removal, launch flags and settings
 interaction; an actual Windows sign-out/sign-in has not been exercised.
 
@@ -474,8 +517,19 @@ network access or replacing an installation. It is not evidence of a successful
 live release upgrade or of Windows native installation behavior.
 
 In-app installation requires an extracted Windows release or an installed,
-writable macOS `.app` outside a mounted disk image/App Translocation, or a running
-x86-64 AppImage in a writable directory on a filesystem supporting hard links.
+writable macOS `.app` outside a mounted disk image, or a running
+x86-64 or AArch64 AppImage in a writable directory on a filesystem supporting hard links.
+A newly downloaded, quarantined macOS app that was never moved by Finder runs
+from a read-only translocated copy (`.../AppTranslocation/...`) even when a
+copy already sits in Applications: Terminal moves do not count as moving, and
+moving the bundle while Serein runs does not move the running copy. For that
+launch form the updater recovers the original bundle through the Security
+framework (`SecTranslocateCreateOriginalPathForURL`), validates that it is an
+`.app` containing the same executable, and updates that bundle; if macOS
+cannot report a usable original, the error tells the user to quit and drag the
+original app into Applications in Finder. A launch straight from a mounted
+disk image (`/Volumes/...`) has no writable original, so it is rejected before
+recovery is attempted. This resolution is unverified on a live Mac.
 AppImages retain their original filename, validate the Type 2 ELF architecture,
 and atomically replace the outer image after shutdown. An immediate launch failure
 restores the previous image; the two-second check is not an application-health test.
@@ -530,15 +584,37 @@ builds only that element from the matching gst-plugins-good release into
 backend offers no ScreenCast and the direct source is the only working path. Keep the
 pinned release in step with the runtime's GStreamer minor version when it changes.
 
+## Screen share audio
+
 Optional Linux stream audio uses native `libpulse` per-application monitoring on
 PulseAudio or PipeWire's PulseAudio server. Source builds need the libpulse development
 package (`libpulse-dev`, `pulseaudio-libs-devel`, `libpulse-devel` or Arch's `libpulse`).
 The existing Flatpak PulseAudio socket permission covers this access; the ScreenCast
 portal's PipeWire remote grants video only. Windows uses native process loopback: one
 exclude-Serein capture on build 20348+ (Windows 11 / Server 2022), and per-application
-captures on older Windows 10 builds. Both exclude Serein's playback. Sharing a window captures
-only that window's application, as Discord does; sharing a screen captures other applications. There is no whole-output fallback. Hardware
-exclusion and receiving sound in an official client remain unverified.
+captures on older Windows 10 builds. Both exclude Serein's playback. In the default
+Windows mode a window requests its own process tree. If isolation fails, Serein does
+not switch to system audio. Display capture can include other applications.
+
+Shared audio starts off. Selecting apps explicitly lists up to 16 applications in
+memory. Check individual entries, or select all listed apps and uncheck the ones to
+exclude. Grants include the process ID, reported name and process start time.
+Windows includes future children of each selected process. Linux also checks
+the Pulse client ID. If the start time is unreadable, as can happen under
+Flatpak, Serein requires a Pulse stream serial instead. This identifies a
+stream without verifying process lifetime. A new stream needs fresh approval.
+
+On Linux, Source audio follows the portal selection and waits for niri to
+identify a window when required. With a non-niri portal, selecting a window
+limits the picture, but Source audio can include other eligible applications.
+Choosing System or selected apps explicitly
+sets audio scope independently of the shared picture. On macOS, Source uses
+the picture filter. System uses a separate display-wide audio stream even
+for a window share. Selected apps use a separate inclusion filter. Both
+exclude Serein’s own playback. macOS may require
+screen recording access to list applications even when the system picker can
+share a window without it. Native isolation and playback in an official client
+remain unverified.
 
 ## High-resolution video attachments
 

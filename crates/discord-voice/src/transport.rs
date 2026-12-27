@@ -1,7 +1,7 @@
 use crate::{
 	Controls, Frame, Status,
 	activity::{Announcement, Speaking},
-	crypto::{Dave, Encryption, Identity, MAX_PACKET, MAX_SIGNAL, MODE},
+	crypto::{Dave, Encryption, Identity, MAX_MEMBERS, MAX_PACKET, MAX_SIGNAL, MODE},
 	diagnostics::{Signal, Video},
 	video_codec::Codec,
 	video_receive::{
@@ -11,7 +11,7 @@ use crate::{
 };
 use client_core::voice::VoiceConnection;
 use futures_util::{SinkExt, StreamExt};
-use opus2::{Application, Bitrate, Channels, Encoder, SoftClip};
+use opus2::{Application, Channels, Encoder, SoftClip};
 use serde_json::{Value, json};
 use std::{
 	net::{IpAddr, SocketAddr},
@@ -304,11 +304,14 @@ pub(super) fn stream_video_packet(
 	}
 	Some((rtp, changed))
 }
+/// Signaling messages accepted each second. Discord introduces everyone already in a call with
+/// a few messages each, all at once.
+const MAX_SIGNALS: u16 = 4 * MAX_MEMBERS as u16;
 /// Bind every video SSRC of a client announcement (opcode 12) to its user; zero clears them.
+/// Sources past the bounded budget stay undecoded instead of ending a large call.
 pub(super) fn announce_video(
 	receivers: &mut Receivers,
 	decoder: &DecoderQueue,
-	allow_excess: bool,
 	user: u64,
 	data: &Value,
 ) -> Result<(), &'static str> {
@@ -342,7 +345,7 @@ pub(super) fn announce_video(
 	for (ssrc, rtx) in sources {
 		match receivers.announce(user, ssrc) {
 			Ok(()) => {}
-			Err(crate::video_receive::VIDEO_SOURCE_BUDGET_EXCEEDED) if allow_excess => continue,
+			Err(crate::video_receive::VIDEO_SOURCE_BUDGET_EXCEEDED) => continue,
 			Err(error) => return Err(error),
 		}
 		if let Some(rtx) = rtx {
@@ -352,16 +355,15 @@ pub(super) fn announce_video(
 	retain_sources(decoder, receivers);
 	Ok(())
 }
-/// Announce a Stage speaker unless the bounded decoder pool is full: excess Stage
-/// listeners stay undecoded instead of ending a large call.
+/// Announce a speaker unless the bounded source list is full: excess people stay unheard
+/// instead of ending a large call.
 fn announce_speaker(
 	mixer: &mut crate::mixer::Mixer,
 	user: u64,
 	ssrc: u32,
-	allow_unlisted: bool,
 ) -> Result<(), &'static str> {
 	match mixer.announce(user, ssrc) {
-		Err(crate::mixer::DECODER_BUDGET_EXCEEDED) if allow_unlisted => Ok(()),
+		Err(crate::mixer::SOURCE_BUDGET_EXCEEDED) => Ok(()),
 		result => result,
 	}
 }
@@ -369,10 +371,9 @@ fn announce_stream_speaker(
 	mixer: &mut crate::stream_audio_receive::Audio,
 	user: u64,
 	ssrc: u32,
-	allow_unlisted: bool,
 ) -> Result<(), &'static str> {
 	match mixer.announce(user, ssrc) {
-		Err(crate::stream_audio_receive::SOURCE_BUDGET_EXCEEDED) if allow_unlisted => Ok(()),
+		Err(crate::stream_audio_receive::SOURCE_BUDGET_EXCEEDED) => Ok(()),
 		result => result,
 	}
 }
@@ -415,6 +416,8 @@ pub async fn run(
 	stream_audio: Option<Receiver<crate::PlaybackFrame>>,
 	emit: impl Fn(Status) -> Result<(), ()> + Send + 'static,
 ) -> Result<(), &'static str> {
+	let mut sources = crate::stream_playout::Sources::default();
+	sources[0] = stream_audio;
 	run_with_identity(
 		credentials,
 		capture,
@@ -422,7 +425,7 @@ pub async fn run(
 		controls,
 		camera,
 		remote_video,
-		[stream_audio, None],
+		sources,
 		emit,
 		Identity::generate(),
 	)
@@ -825,7 +828,7 @@ async fn run_inner(
 						   if stalled {mixer.clear();output.reset();}
 						   let start = metrics.start();
 						   let (frame,remote_audio)=mixer.pop_with_volumes(&control.user_volumes);
-		let extra=stream_playout.frames(&stream_audio,control.stream_volume,stalled);
+		let extra=stream_playout.frames(&stream_audio,control.stream_gains,stalled);
 		// Speaker volume precedes the limiter so boosting it cannot clip on the device.
 		let frame=output.process(crate::PlaybackFrame::mix(frame,extra),control.output_volume);
 						   metrics.finish(crate::diagnostics::Stage::Mix, start);
@@ -850,7 +853,9 @@ async fn run_inner(
 					   let length=match result {Ok(length)=>length,Err(error) if transient_receive(&error)=>continue,Err(_)=>return Err("Voice UDP receive failed")};
 					   if length>MAX_PACKET {continue;}
 					   if discovering {
-						   let (address,port)=discovery(&packet[..length],ssrc)?;
+						   // Media or a stale reply can beat discovery on this socket.
+						   // Keep waiting under the original deadline.
+						   let Ok((address,port))=discovery(&packet[..length],ssrc) else {continue;};
 						   json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":if video_capable{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120}),json!({"name":"H264","type":"video","priority":1000,"payload_type":101,"rtx_payload_type":102,"encode":camera.is_some(),"decode":decoder.is_some()})]}else{vec![json!({"name":"opus","type":"audio","priority":1000,"payload_type":120})]}}})).await?;
 						   discovering=false;continue;
 					   }
@@ -907,7 +912,7 @@ async fn run_inner(
 						   _=>{reconnect=Some("Voice socket failed; rejoin the call");continue;}
 					   };
 					   if signal_window.elapsed()>Duration::from_secs(1){signal_window=Instant::now();signal_count=0;}
-					   signal_count+=1;if signal_count>256{return Err("Voice signaling exceeded the bounded processing rate");}
+					   signal_count+=1;if signal_count>MAX_SIGNALS{return Err("Voice signaling exceeded the bounded processing rate");}
 					   match event {
 						   Message::Text(text)=>{
 							   let mut event:Value=serde_json::from_str(&text).map_err(|_|"Invalid voice JSON")?;
@@ -978,7 +983,7 @@ async fn run_inner(
 								   5=>{
 									   let user=id(data,"user_id")?;
 									   let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));
-									   if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;if value!=0 {announce_speaker(&mut mixer,user,value,allow_unlisted)?;}}
+									   if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid voice SSRC")?;if value!=0 {announce_speaker(&mut mixer,user,value)?;}}
 								   },
 								   11=>{
 									   if security.is_transport_only()
@@ -989,7 +994,7 @@ async fn run_inner(
 										   continue;
 									   }
 									   let ids=data["user_ids"].as_array().ok_or("Missing voice participants")?;
-									   if ids.len()>crate::crypto::MAX_PARTICIPANTS {
+									   if ids.len()>MAX_MEMBERS {
 										   if stage_allowed && security==MediaSecurity::Negotiating {
 											   stage_participant_overflow=true;
 											   continue;
@@ -1096,8 +1101,8 @@ async fn run_inner(
 									   let user=id(data,"user_id")?;
 									   let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));
 									   if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {
-										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_speaker(&mut mixer,user,value,allow_unlisted)?;}
-										   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,allow_unlisted,user,data)?;}
+										   if let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_speaker(&mut mixer,user,value)?;}
+										   if let Some(decoder) = decoder.as_ref() {announce_video(&mut receivers,decoder,user,data)?;}
 									   }
 								   },
 								   14..=20=>{},
@@ -1181,6 +1186,16 @@ struct StreamAudio {
 	last_tick: Instant,
 }
 impl StreamAudio {
+	fn new(encoder: Encoder) -> Self {
+		Self {
+			encoder,
+			pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
+			epoch: 0,
+			speaking: false,
+			last_tick: Instant::now(),
+		}
+	}
+
 	fn clear(&mut self) {
 		self.pending.clear();
 		self.speaking = false;
@@ -1464,10 +1479,31 @@ impl VideoWatch {
 		// A clean stop leaves nothing marked lost, so only elapsed time can reveal it.
 		let stalled = receivers.has_sources() && gap >= VIDEO_STALL;
 		if stalled {
-			receivers.require_all_keyframes();
+			receivers.request_all_keyframes();
 			metrics.video(Video::StallTicks, 1);
 		}
 		stalled
+	}
+}
+
+/// Each native capture timestamps its own frames from zero. Rebase only at a
+/// handoff so a long pause or a private preview cannot rewind the RTP clock.
+#[derive(Default)]
+struct StreamClock {
+	last: Option<(Instant, u32)>,
+	offset: Option<u32>,
+}
+impl StreamClock {
+	fn stamp(&mut self, raw: u32, now: Instant) -> u32 {
+		let offset = self.offset.get_or_insert_with(|| {
+			self.last.map_or(0, |(at, previous)| {
+				let elapsed = (now.saturating_duration_since(at).as_micros() * 90 / 1000) as u32;
+				previous.wrapping_add(elapsed.max(1)).wrapping_sub(raw)
+			})
+		});
+		let timestamp = raw.wrapping_add(*offset);
+		self.last = Some((now, timestamp));
+		timestamp
 	}
 }
 
@@ -1487,6 +1523,61 @@ fn invalidate_stream(video: &mut Option<crate::screen::Video>, audio: &mut Optio
 				let _ = source.try_recv();
 			}
 		}
+	}
+}
+
+// Keep the successor's control channel even on refusal so Resume can queue another source.
+fn admit_replacement(
+	source: &mut crate::screen::Video,
+	(next, encoder): crate::screen::Replacement,
+) -> Option<Option<opus2::Encoder>> {
+	*source = next;
+	if source.frames.is_closed() || source.state.paused.load(Ordering::Acquire) {
+		source.state.paused.store(true, Ordering::Release);
+		return None;
+	}
+	Some(encoder)
+}
+
+// A paused stream must never fall through to the retired capture, even when
+// a black keyframe cannot be encoded. Signaling can still adopt a replacement.
+enum PausedVideo {
+	Black(Vec<u8>, Instant, Instant),
+	Silent,
+}
+
+impl PausedVideo {
+	fn new(data: Option<Vec<u8>>) -> Self {
+		let now = Instant::now();
+		match data {
+			Some(data) => Self::Black(data, now, now),
+			None => Self::Silent,
+		}
+	}
+}
+
+async fn next_stream_frame(
+	video: Option<&mut crate::screen::Video>,
+	paused: Option<&mut PausedVideo>,
+) -> Option<crate::screen::EncodedFrame> {
+	match (video, paused) {
+		(Some(video), Some(PausedVideo::Black(data, origin, deadline)))
+			if video.ready.load(Ordering::Acquire) =>
+		{
+			if !video.keyframe.load(Ordering::Acquire) {
+				tokio::time::sleep_until(*deadline).await;
+			}
+			video.keyframe.store(false, Ordering::Release);
+			*deadline = Instant::now() + Duration::from_secs(1);
+			Some(crate::screen::EncodedFrame {
+				data: data.clone(),
+				timestamp: (origin.elapsed().as_micros() * 90 / 1000) as u32,
+				keyframe: true,
+				settings: None,
+			})
+		}
+		(Some(video), None) => video.frames.recv().await,
+		_ => std::future::pending().await,
 	}
 }
 
@@ -1570,6 +1661,7 @@ async fn run_stream_inner(
 	url: String,
 	local_test: bool,
 ) -> Result<(), &'static str> {
+	let watch_request = credentials.request;
 	let (decoder, lost) = match sink.map(spawn_decoder).transpose()? {
 		Some((decoder, lost)) => (Some(decoder), Some(lost)),
 		None => (None, None),
@@ -1599,22 +1691,10 @@ async fn run_stream_inner(
 	let mut watch = VideoWatch::new();
 	let mut receive_tick = Instant::now();
 	// Shared system audio: 20 ms stereo Opus frames on the stream's own audio SSRC.
-	let mut share_audio = match video.as_ref().and_then(|video| video.audio.as_ref()) {
-		Some(_) => {
-			let mut encoder = Encoder::new(48_000, Channels::Stereo, Application::Audio)
-				.map_err(|_| "Stream audio encoder initialization failed")?;
-			encoder
-				.set_bitrate(Bitrate::Bits(128_000))
-				.map_err(|_| "Stream audio bitrate configuration failed")?;
-			Some(StreamAudio {
-				encoder,
-				pending: Vec::with_capacity(STREAM_AUDIO_PENDING),
-				epoch: 0,
-				speaking: false,
-				last_tick: Instant::now(),
-			})
-		}
-		None => None,
+	let mut share_audio = if video.as_ref().is_some_and(|source| source.audio.is_some()) {
+		Some(StreamAudio::new(crate::screen::audio_encoder()?))
+	} else {
+		None
 	};
 	// Audio has its own RTP sequence space; the video SSRC keeps `sequence`.
 	let mut audio_encoded = [0u8; 1275];
@@ -1629,7 +1709,7 @@ async fn run_stream_inner(
 		.checked_sub(1)
 		.filter(|id| *id != 0)
 		.ok_or("Unsupported Discord stream media-session identifier")?;
-	let _ready = video
+	let mut _ready = video
 		.as_ref()
 		.map(|video| StreamReady::new(video.ready.clone()));
 	emit(Status::Connecting).map_err(|_| "Stream interface closed")?;
@@ -1701,12 +1781,61 @@ async fn run_stream_inner(
 	let mut playout = crate::video_playout::Playout::default();
 	let mut outgoing_keyframe = false;
 	let mut outgoing_dropped = false;
+	let mut privacy = None;
+	let mut clock = StreamClock::default();
 	let mut signal_window = Instant::now();
 	let mut signal_count = 0u16;
 	let mut packet = [0u8; MAX_PACKET + 1];
 	let mut tick = tokio::time::interval(Duration::from_millis(20));
 	tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 	loop {
+		// Pause closes the native channels. Keep signaling and encryption alive
+		// while sending only a synthetic image, never the last desktop frame.
+		if let Some(source) = video.as_mut()
+			&& source.state.paused.load(Ordering::Acquire)
+		{
+			let next = match source.replacement.try_recv() {
+				Ok(next) => Some(next),
+				Err(tokio::sync::mpsc::error::TryRecvError::Empty) => None,
+				Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => return Ok(()),
+			};
+			if next.is_some() || privacy.is_none() {
+				// No old samples, predictions or retransmissions may cross this boundary.
+				source.ready.store(false, Ordering::Release);
+				outgoing.clear();
+				history.clear();
+				outgoing_keyframe = false;
+				awaiting_keyframe = true;
+				if announced && share_audio.is_some() {
+					json_send(
+						&mut ws,
+						json!({"op":5,"d":{"speaking":0,"delay":0,"ssrc":audio_ssrc}}),
+					)
+					.await?;
+				}
+				announced = false;
+				clock.offset = None;
+				if let Some(encoder) = next.and_then(|next| admit_replacement(source, next)) {
+					share_audio = encoder.map(StreamAudio::new);
+					rate.set_maximum(source.max_bitrate);
+					source.bitrate.store(rate.target, Ordering::Release);
+					privacy = None;
+				} else {
+					share_audio = None;
+					source.audio = None;
+					source.ready = Arc::new(AtomicBool::new(false));
+					source.keyframe = Arc::new(AtomicBool::new(true));
+					let data = tokio::task::spawn_blocking(crate::screen::privacy_frame)
+						.await
+						.ok()
+						.and_then(Result::ok);
+					privacy = Some(PausedVideo::new(data));
+				}
+				_ready = Some(StreamReady::new(source.ready.clone()));
+				source.state.pending.store(false, Ordering::Release);
+				continue;
+			}
+		}
 		// A transition must discard the rest of an access unit encrypted with the old
 		// epoch before any further packet is sent, including between paced batches.
 		let transport_only = security.is_transport_only();
@@ -1748,6 +1877,7 @@ async fn run_stream_inner(
 		}
 		tokio::select! {
 			_=tokio::time::sleep_until(outgoing.deadline), if !outgoing.is_empty() || history.has_pending()=>{
+				if video.as_ref().is_some_and(|source| !source.ready.load(Ordering::Acquire)) {continue;}
 				let crypto=encryption.as_mut().ok_or("Missing stream transport key")?;
 				let socket=udp.as_ref().ok_or("Missing stream UDP socket")?;
 				let start=metrics.start();
@@ -1864,7 +1994,8 @@ async fn run_stream_inner(
 					receive_tick=now;
 					if secure {
 						let start=metrics.start();
-						if let Some(frame)=mixer.pop_timed(&mut sync,now.into_std()) {
+						if let Some(mut frame)=mixer.pop_timed(&mut sync,now.into_std()) {
+							frame.watch_request = watch_request;
 							if let Some(stamp)=&frame.presentation {
 								metrics.video_max(Video::AvDeviceOffsetMs,stamp.deadline(now.into_std()).saturating_duration_since(stamp.at).as_millis() as u64);
 							}
@@ -1951,6 +2082,7 @@ async fn run_stream_inner(
 						json_send(&mut ws,json!({"op":5,"d":{"speaking":2,"delay":0,"ssrc":audio_ssrc}})).await?;
 						shared.speaking=true;
 					}
+					if !video.ready.load(Ordering::Acquire) {continue;}
 					let start=metrics.start();
 					let length=shared.encoder.encode_float(&frame,&mut audio_encoded).map_err(|_|"Stream audio encoding failed")?;
 					let data=if transport_only {
@@ -1968,8 +2100,10 @@ async fn run_stream_inner(
 				audio_timestamp=audio_timestamp.wrapping_add(960);
 				metrics.poll(false,0,false,0);
 			},
-			frame=async {match video.as_mut() {Some(video)=>video.frames.recv().await,None=>std::future::pending().await}}, if outgoing.is_empty()=>{
-				let Some(frame)=frame else {return Ok(());};
+			frame=next_stream_frame(video.as_mut(), privacy.as_mut()), if outgoing.is_empty()=>{
+				if privacy.is_none() && video.as_ref().is_some_and(|source|source.state.paused.load(Ordering::Acquire)) {continue;}
+				let Some(mut frame)=frame else {return Ok(());};
+				frame.timestamp = clock.stamp(frame.timestamp, Instant::now());
 				if frame.data.len()>2*1024*1024 {return Err("Encoded stream frame exceeds the sharing limit");}
 				let transport_only=security.is_transport_only();
 				let secure=announced && (transport_only || (dave.ready && dave.session.is_ready() && !dave.transitioning())) && encryption.is_some() && !discovering && video.as_ref().is_some_and(|video|video.ready.load(Ordering::Acquire));
@@ -2002,7 +2136,7 @@ async fn run_stream_inner(
 				let length=match result {Ok(length)=>length,Err(error) if transient_receive(&error)=>continue,Err(_)=>return Err("Stream UDP receive failed")};
 				let received_at=Instant::now().into_std();
 				if discovering {
-					let (address,port)=discovery(&packet[..length],audio_ssrc)?;
+					let Ok((address,port))=discovery(&packet[..length],audio_ssrc) else {continue;};
 					json_send(&mut ws,json!({"op":1,"d":{"protocol":"udp","data":{"address":address.to_string(),"port":port,"mode":MODE},"codecs":stream_codecs(video.is_some(),decoder.is_some(),hevc,av1)}})).await?;
 					discovering=false;
 					continue;
@@ -2067,7 +2201,7 @@ async fn run_stream_inner(
 			event=ws.next()=>{
 				let Some(Ok(event))=event else {return Err("Discord stream socket failed");};
 				if signal_window.elapsed()>Duration::from_secs(1){signal_window=Instant::now();signal_count=0;}
-				signal_count+=1;if signal_count>256{return Err("Stream signaling exceeded the bounded processing rate");}
+				signal_count+=1;if signal_count>MAX_SIGNALS{return Err("Stream signaling exceeded the bounded processing rate");}
 				match event {
 					Message::Text(text)=>{
 						let mut event:Value=serde_json::from_str(&text).map_err(|_|"Invalid stream JSON")?;
@@ -2140,7 +2274,7 @@ async fn run_stream_inner(
 									continue;
 								}
 								let ids=data["user_ids"].as_array().ok_or("Missing stream participants")?;
-								if ids.len()>crate::crypto::MAX_PARTICIPANTS {
+								if ids.len()>MAX_MEMBERS {
 									if stage_allowed && security==MediaSecurity::Negotiating {
 										stage_participant_overflow=true;
 										continue;
@@ -2159,17 +2293,17 @@ async fn run_stream_inner(
 								};
 								if connected{if was_ready{dave.ready=true;}else{deadline=Some(Instant::now()+Duration::from_secs(90));announced=false;awaiting_keyframe=true;invalidate_stream(&mut video, &mut share_audio);}}
 							},
-							5=>{let user=id(data,"user_id")?;let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));if user!=credentials.user.0 && audio.is_some() && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;if value!=0 {announce_stream_speaker(&mut mixer,user,value,allow_unlisted)?;}}},
+							5=>{let user=id(data,"user_id")?;let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));if user!=credentials.user.0 && audio.is_some() && (allow_unlisted || dave.contains(user)) {let value=u32::try_from(number(data,"ssrc")?).map_err(|_|"Invalid stream SSRC")?;if value!=0 {announce_stream_speaker(&mut mixer,user,value)?;}}},
 							12=>{
 								let user=id(data,"user_id")?;
 								let allow_unlisted=security.is_transport_only() || (stage_allowed && (stage_participant_overflow || security==MediaSecurity::Negotiating));
 								if user!=credentials.user.0 && (allow_unlisted || dave.contains(user)) {
 									if let Some(decoder) = decoder.as_ref() {
-										announce_video(&mut receivers,decoder,allow_unlisted,user,data)?;
+										announce_video(&mut receivers,decoder,user,data)?;
 										playout.retain_announced(|ssrc, owner| receivers.has_source_for(ssrc, owner));
 										if !receivers.has_user(user) {playout.remove(user);}
 									}
-									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_stream_speaker(&mut mixer,user,value,allow_unlisted)?;}
+									if audio.is_some() && let Some(value)=data["audio_ssrc"].as_u64().and_then(|v|u32::try_from(v).ok()).filter(|v|*v!=0) {announce_stream_speaker(&mut mixer,user,value)?;}
 								}
 							},
 							13=>{
@@ -2862,7 +2996,7 @@ mod tests {
 			{"ssrc": 700, "rtx_ssrc": 701},
 			{"ssrc": 710, "rtx_ssrc": 711}
 		]});
-		announce_video(&mut receivers, &decoder, false, 7, &streams).unwrap();
+		announce_video(&mut receivers, &decoder, 7, &streams).unwrap();
 		assert!(receivers.has_sources());
 		assert_eq!(
 			receivers.push(700, 1, 90, true, &[0x65, 1]),
@@ -2872,7 +3006,6 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
-			false,
 			7,
 			&json!({"video_ssrc": 710, "rtx_ssrc": 711}),
 		)
@@ -2894,7 +3027,6 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
-			false,
 			7,
 			&json!({"video_ssrc": 710, "streams": [{"ssrc": 710, "rtx_ssrc": 711}]}),
 		)
@@ -2909,7 +3041,6 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
-			false,
 			7,
 			&json!({"video_ssrc": 720, "streams": []}),
 		)
@@ -2919,7 +3050,6 @@ mod tests {
 		announce_video(
 			&mut receivers,
 			&decoder,
-			false,
 			7,
 			&json!({"video_ssrc": 0, "streams": []}),
 		)
@@ -2958,6 +3088,18 @@ mod tests {
 			receivers.keyframe_requests().collect::<Vec<_>>(),
 			vec![700, 800]
 		);
+		// Nothing was lost, so predictions keep decoding while the keyframe is pending. A
+		// sender slow to answer (seen with console streams) otherwise stays stalled: each
+		// tick before its keyframe's picture appears gated the predictions after it.
+		assert!(!receivers.awaiting());
+		assert!(receivers.accept(7, false));
+		assert!(watch.tick(&mut metrics, &mut receivers, Some(&decoder), later));
+		assert!(receivers.accept(7, true) && receivers.accept(7, false));
+		assert_eq!(receivers.keyframe_requests().collect::<Vec<_>>(), vec![800]);
+		// A real loss still gates until the keyframe.
+		receivers.require_keyframe(8);
+		assert!(!receivers.accept(8, false));
+		assert_eq!(receivers.keyframe_requests().collect::<Vec<_>>(), vec![800]);
 	}
 
 	async fn receive_media(socket: &UdpSocket, packet: &mut [u8]) -> (usize, SocketAddr) {
@@ -2969,6 +3111,77 @@ mod tests {
 			assert_eq!(&packet[..4], &[0x13, 0x37, 0xca, 0xfe]);
 		}
 	}
+	#[test]
+	fn failed_privacy_encode_neither_reads_retired_frames_nor_ends_the_share() {
+		use futures_util::FutureExt;
+		let (worker, mut source) =
+			crate::screen::Worker::synthetic_preview(crate::screen::Settings {
+				source: crate::screen::SourceId::Display(1),
+				width: 1280,
+				height: 720,
+				fps: 30,
+				cursor: true,
+				audio: false,
+				audio_filter: Default::default(),
+			});
+		worker.pause();
+		source.frames.close();
+		source.ready.store(true, Ordering::Release);
+		let mut paused = PausedVideo::new(None);
+		assert!(
+			next_stream_frame(Some(&mut source), Some(&mut paused))
+				.now_or_never()
+				.is_none()
+		);
+		let (next, video) = crate::screen::Worker::synthetic_preview(source.settings);
+		worker.replace_with(video).unwrap();
+		let (mut candidate, encoder) = source.replacement.try_recv().unwrap();
+		candidate.frames.close();
+		assert!(admit_replacement(&mut source, (candidate, encoder)).is_none());
+		source.state.pending.store(false, Ordering::Release);
+		assert!(next.paused());
+		let (_retry, video) = crate::screen::Worker::synthetic_preview(source.settings);
+		next.replace_with(video).unwrap();
+		let retry = source.replacement.try_recv().unwrap();
+		assert!(admit_replacement(&mut source, retry).is_some());
+	}
+
+	#[test]
+	fn queued_source_switch_stays_pending_until_transport_adoption() {
+		let settings = crate::screen::Settings {
+			source: crate::screen::SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio: false,
+			audio_filter: Default::default(),
+		};
+		let (old, mut source) = crate::screen::Worker::synthetic_preview(settings);
+		let (_failed, mut unprepared) = crate::screen::Worker::synthetic_preview(settings);
+		unprepared.audio = Some(tokio::sync::mpsc::channel(1).1);
+		assert!(old.replace_with(unprepared).is_err());
+		assert!(!old.paused() && source.replacement.is_empty());
+
+		let (next, mut video) = crate::screen::Worker::synthetic_preview(settings);
+		video.audio = Some(tokio::sync::mpsc::channel(1).1);
+		let (send, prepared) = tokio::sync::oneshot::channel();
+		assert!(send.send(crate::screen::audio_encoder().unwrap()).is_ok());
+		video.prepared_audio = Some(prepared);
+		old.replace_with(video).unwrap();
+		assert!(old.paused() && next.awaiting_adoption());
+		let (replacement, encoder) = source.replacement.try_recv().unwrap();
+		assert!(encoder.is_some());
+		assert!(next.awaiting_adoption());
+		let (_worker, another) = crate::screen::Worker::synthetic_preview(settings);
+		assert!(next.replace_with(another).is_err());
+		drop(replacement);
+		assert!(
+			next.awaiting_adoption(),
+			"a failed handoff cannot acknowledge the new settings"
+		);
+	}
+
 	#[test]
 	fn stream_audio_is_bounded_paced_and_cleared_on_rekey_or_stall() {
 		let start = Instant::now();
@@ -3079,6 +3292,9 @@ mod tests {
 		enqueue(vec![0.75; STREAM_AUDIO_FRAME]);
 		let (_, frames) = tokio::sync::mpsc::channel(3);
 		let mut video = Some(crate::screen::Video {
+			prepared_audio: None,
+			state: Arc::default(),
+			replacement: tokio::sync::mpsc::channel(1).1,
 			settings: crate::screen::Settings {
 				source: crate::screen::SourceId::Display(1),
 				width: 1280,
@@ -3086,6 +3302,7 @@ mod tests {
 				fps: 30,
 				cursor: true,
 				audio: true,
+				audio_filter: Default::default(),
 			},
 			max_bitrate: 4_000_000,
 			frames,
@@ -3308,6 +3525,8 @@ mod tests {
 			let (n, client) = udp.recv_from(&mut probe).await.unwrap();
 			assert_eq!(n, 74);
 			if guild && terminal_code == 4014 {
+				// An unrelated datagram must not abort negotiation or cancel the retry.
+				udp.send_to(&[0x80, 120, 0, 1], client).await.unwrap();
 				let first_probe: [u8; 74] = probe[..n].try_into().unwrap();
 				let (retry_len, retry_client) = udp.recv_from(&mut probe).await.unwrap();
 				assert_eq!(retry_client, client);
@@ -4038,7 +4257,7 @@ mod tests {
 				assert_eq!(event["op"], 1);
 				break;
 			}
-			// Large Stage audience announced before Session Description must not trip the 64-user DAVE cap.
+			// Large Stage audience announced before Session Description must not trip the DAVE member cap.
 			// Pre-Op-4 peer departure leaving client alone must not crash before Op 4 selects transport-only.
 			for msg in [
 				json!({"op":11,"d":{"user_ids":["200"]}}),
@@ -4048,7 +4267,7 @@ mod tests {
 					.await
 					.unwrap();
 			}
-			let audience: Vec<String> = (1..=80).map(|id| id.to_string()).collect();
+			let audience: Vec<String> = (1..=MAX_MEMBERS + 16).map(|id| id.to_string()).collect();
 			ws.send(Message::Text(
 				json!({"op":11,"seq":1,"d":{"user_ids":audience}})
 					.to_string()
@@ -4056,7 +4275,7 @@ mod tests {
 			))
 			.await
 			.unwrap();
-			// Speaker SSRC announced before Op 4 after >64 Stage audience overflow must be preserved.
+			// Speaker SSRC announced before Op 4 after Stage audience overflow must be preserved.
 			ws.send(Message::Text(
 				json!({"op":5,"d":{"user_id":"2","ssrc":43,"speaking":1}})
 					.to_string()
@@ -4071,7 +4290,8 @@ mod tests {
 			))
 			.await
 			.unwrap();
-			let more_audience: Vec<String> = (1..=90).map(|id| id.to_string()).collect();
+			let more_audience: Vec<String> =
+				(1..=MAX_MEMBERS + 26).map(|id| id.to_string()).collect();
 			ws.send(Message::Text(
 				json!({"op":11,"seq":3,"d":{"user_ids":more_audience}})
 					.to_string()
@@ -4382,6 +4602,16 @@ mod tests {
 				PostOp4::UnexpectedBinaryOp25,
 				"Unexpected DAVE signaling in transport-only Stage session",
 			),
+			// 250 people in an ordinary channel join: only the later downgrade ends the call.
+			(
+				false,
+				false,
+				3,
+				MODE,
+				1,
+				PostOp4::DowngradeOp21,
+				"Discord requested a voice encryption downgrade; call stopped",
+			),
 		] {
 			let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 			let address = listener.local_addr().unwrap();
@@ -4421,7 +4651,8 @@ mod tests {
 					}
 				}
 				if overflow_batches == 1 {
-					let audience: Vec<String> = (1..=70).map(|id| id.to_string()).collect();
+					let audience: Vec<String> =
+						(1..=MAX_MEMBERS + 6).map(|id| id.to_string()).collect();
 					ws.send(Message::Text(
 						json!({"op":11,"d":{"user_ids":audience}})
 							.to_string()
@@ -4430,13 +4661,33 @@ mod tests {
 					.await
 					.unwrap();
 				} else if overflow_batches == 2 {
-					for range in [1u64..=40, 41..=70] {
+					for range in [1..=40, 41..=MAX_MEMBERS + 6] {
 						let batch: Vec<String> = range.map(|id| id.to_string()).collect();
 						ws.send(Message::Text(
 							json!({"op":11,"d":{"user_ids":batch}}).to_string().into(),
 						))
 						.await
 						.unwrap();
+					}
+				} else if overflow_batches == 3 {
+					// A busy server channel: far more people than Serein decodes at once, each
+					// introduced with several messages in the same second.
+					let crowd: Vec<String> = (1..=250).map(|id| id.to_string()).collect();
+					ws.send(Message::Text(
+						json!({"op":11,"d":{"user_ids":crowd}}).to_string().into(),
+					))
+					.await
+					.unwrap();
+					for user in 2..=250 {
+						for message in [
+							json!({"op":18,"d":{"user_id":user.to_string(),"flags":0}}),
+							json!({"op":20,"d":{"user_id":user.to_string(),"platform":0}}),
+							json!({"op":12,"d":{"user_id":user.to_string(),"audio_ssrc":user + 1000,"video_ssrc":user + 2000}}),
+						] {
+							ws.send(Message::Text(message.to_string().into()))
+								.await
+								.unwrap();
+						}
 					}
 				}
 				ws.send(Message::Text(

@@ -21,10 +21,17 @@ impl Search {
 		let text = self.text.trim();
 		let key = (state.generation, channel, text.to_owned());
 		if self.key.as_ref() != Some(&key) {
+			// The previous answer still names people while a longer query waits for its own.
+			let same_channel = self
+				.key
+				.as_ref()
+				.is_some_and(|old| (old.0, old.1) == (key.0, key.1));
+			if text.is_empty() || !same_channel {
+				state.member_search[slot] = Default::default();
+			}
 			self.key = Some(key);
 			self.changed = now;
 			self.sent = false;
-			state.member_search[slot] = Default::default();
 		}
 		if self.sent && state.gateway_connected && state.member_search[slot].request.is_none() {
 			self.sent = false;
@@ -32,13 +39,14 @@ impl Search {
 		if text.is_empty() || self.sent || state.channel(channel).and_then(|c| c.guild).is_none() {
 			return;
 		}
-		if now - self.changed >= 0.35 {
+		let wait = self.changed + 0.35 - now;
+		if wait <= 0.0 {
 			if let Some(command) = state.search_members(channel, text, slot) {
 				commands.push(command);
 				self.sent = true;
 			}
 		} else {
-			ctx.request_repaint_after(std::time::Duration::from_millis(350));
+			ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
 		}
 	}
 }

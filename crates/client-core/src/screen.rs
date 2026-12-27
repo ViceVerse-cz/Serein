@@ -142,6 +142,57 @@ fn fit_within(bound: (u32, u32), width: u32, height: u32) -> Option<(u32, u32)> 
 	(fitted_width >= 2 && fitted_height >= 2).then_some((fitted_width, fitted_height))
 }
 
+/// A short-lived choice bound to both the app and its running process. Never
+/// persist these tokens or use a recycled process id alone as an audio grant.
+#[derive(Clone, Debug)]
+pub struct AudioApp {
+	pub name: String,
+	pub id: u64,
+}
+
+pub const MAX_AUDIO_APPS: usize = 16;
+
+impl AudioApp {
+	pub fn new(pid: u32, instance: u128, name: String) -> Option<Self> {
+		use std::hash::{BuildHasher, RandomState};
+		static KEY: std::sync::OnceLock<RandomState> = std::sync::OnceLock::new();
+		if instance == 0
+			|| pid == 0
+			|| pid == std::process::id()
+			|| name.trim().is_empty()
+			|| name.len() > MAX_SOURCE_NAME_BYTES
+			|| name.chars().any(char::is_control)
+		{
+			return None;
+		}
+		let id = KEY
+			.get_or_init(RandomState::new)
+			.hash_one((pid, instance, &name));
+		(id != 0).then_some(Self {
+			name: format!("{name} · {pid}"),
+			id,
+		})
+	}
+}
+
+/// App selections freeze approved process instances. On Windows each root includes its descendants.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AudioFilter {
+	#[default]
+	Source,
+	System,
+	Apps([u64; MAX_AUDIO_APPS]),
+}
+
+impl AudioFilter {
+	pub fn allows(&self, id: u64) -> bool {
+		match self {
+			Self::Apps(ids) => id != 0 && ids.contains(&id),
+			_ => true,
+		}
+	}
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
 	pub source: SourceId,
@@ -151,6 +202,7 @@ pub struct Settings {
 	pub cursor: bool,
 	/// Share system audio with the screen; call microphone settings are independent.
 	pub audio: bool,
+	pub audio_filter: AudioFilter,
 }
 impl Settings {
 	/// Narrows a bound chosen before the pick to the picked source's size, never upscaling.
@@ -231,5 +283,26 @@ impl Event {
 			}
 			_ => 0,
 		}
+	}
+}
+
+#[cfg(test)]
+mod audio_tests {
+	use super::{AudioApp, AudioFilter, MAX_AUDIO_APPS};
+
+	#[test]
+	fn app_grants_do_not_follow_reused_process_ids_or_new_apps() {
+		let pid = std::process::id().wrapping_add(1);
+		let app = AudioApp::new(pid, 42, "game".into()).unwrap();
+		let mut ids = [0; MAX_AUDIO_APPS];
+		ids[0] = app.id;
+		let filter = AudioFilter::Apps(ids);
+		assert!(filter.allows(AudioApp::new(pid, 42, "game".into()).unwrap().id));
+		assert!(!filter.allows(AudioApp::new(pid, 42, "call".into()).unwrap().id));
+		assert!(!filter.allows(AudioApp::new(pid + 1, 42, "game".into()).unwrap().id));
+		assert!(!filter.allows(AudioApp::new(pid, 43, "game".into()).unwrap().id));
+		assert!(AudioApp::new(pid, 0, "game".into()).is_none());
+		assert!(!filter.allows(0));
+		assert!(AudioApp::new(std::process::id(), 42, "self".into()).is_none());
 	}
 }

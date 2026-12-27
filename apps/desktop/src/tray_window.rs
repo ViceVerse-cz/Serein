@@ -94,16 +94,17 @@ impl State {
 		let wake = ctx.clone();
 		self.session = platform::session::Monitor::start(move || wake.request_repaint());
 	}
-	/// Restores the window from any thread. Hyprland sends no frames to a parked window, so
-	/// events that must show it cannot wait for the UI to run.
+	/// Brings back a parked window from any thread. Hyprland sends no frames to a parked
+	/// window, so events that must show it cannot wait for the UI to run.
 	pub fn restorer(&self) -> impl Fn() + Send + Sync + 'static {
 		let compositor = self.compositor.clone();
 		move || {
 			if let Some(compositor) = &compositor {
-				compositor.show();
+				compositor.unpark();
 			}
 		}
 	}
+<<<<<<< HEAD
 	/// Restores the window for a notification click. `token` is the desktop's activation
 	/// token; GNOME's Wayland compositor needs it to unminimize and focus the surface,
 	/// where winit's own visibility, minimize and focus calls are no-ops. `valid` is
@@ -129,7 +130,18 @@ impl State {
 			}
 		}
 	}
+=======
+	/// Puts the window on screen for the user, focusing it where it is unless it is parked.
+>>>>>>> origin/main
 	pub fn show(&mut self, ctx: &egui::Context) {
+		self.reveal(ctx, platform::compositor::Hider::show);
+	}
+	/// Makes a window hidden to the tray visible without moving one the user placed elsewhere,
+	/// for when the tray can no longer bring it back.
+	pub fn restore(&mut self, ctx: &egui::Context) {
+		self.reveal(ctx, platform::compositor::Hider::unpark);
+	}
+	fn reveal(&mut self, ctx: &egui::Context, compositor_show: fn(&platform::compositor::Hider)) {
 		self.hidden = false;
 		self.tray_minimized = false;
 		self.show_with(ctx, None);
@@ -144,6 +156,7 @@ impl State {
 	}
 	fn show_with(&mut self, ctx: &egui::Context, valid: Option<platform::compositor::Valid>) {
 		self.hide_pending = false;
+<<<<<<< HEAD
 		self.hide_requested = false;
 		if let Some(compositor) = &self.compositor
 			&& !(self.fixture_only && valid.is_some())
@@ -152,6 +165,10 @@ impl State {
 				Some(valid) => compositor.show_when(valid),
 				None => compositor.show(),
 			}
+=======
+		if let Some(compositor) = &self.compositor {
+			compositor_show(compositor);
+>>>>>>> origin/main
 		}
 		ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
 		ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
@@ -226,7 +243,7 @@ impl State {
 		}
 		let was_hidden = self.hidden;
 		if self.hidden && !tray_available {
-			self.show(ctx);
+			self.restore(ctx);
 		}
 		let ending = self
 			.session

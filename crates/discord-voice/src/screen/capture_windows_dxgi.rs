@@ -565,6 +565,7 @@ mod native {
 			capture_stop: Arc<AtomicBool>,
 			pending: Arc<AtomicBool>,
 			cancel: &AtomicBool,
+			audio_stop: Arc<AtomicBool>,
 		) -> Result<Self, StartError> {
 			if cancel.load(Ordering::Acquire) {
 				return Err(StartError::Cancelled);
@@ -584,6 +585,7 @@ mod native {
 						worker_local_stop,
 						pending,
 						init_tx,
+						audio_stop,
 					);
 				})
 				.map_err(|_| StartError::Fallback("DXGI worker thread could not start", None))?;
@@ -660,12 +662,14 @@ mod native {
 	struct StopOnExit {
 		capture_stop: Arc<AtomicBool>,
 		local_stop: Arc<AtomicBool>,
+		audio_stop: Arc<AtomicBool>,
 		armed: bool,
 	}
 
 	impl Drop for StopOnExit {
 		fn drop(&mut self) {
 			if self.armed && !self.local_stop.load(Ordering::Acquire) {
+				self.audio_stop.store(true, Ordering::Release);
 				self.capture_stop.store(true, Ordering::Release);
 			}
 		}
@@ -1130,6 +1134,7 @@ mod native {
 		local_stop: Arc<AtomicBool>,
 		pending: Arc<AtomicBool>,
 		init_tx: SyncSender<Result<(), (&'static str, Option<u32>)>>,
+		audio_stop: Arc<AtomicBool>,
 	) {
 		let _com = match ComGuard::init() {
 			Ok(guard) => guard,
@@ -1157,6 +1162,7 @@ mod native {
 		let _exit_guard = StopOnExit {
 			capture_stop: capture_stop.clone(),
 			local_stop: local_stop.clone(),
+			audio_stop: audio_stop.clone(),
 			armed: true,
 		};
 

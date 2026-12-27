@@ -10,8 +10,7 @@ use serde::Deserialize;
 use std::collections::HashSet;
 
 pub const MAX_RESPONSE: usize = 6 * 1024 * 1024;
-pub(crate) const MAX_SUBTREE: usize = 512 * 1024;
-pub(crate) const MAX_ENTRIES: usize = 2048;
+const MAX_SUBTREE: usize = 1024 * 1024;
 
 pub struct Decoded {
 	pub version: u32,
@@ -137,7 +136,7 @@ pub fn decode_response(bytes: &[u8]) -> Result<Decoded, DecodeError> {
 				emoji[slot] = (!std::mem::replace(&mut emoji_seen[slot], true))
 					.then(|| field.message().ok())
 					.flatten()
-					.filter(|value| value.len() <= MAX_SUBTREE)
+					.filter(|value| value.len() <= crate::emoji_frecency::MAX_SUBTREE)
 					.map(<[u8]>::to_vec);
 			}
 			1 | 2 => return Err(DecodeError),
@@ -154,7 +153,7 @@ pub fn decode_response(bytes: &[u8]) -> Result<Decoded, DecodeError> {
 	for field in fields(&decoded.subtree)? {
 		if field.number == 1 {
 			let entry = entry(field.message()?)?;
-			if keys.len() >= MAX_ENTRIES || !keys.insert(entry.url) {
+			if keys.len() >= MAX_GIF_FAVORITES || !keys.insert(entry.url) {
 				return Err(DecodeError);
 			}
 		}
@@ -180,7 +179,7 @@ impl Decoded {
 				.then_with(|| b.order.cmp(&a.order))
 				.then_with(|| a.url.cmp(b.url))
 		});
-		let mut favorites = Vec::with_capacity(MAX_GIF_FAVORITES);
+		let mut favorites = Vec::with_capacity(entries.len());
 		for entry in entries {
 			if !model::valid_gif_favorite_url(entry.url) {
 				continue;
@@ -209,9 +208,6 @@ impl Decoded {
 			};
 			if gif.valid() {
 				favorites.push(gif);
-			}
-			if favorites.len() == MAX_GIF_FAVORITES {
-				break;
 			}
 		}
 		Ok(favorites)
@@ -290,7 +286,7 @@ pub fn encode_patch(current: &Decoded, gif: &Gif, favorite: bool) -> Result<Stri
 	if !gif.valid() {
 		return Err(DecodeError);
 	}
-	let mut subtree = Vec::with_capacity(MAX_SUBTREE);
+	let mut subtree = Vec::with_capacity(current.subtree.len());
 	let mut count = 0;
 	let mut highest_order = None::<u32>;
 	for field in fields(&current.subtree)? {
@@ -305,7 +301,7 @@ pub fn encode_patch(current: &Decoded, gif: &Gif, favorite: bool) -> Result<Stri
 		subtree.extend_from_slice(field.raw);
 	}
 	if favorite {
-		if count >= MAX_ENTRIES {
+		if count >= MAX_GIF_FAVORITES {
 			return Err(DecodeError);
 		}
 		let order = highest_order
@@ -393,13 +389,16 @@ mod tests {
 		decode_response(&response(fields[0].message().unwrap(), 8)).unwrap()
 	}
 	#[test]
-	fn favorites_beyond_the_old_hundred_cap_survive_a_plain_refresh() {
-		// Regression: a 100-item projection cut off older favorites at scroll end.
-		let current = catalog(150);
+	fn large_catalog_survives_refresh_and_a_single_removal() {
+		let current = catalog(3800);
+		assert!(current.subtree.len() > 512 * 1024);
 		let favorites = current.favorites().unwrap();
-		assert_eq!(favorites.len(), 150);
-		assert!(favorites.iter().any(|entry| entry.url == gif(0).url));
-		assert!(favorites.iter().any(|entry| entry.url == gif(149).url));
+		assert_eq!(favorites.len(), 3800);
+		assert_eq!(favorites[0].url, gif(3799).url);
+		assert_eq!(favorites[3799].url, gif(0).url);
+		let removed = patched(&current, &gif(0), false);
+		assert!(current.unchanged_except(&removed, &gif(0).url).unwrap());
+		assert!(!removed.contains(&gif(0).url).unwrap());
 	}
 	#[test]
 	fn favorites_preserve_unseen_unknown_and_video_records_during_single_url_changes() {
@@ -444,9 +443,11 @@ mod tests {
 			serde_json::from_slice(&response(&current.subtree, 7)).unwrap();
 		outdated["out_of_date"] = true.into();
 		assert!(decode_response(outdated.to_string().as_bytes()).is_err());
-		let mut too_many = catalog(MAX_ENTRIES);
+		let mut too_many = catalog(MAX_GIF_FAVORITES);
 		assert!(encode_patch(&too_many, &gif(10000), true).is_err());
-		too_many.subtree.extend_from_slice(&current.subtree);
+		let mut extra = Vec::new();
+		message(1, gif(10000).url.as_bytes(), &mut extra);
+		message(1, &extra, &mut too_many.subtree);
 		assert!(decode_response(&response(&too_many.subtree, 7)).is_err());
 	}
 }

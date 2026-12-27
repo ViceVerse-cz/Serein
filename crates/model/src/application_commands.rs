@@ -49,6 +49,13 @@ pub struct Command {
 	pub permissions: CommandPermissions,
 	#[serde(skip)]
 	pub application_permissions: CommandPermissions,
+	/// Set by the transport only for commands returned by the conversation
+	/// (guild/channel) index, never the account index. Lets core admit
+	/// BOT_DM-context commands in a DM whose recipient metadata is
+	/// unreadable: Discord supplied them for this channel, so they are
+	/// usable there even though the recipient kind is unknown.
+	#[serde(skip)]
+	pub from_channel: bool,
 }
 
 /// Account-index overrides; `user` applies only to the current account.

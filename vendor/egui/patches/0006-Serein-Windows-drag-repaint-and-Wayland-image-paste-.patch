@@ -121,7 +121,7 @@ index cddfc4e8d..dcafb45cf 100644
  ///
  /// The display handle in `raw_display_handle` must remain valid for the
 diff --git a/crates/egui-winit/src/lib.rs b/crates/egui-winit/src/lib.rs
-index ef8fb5afc..fc357506a 100644
+index e0b55a7e4..4852a862f 100644
 --- a/crates/egui-winit/src/lib.rs
 +++ b/crates/egui-winit/src/lib.rs
 @@ -598,6 +598,20 @@ impl State {

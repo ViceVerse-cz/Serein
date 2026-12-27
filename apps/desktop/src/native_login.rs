@@ -883,7 +883,7 @@ impl Desktop {
 	}
 	fn native_login_messages(&self, ui: &mut egui::Ui) {
 		if let Some(error) = &self.native.error {
-			ui::design::notice(ui, ui::design::Level::Error, error);
+			ui::design::notice(ui, ui::design::Level::Error, &ui::webview_error(error));
 			ui.add_space(16.0);
 		} else if let Some(notice) = &self.native.notice {
 			ui::design::notice(ui, ui::design::Level::Info, notice);

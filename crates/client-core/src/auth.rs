@@ -46,6 +46,10 @@ pub enum Failure {
 	#[error("Only an owner-supplied normal-user session is supported")]
 	InvalidCredential,
 }
+/// Shown when Linux has no usable WebKitGTK for a login or verification window; the interface
+/// translates it.
+pub const WEBKIT_MISSING: &str =
+	"WebKitGTK 6.0 is needed to open this window. Install it and try again.";
 impl Failure {
 	pub fn protocol_at(self, stage: &'static str) -> Self {
 		if self == Self::Protocol {

@@ -693,7 +693,11 @@ impl State {
 					0
 				},
 			)
-			.map(|permissions| permissions & bits == bits)
+			.and_then(|permissions| {
+				let granted = permissions & bits == bits;
+				// An unknown owner may hold an owner bypass, so a denial is not proven.
+				(granted || guild.owner.is_some()).then_some(granted)
+			})
 	}
 	pub(crate) fn permission_time() -> i64 {
 		std::time::SystemTime::now()
@@ -923,7 +927,10 @@ impl State {
 		let Some(message) = self.timeline.get(message) else {
 			return false;
 		};
-		if message.channel != channel || message.reactions.is_none() {
+		if message.channel != channel
+			|| (message.reactions.is_none()
+				&& (emoji.is_some() || self.reactions.display(message).is_none()))
+		{
 			return false;
 		}
 		let existing = emoji.is_some_and(|emoji| {
@@ -1126,6 +1133,7 @@ impl State {
 			self.clear_search();
 			self.clear_archives();
 			self.timeline.clear();
+			self.reset_thread_starter();
 			self.reply = None;
 			self.reactions.reset();
 			self.invalidate_members();

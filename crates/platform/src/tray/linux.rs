@@ -1,28 +1,85 @@
-use super::{Event, MenuState, Row};
+use super::{Event, Menu, MenuState, Row, Text};
 use ksni::{
 	TrayMethods,
 	menu::{CheckmarkItem, StandardItem},
 };
+use std::path::{Path, PathBuf};
 use std::sync::{
 	Arc,
-	atomic::{AtomicU8, Ordering},
+	atomic::{AtomicU8, AtomicU64, Ordering},
 };
 use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 
+/// How long a lost StatusNotifier host has to return, as when a panel restarts, before the
+/// tray is reported unavailable. ksni registers the item again whenever a host returns.
+pub const HOST_RETURN_GRACE: Duration = Duration::from_secs(5);
+
+/// Registration has not finished.
+const PENDING: u8 = 0;
+/// A host shows the item.
+const READY: u8 = 1;
+/// Unavailable until this registration is replaced.
+const UNAVAILABLE: u8 = 2;
+/// The host has been gone past [`HOST_RETURN_GRACE`]. The item returns to ready with a host.
+const WAITING_FOR_HOST: u8 = 3;
+
+/// Mask of the availability state inside [`Events::availability`].
+const STATE_MASK: u64 = u8::MAX as u64;
+
 struct Events {
 	bits: AtomicU8,
-	// Pending -> ready, or permanently unavailable until this registration is replaced.
-	availability: AtomicU8,
+	/// The low byte is one of [`PENDING`], [`READY`], [`UNAVAILABLE`] or [`WAITING_FOR_HOST`].
+	/// The upper bits are a generation bumped on every host loss and return, so a grace timer
+	/// only fires for the loss that started it and the host has not come back since.
+	availability: AtomicU64,
 	wake: Box<dyn Fn() + Send + Sync>,
 	restore: Box<dyn Fn() + Send + Sync>,
 }
 
 impl Events {
+	fn availability(&self) -> u8 {
+		self.availability.load(Ordering::Acquire) as u8
+	}
+
+	/// Bumps the generation without changing availability and returns the new generation.
+	fn bump_generation(&self) -> u64 {
+		let mut current = self.availability.load(Ordering::Acquire);
+		loop {
+			let next = ((current >> 8).wrapping_add(1) << 8) | (current & STATE_MASK);
+			match self.availability.compare_exchange_weak(
+				current,
+				next,
+				Ordering::AcqRel,
+				Ordering::Acquire,
+			) {
+				Ok(_) => return next >> 8,
+				Err(actual) => current = actual,
+			}
+		}
+	}
+
 	fn push(&self, event: Event) {
 		if event == Event::Unavailable {
-			self.availability.store(2, Ordering::Release);
+			let mut current = self.availability.load(Ordering::Acquire);
+			loop {
+				let next = (current & !STATE_MASK) | UNAVAILABLE as u64;
+				match self.availability.compare_exchange_weak(
+					current,
+					next,
+					Ordering::AcqRel,
+					Ordering::Acquire,
+				) {
+					Ok(_) => break,
+					Err(actual) => current = actual,
+				}
+			}
 		}
+		self.signal(event);
+	}
+
+	/// Delivers `event` without changing availability.
+	fn signal(&self, event: Event) {
 		// A hidden window may receive no frames, so the UI would never see this event.
 		if event.restores() {
 			(self.restore)();
@@ -46,17 +103,19 @@ impl Tray {
 	pub fn new(
 		wake: impl Fn() + Send + Sync + 'static,
 		restore: impl Fn() + Send + Sync + 'static,
+		initial_menu: &Menu<'_>,
+		translate: impl Fn(Text<'_>) -> String,
 	) -> Result<Self, &'static str> {
 		let runtime = tokio::runtime::Handle::try_current()
 			.map_err(|_| "The tray requires the application runtime.")?;
 		let events = Arc::new(Events {
 			bits: AtomicU8::new(0),
-			availability: AtomicU8::new(0),
+			availability: AtomicU64::new(PENDING as u64),
 			wake: Box::new(wake),
 			restore: Box::new(restore),
 		});
 		let (stop, mut stopped) = oneshot::channel();
-		let (menu, mut menus) = watch::channel(MenuState::default());
+		let (menu, mut menus) = watch::channel(MenuState::new(initial_menu, translate));
 		let (light_background, mut light_backgrounds) = watch::channel(false);
 		let worker_events = events.clone();
 		runtime.spawn(async move {
@@ -88,13 +147,29 @@ impl Tray {
 				.as_deref()
 				.and_then(write_symbolic_icon)
 				.unwrap_or_default();
+			// GNOME AppIndicator does not refresh its overlay when NewOverlayIcon arrives.
+			let attention_badge = std::env::var("XDG_CURRENT_DESKTOP")
+				.as_deref()
+				.is_ok_and(super::uses_attention_badge);
+			let attention_icons = attention_badge.then(|| {
+				let directory = tray_icon_directory(flatpak_id);
+				[false, true].map(|light_background| {
+					directory
+						.as_deref()
+						.and_then(|directory| write_attention_icon(directory, light_background))
+						.unwrap_or_default()
+				})
+			});
 			let item = Item {
 				events: worker_events.clone(),
+				runtime: tokio::runtime::Handle::current(),
 				menu: menus.borrow_and_update().clone(),
 				pixels,
 				size: [width, height],
 				icon_name: icon_name.unwrap_or_default(),
 				theme_path,
+				attention_icons,
+				light_background: light,
 			};
 			let registration = item.disable_dbus_name(true).spawn();
 			let result = tokio::select! {
@@ -120,12 +195,21 @@ impl Tray {
 				let _ = tokio::time::timeout(Duration::from_secs(2), handle.shutdown()).await;
 				return;
 			}
-			if worker_events
-				.availability
-				.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
-				.is_ok()
-			{
-				(worker_events.wake)();
+			let mut current = worker_events.availability.load(Ordering::Acquire);
+			loop {
+				if current as u8 != PENDING {
+					break;
+				}
+				let next = (current & !STATE_MASK) | READY as u64;
+				if worker_events
+					.availability
+					.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire)
+					.is_ok()
+				{
+					(worker_events.wake)();
+					break;
+				}
+				current = worker_events.availability.load(Ordering::Acquire);
 			}
 			loop {
 				tokio::select! {
@@ -144,7 +228,10 @@ impl Tray {
 						}
 						let light = *light_backgrounds.borrow_and_update();
 						let next = super::tint_argb_pixmap(&alpha, light);
-						let _ = handle.update(|item: &mut Item| item.pixels = next).await;
+						let _ = handle.update(|item: &mut Item| {
+							item.pixels = next;
+							item.light_background = light;
+						}).await;
 					}
 				}
 			}
@@ -158,7 +245,19 @@ impl Tray {
 		})
 	}
 	pub fn is_available(&self) -> bool {
-		self.events.availability.load(Ordering::Acquire) == 1
+		self.events.availability() == READY
+	}
+
+	/// Whether the host has been gone past [`HOST_RETURN_GRACE`].
+	pub fn is_waiting_for_host(&self) -> bool {
+		self.events.availability() == WAITING_FOR_HOST
+	}
+
+	/// Whether the tray is available, or becomes available again on its own when a host
+	/// returns. The application should keep such a tray. Reads the state once, so a host
+	/// leaving or returning meanwhile cannot make a recoverable tray look failed.
+	pub fn is_recoverable(&self) -> bool {
+		matches!(self.events.availability(), READY | WAITING_FOR_HOST)
 	}
 
 	pub fn set_voice_state(&self, _state: super::VoiceState) {}
@@ -173,11 +272,11 @@ impl Tray {
 		});
 	}
 
-	pub fn set_menu(&self, menu: &super::Menu<'_>) {
+	pub fn set_menu(&self, menu: &Menu<'_>, translate: impl Fn(Text<'_>) -> String) {
 		self.menu.send_if_modified(|shown| {
 			let changed = !shown.matches(menu);
 			if changed {
-				*shown = MenuState::new(menu);
+				*shown = MenuState::new(menu, translate);
 			}
 			changed
 		});
@@ -202,6 +301,14 @@ impl Tray {
 				& *event as u8
 				!= 0
 		})
+	}
+}
+
+impl Drop for Tray {
+	/// Cancels a pending host-loss grace timer, which would otherwise restore the window for
+	/// a tray the application already dropped.
+	fn drop(&mut self) {
+		self.events.bump_generation();
 	}
 }
 
@@ -279,21 +386,49 @@ fn native_symbolic_icon_installed() -> bool {
 /// Write the mark as a symbolic SVG into a private runtime directory and return that
 /// directory, to be advertised as the item's icon theme path.
 fn write_symbolic_icon(icon_name: &str) -> Option<String> {
-	use std::os::unix::fs::DirBuilderExt as _;
 	let stem = icon_name.strip_suffix("-symbolic")?;
 	safe_icon_id(stem)?;
-	let base = std::env::var_os("XDG_RUNTIME_DIR")
-		.map(std::path::PathBuf::from)
+	let directory = tray_icon_directory(None)?;
+	let svg = recolorable_svg(include_str!("../../../../assets/brand/serein-mark.svg"));
+	std::fs::write(directory.join(format!("{icon_name}.svg")), svg).ok()?;
+	directory.to_str().map(str::to_owned)
+}
+
+fn write_attention_icon(directory: &Path, light_background: bool) -> Option<String> {
+	let (name, fill) = if light_background {
+		("serein-attention-dark.svg", "#202225")
+	} else {
+		("serein-attention-light.svg", "#fff")
+	};
+	let path = directory.join(name);
+	// GNOME can leave raw pixmap content behind when switching back to a named icon.
+	let svg = include_str!("../../../../assets/brand/serein-mark.svg")
+		.replace("fill=\"#fff\"", &format!("fill=\"{fill}\""))
+		.replace(
+			"</svg>",
+			"<circle cx=\"710\" cy=\"698\" r=\"109\" fill=\"#f23f43\"/>\n</svg>",
+		);
+	std::fs::write(&path, svg).ok()?;
+	path.to_str().map(str::to_owned)
+}
+
+fn tray_icon_directory(flatpak_id: Option<&str>) -> Option<PathBuf> {
+	use std::os::unix::fs::DirBuilderExt as _;
+	let mut base = std::env::var_os("XDG_RUNTIME_DIR")
+		.map(PathBuf::from)
 		.filter(|path| path.is_absolute())?;
+	// This is the runtime directory that the host and Flatpak can both read.
+	if let Some(id) = flatpak_id {
+		base.push("app");
+		base.push(safe_icon_id(id)?);
+	}
 	let directory = base.join("serein-tray-icons");
 	std::fs::DirBuilder::new()
 		.recursive(true)
 		.mode(0o700)
 		.create(&directory)
 		.ok()?;
-	let svg = recolorable_svg(include_str!("../../../../assets/brand/serein-mark.svg"));
-	std::fs::write(directory.join(format!("{icon_name}.svg")), svg).ok()?;
-	directory.to_str().map(str::to_owned)
+	Some(directory)
 }
 
 /// GTK hosts recolor any `-symbolic` icon. Plasma only rewrites this stylesheet, and paints
@@ -313,11 +448,26 @@ fn recolorable_svg(mark: &str) -> String {
 
 struct Item {
 	events: Arc<Events>,
+	runtime: tokio::runtime::Handle,
 	menu: MenuState,
 	pixels: Vec<u8>,
 	size: [i32; 2],
 	icon_name: String,
 	theme_path: String,
+	// GNOME's dark-panel and light-panel icon paths, empty if the host must use a pixmap.
+	attention_icons: Option<[String; 2]>,
+	light_background: bool,
+}
+
+fn draw_unread_dot(data: &mut [u8], width: i32, [center_x, center_y]: [i32; 2], radius: i32) {
+	for y in center_y - radius..=center_y + radius {
+		for x in center_x - radius..=center_x + radius {
+			if (x - center_x).pow(2) + (y - center_y).pow(2) <= radius.pow(2) {
+				let start = ((y * width + x) * 4) as usize;
+				data[start..start + 4].copy_from_slice(&[255, 242, 63, 67]);
+			}
+		}
+	}
 }
 
 impl ksni::Tray for Item {
@@ -328,7 +478,6 @@ impl ksni::Tray for Item {
 		"Serein".into()
 	}
 	fn icon_name(&self) -> String {
-		// Empty when no host theme icon exists. The pixmap then carries the mark.
 		self.icon_name.clone()
 	}
 	fn icon_theme_path(&self) -> String {
@@ -339,6 +488,52 @@ impl ksni::Tray for Item {
 			width: self.size[0],
 			height: self.size[1],
 			data: self.pixels.clone(),
+		}]
+	}
+	fn status(&self) -> ksni::Status {
+		if self.attention_icons.is_some() && self.menu.pings > 0 {
+			ksni::Status::NeedsAttention
+		} else {
+			ksni::Status::Active
+		}
+	}
+	fn attention_icon_name(&self) -> String {
+		self.attention_icons
+			.as_ref()
+			.map(|icons| icons[usize::from(self.light_background)].clone())
+			.unwrap_or_default()
+	}
+	fn attention_icon_pixmap(&self) -> Vec<ksni::Icon> {
+		if self.attention_icons.is_none() || self.menu.pings == 0 {
+			return Vec::new();
+		}
+		let [width, height] = self.size;
+		let radius = width.min(height) / 6;
+		let mut data = self.pixels.clone();
+		draw_unread_dot(
+			&mut data,
+			width,
+			[width - radius - 2, height - radius - 2],
+			radius,
+		);
+		vec![ksni::Icon {
+			width,
+			height,
+			data,
+		}]
+	}
+	fn overlay_icon_pixmap(&self) -> Vec<ksni::Icon> {
+		if self.attention_icons.is_some() || self.menu.pings == 0 {
+			return Vec::new();
+		}
+		// Let the host place the dot without replacing a themed or overridden icon.
+		const SIZE: i32 = 16;
+		let mut data = vec![0; (SIZE * SIZE * 4) as usize];
+		draw_unread_dot(&mut data, SIZE, [SIZE / 2; 2], 6);
+		vec![ksni::Icon {
+			width: SIZE,
+			height: SIZE,
+			data,
 		}]
 	}
 	fn activate(&mut self, _x: i32, _y: i32) {
@@ -363,7 +558,7 @@ impl ksni::Tray for Item {
 					checked: Some(checked),
 					enabled,
 				} => CheckmarkItem {
-					label: label.into(),
+					label: label.replace('_', "__"),
 					enabled,
 					checked,
 					activate: Box::new(move |item: &mut Self| item.events.push(event)),
@@ -376,7 +571,7 @@ impl ksni::Tray for Item {
 					checked: None,
 					enabled,
 				} => StandardItem {
-					label: label.into(),
+					label: label.replace('_', "__"),
 					enabled,
 					activate: Box::new(move |item: &mut Self| item.events.push(event)),
 					..Default::default()
@@ -385,9 +580,69 @@ impl ksni::Tray for Item {
 			})
 			.collect()
 	}
-	fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
-		self.events.push(Event::Unavailable);
-		false
+	/// Keeps the item registered with ksni while the host is gone. If no host returns within
+	/// [`HOST_RETURN_GRACE`], the tray waits for one and reports itself unavailable. A host
+	/// that refuses the item is not asked again, so the tray then stays unavailable.
+	fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+		let lost = match reason {
+			ksni::OfflineReason::No => WAITING_FOR_HOST,
+			_ => UNAVAILABLE,
+		};
+		let loss = self.events.bump_generation();
+		let events = self.events.clone();
+		self.runtime.spawn(async move {
+			tokio::time::sleep(HOST_RETURN_GRACE).await;
+			let generation = loss << 8;
+			let expire = |state: u8| generation | state as u64;
+			let transitioned = events
+				.availability
+				.compare_exchange(
+					expire(READY),
+					expire(lost),
+					Ordering::AcqRel,
+					Ordering::Acquire,
+				)
+				.is_ok()
+				|| (lost == UNAVAILABLE
+					&& events
+						.availability
+						.compare_exchange(
+							expire(WAITING_FOR_HOST),
+							expire(UNAVAILABLE),
+							Ordering::AcqRel,
+							Ordering::Acquire,
+						)
+						.is_ok());
+			if !transitioned || events.availability.load(Ordering::Acquire) != expire(lost) {
+				return;
+			}
+			events.signal(Event::Unavailable);
+		});
+		true
+	}
+	/// Makes a tray waiting for a host available again. ksni registers the item itself.
+	fn watcher_online(&self) {
+		let mut current = self.events.availability.load(Ordering::Acquire);
+		loop {
+			let state = current as u8;
+			let restored = state == WAITING_FOR_HOST;
+			let next = (((current >> 8).wrapping_add(1)) << 8)
+				| if restored { READY } else { state } as u64;
+			match self.events.availability.compare_exchange_weak(
+				current,
+				next,
+				Ordering::AcqRel,
+				Ordering::Acquire,
+			) {
+				Ok(_) => {
+					if restored {
+						(self.events.wake)();
+					}
+					return;
+				}
+				Err(actual) => current = actual,
+			}
+		}
 	}
 }
 

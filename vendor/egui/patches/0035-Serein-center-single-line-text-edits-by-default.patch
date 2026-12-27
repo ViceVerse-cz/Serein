@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Serein <serein@localhost>
+Date: Tue, 22 Dec 2026 16:10:00 +0700
+Subject: [PATCH 35/35] Serein: center single-line text edits by default
+
+TextEdit centers a single line in a taller field unless the theme sets an
+alignment, but the default theme always set the top left corner, so the text,
+hint and cursor of every field taller than its text sat at the top.
+---
+ crates/egui/src/theme/default_style.rs | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/crates/egui/src/theme/default_style.rs b/crates/egui/src/theme/default_style.rs
+--- a/crates/egui/src/theme/default_style.rs
++++ b/crates/egui/src/theme/default_style.rs
+@@ -1,4 +1,4 @@
+-use emath::{Align2, Vec2};
++use emath::Vec2;
+ use epaint::{Color32, Frame, Stroke};
+ 
+ use crate::{
+@@ -160,7 +160,9 @@ impl StyleProvider<TextEditStyle> for DefaultStyle {
+                 min_size: Vec2::new(0.0, style.spacing.interact_size.y),
+                 gap: style.spacing.icon_spacing,
+                 text_style: text,
+-                align2: Some(Align2::LEFT_TOP),
++                // Serein: leave the alignment to the text edit, which centers a single line and
++                // keeps several lines at the top.
++                align2: None,
+                 ..Default::default()
+             },
+             hint_text_color: style.visuals.weak_text_color(),

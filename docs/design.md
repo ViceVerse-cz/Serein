@@ -8,8 +8,8 @@ and spacing live in `crates/ui/src/design.rs`; every view resolves colours throu
 
 ## Theme tokens and presets
 
-The `Palette` carries surface roles: `base` (title strip and server rail), `sidebar`
-(channel and member lists), `chat`, `raised` (composer, cards, search field, popovers), `hover`,
+The `Palette` carries surface roles: `base` (title strip, server rail and member list), `sidebar`
+(channel list), `chat`, `raised` (composer, cards, search field, popovers), `hover`,
 `selected`, `border`, `text_strong`/`text`/`muted`, `link`, `accent` (Serein azure `#1a72e8`),
 presence
 colours, mention colours and an optional two-stop `backdrop` gradient. `canvas` and `surface`
@@ -19,19 +19,29 @@ A process-wide `Variant` recolours the whole application on top of egui's light/
 
 | Preset | Surfaces |
 |---|---|
-| Serein | House neutral greys: dark (`#0e0e10` / `#141416` / `#18181b` / `#202023`) or light (`#e4e4e7` / `#f2f2f4` / white), following System/Light/Dark |
-| Eclipse | Deep black surfaces for OLED displays |
-| Slate | Lighter blue-grey surfaces (`#1b1f2a` / `#262b38` / `#2c3140`) |
-| Nightfall, Ember, Verdant, Afterglow | Gradient backdrop painted under translucent dark surfaces |
+| Serein | House neutral greys: dark (`#0e0e10` / `#141416` / `#18181b` / `#202023`) or light (`#e4e4e7` / `#f2f2f4` / `#fcfcfc`), following System/Light/Dark |
+| Eclipse | Deep black surfaces for OLED displays; light (`#f4f4f6` / `#f8f8fa` / `#fcfcfc`) |
+| Slate | Blue-grey surfaces: dark (`#1b1f2a` / `#262b38` / `#2c3140`) or light (`#d5dbe6` / `#e6eaf1` / `#f4f6fa`) |
+| Nightfall, Ember, Verdant, Afterglow | Gradient backdrop under translucent surfaces: a deep one under black coats, or a pastel one under white coats in light mode |
 
 Gradient presets paint a full-window mesh in the background layer each frame and use
-translucent panel fills; they always use dark text. Presets are chosen from the account card's
+translucent panel fills. Translucent coats stack, so the title bar, server rail, account strip and
+member list each paint exactly one (`design::layered_sections`). Every preset follows
+System/Light/Dark. Presets are chosen from the account card's
 settings menu (swatch row) and persist in the application-wide SQLite `theme_variant` row next
 to the light/dark appearance; unknown keys fall back to Serein. The keys written by earlier
 builds (`onyx`, `ash`, `midnight-blurple`, `crimson-moon`, `forest`, `sunset`) still resolve to
 their renamed presets, so a stored preference survives the rename. `--demo --demo-theme=<key>` and
 `--demo-light` open fixtures in a preset for screenshots; `--demo-accent=rrggbb` previews a custom
 primary colour.
+
+User settings (`settings.rs`, laid out by `settings_page.rs`) open on Quick Settings, the few options
+most people change. Every page is one centred column of titled sections separated by rules, not
+boxed cards; the sidebar lists the open page's sections and follows its scroll. Fold rarely changed
+options with `settings_page::more` and point to neighbouring pages with `settings_page::related`.
+
+While the desktop shows through the main window, its stock buttons, fields and separators use the
+composer's glass and hairline (`design::frost_controls`); menus and dialogs stay opaque.
 
 Message cards use a thin tint only on the conversation surface when chat is translucent.
 Search previews, profile code blocks, component modals and opaque component containers keep
@@ -53,7 +63,7 @@ window/menu radius, softer than the 4px/8px pair the layout started from.
 
 ## Typography
 
-Inter (Regular, Medium, SemiBold; SIL OFL 1.1) leads proportional text; egui's default faces and
+Inter (Regular, Medium, SemiBold, and Light for the `light_text` tweak; SIL OFL 1.1) leads proportional text; egui's default faces and
 the bundled Noto CJK/Arabic fallbacks follow in every family. egui has no synthetic bold, so
 `design::semibold`/`design::medium` select the heavier families for author names, headings,
 channel names and uppercase 12px eyebrows. Body is 15px, small 12px. Until `fonts::install`
@@ -95,14 +105,41 @@ only while such a palette is active.
   The Show server list setting and the Toggle Server List shortcut hide it. The column keeps
   its width and the lists take the rail's 64px, so the account card below keeps its width. A
   28px home button sits beside the server name, and the lists' left corners are square.
+  Hovering a tile opens one card (`design::rail_card`) with the name in bold, followed by voice
+  avatars or a folder's server count when there are any.
+- Dragged channels, pinned messages and voice members (`drag.rs`) lift a copy of their own row,
+  icons and avatars included, which follows the pointer inside the list while the original dims.
 - The lists and conversation share one rounded surface beside the rail. Channel sidebar
   (240px default, resizable): 48px header with the server name, category eyebrows with chevrons,
   32px rows with `#`/speaker/forum/thread glyphs, `selected`/`hover` fills, unread edge pill,
   mention badge; DM rows are 44px with 32px avatars. Forum rows open their post archive.
+  Channel settings lead with the channel and its category, then Overview, Permissions, Invites and
+  Integrations. Permissions opens with whether the channel follows its category (Sync Now copies the
+  category's overwrites into the draft) and the private switch, whose card groups direct grants and
+  inherited access. Advanced permissions below pairs a roles/members column with a searchable list of
+  deny / inherit / allow rows; the list is the role editor's own table without server-only entries.
   Account card at the bottom (`raised`, avatar with presence dot, name, status, settings gear).
-- Conversation header (48px): channel glyph or DM avatar, semibold name, then icon buttons
+- Conversation header (48px): channel glyph (with the list's lock corner) or DM avatar, semibold name,
+  the channel description on one line (hover shows all of it), then icon buttons
   (reload, threads/archive, pins, member list toggle), a 144px search field and DM call/voice
   controls. A thin notice strip appears only for loading/stale/archive/history states.
+- Split chat: from 760px of body width, a thread or forum post opens in a right column beside its
+  parent, and a voice channel's text chat beside its stage. The column starts at 42% of the body
+  (352–480px) and resizes, with its own header (glyph, name, `⋯`, close). One conversation is active at a time; the
+  other column renders its parked window, and a press in it activates it in place. A forum post adds
+  a React to Post / Follow bar under its opening message. Closing returns to the parent, and Open in
+  Full View gives the thread the whole body. Narrower bodies show one conversation as before.
+- Sheets: the split chat column is its own rounded sheet. An 8px seam in the title bar's colour runs
+  down between it and the conversation (`design::paint_seam`). The member list shares that colour, so
+  it continues the title bar around the conversation's rounded edge.
+- Motion (`crates/ui/src/motion.rs`): menus, submenus, dialogs and popouts grow from where they were
+  opened (about 110ms) and fade on close (about 75ms); a sheet glides in when it opens. Only painted
+  shapes move, so clicks and focus never wait. Appearance › Motion offers Sync with system (default), On and Off;
+  reduced motion zeroes `animation_time`, so new animations should derive from it or `motion::time`.
+- Menus: every context menu, dropdown and submenu is built from `crates/ui/src/menu.rs` rows (34px,
+  14px medium labels, optional leading icon/role dot/avatar and subtext, trailing chevron, checkbox,
+  radio or check). Separators collapse around absent groups. Roles are picked from one component,
+  `role_picker.rs`, in the member menu, the profile card and the Members page.
 - Search → More filters → Date uses removable calendar rows. Before and After can be
   combined into a range. During matches one day, with UTC boundaries consistent with
   typed date filters. Date changes take effect when Apply filters is selected.
@@ -111,10 +148,16 @@ only while such a palette is active.
   divider, floating hover toolbar overlapping the row above. Normal hover follows quick
   reactions → Translate → Add Reaction → Edit → Reply → More. Shift hides quick reactions and More
   and exposes Copy ID/Link, Mark Unread, Pin, Reply, Translate, Add Reaction, Edit, Forward, then a
-  red Delete. Right-click and Shift+F10 retain the full menu in either mode. Copy message stays in
+  red Delete. Right-click and Shift+F10 retain the full menu in either mode. Copy Text stays in
   that menu. Translate hands at most 2 KiB of the selected text to the ordinary external-link
   confirmation flow for Google Translate in the user's browser; Serein does not make a translation
   request itself. A bookmark is not shown because Serein has no bookmark store/service path.
+- GIF, sticker and emoji picker: pill tabs, one search field and a footer naming what the pointer is
+  on. Stickers sit four to a row under collapsible server sections, with a rail that jumps to each;
+  people who can manage a server's stickers get an Add Sticker tile.
+- The composer (`composer_dock.rs`) keeps the account card's 8px margins and hairline. Messages reach
+  its edge unshaded and fade out behind it by its middle; where the desktop or an image shows through
+  they end at the edge instead.
 - Composer: rounded `raised` bar with attach (+), placeholder `Message #channel`, emoji picker
   and send icons; a character counter appears within 200 characters of the limit.
   Typing `@game` offers a game-search option. Selecting it leaves an `@game` filter chip
@@ -196,6 +239,11 @@ account card, and a "Voice Connected" panel above it while connected. While this
 screen share is capturing, a live section above "Voice Connected" shows the source, chosen
 height/frame rate and a stop control. Activities and soundboard are shown disabled.
 
+A Stage keeps that call layout: a topic header with the live state, the same 16:9 tiles for
+speakers, and collapsible sections for raised hands and the audience, which renders at most 120
+avatars. Only people who can manage speakers see the requests section; others see a hand badge.
+Dragging a DM call's lower edge resizes it, and the height is remembered per layout (voice, video).
+
 Settings > Chat also offers an original native adaptation of Equicord's `noBlockedMessages`
 behavior (upstream reference `0d4da19faff378b7f62fd7fd31e78499a5e03e5b`, GPL-3.0-or-later), not
 its renderer patches or another restrictions manager. The default-off preference filters visible
@@ -219,8 +267,8 @@ inspected on September 10, 2026 with the offline fixtures (`--demo`, `--demo-cha
 toolbar actions and members is covered by headless egui tests. Screen-reader/IME behaviour and
 Windows/Linux rendering (including the inline title bar, which is macOS-only) remain unverified.
 Palette contrast is asserted by a unit test for every opaque preset: body text ≥ 7:1 on `chat`,
-muted text ≥ 4.5:1 on `sidebar`, accent text ≥ 4.5:1 on `accent`. Gradient presets are not
-contrast-certified because their surfaces are translucent.
+muted text ≥ 4.5:1 on `sidebar`, accent text ≥ 4.5:1 on `accent`. Gradient presets are checked over both ends of their backdrop:
+body text ≥ 4.5:1, muted text ≥ 4.5:1 in light and ≥ 3:1 in dark mode.
 
 The empty-channel welcome was inspected natively on Ubuntu 26.04.1 at 1120×760
 and at 760×520 with a long Unicode name in light/dark mode. The committed pair
@@ -241,6 +289,10 @@ and checkmarks, separate vote counts and percentages, and a compact vote/expiry
 footer. The card spans up to 472px including padding. Long answers wrap while
 their selection markers stay aligned; narrow result rows put tallies beneath the
 answer. Colors continue to resolve from the active Serein palette.
+
+Once results show, an answer row with votes opens the list of its voters. The footer's vote count
+opens the first answer that has votes, including before voting. The dialog is titled with the
+answer and lists accounts like the reaction dialog, without answer tabs.
 
 Open poll creation from Create a poll in the composer's `+` menu.
 The creation dialog uses uppercase field labels, inset question/answer fields,

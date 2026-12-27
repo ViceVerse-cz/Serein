@@ -147,7 +147,7 @@ audio, leaving/rejoining while the peer stays, and disappearance after the peer 
 
 Mute/deafen, saved input/output selection and focused V push-to-talk are implemented. Remappable voice bindings with a modifier use global native registration when supported; single keys and mouse buttons are watched without being registered on Windows, macOS and X11 (see [platform support](platform-support.md)), and fall back to focused input on Wayland or when neither is available. Push to Talk keeps transmitting for a release delay after the key is let go: 20 ms by default, 0–2,000 ms, matching Discord; while DeepFilterNet runs it adds 20 ms for that suppressor's longer delay (see below). Settings → Keybinds offers **Enable global keybinds**, saved on this device and enabled by default. Turning it off unregisters global voice shortcuts; mute, deafen and push-to-talk still work while Serein is focused, with the existing text-entry guards. While Serein is focused, push-to-talk is disabled while text entry has focus. Push to Mute is unassigned by default; once bound, holding it mutes the microphone during a call and releasing it restores the previous state, and it registers globally like push-to-talk. Like Discord, the default Toggle Mute and Toggle Deafen shortcuts work only while Serein is focused, so they do not take Ctrl/Cmd+Shift+M or D from other apps. Rebinding one, or adding a custom Toggle Mute or Toggle Deafen binding (which may use the same keys as the default), makes it global. Voice and other remappable actions can also use mouse 3, 4 or 5, optionally with modifiers; left and right click cancel recording instead. With global keybinds enabled, voice actions can also use a lone Left or Right Ctrl, Shift or Alt (Option on macOS), recorded when the key is released alone; Ctrl+K still records as a combo. A bound mouse button no longer starts middle-click autoscroll or back/forward navigation. Mouse bindings work while Serein is focused on every platform and, with global keybinds enabled, are polled globally on Windows and macOS; X11 polls only the middle button, and the Wayland portal has no global mouse-button registration. The Keybinds page also lists up to 32 **Custom bindings** that add extra chords to any action, including the four global voice actions. A chord may belong to only one binding, so recording a key or mouse button that is already taken is refused. Devices are initialized only following an explicit call with authenticated empty-room waiting or encrypted readiness, or an explicit local microphone test; no microphone test runs at startup. Acoustic echo cancellation follows the selected input profile; see below for its limits. A microphone that fails to open or start, or reports a fatal callback error, is disabled with a visible warning. The call and speaker playback remain connected, and the client periodically retries microphone setup in the background while selecting another input immediately retries. Transient buffer discontinuities and non-fatal stream glitches do not disable the microphone. Ordinary silence never does either: a microphone that is open but delivers no callbacks stays open. Selected speaker failures can fall back to the default output; an unusable output can still fail the call.
 
-One-to-one DM calls accept only their expected peer. Group DM and server calls with DAVE version 1 support up to 64 total participants, with independent bounded decoder/jitter state and mixed mono playback. Transport-only Stage calls ignore the participant roster and are not capped at 64 participants; listeners beyond the 63-decoder budget stay undecoded, and the 16-source video cap still applies. Non-Stage calls and streams accept only DAVE version 1; encryption downgrades and group identities outside the authenticated participant roster fail closed. Stage channels and Stage Go Live streams require XChaCha20-Poly1305 RTP-size transport encryption and accept DAVE version 1 when offered, or fall back to transport-only encryption (`dave_protocol_version: 0`, hiding the E2EE privacy code) while keeping bounded speaker/video decoder caps; non-Stage channels never fall back. Recording is unsupported. Outgoing screen sharing and macOS camera support is described below. Voice WebSocket resumption has a finite retry budget; an established call can then attempt bounded rejoining after media failure. A resumable main Gateway disconnect preserves the call; a fresh Gateway session invalidates it. Exhausted recovery requires an explicit new call. Voice credentials, ephemeral DAVE identities and audio stay in bounded session memory. The displayed privacy code applies to the current group epoch; identities are not remembered across calls. Comparing codes does not establish long-term identity verification or text-message encryption.
+One-to-one DM calls accept only their expected peer. Group DM calls hold up to 64 people. Server calls with DAVE version 1 hold up to 4,096, the bound of their encryption group, and the interface lists at most 512 of them (rooms this large are covered by synthetic tests only). Transport-only Stage calls ignore the participant roster and have no such cap. At most 63 voices are decoded at once, each with independent bounded decoder/jitter state and mixed mono playback: a decoder opens on a speaker's first packet and passes to someone else once its speaker has been quiet for 200 ms. Voices past that, and cameras past the 16-source video cap, stay undecoded without ending the call. Non-Stage calls and streams accept only DAVE version 1; encryption downgrades and group identities outside the authenticated participant roster fail closed. Stage channels and Stage Go Live streams require XChaCha20-Poly1305 RTP-size transport encryption and accept DAVE version 1 when offered, or fall back to transport-only encryption (`dave_protocol_version: 0`, hiding the E2EE privacy code) while keeping bounded speaker/video decoder caps; non-Stage channels never fall back. Recording is unsupported. Outgoing screen sharing and macOS camera support is described below. Voice WebSocket resumption has a finite retry budget; an established call can then attempt bounded rejoining after media failure. A resumable main Gateway disconnect preserves the call; a fresh Gateway session invalidates it. Exhausted recovery requires an explicit new call. Voice credentials, ephemeral DAVE identities and audio stay in bounded session memory. The displayed privacy code applies to the current group epoch; identities are not remembered across calls. Comparing codes does not establish long-term identity verification or text-message encryption.
 
 Gateway-provided voice endpoints are bounded to 256 bytes after trimming. The transport accepts
 bare authorities, `wss://` URLs and scheme-relative authorities, preserving any WebSocket path
@@ -219,7 +219,7 @@ Until actual two-way official-client audio and the relevant encryption/teardown 
 
 Select an existing server voice channel to inspect its roster, then explicitly Join. Browsing alone never opens media devices. Participant rows show names/avatars and separate mute/deafen states; the connected channel shows elapsed local connection time. Mute/deafen, audio settings and Leave remain available while reading other channels. Server-enforced mute/deafen cannot be overridden locally. To switch rooms, select the next room and Join, then confirm **Switch call** (or turn the confirmation off in Voice settings to switch without the prompt). The current call closes immediately; the new call waits for the matching service departure acknowledgment and local audio teardown. Cancelling keeps the current call. The pending switch expires after 12 seconds and is cancelled on disconnect, account change or lost target access; it never retries automatically. A rejected/full/inaccessible room fails visibly after the bounded allocation deadline.
 
-An authenticated empty room displays “Connected · waiting for others”; audio devices open for local microphone detection, respecting mute, deafen, push-to-talk and SPEAK permission. Captured audio is consumed locally while alone; transmission waits until another participant joins and DAVE is secured. The client does not transmit unencrypted microphone audio to make an empty room appear connected. A server move or changed voice endpoint/session requires an explicit rejoin. A resumable main Gateway disconnect preserves the call; a fresh Gateway session invalidates it. The roster is session-only, bounded to 4,096 entries and 1 MiB, and is cleared on fresh login/resync and relevant access invalidation; during a resumable disconnect it is labeled last-known until missed events replay. Missing user details use a fallback identity rather than fetching a whole guild directory.
+An authenticated empty room displays “Connected · waiting for others”; audio devices open for local microphone detection, respecting mute, deafen, push-to-talk and SPEAK permission. Captured audio is consumed locally while alone; transmission waits until another participant joins and DAVE is secured. The client does not transmit unencrypted microphone audio to make an empty room appear connected. A server move or changed voice endpoint/session requires an explicit rejoin. A resumable main Gateway disconnect preserves the call; a fresh Gateway session invalidates it. The roster is session-only, bounded to 16,384 entries and 6 MiB, and is cleared on fresh login/resync and relevant access invalidation; during a resumable disconnect it is labeled last-known until missed events replay. Missing user details use a fallback identity rather than fetching a whole guild directory.
 
 Hovering a participant marked LIVE opens a compact still preview when Discord supplies one.
 **Watch Stream** joins that voice channel when no call is active, then starts the existing
@@ -260,7 +260,27 @@ reports a failure, so a device that is briefly invalidated — a headset reconne
 monitor waking — no longer ends the call. The retry window is measured on the worker
 itself: interface wake-ups for unrelated settings cannot shorten it.
 
-A capture stream is retired only by the device itself. A backend may stop delivering
+On Linux the default voice input uses CPAL's PulseAudio backend, including
+PipeWire's PulseAudio service. If it is unavailable, the default microphone
+stays closed instead of falling back to ALSA. A user-selected ALSA input can
+still open hardware directly. Muting, deafening or becoming listen-only
+immediately gates microphone audio and queues the Linux capture stream for
+cleanup off the playback worker. A replacement microphone and call shutdown
+both wait for cleanup to finish. CPAL 0.18.2 joins its PulseAudio record timing
+thread during cleanup. If the service stays connected without replying to
+`GetRecordLatency`, the wait has no deadline and physical release can remain
+pending until a reply or disconnect. Short push-to-talk and push-to-mute gates
+keep the stream warm. No microphone permission is inferred from the camera portal.
+
+Serein runs at most one shared microphone discovery and one default-source lookup
+at a time across calls and previews. Hanging up aborts the call transport and
+requests playback stop. Call shutdown signals completion only after its lookups
+and capture cleanup finish. CPAL 0.18.2 has no cancellation or response deadline
+for the source query, so another call can remain blocked until the server replies
+or disconnects. CPAL also bounds the wait to create a PulseAudio host to two
+seconds, but its internal authentication thread can outlive that timeout.
+
+A capture stream is retired for recovery only by the device itself. A backend may stop delivering
 capture callbacks without the device being gone, so a gap in the callbacks never closes
 the stream. Real loss arrives through the backend's error callback
 (`DeviceNotAvailable`, `StreamInvalidated`), which still reopens the device. Measured on
@@ -307,7 +327,9 @@ when no call is active; late updates cannot repopulate an inaccessible channel.
 
 For both Go Live sending and viewing, UDP discovery retries on the same socket
 at most once per second while waiting for a reply. The handshake retains its
-eight-second discovery deadline.
+eight-second discovery deadline. Calls and streams ignore unrelated datagrams,
+malformed replies and replies for another SSRC while waiting. Ignoring a packet
+neither selects a transport nor extends the deadline.
 
 ## Stream lag and viewer timeouts (October 3, 2026)
 
@@ -780,7 +802,36 @@ Use two clients with headphones, enable audio on the sender, play another app an
 from the viewer: the app should be audible without the viewer's voice returning in the
 stream. Repeat while starting/stopping apps, changing outputs, rekeying and stopping sharing.
 
-On Windows, the gear on the active stream opens Stream Settings. Select a different display or window, resolution, or frame rate and apply the change on the existing stream. The previous source continues while the new capture opens. The switch waits for a video frame and a replacement encoder before committing, flushes queued system audio, and sends a keyframe while keeping the same RTC session and RTP clock. If capture or encoder setup fails, the stream keeps its previous source and settings. Discord interoperability for the live change still needs an owner-controlled call.
+## Previewing and changing a share
+
+See the [screen sharing report audit](screen-sharing-audit.md) for reproduction checks and platform limits.
+
+Choose a source, review the audio scope and select **Private preview**. No
+stream request goes out before confirmation. Smooth motion selects 720p at
+60 fps. Clear text selects the highest offered resolution at 30 fps. The
+individual resolution and frame rate controls can override either preset.
+
+Use the gear on the current share to preview a replacement. The current
+external window stays live when both captures can run together. For a desktop
+share, macOS system picker or Linux portal, Serein pauses the old capture first
+so the shared display cannot show the private preview. The sender
+stops sharing audio and sends black frames while the microphone retains
+its call settings. If black-frame encoding fails, the share stays paused
+without sending video. Viewers may still see the last delivered picture.
+Cancelling leaves that pause in effect. Resume opens the
+picker again. Confirm a new preview or stop sharing.
+
+On Windows, direct capture tests the replacement encoder on the first private
+frame before showing the preview. If startup fails, the current share keeps
+running. The test output is discarded. The stream menu also offers master
+mute and volume for all watched streams alongside the individual stream level,
+including in fullscreen.
+
+On macOS before 15.2, Serein uses the explicit source list to avoid a picker
+bridge lookup of unavailable filter properties. This path may require screen
+recording access. See [audio selection limits](platform-support.md#screen-share-audio)
+in the platform notes. Native switching and Discord behavior are
+unverified until tested on the relevant system in a controlled call.
 
 If no displayable picture arrives within 30 seconds of a watched stream first becoming secured, the viewer ends that watch and frees its slot for another attempt. Rekeying preserves the original deadline.
 
@@ -912,8 +963,8 @@ datagrams, counted before RTX restoration, in `video_rtp_bytes/bps`.
 Windows, macOS and Linux expose a camera picker in Voice & Video settings and beside both call
 camera controls. Discovery runs on a worker without starting capture. macOS uses AVFoundation device
 discovery and resolves the Sonoma external and Continuity Camera types only when present. On Ventura
-it falls back to the legacy external camera type. Linux queries up to 64 V4L2 nodes without
-configuring or streaming them. Up to
+it falls back to the legacy external camera type. Linux reads sysfs labels and node metadata for up to 64 V4L2 entries
+without opening them. A direct device can still fail capability checks at start. Up to
 32 device IDs (4 KiB each) and names (256 bytes each) are retained. The selected
 ID is session-local. Refresh discovers added/removed devices; a missing selected
 device is reported rather than silently opening another camera. Changing selection
@@ -941,14 +992,17 @@ upstream decoder allocations remain separate from those application limits.
 Default selection falls back to DirectShow when Media Foundation lists no devices.
 Allow desktop camera access in Windows
 Settings > Privacy & security > Camera; Windows N may require the Media Feature
-Pack. Linux tries `/dev/video0` through `/dev/video63` and uses the first accessible
-progressive, single-plane YUYV/MJPEG streaming camera at or below 1280×720.
-Linux fits nonmatching frames into 1280×720 with black bars; temporary RGB
-allocations are bounded by one 2,764,800-byte native image, one 2,764,800-byte
-fitted image and one 2,764,800-byte output image. The session or sandbox
-must already permit access to its device node; this implementation does not request
-camera access through a desktop portal or change device permissions. Cameras
-with no supported mode within the input ceiling are rejected before streaming.
+Pack. On Linux the default camera requests [Camera portal access](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Camera.html)
+after a camera-on or preview gesture. The desktop may remember permission.
+GStreamer's PipeWire source uses the returned restricted connection and one
+queued RGB frame. A denied, cancelled or unavailable portal never opens a
+device node. The desktop needs a PipeWire camera, the Camera portal and the
+GStreamer PipeWire, conversion and app plugins.
+
+Explicitly selecting a V4L2 path uses direct capture and can occupy that
+device exclusively. It requires permission to the selected node and supports
+progressive single-plane YUYV/MJPEG. Both paths limit input to 1280×720 and
+fit the picture to a 1280×720 RGB frame. The portal path accepts raw video only.
 The device-free format-selection check is
 `cargo run --locked -p discord-voice --example camera_format`; native negotiation
 and performance still require owner-operated hardware validation.

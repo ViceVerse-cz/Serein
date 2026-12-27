@@ -133,18 +133,19 @@ pub(super) fn admit_call(channel: &Channel, guilds: &BTreeSet<Id>, calls: &mut C
 	}
 }
 
-pub(super) fn create(
-	bytes: &[u8],
-	inbox: &mut Inbox,
-) -> Result<(Event, Option<Id>, Option<Id>), Failure> {
+/// The channel, a pending message request, a spam request and a Server Guide resource.
+type Created = (Event, Option<Id>, Option<Id>, Option<Event>);
+
+pub(super) fn create(bytes: &[u8], inbox: &mut Inbox) -> Result<Created, Failure> {
 	let channel: ChannelDto = decode(bytes).map_err(|_| Failure::Protocol)?;
 	if !inbox.observe(&channel) {
-		return Ok((created(channel), None, None));
+		return Ok((created(channel), None, None, None));
 	}
 	let visible = !channel.is_obfuscated();
 	let request = (visible && channel.pending_message_request()).then_some(channel.id);
 	let spam = (visible && channel.pending_spam_direct()).then_some(channel.id);
-	Ok((created(channel), request, spam))
+	let resource = resources(std::iter::once(&channel));
+	Ok((created(channel), request, spam, resource))
 }
 
 pub(super) fn permission_metadata(bytes: &[u8], user: Id) -> Result<Option<Event>, Failure> {
@@ -157,6 +158,15 @@ pub(super) fn permission_metadata(bytes: &[u8], user: Id) -> Result<Option<Event
 				overwrites: update.overwrites,
 			})
 		}))
+}
+
+/// Server Guide resources among channels Discord just described; nothing to say without one.
+pub(super) fn resources<'a>(channels: impl Iterator<Item = &'a ChannelDto>) -> Option<Event> {
+	let found: Vec<_> = channels
+		.filter(|channel| channel.is_resource() && !channel.is_obfuscated())
+		.map(|channel| (channel.id, true))
+		.collect();
+	(!found.is_empty()).then(|| Event::Onboarding(client_core::onboarding::Event::Resources(found)))
 }
 
 pub(super) fn created(channel: ChannelDto) -> Event {
@@ -172,6 +182,7 @@ pub(super) struct Update {
 	pub event: Event,
 	pub message_request: Option<(Id, bool)>,
 	pub spam_direct: Option<(Id, bool)>,
+	pub resource: Option<(Id, bool)>,
 }
 
 pub(super) fn update(bytes: &[u8], inbox: &mut Inbox) -> Result<Update, Failure> {
@@ -183,8 +194,10 @@ pub(super) fn update(bytes: &[u8], inbox: &mut Inbox) -> Result<Update, Failure>
 			event: Event::Unavailable(patch.id),
 			message_request,
 			spam_direct,
+			resource: None,
 		});
 	}
+	let resource = patch.resource().map(|resource| (patch.id, resource));
 	let restored = decode::<ChannelDto>(bytes)
 		.ok()
 		.filter(|channel| {
@@ -203,6 +216,7 @@ pub(super) fn update(bytes: &[u8], inbox: &mut Inbox) -> Result<Update, Failure>
 		event: Event::ChannelChanged(patch.into_model()),
 		message_request,
 		spam_direct,
+		resource,
 	})
 }
 
@@ -256,7 +270,7 @@ mod tests {
 			br#"{"id":"3","guild_id":"1","type":0,"flags":131072,"name":"not-a-placeholder"}"#;
 		assert!(matches!(
 			create(hidden, &mut Inbox::default()).unwrap(),
-			(Event::Unavailable(Id(3)), None, None)
+			(Event::Unavailable(Id(3)), None, None, None)
 		));
 		let update = super::update(hidden, &mut Inbox::default()).unwrap();
 		assert!(matches!(update.event, Event::Unavailable(Id(3))));
@@ -267,7 +281,7 @@ mod tests {
 				&mut Inbox::default()
 			)
 			.unwrap(),
-			(Event::ChannelCreated(_), None, None)
+			(Event::ChannelCreated(_), None, None, None)
 		));
 		for flags in ["", ",\"flags\":0", ",\"flags\":16"] {
 			let body = format!(r#"{{"id":"3","guild_id":"1","type":0,"name":"Restored"{flags}}}"#);

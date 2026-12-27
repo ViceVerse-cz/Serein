@@ -2106,14 +2106,8 @@ impl Avatars {
 		}
 		// With Animate GIFs off, a hovered or opened GIF plays its animated rendition. The
 		// still above stays exactly as it was and is painted until the frames arrive.
-		let wanted = !self.animate_gifs
-			&& !demo
-			&& focused
-			&& match surface {
-				Surface::Inline | Surface::Banner => ui.rect_contains_pointer(rect),
-				Surface::Viewer => true,
-				Surface::Tile => false,
-			};
+		let wanted =
+			!demo && self.plays_on_hover(ui.ctx(), viewer || ui.rect_contains_pointer(rect));
 		let alt = wanted
 			.then(|| pick(motion.unwrap_or(media), true))
 			.flatten()

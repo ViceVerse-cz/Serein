@@ -50,6 +50,13 @@ async fn connect(
 	let (length, client) = udp.recv_from(&mut probe).await.unwrap();
 	assert_eq!(length, 74);
 	if drop_first_probe {
+		// A valid-looking reply for an older SSRC must never select this transport.
+		let mut stale = probe;
+		stale[..4].copy_from_slice(&[0, 2, 0, 70]);
+		stale[7] ^= 1;
+		stale[8..17].copy_from_slice(b"127.0.0.1");
+		stale[72..].copy_from_slice(&client.port().to_be_bytes());
+		udp.send_to(&stale, client).await.unwrap();
 		let first_probe = probe;
 		let (retry_len, retry_client) = udp.recv_from(&mut probe).await.unwrap();
 		assert_eq!(retry_len, first_probe.len());
@@ -137,8 +144,15 @@ async fn exchange(rekey_timeout: bool) {
 		fps: 30,
 		cursor: false,
 		audio: true,
+		audio_filter: Default::default(),
 	};
+	let state = Arc::<crate::screen::CaptureState>::default();
+	let (replace_tx, replacement) = tokio::sync::mpsc::channel(1);
+	let (resume_tx, resume_frames) = tokio::sync::mpsc::channel(1);
 	let video = Video {
+		prepared_audio: None,
+		state: state.clone(),
+		replacement,
 		settings,
 		max_bitrate: 1_000_000,
 		frames,
@@ -497,9 +511,69 @@ async fn exchange(rekey_timeout: bool) {
 			stream["max_resolution"],
 			json!({"type":"fixed","width":160,"height":120})
 		);
-		let (sequence, new_timestamp, _) = next_video().await;
+		let (sequence, new_timestamp, mut marker) = next_video().await;
 		assert_eq!(sequence, last_video.0.wrapping_add(1));
 		assert_eq!(new_timestamp, timestamp + 6000);
+		while !marker {
+			marker = next_video().await.2;
+		}
+
+		// The native producer closing on pause must not end the stream. Close
+		// the old audio path, then admit only a synthetic image until promotion.
+		state.paused.store(true, Ordering::Release);
+		ready.store(false, Ordering::Release);
+		drop(frames_tx);
+		let silence = message(&mut send_ws).await;
+		let silence: Value = serde_json::from_str(silence.to_text().unwrap()).unwrap();
+		assert_eq!(silence["op"], 5);
+		assert_eq!(silence["d"]["speaking"], 0);
+		let announcement = message(&mut send_ws).await;
+		let announcement: Value = serde_json::from_str(announcement.to_text().unwrap()).unwrap();
+		assert_eq!(announcement["op"], 12);
+		assert!(audio_tx.is_closed());
+		let (_, hidden, mut marker) = next_video().await;
+		assert!(hidden > new_timestamp);
+		while !marker {
+			marker = next_video().await.2;
+		}
+		let resumed = Arc::new(AtomicBool::new(false));
+		let next = Video {
+			prepared_audio: None,
+			state: Arc::default(),
+			replacement: tokio::sync::mpsc::channel(1).1,
+			settings: Settings {
+				audio: false,
+				..settings
+			},
+			max_bitrate: 1_000_000,
+			frames: resume_frames,
+			ready: resumed.clone(),
+			keyframe: Arc::new(AtomicBool::new(true)),
+			bitrate: Arc::new(std::sync::atomic::AtomicU32::new(1_000_000)),
+			audio: None,
+			audio_epoch: Arc::default(),
+		};
+		assert!(replace_tx.try_send((next, None)).is_ok());
+		let announcement = message(&mut send_ws).await;
+		let announcement: Value = serde_json::from_str(announcement.to_text().unwrap()).unwrap();
+		assert_eq!(announcement["op"], 12);
+		while !resumed.load(Ordering::Acquire) {
+			poll.tick().await;
+		}
+		assert!(!ready.load(Ordering::Acquire));
+		encoder.force_intra_frame();
+		let mut data = Vec::new();
+		encoder.encode(&picture).unwrap().write_vec(&mut data);
+		resume_tx
+			.send(EncodedFrame {
+				data,
+				timestamp: 0,
+				keyframe: true,
+				settings: None,
+			})
+			.await
+			.unwrap();
+		assert!(next_video().await.1 > hidden);
 	} else {
 		// Both have cleared their initial negotiation deadline. Keep acknowledging
 		// heartbeats, but withhold the sender's Execute and viewer's new Welcome.
@@ -598,7 +672,9 @@ async fn connect_transport_only(
 	assert_eq!(selected["op"], 1);
 	event(&mut ws, json!({"op":11,"d":{"user_ids":["200"]}})).await;
 	event(&mut ws, json!({"op":13,"d":{"user_id":"200"}})).await;
-	let audience: Vec<String> = (1..=80).map(|id| id.to_string()).collect();
+	let audience: Vec<String> = (1..=crate::crypto::MAX_MEMBERS + 16)
+		.map(|id| id.to_string())
+		.collect();
 	event(&mut ws, json!({"op":11,"d":{"user_ids":audience}})).await;
 	event(
 		&mut ws,
@@ -625,8 +701,12 @@ async fn local_stage_stream_sender_and_viewer_deliver_audio_and_video_without_da
 			fps: 30,
 			cursor: false,
 			audio: true,
+			audio_filter: Default::default(),
 		};
 		let video = Video {
+			prepared_audio: None,
+			state: Arc::default(),
+			replacement: tokio::sync::mpsc::channel(1).1,
 			settings,
 			max_bitrate: 1_000_000,
 			frames,
@@ -888,7 +968,7 @@ async fn non_stage_stream_still_rejects_dave_version_zero() {
 #[tokio::test]
 async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_self_disconnect() {
 	let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-	// 1. Pre-Op-4 >64 participant overflow must still fail closed when Op 4 selects DAVE v1.
+	// 1. Pre-Op-4 participant overflow must still fail closed when Op 4 selects DAVE v1.
 	{
 		let url = format!("ws://{}", listener.local_addr().unwrap());
 		let viewer = tokio::spawn(async move {
@@ -923,7 +1003,7 @@ async fn stage_stream_fails_closed_on_overflow_cipher_mismatch_downgrade_and_sel
 		probe[72..].copy_from_slice(&client.port().to_be_bytes());
 		udp.send_to(&probe, client).await.unwrap();
 		let _selected = message(&mut ws).await;
-		let audience: Vec<String> = (1..=80).map(|id| id.to_string()).collect();
+		let audience: Vec<String> = (1..=crate::crypto::MAX_MEMBERS + 16).map(|id| id.to_string()).collect();
 		event(&mut ws, json!({"op":11,"d":{"user_ids":audience}})).await;
 		event(&mut ws, json!({"op":11,"d":{"user_ids":["99"]}})).await;
 		event(

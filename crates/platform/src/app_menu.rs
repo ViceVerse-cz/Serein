@@ -139,6 +139,12 @@ impl Target {
 		if self.responder(command, item) {
 			return true;
 		}
+		if command == Command::Settings {
+			// No key equivalent (the configured Open Settings chord belongs to egui), so this
+			// only ever fires on a click — keep it enabled while the window is hidden, since
+			// choosing it is how the hidden window comes back.
+			return true;
+		}
 		if command.typed_in_view() {
 			// Disabled items let the key event continue to egui, as without a menu.
 			return state.ns_window.isVisible() && !key_equivalent(&app);
@@ -272,7 +278,10 @@ impl AppMenu {
 		);
 		menu.addItem(&NSMenuItem::separatorItem(mtm));
 		self.command(&menu, "app-menu-updates", Updates, "", None);
-		self.command(&menu, "app-menu-settings", Settings, ",", None);
+		// No key equivalent: Cmd+, is the default Open Settings chord, but the binding is
+		// configurable, so the key must reach egui (which reads the configured chord) instead
+		// of being swallowed here. The item stays clickable.
+		self.command(&menu, "app-menu-settings", Settings, "", None);
 		menu.addItem(&NSMenuItem::separatorItem(mtm));
 		let services = NSMenu::new(mtm);
 		let item = self.native(&menu, "app-menu-services", None, "", None);

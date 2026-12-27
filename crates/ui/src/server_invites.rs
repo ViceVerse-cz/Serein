@@ -9,6 +9,8 @@ use model::{
 
 #[derive(Default)]
 pub(super) struct InvitesUi {
+	/// Lists and creates invites to this channel only, for a channel's own settings.
+	scope: Option<Id>,
 	create: Option<InviteDialog>,
 	channel: Option<Id>,
 	creation_pending: bool,
@@ -19,6 +21,21 @@ pub(super) struct InvitesUi {
 }
 
 impl InvitesUi {
+	pub fn for_channel(channel: Id) -> Self {
+		Self {
+			scope: Some(channel),
+			..Self::default()
+		}
+	}
+	/// The channel a new invite opens, if the current user may create one.
+	fn target(&self, state: &State, guild: Id) -> Option<Id> {
+		match self.scope {
+			Some(channel) => state
+				.can_create_server_invite(guild, channel)
+				.then_some(channel),
+			None => state.invite_channel(guild),
+		}
+	}
 	pub fn busy(&self) -> bool {
 		self.creation_pending
 	}
@@ -73,8 +90,14 @@ impl InvitesUi {
 			&& !state.server_admin.needs_refresh
 			&& !state.server_action_pending();
 		let width = ui.available_width();
+		let target = self.target(state, guild);
+		let subtitle = if self.scope.is_some() {
+			"channel-invites-subtitle"
+		} else {
+			"server-invites-header-subtitle"
+		};
 		let header_actions = |ui: &mut egui::Ui| {
-			if state.invite_channel(guild).is_some()
+			if target.is_some()
 				&& ui
 					.add_enabled_ui(writable && !paused, |ui| {
 						design::button(
@@ -87,12 +110,13 @@ impl InvitesUi {
 					.clicked()
 			{
 				state.clear_server_action_result(guild);
-				self.channel = state.invite_channel(guild);
+				self.channel = target;
 				let mut dialog = InviteDialog::default();
 				dialog.open();
 				self.create = Some(dialog);
 			}
-			if state.can_pause_guild_invites(guild)
+			if self.scope.is_none()
+				&& state.can_pause_guild_invites(guild)
 				&& ui
 					.add_enabled_ui(writable, |ui| {
 						design::button(
@@ -137,16 +161,11 @@ impl InvitesUi {
 			design::page_header(
 				ui,
 				"server-invites-show-invites",
-				Some("server-invites-header-subtitle"),
+				Some(subtitle),
 				header_actions,
 			);
 		} else {
-			design::page_header(
-				ui,
-				"server-invites-show-invites",
-				Some("server-invites-header-subtitle"),
-				|_| {},
-			);
+			design::page_header(ui, "server-invites-show-invites", Some(subtitle), |_| {});
 			ui.add_space(-8.0);
 			// Wraps onto further rows when even one line of actions is too wide.
 			ui.allocate_ui_with_layout(
@@ -197,12 +216,20 @@ impl InvitesUi {
 			pending_table(ui, width);
 		}
 		if let Some(snapshot) = &state.server_admin.invites {
-			if snapshot.items.is_empty() {
+			let items: Vec<_> = snapshot
+				.items
+				.iter()
+				.filter(|invite| {
+					self.scope
+						.is_none_or(|channel| invite.channel == Some(channel))
+				})
+				.collect();
+			if items.is_empty() {
 				design::empty_state(
 					ui,
 					icons::Icon::Link,
 					"server-invites-show-no-active-invite-links",
-					if state.invite_channel(guild).is_some() {
+					if target.is_some() {
 						"server-invites-show-create-an-invite-link-to-welcome-people-to-this-server"
 					} else {
 						""
@@ -238,8 +265,8 @@ impl InvitesUi {
 							.id_salt("invites-table-y")
 							.max_height(height)
 							.auto_shrink([false, true])
-							.show_rows(ui, INVITE_ROW, snapshot.items.len(), |ui, range| {
-								for invite in &snapshot.items[range] {
+							.show_rows(ui, INVITE_ROW, items.len(), |ui, range| {
+								for &invite in &items[range] {
 									ui.push_id(&invite.code, |ui| {
 										let (rect, _) = ui.allocate_exact_size(
 											Vec2::new(table_width, INVITE_ROW),
@@ -282,13 +309,17 @@ impl InvitesUi {
 														ui.set_width(width);
 														ui.spacing_mut().item_spacing.y = 1.0;
 														let name =
-															invite.inviter.as_ref().map_or(
-																"Unknown inviter",
-																|user| user.name.as_str(),
+															invite.inviter.as_ref().map_or_else(
+																|| {
+																	crate::i18n::translate(
+																		"server-invites-unknown-inviter",
+																	)
+																},
+																|user| user.name.clone(),
 															);
 														ui.add(
 															egui::Label::new(design::medium(
-																ui, name, 14.0,
+																ui, &name, 14.0,
 															))
 															.truncate(),
 														)
@@ -541,12 +572,21 @@ impl InvitesUi {
 }
 /// The table's column headings in the `header` row.
 fn headings(ui: &mut egui::Ui, header: egui::Rect) {
-	for (index, label) in ["Inviter", "Invite Code", "Uses", "Expires", "Roles"]
-		.into_iter()
-		.enumerate()
+	for (index, label) in [
+		"server-invites-column-inviter",
+		"server-invites-column-code",
+		"server-invites-column-uses",
+		"server-invites-column-expires",
+		"server-roles-list-roles",
+	]
+	.into_iter()
+	.enumerate()
 	{
 		cell(ui, column(header, &COLUMNS, index), |ui| {
-			ui.add(egui::Label::new(design::medium(ui, label, 14.0)).truncate());
+			ui.add(
+				egui::Label::new(design::medium(ui, crate::i18n::translate(label), 14.0))
+					.truncate(),
+			);
 		});
 	}
 }
@@ -631,7 +671,7 @@ fn uses(invite: &Invite) -> String {
 	match (invite.uses, invite.max_uses) {
 		(Some(used), Some(max)) if max > 0 => format!("{used}/{max}"),
 		(Some(used), _) => used.to_string(),
-		(None, _) => "Unknown".into(),
+		(None, _) => crate::i18n::translate("server-admin-date-unknown"),
 	}
 }
 fn expiry(invite: &Invite, now: i128) -> (String, bool) {
@@ -648,7 +688,7 @@ fn expiry(invite: &Invite, now: i128) -> (String, bool) {
 			.saturating_add(999_999_999)
 			/ 1_000_000_000;
 		if seconds == 0 {
-			return ("Expired".into(), false);
+			return (crate::i18n::translate("server-invites-expired"), false);
 		}
 		let clock = format!(
 			"{:02}:{:02}:{:02}",
@@ -667,11 +707,10 @@ fn expiry(invite: &Invite, now: i128) -> (String, bool) {
 	}
 	(
 		if invite.max_age == Some(0) {
-			"∞"
+			"∞".into()
 		} else {
-			"Unknown"
-		}
-		.into(),
+			crate::i18n::translate("server-roles-list-unknown")
+		},
 		false,
 	)
 }

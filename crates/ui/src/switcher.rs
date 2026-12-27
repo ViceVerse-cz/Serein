@@ -223,7 +223,9 @@ fn candidates(state: &State, query: &str) -> Vec<Candidate> {
 				target: Target::Friend(user.id),
 				kind: Kind::Direct,
 				name: bounded(state.user_display_name(user)),
-				scope: bounded(state.friend_username(user.id).unwrap_or("Friend")),
+				scope: state
+					.friend_username(user.id)
+					.map_or_else(|| crate::i18n::translate("switcher-friend"), bounded),
 				current: false,
 				user: Some(user.clone()),
 			});
@@ -546,7 +548,6 @@ impl Switcher {
 						icons::inline(ui, icons::Icon::Search, 18.0, colors.muted);
 						let input = ui.add(
 							egui::TextEdit::singleline(&mut self.query)
-								.align(egui::Align2::LEFT_CENTER)
 								.id(egui::Id::unique("conversation-switcher-query"))
 								.event_filter(egui::EventFilter {
 									horizontal_arrows: true,
@@ -746,6 +747,7 @@ mod tests {
 			.map(|id| Channel {
 				user_limit: None,
 				bitrate: None,
+				topic: None,
 				slowmode: 0,
 				id: Id(id),
 				guild: None,

@@ -9,13 +9,13 @@ fn id(value: &str) -> Result<Id, String> {
 		.parse::<Id>()
 		.ok()
 		.filter(|id| id.0 != 0)
-		.ok_or_else(|| "Invalid identifier".into())
+		.ok_or_else(|| "extension-error-invalid-identifier".into())
 }
 
 fn selected_channel(state: &State, value: &str) -> Result<Id, String> {
 	let channel = id(value)?;
 	if state.selected != Some(channel) || !state.can_view(channel) {
-		return Err("The selected conversation changed or is no longer accessible".into());
+		return Err("extension-error-the-selected-conversation-changed-or-is-no-longer".into());
 	}
 	Ok(channel)
 }
@@ -25,7 +25,7 @@ fn reaction(value: &str) -> Result<ReactionEmoji, String> {
 		if !(2..=32).contains(&name.len())
 			|| !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 		{
-			return Err("Invalid custom emoji name".into());
+			return Err("extension-error-invalid-custom-emoji-name".into());
 		}
 		(Some(id(value)?), name)
 	} else {
@@ -36,7 +36,7 @@ fn reaction(value: &str) -> Result<ReactionEmoji, String> {
 		name: Some(name.into()),
 	};
 	if !emoji.valid() {
-		return Err("Invalid reaction emoji".into());
+		return Err("extension-error-invalid-reaction-emoji".into());
 	}
 	Ok(emoji)
 }
@@ -54,14 +54,19 @@ impl MessagingUi {
 			}
 			AppAction::RequestPins { before } => {
 				if let Some(before) = before {
-					let before = before.parse::<i128>().map_err(|_| "Invalid pin cursor")?;
+					let before = before
+						.parse::<i128>()
+						.map_err(|_| "extension-error-invalid-pin-cursor")?;
 					let current = state
 						.search
 						.as_ref()
 						.and_then(|view| view.page.as_ref())
 						.and_then(|page| page.pin_cursor);
 					if current != Some(before) {
-						return Err("The pin cursor changed; request the current page again".into());
+						return Err(
+							"extension-error-the-pin-cursor-changed-request-the-current-page"
+								.into(),
+						);
 					}
 					state.request_older_pins()
 				} else {
@@ -87,7 +92,7 @@ impl MessagingUi {
 						_ => value
 							.parse::<i128>()
 							.map(model::archives::Cursor::Time)
-							.map_err(|_| "Invalid archive cursor".into()),
+							.map_err(|_| "extension-error-invalid-archive-cursor".into()),
 					})
 					.transpose()?;
 				state.request_archives(id(&parent_id)?, kind, before)
@@ -113,14 +118,14 @@ impl MessagingUi {
 							.is_some()
 					});
 				if !known {
-					return Err("This user is not known in the current session".into());
+					return Err("extension-error-this-user-is-not-known-in-the-current".into());
 				}
 				let command = state.request_profile(user, guild);
 				if command.is_none()
 					&& !state.profile.as_ref().is_some_and(|profile| {
 						profile.user == user && profile.guild == guild && profile.error.is_none()
 					}) {
-					return Err("Profile is unavailable".into());
+					return Err("extension-error-profile-is-unavailable".into());
 				}
 				if let Some(command) = command {
 					Some(command)
@@ -137,7 +142,7 @@ impl MessagingUi {
 						.as_ref()
 						.is_some_and(|view| view.query == query && view.error.is_none())
 				{
-					return Err("GIF search is unavailable".into());
+					return Err("extension-error-gif-search-is-unavailable".into());
 				}
 				if let Some(command) = command {
 					Some(command)
@@ -178,7 +183,7 @@ impl MessagingUi {
 				} else if state.demo {
 					return Ok(());
 				} else {
-					return Err("Messaging settings are unavailable".into());
+					return Err("extension-error-messaging-settings-are-unavailable".into());
 				}
 			}
 			AppAction::SetGuildFolders {
@@ -188,10 +193,12 @@ impl MessagingUi {
 				let version = state
 					.guild_folders
 					.as_ref()
-					.ok_or("Server folders are unavailable")?
+					.ok_or("extension-error-server-folders-are-unavailable")?
 					.version;
 				if version != base_version {
-					return Err("The server folder layout changed; run the extension again".into());
+					return Err(
+						"extension-error-the-server-folder-layout-changed-run-the-extension".into(),
+					);
 				}
 				let folders = folders
 					.into_iter()
@@ -217,7 +224,7 @@ impl MessagingUi {
 				} else {
 					return Err(state
 						.folders_error
-						.unwrap_or("Server folders are unavailable")
+						.unwrap_or("extension-error-server-folders-are-unavailable")
 						.into());
 				}
 			}
@@ -239,7 +246,7 @@ impl MessagingUi {
 				};
 				if !allowed {
 					return Err(
-						"Server administration is unavailable with the current permissions".into(),
+						"extension-error-server-administration-is-unavailable-with-the-current-permissions".into(),
 					);
 				}
 				let page = match page {
@@ -267,7 +274,7 @@ impl MessagingUi {
 				selected_channel(state, &channel_id)?;
 				let command = state
 					.prepare_text_send(&content)
-					.ok_or("Sending is unavailable or exceeds the input budget")?;
+					.ok_or("extension-error-sending-is-unavailable-or-exceeds-the-input-budget")?;
 				self.timeline.follow_latest(state);
 				Some(command)
 			}
@@ -280,7 +287,7 @@ impl MessagingUi {
 				selected_channel(state, &channel_id)?;
 				let command = state
 					.prepare_reply_send(id(&message_id)?, &content, mention)
-					.ok_or("Replying is unavailable or exceeds the input budget")?;
+					.ok_or("extension-error-replying-is-unavailable-or-exceeds-the-input-budget")?;
 				self.timeline.follow_latest(state);
 				Some(command)
 			}
@@ -289,9 +296,9 @@ impl MessagingUi {
 				sticker_id,
 			} => {
 				selected_channel(state, &channel_id)?;
-				let command = state
-					.prepare_sticker_id_send(id(&sticker_id)?)
-					.ok_or("This sticker is unavailable in the current conversation")?;
+				let command = state.prepare_sticker_id_send(id(&sticker_id)?).ok_or(
+					"extension-error-this-sticker-is-unavailable-in-the-current-conversation",
+				)?;
 				self.timeline.follow_latest(state);
 				Some(command)
 			}
@@ -360,7 +367,7 @@ impl MessagingUi {
 			AppAction::MarkChannelRead { channel_id } => {
 				let channel = id(&channel_id)?;
 				if !state.can_view(channel) {
-					return Err("This conversation is no longer accessible".into());
+					return Err("extension-error-this-conversation-is-no-longer-accessible".into());
 				}
 				state.prepare_mark_channel_read(channel)
 			}
@@ -371,14 +378,14 @@ impl MessagingUi {
 				selected_channel(state, &channel_id)?;
 				let command = state
 					.prepare_mark_unread(id(&message_id)?)
-					.ok_or("Marking this message unread is unavailable")?;
+					.ok_or("extension-error-marking-this-message-unread-is-unavailable")?;
 				self.timeline.browse_away();
 				Some(command)
 			}
 			AppAction::MarkGuildRead { guild_id } => state.prepare_mark_guild_read(id(&guild_id)?),
 			AppAction::JumpToUnread => {
 				if !state.can_jump_unread() {
-					return Err("Unread navigation is unavailable".into());
+					return Err("extension-error-unread-navigation-is-unavailable".into());
 				}
 				commands.extend(state.open_unread());
 				return Ok(());
@@ -416,9 +423,10 @@ impl MessagingUi {
 			}
 			other => return self.apply_extension_account_action(state, other, commands),
 		};
-		commands.push(command.ok_or(
-			"This action is unavailable with the current permissions, data or pending operation",
-		)?);
+		commands
+			.push(command.ok_or(
+				"extension-error-this-action-is-unavailable-with-the-current-permissions",
+			)?);
 		Ok(())
 	}
 }

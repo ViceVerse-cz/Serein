@@ -56,21 +56,20 @@ fn push_to_talk_held(ui: &ui::MessagingUi) -> bool {
 }
 
 /// Whether an eligible push-to-talk transmission lights the local speaking ring even in
-/// silence. `audio_ready` is the live call's acknowledged device readiness, or `state.demo`
-/// for the offline fixture (no transport): a device change keeps the call connected while
-/// replacement streams open, and the ring must stay off until capture actually resumes.
+/// silence. `microphone_ready` tracks the live microphone, or `state.demo` for the offline
+/// fixture. The call can stay connected while a replacement microphone opens.
 fn ptt_lights_local_ring(
 	state: &State,
 	call: &voice::Call,
 	ui: &ui::MessagingUi,
-	audio_ready: bool,
+	microphone_ready: bool,
 ) -> bool {
 	ui.voice_push_to_talk
 		&& ui.voice_ptt_active
 		&& matches!(call.phase, Phase::Connected | Phase::Waiting)
 		&& !microphone_muted(state, call, ui)
 		&& !ui.voice_microphone_unavailable
-		&& audio_ready
+		&& microphone_ready
 }
 
 fn negotiated_media(confirmed: bool, media_ready: bool) -> bool {
@@ -311,7 +310,8 @@ impl CallCues {
 			self.pending_initial_remote = suppress_local_join && !suppress_membership;
 		}
 		let cue = local_join.then_some(Sound::UserJoin);
-		if !gateway_connected {
+		// Someone always comes and goes in a crowd, so a call past the tracked size is quiet.
+		if !gateway_connected || participants.len() > voice::MAX_PARTICIPANTS {
 			self.peers = None;
 			return cue;
 		}
@@ -1455,12 +1455,23 @@ impl Voice {
 			let deafened = call.deafened || call.server_deafened;
 			let muted = microphone_muted(state, call, ui);
 			live.audio.set_controls(muted, deafened);
+			#[cfg(target_os = "linux")]
+			live.audio.set_microphone_paused(
+				call.muted || call.server_muted || deafened || call.stage_listen_only(),
+			);
 			live.audio.set_processing(ui.voice_processing.effective());
 			live.audio.set_input_enabled(state.can_speak(call.channel));
 			live.audio
 				.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);
 			let user_volumes = ui.voice_user_volumes();
-			let stream_volume = ui.voice_stream_volume();
+			let stream_gains = std::array::from_fn(|slot| {
+				let user = call.watching[slot]?;
+				let request = self.watches[slot].request_for(user)?;
+				let gain = ui.stream_gain[slot]
+					.filter(|(id, _)| *id == user)
+					.map_or(100, |(_, gain)| gain.min(100));
+				Some((request, ui.voice_stream_volume().saturating_mul(gain) / 100))
+			});
 			let output_volume = ui.voice_gain.output_percent;
 			let activity_threshold_db = ui
 				.voice_processing
@@ -1476,7 +1487,7 @@ impl Voice {
 				if control.muted == muted
 					&& control.deafened == deafened
 					&& control.user_volumes == user_volumes
-					&& control.stream_volume == stream_volume
+					&& control.stream_gains == stream_gains
 					&& control.output_volume == output_volume
 					&& control.activity_threshold_db == activity_threshold_db
 					&& control.push_to_talk == push_to_talk
@@ -1488,7 +1499,7 @@ impl Voice {
 					control.muted = muted;
 					control.deafened = deafened;
 					control.user_volumes = user_volumes;
-					control.stream_volume = stream_volume;
+					control.stream_gains = stream_gains;
 					control.output_volume = output_volume;
 					control.activity_threshold_db = activity_threshold_db;
 					control.push_to_talk = push_to_talk;
@@ -1743,6 +1754,8 @@ impl Voice {
 			&& !call.server_deafened
 		{
 			let controls = *live.controls.borrow();
+			// In PTT mode the microphone readiness check below owns the local ring.
+			let hide_local_activity = controls.muted || ui.voice_push_to_talk;
 			ui.voice_speaking.extend(
 				live.speakers
 					.borrow()
@@ -1750,7 +1763,7 @@ impl Voice {
 					.copied()
 					.filter(|user| {
 						*user != 0
-							&& !(controls.muted
+							&& !(hide_local_activity
 								&& state.user.as_ref().is_some_and(|own| own.id.0 == *user))
 					})
 					.map(Id),
@@ -1768,12 +1781,9 @@ impl Voice {
 				state,
 				call,
 				ui,
-				// Ready audio for the live call; a device change keeps the call Connected
-				// while replacement streams open, so the ring stays off until capture
-				// resumes. Only the offline demo (no transport) is exempt. poll already
-				// retires a Live that does not match this call before reaching here.
+				// Playback can continue while the microphone is being replaced.
 				match &self.live {
-					Some(live) => live.audio.is_ready(),
+					Some(live) => live.audio.microphone_ready(),
 					None => state.demo,
 				},
 			)
@@ -1982,7 +1992,7 @@ impl Voice {
 		ui.camera_test_available =
 			!state.demo && ui.voice_available && discord_voice::camera::SUPPORTED && !in_call;
 		ui.camera_test_blocked = if in_call {
-			"The preview is off during a call. Turn on your camera in the call to see it here."
+			"voice-camera-preview-blocked"
 		} else {
 			""
 		};
@@ -1998,12 +2008,13 @@ impl Voice {
 				ui.camera_test_status = "";
 				ui.toasts.push(
 					ui::design::Level::Info,
-					"Camera settings changed. Click Preview camera to use them.",
+					ui::i18n::translate("voice-camera-settings-changed"),
 				);
 			} else if let Some(error) = preview.camera.error() {
 				ui.camera_test_requested = false;
 				ui.camera_test_status = "";
-				ui.toasts.push(ui::design::Level::Error, error);
+				ui.toasts
+					.push(ui::design::Level::Error, ui::i18n::translate_if_key(error));
 			}
 		}
 		if !ui.camera_test_requested {
@@ -2036,7 +2047,7 @@ impl Voice {
 						device: ui.voice_camera_device.clone(),
 						picture,
 					});
-					ui.camera_test_status = "Opening camera…";
+					ui.camera_test_status = "voice-camera-opening";
 				}
 				Err(error) => {
 					ui.camera_test_requested = false;
@@ -2058,7 +2069,7 @@ impl Voice {
 				ui.camera_test_texture =
 					Some(ctx.load_texture("settings-camera", image, egui::TextureOptions::LINEAR));
 			}
-			ui.camera_test_status = "Local camera preview · not shared";
+			ui.camera_test_status = "voice-camera-local-preview";
 		}
 	}
 
@@ -2076,16 +2087,16 @@ impl Voice {
 				.name("camera-devices".into())
 				.spawn(move || {
 					let result = std::panic::catch_unwind(discord_voice::camera::devices)
-						.unwrap_or(Err("Camera device discovery failed"));
+						.unwrap_or(Err("voice-camera-discovery-failed"));
 					let _ = send.send(result);
 					wake.request_repaint();
 				}) {
 				Ok(_) => {
 					self.camera_scan = Some(receive);
 					ui.voice_camera_devices_loading = true;
-					ui.voice_camera_device_status = "Looking for cameras…";
+					ui.voice_camera_device_status = "voice-camera-looking";
 				}
-				Err(_) => ui.voice_camera_device_status = "Could not start camera device discovery",
+				Err(_) => ui.voice_camera_device_status = "voice-camera-discovery-start-failed",
 			}
 		}
 		if let Some(scan) = &self.camera_scan {
@@ -2095,9 +2106,9 @@ impl Voice {
 						Ok(devices) => {
 							ui.voice_cameras = devices;
 							if ui.voice_cameras.is_empty() {
-								"No cameras found. Check the camera connection or virtual camera installation, then refresh."
+								"voice-camera-not-found"
 							} else {
-								"Cameras loaded"
+								"voice-camera-loaded"
 							}
 						}
 						Err(error) => error,
@@ -2106,7 +2117,7 @@ impl Voice {
 					ui.voice_camera_devices_loading = false;
 				}
 				Err(mpsc::TryRecvError::Disconnected) => {
-					ui.voice_camera_device_status = "Camera device discovery stopped";
+					ui.voice_camera_device_status = "voice-camera-discovery-stopped";
 					ui.voice_camera_devices_loading = false;
 					self.camera_scan = None;
 				}
@@ -2160,7 +2171,9 @@ impl Voice {
 				ui.voice_camera_status = "";
 				ui.toasts.push(
 					ui::design::Level::Error,
-					error.unwrap_or("Camera stopped; reconnect securely before turning it on"),
+					ui::i18n::translate_if_key(
+						error.unwrap_or("Camera stopped; reconnect securely before turning it on"),
+					),
 				);
 				return state.set_call_camera(false);
 			}
@@ -2288,9 +2301,12 @@ impl Voice {
 		// A few pictures of slack: every predicted picture lost here costs a keyframe.
 		let (camera_frames, camera_receive) =
 			mpsc::sync_channel(discord_voice::camera_video::MAX_QUEUED_FRAMES);
-		let [(send_a, receive_a), (send_b, receive_b)] =
-			std::array::from_fn(|_| mpsc::sync_channel(8));
-		let stream_audio = [send_a, send_b];
+		let mut receivers = std::array::from_fn(|_| None);
+		let stream_audio = std::array::from_fn(|index| {
+			let (send, receive) = mpsc::sync_channel(8);
+			receivers[index] = Some(receive);
+			send
+		});
 		let (playback, playback_receive) = mpsc::sync_channel(8);
 		let (send, events) = mpsc::sync_channel(8);
 		let failure = Arc::new(OnceLock::new());
@@ -2331,7 +2347,7 @@ impl Voice {
 			deafened: false,
 			push_to_talk: push_to_talk_held(ui),
 			user_volumes: ui.voice_user_volumes(),
-			stream_volume: ui.voice_stream_volume(),
+			stream_gains: [None; voice::MAX_WATCHED_STREAMS],
 			output_volume: ui.voice_gain.output_percent,
 			microphone: ui.voice_microphone_quality,
 			// Set from the call's channel on the next control update, before media flows.
@@ -2350,6 +2366,14 @@ impl Voice {
 			}
 		});
 		audio.set_controls(listen_only || ui.voice_push_to_talk, false);
+		#[cfg(target_os = "linux")]
+		audio.set_microphone_paused(state.voice.active.as_ref().is_none_or(|call| {
+			call.muted
+				|| call.server_muted
+				|| call.deafened
+				|| call.server_deafened
+				|| call.stage_listen_only()
+		}));
 		audio.set_input_enabled(input_enabled);
 		audio.set_processing(ui.voice_processing.effective());
 		audio.set_gain(ui.voice_gain.input_percent, ui.voice_gain.output_percent);
@@ -2399,7 +2423,7 @@ impl Voice {
 					None
 				},
 				Some(sink),
-				[Some(receive_a), Some(receive_b)],
+				receivers,
 				move |event| {
 					let notice = match event {
 						Status::TransportReady => Notice::TransportReady(negotiation_revision),
@@ -2736,6 +2760,20 @@ pub fn debug_call_cues_check() {
 		None
 	);
 	// Stage suppresses local and membership cues, including an early answer.
+	// Muting moves a person to the end of the list, which in a crowd is past the tracked size.
+	let mut crowd: Vec<_> = (100..350)
+		.map(|user| voice::Participant {
+			user: Id(user),
+			..peer
+		})
+		.collect();
+	let mut crowded = CallCues::default();
+	assert_eq!(
+		crowded.poll(true, true, owner.user, &crowd),
+		Some(Sound::UserJoin)
+	);
+	crowd.rotate_left(1);
+	assert_eq!(crowded.poll(true, true, owner.user, &crowd), None);
 	let mut stage = CallCues::default();
 	assert_eq!(
 		stage.poll_with_policy(true, true, owner.user, &[owner], true, true),
@@ -2785,6 +2823,7 @@ mod tests {
 	fn optimization_remote_video_reuses_the_latest_frame_buffer() {
 		let mut pictures = Vec::new();
 		let frame = |data: &'static [u8], width| discord_voice::RemoteFrame {
+			encoded_total: 0,
 			presentation: None,
 			user: 7,
 			picture: platform::video::Picture {
@@ -3026,7 +3065,7 @@ mod tests {
 		assert!(permission_mutes_microphone(&state, Id(25), true, true));
 	}
 	#[test]
-	fn ptt_ring_requires_eligible_transmission_and_ready_audio() {
+	fn ptt_ring_requires_eligible_transmission_and_ready_microphone() {
 		use model::permissions as p;
 		let mut state = test_support::voice_demo_state();
 		let mut ui = ui::MessagingUi::default();
@@ -3134,8 +3173,8 @@ mod tests {
 		// The audio worker stays behind its ready=false gate: no device is enumerated or
 		// opened, so is_ready() is false throughout. The transport is a pending task and the
 		// speakers watch stands in for the audio-energy snapshot, so every case is offline
-		// and deterministic. The full gate matrix (including ready audio) is covered by
-		// ptt_ring_requires_eligible_transmission_and_ready_audio.
+		// and deterministic. The full gate matrix (including a ready microphone) is covered by
+		// ptt_ring_requires_eligible_transmission_and_ready_microphone.
 		let runtime = Runtime::new().unwrap();
 		let mut state = test_support::voice_demo_state();
 		state.demo = false;
@@ -3206,6 +3245,11 @@ mod tests {
 		snapshot[0] = own.0;
 		snapshot[1] = 2;
 		speaking_tx.send_replace(snapshot);
+		assert!(
+			!lit(&mut manager, &mut state, &mut ui),
+			"stale local PTT activity"
+		);
+		assert!(ui.voice_speaking.contains(&Id(2)), "remote unchanged");
 		ui.voice_push_to_talk = false;
 		assert!(lit(&mut manager, &mut state, &mut ui), "voice activity");
 		assert!(ui.voice_speaking.contains(&Id(2)), "remote unchanged");
@@ -4331,6 +4375,7 @@ mod tests {
 		state.channels.push(model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(38),
 			guild: Some(Id(10)),
@@ -4431,6 +4476,7 @@ mod tests {
 		state.channels.push(model::Channel {
 			user_limit: None,
 			bitrate: None,
+			topic: None,
 			slowmode: 0,
 			id: Id(38),
 			guild: Some(Id(10)),

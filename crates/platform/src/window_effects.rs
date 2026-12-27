@@ -26,6 +26,10 @@ pub struct Blur {
 	native_enabled: bool,
 	#[cfg(target_os = "windows")]
 	decorated: bool,
+	#[cfg(target_os = "windows")]
+	surface_cleared: bool,
+	#[cfg(target_os = "windows")]
+	frame_requested: bool,
 	// Keep the native display and surface alive until the protocol objects are dropped.
 	window: Arc<Window>,
 }
@@ -41,6 +45,10 @@ impl Blur {
 			native_enabled: false,
 			#[cfg(target_os = "windows")]
 			decorated: window.is_decorated(),
+			#[cfg(target_os = "windows")]
+			surface_cleared: false,
+			#[cfg(target_os = "windows")]
+			frame_requested: false,
 			window,
 		}
 	}
@@ -54,6 +62,24 @@ impl Blur {
 		}
 		#[cfg(not(target_os = "linux"))]
 		let _ = shape;
+	}
+
+	/// Windows: once the window is on screen, drop the opaque pixels its startup left beneath the
+	/// swapchain. GDI cannot draw to a hidden window, so call this every frame. True asks, once, for
+	/// the frame after the one that shows the window.
+	pub fn clear_surface(&mut self) -> bool {
+		#[cfg(target_os = "windows")]
+		if !self.surface_cleared {
+			// A window kept in the tray or minimized retries when its restore draws a frame.
+			if self.window.is_visible() != Some(true) || self.window.is_minimized() == Some(true) {
+				return !std::mem::replace(&mut self.frame_requested, true);
+			}
+			self.surface_cleared = true;
+			if let Err(error) = dwm::clear_gdi_surface(&self.window) {
+				eprintln!("Window transparency: {error}");
+			}
+		}
+		false
 	}
 
 	pub fn set_enabled(&mut self, enabled: bool) {

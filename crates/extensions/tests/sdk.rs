@@ -333,6 +333,8 @@ fn interface_tweaks_are_granted_activation_or_panel_output_and_unique() {
 			sdk::InterfaceTweak::AnonymousUploadNames,
 			sdk::InterfaceTweak::CopyEmojiMarkup,
 			sdk::InterfaceTweak::ReverseImageSearch,
+			sdk::InterfaceTweak::ThinDarkText,
+			sdk::InterfaceTweak::LightText,
 		]),
 		..Default::default()
 	};

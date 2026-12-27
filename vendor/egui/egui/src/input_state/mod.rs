@@ -96,6 +96,10 @@ pub struct InputOptions {
 
     /// When should we surrender focus from the focused widget?
     pub surrender_focus_on: SurrenderFocusOn,
+
+    /// On Mac, treat Control-click as a secondary (right) click,
+    /// like native Mac apps do. On by default.
+    pub ctrl_click_is_secondary_on_mac: bool,
 }
 
 impl Default for InputOptions {
@@ -118,6 +122,7 @@ impl Default for InputOptions {
             horizontal_scroll_modifier: Modifiers::SHIFT,
             vertical_scroll_modifier: Modifiers::ALT,
             surrender_focus_on: SurrenderFocusOn::default(),
+            ctrl_click_is_secondary_on_mac: true,
         }
     }
 }
@@ -135,10 +140,10 @@ impl InputOptions {
             horizontal_scroll_modifier,
             vertical_scroll_modifier,
             surrender_focus_on,
+            ctrl_click_is_secondary_on_mac,
         } = self;
         crate::Grid::new("InputOptions")
             .num_columns(2)
-            .striped(true)
             .show(ui, |ui| {
                 ui.label("Line scroll speed");
                 ui.add(crate::DragValue::new(line_scroll_speed).range(0.0..=f32::INFINITY))
@@ -199,6 +204,10 @@ impl InputOptions {
                 surrender_focus_on.ui(ui);
                 ui.end_row();
 
+                ui.label("ctrl_click_is_secondary_on_mac");
+                ui.checkbox(ctrl_click_is_secondary_on_mac, "")
+                    .on_hover_text("On Mac, treat Control-click as a secondary (right) click");
+                ui.end_row();
             });
     }
 }
@@ -226,6 +235,12 @@ pub struct InputState {
     // Scrolling:
     #[cfg_attr(feature = "serde", serde(skip))]
     wheel: WheelState,
+    #[cfg(target_os = "linux")]
+    #[cfg_attr(feature = "serde", serde(skip))]
+    wayland_source: Option<MouseWheelSource>,
+    #[cfg(target_os = "linux")]
+    #[cfg_attr(feature = "serde", serde(skip))]
+    last_wayland_scroll: f64,
 
     /// How many points the user scrolled, smoothed over a few frames.
     ///
@@ -345,6 +360,10 @@ impl Default for InputState {
             touch_states: Default::default(),
 
             wheel: Default::default(),
+            #[cfg(target_os = "linux")]
+            wayland_source: None,
+            #[cfg(target_os = "linux")]
+            last_wayland_scroll: f64::NEG_INFINITY,
             smooth_scroll_delta: Vec2::ZERO,
             scroll_anchor: None,
             zoom_factor_delta: 1.0,
@@ -403,6 +422,9 @@ impl InputState {
         let mut rotation_radians = 0.0;
 
         self.wheel.smooth_wheel_delta = Vec2::ZERO;
+        let mut smooth_scroll_delta = Vec2::ZERO;
+        #[cfg(target_os = "linux")]
+        let mut wayland_source = None;
 
         for event in &mut new.events {
             match event {
@@ -418,6 +440,24 @@ impl InputState {
                     } else {
                         keys_down.remove(key);
                     }
+                }
+                // These deltas have already been integrated. Keep them out of the
+                // wheel filter so they cannot inherit or reset a Ctrl+wheel zoom.
+                #[cfg(target_os = "linux")]
+                Event::MouseWheel {
+                    source:
+                        source @ (MouseWheelSource::WaylandFinger | MouseWheelSource::WaylandMomentum),
+                    delta,
+                    ..
+                } => {
+                    smooth_scroll_delta += *delta;
+                    let source = if *source == MouseWheelSource::WaylandMomentum {
+                        MouseWheelSource::Momentum
+                    } else {
+                        // The inferred gesture has no reliable resting-finger phase.
+                        MouseWheelSource::Unknown
+                    };
+                    wayland_source = Some(source);
                 }
                 Event::MouseWheel {
                     unit,
@@ -459,8 +499,6 @@ impl InputState {
             }
         }
 
-        let mut smooth_scroll_delta = Vec2::ZERO;
-
         {
             let dt = stable_dt.at_most(0.1);
             self.wheel.after_events(time, dt);
@@ -472,7 +510,7 @@ impl InputState {
                     * (self.wheel.smooth_wheel_delta.x + self.wheel.smooth_wheel_delta.y))
                     .exp();
             } else {
-                smooth_scroll_delta = self.wheel.smooth_wheel_delta;
+                smooth_scroll_delta += self.wheel.smooth_wheel_delta;
             }
         }
 
@@ -481,6 +519,14 @@ impl InputState {
             touch_states: self.touch_states,
 
             wheel: self.wheel,
+            #[cfg(target_os = "linux")]
+            wayland_source,
+            #[cfg(target_os = "linux")]
+            last_wayland_scroll: if wayland_source.is_some() {
+                time
+            } else {
+                self.last_wayland_scroll
+            },
             smooth_scroll_delta,
             scroll_anchor: None,
             zoom_factor_delta,
@@ -646,7 +692,7 @@ impl InputState {
 
     /// True if there is an active scroll action that might scroll more when using [`Self::smooth_scroll_delta`].
     pub fn is_scrolling(&self) -> bool {
-        self.wheel.is_scrolling()
+        self.scroll_source().is_some()
     }
 
     /// What is driving the current scrolling, if any: a mouse wheel, fingers on a trackpad,
@@ -661,16 +707,24 @@ impl InputState {
     ///
     /// ## Platform-specific
     /// * **macOS**: `Wheel`, `Trackpad` or `Momentum`, all reliable.
+    /// * **Native Wayland**: `Momentum` during synthetic coasting, otherwise `Unknown`.
     /// * **Everywhere else**: `Unknown`, until winit reports the source
     ///   (`Trackpad` for winit's `PanGesture`).
     pub fn scroll_source(&self) -> Option<MouseWheelSource> {
+        #[cfg(target_os = "linux")]
+        if let Some(source) = self.wayland_source {
+            return Some(source);
+        }
         self.wheel.is_scrolling().then_some(self.wheel.source)
     }
 
     /// How long has it been (in seconds) since the last scroll event?
     #[inline(always)]
     pub fn time_since_last_scroll(&self) -> f32 {
-        (self.time - self.wheel.last_wheel_event) as f32
+        let last = self.wheel.last_wheel_event;
+        #[cfg(target_os = "linux")]
+        let last = self.last_wayland_scroll.max(last);
+        (self.time - last) as f32
     }
 
     /// The [`crate::Context`] will call this at the beginning of each frame to see if we need a repaint.
@@ -1072,6 +1126,10 @@ pub struct PointerState {
     /// `None` if no mouse button is down.
     press_start_time: Option<f64>,
 
+    /// Which modifiers were held when the current press started?
+    /// `None` if no mouse button is down.
+    press_modifiers: Option<Modifiers>,
+
     /// Set to `true` if the pointer has moved too much (since being pressed)
     /// for it to be registered as a click.
     pub(crate) has_moved_too_much_for_a_click: bool,
@@ -1112,11 +1170,6 @@ pub struct PointerState {
     ///
     /// This gets copied from `egui::Options` at the start of each frame for convenience.
     options: InputOptions,
-
-    /// Was the current primary press a Control-click, which on Mac is a secondary click?
-    /// Remembered so its release is secondary too, even if Control is let go first.
-    #[cfg_attr(feature = "serde", serde(skip))]
-    primary_is_ctrl_click: bool,
 }
 
 impl Default for PointerState {
@@ -1142,32 +1195,33 @@ impl Default for PointerState {
             last_move_time: f64::NEG_INFINITY,
             pointer_events: vec![],
             options: Default::default(),
-            primary_is_ctrl_click: false,
+            press_modifiers: None,
         }
     }
 }
 
 impl PointerState {
-
     /// On Mac, Control-click is the standard secondary click (e.g. with a one-button mouse),
     /// so this turns primary presses made with Control held, and their releases, into secondary ones.
-    pub(crate) fn ctrl_click_to_secondary(&mut self, events: &mut [Event]) {
+    pub(crate) fn ctrl_click_to_secondary(&self, events: &mut [Event]) {
+        // Start from a press still held from an earlier pass, if any.
+        let mut press_modifiers = self.press_modifiers;
         for event in events {
             if let Event::PointerButton {
-                button: button @ PointerButton::Primary,
+                button,
                 pressed,
                 modifiers,
                 ..
             } = event
             {
                 if *pressed {
-                    self.primary_is_ctrl_click = modifiers.ctrl;
+                    press_modifiers = Some(*modifiers);
                 }
-                if self.primary_is_ctrl_click {
+                if *button == PointerButton::Primary && press_modifiers.is_some_and(|m| m.ctrl) {
                     *button = PointerButton::Secondary;
                 }
                 if !*pressed {
-                    self.primary_is_ctrl_click = false;
+                    press_modifiers = None;
                 }
             }
         }
@@ -1228,6 +1282,7 @@ impl PointerState {
                     if pressed {
                         self.press_origin = Some(pos);
                         self.press_start_time = Some(time);
+                        self.press_modifiers = Some(modifiers);
                         self.has_moved_too_much_for_a_click = false;
 
                         // Would a click ending this press be a double- or triple-click?
@@ -1262,6 +1317,7 @@ impl PointerState {
 
                         self.press_origin = None;
                         self.press_start_time = None;
+                        self.press_modifiers = None;
                     }
 
                     self.down[button as usize] = pressed; // must be done after the above call to `could_any_button_be_click`
@@ -1368,6 +1424,13 @@ impl PointerState {
     #[inline(always)]
     pub fn press_start_time(&self) -> Option<f64> {
         self.press_start_time
+    }
+
+    /// Which modifiers were held when the current press started?
+    /// `None` if no mouse button is down.
+    #[inline(always)]
+    pub fn press_modifiers(&self) -> Option<Modifiers> {
+        self.press_modifiers
     }
 
     /// Latest reported pointer position.
@@ -1710,6 +1773,10 @@ impl InputState {
             pointer,
             touch_states,
             wheel,
+            #[cfg(target_os = "linux")]
+                wayland_source: _,
+            #[cfg(target_os = "linux")]
+                last_wayland_scroll: _,
             smooth_scroll_delta,
             scroll_anchor: _,
             rotation_radians,
@@ -1806,7 +1873,7 @@ impl PointerState {
             pointer_events,
             last_move_time,
             options: _,
-            primary_is_ctrl_click,
+            press_modifiers,
         } = self;
 
         ui.label(format!("latest_pos: {latest_pos:?}"));
@@ -1833,6 +1900,6 @@ impl PointerState {
         ui.label(format!("last_last_click_time: {last_last_click_time:#?}"));
         ui.label(format!("last_move_time: {last_move_time:#?}"));
         ui.label(format!("pointer_events: {pointer_events:?}"));
-        ui.label(format!("primary_is_ctrl_click: {primary_is_ctrl_click}"));
+        ui.label(format!("press_modifiers: {press_modifiers:?}"));
     }
 }

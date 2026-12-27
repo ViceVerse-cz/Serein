@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.95"
 name = "egui"
-version = "0.37.0"
+version = "0.38.1"
 authors = ["Emil Ernerfeldt <emil.ernerfeldt@gmail.com>"]
 build = false
 include = [
@@ -98,6 +98,10 @@ name = "ime"
 path = "tests/ime.rs"
 
 [[test]]
+name = "sizing_pass"
+path = "tests/sizing_pass.rs"
+
+[[test]]
 name = "text_edit_right_click"
 path = "tests/text_edit_right_click.rs"
 
@@ -125,14 +129,14 @@ optional = true
 
 [dependencies.emath]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 default-features = false
 
 [dependencies.epaint]
 git = "https://github.com/emilk/egui"
-rev = "41a2b3f6910861d61018ca7b57090827191f124a"
-version = "0.37.0"
+rev = "74e4dac7ac472446af76e8e6ec85581bb777fdfb"
+version = "0.38.1"
 default-features = false
 
 [dependencies.itertools]

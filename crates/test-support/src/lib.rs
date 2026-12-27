@@ -2,7 +2,9 @@
 use client_core::{Envelope, Event, State};
 use model::*;
 mod message_links;
+mod message_requests;
 pub use message_links::{load_message_link_page, message_links_demo_state};
+pub use message_requests::message_requests_demo_state;
 /// Synthetic server tag summary for `--demo` and offline UI previews.
 pub fn guild_tag_profile(guild: Id, known: Option<&Guild>) -> GuildTagProfile {
 	let (name, tag, description, traits) = if let Some(known) = known {
@@ -403,11 +405,15 @@ pub fn demo_state() -> State {
 				icon: Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()),
 				id: Id(10),
 				name: "Synthetic workspace".into(),
+				premium_tier: Some(1),
+				premium_subscription_count: Some(7),
+				premium_progress_bar_enabled: Some(true),
 			}],
 			channels: vec![
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(20),
@@ -426,6 +432,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(21),
@@ -444,6 +451,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(22),
@@ -462,6 +470,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(23),
@@ -480,6 +489,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(40),
 					guild: None,
@@ -508,6 +518,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(43),
 					guild: None,
@@ -536,6 +547,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(29),
 					guild: None,
@@ -567,6 +579,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(24),
@@ -585,6 +598,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					last_message: None,
 					id: Id(25),
@@ -603,6 +617,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(26),
 					guild: Some(Id(10)),
@@ -621,6 +636,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(27),
 					guild: Some(Id(10)),
@@ -642,6 +658,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(41),
 					guild: Some(Id(10)),
@@ -663,6 +680,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(42),
 					guild: Some(Id(10)),
@@ -684,6 +702,7 @@ pub fn demo_state() -> State {
 				Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(28),
 					guild: Some(Id(10)),
@@ -879,6 +898,7 @@ pub fn voice_demo_state() -> State {
 	state.channels.push(Channel {
 		user_limit: Some(2),
 		bitrate: None,
+		topic: None,
 		slowmode: 0,
 		id: Id(37),
 		guild: Some(Id(10)),
@@ -972,6 +992,56 @@ pub fn voice_demo_state() -> State {
 	state.select(Id(25));
 	load_page(&mut state, None);
 	state.status = "Offline voice fixture · no microphone or network access";
+	state
+}
+/// Synthetic live Stage with five speakers, two raised hands and a full audience. Never live
+/// audio. `speaker` puts the own user on the stage instead of among the listeners.
+pub fn stage_demo_state(speaker: bool) -> State {
+	let mut state = voice_demo_state();
+	let stage = Id(25);
+	let channel = state.channels.iter_mut().find(|c| c.id == stage).unwrap();
+	channel.kind = 13;
+	channel.name = "Town hall".into();
+	state.invalidate_navigation();
+	let template = state.voice.roster[0].clone();
+	let names = [
+		"Robin", "Fern", "Ash", "Wren", "Juniper", "Marlow", "Sable", "Indigo", "Hazel", "Rowan",
+		"Pike", "Lark", "Moss", "Quill", "Tansy", "Birch", "Cove", "Ember", "Flint", "Gale",
+	];
+	state.voice.roster = (1..=58_u64)
+		.map(|id| {
+			let mut entry = template.clone();
+			entry.channel = stage;
+			entry.participant.user = Id(id);
+			// Speakers 2 to 6, then two raised hands, then listeners.
+			entry.participant.suppressed = if id == 1 { !speaker } else { id > 6 };
+			entry.participant.request_to_speak = matches!(id, 7 | 8);
+			entry.participant.muted = matches!(id, 3 | 5);
+			let user = &mut entry.member.as_mut().unwrap().user;
+			user.id = Id(id);
+			if id > 1 {
+				user.name = names[id as usize % names.len()].into();
+			}
+			entry
+		})
+		.collect();
+	let participants = state
+		.voice
+		.roster
+		.iter()
+		.map(|entry| entry.participant)
+		.collect();
+	let call = state.voice.active.as_mut().unwrap();
+	call.participants = participants;
+	call.suppressed = !speaker;
+	state.voice.stage_instances = vec![model::StageInstance {
+		id: Id(9300),
+		guild_id: Id(10),
+		channel_id: stage,
+		topic: "What we are building next".into(),
+		privacy_level: model::STAGE_PRIVACY_GUILD_ONLY,
+	}];
+	state.status = "Offline Stage fixture · no microphone or network access";
 	state
 }
 /// Synthetic direct-message call: two participants, connected for a while. Never live audio.
@@ -1121,6 +1191,7 @@ pub fn seed_access_marks(state: &mut State) {
 	let channel = |id, kind, parent, position, name: &str| Channel {
 		user_limit: None,
 		bitrate: None,
+		topic: None,
 		slowmode: 0,
 		last_message: None,
 		id: Id(id),
@@ -1138,7 +1209,10 @@ pub fn seed_access_marks(state: &mut State) {
 	};
 	state.channels.extend([
 		channel(60, 4, None, 2, "ACCESS"),
-		channel(61, 0, Some(ACCESS), 0, "staff-notes"),
+		model::Channel {
+			topic: Some("Planning notes and handovers for the people who run this server".into()),
+			..channel(61, 0, Some(ACCESS), 0, "staff-notes")
+		},
 		channel(62, 0, Some(ACCESS), 1, "secret"),
 		channel(63, 2, Some(ACCESS), 2, "locked-hangout"),
 		channel(64, 2, Some(ACCESS), 3, "vault"),
@@ -1228,6 +1302,9 @@ pub fn seed_demo_folder_mosaic(state: &mut State) {
 			id: Id(id),
 			name: name.into(),
 			icon: Some(hash.into()),
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 		});
 	}
 	state.guild_folders = Some(model::guild_folders::Settings {

@@ -69,8 +69,7 @@ pub(crate) fn paint(
 	show_lock: bool,
 ) {
 	if show_lock && access.limited() {
-		let badge = lock_badge(glyph);
-		icons::paint(painter, Icon::Lock, badge, color);
+		paint_lock(painter, glyph, color);
 	}
 	if access.hidden() {
 		let center = Pos2::new(row.right() - SCROLL - EYE * 0.5, row.center().y);
@@ -81,6 +80,10 @@ pub(crate) fn paint(
 			color,
 		);
 	}
+}
+
+pub(crate) fn paint_lock(painter: &egui::Painter, glyph: Rect, color: Color32) {
+	icons::paint(painter, Icon::Lock, lock_badge(glyph), color);
 }
 
 fn lock_badge(glyph: Rect) -> Rect {

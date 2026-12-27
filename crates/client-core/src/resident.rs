@@ -49,6 +49,8 @@ struct Window {
 	/// the service's latest, so it stays current while that is unchanged, even when the
 	/// latest known message was deleted and the page ends earlier.
 	validated: Option<Id>,
+	/// A live change could not be applied to this window; it shows until a new page replaces it.
+	outdated: bool,
 }
 /// A restored window that may be shown as the current page without revalidation.
 pub(crate) struct Trusted {
@@ -62,6 +64,29 @@ pub struct Windows {
 impl Windows {
 	pub(crate) fn remove(&mut self, channel: Id) {
 		self.entries.retain(|entry| entry.identity.id != channel);
+	}
+	/// Takes `channel`'s rows out for one pass; [`Windows::give_back`] returns them.
+	pub(crate) fn lend(&mut self, channel: Id) -> Option<(Timeline, bool)> {
+		let window = self.entry(channel)?;
+		Some((std::mem::take(&mut window.timeline), window.older_exhausted))
+	}
+	pub(crate) fn give_back(&mut self, channel: Id, timeline: Timeline) {
+		if let Some(window) = self.entry(channel) {
+			window.timeline = timeline;
+		}
+	}
+	pub(crate) fn window(&mut self, channel: Id) -> Option<&mut Timeline> {
+		self.entry(channel).map(|window| &mut window.timeline)
+	}
+	pub(crate) fn outdate(&mut self, channel: Id) {
+		if let Some(window) = self.entry(channel) {
+			window.outdated = true;
+		}
+	}
+	fn entry(&mut self, channel: Id) -> Option<&mut Window> {
+		self.entries
+			.iter_mut()
+			.find(|entry| entry.identity.id == channel)
 	}
 	/// Removes the oldest preloaded window, or the oldest window when none was preloaded.
 	fn evict(&mut self, speculative_only: bool) -> Option<Window> {
@@ -189,6 +214,7 @@ impl State {
 			.channel(entry.identity.id)
 			.and_then(|channel| channel.last_message);
 		self.gateway_connected
+			&& !entry.outdated
 			&& entry.parked.elapsed() < TRUST_AGE
 			&& latest.is_some()
 			&& (entry.timeline.iter().next_back().map(|message| message.id) == latest
@@ -253,8 +279,9 @@ impl State {
 			timeline,
 			parked: Instant::now(),
 			older_exhausted,
-			speculative: true,
+			speculative: self.beside != Some(channel),
 			validated: self.channel(channel).and_then(|entry| entry.last_message),
+			outdated: false,
 		});
 		self.enforce_resident_budget();
 	}
@@ -306,6 +333,7 @@ impl State {
 					older_exhausted,
 					speculative: false,
 					validated: None,
+					outdated: false,
 				});
 			}
 		}
@@ -318,6 +346,9 @@ impl State {
 		trusted
 	}
 	pub(crate) fn invalidate_resident_event(&mut self, event: &Event) {
+		if self.update_beside(event) {
+			return;
+		}
 		let deletion = match event {
 			Event::Delete { channel, id } => Some((*channel, std::slice::from_ref(id))),
 			Event::DeleteBulk { channel, ids } if ids.len() <= 100 => {
@@ -449,6 +480,7 @@ mod tests {
 				.map(|id| Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(id),
 					guild: None,
@@ -858,6 +890,7 @@ mod tests {
 				Event::ChannelChanged(model::ChannelPatch {
 					user_limit: Patch::Absent,
 					bitrate: Patch::Absent,
+					topic: Patch::Absent,
 					slowmode: Patch::Absent,
 					icon: model::Patch::Absent,
 					id: Id(1),
@@ -908,6 +941,9 @@ mod tests {
 			id: Id(10),
 			name: "Synthetic guild".into(),
 			icon: None,
+			premium_tier: None,
+			premium_subscription_count: None,
+			premium_progress_bar_enabled: None,
 			emojis: None,
 		});
 		state.channels[0].guild = Some(Id(10));

@@ -34,6 +34,8 @@ mod reorder;
 /// One decoded remote picture in the decoder's native layout (NV12 or I420 on every
 /// current backend); the renderer converts colour.
 pub struct RemoteFrame<'a> {
+	/// Encoded video payload bytes submitted to this decoder session.
+	pub encoded_total: u64,
 	pub presentation: Option<crate::Presentation>,
 	pub user: u64,
 	pub picture: platform::video::Picture<&'a [u8]>,
@@ -82,6 +84,7 @@ pub(crate) struct DecoderCounters {
 	pub queue_ms: AtomicU64,
 	pub stale: AtomicU64,
 	pub decode_us: AtomicU64,
+	encoded_total: AtomicU64,
 }
 
 /// A cleartext Annex-B access unit handed to the decoder thread.
@@ -350,6 +353,10 @@ pub(crate) struct Receivers {
 	rtx: Vec<(u32, u32)>,
 	/// Users whose decoder lost a reference picture; only a keyframe restarts their video.
 	awaiting_keyframe: Vec<u64>,
+	/// Users asked for a keyframe only because their video stalled. Nothing was lost, so
+	/// their predictions keep decoding: gating them would discard every picture after the
+	/// keyframe that should end the stall, and keep the stall alive.
+	refresh: Vec<u64>,
 	/// Depacketizer outcomes since the last `take_stats`, for diagnostics.
 	stats: ReceiveStats,
 }
@@ -448,6 +455,7 @@ impl Receivers {
 			.retain(|(_, media)| self.sources.iter().any(|(ssrc, _, _)| ssrc == media));
 		if !self.sources.iter().any(|(_, owner, _)| *owner == user) {
 			self.awaiting_keyframe.retain(|u| *u != user);
+			self.refresh.retain(|u| *u != user);
 		}
 	}
 	pub fn announce_rtx(&mut self, media: u32, rtx: u32) -> Result<(), &'static str> {
@@ -498,13 +506,22 @@ impl Receivers {
 	/// Recover the source actually receiving media, falling back to announcement order
 	/// before the first packet. Announced but idle simulcast layers need no refresh.
 	pub fn keyframe_requests(&self) -> impl Iterator<Item = u32> + '_ {
-		self.awaiting_keyframe.iter().filter_map(|user| {
-			self.sources
-				.iter()
-				.filter(|(_, u, _)| u == user)
-				.min_by_key(|(_, _, source)| std::cmp::Reverse(source.activity.map(|(_, at)| at)))
-				.map(|(ssrc, _, _)| *ssrc)
-		})
+		let refresh = self
+			.refresh
+			.iter()
+			.filter(|user| !self.awaiting_keyframe.contains(user));
+		self.awaiting_keyframe
+			.iter()
+			.chain(refresh)
+			.filter_map(|user| {
+				self.sources
+					.iter()
+					.filter(|(_, u, _)| u == user)
+					.min_by_key(|(_, _, source)| {
+						std::cmp::Reverse(source.activity.map(|(_, at)| at))
+					})
+					.map(|(ssrc, _, _)| *ssrc)
+			})
 	}
 	/// Cooldowns start only when a request is issued, independently per source. Idle
 	/// ticks cannot postpone a fresh loss; retries remain capped at two per second.
@@ -560,6 +577,16 @@ impl Receivers {
 			self.require_keyframe(self.sources[index].1);
 		}
 	}
+	/// Ask every announced sender for a keyframe without gating predictions. For a stall
+	/// that no loss explains: the reference chain is intact, so pictures may resume either
+	/// way, and a slow keyframe answer must not discard the predictions that follow it.
+	pub fn request_all_keyframes(&mut self) {
+		for (_, user, _) in &self.sources {
+			if !self.refresh.contains(user) {
+				self.refresh.push(*user);
+			}
+		}
+	}
 	/// Drains the depacketizer counters.
 	pub fn take_stats(&mut self) -> ReceiveStats {
 		std::mem::take(&mut self.stats)
@@ -569,6 +596,7 @@ impl Receivers {
 	pub fn accept(&mut self, user: u64, keyframe: bool) -> bool {
 		if keyframe {
 			self.awaiting_keyframe.retain(|u| *u != user);
+			self.refresh.retain(|u| *u != user);
 			return true;
 		}
 		!self.awaiting_keyframe.contains(&user)
@@ -1011,6 +1039,7 @@ impl Backend {
 					counters.sizes.record(frame.width, frame.height);
 					counters.pictures.fetch_add(1, Ordering::Relaxed);
 					sink(RemoteFrame {
+						encoded_total: counters.encoded_total.load(Ordering::Relaxed),
 						presentation,
 						user,
 						// The sender's CVO turn is authoritative, as in libwebrtc. Live decoders
@@ -1222,6 +1251,8 @@ impl Worker {
 		if !lifetime.load(Ordering::Acquire) || frame.data.len() > MAX_FRAME_BYTES {
 			return;
 		}
+		// Preserve wire size across AV1 normalization. Count only the first submission.
+		let mut wire_bytes = Some(frame.data.len() as u64);
 		let user = frame.user;
 		let others = self
 			.participants
@@ -1327,7 +1358,12 @@ impl Worker {
 		let Some(result) = decode_when_ready(
 			queued + MAX_DECODE_AGE,
 			lifetime,
-			|| decoder.backend.decode_timed(&frame.data, scratch, serial),
+			|| {
+				if let Some(bytes) = wire_bytes.take() {
+					counters.encoded_total.fetch_add(bytes, Ordering::Relaxed);
+				}
+				decoder.backend.decode_timed(&frame.data, scratch, serial)
+			},
 			std::thread::sleep,
 		) else {
 			return;
@@ -1372,6 +1408,7 @@ impl Worker {
 			.unwrap_or((None, std::time::Duration::ZERO, frame.rotation));
 		record_decode_time(counters, elapsed);
 		(self.sink)(RemoteFrame {
+			encoded_total: counters.encoded_total.load(Ordering::Relaxed),
 			presentation,
 			user,
 			picture: platform::video::Picture {
@@ -1514,6 +1551,36 @@ mod tests {
 		assert_eq!(queue.counters.stale.load(Ordering::Relaxed), 0);
 		drop(queue);
 		worker.join().unwrap();
+	}
+
+	#[test]
+	fn rejected_predictions_do_not_inflate_received_bitrate() {
+		let mut worker = Worker {
+			sink: Arc::new(|_| panic!("rejected picture reached output")),
+			lost: Arc::default(),
+			counters: Arc::default(),
+			prefer_hardware: false,
+			participants: HashMap::new(),
+			serial: 0,
+			scratch: Vec::new(),
+		};
+		let lifetime = Arc::new(AtomicBool::new(true));
+		let input = || Encoded {
+			user: 7,
+			codec: Codec::H264,
+			keyframe: false,
+			rotation: 0,
+			data: vec![0, 0, 0, 1, 0x41],
+		};
+		// The stale frame breaks the prediction chain. Its fresh successor is also rejected.
+		worker.decode(
+			input(),
+			Instant::now() - MAX_DECODE_AGE * 2,
+			&lifetime,
+			None,
+		);
+		worker.decode(input(), Instant::now(), &lifetime, None);
+		assert_eq!(worker.counters.encoded_total.load(Ordering::Relaxed), 0);
 	}
 
 	#[test]
@@ -1873,7 +1940,6 @@ mod tests {
 			crate::transport::announce_video(
 				&mut receivers,
 				&queue,
-				false,
 				user,
 				&serde_json::json!({"video_ssrc": user}),
 			)
@@ -1887,7 +1953,6 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
-			false,
 			1,
 			&serde_json::json!({"video_ssrc": 0, "streams": [{"type": "video", "ssrc": 1}]}),
 		)
@@ -1900,7 +1965,6 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
-			false,
 			1,
 			&serde_json::json!({"video_ssrc": 0, "streams": []}),
 		)
@@ -1913,7 +1977,6 @@ mod tests {
 		crate::transport::announce_video(
 			&mut receivers,
 			&queue,
-			false,
 			9,
 			&serde_json::json!({"video_ssrc": 9}),
 		)
@@ -1929,7 +1992,6 @@ mod tests {
 			crate::transport::announce_video(
 				&mut receivers,
 				&queue,
-				false,
 				user,
 				&serde_json::json!({"video_ssrc": 0, "streams": []}),
 			)

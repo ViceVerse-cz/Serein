@@ -1,5 +1,9 @@
 //! Forum containers: a searchable post list with Discord-style cards and one-post creation.
-use crate::{avatars::Avatars, design, icons};
+use crate::{
+	avatars::Avatars,
+	design, icons,
+	menu::{self, Item},
+};
 use client_core::{Command, MAX_CONTENT, State, forum::MAX_TITLE};
 use egui::RichText;
 use model::{
@@ -117,6 +121,11 @@ fn opening_view(ctx: &egui::Context, defaults: &model::forum::Tags) -> (Sort, La
 }
 
 impl ForumUi {
+	/// Whether a new post is being written; it needs the forum itself to be open.
+	pub(super) fn drafting(&self) -> bool {
+		self.draft.is_some()
+	}
+
 	/// Closing the forum pane ends the current choice of sort and layout.
 	pub(super) fn leave(&mut self) {
 		self.view_open = false;
@@ -436,13 +445,14 @@ impl ForumUi {
 							icons::inline(ui, icons::Icon::Search, 20.0, colors.muted);
 							let input = ui.add(
 								egui::TextEdit::singleline(&mut self.query)
-									.align(egui::Align2::LEFT_CENTER)
 									.char_limit(MAX_TITLE)
 									.frame(egui::Frame::NONE)
 									.hint_text(crate::i18n::translate(
 										"forum-toolbar-search-or-create-a-post",
 									))
 									.font(egui::TextStyle::Body)
+									.align(egui::Align2::LEFT_CENTER)
+									.min_size(egui::vec2(0.0, 32.0))
 									.desired_width(ui.available_width().max(60.0)),
 							);
 							let input = input.accessible_name(crate::i18n::translate(
@@ -495,7 +505,6 @@ impl ForumUi {
 	}
 
 	fn sort_menu(&mut self, ui: &mut egui::Ui) {
-		let colors = design::palette(ui);
 		let button = action_pill(
 			ui,
 			(
@@ -516,36 +525,26 @@ impl ForumUi {
 			}),
 			crate::i18n::translate("forum-sort-menu-view")
 		));
-		egui::Popup::menu(&button)
-			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-			.show(|ui| {
-				ui.set_min_width(200.0);
-				ui.spacing_mut().item_spacing.y = 6.0;
-				ui.label(design::eyebrow(
-					ui,
-					crate::i18n::translate("forum-sort-menu-sort-by"),
-					colors.muted,
-				));
-				for sort in [Sort::Activity, Sort::Created] {
-					ui.radio_value(&mut self.sort, sort, sort_label(sort));
+		menu::dropdown_keep(&button, |ui| {
+			menu::heading(ui, "forum-sort-menu-sort-by");
+			for sort in [Sort::Activity, Sort::Created] {
+				let row = Item::new(sort_label(sort)).radio(self.sort == sort);
+				if ui.add(row).clicked() {
+					self.sort = sort;
 				}
-				ui.separator();
-				ui.label(design::eyebrow(
-					ui,
-					crate::i18n::translate("forum-sort-menu-view-as"),
-					colors.muted,
-				));
-				ui.radio_value(
-					&mut self.layout,
-					Layout::List,
-					crate::i18n::translate("forum-sort-menu-list"),
-				);
-				ui.radio_value(
-					&mut self.layout,
-					Layout::Gallery,
-					crate::i18n::translate("forum-sort-menu-gallery"),
-				);
-			});
+			}
+			menu::separator(ui);
+			menu::heading(ui, "forum-sort-menu-view-as");
+			for (layout, label) in [
+				(Layout::List, "forum-sort-menu-list"),
+				(Layout::Gallery, "forum-sort-menu-gallery"),
+			] {
+				let row = Item::key(label).radio(self.layout == layout);
+				if ui.add(row).clicked() {
+					self.layout = layout;
+				}
+			}
+		});
 	}
 
 	/// Discord's tag bar: the tags that fit as toggles, then a menu holding all of them.
@@ -601,6 +600,8 @@ impl ForumUi {
 			button
 		};
 		egui::Popup::menu(&button)
+			.frame(menu::frame(ui.ctx()))
+			.gap(6.0)
 			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 			.show(|ui| {
 				ui.set_max_width(360.0);
@@ -746,7 +747,6 @@ impl ForumUi {
 								let mut title = ui.add(
 									egui::TextEdit::singleline(&mut draft.title)
 										.id(title_id())
-										.align(egui::Align2::LEFT_CENTER)
 										.char_limit(MAX_TITLE)
 										.frame(egui::Frame::NONE)
 										.font(egui::FontId::new(
@@ -1290,6 +1290,8 @@ fn post_tags(
 			);
 		}
 		egui::Popup::menu(&button)
+			.frame(menu::frame(ui.ctx()))
+			.gap(6.0)
 			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
 			.show(|ui| {
 				ui.set_max_width(360.0);
@@ -1829,8 +1831,7 @@ fn preview_label(
 			let image = if let Some(id) = custom {
 				images.custom_emoji(ui.ctx(), id, token.starts_with("<a:"), size, demo)
 			} else {
-				cell.zip(crate::emoji::atlas(ui.ctx()))
-					.map(|(cell, atlas)| crate::emoji::image_cell(atlas, token, cell, size))
+				cell.and_then(|cell| crate::emoji::image_cell(ui.ctx(), token, cell, size))
 			};
 			if let Some(image) = image {
 				image.paint_at(ui, rect);
@@ -2044,6 +2045,24 @@ fn describe(response: &egui::Response, post: &Channel, (archived, unread): (bool
 	});
 }
 
+/// A post's card; the post open beside the list stands out from the others.
+fn post_frame(
+	ui: &egui::Ui,
+	state: &State,
+	post: &Channel,
+	response: &egui::Response,
+) -> egui::Frame {
+	let frame = design::interactive_card_frame(ui, response);
+	if state.selected == Some(post.id) {
+		let colors = design::palette(ui);
+		frame
+			.fill(colors.selected)
+			.stroke(egui::Stroke::new(1.0, colors.muted))
+	} else {
+		frame
+	}
+}
+
 /// List view: one full-width card per post with the starter image at its right edge.
 fn card(
 	ui: &mut egui::Ui,
@@ -2060,7 +2079,7 @@ fn card(
 				.sense(egui::Sense::click()),
 			|ui| {
 				let response = ui.response();
-				design::interactive_card_frame(ui, &response)
+				post_frame(ui, state, post, &response)
 					.inner_margin(egui::Margin::symmetric(10, 9))
 					.show(ui, |ui| {
 						ui.set_width(ui.available_width());
@@ -2120,7 +2139,7 @@ fn tile(
 				.sense(egui::Sense::click()),
 			|ui| {
 				let response = ui.response();
-				design::interactive_card_frame(ui, &response)
+				post_frame(ui, state, post, &response)
 					.inner_margin(egui::Margin::same(8))
 					.show(ui, |ui| {
 						let inner = width - 18.0;
@@ -2996,6 +3015,7 @@ mod tests {
 				Ok(Channel {
 					user_limit: None,
 					bitrate: None,
+					topic: None,
 					slowmode: 0,
 					id: Id(1_548_000_000_000_000_000),
 					guild: Some(Id(10)),
@@ -3050,7 +3070,9 @@ mod tests {
 					..
 				})
 			));
-			// A live session fetches the posts the gateway never delivered, exactly once.
+			// A live session fetches the posts the gateway never delivered, exactly once. The
+			// post opened above keeps the list beside it, whose cards ask for their openings.
+			commands.clear();
 			state.demo = false;
 			let mut forum = ForumUi::default();
 			frame(&ctx, |ui| {
@@ -3071,6 +3093,7 @@ mod tests {
 					),
 				)
 			});
+			commands.retain(|command| matches!(command, Command::ForumPosts { .. }));
 			let Some(Command::ForumPosts {
 				parent: Id(26),
 				offset: 0,
@@ -3107,6 +3130,7 @@ mod tests {
 					threads: vec![Channel {
 						user_limit: None,
 						bitrate: None,
+						topic: None,
 						slowmode: 0,
 						id: Id(1_549_000_000_000_000_000),
 						guild: Some(Id(10)),

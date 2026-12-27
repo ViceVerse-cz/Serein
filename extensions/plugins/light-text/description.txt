@@ -1,0 +1,1 @@
+Draws regular text with a lighter face of the font when it has one, in light and dark mode.
