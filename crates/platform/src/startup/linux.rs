@@ -334,7 +334,7 @@ mod flatpak {
 		};
 		let response = handle
 			.block_on(tokio::time::timeout(PORTAL_TIMEOUT, future))
-			.map_err(|_| DENIED)?;
+			.map_err(|_| DENIED)??;
 		if response.auto_start() != settings.enabled || !response.run_in_background() {
 			return Err(DENIED);
 		}
