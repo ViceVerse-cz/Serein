@@ -814,10 +814,10 @@ mod tests {
 		crate::emoji::install(&ctx);
 		let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 200.0));
 		let mut avatars = crate::avatars::Avatars::default();
-		let mut run = |ctx: &egui::Context,
-		               avatars: &mut crate::avatars::Avatars,
-		               input: egui::RawInput,
-		               writing: bool|
+		let run = |ctx: &egui::Context,
+		           avatars: &mut crate::avatars::Avatars,
+		           input: egui::RawInput,
+		           writing: bool|
 		 -> (egui::FullOutput, Option<Action>, Option<egui::Rect>) {
 			let mut action = None;
 			ctx.data_mut(|data| {
