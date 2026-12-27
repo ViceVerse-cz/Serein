@@ -16,7 +16,7 @@ page-messaging-permissions = Permisos de mensajería
 page-notifications = Notificaciones
 page-registered-games = Juegos registrados
 page-voice = Voz y vídeo
-page-keybinds = combinaciones de teclas
+page-keybinds = Atajos de teclado
 page-storage = Datos y privacidad
 page-updates = Actualizaciones
 page-extensions = Extensiones
@@ -1685,11 +1685,11 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Atajos personalizados
 # Context: row
 keybinds-row-global = GLOBAL
-keybinds-side-modifier-needs-global = Activa «Habilitar combinaciones de teclas globales» para usar esta tecla.
+keybinds-side-modifier-needs-global = Activa «Habilitar atajos de teclado globales» para usar esta tecla.
 # Context: row
 keybinds-row-reset = Reiniciar
 # Context: show_voice
-keybinds-show-voice-enable-global-keybinds = Habilitar combinaciones de teclas globales
+keybinds-show-voice-enable-global-keybinds = Habilitar atajos de teclado globales
 # Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Utilice atajos de voz mientras otra aplicación está enfocada. Cuando están desactivados, los atajos solo funcionan mientras Serein está enfocado.
 
