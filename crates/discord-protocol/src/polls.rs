@@ -1,4 +1,4 @@
-//! Polls retain a presence marker for unsupported future layouts.
+//! Unfamiliar layouts retain validated read-only previews. Invalid previews keep a marker.
 use model::polls::{Answer, Media, Poll};
 use serde::{Deserialize, Deserializer};
 
@@ -43,7 +43,7 @@ impl<'de> Deserialize<'de> for PollDto {
 		let poll = serde_json::from_str::<Wire>(raw.get())
 			.ok()
 			.and_then(|wire| {
-				if wire.layout_type != 1 || wire.answers.len() > model::polls::MAX_ANSWERS {
+				if wire.answers.len() > model::polls::MAX_ANSWERS {
 					return None;
 				}
 				if wire.results.as_ref().is_some_and(|r| {
@@ -58,6 +58,7 @@ impl<'de> Deserialize<'de> for PollDto {
 					return None;
 				}
 				let poll = Poll {
+					layout: wire.layout_type,
 					question: wire.question.text,
 					answers: wire
 						.answers
@@ -98,4 +99,26 @@ pub struct Vote {
 	pub message_id: model::Id,
 	pub user_id: model::Id,
 	pub answer_id: u32,
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn unfamiliar_layout_keeps_the_question_and_answers() {
+		let json = r#"{
+			"layout_type": 9,
+			"question": {"text": "Which route?"},
+			"allow_multiselect": false,
+			"answers": [
+				{"answer_id": 1, "poll_media": {"text": "Forest"}},
+				{"answer_id": 2, "poll_media": {"text": "Coast"}}
+			]
+		}"#;
+		let poll = serde_json::from_str::<PollDto>(json).unwrap().0.unwrap();
+		assert_eq!(poll.layout, 9);
+		assert_eq!(poll.question, "Which route?");
+		assert_eq!(poll.answers[1].media.text, "Coast");
+	}
 }
