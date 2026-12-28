@@ -35,6 +35,26 @@ fn niri_desktop(desktop: &str) -> bool {
 		.any(|name| name.eq_ignore_ascii_case("niri"))
 }
 
+fn drm_cards() -> impl Iterator<Item = std::fs::DirEntry> {
+	std::fs::read_dir("/sys/class/drm")
+		.into_iter()
+		.flatten()
+		.flatten()
+		.filter(|entry| {
+			let name = entry.file_name();
+			let name = name.to_string_lossy();
+			// `card0` is a device; `card0-DP-1` is a connector.
+			name.starts_with("card") && !name.contains('-')
+		})
+}
+
+pub(super) fn amd_gpu() -> bool {
+	drm_cards().any(|entry| {
+		std::fs::read_to_string(entry.path().join("device/vendor"))
+			.is_ok_and(|vendor| vendor.trim() == "0x1002")
+	})
+}
+
 /// Count picture arrivals at the source using a monotonic clock so wall-clock
 /// changes cannot delay or fake a stall. pipewiresrc's keepalive is a copy of
 /// the last buffer with a refreshed PTS and no marker, so it also refreshes
@@ -156,16 +176,7 @@ fn note(event: &str, value: &str) {
 fn gpu() -> Gpu {
 	let mut va = false;
 	let mut nvidia = false;
-	let Ok(entries) = std::fs::read_dir("/sys/class/drm") else {
-		return Gpu::Other;
-	};
-	for entry in entries.flatten() {
-		let name = entry.file_name();
-		let name = name.to_string_lossy();
-		// `card0` is a device; `card0-DP-1` is a connector.
-		if !name.starts_with("card") || name.contains('-') {
-			continue;
-		}
+	for entry in drm_cards() {
 		let Ok(vendor) = std::fs::read_to_string(entry.path().join("device/vendor")) else {
 			continue;
 		};
