@@ -28,6 +28,7 @@ pub(crate) fn main() {
 			height: 480,
 			fps,
 			cursor: true,
+			audio_filter: Default::default(),
 			audio: false,
 		};
 		assert!(settings.valid());

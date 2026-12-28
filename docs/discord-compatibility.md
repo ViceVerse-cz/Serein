@@ -312,9 +312,8 @@ changes save one URL using a fresh read and `required_data_version`. Failed,
 conflicting or unconfirmed writes are never automatically retried; Refresh from
 Discord restores synchronization. Existing local favorites remain a bounded
 fallback and are never uploaded in bulk. Previously loaded remote favorites that
-disappear on refresh are removed locally. The native list displays at most 100
-entries; writes preserve unseen entries rather than replacing the list with that
-projection.
+disappear on refresh are removed locally. The client accepts a complete favorites map of up to 4,000 entries and 1 MiB.
+These are local limits. Writes preserve unseen entries and unknown fields.
 
 The [primary FrecencyUserSettings schema](https://github.com/dolfies/discord-protos/blob/f5c06d6f5764a66302f7eede675fd703c31be08a/discord_protos/discord_users/v1/FrecencyUserSettings.proto)
 establishes the URL-keyed favorite map, source, format, dimensions and order.
@@ -406,11 +405,25 @@ error and retain fields behind Edit again; retries require another explicit subm
 
 Application discovery uses the unofficial normal-account
 `GET /guilds/{guild}/application-command-index` route for guild conversations and
-`GET /channels/{channel}/application-command-index` for DMs and group DMs (bot DMs and
-regular DMs alike; only `PRIVATE_CHANNEL`-context commands are offered outside bot DMs,
-and guild-only commands stay excluded). As before, omitted `contexts` metadata is treated
-as allowed everywhere and `integration_types`/`USER_INSTALL` is not separately verified;
-Discord remains authoritative for private-channel eligibility.
+`GET /channels/{channel}/application-command-index` only for one-to-one bot/app DMs.
+Regular and group DMs have no channel index: Discord refuses that route there, so they
+ask only for the account index below (only `PRIVATE_CHANNEL`-context commands are offered
+outside bot DMs, and guild-only commands stay excluded). A refused channel index in a
+bot DM likewise falls back to the account index instead of discarding it; that partial
+catalog carries the failure separately, stays usable, and does not auto-refetch, so
+the picker offers Refresh without losing the commands that did load. A partial catalog
+in a guild leaves either index missing, so guild-scoped definitions or permission
+overrides are unknown: its commands stay listed with the warning and Refresh, but slash
+submission, autocomplete and attachment staging wait for a clean refresh first. A partial
+catalog outside a guild (the DM fallback) stays submittable. A one-to-one DM
+with unreadable recipient metadata is treated as unknown, not human, and still attempts
+the channel index; BOT_DM-context commands Discord returned from that channel index
+stay usable there, while account-index copies gain no such eligibility. Hovering a
+message never auto-retries a partial catalog; context menus offer Refresh instead.
+As before,
+omitted `contexts` metadata is treated as allowed everywhere and
+`integration_types`/`USER_INSTALL` is not separately verified; Discord remains
+authoritative for private-channel eligibility.
 The [maintained client implementation](https://github.com/dolfies/discord.py-self/blob/master/discord/abc.py#L2403-L2457)
 establishes these routes and their rate-limit sensitivity. The active conversation's
 catalog loads on demand and is reused until navigation, invalidation or explicit refresh;
@@ -1302,13 +1315,16 @@ already requests periodic PipeWire keepalive frames. Subsequent sender RTX/rate 
 and incoming packet repair are described above; those changes do not establish universal
 native/live video quality.
 
-Up to two shares from the connected call can be watched together. Each watch negotiates a
+Up to four shares from the connected call can be watched together. Each watch negotiates a
 separate receive-only connection. Ending one releases only its own connection and tile.
-The session-only 0–200% volume and mute apply to both watched streams independently of
-participant voice levels. Each stream/call audio bridge retains at most eight 20 ms frames
+The session-only 0–200% stream volume applies to all watches independently of
+participant voice levels. Each watch also has its own 0–100% gain. A detached
+window reuses that watch. Adaptive frame limits affect decoded pictures before
+upload. They do not request a different bitrate from Discord. The displayed
+bitrate estimates encoded video submitted to the decoder, excluding audio,
+transport overhead and retransmissions. Drops count local skips after decoding. Each stream/call audio bridge retains at most eight 20 ms frames
 and starts with 40 ms of scheduling headroom. Each stream gets its own playback-clock
-feedback from the shared device output. Simultaneous watching is verified with synthetic
-events and media fixtures.
+feedback from the shared device output. Four live connections and interoperability with other clients remain unverified.
 Decoder input is bounded to 16 pictures and 16 MiB, with a 150 ms age limit and keyframe
 recovery. The October 22 receiver also uses authenticated sender reports and an OS device-time
 estimate for A/V scheduling, with bounds described in `voice.md`. This does not establish
@@ -2819,7 +2835,7 @@ Notification settings are device-local only: desktop alerts, message and ring
 sounds, and the unread badge. Per-channel and per-server mute preferences
 still come from the account through the existing Gateway user settings events.
 The taskbar, Dock and Linux tray badge exclude muted DMs and group DMs, guilds,
-categories, and channels using the existing mute expiry rules. Muting preserves
+categories, channels, and threads using the existing mute expiry rules. Muting preserves
 the in-app unread counts; unmuting includes them again. Windows and macOS cap the
 icon count at 99+; Linux shows the count in the tray menu, capped at 100, and
 displays a dot on supported tray panels. These indicators are

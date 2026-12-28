@@ -1131,6 +1131,14 @@ impl State {
 						self.status = status;
 						return Ok(());
 					}
+					if let Some(member) = self
+						.thread_info
+						.get_mut(&channel)
+						.and_then(|info| info.member.as_mut())
+					{
+						member.muted = details.muted;
+						member.mute_end = details.mute_until.map(|until| until * 1_000);
+					}
 					self.channel_actions.post_owner = details.owner.map(|owner| (channel, owner));
 					self.channel_actions.post = Some((channel, details));
 				} else {
@@ -1887,6 +1895,42 @@ mod tests {
 			page.threads[0].tags.as_ref().unwrap().applied,
 			vec![Id(11), Id(12)]
 		);
+	}
+
+	#[test]
+	fn unmuting_a_followed_post_updates_its_membership() {
+		let (mut state, thread, details) = owned_post();
+		state.thread_info.entry(Id(4)).or_default().member = Some(model::threads::Member {
+			joined: 1,
+			muted: true,
+			mute_end: None,
+		});
+		let muted = PostDetails {
+			followed: true,
+			muted: true,
+			..details
+		};
+		for (action, details) in [
+			(Action::PostLoad, muted),
+			(
+				Action::PostMute(Mute::Unmute),
+				PostDetails {
+					muted: false,
+					..muted
+				},
+			),
+		] {
+			let pending = state.request_channel_action(Id(4), action).unwrap();
+			finish(
+				&mut state,
+				pending,
+				Ok(Outcome::Post {
+					channel: Box::new(thread.clone()),
+					details,
+				}),
+			);
+			assert_eq!(state.muted_for_guild_rail(&thread), details.muted);
+		}
 	}
 
 	/// Discord echoes this client's own rename as a thread update, often before the response.

@@ -49,7 +49,7 @@ general-open-at-startup = 電腦啟動時開啟 Serein
 general-open-at-startup-description = Serein 會在背景登入並連線。
 general-start-minimized = 最小化啟動
 general-start-minimized-description = 在背景啟動，不佔用你的畫面。
-general-startup-unavailable = 自動啟動僅支援 Windows 和 macOS。
+general-startup-unavailable = Windows、macOS 與 Linux 均支援自動啟動。
 general-window = 視窗
 general-hide-decorations = 無標題列
 general-hide-decorations-description = 適用於平鋪式視窗管理員：移除所有標題列與邊框，包括 Serein 自己的標題列。請用視窗管理員移動、調整大小或關閉 Serein。
@@ -4191,6 +4191,29 @@ toasts-show-dismiss = 關閉
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = 最上層
+# Host-owned updater status
+updates-not-checked = 尚未檢查更新。
+updates-status-channel-not-checked = 尚未檢查此頻道的更新。
+updates-status-demo-available = 測試預覽：Serein 99.0.0 已可供使用。未傳送網路請求。
+updates-status-demo-ready = 測試預覽：更新已準備就緒，可以重新啟動。未下載任何檔案。
+updates-status-demo-restart = 測試預覽：已模擬重新啟動。安裝未變更。
+updates-status-preferences-required = 請載入更新偏好設定或選擇更新設定以啟用檢查。
+updates-status-downloaded = 更新已下載並驗證。請在方便時重新啟動。
+updates-status-ready = 更新已準備就緒。請關閉 Serein 以安裝並重新啟動。
+updates-status-newer-copy = 即將被取代的 Serein 副本比此更新版本新。請結束目前的副本，開啟已安裝的副本。
+updates-status-version-check = 無法將此更新與已安裝的 Serein 副本進行比較。
+updates-status-worker-stopped = 更新程序已停止。請再試一次。
+updates-status-preparing = 正在準備重新啟動…
+updates-status-downloading = 正在下載 Serein { $version }…
+updates-status-rate-limited = 請間隔一分鐘再檢查更新。
+updates-status-checking = 正在檢查更新…
+updates-status-up-to-date = Serein 在此頻道已是最新版本。
+updates-status-available-flatpak = Serein { $version } 已可供使用。請使用 `{ $command }` 或軟體中心更新。
+updates-status-available-nix = Serein { $version } 已可供使用。請透過 Nix 更新。
+updates-status-available-command = Serein { $version } 已可供使用。請執行 `{ $command }` 更新。
+updates-status-available = Serein { $version } 已可供使用。
+updates-status-failed = 更新失敗：{ $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = 重啟以更新
 # Context: shows_update_banner
@@ -4199,10 +4222,6 @@ updates-shows-update-banner-update-available = 有可用更新
 updates-shows-update-banner-updating = 更新中…
 # Context: update_banner
 updates-update-banner-dismiss-update = 關閉更新提示
-# Context: update_install
-updates-update-install-newer-copy = 即將被取代的 Serein 副本比此更新版本新。請結束目前的副本，開啟已安裝的副本。
-# Context: update_install
-updates-update-install-version-check = 無法將此更新與已安裝的 Serein 副本進行比較。
 # Context: update_settings
 updates-update-settings-auto-update = 自動更新
 # Context: update_settings
@@ -4277,6 +4296,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = 在此更新中
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = 除錯版已停用更新檢查。
+
+updates-helper-exited-with-code = 更新助手在準備就緒前已退出（結束代碼 { $code }）。Serein 將保持開啟。
+updates-helper-exited = 更新助手在準備就緒前已退出。Serein 將保持開啟。
+updates-helper-did-not-start-within-seconds = 更新助手未在 { $seconds } 秒內啟動。Serein 將保持開啟。
+updates-helper-output = 助手輸出：{ $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5592,6 +5616,7 @@ voice-turn-on-noise-suppression = 開啟噪音抑制
 voice-noise-suppression-detail = 噪音抑制會在本機減少鍵盤聲、呼吸聲與風扇聲。
 voice-noise-suppression-unavailable = 這個版本或預覽中無法使用噪音抑制。
 voice-fullscreen = 全螢幕
+voice-view-fullscreen = 以全螢幕檢視這個視訊
 voice-view-screen-share-fullscreen = 以全螢幕檢視這個螢幕分享
 voice-exit-fullscreen = 結束全螢幕
 voice-exit-fullscreen-esc = 結束全螢幕（Esc）
@@ -6431,6 +6456,9 @@ voice-camera-not-found = 未找到攝影機。檢查連線或虛擬攝影機安�
 voice-camera-loaded = 攝影機清單已載入
 voice-camera-discovery-stopped = 攝影機搜尋已停止
 voice-camera-discovery-failed = 攝影機搜尋失敗
+voice-camera-portal-unavailable = 使用預設攝影機需要桌面攝影機入口和 PipeWire。
+voice-camera-pipewire-failed = 無法透過 PipeWire 啟動攝影機。
+voice-camera-portal-denied = 攝影機存取要求已遭拒絕或取消。
 keybinds-status-ready = 全域語音快速鍵已啟用。
 keybinds-status-disabled = 全域快速鍵已關閉。Serein 視窗取得焦點時可用。
 keybinds-status-wayland-pending = 請在桌面對話方塊中核准全域語音快速鍵。
@@ -6988,6 +7016,34 @@ role-permissions-voice-messages = 傳送語音訊息
 role-permissions-voice-messages-detail = 成員可以傳送語音訊息。
 role-permissions-voice-status = 設定語音頻道狀態
 role-permissions-voice-status-detail = 成員可以建立和變更語音頻道的狀態。
+
+watch-controls = 直播控制項
+watch-rate = 顯示影格速率（fps）
+watch-stats = 直播統計資料
+watch-dropped = 遺失影格數
+watch-fit = 符合視窗大小
+watch-detached = 在獨立視窗開啟
+watch-floating = 子母畫面
+watch-theater = 劇院模式
+watch-fullscreen = 全螢幕
+
+screen-audio-default = 預設
+screen-audio-apps = 所選應用程式
+screen-audio-process-tree = 也會分享所選應用程式的子處理程序音訊，包括稍後啟動的子處理程序。
+screen-audio-no-apps = 找不到應用程式。請開始播放並重新整理。
+screen-audio-select-all = 選取清單中的所有應用程式
+screen-audio-share = 分享聲音
+
+screen-private-preview = 私人預覽
+screen-private-paused = 分享已暫停
+screen-replacement-refused = 無法分享新來源。分享仍處於暫停狀態。
+screen-private-resume = 繼續分享
+screen-private-current = 仍在分享
+screen-private-silent = 不分享音訊
+screen-private-back = 返回
+screen-private-motion = 動作流暢
+screen-private-detail = 文字清晰
+
 active-threads-none = 此伺服器沒有活躍的討論串。
 channel-menu-context-move-to = 移動到…
 channel-menu-context-no-category = 無分類

@@ -16,7 +16,7 @@ page-messaging-permissions = Permisos de mensajería
 page-notifications = Notificaciones
 page-registered-games = Juegos registrados
 page-voice = Voz y vídeo
-page-keybinds = combinaciones de teclas
+page-keybinds = Atajos de teclado
 page-storage = Datos y privacidad
 page-updates = Actualizaciones
 page-extensions = Extensiones
@@ -49,7 +49,7 @@ general-open-at-startup = Abra Serein cuando se inicie su computadora
 general-open-at-startup-description = Serein inicia sesión y se conecta en segundo plano.
 general-start-minimized = Empezar minimizado
 general-start-minimized-description = Comience en segundo plano, fuera de su camino.
-general-startup-unavailable = El inicio automático está disponible en Windows y macOS.
+general-startup-unavailable = El inicio automático está disponible en Windows, macOS y Linux.
 general-window = Ventana
 general-hide-decorations = Sin barra de título
 general-hide-decorations-description = Para gestores de ventanas en mosaico: elimina todas las barras de título y bordes, incluida la propia de Serein. Mueve, cambia el tamaño o cierra Serein con tu gestor de ventanas.
@@ -1685,11 +1685,11 @@ keybinds-custom-section-add-extra-shortcuts-for-any-action-each-key-or-mouse-but
 keybinds-custom-section-custom-bindings = Atajos personalizados
 # Context: row
 keybinds-row-global = GLOBAL
-keybinds-side-modifier-needs-global = Activa «Habilitar combinaciones de teclas globales» para usar esta tecla.
+keybinds-side-modifier-needs-global = Activa «Habilitar atajos de teclado globales» para usar esta tecla.
 # Context: row
 keybinds-row-reset = Reiniciar
 # Context: show_voice
-keybinds-show-voice-enable-global-keybinds = Habilitar combinaciones de teclas globales
+keybinds-show-voice-enable-global-keybinds = Habilitar atajos de teclado globales
 # Context: show_voice
 keybinds-show-voice-use-voice-shortcuts-while-another-app-is-focused-when-off = Utilice atajos de voz mientras otra aplicación está enfocada. Cuando están desactivados, los atajos solo funcionan mientras Serein está enfocado.
 
@@ -4175,6 +4175,29 @@ toasts-show-dismiss = Descartar
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = encima
+# Host-owned updater status
+updates-not-checked = Aún no se han buscado actualizaciones.
+updates-status-channel-not-checked = Aún no se han buscado actualizaciones en este canal.
+updates-status-demo-available = Vista previa de prueba: Serein 99.0.0 está disponible. No se realizó ninguna solicitud de red.
+updates-status-demo-ready = Vista previa de prueba: la actualización está lista para reiniciar. No se descargó ningún archivo.
+updates-status-demo-restart = Vista previa de prueba: reinicio simulado. No se modificó la instalación.
+updates-status-preferences-required = Carga las preferencias de actualización o elige los ajustes para habilitar la búsqueda.
+updates-status-downloaded = Actualización descargada y verificada. Reinicia cuando quieras.
+updates-status-ready = Actualización lista. Cierra Serein para instalarla y reiniciar.
+updates-status-newer-copy = La copia de Serein que se iba a reemplazar es más reciente que esta actualización. Cierra esta copia y abre la instalada.
+updates-status-version-check = No se pudo comparar la actualización con la copia instalada de Serein.
+updates-status-worker-stopped = El proceso de actualización se detuvo. Inténtalo de nuevo.
+updates-status-preparing = Preparando el reinicio…
+updates-status-downloading = Descargando Serein { $version }…
+updates-status-rate-limited = Espera un minuto entre comprobaciones de actualizaciones.
+updates-status-checking = Buscando actualizaciones…
+updates-status-up-to-date = Serein está actualizado en este canal.
+updates-status-available-flatpak = Serein { $version } está disponible. Actualiza con `{ $command }` o desde tu centro de software.
+updates-status-available-nix = Serein { $version } está disponible. Actualízalo mediante Nix.
+updates-status-available-command = Serein { $version } está disponible. Ejecuta `{ $command }` para actualizar.
+updates-status-available = Serein { $version } está disponible.
+updates-status-failed = Error al actualizar: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Reiniciar para actualizar
 # Context: shows_update_banner
@@ -4183,10 +4206,6 @@ updates-shows-update-banner-update-available = Actualización disponible
 updates-shows-update-banner-updating = Actualizando…
 # Context: update_banner
 updates-update-banner-dismiss-update = Descartar actualización
-# Context: update_install
-updates-update-install-newer-copy = La copia de Serein que se iba a reemplazar es más reciente que esta actualización. Cierra esta copia y abre la instalada.
-# Context: update_install
-updates-update-install-version-check = No se pudo comparar la actualización con la copia instalada de Serein.
 # Context: update_settings
 updates-update-settings-auto-update = Actualización automática
 # Context: update_settings
@@ -4261,6 +4280,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = En esta actualización
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Las comprobaciones de actualización están deshabilitadas en las compilaciones de depuración.
+
+updates-helper-exited-with-code = El asistente de actualización se cerró antes de estar listo (código de salida { $code }). Serein permanecerá abierto.
+updates-helper-exited = El asistente de actualización se cerró antes de estar listo. Serein permanecerá abierto.
+updates-helper-did-not-start-within-seconds = El asistente de actualización no se inició en { $seconds } segundos. Serein permanecerá abierto.
+updates-helper-output = Salida del asistente: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5593,6 +5617,7 @@ voice-turn-on-noise-suppression = Activar supresión de ruido
 voice-noise-suppression-detail = La supresión de ruido reduce localmente el ruido del teclado, la respiración y los ventiladores.
 voice-noise-suppression-unavailable = La supresión de ruido no está disponible en esta versión o vista previa.
 voice-fullscreen = Pantalla completa
+voice-view-fullscreen = Ver video en pantalla completa
 voice-view-screen-share-fullscreen = Ver esta pantalla compartida a pantalla completa
 voice-exit-fullscreen = Salir de pantalla completa
 voice-exit-fullscreen-esc = Salir de pantalla completa (Esc)
@@ -6496,6 +6521,9 @@ voice-camera-not-found = No se encontraron cámaras. Comprueba la conexión o in
 voice-camera-loaded = Cámaras cargadas
 voice-camera-discovery-stopped = Se detuvo la búsqueda de cámaras
 voice-camera-discovery-failed = Falló la búsqueda de cámaras
+voice-camera-portal-unavailable = La cámara predeterminada requiere el portal de cámara del escritorio y PipeWire.
+voice-camera-pipewire-failed = No se pudo iniciar la cámara mediante PipeWire.
+voice-camera-portal-denied = Se denegó o canceló el acceso a la cámara.
 keybinds-status-ready = Los atajos de voz globales están activados.
 keybinds-status-disabled = Los atajos globales están desactivados. Funcionan cuando Serein tiene el foco.
 keybinds-status-wayland-pending = Aprueba los atajos de voz globales en el diálogo del escritorio.
@@ -7071,6 +7099,34 @@ role-permissions-voice-messages = Enviar mensajes de voz
 role-permissions-voice-messages-detail = Permite a los miembros enviar mensajes de voz.
 role-permissions-voice-status = Definir el estado del canal de voz
 role-permissions-voice-status-detail = Permite a los miembros crear y cambiar el estado de un canal de voz.
+
+watch-controls = Controles de la transmisión
+watch-rate = Frecuencia de visualización (fps)
+watch-stats = Estadísticas de la transmisión
+watch-dropped = Fotogramas perdidos
+watch-fit = Ajustar a la ventana
+watch-detached = Abrir en otra ventana
+watch-floating = Imagen en imagen
+watch-theater = Modo cine
+watch-fullscreen = Pantalla completa
+
+screen-audio-default = Predeterminado
+screen-audio-apps = Aplicaciones seleccionadas
+screen-audio-process-tree = Se incluye el audio de los procesos secundarios de las aplicaciones seleccionadas, incluso si se inician más tarde.
+screen-audio-no-apps = No se encontraron aplicaciones. Inicie la reproducción y actualice la lista.
+screen-audio-select-all = Seleccionar todas las aplicaciones de la lista
+screen-audio-share = Compartir sonido
+
+screen-private-preview = Vista previa privada
+screen-private-paused = Transmisión en pausa
+screen-replacement-refused = No se pudo compartir la nueva fuente. La transmisión sigue en pausa.
+screen-private-resume = Reanudar
+screen-private-current = Se sigue compartiendo
+screen-private-silent = Sin audio compartido
+screen-private-back = Atrás
+screen-private-motion = Movimiento fluido
+screen-private-detail = Texto nítido
+
 active-threads-none = No hay hilos activos en este servidor.
 channel-menu-context-move-to = Mover a…
 channel-menu-context-no-category = Sin categoría

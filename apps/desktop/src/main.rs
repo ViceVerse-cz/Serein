@@ -2392,6 +2392,21 @@ impl Desktop {
 				status: "Watching the stream",
 			};
 			demo_textures.push(texture);
+			// Additional generated sources use the same scheduling and GPU path.
+			if std::env::args().any(|arg| arg == "--demo-call-stream-live")
+				&& let Some(count) = std::env::args()
+					.find_map(|arg| arg.strip_prefix("--demo-streams=")?.parse::<usize>().ok())
+				&& let Some(call) = &mut state.voice.active
+				&& let Some(peer) = call.participants.iter().find(|p| p.user == peer).copied()
+			{
+				for slot in 1..count.min(client_core::voice::MAX_WATCHED_STREAMS) {
+					let mut participant = peer;
+					participant.user = model::Id(2 + slot as u64);
+					call.watching[slot] = Some(participant.user);
+					call.participants.push(participant);
+					messaging.voice_focus = None;
+				}
+			}
 			// `--demo-focus` additionally opens the enlarged stage layout.
 			if std::env::args().any(|arg| arg == "--demo-focus") {
 				messaging.voice_focus = Some(ui::StageFocus::Stream(peer));
@@ -4469,10 +4484,11 @@ impl Desktop {
 					channel,
 					guild,
 					request,
+					..
 				} => Event::ApplicationCommands {
 					channel,
 					request,
-					result: Ok(slash_demo::catalog(guild)),
+					result: Ok((slash_demo::catalog(guild), None)),
 				},
 				Command::Interaction(request) => {
 					if matches!(
@@ -7125,6 +7141,7 @@ impl eframe::App for Desktop {
 	fn paint_only(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) -> bool {
 		// The demo's pending automatic pause is decided in the ui pass.
 		if self.demo_video_autoplay.is_some()
+			|| self.messaging.has_stream_window()
 			|| !self.video.paint_only(self.messaging.video(), ctx)
 			|| !self.voice.paint_only(ctx)
 		{
@@ -7772,14 +7789,7 @@ impl eframe::App for Desktop {
 		}
 		// Offline fixtures may stage a synthetic attachment without any upload selection.
 		if !self.state.demo || self.uploads.selection().is_some() {
-			self.messaging.attachment = self
-				.uploads
-				.selection()
-				.map(|(name, size)| (name.to_owned(), size));
-			self.messaging.attachment_previews = self.uploads.previews();
-			self.messaging.attachment_files = self.uploads.files();
-			self.messaging.attachment_keys = self.uploads.selection_keys();
-			self.messaging.attachment_spoilers = self.uploads.spoilers();
+			self.uploads.sync_tray(&mut self.messaging);
 		}
 		// Validate identity before any decode request after navigation or selection changes.
 		self.messaging.validate_attachment_view(&self.state);
@@ -8220,14 +8230,15 @@ impl eframe::App for Desktop {
 			for (key, spoiler) in std::mem::take(&mut self.messaging.attachment_spoiler_requests) {
 				self.uploads.set_spoiler(key, spoiler);
 			}
-			if let Some(index) = self.messaging.remove_attachment_index.take() {
-				self.uploads.remove_at(index);
-				if self.state.demo {
-					self.messaging.attachment = None;
-					self.messaging.attachment_files.clear();
-					self.messaging.attachment_previews.clear();
-					self.messaging.attachment_spoilers.clear();
-				}
+			if let Some(index) = self.messaging.remove_attachment_index.take()
+				&& Some(index.0) == self.state.selected
+			{
+				self.uploads.remove_from_tray(
+					index.1,
+					index.2,
+					&mut self.messaging,
+					self.state.demo,
+				);
 			}
 			if std::mem::take(&mut self.messaging.remove_attachment_requested) {
 				// Discarding a draft drops its files; a send from another channel keeps running.

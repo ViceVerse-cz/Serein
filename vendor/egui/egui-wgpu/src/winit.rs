@@ -768,6 +768,7 @@ impl Painter {
                         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                             | wgpu::TextureUsages::TEXTURE_BINDING,
                         view_formats: &[depth_format],
+                        texture_binding_view_dimension: None,
                     })
                     .create_view(&wgpu::TextureViewDescriptor::default()),
             );
@@ -795,6 +796,7 @@ impl Painter {
                         format: texture_format,
                         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                         view_formats: &[texture_format],
+                        texture_binding_view_dimension: None,
                     })
                     .create_view(&wgpu::TextureViewDescriptor::default()),
             );
@@ -1275,7 +1277,7 @@ impl Painter {
 
         cfg_select! {
             not(target_arch = "wasm32") => {
-                if reads_back_capture {
+                if reads_back_capture && let Some(submission) = submission {
                     if self.readback_waiter.is_none() {
                         match ReadbackWaiter::new(render_state.device.clone()) {
                             Ok(waiter) => self.readback_waiter = Some(waiter),

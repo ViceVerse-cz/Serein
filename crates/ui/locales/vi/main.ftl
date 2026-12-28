@@ -49,7 +49,7 @@ general-open-at-startup = Mở Serein khi máy tính của bạn khởi động
 general-open-at-startup-description = Serein đăng nhập và kết nối ở chế độ nền.
 general-start-minimized = Bắt đầu thu nhỏ
 general-start-minimized-description = Bắt đầu ở chế độ nền, tránh xa bạn.
-general-startup-unavailable = Tự động khởi động có sẵn trên Windows và macOS.
+general-startup-unavailable = Tự động khởi động khả dụng trên Windows, macOS và Linux.
 general-window = Cửa sổ
 general-hide-decorations = Không có thanh tiêu đề
 general-hide-decorations-description = Đối với trình quản lý cửa sổ xếp kề: xóa mọi thanh tiêu đề và đường viền, bao gồm cả thanh tiêu đề và đường viền của Serein. Di chuyển, thay đổi kích thước và đóng Serein bằng trình quản lý cửa sổ của bạn.
@@ -4230,6 +4230,29 @@ toasts-show-dismiss = Loại bỏ
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = trên cùng
+# Host-owned updater status
+updates-not-checked = Chưa kiểm tra bản cập nhật.
+updates-status-channel-not-checked = Chưa kiểm tra bản cập nhật trên kênh này.
+updates-status-demo-available = Bản xem trước thử nghiệm: đã có Serein 99.0.0. Không gửi yêu cầu mạng nào.
+updates-status-demo-ready = Bản xem trước thử nghiệm: bản cập nhật đã sẵn sàng để khởi động lại. Không tải xuống tệp nào.
+updates-status-demo-restart = Bản xem trước thử nghiệm: đã mô phỏng khởi động lại. Bản cài đặt không thay đổi.
+updates-status-preferences-required = Tải tùy chọn cập nhật hoặc chọn thiết lập cập nhật để bật kiểm tra.
+updates-status-downloaded = Đã tải xuống và xác minh bản cập nhật. Hãy khởi động lại khi bạn sẵn sàng.
+updates-status-ready = Bản cập nhật đã sẵn sàng. Đóng Serein để cài đặt và khởi động lại.
+updates-status-newer-copy = Bản Serein sắp bị thay thế mới hơn bản cập nhật này. Hãy thoát bản này và mở bản đã cài đặt.
+updates-status-version-check = Không thể so sánh bản cập nhật với bản Serein đã cài đặt.
+updates-status-worker-stopped = Tiến trình cập nhật đã dừng. Vui lòng thử lại.
+updates-status-preparing = Đang chuẩn bị khởi động lại…
+updates-status-downloading = Đang tải xuống Serein { $version }…
+updates-status-rate-limited = Vui lòng đợi một phút giữa các lần kiểm tra cập nhật.
+updates-status-checking = Đang kiểm tra bản cập nhật…
+updates-status-up-to-date = Serein đã là phiên bản mới nhất trên kênh này.
+updates-status-available-flatpak = Đã có Serein { $version }. Hãy cập nhật bằng `{ $command }` hoặc trung tâm phần mềm.
+updates-status-available-nix = Đã có Serein { $version }. Hãy cập nhật qua Nix.
+updates-status-available-command = Đã có Serein { $version }. Chạy `{ $command }` để cập nhật.
+updates-status-available = Đã có Serein { $version }.
+updates-status-failed = Cập nhật thất bại: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Khởi động lại để cập nhật
 # Context: shows_update_banner
@@ -4238,10 +4261,6 @@ updates-shows-update-banner-update-available = Đã có bản cập nhật
 updates-shows-update-banner-updating = Đang cập nhật…
 # Context: update_banner
 updates-update-banner-dismiss-update = Loại bỏ cập nhật
-# Context: update_install
-updates-update-install-newer-copy = Bản Serein sắp bị thay thế mới hơn bản cập nhật này. Hãy thoát bản này và mở bản đã cài đặt.
-# Context: update_install
-updates-update-install-version-check = Không thể so sánh bản cập nhật với bản Serein đã cài đặt.
 # Context: update_settings
 updates-update-settings-auto-update = Tự động cập nhật
 # Context: update_settings
@@ -4316,6 +4335,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = Trong bản cập nhật này
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Kiểm tra cập nhật bị vô hiệu hóa trong bản dựng gỡ lỗi.
+
+updates-helper-exited-with-code = Trình trợ giúp cập nhật đã thoát trước khi sẵn sàng (mã thoát { $code }). Serein sẽ vẫn mở.
+updates-helper-exited = Trình trợ giúp cập nhật đã thoát trước khi sẵn sàng. Serein sẽ vẫn mở.
+updates-helper-did-not-start-within-seconds = Trình trợ giúp cập nhật không khởi động trong { $seconds } giây. Serein sẽ vẫn mở.
+updates-helper-output = Đầu ra của trình trợ giúp: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5556,6 +5580,7 @@ voice-turn-on-noise-suppression = Bật khử tiếng ồn
 voice-noise-suppression-detail = Khử tiếng ồn giảm tiếng bàn phím, hơi thở và quạt ngay trên máy.
 voice-noise-suppression-unavailable = Khử tiếng ồn không khả dụng trong bản dựng hoặc bản xem trước này.
 voice-fullscreen = Toàn màn hình
+voice-view-fullscreen = Xem video ở chế độ toàn màn hình
 voice-view-screen-share-fullscreen = Xem màn hình chia sẻ này ở chế độ toàn màn hình
 voice-exit-fullscreen = Thoát toàn màn hình
 voice-exit-fullscreen-esc = Thoát toàn màn hình (Esc)
@@ -6479,6 +6504,9 @@ voice-camera-not-found = Không tìm thấy camera. Kiểm tra kết nối hoặ
 voice-camera-loaded = Đã tải danh sách camera
 voice-camera-discovery-stopped = Đã dừng tìm camera
 voice-camera-discovery-failed = Tìm camera thất bại
+voice-camera-portal-unavailable = Để dùng camera mặc định, cần có cổng truy cập camera của môi trường máy tính để bàn và PipeWire.
+voice-camera-pipewire-failed = Không thể khởi động camera qua PipeWire.
+voice-camera-portal-denied = Quyền truy cập camera đã bị từ chối hoặc yêu cầu đã bị hủy.
 keybinds-status-ready = Đã bật phím tắt giọng nói toàn cục.
 keybinds-status-disabled = Đã tắt phím tắt toàn cục. Chúng hoạt động khi cửa sổ Serein có tiêu điểm.
 keybinds-status-wayland-pending = Phê duyệt phím tắt giọng nói toàn cục trong hộp thoại desktop.
@@ -7036,6 +7064,34 @@ role-permissions-voice-messages = Gửi tin nhắn thoại
 role-permissions-voice-messages-detail = Cho phép thành viên gửi tin nhắn thoại.
 role-permissions-voice-status = Đặt trạng thái kênh thoại
 role-permissions-voice-status-detail = Cho phép thành viên tạo và thay đổi trạng thái của kênh thoại.
+
+watch-controls = Điều khiển luồng phát
+watch-rate = Tốc độ khung hình hiển thị (fps)
+watch-stats = Thống kê luồng phát
+watch-dropped = Khung hình bị mất
+watch-fit = Vừa với cửa sổ
+watch-detached = Mở trong cửa sổ riêng
+watch-floating = Hình trong hình
+watch-theater = Chế độ rạp phim
+watch-fullscreen = Toàn màn hình
+
+screen-audio-default = Mặc định
+screen-audio-apps = Ứng dụng đã chọn
+screen-audio-process-tree = Âm thanh bao gồm cả các tiến trình con của ứng dụng đã chọn, kể cả những tiến trình khởi chạy sau.
+screen-audio-no-apps = Không tìm thấy ứng dụng. Hãy phát âm thanh rồi làm mới.
+screen-audio-select-all = Chọn tất cả ứng dụng trong danh sách
+screen-audio-share = Chia sẻ âm thanh
+
+screen-private-preview = Xem trước riêng tư
+screen-private-paused = Đã tạm dừng chia sẻ
+screen-replacement-refused = Không thể chia sẻ nguồn mới. Phiên chia sẻ vẫn đang tạm dừng.
+screen-private-resume = Tiếp tục
+screen-private-current = Vẫn đang chia sẻ
+screen-private-silent = Không chia sẻ âm thanh
+screen-private-back = Quay lại
+screen-private-motion = Chuyển động mượt
+screen-private-detail = Chữ rõ nét
+
 active-threads-none = Máy chủ này không có chủ đề nào đang hoạt động.
 channel-menu-context-move-to = Chuyển đến…
 channel-menu-context-no-category = Không có danh mục

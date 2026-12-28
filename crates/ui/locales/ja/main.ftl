@@ -49,7 +49,7 @@ general-open-at-startup = PCの起動時にSereinを開く
 general-open-at-startup-description = Serein がサインインし、バックグラウンドで接続します。
 general-start-minimized = 最小化して起動
 general-start-minimized-description = バックグラウンドで起動します。
-general-startup-unavailable = 自動起動は Windows と macOS で利用できます。
+general-startup-unavailable = 自動起動は Windows、macOS、Linux で利用できます。
 general-window = ウィンドウ
 general-hide-decorations = タイトルバーなし
 general-hide-decorations-description = タイル型ウィンドウ マネージャー向け: Serein 独自のものを含め、すべてのタイトルバーと境界線を削除します。Serein の移動、サイズ変更、終了はウィンドウ マネージャーで行います。
@@ -4056,6 +4056,29 @@ toasts-show-dismiss = 閉じる
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = 上に
+# Host-owned updater status
+updates-not-checked = まだアップデートを確認していません。
+updates-status-channel-not-checked = このチャンネルではまだアップデートを確認していません。
+updates-status-demo-available = テストプレビュー：Serein 99.0.0 が利用可能です。ネットワーク要求は送信されていません。
+updates-status-demo-ready = テストプレビュー：アップデートの再起動準備ができました。ファイルはダウンロードされていません。
+updates-status-demo-restart = テストプレビュー：再起動をシミュレートしました。インストールは変更されていません。
+updates-status-preferences-required = 確認を有効にするには、アップデート設定を読み込むか設定を選択してください。
+updates-status-downloaded = アップデートのダウンロードと検証が完了しました。都合のよいときに再起動してください。
+updates-status-ready = アップデートの準備ができました。Serein を終了してインストールし、再起動してください。
+updates-status-newer-copy = 置き換え先の Serein は、このアップデートより新しいバージョンです。このアプリを終了し、インストール済みの方を開いてください。
+updates-status-version-check = アップデートをインストール済みの Serein と比較できませんでした。
+updates-status-worker-stopped = アップデート処理が停止しました。もう一度お試しください。
+updates-status-preparing = 再起動の準備中…
+updates-status-downloading = Serein { $version } をダウンロード中…
+updates-status-rate-limited = アップデートの再確認まで1分間お待ちください。
+updates-status-checking = アップデートを確認中…
+updates-status-up-to-date = このチャンネルの Serein は最新です。
+updates-status-available-flatpak = Serein { $version } が利用可能です。`{ $command }` またはソフトウェアセンターで更新してください。
+updates-status-available-nix = Serein { $version } が利用可能です。Nix で更新してください。
+updates-status-available-command = Serein { $version } が利用可能です。`{ $command }` を実行して更新してください。
+updates-status-available = Serein { $version } が利用可能です。
+updates-status-failed = アップデートに失敗しました：{ $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = 更新するには再起動してください
 # Context: shows_update_banner
@@ -4064,10 +4087,6 @@ updates-shows-update-banner-update-available = 利用可能なアップデート
 updates-shows-update-banner-updating = 更新中…
 # Context: update_banner
 updates-update-banner-dismiss-update = 更新を閉じる
-# Context: update_install
-updates-update-install-newer-copy = 置き換え先の Serein は、このアップデートより新しいバージョンです。このアプリを終了し、インストール済みの方を開いてください。
-# Context: update_install
-updates-update-install-version-check = アップデートをインストール済みの Serein と比較できませんでした。
 # Context: update_settings
 updates-update-settings-auto-update = 自動更新
 # Context: update_settings
@@ -4142,6 +4161,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = このアップデート
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = デバッグ ビルドでは更新チェックが無効になります。
+
+updates-helper-exited-with-code = アップデートヘルパーが準備できる前に終了しました（終了コード { $code }）。Serein は開いたままになります。
+updates-helper-exited = アップデートヘルパーが準備できる前に終了しました。Serein は開いたままになります。
+updates-helper-did-not-start-within-seconds = アップデートヘルパーは { $seconds } 秒以内に開始しませんでした。Serein は開いたままになります。
+updates-helper-output = ヘルパーの出力：{ $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5128,6 +5152,7 @@ voice-turn-on-noise-suppression = ノイズ抑制をオンにする
 voice-noise-suppression-detail = ノイズ抑制は、キーボードの音、呼吸音、ファンの音をローカルで軽減します。
 voice-noise-suppression-unavailable = このビルドまたはプレビューではノイズ抑制を使用できません。
 voice-fullscreen = 全画面
+voice-view-fullscreen = ビデオを全画面で表示する
 voice-view-screen-share-fullscreen = この画面共有を全画面で表示する
 voice-exit-fullscreen = 全画面を終了
 voice-exit-fullscreen-esc = 全画面を終了 (Esc)
@@ -6403,6 +6428,9 @@ voice-camera-not-found = カメラが見つかりません。接続または仮�
 voice-camera-loaded = カメラを読み込みました
 voice-camera-discovery-stopped = カメラの検索が停止しました
 voice-camera-discovery-failed = カメラの検索に失敗しました
+voice-camera-portal-unavailable = 既定のカメラを使うには、デスクトップのカメラポータルと PipeWire が必要です。
+voice-camera-pipewire-failed = PipeWire 経由でカメラを起動できませんでした。
+voice-camera-portal-denied = カメラへのアクセスが拒否されたか、キャンセルされました。
 keybinds-status-ready = グローバル音声ショートカットが有効です。
 keybinds-status-disabled = グローバルショートカットは無効です。Serein がアクティブな間は動作します。
 keybinds-status-wayland-pending = デスクトップのダイアログでグローバル音声ショートカットを承認してください。
@@ -6960,6 +6988,34 @@ role-permissions-voice-messages = ボイスメッセージを送信
 role-permissions-voice-messages-detail = メンバーがボイスメッセージを送信できるようにします。
 role-permissions-voice-status = ボイスチャンネルのステータスを設定
 role-permissions-voice-status-detail = メンバーがボイスチャンネルのステータスを作成、変更できるようにします。
+
+watch-controls = 配信コントロール
+watch-rate = 表示フレームレート（fps）
+watch-stats = 配信統計
+watch-dropped = ドロップフレーム数
+watch-fit = ウィンドウに合わせる
+watch-detached = 別のウィンドウで開く
+watch-floating = ピクチャー イン ピクチャー
+watch-theater = シアターモード
+watch-fullscreen = 全画面表示
+
+screen-audio-default = 既定
+screen-audio-apps = 選択したアプリ
+screen-audio-process-tree = 選択したアプリの子プロセスの音声も共有されます。後から起動した子プロセスも対象です。
+screen-audio-no-apps = アプリが見つかりません。再生を開始して更新してください。
+screen-audio-select-all = 一覧のアプリをすべて選択
+screen-audio-share = 音声を共有
+
+screen-private-preview = 自分だけのプレビュー
+screen-private-paused = 共有を一時停止中
+screen-replacement-refused = 新しいソースを共有できませんでした。共有は一時停止したままです。
+screen-private-resume = 再開
+screen-private-current = 現在共有中
+screen-private-silent = 音声共有なし
+screen-private-back = 戻る
+screen-private-motion = 滑らかな動き
+screen-private-detail = 鮮明な文字
+
 active-threads-none = このサーバーにアクティブなスレッドはありません。
 channel-menu-context-move-to = 移動先…
 channel-menu-context-no-category = カテゴリなし

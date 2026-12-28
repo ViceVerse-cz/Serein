@@ -1,3 +1,4 @@
+mod viewer;
 use crate::channel_marks::{self, Emphasis};
 use crate::design::LazyHover;
 use crate::menu::{self, Item};
@@ -13,6 +14,7 @@ use model::{
 	server_admin::VoiceChange,
 	voice_settings::{CameraFrameRate, InputProfile, MicrophoneQuality, NoiseSuppression},
 };
+pub(super) use viewer::StreamView;
 
 const ALREADY_HERE: &str = "You are already in this call.";
 const JOIN_PERMISSIONS: &str =
@@ -118,7 +120,7 @@ impl MessagingUi {
 		self.voice_fullscreen.is_some()
 	}
 
-	/// The fullscreen share's call channel, while it is still the tile the stage would show.
+	/// The fullscreen video's call channel, while it is still available in the stage.
 	fn voice_fullscreen_channel(&self, state: &State) -> Option<Id> {
 		let (focus, _, _, _) = self.voice_fullscreen.as_ref()?;
 		state
@@ -132,10 +134,14 @@ impl MessagingUi {
 							self.screen.context
 								== Some((state.generation, call.channel, call.request))
 								&& self.screen.busy
-								&& (self.screen.preview.is_some() || self.screen.preview_paused)
+								&& (self.screen.preview.is_some()
+									|| self.screen.preview_paused
+									|| self.screen.privacy_paused)
 						}
 						StageFocus::Stream(user) => call.watches(*user),
-						StageFocus::Participant(_) => false,
+						StageFocus::Participant(user) => {
+							self.focused_camera(state, call.channel, *user).is_some()
+						}
 					}
 			})
 			.map(|call| call.channel)
@@ -149,19 +155,22 @@ impl MessagingUi {
 			self.exit_voice_fullscreen();
 			return false;
 		};
-		let screen = ctx.content_rect();
+		let screen = ctx.viewport_rect();
+		let controls = ctx.content_rect();
 		let id = egui::Id::unique("voice-fullscreen");
 		let mut exit =
 			ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
 		let overlay = egui::Modal::new(id)
 			.area(
 				egui::Modal::default_area(id)
-					.anchor(egui::Align2::LEFT_TOP, egui::Vec2::ZERO)
+					.fixed_pos(screen.min)
+					.constrain_to(screen)
 					.fade_in(false),
 			)
 			.backdrop_color(egui::Color32::TRANSPARENT)
 			.frame(egui::Frame::NONE)
 			.show(ctx, |ui| {
+				ui.set_clip_rect(screen);
 				ui.set_min_size(screen.size());
 				let rect = egui::Rect::from_min_size(screen.min, screen.size());
 				ui.painter()
@@ -171,11 +180,16 @@ impl MessagingUi {
 					StageFocus::Stream(user) => {
 						self.stream_tile(ui, state, rect, channel, user, true)
 					}
-					StageFocus::Participant(_) => unreachable!("validated screen share"),
+					StageFocus::Participant(user) => {
+						if let Some((id, size, mirror)) = self.focused_camera(state, channel, user)
+						{
+							fit_camera(ui, rect, id, size, mirror);
+						}
+					}
 				}
 				let button = ui.put(
 					egui::Rect::from_min_size(
-						rect.right_top() + egui::vec2(-52.0, 12.0),
+						controls.right_top() + egui::vec2(-52.0, 12.0),
 						egui::Vec2::splat(40.0),
 					),
 					egui::Button::new("")
@@ -2403,7 +2417,15 @@ impl MessagingUi {
 		let compact_total_w = compact_pill_w + COMPACT_BAR_GAP + COMPACT_LEAVE_W;
 		let overflow_total_w =
 			COMPACT_PILL_PAD + OVERFLOW_BTN_W + COMPACT_BAR_GAP + COMPACT_LEAVE_W;
-		let side = self.view_controls_width(watched);
+		let focused = self.voice_focus.is_some();
+		let video_focused = match self.voice_focus {
+			Some(StageFocus::LocalScreen | StageFocus::Stream(_)) => true,
+			Some(StageFocus::Participant(user)) => {
+				self.focused_camera(state, channel, user).is_some()
+			}
+			None => false,
+		};
+		let side = self.view_controls_width(watched, focused, video_focused);
 		let side = if compact_total_w + BAR_GAP + side <= bar_w {
 			side
 		} else {
@@ -2744,7 +2766,7 @@ impl MessagingUi {
 			commands.push(command);
 		}
 		if side > 0.0 {
-			self.view_controls(ui, bar, side, watched);
+			self.view_controls(ui, bar, side, watched, video_focused);
 		}
 		if leave {
 			if let Some(streamer) = watched {
@@ -2771,7 +2793,9 @@ impl MessagingUi {
 		if call.is_some_and(|call| {
 			self.screen.context == Some((state.generation, channel, call.request))
 				&& self.screen.busy
-				&& (self.screen.preview.is_some() || self.screen.preview_paused)
+				&& (self.screen.preview.is_some()
+					|| self.screen.preview_paused
+					|| self.screen.privacy_paused)
 		}) {
 			tiles.push(Tile::LocalScreen);
 		}
@@ -2983,24 +3007,69 @@ impl MessagingUi {
 			.map(|(_, texture)| texture)
 	}
 
+	fn camera_picture(
+		&self,
+		state: &State,
+		channel: Id,
+		user: Id,
+		remote_video: bool,
+	) -> Option<(egui::TextureId, egui::Vec2, bool)> {
+		if state.user.as_ref().is_some_and(|own| own.id == user) {
+			state.voice.active.as_ref().filter(|call| {
+				call.channel == channel && call.camera && call.phase != Phase::Failed
+			})?;
+			self.voice_camera_preview
+				.as_ref()
+				.map(|texture| (texture.id(), texture.resolution_vec2(), true))
+		} else if remote_video {
+			self.remote_texture(user)
+				.map(|texture| (texture.id, texture.size, false))
+		} else {
+			None
+		}
+	}
+
+	fn focused_camera(
+		&self,
+		state: &State,
+		channel: Id,
+		user: Id,
+	) -> Option<(egui::TextureId, egui::Vec2, bool)> {
+		let call = state
+			.voice
+			.active
+			.as_ref()
+			.filter(|call| call.channel == channel && call.phase != Phase::Failed)?;
+		let remote_video = if call.guild.is_some() {
+			state.voice.roster.iter().any(|entry| {
+				entry.channel == channel
+					&& entry.participant.user == user
+					&& entry.participant.video
+			})
+		} else {
+			call.participants
+				.iter()
+				.any(|entry| entry.user == user && entry.video)
+		};
+		self.camera_picture(state, channel, user, remote_video)
+	}
+
 	fn tile_has_video(&self, state: &State, channel: Id, tile: &Tile<'_>) -> bool {
 		match tile {
-			Tile::LocalScreen => self.screen.preview.is_some() || self.screen.preview_paused,
-			Tile::Stream(streamer) => self.watching(state, channel, *streamer),
-			Tile::Participant(entry) => {
-				let own = state
-					.user
-					.as_ref()
-					.is_some_and(|user| user.id == entry.participant.user);
-				if own {
-					self.voice_camera_preview.is_some()
-						&& state.voice.active.as_ref().is_some_and(|call| {
-							call.channel == channel && call.camera && call.phase != Phase::Failed
-						})
-				} else {
-					entry.participant.video && self.remote_texture(entry.participant.user).is_some()
-				}
+			Tile::LocalScreen => {
+				self.screen.preview.is_some()
+					|| self.screen.preview_paused
+					|| self.screen.privacy_paused
 			}
+			Tile::Stream(streamer) => self.watching(state, channel, *streamer),
+			Tile::Participant(entry) => self
+				.camera_picture(
+					state,
+					channel,
+					entry.participant.user,
+					entry.participant.video,
+				)
+				.is_some(),
 		}
 	}
 
@@ -3085,17 +3154,7 @@ impl MessagingUi {
 				menu::show(
 					egui::Popup::context_menu(&response)
 						.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
-					|ui| {
-						menu::flush(ui);
-						self.stream_audio_controls(ui);
-						menu::separator(ui);
-						if Item::key("voice-stop-watching")
-							.icon(crate::icons::Icon::Close)
-							.pick(ui)
-						{
-							self.watch_request = Some(WatchRequest::Stop(*streamer));
-						}
-					},
+					|ui| self.stream_menu(ui, *streamer),
 				);
 				"voice-screen-share-you-are-watching"
 			}
@@ -3163,6 +3222,17 @@ impl MessagingUi {
 	}
 
 	fn screen_tile(&self, ui: &mut egui::Ui, rect: egui::Rect, compact: bool) {
+		if self.screen.privacy_paused {
+			ui.painter().rect_filled(rect, 8, egui::Color32::BLACK);
+			ui.painter().with_clip_rect(rect).text(
+				rect.center(),
+				egui::Align2::CENTER_CENTER,
+				crate::i18n::translate("screen-private-paused"),
+				egui::FontId::proportional(16.0),
+				STAGE_TEXT,
+			);
+			return;
+		}
 		if self.screen.preview_paused {
 			Self::paint_paused_preview(ui, rect);
 			return;
@@ -3181,9 +3251,10 @@ impl MessagingUi {
 			})
 			.unwrap_or(rect);
 		if !compact {
+			let badge = content.intersect(ui.ctx().content_rect());
 			name_badge(
 				ui,
-				content,
+				badge,
 				&crate::i18n::translate("voice-your-screen"),
 				None,
 				self.badge_opacity(),
@@ -3245,14 +3316,7 @@ impl MessagingUi {
 			.iter()
 			.find(|stream| stream.streamer == Some(streamer));
 		let content = match stream.and_then(|stream| stream.texture.as_ref()) {
-			Some(texture) => {
-				let content = fit_rect(rect, texture.size);
-				ui.put(
-					content,
-					egui::Image::from_texture((texture.id, content.size())).corner_radius(8),
-				);
-				content
-			}
+			Some(texture) => self.stream_picture(ui, rect, streamer, *texture, overlay),
 			None => {
 				ui.painter().rect_filled(rect, 8, TILE_FILL);
 				if rect.height() >= 132.0 {
@@ -3279,6 +3343,11 @@ impl MessagingUi {
 				rect
 			}
 		};
+		let content = if overlay {
+			content.intersect(ui.ctx().content_rect())
+		} else {
+			content
+		};
 		// Even a small strip-sized share names whose screen it is.
 		if content.height() >= 72.0 {
 			name_badge(
@@ -3290,6 +3359,9 @@ impl MessagingUi {
 			);
 		}
 		// Fullscreen has no call bar, so it keeps its own small audio and stop actions.
+		// Keep the menu control inside the safe area while the video itself is viewport-sized.
+		let menu_rect = if overlay { content } else { rect };
+		self.stream_menu_button(ui, menu_rect, streamer);
 		if overlay {
 			self.stream_overlay_controls(ui, content, streamer);
 		}
@@ -3335,9 +3407,7 @@ impl MessagingUi {
 				crate::i18n::translate("voice-stream-tile-stream-audio"),
 			)
 		});
-		egui::Popup::menu(&response)
-			.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-			.show(|ui| self.stream_audio_controls(ui));
+		menu::dropdown_keep(&response, |ui| self.stream_menu(ui, streamer));
 		let response = ui.allocate_rect(stop, egui::Sense::click());
 		ui.painter().rect_filled(
 			stop,
@@ -3502,12 +3572,12 @@ impl MessagingUi {
 	}
 
 	fn focus_watched_stream(&mut self, state: &State, user: Id) {
-		let has_room = state
+		let only_stream = state
 			.voice
 			.active
 			.as_ref()
-			.is_some_and(|call| call.has_watch_slot());
-		self.voice_focus = has_room.then_some(StageFocus::Stream(user));
+			.is_some_and(|call| call.watching.iter().flatten().count() == 1);
+		self.voice_focus = only_stream.then_some(StageFocus::Stream(user));
 	}
 	/// Sends one profile preload for the visible boxed tiles noted this frame,
 	/// skipping cached targets, failures cooling down, or an in-flight request.
@@ -3568,53 +3638,44 @@ impl MessagingUi {
 		let (user, name) = resolve_member(state, entry);
 		let name = &*participant_name(name);
 		let colors = design::palette(ui);
-		let own = state
-			.user
-			.as_ref()
-			.is_some_and(|user| user.id == entry.participant.user);
-		let call = state
-			.voice
-			.active
-			.as_ref()
-			.filter(|call| call.channel == entry.channel && call.phase != Phase::Failed);
 		let inactive = inactive_recipient(state, entry.channel, entry.participant.user);
-		// The local preview is mirrored like a webcam; remote cameras fill the tile edge to edge.
-		let video = if own && call.is_some_and(|call| call.camera) {
-			self.voice_camera_preview
-				.as_ref()
-				.map(|texture| (texture.id(), texture.resolution_vec2(), true))
-		} else if entry.participant.video {
-			self.remote_texture(entry.participant.user)
-				.map(|texture| (texture.id, texture.size, false))
-		} else {
-			None
-		};
+		// `camera_picture` mirrors the local preview and resolves remote camera textures.
+		let video = self.camera_picture(
+			state,
+			entry.channel,
+			entry.participant.user,
+			entry.participant.video,
+		);
 		let mut profile_art = false;
-		if !frameless && video.is_none() {
-			// A boxed tile wears the participant's banner or accent when their profile
-			// is already loaded, under a dark overlay that keeps the avatar readable;
-			// without one the tile keeps its plain fill.
-			let guild = (entry.guild.0 != 0).then_some(entry.guild);
-			match state.tile_profile(entry.participant.user, guild) {
-				Some(profile) => {
-					profile_art = true;
-					self.avatars.paint_banner(
-						ui,
-						profile,
-						rect,
-						egui::CornerRadius::same(8),
-						state.demo,
-					);
-					ui.painter()
-						.rect_filled(rect, 8, egui::Color32::from_black_alpha(96));
+		if !frameless {
+			if video.is_none() {
+				// A boxed tile wears the participant's banner or accent when their profile
+				// is already loaded, under a dark overlay that keeps the avatar readable;
+				// without one the tile keeps its plain fill.
+				let guild = (entry.guild.0 != 0).then_some(entry.guild);
+				match state.tile_profile(entry.participant.user, guild) {
+					Some(profile) => {
+						profile_art = true;
+						self.avatars.paint_banner(
+							ui,
+							profile,
+							rect,
+							egui::CornerRadius::same(8),
+							state.demo,
+						);
+						ui.painter()
+							.rect_filled(rect, 8, egui::Color32::from_black_alpha(96));
+					}
+					None => {
+						ui.painter().rect_filled(rect, 8, TILE_FILL);
+					}
 				}
-				None => {
-					ui.painter().rect_filled(rect, 8, TILE_FILL);
-				}
+			} else {
+				ui.painter().rect_filled(rect, 8, TILE_FILL);
 			}
 		}
 		if let Some((id, image, mirror)) = video {
-			cover_image(ui, rect, id, image, mirror);
+			fit_camera(ui, rect, id, image, mirror);
 		}
 		let speaking = self.is_speaking(state, entry.channel, &entry.participant);
 		let avatar_size = tile_avatar(size, frameless);
@@ -5316,6 +5377,14 @@ impl MessagingUi {
 		let muted = self.voice_muted || call_muted || deafened || !can_speak;
 		let controls = self.controls_enabled(state);
 		let voice_toggles = controls || state.demo;
+		let focused = self.voice_focus.is_some();
+		let video_focused = match self.voice_focus {
+			Some(StageFocus::LocalScreen | StageFocus::Stream(_)) => true,
+			Some(StageFocus::Participant(user)) => {
+				self.focused_camera(state, channel, user).is_some()
+			}
+			None => false,
+		};
 		// Discord's call bar: microphone and camera with their device menus, then share and
 		// more, then the red action; view actions sit at the right edge.
 		let watched = self.enlarged_stream(state);
@@ -5327,7 +5396,7 @@ impl MessagingUi {
 			((bar.width() - 2.0 * STAGE_MARGIN - BAR_GAP - HANG_UP) / 3.0).clamp(32.0, 48.0);
 		let media_buttons = 3.0 * media_button;
 		let essential = media_buttons + BAR_GAP + HANG_UP;
-		let side = self.view_controls_width(watched);
+		let side = self.view_controls_width(watched, focused, video_focused);
 		let side_shown = bar.width() - 2.0 * STAGE_MARGIN >= essential + BAR_GAP + side;
 		let side = if side_shown { side } else { 0.0 };
 		let room = bar.width() - 2.0 * STAGE_MARGIN - if side > 0.0 { side + BAR_GAP } else { 0.0 };
@@ -5534,7 +5603,7 @@ impl MessagingUi {
 			}
 		}
 		if side_shown {
-			self.view_controls(ui, bar, side, watched);
+			self.view_controls(ui, bar, side, watched, video_focused);
 		}
 		if stop_watching && let Some(streamer) = watched {
 			self.watch_request = Some(WatchRequest::Stop(streamer));
@@ -5576,23 +5645,12 @@ impl MessagingUi {
 		}
 	}
 
-	fn screen_focused(&self) -> bool {
-		matches!(
-			self.voice_focus,
-			Some(StageFocus::LocalScreen | StageFocus::Stream(_))
-		)
-	}
-
 	/// Room [`Self::view_controls`] needs at the right edge of a call bar.
-	fn view_controls_width(&self, watched: Option<Id>) -> f32 {
-		[
-			watched.is_some(),
-			self.voice_focus.is_some(),
-			self.screen_focused(),
-		]
-		.iter()
-		.filter(|shown| **shown)
-		.count() as f32
+	fn view_controls_width(&self, watched: Option<Id>, focused: bool, video_focused: bool) -> f32 {
+		[watched.is_some(), focused, video_focused]
+			.iter()
+			.filter(|shown| **shown)
+			.count() as f32
 			* 44.0
 	}
 
@@ -5603,6 +5661,7 @@ impl MessagingUi {
 		bar: egui::Rect,
 		side: f32,
 		watched: Option<Id>,
+		video_focused: bool,
 	) {
 		let colors = design::palette(ui);
 		let mut view = ui.new_child(
@@ -5614,7 +5673,7 @@ impl MessagingUi {
 				.layout(egui::Layout::right_to_left(egui::Align::Center)),
 		);
 		view.spacing_mut().item_spacing.x = 4.0;
-		if self.screen_focused() {
+		if video_focused {
 			let fullscreen = fullscreen_control(&mut view, STAGE_TEXT);
 			if fullscreen.clicked() {
 				let previous = view.input(|input| input.viewport().fullscreen.unwrap_or(false));
@@ -6040,9 +6099,12 @@ impl MessagingUi {
 		let colors = design::palette(ui);
 		let title = share
 			.title
-			.clone()
 			.unwrap_or_else(|| crate::i18n::translate("voice-your-screen"));
-		let quality = format!("{}p {}FPS", share.height, share.fps);
+		let quality = if self.screen.privacy_paused {
+			crate::i18n::translate("screen-private-paused")
+		} else {
+			format!("{}p {}FPS", share.height, share.fps)
+		};
 		let mut stop = false;
 		let mut edit_settings = false;
 		egui::Frame::new()
@@ -6068,19 +6130,21 @@ impl MessagingUi {
 							"voice-stop-streaming",
 						)
 						.clicked();
-						if cfg!(target_os = "windows") {
-							edit_settings = ui
-								.add_enabled_ui(!self.screen.applying_settings(), |ui| {
-									crate::icons::button(
-										ui,
-										crate::icons::Icon::Gear,
-										32.0,
-										&crate::i18n::translate("screen-live-stream-settings"),
-									)
-								})
-								.inner
-								.clicked();
-						}
+						edit_settings = ui
+							.add_enabled_ui(!self.screen.applying_settings(), |ui| {
+								crate::icons::button(
+									ui,
+									crate::icons::Icon::Gear,
+									32.0,
+									&crate::i18n::translate(if self.screen.privacy_paused {
+										"screen-private-resume"
+									} else {
+										"screen-live-stream-settings"
+									}),
+								)
+							})
+							.inner
+							.clicked();
 						ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
 							ui.vertical(|ui| {
 								ui.spacing_mut().item_spacing.y = 0.0;
@@ -6587,8 +6651,8 @@ fn fit_rect(rect: egui::Rect, image: egui::Vec2) -> egui::Rect {
 	egui::Rect::from_center_size(rect.center(), size)
 }
 
-/// Fill the tile edge to edge, cropping the overflow (Discord's camera framing).
-fn cover_image(
+/// Fit the whole camera image, preserving the local preview's mirror.
+fn fit_camera(
 	ui: &mut egui::Ui,
 	rect: egui::Rect,
 	id: egui::TextureId,
@@ -6598,21 +6662,15 @@ fn cover_image(
 	if image.x <= 0.0 || image.y <= 0.0 {
 		return;
 	}
-	let scale = (rect.width() / image.x).max(rect.height() / image.y);
-	let shown = egui::vec2(
-		(rect.width() / (image.x * scale)).min(1.0),
-		(rect.height() / (image.y * scale)).min(1.0),
-	);
-	let mut uv = egui::Rect::from_center_size(egui::pos2(0.5, 0.5), shown);
+	let rect = fit_rect(rect, image);
+	let mut uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
 	if mirror {
 		std::mem::swap(&mut uv.min.x, &mut uv.max.x);
 	}
-	ui.put(
-		rect,
-		egui::Image::from_texture((id, rect.size()))
-			.uv(uv)
-			.corner_radius(8),
-	);
+	egui::Image::from_texture((id, rect.size()))
+		.uv(uv)
+		.corner_radius(8)
+		.paint_at(ui, rect);
 }
 
 /// Bottom-left translucent name plate, optionally with the mute glyph.
@@ -6990,7 +7048,7 @@ fn fullscreen_control(ui: &mut egui::Ui, color: egui::Color32) -> egui::Response
 			crate::i18n::translate("voice-fullscreen"),
 		)
 	});
-	response.on_hover_text(crate::i18n::translate("voice-view-screen-share-fullscreen"))
+	response.on_hover_text(crate::i18n::translate("voice-view-fullscreen"))
 }
 
 /// Circular filled action (answer/decline) used by the incoming-call banner.
@@ -7514,6 +7572,105 @@ fn user_limit_pill(ui: &egui::Ui, right: egui::Pos2, people: usize, limit: u16) 
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn fullscreen_camera_fits_the_video_and_covers_the_viewport_insets() {
+		let ctx = egui::Context::default();
+		let mut state = test_support::voice_demo_state();
+		state.voice.active.as_mut().unwrap().camera = true;
+		let user = state.user.as_ref().unwrap().id;
+		let texture = ctx.load_texture(
+			"fullscreen-camera-test",
+			egui::ColorImage::filled([16, 9], egui::Color32::WHITE),
+			egui::TextureOptions::default(),
+		);
+		let texture_id = texture.id();
+		let mut view = MessagingUi {
+			voice_camera_preview: Some(texture),
+			voice_fullscreen: Some((
+				StageFocus::Participant(user),
+				ctx.clone(),
+				false,
+				egui::Id::unique("camera-test-focus"),
+			)),
+			..Default::default()
+		};
+		let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(420.0, 320.0));
+		let input = || egui::RawInput {
+			screen_rect: Some(viewport),
+			safe_area_insets: Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
+				bottom: 24.0,
+				top: 26.0,
+				right: 36.0,
+				..Default::default()
+			})),
+			..Default::default()
+		};
+		ctx.run_ui(input(), |_| {
+			assert!(view.show_fullscreen_voice(&ctx, &mut state));
+		})
+		.drop_without_applying_deltas();
+		let mut expected_fill = None;
+		let output = ctx.run_ui(input(), |ui| {
+			assert!(view.show_fullscreen_voice(&ctx, &mut state));
+			expected_fill = Some(design::stage_fill_color(ui));
+		});
+		let covers_viewport = output.shapes.iter().any(|shape| {
+			shape.clip_rect.contains_rect(viewport)
+				&& matches!(
+					&shape.shape,
+					 egui::Shape::Rect(rect) if rect.rect == viewport && Some(rect.fill) == expected_fill
+				)
+		});
+		let camera = output.shapes.iter().find_map(|shape| {
+			let egui::Shape::Rect(rect) = &shape.shape else {
+				return None;
+			};
+			let brush = rect.brush.as_ref()?;
+			(brush.fill_texture_id == texture_id).then_some((rect.rect, brush.uv))
+		});
+		let close = output.shapes.iter().find_map(|shape| match &shape.shape {
+			egui::Shape::Rect(rect) if rect.fill == egui::Color32::from_black_alpha(180) => {
+				Some(rect.rect)
+			}
+			_ => None,
+		});
+		output.drop_without_applying_deltas();
+		assert!(covers_viewport);
+		let (image, uv) = camera.expect("fullscreen camera texture");
+		assert!(image.height() < viewport.height());
+		assert!((image.aspect_ratio() - 16.0 / 9.0).abs() < 0.01);
+		assert_eq!(uv.min, egui::pos2(1.0, 0.0));
+		assert_eq!(uv.max, egui::pos2(0.0, 1.0));
+		let close = close.expect("fullscreen close button");
+		assert!(ctx.content_rect().contains_rect(close));
+		let fullscreen = view.voice_fullscreen.clone();
+		let pos = close.center();
+		for pressed in [true, false] {
+			let mut raw = input();
+			raw.events = vec![
+				egui::Event::PointerMoved(pos),
+				egui::Event::PointerButton {
+					pos,
+					button: egui::PointerButton::Primary,
+					pressed,
+					modifiers: egui::Modifiers::NONE,
+				},
+			];
+			ctx.run_ui(raw, |_| {
+				view.show_fullscreen_voice(&ctx, &mut state);
+			})
+			.drop_without_applying_deltas();
+		}
+		assert_eq!(view.take_voice_fullscreen_request(), Some(false));
+		view.voice_fullscreen = fullscreen;
+		state.voice.active.as_mut().unwrap().camera = false;
+		ctx.run_ui(input(), |_| {
+			assert!(!view.show_fullscreen_voice(&ctx, &mut state));
+		})
+		.drop_without_applying_deltas();
+		assert_eq!(view.take_voice_fullscreen_request(), Some(false));
+	}
 
 	#[test]
 	fn voice_chat_shortcut_accepts_tab_and_enter_without_a_pointer() {
@@ -9629,9 +9786,13 @@ mod tests {
 					assert!(state.status.is_empty());
 					assert_eq!(state.selected, Some(Id(25)));
 					assert_eq!(messaging.voice_focus, Some(StageFocus::Stream(Id(3))));
-					// Both watch slots occupied: focusing the already-watched stream
+					// All watch slots occupied: focusing the already-watched stream
 					// must not depend on a free slot.
-					state.voice.active.as_mut().unwrap().watching[1] = Some(Id(2));
+					for (id, slot) in
+						(5..).zip(&mut state.voice.active.as_mut().unwrap().watching[1..])
+					{
+						*slot = Some(Id(id));
+					}
 					state.selected = Some(Id(20));
 					messaging.voice_focus = None;
 					messaging.stream_preview_watch = Some((Id(25), Id(3)));

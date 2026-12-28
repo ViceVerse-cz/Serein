@@ -19,6 +19,9 @@ use zeroize::Zeroizing;
 /// Rapid mute/deafen toggles inside this window collapse into one voice state update.
 const STATE_COALESCE: Duration = Duration::from_millis(120);
 
+// Keep the original echo window independent of the number of watch slots.
+const STOP_HISTORY: usize = 8;
+
 struct StreamAttempt {
 	channel: Id,
 	request: u64,
@@ -697,7 +700,7 @@ impl Calls {
 				// one entry per stop packet so each echo consumes exactly one entry,
 				// even after a rewatch of the same key between stops.
 				let mut evicted = None;
-				if self.stopped_watches.len() >= 8 {
+				if self.stopped_watches.len() >= STOP_HISTORY {
 					evicted = Some(self.stopped_watches.remove(0));
 				}
 				self.stopped_watches.push(key.clone());
@@ -3005,7 +3008,7 @@ mod tests {
 	}
 
 	#[test]
-	fn two_stream_watches_route_setup_and_teardown_by_stream_key() {
+	fn four_stream_watches_route_setup_and_teardown_by_stream_key() {
 		let mut calls = Calls::default();
 		let owner = Some(Id(1));
 		let channel = Id(20);
@@ -3025,7 +3028,7 @@ mod tests {
 			streamer: Id(streamer),
 			stream_request,
 		};
-		for (streamer, request) in [(2, 8), (3, 9)] {
+		for (streamer, request) in [(2, 8), (3, 9), (5, 11), (6, 12)] {
 			if streamer == 3 {
 				assert!(matches!(
 					calls.stream_packet(watch(streamer, 8), owner),
@@ -3623,10 +3626,10 @@ mod tests {
 			})
 		));
 
-		// Rolling back a failed ninth stop also restores the oldest record it
+		// Rolling back a failed stop at capacity also restores the oldest record it
 		// evicted: that stop's echo stays suppressed, the failed stop's does not.
 		events.lock().unwrap().clear();
-		for user in 10..18u64 {
+		for user in 9..18u64 {
 			calls
 				.stream_packet(
 					Command::WatchStream {
@@ -3655,8 +3658,8 @@ mod tests {
 				Command::WatchStream {
 					channel: Id(20),
 					request: 9,
-					stream_request: 18,
-					streamer: Id(18),
+					stream_request: 26,
+					streamer: Id(26),
 				},
 				Some(Id(1)),
 			)
@@ -3666,22 +3669,31 @@ mod tests {
 				Command::StopWatching {
 					channel: Id(20),
 					request: 9,
-					stream_request: 18,
+					stream_request: 26,
 				},
 				Some(Id(1)),
 			)
 			.unwrap();
 		calls.watch_stop_send_failed();
+		delete(&mut calls, br#"{"stream_key":"call:20:9"}"#);
+		assert!(matches!(
+			events.lock().unwrap().pop(),
+			Some(Event::Voice(voice::Event::ParticipantStream {
+				user: Id(9),
+				streaming: false,
+				..
+			}))
+		));
 		delete(&mut calls, br#"{"stream_key":"call:20:10"}"#);
 		assert!(
 			events.lock().unwrap().is_empty(),
 			"the evicted record is restored by the rollback"
 		);
-		delete(&mut calls, br#"{"stream_key":"call:20:18"}"#);
+		delete(&mut calls, br#"{"stream_key":"call:20:26"}"#);
 		assert!(matches!(
 			events.lock().unwrap().pop().unwrap(),
 			Event::Voice(voice::Event::ParticipantStream {
-				user: Id(18),
+				user: Id(26),
 				streaming: false,
 				..
 			})

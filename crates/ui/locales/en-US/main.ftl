@@ -49,7 +49,7 @@ general-open-at-startup = Open Serein when your computer starts
 general-open-at-startup-description = Serein signs in and connects in the background.
 general-start-minimized = Start minimized
 general-start-minimized-description = Start in the background, out of your way.
-general-startup-unavailable = Automatic startup is available on Windows and macOS.
+general-startup-unavailable = Automatic startup is available on Windows, macOS and Linux.
 general-window = Window
 general-hide-decorations = No title bar
 general-hide-decorations-description = For tiling window managers: remove every title bar and border, including Serein's own. Move, resize and close Serein with your window manager.
@@ -4236,6 +4236,29 @@ toasts-show-dismiss = Dismiss
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = on top
+# Host-owned updater status
+updates-not-checked = Updates have not been checked yet.
+updates-status-channel-not-checked = Updates have not been checked on this channel yet.
+updates-status-demo-available = Synthetic preview: Serein 99.0.0 is available. No network request was made.
+updates-status-demo-ready = Synthetic preview: update ready to restart. No files were downloaded.
+updates-status-demo-restart = Synthetic preview: restart simulated. No installation was changed.
+updates-status-preferences-required = Load update preferences or choose your update settings to enable checking.
+updates-status-downloaded = Update downloaded and verified. Restart when you are ready.
+updates-status-ready = Update ready. Close Serein to install and restart.
+updates-status-newer-copy = The Serein copy being replaced is newer than this update. Quit this copy and open the installed one.
+updates-status-version-check = Could not compare the update with the installed copy of Serein.
+updates-status-worker-stopped = The update worker stopped. Please try again.
+updates-status-preparing = Preparing to restart…
+updates-status-downloading = Downloading Serein { $version }…
+updates-status-rate-limited = Please wait one minute between update checks.
+updates-status-checking = Checking for updates…
+updates-status-up-to-date = Serein is up to date on this channel.
+updates-status-available-flatpak = Serein { $version } is available. Update with `{ $command }` or your Software center.
+updates-status-available-nix = Serein { $version } is available. Update it through Nix.
+updates-status-available-command = Serein { $version } is available. Run `{ $command }` to update.
+updates-status-available = Serein { $version } is available.
+updates-status-failed = Update failed: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Restart to update
 # Context: shows_update_banner
@@ -4244,10 +4267,6 @@ updates-shows-update-banner-update-available = Update available
 updates-shows-update-banner-updating = Updating…
 # Context: update_banner
 updates-update-banner-dismiss-update = Dismiss update
-# Context: update_install
-updates-update-install-newer-copy = The Serein copy being replaced is newer than this update. Quit this copy and open the installed one.
-# Context: update_install
-updates-update-install-version-check = Could not compare the update with the installed copy of Serein.
 # Context: update_settings
 updates-update-settings-auto-update = Auto update
 # Context: update_settings
@@ -4322,6 +4341,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = In this update
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Update checks are disabled in debug builds.
+
+updates-helper-exited-with-code = The update helper exited before it was ready (exit code { $code }). Serein will remain open.
+updates-helper-exited = The update helper exited before it was ready. Serein will remain open.
+updates-helper-did-not-start-within-seconds = The update helper did not start within { $seconds } seconds. Serein will remain open.
+updates-helper-output = Helper output: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5576,6 +5600,7 @@ voice-turn-on-noise-suppression = Turn on noise suppression
 voice-noise-suppression-detail = Noise suppression reduces keyboard noise, breathing and fans locally.
 voice-noise-suppression-unavailable = Noise suppression is unavailable in this build or preview.
 voice-fullscreen = Fullscreen
+voice-view-fullscreen = View video in fullscreen
 voice-view-screen-share-fullscreen = View this screen share in fullscreen
 voice-exit-fullscreen = Exit fullscreen
 voice-exit-fullscreen-esc = Exit fullscreen (Esc)
@@ -6567,6 +6592,9 @@ voice-camera-not-found = No cameras found. Check the camera connection or virtua
 voice-camera-loaded = Cameras loaded
 voice-camera-discovery-stopped = Camera device discovery stopped
 voice-camera-discovery-failed = Camera device discovery failed
+voice-camera-portal-unavailable = The default camera requires the desktop Camera portal and PipeWire.
+voice-camera-pipewire-failed = Could not start the camera through PipeWire.
+voice-camera-portal-denied = Camera access was denied or canceled.
 keybinds-status-ready = Global voice keybinds are enabled.
 keybinds-status-disabled = Global keybinds are off. Shortcuts work while Serein is focused.
 keybinds-status-wayland-pending = Approve the global voice keybinds in your desktop's dialog.
@@ -7150,6 +7178,33 @@ role-permissions-voice-messages = Send Voice Messages
 role-permissions-voice-messages-detail = Allows members to send voice messages.
 role-permissions-voice-status = Set Voice Channel Status
 role-permissions-voice-status-detail = Allows members to create and change the status of a voice channel.
+
+watch-controls = Stream controls
+watch-rate = Display frame rate (fps)
+watch-stats = Stream statistics
+watch-dropped = Dropped frames
+watch-fit = Fit to window
+watch-detached = Open in separate window
+watch-floating = Picture in picture
+watch-theater = Theater mode
+watch-fullscreen = Fullscreen
+
+screen-audio-default = Default
+screen-audio-apps = Selected apps
+screen-audio-process-tree = Audio includes child processes of selected apps, even those started later.
+screen-audio-no-apps = No apps found. Start playback and refresh.
+screen-audio-select-all = Select all listed apps
+screen-audio-share = Share sound
+
+screen-private-preview = Private preview
+screen-private-paused = Sharing paused
+screen-replacement-refused = The new source could not be shared. Sharing is still paused.
+screen-private-resume = Resume
+screen-private-current = Still sharing
+screen-private-silent = No shared audio
+screen-private-back = Back
+screen-private-motion = Smooth motion
+screen-private-detail = Clear text
 
 active-threads-none = There are no active threads in this server.
 

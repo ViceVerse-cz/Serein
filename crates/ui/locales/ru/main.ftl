@@ -49,7 +49,7 @@ general-open-at-startup = Открывать Serein при запуске ком
 general-open-at-startup-description = Serein входит в аккаунт и подключается в фоновом режиме.
 general-start-minimized = Запускать свёрнутым
 general-start-minimized-description = Запускаться в фоне, чтобы не мешать.
-general-startup-unavailable = Автоматический запуск доступен в Windows и macOS.
+general-startup-unavailable = Автоматический запуск доступен в Windows, macOS и Linux.
 general-window = Окно
 general-hide-decorations = Без заголовка окна
 general-hide-decorations-description = Для тайловых оконных менеджеров: убирает все заголовки и рамки, включая собственный заголовок Serein. Перемещайте, изменяйте размер и закрывайте Serein средствами оконного менеджера.
@@ -4212,6 +4212,29 @@ toasts-show-dismiss = Закрыть
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = сверху
+# Host-owned updater status
+updates-not-checked = Проверка обновлений ещё не выполнялась.
+updates-status-channel-not-checked = Проверка обновлений в этом канале ещё не выполнялась.
+updates-status-demo-available = Тестовый предпросмотр: доступен Serein 99.0.0. Сетевой запрос не отправлялся.
+updates-status-demo-ready = Тестовый предпросмотр: обновление готово к перезапуску. Файлы не скачивались.
+updates-status-demo-restart = Тестовый предпросмотр: перезапуск имитирован. Установка не изменена.
+updates-status-preferences-required = Загрузите параметры обновления или выберите настройки, чтобы включить проверку.
+updates-status-downloaded = Обновление скачано и проверено. Перезапустите приложение, когда вам будет удобно.
+updates-status-ready = Обновление готово. Закройте Serein для установки и перезапуска.
+updates-status-newer-copy = Заменяемая копия Serein новее этого обновления. Закройте эту копию и откройте установленную.
+updates-status-version-check = Не удалось сравнить обновление с установленной копией Serein.
+updates-status-worker-stopped = Процесс обновления остановился. Попробуйте снова.
+updates-status-preparing = Подготовка к перезапуску…
+updates-status-downloading = Загрузка Serein { $version }…
+updates-status-rate-limited = Подождите минуту между проверками обновлений.
+updates-status-checking = Проверка обновлений…
+updates-status-up-to-date = В этом канале установлена актуальная версия Serein.
+updates-status-available-flatpak = Доступен Serein { $version }. Обновите с помощью `{ $command }` или центра приложений.
+updates-status-available-nix = Доступен Serein { $version }. Обновите его через Nix.
+updates-status-available-command = Доступен Serein { $version }. Для обновления выполните `{ $command }`.
+updates-status-available = Доступен Serein { $version }.
+updates-status-failed = Не удалось обновить приложение: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Перезапустить для обновления
 # Context: shows_update_banner
@@ -4220,10 +4243,6 @@ updates-shows-update-banner-update-available = Доступно обновлен
 updates-shows-update-banner-updating = Обновление…
 # Context: update_banner
 updates-update-banner-dismiss-update = Скрыть уведомление об обновлении
-# Context: update_install
-updates-update-install-newer-copy = Заменяемая копия Serein новее этого обновления. Закройте эту копию и откройте установленную.
-# Context: update_install
-updates-update-install-version-check = Не удалось сравнить обновление с установленной копией Serein.
 # Context: update_settings
 updates-update-settings-auto-update = Автоматическое обновление
 # Context: update_settings
@@ -4298,6 +4317,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = В этом обновлении
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Проверки обновлений отключены в отладочных сборках.
+
+updates-helper-exited-with-code = Помощник обновления завершился до готовности (код выхода { $code }). Serein останется открытым.
+updates-helper-exited = Помощник обновления завершился до готовности. Serein останется открытым.
+updates-helper-did-not-start-within-seconds = Помощник обновления не запустился за { $seconds } секунд. Serein останется открытым.
+updates-helper-output = Вывод помощника: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5534,6 +5558,7 @@ voice-turn-on-noise-suppression = Включить шумоподавление
 voice-noise-suppression-detail = Шумоподавление локально убирает шум клавиатуры, дыхания и вентиляторов.
 voice-noise-suppression-unavailable = Шумоподавление недоступно в этой сборке или в превью.
 voice-fullscreen = Во весь экран
+voice-view-fullscreen = Открыть видео во весь экран
 voice-view-screen-share-fullscreen = Открыть трансляцию экрана во весь экран
 voice-exit-fullscreen = Выйти из полноэкранного режима
 voice-exit-fullscreen-esc = Выйти из полноэкранного режима (Esc)
@@ -6565,6 +6590,9 @@ voice-camera-not-found = Камеры не найдены. Проверьте п
 voice-camera-loaded = Список камер загружен
 voice-camera-discovery-stopped = Поиск камер остановлен
 voice-camera-discovery-failed = Ошибка поиска камер
+voice-camera-portal-unavailable = Для использования камеры по умолчанию нужны портал камеры рабочего стола и PipeWire.
+voice-camera-pipewire-failed = Не удалось запустить камеру через PipeWire.
+voice-camera-portal-denied = Доступ к камере отклонён или отменён.
 keybinds-status-ready = Глобальные голосовые сочетания клавиш включены.
 keybinds-status-disabled = Глобальные сочетания выключены. Они работают, когда окно Serein активно.
 keybinds-status-wayland-pending = Одобрите глобальные голосовые сочетания в диалоге рабочего стола.
@@ -7150,6 +7178,34 @@ role-permissions-voice-messages = Отправлять голосовые соо
 role-permissions-voice-messages-detail = Позволяет участникам отправлять голосовые сообщения.
 role-permissions-voice-status = Менять статус голосового канала
 role-permissions-voice-status-detail = Позволяет участникам создавать и менять статус голосового канала.
+
+watch-controls = Управление трансляцией
+watch-rate = Частота отображения (кадр/с)
+watch-stats = Статистика трансляции
+watch-dropped = Пропущено кадров
+watch-fit = По размеру окна
+watch-detached = Открыть в отдельном окне
+watch-floating = Картинка в картинке
+watch-theater = Режим кинотеатра
+watch-fullscreen = На весь экран
+
+screen-audio-default = По умолчанию
+screen-audio-apps = Выбранные приложения
+screen-audio-process-tree = Передаётся и звук дочерних процессов выбранных приложений, даже если они запущены позже.
+screen-audio-no-apps = Приложения не найдены. Запустите воспроизведение и обновите список.
+screen-audio-select-all = Выбрать все приложения из списка
+screen-audio-share = Передавать звук
+
+screen-private-preview = Личный предпросмотр
+screen-private-paused = Трансляция приостановлена
+screen-replacement-refused = Не удалось начать трансляцию нового источника. Трансляция остаётся на паузе.
+screen-private-resume = Возобновить
+screen-private-current = Трансляция продолжается
+screen-private-silent = Без звука
+screen-private-back = Назад
+screen-private-motion = Плавное движение
+screen-private-detail = Чёткий текст
+
 active-threads-none = На этом сервере нет активных веток.
 channel-menu-context-move-to = Переместить в…
 channel-menu-context-no-category = Без категории

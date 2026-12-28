@@ -31,6 +31,7 @@ impl AlternativeView {
 	) -> egui::Rect {
 		let (pos, galley, response) =
 			egui::Label::new(egui::RichText::new(self.text.as_ref()).size(16.0))
+				.wrap()
 				.selectable(false)
 				.layout_in_ui(ui);
 		surface.run(ui, &response, pos, galley, Vec::new());

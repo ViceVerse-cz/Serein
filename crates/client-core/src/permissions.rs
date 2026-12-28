@@ -927,7 +927,10 @@ impl State {
 		let Some(message) = self.timeline.get(message) else {
 			return false;
 		};
-		if message.channel != channel || message.reactions.is_none() {
+		if message.channel != channel
+			|| (message.reactions.is_none()
+				&& (emoji.is_some() || self.reactions.display(message).is_none()))
+		{
 			return false;
 		}
 		let existing = emoji.is_some_and(|emoji| {

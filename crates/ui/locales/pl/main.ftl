@@ -49,7 +49,7 @@ general-open-at-startup = Uruchamiaj Serein przy starcie systemu
 general-open-at-startup-description = Serein loguje się i łączy w tle.
 general-start-minimized = Uruchamiaj w tle
 general-start-minimized-description = Uruchamiaj aplikację w tle, bez otwierania okna.
-general-startup-unavailable = Automatyczne uruchamianie jest dostępne w systemach Windows i macOS.
+general-startup-unavailable = Automatyczne uruchamianie jest dostępne w systemach Windows, macOS i Linux.
 general-window = Okno
 general-hide-decorations = Bez paska tytułu
 general-hide-decorations-description = Dla kafelkowych menedżerów okien. Ukrywa wszystkie paski tytułu i obramowania, również w Serein. Przenoś, zamykaj i zmieniaj rozmiar okna za pomocą menedżera okien.
@@ -4077,6 +4077,29 @@ toasts-show-dismiss = Zamknij
 ## crates/ui/src/updates.rs
 # Context: shows_update_banner
 updates-shows-update-banner-on-top = na wierzchu
+# Host-owned updater status
+updates-not-checked = Nie sprawdzono jeszcze dostępności aktualizacji.
+updates-status-channel-not-checked = Nie sprawdzono jeszcze dostępności aktualizacji na tym kanale.
+updates-status-demo-available = Podgląd testowy: dostępny jest Serein 99.0.0. Nie wysłano żądania sieciowego.
+updates-status-demo-ready = Podgląd testowy: aktualizacja jest gotowa do ponownego uruchomienia. Nie pobrano plików.
+updates-status-demo-restart = Podgląd testowy: zasymulowano ponowne uruchomienie. Nie zmieniono instalacji.
+updates-status-preferences-required = Wczytaj preferencje aktualizacji lub wybierz ustawienia aktualizacji, aby włączyć sprawdzanie.
+updates-status-downloaded = Aktualizacja została pobrana i zweryfikowana. Uruchom aplikację ponownie w dogodnym momencie.
+updates-status-ready = Aktualizacja jest gotowa. Zamknij Serein, aby ją zainstalować i ponownie uruchomić aplikację.
+updates-status-newer-copy = Kopia Serein, która miałaby zostać zastąpiona, jest nowsza niż ta aktualizacja. Zamknij tę kopię i otwórz zainstalowaną.
+updates-status-version-check = Nie udało się porównać aktualizacji z zainstalowaną kopią Serein.
+updates-status-worker-stopped = Proces aktualizacji został zatrzymany. Spróbuj ponownie.
+updates-status-preparing = Przygotowywanie do ponownego uruchomienia…
+updates-status-downloading = Pobieranie Serein { $version }…
+updates-status-rate-limited = Odczekaj minutę przed ponownym sprawdzeniem aktualizacji.
+updates-status-checking = Sprawdzanie aktualizacji…
+updates-status-up-to-date = Masz aktualną wersję Serein na tym kanale.
+updates-status-available-flatpak = Dostępny jest Serein { $version }. Zaktualizuj aplikację poleceniem `{ $command }` lub w centrum oprogramowania.
+updates-status-available-nix = Dostępny jest Serein { $version }. Zaktualizuj aplikację za pomocą Nix.
+updates-status-available-command = Dostępny jest Serein { $version }. Aby zaktualizować aplikację, uruchom `{ $command }`.
+updates-status-available = Dostępny jest Serein { $version }.
+updates-status-failed = Aktualizacja nie powiodła się: { $detail }
+
 # Context: shows_update_banner
 updates-shows-update-banner-restart-to-update = Uruchom ponownie, aby zaktualizować
 # Context: shows_update_banner
@@ -4085,10 +4108,6 @@ updates-shows-update-banner-update-available = Dostępna aktualizacja
 updates-shows-update-banner-updating = Aktualizowanie…
 # Context: update_banner
 updates-update-banner-dismiss-update = Ukryj powiadomienie o aktualizacji
-# Context: update_install
-updates-update-install-newer-copy = Kopia Serein, która miałaby zostać zastąpiona, jest nowsza niż ta aktualizacja. Zamknij tę kopię i otwórz zainstalowaną.
-# Context: update_install
-updates-update-install-version-check = Nie udało się porównać aktualizacji z zainstalowaną kopią Serein.
 # Context: update_settings
 updates-update-settings-auto-update = Automatyczna aktualizacja
 # Context: update_settings
@@ -4163,6 +4182,11 @@ updates-update-settings-timings-stages-and-failures-in-one-local-file-no-account
 updates-update-log-in-this-update = W tej aktualizacji
 # Context: update_settings
 updates-update-settings-update-checks-are-disabled-in-debug-builds = Sprawdzanie aktualizacji jest wyłączone w kompilacjach diagnostycznych.
+
+updates-helper-exited-with-code = Pomocnik aktualizacji zakończył działanie, zanim był gotowy (kod wyjścia { $code }). Serein pozostanie otwarty.
+updates-helper-exited = Pomocnik aktualizacji zakończył działanie, zanim był gotowy. Serein pozostanie otwarty.
+updates-helper-did-not-start-within-seconds = Pomocnik aktualizacji nie uruchomił się w ciągu { $seconds } sekund. Serein pozostanie otwarty.
+updates-helper-output = Wyjście pomocnika: { $output }
 
 ## crates/ui/src/user_menu.rs
 # Context: contents
@@ -5620,6 +5644,7 @@ voice-turn-on-noise-suppression = Włącz tłumienie szumów
 voice-noise-suppression-detail = Tłumienie szumów lokalnie ogranicza dźwięki klawiatury, oddechu i wentylatorów.
 voice-noise-suppression-unavailable = Tłumienie szumów jest niedostępne w tej kompilacji lub podglądzie.
 voice-fullscreen = Pełny ekran
+voice-view-fullscreen = Wyświetl wideo na pełnym ekranie
 voice-view-screen-share-fullscreen = Wyświetl ten udostępniany ekran na pełnym ekranie
 voice-exit-fullscreen = Zamknij pełny ekran
 voice-exit-fullscreen-esc = Zamknij pełny ekran (Esc)
@@ -6553,6 +6578,9 @@ voice-camera-not-found = Nie znaleziono kamer. Sprawdź połączenie kamery lub 
 voice-camera-loaded = Wczytano listę kamer
 voice-camera-discovery-stopped = Wyszukiwanie kamer zostało przerwane
 voice-camera-discovery-failed = Wyszukiwanie kamer nie powiodło się
+voice-camera-portal-unavailable = Domyślna kamera wymaga portalu kamery środowiska graficznego i PipeWire.
+voice-camera-pipewire-failed = Nie udało się uruchomić kamery przez PipeWire.
+voice-camera-portal-denied = Odmówiono dostępu do kamery lub go anulowano.
 keybinds-status-ready = Globalne skróty głosowe są włączone.
 keybinds-status-disabled = Globalne skróty są wyłączone. Skróty działają, gdy okno Serein jest aktywne.
 keybinds-status-wayland-pending = Zatwierdź globalne skróty głosowe w oknie dialogowym środowiska graficznego.
@@ -7147,6 +7175,34 @@ role-permissions-voice-messages = Wysyłanie wiadomości głosowych
 role-permissions-voice-messages-detail = Umożliwia członkom wysyłanie wiadomości głosowych.
 role-permissions-voice-status = Ustawianie statusu kanału głosowego
 role-permissions-voice-status-detail = Umożliwia członkom tworzenie i zmianę statusu kanału głosowego.
+
+watch-controls = Sterowanie transmisją
+watch-rate = Liczba wyświetlanych klatek na sekundę
+watch-stats = Statystyki transmisji
+watch-dropped = Pominięte klatki
+watch-fit = Dopasuj do okna
+watch-detached = Otwórz w osobnym oknie
+watch-floating = Obraz w obrazie
+watch-theater = Tryb kinowy
+watch-fullscreen = Pełny ekran
+
+screen-audio-default = Domyślne
+screen-audio-apps = Wybrane aplikacje
+screen-audio-process-tree = Udostępniany jest też dźwięk procesów potomnych wybranych aplikacji, nawet jeśli uruchomią się później.
+screen-audio-no-apps = Nie znaleziono aplikacji. Włącz odtwarzanie i odśwież listę.
+screen-audio-select-all = Wybierz wszystkie aplikacje z listy
+screen-audio-share = Udostępnij dźwięk
+
+screen-private-preview = Prywatny podgląd
+screen-private-paused = Udostępnianie wstrzymane
+screen-replacement-refused = Nie udało się udostępnić nowego źródła. Udostępnianie pozostaje wstrzymane.
+screen-private-resume = Wznów
+screen-private-current = Nadal udostępniasz
+screen-private-silent = Bez dźwięku
+screen-private-back = Wstecz
+screen-private-motion = Płynny ruch
+screen-private-detail = Wyraźny tekst
+
 active-threads-none = Na tym serwerze nie ma aktywnych wątków.
 channel-menu-context-move-to = Przenieś do…
 channel-menu-context-no-category = Bez kategorii
