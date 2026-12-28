@@ -1204,7 +1204,19 @@ impl State {
 			Err(failure) => {
 				if failure.ends_session() {
 					self.fail(failure);
-				} else if let Some((channel, ..)) = channels.first() {
+				} else if let Some((channel, ..)) =
+					channels.iter().find(|(channel, epoch, target)| {
+						self.read_state
+							.entries
+							.get(channel)
+							.map_or(0, |(_, current)| *current)
+							== *epoch
+							&& self
+								.read_state
+								.row(*channel)
+								.flatten()
+								.is_none_or(|id| id < *target)
+					}) {
 					self.read_state.status = Some((
 						*channel,
 						match failure {
@@ -1507,6 +1519,46 @@ mod navigation_tests {
 			})
 			.unwrap();
 		state
+	}
+	#[test]
+	fn bulk_failure_never_reports_an_authoritatively_confirmed_channel() {
+		for ack_first in [false, true] {
+			let mut state = with_unread_dms(2);
+			let Command::MarkAllRead { request, channels } = state.prepare_mark_all_read().unwrap()
+			else {
+				panic!("bulk read")
+			};
+			assert_eq!(channels.len(), 2);
+			let (channel, target) = channels[0];
+			let ack = Event::Ack {
+				channel,
+				message: Some(target),
+				manual: false,
+				mention_count: None,
+				version: None,
+			};
+			let failure = Event::AllAck {
+				request,
+				acked: 0,
+				result: Err(Failure::Ambiguous),
+			};
+			if ack_first {
+				state.apply_read_state(ack).unwrap();
+				state.apply_read_state(failure).unwrap();
+				assert!(
+					state.read_state.status(channels[1].0).is_some(),
+					"the remaining failed channel receives the warning"
+				);
+			} else {
+				state.apply_read_state(failure).unwrap();
+				state.apply_read_state(ack).unwrap();
+			}
+			assert!(
+				state.read_state.status(channel).is_none(),
+				"confirmed channel cannot report failure regardless of arrival order"
+			);
+			assert_eq!(state.unread(channel), Some(false));
+		}
 	}
 	#[test]
 	fn mark_all_read_keeps_ack_positions_when_a_pending_channel_is_forgotten() {

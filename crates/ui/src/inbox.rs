@@ -281,9 +281,7 @@ impl InboxUi {
 									if start + height <= ui.clip_rect().top()
 										|| start >= ui.clip_rect().bottom()
 									{
-										ui.add_space(
-											(height - ui.spacing().item_spacing.y).max(0.0),
-										);
+										skip_card(ui, height);
 										continue;
 									}
 									let Some(channel) = state.channel(row.channel) else {
@@ -480,16 +478,18 @@ impl InboxUi {
 			*self = Self::default();
 			ctx.request_repaint();
 		} else if all {
-			if let Some(command) =
-				state.prepare_inbox_page_read(scope, self.filter, &self.visible_read_rows(&visible))
-			{
+			let rows = self.visible_read_rows(&visible);
+			self.visible = visible;
+			if let Some(command) = state.prepare_inbox_page_read(scope, self.filter, &rows) {
 				commands.push(command);
 			}
 		} else if let Some(channel) = mark {
+			self.visible = visible;
 			if let Some(command) = state.prepare_mark_inbox_read(scope, self.filter, channel) {
 				commands.push(command);
 			}
 		} else if let Some(row) = target {
+			self.visible = visible;
 			match state.open_inbox_row(scope, self.filter, row) {
 				Ok(command) => {
 					commands.extend(command);
@@ -518,6 +518,10 @@ impl InboxUi {
 		}
 		None
 	}
+}
+
+fn skip_card(ui: &mut egui::Ui, height: f32) {
+	ui.add_space(height);
 }
 
 fn message_preview(
@@ -747,6 +751,106 @@ mod tests {
 		frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, "");
 		assert!(!inbox.is_open());
 		assert!(inbox.page.rows.is_empty());
+	}
+	#[test]
+	fn inbox_skipped_cards_preserve_measured_cursor_geometry() {
+		let ctx = egui::Context::default();
+		let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+			let start = ui.next_widget_position().y;
+			egui::Frame::new().inner_margin(10).show(ui, |ui| {
+				ui.label("rendered conversation");
+			});
+			ui.add_space(6.0);
+			let end = ui.next_widget_position().y;
+			let measured = end - start;
+			for _ in 0..20 {
+				skip_card(ui, measured);
+			}
+			let actual = ui.next_widget_position().y - end;
+			assert!(
+				(actual - 20.0 * measured).abs() < 1.0,
+				"virtual offsets drift: {actual} vs {}",
+				20.0 * measured
+			);
+		});
+		out.drop_without_applying_deltas();
+	}
+	#[test]
+	fn inbox_action_frames_replace_previous_visible_rows_even_when_ack_fails() {
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let mut state = test_support::notification_demo_state();
+		let mut inbox = InboxUi::default();
+		let mut commands = Vec::new();
+		let entry = frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			vec![],
+			&mut commands,
+			&translate("inbox-title"),
+		)
+		.unwrap();
+		frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			click(entry),
+			&mut commands,
+			"",
+		);
+		let button = frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			vec![],
+			&mut commands,
+			&translate("inbox-mark-visible-read"),
+		)
+		.unwrap();
+		let rendered = inbox.visible.clone();
+		assert!(rendered.len() >= 2);
+		// Model a viewport that showed only the first row on the previous frame.
+		// The following actual action draws both rows; the newly entered row
+		// must not be sent, but it must become part of the next snapshot.
+		inbox.visible.truncate(1);
+		frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			click(button),
+			&mut commands,
+			"",
+		);
+		let [Command::MarkAllRead { request, channels }] = commands.as_slice() else {
+			panic!("one acknowledgement")
+		};
+		assert_eq!(channels.len(), 1);
+		assert_eq!(
+			inbox.visible, rendered,
+			"the action frame must replace the viewport snapshot"
+		);
+		state
+			.apply_read_state(client_core::read_state::Event::AllAck {
+				request: *request,
+				acked: 0,
+				result: Err(client_core::auth::Failure::Ambiguous),
+			})
+			.unwrap();
+		commands.clear();
+		// No intervening idle frame: the next click uses both actually drawn rows.
+		frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			click(button),
+			&mut commands,
+			"",
+		);
+		let [Command::MarkAllRead { channels, .. }] = commands.as_slice() else {
+			panic!("one retry")
+		};
+		assert!(channels.iter().any(|(id, _)| *id == rendered[1].channel));
 	}
 	#[test]
 	fn inbox_page_read_button_only_sends_displayed_channel_ids() {
