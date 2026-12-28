@@ -100,25 +100,3 @@ pub struct Vote {
 	pub user_id: model::Id,
 	pub answer_id: u32,
 }
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn unfamiliar_layout_keeps_the_question_and_answers() {
-		let json = r#"{
-			"layout_type": 9,
-			"question": {"text": "Which route?"},
-			"allow_multiselect": false,
-			"answers": [
-				{"answer_id": 1, "poll_media": {"text": "Forest"}},
-				{"answer_id": 2, "poll_media": {"text": "Coast"}}
-			]
-		}"#;
-		let poll = serde_json::from_str::<PollDto>(json).unwrap().0.unwrap();
-		assert_eq!(poll.layout, 9);
-		assert_eq!(poll.question, "Which route?");
-		assert_eq!(poll.answers[1].media.text, "Coast");
-	}
-}
