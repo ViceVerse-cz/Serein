@@ -648,7 +648,7 @@ mod tests {
 	use super::ObjectRef;
 	use crate::object_ref::{NULL_OBJECT_PATH, NULL_PATH_STR};
 	use zbus::zvariant;
-	use zbus::{names::UniqueName, zbus::zvariant::ObjectPath};
+	use zbus::{names::UniqueName, zvariant::ObjectPath};
 	use zbus::zvariant::{serialized::Context, to_bytes, OwnedValue, Value, LE};
 
 	const TEST_OBJECT_PATH: &str = "/org/a11y/atspi/path/007";
