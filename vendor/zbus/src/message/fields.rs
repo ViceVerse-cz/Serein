@@ -104,6 +104,45 @@ impl<'de: 'f, 'f> Deserialize<'de> for Fields<'f> {
     }
 }
 
+// D-Bus reserves code zero. Peers may introduce other field codes.
+struct FieldEntry<'a>(Option<(FieldCode, Value<'a>)>);
+
+impl<'de> Deserialize<'de> for FieldEntry<'de> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct EntryVisitor;
+        impl<'de> Visitor<'de> for EntryVisitor {
+            type Value = FieldEntry<'de>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a D-Bus header field and its variant")
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                let code = seq
+                    .next_element()?
+                    .ok_or_else(|| A::Error::invalid_length(0, &self))?;
+                match code {
+                    FieldCode::Invalid => {
+                        Err(A::Error::custom("invalid D-Bus header field code 0"))
+                    }
+                    FieldCode::Unknown => {
+                        seq.next_element::<serde::de::IgnoredAny>()?
+                            .ok_or_else(|| A::Error::invalid_length(1, &self))?;
+                        Ok(FieldEntry(None))
+                    }
+                    _ => {
+                        let value = seq
+                            .next_element()?
+                            .ok_or_else(|| A::Error::invalid_length(1, &self))?;
+                        Ok(FieldEntry(Some((code, value))))
+                    }
+                }
+            }
+        }
+        deserializer.deserialize_tuple(2, EntryVisitor)
+    }
+}
+
 struct FieldsVisitor;
 
 impl<'de> Visitor<'de> for FieldsVisitor {
@@ -118,8 +157,10 @@ impl<'de> Visitor<'de> for FieldsVisitor {
         V: SeqAccess<'de>,
     {
         let mut fields = Fields::new();
-        while let Some((code, value)) = visitor.next_element::<(FieldCode, Value<'de>)>()? {
+        while let Some(FieldEntry(entry)) = visitor.next_element()? {
+            let Some((code, value)) = entry else { continue };
             match code {
+                FieldCode::Invalid | FieldCode::Unknown => unreachable!(),
                 FieldCode::Path => {
                     fields.path = Some(ObjectPath::try_from(value).map_err(V::Error::custom)?)
                 }
@@ -285,5 +326,19 @@ impl QuickFields {
 
     pub fn unix_fds(&self) -> Option<u32> {
         self.unix_fds
+    }
+}
+
+#[cfg(test)]
+mod extension_fields_test {
+    use super::*;
+    use zvariant::{Endian, serialized::Context};
+
+    #[test]
+    fn extension_field_preserves_following_known_field() {
+        let fields = vec![(10u8, Value::from("extension")), (9, Value::from(2u32))];
+        let data = zvariant::to_bytes(Context::new_dbus(Endian::Little, 0), &fields).unwrap();
+        let (decoded, _): (Fields<'_>, _) = data.deserialize().unwrap();
+        assert_eq!(decoded.unix_fds, Some(2));
     }
 }
