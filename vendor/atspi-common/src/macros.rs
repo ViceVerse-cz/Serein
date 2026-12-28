@@ -369,9 +369,7 @@ macro_rules! generic_event_test_case {
 				event_struct.path().as_str(),
 				<$type as crate::events::DBusMember>::DBUS_MEMBER,
 			)
-			.unwrap()
 			.sender(event_struct.sender().as_str())
-			.unwrap()
 			.build(&(body,))
 			.unwrap();
 			let header = body2.header();
@@ -441,9 +439,7 @@ macro_rules! zbus_message_qtspi_test_case {
         ev.interface(),
         ev.member(),
       )
-        .unwrap()
         .sender(":0.0")
-        .unwrap()
         .build(&(qt,))
         .unwrap();
           <$type>::try_from(&msg).expect("Should be able to use an EventBodyQtOwned for any type whose BusProperties::Body = EventBodyOwned");
@@ -464,9 +460,7 @@ macro_rules! zbus_message_qtspi_test_case {
         ev.interface(),
         ev.member(),
       )
-        .unwrap()
         .sender(":0.0")
-        .unwrap()
         .build(&(qt,))
         .unwrap();
         assert_matches!(Event::try_from(&msg), Ok(_));
@@ -518,9 +512,7 @@ macro_rules! zbus_message_test_case {
 				"org.a11y.atspi.technically.valid",
 				"MadeUpMember",
 			)
-			.unwrap()
 			.sender(":0.0")
-			.unwrap()
 			.build(&())
 			.unwrap();
 			let event = <$type>::try_from(&fake_msg);
@@ -537,9 +529,7 @@ macro_rules! zbus_message_test_case {
 				"org.a11y.atspi.technically.valid",
 				"MadeUpMember",
 			)
-			.unwrap()
 			.sender(":0.0")
-			.unwrap()
 			.build(&<$type>::default().body())
 			.unwrap();
 			let hdr = fake_msg.header();
@@ -555,9 +545,7 @@ macro_rules! zbus_message_test_case {
 				<$type as crate::events::DBusInterface>::DBUS_INTERFACE,
 				"MadeUpMember",
 			)
-			.unwrap()
 			.sender(":0.0")
-			.unwrap()
 			.build(&())
 			.unwrap();
 			let event = <$type>::try_from(&fake_msg);
@@ -572,9 +560,7 @@ macro_rules! zbus_message_test_case {
 				<$type as crate::events::DBusInterface>::DBUS_INTERFACE,
 				<$type as crate::events::DBusMember>::DBUS_MEMBER,
 			)
-			.unwrap()
 			.sender(":0.0")
-			.unwrap()
 			.build(&())
 			.unwrap();
 			let event = <$type>::try_from(&fake_msg);
@@ -591,9 +577,7 @@ macro_rules! zbus_message_test_case {
 				<$type as crate::events::DBusInterface>::DBUS_INTERFACE,
 				<$type as crate::events::DBusMember>::DBUS_MEMBER,
 			)
-			.unwrap()
 			.sender(":0.0")
-			.unwrap()
 			.build(&invalid_body)
 			.unwrap();
 			let event = <$type>::try_from(&fake_msg);
@@ -609,9 +593,7 @@ macro_rules! zbus_message_test_case {
 				"org.a11y.atspi.accessible.technically.valid",
 				"FakeMember",
 			)
-			.unwrap()
 			.sender(":0.0")
-			.unwrap()
 			.build(&<$type>::default().body())
 			.unwrap();
 			let event = <$type>::try_from(&fake_msg);
@@ -628,9 +610,7 @@ macro_rules! zbus_message_test_case {
 				"org.a11y.atspi.accessible.technically.valid",
 				<$type as crate::events::DBusMember>::DBUS_MEMBER,
 			)
-			.unwrap()
 			.sender(":0.0")
-			.unwrap()
 			.build(&<$type>::default().body())
 			.unwrap();
 			let event = <$type>::try_from(&fake_msg);
@@ -646,9 +626,7 @@ macro_rules! zbus_message_test_case {
 				<$type as crate::events::DBusInterface>::DBUS_INTERFACE,
 				"MadeUpMember",
 			)
-			.unwrap()
 			.sender(":0.0")
-			.unwrap()
 			.build(&<$type>::default().body())
 			.unwrap();
 			let event = <$type>::try_from(&fake_msg);
@@ -721,9 +699,7 @@ macro_rules! event_wrapper_test_cases {
 				"org.a11y.atspi.technically.valid.lol",
 				<$ufet as crate::events::DBusMember>::DBUS_MEMBER,
 			)
-			.unwrap()
 			.sender(":0.0")
-			.unwrap()
 			.build(&<$ufet>::default().body())
 			.unwrap();
 
@@ -754,9 +730,7 @@ macro_rules! event_wrapper_test_cases {
 					<$ufet as crate::events::DBusInterface>::DBUS_INTERFACE,
 					"FakeFunctionLol",
 				)
-				.unwrap()
 				.sender(":0.0")
-				.unwrap()
 				.build(&<$ufet>::default().body())
 				.unwrap();
 				// As above, the `msg.try_into()?` is provided through the `impl_from_dbus_message` macro.
@@ -771,9 +745,7 @@ macro_rules! event_wrapper_test_cases {
 					"org.a11y.atspi.technically.allowed",
 					"FakeFunctionLol",
 				)
-				.unwrap()
 				.sender(":0.0")
-				.unwrap()
 				.build(&<$ufet>::default().body())
 				.unwrap();
 				// As above, the `msg.try_into()?` is provided through the `impl_from_dbus_message` macro.
@@ -791,9 +763,7 @@ macro_rules! event_wrapper_test_cases {
 					<$ufet as crate::events::DBusInterface>::DBUS_INTERFACE,
 					<$ufet as crate::events::DBusMember>::DBUS_MEMBER,
 				)
-				.unwrap()
 				.sender(":0.0")
-				.unwrap()
 				.build(&<$ufet>::default().body())
 				.unwrap();
 				// As above, the `msg.try_into()?` is provided through the `impl_from_dbus_message` macro.

@@ -882,7 +882,6 @@ mod test {
 		);
 
 		let msg = zbus::Message::signal("/", "org.a11y.atspi.Object", "StateChange")
-			.unwrap()
 			.build(&event)
 			.unwrap();
 
@@ -955,7 +954,6 @@ mod test {
 		);
 
 		let message = zbus::Message::signal("/", "org.a11y.atspi.Object", "StateChange")
-			.unwrap()
 			.build(&body)
 			.unwrap();
 
@@ -974,7 +972,6 @@ mod test {
 		let body = "hello";
 
 		let message = zbus::Message::signal("/bus/driver/zeenix", "org.Zbus", "TicketCheck")
-			.unwrap()
 			.build(&body)
 			.unwrap();
 

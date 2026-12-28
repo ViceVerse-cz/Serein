@@ -2174,7 +2174,7 @@ mod tests {
 		let (queries, mut pending) = tokio::sync::mpsc::channel(1);
 		let sample = {
 			let queries = queries.clone();
-			move || {
+			move || -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<Duration>> + Send>> {
 				let queries = queries.clone();
 				Box::pin(async move {
 					let (answer, receive) = tokio::sync::oneshot::channel();
