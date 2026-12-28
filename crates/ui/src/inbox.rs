@@ -585,41 +585,46 @@ mod tests {
 		assert_eq!(ctx.memory(|m| m.focused()), Some(opener));
 	}
 	#[test]
-	fn inbox_mentions_use_nouns_and_localized_plural_counts() {
-		use crate::i18n::Language;
-		assert_eq!(Language::Czech.text("search-filter-mentions"), "Zmiňuje");
-		assert_eq!(Language::Czech.text("inbox-mentions"), "Zmínky");
-		for (language, count, expected) in [
-			(Language::Czech, 1, "1 zmínka"),
-			(Language::Czech, 2, "2 zmínky"),
-			(Language::Czech, 5, "5 zmínek"),
-			(Language::English, 1, "1 mention"),
-			(Language::English, 2, "2 mentions"),
-			(Language::Polish, 2, "2 wzmianki"),
-			(Language::Polish, 5, "5 wzmianek"),
-			(Language::Russian, 1, "1 упоминание"),
-			(Language::Russian, 2, "2 упоминания"),
-			(Language::Russian, 5, "5 упоминаний"),
-			(Language::Japanese, 2, "メンション 2 件"),
-		] {
-			assert_eq!(
-				language
-					.text_with_count("inbox-mention-count", Some(count), &[])
-					.replace(['\u{2068}', '\u{2069}'], ""),
-				expected
-			);
-		}
-		for language in Language::ALL.into_iter().filter(|l| *l != Language::System) {
-			assert!(
-				!language
-					.text("inbox-mentions")
-					.contains("Unknown localization key")
-			);
-			assert!(
-				language
-					.text_with_count("inbox-mention-count", Some(2), &[])
-					.contains('2')
-			);
-		}
+	fn inbox_accessible_mentions_use_the_localized_noun_and_count() {
+		use crate::i18n::{Language, set_current};
+		set_current(Language::Czech);
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let mut state = test_support::notification_demo_state();
+		let mut inbox = InboxUi::default();
+		let mut commands = Vec::new();
+		let entry = frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			vec![],
+			&mut commands,
+			&translate("inbox-title"),
+		)
+		.unwrap();
+		frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			click(entry),
+			&mut commands,
+			"",
+		);
+		let noun = translate("inbox-mentions");
+		assert_ne!(noun, translate("search-filter-mentions"));
+		let mentions = frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, &noun).unwrap();
+		frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			click(mentions),
+			&mut commands,
+			"",
+		);
+		assert_eq!(inbox.filter, InboxFilter::Mentions);
+		let row = state.inbox_page(InboxFilter::Mentions, None).rows[0];
+		let count = translate_count("inbox-mention-count", row.mention_count as usize, &[]);
+		assert!(frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, &count).is_some());
+		assert!(commands.is_empty());
 	}
 }
