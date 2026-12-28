@@ -7241,3 +7241,4 @@ channels-roles-current = Aktuální role
 channels-roles-preview = Možné role podle zvolených odpovědí
 channels-roles-unknown = Informace o rolích nejsou dostupné
 channels-roles-default = Výchozí kanál
+channels-roles-cache-full = Pro zobrazení těchto podrobností uložte nebo zahoďte změny na jiném serveru. Všechny neuložené návrhy zůstanou zachovány.

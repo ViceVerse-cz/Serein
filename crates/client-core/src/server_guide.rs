@@ -128,18 +128,36 @@ pub struct ServerGuide {
 	sequence: u64,
 }
 impl ServerGuide {
-	fn entry(&mut self, guild: Id) -> &mut Entry {
+	fn evictable(&self, entry: &Entry) -> bool {
+		!entry.unsaved()
+			&& !entry.saving
+			&& entry.confirm.is_none()
+			&& entry.finished.is_empty()
+			&& !self.pending.as_ref().is_some_and(|p| p.0 == entry.guild)
+	}
+	fn blocked(&self, guild: Id) -> bool {
+		self.entries.len() >= MAX_SERVERS
+			&& !self
+				.entries
+				.iter()
+				.any(|e| e.guild == guild || self.evictable(e))
+	}
+	fn entry(&mut self, guild: Id) -> Option<&mut Entry> {
 		let entry = match self.entries.iter().position(|e| e.guild == guild) {
 			Some(at) => self.entries.remove(at),
 			None => {
 				if self.entries.len() >= MAX_SERVERS {
-					self.entries.remove(0);
+					let at = self
+						.entries
+						.iter()
+						.position(|entry| self.evictable(entry))?;
+					self.entries.remove(at);
 				}
 				Entry::new(guild)
 			}
 		};
 		self.entries.push(entry);
-		self.entries.last_mut().expect("just added")
+		self.entries.last_mut()
 	}
 	fn known(&mut self, guild: Id) -> Option<&mut Entry> {
 		self.entries.iter_mut().find(|e| e.guild == guild)
@@ -204,6 +222,10 @@ impl State {
 			(id, seq, Job::Confirm(chosen)) if *id == guild && *seq == request => Some(chosen),
 			_ => None,
 		}
+	}
+	/// The cache is full of drafts or in-flight work; preserve them rather than silently evicting.
+	pub fn server_guide_cache_blocked(&self, guild: Id) -> bool {
+		self.server_guide.blocked(guild)
 	}
 	pub fn server_guide(&self, guild: Id) -> Option<&Entry> {
 		self.server_guide.entries.iter().find(|e| e.guild == guild)
@@ -433,7 +455,7 @@ impl State {
 				if !wanted && !questions {
 					return None;
 				}
-				let entry = self.server_guide.entry(guild);
+				let entry = self.server_guide.entry(guild)?;
 				if questions && entry.prompts.is_none() && entry.prompts_error.is_none() {
 					(guild, Job::Prompts, Action::Prompts)
 				} else if wanted
@@ -896,5 +918,72 @@ mod tests {
 		assert!(state.server_pages(Id(100)).roles);
 		assert!(!state.member_questions_allowed(Id(100)));
 		assert!(poll(&mut state, Some(Page::Customize)).is_none());
+	}
+	#[test]
+	fn bounded_guide_cache_preserves_dirty_entries_and_recovers_after_discard() {
+		let mut state = state();
+		let original = state.guilds[0].clone();
+		let features = state.onboarding.gates.get(&Id(100)).unwrap().features;
+		for id in 101..=109 {
+			let mut guild = original.clone();
+			guild.id = Id(id);
+			state.guilds.push(guild);
+			state
+				.apply_onboarding(Event::Gates {
+					snapshot: false,
+					gates: vec![GuildGate {
+						guild: Id(id),
+						features: Some(features),
+						level: None,
+						member: None,
+						look: None,
+					}],
+				})
+				.unwrap();
+		}
+		state.invalidate_navigation();
+		let load = |state: &mut State, guild: Id| {
+			let Some(Command::Onboarding {
+				request,
+				action: OnboardingAction::Guide(Action::Prompts),
+				..
+			}) = state.poll_server_guide(Some(guild), Some(Page::Customize))
+			else {
+				panic!("expected prompts")
+			};
+			state.apply_server_guide(
+				guild,
+				request,
+				Ok(Outcome::Prompts(Some(Box::new(fixture())))),
+			);
+		};
+		load(&mut state, Id(100));
+		state.choose_answer(Id(100), Id(1), Id(10));
+		for id in 101..=108 {
+			load(&mut state, Id(id));
+		}
+		assert!(state.server_guide(Id(100)).unwrap().unsaved());
+		assert!(
+			state.server_guide(Id(101)).is_none(),
+			"oldest clean entry evicted"
+		);
+		assert_eq!(state.server_guide.entries.len(), MAX_SERVERS);
+		for id in 102..=108 {
+			state.choose_answer(Id(id), Id(1), Id(10));
+		}
+		assert!(state.server_guide_cache_blocked(Id(109)));
+		assert!(
+			state
+				.poll_server_guide(Some(Id(109)), Some(Page::Customize))
+				.is_none()
+		);
+		assert_eq!(state.server_guide.entries.len(), MAX_SERVERS);
+		assert!(state.server_guide.entries.iter().all(Entry::unsaved));
+		state.discard_answers(Id(104));
+		assert!(!state.server_guide_cache_blocked(Id(109)));
+		load(&mut state, Id(109));
+		assert!(state.server_guide(Id(104)).is_none());
+		assert!(state.server_guide(Id(100)).unwrap().unsaved());
+		assert_eq!(state.server_guide.entries.len(), MAX_SERVERS);
 	}
 }

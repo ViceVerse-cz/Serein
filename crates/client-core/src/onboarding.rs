@@ -323,12 +323,15 @@ impl State {
 	pub(crate) fn forget_server_onboarding(&mut self, guild: Id) {
 		self.server_guide.forget(guild);
 		self.onboarding.gates.remove(&guild);
-		self.onboarding.resources.retain(|id| {
-			!self
-				.channels
-				.iter()
-				.any(|c| c.id == *id && c.guild == Some(guild))
-		});
+		let channel_ids: BTreeSet<_> = self
+			.channels
+			.iter()
+			.filter(|c| c.guild == Some(guild))
+			.map(|c| c.id)
+			.collect();
+		self.onboarding
+			.resources
+			.retain(|id| !channel_ids.contains(id));
 		if self.onboarding.watch == Some(guild) {
 			self.onboarding.watch = None;
 		}

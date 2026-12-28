@@ -7198,3 +7198,4 @@ channels-roles-current = Rôles actuels
 channels-roles-preview = Rôles possibles selon les réponses choisies
 channels-roles-unknown = Informations sur les rôles indisponibles
 channels-roles-default = Salon par défaut
+channels-roles-cache-full = Enregistrez ou annulez vos modifications sur un autre serveur pour ouvrir ces détails. Tous les brouillons non enregistrés sont conservés.

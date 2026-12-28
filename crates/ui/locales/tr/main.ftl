@@ -7100,3 +7100,4 @@ channels-roles-current = Mevcut roller
 channels-roles-preview = Seçilen yanıtlara göre olası roller
 channels-roles-unknown = Rol bilgisi kullanılamıyor
 channels-roles-default = Varsayılan kanal
+channels-roles-cache-full = Bu ayrıntıları açmak için başka bir sunucudaki değişikliklerinizi kaydedin veya atın. Kaydedilmemiş tüm taslaklar korunur.

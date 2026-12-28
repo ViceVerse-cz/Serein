@@ -7122,3 +7122,4 @@ channels-roles-current = 현재 역할
 channels-roles-preview = 선택한 답변으로 받을 수 있는 역할
 channels-roles-unknown = 역할 정보를 사용할 수 없음
 channels-roles-default = 기본 채널
+channels-roles-cache-full = 이 세부 정보를 열려면 다른 서버에서 변경 사항을 저장하거나 취소하세요. 저장하지 않은 모든 초안이 유지됩니다.

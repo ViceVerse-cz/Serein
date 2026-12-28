@@ -7082,3 +7082,4 @@ channels-roles-current = 現在のロール
 channels-roles-preview = 選択した回答で付与される可能性のあるロール
 channels-roles-unknown = ロール情報を取得できません
 channels-roles-default = デフォルトチャンネル
+channels-roles-cache-full = この詳細を開くには、別のサーバーで変更を保存するか破棄してください。未保存の下書きはすべて保持されます。

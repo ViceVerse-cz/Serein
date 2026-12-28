@@ -7158,3 +7158,4 @@ channels-roles-current = Vai trò hiện tại
 channels-roles-preview = Vai trò có thể nhận từ câu trả lời đã chọn
 channels-roles-unknown = Không có thông tin vai trò
 channels-roles-default = Kênh mặc định
+channels-roles-cache-full = Lưu hoặc hủy thay đổi ở máy chủ khác để mở các chi tiết này. Mọi bản nháp chưa lưu đều được giữ lại.

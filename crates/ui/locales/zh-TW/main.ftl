@@ -7110,3 +7110,4 @@ channels-roles-current = 目前身分組
 channels-roles-preview = 所選答案可能授予的身分組
 channels-roles-unknown = 無法取得身分組資訊
 channels-roles-default = 預設頻道
+channels-roles-cache-full = 請在其他伺服器中儲存或捨棄變更，以開啟這些詳細資料。所有未儲存的草稿都會保留。

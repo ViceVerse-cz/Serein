@@ -7190,3 +7190,4 @@ channels-roles-current = Cargos atuais
 channels-roles-preview = Possíveis cargos das respostas selecionadas
 channels-roles-unknown = Informações sobre cargos indisponíveis
 channels-roles-default = Canal padrão
+channels-roles-cache-full = Salve ou descarte as alterações em outro servidor para abrir estes detalhes. Todos os rascunhos não salvos são preservados.

@@ -7292,3 +7292,4 @@ channels-roles-current = Current roles
 channels-roles-preview = Possible roles from selected answers
 channels-roles-unknown = Role information unavailable
 channels-roles-default = Default channel
+channels-roles-cache-full = Save or discard your changes in another server to open these details. All unsaved drafts are preserved.

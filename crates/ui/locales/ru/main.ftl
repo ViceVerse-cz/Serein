@@ -7272,3 +7272,4 @@ channels-roles-current = Текущие роли
 channels-roles-preview = Возможные роли по выбранным ответам
 channels-roles-unknown = Информация о ролях недоступна
 channels-roles-default = Канал по умолчанию
+channels-roles-cache-full = Сохраните или отмените изменения на другом сервере, чтобы открыть эти сведения. Все несохранённые черновики сохраняются.

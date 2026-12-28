@@ -7110,3 +7110,4 @@ channels-roles-current = 当前身份组
 channels-roles-preview = 所选答案可能授予的身份组
 channels-roles-unknown = 身份组信息不可用
 channels-roles-default = 默认频道
+channels-roles-cache-full = 请在其他服务器中保存或放弃更改，以打开这些详情。所有未保存的草稿都会保留。

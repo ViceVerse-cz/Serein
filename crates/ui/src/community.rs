@@ -872,6 +872,10 @@ impl MessagingUi {
 			self.server_menu.open_invite(state, guild, channel);
 		}
 		ui.add_space(20.0);
+		if state.server_guide_cache_blocked(guild) {
+			design::notice(ui, design::Level::Warning, "channels-roles-cache-full");
+			return;
+		}
 		let entry = state.server_guide(guild);
 		let error = entry.and_then(|entry| entry.guide_error);
 		if let Some(error) = error {
@@ -1312,6 +1316,9 @@ impl MessagingUi {
 			self.questions(ui, state, guild, commands);
 			return;
 		}
+		if state.member_questions_allowed(guild) && state.server_guide_cache_blocked(guild) {
+			design::notice(ui, design::Level::Warning, "channels-roles-cache-full");
+		}
 		let mut change = None;
 		let mut open = None;
 		browse(
@@ -1352,6 +1359,10 @@ impl MessagingUi {
 		}
 		let colors = design::palette(ui);
 		let demo = state.demo;
+		if state.server_guide_cache_blocked(guild) {
+			design::notice(ui, design::Level::Warning, "channels-roles-cache-full");
+			return;
+		}
 		let entry = state.server_guide(guild);
 		let error = entry.and_then(|entry| entry.prompts_error);
 		let mut retry = false;
@@ -1783,6 +1794,24 @@ fn browse(
 	}
 }
 
+/// One bounded line, including pasted CR/LF and Unicode line separators.
+fn topic_preview(topic: &str) -> String {
+	let mut result = String::new();
+	let mut separate = false;
+	for c in topic.chars().take(1024) {
+		if c.is_whitespace() {
+			separate = !result.is_empty();
+		} else {
+			if separate {
+				result.push(' ');
+				separate = false;
+			}
+			result.push(c);
+		}
+	}
+	result
+}
+
 fn browse_row(
 	ui: &mut egui::Ui,
 	state: &State,
@@ -1844,7 +1873,11 @@ fn browse_row(
 		.is_some_and(|g| state.onboarding_default_channel(g, channel.id));
 	let details = [
 		default.then(|| translate("channels-roles-default")),
-		channel.topic.clone().filter(|s| !s.is_empty()),
+		channel
+			.topic
+			.as_deref()
+			.map(topic_preview)
+			.filter(|s| !s.is_empty()),
 		active,
 	]
 	.into_iter()
@@ -2258,5 +2291,52 @@ mod tests {
 		assert_eq!(chosen.as_slice(), [Id(2)]);
 		assert_eq!(state.onboarding_member_roles(guild), before.as_deref());
 		assert!(state.server_guide(guild).unwrap().saving);
+	}
+	#[test]
+	fn browse_topic_preview_paints_one_line_inside_the_row() {
+		let state = test_support::chat_demo_state();
+		let mut channel = state.channel(Id(20)).unwrap().clone();
+		channel.topic = Some("  Topic first\r\nTopic second\u{2028}Topic third\n  ".into());
+		let ctx = egui::Context::default();
+		design::apply(&ctx);
+		let row = std::cell::Cell::new(Rect::NOTHING);
+		let output = ctx.run_ui(
+			egui::RawInput {
+				screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(550., 250.))),
+				..Default::default()
+			},
+			|ui| {
+				let start = ui.cursor().top();
+				browse_row(ui, &state, &channel, (false, false), (&mut None, &mut None));
+				row.set(Rect::from_min_max(
+					pos2(ui.min_rect().left(), start),
+					pos2(ui.min_rect().right(), start + 56.0),
+				));
+			},
+		);
+		let detail = output
+			.shapes
+			.iter()
+			.find_map(|shape| {
+				if let egui::Shape::Text(text) = &shape.shape
+					&& text.galley.job.text.contains("Topic first")
+				{
+					Some(text)
+				} else {
+					None
+				}
+			})
+			.map(|detail| {
+				(
+					detail.galley.job.text.clone(),
+					detail.galley.rows.len(),
+					detail.visual_bounding_rect(),
+				)
+			});
+		output.drop_without_applying_deltas();
+		let (text, lines, bounds) = detail.expect("painted topic");
+		assert!(text.starts_with("Topic first Topic second Topic third · "));
+		assert_eq!(lines, 1);
+		assert!(row.get().contains_rect(bounds));
 	}
 }
