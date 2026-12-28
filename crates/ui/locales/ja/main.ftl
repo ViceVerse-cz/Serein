@@ -7083,6 +7083,7 @@ inbox-mentions-note = サーバーのメンションです。確認できたメ�
 inbox-empty = 表示する項目がありません。
 inbox-open-mention = 確認済みのメンションを開く
 inbox-unavailable = 項目は利用できなくなりました。
+inbox-read-failed = 既読への変更を確認できませんでした。未読マーカーが最新でない可能性があります。
 inbox-mentions = メンション
 inbox-mention-count = メンション { $count } 件
 inbox-mark-page-read = ページを既読にする

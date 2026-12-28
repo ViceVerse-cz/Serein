@@ -111,6 +111,8 @@ pub struct ReadState {
 	/// A capped or reconnect-interrupted bulk acknowledgement asks for its next batch.
 	continue_all: Option<Scope>,
 	pub(crate) status: Option<(Id, &'static str)>,
+	/// Latest explicitly requested Inbox acknowledgement, bounded to one session/request.
+	inbox_ack: Option<((u64, Id), u64, bool)>,
 }
 impl ReadState {
 	/// True once a complete service snapshot arrived, so a channel without a row was never read.
@@ -151,6 +153,7 @@ impl ReadState {
 			self.continue_all = scope;
 		}
 		self.status = None;
+		self.inbox_ack = None;
 	}
 	pub fn forget(&mut self, channel: Id) {
 		self.entries.remove(&channel);
@@ -472,7 +475,24 @@ impl State {
 			return None;
 		}
 		let message = self.channel(channel)?.last_message?;
-		Some(self.mark_read_command(channel, message, false, None))
+		let command = self.mark_read_command(channel, message, false, None);
+		self.read_state.inbox_ack = Some((scope, self.read_state.revision, false));
+		Some(command)
+	}
+	/// Inbox acknowledgement feedback is independent of the selected conversation.
+	pub fn inbox_read_failed(&self) -> bool {
+		self.read_state
+			.inbox_ack
+			.is_some_and(|(scope, _, failed)| failed && self.inbox_scope() == Some(scope))
+	}
+	fn finish_inbox_ack(&mut self, request: u64) {
+		let scope = self.inbox_scope();
+		if let Some((owner, pending, failed)) = self.read_state.inbox_ack.as_mut()
+			&& Some(*owner) == scope
+			&& *pending == request
+		{
+			*failed = self.read_state.status.is_some();
+		}
 	}
 	/// Leaving a channel acknowledges the latest message the reader had on screen there,
 	/// even when a short conversation never let them scroll toward the bottom.
@@ -708,7 +728,9 @@ impl State {
 		if channels.is_empty() {
 			return None;
 		}
-		Some(self.begin_bulk_ack(None, channels.into_values().collect(), false))
+		let command = self.begin_bulk_ack(None, channels.into_values().collect(), false);
+		self.read_state.inbox_ack = Some((scope, self.read_state.revision, false));
+		Some(command)
 	}
 	fn prepare_bulk_ack(&mut self, scope: Scope) -> Option<crate::Command> {
 		if !self.can_bulk_ack(&scope) {
@@ -1063,6 +1085,7 @@ impl State {
 						}
 					}
 				}
+				self.finish_inbox_ack(request);
 			}
 			Event::GuildAck {
 				guild,
@@ -1110,6 +1133,7 @@ impl State {
 						self.finish_bulk_ack(failed.into_iter().flatten().collect(), Err(failure))
 					}
 				}
+				self.finish_inbox_ack(request);
 			}
 		}
 		Ok(())

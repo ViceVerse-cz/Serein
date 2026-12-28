@@ -7242,6 +7242,7 @@ inbox-mentions-note = Zmínky na serverech; zaznamenané zmínky lze otevřít p
 inbox-empty = Žádné položky.
 inbox-open-mention = Otevřít zaznamenanou zmínku
 inbox-unavailable = Položka již není dostupná.
+inbox-read-failed = Akci označení jako přečtené se nepodařilo potvrdit. Ukazatele nepřečtených zpráv mohou být zastaralé.
 inbox-mentions = Zmínky
 inbox-mention-count =
     { $count ->

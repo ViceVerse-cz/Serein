@@ -7111,6 +7111,7 @@ inbox-mentions-note = 伺服器提及；已觀察到的提及可直接開啟訊�
 inbox-empty = 沒有可顯示的項目。
 inbox-open-mention = 開啟已觀察到的提及
 inbox-unavailable = 該項目已無法使用。
+inbox-read-failed = 無法確認標記為已讀。未讀標記可能未更新。
 inbox-mentions = 提及
 inbox-mention-count = { $count } 次提及
 inbox-mark-page-read = 將此頁標記為已讀

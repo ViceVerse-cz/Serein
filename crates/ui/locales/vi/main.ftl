@@ -7159,6 +7159,7 @@ inbox-mentions-note = Lượt nhắc đến trên máy chủ; lượt đã ghi n
 inbox-empty = Không có mục nào.
 inbox-open-mention = Mở lượt nhắc đến đã ghi nhận
 inbox-unavailable = Mục này không còn khả dụng.
+inbox-read-failed = Không thể xác nhận đánh dấu đã đọc. Chỉ báo chưa đọc có thể đã lỗi thời.
 inbox-mentions = Lượt nhắc đến
 inbox-mention-count = { $count } lượt nhắc đến
 inbox-mark-page-read = Đánh dấu trang đã đọc

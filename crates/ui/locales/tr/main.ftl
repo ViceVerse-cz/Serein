@@ -7101,6 +7101,7 @@ inbox-mentions-note = Sunucu bahsetmeleri; gözlemlenen bahsetmeler mesajı aça
 inbox-empty = Gösterilecek öğe yok.
 inbox-open-mention = Gözlemlenen bahsetmeyi açın
 inbox-unavailable = Öğe artık kullanılamıyor.
+inbox-read-failed = Okundu olarak işaretleme doğrulanamadı. Okunmamış mesaj göstergeleri güncel olmayabilir.
 inbox-mentions = Bahsedilmeler
 inbox-mention-count = { $count } bahsedilme
 inbox-mark-page-read = Sayfayı okundu olarak işaretleyin

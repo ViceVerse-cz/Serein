@@ -7270,6 +7270,7 @@ inbox-mentions-note = Wzmianki na serwerach; zaobserwowane wzmianki pozwalają o
 inbox-empty = Brak elementów.
 inbox-open-mention = Otwórz zaobserwowaną wzmiankę
 inbox-unavailable = Element nie jest już dostępny.
+inbox-read-failed = Nie udało się potwierdzić oznaczenia jako przeczytane. Wskaźniki nieprzeczytanych wiadomości mogą być nieaktualne.
 inbox-mentions = Wzmianki
 inbox-mention-count =
     { $count ->

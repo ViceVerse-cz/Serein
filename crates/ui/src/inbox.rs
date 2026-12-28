@@ -152,6 +152,9 @@ impl InboxUi {
 					});
 					ui.separator();
 					{
+						if state.inbox_read_failed() {
+							ui.colored_label(colors.warning, translate("inbox-read-failed"));
+						}
 						if self.failed {
 							ui.colored_label(
 								crate::design::palette(ui).warning,
@@ -379,8 +382,11 @@ mod tests {
 					.nodes
 					.iter()
 					.find(|(_, node)| {
-						node.label().is_some_and(|value| value.contains(label))
+						(node.label().is_some_and(|value| value.contains(label))
 							&& node.supports_action(egui::accesskit::Action::Click)
+							&& !node.is_disabled())
+							|| (label == translate("inbox-read-failed")
+								&& node.label().or_else(|| node.value()) == Some(label))
 					})
 					.map(|(id, _)| *id)
 			});
@@ -522,6 +528,158 @@ mod tests {
 		};
 		let actual: std::collections::BTreeSet<_> = channels.iter().map(|(id, _)| *id).collect();
 		assert_eq!(actual, expected);
+	}
+	#[test]
+	fn inbox_read_failures_are_visible_and_retryable_without_selecting_channels() {
+		use client_core::{auth::Failure, read_state::Event};
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let mut state = test_support::notification_demo_state();
+		let selected = state.selected;
+		let mut inbox = InboxUi::default();
+		let mut commands = Vec::new();
+		let entry = frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			vec![],
+			&mut commands,
+			&translate("inbox-title"),
+		)
+		.unwrap();
+		frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			click(entry),
+			&mut commands,
+			"",
+		);
+		let single = translate("timeline-unread-banner-mark-as-read");
+		let page = translate("inbox-mark-page-read");
+		let warning = translate("inbox-read-failed");
+		for label in [&single, &page] {
+			let button = frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, label).unwrap();
+			frame(
+				&ctx,
+				&mut inbox,
+				&mut state,
+				click(button),
+				&mut commands,
+				"",
+			);
+			let failed = commands.pop().expect("read command");
+			let affected: Vec<_> = match &failed {
+				Command::MarkRead { channel, .. } => {
+					assert_ne!(Some(*channel), selected);
+					vec![*channel]
+				}
+				Command::MarkAllRead { channels, .. } => {
+					assert!(
+						channels
+							.iter()
+							.any(|(channel, _)| Some(*channel) != selected)
+					);
+					channels.iter().map(|(channel, _)| *channel).collect()
+				}
+				_ => panic!("expected read command"),
+			};
+			let failure = || match &failed {
+				Command::MarkRead {
+					channel,
+					message,
+					request,
+					..
+				} => Event::Result {
+					channel: *channel,
+					message: *message,
+					request: *request,
+					result: Err(Failure::Network),
+				},
+				Command::MarkAllRead { request, .. } => Event::AllAck {
+					request: *request,
+					acked: 0,
+					result: Err(Failure::Ambiguous),
+				},
+				_ => unreachable!(),
+			};
+			state.apply_read_state(failure()).unwrap();
+			assert!(state.inbox_read_failed());
+			assert!(
+				frame(
+					&ctx,
+					&mut inbox,
+					&mut state,
+					vec![],
+					&mut commands,
+					&warning
+				)
+				.is_some()
+			);
+			assert!(frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, label).is_some());
+			assert!(
+				affected
+					.iter()
+					.all(|channel| state.can_mark_inbox_read(InboxFilter::Unread, *channel))
+			);
+			assert_eq!(state.selected, selected);
+			let retry = frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, label).unwrap();
+			frame(
+				&ctx,
+				&mut inbox,
+				&mut state,
+				click(retry),
+				&mut commands,
+				"",
+			);
+			assert!(!state.inbox_read_failed());
+			state.apply_read_state(failure()).unwrap();
+			assert!(
+				!state.inbox_read_failed(),
+				"old results must not contaminate the retry"
+			);
+			let result = match commands.pop().expect("retry read command") {
+				Command::MarkRead {
+					channel,
+					message,
+					request,
+					..
+				} => Event::Result {
+					channel,
+					message,
+					request,
+					result: Ok(()),
+				},
+				Command::MarkAllRead { channels, request } => Event::AllAck {
+					request,
+					acked: channels.len(),
+					result: Ok(()),
+				},
+				_ => panic!("expected read retry"),
+			};
+			state.apply_read_state(result).unwrap();
+			assert!(!state.inbox_read_failed());
+			assert!(
+				affected
+					.iter()
+					.all(|channel| !state.can_mark_inbox_read(InboxFilter::Unread, *channel))
+			);
+			assert!(
+				frame(
+					&ctx,
+					&mut inbox,
+					&mut state,
+					vec![],
+					&mut commands,
+					&warning
+				)
+				.is_none()
+			);
+		}
+		state.generation += 1;
+		assert!(!state.inbox_read_failed());
+		frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, "");
+		assert!(!inbox.is_open());
 	}
 	#[test]
 	fn inbox_header_entry_opens_real_messaging_popover_and_restores_focus() {

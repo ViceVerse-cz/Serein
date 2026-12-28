@@ -7189,6 +7189,7 @@ inbox-mentions-note = Erwähnungen auf Servern; beobachtete Erwähnungen können
 inbox-empty = Keine Einträge.
 inbox-open-mention = Beobachtete Erwähnung öffnen
 inbox-unavailable = Der Eintrag ist nicht mehr verfügbar.
+inbox-read-failed = Die Markierung als gelesen konnte nicht bestätigt werden. Ungelesen-Markierungen sind möglicherweise veraltet.
 inbox-mentions = Erwähnungen
 inbox-mention-count =
     { $count ->

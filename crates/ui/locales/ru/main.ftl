@@ -7273,6 +7273,7 @@ inbox-mentions-note = Упоминания на серверах; замечен
 inbox-empty = Нет элементов.
 inbox-open-mention = Открыть замеченное упоминание
 inbox-unavailable = Элемент больше недоступен.
+inbox-read-failed = Не удалось подтвердить отметку о прочтении. Индикаторы непрочитанных сообщений могут быть устаревшими.
 inbox-mentions = Упоминания
 inbox-mention-count =
     { $count ->

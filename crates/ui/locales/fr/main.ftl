@@ -7199,6 +7199,7 @@ inbox-mentions-note = Mentions sur les serveurs ; les mentions observées peuven
 inbox-empty = Aucun élément.
 inbox-open-mention = Ouvrir la mention observée
 inbox-unavailable = Cet élément n’est plus disponible.
+inbox-read-failed = Impossible de confirmer le marquage comme lu. Les indicateurs de messages non lus peuvent être obsolètes.
 inbox-mentions = Mentions
 inbox-mention-count =
     { $count ->

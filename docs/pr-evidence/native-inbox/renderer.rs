@@ -1,6 +1,6 @@
 //! Native offline Inbox rendering evidence using exact Serein MessagingUi, no service adapters.
 use eframe::egui;
-use std::{path::PathBuf, sync::{Arc, mpsc::{self, Receiver}}, time::{Duration, Instant}};
+use std::{path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver}}, time::{Duration, Instant}};
 
 struct Preview {
     view: ui::MessagingUi,
@@ -13,6 +13,7 @@ struct Preview {
     clicked: bool,
     started: Instant,
     receiver: Option<Receiver<Arc<egui::ColorImage>>>,
+    saved: Arc<AtomicBool>,
 }
 impl eframe::App for Preview {
     fn persist_egui_memory(&self) -> bool { false }
@@ -55,6 +56,7 @@ impl eframe::App for Preview {
             let [w,h] = image.resolution();
             let bytes: Vec<u8> = image.pixels().iter().flat_map(|pixel| pixel.to_srgba_unmultiplied()).collect();
             image::RgbaImage::from_raw(w as u32,h as u32,bytes).unwrap().save(&self.destination).unwrap();
+            self.saved.store(true, Ordering::Relaxed);
             println!("Saved actual native Serein UI framebuffer {w}x{h}: {}", self.destination.display());
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         } else if self.started.elapsed() > Duration::from_secs(30) {
@@ -69,6 +71,8 @@ fn main() -> Result<(), eframe::Error> {
     let light = args.iter().any(|a| a=="--light");
     let mention = args.iter().any(|a| a=="--mentions");
     let destination = PathBuf::from(args.iter().find_map(|a| a.strip_prefix("--out=")).unwrap_or("inbox.png"));
+    let saved = Arc::new(AtomicBool::new(false));
+    let capture_saved = Arc::clone(&saved);
     eframe::run_native("Serein • synthetic offline Inbox", eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1280.,800.]).with_decorations(false),
         renderer: eframe::Renderer::Wgpu, persist_window:false, ..Default::default()
@@ -80,6 +84,10 @@ fn main() -> Result<(), eframe::Error> {
         cc.egui_ctx.set_theme(if light {egui::ThemePreference::Light} else {egui::ThemePreference::Dark});
         let mut view = ui::MessagingUi::default();
         view.language = ui::i18n::Language::English;
-        Ok(Box::new(Preview { view, state:test_support::notification_demo_state(), destination, request:None, stage:0, frames:0, mention, clicked:false, started:Instant::now(), receiver:None }))
-    }))
+        Ok(Box::new(Preview { view, state:test_support::notification_demo_state(), destination, request:None, stage:0, frames:0, mention, clicked:false, started:Instant::now(), receiver:None, saved:capture_saved }))
+    }))?;
+    if !saved.load(Ordering::Relaxed) {
+        std::process::exit(1);
+    }
+    Ok(())
 }
