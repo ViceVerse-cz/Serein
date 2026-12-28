@@ -9092,7 +9092,7 @@ mod tests {
 		narrow.embeds = vec![model::Embed {
 			kind: "image".into(),
 			image: Some(model::EmbedMedia {
-				url: Some("https://example.invalid/narrow.png".into()),
+				url: Some("https://cdn.discordapp.com/attachments/1/2/narrow.png".into()),
 				width: 100,
 				height: 300,
 				..Default::default()
@@ -13951,7 +13951,7 @@ mod tests {
 				title: Some("||Hidden title||".into()),
 				description: Some("Embed description".into()),
 				image: Some(model::EmbedMedia {
-					url: Some("https://example.com/image.png".into()),
+					url: Some("https://cdn.discordapp.com/attachments/1/2/image.png".into()),
 					width: 320,
 					height: 120,
 					..Default::default()

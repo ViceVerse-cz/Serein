@@ -25,15 +25,95 @@ pub(crate) fn has_clip_source(media: &model::EmbedMedia) -> bool {
 		.any(is_clip_source)
 }
 
-/// Do not treat a rejected motion file as an ordinary image fallback.
-/// Keep other image types on their existing path (including empty placeholders).
+/// The worker admits only these direct provider image formats.
+pub fn provider_image(source: &str) -> bool {
+	let path = source.split(['?', '#']).next().unwrap_or(source);
+	(model::valid_gif_url(source) && path.ends_with(".gif"))
+		|| (model::valid_gif_preview(source) && (path.ends_with(".gif") || path.ends_with(".webp")))
+}
+
+/// The worker reconstructs public emoji requests from their numeric ID and format.
+pub fn emoji_media(source: &str) -> Option<(Id, &str)> {
+	let path = source.split(['?', '#']).next()?;
+	let file = path.strip_prefix("https://cdn.discordapp.com/emojis/")?;
+	let (id, extension) = file.split_once('.')?;
+	if id.starts_with('0') || !matches!(extension, "png" | "gif" | "webp") {
+		return None;
+	}
+	Some((id.parse().ok()?, extension))
+}
+
+/// Direct GIF fallback on the existing provider and exact Discord asset routes.
+/// Used by both still opening textures and animated renditions.
+pub fn is_direct_gif_url(url: &str) -> bool {
+	if model::valid_gif_url(url) && url.split('?').next().is_some_and(|p| p.ends_with(".gif")) {
+		return true;
+	}
+	let Ok(parsed) = url::Url::parse(url) else {
+		return false;
+	};
+	if parsed.scheme() != "https"
+		|| !parsed.username().is_empty()
+		|| parsed.password().is_some()
+		|| parsed.port().is_some()
+		|| parsed.fragment().is_some()
+	{
+		return false;
+	}
+	let Some(host) = parsed.host_str() else {
+		return false;
+	};
+	if !matches!(host, "cdn.discordapp.com" | "media.discordapp.net") {
+		return false;
+	}
+	let path = parsed.path();
+	if !path.ends_with(".gif") {
+		return false;
+	}
+	if path.starts_with("/attachments/") {
+		let mut parts = path.trim_start_matches('/').split('/');
+		parts.next();
+		parts.next().is_some_and(|id| id.parse::<Id>().is_ok())
+			&& parts.next().is_some_and(|id| id.parse::<Id>().is_ok())
+			&& parts.next().is_some_and(|name| !name.is_empty())
+			&& parts.next().is_none()
+	} else if path.starts_with("/stickers/") || path.starts_with("/emojis/") {
+		let mut parts = path.trim_start_matches('/').split('/');
+		parts.next();
+		parts
+			.next()
+			.and_then(|file| file.strip_suffix(".gif"))
+			.is_some_and(|id| id.parse::<Id>().is_ok())
+			&& parts.next().is_none()
+	} else {
+		let parts: Vec<_> = path.trim_start_matches('/').split('/').collect();
+		matches!(parts.as_slice(), ["avatars" | "icons" | "banners", id, hash]
+			if id.parse::<Id>().is_ok() && hash.strip_suffix(".gif").is_some_and(model::valid_avatar_hash))
+			|| matches!(parts.as_slice(), ["guilds", guild, "users", user, "avatars" | "banners", hash]
+				if guild.parse::<Id>().is_ok() && user.parse::<Id>().is_ok()
+					&& hash.strip_suffix(".gif").is_some_and(model::valid_avatar_hash))
+	}
+}
+
+/// Whether the media worker can fetch a still or opening frame.
+pub(crate) fn is_preview_source(source: &str) -> bool {
+	if source.len() > 2048 {
+		return false;
+	}
+	if crate::is_motion_video(source) {
+		return is_clip_source(source);
+	}
+	proxy_base(source).is_some()
+		|| provider_image(source)
+		|| emoji_media(source).is_some()
+		|| is_direct_gif_url(source)
+}
+
+/// Keep empty placeholders, but don't let an unfetchable image suppress a browser link.
 pub(crate) fn preview_media(media: &model::EmbedMedia) -> bool {
 	let candidates = [media.url.as_deref(), media.proxy_url.as_deref()];
 	candidates.into_iter().all(|url| url.is_none())
-		|| candidates
-			.into_iter()
-			.flatten()
-			.any(|url| !crate::is_motion_video(url) || is_clip_source(url))
+		|| candidates.into_iter().flatten().any(is_preview_source)
 }
 
 /// Normalize an admitted Discord proxy URL without modifying its signed query.
@@ -55,10 +135,15 @@ pub fn proxy_base(source: &str) -> Option<url::Url> {
 	let valid_path = if path.starts_with("/attachments/") {
 		let mut parts = path.trim_start_matches('/').split('/');
 		parts.next();
-		parts.next()?.parse::<Id>().is_ok()
-			&& parts.next()?.parse::<Id>().is_ok()
-			&& parts.next().is_some_and(|name| !name.is_empty())
-			&& parts.next().is_none()
+		let channel = parts.next()?.parse::<Id>().is_ok();
+		let id = parts.next()?.parse::<Id>().is_ok();
+		let next = parts.next()?;
+		let filename = match parts.next() {
+			Some(filename) if next.parse::<Id>().is_ok() && parts.next().is_none() => filename,
+			Some(_) => return None,
+			None => next,
+		};
+		channel && id && !filename.is_empty()
 	} else if path.starts_with("/external/") {
 		let mut parts = path.trim_start_matches('/').split('/');
 		parts.next();

@@ -3496,37 +3496,21 @@ mod tests {
 					media.proxy_url.as_deref().unwrap()
 				)]
 			);
-			// Preserve fragments/credentials/ports for the download worker's rejection.
-			for source in [
-				"https://user:pass@media.discordapp.net:444/attachments/1/2/a.png?hm=signed#fragment",
-				"http://media.discordapp.net.evil.test/attachments/1/2/a.png?hm=signed#fragment",
-			] {
-				media.proxy_url = Some(source.into());
-				assert_eq!(
-					media_requests(&media, false, Surface::Inline),
-					[format!("media:is:128x64:{source}")]
-				);
-			}
+			// Unsupported source URLs never enqueue work, including bad credentials and syntax.
+			media.proxy_url =
+				Some("https://user:pass@media.discordapp.net/attachments/1/2/a.png".into());
+			assert!(media_requests(&media, false, Surface::Inline).is_empty());
 			media.proxy_url = Some("not a URL".into());
-			assert_eq!(
-				media_requests(&media, false, Surface::Inline),
-				["media:is:128x64:not a URL"]
-			);
-			media.proxy_url = Some(format!("https://example.test/{}", "a".repeat(2027)));
-			assert_eq!(media.proxy_url.as_ref().unwrap().len(), 2048);
+			assert!(media_requests(&media, false, Surface::Inline).is_empty());
+			let prefix = "https://media.discordapp.net/attachments/1/2/";
+			media.proxy_url = Some(format!("{prefix}{}", "a".repeat(2048 - prefix.len())));
 			let bound = 2048 + "media:is:4096x4096:".len();
 			media.width = 0;
 			assert!(media_requests(&media, false, Surface::Inline)[0].len() <= bound);
 			media.width = 1024;
-			assert!(
-				media_requests(&media, false, Surface::Inline)[0].len() <= bound,
-				"Sized keys keep the request length bound"
-			);
+			assert!(media_requests(&media, false, Surface::Inline)[0].len() <= bound);
 			media.proxy_url.as_mut().unwrap().push('a');
-			assert!(
-				media_requests(&media, false, Surface::Viewer).is_empty(),
-				"An oversized proxy must not fall back to the original"
-			);
+			assert!(media_requests(&media, false, Surface::Viewer).is_empty());
 			media.url = None;
 			media.proxy_url = None;
 			assert!(media_requests(&media, true, Surface::Viewer).is_empty());
@@ -4046,7 +4030,7 @@ mod tests {
 		let ctx = egui::Context::default();
 		let mut images = Avatars::default();
 		images.set_animation(true);
-		let poster = "https://media.discordapp.net/external/a/https/static.klipy.com/poster.png";
+		let poster = "https://media.discordapp.net/external/synthetic-proxy-hash/https/static.klipy.com/poster.png";
 		let embed = model::Embed {
 			kind: "gifv".into(),
 			thumbnail: Some(model::EmbedMedia {
@@ -4187,7 +4171,7 @@ mod tests {
 		};
 		frame(&mut images).drop_without_applying_deltas();
 		let original_key = format!("media:ia:64x32:{original}");
-		assert_eq!(images.take_requests(), [original_key.clone()]);
+		assert_eq!(images.take_requests(), std::slice::from_ref(&original_key));
 		let opening = ColorImage::filled([2, 1], egui::Color32::RED);
 		images.accept(&ctx, original_key.clone(), Some(opening.clone()));
 		let original_texture = images.texture_id(&original_key).unwrap();
@@ -4202,7 +4186,7 @@ mod tests {
 			"original opening frame must remain visible while proxy loads"
 		);
 		output.drop_without_applying_deltas();
-		assert_eq!(images.take_requests(), [proxy_key.clone()]);
+		assert_eq!(images.take_requests(), std::slice::from_ref(&proxy_key));
 		let output = frame(&mut images);
 		assert!(painted(&output, original_texture));
 		output.drop_without_applying_deltas();
@@ -4221,6 +4205,66 @@ mod tests {
 		assert!(!painted(&output, original_texture));
 		output.drop_without_applying_deltas();
 		assert!(images.take_requests().is_empty());
+	}
+
+	#[test]
+	fn gifv_keeps_an_animated_poster_opening_texture_while_clip_loads() {
+		let ctx = egui::Context::default();
+		let mut images = Avatars::default();
+		images.set_animation(true);
+		let poster = "https://media.tenor.com/synthetic/poster.gif";
+		let clip = "https://media.tenor.com/synthetic/clip.mp4";
+		let mut embed = model::Embed {
+			kind: "gifv".into(),
+			thumbnail: Some(model::EmbedMedia {
+				url: Some(poster.into()),
+				width: 64,
+				height: 32,
+				..Default::default()
+			}),
+			..Default::default()
+		};
+		let frame = |images: &mut Avatars, embed: &model::Embed| {
+			ctx.run_ui(Default::default(), |ui| {
+				images.begin_pass(ui.ctx().cumulative_pass_nr(), true);
+				images.show_gif_embed(ui, embed, None, egui::vec2(320.0, 320.0), false);
+			})
+		};
+		frame(&mut images, &embed).drop_without_applying_deltas();
+		let requests = images.take_requests();
+		let poster_key = format!("media:ia:64x32:{poster}");
+		assert_eq!(requests, std::slice::from_ref(&poster_key));
+		let first = ColorImage::filled([2, 1], egui::Color32::RED);
+		images.accept(&ctx, poster_key.clone(), Some(first.clone()));
+		let texture = images.texture_id(&poster_key).unwrap();
+		images.accept_animation(
+			poster_key,
+			vec![
+				(Duration::from_secs(1), Arc::new(first)),
+				(
+					Duration::from_secs(1),
+					Arc::new(ColorImage::filled([2, 1], egui::Color32::BLUE)),
+				),
+			],
+		);
+		embed.video = Some(model::EmbedMedia {
+			url: Some(clip.into()),
+			width: 64,
+			height: 32,
+			..Default::default()
+		});
+		let output = frame(&mut images, &embed);
+		let painted = output.shapes.iter().any(|shape| {
+			matches!(&shape.shape,
+			egui::Shape::Rect(rect) if rect.fill_texture_id() == texture)
+		});
+		output.drop_without_applying_deltas();
+		assert!(
+			painted,
+			"animated poster's opening texture must remain while clip loads"
+		);
+		assert_eq!(images.take_requests(), [format!("media:ia:64x32:{clip}")]);
+		assert!(!images.has_active_animations());
 	}
 
 	#[test]

@@ -658,56 +658,6 @@ fn clear_directory(root: Option<&Path>) -> Result<(), &'static str> {
 	}
 }
 
-fn is_direct_gif_url(url: &str) -> bool {
-	if model::valid_gif_url(url) && url.split('?').next().is_some_and(|p| p.ends_with(".gif")) {
-		return true;
-	}
-	let Ok(parsed) = url::Url::parse(url) else {
-		return false;
-	};
-	if parsed.scheme() != "https"
-		|| !parsed.username().is_empty()
-		|| parsed.password().is_some()
-		|| parsed.port().is_some()
-		|| parsed.fragment().is_some()
-	{
-		return false;
-	}
-	let Some(host) = parsed.host_str() else {
-		return false;
-	};
-	if !matches!(host, "cdn.discordapp.com" | "media.discordapp.net") {
-		return false;
-	}
-	let path = parsed.path();
-	if !path.ends_with(".gif") {
-		return false;
-	}
-	if path.starts_with("/attachments/") {
-		let mut parts = path.trim_start_matches('/').split('/');
-		parts.next();
-		parts.next().is_some_and(|id| id.parse::<Id>().is_ok())
-			&& parts.next().is_some_and(|id| id.parse::<Id>().is_ok())
-			&& parts.next().is_some_and(|name| !name.is_empty())
-			&& parts.next().is_none()
-	} else if path.starts_with("/stickers/") || path.starts_with("/emojis/") {
-		let mut parts = path.trim_start_matches('/').split('/');
-		parts.next();
-		parts
-			.next()
-			.and_then(|file| file.strip_suffix(".gif"))
-			.is_some_and(|id| id.parse::<Id>().is_ok())
-			&& parts.next().is_none()
-	} else {
-		let parts: Vec<_> = path.trim_start_matches('/').split('/').collect();
-		matches!(parts.as_slice(), ["avatars" | "icons" | "banners", id, hash]
-			if id.parse::<Id>().is_ok() && hash.strip_suffix(".gif").is_some_and(model::valid_avatar_hash))
-			|| matches!(parts.as_slice(), ["guilds", guild, "users", user, "avatars" | "banners", hash]
-				if guild.parse::<Id>().is_ok() && user.parse::<Id>().is_ok()
-					&& hash.strip_suffix(".gif").is_some_and(model::valid_avatar_hash))
-	}
-}
-
 // Build, rather than accept, URLs. Even malformed service metadata cannot choose a host/path.
 fn cdn_url(key: &str) -> Option<String> {
 	if key.starts_with("media:") {
@@ -931,15 +881,7 @@ fn media_urls(rendition: &Rendition) -> Option<MediaUrls> {
 	let path = source.split(['?', '#']).next().unwrap_or(source);
 	// Reconstruct a bounded CDN request, dropping any caller-provided query.
 	// A preview's size must not cap the texture used on high-density displays.
-	if let Some(file) = path.strip_prefix("https://cdn.discordapp.com/emojis/") {
-		let (id, extension) = file.split_once('.')?;
-		if id.starts_with('0') || !id.bytes().all(|b| b.is_ascii_digit()) {
-			return None;
-		}
-		let id: Id = id.parse().ok()?;
-		if !matches!(extension, "png" | "gif" | "webp") {
-			return None;
-		}
+	if let Some((id, extension)) = ui::media_proxy::emoji_media(source) {
 		let side = size.longest().next_power_of_two().clamp(128, 256);
 		let animated = if extension == "webp" && rendition.motion == Motion::Animated {
 			"&animated=true"
@@ -959,9 +901,7 @@ fn media_urls(rendition: &Rendition) -> Option<MediaUrls> {
 	};
 	let webp = has_extension("webp");
 	let avif = has_extension("avif");
-	let provider = (model::valid_gif_url(source) && path.ends_with(".gif"))
-		|| (model::valid_gif_preview(source)
-			&& (path.ends_with(".gif") || path.ends_with(".webp")));
+	let provider = ui::media_proxy::provider_image(source);
 	let (primary, fallback) = match rendition.motion {
 		Motion::Still
 			if path.starts_with("https://cdn.discordapp.com/streams/")
@@ -976,7 +916,9 @@ fn media_urls(rendition: &Rendition) -> Option<MediaUrls> {
 		}
 		// Provider media cannot go through Discord's proxy; a clip's still is its first frame.
 		Motion::Still if proxy_base(source).is_none() => (
-			motion_video_source(source).or(provider.then(|| source.to_owned())),
+			motion_video_source(source)
+				.or(provider.then(|| source.to_owned()))
+				.or_else(|| direct_gif(source, size)),
 			None,
 		),
 		Motion::Still => (
@@ -1055,7 +997,7 @@ fn direct_gif(source: &str, size: Size) -> Option<String> {
 		url.query_pairs_mut().append_pair("size", &side.to_string());
 	}
 	let url = String::from(url);
-	is_direct_gif_url(&url).then_some(url)
+	ui::media_proxy::is_direct_gif_url(&url).then_some(url)
 }
 
 fn proxy_url(source: &str, size: Size, format: ProxyFormat) -> Option<String> {
@@ -3107,6 +3049,52 @@ mod tests {
 		);
 		assert!(super::cdn_url(&old.replace("123.gif", "123/4.gif")).is_none());
 		assert!(super::cdn_url(&old.replace("123.gif", "123.svg")).is_none());
+		// Raw image/gifv embeds use the same public GIF route in both modes, including
+		// media-host emoji URLs whose static form previously lacked a worker route.
+		for (source, expected) in [
+			(
+				"https://cdn.discordapp.com/stickers/7.gif",
+				"https://cdn.discordapp.com/stickers/7.gif?size=256",
+			),
+			(
+				"https://media.discordapp.net/emojis/123.gif",
+				"https://cdn.discordapp.com/emojis/123.gif?size=256",
+			),
+		] {
+			for motion in ['s', 'a'] {
+				let key = format!("media:i{motion}:256x256:{source}");
+				assert_eq!(super::cdn_url(&key).as_deref(), Some(expected));
+			}
+		}
+		for source in [
+			"https://cdn.discordapp.com/stickers/0.gif",
+			"https://media.discordapp.net.evil.test/emojis/123.gif",
+			"https://user@media.discordapp.net/emojis/123.gif",
+		] {
+			for motion in ['s', 'a'] {
+				assert!(super::cdn_url(&format!("media:i{motion}:256x256:{source}")).is_none());
+			}
+		}
+		let mut bytes = Vec::new();
+		{
+			let mut encoder = image::codecs::gif::GifEncoder::new(&mut bytes);
+			for color in [[255, 0, 0, 255], [0, 0, 255, 255]] {
+				encoder
+					.encode_frame(image::Frame::from_parts(
+						image::RgbaImage::from_pixel(2, 2, image::Rgba(color)),
+						0,
+						0,
+						image::Delay::from_numer_denom_ms(100, 1),
+					))
+					.unwrap();
+			}
+		}
+		let key = "media:is:256x256:https://media.discordapp.net/emojis/123.gif";
+		let opening = super::decode(&bytes, &super::budget(key)).unwrap();
+		let frames =
+			super::decode_animation(&bytes, &super::FrameBudget::legacy(256), |_| {}).unwrap();
+		assert_eq!(frames.len(), 2);
+		assert_eq!(&opening, frames[0].1.as_ref());
 		let gif = "media:ia:256x256:https://media.discordapp.net/attachments/12/34/sticker-56.gif?ex=123&width=80";
 		assert_eq!(
 			super::cdn_url(gif).as_deref(),

@@ -1233,7 +1233,8 @@ fn pick(media: &model::EmbedMedia, animate: bool) -> Option<(&str, bool)> {
 	let original_gif = media.url.as_deref().filter(|url| {
 		let p = path(url);
 		animate
-			&& (model::valid_gif_url(url)
+			&& crate::media_proxy::is_preview_source(url)
+			&& (crate::media_proxy::provider_image(url)
 				|| url.starts_with("https://cdn.discordapp.com/")
 				|| url.starts_with("https://media.discordapp.net/"))
 			&& (p.ends_with(".gif") || p.ends_with(".webp"))
@@ -1242,8 +1243,11 @@ fn pick(media: &model::EmbedMedia, animate: bool) -> Option<(&str, bool)> {
 		.or(media
 			.proxy_url
 			.as_deref()
-			.filter(|url| !is_motion_video(url)))
-		.or(media.url.as_deref().filter(|url| !is_motion_video(url)))?;
+			.filter(|url| !is_motion_video(url) && crate::media_proxy::is_preview_source(url)))
+		.or(media
+			.url
+			.as_deref()
+			.filter(|url| !is_motion_video(url) && crate::media_proxy::is_preview_source(url)))?;
 	// No AVIF decoder exists here, so an AVIF animates only when Discord flags it animated and
 	// its proxy renders that as animated WebP. An unflagged AVIF stays a still.
 	let may_animate = animate
@@ -1263,7 +1267,7 @@ mod retention_tests {
 	fn pick_prefers_playable_webp_over_still_proxy() {
 		let media = model::EmbedMedia {
 			url: Some("https://static.klipy.com/ii/synthetic/a1.webp".into()),
-			proxy_url: Some("https://images-ext-1.discordapp.net/external/xyz/still.png".into()),
+			proxy_url: Some("https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/static.klipy.com/still.png".into()),
 			width: 320,
 			height: 240,
 			..Default::default()
@@ -1351,6 +1355,25 @@ mod retention_tests {
 			attachment.proxy_url.as_deref().map(|url| (url, false)),
 			"A still of an attachment clip keeps going through the proxy"
 		);
+		let forwarded = model::EmbedMedia {
+			url: Some("https://cdn.discordapp.com/attachments/1/2/3/clip.mp4?hm=signed".into()),
+			proxy_url: None,
+			..attachment
+		};
+		assert_eq!(
+			pick(&forwarded, true),
+			forwarded.url.as_deref().map(|url| (url, true))
+		);
+		for malformed in [
+			"https://cdn.discordapp.com/attachments/1/not-an-id/3/clip.mp4",
+			"https://cdn.discordapp.com/attachments/1/2/3/4/clip.mp4",
+		] {
+			let invalid = model::EmbedMedia {
+				url: Some(malformed.into()),
+				..forwarded.clone()
+			};
+			assert_eq!(pick(&invalid, true), None);
+		}
 	}
 
 	/// An AVIF cannot be decoded here, so only the IS_ANIMATED flag may ask for its animation.
@@ -2188,7 +2211,7 @@ impl Avatars {
 			}
 		}
 		// A different admitted moving source may still be loading. Reuse already
-		// decoded stills without requesting another source or replacing the
+		// decoded opening textures without requesting another source or replacing the
 		// primary request. Prefer the same display order as a normal still.
 		if base.is_none()
 			&& let Some(fallback) = fallback
@@ -2197,7 +2220,7 @@ impl Avatars {
 				.into_iter()
 				.flatten()
 			{
-				if is_motion_video(raw) && !crate::media_proxy::is_clip_source(raw) {
+				if !crate::media_proxy::is_preview_source(raw) {
 					continue;
 				}
 				let Some(fallback_source) = self.media.source(raw) else {
@@ -2206,11 +2229,11 @@ impl Avatars {
 				if fallback_source == source {
 					continue;
 				}
-				let index = self
-					.media
-					.slots
-					.get(&fallback_source)
-					.and_then(|slot| choose(slot, Motion::Still, size, now).base);
+				let index = self.media.slots.get(&fallback_source).and_then(|slot| {
+					choose(slot, Motion::Still, size, now)
+						.base
+						.or_else(|| choose(slot, Motion::Animated, size, now).base)
+				});
 				if let Some(index) = index {
 					base = self
 						.media

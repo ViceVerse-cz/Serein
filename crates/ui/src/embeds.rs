@@ -257,8 +257,10 @@ fn artwork_preview(embed: &Embed) -> Option<(&str, model::Id, &str)> {
 	if !matches!(embed.kind.as_str(), "image" | "gifv") {
 		return None;
 	}
+	// The inline text/sticker renderer reconstructs public artwork itself; its
+	// identity must not depend on whether the embed's proxy can serve the image.
 	let url = embed.url.as_deref().or_else(|| {
-		let image = inline_image(embed)?;
+		let image = embed.image.as_ref().or(embed.thumbnail.as_ref())?;
 		image.url.as_deref().or(image.proxy_url.as_deref())
 	})?;
 	artwork_path(url)
@@ -1953,8 +1955,6 @@ mod tests {
 		for proxy in [
 			None,
 			Some("https://www.youtube.com/embed/synthetic.mp4"),
-			Some("https://player.vimeo.com/video/synthetic.mp4"),
-			Some("https://x.com/example/status/synthetic.mp4"),
 			Some(
 				"https://images-ext-1.discordapp.net.evil.test/external/abcdefghijklmnop/https/a/b.mp4",
 			),
@@ -1988,7 +1988,7 @@ mod tests {
 		assert!(requests.iter().any(|request| request.ends_with("clip.mp4")));
 		// A card with a picture keeps its poster or bot thumbnail instead.
 		embed.thumbnail = Some(model::EmbedMedia {
-			url: Some("https://example.org/reels/synthetic/poster.png".into()),
+			url: Some("https://media.discordapp.net/attachments/1/2/poster.png".into()),
 			..Default::default()
 		});
 		assert!(clip_media(&embed).is_none());
@@ -2059,6 +2059,14 @@ mod tests {
 					thumbnail: Some(rejected.clone()),
 					..embed.clone()
 				},
+				Embed {
+					image: Some(model::EmbedMedia {
+						url: Some("https://example.org/unsupported.png".into()),
+						proxy_url: None,
+						..rejected.clone()
+					}),
+					..embed.clone()
+				},
 			] {
 				assert!(inline_image(&rejected_card).is_none());
 				assert_eq!(render(&rejected_card, animate), (Vec::new(), true));
@@ -2072,6 +2080,40 @@ mod tests {
 			assert_eq!(requests.len(), 1);
 			assert!(requests[0].ends_with("/poster.png"));
 		}
+		// Raw service artwork embeds, without special inline body reconstruction.
+		for (kind, source) in [
+			("image", "https://cdn.discordapp.com/stickers/7.gif"),
+			("gifv", "https://media.discordapp.net/emojis/123.gif"),
+		] {
+			let artwork = Embed {
+				kind: kind.into(),
+				image: Some(model::EmbedMedia {
+					url: Some(source.into()),
+					proxy_url: None,
+					..rejected.clone()
+				}),
+				..embed.clone()
+			};
+			assert!(inline_image(&artwork).is_some());
+			for animate in [false, true] {
+				let (requests, _) = render(&artwork, animate);
+				assert_eq!(requests.len(), 1);
+				assert!(requests[0].ends_with(source));
+				assert!(requests[0].starts_with(if animate { "media:ia:" } else { "media:is:" }));
+			}
+		}
+		// A valid original still must win over an invalid proxy.
+		let malformed_proxy = Embed {
+			image: Some(model::EmbedMedia {
+				url: Some("https://cdn.discordapp.com/attachments/1/2/3/poster.png".into()),
+				proxy_url: Some("https://example.org/unsupported.png".into()),
+				..rejected
+			}),
+			..embed
+		};
+		let (requests, _) = render(&malformed_proxy, false);
+		assert_eq!(requests.len(), 1);
+		assert!(requests[0].ends_with("/attachments/1/2/3/poster.png"));
 	}
 
 	/// A SoundCloud link arrives as a `video` card whose "video" is the hosted player page and
