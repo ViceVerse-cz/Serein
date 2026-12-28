@@ -1205,13 +1205,6 @@ pub fn is_motion_video(url: &str) -> bool {
 	})
 }
 
-/// Whether the media worker may fetch this clip, mirroring its motion-video rule.
-fn fetchable_clip(url: &str) -> bool {
-	model::valid_discord_media_url(url)
-		|| model::valid_gif_url(url)
-		|| model::valid_gif_video_source(url)
-}
-
 /// Service dimensions of `media`, when it reports both.
 fn native_size(media: &model::EmbedMedia) -> Option<[u32; 2]> {
 	(media.width > 0 && media.height > 0).then(|| [media.width.min(16384), media.height.min(16384)])
@@ -1234,7 +1227,7 @@ fn pick(media: &model::EmbedMedia, animate: bool) -> Option<(&str, bool)> {
 		.into_iter()
 		.flatten()
 		.filter(|url| is_motion_video(url))
-		.min_by_key(|url| u8::from(!fetchable_clip(url)))
+		.min_by_key(|url| u8::from(!crate::media_proxy::is_clip_source(url)))
 	{
 		return Some((video, animate));
 	}
@@ -1311,7 +1304,7 @@ mod retention_tests {
 		let clip = model::EmbedMedia {
 			url: Some("https://www.example.org/reels/synthetic/clip.mp4".into()),
 			proxy_url: Some(
-				"https://images-ext-1.discordapp.net/external/synthetic/https/www.example.org/reels/synthetic/clip.mp4"
+				"https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/www.example.org/reels/synthetic/clip.mp4"
 					.into(),
 			),
 			width: 640,

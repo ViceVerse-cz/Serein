@@ -338,6 +338,7 @@ fn inline_image(embed: &Embed) -> Option<&model::EmbedMedia> {
 					(embed.kind == "gifv")
 						.then_some(embed.video.as_ref())
 						.flatten()
+						.filter(|video| crate::media_proxy::has_clip_source(video))
 				})
 		})
 		.flatten()
@@ -350,7 +351,7 @@ fn clip_media(embed: &Embed) -> Option<&model::EmbedMedia> {
 	let clip = embed.video.as_ref()?;
 	(embed.image.is_none()
 		&& embed.thumbnail.is_none()
-		&& (clip.url.is_some() || clip.proxy_url.is_some()))
+		&& crate::media_proxy::has_clip_source(clip))
 	.then_some(clip)
 }
 
@@ -389,13 +390,14 @@ pub(crate) fn video_attachment(embed: &Embed) -> Option<model::Attachment> {
 	}
 	let video = embed.video.as_ref()?;
 	let proxy = video.proxy_url.as_deref().filter(|proxy| {
-		proxied_name(proxy)
-			.rsplit_once('.')
-			.is_some_and(|(_, extension)| {
-				["mp4", "mov", "m4v", "webm", "mkv"]
-					.iter()
-					.any(|kind| extension.eq_ignore_ascii_case(kind))
-			})
+		crate::media_proxy::embed_media_url(proxy).is_some()
+			&& proxied_name(proxy)
+				.rsplit_once('.')
+				.is_some_and(|(_, extension)| {
+					["mp4", "mov", "m4v", "webm", "mkv"]
+						.iter()
+						.any(|kind| extension.eq_ignore_ascii_case(kind))
+				})
 	})?;
 	let mut hasher = DefaultHasher::new();
 	proxy.hash(&mut hasher);
@@ -433,6 +435,7 @@ pub(crate) fn video_attachment(embed: &Embed) -> Option<model::Attachment> {
 pub fn audio_link(embed: &Embed) -> Option<model::Attachment> {
 	let media = embed.audio.as_ref()?;
 	let proxy = media.proxy_url.as_deref()?;
+	crate::media_proxy::embed_media_url(proxy)?;
 	let mut hasher = DefaultHasher::new();
 	("audio", proxy).hash(&mut hasher);
 	Some(model::Attachment {
@@ -1833,7 +1836,7 @@ mod tests {
 			video: Some(model::EmbedMedia {
 				url: Some("https://example.org/reels/synthetic/clip.mp4".into()),
 				proxy_url: Some(
-					"https://images-ext-1.discordapp.net/external/synthetic/https/example.org/reels/synthetic/clip.mp4"
+					"https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/example.org/reels/synthetic/clip.mp4"
 						.into(),
 				),
 				width: 640,
@@ -1850,37 +1853,43 @@ mod tests {
 			message.embeds = vec![embed.clone()];
 			let mut images = Avatars::default();
 			let mut video = crate::video::VideoUi::default();
-			egui::Context::default()
-				.run_ui(egui::RawInput::default(), |ui| {
-					show(
-						ui,
-						&message,
-						&mut FormatCache::default(),
-						&mut images,
-						&mut None,
-						&mut None,
-						&mut DownloadUi::default(),
-						&mut crate::audio::AudioUi::default(),
-						Some(&mut video),
-						&mut crate::profiles::ProfileSession::default(),
-						&client_core::State::default(),
-						crate::design::MessageCardSurface::Conversation,
-						Some(0),
-						None,
-					);
-				})
-				.drop_without_applying_deltas();
+			let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+				show(
+					ui,
+					&message,
+					&mut FormatCache::default(),
+					&mut images,
+					&mut None,
+					&mut None,
+					&mut DownloadUi::default(),
+					&mut crate::audio::AudioUi::default(),
+					Some(&mut video),
+					&mut crate::profiles::ProfileSession::default(),
+					&client_core::State::default(),
+					crate::design::MessageCardSurface::Conversation,
+					Some(0),
+					None,
+				);
+			});
+			let open_video = crate::i18n::translate("embeds-open-video");
+			let has_browser_link = output
+				.shapes
+				.iter()
+				.any(|shape| text_bounds(&shape.shape, &open_video).is_some());
+			output.drop_without_applying_deltas();
 			(
 				images.take_requests(),
 				std::mem::take(&mut video.poster_queue),
+				has_browser_link,
 			)
 		};
 		// The proxied file is the card's player: one idle poster request, no image fetch.
 		let player = video_attachment(&embed).expect("a proxied file plays inline");
 		assert_eq!((player.media.width, player.media.height), (640, 1136));
 		assert_eq!(player.filename, "clip.mp4");
-		let (requests, posters) = render(&embed);
+		let (requests, posters, browser_link) = render(&embed);
 		assert_eq!(posters, [(player, crate::video::VideoOrigin::Embed)]);
+		assert!(!browser_link);
 		assert!(!requests.iter().any(|request| request.ends_with("clip.mp4")));
 		// The player's "Open original…" replaces the card's browser link, so a clip without its
 		// own URL still opens the linked page.
@@ -1907,7 +1916,7 @@ mod tests {
 		let track = Embed {
 			audio: Some(model::EmbedMedia {
 				proxy_url: Some(
-					"https://media.discordapp.net/external/synthetic/https/example.org/track.mp3"
+					"https://media.discordapp.net/external/synthetic-proxy-hash/https/example.org/track.mp3"
 						.into(),
 				),
 				..Default::default()
@@ -1919,7 +1928,7 @@ mod tests {
 		let proxied = |path: &str| {
 			let mut embed = embed.clone();
 			embed.video.as_mut().unwrap().proxy_url = Some(format!(
-				"https://images-ext-1.discordapp.net/external/synthetic/https/{path}"
+				"https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/{path}"
 			));
 			video_attachment(&embed).is_some()
 		};
@@ -1932,16 +1941,44 @@ mod tests {
 		assert!(proxied(
 			"packaged-media.example/abc/pb/m2-res_1080p.mp4%3Fm%3DDASHPlaylist.mpd%26v%3D1"
 		));
-		// Without a proxied file the card asks the media worker for the clip's frames.
-		embed.video.as_mut().unwrap().proxy_url = None;
+		// The origin itself is not a permitted frame source. Keep the browser link, not
+		// a player which fails or a media request the worker would discard.
+		for proxy in [
+			None,
+			Some("https://www.youtube.com/embed/synthetic.mp4"),
+			Some("https://player.vimeo.com/video/synthetic.mp4"),
+			Some("https://x.com/example/status/synthetic.mp4"),
+			Some(
+				"https://images-ext-1.discordapp.net.evil.test/external/abcdefghijklmnop/https/a/b.mp4",
+			),
+			Some("https://media.discordapp.net/api/v10/clip.mp4"),
+			Some("https://media.discordapp.net/external/short/https/example.org/clip.mp4"),
+			Some("https://user@media.discordapp.net/attachments/1/2/clip.mp4"),
+			Some("https://media.discordapp.net/attachments/1/2/clip.mp4#fragment"),
+		] {
+			embed.video.as_mut().unwrap().proxy_url = proxy.map(str::to_owned);
+			assert!(video_attachment(&embed).is_none(), "{proxy:?}");
+			assert!(clip_media(&embed).is_none(), "{proxy:?}");
+			let (requests, posters, browser_link) = render(&embed);
+			assert!(requests.is_empty() && posters.is_empty(), "{proxy:?}");
+			assert!(browser_link, "{proxy:?}");
+		}
+		// A malformed gifv without an image must not hide the message link or start a clip.
+		embed.kind = "gifv".into();
+		assert!(inline_image(&embed).is_none());
+		let (requests, posters, browser_link) = render(&embed);
+		assert!(requests.is_empty() && posters.is_empty() && browser_link);
+		embed.kind = "video".into();
+		// An allowed GIF-provider clip still has a frame preview without a Discord proxy.
+		let video = embed.video.as_mut().unwrap();
+		video.proxy_url = None;
+		video.url = Some("https://media.tenor.com/synthetic/clip.mp4".into());
 		assert!(video_attachment(&embed).is_none());
-		let (requests, posters) = render(&embed);
+		assert!(clip_media(&embed).is_some());
+		let (requests, posters, browser_link) = render(&embed);
 		assert!(posters.is_empty());
-		assert!(
-			requests
-				.iter()
-				.any(|request| request.starts_with("media:") && request.ends_with("clip.mp4"))
-		);
+		assert!(browser_link);
+		assert!(requests.iter().any(|request| request.ends_with("clip.mp4")));
 		// A card with a picture keeps its poster or bot thumbnail instead.
 		embed.thumbnail = Some(model::EmbedMedia {
 			url: Some("https://example.org/reels/synthetic/poster.png".into()),
@@ -2097,7 +2134,7 @@ mod tests {
 				..Default::default()
 			})
 		};
-		let proxy = "https://media.discordapp.net/external/hash/https/cdn.example.com/a/mix.mp3";
+		let proxy = "https://media.discordapp.net/external/synthetic-audio-hash/https/cdn.example.com/a/mix.mp3";
 		let clip = card(Some(proxy.to_owned())).unwrap();
 		assert_eq!(clip.filename, "mix.mp3");
 		assert_eq!(clip.media.proxy_url.as_deref(), Some(proxy));
@@ -2119,6 +2156,26 @@ mod tests {
 		// Nothing plays without a proxied audio file.
 		assert_eq!(card(None), None);
 		assert_eq!(card(Some(proxy.replace("mix.mp3", "mix.pdf"))), None);
+		assert_eq!(card(Some("https://cdn.example.com/a/mix.mp3".into())), None);
+		assert_eq!(
+			card(Some(
+				"https://media.discordapp.net/avatars/1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp3"
+					.into()
+			)),
+			None
+		);
+		assert_eq!(
+			card(Some(
+				"https://media.discordapp.net/external/short/https/a/mix.mp3".into()
+			)),
+			None
+		);
+		assert!(
+			card(Some(
+				"https://cdn.discordapp.com/attachments/1/2/mix.mp3?ex=abc&hm=def".into()
+			))
+			.is_some()
+		);
 	}
 
 	#[test]

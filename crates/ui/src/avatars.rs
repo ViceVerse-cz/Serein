@@ -2297,21 +2297,16 @@ impl Avatars {
 	) -> egui::Response {
 		let poster = embed.image.as_ref().or(embed.thumbnail.as_ref());
 		let video = embed.video.as_ref().and_then(|video| {
-			let url = video
-				.url
-				.as_deref()
-				.filter(|url| media::is_motion_video(url))
-				.or(video
-					.proxy_url
-					.as_deref()
-					.filter(|url| media::is_motion_video(url)))
-				.filter(|url| self.media.playable(url))?;
+			let url = [video.url.as_deref(), video.proxy_url.as_deref()]
+				.into_iter()
+				.flatten()
+				.find(|url| crate::media_proxy::is_clip_source(url) && self.media.playable(url))?;
 			Some(model::EmbedMedia {
 				url: Some(url.to_owned()),
 				proxy_url: video
 					.proxy_url
 					.clone()
-					.filter(|proxy| media::is_motion_video(proxy)),
+					.filter(|proxy| crate::media_proxy::is_clip_source(proxy)),
 				width: if video.width > 0 {
 					video.width
 				} else {
@@ -2361,7 +2356,7 @@ impl Avatars {
 			.image
 			.as_ref()
 			.or(embed.thumbnail.as_ref())
-			.or(embed.video.as_ref());
+			.or(video.as_ref());
 		// With Animate GIFs off the poster shows, and the clip plays while it is hovered.
 		let (media, motion) = if self.animate_gifs {
 			(moving.or(still), None)
