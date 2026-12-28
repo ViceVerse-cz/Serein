@@ -1528,7 +1528,7 @@ Buttons and form submits use the unofficial normal-account `POST /interactions` 
 with the active Gateway session, a unique nonce, and no automatic write replay. Gateway
 success/failure/modal events are correlated; an HTTP acceptance alone is not completion.
 Private replies are session-only and never saved with channel history. Premium purchase
-buttons are omitted; unknown component types retain a visible marker. Media links use
+buttons and unknown controls contribute to one fallback per timeline message. Media links use
 the existing safe preview and destination-confirmation policy.
 
 Select menus show selected labels, option descriptions and emoji. Single selections
@@ -1544,6 +1544,7 @@ This is not full Discord component parity: premium purchases are unavailable, an
 synthetic checks do not verify live application responses, modal uploads or purchases.
 Normal-account interoperability and Windows/Linux visual equivalence remain unverified.
 Stickers and unsupported future poll layouts retain presence markers and an Open in Discord fallback. Supported polls now have native cards, as described below.
+Unknown sticker formats retain their names when available.
 Old cached component markers acquire controls only after normal history refresh.
 
 Run the offline native component preview with:
@@ -1993,9 +1994,25 @@ Normal-user Create DM interoperability remains unofficial and live-unverified. T
 UI state and never enters message content, REST requests or SQLite. Headless keyboard/IME checks
 are synthetic; real platform input, screen readers and live navigation remain unverified.
 
+## Rich timeline previews (December 27, 2026)
+
+[Discord documents Server Hub announcements](https://support.discord.com/hc/en-us/articles/44666406599831-How-to-Set-Up-and-Use-Server-Hub).
+The wire mapping is **unofficial**, based on the [Discord Web snapshot](https://github.com/Discord-Datamining/Discord-Datamining/blob/72ae48df4bcf562c787cc445a6c67674ef464944/current.js)
+(message enum and modules 518782, 523154, 825476 and 72216). Type 69 carries
+`guild_space_data`. Leaderboard events 1/2/3 indicate a winner, a start or a lead
+change. Stats 1/2/3 measure time, days or distinct games. For time, convert positive
+`secondary_value` or otherwise `value` from milliseconds to whole minutes. Resolve
+`user_id` and `secondary_user_id` by identity. Music events identify the top song,
+artist or listener. The timeline offers the original message in Discord because
+Server Hub navigation is unavailable in Serein. No live account verification.
+
+Missing parts of nested components, embeds, polls, stickers and references share
+that action. The action requires a viewable channel and browser confirmation.
+Known message categories can label empty previews without enabling new actions.
+
 ## September 10: native system-message descriptions
 
-Discord's [documented message type IDs](https://docs.discord.com/developers/resources/message#message-types) were checked on 2026-09-10. The decoder now retains the type through REST/Gateway messages and the local history cache. The timeline describes joins/welcomes, recipient changes, calls, channel name/icon changes, pins, boosts/tiers, channel follows, discovery notices, threads, invite reminders, AutoMod, subscriptions/offers, Stage events, incident alerts, purchases and poll results. Original content/embeds/attachments still render separately. Copy and loaded reply previews include the description. Unknown types keep an explicit placeholder; legacy cached unsupported rows remain unknown until history revalidation.
+Discord's [documented message type IDs](https://docs.discord.com/developers/resources/message#message-types) were checked on 2026-09-10. The decoder now retains the type through REST/Gateway messages and the local history cache. The timeline describes joins/welcomes, recipient changes, calls, channel name/icon changes, pins, boosts/tiers, channel follows, discovery notices, threads, invite reminders, AutoMod, subscriptions/offers, Stage events, incident alerts, purchases and poll results. Original content/embeds/attachments still render separately. Copy and loaded reply previews include the description. Unknown types keep readable content and one confirmed link to the original message where permitted. Empty rows show a localized category or explanation.
 
 These are native textual descriptions, not full interactive cards or proof of normal-user protocol compatibility. Call outcome/duration, subscription details, missing thread content and poll votes are not inferred. Search/pins snapshot excerpts remain their existing content-only previews; opening a hit loads the described timeline message. No live account, call or microphone validation was performed. Open PR #27 adds the external fallback and #28 adds unsupported payload markers; neither implemented these descriptions. Integration must retain their controls/markers without restoring a generic system placeholder for recognized types.
 

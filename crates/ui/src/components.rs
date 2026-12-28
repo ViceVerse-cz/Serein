@@ -15,6 +15,7 @@ pub(crate) struct MediaUi<'a> {
 	pub audio: &'a mut crate::audio::AudioUi,
 	pub video: &'a mut crate::video::VideoUi,
 	pub blur_spoilers: bool,
+	pub coverage: &'a mut crate::timeline::Coverage,
 }
 
 #[derive(Default)]
@@ -144,6 +145,7 @@ impl Components {
 			if c.spoiler {
 				let revealed = self.revealed.contains(&id.value());
 				if !revealed {
+					media_ui.coverage.readable = true;
 					if ui
 						.button(crate::i18n::translate(
 							"components-show-component-reveal-spoiler-component",
@@ -158,8 +160,9 @@ impl Components {
 					return;
 				}
 			}
+			// Report gaps to the owning message, including nested accessories.
 			match c.kind {
-				1 | 9 | 17 => {
+				1 | 9 | 17 if !c.components.is_empty() || c.accessory.is_some() => {
 					let frame = if c.kind == 17 {
 						egui::Frame::new()
 							.fill(design::opaque_card_fill(ui, colors.raised))
@@ -293,10 +296,8 @@ impl Components {
 						}
 					});
 				}
-				2 => {
-					if c.style == Some(6) {
-						return;
-					}
+				2 if matches!(c.style, Some(1..=5)) => {
+					media_ui.coverage.readable = true;
 					let label = component_label(c);
 					let linked = c.style == Some(5);
 					let text = egui::RichText::new(label);
@@ -364,6 +365,7 @@ impl Components {
 					}
 				}
 				3 | 5..=8 => {
+					media_ui.coverage.readable = true;
 					let mut values = self
 						.select
 						.as_ref()
@@ -402,7 +404,8 @@ impl Components {
 						}
 					});
 				}
-				10 => {
+				10 if c.content.as_deref().is_some_and(|t| !t.trim().is_empty()) => {
+					media_ui.coverage.readable = true;
 					if self.text_revealed.len() >= 256
 						&& !self.text_revealed.contains_key(&id.value())
 					{
@@ -438,7 +441,8 @@ impl Components {
 						);
 					surface.finish(ui);
 				}
-				11 => {
+				11 if c.media.is_some() => {
+					media_ui.coverage.readable = true;
 					if let Some(media) = &c.media {
 						// A section accessory renders as a compact square thumbnail without controls.
 						let thumbnail = self.accessory;
@@ -457,7 +461,8 @@ impl Components {
 						);
 					}
 				}
-				12 => {
+				12 if !c.items.is_empty() => {
+					media_ui.coverage.readable = true;
 					for (index, item) in c.items.iter().enumerate() {
 						let key = id.with(("gallery", index));
 						let revealed = self.revealed.contains(&key.value());
@@ -490,7 +495,8 @@ impl Components {
 						}
 					}
 				}
-				13 => {
+				13 if c.file.is_some() => {
+					media_ui.coverage.readable = true;
 					if let Some(file) = &c.file {
 						show_media(
 							ui,
@@ -513,18 +519,7 @@ impl Components {
 						ui.separator();
 					}
 				}
-				_ => {
-					ui.colored_label(
-						colors.muted,
-						format!(
-							"{} ({})",
-							crate::i18n::translate(
-								"components-show-component-unsupported-component-type"
-							),
-							c.kind
-						),
-					);
-				}
+				_ => media_ui.coverage.missing = true,
 			}
 		});
 	}

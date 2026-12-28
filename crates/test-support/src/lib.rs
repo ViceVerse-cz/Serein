@@ -1667,6 +1667,9 @@ pub fn system_demo_state() -> State {
 		(65, ""),
 		(18, "Introductions thread"),
 		(222, ""),
+		(69, ""),
+		(69, ""),
+		(69, ""),
 		(7, ""),
 		(7, ""),
 		(7, ""),
@@ -1680,6 +1683,20 @@ pub fn system_demo_state() -> State {
 		let mut m = message(i as u64 + 1, Id(20));
 		m.id = Id(((1_788_998_100_000u64 + i as u64 * 60_000 - 1_420_070_400_000) << 22) | 1);
 		m.kind = kind;
+		m.extra_content.hub = match (kind, i) {
+			(69, 17) => Some(model::HubEvent::LeadChanged(
+				m.author.id,
+				Some(Id(42)),
+				model::Score::Minutes(1390),
+			)),
+			(69, 18) => Some(model::HubEvent::Song("Midnight Arcade".into())),
+			(69, 19) => Some(model::HubEvent::Winner(
+				m.author.id,
+				model::Score::Games(12),
+			)),
+			_ => None,
+		}
+		.map(Box::new);
 		m.unsupported = true;
 		m.content = content.into();
 		m.embeds.clear();

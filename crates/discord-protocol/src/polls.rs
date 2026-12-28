@@ -58,6 +58,7 @@ impl<'de> Deserialize<'de> for PollDto {
 					return None;
 				}
 				let poll = Poll {
+					layout: wire.layout_type,
 					question: wire.question.text,
 					answers: wire
 						.answers

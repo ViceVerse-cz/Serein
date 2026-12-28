@@ -1,4 +1,4 @@
-use crate::{Message, User};
+use crate::{HubEvent, Id, Message, Score, User};
 
 /// One styled run of a service-generated message description.
 #[derive(Clone, PartialEq, Eq)]
@@ -15,6 +15,7 @@ pub struct Segment {
 /// UI-neutral description of a system message; never inferred from message text.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SystemMessage {
+	score: Option<Score>,
 	/// The English description.
 	pub segments: Vec<Segment>,
 	/// The original `content` (a new channel or thread name) already appears in `segments`.
@@ -47,6 +48,24 @@ impl SystemMessage {
 			.iter()
 			.map(|(name, segment)| {
 				let mut segment = segment.clone();
+				if *name == "score"
+					&& let Some(score) = self.score
+				{
+					let (key, values) = match score {
+						Score::Minutes(m) => (
+							"hub-time",
+							vec![
+								("hours", (m / 60).to_string()),
+								("minutes", (m % 60).to_string()),
+							],
+						),
+						Score::Games(n) => ("hub-games", vec![("count", n.to_string())]),
+						Score::Days(n) => ("hub-days", vec![("count", n.to_string())]),
+					};
+					if let Some(text) = translate(key, &values) {
+						segment.text = text.replace(['\u{2068}', '\u{2069}'], "");
+					}
+				}
 				if let Some(text) = segment.key.and_then(|key| translate(key, &[])) {
 					segment.text = text;
 				}
@@ -106,8 +125,11 @@ pub(super) fn is_system(kind: u8) -> bool {
 // Checked 2026-09-12. Descriptions do not grant moderation or calling capabilities.
 // Do not infer missing call outcomes, subscription details, or thread contents.
 // Keys and English patterns must match `system-message-*` in the UI's en-US catalog.
-pub(super) fn describe(message: &Message) -> Option<SystemMessage> {
-	if !is_system(message.kind) {
+pub(super) fn describe(
+	message: &Message,
+	lookup: impl Fn(Id) -> Option<User>,
+) -> Option<SystemMessage> {
+	if !message.is_system() {
 		return None;
 	}
 	let name = |user: &User| user.name.chars().take(80).collect::<String>();
@@ -139,7 +161,75 @@ pub(super) fn describe(message: &Message) -> Option<SystemMessage> {
 	let value = || ("value", strong(message.content.chars().take(100).collect()));
 	// The service stores a new channel or thread name in `content`; show it inline like Discord.
 	let named = !message.content.trim().is_empty();
+	let participant = |id: Id| {
+		message
+			.mentions
+			.iter()
+			.find(|u| u.id == id)
+			.or_else(|| (message.author.id == id).then_some(&message.author))
+			.map(member)
+			.or_else(|| lookup(id).as_ref().map(member))
+			.unwrap_or(Segment {
+				text: "a member".into(),
+				strong: false,
+				user: None,
+				key: Some("system-message-a-member"),
+			})
+	};
+	let mut score = None;
+	let mut points = |v: Score| {
+		score = Some(v);
+		(
+			"score",
+			strong(match v {
+				Score::Minutes(m) => format!("{}h {}m of game time", m / 60, m % 60),
+				Score::Days(n) => format!("days played: {n}"),
+				Score::Games(n) => format!("distinct games: {n}"),
+			}),
+		)
+	};
 	let (key, english, args) = match message.kind {
+		69 => match message.extra_content.hub.as_deref()? {
+			HubEvent::Started => (
+				"hub-start",
+				"A new leaderboard competition has started.",
+				vec![],
+			),
+			HubEvent::Winner(id, v) => (
+				"hub-winner",
+				"{actor} won the leaderboard competition · {score}",
+				vec![("actor", participant(*id)), points(*v)],
+			),
+			HubEvent::LeadChanged(id, Some(prev), v) => (
+				"hub-change",
+				"{actor} took first place from {target} on the leaderboard · {score}",
+				vec![
+					("actor", participant(*id)),
+					("target", participant(*prev)),
+					points(*v),
+				],
+			),
+			HubEvent::LeadChanged(id, None, v) => (
+				"hub-lead",
+				"{actor} took first place on the leaderboard · {score}",
+				vec![("actor", participant(*id)), points(*v)],
+			),
+			HubEvent::Song(title) => (
+				"hub-song",
+				"New top song: {value}",
+				vec![("value", strong(title.clone()))],
+			),
+			HubEvent::Artist(name) => (
+				"hub-artist",
+				"New top artist: {value}",
+				vec![("value", strong(name.clone()))],
+			),
+			HubEvent::Listener(id) => (
+				"hub-listener",
+				"{actor} is the new top listener.",
+				vec![("actor", participant(*id))],
+			),
+		},
 		1 => (
 			"system-message-added",
 			"{actor} added {target} to the conversation.",
@@ -370,6 +460,7 @@ pub(super) fn describe(message: &Message) -> Option<SystemMessage> {
 		pattern = pattern.replace(&format!("{{{name}}}"), &marker(index).to_string());
 	}
 	Some(SystemMessage {
+		score,
 		segments: fill(&pattern, &args),
 		content_shown: key.ends_with("-value"),
 		key,

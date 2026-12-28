@@ -39,6 +39,8 @@ pub struct Answer {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Poll {
+	/// Only layout 1 has verified voting and results semantics.
+	pub layout: u8,
 	pub question: String,
 	pub answers: Vec<Answer>,
 	pub expiry: Option<i128>,
@@ -112,6 +114,7 @@ impl Create {
 	}
 	pub fn fixture(&self, now_ms: i128) -> Poll {
 		Poll {
+			layout: 1,
 			question: self.question.clone(),
 			answers: self
 				.answers
