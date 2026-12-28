@@ -147,8 +147,8 @@ mod win {
 	use windows::{
 		Win32::{
 			Foundation::{
-				CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GENERIC_READ,
-				GENERIC_WRITE, GetLastError, HANDLE, WAIT_OBJECT_0,
+				CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GENERIC_WRITE,
+				GetLastError, HANDLE, WAIT_OBJECT_0,
 			},
 			Security::{GetTokenInformation, TokenSessionId},
 			Storage::FileSystem::{
@@ -228,7 +228,7 @@ mod win {
 		let token = unsafe { GetCurrentProcess() };
 		let mut session = 0_u32;
 		let mut size = std::mem::size_of::<u32>() as u32;
-		unsafe {
+		let ok = unsafe {
 			GetTokenInformation(
 				token,
 				TokenSessionId,
@@ -237,8 +237,8 @@ mod win {
 				&mut size,
 			)
 		}
-		.ok()
-		.unwrap_or(0)
+		.is_ok();
+		if ok { session } else { 0 }
 	}
 
 	fn pipe_name() -> HSTRING {
