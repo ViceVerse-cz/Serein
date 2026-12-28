@@ -7075,3 +7075,11 @@ server-file-manage-denied = このサーバーを管理する権限がなくな�
 server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
 server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
 server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。
+
+# Native Inbox
+inbox-title = 受信トレイ
+inbox-unread-note = このセッションで確認された未読の会話です。
+inbox-mentions-note = サーバーのメンションです。確認できたメンションはメッセージを開けます。
+inbox-empty = 表示する項目がありません。
+inbox-open-mention = 確認済みのメンションを開く
+inbox-unavailable = 項目は利用できなくなりました。

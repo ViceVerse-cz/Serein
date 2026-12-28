@@ -7103,3 +7103,11 @@ server-file-manage-denied = 你已无权管理此服务器。
 server-guide-response-invalid = 服务器指南的响应无效。
 server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
 server-members-ban-partial-error = Discord 未能封禁部分所选成员。
+
+# Native Inbox
+inbox-title = 收件箱
+inbox-unread-note = 本次会话已知的未读对话。
+inbox-mentions-note = 服务器提及；已观察到的提及可直接打开消息。
+inbox-empty = 没有可显示的项目。
+inbox-open-mention = 打开已观察到的提及
+inbox-unavailable = 该项目已不可用。

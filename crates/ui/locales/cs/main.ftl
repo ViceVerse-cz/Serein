@@ -7234,3 +7234,11 @@ server-file-manage-denied = Tento server už nemůžete spravovat.
 server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
 server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
 server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.
+
+# Native Inbox
+inbox-title = Doručená pošta
+inbox-unread-note = Nepřečtené konverzace známé v této relaci.
+inbox-mentions-note = Zmínky na serverech; zaznamenané zmínky lze otevřít přímo.
+inbox-empty = Žádné položky.
+inbox-open-mention = Otevřít zaznamenanou zmínku
+inbox-unavailable = Položka již není dostupná.

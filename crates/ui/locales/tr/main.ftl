@@ -7093,3 +7093,11 @@ server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
 server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
 server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
 server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.
+
+# Native Inbox
+inbox-title = Gelen kutusu
+inbox-unread-note = Bu oturumda bilinen okunmamış konuşmalar.
+inbox-mentions-note = Sunucu bahsetmeleri; gözlemlenen bahsetmeler mesajı açabilir.
+inbox-empty = Gösterilecek öğe yok.
+inbox-open-mention = Gözlemlenen bahsetmeyi aç
+inbox-unavailable = Öğe artık kullanılamıyor.

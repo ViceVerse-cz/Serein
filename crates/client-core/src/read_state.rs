@@ -202,6 +202,10 @@ impl State {
 	pub fn unread(&self, channel: Id) -> Option<bool> {
 		self.channel_unread(self.channel(channel)?)
 	}
+	/// Inbox projection includes local read acknowledgements as well as Gateway updates.
+	pub fn inbox_revision(&self) -> (u64, u64) {
+		(self.revision, self.read_state.revision)
+	}
 	/// Shared unread visibility for sidebar rows and notification badges.
 	pub fn channel_unread(&self, channel: &model::Channel) -> Option<bool> {
 		if !(self.gateway_connected || self.cached_startup)

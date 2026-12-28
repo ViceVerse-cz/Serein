@@ -7285,3 +7285,11 @@ server-file-manage-denied = You can no longer manage this server
 server-guide-response-invalid = Server guide response was invalid
 server-guide-queue-error = Server guide was not queued; try again
 server-members-ban-partial-error = Discord could not ban some of these members
+
+# Native Inbox
+inbox-title = Inbox
+inbox-unread-note = Unread conversations known to this session.
+inbox-mentions-note = Server mention badges; directly observed mentions can open the message.
+inbox-empty = Nothing to show.
+inbox-open-mention = Open observed mention
+inbox-unavailable = Inbox item no longer available.

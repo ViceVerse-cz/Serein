@@ -3967,3 +3967,13 @@ online count is decoded); they are omitted while no group counts are known.
 Live-account acceptance of the rewritten timestamps and the
 `client_status` group counts remains unverified; covered by offline synthetic
 transform/derivation tests and the native `--demo` fixture only.
+
+The native Inbox reads the existing authenticated session's channel read-state and
+mention badge ledger. It shows bounded pages of up to 50 unread conversations
+or server mention badges, including muted conversations. An observed unread
+mention can open its message; when only a service count is known, it opens the
+conversation instead. Direct-message unread activity belongs in Unread, not
+the server Mentions tab. No new service endpoint, background history fetch, or
+persistent message archive is introduced. Historic mention messages that were
+never observed are not reconstructed. Access and account scope are checked
+again when opening a row.

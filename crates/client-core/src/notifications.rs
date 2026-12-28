@@ -9,6 +9,32 @@ const MAX_NOTIFICATIONS: usize = 32;
 const MAX_NOTIFICATION_BYTES: usize = 16 * 1024;
 const MAX_SETTINGS_BYTES: usize = 32 * 1024 * 1024;
 
+/// A bounded, session-only Inbox page. Counts have the same limits as rail badges.
+pub const INBOX_PAGE_SIZE: usize = 50;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InboxFilter {
+	#[default]
+	Unread,
+	Mentions,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct InboxCursor(Id, Id);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InboxRow {
+	pub channel: Id,
+	pub mention_count: u32,
+	pub target: Option<Id>,
+}
+
+#[derive(Default)]
+pub struct InboxPage {
+	pub rows: Vec<InboxRow>,
+	pub next: Option<InboxCursor>,
+}
+
 pub struct Notification {
 	pub channel: Id,
 	pub message: Id,
@@ -693,6 +719,110 @@ impl State {
 			.copied()
 			.max(channel.last_message)
 			.unwrap_or(channel.id)
+	}
+	pub fn inbox_scope(&self) -> Option<(u64, Id)> {
+		(self.auth == crate::auth::AuthState::Authenticated && self.gateway_connected)
+			.then_some(())?;
+		Some((self.generation, self.user.as_ref()?.id))
+	}
+	fn inbox_candidate(&self, channel: &model::Channel, filter: InboxFilter) -> Option<u32> {
+		if !channel.supports_text()
+			|| self.message_request_pending(channel.id)
+			|| self.spam_direct(channel.id)
+			|| (matches!(channel.kind, 10..=12) && !self.thread_joined(channel))
+		{
+			return None;
+		}
+		let mentions = if channel.guild.is_some() {
+			self.read_state.activity.count(channel.id, true)
+		} else {
+			0
+		};
+		let candidate = match filter {
+			InboxFilter::Unread
+				if self.channel_unread(channel) == Some(true)
+					|| self.read_state.activity.count(channel.id, false) > 0 =>
+			{
+				Some(mentions)
+			}
+			InboxFilter::Mentions if mentions > 0 => Some(mentions),
+			_ => None,
+		}?;
+		self.can_read_history(channel.id).then_some(candidate)
+	}
+	fn inbox_mention_target(&self, channel: Id) -> Option<Id> {
+		self.read_state
+			.activity
+			.observed
+			.iter()
+			.filter(|(c, id, mention, ..)| {
+				*c == channel && *mention && id.0 != 0 && id.0 != u64::MAX
+			})
+			.map(|(_, id, ..)| *id)
+			.max()
+	}
+	/// No history fetches, no unbounded results or persisted message content.
+	pub fn inbox_page(&self, filter: InboxFilter, before: Option<InboxCursor>) -> InboxPage {
+		if self.inbox_scope().is_none() {
+			return InboxPage::default();
+		}
+		let mut newest = BTreeMap::new();
+		for channel in &self.channels {
+			let key = InboxCursor(self.channel_activity(channel), channel.id);
+			if before.is_some_and(|before| key >= before) {
+				continue;
+			}
+			if let Some(mentions) = self.inbox_candidate(channel, filter) {
+				newest.insert(key, mentions);
+				if newest.len() > INBOX_PAGE_SIZE + 1 {
+					newest.pop_first();
+				}
+			}
+		}
+		let more = newest.len() > INBOX_PAGE_SIZE;
+		if more {
+			newest.pop_first();
+		}
+		let next = if more {
+			newest.first_key_value().map(|(key, _)| *key)
+		} else {
+			None
+		};
+		InboxPage {
+			rows: newest
+				.into_iter()
+				.rev()
+				.map(|(InboxCursor(_, channel), mention_count)| InboxRow {
+					channel,
+					mention_count,
+					target: (filter == InboxFilter::Mentions)
+						.then(|| self.inbox_mention_target(channel))
+						.flatten(),
+				})
+				.collect(),
+			next,
+		}
+	}
+	/// Treat the user's click as a normal permission-checked navigation action.
+	/// An acknowledgement, revocation or account change must not revive a stale row.
+	pub fn open_inbox_row(
+		&mut self,
+		scope: (u64, Id),
+		filter: InboxFilter,
+		row: InboxRow,
+	) -> Result<Option<crate::Command>, &'static str> {
+		if self.inbox_scope() != Some(scope) {
+			return Err("Inbox is unavailable");
+		}
+		let channel = self.channel(row.channel).ok_or("Inbox is unavailable")?;
+		if self.inbox_candidate(channel, filter).is_none() {
+			return Err("Inbox is unavailable");
+		}
+		let target = row.target.filter(|target| {
+			filter == InboxFilter::Mentions
+				&& self.inbox_mention_target(row.channel) == Some(*target)
+		});
+		self.open_chat_link(channel.guild, row.channel, target)
 	}
 	pub fn unread_directs(&self, call: Option<Id>) -> Vec<Id> {
 		let mut rows: Vec<(Id, Id)> = self
@@ -1380,6 +1510,143 @@ mod tests {
 			.unwrap();
 		state
 	}
+	fn inbox_state() -> State {
+		let mut state = notification_state();
+		// Existing notification fixtures only need VIEW_CHANNEL. Inbox requires history too.
+		state
+			.permissions
+			.guilds
+			.get_mut(&Id(1))
+			.unwrap()
+			.roles
+			.as_mut()
+			.unwrap()[0]
+			.bits |= p::READ_MESSAGE_HISTORY;
+		state.permissions.clear_cache();
+		state
+	}
+
+	#[test]
+	fn inbox_uses_authoritative_badges_and_only_observed_mention_ids() {
+		let mut state = inbox_state();
+		state.observe_notification(&message(100, 20));
+		state
+			.apply_read_state(crate::read_state::Event::Ack {
+				channel: Id(21),
+				message: Some(Id(90)),
+				manual: false,
+				mention_count: Some(3),
+				version: None,
+			})
+			.unwrap();
+		let page = state.inbox_page(InboxFilter::Mentions, None);
+		assert_eq!(page.rows.len(), 2);
+		assert_eq!(page.rows[0].target, Some(Id(100)));
+		assert_eq!(page.rows[1].target, None);
+		assert_eq!(page.rows[1].mention_count, 3);
+		let row = page.rows[0];
+		let scope = state.inbox_scope().unwrap();
+		state
+			.apply_read_state(crate::read_state::Event::Ack {
+				channel: Id(20),
+				message: Some(Id(100)),
+				manual: false,
+				mention_count: Some(0),
+				version: None,
+			})
+			.unwrap();
+		assert!(
+			state
+				.open_inbox_row(scope, InboxFilter::Mentions, row)
+				.is_err()
+		);
+		state.gateway_connected = false;
+		assert!(state.inbox_page(InboxFilter::Unread, None).rows.is_empty());
+		state.gateway_connected = true;
+		state.generation += 1;
+		assert!(
+			state
+				.open_inbox_row(scope, InboxFilter::Mentions, page.rows[1])
+				.is_err()
+		);
+		state.gateway_connected = false;
+		assert!(
+			state
+				.open_inbox_row(scope, InboxFilter::Mentions, page.rows[1])
+				.is_err()
+		);
+	}
+
+	#[test]
+	fn inbox_pagination_is_bounded_and_permission_checked() {
+		let mut state = inbox_state();
+		let template = state.channels[0].clone();
+		for n in 100..210 {
+			let mut channel = template.clone();
+			channel.id = Id(n);
+			channel.kind = 1;
+			channel.guild = None;
+			channel.recipients = vec![message(300, n).author];
+			channel.last_message = Some(Id(n + 300));
+			state.channels.push(channel);
+		}
+		state.invalidate_navigation();
+		// Service counts are bounded hints; seed them directly without touching a real account.
+		for n in 100..210 {
+			state.read_state.activity.set_count(Id(n), 1);
+		}
+		let first = state.inbox_page(InboxFilter::Unread, None);
+		assert_eq!(first.rows.len(), INBOX_PAGE_SIZE);
+		let second = state.inbox_page(InboxFilter::Unread, first.next);
+		let third = state.inbox_page(InboxFilter::Unread, second.next);
+		assert_eq!(second.rows.len(), INBOX_PAGE_SIZE);
+		assert_eq!(third.rows.len(), 12);
+		assert!(third.next.is_none());
+		let all: BTreeSet<_> = first
+			.rows
+			.iter()
+			.chain(&second.rows)
+			.chain(&third.rows)
+			.map(|row| row.channel)
+			.collect();
+		assert_eq!(all.len(), 112);
+		assert!(
+			state
+				.inbox_page(InboxFilter::Mentions, None)
+				.rows
+				.is_empty()
+		);
+		let row = third
+			.rows
+			.iter()
+			.find(|row| row.channel == Id(20))
+			.copied()
+			.unwrap();
+		let scope = state.inbox_scope().unwrap();
+		state
+			.permissions
+			.guilds
+			.get_mut(&Id(1))
+			.unwrap()
+			.roles
+			.as_mut()
+			.unwrap()[0]
+			.bits = p::VIEW_CHANNEL;
+		state.permissions.clear_cache();
+		assert!(
+			state
+				.open_inbox_row(scope, InboxFilter::Unread, row)
+				.is_err()
+		);
+		assert!(
+			!state
+				.inbox_page(InboxFilter::Unread, second.next)
+				.rows
+				.iter()
+				.any(|row| row.channel == Id(20))
+		);
+	}
+
 	#[test]
 	fn thread_alerts_follow_thread_and_category_settings() {
 		let mut state = notification_state();

@@ -7265,3 +7265,11 @@ server-file-manage-denied = У вас больше нет прав на упра
 server-guide-response-invalid = Получен некорректный ответ на запрос о путеводителе по серверу.
 server-guide-queue-error = Не удалось поставить в очередь запрос о путеводителе по серверу. Попробуйте ещё раз.
 server-members-ban-partial-error = Не удалось забанить некоторых из выбранных участников в Discord.
+
+# Native Inbox
+inbox-title = Входящие
+inbox-unread-note = Непрочитанные беседы, известные в этом сеансе.
+inbox-mentions-note = Упоминания на серверах; замеченные упоминания позволяют открыть сообщение.
+inbox-empty = Нет элементов.
+inbox-open-mention = Открыть замеченное упоминание
+inbox-unavailable = Элемент больше недоступен.

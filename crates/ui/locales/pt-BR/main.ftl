@@ -7183,3 +7183,11 @@ server-file-manage-denied = Você não tem mais permissão para gerenciar este s
 server-guide-response-invalid = A resposta referente ao guia do servidor era inválida.
 server-guide-queue-error = Não foi possível colocar a solicitação referente ao guia do servidor na fila. Tente novamente.
 server-members-ban-partial-error = O Discord não conseguiu banir alguns dos membros selecionados.
+
+# Native Inbox
+inbox-title = Caixa de entrada
+inbox-unread-note = Conversas não lidas conhecidas nesta sessão.
+inbox-mentions-note = Menções em servidores; as observadas permitem abrir a mensagem.
+inbox-empty = Nada para exibir.
+inbox-open-mention = Abrir menção observada
+inbox-unavailable = O item não está mais disponível.
