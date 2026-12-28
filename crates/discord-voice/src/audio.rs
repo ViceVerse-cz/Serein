@@ -683,41 +683,12 @@ impl Audio {
 							}
 						}
 					}
-					for _ in 0..8 {
-						// Keep remote PCM in the priority-aware worker queue until
-						// the device ring has space. Canceled local ticks must
-						// not cause the worker to drop remote speech.
-						if worker_gate.playback() && active.output.slots() == 0 {
-							break;
-						}
-						let Ok(frame) = playback.try_recv() else {
-							break;
-						};
-						if worker_gate.playback() {
-							let epoch = worker_gate.monitor_epoch();
-							if frame
-								.monitor_tick
-								.is_some_and(|generation| epoch.is_none_or(|e| e.0 != generation))
-							{
-								continue;
-							}
-							let local = active.monitor.take(epoch);
-							// Leave room in the device ring for remote speech even if
-							// the current monitor epoch is canceled before the callback.
-							if frame.monitor_tick.is_some()
-								&& (local.is_none()
-									|| !monitor_slot_available(active.output.slots()))
-							{
-								continue;
-							}
-							drops += u64::from(
-								active
-									.output
-									.push(PreparedPlayback::new(frame, local))
-									.is_err(),
-							);
-						}
-					}
+					drops += prepare_playback(
+						&mut active.output,
+						&playback,
+						&mut active.monitor,
+						&worker_gate,
+					);
 					if worker_gate.monitor_epoch().is_none() {
 						let _ = active.monitor.take(None);
 					}
@@ -1290,7 +1261,7 @@ struct Streams {
 	_input: Option<InputStream>,
 	_output: cpal::Stream,
 	input: rtrb::Consumer<Frame>,
-	output: rtrb::Producer<PreparedPlayback>,
+	output: PreparedOutput,
 	monitor: monitor::Pending,
 	reference: rtrb::Consumer<Frame>,
 	/// Devices actually opened, so a changed system default can be followed.
@@ -1488,7 +1459,7 @@ impl Streams {
 			}
 			config
 		};
-		let (output_write, output_read) = rtrb::RingBuffer::new(8);
+		let (output_write, output_read) = prepared_channel();
 		let (reference_write, reference_read) = rtrb::RingBuffer::new(8);
 		let render = Playback::new(output_config.sample_rate(), output_read, reference_write);
 		let output_stream = match output_config.sample_format() {
@@ -1897,9 +1868,115 @@ impl Capture {
 		self.previous = Some(sample);
 	}
 }
-// Remote PCM can use the final slots reserved from synthetic monitor blocks.
-fn monitor_slot_available(free: usize) -> bool {
-	free > 2
+// Keep exactly the existing remote backlog, independently of local-only
+// monitor slots. The local backlog remains bounded at the previous six slots.
+// A canceled monitor session cannot consume any remote admission capacity.
+const REMOTE_PLAYBACK_CAPACITY: usize = 8;
+const MONITOR_PLAYBACK_CAPACITY: usize = 6;
+const PREPARED_PLAYBACK_CAPACITY: usize = REMOTE_PLAYBACK_CAPACITY + MONITOR_PLAYBACK_CAPACITY;
+
+struct PreparedOutput {
+	queue: rtrb::Producer<PreparedPlayback>,
+	// Worker-only ledger of the enqueued frames. Retire entries using the
+	// existing ring's consumer-head snapshot; the callback needs no new state.
+	queued: std::collections::VecDeque<Option<monitor::Epoch>>,
+}
+fn prepared_channel() -> (PreparedOutput, rtrb::Consumer<PreparedPlayback>) {
+	let (write, read) = rtrb::RingBuffer::new(PREPARED_PLAYBACK_CAPACITY);
+	(
+		PreparedOutput {
+			queue: write,
+			queued: std::collections::VecDeque::with_capacity(PREPARED_PLAYBACK_CAPACITY),
+		},
+		read,
+	)
+}
+impl PreparedOutput {
+	fn retire_consumed(&mut self) {
+		// Only this producer appends. A consumer can retire more frames after
+		// the snapshot, which merely makes this pass conservatively full.
+		let occupied = PREPARED_PLAYBACK_CAPACITY - self.queue.slots();
+		let consumed = self.queued.len() - occupied;
+		self.queued.drain(..consumed);
+	}
+	fn remote_available(&mut self) -> bool {
+		self.retire_consumed();
+		self.queued.iter().filter(|entry| entry.is_none()).count() < REMOTE_PLAYBACK_CAPACITY
+	}
+	fn monitor_available(&mut self) -> bool {
+		self.retire_consumed();
+		self.queued.iter().filter(|entry| entry.is_some()).count() < MONITOR_PLAYBACK_CAPACITY
+	}
+	fn active_slot_available(&mut self, epoch: monitor::Epoch) -> bool {
+		self.retire_consumed();
+		// Preserve the old active playback latency bound, without counting
+		// local-only entries from a stopped or replaced monitor epoch.
+		self.queued
+			.iter()
+			.filter(|entry| entry.is_none_or(|tag| tag == epoch))
+			.count()
+			< REMOTE_PLAYBACK_CAPACITY
+	}
+	fn push(&mut self, frame: PreparedPlayback) -> Result<(), ()> {
+		let local = frame.remote.monitor_tick.is_some();
+		let tag = if local {
+			Some(frame.monitor.as_ref().ok_or(())?.epoch)
+		} else {
+			None
+		};
+		if if local {
+			!self.monitor_available()
+		} else {
+			!self.remote_available()
+		} {
+			return Err(());
+		}
+		// A successful enqueue always has exactly one ledger entry, even if
+		// the consumer has already popped it before the next worker pass.
+		self.queue.push(frame).map_err(|_| ())?;
+		self.queued.push_back(tag);
+		Ok(())
+	}
+}
+
+fn prepare_playback(
+	output: &mut PreparedOutput,
+	playback: &crate::PlaybackReceiver,
+	pending: &mut monitor::Pending,
+	gate: &Gate,
+) -> u64 {
+	let mut drops = 0;
+	for _ in 0..8 {
+		// Keep remote PCM in the priority-aware worker queue until
+		// the device ring has space. Canceled local ticks must
+		// not cause the worker to drop remote speech.
+		if gate.playback()
+			&& (!output.remote_available()
+				|| gate
+					.monitor_request_epoch()
+					.is_some_and(|epoch| !output.active_slot_available(epoch)))
+		{
+			break;
+		}
+		let Ok(frame) = playback.try_recv() else {
+			break;
+		};
+		if gate.playback() {
+			let epoch = gate.monitor_epoch();
+			if frame
+				.monitor_tick
+				.is_some_and(|generation| epoch.is_none_or(|e| e.0 != generation))
+			{
+				continue;
+			}
+			let local = pending.take(epoch);
+			if frame.monitor_tick.is_some() && (local.is_none() || !output.monitor_available()) {
+				continue;
+			}
+			drops += u64::from(output.push(PreparedPlayback::new(frame, local)).is_err());
+		}
+	}
+	drops
 }
 
 #[derive(Debug)]
@@ -2023,7 +2100,7 @@ impl Playback {
 		}
 	}
 	fn reset(&mut self) {
-		for _ in 0..8 {
+		for _ in 0..PREPARED_PLAYBACK_CAPACITY {
 			if self.input.pop().is_err() {
 				break;
 			}
@@ -2058,7 +2135,7 @@ impl Playback {
 			self.local_only = false;
 			self.frame = [0.0; 960];
 			self.prepared = None;
-			for _ in 0..8 {
+			for _ in 0..PREPARED_PLAYBACK_CAPACITY {
 				let Ok(PreparedPlayback {
 					remote: frame,
 					monitor,
@@ -2613,7 +2690,7 @@ mod tests {
 					amplify(sample, f32::from(percent.min(200)) / 100.0),
 					expected
 				);
-				let (mut send, receive) = rtrb::RingBuffer::new(8);
+				let (mut send, receive) = prepared_channel();
 				send.push([sample; 960].into()).unwrap();
 				let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
 				let mut rendered = [0.0_f32; 1920];
@@ -2628,7 +2705,7 @@ mod tests {
 			let mut capture = Capture::new(48_000, send);
 			capture.process(&[invalid; 961], 1, &audio.gate);
 			assert_eq!(receive.pop().unwrap(), [0.0; 960]);
-			let (mut send, receive) = rtrb::RingBuffer::new(8);
+			let (mut send, receive) = prepared_channel();
 			send.push([invalid; 960].into()).unwrap();
 			let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
 			let mut rendered = [1.0_f32; 960];
@@ -2643,7 +2720,7 @@ mod tests {
 		audio.set_ready(true);
 		let revision = audio.gate.revision.load(Ordering::Acquire);
 		assert!(audio.gate.acknowledge(revision));
-		let (mut remote, receive) = rtrb::RingBuffer::new(8);
+		let (mut remote, receive) = prepared_channel();
 		let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
 		audio.set_monitor(true);
 		let epoch = audio.gate.monitor_epoch().unwrap();
@@ -2703,7 +2780,7 @@ mod tests {
 		);
 		audio.set_monitor(true);
 		let epoch = audio.gate.monitor_epoch().unwrap();
-		let (mut queue, read) = rtrb::RingBuffer::new(8);
+		let (mut queue, read) = prepared_channel();
 		for _ in 0..2 {
 			queue
 				.push(PreparedPlayback::new(
@@ -2724,6 +2801,60 @@ mod tests {
 
 	#[test]
 	fn canceled_device_backlog_leaves_room_for_remote_speech() {
+		for callback_frames in [1, 2, 3, 4] {
+			let audio = audio_without_devices();
+			audio.set_ready(true);
+			assert!(
+				audio
+					.gate
+					.acknowledge(audio.gate.revision.load(Ordering::Acquire))
+			);
+			audio.set_monitor(true);
+			let epoch = audio.gate.monitor_epoch().unwrap();
+			let (mut queue, read) = prepared_channel();
+			let (transport, playback_queue) = crate::playback_channel();
+			let mut pending = monitor::Pending::new();
+			for _ in 0..8 {
+				pending.push(monitor::Packet {
+					epoch,
+					samples: [0.5; 960],
+				});
+				transport
+					.try_send(crate::PlaybackFrame::monitor_tick(epoch.0))
+					.unwrap();
+			}
+			assert_eq!(
+				prepare_playback(&mut queue, &playback_queue, &mut pending, &audio.gate),
+				0
+			);
+			audio.set_monitor(false);
+			// A backend may invoke the callback for multiple 20 ms blocks.
+			// All remote PCM already available to the worker must be heard.
+			for frame in 1..=callback_frames {
+				transport
+					.try_send(crate::PlaybackFrame::from([frame as f32 / 8.0; 960]))
+					.unwrap();
+			}
+			assert_eq!(
+				prepare_playback(&mut queue, &playback_queue, &mut pending, &audio.gate),
+				0
+			);
+			let mut playback = Playback::new(48_000, read, rtrb::RingBuffer::new(8).0);
+			let mut output = vec![0.0; callback_frames * 960];
+			playback.render(&mut output, 1, &audio.gate);
+			assert_eq!(output[0], 0.0);
+			for (i, sample) in output[1..].iter().enumerate() {
+				assert_eq!(
+					*sample,
+					(i / 960 + 1) as f32 / 8.0,
+					"callback {callback_frames}, sample {i}"
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn active_monitor_does_not_expand_the_existing_playback_backlog() {
 		let audio = audio_without_devices();
 		audio.set_ready(true);
 		assert!(
@@ -2733,42 +2864,184 @@ mod tests {
 		);
 		audio.set_monitor(true);
 		let epoch = audio.gate.monitor_epoch().unwrap();
-		let (mut queue, read) = rtrb::RingBuffer::new(8);
+		let (mut queue, read) = prepared_channel();
 		let (transport, playback_queue) = crate::playback_channel();
-		for _ in 0..8 {
+		let mut pending = monitor::Pending::new();
+		for _ in 0..6 {
+			pending.push(monitor::Packet {
+				epoch,
+				samples: [0.5; 960],
+			});
 			transport
 				.try_send(crate::PlaybackFrame::monitor_tick(epoch.0))
 				.unwrap();
 		}
-		while let Ok(frame) = playback_queue.try_recv() {
-			if monitor_slot_available(queue.slots()) {
-				queue
-					.push(PreparedPlayback::new(
-						frame,
-						Some(monitor::Packet {
-							epoch,
-							samples: [0.5; 960],
-						}),
-					))
-					.unwrap();
-			}
-		}
-		audio.set_monitor(false);
-		for gain in [0.25, 0.75] {
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &audio.gate),
+			0
+		);
+		for frame in 1..=3 {
 			transport
-				.try_send(crate::PlaybackFrame::from([gain; 960]))
+				.try_send(crate::PlaybackFrame::from([frame as f32 / 8.0; 960]))
 				.unwrap();
 		}
-		while let Ok(frame) = playback_queue.try_recv() {
-			queue.push(PreparedPlayback::from(frame)).unwrap();
-		}
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &audio.gate),
+			0
+		);
+		// The third remote slot remains upstream while the six local and two
+		// remote slots are pending, exactly as with the old eight-slot ring.
+		assert!(!queue.active_slot_available(epoch));
 		let mut playback = Playback::new(48_000, read, rtrb::RingBuffer::new(8).0);
-		let mut output = [0.0; 1920];
-		playback.render(&mut output, 1, &audio.gate);
-		assert_eq!(output[0], 0.0);
-		assert!(output[1..961].iter().all(|v| *v == 0.25));
-		assert!(output[961..].iter().all(|v| *v == 0.75));
+		let mut rendered = [0.0; 960];
+		playback.render(&mut rendered, 1, &audio.gate);
+		assert_eq!(rendered[0], 0.0);
+		assert!(rendered[1..].iter().all(|value| *value == 0.5));
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &audio.gate),
+			0
+		);
+		assert!(playback_queue.try_recv().is_err());
+		let mut rendered = [0.0; 8 * 960 + 1];
+		playback.render(&mut rendered, 1, &audio.gate);
+		assert!(rendered[..5 * 960 + 1].iter().all(|value| *value == 0.5));
+		for (i, value) in rendered[5 * 960 + 1..].iter().enumerate() {
+			assert_eq!(*value, (i / 960 + 1) as f32 / 8.0);
+		}
 	}
+
+	#[test]
+	fn prepared_queue_remote_cap_and_capacity_recover_after_reset() {
+		let (mut send, receive) = prepared_channel();
+		for _ in 0..MONITOR_PLAYBACK_CAPACITY {
+			send.push(PreparedPlayback::new(
+				crate::PlaybackFrame::monitor_tick(1),
+				Some(monitor::Packet {
+					epoch: monitor::Epoch(1, 0, 1),
+					samples: [0.5; 960],
+				}),
+			))
+			.unwrap();
+		}
+		assert!(!send.monitor_available());
+		for _ in 0..REMOTE_PLAYBACK_CAPACITY {
+			send.push([0.25; 960].into()).unwrap();
+		}
+		assert!(send.push([0.25; 960].into()).is_err());
+		let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
+		playback.reset();
+		assert!(send.monitor_available());
+		assert!(send.remote_available());
+		// Reset releases all old entries; ordinary speech retains its exact original cap.
+		for _ in 0..8 {
+			send.push([0.25; 960].into()).unwrap();
+		}
+		assert!(send.push([0.25; 960].into()).is_err());
+		assert_eq!(playback.pull(None), 0.25);
+		assert!(send.remote_available());
+	}
+
+	#[test]
+	fn prepared_queue_preserves_order_across_concurrent_admission_and_dequeue() {
+		let (mut send, mut receive) = prepared_channel();
+		std::thread::scope(|scope| {
+			let writer = scope.spawn(move || {
+				for sequence in 0..2000 {
+					let local = sequence % 3 == 0;
+					loop {
+						let frame = if local {
+							crate::PlaybackFrame::monitor_tick(sequence)
+						} else {
+							crate::PlaybackFrame::from([sequence as f32; 960])
+						};
+						let packet = local.then_some(monitor::Packet {
+							epoch: monitor::Epoch(sequence, 0, 1),
+							samples: [0.5; 960],
+						});
+						if send.push(PreparedPlayback::new(frame, packet)).is_ok() {
+							break;
+						}
+						std::thread::yield_now();
+					}
+				}
+				send
+			});
+			for sequence in 0..2000 {
+				let frame = loop {
+					if let Ok(frame) = receive.pop() {
+						break frame.remote;
+					}
+					std::thread::yield_now();
+				};
+				if sequence % 3 == 0 {
+					assert_eq!(frame.monitor_tick, Some(sequence));
+				} else {
+					assert_eq!(frame.samples[0], sequence as f32);
+				}
+			}
+			let mut send = writer.join().unwrap();
+			assert!(receive.pop().is_err());
+			for _ in 0..8 {
+				send.push([0.25; 960].into()).unwrap();
+			}
+			assert!(send.push([0.25; 960].into()).is_err());
+		});
+	}
+
+	#[test]
+	fn canceled_monitor_samples_cannot_reappear_after_restart() {
+		let audio = audio_without_devices();
+		audio.set_ready(true);
+		assert!(
+			audio
+				.gate
+				.acknowledge(audio.gate.revision.load(Ordering::Acquire))
+		);
+		audio.set_monitor(true);
+		let first = audio.gate.monitor_epoch().unwrap();
+		let (mut queue, read) = prepared_channel();
+		let (transport, playback_queue) = crate::playback_channel();
+		let mut pending = monitor::Pending::new();
+		for _ in 0..6 {
+			pending.push(monitor::Packet {
+				epoch: first,
+				samples: [0.75; 960],
+			});
+			transport
+				.try_send(crate::PlaybackFrame::monitor_tick(first.0))
+				.unwrap();
+		}
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &audio.gate),
+			0
+		);
+		audio.set_monitor(false);
+		audio.set_monitor(true);
+		let second = audio.gate.monitor_epoch().unwrap();
+		assert_ne!(first, second);
+		for frame in 1..=3 {
+			pending.push(monitor::Packet {
+				epoch: second,
+				samples: [0.125; 960],
+			});
+			transport
+				.try_send(crate::PlaybackFrame::from([frame as f32 / 4.0; 960]))
+				.unwrap();
+		}
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &audio.gate),
+			0
+		);
+		let mut playback = Playback::new(48_000, read, rtrb::RingBuffer::new(8).0);
+		let mut rendered = [0.0; 2880];
+		playback.render(&mut rendered, 1, &audio.gate);
+		assert_eq!(rendered[0], 0.0);
+		for (i, value) in rendered[1..].iter().enumerate() {
+			let remote = (i / 960 + 1) as f32 / 4.0;
+			assert_eq!(*value, remote + 0.125 * (1.0 - remote));
+		}
+	}
+
 	#[test]
 	fn stopped_monitor_skips_queued_silent_ticks_and_preserves_remote_pcm() {
 		let audio = audio_without_devices();
@@ -2780,7 +3053,7 @@ mod tests {
 		);
 		audio.set_monitor(true);
 		let epoch = audio.gate.monitor_epoch().unwrap();
-		let (mut queue, read) = rtrb::RingBuffer::new(8);
+		let (mut queue, read) = prepared_channel();
 		let clock = Arc::new(crate::presentation::Clock::default());
 		let stale_stream = crate::PlaybackFrame {
 			presentation: Some(clock.stamp(Instant::now())),
@@ -2812,7 +3085,7 @@ mod tests {
 		let audio = audio_without_devices();
 		let (capture_send, mut captured) = rtrb::RingBuffer::new(8);
 		let mut capture = Capture::new(48_000, capture_send);
-		let (mut playback_send, playback_receive) = rtrb::RingBuffer::new(8);
+		let (mut playback_send, playback_receive) = prepared_channel();
 		let mut playback = Playback::new(48_000, playback_receive, rtrb::RingBuffer::new(8).0);
 		let mut rendered = [1.0_f32; 2];
 		playback_send.push([0.25; 960].into()).unwrap();
@@ -2897,7 +3170,7 @@ mod tests {
 			}
 			assert!((47_040..=48_000).contains(&count));
 		}
-		let (mut send, receive) = rtrb::RingBuffer::new(8);
+		let (mut send, receive) = prepared_channel();
 		for _ in 0..8 {
 			send.push([0.5; 960].into()).unwrap();
 		}
@@ -3316,7 +3589,7 @@ mod tests {
 			],
 		)
 		.unwrap();
-		let (mut send, receive) = rtrb::RingBuffer::new(8);
+		let (mut send, receive) = prepared_channel();
 		send.push(frame.into()).unwrap();
 		let mut playback = Playback::new(48_000, receive, rtrb::RingBuffer::new(8).0);
 		let played_at = now + Duration::from_millis(70);
@@ -3339,7 +3612,7 @@ mod tests {
 			extra_presentations: Default::default(),
 			lead: crate::presentation::Lead::Same,
 		};
-		let (mut send, receive) = rtrb::RingBuffer::new(8);
+		let (mut send, receive) = prepared_channel();
 		let mixed = crate::PlaybackFrame::mix(Some([0.2; 960]), Some(stream())).unwrap();
 		let stale = stream();
 		send.push(mixed.into()).unwrap();
@@ -3401,7 +3674,7 @@ mod tests {
 		);
 		let clock = Arc::new(crate::presentation::Clock::default());
 		let now = Instant::now();
-		let (mut send, receive) = rtrb::RingBuffer::new(8);
+		let (mut send, receive) = prepared_channel();
 		send.push(
 			crate::PlaybackFrame {
 				monitor_tick: None,
