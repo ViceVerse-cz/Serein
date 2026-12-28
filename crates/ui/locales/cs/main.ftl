@@ -1878,6 +1878,7 @@ markdown-confirm-external-link-this-destination-opens-in-your-default-browser = 
 markdown-show-emoji-copy-emoji = Kopírovat emotikony
 # Context: show_run
 markdown-show-run-channel-unavailable-or-unsupported-in-this-session = Kanál není v této relaci dostupný nebo není podporován
+deep-link-not-a-chat = Tento odkaz není Discord kanál ani zpráva.
 # Context: show_run
 markdown-show-run-load-channel = Načíst kanál
 # Context: show_run

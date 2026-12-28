@@ -1,0 +1,82 @@
+//! Deep links handed to the running instance by the OS or a forwarded launch.
+//!
+//! macOS delivers `discord://` URLs as Apple Events; Windows and Linux forward a URL from a
+//! second process over their single-instance channel. All of them land in one bounded queue so
+//! the UI can open them once it is signed in and connected, and so a burst of links cannot
+//! grow memory without limit.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+const MAX_LINKS: usize = 16;
+/// Deep links are short route strings; this also bounds a malformed caller.
+const MAX_BYTES: usize = 16 * 1024;
+
+static QUEUE: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
+
+fn lock() -> std::sync::MutexGuard<'static, VecDeque<String>> {
+	QUEUE
+		.lock()
+		.unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Queue a URL for the UI. Duplicates of the pending link and an over-full queue drop the
+/// oldest entry; the caller still gets its show-window request.
+pub fn offer(url: String) {
+	if url.is_empty() || url.len() > 2048 {
+		return;
+	}
+	let mut queue = lock();
+	if queue.back().is_some_and(|last| last == &url) {
+		return;
+	}
+	let bytes: usize = queue.iter().map(String::len).sum();
+	if queue.len() >= MAX_LINKS || bytes + url.len() > MAX_BYTES {
+		queue.pop_front();
+	}
+	queue.push_back(url);
+}
+
+/// Take the next queued URL, if any.
+pub fn take() -> Option<String> {
+	lock().pop_front()
+}
+
+/// The first command-line argument that looks like a Discord chat link, for `open -a Serein
+/// <url>` and protocol handlers that launch a fresh process with the URL as an argument.
+pub fn command_line_url() -> Option<String> {
+	std::env::args_os()
+		.skip(1)
+		.filter_map(|argument| argument.into_string().ok())
+		.find(|argument| is_deep_link(argument))
+}
+
+fn is_deep_link(url: &str) -> bool {
+	if let Some(rest) = url
+		.strip_prefix("discord://")
+		.or_else(|| url.strip_prefix("discordapp://"))
+	{
+		return !rest.is_empty();
+	}
+	let Ok(parsed) = url::Url::parse(url) else {
+		return false;
+	};
+	if parsed.scheme() != "https" {
+		return false;
+	}
+	const HOSTS: &[&str] = &[
+		"discord.com",
+		"www.discord.com",
+		"ptb.discord.com",
+		"canary.discord.com",
+		"discordapp.com",
+		"www.discordapp.com",
+		"ptb.discordapp.com",
+		"canary.discordapp.com",
+	];
+	parsed.host_str().is_some_and(|host| {
+		HOSTS
+			.iter()
+			.any(|allowed| host.eq_ignore_ascii_case(allowed))
+	}) && parsed.path().starts_with("/channels/")
+}

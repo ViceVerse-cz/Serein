@@ -6246,6 +6246,26 @@ impl MessagingUi {
 			.as_ref()
 			.and_then(|interface| interface.tree.size)
 	}
+	/// Open a channel or message link delivered by the OS or a launcher. The caller applies
+	/// the returned commands. A link that is not a Discord chat route is reported in the UI;
+	/// access errors use the same status as in-message links.
+	pub fn open_deep_link(&mut self, url: &str, state: &mut State) -> Vec<Command> {
+		let Some(link) = markdown::discord_chat_link(url) else {
+			self.toasts.push(
+				design::Level::Error,
+				crate::i18n::translate("deep-link-not-a-chat"),
+			);
+			return Vec::new();
+		};
+		match state.open_chat_link(link.guild, link.channel, link.message) {
+			Ok(Some(command)) => vec![command],
+			Ok(None) => Vec::new(),
+			Err(message) => {
+				state.status = message;
+				Vec::new()
+			}
+		}
+	}
 	/// Draws one frame of the signed-in client and returns the commands it produced for the
 	/// service layer.
 	pub fn show(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {

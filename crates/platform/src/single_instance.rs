@@ -30,26 +30,33 @@ pub struct Instance {
 	requested: Arc<AtomicBool>,
 	#[cfg(target_os = "windows")]
 	event: Option<win::Event>,
+	#[cfg(target_os = "windows")]
+	pipe: Option<win::Pipe>,
 	#[cfg(target_os = "linux")]
 	listener: Option<std::os::unix::net::UnixListener>,
 	#[cfg(target_os = "linux")]
 	socket: Option<linux::Socket>,
 	#[cfg(target_os = "macos")]
 	reopen: Option<macos::Reopen>,
+	#[cfg(target_os = "macos")]
+	deep_link: Option<macos::DeepLink>,
 }
 
 /// Claims this session. A failed claim never blocks startup; it only allows duplicates.
-pub fn claim() -> Launch {
+/// A URL passed on the command line is forwarded to the running instance or queued for this
+/// primary one; the caller must not also open it locally.
+pub fn claim(deep_link: Option<String>) -> Launch {
 	#[cfg(target_os = "windows")]
-	return match win::claim() {
+	let launch = match win::claim(deep_link.as_deref()) {
 		Some(event) => Launch::Primary(Instance {
 			event,
+			pipe: None,
 			..Instance::default()
 		}),
 		None => Launch::Forwarded,
 	};
 	#[cfg(target_os = "linux")]
-	return match linux::path().map(|path| linux::claim(&path)) {
+	let launch = match linux::path().map(|path| linux::claim(&path, deep_link.as_deref())) {
 		Some(Some(Some((listener, socket)))) => Launch::Primary(Instance {
 			listener: Some(listener),
 			socket: Some(socket),
@@ -59,7 +66,13 @@ pub fn claim() -> Launch {
 		Some(Some(None)) | None => Launch::Primary(Instance::default()),
 	};
 	#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-	Launch::Primary(Instance::default())
+	let launch = Launch::Primary(Instance::default());
+	if let Some(url) = deep_link
+		&& matches!(launch, Launch::Primary(_))
+	{
+		crate::deep_link::offer(url);
+	}
+	launch
 }
 
 impl Instance {
@@ -74,22 +87,24 @@ impl Instance {
 		wake: impl Fn() + Send + Sync + 'static,
 	) {
 		let requested = self.requested.clone();
-		let request = move || {
+		let request: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
 			restore();
 			requested.store(true, Ordering::Release);
 			wake();
-		};
+		});
 		#[cfg(target_os = "windows")]
 		if let Some(event) = self.event.as_mut() {
-			event.listen(request);
+			event.listen(Arc::clone(&request));
+			self.pipe = win::Pipe::listen(Arc::clone(&request));
 		}
 		#[cfg(target_os = "linux")]
 		if let Some(listener) = self.listener.take() {
-			linux::listen(listener, request);
+			linux::listen(listener, Arc::clone(&request));
 		}
 		#[cfg(target_os = "macos")]
 		{
-			self.reopen = macos::Reopen::install(window, request);
+			self.reopen = macos::Reopen::install(window.clone(), Arc::clone(&request));
+			self.deep_link = macos::DeepLink::install(window, Arc::clone(&request));
 		}
 		#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 		let _ = request;
@@ -104,7 +119,10 @@ impl Instance {
 	/// driver's exit handler, would otherwise keep accepting and swallowing later launches.
 	pub fn release(&mut self) {
 		#[cfg(target_os = "windows")]
-		drop(self.event.take());
+		{
+			drop(self.event.take());
+			drop(self.pipe.take());
+		}
 		#[cfg(target_os = "linux")]
 		if let Some(socket) = self.socket.take() {
 			socket.remove();
@@ -121,10 +139,21 @@ mod win {
 			atomic::{AtomicBool, Ordering},
 		},
 		thread::JoinHandle,
+		time::Duration,
 	};
 	use windows::{
 		Win32::{
-			Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, WAIT_OBJECT_0},
+			Foundation::{
+				CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GetLastError, HANDLE,
+				WAIT_OBJECT_0,
+			},
+			Storage::FileSystem::{
+				ConnectNamedPipe, CreateFileW, CreateNamedPipeW, DisconnectNamedPipe,
+				FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE, GENERIC_READ, GENERIC_WRITE,
+				OPEN_EXISTING, PIPE_ACCESS_INBOUND, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, ReadFile,
+				WriteFile,
+			},
+			System::Pipes::PIPE_WAIT,
 			System::Threading::{
 				CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent,
 				WaitForSingleObject,
@@ -157,9 +186,167 @@ mod win {
 		HSTRING::from(format!("Local\\{}.show", super::NAME))
 	}
 
-	/// `None` when another instance owns the event and was signalled.
-	pub fn claim() -> Option<Option<Event>> {
-		claim_named(&name())
+	/// `None` when another instance owns the event and was signalled. A URL is forwarded over
+	/// the named pipe before returning, retrying while the primary installs its pipe server.
+	pub fn claim(url: Option<&str>) -> Option<Option<Event>> {
+		match claim_named(&name()) {
+			Some(Some(event)) => Some(Some(event)),
+			None => {
+				// Another instance owns the event and was signalled by claim_named.
+				if let Some(url) = url {
+					for _ in 0..20 {
+						if forward(url) {
+							break;
+						}
+						std::thread::sleep(Duration::from_millis(50));
+					}
+				}
+				None
+			}
+			Some(None) => None,
+		}
+	}
+
+	fn pipe_name() -> HSTRING {
+		HSTRING::from(format!(r"Local\{}.deep-link", super::NAME))
+	}
+
+	/// The primary's end of the single-instance URL channel. One pipe instance is enough:
+	/// the server accepts a client, reads one newline-terminated URL, wakes the UI, and
+	/// reconnects. The handle lives as long as the instance.
+	pub struct Pipe {
+		handle: HANDLE,
+		stopping: Arc<AtomicBool>,
+		listener: Option<JoinHandle<()>>,
+	}
+
+	impl Pipe {
+		fn listen(request: Arc<dyn Fn() + Send + Sync>) -> Option<Self> {
+			let name = pipe_name();
+			// SAFETY: the name and mode are valid; a failure is reported, not panicked.
+			let handle = unsafe {
+				CreateNamedPipeW(
+					&name,
+					PIPE_ACCESS_INBOUND,
+					PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+					1,
+					0,
+					0,
+					0,
+					None,
+				)
+			};
+			if handle.is_invalid() {
+				return None;
+			}
+			let stopping = Arc::new(AtomicBool::new(false));
+			let thread = std::thread::Builder::new()
+				.name("serein-deep-link".into())
+				.spawn(move || {
+					loop {
+						if stopping.load(Ordering::Acquire) {
+							break;
+						}
+						// SAFETY: the pipe handle is valid for the thread's lifetime.
+						let connected = unsafe { ConnectNamedPipe(handle, None) };
+						match connected {
+							Ok(()) => {}
+							Err(error) if error.code() == ERROR_PIPE_CONNECTED => {}
+							Err(_) => {
+								if stopping.load(Ordering::Acquire) {
+									break;
+								}
+								std::thread::sleep(Duration::from_millis(50));
+								continue;
+							}
+						}
+						let url = read_url(handle);
+						if !url.is_empty() {
+							crate::deep_link::offer(url);
+						}
+						request();
+						// SAFETY: disconnecting before the next connect is the documented
+						// server cycle for a byte-mode pipe.
+						let _ = unsafe { DisconnectNamedPipe(handle) };
+					}
+				});
+			let listener = thread.ok();
+			Some(Self {
+				handle,
+				stopping,
+				listener,
+			})
+		}
+	}
+
+	impl Drop for Pipe {
+		fn drop(&mut self) {
+			self.stopping.store(true, Ordering::Release);
+			// SAFETY: closing the handle terminates a blocked connect/read; the listener then
+			// observes `stopping` and exits. This is shutdown-only, so the I/O race is bounded.
+			let _ = unsafe { CloseHandle(self.handle) };
+			if let Some(listener) = self.listener.take() {
+				let _ = listener.join();
+			}
+		}
+	}
+
+	/// Reads one newline-terminated URL. The client closes its handle after writing, so a
+	/// blocked read ends at EOF; the byte mode avoids message-boundary assumptions.
+	fn read_url(handle: HANDLE) -> String {
+		let mut url = String::new();
+		let mut buffer = [0_u8; 2048];
+		loop {
+			let mut read = 0;
+			// SAFETY: `buffer` is valid for `read` bytes and the handle is the server's.
+			if unsafe { ReadFile(handle, Some(&mut buffer), Some(&mut read), None) }.is_err() {
+				break;
+			}
+			if read == 0 {
+				break;
+			}
+			let chunk = &buffer[..read as usize];
+			match chunk.iter().position(|byte| *byte == b'\n') {
+				Some(position) => {
+					url.push_str(&String::from_utf8_lossy(&chunk[..position]));
+					break;
+				}
+				None => url.push_str(&String::from_utf8_lossy(chunk)),
+			}
+			if url.len() > 2048 {
+				break;
+			}
+		}
+		url
+	}
+
+	/// Sends one URL to the running instance. Returns false when no primary owns the pipe
+	/// yet; the caller retries.
+	fn forward(url: &str) -> bool {
+		let name = pipe_name();
+		// SAFETY: the name is a valid pipe path and the access rights match the server.
+		let Ok(handle) = (unsafe {
+			CreateFileW(
+				&name,
+				GENERIC_READ.0 | GENERIC_WRITE.0,
+				FILE_SHARE_MODE(0),
+				None,
+				OPEN_EXISTING,
+				FILE_FLAGS_AND_ATTRIBUTES(0),
+				None,
+			)
+		}) else {
+			return false;
+		};
+		let mut message = url.as_bytes().to_vec();
+		message.push(b'\n');
+		let mut written = 0;
+		// SAFETY: `message` outlives the call and `written` points at its counter.
+		let ok = unsafe { WriteFile(handle, Some(&message), Some(&mut written), None) }.is_ok()
+			&& written as usize == message.len();
+		// SAFETY: the handle is ours and no longer used.
+		let _ = unsafe { CloseHandle(handle) };
+		ok
 	}
 
 	fn claim_named(name: &HSTRING) -> Option<Option<Event>> {
@@ -244,12 +431,13 @@ mod win {
 #[cfg(target_os = "linux")]
 mod linux {
 	use std::{
-		io::ErrorKind,
+		io::{ErrorKind, Write},
 		os::unix::{
 			fs::MetadataExt,
 			net::{UnixListener, UnixStream},
 		},
 		path::{Path, PathBuf},
+		sync::Arc,
 	};
 
 	/// The socket file this instance bound, identified so a release never removes a newer
@@ -281,7 +469,8 @@ mod linux {
 	}
 
 	/// `None` when a running instance accepted the connection, which is its show request.
-	pub fn claim(path: &Path) -> Option<Option<(UnixListener, Socket)>> {
+	/// A URL is sent before the connection closes so the primary can queue it too.
+	pub fn claim(path: &Path, url: Option<&str>) -> Option<Option<(UnixListener, Socket)>> {
 		let bind = || {
 			let listener = UnixListener::bind(path)?;
 			let inode = inode(path).ok_or(ErrorKind::NotFound)?;
@@ -291,6 +480,14 @@ mod linux {
 		match bind() {
 			Ok(claim) => Some(Some(claim)),
 			Err(error) if error.kind() == ErrorKind::AddrInUse => {
+				if let Some(url) = url {
+					if let Ok(mut stream) = UnixStream::connect(path) {
+						let _ = stream.write_all(url.as_bytes());
+						let _ = stream.write_all(b"\n");
+						let _ = stream.shutdown(std::net::Shutdown::Write);
+						return None;
+					}
+				}
 				if UnixStream::connect(path).is_ok() {
 					return None;
 				}
@@ -302,15 +499,29 @@ mod linux {
 		}
 	}
 
-	pub fn listen(listener: UnixListener, request: impl Fn() + Send + 'static) {
+	pub fn listen(listener: UnixListener, request: Arc<dyn Fn() + Send + Sync>) {
 		let _ = std::thread::Builder::new()
 			.name("serein-instance".into())
 			.spawn(move || {
-				// Connections carry no data; accepting one is the request.
+				// Connections carry no data; accepting one is the request. A forwarded URL is
+				// read in a short-lived thread so a client that opens but never writes cannot
+				// block the show requests behind it.
 				for stream in listener.incoming() {
-					if stream.is_ok() {
+					let Ok(stream) = stream else {
+						continue;
+					};
+					let request = Arc::clone(&request);
+					std::thread::spawn(move || {
+						let mut stream = stream;
+						let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+						let mut url = String::new();
+						let _ = std::io::Read::read_to_string(&mut stream, &mut url);
+						let url = url.trim();
+						if !url.is_empty() {
+							crate::deep_link::offer(url.to_owned());
+						}
 						request();
-					}
+					});
 				}
 			});
 	}
@@ -329,13 +540,13 @@ mod linux {
 			let path = root.join("instance.sock");
 			// A process stuck in shutdown keeps its listener open without accepting; the
 			// kernel backlog still completes connections, so launches were forwarded to it.
-			let (_stuck, stuck) = claim(&path).unwrap().unwrap();
-			assert!(claim(&path).is_none());
+			let (_stuck, stuck) = claim(&path, None).unwrap().unwrap();
+			assert!(claim(&path, None).is_none());
 			stuck.remove();
-			let (_current, current) = claim(&path).unwrap().unwrap();
+			let (_current, current) = claim(&path, None).unwrap().unwrap();
 			// A claim whose file was replaced must leave the newer instance's socket alone.
 			std::fs::remove_file(&path).unwrap();
-			let (_newer, _) = claim(&path).unwrap().unwrap();
+			let (_newer, _) = claim(&path, None).unwrap().unwrap();
 			current.remove();
 			assert!(claim(&path).is_none());
 			std::fs::remove_dir_all(&root).unwrap();
@@ -350,7 +561,7 @@ mod macos {
 		DefinedClass, MainThreadOnly, class, define_class, msg_send, rc::Retained,
 		runtime::AnyObject, sel,
 	};
-	use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol};
+	use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSString};
 	use std::sync::Arc;
 
 	/// `kCoreEventClass` / `kAEReopenApplication`: Dock clicks and relaunches of a running app.
@@ -431,6 +642,104 @@ mod macos {
 					&manager,
 					removeEventHandlerForEventClass: CORE_EVENT_CLASS,
 					andEventID: REOPEN_APPLICATION,
+				];
+			}
+		}
+	}
+
+	/// `kInternetEventClass` / `kAEOpenURL`: the open-URL Apple Event macOS delivers for a
+	/// registered `discord://` or `discordapp://` URL, including links clicked while running.
+	const OPEN_URL_CLASS: u32 = u32::from_be_bytes(*b"GURL");
+	const OPEN_URL_ID: u32 = u32::from_be_bytes(*b"OURL");
+	const DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
+
+	struct DeepLinkState {
+		window: Arc<winit::window::Window>,
+		request: Arc<dyn Fn() + Send + Sync>,
+	}
+
+	define_class!(
+		// SAFETY: NSObject has no subclassing requirements; the handler stays on the main
+		// thread and is retained until it is unregistered on drop.
+		#[unsafe(super = NSObject)]
+		#[name = "SereinDeepLinkHandler"]
+		#[thread_kind = MainThreadOnly]
+		#[ivars = DeepLinkState]
+		struct DeepLinkHandler;
+
+		// SAFETY: NSObjectProtocol has no additional requirements.
+		unsafe impl NSObjectProtocol for DeepLinkHandler {}
+
+		impl DeepLinkHandler {
+			#[unsafe(method(handleOpenURL:withReplyEvent:))]
+			fn open_url(&self, event: &AnyObject, _reply: &AnyObject) {
+				let Some(url) = unsafe { url_from_event(event) } else {
+					return;
+				};
+				let state = self.ivars();
+				// A hidden window may receive no frames, so show it before waking the UI.
+				state.window.set_visible(true);
+				state.window.set_minimized(false);
+				state.window.focus_window();
+				(state.request)();
+				crate::deep_link::offer(url);
+			}
+		}
+	);
+
+	/// Reads the direct object of a GURL event as text. Apple events carry the URL as a
+	/// string descriptor; `stringValue` is the stable way to read it without Core Services.
+	unsafe fn url_from_event(event: &AnyObject) -> Option<String> {
+		// SAFETY: the event is an NSAppleEventDescriptor owned by the Apple Event Manager.
+		let descriptor: Retained<AnyObject> =
+			unsafe { msg_send![event, paramDescriptorForKeyword: DIRECT_OBJECT] };
+		// SAFETY: `stringValue` is an NSObject method returning an optional NSString.
+		let string: Retained<NSString> = unsafe { msg_send![&descriptor, stringValue] };
+		string.to_str().map(str::to_owned)
+	}
+
+	pub struct DeepLink {
+		_handler: Retained<DeepLinkHandler>,
+	}
+
+	impl DeepLink {
+		/// Installs the open-URL handler next to the reopen handler. Returns None when not
+		/// called on the main thread; the caller then has no deep-link delivery.
+		pub fn install(
+			window: Arc<winit::window::Window>,
+			request: Arc<dyn Fn() + Send + Sync>,
+		) -> Option<Self> {
+			let mtm = MainThreadMarker::new()?;
+			let handler = DeepLinkHandler::alloc(mtm).set_ivars(DeepLinkState { window, request });
+			// SAFETY: NSObject init initializes this allocated NSObject subclass.
+			let handler: Retained<DeepLinkHandler> = unsafe { msg_send![super(handler), init] };
+			// SAFETY: the selector is implemented above with the Apple event handler signature,
+			// and DeepLink keeps the handler alive until it is unregistered.
+			unsafe {
+				let manager: Retained<AnyObject> =
+					msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+				let _: () = msg_send![
+					&manager,
+					setEventHandler: &*handler,
+					andSelector: sel!(handleOpenURL:withReplyEvent:),
+					forEventClass: OPEN_URL_CLASS,
+					andEventID: OPEN_URL_ID,
+				];
+			}
+			Some(Self { _handler: handler })
+		}
+	}
+
+	impl Drop for DeepLink {
+		fn drop(&mut self) {
+			// SAFETY: unregisters the handler installed above before it is released.
+			unsafe {
+				let manager: Retained<AnyObject> =
+					msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+				let _: () = msg_send![
+					&manager,
+					removeEventHandlerForEventClass: OPEN_URL_CLASS,
+					andEventID: OPEN_URL_ID,
 				];
 			}
 		}
