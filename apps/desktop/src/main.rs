@@ -1382,7 +1382,8 @@ fn access_candidates(state: &State, event: &Event) -> Vec<model::Id> {
 			| Permission::RoleRemoved { guild, .. }
 			| Permission::Member { guild, .. }
 			| Permission::Owner { guild, .. }
-			| Permission::UnavailableGuild(guild) => (Some(vec![*guild]), None),
+			| Permission::UnavailableGuild(guild)
+			| Permission::TemporarilyUnavailableGuild(guild) => (Some(vec![*guild]), None),
 			Permission::Members(members) => (Some(members.iter().map(|m| m.0).collect()), None),
 			Permission::Channel { channel, .. } => (None, Some(*channel)),
 			Permission::Snapshot(_) => unreachable!(),

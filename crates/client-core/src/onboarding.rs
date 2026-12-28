@@ -322,6 +322,17 @@ impl State {
 	}
 	pub(crate) fn forget_server_onboarding(&mut self, guild: Id) {
 		self.server_guide.forget(guild);
+		if self.onboarding.watch == Some(guild) {
+			self.onboarding.watch = None;
+		}
+		self.clear_server_onboarding_metadata(guild);
+	}
+	/// Invalidate all stale forms and metadata, but keep a pending automatic admission watch.
+	pub(crate) fn suspend_server_onboarding(&mut self, guild: Id) {
+		self.server_guide.suspend(guild);
+		self.clear_server_onboarding_metadata(guild);
+	}
+	fn clear_server_onboarding_metadata(&mut self, guild: Id) {
 		self.onboarding.gates.remove(&guild);
 		let channel_ids: BTreeSet<_> = self
 			.channels
@@ -332,9 +343,6 @@ impl State {
 		self.onboarding
 			.resources
 			.retain(|id| !channel_ids.contains(id));
-		if self.onboarding.watch == Some(guild) {
-			self.onboarding.watch = None;
-		}
 		if self
 			.onboarding
 			.flow

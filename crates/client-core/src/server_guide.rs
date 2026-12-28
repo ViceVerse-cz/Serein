@@ -90,7 +90,9 @@ pub struct Entry {
 	confirm: Option<Vec<Id>>,
 	pub saving: bool,
 	/// Tasks done here whose completion Discord has not been told yet.
-	finished: Vec<Id>,
+	finished: Vec<(Id, TaskKind)>,
+	/// A fresh guide and membership are required before queued pre-outage work can resume.
+	suspended: bool,
 	/// Tasks already reported once this session, whatever the outcome.
 	reported: Vec<Id>,
 }
@@ -107,6 +109,7 @@ impl Entry {
 			confirm: None,
 			saving: false,
 			finished: Vec::new(),
+			suspended: false,
 			reported: Vec::new(),
 		}
 	}
@@ -189,6 +192,19 @@ impl ServerGuide {
 		self.entries.retain(|e| e.guild != guild);
 		if self.pending.as_ref().is_some_and(|p| p.0 == guild) {
 			self.pending = None;
+		}
+	}
+	pub(crate) fn suspend(&mut self, guild: Id) {
+		if self.pending.as_ref().is_some_and(|p| p.0 == guild) {
+			self.pending = None;
+		}
+		if let Some(entry) = self.known(guild) {
+			let finished = std::mem::take(&mut entry.finished);
+			let reported = std::mem::take(&mut entry.reported);
+			*entry = Entry::new(guild);
+			entry.finished = finished;
+			entry.reported = reported;
+			entry.suspended = true;
 		}
 	}
 	pub(crate) fn forget_member_questions(&mut self, guild: Id) {
@@ -384,7 +400,33 @@ impl State {
 					&& self.guild(guild).is_some()
 					&& (!matches!(job, Job::Prompts | Job::Answer(_) | Job::Confirm(_))
 						|| self.member_questions_allowed(guild))
+					&& self.recovered_guide_job_allowed(guild, job)
 			})
+	}
+	/// Recheck a recovered command at the desktop dispatch and response boundary,
+	/// not just when it was polled. A gateway update may revoke access in between.
+	fn recovered_guide_job_allowed(&self, guild: Id, job: &Job) -> bool {
+		let Some(entry) = self.server_guide(guild).filter(|entry| entry.suspended) else {
+			return true;
+		};
+		match job {
+			Job::Load { full } => {
+				self.server_pages(guild).guide
+					&& (*full || self.new_member(guild))
+					&& (self.demo || self.permissions.guilds.contains_key(&guild))
+			}
+			Job::Complete(task) => {
+				self.server_pages(guild).guide
+					&& self.new_member(guild)
+					&& (self.demo
+						|| (self.channel(*task).is_some_and(|c| c.guild == Some(guild))
+							&& self.can_view(*task)))
+					&& entry.guide.as_ref().is_some_and(|guide| {
+						!guide.done(*task) && guide.tasks.iter().any(|t| t.channel == *task)
+					})
+			}
+			_ => true,
+		}
 	}
 	/// A message of ours reached Discord: a task may ask for exactly that.
 	pub(crate) fn guide_message_sent(&mut self, channel: Id) {
@@ -413,11 +455,95 @@ impl State {
 				&& here(task.channel)
 				&& !guide.done(task.channel)
 				&& !entry.reported.contains(&task.channel)
-				&& !entry.finished.contains(&task.channel)
+				&& !entry.finished.iter().any(|(id, _)| *id == task.channel)
+				&& entry.finished.len() < model::server_guide::MAX_TASKS
 			{
-				entry.finished.push(task.channel);
+				entry.finished.push((task.channel, kind));
 			}
 		}
+	}
+	/// Recover only queued (never dispatched) completions after a fresh guide and access
+	/// have been admitted. No stale prompt, form, or ambiguous write is carried over.
+	fn recover_guide_task(&mut self) -> Option<(Id, Job, Action)> {
+		for at in 0..self.server_guide.entries.len() {
+			let entry = &self.server_guide.entries[at];
+			if !entry.suspended {
+				continue;
+			}
+			let guild = entry.guild;
+			let Some(gate) = self.onboarding.gates.get(&guild) else {
+				continue;
+			};
+			let Some(member) = gate.member else {
+				continue;
+			};
+			if member.flags & COMPLETED_HOME_ACTIONS != 0
+				|| member.joined_at.is_some_and(|joined| {
+					Self::permission_time().saturating_sub(joined) >= NEW_MEMBER_SECONDS
+				}) {
+				self.server_guide.entries[at].finished.clear();
+				continue;
+			}
+			if !(self.guild(guild).is_some()
+				&& self.server_pages(guild).guide
+				&& self.new_member(guild)
+				&& (self.demo || self.permissions.guilds.contains_key(&guild)))
+			{
+				continue;
+			}
+			if entry.guide.is_none() && !entry.finished.is_empty() && entry.guide_error.is_none() {
+				return Some((
+					guild,
+					Job::Load { full: false },
+					Action::Load {
+						started: member.flags & (STARTED_HOME_ACTIONS | COMPLETED_HOME_ACTIONS)
+							!= 0,
+						full: false,
+					},
+				));
+			}
+			if entry.guide.is_none() {
+				continue;
+			}
+			// Process from the end, like ordinary tasks. Unknown access stays queued;
+			// a removed/changed/completed task or proven denial is discarded.
+			for task_at in (0..entry.finished.len()).rev() {
+				let (id, kind) = self.server_guide.entries[at].finished[task_at];
+				let guide = self.server_guide.entries[at].guide.as_ref().unwrap();
+				if !guide
+					.tasks
+					.iter()
+					.any(|t| t.channel == id && t.kind == kind)
+					|| guide.done(id)
+				{
+					self.server_guide.entries[at].finished.remove(task_at);
+					continue;
+				}
+				let access = if self.demo {
+					Some(true)
+				} else if self.channel(id).is_some_and(|c| c.guild != Some(guild)) {
+					Some(false)
+				} else {
+					self.permission(id, model::permissions::VIEW_CHANNEL)
+				};
+				match access {
+					Some(true) => {
+						let entry = &mut self.server_guide.entries[at];
+						entry.finished.remove(task_at);
+						entry.reported.push(id);
+						return Some((guild, Job::Complete(id), Action::Complete(id)));
+					}
+					Some(false) => {
+						self.server_guide.entries[at].finished.remove(task_at);
+					}
+					None => {}
+				}
+			}
+			if self.server_guide.entries[at].finished.is_empty() {
+				self.server_guide.entries[at].suspended = false;
+			}
+		}
+		None
 	}
 	/// Issues the next request the visible server needs, if any.
 	pub fn poll_server_guide(&mut self, guild: Option<Id>, page: Option<Page>) -> Option<Command> {
@@ -427,21 +553,40 @@ impl State {
 		if self.server_guide.pending.is_some() || !self.online() {
 			return None;
 		}
-		// Read back the explicit write before considering a later task.
-		let write = self.server_guide.entries.iter_mut().find_map(|entry| {
-			if let Some(chosen) = entry.confirm.take() {
-				return Some((entry.guild, Job::Confirm(chosen), Action::Prompts));
-			}
-			let task = entry.finished.pop()?;
-			entry.reported.push(task);
-			Some((entry.guild, Job::Complete(task), Action::Complete(task)))
-		});
+		// Read back an explicit write before considering any later task.
+		let write = self
+			.server_guide
+			.entries
+			.iter_mut()
+			.find_map(|entry| {
+				entry
+					.confirm
+					.take()
+					.map(|chosen| (entry.guild, Job::Confirm(chosen), Action::Prompts))
+			})
+			.or_else(|| self.recover_guide_task())
+			.or_else(|| {
+				self.server_guide.entries.iter_mut().find_map(|entry| {
+					if entry.suspended {
+						return None;
+					}
+					let (task, _) = entry.finished.pop()?;
+					entry.reported.push(task);
+					Some((entry.guild, Job::Complete(task), Action::Complete(task)))
+				})
+			});
 		let (guild, job, action) = match write {
 			Some(write) => write,
 			None => {
 				let guild = guild.filter(|id| self.guild(*id).is_some())?;
 				let full = page == Some(Page::Guide);
-				let wanted = full || (self.server_pages(guild).guide && self.new_member(guild));
+				let suspended = self.server_guide(guild).is_some_and(|e| e.suspended);
+				if suspended && !self.demo && !self.permissions.guilds.contains_key(&guild) {
+					return None;
+				}
+
+				let wanted = (full && (!suspended || self.server_pages(guild).guide))
+					|| (self.server_pages(guild).guide && self.new_member(guild));
 				let started = self
 					.onboarding
 					.gates
@@ -498,7 +643,14 @@ impl State {
 			return;
 		}
 		if !self.guide_command_allowed(guild, request) {
-			self.server_guide.forget(guild);
+			if self.guild(guild).is_some() && self.server_guide(guild).is_some_and(|e| e.suspended)
+			{
+				// The completion has already been recorded as attempted. Do not replay it;
+				// remaining unsent evidence needs another fresh guide before resuming.
+				self.server_guide.suspend(guild);
+			} else {
+				self.server_guide.forget(guild);
+			}
 			return;
 		}
 		let Some((_, _, job)) = self.server_guide.pending.take() else {

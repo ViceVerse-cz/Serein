@@ -3416,6 +3416,7 @@ impl State {
 					| permissions::Event::Member { guild, .. }
 					| permissions::Event::Owner { guild, .. }
 					| permissions::Event::UnavailableGuild(guild)
+					| permissions::Event::TemporarilyUnavailableGuild(guild)
 						if !known(*guild) =>
 					{
 						return;
@@ -3434,8 +3435,14 @@ impl State {
 						*guild = actual;
 					}
 				}
-				if let permissions::Event::UnavailableGuild(guild) = &event {
-					self.forget_server_onboarding(*guild);
+				if let permissions::Event::UnavailableGuild(guild)
+				| permissions::Event::TemporarilyUnavailableGuild(guild) = &event
+				{
+					if matches!(&event, permissions::Event::TemporarilyUnavailableGuild(_)) {
+						self.suspend_server_onboarding(*guild);
+					} else {
+						self.forget_server_onboarding(*guild);
+					}
 					self.voice
 						.stage_instances
 						.retain(|inst| inst.guild_id != *guild);
