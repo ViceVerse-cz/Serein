@@ -35,7 +35,9 @@ impl MessageConversion<'_> for ModifiersEvent {
 	type Body<'msg> = EventBody<'msg>;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		let body = body.deserialize::<Self::Body<'_>>()?;
+		// Restore signature-independent decoding: Qt may emit the modifier event with its own
+		// `siiv(so)` body shape, which `EventBody::SIGNATURE` (`(siiva{sv})`) does not accept.
+		let body = body.deserialize_ignore_signature::<Self::Body<'_>>()?;
 		Ok(Self {
 			item: item.into(),
 			previous_modifiers: body.detail1(),
