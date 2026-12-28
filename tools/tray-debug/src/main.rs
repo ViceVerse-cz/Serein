@@ -155,7 +155,7 @@ mod linux {
 		event(&tray, &wake, Event::Show).await;
 		assert_eq!(tray.take_event(), None, "Show events must coalesce");
 		println!("PASS: icon and coalesced activation");
-		let menu_path: zbus::zvariant::OwnedObjectPath = item.get_property("Menu").await?;
+		let menu_path: zbus::OwnedObjectPath = item.get_property("Menu").await?;
 		let menu =
 			zbus::Proxy::new(&bus, service.clone(), menu_path, "com.canonical.dbusmenu").await?;
 		// ksni numbers every row, separators included: call, separator, Show, Minimize,
@@ -169,11 +169,8 @@ mod linux {
 			(10, Event::Restart),
 			(11, Event::Quit),
 		] {
-			menu.call::<_, _, ()>(
-				"Event",
-				&(id, "clicked", zbus::zvariant::Value::new(0i32), 0u32),
-			)
-			.await?;
+			menu.call::<_, _, ()>("Event", &(id, "clicked", zbus::Variant::new(0i32), 0u32))
+				.await?;
 			event(&tray, &wake, expected).await;
 			println!("PASS: menu {expected:?}");
 		}

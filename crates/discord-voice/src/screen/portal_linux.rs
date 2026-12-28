@@ -9,9 +9,8 @@ use std::{
 
 use futures_util::{FutureExt, StreamExt};
 use zbus::{
-	Connection, MatchRule, Message, MessageStream, Proxy,
-	proxy::CacheProperties,
-	zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value},
+	Connection, MatchRule, Message, MessageStream, OwnedFd, OwnedObjectPath, OwnedVariant, Proxy,
+	Variant, proxy::CacheProperties,
 };
 
 pub(crate) const DESTINATION: &str = "org.freedesktop.portal.Desktop";
@@ -26,7 +25,7 @@ pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const PICKER_TIMEOUT: Duration = Duration::from_secs(180);
 const RESPONSE_BYTES: usize = 64 * 1024;
 
-type Properties = HashMap<String, OwnedValue>;
+type Properties = HashMap<String, OwnedVariant>;
 
 pub(super) struct Portal {
 	connection: Connection,
@@ -109,8 +108,8 @@ impl Portal {
 		)
 		.await?;
 		let options = HashMap::from([
-			("handle_token", Value::from("serein_create")),
-			("session_handle_token", Value::from("serein")),
+			("handle_token", Variant::from("serein_create")),
+			("session_handle_token", Variant::from("serein")),
 		]);
 		let response = request(
 			connection,
@@ -134,11 +133,11 @@ impl Portal {
 			return Err("The desktop portal cannot provide the requested cursor mode.");
 		}
 		let options = HashMap::from([
-			("handle_token", Value::from("serein_select")),
-			("types", Value::from(types & 3)),
-			("multiple", Value::from(false)),
-			("cursor_mode", Value::from(cursor_mode)),
-			("persist_mode", Value::from(0u32)),
+			("handle_token", Variant::from("serein_select")),
+			("types", Variant::from(types & 3)),
+			("multiple", Variant::from(false)),
+			("cursor_mode", Variant::from(cursor_mode)),
+			("persist_mode", Variant::from(0u32)),
 		]);
 		request(
 			connection,
@@ -149,7 +148,7 @@ impl Portal {
 			portal.call_method("SelectSources", &(&session, &options)),
 		)
 		.await?;
-		let options = HashMap::from([("handle_token", Value::from("serein_start"))]);
+		let options = HashMap::from([("handle_token", Variant::from("serein_start"))]);
 		let mut response = request(
 			connection,
 			&owner,
@@ -203,7 +202,7 @@ impl Portal {
 			return Err("The desktop stopped screen sharing.");
 		}
 		let portal = proxy(&self.connection, &self.owner, DESKTOP, SCREENCAST).await?;
-		let options: HashMap<&str, Value<'_>> = HashMap::new();
+		let options: HashMap<&str, Variant<'_>> = HashMap::new();
 		let message = wait(
 			portal.call_method("OpenPipeWireRemote", &(&self.session, &options)),
 			stop,
@@ -394,8 +393,8 @@ pub(crate) async fn wait<T>(
 }
 
 /// The portal's optional `size` stream property, `(ii)`; nonpositive sizes are ignored.
-fn stream_size(value: &OwnedValue) -> Option<(u32, u32)> {
-	let value: Value<'_> = value.try_clone().ok()?.into();
+fn stream_size(value: &OwnedVariant) -> Option<(u32, u32)> {
+	let value: Variant<'_> = value.try_clone().ok()?.into();
 	let (width, height) = <(i32, i32)>::try_from(value).ok()?;
 	Some((u32::try_from(width).ok()?, u32::try_from(height).ok()?))
 		.filter(|(width, height)| *width > 0 && *height > 0)
@@ -408,11 +407,11 @@ mod tests {
 	#[test]
 	fn stream_size_reads_the_portal_size_property() {
 		let size = |width: i32, height: i32| {
-			OwnedValue::try_from(Value::from((width, height))).expect("size value")
+			OwnedVariant::try_from(Variant::from((width, height))).expect("size value")
 		};
 		assert_eq!(stream_size(&size(2560, 1440)), Some((2560, 1440)));
 		assert_eq!(stream_size(&size(0, 1440)), None);
 		assert_eq!(stream_size(&size(-1, 1440)), None);
-		assert_eq!(stream_size(&OwnedValue::from(7u32)), None);
+		assert_eq!(stream_size(&OwnedVariant::from(7u32)), None);
 	}
 }
