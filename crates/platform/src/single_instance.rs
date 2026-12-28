@@ -48,11 +48,14 @@ pub struct Instance {
 pub fn claim(deep_link: Option<String>) -> Launch {
 	#[cfg(target_os = "windows")]
 	let launch = match win::claim(deep_link.as_deref()) {
-		Some(event) => Launch::Primary(Instance {
-			event,
+		Some(Some(event)) => Launch::Primary(Instance {
+			event: Some(event),
 			pipe: None,
 			..Instance::default()
 		}),
+		// No usable guard: the event could not be opened, or the URL could not be
+		// delivered. Run fail-open and queue the URL locally instead of exiting.
+		Some(None) => Launch::Primary(Instance::default()),
 		None => Launch::Forwarded,
 	};
 	#[cfg(target_os = "linux")]
@@ -188,26 +191,34 @@ mod win {
 		HSTRING::from(format!("Local\\{}.show", super::NAME))
 	}
 
-	/// `None` when another instance owns the event and was signalled. A URL is forwarded over
-	/// the named pipe before returning, retrying while the primary installs its pipe server.
+	/// `None` when another instance owns the event and was signalled and the URL was
+	/// delivered. `Some(None)` means no usable instance guard: either the event could not be
+	/// opened or the URL could not be delivered, so the caller should run fail-open with the
+	/// URL queued locally.
 	pub fn claim(url: Option<&str>) -> Option<Option<Event>> {
 		match claim_named(&name()) {
 			Some(Some(event)) => Some(Some(event)),
 			None => {
 				// Another instance owns the event and was signalled by claim_named.
-				if let Some(url) = url {
-					// The primary may still be installing its pipe server; keep trying for
-					// about ten seconds instead of dropping the link after one attempt.
-					for _ in 0..200 {
-						if forward(url) {
-							break;
+				let delivered = match url {
+					Some(url) => {
+						// The primary may still be installing its pipe server; keep trying
+						// for about ten seconds instead of dropping the link after one try.
+						let mut delivered = false;
+						for _ in 0..200 {
+							if forward(url) {
+								delivered = true;
+								break;
+							}
+							std::thread::sleep(Duration::from_millis(50));
 						}
-						std::thread::sleep(Duration::from_millis(50));
+						delivered
 					}
-				}
-				None
+					None => true,
+				};
+				if delivered { None } else { Some(None) }
 			}
-			Some(None) => None,
+			Some(None) => Some(None),
 		}
 	}
 
