@@ -7123,3 +7123,6 @@ inbox-mentions-note = 서버 멘션입니다. 확인된 멘션의 메시지를 �
 inbox-empty = 표시할 항목이 없습니다.
 inbox-open-mention = 확인된 멘션 열기
 inbox-unavailable = 항목을 더 이상 사용할 수 없습니다.
+inbox-mentions = 멘션
+inbox-mention-count = 멘션 { $count }개
+inbox-mark-page-read = 페이지를 읽음으로 표시

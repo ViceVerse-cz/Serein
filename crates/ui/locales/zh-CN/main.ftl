@@ -7111,3 +7111,6 @@ inbox-mentions-note = 服务器提及；已观察到的提及可直接打开消�
 inbox-empty = 没有可显示的项目。
 inbox-open-mention = 打开已观察到的提及
 inbox-unavailable = 该项目已不可用。
+inbox-mentions = 提及
+inbox-mention-count = { $count } 次提及
+inbox-mark-page-read = 将本页标记为已读

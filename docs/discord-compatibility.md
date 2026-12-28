@@ -3968,12 +3968,14 @@ Live-account acceptance of the rewritten timestamps and the
 `client_status` group counts remains unverified; covered by offline synthetic
 transform/derivation tests and the native `--demo` fixture only.
 
-The native Inbox reads the existing authenticated session's channel read-state and
-mention badge ledger. It shows bounded pages of up to 50 unread conversations
+The native Inbox opens as a popover from the top-right title or conversation header.
+It reads the authenticated account's existing channel read-state and mention badge ledger. It shows bounded pages of up to 50 unread conversations
 or server mention badges, including muted conversations. An observed unread
 mention can open its message; when only a service count is known, it opens the
 conversation instead. Direct-message unread activity belongs in Unread, not
 the server Mentions tab. No new service endpoint, background history fetch, or
 persistent message archive is introduced. Historic mention messages that were
 never observed are not reconstructed. Access and account scope are checked
-again when opening a row.
+again when opening a row. Explicit per-channel or page-wide read acknowledgements
+use the existing service write path; a page action is capped at 50 displayed,
+still-eligible channels and cannot continue globally after a disconnect.

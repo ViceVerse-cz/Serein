@@ -7293,3 +7293,10 @@ inbox-mentions-note = Server mention badges; directly observed mentions can open
 inbox-empty = Nothing to show.
 inbox-open-mention = Open observed mention
 inbox-unavailable = Inbox item no longer available.
+inbox-mentions = Mentions
+inbox-mention-count =
+    { $count ->
+        [one] { $count } mention
+       *[other] { $count } mentions
+    }
+inbox-mark-page-read = Mark page as read

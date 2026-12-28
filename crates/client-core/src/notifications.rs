@@ -750,6 +750,12 @@ impl State {
 		}?;
 		self.can_read_history(channel.id).then_some(candidate)
 	}
+	pub fn inbox_row_eligible(&self, filter: InboxFilter, channel: Id) -> bool {
+		self.inbox_scope().is_some()
+			&& self
+				.channel(channel)
+				.is_some_and(|channel| self.inbox_candidate(channel, filter).is_some())
+	}
 	fn inbox_mention_target(&self, channel: Id) -> Option<Id> {
 		self.read_state
 			.activity
@@ -1577,6 +1583,49 @@ mod tests {
 		);
 	}
 
+	#[test]
+	fn inbox_page_ack_is_scoped_and_never_continues_into_other_rows() {
+		let mut state = inbox_state();
+		let scope = state.inbox_scope().unwrap();
+		let page = state.inbox_page(InboxFilter::Unread, None);
+		assert_eq!(page.rows.len(), 2);
+		let rows = [page.rows[0], page.rows[0]];
+		let Some(crate::Command::MarkAllRead { request, channels }) =
+			state.prepare_inbox_page_read(scope, InboxFilter::Unread, &rows)
+		else {
+			panic!("expected scoped bulk acknowledgement")
+		};
+		assert_eq!(channels, vec![(rows[0].channel, Id(95))]);
+		state
+			.apply_read_state(crate::read_state::Event::AllAck {
+				request,
+				acked: 1,
+				result: Ok(()),
+			})
+			.unwrap();
+		assert!(state.continue_mark_all_read().is_none());
+		assert_eq!(state.inbox_page(InboxFilter::Unread, None).rows.len(), 1);
+		let remaining = state.inbox_page(InboxFilter::Unread, None).rows;
+		assert!(
+			state
+				.prepare_inbox_page_read(scope, InboxFilter::Mentions, &remaining)
+				.is_none()
+		);
+		// A disconnect while the limited acknowledgement is in flight must not resume globally.
+		assert!(
+			state
+				.prepare_inbox_page_read(scope, InboxFilter::Unread, &remaining)
+				.is_some()
+		);
+		state.read_state.cancel();
+		assert!(state.continue_mark_all_read().is_none());
+		state.generation += 1;
+		assert!(
+			state
+				.prepare_inbox_page_read(scope, InboxFilter::Unread, &remaining)
+				.is_none()
+		);
+	}
 	#[test]
 	fn inbox_pagination_is_bounded_and_permission_checked() {
 		let mut state = inbox_state();

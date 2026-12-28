@@ -1,5 +1,9 @@
 //! Session-only unread and mention navigation using the existing read-state ledger.
-use crate::{dialog, i18n::translate, icons};
+use crate::{
+	design,
+	i18n::{translate, translate_count},
+	icons,
+};
 use client_core::{
 	Command, MAX_NAV, State,
 	notifications::{INBOX_PAGE_SIZE, InboxCursor, InboxFilter, InboxPage, InboxRow},
@@ -15,7 +19,8 @@ pub struct InboxUi {
 	page: InboxPage,
 	revision: Option<(u64, u64)>,
 	failed: bool,
-	opener: Option<egui::Id>,
+	opener: Option<(egui::Id, egui::Rect, egui::LayerId)>,
+	anchor_pass: u64,
 }
 
 impl InboxUi {
@@ -32,15 +37,29 @@ impl InboxUi {
 	pub fn button(&mut self, ui: &mut egui::Ui, state: &State) {
 		let response = ui
 			.add_enabled_ui(state.inbox_scope().is_some(), |ui| {
-				icons::button(ui, icons::Icon::Inbox, 28.0, &translate("inbox-title"))
+				icons::toggle(
+					ui,
+					icons::Icon::Inbox,
+					28.0,
+					self.is_open(),
+					&translate("inbox-title"),
+				)
 			})
 			.inner;
 		if response.clicked() {
-			*self = Self {
-				scope: state.inbox_scope(),
-				opener: Some(response.id),
-				..Self::default()
-			};
+			if self.is_open() {
+				*self = Self::default();
+			} else {
+				*self = Self {
+					scope: state.inbox_scope(),
+					opener: Some((response.id, response.rect, response.layer_id)),
+					anchor_pass: ui.ctx().cumulative_pass_nr(),
+					..Self::default()
+				};
+			}
+		} else if self.is_open() && self.opener.is_some_and(|(id, _, _)| id == response.id) {
+			self.opener = Some((response.id, response.rect, response.layer_id));
+			self.anchor_pass = ui.ctx().cumulative_pass_nr();
 		}
 	}
 
@@ -59,133 +78,250 @@ impl InboxUi {
 	) -> Option<Id> {
 		self.sync_scope(state);
 		let scope = self.scope?;
+		let (opener, anchor, layer) = self.opener?;
+		if self.anchor_pass != ctx.cumulative_pass_nr()
+			|| ctx.memory(|memory| memory.top_modal_layer().is_some())
+		{
+			*self = Self::default();
+			return None;
+		}
+		if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+			ctx.memory_mut(|memory| memory.request_focus(opener));
+			*self = Self::default();
+			ctx.request_repaint();
+			return None;
+		}
 		self.refresh(state);
 		let mut filter = self.filter;
 		let mut target: Option<InboxRow> = None;
-		let response = dialog::Dialog::new("native-inbox", translate("inbox-title"))
-			.icon(icons::Icon::Inbox)
-			.width(480.0)
-			.show(ctx, |d| {
-				d.content(|ui| {
-					if self.failed {
-						ui.colored_label(
-							crate::design::palette(ui).warning,
-							translate("inbox-unavailable"),
-						);
-					}
-					ui.horizontal_wrapped(|ui| {
-						ui.selectable_value(
-							&mut filter,
-							InboxFilter::Unread,
-							translate("timeline-unread-banner-unread-messages"),
-						);
-						ui.selectable_value(
-							&mut filter,
-							InboxFilter::Mentions,
-							translate("search-filter-mentions"),
-						);
-					});
-					ui.label(translate(if self.filter == InboxFilter::Mentions {
-						"inbox-mentions-note"
-					} else {
-						"inbox-unread-note"
-					}));
-					egui::ScrollArea::vertical()
-						.id_salt((
-							"inbox-rows",
-							self.filter == InboxFilter::Mentions,
-							self.before,
-						))
-						.max_height((ctx.content_rect().height() - 200.0).max(100.0))
-						.show(ui, |ui| {
-							if self.page.rows.is_empty() {
-								ui.label(translate("inbox-empty"));
-							}
-							for row in self.page.rows.iter().copied() {
-								let Some(channel) = state.channel(row.channel) else {
-									continue;
-								};
-								let name = state.conversation_name(channel);
-								let name = if name.is_empty() {
-									channel.recipients.first().map_or_else(
-										|| translate("switcher-kind-direct-message"),
-										|user| state.user_display_name(user).to_owned(),
-									)
-								} else {
-									name.to_owned()
-								};
-								let scope =
-									channel.guild.and_then(|id| state.guild(id)).map_or_else(
-										|| translate("direct-messages"),
-										|guild| guild.name.clone(),
-									);
-								let label = if row.mention_count > 0 {
-									format!(
-										"{name} · {scope} · {} {}",
-										row.mention_count,
-										translate("search-filter-mentions")
-									)
-								} else {
-									format!("{name} · {scope}")
-								};
-								ui.push_id(row.channel.0, |ui| {
-									let response = ui
-										.add_sized(
-											[ui.available_width(), 32.0],
-											egui::Button::new(&label).truncate(),
+		let mut close = false;
+		let mut mark = None;
+		let mut all = false;
+		let mut open = true;
+		let width = (ctx.content_rect().width() - 24.0).clamp(180.0, 460.0);
+		let colors = design::palette_for(ctx);
+		let response =
+			egui::Popup::new(egui::Id::unique("native-inbox"), ctx.clone(), anchor, layer)
+				.anchor_widget(opener)
+				.accessible_name(translate("inbox-title"))
+				.align(egui::RectAlign::BOTTOM_END)
+				.gap(8.0)
+				.width(width)
+				.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+				.open_bool(&mut open)
+				.frame(
+					egui::Frame::new()
+						.fill(colors.sidebar.to_opaque())
+						.stroke(egui::Stroke::new(1.0, colors.border))
+						.corner_radius(10)
+						.inner_margin(12),
+				)
+				.show(|ui| {
+					ui.set_width(width - 24.0);
+					ui.horizontal(|ui| {
+						icons::inline(ui, icons::Icon::Inbox, 20.0, colors.muted);
+						ui.label(design::semibold(ui, translate("inbox-title"), 16.0));
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+							close = icons::button(
+								ui,
+								icons::Icon::Close,
+								28.0,
+								&translate("search-pins-popout-close"),
+							)
+							.clicked();
+							if ui
+								.add_enabled_ui(
+									self.page
+										.rows
+										.iter()
+										.any(|row| state.can_mark_channel_read(row.channel)),
+									|ui| {
+										icons::button(
+											ui,
+											icons::Icon::Check,
+											28.0,
+											&translate("inbox-mark-page-read"),
 										)
-										.on_hover_text(translate(if row.target.is_some() {
-											"inbox-open-mention"
-										} else {
-											"markdown-show-run-open-channel"
-										}));
-									if response.clicked() {
-										target = Some(row);
-									}
-								});
+									},
+								)
+								.inner
+								.clicked()
+							{
+								all = true;
 							}
 						});
-				});
-				d.content(|ui| {
-					ui.horizontal_wrapped(|ui| {
-						if ui
-							.add_enabled(
-								!self.previous.is_empty(),
-								egui::Button::new(translate("search-page-previous-short")),
-							)
-							.clicked()
-						{
-							self.before = self.previous.pop().flatten();
-							self.revision = None;
-							self.failed = false;
-						}
-						if ui
-							.add_enabled(
-								self.page.next.is_some()
-									&& self.previous.len() < MAX_NAV.div_ceil(INBOX_PAGE_SIZE),
-								egui::Button::new(translate("search-page-next-short")),
-							)
-							.clicked()
-						{
-							self.previous.push(self.before);
-							self.before = self.page.next;
-							self.revision = None;
-							self.failed = false;
-						}
-						if ui.button(translate("screen-body-refresh")).clicked() {
-							self.before = None;
-							self.previous.clear();
-							self.revision = None;
-							self.failed = false;
-						}
 					});
+					ui.separator();
+					{
+						if self.failed {
+							ui.colored_label(
+								crate::design::palette(ui).warning,
+								translate("inbox-unavailable"),
+							);
+						}
+						ui.horizontal_wrapped(|ui| {
+							ui.selectable_value(
+								&mut filter,
+								InboxFilter::Unread,
+								translate("timeline-unread-banner-unread-messages"),
+							);
+							ui.selectable_value(
+								&mut filter,
+								InboxFilter::Mentions,
+								translate("inbox-mentions"),
+							);
+						});
+						ui.label(translate(if self.filter == InboxFilter::Mentions {
+							"inbox-mentions-note"
+						} else {
+							"inbox-unread-note"
+						}));
+						egui::ScrollArea::vertical()
+							.id_salt((
+								"inbox-rows",
+								self.filter == InboxFilter::Mentions,
+								self.before,
+							))
+							.max_height(
+								(ctx.content_rect().height() - anchor.bottom() - 168.0)
+									.clamp(72.0, 440.0),
+							)
+							.show(ui, |ui| {
+								if self.page.rows.is_empty() {
+									ui.label(translate("inbox-empty"));
+								}
+								for row in self.page.rows.iter().copied() {
+									let Some(channel) = state.channel(row.channel) else {
+										continue;
+									};
+									let name = state.conversation_name(channel);
+									let name = if name.is_empty() {
+										channel.recipients.first().map_or_else(
+											|| translate("switcher-kind-direct-message"),
+											|user| state.user_display_name(user).to_owned(),
+										)
+									} else {
+										name.to_owned()
+									};
+									let scope =
+										channel.guild.and_then(|id| state.guild(id)).map_or_else(
+											|| translate("direct-messages"),
+											|guild| guild.name.clone(),
+										);
+									let label = if row.mention_count > 0 {
+										format!(
+											"{name} · {scope} · {}",
+											translate_count(
+												"inbox-mention-count",
+												row.mention_count as usize,
+												&[]
+											)
+										)
+									} else {
+										format!("{name} · {scope}")
+									};
+									ui.push_id(row.channel.0, |ui| {
+										ui.horizontal(|ui| {
+											icons::inline(
+												ui,
+												icons::channel(channel.kind),
+												17.0,
+												colors.muted,
+											);
+											let mark_width = 32.0;
+											let response = ui
+												.add_sized(
+													[
+														(ui.available_width() - mark_width)
+															.max(40.0),
+														32.0,
+													],
+													egui::Button::new(&label).truncate(),
+												)
+												.on_hover_text(&label);
+											if response.clicked() {
+												target = Some(row);
+											}
+											if ui
+												.add_enabled_ui(
+													state.can_mark_channel_read(row.channel),
+													|ui| {
+														icons::button(
+															ui,
+															icons::Icon::Check,
+															28.0,
+															&translate(
+																"timeline-unread-banner-mark-as-read",
+															),
+														)
+													},
+												)
+												.inner
+												.clicked()
+											{
+												mark = Some(row.channel);
+											}
+										});
+									});
+								}
+							});
+					}
+					{
+						ui.horizontal_wrapped(|ui| {
+							if ui
+								.add_enabled(
+									!self.previous.is_empty(),
+									egui::Button::new(translate("search-page-previous-short")),
+								)
+								.clicked()
+							{
+								self.before = self.previous.pop().flatten();
+								self.revision = None;
+								self.failed = false;
+							}
+							if ui
+								.add_enabled(
+									self.page.next.is_some()
+										&& self.previous.len() < MAX_NAV.div_ceil(INBOX_PAGE_SIZE),
+									egui::Button::new(translate("search-page-next-short")),
+								)
+								.clicked()
+							{
+								self.previous.push(self.before);
+								self.before = self.page.next;
+								self.revision = None;
+								self.failed = false;
+							}
+							if ui.button(translate("screen-body-refresh")).clicked() {
+								self.before = None;
+								self.previous.clear();
+								self.revision = None;
+								self.failed = false;
+							}
+						});
+					}
 				});
-			});
-		if response.close {
-			if let Some(id) = self.opener {
-				ctx.memory_mut(|memory| memory.request_focus(id));
+		if close || !open || response.is_none() {
+			// A popover has no modal layer. Restore keyboard focus on Escape/close only;
+			// an outside pointer click belongs to its new destination.
+			if close {
+				ctx.memory_mut(|memory| memory.request_focus(opener));
 			}
 			*self = Self::default();
+			ctx.request_repaint();
+		} else if all {
+			if let Some(command) =
+				state.prepare_inbox_page_read(scope, self.filter, &self.page.rows)
+			{
+				commands.push(command);
+			}
+		} else if let Some(channel) = mark {
+			if state.inbox_scope() == Some(scope)
+				&& state.inbox_row_eligible(self.filter, channel)
+				&& let Some(command) = state.prepare_mark_channel_read(channel)
+			{
+				commands.push(command);
+			}
 		} else if let Some(row) = target {
 			match state.open_inbox_row(scope, self.filter, row) {
 				Ok(command) => {
@@ -296,7 +432,7 @@ mod tests {
 			&mut state,
 			vec![],
 			&mut commands,
-			&translate("search-filter-mentions"),
+			&translate("inbox-mentions"),
 		)
 		.unwrap();
 		frame(
@@ -333,7 +469,63 @@ mod tests {
 		assert!(inbox.page.rows.is_empty());
 	}
 	#[test]
-	fn inbox_sidebar_entry_opens_real_messaging_modal_and_restores_focus() {
+	fn inbox_page_read_button_only_sends_displayed_channel_ids() {
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let mut state = test_support::notification_demo_state();
+		let mut inbox = InboxUi::default();
+		let mut commands = Vec::new();
+		let entry = frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			vec![],
+			&mut commands,
+			&translate("inbox-title"),
+		)
+		.unwrap();
+		frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			click(entry),
+			&mut commands,
+			"",
+		);
+		let button = frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			vec![],
+			&mut commands,
+			&translate("inbox-mark-page-read"),
+		)
+		.unwrap();
+		let expected: std::collections::BTreeSet<_> = inbox
+			.page
+			.rows
+			.iter()
+			.filter(|row| state.can_mark_channel_read(row.channel))
+			.map(|row| row.channel)
+			.collect();
+		assert!(!expected.is_empty());
+		frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			click(button),
+			&mut commands,
+			"",
+		);
+		assert!(inbox.is_open());
+		let [Command::MarkAllRead { channels, .. }] = commands.as_slice() else {
+			panic!("expected one explicit scoped acknowledgement")
+		};
+		let actual: std::collections::BTreeSet<_> = channels.iter().map(|(id, _)| *id).collect();
+		assert_eq!(actual, expected);
+	}
+	#[test]
+	fn inbox_header_entry_opens_real_messaging_popover_and_restores_focus() {
 		let ctx = egui::Context::default();
 		ctx.enable_accesskit();
 		let mut state = test_support::notification_demo_state();
@@ -372,7 +564,7 @@ mod tests {
 		let entry = frame(&mut view, vec![], &translate("inbox-title")).unwrap();
 		frame(&mut view, click(entry), "");
 		assert!(view.inbox.is_open());
-		let opener = view.inbox.opener.unwrap();
+		let opener = view.inbox.opener.unwrap().0;
 		frame(&mut view, vec![], "");
 		frame(
 			&mut view,
@@ -386,6 +578,48 @@ mod tests {
 			"",
 		);
 		assert!(!view.inbox.is_open());
+		for _ in 0..3 {
+			frame(&mut view, vec![], "");
+		}
+		assert_eq!(ctx.memory(|m| m.top_modal_layer()), None);
 		assert_eq!(ctx.memory(|m| m.focused()), Some(opener));
+	}
+	#[test]
+	fn inbox_mentions_use_nouns_and_localized_plural_counts() {
+		use crate::i18n::Language;
+		assert_eq!(Language::Czech.text("search-filter-mentions"), "Zmiňuje");
+		assert_eq!(Language::Czech.text("inbox-mentions"), "Zmínky");
+		for (language, count, expected) in [
+			(Language::Czech, 1, "1 zmínka"),
+			(Language::Czech, 2, "2 zmínky"),
+			(Language::Czech, 5, "5 zmínek"),
+			(Language::English, 1, "1 mention"),
+			(Language::English, 2, "2 mentions"),
+			(Language::Polish, 2, "2 wzmianki"),
+			(Language::Polish, 5, "5 wzmianek"),
+			(Language::Russian, 1, "1 упоминание"),
+			(Language::Russian, 2, "2 упоминания"),
+			(Language::Russian, 5, "5 упоминаний"),
+			(Language::Japanese, 2, "メンション 2 件"),
+		] {
+			assert_eq!(
+				language
+					.text_with_count("inbox-mention-count", Some(count), &[])
+					.replace(['\u{2068}', '\u{2069}'], ""),
+				expected
+			);
+		}
+		for language in Language::ALL.into_iter().filter(|l| *l != Language::System) {
+			assert!(
+				!language
+					.text("inbox-mentions")
+					.contains("Unknown localization key")
+			);
+			assert!(
+				language
+					.text_with_count("inbox-mention-count", Some(2), &[])
+					.contains('2')
+			);
+		}
 	}
 }

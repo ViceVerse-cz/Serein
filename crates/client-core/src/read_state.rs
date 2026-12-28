@@ -67,7 +67,7 @@ enum Pending {
 		request: u64,
 		/// In request order; a forgotten channel leaves `None` so `acked` still lines up.
 		channels: Vec<Option<(Id, u64, Id)>>,
-		scope: Scope,
+		scope: Option<Scope>,
 		/// More unread channels remained past `MAX_BULK_ACK`.
 		more: bool,
 	},
@@ -148,7 +148,7 @@ impl ReadState {
 	pub fn cancel(&mut self) {
 		self.activity.clear_notifications();
 		if let Some(Pending::All { scope, .. }) = self.pending.take() {
-			self.continue_all = Some(scope);
+			self.continue_all = scope;
 		}
 		self.status = None;
 	}
@@ -641,6 +641,45 @@ impl State {
 	pub fn prepare_mark_guilds_read(&mut self, guilds: &[Id]) -> Option<crate::Command> {
 		self.prepare_bulk_ack(Scope::guilds(guilds))
 	}
+	/// A confirmed Inbox page may acknowledge only its still-eligible displayed channels.
+	/// Unlike account-wide mark-all, there is no continuation into unrendered rows.
+	pub fn prepare_inbox_page_read(
+		&mut self,
+		scope: (u64, Id),
+		filter: crate::notifications::InboxFilter,
+		rows: &[crate::notifications::InboxRow],
+	) -> Option<crate::Command> {
+		if self.inbox_scope() != Some(scope)
+			|| self.read_state.pending.is_some()
+			|| rows.len() > crate::notifications::INBOX_PAGE_SIZE
+		{
+			return None;
+		}
+		let mut channels = BTreeMap::new();
+		for row in rows {
+			if !self.inbox_row_eligible(filter, row.channel)
+				|| !self.can_mark_channel_read(row.channel)
+			{
+				continue;
+			}
+			let Some(message) = self
+				.channel(row.channel)
+				.and_then(|channel| channel.last_message)
+			else {
+				continue;
+			};
+			let epoch = self
+				.read_state
+				.entries
+				.get(&row.channel)
+				.map_or(0, |(_, epoch)| *epoch);
+			channels.insert(row.channel, (row.channel, epoch, message));
+		}
+		if channels.is_empty() {
+			return None;
+		}
+		Some(self.begin_bulk_ack(None, channels.into_values().collect(), false))
+	}
 	fn prepare_bulk_ack(&mut self, scope: Scope) -> Option<crate::Command> {
 		if !self.can_bulk_ack(&scope) {
 			return None;
@@ -653,6 +692,14 @@ impl State {
 				.collect::<Vec<_>>();
 			(channels, unread.next().is_some())
 		};
+		Some(self.begin_bulk_ack(Some(scope), channels, more))
+	}
+	fn begin_bulk_ack(
+		&mut self,
+		scope: Option<Scope>,
+		channels: Vec<(Id, u64, Id)>,
+		more: bool,
+	) -> crate::Command {
 		self.read_state.revision = self.read_state.revision.wrapping_add(1);
 		let request = self.read_state.revision;
 		let acks = channels
@@ -667,10 +714,10 @@ impl State {
 		});
 		self.read_state.continue_all = None;
 		self.read_state.status = None;
-		Some(crate::Command::MarkAllRead {
+		crate::Command::MarkAllRead {
 			request,
 			channels: acks,
-		})
+		}
 	}
 	/// Next batch after a capped bulk acknowledgement succeeded or a reconnect interrupted one.
 	pub fn continue_mark_all_read(&mut self) -> Option<crate::Command> {
@@ -1028,7 +1075,7 @@ impl State {
 				let failed = channels.split_off(acked.min(channels.len()));
 				self.finish_bulk_ack(channels.into_iter().flatten().collect(), Ok(()));
 				match result {
-					Ok(()) => self.read_state.continue_all = more.then_some(scope),
+					Ok(()) => self.read_state.continue_all = if more { scope } else { None },
 					Err(failure) => {
 						self.finish_bulk_ack(failed.into_iter().flatten().collect(), Err(failure))
 					}

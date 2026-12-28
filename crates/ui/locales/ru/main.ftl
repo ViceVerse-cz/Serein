@@ -7273,3 +7273,12 @@ inbox-mentions-note = Упоминания на серверах; замечен
 inbox-empty = Нет элементов.
 inbox-open-mention = Открыть замеченное упоминание
 inbox-unavailable = Элемент больше недоступен.
+inbox-mentions = Упоминания
+inbox-mention-count =
+    { $count ->
+        [one] { $count } упоминание
+        [few] { $count } упоминания
+        [many] { $count } упоминаний
+       *[other] { $count } упоминания
+    }
+inbox-mark-page-read = Отметить страницу прочитанной

@@ -2171,6 +2171,7 @@ impl MessagingUi {
 								design::window_controls(ui);
 							}
 							ui.spacing_mut().item_spacing.x = 10.0;
+							self.inbox.button(ui, state);
 							if ui.available_width() >= badge_room
 								&& let Some((icon, galley)) = &update_badge
 							{
@@ -3034,7 +3035,6 @@ impl MessagingUi {
 					rect.expand2(egui::vec2(f32::from(inset), 0.0)),
 				));
 				ui.horizontal_centered(|ui| {
-					self.inbox.button(ui, state);
 					if let Some(guild) = self.guild {
 						if self.server_list_hidden() {
 							self.home_button(ui, state, commands, on_banner);
@@ -3646,6 +3646,9 @@ impl MessagingUi {
 			}
 			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 				ui.spacing_mut().item_spacing.x = 4.0;
+				if !self.shows_title_bar() {
+					self.inbox.button(ui, state);
+				}
 				if selected_voice
 					&& icons::toggle(
 						ui,

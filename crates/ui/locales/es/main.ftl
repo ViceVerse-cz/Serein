@@ -7194,3 +7194,10 @@ inbox-mentions-note = Menciones de servidores; las observadas permiten abrir el 
 inbox-empty = No hay elementos.
 inbox-open-mention = Abrir mención observada
 inbox-unavailable = El elemento ya no está disponible.
+inbox-mentions = Menciones
+inbox-mention-count =
+    { $count ->
+        [one] { $count } mención
+       *[other] { $count } menciones
+    }
+inbox-mark-page-read = Marcar página como leída

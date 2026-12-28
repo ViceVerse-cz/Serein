@@ -7270,3 +7270,12 @@ inbox-mentions-note = Wzmianki na serwerach; zaobserwowane wzmianki pozwalają o
 inbox-empty = Brak elementów.
 inbox-open-mention = Otwórz zaobserwowaną wzmiankę
 inbox-unavailable = Element nie jest już dostępny.
+inbox-mentions = Wzmianki
+inbox-mention-count =
+    { $count ->
+        [one] { $count } wzmianka
+        [few] { $count } wzmianki
+        [many] { $count } wzmianek
+       *[other] { $count } wzmianki
+    }
+inbox-mark-page-read = Oznacz stronę jako przeczytaną
