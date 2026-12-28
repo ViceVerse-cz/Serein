@@ -1022,8 +1022,7 @@ pub(super) fn prepare_restart(
 	#[cfg(target_os = "macos")]
 	let mut child = {
 		verify_mac(&directory.join("package/Serein.app"), installation)?;
-		let version =
-			version.ok_or_else(|| ui::i18n::translate("updates-status-version-check"))?;
+		let version = version.ok_or_else(|| ui::i18n::translate("updates-status-version-check"))?;
 		let identity = refuse_downgrade(installation, version)?;
 		let script = directory.join("install.sh");
 		fs::write(&script, MAC_HELPER)
@@ -1543,7 +1542,7 @@ mod tests {
 		assert!(!replaces(None, Some(("1.2.0", Some("155.1")))));
 
 		std::fs::remove_dir_all(root).unwrap();
-}
+	}
 
 	#[test]
 	fn windows_helper_log_is_bounded_and_its_tail_is_flattened() {
