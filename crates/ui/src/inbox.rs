@@ -131,10 +131,9 @@ impl InboxUi {
 							.clicked();
 							if ui
 								.add_enabled_ui(
-									self.page
-										.rows
-										.iter()
-										.any(|row| state.can_mark_channel_read(row.channel)),
+									self.page.rows.iter().any(|row| {
+										state.can_mark_inbox_read(self.filter, row.channel)
+									}),
 									|ui| {
 										icons::button(
 											ui,
@@ -244,7 +243,10 @@ impl InboxUi {
 											}
 											if ui
 												.add_enabled_ui(
-													state.can_mark_channel_read(row.channel),
+													state.can_mark_inbox_read(
+														self.filter,
+														row.channel,
+													),
 													|ui| {
 														icons::button(
 															ui,
@@ -316,10 +318,7 @@ impl InboxUi {
 				commands.push(command);
 			}
 		} else if let Some(channel) = mark {
-			if state.inbox_scope() == Some(scope)
-				&& state.inbox_row_eligible(self.filter, channel)
-				&& let Some(command) = state.prepare_mark_channel_read(channel)
-			{
+			if let Some(command) = state.prepare_mark_inbox_read(scope, self.filter, channel) {
 				commands.push(command);
 			}
 		} else if let Some(row) = target {
@@ -505,7 +504,7 @@ mod tests {
 			.page
 			.rows
 			.iter()
-			.filter(|row| state.can_mark_channel_read(row.channel))
+			.filter(|row| state.can_mark_inbox_read(InboxFilter::Unread, row.channel))
 			.map(|row| row.channel)
 			.collect();
 		assert!(!expected.is_empty());
@@ -529,6 +528,8 @@ mod tests {
 		let ctx = egui::Context::default();
 		ctx.enable_accesskit();
 		let mut state = test_support::notification_demo_state();
+		let reply = state.timeline.iter().next().unwrap().id;
+		state.reply = Some(client_core::Reply::to(reply));
 		let mut view = crate::MessagingUi::default();
 		let mut frame = |view: &mut crate::MessagingUi, events: Vec<egui::Event>, label: &str| {
 			let output = ctx.run_ui(
@@ -562,10 +563,20 @@ mod tests {
 			node
 		};
 		let entry = frame(&mut view, vec![], &translate("inbox-title")).unwrap();
+		for _ in 0..2 {
+			frame(&mut view, vec![], "");
+		}
+		let composer = ctx
+			.memory(|memory| memory.focused())
+			.expect("composer focused");
+		assert!(ctx.read_response(composer).is_some());
 		frame(&mut view, click(entry), "");
 		assert!(view.inbox.is_open());
 		let opener = view.inbox.opener.unwrap().0;
 		frame(&mut view, vec![], "");
+		ctx.memory_mut(|memory| memory.request_focus(composer));
+		frame(&mut view, vec![], "");
+		assert_eq!(ctx.memory(|memory| memory.focused()), Some(composer));
 		frame(
 			&mut view,
 			vec![egui::Event::Key {
@@ -583,6 +594,7 @@ mod tests {
 		}
 		assert_eq!(ctx.memory(|m| m.top_modal_layer()), None);
 		assert_eq!(ctx.memory(|m| m.focused()), Some(opener));
+		assert_eq!(state.reply, Some(client_core::Reply::to(reply)));
 	}
 	#[test]
 	fn inbox_accessible_mentions_use_the_localized_noun_and_count() {

@@ -5230,6 +5230,7 @@ impl MessagingUi {
                             }).response;
                         }
                         let composer_escape = keyboard_enabled
+                            && !self.inbox.is_open()
                             && !self.ime_active
                             && !ime_this_frame
                             && ctx.memory(|m| {

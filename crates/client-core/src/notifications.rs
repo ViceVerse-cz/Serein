@@ -1627,6 +1627,77 @@ mod tests {
 		);
 	}
 	#[test]
+	fn inbox_ack_observed_dm_without_cursor_requires_known_latest() {
+		let mut state = inbox_state();
+		let mut channel = state.channels[0].clone();
+		channel.id = Id(30);
+		channel.guild = None;
+		channel.kind = 1;
+		channel.recipients = vec![message(100, 30).author];
+		channel.last_message = None;
+		state.channels.push(channel);
+		state.invalidate_navigation();
+		state.apply(crate::Envelope {
+			generation: state.generation,
+			event: crate::Event::Message(message(100, 30)),
+		});
+		assert_eq!(state.unread(Id(30)), None);
+		assert!(
+			state
+				.inbox_page(InboxFilter::Unread, None)
+				.rows
+				.iter()
+				.any(|row| row.channel == Id(30))
+		);
+		let scope = state.inbox_scope().unwrap();
+		assert!(state.can_mark_inbox_read(InboxFilter::Unread, Id(30)));
+		let Some(crate::Command::MarkRead {
+			channel,
+			message: acknowledged,
+			request,
+			..
+		}) = state.prepare_mark_inbox_read(scope, InboxFilter::Unread, Id(30))
+		else {
+			panic!("expected acknowledgement of observed latest message")
+		};
+		assert_eq!((channel, acknowledged), (Id(30), Id(100)));
+		state
+			.apply_read_state(crate::read_state::Event::Result {
+				channel,
+				message: acknowledged,
+				request,
+				result: Ok(()),
+			})
+			.unwrap();
+		assert!(!state.can_mark_inbox_read(InboxFilter::Unread, Id(30)));
+		state.apply(crate::Envelope {
+			generation: state.generation,
+			event: crate::Event::Message(message(101, 30)),
+		});
+		let rows = state
+			.inbox_page(InboxFilter::Unread, None)
+			.rows
+			.into_iter()
+			.filter(|row| row.channel == Id(30))
+			.collect::<Vec<_>>();
+		assert!(
+			matches!(state.prepare_inbox_page_read(scope, InboxFilter::Unread, &rows), Some(crate::Command::MarkAllRead { channels, .. }) if channels == [(Id(30), Id(101))])
+		);
+		state.read_state.cancel();
+		state
+			.channels
+			.iter_mut()
+			.find(|channel| channel.id == Id(30))
+			.unwrap()
+			.last_message = None;
+		assert!(!state.can_mark_inbox_read(InboxFilter::Unread, Id(30)));
+		assert!(
+			state
+				.prepare_inbox_page_read(scope, InboxFilter::Unread, &rows)
+				.is_none()
+		);
+	}
+	#[test]
 	fn inbox_pagination_is_bounded_and_permission_checked() {
 		let mut state = inbox_state();
 		let template = state.channels[0].clone();

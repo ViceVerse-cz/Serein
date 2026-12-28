@@ -442,6 +442,38 @@ impl State {
 		let message = self.channel(channel)?.last_message?;
 		Some(self.mark_read_command(channel, message, false, None))
 	}
+	/// Inbox may know unread activity even when the service omitted a read-state row.
+	pub fn can_mark_inbox_read(
+		&self,
+		filter: crate::notifications::InboxFilter,
+		channel: Id,
+	) -> bool {
+		self.read_state.pending.is_none()
+			&& self.inbox_row_eligible(filter, channel)
+			&& self
+				.channel(channel)
+				.and_then(|channel| channel.last_message)
+				.is_some_and(|id| {
+					id.0 != 0
+						&& id.0 != u64::MAX
+						&& self
+							.read_marker(channel)
+							.flatten()
+							.is_none_or(|read| id > read)
+				})
+	}
+	pub fn prepare_mark_inbox_read(
+		&mut self,
+		scope: (u64, Id),
+		filter: crate::notifications::InboxFilter,
+		channel: Id,
+	) -> Option<crate::Command> {
+		if self.inbox_scope() != Some(scope) || !self.can_mark_inbox_read(filter, channel) {
+			return None;
+		}
+		let message = self.channel(channel)?.last_message?;
+		Some(self.mark_read_command(channel, message, false, None))
+	}
 	/// Leaving a channel acknowledges the latest message the reader had on screen there,
 	/// even when a short conversation never let them scroll toward the bottom.
 	pub fn prepare_mark_left_channel_read(
@@ -657,9 +689,7 @@ impl State {
 		}
 		let mut channels = BTreeMap::new();
 		for row in rows {
-			if !self.inbox_row_eligible(filter, row.channel)
-				|| !self.can_mark_channel_read(row.channel)
-			{
+			if !self.can_mark_inbox_read(filter, row.channel) {
 				continue;
 			}
 			let Some(message) = self
