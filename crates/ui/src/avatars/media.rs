@@ -1226,8 +1226,7 @@ fn pick(media: &model::EmbedMedia, animate: bool) -> Option<(&str, bool)> {
 	if let Some(video) = candidates
 		.into_iter()
 		.flatten()
-		.filter(|url| is_motion_video(url))
-		.min_by_key(|url| u8::from(!crate::media_proxy::is_clip_source(url)))
+		.find(|url| crate::media_proxy::is_clip_source(url))
 	{
 		return Some((video, animate));
 	}
@@ -1240,8 +1239,11 @@ fn pick(media: &model::EmbedMedia, animate: bool) -> Option<(&str, bool)> {
 			&& (p.ends_with(".gif") || p.ends_with(".webp"))
 	});
 	let raw = original_gif
-		.or(media.proxy_url.as_deref())
-		.or(media.url.as_deref())?;
+		.or(media
+			.proxy_url
+			.as_deref()
+			.filter(|url| !is_motion_video(url)))
+		.or(media.url.as_deref().filter(|url| !is_motion_video(url)))?;
 	// No AVIF decoder exists here, so an AVIF animates only when Discord flags it animated and
 	// its proxy renders that as animated WebP. An unflagged AVIF stays a still.
 	let may_animate = animate
@@ -1320,6 +1322,21 @@ mod retention_tests {
 			clip.proxy_url.as_deref().map(|url| (url, false)),
 			"A still of a clip is its first frame"
 		);
+		let rejected = model::EmbedMedia {
+			proxy_url: None,
+			..clip.clone()
+		};
+		for animate in [false, true] {
+			assert_eq!(pick(&rejected, animate), None);
+			let with_poster = model::EmbedMedia {
+				proxy_url: Some("https://media.discordapp.net/attachments/1/2/poster.png".into()),
+				..rejected.clone()
+			};
+			assert_eq!(
+				pick(&with_poster, animate),
+				with_poster.proxy_url.as_deref().map(|url| (url, false))
+			);
+		}
 		let attachment = model::EmbedMedia {
 			url: Some("https://cdn.discordapp.com/attachments/1/2/clip.mp4".into()),
 			proxy_url: clip.proxy_url.clone(),

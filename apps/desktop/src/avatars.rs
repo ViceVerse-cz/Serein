@@ -17,8 +17,13 @@ use std::{
 	time::{Duration, Instant, SystemTime},
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc as async_mpsc, watch};
-pub(crate) use ui::media_proxy::embed_media_url as embed_video_url;
-pub(crate) use ui::media_proxy::embed_media_url as embed_audio_url;
+pub(crate) fn embed_video_url(source: &str) -> Option<url::Url> {
+	ui::media_proxy::embed_media_url(source)
+}
+
+pub(crate) fn embed_audio_url(source: &str) -> Option<url::Url> {
+	ui::media_proxy::embed_media_url(source)
+}
 use ui::{Lane, Motion, Rendition, Size, media_proxy::proxy_base};
 
 const MAX_ENCODED: usize = 2 * 1024 * 1024;

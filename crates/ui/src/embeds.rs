@@ -327,13 +327,17 @@ pub(crate) fn message_emoji(message: &Message) -> Option<model::EmbedMedia> {
 	}
 }
 
+fn preview(media: &Option<model::EmbedMedia>) -> Option<&model::EmbedMedia> {
+	media
+		.as_ref()
+		.filter(|image| crate::media_proxy::preview_media(image))
+}
+
 fn inline_image(embed: &Embed) -> Option<&model::EmbedMedia> {
 	matches!(embed.kind.as_str(), "image" | "gifv")
 		.then(|| {
-			embed
-				.image
-				.as_ref()
-				.or(embed.thumbnail.as_ref())
+			preview(&embed.image)
+				.or_else(|| preview(&embed.thumbnail))
 				.or_else(|| {
 					(embed.kind == "gifv")
 						.then_some(embed.video.as_ref())
@@ -349,8 +353,8 @@ fn inline_image(embed: &Embed) -> Option<&model::EmbedMedia> {
 /// an empty page; without a proxied file to play, playback opens in the browser.
 fn clip_media(embed: &Embed) -> Option<&model::EmbedMedia> {
 	let clip = embed.video.as_ref()?;
-	(embed.image.is_none()
-		&& embed.thumbnail.is_none()
+	(preview(&embed.image).is_none()
+		&& preview(&embed.thumbnail).is_none()
 		&& crate::media_proxy::has_clip_source(clip))
 	.then_some(clip)
 }
@@ -512,7 +516,7 @@ fn gallery_len(embeds: &[Embed]) -> usize {
 		return 0;
 	};
 	let eligible = |e: &Embed| {
-		e.image.is_some()
+		preview(&e.image).is_some()
 			&& e.video.is_none()
 			&& matches!(e.kind.as_str(), "rich" | "article" | "link" | "image")
 	};
@@ -728,8 +732,8 @@ pub(crate) fn gif_for_media(
 /// whose thumbnail is the poster or the artwork. Bot (`rich`) embeds keep their explicit side
 /// thumbnail.
 fn large_thumbnail(embed: &Embed) -> Option<&model::EmbedMedia> {
-	embed.thumbnail.as_ref().filter(|thumbnail| {
-		embed.image.is_none()
+	preview(&embed.thumbnail).filter(|thumbnail| {
+		preview(&embed.image).is_none()
 			&& matches!(embed.kind.as_str(), "article" | "link" | "video" | "audio")
 			&& thumbnail.width >= 300
 			&& (matches!(embed.kind.as_str(), "video" | "audio")
@@ -1218,8 +1222,8 @@ pub fn show(
 								large_thumbnail(embed).filter(|_| count == 1 && playable.is_none());
 							// A played card's artwork is its player's face, whatever its size.
 							let artwork =
-								large.or_else(|| track.as_ref().and(embed.thumbnail.as_ref()));
-							let thumbnail = embed.thumbnail.as_ref().filter(|_| {
+								large.or_else(|| track.as_ref().and(preview(&embed.thumbnail)));
+							let thumbnail = preview(&embed.thumbnail).filter(|_| {
 								playable.is_none()
 									&& track.is_none()
 									&& large.is_none()
@@ -1391,7 +1395,7 @@ pub fn show(
 									opening,
 									demo,
 								);
-							} else if let Some(image) = embed.image.as_ref().or(large) {
+							} else if let Some(image) = preview(&embed.image).or(large) {
 								image_preview(
 									ui,
 									message.id,
@@ -1411,7 +1415,7 @@ pub fn show(
 								&& track.is_none()
 								&& thumbnail.is_none()
 								&& large.is_none()
-								&& let Some(image) = &embed.thumbnail
+								&& let Some(image) = preview(&embed.thumbnail)
 							{
 								image_preview(
 									ui,
@@ -1579,7 +1583,10 @@ pub fn estimated_height(
 			crate::avatars::media::MEDIA_MAX_HEIGHT + TRACK_PLAYER_HEIGHT
 		} else if let Some(video) = &video {
 			crate::video::estimated_height(video, 456.0)
-		} else if e.image.is_some() || large_thumbnail(e).is_some() || clip_media(e).is_some() {
+		} else if preview(&e.image).is_some()
+			|| large_thumbnail(e).is_some()
+			|| clip_media(e).is_some()
+		{
 			200.0
 		} else {
 			0.0
@@ -1989,6 +1996,82 @@ mod tests {
 		// Nothing to fetch is not a preview area.
 		embed.video = Some(model::EmbedMedia::default());
 		assert!(clip_media(&embed).is_none());
+	}
+
+	#[test]
+	fn rejected_motion_file_in_an_image_card_keeps_its_source_link() {
+		let rejected = model::EmbedMedia {
+			url: Some("https://example.org/clip.mp4".into()),
+			proxy_url: Some(
+				"https://media.discordapp.net/external/short/https/example.org/clip.mp4".into(),
+			),
+			width: 640,
+			height: 320,
+			..Default::default()
+		};
+		let valid = model::EmbedMedia {
+			url: Some("https://media.discordapp.net/attachments/1/2/poster.png".into()),
+			..rejected.clone()
+		};
+		let embed = Embed {
+			kind: "image".into(),
+			url: Some("https://example.org/clip.mp4".into()),
+			image: Some(rejected.clone()),
+			..Default::default()
+		};
+		let render = |embed: &Embed, animate: bool| {
+			let mut message = test_support::message(1, model::Id(2));
+			message.content = "A caption".into();
+			message.embeds = vec![embed.clone()];
+			let mut images = Avatars::default();
+			images.set_animation(animate);
+			let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+				show(
+					ui,
+					&message,
+					&mut FormatCache::default(),
+					&mut images,
+					&mut None,
+					&mut None,
+					&mut DownloadUi::default(),
+					&mut crate::audio::AudioUi::default(),
+					None,
+					&mut crate::profiles::ProfileSession::default(),
+					&client_core::State::default(),
+					crate::design::MessageCardSurface::Conversation,
+					Some(0),
+					None,
+				);
+			});
+			let label = crate::i18n::translate("embeds-link-open-link");
+			let browser_link = output
+				.shapes
+				.iter()
+				.any(|shape| text_bounds(&shape.shape, &label).is_some());
+			output.drop_without_applying_deltas();
+			(images.take_requests(), browser_link)
+		};
+		for animate in [false, true] {
+			for rejected_card in [
+				embed.clone(),
+				Embed {
+					image: None,
+					thumbnail: Some(rejected.clone()),
+					..embed.clone()
+				},
+			] {
+				assert!(inline_image(&rejected_card).is_none());
+				assert_eq!(render(&rejected_card, animate), (Vec::new(), true));
+			}
+			let with_poster = Embed {
+				thumbnail: Some(valid.clone()),
+				..embed.clone()
+			};
+			assert!(inline_image(&with_poster).is_some());
+			let (requests, _) = render(&with_poster, animate);
+			assert_eq!(requests.len(), 1);
+			assert!(requests[0].ends_with("/poster.png"));
+		}
 	}
 
 	/// A SoundCloud link arrives as a `video` card whose "video" is the hosted player page and

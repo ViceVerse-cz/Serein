@@ -25,6 +25,17 @@ pub(crate) fn has_clip_source(media: &model::EmbedMedia) -> bool {
 		.any(is_clip_source)
 }
 
+/// Do not treat a rejected motion file as an ordinary image fallback.
+/// Keep other image types on their existing path (including empty placeholders).
+pub(crate) fn preview_media(media: &model::EmbedMedia) -> bool {
+	let candidates = [media.url.as_deref(), media.proxy_url.as_deref()];
+	candidates.into_iter().all(|url| url.is_none())
+		|| candidates
+			.into_iter()
+			.flatten()
+			.any(|url| !crate::is_motion_video(url) || is_clip_source(url))
+}
+
 /// Normalize an admitted Discord proxy URL without modifying its signed query.
 pub fn proxy_base(source: &str) -> Option<url::Url> {
 	if source.len() > 2048 || source.bytes().any(|b| b.is_ascii_control() || b == b'\\') {
