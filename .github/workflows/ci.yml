@@ -142,7 +142,7 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo install cargo-audit --version 0.22.2 --locked --no-default-features
-      - run: python3 scripts/audit-dependencies.py
+      - run: cargo audit --deny warnings
   licenses:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest

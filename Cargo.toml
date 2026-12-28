@@ -234,8 +234,6 @@ opt-level = 3
 opt-level = 3
 
 [patch.crates-io]
-# RUSTSEC-2026-0724 backport for the shared zbus 5 stack.
-zbus = { path = "vendor/zbus" }
 # Align Direct3D interfaces with wgpu-hal; see vendor/gpu-allocator/SEREIN-PATCH.md.
 gpu-allocator = { path = "vendor/gpu-allocator" }
 # Replace an affected SHAKE dependency while retaining the compatible HPKE API.

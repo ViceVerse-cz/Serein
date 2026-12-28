@@ -29,10 +29,7 @@ Open risks: unofficial Discord account policy; third-party login page or platfor
 
 Do not report secrets or raw HTTP/Gateway payloads. Error UI uses fixed categories. Default tests use synthetic markers and local transports. No live network account testing in CI.
 
-Dependency audit policy uses `python3 scripts/audit-dependencies.py`, which runs
-`cargo audit --deny warnings`. The workspace backports [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)
-to its single local copy of zbus 5.19.0. The audit wrapper scopes the exception
-to that locked path dependency. Registry copies receive the full check. ZIP parsing is pinned to
+Dependency audit policy uses `cargo audit --deny warnings`. ZIP parsing is pinned to
 9.0.5 to address RUSTSEC-2026-0367/0368/0369; updater extraction still rejects links
 and special files and never invokes bulk archive extraction. Narrow informational
 exceptions in `.cargo/audit.toml` cover `ttf-parser` and the standalone `zvariant`,
