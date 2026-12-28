@@ -298,6 +298,7 @@ impl Audio {
 				// Calls apply speaker volume in the transport; the microphone test applies it here.
 				let mut preview_gain = crate::limiter::Ramp::default();
 				let mut preview_limiter = crate::limiter::Limiter::default();
+				let mut monitor_output = monitor::Processor::default();
 				let mut opened_at: Option<Instant> = None;
 				let mut last_selection: Option<Devices> = None;
 				let mut opened_once = false;
@@ -576,6 +577,7 @@ impl Audio {
 						echo.reset();
 						preview_gain.reset();
 						preview_limiter.reset();
+						monitor_output.reset();
 						active.input_gate = crate::activity::InputGate::default();
 						for _ in 0..8 {
 							let _ = active.input.pop();
@@ -663,18 +665,13 @@ impl Audio {
 									if let Some(epoch) = monitor_epoch
 										&& worker_gate.monitor_epoch() == Some(epoch)
 									{
-										let mut heard = frame;
 										let gain = f32::from(
 											worker_gate.output_gain.load(Ordering::Relaxed),
 										) / 100.0;
-										for sample in &mut heard {
-											*sample = amplify(*sample, gain);
-										}
 										// A local copy only; never submit it to the capture channel.
-										active.monitor.push(monitor::Packet {
-											epoch,
-											samples: heard,
-										});
+										active
+											.monitor
+											.push(monitor_output.prepare(epoch, frame, gain));
 									}
 									if audible {
 										drops += u64::from(capture.try_send(frame).is_err());
@@ -691,6 +688,7 @@ impl Audio {
 					);
 					if worker_gate.monitor_epoch().is_none() {
 						let _ = active.monitor.take(None);
+						monitor_output.reset();
 					}
 					if worker_gate.diagnostics {
 						metrics.device_playback(
@@ -2767,6 +2765,76 @@ mod tests {
 		let revision = audio.gate.revision.load(Ordering::Acquire);
 		assert!(audio.gate.acknowledge(revision));
 		assert!(audio.monitor_request().is_none());
+	}
+
+	#[test]
+	fn boosted_sidetone_is_limited_and_a_restarted_monitor_cannot_leak_its_tail() {
+		let gate = Gate::default();
+		gate.ready.store(true, Ordering::Release);
+		assert!(gate.acknowledge(gate.revision.load(Ordering::Acquire)));
+		gate.monitor_generation.store(1, Ordering::Release);
+		let epoch = gate.monitor_epoch().unwrap();
+		let mut monitor_output = monitor::Processor::default();
+		let (mut queue, read) = prepared_channel();
+		let (transport, playback_queue) = crate::playback_channel();
+		let mut pending = monitor::Pending::new();
+		let mut playback = Playback::new(48_000, read, rtrb::RingBuffer::new(8).0);
+		let original =
+			std::array::from_fn(|index| 0.8 * (index as f32 * std::f32::consts::TAU / 48.0).sin());
+		pending.push(monitor_output.prepare(epoch, original, 2.0));
+		transport
+			.try_send(crate::PlaybackFrame::monitor_tick(epoch.0))
+			.unwrap();
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		let mut rendered = [0.0; 960];
+		playback.render(&mut rendered, 1, &gate);
+		assert!(
+			rendered
+				.iter()
+				.all(|sample| sample.is_finite() && sample.abs() < 1.0)
+		);
+		assert!(rendered.iter().any(|sample| sample.abs() > 0.9));
+		assert!(
+			rendered[..crate::limiter::BLOCK]
+				.iter()
+				.all(|sample| *sample == 0.0)
+		);
+		// Stop immediately: remote samples do not pass through the local limiter.
+		gate.cancel_monitor();
+		transport
+			.try_send(crate::PlaybackFrame::from([0.25; 960]))
+			.unwrap();
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		let mut remote = [0.0; 960];
+		playback.render(&mut remote, 1, &gate);
+		assert!(remote[1..].iter().all(|sample| *sample == 0.25));
+		// A new epoch resets gain and the one-millisecond delayed block even when
+		// Stop and Start both occur before the worker observes the intermediate state.
+		gate.monitor_generation.store(3, Ordering::Release);
+		let next = gate.monitor_epoch().unwrap();
+		pending.push(monitor_output.prepare(next, [0.0; 960], 0.0));
+		transport
+			.try_send(crate::PlaybackFrame::monitor_tick(next.0))
+			.unwrap();
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		let mut restarted = [1.0; 960];
+		playback.render(&mut restarted, 1, &gate);
+		assert!(restarted[1..].iter().all(|sample| *sample == 0.0));
+		// Echo/reference reset can leave the same request epoch. Explicit reset must
+		// discard its delayed block and initial gain too.
+		let _ = monitor_output.prepare(next, original, 2.0);
+		monitor_output.reset();
+		let clean = monitor_output.prepare(next, [0.0; 960], 0.0);
+		assert_eq!(clean.samples, [0.0; 960]);
 	}
 
 	#[test]

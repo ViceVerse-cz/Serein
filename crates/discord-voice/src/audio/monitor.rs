@@ -9,6 +9,31 @@ pub(super) struct Packet {
 	pub samples: Frame,
 }
 
+/// Worker-only speaker gain/limiting for sidetone. Each capture epoch owns its
+/// own ramp and delayed block so canceled microphone samples cannot reappear.
+#[derive(Default)]
+pub(super) struct Processor {
+	epoch: Option<Epoch>,
+	gain: crate::limiter::Ramp,
+	limiter: crate::limiter::Limiter,
+}
+impl Processor {
+	pub fn reset(&mut self) {
+		self.epoch = None;
+		self.gain.reset();
+		self.limiter.reset();
+	}
+	pub fn prepare(&mut self, epoch: Epoch, mut samples: Frame, gain: f32) -> Packet {
+		if self.epoch != Some(epoch) {
+			self.reset();
+			self.epoch = Some(epoch);
+		}
+		self.gain.apply(&mut samples, gain);
+		self.limiter.apply(&mut samples);
+		Packet { epoch, samples }
+	}
+}
+
 /// A bounded prepared block, with a fallback that preserves remote playback
 /// immediately on Stop, including blocks already queued on the device.
 #[derive(Debug)]
