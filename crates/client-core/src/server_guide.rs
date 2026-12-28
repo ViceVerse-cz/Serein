@@ -74,6 +74,7 @@ enum Job {
 	Load { full: bool },
 	Prompts,
 	Answer(Vec<Id>),
+	Confirm(Vec<Id>),
 	Complete(Id),
 }
 pub struct Entry {
@@ -86,6 +87,8 @@ pub struct Entry {
 	/// Shown answers; `Onboarding::responses` keeps what Discord last confirmed.
 	pub chosen: Vec<Id>,
 	pub prompts_error: Option<&'static str>,
+	confirm: Option<Vec<Id>>,
+	pub saving: bool,
 	/// Tasks done here whose completion Discord has not been told yet.
 	finished: Vec<Id>,
 	/// Tasks already reported once this session, whatever the outcome.
@@ -101,6 +104,8 @@ impl Entry {
 			prompts: None,
 			chosen: Vec::new(),
 			prompts_error: None,
+			confirm: None,
+			saving: false,
 			finished: Vec::new(),
 			reported: Vec::new(),
 		}
@@ -109,7 +114,7 @@ impl Entry {
 		self.prompts
 			.as_ref()
 			.and_then(Option::as_ref)
-			.is_some_and(|p| !same(&p.responses, &self.chosen))
+			.is_some_and(|p| p.responses_known && !same(&p.responses, &self.chosen))
 	}
 }
 fn same(a: &[Id], b: &[Id]) -> bool {
@@ -141,15 +146,45 @@ impl ServerGuide {
 	}
 	/// A lost connection: reads simply run again, a write's outcome stays unknown.
 	pub(crate) fn cancel(&mut self) {
+		for entry in &mut self.entries {
+			if entry.confirm.take().is_some() {
+				entry.prompts = None;
+				entry.chosen.clear();
+				entry.saving = false;
+				entry.prompts_error = Some(Failure::Ambiguous.label());
+			}
+		}
 		let Some((guild, _, job)) = self.pending.take() else {
 			return;
 		};
-		if let Job::Answer(_) = job
+		if matches!(job, Job::Answer(_) | Job::Confirm(_))
 			&& let Some(entry) = self.known(guild)
 		{
 			entry.prompts = None;
 			entry.chosen.clear();
 			entry.prompts_error = Some(Failure::Ambiguous.label());
+			entry.confirm = None;
+			entry.saving = false;
+		}
+	}
+	pub(crate) fn forget(&mut self, guild: Id) {
+		self.entries.retain(|e| e.guild != guild);
+		if self.pending.as_ref().is_some_and(|p| p.0 == guild) {
+			self.pending = None;
+		}
+	}
+	pub(crate) fn forget_member_questions(&mut self, guild: Id) {
+		if self.pending.as_ref().is_some_and(|(id, _, job)| {
+			*id == guild && matches!(job, Job::Prompts | Job::Answer(_) | Job::Confirm(_))
+		}) {
+			self.pending = None;
+		}
+		if let Some(entry) = self.known(guild) {
+			entry.prompts = None;
+			entry.chosen.clear();
+			entry.prompts_error = None;
+			entry.confirm = None;
+			entry.saving = false;
 		}
 	}
 	pub(crate) fn reset(&mut self) {
@@ -161,6 +196,15 @@ impl ServerGuide {
 }
 
 impl State {
+	pub fn demo_onboarding_responses(&self, guild: Id, request: u64) -> Option<&[Id]> {
+		if !self.demo {
+			return None;
+		}
+		match self.server_guide.pending.as_ref()? {
+			(id, seq, Job::Confirm(chosen)) if *id == guild && *seq == request => Some(chosen),
+			_ => None,
+		}
+	}
 	pub fn server_guide(&self, guild: Id) -> Option<&Entry> {
 		self.server_guide.entries.iter().find(|e| e.guild == guild)
 	}
@@ -179,7 +223,9 @@ impl State {
 					.resources
 					.iter()
 					.any(|id| self.channel(*id).is_some_and(|c| c.guild == Some(guild))),
-			roles: features.prompts || self.channel_list_opt_in(guild) == Some(true),
+			roles: features.onboarding
+				|| features.prompts
+				|| self.channel_list_opt_in(guild) == Some(true),
 		}
 	}
 	/// Discord shows the welcome message and tasks for a week, or until the tasks are done.
@@ -203,14 +249,88 @@ impl State {
 		let (done, all) = self.server_guide(guild)?.guide.as_ref()?.progress();
 		(done < all).then_some((done, all))
 	}
-	/// Picks or clears one answer; the change is sent with the next poll.
+	pub fn member_questions_allowed(&self, guild: Id) -> bool {
+		self.guild(guild).is_some()
+			&& self.onboarding.gates.get(&guild).is_some_and(|g| {
+				g.features.community && (g.features.onboarding || g.features.prompts)
+			})
+	}
+	pub fn onboarding_member_roles(&self, guild: Id) -> Option<&[Id]> {
+		self.own_roles_in_guild(guild, self.user.as_ref()?.id)
+	}
+	pub fn onboarding_default_channel(&self, guild: Id, channel: Id) -> bool {
+		self.member_questions_allowed(guild)
+			&& self
+				.channel(channel)
+				.is_some_and(|c| c.guild == Some(guild))
+			&& self.can_view(channel)
+			&& self
+				.server_guide(guild)
+				.and_then(|e| e.prompts.as_ref())
+				.and_then(Option::as_ref)
+				.is_some_and(|p| p.default_channels.contains(&channel))
+	}
+	pub fn can_save_answers(&self, guild: Id) -> bool {
+		self.online()
+			&& self.member_questions_allowed(guild)
+			&& self.server_guide.pending.is_none()
+			&& self.server_guide(guild).is_some_and(|entry| {
+				!entry.saving
+					&& entry.unsaved()
+					&& entry
+						.prompts
+						.as_ref()
+						.and_then(Option::as_ref)
+						.is_some_and(|p| p.responses_known && p.complete(&entry.chosen))
+			})
+	}
+	pub fn discard_answers(&mut self, guild: Id) {
+		if !self.member_questions_allowed(guild) {
+			return;
+		}
+		if let Some(entry) = self.server_guide.known(guild)
+			&& !entry.saving
+			&& let Some(Some(prompts)) = &entry.prompts
+		{
+			entry.chosen.clone_from(&prompts.responses);
+			entry.prompts_error = None;
+		}
+	}
+	pub fn save_answers(&mut self, guild: Id) -> Option<Command> {
+		if !self.can_save_answers(guild) {
+			return None;
+		}
+		let entry = self.server_guide.known(guild)?;
+		let prompts = entry.prompts.as_ref()?.as_ref()?.clone();
+		let chosen = entry.chosen.clone();
+		entry.saving = true;
+		entry.prompts_error = None;
+		self.server_guide.sequence = self.server_guide.sequence.wrapping_add(1);
+		let request = self.server_guide.sequence;
+		self.server_guide.pending = Some((guild, request, Job::Answer(chosen.clone())));
+		Some(Command::Onboarding {
+			guild,
+			request,
+			action: OnboardingAction::Guide(Action::Answer {
+				prompts: Box::new(prompts),
+				chosen,
+			}),
+		})
+	}
+	/// Picks or clears one local draft answer without sending a write.
 	pub fn choose_answer(&mut self, guild: Id, prompt: Id, option: Id) {
+		if !self.member_questions_allowed(guild) {
+			return;
+		}
 		let Some(entry) = self.server_guide.known(guild) else {
 			return;
 		};
 		let Some(Some(onboarding)) = &entry.prompts else {
 			return;
 		};
+		if entry.saving || !onboarding.responses_known {
+			return;
+		}
 		let Some(prompt) = onboarding.prompts.iter().find(|p| p.id == prompt) else {
 			return;
 		};
@@ -220,6 +340,14 @@ impl State {
 	}
 	pub fn retry_server_guide(&mut self, guild: Id) {
 		if let Some(entry) = self.server_guide.known(guild) {
+			if entry
+				.prompts
+				.as_ref()
+				.and_then(Option::as_ref)
+				.is_some_and(|p| !p.responses_known)
+			{
+				entry.prompts = None;
+			}
 			entry.guide_error = None;
 			entry.prompts_error = None;
 		}
@@ -228,7 +356,13 @@ impl State {
 		self.server_guide
 			.pending
 			.as_ref()
-			.is_some_and(|(id, sequence, _)| *id == guild && *sequence == request)
+			.is_some_and(|(id, sequence, job)| {
+				*id == guild
+					&& *sequence == request
+					&& self.guild(guild).is_some()
+					&& (!matches!(job, Job::Prompts | Job::Answer(_) | Job::Confirm(_))
+						|| self.member_questions_allowed(guild))
+			})
 	}
 	/// A message of ours reached Discord: a task may ask for exactly that.
 	pub(crate) fn guide_message_sent(&mut self, channel: Id) {
@@ -271,19 +405,10 @@ impl State {
 		if self.server_guide.pending.is_some() || !self.online() {
 			return None;
 		}
-		// Answers and finished tasks are sent even after the member moved to another server.
+		// Read back the explicit write before considering a later task.
 		let write = self.server_guide.entries.iter_mut().find_map(|entry| {
-			if entry.unsaved()
-				&& let Some(Some(prompts)) = &entry.prompts
-			{
-				return Some((
-					entry.guild,
-					Job::Answer(entry.chosen.clone()),
-					Action::Answer {
-						prompts: Box::new(prompts.clone()),
-						chosen: entry.chosen.clone(),
-					},
-				));
+			if let Some(chosen) = entry.confirm.take() {
+				return Some((entry.guild, Job::Confirm(chosen), Action::Prompts));
 			}
 			let task = entry.finished.pop()?;
 			entry.reported.push(task);
@@ -303,14 +428,13 @@ impl State {
 					.is_none_or(|member| {
 						member.flags & (STARTED_HOME_ACTIONS | COMPLETED_HOME_ACTIONS) != 0
 					});
-				if !wanted && page != Some(Page::Customize) {
+				let questions = matches!(page, Some(Page::Customize | Page::Browse))
+					&& self.member_questions_allowed(guild);
+				if !wanted && !questions {
 					return None;
 				}
 				let entry = self.server_guide.entry(guild);
-				if page == Some(Page::Customize)
-					&& entry.prompts.is_none()
-					&& entry.prompts_error.is_none()
-				{
+				if questions && entry.prompts.is_none() && entry.prompts_error.is_none() {
 					(guild, Job::Prompts, Action::Prompts)
 				} else if wanted
 					&& entry.guide_error.is_none()
@@ -337,18 +461,27 @@ impl State {
 		request: u64,
 		result: Result<Outcome, Failure>,
 	) {
-		if !self.guide_command_allowed(guild, request) {
+		if !self
+			.server_guide
+			.pending
+			.as_ref()
+			.is_some_and(|(id, seq, _)| *id == guild && *seq == request)
+		{
 			return;
 		}
-		let Some((_, _, job)) = self.server_guide.pending.take() else {
-			return;
-		};
 		if let Err(failure) = &result
 			&& failure.ends_session()
 		{
 			self.fail(*failure);
 			return;
 		}
+		if !self.guide_command_allowed(guild, request) {
+			self.server_guide.forget(guild);
+			return;
+		}
+		let Some((_, _, job)) = self.server_guide.pending.take() else {
+			return;
+		};
 		let Some(entry) = self.server_guide.known(guild) else {
 			return;
 		};
@@ -377,20 +510,39 @@ impl State {
 					.as_ref()
 					.map_or_else(Vec::new, |p| p.responses.clone());
 				entry.prompts = Some(prompts.map(|p| *p));
+				if entry
+					.prompts
+					.as_ref()
+					.and_then(Option::as_ref)
+					.is_some_and(|p| !p.responses_known)
+				{
+					entry.prompts_error = Some(Failure::Ambiguous.label());
+				}
 			}
 			(Job::Prompts, result) => {
 				entry.prompts_error = Some(result.err().map_or(INVALID, |f| f.label()));
 			}
-			(Job::Answer(sent), Ok(_)) => {
-				if let Some(Some(prompts)) = &mut entry.prompts {
-					prompts.responses = sent;
-				}
+			(Job::Answer(sent), Ok(Outcome::Written)) => {
+				entry.confirm = Some(sent);
 			}
-			(Job::Answer(_), Err(failure)) => {
+			(Job::Answer(_), Err(failure @ (Failure::Forbidden | Failure::RateLimited))) => {
+				entry.saving = false;
 				entry.prompts_error = Some(failure.label());
-				if let Some(Some(prompts)) = &entry.prompts {
-					entry.chosen.clone_from(&prompts.responses);
-				}
+			}
+			(Job::Confirm(sent), Ok(Outcome::Prompts(Some(prompts))))
+				if prompts.valid() && prompts.responses_known =>
+			{
+				entry.saving = false;
+				entry.prompts_error =
+					(!same(&sent, &prompts.responses)).then_some(Failure::Ambiguous.label());
+				entry.chosen.clone_from(&prompts.responses);
+				entry.prompts = Some(Some(*prompts));
+			}
+			(Job::Answer(_) | Job::Confirm(_), _) => {
+				entry.saving = false;
+				entry.prompts_error = Some(Failure::Ambiguous.label());
+				entry.prompts = None;
+				entry.chosen.clear();
 			}
 			(Job::Complete(task), result) => {
 				if result.is_ok()
@@ -500,13 +652,8 @@ mod tests {
 		assert_eq!(state.guide_progress(Id(100)), Some((1, 2)));
 	}
 
-	#[test]
-	fn answers_changed_while_saving_are_sent_next_and_a_refusal_restores_the_saved_ones() {
-		let mut state = state();
-		let (request, Action::Prompts) = poll(&mut state, Some(Page::Customize)).unwrap() else {
-			panic!("expected the questions");
-		};
-		let onboarding = Onboarding {
+	fn fixture() -> Onboarding {
+		Onboarding {
 			prompts: vec![Prompt {
 				id: Id(1),
 				title: "Pick".into(),
@@ -527,27 +674,227 @@ mod tests {
 					.to_vec(),
 			}],
 			responses: Vec::new(),
+			responses_known: true,
+			default_channels: vec![],
+		}
+	}
+
+	#[test]
+	fn explicit_save_freezes_draft_and_requires_readback() {
+		let mut state = state();
+		let (request, Action::Prompts) = poll(&mut state, Some(Page::Customize)).unwrap() else {
+			panic!("expected the questions");
 		};
+		let onboarding = fixture();
 		state.apply_server_guide(
 			Id(100),
 			request,
 			Ok(Outcome::Prompts(Some(Box::new(onboarding)))),
 		);
-		// The guide itself still loads for a new member; answers go first.
 		state.choose_answer(Id(100), Id(1), Id(10));
-		let (request, Action::Answer { chosen, .. }) = poll(&mut state, None).unwrap() else {
-			panic!("expected a save");
+		assert!(state.server_guide(Id(100)).unwrap().unsaved());
+		let Some(Command::Onboarding {
+			request,
+			action: OnboardingAction::Guide(Action::Answer { chosen, .. }),
+			..
+		}) = state.save_answers(Id(100))
+		else {
+			panic!("save")
 		};
 		assert_eq!(chosen, [Id(10)]);
 		state.choose_answer(Id(100), Id(1), Id(11));
 		state.apply_server_guide(Id(100), request, Ok(Outcome::Written));
-		let (request, Action::Answer { chosen, .. }) = poll(&mut state, None).unwrap() else {
-			panic!("expected the newer answers");
+		assert!(
+			state
+				.server_guide(Id(100))
+				.unwrap()
+				.prompts
+				.as_ref()
+				.unwrap()
+				.as_ref()
+				.unwrap()
+				.responses
+				.is_empty()
+		);
+		let (request, Action::Prompts) = poll(&mut state, None).unwrap() else {
+			panic!("readback")
 		};
-		assert_eq!(chosen, [Id(10), Id(11)]);
-		state.apply_server_guide(Id(100), request, Err(Failure::Forbidden));
+		let mut confirmed = state
+			.server_guide(Id(100))
+			.unwrap()
+			.prompts
+			.as_ref()
+			.unwrap()
+			.as_ref()
+			.unwrap()
+			.clone();
+		confirmed.responses = vec![Id(10)];
+		state.apply_server_guide(
+			Id(100),
+			request,
+			Ok(Outcome::Prompts(Some(Box::new(confirmed)))),
+		);
 		let entry = state.server_guide(Id(100)).unwrap();
 		assert_eq!(entry.chosen, [Id(10)]);
-		assert!(entry.prompts_error.is_some() && !entry.unsaved());
+		assert!(!entry.unsaved() && !entry.saving);
+		state.choose_answer(Id(100), Id(1), Id(10));
+		let Some(Command::Onboarding { request, .. }) = state.save_answers(Id(100)) else {
+			panic!("clear")
+		};
+		state.apply_server_guide(Id(100), request, Ok(Outcome::Written));
+		let (request, _) = poll(&mut state, None).unwrap();
+		let mut unknown = state
+			.server_guide(Id(100))
+			.unwrap()
+			.prompts
+			.as_ref()
+			.unwrap()
+			.as_ref()
+			.unwrap()
+			.clone();
+		unknown.responses.clear();
+		unknown.responses_known = false;
+		state.apply_server_guide(
+			Id(100),
+			request,
+			Ok(Outcome::Prompts(Some(Box::new(unknown)))),
+		);
+		assert!(state.server_guide(Id(100)).unwrap().prompts.is_none());
+	}
+	#[test]
+	fn save_failures_and_stale_membership_cannot_confirm_answers() {
+		for failure in [Failure::Forbidden, Failure::Expired] {
+			let mut state = state();
+			let (request, _) = poll(&mut state, Some(Page::Customize)).unwrap();
+			state.apply_server_guide(
+				Id(100),
+				request,
+				Ok(Outcome::Prompts(Some(Box::new(fixture())))),
+			);
+			state.choose_answer(Id(100), Id(1), Id(10));
+			let Some(Command::Onboarding { request, .. }) = state.save_answers(Id(100)) else {
+				panic!("save")
+			};
+			state.apply_server_guide(Id(100), request, Err(failure));
+			let entry = state.server_guide(Id(100)).unwrap();
+			assert!(!entry.saving && entry.prompts_error.is_some());
+			if failure == Failure::Forbidden {
+				assert_eq!(entry.chosen, [Id(10)]);
+				assert!(entry.unsaved());
+			} else {
+				assert!(entry.prompts.is_none());
+			}
+		}
+		let mut state = state();
+		let (request, _) = poll(&mut state, Some(Page::Customize)).unwrap();
+		state.apply_server_guide(
+			Id(100),
+			request,
+			Ok(Outcome::Prompts(Some(Box::new(fixture())))),
+		);
+		state.choose_answer(Id(100), Id(1), Id(10));
+		let Some(Command::Onboarding { request: old, .. }) = state.save_answers(Id(100)) else {
+			panic!("save")
+		};
+		let gate = state.onboarding.gates.get(&Id(100)).unwrap().features;
+		state.forget_server_onboarding(Id(100));
+		assert!(!state.guide_command_allowed(Id(100), old));
+		state
+			.apply_onboarding(Event::Gates {
+				snapshot: false,
+				gates: vec![GuildGate {
+					guild: Id(100),
+					features: Some(gate),
+					level: None,
+					member: None,
+					look: None,
+				}],
+			})
+			.unwrap();
+		let (current, _) = poll(&mut state, Some(Page::Browse)).unwrap();
+		assert_ne!(old, current);
+		state.apply_server_guide(Id(100), old, Ok(Outcome::Written));
+		assert!(state.guide_command_allowed(Id(100), current));
+		assert!(state.server_guide(Id(100)).unwrap().prompts.is_none());
+	}
+
+	#[test]
+	fn explicit_empty_readback_confirms_last_optional_answer_removal() {
+		let mut state = state();
+		let (request, _) = poll(&mut state, Some(Page::Customize)).unwrap();
+		let mut saved = fixture();
+		saved.responses = vec![Id(10)];
+		state.apply_server_guide(
+			Id(100),
+			request,
+			Ok(Outcome::Prompts(Some(Box::new(saved)))),
+		);
+		state.choose_answer(Id(100), Id(1), Id(10));
+		let Some(Command::Onboarding { request, .. }) = state.save_answers(Id(100)) else {
+			panic!("save")
+		};
+		state.apply_server_guide(Id(100), request, Ok(Outcome::Written));
+		let (request, _) = poll(&mut state, None).unwrap();
+		state.apply_server_guide(
+			Id(100),
+			request,
+			Ok(Outcome::Prompts(Some(Box::new(fixture())))),
+		);
+		let entry = state.server_guide(Id(100)).unwrap();
+		assert!(
+			entry.chosen.is_empty()
+				&& !entry.unsaved()
+				&& !entry.saving
+				&& entry.prompts_error.is_none()
+		);
+	}
+	#[test]
+	fn prompts_only_and_channel_opt_in_only_have_distinct_member_questions() {
+		let mut state = state();
+		let gate = |features| GuildGate {
+			guild: Id(100),
+			features: Some(features),
+			level: None,
+			member: None,
+			look: None,
+		};
+		state
+			.apply_onboarding(Event::Gates {
+				snapshot: false,
+				gates: vec![gate(Features {
+					community: true,
+					prompts: true,
+					..Default::default()
+				})],
+			})
+			.unwrap();
+		assert!(state.server_pages(Id(100)).roles);
+		assert!(state.member_questions_allowed(Id(100)));
+		let (request, Action::Prompts) = poll(&mut state, Some(Page::Customize)).unwrap() else {
+			panic!("prompts")
+		};
+		state
+			.apply_onboarding(Event::Gates {
+				snapshot: false,
+				gates: vec![gate(Features {
+					community: true,
+					..Default::default()
+				})],
+			})
+			.unwrap();
+		assert!(!state.guide_command_allowed(Id(100), request));
+		state
+			.apply_notification_preferences(crate::notifications::Event::Settings {
+				entries: vec![crate::notifications::Setting {
+					guild: Some(Id(100)),
+					flags: Some(crate::channel_list::OPT_IN_CHANNELS_ON),
+					..Default::default()
+				}],
+				replace: true,
+			})
+			.unwrap();
+		assert!(state.server_pages(Id(100)).roles);
+		assert!(!state.member_questions_allowed(Id(100)));
+		assert!(poll(&mut state, Some(Page::Customize)).is_none());
 	}
 }

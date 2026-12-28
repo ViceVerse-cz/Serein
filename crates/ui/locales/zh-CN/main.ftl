@@ -7103,3 +7103,10 @@ server-file-manage-denied = 你已无权管理此服务器。
 server-guide-response-invalid = 服务器指南的响应无效。
 server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
 server-members-ban-partial-error = Discord 未能封禁部分所选成员。
+
+channels-roles-discard = 放弃更改
+channels-roles-profile = 我的资料
+channels-roles-current = 当前身份组
+channels-roles-preview = 所选答案可能授予的身份组
+channels-roles-unknown = 身份组信息不可用
+channels-roles-default = 默认频道

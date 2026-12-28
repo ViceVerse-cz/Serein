@@ -7265,3 +7265,10 @@ server-file-manage-denied = У вас больше нет прав на упра
 server-guide-response-invalid = Получен некорректный ответ на запрос о путеводителе по серверу.
 server-guide-queue-error = Не удалось поставить в очередь запрос о путеводителе по серверу. Попробуйте ещё раз.
 server-members-ban-partial-error = Не удалось забанить некоторых из выбранных участников в Discord.
+
+channels-roles-discard = Отменить изменения
+channels-roles-profile = Мой профиль
+channels-roles-current = Текущие роли
+channels-roles-preview = Возможные роли по выбранным ответам
+channels-roles-unknown = Информация о ролях недоступна
+channels-roles-default = Канал по умолчанию

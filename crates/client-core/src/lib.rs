@@ -3435,6 +3435,7 @@ impl State {
 					}
 				}
 				if let permissions::Event::UnavailableGuild(guild) = &event {
+					self.forget_server_onboarding(*guild);
 					self.voice
 						.stage_instances
 						.retain(|inst| inst.guild_id != *guild);

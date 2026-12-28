@@ -120,6 +120,8 @@ fn questions() -> Onboarding {
 			},
 		],
 		responses: vec![Id(9101), Id(9103)],
+		responses_known: true,
+		default_channels: vec![],
 	}
 }
 
@@ -202,7 +204,31 @@ pub fn execute(state: &State, guild: Id, request: u64, action: Action) -> Event 
 					server_guide::Outcome::Guide(Box::new(guide(state, guild)))
 				}
 				server_guide::Action::Prompts => {
-					server_guide::Outcome::Prompts(Some(Box::new(questions())))
+					let mut questions = questions();
+					questions.default_channels = state
+						.channels
+						.iter()
+						.filter(|c| {
+							c.guild == Some(guild)
+								&& matches!(c.kind, 0 | 5)
+								&& state.can_view(c.id)
+						})
+						.take(2)
+						.map(|c| c.id)
+						.collect();
+					let mut roles = state
+						.guild_roles(guild)
+						.into_iter()
+						.flatten()
+						.filter(|role| role.id != guild)
+						.map(|role| role.id);
+					for option in questions.prompts.iter_mut().flat_map(|p| &mut p.options) {
+						option.roles.extend(roles.next());
+					}
+					if let Some(chosen) = state.demo_onboarding_responses(guild, request) {
+						questions.responses = chosen.to_vec();
+					}
+					server_guide::Outcome::Prompts(Some(Box::new(questions)))
 				}
 				server_guide::Action::Answer { .. } | server_guide::Action::Complete(_) => {
 					server_guide::Outcome::Written

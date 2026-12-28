@@ -562,6 +562,7 @@ impl State {
 		Ok(())
 	}
 	fn remove_server(&mut self, guild: Id) {
+		self.forget_server_onboarding(guild);
 		let removed = self
 			.channels
 			.iter()

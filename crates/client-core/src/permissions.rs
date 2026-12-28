@@ -470,7 +470,7 @@ impl State {
 			.get(&guild)
 			.and_then(|guild| guild.roles.as_deref())
 	}
-	fn own_roles_in_guild(&self, guild: Id, user: Id) -> Option<&[Id]> {
+	pub(crate) fn own_roles_in_guild(&self, guild: Id, user: Id) -> Option<&[Id]> {
 		self.user.as_ref().filter(|own| own.id == user)?;
 		Some(&self.permissions.guilds.get(&guild)?.member.as_ref()?.roles)
 	}

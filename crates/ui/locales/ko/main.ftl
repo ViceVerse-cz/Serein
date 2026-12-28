@@ -7115,3 +7115,10 @@ server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습�
 server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
 server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
 server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.
+
+channels-roles-discard = 변경 사항 취소
+channels-roles-profile = 내 프로필
+channels-roles-current = 현재 역할
+channels-roles-preview = 선택한 답변으로 받을 수 있는 역할
+channels-roles-unknown = 역할 정보를 사용할 수 없음
+channels-roles-default = 기본 채널

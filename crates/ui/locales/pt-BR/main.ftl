@@ -7183,3 +7183,10 @@ server-file-manage-denied = Você não tem mais permissão para gerenciar este s
 server-guide-response-invalid = A resposta referente ao guia do servidor era inválida.
 server-guide-queue-error = Não foi possível colocar a solicitação referente ao guia do servidor na fila. Tente novamente.
 server-members-ban-partial-error = O Discord não conseguiu banir alguns dos membros selecionados.
+
+channels-roles-discard = Descartar
+channels-roles-profile = Meu perfil
+channels-roles-current = Cargos atuais
+channels-roles-preview = Possíveis cargos das respostas selecionadas
+channels-roles-unknown = Informações sobre cargos indisponíveis
+channels-roles-default = Canal padrão

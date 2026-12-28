@@ -7285,3 +7285,10 @@ server-file-manage-denied = You can no longer manage this server
 server-guide-response-invalid = Server guide response was invalid
 server-guide-queue-error = Server guide was not queued; try again
 server-members-ban-partial-error = Discord could not ban some of these members
+
+channels-roles-discard = Discard
+channels-roles-profile = My profile
+channels-roles-current = Current roles
+channels-roles-preview = Possible roles from selected answers
+channels-roles-unknown = Role information unavailable
+channels-roles-default = Default channel

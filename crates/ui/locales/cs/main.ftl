@@ -7234,3 +7234,10 @@ server-file-manage-denied = Tento server už nemůžete spravovat.
 server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
 server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
 server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.
+
+channels-roles-discard = Zahodit
+channels-roles-profile = Můj profil
+channels-roles-current = Aktuální role
+channels-roles-preview = Možné role podle zvolených odpovědí
+channels-roles-unknown = Informace o rolích nejsou dostupné
+channels-roles-default = Výchozí kanál

@@ -7262,3 +7262,10 @@ server-file-manage-denied = Nie masz już uprawnień do zarządzania tym serwere
 server-guide-response-invalid = Nieprawidłowa odpowiedź dotycząca przewodnika po serwerze.
 server-guide-queue-error = Nie udało się dodać żądania dotyczącego przewodnika po serwerze do kolejki. Spróbuj ponownie.
 server-members-ban-partial-error = Nie udało się zbanować części wybranych członków na Discordzie.
+
+channels-roles-discard = Odrzuć zmiany
+channels-roles-profile = Mój profil
+channels-roles-current = Obecne role
+channels-roles-preview = Możliwe role na podstawie wybranych odpowiedzi
+channels-roles-unknown = Informacje o rolach niedostępne
+channels-roles-default = Kanał domyślny

@@ -7181,3 +7181,10 @@ server-file-manage-denied = Du kannst diesen Server nicht mehr verwalten.
 server-guide-response-invalid = Die Antwort zum Server-Guide war ungültig.
 server-guide-queue-error = Die Anfrage zum Server-Guide konnte nicht in die Warteschlange aufgenommen werden. Versuche es erneut.
 server-members-ban-partial-error = Discord konnte einige der ausgewählten Mitglieder nicht bannen.
+
+channels-roles-discard = Verwerfen
+channels-roles-profile = Mein Profil
+channels-roles-current = Aktuelle Rollen
+channels-roles-preview = Mögliche Rollen aus gewählten Antworten
+channels-roles-unknown = Rolleninformationen nicht verfügbar
+channels-roles-default = Standardkanal

@@ -7075,3 +7075,10 @@ server-file-manage-denied = このサーバーを管理する権限がなくな�
 server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
 server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
 server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。
+
+channels-roles-discard = 変更を破棄
+channels-roles-profile = マイプロフィール
+channels-roles-current = 現在のロール
+channels-roles-preview = 選択した回答で付与される可能性のあるロール
+channels-roles-unknown = ロール情報を取得できません
+channels-roles-default = デフォルトチャンネル

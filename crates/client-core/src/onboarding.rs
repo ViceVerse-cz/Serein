@@ -320,6 +320,27 @@ impl State {
 			f.guild == guild && f.request == request && (f.loading || f.submitting)
 		})
 	}
+	pub(crate) fn forget_server_onboarding(&mut self, guild: Id) {
+		self.server_guide.forget(guild);
+		self.onboarding.gates.remove(&guild);
+		self.onboarding.resources.retain(|id| {
+			!self
+				.channels
+				.iter()
+				.any(|c| c.id == *id && c.guild == Some(guild))
+		});
+		if self.onboarding.watch == Some(guild) {
+			self.onboarding.watch = None;
+		}
+		if self
+			.onboarding
+			.flow
+			.as_ref()
+			.is_some_and(|flow| flow.guild == guild)
+		{
+			self.onboarding.flow = None;
+		}
+	}
 	pub(crate) fn cancel_onboarding(&mut self) {
 		self.server_guide.cancel();
 		if let Some(flow) = &mut self.onboarding.flow
@@ -401,6 +422,12 @@ impl State {
 					self.onboarding.resources.clear();
 				}
 				for update in gates {
+					if update
+						.features
+						.is_some_and(|f| !f.community || !(f.onboarding || f.prompts))
+					{
+						self.server_guide.forget_member_questions(update.guild);
+					}
 					let gate = self.onboarding.gates.entry(update.guild).or_default();
 					if let Some(features) = update.features {
 						gate.features = features;

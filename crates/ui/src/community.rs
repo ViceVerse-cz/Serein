@@ -394,7 +394,13 @@ fn groups<'a>(
 		.filter(|c| c.guild == Some(guild) && c.kind == 4 && state.can_view(c.id))
 		.collect();
 	categories.sort_unstable_by_key(|c| (c.position, c.id));
-	let matches = |c: &Channel| query.is_empty() || c.name.to_lowercase().contains(&query);
+	let matches = |c: &Channel| {
+		query.is_empty()
+			|| c.name.to_lowercase().contains(&query)
+			|| c.topic
+				.as_ref()
+				.is_some_and(|t| t.to_lowercase().contains(&query))
+	};
 	let channels: Vec<_> = state
 		.channels
 		.iter()
@@ -1303,7 +1309,7 @@ impl MessagingUi {
 			ui.add_space(16.0);
 		}
 		if page == Page::Customize {
-			self.questions(ui, state, guild);
+			self.questions(ui, state, guild, commands);
 			return;
 		}
 		let mut change = None;
@@ -1328,7 +1334,22 @@ impl MessagingUi {
 		}
 	}
 
-	fn questions(&mut self, ui: &mut egui::Ui, state: &mut State, guild: Id) {
+	fn questions(
+		&mut self,
+		ui: &mut egui::Ui,
+		state: &mut State,
+		guild: Id,
+		commands: &mut Vec<Command>,
+	) {
+		if !state.member_questions_allowed(guild) {
+			design::empty_state(
+				ui,
+				icons::Icon::Sliders,
+				"channels-roles-title",
+				"channels-roles-none",
+			);
+			return;
+		}
 		let colors = design::palette(ui);
 		let demo = state.demo;
 		let entry = state.server_guide(guild);
@@ -1336,7 +1357,14 @@ impl MessagingUi {
 		let mut retry = false;
 		if let Some(error) = error {
 			design::notice(ui, design::Level::Error, guide_notice(error));
-			if entry.is_none_or(|entry| entry.prompts.is_none()) {
+			if entry.is_none_or(|entry| {
+				entry.prompts.is_none()
+					|| entry
+						.prompts
+						.as_ref()
+						.and_then(Option::as_ref)
+						.is_some_and(|p| !p.responses_known)
+			}) {
 				ui.add_space(8.0);
 				retry =
 					design::button(ui, "onboarding-show-try-again", design::ButtonKind::Outline)
@@ -1375,6 +1403,8 @@ impl MessagingUi {
 			return;
 		};
 		let chosen = entry.map_or(&[][..], |entry| &entry.chosen);
+		let busy = entry.is_some_and(|e| e.saving);
+		let editable = onboarding.responses_known && !busy;
 		let mut picked = None;
 		let mut section = |ui: &mut egui::Ui, fresh: bool, avatars: &mut Avatars| {
 			let mut first = true;
@@ -1404,16 +1434,100 @@ impl MessagingUi {
 			}
 			!first
 		};
-		if section(ui, true, &mut self.avatars) {
-			ui.separator();
-			ui.add_space(12.0);
+		ui.add_enabled_ui(editable, |ui| {
+			if section(ui, true, &mut self.avatars) {
+				ui.separator();
+				ui.add_space(12.0);
+			}
+			section(ui, false, &mut self.avatars);
+		});
+		ui.separator();
+		profile_preview(ui, &mut self.avatars, state, guild, onboarding, chosen);
+		ui.add_space(12.0);
+		let (mut save, mut discard) = (false, false);
+		ui.horizontal_wrapped(|ui| {
+			ui.add_enabled_ui(state.can_save_answers(guild), |ui| {
+				save = design::button(ui, "server-admin-dialog-save", design::ButtonKind::Primary)
+					.clicked();
+			});
+			ui.add_enabled_ui(editable && entry.is_some_and(|e| e.unsaved()), |ui| {
+				discard = design::button(ui, "channels-roles-discard", design::ButtonKind::Neutral)
+					.clicked();
+			});
+			if busy {
+				ui.label(translate("channel-browser-saving"));
+			}
+		});
+		if discard {
+			state.discard_answers(guild);
 		}
-		section(ui, false, &mut self.avatars);
+		if save && let Some(command) = state.save_answers(guild) {
+			commands.push(command);
+		}
 		if let Some((prompt, option)) = picked {
 			state.choose_answer(guild, prompt, option);
 			ui.ctx().request_repaint();
 		}
 	}
+}
+
+fn profile_preview(
+	ui: &mut egui::Ui,
+	avatars: &mut Avatars,
+	state: &State,
+	guild: Id,
+	onboarding: &model::onboarding::Onboarding,
+	chosen: &[Id],
+) {
+	let colors = design::palette(ui);
+	ui.label(
+		design::semibold(ui, translate("channels-roles-profile"), 16.0).color(colors.text_strong),
+	);
+	if let Some(user) = &state.user {
+		ui.horizontal(|ui| {
+			avatars.show_quiet(ui, user, 36.0, state.demo);
+			ui.label(&user.name);
+		});
+	}
+	let known = state.guild_roles(guild).unwrap_or_default();
+	let show = |ui: &mut egui::Ui, title: &str, ids: &[Id]| {
+		ui.label(
+			RichText::new(translate(title))
+				.color(colors.muted)
+				.size(12.5),
+		);
+		let names: Vec<_> = known
+			.iter()
+			.filter(|r| ids.contains(&r.id) && r.id != guild)
+			.map(|r| r.name.as_str())
+			.collect();
+		if names.is_empty() {
+			ui.label("—");
+		} else {
+			ui.label(names.join(" · "));
+		}
+		if ids
+			.iter()
+			.any(|id| *id != guild && !known.iter().any(|role| role.id == *id))
+		{
+			ui.label(translate("channels-roles-unknown"));
+		}
+	};
+	if let Some(roles) = state.onboarding_member_roles(guild) {
+		show(ui, "channels-roles-current", roles);
+	} else {
+		ui.label(translate("channels-roles-unknown"));
+	}
+	let potential: Vec<_> = onboarding
+		.prompts
+		.iter()
+		.flat_map(|p| &p.options)
+		.filter(|o| chosen.contains(&o.id))
+		.flat_map(|o| o.roles.iter().copied())
+		.collect::<std::collections::BTreeSet<_>>()
+		.into_iter()
+		.collect();
+	show(ui, "channels-roles-preview", &potential);
 }
 
 fn question_card(
@@ -1725,7 +1839,19 @@ fn browse_row(
 			let ago = crate::local_time::ago(at);
 			translate_args("channels-roles-active", &[("ago", &ago)])
 		});
-	let y = rect.center().y - if active.is_some() { 9.0 } else { 0.0 };
+	let default = channel
+		.guild
+		.is_some_and(|g| state.onboarding_default_channel(g, channel.id));
+	let details = [
+		default.then(|| translate("channels-roles-default")),
+		channel.topic.clone().filter(|s| !s.is_empty()),
+		active,
+	]
+	.into_iter()
+	.flatten()
+	.collect::<Vec<_>>()
+	.join(" · ");
+	let y = rect.center().y - if details.is_empty() { 0.0 } else { 9.0 };
 	icons::paint(
 		painter,
 		icons::channel(channel.kind),
@@ -1738,11 +1864,11 @@ fn browse_row(
 			.intersect(ui.clip_rect()),
 	);
 	clip.galley(pos2(rect.left() + 40.0, y - name.size().y * 0.5), name, ink);
-	if let Some(active) = active {
+	if !details.is_empty() {
 		clip.text(
 			pos2(rect.left() + 15.0, y + 20.0),
 			Align2::LEFT_CENTER,
-			active,
+			details,
 			FontId::proportional(12.0),
 			colors.muted,
 		);
@@ -1943,4 +2069,194 @@ fn guide_row(ui: &mut egui::Ui, avatars: &mut Avatars, row: Row<'_>, demo: bool)
 	response
 		.on_hover_cursor(egui::CursorIcon::PointingHand)
 		.clicked()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use client_core::{
+		Envelope, Event,
+		onboarding::Event as OnboardingEvent,
+		server_guide::{Action, Outcome},
+	};
+	use model::onboarding::{Features, GuildGate, Onboarding, PromptOption};
+
+	#[test]
+	fn customization_controls_save_and_discard_without_granting_local_roles() {
+		let mut state = test_support::chat_demo_state();
+		let guild = state.guilds[0].id;
+		let generation = state.generation;
+		state.apply(Envelope {
+			generation,
+			event: Event::Onboarding(OnboardingEvent::Gates {
+				snapshot: false,
+				gates: vec![GuildGate {
+					guild,
+					features: Some(Features {
+						community: true,
+						onboarding: true,
+						..Default::default()
+					}),
+					level: None,
+					member: None,
+					look: None,
+				}],
+			}),
+		});
+		let Some(Command::Onboarding { request, .. }) =
+			state.poll_server_guide(Some(guild), Some(Page::Customize))
+		else {
+			panic!("load")
+		};
+		let role = Id(101);
+		let current_role = Id(102);
+		let mut snapshot = test_support::permission_snapshot(&state);
+		let row = snapshot.guilds.iter_mut().find(|g| g.id == guild).unwrap();
+		let mut existing = row.roles.as_ref().unwrap()[0].clone();
+		existing.id = current_role;
+		existing.name = "Confirmed fixture role".into();
+		let mut possible = existing.clone();
+		possible.id = role;
+		possible.name = "Possible fixture role".into();
+		row.roles.as_mut().unwrap().extend([existing, possible]);
+		row.member.as_mut().unwrap().roles = vec![current_role];
+		for channel in &mut snapshot.channels {
+			if channel.id == Id(21) {
+				channel.overwrites = Some(vec![model::permissions::Overwrite {
+					id: guild,
+					kind: 0,
+					allow: 0,
+					deny: model::permissions::VIEW_CHANNEL,
+				}]);
+			}
+		}
+		state.apply(Envelope {
+			generation,
+			event: Event::Permissions(client_core::permissions::Event::Snapshot(snapshot)),
+		});
+		state.apply(Envelope {
+			generation,
+			event: Event::NotificationPreferences(client_core::notifications::Event::Settings {
+				entries: vec![client_core::notifications::Setting {
+					guild: Some(guild),
+					flags: Some(client_core::channel_list::OPT_IN_CHANNELS_ON),
+					overrides_known: true,
+					..Default::default()
+				}],
+				replace: true,
+			}),
+		});
+		state.apply(Envelope {
+			generation,
+			event: Event::Onboarding(OnboardingEvent::Guide {
+				guild,
+				request,
+				result: Ok(Outcome::Prompts(Some(Box::new(Onboarding {
+					prompts: vec![Prompt {
+						id: Id(1),
+						title: "Pick".into(),
+						single_select: false,
+						required: false,
+						joining: false,
+						fresh: false,
+						options: vec![PromptOption {
+							id: Id(2),
+							title: "Synthetic option".into(),
+							description: None,
+							emoji: None,
+							roles: vec![role],
+							channels: vec![],
+							members: None,
+						}],
+					}],
+					responses: vec![],
+					responses_known: true,
+					default_channels: vec![Id(20), Id(21)],
+				})))),
+			}),
+		});
+		let before = state.onboarding_member_roles(guild).map(<[Id]>::to_vec);
+		assert_eq!(before.as_deref(), Some(&[current_role][..]));
+		assert!(state.onboarding_default_channel(guild, Id(20)));
+		assert!(!state.onboarding_default_channel(guild, Id(21)));
+		assert!(!state.channel_followed(state.channel(Id(20)).unwrap()));
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		design::apply(&ctx);
+		let mut view = MessagingUi::default();
+		let mut commands = vec![];
+		let mut frame =
+			|state: &mut State, commands: &mut Vec<Command>, events: Vec<egui::Event>| {
+				let mut output = ctx.run_ui(
+					egui::RawInput {
+						screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(880., 900.))),
+						focused: true,
+						events,
+						..Default::default()
+					},
+					|ui| view.questions(ui, state, guild, commands),
+				);
+				let nodes = output
+					.platform_output
+					.accesskit_update
+					.take()
+					.unwrap()
+					.nodes;
+				output.drop_without_applying_deltas();
+				nodes
+			};
+		let click = |nodes: &[(egui::accesskit::NodeId, egui::accesskit::Node)], label: &str| {
+			let (id, _) = nodes
+				.iter()
+				.find(|(_, n)| n.label() == Some(label) && !n.is_disabled())
+				.expect(label);
+			vec![egui::Event::AccessKitActionRequest(
+				egui::accesskit::ActionRequest {
+					action: egui::accesskit::Action::Click,
+					target_tree: egui::accesskit::TreeId::ROOT,
+					target_node: *id,
+					data: None,
+				},
+			)]
+		};
+		frame(&mut state, &mut commands, vec![]);
+		let nodes = frame(&mut state, &mut commands, vec![]);
+		frame(&mut state, &mut commands, click(&nodes, "Synthetic option"));
+		assert!(commands.is_empty());
+		assert_eq!(state.server_guide(guild).unwrap().chosen, [Id(2)]);
+		let nodes = frame(&mut state, &mut commands, vec![]);
+		let labels: Vec<_> = nodes
+			.iter()
+			.filter_map(|(_, n)| n.label().or_else(|| n.value()))
+			.collect();
+		assert!(labels.contains(&"Confirmed fixture role"));
+		assert!(labels.contains(&"Possible fixture role"));
+		frame(
+			&mut state,
+			&mut commands,
+			click(&nodes, &translate("channels-roles-discard")),
+		);
+		assert!(state.server_guide(guild).unwrap().chosen.is_empty());
+		assert!(commands.is_empty());
+		let nodes = frame(&mut state, &mut commands, vec![]);
+		frame(&mut state, &mut commands, click(&nodes, "Synthetic option"));
+		let nodes = frame(&mut state, &mut commands, vec![]);
+		frame(
+			&mut state,
+			&mut commands,
+			click(&nodes, &translate("server-admin-dialog-save")),
+		);
+		let [
+			Command::Onboarding {
+				action: client_core::onboarding::Action::Guide(Action::Answer { chosen, .. }),
+				..
+			},
+		] = commands.as_slice()
+		else {
+			panic!("expected exactly one saving command")
+		};
+		assert_eq!(chosen.as_slice(), [Id(2)]);
+		assert_eq!(state.onboarding_member_roles(guild), before.as_deref());
+		assert!(state.server_guide(guild).unwrap().saving);
+	}
 }

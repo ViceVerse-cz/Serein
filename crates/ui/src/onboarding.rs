@@ -813,6 +813,8 @@ mod tests {
 					options: vec![option(11, "Tea"), option(12, "Coffee")],
 				}],
 				responses: Vec::new(),
+				responses_known: true,
+				default_channels: vec![],
 			}),
 			verification: Some(Verification {
 				version: None,
