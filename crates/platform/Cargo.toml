@@ -42,7 +42,7 @@ x11-dl = "=2.21.0"
 ksni = "=0.4.0"
 zbus = { version = "=6.9.0", default-features = false, features = ["tokio"] }
 # Owned directly so a missing Secret Service can be retried after activating KWallet.
-zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }
+zbus-secret-service-keyring-store = { version = "=2.0.0", features = ["crypto-rust"] }
 ashpd = { version = "=0.14.3", default-features = false, features = ["tokio", "background", "global_shortcuts", "inhibit", "settings"] }
 futures-util.workspace = true
 gtk4 = { version = "=0.11.5", features = ["v4_10"] }

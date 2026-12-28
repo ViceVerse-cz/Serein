@@ -14,5 +14,8 @@ Changes:
   Removed the now-unused direct `zvariant`/`zbus_names` dependencies (merged
   into zbus 6).
 - Bumped the `zbus` dev-dependency to 6/`tokio`.
+- Bumped `zbus-lockstep`/`zbus-lockstep-macros` 0.5 -> 0.8: the upstream zbus 6
+  pairing, whose generated tests use the `zbus::zvariant::Type` re-export. This
+  replaces the former vendored `zbus-lockstep-macros` 0.5.2 port.
 
 Remove this patch when atspi-common ships a zbus 6 release.
