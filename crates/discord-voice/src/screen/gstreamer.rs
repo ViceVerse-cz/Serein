@@ -1042,6 +1042,47 @@ mod tests {
 		(frames, previews)
 	}
 
+	/// VA scaling pads in one pass when the driver honours the border colour, but needs
+	/// a BGRx pad plus a borderless NV12 conversion when it ignores it (zero padding
+	/// is green in NV12). Both paths must share the preview chain.
+	#[test]
+	fn va_scale_pads_twice_only_when_borders_are_zeroed() {
+		let settings = Settings {
+			source: SourceId::Display(1),
+			width: 1280,
+			height: 720,
+			fps: 30,
+			cursor: true,
+			audio_filter: Default::default(),
+			audio: false,
+		};
+		let size = "width=1280,height=720,pixel-aspect-ratio=1/1";
+		let preview_size = "width=1280,height=720";
+		let (amd, amd_preview) = scale(Mode::Va, &settings, true);
+		let (intel, intel_preview) = scale(Mode::Va, &settings, false);
+
+		assert_eq!(
+			amd,
+			format!(
+				"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=BGRx,{size} ! vapostproc ! video/x-raw(memory:VAMemory),format=NV12,{size}"
+			)
+		);
+		assert_eq!(
+			intel,
+			format!(
+				"vapostproc add-borders=true ! video/x-raw(memory:VAMemory),format=NV12,{size}"
+			)
+		);
+		assert_eq!(amd_preview, intel_preview);
+		assert_eq!(
+			amd_preview,
+			format!("vapostproc add-borders=true ! video/x-raw,format=BGRA,{preview_size}")
+		);
+		assert_eq!(amd.matches("vapostproc").count(), 2);
+		assert_eq!(intel.matches("vapostproc").count(), 1);
+		assert!(!intel.contains("format=BGRx"));
+	}
+
 	/// glvideomixer fixates a variable (0/1) input rate to 25/1. The NVIDIA rate
 	/// rewrite must make its output follow the selected rate while leaving a
 	/// fixed-rate source at its own rate.
