@@ -883,6 +883,37 @@ pub fn notification_demo_state() -> State {
 	state.status = "Offline notification fixture · no network or OS alerts";
 	state
 }
+/// Inbox visual fixture with actually loaded messages and a badge-only conversation.
+/// Uses normal synthetic Gateway and history responses; no real account or network.
+pub fn inbox_demo_state() -> State {
+	let mut state = notification_demo_state();
+	let original = state.selected.unwrap();
+	let guild = state
+		.channels
+		.iter()
+		.find(|c| c.guild.is_some() && c.supports_text() && c.id != original)
+		.unwrap()
+		.id;
+	let _ = state.select(guild);
+	load_page(&mut state, None);
+	let mut first = message(1007, guild);
+	first.content = "The new layout is ready for review. The preview only uses messages this session already loaded.".into();
+	first.mentions = vec![state.user.clone().unwrap()];
+	state.apply(Envelope {
+		generation: state.generation,
+		event: Event::Message(first),
+	});
+	let mut second = message(1009, guild);
+	second.content = "Thanks! I'll check the narrow window and both appearance modes.".into();
+	second.mentions = vec![state.user.clone().unwrap()];
+	state.apply(Envelope {
+		generation: state.generation,
+		event: Event::Message(second),
+	});
+	let _ = state.select(original);
+	load_page(&mut state, None);
+	state
+}
 /// Voice-only visual evidence: synthetic membership, no media or gateway commands.
 pub fn voice_demo_state() -> State {
 	use client_core::voice::{Call, Participant, Phase, RosterEntry};

@@ -767,6 +767,55 @@ impl State {
 			.map(|(_, id, ..)| *id)
 			.max()
 	}
+	/// Borrow up to three unread messages from an already trusted conversation window.
+	/// Service badge-only rows have no content; never open or fetch history here.
+	pub fn inbox_previews(&self, filter: InboxFilter, channel: Id) -> Vec<&Message> {
+		if !self.inbox_row_eligible(filter, channel) {
+			return Vec::new();
+		}
+		let timeline =
+			if self.selected == Some(channel) && self.freshness == model::Freshness::Fresh {
+				&self.timeline
+			} else if self.resident_current(channel) {
+				let Some(timeline) = self.resident_timeline(channel) else {
+					return Vec::new();
+				};
+				timeline
+			} else {
+				return Vec::new();
+			};
+		let observed: BTreeSet<_> = self
+			.read_state
+			.activity
+			.observed
+			.iter()
+			.filter_map(|(c, id, mention, ..)| {
+				(*c == channel && (filter == InboxFilter::Unread || *mention)).then_some(*id)
+			})
+			.collect();
+		let marker = self.read_marker(channel).flatten();
+		let mut messages: Vec<_> = timeline
+			.iter()
+			.rev()
+			.filter(|message| {
+				message.channel == channel
+					&& !message.ephemeral
+					&& !message.unsupported
+					&& !message.is_system()
+					&& !message.forwarded
+					&& self.service_author_excluded(message.author.id) == Some(false)
+					&& self
+						.user
+						.as_ref()
+						.is_some_and(|own| own.id != message.author.id)
+					&& marker.is_none_or(|read| message.id > read)
+					&& observed.contains(&message.id)
+			})
+			.take(3)
+			.collect();
+		messages.reverse();
+		messages
+	}
 	/// No history fetches, no unbounded results or persisted message content.
 	pub fn inbox_page(&self, filter: InboxFilter, before: Option<InboxCursor>) -> InboxPage {
 		if self.inbox_scope().is_none() {
