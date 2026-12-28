@@ -11291,6 +11291,22 @@ mod tests {
 				);
 			}
 		}
+		message.content.clear();
+		message.extra_content.components = true;
+		message.components = vec![model::Component {
+			kind: 13,
+			file: Some(model::ComponentMedia {
+				url: "attachment://missing.png".into(),
+				..Default::default()
+			}),
+			..Default::default()
+		}];
+		state.timeline.clear();
+		state.timeline.insert(message, false, false).unwrap();
+		state.revision += 1;
+		let texts = render(&mut view, &mut state, vec![]);
+		let empty = crate::i18n::translate("timeline-unavailable-content");
+		assert!(texts.iter().any(|(text, _)| text == &empty));
 	}
 
 	#[test]

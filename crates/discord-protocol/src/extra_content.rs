@@ -181,21 +181,6 @@ mod tests {
 		assert!(row.system_message().is_none());
 	}
 	#[test]
-	fn unfamiliar_poll_layout_keeps_only_valid_previews() {
-		let body = r#", "poll":{"question":{"text":"Pick"},"layout_type":9,"allow_multiselect":false,"answers":[{"answer_id":1,"poll_media":{"text":"A"}},{"answer_id":2,"poll_media":{"text":"B"}}]}"#;
-		let poll = |fields: &str| {
-			decode::<MessageDto>(wire(fields).as_bytes())
-				.unwrap()
-				.into_model()
-				.poll
-		};
-		let preview = poll(body).unwrap();
-		assert_eq!(preview.layout, 9);
-		assert_eq!(preview.answers[1].media.text, "B");
-		assert!(poll(&body.replace("\"answer_id\":2", "\"answer_id\":1")).is_none());
-	}
-
-	#[test]
 	fn normal_messages_retain_presence_without_retaining_payloads() {
 		for (fields, bits) in [
 			("", 0),

@@ -442,7 +442,6 @@ impl Components {
 					surface.finish(ui);
 				}
 				11 if c.media.is_some() => {
-					media_ui.coverage.readable = true;
 					if let Some(media) = &c.media {
 						// A section accessory renders as a compact square thumbnail without controls.
 						let thumbnail = self.accessory;
@@ -462,11 +461,11 @@ impl Components {
 					}
 				}
 				12 if !c.items.is_empty() => {
-					media_ui.coverage.readable = true;
 					for (index, item) in c.items.iter().enumerate() {
 						let key = id.with(("gallery", index));
 						let revealed = self.revealed.contains(&key.value());
 						if item.spoiler && !revealed {
+							media_ui.coverage.readable = true;
 							if ui
 								.button(crate::i18n::translate(
 									"components-show-component-reveal-spoiler-media",
@@ -496,7 +495,6 @@ impl Components {
 					}
 				}
 				13 if c.file.is_some() => {
-					media_ui.coverage.readable = true;
 					if let Some(file) = &c.file {
 						show_media(
 							ui,
@@ -1138,6 +1136,7 @@ fn show_media(
 					|| attachment.media.proxy_url.as_deref() == Some(url)
 			})
 	}) {
+		media_ui.coverage.readable = true;
 		let reveal_id = egui::Id::unique((
 			"component-file-spoiler",
 			message.id,
@@ -1223,12 +1222,21 @@ fn show_media(
 		return;
 	}
 	let image = model::EmbedMedia {
-		url: resolve_media(&media.url, message).map(str::to_owned),
-		proxy_url: media.proxy_url.clone(),
+		url: url.and_then(markdown::external_url),
+		proxy_url: media.proxy_url.as_deref().and_then(markdown::external_url),
 		width: media.width.unwrap_or(320),
 		height: media.height.unwrap_or(180),
 		..Default::default()
 	};
+	let Some(open_url) = image.url.as_ref().or(image.proxy_url.as_ref()) else {
+		media_ui.coverage.missing = true;
+		if let Some(description) = description.filter(|text| !text.trim().is_empty()) {
+			ui.small(description);
+			media_ui.coverage.readable = true;
+		}
+		return;
+	};
+	media_ui.coverage.readable = true;
 	if thumbnail {
 		let response = avatars
 			.show_media(
@@ -1241,7 +1249,7 @@ fn show_media(
 			.response
 			.on_hover_cursor(egui::CursorIcon::PointingHand);
 		if response.clicked() {
-			*opening = resolve_media(&media.url, message).and_then(markdown::external_url);
+			*opening = Some(open_url.clone());
 		}
 		return;
 	}
@@ -1263,7 +1271,7 @@ fn show_media(
 		.small_button(crate::i18n::translate("components-show-media-open-media"))
 		.clicked()
 	{
-		*opening = resolve_media(&media.url, message).and_then(markdown::external_url);
+		*opening = Some(open_url.clone());
 	}
 }
 

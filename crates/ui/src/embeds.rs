@@ -107,6 +107,39 @@ fn source_fallback(
 	}
 	Some(url)
 }
+fn has_preview_content(embed: &Embed) -> bool {
+	let readable = |text: &str| !text.trim().is_empty();
+	let media = |m: &model::EmbedMedia| {
+		[m.url.as_deref(), m.proxy_url.as_deref()]
+			.into_iter()
+			.flatten()
+			.any(|url| external_url(url).is_some())
+	};
+	[
+		embed.title.as_deref(),
+		embed.description.as_deref(),
+		embed.timestamp.as_deref(),
+		embed.footer.as_ref().map(|f| f.text.as_str()),
+		embed.author.as_ref().map(|a| a.name.as_str()),
+		embed.provider.as_ref().map(|p| p.name.as_str()),
+	]
+	.into_iter()
+	.flatten()
+	.any(readable)
+		|| embed
+			.fields
+			.iter()
+			.any(|f| readable(&f.name) || readable(&f.value))
+		|| [
+			embed.image.as_ref(),
+			embed.thumbnail.as_ref(),
+			embed.video.as_ref(),
+			embed.author.as_ref().and_then(|a| a.icon.as_ref()),
+		]
+		.into_iter()
+		.flatten()
+		.any(media)
+}
 #[allow(clippy::too_many_arguments)]
 fn text(
 	ui: &mut egui::Ui,
@@ -1111,18 +1144,7 @@ pub fn show(
 			.is_none()
 		{
 			incomplete = true;
-			if embed.title.is_none()
-				&& embed.description.is_none()
-				&& embed.fields.is_empty()
-				&& embed.image.is_none()
-				&& embed.thumbnail.is_none()
-				&& embed.video.is_none()
-				&& embed.author.is_none()
-				&& embed.provider.is_none()
-				&& embed.footer.is_none()
-				&& embed.timestamp.is_none()
-				&& source_url.is_none()
-			{
+			if !has_preview_content(embed) && source_url.is_none() {
 				index += count;
 				continue;
 			}
@@ -2662,6 +2684,20 @@ mod tests {
 			height,
 			estimated_height(&message, None, &mut cache, Some(0))
 		);
+	}
+
+	#[test]
+	fn unknown_embed_needs_visible_content() {
+		let mut embed = Embed {
+			title: Some("  ".into()),
+			fields: vec![model::EmbedField::default()],
+			image: Some(model::EmbedMedia::default()),
+			footer: Some(model::EmbedFooter::default()),
+			..Default::default()
+		};
+		assert!(!has_preview_content(&embed));
+		embed.timestamp = Some("2026-01-01T00:00:00Z".into());
+		assert!(has_preview_content(&embed));
 	}
 
 	#[test]
