@@ -1953,7 +1953,7 @@ fn prepare_playback(
 		if gate.playback()
 			&& (!output.remote_available()
 				|| gate
-					.monitor_request_epoch()
+					.monitor_epoch()
 					.is_some_and(|epoch| !output.active_slot_available(epoch)))
 		{
 			break;
@@ -2851,6 +2851,125 @@ mod tests {
 				);
 			}
 		}
+	}
+
+	#[test]
+	fn pending_echo_reset_leaves_room_for_remote_speech_and_preserves_monitor_request() {
+		let gate = Gate::default();
+		gate.ready.store(true, Ordering::Release);
+		assert!(gate.acknowledge(gate.revision.load(Ordering::Acquire)));
+		gate.monitor_generation.store(1, Ordering::Release);
+		let epoch = gate.monitor_epoch().unwrap();
+		let (mut queue, read) = prepared_channel();
+		let (transport, playback_queue) = playback_channel();
+		let mut pending = monitor::Pending::new();
+		for _ in 0..6 {
+			pending.push(monitor::Packet {
+				epoch,
+				samples: [0.75; 960],
+			});
+			transport
+				.try_send(PlaybackFrame::monitor_tick(epoch.0))
+				.unwrap();
+		}
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		gate.echo_reset.store(true, Ordering::Release);
+		assert_eq!(gate.monitor_request_epoch(), Some(epoch));
+		assert!(gate.monitor_epoch().is_none());
+		for frame in 1..=3 {
+			transport
+				.try_send(PlaybackFrame::from([frame as f32 / 8.0; 960]))
+				.unwrap();
+		}
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		let mut playback = Playback::new(48_000, read, rtrb::RingBuffer::new(8).0);
+		let mut rendered = [0.0; 2880];
+		playback.render(&mut rendered, 1, &gate);
+		assert_eq!(rendered[0], 0.0);
+		for (i, value) in rendered[1..].iter().enumerate() {
+			assert_eq!(*value, (i / 960 + 1) as f32 / 8.0, "sample {i}");
+		}
+		assert!(playback_queue.try_recv().is_err());
+		assert!(gate.echo_reset.swap(false, Ordering::AcqRel));
+		assert_eq!(gate.monitor_epoch(), Some(epoch));
+		pending.push(monitor::Packet {
+			epoch,
+			samples: [0.125; 960],
+		});
+		transport
+			.try_send(PlaybackFrame::monitor_tick(epoch.0))
+			.unwrap();
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		let mut recovered = [0.0; 960];
+		playback.render(&mut recovered, 1, &gate);
+		assert!(recovered[1..].iter().all(|value| *value == 0.125));
+	}
+
+	#[test]
+	fn recovered_monitor_keeps_active_admission_bound_before_device_drains() {
+		let gate = Gate::default();
+		gate.ready.store(true, Ordering::Release);
+		assert!(gate.acknowledge(gate.revision.load(Ordering::Acquire)));
+		gate.monitor_generation.store(1, Ordering::Release);
+		let epoch = gate.monitor_epoch().unwrap();
+		let (mut queue, read) = prepared_channel();
+		let (transport, playback_queue) = playback_channel();
+		let mut pending = monitor::Pending::new();
+		for _ in 0..6 {
+			pending.push(monitor::Packet {
+				epoch,
+				samples: [0.5; 960],
+			});
+			transport
+				.try_send(PlaybackFrame::monitor_tick(epoch.0))
+				.unwrap();
+		}
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		gate.echo_reset.store(true, Ordering::Release);
+		for frame in 1..=8 {
+			transport
+				.try_send(PlaybackFrame::from([frame as f32 / 8.0; 960]))
+				.unwrap();
+		}
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		assert_eq!(queue.queued.len(), PREPARED_PLAYBACK_CAPACITY);
+		assert!(gate.echo_reset.swap(false, Ordering::AcqRel));
+		assert_eq!(gate.monitor_epoch(), Some(epoch));
+		transport
+			.try_send(PlaybackFrame::from([0.25; 960]))
+			.unwrap();
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		assert_eq!(queue.queued.len(), PREPARED_PLAYBACK_CAPACITY);
+		let mut playback = Playback::new(48_000, read, rtrb::RingBuffer::new(8).0);
+		let mut rendered = [0.0; 960];
+		playback.render(&mut rendered, 1, &gate);
+		assert_eq!(rendered[0], 0.0);
+		assert!(rendered[1..].iter().all(|value| *value == 0.5));
+		assert_eq!(
+			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
+			0
+		);
+		assert_eq!(queue.queued.len(), PREPARED_PLAYBACK_CAPACITY - 1);
+		assert!(!queue.active_slot_available(epoch));
+		assert_eq!(playback_queue.try_recv().unwrap().samples, [0.25; 960]);
 	}
 
 	#[test]
