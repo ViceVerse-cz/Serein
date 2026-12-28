@@ -1263,9 +1263,6 @@ struct Desktop {
 	instance: platform::single_instance::Instance,
 	#[cfg(target_os = "windows")]
 	alt_codes: platform::alt_codes::AltCodes,
-	/// Links received before the signed-in UI was ready (for example before login finishes),
-	/// in arrival order.
-	pending_deep_link: std::collections::VecDeque<String>,
 	/// `--demo-reply`: keeps two synthetic typists active on the selected fixture channel.
 	#[cfg(feature = "demo")]
 	demo_typing: bool,
@@ -3121,7 +3118,6 @@ impl Desktop {
 			instance: Default::default(),
 			#[cfg(target_os = "windows")]
 			alt_codes: Default::default(),
-			pending_deep_link: std::collections::VecDeque::new(),
 			hotkeys,
 			ptt_release: None,
 			ptt_chords: (true, Vec::new()),
@@ -6968,15 +6964,18 @@ impl Desktop {
 	/// Drains links that arrived before the signed-in UI was ready. While the session is not
 	/// authenticated and connected, the head stays queued and later links wait behind it.
 	fn open_pending_deep_link(&mut self, commands: &mut Vec<Command>) {
-		while let Some(url) = self.pending_deep_link.pop_front() {
-			let ready = self.state.demo
-				|| (self.state.auth == AuthState::Authenticated && self.state.gateway_connected);
-			if !ready {
-				self.pending_deep_link.push_front(url);
-				return;
-			}
-			commands.extend(self.messaging.open_deep_link(&url, &mut self.state));
+		let ready = self.state.demo
+			|| (self.state.auth == AuthState::Authenticated && self.state.gateway_connected);
+		// One link per frame, and never behind an unresolved channel lookup: a second link
+		// would clear the first destination before its read settles. The platform queue is
+		// bounded, so leaving the URL there cannot grow memory.
+		if !ready || self.state.link_resolution.awaiting().is_some() {
+			return;
 		}
+		let Some(url) = platform::deep_link::take() else {
+			return;
+		};
+		commands.extend(self.messaging.open_deep_link(&url, &mut self.state));
 	}
 }
 
@@ -7677,9 +7676,6 @@ impl eframe::App for Desktop {
 
 	fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
 		let ctx = ui.ctx().clone();
-		while let Some(url) = platform::deep_link::take() {
-			self.pending_deep_link.push_back(url);
-		}
 		self.messaging.begin_animation_pass(
 			ctx.cumulative_pass_nr(),
 			paint_only_requester(frame).is_some(),
@@ -8106,8 +8102,12 @@ impl eframe::App for Desktop {
 			if self.app_settings.state.failed {
 				self.messaging.notification_sound_status = "Could not save device notification settings. Changes apply only until restart.";
 			}
+			// Process deep links before rendering so their toasts/status appear in this frame,
+			// but apply their commands after the UI's own commands.
+			let mut deep_commands = Vec::new();
+			self.open_pending_deep_link(&mut deep_commands);
 			let mut commands = self.messaging.show(ui, &mut self.state);
-			self.open_pending_deep_link(&mut commands);
+			commands.extend(deep_commands);
 			interface_size = self.messaging.plugin_interface_size();
 			self.extensions.cancel_stale_message_events(&self.state);
 			self.choose_interaction_files(&ctx);

@@ -30,9 +30,16 @@ pub fn offer(url: String) {
 	if queue.back().is_some_and(|last| last == &url) {
 		return;
 	}
-	let bytes: usize = queue.iter().map(String::len).sum();
-	if queue.len() >= MAX_LINKS || bytes + url.len() > MAX_BYTES {
-		queue.pop_front();
+	// Evict oldest entries until the new link fits both limits; removing one entry can still
+	// leave a queue of many full-sized links over the byte budget.
+	loop {
+		let bytes: usize = queue.iter().map(String::len).sum();
+		if queue.len() < MAX_LINKS && bytes + url.len() <= MAX_BYTES {
+			break;
+		}
+		if queue.pop_front().is_none() {
+			break;
+		}
 	}
 	queue.push_back(url);
 }
@@ -52,11 +59,11 @@ pub fn command_line_url() -> Option<String> {
 }
 
 fn is_deep_link(url: &str) -> bool {
-	if let Some(rest) = url
-		.strip_prefix("discord://")
-		.or_else(|| url.strip_prefix("discordapp://"))
+	if let Some((scheme, rest)) = url.split_once("://")
+		&& (scheme.eq_ignore_ascii_case("discord") || scheme.eq_ignore_ascii_case("discordapp"))
+		&& !rest.is_empty()
 	{
-		return !rest.is_empty();
+		return true;
 	}
 	let Ok(parsed) = url::Url::parse(url) else {
 		return false;

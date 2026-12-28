@@ -144,19 +144,21 @@ mod win {
 	use windows::{
 		Win32::{
 			Foundation::{
-				CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GetLastError, HANDLE,
-				WAIT_OBJECT_0,
+				CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, GENERIC_READ,
+				GENERIC_WRITE, GetLastError, HANDLE, WAIT_OBJECT_0,
 			},
+			Security::{GetTokenInformation, TokenSessionId},
 			Storage::FileSystem::{
-				ConnectNamedPipe, CreateFileW, CreateNamedPipeW, DisconnectNamedPipe,
-				FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE, GENERIC_READ, GENERIC_WRITE,
-				OPEN_EXISTING, PIPE_ACCESS_INBOUND, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, ReadFile,
-				WriteFile,
+				CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_MODE, OPEN_EXISTING,
+				PIPE_ACCESS_INBOUND, ReadFile, WriteFile,
 			},
-			System::Pipes::PIPE_WAIT,
+			System::Pipes::{
+				ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
+				PIPE_TYPE_BYTE, PIPE_WAIT,
+			},
 			System::Threading::{
-				CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent,
-				WaitForSingleObject,
+				CreateEventW, EVENT_MODIFY_STATE, GetCurrentProcess, INFINITE, OpenEventW,
+				SetEvent, WaitForSingleObject,
 			},
 			UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
 		},
@@ -194,7 +196,9 @@ mod win {
 			None => {
 				// Another instance owns the event and was signalled by claim_named.
 				if let Some(url) = url {
-					for _ in 0..20 {
+					// The primary may still be installing its pipe server; keep trying for
+					// about ten seconds instead of dropping the link after one attempt.
+					for _ in 0..200 {
 						if forward(url) {
 							break;
 						}
@@ -207,21 +211,58 @@ mod win {
 		}
 	}
 
+	fn session_id() -> u32 {
+		// SAFETY: GetCurrentProcess returns a pseudo-handle that must not be closed, and the
+		// token query only reads the calling process's token.
+		let token = unsafe { GetCurrentProcess() };
+		let mut session = 0_u32;
+		let mut size = std::mem::size_of::<u32>() as u32;
+		unsafe {
+			GetTokenInformation(
+				token,
+				TokenSessionId,
+				Some(&mut session as *mut u32 as *mut core::ffi::c_void),
+				size,
+				&mut size,
+			)
+		}
+		.ok()
+		.unwrap_or(0)
+	}
+
 	fn pipe_name() -> HSTRING {
-		HSTRING::from(format!(r"Local\{}.deep-link", super::NAME))
+		// Pipes live in the global \\.\pipe\ namespace, unlike Local\ event objects, so the
+		// session id keeps different login sessions from sharing the endpoint.
+		HSTRING::from(format!(
+			r"\\.\pipe\{}.{}.deep-link",
+			super::NAME,
+			session_id()
+		))
+	}
+
+	#[derive(Clone, Copy)]
+	struct PipeHandle(HANDLE);
+	// SAFETY: the handle is closed by Pipe::drop after the worker is stopped; the worker only
+	// reads the raw value and cannot outlive the join in Drop.
+	unsafe impl Send for PipeHandle {}
+	unsafe impl Sync for PipeHandle {}
+	impl PipeHandle {
+		fn raw(self) -> HANDLE {
+			self.0
+		}
 	}
 
 	/// The primary's end of the single-instance URL channel. One pipe instance is enough:
 	/// the server accepts a client, reads one newline-terminated URL, wakes the UI, and
 	/// reconnects. The handle lives as long as the instance.
-	pub struct Pipe {
-		handle: HANDLE,
+	pub(super) struct Pipe {
+		handle: PipeHandle,
 		stopping: Arc<AtomicBool>,
 		listener: Option<JoinHandle<()>>,
 	}
 
 	impl Pipe {
-		fn listen(request: Arc<dyn Fn() + Send + Sync>) -> Option<Self> {
+		pub(super) fn listen(request: Arc<dyn Fn() + Send + Sync>) -> Option<Self> {
 			let name = pipe_name();
 			// SAFETY: the name and mode are valid; a failure is reported, not panicked.
 			let handle = unsafe {
@@ -239,35 +280,38 @@ mod win {
 			if handle.is_invalid() {
 				return None;
 			}
+			let handle = PipeHandle(handle);
 			let stopping = Arc::new(AtomicBool::new(false));
+			let worker_stopping = Arc::clone(&stopping);
+			let thread_handle = handle;
 			let thread = std::thread::Builder::new()
 				.name("serein-deep-link".into())
 				.spawn(move || {
 					loop {
-						if stopping.load(Ordering::Acquire) {
+						if worker_stopping.load(Ordering::Acquire) {
 							break;
 						}
 						// SAFETY: the pipe handle is valid for the thread's lifetime.
-						let connected = unsafe { ConnectNamedPipe(handle, None) };
+						let connected = unsafe { ConnectNamedPipe(thread_handle.raw(), None) };
 						match connected {
 							Ok(()) => {}
-							Err(error) if error.code() == ERROR_PIPE_CONNECTED => {}
+							Err(error) if error.code() == ERROR_PIPE_CONNECTED.to_hresult() => {}
 							Err(_) => {
-								if stopping.load(Ordering::Acquire) {
+								if worker_stopping.load(Ordering::Acquire) {
 									break;
 								}
 								std::thread::sleep(Duration::from_millis(50));
 								continue;
 							}
 						}
-						let url = read_url(handle);
+						let url = read_url(thread_handle.raw());
 						if !url.is_empty() {
 							crate::deep_link::offer(url);
 						}
-						request();
+						(*request)();
 						// SAFETY: disconnecting before the next connect is the documented
 						// server cycle for a byte-mode pipe.
-						let _ = unsafe { DisconnectNamedPipe(handle) };
+						let _ = unsafe { DisconnectNamedPipe(thread_handle.raw()) };
 					}
 				});
 			let listener = thread.ok();
@@ -284,7 +328,7 @@ mod win {
 			self.stopping.store(true, Ordering::Release);
 			// SAFETY: closing the handle terminates a blocked connect/read; the listener then
 			// observes `stopping` and exits. This is shutdown-only, so the I/O race is bounded.
-			let _ = unsafe { CloseHandle(self.handle) };
+			let _ = unsafe { CloseHandle(self.handle.raw()) };
 			if let Some(listener) = self.listener.take() {
 				let _ = listener.join();
 			}
@@ -328,7 +372,7 @@ mod win {
 		let Ok(handle) = (unsafe {
 			CreateFileW(
 				&name,
-				GENERIC_READ.0 | GENERIC_WRITE.0,
+				GENERIC_WRITE.0,
 				FILE_SHARE_MODE(0),
 				None,
 				OPEN_EXISTING,
@@ -379,7 +423,7 @@ mod win {
 	}
 
 	impl Event {
-		pub fn listen(&mut self, request: impl Fn() + Send + 'static) {
+		pub fn listen(&mut self, request: Arc<dyn Fn() + Send + Sync>) {
 			if self.listener.is_some() {
 				return;
 			}
@@ -392,7 +436,7 @@ mod win {
 					while unsafe { WaitForSingleObject(handle.raw(), INFINITE) } == WAIT_OBJECT_0
 						&& !stopping.load(Ordering::Acquire)
 					{
-						request();
+						(*request)();
 					}
 				})
 				.ok();
@@ -431,7 +475,7 @@ mod win {
 #[cfg(target_os = "linux")]
 mod linux {
 	use std::{
-		io::{ErrorKind, Write},
+		io::{ErrorKind, Read, Write},
 		os::unix::{
 			fs::MetadataExt,
 			net::{UnixListener, UnixStream},
@@ -515,12 +559,16 @@ mod linux {
 						let mut stream = stream;
 						let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
 						let mut url = String::new();
-						let _ = std::io::Read::read_to_string(&mut stream, &mut url);
+						// Cap the allocation before reading; the queue limit is not a substitute
+						// for not letting one peer grow memory.
+						let _ = std::io::Read::by_ref(&mut stream)
+							.take(2048)
+							.read_to_string(&mut url);
 						let url = url.trim();
 						if !url.is_empty() {
 							crate::deep_link::offer(url.to_owned());
 						}
-						request();
+						(*request)();
 					});
 				}
 			});
@@ -570,7 +618,7 @@ mod macos {
 
 	struct State {
 		window: Arc<winit::window::Window>,
-		request: Box<dyn Fn()>,
+		request: Arc<dyn Fn() + Send + Sync>,
 	}
 
 	define_class!(
@@ -593,7 +641,7 @@ mod macos {
 				state.window.set_visible(true);
 				state.window.set_minimized(false);
 				state.window.focus_window();
-				(state.request)();
+				(*state.request)();
 			}
 		}
 	);
@@ -606,13 +654,10 @@ mod macos {
 		/// Replaces AppKit's reopen handler, which only restores minimized windows.
 		pub fn install(
 			window: Arc<winit::window::Window>,
-			request: impl Fn() + 'static,
+			request: Arc<dyn Fn() + Send + Sync>,
 		) -> Option<Self> {
 			let mtm = MainThreadMarker::new()?;
-			let handler = Handler::alloc(mtm).set_ivars(State {
-				window,
-				request: Box::new(request),
-			});
+			let handler = Handler::alloc(mtm).set_ivars(State { window, request });
 			// SAFETY: NSObject init initializes this allocated NSObject subclass.
 			let handler: Retained<Handler> = unsafe { msg_send![super(handler), init] };
 			// SAFETY: the selector is implemented above with the Apple event handler signature,
@@ -650,7 +695,10 @@ mod macos {
 	/// `kInternetEventClass` / `kAEOpenURL`: the open-URL Apple Event macOS delivers for a
 	/// registered `discord://` or `discordapp://` URL, including links clicked while running.
 	const OPEN_URL_CLASS: u32 = u32::from_be_bytes(*b"GURL");
+	// macOS has used both the kAEOpenURL ('OURL') and kAEGetURL ('GURL') IDs for URL opens;
+	// register both so the event shipped by the OS is not missed.
 	const OPEN_URL_ID: u32 = u32::from_be_bytes(*b"OURL");
+	const GET_URL_ID: u32 = u32::from_be_bytes(*b"GURL");
 	const DIRECT_OBJECT: u32 = u32::from_be_bytes(*b"----");
 
 	struct DeepLinkState {
@@ -681,7 +729,7 @@ mod macos {
 				state.window.set_visible(true);
 				state.window.set_minimized(false);
 				state.window.focus_window();
-				(state.request)();
+				(*state.request)();
 				crate::deep_link::offer(url);
 			}
 		}
@@ -718,13 +766,15 @@ mod macos {
 			unsafe {
 				let manager: Retained<AnyObject> =
 					msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
-				let _: () = msg_send![
-					&manager,
-					setEventHandler: &*handler,
-					andSelector: sel!(handleOpenURL:withReplyEvent:),
-					forEventClass: OPEN_URL_CLASS,
-					andEventID: OPEN_URL_ID,
-				];
+				for id in [OPEN_URL_ID, GET_URL_ID] {
+					let _: () = msg_send![
+						&manager,
+						setEventHandler: &*handler,
+						andSelector: sel!(handleOpenURL:withReplyEvent:),
+						forEventClass: OPEN_URL_CLASS,
+						andEventID: id,
+					];
+				}
 			}
 			Some(Self { _handler: handler })
 		}
@@ -736,11 +786,13 @@ mod macos {
 			unsafe {
 				let manager: Retained<AnyObject> =
 					msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
-				let _: () = msg_send![
-					&manager,
-					removeEventHandlerForEventClass: OPEN_URL_CLASS,
-					andEventID: OPEN_URL_ID,
-				];
+				for id in [OPEN_URL_ID, GET_URL_ID] {
+					let _: () = msg_send![
+						&manager,
+						removeEventHandlerForEventClass: OPEN_URL_CLASS,
+						andEventID: id,
+					];
+				}
 			}
 		}
 	}
