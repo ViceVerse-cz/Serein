@@ -2789,7 +2789,7 @@ mod tests {
 			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
 			0
 		);
-		let mut rendered = [0.0; 960];
+		let mut rendered = [0.0_f32; 960];
 		playback.render(&mut rendered, 1, &gate);
 		assert!(
 			rendered
@@ -2929,7 +2929,7 @@ mod tests {
 		gate.monitor_generation.store(1, Ordering::Release);
 		let epoch = gate.monitor_epoch().unwrap();
 		let (mut queue, read) = prepared_channel();
-		let (transport, playback_queue) = playback_channel();
+		let (transport, playback_queue) = crate::playback_channel();
 		let mut pending = monitor::Pending::new();
 		for _ in 0..6 {
 			pending.push(monitor::Packet {
@@ -2937,7 +2937,7 @@ mod tests {
 				samples: [0.75; 960],
 			});
 			transport
-				.try_send(PlaybackFrame::monitor_tick(epoch.0))
+				.try_send(crate::PlaybackFrame::monitor_tick(epoch.0))
 				.unwrap();
 		}
 		assert_eq!(
@@ -2949,7 +2949,7 @@ mod tests {
 		assert!(gate.monitor_epoch().is_none());
 		for frame in 1..=3 {
 			transport
-				.try_send(PlaybackFrame::from([frame as f32 / 8.0; 960]))
+				.try_send(crate::PlaybackFrame::from([frame as f32 / 8.0; 960]))
 				.unwrap();
 		}
 		assert_eq!(
@@ -2971,7 +2971,7 @@ mod tests {
 			samples: [0.125; 960],
 		});
 		transport
-			.try_send(PlaybackFrame::monitor_tick(epoch.0))
+			.try_send(crate::PlaybackFrame::monitor_tick(epoch.0))
 			.unwrap();
 		assert_eq!(
 			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
@@ -2990,7 +2990,7 @@ mod tests {
 		gate.monitor_generation.store(1, Ordering::Release);
 		let epoch = gate.monitor_epoch().unwrap();
 		let (mut queue, read) = prepared_channel();
-		let (transport, playback_queue) = playback_channel();
+		let (transport, playback_queue) = crate::playback_channel();
 		let mut pending = monitor::Pending::new();
 		for _ in 0..6 {
 			pending.push(monitor::Packet {
@@ -2998,7 +2998,7 @@ mod tests {
 				samples: [0.5; 960],
 			});
 			transport
-				.try_send(PlaybackFrame::monitor_tick(epoch.0))
+				.try_send(crate::PlaybackFrame::monitor_tick(epoch.0))
 				.unwrap();
 		}
 		assert_eq!(
@@ -3008,7 +3008,7 @@ mod tests {
 		gate.echo_reset.store(true, Ordering::Release);
 		for frame in 1..=8 {
 			transport
-				.try_send(PlaybackFrame::from([frame as f32 / 8.0; 960]))
+				.try_send(crate::PlaybackFrame::from([frame as f32 / 8.0; 960]))
 				.unwrap();
 		}
 		assert_eq!(
@@ -3019,7 +3019,7 @@ mod tests {
 		assert!(gate.echo_reset.swap(false, Ordering::AcqRel));
 		assert_eq!(gate.monitor_epoch(), Some(epoch));
 		transport
-			.try_send(PlaybackFrame::from([0.25; 960]))
+			.try_send(crate::PlaybackFrame::from([0.25; 960]))
 			.unwrap();
 		assert_eq!(
 			prepare_playback(&mut queue, &playback_queue, &mut pending, &gate),
