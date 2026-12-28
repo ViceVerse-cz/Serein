@@ -118,10 +118,11 @@ async fn run_auto_idle(
 	mut enabled: watch::Receiver<Option<Duration>>,
 	afk: watch::Sender<bool>,
 	wake: egui::Context,
-	sample_idle: impl Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<Duration>> + Send>>
-		+ Clone
-		+ Send
-		+ 'static,
+	sample_idle: impl Fn() -> std::pin::Pin<
+		Box<dyn std::future::Future<Output = Option<Duration>> + Send>,
+	> + Clone
+	+ Send
+	+ 'static,
 ) {
 	let mut tick = tokio::time::interval(IDLE_POLL);
 	// One query at a time: a stuck OS query must not pile up blocking threads.
@@ -137,8 +138,7 @@ async fn run_auto_idle(
 		}
 		let timeout = *enabled.borrow();
 		let idle = if timeout.is_some() {
-			let pending =
-				query.get_or_insert_with(|| tokio::task::spawn(sample_idle()));
+			let pending = query.get_or_insert_with(|| tokio::task::spawn(sample_idle()));
 			// Turning the setting off still clears afk while a query is stuck.
 			tokio::select! {
 				result = pending => {
@@ -2172,10 +2172,16 @@ mod tests {
 		let (enabled, settings) = watch::channel(Some(Duration::from_secs(60)));
 		let (afk, mut observed) = watch::channel(false);
 		let (queries, mut pending) = tokio::sync::mpsc::channel(1);
-		let sample = move || {
-			let (answer, receive) = std::sync::mpsc::sync_channel(1);
-			queries.blocking_send(answer).ok()?;
-			receive.recv().ok().flatten()
+		let sample = {
+			let queries = queries.clone();
+			move || {
+				let queries = queries.clone();
+				Box::pin(async move {
+					let (answer, receive) = tokio::sync::oneshot::channel();
+					queries.send(answer).await.ok()?;
+					receive.await.ok()?
+				})
+			}
 		};
 		let task = tokio::spawn(run_auto_idle(
 			settings,

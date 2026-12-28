@@ -179,7 +179,7 @@ async fn run_event_loop(session_bus: Connection, rx: Receiver<Message>) -> zbus:
     loop {
         select! {
             change = changes.next() => {
-                atspi_bus = bus_after_status_change(change, &session_bus, executor).await?;
+                atspi_bus = bus_after_status_change(change, &session_bus).await?;
                 sync_adapters(&mut adapters, &atspi_bus);
 
             }

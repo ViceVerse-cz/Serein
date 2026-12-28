@@ -544,7 +544,11 @@ fn activate_kwallet() {
 		}
 		let secrets = WellKnownName::from_static_str_unchecked("org.freedesktop.secrets");
 		for _ in 0..20 {
-			if bus.name_has_owner(secrets.clone().into()).await.unwrap_or(false) {
+			if bus
+				.name_has_owner(secrets.clone().into())
+				.await
+				.unwrap_or(false)
+			{
 				return;
 			}
 			std::thread::sleep(std::time::Duration::from_millis(100));

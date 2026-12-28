@@ -296,8 +296,8 @@ impl ObjectRefExt for ObjectRefOwned {
 		let path = self.path();
 
 		AccessibleProxy::builder(conn)
-			.destination(name)?
-			.path(path)?
+			.destination(name)
+			.path(path)
 			.cache_properties(zbus::proxy::CacheProperties::No)
 			.build()
 			.await
@@ -318,8 +318,8 @@ impl ObjectRefExt for ObjectRefOwned {
 		let path = self.path();
 
 		AccessibleProxy::builder(conn)
-			.destination(name)?
-			.path(path)?
+			.destination(name)
+			.path(path)
 			.cache_properties(zbus::proxy::CacheProperties::No)
 			.build()
 			.await

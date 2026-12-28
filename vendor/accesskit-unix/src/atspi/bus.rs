@@ -64,7 +64,7 @@ impl Bus {
             .object_server()
             .at(path.clone(), ApplicationInterface(node.clone()))
             .await?
-            .is_some()
+            .is_none()
         {
             let desktop = self
                 .socket_proxy
@@ -170,7 +170,7 @@ impl Bus {
         map_or_ignoring_recoverable_error(
             self.conn.object_server().at(path, interface).await,
             false,
-            |result| result,
+            |result| result.is_none(),
         )
     }
 

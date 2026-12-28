@@ -887,7 +887,7 @@ mod test {
 			.unwrap();
 
 		let body = msg.body();
-		let deserialized = body.deserialize_unchecked::<EventBody>().unwrap();
+		let deserialized = body.deserialize::<EventBody>().unwrap();
 
 		assert_eq!(deserialized.kind(), "and that is what they'll do");
 		assert_eq!(deserialized.detail1(), 1);

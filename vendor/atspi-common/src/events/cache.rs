@@ -46,7 +46,7 @@ impl MessageConversion<'_> for LegacyAddAccessibleEvent {
 	type Body<'msg> = LegacyCacheItem;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		Ok(Self { item: item.into(), node_added: body.deserialize_unchecked::<Self::Body<'_>>()? })
+		Ok(Self { item: item.into(), node_added: body.deserialize::<Self::Body<'_>>()? })
 	}
 
 	fn from_message_unchecked(msg: &zbus::Message, header: &Header) -> Result<Self, AtspiError> {
@@ -87,7 +87,7 @@ impl MessageConversion<'_> for AddAccessibleEvent {
 	type Body<'msg> = CacheItem;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		Ok(Self { item: item.into(), node_added: body.deserialize_unchecked::<Self::Body<'_>>()? })
+		Ok(Self { item: item.into(), node_added: body.deserialize::<Self::Body<'_>>()? })
 	}
 
 	fn from_message_unchecked(msg: &zbus::Message, header: &Header) -> Result<Self, AtspiError> {
@@ -135,7 +135,7 @@ impl MessageConversion<'_> for RemoveAccessibleEvent {
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
 		Ok(Self {
 			item: item.into(),
-			node_removed: body.deserialize_unchecked::<Self::Body<'_>>()?,
+			node_removed: body.deserialize::<Self::Body<'_>>()?,
 		})
 	}
 

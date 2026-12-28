@@ -246,6 +246,8 @@ zbus-secret-service-keyring-store = { path = "vendor/zbus-secret-service-keyring
 accesskit_unix = { path = "vendor/accesskit-unix" }
 atspi-common = { path = "vendor/atspi-common" }
 atspi-proxies = { path = "vendor/atspi-proxies" }
+# zbus 6 port of accesskit_atspi_common 0.21.1 (see vendor/accesskit-atspi-common/SEREIN-PATCH.md).
+accesskit_atspi_common = { path = "vendor/accesskit-atspi-common" }
 
 # Linux login uses GTK4/WebKit6; exclude obsolete GTK3 declarations from the lockfile.
 wry = { path = "vendor/wry" }

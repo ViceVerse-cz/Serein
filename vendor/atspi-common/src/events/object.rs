@@ -608,7 +608,7 @@ impl MessageConversion<'_> for PropertyChangeEvent {
 	type Body<'b> = EventBody<'b>;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		let mut body = body.deserialize_unchecked::<Self::Body<'_>>()?;
+		let mut body = body.deserialize::<Self::Body<'_>>()?;
 		let property: String = body.take_kind();
 		let value: Property = body.try_into()?;
 		Ok(Self { item: item.into(), property, value })
@@ -655,7 +655,7 @@ impl MessageConversion<'_> for StateChangedEvent {
 	type Body<'a> = EventBody<'a>;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		let body: Self::Body<'_> = body.deserialize_unchecked()?;
+		let body: Self::Body<'_> = body.deserialize()?;
 		Ok(Self { item: item.into(), state: body.kind().into(), enabled: body.detail1() > 0 })
 	}
 
@@ -684,7 +684,7 @@ impl MessageConversion<'_> for ChildrenChangedEvent {
 	type Body<'a> = EventBody<'a>;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		let mut body = body.deserialize_unchecked::<Self::Body<'_>>()?;
+		let mut body = body.deserialize::<Self::Body<'_>>()?;
 		Ok(Self {
 			item: item.into(),
 			operation: body.kind().parse()?,
@@ -741,7 +741,7 @@ impl MessageConversion<'_> for ActiveDescendantChangedEvent {
 	type Body<'a> = EventBody<'a>;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		let mut body = body.deserialize_unchecked::<Self::Body<'_>>()?;
+		let mut body = body.deserialize::<Self::Body<'_>>()?;
 		Ok(Self { item: item.into(), descendant: body.take_any_data().try_into()? })
 	}
 
@@ -769,7 +769,7 @@ impl MessageConversion<'_> for AnnouncementEvent {
 	type Body<'a> = EventBody<'a>;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		let mut body = body.deserialize_unchecked::<Self::Body<'_>>()?;
+		let mut body = body.deserialize::<Self::Body<'_>>()?;
 		Ok(Self {
 			item: item.into(),
 			text: body
@@ -876,7 +876,7 @@ impl MessageConversion<'_> for TextChangedEvent {
 	type Body<'a> = EventBody<'a>;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		let mut body = body.deserialize_unchecked::<Self::Body<'_>>()?;
+		let mut body = body.deserialize::<Self::Body<'_>>()?;
 		Ok(Self {
 			item: item.into(),
 			operation: body.kind().parse()?,
@@ -918,7 +918,7 @@ impl MessageConversion<'_> for TextCaretMovedEvent {
 	type Body<'a> = EventBody<'a>;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		let body = body.deserialize_unchecked::<Self::Body<'_>>()?;
+		let body = body.deserialize::<Self::Body<'_>>()?;
 		Ok(Self { item: item.into(), position: body.detail1() })
 	}
 

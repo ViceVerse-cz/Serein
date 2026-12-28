@@ -264,8 +264,8 @@ macro_rules! impl_to_dbus_message {
 					event.path(),
 					<$type as DBusInterface>::DBUS_INTERFACE,
 					<$type as DBusMember>::DBUS_MEMBER,
-				)?
-				.sender(event.sender().to_string())?
+				)
+				.sender(event.sender().to_string())
 				.build(&event.body())?)
 			}
 		}

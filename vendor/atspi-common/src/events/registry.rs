@@ -47,7 +47,7 @@ impl MessageConversion<'_> for EventListenerDeregisteredEvent {
 	type Body<'a> = EventListeners;
 
 	fn from_message_unchecked_parts(item: ObjectRef, body: DbusBody) -> Result<Self, AtspiError> {
-		let deregistered_event = body.deserialize_unchecked::<Self::Body<'_>>()?;
+		let deregistered_event = body.deserialize::<Self::Body<'_>>()?;
 		Ok(Self { item: item.into(), deregistered_event })
 	}
 
@@ -87,7 +87,7 @@ impl MessageConversion<'_> for EventListenerRegisteredEvent {
 		item: ObjectRef,
 		registered_event: DbusBody,
 	) -> Result<Self, AtspiError> {
-		let registered_event = registered_event.deserialize_unchecked()?;
+		let registered_event = registered_event.deserialize()?;
 		Ok(Self { item: item.into(), registered_event })
 	}
 
@@ -206,7 +206,7 @@ pub mod socket {
 			item: ObjectRef<'_>,
 			body: DbusBody,
 		) -> Result<Self, AtspiError> {
-			let socket = body.deserialize_unchecked::<Self::Body<'_>>()?;
+			let socket = body.deserialize::<Self::Body<'_>>()?;
 			Ok(Self { item: item.into(), socket: socket.into() })
 		}
 

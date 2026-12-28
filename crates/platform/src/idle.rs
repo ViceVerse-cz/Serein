@@ -13,10 +13,15 @@ pub async fn system_idle() -> Option<Duration> {
 
 #[cfg(not(target_os = "linux"))]
 pub async fn system_idle() -> Option<Duration> {
-	if session_locked() {
-		return Some(Duration::MAX);
-	}
-	input_idle()
+	tokio::task::spawn_blocking(|| {
+		if session_locked() {
+			return Some(Duration::MAX);
+		}
+		input_idle()
+	})
+	.await
+	.ok()
+	.flatten()
 }
 
 #[cfg(target_os = "windows")]
@@ -169,7 +174,11 @@ async fn input_idle() -> Option<Duration> {
 	{
 		return Some(idle);
 	}
-	if let Some(idle) = wayland::idle() {
+	let wayland_idle = tokio::task::spawn_blocking(wayland::idle)
+		.await
+		.ok()
+		.flatten();
+	if let Some(idle) = wayland_idle {
 		return Some(idle);
 	}
 	if let Some(idle) = session_bus_idle(
@@ -182,7 +191,7 @@ async fn input_idle() -> Option<Duration> {
 	{
 		return Some(idle);
 	}
-	x11_idle()
+	tokio::task::spawn_blocking(x11_idle).await.ok().flatten()
 }
 
 /// ext-idle-notify-v1 for compositors without a D-Bus idle service (KDE Wayland, wlroots, COSMIC).
@@ -300,32 +309,30 @@ mod wayland {
 }
 
 /// Cached D-Bus connections, built with a call timeout (zbus waits forever by default, and a
-/// hung service must not freeze the poller). Only a successful connection is cached.
+/// hung service must not freeze the poller). Only a successful connection is cached; a failed
+/// attempt is left uninitialized so a later poll retries after the bus recovers.
 #[cfg(target_os = "linux")]
 async fn bus(system: bool) -> Option<zbus::Connection> {
 	use std::sync::OnceLock;
 	use tokio::sync::OnceCell;
-	static SESSION: OnceLock<OnceCell<Option<zbus::Connection>>> = OnceLock::new();
-	static SYSTEM: OnceLock<OnceCell<Option<zbus::Connection>>> = OnceLock::new();
+	static SESSION: OnceLock<OnceCell<zbus::Connection>> = OnceLock::new();
+	static SYSTEM: OnceLock<OnceCell<zbus::Connection>> = OnceLock::new();
 	let cell = if system {
 		SYSTEM.get_or_init(|| OnceCell::new())
 	} else {
 		SESSION.get_or_init(|| OnceCell::new())
 	};
-	cell.get_or_init(|| async {
+	cell.get_or_try_init(|| async {
 		let builder = if system {
 			zbus::connection::Builder::system()
 		} else {
 			zbus::connection::Builder::session()
 		};
-		builder
-			.method_timeout(Duration::from_secs(2))
-			.build()
-			.await
-			.ok()
+		builder.method_timeout(Duration::from_secs(2)).build().await
 	})
 	.await
-	.clone()
+	.ok()
+	.cloned()
 }
 
 /// Both D-Bus idle services answer in milliseconds; Mutter as u64, KDE as u32.

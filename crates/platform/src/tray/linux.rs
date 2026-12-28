@@ -585,7 +585,7 @@ impl ksni::Tray for Item {
 	/// that refuses the item is not asked again, so the tray then stays unavailable.
 	fn tray_unavailable(&self, reason: ksni::Error) -> bool {
 		let lost = match reason {
-			ksni::Error::NoWatcher => WAITING_FOR_HOST,
+			ksni::Error::NoWatcher | ksni::Error::NoHost => WAITING_FOR_HOST,
 			_ => UNAVAILABLE,
 		};
 		let loss = self.events.bump_generation();
