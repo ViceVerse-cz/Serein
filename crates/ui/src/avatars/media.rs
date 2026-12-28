@@ -223,7 +223,7 @@ impl Lane {
 pub struct Source(Arc<str>);
 
 impl Source {
-	fn canonical(raw: &str) -> Option<Self> {
+	pub(crate) fn canonical(raw: &str) -> Option<Self> {
 		if raw.len() > MAX_SOURCE {
 			return None;
 		}

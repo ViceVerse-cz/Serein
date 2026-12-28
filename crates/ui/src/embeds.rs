@@ -2043,7 +2043,12 @@ mod tests {
 					None,
 				);
 			});
-			let label = crate::i18n::translate("embeds-link-open-link");
+			let key = if embed.kind == "gifv" {
+				"embeds-open-video"
+			} else {
+				"embeds-link-open-link"
+			};
+			let label = crate::i18n::translate(key);
 			let browser_link = output
 				.shapes
 				.iter()
@@ -2079,6 +2084,44 @@ mod tests {
 			let (requests, _) = render(&with_poster, animate);
 			assert_eq!(requests.len(), 1);
 			assert!(requests[0].ends_with("/poster.png"));
+		}
+		// A short raw proxy URL can grow beyond the rendition limit after encoding.
+		// Reject it at card admission, not only when building the media request.
+		let prefix =
+			"https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/example.org/";
+		let oversized_path = "a ".repeat(800);
+		for (kind, extension) in [("image", "png"), ("gifv", "mp4")] {
+			let media = |tail: &str| model::EmbedMedia {
+				url: None,
+				proxy_url: Some(format!("{prefix}{tail}.{extension}")),
+				..rejected.clone()
+			};
+			let card = |media: model::EmbedMedia| Embed {
+				kind: kind.into(),
+				image: (kind == "image").then(|| media.clone()),
+				video: (kind == "gifv").then_some(media),
+				..embed.clone()
+			};
+			for animate in [false, true] {
+				let overlong = card(media(&oversized_path));
+				assert!(inline_image(&overlong).is_none());
+				assert_eq!(render(&overlong, animate), (Vec::new(), true));
+				let short = card(media("a b"));
+				assert!(inline_image(&short).is_some());
+				let (requests, _) = render(&short, animate);
+				assert_eq!(requests.len(), 1);
+				assert!(requests[0].ends_with(&format!("a%20b.{extension}")));
+				// Parsing is longer than 2048 bytes, but the rendition removes sizing.
+				let mut sized = media("a b");
+				sized
+					.proxy_url
+					.as_mut()
+					.unwrap()
+					.push_str(&format!("?width={}", "a ".repeat(800)));
+				let (requests, _) = render(&card(sized), animate);
+				assert_eq!(requests.len(), 1);
+				assert!(requests[0].ends_with(&format!("a%20b.{extension}")));
+			}
 		}
 		// Raw service artwork embeds, without special inline body reconstruction.
 		for (kind, source) in [

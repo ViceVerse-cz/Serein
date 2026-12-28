@@ -1,4 +1,5 @@
 //! Shared admission for Discord media proxy URLs, used by native cards and transport workers.
+use crate::avatars::media::Source;
 use model::Id;
 
 /// A playable embed file must be on Discord media-proxy or attachment paths.
@@ -15,6 +16,7 @@ pub fn is_clip_source(source: &str) -> bool {
 		&& (embed_media_url(source).is_some()
 			|| model::valid_gif_url(source)
 			|| model::valid_gif_video_source(source))
+		&& Source::canonical(source).is_some()
 }
 
 /// A poster-less video has an admitted clip to render, rather than a hosted player page.
@@ -103,10 +105,11 @@ pub(crate) fn is_preview_source(source: &str) -> bool {
 	if crate::is_motion_video(source) {
 		return is_clip_source(source);
 	}
-	proxy_base(source).is_some()
+	(proxy_base(source).is_some()
 		|| provider_image(source)
 		|| emoji_media(source).is_some()
-		|| is_direct_gif_url(source)
+		|| is_direct_gif_url(source))
+		&& Source::canonical(source).is_some()
 }
 
 /// Keep empty placeholders, but don't let an unfetchable image suppress a browser link.
