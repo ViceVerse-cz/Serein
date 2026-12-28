@@ -3182,6 +3182,10 @@ Poll content is limited to 8 KiB retained and 128 KiB wire, and one action may b
 
 Typed poll data is currently session-only; the local history database keeps its existing presence
 marker until ordinary history refresh. Forwarded/deleted/private-response polls are read-only.
+
+When an unfamiliar layout has a valid question and answers, Serein displays those fields
+read-only. Voting, ending, refreshing results and viewing voters require layout 1.
+An invalid payload keeps the presence marker and opens via the existing fallback.
 A custom-server-emoji creation picker is not included in this fast slice.
 Extension snapshots retain their existing unsupported poll contract. No live Discord account was
 used to verify normal-account interoperability. Use --demo --demo-polls for an offline preview

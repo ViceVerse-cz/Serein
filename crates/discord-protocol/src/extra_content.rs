@@ -171,6 +171,22 @@ mod tests {
 		assert!(decode::<MessageDto>(bytes.as_bytes()).is_err());
 		assert!(decode::<PatchDto>(bytes.as_bytes()).is_err());
 	}
+
+	#[test]
+	fn unfamiliar_poll_layout_keeps_only_valid_previews() {
+		let body = r#", "poll":{"question":{"text":"Pick"},"layout_type":9,"allow_multiselect":false,"answers":[{"answer_id":1,"poll_media":{"text":"A"}},{"answer_id":2,"poll_media":{"text":"B"}}]}"#;
+		let poll = |fields: &str| {
+			decode::<MessageDto>(wire(fields).as_bytes())
+				.unwrap()
+				.into_model()
+				.poll
+		};
+		let preview = poll(body).unwrap();
+		assert_eq!(preview.layout, 9);
+		assert_eq!(preview.question, "Pick");
+		assert_eq!(preview.answers[1].media.text, "B");
+		assert!(poll(&body.replace("\"answer_id\":2", "\"answer_id\":1")).is_none());
+	}
 }
 
 #[cfg(test)]
