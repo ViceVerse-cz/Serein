@@ -304,7 +304,7 @@ and copied by the existing dependency-notice packaging step.
 
 Linux screen sharing reuses the already locked **gstreamer 0.25.3**,
 **gstreamer-app 0.25.2**, **gstreamer-video 0.25.3** Rust bindings
-(MIT OR Apache-2.0) and **zbus 5.19.0** (MIT, Tokio backend).
+(MIT OR Apache-2.0) and **zbus 5.19.1** (MIT, Tokio backend).
 GStreamer/PipeWire, VA-API/NVENC/OpenGL plugins and GPU drivers are native runtime
 components supplied by the distribution/Flatpak runtime, not new bundled codec source.
 Their upstream licenses and distribution packaging terms still apply. Software encoding

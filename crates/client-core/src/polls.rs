@@ -99,13 +99,17 @@ impl State {
 			&& !message.forwarded
 			&& !message.ephemeral
 			&& !self.timeline.is_deleted(message.id)
-			&& message.poll.as_ref().is_some_and(|p| !p.ended(now_ms()))
+			&& message
+				.poll
+				.as_ref()
+				.is_some_and(|p| p.layout == 1 && !p.ended(now_ms()))
 	}
 	/// The open conversation's poll whose voters may be listed. An open list closes without it.
 	pub fn poll_voters_source(&self, message: Id) -> Option<&Message> {
 		let channel = self.selected?;
 		self.timeline.get(message).filter(|source| {
-			source.channel == channel
+			source.poll.as_ref().is_some_and(|p| p.layout == 1)
+				&& source.channel == channel
 				&& !source.forwarded
 				&& !source.ephemeral
 				&& !self.timeline.is_deleted(source.id)
@@ -231,7 +235,8 @@ impl State {
 			_ => {
 				let source = self.timeline.get(message?)?;
 				let poll = source.poll.as_ref()?;
-				if source.channel != channel
+				if poll.layout != 1
+					|| source.channel != channel
 					|| source.forwarded
 					|| source.ephemeral
 					|| self.timeline.is_deleted(source.id)
@@ -384,7 +389,7 @@ pub(crate) fn voted_poll(
 	let mut poll = message
 		.poll
 		.clone()
-		.filter(|p| !message.forwarded && p.results_known && !p.finalized)?;
+		.filter(|p| p.layout == 1 && !message.forwarded && p.results_known && !p.finalized)?;
 	let option = poll.answers.iter_mut().find(|a| a.id == answer)?;
 	// An own vote already counted arrives again as its Gateway echo.
 	if own && option.me == add {
@@ -455,7 +460,17 @@ mod tests {
 			freshness: Freshness::Fresh,
 			..State::default()
 		};
-		state.timeline.insert(message, false, false).unwrap();
+		let mut preview = message.clone();
+		preview.poll.as_mut().unwrap().layout = 9;
+		state.timeline.insert(preview, false, false).unwrap();
+		assert!(state.request_poll_voters(id, 1).is_none());
+		assert!(
+			state
+				.prepare_poll(Some(id), Action::Vote(vec![1]))
+				.is_none()
+		);
+		assert!(state.prepare_poll(Some(id), Action::End).is_none());
+		state.timeline.insert(message, true, false).unwrap();
 		let user = |id| User {
 			username: None,
 			primary_guild: None,

@@ -23,7 +23,20 @@ pub fn preview() -> State {
 	message.poll.as_mut().unwrap().answers[1].votes = 2;
 	message.extra_content.poll = true;
 	state.timeline.clear();
+	let mut preview = message.clone();
+	preview.id = Id(99102);
+	let poll = preview.poll.as_mut().unwrap();
+	poll.layout = 9;
+	poll.question = "Which route should we take?".into();
+	for (answer, label) in poll
+		.answers
+		.iter_mut()
+		.zip(["Forest", "Coast", "Mountains"])
+	{
+		answer.media.text = label.into();
+	}
 	state.timeline.insert(message, true, false).unwrap();
+	state.timeline.insert(preview, true, false).unwrap();
 	state
 }
 fn draft() -> Create {

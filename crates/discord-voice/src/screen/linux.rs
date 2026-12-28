@@ -12,6 +12,16 @@ use ::gstreamer as gst;
 /// only that keepalive. Report such a run once it ends, with whatever was withheld during
 /// it, which separates a desktop that stopped drawing from a pipeline we held back.
 const SLOW_PICTURES: u32 = 2;
+/// Niri's default PipeWire pool is 8 buffers. The previous 4 was exhausted by short
+/// encoder/UI stalls and produced ENOSPC, dropping an otherwise healthy share.
+const PIPEWIRE_MIN_BUFFERS: i32 = 2;
+const PIPEWIRE_MAX_BUFFERS: i32 = 8;
+/// A stream that stops producing pictures is retried in the same mode with a fresh
+/// remote/pipeline before falling through to the next encoder. Failures before the
+/// first picture are negotiation failures and intentionally do not retry.
+const MAX_STREAM_RETRIES: u32 = 3;
+const STALL_TIMEOUT: Duration = Duration::from_secs(10);
+const STALL_HEALTHY: Duration = Duration::from_secs(15);
 
 pub(super) fn x11_session() -> bool {
 	std::env::var_os("XDG_SESSION_TYPE").is_some_and(|value| value == "x11")
@@ -47,6 +57,91 @@ pub(super) fn amd_gpu() -> bool {
 				.is_ok_and(|vendor| vendor.trim() == "0x1002")
 		})
 	})
+}
+
+/// Count picture arrivals at the source using a monotonic clock so wall-clock
+/// changes cannot delay or fake a stall. pipewiresrc's keepalive is a copy of
+/// the last buffer with a refreshed PTS and no marker, so it also refreshes
+/// this tick; that keeps a genuinely idle desktop alive. The retry budget below
+/// requires successful encoder output, and stream errors take the failure path.
+fn watch_source_frames(source: &gst::Element, origin: Instant) -> Arc<AtomicU64> {
+	let last = Arc::new(AtomicU64::new(0));
+	let Some(pad) = source.static_pad("src") else {
+		return last;
+	};
+	let probe_last = last.clone();
+	pad.add_probe(gst::PadProbeType::BUFFER, move |_pad, info| {
+		if info.buffer().is_some() {
+			probe_last.store(origin.elapsed().as_millis() as u64, Ordering::Release);
+		}
+		gst::PadProbeReturn::Ok
+	});
+	last
+}
+
+fn source_age_ms(origin: Instant, last_tick: u64) -> u64 {
+	if last_tick == 0 {
+		u64::MAX
+	} else {
+		(origin.elapsed().as_millis() as u64).saturating_sub(last_tick)
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StreamRecovery {
+	RetrySameMode,
+	NextMode,
+}
+
+fn stream_recovery(had_output: bool, portal_open: bool, retries: u32) -> StreamRecovery {
+	if had_output && portal_open && retries < MAX_STREAM_RETRIES {
+		StreamRecovery::RetrySameMode
+	} else {
+		StreamRecovery::NextMode
+	}
+}
+
+fn retry_backoff(attempts: u32) -> Duration {
+	const BASE_MS: u64 = 250;
+	Duration::from_millis(BASE_MS << attempts.min(4))
+}
+
+/// Restart the healthy window on the first sent frame and reset the retry budget
+/// only after a continuous 15s of successful sends. Same-mode reopens clear the
+/// window but keep the budget, so repeated reopens cannot postpone fallback.
+fn note_healthy_send(
+	retries: &mut u32,
+	healthy_since: &mut Option<Instant>,
+	last_send: &mut Option<Instant>,
+	now: Instant,
+	mode: Mode,
+) {
+	let gapped = healthy_since
+		.zip(*last_send)
+		.is_none_or(|(_, last)| now.duration_since(last) >= STALL_TIMEOUT);
+	if gapped {
+		// A pause in sends restarts the healthy window without resetting the
+		// retry budget; only continuous healthy streaming earns a reset.
+		*healthy_since = Some(now);
+		*last_send = Some(now);
+		return;
+	}
+	*last_send = Some(now);
+	match healthy_since {
+		Some(since) if since.elapsed() >= STALL_HEALTHY => {
+			let attempts = *retries;
+			if attempts > 0 {
+				note(
+					"capture_recovered",
+					&format!("{} attempts={attempts}", mode.label()),
+				);
+			}
+			*retries = 0;
+			*healthy_since = Some(now);
+		}
+		Some(_) => {}
+		None => *healthy_since = Some(now),
+	}
 }
 
 /// Niri 26.04 leaves SPA header PTS at zero, which GstBaseSrc preserves (plus
@@ -387,9 +482,27 @@ pub(super) fn run(
 			};
 			let mut mode_index = 0;
 			let modes = Mode::order(gpu(), cosmic_session());
+			if !direct {
+				note(
+					"pipewire_buffer_pool",
+					&format!(
+						"min={PIPEWIRE_MIN_BUFFERS} max={PIPEWIRE_MAX_BUFFERS} keepalive_ms=1000"
+					),
+				);
+			}
 			let mut noted_capture = false;
+			let mut current_mode: Option<Mode> = None;
+			let mut stream_retries = 0;
+			let mut healthy_since: Option<Instant> = None;
+			let mut last_send: Option<Instant> = None;
 			while let Some(&mode) = modes.get(mode_index) {
 				mode_index += 1;
+				if current_mode != Some(mode) {
+					current_mode = Some(mode);
+					stream_retries = 0;
+					healthy_since = None;
+					last_send = None;
+				}
 				if direct && mode.shares_gl_frames() {
 					continue;
 				}
@@ -425,12 +538,14 @@ pub(super) fn run(
 					}
 					// Damage-driven desktops still need a fresh IDR when a viewer joins an idle screen.
 					source.set_property("keepalive-time", 1000i32);
-					source.set_property("min-buffers", 2i32);
-					source.set_property("max-buffers", 4i32);
+					source.set_property("min-buffers", PIPEWIRE_MIN_BUFFERS);
+					source.set_property("max-buffers", PIPEWIRE_MAX_BUFFERS);
 					source
 				} else {
 					x11_source(settings.cursor, region)?
 				};
+				let source_origin = Instant::now();
+				let source_frames = watch_source_frames(&source, source_origin);
 				let probe = source.clone();
 				let capacity = send.clone();
 				keyframe.store(true, Ordering::Release);
@@ -450,7 +565,17 @@ pub(super) fn run(
 					note("mode_unavailable", mode.label());
 					continue;
 				};
-				note("mode", mode.label());
+				note(
+					"capture_start",
+					&format!(
+						"mode={} size={}x{} fps={} bitrate={}k",
+						mode.label(),
+						settings.width,
+						settings.height,
+						settings.fps,
+						active_bitrate / 1000
+					),
+				);
 				if let Ok(mut label) = status.lock() {
 					*label = "Starting screen capture…";
 				}
@@ -466,6 +591,8 @@ pub(super) fn run(
 				let mut visible = true;
 				let mut first_preview = Some(Instant::now());
 				let mut resized: Option<((u32, u32), Instant)> = None;
+				let mut attempt_output = false;
+				let mut retry: Option<Duration> = None;
 				loop {
 					if stop.load(Ordering::Acquire) || send.is_closed() {
 						return Ok(());
@@ -525,6 +652,9 @@ pub(super) fn run(
 								// Reopen the same mode at the stream's size, with a fresh
 								// PipeWire remote and the approved portal.
 								settings = fitted;
+								// Preserve the retry budget; the healthy window restarts
+								// with the new pipeline.
+								healthy_since = None;
 								mode_index -= 1;
 								break;
 							}
@@ -532,9 +662,77 @@ pub(super) fn run(
 					} else {
 						resized = None;
 					}
+					let source_last = source_frames.load(Ordering::Acquire);
+					let source_age = source_age_ms(source_origin, source_last);
+					let source_alive =
+						source_last > 0 && source_age < STALL_TIMEOUT.as_millis() as u64;
 					if failed {
-						note("mode_failed", mode.label());
-						break;
+						let portal_open = !portal.as_mut().is_some_and(Portal::is_closed);
+						// The retry budget survives this failure; only the healthy
+						// window restarts once the new attempt sends frames.
+						healthy_since = None;
+						match stream_recovery(attempt_output, portal_open, stream_retries) {
+							StreamRecovery::RetrySameMode => {
+								stream_retries += 1;
+								note(
+									"capture_error_retry",
+									&format!(
+										"{} reason=error age_ms={source_age} retries={stream_retries}",
+										mode.label()
+									),
+								);
+								retry = Some(retry_backoff(stream_retries));
+								break;
+							}
+							StreamRecovery::NextMode => {
+								if attempt_output {
+									note(
+										"mode_failed",
+										&format!(
+											"{} age_ms={source_age} retries={stream_retries}",
+											mode.label()
+										),
+									);
+								} else {
+									note(
+										"capture_start_failed",
+										&format!("{} encoder_output=0", mode.label()),
+									);
+								}
+								break;
+							}
+						}
+					}
+					// A silent source stall (no error, just no pictures for STALL_TIMEOUT)
+					// is recoverable by reopening the same mode; ordinary transport
+					// backpressure still delivers source pictures and is not a stall.
+					if source_last > 0 && !source_alive {
+						let portal_open = !portal.as_mut().is_some_and(Portal::is_closed);
+						healthy_since = None;
+						match stream_recovery(attempt_output, portal_open, stream_retries) {
+							StreamRecovery::RetrySameMode => {
+								stream_retries += 1;
+								note(
+									"capture_stall_retry",
+									&format!(
+										"{} age_ms={source_age} retries={stream_retries}",
+										mode.label()
+									),
+								);
+								retry = Some(retry_backoff(stream_retries));
+								break;
+							}
+							StreamRecovery::NextMode => {
+								note(
+									"capture_stall",
+									&format!(
+										"{} age_ms={source_age} retries={stream_retries}",
+										mode.label()
+									),
+								);
+								break;
+							}
+						}
 					}
 					let target = bitrate
 						.load(Ordering::Acquire)
@@ -549,6 +747,8 @@ pub(super) fn run(
 							// cannot change rate while playing: reopen the same mode with a
 							// fresh PipeWire remote, keeping the approved portal.
 							if !mode.software_encoder() {
+								// Preserve the retry budget across the reopen.
+								healthy_since = None;
 								mode_index -= 1;
 								break;
 							}
@@ -681,6 +881,14 @@ pub(super) fn run(
 								{
 									waiting_keyframe = false;
 									*started = Instant::now();
+									attempt_output = true;
+									note_healthy_send(
+										&mut stream_retries,
+										&mut healthy_since,
+										&mut last_send,
+										Instant::now(),
+										mode,
+									);
 									let active = if audio_stopped {
 										"Screen sharing · system audio stopped"
 									} else {
@@ -738,7 +946,35 @@ pub(super) fn run(
 				// the current encoder. Always destroy the old pipeline before opening another.
 				drop(pipeline);
 				drop(remote);
+				if let Some(delay) = retry {
+					let mut remaining = delay;
+					while remaining > Duration::ZERO {
+						if stop.load(Ordering::Acquire)
+							|| send.is_closed()
+							|| portal.as_mut().is_some_and(Portal::is_closed)
+						{
+							break;
+						}
+						let slice = remaining.min(Duration::from_millis(100));
+						tokio::time::sleep(slice).await;
+						remaining -= slice;
+					}
+					if stop.load(Ordering::Acquire) || send.is_closed() {
+						return Ok(());
+					}
+					if portal.as_mut().is_some_and(Portal::is_closed) {
+						return Err("The desktop stopped screen sharing");
+					}
+					mode_index -= 1;
+				}
 			}
+			note(
+				"capture_failed",
+				&format!(
+					"last_mode={} retries={stream_retries}",
+					current_mode.map_or_else(|| "none".to_owned(), |mode| mode.label().to_string())
+				),
+			);
 			Err("No screen encoder could start; check PipeWire, portal and GStreamer plugins")
 		}
 		.await;
@@ -772,6 +1008,26 @@ fn negotiated_size(source: &gst::Element) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn mid_stream_failures_retry_same_mode_bounded() {
+		assert_eq!(
+			stream_recovery(true, true, 0),
+			StreamRecovery::RetrySameMode
+		);
+		assert_eq!(
+			stream_recovery(true, true, MAX_STREAM_RETRIES - 1),
+			StreamRecovery::RetrySameMode
+		);
+		assert_eq!(
+			stream_recovery(true, true, MAX_STREAM_RETRIES),
+			StreamRecovery::NextMode
+		);
+		// Startup failures (no encoder output yet) and closed portals fall
+		// through instead of repeatedly rebuilding a mode that cannot negotiate.
+		assert_eq!(stream_recovery(false, true, 0), StreamRecovery::NextMode);
+		assert_eq!(stream_recovery(true, false, 0), StreamRecovery::NextMode);
+	}
 
 	#[test]
 	fn mirrored_monitors_are_listed_once() {
