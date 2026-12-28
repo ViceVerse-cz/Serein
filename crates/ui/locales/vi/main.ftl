@@ -7154,8 +7154,6 @@ server-members-ban-partial-error = Discord không thể cấm một số thành 
 
 # Native Inbox
 inbox-title = Hộp thư đến
-inbox-unread-note = Các cuộc trò chuyện chưa đọc đã biết trong phiên này.
-inbox-mentions-note = Lượt nhắc đến trên máy chủ; lượt đã ghi nhận có thể mở tin nhắn.
 inbox-empty = Không có mục nào.
 inbox-open-mention = Mở lượt nhắc đến đã ghi nhận
 inbox-open-conversation = Mở cuộc trò chuyện
@@ -7164,4 +7162,5 @@ inbox-unavailable = Mục này không còn khả dụng.
 inbox-read-failed = Không thể xác nhận đánh dấu đã đọc. Chỉ báo chưa đọc có thể đã lỗi thời.
 inbox-mentions = Lượt nhắc đến
 inbox-mention-count = { $count } lượt nhắc đến
-inbox-mark-page-read = Đánh dấu trang đã đọc
+inbox-unreads = Chưa đọc
+inbox-mark-visible-read = Đánh dấu mục hiển thị là đã đọc

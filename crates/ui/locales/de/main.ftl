@@ -7184,8 +7184,6 @@ server-members-ban-partial-error = Discord konnte einige der ausgewählten Mitgl
 
 # Native Inbox
 inbox-title = Posteingang
-inbox-unread-note = Ungelesene Unterhaltungen dieser Sitzung.
-inbox-mentions-note = Erwähnungen auf Servern; beobachtete Erwähnungen können direkt geöffnet werden.
 inbox-empty = Keine Einträge.
 inbox-open-mention = Beobachtete Erwähnung öffnen
 inbox-open-conversation = Unterhaltung öffnen
@@ -7198,4 +7196,5 @@ inbox-mention-count =
         [one] { $count } Erwähnung
        *[other] { $count } Erwähnungen
     }
-inbox-mark-page-read = Seite als gelesen markieren
+inbox-unreads = Ungelesen
+inbox-mark-visible-read = Sichtbare als gelesen markieren

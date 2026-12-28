@@ -818,13 +818,36 @@ impl State {
 	}
 	/// No history fetches, no unbounded results or persisted message content.
 	pub fn inbox_page(&self, filter: InboxFilter, before: Option<InboxCursor>) -> InboxPage {
+		self.inbox_page_matching(filter, |key| before.is_none_or(|before| key < before))
+	}
+	/// Continue a traversal by excluding already displayed channel IDs rather
+	/// than comparing a mutable activity cursor.
+	pub fn inbox_page_excluding(&self, filter: InboxFilter, loaded: &BTreeSet<Id>) -> InboxPage {
+		self.inbox_page_matching(filter, |InboxCursor(_, channel)| !loaded.contains(&channel))
+	}
+	pub fn inbox_row(&self, filter: InboxFilter, channel: Id) -> Option<InboxRow> {
+		self.inbox_scope()?;
+		let mention_count = self.inbox_candidate(self.channel(channel)?, filter)?;
+		Some(InboxRow {
+			channel,
+			mention_count,
+			target: (filter == InboxFilter::Mentions)
+				.then(|| self.inbox_mention_target(channel))
+				.flatten(),
+		})
+	}
+	fn inbox_page_matching(
+		&self,
+		filter: InboxFilter,
+		include: impl Fn(InboxCursor) -> bool,
+	) -> InboxPage {
 		if self.inbox_scope().is_none() {
 			return InboxPage::default();
 		}
 		let mut newest = BTreeMap::new();
 		for channel in &self.channels {
 			let key = InboxCursor(self.channel_activity(channel), channel.id);
-			if before.is_some_and(|before| key >= before) {
+			if !include(key) {
 				continue;
 			}
 			if let Some(mentions) = self.inbox_candidate(channel, filter) {
@@ -1766,8 +1789,16 @@ mod tests {
 		}
 		let first = state.inbox_page(InboxFilter::Unread, None);
 		assert_eq!(first.rows.len(), INBOX_PAGE_SIZE);
-		let second = state.inbox_page(InboxFilter::Unread, first.next);
-		let third = state.inbox_page(InboxFilter::Unread, second.next);
+		let loaded: BTreeSet<_> = first.rows.iter().map(|row| row.channel).collect();
+		// A channel on a later page gains activity above the original cursor.
+		let moved = Id(100);
+		assert!(!loaded.contains(&moved));
+		state.observe_last_message(moved, Id(30_000));
+		let second = state.inbox_page_excluding(InboxFilter::Unread, &loaded);
+		assert!(second.rows.iter().any(|row| row.channel == moved));
+		let mut loaded = loaded;
+		loaded.extend(second.rows.iter().map(|row| row.channel));
+		let third = state.inbox_page_excluding(InboxFilter::Unread, &loaded);
 		assert_eq!(second.rows.len(), INBOX_PAGE_SIZE);
 		assert_eq!(third.rows.len(), 12);
 		assert!(third.next.is_none());

@@ -8347,7 +8347,9 @@ impl MessagingUi {
 			profile_guild,
 			&mut commands,
 		);
-		if let Some(channel) = self.inbox.show(&ctx, state, &mut commands)
+		if let Some(channel) = self
+			.inbox
+			.show(&ctx, state, &mut commands, self.reading_preferences)
 			&& state
 				.channel(channel)
 				.is_some_and(|channel| channel.is_guild_voice())

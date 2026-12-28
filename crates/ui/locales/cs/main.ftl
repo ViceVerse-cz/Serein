@@ -7237,8 +7237,6 @@ server-members-ban-partial-error = Discord nemohl některým z vybraných člen�
 
 # Native Inbox
 inbox-title = Doručená pošta
-inbox-unread-note = Nepřečtené konverzace známé v této relaci.
-inbox-mentions-note = Zmínky na serverech; zaznamenané zmínky lze otevřít přímo.
 inbox-empty = Žádné položky.
 inbox-open-mention = Otevřít zaznamenanou zmínku
 inbox-open-conversation = Otevřít konverzaci
@@ -7252,4 +7250,5 @@ inbox-mention-count =
         [few] { $count } zmínky
        *[other] { $count } zmínek
     }
-inbox-mark-page-read = Označit stránku jako přečtenou
+inbox-unreads = Nepřečtené
+inbox-mark-visible-read = Označit viditelné jako přečtené

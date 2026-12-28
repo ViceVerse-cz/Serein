@@ -7096,8 +7096,6 @@ server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını ya
 
 # Native Inbox
 inbox-title = Gelen kutusu
-inbox-unread-note = Bu oturumda bilinen okunmamış konuşmalar.
-inbox-mentions-note = Sunucu bahsetmeleri; gözlemlenen bahsetmeler mesajı açabilir.
 inbox-empty = Gösterilecek öğe yok.
 inbox-open-mention = Gözlemlenen bahsetmeyi açın
 inbox-open-conversation = Sohbeti aç
@@ -7106,4 +7104,5 @@ inbox-unavailable = Öğe artık kullanılamıyor.
 inbox-read-failed = Okundu olarak işaretleme doğrulanamadı. Okunmamış mesaj göstergeleri güncel olmayabilir.
 inbox-mentions = Bahsedilmeler
 inbox-mention-count = { $count } bahsedilme
-inbox-mark-page-read = Sayfayı okundu olarak işaretleyin
+inbox-unreads = Okunmamışlar
+inbox-mark-visible-read = Görünenleri okundu olarak işaretle

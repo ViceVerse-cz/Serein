@@ -6,17 +6,21 @@ use crate::{
 };
 use client_core::{
 	Command, MAX_NAV, State,
-	notifications::{INBOX_PAGE_SIZE, InboxCursor, InboxFilter, InboxPage, InboxRow},
+	notifications::{INBOX_PAGE_SIZE, InboxFilter, InboxPage, InboxRow},
 };
-use model::Id;
+use model::{Id, ReadingPreferences};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
 pub struct InboxUi {
 	scope: Option<(u64, Id)>,
 	filter: InboxFilter,
-	before: Option<InboxCursor>,
-	previous: Vec<Option<InboxCursor>>,
+	loaded: BTreeSet<Id>,
 	page: InboxPage,
+	has_more: bool,
+	visible: Vec<InboxRow>,
+	heights: BTreeMap<Id, f32>,
+	layout: Option<(u32, u32, u32, bool, bool)>,
 	revision: Option<(u64, u64)>,
 	failed: bool,
 	opener: Option<(egui::Id, egui::Rect, egui::LayerId)>,
@@ -65,16 +69,59 @@ impl InboxUi {
 
 	fn refresh(&mut self, state: &State) {
 		if self.revision != Some(state.inbox_revision()) {
-			self.page = state.inbox_page(self.filter, self.before);
+			self.page.rows.retain_mut(|row| {
+				if let Some(current) = state.inbox_row(self.filter, row.channel) {
+					*row = current;
+					true
+				} else {
+					self.loaded.remove(&row.channel);
+					self.heights.remove(&row.channel);
+					false
+				}
+			});
+			// Preserve measured offscreen heights across activity updates. The
+			// visible card is remeasured on draw; stale geometry is only an estimate.
+			// Fill holes in the visible list and restore a lookahead when the
+			// service changes. Appended ordering never depends on an old cursor.
+			if self.page.rows.is_empty() {
+				self.load_more(state);
+			} else {
+				self.has_more = !state
+					.inbox_page_excluding(self.filter, &self.loaded)
+					.rows
+					.is_empty();
+			}
 			self.revision = Some(state.inbox_revision());
 		}
 	}
 
+	fn visible_read_rows(&self, current: &[InboxRow]) -> Vec<InboxRow> {
+		current
+			.iter()
+			.copied()
+			.filter(|row| {
+				self.visible
+					.iter()
+					.any(|previous| previous.channel == row.channel)
+			})
+			.take(INBOX_PAGE_SIZE)
+			.collect()
+	}
+	fn load_more(&mut self, state: &State) {
+		let next = state.inbox_page_excluding(self.filter, &self.loaded);
+		self.has_more = next.next.is_some();
+		for row in next.rows {
+			if self.loaded.len() < MAX_NAV && self.loaded.insert(row.channel) {
+				self.page.rows.push(row);
+			}
+		}
+	}
 	pub fn show(
 		&mut self,
 		ctx: &egui::Context,
 		state: &mut State,
 		commands: &mut Vec<Command>,
+		preferences: ReadingPreferences,
 	) -> Option<Id> {
 		self.sync_scope(state);
 		let scope = self.scope?;
@@ -100,6 +147,22 @@ impl InboxUi {
 		let mut open = true;
 		let width = (ctx.content_rect().width() - 24.0).clamp(180.0, 490.0);
 		let colors = design::palette_for(ctx);
+		let layout = (
+			width.to_bits(),
+			ctx.pixels_per_point().to_bits(),
+			egui::TextStyle::Body
+				.resolve(&ctx.style_of(ctx.theme()))
+				.size
+				.to_bits(),
+			preferences.compact_messages,
+			preferences.show_avatars_in_compact,
+		);
+		if self.layout != Some(layout) {
+			self.heights.clear();
+			self.layout = Some(layout);
+		}
+		let mut visible = Vec::new();
+		let mut load_more = false;
 		let response =
 			egui::Popup::new(egui::Id::unique("native-inbox"), ctx.clone(), anchor, layer)
 				.anchor_widget(opener)
@@ -131,7 +194,7 @@ impl InboxUi {
 							.clicked();
 							if ui
 								.add_enabled_ui(
-									self.page.rows.iter().any(|row| {
+									self.visible.iter().any(|row| {
 										state.can_mark_inbox_read(self.filter, row.channel)
 									}),
 									|ui| {
@@ -139,7 +202,7 @@ impl InboxUi {
 											ui,
 											icons::Icon::Check,
 											28.0,
-											&translate("inbox-mark-page-read"),
+											&translate("inbox-mark-visible-read"),
 										)
 									},
 								)
@@ -164,10 +227,7 @@ impl InboxUi {
 						ui.horizontal(|ui| {
 							let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
 							for (tab, title) in [
-								(
-									InboxFilter::Unread,
-									translate("timeline-unread-banner-unread-messages"),
-								),
+								(InboxFilter::Unread, translate("inbox-unreads")),
 								(InboxFilter::Mentions, translate("inbox-mentions")),
 							] {
 								let selected = filter == tab;
@@ -204,26 +264,28 @@ impl InboxUi {
 							}
 						});
 						ui.separator();
-						ui.weak(translate(if self.filter == InboxFilter::Mentions {
-							"inbox-mentions-note"
-						} else {
-							"inbox-unread-note"
-						}));
-						egui::ScrollArea::vertical()
-							.id_salt((
-								"inbox-rows",
-								self.filter == InboxFilter::Mentions,
-								self.before,
-							))
+						let scroll = egui::ScrollArea::vertical()
+							.id_salt(("inbox-rows", self.filter == InboxFilter::Mentions))
 							.max_height(
-								(ctx.content_rect().height() - anchor.bottom() - 168.0)
-									.clamp(72.0, 440.0),
+								(ctx.content_rect().height() - anchor.bottom() - 116.0)
+									.clamp(72.0, 490.0),
 							)
 							.show(ui, |ui| {
 								if self.page.rows.is_empty() {
 									ui.label(translate("inbox-empty"));
 								}
 								for row in self.page.rows.iter().copied() {
+									let start = ui.next_widget_position().y;
+									let height =
+										self.heights.get(&row.channel).copied().unwrap_or(160.0);
+									if start + height <= ui.clip_rect().top()
+										|| start >= ui.clip_rect().bottom()
+									{
+										ui.add_space(
+											(height - ui.spacing().item_spacing.y).max(0.0),
+										);
+										continue;
+									}
 									let Some(channel) = state.channel(row.channel) else {
 										continue;
 									};
@@ -381,47 +443,32 @@ impl InboxUi {
 													ui.weak(translate("inbox-preview-unavailable"));
 												}
 												for message in previews {
-													message_preview(ui, state, message);
+													message_preview(
+														ui,
+														state,
+														message,
+														preferences,
+													);
 												}
 											});
 										ui.add_space(6.0);
 									});
+									let end = ui.next_widget_position().y;
+									self.heights.insert(row.channel, end - start);
+									if visible.len() < INBOX_PAGE_SIZE
+										&& start < ui.clip_rect().bottom()
+										&& end > ui.clip_rect().top()
+									{
+										visible.push(row);
+									}
 								}
 							});
-					}
-					{
-						ui.horizontal_wrapped(|ui| {
-							if ui
-								.add_enabled(
-									!self.previous.is_empty(),
-									egui::Button::new(translate("search-page-previous-short")),
-								)
-								.clicked()
-							{
-								self.before = self.previous.pop().flatten();
-								self.revision = None;
-								self.failed = false;
-							}
-							if ui
-								.add_enabled(
-									self.page.next.is_some()
-										&& self.previous.len() < MAX_NAV.div_ceil(INBOX_PAGE_SIZE),
-									egui::Button::new(translate("search-page-next-short")),
-								)
-								.clicked()
-							{
-								self.previous.push(self.before);
-								self.before = self.page.next;
-								self.revision = None;
-								self.failed = false;
-							}
-							if ui.button(translate("screen-body-refresh")).clicked() {
-								self.before = None;
-								self.previous.clear();
-								self.revision = None;
-								self.failed = false;
-							}
-						});
+						load_more = self.has_more
+							&& self.loaded.len() < MAX_NAV
+							&& scroll.content_size.y
+								- scroll.state.clamped_offset().y
+								- scroll.inner_rect.height()
+								<= 100.0;
 					}
 				});
 		if close || !open || response.is_none() {
@@ -434,7 +481,7 @@ impl InboxUi {
 			ctx.request_repaint();
 		} else if all {
 			if let Some(command) =
-				state.prepare_inbox_page_read(scope, self.filter, &self.page.rows)
+				state.prepare_inbox_page_read(scope, self.filter, &self.visible_read_rows(&visible))
 			{
 				commands.push(command);
 			}
@@ -457,57 +504,115 @@ impl InboxUi {
 		} else if self.filter != filter {
 			self.filter = filter;
 			self.failed = false;
-			self.before = None;
-			self.previous.clear();
+			self.loaded.clear();
+			self.page = InboxPage::default();
+			self.visible.clear();
+			self.heights.clear();
 			self.revision = None;
+		} else {
+			self.visible = visible;
+			if load_more {
+				self.load_more(state);
+				ctx.request_repaint();
+			}
 		}
 		None
 	}
 }
 
-fn message_preview(ui: &mut egui::Ui, state: &State, message: &model::Message) {
+fn message_preview(
+	ui: &mut egui::Ui,
+	state: &State,
+	message: &model::Message,
+	preferences: ReadingPreferences,
+) {
 	let colors = design::palette(ui);
-	ui.horizontal_top(|ui| {
-		let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(28.0), egui::Sense::hover());
-		design::paint_avatar(ui, state.message_author_name(message), 28.0, rect);
-		ui.vertical(|ui| {
-			ui.horizontal_wrapped(|ui| {
-				ui.label(design::semibold(
-					ui,
-					state.message_author_name(message),
-					13.0,
-				));
-				let seconds = model::threads::snowflake_ms(message.id) / 1000;
-				if let Some(stamp) = crate::local_time::discord_timestamp(seconds, b'f') {
-					ui.label(egui::RichText::new(stamp).small().color(colors.muted));
-				}
-			});
-			let text = if crate::embeds::has_spoilers(message) {
-				translate("attachments-spoiler-label")
-			} else {
-				let mut job = egui::text::LayoutJob::default();
-				let source = crate::mentions::MentionSource {
-					state,
-					channel: message.channel,
-				};
-				let emojis = crate::markdown::Formatted::parse(&message.content)
-					.append_inline_preview(
-						&mut job,
-						ui,
-						&message.mentions,
-						Some(&source),
-						crate::mentions::known_roles(state, message.channel),
-						&state.channels,
-					);
-				crate::markdown::Formatted::inline_preview_text(&job, &emojis)
-			};
-			if text.is_empty() {
-				ui.weak(translate("inbox-preview-unavailable"));
-			} else {
-				ui.add(egui::Label::new(egui::RichText::new(text).color(colors.text)).wrap());
-			}
+	let seconds = model::threads::snowflake_ms(message.id) / 1000;
+	let author = state.message_author_name(message);
+	let author_color = state
+		.message_author_colors(message)
+		.map_or(colors.text_strong, |role| {
+			design::role_name_color(role.primary, colors.chat, colors.text_strong)
 		});
-	});
+	let time = crate::local_time::discord_timestamp(seconds, b't').unwrap_or_default();
+	let body = |ui: &mut egui::Ui| {
+		if crate::embeds::has_spoilers(message) {
+			ui.weak(translate("attachments-spoiler-label"));
+			return;
+		}
+		let mut job = egui::text::LayoutJob::default();
+		let source = crate::mentions::MentionSource {
+			state,
+			channel: message.channel,
+		};
+		let emojis = crate::markdown::Formatted::parse(&message.content).append_chat_preview(
+			&mut job,
+			ui,
+			&message.mentions,
+			Some(&source),
+			crate::mentions::known_roles(state, message.channel),
+			&state.channels,
+		);
+		if job.text.is_empty() {
+			ui.weak(translate("inbox-preview-unavailable"));
+			return;
+		}
+		// The existing preview renderer uses inert text and local artwork;
+		// links, media and profile actions are never requested from Inbox.
+		job.wrap.max_width = ui.available_width().max(1.0);
+		let galley = ui.painter().layout_job(job);
+		let (rect, response) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+		ui.painter().galley(rect.min, galley.clone(), colors.text);
+		crate::markdown::Formatted::paint_inline_preview_emojis(ui, rect.min, &galley, &emojis);
+		response.widget_info(|| {
+			egui::WidgetInfo::labeled(
+				egui::Role::Label,
+				ui.is_enabled(),
+				crate::markdown::Formatted::inline_preview_text(&galley.job, &emojis),
+			)
+		});
+	};
+	let avatar = |ui: &mut egui::Ui, size: f32| {
+		let (rect, response) =
+			ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::hover());
+		design::paint_avatar(ui, author, size, rect);
+		response
+			.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, ui.is_enabled(), author));
+	};
+	if preferences.compact_messages {
+		ui.horizontal_top(|ui| {
+			let column = crate::timeline::compact_time_column(ui, colors.muted);
+			crate::timeline::compact_header(
+				ui,
+				column,
+				egui::FontId::proportional(12.0),
+				true,
+				|ui| {
+					ui.label(egui::RichText::new(&time).size(12.0).color(colors.muted));
+				},
+			);
+			if preferences.show_avatars_in_compact {
+				avatar(ui, crate::timeline::COMPACT_AVATAR_SIZE);
+			}
+			ui.horizontal_wrapped(|ui| {
+				ui.label(design::semibold(ui, author, 15.5).color(author_color));
+				body(ui);
+			});
+		});
+	} else {
+		ui.horizontal_top(|ui| {
+			avatar(ui, 40.0);
+			ui.vertical(|ui| {
+				ui.horizontal_wrapped(|ui| {
+					ui.label(design::semibold(ui, author, 15.5).color(author_color));
+					if let Some(stamp) = crate::local_time::discord_timestamp(seconds, b'f') {
+						ui.label(egui::RichText::new(stamp).size(12.0).color(colors.muted));
+					}
+				});
+				body(ui);
+			});
+		});
+	}
 }
 
 #[cfg(test)]
@@ -533,7 +638,7 @@ mod tests {
 			},
 			|ui| {
 				inbox.button(ui, state);
-				let _ = inbox.show(ctx, state, commands);
+				let _ = inbox.show(ctx, state, commands, ReadingPreferences::default());
 			},
 		);
 		let node = output
@@ -617,8 +722,15 @@ mod tests {
 		let name = state
 			.conversation_name(state.channel(row.channel).unwrap())
 			.to_owned();
-		let destination =
-			frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, &name).unwrap();
+		let destination = frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			vec![],
+			&mut commands,
+			&format!("{} · {name}", translate("inbox-open-mention")),
+		)
+		.unwrap();
 		frame(
 			&ctx,
 			&mut inbox,
@@ -666,12 +778,11 @@ mod tests {
 			&mut state,
 			vec![],
 			&mut commands,
-			&translate("inbox-mark-page-read"),
+			&translate("inbox-mark-visible-read"),
 		)
 		.unwrap();
 		let expected: std::collections::BTreeSet<_> = inbox
-			.page
-			.rows
+			.visible
 			.iter()
 			.filter(|row| state.can_mark_inbox_read(InboxFilter::Unread, row.channel))
 			.map(|row| row.channel)
@@ -817,7 +928,12 @@ mod tests {
 				},
 				|ui| {
 					inbox.button(ui, &state);
-					let _ = inbox.show(&ctx, &mut state, &mut commands);
+					let _ = inbox.show(
+						&ctx,
+						&mut state,
+						&mut commands,
+						ReadingPreferences::default(),
+					);
 				},
 			);
 			let opener = output
@@ -891,7 +1007,7 @@ mod tests {
 			"{} · {name}",
 			translate("timeline-unread-banner-mark-as-read")
 		);
-		let page = translate("inbox-mark-page-read");
+		let page = translate("inbox-mark-visible-read");
 		let warning = translate("inbox-read-failed");
 		for label in [&single, &page] {
 			let button = frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, label).unwrap();
@@ -1015,6 +1131,205 @@ mod tests {
 		assert!(!state.inbox_read_failed());
 		frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, "");
 		assert!(!inbox.is_open());
+	}
+	#[test]
+	fn inbox_scroll_loads_later_rows_even_when_unseen_activity_moves() {
+		let ctx = egui::Context::default();
+		ctx.enable_accesskit();
+		let mut state = test_support::notification_demo_state();
+		let template = state
+			.channels
+			.iter()
+			.find(|c| c.guild.is_none() && c.supports_text())
+			.unwrap()
+			.clone();
+		for n in 300..425 {
+			let mut channel = template.clone();
+			channel.id = Id(n);
+			channel.last_message = Some(Id(n + 10_000));
+			state.channels.push(channel);
+		}
+		state.invalidate_navigation();
+		for n in 300..425 {
+			state
+				.apply_read_state(client_core::read_state::Event::Ack {
+					channel: Id(n),
+					message: Some(Id(n + 1000)),
+					manual: false,
+					mention_count: Some(1),
+					version: None,
+				})
+				.unwrap();
+		}
+		let mut inbox = InboxUi::default();
+		let mut commands = Vec::new();
+		let entry = frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			vec![],
+			&mut commands,
+			&translate("inbox-title"),
+		)
+		.unwrap();
+		frame(
+			&ctx,
+			&mut inbox,
+			&mut state,
+			click(entry),
+			&mut commands,
+			"",
+		);
+		frame(&ctx, &mut inbox, &mut state, vec![], &mut commands, "");
+		assert_eq!(inbox.loaded.len(), INBOX_PAGE_SIZE);
+		assert!(!inbox.loaded.contains(&Id(300)));
+		state.observe_last_message(Id(300), Id(50_000));
+		for _ in 0..100 {
+			frame(
+				&ctx,
+				&mut inbox,
+				&mut state,
+				vec![
+					egui::Event::PointerMoved(egui::pos2(120., 275.)),
+					egui::Event::MouseWheel {
+						phase: egui::TouchPhase::Move,
+						source: egui::MouseWheelSource::Unknown,
+						unit: egui::MouseWheelUnit::Point,
+						delta: egui::vec2(0., -1400.),
+						modifiers: egui::Modifiers::NONE,
+					},
+				],
+				&mut commands,
+				"",
+			);
+			if !inbox.has_more {
+				break;
+			}
+		}
+		assert!(inbox.is_open());
+		assert!(
+			!inbox.has_more,
+			"scroll must reach all loaded pages: {}",
+			inbox.loaded.len()
+		);
+		assert!((300..425).all(|id| inbox.loaded.contains(&Id(id))));
+		assert_eq!(inbox.page.rows.len(), inbox.loaded.len());
+		assert!(inbox.visible.len() <= INBOX_PAGE_SIZE);
+		let last_visible = inbox.visible.clone();
+		assert!(!last_visible.is_empty());
+		let unseen = inbox
+			.page
+			.rows
+			.iter()
+			.find(|row| !last_visible.iter().any(|seen| seen.channel == row.channel))
+			.copied()
+			.unwrap();
+		let current = [last_visible[0], unseen];
+		assert_eq!(
+			inbox.visible_read_rows(&current),
+			vec![last_visible[0]],
+			"a scroll and mark in the same frame must not acknowledge a newly visible row"
+		);
+		assert!(commands.is_empty());
+	}
+	#[test]
+	fn delayed_authoritative_ack_clears_only_confirmed_inbox_failure_targets() {
+		use client_core::{auth::Failure, read_state::Event};
+		let mut state = test_support::notification_demo_state();
+		let rows = state.inbox_page(InboxFilter::Unread, None).rows;
+		let scope = state.inbox_scope().unwrap();
+		let command = state
+			.prepare_inbox_page_read(scope, InboxFilter::Unread, &rows)
+			.unwrap();
+		let Command::MarkAllRead { request, channels } = command else {
+			panic!("page read")
+		};
+		assert!(channels.len() > 1);
+		state
+			.apply_read_state(Event::AllAck {
+				request,
+				acked: 0,
+				result: Err(Failure::Ambiguous),
+			})
+			.unwrap();
+		assert!(state.inbox_read_failed());
+		let (channel, target) = channels[0];
+		let ack = |channel, message, manual| Event::Ack {
+			channel,
+			message,
+			manual,
+			mention_count: None,
+			version: None,
+		};
+		state
+			.apply_read_state(ack(channel, Some(Id(target.0.saturating_sub(1))), false))
+			.unwrap();
+		assert!(state.inbox_read_failed());
+		state
+			.apply_read_state(ack(channel, Some(target), true))
+			.unwrap();
+		assert!(state.inbox_read_failed());
+		state
+			.apply_read_state(ack(channel, Some(target), false))
+			.unwrap();
+		assert!(state.inbox_read_failed(), "other failed targets remain");
+		for (channel, target) in channels.into_iter().skip(1) {
+			state
+				.apply_read_state(ack(channel, Some(target), false))
+				.unwrap();
+		}
+		assert!(!state.inbox_read_failed());
+	}
+	#[test]
+	fn inbox_compact_avatar_preference_changes_read_only_message_row() {
+		let state = test_support::inbox_demo_state();
+		let row = state
+			.inbox_page(InboxFilter::Unread, None)
+			.rows
+			.into_iter()
+			.find(|row| {
+				!state
+					.inbox_previews(InboxFilter::Unread, row.channel)
+					.is_empty()
+			})
+			.unwrap();
+		let message = state.inbox_previews(InboxFilter::Unread, row.channel)[0];
+		for (compact, avatars, expected) in [
+			(false, false, true),
+			(true, false, false),
+			(true, true, true),
+		] {
+			let ctx = egui::Context::default();
+			ctx.enable_accesskit();
+			let preferences = ReadingPreferences {
+				compact_messages: compact,
+				show_avatars_in_compact: avatars,
+				..Default::default()
+			};
+			let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+				message_preview(ui, &state, message, preferences);
+			});
+			let nodes = &output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.unwrap()
+				.nodes;
+			let name = state.message_author_name(message);
+			assert_eq!(
+				nodes
+					.iter()
+					.any(|(_, node)| node.role() == egui::accesskit::Role::Image
+						&& node.label() == Some(name)),
+				expected
+			);
+			assert!(nodes.iter().any(|(_, node)| {
+				node.label()
+					.or_else(|| node.value())
+					.is_some_and(|text| text.contains(name))
+			}));
+			output.drop_without_applying_deltas();
+		}
 	}
 	#[test]
 	fn inbox_header_entry_opens_real_messaging_popover_and_restores_focus() {

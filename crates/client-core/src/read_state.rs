@@ -100,6 +100,13 @@ impl Scope {
 	}
 }
 
+struct InboxAck {
+	scope: (u64, Id),
+	request: u64,
+	targets: Vec<(Id, Id)>,
+	failed: bool,
+}
+
 #[derive(Default)]
 pub struct ReadState {
 	pub(crate) activity: crate::notifications::Activity,
@@ -112,7 +119,7 @@ pub struct ReadState {
 	continue_all: Option<Scope>,
 	pub(crate) status: Option<(Id, &'static str)>,
 	/// Latest explicitly requested Inbox acknowledgement, bounded to one session/request.
-	inbox_ack: Option<((u64, Id), u64, bool)>,
+	inbox_ack: Option<InboxAck>,
 }
 impl ReadState {
 	/// True once a complete service snapshot arrived, so a channel without a row was never read.
@@ -476,22 +483,34 @@ impl State {
 		}
 		let message = self.channel(channel)?.last_message?;
 		let command = self.mark_read_command(channel, message, false, None);
-		self.read_state.inbox_ack = Some((scope, self.read_state.revision, false));
+		self.read_state.inbox_ack = Some(InboxAck {
+			scope,
+			request: self.read_state.revision,
+			targets: vec![(channel, message)],
+			failed: false,
+		});
 		Some(command)
 	}
 	/// Inbox acknowledgement feedback is independent of the selected conversation.
 	pub fn inbox_read_failed(&self) -> bool {
-		self.read_state
-			.inbox_ack
-			.is_some_and(|(scope, _, failed)| failed && self.inbox_scope() == Some(scope))
+		self.read_state.inbox_ack.as_ref().is_some_and(|ack| {
+			ack.failed && !ack.targets.is_empty() && self.inbox_scope() == Some(ack.scope)
+		})
 	}
 	fn finish_inbox_ack(&mut self, request: u64) {
 		let scope = self.inbox_scope();
-		if let Some((owner, pending, failed)) = self.read_state.inbox_ack.as_mut()
-			&& Some(*owner) == scope
-			&& *pending == request
+		if let Some(ack) = self.read_state.inbox_ack.as_mut()
+			&& Some(ack.scope) == scope
+			&& ack.request == request
 		{
-			*failed = self.read_state.status.is_some();
+			ack.failed = self.read_state.status.is_some();
+			ack.targets.retain(|(channel, target)| {
+				self.read_state
+					.entries
+					.get(channel)
+					.and_then(|(id, _)| *id)
+					.is_none_or(|id| id < *target)
+			});
 		}
 	}
 	/// Leaving a channel acknowledges the latest message the reader had on screen there,
@@ -728,8 +747,17 @@ impl State {
 		if channels.is_empty() {
 			return None;
 		}
+		let targets = channels
+			.values()
+			.map(|(channel, _, message)| (*channel, *message))
+			.collect();
 		let command = self.begin_bulk_ack(None, channels.into_values().collect(), false);
-		self.read_state.inbox_ack = Some((scope, self.read_state.revision, false));
+		self.read_state.inbox_ack = Some(InboxAck {
+			scope,
+			request: self.read_state.revision,
+			targets,
+			failed: false,
+		});
 		Some(command)
 	}
 	fn prepare_bulk_ack(&mut self, scope: Scope) -> Option<crate::Command> {
@@ -929,6 +957,7 @@ impl State {
 					.entries
 					.get(&channel)
 					.and_then(|(id, _)| *id);
+				let acknowledged = message;
 				let message = if manual {
 					message
 				} else {
@@ -979,6 +1008,11 @@ impl State {
 				}
 				if self.read_state.status(channel).is_some() {
 					self.read_state.status = None;
+				}
+				if !manual && let Some(ack) = self.read_state.inbox_ack.as_mut() {
+					ack.targets.retain(|(id, target)| {
+						*id != channel || acknowledged.is_none_or(|read| read < *target)
+					});
 				}
 			}
 			Event::Latest(channels) => {

@@ -7194,8 +7194,6 @@ server-members-ban-partial-error = Discord n’a pas pu bannir certains des memb
 
 # Native Inbox
 inbox-title = Boîte de réception
-inbox-unread-note = Conversations non lues connues dans cette session.
-inbox-mentions-note = Mentions sur les serveurs ; les mentions observées peuvent ouvrir le message.
 inbox-empty = Aucun élément.
 inbox-open-mention = Ouvrir la mention observée
 inbox-open-conversation = Ouvrir la conversation
@@ -7208,4 +7206,5 @@ inbox-mention-count =
         [one] { $count } mention
        *[other] { $count } mentions
     }
-inbox-mark-page-read = Marquer la page comme lue
+inbox-unreads = Non lus
+inbox-mark-visible-read = Marquer les éléments visibles comme lus

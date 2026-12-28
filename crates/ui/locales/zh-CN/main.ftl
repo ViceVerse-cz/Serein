@@ -7106,8 +7106,6 @@ server-members-ban-partial-error = Discord 未能封禁部分所选成员。
 
 # Native Inbox
 inbox-title = 收件箱
-inbox-unread-note = 本次会话已知的未读对话。
-inbox-mentions-note = 服务器提及；已观察到的提及可直接打开消息。
 inbox-empty = 没有可显示的项目。
 inbox-open-mention = 打开已观察到的提及
 inbox-open-conversation = 打开会话
@@ -7116,4 +7114,5 @@ inbox-unavailable = 该项目已不可用。
 inbox-read-failed = 无法确认标记为已读。未读标记可能未更新。
 inbox-mentions = 提及
 inbox-mention-count = { $count } 次提及
-inbox-mark-page-read = 将本页标记为已读
+inbox-unreads = 未读
+inbox-mark-visible-read = 将可见项目标为已读

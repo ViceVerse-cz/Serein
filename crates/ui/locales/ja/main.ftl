@@ -7078,8 +7078,6 @@ server-members-ban-partial-error = Discord は選択したメンバーの一部�
 
 # Native Inbox
 inbox-title = 受信トレイ
-inbox-unread-note = このセッションで確認された未読の会話です。
-inbox-mentions-note = サーバーのメンションです。確認できたメンションはメッセージを開けます。
 inbox-empty = 表示する項目がありません。
 inbox-open-mention = 確認済みのメンションを開く
 inbox-open-conversation = 会話を開く
@@ -7088,4 +7086,5 @@ inbox-unavailable = 項目は利用できなくなりました。
 inbox-read-failed = 既読への変更を確認できませんでした。未読マーカーが最新でない可能性があります。
 inbox-mentions = メンション
 inbox-mention-count = メンション { $count } 件
-inbox-mark-page-read = ページを既読にする
+inbox-unreads = 未読
+inbox-mark-visible-read = 表示中の項目を既読にする

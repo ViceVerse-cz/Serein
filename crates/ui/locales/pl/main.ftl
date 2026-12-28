@@ -7265,8 +7265,6 @@ server-members-ban-partial-error = Nie udało się zbanować części wybranych 
 
 # Native Inbox
 inbox-title = Skrzynka odbiorcza
-inbox-unread-note = Nieprzeczytane rozmowy znane w tej sesji.
-inbox-mentions-note = Wzmianki na serwerach; zaobserwowane wzmianki pozwalają otworzyć wiadomość.
 inbox-empty = Brak elementów.
 inbox-open-mention = Otwórz zaobserwowaną wzmiankę
 inbox-open-conversation = Otwórz rozmowę
@@ -7281,4 +7279,5 @@ inbox-mention-count =
         [many] { $count } wzmianek
        *[other] { $count } wzmianki
     }
-inbox-mark-page-read = Oznacz stronę jako przeczytaną
+inbox-unreads = Nieprzeczytane
+inbox-mark-visible-read = Oznacz widoczne jako przeczytane

@@ -7268,8 +7268,6 @@ server-members-ban-partial-error = Не удалось забанить неко
 
 # Native Inbox
 inbox-title = Входящие
-inbox-unread-note = Непрочитанные беседы, известные в этом сеансе.
-inbox-mentions-note = Упоминания на серверах; замеченные упоминания позволяют открыть сообщение.
 inbox-empty = Нет элементов.
 inbox-open-mention = Открыть замеченное упоминание
 inbox-open-conversation = Открыть беседу
@@ -7284,4 +7282,5 @@ inbox-mention-count =
         [many] { $count } упоминаний
        *[other] { $count } упоминания
     }
-inbox-mark-page-read = Отметить страницу прочитанной
+inbox-unreads = Непрочитанные
+inbox-mark-visible-read = Отметить видимые как прочитанные
