@@ -536,17 +536,27 @@ mod linux {
 			Ok(claim) => Some(Some(claim)),
 			Err(error) if error.kind() == ErrorKind::AddrInUse => {
 				if let Some(url) = url {
-					if let Ok(mut stream) = UnixStream::connect(path) {
-						let _ = stream.write_all(url.as_bytes());
-						let _ = stream.write_all(b"\n");
-						let _ = stream.shutdown(std::net::Shutdown::Write);
-						return None;
+					match UnixStream::connect(path) {
+						Ok(mut stream) => {
+							let delivered = stream
+								.write_all(url.as_bytes())
+								.and_then(|_| stream.write_all(b"\n"))
+								.and_then(|_| stream.shutdown(std::net::Shutdown::Write));
+							if delivered.is_ok() {
+								return None;
+							}
+							// Connected but the primary closed while reading: do not report
+							// forwarded. Replace the stale socket below and let the caller
+							// run fail-open with the URL queued locally.
+						}
+						Err(_) => {
+							// Stale socket; fall through and replace it.
+						}
 					}
-				}
-				if UnixStream::connect(path).is_ok() {
+				} else if UnixStream::connect(path).is_ok() {
 					return None;
 				}
-				// A crashed instance left its socket behind.
+				// A crashed instance left its socket behind, or delivery failed.
 				let _ = std::fs::remove_file(path);
 				Some(bind().ok())
 			}
@@ -558,29 +568,55 @@ mod linux {
 		let _ = std::thread::Builder::new()
 			.name("serein-instance".into())
 			.spawn(move || {
-				// Connections carry no data; accepting one is the request. A forwarded URL is
-				// read in a short-lived thread so a client that opens but never writes cannot
-				// block the show requests behind it.
+				// One reader keeps forwarded links in arrival order and bounds concurrent
+				// readers to one. A silent connection gets a short grace period and then acts
+				// as a show request; a URL connection has a total 2s / 2048-byte budget.
 				for stream in listener.incoming() {
-					let Ok(stream) = stream else {
+					let Ok(mut stream) = stream else {
 						continue;
 					};
-					let request = Arc::clone(&request);
-					std::thread::spawn(move || {
-						let mut stream = stream;
-						let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
-						let mut url = String::new();
-						// Cap the allocation before reading; the queue limit is not a substitute
-						// for not letting one peer grow memory.
-						let _ = std::io::Read::by_ref(&mut stream)
-							.take(2048)
-							.read_to_string(&mut url);
-						let url = url.trim();
-						if !url.is_empty() {
-							crate::deep_link::offer(url.to_owned());
-						}
+					let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(250)));
+					let mut first = [0_u8; 1];
+					let has_url = matches!(stream.read(&mut first), Ok(1));
+					if !has_url {
 						(*request)();
-					});
+						continue;
+					}
+					let mut url = Vec::with_capacity(2048);
+					url.push(first[0]);
+					let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+					while url.len() < 2048 && std::time::Instant::now() < deadline {
+						let remaining = deadline
+							.saturating_duration_since(std::time::Instant::now())
+							.min(std::time::Duration::from_secs(1));
+						let _ = stream.set_read_timeout(Some(remaining));
+						let mut buffer = [0_u8; 1024];
+						match stream.read(&mut buffer) {
+							Ok(0) => break,
+							Ok(read) => {
+								url.extend_from_slice(&buffer[..read]);
+								if url.len() > 2048 {
+									url.truncate(2048);
+									break;
+								}
+							}
+							Err(ref error)
+								if matches!(
+									error.kind(),
+									ErrorKind::WouldBlock | ErrorKind::TimedOut
+								) =>
+							{
+								break;
+							}
+							Err(_) => break,
+						}
+					}
+					let url = String::from_utf8_lossy(&url);
+					let url = url.trim();
+					if !url.is_empty() {
+						crate::deep_link::offer(url.to_owned());
+					}
+					(*request)();
 				}
 			});
 	}
