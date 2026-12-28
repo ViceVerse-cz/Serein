@@ -1,13 +1,27 @@
 use std::time::Duration;
 
 /// Time since the last keyboard/mouse input anywhere on the system, `Duration::MAX` while the
-/// session is locked, or `None` when this desktop exposes no idle source. Blocking; call off
-/// the UI thread and async runtime.
-pub fn system_idle() -> Option<Duration> {
-	if session_locked() {
+/// session is locked, or `None` when this desktop exposes no idle source. Async; call from the
+/// async runtime.
+#[cfg(target_os = "linux")]
+pub async fn system_idle() -> Option<Duration> {
+	if session_locked().await {
 		return Some(Duration::MAX);
 	}
-	input_idle()
+	input_idle().await
+}
+
+#[cfg(not(target_os = "linux"))]
+pub async fn system_idle() -> Option<Duration> {
+	tokio::task::spawn_blocking(|| {
+		if session_locked() {
+			return Some(Duration::MAX);
+		}
+		input_idle()
+	})
+	.await
+	.ok()
+	.flatten()
 }
 
 #[cfg(target_os = "windows")]
@@ -70,38 +84,36 @@ fn session_locked() -> bool {
 /// logind's `LockedHint` covers GNOME, KDE and most lockers; the ScreenSaver service is the
 /// fallback where logind or the hint is unavailable.
 #[cfg(target_os = "linux")]
-fn session_locked() -> bool {
-	use zbus::zvariant::Value;
-	bus(true)
-		.and_then(|bus| {
-			bus.call_method(
+async fn session_locked() -> bool {
+	use zbus::Variant;
+	if let Some(bus) = bus(true).await
+		&& let Ok(reply) = bus
+			.call_method(
 				Some("org.freedesktop.login1"),
 				"/org/freedesktop/login1/session/auto",
 				Some("org.freedesktop.DBus.Properties"),
 				"Get",
 				&("org.freedesktop.login1.Session", "LockedHint"),
 			)
-			.ok()
-		})
-		.and_then(|reply| match reply.body().deserialize::<Value>() {
-			Ok(Value::Bool(locked)) => Some(locked),
-			_ => None,
-		})
-		.or_else(|| {
-			bus(false)?
-				.call_method(
-					Some("org.freedesktop.ScreenSaver"),
-					"/org/freedesktop/ScreenSaver",
-					Some("org.freedesktop.ScreenSaver"),
-					"GetActive",
-					&(),
-				)
-				.ok()?
-				.body()
-				.deserialize::<bool>()
-				.ok()
-		})
-		.unwrap_or(false)
+			.await
+		&& let Ok(Variant::Bool(locked)) = reply.body().deserialize::<Variant>()
+	{
+		return locked;
+	}
+	if let Some(bus) = bus(false).await
+		&& let Ok(reply) = bus
+			.call_method(
+				Some("org.freedesktop.ScreenSaver"),
+				"/org/freedesktop/ScreenSaver",
+				Some("org.freedesktop.ScreenSaver"),
+				"GetActive",
+				&(),
+			)
+			.await
+	{
+		return reply.body().deserialize::<bool>().unwrap_or(false);
+	}
+	false
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -148,23 +160,35 @@ fn input_idle() -> Option<Duration> {
 }
 
 #[cfg(target_os = "linux")]
-fn input_idle() -> Option<Duration> {
-	session_bus_idle(
+async fn input_idle() -> Option<Duration> {
+	if let Some(idle) = session_bus_idle(
 		"org.gnome.Mutter.IdleMonitor",
 		"/org/gnome/Mutter/IdleMonitor/Core",
 		"org.gnome.Mutter.IdleMonitor",
 		"GetIdletime",
 	)
-	.or_else(wayland::idle)
-	.or_else(|| {
-		session_bus_idle(
-			"org.freedesktop.ScreenSaver",
-			"/org/freedesktop/ScreenSaver",
-			"org.freedesktop.ScreenSaver",
-			"GetSessionIdleTime",
-		)
-	})
-	.or_else(x11_idle)
+	.await
+	{
+		return Some(idle);
+	}
+	let wayland_idle = tokio::task::spawn_blocking(wayland::idle)
+		.await
+		.ok()
+		.flatten();
+	if let Some(idle) = wayland_idle {
+		return Some(idle);
+	}
+	if let Some(idle) = session_bus_idle(
+		"org.freedesktop.ScreenSaver",
+		"/org/freedesktop/ScreenSaver",
+		"org.freedesktop.ScreenSaver",
+		"GetSessionIdleTime",
+	)
+	.await
+	{
+		return Some(idle);
+	}
+	tokio::task::spawn_blocking(x11_idle).await.ok().flatten()
 }
 
 /// ext-idle-notify-v1 for compositors without a D-Bus idle service (KDE Wayland, wlroots, COSMIC).
@@ -282,40 +306,44 @@ mod wayland {
 }
 
 /// Cached D-Bus connections, built with a call timeout (zbus waits forever by default, and a
-/// hung service must not freeze the poller). Only a successful connection is cached.
+/// hung service must not freeze the poller). Only a successful connection is cached; a failed
+/// attempt is left uninitialized so a later poll retries after the bus recovers.
 #[cfg(target_os = "linux")]
-fn bus(system: bool) -> Option<&'static zbus::blocking::Connection> {
+async fn bus(system: bool) -> Option<zbus::Connection> {
 	use std::sync::OnceLock;
-	use zbus::blocking::{Connection, connection::Builder};
-	static SESSION: OnceLock<Connection> = OnceLock::new();
-	static SYSTEM: OnceLock<Connection> = OnceLock::new();
-	let cell = if system { &SYSTEM } else { &SESSION };
-	if let Some(bus) = cell.get() {
-		return Some(bus);
-	}
-	let builder = if system {
-		Builder::system()
+	use tokio::sync::OnceCell;
+	static SESSION: OnceLock<OnceCell<zbus::Connection>> = OnceLock::new();
+	static SYSTEM: OnceLock<OnceCell<zbus::Connection>> = OnceLock::new();
+	let cell = if system {
+		SYSTEM.get_or_init(OnceCell::new)
 	} else {
-		Builder::session()
+		SESSION.get_or_init(OnceCell::new)
 	};
-	let connection = builder
-		.ok()?
-		.method_timeout(Duration::from_secs(2))
-		.build()
-		.ok()?;
-	Some(cell.get_or_init(move || connection))
+	cell.get_or_try_init(|| async {
+		let builder = if system {
+			zbus::connection::Builder::system()
+		} else {
+			zbus::connection::Builder::session()
+		};
+		builder.method_timeout(Duration::from_secs(2)).build().await
+	})
+	.await
+	.ok()
+	.cloned()
 }
 
 /// Both D-Bus idle services answer in milliseconds; Mutter as u64, KDE as u32.
 #[cfg(target_os = "linux")]
-fn session_bus_idle(
+async fn session_bus_idle(
 	destination: &'static str,
 	path: &'static str,
 	interface: &'static str,
 	method: &'static str,
 ) -> Option<Duration> {
-	let reply = bus(false)?
+	let bus = bus(false).await?;
+	let reply = bus
 		.call_method(Some(destination), path, Some(interface), method, &())
+		.await
 		.ok()?;
 	let body = reply.body();
 	let millis = body

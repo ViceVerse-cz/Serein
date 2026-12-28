@@ -190,7 +190,7 @@ impl Tray {
 					dbus.name_has_owner("org.kde.StatusNotifierWatcher".try_into().unwrap()).await
 				}) => matches!(result, Ok(Ok(true))),
 			};
-			if !host_present || handle.is_closed() {
+			if !host_present || handle.is_stopped() {
 				worker_events.push(Event::Unavailable);
 				let _ = tokio::time::timeout(Duration::from_secs(2), handle.shutdown()).await;
 				return;
@@ -536,7 +536,7 @@ impl ksni::Tray for Item {
 			data,
 		}]
 	}
-	fn activate(&mut self, _x: i32, _y: i32) {
+	fn activate(&mut self, _x: i32, _y: i32, _xdg_token: Option<String>) {
 		self.events.push(Event::Show);
 	}
 	fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
@@ -561,7 +561,7 @@ impl ksni::Tray for Item {
 					label: label.replace('_', "__"),
 					enabled,
 					checked,
-					activate: Box::new(move |item: &mut Self| item.events.push(event)),
+					activate: Box::new(move |item: &mut Self, _| item.events.push(event)),
 					..Default::default()
 				}
 				.into(),
@@ -573,7 +573,7 @@ impl ksni::Tray for Item {
 				} => StandardItem {
 					label: label.replace('_', "__"),
 					enabled,
-					activate: Box::new(move |item: &mut Self| item.events.push(event)),
+					activate: Box::new(move |item: &mut Self, _| item.events.push(event)),
 					..Default::default()
 				}
 				.into(),
@@ -583,9 +583,9 @@ impl ksni::Tray for Item {
 	/// Keeps the item registered with ksni while the host is gone. If no host returns within
 	/// [`HOST_RETURN_GRACE`], the tray waits for one and reports itself unavailable. A host
 	/// that refuses the item is not asked again, so the tray then stays unavailable.
-	fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+	fn tray_unavailable(&self, reason: ksni::Error) -> bool {
 		let lost = match reason {
-			ksni::OfflineReason::No => WAITING_FOR_HOST,
+			ksni::Error::NoWatcher | ksni::Error::NoHost => WAITING_FOR_HOST,
 			_ => UNAVAILABLE,
 		};
 		let loss = self.events.bump_generation();
@@ -621,7 +621,7 @@ impl ksni::Tray for Item {
 		true
 	}
 	/// Makes a tray waiting for a host available again. ksni registers the item itself.
-	fn watcher_online(&self) {
+	fn tray_available(&self) {
 		let mut current = self.events.availability.load(Ordering::Acquire);
 		loop {
 			let state = current as u8;

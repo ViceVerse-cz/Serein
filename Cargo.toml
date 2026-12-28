@@ -240,6 +240,12 @@ gpu-allocator = { path = "vendor/gpu-allocator" }
 hpke-rs = { path = "vendor/hpke-rs" }
 # Native DAVE does not need OpenMLS browser timers; see vendor/davey/SEREIN-PATCH.md.
 davey = { path = "vendor/davey" }
+# zbus 6 ports of the accessibility stack's zbus 5 crates (see their SEREIN-PATCH.md).
+accesskit_unix = { path = "vendor/accesskit-unix" }
+atspi-common = { path = "vendor/atspi-common" }
+atspi-proxies = { path = "vendor/atspi-proxies" }
+# zbus 6 port of accesskit_atspi_common 0.21.1 (see vendor/accesskit-atspi-common/SEREIN-PATCH.md).
+accesskit_atspi_common = { path = "vendor/accesskit-atspi-common" }
 
 # Linux login uses GTK4/WebKit6; exclude obsolete GTK3 declarations from the lockfile.
 wry = { path = "vendor/wry" }

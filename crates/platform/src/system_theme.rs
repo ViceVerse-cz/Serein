@@ -99,8 +99,8 @@ async fn portal(publish: &impl Fn(bool)) -> bool {
 	use ashpd::desktop::settings::Settings;
 	use tokio::time::timeout;
 	let Ok(Ok(settings)) = timeout(PORTAL_TIMEOUT, async {
-		let connection = ashpd::zbus::connection::Builder::session()?
-			.max_queued(8)
+		let connection = ashpd::zbus::connection::Builder::session()
+			.max_queued(std::num::NonZeroUsize::new(8).unwrap())
 			.build()
 			.await?;
 		Settings::with_connection(connection).await

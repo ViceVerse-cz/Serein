@@ -617,8 +617,8 @@ async fn portal(
 		wake();
 		return Ok(true);
 	}
-	let connection = ashpd::zbus::connection::Builder::session()?
-		.max_queued(16)
+	let connection = ashpd::zbus::connection::Builder::session()
+		.max_queued(std::num::NonZeroUsize::new(16).unwrap())
 		.build()
 		.await?;
 	// A host install has no portal app ID until this connection registers one; Flatpak skips
