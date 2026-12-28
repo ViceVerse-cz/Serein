@@ -4238,6 +4238,10 @@ updates-shows-update-banner-update-available = Đã có bản cập nhật
 updates-shows-update-banner-updating = Đang cập nhật…
 # Context: update_banner
 updates-update-banner-dismiss-update = Loại bỏ cập nhật
+# Context: update_install
+updates-update-install-newer-copy = Bản Serein sắp bị thay thế mới hơn bản cập nhật này. Hãy thoát bản này và mở bản đã cài đặt.
+# Context: update_install
+updates-update-install-version-check = Không thể so sánh bản cập nhật với bản Serein đã cài đặt.
 # Context: update_settings
 updates-update-settings-auto-update = Tự động cập nhật
 # Context: update_settings

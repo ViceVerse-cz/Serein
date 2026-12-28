@@ -4183,6 +4183,10 @@ updates-shows-update-banner-update-available = Atualização disponível
 updates-shows-update-banner-updating = Atualizando…
 # Context: update_banner
 updates-update-banner-dismiss-update = Ignorar atualização
+# Context: update_install
+updates-update-install-newer-copy = A cópia do Serein que seria substituída é mais recente que esta atualização. Encerre esta cópia e abra a instalada.
+# Context: update_install
+updates-update-install-version-check = Não foi possível comparar a atualização com a cópia instalada do Serein.
 # Context: update_settings
 updates-update-settings-auto-update = Atualização automática
 # Context: update_settings

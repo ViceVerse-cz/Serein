@@ -4199,6 +4199,10 @@ updates-shows-update-banner-update-available = 有可用更新
 updates-shows-update-banner-updating = 更新中…
 # Context: update_banner
 updates-update-banner-dismiss-update = 关闭更新提示
+# Context: update_install
+updates-update-install-newer-copy = 将被替换的 Serein 副本比此更新版本新。请退出当前副本，打开已安装的副本。
+# Context: update_install
+updates-update-install-version-check = 无法将此更新与已安装的 Serein 副本进行比较。
 # Context: update_settings
 updates-update-settings-auto-update = 自动更新
 # Context: update_settings

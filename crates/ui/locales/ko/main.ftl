@@ -4127,6 +4127,10 @@ updates-shows-update-banner-update-available = 업데이트 가능
 updates-shows-update-banner-updating = 업데이트 중…
 # Context: update_banner
 updates-update-banner-dismiss-update = 업데이트 알림 닫기
+# Context: update_install
+updates-update-install-newer-copy = 교체하려는 Serein 사본이 이 업데이트보다 최신입니다. 이 사본을 종료하고 설치된 사본을 여세요.
+# Context: update_install
+updates-update-install-version-check = 업데이트를 설치된 Serein 사본과 비교할 수 없습니다.
 # Context: update_settings
 updates-update-settings-auto-update = 자동 업데이트
 # Context: update_settings

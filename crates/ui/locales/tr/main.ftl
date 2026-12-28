@@ -4173,6 +4173,10 @@ updates-shows-update-banner-update-available = Güncelleme mevcut
 updates-shows-update-banner-updating = Güncelleniyor…
 # Context: update_banner
 updates-update-banner-dismiss-update = Güncellemeyi reddet
+# Context: update_install
+updates-update-install-newer-copy = Değiştirilecek Serein kopyası bu güncellemeden daha yeni. Bu kopyadan çıkın ve yüklü olanı açın.
+# Context: update_install
+updates-update-install-version-check = Güncelleme, yüklü Serein kopyasıyla karşılaştırılamadı.
 # Context: update_settings
 updates-update-settings-auto-update = Otomatik güncelleme
 # Context: update_settings

@@ -4064,6 +4064,10 @@ updates-shows-update-banner-update-available = 利用可能なアップデート
 updates-shows-update-banner-updating = 更新中…
 # Context: update_banner
 updates-update-banner-dismiss-update = 更新を閉じる
+# Context: update_install
+updates-update-install-newer-copy = 置き換え先の Serein は、このアップデートより新しいバージョンです。このアプリを終了し、インストール済みの方を開いてください。
+# Context: update_install
+updates-update-install-version-check = アップデートをインストール済みの Serein と比較できませんでした。
 # Context: update_settings
 updates-update-settings-auto-update = 自動更新
 # Context: update_settings

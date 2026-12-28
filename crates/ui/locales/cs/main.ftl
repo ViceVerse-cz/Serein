@@ -4202,6 +4202,10 @@ updates-shows-update-banner-update-available = Aktualizace k dispozici
 updates-shows-update-banner-updating = Aktualizace…
 # Context: update_banner
 updates-update-banner-dismiss-update = Zavřít aktualizaci
+# Context: update_install
+updates-update-install-newer-copy = Kopie Sereinu, která by se nahradila, je novější než tato aktualizace. Ukončete tuto kopii a otevřete tu nainstalovanou.
+# Context: update_install
+updates-update-install-version-check = Aktualizaci se nepodařilo porovnat s nainstalovanou kopií Sereinu.
 # Context: update_settings
 updates-update-settings-auto-update = Automatická aktualizace
 # Context: update_settings

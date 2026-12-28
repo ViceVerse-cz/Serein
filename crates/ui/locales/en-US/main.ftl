@@ -4244,6 +4244,10 @@ updates-shows-update-banner-update-available = Update available
 updates-shows-update-banner-updating = Updating…
 # Context: update_banner
 updates-update-banner-dismiss-update = Dismiss update
+# Context: update_install
+updates-update-install-newer-copy = The Serein copy being replaced is newer than this update. Quit this copy and open the installed one.
+# Context: update_install
+updates-update-install-version-check = Could not compare the update with the installed copy of Serein.
 # Context: update_settings
 updates-update-settings-auto-update = Auto update
 # Context: update_settings
