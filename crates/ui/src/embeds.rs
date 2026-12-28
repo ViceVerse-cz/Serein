@@ -2123,6 +2123,32 @@ mod tests {
 				assert!(requests[0].ends_with(&format!("a%20b.{extension}")));
 			}
 		}
+		// A direct provider clip has a narrower limit than a Discord proxy.
+		// Its raw URL passes provider validation but the encoded rendition does not.
+		let provider = Embed {
+			kind: "gifv".into(),
+			image: None,
+			video: Some(model::EmbedMedia {
+				url: Some(format!("https://c.tenor.com/{}.mp4", "<".repeat(170))),
+				proxy_url: None,
+				..rejected.clone()
+			}),
+			..embed.clone()
+		};
+		for animate in [false, true] {
+			assert!(inline_image(&provider).is_none());
+			assert_eq!(render(&provider, animate), (Vec::new(), true));
+			let mut with_proxy = provider.clone();
+			with_proxy.video.as_mut().unwrap().proxy_url = Some(format!("{prefix}clip.mp4"));
+			let (requests, _) = render(&with_proxy, animate);
+			assert_eq!(requests.len(), 1);
+			assert!(requests[0].ends_with(&format!("{prefix}clip.mp4")));
+			let mut short = provider.clone();
+			short.video.as_mut().unwrap().url = Some("https://c.tenor.com/a<b.mp4".into());
+			let (requests, _) = render(&short, animate);
+			assert_eq!(requests.len(), 1);
+			assert!(requests[0].ends_with("https://c.tenor.com/a%3Cb.mp4"));
+		}
 		// Raw service artwork embeds, without special inline body reconstruction.
 		for (kind, source) in [
 			("image", "https://cdn.discordapp.com/stickers/7.gif"),

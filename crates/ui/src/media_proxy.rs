@@ -12,11 +12,22 @@ pub fn embed_media_url(source: &str) -> Option<url::Url> {
 /// Whether the media worker can read an actual motion file as a still or animation.
 /// Hosted player pages are never media sources.
 pub fn is_clip_source(source: &str) -> bool {
+	canonical_admitted(source, clip_route)
+}
+
+fn clip_route(source: &str) -> bool {
 	crate::is_motion_video(source)
 		&& (embed_media_url(source).is_some()
 			|| model::valid_gif_url(source)
 			|| model::valid_gif_video_source(source))
-		&& Source::canonical(source).is_some()
+}
+
+/// Keep raw trust checks and apply the same route checks to the actual rendition
+/// identity: URL serialization can change a provider's path or byte length.
+fn canonical_admitted(source: &str, allowed: impl Fn(&str) -> bool) -> bool {
+	allowed(source)
+		&& Source::canonical(source)
+			.is_some_and(|canonical| canonical.as_str() == source || allowed(canonical.as_str()))
 }
 
 /// A poster-less video has an admitted clip to render, rather than a hosted player page.
@@ -105,11 +116,13 @@ pub(crate) fn is_preview_source(source: &str) -> bool {
 	if crate::is_motion_video(source) {
 		return is_clip_source(source);
 	}
-	(proxy_base(source).is_some()
-		|| provider_image(source)
-		|| emoji_media(source).is_some()
-		|| is_direct_gif_url(source))
-		&& Source::canonical(source).is_some()
+	canonical_admitted(source, |source| {
+		!crate::is_motion_video(source)
+			&& (proxy_base(source).is_some()
+				|| provider_image(source)
+				|| emoji_media(source).is_some()
+				|| is_direct_gif_url(source))
+	})
 }
 
 /// Keep empty placeholders, but don't let an unfetchable image suppress a browser link.
