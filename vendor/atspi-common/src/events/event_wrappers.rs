@@ -206,9 +206,10 @@ impl EventWrapperMessageConversion for KeyboardEvents {
 					)?))
 				} else {
 					Err(AtspiError::SignatureMatch(format!(
-						"signature mismatch: expected: {}, signal body: {}",
+						"signature mismatch: expected: {} or {}, signal body: {}",
+						EventBody::SIGNATURE,
+						EventBodyQtBorrowed::SIGNATURE,
 						msg.body().signature(),
-						<ModifiersEvent as MessageConversion>::Body::SIGNATURE,
 					)))
 				}
 			}
