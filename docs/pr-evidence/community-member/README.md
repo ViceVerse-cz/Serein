@@ -1,6 +1,6 @@
 # Community member UI evidence
 
-Captured from source commit  in a local Linux Cloud build of the standalone eframe/WGPU evidence renderer. The renderer used Serein’s actual MessagingUi and the desktop’s existing offline onboarding fixture, with Xvfb and Vulkan llvmpipe at 1× scale. It used synthetic data and no Discord account. The packaged desktop application was outside this capture.
+Captured from source commit `40f7fa5ceef08460e44e536a5b06dda167c0bd46` in a local Linux Cloud build of the standalone eframe/WGPU evidence renderer. The renderer used Serein’s actual MessagingUi and the desktop’s existing offline onboarding fixture, with Xvfb and Vulkan llvmpipe at 1× scale. It used synthetic data and no Discord account. The packaged desktop application was outside this capture.
 
 | Screenshot | Viewport | Observed state |
 | --- | --- | --- |
