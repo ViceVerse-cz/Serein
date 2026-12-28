@@ -48,14 +48,10 @@ fn drm_cards() -> impl Iterator<Item = std::fs::DirEntry> {
 		})
 }
 
-static AMD_GPU: OnceLock<bool> = OnceLock::new();
-
 pub(super) fn amd_gpu() -> bool {
-	*AMD_GPU.get_or_init(|| {
-		drm_cards().any(|entry| {
-			std::fs::read_to_string(entry.path().join("device/vendor"))
-				.is_ok_and(|vendor| vendor.trim() == "0x1002")
-		})
+	drm_cards().any(|entry| {
+		std::fs::read_to_string(entry.path().join("device/vendor"))
+			.is_ok_and(|vendor| vendor.trim() == "0x1002")
 	})
 }
 
@@ -216,7 +212,7 @@ use std::{
 	borrow::Cow,
 	os::fd::AsRawFd,
 	sync::{
-		Arc, Mutex, OnceLock,
+		Arc, Mutex,
 		atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
 	},
 	time::{Duration, Instant},
