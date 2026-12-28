@@ -96,10 +96,9 @@ async fn session_locked() -> bool {
 				&("org.freedesktop.login1.Session", "LockedHint"),
 			)
 			.await
+		&& let Ok(Variant::Bool(locked)) = reply.body().deserialize::<Variant>()
 	{
-		if let Ok(Variant::Bool(locked)) = reply.body().deserialize::<Variant>() {
-			return locked;
-		}
+		return locked;
 	}
 	if let Some(bus) = bus(false).await
 		&& let Ok(reply) = bus

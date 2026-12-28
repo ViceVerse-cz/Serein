@@ -4,7 +4,7 @@ use crate::events::registry::{EventListenerDeregisteredEvent, EventListenerRegis
 #[cfg(feature = "zbus")]
 use crate::events::traits::{EventWrapperMessageConversion, TryFromMessage};
 #[cfg(feature = "zbus")]
-use crate::events::MessageConversion;
+use crate::events::{EventBody, EventBodyQtBorrowed, MessageConversion};
 use crate::{
 	error::AtspiError,
 	events::{
@@ -196,7 +196,21 @@ impl EventWrapperMessageConversion for KeyboardEvents {
 			.ok_or(AtspiError::MemberMatch("Event without member".into()))?;
 		match member.as_str() {
 			ModifiersEvent::DBUS_MEMBER => {
-				Ok(KeyboardEvents::Modifiers(ModifiersEvent::from_message_unchecked(msg, hdr)?))
+				use crate::events::traits::MessageConversion;
+				use zbus::zvariant::Type;
+				let body = msg.body();
+				let signature = body.signature();
+				if signature == EventBody::SIGNATURE || signature == EventBodyQtBorrowed::SIGNATURE {
+					Ok(KeyboardEvents::Modifiers(ModifiersEvent::from_message_unchecked(
+						msg, hdr,
+					)?))
+				} else {
+					Err(AtspiError::SignatureMatch(format!(
+						"signature mismatch: expected: {}, signal body: {}",
+						msg.body().signature(),
+						<ModifiersEvent as MessageConversion>::Body::SIGNATURE,
+					)))
+				}
 			}
 			_ => Err(AtspiError::MemberMatch("No matching member for Keyboard".into())),
 		}
