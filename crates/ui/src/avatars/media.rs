@@ -1796,7 +1796,7 @@ impl Avatars {
 			..Default::default()
 		};
 		!matches!(
-			self.paint_media(ui, &media, None, rect, native, demo, Surface::Tile),
+			self.paint_media(ui, &media, None, None, rect, native, demo, Surface::Tile),
 			Quality::Placeholder { .. }
 		)
 	}
@@ -1846,17 +1846,20 @@ impl Avatars {
 		demo: bool,
 		surface: Surface,
 	) -> Shown {
-		self.show_media_with(ui, media, None, max_size, demo, surface)
+		self.show_media_with(ui, media, None, None, max_size, demo, surface)
 	}
 
 	/// Like `show_media`, with `motion` naming separate media that plays the same picture,
 	/// such as a GIF embed's clip behind its poster. With Animate GIFs off, a hovered or
 	/// opened picture plays from `motion` (or from `media` itself when `None`).
+	/// `fallback` contributes cached stills only while the primary source loads.
+	#[allow(clippy::too_many_arguments)]
 	pub(crate) fn show_media_with(
 		&mut self,
 		ui: &mut egui::Ui,
 		media: &model::EmbedMedia,
 		motion: Option<&model::EmbedMedia>,
+		fallback: Option<&model::EmbedMedia>,
 		max_size: egui::Vec2,
 		demo: bool,
 		surface: Surface,
@@ -1887,7 +1890,7 @@ impl Avatars {
 		};
 		let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
 		let quality = if ui.is_rect_visible(rect) {
-			self.paint_media(ui, media, motion, rect, native, demo, surface)
+			self.paint_media(ui, media, motion, fallback, rect, native, demo, surface)
 		} else {
 			Quality::Placeholder { failed: false }
 		};
@@ -2034,6 +2037,7 @@ impl Avatars {
 		ui: &mut egui::Ui,
 		media: &model::EmbedMedia,
 		motion: Option<&model::EmbedMedia>,
+		fallback: Option<&model::EmbedMedia>,
 		rect: egui::Rect,
 		native: Option<[u32; 2]>,
 		demo: bool,
@@ -2181,6 +2185,46 @@ impl Avatars {
 				base = Some(shown);
 				fade = None;
 				quality = alt_choice.quality;
+			}
+		}
+		// A different admitted moving source may still be loading. Reuse already
+		// decoded stills without requesting another source or replacing the
+		// primary request. Prefer the same display order as a normal still.
+		if base.is_none()
+			&& let Some(fallback) = fallback
+		{
+			for raw in [fallback.proxy_url.as_deref(), fallback.url.as_deref()]
+				.into_iter()
+				.flatten()
+			{
+				if is_motion_video(raw) && !crate::media_proxy::is_clip_source(raw) {
+					continue;
+				}
+				let Some(fallback_source) = self.media.source(raw) else {
+					continue;
+				};
+				if fallback_source == source {
+					continue;
+				}
+				let index = self
+					.media
+					.slots
+					.get(&fallback_source)
+					.and_then(|slot| choose(slot, Motion::Still, size, now).base);
+				if let Some(index) = index {
+					base = self
+						.media
+						.texture(&fallback_source, index, ui.ctx(), false, paint_only, lane)
+						.0;
+					if base.is_some() {
+						quality = if matches!(quality, Quality::Placeholder { failed: true }) {
+							Quality::Degraded
+						} else {
+							Quality::Upgrading
+						};
+						break;
+					}
+				}
 			}
 		}
 		self.record_paint_only_delay(next_delay);

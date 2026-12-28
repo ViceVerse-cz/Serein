@@ -2386,6 +2386,7 @@ impl Avatars {
 			ui,
 			media.unwrap_or(&model::EmbedMedia::default()),
 			motion,
+			self.animate_gifs.then_some(still).flatten(),
 			size,
 			demo,
 			Surface::Inline,
@@ -4153,6 +4154,73 @@ mod tests {
 			images.take_requests().is_empty(),
 			"a rejected animation must not be retried"
 		);
+	}
+
+	#[test]
+	fn gifv_keeps_original_opening_frame_while_proxy_loads() {
+		let ctx = egui::Context::default();
+		let mut images = Avatars::default();
+		images.set_animation(true);
+		let original = "https://media.tenor.com/synthetic/clip.mp4";
+		let proxy = "https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/media.tenor.com/synthetic/clip.mp4";
+		let embed = model::Embed {
+			kind: "gifv".into(),
+			video: Some(model::EmbedMedia {
+				url: Some(original.into()),
+				proxy_url: Some(proxy.into()),
+				width: 64,
+				height: 32,
+				..Default::default()
+			}),
+			..Default::default()
+		};
+		let frame = |images: &mut Avatars| {
+			ctx.run_ui(Default::default(), |ui| {
+				images.show_gif_embed(ui, &embed, None, egui::vec2(320.0, 320.0), false);
+			})
+		};
+		let painted = |output: &egui::FullOutput, texture: egui::TextureId| {
+			output.shapes.iter().any(|shape| {
+				matches!(&shape.shape,
+				egui::Shape::Rect(rect) if rect.fill_texture_id() == texture)
+			})
+		};
+		frame(&mut images).drop_without_applying_deltas();
+		let original_key = format!("media:ia:64x32:{original}");
+		assert_eq!(images.take_requests(), [original_key.clone()]);
+		let opening = ColorImage::filled([2, 1], egui::Color32::RED);
+		images.accept(&ctx, original_key.clone(), Some(opening.clone()));
+		let original_texture = images.texture_id(&original_key).unwrap();
+		images.accept_animation(
+			original_key,
+			vec![(Duration::from_secs(1), Arc::new(opening))],
+		);
+		let proxy_key = format!("media:ia:64x32:{proxy}");
+		let output = frame(&mut images);
+		assert!(
+			painted(&output, original_texture),
+			"original opening frame must remain visible while proxy loads"
+		);
+		output.drop_without_applying_deltas();
+		assert_eq!(images.take_requests(), [proxy_key.clone()]);
+		let output = frame(&mut images);
+		assert!(painted(&output, original_texture));
+		output.drop_without_applying_deltas();
+		assert!(
+			images.take_requests().is_empty(),
+			"pending proxy must not be requested again"
+		);
+		images.accept(
+			&ctx,
+			proxy_key.clone(),
+			Some(ColorImage::filled([2, 1], egui::Color32::BLUE)),
+		);
+		let proxy_texture = images.texture_id(&proxy_key).unwrap();
+		let output = frame(&mut images);
+		assert!(painted(&output, proxy_texture));
+		assert!(!painted(&output, original_texture));
+		output.drop_without_applying_deltas();
+		assert!(images.take_requests().is_empty());
 	}
 
 	#[test]
