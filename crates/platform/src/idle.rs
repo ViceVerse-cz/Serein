@@ -86,8 +86,8 @@ fn session_locked() -> bool {
 #[cfg(target_os = "linux")]
 async fn session_locked() -> bool {
 	use zbus::Variant;
-	if let Some(bus) = bus(true).await {
-		if let Ok(reply) = bus
+	if let Some(bus) = bus(true).await
+		&& let Ok(reply) = bus
 			.call_method(
 				Some("org.freedesktop.login1"),
 				"/org/freedesktop/login1/session/auto",
@@ -96,14 +96,13 @@ async fn session_locked() -> bool {
 				&("org.freedesktop.login1.Session", "LockedHint"),
 			)
 			.await
-		{
-			if let Ok(Variant::Bool(locked)) = reply.body().deserialize::<Variant>() {
-				return locked;
-			}
+	{
+		if let Ok(Variant::Bool(locked)) = reply.body().deserialize::<Variant>() {
+			return locked;
 		}
 	}
-	if let Some(bus) = bus(false).await {
-		if let Ok(reply) = bus
+	if let Some(bus) = bus(false).await
+		&& let Ok(reply) = bus
 			.call_method(
 				Some("org.freedesktop.ScreenSaver"),
 				"/org/freedesktop/ScreenSaver",
@@ -112,9 +111,8 @@ async fn session_locked() -> bool {
 				&(),
 			)
 			.await
-		{
-			return reply.body().deserialize::<bool>().unwrap_or(false);
-		}
+	{
+		return reply.body().deserialize::<bool>().unwrap_or(false);
 	}
 	false
 }
@@ -318,9 +316,9 @@ async fn bus(system: bool) -> Option<zbus::Connection> {
 	static SESSION: OnceLock<OnceCell<zbus::Connection>> = OnceLock::new();
 	static SYSTEM: OnceLock<OnceCell<zbus::Connection>> = OnceLock::new();
 	let cell = if system {
-		SYSTEM.get_or_init(|| OnceCell::new())
+		SYSTEM.get_or_init(OnceCell::new)
 	} else {
-		SESSION.get_or_init(|| OnceCell::new())
+		SESSION.get_or_init(OnceCell::new)
 	};
 	cell.get_or_try_init(|| async {
 		let builder = if system {
