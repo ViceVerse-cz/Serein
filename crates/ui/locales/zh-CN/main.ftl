@@ -7102,6 +7102,7 @@ server-file-image-prepare-error = 无法准备图像。
 server-file-manage-denied = 你已无权管理此服务器。
 server-guide-response-invalid = 服务器指南的响应无效。
 server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
+server-guide-history-full = 本次会话已达到安全历史记录上限，指南任务的自动完成已暂停。请在官方客户端中查看进度。
 server-members-ban-partial-error = Discord 未能封禁部分所选成员。
 
 channels-roles-discard = 放弃更改

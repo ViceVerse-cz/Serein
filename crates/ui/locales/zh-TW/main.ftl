@@ -7102,6 +7102,7 @@ server-file-image-prepare-error = 無法準備圖片。
 server-file-manage-denied = 你已無權管理此伺服器。
 server-guide-response-invalid = 伺服器指南的回應無效。
 server-guide-queue-error = 無法將伺服器指南請求加入佇列。請再試一次。
+server-guide-history-full = 本次工作階段已達安全歷史記錄上限，指南任務的自動完成已暫停。請在官方用戶端查看進度。
 server-members-ban-partial-error = Discord 未能封鎖部分選取的成員。
 
 channels-roles-discard = 捨棄變更

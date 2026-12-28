@@ -357,15 +357,17 @@ fn recovered_dispatch_rechecks_permission_and_does_not_replay() {
 	gate(&mut state, false);
 	let (read, _) = poll(&mut state, None).unwrap();
 	assert!(state.guide_command_allowed(GUILD, read));
-	// A fresh member observation may become unknown or ineligible before dispatch.
+	// A fresh authoritative snapshot may omit the member while guide stays enabled.
 	apply(
 		&mut state,
 		Event::Onboarding(onboarding::Event::Gates {
-			snapshot: false,
+			snapshot: true,
 			gates: vec![GuildGate {
 				guild: GUILD,
 				features: Some(Features {
 					community: true,
+					onboarding: true,
+					guide: true,
 					..Default::default()
 				}),
 				member: None,
@@ -374,6 +376,8 @@ fn recovered_dispatch_rechecks_permission_and_does_not_replay() {
 			}],
 		}),
 	);
+	assert!(state.server_pages(GUILD).guide);
+	assert!(!state.new_member(GUILD));
 	assert!(!state.guide_command_allowed(GUILD, read));
 	state.command_rejected(Command::Onboarding {
 		guild: GUILD,
@@ -400,6 +404,28 @@ fn recovered_dispatch_rechecks_permission_and_does_not_replay() {
 		panic!("queued task")
 	};
 	assert!(state.guide_command_allowed(GUILD, request));
+	apply(
+		&mut state,
+		Event::Onboarding(onboarding::Event::Gates {
+			snapshot: true,
+			gates: vec![GuildGate {
+				guild: GUILD,
+				features: Some(Features {
+					community: true,
+					onboarding: true,
+					guide: true,
+					..Default::default()
+				}),
+				member: None,
+				level: None,
+				look: None,
+			}],
+		}),
+	);
+	assert!(state.server_pages(GUILD).guide);
+	assert!(!state.guide_command_allowed(GUILD, request));
+	gate(&mut state, false);
+	assert!(state.guide_command_allowed(GUILD, request));
 	permissions(&mut state, false);
 	assert!(!state.guide_command_allowed(GUILD, request));
 	// Exactly the desktop rejection path; a late result for that same request is ignored.
@@ -423,5 +449,368 @@ fn recovered_dispatch_rechecks_permission_and_does_not_replay() {
 	assert!(
 		poll(&mut state, None).is_none(),
 		"rejected/ambiguous completion must not replay"
+	);
+}
+
+fn prompts() -> model::onboarding::Onboarding {
+	use model::onboarding::{Onboarding, Prompt, PromptOption};
+	Onboarding {
+		prompts: vec![Prompt {
+			id: Id(10),
+			title: "Choose".into(),
+			single_select: false,
+			required: false,
+			joining: false,
+			fresh: false,
+			options: vec![PromptOption {
+				id: Id(11),
+				title: "Option".into(),
+				description: None,
+				emoji: None,
+				roles: vec![],
+				channels: vec![],
+				members: None,
+			}],
+		}],
+		responses: vec![],
+		responses_known: true,
+		default_channels: vec![],
+	}
+}
+fn outage(state: &mut State) {
+	apply(
+		state,
+		Event::Permissions(permissions::Event::TemporarilyUnavailableGuild(GUILD)),
+	);
+}
+fn recover(state: &mut State) {
+	permissions(state, true);
+	gate(state, false);
+}
+#[test]
+fn outage_preserves_unsent_draft_only_after_authoritative_read() {
+	let mut state = state();
+	gate(&mut state, false);
+	let (r, server_guide::Action::Prompts) =
+		poll(&mut state, Some(server_guide::Page::Customize)).unwrap()
+	else {
+		panic!("questions");
+	};
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Prompts(Some(Box::new(prompts()))),
+	);
+	state.choose_answer(GUILD, Id(10), Id(11));
+	outage(&mut state);
+	assert!(!state.can_save_answers(GUILD));
+	assert!(
+		state
+			.server_guide(GUILD)
+			.is_some_and(|e| e.unsaved() && e.prompts.is_none())
+	);
+	recover(&mut state);
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+	let mut unknown = prompts();
+	unknown.responses_known = false;
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Prompts(Some(Box::new(unknown))),
+	);
+	assert!(!state.can_save_answers(GUILD));
+	state.retry_server_guide(GUILD);
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Prompts(Some(Box::new(prompts()))),
+	);
+	assert_eq!(state.server_guide(GUILD).unwrap().chosen, [Id(11)]);
+	assert!(state.can_save_answers(GUILD));
+	state.discard_answers(GUILD);
+	assert!(!state.can_save_answers(GUILD));
+}
+#[test]
+fn outage_marks_an_inflight_answer_or_confirmation_ambiguous() {
+	for acknowledged in [false, true] {
+		let mut state = state();
+		gate(&mut state, false);
+		let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+		respond(
+			&mut state,
+			r,
+			server_guide::Outcome::Prompts(Some(Box::new(prompts()))),
+		);
+		state.choose_answer(GUILD, Id(10), Id(11));
+		let Command::Onboarding { request, .. } = state.save_answers(GUILD).unwrap() else {
+			panic!("save");
+		};
+		if acknowledged {
+			respond(&mut state, request, server_guide::Outcome::Written);
+		}
+		outage(&mut state);
+		assert!(state.server_guide(GUILD).unwrap().prompts_error.is_some());
+		recover(&mut state);
+		assert!(state.save_answers(GUILD).is_none());
+		// An ordinary guide read may be pending, but no replay of an Answer or Confirm.
+		if let Some((r, action)) = poll(&mut state, Some(server_guide::Page::Customize)) {
+			assert!(matches!(action, server_guide::Action::Load { .. }));
+			respond(
+				&mut state,
+				r,
+				server_guide::Outcome::Guide(Box::new(guide())),
+			);
+		}
+		state.retry_server_guide(GUILD);
+		let (r, server_guide::Action::Prompts) =
+			poll(&mut state, Some(server_guide::Page::Customize)).unwrap()
+		else {
+			panic!("manual read");
+		};
+		respond(
+			&mut state,
+			r,
+			server_guide::Outcome::Prompts(Some(Box::new(prompts()))),
+		);
+		assert!(!state.can_save_answers(GUILD));
+	}
+}
+#[test]
+fn rotating_guide_tasks_stop_at_bounded_attempt_history_without_replay() {
+	let mut state = state();
+	// Synthetic demo navigation permits arbitrary new task identifiers without touching a real account.
+	state.demo = true;
+	for n in 1..=101 {
+		if n == 2 {
+			state.selected = None;
+			gate(&mut state, false);
+			let (r, _) = poll(&mut state, Some(server_guide::Page::Guide)).unwrap();
+			let mut prior = guide();
+			prior.tasks.truncate(1);
+			prior.tasks[0].channel = Id(1001);
+			respond(&mut state, r, server_guide::Outcome::Guide(Box::new(prior)));
+			state.selected = Some(Id(1001));
+			assert!(
+				poll(&mut state, None).is_none(),
+				"ambiguous old ID cannot replay on reappearance"
+			);
+			outage(&mut state);
+		}
+		state.selected = None;
+		gate(&mut state, false);
+		let (r, _) = poll(&mut state, Some(server_guide::Page::Guide)).unwrap();
+		let mut g = guide();
+		g.tasks.truncate(1);
+		g.tasks[0].channel = Id(1000 + n);
+		respond(&mut state, r, server_guide::Outcome::Guide(Box::new(g)));
+		state.selected = Some(Id(1000 + n));
+		let cmd = poll(&mut state, None);
+		if n <= 100 {
+			let (r, server_guide::Action::Complete(id)) = cmd.expect("attempt below cap") else {
+				panic!("complete");
+			};
+			assert_eq!(id, Id(1000 + n));
+			// Leave the acknowledgement ambiguous; no previous task may be replayed.
+			apply(
+				&mut state,
+				Event::Onboarding(onboarding::Event::Guide {
+					guild: GUILD,
+					request: r,
+					result: Err(client_core::auth::Failure::Network),
+				}),
+			);
+		} else {
+			assert!(cmd.is_none(), "history limit");
+		}
+		outage(&mut state);
+	}
+	assert!(state.guide_completion_history_full(GUILD));
+	assert!(!state.guide_completion_history_full(Id(200)));
+	let mut other = guild();
+	other.id = Id(200);
+	state.guilds.push(other);
+	state.invalidate_navigation();
+	let mut other_gate = state
+		.onboarding
+		.gates
+		.get(&GUILD)
+		.copied()
+		.unwrap_or_default();
+	other_gate.features = Features {
+		community: true,
+		guide: true,
+		onboarding: true,
+		..Default::default()
+	};
+	other_gate.member = Some(MemberGate {
+		pending: false,
+		flags: 0,
+		joined_at: Some(
+			std::time::SystemTime::now()
+				.duration_since(std::time::UNIX_EPOCH)
+				.unwrap()
+				.as_secs() as i64
+				- 60,
+		),
+	});
+	state.onboarding.gates.insert(Id(200), other_gate);
+	state.selected = None;
+	let Command::Onboarding { request, .. } = state
+		.poll_server_guide(Some(Id(200)), Some(server_guide::Page::Guide))
+		.unwrap()
+	else {
+		panic!("other guide")
+	};
+	let g = guide();
+	apply(
+		&mut state,
+		Event::Onboarding(onboarding::Event::Guide {
+			guild: Id(200),
+			request,
+			result: Ok(server_guide::Outcome::Guide(Box::new(g))),
+		}),
+	);
+	state.selected = Some(Id(1));
+	assert!(matches!(
+		state.poll_server_guide(Some(Id(200)), None),
+		Some(Command::Onboarding {
+			action: onboarding::Action::Guide(server_guide::Action::Complete(Id(1))),
+			..
+		})
+	));
+}
+
+#[test]
+fn definitive_disable_drops_queued_task_even_if_later_reenabled() {
+	let mut state = state();
+	gate(&mut state, false);
+	let (r, _) = poll(&mut state, None).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Guide(Box::new(guide())),
+	);
+	state.selected = Some(Id(1));
+	assert!(poll(&mut state, None).is_some());
+	state.selected = Some(Id(2));
+	assert!(poll(&mut state, None).is_none());
+	outage(&mut state);
+	state.selected = None;
+	// Definitive feature disable followed by re-enable cannot revive old queued evidence.
+	apply(
+		&mut state,
+		Event::Onboarding(onboarding::Event::Gates {
+			snapshot: false,
+			gates: vec![GuildGate {
+				guild: GUILD,
+				features: Some(Features {
+					community: true,
+					..Default::default()
+				}),
+				member: None,
+				level: None,
+				look: None,
+			}],
+		}),
+	);
+	recover(&mut state);
+	let (r, _) = poll(&mut state, None).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Guide(Box::new(guide())),
+	);
+	assert!(poll(&mut state, None).is_none());
+}
+
+#[test]
+fn outage_does_not_restore_draft_when_current_schema_or_baseline_changed() {
+	for changed in [0, 1, 2] {
+		let mut state = state();
+		gate(&mut state, false);
+		let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+		respond(
+			&mut state,
+			r,
+			server_guide::Outcome::Prompts(Some(Box::new(prompts()))),
+		);
+		state.choose_answer(GUILD, Id(10), Id(11));
+		outage(&mut state);
+		recover(&mut state);
+		let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+		let mut current = prompts();
+		match changed {
+			0 => current.prompts[0].options[0].roles.push(Id(77)),
+			1 => current.prompts[0].id = Id(99),
+			_ => current.responses = vec![Id(11)],
+		}
+		respond(
+			&mut state,
+			r,
+			server_guide::Outcome::Prompts(Some(Box::new(current.clone()))),
+		);
+		let entry = state.server_guide(GUILD).unwrap();
+		assert_eq!(entry.chosen, current.responses);
+		assert!(entry.prompts_error.is_some());
+		assert!(!state.can_save_answers(GUILD));
+	}
+}
+#[test]
+fn attempted_id_survives_actual_guide_cache_eviction() {
+	let mut state = state();
+	state.demo = true;
+	gate(&mut state, false);
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Guide)).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Guide(Box::new(guide())),
+	);
+	state.selected = Some(Id(1));
+	let (r, _) = poll(&mut state, None).unwrap();
+	apply(
+		&mut state,
+		Event::Onboarding(onboarding::Event::Guide {
+			guild: GUILD,
+			request: r,
+			result: Err(client_core::auth::Failure::Network),
+		}),
+	);
+	state.selected = None;
+	let template = state.onboarding.gates[&GUILD];
+	for n in 0..server_guide::MAX_SERVERS {
+		let id = Id(200 + n as u64);
+		let mut g = guild();
+		g.id = id;
+		state.guilds.push(g);
+		state.invalidate_navigation();
+		state.onboarding.gates.insert(id, template);
+		let Command::Onboarding { request, .. } = state
+			.poll_server_guide(Some(id), Some(server_guide::Page::Guide))
+			.unwrap()
+		else {
+			panic!("load")
+		};
+		apply(
+			&mut state,
+			Event::Onboarding(onboarding::Event::Guide {
+				guild: id,
+				request,
+				result: Ok(server_guide::Outcome::Guide(Box::new(guide()))),
+			}),
+		);
+	}
+	assert!(state.server_guide(GUILD).is_none());
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Guide)).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Guide(Box::new(guide())),
+	);
+	state.selected = Some(Id(1));
+	assert!(
+		poll(&mut state, None).is_none(),
+		"evicted guide cannot replay an ambiguous attempted ID"
 	);
 }

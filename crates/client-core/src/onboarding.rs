@@ -321,7 +321,7 @@ impl State {
 		})
 	}
 	pub(crate) fn forget_server_onboarding(&mut self, guild: Id) {
-		self.server_guide.forget(guild);
+		self.server_guide.forget_membership(guild);
 		if self.onboarding.watch == Some(guild) {
 			self.onboarding.watch = None;
 		}
@@ -433,6 +433,13 @@ impl State {
 					self.onboarding.resources.clear();
 				}
 				for update in gates {
+					// Only explicit feature metadata can definitively disable tasks.
+					if update
+						.features
+						.is_some_and(|f| !f.community || !f.onboarding || !f.guide)
+					{
+						self.server_guide.disable_guide_tasks(update.guild);
+					}
 					if update
 						.features
 						.is_some_and(|f| !f.community || !(f.onboarding || f.prompts))

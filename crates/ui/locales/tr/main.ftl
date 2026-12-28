@@ -7092,6 +7092,7 @@ server-file-image-prepare-error = Resim hazırlanamadı.
 server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
 server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
 server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
+server-guide-history-full = Bu oturum güvenli geçmiş sınırına ulaştığı için rehber görevlerinin otomatik tamamlanması duraklatıldı. İlerlemenizi resmî istemciden kontrol edin.
 server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.
 
 channels-roles-discard = Değişiklikleri at

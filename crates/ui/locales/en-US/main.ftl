@@ -7284,6 +7284,7 @@ server-file-image-prepare-error = Could not prepare the image
 server-file-manage-denied = You can no longer manage this server
 server-guide-response-invalid = Server guide response was invalid
 server-guide-queue-error = Server guide was not queued; try again
+server-guide-history-full = Automatic guide completion is paused because this session has reached its safe history limit. Check your progress in the official client.
 server-members-ban-partial-error = Discord could not ban some of these members
 
 channels-roles-discard = Discard

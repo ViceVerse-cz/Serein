@@ -7114,6 +7114,7 @@ server-file-image-prepare-error = 이미지를 준비할 수 없습니다.
 server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습니다.
 server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
 server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
+server-guide-history-full = 이 세션의 안전한 기록 한도에 도달하여 가이드 작업 자동 완료가 일시 중지되었습니다. 공식 클라이언트에서 진행 상황을 확인하세요.
 server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.
 
 channels-roles-discard = 변경 사항 취소

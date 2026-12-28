@@ -7261,6 +7261,7 @@ server-file-image-prepare-error = Nie udało się przygotować obrazu.
 server-file-manage-denied = Nie masz już uprawnień do zarządzania tym serwerem.
 server-guide-response-invalid = Nieprawidłowa odpowiedź dotycząca przewodnika po serwerze.
 server-guide-queue-error = Nie udało się dodać żądania dotyczącego przewodnika po serwerze do kolejki. Spróbuj ponownie.
+server-guide-history-full = Automatyczne kończenie zadań przewodnika jest wstrzymane, ponieważ ta sesja osiągnęła bezpieczny limit historii. Sprawdź postęp w oficjalnym kliencie.
 server-members-ban-partial-error = Nie udało się zbanować części wybranych członków na Discordzie.
 
 channels-roles-discard = Odrzuć zmiany

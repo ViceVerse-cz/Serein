@@ -7233,6 +7233,7 @@ server-file-image-prepare-error = Obrázek se nepodařilo připravit.
 server-file-manage-denied = Tento server už nemůžete spravovat.
 server-guide-response-invalid = Odpověď týkající se průvodce serverem byla neplatná.
 server-guide-queue-error = Požadavek týkající se průvodce serverem se nepodařilo zařadit do fronty. Zkuste to znovu.
+server-guide-history-full = Automatické dokončování úkolů průvodce je pozastaveno, protože tato relace dosáhla bezpečného limitu historie. Zkontrolujte svůj postup v oficiálním klientovi.
 server-members-ban-partial-error = Discord nemohl některým z vybraných členů zakázat přístup.
 
 channels-roles-discard = Zahodit

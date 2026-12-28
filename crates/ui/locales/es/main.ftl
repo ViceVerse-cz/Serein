@@ -7185,6 +7185,7 @@ server-file-image-prepare-error = No se pudo preparar la imagen.
 server-file-manage-denied = Ya no puedes gestionar este servidor.
 server-guide-response-invalid = La respuesta relativa a la guía del servidor no era válida.
 server-guide-queue-error = No se pudo añadir a la cola la solicitud de la guía del servidor. Inténtalo de nuevo.
+server-guide-history-full = La finalización automática de la guía está pausada porque esta sesión alcanzó su límite seguro de historial. Comprueba tu progreso en el cliente oficial.
 server-members-ban-partial-error = Discord no pudo banear a algunos de los miembros seleccionados.
 
 channels-roles-discard = Descartar

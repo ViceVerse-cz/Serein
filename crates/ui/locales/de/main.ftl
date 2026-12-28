@@ -7180,6 +7180,7 @@ server-file-image-prepare-error = Das Bild konnte nicht vorbereitet werden.
 server-file-manage-denied = Du kannst diesen Server nicht mehr verwalten.
 server-guide-response-invalid = Die Antwort zum Server-Guide war ungültig.
 server-guide-queue-error = Die Anfrage zum Server-Guide konnte nicht in die Warteschlange aufgenommen werden. Versuche es erneut.
+server-guide-history-full = Der automatische Abschluss der Guide-Aufgaben ist pausiert, weil diese Sitzung ihr sicheres Verlaufslimit erreicht hat. Prüfe deinen Fortschritt im offiziellen Client.
 server-members-ban-partial-error = Discord konnte einige der ausgewählten Mitglieder nicht bannen.
 
 channels-roles-discard = Verwerfen

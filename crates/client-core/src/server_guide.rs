@@ -12,6 +12,10 @@ use model::{
 
 /// Servers whose guide or questions stay in memory.
 pub const MAX_SERVERS: usize = 8;
+/// Session-only attempts, independent of the evictable guide cache. Never retire an
+/// attempted ID merely because a later guide omits it (it might reappear).
+pub const MAX_ATTEMPTS_PER_GUILD: usize = model::server_guide::MAX_TASKS * 4;
+const MAX_ATTEMPT_GUILDS: usize = 128;
 
 pub enum Action {
 	/// `started` says whether Discord holds progress to read; `full` adds the author and server
@@ -93,8 +97,35 @@ pub struct Entry {
 	finished: Vec<(Id, TaskKind)>,
 	/// A fresh guide and membership are required before queued pre-outage work can resume.
 	suspended: bool,
-	/// Tasks already reported once this session, whatever the outcome.
-	reported: Vec<Id>,
+	/// Only IDs and schema fingerprint of an unsent draft, never stale render data.
+	suspended_draft: Option<SuspendedDraft>,
+}
+struct SuspendedDraft {
+	baseline: Vec<Id>,
+	chosen: Vec<Id>,
+	schema: [u64; 2],
+}
+/// A keyed process-local identity for the full bounded question schema, including
+/// user-visible meaning and grants. Counts and "fresh" are observations, not intent.
+fn prompt_schema(prompts: &Onboarding) -> [u64; 2] {
+	use std::hash::{BuildHasher, Hash, Hasher, RandomState};
+	static KEYS: std::sync::OnceLock<[RandomState; 2]> = std::sync::OnceLock::new();
+	KEYS.get_or_init(|| [RandomState::new(), RandomState::new()])
+		.each_ref()
+		.map(|key| {
+			let mut h = key.build_hasher();
+			prompts.default_channels.hash(&mut h);
+			prompts.prompts.len().hash(&mut h);
+			for p in &prompts.prompts {
+				(p.id, &p.title, p.single_select, p.required, p.joining).hash(&mut h);
+				p.options.len().hash(&mut h);
+				for o in &p.options {
+					(o.id, &o.title, &o.description, &o.roles, &o.channels).hash(&mut h);
+					o.emoji.as_ref().map(|e| (e.id, &e.name)).hash(&mut h);
+				}
+			}
+			h.finish()
+		})
 }
 impl Entry {
 	fn new(guild: Id) -> Self {
@@ -110,14 +141,19 @@ impl Entry {
 			saving: false,
 			finished: Vec::new(),
 			suspended: false,
-			reported: Vec::new(),
+			suspended_draft: None,
 		}
 	}
+	pub fn has_suspended_draft(&self) -> bool {
+		self.suspended_draft.is_some()
+	}
 	pub fn unsaved(&self) -> bool {
-		self.prompts
-			.as_ref()
-			.and_then(Option::as_ref)
-			.is_some_and(|p| p.responses_known && !same(&p.responses, &self.chosen))
+		self.suspended_draft.is_some()
+			|| self
+				.prompts
+				.as_ref()
+				.and_then(Option::as_ref)
+				.is_some_and(|p| p.responses_known && !same(&p.responses, &self.chosen))
 	}
 }
 fn same(a: &[Id], b: &[Id]) -> bool {
@@ -129,8 +165,36 @@ pub struct ServerGuide {
 	entries: Vec<Entry>,
 	pending: Option<(Id, u64, Job)>,
 	sequence: u64,
+	reported: std::collections::BTreeMap<Id, Vec<Id>>,
 }
 impl ServerGuide {
+	fn history_full(&self, guild: Id) -> bool {
+		self.reported
+			.get(&guild)
+			.map_or(self.reported.len() >= MAX_ATTEMPT_GUILDS, |ids| {
+				ids.len() >= MAX_ATTEMPTS_PER_GUILD
+			})
+	}
+	fn record_attempt(&mut self, guild: Id, task: Id) -> bool {
+		if self.history_full(guild) {
+			return false;
+		}
+		let ids = self.reported.entry(guild).or_default();
+		if ids.contains(&task) {
+			return false;
+		}
+		ids.push(task);
+		true
+	}
+	pub(crate) fn forget_membership(&mut self, guild: Id) {
+		self.forget(guild);
+		self.reported.remove(&guild);
+	}
+	pub(crate) fn disable_guide_tasks(&mut self, guild: Id) {
+		if let Some(entry) = self.known(guild) {
+			entry.finished.clear();
+		}
+	}
 	fn evictable(&self, entry: &Entry) -> bool {
 		!entry.unsaved()
 			&& !entry.saving
@@ -195,15 +259,42 @@ impl ServerGuide {
 		}
 	}
 	pub(crate) fn suspend(&mut self, guild: Id) {
+		let ambiguous = self.pending.as_ref().is_some_and(|(id, _, job)| {
+			*id == guild && matches!(job, Job::Answer(_) | Job::Confirm(_))
+		});
 		if self.pending.as_ref().is_some_and(|p| p.0 == guild) {
 			self.pending = None;
 		}
 		if let Some(entry) = self.known(guild) {
+			let ambiguous = ambiguous
+				|| entry.saving
+				|| entry.confirm.is_some()
+				|| (entry.suspended_draft.is_none()
+					&& entry.prompts_error == Some(Failure::Ambiguous.label()));
+			let draft = if ambiguous {
+				None
+			} else if entry.suspended_draft.is_some() {
+				entry.suspended_draft.take()
+			} else if entry.unsaved() {
+				entry
+					.prompts
+					.as_ref()
+					.and_then(Option::as_ref)
+					.map(|p| SuspendedDraft {
+						baseline: p.responses.clone(),
+						chosen: std::mem::take(&mut entry.chosen),
+						schema: prompt_schema(p),
+					})
+			} else {
+				None
+			};
 			let finished = std::mem::take(&mut entry.finished);
-			let reported = std::mem::take(&mut entry.reported);
 			*entry = Entry::new(guild);
 			entry.finished = finished;
-			entry.reported = reported;
+			entry.suspended_draft = draft;
+			if ambiguous {
+				entry.prompts_error = Some(Failure::Ambiguous.label());
+			}
 			entry.suspended = true;
 		}
 	}
@@ -216,6 +307,7 @@ impl ServerGuide {
 		if let Some(entry) = self.known(guild) {
 			entry.prompts = None;
 			entry.chosen.clear();
+			entry.suspended_draft = None;
 			entry.prompts_error = None;
 			entry.confirm = None;
 			entry.saving = false;
@@ -240,6 +332,9 @@ impl State {
 		}
 	}
 	/// The cache is full of drafts or in-flight work; preserve them rather than silently evicting.
+	pub fn guide_completion_history_full(&self, guild: Id) -> bool {
+		self.server_guide.history_full(guild)
+	}
 	pub fn server_guide_cache_blocked(&self, guild: Id) -> bool {
 		self.server_guide.blocked(guild)
 	}
@@ -314,6 +409,7 @@ impl State {
 			&& self.server_guide.pending.is_none()
 			&& self.server_guide(guild).is_some_and(|entry| {
 				!entry.saving
+					&& entry.suspended_draft.is_none()
 					&& entry.unsaved()
 					&& entry
 						.prompts
@@ -323,6 +419,12 @@ impl State {
 			})
 	}
 	pub fn discard_answers(&mut self, guild: Id) {
+		if let Some(entry) = self.server_guide.known(guild)
+			&& !entry.saving
+			&& entry.suspended_draft.take().is_some()
+		{
+			return;
+		}
 		if !self.member_questions_allowed(guild) {
 			return;
 		}
@@ -416,7 +518,9 @@ impl State {
 					&& (self.demo || self.permissions.guilds.contains_key(&guild))
 			}
 			Job::Complete(task) => {
-				self.server_pages(guild).guide
+				self.onboarding.gates.get(&guild).is_some_and(|g| {
+					g.features.community && g.features.onboarding && g.features.guide
+				}) && self.server_pages(guild).guide
 					&& self.new_member(guild)
 					&& (self.demo
 						|| (self.channel(*task).is_some_and(|c| c.guild == Some(guild))
@@ -441,10 +545,27 @@ impl State {
 		});
 	}
 	fn finish_task(&mut self, guild: Id, kind: TaskKind, here: impl Fn(Id) -> bool) {
-		if !self.new_member(guild) {
+		if !self.new_member(guild)
+			|| self.server_guide.history_full(guild)
+			|| !self
+				.onboarding
+				.gates
+				.get(&guild)
+				.is_some_and(|g| g.features.community && g.features.onboarding && g.features.guide)
+		{
 			return;
 		}
-		let Some(entry) = self.server_guide.known(guild) else {
+		let reported = self
+			.server_guide
+			.reported
+			.get(&guild)
+			.map_or(&[][..], Vec::as_slice);
+		let Some(entry) = self
+			.server_guide
+			.entries
+			.iter_mut()
+			.find(|e| e.guild == guild)
+		else {
 			return;
 		};
 		let Some(guide) = &entry.guide else {
@@ -454,7 +575,7 @@ impl State {
 			if task.kind == kind
 				&& here(task.channel)
 				&& !guide.done(task.channel)
-				&& !entry.reported.contains(&task.channel)
+				&& !reported.contains(&task.channel)
 				&& !entry.finished.iter().any(|(id, _)| *id == task.channel)
 				&& entry.finished.len() < model::server_guide::MAX_TASKS
 			{
@@ -471,6 +592,10 @@ impl State {
 				continue;
 			}
 			let guild = entry.guild;
+			if self.server_guide.history_full(guild) {
+				self.server_guide.entries[at].finished.clear();
+				continue;
+			}
 			let Some(gate) = self.onboarding.gates.get(&guild) else {
 				continue;
 			};
@@ -528,10 +653,10 @@ impl State {
 				};
 				match access {
 					Some(true) => {
-						let entry = &mut self.server_guide.entries[at];
-						entry.finished.remove(task_at);
-						entry.reported.push(id);
-						return Some((guild, Job::Complete(id), Action::Complete(id)));
+						self.server_guide.entries[at].finished.remove(task_at);
+						if self.server_guide.record_attempt(guild, id) {
+							return Some((guild, Job::Complete(id), Action::Complete(id)));
+						}
 					}
 					Some(false) => {
 						self.server_guide.entries[at].finished.remove(task_at);
@@ -566,14 +691,22 @@ impl State {
 			})
 			.or_else(|| self.recover_guide_task())
 			.or_else(|| {
-				self.server_guide.entries.iter_mut().find_map(|entry| {
-					if entry.suspended {
-						return None;
+				for at in 0..self.server_guide.entries.len() {
+					let guild = self.server_guide.entries[at].guild;
+					if self.server_guide.history_full(guild) {
+						self.server_guide.entries[at].finished.clear();
+						continue;
 					}
-					let (task, _) = entry.finished.pop()?;
-					entry.reported.push(task);
-					Some((entry.guild, Job::Complete(task), Action::Complete(task)))
-				})
+					if self.server_guide.entries[at].suspended {
+						continue;
+					}
+					while let Some((task, _)) = self.server_guide.entries[at].finished.pop() {
+						if self.server_guide.record_attempt(guild, task) {
+							return Some((guild, Job::Complete(task), Action::Complete(task)));
+						}
+					}
+				}
+				None
 			});
 		let (guild, job, action) = match write {
 			Some(write) => write,
@@ -683,6 +816,21 @@ impl State {
 				entry.chosen = prompts
 					.as_ref()
 					.map_or_else(Vec::new, |p| p.responses.clone());
+				if let Some(draft) = entry.suspended_draft.take() {
+					match prompts.as_deref() {
+						Some(p) if !p.responses_known => {
+							entry.suspended_draft = Some(draft);
+						}
+						Some(p)
+							if same(&p.responses, &draft.baseline)
+								&& p.complete(&draft.chosen)
+								&& prompt_schema(p) == draft.schema =>
+						{
+							entry.chosen = draft.chosen;
+						}
+						_ => entry.prompts_error = Some(Failure::Ambiguous.label()),
+					}
+				}
 				entry.prompts = Some(prompts.map(|p| *p));
 				if entry
 					.prompts

@@ -7074,6 +7074,7 @@ server-file-image-prepare-error = 画像を準備できませんでした。
 server-file-manage-denied = このサーバーを管理する権限がなくなりました。
 server-guide-response-invalid = サーバーガイドに関する応答が無効でした。
 server-guide-queue-error = サーバーガイドに関するリクエストをキューに追加できませんでした。もう一度お試しください。
+server-guide-history-full = このセッションの安全な履歴上限に達したため、ガイドのタスクの自動完了を一時停止しました。公式クライアントで進捗を確認してください。
 server-members-ban-partial-error = Discord は選択したメンバーの一部を BAN できませんでした。
 
 channels-roles-discard = 変更を破棄

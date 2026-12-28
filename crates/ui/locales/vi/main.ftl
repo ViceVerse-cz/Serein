@@ -7150,6 +7150,7 @@ server-file-image-prepare-error = Không thể chuẩn bị ảnh.
 server-file-manage-denied = Bạn không còn quyền quản lý máy chủ này.
 server-guide-response-invalid = Phản hồi về hướng dẫn máy chủ không hợp lệ.
 server-guide-queue-error = Không thể đưa yêu cầu về hướng dẫn máy chủ vào hàng đợi. Hãy thử lại.
+server-guide-history-full = Tự động hoàn thành nhiệm vụ hướng dẫn đã tạm dừng vì phiên này đạt giới hạn lịch sử an toàn. Hãy kiểm tra tiến độ trong ứng dụng chính thức.
 server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.
 
 channels-roles-discard = Hủy thay đổi

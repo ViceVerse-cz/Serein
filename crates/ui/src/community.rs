@@ -876,6 +876,9 @@ impl MessagingUi {
 			design::notice(ui, design::Level::Warning, "channels-roles-cache-full");
 			return;
 		}
+		if state.guide_completion_history_full(guild) {
+			design::notice(ui, design::Level::Warning, "server-guide-history-full");
+		}
 		let entry = state.server_guide(guild);
 		let error = entry.and_then(|entry| entry.guide_error);
 		if let Some(error) = error {
@@ -1382,6 +1385,12 @@ impl MessagingUi {
 						.clicked();
 			}
 			ui.add_space(8.0);
+		}
+		if entry.is_some_and(|e| e.has_suspended_draft())
+			&& design::button(ui, "channels-roles-discard", design::ButtonKind::Outline).clicked()
+		{
+			state.discard_answers(guild);
+			return;
 		}
 		if retry {
 			state.retry_server_guide(guild);
