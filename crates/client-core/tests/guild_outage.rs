@@ -814,3 +814,77 @@ fn attempted_id_survives_actual_guide_cache_eviction() {
 		"evicted guide cannot replay an ambiguous attempted ID"
 	);
 }
+
+#[test]
+fn matching_incomplete_required_draft_survives_outage_but_cannot_save() {
+	let mut state = state();
+	gate(&mut state, false);
+	let mut questions = prompts();
+	questions.prompts[0].required = true;
+	let mut second = questions.prompts[0].clone();
+	second.id = Id(20);
+	second.options[0].id = Id(21);
+	questions.prompts.push(second);
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Prompts(Some(Box::new(questions.clone()))),
+	);
+	state.choose_answer(GUILD, Id(10), Id(11));
+	assert_eq!(state.server_guide(GUILD).unwrap().chosen, [Id(11)]);
+	assert!(!state.can_save_answers(GUILD));
+	outage(&mut state);
+	recover(&mut state);
+	let (r, _) = poll(&mut state, Some(server_guide::Page::Customize)).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Prompts(Some(Box::new(questions))),
+	);
+	assert_eq!(state.server_guide(GUILD).unwrap().chosen, [Id(11)]);
+	assert!(!state.can_save_answers(GUILD));
+	assert!(state.save_answers(GUILD).is_none());
+	state.choose_answer(GUILD, Id(20), Id(21));
+	assert!(state.can_save_answers(GUILD));
+}
+#[test]
+fn reconnect_snapshot_omitting_guide_drops_ordinary_queued_completion() {
+	let mut state = state();
+	gate(&mut state, false);
+	let (r, _) = poll(&mut state, None).unwrap();
+	respond(
+		&mut state,
+		r,
+		server_guide::Outcome::Guide(Box::new(guide())),
+	);
+	state.selected = Some(Id(1));
+	assert!(poll(&mut state, None).is_some());
+	state.selected = Some(Id(2));
+	assert!(poll(&mut state, None).is_none());
+	apply(&mut state, Event::Disconnected);
+	state.selected = None;
+	apply(
+		&mut state,
+		Event::Onboarding(onboarding::Event::Gates {
+			snapshot: true,
+			gates: vec![],
+		}),
+	);
+	state.gateway_connected = true;
+	assert!(
+		poll(&mut state, None).is_none(),
+		"disabled guide must not send old work"
+	);
+	gate(&mut state, false);
+	assert!(
+		poll(&mut state, None).is_none(),
+		"old evidence must be cleared even after later re-enable"
+	);
+	// A legitimate new view can issue the task: the ignored obsolete work consumed no attempt.
+	state.selected = Some(Id(2));
+	assert!(matches!(
+		poll(&mut state, None),
+		Some((_, server_guide::Action::Complete(Id(2))))
+	));
+}

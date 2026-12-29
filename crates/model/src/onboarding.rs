@@ -276,20 +276,34 @@ impl Onboarding {
 		}
 		true
 	}
-	pub fn complete(&self, chosen: &[Id]) -> bool {
+	/// Valid intermediate answer selection: every ID belongs to a current option,
+	/// and single-select prompts have at most one choice. Required questions may
+	/// remain unanswered while the user is editing their draft.
+	pub fn valid_draft(&self, chosen: &[Id]) -> bool {
 		chosen.len() <= MAX_RESPONSES
 			&& self.prompts.iter().all(|prompt| {
-				let picked = prompt
-					.options
-					.iter()
-					.filter(|option| chosen.contains(&option.id))
-					.count();
-				(!prompt.required || picked > 0) && (!prompt.single_select || picked <= 1)
+				!prompt.single_select
+					|| prompt
+						.options
+						.iter()
+						.filter(|option| chosen.contains(&option.id))
+						.count()
+						<= 1
 			})
 			&& chosen.iter().all(|id| {
 				self.prompts
 					.iter()
 					.any(|prompt| prompt.options.iter().any(|option| option.id == *id))
+			})
+	}
+	pub fn complete(&self, chosen: &[Id]) -> bool {
+		self.valid_draft(chosen)
+			&& self.prompts.iter().all(|prompt| {
+				!prompt.required
+					|| prompt
+						.options
+						.iter()
+						.any(|option| chosen.contains(&option.id))
 			})
 	}
 }

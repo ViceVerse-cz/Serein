@@ -502,6 +502,7 @@ impl State {
 					&& self.guild(guild).is_some()
 					&& (!matches!(job, Job::Prompts | Job::Answer(_) | Job::Confirm(_))
 						|| self.member_questions_allowed(guild))
+					&& (!matches!(job, Job::Complete(_)) || self.guide_tasks_enabled(guild))
 					&& self.recovered_guide_job_allowed(guild, job)
 			})
 	}
@@ -518,9 +519,8 @@ impl State {
 					&& (self.demo || self.permissions.guilds.contains_key(&guild))
 			}
 			Job::Complete(task) => {
-				self.onboarding.gates.get(&guild).is_some_and(|g| {
-					g.features.community && g.features.onboarding && g.features.guide
-				}) && self.server_pages(guild).guide
+				self.guide_tasks_enabled(guild)
+					&& self.server_pages(guild).guide
 					&& self.new_member(guild)
 					&& (self.demo
 						|| (self.channel(*task).is_some_and(|c| c.guild == Some(guild))
@@ -531,6 +531,12 @@ impl State {
 			}
 			_ => true,
 		}
+	}
+	fn guide_tasks_enabled(&self, guild: Id) -> bool {
+		self.onboarding
+			.gates
+			.get(&guild)
+			.is_some_and(|g| g.features.community && g.features.onboarding && g.features.guide)
 	}
 	/// A message of ours reached Discord: a task may ask for exactly that.
 	pub(crate) fn guide_message_sent(&mut self, channel: Id) {
@@ -547,11 +553,7 @@ impl State {
 	fn finish_task(&mut self, guild: Id, kind: TaskKind, here: impl Fn(Id) -> bool) {
 		if !self.new_member(guild)
 			|| self.server_guide.history_full(guild)
-			|| !self
-				.onboarding
-				.gates
-				.get(&guild)
-				.is_some_and(|g| g.features.community && g.features.onboarding && g.features.guide)
+			|| !self.guide_tasks_enabled(guild)
 		{
 			return;
 		}
@@ -700,6 +702,12 @@ impl State {
 					if self.server_guide.entries[at].suspended {
 						continue;
 					}
+					// READY replaces the onboarding gate map, including guilds omitted
+					// from the snapshot. Never consume an attempt for obsolete work.
+					if !self.guide_tasks_enabled(guild) {
+						self.server_guide.entries[at].finished.clear();
+						continue;
+					}
 					while let Some((task, _)) = self.server_guide.entries[at].finished.pop() {
 						if self.server_guide.record_attempt(guild, task) {
 							return Some((guild, Job::Complete(task), Action::Complete(task)));
@@ -823,7 +831,7 @@ impl State {
 						}
 						Some(p)
 							if same(&p.responses, &draft.baseline)
-								&& p.complete(&draft.chosen)
+								&& p.valid_draft(&draft.chosen)
 								&& prompt_schema(p) == draft.schema =>
 						{
 							entry.chosen = draft.chosen;
