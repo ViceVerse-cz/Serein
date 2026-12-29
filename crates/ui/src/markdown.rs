@@ -723,7 +723,7 @@ pub(super) fn confirm_external_link(
 	opening: &mut Option<String>,
 	confirm_links: bool,
 ) {
-	confirm_external_link_noting(ctx, opening, confirm_links, false);
+	confirm_external_link_noting(ctx, opening, confirm_links, false, false);
 }
 
 /// Like [`confirm_external_link`]; `truncated` always asks first and says that only the start
@@ -733,6 +733,7 @@ pub(super) fn confirm_external_link_noting(
 	opening: &mut Option<String>,
 	confirm_links: bool,
 	truncated: bool,
+	message_preview: bool,
 ) {
 	let Some(target) = opening.as_deref().and_then(external_url) else {
 		*opening = None;
@@ -757,7 +758,8 @@ pub(super) fn confirm_external_link_noting(
 				})
 			})
 	});
-	if !truncated && (!confirm_links || discord) {
+	let mandatory = truncated || message_preview;
+	if !mandatory && (!confirm_links || discord) {
 		ctx.open_url(egui::OpenUrl::new_tab(target));
 		*opening = None;
 		return;
@@ -792,8 +794,8 @@ pub(super) fn confirm_external_link_noting(
 							.selectable(true),
 					);
 				});
-			// A shortened text always asks, so there is nothing to turn off here.
-			if !truncated {
+			// Mandatory confirmations cannot be disabled.
+			if !mandatory {
 				ui.add_space(12.0);
 				crate::design::check_label(
 					ui,
@@ -823,7 +825,7 @@ pub(super) fn confirm_external_link_noting(
 		if let Some(url) = external_url(&target) {
 			ctx.open_url(egui::OpenUrl::new_tab(url));
 		}
-		if never && !truncated {
+		if never && !mandatory {
 			ctx.data_mut(|data| data.insert_temp(never_ask_id(), true));
 		}
 	}
@@ -3822,14 +3824,50 @@ impl Formatted {
 		roles: &[model::permissions::Role],
 		channels: &[model::Channel],
 	) -> Vec<PreviewEmoji> {
+		self.append_bounded_preview(job, ui, users, source, roles, channels, false)
+	}
+
+	/// Read-only chat-styled preview: use normal message text formatting
+	/// while preserving the existing bounded, inert preview parser.
+	pub(crate) fn append_chat_preview(
+		&self,
+		job: &mut LayoutJob,
+		ui: &egui::Ui,
+		users: &[model::User],
+		source: Option<&crate::mentions::MentionSource<'_>>,
+		roles: &[model::permissions::Role],
+		channels: &[model::Channel],
+	) -> Vec<PreviewEmoji> {
+		self.append_bounded_preview(job, ui, users, source, roles, channels, true)
+	}
+
+	#[allow(clippy::too_many_arguments)]
+	fn append_bounded_preview(
+		&self,
+		job: &mut LayoutJob,
+		ui: &egui::Ui,
+		users: &[model::User],
+		source: Option<&crate::mentions::MentionSource<'_>>,
+		roles: &[model::permissions::Role],
+		channels: &[model::Channel],
+		chat_style: bool,
+	) -> Vec<PreviewEmoji> {
 		let colors = crate::design::palette(ui);
 		let muted = TextFormat {
-			font_id: FontId::proportional(PREVIEW_TEXT_SIZE),
+			font_id: if chat_style {
+				egui::TextStyle::Body.resolve(ui.style())
+			} else {
+				FontId::proportional(PREVIEW_TEXT_SIZE)
+			},
 			color: colors.muted,
 			..Default::default()
 		};
 		let pill = TextFormat {
-			font_id: FontId::proportional(PREVIEW_TEXT_SIZE),
+			font_id: if chat_style {
+				egui::TextStyle::Body.resolve(ui.style())
+			} else {
+				FontId::proportional(PREVIEW_TEXT_SIZE)
+			},
 			color: colors.mention_text,
 			background: colors.mention_bg,
 			background_corner_radius: INLINE_PLATE_RADIUS,
@@ -3927,14 +3965,27 @@ impl Formatted {
 			} else {
 				let normalized: String = text
 					.chars()
-					.map(|c| if matches!(c, '\n' | '\r') { ' ' } else { c })
+					.map(|c| {
+						if !chat_style && matches!(c, '\n' | '\r') {
+							' '
+						} else {
+							c
+						}
+					})
 					.collect();
 				let display = if !style.code {
 					Self::clean_custom_emojis(&normalized)
 				} else {
 					normalized
 				};
-				(display, muted.clone())
+				(
+					display,
+					if chat_style {
+						Self::format(ui, style)
+					} else {
+						muted.clone()
+					},
+				)
 			};
 			let mut cut_end = 0;
 			let mut taken_chars = 0;

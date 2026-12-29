@@ -2021,8 +2021,8 @@ impl SearchUi {
 												crate::design::MessageCardSurface::Opaque,
 											);
 										}
-										if !preview.embeds.is_empty()
-											&& let Some(gif) = crate::embeds::show(
+										if !preview.embeds.is_empty() {
+											let (gif, _, incomplete) = crate::embeds::show(
 												ui,
 												preview,
 												&mut self.formats,
@@ -2038,10 +2038,15 @@ impl SearchUi {
 												crate::design::MessageCardSurface::Opaque,
 												Some(revealed),
 												None,
-											)
-											.0
-										{
-											media.download.gif_favorite_request = Some(gif);
+											);
+											if let Some(gif) = gif {
+												media.download.gif_favorite_request = Some(gif);
+											}
+											if incomplete {
+												ui.small(crate::i18n::translate(
+													"embeds-show-additional-embed-content-is-not-supported",
+												));
+											}
 										}
 									}
 								}
@@ -3162,6 +3167,23 @@ mod tests {
 			text.contains(&crate::i18n::translate("embeds-link-open-link")),
 			"a changed search excerpt without the source must restore its action: {text}"
 		);
+		hit.excerpt.clear();
+		hit.embeds = vec![model::Embed {
+			kind: "future".into(),
+			..Default::default()
+		}];
+		assert!(render(&hit).contains(&crate::i18n::translate(
+			"embeds-show-additional-embed-content-is-not-supported"
+		)));
+		hit.embeds[0].timestamp = Some("2026-01-21T12:00:00Z".into());
+		let date = crate::local_time::calendar(
+			time::OffsetDateTime::parse(
+				"2026-01-21T12:00:00Z",
+				&time::format_description::well_known::Rfc3339,
+			)
+			.unwrap(),
+		);
+		assert!(render(&hit).contains(&date));
 		assert_eq!(view.channel_reference_load, Some(Id(99)));
 	}
 

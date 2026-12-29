@@ -795,7 +795,6 @@ components-show-component-reveal-spoiler-media = 顯示遮罩媒體
 # Context: show_component
 components-show-component-submit-selection = 送出選取
 # Context: show_component
-components-show-component-unsupported-component-type = 不支援的元件類型
 # Context: show_media
 components-show-media-open-media = 開啟媒體
 # Context: show_media
@@ -861,6 +860,7 @@ dialog-module-this-cannot-be-undone = 這無法還原。
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 不支援其他嵌入內容
 embeds-gallery-of = ／
 # Context: gallery
 embeds-gallery-open-embed-image = 開啟嵌入圖片
@@ -871,7 +871,6 @@ embeds-image-preview-image-actions = 圖片操作
 # Context: link
 embeds-link-open-link = 開啟連結…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 不支援其他嵌入內容
 # Context: poll_result
 embeds-poll-result-winning-answer = 獲勝答案
 # Context: poll_result
@@ -4200,6 +4199,8 @@ updates-status-demo-restart = 測試預覽：已模擬重新啟動。安裝未�
 updates-status-preferences-required = 請載入更新偏好設定或選擇更新設定以啟用檢查。
 updates-status-downloaded = 更新已下載並驗證。請在方便時重新啟動。
 updates-status-ready = 更新已準備就緒。請關閉 Serein 以安裝並重新啟動。
+updates-status-newer-copy = 即將被取代的 Serein 副本比此更新版本新。請結束目前的副本，開啟已安裝的副本。
+updates-status-version-check = 無法將此更新與已安裝的 Serein 副本進行比較。
 updates-status-worker-stopped = 更新程序已停止。請再試一次。
 updates-status-preparing = 正在準備重新啟動…
 updates-status-downloading = 正在下載 Serein { $version }…
@@ -5739,10 +5740,38 @@ markdown-emoji-details = 顯示表情符號詳細資料：{ $name }
 mentions-role-label = @{ $name }，身分組
 mentions-emoji-from-server = 來自 { $server } 的 { $name }
 timeline-earlier-message-view-original = 較早的訊息 · 檢視原文
-timeline-unsupported-message-type = 不支援的訊息類型 { $kind } · 無法預覽
-timeline-poll-preview-unavailable = 投票 · 無法預覽
-timeline-sticker-preview-unavailable = 貼圖 · 無法預覽
-timeline-components-preview-unavailable = 元件 · 無法預覽
+timeline-unavailable-content = 無法預覽此訊息。
+hub-start = 新一輪排行榜競賽已開始。
+hub-winner = { $actor }贏得了排行榜競賽 · { $score }
+hub-change = { $actor }超越{ $target }，登上排行榜首位 · { $score }
+hub-lead = { $actor }登上了排行榜首位 · { $score }
+hub-song = 新登頂歌曲 · { $value }
+hub-artist = 新登頂藝人 · { $value }
+hub-listener = { $actor }成為收聽最多的使用者。
+hub-time = 遊戲時間 { $hours } 小時 { $minutes } 分鐘
+hub-days = 遊戲天數 · { $count }
+hub-games = 不同遊戲數 · { $count }
+timeline-preview-integration-added = 已新增整合
+timeline-preview-integration-removed = 已移除整合
+timeline-preview-referral = Nitro 推薦
+timeline-preview-prompt = 聊天話題
+timeline-preview-gift = 禮物
+timeline-preview-stats = 遊戲統計
+timeline-preview-voice-invite = 語音聊天邀請
+timeline-preview-changelog = 版本說明
+timeline-preview-nitro = Nitro 通知
+timeline-preview-lobby = 頻道已連結至大廳
+timeline-preview-gift-prompt = 禮物建議
+timeline-preview-in-game = 遊戲內訊息
+timeline-preview-join-accepted = 加入申請已通過
+timeline-preview-join-declined = 加入申請已拒絕
+timeline-preview-join-withdrawn = 加入申請已撤回
+timeline-preview-wallpaper-set = 已設定聊天桌布
+timeline-preview-wallpaper-removed = 已移除聊天桌布
+timeline-preview-emoji-added = 已新增表情符號
+timeline-preview-premium-invite = 進階群組邀請
+timeline-preview-media-mention = 媒體提及
+timeline-preview-hub = 伺服器中心動態
 keybinds-unassigned = 未指派
 local-time-a-few-seconds = 幾秒
 local-time-a-minute = 1 分鐘
@@ -7110,3 +7139,16 @@ channels-roles-preview = 所選答案可能授予的身分組
 channels-roles-unknown = 無法取得身分組資訊
 channels-roles-default = 預設頻道
 channels-roles-cache-full = 請在其他伺服器中儲存或捨棄變更，以開啟這些詳細資料。所有未儲存的草稿都會保留。
+
+# Native Inbox
+inbox-title = 收件匣
+inbox-empty = 沒有可顯示的項目。
+inbox-open-mention = 開啟已觀察到的提及
+inbox-open-conversation = 開啟對話
+inbox-preview-unavailable = 沒有可用的訊息預覽
+inbox-unavailable = 該項目已無法使用。
+inbox-read-failed = 無法確認標記為已讀。未讀標記可能未更新。
+inbox-mentions = 提及
+inbox-mention-count = { $count } 次提及
+inbox-unreads = 未讀
+inbox-mark-visible-read = 將可見項目標為已讀

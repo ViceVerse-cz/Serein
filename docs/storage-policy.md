@@ -2291,3 +2291,14 @@ reused; a full active tracker returns a local capacity failure. Session teardown
 drops the tracker. The existing semaphore allows at most four admitted REST
 requests; caller queues retain their own bounds. There is no new disk storage
 or logging.
+
+
+## Server Hub message previews
+
+Schema 29 gains an optional `messages.hub_event` column through the existing
+column check. Older clients can ignore it. The cache keeps one typed event on a
+type 69 row, with participant IDs and score or a music label of at most 256 bytes.
+The encoded field is limited to 2 KiB and counts toward eviction. Invalid data
+drops the preview. The wire decoder ignores Server Hub objects over 8 KiB.
+No raw widget payload or poll results are added to storage. A cached poll marker
+has no answer text until history refreshes.

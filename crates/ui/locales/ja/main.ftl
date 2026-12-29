@@ -783,7 +783,6 @@ components-show-component-reveal-spoiler-media = ネタバレメディ​​ア�
 # Context: show_component
 components-show-component-submit-selection = 選択内容を送信
 # Context: show_component
-components-show-component-unsupported-component-type = サポートされていないコンポーネントの種類
 # Context: show_media
 components-show-media-open-media = オープンメディア
 # Context: show_media
@@ -849,6 +848,7 @@ dialog-module-this-cannot-be-undone = これを元に戻すことはできませ
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 追加の埋め込みコンテンツはサポートされていません
 embeds-gallery-of = の
 # Context: gallery
 embeds-gallery-open-embed-image = 埋め込み画像を開く
@@ -859,7 +859,6 @@ embeds-image-preview-image-actions = 画像アクション
 # Context: link
 embeds-link-open-link = リンクを開く…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 追加の埋め込みコンテンツはサポートされていません
 # Context: show
 embeds-show-embed-display-limited = 埋め込み表示制限あり
 # Context: show
@@ -4065,6 +4064,8 @@ updates-status-demo-restart = テストプレビュー：再起動をシミュ�
 updates-status-preferences-required = 確認を有効にするには、アップデート設定を読み込むか設定を選択してください。
 updates-status-downloaded = アップデートのダウンロードと検証が完了しました。都合のよいときに再起動してください。
 updates-status-ready = アップデートの準備ができました。Serein を終了してインストールし、再起動してください。
+updates-status-newer-copy = 置き換え先の Serein は、このアップデートより新しいバージョンです。このアプリを終了し、インストール済みの方を開いてください。
+updates-status-version-check = アップデートをインストール済みの Serein と比較できませんでした。
 updates-status-worker-stopped = アップデート処理が停止しました。もう一度お試しください。
 updates-status-preparing = 再起動の準備中…
 updates-status-downloading = Serein { $version } をダウンロード中…
@@ -5346,10 +5347,38 @@ markdown-emoji-details = 絵文字の詳細を表示: { $name }
 mentions-role-label = @{ $name }、役割
 mentions-emoji-from-server = { $server } の { $name }
 timeline-earlier-message-view-original = 以前のメッセージ · 元のメッセージを表示
-timeline-unsupported-message-type = 未対応のメッセージの種類 { $kind } · プレビューは利用できません
-timeline-poll-preview-unavailable = 投票 · プレビューは利用できません
-timeline-sticker-preview-unavailable = ステッカー · プレビューは利用できません
-timeline-components-preview-unavailable = コンポーネント · プレビューは利用できません
+timeline-unavailable-content = このメッセージはプレビューできません。
+hub-start = 新しいランキング大会が始まりました。
+hub-winner = { $actor }がランキング大会で優勝しました · { $score }
+hub-change = { $actor }が{ $target }を抜いてランキング1位になりました · { $score }
+hub-lead = { $actor }がランキング1位になりました · { $score }
+hub-song = 新しい人気曲 · { $value }
+hub-artist = 新しい人気アーティスト · { $value }
+hub-listener = { $actor }がトップリスナーになりました。
+hub-time = プレイ時間 { $hours }時間{ $minutes }分
+hub-days = プレイ日数 · { $count }
+hub-games = ゲームの種類 · { $count }
+timeline-preview-integration-added = 連携を追加しました
+timeline-preview-integration-removed = 連携を削除しました
+timeline-preview-referral = Nitro の紹介
+timeline-preview-prompt = 会話のきっかけ
+timeline-preview-gift = ギフト
+timeline-preview-stats = ゲームの統計
+timeline-preview-voice-invite = ボイスチャットへの招待
+timeline-preview-changelog = リリースノート
+timeline-preview-nitro = Nitro の通知
+timeline-preview-lobby = チャンネルをロビーにリンクしました
+timeline-preview-gift-prompt = ギフトの提案
+timeline-preview-in-game = ゲーム内メッセージ
+timeline-preview-join-accepted = 参加申請が承認されました
+timeline-preview-join-declined = 参加申請が拒否されました
+timeline-preview-join-withdrawn = 参加申請が取り下げられました
+timeline-preview-wallpaper-set = チャットの壁紙を設定しました
+timeline-preview-wallpaper-removed = チャットの壁紙を削除しました
+timeline-preview-emoji-added = 絵文字を追加しました
+timeline-preview-premium-invite = プレミアムグループへの招待
+timeline-preview-media-mention = メディアでのメンション
+timeline-preview-hub = サーバーハブの更新
 keybinds-unassigned = 未割り当て
 local-time-a-few-seconds = 数秒
 local-time-a-minute = 1 分
@@ -7082,3 +7111,16 @@ channels-roles-preview = 選択した回答で付与される可能性のある�
 channels-roles-unknown = ロール情報を取得できません
 channels-roles-default = デフォルトチャンネル
 channels-roles-cache-full = この詳細を開くには、別のサーバーで変更を保存するか破棄してください。未保存の下書きはすべて保持されます。
+
+# Native Inbox
+inbox-title = 受信トレイ
+inbox-empty = 表示する項目がありません。
+inbox-open-mention = 確認済みのメンションを開く
+inbox-open-conversation = 会話を開く
+inbox-preview-unavailable = メッセージのプレビューはありません
+inbox-unavailable = 項目は利用できなくなりました。
+inbox-read-failed = 既読への変更を確認できませんでした。未読マーカーが最新でない可能性があります。
+inbox-mentions = メンション
+inbox-mention-count = メンション { $count } 件
+inbox-unreads = 未読
+inbox-mark-visible-read = 表示中の項目を既読にする

@@ -801,7 +801,6 @@ components-show-component-reveal-spoiler-media = 스포일러 미디어 표시
 # Context: show_component
 components-show-component-submit-selection = 선택 사항 제출
 # Context: show_component
-components-show-component-unsupported-component-type = 지원하지 않는 구성 요소 유형
 # Context: show_media
 components-show-media-open-media = 미디어 열기
 # Context: show_media
@@ -867,6 +866,7 @@ dialog-module-this-cannot-be-undone = 이 작업은 되돌릴 수 없습니다.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = 추가 임베드 콘텐츠는 지원하지 않습니다
 embeds-gallery-of = /
 # Context: gallery
 embeds-gallery-open-embed-image = 임베드 이미지 열기
@@ -877,7 +877,6 @@ embeds-image-preview-image-actions = 이미지 작업
 # Context: link
 embeds-link-open-link = 링크 열기…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = 추가 임베드 콘텐츠는 지원하지 않습니다
 # Context: poll_result
 embeds-poll-result-winning-answer = 최다 득표 답변
 # Context: poll_result
@@ -4128,6 +4127,8 @@ updates-status-demo-restart = 테스트 미리 보기: 다시 시작을 시뮬�
 updates-status-preferences-required = 업데이트 확인을 활성화하려면 업데이트 기본 설정을 불러오거나 설정을 선택하세요.
 updates-status-downloaded = 업데이트를 다운로드하고 검증했습니다. 준비되면 다시 시작하세요.
 updates-status-ready = 업데이트 준비가 완료되었습니다. 설치하고 다시 시작하려면 Serein을 종료하세요.
+updates-status-newer-copy = 교체하려는 Serein 사본이 이 업데이트보다 최신입니다. 이 사본을 종료하고 설치된 사본을 여세요.
+updates-status-version-check = 업데이트를 설치된 Serein 사본과 비교할 수 없습니다.
 updates-status-worker-stopped = 업데이트 작업이 중단되었습니다. 다시 시도하세요.
 updates-status-preparing = 다시 시작 준비 중…
 updates-status-downloading = Serein { $version } 다운로드 중…
@@ -5750,10 +5751,38 @@ markdown-emoji-details = 이모지 세부 정보 보기: { $name }
 mentions-role-label = @{ $name }, 역할
 mentions-emoji-from-server = { $server }의 { $name }
 timeline-earlier-message-view-original = 이전 메시지 · 원본 보기
-timeline-unsupported-message-type = 지원되지 않는 메시지 유형 { $kind } · 미리 보기를 사용할 수 없음
-timeline-poll-preview-unavailable = 투표 · 미리 보기를 사용할 수 없음
-timeline-sticker-preview-unavailable = 스티커 · 미리 보기를 사용할 수 없음
-timeline-components-preview-unavailable = 구성 요소 · 미리 보기를 사용할 수 없음
+timeline-unavailable-content = 이 메시지는 미리 볼 수 없어요.
+hub-start = 새 순위 경쟁이 시작됐어요.
+hub-winner = { $actor } 님이 순위 경쟁에서 우승했어요 · { $score }
+hub-change = { $actor } 님이 { $target } 님을 제치고 순위표 1위에 올랐어요 · { $score }
+hub-lead = { $actor } 님이 순위표 1위에 올랐어요 · { $score }
+hub-song = 새 인기곡 · { $value }
+hub-artist = 새 인기 아티스트 · { $value }
+hub-listener = { $actor } 님이 가장 많이 들은 사람이 됐어요.
+hub-time = 게임 시간 { $hours }시간 { $minutes }분
+hub-days = 플레이한 일수 · { $count }
+hub-games = 서로 다른 게임 수 · { $count }
+timeline-preview-integration-added = 연동 추가됨
+timeline-preview-integration-removed = 연동 삭제됨
+timeline-preview-referral = Nitro 추천
+timeline-preview-prompt = 대화 주제
+timeline-preview-gift = 선물
+timeline-preview-stats = 게임 통계
+timeline-preview-voice-invite = 음성 채팅 초대
+timeline-preview-changelog = 출시 정보
+timeline-preview-nitro = Nitro 알림
+timeline-preview-lobby = 채널을 로비에 연결함
+timeline-preview-gift-prompt = 선물 추천
+timeline-preview-in-game = 게임 내 메시지
+timeline-preview-join-accepted = 가입 요청 승인됨
+timeline-preview-join-declined = 가입 요청 거절됨
+timeline-preview-join-withdrawn = 가입 요청 취소됨
+timeline-preview-wallpaper-set = 채팅 배경 설정됨
+timeline-preview-wallpaper-removed = 채팅 배경 삭제됨
+timeline-preview-emoji-added = 이모지 추가됨
+timeline-preview-premium-invite = 프리미엄 그룹 초대
+timeline-preview-media-mention = 미디어 멘션
+timeline-preview-hub = 서버 허브 소식
 keybinds-unassigned = 미지정
 local-time-a-few-seconds = 몇 초
 local-time-a-minute = 1분
@@ -7122,3 +7151,16 @@ channels-roles-preview = 선택한 답변으로 받을 수 있는 역할
 channels-roles-unknown = 역할 정보를 사용할 수 없음
 channels-roles-default = 기본 채널
 channels-roles-cache-full = 이 세부 정보를 열려면 다른 서버에서 변경 사항을 저장하거나 취소하세요. 저장하지 않은 모든 초안이 유지됩니다.
+
+# Native Inbox
+inbox-title = 받은 편지함
+inbox-empty = 표시할 항목이 없습니다.
+inbox-open-mention = 확인된 멘션 열기
+inbox-open-conversation = 대화 열기
+inbox-preview-unavailable = 메시지 미리보기가 없습니다
+inbox-unavailable = 항목을 더 이상 사용할 수 없습니다.
+inbox-read-failed = 읽음 표시를 확인하지 못했습니다. 읽지 않음 표시가 최신 상태가 아닐 수 있습니다.
+inbox-mentions = 멘션
+inbox-mention-count = 멘션 { $count }개
+inbox-unreads = 읽지 않음
+inbox-mark-visible-read = 보이는 항목을 읽음으로 표시

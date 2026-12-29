@@ -1216,6 +1216,7 @@ pub struct MessageDto {
 	pub webhook_id: Option<Id>,
 	#[serde(default)]
 	pub poll: Option<polls::PollDto>,
+	pub guild_space_data: Option<extra_content::GuildSpace>,
 	#[serde(default)]
 	pub sticker_items: Patch<stickers::MessageStickers>,
 	#[serde(default)]
@@ -1507,6 +1508,11 @@ impl MessageDto {
 			flags: self.flags,
 			ephemeral: self.flags & (1 << 6) != 0,
 			extra_content: model::ExtraContent {
+				hub: if self.kind == 69 && !forwarded {
+					self.guild_space_data.and_then(|v| v.0)
+				} else {
+					None
+				},
 				poll: has_poll,
 				sticker_items: matches!(&self.sticker_items, Patch::Value(a) if a.1),
 				stickers: matches!(&self.stickers, Patch::Value(a) if a.1),
@@ -1567,6 +1573,8 @@ pub struct PatchDto {
 	#[serde(default)]
 	pub poll: Patch<polls::PollDto>,
 	#[serde(default)]
+	pub guild_space_data: Patch<extra_content::GuildSpace>,
+	#[serde(default)]
 	pub sticker_items: Patch<stickers::MessageStickers>,
 	#[serde(default)]
 	pub stickers: Patch<stickers::MessageStickers>,
@@ -1601,6 +1609,11 @@ impl PatchDto {
 			flags: self.flags.clone(),
 			application_id: self.application_id,
 			extra_content: model::ExtraContentPatch {
+				hub: match self.guild_space_data {
+					Patch::Absent => Patch::Absent,
+					Patch::Null => Patch::Null,
+					Patch::Value(v) => v.0.map_or(Patch::Null, Patch::Value),
+				},
 				poll: match self.poll {
 					Patch::Absent => Patch::Absent,
 					Patch::Null => Patch::Null,

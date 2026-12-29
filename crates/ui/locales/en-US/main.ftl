@@ -805,7 +805,6 @@ components-show-component-reveal-spoiler-media = Reveal spoiler media
 # Context: show_component
 components-show-component-submit-selection = Submit selection
 # Context: show_component
-components-show-component-unsupported-component-type = Unsupported component type
 # Context: show_media
 components-show-media-open-media = Open media
 # Context: show_media
@@ -871,6 +870,7 @@ dialog-module-this-cannot-be-undone = This cannot be undone.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Additional embed content is not supported
 embeds-gallery-of = of
 # Context: gallery
 embeds-gallery-open-embed-image = Open embed image
@@ -881,7 +881,6 @@ embeds-image-preview-image-actions = Image actions
 # Context: link
 embeds-link-open-link = Open link…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Additional embed content is not supported
 # Context: poll_result
 embeds-poll-result-winning-answer = Winning answer
 # Context: poll_result
@@ -4245,6 +4244,8 @@ updates-status-demo-restart = Synthetic preview: restart simulated. No installat
 updates-status-preferences-required = Load update preferences or choose your update settings to enable checking.
 updates-status-downloaded = Update downloaded and verified. Restart when you are ready.
 updates-status-ready = Update ready. Close Serein to install and restart.
+updates-status-newer-copy = The Serein copy being replaced is newer than this update. Quit this copy and open the installed one.
+updates-status-version-check = Could not compare the update with the installed copy of Serein.
 updates-status-worker-stopped = The update worker stopped. Please try again.
 updates-status-preparing = Preparing to restart…
 updates-status-downloading = Downloading Serein { $version }…
@@ -5830,10 +5831,38 @@ markdown-emoji-details = Show emoji details: { $name }
 mentions-role-label = @{ $name }, role
 mentions-emoji-from-server = { $name } from { $server }
 timeline-earlier-message-view-original = Earlier message · View original
-timeline-unsupported-message-type = Unsupported message type { $kind } · Preview unavailable
-timeline-poll-preview-unavailable = Poll · Preview unavailable
-timeline-sticker-preview-unavailable = Sticker · Preview unavailable
-timeline-components-preview-unavailable = Components · Preview unavailable
+timeline-unavailable-content = This message can’t be previewed.
+hub-start = A new leaderboard competition has started.
+hub-winner = { $actor } won the leaderboard competition · { $score }
+hub-change = { $actor } took first place from { $target } on the leaderboard · { $score }
+hub-lead = { $actor } took first place on the leaderboard · { $score }
+hub-song = New top song · { $value }
+hub-artist = New top artist · { $value }
+hub-listener = { $actor } is the new top listener.
+hub-time = { $hours }h { $minutes }m of game time
+hub-days = Days played · { $count }
+hub-games = Distinct games · { $count }
+timeline-preview-integration-added = Integration added
+timeline-preview-integration-removed = Integration removed
+timeline-preview-referral = Nitro referral
+timeline-preview-prompt = Conversation starter
+timeline-preview-gift = Gift
+timeline-preview-stats = Gaming statistics
+timeline-preview-voice-invite = Voice hangout invite
+timeline-preview-changelog = Release notes
+timeline-preview-nitro = Nitro notification
+timeline-preview-lobby = Channel linked to a lobby
+timeline-preview-gift-prompt = Gift suggestion
+timeline-preview-in-game = In-game messaging
+timeline-preview-join-accepted = Join request accepted
+timeline-preview-join-declined = Join request declined
+timeline-preview-join-withdrawn = Join request withdrawn
+timeline-preview-wallpaper-set = Chat wallpaper set
+timeline-preview-wallpaper-removed = Chat wallpaper removed
+timeline-preview-emoji-added = Emoji added
+timeline-preview-premium-invite = Premium group invite
+timeline-preview-media-mention = Media mention
+timeline-preview-hub = Server Hub update
 keybinds-unassigned = Unassigned
 local-time-a-few-seconds = a few seconds
 local-time-a-minute = a minute
@@ -7292,3 +7321,20 @@ channels-roles-preview = Possible roles from selected answers
 channels-roles-unknown = Role information unavailable
 channels-roles-default = Default channel
 channels-roles-cache-full = Save or discard your changes in another server to open these details. All unsaved drafts are preserved.
+
+# Native Inbox
+inbox-title = Inbox
+inbox-empty = Nothing to show.
+inbox-open-mention = Open observed mention
+inbox-open-conversation = Open conversation
+inbox-preview-unavailable = No message preview available
+inbox-unavailable = Inbox item no longer available.
+inbox-read-failed = Could not confirm the read action. Unread markers may be out of date.
+inbox-mentions = Mentions
+inbox-mention-count =
+    { $count ->
+        [one] { $count } mention
+       *[other] { $count } mentions
+    }
+inbox-unreads = Unreads
+inbox-mark-visible-read = Mark visible as read

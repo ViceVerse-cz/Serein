@@ -795,7 +795,6 @@ components-show-component-reveal-spoiler-media = Pokaż multimedia ze spoilerem
 # Context: show_component
 components-show-component-submit-selection = Prześlij wybór
 # Context: show_component
-components-show-component-unsupported-component-type = Nieobsługiwany typ komponentu
 # Context: show_media
 components-show-media-open-media = Otwórz multimedia
 # Context: show_media
@@ -861,6 +860,7 @@ dialog-module-this-cannot-be-undone = Tego nie można cofnąć.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Część osadzonej treści jest nieobsługiwana
 embeds-gallery-of = z
 # Context: gallery
 embeds-gallery-open-embed-image = Otwórz osadzony obraz
@@ -871,7 +871,6 @@ embeds-image-preview-image-actions = Opcje obrazu
 # Context: link
 embeds-link-open-link = Otwórz link…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Część osadzonej treści jest nieobsługiwana
 # Context: show
 embeds-show-embed-display-limited = Ograniczony podgląd osadzonej treści
 # Context: show
@@ -4086,6 +4085,8 @@ updates-status-demo-restart = Podgląd testowy: zasymulowano ponowne uruchomieni
 updates-status-preferences-required = Wczytaj preferencje aktualizacji lub wybierz ustawienia aktualizacji, aby włączyć sprawdzanie.
 updates-status-downloaded = Aktualizacja została pobrana i zweryfikowana. Uruchom aplikację ponownie w dogodnym momencie.
 updates-status-ready = Aktualizacja jest gotowa. Zamknij Serein, aby ją zainstalować i ponownie uruchomić aplikację.
+updates-status-newer-copy = Kopia Serein, która miałaby zostać zastąpiona, jest nowsza niż ta aktualizacja. Zamknij tę kopię i otwórz zainstalowaną.
+updates-status-version-check = Nie udało się porównać aktualizacji z zainstalowaną kopią Serein.
 updates-status-worker-stopped = Proces aktualizacji został zatrzymany. Spróbuj ponownie.
 updates-status-preparing = Przygotowywanie do ponownego uruchomienia…
 updates-status-downloading = Pobieranie Serein { $version }…
@@ -5795,10 +5796,38 @@ markdown-emoji-details = Pokaż szczegóły emoji: { $name }
 mentions-role-label = @{ $name }, rola
 mentions-emoji-from-server = { $name } z { $server }
 timeline-earlier-message-view-original = Wcześniejsza wiadomość · Zobacz oryginał
-timeline-unsupported-message-type = Nieobsługiwany typ wiadomości { $kind } · Podgląd niedostępny
-timeline-poll-preview-unavailable = Ankieta · Podgląd niedostępny
-timeline-sticker-preview-unavailable = Naklejka · Podgląd niedostępny
-timeline-components-preview-unavailable = Komponenty · Podgląd niedostępny
+timeline-unavailable-content = Podgląd tej wiadomości jest niedostępny.
+hub-start = Rozpoczęła się nowa rywalizacja w rankingu.
+hub-winner = { $actor } wygrywa rywalizację · { $score }
+hub-change = { $actor } przejmuje pierwsze miejsce w rankingu od { $target } · { $score }
+hub-lead = { $actor } obejmuje prowadzenie w rankingu · { $score }
+hub-song = Nowy najczęściej słuchany utwór · { $value }
+hub-artist = Nowy najpopularniejszy wykonawca · { $value }
+hub-listener = { $actor } słucha teraz najwięcej muzyki.
+hub-time = Czas gry { $hours } godz. { $minutes } min
+hub-days = Dni gry · { $count }
+hub-games = Różne gry · { $count }
+timeline-preview-integration-added = Dodano integrację
+timeline-preview-integration-removed = Usunięto integrację
+timeline-preview-referral = Polecenie Nitro
+timeline-preview-prompt = Temat rozmowy
+timeline-preview-gift = Prezent
+timeline-preview-stats = Statystyki gier
+timeline-preview-voice-invite = Zaproszenie do rozmowy głosowej
+timeline-preview-changelog = Informacje o wydaniu
+timeline-preview-nitro = Powiadomienie Nitro
+timeline-preview-lobby = Połączono kanał z lobby
+timeline-preview-gift-prompt = Pomysł na prezent
+timeline-preview-in-game = Wiadomości w grze
+timeline-preview-join-accepted = Zaakceptowano prośbę o dołączenie
+timeline-preview-join-declined = Odrzucono prośbę o dołączenie
+timeline-preview-join-withdrawn = Wycofano prośbę o dołączenie
+timeline-preview-wallpaper-set = Ustawiono tapetę czatu
+timeline-preview-wallpaper-removed = Usunięto tapetę czatu
+timeline-preview-emoji-added = Dodano emoji
+timeline-preview-premium-invite = Zaproszenie do grupy premium
+timeline-preview-media-mention = Wzmianka w multimediach
+timeline-preview-hub = Nowości na serwerze
 keybinds-unassigned = Nieprzypisany
 local-time-a-few-seconds = kilka sekund
 local-time-a-minute = minutę
@@ -7269,3 +7298,22 @@ channels-roles-preview = Możliwe role na podstawie wybranych odpowiedzi
 channels-roles-unknown = Informacje o rolach niedostępne
 channels-roles-default = Kanał domyślny
 channels-roles-cache-full = Aby otworzyć te szczegóły, zapisz lub odrzuć zmiany na innym serwerze. Wszystkie niezapisane wersje robocze są zachowane.
+
+# Native Inbox
+inbox-title = Skrzynka odbiorcza
+inbox-empty = Brak elementów.
+inbox-open-mention = Otwórz zaobserwowaną wzmiankę
+inbox-open-conversation = Otwórz rozmowę
+inbox-preview-unavailable = Brak podglądu wiadomości
+inbox-unavailable = Element nie jest już dostępny.
+inbox-read-failed = Nie udało się potwierdzić oznaczenia jako przeczytane. Wskaźniki nieprzeczytanych wiadomości mogą być nieaktualne.
+inbox-mentions = Wzmianki
+inbox-mention-count =
+    { $count ->
+        [one] { $count } wzmianka
+        [few] { $count } wzmianki
+        [many] { $count } wzmianek
+       *[other] { $count } wzmianki
+    }
+inbox-unreads = Nieprzeczytane
+inbox-mark-visible-read = Oznacz widoczne jako przeczytane

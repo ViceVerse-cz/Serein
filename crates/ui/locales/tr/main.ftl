@@ -795,7 +795,6 @@ components-show-component-reveal-spoiler-media = Spoiler medyasını açığa ç
 # Context: show_component
 components-show-component-submit-selection = Seçimi gönder
 # Context: show_component
-components-show-component-unsupported-component-type = Desteklenmeyen bileşen türü
 # Context: show_media
 components-show-media-open-media = Medyayı aç
 # Context: show_media
@@ -861,6 +860,7 @@ dialog-module-this-cannot-be-undone = Bu geri alınamaz.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Ek yerleştirme içeriği desteklenmiyor
 embeds-gallery-of = ile ilgili
 # Context: gallery
 embeds-gallery-open-embed-image = Yerleştirilmiş resmi aç
@@ -871,7 +871,6 @@ embeds-image-preview-image-actions = Resim eylemleri
 # Context: link
 embeds-link-open-link = Bağlantıyı aç…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Ek yerleştirme içeriği desteklenmiyor
 embeds-poll-result-winning-answer = Kazanan yanıt
 embeds-poll-result-tie = Kazanan çıkmadı
 embeds-poll-result-no-votes = Kimse oy vermedi
@@ -4174,6 +4173,8 @@ updates-status-demo-restart = Test önizlemesi: yeniden başlatma simüle edildi
 updates-status-preferences-required = Denetimi etkinleştirmek için güncelleme tercihlerini yükleyin veya güncelleme ayarlarını seçin.
 updates-status-downloaded = Güncelleme indirildi ve doğrulandı. Hazır olduğunuzda yeniden başlatın.
 updates-status-ready = Güncelleme hazır. Yüklemek ve yeniden başlatmak için Serein’i kapatın.
+updates-status-newer-copy = Değiştirilecek Serein kopyası bu güncellemeden daha yeni. Bu kopyadan çıkın ve yüklü olanı açın.
+updates-status-version-check = Güncelleme, yüklü Serein kopyasıyla karşılaştırılamadı.
 updates-status-worker-stopped = Güncelleme işlemi durdu. Lütfen tekrar deneyin.
 updates-status-preparing = Yeniden başlatma hazırlanıyor…
 updates-status-downloading = Serein { $version } indiriliyor…
@@ -5711,10 +5712,38 @@ markdown-emoji-details = Emoji ayrıntılarını göster: { $name }
 mentions-role-label = @{ $name }, rol
 mentions-emoji-from-server = { $server } sunucusundan { $name }
 timeline-earlier-message-view-original = Önceki mesaj · Orijinali görüntüle
-timeline-unsupported-message-type = Desteklenmeyen mesaj türü { $kind } · Önizleme kullanılamıyor
-timeline-poll-preview-unavailable = Anket · Önizleme kullanılamıyor
-timeline-sticker-preview-unavailable = Çıkartma · Önizleme kullanılamıyor
-timeline-components-preview-unavailable = Bileşenler · Önizleme kullanılamıyor
+timeline-unavailable-content = Bu mesaj önizlenemiyor.
+hub-start = Yeni bir sıralama yarışması başladı.
+hub-winner = Yarışmayı { $actor } kazandı · { $score }
+hub-change = { $actor }, { $target } adlı oyuncuyu geçerek sıralamada birinci oldu · { $score }
+hub-lead = { $actor } sıralamada birinci oldu · { $score }
+hub-song = En çok dinlenen yeni şarkı · { $value }
+hub-artist = En çok dinlenen yeni sanatçı · { $value }
+hub-listener = En çok müzik dinleyen artık { $actor }.
+hub-time = { $hours } sa. { $minutes } dk. oyun süresi
+hub-days = Oynanan gün sayısı · { $count }
+hub-games = Farklı oyun sayısı · { $count }
+timeline-preview-integration-added = Entegrasyon eklendi
+timeline-preview-integration-removed = Entegrasyon kaldırıldı
+timeline-preview-referral = Nitro daveti
+timeline-preview-prompt = Sohbet konusu
+timeline-preview-gift = Hediye
+timeline-preview-stats = Oyun istatistikleri
+timeline-preview-voice-invite = Sesli sohbet daveti
+timeline-preview-changelog = Sürüm notları
+timeline-preview-nitro = Nitro bildirimi
+timeline-preview-lobby = Kanal lobiye bağlandı
+timeline-preview-gift-prompt = Hediye önerisi
+timeline-preview-in-game = Oyun içi mesajlar
+timeline-preview-join-accepted = Katılma isteği kabul edildi
+timeline-preview-join-declined = Katılma isteği reddedildi
+timeline-preview-join-withdrawn = Katılma isteği geri çekildi
+timeline-preview-wallpaper-set = Sohbet duvar kâğıdı ayarlandı
+timeline-preview-wallpaper-removed = Sohbet duvar kâğıdı kaldırıldı
+timeline-preview-emoji-added = Emoji eklendi
+timeline-preview-premium-invite = Premium grup daveti
+timeline-preview-media-mention = Medya bahsi
+timeline-preview-hub = Sunucu merkezi güncellemesi
 keybinds-unassigned = Atanmamış
 local-time-a-few-seconds = birkaç saniye
 local-time-a-minute = bir dakika
@@ -7100,3 +7129,16 @@ channels-roles-preview = Seçilen yanıtlara göre olası roller
 channels-roles-unknown = Rol bilgisi kullanılamıyor
 channels-roles-default = Varsayılan kanal
 channels-roles-cache-full = Bu ayrıntıları açmak için başka bir sunucudaki değişikliklerinizi kaydedin veya atın. Kaydedilmemiş tüm taslaklar korunur.
+
+# Native Inbox
+inbox-title = Gelen kutusu
+inbox-empty = Gösterilecek öğe yok.
+inbox-open-mention = Gözlemlenen bahsetmeyi açın
+inbox-open-conversation = Sohbeti aç
+inbox-preview-unavailable = Mesaj önizlemesi kullanılamıyor
+inbox-unavailable = Öğe artık kullanılamıyor.
+inbox-read-failed = Okundu olarak işaretleme doğrulanamadı. Okunmamış mesaj göstergeleri güncel olmayabilir.
+inbox-mentions = Bahsedilmeler
+inbox-mention-count = { $count } bahsedilme
+inbox-unreads = Okunmamışlar
+inbox-mark-visible-read = Görünenleri okundu olarak işaretle

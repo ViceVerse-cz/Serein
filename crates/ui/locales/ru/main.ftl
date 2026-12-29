@@ -804,7 +804,6 @@ components-show-component-reveal-spoiler-media = Показать медиа п�
 # Context: show_component
 components-show-component-submit-selection = Отправить выбор
 # Context: show_component
-components-show-component-unsupported-component-type = Неподдерживаемый тип компонента
 # Context: show_media
 components-show-media-open-media = Открыть медиа
 # Context: show_media
@@ -870,6 +869,7 @@ dialog-module-this-cannot-be-undone = Это действие нельзя от�
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Дополнительное содержимое встраивания не поддерживается
 embeds-gallery-of = из
 # Context: gallery
 embeds-gallery-open-embed-image = Открыть изображение из встраивания
@@ -880,7 +880,6 @@ embeds-image-preview-image-actions = Действия с изображение�
 # Context: link
 embeds-link-open-link = Открыть ссылку…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Дополнительное содержимое встраивания не поддерживается
 embeds-poll-result-winning-answer = Победивший ответ
 embeds-poll-result-tie = Победителя нет
 embeds-poll-result-no-votes = Никто не проголосовал
@@ -4221,6 +4220,8 @@ updates-status-demo-restart = Тестовый предпросмотр: пер�
 updates-status-preferences-required = Загрузите параметры обновления или выберите настройки, чтобы включить проверку.
 updates-status-downloaded = Обновление скачано и проверено. Перезапустите приложение, когда вам будет удобно.
 updates-status-ready = Обновление готово. Закройте Serein для установки и перезапуска.
+updates-status-newer-copy = Заменяемая копия Serein новее этого обновления. Закройте эту копию и откройте установленную.
+updates-status-version-check = Не удалось сравнить обновление с установленной копией Serein.
 updates-status-worker-stopped = Процесс обновления остановился. Попробуйте снова.
 updates-status-preparing = Подготовка к перезапуску…
 updates-status-downloading = Загрузка Serein { $version }…
@@ -5806,10 +5807,38 @@ markdown-emoji-details = Подробнее об эмодзи: { $name }
 mentions-role-label = @{ $name }, роль
 mentions-emoji-from-server = { $name } с сервера { $server }
 timeline-earlier-message-view-original = Предыдущее сообщение · Открыть оригинал
-timeline-unsupported-message-type = Неподдерживаемый тип сообщения { $kind } · Предпросмотр недоступен
-timeline-poll-preview-unavailable = Опрос · Предпросмотр недоступен
-timeline-sticker-preview-unavailable = Стикер · Предпросмотр недоступен
-timeline-components-preview-unavailable = Компоненты · Предпросмотр недоступен
+timeline-unavailable-content = Предпросмотр сообщения недоступен.
+hub-start = Началось новое соревнование за первое место в рейтинге.
+hub-winner = Победитель соревнования — { $actor } · { $score }
+hub-change = { $actor } обходит { $target } и занимает первое место в рейтинге · { $score }
+hub-lead = { $actor } занимает первое место в рейтинге · { $score }
+hub-song = Новая самая популярная песня · { $value }
+hub-artist = Новый самый популярный исполнитель · { $value }
+hub-listener = Теперь больше всех слушает музыку { $actor }.
+hub-time = Время игры — { $hours } ч { $minutes } мин
+hub-days = Дней в игре · { $count }
+hub-games = Разных игр · { $count }
+timeline-preview-integration-added = Интеграция добавлена
+timeline-preview-integration-removed = Интеграция удалена
+timeline-preview-referral = Приглашение в Nitro
+timeline-preview-prompt = Тема для беседы
+timeline-preview-gift = Подарок
+timeline-preview-stats = Игровая статистика
+timeline-preview-voice-invite = Приглашение в голосовой чат
+timeline-preview-changelog = Описание обновления
+timeline-preview-nitro = Уведомление Nitro
+timeline-preview-lobby = Канал связан с лобби
+timeline-preview-gift-prompt = Идея подарка
+timeline-preview-in-game = Сообщения в игре
+timeline-preview-join-accepted = Заявка на вступление одобрена
+timeline-preview-join-declined = Заявка на вступление отклонена
+timeline-preview-join-withdrawn = Заявка на вступление отозвана
+timeline-preview-wallpaper-set = Обои чата установлены
+timeline-preview-wallpaper-removed = Обои чата удалены
+timeline-preview-emoji-added = Эмодзи добавлен
+timeline-preview-premium-invite = Приглашение в премиум-группу
+timeline-preview-media-mention = Упоминание в медиа
+timeline-preview-hub = Новости сервера
 keybinds-unassigned = Не назначено
 local-time-a-few-seconds = несколько секунд
 local-time-a-minute = минуту
@@ -7272,3 +7301,22 @@ channels-roles-preview = Возможные роли по выбранным о�
 channels-roles-unknown = Информация о ролях недоступна
 channels-roles-default = Канал по умолчанию
 channels-roles-cache-full = Сохраните или отмените изменения на другом сервере, чтобы открыть эти сведения. Все несохранённые черновики сохраняются.
+
+# Native Inbox
+inbox-title = Входящие
+inbox-empty = Нет элементов.
+inbox-open-mention = Открыть замеченное упоминание
+inbox-open-conversation = Открыть беседу
+inbox-preview-unavailable = Предпросмотр сообщения недоступен
+inbox-unavailable = Элемент больше недоступен.
+inbox-read-failed = Не удалось подтвердить отметку о прочтении. Индикаторы непрочитанных сообщений могут быть устаревшими.
+inbox-mentions = Упоминания
+inbox-mention-count =
+    { $count ->
+        [one] { $count } упоминание
+        [few] { $count } упоминания
+        [many] { $count } упоминаний
+       *[other] { $count } упоминания
+    }
+inbox-unreads = Непрочитанные
+inbox-mark-visible-read = Отметить видимые как прочитанные

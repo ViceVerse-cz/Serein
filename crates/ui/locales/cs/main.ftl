@@ -810,7 +810,6 @@ components-show-component-reveal-spoiler-media = Odhalte spoilerová média
 # Context: show_component
 components-show-component-submit-selection = Odeslat výběr
 # Context: show_component
-components-show-component-unsupported-component-type = Nepodporovaný typ součásti
 # Context: show_media
 components-show-media-open-media = Otevřete médium
 # Context: show_media
@@ -876,6 +875,7 @@ dialog-module-this-cannot-be-undone = Toto nelze vrátit zpět.
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Další vložený obsah není podporován
 embeds-gallery-of = z
 # Context: gallery
 embeds-gallery-open-embed-image = Otevřít vložený obrázek
@@ -886,7 +886,6 @@ embeds-image-preview-image-actions = Akce s obrázky
 # Context: link
 embeds-link-open-link = Otevřít odkaz…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Další vložený obsah není podporován
 # Context: poll_result
 embeds-poll-result-winning-answer = Vítězná odpověď
 # Context: poll_result
@@ -4203,6 +4202,8 @@ updates-status-demo-restart = Zkušební náhled: restart byl simulován. Instal
 updates-status-preferences-required = Načtěte předvolby aktualizací nebo zvolte nastavení aktualizací, abyste povolili kontrolu.
 updates-status-downloaded = Aktualizace byla stažena a ověřena. Restartujte, až vám to bude vyhovovat.
 updates-status-ready = Aktualizace je připravena. Ukončete Serein a nainstalujte ji restartem.
+updates-status-newer-copy = Kopie Sereinu, která by se nahradila, je novější než tato aktualizace. Ukončete tuto kopii a otevřete tu nainstalovanou.
+updates-status-version-check = Aktualizaci se nepodařilo porovnat s nainstalovanou kopií Sereinu.
 updates-status-worker-stopped = Proces aktualizace se zastavil. Zkuste to znovu.
 updates-status-preparing = Příprava na restart…
 updates-status-downloading = Stahování Sereinu { $version }…
@@ -5791,10 +5792,38 @@ markdown-emoji-details = Zobrazit podrobnosti emoji: { $name }
 mentions-role-label = @{ $name }, role
 mentions-emoji-from-server = { $name } ze serveru { $server }
 timeline-earlier-message-view-original = Dřívější zpráva · Zobrazit originál
-timeline-unsupported-message-type = Nepodporovaný typ zprávy { $kind } · Náhled není dostupný
-timeline-poll-preview-unavailable = Anketa · Náhled není dostupný
-timeline-sticker-preview-unavailable = Nálepka · Náhled není dostupný
-timeline-components-preview-unavailable = Komponenty · Náhled není dostupný
+timeline-unavailable-content = Náhled zprávy není dostupný.
+hub-start = Začala nová soutěž v žebříčku.
+hub-winner = První místo v soutěži získává { $actor } · { $score }
+hub-change = { $actor } přebírá první místo v žebříčku po { $target } · { $score }
+hub-lead = První místo v žebříčku získává { $actor } · { $score }
+hub-song = Nová nejoblíbenější skladba · { $value }
+hub-artist = Nový nejoblíbenější interpret · { $value }
+hub-listener = Nejvíc teď poslouchá { $actor }.
+hub-time = { $hours } h { $minutes } min hraní
+hub-days = Odehrané dny · { $count }
+hub-games = Různé hry · { $count }
+timeline-preview-integration-added = Integrace přidána
+timeline-preview-integration-removed = Integrace odebrána
+timeline-preview-referral = Doporučení Nitra
+timeline-preview-prompt = Podnět ke konverzaci
+timeline-preview-gift = Dárek
+timeline-preview-stats = Herní statistiky
+timeline-preview-voice-invite = Pozvánka k hlasovému chatu
+timeline-preview-changelog = Poznámky k vydání
+timeline-preview-nitro = Oznámení Nitra
+timeline-preview-lobby = Kanál propojen s lobby
+timeline-preview-gift-prompt = Tip na dárek
+timeline-preview-in-game = Zprávy ve hře
+timeline-preview-join-accepted = Žádost o vstup přijata
+timeline-preview-join-declined = Žádost o vstup zamítnuta
+timeline-preview-join-withdrawn = Žádost o vstup stažena
+timeline-preview-wallpaper-set = Pozadí chatu nastaveno
+timeline-preview-wallpaper-removed = Pozadí chatu odstraněno
+timeline-preview-emoji-added = Emoji přidáno
+timeline-preview-premium-invite = Pozvánka do prémiové skupiny
+timeline-preview-media-mention = Zmínka v médiích
+timeline-preview-hub = Aktualizace centra serveru
 keybinds-unassigned = Nepřiřazeno
 local-time-a-few-seconds = několik sekund
 local-time-a-minute = minutu
@@ -7241,3 +7270,21 @@ channels-roles-preview = Možné role podle zvolených odpovědí
 channels-roles-unknown = Informace o rolích nejsou dostupné
 channels-roles-default = Výchozí kanál
 channels-roles-cache-full = Pro zobrazení těchto podrobností uložte nebo zahoďte změny na jiném serveru. Všechny neuložené návrhy zůstanou zachovány.
+
+# Native Inbox
+inbox-title = Doručená pošta
+inbox-empty = Žádné položky.
+inbox-open-mention = Otevřít zaznamenanou zmínku
+inbox-open-conversation = Otevřít konverzaci
+inbox-preview-unavailable = Náhled zprávy není dostupný
+inbox-unavailable = Položka již není dostupná.
+inbox-read-failed = Akci označení jako přečtené se nepodařilo potvrdit. Ukazatele nepřečtených zpráv mohou být zastaralé.
+inbox-mentions = Zmínky
+inbox-mention-count =
+    { $count ->
+        [one] { $count } zmínka
+        [few] { $count } zmínky
+       *[other] { $count } zmínek
+    }
+inbox-unreads = Nepřečtené
+inbox-mark-visible-read = Označit viditelné jako přečtené

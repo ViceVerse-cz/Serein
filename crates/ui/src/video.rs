@@ -1536,7 +1536,7 @@ mod tests {
 			video: Some(model::EmbedMedia {
 				url: Some("https://example.org/SPOILER_clip.mp4".into()),
 				proxy_url: Some(
-					"https://images-ext-1.discordapp.net/external/synthetic/https/example.org/SPOILER_clip.mp4".into(),
+					"https://images-ext-1.discordapp.net/external/synthetic-proxy-hash/https/example.org/SPOILER_clip.mp4".into(),
 				),
 				..Default::default()
 			}),

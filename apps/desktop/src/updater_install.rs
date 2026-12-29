@@ -841,6 +841,52 @@ fn verify_mac(candidate: &Path, installed: &Path) -> Result<(), String> {
 	Ok(())
 }
 
+/// A translocated launch updates the recovered original, which can be newer than the
+/// running copy that the update was offered to. Returns the installed version and build,
+/// which the helper compares again before it moves the bundle.
+#[cfg(target_os = "macos")]
+fn refuse_downgrade(installed: &Path, version: &str) -> Result<String, String> {
+	let read = |key: &str| {
+		Command::new("/usr/libexec/PlistBuddy")
+			.arg("-c")
+			.arg(format!("Print :{key}"))
+			.arg(installed.join("Contents/Info.plist"))
+			.stderr(Stdio::null())
+			.output()
+			.ok()
+			.filter(|output| output.status.success())
+			.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+	};
+	let unknown = || ui::i18n::translate("updates-status-version-check");
+	let short = read("CFBundleShortVersionString").ok_or_else(unknown)?;
+	let build = read("CFBundleVersion").unwrap_or_default();
+	let current = semver::Version::parse(&short).map_err(|_| unknown())?;
+	let offered = semver::Version::parse(version).map_err(|_| unknown())?;
+	// Release builds drop the nightly suffix from the short version and stamp
+	// `CFBundleVersion` with the run number that the nightly suffix ends with.
+	let offered_run = offered.pre.as_str().rsplit('.').next();
+	let offered_run = offered_run.and_then(|run| run.parse::<u64>().ok());
+	let installed_run = build
+		.split('.')
+		.next()
+		.and_then(|run| run.parse::<u64>().ok());
+	let older = match (offered.major, offered.minor, offered.patch).cmp(&(
+		current.major,
+		current.minor,
+		current.patch,
+	)) {
+		std::cmp::Ordering::Less => true,
+		std::cmp::Ordering::Greater => false,
+		std::cmp::Ordering::Equal => installed_run
+			.zip(offered_run)
+			.is_some_and(|(installed, offered)| installed > offered),
+	};
+	if older {
+		return Err(ui::i18n::translate("updates-status-newer-copy"));
+	}
+	Ok(format!("{short}|{build}"))
+}
+
 #[cfg(any(windows, test))]
 struct HelperLog {
 	state: std::sync::Mutex<(fs::File, Vec<u8>)>,
@@ -974,10 +1020,10 @@ pub(super) fn prepare_restart(
 		Err(_) => return Err("Cannot reset the update handoff.".into()),
 	}
 	#[cfg(target_os = "macos")]
-	let _ = version;
-	#[cfg(target_os = "macos")]
 	let mut child = {
 		verify_mac(&directory.join("package/Serein.app"), installation)?;
+		let version = version.ok_or_else(|| ui::i18n::translate("updates-status-version-check"))?;
+		let identity = refuse_downgrade(installation, version)?;
 		let script = directory.join("install.sh");
 		fs::write(&script, MAC_HELPER)
 			.map_err(|_| "Cannot prepare the update helper.".to_owned())?;
@@ -987,6 +1033,7 @@ pub(super) fn prepare_restart(
 			.arg(installation)
 			.arg(std::process::id().to_string())
 			.arg(&marker)
+			.arg(identity)
 			.current_dir("/")
 			.stdin(Stdio::null())
 			.stdout(Stdio::null())
@@ -1140,6 +1187,7 @@ stage=$1
 installed=$2
 parent=$3
 commit=$4
+expected=$5
 printf '%s\n' "$$" > "$stage/helper-ready"
 count=0
 while [ ! -f "$commit" ]; do
@@ -1156,6 +1204,18 @@ while /bin/kill -0 "$parent" 2>/dev/null; do
 done
 backup="$stage/previous.app"
 if ! /bin/mv "$installed" "$backup"; then
+  /usr/bin/open "$installed" || true
+  exit 1
+fi
+# A bundle copied into place since the check is put back. Reading it after the move
+# means it cannot change between the comparison and the replacement.
+read_key() {
+  /usr/libexec/PlistBuddy -c "Print :$1" "$backup/Contents/Info.plist" 2>/dev/null
+}
+short=$(read_key CFBundleShortVersionString) || short=
+build=$(read_key CFBundleVersion) || build=
+if [ "$short|$build" != "$expected" ]; then
+  /bin/mv "$backup" "$installed"
   /usr/bin/open "$installed" || true
   exit 1
 fi
@@ -1378,6 +1438,110 @@ mod tests {
 	#[test]
 	fn guarded_zip_reader_and_archive_limits() {
 		super::debug_check().unwrap();
+	}
+
+	// The release workflow strips the nightly suffix from `CFBundleShortVersionString`
+	// and stamps `CFBundleVersion` as `<run number>.<attempt>`.
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn update_never_replaces_a_newer_installed_bundle() {
+		let root = std::env::temp_dir().join(format!("serein-downgrade-{}", std::process::id()));
+		let app = root.join("Serein.app");
+		std::fs::create_dir_all(app.join("Contents")).unwrap();
+		let check = |installed: &str, build: Option<&str>, offered: &str| {
+			let build = build.map_or_else(String::new, |build| {
+				format!("<key>CFBundleVersion</key><string>{build}</string>")
+			});
+			std::fs::write(
+				app.join("Contents/Info.plist"),
+				format!(
+					"<plist version=\"1.0\"><dict><key>CFBundleShortVersionString</key>\
+					<string>{installed}</string>{build}</dict></plist>"
+				),
+			)
+			.unwrap();
+			super::refuse_downgrade(&app, offered).is_ok()
+		};
+
+		assert!(!check("1.2.0", Some("150.1"), "1.1.0"));
+		assert!(!check("1.2.0", Some("150.1"), "1.1.0-nightly.20261224.160"));
+		assert!(!check("1.2.0", Some("150.1"), "1.2.0-nightly.20261224.143"));
+
+		assert!(check("1.2.0", Some("150.1"), "1.2.0"));
+		assert!(check("1.2.0", Some("150.1"), "1.3.0"));
+		assert!(check("1.2.0", Some("150.1"), "1.2.0-nightly.20261224.150"));
+		assert!(check("1.2.0", Some("150.1"), "1.2.0-nightly.20261225.151"));
+		assert!(check("1.2.0", Some("150.1"), "1.3.0-nightly.20261224.143"));
+		// Bundles without a build number can only be ordered by release version.
+		assert!(check("1.2.0", None, "1.2.0-nightly.20261224.143"));
+		std::fs::remove_file(app.join("Contents/Info.plist")).unwrap();
+		assert!(super::refuse_downgrade(&app, "9.0.0").is_err());
+
+		std::fs::remove_dir_all(root).unwrap();
+	}
+
+	// A newer bundle can be copied into place after the restart check and before Serein quits.
+	#[cfg(target_os = "macos")]
+	#[test]
+	fn update_helper_keeps_a_bundle_changed_after_the_check() {
+		use std::process::Command;
+
+		let root = std::env::temp_dir().join(format!("serein-helper-{}", std::process::id()));
+		let installed = root.join("installed/Serein.app");
+		let write = |app: &std::path::Path, version: &str, build: Option<&str>| {
+			let build = build.map_or_else(String::new, |build| {
+				format!("<key>CFBundleVersion</key><string>{build}</string>")
+			});
+			std::fs::create_dir_all(app.join("Contents")).unwrap();
+			std::fs::write(
+				app.join("Contents/Info.plist"),
+				format!(
+					"<plist version=\"1.0\"><dict><key>CFBundleShortVersionString</key>\
+					<string>{version}</string>{build}</dict></plist>"
+				),
+			)
+			.unwrap();
+		};
+		// Runs the helper as after Serein has quit, without launching anything.
+		let replaces = |build: Option<&str>, changed: Option<(&str, Option<&str>)>| {
+			let stage = root.join("stage");
+			let _ = std::fs::remove_dir_all(&root);
+			write(&installed, "1.2.0", build);
+			write(&stage.join("package/Serein.app"), "1.3.0", Some("160.1"));
+			let identity = super::refuse_downgrade(&installed, "1.3.0").unwrap();
+			if let Some((version, build)) = changed {
+				write(&installed, version, build);
+			}
+			let commit = stage.join("commit");
+			std::fs::write(&commit, "").unwrap();
+			let mut parent = Command::new("/usr/bin/true").spawn().unwrap();
+			parent.wait().unwrap();
+			Command::new("/bin/sh")
+				.arg("-c")
+				.arg(super::MAC_HELPER.replace("/usr/bin/open", "/usr/bin/true"))
+				.arg("helper")
+				.arg(&stage)
+				.arg(&installed)
+				.arg(parent.id().to_string())
+				.arg(&commit)
+				.arg(identity)
+				.status()
+				.unwrap();
+			let plist = std::fs::read_to_string(installed.join("Contents/Info.plist")).unwrap();
+			let replaced = plist.contains("<string>1.3.0</string>");
+			// A refused update is never put in place, so nothing has to be rolled back.
+			assert_eq!(stage.join("package/Serein.app").exists(), !replaced);
+			assert!(!stage.join("failed.app").exists());
+			replaced
+		};
+
+		assert!(replaces(Some("150.1"), None));
+		assert!(replaces(None, None));
+		assert!(!replaces(Some("150.1"), Some(("1.4.0", Some("170.1")))));
+		assert!(!replaces(Some("150.1"), Some(("1.2.0", Some("155.1")))));
+		assert!(!replaces(None, Some(("1.2.0", Some("155.1")))));
+
+		std::fs::remove_dir_all(root).unwrap();
 	}
 
 	#[test]

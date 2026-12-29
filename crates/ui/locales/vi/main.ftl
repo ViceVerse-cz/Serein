@@ -801,7 +801,6 @@ components-show-component-reveal-spoiler-media = Tiết lộ phương tiện tru
 # Context: show_component
 components-show-component-submit-selection = Gửi lựa chọn
 # Context: show_component
-components-show-component-unsupported-component-type = Loại thành phần không được hỗ trợ
 # Context: show_media
 components-show-media-open-media = Mở phương tiện
 # Context: show_media
@@ -867,6 +866,7 @@ dialog-module-this-cannot-be-undone = Điều này không thể hoàn tác đư�
 
 ## crates/ui/src/embeds.rs
 # Context: gallery
+embeds-show-additional-embed-content-is-not-supported = Nội dung nhúng bổ sung không được hỗ trợ
 embeds-gallery-of = của
 # Context: gallery
 embeds-gallery-open-embed-image = Mở hình ảnh nhúng
@@ -877,7 +877,6 @@ embeds-image-preview-image-actions = Hành động hình ảnh
 # Context: link
 embeds-link-open-link = Mở liên kết…
 # Context: show
-embeds-show-additional-embed-content-is-not-supported = Nội dung nhúng bổ sung không được hỗ trợ
 # Context: poll_result
 embeds-poll-result-winning-answer = Câu trả lời chiến thắng
 # Context: poll_result
@@ -4239,6 +4238,8 @@ updates-status-demo-restart = Bản xem trước thử nghiệm: đã mô phỏn
 updates-status-preferences-required = Tải tùy chọn cập nhật hoặc chọn thiết lập cập nhật để bật kiểm tra.
 updates-status-downloaded = Đã tải xuống và xác minh bản cập nhật. Hãy khởi động lại khi bạn sẵn sàng.
 updates-status-ready = Bản cập nhật đã sẵn sàng. Đóng Serein để cài đặt và khởi động lại.
+updates-status-newer-copy = Bản Serein sắp bị thay thế mới hơn bản cập nhật này. Hãy thoát bản này và mở bản đã cài đặt.
+updates-status-version-check = Không thể so sánh bản cập nhật với bản Serein đã cài đặt.
 updates-status-worker-stopped = Tiến trình cập nhật đã dừng. Vui lòng thử lại.
 updates-status-preparing = Đang chuẩn bị khởi động lại…
 updates-status-downloading = Đang tải xuống Serein { $version }…
@@ -5786,10 +5787,38 @@ markdown-emoji-details = Xem chi tiết biểu tượng cảm xúc: { $name }
 mentions-role-label = @{ $name }, vai trò
 mentions-emoji-from-server = { $name } từ { $server }
 timeline-earlier-message-view-original = Tin nhắn trước đó · Xem bản gốc
-timeline-unsupported-message-type = Loại tin nhắn không được hỗ trợ { $kind } · Không có bản xem trước
-timeline-poll-preview-unavailable = Cuộc thăm dò · Không có bản xem trước
-timeline-sticker-preview-unavailable = Nhãn dán · Không có bản xem trước
-timeline-components-preview-unavailable = Thành phần · Không có bản xem trước
+timeline-unavailable-content = Không thể xem trước tin nhắn này.
+hub-start = Cuộc thi xếp hạng mới đã bắt đầu.
+hub-winner = { $actor } đã thắng cuộc thi xếp hạng · { $score }
+hub-change = { $actor } đã vượt qua { $target } để đứng đầu bảng xếp hạng · { $score }
+hub-lead = { $actor } đã đứng đầu bảng xếp hạng · { $score }
+hub-song = Bài hát mới đứng đầu · { $value }
+hub-artist = Nghệ sĩ mới đứng đầu · { $value }
+hub-listener = { $actor } hiện là người nghe nhiều nhất.
+hub-time = { $hours } giờ { $minutes } phút chơi game
+hub-days = Số ngày chơi · { $count }
+hub-games = Số trò chơi khác nhau · { $count }
+timeline-preview-integration-added = Đã thêm tích hợp
+timeline-preview-integration-removed = Đã xóa tích hợp
+timeline-preview-referral = Giới thiệu Nitro
+timeline-preview-prompt = Gợi ý trò chuyện
+timeline-preview-gift = Quà tặng
+timeline-preview-stats = Thống kê chơi game
+timeline-preview-voice-invite = Lời mời trò chuyện thoại
+timeline-preview-changelog = Ghi chú phát hành
+timeline-preview-nitro = Thông báo Nitro
+timeline-preview-lobby = Đã liên kết kênh với phòng chờ
+timeline-preview-gift-prompt = Gợi ý quà tặng
+timeline-preview-in-game = Tin nhắn trong game
+timeline-preview-join-accepted = Đã chấp nhận yêu cầu tham gia
+timeline-preview-join-declined = Đã từ chối yêu cầu tham gia
+timeline-preview-join-withdrawn = Đã rút yêu cầu tham gia
+timeline-preview-wallpaper-set = Đã đặt hình nền trò chuyện
+timeline-preview-wallpaper-removed = Đã xóa hình nền trò chuyện
+timeline-preview-emoji-added = Đã thêm emoji
+timeline-preview-premium-invite = Lời mời vào nhóm cao cấp
+timeline-preview-media-mention = Lượt nhắc trong nội dung đa phương tiện
+timeline-preview-hub = Tin mới từ trung tâm máy chủ
 keybinds-unassigned = Chưa gán
 local-time-a-few-seconds = vài giây
 local-time-a-minute = một phút
@@ -7158,3 +7187,16 @@ channels-roles-preview = Vai trò có thể nhận từ câu trả lời đã ch
 channels-roles-unknown = Không có thông tin vai trò
 channels-roles-default = Kênh mặc định
 channels-roles-cache-full = Lưu hoặc hủy thay đổi ở máy chủ khác để mở các chi tiết này. Mọi bản nháp chưa lưu đều được giữ lại.
+
+# Native Inbox
+inbox-title = Hộp thư đến
+inbox-empty = Không có mục nào.
+inbox-open-mention = Mở lượt nhắc đến đã ghi nhận
+inbox-open-conversation = Mở cuộc trò chuyện
+inbox-preview-unavailable = Không có bản xem trước tin nhắn
+inbox-unavailable = Mục này không còn khả dụng.
+inbox-read-failed = Không thể xác nhận đánh dấu đã đọc. Chỉ báo chưa đọc có thể đã lỗi thời.
+inbox-mentions = Lượt nhắc đến
+inbox-mention-count = { $count } lượt nhắc đến
+inbox-unreads = Chưa đọc
+inbox-mark-visible-read = Đánh dấu mục hiển thị là đã đọc

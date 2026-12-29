@@ -125,8 +125,10 @@ pub struct Assets {
 	pub small_text: Option<String>,
 }
 
+/// Discord's limits are in characters (a 128-character Japanese title is 384 bytes). The frame
+/// and activity byte bounds still cap what a client can make Serein hold.
 fn text_valid(value: &str, limit: usize) -> bool {
-	value.len() <= limit && !value.chars().any(char::is_control)
+	value.chars().count() <= limit && !value.chars().any(char::is_control)
 }
 
 fn unverified(id: &Id) -> bool {
@@ -486,6 +488,29 @@ mod tests {
 	}
 
 	#[test]
+	fn text_limits_count_characters_like_discord_not_bytes() {
+		// A music title is rarely ASCII: 128 characters are valid however many bytes they take.
+		let fields = |activity| decode_command(&command(activity)).map(|set| set.activity.unwrap());
+		let long =
+			fields(json!({"type":2,"details":"あ".repeat(128),"state":"é".repeat(128)})).unwrap();
+		long.into_activity(Id(42), "Music".into())
+			.unwrap()
+			.validate()
+			.unwrap();
+		assert!(fields(json!({"details":"あ".repeat(129)})).is_err());
+		// Counting characters must stay inside the activity size bound: every text field full of
+		// four-byte characters still serializes below it.
+		let rocket = "🚀".repeat(128);
+		let widest = fields(json!({"details":rocket,"state":rocket,
+			"assets":{"large_image":"a","large_text":rocket,"small_image":"b","small_text":rocket}}))
+		.unwrap()
+		.into_activity(Id(42), rocket.clone())
+		.unwrap();
+		widest.validate().unwrap();
+		assert!(serde_json::to_vec(&widest).unwrap().len() <= 3072);
+	}
+
+	#[test]
 	fn status_display_type_reaches_the_gateway_and_odd_values_are_dropped() {
 		for (sent, published) in [
 			(json!(2), json!(2)),
@@ -631,7 +656,7 @@ mod tests {
 				json!({"type":1}),
 				json!({"type":4}),
 				json!({"details":"x".repeat(129)}),
-				json!({"state":"é".repeat(65)}),
+				json!({"state":"é".repeat(129)}),
 				json!({"details":"bad\ntext"}),
 				json!({"timestamps":[]}),
 				json!({"assets":[]}),
