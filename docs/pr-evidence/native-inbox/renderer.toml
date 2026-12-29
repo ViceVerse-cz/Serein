@@ -1,0 +1,12 @@
+[package]
+name = "inbox-renderer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+eframe.workspace = true
+ui = {workspace = true, features = ["demo"]}
+client-core.workspace = true
+test-support.workspace = true
+image = { version = "=0.25.10", default-features = false, features = ["png"] }

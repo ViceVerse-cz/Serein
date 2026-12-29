@@ -82,6 +82,7 @@ mod group_menu;
 mod guild_folders;
 mod highlight;
 pub mod icons;
+mod inbox;
 mod invites;
 pub mod local_time;
 mod markdown;
@@ -374,6 +375,7 @@ pub const DEFAULT_IDLE_TIMEOUT_SECS: u32 = 10 * 60;
 
 #[derive(Default)]
 pub struct MessagingUi {
+	inbox: inbox::InboxUi,
 	/// Interface tweaks switched on by enabled plugins.
 	interface_tweaks: std::sync::Arc<std::collections::BTreeSet<extensions::InterfaceTweak>>,
 	poll_creator: polls::Creator,
@@ -2170,6 +2172,7 @@ impl MessagingUi {
 								design::window_controls(ui);
 							}
 							ui.spacing_mut().item_spacing.x = 10.0;
+							self.inbox.button(ui, state);
 							if ui.available_width() >= badge_room
 								&& let Some((icon, galley)) = &update_badge
 							{
@@ -3644,6 +3647,9 @@ impl MessagingUi {
 			}
 			ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
 				ui.spacing_mut().item_spacing.x = 4.0;
+				if !self.shows_title_bar() {
+					self.inbox.button(ui, state);
+				}
 				if selected_voice
 					&& icons::toggle(
 						ui,
@@ -5225,6 +5231,7 @@ impl MessagingUi {
                             }).response;
                         }
                         let composer_escape = keyboard_enabled
+                            && !self.inbox.is_open()
                             && !self.ime_active
                             && !ime_this_frame
                             && ctx.memory(|m| {
@@ -6261,6 +6268,7 @@ impl MessagingUi {
 		self.conversation_shown = None;
 	}
 	fn show_frame(&mut self, ui: &mut egui::Ui, state: &mut State) -> Vec<Command> {
+		self.inbox.sync_scope(state);
 		let focused = ui.ctx().memory(|m| m.focused()).or(self.focus_prev_frame);
 		crate::text_menu::begin_frame(ui.ctx(), focused);
 		self.clear_inactive_composer_undo(ui.ctx(), state.generation, state.selected);
@@ -6448,8 +6456,10 @@ impl MessagingUi {
 		self.keybinds_shortcut(&ctx);
 		self.settings_shortcuts(&ctx);
 		self.theme_preview_navigation(ui);
-		let settings_open =
-			self.settings.open || self.server_settings.is_open() || self.channel_menu.is_open();
+		let settings_open = self.settings.open
+			|| self.server_settings.is_open()
+			|| self.channel_menu.is_open()
+			|| self.inbox.is_open();
 		self.extensions.begin_theme_editor_frame();
 		if self.settings.open {
 			self.show_settings(&ctx, state, &mut commands);
@@ -6857,7 +6867,7 @@ impl MessagingUi {
 			&ctx,
 			state,
 			&mut commands,
-			self.attachment_view_open.is_none(),
+			self.attachment_view_open.is_none() && !self.inbox.is_open(),
 		);
 		self.search.extension_actions = self.extensions.message_actions();
 		let search_open =
@@ -7217,7 +7227,12 @@ impl MessagingUi {
 						channel,
 						&mut commands,
 						(&mut self.scroll, &mut staged, &mut self.avatars),
-						(&mut self.channel_menu, view, &mut self.profile),
+						(
+							&mut self.channel_menu,
+							view,
+							&mut self.profile,
+							self.inbox.is_open(),
+						),
 					);
 					if let Some(index) = remove {
 						self.remove_attachment_index = Some((
@@ -8338,6 +8353,16 @@ impl MessagingUi {
 			profile_guild,
 			&mut commands,
 		);
+		if let Some(channel) = self
+			.inbox
+			.show(&ctx, state, &mut commands, self.reading_preferences)
+			&& state
+				.channel(channel)
+				.is_some_and(|channel| channel.is_guild_voice())
+		{
+			// Inbox entries for voice/stage channels target their text chat, not media.
+			self.voice_chat_open = true;
+		}
 		self.escape_to_present(&ctx, state, settings_open);
 		if !commands.is_empty() {
 			ctx.request_repaint();

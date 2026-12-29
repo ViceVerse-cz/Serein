@@ -184,19 +184,22 @@ pub(super) fn row_activity(state: &State, channel: &model::Channel, visible: boo
 pub(super) fn badge(ui: &egui::Ui, center: egui::Pos2, count: u32, ring: Color32) {
 	badge_scaled(ui, center, count, ring, 1.0);
 }
+pub(super) fn count_badge_width(count: u32) -> f32 {
+	if count > 99 {
+		29.0
+	} else if count > 9 {
+		23.0
+	} else {
+		18.0
+	}
+}
 fn badge_scaled(ui: &egui::Ui, center: egui::Pos2, count: u32, ring: Color32, scale: f32) {
 	let label = if count > 99 {
 		"99+".into()
 	} else {
 		count.to_string()
 	};
-	let width = if count > 99 {
-		29.0
-	} else if count > 9 {
-		23.0
-	} else {
-		18.0
-	};
+	let width = count_badge_width(count);
 	let rect = egui::Rect::from_center_size(center, egui::vec2(width, 18.0) * scale);
 	let colors = design::palette(ui);
 	ui.painter()

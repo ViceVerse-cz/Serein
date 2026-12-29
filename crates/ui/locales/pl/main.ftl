@@ -7264,3 +7264,22 @@ server-file-manage-denied = Nie masz już uprawnień do zarządzania tym serwere
 server-guide-response-invalid = Nieprawidłowa odpowiedź dotycząca przewodnika po serwerze.
 server-guide-queue-error = Nie udało się dodać żądania dotyczącego przewodnika po serwerze do kolejki. Spróbuj ponownie.
 server-members-ban-partial-error = Nie udało się zbanować części wybranych członków na Discordzie.
+
+# Native Inbox
+inbox-title = Skrzynka odbiorcza
+inbox-empty = Brak elementów.
+inbox-open-mention = Otwórz zaobserwowaną wzmiankę
+inbox-open-conversation = Otwórz rozmowę
+inbox-preview-unavailable = Brak podglądu wiadomości
+inbox-unavailable = Element nie jest już dostępny.
+inbox-read-failed = Nie udało się potwierdzić oznaczenia jako przeczytane. Wskaźniki nieprzeczytanych wiadomości mogą być nieaktualne.
+inbox-mentions = Wzmianki
+inbox-mention-count =
+    { $count ->
+        [one] { $count } wzmianka
+        [few] { $count } wzmianki
+        [many] { $count } wzmianek
+       *[other] { $count } wzmianki
+    }
+inbox-unreads = Nieprzeczytane
+inbox-mark-visible-read = Oznacz widoczne jako przeczytane

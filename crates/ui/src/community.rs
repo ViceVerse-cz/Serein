@@ -742,6 +742,11 @@ impl MessagingUi {
 						.truncate()
 						.selectable(false),
 					);
+					if !self.shows_title_bar() {
+						ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+							self.inbox.button(ui, state)
+						});
+					}
 				});
 			});
 		if page == Page::Members {

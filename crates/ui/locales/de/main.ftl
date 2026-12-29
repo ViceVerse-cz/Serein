@@ -7183,3 +7183,20 @@ server-file-manage-denied = Du kannst diesen Server nicht mehr verwalten.
 server-guide-response-invalid = Die Antwort zum Server-Guide war ungültig.
 server-guide-queue-error = Die Anfrage zum Server-Guide konnte nicht in die Warteschlange aufgenommen werden. Versuche es erneut.
 server-members-ban-partial-error = Discord konnte einige der ausgewählten Mitglieder nicht bannen.
+
+# Native Inbox
+inbox-title = Posteingang
+inbox-empty = Keine Einträge.
+inbox-open-mention = Beobachtete Erwähnung öffnen
+inbox-open-conversation = Unterhaltung öffnen
+inbox-preview-unavailable = Keine Nachrichtenvorschau verfügbar
+inbox-unavailable = Der Eintrag ist nicht mehr verfügbar.
+inbox-read-failed = Die Markierung als gelesen konnte nicht bestätigt werden. Ungelesen-Markierungen sind möglicherweise veraltet.
+inbox-mentions = Erwähnungen
+inbox-mention-count =
+    { $count ->
+        [one] { $count } Erwähnung
+       *[other] { $count } Erwähnungen
+    }
+inbox-unreads = Ungelesen
+inbox-mark-visible-read = Sichtbare als gelesen markieren

@@ -7117,3 +7117,16 @@ server-file-manage-denied = 더 이상 이 서버를 관리할 권한이 없습�
 server-guide-response-invalid = 서버 가이드에 대한 응답이 올바르지 않습니다.
 server-guide-queue-error = 서버 가이드 요청을 대기열에 추가할 수 없습니다. 다시 시도하세요.
 server-members-ban-partial-error = Discord에서 선택한 멤버 중 일부를 차단하지 못했습니다.
+
+# Native Inbox
+inbox-title = 받은 편지함
+inbox-empty = 표시할 항목이 없습니다.
+inbox-open-mention = 확인된 멘션 열기
+inbox-open-conversation = 대화 열기
+inbox-preview-unavailable = 메시지 미리보기가 없습니다
+inbox-unavailable = 항목을 더 이상 사용할 수 없습니다.
+inbox-read-failed = 읽음 표시를 확인하지 못했습니다. 읽지 않음 표시가 최신 상태가 아닐 수 있습니다.
+inbox-mentions = 멘션
+inbox-mention-count = 멘션 { $count }개
+inbox-unreads = 읽지 않음
+inbox-mark-visible-read = 보이는 항목을 읽음으로 표시

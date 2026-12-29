@@ -7153,3 +7153,16 @@ server-file-manage-denied = Bạn không còn quyền quản lý máy chủ này
 server-guide-response-invalid = Phản hồi về hướng dẫn máy chủ không hợp lệ.
 server-guide-queue-error = Không thể đưa yêu cầu về hướng dẫn máy chủ vào hàng đợi. Hãy thử lại.
 server-members-ban-partial-error = Discord không thể cấm một số thành viên đã chọn.
+
+# Native Inbox
+inbox-title = Hộp thư đến
+inbox-empty = Không có mục nào.
+inbox-open-mention = Mở lượt nhắc đến đã ghi nhận
+inbox-open-conversation = Mở cuộc trò chuyện
+inbox-preview-unavailable = Không có bản xem trước tin nhắn
+inbox-unavailable = Mục này không còn khả dụng.
+inbox-read-failed = Không thể xác nhận đánh dấu đã đọc. Chỉ báo chưa đọc có thể đã lỗi thời.
+inbox-mentions = Lượt nhắc đến
+inbox-mention-count = { $count } lượt nhắc đến
+inbox-unreads = Chưa đọc
+inbox-mark-visible-read = Đánh dấu mục hiển thị là đã đọc

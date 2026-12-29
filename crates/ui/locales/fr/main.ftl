@@ -7193,3 +7193,20 @@ server-file-manage-denied = Vous ne pouvez plus gérer ce serveur.
 server-guide-response-invalid = La réponse concernant le guide du serveur n’était pas valide.
 server-guide-queue-error = Impossible de mettre en file d’attente la requête concernant le guide du serveur. Réessayez.
 server-members-ban-partial-error = Discord n’a pas pu bannir certains des membres sélectionnés.
+
+# Native Inbox
+inbox-title = Boîte de réception
+inbox-empty = Aucun élément.
+inbox-open-mention = Ouvrir la mention observée
+inbox-open-conversation = Ouvrir la conversation
+inbox-preview-unavailable = Aucun aperçu du message disponible
+inbox-unavailable = Cet élément n’est plus disponible.
+inbox-read-failed = Impossible de confirmer le marquage comme lu. Les indicateurs de messages non lus peuvent être obsolètes.
+inbox-mentions = Mentions
+inbox-mention-count =
+    { $count ->
+        [one] { $count } mention
+       *[other] { $count } mentions
+    }
+inbox-unreads = Non lus
+inbox-mark-visible-read = Marquer les éléments visibles comme lus

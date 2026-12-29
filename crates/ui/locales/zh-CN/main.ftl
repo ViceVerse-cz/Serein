@@ -7105,3 +7105,16 @@ server-file-manage-denied = 你已无权管理此服务器。
 server-guide-response-invalid = 服务器指南的响应无效。
 server-guide-queue-error = 无法将服务器指南请求加入队列。请重试。
 server-members-ban-partial-error = Discord 未能封禁部分所选成员。
+
+# Native Inbox
+inbox-title = 收件箱
+inbox-empty = 没有可显示的项目。
+inbox-open-mention = 打开已观察到的提及
+inbox-open-conversation = 打开会话
+inbox-preview-unavailable = 暂无消息预览
+inbox-unavailable = 该项目已不可用。
+inbox-read-failed = 无法确认标记为已读。未读标记可能未更新。
+inbox-mentions = 提及
+inbox-mention-count = { $count } 次提及
+inbox-unreads = 未读
+inbox-mark-visible-read = 将可见项目标为已读

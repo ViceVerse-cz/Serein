@@ -7105,3 +7105,16 @@ server-file-manage-denied = 你已無權管理此伺服器。
 server-guide-response-invalid = 伺服器指南的回應無效。
 server-guide-queue-error = 無法將伺服器指南請求加入佇列。請再試一次。
 server-members-ban-partial-error = Discord 未能封鎖部分選取的成員。
+
+# Native Inbox
+inbox-title = 收件匣
+inbox-empty = 沒有可顯示的項目。
+inbox-open-mention = 開啟已觀察到的提及
+inbox-open-conversation = 開啟對話
+inbox-preview-unavailable = 沒有可用的訊息預覽
+inbox-unavailable = 該項目已無法使用。
+inbox-read-failed = 無法確認標記為已讀。未讀標記可能未更新。
+inbox-mentions = 提及
+inbox-mention-count = { $count } 次提及
+inbox-unreads = 未讀
+inbox-mark-visible-read = 將可見項目標為已讀

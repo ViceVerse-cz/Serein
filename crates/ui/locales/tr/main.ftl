@@ -7095,3 +7095,16 @@ server-file-manage-denied = Artık bu sunucuyu yönetme izniniz yok.
 server-guide-response-invalid = Sunucu rehberiyle ilgili yanıt geçersizdi.
 server-guide-queue-error = Sunucu rehberi isteği kuyruğa eklenemedi. Tekrar deneyin.
 server-members-ban-partial-error = Discord, seçilen üyelerden bazılarını yasaklayamadı.
+
+# Native Inbox
+inbox-title = Gelen kutusu
+inbox-empty = Gösterilecek öğe yok.
+inbox-open-mention = Gözlemlenen bahsetmeyi açın
+inbox-open-conversation = Sohbeti aç
+inbox-preview-unavailable = Mesaj önizlemesi kullanılamıyor
+inbox-unavailable = Öğe artık kullanılamıyor.
+inbox-read-failed = Okundu olarak işaretleme doğrulanamadı. Okunmamış mesaj göstergeleri güncel olmayabilir.
+inbox-mentions = Bahsedilmeler
+inbox-mention-count = { $count } bahsedilme
+inbox-unreads = Okunmamışlar
+inbox-mark-visible-read = Görünenleri okundu olarak işaretle
