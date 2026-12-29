@@ -381,7 +381,7 @@ attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Scrollen z
 
 ## crates/ui/src/audio.rs
 # Context: avatar crop dialog
-avatar-crop-hint = Ziehe das Bild oder verschiebe es mit den Pfeiltasten. Zoome mit dem Mausrad oder dem Schieberegler.
+avatar-crop-hint = Ziehen Sie das Bild oder verschieben Sie es mit den Pfeiltasten. Zoomen Sie mit dem Mausrad oder dem Schieberegler.
 # Context: avatar crop dialog
 avatar-crop-title = Bild bearbeiten
 # Context: show
