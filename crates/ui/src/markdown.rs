@@ -1276,6 +1276,9 @@ impl Formatted {
 		};
 		let mut stack = Vec::new();
 		let mut style = Style::default();
+		// Excess ANSI fences have no cached block; collect their bounded text once
+		// so controls split across parser events are still sanitized.
+		let mut overflow_ansi: Option<String> = None;
 		// Spoiler scope is independent of Markdown's style stack: emphasis and
 		// link boundaries may start or end inside a concealed region.
 		let mut open_spoiler: Option<(usize, u8)> = None;
@@ -1412,6 +1415,12 @@ impl Formatted {
 						Tag::CodeBlock(CodeBlockKind::Fenced(info)) => {
 							style.code = true;
 							style.block = output.open_block(&info);
+							overflow_ansi = (style.block.is_none()
+								&& info
+									.split_whitespace()
+									.next()
+									.is_some_and(|word| word.eq_ignore_ascii_case("ansi")))
+							.then(String::new);
 						}
 						// Discord has no indented code blocks: four leading spaces stay prose.
 						Tag::CodeBlock(CodeBlockKind::Indented) | Tag::Paragraph => {}
@@ -1460,6 +1469,11 @@ impl Formatted {
 					}
 				}
 				Event::End(tag) => {
+					if matches!(tag, TagEnd::CodeBlock)
+						&& let Some(raw) = overflow_ansi.take()
+					{
+						output.push(&ansi::parse(&raw).text, style);
+					}
 					match tag {
 						TagEnd::Paragraph
 						| TagEnd::Heading(_)
@@ -1506,6 +1520,10 @@ impl Formatted {
 					style = stack.pop().unwrap_or_default();
 				}
 				Event::Text(text) => {
+					if let Some(raw) = &mut overflow_ansi {
+						raw.push_str(&text);
+						continue;
+					}
 					let mut range = range;
 					let mut text: &str = &text;
 					if !style.code
@@ -1611,9 +1629,9 @@ impl Formatted {
 			}
 		}
 		// Block endings separate content, but the final one must not add an empty chat line.
-		for (text, _) in output.spans.iter_mut().rev() {
+		for (text, style) in output.spans.iter_mut().rev() {
 			text.truncate(text.trim_end_matches('\n').len());
-			if !text.is_empty() {
+			if !text.is_empty() || style.block.is_some() {
 				break;
 			}
 		}
@@ -2378,7 +2396,7 @@ impl Formatted {
 						start += count;
 						continue;
 					}
-					if spans[start].0.is_empty() {
+					if spans[start].0.is_empty() && spans[start].1.block.is_none() {
 						start += 1;
 						continue;
 					}
@@ -6596,6 +6614,54 @@ mod tests {
 			Formatted::parse("```an!si\n\x1b[31mx\n```").blocks[0]
 				.ansi
 				.is_none()
+		);
+	}
+
+	#[test]
+	fn ansi_fences_past_block_budget_are_sanitized_without_allocating_blocks() {
+		let mut source = "```\nx\n```\n".repeat(MAX_BLOCKS);
+		source.push_str("```AnSi\n\x1b[31mred\x1b[0m\n\x1b]8;;https://example.test\x07link\x1b]8;;\x1b\\\n```\n```text\n\x1b[31mliteral\n```\n");
+		let parsed = Formatted::parse(&source);
+		assert_eq!(parsed.blocks.len(), MAX_BLOCKS);
+		let fallback: String = parsed
+			.spans
+			.iter()
+			.filter(|(_, style)| style.code && style.block.is_none())
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert!(fallback.contains("red\nlink"));
+		assert!(!fallback.contains("https://example.test"));
+		assert!(!fallback.contains("\x1b[31mred"));
+		assert!(fallback.contains("\x1b[31mliteral"));
+	}
+
+	#[test]
+	fn ansi_control_only_fence_retains_the_copy_button() {
+		let parsed = Formatted::parse("```ansi\n\x1b[31m\n```");
+		assert_eq!(parsed.blocks[0].code, "\x1b[31m");
+		assert_eq!(parsed.blocks[0].display.as_deref(), Some(""));
+		let ctx = egui::Context::default();
+		crate::icons::install(&ctx);
+		ctx.enable_accesskit();
+		let output = ctx.run_ui(Default::default(), |ui| {
+			parsed.show(ui, &mut None);
+		});
+		let copy_label = crate::i18n::translate("markdown-copy-code");
+		let has_copy = output
+			.platform_output
+			.accesskit_update
+			.as_ref()
+			.unwrap()
+			.nodes
+			.iter()
+			.any(|(_, node)| {
+				node.role() == egui::accesskit::Role::Button
+					&& node.label() == Some(copy_label.as_str())
+			});
+		output.drop_without_applying_deltas();
+		assert!(
+			has_copy,
+			"the sanitized empty code block still exposes Copy code"
 		);
 	}
 

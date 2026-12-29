@@ -167,6 +167,27 @@ fn csi(bytes: &[u8]) -> Option<(usize, u8)> {
 	None
 }
 
+/// Complete ANSI string controls are inert in a code fence. OSC allows BEL or
+/// ST; DCS, SOS, PM and APC require ST. Keep the same bounded malformed-input
+/// fallback as CSI rather than consuming the rest of the message.
+fn string_control_len(bytes: &[u8]) -> Option<usize> {
+	let osc = match bytes.first()? {
+		b']' => true,
+		b'P' | b'X' | b'^' | b'_' => false,
+		_ => return None,
+	};
+	let bytes = &bytes[..bytes.len().min(MAX_SEQUENCE)];
+	for i in 1..bytes.len() {
+		if osc && bytes[i] == b'\x07' {
+			return Some(i + 1);
+		}
+		if bytes[i] == b'\x1b' && bytes.get(i + 1) == Some(&b'\\') {
+			return Some(i + 2);
+		}
+	}
+	None
+}
+
 #[derive(Default)]
 pub(super) struct Display {
 	pub text: String,
@@ -194,6 +215,8 @@ pub(super) fn parse(source: &str) -> Display {
 					let _ = sgr(&mut style, &rest.as_bytes()[1..end]);
 				}
 				rest = &rest[end + 1..];
+			} else if let Some(len) = string_control_len(rest.as_bytes()) {
+				rest = &rest[len..];
 			}
 			continue;
 		}
@@ -297,6 +320,21 @@ mod tests {
 		let parts = parts(&display);
 		assert_eq!(parts[0].1.foreground, Some(Color::Classic(1)));
 		assert_eq!(parts[1].1, Style::default());
+	}
+
+	#[test]
+	fn complete_string_controls_are_inert_but_unterminated_suffix_remains_literal() {
+		let display = parse(
+			"\x1b[31mred\x1b]8;;https://example.test\x07link\x1b]8;;\x1b\\\x1bPpayload\x1b\\\x1bXpayload\x1b\\\x1b^payload\x1b\\\x1b_payload\x1b\\\x1b[0m plain",
+		);
+		assert_eq!(display.text, "redlink plain");
+		assert_eq!(parts(&display)[0].1.foreground, Some(Color::Classic(1)));
+		assert_eq!(parts(&display)[1], (" plain", Style::default()));
+
+		assert_eq!(parse("a\x1b]8;;unfinished").text, "a]8;;unfinished");
+		let long = "x".repeat(MAX_SEQUENCE);
+		let source = format!("a\x1b]{long}\x07b");
+		assert_eq!(parse(&source).text, format!("a]{long}b"));
 	}
 
 	#[test]
