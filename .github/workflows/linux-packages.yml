@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
     paths: ['packaging/aur/**', 'packaging/linux/**', 'packaging/appimage/**', 'packaging/flatpak/**', 'packaging/repositories/**', 'tools/xtask/**', '.github/workflows/linux-packages.yml', '.github/workflows/package-repositories.yml']
-  # Packaging-only PRs skip the Rust suite in ci.yml; build the real packages
-  # here instead so a broken packager fails review, not the nightly merge.
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['packaging/aur/**', 'packaging/linux/**', 'packaging/appimage/**', 'packaging/flatpak/**', 'packaging/repositories/**', 'tools/xtask/**', '.github/workflows/linux-packages.yml', '.github/workflows/package-repositories.yml']
   workflow_call:
     inputs:
       release:
@@ -28,10 +23,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: linux-packages-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   native:

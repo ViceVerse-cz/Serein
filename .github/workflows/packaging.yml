@@ -2,7 +2,7 @@ name: Packaging scripts
 on:
   # Fast offline suites for the packaging scripts. ci.yml already runs the
   # linux package regression and the macOS signing stub on its full matrix;
-  # linux-packages.yml builds the real packages on push/PR. This workflow
+  # linux-packages.yml builds the real packages on push/release. This workflow
   # covers the suites nothing else runs (appimage, aur, repositories setup,
   # windows installer) so a packaging-only PR gets a quick signal instead of
   # the full Rust suite. Draft PRs skip, like the other workflows.
@@ -14,6 +14,8 @@ on:
       - "flake.lock"
       - ".github/workflows/packaging.yml"
       - ".github/workflows/ci.yml"
+      - ".github/workflows/linux-packages.yml"
+      - ".github/workflows/package-repositories.yml"
   workflow_dispatch:
 concurrency:
   group: packaging-${{ github.workflow }}-${{ github.ref }}
@@ -33,6 +35,8 @@ jobs:
       - parallel:
           - name: Linux package regression
             run: PYTHONDONTWRITEBYTECODE=1 python3 packaging/linux/test_package.py
+          - name: Linux installation tree regression
+            run: PYTHONDONTWRITEBYTECODE=1 python3 packaging/linux/test_package.py --format dir
           - name: AppImage build checks
             run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s packaging/appimage -p 'test_*.py'
           - name: Flatpak build checks
