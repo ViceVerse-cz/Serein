@@ -1,4 +1,6 @@
 //! Bounded native text formatting. No HTML renderer, image loader, or automatic URL access.
+mod ansi;
+
 use egui::{FontId, Stroke, TextFormat, text::LayoutJob};
 use model::Id;
 use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
@@ -502,6 +504,8 @@ pub struct CodeBlock {
 	display: Option<String>,
 	/// Highlighting of the displayed text, computed once at parse time.
 	segments: Vec<crate::highlight::Segment>,
+	/// Some only for an ANSI fence; ranges index the sanitized displayed text.
+	ansi: Option<Vec<ansi::Run>>,
 }
 pub struct Formatted {
 	spans: Vec<(String, Style)>,
@@ -2753,6 +2757,11 @@ impl Formatted {
 			.filter(|_| !block.tag.is_empty())
 			.map_or_else(|| block.tag.clone(), str::to_owned);
 		let display = block.display.as_deref().unwrap_or(&block.code);
+		let accessible_code = if block.ansi.is_some() {
+			display
+		} else {
+			&block.code
+		};
 		let plain = [(0, display.len() as u32, crate::highlight::Token::Plain)];
 		let segments: &[crate::highlight::Segment] = if block.segments.is_empty() {
 			&plain
@@ -2799,17 +2808,21 @@ impl Formatted {
 					}
 					let mut job = LayoutJob::default();
 					job.wrap.max_width = ui.available_width();
-					for (start, end, token) in segments {
-						job.append(
-							&display[*start as usize..*end as usize],
-							0.0,
-							TextFormat {
-								font_id: mono.clone(),
-								color: code_colors.color(*token, colors.text),
-								italics: *token == crate::highlight::Token::Comment,
-								..Default::default()
-							},
-						);
+					if let Some(runs) = &block.ansi {
+						Self::append_ansi(ui, &mut job, display, runs, &mono, colors.text);
+					} else {
+						for (start, end, token) in segments {
+							job.append(
+								&display[*start as usize..*end as usize],
+								0.0,
+								TextFormat {
+									font_id: mono.clone(),
+									color: code_colors.color(*token, colors.text),
+									italics: *token == crate::highlight::Token::Comment,
+									..Default::default()
+								},
+							);
+						}
 					}
 					if display.is_empty() {
 						job.append(" ", 0.0, TextFormat::simple(mono.clone(), colors.muted));
@@ -2828,12 +2841,12 @@ impl Formatted {
 							if label.is_empty() {
 								crate::i18n::translate_args(
 									"markdown-code-block-label",
-									&[("code", &block.code)],
+									&[("code", accessible_code)],
 								)
 							} else {
 								crate::i18n::translate_args(
 									"markdown-code-block-label-language",
-									&[("language", &label), ("code", &block.code)],
+									&[("language", &label), ("code", accessible_code)],
 								)
 							},
 						)
@@ -2869,6 +2882,58 @@ impl Formatted {
 		)
 		.response
 		.rect
+	}
+	/// Reuse the selectable code LayoutJob; style runs are calculated at parse time.
+	fn append_ansi(
+		ui: &egui::Ui,
+		job: &mut LayoutJob,
+		display: &str,
+		runs: &[ansi::Run],
+		mono: &FontId,
+		plain: egui::Color32,
+	) {
+		if runs.is_empty() {
+			job.append(display, 0.0, TextFormat::simple(mono.clone(), plain));
+			return;
+		}
+		let bold = FontId::new(mono.size, crate::fonts::ansi_bold_family(ui.ctx()));
+		let dark = ui.visuals().dark_mode;
+		let color = |value, background| {
+			let [r, g, b] = ansi::rgb(value, background, dark);
+			egui::Color32::from_rgb(r, g, b)
+		};
+		for run in runs {
+			let style = run.style;
+			let foreground = style.foreground.map_or(plain, |value| color(value, false));
+			let background = style
+				.background
+				.map_or(egui::Color32::TRANSPARENT, |value| color(value, true));
+			let decoration = |enabled| {
+				if enabled {
+					Stroke::new(1.0, foreground)
+				} else {
+					Stroke::NONE
+				}
+			};
+			job.append(
+				&display[run.start as usize..run.end as usize],
+				0.0,
+				TextFormat {
+					font_id: if style.bold {
+						bold.clone()
+					} else {
+						mono.clone()
+					},
+					color: foreground,
+					background,
+					expand_bg: 0.0,
+					italics: style.italic,
+					underline: decoration(style.underline),
+					strikethrough: decoration(style.strike),
+					..Default::default()
+				},
+			);
+		}
 	}
 	fn copied_recently(ui: &egui::Ui, id: egui::Id) -> bool {
 		let now = ui.input(|input| input.time);
@@ -3746,10 +3811,8 @@ impl Formatted {
 		if self.blocks.len() >= MAX_BLOCKS {
 			return None;
 		}
-		let tag: String = info
-			.split_whitespace()
-			.next()
-			.unwrap_or_default()
+		let info_word = info.split_whitespace().next().unwrap_or_default();
+		let tag: String = info_word
 			.chars()
 			.filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '#' | '-' | '_' | '.'))
 			.take(24)
@@ -3760,6 +3823,7 @@ impl Formatted {
 			code: String::new(),
 			display: None,
 			segments: Vec::new(),
+			ansi: info_word.eq_ignore_ascii_case("ansi").then(Vec::new),
 		});
 		Some((self.blocks.len() - 1) as u8)
 	}
@@ -3767,6 +3831,32 @@ impl Formatted {
 		let block = &mut self.blocks[usize::from(index)];
 		let trimmed = block.code.trim_end_matches(['\n', '\r']).len();
 		block.code.truncate(trimmed);
+		if block.ansi.is_some() {
+			let parsed = ansi::parse(&block.code);
+			// The same clean text replaces raw spans for reply previews and
+			// accessible text. Keep the final row break owned by the fence.
+			let start = self
+				.spans
+				.iter()
+				.rposition(|(_, style)| style.block != Some(index))
+				.map_or(0, |i| i + 1);
+			if start < self.spans.len() {
+				let newline = self
+					.spans
+					.last()
+					.is_some_and(|(text, _)| text.ends_with('\n'));
+				let style = self.spans[start].1;
+				let mut visible = parsed.text.clone();
+				if newline {
+					visible.push('\n');
+				}
+				self.spans.truncate(start);
+				self.spans.push((visible, style));
+			}
+			block.display = Some(parsed.text);
+			block.ansi = Some(parsed.runs);
+			return;
+		}
 		block.display = block
 			.code
 			.contains('\t')
@@ -4118,6 +4208,9 @@ impl Formatted {
 						+ b.code.capacity()
 						+ b.display.as_ref().map_or(0, String::capacity)
 						+ b.segments.capacity() * size_of::<crate::highlight::Segment>()
+						+ b.ansi
+							.as_ref()
+							.map_or(0, |runs| runs.capacity() * size_of::<ansi::Run>())
 				})
 				.sum::<usize>()
 			+ self.links.capacity() * size_of::<String>()
@@ -6463,6 +6556,114 @@ mod tests {
 		let parsed = Formatted::parse(&many);
 		assert!(parsed.blocks.len() <= MAX_BLOCKS);
 	}
+	#[test]
+	fn ansi_fences_keep_raw_copy_but_strip_controls_from_message_and_preview() {
+		let raw = "\x1b[0;33;1m[12:34:56] \x1b[0;36;1mWorker pool\x1b[0m \x1b[0;32;1mINFO\x1b[0m\n**literal** ||spoiler|| UTF-8 café";
+		let source =
+			format!("**before**\n```ansi\n{raw}\n```\n**after**\n```text\n\x1b[31mliteral\n```");
+		let parsed = Formatted::parse(&source);
+		assert_eq!(parsed.blocks.len(), 2);
+		let block = &parsed.blocks[0];
+		assert_eq!(block.code, raw); // source for the explicit copy button
+		let display = "[12:34:56] Worker pool INFO\n**literal** ||spoiler|| UTF-8 café";
+		assert_eq!(block.display.as_deref(), Some(display));
+		let runs = block.ansi.as_ref().unwrap();
+		assert!(runs.len() > 2);
+		assert!(runs[0].style.bold && runs[0].style.foreground.is_some());
+		let text: String = parsed
+			.spans
+			.iter()
+			.filter(|(_, style)| style.block == Some(0))
+			.map(|(text, _)| text.as_str())
+			.collect();
+		assert_eq!(text, format!("{display}\n"));
+		assert!(
+			parsed
+				.spans
+				.iter()
+				.any(|(text, style)| text == "before" && style.strong)
+		);
+		assert!(
+			parsed
+				.spans
+				.iter()
+				.any(|(text, style)| text == "after" && style.strong)
+		);
+		assert!(!parsed.spoilers); // spoilers are literal inside code fences
+		assert!(parsed.blocks[1].ansi.is_none());
+		assert_eq!(parsed.blocks[1].code, "\x1b[31mliteral");
+		assert!(
+			Formatted::parse("```an!si\n\x1b[31mx\n```").blocks[0]
+				.ansi
+				.is_none()
+		);
+	}
+
+	#[test]
+	fn ansi_code_widget_paints_styled_monospace_runs_and_accessible_plain_text() {
+		let content = "```ansi\n\x1b[1;3;4;9;31;48;2;10;20;30mBold\x1b[0m plain\n```";
+		let parsed = Formatted::parse(content);
+		for dark in [true, false] {
+			let ctx = egui::Context::default();
+			crate::fonts::install(&ctx);
+			crate::icons::install(&ctx);
+			ctx.set_visuals(if dark {
+				egui::Visuals::dark()
+			} else {
+				egui::Visuals::light()
+			});
+			ctx.enable_accesskit();
+			let output = ctx.run_ui(Default::default(), |ui| {
+				parsed.show(ui, &mut None);
+				let normal = FontId::monospace(14.0);
+				let bold = FontId::new(14.0, crate::fonts::ansi_bold_family(ui.ctx()));
+				assert_ne!(normal.family, bold.family);
+				ui.fonts_mut(|fonts| {
+					for glyph in ['A', 'i', 'é', '0'] {
+						assert_eq!(
+							fonts.glyph_width(&normal, glyph),
+							fonts.glyph_width(&bold, glyph)
+						);
+					}
+				});
+			});
+			let mut texts = Vec::new();
+			for shape in &output.shapes {
+				reference_text_shapes(&shape.shape, &mut texts);
+			}
+			let code = texts
+				.iter()
+				.find(|text| text.galley.text() == "Bold plain")
+				.expect("rendered ANSI code");
+			let sections = &code.galley.job.sections;
+			assert_eq!(sections.len(), 2);
+			let styled = &sections[0].format;
+			let plain = &sections[1].format;
+			assert_ne!(styled.font_id.family, plain.font_id.family);
+			assert_ne!(styled.color, plain.color);
+			assert_eq!(styled.background, egui::Color32::from_rgb(10, 20, 30));
+			assert_eq!(plain.background, egui::Color32::TRANSPARENT);
+			assert!(
+				styled.italics && styled.underline.width > 0.0 && styled.strikethrough.width > 0.0
+			);
+			assert!(
+				!plain.italics && plain.underline.width == 0.0 && plain.strikethrough.width == 0.0
+			);
+			let labels: Vec<_> = output
+				.platform_output
+				.accesskit_update
+				.as_ref()
+				.unwrap()
+				.nodes
+				.iter()
+				.filter_map(|(_, node)| node.label().or_else(|| node.value()))
+				.collect();
+			assert!(labels.iter().any(|label| label.contains("Bold plain")));
+			assert!(labels.iter().all(|label| !label.contains('\x1b')));
+			output.drop_without_applying_deltas();
+		}
+	}
+
 	#[test]
 	fn dragging_out_of_a_code_block_leaves_the_text_above_it_unselected() {
 		let ctx = egui::Context::default();

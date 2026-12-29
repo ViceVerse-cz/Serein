@@ -499,6 +499,8 @@ const MATH: &[u8] = include_bytes!("../../../assets/fonts/NotoSansMath-Regular.o
 /// paints Inter's `.notdef` (a stack of horizontal bars) wherever it appears.
 const SYMBOLS: &[u8] = include_bytes!("../../../assets/fonts/NotoSansSymbols2-Regular.ttf");
 const INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+const HACK_BOLD: &[u8] = include_bytes!("../../../assets/fonts/Hack-Bold.ttf");
+const ANSI_BOLD: &str = "Serein ANSI Bold";
 const INTER_LIGHT: &[u8] = include_bytes!("../../../assets/fonts/Inter-Light.ttf");
 const INTER_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/Inter-Medium.ttf");
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf");
@@ -837,6 +839,20 @@ impl CjkScan {
 	}
 }
 
+/// Bold ANSI code uses Hack Bold, whose cell widths match egui's Hack Regular.
+/// Headless contexts without the bundled fonts keep the default monospace face.
+pub(crate) fn ansi_bold_family(ctx: &Context) -> FontFamily {
+	if ctx.data(|data| {
+		data.get_temp::<Arc<Mutex<Shared>>>(egui::Id::unique(DEFINITIONS_KEY))
+			.is_some()
+	}) {
+		static NAME: std::sync::OnceLock<Arc<str>> = std::sync::OnceLock::new();
+		FontFamily::Name(NAME.get_or_init(|| ANSI_BOLD.into()).clone())
+	} else {
+		FontFamily::Monospace
+	}
+}
+
 /// Install once during application creation, before the first UI pass.
 pub fn install(ctx: &Context) {
 	let shared = Arc::new(Mutex::new(Shared {
@@ -988,6 +1004,7 @@ fn add_fallback(definitions: &mut FontDefinitions, name: &str, data: FontData) {
 	for family in [
 		FontFamily::Proportional,
 		FontFamily::Monospace,
+		FontFamily::Name(ANSI_BOLD.into()),
 		FontFamily::Name(crate::design::MEDIUM.into()),
 		FontFamily::Name(crate::design::SEMIBOLD.into()),
 	] {
@@ -1115,6 +1132,15 @@ fn cjk() -> FontBytes {
 
 fn definitions(with_cjk: bool) -> FontDefinitions {
 	let mut definitions = FontDefinitions::default();
+	// Same upstream Hack 3.003 as egui's monospace face, with matching advances.
+	definitions
+		.font_data
+		.insert("Hack Bold".into(), FontData::from_static(HACK_BOLD).into());
+	let mut bold_mono = definitions.families[&FontFamily::Monospace].clone();
+	bold_mono.insert(0, "Hack Bold".into());
+	definitions
+		.families
+		.insert(FontFamily::Name(ANSI_BOLD.into()), bold_mono);
 	// Inter leads proportional text; two heavier faces provide Discord-style emphasis
 	// (egui has no synthetic bold). Each weight family falls back to egui's defaults.
 	let weights = [
@@ -1810,6 +1836,7 @@ mod tests {
 				+ INTER_LIGHT.len()
 				+ INTER_MEDIUM.len()
 				+ INTER_SEMIBOLD.len()
+				+ HACK_BOLD.len()
 				<= 16 * 1024 * 1024
 		);
 		let collection = cjk();
