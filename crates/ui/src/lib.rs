@@ -82,6 +82,7 @@ mod group_menu;
 mod guild_folders;
 mod highlight;
 pub mod icons;
+pub mod image_crop;
 mod inbox;
 mod invites;
 pub mod local_time;
