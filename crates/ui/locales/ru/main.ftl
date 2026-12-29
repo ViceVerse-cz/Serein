@@ -385,6 +385,10 @@ attachments-viewer-copy-attachment-id = Копировать ID вложения
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Прокрутка — масштаб · Перетаскивание — сдвиг · Двойной щелчок — сброс
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Перетаскивайте изображение или двигайте его клавишами со стрелками. Масштаб меняется прокруткой или ползунком.
+# Context: avatar crop dialog
+avatar-crop-title = Изменить изображение
 # Context: show
 audio-show-loading-audio = Загрузка аудио…
 # Context: show

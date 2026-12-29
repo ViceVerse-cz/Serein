@@ -381,6 +381,10 @@ attachments-viewer-copy-attachment-id = Ek Kimliğini Kopyala
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Yakınlaştırmak için kaydırın · Kaydırmak için sürükleyin · Sıfırlamak için çift tıklayın
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Resmi taşımak için sürükleyin veya ok tuşlarını kullanın. Yakınlaştırmak için fare tekerleğini veya kaydırıcıyı kullanın.
+# Context: avatar crop dialog
+avatar-crop-title = Resmi düzenle
 # Context: show
 audio-show-loading-audio = Ses yükleniyor…
 # Context: show

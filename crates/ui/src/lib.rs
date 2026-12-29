@@ -1205,6 +1205,21 @@ impl MessagingUi {
 	pub fn take_profile_picture_request(&mut self) -> Option<(u64, Id, u64)> {
 		self.settings.editor.avatar_request.take()
 	}
+	/// Opens the framing dialog on the picture chosen for `request`.
+	pub fn frame_profile_picture(
+		&mut self,
+		ctx: &egui::Context,
+		request: (u64, Id, u64),
+		result: Result<Option<image_crop::CropSource>, &'static str>,
+	) {
+		if let Err(error) = self.settings.editor.frame_avatar(ctx, request, result) {
+			self.toasts.push(design::Level::Error, error);
+		}
+	}
+	/// The applied framing, for the desktop shell to encode away from the UI thread.
+	pub fn take_profile_crop_request(&mut self) -> Option<image_crop::CropRequest> {
+		self.settings.editor.crop_request.take()
+	}
 	pub fn accept_profile_picture(
 		&mut self,
 		ctx: &egui::Context,

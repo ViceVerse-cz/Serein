@@ -381,6 +381,10 @@ attachments-viewer-copy-attachment-id = 複製附件 ID
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = 滾輪縮放 · 拖曳平移 · 雙擊重設
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = 拖曳圖片或使用方向鍵移動。捲動滾輪或拖曳滑桿進行縮放。
+# Context: avatar crop dialog
+avatar-crop-title = 編輯圖片
 # Context: show
 audio-show-loading-audio = 正在載入音訊…
 # Context: show

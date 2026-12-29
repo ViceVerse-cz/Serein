@@ -1000,6 +1000,10 @@ route, followed by readback verification on `GET /users/{user}/profile?...&guild
 Per-server avatars, pronouns, and bios may require Nitro on Discord; mock HTTP and
 reducer/UI tests pass, while live Discord server-profile writes remain unverified.
 
+Main and per-server avatars open a crop dialog after the file is chosen: drag or arrow
+keys to move, 1x to 2x zoom, and a circle mask. The upload is unchanged, a still square
+PNG of at most 256 pixels, so an animated picture still sends one frame.
+
 ## Guild tag info popout — December 4, 2026
 
 Clicking a user's guild/server tag (`primary_guild`) in their profile card (compact

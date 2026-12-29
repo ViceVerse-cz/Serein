@@ -4,7 +4,7 @@ use image::GenericImageView;
 use model::Id;
 use std::{
 	io::{Cursor, Read},
-	path::Path,
+	path::{Path, PathBuf},
 	sync::{
 		Arc,
 		atomic::{AtomicBool, Ordering},
@@ -14,19 +14,25 @@ use std::{
 use ui::image_crop::{Crop, CropSource};
 
 type Scope = (u64, Id, u64);
-type Selected = Result<Option<(String, egui::ColorImage)>, &'static str>;
+type Prepared = (String, egui::ColorImage);
+type Selected<T = Prepared> = Result<Option<T>, &'static str>;
 const MAX_INPUT: usize = 8 * 1024 * 1024;
 const MAX_ICON_PNG: usize = 256 * 1024;
 /// Longest side of the picture shown while it is being framed.
 const FRAMING_EDGE: u32 = 1024;
-struct Choosing {
+struct Choosing<T> {
 	scope: Scope,
-	result: mpsc::Receiver<Selected>,
+	result: mpsc::Receiver<Selected<T>>,
 	cancelled: Arc<AtomicBool>,
 }
-#[derive(Default)]
-pub struct GroupIcon {
-	choosing: Option<Choosing>,
+/// One picture job at a time. `T` is what it prepares: an encoded icon, or a source to frame.
+pub struct GroupIcon<T = Prepared> {
+	choosing: Option<Choosing<T>>,
+}
+impl<T> Default for GroupIcon<T> {
+	fn default() -> Self {
+		Self { choosing: None }
+	}
 }
 impl GroupIcon {
 	pub fn start(
@@ -38,23 +44,80 @@ impl GroupIcon {
 		title: &'static str,
 		output_edge: u32,
 	) -> Result<(), &'static str> {
-		if self.choosing.is_some() {
-			return Err("Close the previous image picker first");
-		}
+		self.check_idle()?;
 		let dialog = platform::save::icon_source(parent, title);
+		self.run(scope, runtime, context, dialog, move |path: PathBuf| {
+			read(&path, output_edge)
+		});
+		Ok(())
+	}
+	/// Encodes the framed part of a picture. It replaces an earlier crop that is still running,
+	/// because that one's framing was cancelled.
+	pub fn start_crop(
+		&mut self,
+		scope: Scope,
+		runtime: &tokio::runtime::Handle,
+		context: &egui::Context,
+		bytes: Arc<[u8]>,
+		framed: Crop,
+		output_edge: u32,
+	) {
+		self.cancel();
+		let input = std::future::ready(Some(bytes));
+		self.run(scope, runtime, context, input, move |bytes: Arc<[u8]>| {
+			crop(&bytes, framed, output_edge)
+		});
+	}
+	pub fn poll(&mut self, state: &client_core::State) -> Option<(Scope, Selected)> {
+		self.poll_scoped(state.generation, |id| state.is_group_dm(id))
+	}
+	pub fn poll_server(&mut self, state: &client_core::State) -> Option<(Scope, Selected)> {
+		self.poll_scoped(state.generation, |id| {
+			state.server_settings.guild == Some(id) && state.can_manage_guild(id)
+		})
+	}
+}
+impl GroupIcon<CropSource> {
+	/// Picks a picture and prepares it for framing instead of cropping it right away.
+	pub fn start_source(
+		&mut self,
+		scope: Scope,
+		runtime: &tokio::runtime::Handle,
+		context: &egui::Context,
+		parent: Arc<winit::window::Window>,
+		title: &'static str,
+	) -> Result<(), &'static str> {
+		self.check_idle()?;
+		let dialog = platform::save::icon_source(parent, title);
+		self.run(scope, runtime, context, dialog, |path: PathBuf| {
+			framing_source(read_file(&path)?)
+		});
+		Ok(())
+	}
+}
+impl<T: Send + 'static> GroupIcon<T> {
+	/// Waits for `input`, then runs `prepare` on it away from the UI thread.
+	fn run<I: Send + 'static>(
+		&mut self,
+		scope: Scope,
+		runtime: &tokio::runtime::Handle,
+		context: &egui::Context,
+		input: impl Future<Output = Option<I>> + Send + 'static,
+		prepare: impl FnOnce(I) -> Result<T, &'static str> + Send + 'static,
+	) {
 		let (send, result) = mpsc::sync_channel(1);
 		let cancelled = Arc::new(AtomicBool::new(false));
 		let flag = cancelled.clone();
 		let context = context.clone();
 		runtime.spawn(async move {
-			let result = match dialog.await {
-				Some(path) if !flag.load(Ordering::Acquire) => {
+			let result = match input.await {
+				Some(input) if !flag.load(Ordering::Acquire) => {
 					let decode_flag = flag.clone();
 					tokio::task::spawn_blocking(move || {
 						if decode_flag.load(Ordering::Acquire) {
 							Ok(None)
 						} else {
-							read(&path, output_edge).map(Some)
+							prepare(input).map(Some)
 						}
 					})
 					.await
@@ -74,6 +137,13 @@ impl GroupIcon {
 			result,
 			cancelled,
 		});
+	}
+}
+impl<T> GroupIcon<T> {
+	fn check_idle(&self) -> Result<(), &'static str> {
+		if self.choosing.is_some() {
+			return Err("Close the previous image picker first");
+		}
 		Ok(())
 	}
 	pub fn cancel(&self) {
@@ -81,19 +151,11 @@ impl GroupIcon {
 			choosing.cancelled.store(true, Ordering::Release);
 		}
 	}
-	pub fn poll(&mut self, state: &client_core::State) -> Option<(Scope, Selected)> {
-		self.poll_scoped(state.generation, |id| state.is_group_dm(id))
-	}
-	pub fn poll_server(&mut self, state: &client_core::State) -> Option<(Scope, Selected)> {
-		self.poll_scoped(state.generation, |id| {
-			state.server_settings.guild == Some(id) && state.can_manage_guild(id)
-		})
-	}
 	pub(crate) fn poll_scoped(
 		&mut self,
 		generation: u64,
 		valid: impl FnOnce(Id) -> bool,
-	) -> Option<(Scope, Selected)> {
+	) -> Option<(Scope, Selected<T>)> {
 		let choosing = self.choosing.as_ref()?;
 		if choosing.scope.0 != generation || !valid(choosing.scope.1) {
 			self.cancel();
@@ -109,7 +171,7 @@ impl GroupIcon {
 		(!choosing.cancelled.load(Ordering::Acquire)).then_some((choosing.scope, result))
 	}
 }
-impl Drop for GroupIcon {
+impl<T> Drop for GroupIcon<T> {
 	fn drop(&mut self) {
 		self.cancel();
 	}

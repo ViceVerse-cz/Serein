@@ -380,6 +380,10 @@ attachments-viewer-copy-attachment-id = Anhang-ID kopieren
 attachments-viewer-scroll-to-zoom-drag-to-pan-double-click-to-reset = Scrollen zum Zoomen · ziehen zum Verschieben · doppelklicken zum Zurücksetzen
 
 ## crates/ui/src/audio.rs
+# Context: avatar crop dialog
+avatar-crop-hint = Ziehe das Bild oder verschiebe es mit den Pfeiltasten. Zoome mit dem Mausrad oder dem Schieberegler.
+# Context: avatar crop dialog
+avatar-crop-title = Bild bearbeiten
 # Context: show
 audio-show-loading-audio = Audio wird geladen…
 # Context: show
