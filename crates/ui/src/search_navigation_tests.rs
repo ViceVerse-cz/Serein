@@ -1144,4 +1144,18 @@ fn only_a_real_drag_replaces_the_saved_split_width() {
 		"the drag is saved, got {thread}"
 	);
 	assert_eq!(voice, 400, "voice chat keeps its own width");
+
+	// After a hold, a move too short to rule out a click still resizes.
+	let from = to + egui::vec2(2.0, 0.0);
+	let to = from + egui::vec2(4.0, 0.0);
+	frame(&mut view, vec![egui::Event::PointerMoved(from)]);
+	frame(&mut view, vec![button(from, true)]);
+	assert!(frame(&mut view, vec![]), "holding starts a drag");
+	frame(&mut view, vec![egui::Event::PointerMoved(to)]);
+	frame(&mut view, vec![button(to, false)]);
+	let nudged = view.split_chat_widths[0];
+	assert!(
+		nudged < thread,
+		"a short move is saved, got {nudged} after {thread}"
+	);
 }
